@@ -24,6 +24,9 @@ import { CAROUSEL_READ_USD, CAROUSEL_USD_PER_SLIDE } from "@/lib/carousel/types"
 import { CAROUSEL_GRID_USD } from "@/lib/carousel/grid";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
 import { DESCRIBE_ENGINE, DESCRIBE_NAME, DESCRIBE_PRICES, DESCRIBE_WORDS, describePressUsd } from "@/lib/studio/describeEngine";
+import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
+import { KREA2_READER_NAME, KREA2_READER_USD } from "@/lib/krea2/template";
+import { estKrea2Usd } from "@/lib/krea2/graph";
 import { TOOL_NAME, toolId } from "@/lib/studio/tools";
 import { CHARACTER_SWAP_VIDEO, VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -54,6 +57,8 @@ export const customRows = (kind: EngineKindOf): ExtraRow[] =>
         { id: CAROUSEL_ENGINE, name: CAROUSEL_NAME, tag: CAROUSEL_WORDS.tag, price: CAROUSEL_WORDS.price, icon: null, custom: true, ready: true },
         // DG1: Describe & generate, after the Carousel
         { id: DESCRIBE_ENGINE, name: DESCRIBE_NAME, tag: DESCRIBE_WORDS.tag, price: `≈ ${usd(describePressUsd(1))}`, icon: null, custom: true, ready: true },
+        // K2: Self-hosted Krea 2 i2i on RunPod RTX 5090 with dynamic HF LoRAs
+        { id: KREA2_ENGINE, name: KREA2_NAME, tag: KREA2_WORDS.tag, price: `≈ ${usd(krea2PressUsd(1))}`, icon: null, custom: true, ready: true },
       ]
     : [{
         id: CHARACTER_SWAP_VIDEO, name: SWAP_NAME, tag: "Her, in your reel", price: "≈ $1.60 an 11 s reel", icon: null, custom: true,
@@ -243,6 +248,38 @@ export function DescribeDetail() {
       {row(Icon.spark(13), "Meta prompt · describes the original", PICTURE_READER_NAME, `≈ ${usd(DESCRIBE_PRICES.neon)}`)}
       {row(Icon.image(14), "Generate · her references and that prompt", "Seedream 5.5 Edit", `${usd(DESCRIBE_PRICES.make)} a try`)}
       <p className="vp-note">Every step stays in the try. Change the instructions, the prompt or her references there, and generate again.</p>
+    </>
+  );
+}
+
+/** K2: Krea 2's detail in the right pane */
+export function Krea2Detail() {
+  const row = (icon: ReactNode, name: string, model: string, price: string) => (
+    <div className="bp-mrow vp-ver cs-step">
+      <ExtraMark row={{ custom: false, icon }} />
+      <span className="tx">
+        <span className="n">{name}</span>
+        <span className="vp-chips">
+          <span className="md">{model}</span>
+          <span className="vp-chip price">{price}</span>
+        </span>
+      </span>
+    </div>
+  );
+  return (
+    <>
+      <div className="vp-sidehd">
+        <CustomMark />
+        <span className="tx">
+          <span className="n">{KREA2_NAME}</span>
+          <span className="s">≈ {usd(krea2PressUsd(1))} a picture</span>
+        </span>
+      </div>
+      <p className="vp-note cb-in">{KREA2_WORDS.pane}</p>
+      <div className="bp-mgrp">One press runs</div>
+      {row(Icon.spark(13), "Meta prompt · off-GPU", KREA2_READER_NAME, `≈ ${usd(KREA2_READER_USD)}`)}
+      {row(Icon.image(14), "Krea 2 i2i · dynamic HF LoRAs", "RunPod RTX 5090 · 20 steps · denoise 0.67", `≈ ${usd(estKrea2Usd(20))} a try`)}
+      <p className="vp-note">Predefined LoRAs come from each Character page. Chain extra Hugging Face LoRAs or switch to manual prompt in Settings.</p>
     </>
   );
 }

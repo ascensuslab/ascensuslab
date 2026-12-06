@@ -454,8 +454,8 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
     "K the reel place takes several (Put N in the bar), its room the cap");
   ok(/if \(!have\.has\(item\.url\) && have\.size >= SWAP_BULK_MAX\)/.test(hook) && /\[\.\.\.d\.pictures\.filter\(\(p\) => p\.url !== item\.url\), picUsed\(item, true\)\]/.test(hook), "K a drop ADDS a reel after the others; over the cap it is refused with a toast");
   ok(!/Continue all/.test(studioSrc) && !/continueAll/.test(hook), "K Continue all is gone (12-02, the owner)");
-  // CB1 REPIN (2026-12-01): ?engine= is read once into `eng` (character-swap, or the Image Studio's carousel)
-  ok(/const eng = q\.get\("engine"\);\n\s+engine = eng === "character-swap"/.test(studioSrc) && /void landAll\(items\);/.test(studioSrc), "K ?engine=character-swap picks it; ?reels= land in its place");
+  // US1 REPIN (2026-12-05): ?engine=character-swap with ?kind=video or ?reels= picks CHARACTER_SWAP_VIDEO in unified Studio
+  ok(/const eng = q\.get\("engine"\);[\s\S]{0,200}engine = eng === "character-swap"/.test(studioSrc) && /void landAll\(items\);/.test(studioSrc), "K ?engine=character-swap picks it; ?reels= land in its place");
   ok(/const bulkBar = \(\(swapOn \|\| describeOn\) && swap\.places\.length > 1\) \|\| \(videoSwapOn && vswap\.reels\.length > 1\);/.test(studioSrc) && /tapped\.current = t\.key;\n(?:\s*\/\/[^\n]*\n)?\s*if \(bulkBar(?: \|\| t\.set)?\) return;/.test(studioSrc),
     "K while the bar holds several reels or pictures, a tap on a try only shows it (the bar keeps them)");
   const bp = readFileSync("src/app/(app)/blueprints/page.tsx", "utf8");

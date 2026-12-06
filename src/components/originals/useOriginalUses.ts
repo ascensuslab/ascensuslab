@@ -12,9 +12,9 @@ import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { NO_USES, usesOf, type OriginalUses, type UseRow } from "@/lib/originals";
 
 const PAGE = 1000;
-/** at most this many runs are read (newest first) */
-const MAX_ROWS = 10_000;
-const FRESH_MS = 30_000;
+/** at most this many runs are read (newest first); new runs stream in live via Realtime below */
+const MAX_ROWS = 3_000;
+const FRESH_MS = 5 * 60_000;
 
 const rows = new Map<string, UseRow>();
 let uses: OriginalUses = NO_USES;

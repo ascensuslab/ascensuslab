@@ -428,7 +428,10 @@ export function llmFieldProblems(w: Obj): { field: string; message: string }[] {
     const rf = readResponseFormat(plain(w.response_format));
     if (!rf.ok) out.push({ field: "response_format", message: rf.error });
   }
-  if (lit(w.reasoning) && typeof plain(w.reasoning) !== "boolean") out.push({ field: "reasoning", message: "reasoning is true or false." });
+  const rVal = plain(w.reasoning);
+  if (lit(w.reasoning) && typeof rVal !== "boolean" && rVal !== "low" && rVal !== "medium" && rVal !== "high") {
+    out.push({ field: "reasoning", message: "reasoning is true, false, or low/medium/high." });
+  }
   for (const [k, lo, hi, int] of NUMBERS) {
     if (!lit(w[k])) continue;
     const r = num({ [k]: plain(w[k]) }, k, lo, hi, int);
@@ -570,7 +573,9 @@ async function call(ctx: NodeCtx, w: Obj): Promise<NodeStartResult> {
     if (isObj(r)) return refuse((r as { error: string }).error);
     nums[k] = r as number | undefined;
   }
-  if (w.reasoning !== undefined && w.reasoning !== null && typeof w.reasoning !== "boolean") return refuse("reasoning is true or false.");
+  if (w.reasoning !== undefined && w.reasoning !== null && typeof w.reasoning !== "boolean" && w.reasoning !== "low" && w.reasoning !== "medium" && w.reasoning !== "high") {
+    return refuse("reasoning is true, false, or low/medium/high.");
+  }
   const maxR = num(w, "maxSeconds", 1, LLM_MAX_SECONDS_CAP, false);
   if (isObj(maxR)) return refuse((maxR as { error: string }).error);
   const maxSeconds = (maxR as number | undefined) ?? LLM_DEFAULT_MAX_SECONDS;
@@ -656,7 +661,7 @@ async function call(ctx: NodeCtx, w: Obj): Promise<NodeStartResult> {
       ...(nums.temperature !== undefined ? { temperature: nums.temperature } : {}),
       ...(nums.max_tokens !== undefined ? { maxTokens: nums.max_tokens } : {}),
       ...(format ? { responseFormat: format } : {}),
-      ...(w.reasoning === true ? { reasoning: true } : {}),
+      ...(w.reasoning === true || w.reasoning === "low" || w.reasoning === "medium" || w.reasoning === "high" ? { reasoning: w.reasoning } : {}),
       ...(nums.seed !== undefined ? { seed: nums.seed } : {}),
     };
     const once = async (): Promise<Answer | ChatErr> => {

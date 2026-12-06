@@ -70,6 +70,8 @@ export function readQuery(sp: URLSearchParams): TrendingQuery {
     const v = (sp.get(k) ?? "").trim();
     if (VALUE_RE.test(v)) q[k] = v;
   }
+  const sort = sp.get("sort") ?? "";
+  if (sort === "newest" || sort === "trending" || sort === "views" || sort === "likes") q.sort = sort;
   const since = sp.get("since") ?? "";
   if (since && Number.isFinite(Date.parse(since))) q.since = new Date(since).toISOString();
   const cursor = sp.get("cursor") ?? "";
@@ -82,7 +84,7 @@ export function readQuery(sp: URLSearchParams): TrendingQuery {
 /** The query as a search string in a fixed order ("" when empty) — no leading "?". */
 export function querySearch(q: TrendingQuery): string {
   const sp = new URLSearchParams();
-  const order: (keyof TrendingQuery)[] = ["type", "status", "country", "network", "tag", "model", "added_by", "not_done_by", "since", "cursor", "limit"];
+  const order: (keyof TrendingQuery)[] = ["type", "status", "country", "network", "tag", "model", "added_by", "not_done_by", "since", "sort", "cursor", "limit"];
   for (const k of order) {
     const v = q[k];
     if (v !== undefined && v !== "") sp.set(k, String(v));

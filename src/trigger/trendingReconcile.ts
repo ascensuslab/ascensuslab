@@ -4,8 +4,8 @@
  * library until a page is already known (20 pages at most), the highlights, then every pending copy queued on
  * trending-copy and one trending_sync row.
  *   trending-reconcile        payload { full?: boolean, maxItems?: number } — `{ full: true }` is the backfill
- *                             (npm run trending:backfill): every library to the end, deleted_at for what it no longer
- *                             sees, resumable from trending_sync.cursor. One walk at a time.
+ *                             (npm run trending:backfill): every library to the end, a count of what it no longer
+ *                             sees (KP1: kept visible), resumable from trending_sync.cursor. One walk at a time.
  *   trending-reconcile-daily  the schedule, 05:00 UTC (the agency checks its profiles once a day; its webhook is sent
  *                             once with no retry — this walk completes the store). A scheduled task's payload is the
  *                             schedule's own, so it triggers the walk task (no wait) instead of being it.

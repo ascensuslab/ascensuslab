@@ -181,7 +181,7 @@ Names only — every value comes from the copy's own accounts; nothing of Realst
    - the worker: `WORKFLOWS_WORKER` (`trigger`), `TRIGGER_SECRET_KEY` (Vercel); `TRIGGER_PROJECT_REF` +
      the copy's `TRIGGER_ACCESS_TOKEN` (the shell that deploys);
    - trending: `TRENDING_API_URL`, `TRENDING_API_KEY`, `TRENDING_WEBHOOK_SECRET`, `TRENDING_SOURCE`, optional
-     `TRENDING_MAX_COPY_BYTES`;
+     `TRENDING_MAX_COPY_BYTES`; optional `CT_EXPORT_ACCOUNT_IDS` (the Send to Content Tracker account allow-list, CT7c);
    - payments (off): `PAYMENTS_ENABLED`, `NEXT_PUBLIC_PAYMENTS_ENABLED`, `NEXT_PUBLIC_BILLING_MODE`,
      `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`.
    (`VERCEL_ENV` / `NODE_ENV` are the platform's. `.env.local.example` carries the names with comments.)

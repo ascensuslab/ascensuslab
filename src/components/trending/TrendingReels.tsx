@@ -53,7 +53,9 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import VideoStill from "@/components/ui/VideoStill";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import TileTag from "@/components/ui/TileTag";
+import { tipAttrs } from "@/components/ui/HoverTips";
 import { STRIP_MARKS } from "@/components/shell/dest";
 import { HOLD_MS, holdAction, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { audibleOf, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
@@ -141,6 +143,8 @@ export type TileProps = {
   ofm?: OfmView | null;
   /** the mix tile (the default since MX1b; the pages pass it unless `?tile=ofm`): EN1's tile, OF1's numbers and ↗ on the media; ignored under `ofm` */
   mix?: OfmView | null;
+  /** TH-AC1: a line on top of the library's under-line (All content: the profile chip) */
+  under?: ReactNode;
 };
 /** ST1: a tile's media (its <button>) wrapped by the host, by the tile's id */
 export type WrapMedia = (id: string, media: ReactNode) => ReactNode;
@@ -148,7 +152,7 @@ function MediaWrap({ wrap, id, children }: { wrap?: WrapMedia; id: string; child
   return <>{wrap ? wrap(id, children) : children}</>;
 }
 
-export function ReelTileView({ t, id, media, square: squareAsked, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null, wrapMedia, ofm = null, mix: mixAsked = null }: TileProps) {
+export function ReelTileView({ t, id, media, square: squareAsked, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null, wrapMedia, ofm = null, mix: mixAsked = null, under }: TileProps) {
   const sound = audibleOf(useAppVolume());
   const mix = ofm ? null : mixAsked;
   // the OFM preview is drawn on the 9:16 media (never the square crop)
@@ -246,8 +250,8 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
         {...hold}
       >
         {media?.url && media.kind === "image" ? (
-          // eslint-disable-next-line @next/next/no-img-element -- the agency's picture, lazy; never re-encoded
-          <img className="tr-media" src={media.url} alt="" loading="lazy" decoding="async" />
+          // eslint-disable-next-line @next/next/no-img-element -- own-storage pictures use Cloudflare Image Transformations; external URLs pass through unchanged
+          <img className="tr-media" src={thumbUrl(media.url, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
         ) : media?.url ? (
           <VideoStill
             src={media.url}
@@ -347,6 +351,7 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
         )
       ) : library ? (
         <div className="tr-under">
+          {under}
           <span className="cap2">{t.caption}</span>
           <div className="row">
             <span className="dt">{t.date}</span>
@@ -387,6 +392,9 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
 
 /** the ↗ badge (OF1's): the CRM's multiplier (below 1 — TU1: ↘, `.down`); TB2: its colour is its tier (`.v-viral` …
  *  `.v-poor`, green / glass / red); TB3: the tooltip = the tier's short label only (VIRAL_TIER_TIP), whatever the Sort.
+ *  TT1 (2026-12-05 — Adam: "nothing on hover"): the browser's own `title` tooltip did not show over the tile's hover
+ *  preview (the video starts under the pointer), so the label is ALSO the page's HoverTips tip (`data-tip`, 300 ms,
+ *  the Lab's tip glass; the title is set aside while it shows — the Studio's embedded hub keeps the title).
  *  Nothing when the multiplier is not known */
 function BigBadge({ t }: { t: ReelTile }) {
   const big = t.ofm.multiplier;
@@ -394,7 +402,7 @@ function BigBadge({ t }: { t: ReelTile }) {
   const down = !!t.ofm.down;
   const tier = t.ofm.tier;
   return (
-    <span className={`tr-o-p big${down ? " down" : ""}${tier ? ` v-${tier}` : ""}`} title={t.ofm.multiplierTip} data-ofm="multiplier">
+    <span className={`tr-o-p big${down ? " down" : ""}${tier ? ` v-${tier}` : ""}`} title={t.ofm.multiplierTip} {...tipAttrs(t.ofm.multiplierTip ? { name: t.ofm.multiplierTip } : null)} data-ofm="multiplier">
       <Svg d={down ? TREND_DOWN_PATH : TREND_PATH} size={14} sw={2} />
       {big}
     </span>
@@ -549,8 +557,8 @@ function SlideTile({ id, n, total, media, open, off, onOpen }: { id: string; n: 
         onClick={off ? undefined : () => onOpen?.(key)}
       >
         {media.kind === "image" ? (
-          // eslint-disable-next-line @next/next/no-img-element -- the agency's picture, lazy; never re-encoded
-          <img className="tr-media" src={media.url} alt="" loading="lazy" decoding="async" />
+          // eslint-disable-next-line @next/next/no-img-element -- own-storage pictures use Cloudflare Image Transformations; external URLs pass through unchanged
+          <img className="tr-media" src={thumbUrl(media.url, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
         ) : (
           <VideoStill src={media.url} poster={media.poster_url} thumbWidth={400} className="tr-media" />
         )}
@@ -565,7 +573,7 @@ function SlideTile({ id, n, total, media, open, off, onOpen }: { id: string; n: 
 
 /** `pick`: Select mode may pick it (absent = the tile's default rule); `slides` = a carousel's slides past the first
  *  (strips only) */
-export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick?: boolean; slides?: TileProps["media"][] };
+export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick?: boolean; slides?: TileProps["media"][]; /** TH-AC1: All content's profile chip */ under?: ReactNode };
 
 /** the tile's media under the pointer (its data-id — the line under the media is not the tile) */
 const tileIdOf = (el: Element): string | null => el.closest(".tr-tile[data-id]")?.getAttribute("data-id") ?? null;
@@ -634,6 +642,7 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, libra
       wrapMedia={wrapMedia}
       ofm={ofm}
       mix={mix}
+      under={r.under}
     />
   );
   const colStyle = phone ? undefined : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` };

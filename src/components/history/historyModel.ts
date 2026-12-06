@@ -626,11 +626,11 @@ export type BarMoney = (g: BarGen) => number;
 function barUrls(g: BarGen): string[] {
   const urls = (g.image_urls ?? []).filter((u): u is string => typeof u === "string" && !!u);
   const p = isObj(g.params) ? g.params : {};
-  if (g.mode === "swap") {
+  if (g.mode === "swap" || g.mode === "krea2") {
     const outs = Array.isArray(p.swapOutputs) ? p.swapOutputs : [];
-    const graded = outs.flatMap((o) => (isObj(o) && o.prefix === "output" && typeof o.url === "string" ? [o.url as string] : []));
+    const graded = outs.flatMap((o) => (isObj(o) && (o.prefix === "output" || o.prefix === "final") && typeof o.url === "string" ? [o.url as string] : []));
     if (graded.length) return graded;
-    const named = urls.filter((u) => /\/output_\d+\.png(\?|$)/i.test(u));
+    const named = urls.filter((u) => /\/(output|final)_\d+\.png(\?|$)/i.test(u));
     if (named.length) return named;
     const n = isObj(p.swap) ? num(p.swap.batch) : 0;
     return n > 0 ? urls.slice(0, n) : urls;

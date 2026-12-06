@@ -122,24 +122,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const userId = typeof data?.claims?.sub === "string" ? data.claims.sub : "";
   if (!userId) redirect("/login");
 
-  // the reads go together as the person's own account (every owner's — no extra round trip); a MEMBER's profile names
-  // the owner's account, and the account's keys, ambient and team are read again for it
-  const [profile, ownKeys, ownAmbient, ownTeam] = await Promise.all([
-    readProfile(userId),
-    readKeyStates(userId),
-    readAmbient(userId),
-    readTeam(userId, { id: userId, name: "", role: "owner" }),
-  ]);
+  // Read profile first so team members don't waste 5 speculative DB queries on their personal account before re-reading the team's.
+  const profile = await readProfile(userId);
   if (profile.deactivated) redirect("/login?error=deactivated");
   const accountId = profile.accountId;
   const name = profile.name;
   const email = typeof data?.claims?.email === "string" && data.claims.email ? data.claims.email : null;
   const display = name ?? email ?? "";
   const role: TeamRole = accountId === userId ? "owner" : "manager";
-  const [keyStates, ambient, team] =
-    role === "manager"
-      ? await Promise.all([readKeyStates(accountId), readAmbient(accountId), readTeam(accountId, { id: userId, name: display, role })])
-      : [ownKeys, ownAmbient, profile.teamReady ? namedSeed(ownTeam, display) : undefined];
+  const [keyStates, ambient, rawTeam] = await Promise.all([
+    readKeyStates(accountId),
+    readAmbient(accountId),
+    readTeam(accountId, { id: userId, name: display, role }),
+  ]);
+  const team = role === "manager" ? rawTeam : (profile.teamReady ? namedSeed(rawTeam, display) : undefined);
 
   return (
     <AppShell initialKeyStates={keyStates} account={{ name: name ?? email ?? "", email, rv: rvAllowed(email, process.env.RV_PREVIEW_EMAILS, clientDomains(BRAND.clientEmailDomain)) }} ambient={ambient} team={team}>

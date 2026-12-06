@@ -36,12 +36,15 @@ import { createClient } from "@/lib/supabase/client";
 import { inLibrary, inTrendingTab, querySearch, readQuery } from "@/lib/trending/shape";
 import { TRENDING_LIVE_EVENT, TRENDING_LIVE_TOPIC, isLivePayload } from "@/lib/trending/liveTopic";
 import { doneFor } from "@/lib/trending/format";
+import { FEED_PAGE_SIZE, type FeedItem, type FeedProfile, type FeedSort, type TrendingFeedAnswer } from "@/lib/trending/feed";
+import { mergeContentPage } from "@/components/trending/trendingModel";
 import {
   NOT_DONE_BY_FILTER,
   TRENDING_MAX_LIMIT,
   TRENDING_PAGE_SIZE,
   type TrendingItem,
   type TrendingListAnswer,
+  type TrendingListSort,
   type TrendingMeta,
   type TrendingQuery,
   type TrendingSourceKind,
@@ -55,7 +58,7 @@ export type TrendingFilters = Omit<TrendingQuery, "since" | "cursor" | "limit">;
 /** what the list shows: the Trending feed (its filters), or one followed profile's library */
 export type FeedSource =
   | { kind: "trending"; filters: TrendingFilters }
-  | { kind: "profile"; handle: string; network?: string; library?: TrendingProfileLibrary; status?: TrendingStatusFilter }
+  | { kind: "profile"; handle: string; network?: string; library?: TrendingProfileLibrary; status?: TrendingStatusFilter; sort?: TrendingListSort }
   /** nothing to list (the Profiles cards) */
   | { kind: "none" };
 
@@ -71,7 +74,7 @@ const keyOf = (src: FeedSource): string =>
   src.kind === "trending"
     ? `t|${querySearch(upstreamOf(src.filters))}`
     : src.kind === "profile"
-      ? `p|${src.handle}|${src.network ?? ""}|${src.library === "posts" ? "posts" : "reels"}`
+      ? `p|${src.handle}|${src.network ?? ""}|${src.library === "posts" ? "posts" : "reels"}|${src.sort ?? ""}`
       : "none";
 
 /** a profile library's Load more under Todo / Done: at most this many pages per click (50, then 100 each) */
@@ -91,9 +94,14 @@ type Loaded = {
   next: string | null;
   total: number;
   source: TrendingSourceKind | null;
+  /** TO1: the order the server gave the whole list (absent = the page sorts what it loaded) */
+  sorted?: TrendingListSort;
   /** the last successful fetch, ms */
   at: number;
 };
+
+/** TO1: the list came in the server's order — the page keeps it (Newest is newest first either way) */
+const kept = (s: TrendingListSort | undefined): boolean => !!s && s !== "newest";
 
 const byNewest = (a: TrendingItem, b: TrendingItem) => Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id);
 
@@ -109,9 +117,10 @@ async function fetchList(q: TrendingQuery): Promise<TrendingListAnswer> {
 /** One page of the list a key names: the Trending query, or a profile's reels / posts (from `cursor`). */
 async function fetchPage(k: string, cursor?: string, limit = TRENDING_PAGE_SIZE): Promise<TrendingListAnswer> {
   if (k.startsWith("t|")) return fetchList({ ...readQuery(new URLSearchParams(k.slice(2))), limit, ...(cursor ? { cursor } : {}) });
-  const [, handle, network, lib] = k.split("|");
+  const [, handle, network, lib, sort] = k.split("|");
   const sp = new URLSearchParams();
   if (network) sp.set("network", network);
+  if (sort) sp.set("sort", sort);
   if (cursor) sp.set("cursor", cursor);
   sp.set("limit", String(limit));
   const what = lib === "posts" ? "posts" : "reels";
@@ -145,7 +154,8 @@ export function useTrending(src: FeedSource) {
     try {
       const res = await fetchPage(k);
       if (gen.current !== my) return;
-      setData({ key: k, items: [...res.items].sort(byNewest), next: res.next_cursor, total: res.total, source: res.source, at: Date.now() });
+      // TO1: a list the server ordered keeps its order (the first page IS the top); else newest first, as ever
+      setData({ key: k, items: kept(res.sorted) ? res.items : [...res.items].sort(byNewest), next: res.next_cursor, total: res.total, source: res.source, sorted: res.sorted, at: Date.now() });
       setError(null);
     } catch (e) {
       if (gen.current !== my) return;
@@ -177,7 +187,9 @@ export function useTrending(src: FeedSource) {
           if (!d || d.key !== key) return d;
           const have = new Set(d.items.map((i) => i.id));
           const add = res.items.filter((i) => !have.has(i.id));
-          return { ...d, items: [...d.items, ...add].sort(byNewest), next: res.next_cursor, total: res.total, source: res.source, at: Date.now() };
+          // TO1: an ordered list's next page goes after it (never re-sorted)
+          const items = kept(d.sorted) ? [...d.items, ...add] : [...d.items, ...add].sort(byNewest);
+          return { ...d, items, next: res.next_cursor, total: res.total, source: res.source, at: Date.now() };
         });
         setError(null);
         next = res.next_cursor;
@@ -222,7 +234,9 @@ export function useTrending(src: FeedSource) {
         const fresh = new Map(res.items.map((i) => [i.id, i]));
         const have = new Set(d.items.map((i) => i.id));
         const add = res.items.filter((i) => !have.has(i.id) && (want === "all" || stateOf(i) === want));
-        const items = [...add, ...d.items.map((i) => fresh.get(i.id) ?? i)].sort(byNewest);
+        const updated = d.items.map((i) => fresh.get(i.id) ?? i);
+        // TO1: an ordered list keeps every card where it is; a new one goes at the end
+        const items = kept(d.sorted) ? [...updated, ...add] : [...add, ...updated].sort(byNewest);
         return { ...d, items, total: d.total + add.length, source: res.source, at: Date.now() };
       });
       setError(null);
@@ -309,7 +323,99 @@ export function useTrending(src: FeedSource) {
     /** the last successful fetch of these filters (ms) */
     updatedAt: current?.at ?? null,
     source: current?.source ?? data?.source ?? null,
+    /** TO1: the order the server gave these items (null = none — the page sorts them itself) */
+    sorted: current?.sorted ?? null,
     reload: () => void reload(key),
+    loadMore: () => void loadMore(),
+  };
+}
+
+// ── Followed profiles › All content (TH-AC1): GET /api/trending/profiles/feed ──
+// One list per `qs` (contentFeedSearch: country · network · kind · sort · period): the first page (48), then 100 a page by its
+// next_cursor, appended in the server's order (never re-sorted), each item once (`<network>:<handle>:<id>`), the page's
+// `profiles` merged. The last list stays loaded while another view shows (a library opened from a card, and back = the
+// same list, no refetch); a new `qs` reads afresh. 503 = this server has no stored feed: `unavailable`, no retry. No poll.
+
+type ContentLoaded = { key: string; items: FeedItem[]; profiles: Record<string, FeedProfile>; next: string | null; total: number; sorted: FeedSort; at: number };
+
+async function fetchContent(qs: string, cursor?: string, limit = FEED_PAGE_SIZE): Promise<TrendingFeedAnswer> {
+  const sp = new URLSearchParams(qs);
+  sp.set("limit", String(limit));
+  if (cursor) sp.set("cursor", cursor);
+  const res = await fetch(`/api/trending/profiles/feed?${sp}`, { cache: "no-store" });
+  const data = (await res.json().catch(() => null)) as (TrendingFeedAnswer & { error?: unknown }) | null;
+  if (res.status === 503) throw new ContentUnavailable();
+  if (!res.ok || !data || !Array.isArray(data.items)) throw new Error(typeof data?.error === "string" ? data.error : `All content didn't load (HTTP ${res.status}).`);
+  return data;
+}
+class ContentUnavailable extends Error {}
+
+/** `qs` = the list to show (null = All content is not on screen — what is loaded stays) */
+export function useAllContent(qs: string | null) {
+  const [data, setData] = useState<ContentLoaded | null>(null);
+  const [error, setError] = useState<{ key: string; message: string; unavailable: boolean } | null>(null);
+  const [busy, setBusy] = useState<"reload" | "more" | null>(null);
+  const gen = useRef(0);
+  /** the list asked last (a remount of the view with the same list reads nothing) */
+  const asked = useRef<string | null>(null);
+
+  const reload = useCallback(async (k: string) => {
+    const my = ++gen.current;
+    asked.current = k;
+    setBusy("reload");
+    try {
+      const res = await fetchContent(k);
+      if (gen.current !== my) return;
+      setData({ key: k, items: mergeContentPage([], res.items), profiles: res.profiles ?? {}, next: res.next_cursor, total: res.total, sorted: res.sorted, at: Date.now() });
+      setError(null);
+    } catch (e) {
+      if (gen.current !== my) return;
+      setError({ key: k, message: e instanceof Error ? e.message : String(e), unavailable: e instanceof ContentUnavailable });
+    } finally {
+      if (gen.current === my) setBusy(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (qs && asked.current !== qs) queueMicrotask(() => void reload(qs));
+  }, [qs, reload]);
+
+  const loadMore = useCallback(async () => {
+    if (!qs || !data || data.key !== qs || !data.next || busy) return;
+    const my = gen.current;
+    setBusy("more");
+    try {
+      const res = await fetchContent(qs, data.next, TRENDING_MAX_LIMIT);
+      if (gen.current !== my) return;
+      setData((d) => (d && d.key === qs ? { ...d, items: mergeContentPage(d.items, res.items), profiles: { ...d.profiles, ...res.profiles }, next: res.next_cursor, total: res.total, at: Date.now() } : d));
+      setError(null);
+    } catch (e) {
+      if (gen.current !== my) return;
+      setError({ key: qs, message: e instanceof Error ? e.message : String(e), unavailable: e instanceof ContentUnavailable });
+    } finally {
+      if (gen.current === my) setBusy(null);
+    }
+  }, [busy, data, qs]);
+
+  const current = qs && data && data.key === qs ? data : null;
+  const err = qs && error && error.key === qs ? error : null;
+  return {
+    /** null = this list's first page hasn't arrived (or failed — see `error`) */
+    items: current?.items ?? null,
+    /** the loaded pages' profiles, by "<network>:<handle>" */
+    profiles: current?.profiles ?? {},
+    total: current?.total ?? 0,
+    hasMore: !!current?.next,
+    loadingMore: busy === "more",
+    reloading: busy === "reload",
+    error: err ? err.message : null,
+    /** the route answered 503 — this server has no stored feed */
+    unavailable: !!err?.unavailable,
+    /** the order the server gave the list */
+    sorted: current?.sorted ?? null,
+    reload: () => {
+      if (qs) void reload(qs);
+    },
     loadMore: () => void loadMore(),
   };
 }

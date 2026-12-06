@@ -1,6 +1,6 @@
 // Saved — the views' pure parts (docs/SAVED.md). Client-safe; the goldens render from them.
 
-import { MAX_DEPTH, PATH_SHOWN, findByPath, flatTree, searchTree, splitPath, subtreeIds, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
+import { MAX_DEPTH, PATH_SHOWN, SAVED_COPY, findByPath, flatTree, searchTree, splitPath, subtreeIds, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
 
 /** `her` (CF1) = a character's folder (drawn with the person glyph, as the Library's) */
 export type PickerRow = { id: string; name: string; path: string; level: number; count: number; kids: boolean; open: boolean; already: boolean; disabled: boolean; her?: boolean };
@@ -100,4 +100,87 @@ export function folderSetOf(tree: readonly SavedFolderNode[], folderIds: readonl
 /** the clip pickers' folder menu: All saved, then every folder by its path (indented by level) */
 export function folderChoicesOf(tree: readonly SavedFolderNode[]): { id: string; label: string; level: number }[] {
   return flatTree(tree).map((f) => ({ id: f.id, label: f.name, level: f.level }));
+}
+
+// ── SV1 audit (2026-12-05) ──
+export const SV_AUDIT_COPY = {
+  /** a Remove / Move whose picked items are no longer in this view (another tab, a drop, a re-read) */
+  notHere: (n: number) => `${n.toLocaleString("en-US")} no longer here — left as they were.`,
+  nothingRemoved: "Nothing removed",
+  nothingMoved: "Nothing moved",
+  /** SV3a (A6): a move into a folder already holding some of them — those are kept there once (the folder's one
+   *  pointer per item; a pinned picture file stays with the one kept) */
+  alreadyThere: (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "was" : "were"} already there — kept once.`,
+} as const;
+
+/** SV3a (A6): a move's toast detail — the items already in the target (kept once), then the ones no longer in this view */
+export function moveDetailOf(already: number, notSent = 0): string | undefined {
+  const parts = [already > 0 ? SV_AUDIT_COPY.alreadyThere(already) : "", notSent > 0 ? SV_AUDIT_COPY.notHere(notSent) : ""].filter(Boolean);
+  return parts.length ? parts.join(" ") : undefined;
+}
+
+/** one save of an entry / an output, as the page reads it */
+type SaveAt = { folder_id: string };
+/** SV1 audit: the move groups of these reels and output rows — EVERY save in scope leaves the folder it sits in (an
+ *  item saved in A and B under All saved / Include subfolders: both move; the route drops the second as "already"
+ *  there). `skipped` = the picked ones with no save in this view (nothing sent for them) */
+export function moveGroupsOf(
+  ids: readonly string[],
+  outRows: readonly string[],
+  savesOfEntry: (id: string) => readonly SaveAt[] | undefined,
+  savesOfRow: (row: string) => readonly SaveAt[] | undefined,
+): { groups: { from: string; ids: string[]; outputs: string[] }[]; skipped: { ids: string[]; outputs: string[] } } {
+  const g = new Map<string, { ids: string[]; outputs: string[] }>();
+  const at = (f: string) => g.get(f) ?? (g.set(f, { ids: [], outputs: [] }), g.get(f)!);
+  const skipped = { ids: [] as string[], outputs: [] as string[] };
+  for (const id of new Set(ids)) {
+    const ss = savesOfEntry(id) ?? [];
+    if (!ss.length) skipped.ids.push(id);
+    for (const f of new Set(ss.map((s) => s.folder_id))) at(f).ids.push(id);
+  }
+  for (const r of new Set(outRows)) {
+    const ss = savesOfRow(r) ?? [];
+    if (!ss.length) skipped.outputs.push(r);
+    for (const f of new Set(ss.map((s) => s.folder_id))) at(f).outputs.push(r);
+  }
+  return { groups: [...g.entries()].map(([from, v]) => ({ from, ...v })), skipped };
+}
+
+/** SV1 audit: `Select all {n}` while pages are still missing (nothing filters) — the loaded selectable ones + the entries
+ *  and outputs not read yet (Select all takes every one of them); with a filter the rest is read first, so the loaded
+ *  count stands. SV4: the outputs here are saves (rows), as the set bar now counts them (outSavesOf) */
+export function selectAllMissingOf(a: { filtering: boolean; entryTotal: number; entriesLoaded: number; outputTotal: number; outputsLoaded: number } | null): number {
+  if (!a || a.filtering) return 0;
+  return Math.max(0, a.entryTotal - a.entriesLoaded) + Math.max(0, a.outputTotal - a.outputsLoaded);
+}
+
+/** SV3b (B7) → SV4: the grid's count line. Outputs count SAVES (an output's row: a swap ×4 is one output), the files
+ *  they show said beside when they differ ("2 outputs (5 files)") — the same unit as the tree, the meta, the Outputs
+ *  heading and the set bar. While pages are missing (nothing filters) the server's sizes stand in (entries: one tile
+ *  each; outputs: saves), the files said once every output is read. */
+export function countTextOf(a: { paged: boolean; entriesShown: number; rowsShown: number; tilesShown: number; entryTotal: number; outputTotal: number; outputsLoaded: number }): string {
+  if (!a.paged) return SAVED_COPY.countLine(a.entriesShown, a.rowsShown, a.tilesShown);
+  return SAVED_COPY.countLine(a.entryTotal, a.outputTotal, a.outputsLoaded >= a.outputTotal ? a.tilesShown : undefined);
+}
+
+/** one output tile as the set counts it: its key, its row (the save), whether it may be picked */
+export type OutTile = { key: string; row: string; can: boolean };
+/** SV4: the picked outputs in SAVES (rows) — `{n} selected`, `Select all {n}`, Remove / Restore {n} and their toasts —
+ *  and the files they show (`files`: Download {n} originals). `hidden` = picked rows with no tile shown; `allN` = the
+ *  pickable rows shown. */
+export function outSavesOf(sel: ReadonlySet<string>, all: readonly OutTile[], shown: readonly OutTile[]): { rows: string[]; n: number; hidden: number; allN: number; files: number } {
+  const shownKeys = new Set(shown.map((t) => t.key));
+  const picked = all.filter((t) => t.can && sel.has(t.row));
+  const rows: string[] = [];
+  const seen = new Set<string>();
+  const visible = new Set<string>();
+  for (const t of picked) {
+    if (!seen.has(t.row)) {
+      seen.add(t.row);
+      rows.push(t.row);
+    }
+    if (shownKeys.has(t.key)) visible.add(t.row);
+  }
+  const allN = new Set(shown.filter((t) => t.can).map((t) => t.row)).size;
+  return { rows, n: rows.length, hidden: rows.filter((r) => !visible.has(r)).length, allN, files: picked.length };
 }

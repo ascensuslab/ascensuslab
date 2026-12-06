@@ -45,6 +45,8 @@ function Tile({ item, no, ar, cellW, cellH, on, onOpen, onPick, onVideo, onShape
   const box = boxOf(ar, cellW, cellH);
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   const small = box.w * dpr <= 400;
+  const rawPoster = item.poster ?? posterUrlOf(item.url);
+  const poster = rawPoster ? thumbUrl(rawPoster, 400) : undefined;
   return (
     <div className="lbc-cell" style={{ height: cellH }}>
       <button
@@ -58,10 +60,10 @@ function Tile({ item, no, ar, cellW, cellH, on, onOpen, onPick, onVideo, onShape
         data-compare-tile={key}
       >
         {video ? (
-          <video ref={ref} src={item.url} poster={item.poster ?? posterUrlOf(item.url) ?? undefined} muted loop playsInline preload="metadata" onLoadedMetadata={item.ar > 0 ? undefined : (e) => onShape(key, e.currentTarget.videoWidth / e.currentTarget.videoHeight)} />
+          <video ref={ref} src={item.url} poster={poster} muted loop playsInline preload="metadata" onLoadedMetadata={item.ar > 0 ? undefined : (e) => onShape(key, e.currentTarget.videoWidth / e.currentTarget.videoHeight)} />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={small ? thumbUrl(item.thumb ?? item.url, 400) : item.url} alt="" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} onLoad={item.ar > 0 ? undefined : (e) => onShape(key, e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
+          <img src={small ? thumbUrl(item.thumb ?? item.url, 400) : thumbUrl(item.url, 1200)} alt="" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} onLoad={item.ar > 0 ? undefined : (e) => onShape(key, e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
         )}
         <span className="no">{no}</span>
       </button>

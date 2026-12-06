@@ -163,9 +163,9 @@ export function gradedSwapImages(urls: readonly string[] | null | undefined, par
   const list = (urls ?? []).filter((u): u is string => typeof u === "string" && !!u);
   const p = isObj(params) ? params : {};
   const outs = Array.isArray(p.swapOutputs) ? p.swapOutputs : [];
-  const graded = outs.flatMap((o) => (isObj(o) && o.prefix === "output" && typeof o.url === "string" ? [o.url] : []));
+  const graded = outs.flatMap((o) => (isObj(o) && (o.prefix === "output" || o.prefix === "final") && typeof o.url === "string" ? [o.url] : []));
   if (graded.length) return graded;
-  const named = list.filter((u) => /\/output_\d+\.png(\?|$)/i.test(u));
+  const named = list.filter((u) => /\/(output|final)_\d+\.png(\?|$)/i.test(u));
   if (named.length) return named;
   const batch = isObj(p.swap) ? num(p.swap.batch) : undefined;
   return batch && batch > 0 ? list.slice(0, batch) : list;
@@ -193,7 +193,7 @@ export function rawSwapImages(urls: readonly string[] | null | undefined, params
  *  decodes apart, in rawImages — the lightbox's no-LUT view). An upscale row (mode "upscale"):
  *  + upscale (params.upscale, only when the row carries its params), kind "video", videoUrl (done). */
 export function rowToJob(row: GenRow): Job {
-  const swap = row.mode === "swap";
+  const swap = row.mode === "swap" || row.mode === "krea2";
   const sw = swap && isObj(row.params?.swap) ? (row.params!.swap as Obj) : null;
   const up = readUpscaleParams(row.params);
   const upscaled = row.mode === UPSCALE_MODE || up !== null;
@@ -248,8 +248,8 @@ function mergeOnto(cur: Job, incoming: Job, row: GenRow): Job {
     next.seed = cur.seed;
     next.width = cur.width;
     next.height = cur.height;
-    // a swap row's graded images (and the raw ones) are picked with its params (the known ones)
-    if (row.mode === "swap" && row.image_urls) {
+    // a swap / krea2 row's graded images (and the raw ones) are picked with its params (the known ones)
+    if ((row.mode === "swap" || row.mode === "krea2") && row.image_urls) {
       next.images = gradedSwapImages(row.image_urls, cur.params);
       next.rawImages = rawSwapImages(row.image_urls, cur.params);
     }

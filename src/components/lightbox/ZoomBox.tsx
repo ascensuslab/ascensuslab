@@ -4,10 +4,11 @@
 // gesture events) or ctrl + wheel over the picture zooms the picture around the cursor, 1×–8×, and never the page.
 // Zoomed in: drag or a two-finger scroll moves it, a double click goes back to the whole picture. Outside the picture
 // the browser keeps its own zoom. Re-mount per item (key) = each picture opens whole.
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { zoomAt, panBy, ZOOM_WHOLE, type Zoom } from "@/components/lightbox/zoomModel";
 
-export default function ZoomImage({ src, className }: { src: string; className: string }) {
+/** the stage's picture (an <img>, or a display variant's Still) inside: it is scaled and moved as one */
+export default function ZoomBox({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement | null>(null);
   const [z, setZ] = useState<Zoom>(ZOOM_WHOLE);
   const drag = useRef<{ x: number; y: number } | null>(null);
@@ -86,8 +87,9 @@ export default function ZoomImage({ src, className }: { src: string; className: 
       onDoubleClick={() => setZ(ZOOM_WHOLE)}
       data-zoom={zoomed ? z.s.toFixed(2) : undefined}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="" className={className} draggable={false} style={zoomed ? { transform: `translate(${z.x}px, ${z.y}px) scale(${z.s})`, transformOrigin: "0 0" } : undefined} />
+      <div className="lb-zoom-in" style={zoomed ? { transform: `translate(${z.x}px, ${z.y}px) scale(${z.s})`, transformOrigin: "0 0" } : undefined}>
+        {children}
+      </div>
     </div>
   );
 }

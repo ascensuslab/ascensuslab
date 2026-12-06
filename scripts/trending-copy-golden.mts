@@ -572,7 +572,7 @@ section("S the Copy sheet's stylesheet: on every page with a Trending lightbox, 
   const hosts = ["src/components/trending/TrendingPage.tsx", "src/components/saved/SavedPage.tsx"].map((f) => join(f));
   const withSheet = pages.map((p) => ({ p, ...reach(p) })).filter((r) => hosts.some((h) => r.seen.has(h)));
   check("S every page that can open the Copy sheet loads copySheet.css", withSheet.filter((r) => ![...r.css].some((c) => c.endsWith("trending/copy/copySheet.css"))).map((r) => r.p), []);
-  check("S …and they include the Image and Video Studio", ["studio/images", "studio/videos"].every((x) => withSheet.some((r) => r.p.includes(x))), true);
+  check("S …and they include the unified Studio", withSheet.some((r) => r.p.endsWith("studio/page.tsx")), true);
   // no class of the sheet's stylesheet is also a Studio part's (a stylesheet is global once loaded: a shared name restyles both)
   const sheetCss = readFileSync("src/components/trending/copy/copySheet.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const names = [...new Set([...sheetCss.matchAll(/\.((?:cs|rc)-[\w-]+)/g)].map((m) => m[1]))];

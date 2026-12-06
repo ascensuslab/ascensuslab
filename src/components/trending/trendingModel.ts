@@ -16,8 +16,9 @@ import { savedOnDate, TEAM_COPY } from "@/lib/team";
 import { keysOfItem } from "@/lib/trending/marks";
 import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef, TrendingStats } from "@/lib/trending/types";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
-import { SAVED_COPY, pictureRef } from "@/lib/saved/model";
+import { SAVED_COPY, entryMedia, pictureRef, type SavedEntryFile } from "@/lib/saved/model";
 import { HUB_NO_CONNECTION, isHubNoConnection } from "@/lib/trending/hubCalls";
+import { trendingNowScore, trendingScore } from "@/lib/trending/libraryViral";
 
 // ── copy ──
 export const TR_COPY = {
@@ -120,6 +121,23 @@ export const TR_COPY = {
   sortTrending: "Trending",
   /** the Trending sort's hint (TB3 — Adam: short, one line); the same while it falls back to views per hour */
   sortTrendingTip: "Hottest reels first",
+  /** TH-AC2 (2026-12-06 — the CRM's words): a library's and All content's Sort — « Trending now » first, then Trending
+   *  named « Trending (all time) » (the Trending tab keeps « Trending ») */
+  sortTrendingNow: "Trending now",
+  sortTrendingAll: "Trending (all time)",
+  sortTrendingNowTip: "Hottest reels right now",
+  /** All content's extra sort (TH-AC1) — the oldest posted first */
+  sortOldest: "Oldest",
+  // Followed profiles › Profiles ∣ All content (TH-AC1)
+  followedSwitch: "Profiles or all content",
+  allContent: "All content",
+  profilesModeTip: "The followed profiles, one card each",
+  allContentTip: "Every Reels or post of the followed profiles shown, in one grid",
+  /** the card's profile chip (avatar · network · @handle) → that profile's library */
+  openProfileLibrary: (handle: string) => `Open @${handle.replace(/^@/, "")}'s library`,
+  /** the route answered 503: this server has no stored feed (local dev on the agency source) */
+  contentUnavailable: "All content isn't available on this server.",
+  contentNothing: (kind: "reels" | "posts") => (kind === "posts" ? "No posts from these profiles yet" : "No Reels from these profiles yet"),
   // the posted-date window (stats.posted_at, else the day it was added)
   window: "Posted",
   windowTip: "Posted within · the network's posting date, else the day it was added",
@@ -568,12 +586,31 @@ export const lbKeyOfEntry = (entryId: string): string => (entryId.includes("#") 
 
 /** the lightbox items of a Saved entry: a whole post walks its slides (as Trending does), a reel is one; a PICTURE
  *  (`slide` 0-based) is that ONE slide — keyed pictureLbKey, its id the address ("<id>#<n>" — Copy id hands it to the
- *  MCP), its Info rows led by "Picture 2 of 7 in the post" */
-export function lbItemsOfEntry(r: ReelRow, slide: number | null, tagName: (slug: string) => string = (s) => s): LbItem[] {
+ *  MCP), its Info rows led by "Picture 2 of 7 in the post". SV2b: `file` = the picture's own stored file (the list's
+ *  entry.file — saved/model entryMedia): the stage, the thumb and Download show IT, whatever media[slide] holds now (a
+ *  post re-sent reordered or shortened); `post.index` stays the picture saved. Without a file: as before. */
+export function lbItemsOfEntry(r: ReelRow, slide: number | null, tagName: (slug: string) => string = (s) => s, file: SavedEntryFile | null = null): LbItem[] {
   if (slide === null) return r.item.type === "carousel" && r.item.media.length > 1 ? r.item.media.map((_, i) => lbItemOf(r, tagName, i)) : [lbItemOf(r, tagName)];
   const x = lbItemOf(r, tagName, slide);
   const of = r.item.media.length;
-  return [{ ...x, key: pictureLbKey(r.item.id, slide), id: pictureRef(r.item.id, slide), info: [{ label: SAVED_COPY.pictureRow, value: SAVED_COPY.pictureOf(slide + 1, of) }, ...x.info] }];
+  const one = { ...x, key: pictureLbKey(r.item.id, slide), id: pictureRef(r.item.id, slide), info: [{ label: SAVED_COPY.pictureRow, value: SAVED_COPY.pictureOf(slide + 1, of) }, ...x.info] };
+  const f = file ? entryMedia({ item: { media: [] }, slide: 0, file }) : null;
+  if (!f) return [one];
+  // the pinned file: the post's media[slide] may be another picture now (or none) — only its size facts when it is there
+  const m = r.item.media[slide];
+  const pinned: LbItem = {
+    ...one,
+    url: f.url,
+    video: f.kind === "video",
+    thumb: f.url,
+    seconds: f.kind === "video" ? (m?.duration_seconds ?? 0) : 0,
+    file: { type: f.kind === "image" ? "JPG" : "MP4", bytes: m && m.kind === f.kind ? (m.bytes ?? null) : null },
+    ...(one.post ? { post: { ...one.post, index: slide } } : {}),
+  };
+  // the agency's poster is of media[slide], not of the file: the file's own still, else derived
+  if (f.kind === "video" && f.poster_url) pinned.poster = f.poster_url;
+  else delete pinned.poster;
+  return [pinned];
 }
 
 // ── the tile ──
@@ -746,20 +783,27 @@ export const STATUS_ORDER: readonly TrStatus[] = ["todo", "done", "all"];
  *  list's median — high to low; while no loaded reel carries a multiplier, views per hour since posting (sortRows'
  *  `velocity`). TB3 removed Underperforming (TU1) and Best engagement: an old `sort=underperforming|engagement` reads
  *  as Trending. */
-export type TrSort = "newest" | "trending" | "views" | "likes";
+export type TrSort = "newest" | "trending" | "trending_now" | "views" | "likes";
+/** the Trending tab's Sort (no « Trending now » — TH-AC2 is a library's and All content's) */
 export const SORT_ORDER: readonly TrSort[] = ["newest", "trending", "views", "likes"];
 export const SORT_WORD: Record<TrSort, string> = {
   newest: TR_COPY.sortNewest,
   trending: TR_COPY.sortTrending,
+  trending_now: TR_COPY.sortTrendingNow,
   views: TR_COPY.sortViews,
   likes: TR_COPY.sortLikes,
 };
+/** TH-AC2 (2026-12-06 — Adam, the CRM's 1a9361b): a library's Sort — « Trending now » (the Trending score worn by the
+ *  reel's age, `sort=trending_now`) first, then « Trending (all time) » (the value `trending`, still the default), then
+ *  Newest · Most views · Most likes */
+export const LIB_SORT_ORDER: readonly TrSort[] = ["trending_now", "trending", "newest", "views", "likes"];
+export const LIB_SORT_WORD: Record<TrSort, string> = { ...SORT_WORD, trending: TR_COPY.sortTrendingAll };
 /** TB4 (2026-12-05 — Adam): Trending is the default Sort (the feed and a library) — never in the URL; Newest is
  *  `sort=newest`. An absent `sort` (in the URL or in the filters) = this default. */
 export const DEFAULT_SORT: TrSort = "trending";
 /** the URL's `sort`: the removed sorts (TB3) fall back to Trending; anything else unknown → none (the default, Trending) */
 export const sortParam = (v: string | null): TrSort | null =>
-  v === "newest" || v === "trending" || v === "views" || v === "likes" ? v : v === "underperforming" || v === "engagement" ? "trending" : null;
+  v === "newest" || v === "trending" || v === "trending_now" || v === "views" || v === "likes" ? v : v === "underperforming" || v === "engagement" ? "trending" : null;
 
 /** the posted-date window: Past day · Past week · Past month · All time (the default — never in the URL; `window=day|week|month`) */
 export type TrWindow = "day" | "week" | "month" | "all";
@@ -806,13 +850,23 @@ export type ProfFilters = { network: Platform | null; country: string | null; ch
 *  search: a type's name or an account's @handle, client-side), `type` (one account type by id — a profile's tag) */
 export type TypeFilters = { country: string | null; model: string | null; q: string; type: string | null };
 
-export type TrView = "reels" | "profiles" | "types" | "library";
+/** Followed profiles › All content (TH-AC1): every Reels (or post) of the followed profiles of the tab's network + Region,
+ *  one grid (GET /api/trending/profiles/feed). `network` / `country` are the tab's own (shared with Profiles); the rest
+ *  is a library's bar. `sort`: absent = the kind's default (Reels: Trending, as a library — TB4; Posts: Newest) */
+export type ContentKind = "reels" | "posts";
+/** the route's sorts (lib/trending/feed.ts FeedSort): a library's five (TH-AC2: Trending now first) + Oldest */
+export type ContentSort = TrSort | "oldest";
+export type ContentFilters = { network: Platform | null; country: string | null; kind: ContentKind; status: TrStatus; character: string | null; sort?: ContentSort; win?: TrWindow };
+
+/** `view=content` is All content; a library opened from it comes back with "← All content" */
+export type TrView = "reels" | "profiles" | "content" | "types" | "library";
 export type TrUrl = {
   view: TrView;
   profile: { handle: string; network?: string } | null;
   tr: TrFilters;
   lib: LibFilters;
   prof: ProfFilters;
+  content: ContentFilters;
   types: TypeFilters;
   /** the URL named the character (an id or "all"); else the page's default (the last used) */
   characterGiven: boolean;
@@ -836,7 +890,7 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
   const pnet = (sp.get("network") ?? "").toLowerCase();
   const profile = HANDLE.test(handle) ? { handle, ...(NETWORK.test(pnet) ? { network: pnet } : {}) } : null;
   const v = sp.get("view") ?? sp.get("scope");
-  const view: TrView = profile ? "library" : v === "profiles" ? "profiles" : v === "types" ? "types" : "reels";
+  const view: TrView = profile ? "library" : v === "profiles" ? "profiles" : v === "content" ? "content" : v === "types" ? "types" : "reels";
   const ch = (sp.get("character") ?? "").trim();
   const characterGiven = ch === "all" || ID.test(ch);
   const character = ch === "all" ? null : ID.test(ch) ? ch : lastCharacter;
@@ -853,7 +907,8 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     tags,
     character,
     addedBy: added && added !== "all" ? added : null,
-    ...(sort ? { sort } : {}),
+    // TH-AC2: the Trending tab has no « Trending now » — read as Trending (not written back)
+    ...(sort && sort !== "trending_now" ? { sort } : sort ? { sort: "trending" as const } : {}),
     ...(win ? { win } : {}),
   };
   const kind = sp.get("kind");
@@ -865,6 +920,17 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     ...(win ? { win } : {}),
   };
   const at = (sp.get("account_type") ?? "").trim();
+  const ckind: ContentKind = kind === "posts" ? "posts" : "reels";
+  const csort = contentSortParam(sp.get("sort"), ckind);
+  const content: ContentFilters = {
+    network: view === "content" ? platformParam(sp.get("network")) : null,
+    country: countryParam(sp.get("country")),
+    kind: ckind,
+    status: statusOfParam(sp.get("status"), "all"),
+    character,
+    ...(csort ? { sort: csort } : {}),
+    ...(win ? { win } : {}),
+  };
   const prof: ProfFilters = {
     network: view === "profiles" ? platformParam(sp.get("network")) : null,
     country: countryParam(sp.get("country")),
@@ -882,7 +948,7 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     type: view === "types" && ID.test(type) && !/^carousels?$/.test(type) ? type.toLowerCase() : null,
   };
   const flag = tileFlagOf(sp);
-  return { view, profile, tr, lib, prof, types, characterGiven, ...(flag === "ofm" ? { ofm: true as const } : flag === "mix" ? { mix: true as const } : {}) };
+  return { view, profile, tr, lib, prof, content, types, characterGiven, ...(flag === "ofm" ? { ofm: true as const } : flag === "mix" ? { mix: true as const } : {}) };
 }
 
 /** Trending's filters → the query string (defaults left out; the character always named once chosen — "all" or the id) */
@@ -927,6 +993,111 @@ export function libSearch(p: { handle: string; network?: string }, f: LibFilters
   if (f.sort && f.sort !== DEFAULT_SORT) sp.set("sort", f.sort);
   if (f.win && f.win !== "all") sp.set("window", f.win);
   return sp.toString();
+}
+
+// ── Followed profiles › All content (TH-AC1) ──
+/** the sorts each kind offers, in a library's order (TH-AC2: Trending now first) + Oldest (posts carry no views or
+ *  multiplier — the route's FEED_SORTS) */
+export const CONTENT_SORTS: Readonly<Record<ContentKind, readonly ContentSort[]>> = {
+  reels: ["trending_now", "trending", "newest", "views", "likes", "oldest"],
+  posts: ["newest", "likes", "oldest"],
+};
+export const CONTENT_SORT_WORD: Record<ContentSort, string> = { ...LIB_SORT_WORD, oldest: TR_COPY.sortOldest };
+/** a kind's default Sort: Reels = Trending (a library's, TB4), Posts = Newest (no Trending there) */
+export const contentDefaultSort = (k: ContentKind): ContentSort => (k === "posts" ? "newest" : DEFAULT_SORT);
+/** the Sort that applies: the one asked when the kind offers it, else the kind's default */
+export const contentSortOf = (k: ContentKind, s: ContentSort | undefined): ContentSort => (s && CONTENT_SORTS[k].includes(s) ? s : contentDefaultSort(k));
+/** the tiles' Sort (the mix tile's lead number): Oldest reads as Newest (the same date line) */
+export const tileSortOf = (s: ContentSort): TrSort => (s === "oldest" ? "newest" : s);
+/** the URL's `sort` for All content (the removed sorts read as Trending, as everywhere); not offered for the kind → none */
+function contentSortParam(v: string | null, k: ContentKind): ContentSort | null {
+  const s: ContentSort | null = v === "oldest" ? "oldest" : sortParam(v);
+  return s && CONTENT_SORTS[k].includes(s) ? s : null;
+}
+/** All content's filters → "view=content&…" (defaults left out; the character always named — "all" or the id, as a
+ *  library's) */
+export function contentSearch(f: ContentFilters): string {
+  const sp = new URLSearchParams({ view: "content" });
+  if (f.network) sp.set("network", f.network);
+  if (f.country) sp.set("country", f.country);
+  if (f.kind !== "reels") sp.set("kind", f.kind);
+  if (f.status !== "all") sp.set("status", f.status);
+  sp.set("character", f.character ?? "all");
+  const s = contentSortOf(f.kind, f.sort);
+  if (s !== contentDefaultSort(f.kind)) sp.set("sort", s);
+  if (f.win && f.win !== "all") sp.set("window", f.win);
+  return sp.toString();
+}
+/** the route's query for these filters (GET /api/trending/profiles/feed — the names are the route's own: newest = the
+ *  Lab's Newest, oldest = Oldest …); the list's identity (status / character filter here, never refetch). TH-AC1b: the
+ *  window asks the CRM's posted period that holds it — every window but All time = `period=30` (the CRM's narrowest:
+ *  30 / 90 / 365 days), so the pages aren't sparse; Past day / Past week are still cut here (contentRows' inWindow),
+ *  Past month there is a no-op (the CRM's 30 days). */
+export function contentFeedSearch(f: Pick<ContentFilters, "network" | "country" | "kind" | "sort" | "win">): string {
+  const sp = new URLSearchParams({ country: f.country ?? "all", network: f.network ?? "all", kind: f.kind, sort: contentSortOf(f.kind, f.sort) });
+  if (f.win && f.win !== "all") sp.set("period", "30");
+  return sp.toString();
+}
+
+/** the switch's two sides, kept per browser (localStorage) AND in the URL (`view=profiles` ∣ `view=content`) */
+export type FollowedMode = "profiles" | "content";
+export const FOLLOWED_MODE_KEY = "rs.trending.followed";
+export const followedModeOf = (v: string | null | undefined): FollowedMode => (v === "content" ? "content" : "profiles");
+/** Profiles → All content: the last All content query, with the tab's network + Region of now */
+export const toContentSearch = (last: ContentFilters, prof: Pick<ProfFilters, "network" | "country">): string =>
+  contentSearch({ ...last, network: prof.network, country: prof.country });
+/** All content → Profiles: the last Profiles query, with the tab's network + Region of now */
+export const toProfilesSearch = (last: ProfFilters, content: Pick<ContentFilters, "network" | "country">): string =>
+  profSearch({ ...last, network: content.network, country: content.country });
+
+/** an All content item: the library item + whose library it is listed under */
+export type ContentItemKeyed = Pick<TrendingItem, "id"> & { profile_handle: string; profile_network: string };
+/** an item's identity in the list: `<network>:<handle>:<id>` */
+export const contentKeyOf = (it: ContentItemKeyed): string => `${it.profile_network}:${it.profile_handle}:${it.id}`;
+/** a reel / post once in All content: `<network>:<id>` — TH-AC1c: the CRM feed lists a collab reel under each followed
+ *  profile that shares it (same id, two handles); the first in the server's order wins, like the Lab's libraries */
+const contentPostKeyOf = (it: ContentItemKeyed): string => `${it.profile_network}:${it.id}`;
+/** a next page after the loaded ones (the server's order — never re-sorted), each reel / post once (across pages too) */
+export function mergeContentPage<T extends ContentItemKeyed>(have: readonly T[], add: readonly T[]): T[] {
+  const seen = new Set(have.map(contentPostKeyOf));
+  const out = [...have];
+  for (const it of add) {
+    const k = contentPostKeyOf(it);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(it);
+  }
+  return out;
+}
+/** what All content leaves: Status (whose — the character) and the window; in the server's order when it ordered the
+ *  list (`presorted`), else sorted here (Oldest = Newest reversed) */
+export function contentRows(rows: readonly ReelRow[], f: ContentFilters, c: OurCharacter | null, presorted = false): ReelRow[] {
+  const s = contentSortOf(f.kind, f.sort);
+  const lf: LibFilters = { kind: f.kind, status: f.status, character: f.character, sort: s === "oldest" ? "newest" : s, ...(f.win ? { win: f.win } : {}) };
+  const out = libRows(rows, lf, c, presorted);
+  return s === "oldest" && !presorted ? out.reverse() : out;
+}
+/** a card's profile chip: the page's profile when the route sent it, else the item's own handle + network */
+export type ContentChip = { handle: string; network: string; name: string | null; avatar: string | null; platform: Platform | null };
+export function contentChipOf(it: ContentItemKeyed, profiles: Readonly<Record<string, Pick<TrendingProfile, "handle" | "network" | "name" | "avatar_url">>>): ContentChip {
+  const p = profiles[`${it.profile_network}:${it.profile_handle}`];
+  const network: string = p?.network ?? it.profile_network;
+  return {
+    handle: p?.handle ?? it.profile_handle,
+    network,
+    name: p?.name || null,
+    avatar: p?.avatar_url ?? null,
+    platform: network === "instagram" || network === "tiktok" ? network : null,
+  };
+}
+/** the chip → that profile's library: its network named, All content's kind / status / character / window carried (its
+ *  Sort too, unless Oldest — a library has none) */
+export function libraryFromContent(chip: Pick<ContentChip, "handle" | "network">, f: ContentFilters): string {
+  const s = contentSortOf(f.kind, f.sort);
+  return libSearch(
+    { handle: chip.handle, network: chip.network },
+    { kind: f.kind, status: f.status, character: f.character, ...(s !== "oldest" ? { sort: s } : {}), ...(f.win ? { win: f.win } : {}) },
+  );
 }
 
 /** the tile previews' URL flag — `tile=ofm` (OF1: everything on the media) or `tile=mix` (MX1: EN1's tile with OF1's
@@ -1026,20 +1197,18 @@ export function medianEngagement(rows: readonly Pick<ReelRow, "stats" | "views">
   const h = xs.length >> 1;
   return xs.length % 2 ? xs[h] : (xs[h - 1] + xs[h]) / 2;
 }
-/** TB3 (2026-12-05 — Adam): the Trending sort's score = m × clamp(√(e ÷ E), 0.7, 1.3) — m the raw multiplier (views ÷
- *  the account's median views), e the reel's engagement ratio, E the median of the list being sorted; e or E missing
- *  or 0 → m untouched. The badge still shows m. */
-export function trendingScore(m: number, e: number | null | undefined, E: number | null | undefined): number {
-  if (typeof e !== "number" || typeof E !== "number" || !(e > 0) || !(E > 0) || !Number.isFinite(e) || !Number.isFinite(E)) return m;
-  return m * Math.min(1.3, Math.max(0.7, Math.sqrt(e / E)));
-}
+/** the Trending sort's score (TB3) — one rule with the server's order (lib/trending/libraryViral.ts) */
+export { trendingNowScore, trendingScore };
 /** the number a Sort ranks by (null = not known — such rows go last, newest first among them) */
 const sortValue = (r: ReelRow, s: TrSort, o: SortOpts): number | null => {
   const st = rowStats(r);
-  if (s === "trending") {
+  if (s === "trending" || s === "trending_now") {
     if (o.velocity) return velocityOf(r, o.now);
     const m = multiplierOfRow(r);
-    return m === null ? null : trendingScore(m, engagementOfRow(r), o.median);
+    if (m === null) return null;
+    const score = trendingScore(m, engagementOfRow(r), o.median);
+    // TH-AC2: « Trending now » = that score worn by the reel's age (posted, else added — postedAtOf; the server's rule)
+    return s === "trending_now" ? trendingNowScore(score, Date.parse(postedAtOf(r)), o.now ?? Date.now()) : score;
   }
   return s === "views" ? (st?.views ?? null) : s === "likes" ? (st?.likes ?? null) : null;
 };
@@ -1059,30 +1228,37 @@ export function sortRows(sort: TrSort | undefined, o: SortOpts = {}): (a: ReelRo
   };
 }
 /** sort `list` by `s`; `all` = the loaded rows (whether Trending falls back to views per hour) */
-const sortedBy = (list: ReelRow[], sort: TrSort | undefined, all: readonly ReelRow[]): ReelRow[] => {
+const sortedBy = (list: ReelRow[], sort: TrSort | undefined, all: readonly ReelRow[], presorted = false): ReelRow[] => {
+  // TO1: the server ordered the whole list (lib/trending/order.ts) — its order stands
+  if (presorted) return list;
   const s = sort ?? DEFAULT_SORT;
-  return list.sort(sortRows(s, s === "trending" ? { velocity: trendingFallback(all), median: medianEngagement(list) } : {}));
+  return list.sort(sortRows(s, s === "trending" || s === "trending_now" ? { velocity: trendingFallback(all), median: medianEngagement(list) } : {}));
 };
 
 /** what the filters leave, in the Sort's order (Trending by default — TB4) */
-export const filterRows = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): ReelRow[] =>
-  sortedBy(rows.filter((r) => passes(r, f, c)), f.sort, rows);
+export const filterRows = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null, presorted = false): ReelRow[] =>
+  sortedBy(rows.filter((r) => passes(r, f, c)), f.sort, rows, presorted);
 
 /** `To do · {n}`: the rows every other filter leaves that are to do */
 export const todoCount = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): number =>
   rows.filter((r) => passes(r, f, c, "status") && statusOfRow(r, c) === "todo").length;
 
 /** a library's split (To do ∣ Done ∣ All, the same rule as Trending) */
-export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter | null): ReelRow[] =>
+export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter | null, presorted = false): ReelRow[] =>
   sortedBy(
     rows.filter((r) => inWindow(r, f.win) && (f.status === "all" || statusOfRow(r, c) === f.status)),
     f.sort,
     rows,
+    presorted,
   );
 
 /** the filters that differ from the defaults (the phone's Filter badge — a chosen character counts) */
-export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> & { types?: TypeFilters }): number {
+export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> & { types?: TypeFilters; content?: ContentFilters }): number {
   if (view === "profiles") return +!!u.prof.network + +!!u.prof.country + +!!u.prof.character + +!!u.prof.accountType;
+  if (view === "content") {
+    const c = u.content;
+    return c ? +!!c.network + +!!c.country + +(c.kind !== "reels") + +(c.status !== "all") + +!!c.character + +(contentSortOf(c.kind, c.sort) !== contentDefaultSort(c.kind)) + +(!!c.win && c.win !== "all") : 0;
+  }
   if (view === "types") return u.types ? +!!u.types.country + +!!u.types.model + +!!u.types.q.trim() + +!!u.types.type : 0;
   if (view === "library") return +(u.lib.status !== "all") + +!!u.lib.character + +(!!u.lib.sort && u.lib.sort !== DEFAULT_SORT) + +(!!u.lib.win && u.lib.win !== "all");
   const f = u.tr;

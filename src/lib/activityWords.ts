@@ -38,6 +38,7 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "PATCH /api/wardrobe": "Changed a picture in the Library",
   "DELETE /api/wardrobe": "Removed from the Library",
   "POST /api/wardrobe/links": "Changed a character's folder",
+  "POST /api/wardrobe/from-outputs": "Saved a Studio outfit to the Library", // SV5 (2026-12-06)
   "POST /api/characters": "Made a character",
   "PATCH /api/characters": "Changed a character",
   "DELETE /api/characters": "Deleted a character",
@@ -71,6 +72,9 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "POST /api/studio/templates": "Saved a template",
   "DELETE /api/studio/templates": "Deleted a template",
   "POST /api/blueprints/frame": "Took a frame",
+  "POST /api/ct-export": "Sent to the Content Tracker", // CT1 (2026-12-05)
+  "POST /api/ct-export/status": "Checked the Content Tracker", // CT7: no longer logged (NOT_LOGGED); kept for the rows written before
+  "POST /api/ct-export/model": "Picked a Content Tracker model",
   "POST /api/trending/mark": "Marked done",
   "POST /api/trending/copy": "Copied a reel",
   "POST /api/trending/copy-run": "Started a copy",

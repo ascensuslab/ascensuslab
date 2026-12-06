@@ -164,6 +164,8 @@ export type WorkflowRouteDeps = {
   runStats: (admin: SupabaseClient, userId: string) => Promise<RunStats>;
   /** FQ1: the Feed's open runs in words (openRuns.ts readOpenRuns — GET /api/workflows/runs?open=1 / &ids=) */
   openRuns: typeof OpenRuns.readOpenRuns;
+  getRunsByIds: typeof Store.getRunsByIds;
+  getStepsByRunIds: typeof Store.getStepsByRunIds;
   /** TM1: who starts the run — the user as given when it names its actor, else the session's person when the session is
    *  this account's (apiRoute.currentActor), else the user as given (an owner) */
   actorOf: (user: RouteUser) => Promise<RouteUser>;
@@ -213,6 +215,8 @@ const DEFAULTS: WorkflowRouteDeps = {
   savedLooks: async (...a) => (await import("@/lib/charactersServer")).readBodyLooks(...a),
   runStats: (...a) => readRunStats(...a),
   openRuns: async (...a) => (await import("@/lib/workflows/openRuns")).readOpenRuns(...a),
+  getRunsByIds: async (...a) => (await store()).getRunsByIds(...a),
+  getStepsByRunIds: async (...a) => (await store()).getStepsByRunIds(...a),
   actorOf: async (user) => {
     if (user.actorId) return user;
     const me = await (await import("@/lib/apiRoute")).currentActor();
@@ -563,11 +567,15 @@ export function problemWhere(def: WorkflowDefinition, path: string): string {
   return m[2] ? `${name} (${m[2]})` : name;
 }
 
+async function readViewOfRow(d: WorkflowRouteDeps, admin: SupabaseClient, run: NonNullable<Awaited<ReturnType<WorkflowRouteDeps["getRun"]>>>): Promise<RunView> {
+  const [steps, children] = await Promise.all([d.getSteps(admin, run.id), run.items ? d.listChildren(admin, run.id) : Promise.resolve(undefined)]);
+  return cleanView(await d.runView(run, steps, children));
+}
+
 async function readView(d: WorkflowRouteDeps, admin: SupabaseClient, userId: string, id: string): Promise<RunView | null> {
   const run = await d.getRun(admin, userId, id);
   if (!run) return null;
-  const [steps, children] = await Promise.all([d.getSteps(admin, run.id), run.items ? d.listChildren(admin, run.id) : Promise.resolve(undefined)]);
-  return cleanView(await d.runView(run, steps, children));
+  return readViewOfRow(d, admin, run);
 }
 
 /** the run count and the last run per workflow ref (a saved workflow's id, builtin:<slug>) — batches once (parents only),
@@ -976,7 +984,34 @@ export function listRunsRoute(req: Request, given?: Given): Promise<Response> {
     // FQ1: the Feed's open runs (the user's queued · running · paused runs a card stands for, + `ids` whatever their
     // status) — its own answer, never mixed with the list below
     const open = ["1", "true", "yes"].includes((sp.get("open") ?? "").toLowerCase());
+    const viewsMode = ["1", "true", "yes"].includes((sp.get("views") ?? "").toLowerCase());
     const ids = (sp.get("ids") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    // Batch RunView read (Studio swap/carousel/krea2 views): 1 HTTP + 2 DB queries instead of 40× GET /runs/[id]
+    if (viewsMode && ids.length) {
+      if (ids.length > OPEN_IDS_MAX) return refuse(400, `ids: at most ${OPEN_IDS_MAX} run ids.`);
+      const runs = await d.getRunsByIds(admin, user.id, ids);
+      // Nudge any live runs once (bounded to at most 4 in parallel so a poll stays fast)
+      const liveIds = runs.filter((r) => !isTerminalRun(r.status) && r.status !== "paused").map((r) => r.id);
+      if (liveIds.length) {
+        await Promise.all(
+          liveIds.slice(0, 4).map((runId) =>
+            d.tickRuns(admin, { userId: user.id, runId, budgetMs: RUN_NUDGE_MS }).catch((e) => {
+              console.error(`workflows run ${runId}: the look failed: ${clean(e instanceof Error ? e.message : String(e))}`);
+            }),
+          ),
+        );
+      }
+      const freshRuns = liveIds.length ? await d.getRunsByIds(admin, user.id, runs.map((r) => r.id)) : runs;
+      const stepsByRun = await d.getStepsByRunIds(admin, freshRuns.map((r) => r.id));
+      const out: Record<string, RunView> = {};
+      await Promise.all(
+        freshRuns.map(async (r) => {
+          const children = r.items ? await d.listChildren(admin, r.id) : undefined;
+          out[r.id] = cleanView(await d.runView(r, stepsByRun.get(r.id) ?? [], children));
+        }),
+      );
+      return json({ views: out });
+    }
     if (open || ids.length) {
       if (ids.length > OPEN_IDS_MAX) return refuse(400, `ids: at most ${OPEN_IDS_MAX} run ids.`);
       return json(await d.openRuns(admin, user.id, { open, ids }));
@@ -1003,14 +1038,16 @@ export function getRunRoute(_req: Request, ctx?: ParamsCtx, given?: Given): Prom
     if (!isUuid(id)) return refuse(404, NO_RUN);
     const first = await d.getRun(admin, user.id, id);
     if (!first) return refuse(404, NO_RUN);
+    let ticked = false;
     if (!isTerminalRun(first.status) && first.status !== "paused") {
+      ticked = true;
       try {
         await d.tickRuns(admin, { userId: user.id, runId: id, budgetMs: RUN_NUDGE_MS });
       } catch (e) {
         console.error(`workflows run ${id}: the look failed: ${clean(e instanceof Error ? e.message : String(e))}`);
       }
     }
-    const view = await readView(d, admin, user.id, id);
+    const view = ticked ? await readView(d, admin, user.id, id) : await readViewOfRow(d, admin, first);
     return view ? json(view) : refuse(404, NO_RUN);
   });
 }

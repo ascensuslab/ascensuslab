@@ -16,8 +16,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/blueprints/bits";
 import { fmtClock } from "@/components/feed/feedItems";
-import { thumbUrl } from "@/lib/thumb";
-import { posterUrlOf } from "@/lib/poster";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import VideoStill from "@/components/ui/VideoStill";
 import { HELPER_LIMITS, HELPER_TOKEN_RE, readsLine, templateReads, type HelperExample, type HelperNeed, type HelperTemplate } from "@/lib/studio/helper";
 import { PlayMark } from "../composer/PicsPanel";
 import type { HelperApi } from "./useHelper";
@@ -48,15 +48,14 @@ const KINDS: { key: HelperNeed["kind"]; label: string }[] = [
 
 /** a tile of an example: the picture (or the reel's poster), its number, a reel's ▶ */
 function Tile({ p, n, seconds }: { p: { url: string; kind: "image" | "video" }; n?: number; seconds?: number | null }) {
-  const src = p.kind === "video" ? posterUrlOf(p.url) : thumbUrl(p.url, 200);
   return (
     <span className="hb-tile">
-      {src ? (
+      {p.kind === "video" ? (
+        <VideoStill src={p.url} thumbWidth={400} hoverPlay={false} />
+      ) : (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" />
-      ) : p.kind === "video" ? (
-        <video src={`${p.url}#t=0.1`} muted playsInline preload="metadata" />
-      ) : null}
+        <img src={thumbUrl(p.url, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
+      )}
       {n !== undefined || p.kind === "video" ? (
         <span className="at">
           {n !== undefined ? n : null}

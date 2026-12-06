@@ -21,6 +21,11 @@ import { HUB_AUTO_COOKIE, autoLinkTarget } from "@/lib/trending/hubAuto";
 //     read above is the only signal, no database call for it; the refreshed session cookies ride on that redirect.
 // The routes check the session AND the kill switch themselves (apiRoute.requireActiveUser — fails closed); this
 // middleware's is_active read fails open on purpose.
+// Short per-isolate cache for middleware's fail-open active check on page navigations (never caches deactivated).
+// /api/* routes skip this check because every session API route enforces requireActiveUser() fail-closed.
+const MW_ACTIVE_TTL_MS = 15_000;
+const mwActiveSeen = new Map<string, number>();
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -109,23 +114,28 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // Per-client kill switch: profiles.is_active = false locks the account out instantly, no deletion. The own-row RLS
-  // policy makes the flag readable with the user's own session. Missing row / transient error fails open so an infra
-  // hiccup can't lock everyone out (the API routes check it again and fail CLOSED — apiRoute.requireActiveUser).
-  if (userId && !isPublic) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("is_active")
-      .eq("id", userId)
-      .maybeSingle();
-    if (profile && profile.is_active === false) {
-      if (pathname.startsWith("/api")) {
-        return NextResponse.json({ error: "account deactivated" }, { status: 403 });
+  // Per-client kill switch: profiles.is_active = false locks the account out instantly, no deletion.
+  // /api/* routes check is_active fail-closed in apiRoute.requireActiveUser() (cached per instance), so skip the
+  // redundant Edge→DB hop on API requests; page navigations keep the check with a short active-only isolate cache.
+  if (userId && !isPublic && !pathname.startsWith("/api/")) {
+    const seenAt = mwActiveSeen.get(userId);
+    if (!seenAt || Date.now() - seenAt >= MW_ACTIVE_TTL_MS) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("is_active")
+        .eq("id", userId)
+        .maybeSingle();
+      if (profile && profile.is_active === false) {
+        mwActiveSeen.delete(userId);
+        const url = request.nextUrl.clone();
+        url.pathname = "/login";
+        url.search = "?error=deactivated";
+        return NextResponse.redirect(url);
       }
-      const url = request.nextUrl.clone();
-      url.pathname = "/login";
-      url.search = "?error=deactivated";
-      return NextResponse.redirect(url);
+      if (profile) {
+        if (mwActiveSeen.size > 1000) mwActiveSeen.clear();
+        mwActiveSeen.set(userId, Date.now());
+      }
     }
   }
 

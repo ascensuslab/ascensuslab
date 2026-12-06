@@ -20,6 +20,13 @@ html[data-theme="dark"] .vp-mark img.mono{filter:invert(1)}
 
 /* the panel: two columns on desktop (the list · the family's versions), each scrolling on its own */
 .bp-menu.vp-pop{width:720px;max-width:calc(100vw - 16px);min-width:0;height:min(520px,70vh);max-height:none;padding:0;overflow:hidden}
+/* US1: Image | Video segmented tabs at the top of the unified Engine picker */
+.vp-tabs{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px 8px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.vp-tab{height:28px;border:0;border-radius:var(--r-ctl);background:none;color:var(--m-mute);font:inherit;font-size:12.5px;
+  font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;transition:background .12s,color .12s}
+.vp-tab:hover{color:var(--m-ink);background:var(--m-glass-2)}
+.vp-tab.on{background:var(--m-sel);color:var(--m-ink);font-weight:600;box-shadow:inset 0 0 0 1px var(--m-edge)}
+@media (max-width:700px){.vp-tab{height:36px;font-size:13.5px}}
 .vp-pop .bp-msearch{position:static;margin:0;flex:none}
 .vp-cols{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .vp-col{min-height:0;overflow:auto;padding:0 4px 4px;display:flex;flex-direction:column}

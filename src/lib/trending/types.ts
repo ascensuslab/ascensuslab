@@ -192,7 +192,14 @@ export type TrendingProfilesAnswer = { profiles: TrendingProfile[]; source: Tren
 /** GET /api/trending/profiles/[handle]/reels — and /posts (the same shape) */
 export type TrendingProfileReelsAnswer = TrendingProfileReels & { source: TrendingSourceKind };
 
-export type TrendingPage = { items: TrendingItem[]; next_cursor: string | null; total: number };
+export type TrendingPage = {
+  items: TrendingItem[];
+  next_cursor: string | null;
+  total: number;
+  /** TO1: the order the pages come in when the source ordered the whole list (a `sort` asked of the stored source) —
+   *  the page then keeps it and never re-sorts; absent = the page sorts what it loaded itself */
+  sorted?: TrendingListSort;
+};
 
 export type TrendingMeta = {
   countries: string[];
@@ -214,9 +221,15 @@ export type TrendingQuery = {
   /** the items a model hasn't done yet — the agency doesn't filter by it yet (NOT_DONE_BY_FILTER) */
   not_done_by?: string;
   since?: string;
+  /** TO1: the order of the whole list (the stored source orders it, then pages it); absent = newest first */
+  sort?: TrendingListSort;
   cursor?: string;
   limit?: number;
 };
+
+/** TO1: a list's server-side order (lib/trending/order.ts); `trending_now` (TH-AC2) = a library's / All content's
+ *  « Trending now » (the Trending tab's list query does not offer it — shape.ts) */
+export type TrendingListSort = "newest" | "trending" | "trending_now" | "views" | "likes";
 
 /** Who answered a list: the agency's API, or the stand-in built from the user's own storage. */
 export type TrendingSourceKind = "agency" | "mock";

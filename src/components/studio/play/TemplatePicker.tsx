@@ -16,6 +16,10 @@
 // and a new one is stamped with it; Image Studio passes its image family as `engine`, so it gets the same "For <engine>"
 // / "Other engines" menu, the tags read in the image families. Edit passes kind "image" and no engine (grouping as before);
 // Blueprints passes neither (everything, nothing stamped).
+// TPR1 (2026-12-06, Adam): the pencil also shows the template's whole text in a "Prompt" box; Save with a changed text
+// rewrites it (sent with `rewrite: true` — the server keeps the old text so its tries still count). With the box no
+// longer holding the picked template's text, the line under the menu says so ("edited · won't count for it": a try made
+// now goes under No template, based on it); "Back to template" puts its text back.
 
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -25,7 +29,8 @@ import { Icon } from "@/components/blueprints/bits";
 import type { VideoFamily } from "@/lib/models/videoPicker";
 import { templatesByEngine, templatesFor, type StudioTemplate, type StudioTemplateRef, type TemplateKind } from "@/lib/studio/play";
 import { engineChoicesFor, engineFamily, fitsKind } from "@/lib/studio/templateKind";
-import { normalizeTags } from "@/lib/studio/tags";
+import { isTemplateText, TEMPLATE_WORDS } from "@/lib/studio/templatePrompts";
+import { tipAttrs } from "@/components/ui/HoverTips";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 /** a character a template can be tagged with: her name and her face picture (ST2c — Bartolic: "the character icon
@@ -141,7 +146,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
   prompt: string;
   /** a template picked (its text goes in the box), or none; `keepPrompt` = a rename: the name changes, the box stays */
   onPick: (t: StudioTemplate | null, keepPrompt?: boolean) => void;
-  onSave: (t: { id?: string; name: string; prompt: string; characters?: string[]; engines?: string[]; kind?: TemplateKind }) => Promise<StudioTemplate>;
+  onSave: (t: { id?: string; name: string; prompt: string; characters?: string[]; engines?: string[]; kind?: TemplateKind; rewrite?: boolean }) => Promise<StudioTemplate>;
   onRemove: (id: string) => Promise<void>;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
@@ -157,16 +162,17 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
   // TE2: only this Studio's templates (the one picked stays findable through `cur` below even if it is another kind's)
   const list = all && kind ? all.filter((t) => fitsKind(t, kind)) : all;
   const [sure, setSure] = useState<string | null>(null);
-  /** the template being edited: the name typed and its tags */
-  const [ren, setRen] = useState<{ id: string; name: string; characters: string[]; engines: string[] } | null>(null);
+  /** the template being edited: the name typed, its text (TPR1) and its tags */
+  const [ren, setRen] = useState<{ id: string; name: string; prompt: string; characters: string[]; engines: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const cur = value ? (all?.find((t) => t.id === value.id) ?? null) : null;
   const gone = !!value && all !== null && !cur;
-  // TG1: the template's text as the box shows it (its "image 1" → @img1)
-  const edited = !!cur && normalizeTags(cur.prompt) !== normalizeTags(prompt);
+  // TG1: the template's text as the box shows it (its "image 1" → @img1); TPR1: or one of its earlier texts — the
+  // stamp's own rule (templatePrompts.ts): an edited box makes a try that won't count for the template
+  const edited = !!cur && !isTemplateText(prompt, cur);
   /** TV1 (Bartolic: "save to template needs to actually save to a new template instead of overriding"): an edited
    *  prompt is kept as a NEW template — the menu opens on the name field, the picked one's name and tags filled in.
-   *  Nothing in the Studio replaces a template's text. */
+   *  TPR1 (Adam, 2026-12-06): a template's text is replaced only on purpose — the pencil's Prompt box (`rewrite: true`). */
   const saveAsNew = () => {
     if (!cur) return;
     setNaming(`${cur.name} 2`.slice(0, 80));
@@ -198,11 +204,14 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
     run(async () => {
       const t = list?.find((x) => x.id === ren?.id);
       if (!t || !ren) return;
+      // TPR1: a changed text is a rewrite on purpose (the server refuses a changed text without it)
+      const rewrite = ren.prompt !== t.prompt;
       // TE2: tags are this kind's families, so a kind-less template given some is stamped with this Studio's kind
-      const out = await onSave({ id: t.id, name: ren.name, prompt: t.prompt, characters: ren.characters, ...(video ? { engines: ren.engines } : {}), ...(tagKind && !t.kind && ren.engines.length ? { kind: tagKind } : {}) });
+      const out = await onSave({ id: t.id, name: ren.name, prompt: rewrite ? ren.prompt : t.prompt, characters: ren.characters, ...(video ? { engines: ren.engines } : {}), ...(tagKind && !t.kind && ren.engines.length ? { kind: tagKind } : {}), ...(rewrite ? { rewrite: true } : {}) });
       setRen(null);
-      if (value?.id === t.id) onPick(out, true);
-      toast({ kind: "ok", title: `“${out.name}” saved` });
+      // the picked one: its new text goes in the box when the box held its text; an edited box stays as it is
+      if (value?.id === t.id) onPick(out, !rewrite || !isTemplateText(prompt, t));
+      toast(rewrite ? { kind: "ok", title: `“${out.name}” · ${TEMPLATE_WORDS.rewritten}`, detail: TEMPLATE_WORDS.rewrittenLine } : { kind: "ok", title: `“${out.name}” saved` });
     });
   const remove = (t: StudioTemplate) =>
     run(async () => {
@@ -233,10 +242,35 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
         }}
       >
         <input autoFocus value={ren?.name ?? ""} maxLength={80} onChange={(e) => setRen((r) => r && { ...r, name: e.target.value })} aria-label={`Name of ${t.name}`} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setRen(null))} />
-        <button type="submit" className="ok" disabled={busy || !ren?.name.trim() || (ren.name.trim() === t.name && sameTags(ren.characters, t.characters) && (!video || sameTags(ren.engines, t.engines)))}>
+        <button
+          type="submit"
+          className="ok"
+          disabled={busy || !ren?.name.trim() || !ren.prompt.trim() || (ren.name.trim() === t.name && ren.prompt === t.prompt && sameTags(ren.characters, t.characters) && (!video || sameTags(ren.engines, t.engines)))}
+          {...tipAttrs({ name: "Save", say: ren && ren.prompt !== t.prompt ? "Saves the new name, tags and prompt. Tries made with the earlier prompt still count for it." : "Saves the name and tags." })}
+        >
           Save
         </button>
       </form>
+      {/* TPR1: the template's whole text, editable — a changed text is saved as a rewrite (the old one is kept) */}
+      <label className="st-tplprompt">
+        <span className="l">Prompt</span>
+        <textarea
+          value={ren?.prompt ?? ""}
+          rows={5}
+          maxLength={20_000}
+          aria-label={`Prompt of ${t.name}`}
+          onChange={(e) => setRen((r) => r && { ...r, prompt: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              setRen(null);
+            } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              void rename();
+            }
+          }}
+        />
+      </label>
       <TagChips characters={characters} value={ren?.characters ?? []} onChange={(v) => setRen((r) => r && { ...r, characters: v })} disabled={busy} />
       {tagKind ? <EngineChips kind={tagKind} choices={engineChoicesFor(tagKind, engine, ...t.engines)} value={ren?.engines ?? []} onChange={(v) => setRen((r) => r && { ...r, engines: v })} disabled={busy} /> : null}
     </div>
@@ -271,9 +305,9 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
         <button
           type="button"
           className="del"
-          aria-label={`Edit the name, characters${video ? " and engines" : ""} of ${t.name}`}
-          title={video ? "Name, characters and engines" : "Name and characters"}
-          onClick={() => (setSure(null), setRen({ id: t.id, name: t.name, characters: t.characters, engines: t.engines }))}
+          aria-label={`Edit the name, prompt, characters${video ? " and engines" : ""} of ${t.name}`}
+          title={video ? "Name, prompt, characters and engines" : "Name, prompt and characters"}
+          onClick={() => (setSure(null), setRen({ id: t.id, name: t.name, prompt: t.prompt, characters: t.characters, engines: t.engines }))}
         >
           {pencil(12)}
         </button>
@@ -289,7 +323,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
       <button
         ref={btn}
         type="button"
-        className={`bp-mbtn st-tplbtn${value ? " on" : ""}`}
+        className={`bp-mbtn st-tplbtn${value && !edited && !gone ? " on" : ""}`}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {
@@ -302,19 +336,23 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
         <span className="v">{value ? value.name : "None"}</span>
         {Icon.chevron(10)}
       </button>
-      {edited ? (
-        <span className="st-tplst">
-          <span className="m">edited</span>
+      {edited && cur ? (
+        <span className="st-tplst ed">
+          <span className="m" {...tipAttrs({ name: "Edited prompt", say: TEMPLATE_WORDS.notCountedTip(cur.name) })}>
+            {TEMPLATE_WORDS.notCounted}
+          </span>
           <button type="button" className="lnk" onClick={saveAsNew} disabled={busy} title="Keep this prompt as a new template (the picked one stays as it is)">
             Save as new template
           </button>
-          <button type="button" className="lnk" onClick={() => onPick(cur)}>
+          <button type="button" className="lnk" onClick={() => onPick(cur)} title={`Put the text of “${cur.name}” back in the box (tries made then count for it)`}>
             Back to template
           </button>
         </span>
       ) : gone ? (
         <span className="st-tplst">
-          <span className="m">deleted</span>
+          <span className="m" {...tipAttrs({ name: "Deleted template", say: TEMPLATE_WORDS.goneTip })}>
+            {TEMPLATE_WORDS.gone}
+          </span>
         </span>
       ) : null}
       <AnchoredPop anchor={btn} open={open} onClose={() => (setOpen(false), setNaming(null), setSure(null), setRen(null))} align="left" className="bp-menu st-tplmenu" label="Prompt templates">

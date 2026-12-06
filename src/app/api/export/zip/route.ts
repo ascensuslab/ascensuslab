@@ -112,7 +112,24 @@ async function reelEntries(admin: SupabaseClient, userId: string, body: Download
       if (it) items.set(it.id, it);
     }
   }
-  return savedEntries(body.wants, items);
+  return savedEntries(body.wants, items, await pinnedFiles(admin, userId, body.wants));
+}
+
+/** SV2b: the pictures asked alone that keep their own stored file (saved_items.file) → by address. Without the column
+ *  (or on a failed read) none: every picture by position, as before. */
+async function pinnedFiles(admin: SupabaseClient, userId: string, wants: DownloadBody["wants"]): Promise<Map<string, { url: string; kind: "image" | "video" }>> {
+  const posts = [...new Set(wants.filter((w) => w.output !== null).map((w) => w.id))];
+  if (!posts.length) return new Map();
+  const { savedFileReady, savedPicturesReady } = await import("@/lib/saved/store");
+  if (!(await savedPicturesReady(admin)) || !(await savedFileReady(admin))) return new Map();
+  const { pinnedByPicture } = await import("@/lib/saved/pinned");
+  const rows: { item_id: string | null; media_index: number | null; file: unknown; created_at: string | null }[] = [];
+  for (let i = 0; i < posts.length; i += 100) {
+    const { data, error } = await admin.from("saved_items").select("item_id, media_index, file, created_at").eq("user_id", userId).in("item_id", posts.slice(i, i + 100)).gte("media_index", 0).not("file", "is", null);
+    if (error) return new Map();
+    rows.push(...((data ?? []) as typeof rows));
+  }
+  return pinnedByPicture(rows);
 }
 
 /** content-length of each of OUR storage files (a HEAD, 8 at a time); a failed one → null */

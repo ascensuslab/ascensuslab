@@ -37,26 +37,31 @@ export async function reconcileUserGenerations(
   let failed = 0;
   let skipped = 0;
   const list = rows ?? [];
-  for (const [i, row] of list.entries()) {
+  const keyCache = new Map<string, Promise<string | null>>();
+  const CONCURRENCY = 4;
+  for (let i = 0; i < list.length; i += CONCURRENCY) {
     if (Date.now() - sweepStarted > budgetMs) {
       skipped += list.length - i; // out of time: the rest waits for the next sweep
       break;
     }
-    // Swap rows (RunPod, params.swap) and Wan 3.0 rows (Atlas, the user's key: "atlas:<prediction>", or params.wan while the
-    // submit is still uploading). Anything else has no provider left to ask.
-    const swap = isSwapRow(row);
-    if (!swap && !isWanRow(row)) continue;
-    try {
-      const own = { ...row, user_id: userId };
-      const r = swap
-        ? await settleSwapGeneration(admin, own, undefined, { source: "reconcile" })
-        : await settleWanGeneration(admin, own, undefined, { source: "reconcile" });
-      if (r === "completed") completed++;
-      if (r === "failed") failed++;
-    } catch (e) {
-      console.error(`reconcile: ${swap ? "swap" : "wan"} settle failed for ${row.id}:`, e instanceof Error ? e.message : e);
-      skipped++;
-    }
+    const batch = list.slice(i, i + CONCURRENCY);
+    await Promise.all(
+      batch.map(async (row) => {
+        const swap = isSwapRow(row);
+        if (!swap && !isWanRow(row)) return;
+        try {
+          const own = { ...row, user_id: userId };
+          const r = swap
+            ? await settleSwapGeneration(admin, own, undefined, { source: "reconcile", keyCache })
+            : await settleWanGeneration(admin, own, undefined, { source: "reconcile" });
+          if (r === "completed") completed++;
+          if (r === "failed") failed++;
+        } catch (e) {
+          console.error(`reconcile: ${swap ? "swap" : "wan"} settle failed for ${row.id}:`, e instanceof Error ? e.message : e);
+          skipped++;
+        }
+      }),
+    );
   }
   return { checked: rows?.length ?? 0, completed, failed, skipped };
 }

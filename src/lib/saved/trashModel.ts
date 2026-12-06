@@ -17,6 +17,8 @@ export const TRASH_COPY = {
   open: "Open",
   /** the Trash view (Saved › Trash) */
   meta: (n: number) => `${n.toLocaleString("en-US")} in Trash`,
+  /** SV4: the tree's Trash badge on hover — it counts outputs (rows), as the meta and Restore {n} do */
+  countTip: (n: number) => `${n.toLocaleString("en-US")} in Trash — an output with several pictures is one`,
   restore: (n: number) => (n > 0 ? `Restore ${n.toLocaleString("en-US")}` : "Restore"),
   restoreTip: "Back into the Feed",
   restored: (n: number) => `${n.toLocaleString("en-US")} restored to the Feed`,

@@ -11,6 +11,7 @@
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import VideoStill from "@/components/ui/VideoStill";
 
 export type PromptRef = { tag: string; label: string; url: string; kind: "image" | "video" };
 
@@ -120,7 +121,7 @@ export default function PromptBox({ value, onChange, refs, rows = 11, hint = tru
               onMouseEnter={() => setHi(i)}
               onClick={() => put(r)}
             >
-              <span className="th">{r.kind === "video" ? <video src={r.url} muted playsInline preload="metadata" /> : <img src={thumbUrl(r.url, 200)} onError={thumbFallback} alt="" />}</span>
+              <span className="th" style={{ position: "relative" }}>{r.kind === "video" ? <VideoStill src={r.url} thumbWidth={200} hoverPlay={false} /> : <img src={thumbUrl(r.url, 200)} onError={thumbFallback} alt="" loading="lazy" />}</span>
               <span className="tg">{r.tag}</span>
               <span className="lb">{r.label}</span>
             </button>

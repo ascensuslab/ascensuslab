@@ -73,6 +73,119 @@ the Library's own) file nothing.
 - A reference skips the Library's pre-flight — any size, any picture format ("a random picture"; only a picture key's extension is checked, its size read from the file when it gives one, else the browser's); the Library's own uploads (`wardrobe/`) keep it.
 - `uploaded_by` = the person (TM1's `actorOf`).
 
+## From the Studio — an extracted outfit (SV5, 2026-12-06)
+Adam: an outfit extracted from a photo is no final content — it belongs in the Library, in her Clean folder. A Studio try
+whose prompt (or template name) extracts an outfit as a product shot (`src/lib/studio/outfitExtraction.ts`
+`isOutfitExtraction`) gets **Save to Library** in place of Save (the try's header; Select's bar when every picked try is
+one): a popover with "Library › her › Clean", her Clean folders, Save, and "Save to folders instead…" (the Saved picker).
+`POST /api/wardrobe/from-outputs { urls (1–50), character_id, path }` (`src/lib/wardrobeFromOutputs.ts`): each url must be
+one of the account's own generation pictures (its file under the account's prefix AND in `generations.image_urls`), else
+404 and nothing is written; the file is COPIED (server-side, pinned to its ETag) to
+`wardrobe/{account}/outfit/studio-<sha1 of the source key>.<ext>` — the original never moves — and recorded as kind
+`outfit`, folder `outfits`, then linked to her at the path. The same output again → its row (nothing copied or recorded
+twice).
+
+## Raw › Done (RD1, 2026-12-06)
+Adam: he could not tell which raws were already extracted. Her Raw's **Done** folder = the link path `raw/done`
+(`wardrobe.ts RAW_DONE_PATH`); every view above it leaves it out (`isInLinkView`): her Raw (view, count, the Studio source's
+Raw) shows only what is left to do, Done is its own row "Done" under Raw. Save to Library on an outfit extraction moves the
+raw photos the try was made from (found by the server from the outputs' runs; hers, at Raw or a raw folder) to Done — the
+answer's `rawDone.moved [{ id, from }]`, the toast « Raw photo moved to Done » with Undo (back to `from`). The detail: **Mark
+as done** in Raw, **Move back to Raw** in Done. Detail: `docs/changes/2026-12-06-rd1-raw-done.md`.
+
+## All outfits (RD1k, 2026-12-06)
+Adam: one place with the outfits of ALL models. The tree's first row, **All outfits**, above Characters (the page only;
+`/library?folder=all-outfits`; the phone's first folder button). Rules: `src/lib/wardrobeAllOutfits.ts` (pure); UI:
+`components/library/AllOutfits.tsx` (`useAllOutfits`, wired in `LibraryPage.tsx`).
+- **Which pictures** (`isOutfitItem`; RD1l, 2026-12-06 — Adam: the Raw tab showed 372 general Library pictures,
+  headphones, product shots, a costume, as "Unassigned"): ONLY (1) every picture linked to a model (any link — its path is
+  raw* or clean*); (2) an **unassigned Studio copy** (a Save to Library copy url `…/outfit/studio-<16 hex>.<ext>` with no
+  link — an extracted outfit not given to a model yet); (3) a picture that **lost its last model link** — no link now, and
+  an unlink once took one from it: the account's Trash rows that hold `wardrobe_character_items` (each "Remove from <her>"
+  keeps one, `wardrobeLinks.ts trashLinks`; a deleted character's row holds her links too), read by the server
+  (`wardrobeOutfitIndexServer.ts unlinked`, answered as `unlinked` by `?pairs=1`). General Pictures (kind outfit, a
+  clothing tag, an upload never linked) stay in Pictures only. Limit: a Trash row leaves on a restore (the picture is
+  linked again then) or an owner's **Delete forever** — after that the picture is no longer known as unlinked and drops
+  out of All outfits (it stays in Pictures). On the real account (2026-12-06): Raw 372 → 46; 3 unlinked pictures.
+  Each file appears once.
+- **Status = the tab** (`outfitStatusOf`; RD1p: links only): **Clean** if any link is clean*; else **Done** if a link is
+  `raw/done` (**Done ⇔ a `raw/done` link** — an extracted outfit alone no longer makes a raw Done); else **Raw**.
+  Unassigned: a studio copy is Clean, anything else Raw.
+  Counts on the tabs follow the filters.
+- **Cards**: the picture, then the small photos of the models that have it before their names (`characterAvatar`: her
+  face, else her thumbnail; her initial when none), "Unassigned" else. **Filters**: All models · each model (several at
+  once, photo + name) · Unassigned (`passesFilter`: any of them).
+- A click opens the usual detail panel / sheet; the box (desktop hover, always on the phone) selects; with a selection a
+  click toggles; Esc clears it.
+- **Assign to ▾** (the set bar; the phone's bottom bar) — the Library's popup menu, no native `<select>` or dialog: each
+  model (photo + name); a `›` beside her opens her Clean folders when the selection holds a Clean picture and she has some;
+  last row **+ New model** = the Characters page's own `NewCharacterDialog` (a name, Woman / Man), then the assign goes on
+  with her. `assignPlanOf`: a **Clean** → her `clean` (or the folder picked); its raw(s), found through the pairs, follow to
+  HER `raw/done` — only for a model RECEIVING the outfit, and only when she holds the raw nowhere or in Raw (a link
+  added, or her raw link moved there; never pulled out of her Clean or Done); a **Raw** → her `raw`; a **Done** →
+  `raw/done`. **Every-model rule (RD1p: only at Save to Library)**: a raw whose outfit is saved from the Studio moves to
+  Done for EVERY model holding it in Raw (or a raw folder) (`wardrobeFromOutputs.ts rawDoneMovesEveryOf`, one link write
+  per model; `rawDone.moved` names each move's `character`; `restoreLinkPaths` puts each back for its own model); an
+  assign never moves another model's raw. Links only: assigning never copies a file. A link already at the asked path is
+  not written. **Planned on the server (RD1p)**: the page sends only the picks and the models (`POST
+  /api/wardrobe/assign` { item_ids, models: [{ character_id, clean_path? }] }); the server reads the links and the pairs
+  as they stand, plans with the same `assignPlanOf`, writes, and answers the toast's numbers, the touched pictures' links
+  and the exact `changes` (each picture × model link: `from` → `to`) (`wardrobeAssignServer.ts`,
+  `wardrobeAssignDeps.ts`). The toast « Assigned to Anna » · « 2 clean · 1 raw photo moved to Done » with **Undo** = `POST
+  /api/wardrobe/assign/undo` { changes }: a compare-and-set per link in the database (`wardrobeLinks.ts casRevertLinks`:
+  back to `from`, removed when `from` is null, ONLY where it still sits at `to`); a link changed since is skipped and the
+  toast says « N links changed since were left as they are ». Undo writes NO Trash row (an internal revert, not a
+  user's unlink). The page re-reads the Library and the pairs after both. "Remove from <model>" in her folder is
+  unchanged: the file stays in All outfits (Unassigned once its last link goes).
+- **RD1o (2026-12-06, Adam): several models at once, no duplicates, no surprise moves.** Assign to ▾ is a multi-pick:
+  each model row has a check (photo + name); one that already holds EVERY selected picture shows checked and disabled
+  ("Already has all of them" on hover), one that holds some shows "has 2 of 5" (`heldCountsOf`); her Clean folder `›`
+  stays per model (none chosen → her `clean`); **+ New model** creates her and checks her (the menu opens again); the
+  footer **Assign to N models** runs ONE plan (`assignPlanOf(picks, items, pairs, targets[])` — the old one-model call is
+  the same plan), the writes in a row, ONE toast « Assigned 5 outfits to Isa and Elena · 2 already there » and ONE Undo
+  for every link it changed (any model). **A picture a model already holds, in any folder, stays where it is** (one link
+  per picture and model — the table's key) and counts as "already there"; the only move of a link of hers is the
+  follower rule (a raw in Raw → her `raw/done` when its outfit is assigned to her; for every model only at Save to
+  Library). A raw that follows an outfit is added at her `raw/done` when she has none; one she holds in Clean or Done
+  stays. **Filters drop hidden picks (RD1p)**: changing the model / Unassigned filter unselects the pictures it hides;
+  an unticked model row in the multi-pick shows an empty check box.
+  **Drag-select**: in Select mode a mouse drag across the cards selects them (from a selected card it unselects) — the
+  grids' paint (`useHold.ts useAreaPaint`, = `usePaint` wired once on the grid); touch never paints (a drag scrolls); a
+  click still toggles; the click that ends a paint is swallowed. The model folders' Select mode already had it
+  (`LibraryBody.tsx` SelectTile + `usePaint`).
+- **Speed** (RD1l: no bound): the pictures and their links are the page's one Library read. The raw ↔ outfit pairs come
+  from ONE index of the account, `wardrobeExtractedFrom.ts buildOutfitIndex`, that the batch `GET
+  /api/wardrobe/extracted-from?pairs=1` (→ `{ pairs, unlinked }`) AND both single-picture lookups (`?id=` a raw's
+  outfits, `?clean=` an outfit's raw) read — one code path. It reads ALL of the account's Save to Library copies first
+  (`wardrobeOutfitIndexServer.ts`: only the columns needed, every read scoped by `user_id`); a copy whose
+  `made_from_checked` is true gives its raws directly (below); only when some copy is unchecked does it page by keyset
+  through the generations made by a run (newest first on `(user_id, created_at desc)`, the rows of a page's last instant
+  read whole), each output hashed ONCE and kept only when it names an unchecked copy, then the runs (+ batch parents)
+  and the raws in parts. **The cache holds the pairs only** (RD1p: `wardrobePairsCache.ts`, per account
+  `OUTFIT_INDEX_TTL_MS` 60 s, two reads at once share one build, per server instance): it changes only when a Studio copy
+  is made or deleted — Save to Library ADDS its new pairs (`addOutfitPairs` → `patchOutfitIndex`; dropped instead when a
+  saved copy's raws are not known), a picture or character deleted to the Trash, put back or purged drops it
+  (`trash/store.ts`, `wardrobeServer.ts` plain delete); a link write (assign, unlink, raw → Done) never touches it. The
+  `unlinked` list is link-derived, so it is read FRESH on each `?pairs=1`, beside the index: only the links' table of
+  each Trash row (`payload->tables->0` for an unlink; a deleted character's table names first, then that one table).
+  Client cache `fetchOutfitPairs` (key `wardrobe:outfit-pairs`, 5 min, under the "wardrobe:" prefix so every wardrobe
+  write drops it). Measured on the real account (2026-12-06, RD1p, read-only, column not applied → every copy derived;
+  7 copies, 2 287 outputs by a run, 7 pairs): generation scan 1.4 s, cold index 2.75 s, cached read 0 ms, the unlinked
+  read ≈ 0.5 s.
+- **made_from — the stored link** (RD1l, rewritten RD1p, prepared for Daniel): `supabase/phase-rd1l-wardrobe-made-from.sql`
+  (NOT applied — FOR DANIEL TO REVIEW AND RUN) adds `wardrobe_items.made_from uuid[] not null default '{}'` (EVERY raw of
+  the extraction), `made_from_checked boolean not null default false` and a GIN index on `made_from`. **No foreign key**:
+  a raw deleted or put back never meets a constraint; every reader keeps only the ids that are the account's Library
+  pictures now (missing and other accounts' ids ignored). Encoding: checked false = not looked at (derived at read
+  time); true + `{…}` = these raws; true + `{}` = searched, none found. Feature-detected (`isMissingMadeFrom`: 42703 /
+  PGRST204 naming the column): without it everything works as above. With it, Save to Library (`wardrobeFromOutputs.ts
+  madeFromOf` → `writeMadeFrom`) writes each filed copy's raws (every Library picture among its output's extraction
+  pictures) only where `made_from_checked` is still false; stored and derived give the same answer (the golden checks
+  it); a failing write never fails the save. **Concurrent saves**: the copies are inserted with `on conflict (user_id,
+  url) do nothing`; a copy another save filed first is re-read and answered as "already" (no 500). After applying: `npm
+  run made-from:backfill` (dry-run: per account, checked / to fill / none found) then `-- --apply` (re-runnable; only
+  unchecked rows).
+
 ## Used in — from a picture to the runs it was used in (LB2)
 "… when you click on it … you can go to the video that this thing was used in." `wardrobe_uses { item_id, run_id, user_id,
 used_at }` (`supabase/phase-bz-library-uses.sql`; service role only, no policies; a run or a picture removed → its uses go).

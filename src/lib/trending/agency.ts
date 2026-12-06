@@ -8,7 +8,8 @@
 // get(id) asks GET /api/v1/trending/{id} (404 = gone); only a 405 / 501 (the route missing) falls back to scanning the
 // newest SCAN_PAGES pages of both states — the copy route re-reads an item by id so the client never sends a URL.
 // PATCH answering 404 / 405 / 501 = "unsupported" (the page keeps its local state and says so).
-// Profiles: profiles() = GET /api/v1/profiles; profileReels(handle) / profilePosts(handle) =
+// All content (TH-AC1b): feed(q) = GET /api/v1/profiles/feed (agencyFeed — the CRM orders the whole list; link-only
+// Reels dropped). Profiles: profiles() = GET /api/v1/profiles; profileReels(handle) / profilePosts(handle) =
 // GET /api/v1/profiles/{handle}/reels | posts?network&cursor&limit (404 = not followed → null) — the same reader and
 // page (library()); each library keeps only its own type (posts = "carousel", reels = "reel"), anything else is
 // skipped into the one summary line ("not a carousel") — posts and reels never mix.
@@ -27,6 +28,7 @@
 // (HL_MAX entries) and `maxAgeMs` reuses one that young (the copy route: 60 s) — the page's own read is always fresh.
 
 import type { TrendingFeed } from "@/lib/trending/source";
+import { crmFeedSearch, encodeFeedCursor, feedProfileOf, labSortOf, profileKey, type FeedItem, type FeedProfile, type FeedQuery, type TrendingFeedPage } from "@/lib/trending/feed";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { inLibrary, inTrendingTab, querySearch, readHighlights, readItem, readMeta, readProfile, type SkipReason } from "@/lib/trending/shape";
 import { parallel } from "@/lib/parallel";
@@ -96,10 +98,12 @@ const base = (): string => (process.env.TRENDING_API_URL ?? "").replace(/\/+$/, 
 /** Read a page's items; the ones left out are counted by reason into ONE log line (none → no line).
  *  `where` — the source rule: "trending" leaves out a profile's own items, "library" leaves out trends, "any" (the
  *  id scan) keeps both. `only` (a profile's library): an item of another type is left out too ("not a carousel").
- *  → the items, and how many the source rule left out (`ruled` — the list's total loses them). */
-function readItems(raw: unknown[], where: "trending" | "library" | "any", only?: TrendingType): { items: TrendingItem[]; ruled: number } {
+ *  → the items, the raw value each was read from (`from`, index for index), and how many the source rule left out
+ *  (`ruled` — the list's total loses them). */
+function readItems(raw: unknown[], where: "trending" | "library" | "any", only?: TrendingType): { items: TrendingItem[]; from: unknown[]; ruled: number } {
   const skips: SkipReason[] = [];
   const items: TrendingItem[] = [];
+  const from: unknown[] = [];
   let ruled = 0;
   for (const v of raw) {
     const i = readItem(v, (s) => skips.push(s));
@@ -111,7 +115,10 @@ function readItems(raw: unknown[], where: "trending" | "library" | "any", only?:
     } else if (where === "library" && !inLibrary(i)) {
       ruled++;
       skips.push({ id: i.id, reason: "a trend (not source profile)" });
-    } else items.push(i);
+    } else {
+      items.push(i);
+      from.push(v);
+    }
   }
   if (skips.length) {
     const by = new Map<string, number>();
@@ -119,7 +126,7 @@ function readItems(raw: unknown[], where: "trending" | "library" | "any", only?:
     const why = [...by].map(([r, n]) => (by.size === 1 ? r : `${n} ${r}`)).join(", ");
     console.info(`trending (agency): skipped ${skips.length} of ${raw.length} (${why})`);
   }
-  return { items, ruled };
+  return { items, from, ruled };
 }
 
 async function call(method: "GET" | "PATCH", path: string, body?: unknown): Promise<Answer> {
@@ -163,7 +170,10 @@ function fail(a: Answer, what: string): never {
 
 /** one page of /api/v1/trending, read under `where` (the Trending tab's rule, or "any" for the id scan) */
 async function rawPage(q: TrendingQuery, where: "trending" | "any" = "any"): Promise<TrendingPage> {
-  const qs = querySearch(q);
+  // TO1: `sort` is the stored source's (the agency's list is newest first) — never forwarded
+  const { sort: _sort, ...upstream } = q;
+  void _sort;
+  const qs = querySearch(upstream);
   const a = await call("GET", `/api/v1/trending${qs ? `?${qs}` : ""}`);
   if (a.status !== 200 || !a.data) fail(a, "list");
   const d = obj(a.data);
@@ -242,6 +252,49 @@ async function highlights(handle: string, q: { network?: string; maxAgeMs?: numb
   return page;
 }
 
+/** TH-AC1b — All content's page from the CRM: GET /api/v1/profiles/feed?team&platform&kind&sort&period&offset&limit
+ *  (feed.ts crmFeedSearch; the CRM orders the whole list itself, the same index / sort / cache as its own All content).
+ *  Each item is read by the SAME reader as a library's (readItems "library", the kind's type), + whose library it is
+ *  listed under (the CRM's `profile: { handle, network }`); an item with no readable profile is skipped. The CRM lists
+ *  the Reels it has no video for (`media: []`, `unavailable_reason: "link_only"`) — the Lab's libraries leave those
+ *  out, so they are dropped here (into the one summary line), and `total` (the CRM's) can therefore be slightly above
+ *  what the pages list. `profiles` ("<network>:<handle>" → the /api/v1/profiles profile) → FeedProfile. The cursor =
+ *  the CRM's `next_offset` in our "f1." cursor (null at the end). */
+export async function agencyFeed(q: FeedQuery): Promise<TrendingFeedPage> {
+  const a = await call("GET", `/api/v1/profiles/feed?${crmFeedSearch(q)}`);
+  if (a.status !== 200 || !a.data) fail(a, "All content");
+  const d = obj(a.data);
+  const { items, from } = readItems(Array.isArray(d.items) ? d.items : [], "library", q.kind === "posts" ? "carousel" : "reel");
+  remember(items);
+  const profiles: Record<string, FeedProfile> = {};
+  for (const [k, v] of Object.entries(obj(d.profiles))) {
+    // keyed by its own (read) network + handle; the key fills them in when the object leaves them out
+    const at = k.indexOf(":");
+    const p = readProfile({ ...(at > 0 ? { network: k.slice(0, at), handle: k.slice(at + 1) } : {}), ...obj(v) });
+    if (p) profiles[profileKey(p.network, p.handle)] = feedProfileOf(p);
+  }
+  const out: FeedItem[] = [];
+  const used: Record<string, FeedProfile> = {};
+  items.forEach((it, n) => {
+    const pr = obj(obj(from[n]).profile);
+    const handle = typeof pr.handle === "string" ? pr.handle.trim().replace(/^@/, "") : "";
+    const network = typeof pr.network === "string" ? pr.network.trim().toLowerCase() : "";
+    if (!handle || !network) return;
+    const k = profileKey(network, handle);
+    out.push({ ...it, profile_handle: handle, profile_network: network });
+    if (profiles[k]) used[k] = profiles[k];
+  });
+  if (out.length < items.length) console.info(`trending (agency): All content skipped ${items.length - out.length} of ${items.length} (no profile)`);
+  const next = typeof d.next_offset === "number" && Number.isInteger(d.next_offset) && d.next_offset > 0 ? d.next_offset : null;
+  return {
+    items: out,
+    next_cursor: next === null ? null : encodeFeedCursor(next, q.kind, q.sort),
+    total: typeof d.total === "number" && Number.isFinite(d.total) ? Math.max(out.length, d.total) : out.length,
+    sorted: labSortOf(d.sorted, q.kind) ?? q.sort,
+    profiles: used,
+  };
+}
+
 /** The agency's API is configured here (TRENDING_API_URL + TRENDING_API_KEY — source.ts getSource's rule) */
 export const agencyConfigured = (): boolean => !!process.env.TRENDING_API_URL && !!process.env.TRENDING_API_KEY;
 
@@ -295,6 +348,8 @@ export function agencySource(): TrendingFeed {
     profileReels: (handle, q) => library("reels", handle, q),
     profilePosts: (handle, q) => library("posts", handle, q),
     profileHighlights: highlights,
+    // All content (TH-AC1b): the CRM's page as it is (its media, the agency's URLs)
+    feed: agencyFeed,
     // the full list, live (404 = the agency has none → an empty list); read-only
     async accountTypes() {
       const a = await call("GET", "/api/v1/account-types");

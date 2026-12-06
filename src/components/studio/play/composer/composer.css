@@ -111,7 +111,12 @@
 /* ── the foot: the Template menu as wide as the bar; the model's settings as open rows (28 high, the label 64 wide) ── */
 .st-s3 .st-sthd.cp-tplrow{display:block}
 .st-s3 .st-sthd.cp-tplrow .st-tpl{width:100%;margin:0;justify-content:flex-start}
-.cp-tplrow .st-tplbtn{flex:1;min-width:0;max-width:none;justify-content:flex-start}
+/* TPR1c · the button keeps its own width (basis auto: never squeezed under its "Template" word); the edited line
+   (note + Save as new template + Back to template) sits under it and wraps inside the pane, so nothing overlaps */
+.cp-tplrow .st-tplbtn{flex:1 1 auto;min-width:0;max-width:none;justify-content:flex-start}
+.cp-tplrow .st-tplbtn .l{flex:none}
+.cp-tplrow .st-tplst{flex-wrap:wrap;row-gap:4px;min-width:0;max-width:100%}
+.cp-tplrow .st-tplst.ed{flex:1 1 100%}
 .cp-tplrow .st-tplbtn .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cp-tplrow .st-tplbtn svg{margin-left:auto;flex:none}
 .cp-sets{display:flex;flex-direction:column;gap:8px}

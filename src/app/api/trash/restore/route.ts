@@ -5,8 +5,9 @@ import { readRestoreIds } from "@/lib/trash/model";
 import { restoreTrash } from "@/lib/trash/store";
 
 // Restore from the Trash (docs/TRASH.md). Session auth; the service role, scoped to the account.
-//   POST { ids: [trash id | "g:<generation id>"] } → { restored, skipped, missing, kinds }
-//   skipped = rows the database could not put back (a clash it could not settle); missing = not the account's / gone
+//   POST { ids: [trash id | "g:<generation id>"] } → { restored, skipped, left, missing, kinds }
+//   skipped = rows that could not come back yet (their parent not there); they are no longer lost: left = the rows kept in
+//   the Trash for a later restore (0 = the Trash rows are gone; TR1b, 2026-12-05); missing = not the account's / gone
 
 export async function POST(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();

@@ -126,6 +126,48 @@ eq("S a Frame tag opens the picker in place (not the Keyframe engine)", play.inc
   eq("W a video slide: its poster lifts", [dropOfItem(post, 4)?.kind, stillOf(post, 4), stillOf(post, 2), dropOfItem(post, 10)], ["video", "https://storage.ascensuslab.com/trending/p/4.poster.jpg", "https://storage.ascensuslab.com/trending/p/2.jpg", null]);
 }
 
+// SL4 (Adam, 2026-12-06): the Library source's folder rail — the Library page's tree (libraryTree) read as it is; "All clean"
+// (the SL3 view) first and by default; a folder shows the page's view of it, Raw included, one kind, the search inside it
+{
+  const { libraryTree, railFolders, railPick, folderPicks } = await import("@/components/library/libraryModel");
+  const A = "aaaaaaaa-0000-4000-8000-000000000001";
+  const B = "bbbbbbbb-0000-4000-8000-000000000002";
+  const roster = [{ id: A, name: "Anna" }, { id: B, name: "Bea" }];
+  const it = (id: string, kind: "outfit" | "background", paths: Record<string, string>, name: string, sort: number) =>
+    ({ id, user_id: "u", kind, folder: kind === "outfit" ? "outfits" : "backgrounds", url: `https://storage.ascensuslab.com/w/${id}.png`, name, width: null, height: null, sort, created_at: "2026-12-01T00:00:00Z", characters: Object.keys(paths), paths }) as Parameters<typeof folderPicks>[0][number];
+  const items = [
+    it("raw1", "outfit", { [A]: "raw" }, "red dress", 1),
+    it("raw2", "outfit", { [A]: "raw/beach" }, "blue bikini", 2),
+    it("cln1", "outfit", { [A]: "clean" }, "red dress clean", 3),
+    it("cln2", "outfit", { [A]: "clean/gym girl" }, "gym set", 4),
+    it("bg1", "background", { [A]: "raw" }, "bedroom", 5),
+    it("bea1", "outfit", { [B]: "clean" }, "black tee", 6),
+    it("none", "outfit", {}, "loose outfit", 7),
+  ];
+  const rows = [{ path: `character:${B}/raw/empty one`, made_by: "user" as const }];
+  const tree = libraryTree(items, rows as Parameters<typeof libraryTree>[1], roster);
+  eq("SL4 the rail = the page's tree in its order (her row, Raw + hers, Clean + hers, …, then Pictures)", railFolders(tree).map((f) => `${f.depth}:${f.label}`), [
+    "0:Anna", "1:Raw", "2:beach", "1:Clean", "2:gym girl", "0:Bea", "1:Raw", "2:empty one", "1:Clean", "0:Pictures",
+  ]);
+  eq("SL4 a pick: All clean (null) and Pictures (\"\") kept; a folder the tree has kept; one it lost → All clean; not read yet → kept", [
+    railPick(null, tree), railPick("", tree), railPick(`character:${A}/raw`, tree), railPick(`character:${A}/raw/gone`, tree), railPick(`character:${A}/raw/gone`, null),
+  ], [null, "", `character:${A}/raw`, null, `character:${A}/raw/gone`]);
+  const ids = (xs: { id: string }[]) => xs.map((x) => x.id);
+  eq("SL4 her Raw: the raw pictures (deep), outfits only under the Outfits kind", ids(folderPicks(items, `character:${A}/raw`, "outfit", roster, "")), ["raw1", "raw2"]);
+  eq("SL4 her Raw under Backgrounds", ids(folderPicks(items, `character:${A}/raw`, "background", roster, "")), ["bg1"]);
+  eq("SL4 her row = her Clean (deep), never her Raw", ids(folderPicks(items, `character:${A}`, "outfit", roster, "")), ["cln1", "cln2"]);
+  eq("SL4 Pictures = every picture of the kind, linked or not", ids(folderPicks(items, "", "outfit", roster, "")), ["raw1", "raw2", "cln1", "cln2", "bea1", "none"]);
+  eq("SL4 the search inside the folder; an empty folder → none", [ids(folderPicks(items, `character:${A}/raw`, "outfit", roster, "red")), ids(folderPicks(items, `character:${B}/raw/empty one`, "outfit", roster, ""))], [["raw1"], []]);
+  eq("SL4 the feed: All clean first and by default, the page's rows (TreeRow), Whose hidden in a folder, the phone's folder Menu, the empty line", [
+    /const \[picked, setPicked\] = useState<string \| null>\(null\);/.test(pane),
+    /\{ value: ALL_CLEAN, label: ALL_CLEAN_LABEL \}, \.\.\.rows\.map/.test(pane),
+    /<TreeRow key=\{f\.path \|\| "pictures"\} f=\{f\} on=\{pick === f\.path\}/.test(pane),
+    /\{!inFolder && lib\.people\.length \? \(/.test(pane),
+    pane.includes("LIB_COPY.emptyFolder"),
+    pane.includes('const ALL_CLEAN_LABEL = "All clean";'),
+  ], [true, true, true, true, true, true]);
+}
+
 console.log(`studio-source golden: ${pass}/${pass + fails.length}`);
 for (const f of fails) console.log(`  FAIL ${f}`);
 process.exit(fails.length ? 1 : 0);

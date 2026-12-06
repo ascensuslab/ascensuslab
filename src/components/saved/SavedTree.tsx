@@ -1,7 +1,8 @@
 "use client";
 
 // The Saved tab's folder pane (library.css .lib-tree look): `All saved` at the top, a row per folder (chevron, glyph, name,
-// count of its subtree's saves, the ⋯ menu: Rename · New subfolder · Move to… · Delete), `+ New folder` at the bottom.
+// count of its subtree's saves (SV3b: its tooltip says so — SAVED_COPY.countTip), the ⋯ menu: Rename · New subfolder ·
+// Move to… · Delete), `+ New folder` at the bottom.
 // Rename and a new folder are an inline field (Enter keeps, Esc drops). Delete asks first and names what leaves Saved
 // (the reels stay on Trending). A row takes a dropped reel (desktop drag). `Trash` last: no chevron, no menu, no drop —
 // never renamed, moved, nested or deleted; a click opens Saved › Trash.
@@ -67,7 +68,7 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
             <path d="M6.5 3.5h11v17l-5.5-4-5.5 4z" />
           </svg>
           <span className="n">{SAVED_COPY.allSaved}</span>
-          {reels > 0 && <span className="k">{reels.toLocaleString("en-US")}</span>}
+          {reels > 0 && <span className="k" title={SAVED_COPY.countTip(reels)}>{reels.toLocaleString("en-US")}</span>}
         </button>
         {rows.map((r) => (
           <div key={r.id} className="svd-frow-wrap">
@@ -127,7 +128,7 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
               <span className="svd-cv" />
               {Glyph.trash(15)}
               <span className="n">{TRASH_COPY.trash}</span>
-              {trash.count > 0 && <span className="k">{trash.count.toLocaleString("en-US")}</span>}
+              {trash.count > 0 && <span className="k" title={TRASH_COPY.countTip(trash.count)}>{trash.count.toLocaleString("en-US")}</span>}
             </button>
           </>
         )}
@@ -172,7 +173,7 @@ function Row({ r, on, over, onToggle, onSelect, onDragOver, onDragLeave, onDrop,
       <button type="button" className="svd-pick" aria-current={on ? "true" : undefined} onClick={onSelect}>
         {r.her ? Glyph.person(15) : Glyph.folder(15)}
         <span className="n">{r.name}</span>
-        {r.count > 0 && <span className="k">{r.count.toLocaleString("en-US")}</span>}
+        {r.count > 0 && <span className="k" title={SAVED_COPY.countTip(r.count)}>{r.count.toLocaleString("en-US")}</span>}
       </button>
       <button ref={dots} type="button" className="svd-dots" aria-label={SAVED_COPY.folderMenu(r.name)} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)} data-folder-menu={r.id}>
         {Glyph.dots(14)}
@@ -194,6 +195,8 @@ function FolderMenu({ r, close, onRename, onNew, onMove, onDelete }: {
 }) {
   const [confirm, setConfirm] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
+  // SV1 audit: one delete at a time (a double click sends nothing twice)
+  const [busy, setBusy] = useState(false);
   if (confirm)
     return (
       <div className="svd-confirm" data-delete-confirm>
@@ -206,10 +209,17 @@ function FolderMenu({ r, close, onRename, onNew, onMove, onDelete }: {
           <button
             type="button"
             className="svd-pri danger"
+            aria-disabled={busy || undefined}
             onClick={async () => {
-              const w = await onDelete();
-              if (w) setWhy(w);
-              else close();
+              if (busy) return;
+              setBusy(true);
+              try {
+                const w = await onDelete();
+                if (w) setWhy(w);
+                else close();
+              } finally {
+                setBusy(false);
+              }
             }}
             data-delete-go
           >

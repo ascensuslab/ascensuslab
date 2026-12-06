@@ -4,6 +4,8 @@
 //   a reel    → POST /api/studio/clip { reel_id } (the store's shared copy when there is one, as the Add sheet does);
 //               longer than `maxSeconds` → POST /api/video/trim (a copy of its first seconds; the reel stays whole)
 //   a picture → POST /api/trending/copy { id, media: [slide] } (the original, byte for byte; reused when there)
+//   SV2b: a saved picture with its own stored file (`t.file`, on our storage already) → that file as it is, no call (a
+//               video one longer than `maxSeconds` → /api/video/trim of it, as a reel)
 
 import { slideTag, type TrendingDrop } from "@/lib/studio/source";
 import type { StudioPic } from "@/lib/studio/play";
@@ -29,7 +31,8 @@ const brought = new Map<string, Promise<StudioPic>>();
 
 /** the reel or picture, now on our storage, as a picture of the page */
 export function bringTrending(t: TrendingDrop, opts: { maxSeconds?: number | undefined } = {}): Promise<StudioPic> {
-  const key = `${t.kind}|${t.id}|${t.kind === "video" ? (opts.maxSeconds ?? "") : t.slide}`;
+  // SV2b: a pinned file is its own entry (by its address) — never the positional copy's
+  const key = t.file ? `file|${t.file.url}|${t.file.kind === "video" ? (opts.maxSeconds ?? "") : ""}` : `${t.kind}|${t.id}|${t.kind === "video" ? (opts.maxSeconds ?? "") : t.slide}`;
   const had = brought.get(key);
   if (had) return had;
   const p = bringOnce(t, opts);
@@ -54,6 +57,20 @@ export async function warmTrending(list: readonly { t: TrendingDrop; maxSeconds?
 async function bringOnce(t: TrendingDrop, opts: { maxSeconds?: number | undefined }): Promise<StudioPic> {
   // OG1: the picture says which original it is — a run made from it (or from a frame / a cut of it) counts against it
   const origin = { id: t.id, n: t.kind === "video" ? 0 : t.slide };
+  // SV2b: the saved picture's own file — on our storage already (checked: never another host's address)
+  if (t.file && isOwnStorageUrl(t.file.url)) {
+    const f = t.file;
+    // a saved picture's origin is its place in the post (the OG1 count), whatever its kind
+    const at = { id: t.id, n: t.slide };
+    const max = opts.maxSeconds;
+    if (f.kind === "video" && max && (t.seconds ?? 0) > max) {
+      const cut = await post<{ url?: string }>("/api/video/trim", { url: f.url, start: 0, seconds: max }, `The reel could not be cut to ${max} s`);
+      if (!cut.url) throw new Error(`The reel could not be cut to ${max} s.`);
+      return { url: cut.url, kind: "video", ...trendingPicWords(t, max), origin: at };
+    }
+    const still = f.kind === "video" && isOwnStorageUrl(f.poster) ? { poster: f.poster } : {};
+    return { url: f.url, kind: f.kind, ...trendingPicWords(t), origin: at, ...still };
+  }
   if (t.kind === "video") {
     const clip = await post<{ url?: string; seconds?: number; poster?: string | null }>("/api/studio/clip", { reel_id: t.id }, "The reel could not be brought over");
     if (!clip.url) throw new Error("The reel could not be brought over.");

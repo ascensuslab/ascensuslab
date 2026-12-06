@@ -7,13 +7,19 @@
 //       characters = the character tags; TE1: engines = the video engine families — each left out on an update = kept as
 //       it was; an update merges into the row's values, so no other key is lost; TE2: kind = "image" | "video", the
 //       Studio it belongs in — null clears it (both Studios), left out on an update = kept; TV1: an update never changes
-//       the text — a different prompt is refused (409), it is saved as a new template)
+//       the text — a different prompt is refused (409), it is saved as a new template; TPR1, Adam 2026-12-06: unless the
+//       update says `rewrite: true` (Edit prompt) — the text it had goes into values.prompts, the last 20, so the tries
+//       made with it still count for it)
+//   removeFromTemplate(admin, account, id, keys)    → TPR1: the template with those tries out of it (values.out, tile
+//       keys like a session's SR2 `out`: deduped, the last 1000), else null (no such template)
 //   deleteTemplate(admin, account, id)              → whether one was deleted
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { trashDelete } from "@/lib/trash/store";
 import { TEMPLATE_LIMITS, readTemplateCharacters, readTemplateEngines, readTemplateKind, templateRefusal, type StudioTemplate } from "@/lib/studio/play";
+import { readPastPrompts, rewriteRefusal, withPastPrompt } from "@/lib/studio/templatePrompts";
+import { SESSION_LIMITS, cleanTryKeys, readOut, withOut } from "@/lib/studio/session";
 
 export const TEMPLATE_SLUG = "studio:prompt";
 const COLUMNS = "id, name, values, updated_at";
@@ -25,16 +31,22 @@ export class TemplateRefusal extends Error {
   }
 }
 
-type Row = { id: string; name: string; values: ({ prompt?: unknown; characters?: unknown; engines?: unknown; kind?: unknown } & Record<string, unknown>) | null; updated_at: string };
-const view = (r: Row): StudioTemplate => ({
-  id: r.id,
-  name: r.name,
-  prompt: typeof r.values?.prompt === "string" ? r.values.prompt : "",
-  characters: readTemplateCharacters(r.values?.characters),
-  engines: readTemplateEngines(r.values?.engines),
-  kind: readTemplateKind(r.values?.kind),
-  updatedAt: r.updated_at,
-});
+type Row = { id: string; name: string; values: ({ prompt?: unknown; characters?: unknown; engines?: unknown; kind?: unknown; prompts?: unknown; out?: unknown } & Record<string, unknown>) | null; updated_at: string };
+const view = (r: Row): StudioTemplate => {
+  const prompts = readPastPrompts(r.values?.prompts);
+  const out = readOut(r.values?.out);
+  return {
+    id: r.id,
+    name: r.name,
+    prompt: typeof r.values?.prompt === "string" ? r.values.prompt : "",
+    characters: readTemplateCharacters(r.values?.characters),
+    engines: readTemplateEngines(r.values?.engines),
+    kind: readTemplateKind(r.values?.kind),
+    updatedAt: r.updated_at,
+    ...(prompts.length ? { prompts } : {}),
+    ...(out ? { out } : {}),
+  };
+};
 const dbError = (what: string, e: { message: string } | null) => new Error(`${what}: ${e?.message ?? "no answer"}`);
 
 export async function listTemplates(admin: SupabaseClient, account: string): Promise<StudioTemplate[]> {
@@ -49,7 +61,7 @@ export async function listTemplates(admin: SupabaseClient, account: string): Pro
   return ((data ?? []) as Row[]).map(view);
 }
 
-export async function saveTemplate(admin: SupabaseClient, account: string, input: { id?: unknown; name: unknown; prompt: unknown; characters?: unknown; engines?: unknown; kind?: unknown }): Promise<StudioTemplate> {
+export async function saveTemplate(admin: SupabaseClient, account: string, input: { id?: unknown; name: unknown; prompt: unknown; characters?: unknown; engines?: unknown; kind?: unknown; rewrite?: unknown }): Promise<StudioTemplate> {
   const refused = templateRefusal(input.name, input.prompt);
   if (refused) throw new TemplateRefusal(refused);
   if (input.characters !== undefined && !Array.isArray(input.characters)) throw new TemplateRefusal("characters is a list of character ids.");
@@ -70,13 +82,18 @@ export async function saveTemplate(admin: SupabaseClient, account: string, input
     if (!was) throw new TemplateRefusal("No such template — it may have been deleted.", 404);
     const old = ((was as Row).values ?? {}) as Record<string, unknown>;
     // TV1 (Bartolic, 2026-12-03): a template's text is set when it is made — an update renames or retags it, never
-    // rewrites it (a changed prompt is a new template), so no tap can wipe a hand-written template
-    if (typeof old.prompt === "string" && old.prompt !== input.prompt) throw new TemplateRefusal("A template's text is kept as it was made — save this prompt as a new template.", 409);
+    // rewrites it by accident (a changed prompt is a new template), so no stray tap can wipe a hand-written template.
+    // TPR1 (Adam, 2026-12-06): an explicit rewrite (`rewrite: true`, the Edit prompt forms) is allowed — the text it had
+    // is kept in values.prompts (the last 20), so the tries made with it still count for it
+    const refusedText = rewriteRefusal(old.prompt, input.prompt, input.rewrite);
+    if (refusedText) throw new TemplateRefusal(refusedText, 409);
+    const rewritten = typeof old.prompt === "string" && old.prompt !== input.prompt;
     const values: Record<string, unknown> = {
       ...old,
       prompt: input.prompt as string,
       characters: characters ?? readTemplateCharacters(old.characters),
       engines: engines ?? readTemplateEngines(old.engines),
+      ...(rewritten ? { prompts: withPastPrompt(readPastPrompts(old.prompts), old.prompt as string, updated_at, input.prompt as string) } : {}),
     };
     if (kind) values.kind = kind;
     else if (kind === null) delete values.kind;
@@ -96,6 +113,25 @@ export async function saveTemplate(admin: SupabaseClient, account: string, input
     .single();
   if (error || !data) throw dbError("studio template insert", error);
   return view(data as Row);
+}
+
+/** TPR1: Remove from template — the picked tries (their tile keys) no longer count for it; kept in values.out (merged:
+ *  deduped, the newest last, the last 1000). The runs and pictures stay in History / All generations; updated_at is left
+ *  as it was (the list's order is the edits'). `keys` refused (not strings of the key shape, none, too many) →
+ *  TemplateRefusal 400; no such template → null. */
+export async function removeFromTemplate(admin: SupabaseClient, account: string, id: unknown, keys: unknown): Promise<StudioTemplate | null> {
+  const clean = cleanTryKeys(keys);
+  if (!clean) throw new TemplateRefusal(`Send out: 1 to ${SESSION_LIMITS.removeAtOnce} try ids.`);
+  if (typeof id !== "string" || !UUID_RE.test(id)) return null;
+  const where = { id: id.toLowerCase(), user_id: account, workflow_slug: TEMPLATE_SLUG };
+  const { data: found, error: readErr } = await admin.from("workflow_presets").select(COLUMNS).match(where).maybeSingle();
+  if (readErr) throw dbError("studio template read", readErr);
+  if (!found) return null;
+  const was = ((found as Row).values ?? {}) as Record<string, unknown>;
+  const { data, error } = await admin.from("workflow_presets").update({ values: { ...was, out: withOut(readOut(was.out), clean) } }).match(where).select(COLUMNS);
+  if (error) throw dbError("studio template remove", error);
+  const rows = (data ?? []) as Row[];
+  return rows.length === 1 ? view(rows[0]) : null;
 }
 
 /** → whether one of the account's templates went — into the Trash (docs/TRASH.md), restorable */

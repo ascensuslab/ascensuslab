@@ -25,7 +25,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
-import { fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
+import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
+import { tipAttrs } from "@/components/ui/HoverTips";
+import { ALL_OUTFITS_FOLDER, isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
 import { invalidate } from "@/lib/clientCache";
 import { savedOnDate, saverName, saverRowOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
@@ -45,11 +47,14 @@ import {
   fetchLibrary,
   kindOfFolder,
   librarySlug,
+  RAW_DONE_PATH,
+  linkPathOf,
   linkWardrobeItems,
   moveWardrobeItem,
   normalizeFolder,
   readCharacterFolder,
   removeWardrobeItem,
+  restoreLinkPaths,
   wardrobeScope,
   type WardrobeFolderRow,
   type WardrobeItem,
@@ -243,7 +248,8 @@ export async function uploadPictures<E extends UploadEntry>(
 export type LibraryPreload = { items: WardrobeItem[]; folders: WardrobeFolderRow[]; characters: string[]; roster?: LibCharacter[] };
 
 /** her id and name only — the default outfit is not read (her folders are her links). */
-const rosterOf = (cs: readonly CharacterWithAssets[]): LibCharacter[] => cs.map((c) => ({ id: c.id, name: c.name }));
+// RD1k: her face picture rides along (the photo before the name in the Assign to menu and the outfit cards)
+const rosterOf = (cs: readonly CharacterWithAssets[]): LibCharacter[] => cs.map((c) => ({ id: c.id, name: c.name, photo: characterAvatar(c) }));
 
 /** The Library's data: every picture + the folders that exist without pictures (her folders' rows among them), read once
  *  and again after a change; the characters (their order orders the tree; names and ids only). `rosterReady` (the
@@ -363,7 +369,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const rows = useMemo(() => data?.folders ?? [], [data]);
   // ONE tree (the page's and the window's)
   const tree = useMemo(() => libraryTree(items, rows, roster), [items, rows, roster]);
-  const known = (p: string): boolean => tree.characters.some((f) => f.path === p) || (!rosterReady && characterIdOf(p) !== null);
+  const known = (p: string): boolean => (page && isAllOutfitsFolder(p)) || tree.characters.some((f) => f.path === p) || (!rosterReady && characterIdOf(p) !== null);
   // the window's own view (undefined = not chosen yet: `want` decides); the page's comes from its URL. A character's folder the
   // tree does not have (once read) is Pictures.
   const [chosen, setChosen] = useState<LibView | undefined>(undefined);
@@ -392,7 +398,11 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const fileRef = useRef<HTMLInputElement>(null);
   const uid = useRef(0);
   // the tiles toggle — the window's Manage, or (select) Select mode = a non-empty selection (the empty set leaves it)
-  const selecting = select ? sel.size > 0 : manage;
+  // RD1q: the page's All outfits has its own selection (AllOutfits.tsx) — one left here from another folder is cleared on the
+  // way in and never active there (no phone bar, no Esc taken for an invisible set)
+  const inAllOutfits = page && isAllOutfitsFolder(folder);
+  if (inAllOutfits && sel.size > 0) setSel(new Set());
+  const selecting = select ? sel.size > 0 && !inAllOutfits : manage;
   const state = useRef({ renaming, menu, newFolder, folderMenu: !!folderMenu, selOn: select && selecting });
   const esc = useRef({ onEscape: o.onEscape, grab: o.grabEsc });
   useEffect(() => {
@@ -604,6 +614,31 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     if (!c) return;
     const its = items.filter((x) => pick.includes(x.id));
     void linkIds(pick, c, addToRow(its, c, ch.path).link, ch.path);
+  }
+
+  /** RD1: Mark as done (to her Raw's Done folder) / Move back to Raw — the pictures' links to her move to `to`; the toast's
+   *  Undo puts each back at the path it had. */
+  async function moveDone(pick: readonly string[], c: LibCharacter, to: string) {
+    const its = items.filter((x) => pick.includes(x.id) && isLinked(x, c));
+    if (!its.length || !c.id) return;
+    const moves = its.map((it) => ({ id: it.id, from: linkPathOf(it, { id: c.id }) ?? "raw" }));
+    setBusy(true);
+    try {
+      lib.patchLinks(await linkWardrobeItems(moves.map((m) => m.id), c.id, true, to));
+      const undo = async () => {
+        try {
+          lib.patchLinks(await restoreLinkPaths(c.id, moves));
+          toast({ kind: "ok", title: LIB_COPY.doneUndone });
+        } catch (e) {
+          toast({ title: LIB_COPY.linkFailed, detail: errText(e) });
+        }
+      };
+      toast({ kind: "ok", title: to === RAW_DONE_PATH ? LIB_COPY.markedDone : LIB_COPY.movedBackToRaw, action: { label: LIB_COPY.doneUndo, run: () => void undo() } });
+    } catch (e) {
+      toast({ title: LIB_COPY.linkFailed, detail: errText(e) });
+    } finally {
+      setBusy(false);
+    }
   }
 
   /** a tile's drag (the page, desktop): the picture — or the whole selection when it is part of it — onto one of her folder
@@ -997,7 +1032,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       )}
       <div className="lib-grid">
         {noneTile}
-        {tiles}
+        {/* RD1n: the pictures (or her id → her name) not read yet → skeletons, never an empty grid */}
+        {!data || pendingChar ? <SkeletonCells /> : tiles}
         {pending}
         {uploadTile}
       </div>
@@ -1157,8 +1193,29 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const treeNav = (extra?: string) => (
     <nav className={cls("lib-tree", extra)} aria-label={LIB_COPY.folders}>
       <div className="list" onScroll={page ? () => setFolderMenu(null) : undefined}>
-        {tree.characters.length > 0 && <span className="lib-tgrp">{LIB_COPY.characters}</span>}
-        {tree.characters.flatMap(charRow)}
+        {/* RD1k: Library › All outfits — every model's outfits, above Characters (the page only) */}
+        {page && (
+          <button
+            type="button"
+            className={cls("lib-frow libp-allrow", isAllOutfitsFolder(folder) && "on")}
+            aria-current={isAllOutfitsFolder(folder) ? "true" : undefined}
+            data-folder={ALL_OUTFITS_FOLDER}
+            {...tipAttrs({ name: LIB_COPY.allOutfits, say: LIB_COPY.allOutfitsTip })}
+            onClick={() => openFolder(ALL_OUTFITS_FOLDER)}
+          >
+            {Ic.hanger()}
+            <span className="n">{LIB_COPY.allOutfits}</span>
+          </button>
+        )}
+        {(tree.characters.length > 0 || !rosterReady) && <span className="lib-tgrp">{LIB_COPY.characters}</span>}
+        {/* RD1n: the characters not read yet → skeleton rows, never "no Characters" */}
+        {!rosterReady && !tree.characters.length
+          ? [0, 1, 2].map((i) => (
+              <span key={i} className="lib-frow lib-skrow" aria-hidden="true" data-skeleton="">
+                <span className="rs-skel" />
+              </span>
+            ))
+          : tree.characters.flatMap(charRow)}
         <TreeRow f={tree.pictures} on={folder === null} onClick={() => openFolder(null)} />
       </div>
     </nav>
@@ -1168,6 +1225,14 @@ export function useLibraryBody(o: LibraryBodyOptions) {
    *  Pictures; `extra` = the frame's own class */
   const folderButtons = (extra?: string) => (
     <nav className={cls("lib-fbtns", extra)} aria-label={LIB_COPY.folders}>
+      {page && <FolderButton label={LIB_COPY.allOutfits} icon={Ic.hanger()} count={0} on={isAllOutfitsFolder(folder)} onClick={() => openFolder(ALL_OUTFITS_FOLDER)} />}
+      {!rosterReady &&
+        !tree.characters.length &&
+        [0, 1].map((i) => (
+          <span key={i} className="lib-fbtn lib-skbtn" aria-hidden="true" data-skeleton="">
+            <span className="rs-skel" />
+          </span>
+        ))}
       {tree.characters
         .filter((f) => f.role === "her")
         .map((f) => (
@@ -1285,6 +1350,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     removeIds,
     linkIds,
     chooseFolder,
+    moveDone,
     makeFolder,
     startNewFolder,
     deleteFolderAt,
@@ -1406,13 +1472,15 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
 /** a tree row as a drop target (one of her folder rows on the page — dragged tiles link to her there) */
 export type TreeRowDrop = { onDragOver: (e: DragEvent) => void; onDragLeave: () => void; onDrop: (e: DragEvent) => void };
 
-export function TreeRow({ f, on, over = false, drop, onClick }: { f: LibFolder; on: boolean; over?: boolean; drop?: TreeRowDrop; onClick: () => void }) {
+/** RD1b: `title` = its hover tip; `tail` = what ends the row (the Studio's Save to Library picker: the ✓ of the pick) */
+export function TreeRow({ f, on, over = false, drop, onClick, title, tail }: { f: LibFolder; on: boolean; over?: boolean; drop?: TreeRowDrop; onClick: () => void; title?: string; tail?: ReactNode }) {
   return (
     <button
       type="button"
       className={cls("lib-frow", on && "on", over && "over")}
       style={{ paddingLeft: 8 + f.depth * 18 }}
       aria-current={on ? "true" : undefined}
+      title={title}
       data-folder={f.path}
       onClick={onClick}
       onDragOver={drop?.onDragOver}
@@ -1421,7 +1489,40 @@ export function TreeRow({ f, on, over = false, drop, onClick }: { f: LibFolder; 
     >
       {f.role === "pictures" ? Ic.all() : f.role === "her" ? Ic.person() : f.agent ? Ic.agent() : Ic.folder()}
       <span className="n">{f.label}</span>
+      {tail}
     </button>
+  );
+}
+
+/** RD1n: the grid while its reads are pending — the site's skeleton sheen (.rs-skel, rs.css §7) in the tile's own box, so the
+ *  grid never reads "empty" before the data has arrived */
+export function SkeletonCells({ n = 14 }: { n?: number }) {
+  return (
+    <>
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className="lib-cell" aria-hidden="true" data-skeleton="">
+          <div className="lib-tile lib-skel">
+            <span className="pic">
+              <span className="rs-skel" />
+            </span>
+            <span className="cap">
+              <span className="lib-skline">
+                <span className="rs-skel" />
+              </span>
+            </span>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** RD1n: a count not read yet — a short sheen in place of the number (never a false "0") */
+export function SkeletonCount() {
+  return (
+    <span className="k lib-skk" aria-hidden="true">
+      <span className="rs-skel" />
+    </span>
   );
 }
 

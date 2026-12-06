@@ -41,6 +41,7 @@ import {
 import { BODY_SLOT, FACE_SLOT, SLOT_COUNT, isSlot, nextSlotLabel, slotDef, slotIsDefault, slotRole, slotTitle } from "@/lib/characterSlots";
 import { checkBodyLook, readBodyLook, type BodyLook } from "@/lib/bodyLook";
 import { checkLook, readStoredLook } from "@/lib/characterSwap/look";
+import { checkKrea2Config, readKrea2Config } from "@/lib/krea2/loras";
 import { isOwnStorageUrl } from "@/lib/media";
 import { probePicture, type PictureFacts } from "@/lib/picturePreflight";
 import { isUnderStoragePrefix } from "@/lib/storagePath";
@@ -157,6 +158,9 @@ function readSettings(v: unknown): CharacterSettings {
   if (body) out.body = body;
   const look = readStoredLook(o.look); // CSW6: her words in the Character swap prompt — absent = no look words
   if (look) out.look = look;
+  if (typeof o.ct_model === "string" && o.ct_model.trim()) out.ct_model = o.ct_model; // CT1: her Content Tracker model
+  const krea2 = readKrea2Config(o.krea2); // K2: her Krea 2 trigger + dynamic HF LoRA chain
+  if (krea2) out.krea2 = krea2;
   return out;
 }
 
@@ -467,6 +471,13 @@ export function readCharacterFields(body: Obj, creating: boolean): CharacterFiel
       settings.look = l.look;
     }
     if (s.look === null) settings.look = null;
+    // K2: her Krea 2 LoRA chain + trigger — given = checked; null = cleared; absent = kept
+    if (s.krea2 !== undefined && s.krea2 !== null) {
+      const k = checkKrea2Config(s.krea2);
+      if (!k.ok) return { error: k.error };
+      settings.krea2 = k.config;
+    }
+    if (s.krea2 === null) settings.krea2 = null;
     out.settings = settings;
   }
   return out;
@@ -523,13 +534,17 @@ export async function updateCharacter(
   // settings without a body keep the stored look (a writer of the video settings never wipes it); `body: null` clears it.
   // CSW6: the same for `look` (her words in the Character swap prompt — the character page's Her look writes it)
   let write: CharacterFields = fields;
-  if (fields.settings && (fields.settings.body === undefined || fields.settings.look === undefined)) {
+  // CT1: `ct_model` too (written only by POST /api/ct-export/model — a settings writer here never wipes it)
+  // K2: `krea2` too (written by the character page's Krea 2 LoRAs section)
+  if (fields.settings && (fields.settings.body === undefined || fields.settings.look === undefined || fields.settings.ct_model === undefined || fields.settings.krea2 === undefined)) {
     const { data: cur, error: curErr } = await admin.from("characters").select("settings").eq("id", id).eq("user_id", userId).maybeSingle();
     if (curErr) throw charactersDbError(curErr);
     const stored = readSettings((cur as { settings?: unknown } | null)?.settings);
     const keep = {
       ...(fields.settings.body === undefined && stored.body ? { body: stored.body } : {}),
       ...(fields.settings.look === undefined && stored.look ? { look: stored.look } : {}),
+      ...(fields.settings.ct_model === undefined && stored.ct_model ? { ct_model: stored.ct_model } : {}),
+      ...(fields.settings.krea2 === undefined && stored.krea2 ? { krea2: stored.krea2 } : {}),
     };
     if (Object.keys(keep).length) write = { ...fields, settings: { ...fields.settings, ...keep } };
   }

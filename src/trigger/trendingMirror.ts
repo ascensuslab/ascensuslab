@@ -1,8 +1,9 @@
 /**
  * The trending MIRROR (slice SY1, 2026-10-31 — docs/TRENDING.md "The mirror (SY1)"; docs/WORKER.md). The work is `mirror`
  * (src/lib/trending/mirror.ts): the agency's GET /api/v1/sync (everything that exists, an etag per object) → the trends
- * refetched by etag, the ones no longer listed soft-deleted; the profiles (a changed etag marks the library dirty); ≤ 10
- * dirty libraries replaced; the account types; the model briefs — each removal soft and under the 50 % guard; one
+ * refetched by etag, the ones no longer listed KEPT visible (KP1); the profiles (a changed etag marks the library dirty;
+ * an unlisted one kept); ≤ 10 dirty libraries refreshed (what they no longer list kept); the account types; the model
+ * briefs — their removals soft and under the 50 % guard; one
  * trending_sync row (kind mirror). Read-only toward the agency (GETs only).
  *   trending-mirror         payload { dryRun?: boolean, full?: boolean } — `dryRun`: plan and log, write nothing; `full`:
  *                           every listed trend refetched whatever its etag (a repair run). One run at a time, on small-2x,

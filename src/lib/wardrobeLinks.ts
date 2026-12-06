@@ -24,6 +24,7 @@ import {
   LINKS_NOT_SET_UP,
   PATHS_NOT_SET_UP,
   characterFolderPath,
+  isInLinkView,
   isLinkPathIn,
   normalizeFolder,
   normalizeLinkPath,
@@ -177,7 +178,8 @@ export function characterFolderItems<T extends Pick<WardrobeItem, "id" | "charac
   return items.filter((it) => {
     const linked = (it.characters ?? []).includes(c.id);
     const at = linked ? (it.paths?.[c.id] ?? LINK_DEFAULT_PATH) : !!c.default_outfit_id && it.id === c.default_outfit_id ? "clean" : null;
-    return at !== null && (path === undefined || isLinkPathIn(at, path));
+    // RD1: her Raw's Done folder stays out of the Raw view (isInLinkView)
+    return at !== null && (path === undefined || isInLinkView(at, path));
   });
 }
 
@@ -219,8 +221,9 @@ export function readLinkBody(raw: unknown): { ok: LinkWrite } | { error: string;
   return { ok: { itemIds: [...new Set(ids as string[])], characterId, on: b.on, path } };
 }
 
-/** The asked pictures' links as they stand now (tolerant of the path column missing — every link "raw"). */
-async function linksOf(admin: SupabaseClient, accountId: string, ids: readonly string[]): Promise<Map<string, LinkRef[]>> {
+/** The asked pictures' links as they stand now (tolerant of the path column missing — every link "raw"). RD1: exported —
+ *  the Studio's Save to Library reads where its raws sit before moving them to Done. */
+export async function linksOf(admin: SupabaseClient, accountId: string, ids: readonly string[]): Promise<Map<string, LinkRef[]>> {
   let withPath = true;
   for (;;) {
     const now = new Map<string, LinkRef[]>();
@@ -274,18 +277,23 @@ export async function writeCharacterLinks(
   actorId: string | null,
   w: LinkWrite,
 ): Promise<{ items: WardrobeItemLinks[] } | { notFound: string }> {
-  const character = await readAccountCharacter(admin, accountId, w.characterId);
-  if (!character) return { notFound: CHARACTER_NOT_FOUND };
   const ids = [...new Set(w.itemIds.map((x) => x.toLowerCase()))];
+  // the character and the pictures read at once (RD1c — one round trip, not two); both checked before anything is written
+  const [character, mineRead] = await Promise.all([
+    readAccountCharacter(admin, accountId, w.characterId),
+    Promise.all(chunks(ids, IDS_PER_READ).map((part) => admin.from("wardrobe_items").select("id").eq("user_id", accountId).in("id", part))),
+  ]);
+  if (!character) return { notFound: CHARACTER_NOT_FOUND };
   // every picture must be the account's — any other → nothing written
   const mine = new Set<string>();
-  for (const part of chunks(ids, IDS_PER_READ)) {
-    const { data, error } = await admin.from("wardrobe_items").select("id").eq("user_id", accountId).in("id", part);
+  for (const { data, error } of mineRead) {
     if (error) throw new Error(`wardrobe_items read: ${error.message}`);
     for (const r of (data ?? []) as Obj[]) if (typeof r.id === "string") mine.add(r.id.toLowerCase());
   }
   if (ids.some((id) => !mine.has(id))) return { notFound: ITEM_NOT_FOUND };
 
+  // RD1p: a link write never drops the account's outfit index (wardrobePairsCache.ts): it holds the pairs only, which a
+  // link never changes; the statuses and the unlinked pictures are read fresh by their readers
   if (w.on) {
     const path = normalizeLinkPath(w.path) ?? LINK_DEFAULT_PATH;
     const rows = ids.map((id) => ({ item_id: id, character_id: character.id, user_id: accountId, added_by: actorId, path }));
@@ -317,6 +325,36 @@ export async function writeCharacterLinks(
       return { id, characters: ls.map((l) => l.character), paths: Object.fromEntries(ls.map((l) => [l.character, l.path])) };
     }),
   };
+}
+
+/** RD1p: one revert group of an assign's Undo — these pictures' links to `character` go back to `from` (null: removed)
+ *  ONLY where they still sit at `to` (what the assign wrote). */
+export type LinkRevert = { character: string; to: string; from: string | null; ids: string[] };
+
+/** RD1p (the audit): the INTERNAL revert path of an assign's Undo — compare-and-set per link, in the database itself (the
+ *  update / delete is filtered on `path = to`, so a link changed since the assign is left as it is), scoped to the
+ *  account. A link removed here is NOT kept in the Trash (no `library_links` row: an Undo is no unlink, and it must not
+ *  show in All outfits' "lost its last link"). → the (picture|model) keys reverted ("<id>|<character>", lowercased).
+ *  Throws PathsNotSetUp while the path column is missing; any other database error throws with its words. */
+export async function casRevertLinks(admin: SupabaseClient, accountId: string, groups: readonly LinkRevert[]): Promise<Set<string>> {
+  const done = new Set<string>();
+  for (const g of groups) {
+    const character = readId(g.character);
+    const to = normalizeLinkPath(g.to);
+    const from = g.from === null ? null : normalizeLinkPath(g.from);
+    if (!character || !to || (g.from !== null && !from)) continue;
+    const ids = [...new Set(g.ids.map(readId).filter((x): x is string => !!x))];
+    for (const part of chunks(ids, IDS_PER_READ)) {
+      const base = from === null ? admin.from(LINKS_TABLE).delete() : admin.from(LINKS_TABLE).update({ path: from });
+      const { data, error } = await base.eq("user_id", accountId).eq("character_id", character).in("item_id", part).eq("path", to).select("item_id");
+      if (error) {
+        if (isMissingPathColumn(error)) throw new PathsNotSetUp();
+        throw writeError(from === null ? "delete" : "write", error);
+      }
+      for (const r of (data ?? []) as Obj[]) if (typeof r.item_id === "string") done.add(`${r.item_id.toLowerCase()}|${character}`);
+    }
+  }
+  return done;
 }
 
 // ── her folders that hold nothing yet — wardrobe_folders rows "character:<id>/raw|clean/<names>" ──

@@ -29,8 +29,9 @@ import { getActiveAtlasKey, getAtlasKeyById } from "@/lib/atlasKeyStore";
 import { isDeclinedReason, readCarouselParams, slideName } from "@/lib/carousel/types";
 import { readUpscaleParams } from "@/lib/jobs";
 import { readRunParams, type RunParams } from "@/lib/models/types";
+import { ensureFaststartBuffer, warmSettledThumbs } from "@/lib/faststart";
 import { ensurePoster } from "@/lib/posterServer";
-import { mirrorUrlToR2, streamUrlToR2 } from "@/lib/r2";
+import { mirrorFileType, mirrorUrlToR2, putBytesToR2, streamUrlToR2 } from "@/lib/r2";
 import { readWorkflowParams } from "@/lib/workflows/types";
 
 export const WAN_JOB_PREFIX = "atlas:";
@@ -192,8 +193,16 @@ async function settleWanRow(
       let mirrored: string;
       try {
         // a slide is stored as image/jpeg (Atlas's download URL can answer application/octet-stream on real JPEGs); a video is
-        // mp4
-        mirrored = (await streamUrlToR2(pred.url, mirrorKey, slide ? "image/jpeg" : "video/mp4")).url;
+        // mp4 — remuxed losslessly with +faststart so playback starts on the first 64 KB range request instead of seeking to EOF
+        if (!slide && mirrorKey.endsWith(".mp4")) {
+          const res = await fetch(pred.url);
+          if (!res.ok) throw new Error(`fetch ${res.status}`);
+          const raw = Buffer.from(await res.arrayBuffer());
+          const { buffer } = await ensureFaststartBuffer(raw);
+          mirrored = (await putBytesToR2(mirrorKey, buffer, "video/mp4")).url;
+        } else {
+          mirrored = (await streamUrlToR2(pred.url, mirrorKey, slide ? "image/jpeg" : "video/mp4")).url;
+        }
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
         console.error(`wan settle ${row.id}: R2 mirror failed (will retry): ${why}`);
@@ -212,6 +221,7 @@ async function settleWanRow(
         row,
       );
       if (error) throw new Error(`wan settle update: ${error.message}`);
+      warmSettledThumbs([mirrored]);
       return "completed";
     }
     case "failed": {
@@ -263,7 +273,22 @@ async function settleRun(
       const prefix = row.r2_prefix || `generations/${row.user_id}/${row.id}`;
       // every output, side by side; ONE that cannot be saved holds the row (the next tick saves them all again,
       // to the same keys — a mirror is the provider's file byte for byte, so a second copy is the same object)
-      const mirrors = await Promise.allSettled(urls.map((url, i) => mirrorUrlToR2(url, `${prefix}/output_${i}`, run.kind)));
+      const mirrors = await Promise.allSettled(
+        urls.map(async (url, i) => {
+          const base = `${prefix}/output_${i}`;
+          if (run.kind === "video") {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`fetch ${res.status}`);
+            const { ext, contentType } = mirrorFileType(res.headers.get("content-type") ?? "", url, run.kind);
+            const key = `${base}.${ext}`;
+            const raw = Buffer.from(await res.arrayBuffer());
+            const { buffer } = ext === "mp4" ? await ensureFaststartBuffer(raw) : { buffer: raw };
+            const put = await putBytesToR2(key, buffer, contentType);
+            return { url: put.url, key, contentType, bytes: put.bytes };
+          }
+          return mirrorUrlToR2(url, base, run.kind);
+        }),
+      );
       const lost = mirrors.find((m): m is PromiseRejectedResult => m.status === "rejected");
       if (lost) {
         const why = lost.reason instanceof Error ? lost.reason.message : String(lost.reason);
@@ -292,6 +317,7 @@ async function settleRun(
         row,
       );
       if (error) throw new Error(`wan settle update: ${error.message}`);
+      warmSettledThumbs(outputs.map((o) => o.url));
       return "completed";
     }
     case "failed":

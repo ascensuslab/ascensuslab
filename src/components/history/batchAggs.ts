@@ -75,7 +75,7 @@ export type Agg = {
  *  else half its image_urls (graded first, then raw) — swapGradedUrls' rule, on the JSON paths. */
 function gradedCount(g: AggGen): number {
   const outs = Array.isArray(g.swapOutputs)
-    ? g.swapOutputs.filter((o) => obj(o).prefix === "output" && typeof obj(o).url === "string").length
+    ? g.swapOutputs.filter((o) => (obj(o).prefix === "output" || obj(o).prefix === "final") && typeof obj(o).url === "string").length
     : 0;
   if (outs) return outs;
   const n = Number(g.swapBatch);

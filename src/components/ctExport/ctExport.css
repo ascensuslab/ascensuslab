@@ -1,0 +1,110 @@
+/* CT2a (2026-12-05) / CT3 — Send to Content Tracker: the dialogs' list, a tile's quiet mark, the set bar's / lightbox's button.
+   The dialog is Dialog.tsx's .rs-dialog; the list rows are the menus' (radius 5, 30 high, the current one --m-sel). */
+.ct-dialog{width:380px}
+.ct-dialog .row.ct-btns{flex-wrap:wrap}
+.ct-list{display:flex;flex-direction:column;gap:1px;margin-top:12px;max-height:280px;overflow-y:auto;padding:2px;border-radius:var(--r-ctl,6px);
+  box-shadow:inset 0 0 0 1px var(--m-edge)}
+.ct-row{appearance:none;border:0;margin:0;background:transparent;color:inherit;font:inherit;font-size:12.5px;font-weight:500;text-align:left;
+  height:30px;flex:none;padding:0 10px;border-radius:var(--r-row,5px);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ct-row:hover,.ct-row:focus-visible{background:var(--m-sel);outline:none}
+
+/* a tile's mark (CT3) — the Ascensus mark (shell/BrandMark) in a small dark chip, top-right, under the saved tag / the
+   quick Save when the tile has one. 20 high, radius 3 (a small tag, DESIGN.md), the agency's dark tile (#0f0f11) with a
+   white hairline ring and a shadow, the mark always white (the popover title's look): it reads on a light picture and on
+   a dark one, in light and dark mode alike.
+   "2/4" beside it when only some of a post's files are in; "Sending…" with the mark dimmed; a red dot when a copy failed.
+   It is a button: its details open under it (.ct-pop). */
+.ct-mark{appearance:none;border:0;margin:0;font:inherit;cursor:pointer;position:absolute;z-index:3;top:7px;right:7px;height:20px;min-width:20px;
+  box-sizing:border-box;padding:0 4px;border-radius:3px;background:rgba(15,15,17,.84);color:#fff;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 1px 3px rgba(0,0,0,.35);font-size:10px;font-weight:600;line-height:20px;white-space:nowrap;
+  display:flex;align-items:center;justify-content:center;gap:4px;pointer-events:auto;font-variant-numeric:tabular-nums}
+.ct-mark:hover{background:rgba(15,15,17,.94)}
+/* CT3b: a tile's buttons take the page's ink and font (trending.css `.tr-root button{font:inherit;color:inherit}`, 0-1-1,
+   beats .ct-mark's 0-1-0) — the chip's white and its 10/600 are lifted over it (`:not(#_)`, no !important), and the mark
+   carries its own white */
+.ct-mark:not(#_){color:#fff;font-size:10px;font-weight:600;line-height:20px}
+.ct-mark .mk{color:#fff}
+.ct-mark:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.fd-svd~.ct-mark,.fd-qsave~.ct-mark{top:27px}
+.ct-mark .mk,.ct-mkbtn .mk{position:relative;display:inline-flex;flex:none}
+.ct-mark .mk svg{display:block}
+.ct-mark.sending .mk{opacity:.5}
+.ct-mark .w{color:rgba(255,255,255,.75);font-weight:500}
+.ct-mark .dot,.ct-mkbtn .dot{position:absolute;top:-3px;right:-4px;width:6px;height:6px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 1.5px rgba(15,15,17,.9)}
+.ct-mark.inline{position:static}
+
+/* the mark's details — the popup glass (.hl-pop), radius 8, 260 wide; label / value rows */
+.ct-pop{width:260px;max-width:calc(100vw - 16px);box-sizing:border-box;padding:0;border-radius:8px;color:var(--m-ink);font-family:var(--font-ui);font-size:12.5px}
+.ct-pop-in{padding:12px}
+.ct-pop-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;line-height:18px}
+.ct-pop-mk{flex:none;width:20px;height:20px;border-radius:4px;background:#0f0f11;color:#fff;display:flex;align-items:center;justify-content:center;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.ct-pop-mk.sending svg{opacity:.5}
+.ct-pop-files{margin:6px 0 0 28px;color:var(--m-mute)}
+.ct-pop-b{margin-top:10px;padding-top:10px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.ct-pop-b .hd{font-weight:600;margin-bottom:6px}
+.ct-pop-b dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}
+.ct-pop-b dt{color:var(--m-mute);white-space:nowrap}
+.ct-pop-b dd{margin:0;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct-pop-why{margin:10px 0 0;line-height:1.4}
+.ct-pop-why .x{display:block;margin-top:4px;color:var(--m-mute);font-size:11.5px;word-break:break-word}
+.ct-pop-retry{margin-top:10px}
+.ct-pop-open{margin-top:10px;text-decoration:none}
+/* the lightbox's mark button: the quiet button with the mark in its small dark tile */
+.ct-mkbtn .mk{width:18px;height:18px;border-radius:3px;background:#0f0f11;color:#fff;align-items:center;justify-content:center;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.ct-mkbtn.sending .mk svg{opacity:.5}
+.ct-mkbtn .n{opacity:.6;font-variant-numeric:tabular-nums}
+
+/* the lightbox's top-row button (a quiet button: 28, radius 6, the ring) */
+.ct-lbbtn{appearance:none;border:0;margin:0;height:28px;padding:0 10px;border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:12.5px;
+  font-weight:500;display:inline-flex;align-items:center;gap:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);cursor:pointer;white-space:nowrap}
+.ct-lbbtn:hover{background:var(--m-glass-2)}
+.ct-lbbtn[aria-disabled="true"]{cursor:default;opacity:.6}
+.ct-lbbtn[aria-disabled="true"]:hover{background:transparent}
+
+/* CT5 (Adam, 2026-12-05: "I want to see the option"): the set bars' tool = the Ascensus mark + "Send to Content Tracker"
+   (done: "In Content Tracker"). The Feed's is the bar's `.ln` as is (trending.css: ink, 30 high, gap 6); Saved's is its
+   tools pill's `.ib`, widened for the words (the pill's 26 high, ink — 0-4-0 beats `.tr-root .tr-pill .ib` and the page's
+   `.tr-root button{font:inherit;color:inherit}`). */
+.tr-root .tr-pill .ib.ct-tool{width:auto;padding:0 8px 0 7px;gap:6px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.tr-setbar .ln.ct-tool[aria-busy="true"],.tr-pill .ib.ct-tool[aria-busy="true"]{cursor:progress}
+/* the Feed's row is one fixed line (feed.css .fd-row): under 1200 px its tool sheds the words (the mark, its
+   aria-label and hover tip stay) so Done is never pushed off the edge; Saved's bar fits down to 1024 with them */
+@media (max-width:1200px){
+  .fd-row .tr-setbar .ln.ct-tool{padding:0 8px}
+  .fd-row .tr-setbar .ln.ct-tool .t{display:none}
+}
+
+/* NE1 (2026-12-05) — Native Export settings inside the Send to Content Tracker dialog */
+.ct-ne{margin-top:12px;padding:10px 12px;border-radius:var(--r-ctl,6px);box-shadow:inset 0 0 0 1px var(--m-edge);
+  background:var(--m-glass-2,rgba(128,128,128,.06));display:flex;flex-direction:column;gap:10px}
+.ct-ne-head{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;user-select:none}
+.ct-ne-title{display:flex;flex-direction:column;gap:1px;min-width:0}
+.ct-ne-name{font-size:12.5px;font-weight:600;color:var(--m-ink)}
+.ct-ne-sub{font-size:11.5px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct-ne-switch{appearance:none;-webkit-appearance:none;flex:none;width:32px;height:18px;border-radius:999px;margin:0;cursor:pointer;
+  background:var(--m-edge-2,rgba(128,128,128,.32));position:relative;transition:background .15s ease}
+.ct-ne-switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--m-solid,#fff);
+  box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s ease}
+.ct-ne-switch:checked{background:var(--m-ink,#111)}
+.ct-ne-switch:checked::after{transform:translateX(14px)}
+.ct-ne-body{display:flex;flex-direction:column;gap:8px;padding-top:8px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.ct-ne-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ct-ne-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ct-ne-field>span{font-size:11px;font-weight:500;color:var(--m-mute)}
+.ct-ne-field select{height:30px;padding:0 8px;border:0;border-radius:var(--r-ctl,6px);background:var(--m-solid,#fff);color:var(--m-ink);
+  font:inherit;font-size:12.5px;box-shadow:inset 0 0 0 1px var(--m-edge-2);outline:none;min-width:0}
+.ct-ne-field select option{background:var(--m-solid,#fff);color:var(--m-ink)}
+.ct-ne-field select:focus-visible{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.ct-ne-more-btn{appearance:none;border:0;margin:2px 0 0;padding:2px 0;background:transparent;color:var(--m-mute);font:inherit;
+  font-size:11.5px;font-weight:500;display:inline-flex;align-items:center;gap:4px;cursor:pointer;align-self:flex-start}
+.ct-ne-more-btn:hover{color:var(--m-ink)}
+.ct-ne-caret{font-size:10px;line-height:1}
+.ct-ne-more{display:flex;flex-direction:column;gap:8px;padding-top:4px}
+.ct-ne-check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--m-ink);cursor:pointer;user-select:none}
+.ct-ne-check input{margin:0;accent-color:var(--m-ink)}
+.ct-ne-subcheck{padding-left:18px;color:var(--m-mute)}
+@media (max-width:440px){
+  .ct-ne-grid{grid-template-columns:1fr}
+}

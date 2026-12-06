@@ -15,7 +15,7 @@
 // A fact the row does not hold stays empty — nothing is guessed. Pure: no fetch, no React.
 
 import { swapHandoffHref } from "@/lib/characterSwap/video";
-import { swapCarouselHref } from "@/lib/studio/carouselEngine";
+import { swapCarouselHref } from "@/lib/studio/swapHref";
 import { CHARACTER_SWAP } from "@/lib/studio/characterSwap";
 import { STUDIO_DEFAULT_MODEL, STUDIO_PATH, kindOfUrl, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
 import { normalizeTags } from "@/lib/studio/tags";

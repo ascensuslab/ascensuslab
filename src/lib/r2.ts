@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, DeleteObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import { BRAND, storageBase } from "@/lib/brand";
 import { bareType, isStorableType } from "@/lib/mediaTypes";
@@ -104,6 +104,43 @@ export async function putBytesToR2(key: string, bytes: Buffer, contentType: stri
     }),
   );
   return { url: `${R2_PUBLIC()}/${key}`, bytes: bytes.length };
+}
+
+/** An object of the public bucket as a HEAD answers it, or null when there is none (404). Other failures throw. */
+export type R2Head = { etag: string | null; size: number | null; lastModified: number | null; contentType: string | null };
+export async function headR2(key: string): Promise<R2Head | null> {
+  try {
+    const h = await r2Client().send(new HeadObjectCommand({ Bucket: R2_BUCKET(), Key: key }));
+    return {
+      etag: h.ETag ? h.ETag.replace(/"/g, "") : null,
+      size: typeof h.ContentLength === "number" ? h.ContentLength : null,
+      lastModified: h.LastModified ? h.LastModified.getTime() : null,
+      contentType: h.ContentType ?? null,
+    };
+  } catch (e) {
+    const s = e as { name?: string; $metadata?: { httpStatusCode?: number } };
+    if (s?.name === "NotFound" || s?.$metadata?.httpStatusCode === 404) return null;
+    throw e;
+  }
+}
+
+/** Server-side copy INSIDE the public bucket (S3 CopyObject — no byte passes through this server), immutable like every
+ *  server writer. `ifMatch` (the source's ETag): the storage refuses when the source changed since it was read, so the
+ *  bytes copied are the ones the caller named. The content type is the one given (storable only). Throws when refused. */
+export async function copyInR2(srcKey: string, dstKey: string, opts: { contentType: string; ifMatch?: string | null }): Promise<{ url: string }> {
+  const type = storableTypeOrThrow(opts.contentType, dstKey);
+  await r2Client().send(
+    new CopyObjectCommand({
+      Bucket: R2_BUCKET(),
+      Key: dstKey,
+      CopySource: `${R2_BUCKET()}/${srcKey.split("/").map(encodeURIComponent).join("/")}`,
+      ...(opts.ifMatch ? { CopySourceIfMatch: `"${opts.ifMatch}"` } : {}),
+      MetadataDirective: "REPLACE",
+      ContentType: type,
+      CacheControl: IMMUTABLE_CACHE,
+    }),
+  );
+  return { url: `${R2_PUBLIC()}/${dstKey}` };
 }
 
 /** extension → the content type it names (EXT_BY_TYPE turned round; the first type wins: mp3 → audio/mpeg) */

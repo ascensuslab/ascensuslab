@@ -12,6 +12,7 @@ import FeedGrid from "@/components/feed/FeedGrid";
 import { lightboxItemsOf, sectionsOf, type FeedItem, type FeedShape } from "@/components/feed/feedItems";
 import { toast } from "@/components/ui/feedback";
 import VideoStill from "@/components/ui/VideoStill";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { stillOf } from "@/components/studio/play/source/trending/model";
 import { NO_USES, segId, usedOriginals, type Origin } from "@/lib/originals";
 import type { TrendingItem } from "@/lib/trending/types";
@@ -50,8 +51,8 @@ function OriginalTile({ item, origin, runs, ring = false, onOpen }: { item: Tren
       {m?.kind === "video" && m.url ? (
         <VideoStill src={m.url} poster={still} thumbWidth={400} hoverPlay={false} className="m" />
       ) : still ? (
-        // eslint-disable-next-line @next/next/no-img-element -- the agency's picture, lazy; never re-encoded
-        <img className="m" src={still} alt="" loading="lazy" decoding="async" />
+        // eslint-disable-next-line @next/next/no-img-element -- own-storage pictures use Cloudflare Image Transformations
+        <img className="m" src={thumbUrl(still, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
       ) : null}
       <span className="h">{item ? `${item.author_handle}${slides}` : COPY.gone}</span>
       <UsesBadge n={runs} onOpen={onOpen} />

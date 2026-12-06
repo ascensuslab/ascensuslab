@@ -29,11 +29,11 @@ import { audibleOf, followVolume, toggleVolumeMuted, useAppVolume } from "@/lib/
 import Link from "next/link";
 import VideoStill from "@/components/ui/VideoStill";
 import PhoneLightbox from "@/components/lightbox/PhoneLightbox";
-import ComparePair from "@/components/lightbox/ComparePair";
+import ComparePair, { Still } from "@/components/lightbox/ComparePair";
 import RefSwitch from "@/components/lightbox/RefSwitch";
 import CompareGrid from "@/components/lightbox/CompareGrid";
 import OpenCarousel from "@/components/lightbox/OpenCarousel";
-import ZoomImage from "@/components/lightbox/ZoomImage";
+import ZoomBox from "@/components/lightbox/ZoomBox";
 import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -49,6 +49,8 @@ import { isUuid } from "@/lib/saved/model";
 import { SLOT_COPY } from "@/components/characters/slotsModel";
 import { EditDone, EditGlyph, PhoneRetouch, RetouchPanel, RetouchStage, RetouchStrip, editTargetOf, useLightboxRetouch, type EditNote } from "@/components/lightbox/LightboxEditors";
 import { EDIT_COPY } from "@/lib/editedMediaModel";
+import { tipAttrs } from "@/components/ui/HoverTips";
+import { TOOL_HINTS } from "@/lib/toolHints";
 import {
   COPIED_MS,
   LB_COPY,
@@ -477,13 +479,38 @@ export default function Lightbox({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item, index, items, onOpen, panel, source, cmp, making.ready, sheetOn, hasRaw, compare, gridOn, layout, retouching, rt.onKey]);
 
+  // Preload adjacent image items so stepping ← / → in Lightbox feels instant
+  useEffect(() => {
+    if (!item || typeof window === "undefined") return;
+    const urls: string[] = [];
+    for (const offset of [1, -1]) {
+      const adj = items[index + offset];
+      if (!adj || adj.video) continue;
+      const u = adj.reference
+        ? refStageOf(adj, origWanted).url
+        : (variant === "feed" && adj.raw ? lbShownOf(adj, rawWanted) : adj).url;
+      if (u) urls.push(u);
+    }
+    const imgs = urls.map((u) => {
+      const im = new window.Image();
+      im.src = u;
+      return im;
+    });
+    return () => {
+      imgs.forEach((im) => {
+        im.src = "";
+      });
+    };
+  }, [items, index, item, variant, rawWanted, origWanted]);
+
   if (!item) return null;
   const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
   // Edit (LE1): the file on show (the raw while Raw is on; a reference's no-background copy until Original), the Saved
   // folder the original sits in (the Saved tab's), the target — null = no Edit on this item
   const rowKey = item.key.split("#")[0];
   const shownUrl = item.reference ? refStageOf(item, origWanted).url : (hasRaw ? lbShownOf(item, rawOn) : item).url;
-  const holder = saved?.inOf?.(item.id) ?? (isUuid(rowKey) ? (saved?.inOf?.(rowKey.toLowerCase()) ?? null) : null);
+  // SV3b (B8): the Feed names its output's folder through `editFolderOf` (the Saved tab through `inOf`)
+  const holder = saved?.inOf?.(item.id) ?? (isUuid(rowKey) ? (saved?.inOf?.(rowKey.toLowerCase()) ?? saved?.editFolderOf?.(rowKey.toLowerCase()) ?? null) : null);
   const editTarget = gridOn ? null : editTargetOf(item, shownUrl, variant, holder ? { id: holder.folderId, path: holder.path } : null);
   const startEdit = () => {
     if (!editTarget) return;
@@ -619,32 +646,32 @@ export default function Lightbox({
             </button>
           )}
           {hasRaw && !gridOn && (
-            <button type="button" className={`lb-btn lb-raw${rawOn ? " on" : ""}`} title={LB_COPY.tipRaw} aria-pressed={rawOn} data-raw onClick={toggleRaw}>
+            <button type="button" className={`lb-btn lb-raw${rawOn ? " on" : ""}`} title={LB_COPY.tipRaw} aria-pressed={rawOn} data-raw onClick={toggleRaw} {...tipAttrs({ name: LB_COPY.raw, say: TOOL_HINTS.raw })}>
               <RawGlyph size={15} />
               {LB_COPY.raw}
             </button>
           )}
           {source && !gridOn && (
-            <button type="button" className={`lb-btn lb-sbs${cmp ? " on" : ""}`} title={LB_COPY.tipCompare} aria-pressed={cmp} data-sbs onClick={toggleCompare}>
+            <button type="button" className={`lb-btn lb-sbs${cmp ? " on" : ""}`} title={LB_COPY.tipCompare} aria-pressed={cmp} data-sbs onClick={toggleCompare} {...tipAttrs({ name: LB_COPY.sideBySide, say: TOOL_HINTS.sideBySide })}>
               <Svg size={15} d={I_SBS} sw={2} />
               {LB_COPY.sideBySide}
             </button>
           )}
           {editTarget && (
-            <button type="button" className="lb-btn lb-edit" title={editTarget.kind === "image" ? EDIT_COPY.tipPhoto : EDIT_COPY.tipVideo} onClick={startEdit} data-edit>
+            <button type="button" className="lb-btn lb-edit" title={editTarget.kind === "image" ? EDIT_COPY.tipPhoto : EDIT_COPY.tipVideo} onClick={startEdit} data-edit {...tipAttrs({ name: EDIT_COPY.edit, say: TOOL_HINTS.edit })}>
               <EditGlyph size={15} />
               {EDIT_COPY.edit}
             </button>
           )}
           {!gridOn && actions?.(item)}
-          <button type="button" className={`lb-btn${showPanel ? " on" : ""}${gridOn ? " lbc-ph-off" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={showPanel} disabled={sheetOn} onClick={() => setPanel(!panel)}>
+          <button type="button" className={`lb-btn${showPanel ? " on" : ""}${gridOn ? " lbc-ph-off" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={showPanel} disabled={sheetOn} onClick={() => setPanel(!panel)} {...tipAttrs({ name: LB_COPY.details, say: TOOL_HINTS.details })}>
             <Svg size={15} d={I_INFO} />
           </button>
           {/* a reference's buttons are named Download original · Close */}
-          <button type="button" className="lb-btn" title={rf ? SLOT_COPY.downloadOriginal : LB_COPY.tipDownload} aria-label={rf ? SLOT_COPY.downloadOriginal : LB_COPY.tipDownload} onClick={download}>
+          <button type="button" className="lb-btn" title={rf ? SLOT_COPY.downloadOriginal : LB_COPY.tipDownload} aria-label={rf ? SLOT_COPY.downloadOriginal : LB_COPY.tipDownload} onClick={download} {...tipAttrs({ name: rf ? SLOT_COPY.downloadOriginal : LB_COPY.tipDownload, say: TOOL_HINTS.downloadOne })}>
             <Svg size={15} d={I_DOWN} />
           </button>
-          <button type="button" className="lb-btn" title={compare ? CMP_COPY.close : LB_COPY.tipClose} aria-label={compare ? CMP_COPY.close : rf ? LB_COPY.close : LB_COPY.tipClose} onClick={() => (compare ? compare.onClose() : onOpen(null))}>
+          <button type="button" className="lb-btn" title={compare ? CMP_COPY.close : LB_COPY.tipClose} aria-label={compare ? CMP_COPY.close : rf ? LB_COPY.close : LB_COPY.tipClose} onClick={() => (compare ? compare.onClose() : onOpen(null))} {...tipAttrs({ name: compare ? CMP_COPY.close : LB_COPY.close, say: TOOL_HINTS.close })}>
             <Svg size={12} d={I_X} sw={2.4} />
           </button>
           </>)}
@@ -673,8 +700,17 @@ export default function Lightbox({
                 <Player key={item.key} item={item} startAt={startAt} />
               ) : (
                 // the original picture (never a thumb — originals are sacred; the raw one when Raw is on; a reference's no-background
-                // copy until Original is asked for); a pinch over it zooms it alone (PZ1)
-                <ZoomImage key={item.key} src={rf ? stage.url : view.url} className="lb-img" />
+                // copy until Original is asked for); RD1f: an item's `display` variant when it carries one — Download keeps the original)
+                // RD1h: a `display` variant is shown only once fully decoded, over its blurred thumb (ComparePair Still)
+                // PZ1: a pinch over it zooms the picture alone
+                <ZoomBox key={item.key}>
+                  {view.display && !rf ? (
+                    <Still url={view.url} display={view.display} className="lb-img" />
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={rf ? stage.url : view.url} alt="" className="lb-img" draggable={false} />
+                  )}
+                </ZoomBox>
               )}
             </div>
           )}

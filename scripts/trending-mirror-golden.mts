@@ -393,11 +393,11 @@ section("(a) the pure rules");
   check("a: planTrends — equal → nothing; etag differs / none stored / deleted here / a library row / missing → fetched, with the reason", p.fetch, [
     { id: "moved", why: "etag" }, { id: "none", why: "no etag" }, { id: "gone", why: "deleted" }, { id: "lib", why: "library" }, { id: "new", why: "new" },
   ]);
-  check("a: planTrends — an extra → delete; an extra that sits in a library → recheck", [p.delete, p.recheck, p.guard], [["extra"], ["extra-lib"], null]);
+  check("a: planTrends — an extra → unlisted (KP1: kept, never deleted); an extra that sits in a library → recheck", [p.unlisted, p.recheck, p.guard], [["extra"], ["extra-lib"], null]);
   check("a: planTrends — full → every listed id refetched (the equal one too)", planTrends(listed, ours, live, { full: true }).fetch.find((f) => f.id === "same"), { id: "same", why: "full" });
   const g = planTrends([{ id: "same", etag: "e-same" }], ours, [...live, { id: "x1", profile_handle: null }, { id: "x2", profile_handle: null }]);
-  check("a: planTrends — the guard: 1 listed of 5 live → nothing deleted, the words", [g.delete, g.recheck, /trends: the list holds 1, under half of the 5/.test(g.guard ?? "")], [[], [], true]);
-  check("a: planTrends — an empty list deletes nothing", planTrends([], ours, live).delete, []);
+  check("a: planTrends — the guard: 1 listed of 5 live → nothing deleted, the words", [g.unlisted, g.recheck, /trends: the list holds 1, under half of the 5/.test(g.guard ?? "")], [[], [], true]);
+  check("a: planTrends — an empty list counts nothing", planTrends([], ours, live).unlisted, []);
 
   // planItem — the etag rules (SY1)
   const raw = item("t1", { etag: "e2" });
@@ -428,10 +428,10 @@ section("(a) the pure rules");
   const prof = (h: string, over: Row = {}) => ({ profile: readProfile(profileRaw(h, over)) as TrendingProfile, raw: profileRaw(h, over) });
   const prev = ["a", "b", "c", "d"].map((h, i) => storedProfile(profileRaw(h), i)) as unknown as Parameters<typeof planProfiles>[0];
   const pp = planProfiles(prev, [prof("a"), prof("b", { etag: "changed" }), prof("e")], T0);
-  check("a: planProfiles — counts: e new, b changed; dirty b (changed) + e (new); c, d removed", [pp.new, pp.changed, pp.dirty, pp.remove.map((r) => r.handle), pp.guard], [1, 1, 2, ["c", "d"], null]);
+  check("a: planProfiles — counts: e new, b changed; dirty b (changed) + e (new); c, d unlisted (KP1: kept)", [pp.new, pp.changed, pp.dirty, pp.unlisted.map((r) => r.handle), pp.guard], [1, 1, 2, ["c", "d"], null]);
   check("a: planProfiles — the row keeps the /profiles fields + etag (SY1)", (({ agency_id, added_by, auto_follow, state, note, etag }) => ({ agency_id, added_by, auto_follow, state, note, etag }))(pp.rows[0] as Row), { agency_id: "instagram:a", added_by: "Adam", auto_follow: true, state: "active", note: { text: "good reels", by: "Adam", at: OLD }, etag: "p-a" });
-  check("a: planProfiles — `keep` (the /sync list) saves a profile /profiles left out", planProfiles(prev, [prof("a"), prof("b"), prof("c")], T0, new Set(["instagram:d"])).remove, []);
-  check("a: planProfiles — the guard: 1 listed of 4 live → nothing removed", (() => { const x = planProfiles(prev, [prof("a")], T0); return [x.remove, x.removed, /profiles: the list holds 1, under half of the 4/.test(x.guard ?? "")]; })(), [[], 0, true]);
+  check("a: planProfiles — `keep` (the /sync list) saves a profile /profiles left out", planProfiles(prev, [prof("a"), prof("b"), prof("c")], T0, new Set(["instagram:d"])).unlisted, []);
+  check("a: planProfiles — the guard: 1 listed of 4 live → nothing counted", (() => { const x = planProfiles(prev, [prof("a")], T0); return [x.unlisted, /profiles: the list holds 1, under half of the 4/.test(x.guard ?? "")]; })(), [[], true]);
   check("a: planProfiles — an already dirty library keeps its older mark (oldest first)", (() => {
     const x = planProfiles([storedProfile(profileRaw("a"), 0, { library_dirty_at: OLD })] as never, [prof("a", { etag: "changed" })], T0);
     return [x.rows[0].library_dirty_at, x.dirty];
@@ -515,8 +515,8 @@ section("(b) a dry run writes nothing");
   check("b: dry run — NOTHING written (no sync row, no row of any table), nothing queued, no ring", [db.writes, sink.queued, sink.rings, r.syncId], [[], [], 0, null]);
   check("b: dry run — only the lists were read from the agency, the trends' paged list included (no per-id GET, no library)", ag.asked, ["/api/v1/sync", "/api/v1/trending?status=all&limit=100", "/api/v1/profiles", "/api/v1/account-types", "/api/v1/model-briefs"]);
   check("b: dry run — the trends' transport: 3 of the 5 in the list (1 page), 4 by id (T5, T6 + the 2 rechecks), none deferred", r.trends && [r.trends.found_in_list, r.trends.pages, r.trends.per_id, r.trends.deferred], [3, 1, 4, 0]);
-  check("b: dry run — the trends' plan", r.trends && [r.trends.listed, r.trends.live, r.trends.fetch, r.trends.fetch_why, r.trends.to_delete, r.trends.recheck], [7, 8, 5, "2 etag · 2 new · 1 no etag", 1, 2]);
-  check("b: dry run — the profiles' plan (p4 new, p2 changed, p3 first etag; p2 + p4 to mark dirty; p5 to remove)", r.profiles && [r.profiles.new, r.profiles.changed, r.profiles.first_etag, r.profiles.dirty, r.profiles.to_remove], [1, 1, 1, 2, 1]);
+  check("b: dry run — the trends' plan", r.trends && [r.trends.listed, r.trends.live, r.trends.fetch, r.trends.fetch_why, r.trends.unlisted, r.trends.recheck], [7, 8, 5, "2 etag · 2 new · 1 no etag", 1, 2]);
+  check("b: dry run — the profiles' plan (p4 new, p2 changed, p3 first etag; p2 + p4 to mark dirty; p5 no longer listed — kept)", r.profiles && [r.profiles.new, r.profiles.changed, r.profiles.first_etag, r.profiles.dirty, r.profiles.unlisted], [1, 1, 1, 2, 1]);
   check("b: dry run — the libraries it would take", r.libraries?.picked, ["instagram:p2", "instagram:p4"]);
   check("b: dry run — account types (the CRM id new, one to remove) and briefs (one new, one to delete)", [r.account_types && [r.account_types.new, r.account_types.to_remove], r.model_briefs && [r.model_briefs.new, r.model_briefs.to_delete]], [[1, 1], [1, 1]]);
   check("b: dry run — the tables as they were", JSON.stringify(db.tables) === JSON.stringify(fakeDb(oursNow()).tables), true);
@@ -530,7 +530,7 @@ const ag1 = fakeAgency(agencyNow());
 const r1 = await mirror(run1.admin, {}, depsOf(ag1.get, clock1, sink1));
 {
   const items = new Map(run1.tables.trending_items.map((r) => [String(r.id), r]));
-  check("c: trends — the counts (T3 new; T2 / T4 / X2 changed; T5 threw, T6 404 → failed; X1, X3 deleted)", r1.trends && [r1.trends.fetched, r1.trends.new, r1.trends.changed, r1.trends.failed, r1.trends.deleted], [4, 1, 3, 2, 2]);
+  check("c: trends — the counts (T3 new; T2 / T4 / X2 changed; T5 threw, T6 404 → failed; X1, X3 no longer listed — kept)", r1.trends && [r1.trends.fetched, r1.trends.new, r1.trends.changed, r1.trends.failed, r1.trends.unlisted_kept], [4, 1, 3, 2, 2]);
   check("c: trends — equal (T1) → not fetched", ag1.asked.includes("/api/v1/trending/T1"), false);
   check("c: trends — missing (T3) → fetched + inserted with its etag", [items.get("T3")?.etag, items.get("T3")?.copy_status], ["e-T3", "pending"]);
   check("c: trends — etag differs (T2) → fetched, overwritten (the new caption, the new etag)", [items.get("T2")?.caption, items.get("T2")?.etag], ["the agency changed the words", "e-T2"]);
@@ -541,24 +541,24 @@ const r1 = await mirror(run1.admin, {}, depsOf(ag1.get, clock1, sink1));
     r1.trends && [r1.trends.pages, r1.trends.found_in_list, r1.trends.per_id, r1.trends.deferred], ag1.asked.filter((x) => x.startsWith("/api/v1/trending/")).sort(),
   ], [[1, 3, 4, 0], ["/api/v1/trending/T5", "/api/v1/trending/T6", "/api/v1/trending/X2", "/api/v1/trending/X3"]]);
   check(`c: trends — at most ${PER_ID_CONCURRENCY} per-id GETs at once`, ag1.flight.max <= PER_ID_CONCURRENCY && ag1.flight.max > 0, true);
-  check("c: trends — an extra (X1) → deleted_at, the row kept (soft)", [items.get("X1")?.deleted_at, items.has("X1")], [T0, true]);
+  check("c/KP1: trends — an extra (X1, no longer listed by the agency) → KEPT visible, untouched", [items.get("X1")?.deleted_at, items.has("X1")], [null, true]);
   check("c: trends — an extra in a library answered as a library item (X2) → back in its library, live", [items.get("X2")?.source, items.get("X2")?.deleted_at, items.get("X2")?.profile_handle], ["profile", null, "p2"]);
-  check("c: trends — an extra in a library the agency answers 404 for (X3) → deleted_at", items.get("X3")?.deleted_at, T0);
+  check("c/KP1: trends — an extra in a library the agency answers 404 for (X3) → KEPT visible", items.get("X3")?.deleted_at, null);
   check("c: trends — the new trend's copy queued (eager), once", sink1.queued.filter((q) => q.kind === "items"), [{ kind: "items", ids: ["T3"] }]);
   check("c: trends — one ring (a trend was created)", [sink1.rings, r1.rang], [1, true]);
 
   const profiles = new Map(run1.tables.trending_profiles.map((r) => [String(r.handle), r]));
   check("c: profiles — p4 new; p2's etag changed → dirty, then refreshed (clean); p3's first etag stored, never dirty", [profiles.has("p4"), profiles.get("p2")?.etag, profiles.get("p3")?.etag, profiles.get("p3")?.library_dirty_at ?? null], [true, "p-p2-v2", "p-p3", null]);
-  check("c: profiles — the counts", r1.profiles && [r1.profiles.new, r1.profiles.changed, r1.profiles.first_etag, r1.profiles.dirty, r1.profiles.removed], [1, 1, 1, 2, 1]);
-  check("c: profiles — p5 (not listed) removed_at, cascaded: its library item deleted_at, its highlight removed_at — a trend it posted untouched", [
+  check("c: profiles — the counts", r1.profiles && [r1.profiles.new, r1.profiles.changed, r1.profiles.first_etag, r1.profiles.dirty, r1.profiles.unlisted], [1, 1, 1, 2, 1]);
+  check("c/KP1: profiles — p5 (no longer listed) KEPT visible: no removed_at, its library item and highlight visible, its trend untouched", [
     profiles.get("p5")?.removed_at, items.get("L9")?.deleted_at, run1.tables.trending_highlights.find((h) => h.id === "H9")?.removed_at, items.get("T9-trend-by-p5")?.deleted_at,
-  ], [T0, T0, T0, null]);
+  ], [null, null, null, null]);
   check("c: profiles — the /profiles fields kept", (({ agency_id, state, auto_follow }) => ({ agency_id, state, auto_follow }))(profiles.get("p4") as Row), { agency_id: "instagram:p4", state: "active", auto_follow: true });
 
   check("c: libraries — p2 and p4 refreshed (the dirty ones), both clean after", [r1.libraries?.picked, r1.libraries?.refreshed, profiles.get("p2")?.library_dirty_at, profiles.get("p4")?.library_dirty_at], [["instagram:p2", "instagram:p4"], 2, null, null]);
-  check("c: libraries — REPLACED: L2 (no longer in p2's reels) deleted_at; L1 kept; L3 + L4 new (lazy)", [items.get("L2")?.deleted_at, items.get("L1")?.deleted_at, run1.tables.trending_items.find((r) => r.id === "L3")?.copy_status, run1.tables.trending_items.find((r) => r.id === "L4")?.copy_status], [T0, null, "lazy", "lazy"]);
-  check("c: libraries — the highlights replaced: H-old removed_at, H-new stored, its copy queued", [run1.tables.trending_highlights.find((h) => h.id === "H-old")?.removed_at, run1.tables.trending_highlights.find((h) => h.id === "H-new")?.removed_at, sink1.queued.find((q) => q.kind === "highlights")?.ids], [T0, null, ["H-new"]]);
-  check("c: libraries — the counts", r1.libraries && [r1.libraries.items_new, r1.libraries.items_deleted, r1.libraries.highlights_removed], [2, 1, 1]);
+  check("c/KP1: libraries — L2 (no longer in p2's reels) KEPT visible, its last sighting older; L1 kept; L3 + L4 new (lazy)", [items.get("L2")?.deleted_at, String(items.get("L2")?.seen_at) < T0, items.get("L1")?.deleted_at, run1.tables.trending_items.find((r) => r.id === "L3")?.copy_status, run1.tables.trending_items.find((r) => r.id === "L4")?.copy_status], [null, true, null, "lazy", "lazy"]);
+  check("c/KP1: libraries — the highlights: H-old (no longer listed) KEPT visible, H-new stored, its copy queued", [run1.tables.trending_highlights.find((h) => h.id === "H-old")?.removed_at, run1.tables.trending_highlights.find((h) => h.id === "H-new")?.removed_at, sink1.queued.find((q) => q.kind === "highlights")?.ids], [null, null, ["H-new"]]);
+  check("c: libraries — the counts", r1.libraries && [r1.libraries.items_new, r1.libraries.items_unseen_kept, r1.libraries.highlights_unlisted_kept], [2, 1, 1]);
   check("c: libraries — a whole library read to the end (reels, posts, highlights of each)", ag1.asked.filter((p) => p.startsWith("/api/v1/profiles/")).map((p) => p.split("?")[0]), [
     "/api/v1/profiles/p2/reels", "/api/v1/profiles/p2/posts", "/api/v1/profiles/p2/highlights", "/api/v1/profiles/p4/reels", "/api/v1/profiles/p4/posts", "/api/v1/profiles/p4/highlights",
   ]);
@@ -573,9 +573,9 @@ const r1 = await mirror(run1.admin, {}, depsOf(ag1.get, clock1, sink1));
     run1.tables.trending_sync.length, sync.kind, sync.finished_at, sync.items_seen, sync.items_new, sync.items_changed, Object.keys(sync.cursor as Row), /refetches failed/.test(String(sync.error)),
   ], [1, "mirror", T0, 7, 1, 3, ["generated_at", "trends", "profiles", "libraries", "account_types", "model_briefs", "rang", "ms"], true]);
   check("c: one log line per collection (+ the end)", sink1.logs.filter((l) => /^trending mirror: (trends|profiles|libraries|account types|model briefs) /.test(l)).length, 5);
-  check("c: the agency's counts equal ours after one run (trends: 7 listed = 6 live + T5, whose refetch failed)", [
+  check("c/KP1: ours after one run = the agency's (7 listed = 6 + T5, whose refetch failed) + what it no longer lists, KEPT (X1, X3, p5)", [
     live(run1.tables.trending_items.filter((r) => r.source !== "profile")), live(run1.tables.trending_profiles, "removed_at"), live(run1.tables.trending_account_types, "removed_at").length, live(run1.tables.trending_model_briefs).length,
-  ], [["T1", "T2", "T3", "T4", "T6", "T9-trend-by-p5"], ["p1", "p2", "p3", "p4"], 2, 2]);
+  ], [["T1", "T2", "T3", "T4", "T6", "T9-trend-by-p5", "X1", "X3"], ["p1", "p2", "p3", "p4", "p5"], 2, 2]);
 }
 
 section("(d) a second run with nothing changed does nothing");
@@ -586,8 +586,8 @@ section("(d) a second run with nothing changed does nothing");
   const before = clone(run1.tables);
   run1.writes.length = 0;
   const r = await mirror(run1.admin, {}, depsOf(ag.get, clock, sink));
-  check("d: trends — only what failed last time is fetched again (T5, T6); nothing new, nothing deleted", [ag.asked.filter((p) => p.startsWith("/api/v1/trending/")).sort(), r.trends?.new, r.trends?.changed, r.trends?.deleted], [["/api/v1/trending/T5", "/api/v1/trending/T6"], 0, 0, 0]);
-  check("d: profiles — no change, no dirty, no removal", r.profiles && [r.profiles.new, r.profiles.changed, r.profiles.dirty, r.profiles.removed], [0, 0, 0, 0]);
+  check("d: trends — only what failed last time is fetched again (T5, T6) + the kept library-linked extra's recheck (X3); nothing new, the 2 extras still kept", [ag.asked.filter((p) => p.startsWith("/api/v1/trending/")).sort(), r.trends?.new, r.trends?.changed, r.trends?.unlisted_kept], [["/api/v1/trending/T5", "/api/v1/trending/T6", "/api/v1/trending/X3"], 0, 0, 2]);
+  check("d: profiles — no change, no dirty; p5 still unlisted, still kept", r.profiles && [r.profiles.new, r.profiles.changed, r.profiles.dirty, r.profiles.unlisted], [0, 0, 0, 1]);
   check("d: libraries — none dirty, none read", [r.libraries?.dirty, ag.asked.some((p) => /\/(reels|posts|highlights)/.test(p))], [0, false]);
   check("d: account types / briefs — nothing new, nothing removed", [r.account_types?.new, r.account_types?.removed, r.model_briefs?.new, r.model_briefs?.deleted], [0, 0, 0, 0]);
   check("d: no ring, no copy", [sink.rings, sink.queued], [0, []]);
@@ -612,8 +612,8 @@ section("(e) the 50 % guard, per collection");
   const db = fakeDb(ours);
   const sink = sinkOf();
   const r = await mirror(db.admin, {}, depsOf(fakeAgency(ag).get, { t: Date.parse(T0) }, sink));
-  check("e: trends — 1 listed of 8 live → nothing deleted, the guard's words", [r.trends?.deleted, r.trends?.recheck, live(db.tables.trending_items.filter((x) => x.source !== "profile")).length, /trends: the list holds 1, under half of the 8/.test(r.errors.join(" · "))], [0, 0, 8, true]);
-  check("e: profiles — 1 listed of 4 live → nothing removed (no cascade)", [r.profiles?.removed, live(db.tables.trending_profiles, "removed_at").length, /profiles: the list holds 1, under half of the 4/.test(r.errors.join(" · "))], [0, 4, true]);
+  check("e: trends — 1 listed of 8 live → nothing counted, the guard's words", [r.trends?.unlisted_kept, r.trends?.recheck, live(db.tables.trending_items.filter((x) => x.source !== "profile")).length, /trends: the list holds 1, under half of the 8/.test(r.errors.join(" · "))], [0, 0, 8, true]);
+  check("e: profiles — 1 listed of 4 live → nothing counted, every profile live", [r.profiles?.unlisted, live(db.tables.trending_profiles, "removed_at").length, /profiles: the list holds 1, under half of the 4/.test(r.errors.join(" · "))], [0, 4, true]);
   check("e: account types — an empty list → nothing removed", [r.account_types?.removed, live(db.tables.trending_account_types, "removed_at").length, /account types: the list holds 0/.test(r.errors.join(" · "))], [0, 3, true]);
   check("e: model briefs — an empty list → nothing deleted", [r.model_briefs?.deleted, live(db.tables.trending_model_briefs).length, /model briefs: the list holds 0/.test(r.errors.join(" · "))], [0, 3, true]);
   check("e: the guards are in the sync row's words", (String(db.tables.trending_sync[0].error).match(/the 50 % guard/g) ?? []).length, 4);
@@ -639,7 +639,7 @@ section("(f) ≤ 10 libraries a run, the oldest mark first; a failed refresh sta
   const dirtyLeft = db.tables.trending_profiles.filter((p) => p.library_dirty_at).map((p) => p.handle).sort();
   check(`f: at most ${LIBRARIES_PER_RUN} a run, the oldest first`, r.libraries?.picked, ["q11", "q10", "q09", "q08", "q07", "q06", "q05", "q04", "q03", "q02"].map((h) => `instagram:${h}`));
   check("f: 9 refreshed, the failed one (q11) left dirty with the 2 not reached (q01, q00)", [r.libraries?.refreshed, r.libraries?.failed, dirtyLeft], [9, 1, ["q00", "q01", "q11"]]);
-  check("f: the failed library deletes nothing (old-q11 live); a refreshed one is replaced (old-q10 deleted_at)", [db.tables.trending_items.find((x) => x.id === "old-q11")?.deleted_at, db.tables.trending_items.find((x) => x.id === "old-q10")?.deleted_at], [null, T0]);
+  check("f/KP1: the failed library deletes nothing (old-q11 live); a refreshed one keeps what it no longer lists too (old-q10 live)", [db.tables.trending_items.find((x) => x.id === "old-q11")?.deleted_at, db.tables.trending_items.find((x) => x.id === "old-q10")?.deleted_at, r.libraries?.items_unseen_kept], [null, null, 9]);
   check("f: the failure in the words", /@q11 library: The agency feed didn't answer within 15 s\. — left dirty/.test(r.errors.join(" · ")), true);
 }
 
@@ -742,13 +742,13 @@ section("(j) the trends: the list first, per-id bounded");
   });
   const byEtag = (db: ReturnType<typeof fakeDb>) => db.tables.trending_items.filter((x) => ids.includes(String(x.id))).map((x) => x.etag);
 
-  // the list answers them all: no per-id GET, every one written, the unlisted STALE deleted
+  // the list answers them all: no per-id GET, every one written, the unlisted STALE KEPT (KP1)
   const all = fakeDb(ours());
   const agAll = fakeAgency(base());
   const rAll = await mirror(all.admin, {}, depsOf(agAll.get, { t: Date.parse(T0) }, sinkOf()));
-  check("j: the list holds the 12 → written from it (their new etags), no per-id GET; the unlisted one deleted", [
-    rAll.trends && [rAll.trends.pages, rAll.trends.found_in_list, rAll.trends.per_id, rAll.trends.fetched, rAll.trends.changed, rAll.trends.deleted], agAll.asked.filter((x) => x.startsWith("/api/v1/trending/")), new Set(byEtag(all)).size === 12 && !byEtag(all).includes("old"),
-  ], [[1, 12, 0, 12, 12, 1], [], true]);
+  check("j: the list holds the 12 → written from it (their new etags), no per-id GET; the unlisted one counted, KEPT (KP1)", [
+    rAll.trends && [rAll.trends.pages, rAll.trends.found_in_list, rAll.trends.per_id, rAll.trends.fetched, rAll.trends.changed, rAll.trends.unlisted_kept, all.tables.trending_items.find((x) => x.id === "STALE")?.deleted_at], agAll.asked.filter((x) => x.startsWith("/api/v1/trending/")), new Set(byEtag(all)).size === 12 && !byEtag(all).includes("old"),
+  ], [[1, 12, 0, 12, 12, 1, null], [], true]);
   const again = await mirror(all.admin, { full: true }, depsOf(fakeAgency(base()).get, { t: Date.parse(T0) + 60_000 }, sinkOf()));
   all.writes.length = 0;
   const again2 = await mirror(all.admin, { full: true }, depsOf(fakeAgency(base()).get, { t: Date.parse(T0) + 120_000 }, sinkOf()));
@@ -781,9 +781,9 @@ section("(j) the trends: the list first, per-id bounded");
   const bad = fakeDb(ours());
   const agBad = fakeAgency(base({ throwsFor: new Set(["/api/v1/trending"]) }));
   const rBad = await mirror(bad.admin, {}, depsOf(agBad.get, { t: Date.parse(T0) }, sinkOf()));
-  check("j: a failed list page → the words, 8 by id, 4 deferred; no listed row deleted (only the unlisted STALE)", [
-    /the list's page 1 failed/.test(rBad.errors.join(" · ")), rBad.trends && [rBad.trends.pages, rBad.trends.per_id, rBad.trends.deferred, rBad.trends.deleted], bad.tables.trending_items.filter((x) => x.deleted_at).map((x) => x.id),
-  ], [true, [0, 8, 4, 1], ["STALE"]]);
+  check("j: a failed list page → the words, 8 by id, 4 deferred; no row deleted (KP1: the unlisted STALE kept too)", [
+    /the list's page 1 failed/.test(rBad.errors.join(" · ")), rBad.trends && [rBad.trends.pages, rBad.trends.per_id, rBad.trends.deferred, rBad.trends.unlisted_kept], bad.tables.trending_items.filter((x) => x.deleted_at).map((x) => x.id),
+  ], [true, [0, 8, 4, 1], []]);
 }
 
 console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);

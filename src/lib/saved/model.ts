@@ -18,6 +18,10 @@
 // the user / the agent sees it is `<post id>#<n>`, n 1-BASED (pictureRef ↔ readPictureRef — the one mapping). The tree
 // counts (post, picture) as a target (`p:<id>:<index>`), the list groups by it (SavedEntry.slide), the bodies take
 // `<id>#<n>` in the same `ids` list.
+// SV2a (2026-12-05 — Daniel: "store the file itself"): a picture pointer may carry its OWN stored copy of the picture
+// (saved_items.file — `SavedFile`, own storage only, `savedFileOf` checks it). The list's picture entry carries it
+// (`SavedEntry.file`), and an entry with a file stays when its post no longer has that picture; `entryMedia` = what to
+// show (the pinned file first, else media[slide]).
 // The list comes in PAGES (readListQuery's `offset` + `limit`, LIST_PAGE by default) — `windowedList` names the reads
 // whose window the pointers alone decide (`savedOrder` / `savedOutputOrder` — the "saved" order before any item is read),
 // `leanMedia` the media fields a list entry carries, `appendSavedPage` how the page joins the next page to the loaded ones.
@@ -25,17 +29,37 @@
 import type { TrendingItem, TrendingMedia } from "@/lib/trending/types";
 import { isVideoJob, rowToJob, type GenRow } from "@/lib/jobs";
 import { lengthOf } from "@/components/feed/jobsView";
+import { isOwnStorageUrl } from "@/lib/media";
+import { mediaFamilyOf, typeOfExt } from "@/lib/mediaTypes";
 
 // ── the words ──
 export const SAVED_COPY = {
   title: "Saved",
-  /** both kinds → "{n} saved in {m} folders"; one kind alone → that one ("12 reels in 3 folders", "2 outputs in 1 folder") */
+  /** "{n} saved in {m} folders" as soon as an output is in it — SV3b (B7): the tree counts SAVES (an output's save = its
+   *  row: a swap ×4 is ONE save, four tiles), so it never says "outputs"; reels alone → "12 reels in 3 folders" */
   meta: (reels: number, folders: number, outputs = 0) =>
-    `${reels > 0 && outputs > 0 ? `${(reels + outputs).toLocaleString("en-US")} saved` : outputs > 0 ? kindWords(outputs, "output") : kindWords(reels, "reel")} in ${folders.toLocaleString("en-US")} ${folders === 1 ? "folder" : "folders"}`,
-  /** the grid's count line — `{r} reels · {o} outputs`; one kind alone → that one */
-  countLine: (reels: number, outputs: number) => (reels > 0 && outputs > 0 ? `${kindWords(reels, "reel")} · ${kindWords(outputs, "output")}` : outputs > 0 ? kindWords(outputs, "output") : kindWords(reels, "reel")),
+    `${outputs > 0 ? `${(reels + outputs).toLocaleString("en-US")} saved` : kindWords(reels, "reel")} in ${folders.toLocaleString("en-US")} ${folders === 1 ? "folder" : "folders"}`,
+  /** the grid's count line — `{r} reels · {o} outputs`; one kind alone → that one. SV4: `outputs` counts SAVES (an
+   *  output's row: a swap ×4 is one output); `files` = the tiles they show, said when it differs ("2 outputs (5 files)") —
+   *  left out while not every output is read */
+  countLine: (reels: number, outputs: number, files?: number) => {
+    const o = outputsWords(outputs, files);
+    return reels > 0 && outputs > 0 ? `${kindWords(reels, "reel")} · ${o}` : outputs > 0 ? o : kindWords(reels, "reel");
+  },
+  /** SV4: "2 outputs" · "2 outputs (5 files)" — saves, then the files they show when the two differ */
+  outputsN: (outputs: number, files?: number) => outputsWords(outputs, files),
+  /** SV3b (B7): a folder's count (the tree's, All saved's) on hover — what it counts */
+  countTip: (n: number) => `${n.toLocaleString("en-US")} saved — an output with several pictures is one save`,
   /** the Outputs block's heading (`Outputs · {n}`) and the Type filter's third choice */
   outputsHead: "Outputs",
+  /** SV4: the heading's number — the outputs (saves), then the files they show when the two differ: `2 (5 files)` */
+  outputsHeadN: (outputs: number, files: number) => `${outputs.toLocaleString("en-US")}${files !== outputs ? ` (${kindWords(files, "file")})` : ""}`,
+  /** SV4: the hover on a number that names outputs and files */
+  filesTip: "An output with several pictures is one output (one save) — each picture is one of its files",
+  /** SV4: the set bar's `{n} selected` hover — the kinds, then the files when they differ ("1 reel and 1 output · 5 files") */
+  setTitle: (words: string, saves: number, files: number) => (files !== saves ? `${words} · ${kindWords(files, "file")}` : words),
+  /** SV4: Saved's `Download {n} originals` hover — it counts files, the bar's other numbers count saves */
+  downloadTip: "Downloads the selected originals as a zip — every file of an output with several pictures, so this number can be higher than the selection's.",
   typeOutputs: "Outputs",
   allSaved: "All saved",
   newFolder: "+ New folder",
@@ -83,6 +107,7 @@ export const SAVED_COPY = {
   remove: "Remove",
   /** the set bar's Download (the count is in `{n} selected`; Zipping… and the tip: TRASH_COPY's) */
   download: "Download",
+  /** SV4: `n` = the saves removed (an output with several pictures is one) — the Remove button's unit */
   removed: (n: number) => `${n.toLocaleString("en-US")} removed`,
   savedMark: (n: number) => (n > 1 ? `Saved in ${n} folders` : "Saved"),
   /** `n` = the folder's saves (both kinds); `outputs` = how many of them are outputs */
@@ -127,6 +152,8 @@ export const SAVED_ERR = {
   sameFolder: "From and to are the same folder.",
   /** CF1: a character's folder stays at the top level while she is there (its subfolders are free) */
   herFolderTop: (name: string) => `“${name}” is a character's folder: it stays at the top level.`,
+  /** SV3a (A4): this move closed a loop with another move made at the same time — it was undone */
+  moveLoop: "Another move changed these folders at the same time, so this one was undone. Reload and try again.",
   herFolderDelete: (name: string) => `“${name}” is a character's folder: it is kept while the character is there (delete or empty its subfolders instead).`,
   missing: "Saved is being set up on this server (the saved_folders / saved_items tables are not there yet).",
 } as const;
@@ -161,7 +188,7 @@ export type SavedFolderNode = {
 };
 /** a pointer: to a trending reel (item_id) OR to one of the user's own outputs (generation_id); exactly one is set.
 *  `media_index` = the picture of the post it names (0-based; -1 = the whole post / a reel / an output) */
-export type SaveRow = { id: string; folder_id: string; item_id: string | null; generation_id: string | null; media_index: number; character_id: string | null; note: string | null; sort: number; created_at: string; saved_by?: string | null };
+export type SaveRow = { id: string; folder_id: string; item_id: string | null; generation_id: string | null; media_index: number; character_id: string | null; note: string | null; sort: number; created_at: string; saved_by?: string | null; file?: SavedFile | null };
 export type SavedSort = "saved" | "posted" | "length";
 export const SORTS: readonly SavedSort[] = ["saved", "posted", "length"];
 /** "output" = the user's own outputs only (Reels / Carousels leave them out) */
@@ -185,7 +212,58 @@ const saveRefOf = (s: SaveRow, folders: readonly SavedFolderRow[]): SaveRef => (
 /** one reel of a Saved list: the trending item (Done per character, our copies, the chips — as on Trending) + its saves
  *  in scope, newest first. `slide` = the picture of the post the entry is (0-based — media[slide]); null = the whole
  *  post / a reel. A post and one of its pictures are two entries. */
-export type SavedEntry = { item: TrendingItem; slide: number | null; saves: SaveRef[]; saved_at: string };
+export type SavedEntry = { item: TrendingItem; slide: number | null; saves: SaveRef[]; saved_at: string; file?: SavedEntryFile };
+
+// ── SV2a: a picture's own stored file (saved_items.file) ──
+/** the column as written: the save's own copy of its picture — OUR storage only (`url`, `poster_url`). `key` = the
+ *  bucket key, `content_type` the stored type, `src` = the address it was copied from (no query string — the agency's, or since SV2c a shared object on our storage) */
+export type SavedFile = { url: string; poster_url?: string | null; key?: string; content_type?: string; src?: string };
+/** a picture entry's file as the list answers it */
+export type SavedEntryFile = { url: string; poster_url: string | null; kind: "image" | "video" };
+/** what an entry shows: its pinned file, else its post's media[slide] (a whole post: media[0]) */
+export type EntryMediaShown = { url: string; poster_url: string | null; kind: "image" | "video" };
+const str = (v: unknown, max = 2048): string | undefined => (typeof v === "string" && v.length > 0 && v.length <= max ? v : undefined);
+/** a saved_items.file value → the file, or null (not an object, or its url is not on OUR storage). A poster that is not
+ *  ours is dropped (never shown). Pure. */
+export function savedFileOf(v: unknown): SavedFile | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (!isOwnStorageUrl(o.url)) return null;
+  const key = str(o.key, 1024);
+  const type = str(o.content_type, 200);
+  const src = str(o.src);
+  return {
+    url: o.url,
+    ...(isOwnStorageUrl(o.poster_url) ? { poster_url: o.poster_url } : {}),
+    ...(key ? { key } : {}),
+    ...(type ? { content_type: type } : {}),
+    ...(src ? { src } : {}),
+  };
+}
+/** a file's kind: its stored type's family (mediaTypes), else its extension's, else a picture. Pure. */
+export function savedFileKind(f: Pick<SavedFile, "url" | "content_type">): "image" | "video" {
+  const ext = f.url.split(/[?#]/)[0].split("/").pop()?.split(".").pop();
+  return (mediaFamilyOf(f.content_type) ?? mediaFamilyOf(typeOfExt(ext))) === "video" ? "video" : "image";
+}
+/** the list's view of a pinned file (null = none, or not ours) */
+export function entryFileOf(v: unknown): SavedEntryFile | null {
+  const f = savedFileOf(v);
+  return f ? { url: f.url, poster_url: f.poster_url ?? null, kind: savedFileKind(f) } : null;
+}
+/** an already-shaped SavedEntryFile on our storage (the list's) */
+const isEntryFile = (v: unknown): v is SavedEntryFile => {
+  const o = v as SavedEntryFile | null;
+  return !!o && typeof o === "object" && isOwnStorageUrl(o.url) && (o.kind === "image" || o.kind === "video") && (o.poster_url === null || isOwnStorageUrl(o.poster_url));
+};
+/** what to show for an entry: its pinned file (the list's `SavedEntryFile`, or a raw `SavedFile`; own storage only) when
+ *  there is one, else `item.media[slide]` (a null slide = media[0]), else null (the post lost that picture and nothing was
+ *  pinned). Pure — the screens' one choice. */
+export function entryMedia(e: { item: Pick<TrendingItem, "media">; slide: number | null; file?: SavedEntryFile | SavedFile | null }): EntryMediaShown | null {
+  const f = isEntryFile(e.file) ? e.file : entryFileOf(e.file);
+  if (f) return { url: f.url, poster_url: f.poster_url, kind: f.kind };
+  const m = e.item.media[e.slide ?? 0];
+  return m?.url ? { url: m.url, poster_url: m.poster_url ?? null, kind: m.kind } : null;
+}
 /** one of the user's own outputs in a Saved list: its generations row (the Feed's columns) + its saves in scope,
  *  newest first */
 export type SavedOutput = { row: GenRow; saves: SaveRef[]; saved_at: string };
@@ -194,6 +272,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const isUuid = (s: unknown): s is string => typeof s === "string" && UUID_RE.test(s);
 const lower = (s: string) => s.trim().toLowerCase();
 const kindWords = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
+/** SV4: "2 outputs" · "2 outputs (5 files)" (the files said only when given and different) */
+function outputsWords(outputs: number, files?: number): string {
+  return `${kindWords(outputs, "output")}${files !== undefined && files !== outputs ? ` (${kindWords(files, "file")})` : ""}`;
+}
 
 /** what a pointer names — `r:<reel id>` or `g:<generation id>` (two key spaces: a reel id never meets a uuid);
 *  `p:<post id>:<index>` for one picture of a post (0-based — the whole post and its picture are two targets) */
@@ -272,6 +354,27 @@ export function heightOf(rows: readonly SavedFolderRow[], id: string): number {
   return Math.max(1, ...subtreeIds(rows, id).map((x) => levelOf(rows, x) - base + 1));
 }
 
+/** SV3a (A4): the folder's ancestry never reaches the top — it runs into a loop (two moves made at the same time can
+ *  close one: A into B while B goes into A). A parent that is gone ends the chain (no loop). */
+export function loopsAbove(rows: readonly SavedFolderRow[], id: string): boolean {
+  const m = byId(rows);
+  const seen = new Set<string>();
+  for (let cur = m.get(id); cur; cur = cur.parent_id ? m.get(cur.parent_id) : undefined) {
+    if (seen.has(cur.id)) return true;
+    seen.add(cur.id);
+  }
+  return false;
+}
+/** SV3a (A4): the folder sits on a loop itself (walking up from it comes back to it) */
+const onLoop = (m: ReadonlyMap<string, SavedFolderRow>, id: string): boolean => {
+  const seen = new Set<string>();
+  for (let cur = m.get(id); cur?.parent_id && !seen.has(cur.id); cur = m.get(cur.parent_id)) {
+    seen.add(cur.id);
+    if (cur.parent_id === id) return true;
+  }
+  return false;
+};
+
 /** "Anna / walking reels" (or with "/" for the MCP) */
 export function pathOf(rows: readonly SavedFolderRow[], id: string, sep: string = PATH_SHOWN): string {
   const m = byId(rows);
@@ -288,8 +391,10 @@ const order = (a: SavedFolderRow, b: SavedFolderRow) => a.sort - b.sort || a.nam
 
 /** The nested tree. `saves` = the user's pointers (folder_id + item_id | generation_id): `own` counts a folder's,
 *  `total` its subtree's distinct targets (a reel or an output — `outputs` of them outputs). A folder whose parent is
-*  gone sits at the top. Siblings by `sort`, then name. */
-export function buildTree(rows: readonly SavedFolderRow[], saves: readonly SaveTarget[]): SavedFolderNode[] {
+*  gone sits at the top. Siblings by `sort`, then name. SV3a (A4): a loop already in the rows never hides its folders —
+*  its first folder (by the siblings' order) sits at the top, the others under it. SV3a (A8): `live` = the user's
+*  characters there now; given, a folder linked to a character no longer there is drawn as a plain folder. */
+export function buildTree(rows: readonly SavedFolderRow[], saves: readonly SaveTarget[], live?: ReadonlySet<string>): SavedFolderNode[] {
   const ids = new Set(rows.map((r) => r.id));
   const items = new Map<string, Set<string>>();
   for (const s of saves) {
@@ -312,13 +417,21 @@ export function buildTree(rows: readonly SavedFolderRow[], saves: readonly SaveT
         return k.n;
       });
     const outputs = [...all].filter(isOutputKey).length;
-    return { n: { id: r.id, parent_id: r.parent_id, name: r.name, sort: r.sort, character_id: (!r.parent_id && r.character_id) || null, level, path, own: items.get(r.id)?.size ?? 0, total: all.size, outputs, children }, all };
+    const her = (!r.parent_id && r.character_id) || null;
+    return { n: { id: r.id, parent_id: r.parent_id, name: r.name, sort: r.sort, character_id: her && (!live || live.has(her)) ? her : null, level, path, own: items.get(r.id)?.size ?? 0, total: all.size, outputs, children }, all };
   };
   const seen = new Set<string>();
-  return rows
+  const out = rows
     .filter((r) => !r.parent_id || !ids.has(r.parent_id))
     .sort(order)
     .map((r) => node(r, 1, "", seen).n);
+  if (seen.size < rows.length) {
+    // SV3a (A4): folders on a loop (and what hangs under them) — each loop drawn from its first folder, at the top
+    const m = byId(rows);
+    for (const r of [...rows].sort(order)) if (!seen.has(r.id) && onLoop(m, r.id)) out.push({ ...node(r, 1, "", seen).n, parent_id: null });
+    out.sort((a, b) => order(m.get(a.id)!, m.get(b.id)!));
+  }
+  return out;
 }
 
 /** the tree depth-first, as the pane draws it (`open` = the folders whose children show; absent = all) */
@@ -374,11 +487,13 @@ export function renameRule(rows: readonly SavedFolderRow[], id: string, name: st
   if (siblingClash(rows, r.parent_id, name, id)) return SAVED_ERR.clash(name);
   return null;
 }
-/** a folder moved under `parentId` (null = top): the refusal, or null */
-export function moveFolderRule(rows: readonly SavedFolderRow[], id: string, parentId: string | null): string | null {
+/** a folder moved under `parentId` (null = top): the refusal, or null.
+*  `herThere` (SV3a, A8): the character the folder is linked to is still one of the user's (absent = assumed there) —
+*  once she is gone her folder moves as any folder */
+export function moveFolderRule(rows: readonly SavedFolderRow[], id: string, parentId: string | null, herThere = true): string | null {
   const r = rows.find((x) => x.id === id);
   if (!r) return SAVED_ERR.noFolder;
-  if (parentId && r.character_id) return SAVED_ERR.herFolderTop(r.name);
+  if (parentId && r.character_id && herThere) return SAVED_ERR.herFolderTop(r.name);
   if (parentId && !rows.some((x) => x.id === parentId)) return SAVED_ERR.noFolder;
   if (parentId && subtreeIds(rows, id).includes(parentId)) return SAVED_ERR.intoItself;
   if (levelOf(rows, parentId) + heightOf(rows, id) > MAX_DEPTH) return SAVED_ERR.depth(MAX_DEPTH);
@@ -420,21 +535,30 @@ const savedCmp = (atA: string, idA: string, atB: string, idB: string) => (-Date.
 /** the saves in scope → one entry per reel still in the store (its saves newest first); `folders` names each save's
 *  folder. An item the store no longer answers is left out (the pointer stays — originals are sacred). One entry per
 *  TARGET — a post and one of its pictures are two entries (`slide` 0-based; null = the whole post); a picture the post
-*  no longer has (a re-scrape with fewer) is left out the same way. */
+*  no longer has (a re-scrape with fewer) is left out the same way — unless one of its pointers carries its own stored
+*  file (SV2a: then it stays, with `file`; the post's shared `media` is never rewritten). */
 export function groupSaves(saves: readonly SaveRow[], items: ReadonlyMap<string, TrendingItem>, folders: readonly SavedFolderRow[]): SavedEntry[] {
-  const by = new Map<string, { id: string; slide: number | null; refs: SaveRef[] }>();
+  const by = new Map<string, { id: string; slide: number | null; refs: SaveRef[]; file: SavedEntryFile | null }>();
   const sorted = [...saves].sort(newestSave);
+  // SV2a: a picture's file = its newest pointer's pinned one; a target with a file stays when its post lost the picture
+  const files = new Map<string, SavedEntryFile>();
+  for (const s of sorted) {
+    if (!s.item_id || (s.media_index ?? -1) < 0 || !s.file) continue;
+    const k = targetOf(s)!;
+    const f = files.has(k) ? null : entryFileOf(s.file);
+    if (f) files.set(k, f);
+  }
   for (const s of sorted) {
     if (!s.item_id || !items.has(s.item_id)) continue;
     const slide = (s.media_index ?? -1) >= 0 ? s.media_index : null;
-    if (slide !== null && !items.get(s.item_id)!.media[slide]) continue;
     const k = targetOf(s)!;
+    if (slide !== null && !items.get(s.item_id)!.media[slide] && !files.has(k)) continue;
     const ref = saveRefOf(s, folders);
-    const g = by.get(k) ?? { id: s.item_id, slide, refs: [] };
+    const g = by.get(k) ?? { id: s.item_id, slide, refs: [], file: slide !== null ? (files.get(k) ?? null) : null };
     g.refs.push(ref);
     by.set(k, g);
   }
-  return [...by.values()].map((g) => ({ item: items.get(g.id)!, slide: g.slide, saves: g.refs, saved_at: g.refs[0].saved_at }));
+  return [...by.values()].map((g) => ({ item: items.get(g.id)!, slide: g.slide, saves: g.refs, saved_at: g.refs[0].saved_at, ...(g.file ? { file: g.file } : {}) }));
 }
 
 /** the saves in scope → one entry per OUTPUT row the user can still see and that is not in Trash (its saves newest

@@ -81,6 +81,18 @@ body.src-grabbing,body.src-grabbing *{cursor:grabbing!important}
   display:flex;align-items:center;justify-content:center;cursor:pointer}
 .cs-hp .back:hover{background:rgba(0,0,0,.78)}
 
+/* ── SL4: the Library's folder rail — the Library page's tree (library.css .lib-tree / .lib-frow / .lib-tgrp), narrower,
+   sticky at the pane's top and as tall as it (SourcePane sets its height; its list scrolls on its own); the toggle at the
+   filter row's left. Not on the phone (a folder Menu there). ── */
+.src-lib{display:flex;align-items:flex-start}
+.src-lrail.lib-tree{position:sticky;top:0;z-index:3;width:196px;padding:8px 6px;font-size:13px;color:var(--m-ink)}
+.src-lrail button{font:inherit;color:inherit}
+.src-lmain{flex:1;min-width:0;display:flex;flex-direction:column}
+.src-railbtn{appearance:none;flex:none;width:28px;height:28px;margin-left:-6px;padding:0;border:0;border-radius:var(--r-icon);background:transparent;color:var(--m-mute);
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+.src-railbtn:hover{background:var(--m-glass-2);color:var(--m-ink)}
+.src-railbtn.on{color:var(--m-ink)}
+
 /* ── the phone: the switch a row of tabs under the title; + always shown, a tap on a tile is + ── */
 @media (max-width:700px){
   .st-play .st-bar{display:flex;flex-wrap:wrap}

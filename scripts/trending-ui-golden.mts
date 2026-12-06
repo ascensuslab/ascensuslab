@@ -111,6 +111,8 @@ import { selectable, selectAllOf, setBarOf, setCharacterOf, setIdsText, setEstim
 let pass = 0;
 let fail = 0;
 const count = (html: string, needle: string) => html.split(needle).length - 1;
+/** CT4 (2026-12-05): the shared set bars' buttons carry hover tips (data-tip / data-tip-say); the markup pins read them without */
+const noTips = (html: string) => html.replace(/ data-tip(?:-say)?="[^"]*"/g, "");
 function check(name: string, got: unknown, want: unknown) {
   const g = JSON.stringify(got);
   const w = JSON.stringify(want);
@@ -452,7 +454,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   // black `Copy {n} reels… ≈ $x`, its sheet-open line) is gone everywhere; the rule's bar (ActionSetBar) — (r) pins its
   // full markup; here: the line, Select all, Copy ids' text and no price
   const noop = () => {};
-  const bar3 = renderToStaticMarkup(h(ActionSetBar, { n: b.rows.length, hidden: b.hidden, allN: b.allN, title: "3 reels", onSelectAll: noop, onClear: noop, tools: h(ToolsTrending, { n: 3, ids: setIdsText(b.rows), onSave: noop, onDownload: noop, busy: false }), canDo: true, onDo: noop, onDone: noop }));
+  const bar3 = noTips(renderToStaticMarkup(h(ActionSetBar, { n: b.rows.length, hidden: b.hidden, allN: b.allN, title: "3 reels", onSelectAll: noop, onClear: noop, tools: h(ToolsTrending, { n: 3, ids: setIdsText(b.rows), onSave: noop, onDownload: noop, busy: false }), canDo: true, onDo: noop, onDone: noop })));
   check("(k) the set bar: '3 selected · 1 hidden', Select all 4 (the icon's label), Copy 3 ids, the black Do in the Studio — no Copy {n} reels…, no price", [
     />3 selected · 1 hidden</.test(bar3), /aria-label="Select all 4"/.test(bar3), /aria-label="Copy 3 ids"/.test(bar3), /data-do-studio="true">/.test(bar3), /Copy 3 reels|≈ \$|data-copy-set/.test(bar3),
   ], [true, true, true, true, false]);
@@ -575,8 +577,8 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   void sel;
   const tb = strip(renderToStaticMarkup(h(ToolsTrending, { n: 1, ids: qRows[0].item.id, onSave: noop, onDownload: noop, busy: false })));
   check("(m) the set bar: Save to a collection first in the tools pill, then Download, Copy ids", [...tb.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), ["Save to a collection", "Download 1 original", "Copy 1 id"]);
-  check("(m) Save to… disabled with nothing selected (SetButtons — the Feed's)", /aria-disabled="true"[^>]*data-set-save="true"><svg[\s\S]*?<\/svg>Save to…/.test(renderToStaticMarkup(h(SB.SetSaveButton, { n: 0, onClick: noop }))), true);
-  const pbar = strip(renderToStaticMarkup(h(ToolsTrending, { phone: true, n: 2, ids: "a\nb", onSave: noop, onDownload: noop, busy: false })));
+  check("(m) Save to… disabled with nothing selected (SetButtons — the Feed's)", /aria-disabled="true"[^>]*data-set-save="true"><svg[\s\S]*?<\/svg>Save to…/.test(noTips(renderToStaticMarkup(h(SB.SetSaveButton, { n: 0, onClick: noop })))), true);
+  const pbar = noTips(strip(renderToStaticMarkup(h(ToolsTrending, { phone: true, n: 2, ids: "a\nb", onSave: noop, onDownload: noop, busy: false }))));
   check("(m) the phone's Save to a collection: a 44 × 48 icon, labelled", /<button type="button" class="sec" aria-label="Save to a collection" title="Save to a collection" aria-disabled="false" data-set-save="true">/.test(pbar), true);
   const mv = strip(renderToStaticMarkup(h(SB.SetMoveButtons, { n: 2, onMove: noop, onRemove: noop })));
   check("(m) the Saved tab's set verbs: Move to… · Remove (All saved: 'Remove from Saved')", [mv, />Remove from Saved</.test(renderToStaticMarkup(h(SB.SetMoveButtons, { n: 2, onMove: noop, onRemove: noop, removeLabel: "Remove from Saved" })))], [
@@ -639,14 +641,14 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   // the set bar — SR3 follow-up repin (2026-10-31): a library takes the rule's bar too; Recreate is an icon in the tools
   // pill (the sheet's title as its tooltip, off with no post; priced in its sheet, not on the bar); Copy … reels is gone
   // (the set goes through the Studio panel)
-  const tl = (posts: number, phone = false) => strip(renderToStaticMarkup(h(ToolsTrending, { phone, n: lb.rows.length, ids: setIdsText(lb.rows), onSave: noop, onDownload: noop, busy: false, recreate: { posts, onClick: noop } })));
+  const tl = (posts: number, phone = false) => noTips(strip(renderToStaticMarkup(h(ToolsTrending, { phone, n: lb.rows.length, ids: setIdsText(lb.rows), onSave: noop, onDownload: noop, busy: false, recreate: { posts, onClick: noop } }))));
   check("(n) a library's tools: Save to a collection · Download 3 originals · Copy 3 ids · Recreate 2 posts with Qwen", [...tl(2).matchAll(/aria-label="([^"]+)"[^>]*aria-disabled="(true|false)"/g)].map((m) => `${m[1]}:${m[2]}`), [
     "Save to a collection:false", "Download 3 originals:false", "Copy 3 ids:false", "Recreate 2 posts with Qwen:false",
   ]);
   check("(n) Copy ids takes the whole set (posts too)", /data-copy-ids/.test(tl(2)) && setIdsText(lb.rows) === "profile:instagram:P1\nprofile:instagram:P2\nprofile:instagram:R1", true);
   check("(n) reels only: Recreate off ('Recreate posts with Qwen'); one post: 'Recreate 1 post with Qwen'; the picture glyph", [
     /aria-label="Recreate posts with Qwen" title="Recreate posts with Qwen" aria-disabled="true" data-recreate-set="true"/.test(tl(0)), /aria-label="Recreate 1 post with Qwen"/.test(tl(1)),
-    /data-recreate-set="true"><svg[^>]*><path d="M4 5h16v14H4z M4 16l4\.5-4\.5 4 4 2\.5-2\.5L20 18"><\/path>/.test(renderToStaticMarkup(h(ToolsTrending, { n: 1, ids: "x", onSave: noop, onDownload: noop, busy: false, recreate: { posts: 1, onClick: noop } }))),
+    /data-recreate-set="true"><svg[^>]*><path d="M4 5h16v14H4z M4 16l4\.5-4\.5 4 4 2\.5-2\.5L20 18"><\/path>/.test(noTips(renderToStaticMarkup(h(ToolsTrending, { n: 1, ids: "x", onSave: noop, onDownload: noop, busy: false, recreate: { posts: 1, onClick: noop } })))),
   ], [true, true, true]);
   check("(n) without `recreate` (the Trending tab, Saved) no Recreate", /data-recreate-set/.test(strip(renderToStaticMarkup(h(ToolsTrending, { n: 1, ids: "x", onSave: noop, onDownload: noop, busy: false })))), false);
   check("(n) the phone's library tools: Save · Download · Recreate (44 × 48; Copy ids gives Recreate its room)", [...tl(2, true).matchAll(/class="sec" aria-label="([^"]+)"/g)].map((m) => m[1]), ["Save to a collection", "Download 3 originals", "Recreate 2 posts with Qwen"]);
@@ -1017,7 +1019,10 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
 
   // the set bar per the rule (§4.1)
   const tools = h(TS.ToolsTrending, { n: 7, ids: "a\nb", onSave: noop, onDownload: noop, busy: false });
-  const sb = renderToStaticMarkup(h(TS.ActionSetBar, { n: 7, hidden: 0, allN: 225, title: "7 reels", onSelectAll: noop, onClear: noop, tools, canDo: true, onDo: noop, onDone: noop }));
+  const sbTipped = renderToStaticMarkup(h(TS.ActionSetBar, { n: 7, hidden: 0, allN: 225, title: "7 reels", onSelectAll: noop, onClear: noop, tools, canDo: true, onDo: noop, onDone: noop }));
+  const sb = noTips(sbTipped);
+  // CT4: the shared set bar's tools carry the hover tips (data-tip + data-tip-say); the pins below read the bar without them
+  check("(r) CT4 every button of the set bar carries a hover tip", [(sbTipped.match(/<button /g) ?? []).length === (sbTipped.match(/ data-tip="/g) ?? []).length, / data-tip="Save to a collection" data-tip-say="Saves the selected items into one of your folders\. Nothing is copied\."/.test(sbTipped)], [true, true]);
   check("(r) §4.1 the set bar: the selection pill (Select all 225 · '7 selected' titled '7 reels' · Clear the selection) · the tools pill (Save to a collection · Download 7 originals · Copy 7 ids) · Do in the Studio (titled, no price) · Done (Leave Select mode)", strip(sb),
     '<div class="tr-acts" data-setbar="true"><div class="tr-pill" role="group" aria-label="The selection" data-sel-pill="true"><button type="button" class="ib sq" aria-label="Select all 225" title="Select all 225" aria-disabled="false" data-select-all="true"></button><span class="n" title="7 reels" data-sel-line="true">7 selected</span><button type="button" class="ib sq x" aria-label="Clear the selection" title="Clear the selection" data-clear="true"></button></div><div class="tr-pill" role="group" aria-label="Do with the selection" data-tools="true"><button type="button" class="ib" aria-label="Save to a collection" title="Save to a collection" aria-disabled="false" data-set-save="true"></button><button type="button" class="ib" aria-label="Download 7 originals" title="Download 7 originals" aria-disabled="false" data-set-download="true"></button><button type="button" class="ib" aria-label="Copy 7 ids" title="Copy 7 ids" aria-disabled="false" data-copy-ids="true"></button></div><button type="button" class="tr-do" aria-disabled="false" title="Pick where they go: Wan 3.0 Prime, Seedance 2.5, Image or Carousel" data-do-studio="true">Do in the Studio</button><button type="button" class="tr-quiet" title="Leave Select mode" data-select-done="true">Done</button></div>');
   const icons = [...sb.matchAll(/<svg width="(\d+)" height="\d+" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="([\d.]+)"/g)].map((m) => `${m[1]}/${m[2]}`);
@@ -1041,7 +1046,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(r) Saved's tools (SR3's words): Move to a collection · Download 9 originals · Copy 7 ids (the entries) · Remove 9 from this collection (All saved: from Saved)", [
     [...sv.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), PM.PANEL_COPY.removeSaved(9),
   ], [["Move to a collection", "Download 9 originals", "Copy 7 ids", "Remove 9 from this collection"], "Remove 9 from Saved"]);
-  const pb = strip(renderToStaticMarkup(h(TS.PhoneActionBar, { tools: h(TS.ToolsTrending, { phone: true, n: 3, ids: "a", onSave: noop, onDownload: noop, busy: false }), canDo: true, onDo: noop })));
+  const pb = noTips(strip(renderToStaticMarkup(h(TS.PhoneActionBar, { tools: h(TS.ToolsTrending, { phone: true, n: 3, ids: "a", onSave: noop, onDownload: noop, busy: false }), canDo: true, onDo: noop }))));
   check("(r) the phone's bar (390): the tools as 44 × 48 icon buttons (.sec) + the black Do in the Studio (no price); Saved's leaves Copy ids out", [
     pb, [...strip(renderToStaticMarkup(h(TS.ToolsSaved, { phone: true, n: 2, ids: "a", idsN: 2, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: "Remove 2 from Saved" }))).matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]),
   ], [
@@ -1230,7 +1235,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("OFM the tile: everything on the media, no line under it; date, ↗ 661x, @handle with the network glyph, the stacked numbers, the sound line", [
     /^<div class="tr-cell ofm" data-id="o1">/.test(ofm), /class="tr-under"/.test(ofm),
     /data-ofm="posted"[^>]*><svg[^>]*>.*?<\/svg><span class="ag">1 day ago<\/span><span class="ag2">1 d<\/span><span class="rg">· FR<\/span>/.test(ofm),
-    /<span class="tr-o-p big v-viral" title="Viral · top performer" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span>/.test(ofm),
+    /<span class="tr-o-p big v-viral" title="Viral · top performer" data-tip="Viral · top performer" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span>/.test(ofm),
     /data-ofm="handle"><svg[^>]*>.*?<\/svg><span class="nm">@lena.moves<\/span>/.test(ofm),
     [...ofm.matchAll(/<span class="tr-o-p" data-stat="(\w+)"><svg[^>]*>.*?<\/svg>([^<]+)<\/span>/g)].map((m) => `${m[1]}=${m[2]}`),
     /data-ofm="sound"><svg[^>]*>.*?<\/svg><span class="nm">Sound: Original audio · 0:12<\/span>/.test(ofm),
@@ -1264,7 +1269,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("MX1 on the media: OF1's stacked numbers bottom-right; ↗ 661x top-left after the region row, our character's chip under it", [
     [...mix.matchAll(/<span class="tr-o-p" data-stat="(\w+)"><svg[^>]*>.*?<\/svg>([^<]+)<\/span>/g)].map((m) => `${m[1]}=${m[2]}`),
     /<span class="tr-x-br"><span class="tr-o-r" title="[^"]+"><span class="tr-o-p" data-stat="views">/.test(mix),
-    /class="tr-rg".*<span class="tr-x-tl"><span class="tr-o-p big v-viral" title="Viral · top performer" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span><span class="tr-ch"/.test(mix),
+    /class="tr-rg".*<span class="tr-x-tl"><span class="tr-o-p big v-viral" title="Viral · top performer" data-tip="Viral · top performer" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span><span class="tr-ch"/.test(mix),
     (mix.match(/class="tr-ch"/g) ?? []).length,
   ], [["views=1.3M", "likes=33K", "comments=294"], true, true, 1]);
   const mixBare = renderToStaticMarkup(h(ReelTileView, { t: { ...tileOf(bare, elena, chars), chip: null, mark: { kind: "queued", tip: "q" } }, id: "o3", media: null, square: false, phone: false, open: false, library: false, mix: { now: NOW } }));
@@ -1351,8 +1356,8 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     renderToStaticMarkup(h(ReelTileView, { t: tileOf(r, elena, chars), id: r.item.id, media: null, square: false, phone: false, open: false, library: false, ...o }));
   // repinned 2026-12-05 (TB2): the tier class and the tier's name first in the tooltip
   // repinned 2026-12-05 (TB3): the tooltip = the tier's short label only
-  const DOWN = /<span class="tr-o-p big down v-weak" title="Weak · below usual" data-ofm="multiplier"><svg[^>]*><path d="M4 7l6 6 4-4 6 7 M14.5 16H20v-5.5"[^>]*><\/path><\/svg>0.4x<\/span>/;
-  const UP = /<span class="tr-o-p big v-trending" title="Trending · well above usual" data-ofm="multiplier"><svg[^>]*><path d="M4 17l6-6 4 4 6-7 M14.5 8H20v5.5"[^>]*><\/path><\/svg>3.1x<\/span>/;
+  const DOWN = /<span class="tr-o-p big down v-weak" title="Weak · below usual" data-tip="Weak · below usual" data-ofm="multiplier"><svg[^>]*><path d="M4 7l6 6 4-4 6 7 M14.5 16H20v-5.5"[^>]*><\/path><\/svg>0.4x<\/span>/;
+  const UP = /<span class="tr-o-p big v-trending" title="Trending · well above usual" data-tip="Trending · well above usual" data-ofm="multiplier"><svg[^>]*><path d="M4 17l6-6 4 4 6-7 M14.5 8H20v5.5"[^>]*><\/path><\/svg>3.1x<\/span>/;
   // repinned 2026-12-05 (TB3): no Best engagement any more — the badge is the multiplier whatever the Sort
   check("TU1 the badge: ↘ 0.4x below 1 (mix and ofm, any Sort), ↗ unchanged from 1 up; never the rate", [
     DOWN.test(at(low, { mix: { now: NOW } })), DOWN.test(at(low, { ofm: { now: NOW } })), DOWN.test(at(low, { mix: { now: NOW, sort: "likes" } })),
@@ -1455,6 +1460,9 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("LT1 the page's name: the header's first segment + its group's name, the lightbox's meta and second line; the view words inside a sentence unchanged", [
     TR_COPY.trending, TR_COPY.viewsAll, LB_COPY.trending, LB_COPY.onTrending, lbMetaOf({ name: "@lena.moves", ratio: "9:16" }, 2, 40, "trending"), TR_COPY.profiles, TR_COPY.reels,
   ], ["Trending Hub", "Trending Hub, profiles or account types", "Trending Hub", "On Trending Hub", "Trending Hub · 9:16 · 3 / 40", "Profiles", "Reels"]);
+  // TR2 (2026-12-06): Lightbox Download original on carousel slides parses #<slide> via keyParts
+  const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+  check("TR2 Lightbox onDownload parses #<slide> via keyParts before calling download(k.id, k.slide)", /const onDownload = useCallback\(\s*\(it: LbItem\) => \{\s*const k = keyParts\(it\.key\);\s*return download\(k\.id, k\.slide\);/.test(pg), true);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

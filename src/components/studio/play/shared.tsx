@@ -12,6 +12,7 @@ import { posterUrlOf } from "@/lib/poster";
 import { studioDefaults, type StudioPic, type StudioValue } from "@/lib/studio/play";
 import { useMediaDrag } from "./source/dragMedia";
 import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
+import VideoStill from "@/components/ui/VideoStill";
 
 /** the run's inputs: the prompt and the files (each into the field that takes its kind — buildInputs) and the model's
  *  own settings sent as the Playground sends them (inputsOf over panelOf's rows) */
@@ -33,7 +34,9 @@ export function useNow(on: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!on) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    const t = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") setNow(Date.now());
+    }, 1000);
     return () => clearInterval(t);
   }, [on]);
   return now;
@@ -57,9 +60,9 @@ export function zoomProps(open: () => void, label: string) {
   };
 }
 
-/** the preview width a small picture asks for (thumbUrl): 200, or 400 where the tiles are big — the session in full
- *  (SS3: ~175 wide, crisp on a 2× screen). Previews only: the original is never touched */
-export const ThumbWidthContext = createContext<ThumbWidth>(200);
+/** the preview width a small picture asks for (thumbUrl): unified at 400 so Studio strip, full session, Feed and Saved
+ *  hit the exact same Cloudflare edge cache entry (one transform per image instead of two). Previews only: original untouched. */
+export const ThumbWidthContext = createContext<ThumbWidth>(400);
 
 /** `controls` false: a big video plays as a preview (muted, looped) — its click opens the lightbox (LB1). DM1: on the
  *  Output's side (source/dragMedia.tsx <MediaDrags>) it drags into the bar like a Trending tile; `pic` = the picture it
@@ -67,12 +70,23 @@ export const ThumbWidthContext = createContext<ThumbWidth>(200);
 export function Media({ url, kind, big, controls = true, pic }: { url: string; kind: "image" | "video"; big?: boolean; controls?: boolean; pic?: StudioPic | null }) {
   const w = useContext(ThumbWidthContext);
   const drag = useMediaDrag(url, kind, pic).props;
-  if (kind === "video")
+  if (kind === "video") {
+    const rawPoster = posterUrlOf(url);
+    const poster = rawPoster ? thumbUrl(rawPoster, 400) : undefined;
     return big ? (
-      <video key={url} src={url} poster={posterUrlOf(url) ?? undefined} loop playsInline autoPlay muted controls={controls} preload="auto" {...drag} />
+      <video key={url} src={url} poster={poster} loop playsInline autoPlay muted controls={controls} preload="auto" {...drag} />
     ) : (
-      <video src={`${url}#t=0.1`} poster={posterUrlOf(url) ?? undefined} muted playsInline preload="metadata" tabIndex={-1} {...drag} />
+      <span style={{ position: "relative", display: "block", width: "100%", height: "100%" }} {...drag}>
+        <VideoStill src={url} thumbWidth={w} hoverPlay={false} />
+      </span>
     );
+  }
+  const src = big ? thumbUrl(url, 1200) : thumbUrl(url, w);
+  const placeholder = big ? thumbUrl(url, 400) : null;
+  const bgStyle =
+    placeholder && placeholder !== src
+      ? { backgroundImage: `url("${placeholder.replace(/"/g, '\\"')}")`, backgroundSize: "contain", backgroundPosition: "center", backgroundRepeat: "no-repeat" }
+      : undefined;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={big ? url : thumbUrl(url, w)} onError={big ? undefined : thumbFallback} alt="" loading={big ? "eager" : "lazy"} {...drag} />;
+  return <img src={src} onError={thumbFallback} alt="" loading={big ? "eager" : "lazy"} decoding="async" style={bgStyle} {...drag} />;
 }

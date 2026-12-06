@@ -100,7 +100,10 @@ async function copyItemRow(admin: SupabaseClient, d: CopyDeps, row: ItemRow, laz
     return { id: row.id, result: ok ? "done" : "changed", files: files.length };
   } catch (e) {
     const error = words(e);
-    const ok = await write({ copy_status: "failed", copy_attempts: row.copy_attempts + 1, copy_error: error }).catch(() => false);
+    // TR2: HTTP 404 / 410 means the upstream file is permanently gone — exhaust retries immediately so dead tiles hide
+    const gone = /\bHTTP (?:404|410)\b/.test(error);
+    const attempts = gone ? MAX_COPY_ATTEMPTS : row.copy_attempts + 1;
+    const ok = await write({ copy_status: "failed", copy_attempts: attempts, copy_error: error }).catch(() => false);
     return { id: row.id, result: ok ? "failed" : "changed", error };
   }
 }
@@ -169,7 +172,10 @@ async function copyHighlightRow(admin: SupabaseClient, d: CopyDeps, row: Highlig
     return { id: row.id, result: ok ? "done" : "changed", files: files.length };
   } catch (e) {
     const error = words(e);
-    const ok = await write({ copy_status: "failed", copy_attempts: row.copy_attempts + 1, copy_error: error }).catch(() => false);
+    // TR2: HTTP 404 / 410 means the upstream file is permanently gone — exhaust retries immediately so dead tiles hide
+    const gone = /\bHTTP (?:404|410)\b/.test(error);
+    const attempts = gone ? MAX_COPY_ATTEMPTS : row.copy_attempts + 1;
+    const ok = await write({ copy_status: "failed", copy_attempts: attempts, copy_error: error }).catch(() => false);
     return { id: row.id, result: ok ? "failed" : "changed", error };
   }
 }

@@ -103,7 +103,7 @@ const editPage = readFileSync("src/app/(app)/edit/page.tsx", "utf8");
 check("/edit goes to the Image Studio with Draw picked; /edit?open=<run> opens that try there", [/redirect\(open \? `\/studio\/images\?open=\$\{open\}` : "\/studio\/images\?tool=draw"\)/.test(editPage), /EditPage|edit\.css/.test(editPage)], [true, false]);
 check("no Edit tab; /edit lights nothing", [STRIP_TABS.some((t) => t.href === "/edit"), destOf("/edit")], [false, null]);
 const play = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
-check("?tool=draw picks Draw in the Image Studio", /tool = studio === "image" \? toolKeyOf\(`tool:\$\{q\.get\("tool"\) \?\? ""\}`\) : null;/.test(play) && /tool && !open \? \{ \.\.\.base, model: toolId\(tool\) \} : engine && !open \? /.test(play), true); // BK1 repin: ?engine=character-swap sits beside it
+check("?tool=draw picks Draw in the unified Studio", /tool = toolKeyOf\(`tool:\$\{q\.get\("tool"\) \?\? ""\}`\);/.test(play) && /tool && !open\s*\?\s*\{ \.\.\.base, model: toolId\(tool\) \}\s*:\s*engine && !open/.test(play), true); // US1 repin: unified Studio
 
 console.log(`draw golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

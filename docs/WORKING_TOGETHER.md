@@ -62,6 +62,7 @@ Keep the two agents' slices in separate folders. If two slices must touch one fi
 - `.env.fable` (or the other agent's equivalent) belongs to each PERSON and holds that person's own access tokens.
 - `.env.staging*` exists only where staging is used.
 - The Action's secrets live in the repository settings, as dedicated tokens that can only deploy.
+- Four more repository secrets (2026-12-05, RV1, stored by Adam): `ELEVENLABS_API_KEY`, `CLAUDE_GATEWAY_URL`, `CLAUDE_GATEWAY_TOKEN`, `RV_PREVIEW_EMAILS` — passed by the deploy step to each production deployment as runtime env (`--env`), only when set (`docs/changes/2026-12-05-voice-env-through-action.md`).
 
 ## Two sessions, one machine (since 2026-10-31)
 Daniel runs two orchestrator sessions in this folder — BACKEND (infrastructure, the switch, migrations, accounts, the

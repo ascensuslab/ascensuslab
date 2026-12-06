@@ -197,11 +197,16 @@ change** in this slice. Brief + notes + patch: `opus5-changes/2026-10-14-trendin
   - Unchanged `media[].url` → the copy stands. Changed → pending, copied under new key indexes; the old keys stay.
   - `profile_handle` is kept once known, so a profile reel re-posted on Telegram stays in its library.
   - Any read that returns an item clears `deleted_at`.
+  - **KP1 (Adam, 2026-12-05): a newer version is MERGED, never a blank-out** — `media: []` (deleted / private / expired on
+    its network) keeps the media we hold (`media`, `media_count`, `raw.media`; the copy stands), a null / missing stat keeps
+    the last known number (`store.mergeStats`), and a body that is not an object never replaces `raw`.
   - `enqueueCopies` → `trending-copy` tasks of ≤ 25 ids, idempotencyKey = the chunk's hash + the hour, through
     `workflows/worker.ts triggerTask`. With no `TRIGGER_SECRET_KEY` it queues nothing, and the daily walk catches up.
 - **The webhook** writes:
   - `item.created` / `item.updated` → upsert, plus the copy queued when pending (a trend's only since CP1).
-  - `item.deleted` → `deleted_at`.
+  - `item.deleted` → `deleted_at`. With `profile.deleted`, the ONLY hides left (KP1): the CRM fires both only for a
+    user's deletion (its Trend Hub card delete / profile "delete"; a profile gone private or banned on Instagram is only
+    flagged there, never removed).
   - `profile.updated` → the profile row, merged over the stored agency row. A new profile's library comes with the next
     walk.
   - The answers and the log lines are unchanged. A failed write is logged and still a 200 (the agency never retries).
@@ -214,7 +219,7 @@ change** in this slice. Brief + notes + patch: `opus5-changes/2026-10-14-trendin
   - `trending-reconcile` (`src/trigger/trendingReconcile.ts` → `reconcile.ts`; one at a time) walks /trending since the
     newest stored trend, then /profiles, then each library until a page is already known (≤ 20 pages), then the
     highlights. It updates the counts, queues every pending copy and writes a sync row. `{ full: true }` = every library
-    to the end + `deleted_at` for what the whole walk did not see; it resumes from `trending_sync.cursor`.
+    to the end + a COUNT of what the whole walk did not see (KP1: kept visible, `seen_at` = its last sighting); it resumes from `trending_sync.cursor`.
   - `trending-reconcile-daily`: schedule `0 5 * * *`, which triggers the walk.
 - **Key layout** (bucket `realstagram`, every segment sanitized):
   - items: `trending/{network}/{id}/{n}.{ext}` (+ `.poster.jpg`)
@@ -296,17 +301,17 @@ migration `supabase/phase-bv-trending-mirror.sql`.
      consulted; an etag that now equals ours is counted unchanged, not written). Only the ids the pages lack and the
      rechecks go to `GET /api/v1/trending/{id}` — **≤ 8 a run, 2 at once**, the rest **deferred** to the next hour (count +
      ids + why in the cursor); the step issues nothing after **6 minutes** and the run goes on to steps 3–7. Ours not listed
-     (`source <> 'profile'`, live) → `deleted_at`. One that also sits in a profile's library (`profile_handle`) is
-     refetched by id instead: a 404 deletes it, a library answer moves it back to its library. **A refetch that fails, is
+     (`source <> 'profile'`, live) → **kept visible, counted** (KP1, 2026-12-05). One that also sits in a profile's library
+     (`profile_handle`) is refetched by id instead: a library answer moves it back to its library, a 404 keeps it as it is. **A refetch that fails, is
      deferred, or whose list page failed is recorded and the row left as it is — never deleted because a fetch failed.**
   3. **Profiles.** One `GET /api/v1/profiles` → `store.planProfiles`: every field (the new ones in `readProfileExtras`) +
-     etag + raw; `/sync`'s `library_etag` rides on the row. A profile neither `/sync` nor `/profiles` lists → `removed_at`,
-     cascaded by `store.removeProfiles`: its library items (`source 'profile'`) `deleted_at`, its highlights `removed_at` (a
-     trend it once posted stays a trend).
+     etag + raw; `/sync`'s `library_etag` rides on the row. A profile neither `/sync` nor `/profiles` lists → **kept visible
+     with its library and highlights, counted** (KP1); only the webhook's `profile.deleted` calls `store.removeProfiles`.
   4. **Libraries.** ≤ 10 dirty profiles a run, the oldest `library_dirty_at` first, none started after 10 minutes: `/reels`
      and `/posts` to the end and `/highlights` through the daily walk's own code (`reconcile.ts walkLibrary` /
-     `refreshHighlights` — factored out, both call them), with **replacement**: the library's items this refresh did not
-     see → `deleted_at` (`deleteUnseenLibrary`), highlights no longer listed → `removed_at`. Success → `library_dirty_at`
+     `refreshHighlights` — factored out, both call them), and since KP1 **no replacement**: the library's items this refresh
+     did not see and the highlights no longer listed stay visible (counted — `countUnseenLibrary`; a re-scraped highlight
+     with no media keeps the media we hold). Success → `library_dirty_at`
      null (unless a writer marked it again during the refresh); a failure leaves it dirty for the next hour.
   5. **Account types.** One `GET /api/v1/account-types` → `planAccountTypes` / `writeAccountTypes` (etag; soft removal).
   6. **Model briefs.** One `GET /api/v1/model-briefs` → `trending_model_briefs` (raw + etag; `deleted_at`).
@@ -880,3 +885,74 @@ likes · comments bottom-right on the media (Done / Queued under them) and OF1's
 **MX1b (2026-12-05, validated by Adam): the mix tile is the default** (Trending, a profile's Reels / Posts, Saved; not the
 Studio's right side) — `?tile=ofm` stays a preview, `?tile=mix` a no-op alias. OG1's ✦ use badge: on the mix tile the corner
 under the numbers column (the column moves up), on the OFM tile top-right under the icons — never over a number.
+
+## All content — the feed route (TH-AC1, 2026-12-06; the CRM's order since TH-AC1b, 2026-12-06)
+Followed profiles › All content: every Reels (or every post) of the followed profiles of a market, ONE list in one order,
+page by page. The ORDER comes from the CRM's `GET /api/v1/profiles/feed`; the page's items from the Lab's store. Pure side
+`src/lib/trending/feed.ts`; the CRM client `agency.ts agencyFeed`; the store's page `stored.ts feed`; the route
+`src/app/api/trending/profiles/feed/route.ts`; the UI reads it.
+- **Why the CRM** (TH-AC1b): TH-AC1 ordered the whole list in the store (every row of up to 100 handles a read,
+  `in(...)` + order + 1 000 at a time, `raw->stats` from each) — in production (500 profiles, ~133k Reels, ~34k posts) it
+  hit Supabase's statement timeout (57014, ~8.8 s) and was reverted. The CRM already orders that list for its own All
+  content (same index / sort / cache, warm ≈ 0.5 s, cold up to ≈ 6.3 s), so the Lab asks it for one page at a time.
+- **`GET /api/trending/profiles/feed`** (session auth, as the per-profile routes) `?country` (2 letters | `all`, default all)
+  `&network` (`instagram` | `tiktok` | `all`, default all) `&kind` (`reels` | `posts`, default reels) `&sort` (reels:
+  `trending_now` | `trending` | `newest` | `views` | `likes` | `oldest`; posts: `newest` | `likes` | `oldest`; default
+  newest) `&period` (`30` | `90` | `365` | `all` — posted within, default all) `&cursor` `&limit` (1–100, default 48; out
+  of range clamped). A value that is present but not offered → 400; no agency configured → 503; the CRM's failures as the
+  agency source's (401 / 403 → 502 "refused our key", 503 / other → 502 with its words, > 15 s → 504); `maxDuration` 30 s.
+- **The CRM call** (`crmFeedSearch`): `team` = the country (`all` = every market), `platform` = the network, `kind`, `sort`
+  (Newest = the CRM's `latest`, the others the same name), `period`, `offset` (our cursor's), `limit`. Its items are read
+  by the libraries' reader (`readItems` "library", the kind's type) + `profile_handle` / `profile_network` from its
+  `profile: { handle, network }`; the Reels it has no video for (`media: []`, `unavailable_reason: "link_only"`) are
+  dropped as the libraries do, so `total` (the CRM's) can be slightly above what the pages list. `next_offset` → our
+  cursor `f1.` + base64url `[offset, kind, sort]` (null at the end; another kind / sort's cursor reads as offset 0).
+  `sorted` = the CRM's (`latest` → newest). Multiplier = the CRM's `stats.viral_multiplier` (its library multiplier,
+  1 decimal; null for posts).
+- **Answer** `{ items, next_cursor, total, sorted, profiles, source }`. Each item = the per-profile reels / posts routes' item
+  (after `withCopies` + `withSaved`: `copies`, `saved`; `status`, `models_done`, `profile`, `profile_models` for To do / Done
+  per character — `reelRowsOf` / `statusOfRow`; a reel's ↗ / ↘ multiplier in `stats.viral_multiplier`) + `profile_handle` +
+  `profile_network` (whose library it is listed under). `profiles` = this page's profiles by `"<network>:<handle>"` →
+  `{ handle, network, name, avatar_url, country }` (the CRM's `/api/v1/profiles` object read by `readProfile`; `avatar_url`
+  our copy when the store has one).
+- **Store** (`stored.ts feed`): the CRM's page, then in parallel the page's rows by id (`rowsInOrder` → `itemOut` as a
+  library's page: our media / copies, the To do / Done marks, the profile's current `models`) and the page's profiles
+  (`trending_profiles`: avatar copy, models) — **1 CRM call + 2 store reads a page**, no cache, no whole-list read. Items
+  keep the CRM's order and the CRM's `stats` (the numbers it ordered by). An id the store doesn't hold yet (the mirror's
+  lag), or holds with no readable file, = the CRM's item as read. The rows read ask for their copies (`askFor`), as a
+  library. **Agency** (no store) answers the CRM's page as it is. **Mock** composes it from its per-profile libraries
+  (`composeFeed` / `planFeed`, read whole; `period` as the CRM's). No migration.
+- **The UI** (`TrendingContent.tsx`, `useAllContent` in `useTrending.ts`, the pure side in `trendingModel.ts`): the tab's
+  switch « 👤 Profiles · N » ∣ « 🎞 All content » — a pushed view each (`view=profiles` ∣ `view=content&network&country
+  [&kind][&status]&character[&sort][&window]`), the side kept in localStorage `rs.trending.followed` (the Profiles tab
+  opens on it); network + Region carried both ways. The grid is a library's (TrendingReels `library`): the server's order
+  stands when `sorted` is the Sort asked, Status / Character / Posted filter the loaded items (Posted asks the CRM's
+  `period=30` for every window but All time, so the pages aren't sparse — Past day / Past week are cut here, Past month
+  is a no-op here); read on by itself to 300
+  items (48, then 100 a page) and while the filters leave < 48, more on scroll. A card's chip (face · glyph · @handle) →
+  that profile's library (`network` named; kind / status / character / Sort / window carried, Oldest → its default),
+  « ← All content » back (the list stays loaded, the scroll is put back). 503 → « All content isn't available on this
+  server. ». No highlights; Select / Download / Recreate as a library.
+- Golden: `npm run trending:feed-golden` (the query, the selection, the order across profiles with their own multipliers,
+  collab reels, the cursor, the page out, the mock's composition; TH-AC1b: the CRM's query, its page read — link-only
+  dropped, `next_offset` ↔ cursor —, the store's page — the CRM's order, store rows first, the CRM's item when missing;
+  the UI's URL, sort names, period, page merge, chip → library).
+
+## « Trending now » (TH-AC2, 2026-12-06)
+Adam: the CRM's sort (pathlight `1a9361b`, `lib/trends-profiles-browse.ts`), in a library (Reels / Posts) and in All
+content (Reels). The Trending tab's Sort is unchanged (Newest · Trending · Most views · Most likes).
+- **Score** = the Trending score worn by the reel's age: `trendingNowScore(score, postedAt, now) = score ÷ (1 + age ÷ 14 d)²`,
+  age = max(0, now − posted) in days (a date to come = 0; an unknown date reads as 0 ms, as the CRM), posted =
+  `stats.posted_at`, else the day it was added; `score` = `trendingScore` (m × clamp(√(e ÷ E), 0.7, 1.3)). Wear: ×1.15 at
+  1 day, ×4 at 14 days, ×10 at 30 days, ×730 at a year — a 3-day 3x passes a 1-year 200x. No multiplier → last, newest
+  first; no multiplier anywhere in the list → views per hour since posting, as Trending. One function,
+  `src/lib/trending/libraryViral.ts` (`TRENDING_NOW_SCALE_DAYS`, `TRENDING_NOW_POWER`), used by the server's order
+  (`order.ts orderIds`, sort `trending_now`) and the page's (`trendingModel.ts sortRows`, when the source did not order).
+- **Wire**: `?sort=trending_now` on `/api/trending/profiles/[handle]/reels` and `/posts` (posts as `trending`: the
+  carousels carry no library multiplier, so the views-per-hour fallback or a multiplier the mirror sent) and on the feed
+  route for Reels (Posts → 400, as `trending`). The answer's `sorted: "trending_now"`; the page keeps that order.
+- **Menus** (a library's SortDrop / SortChips with `lib`, All content's): « Trending now » first, then « Trending (all
+  time) » (the value `trending`, still the default — never written in the URL), Newest, Most views, Most likes (+ Oldest in
+  All content). `?sort=trending_now` on the Trending tab reads as Trending. Hint « Hottest reels right now ».
+- Golden: `trending:library-viral-golden` (the score, the server order) and `trending:feed-golden` (the route, the order
+  across profiles, the menus, the URL, the client = the server). `docs/changes/2026-12-06-th-ac2-trending-now.md`.

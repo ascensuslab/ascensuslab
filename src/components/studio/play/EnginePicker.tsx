@@ -40,8 +40,9 @@ import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
 import { CAROUSEL_NAME, SWAP_NAME, isCarouselEngine, isCharacterSwap } from "@/lib/studio/characterSwap";
 import { isCharacterSwapVideo } from "@/lib/characterSwap/video";
-import { CarouselDetail, CustomMark, DescribeDetail, ExtraMark, ExtraRowView, SwapDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
+import { CarouselDetail, CustomMark, DescribeDetail, ExtraMark, ExtraRowView, Krea2Detail, SwapDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
 import { DESCRIBE_NAME, isDescribeEngine } from "@/lib/studio/describeEngine";
+import { KREA2_NAME, isKrea2Engine } from "@/lib/studio/krea2Engine";
 
 const LIST_TTL = 10 * 60_000;
 const SPECS_TTL = 60 * 60_000;
@@ -54,9 +55,12 @@ const DETAIL_SWAP = "custom:detail";
 const DETAIL_CAROUSEL = "custom:detail-carousel";
 /** DG1: Describe & generate's detail */
 const DETAIL_DESCRIBE = "custom:detail-describe";
-const DETAILS: readonly string[] = [DETAIL_SWAP, DETAIL_CAROUSEL, DETAIL_DESCRIBE];
+/** K2: Krea 2's detail */
+const DETAIL_KREA2 = "custom:detail-krea2";
+const DETAILS: readonly string[] = [DETAIL_SWAP, DETAIL_CAROUSEL, DETAIL_DESCRIBE, DETAIL_KREA2];
 /** the detail pane of a custom engine */
-const detailOf = (id: string): string => (isCarouselEngine(id) ? DETAIL_CAROUSEL : isDescribeEngine(id) ? DETAIL_DESCRIBE : DETAIL_SWAP);
+const detailOf = (id: string): string =>
+  isCarouselEngine(id) ? DETAIL_CAROUSEL : isDescribeEngine(id) ? DETAIL_DESCRIBE : isKrea2Engine(id) ? DETAIL_KREA2 : DETAIL_SWAP;
 
 const readList = (kit: EngineKit) =>
   cachedFetch(
@@ -108,10 +112,12 @@ function Row({ main, acts, lit = false, onEnter, onLeave }: { main: ReactNode; a
 }
 
 
-export default function EnginePicker({ kind, value, onPick, modelsOnly = false, label = "Engine", task }: {
+export default function EnginePicker({ kind, value, onPick, allowSwitch = false, modelsOnly = false, label = "Engine", task }: {
   kind: EngineKind;
   value: string;
   onPick: (id: string) => void;
+  /** US1: show Image | Video tabs inside the menu so the user can switch between image and video engines in one Studio */
+  allowSwitch?: boolean;
   /** DG7c: the models alone (no Custom, no Tools) — Describe & generate's Generate with */
   modelsOnly?: boolean;
   /** the trigger's small label ("Engine") */
@@ -119,61 +125,82 @@ export default function EnginePicker({ kind, value, onPick, modelsOnly = false, 
   /** DG7c: only models of this catalog task are listed ("image-to-image": the ones that take her pictures) */
   task?: string;
 }) {
-  const kit = ENGINE_KITS[kind];
+  const canSwitch = allowSwitch && !modelsOnly;
+  const activeKit = ENGINE_KITS[kind];
   const btn = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const hover = useRef<number | null>(null);
   const phone = useIsPhone();
   const [open, setOpen] = useState(false);
+  const [browseKind, setBrowseKind] = useState<EngineKind>(kind);
   const [q, setQ] = useState("");
   /** EV5: "Show all models" — off by default, kept while the page lives */
   const [showAll, setShowAll] = useState(false);
-  const [all, setAll] = useState<CatalogEntry[] | null>(null);
-  const [specs, setSpecs] = useState<Record<string, unknown> | null>(null);
+  const [lists, setLists] = useState<Partial<Record<EngineKind, CatalogEntry[]>>>({});
+  const [specsByKind, setSpecsByKind] = useState<Partial<Record<EngineKind, Record<string, unknown>>>>({});
   /** desktop: the family whose versions sit beside the list · phone: the family opened in place of the list */
   const [active, setActive] = useState<string | null>(null);
   const [drill, setDrill] = useState<string | null>(null);
   /** the model whose variants are open: beside the versions on desktop, in place of them on the phone */
   const [variantsOf, setVariantsOf] = useState<string | null>(null);
 
+  const menuKind: EngineKind = canSwitch ? browseKind : kind;
+  const kit = ENGINE_KITS[menuKind];
+
   useEffect(() => {
     let live = true;
-    readList(kit)
-      .then((l) => live && setAll(l))
-      .catch(() => live && setAll([]));
-    readSpecs(kit)
-      .then((s) => live && setSpecs(s))
-      .catch(() => live && setSpecs({}));
+    const kinds: EngineKind[] = canSwitch ? ["image", "video"] : [kind];
+    for (const k of kinds) {
+      const ek = ENGINE_KITS[k];
+      readList(ek)
+        .then((l) => live && setLists((prev) => ({ ...prev, [k]: l })))
+        .catch(() => live && setLists((prev) => ({ ...prev, [k]: prev[k] ?? [] })));
+      readSpecs(ek)
+        .then((s) => live && setSpecsByKind((prev) => ({ ...prev, [k]: s })))
+        .catch(() => live && setSpecsByKind((prev) => ({ ...prev, [k]: prev[k] ?? {} })));
+    }
     return () => {
       live = false;
     };
-  }, [kit]);
+  }, [kind, canSwitch]);
   useEffect(() => () => {
     if (hover.current) window.clearTimeout(hover.current);
   }, []);
 
-  const { groups, versions } = useMemo(() => kit.build((all ?? []).filter((e) => !task || e.task === task)), [kit, all, task]);
-  const customs = useMemo(() => (modelsOnly ? [] : customRows(kind)), [kind, modelsOnly]);
-  const tools = useMemo(() => (modelsOnly ? [] : toolRows(kind)), [kind, modelsOnly]);
+  const all = lists[menuKind] ?? null;
+  const specs = specsByKind[menuKind] ?? null;
+  const activeAll = lists[kind] ?? null;
+  const activeBuilt = useMemo(() => activeKit.build((activeAll ?? []).filter((e) => !task || e.task === task)), [activeKit, activeAll, task]);
+  const menuBuilt = useMemo(() => (menuKind === kind ? activeBuilt : kit.build((all ?? []).filter((e) => !task || e.task === task))), [menuKind, kind, activeBuilt, kit, all, task]);
+  const { groups, versions } = menuBuilt;
+  const customs = useMemo(() => (modelsOnly ? [] : customRows(menuKind)), [menuKind, modelsOnly]);
+  const tools = useMemo(
+    () => (modelsOnly ? [] : canSwitch ? toolRows("image") : toolRows(menuKind)),
+    [menuKind, modelsOnly, canSwitch],
+  );
+  const activeTools = useMemo(() => (modelsOnly ? [] : canSwitch || menuKind === kind ? tools : toolRows(kind)), [kind, menuKind, modelsOnly, canSwitch, tools]);
   // CSW3: a tool in use (the trigger shows its mark and name)
-  const toolInUse = tools.find((r) => r.id === value) ?? null;
-  const custom = isCharacterSwap(value) || isCharacterSwapVideo(value) || isCarouselEngine(value) || isDescribeEngine(value);
-  const byId = useMemo(() => new Map(versions.map((v) => [v.id, v] as const)), [versions]);
-  const cur = byId.get(value) ?? null;
-  const curName = custom ? (isCarouselEngine(value) ? CAROUSEL_NAME : isDescribeEngine(value) ? DESCRIBE_NAME : SWAP_NAME) : toolInUse ? toolInUse.name : (cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value));
+  const toolInUse = activeTools.find((r) => r.id === value) ?? null;
+  const custom = isCharacterSwap(value) || isCharacterSwapVideo(value) || isCarouselEngine(value) || isDescribeEngine(value) || isKrea2Engine(value);
+  const activeById = useMemo(() => new Map(activeBuilt.versions.map((v) => [v.id, v] as const)), [activeBuilt.versions]);
+  const byId = useMemo(() => (menuKind === kind ? activeById : new Map(versions.map((v) => [v.id, v] as const))), [menuKind, kind, activeById, versions]);
+  const cur = activeById.get(value) ?? null;
+  const curInMenu = byId.get(value) ?? null;
+  const curName = custom ? (isCarouselEngine(value) ? CAROUSEL_NAME : isDescribeEngine(value) ? DESCRIBE_NAME : isKrea2Engine(value) ? KREA2_NAME : SWAP_NAME) : toolInUse ? toolInUse.name : (cur?.name ?? activeKit.dailyLabel(value) ?? modelLabel(value));
   const { featured, rest } = useMemo(() => kit.split(groups), [kit, groups]);
   const needle = q.trim();
   const found = needle ? versions.filter((v) => versionMatches(v, needle)) : [];
   const groupOf = (key: string | null): FamilyGroup | null => groups.find((g) => g.family.key === key) ?? null;
-  /** the right pane: Character swap's detail when it is hovered, or in use and no family is hovered */
-  const swapPane = DETAILS.includes(active ?? "") || (custom && !groupOf(active));
+  const customInMenu = custom && menuKind === kind;
+  /** the right pane: Character swap's detail when it is hovered, or in use (in this tab) and no family is hovered */
+  const swapPane = DETAILS.includes(active ?? "") || (customInMenu && !groupOf(active));
   /** which custom engine's detail: the hovered one, else the one in use */
   const pane = active && DETAILS.includes(active) ? active : detailOf(value);
-  const side = swapPane ? null : (groupOf(active) ?? groupOf(cur?.family.key ?? null) ?? featured[0] ?? groups[0] ?? null);
+  const side = swapPane ? null : (groupOf(active) ?? groupOf(curInMenu?.family.key ?? null) ?? featured[0] ?? groups[0] ?? null);
   const drilled = phone ? groupOf(drill) : null;
   const fav = useModelFavourites();
   const owner = useTeam().role === "owner";
-  /** the favourites this Studio lists, the order starred */
+  /** the favourites this tab lists, the order starred */
   const favs = useMemo(() => (fav.ids ?? []).map((id) => byId.get(id)).filter((v): v is VideoVersion => v !== undefined), [fav.ids, byId]);
   /** the short menu: the favourites only; nothing starred → the full menu, so nobody is left with an empty one */
   const shortMenu = !showAll && favs.length > 0;
@@ -181,7 +208,7 @@ export default function EnginePicker({ kind, value, onPick, modelsOnly = false, 
    *  never breaks) */
   const hit = (v: VideoVersion) => !needle || versionMatches(v, needle);
   const shortList = shortMenu ? favs.filter(hit) : [];
-  const inUse = shortMenu && cur && !favs.some((v) => v.id === cur.id) && hit(cur) ? cur : null;
+  const inUse = shortMenu && curInMenu && !favs.some((v) => v.id === curInMenu.id) && hit(curInMenu) ? curInMenu : null;
   const sideGroup = phone ? drilled : side;
   // a family's models: a handful of rows, rebuilt per render (cheap); the React Compiler memoizes the component
   const models = sideGroup ? modelsOf(sideGroup.versions) : [];
@@ -189,11 +216,20 @@ export default function EnginePicker({ kind, value, onPick, modelsOnly = false, 
 
   const toggle = () => {
     setOpen((o) => !o);
+    setBrowseKind(kind);
     setQ("");
     setDrill(null);
     setVariantsOf(null);
     setActive(custom ? detailOf(value) : (cur?.family.key ?? null));
     if (!phone) requestAnimationFrame(() => search.current?.focus());
+  };
+  const switchKind = (next: EngineKind) => {
+    if (next === menuKind) return;
+    restOff();
+    setBrowseKind(next);
+    setDrill(null);
+    setVariantsOf(null);
+    setActive(next === kind ? (custom ? detailOf(value) : (cur?.family.key ?? null)) : null);
   };
   const close = () => {
     setOpen(false);
@@ -341,7 +377,7 @@ export default function EnginePicker({ kind, value, onPick, modelsOnly = false, 
     );
   };
   const familyRow = (g: FamilyGroup) => {
-    const mine = cur?.family.key === g.family.key;
+    const mine = curInMenu?.family.key === g.family.key;
     const lit = !phone && side?.family.key === g.family.key;
     return (
       <button
@@ -452,8 +488,8 @@ export default function EnginePicker({ kind, value, onPick, modelsOnly = false, 
           {all !== null && !groups.length ? <div className="bp-mnone">{kit.empty}</div> : null}
         </div>
         {!phone && swapPane ? (
-          <div className="vp-col vp-side" aria-label={`${pane === DETAIL_CAROUSEL ? CAROUSEL_NAME : pane === DETAIL_DESCRIBE ? DESCRIBE_NAME : SWAP_NAME}: what one press runs`}>
-            {pane === DETAIL_CAROUSEL ? <CarouselDetail /> : pane === DETAIL_DESCRIBE ? <DescribeDetail /> : <SwapDetail kind={kind} />}
+          <div className="vp-col vp-side" aria-label={`${pane === DETAIL_CAROUSEL ? CAROUSEL_NAME : pane === DETAIL_DESCRIBE ? DESCRIBE_NAME : pane === DETAIL_KREA2 ? KREA2_NAME : SWAP_NAME}: what one press runs`}>
+            {pane === DETAIL_CAROUSEL ? <CarouselDetail /> : pane === DETAIL_DESCRIBE ? <DescribeDetail /> : pane === DETAIL_KREA2 ? <Krea2Detail /> : <SwapDetail kind={menuKind} />}
           </div>
         ) : !phone && side ? (
           <div className="vp-col vp-side" role="listbox" aria-label={side.family.name}>
@@ -488,9 +524,9 @@ export default function EnginePicker({ kind, value, onPick, modelsOnly = false, 
         aria-label={`Engine: ${curName}. Change engine`}
         onClick={toggle}
       >
-        {custom ? <CustomMark size={30} /> : toolInUse ? <ExtraMark row={toolInUse} size={30} /> : <Mark family={cur?.family ?? null} size={30} icon={kit.icon} />}
+        {custom ? <CustomMark size={30} /> : toolInUse ? <ExtraMark row={toolInUse} size={30} /> : <Mark family={cur?.family ?? null} size={30} icon={activeKit.icon} />}
         <span className="tx">
-          <span className="k">{label}</span>
+          <span className="k">{canSwitch ? (kind === "video" ? "Video engine" : "Image engine") : label}</span>
           <span className="n">
             <span className="v">{curName}</span>
             {cur && !custom ? <span className="nt">{cur.mode}</span> : null}
@@ -499,6 +535,19 @@ export default function EnginePicker({ kind, value, onPick, modelsOnly = false, 
         <span className="vp-tch">{Icon.chevron(12)}</span>
       </button>
       <AnchoredPop anchor={btn} open={open} onClose={close} align="left" className={`bp-menu vp-pop${shortMenu ? " one" : opened && !phone && !needle ? " wide" : ""}`} role="dialog" label="Engine">
+        {canSwitch ? (
+          <div className="vp-tabs" role="tablist" aria-label="Engine type">
+            {(["image", "video"] as const).map((k) => {
+              const on = menuKind === k;
+              return (
+                <button key={k} type="button" role="tab" aria-selected={on} className={`vp-tab${on ? " on" : ""}`} onClick={() => switchKind(k)}>
+                  {Icon[ENGINE_KITS[k].icon](13)}
+                  <span>{k === "image" ? "Image" : "Video"}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         <label className="bp-msearch">
           <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
             <circle cx="11" cy="11" r="6.5" />

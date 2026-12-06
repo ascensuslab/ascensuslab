@@ -9,6 +9,7 @@
 import { CHARACTER_SWAP_VIDEO } from "@/lib/characterSwap/video";
 import { CHARACTER_SWAP, type HerThree } from "@/lib/studio/characterSwap";
 import { DESCRIBE_ENGINE, describeSettingsValue, readDescribeSettings, type HerRef } from "@/lib/studio/describeEngine";
+import { KREA2_ENGINE } from "@/lib/studio/krea2Engine";
 import { openedDraft, readStudioStamp, type StudioDraft } from "@/lib/studio/play";
 
 type View = { studio?: unknown; inputs?: Record<string, unknown> | null };
@@ -19,7 +20,7 @@ const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is st
  *  overrides are worked out against the character's own by the caller); null = the try does not hold what was sent */
 export function customUseAgainOf(view: View, base: StudioDraft): { draft: StudioDraft; her: HerThree | null } | null {
   const st = readStudioStamp(view.studio);
-  if (!st || ![CHARACTER_SWAP, DESCRIBE_ENGINE, CHARACTER_SWAP_VIDEO].includes(st.model)) return null;
+  if (!st || ![CHARACTER_SWAP, DESCRIBE_ENGINE, KREA2_ENGINE, CHARACTER_SWAP_VIDEO].includes(st.model)) return null;
   const d = openedDraft({ studio: view.studio, inputs: view.inputs, model: null, characterId: null }, base);
   if (!d || !d.pictures.length) return null;
   const i = view.inputs ?? {};
@@ -34,6 +35,7 @@ export function customUseAgainOf(view: View, base: StudioDraft): { draft: Studio
     const clothing = cloth ? { [place]: { url: cloth, label: labels[urls.indexOf(cloth)] || "Clothing" } } : s.clothing;
     return { draft: { ...d, settings: { ...d.settings, [DESCRIBE_ENGINE]: describeSettingsValue({ ...s, refs, clothing }) } }, her: null };
   }
+  if (st.model === KREA2_ENGINE) return { draft: d, her: null };
   const body = strs(i.bodyRefs);
   const face = str(i.face);
   return { draft: d, her: face ? { face, bust: body[0] ?? null, body: body[1] ?? null } : null };

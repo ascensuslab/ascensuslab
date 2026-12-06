@@ -755,9 +755,9 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
     "CB a post brought over for Character swap: its pictures in order (videos left out), at most 20 (the rest counted)");
   // the page's seams
   const pageC = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
-  ok(/eng === "carousel" && studio === "image" \? CAROUSEL_ENGINE : eng === "describe" && studio === "image" \? DESCRIBE_ENGINE : null/.test(pageC) && /carouselId = engine === CHARACTER_SWAP \? handedCarousel\(q\.get\("carousel"\)\) : null;/.test(pageC) &&
+  ok(/eng === "carousel" \? CAROUSEL_ENGINE : eng === "describe" \? DESCRIBE_ENGINE : null/.test(pageC) && /carouselId = engine === CHARACTER_SWAP \? handedCarousel\(q\.get\("carousel"\)\) : null;/.test(pageC) &&
     /if \(!wantCarousel \|\| !swapOn\) return;/.test(pageC) && /model: CHARACTER_SWAP, pictures: pics\.map\(\(p\) => picUsed\(p, true\)\)/.test(pageC),
-    "CB the Image Studio: ?engine=carousel picks it; ?engine=character-swap&carousel= copies the post into Character swap's place in order");
+    "CB the unified Studio: ?engine=carousel picks it; ?engine=character-swap&carousel= copies the post into Character swap's place in order");
   ok(/if \(carouselOn\) return void \(!carousel\.blocked && side\.showOutput\(\), carousel\.generate\(\)\);/.test(pageC) &&
     !/onUseInCarousel|toCarousel\(|Make a video with Wan 3\.0 Prime/.test(pageC) &&
     /v\.workflow\.slug === "carousel" \|\| isCarouselRun\(v\.studio\)/.test(pageC),

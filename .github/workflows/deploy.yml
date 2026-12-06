@@ -94,9 +94,23 @@ jobs:
         # AD1 (2026-11-28): no git metadata goes up. On Pro, Vercel BLOCKS a deploy whose commit author is not on the Vercel
         # team (Adam's HA1 push, 568d5f2), and every seat costs $20/month. Who may ship is decided by push access to main on
         # GitHub; the deployment is the token's. The commit stays findable through the meta "commit" and the run summary.
+        # RV1 (2026-12-05): the four RealVoice values come from repository secrets of the same names (Adam stores them) and
+        # reach each production deployment as RUNTIME env (`--env`, https://vercel.com/docs/cli/deploy) — the agency agent
+        # has no Vercel seat, so it cannot set them in the project. All four are read at request time on the server, so no
+        # --build-env. A missing secret adds no flag (the deploy is then exactly as before; never an empty variable). Daniel
+        # / Fable may instead set the four in the Vercel project and delete these flags (docs/changes/2026-12-05-voice-env-through-action.md).
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          CLAUDE_GATEWAY_URL: ${{ secrets.CLAUDE_GATEWAY_URL }}
+          CLAUDE_GATEWAY_TOKEN: ${{ secrets.CLAUDE_GATEWAY_TOKEN }}
+          RV_PREVIEW_EMAILS: ${{ secrets.RV_PREVIEW_EMAILS }}
         run: |
           rm -rf .git
-          url=$(vercel deploy --prod --archive=tgz --yes --token="$VERCEL_TOKEN" --meta commit="$GITHUB_SHA" --meta actor="$GITHUB_ACTOR")
+          rv=()
+          for n in ELEVENLABS_API_KEY CLAUDE_GATEWAY_URL CLAUDE_GATEWAY_TOKEN RV_PREVIEW_EMAILS; do
+            if [ -n "${!n}" ]; then rv+=(--env "$n=${!n}"); fi
+          done
+          url=$(vercel deploy --prod --archive=tgz --yes --token="$VERCEL_TOKEN" --meta commit="$GITHUB_SHA" --meta actor="$GITHUB_ACTOR" "${rv[@]}")
           echo "Production deployment: $url (${GITHUB_SHA:0:7})" >> "$GITHUB_STEP_SUMMARY"
 
   worker:

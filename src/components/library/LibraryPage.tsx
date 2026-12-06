@@ -28,14 +28,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Sheet from "@/components/shell/Sheet";
+import HoverTips from "@/components/ui/HoverTips";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
-import type { WardrobeItem, WardrobeUse } from "@/lib/wardrobe";
-import { displayNameOf } from "@/lib/wardrobeDescribe";
-import { Ic, cls, useLibraryBody, useLibraryData, type LibraryBodyOptions, type LibraryNav, type LibraryPreload } from "./LibraryBody";
-import { DetailPanel, useLibraryDetail, type DetailMenu } from "./LibraryDetail";
+import { toast } from "@/components/ui/feedback";
+import { fetchExtractedOutfits, fetchRawOfOutfit, type ExtractedOutfit, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
+import { Ic, cls, errText, useLibraryBody, useLibraryData, type LibraryBodyOptions, type LibraryNav, type LibraryPreload } from "./LibraryBody";
+import { DetailPanel, useLibraryDetail, type AllOutfitsContext, type DetailMenu } from "./LibraryDetail";
 import { LibPhoneBar, LibPhoneSummary, LibSetBar } from "./LibrarySelect";
-import { LIB_COPY, librarySearch, pagePathLabels, readLibraryUrl, type LibraryUrl } from "./libraryModel";
+import { LIB_COPY, detailTitleOf, doneActionOf, isCleanPhoto, librarySearch, offersExtracted, pagePathLabels, readLibraryUrl, readOpenParam, type LibCharacter, type LibraryUrl } from "./libraryModel";
+import ExtractedOutfits from "./ExtractedOutfits";
+import { useAllOutfits } from "./AllOutfits";
+import { isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
+import { preloadDisplay } from "@/lib/thumb";
+import { libraryLabel } from "./useLibraryPicks";
+import { HANDOFF_WORDS, libraryStudioHref } from "@/lib/studio/libraryHandoff";
 
 export type LibraryPageProps = {
   /** the data to start from instead of the first read (scripts/library-ui-golden.mts) */
@@ -54,6 +61,30 @@ export type LibraryPageProps = {
   /** the golden: the drop overlay shown, as while files are dragged over the page */
   dropping?: boolean;
 };
+
+/** RD1g: "See extracted outfit"'s reads, per picture id: the read and the links it was asked under (the picture moved out of
+ *  Done and back, or filed again → its links changed → read again). A failed read leaves the map. */
+type ExtractedAsks = Map<string, { key: string; read: Promise<ExtractedOutfit[]> }>;
+const linksKeyOf = (it: Pick<WardrobeItem, "paths" | "characters">): string => JSON.stringify([it.characters ?? [], it.paths ?? {}]);
+function askExtracted(asks: ExtractedAsks, id: string, key: string, read: (id: string) => Promise<ExtractedOutfit[]> = fetchExtractedOutfits): Promise<ExtractedOutfit[]> {
+  const had = asks.get(id);
+  if (had && had.key === key) return had.read;
+  const ask = { key, read: read(id) };
+  asks.set(id, ask);
+  ask.read.catch(() => {
+    if (asks.get(id) === ask) asks.delete(id);
+  });
+  return ask.read;
+}
+
+/** RD1j: the account's outfit-extraction template for "Extract outfit in Studio" (GET /api/studio/templates/outfit) */
+type OutfitTemplate = { template: { id: string; name: string } | null; model: string | null };
+async function fetchOutfitTemplate(): Promise<OutfitTemplate> {
+  const res = await fetch("/api/studio/templates/outfit", { cache: "no-store" });
+  const body = (await res.json().catch(() => null)) as (OutfitTemplate & { error?: string }) | null;
+  if (!res.ok || !body) throw new Error(body?.error ?? `The templates did not answer (${res.status}).`);
+  return { template: body.template ?? null, model: body.model ?? null };
+}
 
 export default function LibraryPage({ preload, phone: forcePhone, open: firstOpen, uses: givenUses, menu: firstMenu, start, dropping: forceDropping }: LibraryPageProps) {
   const router = useRouter();
@@ -87,8 +118,117 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   };
 
   const lib = useLibraryData(preload);
+  // ── RD1d: Raw › Done's "See extracted outfit" — the outfits read, then the Lightbox over them (ExtractedOutfits.tsx) ──
+  const [extracted, setExtracted] = useState<{ raw: WardrobeItem; outfits: ExtractedOutfit[] } | null>(null);
+  const [looking, setLooking] = useState<string | null>(null);
+  // RD1g: the read starts when the detail opens on a Done photo (below) and is kept per picture for the page's life — a
+  // click then opens the Lightbox at once, or waits for that same read (one request per picture, never two in flight)
+  const asks = useRef<ExtractedAsks>(new Map());
+  // RD1q: the picture the panel shows now (set below, once the detail exists) — a read that answers after the panel moved on
+  // opens nothing; the photo being read (synchronously: a second click on it waits for the same read)
+  const shownId = useRef<string | null>(null);
+  const lookingNow = useRef<string | null>(null);
+  const seeExtracted = async (raw: WardrobeItem) => {
+    if (lookingNow.current === raw.id) return;
+    lookingNow.current = raw.id;
+    setLooking(raw.id);
+    try {
+      const outfits = await askExtracted(asks.current, raw.id, linksKeyOf(raw));
+      if (shownId.current !== raw.id) return; // the panel shows another photo now (or closed)
+      if (outfits.length) setExtracted({ raw, outfits });
+      else toast({ title: LIB_COPY.noExtracted, detail: LIB_COPY.noExtractedDetail });
+    } catch (e) {
+      if (shownId.current === raw.id) toast({ title: LIB_COPY.extractedFailed, detail: errText(e) });
+    } finally {
+      if (lookingNow.current === raw.id) {
+        lookingNow.current = null;
+        setLooking(null);
+      }
+    }
+  };
+  // ── RD1j: the Studio hand-offs (lib/studio/libraryHandoff.ts) — the extraction template read once a Raw / Done photo of hers
+  // opens (kept for the page's life; a failure is read again on the click), then a click opens the Studio, ready ──
+  const tplAsk = useRef<Promise<OutfitTemplate> | null>(null);
+  // RD1q: the template's name for the hover tip — undefined = still looking (or to read again), null = none found
+  const [tplName, setTplName] = useState<string | null | undefined>(undefined);
+  const askTemplate = () => {
+    if (!tplAsk.current) {
+      const ask = fetchOutfitTemplate();
+      tplAsk.current = ask;
+      ask.then((t) => setTplName(t.template?.name ?? null)).catch(() => {
+        if (tplAsk.current === ask) tplAsk.current = null;
+      });
+    }
+    return tplAsk.current;
+  };
+  // RD1q: one hand-off at a time — a double click (or a click while the template is read) does not open the Studio twice
+  const [going, setGoing] = useState<string | null>(null);
+  const goingNow = useRef(false);
+  const toStudio = async (it: WardrobeItem, her: { id: string } | null, extract: boolean) => {
+    if (goingNow.current) return;
+    goingNow.current = true;
+    setGoing(it.id);
+    try {
+      let t: OutfitTemplate = { template: null, model: null };
+      if (extract) {
+        t = await askTemplate().catch(() => t);
+        if (!t.template) toast({ title: HANDOFF_WORDS.noTemplate, detail: HANDOFF_WORDS.noTemplateDetail });
+      }
+      router.push(libraryStudioHref({ url: it.url, label: libraryLabel(it), characterId: her?.id ?? null, templateId: t.template?.id ?? null, model: t.model }));
+    } finally {
+      // the page is leaving; should it stay (a navigation that did not happen), the buttons come back
+      window.setTimeout(() => {
+        goingNow.current = false;
+        setGoing(null);
+      }, 4000);
+    }
+  };
+  // RD1q: the raw is not among the pictures read → the Lightbox from what the server answered (never a dead button)
+  const seeRaw = (it: WardrobeItem, raw: ExtractedOutfit, her: { id: string }) => {
+    const rawItem: WardrobeItem = lib.data?.items.find((x) => x.id === raw.id) ?? {
+      id: raw.id,
+      user_id: it.user_id,
+      kind: "outfit",
+      folder: "",
+      url: raw.url,
+      name: null,
+      width: null,
+      height: null,
+      sort: 0,
+      created_at: it.created_at,
+      characters: [raw.character],
+      paths: { [raw.character]: raw.path },
+    };
+    const path = it.paths?.[her.id] ?? "clean";
+    setExtracted({ raw: rawItem, outfits: [{ id: it.id, url: it.url, character: her.id, path }] });
+  };
   // ── a picture's detail (LibraryDetail.tsx — the Character page's Library section draws the same) ──
-  const detail = useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses });
+  const detail = useLibraryDetail({
+    lib,
+    phone,
+    open: firstOpen,
+    menu: firstMenu,
+    uses: givenUses,
+    extracted: { onSee: (it) => void seeExtracted(it), busy: looking },
+    studio: { extract: (it, her) => void toStudio(it, her, true), use: (it, her) => void toStudio(it, her, false), seeRaw, template: tplName, busy: going },
+  });
+  useEffect(() => {
+    shownId.current = detail.openId;
+  });
+  // RD1d: `&open=<id>` (the Lightbox's Open in Library) — that picture's detail opens, the Lightbox closes, the parameter
+  // leaves the URL (in render: React's "adjust state when a prop changes" pattern; the URL rewrite in an effect)
+  const openParam = readOpenParam(new URLSearchParams(qs));
+  const [openSeen, setOpenSeen] = useState<string | null>(null);
+  if (openParam !== openSeen) {
+    setOpenSeen(openParam);
+    if (openParam) {
+      setExtracted(null);
+      detail.openById(openParam);
+    }
+  }
+  useEffect(() => {
+    if (openParam) window.history.replaceState(null, "", `${pathname}${librarySearch(url) ? `?${librarySearch(url)}` : ""}`);
+  }, [openParam, pathname, url]);
   const closeDetail = detail.close;
   const body = useLibraryBody({
     lib,
@@ -110,9 +250,76 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   });
   const { data, items, folder, selecting, browse } = body;
   const { searchField, grid, fileInput, treeNav, folderButtons, subButtons, subLine, phoneNewField } = body.parts;
-  useHideTabBar(phone && selecting);
+  // RD1k: Library › All outfits (AllOutfits.tsx) — its own grid, tabs, filters, selection and Assign to
+  const allView = isAllOutfitsFolder(folder);
+  const ao = useAllOutfits({ lib, phone, active: allView, openId: detail.openId, onOpen: detail.open });
+  useHideTabBar(phone && (selecting || (allView && ao.selecting)));
 
   const openItem = detail.openId ? (items.find((x) => x.id === detail.openId) ?? null) : null;
+  // RD1q: the detail opened from All outfits — the picture's status there and the models holding it (its status actions)
+  const aoEntry = allView && openItem ? (ao.entries.find((e) => e.item.id === openItem.id) ?? null) : null;
+  const aoContext = useMemo<AllOutfitsContext | null>(
+    () =>
+      aoEntry
+        ? { status: aoEntry.status, holders: aoEntry.models.map((m) => lib.roster.find((c) => c.id.toLowerCase() === m.toLowerCase())).filter((c): c is LibCharacter => !!c) }
+        : null,
+    [aoEntry, lib.roster],
+  );
+  // RD1g: the detail open on a picture of hers in Raw › Done → its extracted outfits read now (a failure stays quiet here;
+  // the click reads again and says it)
+  const ahead = openItem && body.charFolder && offersExtracted(openItem, body.charFolder) ? openItem : null;
+  const aheadId = ahead?.id ?? null;
+  const aheadKey = ahead ? linksKeyOf(ahead) : "";
+  // RD1h: once they answer, the display variants the Lightbox will show (the raw and each outfit, thumb.ts displayUrl) are
+  // fetched too, so "See extracted outfit" opens on cached pictures, not on a cold Cloudflare transform
+  const aheadUrl = ahead?.url ?? null;
+  // RD1i: what that read answered, for the detail's raw / outfit pair (its id and links: a stale answer is not shown;
+  // a failed read → nothing found — the raw alone, as before)
+  const [found, setFound] = useState<{ id: string; key: string; outfits: readonly ExtractedOutfit[] } | null>(null);
+  useEffect(() => {
+    if (!aheadId) return;
+    let live = true;
+    askExtracted(asks.current, aheadId, aheadKey)
+      .then((outfits) => {
+        if (live) setFound({ id: aheadId, key: aheadKey, outfits });
+        if (outfits.length && aheadUrl) preloadDisplay([aheadUrl, ...outfits.map((o) => o.url)]);
+      })
+      .catch(() => {
+        if (live) setFound({ id: aheadId, key: aheadKey, outfits: [] });
+      });
+    return () => {
+      live = false;
+    };
+  }, [aheadId, aheadKey, aheadUrl]);
+  // RD1j: the detail open on a photo of hers in Raw or Done → the extraction template read now (the hover tip names it)
+  const extractable = !!(openItem && body.charFolder && doneActionOf(openItem, body.charFolder)) || aoContext?.status === "raw" || aoContext?.status === "done";
+  useEffect(() => {
+    if (extractable) void askTemplate()?.catch(() => {});
+  }, [extractable]);
+  // RD1j: the detail open on a Clean photo of hers → the raw it was extracted from read now (RD1g's way, kept per picture)
+  const rawAsks = useRef<ExtractedAsks>(new Map());
+  const cleanAhead = openItem && body.charFolder && isCleanPhoto(openItem, body.charFolder) ? openItem : null;
+  const cleanId = cleanAhead?.id ?? null;
+  const cleanKey = cleanAhead ? linksKeyOf(cleanAhead) : "";
+  const [madeFrom, setMadeFrom] = useState<{ id: string; key: string; raws: readonly ExtractedOutfit[] } | null>(null);
+  useEffect(() => {
+    if (!cleanId) return;
+    let live = true;
+    askExtracted(rawAsks.current, cleanId, cleanKey, fetchRawOfOutfit)
+      .then((raws) => {
+        if (live) setMadeFrom({ id: cleanId, key: cleanKey, raws });
+        if (raws.length) preloadDisplay(raws.map((r) => r.url));
+      })
+      .catch(() => {
+        if (live) setMadeFrom({ id: cleanId, key: cleanKey, raws: [] });
+      });
+    return () => {
+      live = false;
+    };
+  }, [cleanId, cleanKey]);
+  const rawsOf = (it: WardrobeItem): readonly ExtractedOutfit[] | undefined => (madeFrom && madeFrom.id === it.id && madeFrom.key === linksKeyOf(it) ? madeFrom.raws : undefined);
+  /** RD1i: the open Done photo's outfits — undefined while the read runs */
+  const foundOf = (it: WardrobeItem): readonly ExtractedOutfit[] | undefined => (found && found.id === it.id && found.key === linksKeyOf(it) ? found.outfits : undefined);
 
   // ── the whole page is a drop zone for files (a drag that carries "Files"; a dragged tile never does) ──
   const [dropping, setDropping] = useState(!!forceDropping);
@@ -164,17 +371,21 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     </div>
   ) : null;
 
+  const extractedBox = extracted ? <ExtractedOutfits raw={extracted.raw} outfits={extracted.outfits} roster={lib.roster} onClose={() => setExtracted(null)} /> : null;
+
   // ── the detail's body (the panel's and the phone sheet's): LibraryDetail.tsx ──
-  const detailBody = (it: WardrobeItem) => detail.render(body, it);
+  const detailBody = (it: WardrobeItem) => detail.render(body, it, foundOf(it), rawsOf(it), aoContext);
 
   if (phone) {
     return (
       <div className={cls("libp-root phone", selecting && "sel")} data-testid="library-page" data-select={selecting ? "on" : undefined}>
         <div className="tr-sub libp-psub">{folderButtons()}</div>
         <div className="tr-scroll libp-scroll">
-          {subButtons("libp-psub2")}
-          <div className="lib-searchrow">{searchField}</div>
-          {selecting ? (
+          {!allView && subButtons("libp-psub2")}
+          {!allView && <div className="lib-searchrow">{searchField}</div>}
+          {allView ? (
+            <div className="lib-sub libp-psubl">{ao.heading}</div>
+          ) : selecting ? (
             <LibPhoneSummary body={body} />
           ) : (
             <div className="lib-sub libp-psubl">
@@ -186,16 +397,19 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
             </div>
           )}
           {phoneNewField}
-          {grid}
+          {allView ? ao.grid : grid}
         </div>
         {selecting && <LibPhoneBar body={body} />}
+        {allView && ao.phoneBar}
+        {allView && ao.dialog}
         {openItem && (
-          <Sheet title={displayNameOf(openItem)} closeLabel={LIB_COPY.close} onClose={closeDetail} tall>
+          <Sheet title={detailTitleOf(openItem)} closeLabel={LIB_COPY.close} onClose={closeDetail} tall>
             {detailBody(openItem)}
           </Sheet>
         )}
         {fileInput}
         {dropOverlay}
+        {extractedBox}
       </div>
     );
   }
@@ -221,17 +435,18 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
           </nav>
           <span className="tr-meta">{data ? LIB_COPY.meta(items.length) : ""}</span>
           <span className="sp" />
-          {searchField}
+          {!allView && searchField}
           <button type="button" className="lib-btn" onClick={browse}>
             {Ic.upload()}
             {LIB_COPY.upload}
           </button>
-          {selecting && <LibSetBar body={body} />}
+          {selecting && !allView && <LibSetBar body={body} />}
         </div>
-        <div className="tr-h2 libp-h2">{subLine(null)}</div>
+        <div className="tr-h2 libp-h2">{allView ? ao.heading : subLine(null)}</div>
       </div>
       {treeNav("libp-tree")}
-      <div className="tr-scroll libp-scroll">{grid}</div>
+      <div className="tr-scroll libp-scroll">{allView ? ao.grid : grid}</div>
+      {allView && ao.dialog}
       {openItem && (
         <DetailPanel className="libp-detail" it={openItem} onClose={closeDetail}>
           {detailBody(openItem)}
@@ -239,6 +454,10 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
       )}
       {fileInput}
       {dropOverlay}
+      {extractedBox}
+      {/* RD1: the detail's Mark as done / Move back to Raw (RD1d: See extracted outfit, the Lightbox's Open in Library) explain
+          themselves on hover (ui/HoverTips) */}
+      <HoverTips />
     </div>
   );
 }

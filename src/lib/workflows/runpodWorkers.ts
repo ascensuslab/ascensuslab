@@ -20,6 +20,8 @@ import { isOwnStorageUrl } from "@/lib/media";
 import { estSwapUsd } from "@/lib/pricing";
 import { MAX_SWAP_PROMPT_CHARS } from "@/lib/swapStart";
 import { SWAP_DEFAULTS, SWAP_LIMITS, SWAP_NO_FACE, SwapGraphError, buildSwapGraph, swapBatchRefusal } from "@/lib/swapGraph";
+import { KREA2_DEFAULTS, Krea2GraphError, buildKrea2Graph, estKrea2Usd } from "@/lib/krea2/graph";
+import { checkKrea2Loras } from "@/lib/krea2/loras";
 import { MAX_SWAP_EXTRAS } from "@/lib/swapSlots";
 import type { NodeInput, NodeOutput, SettledRow } from "@/lib/workflows/types";
 import workersJson from "./runpod.json";
@@ -97,7 +99,7 @@ export function swapOutputsOf(row: Pick<SettledRow, "params" | "image_urls">): {
   const swap = isObj(p.swap) ? p.swap : {};
   const urls = Array.isArray(row.image_urls) ? row.image_urls.filter((u): u is string => typeof u === "string" && !!u) : [];
   const outs = Array.isArray(p.swapOutputs) ? p.swapOutputs.filter(isObj) : [];
-  let graded = outs.filter((o) => o.prefix === "output" && typeof o.url === "string").map((o) => o.url as string);
+  let graded = outs.filter((o) => (o.prefix === "output" || o.prefix === "final") && typeof o.url === "string").map((o) => o.url as string);
   let raw = outs.filter((o) => o.prefix === "raw" && typeof o.url === "string").map((o) => o.url as string);
   if (!graded.length && !raw.length) {
     const batch = Math.max(1, Math.trunc(num(swap.batch) ?? 1));
@@ -221,8 +223,91 @@ const qwen21: RunpodBuilder = {
   },
 };
 
+const krea2Builder: RunpodBuilder = {
+  build(v) {
+    if (typeof v.prompt !== "string" || !v.prompt.trim()) return refuse("The prompt is empty.");
+    const prompt = v.prompt.trim();
+    if (prompt.length > MAX_SWAP_PROMPT_CHARS) {
+      return refuse(`The prompt is ${prompt.length.toLocaleString("en-US")} characters; Krea 2 takes at most 20,000 characters.`);
+    }
+    if (!isOwnStorageUrl(v.photo)) return refuse("The input photo is not in our storage.");
+    const photoUrl = v.photo as string;
+    const rawLoras = given(v.loras) ? v.loras : [];
+    const lorasCheck = checkKrea2Loras(rawLoras);
+    if (!lorasCheck.ok) return refuse(lorasCheck.error);
+    const seedRandom = !given(v.seed);
+    const seed = seedRandom ? randomInt(1, 2 ** 31 - 1) : (v.seed as number);
+    const denoise = given(v.denoise) ? (v.denoise as number) : KREA2_DEFAULTS.denoise;
+    const steps = given(v.steps) ? (v.steps as number) : KREA2_DEFAULTS.steps;
+    const cfg = given(v.cfg) ? (v.cfg as number) : KREA2_DEFAULTS.cfg;
+    const megapixels = given(v.megapixels) ? (v.megapixels as number) : KREA2_DEFAULTS.megapixels;
+    const negativePrompt = typeof v.negativePrompt === "string" && v.negativePrompt.trim() ? v.negativePrompt.trim() : undefined;
+
+    let workflow: Obj;
+    try {
+      workflow = buildKrea2Graph({
+        photoUrl,
+        prompt,
+        negativePrompt,
+        loras: lorasCheck.loras,
+        seed,
+        grainSeed: seed,
+        denoise,
+        steps,
+        cfg,
+        megapixels,
+      });
+    } catch (e) {
+      if (e instanceof Krea2GraphError) return refuse(`${e.message.charAt(0).toUpperCase()}${e.message.slice(1)}.`);
+      throw e;
+    }
+
+    return {
+      ok: true,
+      built: {
+        workflow,
+        prompt,
+        seed,
+        usd: estKrea2Usd(steps),
+        params: (meta) => ({
+          // params.swap keeps RunPod webhook, /api/swap/status progress polling, and reconcile working identically
+          swap: {
+            canvasUrl: photoUrl,
+            seed,
+            ...(seedRandom ? { seedRandom: true } : {}),
+            batch: 1,
+            steps,
+            denoise,
+            cfg,
+            megapixels,
+            loras: lorasCheck.loras,
+            ...(meta.characterName ? { characterName: meta.characterName } : {}),
+          },
+          krea2: {
+            photoUrl,
+            seed,
+            steps,
+            denoise,
+            cfg,
+            megapixels,
+            loras: lorasCheck.loras,
+          },
+          ...(meta.promptMeta !== undefined && meta.promptMeta !== null ? { promptMeta: meta.promptMeta } : {}),
+        }),
+      },
+    };
+  },
+  estimate(v) {
+    return estKrea2Usd(num(v.steps) ?? KREA2_DEFAULTS.steps);
+  },
+  outputs(row) {
+    const o = swapOutputsOf(row);
+    return { graded: o.graded, raw: o.raw, image: o.graded[0] ?? null, seed: o.seed };
+  },
+};
+
 /** builder key → the code (runpod.json's `builder`) */
-export const RUNPOD_BUILDERS: Readonly<Record<string, RunpodBuilder>> = Object.freeze({ "qwen21-bfs": qwen21 });
+export const RUNPOD_BUILDERS: Readonly<Record<string, RunpodBuilder>> = Object.freeze({ "qwen21-bfs": qwen21, krea2: krea2Builder });
 
 /** runpod.json, typed */
 export const RUNPOD_WORKERS: Readonly<Record<string, RunpodWorker>> = Object.freeze(workersJson as unknown as Record<string, RunpodWorker>);

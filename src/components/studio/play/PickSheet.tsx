@@ -11,6 +11,7 @@ import { characterPictureGroups } from "@/lib/blueprints/model";
 import { REF_VIDEO_MAX_S, kindOfUrl, type StudioPic } from "@/lib/studio/play";
 import { createClient } from "@/lib/supabase/client";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import VideoStill from "@/components/ui/VideoStill";
 import { posterUrlOf } from "@/lib/poster";
 import type { TrendingItem, TrendingListAnswer } from "@/lib/trending/types";
 import { LIBRARY_REFERENCES, WARDROBE_KINDS, fetchWardrobe, type WardrobeItem } from "@/lib/wardrobe";
@@ -58,9 +59,12 @@ const VIDEO_RE = /\.(mp4|mov|webm|m4v)(?:[?#]|$)/i;
 
 function Thumb({ url, kind }: { url: string; kind: "image" | "video" }) {
   return kind === "video" ? (
-    <video src={`${url}#t=0.1`} poster={posterUrlOf(url) ?? undefined} muted playsInline preload="metadata" tabIndex={-1} />
+    <span style={{ position: "relative", display: "block", width: "100%", height: "100%" }}>
+      <VideoStill src={url} thumbWidth={400} hoverPlay={false} />
+    </span>
   ) : (
-    <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" />
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
   );
 }
 
@@ -166,7 +170,7 @@ function ReelGrid({ reels, onOpen, empty }: { reels: ReelItem[] | null; onOpen: 
     <div className="st-reels">
       {reels.map((r) => (
         <button key={r.id} type="button" className="st-reel" onClick={() => onOpen(r)} title={`@${r.handle}`}>
-          {r.poster ? <img src={r.poster} alt="" loading="lazy" /> : null}
+          {r.poster ? <img src={thumbUrl(r.poster, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" /> : null}
           {r.seconds ? <span className="d">{Math.round(r.seconds)} s</span> : null}
           <span className="h">@{r.handle}</span>
         </button>

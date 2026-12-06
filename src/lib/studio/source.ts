@@ -40,6 +40,9 @@ export type TrendingDrop = {
   seconds: number | null;
   /** a carousel's number of slides (the tag "Slide 1 of 7"); null = a reel, or not known */
   slides: number | null;
+  /** SV2b: a saved picture's OWN stored file (saved_items.file — already on our storage): brought over as it is, never
+   *  copied by position; absent = the slide is copied from the post, as before */
+  file?: { url: string; kind: "image" | "video"; poster: string | null };
 };
 /** an item of a source: a picture or video already on our storage (her photos, templates, your tries, uploads), or a
  *  Trending / Saved reel or slide */

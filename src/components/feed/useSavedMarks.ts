@@ -14,6 +14,9 @@
 // SV2 (2026-12-03, the owner: the Studio's session tiles should show the same Saved tag): `useSavedFiles` — the same
 //   marks for outputs known by their files (the Studio's tries); every reader re-reads after a save anywhere on the page
 //   (useSaved.onOutputsChanged), so a tag shows right after Save, no reload.
+// SV3b (2026-12-05, docs/changes/2026-12-05-sv3-saved-minor-fixes.md): the tree these names come from is read FRESH on
+//   mount (useSavedTree({ fresh: true }) — de-duplicated by freshSavedTree), as the Saved page's; `savedFolderOf` = the
+//   folder an edit of a saved output is filed in (LE1's rule, the Feed's lightbox).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -124,29 +127,31 @@ async function readRowsOfFiles(urls: readonly string[]): Promise<Map<string, str
 export function useSavedFiles(urls: readonly string[]): (files: readonly string[]) => readonly string[] {
   const [rowOf, setRowOf] = useState<ReadonlyMap<string, string>>(() => new Map());
   const known = useRef(rowOf);
+  const checked = useRef<Set<string>>(new Set());
   useLayoutEffect(() => {
     known.current = rowOf;
   }, [rowOf]);
   const want = useMemo(() => [...new Set(urls.filter((u) => /^https?:\/\//.test(u)))].sort().join("\n"), [urls]);
-  const look = useCallback((files: readonly string[]) => {
-    const todo = files.filter((u) => !known.current.has(u));
+  const look = useCallback((files: readonly string[], force = false) => {
+    const todo = files.filter((u) => !known.current.has(u) && (force || !checked.current.has(u)));
     if (!todo.length) return;
+    for (const u of todo) checked.current.add(u);
     readRowsOfFiles(todo)
       .then((got) => {
         if (got.size) setRowOf((m) => new Map([...m, ...got]));
       })
       .catch(() => {
-        // a failed read: those tiles wear no tag
+        for (const u of todo) checked.current.delete(u);
       });
   }, []);
   useEffect(() => {
     if (want) look(want.split("\n"));
   }, [want, look]);
   // a save of a file whose row was not found yet (a try that just finished): look for it again
-  useEffect(() => onOutputsChanged(() => want && look(want.split("\n"))), [want, look]);
+  useEffect(() => onOutputsChanged(() => want && look(want.split("\n"), true)), [want, look]);
   const rows = useMemo(() => [...new Set(rowOf.values())], [rowOf]);
   const { marks } = useSavedMarks(rows);
-  const tree = useSavedTree();
+  const tree = useSavedTree({ fresh: true });
   const savedIn = useMemo(() => savedInOf(marks, tree.folders), [marks, tree.folders]);
   return useCallback(
     (files: readonly string[]) => {
@@ -177,6 +182,14 @@ export function savedInOf(marks: SavedMarks, folders: readonly SavedFolderNode[]
     if (paths.length) out.set(row, paths);
   }
   return out;
+}
+
+/** SV3b (B8): the folder an edit of `row` is filed in (LE1: "the edit is saved in the SAME folder" as the original) —
+ *  the first of its folders in the saved tag's order (by path); null = the original sits in no folder (nothing filed) */
+export function savedFolderOf(row: string, marks: SavedMarks, folders: readonly SavedFolderNode[] | null, fresh: ReadonlyMap<string, string> = new Map()): { folderId: string; path: string } | null {
+  const byId = pathsById(folders ?? []);
+  const named = (marks.get(row) ?? []).map((id) => ({ folderId: id, path: byId.get(id) ?? fresh.get(id) ?? "" })).filter((f) => !!f.path);
+  return named.sort((a, b) => a.path.localeCompare(b.path, "en", { sensitivity: "base" }))[0] ?? null;
 }
 
 /** the tile's saved tag — the first path (+N more); the tooltip names every path (`again`: the tag opens the picker) */

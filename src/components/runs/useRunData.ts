@@ -269,25 +269,37 @@ export async function latestRuns(opts: { status?: string; limit?: number } = {})
   return asSummaries(a.runs);
 }
 
-/** the dock: how many runs are in flight + the latest run (a click opens it); re-read every 20 s while visible */
+/** the dock: how many runs are in flight + the latest run (a click opens it); 20 s while live, 60 s when idle */
 export function useRunsInFlight(): { inFlight: number; latestId: string | null } {
   const [state, setState] = useState<{ inFlight: number; latestId: string | null }>({ inFlight: 0, latestId: null });
   useEffect(() => {
     let on = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const read = async () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      let inFlight = 0;
       try {
-        const [live, last] = await Promise.all([latestRuns({ status: "running,queued", limit: 100 }), latestRuns({ limit: 1 })]);
-        if (on) setState({ inFlight: live.length, latestId: last[0]?.id ?? null });
+        const live = await latestRuns({ status: "running,queued", limit: 100 });
+        inFlight = live.length;
+        const latestId = live[0]?.id ?? (await latestRuns({ limit: 1 }))[0]?.id ?? null;
+        if (on) setState({ inFlight, latestId });
       } catch {
         // the tables may not exist yet on a fresh database — the dock just shows no badge
       }
+      if (on) {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => void read(), inFlight > 0 ? 20_000 : 60_000);
+      }
     };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void read();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     void read();
-    const t = setInterval(read, 20_000);
     return () => {
       on = false;
-      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisible);
+      if (timer) clearTimeout(timer);
     };
   }, []);
   return state;

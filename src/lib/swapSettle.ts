@@ -24,6 +24,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isOwnStorageUrl } from "@/lib/media";
 import { R2_PUBLIC } from "@/lib/r2";
+import { warmSettledThumbs } from "@/lib/faststart";
 import {
   cancelJob,
   fetchStatus,
@@ -60,6 +61,7 @@ const HEAD_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537
 /** The save nodes of the graph (src/lib/swap/qwen21_bfs.json, by filename_prefix), as the worker
  *  reports them in `outputs` — used when a row is completed from R2 (no worker answer to read). */
 export const SWAP_SAVE_NODES = { output: "683", raw: "461" } as const;
+export const KREA2_SAVE_NODES = { final: "31", raw: "13" } as const;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -94,6 +96,7 @@ async function complete(admin: SupabaseClient, row: SwapSettleRow, source: SwapS
     .eq("id", row.id)
     .in("status", ["pending", "processing"]);
   if (error) throw new Error(`swap settle update: ${error.message}`);
+  warmSettledThumbs(images);
   return "completed";
 }
 
@@ -124,17 +127,21 @@ export type SwapHead = { url: string; status: number; bytes: number; type: strin
 /** The files a swap row's worker writes, on OUR storage: graded output_0…n−1, raw raw_0…n−1 —
  *  only under the row's own folder (…/swaps/<row id>); null when the row has no such folder or
  *  no batch. */
-export function swapR2Files(row: Pick<SwapSettleRow, "id" | "r2_prefix" | "params">): { graded: string[]; raw: string[] } | null {
+export function swapR2Files(row: Pick<SwapSettleRow, "id" | "r2_prefix" | "params">): { graded: string[]; raw: string[]; krea2?: boolean } | null {
   const prefix = row.r2_prefix ?? "";
   const swap = isObj(row.params) && isObj(row.params.swap) ? row.params.swap : {};
+  const isKrea2 = isObj(row.params) && isObj(row.params.krea2);
   const batch = swap.batch;
-  if (!prefix.endsWith(`/swaps/${row.id}`) || prefix.includes("..") || prefix.startsWith("/")) return null;
+  const okFolder = isKrea2
+    ? (prefix.endsWith(`/krea2/${row.id}`) || prefix.endsWith(`/${row.id}`))
+    : (prefix.endsWith(`/swaps/${row.id}`) || prefix.endsWith(`/${row.id}`));
+  if (!okFolder || prefix.includes("..") || prefix.startsWith("/")) return null;
   if (typeof batch !== "number" || !Number.isInteger(batch) || batch < 1 || batch > 16) return null;
   const base = `${R2_PUBLIC()}/${prefix}`;
   const at = (name: string) => Array.from({ length: batch }, (_, k) => `${base}/${name}_${k}.png`);
-  const graded = at("output");
+  const graded = at(isKrea2 ? "final" : "output");
   const raw = at("raw");
-  return [...graded, ...raw].every((u) => isOwnStorageUrl(u)) ? { graded, raw } : null;
+  return [...graded, ...raw].every((u) => isOwnStorageUrl(u)) ? { graded, raw, ...(isKrea2 ? { krea2: true } : {}) } : null;
 }
 
 async function headFile(url: string): Promise<SwapHead> {
@@ -156,12 +163,15 @@ async function headFile(url: string): Promise<SwapHead> {
 /** PURE: the HEAD answers → what a rescue stores, or null (a graded file is missing). Every graded
  *  file is required; the raw ones only all together (graded and raw stay paired), else none. The
  *  worker's order: graded 0…n−1, then raw 0…n−1. */
-export function swapR2Plan(graded: SwapHead[], raw: SwapHead[]): { images: string[]; outputs: SwapOutput[] } | null {
+export function swapR2Plan(graded: SwapHead[], raw: SwapHead[], krea2 = false): { images: string[]; outputs: SwapOutput[] } | null {
   if (!graded.length || !graded.every((h) => h.ok)) return null;
   const withRaw = raw.length === graded.length && raw.every((h) => h.ok);
+  const gradedNode = krea2 ? KREA2_SAVE_NODES.final : SWAP_SAVE_NODES.output;
+  const gradedPrefix = krea2 ? "final" : "output";
+  const rawNode = krea2 ? KREA2_SAVE_NODES.raw : SWAP_SAVE_NODES.raw;
   const outputs: SwapOutput[] = [
-    ...graded.map((h) => ({ node: SWAP_SAVE_NODES.output, prefix: "output", url: h.url })),
-    ...(withRaw ? raw.map((h) => ({ node: SWAP_SAVE_NODES.raw, prefix: "raw", url: h.url })) : []),
+    ...graded.map((h) => ({ node: gradedNode, prefix: gradedPrefix, url: h.url })),
+    ...(withRaw ? raw.map((h) => ({ node: rawNode, prefix: "raw", url: h.url })) : []),
   ];
   return { images: outputs.map((o) => o.url), outputs };
 }
@@ -173,7 +183,7 @@ export async function checkSwapR2(row: Pick<SwapSettleRow, "id" | "r2_prefix" | 
   if (!files) return { plan: null, heads: [] };
   const heads = await Promise.all([...files.graded, ...files.raw].map(headFile));
   const n = files.graded.length;
-  return { plan: swapR2Plan(heads.slice(0, n), heads.slice(n)), heads };
+  return { plan: swapR2Plan(heads.slice(0, n), heads.slice(n), !!files.krea2), heads };
 }
 
 /** Settle from R2: the worker's files are all on our storage → the "completed" write (as done,
@@ -197,15 +207,29 @@ async function rescueFromR2(
 }
 
 /** The key to ask RunPod about a row's job on: the key it was SUBMITTED on (params.providerKey.id) while that key still
- *  exists — another account cannot see the job; else the user's active RunPod key; else null (the row stays in flight). */
-export async function settleRunpodKey(admin: SupabaseClient, row: Pick<SwapSettleRow, "user_id" | "params">): Promise<string | null> {
+ *  exists — another account cannot see the job; else the user's active RunPod key; else null (the row stays in flight).
+ *  When `keyCache` is passed (status poll / reconcile sweeps), keys are looked up and decrypted once per (user, keyId). */
+export async function settleRunpodKey(
+  admin: SupabaseClient,
+  row: Pick<SwapSettleRow, "user_id" | "params">,
+  keyCache?: Map<string, Promise<string | null>>,
+): Promise<string | null> {
   const snap = paramsOf(row as SwapSettleRow).providerKey;
   const id = isObj(snap) && snap.provider === "runpod" && typeof snap.id === "string" ? snap.id : null;
-  if (id) {
-    const own = await getProviderKeyById(admin, row.user_id, "runpod", id);
-    if (own) return own;
+  const cacheKey = `${row.user_id}\0${id ?? ""}`;
+  if (keyCache) {
+    const hit = keyCache.get(cacheKey);
+    if (hit) return hit;
   }
-  return (await getActiveProviderKey(admin, row.user_id, "runpod"))?.key ?? null;
+  const load = (async () => {
+    if (id) {
+      const own = await getProviderKeyById(admin, row.user_id, "runpod", id);
+      if (own) return own;
+    }
+    return (await getActiveProviderKey(admin, row.user_id, "runpod"))?.key ?? null;
+  })();
+  if (keyCache) keyCache.set(cacheKey, load);
+  return load;
 }
 
 /** Settle one swap row (see the header). `payload` = what the webhook carries (RunPod's /status
@@ -216,7 +240,7 @@ async function settleSwapRow(
   admin: SupabaseClient,
   row: SwapSettleRow,
   payload: unknown | undefined,
-  opts: { source: SwapSettleSource },
+  opts: { source: SwapSettleSource; keyCache?: Map<string, Promise<string | null>> },
 ): Promise<SwapSettleResult> {
   const { source } = opts;
   if (row.status === "completed" || row.status === "failed") return row.status;
@@ -240,7 +264,7 @@ async function settleSwapRow(
   if (payload !== undefined) {
     st = mapRunPodStatus(payload);
   } else {
-    key = await settleRunpodKey(admin, row);
+    key = await settleRunpodKey(admin, row, opts.keyCache);
     if (!key) return "inflight"; // no key to ask with: a re-saved key resumes it, the webhook settles it meanwhile
     try {
       st = await fetchStatus(key, ref);
@@ -277,7 +301,7 @@ async function settleSwapRow(
         if (rescued) return rescued;
       }
       if (age > TIMEOUT_MS) {
-        key ??= await settleRunpodKey(admin, row);
+        key ??= await settleRunpodKey(admin, row, opts.keyCache);
         const cancelled = key ? await cancelJob(key, ref) : false;
         return fail(
           admin,
@@ -302,7 +326,12 @@ async function settleSwapRow(
 }
 
 /** settleSwapRow + the workflow hook (docs/WORKFLOWS.md): a workflow step's row settled HERE → its step, its run. */
-export async function settleSwapGeneration(admin: SupabaseClient, row: SwapSettleRow, payload: unknown | undefined, opts: { source: SwapSettleSource }): Promise<SwapSettleResult> {
+export async function settleSwapGeneration(
+  admin: SupabaseClient,
+  row: SwapSettleRow,
+  payload: unknown | undefined,
+  opts: { source: SwapSettleSource; keyCache?: Map<string, Promise<string | null>> },
+): Promise<SwapSettleResult> {
   const out = await settleSwapRow(admin, row, payload, opts);
   if (out === "inflight" || row.status === out || !readWorkflowParams(row.params)) return out;
   await import("@/lib/workflows/settleHook").then((h) => h.afterSettle(admin, row, out, { kind: "swap", source: opts.source })).catch((e) => console.error(`swap settle ${row.id}: workflow hook:`, e));

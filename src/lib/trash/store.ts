@@ -8,8 +8,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { posterUrlOf } from "@/lib/poster";
 import { TrashMissingError, dbTrash, listTrash, restoreRows } from "@/lib/saved/trash";
-import { feedEntryId, generationOfEntry, type TrashEntry, type TrashKind } from "@/lib/trash/model";
+import { feedEntryId, generationOfEntry, rowsLeft, type TrashEntry, type TrashKind } from "@/lib/trash/model";
 import { noteTrash, receiptOpen } from "@/lib/trash/receipt";
+import { dropOutfitIndex } from "@/lib/wardrobePairsCache";
+
+/** RD1p (the audit): the kinds whose delete or restore changes the Library's outfit data (a Studio copy or a raw gone or
+ *  back, a model gone or back) — the account's cached outfit index (wardrobePairsCache.ts) is dropped after it. An
+ *  unlink's own row (library_links) never drops it: links never change the pairs (the unlinked list is read fresh). */
+const OUTFIT_KINDS: ReadonlySet<TrashKind> = new Set<TrashKind>(["library_picture", "character"]);
 
 /** the tables a kind deletes from (the rpc takes only these) */
 export const TRASH_TABLE: Record<TrashKind, string> = {
@@ -51,6 +57,7 @@ export async function trashDelete<T = Record<string, unknown>>(
     throw Object.assign(new Error(`trash delete: ${error.message || error.code}`), { code: error.code });
   }
   const rows = (Array.isArray(data) ? data : []) as T[];
+  if (rows.length && OUTFIT_KINDS.has(kind)) dropOutfitIndex(userId);
   if (rows.length && receiptOpen()) noteTrash(await trashRowOf(admin, userId, kind, rows[0]));
   return rows;
 }
@@ -105,6 +112,7 @@ export async function keepInTrash(
     payload: { v: 1, tables: [{ t: TRASH_TABLE[kind], rows }], nulls: [] },
   }).select("id");
   if (!error) {
+    if (OUTFIT_KINDS.has(kind)) dropOutfitIndex(userId);
     noteTrash((data as { id: string }[] | null)?.[0]?.id);
     return true;
   }
@@ -153,13 +161,15 @@ export async function listTrashPage(admin: SupabaseClient, userId: string): Prom
   return { entries, ready: !own.error };
 }
 
-/** put these back (page ids: trash_items ids, `g:<generation>` for the Feed's) → how many came back, how many could not (a
- *  clash the database could not settle), and the ids not found (not the account's, or already restored). */
-export async function restoreTrash(admin: SupabaseClient, userId: string, ids: readonly string[]): Promise<{ restored: number; skipped: number; missing: string[]; kinds: TrashKind[] }> {
+/** put these back (page ids: trash_items ids, `g:<generation>` for the Feed's) → how many came back, how many could not,
+ *  how many rows stay in the Trash for a later restore (`left`, TR1b: what could not come back — its parent not there yet —
+ *  is kept, never lost; 0 = every Trash row is gone), and the ids not found (not the account's, or already restored). */
+export async function restoreTrash(admin: SupabaseClient, userId: string, ids: readonly string[]): Promise<{ restored: number; skipped: number; left: number; missing: string[]; kinds: TrashKind[] }> {
   const gens = ids.map(generationOfEntry).filter((x): x is string => !!x);
   const own = ids.filter((x) => !generationOfEntry(x));
   let restored = 0;
   let skipped = 0;
+  let left = 0;
   const missing: string[] = [];
   const kinds = new Set<TrashKind>();
   if (gens.length) {
@@ -177,14 +187,17 @@ export async function restoreTrash(admin: SupabaseClient, userId: string, ids: r
       }
       throw new Error(`trash restore: ${error.message || error.code}`);
     }
-    const a = data as { restored: number; skipped: number; kind: TrashKind } | null;
+    const a = data as { restored: number; skipped: number; kind: TrashKind; left?: unknown } | null;
     if (!a) {
       missing.push(id);
       continue;
     }
     restored += a.restored;
     skipped += a.skipped;
+    // RD1p: a picture, a character or links back → the account's outfit index read again (wardrobePairsCache.ts)
+    if (OUTFIT_KINDS.has(a.kind)) dropOutfitIndex(userId);
+    left += rowsLeft(a.left);
     kinds.add(a.kind);
   }
-  return { restored, skipped, missing, kinds: [...kinds] };
+  return { restored, skipped, left, missing, kinds: [...kinds] };
 }

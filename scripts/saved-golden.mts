@@ -513,7 +513,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const rows = [...p1.matchAll(/data-folder="([^"]*)"/g)].map((m) => m[1]);
   check("(k) the pane: All saved, the folders, then Trash LAST", rows, ["", "a", "trash"]);
   const trow = p1.slice(p1.indexOf('data-folder="trash"') - 200);
-  check("(k) the Trash row: the name, the count, no ⋯ menu, no chevron button", [trow.includes(">Trash<"), trow.includes('<span class="k">3</span>'), trow.includes("data-folder-menu"), trow.includes('<button type="button" class="svd-cv"')], [true, true, false, false]);
+  check("(k) the Trash row: the name, the count, no ⋯ menu, no chevron button", [trow.includes(">Trash<"), trow.includes(`<span class="k" title="${TM.TRASH_COPY.countTip(3)}">3</span>`) /* SV4: its hover says the unit */, trow.includes("data-folder-menu"), trow.includes('<button type="button" class="svd-cv"')], [true, true, false, false]);
   const p2 = pane(true, 0);
   check("(k) Trash open: its row lit, All saved not; no count at 0", [/class="lib-frow svd-trow on" aria-current="true"/.test(p2), /class="lib-frow on"/.test(p2), p2.slice(p2.indexOf('data-folder="trash"')).includes('class="k"')], [true, false, false]);
 }
@@ -571,12 +571,12 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const GONE_CHAR = "55555555-5555-4555-8555-555555555555";
 
   // the words
-  check("(l) the words: the meta (both kinds → 'saved'; one alone → that one), the count line, the Outputs heading, the set bar's toast, the row's tip", [
+  check("(l) the words: the meta (an output in it → 'saved' — SV3b B7: the tree counts saves; reels alone → reels), the count line, the Outputs heading, the set bar's toast, the row's tip", [
     M.SAVED_COPY.meta(12, 3), M.SAVED_COPY.meta(3, 2, 2), M.SAVED_COPY.meta(0, 1, 2), M.SAVED_COPY.meta(0, 1, 1),
     M.SAVED_COPY.countLine(2, 1), M.SAVED_COPY.countLine(0, 3), M.SAVED_COPY.countLine(1, 0), M.SAVED_COPY.countLine(0, 0),
     M.SAVED_COPY.outputsHead, M.SAVED_COPY.typeOutputs, M.SAVED_COPY.savedN(2, "Anna / best"), M.SAVED_COPY.saveToTipOutput,
   ], [
-    "12 reels in 3 folders", "5 saved in 2 folders", "2 outputs in 1 folder", "1 output in 1 folder",
+    "12 reels in 3 folders", "5 saved in 2 folders", "2 saved in 1 folder", "1 saved in 1 folder",
     "2 reels · 1 output", "3 outputs", "1 reel", "0 reels",
     "Outputs", "Outputs", "Saved 2 to Anna / best", "Save this output into one of your folders — a pointer, nothing is copied",
   ]);
@@ -731,10 +731,12 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const COLS = "id, provider_job_id, status, prompt, mode, model, params, image_urls, error, created_at, completed_at, character_id";
   // PI1 repin: the probe first (once per instance), the read asks media_index, the reels' upsert names phase-bq's 4-column key
   // with media_index -1 (the whole post); the outputs' upsert as before
+  // SV2a repin: the file column's probe after the pictures' (once per instance), the reads ask `file` too
   check("(l) the queries: saves per kind (one read each), the upserts per kind (each its own unique key; an output's item_id null), ownRows (the Feed's columns + trashed_at, not archived; lean)", shape, [
     `saved_items: select("media_index").limit(0)`,
-    `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index").eq("user_id", "${U}").in("folder_id", ["f1"]).in("item_id", ["${R1}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
-    `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index").eq("user_id", "${U}").in("folder_id", ["f1"]).in("generation_id", ["${O(1)}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+    `saved_items: select("file").limit(0)`,
+    `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index, file").eq("user_id", "${U}").in("folder_id", ["f1"]).in("item_id", ["${R1}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+    `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index, file").eq("user_id", "${U}").in("folder_id", ["f1"]).in("generation_id", ["${O(1)}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
     `saved_items: upsert([{"user_id":"${U}","folder_id":"f1","item_id":"${R1}","media_index":-1,"character_id":null,"note":null}], {"onConflict":"user_id,folder_id,item_id,media_index","ignoreDuplicates":true}).select("id")`,
     `saved_items: upsert([{"user_id":"${U}","folder_id":"f1","item_id":null,"generation_id":"${O(1)}","character_id":"${ELENA}","note":null}], {"onConflict":"user_id,folder_id,generation_id","ignoreDuplicates":true}).select("id")`,
     `generations: select("${COLS}, trashed_at").eq("user_id", "${U}").is("archived_at", null).in("id", ["${O(1)}"])`,
@@ -764,11 +766,12 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /^<button type="button" class="dl ol svd-save" title="Save this output into one of your folders — a pointer, nothing is copied" data-save-to="true">/.test(row), />Save to…<\/button>$/.test(row),
   ], [true, true]);
   const next = src("src/components/feed/FeedNext.tsx");
-  check("(l) the Feed: Save to… between Download and Move to Trash (desktop + phone); the picker with the set's finished rows; Select mode stays on; the lightbox gets saved (target output)", [
-    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<SetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(r\) => setSaveAt\(r\)\} \/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash>/.test(next),
-    /<PhoneSetDownloadButton [^\n]*\/>\s*<PhoneSetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(\) => setSaveAt\(null\)\} \/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
+  // CT5 repin (2026-12-05): Save to… leads the Feed's verbs; Move to Trash stays last (desktop + phone)
+  check("(l) the Feed: Save to… first of the verbs, Move to Trash last (desktop + phone); the picker with the set's finished rows; Select mode stays on; the lightbox gets saved (target output)", [
+    /<SetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(r\) => setSaveAt\(r\)\} \/>\s*\{ctTool\(false\)\}[\s\S]{0,200}<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash[^\n]*>/.test(next),
+    /<PhoneSetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(\) => setSaveAt\(null\)\} \/>\s*\{ctTool\(true\)\}[\s\S]{0,260}<PhoneSetDownloadButton [^\n]*\/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
     /mode=\{\{ kind: "save", ids: \[\], characterId: null, outputs: saveRows\.rows \}\}/.test(next), /const onSetSaved = [\s\S]{0,120}setSaveAt\(undefined\);[\s\S]{0,400}SAVED_COPY\.savedN\(set\.n, d\.folder\.path\)/.test(next),
-    /onSetSaved[\s\S]{0,700}setSel\(/.test(next.slice(next.indexOf("const onSetSaved"), next.indexOf("const move = async"))), /<Lightbox items=\{walk\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbSaved\} \/>/.test(next), /target: "output"/.test(next),
+    /onSetSaved[\s\S]{0,700}setSel\(/.test(next.slice(next.indexOf("const onSetSaved"), next.indexOf("const move = async"))), /<Lightbox items=\{walk\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbSaved\}( actions=\{ct\.connected \? ctLbAction : undefined\})? \/>/.test(next), /target: "output"/.test(next),
   ], [true, true, true, true, false, true, true]);
   check("(l) Made with: the lightbox gets saved (target output)", /<Lightbox items=\{walk\} openKey=\{openKey\} onOpen=\{setOpenKey\} saved=\{SAVED\} \/>/.test(src("src/components/characters/MadeWith.tsx")), true);
   // the picker / the rows' look (saved.css) loads on every page that now shows Save to… (the walk caught it unstyled)
@@ -778,7 +781,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const page = src("src/components/saved/SavedPage.tsx");
   check("(l) the Saved page: the Outputs block (the heading, FeedGrid with a finished output pickable and the paint), its own lightbox (the feed variant, target output), one Select mode, Download in two runs (reels first)", [
     /<div className="svd-outs" data-saved-outputs>\s*<div className="fd-head svd-outh">/.test(page), /canPick=\{selectableItem\}\s*onPaint=\{onOutPaint\}/.test(page),
-    /<Lightbox items=\{outLb\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbOutSaved\} \/>/.test(page), /target: "output",/.test(page),
+    /<Lightbox items=\{outLb\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbOutSaved\}(?: actions=\{[^}]*\})? \/>/.test(page), /target: "output",/.test(page),
     /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);\s*if \(outSet\.rows\.length\) await dlOut\.download\(outSet\.rows\);/.test(page), /useDownloadSet\("rows"\)/.test(page),
     page.indexOf("<TrendingReels") < page.indexOf('<div className="svd-outs"'), /\{ key: "output", label: SAVED_COPY\.typeOutputs \}/.test(page),
   ], [true, true, true, true, true, true, true, true]);
@@ -825,8 +828,10 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     "This picture", "Whole post", "Picture", "3 of 7 in the post", "Saved pictures are being set up — the migration is not applied yet",
   ]);
 
-  // over the memory (phase-bq applied)
+  // over the memory (phase-bq applied; SV2a: the file column NOT — this block is the pointers by position, as before; the
+  // file's own cases are (s))
   const db = new MemSaved();
+  db.fileCol = false;
   db.characters.set(ELENA, U);
   db.store.set(P, memItem(P, { type: "carousel", author_handle: "@lena.moves", created_at: "2026-10-04T10:00:00.000Z", media: [img(0), img(1, { kind: "video", url: `https://storage.realstagram.ai/trending/instagram/${P}/1.mp4`, duration_seconds: 7, content_type: "video/mp4" }), img(2), img(3)] }));
   db.store.set(R, memItem(R, { author_handle: "@maya.daily", media: [{ ...memItem(R).media[0], duration_seconds: 12 }] }));
@@ -923,9 +928,11 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     const db2 = S.dbSaved(admin);
     const got = await db2.saves(U, { folderIds: ["f1"], itemIds: [P] });
     await db2.insertSaves(U, [{ folder_id: "f1", item_id: P, media_index: 1, character_id: null, note: null }, { folder_id: "f1", item_id: R, character_id: null, note: null }]);
+    // SV2a repin: + the file column's probe, the read asks `file` (this client answers both probes → both there)
     check("(m) the column there: ONE probe, the read asks media_index (the row's answered as is), the reels' upsert on (user, folder, item, media_index) with each row's index (-1 = the whole post)", [shape(log), got.map((x) => x.media_index), await db2.picturesReady()], [[
       `saved_items: select("media_index").limit(0)`,
-      `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index").eq("user_id", "${U}").in("folder_id", ["f1"]).in("item_id", ["${P}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+      `saved_items: select("file").limit(0)`,
+      `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index, file").eq("user_id", "${U}").in("folder_id", ["f1"]).in("item_id", ["${P}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
       `saved_items: upsert([{"user_id":"${U}","folder_id":"f1","item_id":"${P}","media_index":1,"character_id":null,"note":null},{"user_id":"${U}","folder_id":"f1","item_id":"${R}","media_index":-1,"character_id":null,"note":null}], {"onConflict":"user_id,folder_id,item_id,media_index","ignoreDuplicates":true}).select("id")`,
     ], [2], true]);
   }
@@ -956,7 +963,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     try {
       const { admin: a2, log: l2 } = recorder(() => ({}));
       await S.dbSaved(a2).saves(U, { folderIds: ["f1"] });
-      check("(m) … a minute on, the probe is asked again (phase-bq applied since → the read asks media_index)", [shape(l2)[0], shape(l2)[1]?.includes(`created_at, media_index")`)], [`saved_items: select("media_index").limit(0)`, true]);
+      // SV2a repin: the file column's probe comes next (never asked while the pictures were not there), then the read
+      check("(m) … a minute on, the probe is asked again (phase-bq applied since → the read asks media_index)", [shape(l2)[0], shape(l2)[1], shape(l2)[2]?.includes(`created_at, media_index, file")`)], [`saved_items: select("media_index").limit(0)`, `saved_items: select("file").limit(0)`, true]);
     } finally {
       Date.now = realNow;
     }
@@ -990,11 +998,11 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   // SR3 repin (Studio round 11, 2026-10-31): the set's Copy sheet (the reels only) is retired — the Studio panel takes the
   // set's shape (setShapeOf: a reel → Wan 3.0, a whole post → Carousel, a picture → Image; Saved's outputs counted, left out)
   check("(m) the Saved page: one row per ENTRY (item.id = the entry's id), savedPick for the set / the hold / the paint / Select all, the set's shape (SR3) → Open in Character swap (BK1; it was Blueprints, BP9), a picture's tile = media[slide] + its corner, the lightbox items per entry, the keys through entryOfLbKey / lbKeyOfEntry", [
-    /type EntryRow = ReelRow & \{ post: string; slide: number \| null \};/.test(page), /item: id === r\.item\.id \? r\.item : \{ \.\.\.r\.item, id \}, post: r\.item\.id, slide: e\.slide/.test(page),
+    /type EntryRow = ReelRow & \{ post: string; slide: number \| null; file: SavedEntryFile \| null \};/.test(page) /* SV2b repin: + the picture's own file */, /item: id === r\.item\.id \? r\.item : \{ \.\.\.r\.item, id \}, post: r\.item\.id, slide: e\.slide/.test(page),
     /setBarOf\(selected, [^\n]*, shown, savedPick\)/.test(page), /const shape = setShapeOf\(bar\.rows as EntryRow\[\], outSet\.n\);/.test(page), /onDo=\{openSwap\}/.test(page) && !/<StudioPanel\b/.test(page) /* BK1 repin: Open in Character swap (BP9: not the Studio panel) */,
-    /tileOf\(r, char, chars, \{ phone, slide: r\.slide \}\)/.test(page), /const m = r\.item\.media\[r\.slide \?\? 0\];/.test(page), /pick: savedPick\(r\),/.test(page),
-    /lbItemsOfEntry\(real, r\.slide\)/.test(page), /onOpen=\{\(id\) => setOpenKey\(lbKeyOfEntry\(id\)\)\}/.test(page), /openKey=\{openKey \? entryOfLbKey\(openKey\) : null\}/.test(page),
-    /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);/.test(page), /download\(it\.post\?\.id \?\? entryOfLbKey\(it\.key\), it\.post\?\.index \?\? 0\)/.test(page),
+    /tileOf\(r, char, chars, \{ phone, slide: r\.slide \}\)/.test(page), /const m = entryMedia\(r\);/.test(page) /* SV2b repin: the pinned file first */, /pick: savedPick\(r\),/.test(page),
+    /lbItemsOfEntry\(real, r\.slide, undefined, r\.file\)/.test(page) /* SV2b repin */, /onOpen=\{\(id\) => setOpenKey\(lbKeyOfEntry\(id\)\)\}/.test(page), /openKey=\{openKey \? entryOfLbKey\(openKey\) : null\}/.test(page),
+    /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);/.test(page), /download\(it\.post\?\.id \?\? entryOfLbKey\(it\.key\), it\.post\?\.index \?\? 0, pinnedUrlOfLb\(it\)\)/.test(page) /* SV2b repin */,
   ], Array(13).fill(true));
   check("(m) the lightboxes: Trending's Save to… hands the post + the picture (the switch), remounts per slide; the Saved rows take the item's id (a picture's address)", [
     lb.includes("<SaveToRow key={`sv:${item.key}`} itemId={item.post?.id ?? item.id} picture={item.post ?? null}"), lb.includes("<SavedInRows key={`in:${item.id}`} itemId={item.id} ctx={saved} />"),
@@ -1261,6 +1269,871 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const opens = pages.map((p) => ({ p, ...reach(p) })).filter((r) => r.seen.has(join("src/components/saved/SavePicker.tsx")));
   check("(p) every page that can open the picker loads saved.css (a cold load draws it styled)", opens.filter((r) => ![...r.css].some((c) => c.endsWith("saved/saved.css"))).map((r) => r.p), []);
   check("(p) …and they are the pages expected (the Studio's three, History's three, Feed, Trending, Saved, a character, the old Studio modes)", opens.length >= 11, true);
+}
+
+// ── LE5 (2026-12-05): an edit saved from the lightbox (mode "edit", a new completed row) is a tile of Saved › Outputs —
+//    the grid's tiles = the Feed's model over the saved rows (SavedPage tilesOf: feedItemsOf(mergeRows([], rows))); a
+//    photo edit was left out (no swap, no run, no mp4); a video edit's length is params.edit.duration ──
+{
+  const { feedItemsOf } = await import("@/components/feed/feedItems");
+  const { mergeRows } = await import("@/lib/jobs");
+  const { editRowOf } = await import("@/lib/editedMediaModel");
+  const at = "2026-12-05T10:00:00.000Z";
+  const up = (n: string) => `https://storage.ascensuslab.com/uploads/u1/${n}`;
+  const mk = (id: string, kind: "image" | "video", url: string, extra: Record<string, unknown> = {}) => ({
+    ...editRowOf(
+      { url, kind, name: kind === "image" ? "p.jpg" : "v.mp4", width: 1080, height: 1920, duration: kind === "video" ? 12.24 : null, from: { row: "2f1c0f43-7246-87d8-bca1-99105af13d2a", url: null, item: null }, ...extra },
+      { id, userId: "u1", startedBy: null, characterId: "c1", now: at },
+    ),
+    created_at: at,
+    error: null,
+    provider_job_id: null,
+  });
+  const photo = mk("b7533e10-03b7-4ca3-b28e-0850c0805982", "image", up("1-a.jpg"));
+  const video = mk("f611f540-b949-410d-8dee-6a5d862420a5", "video", up("2-b.mp4"));
+  const tiles = feedItemsOf(mergeRows([], [photo, video] as never), new Map());
+  check("LE5 Saved › Outputs: both edits are tiles (the photo edit too), finished, picture / video", tiles.map((t) => [t.job.dbId, t.status, t.video]).sort(), [
+    ["b7533e10-03b7-4ca3-b28e-0850c0805982", "done", false],
+    ["f611f540-b949-410d-8dee-6a5d862420a5", "done", true],
+  ]);
+  check("LE5 the video edit's length (params.edit.duration) — sort by length, the Details' Length", [M.outputSecondsOf(video as never), M.outputSecondsOf(photo as never)], [12.24, 0]);
+}
+
+// ── (p) SV1 audit (2026-12-05 — docs/changes/2026-12-05-sv1-saved-audit-fixes.md): bulk writes in batches of 200 (the
+//    answers added up, a failing batch stops the rest and says what was done, the tree re-read either way); a write during
+//    a running tree read queues exactly one more read; a fresh look de-duplicated; a home under an unknown top folder;
+//    Move to… takes every save in scope; Select all {n} counts what is not read yet; a pointer's duplicate key is not a
+//    folder-name clash; only a completed generation is saved ──
+{
+  const W = await import("@/components/saved/useSaved");
+  const realFetch = globalThis.fetch;
+  type Req = { method: string; url: string; body: Record<string, unknown> | null };
+  let reqs: Req[] = [];
+  // the route stub: `answer(req, n)` → [status, body] (n = the request's index among the writes)
+  let answer: (r: Req, n: number) => [number, unknown] = () => [200, {}];
+  let treeGate: Promise<void> | null = null;
+  let treeAnswer = { folders: [] as unknown[], reels: 0, outputs: 0, folder_count: 0 };
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    const r: Req = { method: init?.method ?? "GET", url: String(input), body: init?.body ? JSON.parse(String(init.body)) : null };
+    reqs.push(r);
+    if (r.method === "GET" && r.url === "/api/saved/folders") {
+      const snap = treeAnswer;
+      if (treeGate) await treeGate;
+      return new Response(JSON.stringify(snap), { status: 200 });
+    }
+    const [status, body] = answer(r, reqs.filter((x) => x.method !== "GET").length - 1);
+    return new Response(JSON.stringify(body), { status });
+  }) as typeof fetch;
+  const writes = () => reqs.filter((x) => x.method !== "GET");
+  const treeReads = () => reqs.filter((x) => x.method === "GET" && x.url === "/api/saved/folders").length;
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  const ids = (n: number, p = "r") => Array.from({ length: n }, (_, i) => `${p}${i}`);
+  const gens = (n: number) => Array.from({ length: n }, (_, i) => `0b000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+  try {
+    // 1. the batches
+    check("(p) batchesOf: ≤ 200 of each kind per batch, in order, duplicates once; an empty pair = one batch", [
+      W.batchesOf(ids(450)).map((b) => [b.ids.length, b.generationIds.length]), W.batchesOf(ids(250), gens(10)).map((b) => [b.ids.length, b.generationIds.length]),
+      W.batchesOf([...ids(3), ...ids(3)]).map((b) => b.ids), W.batchesOf([]).length, W.BATCH_MAX,
+    ], [[[200, 0], [200, 0], [50, 0]], [[200, 10], [50, 0]], [["r0", "r1", "r2"]], 1, 200]);
+
+    reqs = [];
+    answer = (r) => [200, { removed: (r.body?.ids as string[]).length, trash: [`t${writes().length}`] }];
+    const un = await W.unsaveItems("f1", ids(450));
+    await settle();
+    check("(p) unsaveItems 450 → 3 DELETEs (200 / 200 / 50, one after the other), the answers added up (removed, every Trash row), the tree re-read", [
+      writes().map((x) => [x.method, (x.body?.ids as string[]).length, x.body?.folder_id]), un, treeReads() >= 1,
+    ], [[["DELETE", 200, "f1"], ["DELETE", 200, "f1"], ["DELETE", 50, "f1"]], { removed: 450, trash: ["t1", "t2", "t3"] }, true]);
+
+    reqs = [];
+    answer = (_r, n) => (n === 1 ? [400, { error: "Send { from, to, ids[] }." }] : [200, { moved: 200, already: 0, folder: { id: "f2", path: "B" } }]);
+    let err: unknown = null;
+    try {
+      await W.moveSavedItems("f1", "f2", ids(450));
+    } catch (e) {
+      err = e;
+    }
+    await settle();
+    const be = err as InstanceType<typeof W.SavedBatchError>;
+    check("(p) a batch that fails stops the rest: SavedBatchError (done 200 of 450), the words say what was done and what was not, the third batch never sent, the tree still re-read", [
+      err instanceof W.SavedBatchError, be?.done, be?.total, be?.message, writes().length, treeReads() >= 1,
+    ], [true, 200, 450, "Stopped after 200 of 450: the other 250 were left as they were. Send { from, to, ids[] }.", 2, true]);
+
+    reqs = [];
+    answer = () => [400, { error: "Send { ids }." }];
+    err = null;
+    try {
+      await W.moveToTrash(ids(201));
+    } catch (e) {
+      err = e;
+    }
+    check("(p) … the first of several fails: nothing was changed, said so; one batch alone keeps the route's own words", [(err as Error).message, writes().length], ["None of the 201 were changed. Send { ids }.", 1]);
+    reqs = [];
+    err = null;
+    try {
+      await W.moveToTrash(ids(3));
+    } catch (e) {
+      err = e;
+    }
+    check("(p) … a single batch failing: the route's words as before (no batch wording)", [(err as Error).message, err instanceof W.SavedBatchError], ["Send { ids }.", false]);
+
+    reqs = [];
+    answer = (r) => [200, { moved: ((r.body?.ids as string[] | undefined) ?? []).length + ((r.body?.generation_ids as string[] | undefined) ?? []).length, already: 0, folder: { id: "f2", path: "B" } }];
+    const touched: string[][] = [];
+    const off = W.onOutputsChanged((rows) => touched.push([...rows]));
+    const mv = await W.moveSavedItems("f1", "f2", ids(250), gens(10));
+    off();
+    check("(p) both kinds: batch 1 = 200 reels + 10 outputs, batch 2 = 50 reels (no empty generation_ids); moved summed; the outputs' marks told", [
+      writes().map((x) => [((x.body?.ids as string[]) ?? []).length, x.body && "generation_ids" in x.body ? (x.body.generation_ids as string[]).length : null]), mv.moved, touched.map((t) => t.length),
+    ], [[[200, 10], [50, null]], 260, [10]]);
+
+    reqs = [];
+    answer = (r) => [200, { folder: { id: "f3", path: "C" }, saved: (r.body?.ids as string[]).length - 1, already: 1, missing: [`m${writes().length}`] }];
+    const sv = await W.saveToFolder("f3", ids(401), null);
+    check("(p) saveToFolder 401 → 3 POSTs; saved / already summed, missing joined, the folder kept", [writes().length, sv], [3, { folder: { id: "f3", path: "C" }, saved: 398, already: 3, missing: ["m1", "m2", "m3"] }]);
+
+    // 3. a write while a tree read runs: exactly one more read after it
+    await settle();
+    reqs = [];
+    let open!: () => void;
+    treeGate = new Promise<void>((r) => (open = r));
+    treeAnswer = { folders: [{ id: "old" }], reels: 1, outputs: 0, folder_count: 1 };
+    const first = W.refreshSavedTree();
+    await settle();
+    answer = () => [200, { id: "n", path: "N" }];
+    treeAnswer = { folders: [{ id: "old" }, { id: "new" }], reels: 1, outputs: 0, folder_count: 2 };
+    await W.createSavedFolder("N", null);
+    await W.renameSavedFolder("n", "M");
+    const readsWhileOpen = treeReads();
+    treeGate = null;
+    open();
+    await first;
+    await W.refreshSavedTree();
+    await settle();
+    let seen: unknown = null;
+    {
+      // a reader's view of the module state (the hook's own snapshot through a subscriber-free read)
+      const { renderToStaticMarkup } = await import("react-dom/server");
+      const { createElement: h } = await import("react");
+      const Probe = () => {
+        const t = W.useSavedTree();
+        seen = t.folderCount;
+        return null;
+      };
+      renderToStaticMarkup(h(Probe));
+    }
+    check("(p) two writes while a tree read runs → that read, then exactly ONE more (started after it), whose answer is the state", [readsWhileOpen, treeReads(), seen], [1, 2, 2]);
+
+    // 2. a fresh look: de-duplicated (a read just ended → none), a home under an unknown top folder
+    reqs = [];
+    await W.freshSavedTree();
+    check("(p) freshSavedTree right after a read: no second read (de-duplicated)", treeReads(), 0);
+    const tree = [{ name: "Anna", id: "a" }] as unknown as import("@/lib/saved/model").SavedFolderNode[];
+    check("(p) homeUnknown: her top folder missing → true; there (case / spaces aside) → false; tree not read → false", [
+      W.homeUnknown("Elena/Generations", tree), W.homeUnknown(" anna /Generations", tree), W.homeUnknown("Elena/Generations", null), W.homeUnknown("", tree),
+    ], [true, false, false, false]);
+    reqs = [];
+    answer = () => [200, { rows: ["x"], missing: 0, home: "Zed/Generations" }];
+    treeAnswer = { folders: [{ id: "z", name: "Zed" }], reels: 0, outputs: 0, folder_count: 1 };
+    const fo = await W.findSavedOutputs(["https://x/1.mp4"]);
+    check("(p) findSavedOutputs: a home under a folder the tree doesn't know → the tree read before the answer", [fo.home, treeReads()], ["Zed/Generations", 1]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
+  // 6. Move to… takes every save in scope
+  const saves = new Map<string, { folder_id: string }[]>([["e1", [{ folder_id: "A" }, { folder_id: "B" }]], ["e2", [{ folder_id: "A" }]]]);
+  const outs = new Map<string, { folder_id: string }[]>([["o1", [{ folder_id: "B" }, { folder_id: "B" }]]]);
+  check("(p) moveGroupsOf: an item saved in A and B leaves both (not only the newest); one group per folder; an item with no save here = skipped", V.moveGroupsOf(["e1", "e2", "gone"], ["o1", "o9"], (id) => saves.get(id), (r) => outs.get(r)), {
+    groups: [{ from: "A", ids: ["e1", "e2"], outputs: [] }, { from: "B", ids: ["e1"], outputs: ["o1"] }],
+    skipped: { ids: ["gone"], outputs: ["o9"] },
+  });
+  // 8. Select all {n}
+  check("(p) selectAllMissingOf: pages missing, no filter → the unread entries + outputs; a filter (the rest is read first) or all in → 0", [
+    V.selectAllMissingOf({ filtering: false, entryTotal: 300, entriesLoaded: 60, outputTotal: 40, outputsLoaded: 40 }), V.selectAllMissingOf({ filtering: true, entryTotal: 300, entriesLoaded: 60, outputTotal: 40, outputsLoaded: 10 }), V.selectAllMissingOf(null),
+  ], [240, 0, 0]);
+  {
+    const { readFileSync } = await import("node:fs");
+    const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+    const rows = readFileSync("src/components/saved/SaveRows.tsx", "utf8");
+    const tree = readFileSync("src/components/saved/SavedTree.tsx", "utf8");
+    const trending = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+    const drop = page.slice(page.indexOf("const onDrop = async"), page.indexOf("// ── the tiles and the lightbox ──"));
+    check("(p) the wiring: the page and the picker read the tree fresh; the page re-reads on outputs changed; the drop clears the set and moves every save; Remove has a busy guard and re-reads in finally; the lightbox's Move to… takes every save; Delete has a busy guard; Select all counts the unread; Trending adds a folder on a new save", [
+      page.includes("useSavedTree({ fresh: true })"), readFileSync("src/components/saved/SavePicker.tsx", "utf8").includes("useSavedTree({ fresh: true })"),
+      page.includes("onOutputsChanged(() => reload())"), drop.includes("setOutSel(NO_ROWS)") && drop.includes("movesOf(ids)") && !drop.includes("saves[0]?.folder_id"),
+      /if \(removing\.current\) return;[\s\S]*finally \{\s*removing\.current = false;\s*reload\(\);/.test(page), rows.includes("ctx.groupsOf?.(itemId) ??"), page.includes("groupsOf: (id) => groupsOf([id])"),
+      /if \(busy\) return;\s*setBusy\(true\);/.test(tree), page.includes("const more: SetMore = { ...outMore, allN: outMore.allN + notLoaded };") && page.includes("allN={bar.allN + more.allN}"), trending.includes("n[id] = added ? was + 1 : Math.max(1, was);"),
+    ], [true, true, true, true, true, true, true, true, true, true]);
+  }
+
+  // 10. a pointer's duplicate key is a pointer's words
+  {
+    const dup = { code: "23505", message: "duplicate key value violates unique constraint" };
+    const admin = {
+      from() {
+        const q: Record<string, unknown> = {};
+        for (const k of ["select", "eq", "in", "is", "not", "order", "range", "limit", "upsert", "delete", "update", "insert", "single"]) q[k] = () => q;
+        (q as { then: unknown }).then = (res: (v: unknown) => void) => res({ data: null, error: dup });
+        return q;
+      },
+    } as unknown as import("@supabase/supabase-js").SupabaseClient;
+    S.resetSavedPicturesProbe();
+    const db = S.dbSaved(admin);
+    const words = async (p: Promise<unknown>) => {
+      try {
+        await p;
+        return null;
+      } catch (e) {
+        return [e instanceof S.SavedRefusal ? e.status : -1, (e as Error).message];
+      }
+    };
+    check("(p) 23505 on a pointer's move / delete → the pointer's words (409), never 'There is already a folder…'; a folder write keeps its name clash", [
+      await words(db.moveSaves(U, ["s1"], "f2")), await words(db.deleteSaves(U, ["s1"])), await words(db.updateFolder(U, "f1", { name: "Anna" })),
+    ], [[409, S.POINTER_CLASH], [409, S.POINTER_CLASH], [409, M.SAVED_ERR.clash("Anna")]]);
+    S.resetSavedPicturesProbe();
+  }
+
+  // 11. only a completed generation is saved
+  {
+    const { MemTrash } = await import("./saved-memdb");
+    const mem = new MemSaved();
+    const tr = new MemTrash(mem);
+    const Q = (n: number) => `0c000000-0000-4000-8000-00000000000${n}`;
+    tr.add(U, Q(1));
+    tr.add(U, Q(2), { status: "processing" });
+    tr.add(U, Q(3), { status: "failed" });
+    tr.add(U, Q(4), { status: "pending" });
+    const f = await S.createFolder(mem, U, "Done only", null);
+    const a = await S.saveOutputs(mem, U, f.id, [Q(1), Q(2), Q(3), Q(4)]);
+    check("(p) saveOutputs: a running / failed / pending generation is `missing` (the answer's shape kept), the completed one saved", [a.saved, a.already, a.missing, mem.saveRows.filter((x) => x.folder_id === f.id).map((x) => x.generation_id)], [1, 0, [Q(2), Q(3), Q(4)], [Q(1)]]);
+  }
+}
+
+// ── (s) SV2a (2026-12-05 — Daniel: "store the file itself"; docs/changes/2026-12-05-sv2-saved-picture-file.md): a saved
+//    picture keeps its own stored file (saved_items.file) — the pure helpers, the pin over the memory (reordered /
+//    shortened post, re-save, move, own storage only, no column), the queries (the probe, the read, the write), the copier
+//    over an own-storage picture (passes through — no download) ──
+{
+  const { readFileSync } = await import("node:fs");
+  const { storageBase } = await import("@/lib/brand");
+  const OWN = storageBase();
+  const P = "profile:instagram:POSTS2";
+  const pic = (n: number, o: Partial<import("@/lib/trending/types").TrendingMedia> = {}) => ({ kind: "image" as const, url: `https://cdn.agency.example/p/${n}.jpg?sig=SECRET${n}`, poster_url: null, width: 1080, height: 1350, duration_seconds: null, bytes: null, content_type: "image/jpeg", ...o });
+  const mine = (path: string) => `${OWN}/${path}`;
+
+  // the pure helpers
+  check("(s) savedFileOf: own storage only — a foreign url → null; a foreign poster dropped; key / content_type / src kept; junk → null", [
+    M.savedFileOf({ url: mine("uploads/u/trending/P/1-ab.jpg"), poster_url: "https://evil.example/x.jpg", key: "uploads/u/trending/P/1-ab.jpg", content_type: "image/jpeg", src: "https://cdn.agency.example/p/1.jpg" }),
+    M.savedFileOf({ url: "https://evil.example/x.jpg" }), M.savedFileOf({ url: `${OWN}/../x.jpg` }), M.savedFileOf(null), M.savedFileOf("x"), M.savedFileOf([mine("a.jpg")]),
+    M.savedFileOf({ url: mine("v.mp4"), poster_url: mine("v.mp4.poster.jpg") }),
+  ], [
+    { url: mine("uploads/u/trending/P/1-ab.jpg"), key: "uploads/u/trending/P/1-ab.jpg", content_type: "image/jpeg", src: "https://cdn.agency.example/p/1.jpg" },
+    null, null, null, null, null, { url: mine("v.mp4"), poster_url: mine("v.mp4.poster.jpg") },
+  ]);
+  check("(s) the kind: the stored type's family, else the extension's, else a picture; entryFileOf (null poster when none)", [
+    M.savedFileKind({ url: mine("a.bin"), content_type: "video/mp4" }), M.savedFileKind({ url: mine("a.mp4") }), M.savedFileKind({ url: mine("a.jpg") }), M.savedFileKind({ url: mine("a") }),
+    M.entryFileOf({ url: mine("a.mp4"), poster_url: mine("a.mp4.poster.jpg") }), M.entryFileOf({ url: mine("a.webp") }), M.entryFileOf({ url: "https://evil.example/a.jpg" }),
+  ], ["video", "video", "image", "image", { url: mine("a.mp4"), poster_url: mine("a.mp4.poster.jpg"), kind: "video" }, { url: mine("a.webp"), poster_url: null, kind: "image" }, null]);
+  const post = memItem(P, { type: "carousel", media: [pic(0), pic(1), pic(2, { kind: "video", url: mine("trending/instagram/P/2.mp4"), poster_url: mine("trending/instagram/P/2.mp4.poster.jpg"), content_type: "video/mp4" })] });
+  check("(s) entryMedia: the pinned file first (the list's shape or the column's); else media[slide] (a whole post media[0]); a lost picture with no file → null; a foreign file ignored", [
+    M.entryMedia({ item: post, slide: 1, file: { url: mine("pin.jpg"), poster_url: null, kind: "image" } }),
+    M.entryMedia({ item: post, slide: 1, file: { url: mine("pin.mp4"), content_type: "video/mp4" } }),
+    M.entryMedia({ item: post, slide: 2 }), M.entryMedia({ item: post, slide: null }), M.entryMedia({ item: post, slide: 7 }),
+    M.entryMedia({ item: post, slide: 0, file: { url: "https://evil.example/x.jpg", poster_url: null, kind: "image" } }),
+  ], [
+    { url: mine("pin.jpg"), poster_url: null, kind: "image" }, { url: mine("pin.mp4"), poster_url: null, kind: "video" },
+    { url: mine("trending/instagram/P/2.mp4"), poster_url: mine("trending/instagram/P/2.mp4.poster.jpg"), kind: "video" }, { url: pic(0).url, poster_url: null, kind: "image" }, null,
+    { url: pic(0).url, poster_url: null, kind: "image" },
+  ]);
+  const seg = (x: string) => x.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) || "x";
+  const k1 = S.savedPictureKey(seg, U, P, 1, "https://cdn.agency.example/p/1.jpg?sig=A", "jpg");
+  check("(s) the pin's key: uploads/{user}/trending/{post}/{n}-{hash}.{ext} — the hash of the source's address without its query (a new signature = the same key; another picture = another key)", [
+    /^uploads\/11111111-1111-4111-8111-111111111111\/trending\/profile_instagram_POSTS2\/1-[0-9a-f]{10}\.jpg$/.test(k1), k1 === S.savedPictureKey(seg, U, P, 1, "https://cdn.agency.example/p/1.jpg?sig=B", "jpg"), k1 === S.savedPictureKey(seg, U, P, 1, "https://cdn.agency.example/p/9.jpg", "jpg"),
+  ], [true, true, false]);
+
+  // over the memory (both columns there)
+  const warns: string[] = [];
+  const realWarn = console.warn;
+  console.warn = (...a: unknown[]) => void warns.push(a.map(String).join(" "));
+  try {
+    const db = new MemSaved();
+    db.store.set(P, memItem(P, { type: "carousel", media: [pic(0), pic(1), pic(2), pic(3)] }));
+    const copies: string[] = [];
+    db.copier = async (_u, item, n) => {
+      copies.push(`${item.id}#${n + 1}`);
+      if (n === 3) throw new Error(`fetch https://cdn.agency.example/p/3.jpg?sig=SECRET3 failed (HTTP 403)`);
+      return { url: mine(`uploads/u/trending/P/${n}-pin.jpg`), key: `uploads/u/trending/P/${n}-pin.jpg`, content_type: "image/jpeg", src: item.media[n].url.split("?")[0] };
+    };
+    const A = await S.createFolder(db, U, "sv2", null);
+    const B = await S.createFolder(db, U, "other", null);
+    const a1 = await S.saveItems(db, U, A.id, [`${P}#2`, `${P}#4`, P]);
+    const pinned = await db.settle();
+    const row = (folder: string, mi: number) => db.saveRows.find((x) => x.folder_id === folder && x.item_id === P && x.media_index === mi);
+    check("(s) a save: each NEW picture pointer is pinned after the answer (the whole post never) — its file on our storage; a failed copy leaves file null and ONE warn line without the query string", [
+      a1.saved, pinned, copies, row(A.id, 1)?.file, row(A.id, 3)?.file ?? null, row(A.id, -1)?.file ?? null, warns.length, warns[0]?.includes("SECRET"), warns[0]?.startsWith(`saved pin ${P}#4: `),
+    ], [3, 1, [`${P}#2`, `${P}#4`], { url: mine("uploads/u/trending/P/1-pin.jpg"), key: "uploads/u/trending/P/1-pin.jpg", content_type: "image/jpeg", src: "https://cdn.agency.example/p/1.jpg" }, null, null, 1, false, true]);
+    const again = await S.saveItems(db, U, A.id, [`${P}#2`]);
+    check("(s) the same picture saved again: already — no second copy, the file kept; a setFile on a pointer that has one changes nothing", [again.already, await db.settle(), copies.length, await db.setFile(U, { id: row(A.id, 1)!.id }, { url: mine("other.jpg") }), row(A.id, 1)?.file?.url], [1, 0, 2, 0, mine("uploads/u/trending/P/1-pin.jpg")]);
+    // the post re-read with its pictures reordered: by position #2 is another picture now — the pinned file stays
+    db.store.set(P, { ...db.store.get(P)!, media: [pic(3), pic(2), pic(9), pic(0)] });
+    const lr = await S.listSaved(db, U, A.id);
+    const e2 = lr.entries.find((e) => e.slide === 1)!;
+    check("(s) the post reordered: the picture entry carries its own file (the list's shape) and entryMedia shows it, not media[1]; the post's media untouched; the whole post as before", [
+      e2.file, M.entryMedia(e2), e2.item.media[1].url === pic(2).url, lr.entries.find((e) => e.slide === null)?.file ?? null,
+    ], [{ url: mine("uploads/u/trending/P/1-pin.jpg"), poster_url: null, kind: "image" }, { url: mine("uploads/u/trending/P/1-pin.jpg"), poster_url: null, kind: "image" }, true, null]);
+    // shortened to one picture: the pinned #2 stays (with its file); #4 had no file → left out as before (pointer kept)
+    db.store.set(P, { ...db.store.get(P)!, media: [pic(0)] });
+    const ls = await S.listSaved(db, U, A.id);
+    check("(s) the post shortened: the pinned picture stays in the list (its file), the unpinned one is left out as before (its pointer kept), the whole post stays", [
+      ls.entries.map((e) => [e.slide, !!e.file]), M.entryMedia(ls.entries.find((e) => e.slide === 1)!)?.url, !!row(A.id, 3), (await S.tree(db, U)).folders.find((f) => f.id === A.id)?.own,
+    ], [[[null, false], [1, true]], mine("uploads/u/trending/P/1-pin.jpg"), true, 3]);
+    db.store.set(P, { ...db.store.get(P)!, media: [pic(0), pic(1), pic(2), pic(3)] });
+    // move: the pointer keeps its file; into a folder that holds the same picture without a file → that one takes it
+    const C = await S.createFolder(db, U, "c", null);
+    const mv = await S.moveItems(db, U, A.id, C.id, [`${P}#2`]);
+    check("(s) move: the picture's pointer goes with its file", [mv.moved, row(C.id, 1)?.file?.url, !!row(A.id, 1)], [1, mine("uploads/u/trending/P/1-pin.jpg"), false]);
+    db.copier = async () => {
+      throw new Error("copy failed");
+    };
+    await S.saveItems(db, U, B.id, [`${P}#2`]);
+    await db.settle();
+    const bBefore = row(B.id, 1)?.file ?? null;
+    const mv2 = await S.moveItems(db, U, C.id, B.id, [`${P}#2`]);
+    check("(s) move into a folder holding the same picture with no file: the old pointer goes (already), the one kept takes its file", [bBefore, mv2.already, row(B.id, 1)?.file?.url, !!row(C.id, 1)], [null, 1, mine("uploads/u/trending/P/1-pin.jpg"), false]);
+    // own storage only
+    db.copier = async () => ({ url: "https://cdn.agency.example/p/2.jpg" });
+    await S.saveItems(db, U, A.id, [`${P}#3`]);
+    const nForeign = await db.settle();
+    check("(s) only our storage: a copy answered elsewhere is not pinned (one warn line); setFile with a foreign url writes nothing", [nForeign, row(A.id, 2)?.file ?? null, warns.at(-1)?.endsWith("the copy is not on our storage — not pinned"), await db.setFile(U, { id: row(A.id, 2)!.id }, { url: "https://evil.example/x.jpg" })], [0, null, true, 0]);
+    // unsave as before (the pointer goes, the file's object stays on R2 — originals are sacred)
+    check("(s) unsave: the pointer only", [(await S.unsave(db, U, B.id, [`${P}#2`])).removed, !!row(B.id, 1)], [1, false]);
+  } finally {
+    console.warn = realWarn;
+  }
+
+  // the column missing: nothing read, written, copied
+  {
+    const db = new MemSaved();
+    db.fileCol = false;
+    db.store.set(P, memItem(P, { type: "carousel", media: [pic(0), pic(1)] }));
+    let copied = 0;
+    db.copier = async () => (copied++, { url: mine("x.jpg") });
+    const F = await S.createFolder(db, U, "nocol", null);
+    await S.saveItems(db, U, F.id, [`${P}#2`]);
+    check("(s) no file column: the save as today — nothing copied, nothing written, the reads carry no `file`", [await db.settle(), copied, "file" in (await db.saves(U))[0], (await S.listSaved(db, U, F.id)).entries.map((e) => "file" in e)], [0, 0, false, [false]]);
+  }
+
+  // the queries (a recording client)
+  type Call = [string, ...unknown[]];
+  const recorder = (answer: (calls: Call[]) => { data?: unknown; error?: unknown }) => {
+    const log: { table: string; calls: Call[] }[] = [];
+    const admin = {
+      from(table: string) {
+        const calls: Call[] = [];
+        log.push({ table, calls });
+        const q: Record<string, unknown> = {};
+        for (const k of ["select", "eq", "in", "is", "not", "order", "range", "limit", "upsert", "delete", "update"]) q[k] = (...a: unknown[]) => (calls.push([k, ...a]), q);
+        (q as { then: unknown }).then = (res: (v: unknown) => void) => res({ data: [], error: null, ...answer(calls) });
+        return q;
+      },
+    } as unknown as import("@supabase/supabase-js").SupabaseClient;
+    return { admin, log };
+  };
+  const shape = (log: { table: string; calls: Call[] }[]) => log.map((x) => `${x.table}: ${x.calls.map(([k, ...a]) => `${k}(${a.map((v) => JSON.stringify(v)).join(", ")})`).join(".")}`);
+  const NOFILE = { code: "42703", message: "column saved_items.file does not exist" };
+  const fileProbe = (calls: Call[]) => calls.length === 2 && calls[0][0] === "select" && calls[0][1] === "file";
+  const ROWF = { id: "s1", folder_id: "f1", item_id: P, generation_id: null, media_index: 1, character_id: null, note: null, sort: 0, created_at: "2026-12-05T09:00:00Z" };
+  {
+    S.resetSavedPicturesProbe();
+    const { admin, log } = recorder((calls) => (fileProbe(calls) ? { error: NOFILE } : calls.some((c) => c[0] === "range") ? { data: [{ ...ROWF }] } : {}));
+    const db2 = S.dbSaved(admin);
+    const got = await db2.saves(U, { folderIds: ["f1"] });
+    let copied = 0;
+    const n = await S.pinPictures(db2, U, [{ folder_id: "f1", item: memItem(P, { type: "carousel", media: [pic(0), pic(1)] }), index: 1 }], async () => (copied++, { url: mine("x.jpg") }));
+    check("(s) the file column missing: its probe, then the read EXACTLY as before (media_index, no file); the pin copies nothing and writes nothing", [shape(log), "file" in got[0], n, copied], [[
+      `saved_items: select("media_index").limit(0)`,
+      `saved_items: select("file").limit(0)`,
+      `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index").eq("user_id", "${U}").in("folder_id", ["f1"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+    ], false, 0, 0]);
+  }
+  {
+    S.resetSavedPicturesProbe();
+    const pinnedFile = { url: mine("uploads/u/trending/P/1-ab.jpg"), key: "uploads/u/trending/P/1-ab.jpg", content_type: "image/jpeg" };
+    const { admin, log } = recorder((calls) => (calls.some((c) => c[0] === "range") ? { data: [{ ...ROWF, file: { ...pinnedFile, junk: 1 } }, { ...ROWF, id: "s2", file: { url: "https://evil.example/x.jpg" } }] } : calls.some((c) => c[0] === "update") ? { data: [{ id: "s1" }] } : {}));
+    const db2 = S.dbSaved(admin);
+    const got = await db2.saves(U, { folderIds: ["f1"] });
+    const n = await S.pinPictures(db2, U, [{ folder_id: "f1", item: memItem(P, { type: "carousel", media: [pic(0), pic(1)] }), index: 1 }], async () => ({ ...pinnedFile, src: "https://cdn.agency.example/p/1.jpg" }));
+    const set = await db2.setFile(U, { id: "s9" }, { url: mine("y.jpg") });
+    const foreign = await db2.setFile(U, { id: "s9" }, { url: "https://evil.example/y.jpg" });
+    check("(s) the column there: ONE file probe, the read asks `file` (read through savedFileOf — a foreign one → null), the pin's write = update where the pointer (folder, post, picture) has no file; by id the same; a foreign url never written", [shape(log), got.map((x) => x.file), n, set, foreign], [[
+      `saved_items: select("media_index").limit(0)`,
+      `saved_items: select("file").limit(0)`,
+      `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index, file").eq("user_id", "${U}").in("folder_id", ["f1"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+      `saved_items: update({"file":{"url":"${pinnedFile.url}","key":"${pinnedFile.key}","content_type":"image/jpeg","src":"https://cdn.agency.example/p/1.jpg"}}).eq("user_id", "${U}").eq("folder_id", "f1").eq("item_id", "${P}").eq("media_index", 1).is("file", null).select("id")`,
+      `saved_items: update({"file":{"url":"${mine("y.jpg")}"}}).eq("user_id", "${U}").eq("id", "s9").is("file", null).select("id")`,
+    ], [pinnedFile, null], 1, 1, 0]);
+    S.resetSavedPicturesProbe();
+  }
+
+  // the default copier over a picture the store already copied (trending/…): SV2c — no longer passed through; the save's
+  // own copy (a server-side copy in a memory bucket — no fetch: the golden's fetch throws), its poster object copied too
+  {
+    const ownPost = memItem(P, { type: "carousel", media: [pic(0), pic(1, { kind: "video", url: mine("trending/instagram/P/1.mp4"), poster_url: mine("trending/instagram/P/1.mp4.poster.jpg"), content_type: "video/mp4" })] });
+    const objs = new Map<string, { etag: string; type: string }>([["trending/instagram/P/1.mp4", { etag: "e-v1", type: "video/mp4" }], ["trending/instagram/P/1.mp4.poster.jpg", { etag: "e-p1", type: "image/jpeg" }]]);
+    const bucket: import("@/lib/saved/store").SavedBucket = {
+      head: async (k) => (objs.has(k) ? { etag: objs.get(k)!.etag, size: 1, lastModified: 1, contentType: objs.get(k)!.type } : null),
+      copy: async (from, to, o) => (objs.set(to, { etag: objs.get(from)!.etag, type: o.contentType }), { url: mine(to) }),
+    };
+    const f = await S.copySavedPicture(U, ownPost, 1, bucket);
+    check("(s) copySavedPicture (repinned by SV2c): a picture the store already copied (trending/…) gets the save's OWN copy — its key under uploads/{user}/trending/, its type, its poster copied beside it, src = the address copied from", [
+      /^uploads\/11111111-1111-4111-8111-111111111111\/trending\/profile_instagram_POSTS2\/1-[0-9a-f]{10}\.mp4$/.test(f.key ?? ""), f.url === mine(f.key ?? ""), f.poster_url === mine(`${f.key}.poster.jpg`), f.content_type, f.src,
+    ], [true, true, true, "video/mp4", mine("trending/instagram/P/1.mp4")]);
+  }
+
+  // the wiring: the pin after the answer, the migration file
+  const store = readFileSync("src/lib/saved/store.ts", "utf8");
+  const sql = readFileSync("supabase/2026-12-05-saved-picture-file.sql", "utf8");
+  check("(s) the wiring: dbSaved.pin runs after the answer (soon → next/server after()); saveItems pins the new picture pointers only; the migration is idempotent, APPLIED, the one nullable jsonb column", [
+    /soon\(\(\) => pinPictures\(/.test(store), /const pins = fresh\.filter\(\(t\) => t\.index >= 0/.test(store),
+    sql.startsWith("-- FOR DANIEL TO REVIEW AND RUN"), /^-- APPLIED 2026-12-05 /m.test(sql), /alter table public\.saved_items add column if not exists file jsonb;/.test(sql), !/not null/i.test(sql.split("\n").filter((l) => !l.startsWith("--")).join("\n")),
+  ], [true, true, true, true, true, true]);
+}
+
+// ── (t) SV2b (2026-12-05; docs/changes/2026-12-05-sv2-saved-picture-file.md): the screens read a picture's own file —
+//    pinnedOf / pinnedByPicture, the lightbox item, the Studio's drop and its bring-over, the set's zip, the wiring of
+//    SavedPage / SourcePane / the zip route, the backfill script ──
+{
+  const { readFileSync } = await import("node:fs");
+  const { storageBase } = await import("@/lib/brand");
+  const PN = await import("@/lib/saved/pinned");
+  const TM = await import("@/components/trending/trendingModel");
+  const SM = await import("@/components/studio/play/source/trending/model");
+  const BO = await import("@/lib/trending/bringOver");
+  const EE = await import("@/lib/exportEntries");
+  const OWN = storageBase();
+  const mine = (path: string) => `${OWN}/${path}`;
+  const P = "profile:instagram:POSTS3";
+  const pic = (n: number) => ({ kind: "image" as const, url: `https://cdn.agency.example/q/${n}.jpg?sig=S${n}`, poster_url: null, width: 1080, height: 1350, duration_seconds: null, bytes: 100 + n, content_type: "image/jpeg" });
+  const post = memItem(P, { type: "carousel", media: [pic(0), pic(1), pic(2)] });
+  const pinJpg = { url: mine("uploads/u/trending/P/2-aa.jpg"), poster_url: null, kind: "image" as const };
+  const pinMp4 = { url: mine("uploads/u/trending/P/2-bb.mp4"), poster_url: mine("uploads/u/trending/P/2-bb.mp4.poster.jpg"), kind: "video" as const };
+
+  check("(t) pinnedOf: a picture entry's own file (own storage); a whole post, no file, a foreign file → null", [
+    PN.pinnedOf({ slide: 1, file: pinJpg }), PN.pinnedOf({ slide: null, file: pinJpg }), PN.pinnedOf({ slide: 1 }), PN.pinnedOf({ slide: 1, file: null }),
+    PN.pinnedOf({ slide: 1, file: { url: "https://evil.example/x.jpg", poster_url: null, kind: "image" } }), PN.pinnedOf({ slide: 1, file: { url: mine("raw.mp4"), content_type: "video/mp4" } }),
+  ], [pinJpg, null, null, null, null, { url: mine("raw.mp4"), poster_url: null, kind: "video" }]);
+  check("(t) pinnedByPicture: by address (1-based), the newest pointer's file; whole posts, rows without a file, foreign files left out", [
+    ...PN.pinnedByPicture([
+      { item_id: P, media_index: 1, file: { url: mine("old.jpg") }, created_at: "2026-11-01T00:00:00Z" },
+      { item_id: P, media_index: 1, file: { url: mine("new.jpg") }, created_at: "2026-12-01T00:00:00Z" },
+      { item_id: P, media_index: 2, file: null, created_at: "2026-12-01T00:00:00Z" },
+      { item_id: P, media_index: -1, file: { url: mine("whole.jpg") }, created_at: "2026-12-01T00:00:00Z" },
+      { item_id: P, media_index: 0, file: { url: "https://evil.example/x.jpg" }, created_at: "2026-12-01T00:00:00Z" },
+      { item_id: "R", media_index: 0, file: { url: mine("r.mp4"), content_type: "video/mp4" }, created_at: null },
+    ]).entries(),
+  ], [[`${P}#2`, { url: mine("new.jpg"), poster_url: null, kind: "image" }], ["R#1", { url: mine("r.mp4"), poster_url: null, kind: "video" }]]);
+
+  // the lightbox item
+  const [row] = TM.reelRowsOf([post], [], [], []);
+  const plain = TM.lbItemsOfEntry(row, 1);
+  check("(t) the lightbox without a file: exactly as before (a null file = the 3-argument call)", [TM.lbItemsOfEntry(row, 1, undefined, null), TM.lbItemsOfEntry(row, null, undefined, pinJpg)], [plain, TM.lbItemsOfEntry(row, null)]);
+  const [withPin] = TM.lbItemsOfEntry(row, 1, undefined, pinJpg);
+  check("(t) the lightbox with a pinned picture: its file on the stage / thumb / Download, the same key, id, Info and `post` (its picture)", [
+    withPin.url, withPin.thumb, withPin.video, withPin.key, withPin.id, withPin.post, withPin.info, withPin.file, "poster" in withPin,
+  ], [pinJpg.url, pinJpg.url, false, plain[0].key, plain[0].id, { id: P, index: 1, of: 3 }, plain[0].info, { type: "JPG", bytes: 101 }, false]);
+  const short = memItem(P, { type: "carousel", media: [pic(0)] });
+  const [shortRow] = TM.reelRowsOf([short], [], [], []);
+  const [lost] = TM.lbItemsOfEntry(shortRow, 2, undefined, pinMp4);
+  check("(t) … the post shortened (media[2] gone): still the file — a video with its own still, `post.index` the picture saved (not 0), no size borrowed from another picture", [
+    lost.url, lost.video, lost.poster, lost.post, lost.key, lost.file, lost.seconds,
+  ], [pinMp4.url, true, pinMp4.poster_url, { id: P, index: 2, of: 1 }, `pic:${P}#3`, { type: "MP4", bytes: null }, 0]);
+
+  // the Studio's Saved source: the drop
+  const old = (e: { item: typeof post; slide: number | null }) => {
+    const t = SM.dropOfItem(e.item, e.slide ?? 0);
+    return t && e.slide !== null ? { ...t, slides: e.item.media.length } : t;
+  };
+  check("(t) dropOfEntry without a file = the Saved source's old drop (a picture: the post's slide count; a whole post; a lost picture → null)", [
+    SM.dropOfEntry({ item: post, slide: 1 }), SM.dropOfEntry({ item: post, slide: null }), SM.dropOfEntry({ item: short, slide: 2 }), SM.dropOfEntry({ item: post, slide: null, file: pinJpg }),
+  ], [old({ item: post, slide: 1 }), old({ item: post, slide: null }), null, old({ item: post, slide: null })]);
+  check("(t) dropOfEntry with a pinned file: the file (kept when the post lost the picture), its kind, the slide saved, the post's count", [
+    SM.dropOfEntry({ item: short, slide: 2, file: pinMp4 }), SM.dropOfEntry({ item: post, slide: 1, file: pinJpg })?.file,
+  ], [
+    { id: P, slide: 2, kind: "video", handle: "lena.moves", poster: pinMp4.poster_url, seconds: null, slides: 1, file: { url: pinMp4.url, kind: "video", poster: pinMp4.poster_url } },
+    { url: pinJpg.url, kind: "image", poster: null },
+  ]);
+  // the bring-over: a pinned file is brought as it is (no call — the golden's fetch throws); the positional copy is its own entry
+  const dropPin = SM.dropOfEntry({ item: post, slide: 1, file: pinJpg })!;
+  const got = await BO.bringTrending(dropPin);
+  const positional = await BO.bringTrending(SM.dropOfEntry({ item: post, slide: 1 })!).then(() => "no call", (e: unknown) => (e instanceof Error && /the golden tried the network: \/api\/trending\/copy/.test(e.message) ? "the copy call" : String(e)));
+  const foreign = await BO.bringTrending({ ...dropPin, id: "X", file: { url: "https://evil.example/x.jpg", kind: "image", poster: null } }).then(() => "no call", (e: unknown) => (e instanceof Error && /the golden tried the network/.test(e.message) ? "the copy call" : String(e)));
+  check("(t) bringTrending: a pinned picture → its file, no call (origin = the picture saved); the same slide without a file → the positional copy (another cache entry); a foreign `file` never trusted", [got.url, got.kind, got.origin, positional, foreign], [pinJpg.url, "image", { id: P, n: 1 }, "the copy call", "the copy call"]);
+
+  // the set's zip
+  const ownPost = memItem(P, { type: "carousel", media: [{ ...pic(0), url: mine("trending/instagram/P/0.jpg") }, { ...pic(1), url: mine("trending/instagram/P/1.jpg") }] });
+  const items = new Map([[P, ownPost]]);
+  const wants = [{ id: P, output: 2 }, { id: P, output: 3 }, { id: P, output: null }];
+  const before = EE.savedEntries(wants, items);
+  const after = EE.savedEntries(wants, items, new Map([[`${P}#2`, { url: mine("pin2.jpg"), kind: "image" as const }], [`${P}#3`, { url: mine("pin3.mp4"), kind: "video" as const }]]));
+  check("(t) the set's zip (savedEntries): a picture asked alone with its own file → THAT file (even past the post's end); the whole post by position; no map = as before", [
+    after.entries.map((e) => [e.url, e.output, e.kind]), after.skipped, EE.savedEntries(wants, items, new Map()), EE.savedEntries([{ id: P, output: 2 }], items, new Map([[`${P}#2`, { url: "https://evil.example/x.jpg", kind: "image" as const }]])).entries.map((e) => e.url),
+  ], [[[mine("pin2.jpg"), 2, "image"], [mine("pin3.mp4"), 3, "video"], [mine("trending/instagram/P/0.jpg"), 1, "image"], [mine("trending/instagram/P/1.jpg"), 2, "image"]], [], before, [mine("trending/instagram/P/1.jpg")]]);
+
+  // the wiring
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const pane = readFileSync("src/components/studio/play/source/SourcePane.tsx", "utf8");
+  const zip = readFileSync("src/app/api/export/zip/route.ts", "utf8");
+  check("(t) SavedPage: the row carries the file; Select, the tiles, the lightbox and Compare read entryMedia; Download takes the pinned file as is (before any copy call) from the tile and both lightboxes", [
+    /slide: e\.slide, file: e\.file \?\? null \}/.test(page), /if \(slide !== null\) return !!entryMedia\(\{ item: r\.item, slide, file \}\)\?\.url;/.test(page),
+    /const lbItems = shown\.filter\(\(r\) => entryMedia\(r\)\?\.url\)/.test(page), /selected\.has\(r\.item\.id\) && entryMedia\(r\)\?\.url/.test(page),
+    /if \(pinned\) return void \(await downloadUrl\(pinned\)\);\s*const res = await fetch\("\/api\/trending\/copy"/.test(page),
+    /void download\(r\?\.post \?\? id, r\?\.slide \?\? 0, r \? \(pinnedOf\(r\)\?\.url \?\? null\) : null\);/.test(page), (page.match(/pinnedUrlOfLb\(it\)/g) ?? []).length,
+    /r\.item\.media\[r\.slide \?\? 0\]/.test(page),
+  ], [true, true, true, true, true, true, 2, false]);
+  check("(t) the Studio's Saved source: the drop and the still through dropOfEntry / entryMedia (no positional read left); the zip route reads the pinned files behind both probes", [
+    /const one = dropOfEntry\(e\);\s*const m = entryMedia\(e\);/.test(pane), /e\.item\.media\[e\.slide \?\? 0\]/.test(pane),
+    /if \(!\(await savedPicturesReady\(admin\)\) \|\| !\(await savedFileReady\(admin\)\)\) return new Map\(\);/.test(zip), /return savedEntries\(body\.wants, items, await pinnedFiles\(admin, userId, body\.wants\)\);/.test(zip),
+  ], [true, false, true, true]);
+  const bf = readFileSync("scripts/saved-pin-backfill.mts", "utf8");
+  const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { scripts: Record<string, string> };
+  check("(t) the backfill: an npm script; dry-run unless --apply; the column missing → one line, exit 0; pinPictures + copySavedPicture (no second copier); only pointers whose file is null; the honest limit said", [
+    pkg.scripts["saved:pin-backfill"], /const apply = args\.includes\("--apply"\);/.test(bf), /if \(!apply\) \{[\s\S]*?continue;\s*\}/.test(bf),
+    /saved_items\.file is not there yet[^\n]*\);\s*return;/.test(bf), /S\.pinPictures\(counted, userId, pins, copy\)/.test(bf), /S\.copySavedPicture\(u, item, index\)/.test(bf), /copyMany|putObject|PutObjectCommand|\/api\/trending\/copy/.test(bf.split("\n").filter((l) => !l.startsWith("//")).join("\n")),
+    /\.gte\("media_index", 0\)\.is\("file", null\)/.test(bf), /pins the picture that sits at that position TODAY/.test(bf),
+  ], ["tsx scripts/saved-pin-backfill.mts", true, true, true, true, true, false, true, true]);
+}
+
+// ── (u) SV2c (2026-12-05; docs/changes/2026-12-05-sv2-saved-picture-file.md "SV2c"): a pinned picture is the save's OWN
+//    copy — a source under a shared namespace (trends/…, trending/…) is copied (server-side) to the user's pin key named
+//    by its address + ETag, never passed through; the user's own pin passes through; nothing is written under trends/;
+//    the backfill's --repin-shared replaces only shared-namespace files ──
+{
+  const { readFileSync } = await import("node:fs");
+  const { storageBase } = await import("@/lib/brand");
+  const mine = (path: string) => `${storageBase()}/${path}`;
+  const seg = (x: string) => x.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) || "x";
+  const P = "profile:instagram:SC3";
+  const AG = "trends/profiles/instagram_handle/posts/SC_3.jpg";
+  const pic = (url: string, o: Partial<import("@/lib/trending/types").TrendingMedia> = {}) => ({ kind: "image" as const, url, poster_url: null, width: 1080, height: 1350, duration_seconds: null, bytes: null, content_type: "image/jpeg", ...o });
+  // a memory bucket: every HEAD and every write recorded
+  const memBucket = (seed: [string, string][]) => {
+    const objs = new Map<string, { etag: string | null; type: string }>(seed.map(([k, etag]) => [k, { etag, type: k.endsWith(".mp4") ? "video/mp4" : "image/jpeg" }]));
+    const writes: { from: string; to: string; ifMatch: string | null }[] = [];
+    const heads: string[] = [];
+    const bucket: import("@/lib/saved/store").SavedBucket = {
+      head: async (k) => (heads.push(k), objs.has(k) ? { etag: objs.get(k)!.etag, size: 10, lastModified: 1700000000000, contentType: objs.get(k)!.type } : null),
+      copy: async (from, to, o) => {
+        if (!objs.has(from)) throw new Error("NoSuchKey");
+        writes.push({ from, to, ifMatch: o.ifMatch ?? null });
+        objs.set(to, { etag: objs.get(from)!.etag, type: o.contentType });
+        return { url: mine(to) };
+      },
+    };
+    return { objs, writes, heads, bucket };
+  };
+
+  // the pure key: the version is part of the hash
+  const kA = S.savedPictureKey(seg, U, P, 2, mine(AG), "jpg", "etag-A");
+  check("(u) the pin key of a stored source: the address + its version (ETag) — the same version = the same key; another ETag = another key; no version = today's remote key; storedVersionOf: the ETag, else size-lastModified, else null", [
+    kA === S.savedPictureKey(seg, U, P, 2, mine(AG), "jpg", "etag-A"), kA === S.savedPictureKey(seg, U, P, 2, mine(AG), "jpg", "etag-B"), kA === S.savedPictureKey(seg, U, P, 2, mine(AG), "jpg"),
+    /^uploads\/11111111-1111-4111-8111-111111111111\/trending\/profile_instagram_SC3\/2-[0-9a-f]{10}\.jpg$/.test(kA),
+    S.storedVersionOf({ etag: "abc", size: 1, lastModified: 2 }), S.storedVersionOf({ etag: null, size: 10, lastModified: 5 }), S.storedVersionOf({ etag: null, size: null, lastModified: 5 }),
+  ], [true, false, false, true, "abc", "10-5", null]);
+  check("(u) the namespaces: trends/ and trending/ are shared (a file pinned there = shared); the user's own pin key is recognised, another user's or a positional key is not", [
+    S.isSharedStorageKey(AG), S.isSharedStorageKey("trending/instagram/P/1.jpg"), S.isSharedStorageKey("uploads/u/trending/P/1-ab.jpg"),
+    S.isSharedSavedFile({ url: mine(AG) }), S.isSharedSavedFile({ url: mine("uploads/x/y.jpg"), key: "trending/a/b/1.jpg" }), S.isSharedSavedFile({ url: mine(kA), key: kA }),
+    S.isOwnPinKey(seg, U, kA), S.isOwnPinKey(seg, "22222222-2222-4222-8222-222222222222", kA), S.isOwnPinKey(seg, U, `uploads/${U}/trending/${seg(P)}/2.jpg`),
+    S.ownStorageKeyOf(`${mine(AG)}?x=1`), S.ownStorageKeyOf("https://evil.example/trends/a.jpg"),
+  ], [true, true, false, true, true, false, true, false, false, AG, null]);
+
+  // the agency's positional file → the save's own copy (server-side, pinned to the ETag); again → reused; ETag changed → another key
+  {
+    const b = memBucket([[AG, "etag-A"]]);
+    const post = memItem(P, { type: "carousel", media: [pic("https://cdn.agency.example/0.jpg"), pic("https://cdn.agency.example/1.jpg"), pic(mine(AG))] });
+    const f1 = await S.copySavedPicture(U, post, 2, b.bucket);
+    const f2 = await S.copySavedPicture(U, post, 2, b.bucket);
+    b.objs.set(AG, { etag: "etag-B", type: "image/jpeg" }); // the agency re-wrote its positional key with another picture
+    const f3 = await S.copySavedPicture(U, post, 2, b.bucket);
+    check("(u) a picture on the agency's trends/ key: NOT passed through — copied to the user's pin key (address + ETag), the copy pinned to that ETag; file = { own url, key, type, src = the address copied from }", [
+      f1, b.writes[0],
+    ], [
+      { url: mine(kA), key: kA, content_type: "image/jpeg", src: mine(AG) },
+      { from: AG, to: kA, ifMatch: "etag-A" },
+    ]);
+    check("(u) the same picture again: HEAD-and-reuse (no second copy); the agency's key re-written (another ETag) → another key, a new copy; nothing EVER written under trends/ or trending/", [
+      f2.key === kA, b.writes.length, f3.key !== kA, f3.key === S.savedPictureKey(seg, U, P, 2, mine(AG), "jpg", "etag-B"), b.writes.every((w) => w.to.startsWith(`uploads/${U}/trending/`) && !S.isSharedStorageKey(w.to)),
+    ], [true, 2, true, true, true]);
+  }
+  // a video: its poster object copied beside the copy; no poster object → no poster_url (no ffmpeg in the pin)
+  {
+    const V = "trends/profiles/instagram_handle/posts/SC_1.mp4";
+    const W = "trends/media/clip.mp4";
+    const b = memBucket([[V, "ev"], [`${V}.poster.jpg`, "ep"], [W, "ew"]]);
+    const post = memItem(P, { type: "carousel", media: [pic(mine(V), { kind: "video", content_type: "video/mp4" }), pic(mine(W), { kind: "video", content_type: "video/mp4", poster_url: null })] });
+    const v = await S.copySavedPicture(U, post, 0, b.bucket);
+    const w = await S.copySavedPicture(U, post, 1, b.bucket);
+    check("(u) a video on trends/: the copy + its poster object copied to <key>.poster.jpg (poster_url there); a video whose poster object is missing → no poster_url; never a poster under trends/", [
+      v.poster_url === mine(`${v.key}.poster.jpg`), b.writes.map((x) => x.to).includes(`${v.key}.poster.jpg`), "poster_url" in w, w.content_type, b.writes.length, b.writes.every((x) => !S.isSharedStorageKey(x.to)),
+    ], [true, true, false, "video/mp4", 3, true]);
+  }
+  // the user's own pin passes through (no HEAD, no copy); a shared file gone → the pin fails (pinPictures leaves file null)
+  {
+    const b = memBucket([]);
+    const pinned = mine(kA);
+    const post = memItem(P, { type: "carousel", media: [pic(pinned), pic(mine("trending/instagram/X/1.jpg"))] });
+    const own = await S.copySavedPicture(U, post, 0, b.bucket);
+    const ownHeads = b.heads.length;
+    const gone = await S.copySavedPicture(U, post, 1, b.bucket).then(() => "copied", (e: Error) => e.message);
+    const otherUsers = await S.copySavedPicture("22222222-2222-4222-8222-222222222222", post, 0, b.bucket).then(() => "copied", (e: Error) => e.message);
+    check("(u) the user's OWN pin passes through as it is (no HEAD, no write); a shared file no longer there → an error (no write); another user's pin key is not theirs → copied (here: gone)", [
+      own, ownHeads === 0 ? "no head" : "headed own", gone, b.writes.length, otherUsers,
+    ], [{ url: pinned, key: kA, content_type: "image/jpeg" }, "no head", "picture 2: its file is no longer on our storage", 0, "picture 1: its file is no longer on our storage"]);
+  }
+  // --repin-shared: replaces only a shared-namespace file, only where the row still holds it; setFile still never replaces
+  {
+    const db = new MemSaved();
+    db.store.set(P, memItem(P, { type: "carousel", media: [pic(mine(AG))] }));
+    const A = await S.createFolder(db, U, "sv2c", null);
+    db.saveRows.push(
+      { id: "r1", user_id: U, folder_id: A.id, item_id: P, generation_id: null, media_index: 2, character_id: null, note: null, sort: 0, created_at: "2026-12-05T09:00:00Z", file: { url: mine(AG), key: AG, content_type: "image/jpeg" } },
+      { id: "r2", user_id: U, folder_id: A.id, item_id: P, generation_id: null, media_index: 0, character_id: null, note: null, sort: 0, created_at: "2026-12-05T09:00:00Z", file: { url: mine(kA), key: kA, content_type: "image/jpeg" } },
+    );
+    const b = memBucket([[AG, "etag-A"]]);
+    const r1 = db.saveRows.find((x) => x.id === "r1")!;
+    const r2 = db.saveRows.find((x) => x.id === "r2")!;
+    const n1 = await S.repinSharedFile(db, U, { id: "r1", item_id: P, media_index: 2, file: r1.file! }, b.bucket);
+    const n2 = await S.repinSharedFile(db, U, { id: "r2", item_id: P, media_index: 0, file: r2.file! }, b.bucket);
+    const stale = await db.replaceSharedFile(U, "r1", { url: mine(AG) }, { url: mine("uploads/u/trending/P/9-x.jpg") });
+    const toShared = await db.replaceSharedFile(U, "r2", { url: mine(kA) }, { url: mine("trends/x/y/z.jpg") });
+    const setOver = await db.setFile(U, { id: "r1" }, { url: mine("uploads/u/trending/P/8-y.jpg") });
+    check("(u) --repin-shared (repinSharedFile → replaceSharedFile): a shared-namespace file → the own copy, file REPLACED; an own file untouched; a row no longer holding that file, a shared target, and setFile over a file → nothing", [
+      n1, r1.file, n2, r2.file?.key, stale, toShared, setOver, b.writes.map((w) => w.to),
+    ], [1, { url: mine(kA), key: kA, content_type: "image/jpeg", src: mine(AG) }, 0, kA, 0, 0, 0, [kA]]);
+  }
+  // the wiring
+  const bf = readFileSync("scripts/saved-pin-backfill.mts", "utf8");
+  const store = readFileSync("src/lib/saved/store.ts", "utf8");
+  const r2 = readFileSync("src/lib/r2.ts", "utf8");
+  check("(u) the wiring: the backfill's --repin-shared (dry-run unless --apply; repinSharedFile; only isSharedSavedFile rows); copySavedPicture sends an own-storage source to copyStoredPicture; r2.ts copies server-side with CopySourceIfMatch; nothing in the store deletes", [
+    /const repinShared = args\.includes\("--repin-shared"\);/.test(bf), /if \(repinShared\) return repin\(admin, S\);/.test(bf), /S\.repinSharedFile\(db, userId, r\)/.test(bf), /S\.isSharedSavedFile\(file\)/.test(bf), /if \(!apply\) \{\s*console\.log\(`\$\{short\(userId\)\}  on a shared object/.test(bf),
+    /if \(isOwnStorageUrl\(m\.url\)\) return copyStoredPicture\(userId, item\.id, index, m, bucket\);/.test(store), /new CopyObjectCommand\(\{[\s\S]*?CopySourceIfMatch/.test(r2), /DeleteObject|deleteKeys/.test(store),
+  ], [true, true, true, true, true, true, true, false]);
+}
+
+// ── (v) SV3a (2026-12-05 — docs/changes/2026-12-05-sv3-saved-minor-fixes.md): A4 a loop of folders, A6 a move onto a
+//    duplicate, A8 a deleted character's folder ──────────────────────────────────────────────────────────────────────
+{
+  // A4: two moves at the same time — the second one read the folders before the first one landed
+  const staleOnce = (db: InstanceType<typeof MemSaved>, snap: import("@/lib/saved/model").SavedFolderRow[]) => {
+    let first = true;
+    return new Proxy(db, {
+      get(t, k) {
+        if (k === "folders") return async (u: string) => (first ? ((first = false), snap) : t.folders(u));
+        const v = Reflect.get(t, k);
+        return typeof v === "function" ? v.bind(t) : v;
+      },
+    });
+  };
+  const db = new MemSaved();
+  const A = await S.createFolder(db, U, "A", null);
+  const B = await S.createFolder(db, U, "B", null);
+  const snap = await db.folders(U);
+  const first = await S.moveFolder(db, U, A.id, B.id);
+  const second = await refused(S.moveFolder(staleOnce(db, snap), U, B.id, A.id));
+  const t = await S.tree(db, U);
+  check("(v) A4 two moves at the same time (A into B, B into A read before): the first lands, the second closes a loop → undone and refused (409); the tree keeps both", [
+    first.path, second, M.flatTree(t.folders).map((n) => `${n.level}:${n.path}`), M.loopsAbove(await db.folders(U), A.id),
+  ], ["B / A", [409, M.SAVED_ERR.moveLoop], ["1:B", "2:B / A"], false]);
+  // a loop already in the rows (written before this fix): every folder still drawn, nothing loops forever; a move to the top repairs it
+  const fr = (id: string, parent: string | null, name: string): import("@/lib/saved/model").SavedFolderRow => ({ id, parent_id: parent, name, sort: 0, created_at: "" });
+  const loopRows = [fr("t", null, "Top"), fr("x", "y", "X"), fr("y", "x", "Y"), fr("z", "x", "Z")];
+  const drawn = M.flatTree(M.buildTree(loopRows, [{ folder_id: "z", item_id: "r1" }]));
+  check("(v) A4 a loop already there: every folder drawn once (the loop from its first folder, at the top; its parent_id null), counts and paths end", [
+    drawn.map((n) => `${n.level}:${n.path}:${n.total}`), drawn.find((n) => n.id === "x")?.parent_id, M.pathOf(loopRows, "z"), M.loopsAbove(loopRows, "z"), M.loopsAbove(loopRows, "t"),
+  ], [["1:Top:0", "1:X:1", "2:X / Y:0", "2:X / Z:1"], null, "Y / X / Z", true, false]);
+  const m2 = new MemSaved();
+  const X = await S.createFolder(m2, U, "X", null);
+  const Y = await S.createFolder(m2, U, "Y", X.id);
+  m2.folderRows.find((f) => f.id === X.id)!.parent_id = Y.id;
+  const hidden = (await S.tree(m2, U)).folders.map((n) => n.name);
+  await S.moveFolder(m2, U, X.id, null);
+  check("(v) A4 the store's tree shows a looped pair; moving one to the top repairs it", [hidden, M.flatTree((await S.tree(m2, U)).folders).map((n) => n.path)], [["X"], ["X", "X / Y"]]);
+}
+{
+  // A6: a move into a folder that already holds the same save — kept once there, the answer says how many; a file never lost
+  const P = "p-sv3";
+  const db = new MemSaved();
+  db.store.set(P, memItem(P, { type: "carousel", media: [memItem(P).media[0], memItem(P).media[0]] }));
+  const A = await S.createFolder(db, U, "from", null);
+  const B = await S.createFolder(db, U, "to", null);
+  const { storageBase } = await import("@/lib/brand");
+  const f = (k: string) => ({ url: `${storageBase()}/uploads/u/trending/${P}/${k}.jpg`, content_type: "image/jpeg" });
+  const fileA = f("a");
+  const fileB = f("b");
+  const at = "2026-12-05T09:00:00Z";
+  db.saveRows.push(
+    // picture 1: the leaving pointer has the file, the one in `to` none; picture 2: the one in `to` has it, the leaving one none
+    { id: "s1", user_id: U, folder_id: A.id, item_id: P, generation_id: null, media_index: 0, character_id: null, note: null, sort: 0, created_at: at, file: fileA },
+    { id: "s2", user_id: U, folder_id: B.id, item_id: P, generation_id: null, media_index: 0, character_id: null, note: null, sort: 0, created_at: at, file: null },
+    { id: "s3", user_id: U, folder_id: A.id, item_id: P, generation_id: null, media_index: 1, character_id: null, note: null, sort: 0, created_at: at, file: null },
+    { id: "s4", user_id: U, folder_id: B.id, item_id: P, generation_id: null, media_index: 1, character_id: null, note: null, sort: 0, created_at: at, file: fileB },
+    { id: "s5", user_id: U, folder_id: A.id, item_id: P, generation_id: null, media_index: -1, character_id: null, note: null, sort: 0, created_at: at, file: null },
+  );
+  const mv = await S.moveItems(db, U, A.id, B.id, [`${P}#1`, `${P}#2`, P]);
+  const inB = db.saveRows.filter((x) => x.folder_id === B.id).map((x) => [x.media_index, x.file?.url ?? null]).sort((a, b) => Number(a[0]) - Number(b[0]));
+  check("(v) A6 moveItems onto duplicates: one pointer per (folder, item) kept; `already` counts them; each picture kept WITH its file (whichever pointer had it); nothing left in `from`", [
+    mv.moved, mv.already, inB, db.saveRows.filter((x) => x.folder_id === A.id).length,
+  ], [1, 2, [[-1, null], [0, fileA.url], [1, fileB.url]], 0]);
+  check("(v) A6 the toast says it: moveDetailOf → the already-there words (then the ones not in view); none → no detail", [V.moveDetailOf(2, 1), V.moveDetailOf(1), V.moveDetailOf(0), V.moveDetailOf(0, 3)], [
+    "2 were already there — kept once. 1 no longer here — left as they were.", "1 was already there — kept once.", undefined, "3 no longer here — left as they were.",
+  ]);
+  const { readFileSync } = await import("node:fs");
+  const picker = readFileSync("src/components/saved/SavePicker.tsx", "utf8");
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  check("(v) A6 the wiring: the picker's move answers `already`; the page's two move toasts carry moveDetailOf", [
+    /already \+= r\.already;/.test(picker), /onDone\(\{ folder: folder \?\? \{ id: sel!, path: selRow\?\.path \?\? "" \}, n: moved, already \}\)/.test(picker),
+    (page.match(/moveDetailOf\(/g) ?? []).length, /already \+= r\.already;/.test(page),
+  ], [true, true, 2, true]);
+}
+{
+  // A8: a deleted character's folder — her saves stay; it is drawn and moved as a plain folder; a save for her is refused
+  const MIA = "aaaaaaaa-0000-4000-8000-0000000000a8";
+  const R = "r-sv3-mia";
+  const db = new MemSaved();
+  db.store.set(R, memItem(R));
+  db.characters.set(MIA, U);
+  db.charNames.set(MIA, "Mia");
+  const her = await S.characterFolder(db, U, { id: MIA, name: "Mia" });
+  const sub = await S.createFolder(db, U, "walks", her.id);
+  await S.saveItems(db, U, sub.id, [R], MIA);
+  const other = await S.createFolder(db, U, "Archive", null);
+  const shown = (await S.tree(db, U)).folders.find((n) => n.id === her.id)?.character_id;
+  const whileThere = await refused(S.moveFolder(db, U, her.id, other.id));
+  db.characters.delete(MIA);
+  db.charNames.delete(MIA);
+  const t1 = await S.tree(db, U);
+  const gone = t1.folders.find((n) => n.id === her.id);
+  check("(v) A8 she is deleted: her folder and its saves stay (nothing touched); the tree draws it as a plain folder (no character)", [
+    shown, gone?.character_id, gone?.total, db.saveRows.filter((x) => x.item_id === R).length, (await db.folders(U)).find((x) => x.id === her.id)?.character_id,
+  ], [MIA, null, 1, 1, MIA]);
+  const back = M.buildTree(await db.folders(U), [], new Set([MIA])).find((n) => n.id === her.id)?.character_id;
+  const mv = await S.moveFolder(db, U, her.id, other.id);
+  const row = (await db.folders(U)).find((x) => x.id === her.id)!;
+  check("(v) A8 restored (still at the top) she gets it back; once she is gone it moves under another as any folder (refused while she was there), its link cleared with the move", [
+    back, whileThere, mv.path, row.parent_id === other.id, row.character_id ?? null, (await db.folders(U)).find((x) => x.id === sub.id)?.parent_id === her.id,
+  ], [MIA, [400, M.SAVED_ERR.herFolderTop("Mia")], "Archive / Mia", true, null, true]);
+  check("(v) A8 a later save for her (a dead id) is refused; her saves are still listed", [await refused(S.saveItems(db, U, other.id, [R], MIA)), (await S.listSaved(db, U, sub.id)).entries.map((e) => e.item.id)], [
+    [400, M.SAVED_ERR.badCharacter], [R],
+  ]);
+}
+
+// ── (w) SV3b (2026-12-05 — docs/changes/2026-12-05-sv3-saved-minor-fixes.md): B7 the counts say what they count, B8 an
+//    edit made from the Feed is filed in its original's folder, the Feed reads the folder list fresh ──────────────────
+{
+  const { readFileSync } = await import("node:fs");
+  // B7: a folder of 61 reels (one page = 60) and 2 saved outputs — a swap ×4 and a single picture: 5 tiles shown
+  // SV4 repin: outputs count SAVES (rows) everywhere; the files they show are said beside when they differ
+  check("(w) B7 → SV4 the count line: outputs in saves, their files beside once every output is read (even while reels page); outputs not all read → saves alone; nothing paging → the rows shown and their tiles", [
+    V.countTextOf({ paged: true, entriesShown: 60, rowsShown: 2, tilesShown: 5, entryTotal: 61, outputTotal: 2, outputsLoaded: 2 }),
+    V.countTextOf({ paged: true, entriesShown: 60, rowsShown: 60, tilesShown: 240, entryTotal: 61, outputTotal: 75, outputsLoaded: 60 }),
+    V.countTextOf({ paged: true, entriesShown: 0, rowsShown: 60, tilesShown: 240, entryTotal: 0, outputTotal: 75, outputsLoaded: 60 }),
+    V.countTextOf({ paged: false, entriesShown: 3, rowsShown: 2, tilesShown: 5, entryTotal: 3, outputTotal: 2, outputsLoaded: 2 }),
+    V.countTextOf({ paged: true, entriesShown: 60, rowsShown: 1, tilesShown: 1, entryTotal: 61, outputTotal: 1, outputsLoaded: 1 }),
+  ], ["61 reels · 2 outputs (5 files)", "61 reels · 75 outputs", "75 outputs", "3 reels · 2 outputs (5 files)", "61 reels · 1 output"]);
+  check("(w) B7 the words: the meta never says outputs (saves); a count's tooltip says what it counts", [M.SAVED_COPY.meta(0, 2, 3), M.SAVED_COPY.meta(4, 1, 1), M.SAVED_COPY.meta(4, 1), M.SAVED_COPY.countTip(1), M.SAVED_COPY.countTip(1200), M.SAVED_COPY.countLine(0, 2, 5)], [
+    "3 saved in 2 folders", "5 saved in 1 folder", "4 reels in 1 folder", "1 saved — an output with several pictures is one save", "1,200 saved — an output with several pictures is one save", "2 outputs (5 files)",
+  ]);
+  {
+    // the tree's numbers: a swap ×4 saved once is ONE save in its folder and in All saved, the tooltip naming the unit
+    const { createElement: h } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const TreeMod = await import("@/components/saved/SavedTree");
+    const SavedTree = (typeof TreeMod.default === "function" ? TreeMod.default : (TreeMod.default as unknown as { default: typeof TreeMod.default }).default);
+    const nodes = M.buildTree([{ id: "a", parent_id: null, name: "Anna", sort: 0, created_at: "" }], [{ folder_id: "a", item_id: null, generation_id: "g-swap4", media_index: -1 }]);
+    const noop = async () => null;
+    const html = renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 1, selected: null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop }));
+    const tip = M.SAVED_COPY.countTip(1);
+    check("(w) B7 the tree: a swap ×4 saved once counts 1 (a save) in its folder and in All saved, each badge's tooltip says so", [
+      nodes[0].total, (html.match(new RegExp(`<span class="k" title="${tip}">1</span>`, "g")) ?? []).length,
+    ], [1, 2]);
+  }
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  check("(w) B7 the wiring: the page's count line is countTextOf over the tiles shown (outItems) and the loaded outputs", [
+    page.includes("countTextOf({ paged: hasMore && !filtering && !!data, entriesShown: shown.length, rowsShown: outRowsShown, tilesShown: outItems.length,"), page.includes("SAVED_COPY.countLine(data.entry_total, data.output_total)"),
+  ], [true, false]);
+
+  // B8: the folder an edit of a Feed output is filed in — the first of the original's folders by path (its tag's first)
+  const SMx = (await import("@/components/feed/useSavedMarks")) as unknown as Record<string, unknown> & { default?: Record<string, unknown> };
+  const SM = (SMx.savedFolderOf ? SMx : SMx.default) as unknown as typeof import("@/components/feed/useSavedMarks");
+  type Node = import("@/lib/saved/model").SavedFolderNode;
+  const node = (id: string, name: string, path: string, children: Node[] = []): Node => ({ id, parent_id: null, name, sort: 0, character_id: null, level: 1, path, own: 0, total: 0, outputs: 0, children });
+  const ftree = [node("f1", "Aria", "Aria", [node("f2", "Generations", "Aria / Generations")]), node("f3", "Picks", "Picks")];
+  const marks = new Map([["r1", ["f3", "f2"]], ["r2", ["gone"]], ["r3", ["new"]], ["r4", []]]);
+  check("(w) B8 savedFolderOf: the original's first folder by path (its saved tag's first); a folder the tree lacks left out; one just made named by `fresh`; in none → null (nothing filed)", [
+    SM.savedFolderOf("r1", marks, ftree), SM.savedFolderOf("r2", marks, ftree), SM.savedFolderOf("r3", marks, ftree, new Map([["new", "Bella / Generations"]])), SM.savedFolderOf("r4", marks, ftree), SM.savedFolderOf("r5", marks, null),
+  ], [{ folderId: "f2", path: "Aria / Generations" }, null, { folderId: "new", path: "Bella / Generations" }, null, null]);
+  const feed = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
+  const lb = readFileSync("src/components/lightbox/Lightbox.tsx", "utf8");
+  const lbSaved = feed.slice(feed.indexOf("const lbSaved: LbSaved = {"), feed.indexOf("// SV1: the quick Save"));
+  check("(w) B8 the wiring: the Feed's lightbox names the original's folder for the edit only (editFolderOf, no inOf — no In: / Move to… / Remove rows); the lightbox's Edit target takes it after the Saved tab's inOf", [
+    lbSaved.includes("editFolderOf: (row) => savedFolderOf(row, marks, tree.folders, fresh)"), lbSaved.includes("inOf"),
+    lb.includes("saved?.inOf?.(rowKey.toLowerCase()) ?? saved?.editFolderOf?.(rowKey.toLowerCase()) ?? null"),
+  ], [true, false, true]);
+
+  // the Feed's folder list: read fresh on mount, as the Saved page's (freshSavedTree's de-duplication: section (p))
+  const marksSrc = readFileSync("src/components/feed/useSavedMarks.ts", "utf8");
+  check("(w) the Feed's folder list: the Feed and the Studio's saved tags read the tree fresh (no plain useSavedTree() left in either)", [
+    feed.includes("useSavedTree({ fresh: true })"), /useSavedTree\(\)/.test(feed), marksSrc.includes("useSavedTree({ fresh: true })"), /useSavedTree\(\)/.test(marksSrc),
+  ], [true, false, true, false]);
+}
+
+// ── (x) SV4 (2026-12-05 — docs/changes/2026-12-05-sv4-saved-counts.md): every count says its unit — an output is ONE
+//    save (a swap ×4 = 1 output), its pictures are its FILES (4); Download counts files, the rest saves ────────────────
+{
+  const { readFileSync } = await import("node:fs");
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const TrM = await import("@/lib/saved/trashModel");
+  check("(x) SV4 the words: outputs in saves, files beside when they differ; the heading's number; the set bar's hover; the Trash badge's hover", [
+    M.SAVED_COPY.outputsN(2), M.SAVED_COPY.outputsN(2, 5), M.SAVED_COPY.outputsN(1, 1), M.SAVED_COPY.outputsN(1, 4),
+    M.SAVED_COPY.outputsHeadN(2, 5), M.SAVED_COPY.outputsHeadN(3, 3), M.SAVED_COPY.countLine(1, 1, 4), M.SAVED_COPY.countLine(3, 0, 0),
+    M.SAVED_COPY.setTitle("1 reel and 1 output", 2, 5), M.SAVED_COPY.setTitle("2 reels", 2, 2), TrM.TRASH_COPY.countTip(2), M.SAVED_COPY.removed(2),
+  ], [
+    "2 outputs", "2 outputs (5 files)", "1 output", "1 output (4 files)",
+    "2 (5 files)", "3", "1 reel · 1 output (4 files)", "3 reels",
+    "1 reel and 1 output · 5 files", "2 reels", "2 in Trash — an output with several pictures is one", "2 removed",
+  ]);
+  // a swap ×4 (row s, tiles s0–s3) + a single picture (row p) + a failed tile (row f, not pickable); the filter shows p only
+  const T = (key: string, row: string, can = true) => ({ key, row, can });
+  const all = [T("s0", "s"), T("s1", "s"), T("s2", "s"), T("s3", "s"), T("p0", "p"), T("f0", "f", false)];
+  const shownP = all.filter((t) => t.row === "p" || t.row === "f");
+  check("(x) SV4 outSavesOf: the picked outputs in rows (n), their tiles (files), rows with no tile shown (hidden), the pickable rows shown (allN)", [
+    V.outSavesOf(new Set(["s", "p"]), all, all), V.outSavesOf(new Set(["s", "p"]), all, shownP), V.outSavesOf(new Set(["f"]), all, all), V.outSavesOf(new Set(), all, all).allN,
+  ], [
+    { rows: ["s", "p"], n: 2, hidden: 0, allN: 2, files: 5 }, { rows: ["s", "p"], n: 2, hidden: 1, allN: 1, files: 5 }, { rows: [], n: 0, hidden: 0, allN: 2, files: 0 }, 2,
+  ]);
+  // Saved's tools for 1 reel + a swap ×4: 2 saves, 5 files — Download says files (its hover says why), Remove saves
+  const TS = await import("@/components/trending/TrendingSelect");
+  const PM = await import("@/components/trending/panel/panelModel");
+  const noop = () => {};
+  const tools = renderToStaticMarkup(h(TS.ActionSetBar, {
+    n: 2, hidden: 0, allN: 2, title: M.SAVED_COPY.setTitle("1 reel and 1 output", 2, 5), onSelectAll: noop, onClear: noop, canDo: true, onDo: noop, onDone: noop,
+    tools: h(TS.ToolsSaved, { n: 2, files: 5, downloadSay: M.SAVED_COPY.downloadTip, ids: "r1", idsN: 1, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: PM.PANEL_COPY.removeHere(2), removeSay: "Takes the selected items out of this folder. The originals are kept." }),
+  }));
+  const buttons = tools.match(/<button\b[^>]*>/g) ?? [];
+  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
+  check("(x) SV4 Saved's set bar: Download 5 originals (files, its hover saying so) · Remove 2 (saves) · the selection's hover names both · every button has a hover (title or data-tip)", [
+    tools.includes('data-tip="Download 5 originals"'), tools.includes(`data-tip-say="${esc(M.SAVED_COPY.downloadTip)}"`), tools.includes('data-tip="Remove 2 from this collection"'),
+    tools.includes('title="1 reel and 1 output · 5 files"'), buttons.length >= 6, buttons.every((b) => /\btitle="[^"]+"/.test(b) || /\bdata-tip="[^"]+"/.test(b)),
+  ], [true, true, true, true, true, true]);
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const trash = readFileSync("src/components/saved/TrashView.tsx", "utf8");
+  check("(x) SV4 the wiring: the page's set counts rows (outSavesOf), Download files, the toasts' not-sent in rows; the heading says outputs then files; the Trash counts rows, downloads files", [
+    page.includes("const outSet = outSavesOf(outSel, outTilesAll, outTilesShown);"), page.includes("const files = bar.rows.length + outSet.files;"),
+    (page.match(/<ToolsSaved [^\n]*files=\{files\} downloadSay=\{SAVED_COPY\.downloadTip\}/g) ?? []).length, page.includes("title={SAVED_COPY.setTitle(countWordsOf(shape), total, files)}"),
+    page.includes("const notSent = new Set(skipped.ids).size + new Set(skipped.outputs).size;"), page.includes("SAVED_COPY.outputsHeadN(outRowsShown, outItems.length)"), /feedSelOf/.test(page),
+    trash.includes("const set = outSavesOf(sel, tiles, tiles);"), trash.includes("<SetDownloadButton n={set.files}"), trash.includes("TRASH_COPY.restore(set.n)"), /feedSelOf/.test(trash),
+  ], [true, true, 2, true, true, true, false, true, true, true, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

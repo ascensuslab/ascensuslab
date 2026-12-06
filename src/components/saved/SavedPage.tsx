@@ -40,8 +40,9 @@ import { useDoneMarks, useOurCharacters } from "@/components/trending/useTrendin
 import { useProfiles } from "@/components/trending/TrendingProfiles";
 import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, savedAddedTagOf, savedTagOf, shortName, tileFlagOf, tileOf, toggleOf, withOfmTile, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
-import { LIST_MAX, LIST_PAGE, SAVED_COPY, appendSavedPage, entryIdOf, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedSort, type SavedUrl } from "@/lib/saved/model";
-import { ancestorsOf, saveCharacterOf } from "@/components/saved/savedView";
+import { LIST_MAX, LIST_PAGE, SAVED_COPY, appendSavedPage, entryIdOf, entryMedia, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedEntryFile, type SavedSort, type SavedUrl } from "@/lib/saved/model";
+import { pinnedOf } from "@/lib/saved/pinned";
+import { SV_AUDIT_COPY, ancestorsOf, countTextOf, moveDetailOf, moveGroupsOf, outSavesOf, saveCharacterOf, selectAllMissingOf, type OutTile } from "@/components/saved/savedView";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
 import type { LbSaved } from "@/components/saved/SaveRows";
@@ -52,17 +53,22 @@ import FeedGrid from "@/components/feed/FeedGrid";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
 import { UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
 import { runsOf } from "@/lib/originals";
-import { feedItemsOf, feedSelOf, lightboxItemsOf, rowIdOf, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem, type FeedRuns } from "@/components/feed/feedItems";
+import { feedItemsOf, lightboxItemsOf, rowIdOf, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem, type FeedRuns } from "@/components/feed/feedItems";
 import { useFeedRuns } from "@/components/feed/useFeedRuns";
 import { mergeRows } from "@/lib/jobs";
 import { saverName, saverRowOf, savedMetaOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
-import { filterOutputs, sortOutputs, type SavedOutput } from "@/lib/saved/model";
+import { filterOutputs, rowCharacterOf, sortOutputs, type SavedOutput } from "@/lib/saved/model";
+import { useCtTiles } from "@/components/ctExport/useCtTiles";
+import { CtSendButton } from "@/components/ctExport/CtMark";
+import HoverTips from "@/components/ui/HoverTips";
+import { TOOL_HINTS } from "@/lib/toolHints";
 import type { SetMore } from "@/components/trending/TrendingSelect";
 import {
   createSavedFolder,
   deleteSavedFolder,
   moveSavedItems,
+  onOutputsChanged,
   readSavedList,
   renameSavedFolder,
   saveToFolder,
@@ -113,15 +119,19 @@ const SORT_LABEL: Record<SavedSort, string> = { saved: SAVED_COPY.sortSaved, pos
 
 type ListState = { key: string; data: ListAnswer | null; error: string | null; setup: boolean };
 /** one Saved entry as a row — `item.id` = the ENTRY's id (a picture `<id>#<n>`; every set verb and route takes it),
- *  `post` = the post's / reel's own id, `slide` = the picture (0-based; null = the whole post / a reel) */
-type EntryRow = ReelRow & { post: string; slide: number | null };
+ *  `post` = the post's / reel's own id, `slide` = the picture (0-based; null = the whole post / a reel), `file` = a
+ *  picture's own stored file (SV2b — entryMedia shows it first; null = read by position, as before) */
+type EntryRow = ReelRow & { post: string; slide: number | null; file: SavedEntryFile | null };
 /** what Saved's Select takes — a reel with its video (Trending's rule), a whole post, a picture saved by itself (each
  *  with its file); the Studio panel sends the reels to Wan 3.0, a picture to Image, a post to Carousel */
 const savedPick = (r: ReelRow): boolean => {
-  const slide = (r as Partial<EntryRow>).slide ?? null;
-  if (slide !== null) return !!r.item.media[slide]?.url;
+  const { slide = null, file = null } = r as Partial<EntryRow>;
+  if (slide !== null) return !!entryMedia({ item: r.item, slide, file })?.url;
   return selectable(r) || (r.item.type === "carousel" && r.item.media.some((m) => !!m.url));
 };
+
+/** SV4: an output tile as the set counts it (savedView.outSavesOf) */
+const outTile = (it: FeedItem): OutTile => ({ key: it.key, row: rowIdOf(it), can: selectableItem(it) });
 
 /** the outputs' tiles in the order of `list` (a row's outputs together, by their index) — the Feed's model over the
  *  saved rows (as Saved › Trash) */
@@ -169,7 +179,9 @@ export default function SavedPage() {
   const trash = useTrashView({ on: trashView, phone, shape: prefs.shape });
 
   // ── the data ──
-  const tree = useSavedTree();
+  // SV1 audit: the folder list read again as the page opens (a folder made elsewhere — a team member, the agent, a new
+  // character — shows without a reload)
+  const tree = useSavedTree({ fresh: true });
   const folders = useMemo(() => tree.folders ?? [], [tree.folders]);
   const node = findNode(folders, url.folder);
   const sub = !!url.folder && prefs.sub;
@@ -177,6 +189,8 @@ export default function SavedPage() {
   const [list, setList] = useState<ListState>({ key: "", data: null, error: null, setup: false });
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  // SV1 audit: outputs filed from anywhere (an edit saved from the lightbox, the Studio's Save, the Feed) — the list again
+  useEffect(() => onOutputsChanged(() => reload()), [reload]);
   // the window loaded so far — a re-read (a write's reload) keeps it, up to LIST_MAX; a new folder starts at a page
   const loaded = useRef<{ key: string; n: number }>({ key: "", n: 0 });
   useEffect(() => {
@@ -259,7 +273,7 @@ export default function SavedPage() {
       const c = e.saves[0]?.character_id ?? null;
       const sc = c ? chars.find((x) => x.id === c) : null;
       const id = entryIdOf(e);
-      return [{ ...r, ...(sc ? { character: sc } : {}), item: id === r.item.id ? r.item : { ...r.item, id }, post: r.item.id, slide: e.slide }];
+      return [{ ...r, ...(sc ? { character: sc } : {}), item: id === r.item.id ? r.item : { ...r.item, id }, post: r.item.id, slide: e.slide, file: e.file ?? null }];
     });
   }, [entries, items, chars, prof.profiles, marks]);
   const rowById = useMemo(() => new Map(rows.map((r) => [r.item.id, r])), [rows]);
@@ -271,10 +285,23 @@ export default function SavedPage() {
   const outByRow = useMemo(() => new Map((outputs ?? []).map((o) => [o.row.id, o])), [outputs]);
   const shownOutputs = useMemo(() => (outputs ? sortOutputs(filterOutputs(outputs, url, charNames), url.sort) : []), [outputs, url, charNames]);
   const outItems = useMemo(() => tilesOf(shownOutputs), [shownOutputs]);
+  /** SV4: the output rows (saves) the grid shows — the Outputs heading's and the count line's number */
+  const outRowsShown = useMemo(() => new Set(outItems.map(rowIdOf)).size, [outItems]);
   const outAll = useMemo(() => tilesOf(outputs ?? []), [outputs]);
   // SB2: the outputs' runs (the Feed's read, shared) — what each was made from, for the lightbox's Side by side
   const outJobs = useMemo(() => outAll.map((it) => it.job), [outAll]);
   const outRuns = useFeedRuns(outJobs);
+  // CT2a: Send to Content Tracker — the outputs only (never a reel); nothing of it off the agency gate
+  const ctFilesOf = useCallback((id: string) => outByRow.get(id)?.row.image_urls ?? null, [outByRow]);
+  const ctCharOf = useCallback(
+    (id: string) => {
+      const row = outByRow.get(id)?.row;
+      const c = row ? charOf(rowCharacterOf(row)) : null;
+      return c ? { id: c.id, name: c.name } : null;
+    },
+    [outByRow, charOf],
+  );
+  const ct = useCtTiles({ tiles: outAll, filesOf: ctFilesOf, characterOf: ctCharOf, characters: chars });
 
   // ── Select mode (Trending's) ──
   const [picks, setPicks] = useState<ReadonlyMap<string, ReelRow> | null>(null);
@@ -282,8 +309,11 @@ export default function SavedPage() {
   const [outSel, setOutSel] = useState<ReadonlySet<string>>(NO_ROWS);
   // the empty set leaves the mode
   const selOn = selectModeOn(picks) || selectModeOn(outSel);
-  const outSet = feedSelOf(outSel, outAll, outItems, selectableItem);
-  const more: SetMore = { n: outSet.n, hidden: outSet.hidden, allN: outSet.allN };
+  // SV4: the outputs picked in SAVES (rows: a swap ×4 is one) — the set bar's unit; `files` = the tiles (Download)
+  const outTilesAll = useMemo(() => outAll.map(outTile), [outAll]);
+  const outTilesShown = useMemo(() => outItems.map(outTile), [outItems]);
+  const outSet = outSavesOf(outSel, outTilesAll, outTilesShown);
+  const outMore: SetMore = { n: outSet.n, hidden: outSet.hidden, allN: outSet.allN };
   const selected: ReadonlySet<string> = picks ? new Set(picks.keys()) : NONE;
   // the Studio panel (open / collapsed — null = not opened yet); it replaces the set's Copy sheet
   const [panel, setPanel] = useState<"open" | "collapsed" | null>(null);
@@ -291,6 +321,8 @@ export default function SavedPage() {
   const bar = setBarOf(selected, picks ? [...rows, ...[...picks.values()].filter((r) => !rowById.has(r.item.id))] : [], shown, savedPick);
   /** the whole set: the reels + the outputs */
   const total = bar.rows.length + outSet.n;
+  /** SV4: the files of the set (a reel / post / picture one each; an output every tile it shows) — Download's count */
+  const files = bar.rows.length + outSet.files;
   /** what the Studio takes of the set (a reel, a post, a picture — an output is left out) */
   const shape = setShapeOf(bar.rows as EntryRow[], outSet.n);
   // BK1: the set's reels go to the Video Studio's Character swap (one run per reel), as from Trending (it was Blueprints);
@@ -393,33 +425,24 @@ export default function SavedPage() {
   useHideTabBar(phone && (selOn || (trashView && !!trash.phoneBar)));
 
   // ── the pointers in this view: a reel's / an output's save(s) in scope → the move groups / the remove ──
-  /** the move groups of these reels and output rows: each leaves the folder it sits in here (its newest save in scope) */
-  const groupsOf = (ids: readonly string[], outRows: readonly string[] = []): { from: string; ids: string[]; outputs: string[] }[] => {
-    const g = new Map<string, { ids: string[]; outputs: string[] }>();
-    const at = (f: string) => g.get(f) ?? (g.set(f, { ids: [], outputs: [] }), g.get(f)!);
-    for (const id of ids) {
-      const s = byId.get(id)?.saves[0];
-      if (s) at(s.folder_id).ids.push(id);
-    }
-    for (const r of outRows) {
-      const s = outByRow.get(r)?.saves[0];
-      if (s) at(s.folder_id).outputs.push(r);
-    }
-    return [...g.entries()].map(([from, v]) => ({ from, ...v }));
-  };
+  /** the move groups of these reels and output rows: each leaves EVERY folder it sits in here (SV1 audit: every save in
+   *  scope, as Remove — not only the newest); `skipped` = the picked ones with no save in this view */
+  const movesOf = (ids: readonly string[], outRows: readonly string[] = []) =>
+    moveGroupsOf(ids, outRows, (id) => byId.get(id)?.saves, (r) => outByRow.get(r)?.saves);
+  const groupsOf = (ids: readonly string[], outRows: readonly string[] = []) => movesOf(ids, outRows).groups;
   const allView = !url.folder;
   const removeLabel = allView ? SAVED_COPY.removeFromSaved : SAVED_COPY.removeFromFolder;
   /** Remove: in a folder, the saves of this view (the folder's, and its subfolders' with the toggle on); under All saved,
    *  every folder's (the reel leaves Saved) — the pointers only */
-  const removeIds = async (ids: readonly string[], outRows: readonly string[] = []) => {
-    if (allView) await unsaveItems(null, ids, outRows);
-    else {
-      const g = new Map<string, { ids: string[]; outs: string[] }>();
-      const at = (f: string) => g.get(f) ?? (g.set(f, { ids: [], outs: [] }), g.get(f)!);
-      for (const id of ids) for (const s of byId.get(id)?.saves ?? []) at(s.folder_id).ids.push(id);
-      for (const r of outRows) for (const s of outByRow.get(r)?.saves ?? []) at(s.folder_id).outs.push(r);
-      for (const [f, v] of g) await unsaveItems(f, v.ids, v.outs);
+  /** → what was NOT sent (SV1 audit: a picked item with no save in this view — the caller never counts it as removed) */
+  const removeIds = async (ids: readonly string[], outRows: readonly string[] = []): Promise<{ ids: string[]; outputs: string[] }> => {
+    if (allView) {
+      await unsaveItems(null, ids, outRows);
+      return { ids: [], outputs: [] };
     }
+    const { groups, skipped } = movesOf(ids, outRows);
+    for (const g of groups) await unsaveItems(g.from, g.ids, g.outputs);
+    return skipped;
   };
   // the lightbox steps to the neighbour when its reel (or output, or picture) leaves the view (a move / a remove) — `id` =
   // the entry's id (an output: its row id); a key belongs to it by entryOfLbKey
@@ -438,6 +461,7 @@ export default function SavedPage() {
       if (!s) return null;
       return { folderId: s.folder_id, path: e!.saves.length > 1 ? `${s.folder} · +${e!.saves.length - 1}` : s.folder };
     },
+    groupsOf: (id) => groupsOf([id]),
     byOf: (id) => {
       const s = byId.get(id)?.saves[0];
       return saverRowOf(saverOf(s), s?.saved_at);
@@ -467,6 +491,7 @@ export default function SavedPage() {
       if (!o || !s) return null;
       return { folderId: s.folder_id, path: o.saves.length > 1 ? `${s.folder} · +${o.saves.length - 1}` : s.folder };
     },
+    groupsOf: (rowId) => groupsOf([], [rowId]),
     byOf: (rowId) => {
       const s = outByRow.get(rowId)?.saves[0];
       return saverRowOf(saverOf(s), s?.saved_at);
@@ -488,7 +513,8 @@ export default function SavedPage() {
   };
 
   // the set bar's Move to… · Remove
-  const [picker, setPicker] = useState<{ mode: PickerMode; anchor: DOMRect | null } | null>(null);
+  // `notSent` (a set's move): the picked items with no save in this view (never counted as moved)
+  const [picker, setPicker] = useState<{ mode: PickerMode; anchor: DOMRect | null; notSent?: number } | null>(null);
   // Esc leaves the mode (the Studio panel and the folder picker take their own Esc first)
   useEffect(() => {
     if (!selOn || panelOpen || picker) return;
@@ -512,18 +538,32 @@ export default function SavedPage() {
       if (bar.rows.length) await dl.download(bar.rows.map((r) => r.item.id));
       if (outSet.rows.length) await dlOut.download(outSet.rows);
     })();
-  const setMove = (anchor: DOMRect | null) => setPicker({ mode: { kind: "move", groups: groupsOf(bar.rows.map((r) => r.item.id), outSet.rows) }, anchor });
+  /** the set's count less what was not sent: the skipped reels and output rows (SV4: saves — Remove {n}'s unit) */
+  const sentOf = (skipped: { ids: string[]; outputs: string[] }) => {
+    const notSent = new Set(skipped.ids).size + new Set(skipped.outputs).size;
+    return { sent: Math.max(0, total - notSent), notSent };
+  };
+  const setMove = (anchor: DOMRect | null) => {
+    const m = movesOf(bar.rows.map((r) => r.item.id), outSet.rows);
+    setPicker({ mode: { kind: "move", groups: m.groups }, anchor, notSent: sentOf(m.skipped).notSent });
+  };
+  // SV1 audit: one Remove at a time (a double click sends nothing twice); the list is read again whatever the answer
+  const removing = useRef(false);
   const setRemove = async () => {
+    if (removing.current) return;
+    removing.current = true;
     const ids = bar.rows.map((r) => r.item.id);
-    const n = total;
     try {
-      await removeIds(ids, outSet.rows);
-      toast({ kind: "ok", title: SAVED_COPY.removed(n) });
+      const { sent, notSent } = sentOf(await removeIds(ids, outSet.rows));
+      if (sent > 0) toast({ kind: "ok", title: SAVED_COPY.removed(sent), ...(notSent ? { detail: SV_AUDIT_COPY.notHere(notSent) } : {}) });
+      else toast({ kind: "err", title: SV_AUDIT_COPY.nothingRemoved, detail: SV_AUDIT_COPY.notHere(notSent) });
       setPicks(new Map());
       setOutSel(NO_ROWS);
-      reload();
     } catch (e) {
       toast({ kind: "err", title: SAVED_COPY.remove, detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      removing.current = false;
+      reload();
     }
   };
 
@@ -585,6 +625,8 @@ export default function SavedPage() {
       else reload();
       return null;
     } catch (e) {
+      // SV1 audit: a refused delete reads the list again too (deleteSavedFolder re-reads the tree)
+      reload();
       return e instanceof Error ? e.message : String(e);
     }
   };
@@ -601,6 +643,12 @@ export default function SavedPage() {
     const raw = e.dataTransfer.getData(DRAG_TYPE);
     const ids = raw ? raw.split("\n").filter(Boolean) : dragIds.current;
     if (!ids.length) return;
+    // SV1 audit: the dragged set leaves Select mode as the set bar's Move does (a later Remove never counts them again);
+    // every save in this view moves (not only the newest); the list is read again whatever the answer
+    if (selOn) {
+      setPicks((p) => (p ? new Map() : p));
+      setOutSel(NO_ROWS);
+    }
     try {
       let path = findNode(folders, folderId)?.path ?? "";
       if (allView) {
@@ -608,19 +656,31 @@ export default function SavedPage() {
         path = r.folder.path;
         toast({ kind: "ok", title: SAVED_COPY.savedTo(path) });
       } else {
-        for (const g of groupsOf(ids)) if (g.from !== folderId) path = (await moveSavedItems(g.from, folderId, g.ids)).folder.path;
-        toast({ kind: "ok", title: SAVED_COPY.movedTo(path) });
+        const { groups, skipped } = movesOf(ids);
+        const moving = groups.filter((g) => g.from !== folderId);
+        let already = 0;
+        for (const g of moving) {
+          const r = await moveSavedItems(g.from, folderId, g.ids);
+          path = r.folder.path;
+          already += r.already;
+        }
+        const sent = new Set(groups.flatMap((g) => g.ids)).size;
+        const detail = moveDetailOf(already, skipped.ids.length);
+        if (sent > 0) toast({ kind: "ok", title: SAVED_COPY.movedTo(path), ...(detail ? { detail } : {}) });
+        else toast({ kind: "err", title: SV_AUDIT_COPY.nothingMoved, detail: SV_AUDIT_COPY.notHere(skipped.ids.length) });
       }
-      reload();
     } catch (err) {
       toast({ kind: "err", title: SAVED_COPY.moveTo, detail: err instanceof Error ? err.message : String(err) });
+    } finally {
+      reload();
     }
   };
 
   // ── the tiles and the lightbox ──
-  // a picture's tile = its own file (media[slide]) and its corner `{slide + 1}/{N}`; Select takes every entry (savedPick)
+  // a picture's tile = its own file (SV2b: the pinned one, else media[slide] — entryMedia) and its corner `{slide + 1}/{N}`;
+  // Select takes every entry (savedPick)
   const tiles: GridRow[] = shown.map((r) => {
-    const m = r.item.media[r.slide ?? 0];
+    const m = entryMedia(r);
     const s0 = byId.get(r.item.id)?.saves[0];
     return {
       id: r.item.id,
@@ -637,14 +697,19 @@ export default function SavedPage() {
     const n = r.item.type === "carousel" ? r.item.media.length : 1;
     // the items carry the post's own id (`post`, Do manually, Save to…); a picture's id = its address (lbItemsOfEntry)
     const real = r.slide === null ? r : { ...r, item: { ...r.item, id: r.post } };
-    return lbItemsOfEntry(real, r.slide).map((x) => {
+    return lbItemsOfEntry(real, r.slide, undefined, r.file).map((x) => {
       const i = x.post?.index ?? 0;
       // + " · Saved by Daniel · 4 Nov" in team mode (metaOf)
       const sub = metaOf(where ? (n > 1 ? `${where} · ${i + 1}/${n}` : where) : null, s0);
       return sub ? { ...x, sub } : x;
     });
   };
-  const lbItems = shown.filter((r) => r.item.media[r.slide ?? 0]?.url).flatMap(lbOfRow);
+  const lbItems = shown.filter((r) => entryMedia(r)?.url).flatMap(lbOfRow);
+  // SV2b: a lightbox item's picture entry → its pinned file's URL (Download takes it as is); a whole post's slide → none
+  const pinnedUrlOfLb = (it: LbItem): string | null => {
+    const e = byId.get(entryOfLbKey(it.key));
+    return e ? (pinnedOf(e)?.url ?? null) : null;
+  };
   const openEntry = openKey ? byId.get(entryOfLbKey(openKey)) : undefined;
   const lbHint = openEntry?.saves[0]?.character_id ?? char?.id ?? null;
   // the outputs' walk (the finished ones, in the block's order), each with its folder as the second line
@@ -659,7 +724,7 @@ export default function SavedPage() {
   const [comparing, setComparing] = useState(false);
   if (comparing && !selOn) setComparing(false);
   const compareItems = [
-    ...shown.filter((r) => selected.has(r.item.id) && r.item.media[r.slide ?? 0]?.url).flatMap(lbOfRow),
+    ...shown.filter((r) => selected.has(r.item.id) && entryMedia(r)?.url).flatMap(lbOfRow),
     ...outLb.filter((x) => {
       const it = outItems.find((o) => o.key === x.key);
       return !!it && outSel.has(rowIdOf(it));
@@ -669,11 +734,18 @@ export default function SavedPage() {
   const compareKindOf = (x: LbItem): CompareKind =>
     outKeys.has(x.key)
       ? { kind: "output", props: { saved: lbOutSaved } }
-      : { kind: "reel", props: { variant: "trending", onDownload: (it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0), characterHint: byId.get(entryOfLbKey(x.key))?.saves[0]?.character_id ?? char?.id ?? null, saved: lbSaved } };
+      : { kind: "reel", props: { variant: "trending", onDownload: (it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0, pinnedUrlOfLb(it)), characterHint: byId.get(entryOfLbKey(x.key))?.saves[0]?.character_id ?? char?.id ?? null, saved: lbSaved } };
   const compareTool = { n: compareItems.length, onClick: () => setComparing(true) };
-  // Download original: the post's picture on show (a picture entry's own; a reel / the tile's button its first)
-  const download = useCallback(async (id: string, index = 0) => {
+  // CT2a: the outputs' lightbox sends the file shown
+  const ctLbAction = (x: LbItem) => {
+    const t = ct.targetOfTile(x.key);
+    return t ? <CtSendButton state={ct.markOf([t])} busy={ct.busy} onSend={() => void ct.send([t])} /> : null;
+  };
+  // Download original: the post's picture on show (a picture entry's own; a reel / the tile's button its first). SV2b: a
+  // picture with its own stored file downloads THAT file (already on our storage — no copy call); else the copy as before
+  const download = useCallback(async (id: string, index = 0, pinned: string | null = null) => {
     try {
+      if (pinned) return void (await downloadUrl(pinned));
       const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, media: [index] }) });
       const d = (await res.json().catch(() => null)) as { files?: TrendingCopiedFile[]; error?: unknown } | null;
       const f = d?.files?.[0];
@@ -734,6 +806,9 @@ export default function SavedPage() {
   }, [sentinel, fetchPage, pagesIn]);
   // a filter, a sort or Select all works on every entry: the rest loads first, a page after the other
   const filtering = !!url.type || !!url.character || url.sort !== "saved" || !!q.trim();
+  // SV1 audit: `Select all {n}` counts what is not read yet too (Select all takes every entry and output)
+  const notLoaded = selectAllMissingOf(data && hasMore ? { filtering, entryTotal: data.entry_total, entriesLoaded: data.entries.length, outputTotal: data.output_total, outputsLoaded: (data.outputs ?? []).length } : null);
+  const more: SetMore = { ...outMore, allN: outMore.allN + notLoaded };
   useEffect(() => {
     if (filtering || allPending) fetchPage(LIST_MAX);
   }, [filtering, allPending, fetchPage, pagesIn]);
@@ -777,7 +852,10 @@ export default function SavedPage() {
 
   // ── the controls ──
   // while pages are missing (and nothing filters) the whole set's counts; else what the view shows
-  const countText = !entries ? "" : hasMore && !filtering && data ? SAVED_COPY.countLine(data.entry_total, data.output_total) : SAVED_COPY.countLine(shown.length, outItems.length);
+  // SV4: outputs in saves (rows), the files they show beside when they differ (savedView.countTextOf)
+  const countText = !entries
+    ? ""
+    : countTextOf({ paged: hasMore && !filtering && !!data, entriesShown: shown.length, rowsShown: outRowsShown, tilesShown: outItems.length, entryTotal: data?.entry_total ?? 0, outputTotal: data?.output_total ?? 0, outputsLoaded: (outputs ?? []).length });
   const meta = tree.folders ? SAVED_COPY.meta(tree.reels, tree.folderCount, tree.outputs) : "";
   const sortDrop = (
     <Drop label={SORT_LABEL[url.sort]} chosen={url.sort !== "saved"} title={SAVED_COPY.sort} control="sort">
@@ -805,15 +883,21 @@ export default function SavedPage() {
     ) : null;
   // the set bar per the rule — Saved's verbs are icon buttons in the tools pill (their tooltips: panelModel PANEL_COPY)
   const setRemoveLabel = allView ? PANEL_COPY.removeSaved(total) : PANEL_COPY.removeHere(total);
+  // CT2a: the selected outputs → Send to Content Tracker (each row = every file it shows; off with no output picked)
+  const ctSet = ct.connected ? ct.targetsOfRows(outSel) : [];
+  const ctTool = (ph: boolean) =>
+    ct.connected && outSel.size > 0 ? <CtSendButton variant="tool" phone={ph} pill state={ct.markOf(ctSet)} busy={ct.busy} disabled={!ctSet.length} onSend={() => void ct.send(ctSet)} /> : null;
   const setBar = selOn && !phone && (
     <ActionSetBar
       n={total}
       hidden={bar.hidden + more.hidden}
       allN={bar.allN + more.allN}
-      title={countWordsOf(shape)}
+      title={SAVED_COPY.setTitle(countWordsOf(shape), total, files)}
       onSelectAll={selectAll}
       onClear={clearSel}
-      tools={<ToolsSaved n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} compare={compareTool} />}
+      tools={
+        <ToolsSaved n={total} files={files} downloadSay={SAVED_COPY.downloadTip} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} removeSay={allView ? TOOL_HINTS.removeSaved : TOOL_HINTS.removeHere} compare={compareTool} ct={ctTool(false)} />
+      }
       canDo={reelIds.length > 0}
       onDo={openSwap}
       doLabel={SWAP_DO.label}
@@ -916,7 +1000,7 @@ export default function SavedPage() {
           onPaint={paintPick}
           onDownload={(id) => {
             const r = rowById.get(id);
-            void download(r?.post ?? id, r?.slide ?? 0);
+            void download(r?.post ?? id, r?.slide ?? 0, r ? (pinnedOf(r)?.url ?? null) : null);
           }}
           onDragStart={phone ? undefined : onDragStart}
           wrapMedia={ogWrap}
@@ -932,7 +1016,7 @@ export default function SavedPage() {
         <div className="svd-outs" data-saved-outputs>
           <div className="fd-head svd-outh">
             <span className="t">{SAVED_COPY.outputsHead}</span>{" "}
-            <span className="f">{`· ${outItems.length.toLocaleString("en-US")}`}</span>
+            <span className="f" title={outRowsShown !== outItems.length ? SAVED_COPY.filesTip : undefined}>{`· ${SAVED_COPY.outputsHeadN(outRowsShown, outItems.length)}`}</span>
           </div>
           <FeedGrid
             sections={[{ key: "outputs", title: "", facts: "", items: outItems }]}
@@ -947,6 +1031,7 @@ export default function SavedPage() {
             onHold={onOutHold}
             canPick={selectableItem}
             onPaint={onOutPaint}
+            ctMarks={ct.connected ? ct.marks : undefined}
           />
         </div>
       )}
@@ -1026,7 +1111,9 @@ export default function SavedPage() {
       {phone && trashView && trash.phoneBar}
       {phone && selOn && (
         <PhoneActionBar
-          tools={<ToolsSaved phone n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} compare={compareTool} />}
+          tools={
+            <ToolsSaved phone n={total} files={files} downloadSay={SAVED_COPY.downloadTip} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} compare={compareTool} ct={ctTool(true)} />
+          }
           canDo={reelIds.length > 0}
           onDo={openSwap}
           doLabel={SWAP_DO.label}
@@ -1043,7 +1130,10 @@ export default function SavedPage() {
             setPicker(null);
             if (picker.mode.kind === "folder") toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path) });
             else {
-              toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path) });
+              const notSent = picker.notSent ?? 0;
+              const detail = moveDetailOf(d.already ?? 0, notSent);
+              if (d.n > 0) toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path), ...(detail ? { detail } : {}) });
+              else toast({ kind: "err", title: SV_AUDIT_COPY.nothingMoved, detail: SV_AUDIT_COPY.notHere(notSent) });
               setPicks((p) => (p ? new Map() : p));
               setOutSel(NO_ROWS);
             }
@@ -1051,9 +1141,11 @@ export default function SavedPage() {
           }}
         />
       )}
-      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0)} characterHint={lbHint} saved={lbSaved} />
+      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0, pinnedUrlOfLb(it))} characterHint={lbHint} saved={lbSaved} />
       {/* the outputs' lightbox (the Feed's; one openKey — the keys never clash) */}
-      <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} />
+      <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} actions={ct.connected ? ctLbAction : undefined} />
+      {ct.ui}
+      {!phone && <HoverTips />}
       {comparing && compareItems.length > 0 && <CompareLightbox items={compareItems} onClose={() => setComparing(false)} kindOf={compareKindOf} />}
     </div>
   );

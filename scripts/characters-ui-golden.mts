@@ -771,15 +771,16 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   // LB5 REPIN: the Where row (was Folder · "street") — where it sits in her folders
   check("(l) CH1 a tile → the Library's detail in the section's right panel (chl-detail; the head = its name — the derived line, displayNameOf — · ×): the picture, Name, Where (\"Anna Lush / Clean\"), the labels as rows, the tags; Open original (the file, a new tab); in her folder \"Remove from Anna Lush\" (live: linked) and no Remove; the tile ringed", [
     count(open, `<aside class="chl-detail" aria-label="Picture"><div class="hd"><span class="t" title="${zip.description}">${zip.description}</span>`),
-    count(open, `data-detail="${zip.id}"`), attrs(between(open, 'data-detail="', '<p class="note">'), "data-row"), count(open, '<span class="l">Where</span><span class="v">Anna Lush / Clean</span>'),
-    count(open, `<a class="lib-act" href="${zip.url}" target="_blank" rel="noopener noreferrer">Open original</a>`),
-    count(open, '<button type="button" class="lib-act" style="opacity:1" data-unlink="">Remove from Anna Lush</button>'), count(open, ">Remove<"),
+    // RD1i REPIN: Where = the Location section's crumbs; Tags before the labels; Open original and Remove from carry their tips
+    count(open, `data-detail="${zip.id}"`), attrs(between(open, 'data-detail="', '<p class="note">'), "data-row"), count(open, '>Anna Lush</button><span class="sep">›</span><button type="button" class="crumb cur"'),
+    count(open, `<a class="lib-act sm" href="${zip.url}" target="_blank" rel="noopener noreferrer" title="Open the full-size original in a new tab"`),
+    count(open, '<button type="button" class="lib-act sm danger" style="opacity:1" data-unlink=""'), count(open, ">Remove<"),
     count(open, 'class="chl-body detail"'), count(open, `class="lib-tile cur" title="red-zip-set" data-id="${zip.id}"`),
-  ], [1, 1, ["name", "where", "category", "garments", "colors", "tags"], 1, 1, 1, 0, 1, 1]);
+  ], [1, 1, ["name", "tags", "category", "garments", "colors"], 1, 1, 1, 0, 1, 1]);
   // LB6 REPIN: the tee (her ★ default before LB6, no link) is not in her grid; its detail (asked open by id) has "Remove from Anna Lush"
   // off with NO title (was the Default for… title — "The default outfit of Anna Lush stays in her Clean — Default for… changes it")
   check("(l) LB6 the tee (no link — her ★ default before): not in her grid; asked open, Remove from Anna Lush off (nothing to unlink) without a title; no Default for… words anywhere", [
-    tiles(openDef).includes(tee.id), count(openDef, '<button type="button" class="lib-act" style="opacity:0.35" disabled="" data-unlink="">Remove from Anna Lush</button>'),
+    tiles(openDef).includes(tee.id), count(openDef, '<button type="button" class="lib-act sm danger" style="opacity:0.35" disabled="" data-unlink="">Remove from Anna Lush</button>'), // RD1i REPIN: red
     count(openDef, "Default for"), count(open, "Default for"), count(openDef, "default outfit"),
   ], [false, 1, 0, 0, 0]);
   // LB5 (F4): the detail's Add to… / Move to on her character page — her Clean folders only (Raw and the other characters never)
@@ -787,7 +788,8 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   // LB6 REPIN: Add to… is the phone's (was present on the desktop); Move to (her Clean folders) stays
   const addPhone = renderToStaticMarkup(h(CharacterFolder as never, { character: anna, phone: true, head: () => null, words: { drop: (n: string) => n }, preload, open: room.id } as never));
   check("(l) LB5 the section's detail: Where \"Anna Lush / Clean / gym girl\", Move to present (her Clean folders — the next check); LB6: Add to… only on the phone (the sheet — on document.body, so the section draws none; the body's choices are scoped)", [
-    count(addMenu, '<span class="l">Where</span><span class="v">Anna Lush / Clean / gym girl</span>'), count(addMenu, 'data-move-to="">Move to'), count(addMenu, "data-add-to"), count(addPhone, "data-add-to"),
+    // RD1i REPIN: Where = the crumbs (Anna Lush › Clean › gym girl); Move to carries its tip
+    count(addMenu, `>Clean</button><span class="sep">›</span><button type="button" class="crumb cur" data-crumb="character:${ANNA}/clean/gym girl"`), count(addMenu, 'data-move-to=""'), count(addMenu, "data-add-to"), count(addPhone, "data-add-to"),
   ], [1, 1, 0, 0]);
   const BodyNs = await import("@/components/library/LibraryBody");
   const scoped = (await import("@/components/library/libraryModel")).folderChoices(libItems, preload.folders, roster, { character: ANNA, root: "clean" });

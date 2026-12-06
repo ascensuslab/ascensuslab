@@ -925,7 +925,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const barSheet = renderToStaticMarkup(h(SetBarFrame, { n: 2, hidden: 0, allN: 5, sheetOpen: true, onSelectAll: () => {}, onClear: () => {}, onDone: () => {} }));
   const psumDone = renderToStaticMarkup(h(PhoneSelSummaryFrame, { n: 2, hidden: 0, allN: 5, onSelectAll: () => {}, onDone: () => {} }));
   check("(p) VT2 Done: last on the set bar (Trending's Select look, the word, \"Leave Select mode (esc)\"), hidden while a sheet is open; last on the phone's summary line", [
-    text(barDone.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), /<button type="button" class="tr-select tr-done" title="Leave Select mode \(esc\)" data-select-done="true">Done<\/button><\/div>$/.test(barDone), count(barSheet, "data-select-done"),
+    text(barDone.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), /<button type="button" class="tr-select tr-done" title="Leave Select mode \(esc\)" data-select-done="true" data-tip="Done" data-tip-say="[^"]+">Done<\/button><\/div>$/.test(barDone), count(barSheet, "data-select-done"),
     text(psumDone.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), /<button type="button" class="all done" data-select-done="true">Done<\/button><\/div>$/.test(psumDone),
   ], [["2 selected", "Select all 5", "Clear", "Move 2 to Trash", "Done"], true, 0, ["2 selected", "Select all 5", "Done"], true]);
 
@@ -1459,7 +1459,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const a = lbHtml({ openKey: lb0.key });
   const ta = top(a);
   check("(t) desktop, off: \"Raw\" before Side by side (its tooltip, aria-pressed false), the keys with l; the stage = output_0; the rail: LUT 0.3, File output_0.png", [
-    [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/button>/.test(ta),
+    [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true" data-tip="Raw" data-tip-say="[^"]+"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/button>/.test(ta),
     count(ta, ">← → · i · c · l · esc<"), stageSrc(a, "lb-img"), railRows(a).slice(-2),
   // LE1 REPIN (2026-12-05): Edit after Side by side (the picture on show — the raw while Raw is on)
   ], [["Without the LUT (l)", "Side by side (c)", "Edit this picture — the original stays as it is", "Details · i", "Download", "Close · esc"], true, 1, o0, ["LUT: 0.3", "File: output_0.png"]]);
@@ -1719,7 +1719,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const tv = src("src/components/saved/TrashView.tsx");
   const hk = src("src/lib/ui/useHold.ts");
   check("(u) FeedNext: the mode = selectModeOn(sel); Clear = Done (the phone's too); a paint sets rows (setRow); Move empties → null; the grid gets onPaint", [
-    /const selOn = selectModeOn\(sel\);/.test(next), /const clearSel = endSelect;/.test(next), /setSel\(\(s\) => \(s \? setRow\(s, it, value\) : s\)\)/.test(next), /store\.dropRows\(rows\);\s*\/\/[^\n]*\n\s*setSel\(null\);/.test(next), /onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} \/>/.test(next), /phone \? new Set\(\) : null/.test(next),
+    /const selOn = selectModeOn\(sel\);/.test(next), /const clearSel = endSelect;/.test(next), /setSel\(\(s\) => \(s \? setRow\(s, it, value\) : s\)\)/.test(next), /store\.dropRows\(rows\);\s*\/\/[^\n]*\n\s*setSel\(null\);/.test(next), /onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} ctMarks=\{ct\.connected \? ct\.marks : undefined\} \/>/.test(next), /phone \? new Set\(\) : null/.test(next),
   ], [true, true, true, true, true, false]);
   check("(u) FeedGrid: one usePaint per grid (the tile under the pointer by its data-key), handed to every tile; the tile paints through its hold's own action", [
     /const paint = usePaint\(onPaint, /.test(fg), /el\.closest\("\.fd-tile\[data-key\]"\)/.test(fg), /paint=\{paint\}/.test(fg), /if \(held\(\) === false\) return false;\s*paint\.start\(it\.key, value, p\);/.test(fg),
@@ -1885,7 +1885,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const noop = () => {};
   const dl = renderToStaticMarkup(h(SB.SetDownloadButton, { n: 3, busy: false, onClick: noop }));
   check("(x) desktop `Download 3`: the black set-bar verb (.tr-copyset), the glyph, the tip, data-set-download", [
-    /^<button type="button" class="tr-copyset" aria-disabled="false" title="A zip of the originals, 50 files at a time" data-set-download="true"><svg width="14" height="14"/.test(dl), text(dl),
+    /^<button type="button" class="tr-copyset" aria-disabled="false" title="A zip of the originals, 50 files at a time" data-set-download="true" data-tip="Download 3" data-tip-say="Downloads the selected originals as a zip\."><svg width="14" height="14"/.test(dl), text(dl),
   ], [true, "Download 3"]);
   check("(x) … nothing picked: `Download`, off; busy: `Zipping…`, off", [
     /aria-disabled="true"[^>]*>.*Download<\/button>$/.test(renderToStaticMarkup(h(SB.SetDownloadButton, { n: 0, busy: false, onClick: noop }))),
@@ -1910,11 +1910,13 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const saved = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   // SO1 repin (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md §D5): the Feed's Save to… sits between Download
   // and Move to Trash (desktop + phone) — Download stays before Move to Trash
-  check("(x) the Feed: Download before Move to Trash (desktop) and beside the phone's primary (SO1: Save to… between); the set's rows; the Trash: before Restore (both); Saved: onDownload on both bars, the reels' ids", [
-    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<SetSaveButton [^\n]*\/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash>/.test(next),
-    /<PhoneSetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} label=\{TRASH_COPY\.download\(set\.n\)\} onClick=\{downloadSet\} \/>\s*<PhoneSetSaveButton [^\n]*\/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
+  // CT5 repin (2026-12-05 — docs/changes/2026-12-05-ct5-bar-label-and-order.md): Save to… · Send to Content Tracker ·
+  // Compare · Download │ Move to Trash (last, both bars); the Trash: Restore · Compare · Download (both)
+  check("(x) the Feed: Save to… · CT · Compare · Download, then Move to Trash (desktop, and the phone's primary last); the set's rows; the Trash: Restore · Compare · Download (both); Saved: onDownload on both bars, the reels' ids", [
+    /<SetSaveButton [^\n]*\/>\s*\{ctTool\(false\)\}\s*<SetCompareButton [^\n]*\/>\s*<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash[^\n]*>/.test(next),
+    /<PhoneSetSaveButton [^\n]*\/>\s*\{ctTool\(true\)\}\s*<PhoneSetCompareButton [^\n]*\/>\s*<PhoneSetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} label=\{TRASH_COPY\.download\(set\.n\)\} onClick=\{downloadSet\} \/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
     /const downloadSet = \(\) => void dl\.download\(set\.rows\);/.test(next),
-    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{download\} \/>\s*\{verb\("tr-copyset", 14\)\}/.test(trash), /<PhoneSetDownloadButton [^\n]*\/>\s*\{verb\("pri", 16\)\}/.test(trash),
+    /\{verb\("tr-copyset", 14\)\}\s*<SetCompareButton [^\n]*\/>\s*<SetDownloadButton n=\{set\.files\} busy=\{dl\.busy\} onClick=\{download\} \/>/.test(trash) /* SV4: the Trash's Download counts files */, /\{verb\("pri", 16\)\}\s*<PhoneSetCompareButton [^\n]*\/>\s*<PhoneSetDownloadButton [^\n]*\/>/.test(trash),
     count(saved, "onDownload={setDownload} busy={dl.busy}"), /useDownloadSet\("saved"\)/.test(saved), /dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\)/.test(saved),
   ], [true, true, true, true, true, 2, true, true]);
   const hook = readFileSync("src/components/feed/useDownloadSet.ts", "utf8");
@@ -1972,7 +1974,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(y) FeedNext: the tiles' handlers keep their identity — useCallback over itemOf (a ref of `all`, set in a layout effect); open with no deps; the grid gets them", [
     /const allRef = useRef\(all\);\s*useLayoutEffect\(\(\) => \{\s*allRef\.current = all;\s*\}, \[all\]\);/.test(next), /const itemOf = useCallback\(\(key: string\) => allRef\.current\.find\(\(x\) => x\.key === key\), \[\]\);/.test(next),
     ["onToggle", "onHold", "onPaint"].every((f) => new RegExp(`const ${f} = useCallback\\(\\([^)]*\\) => \\{\\s*const it = itemOf\\(key\\);[\\s\\S]*?\\}, \\[itemOf\\]\\);`).test(next)),
-    /const open = useCallback\(\(key: string\) => \{\s*setFilterOpen\(false\);\s*setOpenKey\(key\);\s*\}, \[\]\);/.test(next), /onOpen=\{open\} select=\{selOn\} selectedRows=\{sel \?\? NO_ROWS\} onToggle=\{onToggle\} onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} \/>/.test(next),
+    /const open = useCallback\(\(key: string\) => \{\s*setFilterOpen\(false\);\s*setOpenKey\(key\);\s*\}, \[\]\);/.test(next), /onOpen=\{open\} select=\{selOn\} selectedRows=\{sel \?\? NO_ROWS\} onToggle=\{onToggle\} onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} ctMarks=\{ct\.connected \? ct\.marks : undefined\} \/>/.test(next),
     /all\.find\(\(x\) => x\.key === key\)/.test(next),
   ], [true, true, true, true, true, false]);
 }
@@ -2130,6 +2132,37 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     /mode=\{\{ kind: "save", ids: \[\], characterId: null, outputs: \[quick\.row\], home: quick\.home \}\}/.test(nx),
     (nx.match(/savedNow\(/g) ?? []).length >= 3,
   ], [true, true, true]);
+}
+
+// ── LE5 (2026-12-05): the lightbox's edits (mode "edit", model photo-editor / video-editor) — in the Feed's set (a photo
+//    edit was left out: no swap, no run, no mp4), $0 (no Cost line: rowUsd priced them as a default GPU run, the video edit
+//    "≈ $0.13 · your key"), a video edit's Length = params.edit.duration ──
+{
+  const { infoOf } = await import("@/components/feed/feedItems");
+  const { editRowOf } = await import("@/lib/editedMediaModel");
+  const { rowUsd } = await import("@/lib/useSpend");
+  const at = "2026-12-05T10:00:00.000Z";
+  const mk = (id: string, kind: "image" | "video", duration: number | null) =>
+    rowToJob({
+      ...editRowOf(
+        { url: `${S}/uploads/${USER}/1-${id.slice(0, 4)}.${kind === "image" ? "jpg" : "mp4"}`, kind, name: "x", width: 1080, height: 1920, duration, from: { row: null, url: null, item: null } },
+        { id, userId: USER, startedBy: null, characterId: null, now: at },
+      ),
+      created_at: at,
+      error: null,
+      provider_job_id: null,
+    } as unknown as GenRow);
+  const photo = mk("b7533e10-03b7-4ca3-b28e-0850c0805982", "image", null);
+  const video = mk("f611f540-b949-410d-8dee-6a5d862420a5", "video", 12.24);
+  const noLen = mk("f611f540-0000-4000-8000-000000000001", "video", null);
+  check("LE5 the edits are in the Feed's set (galleryOf) — the photo edit too", galleryOf([photo, video]).map((j) => j.id), [photo.id, video.id]);
+  const items = feedItemsOf([photo, video, noLen], new Map());
+  const info = (id: string) => Object.fromEntries(infoOf(items.find((i) => i.job.id === id)!).map((r) => [r.label, r.value]));
+  check("LE5 Details: no Cost line on an edit (photo, video); the video edit's Length from params.edit.duration, an old one without it —", [
+    info(photo.id).Cost, info(video.id).Cost, info(video.id).Length, info(photo.id).Length, info(noLen.id).Length,
+  ], [undefined, undefined, "0:12", "—", "—"]);
+  check("LE5 an edit's name (tile, Details): Photo retouch / Video retouch", [items.find((i) => i.job.id === photo.id)!.name, items.find((i) => i.job.id === video.id)!.name, modelNameOf(photo), modelNameOf(video)], ["Photo retouch", "Video retouch", "Photo retouch", "Video retouch"]);
+  check("LE5 rowUsd: an edit $0 (photo, video)", [photo, video].map((j) => rowUsd({ mode: j.mode ?? null, prompt: j.prompt, params: j.params ?? null, image_urls: j.images ?? null })), [0, 0]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

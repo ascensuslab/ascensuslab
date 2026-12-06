@@ -18,7 +18,7 @@ export const maxDuration = 30;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_IDS = 20;
-const SETTLE_COLS = "id, user_id, provider_job_id, status, r2_prefix, created_at, params";
+const SETTLE_COLS = "id, user_id, provider_job_id, status, error, r2_prefix, created_at, params";
 
 type Answer = { id: string; status: string; progress?: SwapProgress; error?: string };
 
@@ -38,21 +38,31 @@ export async function GET(req: NextRequest) {
     if (error) return failed(error.message);
     const rows = (data ?? []).filter(isSwapRow);
 
-    // the in-flight ones, all at once (≤ 20 RunPod /status calls)
-    await Promise.all(
-      rows
-        .filter((r) => r.status === "pending" || r.status === "processing")
-        .map((r) =>
-          settleSwapGeneration(admin, { ...r, user_id: user.id }, undefined, { source: "poll" }).catch((e) => {
+    // the in-flight ones, all at once (≤ 20 RunPod /status calls), sharing ONE RunPod key lookup per (user, keyId)
+    const inFlightRows = rows.filter((r) => r.status === "pending" || r.status === "processing");
+    if (inFlightRows.length) {
+      const keyCache = new Map<string, Promise<string | null>>();
+      await Promise.all(
+        inFlightRows.map((r) =>
+          settleSwapGeneration(admin, { ...r, user_id: user.id }, undefined, { source: "poll", keyCache }).catch((e) => {
             console.error(`swap status: settle failed for ${r.id}:`, e instanceof Error ? e.message : e);
           }),
         ),
-    );
+      );
+    }
 
-    // what the settles left (a cheap read: no params beyond the progress)
-    const swapIds = rows.map((r) => r.id);
+    // If no rows were in flight, answer directly from the first read (no second DB round-trip).
     let answer: Answer[] = [];
-    if (swapIds.length) {
+    if (!inFlightRows.length) {
+      answer = rows.map((r) => ({
+        id: r.id,
+        status: r.status,
+        ...(r.status === "failed" && typeof (r as { error?: unknown }).error === "string" && (r as { error: string }).error
+          ? { error: (r as { error: string }).error }
+          : {}),
+      }));
+    } else if (rows.length) {
+      const swapIds = rows.map((r) => r.id);
       const { data: after, error: afterErr } = await admin
         .from("generations")
         .select("id, status, error, progress:params->progress")

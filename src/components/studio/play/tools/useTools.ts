@@ -141,12 +141,15 @@ export function useTools(o: {
   );
 
   // the plain model used last (Use as a picture / as the prompt go back to it)
+  const draftModel = draft?.model;
   useEffect(() => {
-    if (draft && !isToolEngine(draft.model) && !isCharacterSwap(draft.model) && !isDescribeEngine(draft.model)) writeJson(LAST_PLAIN_KEY, draft.model);
-  }, [draft]);
+    if (draftModel && !isToolEngine(draftModel) && !draftModel.startsWith("custom:") && !isCharacterSwap(draftModel) && !isDescribeEngine(draftModel)) {
+      writeJson(LAST_PLAIN_KEY, draftModel);
+    }
+  }, [draftModel]);
   const lastPlain = () => {
     const m = readJson(LAST_PLAIN_KEY);
-    return typeof m === "string" && m && !isToolEngine(m) && !isCharacterSwap(m) && !isDescribeEngine(m) ? m : FALLBACK_PLAIN;
+    return typeof m === "string" && m && !isToolEngine(m) && !m.startsWith("custom:") && !isCharacterSwap(m) && !isDescribeEngine(m) ? m : FALLBACK_PLAIN;
   };
 
   // ── Draw (DT1) ──

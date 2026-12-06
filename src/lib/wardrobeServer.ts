@@ -14,6 +14,7 @@
 // readRenameFolder refuse them, wardrobeLinks.deleteCharacterFolder deletes them, and listWardrobeFolders hides their rows
 // unless asked (`{ characters: true }`).
 
+import { dropOutfitIndex } from "@/lib/wardrobePairsCache";
 import { pictureProblem, probePicture, type PictureFacts } from "@/lib/picturePreflight";
 import { DERIVED_MODEL, descriptionOfLabels } from "@/lib/wardrobeDescribe";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -353,6 +354,8 @@ export async function deleteWardrobeItem(admin: SupabaseClient, userId: string, 
   // the Trash is not set up yet: the plain delete
   const { data, error } = await admin.from("wardrobe_items").delete().eq("id", id).eq("user_id", userId).select("id");
   if (error) throw wardrobeDbError(error);
+  // RD1p: a Studio copy or a raw gone → the account's outfit index read again (trashDelete drops it on the Trash path)
+  if (data?.length) dropOutfitIndex(userId);
   return !!data?.length;
 }
 

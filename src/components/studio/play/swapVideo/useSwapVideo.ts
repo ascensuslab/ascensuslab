@@ -24,7 +24,7 @@ import {
   videoPressBodies, videoSwapBody, videoTryOf, waitingPicksOf,
   type VideoNext, type VideoQuality, type VideoSwapSettings,
 } from "@/lib/characterSwap/video";
-import { getRun, continueRun, WorkflowsApiError } from "@/lib/workflows/client";
+import { getRunViews, continueRun, WorkflowsApiError } from "@/lib/workflows/client";
 import { invalidate } from "@/lib/clientCache";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { toast } from "@/components/ui/feedback";
@@ -37,6 +37,7 @@ import { useTeam } from "@/lib/useTeam";
 import { withSession } from "@/lib/studio/session";
 
 const POLL_MS = 4_000;
+const MAX_MISSING_TRIES = 2;
 /** a run that will not move by itself: ended, or stopped at the swap */
 const resting = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled" || v?.status === "paused";
 
@@ -44,14 +45,21 @@ const resting = (v: RunView | undefined) => v?.status === "done" || v?.status ==
 export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string, RunView>; refresh: (id?: string) => void; set: (v: RunView) => void } {
   const [byId, setById] = useState<Record<string, RunView>>({});
   const seen = useRef<Record<string, RunView>>({});
+  const missing = useRef<Record<string, number>>({});
   const [tick, setTick] = useState(0);
   /** read again (a run continued: its old view is forgotten so it is polled) */
   const refresh = useCallback((id?: string) => {
-    if (id) delete seen.current[id];
+    if (id) {
+      delete seen.current[id];
+      delete missing.current[id];
+    } else {
+      missing.current = {};
+    }
     setTick((t) => t + 1);
   }, []);
   const set = useCallback((v: RunView) => {
     seen.current = { ...seen.current, [v.id]: v };
+    delete missing.current[v.id];
     setById((m) => ({ ...m, [v.id]: v }));
   }, []);
   const key = ids.join(",");
@@ -60,22 +68,40 @@ export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string
     let live = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const round = async () => {
-      const want = list.filter((id) => !resting(seen.current[id]));
+      const want = list.filter((id) => !resting(seen.current[id]) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES);
       if (!want.length) return;
-      const got = await Promise.all(want.map((id) => getRun(id).catch(() => null)));
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const got = await getRunViews(want).catch(() => null);
       if (!live) return;
-      const next: Record<string, RunView> = {};
-      got.forEach((v, i) => v && (next[want[i]] = v));
-      seen.current = { ...seen.current, ...next };
-      setById((m) => ({ ...m, ...next }));
-      if (want.some((id) => !resting(seen.current[id]))) {
-        invalidate("wf:run:");
+      if (got) {
+        const next: Record<string, RunView> = {};
+        for (const id of want) {
+          const v = got[id];
+          if (v) {
+            next[id] = v;
+            delete missing.current[id];
+          } else {
+            missing.current[id] = (missing.current[id] ?? 0) + 1;
+          }
+        }
+        if (Object.keys(next).length) {
+          seen.current = { ...seen.current, ...next };
+          setById((m) => ({ ...m, ...next }));
+        }
+      }
+      if (want.some((id) => !resting(seen.current[id]) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES)) {
+        if (timer) clearTimeout(timer);
         timer = setTimeout(() => void round(), POLL_MS);
       }
     };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void round();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     void round();
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", onVisible);
       if (timer) clearTimeout(timer);
     };
   }, [key, tick]);

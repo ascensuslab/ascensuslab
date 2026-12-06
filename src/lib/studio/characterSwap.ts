@@ -19,6 +19,8 @@
 // in the draft as `matches` ("body,pose").
 
 import { makerNameOf } from "@/lib/describeGenerate/generators";
+import { estKrea2Usd } from "@/lib/krea2/constants";
+import { KREA2_READER_DEFAULT, KREA2_READER_USD } from "@/lib/krea2/template";
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
 import { swapBodyRefs } from "@/lib/characterSwap/herBody";
@@ -275,8 +277,8 @@ export type SwapStep = {
 export type SwapTryView = {
   /** SS1 "stopped": paused before the swap (Stop before the swap), waiting for a look */
   status: "running" | "stopped" | "done" | "failed" | "cancelled";
-  /** DG1: "describe" = a Describe & generate try (no depth map: Neon's words are the prompt, her references the pictures) */
-  kind: "swap" | "describe";
+  /** DG1 / K2: "describe" = Describe & generate; "krea2" = Krea 2 i2i on RunPod RTX 5090 (neither uses depth map) */
+  kind: "swap" | "describe" | "krea2";
   match: SwapMatch;
   /** PR1: the name of the model that wrote (or will write) the meta prompt: DeepSeek V4.1 Flash, Gemini 4 Neon before */
   reader: string;
@@ -305,6 +307,8 @@ export type SwapTryView = {
   /** the run had no look of hers: no look words were sent */
   noLook: boolean;
   paragraph: string;
+  /** K2: linked RunPod generation row id for live progress polling via useSwapProgress */
+  gpuGenId?: string | null;
 };
 
 const NAMES: Record<SwapStepKey, string> = { source: "To reproduce", depth: "Depth map", room: "Room only", paragraph: "Meta prompt", swap: "Swap" };
@@ -337,7 +341,7 @@ export const runMatch = (inputs: Record<string, unknown>): SwapMatch => readMatc
  *  only row shows in Pose match too (the map the swap used is the match's) */
 /** `describe` (DG1): a run of Describe & generate (lib/describeGenerate) — the same step keys without the depth map; its
  *  pictures are her references, its prompt Neon's words */
-export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "error">, take: number, source: Pick<StudioPic, "label" | "from"> | null, opts: { bothMaps?: boolean; describe?: boolean } = {}): SwapTryView {
+export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "error">, take: number, source: Pick<StudioPic, "label" | "from"> | null, opts: { bothMaps?: boolean; describe?: boolean; krea2?: boolean } = {}): SwapTryView {
   const step = (key: string) => view.steps.find((x) => x.key === key && x.mapIndex === null);
   const child = view.steps.find((x) => x.key === "swaps" && x.mapIndex === take - 1);
   const inputs = isObjV(view.inputs) ? view.inputs : {};
@@ -361,7 +365,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const paraGiven = s(inputs.paragraph);
   const promptGiven = s(inputs.prompt);
   const paragraph = s(para?.outputs?.paragraph) || paraGiven || s(describe?.outputs?.text);
-  const swapUrl = s(child?.outputs?.url) || null;
+  const swapUrl = s(child?.outputs?.url) || s(child?.outputs?.image) || null;
 
   // a run that failed with a row left open: that row is the one that failed; a cancelled run's open rows were stopped
   const waitingAfterEnd = (st: SwapStepState): SwapStepState => (ended && (st === "waiting" || st === "running") ? "failed" : cancelled && st === "running" ? "waiting" : st);
@@ -383,11 +387,16 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const swapUsd = child?.status === "done" ? child.usd || SWAP_PRICES.swap : 0;
   // a run without `match` (made before the templates, or the video swap — the reel's words): its row reads as before
   const templated = typeof inputs.match === "string";
-  const described = !!opts.describe;
-  const names = described ? { ...NAMES, ...DESCRIBE_NAMES } : NAMES;
-  const reader = readerNameOf(isObjV(describe?.inputs) ? describe.inputs.model : null);
+  const isKrea2 = !!opts.krea2;
+  const described = !!opts.describe || isKrea2;
+  const names = isKrea2 ? { ...NAMES, source: "Original", swap: "Krea 2 i2i" } : described ? { ...NAMES, ...DESCRIBE_NAMES } : NAMES;
+  const reader = readerNameOf(isObjV(describe?.inputs) ? describe.inputs.model : isKrea2 ? (inputs.reader ?? KREA2_READER_DEFAULT) : null);
   const neonName = described ? reader : templated ? `${reader} · ${MATCH_WORDS[match].name}` : reader;
   const noLook = templated && !isObjV(inputs.look) && !promptGiven;
+  const krea2Steps = typeof inputs.steps === "number" && Number.isFinite(inputs.steps) ? inputs.steps : 20;
+  const krea2Cost = estKrea2Usd(krea2Steps);
+  const swapEst = isKrea2 ? krea2Cost : SWAP_PRICES.swap;
+  const neonEst = isKrea2 ? KREA2_READER_USD : SWAP_PRICES.neon;
 
   const steps: SwapStep[] = [
     { key: "source", name: names.source, line: sourceLine(source), note: null, state: "done", url: s(inputs.place) || null, text: null, usd: 0 },
@@ -397,11 +406,11 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
       : []),
     {
       key: "paragraph", name: names.paragraph,
-      line: line(paraState, `${neonName} · ≈ ${usd(neonUsd || SWAP_PRICES.neon)}`, para?.status === "failed" ? para : describe, promptGiven ? HAND_PROMPT_LINE : `${neonName} · reused`),
+      line: line(paraState, `${neonName} · ≈ ${usd(neonUsd || neonEst)}`, para?.status === "failed" ? para : describe, promptGiven ? HAND_PROMPT_LINE : `${neonName} · reused`),
       note: noLook ? NO_LOOK_NOTE : null,
       state: paraState, url: null, text: paragraph || null, usd: neonUsd,
     },
-    { key: "swap", name: names.swap, line: paused ? "Stopped here: check the pictures and the prompt" : line(swapState, `${described ? makerNameOf(inputs.maker) : "Seedream 5.5 Edit"} · ${usd(swapUsd || SWAP_PRICES.swap)}`, child ?? step("swaps"), ""), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
+    { key: "swap", name: names.swap, line: paused ? "Stopped here: check the prompt before generating" : line(swapState, `${isKrea2 ? "Krea 2 i2i · RTX 5090" : described ? makerNameOf(inputs.maker) : "Seedream 5.5 Edit"} · ${usd(swapUsd || swapEst)}`, child ?? step("swaps"), ""), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
   ];
   // KP2: a cancelled try is not a failure — the first step that did not finish says "Cancelled", the rest wait
   if (cancelled) {
@@ -424,12 +433,12 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const status = cancelled ? "cancelled" : swapUrl && swapState === "done" ? "done" : failedStep || view.status === "failed" ? "failed" : paused ? "stopped" : "running";
   return {
     status,
-    kind: described ? "describe" : "swap",
+    kind: isKrea2 ? "krea2" : described ? "describe" : "swap",
     match,
     reader,
-    maker: described ? makerNameOf(inputs.maker) : "Seedream 5.5 Edit",
+    maker: isKrea2 ? "Krea 2 i2i" : described ? makerNameOf(inputs.maker) : "Seedream 5.5 Edit",
     steps,
-    total: depthUsd + maskUsd + neonUsd + swapUsd,
+    total: depthUsd + maskUsd + neonUsd + (isKrea2 && child?.status === "done" ? swapUsd || krea2Cost : swapUsd),
     progress,
     failed: failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[steps.length - 1], reason: view.error ?? "The run failed." } : null,
     result: status === "done" ? swapUrl : null,
@@ -442,6 +451,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     neon,
     noLook,
     paragraph,
+    gpuGenId: child?.generationId ?? null,
   };
 }
 
@@ -468,19 +478,21 @@ export function swapChange(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "p
   const refs = refsChanged(edit, t);
   const para = edit.paragraph !== undefined && edit.paragraph.trim() !== t.paragraph.trim();
   const prompt = edit.prompt !== undefined && edit.prompt.trim() !== t.prompt.trim();
-  // DG1: a Describe & generate try names its last step Generate
-  const described = t.kind === "describe";
-  const runs = described ? "Only Seedream runs again." : "Only the swap runs again.";
+  // DG1 / K2: Describe & generate and Krea 2 name their last step Generate
+  const krea2 = t.kind === "krea2";
+  const described = t.kind === "describe" || krea2;
+  const runs = krea2 ? "Only Krea 2 runs again." : described ? "Only Seedream runs again." : "Only the swap runs again.";
   const button = described ? "Generate again" : "Swap again";
+  const stepUsd = krea2 ? estKrea2Usd() : SWAP_PRICES.swap;
   if (edit.depthAgain && !described) {
     const line = t.match === "body" ? "Depth map to make again. The depth map, the room-only map and the swap run again." : "Depth map to make again. The depth map and the swap run again.";
     return { line, usd: SWAP_PRICES.depth + SWAP_PRICES.swap, button };
   }
-  if (prompt && refs) return { line: `The pictures and the prompt changed. ${runs}`, usd: SWAP_PRICES.swap, button };
-  if (refs) return { line: `The pictures changed. ${runs}`, usd: SWAP_PRICES.swap, button };
-  if (prompt) return { line: `The prompt changed. ${runs}`, usd: SWAP_PRICES.swap, button };
-  if (para) return { line: `The meta prompt's result changed. ${runs}`, usd: SWAP_PRICES.swap, button };
-  if (edit.again) return { line: `The same pictures and prompt, a new take. ${runs}`, usd: SWAP_PRICES.swap, button };
+  if (prompt && refs) return { line: `The pictures and the prompt changed. ${runs}`, usd: stepUsd, button };
+  if (refs) return { line: `The pictures changed. ${runs}`, usd: stepUsd, button };
+  if (prompt) return { line: `The prompt changed. ${runs}`, usd: stepUsd, button };
+  if (para) return { line: `The meta prompt's result changed. ${runs}`, usd: stepUsd, button };
+  if (edit.again) return { line: `The same pictures and prompt, a new take. ${runs}`, usd: stepUsd, button };
   return null;
 }
 /** what a Swap again reuses: the try's depth map (and room-only map) unless it is made again, SAM 3's mask always; the
@@ -520,7 +532,13 @@ export function swapRetry(t: Pick<SwapTryView, "steps" | "paragraph" | "mask" | 
   const room = depth && ok("room") ? stepOf(t, "room")?.url ?? undefined : undefined;
   const paragraph = t.paragraph && stepOf(t, "paragraph")?.state !== "failed" ? t.paragraph : undefined;
   const reuse: SwapReuse = { ...(depth ? { depth } : {}), ...(t.mask ? { mask: t.mask } : {}), ...(room ? { room } : {}), ...(paragraph ? { paragraph } : {}) };
-  const usdOf = (depth || t.kind === "describe" ? 0 : SWAP_PRICES.depth) + (t.match === "body" && !t.mask ? SWAP_PRICES.sam : 0) + (paragraph ? 0 : SWAP_PRICES.neon) + SWAP_PRICES.swap;
+  const krea2 = t.kind === "krea2";
+  const noDepth = t.kind === "describe" || krea2;
+  const usdOf =
+    (depth || noDepth ? 0 : SWAP_PRICES.depth) +
+    (t.match === "body" && !t.mask && !noDepth ? SWAP_PRICES.sam : 0) +
+    (paragraph ? 0 : krea2 ? KREA2_READER_USD : SWAP_PRICES.neon) +
+    (krea2 ? estKrea2Usd() : SWAP_PRICES.swap);
   return { reuse, usd: usdOf };
 }
 /** the words that differ from the original, as [same, changed] runs — the marked words on the stage. Pure. */

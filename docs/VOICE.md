@@ -86,3 +86,29 @@ room echo (the mixer has no takes) — `GET /api/voice/places` says `ready: fals
   (OS2: every old Studio address redirects), and today's Video Studio leaves audio fields out of its bar
   (`lib/blueprints/model.ts mediaFieldsOf`: `accept !== "audio"`). Putting her sample or a line into Seedance's audio input
   needs the Studio's bar to take audio first (a slice of its own, RV1c); the button stays off with that tooltip until then.
+  RV1c (below) put her voice in the Video Studio itself; the row's button stays off.
+
+## Her voice in the Studio (RV1c, 2026-12-05) — `docs/changes/2026-12-05-her-voice-rv1c.md`
+- **Where**: the Video Studio, under the engine and her — only with `AccountInfo.rv`, a video model, her picked and ≥ 1 agency
+  voice of hers (`useHerVoice.ts`). Off: nothing renders, nothing is asked, Generate's request is unchanged.
+- **What**: a switch (off) → "What she says" (400), Rewrite out loud, Place, Method **Real voice** (id `lipsync`, the lip-sync pass; any video model) ·
+  **Imitation** (id `audioref`, the audio reference; a model whose schema has an audio input: Seedance `reference_audios`; the model hears her line and
+  speaks it in its OWN imitation — not her real voice, paid test 2026-12-05), Lip-sync engine **VEED**
+  (`veed/lipsync`) · **Sync v3** (`sync/lipsync-v3`) with their price per second. State in `draft.herVoice`.
+- **Generate**: `POST /api/voice/say` preset `video` first → its `publicUrl` (R2 store only; local → "Her voice in a video needs
+  the R2 voice store (VOICE_STORE=r2)", no run). The video run: duration ≥ her line + 0.5 s, the prompt's last line
+  (`HER_VOICE_LIPSYNC_LINE` / `HER_VOICE_AUDIOREF_LINE` in `src/lib/voice/herVoice.ts` — the wording to tune), the audio input
+  or the native audio off (`generate_audio` / `audio`); `params.studio.herVoice` records it.
+- **The lip-sync pass** (`useVoicePass.ts`): the try's video + her MP3 → one lip-sync run (`video_url`, `audio_url`, Sync v3
+  `sync_mode` default), stamp `{ page: "voice", voiceOf }`; the try shows "Adding her voice…", then the voiced video; "Add her
+  voice" restarts a pass that never started or failed. Client-side chain (preview); never twice per try.
+- **Her line is reused**: while her, the voice, the text, Rewrite out loud and the place are unchanged, Generate reuses the
+  line made last on this page visit (no new ElevenLabs characters, the same audio on a retry); any change makes a new one.
+- **Paid tests (2026-12-05, Seedance 2.0 Mini Reference-to-Video 480p)**: the Lip-sync pass on VEED keeps her real voice
+  (output audio = her line, correlation 0.999), cuts the video to her line's length and re-encodes it (≈ 2.3 Mb/s, same
+  size and fps), $0.084 for 6.4 s. Audio reference does NOT replay her line (correlation −0.08): an imitation by the model.
+  Sync v3 not run yet. Details: the change note.
+- **Generate's price** counts her voice (`herVoicePriceOf` / `herVoicePriceText`): the video priced at the duration Generate sends
+  with her line (`withHerVoice`), + the lip-sync pass (engine $/s × her line's seconds). Her line's length = the reused line's
+  exact seconds, else typed chars × 0.12 s (Rewrite out loud) / 0.09 s, marked "≈". `docs/changes/2026-12-05-her-voice-price.md`.
+- Golden: `npm run voice:her-golden`.

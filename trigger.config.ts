@@ -6,7 +6,7 @@
  * Deploy:  by the GitHub Action (.github/workflows/deploy.yml) on a push to `main` when worker files changed.
  */
 import { defineConfig } from "@trigger.dev/sdk";
-import { ffmpeg } from "@trigger.dev/build/extensions/core";
+import { aptGet, ffmpeg } from "@trigger.dev/build/extensions/core";
 
 export default defineConfig({
   // a copy names its own Trigger.dev project in TRIGGER_PROJECT_REF (read by the CLI at dev / deploy time; docs/BRAND.md)
@@ -27,9 +27,10 @@ export default defineConfig({
     },
   },
   build: {
-    // the engine runs ffmpeg (frames for the llm node, the clip measure, the poster at settle) and sharp inside the task:
-    // ffmpeg from the extension (FFMPEG_PATH / FFPROBE_PATH in the image), sharp + ffmpeg-static installed, not bundled (E5)
+    // the engine runs ffmpeg (frames for the llm node, the clip measure, the poster at settle, native export) and
+    // exiftool (native export image EXIF + Apple MakerNote) and sharp inside the task:
+    // ffmpeg + exiftool from the extensions (FFMPEG_PATH / FFPROBE_PATH + /usr/bin/exiftool), sharp + ffmpeg-static external (E5)
     external: ["sharp", "ffmpeg-static"],
-    extensions: [ffmpeg()],
+    extensions: [ffmpeg(), aptGet({ packages: ["libimage-exiftool-perl"] })],
   },
 });

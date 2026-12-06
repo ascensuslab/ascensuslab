@@ -6,7 +6,11 @@
 // it there (./useBar.tsx). Each feed mounts the first time it is shown and stays, so it keeps its scroll place.
 //   Trending  — ST1: the Trending Hub itself, every view and filter, a carousel's slides a tile each (./trending/)
 //   Saved     — the Saved folders' reels, carousels and slides (the Add sheet's reader, readSavedList), a folder menu
-//   Library   — SL1 (12-02): the Library by kind and by whose (components/library/useLibraryPicks.ts, as the Add sheet's)
+//   Library   — SL1 (12-02): the Library by kind and by whose (components/library/useLibraryPicks.ts, as the Add sheet's);
+//               SL3 (12-03): clean pictures only; SL4 (12-06): a folder rail at its left — the Library page's tree
+//               (libraryModel.libraryTree): "All clean" (the SL3 view, the default), each character's folders (Raw, Clean,
+//               hers under them), Pictures — a folder shows its pictures as the page does, Raw included (so a raw outfit
+//               can be picked to clean it); on the phone the same folders are a Menu
 //   Her photos, Templates — the picked character's pictures and templates (characterPictureGroups, as the Add tabs had)
 // A click on one of her three in Character swap's bar opens Her photos to pick the one that replaces it (`herFor`).
 
@@ -18,10 +22,14 @@ import { HER_LABELS, type HerThree } from "@/lib/studio/characterSwap";
 import { reelLength, type BarItem, type SourceKey, type TrendingDrop } from "@/lib/studio/source";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { WARDROBE_KINDS, type WardrobeKind } from "@/lib/wardrobe";
-import { LIBRARY_KIND_LABEL, libraryLabel, useLibraryPicks } from "@/components/library/useLibraryPicks";
+import { LIBRARY_KIND_LABEL, libraryLabel, useLibraryFolders, useLibraryPicks } from "@/components/library/useLibraryPicks";
 import LibrarySearch from "@/components/library/LibrarySearch";
+import { LIB_COPY, folderPicks, railFolders, railPick } from "@/components/library/libraryModel";
+import { TreeRow } from "@/components/library/LibraryBody";
+import "@/components/library/library.css";
 import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
 import { folderChoicesOf } from "@/components/saved/savedView";
+import { entryMedia } from "@/lib/saved/model";
 import VideoStill from "@/components/ui/VideoStill";
 import { Icon, Menu } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
@@ -30,7 +38,7 @@ import { DragsItself } from "./dragMedia";
 import type { KeptView } from "@/lib/studio/keep";
 import { useScrollBack } from "../keep/useScrollBack";
 import TrendingSource from "./trending/TrendingSource";
-import { dropOfItem } from "./trending/model";
+import { dropOfEntry } from "./trending/model";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
 import { DoneTag, UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
 import { runsFor, runsOf } from "@/lib/originals";
@@ -154,13 +162,12 @@ function SavedFeed({ keep, her }: { keep?: FeedKeep; her: { id: string; name: st
       .then((a) => {
         if (!live) return;
         const tiles = a.entries.flatMap((e) => {
-          const t = dropOfItem(e.item, e.slide ?? 0);
-          const m = e.item.media[e.slide ?? 0];
-          if (!t || !m) return [];
-          // a slide saved alone is one picture of its post
-          const one = e.slide !== null ? { ...t, slides: e.item.media.length } : t;
+          // a slide saved alone is one picture of its post (dropOfEntry); SV2b: its own stored file first (entryMedia)
+          const one = dropOfEntry(e);
+          const m = entryMedia(e);
+          if (!one || !m) return [];
           const n = e.slide !== null ? e.slide : e.item.type === "carousel" && e.item.media.length > 1 ? null : 0;
-          return [{ key: `${e.item.id}:${e.slide ?? ""}`, t: one, still: m.kind === "video" ? m.poster_url || null : m.url, video: m.kind === "video" ? m.url : null, item: e.item, n }];
+          return [{ key: `${e.item.id}:${e.slide ?? ""}`, t: one, still: m.kind === "video" ? (m.poster_url ? thumbUrl(m.poster_url, 400) : null) : thumbUrl(m.url, 400), video: m.kind === "video" ? m.url : null, item: e.item, n }];
         });
         setGot({ folder, tiles });
       })
@@ -210,38 +217,122 @@ function SavedFeed({ keep, her }: { keep?: FeedKeep; her: { id: string; name: st
 
 // ── Library ──
 const EVERYONE = "";
+/** SL4: the rail's first entry — today's clean view (the Kind and Whose menus); the Menu's value for it on the phone */
+const ALL_CLEAN = "*clean";
+const ALL_CLEAN_LABEL = "All clean";
+const RAIL_COPY = { hide: "Hide the folders", show: "Show the folders", menu: "Library folder" } as const;
+const railIcon = (open: boolean) => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+    <path d={open ? "M9.5 4.5v15" : "M9.5 4.5v15 M5.5 8h2 M5.5 11h2"} />
+  </svg>
+);
+
 function LibraryFeed({ characters, character }: { characters: CharacterWithAssets[] | null; character: CharacterWithAssets | null }) {
+  const bar = useBar();
   const lib = useLibraryPicks(characters, character?.id ?? null);
-  return (
-    <>
-      <div className="src-fbar">
-        <Menu label="Library kind" value={lib.kind} options={WARDROBE_KINDS.map((k) => ({ value: k, label: LIBRARY_KIND_LABEL[k] }))} onPick={(v) => lib.setKind(v as WardrobeKind)} />
-        {lib.people.length ? (
-          <Menu
-            label="Whose"
-            value={lib.who ?? EVERYONE}
-            options={[{ value: EVERYONE, label: `Everyone · ${lib.total}` }, ...lib.people.map((c) => ({ value: c.id, label: `${c.name} · ${lib.counts.get(c.id) ?? 0}` }))]}
-            onPick={(v) => lib.setWho(v || null)}
-          />
-        ) : null}
-        <LibrarySearch className="st-libsearch" q={lib.q} onQ={lib.setQ} />
-        {lib.loaded ? <span className="src-count">{lib.list.length.toLocaleString("en-US")}</span> : null}
-        <span className="sp" />
-        <Hint />
-      </div>
-      {!lib.loaded ? (
-        <Skels />
-      ) : !lib.list.length ? (
-        <div className="src-note">{lib.q.trim() ? "Nothing matches. Try another word." : "No clean pictures here yet."}</div>
+  // SL4: the Library page's folders — null = All clean (the view above, unchanged); "" = Pictures; else her folder
+  const lf = useLibraryFolders(characters);
+  const [picked, setPicked] = useState<string | null>(null);
+  const pick = railPick(picked, lf.tree);
+  const [railOpen, setRailOpen] = useState(true);
+  const inFolder = pick !== null;
+  const folderList = useMemo(
+    () => (pick === null || !lf.items ? null : folderPicks(lf.items, pick, lib.kind, lf.roster, lib.q)),
+    [pick, lf.items, lf.roster, lib.kind, lib.q],
+  );
+  const loaded = inFolder ? !!folderList : lib.loaded;
+  const list = inFolder ? (folderList ?? []) : lib.list;
+  const rows = useMemo(() => (lf.tree ? railFolders(lf.tree) : []), [lf.tree]);
+  // the rail is as tall as the pane (sticky at its top; its own list scrolls)
+  const railRef = useRef<HTMLElement | null>(null);
+  const showRail = !bar.phone && railOpen;
+  useLayoutEffect(() => {
+    const rail = railRef.current;
+    const pane = rail?.closest<HTMLElement>(".src-pane");
+    if (!rail || !pane) return;
+    const fit = () => {
+      rail.style.height = `${pane.clientHeight}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(pane);
+    return () => ro.disconnect();
+  }, [showRail]);
+  const fbar = (
+    <div className="src-fbar">
+      {bar.phone ? (
+        <Menu
+          label={RAIL_COPY.menu}
+          value={pick ?? ALL_CLEAN}
+          options={[{ value: ALL_CLEAN, label: ALL_CLEAN_LABEL }, ...rows.map((f) => ({ value: f.path, label: f.label, indent: f.depth }))]}
+          onPick={(v) => setPicked(v === ALL_CLEAN ? null : v)}
+        />
       ) : (
-        <Grid>
-          {lib.list.map((it) => {
-            const pic: StudioPic = { url: it.url, kind: kindOfUrl(it.url), label: libraryLabel(it), from: "Library" };
-            return <Tile key={it.id} k={`lib:${it.id}`} item={{ from: "pic", pic }} still={ownStill(it.url)} video={pic.kind === "video" ? it.url : null} label={pic.label} contain={it.kind !== "background"} />;
-          })}
-        </Grid>
+        <button
+          type="button"
+          className={`src-railbtn${railOpen ? " on" : ""}`}
+          aria-pressed={railOpen}
+          aria-label={railOpen ? RAIL_COPY.hide : RAIL_COPY.show}
+          title={railOpen ? RAIL_COPY.hide : RAIL_COPY.show}
+          onClick={() => setRailOpen((o) => !o)}
+        >
+          {railIcon(railOpen)}
+        </button>
       )}
+      <Menu label="Library kind" value={lib.kind} options={WARDROBE_KINDS.map((k) => ({ value: k, label: LIBRARY_KIND_LABEL[k] }))} onPick={(v) => lib.setKind(v as WardrobeKind)} />
+      {!inFolder && lib.people.length ? (
+        <Menu
+          label="Whose"
+          value={lib.who ?? EVERYONE}
+          options={[{ value: EVERYONE, label: `Everyone · ${lib.total}` }, ...lib.people.map((c) => ({ value: c.id, label: `${c.name} · ${lib.counts.get(c.id) ?? 0}` }))]}
+          onPick={(v) => lib.setWho(v || null)}
+        />
+      ) : null}
+      <LibrarySearch className="st-libsearch" q={lib.q} onQ={lib.setQ} />
+      {loaded ? <span className="src-count">{list.length.toLocaleString("en-US")}</span> : null}
+      <span className="sp" />
+      <Hint />
+    </div>
+  );
+  const body = !loaded ? (
+    <Skels />
+  ) : !list.length ? (
+    <div className="src-note">{lib.q.trim() ? LIB_COPY.emptySearch : inFolder ? LIB_COPY.emptyFolder : "No clean pictures here yet."}</div>
+  ) : (
+    <Grid>
+      {list.map((it) => {
+        const pic: StudioPic = { url: it.url, kind: kindOfUrl(it.url), label: libraryLabel(it), from: "Library" };
+        return <Tile key={it.id} k={`lib:${it.id}`} item={{ from: "pic", pic }} still={ownStill(it.url)} video={pic.kind === "video" ? it.url : null} label={pic.label} contain={it.kind !== "background"} />;
+      })}
+    </Grid>
+  );
+  if (!showRail) return (
+    <>
+      {fbar}
+      {body}
     </>
+  );
+  return (
+    <div className="src-lib">
+      {/* the Library page's tree (its rows — TreeRow, library.css), "All clean" first */}
+      <nav ref={railRef} className="lib-tree src-lrail" aria-label={LIB_COPY.folders}>
+        <div className="list">
+          <button type="button" className={`lib-frow${pick === null ? " on" : ""}`} aria-current={pick === null ? "true" : undefined} data-folder={ALL_CLEAN} title="Every clean picture, by kind and by whose" onClick={() => setPicked(null)}>
+            <span className="ic">{Icon.check(15)}</span>
+            <span className="n">{ALL_CLEAN_LABEL}</span>
+          </button>
+          {lf.tree && lf.tree.characters.length > 0 ? <span className="lib-tgrp">{LIB_COPY.characters}</span> : null}
+          {rows.map((f) => (
+            <TreeRow key={f.path || "pictures"} f={f} on={pick === f.path} onClick={() => setPicked(f.path)} />
+          ))}
+        </div>
+      </nav>
+      <div className="src-lmain">
+        {fbar}
+        {body}
+      </div>
+    </div>
   );
 }
 

@@ -191,11 +191,12 @@
 .libp-detail .hd{height:46px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 16px;box-shadow:inset 0 -1px 0 var(--m-edge)}
 .libp-detail .hd .t{flex:1;min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .libp-detail .libp-dbody{flex:1;min-height:0;overflow:auto;padding:14px 16px 24px}
-.libp-dbody{display:flex;flex-direction:column;gap:12px}
+.libp-dbody{display:flex;flex-direction:column;gap:14px}
 .libp-dbody .pic{position:relative;flex:none;align-self:center;width:100%;max-width:240px;aspect-ratio:9/16;border-radius:2px;overflow:hidden;background:var(--m-tile)}
 .libp-dbody .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .libp-dbody .kvs{display:flex;flex-direction:column}
-.libp-dbody .kv{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:6px 0;box-shadow:inset 0 -1px 0 var(--m-edge);font-size:12.5px;line-height:1.4}
+.libp-dbody .kv{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;align-items:center;min-height:30px;padding:3px 0;box-shadow:inset 0 -1px 0 var(--m-edge);font-size:12.5px;line-height:1.4}
+.libp-dbody .kv:last-child{box-shadow:none}
 .libp-dbody .kv .l{color:var(--m-mute)}
 .libp-dbody .kv .v{min-width:0;overflow-wrap:anywhere}
 .libp-dbody .note{margin:0;font-size:11.5px;line-height:1.4;color:var(--m-faint)}
@@ -363,3 +364,137 @@
 .lib-drag-ghost .n{position:absolute;right:calc(14px - var(--k) * 6px);top:calc(12px - var(--k) * 6px);min-width:20px;height:20px;box-sizing:border-box;padding:0 6px;border-radius:var(--r-icon);
   display:flex;align-items:center;justify-content:center;background:var(--m-solid);color:var(--m-ink);box-shadow:0 0 0 1px var(--m-solid-edge),var(--m-lift);
   font-size:11px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* ── RD1i (2026-12-06): the detail in sections — Adam's pick of design/rd1-detail-panel-variants.html: A "Sections" with
+   B's raw / outfit pair on top (the values are the mockup's, from hairline.css) ── */
+.libp-hfile{margin-left:6px;font-size:12.5px;font-weight:400;color:var(--m-faint)}
+.libp-dbody .faint{color:var(--m-faint)}
+/* the pair: the raw and its outfit, 9:14 tiles radius 3; the labels and the ↗ inside (black .6, never outside a tile) */
+.libp-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.libp-pair .tile{position:relative;min-width:0;aspect-ratio:9/14;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile)}
+.libp-pair .hit{position:absolute;inset:0;padding:0;border:0;background:transparent;cursor:pointer;color:inherit}
+.libp-pair .hit:disabled{cursor:progress}
+.libp-pair img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.libp-pair .lb,.libp-pair .more{position:absolute;top:6px;height:18px;padding:0 6px;display:flex;align-items:center;border-radius:var(--r-thumb);
+  background:rgba(0,0,0,.6);color:#fff;font-size:10.5px;font-weight:600;pointer-events:none}
+.libp-pair .lb{left:6px}
+.libp-pair .more{right:6px;font-variant-numeric:tabular-nums}
+.libp-pair .go{position:absolute;right:6px;bottom:6px;width:24px;height:24px;display:flex;align-items:center;justify-content:center;
+  border-radius:var(--r-icon);background:rgba(0,0,0,.6);color:#fff}
+.libp-pair .go:hover{background:rgba(0,0,0,.8)}
+.libp-under{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:-8px;font-size:11.5px;color:var(--m-mute)}
+.libp-under span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the status: a square badge (radius 3 — no pills) */
+.libp-status{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--m-mute)}
+.libp-status .badge{height:22px;display:inline-flex;align-items:center;gap:5px;padding:0 8px;border-radius:var(--r-thumb);font-size:12px;font-weight:600;
+  color:var(--m-green);background:color-mix(in srgb,var(--m-green) 13%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-green) 28%,transparent)}
+/* the sections: a 12/600 label over each */
+.libp-sec{display:flex;flex-direction:column;gap:6px}
+.libp-sec>h3{margin:0;font-size:12px;font-weight:600;color:var(--m-ink)}
+.libp-crumbs{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.libp-crumbs .crumb{height:22px;display:inline-flex;align-items:center;padding:0 7px;border:0;border-radius:var(--r-thumb);background:var(--m-tile);
+  font:inherit;font-size:12px;font-weight:500;color:var(--m-mute)}
+.libp-crumbs button.crumb{cursor:pointer}
+.libp-crumbs button.crumb:hover{background:var(--m-sel);color:var(--m-ink)}
+.libp-crumbs .crumb.cur{color:var(--m-ink);background:var(--m-sel);font-weight:600}
+.libp-crumbs .sep{color:var(--m-faint);font-size:12px}
+.libp-dbody .kv[data-row="name"] .v{display:flex;align-items:center;gap:6px}
+.libp-dbody .kv[data-row="name"] .grow{flex:1;min-width:0}
+.libp-dbody .kv .libp-uses{display:flex;flex-direction:column}
+.libp-dbody .kv .libp-uses a{display:block;padding:0;color:var(--m-ink);text-decoration:none;box-shadow:inset 0 -1px 0 var(--m-edge-2);width:fit-content;max-width:100%}
+.libp-dbody .kv .libp-uses a:hover{text-decoration:none;box-shadow:inset 0 -1px 0 var(--m-ink)}
+/* the actions, ranked: the main one (black, 34, full width), the quiet second, a hairline, the small row, Remove (red) last */
+.libp-dbody .acts.libp-acts{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:8px;padding-top:4px}
+.libp-acts .hr{height:1px;background:var(--m-edge);margin:2px 0}
+.libp-acts .row{position:relative;display:flex;align-items:center;gap:6px}
+.lib-act.wide{width:100%;justify-content:center}
+/* RD1j: two actions side by side (a Done photo: Move back to Raw · Extract again in Studio) */
+.libp-acts .row.two>.lib-act{flex:1 1 0;width:auto;min-width:0}
+.lib-act.sm{height:26px;padding:0 8px}
+.lib-act.main{height:34px;background:var(--m-btn);color:var(--m-on-btn);box-shadow:none;font-size:13px;font-weight:600}
+.lib-act.main:hover:not(:disabled){background:var(--m-btn);opacity:.88}
+.lib-act.bare{box-shadow:none;color:var(--m-mute);padding:0 6px}
+.lib-act.bare:hover:not(:disabled){color:var(--m-ink)}
+.lib-act.danger{color:var(--m-red);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-red) 35%,transparent)}
+.lib-act.danger:hover:not(:disabled){background:color-mix(in srgb,var(--m-red) 10%,transparent)}
+/* the phone sheet: the pair shrinks with the sheet (two columns), the rows grow to the phone kit, the small row stacks */
+.libp-dbody.ph .libp-under{font-size:13px}
+.libp-dbody.ph .libp-status{font-size:14px}
+.libp-dbody.ph .libp-sec>h3{font-size:13px}
+.libp-dbody.ph .libp-crumbs .crumb{height:30px;padding:0 10px;font-size:14px}
+.libp-dbody.ph .kv .lib-act{height:32px;padding:0 10px;font-size:14px;font-weight:500}
+.libp-dbody.ph .acts.libp-acts .row{flex-direction:column;align-items:stretch;gap:8px}
+.libp-dbody.ph .lib-act.main{font-size:15px}
+
+/* ── RD1k: Library › All outfits (AllOutfits.tsx) — the tree's row above Characters, the tabs Clean · Raw · Done, the model
+   filters (photo before the name), the cards' model photos, the set bar's Assign to ▾ and its menu. The kit's tokens only:
+   both themes read them. ── */
+.libp-allrow{margin-bottom:6px}
+.libp-mph{flex:none;display:inline-block;border-radius:50%;object-fit:cover;background:var(--m-glass-3);box-shadow:0 0 0 1px var(--m-edge)}
+.libp-mph.none{display:inline-flex;align-items:center;justify-content:center;font-weight:600;color:var(--m-mute)}
+.libp-aohead{display:flex;flex-direction:column;gap:8px;padding:0 0 12px}
+.libp-aotabs,.libp-aofilt{display:flex;flex-wrap:wrap;gap:6px}
+.libp-aotabs .lib-chip{font-size:12.5px}
+.libp-aotabs .lib-chip .k{font-weight:500;opacity:.65}
+.libp-mchip{padding-left:4px}
+.libp-mchip .n{max-width:140px;overflow:hidden;text-overflow:ellipsis}
+.libp-aowarn{padding:0 2px 10px;color:var(--m-mute)}
+.lib-tile .cap.libp-who{display:flex;align-items:center;gap:5px;min-width:0}
+.libp-who .ph{flex:none;display:inline-flex}
+.libp-who .ph .libp-mph+.libp-mph{margin-left:-5px}
+.libp-who .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.libp-aocard .box.hov{opacity:0}
+.libp-aocard:hover .box.hov,.libp-aocard:focus-visible .box.hov{opacity:1}
+.libp-aocard.ph .box{opacity:1}
+/* RD1r: a card an assign or its Undo is writing — dimmed until the answer (as the Blueprints reel's .busy) */
+.libp-aocard.busy{cursor:progress}
+.libp-aocard .pic img{transition:opacity .2s}
+.libp-aocard.busy .pic img{opacity:.5}
+.libp-aoset{display:inline-flex;align-items:center;gap:8px}
+.libp-aoset .c{font-size:12.5px;color:var(--m-mute);white-space:nowrap}
+.libp-assign{position:relative;display:inline-flex}
+.libp-assign .lib-btn{display:inline-flex;align-items:center;gap:6px}
+.libp-h2 .libp-assign .lib-menu{top:calc(100% + 6px);right:0}
+.lib-menu.libp-asmenu{width:260px;max-height:min(420px,60vh)}
+.lib-menu.libp-asmenu.up{top:auto;right:0;bottom:calc(100% + 8px);width:min(280px,calc(100vw - 24px));max-height:55vh}
+.libp-asgrp{display:flex;flex-direction:column;gap:1px}
+.libp-asrow{display:flex;align-items:center;gap:2px}
+.libp-asrow .row{flex:1;min-width:0}
+.libp-asmore{width:30px;height:30px;flex:none;padding:0;border:0;border-radius:5px;background:transparent;color:var(--m-mute);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.libp-asmore:hover,.libp-asmore.on{background:var(--m-glass-2);color:var(--m-ink)}
+.libp-asmore svg{transform:rotate(-90deg)}
+.libp-asmore.on svg{transform:none}
+.lib-menu .row.sub{padding-left:30px;font-weight:400}
+.lib-menu .row.libp-asnew{margin-top:4px;box-shadow:inset 0 1px 0 var(--m-edge);border-radius:0 0 5px 5px}
+.lib-menu .row:disabled{opacity:.5;cursor:default}
+/* RD1o: Assign to ▾ as a multi-pick — "has 2 of 5" / her chosen Clean folder at the row's end, a model that has them all
+   checked but greyed, the footer "Assign to N models" (the dark button, 30 px like the rows; the phone's 44) */
+.libp-asmenu .row .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.libp-ashas{margin-left:auto;flex:none;padding-left:6px;font-size:11.5px;font-weight:500;color:var(--m-mute);white-space:nowrap;display:inline-flex;align-items:center}
+.lib-menu .row[aria-disabled="true"]{opacity:.5;cursor:default}
+.lib-menu .row[aria-disabled="true"]:hover{background:transparent}
+.libp-asgo{position:sticky;bottom:0;flex:none;height:30px;margin-top:6px;padding:0 10px;border:0;border-radius:5px;background:var(--m-btn);color:var(--m-on-btn);
+  font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.libp-asgo:disabled{opacity:.45;cursor:default}
+.libp-root.phone .libp-asgo{height:44px;font-size:15px}
+.libp-aopbar .libp-aon{flex:1;min-width:0;font-size:14px;color:var(--m-mute);white-space:nowrap}
+.libp-aobtn{height:40px;flex:none;padding:0 14px;border:0;border-radius:var(--r-ctl);background:var(--m-btn);color:var(--m-on-btn);font:inherit;font-size:15px;font-weight:600;
+  display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.libp-aobtn:disabled{opacity:.5}
+.libp-root.phone .libp-aohead .lib-chip{height:34px;font-size:13.5px}
+.libp-root.phone .libp-aowrap{padding:0 10px 90px}
+.libp-root.phone .libp-aofilt{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.libp-root.phone .libp-aofilt::-webkit-scrollbar{display:none}
+
+/* RD1n: loading — the site's skeleton sheen (.rs-skel, rs.css §7) in the real boxes: tiles, a tab's count, the tree's
+   character rows, the phone's buttons, the model chips. Never a false "0" or an empty grid before the reads answer. */
+.lib-tile.lib-skel{cursor:default;pointer-events:none}
+.lib-tile.lib-skel .pic{background:var(--rs-media-empty)}
+.lib-skline{position:relative;display:block;width:62%;height:9px;margin-top:3px;border-radius:2px;overflow:hidden}
+.lib-skk{position:relative;display:inline-block;width:14px;height:9px;margin-left:5px;border-radius:2px;overflow:hidden;vertical-align:-1px}
+.lib-frow.lib-skrow{position:relative;overflow:hidden;height:18px;margin:6px 8px;padding:0;width:calc(100% - 64px);cursor:default;pointer-events:none}
+.lib-fbtn.lib-skbtn,.lib-chip.lib-skchip{position:relative;overflow:hidden;width:72px;pointer-events:none}
+/* RD1p: the multi-pick's model rows always show their check box — empty when unticked (several can be ticked), filled
+   with the tick when ticked; a model that has them all keeps hers ticked and greyed (the row's aria-disabled) */
+.libp-asmenu .row[role="menuitemcheckbox"] .st{width:14px;height:14px;box-sizing:border-box;border:1.5px solid var(--m-mute);border-radius:4px;color:var(--m-on-btn)}
+.libp-asmenu .row[role="menuitemcheckbox"].on .st{background:var(--m-btn);border-color:var(--m-btn)}

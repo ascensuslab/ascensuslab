@@ -249,6 +249,23 @@ a.bp-hbtn.st-use:hover{background:var(--m-btn);opacity:.9}
 .st-tplchips button.on,.bp-menu .st-tplchips button.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
 .st-tplchips button:disabled{opacity:.5}
 .st-tpledit{display:flex;flex-direction:column;flex:none}
+/* TPR1 · the template's whole text, editable (the picker's pencil form; the Templates page's Edit prompt) */
+.st-tplprompt{display:flex;flex-direction:column;gap:4px;padding:6px 4px 2px;flex:none}
+.st-tplprompt .l{font-size:11px;font-weight:600;color:var(--m-mute)}
+.st-tplprompt textarea,.st-tplsedit textarea{width:100%;min-height:96px;max-height:240px;resize:vertical;padding:8px;border-radius:var(--r-ctl);border:0;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);background:transparent;font:inherit;font-size:12.5px;line-height:1.5;color:var(--m-ink);outline:0;box-sizing:border-box}
+.st-tplprompt textarea:focus,.st-tplsedit textarea:focus{box-shadow:inset 0 0 0 1px var(--m-ink)}
+.st-tplsedit{display:flex;flex-direction:column;gap:8px;margin:0 0 16px}
+.st-tplsedit textarea{min-height:140px;max-height:420px}
+.st-tplsedit .b{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.st-tplsedit .b .m{font-size:12px;color:var(--m-mute)}
+.st-tplsedit .bp-hbtn.ok{background:var(--m-btn);color:var(--m-on-btn)!important;box-shadow:none;font-weight:600}
+.st-tplsedit .bp-hbtn.ok:disabled{opacity:.4}
+.st-tplstile.picked{box-shadow:0 0 0 2px var(--m-ink)}
+.st-tplstile.hid{opacity:.6}
+.st-tplsview .m{font-size:12px;color:var(--m-mute)}
+.st-tplsview .bp-hbtn[aria-pressed="true"],.bp-runs .hd .bp-hbtn[aria-pressed="true"]{box-shadow:inset 0 0 0 1px var(--m-ink);font-weight:600}
+.st-tplsview .bp-hbtn[aria-disabled="true"]{opacity:.4;cursor:default}
 .st-tagav{display:inline-block;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);flex:none;vertical-align:middle}
 .st-tagav img{width:100%;height:100%;object-fit:cover;display:block}
 .st-tags{display:inline-flex;gap:8px;margin-right:6px;vertical-align:middle}
@@ -448,6 +465,25 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 .st-sesssure .b{display:flex;gap:6px;margin-top:4px}
 .bp-menu .st-sesssure .b button{height:var(--h-ctl);padding:0 11px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);font-weight:500}
 .bp-menu .st-sesssure .b button.bad{color:var(--m-red);box-shadow:inset 0 0 0 1px currentColor;font-weight:600}
+/* SV6 · a pick that mixes outfits with other tries: why Save is grey, and one click to untick the outfits */
+.st-mixnote{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--m-mute);white-space:nowrap}
+.st-mixnote button{height:var(--h-ctl);padding:0 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink, inherit);font-weight:500}
+/* SV5 · Save to Library (an extracted outfit): the popover — the destination, her Clean folders, Save, the Saved picker instead */
+.bp-menu.st-libsave{min-width:250px;max-height:min(460px,70vh);overflow:hidden}
+/* RD1b: the destination = the Library rail's rows (TreeRow, library.css), Clean only; the tree scrolls, the title and Save stay */
+.st-libsave>.q,.st-libsave>.w,.st-libsave>.b{flex:none}
+.st-libtree{flex:0 1 auto;min-height:60px;overflow:auto;display:flex;flex-direction:column;gap:1px;padding:2px 0;color:var(--m-ink)}
+.bp-menu.st-libsave .st-libtree .lib-frow{height:30px;padding-right:10px;font-size:13px;font-weight:500;gap:8px}
+.bp-menu.st-libsave .st-libtree .lib-frow:hover{background:var(--m-glass-2)}
+.bp-menu.st-libsave .st-libtree .lib-frow.on{background:var(--m-sel);font-weight:600}
+.st-libsave>.q{font-weight:600;font-size:12.5px;padding:7px 10px 1px}
+.st-libsave>.w{color:var(--m-mute);font-size:12px;padding:0 10px 6px;overflow-wrap:anywhere}
+.st-libsave>.b{display:flex;align-items:center;gap:10px;margin-top:6px;padding:8px 6px 4px;border-top:1px solid var(--m-edge)}
+.bp-menu.st-libsave .b button.go{height:var(--h-ctl);padding:0 14px;border-radius:var(--r-ctl);background:var(--m-btn);color:var(--m-on-btn);font-weight:600}
+.bp-menu.st-libsave .b button.go:hover{background:var(--m-btn);opacity:.9}
+.bp-menu.st-libsave .b button.go:disabled{opacity:.45;cursor:default}
+.bp-menu.st-libsave .b button.lnk{height:auto;padding:0;font-size:12px;color:var(--m-mute);text-decoration:underline;text-underline-offset:2px}
+.bp-menu.st-libsave .b button.lnk:hover{background:transparent;color:var(--m-ink)}
 /* a tile */
 .st-play .bp-try{height:100%}
 .st-play .bp-try>.tr-sv{left:6px;bottom:6px;max-width:calc(100% - 12px)}

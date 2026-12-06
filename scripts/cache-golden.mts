@@ -394,9 +394,9 @@ const dbCards = mergeRows([], ROWS);
   });
   const fj = rowToJob(feedRun) as Job & { dbId: string };
   check("(4) RB1 a feed run: jobToRow round trip, still a feed run (kind, character)", [rowToJob(jobToRow(fj)), isFeedRun(rowToJob(jobToRow(fj)))], [rowToJob(feedRun), true]);
-  check("(4) RB1 the kind backfill asks for the feed's runs of that kind (every model run of the kind, 2026-11-29)", FEED_BACKFILL, {
-    video: "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.eq.video)",
-    swap: "mode.eq.swap,and(mode.eq.model,params->run->>kind.eq.image)",
+  check("(4) RB1 the kind backfill asks for the feed's runs of that kind (every model run of the kind, 2026-11-29); LE5 + the lightbox's edits of that kind", FEED_BACKFILL, {
+    video: "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.eq.video),and(mode.eq.edit,params->edit->>kind.eq.video)",
+    swap: "mode.eq.swap,and(mode.eq.model,params->run->>kind.eq.image),and(mode.eq.edit,params->edit->>kind.eq.image)",
   });
   // optimistic cards stay out
   const optimistic: Job = { id: "local-1", seed: 0, prompt: "[video] new", width: 0, height: 0, status: "submitting", startedAt: clock };

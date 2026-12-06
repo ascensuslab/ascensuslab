@@ -17,7 +17,7 @@ import { MAX_PROPS, MAX_PROP_LABEL, propLabelOk } from "@/lib/wan/compose";
 import { clock, outfitNowOf } from "@/components/trending/copy/copyModel";
 import { rateOf } from "@/components/run/popoverView";
 import { swapHandoffHref } from "@/lib/characterSwap/video";
-import { swapCarouselHref } from "@/lib/studio/carouselEngine";
+import { swapCarouselHref } from "@/lib/studio/swapHref";
 import type { OpenedLine } from "@/components/studio/fromRow";
 import type { HerExtra } from "@/components/studio/imageView";
 import {

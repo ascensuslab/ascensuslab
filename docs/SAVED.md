@@ -35,6 +35,11 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
 - `saved_folders` — `id`, `user_id`, `parent_id` (null = top level; cascade), `name`, `sort`, `created_at`, `updated_at`.
   The name is unique among siblings, case aside (an expression index — the MCP resolves "Anna/walking reels" by path),
   1–80 characters, never "/". Depth ≤ 4 levels, enforced in code (`src/lib/saved/model.ts` MAX_DEPTH).
+  **No loops (SV3a, 2026-12-05 — in code, no database rule):** `store.moveFolder` reads the ancestry again after its
+  write; a move that closed a loop with another move made at the same time (A into B while B went into A) is undone (its
+  old parent back) and refused — `SAVED_ERR.moveLoop`, 409. A loop already in the rows never hides a folder:
+  `buildTree` draws each loop from its first folder at the top (its node's `parent_id` null), the others under it;
+  `levelOf` / `pathOf` / `subtreeIds` / `loopsAbove` stop on a loop; moving any of its folders to the top repairs it.
 - `saved_items` — `id`, `user_id`, `folder_id` (cascade), `item_id` → `trending_items(id)`, `character_id` (the For
   character at the save; set null when the character goes), `note` (≤ 2000), `sort`, `created_at`; unique
   `(user_id, folder_id, item_id)`. Indexes `(user_id, folder_id, sort)` and `(user_id, item_id)`.
@@ -56,6 +61,49 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   up — the migration is not applied yet" (the routes' 503 `{ error, setup: true }`; the MCP's words). One probe per server
   instance (`store.ts savedPicturesReady` — true for good, false re-asked after a minute; trash.ts's shape); a write that
   meets the old key gone (42P10 — applied within the minute) asks again and writes on the new one.
+- **SV2a: a picture keeps its own file — `supabase/2026-12-05-saved-picture-file.sql`** (APPLIED 2026-12-05 by Daniel; Daniel
+  2026-12-05: "store the file itself"): `saved_items.file jsonb` (nullable) = the save's own stored copy of its picture,
+  OUR storage only: `{ url, poster_url?, key?, content_type?, src? }` (`src` = the address it was copied from,
+  without its query string). **When it is set:** after `saveItems` writes a NEW picture pointer (media_index ≥ 0), after
+  the answer (`db.pin` → `store.ts pinPictures`, next/server `after()`): the picture is copied through copy.ts's
+  `copyMany` for a remote picture (the key `uploads/{user}/trending/{post}/{n}-{sha1 of the source address without
+  query}.{ext}`, HEAD-and-reuse). **SV2c:** a picture already on OUR storage no longer passes through unless it is this
+  user's own pin — one under `trends/…` (the agency's positional key, re-written / purged by its CRM) or `trending/…`
+  gets the save's OWN copy (`store.ts copyStoredPicture`: a server-side CopyObject, `r2.ts copyInR2`, to the same key
+  shape hashed with the source's address + ETag, HEAD-and-reuse; a video's poster object copied beside it, none → no
+  `poster_url`); nothing is ever written under `trends/` or `trending/`. Files pinned there before are repinned by
+  `npm run saved:pin-backfill -- --repin-shared [--apply]` (`replaceSharedFile`, the one sanctioned replacement),
+  checked to be ours (`model.savedFileOf` — `isOwnStorageUrl`), then written only where `file` is null. A failed pin
+  leaves `file` null (the pointer reads by position, as before) and logs one warn line (no query string). A save of the
+  same pointer again never touches it (the upsert ignores duplicates); `moveItems` keeps it (the row moves; SV3a: a move
+  onto a folder already holding the same save keeps ONE pointer there — the folder's uniqueness — answers it in
+  `already`, and the Saved page's toast says "N were already there — kept once." (`savedView.moveDetailOf`)) and, when the
+  target folder already holds that picture without a file, hands it to the pointer kept; `unsave` as before (the R2
+  object stays). The Trash carries it (the row as jsonb — `to_jsonb` / `jsonb_populate_record` copy every column).
+  **What reads prefer:** `listSaved`'s picture entry carries `file` (`SavedEntryFile { url, poster_url, kind }` — the kind
+  from the stored type, else the extension); `groupSaves` keeps a picture entry whose post lost that picture when one of
+  its pointers has a file (without one it is left out, as before); the post's shared `item.media` is never rewritten.
+  `model.entryMedia(entry)` = what to show: the pinned file, else `item.media[slide]`, else null. **Before it is applied**
+  (`store.ts savedFileReady`, the pictures' probe's shape, asked only once media_index is there) nothing reads, writes or
+  copies a file — every query is today's.
+- **SV2b: the screens read the pinned file** (`src/lib/saved/pinned.ts` `pinnedOf` — a picture entry's own file, own
+  storage only; else null and the caller does exactly what it did before). The Saved tab: the row carries `file`
+  (`EntryRow.file`); Select (`savedPick`), the tile, the lightbox and Compare go through `entryMedia` (an entry whose post
+  lost the picture stays when it has a file); the lightbox item (`trendingModel.lbItemsOfEntry(r, slide, _, file)`) shows
+  the file, `post.index` = the picture saved; Download original from the tile or either lightbox takes the pinned file AS
+  IS (`downloadUrl`, no `/api/trending/copy` call). The set's Download (`/api/export/zip`): a picture asked alone with a
+  file is that file (`exportEntries.savedEntries(…, pinned)`, read by `pinnedByPicture` behind both probes). The Studio's
+  Saved source (`SourcePane` → `source/trending/model.ts dropOfEntry`): the drop carries `TrendingDrop.file`, and
+  `bringOver.ts bringTrending` brings it as it is (no copy; a video one longer than the place's cut → `/api/video/trim`
+  of it), cached under `file|<url>|…` — never the positional `image|<id>|<slide>` entry. Untouched (by position, on
+  purpose): the Trending page's own tiles (the live post), the use badges (OG1 counts runs by the post's place), Do
+  manually (opens the whole post), the clip picker (`run/clipSources.ts` skips pictures).
+  **The backfill** of the saves made before SV2a (and of failed pins): `npm run saved:pin-backfill` — DRY-RUN by default
+  (per account, first 8 characters of its id: picture pointers with no file, how many still readable at their place);
+  `-- --apply [--limit N] [--account <uuid>]` pins them with the SAME code as a save (`pinPictures` / `copySavedPicture`,
+  4 at a time), prints pinned / already pinned / position gone / failed, re-runnable (only `file is null` rows). Without
+  the column: one line, exit 0. It pins the picture at that position TODAY — a post re-ordered before it runs cannot be
+  recovered.
 
 ## Code
 - `src/lib/saved/model.ts` (pure, client-safe): the words (`SAVED_COPY`, `SAVED_ERR`), the tree (`buildTree` — own /
@@ -162,15 +210,16 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   `feedItemsOf(rows, NO_RUNS)`, as Saved › Trash draws them; the floating control's shape — squares → squares, rows →
   rows; the size from the reels' columns: 9 · 8 → 0, 7 → 1, 6 → 2 (default), 5 → 3, 4 → 4). No reels: the block alone.
   ONE Select mode over both blocks (the reels' picks + the outputs' rows; the mode = either non-empty): a finished
-  output's hover box, the hold and the paint as on the Feed; `{n} selected` counts both (outputs as the Feed counts them);
+  output's hover box, the hold and the paint as on the Feed; `{n} selected` counts both (SV4: an output as ONE save, its row);
   Move to… / Remove per pointer kind; Download = the reels' zip run, then the outputs' (`useDownloadSet("rows")`), one busy
   state. The outputs open in a second lightbox (the Feed's variant; `In:` · Move to… · Remove, Save to… above them).
   Counts: the pane and the header's meta take both kinds (`{n} saved in {m} folders`; one kind alone → that one); the
-  grid's line `{r} reels · {o} outputs`; Type gains **Outputs**. The phone: the same block under the reels.
+  grid's line `{r} reels · {o} outputs` (SV4: `(n files)` added when they differ); Type gains **Outputs**. The phone: the same block under the reels.
   Drag an output tile onto a folder: not built (Move to… does it).
 - Phone: a 44 px bar (the folder button → a sheet with the pane), 2-up tiles (Squares crops them 1:1), the filter sheet
   behind the corner control's Filter (VT2 — Sound and Select left the bar).
-- **A picture saved alone (PI1, 2026-10-28):** one tile showing THAT picture (`media[slide]`), the corner `{n}/{N}` (the
+- **A picture saved alone (PI1, 2026-10-28):** one tile showing THAT picture (`media[slide]`; SV2b: its own stored file
+  first — `entryMedia`), the corner `{n}/{N}` (the
   carousel corner's look — the whole post reads `1/N`); a photo plays nothing on hover, a video slide plays as a reel does.
   Its lightbox item is that one picture (keyed `pic:<id>#<n>` — the whole post's walk keeps `<id>`, `<id>#1`… — so a post
   and its picture in one folder open apart); the top bar's id and Copy id = its address `<id>#<n>`; the Info rows lead with
@@ -260,8 +309,17 @@ the new Aria, Elena, Isa, Katzu, Valentine) were confirmed by the owner: `supaba
   next Save of her outputs.
 - **Renamed**: renaming her renames her folder (`renameCharacterFolder`, `model.renamedFolderOf`), kept as it is when another
   top-level folder holds the new name. Renaming the folder itself is free; the link holds.
-- **Retired / deleted**: nothing happens to the folder or its saves. While she is there her folder can't be deleted or
-  moved under another (`SAVED_ERR.herFolderDelete` / `herFolderTop`); once she is deleted it is an ordinary folder.
+- **Retired / deleted** (rule fixed by SV3a, 2026-12-05): nothing happens to the folder or its saves — the folder, its
+  subfolders and every save in them stay (a save's own `character_id` is set null by its FK; the save stays). While she
+  is there her folder can't be deleted or moved under another (`SAVED_ERR.herFolderDelete` / `herFolderTop`). Once she
+  is deleted (in the Trash or for good) it is an ordinary folder: `tree` draws it plain (`buildTree`'s `live` — no
+  person glyph, not "hers" in the pickers), it can be deleted, and it can be moved under another folder — that move
+  clears its link (`character_id` null; only a top-level folder carries one). Left at the top, the link stays: she is
+  restored from the Trash with her id → it is hers again. Her folder moved away and she comes back → the next Save of
+  her outputs links a free top-level folder named as she is, or makes one (`characterFolder`). A folder still linked to
+  a gone character is never "free" for a new character of the same name (she may come back): that one gets "Mia 2".
+  A new save never names a gone character: `saveItems` refuses her id (`SAVED_ERR.badCharacter`), `saveOutputs`
+  writes none, the Studio's start folder is only looked up for a character still there (`findOutputs`).
 - Subfolders inside it are free, as everywhere. Free top-level folders stay as they are.
 - The Studio's Save picker: `savedView.leadFirst` puts the start folder's top folder (hers) first.
 - Golden: `saved:golden` section (o), the CF1 checks.
@@ -289,8 +347,32 @@ a post, 1-based as the lightbox shows it" (that exact save; `#0` → a schema re
 items gain `picture` (n, 1-based; null = the whole post / a reel) and `pictures` (the post's count); `list_saved_folders`
 counts as the tree does. Before phase-bq a picture is refused in the pictures' words. No new tool.
 
+## What a number counts · an edit's folder · the folder list (SV3b, 2026-12-05)
+- **Two units, each said (SV4 rule, replaces SV3b's).** Every number on the Saved page counts **saves** — a reel, a
+  post, a picture, an output's ROW (a swap ×4 is ONE output) — except where it says **files** (an output's pictures:
+  the swap ×4 has 4). Saves: the tree's badges and All saved's (tooltip `SAVED_COPY.countTip`), the header's meta
+  ("{n} saved" once an output is in it), the count line and the Outputs heading (their outputs number), the set bar's
+  `{n} selected`, `Select all {n}` (pages missing or not), **Remove {n}** and its toast, Move's toast details, the
+  picker's header, Trash (`{n} in Trash`, its badge's tooltip `TRASH_COPY.countTip`, its `{n} selected`, Restore {n}
+  and its toast). Files: **Download {n} originals** (Saved's and the Trash's — the zip takes every file; its hover
+  `SAVED_COPY.downloadTip` says the number can be higher than the selection's). Where the two differ the files are
+  said beside: the count line `2 outputs (5 files)`, the heading `Outputs · 2 (5 files)` (hover `SAVED_COPY.filesTip`),
+  the `{n} selected` hover `1 reel and 1 output · 5 files` (`SAVED_COPY.setTitle`). While pages are missing the count
+  line takes the server's sizes (outputs = saves) and adds the files once every output is read
+  (`savedView.countTextOf`); the set's rows and files: `savedView.outSavesOf`. Unchanged: the Feed's own counts.
+- **An edit is filed where its original is (LE1), on every page.** Save as new in the lightbox's retouch makes a NEW
+  output; when the original sits in a Saved folder the edit is saved there too — the Saved tab's folder in view, the
+  Feed's first folder of the original by path (its saved tag's first; `useSavedMarks.savedFolderOf`,
+  `LbSaved.editFolderOf`). An original in no folder → the edit is not filed: **no output is ever filed on its own** —
+  not a generation, not an edit, not "her folder" (CF1 only makes and links the folder; Save starts on
+  `<her folder>/Generations` and the person picks). The edit carries the original's character, so its own Save starts
+  there too.
+- **The folder list is read fresh** on mount by the Saved page, every save picker, the Feed and the Studio's saved tags
+  (`useSavedTree({ fresh: true })` → `freshSavedTree`: no read while one runs or within 2 s of the last); a folder
+  made or renamed elsewhere shows on the next visit without a reload.
+
 ## Goldens
-`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
+`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations; SV3a 288 — section (v): loops, moves onto duplicates, a gone character's folder; SV3b 295 — section (w): what a number counts, an edit's folder, the Feed's fresh folder list; SV4 299 — section (x): every count says its unit) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
 `studio:ui-golden` SV1 · `shell:golden` (the eight tabs, the phone switch).
 
 ## Not done / open

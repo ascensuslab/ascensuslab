@@ -4,6 +4,7 @@
 // Env names (values never logged): TRENDING_API_URL, TRENDING_API_KEY (agency.ts), TRENDING_SOURCE (agency | store).
 
 import type {
+  TrendingListSort,
   AccountTypesAnswer,
   TrendingItem,
   TrendingMeta,
@@ -19,6 +20,7 @@ import type {
 import { agencyConfigured, agencySource } from "@/lib/trending/agency";
 import { mockSource } from "@/lib/trending/mock";
 import { storedSource } from "@/lib/trending/stored";
+import type { FeedQuery, TrendingFeedPage } from "@/lib/trending/feed";
 
 export { TrendingSourceError } from "@/lib/trending/errors";
 
@@ -34,9 +36,9 @@ export interface TrendingSource {
   /** the profiles the agency follows */
   profiles(): Promise<TrendingProfile[]>;
   /** one followed profile's reels, newest first — null = not followed (the agency's 404) */
-  profileReels(handle: string, q: { network?: string; cursor?: string; limit?: number }): Promise<TrendingProfileReels | null>;
+  profileReels(handle: string, q: { network?: string; cursor?: string; limit?: number; sort?: TrendingListSort }): Promise<TrendingProfileReels | null>;
   /** its feed posts: carousels only (a photo = a carousel of 1), newest first — null = not followed */
-  profilePosts(handle: string, q: { network?: string; cursor?: string; limit?: number }): Promise<TrendingProfilePosts | null>;
+  profilePosts(handle: string, q: { network?: string; cursor?: string; limit?: number; sort?: TrendingListSort }): Promise<TrendingProfilePosts | null>;
   /** "unsupported" = the agency has no status sync yet (its PATCH answered 404 / 405 / 501) */
   setStatus(id: string, status: TrendingStatus): Promise<"ok" | "unsupported">;
   /** replace the item's models_done — "unsupported" = no such write on the agency yet */
@@ -59,8 +61,16 @@ export interface TrendingAccountTypesSource {
   accountTypes(): Promise<AccountTypesAnswer>;
 }
 
-/** what getSource answers: the feed, the highlights, the account types */
-export type TrendingFeed = TrendingSource & TrendingHighlightsSource & TrendingAccountTypesSource;
+/** "All content" (TH-AC1, feed.ts): every Reels / post of the followed profiles of a market + network, one order, page
+*  by page. TH-AC1b: the order is the CRM's (GET /api/v1/profiles/feed) — the agency source answers its page, the stored
+*  source its page with the store's rows; the mock composes it from its libraries; "unsupported" = no agency (the
+*  route's 503). Beside TrendingSource for the same reason as the highlights. */
+export interface TrendingAllContentSource {
+  feed(q: FeedQuery): Promise<TrendingFeedPage | "unsupported">;
+}
+
+/** what getSource answers: the feed, the highlights, the account types, All content */
+export type TrendingFeed = TrendingSource & TrendingHighlightsSource & TrendingAccountTypesSource & TrendingAllContentSource;
 
 /** The source for this user's request: the agency when TRENDING_API_URL AND TRENDING_API_KEY are set (the URL alone
 *  can't be called), else the mock. With the agency configured AND `TRENDING_SOURCE=store`, the stored copy of the

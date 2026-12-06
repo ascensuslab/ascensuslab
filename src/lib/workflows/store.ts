@@ -262,6 +262,31 @@ export async function getSteps(admin: SupabaseClient, runId: string): Promise<Wo
   return ((data ?? []) as unknown as WorkflowStepRow[]).map((r) => ({ ...r, usd: Number(r.usd) || 0 }));
 }
 
+/** Batch-read multiple runs owned by `userId` in ONE query (replaces 40× N+1 GET /api/workflows/runs/[id] bursts). */
+export async function getRunsByIds(admin: SupabaseClient, userId: string, ids: readonly string[]): Promise<WorkflowRunRow[]> {
+  const valid = [...new Set(ids.map((s) => s.toLowerCase()).filter(isUuid))].slice(0, 60);
+  if (!valid.length) return [];
+  const { data, error } = await admin.from("workflow_runs").select(RUN_COLUMNS).eq("user_id", userId).in("id", valid);
+  if (error) throw dbError("workflow_runs batch read", error);
+  return (data ?? []) as unknown as WorkflowRunRow[];
+}
+
+/** Batch-read all step rows for multiple runs in ONE query, grouped by run_id in creation order. */
+export async function getStepsByRunIds(admin: SupabaseClient, runIds: readonly string[]): Promise<Map<string, WorkflowStepRow[]>> {
+  const valid = [...new Set(runIds.map((s) => s.toLowerCase()).filter(isUuid))].slice(0, 60);
+  const byRun = new Map<string, WorkflowStepRow[]>();
+  if (!valid.length) return byRun;
+  const { data, error } = await admin.from("workflow_steps").select(STEP_COLUMNS).in("run_id", valid).order("created_at", { ascending: true });
+  if (error) throw dbError("workflow_steps batch read", error);
+  for (const raw of (data ?? []) as unknown as WorkflowStepRow[]) {
+    const row: WorkflowStepRow = { ...raw, usd: Number(raw.usd) || 0 };
+    const list = byRun.get(row.run_id);
+    if (list) list.push(row);
+    else byRun.set(row.run_id, [row]);
+  }
+  return byRun;
+}
+
 /** a batch parent's children, in item order */
 export async function listChildren(admin: SupabaseClient, parentId: string): Promise<ChildRunRow[]> {
   if (!isUuid(parentId)) return [];

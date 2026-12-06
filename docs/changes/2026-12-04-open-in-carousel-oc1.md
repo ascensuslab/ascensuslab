@@ -34,7 +34,7 @@ we know quality".
 **Asked (Bartolic, 12-04 11:41Z):** "if the mouse cursor is inside the image, only the image should be zoomed in. It
 shouldn't use the operating system default to zoom".
 
-- `components/lightbox/ZoomImage.tsx` (the desktop stage's picture) + `zoomModel.ts` (pure): a trackpad pinch (ctrl +
+- `components/lightbox/ZoomBox.tsx` (the desktop stage's picture) + `zoomModel.ts` (pure): a trackpad pinch (ctrl +
   wheel in Chrome / Firefox, gesture events in Safari) or ctrl + wheel over the picture zooms it 1×–8× around the cursor
   with a non-passive listener (preventDefault = no page zoom). Zoomed in: drag or a two-finger scroll moves it, a double
   click shows it whole; each picture opens whole. Outside the picture the browser zooms as usual. Videos and the phone
