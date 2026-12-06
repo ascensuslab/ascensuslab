@@ -119,3 +119,103 @@ export async function findExtractedOutfits(deps: ExtractedFromDeps, accountId: s
   if (!items.length) return [];
   return extractedOutfitsOf(rawLinks, items, await deps.linksOf(items.map((it) => it.id)));
 }
+
+// ── RD1j (2026-12-06, Adam): the same chain walked FORWARD from the outfit — a Clean picture → the raw it was extracted from.
+// The Clean picture is Save to Library's copy (wardrobe/{account}/outfit/studio-<sha1 of the output's key, 16 hex>.<ext>);
+// the sha1 does not reverse, so the account's newest generations made by a run (made before the copy, bounded
+// RAW_OF_OUTPUTS_MAX) are hashed as Save to Library hashes them until one names this very copy → its run → the run's
+// stamp (else its batch parent's) → the extraction's reference pictures (extractionRefsOf) → the account's Library
+// pictures at those urls → only the ones in the Raw (Done included) of a character whose Clean holds the outfit.
+
+/** the generations read (newest first, made before the copy) to find the output a copy was made from */
+export const RAW_OF_OUTPUTS_MAX = 1000;
+const COPY_NAME_RE = /^studio-[0-9a-f]{16}\.[a-z0-9]{2,5}$/;
+
+/** the url is one of the account's Save to Library copies (wardrobe/{account}/outfit/studio-<16 hex>.<ext>). Pure. */
+export function isOutfitCopyUrl(url: string, accountId: string): boolean {
+  const pre = `${storageBase()}/wardrobe/${accountId}/outfit/`;
+  return url.startsWith(pre) && COPY_NAME_RE.test(url.slice(pre.length));
+}
+
+/** Of these outputs (a generation's picture and the run that made it), the runs whose output's Library copy is
+ *  `copyUrl` (outfitCopyUrlsOf's name) — lowercased, deduped, in the order given. Pure. */
+export function runsOfCopy(copyUrl: string, outputs: readonly { url: string; runId: string | null }[], accountId: string, ownerIds: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const o of outputs) {
+    if (!o.runId) continue;
+    const copy = [...outfitCopyUrlsOf([o.url], accountId, ownerIds).keys()][0];
+    const id = o.runId.toLowerCase();
+    if (copy === copyUrl && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+/** The raw pictures (urls) those runs extracted from: each run's own stamp, else its parent's (read among `runs`) —
+ *  only an outfit extraction's (extractionRefsOf). Deduped, in the order given. Pure. */
+export function rawUrlsOfRuns(runs: readonly ExtractedRunRow[], runIds: readonly string[]): string[] {
+  const byId = new Map(runs.map((r) => [r.id.toLowerCase(), r]));
+  const out: string[] = [];
+  for (const id of runIds) {
+    const r = byId.get(id.toLowerCase());
+    if (!r) continue;
+    const stamp = isObj(r.stamp) ? r.stamp : r.parent_run_id ? byId.get(r.parent_run_id.toLowerCase())?.stamp : undefined;
+    for (const u of extractionRefsOf([stamp])) if (!out.includes(u)) out.push(u);
+  }
+  return out;
+}
+
+/** The raws to show: each Library picture linked in the Raw (any folder under it, Done included) of a character whose
+ *  Clean (or a folder under it) holds the outfit (`cleanLinks`) — one entry per picture (its first such link), in the
+ *  order of `rawUrls` (the stamp's). Pure. */
+export function rawsOfOutfit(
+  cleanLinks: readonly LinkRef[],
+  rawUrls: readonly string[],
+  items: readonly { id: string; url: string }[],
+  links: ReadonlyMap<string, readonly LinkRef[]>,
+): ExtractedOutfit[] {
+  const hers = new Set(cleanLinks.filter((l) => linkRootOf(l.path) === "clean").map((l) => l.character.toLowerCase()));
+  if (!hers.size) return [];
+  const out: ExtractedOutfit[] = [];
+  for (const url of rawUrls) {
+    for (const it of items) {
+      if (it.url !== url) continue;
+      const id = it.id.toLowerCase();
+      if (out.some((o) => o.id === id)) continue;
+      const l = (links.get(id) ?? links.get(it.id) ?? []).find((x) => hers.has(x.character.toLowerCase()) && linkRootOf(x.path) === "raw");
+      if (l) out.push({ id, url: it.url, character: l.character.toLowerCase(), path: l.path });
+    }
+  }
+  return out;
+}
+
+/** What the reverse core needs on top of ExtractedFromDeps' reads (the route builds it, scoped to the account). */
+export type RawOfDeps = Pick<ExtractedFromDeps, "linksOf" | "runs" | "itemsOfUrls"> & {
+  /** the account's Library picture with the time it was added, or null */
+  item(id: string): Promise<{ id: string; url: string; created_at?: string | null } | null>;
+  /** the account's newest generations made by a run, made before `before` (ISO; null = no bound), at most
+   *  RAW_OF_OUTPUTS_MAX rows: each picture with its run */
+  outputsBefore(before: string | null): Promise<{ url: string; runId: string | null }[]>;
+};
+
+/** The raw photos the account's Clean picture `cleanId` was extracted from (see RD1j above), or null when it is not the
+ *  account's. A picture that is no Save to Library copy, or in nobody's Clean → []. */
+export async function findRawOfOutfit(deps: RawOfDeps, accountId: string, ownerIds: readonly string[], cleanId: string): Promise<ExtractedOutfit[] | null> {
+  const [clean, cleanLinksMap] = await Promise.all([deps.item(cleanId), deps.linksOf([cleanId])]);
+  if (!clean) return null;
+  const cleanLinks = cleanLinksMap.get(clean.id) ?? cleanLinksMap.get(cleanId) ?? cleanLinksMap.get(clean.id.toLowerCase()) ?? [];
+  if (!isOutfitCopyUrl(clean.url, accountId) || !cleanLinks.some((l) => linkRootOf(l.path) === "clean")) return [];
+  // the copy is made after its output: a minute of slack for the clocks
+  const t = clean.created_at ? Date.parse(clean.created_at) : NaN;
+  const before = Number.isFinite(t) ? new Date(t + 60_000).toISOString() : null;
+  const made = runsOfCopy(clean.url, await deps.outputsBefore(before), accountId, ownerIds);
+  if (!made.length) return [];
+  const runs = await deps.runs(made);
+  const have = new Set(runs.map((r) => r.id.toLowerCase()));
+  const parents = [...new Set(runs.filter((r) => !isObj(r.stamp) && r.parent_run_id && !have.has(r.parent_run_id.toLowerCase())).map((r) => (r.parent_run_id as string).toLowerCase()))];
+  const all = parents.length ? [...runs, ...(await deps.runs(parents))] : runs;
+  const rawUrls = rawUrlsOfRuns(all, made);
+  if (!rawUrls.length) return [];
+  const items = await deps.itemsOfUrls(rawUrls);
+  if (!items.length) return [];
+  return rawsOfOutfit(cleanLinks, rawUrls, items, await deps.linksOf(items.map((it) => it.id)));
+}

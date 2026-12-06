@@ -408,6 +408,8 @@
 .libp-acts .hr{height:1px;background:var(--m-edge);margin:2px 0}
 .libp-acts .row{position:relative;display:flex;align-items:center;gap:6px}
 .lib-act.wide{width:100%;justify-content:center}
+/* RD1j: two actions side by side (a Done photo: Move back to Raw · Extract again in Studio) */
+.libp-acts .row.two>.lib-act{flex:1 1 0;width:auto;min-width:0}
 .lib-act.sm{height:26px;padding:0 8px}
 .lib-act.main{height:34px;background:var(--m-btn);color:var(--m-on-btn);box-shadow:none;font-size:13px;font-weight:600}
 .lib-act.main:hover:not(:disabled){background:var(--m-btn);opacity:.88}

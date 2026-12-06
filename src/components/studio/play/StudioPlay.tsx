@@ -82,6 +82,7 @@ import { useTries } from "@/components/blueprints/useTries";
 import CharacterMenu, { type CharacterMenuHandle } from "./CharacterMenu";
 import { stampRefsOf, tryOfRun, useStudioRuns } from "./useStudioRuns";
 import { useTemplates } from "./useTemplates";
+import { handedDraft, readLibraryHandoff } from "@/lib/studio/libraryHandoff"; // RD1j: the Library → Studio hand-off
 import TemplatePicker from "./TemplatePicker";
 import { editedByTemplate, templateGroupOf, templateStanding } from "@/lib/studio/templatePrompts";
 import Lightbox from "@/components/lightbox/Lightbox";
@@ -313,6 +314,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const [handing, setHanding] = useState(false);
   useEffect(() => {
     const base = loadDraft(who, studio);
+    // RD1j: a Library photo handed over (?handoff=library — lib/studio/libraryHandoff.ts): it alone in the bar as a Library
+    // pick, her picked, the engine; a named template is applied below once the list is read (the ?template= path)
+    const hand = readLibraryHandoff(window.location.search);
+    if (hand) {
+      queueMicrotask(() => setDraftState(handedDraft(base, hand, (m) => studioKindOf(m, vids))));
+      if (hand.templateId) queueMicrotask(() => setWantTpl(hand.templateId));
+      router.replace(BASE);
+      return;
+    }
     let kindParam: StudioKind | null = null;
     let open: string | null = null;
     // OS2: ?from=<row or run id> — an output made before this Studio, opened on today's model (lib/studio/fromGeneration.ts)

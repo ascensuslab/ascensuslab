@@ -15,6 +15,11 @@
 // every character's folders, the tick on the one it is in; the desktop drags a tile onto her rows) · Move to (in her
 // folder: HER folders; Pictures has none — the kind chip says where it belongs) · Open original — and the red Remove alone
 // on the last line ("Remove from <name>" in her folder: a link is removed, never the picture).
+// RD1j (2026-12-06, Adam): the Library page → the Studio (lib/studio/libraryHandoff.ts; nothing is generated, the person
+// presses Generate) — a Raw photo: "Extract outfit in Studio" full width first (the account's outfit-extraction template,
+// this photo in the bar as a Library pick, her picked), then Mark as done; a Done photo: "Extract again in Studio" next to
+// Move back to Raw; a Clean photo: the pair in reverse on top (Outfit · Raw — the raw it was extracted from, when found),
+// "Use in Studio" (the photo in the bar, her picked, no template), then "See raw photo" (the side by side Lightbox) when found.
 // On her character page (`body.scope`): her Clean folders only. See docs/LIBRARY.md.
 // DetailPanel is the desktop panel's frame (its 46 px head: the name · ×); the phone frames it in the shell's tall Sheet.
 
@@ -26,7 +31,8 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { fetchWardrobeUses, librarySlug, type ExtractedOutfit, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { ChoiceMenu, Ic, KindMenu, cls, type LibraryBody, type LibraryData } from "./LibraryBody";
-import { LIB_COPY, addToRow, doneActionOf, isLinked, kindWord, labelRowsOf, libraryOpenHref, linkPathWords, offersExtracted, tagsLine, untitledFileOf, usedInHref, usedInLine, whereCrumbsOf } from "./libraryModel";
+import { HANDOFF_WORDS } from "@/lib/studio/libraryHandoff";
+import { LIB_COPY, addToRow, doneActionOf, isCleanPhoto, isLinked, kindWord, labelRowsOf, libraryOpenHref, linkPathWords, offersExtracted, tagsLine, untitledFileOf, usedInHref, usedInLine, whereCrumbsOf, type LibCharacter } from "./libraryModel";
 import { tipAttrs } from "@/components/ui/HoverTips";
 
 /** the ↗ on the pair's outfit (the mockup's: 12 px, stroke 1.5) */
@@ -57,9 +63,13 @@ export type LibraryDetailOptions = {
   /** RD1d (the Library page): "See extracted outfit" on a picture of hers in Raw › Done — `onSee` opens the Lightbox,
    *  `busy` = the picture whose outfits are being read (the button waits). Absent = no button (her character page). */
   extracted?: { onSee: (it: WardrobeItem) => void; busy: string | null };
+  /** RD1j (the Library page): the Studio hand-offs — `extract` (Raw, Done), `use` (Clean), `seeRaw` (a Clean outfit and the
+   *  raw found for it → the side by side Lightbox); `template` = the extraction template's name for the hover tip (null: not
+   *  read yet, or none). Absent = no buttons (her character page). */
+  studio?: { extract: (it: WardrobeItem, her: LibCharacter) => void; use: (it: WardrobeItem, her: LibCharacter) => void; seeRaw: (it: WardrobeItem, raw: ExtractedOutfit, her: LibCharacter) => void; template: string | null };
 };
 
-export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, extracted }: LibraryDetailOptions) {
+export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, extracted, studio }: LibraryDetailOptions) {
   // ── a picture's detail ──
   const [openId, setOpenId] = useState<string | null>(firstOpen ?? null);
   const [menu, setMenu] = useState<DetailMenu>(firstMenu ?? null);
@@ -123,8 +133,9 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
   };
 
   // ── the detail's body (the panel's and the phone sheet's) ──
-  /** `outfits` (RD1i, the Library page): the open Done photo's extracted outfits — undefined while the read runs */
-  const render = (body: LibraryBody, it: WardrobeItem, outfits?: readonly ExtractedOutfit[]): ReactNode => {
+  /** `outfits` (RD1i, the Library page): the open Done photo's extracted outfits — undefined while the read runs;
+   *  `raws` (RD1j): the open Clean photo's raw(s) it was extracted from — undefined while the read runs */
+  const render = (body: LibraryBody, it: WardrobeItem, outfits?: readonly ExtractedOutfit[], raws?: readonly ExtractedOutfit[]): ReactNode => {
     const { busy, charFolder } = body;
 
     function saveRename(x: WardrobeItem) {
@@ -204,7 +215,16 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     const added = addedDateOf(it.created_at);
     // team mode only, as TM1 (a name among the seed's people; an individual account has no line)
     const addedLine = addedName ? (added ? `${addedName} · ${added}` : addedName) : null;
-    const hasMain = !!(isDone && seeing) || !!done?.done;
+    // RD1j: the Studio hand-offs (the Library page only) — her Raw / Done photo → Extract; her Clean photo → Use in Studio
+    const hand = studio && charFolder ? { ...studio, her: charFolder } : null;
+    const who = charFolder?.name ?? "";
+    const extractTip = HANDOFF_WORDS.extractTip(hand?.template ?? null, who);
+    const clean = !!hand && !!charFolder && isCleanPhoto(it, charFolder);
+    const rawFound = clean ? (raws?.[0] ?? null) : null;
+    const cleanPairing = clean && (raws === undefined || !!rawFound);
+    const rawWho = rawFound ? lib.roster.find((c) => c.id === rawFound.character)?.name : undefined;
+    const rawWhere = rawFound ? [...(rawWho ? [rawWho] : []), ...linkPathWords(rawFound.path)].join(" › ") : "";
+    const hasMain = !!(isDone && seeing) || !!done?.done || clean;
     const lift = (off: boolean) => ({ opacity: off ? 0.35 : 1 });
     return (
       <div className={cls("libp-dbody", phone && "ph")} data-detail={it.id}>
@@ -267,6 +287,62 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
             <div className="libp-under">
               <span title={crumbWords.join(" › ")}>{crumbWords.join(" › ")}</span>
               <span title={outfitWhere || undefined}>{first ? outfitWhere : LIB_COPY.pairLooking}</span>
+            </div>
+          </>
+        ) : cleanPairing && hand ? (
+          // RD1j: the RD1i pair in reverse — this outfit first, then the raw it was extracted from (a placeholder while read)
+          <>
+            <div className="libp-pair" data-pair={raws === undefined ? "loading" : raws.length} data-pair-clean="">
+              <div className="tile">
+                <button
+                  type="button"
+                  className="hit"
+                  disabled={!rawFound}
+                  data-pair-outfit={it.id}
+                  title={LIB_COPY.cleanOutfitTip}
+                  {...tipAttrs({ name: LIB_COPY.pairOutfit, say: LIB_COPY.cleanOutfitTip })}
+                  onClick={() => rawFound && hand.seeRaw(it, rawFound, hand.her)}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={thumbUrl(it.url, 400)} alt={slug} decoding="async" draggable={false} onError={thumbFallback} />
+                  <span className="lb">{LIB_COPY.pairOutfit}</span>
+                </button>
+              </div>
+              {rawFound ? (
+                <div className="tile">
+                  <button
+                    type="button"
+                    className="hit"
+                    data-pair-raw={rawFound.id}
+                    title={LIB_COPY.cleanRawTip}
+                    {...tipAttrs({ name: LIB_COPY.pairRaw, say: LIB_COPY.cleanRawTip })}
+                    onClick={() => hand.seeRaw(it, rawFound, hand.her)}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={thumbUrl(rawFound.url, 400)} alt={LIB_COPY.pairRaw} decoding="async" draggable={false} onError={thumbFallback} />
+                    <span className="lb">{LIB_COPY.pairRaw}</span>
+                  </button>
+                  <Link
+                    className="go"
+                    href={libraryOpenHref(rawFound.character, rawFound.path, rawFound.id)}
+                    scroll={false}
+                    data-open-in-library={rawFound.id}
+                    title={LIB_COPY.openRawInLibraryTip}
+                    aria-label={LIB_COPY.openInLibrary}
+                    {...tipAttrs({ name: LIB_COPY.openInLibrary, say: LIB_COPY.openRawInLibraryTip })}
+                  >
+                    {GO_OUT}
+                  </Link>
+                </div>
+              ) : (
+                <div className="tile wait" aria-busy="true" data-pair-wait="">
+                  <span className="lb">{LIB_COPY.pairRaw}</span>
+                </div>
+              )}
+            </div>
+            <div className="libp-under">
+              <span title={crumbWords.join(" › ")}>{crumbWords.join(" › ")}</span>
+              <span title={rawWhere || undefined}>{rawFound ? rawWhere : LIB_COPY.pairLookingRaw}</span>
             </div>
           </>
         ) : (
@@ -393,18 +469,71 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
               {looking ? LIB_COPY.seeExtractedBusy : LIB_COPY.seeExtracted}
             </button>
           )}
-          {charFolder && done && (
+          {charFolder && done?.done && hand && (
+            // RD1j: a Raw photo → the Studio, ready to extract its outfit (the main action; Mark as done follows)
             <button
               type="button"
-              className={cls("lib-act wide", done.done && "main")}
-              style={lift(busy)}
-              disabled={busy}
-              data-raw-done={done.done ? "mark" : "back"}
-              title={doneTip}
-              {...tipAttrs({ name: doneName, say: doneTip })}
-              onClick={() => void body.moveDone([it.id], charFolder, done.to)}
+              className="lib-act main wide"
+              data-studio-extract={it.id}
+              title={extractTip}
+              {...tipAttrs({ name: HANDOFF_WORDS.extract, say: extractTip })}
+              onClick={() => hand.extract(it, hand.her)}
             >
-              {doneName}
+              {HANDOFF_WORDS.extract}
+            </button>
+          )}
+          {charFolder && done && (
+            <div className={cls("row", !done.done && hand && "two")}>
+              <button
+                type="button"
+                className={cls("lib-act wide", done.done && !hand && "main")}
+                style={lift(busy)}
+                disabled={busy}
+                data-raw-done={done.done ? "mark" : "back"}
+                title={doneTip}
+                {...tipAttrs({ name: doneName, say: doneTip })}
+                onClick={() => void body.moveDone([it.id], charFolder, done.to)}
+              >
+                {doneName}
+              </button>
+              {!done.done && hand && (
+                // RD1j: a Done photo → the Studio again, the same hand-off as a Raw photo's
+                <button
+                  type="button"
+                  className="lib-act wide"
+                  data-studio-extract={it.id}
+                  title={extractTip}
+                  {...tipAttrs({ name: HANDOFF_WORDS.extractAgain, say: extractTip })}
+                  onClick={() => hand.extract(it, hand.her)}
+                >
+                  {HANDOFF_WORDS.extractAgain}
+                </button>
+              )}
+            </div>
+          )}
+          {clean && hand && (
+            // RD1j: a Clean photo → the Studio with this outfit in the bar, her picked (no template)
+            <button
+              type="button"
+              className="lib-act main wide"
+              data-studio-use={it.id}
+              title={HANDOFF_WORDS.inStudioTip(who)}
+              {...tipAttrs({ name: HANDOFF_WORDS.useInStudio, say: HANDOFF_WORDS.inStudioTip(who) })}
+              onClick={() => hand.use(it, hand.her)}
+            >
+              {HANDOFF_WORDS.useInStudio}
+            </button>
+          )}
+          {rawFound && hand && (
+            <button
+              type="button"
+              className="lib-act wide"
+              data-see-raw={rawFound.id}
+              title={HANDOFF_WORDS.seeRawTip}
+              {...tipAttrs({ name: HANDOFF_WORDS.seeRaw, say: HANDOFF_WORDS.seeRawTip })}
+              onClick={() => hand.seeRaw(it, rawFound, hand.her)}
+            >
+              {HANDOFF_WORDS.seeRaw}
             </button>
           )}
           {hasMain && <div className="hr" />}

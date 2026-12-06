@@ -20,6 +20,10 @@
 //      raw), outfitCopyUrlsOf (= Save to Library's copy url; another account's / a video → none), extractedOutfitsOf (her
 //      Clean only, the raw's character only, newest first), findExtractedOutfits end to end (a batch's child runs, a save
 //      found back, not the account's → null), the Lightbox's items, the Open in Library url, the wiring (reads only, scoped)
+//   J  RD1j: Library → Studio — the reverse lookup (isOutfitCopyUrl, runsOfCopy, rawUrlsOfRuns, rawsOfOutfit, findRawOfOutfit
+//      end to end incl. a Save to Library round trip), the hand-off (pickExtractionTemplate: extraction templates only, the
+//      most recently used or updated, its last try's picture engine; libraryStudioHref ↔ readLibraryHandoff: the picture =
+//      the Library url as a Library pick, her id; handedDraft), the wiring (StudioPlay reads it, the detail's buttons + tips)
 //                                                                     npm run raw-done:golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -559,7 +563,7 @@ function xdeps(o: { raw?: { id: string; url: string } | null; uses?: string[]; r
     /\.filter\("params->studio->pictures", "cs", JSON\.stringify\(\[\{ url \}\]\)\)/.test(xr),
     /\.limit\(EXTRACTED_RUNS_MAX\)/.test(xr),
     /\.(insert|update|upsert|delete)\(/.test(strip(xr)),
-  ], [7, 7, true, true, false]);
+  ], [8, 8, true, true, false]); // RD1j repin: + the reverse mode's generations read (7 → 8)
   const d2 = src("src/components/library/LibraryDetail.tsx");
   const x2 = src("src/components/library/ExtractedOutfits.tsx");
   const p2 = src("src/components/library/LibraryPage.tsx");
@@ -572,6 +576,134 @@ function xdeps(o: { raw?: { id: string; url: string } | null; uses?: string[]; r
     /readOpenParam\(/.test(p2) && /detail\.openById\(openParam\)/.test(p2),
     [d2, x2, p2].some((t) => /\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(t))),
   ], [true, true, true, true, true, true, false]);
+}
+
+// ── J ──
+section("J RD1j: Library → Studio, and a Clean outfit's raw");
+{
+  const H = await import("@/lib/studio/libraryHandoff");
+  const copyOf = (u: string) => [...XF.outfitCopyUrlsOf([u], ME, [ME]).keys()][0];
+  const o1 = `${B}/generations/${ME}/r1/output_0.png`;
+  const o2 = `${B}/generations/${ME}/r2/output_0.png`;
+  const C1 = copyOf(o1);
+  check("J isOutfitCopyUrl: Save to Library's copy of the account → yes; a raw upload, another account's copy → no", [XF.isOutfitCopyUrl(C1, ME), XF.isOutfitCopyUrl(RAW, ME), XF.isOutfitCopyUrl(C1, OTHER)], [true, false, false]);
+  check("J runsOfCopy: the run whose output is named by the copy; another output, no run → none", XF.runsOfCopy(C1, [{ url: o2, runId: id(72) }, { url: o1, runId: null }, { url: o1, runId: id(71).toUpperCase() }, { url: o1, runId: id(71) }], ME, [ME]), [id(71)]);
+  check("J rawUrlsOfRuns: an extraction's pictures (its own stamp, else its parent's); a plain try → none", XF.rawUrlsOfRuns([
+    { id: id(70), parent_run_id: null, stamp: stamp(EXTRACT, [P(RAW), P(`${B}/x.mp4`, "video")]) },
+    { id: id(71), parent_run_id: id(70), stamp: null },
+    { id: id(73), parent_run_id: null, stamp: stamp("Anna at the beach", [P(rawUrl(41))]) },
+  ], [id(71), id(73)]), [RAW]);
+  const links = new Map<string, { character: string; path: string }[]>([
+    [id(40), [{ character: HER, path: "raw/done" }]],
+    [id(41), [{ character: OTHER, path: "raw" }]],
+    [id(42), [{ character: HER, path: "clean" }]],
+  ]);
+  check("J rawsOfOutfit: in the Raw (Done too) of the character whose Clean holds the outfit; another's Raw, her Clean → not", XF.rawsOfOutfit([{ character: HER, path: "clean/gym" }], [RAW, rawUrl(41), rawUrl(42)], [{ id: id(40), url: RAW }, { id: id(41), url: rawUrl(41) }, { id: id(42), url: rawUrl(42) }], links), [{ id: id(40), url: RAW, character: HER, path: "raw/done" }]);
+  check("J rawsOfOutfit: an outfit in nobody's Clean → none", XF.rawsOfOutfit([{ character: HER, path: "raw" }], [RAW], [{ id: id(40), url: RAW }], links), []);
+  function rdeps(o: { clean: { id: string; url: string; created_at?: string | null } | null; outputs: { url: string; runId: string | null }[]; runs: { id: string; parent_run_id: string | null; stamp: unknown }[]; lib: { id: string; url: string; paths: Record<string, string> }[] }) {
+    const seen: (string | null)[] = [];
+    return {
+      seen,
+      deps: {
+        item: async (x: string) => (o.clean && o.clean.id === x ? o.clean : null),
+        linksOf: async (xs: readonly string[]) => new Map(xs.map((x) => [x, Object.entries(o.lib.find((i) => i.id === x)?.paths ?? {}).map(([character, path]) => ({ character, path }))])),
+        runs: async (xs: readonly string[]) => o.runs.filter((r) => xs.includes(r.id)),
+        itemsOfUrls: async (us: readonly string[]) => o.lib.filter((i) => us.includes(i.url)).map(({ id, url }) => ({ id, url })),
+        outputsBefore: async (b: string | null) => (seen.push(b), o.outputs),
+      },
+    };
+  }
+  const r = rdeps({
+    clean: { id: id(96), url: C1, created_at: "2026-12-06T10:00:00Z" },
+    outputs: [{ url: o2, runId: id(82) }, { url: o1, runId: id(87) }],
+    runs: [
+      { id: id(81), parent_run_id: null, stamp: stamp(EXTRACT, [P(RAW)]) },
+      { id: id(87), parent_run_id: id(81), stamp: null },
+    ],
+    lib: [
+      { id: id(40), url: RAW, paths: { [HER]: "raw/done" } },
+      { id: id(96), url: C1, paths: { [HER]: "clean" } },
+    ],
+  });
+  check("J findRawOfOutfit: the copy → its output's run (a batch try: the parent's stamp) → the raw in her Raw › Done; generations read before the copy (+1 min)", [await XF.findRawOfOutfit(r.deps, ME, [ME], id(96)), r.seen], [[{ id: id(40), url: RAW, character: HER, path: "raw/done" }], ["2026-12-06T10:01:00.000Z"]]);
+  check("J findRawOfOutfit: not the account's → null; not a copy (an upload) → [] without reading the generations; another account → []", [
+    await XF.findRawOfOutfit(r.deps, ME, [ME], id(95)),
+    await (async () => { const u = rdeps({ clean: { id: id(96), url: RAW }, outputs: [], runs: [], lib: [{ id: id(96), url: RAW, paths: { [HER]: "clean" } }] }); return [await XF.findRawOfOutfit(u.deps, ME, [ME], id(96)), u.seen.length]; })(),
+    await XF.findRawOfOutfit(r.deps, OTHER, [OTHER], id(96)),
+  ], [null, [[], 0], []]);
+  // round trip: what Save to Library filed (E's memory) → its raw found back from the Clean copy
+  const m = memory([stamp(EXTRACT, [P(rawUrl(1))])], [{ id: id(1), url: rawUrl(1), paths: { [HER]: "raw" } }]);
+  const filed = await FO.fileOutputsToLibrary(m.deps as never, ME, [ME], { urls: [out1], characterId: HER, path: "clean" });
+  const row = "error" in filed ? null : filed.items[0];
+  const rt = rdeps({
+    clean: { id: row?.id ?? "", url: row?.url ?? "" },
+    outputs: [{ url: out1, runId: id(88) }],
+    runs: [{ id: id(88), parent_run_id: null, stamp: stamp(EXTRACT, [P(rawUrl(1))]) }],
+    lib: [
+      { id: id(1), url: rawUrl(1), paths: { ...m.lib[0].paths } },
+      { id: row?.id ?? "", url: row?.url ?? "", paths: { [HER]: "clean" } },
+    ],
+  });
+  check("J round trip: Save to Library's copy → the raw it was extracted from (now in Done)", await XF.findRawOfOutfit(rt.deps, ME, [ME], row?.id ?? ""), [{ id: id(1), url: rawUrl(1), character: HER, path: "raw/done" }]);
+
+  // the template choice
+  const T = (n: number, name: string, prompt: string, updatedAt: string, kind: "image" | "video" | null = "image") => ({ id: id(n), name, prompt, kind, updatedAt, characters: [], engines: [] });
+  const OUT = "Extract this outfit as if worn by an invisible person. White background, or light grey if the outfit is mostly white.";
+  const tpls = [T(61, "Beach selfie", "Anna at the beach, golden hour", "2026-12-06T12:00:00Z"), T(62, "OUTFIT EXTRACT", OUT, "2026-12-01T10:00:00Z"), T(63, "Ghost mannequin", "Studio product shot", "2026-12-03T10:00:00Z"), T(64, "Outfit video", OUT, "2026-12-07T10:00:00Z", "video")];
+  const pick = (uses: { template: string; model: string | null; at: string }[]) => {
+    const g = H.pickExtractionTemplate(tpls, uses);
+    return g ? [g.template.name, g.model] : null;
+  };
+  check("J pickExtractionTemplate: extraction templates only (a video one never), the most recently updated with no tries", pick([]), ["Ghost mannequin", null]);
+  check("J pickExtractionTemplate: a newer try makes it the pick; its engine = its newest try's picture engine", pick([
+    { template: id(62), model: "google/nano-banana-pro/edit", at: "2026-12-05T10:00:00Z" },
+    { template: id(62).toUpperCase(), model: "bytedance/seedream-v5.5/edit", at: "2026-12-04T10:00:00Z" },
+    { template: id(61), model: "x/y", at: "2026-12-09T10:00:00Z" },
+  ]), ["OUTFIT EXTRACT", "google/nano-banana-pro/edit"]);
+  check("J pickExtractionTemplate: a video / tool engine is no engine to hand over; none at all → null", [pick([{ template: id(62), model: "alibaba/wan-3.0/image-to-video", at: "2026-12-05T10:00:00Z" }, { template: id(62), model: "custom:carousel", at: "2026-12-06T10:00:00Z" }]), H.pickExtractionTemplate([tpls[0]], [])], [["OUTFIT EXTRACT", null], null]);
+
+  // the link and its reading back
+  const href = H.libraryStudioHref({ url: RAW, label: "red set", characterId: HER, templateId: id(62), model: "google/nano-banana-pro/edit" });
+  const qs = href.slice(href.indexOf("?"));
+  check("J libraryStudioHref: /studio?handoff=library, the Library url, her, the template, the engine", [href.startsWith("/studio?handoff=library&"), new URLSearchParams(qs).get("pic"), new URLSearchParams(qs).get("for"), new URLSearchParams(qs).get("template"), new URLSearchParams(qs).get("model")], [true, RAW, HER, id(62), "google/nano-banana-pro/edit"]);
+  const hand = H.readLibraryHandoff(qs);
+  check("J readLibraryHandoff: the picture = the Library url as the Studio's Library source adds it (from Library), her, the template, the engine", hand, { pic: { url: RAW, kind: "image", label: "red set", from: "Library" }, characterId: HER, templateId: id(62), model: "google/nano-banana-pro/edit" });
+  check("J readLibraryHandoff: a foreign picture, no character, another hand-off → null; a bad template / model → left out", [
+    H.readLibraryHandoff(H.libraryStudioHref({ url: "https://elsewhere.example/a.png", label: "", characterId: HER }).split("?")[1]),
+    H.readLibraryHandoff(`?handoff=library&pic=${encodeURIComponent(RAW)}`),
+    H.readLibraryHandoff(`?handoff=other&pic=${encodeURIComponent(RAW)}&for=${HER}`),
+    (() => { const x = H.readLibraryHandoff(`?handoff=library&pic=${encodeURIComponent(RAW)}&for=${HER}&template=nope&model=${encodeURIComponent("<x>")}`); return x && [x.templateId, x.model, x.pic.label]; })(),
+  ], [null, null, null, [null, null, "Library picture"]]);
+  const P2 = await import("@/lib/studio/play");
+  const base = { ...P2.newDraft(), model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "kept", pictures: [P(rawUrl(9))], characterId: OTHER };
+  const kindOf = (m: string) => P2.studioKindOf(m);
+  check("J handedDraft: the bar = this one Library pick, her, the engine named; else a video page → the picture Studio's default; the prompt kept", [
+    (() => { const d = H.handedDraft(base, hand!, kindOf); return [d.model, d.pictures, d.characterId, d.prompt]; })(),
+    H.handedDraft(base, { ...hand!, model: null }, kindOf).model,
+    H.handedDraft({ ...base, model: "google/nano-banana/edit" }, { ...hand!, model: null }, kindOf).model,
+  ], [["google/nano-banana-pro/edit", [{ url: RAW, kind: "image", label: "red set", from: "Library" }], HER, "kept"], P2.STUDIO_DEFAULT_MODEL.image, "google/nano-banana/edit"]);
+  check("J the hover tips say what will happen", [H.HANDOFF_WORDS.extractTip("OUTFIT EXTRACT", "Valentine"), H.HANDOFF_WORDS.extractTip(null, "Valentine")], [
+    "Opens the Studio with OUTFIT EXTRACT, this photo and Valentine ready — you press Generate",
+    "Opens the Studio with this photo and Valentine ready (no outfit extraction template found yet) — you press Generate",
+  ]);
+
+  // the wiring
+  const sp = src("src/components/studio/play/StudioPlay.tsx");
+  const d3 = src("src/components/library/LibraryDetail.tsx");
+  const p3 = src("src/components/library/LibraryPage.tsx");
+  const tr = src("src/app/api/studio/templates/outfit/route.ts");
+  check("J the wiring: StudioPlay reads the hand-off first and applies the template by the ?template= path; the buttons carry their tips; reads only; no native dialogs", [
+    /const hand = readLibraryHandoff\(window\.location\.search\);[\s\S]{0,200}handedDraft\(base, hand,[\s\S]{0,120}setWantTpl\(hand\.templateId\)[\s\S]{0,60}router\.replace\(BASE\);\s*return;/.test(sp),
+    /tipAttrs\(\{ name: HANDOFF_WORDS\.extract, say: extractTip \}\)/.test(d3),
+    /tipAttrs\(\{ name: HANDOFF_WORDS\.extractAgain, say: extractTip \}\)/.test(d3),
+    /tipAttrs\(\{ name: HANDOFF_WORDS\.useInStudio, say: HANDOFF_WORDS\.inStudioTip\(who\) \}\)/.test(d3),
+    /tipAttrs\(\{ name: HANDOFF_WORDS\.seeRaw, say: HANDOFF_WORDS\.seeRawTip \}\)/.test(d3),
+    /askExtracted\(rawAsks\.current, cleanId, cleanKey, fetchRawOfOutfit\)/.test(p3),
+    /router\.push\(libraryStudioHref\(/.test(p3),
+    /\.eq\("user_id", user\.id\)/.test(tr) && !/\.(insert|update|upsert|delete)\(/.test(strip(tr)),
+    [d3, p3, tr].some((t) => /\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(t))),
+    /\/runs|generate|runDefinition/i.test(strip(p3).replace(/Generate —|press Generate/g, "")),
+  ], [true, true, true, true, true, true, true, true, false, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

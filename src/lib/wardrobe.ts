@@ -514,3 +514,8 @@ export type ExtractedOutfit = { id: string; url: string; character: string; path
 export async function fetchExtractedOutfits(id: string): Promise<ExtractedOutfit[]> {
   return (await call<{ outfits?: ExtractedOutfit[] }>("GET", `/api/wardrobe/extracted-from?id=${encodeURIComponent(id)}`)).outfits ?? [];
 }
+/** RD1j: the raw photo(s) this Clean outfit was extracted from (GET /api/wardrobe/extracted-from?clean=), each in her Raw
+ *  (Done included). Not cached here (the Library page keeps each picture's read, as askExtracted). */
+export async function fetchRawOfOutfit(id: string): Promise<ExtractedOutfit[]> {
+  return (await call<{ raws?: ExtractedOutfit[] }>("GET", `/api/wardrobe/extracted-from?clean=${encodeURIComponent(id)}`)).raws ?? [];
+}

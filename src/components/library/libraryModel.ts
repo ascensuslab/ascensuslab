@@ -196,6 +196,11 @@ export const LIB_COPY = {
   pairMore: (n: number) => `+${n}`,
   pairMoreTip: (n: number) => (n === 1 ? "1 more outfit was extracted from it: walk them in the side by side view" : `${n} more outfits were extracted from it: walk them in the side by side view`),
   pairLooking: "Looking for its outfit…",
+  // RD1j: a Clean outfit's pair (the RD1i pair in reverse: the outfit first, then the raw it was extracted from)
+  cleanOutfitTip: "This outfit (this picture): open it side by side with the raw photo it was extracted from",
+  cleanRawTip: "The raw photo this outfit was extracted from: open the two side by side",
+  openRawInLibraryTip: "Open this raw photo in the Library: her folder, its details",
+  pairLookingRaw: "Looking for its raw…",
   crumbTip: (words: string) => `Open ${words}`,
   renameTip: "Give this picture a name you can find again",
   moveToTip: (name: string) => `Move it to another of ${name}'s folders`,
@@ -420,6 +425,11 @@ export function readOpenParam(sp: URLSearchParams | null | undefined): string | 
 }
 /** RD1d: "See extracted outfit" is offered on a picture of hers in Raw › Done (doneActionOf's "Move back to Raw"). Pure. */
 export const offersExtracted = (it: Pick<WardrobeItem, "id" | "characters" | "paths">, c: Pick<LibCharacter, "id">): boolean => doneActionOf(it, c)?.done === false;
+/** RD1j: a picture of hers in her Clean (or a folder under it) — "Use in Studio", and the raw it was extracted from looked up. Pure. */
+export const isCleanPhoto = (it: Pick<WardrobeItem, "id" | "characters" | "paths">, c: Pick<LibCharacter, "id">): boolean => {
+  const p = herLinkPath(it, c);
+  return !!p && linkRootOf(p) === "clean";
+};
 
 /** RD1d: the Lightbox's items for "See extracted outfit": one per outfit, the raw photo as its original (Side by side on at once — `pair`), the
  *  "Open in Library" link (`studio`'s row), the folder it sits in. Pure. */
