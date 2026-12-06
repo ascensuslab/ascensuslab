@@ -142,6 +142,8 @@ export type TileProps = {
   ofm?: OfmView | null;
   /** the mix tile (the default since MX1b; the pages pass it unless `?tile=ofm`): EN1's tile, OF1's numbers and ↗ on the media; ignored under `ofm` */
   mix?: OfmView | null;
+  /** TH-AC1: a line on top of the library's under-line (All content: the profile chip) */
+  under?: ReactNode;
 };
 /** ST1: a tile's media (its <button>) wrapped by the host, by the tile's id */
 export type WrapMedia = (id: string, media: ReactNode) => ReactNode;
@@ -149,7 +151,7 @@ function MediaWrap({ wrap, id, children }: { wrap?: WrapMedia; id: string; child
   return <>{wrap ? wrap(id, children) : children}</>;
 }
 
-export function ReelTileView({ t, id, media, square: squareAsked, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null, wrapMedia, ofm = null, mix: mixAsked = null }: TileProps) {
+export function ReelTileView({ t, id, media, square: squareAsked, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null, wrapMedia, ofm = null, mix: mixAsked = null, under }: TileProps) {
   const sound = audibleOf(useAppVolume());
   const mix = ofm ? null : mixAsked;
   // the OFM preview is drawn on the 9:16 media (never the square crop)
@@ -348,6 +350,7 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
         )
       ) : library ? (
         <div className="tr-under">
+          {under}
           <span className="cap2">{t.caption}</span>
           <div className="row">
             <span className="dt">{t.date}</span>
@@ -569,7 +572,7 @@ function SlideTile({ id, n, total, media, open, off, onOpen }: { id: string; n: 
 
 /** `pick`: Select mode may pick it (absent = the tile's default rule); `slides` = a carousel's slides past the first
  *  (strips only) */
-export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick?: boolean; slides?: TileProps["media"][] };
+export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick?: boolean; slides?: TileProps["media"][]; /** TH-AC1: All content's profile chip */ under?: ReactNode };
 
 /** the tile's media under the pointer (its data-id — the line under the media is not the tile) */
 const tileIdOf = (el: Element): string | null => el.closest(".tr-tile[data-id]")?.getAttribute("data-id") ?? null;
@@ -638,6 +641,7 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, libra
       wrapMedia={wrapMedia}
       ofm={ofm}
       mix={mix}
+      under={r.under}
     />
   );
   const colStyle = phone ? undefined : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` };

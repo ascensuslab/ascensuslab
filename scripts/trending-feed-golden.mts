@@ -222,5 +222,63 @@ const m3 = await composeFeed(fake, { ...mq, country: "US" }, { now: NOW });
 eq("mock: the market filters by the profile's country", [m3.total, Object.keys(m3.profiles)], [3, ["instagram:bea"]]);
 eq("mock: posts empty", (await composeFeed(fake, { ...mq, kind: "posts" }, { now: NOW })).total, 0);
 
+// ── the UI's pure side (TH-AC1 — src/components/trending/trendingModel.ts): the switch's URL, the route's query, the
+//    page merge, the chip → library ──
+{
+  const M = await import("@/components/trending/trendingModel");
+  const rd = (q: string, last: string | null = null) => M.readTrUrl(new URLSearchParams(q), last);
+  const c0 = rd("view=content");
+  eq("UI view=content: All content with its defaults (Reels, All, Trending — not in the URL), the last character", [c0.view, rd("view=content", "c-elena").content], [
+    "content",
+    { network: null, country: null, kind: "reels", status: "all", character: "c-elena" },
+  ]);
+  eq("UI view=content: every filter read (the network only in this view)", [rd("view=content&network=tiktok&country=fr&kind=posts&status=todo&character=all&sort=oldest&window=week").content, rd("view=profiles&network=tiktok").content.network], [
+    { network: "tiktok", country: "FR", kind: "posts", status: "todo", character: null, sort: "oldest", win: "week" },
+    null,
+  ]);
+  eq("UI sort: a sort the kind does not offer reads as none (the kind's default)", [rd("view=content&kind=posts&sort=views").content.sort, rd("view=content&sort=oldest").content.sort, rd("view=content&sort=underperforming").content.sort], [undefined, "oldest", "trending"]);
+  const f = rd("view=content&network=instagram&country=US&kind=posts&status=done&character=c-elena&sort=likes&window=month").content;
+  eq("UI contentSearch: round trip; defaults left out; the character always named", [M.contentSearch(f), M.contentSearch(c0.content), M.contentSearch({ ...c0.content, sort: "newest" }), M.contentSearch({ ...c0.content, kind: "posts", sort: "newest" })], [
+    "view=content&network=instagram&country=US&kind=posts&status=done&character=c-elena&sort=likes&window=month",
+    "view=content&character=all",
+    "view=content&character=all&sort=newest",
+    "view=content&kind=posts&character=all",
+  ]);
+  eq("UI Reels → Posts: Trending / Most views fall back to Posts' default (Newest)", [M.contentSortOf("posts", "trending"), M.contentSortOf("posts", "views"), M.contentSortOf("posts", "likes"), M.contentSortOf("reels", undefined), M.contentSortOf("posts", undefined)], ["newest", "newest", "likes", "trending", "newest"]);
+  eq("UI the route's query: the names are the route's (Newest = newest), All = all; the route reads it back", [M.contentFeedSearch(c0.content), M.contentFeedSearch(f), qOf(Object.fromEntries(new URLSearchParams(M.contentFeedSearch({ ...f, kind: "reels", sort: "oldest" }))))], [
+    "country=all&network=all&kind=reels&sort=trending",
+    "country=US&network=instagram&kind=posts&sort=likes",
+    { country: "US", network: "instagram", kind: "reels", sort: "oldest", limit: 48 },
+  ]);
+  eq("UI every sort each kind offers is the route's", (["reels", "posts"] as const).map((k) => M.CONTENT_SORTS[k].every((s) => "query" in feedQueryOf(sp({ kind: k, sort: s })))), [true, true]);
+  eq("UI the switch: stored side (default Profiles); the tab's network + Region carried both ways", [
+    M.followedModeOf(null), M.followedModeOf("content"), M.followedModeOf("x"),
+    M.toContentSearch(rd("view=content&kind=posts&character=all").content, { network: "tiktok", country: "FR" }),
+    M.toProfilesSearch(rd("view=profiles&character=c-elena&account_type=t1").prof, { network: null, country: "US" }),
+  ], ["profiles", "content", "profiles", "view=content&network=tiktok&country=FR&kind=posts&character=all", "view=profiles&country=US&character=c-elena&account_type=t1"]);
+  type K = { id: string; profile_handle: string; profile_network: string };
+  const k = (id: string, h: string, n = "instagram"): K => ({ id, profile_handle: h, profile_network: n });
+  eq("UI a next page: appended in order, each <network>:<handle>:<id> once", M.mergeContentPage([k("a", "ana"), k("b", "ana")], [k("b", "ana"), k("c", "bea"), k("b", "ana", "tiktok"), k("c", "bea")]).map(M.contentKeyOf), [
+    "instagram:ana:a", "instagram:ana:b", "instagram:bea:c", "tiktok:ana:b",
+  ]);
+  const profs = { "instagram:ana": { handle: "ana", network: "instagram", name: "Ana", avatar_url: "https://x/a.jpg" } };
+  const chip = M.contentChipOf(k("a", "ana"), profs);
+  eq("UI the chip: the page's profile, else the item's handle + network", [chip, M.contentChipOf(k("z", "zed", "tiktok"), profs)], [
+    { handle: "ana", network: "instagram", name: "Ana", avatar: "https://x/a.jpg", platform: "instagram" },
+    { handle: "zed", network: "tiktok", name: null, avatar: null, platform: "tiktok" },
+  ]);
+  eq("UI the chip → the library (network named; kind / status / character / Sort / window carried; Oldest → the library's default)", [M.libraryFromContent(chip, f), M.libraryFromContent(chip, { ...c0.content, sort: "oldest", character: null })], [
+    "profile=ana&network=instagram&kind=posts&status=done&character=c-elena&sort=likes&window=month",
+    "profile=ana&network=instagram&character=all",
+  ]);
+  eq("UI the phone's badge: All content's filters off their defaults", [M.filterBadge("content", { ...c0, content: c0.content }), M.filterBadge("content", { ...c0, content: { ...f, character: null } }), M.filterBadge("content", { ...c0, content: { ...c0.content, sort: "trending" } })], [0, 6, 0]);
+  eq("UI tiles: Oldest leads with the date as Newest", [M.tileSortOf("oldest"), M.tileSortOf("views")], ["newest", "views"]);
+  const row = (id: string, d: number) => ({ item: { ...item(id, "ana", { posted_at: at(d) }), created_at: at(d) }, stats: { posted_at: at(d) } }) as unknown as Parameters<typeof M.contentRows>[0][number];
+  const rs = [row("n1", 1), row("n3", 3), row("n2", 2)];
+  eq("UI contentRows: the server's order stands (presorted); else Oldest = Newest reversed", [M.contentRows(rs, c0.content, null, true).map((r) => r.item.id), M.contentRows(rs, { ...c0.content, sort: "oldest" }, null).map((r) => r.item.id), M.contentRows(rs, { ...c0.content, sort: "newest" }, null).map((r) => r.item.id)], [
+    ["n1", "n3", "n2"], ["n3", "n2", "n1"], ["n1", "n2", "n3"],
+  ]);
+}
+
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);

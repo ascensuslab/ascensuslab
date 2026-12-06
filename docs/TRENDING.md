@@ -912,5 +912,14 @@ reads it.
   copies / saved). The first page always re-reads. Cursor `f1.` + base64url `[offset, kind, sort]`. No migration.
 - **Mock** composes it from its per-profile libraries (read whole), so local dev shows data. **Agency** answers
   `"unsupported"` (it would take one call per profile per page).
+- **The UI** (`TrendingContent.tsx`, `useAllContent` in `useTrending.ts`, the pure side in `trendingModel.ts`): the tab's
+  switch « 👤 Profiles · N » ∣ « 🎞 All content » — a pushed view each (`view=profiles` ∣ `view=content&network&country
+  [&kind][&status]&character[&sort][&window]`), the side kept in localStorage `rs.trending.followed` (the Profiles tab
+  opens on it); network + Region carried both ways. The grid is a library's (TrendingReels `library`): the server's order
+  stands when `sorted` is the Sort asked, Status / Character / Posted filter the loaded items; read on by itself to 300
+  items (48, then 100 a page) and while the filters leave < 48, more on scroll. A card's chip (face · glyph · @handle) →
+  that profile's library (`network` named; kind / status / character / Sort / window carried, Oldest → its default),
+  « ← All content » back (the list stays loaded, the scroll is put back). 503 → « All content isn't available on this
+  server. ». No highlights; Select / Download / Recreate as a library.
 - Golden: `npm run trending:feed-golden` (the query, the selection, the order across profiles with their own multipliers,
-  collab reels, the cursor, the page out, the mock's composition).
+  collab reels, the cursor, the page out, the mock's composition; the UI's URL, sort names, page merge, chip → library).
