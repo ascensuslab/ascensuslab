@@ -10,6 +10,14 @@
 //     a Clean picture and she has some, and "+ New model" last (the Characters page's own New character dialog, then the
 //     assign goes on with her);
 //   · the toast says what moved, with Undo (each link back where it was; a link the assign made removed).
+// RD1o (2026-12-06, Adam): Assign to SEVERAL models at once — the menu is a multi-pick (each model row a check; one that
+//   already holds every selected picture shows checked and disabled, "Already has all of them"; one that holds some, "has 2
+//   of 5"; her Clean folder "›" per model, her "clean" when none is chosen; "+ New model" checks the new one), then
+//   "Assign to N models": ONE plan (assignPlanOf with every target — a picture she already holds stays where it is), one
+//   toast ("Assigned 5 outfits to Isa and Elena · 2 already there"), one Undo for every link it changed.
+//   In Select mode a MOUSE drag across the cards paints the selection (useHold.ts useAreaPaint — the Feed / Trending /
+//   Library grids' usePaint, wired once on the grid): from a selected card it unselects. Touch never paints (a drag
+//   scrolls); a click still toggles; the detail stays the click's outside the mode.
 // Speed: the pictures and their links are the page's one Library read (useLibraryData); the raw ↔ outfit pairs are ONE
 // batch read for the account (fetchOutfitPairs — the client cache, 5 min; dropped and read again after an assign, and by
 // every wardrobe write). RD1l: no bound (the server's per-account index, wardrobeExtractedFrom.ts buildOutfitIndex); the
@@ -17,6 +25,7 @@
 // unassigned Studio copies and those (wardrobeAllOutfits.ts isOutfitItem).
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useAreaPaint } from "@/lib/ui/useHold";
 import { toast } from "@/components/ui/feedback";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { PhoneSelBarFrame } from "@/components/trending/TrendingSelect";
@@ -29,6 +38,7 @@ import {
   OUTFIT_TABS,
   allOutfitsOf,
   assignPlanOf,
+  heldCountsOf,
   pairIndexOf,
   tabCountsOf,
   tabEntriesOf,
@@ -54,6 +64,9 @@ export function ModelPhoto({ c, size = 18 }: { c: Pick<LibCharacter, "name" | "p
   );
 }
 
+/** the card under the pointer (its data-id) — the paint's finder (RD1o) */
+const cardIdOf = (el: Element): string | null => el.closest(".libp-aocard[data-id]")?.getAttribute("data-id") ?? null;
+
 export type AllOutfitsOptions = {
   lib: LibraryData;
   phone: boolean;
@@ -75,6 +88,8 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
   const [sel, setSel] = useState<ReadonlySet<string>>(new Set());
   const [menu, setMenu] = useState(false);
   const [unfold, setUnfold] = useState<string | null>(null);
+  /** RD1o: the models checked in Assign to ▾ → each one's Clean folder for the Clean pictures */
+  const [picks, setPicks] = useState<ReadonlyMap<string, string>>(new Map());
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -101,6 +116,25 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
   const selecting = sel.size > 0;
   const selEntries = entries.filter((e) => sel.has(e.item.id));
   const selHasClean = selEntries.some((e) => e.status === "clean");
+  // RD1o: how many of the selected pictures each model already holds (any folder) — only while the menu is open
+  const held = useMemo(() => (menu ? heldCountsOf([...sel], items) : new Map<string, number>()), [menu, sel, items]);
+  const heldBy = (c: LibCharacter) => held.get(c.id.toLowerCase()) ?? 0;
+  const hasAll = (c: LibCharacter) => selEntries.length > 0 && heldBy(c) >= selEntries.length;
+
+  // RD1o: in Select mode a mouse drag across the cards paints the selection (the grids' usePaint, wired on the grid)
+  const paint = useAreaPaint({
+    on: active && selecting && !loading,
+    keyOf: cardIdOf,
+    isPicked: (id) => sel.has(id),
+    apply: (id, value) =>
+      setSel((s) => {
+        if (s.has(id) === value) return s;
+        const n = new Set(s);
+        if (value) n.add(id);
+        else n.delete(id);
+        return n;
+      }),
+  });
 
   // Esc: the menu, then the selection (the page's own Esc — the detail — runs first in capture)
   useEffect(() => {
@@ -155,10 +189,13 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
       setBusy(false);
     }
   }
-  async function assign(c: LibCharacter, cleanPath = "clean") {
+  /** RD1o: assign the selection to every checked model — one plan, the writes in a row, one toast, one Undo */
+  async function assign(targets: readonly { c: LibCharacter; cleanPath: string }[]) {
     setMenu(false);
     setUnfold(null);
-    const plan = assignPlanOf([...sel], items, idx, c.id, cleanPath);
+    setPicks(new Map());
+    if (!targets.length) return;
+    const plan = assignPlanOf([...sel], items, idx, targets.map((t) => ({ character: t.c.id, cleanPath: t.cleanPath })));
     if (!plan.writes.length) {
       toast({ title: LIB_COPY.assignNothing, detail: LIB_COPY.assignNothingDetail });
       return;
@@ -171,7 +208,12 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
         wrote.push(w);
       }
       setSel(new Set());
-      toast({ kind: "ok", title: LIB_COPY.assigned(c.name), detail: LIB_COPY.assignedDetail(plan.n) || undefined, action: { label: LIB_COPY.doneUndo, run: () => void undo(plan) } });
+      toast({
+        kind: "ok",
+        title: LIB_COPY.assigned(plan.n.assigned, targets.map((t) => t.c.name), plan.n.already),
+        detail: LIB_COPY.assignedDetail(plan.n) || undefined,
+        action: { label: LIB_COPY.doneUndo, run: () => void undo(plan) },
+      });
     } catch (e) {
       // what was written before the failure can still be undone
       const before = plan.before.filter((b) => wrote.some((w) => w.character === b.character && w.ids.includes(b.id)));
@@ -183,6 +225,18 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
       setPairsTick((t) => t + 1);
     }
   }
+  /** RD1o: check / uncheck a model in the menu (a Clean folder of hers: checked with that folder; the same folder again →
+   *  back to her "clean") */
+  const pickModel = (c: LibCharacter, path?: string) =>
+    setPicks((m) => {
+      const n = new Map(m);
+      if (path === undefined) {
+        if (n.has(c.id)) n.delete(c.id);
+        else n.set(c.id, "clean");
+      } else n.set(c.id, n.get(c.id) === path ? "clean" : path);
+      return n;
+    });
+  const pickedTargets = () => roster.filter((c) => picks.has(c.id) && !hasAll(c)).map((c) => ({ c, cleanPath: picks.get(c.id) ?? "clean" }));
 
   // ── the parts ──
 
@@ -323,33 +377,55 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
         {filters}
       </div>
       {pairs?.failed && <div className="lib-empty libp-aowarn">{LIB_COPY.pairsFailed}</div>}
-      <div className="lib-grid">{loading ? <SkeletonCells /> : cards}</div>
+      <div className="lib-grid" {...paint}>
+        {loading ? <SkeletonCells /> : cards}
+      </div>
       {!loading && !shown.length && <div className="lib-empty">{LIB_COPY.outfitsEmpty}</div>}
     </div>
   );
 
-  /** Assign to ▾'s menu: the models (photo + name), her Clean folders as a sub-list, + New model last */
+  /** Assign to ▾'s menu (RD1o: a multi-pick): the models (a check, photo + name, "has 2 of 5"; one that has them all checked
+   *  and disabled), her Clean folders as a sub-list, + New model, then "Assign to N models" */
+  const nPicked = pickedTargets().length;
   const assignMenu = menu ? (
     <>
       <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={() => setMenu(false)} />
       <div className={cls("lib-menu hl-pop libp-amenu libp-asmenu", phone && "up")} role="menu" aria-label={LIB_COPY.assignTo}>
         {roster.map((c) => {
-          const subs = selHasClean ? herFolders(items, rows, c).filter((p) => p.startsWith("clean/")) : [];
+          const all = hasAll(c);
+          const some = all ? 0 : heldBy(c);
+          const on = all || picks.has(c.id);
+          const path = picks.get(c.id);
+          const subs = selHasClean && !all ? herFolders(items, rows, c).filter((p) => p.startsWith("clean/")) : [];
           const open = unfold === c.id;
+          const hint = [some > 0 && LIB_COPY.assignHasSome(some, selEntries.length), path && path !== "clean" && folderLeaf(path)].filter(Boolean).join(" · ");
           return (
             <div key={c.id} className="libp-asgrp">
               <div className="libp-asrow">
                 <button
                   type="button"
-                  role="menuitem"
-                  className="row"
+                  role="menuitemcheckbox"
+                  aria-checked={on}
+                  aria-disabled={all || undefined}
+                  className={cls("row", on && "on")}
                   disabled={busy}
                   data-assign={c.id}
-                  {...tipAttrs({ name: LIB_COPY.assignTo + " " + c.name, say: LIB_COPY.assignRowTip(c.name) })}
-                  onClick={() => void assign(c)}
+                  data-has={all ? "all" : some ? String(some) : undefined}
+                  {...tipAttrs(
+                    all
+                      ? { name: c.name, say: LIB_COPY.assignHasAll }
+                      : some
+                        ? { name: `${c.name} · ${LIB_COPY.assignHasSome(some, selEntries.length)}`, say: LIB_COPY.assignHasSomeTip(c.name, some, selEntries.length) }
+                        : { name: LIB_COPY.assignTo + " " + c.name, say: LIB_COPY.assignRowTip(c.name) },
+                  )}
+                  onClick={() => !all && pickModel(c)}
                 >
+                  <span className="st" aria-hidden="true">
+                    {on ? Ic.tick(10) : null}
+                  </span>
                   <ModelPhoto c={c} size={20} />
                   <span className="n">{c.name}</span>
+                  {hint && <span className="libp-ashas">{hint}</span>}
                 </button>
                 {subs.length > 0 && (
                   <button
@@ -370,16 +446,18 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
                   <button
                     key={p}
                     type="button"
-                    role="menuitem"
-                    className="row sub"
+                    role="menuitemradio"
+                    aria-checked={path === p}
+                    className={cls("row sub", path === p && "on")}
                     disabled={busy}
                     data-assign={c.id}
                     data-path={p}
                     {...tipAttrs({ name: `${c.name} · ${LIB_COPY.clean} · ${folderLeaf(p)}`, say: LIB_COPY.assignFolderTip(c.name, folderLeaf(p)) })}
-                    onClick={() => void assign(c, p)}
+                    onClick={() => pickModel(c, p)}
                   >
                     {Ic.folder()}
                     <span className="n">{p.split("/").slice(1).join(" / ")}</span>
+                    {path === p && <span className="libp-ashas">{Ic.tick(10)}</span>}
                   </button>
                 ))}
             </div>
@@ -401,6 +479,17 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
           {Ic.plus()}
           <span className="n">{LIB_COPY.newModel}</span>
         </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="libp-asgo"
+          disabled={busy || !nPicked}
+          data-assign-go={nPicked}
+          {...tipAttrs({ name: LIB_COPY.assignGo(nPicked), say: LIB_COPY.assignGoTip })}
+          onClick={() => void assign(pickedTargets())}
+        >
+          {LIB_COPY.assignGo(nPicked)}
+        </button>
       </div>
     </>
   ) : null;
@@ -415,7 +504,12 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
         aria-expanded={menu}
         data-assign-open=""
         {...tipAttrs({ name: LIB_COPY.assignTo, say: LIB_COPY.assignToTip })}
-        onClick={() => setMenu((m) => !m)}
+        onClick={() => {
+          // RD1o: the menu opens with no model checked
+          if (!menu) setPicks(new Map());
+          setUnfold(null);
+          setMenu(!menu);
+        }}
       >
         {LIB_COPY.assignTo}
         {Ic.chev()}
@@ -459,7 +553,9 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
         const c: LibCharacter = { id: made.id, name: made.name, photo: null };
         lib.setRoster((r) => (r.some((x) => x.id === c.id) ? r : [...r, c]));
         lib.readRoster();
-        void assign(c);
+        // RD1o: the new model is checked; the menu opens again on the same selection for "Assign to N models"
+        setPicks((m) => new Map(m).set(c.id, "clean"));
+        setMenu(true);
       }}
     />
   ) : null;

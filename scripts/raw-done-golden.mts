@@ -24,6 +24,9 @@
 //      end to end incl. a Save to Library round trip), the hand-off (pickExtractionTemplate: extraction templates only, the
 //      most recently used or updated, its last try's picture engine; libraryStudioHref ↔ readLibraryHandoff: the picture =
 //      the Library url as a Library pick, her id; handedDraft), the wiring (StudioPlay reads it, the detail's buttons + tips)
+//   K, L  RD1k / RD1l: All outfits (the status rule, the pairs, Assign, Undo, the index)
+//   M  RD1o: Assign to several models at once (one plan, one Undo), a picture she already holds stays put (counted), the
+//      follower still to Done, heldCountsOf, the toast's words, the wiring (the multi-pick menu, the drag-select)
 //                                                                     npm run raw-done:golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -723,7 +726,7 @@ section("J RD1j: Library → Studio, and a Clean outfit's raw");
   ], [true, true, true, true, true, true, true, true, false, false]);
 }
 
-// ── K ──
+// ── K ── (RD1o repin: the plan's n names `assigned` and `already`)
 section("K RD1k: Library › All outfits — the status rule, the batch pairs, Assign, Undo, the global Done rule");
 {
   const A = await import("@/lib/wardrobeAllOutfits");
@@ -783,7 +786,7 @@ section("K RD1k: Library › All outfits — the status rule, the batch pairs, A
     { character: HER, path: "raw/done", ids: [id(10)] },
     { character: OTHER, path: "raw/done", ids: [id(10)] },
   ]);
-  check("K the toast's numbers (a raw moved for two models = 1 picture); a link already there is not written again", [plan2.n, A.assignPlanOf([id(3)], lib as never, pairs, HER).writes], [{ clean: 0, raw: 0, done: 1, toDone: 1 }, []]);
+  check("K the toast's numbers (a raw moved for two models = 1 picture); a link already there is not written again", [plan2.n, A.assignPlanOf([id(3)], lib as never, pairs, HER).writes], [{ clean: 0, raw: 0, done: 1, toDone: 1, assigned: 1, already: 0 }, []]);
   check("K a raw that follows never pulls a Clean link of hers back to Raw", A.assignPlanOf([id(5)], [...lib.filter((x) => x.id !== id(10)), k(10, { paths: { [HER]: "clean" } })] as never, pairs, HER).writes, [{ character: HER, path: "clean", ids: [id(5)] }]);
 
   // Undo restores the previous links exactly
@@ -1094,6 +1097,112 @@ section("L RD1l: raw ↔ outfit always found — no bound, made_from first (fall
     /const apply = args\.includes\("--apply"\);/.test(bf) && /if \(!apply\) \{\s*console\.log\(`DRY/.test(bf) && /S\.writeMadeFrom\(admin, acc, rows\)/.test(bf),
     /"made-from:backfill": "tsx scripts\/wardrobe-made-from-backfill\.mts"/.test(pk),
   ], [2, true, true, true, true, true, true, true]);
+}
+
+// ── M ──
+section("M RD1o: Assign to several models at once; a picture she already has stays put (no duplicate); the follower; one Undo");
+{
+  const A = await import("@/lib/wardrobeAllOutfits");
+  const C = (n: number) => `${B}/wardrobe/${ME}/outfit/studio-${String(n).padStart(16, "0")}.png`;
+  const THIRD = "44444444-4444-4444-8444-444444444444";
+  type K = { id: string; url: string; kind: "outfit"; characters?: string[]; paths?: Record<string, string> };
+  const k = (n: number, o: Partial<K> = {}): K => ({ id: id(n), url: rawUrl(n), kind: "outfit", characters: Object.keys(o.paths ?? {}), ...o });
+  const lib: K[] = [
+    k(1, { url: C(1), paths: { [HER]: "clean" } }), // a Clean outfit of hers (pair 1 ↔ 2)
+    k(2, { paths: { [HER]: "raw" } }), // its raw, in her Raw
+    k(3, { paths: { [OTHER]: "raw" } }), // a plain raw of OTHER's
+    k(4, { paths: { [HER]: "raw/gym" } }), // a raw she holds in a folder under Raw
+    k(5, { url: C(5) }), // an unassigned Studio copy (pair 5 ↔ 6)
+    k(6, { paths: { [OTHER]: "raw/beach" } }), // its raw, in OTHER's Raw folder
+    k(7, { url: C(7), paths: { [HER]: "clean/gym" } }), // a Clean outfit she holds in a Clean folder
+    k(8, { paths: { [HER]: "raw", [OTHER]: "raw/done" } }), // Done by OTHER's link, still in HER Raw (no outfit extracted)
+  ];
+  const pairs = [{ clean: id(1), raw: id(2) }, { clean: id(5), raw: id(6) }];
+  const who = (c: string) => ({ [HER]: "her", [OTHER]: "other", [THIRD]: "third" })[c] ?? c;
+  const num = (x: string) => Number(x.slice(-2));
+  const flat = (ws: readonly { character: string; path: string; ids: string[] }[]) => ws.map((w) => `${who(w.character)} ${w.path} ${w.ids.map(num).sort((a, b) => a - b).join(",")}`).sort();
+
+  const many = A.assignPlanOf([id(1), id(3), id(5)], lib as never, pairs, [{ character: HER }, { character: OTHER, cleanPath: "clean/gym" }, { character: THIRD, cleanPath: "" }]);
+  check("M the multi-model plan: one plan for three models, each with her own Clean folder (none → her clean); the raws follow to each one's Done; a raw in Raw → Done for every model", flat(many.writes), [
+    "her clean 5",
+    "her raw 3",
+    "her raw/done 2,6",
+    "other clean/gym 1,5",
+    "other raw/done 2,6",
+    "third clean 1,5",
+    "third raw 3",
+    "third raw/done 2,6",
+  ].sort());
+  check("M …its numbers: 3 pictures assigned (2 clean, 1 raw), 2 raw photos to Done, 2 (picture, model) already there (1 with her, 3 with OTHER)", many.n, { clean: 2, raw: 1, done: 0, toDone: 2, assigned: 3, already: 2 });
+  check("M the toast's words (Adam's example) and the button's", [
+    M.LIB_COPY.assigned(5, ["Isa", "Elena"], 2),
+    M.LIB_COPY.assigned(1, ["Isa"], 0),
+    M.LIB_COPY.assigned(3, ["Isa", "Elena", "Anna"], 1),
+    [0, 1, 2].map(M.LIB_COPY.assignGo),
+    M.LIB_COPY.assignHasAll,
+    M.LIB_COPY.assignHasSome(2, 5),
+  ], [
+    "Assigned 5 outfits to Isa and Elena · 2 already there",
+    "Assigned 1 outfit to Isa",
+    "Assigned 3 outfits to Isa, Elena and Anna · 1 already there",
+    ["Assign", "Assign to 1 model", "Assign to 2 models"],
+    "Already has all of them",
+    "has 2 of 5",
+  ]);
+  check("M a model given twice counts once (the first Clean folder kept); the old one-model call is the same plan", [
+    flat(A.assignPlanOf([id(5)], lib as never, pairs, [{ character: THIRD, cleanPath: "clean/x" }, { character: THIRD.toUpperCase() }]).writes),
+    JSON.stringify(A.assignPlanOf([id(5)], lib as never, pairs, THIRD, "clean/x")) === JSON.stringify(A.assignPlanOf([id(5)], lib as never, pairs, [{ character: THIRD, cleanPath: "clean/x" }])),
+  ], [["third clean/x 5", "third raw/done 6", "other raw/done 6"].sort(), true]);
+
+  // already held → not moved, counted
+  const p4 = A.assignPlanOf([id(4)], lib as never, pairs, HER);
+  const p7 = A.assignPlanOf([id(7)], lib as never, pairs, HER, "clean");
+  const p8 = A.assignPlanOf([id(8)], lib as never, pairs, HER);
+  const p7b = A.assignPlanOf([id(7), id(4)], lib as never, pairs, [{ character: HER }, { character: OTHER }]);
+  check("M a picture she already holds stays put: Raw › gym not moved to Raw, Clean › gym not moved to Clean, a Done picture in her Raw not moved to Done — each counted already there", [
+    [p4.writes, p4.n.already, p4.n.assigned],
+    [p7.writes, p7.n.already],
+    [p8.writes, p8.n.already],
+  ], [[[], 1, 0], [[], 1], [[], 1]]);
+  check("M …with another model checked too: only the one without it gets a link; the toast's already = 2", [flat(p7b.writes), p7b.n.already, p7b.n.assigned], [["other clean 7", "other raw 4"], 2, 2]);
+  check("M heldCountsOf: how many of the selected pictures each model holds (any folder) — the menu's has 2 of 5 / all of them", [...A.heldCountsOf([id(1), id(3), id(4), id(7), id(99)], lib as never).entries()].map(([c, n]) => `${who(c)} ${n}`).sort(), ["her 3", "other 1"]);
+
+  // the follower rule still moves
+  const pf = A.assignPlanOf([id(1)], lib as never, pairs, OTHER);
+  const pr = A.assignPlanOf([id(2)], lib as never, pairs, HER);
+  check("M the follower still goes to Done: an outfit assigned to OTHER moves its raw from HER Raw to Done (she is not a target); an extracted raw she holds in Raw moves to Done (counted already there, and to Done)", [flat(pf.writes), flat(pr.writes), pr.n], [
+    ["her raw/done 2", "other clean 1", "other raw/done 2"],
+    ["her raw/done 2"],
+    { clean: 0, raw: 0, done: 0, toDone: 1, assigned: 0, already: 1 },
+  ]);
+  check("M …a raw she holds anywhere but Raw is never pulled by the follower (her Clean or Raw › Done kept)", [
+    flat(A.assignPlanOf([id(5)], [...lib.filter((x) => x.id !== id(6)), k(6, { paths: { [HER]: "clean" } })] as never, pairs, HER).writes),
+    flat(A.assignPlanOf([id(5)], [...lib.filter((x) => x.id !== id(6)), k(6, { paths: { [HER]: "raw/done/old" } })] as never, pairs, HER).writes),
+  ], [["her clean 5"], ["her clean 5"]]);
+
+  // one Undo for every model
+  const after = A.applyLinkSets(lib, many.writes);
+  const u = A.undoPlanOf(many.before);
+  const back = A.applyLinkSets(after, u.restore, u.unlink);
+  const links = (xs: readonly K[]) => xs.map((x) => JSON.stringify([x.id, Object.entries(x.paths ?? {}).sort()]));
+  check("M Undo across three models: every link the action changed back where it was, every link it made removed (one Undo)", [
+    links(after).join() !== links(lib).join(),
+    links(back),
+    u.unlink.map((x) => `${who(x.character)} ${x.ids.map(num).sort((a, b) => a - b).join(",")}`).sort(),
+    flat(u.restore),
+  ], [true, links(lib), ["her 3,5,6", "other 1,2,5", "third 1,2,3,5,6"], ["her raw 2", "other raw/beach 6"]]);
+
+  // the wiring
+  const ao = src("src/components/library/AllOutfits.tsx");
+  const css = src("src/components/library/library.css");
+  check("M the wiring: the multi-pick menu (checks, has all → checked + disabled with its tip, has some, the folder ›, the footer), one plan for every checked model, one toast, + New model checks her; the drag-select = the grids' paint (useAreaPaint) on the grid, Select mode only", [
+    /role="menuitemcheckbox"/.test(ao) && /aria-disabled=\{all \|\| undefined\}/.test(ao) && /LIB_COPY\.assignHasAll/.test(ao) && /LIB_COPY\.assignHasSome\(/.test(ao),
+    /data-assign-folders=/.test(ao) && /data-assign-go=/.test(ao) && /LIB_COPY\.assignGo\(nPicked\)/.test(ao),
+    /assignPlanOf\(\[\.\.\.sel\], items, idx, targets\.map\(/.test(ao) && (ao.match(/LIB_COPY\.assigned\(/g) ?? []).length === 1,
+    /setPicks\(\(m\) => new Map\(m\)\.set\(c\.id, "clean"\)\);\s*setMenu\(true\);/.test(ao),
+    /import \{ useAreaPaint \} from "@\/lib\/ui\/useHold";/.test(ao) && /on: active && selecting && !loading/.test(ao) && /<div className="lib-grid" \{\.\.\.paint\}>/.test(ao),
+    /\.libp-asgo\{/.test(css) && /\.libp-ashas\{/.test(css),
+  ], [true, true, true, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

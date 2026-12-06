@@ -129,6 +129,20 @@ Adam: one place with the outfits of ALL models. The tree's first row, **All outf
   (`undoPlanOf`: moved links back at their paths, links the assign made unlinked — quietly, no second toast; the unlink still
   leaves its Trash row, as every unlink does). "Remove from <model>" in her folder is unchanged: the file stays in All
   outfits (Unassigned once its last link goes).
+- **RD1o (2026-12-06, Adam): several models at once, no duplicates, no surprise moves.** Assign to ▾ is a multi-pick:
+  each model row has a check (photo + name); one that already holds EVERY selected picture shows checked and disabled
+  ("Already has all of them" on hover), one that holds some shows "has 2 of 5" (`heldCountsOf`); her Clean folder `›`
+  stays per model (none chosen → her `clean`); **+ New model** creates her and checks her (the menu opens again); the
+  footer **Assign to N models** runs ONE plan (`assignPlanOf(picks, items, pairs, targets[])` — the old one-model call is
+  the same plan), the writes in a row, ONE toast « Assigned 5 outfits to Isa and Elena · 2 already there » and ONE Undo
+  for every link it changed (any model). **A picture a model already holds, in any folder, stays where it is** (one link
+  per picture and model — the table's key) and counts as "already there"; the only move of a link of hers is the
+  follower rule (a raw in Raw → `raw/done` when its outfit is assigned or extracted, for every model). A raw that follows
+  an outfit is added at her `raw/done` when she has none; one she holds in Clean or Done stays.
+  **Drag-select**: in Select mode a mouse drag across the cards selects them (from a selected card it unselects) — the
+  grids' paint (`useHold.ts useAreaPaint`, = `usePaint` wired once on the grid); touch never paints (a drag scrolls); a
+  click still toggles; the click that ends a paint is swallowed. The model folders' Select mode already had it
+  (`LibraryBody.tsx` SelectTile + `usePaint`).
 - **Speed** (RD1l: no bound): the pictures and their links are the page's one Library read. The raw ↔ outfit pairs come
   from ONE index of the account, `wardrobeExtractedFrom.ts buildOutfitIndex`, that the batch `GET
   /api/wardrobe/extracted-from?pairs=1` (→ `{ pairs, unlinked }`) AND both single-picture lookups (`?id=` a raw's

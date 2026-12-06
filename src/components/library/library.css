@@ -463,6 +463,16 @@
 .lib-menu .row.sub{padding-left:30px;font-weight:400}
 .lib-menu .row.libp-asnew{margin-top:4px;box-shadow:inset 0 1px 0 var(--m-edge);border-radius:0 0 5px 5px}
 .lib-menu .row:disabled{opacity:.5;cursor:default}
+/* RD1o: Assign to ▾ as a multi-pick — "has 2 of 5" / her chosen Clean folder at the row's end, a model that has them all
+   checked but greyed, the footer "Assign to N models" (the dark button, 30 px like the rows; the phone's 44) */
+.libp-asmenu .row .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.libp-ashas{margin-left:auto;flex:none;padding-left:6px;font-size:11.5px;font-weight:500;color:var(--m-mute);white-space:nowrap;display:inline-flex;align-items:center}
+.lib-menu .row[aria-disabled="true"]{opacity:.5;cursor:default}
+.lib-menu .row[aria-disabled="true"]:hover{background:transparent}
+.libp-asgo{position:sticky;bottom:0;flex:none;height:30px;margin-top:6px;padding:0 10px;border:0;border-radius:5px;background:var(--m-btn);color:var(--m-on-btn);
+  font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.libp-asgo:disabled{opacity:.45;cursor:default}
+.libp-root.phone .libp-asgo{height:44px;font-size:15px}
 .libp-aopbar .libp-aon{flex:1;min-width:0;font-size:14px;color:var(--m-mute);white-space:nowrap}
 .libp-aobtn{height:40px;flex:none;padding:0 14px;border:0;border-radius:var(--r-ctl);background:var(--m-btn);color:var(--m-on-btn);font:inherit;font-size:15px;font-weight:600;
   display:inline-flex;align-items:center;gap:6px;cursor:pointer}

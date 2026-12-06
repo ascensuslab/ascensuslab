@@ -52,6 +52,9 @@ import type { LbItem } from "@/components/lightbox/lightboxModel";
 
 export { CHARACTER_FOLDER } from "@/lib/wardrobe";
 
+/** "Isa", "Isa and Elena", "Isa, Elena and Anna" (RD1o: the assign toast) */
+const namesList = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
 /** Every string of the Library. */
 export const LIB_COPY = {
   title: "Library",
@@ -233,19 +236,25 @@ export const LIB_COPY = {
   clearSel: "Clear",
   clearSelTip: "Unselect every picture",
   assignTo: "Assign to",
-  assignToTip: "Put the selected pictures in a model's folders: a Clean in her Clean (its raw follows to her Raw › Done), a Raw in her Raw",
-  assignRowTip: (name: string) => `Assign to ${name}: Clean pictures go to her Clean (their raw to her Raw › Done), Raw ones to her Raw, already extracted ones to her Raw › Done. No file is copied`,
+  assignToTip: "Put the selected pictures in one or more models' folders: a Clean in her Clean (its raw follows to her Raw › Done), a Raw in her Raw. A picture she already has stays where it is",
+  assignRowTip: (name: string) => `Check ${name}: Clean pictures go to her Clean (their raw to her Raw › Done), Raw ones to her Raw, already extracted ones to her Raw › Done. No file is copied`,
   assignFolderTip: (name: string, folder: string) => `Put the Clean pictures in ${name}'s ${folder} folder (Raw ones still go to her Raw)`,
   assignFoldersTip: (name: string) => `Choose one of ${name}'s Clean folders for the Clean pictures`,
+  assignHasAll: "Already has all of them",
+  assignHasSome: (k: number, n: number) => `has ${k} of ${n}`,
+  assignHasSomeTip: (name: string, k: number, n: number) => `${name} already has ${k} of the ${n} selected pictures: those stay where they are, the others are added`,
+  assignGo: (n: number) => (n ? `Assign to ${n} ${n === 1 ? "model" : "models"}` : "Assign"),
+  assignGoTip: "Assign the selected pictures to every checked model, in one go (one Undo)",
   newModel: "New model",
-  newModelTip: "Create a model (a name, Woman or Man), then assign the selected pictures to her",
-  assigned: (name: string) => `Assigned to ${name}`,
+  newModelTip: "Create a model (a name, Woman or Man) and check her for the assign",
+  assigned: (n: number, names: readonly string[], already: number) =>
+    `Assigned ${n} ${n === 1 ? "outfit" : "outfits"} to ${namesList(names)}${already ? ` · ${already} already there` : ""}`,
   assignedDetail: (n: { clean: number; raw: number; done: number; toDone: number }) =>
     [n.clean && `${n.clean} clean`, n.raw && `${n.raw} raw`, n.done && `${n.done} done`, n.toDone && `${n.toDone === 1 ? "1 raw photo" : `${n.toDone} raw photos`} moved to Done`]
       .filter(Boolean)
       .join(" · "),
   assignNothing: "Already there",
-  assignNothingDetail: "Every selected picture already sits in those folders of hers.",
+  assignNothingDetail: "Every checked model already has every selected picture: nothing moved.",
   assignUndone: "Assign undone",
   assignFailed: "The pictures could not be assigned",
   noPhoto: "No photo",

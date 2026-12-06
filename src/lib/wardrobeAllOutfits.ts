@@ -16,9 +16,12 @@
 // The raw ↔ outfit pairs: one batch read for the account (the server's outfit index, wardrobeExtractedFrom.ts
 // buildOutfitIndex — no bound; RD1l: wardrobe_items.made_from read first once the column is there, the derived chain else).
 //
-// Assign to <model> (assignPlanOf — the writes, and what each (picture, model) link was before, for Undo):
+// Assign to <models> (assignPlanOf — the writes, and what each (picture, model) link was before, for Undo; RD1o: several
+// models at once, one plan, one Undo):
+//   · RD1o: a picture a model ALREADY holds, in any folder, stays where it is (no duplicate — one link per picture and
+//     model — and no surprise move); it counts as "already there". Only the follower rule below moves a link of hers;
 //   · a Clean picture → her `cleanPath` ("clean", or a folder under it); its raw(s), found through the pairs, follow to
-//     HER raw/done (a link added, or her raw link moved there — never a Clean link of hers moved back to Raw);
+//     HER raw/done (a link added; her link in Raw moved there; one anywhere else — Clean, Done — left as it is);
 //   · a Raw picture → her "raw"; one an outfit was already extracted from → her "raw/done"; a Done picture → "raw/done";
 //   · the global rule: a raw whose outfit is extracted moves to Done for EVERY model that holds it in Raw (or a folder
 //     under it, not Done) — not only the one assigned to (the same rule as Save to Library's, wardrobeFromOutputs.ts).
@@ -125,24 +128,42 @@ export function tabEntriesOf<E extends Pick<OutfitEntry, "status" | "models" | "
 export type LinkSet = { character: string; path: string; ids: string[] };
 /** a (picture, model) link as it was before the assign: its path, or null (no link then) */
 export type LinkBefore = { id: string; character: string; path: string | null };
+/** one model the selection goes to, with her Clean (or a folder under it) for the Clean pictures */
+export type AssignTarget = { character: string; cleanPath?: string };
 export type AssignPlan = {
   writes: LinkSet[];
   before: LinkBefore[];
-  /** what the toast says: the pictures assigned by status, and the raws that went to Done (any model) */
-  n: { clean: number; raw: number; done: number; toDone: number };
+  /** what the toast says: the pictures assigned (a new link for at least one model) by status, and how many; the raws
+   *  that went to Done (any model); the (picture, model) pairs left as they were because she already had it */
+  n: { clean: number; raw: number; done: number; toDone: number; assigned: number; already: number };
 };
 
-/** The writes that assign `picks` (ids) to `character` (see the header). `items` = the Library's pictures (the raws that
- *  follow are read there); `cleanPath` = her Clean or a folder under it. Pure. */
+/** How many of `picks` (ids) each model already holds, in any folder — the menu's "has 2 of 5" / "Already has all of
+ *  them". Keys = the models' ids lowercased. Pure. */
+export function heldCountsOf(picks: readonly string[], items: readonly Linked[]): Map<string, number> {
+  const want = new Set(picks.map(lc));
+  const out = new Map<string, number>();
+  for (const it of items) {
+    if (!want.has(lc(it.id))) continue;
+    want.delete(lc(it.id));
+    for (const c of new Set((it.characters ?? []).map(lc))) out.set(c, (out.get(c) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** The writes that assign `picks` (ids) to one model or several (`to`: her id, with `cleanPath` = her Clean or a folder
+ *  under it; or the targets, each with her own Clean folder) — see the header. RD1o: a picture a model ALREADY holds, in
+ *  any folder, stays where it is (counted in `n.already`); only the follower rule moves a link of hers (a raw from Raw to
+ *  raw/done when its outfit is assigned or extracted). `items` = the Library's pictures (the raws that follow are read
+ *  there). One plan for every model: one `before` (one Undo). Pure. */
 export function assignPlanOf(
   picks: readonly string[],
   items: readonly Judged[],
   pairs: readonly OutfitPair[] | PairIndex,
-  character: string,
+  to: string | readonly AssignTarget[],
   cleanPath = "clean",
 ): AssignPlan {
   const idx = Array.isArray(pairs) ? pairIndexOf(pairs as OutfitPair[]) : (pairs as PairIndex);
-  const her = lc(character);
   const byId = new Map(items.map((it) => [lc(it.id), it]));
   const cur = (id: string, c: string): string | null => {
     const it = byId.get(id);
@@ -150,6 +171,12 @@ export function assignPlanOf(
     const k = (it.characters ?? []).find((x) => lc(x) === c);
     return k === undefined ? null : (it.paths?.[k] ?? "raw");
   };
+  // each model once (the first target's Clean folder wins)
+  const targets: { her: string; cleanPath: string }[] = [];
+  for (const t of typeof to === "string" ? [{ character: to, cleanPath }] : to) {
+    const her = lc(t.character);
+    if (her && !targets.some((x) => x.her === her)) targets.push({ her, cleanPath: t.cleanPath || "clean" });
+  }
   // (picture, model) → the path it should have; a pick's own path is final, a follower never overrides it
   const want = new Map<string, { id: string; character: string; path: string; pick: boolean }>();
   const key = (id: string, c: string) => `${id}|${c}`;
@@ -158,48 +185,52 @@ export function assignPlanOf(
     if (had?.pick && !pick) return;
     want.set(key(id, c), { id, character: c, path, pick });
   };
-  const toDone = new Set<string>();
-  /** the global rule: every model holding this raw in Raw (not Done) → raw/done */
+  /** the follower rule: every model holding this raw in Raw (not Done) → raw/done */
   const doneEverywhere = (id: string) => {
     const it = byId.get(id);
     if (!it) return;
     for (const l of linksAt(it)) if (isRawTodoPath(l.path)) set(id, lc(l.character), RAW_DONE_PATH, false);
   };
-  const n = { clean: 0, raw: 0, done: 0, toDone: 0 };
-  for (const raw of picks) {
-    const id = lc(raw);
-    const it = byId.get(id);
-    if (!it) continue;
-    const { status } = outfitStatusOf(it, idx);
-    n[status]++;
-    if (status === "clean") {
-      set(id, her, cleanPath, true);
-      for (const r of idx.rawsOf.get(id) ?? []) {
-        if (!byId.has(r)) continue;
-        // her Clean link of the raw (it was filed as an outfit too) is never pulled back to Raw
-        const at = cur(r, her);
-        if (!(at && linkRootOf(at) === "clean")) set(r, her, RAW_DONE_PATH, false);
-        doneEverywhere(r);
+  const ids = [...new Set(picks.map(lc))].filter((id) => byId.has(id));
+  const statusOf = new Map(ids.map((id) => [id, outfitStatusOf(byId.get(id)!, idx).status]));
+  let already = 0;
+  for (const { her, cleanPath: herClean } of targets)
+    for (const id of ids) {
+      const status = statusOf.get(id)!;
+      // RD1o: she already has it (any folder) → it stays where it is (no duplicate, no surprise move)
+      const held = cur(id, her) !== null;
+      if (held) already++;
+      if (status === "clean") {
+        if (!held) set(id, her, herClean, true);
+        for (const r of idx.rawsOf.get(id) ?? []) {
+          if (!byId.has(r)) continue;
+          // its raw follows to HER Done: a link added when she has none; one of hers in Raw moves to Done (the follower
+          // rule, below); one anywhere else (Clean, Done, another folder) stays
+          if (cur(r, her) === null) set(r, her, RAW_DONE_PATH, false);
+          doneEverywhere(r);
+        }
+      } else {
+        const extracted = (idx.outfitsOf.get(id) ?? []).length > 0;
+        if (!held) set(id, her, status === "done" ? RAW_DONE_PATH : "raw", true);
+        if (extracted) doneEverywhere(id);
       }
-    } else {
-      const extracted = (idx.outfitsOf.get(id) ?? []).length > 0;
-      set(id, her, status === "done" ? RAW_DONE_PATH : "raw", true);
-      if (extracted) doneEverywhere(id);
     }
-  }
   const groups = new Map<string, LinkSet>();
   const before: LinkBefore[] = [];
+  const toDone = new Set<string>();
+  const assigned = new Set<string>();
   for (const w of want.values()) {
     const was = cur(w.id, w.character);
     if (was === w.path) continue;
     before.push({ id: w.id, character: w.character, path: was });
-    if (w.path === RAW_DONE_PATH && !w.pick) toDone.add(w.id);
-    if (w.path === RAW_DONE_PATH && w.pick && was !== null) toDone.add(w.id);
+    if (w.pick) assigned.add(w.id);
+    if (w.path === RAW_DONE_PATH && (!w.pick || was !== null)) toDone.add(w.id);
     const g = groups.get(`${w.character}|${w.path}`) ?? { character: w.character, path: w.path, ids: [] };
     g.ids.push(w.id);
     groups.set(`${w.character}|${w.path}`, g);
   }
-  n.toDone = toDone.size;
+  const n = { clean: 0, raw: 0, done: 0, toDone: toDone.size, assigned: assigned.size, already };
+  for (const id of assigned) n[statusOf.get(id)!]++;
   return { writes: [...groups.values()], before, n };
 }
 
