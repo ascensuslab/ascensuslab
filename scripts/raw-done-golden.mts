@@ -470,6 +470,23 @@ function xdeps(o: { raw?: { id: string; url: string } | null; uses?: string[]; r
       [id(96), "https://s/o1.png", "Extracted outfit 2 of 2", "Valentine / Clean", true, RAW, true, "Open in Library", `/library?folder=${encodeURIComponent(`character:${HER}/clean`)}&open=${id(96)}`],
     ],
   );
+  {
+    // RD1f: the stage SHOWS a screen-sized Cloudflare variant of both sides; url (Download, Open original) stays the file
+    const { BRAND } = await import("@/lib/brand");
+    const S = BRAND.storageUrl;
+    const [x] = M.extractedLbItems({ ...(raw as object), url: `${S}/wardrobe/u/outfit/r.jpg` } as never, [{ id: id(95), url: `${S}/wardrobe/u/outfit/studio-h.png`, character: HER, path: "clean" }], roster);
+    check(
+      "I RD1f the Lightbox shows display variants (width 1600, format=auto) of the outfit and its raw; url stays the original",
+      [x.url, x.display, x.sources[0]?.url, x.sources[0]?.display, lb[0].display],
+      [
+        `${S}/wardrobe/u/outfit/studio-h.png`,
+        `${S}/cdn-cgi/image/width=1600,quality=85,format=auto/wardrobe/u/outfit/studio-h.png`,
+        `${S}/wardrobe/u/outfit/r.jpg`,
+        `${S}/cdn-cgi/image/width=1600,quality=85,format=auto/wardrobe/u/outfit/r.jpg`,
+        "https://s/o2.png",
+      ],
+    );
+  }
   check("I readLibraryUrl reads the href's folder; readOpenParam its id (a UUID only)", [
     M.readLibraryUrl(new URLSearchParams(M.libraryOpenHref(HER, "clean/beach", id(97)).split("?")[1])).folder,
     M.readOpenParam(new URLSearchParams(M.libraryOpenHref(HER, "clean/beach", id(97)).split("?")[1])),

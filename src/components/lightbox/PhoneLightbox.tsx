@@ -81,9 +81,9 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
     else v.pause();
   };
   if (!item.video) {
-    // the original picture (never a thumb)
+    // the original picture (never a thumb); RD1f: the item's `display` variant when it carries one
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={item.url} alt={item.id} className="plb-img" draggable={false} />;
+    return <img src={item.display ?? item.url} alt={item.id} className="plb-img" draggable={false} onError={item.display ? thumbFallback : undefined} />;
   }
   return (
     <>

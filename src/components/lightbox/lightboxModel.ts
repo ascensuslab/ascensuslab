@@ -23,6 +23,8 @@ export type LbSource = {
   /** SB2: the content the output was made from — the picture a swap reproduces, the reel, a carousel's picture, a Trending
    *  picture an edit was sent — the one Side by side plays (compareSourceOf), whatever its place in the list */
   original?: true;
+  /** RD1f: a resized variant Side by side SHOWS for this picture (thumb.ts displayUrl); `url` stays the original. Absent = `url`. */
+  display?: string | null;
 };
 /** An Info / Reel row (28 px): the label in --m-mute, the value on the right (≤ 160 px, ellipsis). */
 export type LbRow = {
@@ -42,6 +44,9 @@ export type LbItem = {
   key: string;
   /** the ORIGINAL file — the stage plays it and Download saves it (never a re-encode, never a thumb) */
   url: string;
+  /** RD1f: a resized variant the stage SHOWS for a picture (thumb.ts displayUrl) — loads in a blink where a 4 MP PNG takes
+   *  seconds; Download, Open original and the tag keep `url`. Absent = the stage shows `url` (every other caller). */
+  display?: string | null;
   video: boolean;
   /** the media's real width / height */
   ar: number;
@@ -297,7 +302,7 @@ export function lbShownOf(item: LbItem, raw: boolean): LbItem {
   const info = at >= 0 ? [...rows.slice(0, at), lut, ...rows.slice(at)] : [...rows, lut];
   if (!raw) return { ...item, info };
   const ext = (fileNameOfUrl(url).split(".").pop() ?? "").toUpperCase();
-  return { ...item, url, thumb: url, info, file: { type: ext || item.file.type, bytes: null } };
+  return { ...item, url, display: null, thumb: url, info, file: { type: ext || item.file.type, bytes: null } };
 }
 
 /** The players' height in Side by side on the desktop: one player's height less the room the Swap button and the shared

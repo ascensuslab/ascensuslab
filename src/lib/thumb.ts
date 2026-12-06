@@ -1,6 +1,7 @@
 // Cloudflare Image Transformations (enabled on the storage zone): thumbs load ~1–10 KB AVIF variants instead of the
 // ~1 MB R2 originals, via /cdn-cgi/image/<opts>/<path> on the same host. Originals in R2 are untouched; drag payloads,
-// downloads, lightbox stages and anything used as a generation input must keep the ORIGINAL url.
+// downloads, lightbox stages and anything used as a generation input must keep the ORIGINAL url. Exception (RD1f): a
+// lightbox item may carry a `display` variant (displayUrl) — the stage SHOWS it, Download / Open original keep the file.
 
 import type { SyntheticEvent } from "react";
 import { BRAND } from "@/lib/brand";
@@ -23,6 +24,16 @@ export function thumbUrl(url: string, width: ThumbWidth): string {
   if (VIDEO_RE.test(url)) return url;
   const q = width >= 1200 ? 85 : 78;
   return `${STORAGE}/cdn-cgi/image/width=${width},quality=${q},format=auto${url.slice(STORAGE.length)}`;
+}
+
+/** RD1f: a lightbox stage's DISPLAY variant — one standard width (2× a ~800 px pane, so one cached transformation per
+ *  file), never enlarged (Cloudflare scales down only), AVIF/WebP. Display only: Download and Open original keep `url`.
+ *  Non-storage URLs, videos and data: URIs pass through. */
+export const DISPLAY_WIDTH = 1600;
+export function displayUrl(url: string): string {
+  if (!url.startsWith(STORAGE + "/")) return url;
+  if (VIDEO_RE.test(url)) return url;
+  return `${STORAGE}/cdn-cgi/image/width=${DISPLAY_WIDTH},quality=85,format=auto${url.slice(STORAGE.length)}`;
 }
 
 /** onError fallback: a failed transform swaps back to the original, once. */

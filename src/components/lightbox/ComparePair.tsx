@@ -17,12 +17,15 @@
 //   - SB1 · a pair (LbItem.pair — the Studio's video swap, whose new video is the reel's first seconds): they go round
 //     together as on the Studio's stage — the output loops and, while linked, the original starts over with it (on the
 //     output's seek back to 0, and on its time jumping back, in case a browser loops without a seek event).
-//   - Pictures: the same two-up with the two files (the originals, never thumbs), no controls, no bar.
+//   - Pictures: the same two-up with the two files (the originals, never thumbs), no controls, no bar. RD1f: a picture
+//     whose item / source carries `display` (thumb.ts displayUrl) shows that resized variant instead, over its small cached
+//     thumb blurred on --m-tile while it loads (never a black block); the tag still names the original.
 // Nothing is re-encoded: each video plays its own file from our storage (compareSourceOf only admits own-storage URLs);
 // the original's still is `<url>.poster.jpg` (posterUrlOf — never a probe of the mp4).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { posterUrlOf } from "@/lib/poster";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { audibleOf, clampLevel, followVolume, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
 import { LB_COPY, clockOf, followOf, linkWordOf, shortNameOf, togetherStartOf, type LbItem, type LbSource } from "@/components/lightbox/lightboxModel";
 
@@ -36,6 +39,40 @@ const I_PLAY = "M7 4.5v15l12-7.5z";
 const I_PAUSE = "M7 5h3.5v14H7z M13.5 5H17v14h-3.5z";
 const I_VOL = "M4 9.5h4l5-4v13l-5-4H4z M16.5 9a4 4 0 0 1 0 6";
 const I_MUTE = "M4 9.5h4l5-4v13l-5-4H4z M16.5 9.5l5 5 M21.5 9.5l-5 5";
+
+/** a picture of the pair: its own file as before, or (RD1f) its `display` variant over its 200 px thumb blurred — the
+ *  thumb the strip and the Details row already loaded — until the variant has drawn */
+function Still({ url, display, className, onShape }: { url: string; display?: string | null; className: string; onShape?: (ar: number) => void }) {
+  const [drawn, setDrawn] = useState<string | null>(null);
+  const shape = (im: HTMLImageElement) => {
+    if (onShape && im.naturalWidth > 0 && im.naturalHeight > 0) onShape(im.naturalWidth / im.naturalHeight);
+  };
+  if (!display) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={url} alt="" className={className} draggable={false} onLoad={(e) => shape(e.currentTarget)} />;
+  }
+  return (
+    <>
+      {drawn !== display && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={thumbUrl(url, 200)} alt="" aria-hidden="true" className="lb-ph" draggable={false} onError={thumbFallback} />
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={display}
+        alt=""
+        className={className}
+        draggable={false}
+        data-display
+        onError={thumbFallback}
+        onLoad={(e) => {
+          shape(e.currentTarget);
+          setDrawn(display);
+        }}
+      />
+    </>
+  );
+}
 
 /** the drift the 2 s check leaves alone; above it the original's rate is nudged so it meets the output by the next
  *  check (a seek stalls a video for 0.2–0.3 s, so it is kept for a drift over SEEK_S) */
@@ -258,7 +295,7 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
   const orgEv = clockEvents(setOrg);
   const outEv = clockEvents(setOut);
   const original = (
-    <div className="lb-one" data-side="original" style={{ width: wOf(oar), height: H }}>
+    <div className={`lb-one${!item.video && source.display ? " disp" : ""}`} data-side="original" style={{ width: wOf(oar), height: H }}>
       {item.video ? (
         <>
           <video
@@ -287,24 +324,14 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
           <OwnControls c={org} onToggle={() => ownToggle("org")} onSeek={(e) => ownSeek("org", e)} onSound={() => setOrgOwnMuted((m) => !m)} />
         </>
       ) : (
-        // the original picture's own file (never a thumb)
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={url}
-          alt=""
-          className="lb-oimg"
-          draggable={false}
-          onLoad={(e) => {
-            const im = e.currentTarget;
-            if (im.naturalWidth > 0 && im.naturalHeight > 0) setOar(im.naturalWidth / im.naturalHeight);
-          }}
-        />
+        // the original picture's own file (never a thumb) — or its `display` variant (RD1f)
+        <Still url={url} display={source.display} className="lb-oimg" onShape={setOar} />
       )}
       {tag(LB_COPY.original, shortNameOf(url))}
     </div>
   );
   const output = (
-    <div className="lb-one" data-side="output" style={{ width: wOf(xar), height: H }}>
+    <div className={`lb-one${!item.video && item.display ? " disp" : ""}`} data-side="output" style={{ width: wOf(xar), height: H }}>
       {item.video ? (
         <>
           <video
@@ -353,8 +380,7 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
           <OwnControls c={{ ...out, len: out.len > 0 ? out.len : item.seconds }} onToggle={() => ownToggle("out")} onSeek={(e) => ownSeek("out", e)} onSound={() => toggleVolumeMuted()} />
         </>
       ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={item.url} alt="" className="lb-img" draggable={false} />
+        <Still url={item.url} display={item.display} className="lb-img" />
       )}
       {tag(LB_COPY.output, item.id)}
     </div>

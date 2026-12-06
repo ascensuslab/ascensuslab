@@ -43,7 +43,7 @@ import {
   type WardrobeKind,
 } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
-import { thumbUrl } from "@/lib/thumb";
+import { displayUrl, thumbUrl } from "@/lib/thumb";
 import { savedOnDate } from "@/lib/team";
 import { FOLDER_FIXED, LINKS_NOT_SET_UP, PATHS_NOT_SET_UP, type ExtractedOutfit, type WardrobeUse } from "@/lib/wardrobe";
 import { plainLbItem } from "@/components/lightbox/compareModel";
@@ -394,8 +394,10 @@ export function extractedLbItems(raw: WardrobeItem, outfits: readonly ExtractedO
     const where = [...(who ? [who] : []), ...linkPathWords(o.path)].join(" / ");
     return {
       ...plainLbItem({ key: o.id, url: o.url, video: false, name: LIB_COPY.extractedName(i + 1, outfits.length) }),
+      // RD1f: the stage shows a screen-sized variant of each side (a 4 MP PNG took 20 s+); url stays the original
+      display: displayUrl(o.url),
       sub: where,
-      sources: [{ label: LIB_COPY.rawPhoto, meta: rawName, thumb: raw.url, url: raw.url, original: true }],
+      sources: [{ label: LIB_COPY.rawPhoto, meta: rawName, thumb: raw.url, url: raw.url, display: displayUrl(raw.url), original: true }],
       info: [{ label: "Folder", value: where }],
       pair: true,
       studio: { href: libraryOpenHref(o.character, o.path, o.id), hint: LIB_COPY.openInLibraryTip, label: LIB_COPY.openInLibrary },

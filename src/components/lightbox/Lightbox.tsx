@@ -691,9 +691,9 @@ export default function Lightbox({
                 <Player key={item.key} item={item} startAt={startAt} />
               ) : (
                 // the original picture (never a thumb — originals are sacred; the raw one when Raw is on; a reference's no-background
-                // copy until Original is asked for)
+                // copy until Original is asked for); RD1f: an item's `display` variant when it carries one — Download keeps the original)
                 // eslint-disable-next-line @next/next/no-img-element
-                <img key={item.key} src={rf ? stage.url : view.url} alt="" className="lb-img" draggable={false} />
+                <img key={item.key} src={rf ? stage.url : (view.display ?? view.url)} alt="" className="lb-img" draggable={false} onError={view.display && !rf ? thumbFallback : undefined} />
               )}
             </div>
           )}
