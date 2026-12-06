@@ -85,7 +85,7 @@ check("D the text changes only with rewrite: true (TV1 stays for every other upd
 const run = (id: string, o: Partial<{ template: typeof T1 | null; basedOn: typeof T1 | null; edited: boolean; prompt: string }>) => ({ id, template: null, prompt: "Swap her into @img1.", ...o });
 const tries = [
   run("r1", { template: T1 }), // counts
-  run("r2", { template: T1, edited: true }), // old edited stamp → hidden
+  run("r2", { template: T1, edited: true, prompt: "Swap her into @img1. Smile." }), // old edited stamp, really edited → hidden
   run("r3", { template: T1, prompt: "Swap her in image 1" }), // an earlier text → counts
   run("r4", { template: T1, prompt: "Totally else" }), // stamped but its prompt is not the template's → hidden
   run("r5", { basedOn: T1, edited: true, prompt: "Swap more" }), // basedOn → never counted
@@ -105,6 +105,22 @@ check("E the strip's counts: only counting tries under a template, the rest unde
 check("E the strip filter's group of each try; the edited count per template", [tries.map((t) => templateGroupOf(t, LIST)?.name ?? null), editedByTemplate(tries, LIST)], [
   ["Anna swap", null, "Anna swap", null, null, null, "Gone", null, null], { [T1.id]: 3, "2d3b8c86-3f40-4e5d-9cad-9e8f7a6b5c43": 1 },
 ]);
+// TPR1b (live, "Character swap MAGI" 42fa77da): a pre-TPR1 stamp said edited for an extra blank line alone (it compared
+// tags, not spaces) — with the template read, the text decides: it counts again; a real edit stays hidden; a list not
+// read / a deleted template: the stamp still decides; Use again brings its template back the same way
+const blank = { id: "rb", template: T1, edited: true, prompt: "Swap her into\n\n\n@img1. " };
+const realEd = { id: "re", template: T1, edited: true, prompt: "Swap her into @img1 at night." };
+check("E an old edited stamp: whitespace alone → counts (template read); a real edit → hidden; not read / deleted → hidden", [
+  templateStanding(blank, LIST)?.counts, templateStanding(realEd, LIST)?.counts, templateStanding(blank, null)?.counts,
+  templateStanding({ ...blank, template: { id: "2d3b8c86-3f40-4e5d-9cad-9e8f7a6b5c43", name: "Gone" } }, LIST)?.counts,
+  templateStanding({ ...blank, prompt: "Swap her in   image 1" }, LIST)?.counts, triesByTemplate([blank, realEd], LIST).by.find((g) => g.id === T1.id)?.n,
+  templateTries([blank, realEd], LIST).map((t) => t.hidden), editedByTemplate([blank, realEd], LIST)[T1.id],
+], [true, false, false, false, true, 1, [false, true], 1]);
+check("C Use again: an old whitespace-only edited stamp brings its template back once the list is read; a real edit never", [
+  openedDraft({ studio: { ...sOk, edited: true, prompt: blank.prompt } }, newDraft(), LIST)?.template,
+  openedDraft({ studio: { ...sOk, edited: true, prompt: blank.prompt } }, newDraft())?.template,
+  openedDraft({ studio: { ...sOk, edited: true, prompt: realEd.prompt } }, newDraft(), LIST)?.template,
+], [T1, null, null]);
 check("E a tile key (one take) removed by hand", templateStanding({ id: "r1", key: "r1#2", template: T1, prompt: "Swap her into @img1." }, [{ ...TPL1, out: ["r1#2"] }]), null);
 check("E the Templates page: hidden marked, a removed try gone, a same-prompt try removed by hand gone too", templateTries([
   ...tries, { id: "s1", template: null, prompt: "Walk." }, { id: "r-out", template: null, prompt: "Walk." },

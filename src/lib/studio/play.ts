@@ -7,7 +7,7 @@
 import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
 import { isOwnStorageUrl } from "@/lib/media";
 import { readOrigin, type Origin } from "@/lib/originals";
-import { isTemplateText, templateGroupOf, templateStampOf, templateStanding, type PastPrompt, type TemplateTexts } from "@/lib/studio/templatePrompts";
+import { stampCounts, templateGroupOf, templateStampOf, templateStanding, type PastPrompt, type TemplateTexts } from "@/lib/studio/templatePrompts";
 import { readHerVoiceDraft, type HerVoiceDraft } from "@/lib/voice/herVoice";
 
 /** a picture (or a reference video) as the model gets it, with where it came from. `off` (UR1, the page's pictures
@@ -211,13 +211,14 @@ export const studioNoteOf = (modelName: string, templateName?: string | null): s
 export const isStudioNote = (note: unknown): boolean => str(note).startsWith(NOTE_HEAD);
 
 /** a try opened again: its stamp, else what the model got (the prompt, the files in the first list, the settings it
- *  took) — for a run sent before stamps. TPR1: its template comes back only when the try counted for it — not an edited
- *  try, and (with `templates` read) the template still there and the prompt one of its texts; else none. Pure. */
+ *  took) — for a run sent before stamps. TPR1: its template comes back only when the try counted for it (stampCounts:
+ *  with `templates` read, the template still there and the prompt one of its texts; not read, not an edited try); else
+ *  none. Pure. */
 export function openedDraft(view: { studio?: unknown; inputs?: unknown; model?: string | null; characterId?: string | null }, base: StudioDraft, templates?: readonly TemplateTexts[] | null): StudioDraft | null {
   const s = readStudioStamp(view.studio);
   if (s) {
     const tpl = s.template && templates ? (templates.find((t) => t.id === s.template!.id) ?? null) : undefined;
-    const template = s.template && !s.edited && (tpl === undefined || (tpl !== null && isTemplateText(s.prompt, tpl))) ? s.template : null;
+    const template = stampCounts(s, tpl) ? s.template : null;
     return { ...base, model: s.model, prompt: s.prompt, pictures: s.pictures, settings: { ...base.settings, [s.model]: s.settings }, characterId: s.characterId ?? base.characterId, template };
   }
   const inputs = isObj(view.inputs) ? view.inputs : null;

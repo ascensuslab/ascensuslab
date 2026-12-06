@@ -5,8 +5,9 @@
 //  · Stamp (Generate): `template` only when the box holds the template's text (its current one or a past one, compared
 //    as the box shows it: tags in the grammar's way, spaces folded). Otherwise the try is `basedOn` it — never counted as
 //    its try (edited = the box was changed from it; a deleted template or a list not read yet = basedOn, not edited).
-//  · Read: a try stamped with a template counts for it unless the stamp says edited, its prompt is not one of the
-//    template's texts (when both are known), or it was removed from the template by hand (`out`, tile keys like a
+//  · Read: a try stamped with a template counts for it when its prompt is one of the template's texts (when both are
+//    known — TPR1b: then an old stamp's `edited` is not trusted; else it must not say edited), unless it was removed
+//    from the template by hand (`out`, tile keys like a
 //    session's SR2 `out`). The tries that do not count are shown only on demand ("Show edited"), marked.
 
 import { normalizeTags } from "@/lib/studio/tags";
@@ -89,16 +90,24 @@ export function templateStampOf(prompt: string, picked: TemplateRef | null, tpl:
 export type TemplateTryLike = { id?: string; key?: string; template: TemplateRef | null; basedOn?: TemplateRef | null; edited?: boolean; prompt?: string | null };
 
 /** how a try stands toward the template it was written from: null = none (or removed from it by hand); `counts` = it is
- *  that template's try; false = written from it but edited (hidden unless "Show edited"). A template not in `list`
- *  (deleted, or not read yet): counts unless the stamp says edited / basedOn. Pure. */
+ *  that template's try; false = written from it but edited (hidden unless "Show edited"). A template in `list`: its
+ *  text decides (stampCounts); not in it (deleted, or not read yet): counts unless the stamp says edited / basedOn. Pure. */
 export function templateStanding(t: TemplateTryLike, list: readonly TemplateTexts[] | null | undefined): { ref: TemplateRef; counts: boolean } | null {
   const ref = t.template ?? t.basedOn ?? null;
   if (!ref) return null;
   const tpl = list?.find((x) => x.id === ref.id) ?? null;
   if (tpl && t.id !== undefined && isOut(tpl, t.id, t.key)) return null;
-  if (!t.template || t.edited) return { ref, counts: false };
-  if (tpl && typeof t.prompt === "string" && t.prompt.trim() && !isTemplateText(t.prompt, tpl)) return { ref, counts: false };
-  return { ref, counts: true };
+  return { ref, counts: stampCounts(t, tpl ?? undefined) };
+}
+
+/** whether a stamped try counts for its template. `tpl` = that template as read; null = gone (Use again: no template);
+ *  undefined = not read (the stamp decides). TPR1b: with the template read and the prompt known, the TEXT decides — an
+ *  old stamp's `edited` is judged again by today's comparison (before TPR1, Generate marked a try edited for an extra
+ *  line break or space alone); today's stamps never carry a template and edited together. Pure. */
+export function stampCounts(s: { template: TemplateRef | null; edited?: boolean; prompt?: string | null }, tpl: Pick<TemplateTexts, "prompt" | "prompts"> | null | undefined): boolean {
+  if (!s.template || tpl === null) return false;
+  if (tpl && typeof s.prompt === "string" && s.prompt.trim()) return isTemplateText(s.prompt, tpl);
+  return !s.edited;
 }
 
 /** the template a try is listed under (the strip's filter, the counts): its template when it counts — with
