@@ -16,6 +16,10 @@
 //   H  RD1b: Save to Library's picker — rawOwnerOf (whose Raw the try's reference pictures sit in: the most matches, a tie → the
 //      first matched; Clean / unknown / another account's character → none), cleanRailFolders (the rail's tree cut to Clean,
 //      her group first), stampRefsOf (a stamp's picture urls, no video), the popover's wiring (TreeRow, no Change link)
+//   I  RD1d: "See extracted outfit" — extractionRunIdsOf (the run's stamp, else its parent's; an extraction that sent the
+//      raw), outfitCopyUrlsOf (= Save to Library's copy url; another account's / a video → none), extractedOutfitsOf (her
+//      Clean only, the raw's character only, newest first), findExtractedOutfits end to end (a batch's child runs, a save
+//      found back, not the account's → null), the Lightbox's items, the Open in Library url, the wiring (reads only, scoped)
 //                                                                     npm run raw-done:golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -344,6 +348,165 @@ check("H the popover: the rail's rows (TreeRow) on cleanRailFolders(libraryTree)
   /refs=\{shown\.refs \?\? stampRefsOf\(shownUsed\?\.pictures\)\}/.test(playSrc),
   /refs=\{pickedTiles\.flatMap\(\(t\) => t\.refs \?\? \[\]\)\}/.test(playSrc),
 ], [true, true, true, false, true, true]);
+
+// ── I ──
+section("I RD1d See extracted outfit");
+const XF = await import("@/lib/wardrobeExtractedFrom");
+const RAW = rawUrl(40);
+{
+  const runs = [
+    { id: id(81), parent_run_id: null, stamp: stamp(EXTRACT, [P(RAW)]) },
+    { id: id(82), parent_run_id: id(81), stamp: null },
+    { id: id(83), parent_run_id: null, stamp: stamp("Anna at the beach", [P(RAW)]) },
+    { id: id(84), parent_run_id: null, stamp: stamp(EXTRACT, [P(rawUrl(41))]) },
+    { id: id(85), parent_run_id: id(83), stamp: null },
+    { id: id(86), parent_run_id: null, stamp: stamp(EXTRACT, [P(RAW)], { page: "helper" }) },
+  ];
+  check("I extractionRunIdsOf: its own extraction stamp, a child through its parent's; a plain try, another raw, a tool's → not", XF.extractionRunIdsOf(runs, RAW), [id(81), id(82)]);
+}
+const outA = `${B}/generations/${ME}/run-x/output_0.png`;
+const outV = `${B}/generations/${ME}/run-x/output_1.mp4`;
+const outOther = `${B}/generations/${OTHER}/run-y/output_0.png`;
+const copies = XF.outfitCopyUrlsOf([outA, outA, outV, outOther, "https://elsewhere.example/a.png"], ME, [ME]);
+check("I outfitCopyUrlsOf: the account's picture → Save to Library's copy url (outfitCopyKey); dup, video, another account's, foreign → none", [...copies.entries()], [[`${B}/${FO.outfitCopyKey(ME, `generations/${ME}/run-x/output_0.png`, "png")}`, outA]]);
+{
+  const links = new Map<string, { character: string; path: string }[]>([
+    [id(91), [{ character: HER, path: "clean" }]],
+    [id(92), [{ character: OTHER, path: "clean" }]],
+    [id(93), [{ character: HER, path: "raw" }]],
+    [id(94), [{ character: HER, path: "clean/gym girl" }]],
+  ]);
+  const cs = [
+    { id: id(91), url: "u91", created_at: "2026-12-06T10:00:00Z" },
+    { id: id(92), url: "u92", created_at: "2026-12-06T12:00:00Z" },
+    { id: id(93), url: "u93", created_at: "2026-12-06T13:00:00Z" },
+    { id: id(94), url: "u94", created_at: "2026-12-06T11:00:00Z" },
+    { id: id(95), url: "u95", created_at: "2026-12-06T14:00:00Z" },
+  ];
+  check(
+    "I extractedOutfitsOf: her Clean (and folders under it) only, newest first; another character's Clean, her Raw, unlinked → not",
+    XF.extractedOutfitsOf([{ character: HER, path: "raw/done" }], cs, links),
+    [
+      { id: id(94), url: "u94", character: HER, path: "clean/gym girl" },
+      { id: id(91), url: "u91", character: HER, path: "clean" },
+    ],
+  );
+  check("I extractedOutfitsOf: a raw not in anyone's Raw → none", XF.extractedOutfitsOf([{ character: HER, path: "clean" }], cs, links), []);
+}
+function xdeps(o: { raw?: { id: string; url: string } | null; uses?: string[]; runs: { id: string; parent_run_id: string | null; stamp: unknown }[]; gens: Record<string, string[]>; lib: { id: string; url: string; created_at?: string; paths: Record<string, string> }[] }) {
+  const calls: string[] = [];
+  const deps = {
+    item: async (x: string) => (o.raw && o.raw.id === x ? o.raw : null),
+    linksOf: async (xs: readonly string[]) => new Map(xs.map((x) => [x, Object.entries(o.lib.find((i) => i.id === x)?.paths ?? {}).map(([character, path]) => ({ character, path }))])),
+    runsUsing: async () => o.uses ?? [],
+    runs: async (xs: readonly string[]) => (calls.push(`runs ${xs.length}`), o.runs.filter((r) => xs.includes(r.id))),
+    childRuns: async (xs: readonly string[]) => o.runs.filter((r) => r.parent_run_id && xs.includes(r.parent_run_id)).map((r) => r.id),
+    outputsOf: async (xs: readonly string[]) => xs.flatMap((x) => o.gens[x] ?? []),
+    itemsOfUrls: async (us: readonly string[]) => o.lib.filter((i) => us.includes(i.url)).map(({ id, url, created_at }) => ({ id, url, created_at })),
+  };
+  return { deps, calls };
+}
+{
+  const copyOf = (u: string) => [...XF.outfitCopyUrlsOf([u], ME, [ME]).keys()][0];
+  const o1 = `${B}/generations/${ME}/r1/output_0.png`;
+  const o2 = `${B}/generations/${ME}/r2/output_0.png`;
+  const oPlain = `${B}/generations/${ME}/r3/output_0.png`;
+  const x = xdeps({
+    raw: { id: id(40), url: RAW },
+    // the uses list the parent batch only; its tries (children) are found by childRuns
+    uses: [id(81), id(83)],
+    runs: [
+      { id: id(81), parent_run_id: null, stamp: stamp(EXTRACT, [P(RAW)]) },
+      { id: id(82), parent_run_id: id(81), stamp: null },
+      { id: id(87), parent_run_id: id(81), stamp: null },
+      { id: id(83), parent_run_id: null, stamp: stamp("Anna at the beach", [P(RAW)]) },
+    ],
+    gens: { [id(82)]: [o1], [id(87)]: [o2], [id(83)]: [oPlain] },
+    lib: [
+      { id: id(40), url: RAW, paths: { [HER]: "raw/done" } },
+      { id: id(96), url: copyOf(o1), created_at: "2026-12-06T10:00:00Z", paths: { [HER]: "clean" } },
+      { id: id(97), url: copyOf(o2), created_at: "2026-12-06T11:00:00Z", paths: { [HER]: "clean/beach" } },
+      { id: id(98), url: copyOf(oPlain), created_at: "2026-12-06T12:00:00Z", paths: { [HER]: "clean" } },
+    ],
+  });
+  check(
+    "I findExtractedOutfits: the batch's tries' outputs → their copies in her Clean, newest first; the plain try's → not",
+    await XF.findExtractedOutfits(x.deps as never, ME, [ME], id(40)),
+    [
+      { id: id(97), url: copyOf(o2), character: HER, path: "clean/beach" },
+      { id: id(96), url: copyOf(o1), character: HER, path: "clean" },
+    ],
+  );
+  check("I findExtractedOutfits: not the account's picture → null; no run → []", [await XF.findExtractedOutfits(x.deps as never, ME, [ME], id(39)), await XF.findExtractedOutfits(xdeps({ raw: { id: id(40), url: RAW }, runs: [], gens: {}, lib: [{ id: id(40), url: RAW, paths: { [HER]: "raw/done" } }] }).deps as never, ME, [ME], id(40))], [null, []]);
+  // another account's ids: the same outputs read under OTHER name other copies (wardrobe/OTHER/…) — never ME's pictures
+  check("I scoped: under another account the copies are that account's urls (none of ME's found)", await XF.findExtractedOutfits(x.deps as never, OTHER, [OTHER], id(40)), []);
+}
+{
+  // round trip: Save to Library (E's memory) files an output → findExtractedOutfits finds that very row back
+  const m = memory([stamp(EXTRACT, [P(rawUrl(1))])], [{ id: id(1), url: rawUrl(1), paths: { [HER]: "raw" } }]);
+  const filed = await FO.fileOutputsToLibrary(m.deps as never, ME, [ME], { urls: [out1], characterId: HER, path: "clean" });
+  const row = "error" in filed ? null : filed.items[0];
+  const x = xdeps({
+    raw: { id: id(1), url: rawUrl(1) },
+    uses: [id(88)],
+    runs: [{ id: id(88), parent_run_id: null, stamp: stamp(EXTRACT, [P(rawUrl(1))]) }],
+    gens: { [id(88)]: [out1] },
+    lib: [
+      { id: id(1), url: rawUrl(1), paths: { ...m.lib[0].paths } },
+      { id: row?.id ?? "", url: row?.url ?? "", created_at: "2026-12-06T10:00:00Z", paths: { [HER]: "clean" } },
+    ],
+  });
+  check("I round trip: what Save to Library filed (raw moved to Done) is found back from the raw", [m.lib[0].paths[HER], await XF.findExtractedOutfits(x.deps as never, ME, [ME], id(1))], ["raw/done", [{ id: row?.id, url: row?.url, character: HER, path: "clean" }]]);
+}
+{
+  const roster = [{ id: HER, name: "Valentine" }];
+  const raw = { id: id(40), url: RAW, name: "red set", kind: "outfit", folder: "outfits" } as never;
+  const lb = M.extractedLbItems(raw, [{ id: id(97), url: "https://s/o2.png", character: HER, path: "clean/beach" }, { id: id(96), url: "https://s/o1.png", character: HER, path: "clean" }], roster);
+  check(
+    "I the Lightbox's items: one per outfit, Side by side on its raw (pair, original), its folder, Open in Library → her folder with &open=",
+    lb.map((x) => [x.key, x.url, x.name, x.sub, x.pair, x.sources[0]?.url, x.sources[0]?.original, x.studio?.label, x.studio?.href]),
+    [
+      [id(97), "https://s/o2.png", "Extracted outfit 1 of 2", "Valentine / Clean / beach", true, RAW, true, "Open in Library", `/library?folder=${encodeURIComponent(`character:${HER}/clean/beach`)}&open=${id(97)}`],
+      [id(96), "https://s/o1.png", "Extracted outfit 2 of 2", "Valentine / Clean", true, RAW, true, "Open in Library", `/library?folder=${encodeURIComponent(`character:${HER}/clean`)}&open=${id(96)}`],
+    ],
+  );
+  check("I readLibraryUrl reads the href's folder; readOpenParam its id (a UUID only)", [
+    M.readLibraryUrl(new URLSearchParams(M.libraryOpenHref(HER, "clean/beach", id(97)).split("?")[1])).folder,
+    M.readOpenParam(new URLSearchParams(M.libraryOpenHref(HER, "clean/beach", id(97)).split("?")[1])),
+    M.readOpenParam(new URLSearchParams("open=nope")),
+  ], [`character:${HER}/clean/beach`, id(97), null]);
+  const her = { id: HER };
+  check("I offersExtracted: in Raw › Done only (not Raw, not Clean, not another's)", [
+    M.offersExtracted({ id: id(1), characters: [HER], paths: { [HER]: "raw/done" } }, her),
+    M.offersExtracted({ id: id(1), characters: [HER], paths: { [HER]: "raw" } }, her),
+    M.offersExtracted({ id: id(1), characters: [HER], paths: { [HER]: "clean" } }, her),
+    M.offersExtracted({ id: id(1), characters: [OTHER], paths: { [OTHER]: "raw/done" } }, her),
+  ], [true, false, false, false]);
+}
+{
+  const xr = src("src/app/api/wardrobe/extracted-from/route.ts");
+  const reads = xr.match(/\.from\("[a-z_]+"\)/g) ?? [];
+  const scoped = xr.match(/\.eq\("user_id", user\.id\)/g) ?? [];
+  check("I the route: every read scoped to the account, the stamp read by @> on params->studio->pictures, bounded, reads only", [
+    reads.length,
+    scoped.length,
+    /\.filter\("params->studio->pictures", "cs", JSON\.stringify\(\[\{ url \}\]\)\)/.test(xr),
+    /\.limit\(EXTRACTED_RUNS_MAX\)/.test(xr),
+    /\.(insert|update|upsert|delete)\(/.test(strip(xr)),
+  ], [7, 7, true, true, false]);
+  const d2 = src("src/components/library/LibraryDetail.tsx");
+  const x2 = src("src/components/library/ExtractedOutfits.tsx");
+  const p2 = src("src/components/library/LibraryPage.tsx");
+  check("I the wiring: the detail's button (Raw › Done, hover tip), the Lightbox's Open in Library (hover tip, closes then opens), the page's &open=", [
+    /offersExtracted\(it, charFolder\)/.test(d2),
+    /\{\.\.\.tipAttrs\(\{ name: LIB_COPY\.seeExtracted, say: LIB_COPY\.seeExtractedTip \}\)\}/.test(d2),
+    /\{\.\.\.tipAttrs\(\{ name: LIB_COPY\.openInLibrary, say: LIB_COPY\.openInLibraryTip \}\)\}/.test(x2),
+    /onClose\(\);\s*router\.push\(item\.studio!\.href/.test(x2),
+    /<Lightbox\b/.test(x2),
+    /readOpenParam\(/.test(p2) && /detail\.openById\(openParam\)/.test(p2),
+    [d2, x2, p2].some((t) => /\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(t))),
+  ], [true, true, true, true, true, true, false]);
+}
 
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

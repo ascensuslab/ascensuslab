@@ -22,7 +22,7 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { fetchWardrobeUses, librarySlug, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { ChoiceMenu, Ic, KindMenu, cls, type LibraryBody, type LibraryData } from "./LibraryBody";
-import { LIB_COPY, addToRow, doneActionOf, isLinked, kindWord, labelRowsOf, tagsLine, usedInHref, usedInLine, whereOf } from "./libraryModel";
+import { LIB_COPY, addToRow, doneActionOf, isLinked, kindWord, labelRowsOf, offersExtracted, tagsLine, usedInHref, usedInLine, whereOf } from "./libraryModel";
 import { tipAttrs } from "@/components/ui/HoverTips";
 
 /** the open menu: Move to · Add to… (the phone only) · the Tags row's kind chip (Tag as) */
@@ -38,9 +38,12 @@ export type LibraryDetailOptions = {
   menu?: DetailMenu;
   /** a picture's "Used in" to show instead of the read (the golden): item id → its uses */
   uses?: Readonly<Record<string, readonly WardrobeUse[]>>;
+  /** RD1d (the Library page): "See extracted outfit" on a picture of hers in Raw › Done — `onSee` opens the Lightbox,
+   *  `busy` = the picture whose outfits are being read (the button waits). Absent = no button (her character page). */
+  extracted?: { onSee: (it: WardrobeItem) => void; busy: string | null };
 };
 
-export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses }: LibraryDetailOptions) {
+export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, extracted }: LibraryDetailOptions) {
   // ── a picture's detail ──
   const [openId, setOpenId] = useState<string | null>(firstOpen ?? null);
   const [menu, setMenu] = useState<DetailMenu>(firstMenu ?? null);
@@ -87,6 +90,12 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     setMenu(null);
     setRename(null);
   };
+  /** RD1d: open this picture's detail by its id (the page's `&open=`; it shows once the view holds it) */
+  const openById = (id: string) => {
+    setOpenId(id);
+    setMenu(null);
+    setRename(null);
+  };
   /** Esc: the detail's menu, its rename, then the detail; nothing open → not taken */
   const onEscape = () => {
     const d = detail.current;
@@ -126,6 +135,9 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     const done = charFolder ? doneActionOf(it, charFolder) : null;
     const doneName = done?.done ? LIB_COPY.markDone : LIB_COPY.backToRaw;
     const doneTip = done?.done ? LIB_COPY.markDoneTip : LIB_COPY.backToRawTip;
+    // RD1d: in Raw › Done, the outfit(s) extracted from it, side by side in the Lightbox
+    const seeing = extracted && charFolder && offersExtracted(it, charFolder) ? extracted : null;
+    const looking = seeing?.busy === it.id;
     /** the kind chip (the Tags row's first word): the three kinds → PATCH folder = the kind's top (the kind follows) */
     const kindChip = (
       <span className="wrap libp-kwrap">
@@ -269,6 +281,20 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
               {doneName}
             </button>
           )}
+          {seeing && (
+            <button
+              type="button"
+              className="lib-act"
+              style={{ opacity: looking ? 0.35 : 1 }}
+              disabled={looking}
+              data-see-extracted={it.id}
+              title={LIB_COPY.seeExtractedTip}
+              {...tipAttrs({ name: LIB_COPY.seeExtracted, say: LIB_COPY.seeExtractedTip })}
+              onClick={() => seeing.onSee(it)}
+            >
+              {looking ? LIB_COPY.seeExtractedBusy : LIB_COPY.seeExtracted}
+            </button>
+          )}
           <a className="lib-act" href={it.url} target="_blank" rel="noopener noreferrer">
             {LIB_COPY.openOriginal}
           </a>
@@ -330,7 +356,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     );
   };
 
-  return { openId, close: closeDetail, open, onEscape, render };
+  return { openId, close: closeDetail, open, openById, onEscape, render };
 }
 
 export type LibraryDetail = ReturnType<typeof useLibraryDetail>;

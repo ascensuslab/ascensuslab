@@ -31,12 +31,14 @@ import Sheet from "@/components/shell/Sheet";
 import HoverTips from "@/components/ui/HoverTips";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
-import type { WardrobeItem, WardrobeUse } from "@/lib/wardrobe";
+import { toast } from "@/components/ui/feedback";
+import { fetchExtractedOutfits, type ExtractedOutfit, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
-import { Ic, cls, useLibraryBody, useLibraryData, type LibraryBodyOptions, type LibraryNav, type LibraryPreload } from "./LibraryBody";
+import { Ic, cls, errText, useLibraryBody, useLibraryData, type LibraryBodyOptions, type LibraryNav, type LibraryPreload } from "./LibraryBody";
 import { DetailPanel, useLibraryDetail, type DetailMenu } from "./LibraryDetail";
 import { LibPhoneBar, LibPhoneSummary, LibSetBar } from "./LibrarySelect";
-import { LIB_COPY, librarySearch, pagePathLabels, readLibraryUrl, type LibraryUrl } from "./libraryModel";
+import { LIB_COPY, librarySearch, pagePathLabels, readLibraryUrl, readOpenParam, type LibraryUrl } from "./libraryModel";
+import ExtractedOutfits from "./ExtractedOutfits";
 
 export type LibraryPageProps = {
   /** the data to start from instead of the first read (scripts/library-ui-golden.mts) */
@@ -88,8 +90,38 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   };
 
   const lib = useLibraryData(preload);
+  // ── RD1d: Raw › Done's "See extracted outfit" — the outfits read, then the Lightbox over them (ExtractedOutfits.tsx) ──
+  const [extracted, setExtracted] = useState<{ raw: WardrobeItem; outfits: ExtractedOutfit[] } | null>(null);
+  const [looking, setLooking] = useState<string | null>(null);
+  const seeExtracted = async (raw: WardrobeItem) => {
+    if (looking) return;
+    setLooking(raw.id);
+    try {
+      const outfits = await fetchExtractedOutfits(raw.id);
+      if (outfits.length) setExtracted({ raw, outfits });
+      else toast({ title: LIB_COPY.noExtracted, detail: LIB_COPY.noExtractedDetail });
+    } catch (e) {
+      toast({ title: LIB_COPY.extractedFailed, detail: errText(e) });
+    } finally {
+      setLooking(null);
+    }
+  };
   // ── a picture's detail (LibraryDetail.tsx — the Character page's Library section draws the same) ──
-  const detail = useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses });
+  const detail = useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, extracted: { onSee: (it) => void seeExtracted(it), busy: looking } });
+  // RD1d: `&open=<id>` (the Lightbox's Open in Library) — that picture's detail opens, the Lightbox closes, the parameter
+  // leaves the URL (in render: React's "adjust state when a prop changes" pattern; the URL rewrite in an effect)
+  const openParam = readOpenParam(new URLSearchParams(qs));
+  const [openSeen, setOpenSeen] = useState<string | null>(null);
+  if (openParam !== openSeen) {
+    setOpenSeen(openParam);
+    if (openParam) {
+      setExtracted(null);
+      detail.openById(openParam);
+    }
+  }
+  useEffect(() => {
+    if (openParam) window.history.replaceState(null, "", `${pathname}${librarySearch(url) ? `?${librarySearch(url)}` : ""}`);
+  }, [openParam, pathname, url]);
   const closeDetail = detail.close;
   const body = useLibraryBody({
     lib,
@@ -165,6 +197,8 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     </div>
   ) : null;
 
+  const extractedBox = extracted ? <ExtractedOutfits raw={extracted.raw} outfits={extracted.outfits} roster={lib.roster} onClose={() => setExtracted(null)} /> : null;
+
   // ── the detail's body (the panel's and the phone sheet's): LibraryDetail.tsx ──
   const detailBody = (it: WardrobeItem) => detail.render(body, it);
 
@@ -197,6 +231,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
         )}
         {fileInput}
         {dropOverlay}
+        {extractedBox}
       </div>
     );
   }
@@ -240,7 +275,9 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
       )}
       {fileInput}
       {dropOverlay}
-      {/* RD1: the detail's Mark as done / Move back to Raw explain themselves on hover (ui/HoverTips) */}
+      {extractedBox}
+      {/* RD1: the detail's Mark as done / Move back to Raw (RD1d: See extracted outfit, the Lightbox's Open in Library) explain
+          themselves on hover (ui/HoverTips) */}
       <HoverTips />
     </div>
   );

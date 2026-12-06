@@ -45,7 +45,9 @@ import {
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { thumbUrl } from "@/lib/thumb";
 import { savedOnDate } from "@/lib/team";
-import { FOLDER_FIXED, LINKS_NOT_SET_UP, PATHS_NOT_SET_UP, type WardrobeUse } from "@/lib/wardrobe";
+import { FOLDER_FIXED, LINKS_NOT_SET_UP, PATHS_NOT_SET_UP, type ExtractedOutfit, type WardrobeUse } from "@/lib/wardrobe";
+import { plainLbItem } from "@/components/lightbox/compareModel";
+import type { LbItem } from "@/components/lightbox/lightboxModel";
 
 export { CHARACTER_FOLDER } from "@/lib/wardrobe";
 
@@ -167,6 +169,17 @@ export const LIB_COPY = {
   movedBackToRaw: "Moved back to Raw",
   doneUndo: "Undo",
   doneUndone: "Moved back",
+  // ── RD1d: a raw photo in Raw › Done → the outfit(s) extracted from it, side by side in the Lightbox ──
+  seeExtracted: "See extracted outfit",
+  seeExtractedTip: "Open this raw photo side by side with the outfit extracted from it and saved to her Clean",
+  seeExtractedBusy: "Looking…",
+  noExtracted: "No extracted outfit found",
+  noExtractedDetail: "No outfit saved to her Clean was extracted from this raw photo in the Studio.",
+  extractedFailed: "Couldn't read the extracted outfits",
+  openInLibrary: "Open in Library",
+  openInLibraryTip: "Close this and open the outfit in her Clean folder, its details open",
+  rawPhoto: "Raw photo",
+  extractedName: (i: number, n: number) => (n === 1 ? "Extracted outfit" : `Extracted outfit ${i} of ${n}`),
 } as const;
 
 /** the three kinds' top folders as shown. Display only; also the kinds' tags' words (the chips, the detail's kind chip,
@@ -360,6 +373,36 @@ export function readLibraryUrl(sp: URLSearchParams | null | undefined): LibraryU
   const v = openViewOf(raw ?? "");
   return { folder: v.folder, kind: v.folder ? null : (kind ?? v.kind), q };
 }
+/** RD1d: the Library page at a character's folder (`path` = her link path, "clean/gym girl") with this picture's detail open
+ *  (`&open=<id>` — the page opens it, then drops the parameter). Pure. */
+export const libraryOpenHref = (characterId: string, path: string, itemId: string): string =>
+  `/library?${librarySearch({ folder: characterFolderPath(characterId, path), kind: null, q: "" })}&open=${encodeURIComponent(itemId)}`;
+/** RD1d: the picture id a page URL asks to open (`open`, a UUID), else null. Pure. */
+export function readOpenParam(sp: URLSearchParams | null | undefined): string | null {
+  const v = (sp?.get("open") ?? "").trim().toLowerCase();
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v) ? v : null;
+}
+/** RD1d: "See extracted outfit" is offered on a picture of hers in Raw › Done (doneActionOf's "Move back to Raw"). Pure. */
+export const offersExtracted = (it: Pick<WardrobeItem, "id" | "characters" | "paths">, c: Pick<LibCharacter, "id">): boolean => doneActionOf(it, c)?.done === false;
+
+/** RD1d: the Lightbox's items for "See extracted outfit": one per outfit, the raw photo as its original (Side by side on at once — `pair`), the
+ *  "Open in Library" link (`studio`'s row), the folder it sits in. Pure. */
+export function extractedLbItems(raw: WardrobeItem, outfits: readonly ExtractedOutfit[], roster: readonly LibCharacter[]): LbItem[] {
+  const rawName = displayNameOf(raw) || LIB_COPY.rawPhoto;
+  return outfits.map((o, i) => {
+    const who = roster.find((c) => c.id === o.character)?.name;
+    const where = [...(who ? [who] : []), ...linkPathWords(o.path)].join(" / ");
+    return {
+      ...plainLbItem({ key: o.id, url: o.url, video: false, name: LIB_COPY.extractedName(i + 1, outfits.length) }),
+      sub: where,
+      sources: [{ label: LIB_COPY.rawPhoto, meta: rawName, thumb: raw.url, url: raw.url, original: true }],
+      info: [{ label: "Folder", value: where }],
+      pair: true,
+      studio: { href: libraryOpenHref(o.character, o.path, o.id), hint: LIB_COPY.openInLibraryTip, label: LIB_COPY.openInLibrary },
+    };
+  });
+}
+
 /** The page's query string (Pictures, All and no search left out). */
 export function librarySearch(u: LibraryUrl): string {
   const sp = new URLSearchParams();

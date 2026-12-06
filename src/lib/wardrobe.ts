@@ -505,3 +505,11 @@ export type WardrobeUse = { runId: string; at: string; name: string; status: str
 export async function fetchWardrobeUses(id: string): Promise<WardrobeUse[]> {
   return (await call<{ uses?: WardrobeUse[] }>("GET", `/api/wardrobe/uses?id=${encodeURIComponent(id)}`)).uses ?? [];
 }
+
+/** RD1d: an outfit extracted from a raw photo and saved to her Clean (GET /api/wardrobe/extracted-from) — the Library picture
+ *  (the copy of the Studio output), the character and the Clean path it is linked at. */
+export type ExtractedOutfit = { id: string; url: string; character: string; path: string };
+/** RD1d: the outfits extracted from this raw photo, newest first. Not cached: read each time "See extracted outfit" opens. */
+export async function fetchExtractedOutfits(id: string): Promise<ExtractedOutfit[]> {
+  return (await call<{ outfits?: ExtractedOutfit[] }>("GET", `/api/wardrobe/extracted-from?id=${encodeURIComponent(id)}`)).outfits ?? [];
+}

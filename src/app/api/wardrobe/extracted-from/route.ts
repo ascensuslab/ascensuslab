@@ -1,0 +1,100 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
+import { readWardrobeId } from "@/lib/wardrobeServer";
+import { isMissingUsesTable } from "@/lib/wardrobeUses";
+import { LinksNotSetUp, PathsNotSetUp, linksOf } from "@/lib/wardrobeLinks";
+import { EXTRACTED_RUNS_MAX, findExtractedOutfits, type ExtractedFromDeps, type ExtractedRunRow } from "@/lib/wardrobeExtractedFrom";
+
+// RD1d · Raw › Done's "See extracted outfit" (2026-12-06, Adam; docs/changes/2026-12-06-rd1-raw-done.md): the outfits
+// extracted in the Studio from one of the account's raw photos and saved to her Clean — derived at read time, no new column
+// (the chain and its rules: src/lib/wardrobeExtractedFrom.ts).
+//   GET ?id=<wardrobe item id> → { outfits: [{ id, url, character, path }] } newest first
+// Reads only. Service role, every read scoped by the account (user_id). The runs that sent the picture: its wardrobe_uses rows
+// (indexed by item) ∪ the runs whose Studio stamp lists its url (params->studio->pictures @> [{"url":…}], the account's rows
+// only) — each the newest EXTRACTED_RUNS_MAX. 401 · 404 not one of the account's pictures · 503 the links' table / path
+// column missing · 500 on a database error.
+
+const NOT_FOUND = { error: "wardrobe item not found" };
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const chunk = <T,>(xs: readonly T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+const uuids = (xs: readonly string[]) => [...new Set(xs.filter((x) => UUID_RE.test(x)).map((x) => x.toLowerCase()))];
+
+export async function GET(req: NextRequest) {
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
+  const id = readWardrobeId(req.nextUrl.searchParams.get("id"));
+  if (!id) return NextResponse.json(NOT_FOUND, { status: 404 });
+  try {
+    const admin = createAdminClient();
+    const deps: ExtractedFromDeps = {
+      item: async (itemId) => {
+        const { data, error } = await admin.from("wardrobe_items").select("id, url").eq("id", itemId).eq("user_id", user.id).maybeSingle();
+        if (error) throw new Error(`wardrobe_items read: ${error.message}`);
+        return data ? { id: String(data.id), url: String(data.url) } : null;
+      },
+      linksOf: (itemIds) => linksOf(admin, user.id, itemIds),
+      runsUsing: async (itemId, url) => {
+        const [uses, stamped] = await Promise.all([
+          admin.from("wardrobe_uses").select("run_id").eq("item_id", itemId).eq("user_id", user.id).order("used_at", { ascending: false }).limit(EXTRACTED_RUNS_MAX),
+          admin
+            .from("workflow_runs")
+            .select("id")
+            .eq("user_id", user.id)
+            .filter("params->studio->pictures", "cs", JSON.stringify([{ url }]))
+            .order("created_at", { ascending: false })
+            .limit(EXTRACTED_RUNS_MAX),
+        ]);
+        if (uses.error && !isMissingUsesTable(uses.error)) throw new Error(`wardrobe_uses read: ${uses.error.message}`);
+        // the stamp read failing leaves the uses (one warning) — the button still answers from them
+        if (stamped.error) console.warn("[extracted-from] stamp read skipped:", stamped.error.message);
+        const ids = [...((uses.data ?? []) as { run_id: unknown }[]).map((u) => String(u.run_id ?? "")), ...((stamped.data ?? []) as { id: unknown }[]).map((r) => String(r.id ?? ""))];
+        return uuids(ids);
+      },
+      runs: async (ids) => {
+        const out: ExtractedRunRow[] = [];
+        for (const part of chunk(uuids(ids), 100)) {
+          const { data, error } = await admin.from("workflow_runs").select("id, parent_run_id, stamp:params->studio").eq("user_id", user.id).in("id", part);
+          if (error) throw new Error(`workflow_runs read: ${error.message}`);
+          for (const r of (data ?? []) as { id: unknown; parent_run_id: unknown; stamp: unknown }[])
+            out.push({ id: String(r.id), parent_run_id: typeof r.parent_run_id === "string" ? r.parent_run_id : null, stamp: r.stamp });
+        }
+        return out;
+      },
+      childRuns: async (parentIds) => {
+        const out: string[] = [];
+        for (const part of chunk(uuids(parentIds), 100)) {
+          const { data, error } = await admin.from("workflow_runs").select("id").eq("user_id", user.id).in("parent_run_id", part).limit(EXTRACTED_RUNS_MAX);
+          if (error) throw new Error(`workflow_runs read: ${error.message}`);
+          for (const r of (data ?? []) as { id: unknown }[]) out.push(String(r.id));
+        }
+        return out;
+      },
+      outputsOf: async (runIds) => {
+        const out: string[] = [];
+        for (const part of chunk(uuids(runIds), 100)) {
+          const { data, error } = await admin.from("generations").select("image_urls").eq("user_id", user.id).in("params->workflow->>runId", part);
+          if (error) throw new Error(`generations read: ${error.message}`);
+          for (const g of (data ?? []) as { image_urls: unknown }[]) if (Array.isArray(g.image_urls)) for (const u of g.image_urls) if (typeof u === "string") out.push(u);
+        }
+        return out;
+      },
+      itemsOfUrls: async (urls) => {
+        const out: { id: string; url: string; created_at: string | null }[] = [];
+        for (const part of chunk(urls, 50)) {
+          const { data, error } = await admin.from("wardrobe_items").select("id, url, created_at").eq("user_id", user.id).in("url", part);
+          if (error) throw new Error(`wardrobe_items read: ${error.message}`);
+          for (const r of (data ?? []) as { id: unknown; url: unknown; created_at: unknown }[])
+            out.push({ id: String(r.id), url: String(r.url), created_at: typeof r.created_at === "string" ? r.created_at : null });
+        }
+        return out;
+      },
+    };
+    const outfits = await findExtractedOutfits(deps, user.id, user.ownerIds, id);
+    if (!outfits) return NextResponse.json(NOT_FOUND, { status: 404 });
+    return NextResponse.json({ outfits });
+  } catch (e) {
+    if (e instanceof LinksNotSetUp || e instanceof PathsNotSetUp) return NextResponse.json({ error: e.message }, { status: 503 });
+    return failed(e);
+  }
+}

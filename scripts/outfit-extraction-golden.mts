@@ -188,7 +188,7 @@ function memory(opts: { ownUrls?: string[]; bucket?: string[]; rows?: Item[]; ch
     findByUrls: async (urls: readonly string[]) => new Map(urls.flatMap((u) => m.rows.filter((x) => x.url === u).slice(0, 1).map((x) => [u, x] as const))),
     insertMany: async (rows: { url: string; width: number | null; height: number | null }[]) => {
       inserts++;
-      const out = [];
+      const out: Awaited<ReturnType<typeof insert>>[] = [];
       for (const r of rows) out.push(await insert(r));
       return out;
     },
