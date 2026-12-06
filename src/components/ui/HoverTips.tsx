@@ -11,6 +11,8 @@
 //     not mount HoverTips keep their native titles untouched. `aria-label`s are never touched; the tip is
 //     `role="tooltip"` and the button's `aria-describedby` while it shows.
 // Used on Saved and the Feed (their pages import ui/hoverTip.css).
+// RD1s (2026-12-06): near the viewport's right edge the tip keeps its width (.ui-tip width:max-content) and lines its
+// right edge up with the button's right edge instead of centring, then stays 8px inside the viewport; never shrunk.
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -26,14 +28,18 @@ export function tipAttrs(t: HoverTip | null | undefined): Record<string, string>
 export const HOVER_TIP_MS = 300;
 const TIP_ID = "ui-hover-tip";
 
-type Shown = { name: string; say: string | null; x: number; top: number; bottom: number };
+type Shown = { name: string; say: string | null; x: number; right: number; top: number; bottom: number };
 
 function TipPop({ tip }: { tip: Shown }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const h = el?.offsetHeight ?? 0;
   const w = el?.offsetWidth ?? 0;
   const above = tip.top - h - 6 >= 8;
-  const left = Math.max(8, Math.min(window.innerWidth - w - 8, tip.x - w / 2));
+  const vw = window.innerWidth;
+  // centred on the button; past the right edge, its right edge on the button's right edge; then inside the viewport
+  const centred = tip.x - w / 2;
+  const want = centred + w > vw - 8 ? tip.right - w : centred;
+  const left = Math.max(8, Math.min(vw - w - 8, want));
   return createPortal(
     <div
       ref={setEl}
@@ -73,7 +79,7 @@ export default function HoverTips() {
       const r = el.getBoundingClientRect();
       if (!r.width && !r.height) return;
       if (!el.hasAttribute("aria-describedby")) el.setAttribute("aria-describedby", TIP_ID);
-      setTip({ name: el.getAttribute("data-tip") ?? "", say: el.getAttribute("data-tip-say"), x: r.left + r.width / 2, top: r.top, bottom: r.bottom });
+      setTip({ name: el.getAttribute("data-tip") ?? "", say: el.getAttribute("data-tip-say"), x: r.left + r.width / 2, right: r.right, top: r.top, bottom: r.bottom });
     };
     const take = (el: HTMLElement) => {
       if (cur === el) return false;

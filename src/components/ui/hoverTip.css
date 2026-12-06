@@ -1,7 +1,10 @@
 /* CT4 (2026-12-05) — a button's hover explanation (ui/HoverTips): its name + one plain sentence, on the popup glass
    (.hl-pop), the Studio's shape tip look (playground.css .st-tip) a little wider for the sentence. Above the button (below
-   when there is no room), never over it, never takes a pointer. Imported by the pages that mount HoverTips. */
-.ui-tip{position:fixed;z-index:90;pointer-events:none;max-width:260px;box-sizing:border-box;padding:6px 9px;border-radius:var(--r-pop);
+   when there is no room), never over it, never takes a pointer. Imported by the pages that mount HoverTips.
+   RD1s (2026-12-06): width:max-content — the tip keeps its own width (up to 260px, the viewport less 16px on a phone)
+   wherever its left edge lands; a fixed box with only `left` set used to shrink to the room left on its right, so near the
+   viewport's right edge it became a narrow tall column. HoverTips then moves it inward to stay on screen. */
+.ui-tip{position:fixed;z-index:90;pointer-events:none;width:max-content;max-width:min(260px,calc(100vw - 16px));box-sizing:border-box;padding:6px 9px;border-radius:var(--r-pop);
   display:flex;flex-direction:column;gap:2px;color:var(--m-ink);font-size:11.5px;line-height:1.35;text-align:left;white-space:normal}
 .ui-tip b{font-weight:600}
 .ui-tip span{color:var(--m-mute)}

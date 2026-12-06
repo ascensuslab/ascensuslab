@@ -32,7 +32,7 @@ import { fetchWardrobeUses, librarySlug, type ExtractedOutfit, type WardrobeItem
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { ChoiceMenu, Ic, KindMenu, cls, type LibraryBody, type LibraryData } from "./LibraryBody";
 import { HANDOFF_WORDS } from "@/lib/studio/libraryHandoff";
-import { LIB_COPY, addToRow, doneActionOf, isCleanPhoto, isLinked, kindWord, labelRowsOf, libraryOpenHref, linkPathWords, offersExtracted, tagsLine, untitledFileOf, usedInHref, usedInLine, whereCrumbsOf, type LibCharacter } from "./libraryModel";
+import { LIB_COPY, addToRow, doneActionOf, isCleanPhoto, isLinked, kindWord, labelRowsOf, libraryOpenHref, linkPathWords, offersExtracted, openCharacterOf, characterFolderOf, tagsLine, untitledFileOf, usedInHref, usedInLine, whereCrumbsOf, type LibCharacter } from "./libraryModel";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { ModelPhoto } from "./AllOutfits";
 import type { OutfitStatus } from "@/lib/wardrobeAllOutfits";
@@ -245,6 +245,18 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     const isDone = !!charFolder && !!done && !done.done;
     const crumbs = whereCrumbsOf(it, body.folder, lib.roster);
     const crumbWords = crumbs.map((c) => c.label);
+    // RD1s: opened outside a model's folder (Library › All outfits, Pictures) — Location lists every model holding the
+    // picture, one crumb path each ("Anna Lush › Clean", "Isa › Raw › Done"); none holds it → "Unassigned". In a model's
+    // folder, her one path as before.
+    const locPaths: { label: string; folder: string | null }[][] = openCharacterOf(body.folder, lib.roster)
+      ? [crumbs]
+      : (() => {
+          const held = lib.roster
+            .filter((c) => !!c.id && isLinked(it, c))
+            .map((c) => whereCrumbsOf(it, characterFolderOf(c.id), lib.roster))
+            .filter((p) => p[0]?.folder != null);
+          return held.length ? held : [[{ label: LIB_COPY.unassigned, folder: null }]];
+        })();
     const first = outfits?.[0] ?? null;
     const more = outfits ? outfits.length - 1 : 0;
     // the pair while the read runs (a placeholder tile, the same size) or once it found one; nothing found → the raw alone
@@ -466,10 +478,11 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
         )}
         <section className="libp-sec" data-sec="location">
           <h3>{LIB_COPY.location}</h3>
-          <div className="libp-crumbs" aria-label={LIB_COPY.where}>
-            {crumbs.map((c, i) => {
-              const cur = i === crumbs.length - 1;
-              const say = LIB_COPY.crumbTip(crumbWords.slice(0, i + 1).join(" › "));
+          {locPaths.map((path, pi) => (
+          <div className="libp-crumbs" aria-label={LIB_COPY.where} key={pi} data-loc-path={pi}>
+            {path.map((c, i) => {
+              const cur = i === path.length - 1;
+              const say = LIB_COPY.crumbTip(path.slice(0, i + 1).map((x) => x.label).join(" › "));
               return (
                 <Fragment key={`${i}:${c.label}`}>
                   {i > 0 && <span className="sep">›</span>}
@@ -488,6 +501,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
               );
             })}
           </div>
+          ))}
         </section>
         <section className="libp-sec" data-sec="details">
           <h3>{LIB_COPY.details}</h3>
