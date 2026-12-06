@@ -9,7 +9,8 @@
 //   readLibraryHandoff(search) → the hand-off read back (an own-storage picture, a character id) or null
 //   handedDraft(base, h, kind) → the Studio's page with it: the bar = this one picture, her, the engine (else the picture
 //                                Studio's own if the page was on a video engine); prompt and template as they were (the
-//                                template, when named, is applied by StudioPlay's ?template= path once the list is read)
+//                                template, when named, is applied by StudioPlay's ?template= path once the list is read),
+//                                except a leftover outfit-extraction template when none is named (RD1m: unset, prompt cleared)
 //   pickExtractionTemplate(templates, uses) → { template, model } | null
 
 import { isOwnStorageUrl } from "@/lib/media";
@@ -60,11 +61,21 @@ export function readLibraryHandoff(search: string | URLSearchParams): LibraryHan
   };
 }
 
+/** RD1m (2026-12-06, Adam): a hand-off that names no template ("Use in Studio") and finds an outfit-extraction template
+ *  left on the page (the last "Extract outfit in Studio": isOutfitExtraction on its prompt / name) → that template unset
+ *  and its prompt cleared, so the outfit is not extracted again; any other template or prompt stays. A hand-off naming a
+ *  template keeps the page as it was (the ?template= path applies it). Pure. */
+export function leftoverExtractionCleared(base: StudioDraft, h: Pick<LibraryHandoff, "templateId">): StudioDraft {
+  if (h.templateId || !base.template || !isOutfitExtraction(base.prompt, base.template.name)) return base;
+  return { ...base, template: null, prompt: "" };
+}
+
 /** The Studio's page with the hand-off: the bar holds this one picture, her picked, the engine named (else the page's own
- *  when it is a picture engine, else the picture Studio's default). `kindOf` = the Studio's studioKindOf. Pure. */
+ *  when it is a picture engine, else the picture Studio's default); a leftover extraction template cleared when none is
+ *  named (leftoverExtractionCleared). `kindOf` = the Studio's studioKindOf. Pure. */
 export function handedDraft(base: StudioDraft, h: LibraryHandoff, kindOf: (model: string) => StudioKind): StudioDraft {
   const model = h.model ?? (kindOf(base.model) === "image" ? base.model : STUDIO_DEFAULT_MODEL.image);
-  return { ...base, model, pictures: [h.pic], characterId: h.characterId };
+  return { ...leftoverExtractionCleared(base, h), model, pictures: [h.pic], characterId: h.characterId };
 }
 
 type TemplateLike = { id: string; name: string; prompt: string; kind?: StudioKind | null; updatedAt: string };

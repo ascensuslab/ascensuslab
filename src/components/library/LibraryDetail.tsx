@@ -69,6 +69,9 @@ export type LibraryDetailOptions = {
   studio?: { extract: (it: WardrobeItem, her: LibCharacter) => void; use: (it: WardrobeItem, her: LibCharacter) => void; seeRaw: (it: WardrobeItem, raw: ExtractedOutfit, her: LibCharacter) => void; template: string | null };
 };
 
+/** RD1m: the layers over the Library page that own an Esc before the detail (the Lightbox, the Library window) */
+const ESC_LAYERS_ABOVE = "[data-lightbox], [data-library-host] > *";
+
 export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, extracted, studio }: LibraryDetailOptions) {
   // ── a picture's detail ──
   const [openId, setOpenId] = useState<string | null>(firstOpen ?? null);
@@ -122,8 +125,11 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     setMenu(null);
     setRename(null);
   };
-  /** Esc: the detail's menu, its rename, then the detail; nothing open → not taken */
+  /** Esc: the detail's menu, its rename, then the detail; nothing open → not taken. RD1m: a layer over the page (a
+   *  Lightbox — See extracted outfit, See raw photo, Compare —, the Library window) owns that Esc: not taken, so only the
+   *  top layer closes and the panel waits for the next Esc */
   const onEscape = () => {
+    if (document.querySelector(ESC_LAYERS_ABOVE)) return false;
     const d = detail.current;
     if (d.menu) setMenu(null);
     else if (draftRef.current !== null) setRename(null);
