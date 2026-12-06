@@ -4,10 +4,11 @@
 //   C  Sessions: mergeUnifiedSessions folds duplicate untouched earlier "Session 1" rows without losing renamed sessions,
 //      preserves clear/delete semantics, and inSession matches primary + mergedIds
 //   D  EnginePicker & StudioPlay wiring: Image | Video tabs inside EnginePicker, unified tries strip, in-place Make video
+//   E  SR2 (2026-12-06): Select › Unselect + Remove from session — a session's `out` (tile keys) leaves tries out of it
 
 import { readFileSync } from "node:fs";
 import { destOf, groupOf, groupTitleOf, STRIP_GROUPS, STRIP_TABS } from "@/components/shell/dest";
-import { inSession, type StudioSession } from "@/lib/studio/session";
+import { SESSION_LIMITS, SESSION_WORDS, cleanTryKeys, inSession, isOut, readOut, withOut, type StudioSession } from "@/lib/studio/session";
 import { mergeUnifiedSessions, readStudioScope } from "@/lib/studio/sessions";
 
 let pass = 0;
@@ -156,6 +157,78 @@ function check(name: string, got: unknown, want: unknown) {
     !play.includes("router.push(STUDIO_PATH.video)"),
     play.includes('<span className="t">Studio</span>'),
   ], [true, true, true, true, true]);
+}
+
+// ── E · SR2 Remove from session ──────────────────────────────────────────────────────────────────────────────────────
+{
+  const S1 = "11111111-1111-4111-8111-111111111111";
+  const S2 = "22222222-2222-4222-8222-222222222222";
+  const RUN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const SWAP = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const f = { id: S1, earlier: true, mergedIds: [S2], out: [RUN, `${SWAP}#2`, "frame:x1"] };
+  check("E isOut: a whole try by its id, one take by its key (the other takes stay), a browser try; no out = nothing out", [
+    isOut(f, RUN),
+    isOut(f, SWAP, `${SWAP}#2`),
+    isOut(f, SWAP, `${SWAP}#1`),
+    isOut(f, "frame:x1"),
+    isOut({ out: [] }, RUN),
+    isOut(null, RUN),
+  ], [true, true, false, true, false, false]);
+  check("E inSession leaves out a removed try (with its id); old callers without an id and old sessions without out are as before", [
+    inSession({ id: RUN, session: S1, at: 10 }, f),
+    inSession({ id: "frame:x1", session: S2, at: 10 }, f),
+    inSession({ id: "other", session: null, at: 10 }, f),
+    inSession({ session: S1, at: 10 }, f),
+    inSession({ id: RUN, session: S1, at: 10 }, { id: S1, earlier: false }),
+    inSession({ id: RUN, session: S1, at: 10 }, { id: S1, earlier: false, cleared: 20, out: [] }),
+  ], [false, false, true, true, true, false]);
+  check("E cleanTryKeys: strings of the key shape, deduped; refuses non-arrays, empty, bad keys, too many", [
+    cleanTryKeys([RUN, RUN, `${SWAP}#2`, "frame:x1"]),
+    cleanTryKeys([]),
+    cleanTryKeys("x"),
+    cleanTryKeys([RUN, 3]),
+    cleanTryKeys(["a b"]),
+    cleanTryKeys(["x".repeat(101)]),
+    cleanTryKeys(Array.from({ length: SESSION_LIMITS.removeAtOnce + 1 }, (_, i) => `k${i}`)),
+    cleanTryKeys(Array.from({ length: SESSION_LIMITS.removeAtOnce }, (_, i) => `k${i}`))?.length,
+  ], [[RUN, `${SWAP}#2`, "frame:x1"], null, null, null, null, null, null, SESSION_LIMITS.removeAtOnce]);
+  const big = Array.from({ length: SESSION_LIMITS.out }, (_, i) => `o${i}`);
+  check("E withOut: adds deduped, the newest last, capped (the oldest go); readOut keeps valid keys only", [
+    withOut(undefined, ["a", "b"]),
+    withOut(["a", "b"], ["b", "c"]),
+    withOut(big, ["new"]).length,
+    withOut(big, ["new"])[0],
+    withOut(big, ["new"]).at(-1),
+    readOut(["a", 5, "b c", "d"]),
+    readOut("a") ?? null,
+    readOut([]) ?? null,
+  ], [["a", "b"], ["a", "b", "c"], SESSION_LIMITS.out, "o1", "new", ["a", "d"], null, null]);
+  const ses = (id: string, name: string, earlier: boolean, at: number, out?: string[]): StudioSession => ({ id, name, studio: "image", earlier, at, ...(out ? { out } : {}) });
+  const folded = mergeUnifiedSessions([ses(S1, "Session 1", true, 100, ["a"]), ses(S2, "Session 1", true, 200, ["b", "a"])]);
+  const plain = mergeUnifiedSessions([ses(S1, "Session 1", true, 100), ses(S2, "Session 1", true, 200)]);
+  check("E mergeUnifiedSessions: the folded session's out = every folded row's; none when none had any", [folded[0].out ?? null, plain[0].out ?? null], [["b", "a"], null]);
+  check("E words: the ask and the toast", [SESSION_WORDS.removeAsk(1, "Session 2"), SESSION_WORDS.removeAsk(3, "Session 2"), SESSION_WORDS.removed, SESSION_WORDS.removedLine], [
+    "Remove 1 try from “Session 2”?",
+    "Remove 3 tries from “Session 2”?",
+    "Removed from session",
+    "They stay in History and All generations.",
+  ]);
+  const play = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  const bar = readFileSync("src/components/trending/TrendingSelect.tsx", "utf8");
+  const rm = readFileSync("src/components/studio/play/session/RemoveTries.tsx", "utf8");
+  const hook = readFileSync("src/components/studio/play/session/useSessions.ts", "utf8");
+  const route = readFileSync("src/app/api/studio/sessions/route.ts", "utf8");
+  const runsSrc = readFileSync("src/components/studio/play/useStudioRuns.ts", "utf8");
+  check("E wiring: Unselect with its hover line, Remove asks inline (no native confirm), the hook, the route, the strip filters", [
+    play.includes('clearAs={{ label: "Unselect", say: "Untick every picked try (nothing is deleted)" }}'),
+    bar.includes("{clearAs?.label ?? TR_COPY.clear}"),
+    play.includes("sessions.removeTries(open.id, [...picked])") && play.includes("setPicked(new Set())"),
+    play.includes(".filter((t) => !isOut(sf, t.id, t.key))"),
+    rm.includes('className="st-sesssure" role="alertdialog"') && !/\b(confirm|alert|prompt)\(/.test(rm) && rm.includes("aria-disabled={off}"),
+    hook.includes("removeTries") && hook.includes("remove: ks") && hook.includes('failed("Not removed")'),
+    route.includes("removeFromSession(createAdminClient(), user.id, body.id, body.remove, body.mergedIds)"),
+    runsSrc.includes("isOut(filter, t.id)"),
+  ], [true, true, true, true, true, true, true, true]);
 }
 
 console.log(`unified-studio golden: ${pass}/${pass + fail}`);

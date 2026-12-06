@@ -145,8 +145,9 @@ import { followHer } from "./keep/followHer";
 import { readKept, useKeeper, useKeptView, writeKept } from "./keep/useKept";
 // SS1: sessions — a clean strip of tries per session
 import { useSessions } from "./session/useSessions";
+import RemoveTries from "./session/RemoveTries";
 import SessionTabs from "./session/SessionTabs";
-import { SESSION_WORDS, inSession } from "@/lib/studio/session";
+import { SESSION_WORDS, inSession, isOut } from "@/lib/studio/session";
 
 /** a try's file name in a download: "<base>.<the file's own extension>" (SS1f) */
 const fileNameOf = (url: string, base: string): string => `${base}.${(/\.([a-z0-9]{2,5})$/i.exec(decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() ?? ""))?.[1] ?? "jpg").toLowerCase()}`;
@@ -902,13 +903,14 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // US1: unified tries strip — image, video, custom, and tool tries of the open session together
   // CSW3: + Keyframe's tries (free, no run: kept in the browser), numbered with the rest; DT1: + Draw's, likewise
   // SS1: the browser's tries of the open session (the runs are read by session)
+  // SR2: a try taken out of the session by hand is not in it (a whole try by its id; one take of a swap run by its key)
   const sf = sessions.filter;
   const list = useMemo(
     () =>
       tilesOf(
         [...runs.tries, ...[...tools.frameTries, ...tools.draw.tries].filter((t) => !sf || inSession(t, sf)).map((t) => ({ ...t, by: team.actor.id }))]
           .sort((a, b) => b.at - a.at),
-      ),
+      ).filter((t) => !isOut(sf, t.id, t.key)),
     [runs.tries, tools.frameTries, tools.draw.tries, sf, team.actor.id],
   );
   // SS1e: the maker's name on a tile — team mode only (with one person every try is theirs)
@@ -1689,13 +1691,35 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 ) : null}
                 {picked ? (
                   <span className="tr-root">
-                    <SetBarFrame n={picked.size} hidden={0} allN={strip.length} none="Click tries to pick them" onSelectAll={() => setPicked(new Set(strip.map((t) => t.key)))} onClear={() => setPicked(new Set())} onDone={() => setPicked(null)}>
+                    <SetBarFrame
+                      n={picked.size}
+                      hidden={0}
+                      allN={strip.length}
+                      none="Click tries to pick them"
+                      onSelectAll={() => setPicked(new Set(strip.map((t) => t.key)))}
+                      onClear={() => setPicked(new Set())}
+                      clearAs={{ label: "Unselect", say: "Untick every picked try (nothing is deleted)" }}
+                      onDone={() => setPicked(null)}
+                    >
                       <SetDownloadButton n={picked.size} busy={zipping} onClick={() => void downloadPicked()} />
                       <button type="button" className="tr-copyset" aria-disabled={!pickedFiles.length || saving.busy} title="Save the picked tries to a folder in Saved" onClick={!pickedFiles.length || saving.busy ? undefined : (e) => void saving.save(pickedFiles.map((f) => f.url), e.currentTarget.getBoundingClientRect())}>
                         {Glyph.bookmark(13)}
                         {`Save ${picked.size}`}
                       </button>
                       <SetCompareButton n={pickedFiles.length} onClick={() => setComparing(true)} />
+                      {/* SR2: the picked tries out of the open session (organisation only: History keeps them) */}
+                      {sessions.open ? (
+                        <RemoveTries
+                          n={picked.size}
+                          name={sessions.open.name}
+                          onRemove={() => {
+                            const open = sessions.open;
+                            if (!open || !picked.size) return;
+                            sessions.removeTries(open.id, [...picked]);
+                            setPicked(new Set());
+                          }}
+                        />
+                      ) : null}
                       {saving.picker}
                     </SetBarFrame>
                   </span>

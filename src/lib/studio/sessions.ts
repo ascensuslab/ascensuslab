@@ -9,11 +9,13 @@
 //   renameSession(admin, account, id, name)         → the session renamed, else null
 //   clearSession(admin, account, id)               → the session with every try made so far out of it (values.cleared = now), else null
 //   deleteSession(admin, account, id)               → whether one went (the page keeps one: the last has no ×)
+//   removeFromSession(admin, account, id, keys, mergedIds?) → SR2: the session with those tries out of it (values.out
+//       += keys, deduped, capped; the merged earlier rows too), else null — no run, no picture
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { StudioKind } from "@/lib/studio/play";
-import { SESSION_LIMITS, SESSION_WORDS, cleanSessionName, isSessionId, nextSessionName, type StudioScope, type StudioSession } from "@/lib/studio/session";
+import { SESSION_LIMITS, SESSION_WORDS, cleanSessionName, cleanTryKeys, isSessionId, nextSessionName, readOut, withOut, type StudioScope, type StudioSession } from "@/lib/studio/session";
 
 export const SESSION_SLUG = "studio:session";
 const COLUMNS = "id, name, values, created_at";
@@ -24,15 +26,19 @@ export class SessionRefusal extends Error {
   }
 }
 
-type Row = { id: string; name: string; values: { studio?: unknown; earlier?: unknown; cleared?: unknown } | null; created_at: string };
-const view = (r: Row): StudioSession => ({
-  id: r.id,
-  name: r.name,
-  studio: r.values?.studio === "video" ? "video" : "image",
-  earlier: r.values?.earlier === true,
-  at: Date.parse(r.created_at) || 0,
-  ...(typeof r.values?.cleared === "number" ? { cleared: r.values.cleared } : {}),
-});
+type Row = { id: string; name: string; values: { studio?: unknown; earlier?: unknown; cleared?: unknown; out?: unknown } | null; created_at: string };
+const view = (r: Row): StudioSession => {
+  const out = readOut(r.values?.out);
+  return {
+    id: r.id,
+    name: r.name,
+    studio: r.values?.studio === "video" ? "video" : "image",
+    earlier: r.values?.earlier === true,
+    at: Date.parse(r.created_at) || 0,
+    ...(typeof r.values?.cleared === "number" ? { cleared: r.values.cleared } : {}),
+    ...(out ? { out } : {}),
+  };
+};
 const dbError = (what: string, e: { message: string } | null) => new Error(`${what}: ${e?.message ?? "no answer"}`);
 export const readStudioKind = (v: unknown): StudioKind | null => (v === "image" || v === "video" ? v : null);
 export const readStudioScope = (v: unknown): StudioScope | null => (v === "image" || v === "video" || v === "all" ? v : null);
@@ -49,6 +55,8 @@ export function mergeUnifiedSessions(rows: readonly StudioSession[]): StudioSess
   const extraIds = new Set(extras.map((r) => r.id));
   const group = [primary, ...extras];
   const cleared = group.every((r) => typeof r.cleared === "number") ? Math.min(...group.map((r) => r.cleared!)) : undefined;
+  // SR2: a try taken out of any folded row is out of the one shown
+  const out = group.reduce<string[] | undefined>((acc, r) => (r.out?.length ? withOut(acc, r.out) : acc), undefined);
   return rows
     .filter((r) => !extraIds.has(r.id))
     .map((r) =>
@@ -61,6 +69,7 @@ export function mergeUnifiedSessions(rows: readonly StudioSession[]): StudioSess
             at: r.at,
             ...(cleared !== undefined ? { cleared } : {}),
             mergedIds: extras.map((e) => e.id),
+            ...(out ? { out } : {}),
           }
         : r,
     );
@@ -151,6 +160,39 @@ export async function clearSession(admin: SupabaseClient, account: string, id: u
   if (rows.length !== 1) return null;
   const out = view(rows[0]);
   return extras.length ? { ...out, mergedIds: extras } : out;
+}
+
+/** SR2: Remove from session — the picked tries (their tile keys) leave the session; kept in values.out so a reload shows
+ *  it too. The runs and pictures stay in History / All generations. `keys` refused (not strings of the key shape, none,
+ *  too many) → SessionRefusal. The US1 merged earlier rows get the same keys (should one stop being folded). */
+export async function removeFromSession(admin: SupabaseClient, account: string, id: unknown, keys: unknown, mergedIds?: unknown): Promise<StudioSession | null> {
+  const clean = cleanTryKeys(keys);
+  if (!clean) throw new SessionRefusal(`Send remove: 1 to ${SESSION_LIMITS.removeAtOnce} try ids.`);
+  if (!isSessionId(id)) return null;
+  const stamp = new Date().toISOString();
+  const extras = Array.isArray(mergedIds) ? mergedIds.filter(isSessionId).map((x) => x.toLowerCase()) : [];
+  const where = { id: id.toLowerCase(), user_id: account, workflow_slug: SESSION_SLUG };
+  const { data: found, error: readError } = await admin.from("workflow_presets").select(COLUMNS).match(where).maybeSingle();
+  if (readError) throw dbError("studio session remove", readError);
+  if (!found) return null;
+  const row = found as Row;
+  const { data, error } = await admin
+    .from("workflow_presets")
+    .update({ values: { ...(row.values ?? {}), out: withOut(readOut(row.values?.out), clean) }, updated_at: stamp })
+    .match(where)
+    .select(COLUMNS);
+  if (error) throw dbError("studio session remove", error);
+  for (const extraId of extras) {
+    const ew = { id: extraId, user_id: account, workflow_slug: SESSION_SLUG };
+    const { data: ef } = await admin.from("workflow_presets").select(COLUMNS).match(ew).maybeSingle();
+    if (!ef) continue;
+    const ev = (ef as Row).values ?? {};
+    await admin.from("workflow_presets").update({ values: { ...ev, out: withOut(readOut(ev.out), clean) }, updated_at: stamp }).match(ew);
+  }
+  const rows = (data ?? []) as Row[];
+  if (rows.length !== 1) return null;
+  const done = view(rows[0]);
+  return extras.length ? { ...done, mergedIds: extras } : done;
 }
 
 /** the grouping only: its tries stay (History, All generations); no Trash, there is nothing in it to restore */

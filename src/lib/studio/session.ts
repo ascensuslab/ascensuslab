@@ -6,6 +6,9 @@
 // also holds the tries made before sessions (no stamp). Kept server-side in workflow_presets (lib/studio/sessions.ts).
 // Pure, plus the one piece of browser state: the open session, set by the Studio page while it is on screen, read
 // where a Studio run is sent (`withSession`) or a browser try is made (`openSession`).
+// SR2 (2026-12-06, Adam): Select › "Remove from session" takes picked tries out of a session — kept as the session's
+// `out` list (tile keys: a run's id, a browser try's id, or one take `<run>#<take>` of a Character swap / Describe run);
+// organisation only, like Clear: the runs and pictures stay in History and All generations.
 
 import type { StudioKind } from "@/lib/studio/play";
 
@@ -22,11 +25,14 @@ export type StudioSession = {
   cleared?: number;
   /** US1: duplicate unrenamed earlier "Session 1" ids folded into this session when viewing unified Studio sessions */
   mergedIds?: string[];
+  /** SR2: the tries taken out of it by hand (tile keys: a try's id, or `<run>#<take>` for one take); absent = none */
+  out?: string[];
 };
-/** what the strip reads: one session's tries (made after `cleared`, when it was cleared) */
-export type SessionFilter = { id: string; earlier: boolean; cleared?: number; mergedIds?: string[] };
+/** what the strip reads: one session's tries (made after `cleared`, when it was cleared; SR2: none of `out`) */
+export type SessionFilter = { id: string; earlier: boolean; cleared?: number; mergedIds?: string[]; out?: string[] };
 
-export const SESSION_LIMITS = { count: 60, name: 40 } as const;
+/** SR2: `out` keeps the last 1000 tries removed by hand; one Remove sends at most 500 */
+export const SESSION_LIMITS = { count: 60, name: 40, out: 1000, removeAtOnce: 500 } as const;
 export const SESSION_WORDS = {
   first: "Session 1",
   named: (n: number) => `Session ${n}`,
@@ -42,6 +48,11 @@ export const SESSION_WORDS = {
   clearAsk: (name: string) => `Clear “${name}”?`,
   clearLine: "Every try leaves this session, failed, cancelled or still running too. They stay in History and All generations.",
   cleared: "Session cleared",
+  /** SR2: Select › Remove from session asks first */
+  removeAsk: (n: number, name: string) => `Remove ${n === 1 ? "1 try" : `${n} tries`} from “${name}”?`,
+  removeLine: "Only the grouping changes. They stay in History and All generations.",
+  removed: "Removed from session",
+  removedLine: "They stay in History and All generations.",
 } as const;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,10 +63,34 @@ export const sessionOfStamp = (studio: unknown): string | null => {
   const s = studio && typeof studio === "object" ? (studio as { session?: unknown }).session : null;
   return isSessionId(s) ? s.toLowerCase() : null;
 };
+/** SR2: whether a try (its id) or one take of it (its tile key, `<run>#<take>`) was taken out of the session by hand. Pure. */
+export const isOut = (f: { out?: readonly string[] } | null | undefined, id: string, key?: string): boolean =>
+  !!f?.out?.length && (f.out.includes(id) || (key !== undefined && f.out.includes(key)));
 /** whether a try belongs in the session shown: its session (none = from before sessions: the first one), made after the
- *  session was last cleared (CL1). Pure. */
-export const inSession = (t: { session?: string | null; at: number }, f: SessionFilter): boolean =>
-  (t.session ? t.session === f.id || !!f.mergedIds?.includes(t.session) : f.earlier) && (f.cleared === undefined || t.at > f.cleared);
+ *  session was last cleared (CL1), not taken out by hand (SR2: when its id is given). Pure. */
+export const inSession = (t: { id?: string; session?: string | null; at: number }, f: SessionFilter): boolean =>
+  (t.session ? t.session === f.id || !!f.mergedIds?.includes(t.session) : f.earlier) && (f.cleared === undefined || t.at > f.cleared) && !(t.id !== undefined && isOut(f, t.id));
+
+const TRY_KEY_RE = /^[A-Za-z0-9:_.#-]{1,100}$/;
+/** SR2: the try keys a Remove sends, as kept — strings of the strip's key shape, deduped, at most `removeAtOnce`; anything
+ *  else (not an array, a bad key, empty, too many) → null (refused). Pure. */
+export function cleanTryKeys(v: unknown): string[] | null {
+  if (!Array.isArray(v) || !v.length || v.length > SESSION_LIMITS.removeAtOnce) return null;
+  if (!v.every((k) => typeof k === "string" && TRY_KEY_RE.test(k))) return null;
+  return [...new Set(v as string[])];
+}
+/** SR2: a session's `out` with more keys added — deduped, the newest last, capped at `SESSION_LIMITS.out` (the oldest go
+ *  first). Pure. */
+export function withOut(was: readonly string[] | undefined, add: readonly string[]): string[] {
+  const keep = (was ?? []).filter((k) => !add.includes(k));
+  return [...new Set([...keep, ...add])].slice(-SESSION_LIMITS.out);
+}
+/** SR2: a stored `out` as read (strings of the key shape only), else undefined. Pure. */
+export const readOut = (v: unknown): string[] | undefined => {
+  if (!Array.isArray(v)) return undefined;
+  const out = v.filter((k): k is string => typeof k === "string" && TRY_KEY_RE.test(k));
+  return out.length ? out.slice(-SESSION_LIMITS.out) : undefined;
+};
 
 /** the next default name: the lowest "Session N" not in use (the owner, 12-02: "the least possible number"). Pure. */
 export function nextSessionName(list: readonly { name: string }[]): string {

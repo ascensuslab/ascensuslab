@@ -5,10 +5,11 @@
 // every Studio run and browser try is stamped with (`setOpenSession`). A write that fails toasts its words.
 // SS1d: every change shows at once and saves behind — + makes the tab here (its id, the lowest free name), a rename or
 // delete of a tab still being saved waits for that save; a save that fails undoes the change on screen and says so.
+// SR2: `removeTries` takes picked tries out of a session the same way (at once, saved behind, put back if the save fails).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/feedback";
-import { SESSION_WORDS, nextSessionName, setOpenSession, type SessionFilter, type StudioScope, type StudioSession } from "@/lib/studio/session";
+import { SESSION_WORDS, nextSessionName, setOpenSession, withOut, type SessionFilter, type StudioScope, type StudioSession } from "@/lib/studio/session";
 import { readKept, writeKept } from "../keep/useKept";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -32,6 +33,8 @@ export type Sessions = {
   clear: (id: string) => void;
   /** the grouping only; the last one stays */
   remove: (id: string) => void;
+  /** SR2: these tries (tile keys: a try's id, or `<run>#<take>`) leave the session; the runs stay in History */
+  removeTries: (id: string, keys: readonly string[]) => void;
 };
 
 export function useSessions(studio: StudioScope, who: string): Sessions {
@@ -114,6 +117,26 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
         failed("Not cleared")(e);
       });
   }, [list]);
+  const removeTries = useCallback((id: string, keys: readonly string[]) => {
+    const before = list?.find((s) => s.id === id);
+    if (!before || !keys.length) return;
+    const ks = [...new Set(keys)];
+    setList((l) => (l ?? []).map((s) => (s.id === id ? { ...s, out: withOut(s.out, ks) } : s)));
+    toast({ kind: "ok", title: SESSION_WORDS.removed, detail: SESSION_WORDS.removedLine });
+    saved(id)
+      .then((on): Promise<unknown> | null => (on ? call<{ session: StudioSession }>("/api/studio/sessions", { method: "PATCH", body: JSON.stringify({ id, remove: ks, ...(before.mergedIds?.length ? { mergedIds: before.mergedIds } : {}) }) }) : null))
+      .catch((e: unknown) => {
+        // put back only these keys (another Remove made since keeps its own)
+        setList((l) =>
+          (l ?? []).map((s) => {
+            if (s.id !== id) return s;
+            const back = (s.out ?? []).filter((k) => !ks.includes(k) || before.out?.includes(k));
+            return { ...s, out: back.length ? back : undefined };
+          }),
+        );
+        failed("Not removed")(e);
+      });
+  }, [list]);
   const remove = useCallback(
     (id: string) => {
       if (!list || list.length < 2) return;
@@ -135,8 +158,8 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
     [list, open?.id, pick],
   );
   const filter = useMemo<SessionFilter | null>(
-    () => (open ? { id: open.id, earlier: open.earlier, cleared: open.cleared, ...(open.mergedIds?.length ? { mergedIds: open.mergedIds } : {}) } : null),
+    () => (open ? { id: open.id, earlier: open.earlier, cleared: open.cleared, ...(open.mergedIds?.length ? { mergedIds: open.mergedIds } : {}), ...(open.out?.length ? { out: open.out } : {}) } : null),
     [open],
   );
-  return { list, open, filter, pick, add, rename, clear, remove };
+  return { list, open, filter, pick, add, rename, clear, remove, removeTries };
 }

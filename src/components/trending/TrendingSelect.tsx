@@ -55,7 +55,7 @@ function useCopyIds(text: string): [boolean, () => void] {
 
 /** the set bar's frame — `{n} selected` (`· {h} hidden`) or the hint, then `Select all {n}`, `Clear` and the page's
 *  own verbs (`children`); while a sheet is open, the line alone. */
-export function SetBarFrame({ n, hidden, allN, none = TR_COPY.selectNone, sheetOpen = false, onSelectAll, onClear, onDone, children }: {
+export function SetBarFrame({ n, hidden, allN, none = TR_COPY.selectNone, sheetOpen = false, onSelectAll, onClear, clearAs, onDone, children }: {
   /** how many are selected */
   n: number;
   hidden: number;
@@ -66,6 +66,8 @@ export function SetBarFrame({ n, hidden, allN, none = TR_COPY.selectNone, sheetO
   sheetOpen?: boolean;
   onSelectAll: () => void;
   onClear: () => void;
+  /** SR2: the Clear button's own words and hover line (the Studio: "Unselect"); absent = Clear as everywhere */
+  clearAs?: { label: string; say: string };
   /** Done (leave the mode) at the bar's right end; absent = none (the Feed draws its own at the row's end) */
   onDone?: () => void;
   children?: ReactNode;
@@ -81,9 +83,9 @@ export function SetBarFrame({ n, hidden, allN, none = TR_COPY.selectNone, sheetO
             <RuleGlyph name="selectAll" size={14} />
             {TR_COPY.selectAll(allN)}
           </button>
-          <button type="button" className="ln" aria-disabled={n === 0} onClick={n ? onClear : undefined} data-clear {...tipAttrs({ name: PANEL_COPY.clear, say: TOOL_HINTS.clear })}>
+          <button type="button" className="ln" aria-disabled={n === 0} onClick={n ? onClear : undefined} data-clear {...tipAttrs(clearAs ? { name: clearAs.label, say: clearAs.say } : { name: PANEL_COPY.clear, say: TOOL_HINTS.clear })}>
             <RuleGlyph name="clear" size={12} sw={2} />
-            {TR_COPY.clear}
+            {clearAs?.label ?? TR_COPY.clear}
           </button>
           {children}
           {onDone && (

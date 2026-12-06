@@ -12,6 +12,8 @@
 // SS1 (2026-12-02): one session's tries — the runs stamped with it (the first session: + the ones from before sessions);
 // a try sent on this visit belongs to the session open when it was sent; nothing is read until the sessions are.
 // CL1 (2026-12-04): a cleared session reads only the runs made after its clear, whatever their state.
+// SR2 (2026-12-06): a try taken out of the session by hand (its `out`) is left out here, at once (no new read); one take
+// of a Character swap run taken out is left out where the strip makes its tiles (StudioPlay).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -19,7 +21,7 @@ import { originalOfStamp } from "@/lib/edit/edit";
 import { readTemplateRef, type StudioTemplateRef } from "@/lib/studio/play";
 import { CHARACTER_SWAP, isCarouselEngine, readSwapStamp } from "@/lib/studio/characterSwap";
 import { toolId, toolOfStamp, type ToolKey } from "@/lib/studio/tools";
-import { inSession, sessionOfStamp, type SessionFilter } from "@/lib/studio/session";
+import { inSession, isOut, sessionOfStamp, type SessionFilter } from "@/lib/studio/session";
 import { missingColumn } from "@/lib/team";
 import { remakeOf } from "@/lib/studio/carouselSteps";
 
@@ -146,7 +148,7 @@ export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "
   const tries = useMemo(() => {
     const seen = new Set<string>();
     const mine = filter ? local.filter((t) => inSession(t, filter)) : local;
-    return [...mine, ...read].filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true))).sort((a, b) => b.at - a.at);
+    return [...mine, ...read].filter((t) => (seen.has(t.id) || isOut(filter, t.id) ? false : (seen.add(t.id), true))).sort((a, b) => b.at - a.at);
   }, [local, read, filter]);
   return { tries, loaded, add, drop, more: !!mineGot?.full, reading, older };
 }
