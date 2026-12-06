@@ -16,6 +16,9 @@
 // no Raw, no Raw › Done, no Pictures; one click picks a folder (her row = her Clean); the tree scrolls inside the
 // popover. The "Change" link and the character list are gone. Pre-picked (and her group first): the character whose Raw
 // the tries' reference pictures sit in (rawOwnerOf, the Library cache — the most matches), else the try's / the Studio's.
+// RD1c (2026-12-06, Adam: the save felt far too slow): Save closes the popover at once and a "Saving to the Library…"
+// toast stands (sticky, keyed) while the call runs — the Studio is never blocked; the answer's toast (Open / Undo) or the
+// error's takes its place.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -27,13 +30,15 @@ import { TreeRow } from "@/components/library/LibraryBody";
 import "@/components/library/library.css";
 import { fetchLibrary, restoreLinkPaths, saveOutputsToLibrary, type WardrobeFolderRow, type WardrobeItem } from "@/lib/wardrobe";
 import { OUTFIT_SAVE_WORDS as W, outfitDestination } from "@/lib/studio/outfitExtraction";
-import { toast } from "@/components/ui/feedback";
+import { dismissToast, toast } from "@/components/ui/feedback";
 import { useSaveTries } from "./SaveTries";
 
 type Her = { id: string; name: string };
 type Lib = { items: WardrobeItem[]; folders: WardrobeFolderRow[] };
 /** the pick: her id and the link path ("clean", "clean/gym girl") */
 type Dest = { id: string; path: string };
+/** each save's "Saving…" toast key */
+let saveSeq = 0;
 
 /** The Save to Library button and its popover. `herId` = the try's character, else the Studio's (null = none); `refs` =
  *  the tries' reference pictures (whose Raw they sit in decides first); `n` = Select's bar (n picked tries), absent = a
@@ -95,9 +100,13 @@ export function SaveToLibraryButton({ urls, herId, characters, n, refs = [] }: {
   const save = async () => {
     if (!her || busy || !urls.length) return;
     setBusy(true);
+    // RD1c: the popover closes at once; "Saving to the Library…" stands until the answer's toast takes its place
+    setOpen(false);
+    const key = `library-save-${++saveSeq}`;
+    toast({ key, kind: "ok", sticky: true, title: W.saving, detail: outfitDestination(her.name, path).replace(/^Library › /, "") });
     try {
       const out = await saveOutputsToLibrary(urls, her.id, path);
-      setOpen(false);
+      dismissToast(key);
       const where = outfitDestination(out.character.name || her.name, out.path).replace(/^Library › /, "");
       const href = `/library?${librarySearch({ folder: characterFolderOf(out.character.id, out.path), kind: null, q: "" })}`;
       const moved = out.rawDone?.moved ?? [];
@@ -114,6 +123,7 @@ export function SaveToLibraryButton({ urls, herId, characters, n, refs = [] }: {
       if (moved.length) toast({ kind: "ok", title: W.done, detail: `${where} · ${W.rawDone(moved.length)}`, action: { label: W.undo, run: () => void undo() } });
       else toast({ kind: "ok", title: W.done, detail: where, action: { label: W.open, run: () => router.push(href) } });
     } catch (e) {
+      dismissToast(key);
       toast({ kind: "err", title: W.failed, detail: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(false);

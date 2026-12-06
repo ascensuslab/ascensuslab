@@ -98,10 +98,10 @@ export function setPictureProbe(fn: Probe | null): void {
 }
 
 /** The first bytes of one of OUR storage files → its facts; not ours → null (never fetched). A fetch that fails throws. */
-export async function probePicture(url: string, fetcher: typeof fetch = fetch): Promise<PictureFacts | null> {
+export async function probePicture(url: string, fetcher: typeof fetch = fetch, bytes: number = PROBE_BYTES): Promise<PictureFacts | null> {
   if (probeOverride) return probeOverride(url);
   if (!isOwnStorageUrl(url)) return null;
-  const res = await fetcher(url, { headers: { Range: `bytes=0-${PROBE_BYTES - 1}` }, signal: AbortSignal.timeout(20_000) });
+  const res = await fetcher(url, { headers: { Range: `bytes=0-${bytes - 1}` }, signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   // a server that ignores Range sends the whole file: read only the head, then stop
   const chunks: Buffer[] = [];
@@ -113,11 +113,11 @@ export async function probePicture(url: string, fetcher: typeof fetch = fetch): 
       if (done) break;
       chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
       seen += value.byteLength;
-      if (seen >= PROBE_BYTES) {
+      if (seen >= bytes) {
         await reader.cancel().catch(() => {});
         break;
       }
     }
   }
-  return sniffPicture(Buffer.concat(chunks, seen).subarray(0, PROBE_BYTES));
+  return sniffPicture(Buffer.concat(chunks, seen).subarray(0, bytes));
 }

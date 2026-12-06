@@ -4,7 +4,9 @@ import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { actorOf } from "@/lib/team";
 import { copyInR2, headR2 } from "@/lib/r2";
 import { dbSaved } from "@/lib/saved/store";
-import { WARDROBE_COLS, findWardrobeItemByUrl, nextWardrobeSort, referencePictureSize, toWardrobeItem, wardrobeDbError } from "@/lib/wardrobeServer";
+import { WARDROBE_COLS, nextWardrobeSort, referencePictureSize, toWardrobeItem, wardrobeDbError } from "@/lib/wardrobeServer";
+import { probePicture } from "@/lib/picturePreflight";
+import type { WardrobeItem } from "@/lib/wardrobe";
 import { LinksNotSetUp, PathsNotSetUp, linksOf, readAccountCharacter, writeCharacterLinks } from "@/lib/wardrobeLinks";
 import { FROM_OUTPUTS_FOLDER, fileOutputsToLibrary, readFromOutputsBody, type FromOutputsDeps } from "@/lib/wardrobeFromOutputs";
 
@@ -20,11 +22,22 @@ import { FROM_OUTPUTS_FOLDER, fileOutputsToLibrary, readFromOutputsBody, type Fr
 // supabase/<file>.sql first" while the links' table / path column is missing · 500 on a storage or database error.
 // RD1 (2026-12-06): the answer's `rawDone: { moved: [{ id, from }] }` — the extraction's raw photos of hers moved to her
 // Raw's Done folder (the server finds them from the outputs' runs; the logic and its checks: wardrobeFromOutputs.ts).
+// RD1c (2026-12-06, Adam: ≈ 10 s a save): every read at once (the core), the rows already filed in ONE read, the new rows
+// in ONE insert (its sort read started with the reads), the size from the SOURCE's first 64 KB (the whole 2 MB probe only
+// when those do not give it), the generations' stamps read beside the ownership read.
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const chunk = <T,>(xs: readonly T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+/** urls as a Postgres array literal (PostgREST `ov`), as saved/store rowIdsOfUrls writes it */
+const arrayLit = (part: readonly string[]) => `{${part.map((u) => `"${u.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",")}}`;
+/** a picture's size from its first 64 KB (PNG / WebP / most JPEGs), else the whole probe (a JPEG with a large EXIF head) */
+const HEAD_BYTES = 64 * 1024;
+const probeHead = async (url: string) => {
+  const f = await probePicture(url, fetch, HEAD_BYTES).catch(() => null);
+  return f && f.width && f.height ? f : probePicture(url);
+};
 
 export async function POST(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();
@@ -35,9 +48,12 @@ export async function POST(req: NextRequest) {
     const admin = createAdminClient();
     const saved = dbSaved(admin);
     const actor = actorOf(user);
-    // the outputs' generations rows (url → row id), read once for the ownership check and RD1's runs
-    let rowIds: Map<string, string> | null = null;
-    const rowsOf = async (urls: readonly string[]) => (rowIds ??= await saved.rowIdsOfUrls(user.id, urls));
+    // the outputs' generations rows (url → row id), read once (the promise shared) for the ownership check and RD1's runs
+    let rowIds: Promise<Map<string, string>> | null = null;
+    const rowsOf = (urls: readonly string[]) => (rowIds ??= saved.rowIdsOfUrls(user.id, urls));
+    // the folder's next sort, read with the first reads (the insert comes after the copies)
+    let sortRead: Promise<number> | null = null;
+    const sortSoon = () => (sortRead ??= nextWardrobeSort(admin, user.id, "outfit", FROM_OUTPUTS_FOLDER));
     const deps: FromOutputsDeps = {
       character: async (id) => {
         const c = await readAccountCharacter(admin, user.id, id);
@@ -46,26 +62,47 @@ export async function POST(req: NextRequest) {
       ownOutputs: async (urls) => new Set((await rowsOf(urls)).keys()),
       head: headR2,
       copy: copyInR2,
-      findByUrl: (url) => findWardrobeItemByUrl(admin, user.id, url),
-      size: (url) => referencePictureSize(url, { width: null, height: null }),
-      insert: async ({ url, width, height }) => {
-        const sort = await nextWardrobeSort(admin, user.id, "outfit", FROM_OUTPUTS_FOLDER);
+      // the account's rows for these urls, ONE read — each url's oldest row (findWardrobeItemByUrl's choice)
+      findByUrls: async (urls) => {
+        sortSoon().catch(() => {});
+        const out = new Map<string, WardrobeItem>();
+        for (const part of chunk(urls, 50)) {
+          const { data, error } = await admin.from("wardrobe_items").select(WARDROBE_COLS).eq("user_id", user.id).in("url", part).order("created_at", { ascending: true });
+          if (error) throw wardrobeDbError(error);
+          for (const r of (data ?? []) as Obj[]) if (typeof r.url === "string" && !out.has(r.url)) out.set(r.url, toWardrobeItem(r));
+        }
+        return out;
+      },
+      size: (url) => referencePictureSize(url, { width: null, height: null }, probeHead),
+      // the new rows, ONE insert, last in the folder in their order
+      insertMany: async (rows) => {
+        const sort = await sortSoon();
         const { data, error } = await admin
           .from("wardrobe_items")
-          .insert({ user_id: user.id, kind: "outfit", folder: FROM_OUTPUTS_FOLDER, url, name: null, width, height, sort, ...(actor ? { uploaded_by: actor } : {}) })
-          .select(WARDROBE_COLS)
-          .single();
+          .insert(rows.map(({ url, width, height }, i) => ({ user_id: user.id, kind: "outfit", folder: FROM_OUTPUTS_FOLDER, url, name: null, width, height, sort: sort + i, ...(actor ? { uploaded_by: actor } : {}) })))
+          .select(WARDROBE_COLS);
         if (error) throw wardrobeDbError(error);
-        return toWardrobeItem(data);
+        const byUrl = new Map(((data ?? []) as Obj[]).map((r) => [String(r.url), toWardrobeItem(r)]));
+        return rows.map((r) => {
+          const it = byUrl.get(r.url);
+          if (!it) throw new Error("wardrobe_items insert: a row is missing from the answer");
+          return it;
+        });
       },
       link: (itemIds, characterId, path) => writeCharacterLinks(admin, user.id, actor, { itemIds: [...itemIds], characterId, on: true, path }),
       // RD1: each output's row → its run (params.workflow.runId) → the run's Studio stamp, else its parent's (the account's only)
+      // RD1c: the generations read by the outputs' urls BESIDE the ownership read; kept: the rows that read answers
       stampsOf: async (urls) => {
-        const ids = [...new Set((await rowsOf(urls)).values())];
-        if (!ids.length) return [];
-        const { data: gens, error: ge } = await admin.from("generations").select("id, params").eq("user_id", user.id).in("id", ids);
+        const [rows, gensRead] = await Promise.all([
+          rowsOf(urls),
+          Promise.all(chunk(urls, 50).map((part) => admin.from("generations").select("id, params").eq("user_id", user.id).is("archived_at", null).filter("image_urls", "ov", arrayLit(part)))),
+        ]);
+        const ge = gensRead.find((g) => g.error)?.error;
         if (ge) throw new Error(`generations read: ${ge.message}`);
-        const runIds = [...new Set(((gens ?? []) as Obj[]).map((g) => (isObj(g.params) && isObj(g.params.workflow) ? String(g.params.workflow.runId ?? "") : "")).filter((x) => UUID_RE.test(x)))];
+        const ids = new Set(rows.values());
+        const gens = gensRead.flatMap((g) => (g.data ?? []) as Obj[]).filter((g) => ids.has(String(g.id)));
+        if (!gens.length) return [];
+        const runIds = [...new Set(gens.map((g) => (isObj(g.params) && isObj(g.params.workflow) ? String(g.params.workflow.runId ?? "") : "")).filter((x) => UUID_RE.test(x)))];
         const runsOf = async (want: readonly string[]): Promise<Obj[]> => {
           if (!want.length) return [];
           const { data, error } = await admin.from("workflow_runs").select("id, params, parent_run_id").eq("user_id", user.id).in("id", [...want]);

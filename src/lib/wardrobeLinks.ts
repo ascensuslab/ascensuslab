@@ -277,13 +277,16 @@ export async function writeCharacterLinks(
   actorId: string | null,
   w: LinkWrite,
 ): Promise<{ items: WardrobeItemLinks[] } | { notFound: string }> {
-  const character = await readAccountCharacter(admin, accountId, w.characterId);
-  if (!character) return { notFound: CHARACTER_NOT_FOUND };
   const ids = [...new Set(w.itemIds.map((x) => x.toLowerCase()))];
+  // the character and the pictures read at once (RD1c — one round trip, not two); both checked before anything is written
+  const [character, mineRead] = await Promise.all([
+    readAccountCharacter(admin, accountId, w.characterId),
+    Promise.all(chunks(ids, IDS_PER_READ).map((part) => admin.from("wardrobe_items").select("id").eq("user_id", accountId).in("id", part))),
+  ]);
+  if (!character) return { notFound: CHARACTER_NOT_FOUND };
   // every picture must be the account's — any other → nothing written
   const mine = new Set<string>();
-  for (const part of chunks(ids, IDS_PER_READ)) {
-    const { data, error } = await admin.from("wardrobe_items").select("id").eq("user_id", accountId).in("id", part);
+  for (const { data, error } of mineRead) {
     if (error) throw new Error(`wardrobe_items read: ${error.message}`);
     for (const r of (data ?? []) as Obj[]) if (typeof r.id === "string") mine.add(r.id.toLowerCase());
   }

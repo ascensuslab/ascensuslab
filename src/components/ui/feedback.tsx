@@ -17,11 +17,20 @@ export type ToastInput = {
   onDismiss?: () => void;
   /** an ok toast's time on screen (default 6 s) */
   ms?: number;
+  /** RD1c: a name for the toast — a later toast with the same key takes its place; dismissToast(key) takes it away */
+  key?: string;
+  /** RD1c: an ok toast that stays until replaced or dismissed (a "Saving…" while a call runs) */
+  sticky?: boolean;
 };
 type ToastItem = ToastInput & { id: number };
 
 export function toast(t: ToastInput) {
   window.dispatchEvent(new CustomEvent<ToastInput>("rs-toast", { detail: t }));
+}
+
+/** RD1c: take away the toast shown under this key (nothing when there is none) */
+export function dismissToast(key: string) {
+  window.dispatchEvent(new CustomEvent<string>("rs-toast-dismiss", { detail: key }));
 }
 
 const OK_DISMISS_MS = 6000;
@@ -51,14 +60,24 @@ export function ToastHost() {
     const onToast = (e: Event) => {
       const t = (e as CustomEvent<ToastInput>).detail;
       const item: ToastItem = { kind: "err", ...t, id: nextId++ };
-      shown.current = [...shown.current, item];
+      // a keyed toast takes the place of the one shown under its key (that one leaves without its onDismiss)
+      const at = item.key ? shown.current.findIndex((x) => x.key === item.key) : -1;
+      shown.current = at < 0 ? [...shown.current, item] : shown.current.map((x, i) => (i === at ? item : x));
       setItems(shown.current);
-      if (item.kind === "ok") {
+      if (item.kind === "ok" && !item.sticky) {
         setTimeout(() => dismissRef.current(item.id), item.ms ?? OK_DISMISS_MS);
       }
     };
+    const onDismiss = (e: Event) => {
+      const key = (e as CustomEvent<string>).detail;
+      for (const x of shown.current.filter((y) => y.key === key)) dismissRef.current(x.id);
+    };
     window.addEventListener("rs-toast", onToast);
-    return () => window.removeEventListener("rs-toast", onToast);
+    window.addEventListener("rs-toast-dismiss", onDismiss);
+    return () => {
+      window.removeEventListener("rs-toast", onToast);
+      window.removeEventListener("rs-toast-dismiss", onDismiss);
+    };
   }, []);
 
   if (items.length === 0) return null;

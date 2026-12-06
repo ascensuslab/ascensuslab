@@ -34,8 +34,8 @@ import { isOutfitExtraction } from "@/lib/studio/outfitExtraction";
 export const FROM_OUTPUTS_MAX = 50;
 /** the folder the copies are recorded in (the Library's uploads into a character's folder: kind outfit, "outfits") */
 export const FROM_OUTPUTS_FOLDER = LIBRARY_TOP.outfit;
-/** copies at once */
-const PARALLEL = 4;
+/** HEAD pairs / copies at once (RD1c: 4 → 8 — a save is 1–5 pictures, all at once) */
+const PARALLEL = 8;
 
 export const FROM_OUTPUTS_ERR = {
   badBody: `The request needs { urls: [1–${FROM_OUTPUTS_MAX} file URLs], character_id, path? }.`,
@@ -94,12 +94,16 @@ export type FromOutputsDeps = {
   head(key: string): Promise<{ etag: string | null; contentType: string | null } | null>;
   /** a server-side copy inside the bucket (never a move) → the copy's url */
   copy(srcKey: string, dstKey: string, opts: { contentType: string; ifMatch?: string | null }): Promise<{ url: string }>;
-  /** the account's Library row for this url, or null */
-  findByUrl(url: string): Promise<WardrobeItem | null>;
-  /** the picture's size read from the file (null when it gives none) */
+  /** the account's Library row for this url, or null (one read per url — findByUrls, when given, is used instead) */
+  findByUrl?(url: string): Promise<WardrobeItem | null>;
+  /** RD1c: the account's Library rows for these urls in ONE read (url → its oldest row) */
+  findByUrls?(urls: readonly string[]): Promise<ReadonlyMap<string, WardrobeItem>>;
+  /** the picture's size read from the file (null when it gives none) — RD1c: the SOURCE's url (the copy is its bytes) */
   size(url: string): Promise<{ width: number | null; height: number | null }>;
-  /** a new row: kind outfit, folder FROM_OUTPUTS_FOLDER, last there */
-  insert(row: { url: string; width: number | null; height: number | null }): Promise<WardrobeItem>;
+  /** a new row: kind outfit, folder FROM_OUTPUTS_FOLDER, last there (insertMany, when given, is used instead) */
+  insert?(row: { url: string; width: number | null; height: number | null }): Promise<WardrobeItem>;
+  /** RD1c: the new rows in ONE insert, last there in their order → the rows in that order */
+  insertMany?(rows: readonly { url: string; width: number | null; height: number | null }[]): Promise<WardrobeItem[]>;
   /** link the pictures to her at `path` (a link already there moves) → their links, or notFound */
   link(itemIds: readonly string[], characterId: string, path: string): Promise<{ items: WardrobeItemLinks[] } | { notFound: string }>;
   /** RD1: the Studio stamps (params.studio, as stored) of the runs these outputs were made by — one per run found */
@@ -181,58 +185,75 @@ async function pool<T, R>(xs: readonly T[], n: number, fn: (x: T) => Promise<R>)
   return out;
 }
 
-class Refused extends Error {
-  constructor(readonly refusal: Refusal) {
-    super(refusal.error);
-  }
+/** RD1c: a read started early, its failure kept for later (no unhandled rejection while an earlier check refuses) */
+type Settled<T> = Promise<{ v: T } | { e: unknown }>;
+const settle = <T,>(p: Promise<T>): Settled<T> => p.then((v) => ({ v }), (e: unknown) => ({ e }));
+async function take<T>(s: Settled<T>): Promise<T> {
+  const r = await s;
+  if ("e" in r) throw r.e;
+  return r.v;
 }
 
 /** File these outputs into the Library at her `path` (see the header). Every check runs BEFORE anything is written: the
- *  character the account's, every url one of its own generation pictures. → the items, or the refusal. A storage or
- *  database failure throws (the route's 500 / 503). */
+ *  character the account's, every url one of its own generation pictures, every source still on storage. → the items, or
+ *  the refusal. A storage or database failure throws (the route's 500 / 503).
+ *  RD1c (2026-12-06, Adam: the save was ≈ 10 s): the READS run at once — the character, the ownership read, the rows
+ *  already filed, both HEADs of each picture and RD1's raw → Done reads — and only then, the checks passed, the writes:
+ *  the copies with the size reads, ONE insert (insertMany), the link, the Done link. */
 export async function fileOutputsToLibrary(deps: FromOutputsDeps, accountId: string, ownerIds: readonly string[], body: FromOutputsBody): Promise<FromOutputsDone | Refusal> {
-  const character = await deps.character(body.characterId);
-  if (!character) return { error: FROM_OUTPUTS_ERR.character, status: 404 };
-  const pics: { url: string; key: string; ext: string; type: string }[] = [];
+  const charRead = settle(deps.character(body.characterId));
+  const pics: { url: string; key: string; ext: string; type: string; dstKey: string; dstUrl: string }[] = [];
   for (const url of body.urls) {
     const p = ownPictureOf(url, ownerIds);
-    if ("error" in p) return p;
-    pics.push({ url, ...p });
+    if ("error" in p) return (await take(charRead)) ? p : { error: FROM_OUTPUTS_ERR.character, status: 404 };
+    const dstKey = outfitCopyKey(accountId, p.key, p.ext);
+    pics.push({ url, ...p, dstKey, dstUrl: `${storageBase()}/${dstKey}` });
   }
-  const own = await deps.ownOutputs(body.urls);
-  if (body.urls.some((u) => !own.has(u))) return { error: FROM_OUTPUTS_ERR.notYours, status: 404 };
+  // the reads, all at once (nothing is written before the checks below)
+  const ownRead = settle(deps.ownOutputs(body.urls));
+  const dstUrls = [...new Set(pics.map((p) => p.dstUrl))];
+  const hadRead = settle(findAll(deps, dstUrls));
+  const headsRead = settle(pool(pics, PARALLEL, (p) => Promise.all([deps.head(p.dstKey), deps.head(p.key)])));
+  const rawRead = rawDoneCandidates(deps, body.urls);
 
-  let copied = 0;
-  let already = 0;
-  let filed: WardrobeItem[];
-  try {
-    filed = await pool(pics, PARALLEL, async (p) => {
-      const dstKey = outfitCopyKey(accountId, p.key, p.ext);
-      const dstUrl = `${storageBase()}/${dstKey}`;
-      const had = await deps.findByUrl(dstUrl);
-      if (had) {
-        already++;
-        return had;
-      }
-      if (!(await deps.head(dstKey))) {
-        const src = await deps.head(p.key);
-        if (!src) throw new Refused({ error: FROM_OUTPUTS_ERR.gone, status: 404 });
-        await deps.copy(p.key, dstKey, { contentType: p.type, ifMatch: src.etag });
-      }
-      const px = await deps.size(dstUrl);
-      const item = await deps.insert({ url: dstUrl, width: px.width, height: px.height });
-      copied++;
-      return item;
-    });
-  } catch (e) {
-    if (e instanceof Refused) return e.refusal;
-    throw e;
-  }
+  const character = await take(charRead);
+  if (!character) return { error: FROM_OUTPUTS_ERR.character, status: 404 };
+  const own = await take(ownRead);
+  if (body.urls.some((u) => !own.has(u))) return { error: FROM_OUTPUTS_ERR.notYours, status: 404 };
+  const had = await take(hadRead);
+  const heads = await take(headsRead);
+
+  // what each picture needs: its row already (answered again), else a row — after a copy unless the copy is there
+  const firstOf = new Map<string, number>();
+  const plan = pics.map((p, i) => {
+    const first = firstOf.get(p.dstKey);
+    if (first !== undefined) return { p, row: null, dup: first, copy: false, ifMatch: null as string | null };
+    firstOf.set(p.dstKey, i);
+    const row = had.get(p.dstUrl) ?? null;
+    const [dst, src] = heads[i];
+    return { p, row, dup: -1, copy: !row && !dst, ifMatch: src?.etag ?? null, gone: !row && !dst && !src };
+  });
+  if (plan.some((x) => "gone" in x && x.gone)) return { error: FROM_OUTPUTS_ERR.gone, status: 404 };
+
+  // the writes: the copies (the size read from the source beside each — the copy is the same bytes), then ONE insert
+  const fresh = plan.filter((x) => x.dup < 0 && !x.row);
+  const sizes = await pool(fresh, PARALLEL, async (x) => {
+    const [px] = await Promise.all([deps.size(x.p.url), x.copy ? deps.copy(x.p.key, x.p.dstKey, { contentType: x.p.type, ifMatch: x.ifMatch }) : null]);
+    return px;
+  });
+  const inserted = await insertAll(deps, fresh.map((x, i) => ({ url: x.p.dstUrl, width: sizes[i].width, height: sizes[i].height })));
+  const byKey = new Map<string, WardrobeItem>();
+  fresh.forEach((x, i) => byKey.set(x.p.dstKey, inserted[i]));
+  for (const x of plan) if (x.row) byKey.set(x.p.dstKey, x.row);
+  const filed = pics.map((p) => byKey.get(p.dstKey) as WardrobeItem);
+  const copied = fresh.length;
+  const already = pics.length - copied;
+
   const ids = [...new Set(filed.map((it) => it.id))];
   const linked = await deps.link(ids, character.id, body.path);
   if ("notFound" in linked) return { error: linked.notFound, status: 404 };
   const links = new Map(linked.items.map((l) => [l.id.toLowerCase(), l]));
-  const moved = await moveRawsToDone(deps, body.urls, character.id, new Set(ids.map((x) => x.toLowerCase())));
+  const moved = await moveRawsToDone(deps, await rawRead, character.id, new Set(ids.map((x) => x.toLowerCase())));
   return {
     items: filed.map((it) => {
       const l = links.get(it.id.toLowerCase());
@@ -246,16 +267,55 @@ export async function fileOutputsToLibrary(deps: FromOutputsDeps, accountId: str
   };
 }
 
-/** RD1: after the save — the extraction's raw photos of hers → her Raw's Done folder (see the header). Never throws: a
- *  failure moves nothing (one warning). */
-async function moveRawsToDone(deps: FromOutputsDeps, urls: readonly string[], characterId: string, filed: ReadonlySet<string>): Promise<RawDoneMove[]> {
-  if (!deps.stampsOf || !deps.itemsOfUrls || !deps.linksOf) return [];
+/** the account's rows for these urls (url → row): one read (findByUrls), else one read per url (findByUrl) */
+async function findAll(deps: FromOutputsDeps, urls: readonly string[]): Promise<ReadonlyMap<string, WardrobeItem>> {
+  if (deps.findByUrls) return deps.findByUrls(urls);
+  const out = new Map<string, WardrobeItem>();
+  const found = await pool(urls, PARALLEL, (u) => (deps.findByUrl ? deps.findByUrl(u) : Promise.resolve(null)));
+  urls.forEach((u, i) => found[i] && out.set(u, found[i]));
+  return out;
+}
+
+/** the new rows, in order: one insert (insertMany, from the next sort), else one insert each (insert) */
+async function insertAll(deps: FromOutputsDeps, rows: { url: string; width: number | null; height: number | null }[]): Promise<WardrobeItem[]> {
+  if (!rows.length) return [];
+  if (deps.insertMany) return deps.insertMany(rows);
+  if (!deps.insert) throw new Error("from-outputs: no insert");
+  const out: WardrobeItem[] = [];
+  for (const r of rows) out.push(await deps.insert(r));
+  return out;
+}
+
+/** RD1: the raw photos the outputs' extraction tries were made from, with their links as they stand — READ ONLY, started
+ *  with the save's own reads (RD1c). Never throws: a failure → null (one warning, nothing moved). */
+async function rawDoneCandidates(
+  deps: FromOutputsDeps,
+  urls: readonly string[],
+): Promise<{ items: { id: string; url: string }[]; links: ReadonlyMap<string, readonly { character: string; path: string }[]> } | null> {
+  if (!deps.stampsOf || !deps.itemsOfUrls || !deps.linksOf) return null;
   try {
     const refs = extractionRefsOf(await deps.stampsOf(urls));
-    if (!refs.length) return [];
+    if (!refs.length) return null;
     const items = await deps.itemsOfUrls(refs);
-    if (!items.length) return [];
-    const moves = rawDoneMovesOf(items, await deps.linksOf(items.map((it) => it.id)), characterId, filed);
+    if (!items.length) return null;
+    return { items, links: await deps.linksOf(items.map((it) => it.id)) };
+  } catch (e) {
+    console.warn("[from-outputs] raw → done skipped:", e instanceof Error ? e.message : String(e));
+    return null;
+  }
+}
+
+/** RD1: after the save — the extraction's raw photos of hers → her Raw's Done folder (see the header). Never throws: a
+ *  failure moves nothing (one warning). */
+async function moveRawsToDone(
+  deps: FromOutputsDeps,
+  found: Awaited<ReturnType<typeof rawDoneCandidates>>,
+  characterId: string,
+  filed: ReadonlySet<string>,
+): Promise<RawDoneMove[]> {
+  if (!found) return [];
+  try {
+    const moves = rawDoneMovesOf(found.items, found.links, characterId, filed);
     if (!moves.length) return [];
     const done = await deps.link(moves.map((m) => m.id), characterId, RAW_DONE_PATH);
     if ("notFound" in done) return [];

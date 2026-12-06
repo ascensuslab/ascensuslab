@@ -77,6 +77,8 @@ export const OUTFIT_SAVE_WORDS = {
   instead: "Save to folders instead…",
   insteadTip: "Open the usual Saved folder picker instead",
   done: "Saved to the Library",
+  // RD1c: the toast while the save runs (the popover closed at once)
+  saving: "Saving to the Library…",
   open: "Open",
   failed: "Not saved to the Library",
   reading: "Reading the Library…",

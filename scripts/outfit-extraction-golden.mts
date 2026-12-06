@@ -178,6 +178,36 @@ function memory(opts: { ownUrls?: string[]; bucket?: string[]; rows?: Item[]; ch
   check("E the same outputs again → 0 copied, 2 already, no copy, no insert, linked at the new path", !("error" in r2) ? [r2.copied, r2.already, m.log.length - before, m.rows.length, m.links.at(-1)?.path] : r2, [0, 2, 0, 2, "clean"]);
 }
 {
+  // RD1c: the route's batched deps (findByUrls: one read, insertMany: one insert) file the same way
+  const m = memory();
+  const { findByUrl, insert, ...rest } = m.deps;
+  void findByUrl;
+  let inserts = 0;
+  const deps = {
+    ...rest,
+    findByUrls: async (urls: readonly string[]) => new Map(urls.flatMap((u) => m.rows.filter((x) => x.url === u).slice(0, 1).map((x) => [u, x] as const))),
+    insertMany: async (rows: { url: string; width: number | null; height: number | null }[]) => {
+      inserts++;
+      const out = [];
+      for (const r of rows) out.push(await insert(r));
+      return out;
+    },
+  };
+  const r = await FO.fileOutputsToLibrary(deps as never, ME, [ME], { urls: [out1, out2], characterId: HER, path: "clean" });
+  const r2 = await FO.fileOutputsToLibrary(deps as never, ME, [ME], { urls: [out1, out2], characterId: HER, path: "clean" });
+  check("E RD1c batched deps: 2 copied in ONE insert, the rows in order; again → 2 already, no insert", [
+    "error" in r ? r : [r.copied, r.already, r.items.map((it) => it.id)],
+    "error" in r2 ? r2 : [r2.copied, r2.already, r2.items.map((it) => it.id)],
+    inserts,
+  ], [[2, 0, m.rows.map((x) => x.id)], [0, 2, m.rows.map((x) => x.id)], 1]);
+}
+{
+  // RD1c: one source gone among several → 404 before ANY write (every HEAD read first)
+  const m = memory({ bucket: [`generations/${ME}/run-a/output_0.png`] });
+  const r = await FO.fileOutputsToLibrary(m.deps as never, ME, [ME], { urls: [out1, out2], characterId: HER, path: "clean" });
+  check("E RD1c one source gone among two → 404, nothing copied, recorded or linked", [r, m.log, m.links.length], [{ error: FO.FROM_OUTPUTS_ERR.gone, status: 404 }, [], 0]);
+}
+{
   // the copy already in the bucket (a row deleted since) → no second copy, a new row
   const dst = FO.outfitCopyKey(ME, `generations/${ME}/run-a/output_0.png`, "png");
   const m = memory({ bucket: [`generations/${ME}/run-a/output_0.png`, dst] });
