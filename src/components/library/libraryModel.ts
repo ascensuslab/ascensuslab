@@ -226,7 +226,6 @@ export const LIB_COPY = {
   clearFiltersTip: "Show every model's pictures and the unassigned ones",
   outfitCount: (n: number) => (n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`),
   outfitsEmpty: "Nothing here yet.",
-  outfitsLoading: "Reading the outfits…",
   pairsFailed: "The raw ↔ outfit pairs could not be read: Done and the raws that follow may be missing",
   selectTip: "Select this picture to assign it to a model",
   openTip: "Open its details",

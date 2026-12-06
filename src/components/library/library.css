@@ -471,3 +471,12 @@
 .libp-root.phone .libp-aowrap{padding:0 10px 90px}
 .libp-root.phone .libp-aofilt{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 .libp-root.phone .libp-aofilt::-webkit-scrollbar{display:none}
+
+/* RD1n: loading — the site's skeleton sheen (.rs-skel, rs.css §7) in the real boxes: tiles, a tab's count, the tree's
+   character rows, the phone's buttons, the model chips. Never a false "0" or an empty grid before the reads answer. */
+.lib-tile.lib-skel{cursor:default;pointer-events:none}
+.lib-tile.lib-skel .pic{background:var(--rs-media-empty)}
+.lib-skline{position:relative;display:block;width:62%;height:9px;margin-top:3px;border-radius:2px;overflow:hidden}
+.lib-skk{position:relative;display:inline-block;width:14px;height:9px;margin-left:5px;border-radius:2px;overflow:hidden;vertical-align:-1px}
+.lib-frow.lib-skrow{position:relative;overflow:hidden;height:18px;margin:6px 8px;padding:0;width:calc(100% - 64px);cursor:default;pointer-events:none}
+.lib-fbtn.lib-skbtn,.lib-chip.lib-skchip{position:relative;overflow:hidden;width:72px;pointer-events:none}

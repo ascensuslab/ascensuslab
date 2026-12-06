@@ -39,7 +39,7 @@ import {
   type OutfitPair,
   type OutfitStatus,
 } from "@/lib/wardrobeAllOutfits";
-import { Ic, cls, errText, type LibraryData } from "./LibraryBody";
+import { Ic, SkeletonCells, SkeletonCount, cls, errText, type LibraryData } from "./LibraryBody";
 import { LIB_COPY, herFolders, type LibCharacter } from "./libraryModel";
 
 /** a model's small round photo (her initial when she has none) */
@@ -96,6 +96,8 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
   const entries = useMemo(() => allOutfitsOf(items, idx, unlinked), [items, idx, unlinked]);
   const counts = useMemo(() => tabCountsOf(entries, filter), [entries, filter]);
   const shown = useMemo(() => tabEntriesOf(entries, tab, filter), [entries, tab, filter]);
+  // RD1n: the pictures, the pairs (a picture's tab) or the models (a card's names) not read yet → skeletons, never a "0"
+  const loading = !lib.data || !lib.rosterReady || (active && !pairs);
   const selecting = sel.size > 0;
   const selEntries = entries.filter((e) => sel.has(e.item.id));
   const selHasClean = selEntries.some((e) => e.status === "clean");
@@ -198,7 +200,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
           onClick={() => pickTab(t)}
         >
           {LIB_COPY.outfitTabs[t]}
-          <span className="k tnum">{counts[t]}</span>
+          {loading ? <SkeletonCount /> : <span className="k tnum">{counts[t]}</span>}
         </button>
       ))}
     </div>
@@ -216,6 +218,14 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
       >
         {LIB_COPY.clearFilters}
       </button>
+      {/* RD1n: the models not read yet → skeleton chips */}
+      {!lib.rosterReady &&
+        !roster.length &&
+        [0, 1, 2].map((i) => (
+          <span key={i} className="lib-chip lib-skchip" aria-hidden="true" data-skeleton="">
+            <span className="rs-skel" />
+          </span>
+        ))}
       {roster.map((c) => {
         const on = filter.models.has(c.id);
         return (
@@ -313,8 +323,8 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
         {filters}
       </div>
       {pairs?.failed && <div className="lib-empty libp-aowarn">{LIB_COPY.pairsFailed}</div>}
-      <div className="lib-grid">{cards}</div>
-      {lib.data && !shown.length && <div className="lib-empty">{pairs || !active ? LIB_COPY.outfitsEmpty : LIB_COPY.outfitsLoading}</div>}
+      <div className="lib-grid">{loading ? <SkeletonCells /> : cards}</div>
+      {!loading && !shown.length && <div className="lib-empty">{LIB_COPY.outfitsEmpty}</div>}
     </div>
   );
 
@@ -436,7 +446,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
   const heading = (
     <>
       <span className="h">{LIB_COPY.allOutfits}</span>
-      <span className="c tnum">{lib.data ? LIB_COPY.outfitCount(shown.length) : ""}</span>
+      <span className="c tnum">{loading ? "" : LIB_COPY.outfitCount(shown.length)}</span>
       <span className="sp" />
       {!phone && setBar}
     </>

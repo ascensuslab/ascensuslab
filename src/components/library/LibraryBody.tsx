@@ -1028,7 +1028,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       )}
       <div className="lib-grid">
         {noneTile}
-        {tiles}
+        {/* RD1n: the pictures (or her id → her name) not read yet → skeletons, never an empty grid */}
+        {!data || pendingChar ? <SkeletonCells /> : tiles}
         {pending}
         {uploadTile}
       </div>
@@ -1202,8 +1203,15 @@ export function useLibraryBody(o: LibraryBodyOptions) {
             <span className="n">{LIB_COPY.allOutfits}</span>
           </button>
         )}
-        {tree.characters.length > 0 && <span className="lib-tgrp">{LIB_COPY.characters}</span>}
-        {tree.characters.flatMap(charRow)}
+        {(tree.characters.length > 0 || !rosterReady) && <span className="lib-tgrp">{LIB_COPY.characters}</span>}
+        {/* RD1n: the characters not read yet → skeleton rows, never "no Characters" */}
+        {!rosterReady && !tree.characters.length
+          ? [0, 1, 2].map((i) => (
+              <span key={i} className="lib-frow lib-skrow" aria-hidden="true" data-skeleton="">
+                <span className="rs-skel" />
+              </span>
+            ))
+          : tree.characters.flatMap(charRow)}
         <TreeRow f={tree.pictures} on={folder === null} onClick={() => openFolder(null)} />
       </div>
     </nav>
@@ -1214,6 +1222,13 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const folderButtons = (extra?: string) => (
     <nav className={cls("lib-fbtns", extra)} aria-label={LIB_COPY.folders}>
       {page && <FolderButton label={LIB_COPY.allOutfits} icon={Ic.hanger()} count={0} on={isAllOutfitsFolder(folder)} onClick={() => openFolder(ALL_OUTFITS_FOLDER)} />}
+      {!rosterReady &&
+        !tree.characters.length &&
+        [0, 1].map((i) => (
+          <span key={i} className="lib-fbtn lib-skbtn" aria-hidden="true" data-skeleton="">
+            <span className="rs-skel" />
+          </span>
+        ))}
       {tree.characters
         .filter((f) => f.role === "her")
         .map((f) => (
@@ -1472,6 +1487,38 @@ export function TreeRow({ f, on, over = false, drop, onClick, title, tail }: { f
       <span className="n">{f.label}</span>
       {tail}
     </button>
+  );
+}
+
+/** RD1n: the grid while its reads are pending — the site's skeleton sheen (.rs-skel, rs.css §7) in the tile's own box, so the
+ *  grid never reads "empty" before the data has arrived */
+export function SkeletonCells({ n = 14 }: { n?: number }) {
+  return (
+    <>
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className="lib-cell" aria-hidden="true" data-skeleton="">
+          <div className="lib-tile lib-skel">
+            <span className="pic">
+              <span className="rs-skel" />
+            </span>
+            <span className="cap">
+              <span className="lib-skline">
+                <span className="rs-skel" />
+              </span>
+            </span>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** RD1n: a count not read yet — a short sheen in place of the number (never a false "0") */
+export function SkeletonCount() {
+  return (
+    <span className="k lib-skk" aria-hidden="true">
+      <span className="rs-skel" />
+    </span>
   );
 }
 

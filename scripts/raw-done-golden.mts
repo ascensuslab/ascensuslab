@@ -861,7 +861,7 @@ section("K RD1k: Library › All outfits — the status rule, the batch pairs, A
   const tipped = btns.filter((b) => !b.includes("lib-menu-scrim")).length;
   const tips = btns.filter((b) => !b.includes("lib-menu-scrim") && b.includes("...tipAttrs(")).length;
   check("K the wiring: All outfits above Characters (the page only); one pairs read (cached, dropped after an assign); every button with a hover tip; no native select / dialog; links only (no copy)", [
-    body.indexOf("RD1k: Library › All outfits") < body.indexOf("{tree.characters.length > 0 && <span className=\"lib-tgrp\">"),
+    body.indexOf("RD1k: Library › All outfits") < body.indexOf("<span className=\"lib-tgrp\">{LIB_COPY.characters}</span>"),
     /\{page && \(\s*<button/.test(body),
     /fetchOutfitPairs\(\)/.test(ao) && !/fetchRawOfOutfit|fetchExtractedOutfits/.test(ao) && /invalidate\(OUTFIT_PAIRS_KEY\)/.test(ao),
     tipped > 0 && tips === tipped,
