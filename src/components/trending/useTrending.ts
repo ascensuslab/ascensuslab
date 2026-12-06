@@ -331,7 +331,7 @@ export function useTrending(src: FeedSource) {
 }
 
 // ── Followed profiles › All content (TH-AC1): GET /api/trending/profiles/feed ──
-// One list per `qs` (contentFeedSearch: country · network · kind · sort): the first page (48), then 100 a page by its
+// One list per `qs` (contentFeedSearch: country · network · kind · sort · period): the first page (48), then 100 a page by its
 // next_cursor, appended in the server's order (never re-sorted), each item once (`<network>:<handle>:<id>`), the page's
 // `profiles` merged. The last list stays loaded while another view shows (a library opened from a card, and back = the
 // same list, no refetch); a new `qs` reads afresh. 503 = this server has no stored feed: `unavailable`, no retry. No poll.

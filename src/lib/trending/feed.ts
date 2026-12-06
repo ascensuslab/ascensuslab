@@ -1,20 +1,19 @@
 // Trending — "All content" (TH-AC1, 2026-12-06): ONE list of every Reels (or every post) of the followed profiles of a
 // market, in one order, answered page by page (docs/TRENDING.md "All content"). The route is
-// GET /api/trending/profiles/feed; the stored source builds it (stored.ts feed), the mock composes it from its
-// per-profile libraries (composeFeed), the agency source answers "unsupported" (the route's 503).
-//   market   the PROFILE's country (the Followed profiles tab's Region — TrendingProfile.country, upper case); absent /
-//            "all" = every followed profile. network: instagram | tiktok | all.
-//   rows     a profile's own rows (profile_handle + its network) + the collab reels it shares with another followed
-//            profile (store.ts sharedItemIds) — exactly a library's rows. A reel is listed ONCE: under its owner when the
-//            owner is in the selection, else under the first selected profile that shares it.
-//   ↗ / ↘    the multiplier of each reel is its profile's library multiplier (libraryViral.ts, over that profile's
-//            WHOLE history, own + shared) — the same number the per-profile library shows. It rides in
-//            `stats.viral_multiplier` (rounded to 0.1), as on the per-profile routes.
+// GET /api/trending/profiles/feed. TH-AC1b (2026-12-06): the ORDER comes from the CRM — GET /api/v1/profiles/feed
+// (agency.ts agencyFeed; the query mapped by crmFeedSearch) — because ordering the whole store here timed out in
+// production (500 profiles, ~133k Reels: Supabase statement timeout after ~8.8 s). The stored source then reads the
+// page's items from the Lab's store (stored.ts feed: our media, copies, marks), the CRM's item for an id the store
+// doesn't hold yet. The mock composes it from its per-profile libraries (composeFeed, planFeed — below).
+//   market   the PROFILE's country (the Followed profiles tab's Region — the CRM's `team`); absent / "all" = every
+//            followed profile. network: instagram | tiktok | all (the CRM's `platform`).
+//   period   the CRM's posted-date window: 30 | 90 | 365 days; absent = all time.
+//   ↗ / ↘    each reel's multiplier = its profile's library multiplier (over that profile's WHOLE history), in
+//            `stats.viral_multiplier` (rounded to 0.1), as on the per-profile routes — the CRM's own number.
 //   sorts    reels: trending_now | trending | newest | views | likes | oldest · posts: newest | likes | oldest (posts
-//            refuse trending / trending_now: no multiplier). Trending = order.ts orderIds (the multiplier × the
-//            engagement nudge, E = the median of THIS list), newest breaking ties; trending_now (TH-AC2) = that score
-//            worn by the reel's age (libraryViral.trendingNowScore).
-//   cursor   "f1." + base64url [offset, kind, sort] — another kind / sort's cursor reads as the first page.
+//            refuse trending / trending_now: no multiplier). The CRM's names are the same but newest = `latest`.
+//   cursor   "f1." + base64url [offset, kind, sort] — the CRM's `next_offset`; another kind / sort's cursor reads as
+//            the first page.
 // Pure (no I/O): `npm run trending:feed-golden`.
 
 import { libraryMultipliersRaw, roundViral, sampleOfRow, withLibraryViral } from "@/lib/trending/libraryViral";
@@ -34,6 +33,9 @@ export const FEED_SORTS: Readonly<Record<FeedKind, readonly FeedSort[]>> = {
 };
 export const FEED_DEFAULT_SORT: FeedSort = "newest";
 export const FEED_PAGE_SIZE = 48;
+/** the CRM's posted-date windows, in days (absent = all time) */
+export type FeedPeriod = "30" | "90" | "365";
+export const FEED_PERIODS: readonly FeedPeriod[] = ["30", "90", "365"];
 
 export type FeedQuery = {
   /** ISO alpha-2, upper case; absent = every market */
@@ -41,6 +43,8 @@ export type FeedQuery = {
   network: FeedNetwork;
   kind: FeedKind;
   sort: FeedSort;
+  /** posted within the last 30 / 90 / 365 days; absent = all time */
+  period?: FeedPeriod;
   cursor?: string;
   /** 1–100 */
   limit: number;
@@ -66,13 +70,36 @@ export type TrendingFeedAnswer = TrendingFeedPage & { source: TrendingSourceKind
 
 export const profileKey = (network: string, handle: string): string => `${network}:${handle}`;
 
+// ── the CRM's route (TH-AC1b): GET /api/v1/profiles/feed ──
+
+/** the CRM's sort for ours (the same names, but Newest = `latest`) */
+export const crmSortOf = (s: FeedSort): string => (s === "newest" ? "latest" : s);
+/** ours for the CRM's `sorted` (null = not one this kind offers) */
+export function labSortOf(v: unknown, kind: FeedKind): FeedSort | null {
+  const s = typeof v === "string" ? (v.toLowerCase() === "latest" ? "newest" : v.toLowerCase()) : "";
+  return (FEED_SORTS[kind] as readonly string[]).includes(s) ? (s as FeedSort) : null;
+}
+/** the CRM's query for ours: team (the market, `all` = every one), platform, kind, sort, period, offset (our cursor's —
+ *  another kind / sort's cursor = 0), limit */
+export function crmFeedSearch(q: FeedQuery): string {
+  return new URLSearchParams({
+    team: q.country ?? "all",
+    platform: q.network,
+    kind: q.kind,
+    sort: crmSortOf(q.sort),
+    period: q.period ?? "all",
+    offset: String(decodeFeedCursor(q.cursor, q.kind, q.sort) ?? 0),
+    limit: String(q.limit),
+  }).toString();
+}
+
 // ── the query ──
 
 const CURSOR_RE = /^[\x21-\x7e]{1,512}$/;
 const COUNTRY_RE = /^[A-Za-z]{2}$/;
 
 /** The route's query, read and clamped. Absent values take the defaults (every market, every network, reels, newest,
- *  48); a value that is present but not offered is an error (the route's 400). limit: not a number → 48, else
+ *  all time, 48); a value that is present but not offered is an error (the route's 400). limit: not a number → 48, else
  *  clamped to 1–100. A cursor that is not printable ASCII is dropped (the first page). */
 export function feedQueryOf(sp: { get(name: string): string | null }): { query: FeedQuery } | { error: string } {
   const val = (k: string) => (sp.get(k) ?? "").trim();
@@ -85,6 +112,8 @@ export function feedQueryOf(sp: { get(name: string): string | null }): { query: 
   const kind = k as FeedKind;
   const s = val("sort").toLowerCase() || FEED_DEFAULT_SORT;
   if (!(FEED_SORTS[kind] as readonly string[]).includes(s)) return { error: `bad sort "${s.slice(0, 20)}" for ${kind} (${FEED_SORTS[kind].join(", ")})` };
+  const per = val("period").toLowerCase() || "all";
+  if (per !== "all" && !(FEED_PERIODS as readonly string[]).includes(per)) return { error: `bad period "${per.slice(0, 20)}" (30, 90, 365 or all)` };
   const l = val("limit");
   const ln = l === "" ? NaN : Number(l);
   const limit = Number.isFinite(ln) ? Math.min(TRENDING_MAX_LIMIT, Math.max(1, Math.trunc(ln))) : FEED_PAGE_SIZE;
@@ -95,6 +124,7 @@ export function feedQueryOf(sp: { get(name: string): string | null }): { query: 
       network: n as FeedNetwork,
       kind,
       sort: s as FeedSort,
+      ...(per !== "all" ? { period: per as FeedPeriod } : {}),
       ...(CURSOR_RE.test(cursor) ? { cursor } : {}),
       limit,
     },
@@ -106,11 +136,11 @@ export function selectProfiles<P extends { network: string; country: string }>(p
   return profiles.filter((p) => (q.network === "all" || p.network === q.network) && (!q.country || (p.country ?? "").toUpperCase() === q.country));
 }
 
-// ── the order ──
+// ── the order (the mock's: composeFeed — the real sources take the CRM's) ──
 
 /** a selected profile as the plan reads it: its key fields + the ids it shares (store.ts sharedItemIds) */
 export type FeedProfileRef = { handle: string; network: string; shared?: readonly string[] };
-/** what the order reads of a row (stored.ts FEED_COLS: id, agency_created_at, network, profile_handle, stats) */
+/** what the order reads of a row (id, agency_created_at, network, profile_handle, stats) */
 export type FeedRow = OrderRow & { network: string; profile_handle: string | null };
 /** the whole list's order: the ids, whose library each is listed under (its profileKey), the reels' multipliers
  *  (unrounded; null for posts) */
@@ -247,7 +277,15 @@ export async function composeFeed(
     }
   }
   const plan = planFeed(selected, rows, q.kind, q.sort, opts);
-  const { pageIds, next_cursor, total } = pageOfFeed(plan.ids, q);
+  // the period (as the CRM's): posted within the last N days (stats.posted_at, else the day it was added) — the
+  // multipliers stay over each library's whole history
+  const now = opts.now ?? Date.now();
+  const within = (id: string): boolean => {
+    const it = byId.get(id);
+    const t = Date.parse(it?.stats?.posted_at ?? it?.created_at ?? "");
+    return !Number.isFinite(t) || now - t <= Number(q.period) * 86_400_000;
+  };
+  const { pageIds, next_cursor, total } = pageOfFeed(q.period ? plan.ids.filter(within) : plan.ids, q);
   const profiles = new Map(selected.map((p) => [profileKey(p.network, p.handle), feedProfileOf(p)]));
   const page = feedPageOut(pageIds.map((id) => byId.get(id)).filter((i): i is TrendingItem => !!i), plan, profiles);
   return { ...page, next_cursor, total, sorted: q.sort };

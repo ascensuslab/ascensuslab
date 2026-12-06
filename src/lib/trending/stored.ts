@@ -15,6 +15,7 @@
 //               current `models` as profile_models.
 //   profileHighlights   the agency first (asked when a profile is opened — no webhook), written to the table and its
 //               copies queued; the table when the agency fails. Our copy for every story already copied.
+//   feed        All content (TH-AC1b): the CRM's order (GET /api/v1/profiles/feed), the page's items from the table.
 //   setStatus / setModelsDone   write-through: the agency's PATCH first (its answer is the truth), then the row.
 // Every item is re-read from its stored agency row with shape.readItem (the one reader), then: status / models_done from
 // the columns (write-through), and every media URL = OUR copy when files[n] was copied from the URL the item has now,
@@ -29,7 +30,7 @@ import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/server";
 import { R2_PUBLIC } from "@/lib/r2";
-import { agencyConfigured, agencySource } from "@/lib/trending/agency";
+import { agencyConfigured, agencyFeed, agencySource } from "@/lib/trending/agency";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { readItem, readProfile } from "@/lib/trending/shape";
 import { STORE_MIGRATION, askCopies, copyDemand, enqueueCopies, upsertHighlights, type CopyStatus, type StoredFile } from "@/lib/trending/store";
@@ -37,7 +38,7 @@ import { accountTypesFresh, profileTypesOf, storedAccountTypes } from "@/lib/tre
 import { libraryMultipliersRaw, roundViral, sampleOfRow, withLibraryViral } from "@/lib/trending/libraryViral";
 import { decodeOffset, encodeOffset, orderIds, type ListSort, type OrderRow } from "@/lib/trending/order";
 import { sharedItemIds } from "@/lib/trending/store";
-import { feedPageOut, feedProfileOf, pageOfFeed, planFeed, profileKey, selectProfiles, type FeedPlan, type FeedProfile, type FeedQuery, type FeedRow, type TrendingFeedPage } from "@/lib/trending/feed";
+import { profileKey, type FeedItem, type FeedProfile, type FeedQuery, type TrendingFeedPage } from "@/lib/trending/feed";
 import type { TrendingFeed } from "@/lib/trending/source";
 import {
   TRENDING_MAX_LIMIT,
@@ -260,21 +261,6 @@ function keepOrder(key: string, o: Ordered): void {
   orderCache.set(key, o);
 }
 const PROFILE_COLS = "handle, network, country, raw, avatar_url, avatar_key, models, stored_reels, stored_posts";
-/** TH-AC1: what All content's order reads of a row — ORDER_COLS + whose library it is */
-const FEED_COLS = "id, agency_created_at, network, profile_handle, stats:raw->stats";
-/** TH-AC1: All content's whole order, kept like a library's (ORDER_TTL_MS) per country | network | kind | sort, with
- *  the selected profiles (the page's items are read with their library's models, answered with their profile) */
-type FeedOrdered = FeedPlan & { at: number; profiles: Map<string, { row: ProfileRow; out: FeedProfile }> };
-const feedCache = new Map<string, FeedOrdered>();
-const FEED_CACHE_MAX = 50;
-function cachedFeed(key: string): FeedOrdered | null {
-  const o = feedCache.get(key);
-  return o && Date.now() - o.at < ORDER_TTL_MS ? o : null;
-}
-function keepFeed(key: string, o: FeedOrdered): void {
-  if (feedCache.size >= FEED_CACHE_MAX) for (const k of [...feedCache.keys()].slice(0, FEED_CACHE_MAX / 2)) feedCache.delete(k);
-  feedCache.set(key, o);
-}
 const ownUrl = (key: string | null): string | null => (key ? `${R2_PUBLIC()}/${key}` : null);
 
 type HighlightRow = {
@@ -389,66 +375,42 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
     };
   }
 
-  /** TH-AC1 "All content" (feed.ts): every Reels / post of the followed profiles of a market + network, ONE order over
-   *  all of them, then a page at a time (an offset cursor), like a library. Each profile's rows = a library's (its own
-   *  + the collab reels it shares); each reel's multiplier = its library's. Round trips on a first page: 1 (the
-   *  profiles) + ⌈rows ÷ 1 000⌉ per network per 100 handles (in parallel) + ⌈missing shared ids ÷ 100⌉ + 1 (the page's
-   *  rows). A next page within ORDER_TTL_MS: 1 (the page's rows). */
-  async function feed(q: FeedQuery): Promise<TrendingFeedPage> {
-    const key = `f|${q.country ?? "all"}|${q.network}|${q.kind}|${q.sort}`;
-    let f = q.cursor ? cachedFeed(key) : null;
-    if (!f) {
-      let pq = admin.from("trending_profiles").select(PROFILE_COLS).is("removed_at", null);
-      if (q.network !== "all") pq = pq.eq("network", q.network);
-      const { data: prows, error: perr } = await pq.order("position", { ascending: true });
-      if (perr) storeFail(perr, "profiles read");
-      // the profile as the Followed profiles tab reads it (its country = the Region filter's)
-      const all = ((prows ?? []) as ProfileRow[])
-        .map((row) => {
-          const p = readProfile({ ...row.raw, handle: row.handle, network: row.network });
-          return p ? { row, out: feedProfileOf({ ...p, avatar_url: ownUrl(row.avatar_key) ?? p.avatar_url }) } : null;
-        })
-        .filter((x): x is { row: ProfileRow; out: FeedProfile } => x !== null);
-      const chosen = selectProfiles(all.map((x) => ({ ...x, network: x.row.network, country: x.out.country })), q);
-      const type = q.kind === "posts" ? "carousel" : "reel";
-      const live = <Q,>(b: Q) => (b as Filtered<Q>).eq("type", type).is("deleted_at", null).gt("media_count", 0);
-      // the own rows: per network, 100 handles a read (trending_items_library_live_idx), the reads in parallel
-      const byNet = new Map<string, string[]>();
-      for (const c of chosen) byNet.set(c.row.network, [...(byNet.get(c.row.network) ?? []), c.row.handle]);
-      const chunks: { net: string; handles: string[] }[] = [];
-      for (const [net, hs] of byNet) for (let k = 0; k < hs.length; k += 100) chunks.push({ net, handles: hs.slice(k, k + 100) });
-      const own = (
-        await Promise.all(chunks.map((c) => readAllLight(() => live(admin.from("trending_items").select(FEED_COLS)).eq("network", c.net).in("profile_handle", c.handles), "feed read")))
-      ).flat() as FeedRow[];
-      // the collab reels a selected profile shares and no selected profile owns
-      const have = new Set(own.map((r) => r.id));
-      const missing = [...new Set(chosen.flatMap((c) => sharedItemIds(c.row.raw)))].filter((id) => !have.has(id));
-      const shared: FeedRow[] = [];
-      for (let k = 0; k < missing.length; k += 100) {
-        const { data, error } = await live(admin.from("trending_items").select(FEED_COLS)).in("id", missing.slice(k, k + 100));
-        if (error) storeFail(error, "feed shared read");
-        shared.push(...((data ?? []) as FeedRow[]));
-      }
-      const refs = chosen.map((c) => ({ handle: c.row.handle, network: c.row.network, shared: sharedItemIds(c.row.raw) }));
-      f = {
-        ...planFeed(refs, [...own, ...shared], q.kind, q.sort),
-        at: Date.now(),
-        profiles: new Map(chosen.map((c) => [profileKey(c.row.network, c.row.handle), { row: c.row, out: { ...c.out, handle: c.row.handle, network: c.row.network } }])),
-      };
-      keepFeed(key, f);
-    }
-    const { pageIds, next_cursor, total } = pageOfFeed(f.ids, q);
-    const data = await rowsInOrder(pageIds);
+  /** TH-AC1b "All content" (feed.ts): the ORDER and the profiles come from the CRM (agency.ts agencyFeed —
+   *  GET /api/v1/profiles/feed: it orders the whole list itself; ordering it here — every row of up to 500 profiles
+   *  read 1 000 at a time — timed out in production at ~133k Reels). The page's items are then read from the store
+   *  like a library's page (rowsInOrder + itemOut: our media, copies, To do / Done marks; the profile's current models),
+   *  in the CRM's order, each with the CRM's stats (the numbers it ordered by — its multiplier). An id the store doesn't
+   *  hold yet (the mirror's lag), or holds with no readable file, = the CRM's item as read. Round trips a page: 1 CRM
+   *  call, then 2 store reads in parallel (the page's rows; the page's profiles — our avatar copy, their models). */
+  async function feed(q: FeedQuery): Promise<TrendingFeedPage | "unsupported"> {
+    if (!agencyConfigured()) return "unsupported";
+    const crm = await agencyFeed(q);
+    const handles = [...new Set(crm.items.map((i) => i.profile_handle))];
+    const [data, profs] = await Promise.all([rowsInOrder(crm.items.map((i) => i.id)), pageProfiles(handles)]);
     askFor(data);
-    const fo = f;
-    const items = data
-      .map((r) => {
-        const p = fo.profiles.get(fo.owner.get(r.id) ?? "");
-        return p ? itemOut(r, { library: { handle: p.row.handle, models: p.row.models } }) : null;
-      })
-      .filter((i): i is TrendingItem => i !== null);
-    const page = feedPageOut(items, f, new Map([...f.profiles].map(([k, p]) => [k, p.out])));
-    return { ...page, next_cursor, total, sorted: q.sort };
+    const byId = new Map(data.map((r) => [r.id, r]));
+    const items: FeedItem[] = crm.items.map((c) => {
+      const row = byId.get(c.id);
+      const models = profs.get(profileKey(c.profile_network, c.profile_handle))?.models ?? null;
+      const it = row ? itemOut(row, { library: { handle: c.profile_handle, models } }) : null;
+      if (!it || !it.media.length) return c;
+      return { ...it, ...(c.stats ? { stats: c.stats } : {}), profile_handle: c.profile_handle, profile_network: c.profile_network };
+    });
+    const profiles: Record<string, FeedProfile> = {};
+    for (const [k, p] of Object.entries(crm.profiles)) profiles[k] = { ...p, avatar_url: ownUrl(profs.get(k)?.avatar_key ?? null) ?? p.avatar_url };
+    return { ...crm, items, profiles };
+  }
+
+  /** the followed profiles of these handles as the store holds them (our avatar copy, their current models), by
+   *  "<network>:<handle>" — a failed read = none (the CRM's avatar, the row's models) */
+  async function pageProfiles(handles: readonly string[]): Promise<Map<string, Pick<ProfileRow, "avatar_key" | "models">>> {
+    if (!handles.length) return new Map();
+    const { data, error } = await admin.from("trending_profiles").select("handle, network, avatar_key, models").in("handle", [...handles]).is("removed_at", null);
+    if (error) {
+      softFail(error, "All content profiles read");
+      return new Map();
+    }
+    return new Map(((data ?? []) as Pick<ProfileRow, "handle" | "network" | "avatar_key" | "models">[]).map((r) => [profileKey(r.network, r.handle), r]));
   }
 
   /** a profile's highlights from the table (the agency failed) */

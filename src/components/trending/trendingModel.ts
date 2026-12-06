@@ -1029,9 +1029,14 @@ export function contentSearch(f: ContentFilters): string {
   return sp.toString();
 }
 /** the route's query for these filters (GET /api/trending/profiles/feed — the names are the route's own: newest = the
- *  Lab's Newest, oldest = Oldest …); the list's identity (status / character / window filter here, never refetch) */
-export function contentFeedSearch(f: Pick<ContentFilters, "network" | "country" | "kind" | "sort">): string {
-  return new URLSearchParams({ country: f.country ?? "all", network: f.network ?? "all", kind: f.kind, sort: contentSortOf(f.kind, f.sort) }).toString();
+ *  Lab's Newest, oldest = Oldest …); the list's identity (status / character filter here, never refetch). TH-AC1b: the
+ *  window asks the CRM's posted period that holds it — every window but All time = `period=30` (the CRM's narrowest:
+ *  30 / 90 / 365 days), so the pages aren't sparse; Past day / Past week are still cut here (contentRows' inWindow),
+ *  Past month there is a no-op (the CRM's 30 days). */
+export function contentFeedSearch(f: Pick<ContentFilters, "network" | "country" | "kind" | "sort" | "win">): string {
+  const sp = new URLSearchParams({ country: f.country ?? "all", network: f.network ?? "all", kind: f.kind, sort: contentSortOf(f.kind, f.sort) });
+  if (f.win && f.win !== "all") sp.set("period", "30");
+  return sp.toString();
 }
 
 /** the switch's two sides, kept per browser (localStorage) AND in the URL (`view=profiles` ∣ `view=content`) */

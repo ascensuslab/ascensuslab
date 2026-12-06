@@ -1,10 +1,13 @@
 // All content golden (TH-AC1, 2026-12-06 — src/lib/trending/feed.ts): the query read and clamped, the market / network
 // selection (the PROFILE's country), one order across profiles with each reel's own library multiplier, collab reels
-// listed once, the offset cursor, the page's items + profiles, the mock's composition. Offline, pure: no network, no
-// Supabase.                                                            npm run trending:feed-golden   (exit 0 = all passed)
+// listed once, the offset cursor, the page's items + profiles, the mock's composition. TH-AC1b: the CRM's route
+// (/api/v1/profiles/feed) — the query mapped, its page read by the agency source (fake fetch), the stored source's page
+// = the CRM's order + the store's rows (fake Supabase). Offline: no network, no Supabase.
+//                                                                      npm run trending:feed-golden   (exit 0 = all passed)
 import {
   FEED_PAGE_SIZE,
   composeFeed,
+  crmFeedSearch,
   decodeFeedCursor,
   encodeFeedCursor,
   feedPageOut,
@@ -58,6 +61,31 @@ eq("TH-AC2 posts refuse trending_now (no multiplier — as trending)", ["error" 
 eq("limit clamped 1–100, junk → 48", [qOf({ limit: "0" }), qOf({ limit: "500" }), qOf({ limit: "abc" }), qOf({ limit: "12.7" })].map((q) => ("limit" in q ? q.limit : null)), [1, 100, 48, 12]);
 eq("a cursor that is not printable ASCII is dropped", ["cursor" in (qOf({ cursor: "f1.abc" }) as object), "cursor" in (qOf({ cursor: "a b" }) as object)], [true, false]);
 eq("network + kind case-insensitive", qOf({ network: "TikTok", kind: "Posts", sort: "OLDEST" }), { network: "tiktok", kind: "posts", sort: "oldest", limit: 48 });
+eq("TH-AC1b period: 30 / 90 / 365 kept, all = absent, anything else → error", [qOf({ period: "30" }), qOf({ period: "365", sort: "views" }), qOf({ period: "ALL" }), "error" in qOf({ period: "7" }), "error" in qOf({ period: "month" })], [
+  { network: "all", kind: "reels", sort: "newest", period: "30", limit: 48 },
+  { network: "all", kind: "reels", sort: "views", period: "365", limit: 48 },
+  { network: "all", kind: "reels", sort: "newest", limit: 48 },
+  true,
+  true,
+]);
+
+// ── TH-AC1b: the CRM's query (GET /api/v1/profiles/feed) ──
+const crmQ = (o: Record<string, string>) => Object.fromEntries(new URLSearchParams(crmFeedSearch(qOf(o) as FeedQuery)));
+eq("CRM query: Newest = latest, every market = team=all, every network = platform=all, all time = period=all, offset 0", crmQ({}), {
+  team: "all", platform: "all", kind: "reels", sort: "latest", period: "all", offset: "0", limit: "48",
+});
+eq("CRM query: the market, the network, posts, the period, the limit; the other sorts by their own name", [
+  crmQ({ country: "fr", network: "tiktok", kind: "posts", sort: "oldest", period: "90", limit: "100" }),
+  ["trending_now", "trending", "views", "likes", "oldest"].map((s) => crmQ({ sort: s }).sort),
+], [
+  { team: "FR", platform: "tiktok", kind: "posts", sort: "oldest", period: "90", offset: "0", limit: "100" },
+  ["trending_now", "trending", "views", "likes", "oldest"],
+]);
+eq("CRM query: our cursor → its offset; another kind / sort's cursor → 0", [
+  crmQ({ sort: "views", cursor: encodeFeedCursor(96, "reels", "views") }).offset,
+  crmQ({ sort: "likes", cursor: encodeFeedCursor(96, "reels", "views") }).offset,
+  crmQ({ kind: "posts", sort: "likes", cursor: encodeFeedCursor(96, "reels", "likes") }).offset,
+], ["96", "0", "0"]);
 
 // ── the selection ──
 const P = [
@@ -241,6 +269,147 @@ const m3 = await composeFeed(fake, { ...mq, country: "US" }, { now: NOW });
 eq("mock: the market filters by the profile's country", [m3.total, Object.keys(m3.profiles)], [3, ["instagram:bea"]]);
 eq("mock: posts empty", (await composeFeed(fake, { ...mq, kind: "posts" }, { now: NOW })).total, 0);
 
+eq("mock: the period (posted within N days; the multipliers stay the library's)", [(await composeFeed(fake, { ...mq, period: "30", limit: 100 }, { now: NOW })).total, (await composeFeed(fake, { ...mq, period: "365" }, { now: NOW })).total], [3 + 29, 153]);
+
+// ── TH-AC1b: the CRM's page (agency.ts agencyFeed, fake fetch) and the stored source's (stored.ts feed, fake Supabase) ──
+{
+  const { agencySource } = await import("@/lib/trending/agency");
+  const { storedSource } = await import("@/lib/trending/stored");
+  const { R2_PUBLIC } = await import("@/lib/r2");
+  const AG = "https://agency.test";
+  const env0 = { url: process.env.TRENDING_API_URL, key: process.env.TRENDING_API_KEY };
+  const fetch0 = globalThis.fetch;
+  const asked: string[] = [];
+  const rawOf = (id: string, handle: string, network = "instagram", extra: Record<string, unknown> = {}) => ({
+    id, type: "reel", network, country: "US", status: "todo", source: "profile", profile: { handle, network }, author_handle: handle,
+    original_url: `https://www.instagram.com/reel/${id}/`, caption: null, notes: [], tags: [], models: [], models_done: [], added_by: "profile-sync",
+    created_at: at(3), updated_at: at(3), media: [{ kind: "video", url: `${AG}/v/${id}.mp4`, poster_url: null, content_type: "video/mp4" }],
+    stats: { views: 1000, likes: 10, viral_multiplier: 2.5, posted_at: at(3) }, ...extra,
+  });
+  // the CRM's page: a stored reel, a reel the store doesn't hold yet, a link-only reel, a stored reel of a TikTok profile
+  let crm: Record<string, unknown> = {
+    items: [
+      rawOf("r1", "ana", "instagram", { stats: { views: 9000, likes: 90, viral_multiplier: 6.1, posted_at: at(1) } }),
+      rawOf("r2", "bea"),
+      { ...rawOf("r3", "bea"), media: [], unavailable_reason: "link_only" },
+      rawOf("r4", "@ana", "tiktok", { stats: { views: 50, likes: 1, viral_multiplier: null, posted_at: at(5) } }),
+    ],
+    total: 7,
+    next_offset: 4,
+    sorted: "latest",
+    profiles: {
+      "instagram:ana": { handle: "ana", network: "instagram", name: "Ana", avatar_url: "https://cdn.test/ana.jpg", country: "us", models: ["Elena"] },
+      "instagram:bea": { handle: "bea", network: "instagram", name: "Bea", avatar_url: null, country: "US" },
+      "tiktok:ana": { name: "Ana TT", avatar_url: null, country: "US" },
+      "instagram:zed": { handle: "zed", network: "instagram", name: "Zed", avatar_url: null, country: "US" },
+    },
+  };
+  let status = 200;
+  globalThis.fetch = (async (u: string | URL, init?: RequestInit) => {
+    asked.push(`${String(u).replace(AG, "")} ${(init?.headers as Record<string, string>)?.Authorization ?? ""}`);
+    return new Response(JSON.stringify(status === 200 ? crm : { error: "storage down" }), { status, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  process.env.TRENDING_API_URL = AG + "/";
+  process.env.TRENDING_API_KEY = "test-key";
+  try {
+    const q: FeedQuery = { network: "all", kind: "reels", sort: "newest", period: "30", limit: 4 };
+    const a1 = await agencySource().feed(q);
+    if (a1 === "unsupported") throw new Error("agency feed unsupported");
+    eq("CRM page: one call, the mapped query, our key", asked, ["/api/v1/profiles/feed?team=all&platform=all&kind=reels&sort=latest&period=30&offset=0&limit=4 Bearer test-key"]);
+    eq("CRM page: the order kept; the link-only reel dropped; whose library each is (an @ dropped)", a1.items.map((i) => [i.id, i.profile_network, i.profile_handle]), [
+      ["r1", "instagram", "ana"], ["r2", "instagram", "bea"], ["r4", "tiktok", "ana"],
+    ]);
+    eq("CRM page: next_offset → our cursor (it reads back as the CRM's offset); total = the CRM's; sorted latest = newest", [
+      Object.fromEntries(new URLSearchParams(crmFeedSearch({ ...q, cursor: a1.next_cursor! }))).offset, a1.total, a1.sorted,
+    ], ["4", 7, "newest"]);
+    eq("CRM page: the multiplier as the CRM sent it (stats.viral_multiplier)", a1.items.map((i) => i.stats?.viral_multiplier ?? null), [6.1, 2.5, null]);
+    eq("CRM page: this page's profiles only, keyed <network>:<handle> (the key fills a missing handle / network)", [Object.keys(a1.profiles), a1.profiles["tiktok:ana"], a1.profiles["instagram:ana"]], [
+      ["instagram:ana", "instagram:bea", "tiktok:ana"],
+      { handle: "ana", network: "tiktok", name: "Ana TT", avatar_url: null, country: "US" },
+      { handle: "ana", network: "instagram", name: "Ana", avatar_url: "https://cdn.test/ana.jpg", country: "US" },
+    ]);
+    crm = { ...crm, items: [], next_offset: null, total: 0, sorted: "views" };
+    const a2 = await agencySource().feed({ ...q, sort: "views", cursor: a1.next_cursor! });
+    eq("CRM page: the end (next_offset null → no cursor); a cursor of another sort asks offset 0", [a2 !== "unsupported" && a2.next_cursor, asked.at(-1)?.includes("&offset=0&")], [null, true]);
+    status = 503;
+    let err = "";
+    try {
+      await agencySource().feed(q);
+    } catch (e) {
+      err = `${(e as { status?: number }).status} ${(e as Error).message}`;
+    }
+    eq("CRM page: the CRM's storage outage (503) → 502 with its words", err, "502 The agency feed's All content failed (HTTP 503) — “storage down”.");
+    status = 200;
+
+    // the stored source: the CRM's order + the store's rows
+    crm = {
+      items: [rawOf("r1", "ana", "instagram", { stats: { views: 9000, likes: 90, viral_multiplier: 6.1, posted_at: at(1) } }), rawOf("r2", "bea"), { ...rawOf("r3", "bea"), media: [], unavailable_reason: "link_only" }, rawOf("r4", "ana", "tiktok")],
+      total: 4, next_offset: null, sorted: "latest",
+      profiles: { "instagram:ana": { handle: "ana", network: "instagram", name: "Ana", avatar_url: "https://cdn.test/ana.jpg", country: "US" }, "instagram:bea": { handle: "bea", network: "instagram", name: "Bea", avatar_url: null, country: "US" }, "tiktok:ana": { handle: "ana", network: "tiktok", name: "Ana", avatar_url: null, country: "US" } },
+    };
+    const ours = (id: string) => [{ n: 0, key: `trending/instagram/${id}/0.mp4`, url: `${R2_PUBLIC()}/trending/instagram/${id}/0.mp4`, poster_url: null, bytes: 1, content_type: "video/mp4", src: `${AG}/v/${id}.mp4` }];
+    const row = (id: string, handle: string, network: string, extra: Record<string, unknown> = {}) => ({
+      id, raw: rawOf(id, handle, network, { stats: { views: 1, likes: 0, viral_multiplier: 1.1, posted_at: at(3) } }), media: [], files: null, status: "todo", models_done: [], source: "profile",
+      profile_handle: handle, profile_models: ["Old"], agency_created_at: at(3), copy_status: "lazy", copy_attempts: 0, ...extra,
+    });
+    const tables: Record<string, Record<string, unknown>[]> = {
+      // r1 copied + marked done by Elena; r2 not in the store yet; r4 stored with no readable file (its raw has no media)
+      trending_items: [row("r1", "ana", "instagram", { files: ours("r1"), status: "done", models_done: ["Elena"], copy_status: "done" }), row("r4", "ana", "tiktok", { raw: { ...rawOf("r4", "ana", "tiktok"), media: [] } }), row("rX", "zed", "instagram")],
+      trending_profiles: [
+        { handle: "ana", network: "instagram", avatar_key: "trending/avatars/ana.jpg", models: ["Elena", "Valentine"], removed_at: null },
+        { handle: "ana", network: "tiktok", avatar_key: null, models: ["Elena"], removed_at: null },
+        { handle: "bea", network: "instagram", avatar_key: null, models: null, removed_at: "2026-12-01T00:00:00Z" },
+      ],
+    };
+    const reads: string[] = [];
+    const admin = {
+      from(t: string) {
+        const fs: ((r: Record<string, unknown>) => boolean)[] = [];
+        const desc: string[] = [t];
+        const b = {
+          select: () => b,
+          in(c: string, v: unknown[]) {
+            fs.push((r) => v.includes(r[c]));
+            desc.push(`${c} in ${v.join(",")}`);
+            return b;
+          },
+          is(c: string, v: null) {
+            fs.push((r) => (r[c] ?? null) === v);
+            return b;
+          },
+          then(ok: (v: { data: unknown[]; error: null }) => unknown) {
+            reads.push(desc.join(" "));
+            return Promise.resolve({ data: (tables[t] ?? []).filter((r) => fs.every((f) => f(r))), error: null }).then(ok);
+          },
+        };
+        return b;
+      },
+    };
+    const copies: string[][] = [];
+    asked.length = 0;
+    const s1 = await storedSource(admin as never, { ask: (ids) => copies.push(ids) }).feed(q);
+    if (s1 === "unsupported") throw new Error("stored feed unsupported");
+    eq("store: 1 CRM call + 2 store reads (the page's rows, the page's profiles)", [asked.length, reads], [1, ["trending_items id in r1,r2,r4", "trending_profiles handle in ana,bea"]]);
+    eq("store: the CRM's order kept (link-only dropped)", s1.items.map((i) => `${i.profile_network}:${i.profile_handle}:${i.id}`), ["instagram:ana:r1", "instagram:bea:r2", "tiktok:ana:r4"]);
+    eq("store: a stored row = the Lab's (our copy, its marks, the profile's current models); the CRM's stats (its multiplier)", [
+      s1.items[0].media[0].url, s1.items[0].status, s1.items[0].models_done, s1.items[0].profile_models, s1.items[0].profile, s1.items[0].stats?.viral_multiplier, s1.items[0].stats?.views,
+    ], [`${R2_PUBLIC()}/trending/instagram/r1/0.mp4`, "done", ["Elena"], ["Elena", "Valentine"], { handle: "ana" }, 6.1, 9000]);
+    eq("store: an id the store doesn't hold yet, or holds with no file = the CRM's item", [s1.items[1].media[0].url, s1.items[2].media[0].url, s1.items[2].profile_handle], [`${AG}/v/r2.mp4`, `${AG}/v/r4.mp4`, "ana"]);
+    eq("store: the copies asked for the rows read (as a library: the lazy one, not the copied one)", copies, [["r4"]]);
+    eq("store: the profiles = the CRM's, our avatar copy when the store has one", [s1.profiles["instagram:ana"].avatar_url, s1.profiles["instagram:bea"], s1.total, s1.sorted, s1.next_cursor], [
+      `${R2_PUBLIC()}/trending/avatars/ana.jpg`, { handle: "bea", network: "instagram", name: "Bea", avatar_url: null, country: "US" }, 4, "newest", null,
+    ]);
+    delete process.env.TRENDING_API_KEY;
+    eq("store: no agency configured → unsupported (the route's 503), nothing asked", [await storedSource(admin as never).feed(q), asked.length], ["unsupported", 1]);
+  } finally {
+    globalThis.fetch = fetch0;
+    if (env0.url === undefined) delete process.env.TRENDING_API_URL;
+    else process.env.TRENDING_API_URL = env0.url;
+    if (env0.key === undefined) delete process.env.TRENDING_API_KEY;
+    else process.env.TRENDING_API_KEY = env0.key;
+  }
+}
+
 // ── the UI's pure side (TH-AC1 — src/components/trending/trendingModel.ts): the switch's URL, the route's query, the
 //    page merge, the chip → library ──
 {
@@ -266,9 +435,10 @@ eq("mock: posts empty", (await composeFeed(fake, { ...mq, kind: "posts" }, { now
   eq("UI Reels → Posts: Trending / Most views fall back to Posts' default (Newest)", [M.contentSortOf("posts", "trending"), M.contentSortOf("posts", "views"), M.contentSortOf("posts", "likes"), M.contentSortOf("reels", undefined), M.contentSortOf("posts", undefined)], ["newest", "newest", "likes", "trending", "newest"]);
   eq("UI the route's query: the names are the route's (Newest = newest), All = all; the route reads it back", [M.contentFeedSearch(c0.content), M.contentFeedSearch(f), qOf(Object.fromEntries(new URLSearchParams(M.contentFeedSearch({ ...f, kind: "reels", sort: "oldest" }))))], [
     "country=all&network=all&kind=reels&sort=trending",
-    "country=US&network=instagram&kind=posts&sort=likes",
-    { country: "US", network: "instagram", kind: "reels", sort: "oldest", limit: 48 },
+    "country=US&network=instagram&kind=posts&sort=likes&period=30",
+    { country: "US", network: "instagram", kind: "reels", sort: "oldest", period: "30", limit: 48 },
   ]);
+  eq("UI TH-AC1b the window asks the CRM's 30 days (Past day / week / month); All time asks none", (["day", "week", "month", "all", undefined] as const).map((w) => new URLSearchParams(M.contentFeedSearch({ ...c0.content, win: w })).get("period")), ["30", "30", "30", null, null]);
   eq("UI every sort each kind offers is the route's", (["reels", "posts"] as const).map((k) => M.CONTENT_SORTS[k].every((s) => "query" in feedQueryOf(sp({ kind: k, sort: s })))), [true, true]);
   eq("UI the switch: stored side (default Profiles); the tab's network + Region carried both ways", [
     M.followedModeOf(null), M.followedModeOf("content"), M.followedModeOf("x"),

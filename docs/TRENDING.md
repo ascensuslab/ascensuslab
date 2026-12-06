@@ -886,44 +886,57 @@ likes · comments bottom-right on the media (Done / Queued under them) and OF1's
 Studio's right side) — `?tile=ofm` stays a preview, `?tile=mix` a no-op alias. OG1's ✦ use badge: on the mix tile the corner
 under the numbers column (the column moves up), on the OFM tile top-right under the icons — never over a number.
 
-## All content — the feed route (TH-AC1, 2026-12-06)
+## All content — the feed route (TH-AC1, 2026-12-06; the CRM's order since TH-AC1b, 2026-12-06)
 Followed profiles › All content: every Reels (or every post) of the followed profiles of a market, ONE list in one order,
-page by page. Server side (`src/lib/trending/feed.ts`, pure; the route `src/app/api/trending/profiles/feed/route.ts`); the UI
-reads it.
+page by page. The ORDER comes from the CRM's `GET /api/v1/profiles/feed`; the page's items from the Lab's store. Pure side
+`src/lib/trending/feed.ts`; the CRM client `agency.ts agencyFeed`; the store's page `stored.ts feed`; the route
+`src/app/api/trending/profiles/feed/route.ts`; the UI reads it.
+- **Why the CRM** (TH-AC1b): TH-AC1 ordered the whole list in the store (every row of up to 100 handles a read,
+  `in(...)` + order + 1 000 at a time, `raw->stats` from each) — in production (500 profiles, ~133k Reels, ~34k posts) it
+  hit Supabase's statement timeout (57014, ~8.8 s) and was reverted. The CRM already orders that list for its own All
+  content (same index / sort / cache, warm ≈ 0.5 s, cold up to ≈ 6.3 s), so the Lab asks it for one page at a time.
 - **`GET /api/trending/profiles/feed`** (session auth, as the per-profile routes) `?country` (2 letters | `all`, default all)
   `&network` (`instagram` | `tiktok` | `all`, default all) `&kind` (`reels` | `posts`, default reels) `&sort` (reels:
   `trending_now` | `trending` | `newest` | `views` | `likes` | `oldest`; posts: `newest` | `likes` | `oldest`; default
-  newest) `&cursor`
-  `&limit` (1–100, default 48; out of range clamped). A value that is present but not offered → 400; the agency source
-  (no store) → 503; the store's failures as the libraries'.
+  newest) `&period` (`30` | `90` | `365` | `all` — posted within, default all) `&cursor` `&limit` (1–100, default 48; out
+  of range clamped). A value that is present but not offered → 400; no agency configured → 503; the CRM's failures as the
+  agency source's (401 / 403 → 502 "refused our key", 503 / other → 502 with its words, > 15 s → 504); `maxDuration` 30 s.
+- **The CRM call** (`crmFeedSearch`): `team` = the country (`all` = every market), `platform` = the network, `kind`, `sort`
+  (Newest = the CRM's `latest`, the others the same name), `period`, `offset` (our cursor's), `limit`. Its items are read
+  by the libraries' reader (`readItems` "library", the kind's type) + `profile_handle` / `profile_network` from its
+  `profile: { handle, network }`; the Reels it has no video for (`media: []`, `unavailable_reason: "link_only"`) are
+  dropped as the libraries do, so `total` (the CRM's) can be slightly above what the pages list. `next_offset` → our
+  cursor `f1.` + base64url `[offset, kind, sort]` (null at the end; another kind / sort's cursor reads as offset 0).
+  `sorted` = the CRM's (`latest` → newest). Multiplier = the CRM's `stats.viral_multiplier` (its library multiplier,
+  1 decimal; null for posts).
 - **Answer** `{ items, next_cursor, total, sorted, profiles, source }`. Each item = the per-profile reels / posts routes' item
   (after `withCopies` + `withSaved`: `copies`, `saved`; `status`, `models_done`, `profile`, `profile_models` for To do / Done
   per character — `reelRowsOf` / `statusOfRow`; a reel's ↗ / ↘ multiplier in `stats.viral_multiplier`) + `profile_handle` +
   `profile_network` (whose library it is listed under). `profiles` = this page's profiles by `"<network>:<handle>"` →
-  `{ handle, network, name, avatar_url, country }` (TrendingProfile's names; `avatar_url` our copy when there is one).
-- **Market** = the profile's `country` (the Followed profiles tab's Region), never the item's. **Rows** = each selected
-  profile's library rows (its own + the collab reels it shares, `sharedItemIds`); a reel is listed once — under its owner
-  when selected, else the first selected profile (in the agency's order) that shares it. **Multiplier** = that profile's
-  library multiplier (LV1, over its whole history) — the number its own library shows. **Trending** = `orderIds` over the
-  whole list (the engagement nudge's E = this list's median, so the order can differ from one library's, never the badge).
-- **Store** (`stored.ts feed`): 1 read of `trending_profiles`, the light columns of `trending_items` by network + type +
-  `profile_handle in (≤ 100 handles)` (`trending_items_library_live_idx`; ⌈rows ÷ 1 000⌉ reads per chunk, chunks in
-  parallel), the shared ids nobody selected owns (⌈n ÷ 100⌉ reads), then the page's full rows (1 read). The order + the
-  selected profiles are kept 30 s per server instance per `country|network|kind|sort`: a next page = 1 read (+ the route's
-  copies / saved). The first page always re-reads. Cursor `f1.` + base64url `[offset, kind, sort]`. No migration.
-- **Mock** composes it from its per-profile libraries (read whole), so local dev shows data. **Agency** answers
-  `"unsupported"` (it would take one call per profile per page).
+  `{ handle, network, name, avatar_url, country }` (the CRM's `/api/v1/profiles` object read by `readProfile`; `avatar_url`
+  our copy when the store has one).
+- **Store** (`stored.ts feed`): the CRM's page, then in parallel the page's rows by id (`rowsInOrder` → `itemOut` as a
+  library's page: our media / copies, the To do / Done marks, the profile's current `models`) and the page's profiles
+  (`trending_profiles`: avatar copy, models) — **1 CRM call + 2 store reads a page**, no cache, no whole-list read. Items
+  keep the CRM's order and the CRM's `stats` (the numbers it ordered by). An id the store doesn't hold yet (the mirror's
+  lag), or holds with no readable file, = the CRM's item as read. The rows read ask for their copies (`askFor`), as a
+  library. **Agency** (no store) answers the CRM's page as it is. **Mock** composes it from its per-profile libraries
+  (`composeFeed` / `planFeed`, read whole; `period` as the CRM's). No migration.
 - **The UI** (`TrendingContent.tsx`, `useAllContent` in `useTrending.ts`, the pure side in `trendingModel.ts`): the tab's
   switch « 👤 Profiles · N » ∣ « 🎞 All content » — a pushed view each (`view=profiles` ∣ `view=content&network&country
   [&kind][&status]&character[&sort][&window]`), the side kept in localStorage `rs.trending.followed` (the Profiles tab
   opens on it); network + Region carried both ways. The grid is a library's (TrendingReels `library`): the server's order
-  stands when `sorted` is the Sort asked, Status / Character / Posted filter the loaded items; read on by itself to 300
+  stands when `sorted` is the Sort asked, Status / Character / Posted filter the loaded items (Posted asks the CRM's
+  `period=30` for every window but All time, so the pages aren't sparse — Past day / Past week are cut here, Past month
+  is a no-op here); read on by itself to 300
   items (48, then 100 a page) and while the filters leave < 48, more on scroll. A card's chip (face · glyph · @handle) →
   that profile's library (`network` named; kind / status / character / Sort / window carried, Oldest → its default),
   « ← All content » back (the list stays loaded, the scroll is put back). 503 → « All content isn't available on this
   server. ». No highlights; Select / Download / Recreate as a library.
 - Golden: `npm run trending:feed-golden` (the query, the selection, the order across profiles with their own multipliers,
-  collab reels, the cursor, the page out, the mock's composition; the UI's URL, sort names, page merge, chip → library).
+  collab reels, the cursor, the page out, the mock's composition; TH-AC1b: the CRM's query, its page read — link-only
+  dropped, `next_offset` ↔ cursor —, the store's page — the CRM's order, store rows first, the CRM's item when missing;
+  the UI's URL, sort names, period, page merge, chip → library).
 
 ## « Trending now » (TH-AC2, 2026-12-06)
 Adam: the CRM's sort (pathlight `1a9361b`, `lib/trends-profiles-browse.ts`), in a library (Reels / Posts) and in All

@@ -62,9 +62,9 @@ export interface TrendingAccountTypesSource {
 }
 
 /** "All content" (TH-AC1, feed.ts): every Reels / post of the followed profiles of a market + network, one order, page
-*  by page. The stored source builds it, the mock composes it from its libraries; the agency source answers
-*  "unsupported" (the route's 503 — it would take one call per profile per page). Beside TrendingSource for the same
-*  reason as the highlights. */
+*  by page. TH-AC1b: the order is the CRM's (GET /api/v1/profiles/feed) — the agency source answers its page, the stored
+*  source its page with the store's rows; the mock composes it from its libraries; "unsupported" = no agency (the
+*  route's 503). Beside TrendingSource for the same reason as the highlights. */
 export interface TrendingAllContentSource {
   feed(q: FeedQuery): Promise<TrendingFeedPage | "unsupported">;
 }

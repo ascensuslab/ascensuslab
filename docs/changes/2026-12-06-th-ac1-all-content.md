@@ -31,3 +31,8 @@ line on top of a library tile), `trending.css`.
 `trending:library-viral-golden` · `trending:ui-golden` 329/330 and `trending:copy-golden` 94/97 as on main.
 
 No migration. Not verified on screen (no dev server / walk in this slice).
+
+**TH-AC1b (2026-12-06)**: in production the store's whole-list read timed out (Supabase 57014 after ~8.8 s: 500 profiles,
+~133k Reels, ~34k posts) and TH-AC1 was reverted; the order (and the profiles) now come from the CRM's
+`GET /api/v1/profiles/feed` (`agency.ts agencyFeed`), the page's items from the Lab's store by id (`stored.ts feed`) —
+1 CRM call + 2 parallel store reads a page; the window asks the CRM's `period=30`.
