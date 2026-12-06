@@ -29,7 +29,7 @@ export default function ExtractedOutfits({ raw, outfits, roster, onClose }: { ra
         item.studio ? (
           <button
             type="button"
-            className="lb-btn"
+            className="lb-btn lb-lib"
             data-open-in-library={item.key}
             title={LIB_COPY.openInLibraryTip}
             {...tipAttrs({ name: LIB_COPY.openInLibrary, say: LIB_COPY.openInLibraryTip })}

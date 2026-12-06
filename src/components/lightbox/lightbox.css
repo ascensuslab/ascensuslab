@@ -323,6 +323,8 @@
 /* LE1 (2026-12-05) Edit: the top strip's button (glyph + word, as Side by side / Raw) and the line after a save — a small
    glass pill over the stage's foot (desktop: above the strip; phone: the media's foot), the Saved line's Open link. */
 .lb-top .lb-edit{width:auto;padding:0 10px;gap:7px;font-size:12.5px;font-weight:600;white-space:nowrap}
+/* RD1e: a page's word button in the `actions` slot (ExtractedOutfits' Open in Library) — sized like Edit, not .lb-btn's 30px square */
+.lb-top .lb-lib{width:auto;padding:0 10px;gap:7px;font-size:12.5px;font-weight:600;white-space:nowrap}
 .lb-edit-done{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);z-index:3;max-width:calc(100% - 48px);
   padding:7px 14px;border-radius:6px;background:var(--m-glass-2);-webkit-backdrop-filter:blur(20px) saturate(1.4);
   backdrop-filter:blur(20px) saturate(1.4);box-shadow:inset 0 0 0 1px var(--m-edge-2),var(--m-shadow);font-size:12.5px;
