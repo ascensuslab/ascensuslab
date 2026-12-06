@@ -41,8 +41,10 @@ const I_VOL = "M4 9.5h4l5-4v13l-5-4H4z M16.5 9a4 4 0 0 1 0 6";
 const I_MUTE = "M4 9.5h4l5-4v13l-5-4H4z M16.5 9.5l5 5 M21.5 9.5l-5 5";
 
 /** a picture of the pair: its own file as before, or (RD1f) its `display` variant over its 200 px thumb blurred — the
- *  thumb the strip and the Details row already loaded — until the variant has drawn */
-function Still({ url, display, className, onShape }: { url: string; display?: string | null; className: string; onShape?: (ar: number) => void }) {
+ *  thumb the strip and the Details row already loaded — until the variant has drawn. RD1h: the variant stays invisible
+ *  until it has fully loaded AND decoded (no top-to-bottom paint over the blur), then fades in (.lb-disp.on, 150 ms) while
+ *  the blur fades out. Also the desktop stage's picture when its item carries `display` (Lightbox.tsx). */
+export function Still({ url, display, className, onShape }: { url: string; display?: string | null; className: string; onShape?: (ar: number) => void }) {
   const [drawn, setDrawn] = useState<string | null>(null);
   const shape = (im: HTMLImageElement) => {
     if (onShape && im.naturalWidth > 0 && im.naturalHeight > 0) onShape(im.naturalWidth / im.naturalHeight);
@@ -51,23 +53,26 @@ function Still({ url, display, className, onShape }: { url: string; display?: st
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={url} alt="" className={className} draggable={false} onLoad={(e) => shape(e.currentTarget)} />;
   }
+  const on = drawn === display;
   return (
     <>
-      {drawn !== display && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={thumbUrl(url, 200)} alt="" aria-hidden="true" className="lb-ph" draggable={false} onError={thumbFallback} />
-      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={thumbUrl(url, 200)} alt="" aria-hidden="true" className={`lb-ph${on ? " off" : ""}`} draggable={false} onError={thumbFallback} />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={display}
         alt=""
-        className={className}
+        className={`${className} lb-disp${on ? " on" : ""}`}
         draggable={false}
+        decoding="async"
         data-display
         onError={thumbFallback}
         onLoad={(e) => {
-          shape(e.currentTarget);
-          setDrawn(display);
+          const im = e.currentTarget;
+          shape(im);
+          // shown only once the whole picture is decoded; a decode refusal (the fallback swap) still shows what loaded
+          const shown = display;
+          (typeof im.decode === "function" ? im.decode() : Promise.resolve()).catch(() => undefined).then(() => setDrawn(shown));
         }}
       />
     </>

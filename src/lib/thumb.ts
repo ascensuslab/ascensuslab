@@ -26,14 +26,54 @@ export function thumbUrl(url: string, width: ThumbWidth): string {
   return `${STORAGE}/cdn-cgi/image/width=${width},quality=${q},format=auto${url.slice(STORAGE.length)}`;
 }
 
-/** RD1f: a lightbox stage's DISPLAY variant — one standard width (2× a ~800 px pane, so one cached transformation per
- *  file), never enlarged (Cloudflare scales down only), AVIF/WebP. Display only: Download and Open original keep `url`.
- *  Non-storage URLs, videos and data: URIs pass through. */
-export const DISPLAY_WIDTH = 1600;
+/** RD1f: a lightbox stage's DISPLAY variant — one standard width, never enlarged (Cloudflare scales down only). Display
+ *  only: Download and Open original keep `url`. Non-storage URLs, videos and data: URIs pass through.
+ *  RD1h: width 1200 (still sharp at 2× in a ~500–700 px pane) and an explicit WebP — format=auto answers AVIF to a browser
+ *  that accepts it, and a cold AVIF encode of a 4.7 MB 1584×2816 PNG took ~21 s; one fixed format also makes the URL the
+ *  same bytes for every client (the browser, the server's warm-up GET), so one cached transformation serves them all. */
+export const DISPLAY_WIDTH = 1200;
 export function displayUrl(url: string): string {
   if (!url.startsWith(STORAGE + "/")) return url;
   if (VIDEO_RE.test(url)) return url;
-  return `${STORAGE}/cdn-cgi/image/width=${DISPLAY_WIDTH},quality=85,format=auto${url.slice(STORAGE.length)}`;
+  return `${STORAGE}/cdn-cgi/image/width=${DISPLAY_WIDTH},quality=85,format=webp${url.slice(STORAGE.length)}`;
+}
+
+/** RD1h (browser): fetch the display variants of `urls` ahead, so a lightbox opened on them draws from the cache. Fire and
+ *  forget; each variant once per page life; a failure stays quiet (the lightbox falls back by itself). */
+const preloaded = new Set<string>();
+export function preloadDisplay(urls: readonly string[]): void {
+  if (typeof window === "undefined") return;
+  for (const u of urls) {
+    const d = displayUrl(u);
+    if (d === u || preloaded.has(d)) continue;
+    preloaded.add(d);
+    const im = new Image();
+    im.decoding = "async";
+    im.src = d;
+  }
+}
+
+/** RD1h (server): the display variants a warm-up asks for at most per call, and how long one may take (a cold transform
+ *  measured ~21 s). */
+export const DISPLAY_WARM_MAX = 12;
+export const DISPLAY_WARM_TIMEOUT_MS = 60_000;
+/** RD1h (server): GET each storage picture's display variant once so Cloudflare transforms and caches it before anyone
+ *  opens it. Never rejects, no retries, at most DISPLAY_WARM_MAX urls; meant to run AFTER the answer (next/server after()),
+ *  never awaited in a response path. Returns how many variants answered 2xx. */
+export async function warmDisplayVariants(urls: readonly string[], get: typeof fetch = fetch): Promise<number> {
+  const want = [...new Set(urls.map(displayUrl).filter((d, i) => d !== urls[i]))].slice(0, DISPLAY_WARM_MAX);
+  const done = await Promise.all(
+    want.map(async (d) => {
+      try {
+        const res = await get(d, { method: "GET", signal: AbortSignal.timeout(DISPLAY_WARM_TIMEOUT_MS) });
+        await res.arrayBuffer().catch(() => null);
+        return res.ok;
+      } catch {
+        return false;
+      }
+    }),
+  );
+  return done.filter(Boolean).length;
 }
 
 /** onError fallback: a failed transform swaps back to the original, once. */

@@ -476,16 +476,65 @@ function xdeps(o: { raw?: { id: string; url: string } | null; uses?: string[]; r
     const S = BRAND.storageUrl;
     const [x] = M.extractedLbItems({ ...(raw as object), url: `${S}/wardrobe/u/outfit/r.jpg` } as never, [{ id: id(95), url: `${S}/wardrobe/u/outfit/studio-h.png`, character: HER, path: "clean" }], roster);
     check(
-      "I RD1f the Lightbox shows display variants (width 1600, format=auto) of the outfit and its raw; url stays the original",
+      "I RD1f/RD1h the Lightbox shows display variants (width 1200, format=webp) of the outfit and its raw; url stays the original",
       [x.url, x.display, x.sources[0]?.url, x.sources[0]?.display, lb[0].display],
       [
         `${S}/wardrobe/u/outfit/studio-h.png`,
-        `${S}/cdn-cgi/image/width=1600,quality=85,format=auto/wardrobe/u/outfit/studio-h.png`,
+        `${S}/cdn-cgi/image/width=1200,quality=85,format=webp/wardrobe/u/outfit/studio-h.png`,
         `${S}/wardrobe/u/outfit/r.jpg`,
-        `${S}/cdn-cgi/image/width=1600,quality=85,format=auto/wardrobe/u/outfit/r.jpg`,
+        `${S}/cdn-cgi/image/width=1200,quality=85,format=webp/wardrobe/u/outfit/r.jpg`,
         "https://s/o2.png",
       ],
     );
+  }
+  {
+    // RD1h: one display URL, the same bytes for the browser and the server's warm-up; warming bounded, quiet, never awaited
+    const { BRAND } = await import("@/lib/brand");
+    const T = await import("@/lib/thumb");
+    const S = BRAND.storageUrl;
+    const u = `${S}/wardrobe/u/outfit/studio-h.png`;
+    const th = src("src/lib/thumb.ts");
+    const lbm = M.extractedLbItems({ ...(raw as object), url: `${S}/wardrobe/u/outfit/r.jpg` } as never, [{ id: id(95), url: u, character: HER, path: "clean" }], roster)[0];
+    check("I RD1h displayUrl: one fixed URL (no Accept-dependent format=auto), the Lightbox's = the server warm-up's; thumb.ts reads BRAND.storageUrl only", [
+      T.displayUrl(u) === lbm.display,
+      T.displayUrl(u).includes("format=auto"),
+      /process\.env|CLOUDFLARE_R2_PUBLIC_URL|typeof window[^\n]*displayUrl/.test(strip(th)),
+      T.displayUrl("https://elsewhere.example/a.png"),
+      T.displayUrl(`${S}/wardrobe/u/outfit/v.mp4`),
+    ], [true, false, false, "https://elsewhere.example/a.png", `${S}/wardrobe/u/outfit/v.mp4`]);
+    const asked: string[] = [];
+    const fake = (async (url: string) => {
+      asked.push(url);
+      if (url.includes("bad")) throw new Error("network down");
+      return new Response("x", { status: url.includes("miss") ? 404 : 200 });
+    }) as unknown as typeof fetch;
+    const many = Array.from({ length: 20 }, (_, i) => `${S}/wardrobe/u/outfit/n${i}.png`);
+    const ok1 = await T.warmDisplayVariants([u, u, `${S}/wardrobe/u/outfit/bad.png`, `${S}/wardrobe/u/outfit/miss.png`, "https://elsewhere.example/a.png"], fake);
+    const first = [...asked];
+    asked.length = 0;
+    await T.warmDisplayVariants(many, fake);
+    check("I RD1h warmDisplayVariants: GETs exactly displayUrl() of each storage picture once (no retry), a failure swallowed, bounded", [
+      first,
+      ok1,
+      asked.length === T.DISPLAY_WARM_MAX,
+      asked.every((a, i) => a === T.displayUrl(many[i])),
+    ], [[T.displayUrl(u), T.displayUrl(`${S}/wardrobe/u/outfit/bad.png`), T.displayUrl(`${S}/wardrobe/u/outfit/miss.png`)], 1, true, true]);
+    const rt = strip(src("src/app/api/wardrobe/from-outputs/route.ts"));
+    check("I RD1h the route warms after the answer (next/server after), never awaited in the response path, with thumb.ts's helper", [
+      /import \{ warmDisplayVariants \} from "@\/lib\/thumb";/.test(rt),
+      /after\(\(\) => warmDisplayVariants\(/.test(rt),
+      /await\s+warmDisplayVariants/.test(rt),
+      rt.indexOf("after(() => warmDisplayVariants(") < rt.indexOf("return NextResponse.json(out);"),
+    ], [true, true, false, true]);
+    const cp = src("src/components/lightbox/ComparePair.tsx");
+    const css = src("src/components/lightbox/lightbox.css");
+    const lp = strip(src("src/components/library/LibraryPage.tsx"));
+    check("I RD1h no partial paint: the variant hidden until loaded + decoded, then faded in; the page preloads the raw's and outfits' variants", [
+      /onLoad=\{[\s\S]*?im\.decode\(\)[\s\S]*?setDrawn\(shown\)/.test(cp),
+      /lb-disp\$\{on \? " on" : ""\}/.test(cp),
+      /img\.lb-disp\{opacity:0\}/.test(css) && /img\.lb-disp\.on\{opacity:1;transition:opacity \.15s/.test(css),
+      /preloadDisplay\(\[aheadUrl, \.\.\.outfits\.map\(\(o\) => o\.url\)\]\)/.test(lp),
+    ], [true, true, true, true]);
   }
   check("I readLibraryUrl reads the href's folder; readOpenParam its id (a UUID only)", [
     M.readLibraryUrl(new URLSearchParams(M.libraryOpenHref(HER, "clean/beach", id(97)).split("?")[1])).folder,

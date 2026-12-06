@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { actorOf } from "@/lib/team";
@@ -6,6 +6,7 @@ import { copyInR2, headR2 } from "@/lib/r2";
 import { dbSaved } from "@/lib/saved/store";
 import { WARDROBE_COLS, nextWardrobeSort, referencePictureSize, toWardrobeItem, wardrobeDbError } from "@/lib/wardrobeServer";
 import { probePicture } from "@/lib/picturePreflight";
+import { warmDisplayVariants } from "@/lib/thumb";
 import type { WardrobeItem } from "@/lib/wardrobe";
 import { LinksNotSetUp, PathsNotSetUp, linksOf, readAccountCharacter, writeCharacterLinks } from "@/lib/wardrobeLinks";
 import { FROM_OUTPUTS_FOLDER, fileOutputsToLibrary, readFromOutputsBody, type FromOutputsDeps } from "@/lib/wardrobeFromOutputs";
@@ -127,6 +128,11 @@ export async function POST(req: NextRequest) {
     };
     const out = await fileOutputsToLibrary(deps, user.id, user.ownerIds, read.ok);
     if ("error" in out) return NextResponse.json({ error: out.error }, { status: out.status });
+    // RD1h: once the answer is sent, Cloudflare is asked for each filed outfit's display variant (the url the "See extracted
+    // outfit" Lightbox shows, thumb.ts displayUrl) so its cold transform happens now, not when Adam opens it; never awaited
+    // here, errors swallowed, bounded, no retries
+    const filedUrls = out.items.map((it) => it.url);
+    after(() => warmDisplayVariants(filedUrls).then(() => undefined, () => undefined));
     return NextResponse.json(out);
   } catch (e) {
     if (e instanceof LinksNotSetUp || e instanceof PathsNotSetUp) return NextResponse.json({ error: e.message }, { status: 503 });

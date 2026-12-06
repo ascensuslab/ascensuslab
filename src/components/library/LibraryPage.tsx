@@ -39,6 +39,7 @@ import { DetailPanel, useLibraryDetail, type DetailMenu } from "./LibraryDetail"
 import { LibPhoneBar, LibPhoneSummary, LibSetBar } from "./LibrarySelect";
 import { LIB_COPY, librarySearch, offersExtracted, pagePathLabels, readLibraryUrl, readOpenParam, type LibraryUrl } from "./libraryModel";
 import ExtractedOutfits from "./ExtractedOutfits";
+import { preloadDisplay } from "@/lib/thumb";
 
 export type LibraryPageProps = {
   /** the data to start from instead of the first read (scripts/library-ui-golden.mts) */
@@ -169,9 +170,17 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   const ahead = openItem && body.charFolder && offersExtracted(openItem, body.charFolder) ? openItem : null;
   const aheadId = ahead?.id ?? null;
   const aheadKey = ahead ? linksKeyOf(ahead) : "";
+  // RD1h: once they answer, the display variants the Lightbox will show (the raw and each outfit, thumb.ts displayUrl) are
+  // fetched too, so "See extracted outfit" opens on cached pictures, not on a cold Cloudflare transform
+  const aheadUrl = ahead?.url ?? null;
   useEffect(() => {
-    if (aheadId) askExtracted(asks.current, aheadId, aheadKey).catch(() => undefined);
-  }, [aheadId, aheadKey]);
+    if (!aheadId) return;
+    askExtracted(asks.current, aheadId, aheadKey)
+      .then((outfits) => {
+        if (outfits.length && aheadUrl) preloadDisplay([aheadUrl, ...outfits.map((o) => o.url)]);
+      })
+      .catch(() => undefined);
+  }, [aheadId, aheadKey, aheadUrl]);
 
   // ── the whole page is a drop zone for files (a drag that carries "Files"; a dragged tile never does) ──
   const [dropping, setDropping] = useState(!!forceDropping);

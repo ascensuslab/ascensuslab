@@ -29,7 +29,7 @@ import { audibleOf, followVolume, toggleVolumeMuted, useAppVolume } from "@/lib/
 import Link from "next/link";
 import VideoStill from "@/components/ui/VideoStill";
 import PhoneLightbox from "@/components/lightbox/PhoneLightbox";
-import ComparePair from "@/components/lightbox/ComparePair";
+import ComparePair, { Still } from "@/components/lightbox/ComparePair";
 import RefSwitch from "@/components/lightbox/RefSwitch";
 import CompareGrid from "@/components/lightbox/CompareGrid";
 import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
@@ -692,8 +692,13 @@ export default function Lightbox({
               ) : (
                 // the original picture (never a thumb — originals are sacred; the raw one when Raw is on; a reference's no-background
                 // copy until Original is asked for); RD1f: an item's `display` variant when it carries one — Download keeps the original)
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={item.key} src={rf ? stage.url : (view.display ?? view.url)} alt="" className="lb-img" draggable={false} onError={view.display && !rf ? thumbFallback : undefined} />
+                // RD1h: a `display` variant is shown only once fully decoded, over its blurred thumb (ComparePair Still)
+                view.display && !rf ? (
+                  <Still key={item.key} url={view.url} display={view.display} className="lb-img" />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img key={item.key} src={rf ? stage.url : view.url} alt="" className="lb-img" draggable={false} />
+                )
               )}
             </div>
           )}
