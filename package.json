@@ -75,6 +75,7 @@
     "trending:mirror": "tsx scripts/trending-mirror.mts",
     "trending:mirror-golden": "tsx scripts/trending-mirror-golden.mts",
     "trending:library-viral-golden": "tsx scripts/trending-library-viral-golden.mts",
+    "trending:feed-golden": "tsx scripts/trending-feed-golden.mts",
     "trending:unhide-kp1": "tsx scripts/trending-unhide-kp1.mts",
     "trending:shared-backfill": "tsx scripts/trending-shared-backfill.mts",
     "trending:library-reread": "tsx scripts/trending-library-reread.mts",
