@@ -312,17 +312,25 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // it is there (swap first, then the Carousel)
   const [wantCarousel, setWantCarousel] = useState<string | null>(null);
   const [handing, setHanding] = useState(false);
+  // RD1q: the Library hand-off applied — its URL's query (the hand-off params) — so a re-run of the effect below (who / vids
+  // change) never applies it twice nor loads a draft saved later over it
+  const libraryHanded = useRef<string | null>(null);
   useEffect(() => {
     const base = loadDraft(who, studio);
     // RD1j: a Library photo handed over (?handoff=library — lib/studio/libraryHandoff.ts): it alone in the bar as a Library
     // pick, her picked, the engine; a named template is applied below once the list is read (the ?template= path)
     const hand = readLibraryHandoff(window.location.search);
     if (hand) {
-      queueMicrotask(() => setDraftState(handedDraft(base, hand, (m) => studioKindOf(m, vids))));
-      if (hand.templateId) queueMicrotask(() => setWantTpl(hand.templateId));
+      const key = window.location.search;
+      if (libraryHanded.current !== key) {
+        libraryHanded.current = key;
+        queueMicrotask(() => setDraftState(handedDraft(base, hand, (m) => studioKindOf(m, vids))));
+        if (hand.templateId) queueMicrotask(() => setWantTpl(hand.templateId));
+      }
       router.replace(BASE);
       return;
     }
+    if (libraryHanded.current) return;
     let kindParam: StudioKind | null = null;
     let open: string | null = null;
     // OS2: ?from=<row or run id> — an output made before this Studio, opened on today's model (lib/studio/fromGeneration.ts)

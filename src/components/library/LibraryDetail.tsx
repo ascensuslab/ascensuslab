@@ -34,6 +34,18 @@ import { ChoiceMenu, Ic, KindMenu, cls, type LibraryBody, type LibraryData } fro
 import { HANDOFF_WORDS } from "@/lib/studio/libraryHandoff";
 import { LIB_COPY, addToRow, doneActionOf, isCleanPhoto, isLinked, kindWord, labelRowsOf, libraryOpenHref, linkPathWords, offersExtracted, tagsLine, untitledFileOf, usedInHref, usedInLine, whereCrumbsOf, type LibCharacter } from "./libraryModel";
 import { tipAttrs } from "@/components/ui/HoverTips";
+import { ModelPhoto } from "./AllOutfits";
+import type { OutfitStatus } from "@/lib/wardrobeAllOutfits";
+
+/** RD1q: the detail opened from Library › All outfits — the picture's status there and the models that hold it */
+export type AllOutfitsContext = { status: OutfitStatus; holders: readonly LibCharacter[] };
+/** RD1q: the words of the detail opened from All outfits (the trash is for every model; the model pick) */
+export const AO_DETAIL_WORDS = {
+  trashAll: "Move to Trash (all models)",
+  trashAllTip: "Moves this picture to the Trash for every model that has it, not just one (Media › Trash restores it)",
+  pickModel: "Pick the model",
+  theModelYouPick: "the model you pick",
+} as const;
 
 /** the ↗ on the pair's outfit (the mockup's: 12 px, stroke 1.5) */
 const GO_OUT = (
@@ -48,7 +60,7 @@ function addedDateOf(iso: string | null | undefined): string {
 }
 
 /** the open menu: Move to · Add to… (the phone only) · the Tags row's kind chip (Tag as) */
-export type DetailMenu = "move" | "add" | "kind" | null;
+export type DetailMenu = "move" | "add" | "kind" | "who" | null;
 
 export type LibraryDetailOptions = {
   /** the Library's data (useLibraryData — the frame reads it first) */
@@ -64,13 +76,34 @@ export type LibraryDetailOptions = {
    *  `busy` = the picture whose outfits are being read (the button waits). Absent = no button (her character page). */
   extracted?: { onSee: (it: WardrobeItem) => void; busy: string | null };
   /** RD1j (the Library page): the Studio hand-offs — `extract` (Raw, Done), `use` (Clean), `seeRaw` (a Clean outfit and the
-   *  raw found for it → the side by side Lightbox); `template` = the extraction template's name for the hover tip (null: not
-   *  read yet, or none). Absent = no buttons (her character page). */
-  studio?: { extract: (it: WardrobeItem, her: LibCharacter) => void; use: (it: WardrobeItem, her: LibCharacter) => void; seeRaw: (it: WardrobeItem, raw: ExtractedOutfit, her: LibCharacter) => void; template: string | null };
+   *  raw found for it → the side by side Lightbox); `template` = the extraction template's name for the hover tip (RD1q: null
+   *  = none found, undefined = still looking); `busy` = the picture on its way to the Studio (its buttons wait). `her` null =
+   *  no character (RD1q: an All outfits picture no model holds). Absent = no buttons (her character page). */
+  studio?: {
+    extract: (it: WardrobeItem, her: LibCharacter | null) => void;
+    use: (it: WardrobeItem, her: LibCharacter | null) => void;
+    seeRaw: (it: WardrobeItem, raw: ExtractedOutfit, her: LibCharacter) => void;
+    template: string | null | undefined;
+    busy: string | null;
+  };
 };
 
 /** RD1m: the layers over the Library page that own an Esc before the detail (the Lightbox, the Library window) */
 const ESC_LAYERS_ABOVE = "[data-lightbox], [data-library-host] > *";
+/** RD1q: any other open top layer — a menu (All outfits' Assign to ▾), a dialog (+ New model, a confirm), a popover marked
+ *  `data-top-layer` — owns its Esc too. Generic by role, not a list of classes. The detail's own menus (inside its body,
+ *  `[data-detail]`) and a frame holding the detail are not "above" it. */
+const TOP_LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"], [data-top-layer], .rs-modal-ov';
+/** an open layer over the detail owns the Esc (true) — the panel waits for the next one */
+export function layerAboveDetail(doc: Pick<Document, "querySelector" | "querySelectorAll"> = document): boolean {
+  if (doc.querySelector(ESC_LAYERS_ABOVE)) return true;
+  for (const el of Array.from(doc.querySelectorAll(TOP_LAYERS))) {
+    if (el.closest("[data-detail]") || el.querySelector("[data-detail]")) continue; // the detail's own, or its frame
+    if (el.closest('[hidden], [aria-hidden="true"], [inert]')) continue; // not shown
+    return true;
+  }
+  return false;
+}
 
 export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, extracted, studio }: LibraryDetailOptions) {
   // ── a picture's detail ──
@@ -127,9 +160,10 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
   };
   /** Esc: the detail's menu, its rename, then the detail; nothing open → not taken. RD1m: a layer over the page (a
    *  Lightbox — See extracted outfit, See raw photo, Compare —, the Library window) owns that Esc: not taken, so only the
-   *  top layer closes and the panel waits for the next Esc */
+   *  top layer closes and the panel waits for the next Esc. RD1q: any open menu / dialog / marked popover over the page too
+   *  (layerAboveDetail) */
   const onEscape = () => {
-    if (document.querySelector(ESC_LAYERS_ABOVE)) return false;
+    if (layerAboveDetail()) return false;
     const d = detail.current;
     if (d.menu) setMenu(null);
     else if (draftRef.current !== null) setRename(null);
@@ -141,7 +175,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
   // ── the detail's body (the panel's and the phone sheet's) ──
   /** `outfits` (RD1i, the Library page): the open Done photo's extracted outfits — undefined while the read runs;
    *  `raws` (RD1j): the open Clean photo's raw(s) it was extracted from — undefined while the read runs */
-  const render = (body: LibraryBody, it: WardrobeItem, outfits?: readonly ExtractedOutfit[], raws?: readonly ExtractedOutfit[]): ReactNode => {
+  const render = (body: LibraryBody, it: WardrobeItem, outfits?: readonly ExtractedOutfit[], raws?: readonly ExtractedOutfit[], ao?: AllOutfitsContext | null): ReactNode => {
     const { busy, charFolder } = body;
 
     function saveRename(x: WardrobeItem) {
@@ -230,7 +264,71 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     const cleanPairing = clean && (raws === undefined || !!rawFound);
     const rawWho = rawFound ? lib.roster.find((c) => c.id === rawFound.character)?.name : undefined;
     const rawWhere = rawFound ? [...(rawWho ? [rawWho] : []), ...linkPathWords(rawFound.path)].join(" › ") : "";
-    const hasMain = !!(isDone && seeing) || !!done?.done || clean;
+    // RD1q: the Studio on its way for this picture → its Studio buttons wait ("Opening…")
+    const going = studio?.busy === it.id;
+    // RD1q: opened from All outfits (no folder of hers) — the same status actions, from its All outfits status; the
+    // character = the one model holding it, a pick among several, none → no character
+    const aoHand = !charFolder && ao && studio ? studio : null;
+    const aoStatus = aoHand ? ao!.status : null;
+    const holders = ao?.holders ?? [];
+    const many = holders.length > 1;
+    const aoWho = many ? AO_DETAIL_WORDS.theModelYouPick : (holders[0]?.name ?? null);
+    const aoExtractTip = HANDOFF_WORDS.extractTip(studio?.template, aoWho);
+    const aoUseTip = HANDOFF_WORDS.inStudioTip(aoWho);
+    const aoSeeing = aoStatus === "done" && extracted ? extracted : null;
+    const aoLooking = aoSeeing?.busy === it.id;
+    const aoGo = (useIt: boolean) => {
+      if (!aoHand) return;
+      if (many) setMenu((m) => (m === "who" ? null : "who"));
+      else (useIt ? aoHand.use : aoHand.extract)(it, holders[0] ?? null);
+    };
+    const whoMenu = (useIt: boolean) =>
+      aoHand && many && menu === "who" ? (
+        <>
+          <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={() => setMenu(null)} />
+          <div className="lib-menu hl-pop libp-amenu libp-dmenu" role="menu" aria-label={AO_DETAIL_WORDS.pickModel}>
+            {holders.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="menuitem"
+                className="row"
+                title={c.name}
+                data-studio-for={c.id}
+                onClick={() => {
+                  setMenu(null);
+                  (useIt ? aoHand.use : aoHand.extract)(it, c);
+                }}
+              >
+                <ModelPhoto c={c} />
+                <span className="n">{c.name}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null;
+    const aoStudioButton = (useIt: boolean, name: string, tip: string, main: boolean) => (
+      <div className="wrap aw">
+        <button
+          type="button"
+          className={cls("lib-act wide", main && "main")}
+          style={lift(going)}
+          disabled={going}
+          aria-busy={going || undefined}
+          aria-haspopup={many ? "menu" : undefined}
+          aria-expanded={many ? menu === "who" : undefined}
+          {...(useIt ? { "data-studio-use": it.id } : { "data-studio-extract": it.id })}
+          title={tip}
+          {...tipAttrs({ name, say: tip })}
+          onClick={() => aoGo(useIt)}
+        >
+          {going ? HANDOFF_WORDS.opening : name}
+          {many && !going && Ic.chev()}
+        </button>
+        {whoMenu(useIt)}
+      </div>
+    );
+    const hasMain = !!(isDone && seeing) || !!done?.done || clean || !!aoStatus;
     const lift = (off: boolean) => ({ opacity: off ? 0.35 : 1 });
     return (
       <div className={cls("libp-dbody", phone && "ph")} data-detail={it.id}>
@@ -480,12 +578,15 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
             <button
               type="button"
               className="lib-act main wide"
+              style={lift(going)}
+              disabled={going}
+              aria-busy={going || undefined}
               data-studio-extract={it.id}
               title={extractTip}
               {...tipAttrs({ name: HANDOFF_WORDS.extract, say: extractTip })}
               onClick={() => hand.extract(it, hand.her)}
             >
-              {HANDOFF_WORDS.extract}
+              {going ? HANDOFF_WORDS.opening : HANDOFF_WORDS.extract}
             </button>
           )}
           {charFolder && done && (
@@ -507,12 +608,15 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
                 <button
                   type="button"
                   className="lib-act wide"
+                  style={lift(going)}
+                  disabled={going}
+                  aria-busy={going || undefined}
                   data-studio-extract={it.id}
                   title={extractTip}
                   {...tipAttrs({ name: HANDOFF_WORDS.extractAgain, say: extractTip })}
                   onClick={() => hand.extract(it, hand.her)}
                 >
-                  {HANDOFF_WORDS.extractAgain}
+                  {going ? HANDOFF_WORDS.opening : HANDOFF_WORDS.extractAgain}
                 </button>
               )}
             </div>
@@ -522,14 +626,37 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
             <button
               type="button"
               className="lib-act main wide"
+              style={lift(going)}
+              disabled={going}
+              aria-busy={going || undefined}
               data-studio-use={it.id}
               title={HANDOFF_WORDS.inStudioTip(who)}
               {...tipAttrs({ name: HANDOFF_WORDS.useInStudio, say: HANDOFF_WORDS.inStudioTip(who) })}
               onClick={() => hand.use(it, hand.her)}
             >
-              {HANDOFF_WORDS.useInStudio}
+              {going ? HANDOFF_WORDS.opening : HANDOFF_WORDS.useInStudio}
             </button>
           )}
+          {/* RD1q: opened from All outfits — the same status actions (Raw → Extract; Clean → Use in Studio; Done → See
+              extracted outfit, Extract again), for the model holding it (several → a pick on the button; none → no one) */}
+          {aoStatus === "raw" && aoStudioButton(false, HANDOFF_WORDS.extract, aoExtractTip, true)}
+          {aoStatus === "clean" && aoStudioButton(true, HANDOFF_WORDS.useInStudio, aoUseTip, true)}
+          {aoStatus === "done" && aoSeeing && (
+            <button
+              type="button"
+              className="lib-act main wide"
+              style={lift(aoLooking)}
+              disabled={aoLooking}
+              aria-busy={aoLooking || undefined}
+              data-see-extracted={it.id}
+              title={LIB_COPY.seeExtractedTip}
+              {...tipAttrs({ name: LIB_COPY.seeExtracted, say: LIB_COPY.seeExtractedTip })}
+              onClick={() => aoSeeing.onSee(it)}
+            >
+              {aoLooking ? LIB_COPY.seeExtractedBusy : LIB_COPY.seeExtracted}
+            </button>
+          )}
+          {aoStatus === "done" && aoStudioButton(false, HANDOFF_WORDS.extractAgain, aoExtractTip, !aoSeeing)}
           {rawFound && hand && (
             <button
               type="button"
@@ -639,6 +766,20 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
                 onClick={() => void body.linkIds([it.id], charFolder, false)}
               >
                 {LIB_COPY.removeFrom(charFolder.name)}
+              </button>
+            ) : ao ? (
+              // RD1q: from All outfits the picture is every model's — the trash says so (the site's confirm still asks)
+              <button
+                type="button"
+                className="lib-act sm danger"
+                style={lift(busy)}
+                disabled={busy}
+                data-remove="all-models"
+                title={AO_DETAIL_WORDS.trashAllTip}
+                {...tipAttrs({ name: AO_DETAIL_WORDS.trashAll, say: AO_DETAIL_WORDS.trashAllTip })}
+                onClick={() => void removeOne(it)}
+              >
+                {AO_DETAIL_WORDS.trashAll}
               </button>
             ) : (
               <button

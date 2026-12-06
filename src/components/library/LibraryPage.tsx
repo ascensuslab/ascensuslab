@@ -34,9 +34,9 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { toast } from "@/components/ui/feedback";
 import { fetchExtractedOutfits, fetchRawOfOutfit, type ExtractedOutfit, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
 import { Ic, cls, errText, useLibraryBody, useLibraryData, type LibraryBodyOptions, type LibraryNav, type LibraryPreload } from "./LibraryBody";
-import { DetailPanel, useLibraryDetail, type DetailMenu } from "./LibraryDetail";
+import { DetailPanel, useLibraryDetail, type AllOutfitsContext, type DetailMenu } from "./LibraryDetail";
 import { LibPhoneBar, LibPhoneSummary, LibSetBar } from "./LibrarySelect";
-import { LIB_COPY, detailTitleOf, doneActionOf, isCleanPhoto, librarySearch, offersExtracted, pagePathLabels, readLibraryUrl, readOpenParam, type LibraryUrl } from "./libraryModel";
+import { LIB_COPY, detailTitleOf, doneActionOf, isCleanPhoto, librarySearch, offersExtracted, pagePathLabels, readLibraryUrl, readOpenParam, type LibCharacter, type LibraryUrl } from "./libraryModel";
 import ExtractedOutfits from "./ExtractedOutfits";
 import { useAllOutfits } from "./AllOutfits";
 import { isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
@@ -124,23 +124,33 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   // RD1g: the read starts when the detail opens on a Done photo (below) and is kept per picture for the page's life — a
   // click then opens the Lightbox at once, or waits for that same read (one request per picture, never two in flight)
   const asks = useRef<ExtractedAsks>(new Map());
+  // RD1q: the picture the panel shows now (set below, once the detail exists) — a read that answers after the panel moved on
+  // opens nothing; the photo being read (synchronously: a second click on it waits for the same read)
+  const shownId = useRef<string | null>(null);
+  const lookingNow = useRef<string | null>(null);
   const seeExtracted = async (raw: WardrobeItem) => {
-    if (looking) return;
+    if (lookingNow.current === raw.id) return;
+    lookingNow.current = raw.id;
     setLooking(raw.id);
     try {
       const outfits = await askExtracted(asks.current, raw.id, linksKeyOf(raw));
+      if (shownId.current !== raw.id) return; // the panel shows another photo now (or closed)
       if (outfits.length) setExtracted({ raw, outfits });
       else toast({ title: LIB_COPY.noExtracted, detail: LIB_COPY.noExtractedDetail });
     } catch (e) {
-      toast({ title: LIB_COPY.extractedFailed, detail: errText(e) });
+      if (shownId.current === raw.id) toast({ title: LIB_COPY.extractedFailed, detail: errText(e) });
     } finally {
-      setLooking(null);
+      if (lookingNow.current === raw.id) {
+        lookingNow.current = null;
+        setLooking(null);
+      }
     }
   };
   // ── RD1j: the Studio hand-offs (lib/studio/libraryHandoff.ts) — the extraction template read once a Raw / Done photo of hers
   // opens (kept for the page's life; a failure is read again on the click), then a click opens the Studio, ready ──
   const tplAsk = useRef<Promise<OutfitTemplate> | null>(null);
-  const [tplName, setTplName] = useState<string | null>(null);
+  // RD1q: the template's name for the hover tip — undefined = still looking (or to read again), null = none found
+  const [tplName, setTplName] = useState<string | null | undefined>(undefined);
   const askTemplate = () => {
     if (!tplAsk.current) {
       const ask = fetchOutfitTemplate();
@@ -151,18 +161,45 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     }
     return tplAsk.current;
   };
-  const toStudio = async (it: WardrobeItem, her: { id: string }, extract: boolean) => {
-    let t: OutfitTemplate = { template: null, model: null };
-    if (extract) {
-      t = await askTemplate().catch(() => t);
-      if (!t.template) toast({ title: HANDOFF_WORDS.noTemplate, detail: HANDOFF_WORDS.noTemplateDetail });
+  // RD1q: one hand-off at a time — a double click (or a click while the template is read) does not open the Studio twice
+  const [going, setGoing] = useState<string | null>(null);
+  const goingNow = useRef(false);
+  const toStudio = async (it: WardrobeItem, her: { id: string } | null, extract: boolean) => {
+    if (goingNow.current) return;
+    goingNow.current = true;
+    setGoing(it.id);
+    try {
+      let t: OutfitTemplate = { template: null, model: null };
+      if (extract) {
+        t = await askTemplate().catch(() => t);
+        if (!t.template) toast({ title: HANDOFF_WORDS.noTemplate, detail: HANDOFF_WORDS.noTemplateDetail });
+      }
+      router.push(libraryStudioHref({ url: it.url, label: libraryLabel(it), characterId: her?.id ?? null, templateId: t.template?.id ?? null, model: t.model }));
+    } finally {
+      // the page is leaving; should it stay (a navigation that did not happen), the buttons come back
+      window.setTimeout(() => {
+        goingNow.current = false;
+        setGoing(null);
+      }, 4000);
     }
-    router.push(libraryStudioHref({ url: it.url, label: libraryLabel(it), characterId: her.id, templateId: t.template?.id ?? null, model: t.model }));
   };
+  // RD1q: the raw is not among the pictures read → the Lightbox from what the server answered (never a dead button)
   const seeRaw = (it: WardrobeItem, raw: ExtractedOutfit, her: { id: string }) => {
-    const rawItem = lib.data?.items.find((x) => x.id === raw.id);
-    const path = it.paths?.[her.id];
-    if (!rawItem || !path) return;
+    const rawItem: WardrobeItem = lib.data?.items.find((x) => x.id === raw.id) ?? {
+      id: raw.id,
+      user_id: it.user_id,
+      kind: "outfit",
+      folder: "",
+      url: raw.url,
+      name: null,
+      width: null,
+      height: null,
+      sort: 0,
+      created_at: it.created_at,
+      characters: [raw.character],
+      paths: { [raw.character]: raw.path },
+    };
+    const path = it.paths?.[her.id] ?? "clean";
     setExtracted({ raw: rawItem, outfits: [{ id: it.id, url: it.url, character: her.id, path }] });
   };
   // ── a picture's detail (LibraryDetail.tsx — the Character page's Library section draws the same) ──
@@ -173,7 +210,10 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     menu: firstMenu,
     uses: givenUses,
     extracted: { onSee: (it) => void seeExtracted(it), busy: looking },
-    studio: { extract: (it, her) => void toStudio(it, her, true), use: (it, her) => void toStudio(it, her, false), seeRaw, template: tplName },
+    studio: { extract: (it, her) => void toStudio(it, her, true), use: (it, her) => void toStudio(it, her, false), seeRaw, template: tplName, busy: going },
+  });
+  useEffect(() => {
+    shownId.current = detail.openId;
   });
   // RD1d: `&open=<id>` (the Lightbox's Open in Library) — that picture's detail opens, the Lightbox closes, the parameter
   // leaves the URL (in render: React's "adjust state when a prop changes" pattern; the URL rewrite in an effect)
@@ -216,6 +256,15 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   useHideTabBar(phone && (selecting || (allView && ao.selecting)));
 
   const openItem = detail.openId ? (items.find((x) => x.id === detail.openId) ?? null) : null;
+  // RD1q: the detail opened from All outfits — the picture's status there and the models holding it (its status actions)
+  const aoEntry = allView && openItem ? (ao.entries.find((e) => e.item.id === openItem.id) ?? null) : null;
+  const aoContext = useMemo<AllOutfitsContext | null>(
+    () =>
+      aoEntry
+        ? { status: aoEntry.status, holders: aoEntry.models.map((m) => lib.roster.find((c) => c.id.toLowerCase() === m.toLowerCase())).filter((c): c is LibCharacter => !!c) }
+        : null,
+    [aoEntry, lib.roster],
+  );
   // RD1g: the detail open on a picture of hers in Raw › Done → its extracted outfits read now (a failure stays quiet here;
   // the click reads again and says it)
   const ahead = openItem && body.charFolder && offersExtracted(openItem, body.charFolder) ? openItem : null;
@@ -243,7 +292,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     };
   }, [aheadId, aheadKey, aheadUrl]);
   // RD1j: the detail open on a photo of hers in Raw or Done → the extraction template read now (the hover tip names it)
-  const extractable = !!(openItem && body.charFolder && doneActionOf(openItem, body.charFolder));
+  const extractable = !!(openItem && body.charFolder && doneActionOf(openItem, body.charFolder)) || aoContext?.status === "raw" || aoContext?.status === "done";
   useEffect(() => {
     if (extractable) void askTemplate()?.catch(() => {});
   }, [extractable]);
@@ -325,7 +374,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   const extractedBox = extracted ? <ExtractedOutfits raw={extracted.raw} outfits={extracted.outfits} roster={lib.roster} onClose={() => setExtracted(null)} /> : null;
 
   // ── the detail's body (the panel's and the phone sheet's): LibraryDetail.tsx ──
-  const detailBody = (it: WardrobeItem) => detail.render(body, it, foundOf(it), rawsOf(it));
+  const detailBody = (it: WardrobeItem) => detail.render(body, it, foundOf(it), rawsOf(it), aoContext);
 
   if (phone) {
     return (

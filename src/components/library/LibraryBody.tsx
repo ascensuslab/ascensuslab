@@ -398,7 +398,11 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const fileRef = useRef<HTMLInputElement>(null);
   const uid = useRef(0);
   // the tiles toggle — the window's Manage, or (select) Select mode = a non-empty selection (the empty set leaves it)
-  const selecting = select ? sel.size > 0 : manage;
+  // RD1q: the page's All outfits has its own selection (AllOutfits.tsx) — one left here from another folder is cleared on the
+  // way in and never active there (no phone bar, no Esc taken for an invisible set)
+  const inAllOutfits = page && isAllOutfitsFolder(folder);
+  if (inAllOutfits && sel.size > 0) setSel(new Set());
+  const selecting = select ? sel.size > 0 && !inAllOutfits : manage;
   const state = useRef({ renaming, menu, newFolder, folderMenu: !!folderMenu, selOn: select && selecting });
   const esc = useRef({ onEscape: o.onEscape, grab: o.grabEsc });
   useEffect(() => {

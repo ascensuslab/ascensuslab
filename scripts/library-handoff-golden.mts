@@ -6,6 +6,10 @@
 //      → the page kept (the ?template= path applies the named one)
 //   B  the wiring: StudioPlay still goes through handedDraft; the detail's Esc is not taken while a Lightbox or the
 //      Library window is over the page (only the top layer closes)
+//   C  RD1q (the audit): the engine kept only when a plain picture engine (custom:* / tool:* → the template's, else the
+//      default); no character (for=none); the extract tip's three states; the hand-off applied once per navigation
+//      (StudioPlay's ref); Esc yields to any open menu / dialog / marked layer (a DOM stub); the body's selection off in
+//      All outfits; the extracted / raw opens race-safe; the All outfits panel's status actions and its trash words
 // Run: npx tsx scripts/library-handoff-golden.mts
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -80,8 +84,9 @@ const det = src("src/components/library/LibraryDetail.tsx");
 check("B StudioPlay hands the page through handedDraft (the clearing rule applies there)", /handedDraft\(base, hand,/.test(sp), true);
 check("B the detail's Esc: a Lightbox or the Library window over the page → not taken (the top layer closes first)", [
   /const ESC_LAYERS_ABOVE = "\[data-lightbox\], \[data-library-host\] > \*";/.test(det),
-  /const onEscape = \(\) => \{\s*if \(document\.querySelector\(ESC_LAYERS_ABOVE\)\) return false;/.test(det),
-], [true, true]);
+  /if \(doc\.querySelector\(ESC_LAYERS_ABOVE\)\) return true;/.test(det),
+  /const onEscape = \(\) => \{\s*if \(layerAboveDetail\(\)\) return false;/.test(det),
+], [true, true, true]);
 check("B every Lightbox the Library opens carries data-lightbox (desktop, phone, retouch)", [
   /role="dialog"[^>]*data-lightbox/.test(src("src/components/lightbox/Lightbox.tsx")),
   /data-lightbox data-phone/.test(src("src/components/lightbox/PhoneLightbox.tsx")),
@@ -89,6 +94,95 @@ check("B every Lightbox the Library opens carries data-lightbox (desktop, phone,
   /import Lightbox from "@\/components\/lightbox\/Lightbox"/.test(src("src/components/library/ExtractedOutfits.tsx")),
   /import Lightbox from "@\/components\/lightbox\/Lightbox"/.test(src("src/components/lightbox/CompareLightbox.tsx")),
 ], [true, true, true, true, true]);
+
+// ── C RD1q: the audit's fixes ──
+{
+  const vid = "alibaba/wan-3.0-prime/reference-to-video";
+  const on = (model: string) => H.handedDraft({ ...P.newDraft(), model }, use!, kindOf).model;
+  const D = P.STUDIO_DEFAULT_MODEL.image;
+  check("C a page on a Studio engine or a tool (no picture bar) → the image default, never kept", [
+    on("custom:character-swap"),
+    on("custom:carousel"),
+    on("custom:describe"),
+    on("custom:character-swap-video"),
+    on("tool:cutout"),
+    on("tool:draw"),
+    on(vid),
+  ], [D, D, D, D, D, D, D]);
+  check("C a plain picture engine on the page → kept", on("google/nano-banana/edit"), "google/nano-banana/edit");
+  check("C the template's engine wins over any page engine", H.handedDraft({ ...P.newDraft(), model: "custom:character-swap" }, extract!, kindOf).model, "google/nano-banana-pro/edit");
+  check("C isPlainImageEngine", [H.isPlainImageEngine("bytedance/seedream-v5.5/edit", kindOf), H.isPlainImageEngine("custom:carousel", kindOf), H.isPlainImageEngine("tool:neon", kindOf), H.isPlainImageEngine(vid, kindOf), H.isPlainImageEngine("", kindOf)], [true, false, false, false, false]);
+  const none = H.readLibraryHandoff(H.libraryStudioHref({ url: PIC, label: "top", characterId: null }).split("?")[1]);
+  check("C no character: for=none → characterId null, the page's character unset", [none?.characterId, none && H.handedDraft({ ...P.newDraft(), characterId: HER }, none, kindOf).characterId], [null, null]);
+  check("C no `for` at all, or a bad one → no hand-off", [H.readLibraryHandoff(`?handoff=library&pic=${encodeURIComponent(PIC)}`), H.readLibraryHandoff(`?handoff=library&pic=${encodeURIComponent(PIC)}&for=nobody`)], [null, null]);
+  const tips = [H.HANDOFF_WORDS.extractTip(undefined, "Valentine"), H.HANDOFF_WORDS.extractTip(null, "Valentine"), H.HANDOFF_WORDS.extractTip("OUTFIT EXTRACT", null)];
+  check("C the extract tip: looking ≠ none found; no character said", [/looking for the extraction template/.test(tips[0]), /no outfit extraction template found/.test(tips[1]), tips[0] !== tips[1], /no character picked/.test(tips[2])], [true, true, true, true]);
+
+  // Esc yields to any open top layer (a DOM stub: the selectors are the ones the detail asks)
+  const { layerAboveDetail } = await import("@/components/library/LibraryDetail");
+  type El = { inside: boolean; holds: boolean; hidden: boolean };
+  const stub = (above: boolean, layers: El[]) => ({
+    querySelector: (q: string) => (above && q.includes("[data-lightbox]") ? ({} as Element) : null),
+    querySelectorAll: () =>
+      layers.map((l) => ({
+        closest: (q: string) => (q === "[data-detail]" ? (l.inside ? {} : null) : l.hidden ? {} : null),
+        querySelector: () => (l.holds ? {} : null),
+      })) as unknown as NodeListOf<Element>,
+  });
+  const L = (o: Partial<El> = {}): El => ({ inside: false, holds: false, hidden: false, ...o });
+  check("C Esc: an open menu / dialog over the page → the panel waits; its own menu, its frame, a hidden one, none → not in the way", [
+    layerAboveDetail(stub(false, [L()]) as unknown as Document),
+    layerAboveDetail(stub(true, []) as unknown as Document),
+    layerAboveDetail(stub(false, [L({ inside: true })]) as unknown as Document),
+    layerAboveDetail(stub(false, [L({ holds: true })]) as unknown as Document),
+    layerAboveDetail(stub(false, [L({ hidden: true })]) as unknown as Document),
+    layerAboveDetail(stub(false, []) as unknown as Document),
+  ], [true, true, false, false, false, false]);
+  check("C Esc: the layers are found by role (menu, dialog, aria-modal, data-top-layer), not by a list of classes", [
+    /const TOP_LAYERS = '\[role="dialog"\], \[role="alertdialog"\], \[role="menu"\]/.test(det),
+    /\[aria-modal="true"\], \[data-top-layer\]/.test(det),
+    /libp-asmenu|ch-dlg-ov/.test(det),
+  ], [true, true, false]);
+
+  // the hand-off applied once per navigation (a ref keyed on its params); a later re-run never loads a saved draft over it
+  check("C StudioPlay: the hand-off once (a ref keyed on the query), then the effect stops", [
+    /const libraryHanded = useRef<string \| null>\(null\);/.test(sp),
+    /const key = window\.location\.search;\s*if \(libraryHanded\.current !== key\) \{\s*libraryHanded\.current = key;/.test(sp),
+    /router\.replace\(BASE\);\s*return;\s*\}\s*if \(libraryHanded\.current\) return;/.test(sp),
+  ], [true, true, true]);
+
+  const body = src("src/components/library/LibraryBody.tsx");
+  const pg = src("src/components/library/LibraryPage.tsx");
+  check("C the body's selection: cleared on the way into All outfits, never active there (no phone bar, no Esc)", [
+    /const inAllOutfits = page && isAllOutfitsFolder\(folder\);\s*if \(inAllOutfits && sel\.size > 0\) setSel\(new Set\(\)\);\s*const selecting = select \? sel\.size > 0 && !inAllOutfits : manage;/.test(body),
+    /\{selecting && <LibPhoneBar body=\{body\} \/>\}/.test(pg),
+  ], [true, true]);
+  check("C See extracted outfit: opens only if the panel still shows that photo; a second click waits for the same read", [
+    /if \(shownId\.current !== raw\.id\) return;/.test(pg),
+    /if \(lookingNow\.current === raw\.id\) return;/.test(pg),
+    /shownId\.current = detail\.openId;/.test(pg),
+  ], [true, true, true]);
+  check("C See raw photo: a raw not among the pictures read opens from the server's answer (never a dead button)", [
+    /lib\.data\?\.items\.find\(\(x\) => x\.id === raw\.id\) \?\? \{/.test(pg),
+    /if \(!rawItem \|\| !path\) return;/.test(pg),
+  ], [true, false]);
+  check("C toStudio: one at a time (a double click opens the Studio once), its buttons say Opening…", [
+    /if \(goingNow\.current\) return;\s*goingNow\.current = true;/.test(pg),
+    /busy: going/.test(pg),
+    (det.match(/going \? HANDOFF_WORDS\.opening/g) ?? []).length >= 4,
+  ], [true, true, true]);
+  check("C the All outfits panel: the status actions (Raw → Extract, Clean → Use in Studio, Done → See extracted + Extract again), the model pick, the trash for all models", [
+    /aoStatus === "raw" && aoStudioButton\(false, HANDOFF_WORDS\.extract,/.test(det),
+    /aoStatus === "clean" && aoStudioButton\(true, HANDOFF_WORDS\.useInStudio,/.test(det),
+    /aoStatus === "done" && aoSeeing &&/.test(det),
+    /aoStatus === "done" && aoStudioButton\(false, HANDOFF_WORDS\.extractAgain,/.test(det),
+    /className="lib-menu hl-pop libp-amenu libp-dmenu" role="menu" aria-label=\{AO_DETAIL_WORDS\.pickModel\}/.test(det),
+    /\) : ao \? \([\s\S]{0,400}data-remove="all-models"[\s\S]{0,300}onClick=\{\(\) => void removeOne\(it\)\}/.test(det),
+    /detail\.render\(body, it, foundOf\(it\), rawsOf\(it\), aoContext\)/.test(pg),
+  ], [true, true, true, true, true, true, true]);
+  const { AO_DETAIL_WORDS } = await import("@/components/library/LibraryDetail");
+  check("C the trash words say every model", [AO_DETAIL_WORDS.trashAll, /every model/.test(AO_DETAIL_WORDS.trashAllTip)], ["Move to Trash (all models)", true]);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
