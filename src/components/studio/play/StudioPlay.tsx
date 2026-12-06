@@ -83,6 +83,7 @@ import CharacterMenu, { type CharacterMenuHandle } from "./CharacterMenu";
 import { tryOfRun, useStudioRuns } from "./useStudioRuns";
 import { useTemplates } from "./useTemplates";
 import TemplatePicker from "./TemplatePicker";
+import { editedByTemplate, templateGroupOf, templateStanding } from "@/lib/studio/templatePrompts";
 import Lightbox from "@/components/lightbox/Lightbox";
 import CompareLightbox from "@/components/lightbox/CompareLightbox";
 import { plainLbItem } from "@/components/lightbox/compareModel";
@@ -273,6 +274,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const templates = useTemplates();
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
   const [tplShow, setTplShow] = useState<string | null>(null);
+  /** TPR1: the strip's template filter also lists the tries edited from it (hidden by default: they don't count for it) */
+  const [tplEdited, setTplEdited] = useState(false);
   const tries = useTries(useMemo(() => runs.tries.filter((t) => !isCharacterSwap(t.model) && !isDescribeEngine(t.model) && !isCharacterSwapVideo(t.model) && !isCarouselEngine(t.model) && !t.tool).map((t) => t.id), [runs.tries]));
   // RV1c Part B: the lip-sync pass of the tries made with her voice (the RV gate; nothing read otherwise)
   const passOn = useAccount().rv === true;
@@ -656,7 +659,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   }, [draft, modelId, model, pics, used, sent.settings, engineKind]);
   const claude = useLive(engineKind, liveState, (prompt) => {
     if (!modelId) return false;
-    setDraft((d) => ({ ...d, prompt: normalizeTags(prompt) }));
+    // TPR1: Claude's prompt is not the template's: the pick goes (a try made with it would not count for it anyway)
+    setDraft((d) => ({ ...d, prompt: normalizeTags(prompt), template: null }));
     toast({ kind: "ok", title: "Claude wrote the prompt", detail: "It is in the box. Read it, then Generate." });
     return true;
   });
@@ -846,10 +850,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     const who = draft.characterId ?? (guess && characters?.some((c) => c.id === guess) ? guess : null);
     const n = draft.tries;
     side.showOutput();
-    const stamp = stampOf(draft, draft.template ? (templates.list?.find((t) => t.id === draft.template!.id)?.prompt ?? null) : null);
+    // TPR1: the template is stamped only when the box holds its text (current or past); else the try is basedOn it — a
+    // deleted template or a list not read yet stamps none (templatePrompts.ts templateStampOf)
+    const stamp = stampOf(draft, draft.template ? (templates.list?.find((t) => t.id === draft.template!.id) ?? null) : null);
     for (let i = 0; i < n; i++) {
       const id = crypto.randomUUID();
-      runs.add({ id, at: Date.now(), model: model.id, template: draft.template, original: null, prompt: stamp.prompt, characterId: stamp.characterId });
+      runs.add({ id, at: Date.now(), model: model.id, template: stamp.template, ...(stamp.basedOn ? { basedOn: stamp.basedOn } : {}), ...(stamp.edited ? { edited: true } : {}), original: null, prompt: stamp.prompt, characterId: stamp.characterId });
       if (i === 0) setSel(id);
       try {
         const out = (await runDefinition({
@@ -857,7 +863,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           inputs,
           id,
           ...(who ? { characterId: who } : {}),
-          note: studioNoteOf(model.name, draft.template?.name),
+          note: studioNoteOf(model.name, stamp.template?.name),
           stamp: { model: model.id, provider: "atlas" },
           studio: herStamp ? { ...(stamp as unknown as Record<string, unknown>), herVoice: herStamp } : (stamp as unknown as Record<string, unknown>),
         })) as RunStartAnswer;
@@ -992,14 +998,34 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     }
   };
   // ST2: the tries per template ("see what kind of prompt templates were outputed") — the strip can show one's alone
-  const byTpl = triesByTemplate(list);
-  const tplOn = tplShow && (tplShow === "none" ? byTpl.none > 0 : byTpl.by.some((g) => g.id === tplShow)) ? tplShow : null;
-  const strip = tplOn ? list.filter((t) => (tplOn === "none" ? !t.template : t.template?.id === tplOn)) : list;
+  // TPR1: a try counts for its template only when it was not edited from it (nor removed from it by hand); "Show edited"
+  // lists the edited ones under the template too, marked
+  const tplRules = templates.list;
+  const editedBy = editedByTemplate(list, tplRules);
+  const showEd = tplEdited && !!tplShow && tplShow !== "none" && (editedBy[tplShow] ?? 0) > 0;
+  const byTpl = triesByTemplate(list, tplRules, showEd);
+  const tplOn = tplShow && (tplShow === "none" ? byTpl.none > 0 : byTpl.by.some((g) => g.id === tplShow) || (editedBy[tplShow] ?? 0) > 0) ? tplShow : null;
+  const strip = tplOn ? list.filter((t) => (tplOn === "none" ? !templateGroupOf(t, tplRules, showEd) : templateGroupOf(t, tplRules, showEd)?.id === tplOn)) : list;
+  /** TPR1: a try's template as its line reads it — the name when it counts, "based on <name>" when edited from it */
+  const tplLabel = (t: StudioTry): string | null => {
+    const s = templateStanding(t, tplRules);
+    return s ? (s.counts ? s.ref.name : `based on ${s.ref.name}`) : null;
+  };
+  const tplLine = (t: StudioTry): string => {
+    const l = tplLabel(t);
+    return l ? ` · ${l}` : "";
+  };
+  /** TPR1: the template filter on, a saved template's: Select's bar offers Remove from template */
+  const tplOpen = tplOn && tplOn !== "none" ? (templates.list?.find((x) => x.id === tplOn) ?? null) : null;
   // SS1f / SS3: the picked tries' files (Download, Save)
   const pickedFiles = picked ? strip.filter((t) => picked.has(t.key)).flatMap(filesOf) : [];
   // SV5: a try that extracts an outfit (its prompt, its template's name) saves to the Library instead — a plain picture try
   // only (no tool, swap, carousel); Select's bar when EVERY picked try is one (a mixed pick keeps the usual Save)
-  const tplNameOf = (t: Tile): string | null => (t.template ? (templates.list?.find((x) => x.id === t.template!.id)?.name ?? t.template.name) : null);
+  const tplNameOf = (t: Tile): string | null => {
+    // TPR1: a try based on a template (edited from it) still reads its name here, as before
+    const ref = t.template ?? t.basedOn ?? null;
+    return ref ? (templates.list?.find((x) => x.id === ref.id)?.name ?? ref.name) : null;
+  };
   const isOutfitTry = (t: Tile, prompt?: string | null): boolean =>
     !t.tool && t.take === null && !isCarouselEngine(t.model) && !isCharacterSwapVideo(t.model) && isOutfitExtraction(prompt ?? t.prompt, tplNameOf(t));
   const pickedTiles = picked ? strip.filter((t) => picked.has(t.key)) : [];
@@ -1197,7 +1223,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             video: tv.kind === "video",
             model: engineLabel(t.model),
             at: t.at,
-            template: t.template?.name ?? null,
+            template: tplLabel(t),
             prompt: mine?.prompt ?? null,
             sources: pics.map((p, i) => ({ url: p.url, video: p.kind === "video", label: p.label, from: p.from, ...(i === at ? { original: true } : {}) })),
           }];
@@ -1225,7 +1251,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const s3 = usePromptGrow({ on: !phone && !!draft, studio: VIEW_KEY, who: me });
   const useAgain = () => {
     if (!shown || !draft || !shownRead || shownRead === "none") return;
-    const d = openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, draft);
+    const d = openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, draft, templates.list);
     if (!d) return toast({ kind: "err", title: "Its inputs were not read", detail: "That try does not hold what was sent." });
     tapped.current = shown.id;
     setDraftState(d);
@@ -1443,7 +1469,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             </div>
             <TagPrompt
               value={draft.prompt}
-              onChange={(x) => setDraft((d) => ({ ...d, prompt: x }))}
+              onChange={(x) => setDraft((d) => ({ ...d, prompt: x, template: x.trim() ? d.template : null }))}
               refs={tagRefs}
               placeholder="Write the prompt. Type @ to tag a picture."
               onAddPicture={side.showLast}
@@ -1547,7 +1573,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   <>
                     <b>Try {shownNo}</b>
                     <span className="st">
-                      {engineLabel(shown.model)}{shown.template ? ` · ${shown.template.name}` : ""} · {shownErr ? "failed" : v?.status === "done" ? ago(shown.at, now) : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
+                      {engineLabel(shown.model)}{tplLine(shown)} · {shownErr ? "failed" : v?.status === "done" ? ago(shown.at, now) : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
                     </span>
                     <span className="sp" />
                     {shownPass.kind === "adding" ? <span className="hv-pass">Adding her voice…</span> : null}
@@ -1699,8 +1725,23 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       ...byTpl.by.map((g) => ({ value: g.id, label: templates.list?.find((t) => t.id === g.id)?.name ?? g.name, note: String(g.n) })),
                       ...(byTpl.none ? [{ value: "none", label: "No template", note: String(byTpl.none) }] : []),
                     ]}
-                    onPick={(v) => setTplShow(v === "all" ? null : v)}
+                    onPick={(v) => (setTplShow(v === "all" ? null : v), setTplEdited(false))}
                   />
+                ) : null}
+                {/* TPR1: the tries edited from the template shown (they don't count for it) — shown on demand, marked */}
+                {tplOpen && !picked && (editedBy[tplOpen.id] ?? 0) > 0 ? (
+                  <button
+                    type="button"
+                    className={`bp-hbtn${showEd ? " on" : ""}`}
+                    aria-pressed={showEd}
+                    onClick={() => setTplEdited((e) => !e)}
+                    {...tipAttrs({
+                      name: showEd ? "Hide edited tries" : "Show edited tries",
+                      say: showEd ? `Only the tries that count for “${tplOpen.name}”.` : `Tries made from “${tplOpen.name}” with its prompt changed. They don't count for it; their line reads “based on”.`,
+                    })}
+                  >
+                    {showEd ? "Hide edited" : `Show ${editedBy[tplOpen.id]} edited`}
+                  </button>
                 ) : null}
                 <span className="sp" />
                 {/* KP1: the Character swap tries waiting for a keyframe picked by hand (Neon's pick refused), all in one picker */}
@@ -1766,6 +1807,19 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                           }}
                         />
                       ) : null}
+                      {/* TPR1: with a template's tries shown, the picked ones can stop counting for it (History keeps them) */}
+                      {tplOpen ? (
+                        <RemoveTries
+                          of="template"
+                          n={picked.size}
+                          name={tplOpen.name}
+                          onRemove={() => {
+                            if (!picked.size) return;
+                            templates.removeTries(tplOpen.id, [...picked]);
+                            setPicked(new Set());
+                          }}
+                        />
+                      ) : null}
                       {saving.picker}
                     </SetBarFrame>
                   </span>
@@ -1812,7 +1866,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 {strip.map((t) => {
                   const no = list.length - list.indexOf(t);
                   const on = shown?.key === t.key;
-                  const title = `Try ${no} · ${engineLabel(t.model)}${t.template ? ` · ${t.template.name}` : ""}`;
+                  const title = `Try ${no} · ${engineLabel(t.model)}${tplLine(t)}`;
                   if (t.tool) {
                     const tv = isBrowserTool(t.tool) ? null : tools.viewOf(t.id);
                     const state = tv?.status === "failed" ? "failed" : isBrowserTool(t.tool) || tv?.status === "done" ? "done" : "working";

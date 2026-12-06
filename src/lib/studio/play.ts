@@ -7,7 +7,7 @@
 import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
 import { isOwnStorageUrl } from "@/lib/media";
 import { readOrigin, type Origin } from "@/lib/originals";
-import { normalizeTags } from "@/lib/studio/tags";
+import { isTemplateText, templateGroupOf, templateStampOf, templateStanding, type PastPrompt, type TemplateTexts } from "@/lib/studio/templatePrompts";
 import { readHerVoiceDraft, type HerVoiceDraft } from "@/lib/voice/herVoice";
 
 /** a picture (or a reference video) as the model gets it, with where it came from. `off` (UR1, the page's pictures
@@ -50,9 +50,13 @@ export type StudioStamp = {
   pictures: StudioPic[];
   settings: Record<string, StudioValue>;
   characterId: string | null;
-  /** ST2: the template the prompt came from, and whether the prompt was edited from it */
+  /** ST2: the template the prompt came from, and whether the prompt was edited from it. TPR1 (2026-12-06): `template`
+   *  only when the prompt is the template's text (current or past); a template picked but its text changed (or deleted,
+   *  or not read yet) → `basedOn` it, never counted as its try (edited = changed from it). Older stamps: template +
+   *  edited: true (the reading rules hide those, templatePrompts.ts). */
   template: StudioTemplateRef | null;
   edited: boolean;
+  basedOn?: StudioTemplateRef;
 };
 
 export const DEFAULT_MODEL = "bytedance/seedream-v5.5/edit";
@@ -162,24 +166,30 @@ export function picNumbers(pics: readonly { kind: "image" | "video" }[]): string
   return pics.map((p) => (p.kind === "video" ? `Video ${++vid}` : String(++img)));
 }
 
-/** the press's stamp; `templatePrompt` = the picked template's saved text (edited = the prompt differs from it as the box
- *  shows it — TG1: its "image 1" is @img1 there). Pure. */
-export const stampOf = (d: StudioDraft, templatePrompt?: string | null): StudioStamp => ({
-  v: 1,
-  model: d.model,
-  prompt: d.prompt,
-  pictures: usedPictures(d.pictures),
-  settings: d.settings[d.model] ?? {},
-  characterId: d.characterId,
-  template: d.template,
-  edited: !!d.template && typeof templatePrompt === "string" && normalizeTags(templatePrompt) !== normalizeTags(d.prompt),
-});
+/** the press's stamp; `tpl` = the picked template as read (its text and past texts — or its text alone), null = deleted
+ *  or not read. TPR1: the template is stamped only when the prompt is one of its texts as the box shows it (TG1: its
+ *  "image 1" is @img1 there; spaces folded); else the try is `basedOn` it (templatePrompts.ts templateStampOf). Pure. */
+export const stampOf = (d: StudioDraft, tpl?: Pick<TemplateTexts, "prompt" | "prompts"> | string | null): StudioStamp => {
+  const t = templateStampOf(d.prompt, d.template, tpl);
+  return {
+    v: 1,
+    model: d.model,
+    prompt: d.prompt,
+    pictures: usedPictures(d.pictures),
+    settings: d.settings[d.model] ?? {},
+    characterId: d.characterId,
+    template: t.template,
+    edited: t.edited,
+    ...(t.basedOn ? { basedOn: t.basedOn } : {}),
+  };
+};
 
 /** a run's params.studio read back; anything else → null. Pure. */
 export function readStudioStamp(v: unknown): StudioStamp | null {
   if (!isObj(v) || v.v !== 1 || !str(v.model) || typeof v.prompt !== "string") return null;
   const template = readTemplateRef(v.template);
-  return { v: 1, model: str(v.model), prompt: v.prompt, pictures: readPics(v.pictures), settings: readSettings(v.settings), characterId: str(v.characterId) || null, template, edited: !!template && v.edited === true };
+  const basedOn = readTemplateRef(v.basedOn);
+  return { v: 1, model: str(v.model), prompt: v.prompt, pictures: readPics(v.pictures), settings: readSettings(v.settings), characterId: str(v.characterId) || null, template, edited: !!(template || basedOn) && v.edited === true, ...(basedOn ? { basedOn } : {}) };
 }
 
 const CHARACTER_PATH = /\/characters\/[0-9a-f-]{36}\/([0-9a-f-]{36})\//i;
@@ -201,10 +211,15 @@ export const studioNoteOf = (modelName: string, templateName?: string | null): s
 export const isStudioNote = (note: unknown): boolean => str(note).startsWith(NOTE_HEAD);
 
 /** a try opened again: its stamp, else what the model got (the prompt, the files in the first list, the settings it
- *  took) — for a run sent before stamps. Pure. */
-export function openedDraft(view: { studio?: unknown; inputs?: unknown; model?: string | null; characterId?: string | null }, base: StudioDraft): StudioDraft | null {
+ *  took) — for a run sent before stamps. TPR1: its template comes back only when the try counted for it — not an edited
+ *  try, and (with `templates` read) the template still there and the prompt one of its texts; else none. Pure. */
+export function openedDraft(view: { studio?: unknown; inputs?: unknown; model?: string | null; characterId?: string | null }, base: StudioDraft, templates?: readonly TemplateTexts[] | null): StudioDraft | null {
   const s = readStudioStamp(view.studio);
-  if (s) return { ...base, model: s.model, prompt: s.prompt, pictures: s.pictures, settings: { ...base.settings, [s.model]: s.settings }, characterId: s.characterId ?? base.characterId, template: s.template };
+  if (s) {
+    const tpl = s.template && templates ? (templates.find((t) => t.id === s.template!.id) ?? null) : undefined;
+    const template = s.template && !s.edited && (tpl === undefined || (tpl !== null && isTemplateText(s.prompt, tpl))) ? s.template : null;
+    return { ...base, model: s.model, prompt: s.prompt, pictures: s.pictures, settings: { ...base.settings, [s.model]: s.settings }, characterId: s.characterId ?? base.characterId, template };
+  }
   const inputs = isObj(view.inputs) ? view.inputs : null;
   if (!inputs || !view.model) return null;
   const prompt = str(inputs.prompt);
@@ -505,6 +520,10 @@ export type StudioTemplate = {
    *  `templateKindOf` decides). The engine tags are that kind's families. */
   kind: TemplateKind | null;
   updatedAt: string;
+  /** TPR1: the texts it had before an Edit prompt (the newest last) — tries made with them still count for it */
+  prompts?: PastPrompt[];
+  /** TPR1: the tries removed from it by hand (tile keys, like a session's SR2 `out`) */
+  out?: string[];
 };
 /** a template's media (TE2) */
 export type TemplateKind = "image" | "video";
@@ -553,15 +572,21 @@ export function readTemplateCharacters(v: unknown): string[] {
 
 /** the tries a template made (ST2c — Bartolic, of his newest reel: "latest reel was generated with elena…"): a try
  *  stamped with a template belongs to it; a try with none whose prompt is a saved template's prompt word for word
- *  (made before templates existed, or typed by hand) belongs to each such template, marked `same`. Pure. */
-export function templateTries<R extends { template: StudioTemplateRef | null; prompt: string }>(
+ *  (made before templates existed, or typed by hand) belongs to each such template, marked `same`. TPR1: a try written
+ *  from a template that does not count for it (edited, or `basedOn`) is listed `hidden` (shown by "Show edited"); a try
+ *  removed from a template by hand (its `out`) is not listed under it. Pure. */
+export function templateTries<R extends { id?: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; prompt: string }>(
   runs: readonly R[],
-  templates: readonly { id: string; name: string; prompt: string }[],
-): (R & { template: StudioTemplateRef; same: boolean })[] {
-  const out: (R & { template: StudioTemplateRef; same: boolean })[] = [];
+  templates: readonly (TemplateTexts & { name: string })[],
+): (R & { template: StudioTemplateRef; same: boolean; hidden: boolean })[] {
+  const out: (R & { template: StudioTemplateRef; same: boolean; hidden: boolean })[] = [];
   for (const r of runs) {
-    if (r.template) out.push({ ...r, template: r.template, same: false });
-    else if (r.prompt.trim()) for (const t of templates) if (t.prompt === r.prompt) out.push({ ...r, template: { id: t.id, name: t.name }, same: true });
+    if (r.template || r.basedOn) {
+      const s = templateStanding(r, templates);
+      if (s) out.push({ ...r, template: s.ref, same: false, hidden: !s.counts });
+    } else if (r.prompt.trim()) {
+      for (const t of templates) if (t.prompt === r.prompt && !(r.id !== undefined && t.out?.includes(r.id))) out.push({ ...r, template: { id: t.id, name: t.name }, same: true, hidden: false });
+    }
   }
   return out;
 }
@@ -584,18 +609,26 @@ export function templateRefusal(name: unknown, prompt: unknown): string | null {
   return null;
 }
 
-/** the tries made from each template (by id), and those made with none — for "Your tries" filter. Pure. */
-export function triesByTemplate<T extends { template: StudioTemplateRef | null }>(tries: readonly T[]): { none: number; by: { id: string; name: string; n: number }[] } {
+/** the tries made from each template (by id), and those made with none — for "Your tries" filter. TPR1: a try counts
+ *  for its template only by the reading rules (templatePrompts.ts templateGroupOf: not edited, its prompt one of the
+ *  template's texts, not removed by hand) — else it is a "No template" try; `showEdited` lists the edited ones under
+ *  their template too. Pure. */
+export function triesByTemplate<T extends { id?: string; key?: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; prompt?: string | null }>(
+  tries: readonly T[],
+  templates?: readonly TemplateTexts[] | null,
+  showEdited = false,
+): { none: number; by: { id: string; name: string; n: number }[] } {
   const by = new Map<string, { id: string; name: string; n: number }>();
   let none = 0;
   for (const t of tries) {
-    if (!t.template) {
+    const ref = templateGroupOf(t, templates, showEdited);
+    if (!ref) {
       none++;
       continue;
     }
-    const g = by.get(t.template.id);
+    const g = by.get(ref.id);
     if (g) g.n++;
-    else by.set(t.template.id, { id: t.template.id, name: t.template.name, n: 1 });
+    else by.set(ref.id, { id: ref.id, name: ref.name, n: 1 });
   }
   return { none, by: [...by.values()] };
 }

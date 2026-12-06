@@ -234,7 +234,7 @@ check("ST2 the stamp carries the template; edited when the prompt differs from i
   stampOf(dt, "@Image1 walks").template, stampOf(dt, "@Image1 walks").edited, stampOf(dt, "@Image1 walks slowly").edited, stampOf(d, "x").edited,
   JSON.stringify(readStudioStamp(JSON.parse(JSON.stringify(stampOf(dt, "y"))))) === JSON.stringify(stampOf(dt, "y")),
   openedDraft({ studio: stampOf(dt, "y") }, newDraft())?.template, readDraft({ ...dt }).template, readDraft({ ...d, template: { id: "nope", name: "x" } }).template,
-], [T1, false, true, false, true, T1, T1, null]);
+], [T1, false, true, false, true, null, T1, null]); // TPR1 REPIN: an edited try opens with no template (it is basedOn it)
 check("ST2 a template ref: an id and a name, trimmed; junk → null", [readTemplateRef({ id: T2.id.toUpperCase(), name: "  Walk " }), readTemplateRef({ id: T2.id, name: " " }), readTemplateRef("x")], [T2, null, null]);
 check("ST2 the note names the template", [studioNoteOf("Wan 3.0", "Walk"), studioNoteOf("Wan 3.0", null), studioNoteOf("Wan 3.0")], ["Studio · Wan 3.0 · Walk", "Studio · Wan 3.0", "Studio · Wan 3.0"]);
 check("ST2 a template needs a name and a prompt", [templateRefusal(" ", "p"), templateRefusal("n", " "), templateRefusal("x".repeat(81), "p"), templateRefusal("Walk", "@Image1 walks")], [
@@ -775,7 +775,7 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     /normalize: normalizeTags,/.test(tagp), /words: tagWordsOf\(r\.tag\)/.test(tagp),
   ], [true, true, true, true, true]);
   check("TG1 a template's text and Claude's prompt go into the box in the tags' way; \"edited\" compares the two as the box shows them", [
-    (pg.match(/normalizeTags\(t\.prompt\)/g) ?? []).length, /prompt: normalizeTags\(prompt\)/.test(pg), /normalizeTags\(cur\.prompt\) !== normalizeTags\(prompt\)/.test(tpk),
+    (pg.match(/normalizeTags\(t\.prompt\)/g) ?? []).length, /prompt: normalizeTags\(prompt\)/.test(pg), /!isTemplateText\(prompt, cur\)/.test(tpk) /* TPR1 REPIN: the stamp's own rule (templatePrompts.ts: normalizeTags + spaces) */,
     stampOf({ ...newDraft(), prompt: "@img1 in the rain", template: { id: "t1", name: "T" } }, "image 1 in the rain").edited, stampOf({ ...newDraft(), prompt: "@img2 in the rain", template: { id: "t1", name: "T" } }, "image 1 in the rain").edited,
   ], [2, true, true, false, true]);
 }

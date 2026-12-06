@@ -14,6 +14,8 @@
 // CL1 (2026-12-04): a cleared session reads only the runs made after its clear, whatever their state.
 // SR2 (2026-12-06): a try taken out of the session by hand (its `out`) is left out here, at once (no new read); one take
 // of a Character swap run taken out is left out where the strip makes its tiles (StudioPlay).
+// TPR1 (2026-12-06): a try also carries its stamp's `edited` and `basedOn` (and its prompt) — the template reading rules
+// (lib/studio/templatePrompts.ts) count it for its template only when it was not edited from it.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -27,7 +29,7 @@ import { remakeOf } from "@/lib/studio/carouselSteps";
 
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
  *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1); `session` = the Studio session it was made in (SS1; none = from before sessions) */
-export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null };
+export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null };
 /* SV5: `prompt` / `characterId` = the stamp's (params.studio), when it holds them — the Save to Library's detection
  * (lib/studio/outfitExtraction.ts) and her default there; absent on tools' tries and old runs */
 /** a try as a press adds it (its time stamped on add when left out) */
@@ -35,7 +37,7 @@ export type NewTry = Omit<StudioTry, "at"> & { at?: number };
 export type TriesPage = "studio" | "edit";
 const LIMIT = 40;
 
-type Params = { model?: unknown; studio?: { model?: unknown; template?: unknown; session?: unknown; prompt?: unknown; characterId?: unknown } } | null;
+type Params = { model?: unknown; studio?: { model?: unknown; template?: unknown; basedOn?: unknown; edited?: unknown; session?: unknown; prompt?: unknown; characterId?: unknown } } | null;
 /** SS1e: `started_by` = the team's person who started it (absent: not recorded, or a database without the column) */
 type Row = { id: string; created_at: string; params: Params; started_by?: string | null };
 
@@ -51,13 +53,17 @@ export function tryOfRun(id: string, createdAt: string, params: Params): StudioT
   const model = typeof m === "string" ? (swap && isCarouselEngine(m) ? CHARACTER_SWAP : m) : "";
   const prompt = params?.studio?.prompt;
   const her = params?.studio?.characterId;
+  const template = readTemplateRef(params?.studio?.template);
+  const basedOn = readTemplateRef(params?.studio?.basedOn);
   return {
     id,
     at,
     model,
-    template: readTemplateRef(params?.studio?.template),
+    template,
     original: originalOfStamp(params?.studio),
     session,
+    ...(basedOn ? { basedOn } : {}),
+    ...((template || basedOn) && params?.studio?.edited === true ? { edited: true } : {}),
     ...(swap ? { takes: swap.tries } : {}),
     ...(typeof prompt === "string" && prompt ? { prompt } : {}),
     ...(typeof her === "string" && her ? { characterId: her } : {}),

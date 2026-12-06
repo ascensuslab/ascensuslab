@@ -13,12 +13,17 @@
 // one's "Engine" chips change them.
 // TE2 (2026-11-29, Adam): each template shows its Studio (Image / Video, templateKind.ts; a kind-less one = both) before
 // its engines; the picked one's "Studio" chips set it, and its "Engine" chips are that Studio's families.
+// TPR1 (2026-12-06, Adam): "Edit prompt" rewrites the picked template's text in place (sent with `rewrite: true`; the
+// earlier texts are kept, so their tries still count). Its tries are only those that count for it (lib/studio/
+// templatePrompts.ts: not edited from it, not removed by hand); "Show n edited" lists the edited ones too, marked.
+// "Select" picks tries, "Remove n from template" (asked inline first) takes them out of it — History keeps them.
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { STUDIO_PATH, picNumbers, readStudioStamp, readTemplateRef, ratioOf, templateTries, type StudioPic, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
+import { TEMPLATE_WORDS } from "@/lib/studio/templatePrompts";
 import { modelLabel } from "@/lib/blueprints";
 import { runShortId } from "@/lib/displayIds";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -40,12 +45,13 @@ import { useIsPhone } from "@/lib/useIsPhone";
 
 /** a Studio try: its template when one was picked, and its prompt (ST2c: a try with no template whose prompt is a
  *  template's word for word counts for that template too — templateTries) */
-type StudioRun = { id: string; at: number; model: string; template: StudioTemplateRef | null; prompt: string; edited: boolean; pictures: StudioPic[] };
-/** a try made from a template; `same` = no template was picked, the prompt is the template's word for word */
-type TplTry = StudioRun & { template: StudioTemplateRef; same: boolean };
+type StudioRun = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn: StudioTemplateRef | null; prompt: string; edited: boolean; pictures: StudioPic[] };
+/** a try made from a template; `same` = no template was picked, the prompt is the template's word for word; `hidden` =
+ *  edited from it (TPR1: it does not count for it — shown by "Show edited") */
+type TplTry = StudioRun & { template: StudioTemplateRef; same: boolean; hidden: boolean };
 const MAX_TRIES = 1000;
 
-type Row = { id: string; created_at: string; studio: { model?: unknown; template?: unknown; prompt?: unknown; edited?: unknown } | null };
+type Row = { id: string; created_at: string; studio: { model?: unknown; template?: unknown; basedOn?: unknown; prompt?: unknown; edited?: unknown } | null };
 async function readStudioRuns(): Promise<StudioRun[]> {
   const { data, error } = await createClient()
     .from("workflow_runs")
@@ -61,6 +67,7 @@ async function readStudioRuns(): Promise<StudioRun[]> {
     at: Date.parse(r.created_at) || 0,
     model: typeof r.studio?.model === "string" ? r.studio.model : "",
     template: readTemplateRef(r.studio?.template),
+    basedOn: readTemplateRef(r.studio?.basedOn),
     prompt: typeof r.studio?.prompt === "string" ? r.studio.prompt : "",
     edited: r.studio?.edited === true,
     pictures: readStudioStamp(r.studio)?.pictures ?? [],
@@ -100,6 +107,11 @@ export default function TemplatesPage() {
   const [studioRuns, setRuns] = useState<StudioRun[] | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [ren, setRen] = useState<string | null>(null);
+  /** TPR1: the prompt being edited (null = not editing), whether the edited tries show, the tries picked (null = not picking) */
+  const [text, setText] = useState<string | null>(null);
+  const [showEdited, setShowEdited] = useState(false);
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const [removing, setRemoving] = useState(false);
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [lb, setLb] = useState<string | null>(null);
@@ -140,7 +152,8 @@ export default function TemplatesPage() {
   // the rows: every saved template, then a deleted one whose tries are still here (its name as stamped)
   const rows = useMemo(() => {
     const n = new Map<string, number>();
-    for (const t of all ?? []) n.set(t.template.id, (n.get(t.template.id) ?? 0) + 1);
+    // TPR1: the count is the tries that count for it (not the edited ones)
+    for (const t of all ?? []) if (!t.hidden) n.set(t.template.id, (n.get(t.template.id) ?? 0) + 1);
     const saved = (templates.list ?? []).map((t) => ({ id: t.id, name: t.name, prompt: t.prompt as string | null, characters: t.characters, engines: t.engines, kind: templateKindOf(t), n: n.get(t.id) ?? 0, gone: false }));
     const gone: typeof saved = [];
     for (const t of all ?? []) {
@@ -153,7 +166,8 @@ export default function TemplatesPage() {
   const tagged = useMemo(() => chars.filter((c) => (templates.list ?? []).some((t) => t.characters.includes(c.id))), [chars, templates.list]);
   const shown = only && tagged.some((c) => c.id === only) ? rows.filter((r) => r.characters.includes(only)) : rows;
   const cur = shown.find((r) => r.id === pick) ?? shown[0] ?? null;
-  const tries = useMemo(() => (cur ? (all ?? []).filter((t) => t.template.id === cur.id) : []), [all, cur]);
+  const nEdited = useMemo(() => (cur ? (all ?? []).filter((t) => t.template.id === cur.id && t.hidden).length : 0), [all, cur]);
+  const tries = useMemo(() => (cur ? (all ?? []).filter((t) => t.template.id === cur.id && (showEdited || !t.hidden)) : []), [all, cur, showEdited]);
   const views = useTries(useMemo(() => tries.map((t) => t.id), [tries]));
   const done = tries.filter((t) => views.byId[t.id]?.status === "done" && views.byId[t.id]?.url);
   const sizes = useMediaSize(useMemo(() => done.map((t) => ({ url: views.byId[t.id]!.url!, kind: views.byId[t.id]!.kind })), [done, views.byId]));
@@ -171,11 +185,11 @@ export default function TemplatesPage() {
           ratio: s ? ratioOf(s.w, s.h) : "",
           id: runShortId(t.id),
           name: modelLabel(t.model),
-          sub: `${t.template.name}${t.edited ? " · edited" : t.same ? " · same prompt" : ""}`,
+          sub: `${t.template.name}${t.hidden ? " · edited" : t.same ? " · same prompt" : ""}`,
           seconds: s?.seconds ?? 0,
           sources: sourcesOf(t.pictures),
           info: [
-            { label: "Template", value: `${t.template.name}${t.edited ? " (edited)" : t.same ? " (same prompt, no template picked)" : ""}` },
+            { label: "Template", value: `${t.template.name}${t.hidden ? " (prompt edited — doesn't count for it)" : t.same ? " (same prompt, no template picked)" : ""}` },
             { label: "Model", value: modelLabel(t.model) },
             { label: "Made", value: madeAt(t.at) },
           ],
@@ -245,6 +259,10 @@ export default function TemplatesPage() {
     setPick(id);
     setRen(null);
     setSure(false);
+    setText(null);
+    setShowEdited(false);
+    setPicked(null);
+    setRemoving(false);
     router.replace(`/studio/templates?t=${id}`, { scroll: false });
   };
 
@@ -252,20 +270,31 @@ export default function TemplatesPage() {
   const tile = (t: TplTry, small = false) => {
     const v = views.byId[t.id];
     const state = v?.status === "done" && v.url ? "done" : v?.status === "failed" ? "failed" : "working";
+    const on = !!picked?.has(t.id);
     return (
       <button
         key={t.id}
         type="button"
-        className={`st-tplstile ${state}${small ? " sm" : ""}`}
-        disabled={state !== "done"}
-        onClick={() => setLb(t.id)}
-        title={`${modelLabel(t.model)} · ${madeAt(t.at)}${t.edited ? " · prompt edited" : ""}`}
+        className={`st-tplstile ${state}${small ? " sm" : ""}${t.hidden ? " hid" : ""}${on ? " picked" : ""}`}
+        disabled={!picked && state !== "done"}
+        aria-pressed={picked ? on : undefined}
+        onClick={() =>
+          picked
+            ? setPicked((p) => {
+                const n = new Set(p ?? []);
+                if (n.has(t.id)) n.delete(t.id);
+                else n.add(t.id);
+                return n;
+              })
+            : setLb(t.id)
+        }
+        title={`${picked ? (on ? "Picked · tap to untick · " : "Tap to pick · ") : ""}${modelLabel(t.model)} · ${madeAt(t.at)}${t.hidden ? " · prompt edited (doesn't count for it)" : ""}`}
       >
         {state === "done" ? <Thumb url={v!.url!} kind={v!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
         {small ? null : (
           <span className="cap">
             {modelLabel(t.model)}
-            {t.edited ? <em>edited</em> : null}
+            {t.hidden ? <em>edited</em> : null}
           </span>
         )}
       </button>
@@ -358,7 +387,7 @@ export default function TemplatesPage() {
                 <span className="sp" />
                 {saved && ren === null ? (
                   <>
-                    <button type="button" className="bp-hbtn" onClick={() => (setSure(false), setRen(saved.name))}>
+                    <button type="button" className="bp-hbtn" onClick={() => (setSure(false), setRen(saved.name))} title="Change its name">
                       {pencil(12)} Rename
                     </button>
                     {sure ? (
@@ -455,8 +484,62 @@ export default function TemplatesPage() {
                   {!saved.engines.length ? <span className="m">any engine · {KIND_LABEL[savedKind]} Studio shows it with every engine</span> : null}
                 </div>
               ) : null}
-              {cur.prompt !== null ? <pre className="st-tplsprompt">{cur.prompt}</pre> : null}
-              {!tries.length ? (
+              {/* TPR1: the text, and Edit prompt — a rewrite on purpose (the earlier text is kept: its tries still count) */}
+              {saved && text !== null ? (
+                <form
+                  className="st-tplsedit"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!text.trim() || text === saved.prompt) return;
+                    void run(async () => {
+                      const t = await templates.save({ id: saved.id, name: saved.name, prompt: text, rewrite: true });
+                      setText(null);
+                      toast({ kind: "ok", title: `“${t.name}” · ${TEMPLATE_WORDS.rewritten}`, detail: TEMPLATE_WORDS.rewrittenLine });
+                    });
+                  }}
+                >
+                  <textarea
+                    autoFocus
+                    value={text}
+                    maxLength={20_000}
+                    aria-label={`Prompt of ${saved.name}`}
+                    onChange={(e) => setText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") setText(null);
+                      else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                        e.preventDefault();
+                        e.currentTarget.form?.requestSubmit();
+                      }
+                    }}
+                  />
+                  <span className="b">
+                    <button type="submit" className="bp-hbtn ok" disabled={busy || !text.trim() || text === saved.prompt} title="Save the new prompt (tries made with the earlier one still count for it)">
+                      Save
+                    </button>
+                    <button type="button" className="bp-hbtn" onClick={() => setText(null)} title="Keep the prompt as it is">
+                      Cancel
+                    </button>
+                    <span className="m">The Studio fills the box with the new text from now on.</span>
+                  </span>
+                </form>
+              ) : cur.prompt !== null ? (
+                <>
+                  <pre className="st-tplsprompt">{cur.prompt}</pre>
+                  {saved ? (
+                    <div className="st-tplsview">
+                      <button type="button" className="bp-hbtn" onClick={() => (setSure(false), setText(saved.prompt))} title="Change this template's prompt (tries made with the earlier one still count for it)">
+                        {pencil(12)} Edit prompt
+                      </button>
+                      {saved.prompts?.length ? (
+                        <span className="m" title="Tries made with an earlier prompt of this template still count for it">
+                          {saved.prompts.length === 1 ? "1 earlier prompt kept" : `${saved.prompts.length} earlier prompts kept`}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </>
+              ) : null}
+              {!tries.length && !nEdited ? (
                 <div className="st-tplsnone">
                   <b>Nothing made with it yet</b>
                   <span>Tries generated in the Studio with this template show here.</span>
@@ -465,6 +548,63 @@ export default function TemplatesPage() {
                 <>
                   <div className="st-tplsview">
                     <span className="l">Tries</span>
+                    {nEdited ? (
+                      <button
+                        type="button"
+                        className={`bp-hbtn${showEdited ? " on" : ""}`}
+                        aria-pressed={showEdited}
+                        onClick={() => setShowEdited((x) => !x)}
+                        title={showEdited ? "Only the tries that count for this template" : "Tries made from it with the prompt changed — they don't count for it; shown marked “edited”"}
+                      >
+                        {showEdited ? "Hide edited" : `Show ${nEdited} edited`}
+                      </button>
+                    ) : null}
+                    {/* TPR1: Select + Remove from template (a saved template's; asked inline first) */}
+                    {saved && tries.length ? (
+                      picked ? (
+                        removing && picked.size ? (
+                          <span className="st-tplsure in" role="alertdialog" aria-label={TEMPLATE_WORDS.removeAsk(picked.size, saved.name)}>
+                            <span className="v" title={TEMPLATE_WORDS.removeLine}>{TEMPLATE_WORDS.removeAsk(picked.size, saved.name)}</span>
+                            <button
+                              type="button"
+                              className="bp-hbtn bad"
+                              autoFocus
+                              title="They no longer count for this template (History keeps them)"
+                              onClick={() => {
+                                templates.removeTries(saved.id, [...picked]);
+                                setRemoving(false);
+                                setPicked(null);
+                              }}
+                            >
+                              Remove
+                            </button>
+                            <button type="button" className="bp-hbtn" onClick={() => setRemoving(false)} title="Keep them in this template">
+                              Cancel
+                            </button>
+                          </span>
+                        ) : (
+                          <>
+                            <span className="m">{picked.size ? `${picked.size} picked` : "Tap tries to pick them"}</span>
+                            <button
+                              type="button"
+                              className="bp-hbtn bad"
+                              aria-disabled={!picked.size}
+                              onClick={picked.size ? () => setRemoving(true) : undefined}
+                              title={picked.size ? `The picked tries no longer count for “${saved.name}” (they stay in History and All generations)` : "Pick tries to take them out of this template"}
+                            >
+                              {`Remove ${picked.size} from template`}
+                            </button>
+                            <button type="button" className="bp-hbtn" onClick={() => (setPicked(null), setRemoving(false))} title="Stop picking (nothing is changed)">
+                              Done
+                            </button>
+                          </>
+                        )
+                      ) : (
+                        <button type="button" className="bp-hbtn" onClick={() => setPicked(new Set())} title="Pick tries to take them out of this template">
+                          Select
+                        </button>
+                      )
+                    ) : null}
                     <span className="bp-seg" role="group" aria-label="Show the tries as">
                       <button type="button" className={view === "grid" ? "on" : undefined} aria-pressed={view === "grid"} onClick={() => pickView("grid")}>
                         Grid
@@ -474,7 +614,7 @@ export default function TemplatesPage() {
                       </button>
                     </span>
                   </div>
-                  {view === "grid" ? (
+                  {!tries.length ? <div className="st-tplsnone"><span>Only edited tries so far — “Show {nEdited} edited” lists them.</span></div> : view === "grid" ? (
                     <div className="st-tplsgrid">{tries.map((t) => tile(t))}</div>
                   ) : (
                     <div className="st-tplslines">
@@ -489,7 +629,7 @@ export default function TemplatesPage() {
                                 <b>{modelLabel(t.model)}</b>
                                 <span className="m">
                                   {madeAt(t.at)}
-                                  {t.edited ? " · prompt edited" : t.same ? " · same prompt" : ""}
+                                  {t.hidden ? " · prompt edited (doesn't count)" : t.same ? " · same prompt" : ""}
                                 </span>
                                 {failed ? <span className="bad">Failed</span> : null}
                               </div>
