@@ -15,6 +15,7 @@ import { R2_BUCKET, R2_PUBLIC, r2Client } from "@/lib/r2";
 import type { TrendingFeed } from "@/lib/trending/source";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { inTrendingTab } from "@/lib/trending/shape";
+import { composeFeed } from "@/lib/trending/feed";
 import {
   TRENDING_PAGE_SIZE,
   type AccountType,
@@ -316,8 +317,10 @@ export function mockSource(userId: string): TrendingFeed {
       total: mine.length,
     };
   }
-  return {
+  const source: TrendingFeed = {
     kind: "mock",
+    // All content (TH-AC1): composed from the libraries below (two profiles, read whole)
+    feed: (q) => composeFeed(source, q),
     async list(q) {
       const all = (await items(userId)).filter((it) => inTrendingTab(it) && matches(it, q));
       const offset = offsetOf(q.cursor);
@@ -413,4 +416,5 @@ export function mockSource(userId: string): TrendingFeed {
       return "ok";
     },
   };
+  return source;
 }
