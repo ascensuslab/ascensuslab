@@ -154,9 +154,12 @@ export const README_MAX_CHARS = 2000;
 const modelCache = new Map<string, { until: number; model: CatalogModel; price: CatalogEntry["price"] }>();
 const readmeCache = new Map<string, { until: number; text: string | null }>();
 
+/** a provider file (schema / example / readme) — through the platform's shared fetch cache for a day (OP4, audit C1: kept
+ *  only in this instance's memory, every new instance and every deploy fetched every model again: 4–6 s for the Studio's
+ *  picker specs). The files are public and change rarely; prices are not in them (the price overlay is read apart). */
 async function fetchText(url: string): Promise<{ ok: true; text: string } | { ok: false; why: string }> {
   try {
-    const res = await fetch(url, { headers: { "User-Agent": ATLAS_UA }, cache: "no-store", signal: AbortSignal.timeout(FETCH_MS) });
+    const res = await fetch(url, { headers: { "User-Agent": ATLAS_UA }, next: { revalidate: DAY_MS / 1000 }, signal: AbortSignal.timeout(FETCH_MS) });
     if (!res.ok) return { ok: false, why: `HTTP ${res.status}` };
     return { ok: true, text: await res.text() };
   } catch (e) {

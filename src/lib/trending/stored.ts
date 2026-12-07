@@ -76,7 +76,9 @@ export function chooseMedia<M extends { url: string; poster_url: string | null }
 export type StoredItemRow = {
   id: string;
   raw: unknown;
-  media: TrendingMedia[];
+  /** written by the mirror; never read back (the reader's media come from `raw` + `files` — itemOut), so not in
+   *  ITEM_READ_COLS */
+  media?: TrendingMedia[];
   files: StoredFile[] | null;
   status: string;
   models_done: string[];
@@ -88,7 +90,7 @@ export type StoredItemRow = {
   copy_status?: CopyStatus;
   copy_attempts?: number;
 };
-export const ITEM_READ_COLS = "id, raw, media, files, status, models_done, source, profile_handle, profile_models, agency_created_at, copy_status, copy_attempts";
+export const ITEM_READ_COLS = "id, raw, files, status, models_done, source, profile_handle, profile_models, agency_created_at, copy_status, copy_attempts";
 
 /** the ids of these rows whose copy a view / a read asks for (pure) */
 export const demandOf = (rows: readonly Pick<StoredItemRow, "id" | "source" | "copy_status" | "copy_attempts">[]): string[] =>
@@ -125,12 +127,13 @@ export function itemOut(row: StoredItemRow, opts: { library?: { handle: string; 
   return out;
 }
 
-/** the keyset position: the last row of a page */
-export type Keyset = { at: string; id: string };
+/** the keyset position: the last row of a page; `total` = the list's count read on its first page, carried along so the
+ *  next pages do not count the whole filtered list again (OP4, audit C2) */
+export type Keyset = { at: string; id: string; total?: number };
 const CURSOR_PREFIX = "k1.";
 /** a page's next_cursor (printable ASCII, shape.readQuery's CURSOR_RE) */
 export function encodeCursor(k: Keyset): string {
-  return CURSOR_PREFIX + Buffer.from(JSON.stringify([k.at, k.id]), "utf8").toString("base64url");
+  return CURSOR_PREFIX + Buffer.from(JSON.stringify(k.total === undefined ? [k.at, k.id] : [k.at, k.id, k.total]), "utf8").toString("base64url");
 }
 /** …and back (null = not ours / unreadable — read as the first page) */
 export function decodeCursor(s: string | undefined | null): Keyset | null {
@@ -139,7 +142,8 @@ export function decodeCursor(s: string | undefined | null): Keyset | null {
     const v = JSON.parse(Buffer.from(s.slice(CURSOR_PREFIX.length), "base64url").toString("utf8")) as unknown;
     if (!Array.isArray(v) || typeof v[0] !== "string" || typeof v[1] !== "string") return null;
     if (!Number.isFinite(Date.parse(v[0])) || !/^[A-Za-z0-9._:-]{1,200}$/.test(v[1])) return null;
-    return { at: v[0], id: v[1] };
+    const total = v[2];
+    return Number.isSafeInteger(total) && (total as number) >= 0 ? { at: v[0], id: v[1], total: total as number } : { at: v[0], id: v[1] };
   } catch {
     return null;
   }
@@ -200,13 +204,13 @@ function trendFilters<Q>(q0: Q, f: TrendingQuery): Filtered<Q> {
 const limitOf = (n: number | undefined): number => (Number.isInteger(n) && n! >= 1 ? Math.min(n!, TRENDING_MAX_LIMIT) : TRENDING_PAGE_SIZE);
 
 /** one page of rows in keyset order (+1 to know whether there is a next page) → the page */
-function pageOf(rows: StoredItemRow[], limit: number, out: (r: StoredItemRow) => TrendingItem | null): { items: TrendingItem[]; next_cursor: string | null } {
+function pageOf(rows: StoredItemRow[], limit: number, out: (r: StoredItemRow) => TrendingItem | null, total?: number): { items: TrendingItem[]; next_cursor: string | null } {
   const more = rows.length > limit;
   const kept = rows.slice(0, limit);
   const last = kept[kept.length - 1];
   return {
     items: kept.map(out).filter((i): i is TrendingItem => i !== null),
-    next_cursor: more && last ? encodeCursor({ at: last.agency_created_at, id: last.id }) : null,
+    next_cursor: more && last ? encodeCursor({ at: last.agency_created_at, id: last.id, ...(total === undefined ? {} : { total }) }) : null,
   };
 }
 
@@ -252,6 +256,28 @@ type ProfileRow = {
   stored_reels: number;
   stored_posts: number;
 };
+/** OP4 (audit C3): All content's FIRST page as the CRM ordered it, kept a minute per filter set and server instance — the
+ *  CRM's first answer takes 5–10 s; a revisit, a tab switch back or a second person then paints at once. Only the CRM's
+ *  order and stats are kept: the rows (marks, copies, models) are still read from the store on every answer. A next page
+ *  (a cursor) always asks the CRM. */
+const CRM_FIRST_PAGE_MS = 60_000;
+const CRM_FIRST_PAGE_MAX = 50;
+const crmFirstPages = new Map<string, { at: number; page: Promise<TrendingFeedPage> }>();
+function crmFeedPage(q: FeedQuery): Promise<TrendingFeedPage> {
+  if (q.cursor) return agencyFeed(q);
+  const key = JSON.stringify(q);
+  const hit = crmFirstPages.get(key);
+  if (hit && Date.now() - hit.at < CRM_FIRST_PAGE_MS) return hit.page;
+  if (crmFirstPages.size >= CRM_FIRST_PAGE_MAX) for (const k of [...crmFirstPages.keys()].slice(0, CRM_FIRST_PAGE_MAX / 2)) crmFirstPages.delete(k);
+  const page = agencyFeed(q);
+  crmFirstPages.set(key, { at: Date.now(), page });
+  // a failed read is never kept
+  page.catch(() => {
+    if (crmFirstPages.get(key)?.page === page) crmFirstPages.delete(key);
+  });
+  return page;
+}
+
 /** TO1: the light columns the whole list's order reads (order.ts) — its stats; agency_created_at for Newest */
 const ORDER_COLS = "id, agency_created_at, stats:raw->stats";
 /** TO1: a list's order is kept this long per server instance (a page's Load more re-reads nothing in between) */
@@ -391,7 +417,7 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
    *  call, then 2 store reads in parallel (the page's rows; the page's profiles — our avatar copy, their models). */
   async function feed(q: FeedQuery): Promise<TrendingFeedPage | "unsupported"> {
     if (!agencyConfigured()) return "unsupported";
-    const crm = await agencyFeed(q);
+    const crm = await crmFeedPage(q);
     const handles = [...new Set(crm.items.map((i) => i.profile_handle))];
     const [data, profs] = await Promise.all([rowsInOrder(crm.items.map((i) => i.id)), pageProfiles(handles)]);
     askFor(data);
@@ -460,16 +486,20 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
       let pq = trendFilters(admin.from("trending_items").select(ITEM_READ_COLS), q);
       const at = decodeCursor(q.cursor);
       if (at) pq = pq.or(keysetFilter(at));
+      // the exact count once per list: on its first page; the next pages carry it in their cursor (OP4, audit C2)
+      const carried = at?.total;
       const [rows, count] = await Promise.all([
         pq.order("agency_created_at", { ascending: false }).order("id", { ascending: true }).limit(limit + 1),
-        trendFilters(admin.from("trending_items").select("id", { count: "exact", head: true }), q),
+        carried === undefined ? trendFilters(admin.from("trending_items").select("id", { count: "exact", head: true }), q) : null,
       ]);
       if (rows.error) storeFail(rows.error, "list");
       // the count never fails the page (PostgREST can fail it with no words while the pool is busy): the rows are the page;
-      // the total falls back to them
-      if (count.error) softFail(count.error, "count");
-      const page = pageOf((rows.data ?? []) as StoredItemRow[], limit, (r) => itemOut(r));
-      return { ...page, total: Math.max(page.items.length, count.error ? 0 : count.count ?? 0), ...(q.sort === "newest" && !q.since ? { sorted: "newest" as const } : {}) };
+      // the total falls back to them (and is not carried: the next page counts again)
+      if (count?.error) softFail(count.error, "count");
+      const counted = count && !count.error && count.count != null ? count.count : undefined;
+      const total = carried ?? counted;
+      const page = pageOf((rows.data ?? []) as StoredItemRow[], limit, (r) => itemOut(r), total);
+      return { ...page, total: Math.max(page.items.length, total ?? 0), ...(q.sort === "newest" && !q.since ? { sorted: "newest" as const } : {}) };
     },
     async meta(): Promise<TrendingMeta> {
       const a = agency();
