@@ -6,6 +6,12 @@
 -- pg_indexes, pg_proc and pg_publication_tables (read 2026-12-07 ~13:50Z), not from the repo's older files.
 -- A second run changes nothing.
 --
+-- APPLIED 2026-12-07 ~13:55Z on production (ufjvirqpzggpmxshkssd) on Daniel's "apply" (project chat, 13:50:10Z), after a
+-- backup check (newest daily backup 2026-12-07 01:22Z COMPLETED; 0 runs live). Part 1 as one transaction, part 2 one
+-- statement at a time, through the Management API. Checked after: 0 policies left calling auth.uid() per row; anon
+-- executes none of the three functions; supabase_realtime = profiles, generations, workflow_runs, workflow_steps;
+-- generations has one runId index (generations_wf_run_id_idx); 0 invalid indexes.
+--
 -- What it does — no row is changed, nothing is deleted except two duplicate indexes (rebuildable; originals untouched):
 --   PART 1 (one transaction):
 --   1. 13 row-security policies: auth.uid() → (select auth.uid()). Postgres then reads the signed-in id ONCE per query
