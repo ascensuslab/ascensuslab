@@ -1585,7 +1585,8 @@ section("P RD2b: Clean outfits — the selection, the button, the progress line,
     /<select\b|\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(panel + cb)),
     /className="rs-modal-ov libp-cbov"/.test(panel) && !/document\.querySelector\("\.vp-pop"\)/.test(panel) && /\.ch-dlg-ov, \.rs-modal-ov/.test(ao), // OC1 REPIN: no engine menu to yield to
     // OP1 REPIN (2026-12-07): the stop rule is cleanPollWait (pure) — an answer with nothing on its way stops the poll, a FAILED read never does
-    /const wait = cleanPollWait\(\{ answered: !!a, busy, grace: Date\.now\(\) < until\.current, failed \}\);/.test(panel) && /if \(wait !== null\) timer = window\.setTimeout/.test(panel) && C.CLEAN_POLL_MS === 4000 &&
+    // OP5b REPIN (LIB-4): the next poll waits for a visible tab (whenVisible), the same answer keeps the same object
+    /const wait = cleanPollWait\(\{ answered: !!a, busy, grace: Date\.now\(\) < until\.current, failed \}\);/.test(panel) && /if \(wait !== null\)\s*timer = window\.setTimeout\(\(\) => \{\s*unwait = whenVisible\(\(\) => void loop\(\)\);/.test(panel) && /setActive\(\(old\) => \(sameActive\(old, a\) \? old : a\)\)/.test(panel) && C.CLEAN_POLL_MS === 4000 &&
       C.cleanPollWait({ answered: true, busy: false, grace: false, failed: 0 }) === null && C.cleanPollWait({ answered: true, busy: true, grace: false, failed: 0 }) === 4000 && C.cleanPollWait({ answered: true, busy: false, grace: true, failed: 0 }) === 4000 &&
       C.cleanPollWait({ answered: false, busy: true, grace: false, failed: 1 }) === 8000 && C.cleanPollWait({ answered: false, busy: true, grace: false, failed: 4 }) === 15000 && C.cleanPollWait({ answered: false, busy: false, grace: false, failed: 1 }) === null,
     /if \(my !== seq\.current\) return;/.test(panel) && /const asking = answer\?\.key !== key;/.test(panel),
@@ -1603,7 +1604,8 @@ section("P RD2b: Clean outfits — the selection, the button, the progress line,
     !/EnginePicker|shownRes|keepResPick|readResPick|libp-cbres/.test(panel),
     /CLEAN_WORDS\.engineLine/.test(panel) && /cleanPairNamesOf\(q\)/.test(panel) && /cleanUnitLineOf\(q\)/.test(panel),
     /const key = quoteKeyOf\(ids, null\);/.test(panel),
-    /postClean<CleanLaunch>\(\{ item_ids: \[\.\.\.ids\], destination: dest \}\)/.test(panel) && /postClean<CleanLaunch>\(\{ item_ids: \[id\], destination: p\.destination \}\)/.test(panel),
+    // OP5b REPIN: the launch carries this press's batch id; a Retry is by reference (the failed run), never the tab's memory
+    /postClean<CleanLaunch>\(\{ item_ids: \[\.\.\.ids\], destination: dest, batch_id: \(pressId\.current \?\?= crypto\.randomUUID\(\)\) \}\)/.test(panel) && /postClean<CleanLaunch>\(\{ retry_of: st\.run_id, batch_id: crypto\.randomUUID\(\) \}\)/.test(panel) && /retrying\.current\.has\(id\)/.test(panel) && !/sessionStorage|keepParams|paramsOf/.test(panel),
     C.CLEAN_WORDS.engineLine,
     C.cleanUnitLineOf({ unit_usd: 0.0316, unit_max_usd: 0.0738 }), C.cleanUnitLineOf({ unit_usd: 0.03, unit_max_usd: 0.03 }), C.cleanUnitLineOf({ unit_usd: 0.03 }),
     C.cleanPairNamesOf({ template: { id: "b", name: "Outfit · Front + back" }, templates: { front: { id: "a", name: "Outfit · Front" }, frontBack: { id: "b", name: "Outfit · Front + back" } } }),

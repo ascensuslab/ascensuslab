@@ -52,6 +52,11 @@ export const CLEAN_WORDS = {
   noOutput: "The try made no picture.",
   paused: "The run is paused.",
   stopped: "The run stopped.",
+  // OP5b (WS-4, LIB-7): the database's claim and Retry by reference
+  taken: "These photos are already being cleaned (another tab or a teammate started them).",
+  started: "This batch was already started.",
+  notFailed: "That photo's last clean did not fail: there is nothing to retry.",
+  retryGone: "That clean run is not this account's, or it is not a Clean outfits run.",
 } as const;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -138,9 +143,31 @@ export type SaveTarget = { character: string | null; path: string };
 // ── the request ─────────────────────────────────────────────────────────────────────────────────────────────────
 /** POST's body → the request (ids deduped, lowercased, in order; the model / template / destination checked), or the
  *  refusal (400). Pure. */
-export function readCleanBatchBody(raw: unknown): { ok: { itemIds: string[]; model: string | null; templateId: string | null; destination: CleanDestination | null; settings: CleanSettings | null; dryRun: boolean } } | { error: string; status: 400 } {
+export type CleanBatchBody = {
+  itemIds: string[];
+  model: string | null;
+  templateId: string | null;
+  destination: CleanDestination | null;
+  settings: CleanSettings | null;
+  dryRun: boolean;
+  /** OP5b: the batch's run id, made in the browser (a network retry of the same press → 409, not a second batch) */
+  batchId?: string;
+  /** OP5b (LIB-7): Retry by reference — the failed child run; the server takes its photo and destination (item_ids and
+   *  destination are then ignored) */
+  retryOf?: string;
+};
+export function readCleanBatchBody(raw: unknown): { ok: CleanBatchBody } | { error: string; status: 400 } {
   const bad = { error: CLEAN_WORDS.badBody, status: 400 as const };
   if (!isObj(raw)) return bad;
+  const optId = (v: unknown): string | null | false => (v === undefined || v === null || v === "" ? null : typeof v === "string" && UUID_RE.test(v) ? lc(v) : false);
+  const batchId = optId(raw.batch_id);
+  const retryOf = optId(raw.retry_of);
+  if (batchId === false || retryOf === false) return bad;
+  const extra = { ...(batchId ? { batchId } : {}), ...(retryOf ? { retryOf } : {}) };
+  if (retryOf) {
+    if (raw.dry_run === true) return bad;
+    return { ok: { itemIds: [], model: null, templateId: null, destination: null, settings: null, dryRun: false, ...extra } };
+  }
   const ids = raw.item_ids;
   if (!Array.isArray(ids) || !ids.length || ids.length > CLEAN_BATCH_MAX || !ids.every((x) => typeof x === "string" && UUID_RE.test(x))) return bad;
   const model = raw.model === undefined || raw.model === null || raw.model === "" ? null : raw.model;
@@ -169,7 +196,7 @@ export function readCleanBatchBody(raw: unknown): { ok: { itemIds: string[]; mod
     }
     settings = entries.length ? (Object.fromEntries(entries) as CleanSettings) : null;
   }
-  return { ok: { itemIds: [...new Set((ids as string[]).map(lc))], model: model as string | null, templateId: tpl ? lc(tpl as string) : null, destination, settings, dryRun: raw.dry_run === true } };
+  return { ok: { itemIds: [...new Set((ids as string[]).map(lc))], model: model as string | null, templateId: tpl ? lc(tpl as string) : null, destination, settings, dryRun: raw.dry_run === true, ...extra } };
 }
 
 // ── RD2c: the engine's settings (Adam 2026-12-07: "2K is plenty for an outfit extraction") ─────────────────────────────
@@ -454,6 +481,53 @@ export function cleanActiveOf(rows: readonly CleanRunRow[], now: number): CleanA
 /** the photos whose newest clean run is still going (queued, running, saving) — a press skips them ("running"). Pure. */
 export function busyItemsOf(active: CleanActive): Set<string> {
   return new Set(active.items.filter((i) => i.state === "queued" || i.state === "running" || i.state === "saving").map((i) => i.item_id));
+}
+
+// ── OP5b (WS-4): the claim is the database's ────────────────────────────────────────────────────────────────────
+// A partial unique index (supabase/2026-12-07-op5b-clean-claim.sql: one LIVE clean run per (account, photo)) makes the
+// insert of a batch fail with 23505 → the run store's 409 when another launch took one of its photos between this
+// press's read and its insert (two tabs, two people of the account, a retried request). The parent and its children are
+// ONE insert statement (store.ts createRun), so a refused insert leaves nothing behind: never a parent without children.
+// On a 409: a batch id that now exists = this very press arrived twice (409 « already started »); else the photos are
+// read again, the taken ones left out (skipped « running »), and the rest launched ONCE more; nothing left, or a second
+// 409 → 409 « already being cleaned ». Never a 500, never a loop.
+
+export type ClaimLaunchAnswer = { status: number; body: Obj };
+export async function launchWithClaim<T extends { id: string }>(o: {
+  picks: readonly T[];
+  skipped: readonly CleanSkip[];
+  batchId: string | null;
+  launch: (picks: readonly T[]) => Promise<ClaimLaunchAnswer>;
+  /** the photos a live clean run holds now (read after the refusal) */
+  busyNow: () => Promise<ReadonlySet<string>>;
+  /** does a run with this id exist on the account */
+  batchExists: (id: string) => Promise<boolean>;
+}): Promise<{ answer: ClaimLaunchAnswer; picks: readonly T[]; skipped: CleanSkip[] }> {
+  const first = await o.launch(o.picks);
+  if (first.status !== 409) return { answer: first, picks: o.picks, skipped: [...o.skipped] };
+  if (o.batchId && (await o.batchExists(o.batchId))) {
+    return { answer: { status: 409, body: { error: CLEAN_WORDS.started, code: "clean_started", batch_id: o.batchId } }, picks: [], skipped: [...o.skipped] };
+  }
+  const busy = await o.busyNow();
+  const taken: CleanSkip[] = o.picks.filter((p) => busy.has(lc(p.id))).map((p) => ({ id: lc(p.id), reason: "running" as const }));
+  const left = o.picks.filter((p) => !busy.has(lc(p.id)));
+  const skipped = [...o.skipped, ...taken];
+  const refused = (): ClaimLaunchAnswer => ({ status: 409, body: { error: CLEAN_WORDS.taken, code: "clean_taken", skipped } });
+  if (!left.length || !taken.length) return { answer: refused(), picks: [], skipped };
+  const again = await o.launch(left);
+  if (again.status === 409) return { answer: refused(), picks: [], skipped };
+  return { answer: again, picks: left, skipped };
+}
+
+/** OP5b (LIB-7): Retry by reference — the failed child as the server reads it → what to launch again, or why not. Pure. */
+export function retryPlanOf(
+  run: { status: string; parent_run_id: string | null; autoClean: unknown } | null,
+  now: number,
+): { ok: { itemId: string; destination: CleanDestination | null } } | { status: 404 | 409; error: string } {
+  const ac = run ? readAutoClean(run.autoClean) : null;
+  if (!run || !ac || !run.parent_run_id) return { status: 404, error: CLEAN_WORDS.retryGone };
+  if (cleanStateOf(run, ac, now).state !== "failed") return { status: 409, error: CLEAN_WORDS.notFailed };
+  return { ok: { itemId: ac.item_id, destination: ac.destination } };
 }
 
 // ── OC1: Clean outfit runs ──────────────────────────────────────────────────────────────────────────────────────
