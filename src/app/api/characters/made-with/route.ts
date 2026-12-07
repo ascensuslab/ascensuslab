@@ -33,7 +33,8 @@ export async function GET(req: NextRequest) {
       if (!ids.length) return NextResponse.json({ rows: [] });
       read = read.in("id", ids);
     } else if (at) {
-      read = read.or(olderThanFilter({ at, id: atId }));
+      // OP8 (PF-8): the bound again as a plain filter, so the created_at index can start at the cursor
+      read = read.or(olderThanFilter({ at, id: atId })).lte("created_at", at);
     }
     const { data, error } = await read.order("created_at", { ascending: false }).order("id", { ascending: false }).limit(MADE_WITH_PAGE);
     if (error) throw new Error(error.message);
