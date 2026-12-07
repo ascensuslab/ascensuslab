@@ -154,9 +154,11 @@ export const README_MAX_CHARS = 2000;
 const modelCache = new Map<string, { until: number; model: CatalogModel; price: CatalogEntry["price"] }>();
 const readmeCache = new Map<string, { until: number; text: string | null }>();
 
-/** a provider file (schema / example / readme) — through the platform's shared fetch cache for a day (OP4, audit C1: kept
- *  only in this instance's memory, every new instance and every deploy fetched every model again: 4–6 s for the Studio's
- *  picker specs). The files are public and change rarely; prices are not in them (the price overlay is read apart). */
+/** a provider file (schema / example / readme) — through the platform's shared fetch cache for a day (OP4b): a new
+ *  instance's model card and readme no longer fetch the provider again. The files are public and change rarely; prices
+ *  are not in them (the price overlay is read apart). Inside pickerSpecs' unstable_cache Next forces no-store, so the
+ *  Studio's specs build gains nothing from it (pickerSpecs.ts keeps the built answer itself). A 200 whose body is not
+ *  JSON is kept for the day too (it was asked again before); a non-200 is never kept. */
 async function fetchText(url: string): Promise<{ ok: true; text: string } | { ok: false; why: string }> {
   try {
     const res = await fetch(url, { headers: { "User-Agent": ATLAS_UA }, next: { revalidate: DAY_MS / 1000 }, signal: AbortSignal.timeout(FETCH_MS) });
