@@ -397,7 +397,18 @@ export function libraryTree(items: readonly WardrobeItem[], rows: readonly Pick<
   const agent = new Set(rows.filter((r) => r.made_by === "agent").map((r) => normalizeFolder(r.path) ?? r.path));
   for (const c of roster) {
     if (!c.id) continue;
-    const count = (at: string) => characterPictures(items, c, at).length;
+    // her pictures per link path, read in ONE pass; a folder's count adds the paths its view holds (inCharacterFolder's
+    // rule). Never characterPictures(…).length here: that filters and sorts the whole Library once per folder row.
+    const held = new Map<string, number>();
+    for (const it of items) {
+      const p = herLinkPath(it, c);
+      if (p !== null) held.set(p, (held.get(p) ?? 0) + 1);
+    }
+    const count = (at: string) => {
+      let n = 0;
+      for (const [p, k] of held) if (isInLinkView(p, at)) n += k;
+      return n;
+    };
     characters.push({ path: characterFolderOf(c.id), name: c.name, label: c.name, depth: 0, agent: false, count: count("clean"), character: c.id, role: "her", link: "clean" });
     for (const p of herFolders(items, rows, c)) {
       const sub = p.includes("/");

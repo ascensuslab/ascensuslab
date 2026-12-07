@@ -62,6 +62,8 @@ import {
   lbShownOf,
   mediaHeightOf,
   refStageOf,
+  stagePictureOf,
+  stageRequestOf,
   stripWindowOf,
   tabWrapOf,
   withLutKey,
@@ -473,19 +475,22 @@ export default function Lightbox({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item, index, items, onOpen, panel, source, cmp, making.ready, sheetOn, hasRaw, compare, gridOn, layout, retouching, rt.onKey]);
 
-  // Preload adjacent image items so stepping ← / → in Lightbox feels instant
+  // The neighbours' pictures loaded ahead, so a step ← / → draws from the cache: exactly what their stage will ask for
+  // (stageRequestOf — the screen-sized variant when an item carries one, never its original as well). Keyed by the URLs,
+  // not by `items`: a page that rebuilds its list does not cancel and restart them. Not when the browser saves data.
+  const feedLb = variant === "feed";
+  const ahead = item
+    ? [1, -1]
+        .map((d) => {
+          const adj = items[index + d];
+          return (adj && stageRequestOf(adj, { feed: feedLb, raw: rawWanted, original: origWanted })) || "";
+        })
+        .filter(Boolean)
+        .join("\n")
+    : "";
   useEffect(() => {
-    if (!item || typeof window === "undefined") return;
-    const urls: string[] = [];
-    for (const offset of [1, -1]) {
-      const adj = items[index + offset];
-      if (!adj || adj.video) continue;
-      const u = adj.reference
-        ? refStageOf(adj, origWanted).url
-        : (variant === "feed" && adj.raw ? lbShownOf(adj, rawWanted) : adj).url;
-      if (u) urls.push(u);
-    }
-    const imgs = urls.map((u) => {
+    if (!ahead || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const imgs = ahead.split("\n").map((u) => {
       const im = new window.Image();
       im.src = u;
       return im;
@@ -495,7 +500,7 @@ export default function Lightbox({
         im.src = "";
       });
     };
-  }, [items, index, item, variant, rawWanted, origWanted]);
+  }, [ahead]);
 
   if (!item) return null;
   const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
@@ -546,6 +551,8 @@ export default function Lightbox({
   // a reference — the stage on its no-background copy (or the original), the switch when it has a copy
   const rf = item.reference ?? null;
   const stage = refStageOf(item, origWanted);
+  // what the stage draws (the neighbours are loaded ahead by the same rule)
+  const pic = stagePictureOf(item, { feed: feedLb, raw: rawWanted, original: origWanted });
   const manualTarget = trend ? manualTargetOf(item, making.ready ? (making.reel?.id ?? null) : null) : null;
   // the feed variant's Save to… — a finished output's ROW (the key's row id), only with the page's `saved`
   const outSave = variant === "feed" && saved ? saved : null;
@@ -687,17 +694,18 @@ export default function Lightbox({
               style={{ height: `min(${h}px, 100%)`, aspectRatio: String(item.ar > 0 ? item.ar : 9 / 16) }}
               onClick={(e) => e.stopPropagation()}
             >
-              {item.video ? (
+              {!pic ? (
+                // (no picture to draw = a video: stagePictureOf)
                 <Player key={item.key} item={item} startAt={startAt} />
               ) : (
                 // the original picture (never a thumb — originals are sacred; the raw one when Raw is on; a reference's no-background
                 // copy until Original is asked for); RD1f: an item's `display` variant when it carries one — Download keeps the original)
                 // RD1h: a `display` variant is shown only once fully decoded, over its blurred thumb (ComparePair Still)
-                view.display && !rf ? (
-                  <Still key={item.key} url={view.url} display={view.display} className="lb-img" />
+                pic.display ? (
+                  <Still key={item.key} url={pic.url} display={pic.display} className="lb-img" />
                 ) : (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img key={item.key} src={rf ? stage.url : view.url} alt="" className="lb-img" draggable={false} />
+                  <img key={item.key} src={pic.url} alt="" className="lb-img" draggable={false} />
                 )
               )}
             </div>

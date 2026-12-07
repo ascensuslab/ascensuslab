@@ -1518,5 +1518,34 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("TS1 the closed dropdown: « Trending (all time) », its hint on the button", [drop.includes("Trending (all time)"), drop.includes('title="Hottest reels of all time"')], [true, true]);
 }
 
+// ── OP1 (2026-12-07): the grid's ONE reading decision — All content never reads the whole feed by itself ──
+{
+  const TM = await import("@/components/trending/trendingModel");
+  const page = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+  const o = { canMore: true, hasMore: true, ready: true, failed: false, cap: 300, thin: false, fillTo: 800 };
+  const r = (x: Partial<typeof o> & { loaded: number }) => TM.feedReadOf({ ...o, ...x });
+  check("OP1 the first read goes on by itself up to the cap, then it is the scroll's (the end seen)", [r({ loaded: 48 }), r({ loaded: 248 }), r({ loaded: 348 })], [
+    { auto: true, atEnd: true, note: null }, { auto: true, atEnd: true, note: null }, { auto: false, atEnd: true, note: null },
+  ]);
+  check("OP1 a thin grid (filters showing less than a page) reads on to its budget and STOPS there — never the scroll, never the end seen", [
+    r({ loaded: 348, thin: true }), r({ loaded: 748, thin: true }), r({ loaded: 848, thin: true }), r({ loaded: 133_000, thin: true }),
+  ], [
+    { auto: true, atEnd: false, note: "reading" }, { auto: true, atEnd: false, note: "reading" }, { auto: false, atEnd: false, note: "stopped" }, { auto: false, atEnd: false, note: "stopped" },
+  ]);
+  check("OP1 Search further moves the budget on (a press = one more step), and the reading stops again", [r({ loaded: 848, thin: true, fillTo: 1348 }), r({ loaded: 1348, thin: true, fillTo: 1348 })], [
+    { auto: true, atEnd: false, note: "reading" }, { auto: false, atEnd: false, note: "stopped" },
+  ]);
+  check("OP1 a page on its way: nothing asked twice, the thin grid says it is reading; the list's end, a failed page or no list yet: nothing to say", [
+    r({ loaded: 448, thin: true, canMore: false }), r({ loaded: 448, thin: true, canMore: false, hasMore: false }), r({ loaded: 448, thin: true, canMore: false, failed: true }), r({ loaded: 0, thin: true, canMore: false, ready: false }),
+  ], [
+    { auto: false, atEnd: false, note: "reading" }, { auto: false, atEnd: false, note: null }, { auto: false, atEnd: false, note: null }, { auto: false, atEnd: false, note: null },
+  ]);
+  check("OP1 the page: one reading effect (feedReadOf), the scroll and the end seen follow it, the row's words", [
+    (page.match(/queueMicrotask\((?:loadMore|readOn)\)/g) ?? []).length, /const read = feedReadOf\(\{ canMore, hasMore: feed\.hasMore, ready: !!feed\.items, failed: !!feed\.error, loaded, cap, thin, fillTo \}\);/.test(page),
+    /const moreAtEnd = read\.atEnd && /.test(page), /\{embed && moreAtEnd && <MoreWhenSeen onMore=\{loadMore\} \/>\}/.test(page), /if \(moreAtEnd && el\.scrollTop/.test(page),
+    TM.TR_COPY.searching(848, 133214), TM.TR_COPY.searchedSoFar(848, 133214), TM.TR_COPY.searchFurther,
+  ], [1, true, true, true, true, "Looking through 133,214 · 848 so far…", "Looked through 848 of 133,214", "Search further"]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

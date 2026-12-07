@@ -47,6 +47,18 @@ export const CLEAN_POLL_MS = 4000;
 /** a state still on its way (the tile shows "Cleaning…"; the poll keeps going) */
 export const isCleaning = (s: CleanState | null | undefined): boolean => s === "queued" || s === "running" || s === "saving";
 
+/** the waits after an /active read that failed: the first, then every further one */
+export const CLEAN_RETRY_MS = [8000, 15000] as const;
+/** The /active poll's next wait, null = stop. An answer decides: on while something is on its way (`busy`) or a launch
+ *  still waits to be listed (`grace`), else stop. A read that FAILED says nothing either way, so it must never stop a
+ *  batch's progress: while the last answer had something on its way (`busy` = that answer's states and the launches not
+ *  listed yet) it asks again, each wait longer (`failed` = the failed reads in a row). Pure. */
+export function cleanPollWait(o: { answered: boolean; busy: boolean; grace: boolean; failed: number }): number | null {
+  if (!o.busy && !o.grace) return null;
+  if (o.answered) return CLEAN_POLL_MS;
+  return CLEAN_RETRY_MS[o.failed <= 1 ? 0 : 1];
+}
+
 /** which of the selected pictures the button sends: the Raw ones (`isRaw`) that are not being cleaned already. `cleaning` =
  *  the raw ones skipped because a batch has them; `notRaw` = the others. Order kept. Pure. */
 export function cleanEligibleOf(
