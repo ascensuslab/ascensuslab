@@ -457,6 +457,15 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     const rowOf = new Map(all.map((it) => [it.key, rowIdOf(it)] as const));
     return walk.filter((x) => sel.has(rowOf.get(x.key) ?? ""));
   }, [sel, walk, all]);
+  // Compare keeps its own current item, so the open-time whole read never sees it: read every compared lite row whole
+  // (40 a call); this runs again as rows land, until none is lite — a read that brings nothing changes no state
+  useEffect(() => {
+    if (!comparing) return;
+    const ids = compareItems
+      .map((x) => itemOf(x.key)?.job)
+      .flatMap((j) => (j?.dbId && isLiteParams(j.params) ? [j.dbId] : []));
+    if (ids.length) void wholeRows(ids);
+  }, [comparing, compareItems, itemOf, wholeRows]);
   // Clear empties the set — and the empty set leaves the mode
   const clearSel = endSelect;
   // Esc leaves the mode (the open Filter takes its own Esc first)
