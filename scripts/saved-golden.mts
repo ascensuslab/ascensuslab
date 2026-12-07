@@ -299,7 +299,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const q: Record<string, unknown> = {};
   for (const k of ["select", "eq", "in", "order", "range", "is", "gt", "limit"]) q[k] = () => q;
   (q as { then: unknown }).then = (res: (v: unknown) => void) => res({ data: null, error: { code: "PGRST205", message: "Could not find the table 'public.saved_folders'" } });
-  const admin = { from: () => q } as unknown as import("@supabase/supabase-js").SupabaseClient;
+  // OP7: the tree's one call (saved_shown_targets) meets the same missing table
+  const admin = { from: () => q, rpc: () => q } as unknown as import("@supabase/supabase-js").SupabaseClient;
   let missing: unknown = null;
   try {
     await S.tree(S.dbSaved(admin), U);
@@ -1488,7 +1489,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
       }
     };
     check("(p) 23505 on a pointer's move / delete → the pointer's words (409), never 'There is already a folder…'; a folder write keeps its name clash", [
-      await words(db.moveSaves(U, ["s1"], "f2")), await words(db.deleteSaves(U, ["s1"])), await words(db.updateFolder(U, "f1", { name: "Anna" })),
+      await words(db.moveSaves(U, ["s1"], "f2", "f1")), await words(db.deleteSaves(U, ["s1"])), await words(db.updateFolder(U, "f1", { name: "Anna" })),
     ], [[409, S.POINTER_CLASH], [409, S.POINTER_CLASH], [409, M.SAVED_ERR.clash("Anna")]]);
     S.resetSavedPicturesProbe();
   }
@@ -2134,6 +2135,89 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     page.includes("const notSent = new Set(skipped.ids).size + new Set(skipped.outputs).size;"), page.includes("SAVED_COPY.outputsHeadN(outRowsShown, outItems.length)"), /feedSelOf/.test(page),
     trash.includes("const set = outSavesOf(sel, tiles, tiles);"), trash.includes("<SetDownloadButton n={set.files}"), trash.includes("TRASH_COPY.restore(set.n)"), /feedSelOf/.test(trash),
   ], [true, true, 2, true, true, true, false, true, true, true, false]);
+}
+
+// ── (y) OP7 (2026-12-07 — docs/changes/2026-12-07-op7-saved-reads.md): the tree and a "saved" list page read the shown
+// targets in ONE call (supabase saved_shown_targets) — the same answer as every pointer + the outputs' visibility; the
+// function missing → the old reads; CT-8 a move takes only the pointers still in `from` and answers the real count ─────
+{
+  const { MemTrash } = await import("./saved-memdb");
+  const O = (n: number) => `0b000000-0000-4000-8000-00000000000${n}`;
+  const mem = new MemSaved();
+  const tr = new MemTrash(mem);
+  mem.characters.set(ELENA, U);
+  mem.charNames.set(ELENA, "Elena");
+  for (let n = 1; n <= 6; n++) tr.add(U, O(n), { character_id: ELENA, created_at: `2026-10-2${n}T08:00:00.000Z` });
+  tr.add(U, O(7), { archived_at: "2026-10-23T00:00:00.000Z" });
+  const R = (n: number) => `profile:instagram:OP7R${n}`;
+  for (let n = 1; n <= 9; n++) mem.store.set(R(n), memItem(R(n)));
+  const anna = await S.createFolder(mem, U, "Anna", null);
+  const sub = await S.createFolder(mem, U, "gym", anna.id);
+  const deep = await S.createFolder(mem, U, "deep", sub.id);
+  const other = await S.createFolder(mem, U, "other", null);
+  await S.saveItems(mem, U, anna.id, [R(1), R(2), `${R(3)}#2`, R(3)]);
+  await S.saveItems(mem, U, sub.id, [R(2), R(4), `${R(5)}#1`, `${R(5)}#3`]);
+  await S.saveItems(mem, U, deep.id, [R(6), R(1)]);
+  await S.saveItems(mem, U, other.id, [R(7), R(8), R(9), R(1)]);
+  await S.saveOutputs(mem, U, anna.id, [O(1), O(2), O(3)]);
+  await S.saveOutputs(mem, U, sub.id, [O(2), O(4)]);
+  await S.saveOutputs(mem, U, other.id, [O(5), O(6)]);
+  mem.gens.get(O(3))!.trashed_at = "2026-11-02T00:00:00.000Z"; // in Trash: its pointers stay, no folder shows it
+  mem.gens.get(O(6))!.archived_at = "2026-11-02T00:00:00.000Z"; // archived: the same
+  const both = async <T,>(read: () => Promise<T>): Promise<[T, T]> => {
+    mem.shownFn = false;
+    const a = await read();
+    mem.shownFn = true;
+    return [a, await read()];
+  };
+  const [t0, t1] = await both(() => S.tree(mem, U));
+  check("(y) OP7 the tree: the same nodes, counts and totals the old way and from the shown targets", [JSON.stringify(t1) === JSON.stringify(t0), t1.reels, t1.outputs, t1.folders.length], [true, t0.reels, t0.outputs, 2]);
+  const pages: [string | null, boolean, number, number][] = [[null, false, 0, 4], [null, false, 4, 4], [null, false, 8, 4], [null, false, 0, 0], [anna.id, false, 0, 3], [anna.id, true, 0, 3], [anna.id, true, 3, 3], [sub.id, true, 0, 60], [other.id, false, 0, 2], [other.id, false, 2, 2]];
+  const lists = await Promise.all(pages.map(([f, rec, offset, limit]) => both(() => S.listSaved(mem, U, f, { recursive: rec, offset, limit: limit || undefined }))));
+  check("(y) OP7 a \"saved\" page (All saved, a folder, with its subfolders; windows and the last one): the same entries, outputs, saves and totals", lists.map(([a, b]) => JSON.stringify(a) === JSON.stringify(b)), pages.map(() => true));
+  const [, allNew] = lists[3];
+  check("(y) OP7 … the outputs in Trash or archived are in no folder's count or page", [allNew.output_total, allNew.outputs.map((o) => o.row.id).sort()], [4, [O(1), O(2), O(4), O(5)]]);
+  const reads: string[] = [];
+  const spy = { ...Object.fromEntries(Object.getOwnPropertyNames(Object.getPrototypeOf(mem)).filter((k) => k !== "constructor").map((k) => [k, (mem as unknown as Record<string, (...a: unknown[]) => unknown>)[k].bind(mem)])), ask: () => {} } as unknown as typeof mem;
+  const wrap = (k: "saves" | "ownRows" | "shownTargets") => {
+    const f = spy[k].bind(spy) as (...a: unknown[]) => Promise<unknown>;
+    (spy as unknown as Record<string, unknown>)[k] = (...a: unknown[]) => {
+      reads.push(`${k}${k === "saves" ? (a[1] && (a[1] as { itemIds?: unknown }).itemIds ? ":page" : ":all") : ""}`);
+      return f(...a);
+    };
+  };
+  wrap("saves");
+  wrap("ownRows");
+  wrap("shownTargets");
+  await S.tree(spy, U);
+  const treeReads = reads.splice(0);
+  await S.listSaved(spy, U, null, { limit: 4 });
+  check("(y) OP7 what is read: the tree = the shown targets only (no pointer, no visibility read); a page = the shown targets + ITS pointers + its rows", [treeReads, reads.splice(0)], [["shownTargets"], ["shownTargets", "saves:page", "ownRows"]]);
+  await S.listSaved(spy, U, null, { filters: { sort: "posted" } });
+  check("(y) OP7 any other sort or a filter reads every pointer as before", reads.splice(0).includes("saves:all"), true);
+  mem.shownFn = false;
+  await S.tree(spy, U);
+  check("(y) OP7 the function not there → the old reads (every pointer, then the visibility)", reads.splice(0), ["shownTargets", "saves:all", "ownRows"]);
+  mem.shownFn = true;
+  check("(y) OP7 shownTargetsOf: the function's answer read, entries of another shape dropped", S.shownTargetsOf({ f1: [["r1", null, -1, "2026-11-01T00:00:00+00:00"], [null, O(1), -1, "2026-11-02T00:00:00+00:00"], ["p1", null, 2, "2026-11-03T00:00:00+00:00"], [null, null, -1, "x"], ["r2", null, -1, 5], "junk"], f2: "junk" }), [
+    { folder_id: "f1", item_id: "r1", generation_id: null, media_index: -1, created_at: "2026-11-01T00:00:00+00:00" },
+    { folder_id: "f1", item_id: null, generation_id: O(1), media_index: -1, created_at: "2026-11-02T00:00:00+00:00" },
+    { folder_id: "f1", item_id: "p1", generation_id: null, media_index: 2, created_at: "2026-11-03T00:00:00+00:00" },
+  ]);
+  // CT-8: two moves of the same saves at once — the second finds them gone from `from` and says so
+  const ptr = mem.saveRows.filter((x) => x.folder_id === other.id && (x.item_id === R(7) || x.item_id === R(8))).map((x) => x.id);
+  const m1 = await mem.moveSaves(U, ptr, anna.id, other.id);
+  const m2 = await mem.moveSaves(U, ptr, sub.id, other.id);
+  check("(y) CT-8 a move takes only the pointers still in `from`: the first moves 2, the second (same saves, another folder) 0 — they stay where the first put them", [m1, m2, mem.saveRows.filter((x) => ptr.includes(x.id)).map((x) => x.folder_id)], [2, 0, [anna.id, anna.id]]);
+  const mv = await S.moveItems(mem, U, other.id, sub.id, [R(9)]);
+  check("(y) CT-8 moveItems answers the count that really moved", [mv.moved, mv.already], [1, 0]);
+  const src = (await import("node:fs")).readFileSync("src/lib/saved/store.ts", "utf8");
+  const route = (await import("node:fs")).readFileSync("src/app/api/saved/folders/route.ts", "utf8");
+  const hook = (await import("node:fs")).readFileSync("src/components/saved/useSaved.ts", "utf8");
+  check("(y) OP7 the picker's \"Already here\" asks for the holding alone (only=holding — no second tree), the route answers it before the tree", [
+    /readHolding = [\s\S]{0,400}only: "holding"/.test(hook), route.indexOf('get("only") === "holding"') > 0 && route.indexOf('get("only") === "holding"') < route.indexOf("tree(db, user.id)"),
+  ], [true, true]);
+  check("(y) CT-8 dbSaved's move filters on folder_id = from and counts the rows it changed", /\.update\(\{ folder_id: to \}\)\.eq\("user_id", userId\)\.eq\("folder_id", from\)[^\n]*\.select\("id"\)/.test(src), true);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

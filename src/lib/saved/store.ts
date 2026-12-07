@@ -76,6 +76,7 @@ import {
   type SaveRow,
   type SavedEntry,
   type SavedFilters,
+  type SavedSort,
   type SavedFolderNode,
   type SavedFolderRow,
   type SavedOutput,
@@ -131,7 +132,8 @@ export interface SavedDb {
   insertSaves(userId: string, rows: readonly NewSave[]): Promise<number>;
   /** `trash` (a user's remove): the pointers go to the Trash as one row named `label` */
   deleteSaves(userId: string, ids: readonly string[], trash?: { label: string }): Promise<number>;
-  moveSaves(userId: string, ids: readonly string[], to: string): Promise<void>;
+  /** CT-8: only the pointers still in `from` move (a move of the same saves at the same time takes each once) → how many moved */
+  moveSaves(userId: string, ids: readonly string[], to: string, from: string): Promise<number>;
   /** the ids the trending store holds (a save needs the row — the FK) */
   storedIds(ids: readonly string[]): Promise<Set<string>>;
   /** the items as the store answers them (deleted ones too — a saved reel stays visible), + the user's `copies` */
@@ -162,7 +164,17 @@ export interface SavedDb {
   pin(userId: string, pins: readonly PicturePin[]): void;
   /** ask for the copies of these reels (after the answer; never throws) */
   ask(ids: readonly string[]): void;
+  /** OP7: the targets the user's OWN folders show (`folderIds` absent = every folder), one per (folder, target) with its
+   *  newest save as `created_at` — the rule of inOwn + visibleOutputs + shownSaves, read in ONE database call
+   *  (supabase/2026-12-07-op7-saved-shown-targets.sql). null = not available (the function not there, or a memory db
+   *  without it): the callers read the pointers as before. */
+  shownTargets?(userId: string, folderIds?: readonly string[]): Promise<ShownTarget[] | null>;
 }
+/** OP7: one target a folder shows (see SavedDb.shownTargets) — enough of a SaveRow for the tree's counts and the "saved"
+ *  order (targetOf, savedOrder, savedOutputOrder, buildTree, treeMeta) */
+export type ShownTarget = Pick<SaveRow, "folder_id" | "item_id" | "generation_id" | "media_index" | "created_at">;
+/** a ShownTarget as a SaveRow for the pure orders (the fields they do not read left empty) */
+const asSaveRow = (t: ShownTarget): SaveRow => ({ id: "", character_id: null, note: null, sort: 0, ...t });
 
 // ── the reads ──
 export type SavedTree = { folders: SavedFolderNode[]; reels: number; outputs: number; folder_count: number };
@@ -202,13 +214,23 @@ async function visibleOutputs(db: SavedDb, userId: string, saves: readonly SaveR
 /** the pointers a folder shows (a reel's always — the list leaves out one the store lost; an output's while its row
  *  is visible) */
 const shownSaves = (saves: readonly SaveRow[], live: ReadonlySet<string>): SaveRow[] => saves.filter((s) => !!s.item_id || (!!s.generation_id && live.has(s.generation_id)));
+/** the pointers the user's own folders show, the old way (every pointer, then the outputs' visibility) */
+async function readShown(db: SavedDb, userId: string, rows: readonly SavedFolderRow[]): Promise<SaveRow[]> {
+  const own = inOwn(await db.saves(userId), rows);
+  return shownSaves(own, await visibleOutputs(db, userId, own));
+}
+/** OP7: the shown targets kept to `rows` (the folders read with them — a folder made in between waits for the next read) */
+const inOwnTargets = (shown: readonly ShownTarget[], rows: readonly SavedFolderRow[]): SaveRow[] => {
+  const own = new Set(rows.map((r) => r.id));
+  return shown.filter((t) => own.has(t.folder_id)).map(asSaveRow);
+};
 
 export async function tree(db: SavedDb, userId: string): Promise<SavedTree> {
-  const [rows, all] = await Promise.all([db.folders(userId), db.saves(userId)]);
-  const own = inOwn(all, rows);
+  // OP7: the shown targets in one read when the database has the function; else every pointer + the outputs' visibility
+  const [rows, shown] = await Promise.all([db.folders(userId), db.shownTargets ? db.shownTargets(userId) : Promise.resolve(null)]);
   // SV3a (A8): a folder linked to a character no longer there is drawn as a plain folder (read only when a link exists)
-  const [live, names] = await Promise.all([visibleOutputs(db, userId, own), rows.some((r) => r.character_id) ? db.characterNames(userId) : Promise.resolve(new Map<string, string>())]);
-  const saves = shownSaves(own, live);
+  const namesRead = rows.some((r) => r.character_id) ? db.characterNames(userId) : Promise.resolve(new Map<string, string>());
+  const [saves, names] = await Promise.all([shown ? Promise.resolve(inOwnTargets(shown, rows)) : readShown(db, userId, rows), namesRead]);
   const m = treeMeta(saves, rows);
   return { folders: buildTree(rows, saves, new Set(names.keys())), reels: m.reels, outputs: m.outputs, folder_count: m.folders };
 }
@@ -287,11 +309,22 @@ export async function listSaved(
   // the folders and the pointers in one go when the scope is known without the tree (All saved, a folder alone);
   // a folder with its subfolders needs the tree first. The folder is checked after (another user's → the refusal).
   const sub = !!folderId && !!opts.recursive;
-  const [rows, early] = await Promise.all([db.folders(userId), sub ? Promise.resolve(null) : db.saves(userId, folderId ? { folderIds: [folderId] } : undefined)]);
-  if (folderId) await folderOf(db, userId, folderId, rows);
-  const saves = inOwn(early ?? (await db.saves(userId, { folderIds: subtreeIds(rows, folderId!) })), rows);
   const f = { type: opts.filters?.type ?? null, character: opts.filters?.character ?? null, q: opts.filters?.q ?? "" };
   const sort = opts.filters?.sort ?? "saved";
+  // OP7: a windowed page reads the shown targets (one call) for its order and totals, then the pointers of its page only
+  const lean = windowedList(f, sort) && !!db.shownTargets;
+  // the scope is known without the folders except for a folder with its subfolders: then its reads wait for them
+  const known = sub ? null : folderId ? [folderId] : undefined;
+  const [rows, early, shownEarly] = await Promise.all([
+    db.folders(userId),
+    sub || lean ? Promise.resolve(null) : db.saves(userId, known ? { folderIds: known } : undefined),
+    lean && !sub ? db.shownTargets!(userId, known ?? undefined) : Promise.resolve(null),
+  ]);
+  if (folderId) await folderOf(db, userId, folderId, rows);
+  const scope = folderId ? (sub ? subtreeIds(rows, folderId) : [folderId]) : undefined;
+  const shown = lean ? (sub ? await db.shownTargets!(userId, scope) : shownEarly) : null;
+  if (shown) return windowFromTargets(db, userId, folderId, rows, scope, inOwnTargets(shown, rows), { sort, offset: opts.offset, limit: opts.limit, recursive: !!opts.recursive });
+  const saves = inOwn(early ?? (await db.saves(userId, scope ? { folderIds: scope } : undefined)), rows);
   const offset = Number.isSafeInteger(opts.offset) && opts.offset! > 0 ? opts.offset! : 0;
   const lim = opts.limit && opts.limit > 0 ? opts.limit : Infinity;
   const cut = <T,>(xs: readonly T[]): T[] => xs.slice(offset, offset + lim);
@@ -343,6 +376,53 @@ export async function listSaved(
     has_more: offset + lim < most,
     entry_total: entryTotal,
     output_total: outputTotal,
+  };
+}
+
+/** OP7: listSaved's windowed page from the shown targets (`shown` — the scope's, kept to `rows`): the order and the totals
+ *  from them, then ONLY the page's pointers (their notes, characters, files, savers) and the page's items / rows are read.
+ *  The same answer as the pointer read (scripts/saved-golden.mts (OP7) and the production parity check). */
+async function windowFromTargets(
+  db: SavedDb,
+  userId: string,
+  folderId: string | null,
+  rows: SavedFolderRow[],
+  scope: string[] | undefined,
+  shown: SaveRow[],
+  o: { sort: SavedSort; offset?: number; limit?: number; recursive: boolean },
+): Promise<ListAnswer> {
+  const offset = Number.isSafeInteger(o.offset) && o.offset! > 0 ? o.offset! : 0;
+  const lim = o.limit && o.limit > 0 ? o.limit : Infinity;
+  const cut = <T,>(xs: readonly T[]): T[] => xs.slice(offset, offset + lim);
+  const order = savedOrder(shown);
+  const live = new Set(shown.map((s) => (s.item_id ? null : s.generation_id)).filter((x): x is string => !!x));
+  const outOrder = savedOutputOrder(shown, live);
+  const page = cut(order);
+  const outPage = cut(outOrder);
+  const keys = new Set(page.map((t) => t.key));
+  const outKeys = new Set(outPage);
+  const ids = [...new Set(page.map((t) => t.id))];
+  const [items, pointers, own] = await Promise.all([
+    ids.length ? db.items(userId, ids) : Promise.resolve(new Map<string, TrendingItem>()),
+    ids.length || outPage.length ? db.saves(userId, { ...(scope ? { folderIds: scope } : {}), itemIds: ids, generationIds: outPage }) : Promise.resolve([] as SaveRow[]),
+    outPage.length ? db.ownRows(userId, outPage) : Promise.resolve([] as OwnRow[]),
+  ]);
+  const saves = inOwn(pointers, rows);
+  const entries = sortEntries(groupSaves(saves.filter((s) => keys.has(targetOf(s) ?? "")), items, rows), o.sort);
+  const outputs = sortOutputs(groupOutputs(saves.filter((s) => !s.item_id && !!s.generation_id && outKeys.has(s.generation_id)), new Map(own.map((r) => [r.id, r])), rows), o.sort);
+  const most = Math.max(order.length, outOrder.length);
+  db.ask([...new Set(entries.map((e) => e.item.id))]);
+  return {
+    folder: folderId ? { id: folderId, path: pathOf(rows, folderId) } : null,
+    recursive: o.recursive,
+    entries: entries.map((e) => ({ ...e, item: leanMedia(e.item) })),
+    outputs,
+    total: order.length + outOrder.length,
+    offset,
+    limit: Number.isFinite(lim) ? lim : Math.max(0, most - offset),
+    has_more: offset + lim < most,
+    entry_total: order.length,
+    output_total: outOrder.length,
   };
 }
 
@@ -612,9 +692,9 @@ export async function moveItems(db: SavedDb, userId: string, from: string, to: s
     const kept = inTo.find((x) => targetOf(x) === targetOf(s));
     if (kept && !kept.file) await db.setFile(userId, { id: kept.id }, s.file);
   }
-  if (move.length) await db.moveSaves(userId, move, to);
+  const moved = move.length ? await db.moveSaves(userId, move, to, from) : 0;
   if (drop.length) await db.deleteSaves(userId, drop);
-  return { moved: move.length, already: drop.length, folder: { id: to, path: pathOf(rows, to) } };
+  return { moved, already: drop.length, folder: { id: to, path: pathOf(rows, to) } };
 }
 
 // ── the database (the service role; every call scoped to the user) ──
@@ -893,6 +973,30 @@ function soon(work: () => Promise<unknown>): void {
 /** `team.by` = the person saving (saved_items.saved_by, saved_folders.created_by on every new row — team.ts actorOf;
 *  null = nothing stamped); `team.columns` = the team columns are there (the pointers' reads carry saved_by — the Saved
 *  page's "Saved by X" in team mode). Absent = neither (the MCP, the goldens). See docs/TEAM.md. */
+/** OP7: saved_shown_targets is not there (supabase/2026-12-07-op7-saved-shown-targets.sql not applied): asked again after a
+ *  while, the old reads meanwhile */
+let noShownFnAt = 0;
+const SHOWN_RECHECK_MS = 5 * 60_000;
+/** a function PostgREST does not know (its schema cache: PGRST202) or Postgres does not have (42883) */
+const isMissingFunction = (e: PgErr): boolean => !!e && (e.code === "PGRST202" || e.code === "42883");
+/** saved_shown_targets' answer ({ folder: [[item_id, generation_id, media_index, at], …] }) → the targets; an entry of
+ *  another shape is dropped */
+export function shownTargetsOf(data: unknown): ShownTarget[] {
+  const out: ShownTarget[] = [];
+  if (!data || typeof data !== "object" || Array.isArray(data)) return out;
+  for (const [folder_id, list] of Object.entries(data as Record<string, unknown>)) {
+    if (!Array.isArray(list)) continue;
+    for (const e of list) {
+      if (!Array.isArray(e) || typeof e[3] !== "string") continue;
+      const item_id = typeof e[0] === "string" && e[0] ? e[0] : null;
+      const generation_id = !item_id && typeof e[1] === "string" && e[1] ? e[1] : null;
+      if (!item_id && !generation_id) continue;
+      out.push({ folder_id, item_id, generation_id, media_index: typeof e[2] === "number" ? e[2] : -1, created_at: e[3] });
+    }
+  }
+  return out;
+}
+
 export function dbSaved(admin: SupabaseClient, team: { by?: string | null; columns?: boolean } = {}): SavedDb {
   const by = team.by ? { saved_by: team.by } : {};
   const madeBy = team.by ? { created_by: team.by } : {};
@@ -1012,11 +1116,14 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
       }
       return n;
     },
-    async moveSaves(userId, ids, to) {
+    async moveSaves(userId, ids, to, from) {
+      let n = 0;
       for (const part of chunks(ids, 200)) {
-        const { error } = await admin.from("saved_items").update({ folder_id: to }).eq("user_id", userId).in("id", part as string[]);
+        const { data, error } = await admin.from("saved_items").update({ folder_id: to }).eq("user_id", userId).eq("folder_id", from).in("id", part as string[]).select("id");
         check(error, "move");
+        n += (data ?? []).length;
       }
+      return n;
     },
     async storedIds(ids) {
       const out = new Set<string>();
@@ -1049,6 +1156,17 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
       const { data, error } = await admin.from("characters").select("id").eq("user_id", userId).eq("id", id).limit(1);
       if (error) throw new Error(`characters read: ${error.message}`);
       return (data ?? []).length > 0;
+    },
+    async shownTargets(userId, folderIds) {
+      if (folderIds && !folderIds.length) return [];
+      if (Date.now() - noShownFnAt < SHOWN_RECHECK_MS) return null;
+      const { data, error } = await admin.rpc("saved_shown_targets", { p_user: userId, p_folders: folderIds ? [...folderIds] : null });
+      if (error && isMissingFunction(error)) {
+        noShownFnAt = Date.now();
+        return null;
+      }
+      check(error, "shown read");
+      return shownTargetsOf(data);
     },
     async ownRows(userId, ids, lean = false) {
       // the chunks at once (≤ PARALLEL in flight)
