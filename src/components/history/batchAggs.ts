@@ -159,7 +159,8 @@ export async function fetchBatchAggs(limit: number, sinceIso?: string): Promise<
   const list = (batches ?? []) as Omit<BatchAgg, "done" | "failed" | "running" | "thumbs">[];
   if (list.length === 0) return [];
   // paged past the PostgREST 1,000-row clamp — 30 batches can own more (History reads 100); hitting the clamp blanks
-  // History's newest rows
+  // History's newest rows. Three pages asked at once (live: 2–3 pages, 1.6 s one after the other; History draws
+  // nothing until the last lands); joined in page order, so aggregateGens sees the same order
   const gens = await pageAll<AggGen>((from, to) =>
     supabase
       .from("generations")
@@ -168,6 +169,9 @@ export async function fetchBatchAggs(limit: number, sinceIso?: string): Promise<
       .order("created_at")
       .range(from, to)
       .returns<AggGen[]>(),
+    1000,
+    20,
+    3,
   );
   const agg = aggregateGens(gens);
   return list.map((b) => ({
