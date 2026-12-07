@@ -8,6 +8,7 @@ import { definition as reelDef } from "@/lib/reels/definition";
 import { definition as swapDef } from "@/lib/characterSwap/definition";
 import { definition as swapVideoDef } from "@/lib/characterSwap/videoDefinition";
 import { definition as describeDef } from "@/lib/describeGenerate/definition";
+import { definition as outfitCleanDef } from "@/lib/outfitClean/definition";
 import { ROW_KINDS, finalStepKeys, isFinalStep, isToolRun } from "@/lib/workflows/finalSteps";
 import { readWorkflowParams, type WorkflowDefinition } from "@/lib/workflows/types";
 import { slideRemakeDefinition, gridRemakeDefinition } from "@/lib/studio/carouselSteps";
@@ -36,7 +37,7 @@ for (const [slug, r] of Object.entries(RECIPES)) {
     continue;
   }
   // the outlines kept beside their recipes (not in the built-ins' library)
-  const own: Record<string, WorkflowDefinition> = { reel: reelDef, "character-swap": swapDef, "character-swap-video": swapVideoDef, "describe-generate": describeDef };
+  const own: Record<string, WorkflowDefinition> = { reel: reelDef, "character-swap": swapDef, "character-swap-video": swapVideoDef, "describe-generate": describeDef, "outfit-clean": outfitCleanDef };
   const outline = own[slug] ?? getBuiltin(r.outline.slug);
   const makers = (outline?.steps ?? []).filter((s) => ROW_KINDS.includes(s.kind)).map((s) => s.key);
   eq(`${slug}: a list`, Array.isArray(r.finals), true);
@@ -46,12 +47,15 @@ eq("the swaps: Seedream's takes only (not the depth map, not the mask)", RECIPES
 eq("the video swap: the video only (not the picture swap, not the cut-out)", RECIPES["character-swap-video"].finals, ["video"]);
 eq("the reel: the video only", RECIPES.reel.finals, ["video"]);
 eq("SAM 3 cut-out on its own: a tool, never a generation", RECIPES["sam-cutout"].finals, []);
+eq("Clean outfit (OC1): its two tries (the readers and the verdict make no row)", RECIPES["outfit-clean"].finals, ["first", "retry"]);
 
 // ── the backfill for the rows made before FG1 names the same lists (supabase/feed-2026-12/01-final-stamp.sql) ──
 {
   const sql = (await import("node:fs")).readFileSync("supabase/feed-2026-12/01-final-stamp.sql", "utf8");
+  // OC1 (2026-12-07): Clean outfit came after the backfill — its rows are stamped `final` when they are made, none to backfill
+  const after = new Set(["outfit-clean"]);
   for (const [slug, r] of Object.entries(RECIPES)) {
-    if (slug === "one") continue;
+    if (slug === "one" || after.has(slug)) continue;
     const list = (r.finals ?? []).length ? `array[${(r.finals ?? []).map((k) => `'${k}'`).join(", ")}]` : "array[]::text[]";
     const line = `when '${slug}' then ${list}`;
     eq(`the backfill: ${line} (in both blocks)`, sql.split(line).length - 1, 2);

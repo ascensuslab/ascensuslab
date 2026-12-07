@@ -20,7 +20,13 @@
 //   H  real data, READ-ONLY (skipped without .env.local): a dry run of the route's logic on 2 real Raw photos of Valentine
 //      (every database write refused and counted: 0), and the auto-save called on an ALREADY saved extraction ("saved",
 //      nothing written) + Save to Library's pipeline on that very output with its writes recorded ("already", no copy, no row);
-//      the claim's / the catch-up's / /active's filters run as reads on the real table
+//      the claim's / the catch-up's / /active's filters run as reads on the real table; OC1: the pair named, ≈ and "up
+//      to" per photo, a request's model / settings ignored
+//   J  OC1 (2026-12-07): each child = one « Clean outfit » run — the pair (readOutfitPair: Front + Front + back, else the
+//      one extraction template twice) and its four prompts; the price (cleanPriceOf: ≈ = read + Seedream + check, up to =
+//      every step, the retry at GPT Image's medium 1024×1536 price — the outline's budget); the stamp's patch at the save
+//      (cleanStampPatchOf: the template and engine used, the try counts for it, still an extraction of the photo); /active's
+//      trace (withCleanTrace); runSystemFor = runSystemRoute's path + the server's params (428 without the OpenRouter key)
 //                                                                     npm run clean-batch:golden   (exit 0 = N/N OK)
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -49,6 +55,7 @@ function check(name: string, got: unknown, want: unknown) {
   }
 }
 const section = (s: string) => console.log(`\n── ${s}`);
+const J = JSON.stringify;
 
 const S = storageBase();
 const ME = "11111111-0000-4000-8000-000000000001";
@@ -271,23 +278,30 @@ section("G the wiring");
     /\.\.\.\(meta\.extraParams \?\? \{\}\),\s*\},\s*\.\.\.\(meta\.itemParams\?\.length \? \{ itemParams: meta\.itemParams \} : \{\}\)/.test(h),
     /params: \{ \.\.\.childParams\(params, input\.itemMeta\?\.\[i\]\), \.\.\.\(input\.itemParams\?\.\[i\] \?\? \{\}\) \}/.test(st),
   ], [true, true, false, true, true]);
-  check("G the press builds the Studio's inputs (studioStarts → sentSettings → toModelPrompt → buildStudioInputs), one batch of 8, the Studio note, the parent no try of its own", [
-    /const settings = \{ \.\.\.studioStarts\(model\.fields, "image"\), \.\.\.\(draft\.settings\[model\.id\] \?\? \{\}\) \};/.test(sv),
-    /sentSettings\(model\.fields, autoDurationOf\(\[\], settings, false\)\.sent, firstOf\.get\(p\.id\) \?\? null, "image"\)/.test(sv),
-    /buildStudioInputs\(model\.fields, toModelPrompt\(draft\.prompt, model\.id, "image"\), sent\.settings, \[\{ url: p\.url, kind: "image" \}\]\)/.test(sv),
-    /concurrency: CLEAN_BATCH_CONCURRENCY/.test(sv) && /note: studioNoteOf\(model\.name, tpl\.name\)/.test(sv),
-    /studio:/.test(sv.slice(sv.indexOf("const bodyOf = (its: Obj[], labels: string[]): Obj => ({"), sv.indexOf("const deps = "))),
-    /params: \{ studio: cleanStampOf\(draft, tpl\), characterId, autoClean: \{ item_id: p\.id, destination: req\.destination \} \}/.test(sv) && /itemParams\.push\(one\.params\)/.test(sv),
-  ], [true, true, true, true, false, true]);
-  check("G the save: a conditional claim (done, not saved, no live lease), Save to Library's own code, saved_at only while the lease is ours", [
+  check("G OC1 the press: the pair (readOutfitPair), ONE Clean outfit run per photo through runSystemFor (items { photo, characterId }, the four prompts shared), one batch of 8, the Studio note, the parent no try of its own, each child's stamp (Seedream, « Front + back ») + autoClean", [
+    /const pair = await readOutfitPair\(admin, user\.id\);\s*if \(!pair\) return \{ status: 404/.test(sv),
+    /runSystemFor\(systemWorkflow\(outfitCleanDefinition\), engine\.id, body, \{ extraParams, itemParams \}, deps\)/.test(sv),
+    /items\.push\(\{ photo: p\.url, \.\.\.\(characterId \? \{ characterId \} : \{\}\) \}\)/.test(sv) && /inputs: \{ prompts: pair\.prompts \}/.test(sv),
+    /concurrency: CLEAN_BATCH_CONCURRENCY/.test(sv) && /note: studioNoteOf\(engine\.name,/.test(sv),
+    /studio:/.test(sv.slice(sv.indexOf("const body: Obj = {"), sv.indexOf("const deps = "))),
+    /itemParams\.push\(\{ studio: cleanStampOf\(draft, pair\.frontBack\), characterId, autoClean: \{ item_id: p\.id, destination: req\.destination \} \}\)/.test(sv) && /cleanDraftOf\(pair\.frontBack, engine\.id, p, characterId, settings\)/.test(sv),
+    /runDefinitionFor|getModel|buildStudioInputs|checkCleanSettings/.test(strip(sv)),
+  ], [true, true, true, true, false, true, false]);
+  check("G OC1 handlers: runSystemFor and runSystemRoute share ONE path (systemRun → startRun); the server's params never from a body", [
+    /export function runSystemFor\(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" \| "itemParams">, given\?: Given\)/.test(h),
+    /return systemRun\(d, user, admin, workflow, engine, body\);/.test(h) && /session\(given, async \(d, user, admin\) => systemRun\(d, user, admin, workflow, engine, body, extra\)\)/.test(h),
+    (h.match(/return startRun\(d, user, admin, \{ body, ref: workflow\.slug, find: async \(\) => found, meta \}\);/g) ?? []).length,
+  ], [true, true, 1]);
+  check("G the save: a conditional claim (done, not saved, no live lease), Save to Library's own code, saved_at only while the lease is ours; OC1: the claim and its release write the patched stamp", [
+    /const studio = cleanStampPatchOf\(params, run\.outputs\);\s*const base: Obj = studio \? \{ \.\.\.params, studio \} : params;/.test(sv) && /\.update\(\{ params: \{ \.\.\.base, autoClean: claimed \} \}\)/.test(sv) && /\.update\(\{ params: \{ \.\.\.base, autoClean: \{ \.\.\.claimed, lease_until: null, \.\.\.patch \} \} \}\)/.test(sv),
     /\.eq\("status", "done"\)\s*\.is\("params->autoClean->>saved_at", null\)\s*\.or\(`params->autoClean->>lease_until\.is\.null,params->autoClean->>lease_until\.lt\./.test(sv),
     /saveOutputsToLibrary\(admin, account, \{ urls, characterId: t\.character, path: t\.path \}\)/.test(sv),
     /\.eq\("params->autoClean->>lease_until", lease\)/.test(sv),
     /fileOutputsToLibrary|copyInR2|insertMany/.test(strip(sv)),
-  ], [true, true, true, false]);
+  ], [true, true, true, true, false]);
   check("G the tick's catch-up (60 s, its budget), /active saves after the answer, the routes' reads scoped by the account", [
     /saveDueCleanRuns\(admin, \{ minAgeMs: CLEAN_CATCHUP_AGE_MS, budgetMs:/.test(tick),
-    /after\(\(\) => saveDueCleanRuns\(admin, \{ accountId: user\.id, minAgeMs: 0/.test(act),
+    /after\(\(\) => saveDueCleanRuns\(admin, \{ accountId: user\.id, minAgeMs: 0/.test(act) && /readCleanActive\(admin, user\.id, \{ trace: true \}\)/.test(act),
     /requireActiveUser\(\)/.test(act) && /requireActiveUser\(\)/.test(post),
     /\.eq\("user_id", accountId\)\s*\.gte\("created_at"/.test(sv) && /from\("wardrobe_items"\)\.select\("id, url, name, description, width, height"\)\.eq\("user_id", accountId\)/.test(sv),
     /saveOutputsToLibrary\(createAdminClient\(\), \{ id: user\.id, ownerIds: user\.ownerIds, actor: actorOf\(user\) \}, read\.ok\)/.test(fo),
@@ -361,13 +375,136 @@ section("I RD2c the engine's settings (2K, not the max)");
   const stamp = CB.cleanStampOf(CB.cleanDraftOf(tpl, m, pic, HER, { size: "1776*2368" }), tpl);
   check("I 7 the stamp carries the settings (History / Open in Studio show the real ones); none → the Studio's empty settings as before", [stamp.settings, stamp.model, CB.cleanStampOf(CB.cleanDraftOf(tpl, m, pic, HER), tpl).settings], [{ size: "1776*2368" }, m, {}]);
   const sv = strip(src("src/lib/wardrobeCleanBatchServer.ts"));
-  check("I 8 the server: the engine's check before anything (400), cleanSettingsOf's settings into each try's draft (its stamp and its inputs), the parent records them, the dry run prices each other choice on the first photo, the answer carries settings + resolution", [
-    /const badSettings = req\.settings \? checkCleanSettings\(model\.fields, req\.settings\) : null;\s*if \(badSettings\) return \{ status: 400/.test(sv),
-    /cleanSettingsOf\(model\.fields, req\.settings\)/.test(sv) && /cleanDraftOf\(tpl, model\.id, p, characterId, set\)/.test(sv) && /buildOne\(p, batchSettings\)/.test(sv),
-    /cleanBatch: \{ v: 1, template, model: model\.id, destination: req\.destination, settings: batchSettings/.test(sv),
-    /buildOne\(picks\[0\], \{ \.\.\.batchSettings, \[res!\.field\]: o\.value \}\)/.test(sv) && /const others = req\.dryRun && res \?/.test(sv),
-    /settings: batchSettings, resolution \}/.test(sv),
-  ], [true, true, true, true, true]);
+  check("I 8 OC1: the engine and its settings are the recipe's — the server no longer checks nor sends a request's settings; each child's stamp carries the engine's own (outfitEngineSettingsOf: Seedream 1776*2368 png; GPT Image medium · low · 1024x1536 png); the dry run answers settings {} and no resolution", [
+    /checkCleanSettings|cleanSettingsOf|batchSettings/.test(sv),
+    /const settings = outfitEngineSettingsOf\("seedream"\);/.test(sv),
+    CB.outfitEngineSettingsOf("seedream"), CB.outfitEngineSettingsOf("gpt"),
+    /settings: \{\}, resolution: null/.test(sv),
+  ], [false, true, { size: "1776*2368", output_format: "png" }, { size: "1024x1536", quality: "medium", moderation: "low", output_format: "png" }, true]);
+}
+
+// ── J ──
+section("J OC1 Clean outfit runs");
+{
+  const { definition: OC } = await import("@/lib/outfitClean/definition");
+  const { OUTFIT_ENGINES } = await import("@/lib/outfitClean/definition");
+  const { registry } = await import("@/lib/workflows/nodes");
+  const { estimateRun } = await import("@/lib/workflows/estimate");
+  const { systemWorkflow } = await import("@/lib/workflows/system");
+  const { runSystemFor } = await import("@/app/api/workflows/_lib/handlers");
+  const OT = await import("@/lib/studio/outfitTemplateServer");
+  const { readStudioStamp } = await import("@/lib/studio/play");
+  const { stampCounts } = await import("@/lib/studio/templatePrompts");
+  const { toModelPrompt } = await import("@/lib/studio/tags");
+
+  // 1 · the outline prices a retry at GPT Image's real price (its budget = what the recipe sends), the first try at Seedream 2K
+  const step = (k: string) => OC.steps.find((x) => x.key === k)!;
+  check("J 1 the outline: first = Seedream (1776*2368 png), retry = GPT Image (medium · low · 1024x1536 png) — estimate stand-ins only", [step("first").with, step("retry").with], [
+    { model: OUTFIT_ENGINES.seedream.id, budget: { size: "1776*2368", output_format: "png" } },
+    { model: OUTFIT_ENGINES.gpt.id, budget: { size: "1024x1536", quality: "medium", moderation: "low", output_format: "png" } },
+  ]);
+  const wf = systemWorkflow(OC);
+  const prompts = { front: { seedream: "F", gpt: "F" }, frontBack: { seedream: "B", gpt: "B" } };
+  const est = estimateRun(wf.definition, { prompts }, [{ photo: rawUrl(1) }, { photo: rawUrl(2) }], registry);
+  const by = (k: string) => est.steps.find((x) => x.key === k)?.usd ?? -1;
+  const price = CB.cleanPriceOf(est, 2);
+  console.log(`      the estimate per photo (price list): ≈ $${price.unit_usd}, up to $${price.unit_max_usd} · retry $${by("retry") / 2}`);
+  check("J 2 the estimate (2 photos): the retry at GPT Image medium 1024×1536 ($0.122528 a photo, the price list), Seedream 2K ($0.0344); cleanPriceOf: ≈ = read + first + check1, up to = every step, total = ≈ × 2", [
+    by("retry") / 2, by("first") / 2,
+    price.unit_usd === Math.round(((by("read") + by("first") + by("check1")) / 2) * 1e6) / 1e6,
+    price.unit_max_usd === Math.round((est.steps.reduce((a, x) => a + x.usd, 0) / 2) * 1e6) / 1e6,
+    price.unit_max_usd - price.unit_usd > 0.122528, price.total_usd === Math.round(price.unit_usd * 2 * 1e6) / 1e6,
+  ], [0.122528, 0.0344, true, true, true, true]);
+  check("J 3 cleanPriceOf on its own: the steps' sums; no steps → the run's usd both ways; nothing → 0", [
+    CB.cleanPriceOf({ usd: 9, steps: [{ key: "read", usd: 0.002 }, { key: "first", usd: 0.06 }, { key: "check1", usd: 0.002 }, { key: "length1", usd: 0.02 }, { key: "retry", usd: 0.24 }, { key: "check2", usd: 0.002 }, { key: "length2", usd: 0.02 }] }, 2),
+    CB.cleanPriceOf({ usd: 0.3 }, 3), CB.cleanPriceOf(null, 0),
+  ], [{ unit_usd: 0.032, unit_max_usd: 0.173, total_usd: 0.064 }, { unit_usd: 0.1, unit_max_usd: 0.1, total_usd: 0.3 }, { unit_usd: 0, unit_max_usd: 0, total_usd: 0 }]);
+
+  // 4 · the pair read (a fake client: the templates list + the uses read)
+  const T = (n: number, name: string, prompt: string) => ({ id: id(70 + n), name, values: { prompt, kind: "image" }, updated_at: `2026-12-0${n}T00:00:00Z` });
+  const fakeAdmin = (rows: unknown[]) => {
+    const chain = (data: unknown): unknown => new Proxy({}, { get: (_t, k) => (k === "then" ? (res: (v: unknown) => void) => res({ data, error: null }) : () => chain(data)) });
+    return { from: (table: string) => chain(table === "workflow_presets" ? rows : []) } as never;
+  };
+  const both = await OT.readOutfitPair(fakeAdmin([T(1, "Notes", "write a caption"), T(2, "Outfit · Front + back", "Extract the outfit @img1, front and back"), T(3, "outfit - front", "Extract the outfit @img1, front only")]), ME);
+  const one = await OT.readOutfitPair(fakeAdmin([T(1, "Outfit · Front", "Extract the outfit @img1, front only"), T(2, "Outfit extraction", "Extract the outfit @img1")]), ME);
+  const none = await OT.readOutfitPair(fakeAdmin([T(1, "Notes", "write a caption")]), ME);
+  check("J 4 readOutfitPair: both found by name (any spelling); one missing → the account's single extraction template (the newest) for both; none → null; the four prompts = toModelPrompt of each text per engine", [
+    both && [both.front.name, both.frontBack.name], one && [one.front.name, one.frontBack.name], none,
+    both && J(both.prompts) === J({
+      front: { seedream: toModelPrompt("Extract the outfit @img1, front only", OUTFIT_ENGINES.seedream.id, "image"), gpt: toModelPrompt("Extract the outfit @img1, front only", OUTFIT_ENGINES.gpt.id, "image") },
+      frontBack: { seedream: toModelPrompt("Extract the outfit @img1, front and back", OUTFIT_ENGINES.seedream.id, "image"), gpt: toModelPrompt("Extract the outfit @img1, front and back", OUTFIT_ENGINES.gpt.id, "image") },
+    }),
+  ], [["outfit - front", "Outfit · Front + back"], ["Outfit extraction", "Outfit extraction"], null, true]);
+
+  // 5 · the stamp's patch at the save
+  const front: StudioTemplate = { id: id(81), name: "Outfit · Front", prompt: "Extract the outfit in @img1, front only", characters: [], engines: [], kind: "image", updatedAt: "2026-12-07T00:00:00Z" };
+  const fb: StudioTemplate = { ...front, id: id(82), name: "Outfit · Front + back", prompt: "Extract the outfit in @img1, front and back" };
+  const pic = { url: rawUrl(5), name: null, description: "black cami" };
+  const start = CB.cleanStampOf(CB.cleanDraftOf(fb, OUTFIT_ENGINES.seedream.id, pic, HER, CB.outfitEngineSettingsOf("seedream")), fb);
+  const params = { source: "studio", studio: start, characterId: HER, autoClean: { item_id: id(5), destination: null }, cleanBatch: { v: 2, templates: CB.cleanPairStampOf({ front, frontBack: fb }), model: OUTFIT_ENGINES.seedream.id, destination: null, count: 1 } };
+  const clean = (template: string, engine: string) => ({ image: `${S}/generations/x.png`, clean: { view: "front", template, bottom: "micro_shorts", micro: true, engine, model: OUTFIT_ENGINES[engine as "gpt"]?.id ?? "x/y", attempts: 2, checked: true, reason: "" } });
+  const p1 = CB.cleanStampPatchOf(params, clean("front", "gpt"))!;
+  const st = readStudioStamp(p1);
+  check("J 5 the patch: « Outfit · Front » (its text, so the try counts for it), GPT Image and its settings, not edited; the photo, her, the rest kept; still an extraction of the photo (raw → Done, the pair)", [
+    p1.template, p1.model, p1.prompt === normalizeTags(front.prompt), p1.settings, p1.edited, J(p1.pictures) === J(start.pictures), p1.characterId,
+    !!st && stampCounts(st, front), !!st && stampCounts(st, fb), FO.extractionRefsOf([p1]),
+  ], [{ id: front.id, name: front.name }, OUTFIT_ENGINES.gpt.id, true, CB.outfitEngineSettingsOf("gpt"), false, true, HER, true, false, [pic.url]]);
+  check("J 6 the start stamp counts for « Front + back »; a Seedream verdict on it keeps it (Seedream settings); basedOn dropped; nothing to patch: no outputs.clean (an older one-step run), an unknown template / engine, no pair in params", [
+    stampCounts(readStudioStamp(start)!, fb), J(CB.cleanStampPatchOf(params, clean("frontBack", "seedream"))) === J({ ...start, model: OUTFIT_ENGINES.seedream.id, settings: CB.outfitEngineSettingsOf("seedream"), edited: false }),
+    "basedOn" in CB.cleanStampPatchOf({ ...params, studio: { ...start, basedOn: { id: id(99), name: "x" } } }, clean("front", "seedream"))!,
+    CB.cleanStampPatchOf(params, { image: `${S}/generations/x.png` }), CB.cleanStampPatchOf(params, clean("side", "gpt")), CB.cleanStampPatchOf(params, clean("front", "flux")), CB.cleanStampPatchOf({ ...params, cleanBatch: { v: 1 } }, clean("front", "gpt")),
+  ], [true, true, false, null, null, null, null]);
+
+  // 7 · /active's trace
+  const row = (run: string, key: string, status: string, outputs: unknown = null, error: string | null = null): CB.CleanStepRow => ({ run_id: run, key, status, outputs, error, map_index: null });
+  const item = (n: number, state: CB.CleanItemState, error?: string): CB.CleanActiveItem => ({ item_id: id(n), state, run_id: `run-${n}`, batch_id: "b", ...(error ? { error } : {}) });
+  const active: CB.CleanActive = { items: [item(1, "running"), item(2, "running"), item(3, "saving"), item(4, "failed", 'Step "verdict": Not clean …'), item(5, "queued"), item(6, "failed", "The save failed."), item(7, "running")], batches: [] };
+  const why = "Not clean after a retry with GPT Image: the bottom came out longer than in the photo (first try: the bottom came out longer than in the photo)";
+  const traced = CB.withCleanTrace(active, [
+    row("run-1", "read", "done", { json: { view: "front", bottom: "jeans", why: "" } }), row("run-1", "first", "running"),
+    row("run-2", "read", "done", { json: { view: "back", bottom: "micro_shorts", why: "" } }), row("run-2", "first", "done"), row("run-2", "plan", "done", { retry: true, engine: "gpt", why: "longer" }),
+    row("run-3", "read", "skipped"), row("run-3", "first", "done"), row("run-3", "plan", "done", { retry: false, engine: null, why: "" }), row("run-3", "verdict", "done", { image: "u", clean: { engine: "seedream", attempts: 1, checked: false } }),
+    row("run-4", "read", "done", { json: { view: "front", bottom: "micro_skirt", why: "" } }), row("run-4", "plan", "done", { retry: true, engine: "gpt", why: "" }), row("run-4", "verdict", "failed", null, why),
+    row("run-6", "verdict", "done", { image: "u", clean: { engine: "gpt", attempts: 2, checked: true } }),
+  ]);
+  check("J 7 /active's trace: reading → the view + Seedream try 1; a planned retry → GPT Image try 2; a verdict → its engine, tries, checked; a failed verdict → its own words; queued / no rows (an older one-step run) as before; a failed save keeps its error", traced.items.map((i) => ({ ...i, run_id: undefined, batch_id: undefined, item_id: undefined })), [
+    { state: "running", view: "front", engine: "seedream", attempt: 1 },
+    { state: "running", view: "back", engine: "gpt", attempt: 2 },
+    { state: "saving", view: "back", engine: "seedream", attempt: 1, checked: false },
+    { state: "failed", error: why, view: "front", engine: "gpt", attempt: 2 },
+    { state: "queued" },
+    { state: "failed", error: "The save failed.", engine: "gpt", attempt: 2, checked: true },
+    { state: "running" },
+  ]);
+  const sv = src("src/lib/wardrobeCleanBatchServer.ts");
+  check("J 8 /active's one more read: the listed runs' steps, scoped by the account, the trace keys, top-level rows; only with { trace: true } (the press's busy check skips it)", [
+    /\.from\("workflow_steps"\)\s*\.select\("run_id, key, status, outputs, error, map_index"\)\s*\.eq\("user_id", accountId\)\s*\.in\("run_id", part\)\s*\.in\("key", \[\.\.\.CLEAN_TRACE_KEYS\]\)\s*\.is\("map_index", null\)/.test(sv),
+    /if \(!opts\.trace \|\| !active\.items\.length\) return active;/.test(sv), [...CB.CLEAN_TRACE_KEYS],
+  ], [true, true, ["read", "first", "plan", "verdict"]]);
+
+  // 9 · runSystemFor offline (fake deps): the server's params reach the run; no OpenRouter key → 428 in words, nothing written
+  const created: unknown[] = [];
+  const deps = (missing: string[]) => ({
+    requireUser: async () => ({ id: ME }), admin: () => ({}) as never, quoteRun: async (_a: unknown, _u: unknown, e: unknown) => e as never,
+    missingKeys: async () => missing as never, actorOf: async (u: { id: string }) => u, memberCap: async () => null, workerReady: () => true,
+    originalsOfFiles: async () => [], savedLooks: async () => new Map(),
+    createRun: async (_a: unknown, input: unknown) => { created.push(input); throw new Error("golden: stopped at createRun"); },
+  });
+  const body = { inputs: { prompts }, items: [{ photo: rawUrl(1) }, { photo: rawUrl(2), characterId: HER }], itemLabels: ["a", "b"], concurrency: 8 };
+  const extra = { extraParams: { source: "studio", cleanBatch: { v: 2 } }, itemParams: [{ autoClean: { item_id: id(1) } }, { autoClean: { item_id: id(2) } }] };
+  const r428 = await runSystemFor(wf, OUTFIT_ENGINES.seedream.id, body, extra, deps(["openrouter"]) as never);
+  const b428 = (await r428.json()) as { error: string; missing: string[] };
+  const rDry = await runSystemFor(wf, OUTFIT_ENGINES.seedream.id, { ...body, dryRun: true }, extra, deps(["openrouter"]) as never);
+  const bDry = (await rDry.json()) as { missing?: string[]; workflow: unknown };
+  const before = created.length;
+  const rRun = await runSystemFor(wf, OUTFIT_ENGINES.seedream.id, body, extra, deps([]) as never);
+  const c = created[before] as { workflow: { id: unknown; slug: string }; params: Record<string, unknown>; itemParams: unknown; items: unknown[] } | undefined;
+  check("J 9 runSystemFor: no OpenRouter key → 428 « No OpenRouter key on this account — add one in Settings › Keys. Nothing was run. » (nothing created); the dry run names it missing; with keys the run is the system workflow (id null, slug outfit-clean), params { source studio, model Seedream, cleanBatch }, each item's own params", [
+    r428.status, b428.error, b428.missing, before, rDry.status, bDry.missing, rRun.status,
+    c && [c.workflow.id, c.workflow.slug, c.params.source, c.params.model, J(c.params.cleanBatch), J(c.itemParams), c.items.length],
+  ], [428, "No OpenRouter key on this account — add one in Settings › Keys. Nothing was run.", ["openrouter"], 0, 200, ["openrouter"], 500,
+    [null, "outfit-clean", "studio", OUTFIT_ENGINES.seedream.id, J({ v: 2 }), J(extra.itemParams), 2]]);
 }
 
 // ── H ──
@@ -414,18 +551,16 @@ if (!existsSync(envFile)) {
     two.length, dry.status, db.count, db.skipped, /extract|outfit|clean/i.test(db.template?.name ?? ""), /\//.test(db.model ?? ""), typeof db.total_usd === "number" && db.total_usd >= 0 && Math.abs(db.unit_usd * 2 - db.total_usd) < 1e-5, writes,
   ], [2, 200, 2, [{ id: id(1), reason: "not_found" }], true, true, true, []]);
 
-  // 1b · RD2c: the same dry run on Seedream 5.5 — 2K by default, each choice priced, 2K cheaper than the old 4K start;
-  // a 4K ask priced at the old figure; a setting the engine does not have → 400; still nothing written
+  // 1b · OC1: the pair named, ≈ and "up to" per photo; a request's model / settings / template_id accepted and ignored
+  // (the same answer, even for settings the engine does not have); still nothing written
   const SD = "bytedance/seedream-v5.5/edit";
-  const d2 = (await SV.startCleanBatch(guarded, { id: ACCOUNT }, { item_ids: two, model: SD, dry_run: true }, { admin: () => guarded })).body as CB.CleanBatchDryRun;
-  const d4 = (await SV.startCleanBatch(guarded, { id: ACCOUNT }, { item_ids: two, model: SD, settings: { size: "2448*3264" }, dry_run: true }, { admin: () => guarded })).body as CB.CleanBatchDryRun;
-  const bad = await SV.startCleanBatch(guarded, { id: ACCOUNT }, { item_ids: two, model: SD, settings: { quality: "max" }, dry_run: true }, { admin: () => guarded });
-  const price = (d: CB.CleanBatchDryRun, l: string) => d.resolution?.options.find((o) => o.label === l)?.unit_usd ?? null;
-  console.log(`      Seedream 5.5 per photo: ${JSON.stringify(d2.resolution?.options.map((o) => `${o.label} ${o.value} $${o.unit_usd}`))} · 2 photos at 2K $${d2.total_usd} (4K, the old start: $${d4.total_usd})`);
-  check("H 1b Seedream 5.5: 2K (1776*2368) by default, 1K · 2K · 4K each priced, 2K < 4K (the old start), a 4K ask = the 4K price, an unknown setting → 400, nothing written", [
-    d2.settings, d2.resolution?.field, d2.resolution?.value, d2.resolution?.options.map((o) => o.label), d2.resolution?.options.every((o) => typeof o.unit_usd === "number" && o.unit_usd > 0),
-    d2.unit_usd === price(d2, "2K"), (price(d2, "2K") ?? 1) < (price(d2, "4K") ?? 0), Math.abs(d4.unit_usd - (price(d2, "4K") ?? -1)) < 1e-6, d4.settings, bad.status, writes,
-  ], [{ size: "1776*2368" }, "size", "1776*2368", ["1K", "2K", "4K"], true, true, true, true, { size: "2448*3264" }, 400, []]);
+  const d2 = (await SV.startCleanBatch(guarded, { id: ACCOUNT }, { item_ids: [...two, id(1)], model: "openai/gpt-image-2.6-sunburst/edit", settings: { quality: "max" }, template_id: id(9), dry_run: true }, { admin: () => guarded })).body as CB.CleanBatchDryRun;
+  const same = (a: CB.CleanBatchDryRun, b: CB.CleanBatchDryRun) => JSON.stringify({ ...a, unit_usd: 0, unit_max_usd: 0, total_usd: 0 }) === JSON.stringify({ ...b, unit_usd: 0, unit_max_usd: 0, total_usd: 0 }) && Math.abs(a.unit_max_usd - b.unit_max_usd) < 1e-6;
+  console.log(`      OC1 per photo: ≈ $${db.unit_usd}, up to $${db.unit_max_usd} · the pair ${JSON.stringify(db.templates)}`);
+  check("H 1b OC1: Seedream 5.5 Edit first, the pair named (each an outfit template), the start stamp « Front + back », up to > ≈ + $0.005 (a GPT retry + the readers), no settings / resolution; model / settings / template_id ignored (same answer); nothing written", [
+    db.model, ["front", "frontBack"].every((k) => /outfit/i.test(db.templates?.[k as "front"]?.name ?? "")), db.template?.id === db.templates?.frontBack?.id,
+    db.unit_max_usd > db.unit_usd + 0.005, db.settings, db.resolution, same(db, d2), writes,
+  ], [SD, true, true, true, {}, null, true, []]);
 
   // 2 · the auto-save on an ALREADY saved extraction
   const { data: copies } = await real.from("wardrobe_items").select("id, url, made_from").eq("user_id", ACCOUNT).like("url", "%/outfit/studio-%").eq("made_from_checked", true).limit(20);

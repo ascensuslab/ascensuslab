@@ -530,6 +530,8 @@
   white-space:nowrap;overflow:hidden;pointer-events:auto;font-variant-numeric:tabular-nums}
 .lib-tile .pic button.libp-cbbadge{cursor:pointer}
 .lib-tile .pic .libp-cbbadge.bad{background:var(--m-red)}
+/* OC1: saved, but a check could not answer — to review */
+.lib-tile .pic .libp-cbbadge.unchecked{background:var(--m-blue)}
 .lib-tile .pic button.libp-cbbadge.bad:hover{filter:brightness(1.1)}
 .libp-root.phone .lib-tile .pic .libp-cbbadge{height:22px;font-size:11px}
 .libp-cbprog{display:inline-flex;align-items:center;gap:6px;margin-left:12px;font-size:12.5px;color:var(--m-mute);white-space:nowrap}
@@ -548,17 +550,11 @@
 .libp-cbkv .k{color:var(--m-mute)}
 .libp-cbkv .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .libp-cbkv .v.faint{color:var(--m-mute)}
-.libp-cbkv .v.eng{grid-column:1/-1;overflow:visible;white-space:normal}
-.libp-cbkv .v.eng .bp-model{display:flex;align-items:center;gap:10px;text-align:left;font:inherit;color:inherit;border:0;cursor:pointer}
+/* OC1: the pair, the engines and the price line may take two lines */
+.libp-cbkv .v.wrap{white-space:normal;overflow:visible;line-height:1.35}
 .libp-cbwait{display:inline-block;width:120px;height:10px;border-radius:2px;vertical-align:middle;
   background:linear-gradient(90deg,var(--m-glass-2) 0%,var(--m-glass-3) 50%,var(--m-glass-2) 100%);background-size:200% 100%;animation:hlSweep 1.4s linear infinite}
-.libp-cbwait.eng{display:block;width:100%;height:56px;border-radius:var(--r-ctl)}
 .libp-cbdest{position:relative;overflow:visible!important}
-.libp-cbkv .v.libp-cbres{display:flex;flex-wrap:wrap;gap:6px;overflow:visible}
-.libp-cbres>.lib-btn{display:inline-flex;align-items:baseline;gap:6px;height:28px;padding:0 10px;font-size:12.5px}
-.libp-cbres>.lib-btn .p{font-size:11.5px;color:var(--m-mute)}
-.libp-cbres>.lib-btn.on .p{color:inherit;opacity:.75}
-.libp-cbres>.lib-btn:disabled{opacity:.5;cursor:default}
 .libp-cbdest>.lib-btn{display:inline-flex;align-items:center;gap:6px;max-width:100%}
 .libp-cbdest>.lib-btn .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .libp-cbdest .lib-menu.libp-cbmenu{left:0;right:auto;top:calc(100% + 4px);width:280px;max-height:min(320px,50vh)}
@@ -574,8 +570,7 @@
 .rs-dialog p.libp-cberr{margin:12px 0 0;display:flex;flex-direction:column;gap:2px;color:var(--m-red)}
 .libp-cberr b{font-weight:600}
 .libp-cberr span{color:var(--m-mute)}
-/* the Studio's engine menu and the hover tips above the panel's scrim (AnchoredPop sets z-index 60 inline) */
-body:has(.libp-cbov) .bp-menu.vp-pop{z-index:95!important}
+/* the hover tips above the panel's scrim */
 body:has(.libp-cbov) .ui-tip{z-index:96}
 @media (max-width:700px){
   .libp-cbdest .lib-menu.libp-cbmenu{position:relative;top:auto;left:auto;right:auto;width:auto;max-height:40vh;margin-top:6px}

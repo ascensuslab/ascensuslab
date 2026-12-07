@@ -107,6 +107,29 @@ never in the worker: `/active` files the finished ones after its answer (`after(
 anything older than 60 s. A claim (a lease of 3 min, a conditional update) makes it run once; a failed save is retried
 5 times (`save_error`). Detail: `docs/changes/2026-12-07-rd2-clean-batch.md`.
 
+**How a photo is handled (OC1, 2026-12-07, Adam).** Each photo is one run of the system workflow `outfit-clean` v1
+(`src/lib/recipes/outfitClean.ts`, in the Trigger worker; steps keyed, so a re-entered run never pays twice):
+1. **Read** — the reader (Qwen3.8 Flash) looks at the photo and picks the template: « Outfit · Front + back » when she is
+   seen from behind, « Outfit · Front » otherwise (in doubt: Front + back). It also names the bottom; micro shorts, a micro
+   skirt or a mini dress is a **micro bottom**. A reader that fails → Front + back, not micro.
+2. **First try** — Seedream 5.5 Edit with the chosen template's text.
+3. **Check** — the Qwen check (a body or mannequin left, a garment changed, shoes changed, an invented item, an
+   accessory kept) and, for a micro bottom only, a length check by GPT-6.1 Sol (did the bottom come out longer than in
+   the photo?).
+4. **One retry at most** — GPT Image 2.6 (Medium) when a micro bottom came out longer; Seedream again when the check found
+   an issue (or the first try made no picture). The retry is checked the same way.
+5. **Verdict** — the passing picture is saved to Clean (the save stamps the template and engine actually used). Both tries
+   failing → the run fails with the reason and the photo stays in Raw (« Failed · Retry », the reason on hover). A check
+   call that errors (not a "not ok") → the picture is kept, `checked: false` (« Not checked » on hover).
+
+The readers are constants in `src/lib/llm-models.ts` (`MODELS.outfitReader`, `MODELS.outfitLengthReader`). Benchmark
+(07/12, 23 outfits; the prompts and results are in `_pinterest-outfits/extraction-test/judge-prompts.md` on Adam's
+machine, the prompts copied verbatim into `src/lib/outfitClean/words.ts`): Qwen 23/23 on the template choice, 4/7 bad
+extractions caught with 5/22 false alarms; GPT-6.1 Sol 4/4 on length. The request's
+`model`, `settings` and `template_id` are accepted and ignored; the dry run adds `templates` (the pair) and `unit_max_usd`
+(« ≈ $u per photo, up to $max with a retry »); `/active` adds each item's `view`, `engine`, `attempt`, `checked`. The
+panel has no engine picker and no Quality row any more. Detail: `docs/changes/2026-12-07-oc1-outfit-auto.md`.
+
 ## All outfits (RD1k, 2026-12-06)
 Adam: one place with the outfits of ALL models. The tree's first row, **All outfits**, above Characters (the page only;
 `/library?folder=all-outfits`; the phone's first folder button). Rules: `src/lib/wardrobeAllOutfits.ts` (pure); UI:
