@@ -992,5 +992,62 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   eq("u7 a run's metadata carries the report's kind and by", [dispSrc.includes("kind: payload.kind,"), dispSrc.includes("...(payload.by ? { by: payload.by } : {}),")], [true, true]);
 }
 
+// ── (w) OP5b (CT-2, the browser half): one poller, nothing in a hidden tab, the same map when nothing changed ──
+{
+  const { mergedCtStates, watchSent, watchQuiet } = await import("@/components/ctExport/useCtStatus");
+  const { setCtTransport } = await import("@/components/ctExport/api");
+  type St = Parameters<typeof mergedCtStates>[1][number];
+  const st = (x: object) => x as St;
+  const m0: ReadonlyMap<string, St> = new Map([["a:0", st({ labId: "a:0", ok: true, state: "done", model: "Isa" })]]);
+  const same = mergedCtStates(m0, [st({ labId: "a:0", ok: true, state: "done", model: "Isa" })]);
+  const moved = mergedCtStates(m0, [st({ labId: "a:0", ok: true, state: "failed", error: "x" })]);
+  const skipped = mergedCtStates(m0, [st({ labId: "b:0", ok: true, state: "queued" })], () => false);
+  eq("w1 the same answer → the SAME map (no tile re-renders); a change → a new map; a file the map does not take → the same map", [same === m0, moved === m0, moved.get("a:0")?.state, skipped === m0], [true, false, "failed", true]);
+
+  // the module watch under a fake browser: a hidden tab polls nothing until it comes back; a quiet file is never toasted
+  const listeners: Record<string, (() => void)[]> = {};
+  const toasts: unknown[] = [];
+  const g = globalThis as unknown as Record<string, unknown>;
+  const doc = { visibilityState: "hidden", addEventListener: (k: string, f: () => void) => void (listeners[k] ??= []).push(f), removeEventListener: (k: string, f: () => void) => void (listeners[k] = (listeners[k] ?? []).filter((x) => x !== f)) };
+  const win = { addEventListener: (k: string, f: () => void) => void (listeners["w:" + k] ??= []).push(f), removeEventListener: () => {}, dispatchEvent: (e: { detail: unknown }) => void toasts.push(e.detail) };
+  const had = { document: g.document, window: g.window, CustomEvent: g.CustomEvent };
+  g.document = doc;
+  g.window = win;
+  g.CustomEvent = class { detail: unknown; constructor(_t: string, o: { detail: unknown }) { this.detail = o.detail; } };
+  const asked: string[][] = [];
+  let answer: (ids: string[]) => unknown[] = (ids) => ids.map((labId) => ({ labId, ok: true, state: "queued" }));
+  setCtTransport(async (_p, init) => {
+    const ids = ((init.body as { items: { generation_id: string; media_index: number }[] }).items ?? []).map((t) => `${t.generation_id}:${t.media_index}`);
+    asked.push(ids);
+    return { status: 200, data: { items: answer(ids) } };
+  });
+  const T = (n: number) => ({ generation_id: `g${n}`, media_index: 0 });
+  try {
+    watchSent([T(1)], () => {});
+    await new Promise((r) => setTimeout(r, 4400));
+    const whileHidden = asked.length;
+    doc.visibilityState = "visible";
+    for (const f of listeners.visibilitychange ?? []) f();
+    await new Promise((r) => setTimeout(r, 50));
+    eq("w2 a hidden tab: no poll in 4.4 s (main polled at 4 s); the tab back → one poll at once", [whileHidden, asked.length], [0, 1]);
+    answer = (ids) => ids.map((labId) => ({ labId, ok: true, state: labId === "g2:0" ? "done" : "queued", model: "Isa" }));
+    watchQuiet([T(2), T(1)]);
+    await new Promise((r) => setTimeout(r, 4400));
+    eq("w3 one poller: the quiet file rides the same poll as the sent one; it settles with NO toast; the sent one stays watched", [asked.at(-1)?.slice().sort(), toasts.length], [["g1:0", "g2:0"], 0]);
+    answer = (ids) => ids.map((labId) => ({ labId, ok: true, state: "done", model: "Isa" }));
+    await new Promise((r) => setTimeout(r, 4400));
+    eq("w4 the sent file settles → its toast (one), and the next poll asks only what is left", [toasts.length, asked.at(-1)], [1, ["g1:0"]]);
+  } finally {
+    setCtTransport(null);
+    doc.visibilityState = "hidden"; // the watch stops scheduling
+    g.document = had.document;
+    g.window = had.window;
+    g.CustomEvent = had.CustomEvent;
+  }
+  const hookSrc = await fsU.readFile(new URL("../src/components/ctExport/useCtStatus.ts", import.meta.url), "utf8");
+  const hook = hookSrc.slice(hookSrc.indexOf("export function useCtStatus("), hookSrc.indexOf("// ── the send's watch"));
+  eq("w5 useCtStatus has no timer of its own (it hands moving files to the watch and listens)", [/setTimeout|setInterval|onBack\(/.test(hook), /watchQuiet\(/.test(hook)], [false, true]);
+}
+
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);
