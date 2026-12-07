@@ -11,7 +11,7 @@ import type { FieldSpec } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
 import { studioDefaults, type StudioPic, type StudioValue } from "@/lib/studio/play";
 import { useMediaDrag } from "./source/dragMedia";
-import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
+import { displayUrl, thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
 import VideoStill from "@/components/ui/VideoStill";
 
 /** the run's inputs: the prompt and the files (each into the field that takes its kind — buildInputs) and the model's
@@ -70,6 +70,7 @@ export const ThumbWidthContext = createContext<ThumbWidth>(400);
 export function Media({ url, kind, big, controls = true, pic }: { url: string; kind: "image" | "video"; big?: boolean; controls?: boolean; pic?: StudioPic | null }) {
   const w = useContext(ThumbWidthContext);
   const drag = useMediaDrag(url, kind, pic).props;
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   if (kind === "video") {
     const rawPoster = posterUrlOf(url);
     const poster = rawPoster ? thumbUrl(rawPoster, 400) : undefined;
@@ -81,12 +82,23 @@ export function Media({ url, kind, big, controls = true, pic }: { url: string; k
       </span>
     );
   }
-  const src = big ? thumbUrl(url, 1200) : thumbUrl(url, w);
+  const src = big ? displayUrl(url) : thumbUrl(url, w);
   const placeholder = big ? thumbUrl(url, 400) : null;
-  const bgStyle =
-    placeholder && placeholder !== src
-      ? { backgroundImage: `url("${placeholder.replace(/"/g, '\\"')}")`, backgroundSize: "contain", backgroundPosition: "center", backgroundRepeat: "no-repeat" }
-      : undefined;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} onError={thumbFallback} alt="" loading={big ? "eager" : "lazy"} decoding="async" style={bgStyle} {...drag} />;
+  const showPlaceholder = !!placeholder && placeholder !== src && loadedSrc !== src;
+  const bgStyle = showPlaceholder
+    ? { backgroundImage: `url("${placeholder.replace(/"/g, '\\"')}")`, backgroundSize: "contain", backgroundPosition: "center", backgroundRepeat: "no-repeat" }
+    : undefined;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      onLoad={big ? () => setLoadedSrc(src) : undefined}
+      onError={thumbFallback}
+      alt=""
+      loading={big ? "eager" : "lazy"}
+      decoding="async"
+      style={bgStyle}
+      {...drag}
+    />
+  );
 }
