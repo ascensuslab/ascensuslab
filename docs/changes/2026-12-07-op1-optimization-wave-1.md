@@ -65,9 +65,9 @@ is loaded ahead) · `scripts/trending-ui-golden.mts` (+ 5 checks: `feedReadOf`, 
 ## Gates
 
 tsc 0 · lint 0 errors (48 warnings, none in these files) · `wan:golden` 7/7 · build clean (no Turbopack warnings) ·
-all 90 `scripts/*golden*.mts` run on main (c07062a) and on this slice: the same 61 pass and the same 29 fail, with
-identical output for the 14 that read these files; `raw-done:golden` 160/160 (was 158), `trending:ui-golden` 342/345
-(was 337/340: the same three as on main). Two headless checks, kept in the project files (`audit-1207/wave1/`): the
+all 92 `scripts/*golden*.mts` run on main (39e1e06, after OC1 and TW1 were merged in) and on this slice: the same 63
+pass and the same 29 fail, with identical last lines everywhere but the two this slice adds checks to;
+`raw-done:golden` 161/161 (159 on main), `trending:ui-golden` 342/345 (337/340 on main: the same three). Two headless checks, kept in the project files (`audit-1207/wave1/`): the
 tile geometry before / after, and the old count rule against the new one.
 
 No migration. Not walked on screen: this slice was made where the site could not be reached; the deploy check and a
