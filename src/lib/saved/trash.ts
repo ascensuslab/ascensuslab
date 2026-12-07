@@ -20,6 +20,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
 import { FEED_HIDDEN_IN, TRASH_ERR, TRASH_LIST_MAX, isMissingColumn } from "@/lib/saved/trashModel";
+import { missingColumn } from "@/lib/team";
 
 /** phase-bk is not applied (no trashed_at / system / generation_id yet) */
 export class TrashMissingError extends Error {
@@ -47,8 +48,9 @@ export interface TrashDb {
   /** the owner's Trash folder id; `create` makes it when there is none (once per owner) */
   folder(userId: string, create: boolean): Promise<string | null>;
   setTrashed(userId: string, ids: readonly string[], at: string | null): Promise<void>;
-  /** one pointer per (folder, generation) — one already there is left as it is */
-  addPointers(userId: string, folderId: string, ids: readonly string[]): Promise<void>;
+  /** one pointer per (folder, generation) — one already there is left as it is; `by` = the person moving them (TW1:
+   *  saved_by on the Trash folder's pointer = who moved it to Trash — the Trash page's "Deleted by") */
+  addPointers(userId: string, folderId: string, ids: readonly string[], by?: string | null): Promise<void>;
   /** the pointers to these generations in ONE folder (the Trash's — a row saved into the owner's own folders keeps
   *  those) */
   dropPointers(userId: string, folderId: string, ids: readonly string[]): Promise<void>;
@@ -68,7 +70,7 @@ export type RestoreAnswer = { restored: number; already: number; missing: string
 const nowIso = () => new Date().toISOString();
 
 /** Move the owner's rows to Trash (see the header). */
-export async function trashRows(db: TrashDb, userId: string, ids: readonly string[], at: string = nowIso()): Promise<TrashAnswer> {
+export async function trashRows(db: TrashDb, userId: string, ids: readonly string[], at: string = nowIso(), by: string | null = null): Promise<TrashAnswer> {
   const want = [...new Set(ids.map((x) => x.toLowerCase()))];
   const own = await db.rows(userId, want);
   const mine = new Set(own.map((r) => r.id));
@@ -77,7 +79,7 @@ export async function trashRows(db: TrashDb, userId: string, ids: readonly strin
     const folder = await db.folder(userId, true);
     if (!folder) throw new Error("the Trash folder could not be made");
     // the pointers first (one already there stays): a row is never marked without its place in Trash
-    await db.addPointers(userId, folder, own.map((r) => r.id));
+    await db.addPointers(userId, folder, own.map((r) => r.id), by);
     if (fresh.length) await db.setTrashed(userId, fresh, at);
   }
   return { trashed: fresh.length, already: own.length - fresh.length, missing: want.filter((id) => !mine.has(id)) };
@@ -186,14 +188,18 @@ export function dbTrash(admin: SupabaseClient): TrashDb {
         check(error, "mark");
       }
     },
-    async addPointers(userId, folderId, ids) {
+    async addPointers(userId, folderId, ids, by) {
       for (const part of chunks(ids, 200)) {
-        const { error } = await admin
-          .from("saved_items")
-          .upsert(part.map((generation_id) => ({ user_id: userId, folder_id: folderId, generation_id, item_id: null })), {
-            onConflict: "user_id,folder_id,generation_id",
-            ignoreDuplicates: true,
-          });
+        const write = (stamp: boolean) =>
+          admin
+            .from("saved_items")
+            .upsert(part.map((generation_id) => ({ user_id: userId, folder_id: folderId, generation_id, item_id: null, ...(stamp && by ? { saved_by: by } : {}) })), {
+              onConflict: "user_id,folder_id,generation_id",
+              ignoreDuplicates: true,
+            });
+        let { error } = await write(true);
+        // saved_by missing (phase-by not applied): the pointers without it
+        if (error && by && missingColumn(error, "saved_by")) ({ error } = await write(false));
         check(error, "pointer write");
       }
     },

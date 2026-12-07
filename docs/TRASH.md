@@ -56,6 +56,24 @@ Trash row, never a file.
 - pg_cron `purge-trash` (04:17 UTC daily) deletes `trash_items` older than 30 days.
 - Service role only (RLS on, no policies; the functions are granted to `service_role` only).
 
+## Who added it, who deleted it (TW1, 2026-12-07 — Adam)
+Every row of the page wears, in team mode only, the Library's white tag (AB1): **who added it** ("daniel · 6 Dec") and **who
+deleted it** (a bin + "daniel"); the tooltip says it ("Added by daniel · 6 Dec" / "Deleted by daniel · 7 Dec"). Unknown → no
+tag, never a guess. No schema change.
+- **Added by** — the deleted rows' own person column (`payload.tables[0].rows`, `model.authorOfRows`): Library picture
+  `uploaded_by`, links `added_by`, character `created_by`, reference `added_by`, Saved folder `created_by`, saves `saved_by`
+  (several people among the rows → none); templates keep none. A Feed output: its run's `workflow_runs.started_by`, else its
+  own `generations.started_by` (the Feed's "By"). A partly restored row (tables[0] no longer the kind's) → none.
+- **Deleted by** — `trash_items.payload.by = { id, name }`, written by `trashDelete` (the row it just wrote, read back and
+  updated; skipped when a number in the rows would not survive the round trip) and `keepInTrash` (in its insert), from the
+  session's person (`apiRoute.currentActor`; the MCP and the jobs have none → none). `trash_restore` reads only
+  `payload.tables` / `.nulls` and keeps other keys. A Feed output: its pointer in the account's Trash folder carries
+  `saved_by` = who moved it (POST /api/saved/trash, `team.actorOf`).
+- **Before TW1** — the account's event log (`account_events`): the kind's delete action (`model.TRASH_DELETE_ACTIONS`) from
+  2 s before to 15 s after the delete, by exactly one person → them; two people, a job, or no event → none.
+- The names: the team's live people (`useTeam`); a deleter no longer on the team → the name kept with `by`.
+  Golden: `npm run trash-who:golden`.
+
 ## Code
 - `src/lib/trash/store.ts` (server): `trashDelete` (the one door — `null` = the migration is not applied: the caller deletes
   as before), `listTrashPage`, `restoreTrash`. `src/lib/trash/model.ts` (pure): words, sections, days left, the body reader.

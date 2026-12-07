@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
+import { actorOf } from "@/lib/team";
 import { TRASH_LIST_MAX, readTrashIds } from "@/lib/saved/trashModel";
 import { TrashMissingError, dbTrash, listTrash, trashRows, trashedIds } from "@/lib/saved/trash";
 import { trashFail } from "@/lib/saved/route";
@@ -36,7 +37,8 @@ export async function POST(req: NextRequest) {
   const b = readTrashIds(await req.json().catch(() => null));
   if ("error" in b) return NextResponse.json({ error: b.error }, { status: 400 });
   try {
-    return NextResponse.json(await trashRows(dbTrash(createAdminClient()), user.id, b.ok));
+    // TW1: the person moving them is kept on their Trash pointer (the Trash page's "Deleted by")
+    return NextResponse.json(await trashRows(dbTrash(createAdminClient()), user.id, b.ok, undefined, actorOf(user)));
   } catch (err) {
     return trashFail(err);
   }
