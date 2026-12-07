@@ -33,7 +33,7 @@ import { R2_PUBLIC } from "@/lib/r2";
 import { agencyConfigured, agencyFeed, agencySource } from "@/lib/trending/agency";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { readItem, readProfile } from "@/lib/trending/shape";
-import { MAX_COPY_ATTEMPTS, STORE_MIGRATION, askCopies, copyDemand, enqueueCopies, upsertHighlights, type CopyStatus, type StoredFile } from "@/lib/trending/store";
+import { STORE_MIGRATION, VISIBLE_FILTER, askCopies, isUnrecoverable, copyDemand, enqueueCopies, upsertHighlights, type CopyStatus, type StoredFile } from "@/lib/trending/store";
 import { accountTypesFresh, profileTypesOf, storedAccountTypes } from "@/lib/trending/accountTypes";
 import { libraryMultipliersRaw, roundViral, sampleOfRow, withLibraryViral } from "@/lib/trending/libraryViral";
 import { decodeOffset, encodeOffset, orderIds, type ListSort, type OrderRow } from "@/lib/trending/order";
@@ -181,12 +181,8 @@ type Filtered<Q> = Q & {
   in(c: string, v: readonly string[]): Filtered<Q>;
   or(f: string): Filtered<Q>;
 };
-/** TR2 (2026-12-06): hide items whose upstream media permanently failed to copy (all retries spent) and have no stored
- *  copy of their own (e.g. HTTP 404 after a profile was removed in the CRM). Rows stay in DB (KP1); if fresh media
- *  arrives later, planItem resets copy_status to pending/lazy and copy_attempts to 0 so they reappear automatically. */
-export const VISIBLE_FILTER = `copy_status.neq.failed,copy_attempts.lt.${MAX_COPY_ATTEMPTS},files.not.is.null`;
-export const isUnrecoverable = (r: { copy_status?: string | null; copy_attempts?: number | null; files?: readonly unknown[] | null }): boolean =>
-  r.copy_status === "failed" && (r.copy_attempts ?? 0) >= MAX_COPY_ATTEMPTS && (!Array.isArray(r.files) || r.files.length === 0);
+// TR2's visibility rule (VISIBLE_FILTER, isUnrecoverable) lives in store.ts since TR-10 (the walk's counts read it too)
+export { VISIBLE_FILTER, isUnrecoverable };
 
 function trendFilters<Q>(q0: Q, f: TrendingQuery): Filtered<Q> {
   let q = (q0 as Filtered<Q>).neq("source", "profile").is("deleted_at", null).gt("media_count", 0).or(VISIBLE_FILTER);
@@ -318,6 +314,21 @@ export function highlightOut(h: TrendingHighlight, row: Pick<HighlightRow, "file
     cover_url: row.cover_key && row.cover_url === h.cover_url ? ownUrl(row.cover_key) : h.cover_url,
     media: chooseMedia(h.media, row.files),
   };
+}
+
+/** All content's page (TH-AC1b): the CRM's items in its order, each the stored row as its library answers it (our
+ *  media, the profile's current models) with the CRM's stats; an id the store does not hold yet, or holds with no
+ *  readable file, = the CRM's item as read. TR-10: the gallery's visibility rule here too (VISIBLE_FILTER on every other
+ *  list) — a row whose files are gone for good (isUnrecoverable) is left out, never drawn with the agency's dead URLs.
+ *  Pure. */
+export function feedItemsOut(crmItems: readonly FeedItem[], byId: ReadonlyMap<string, StoredItemRow>, modelsOf: (c: FeedItem) => string[] | null): FeedItem[] {
+  return crmItems.flatMap((c) => {
+    const row = byId.get(c.id);
+    if (row && isUnrecoverable(row)) return [];
+    const it = row ? itemOut(row, { library: { handle: c.profile_handle, models: modelsOf(c) } }) : null;
+    if (!it || !it.media.length) return [c];
+    return [{ ...it, ...(c.stats ? { stats: c.stats } : {}), profile_handle: c.profile_handle, profile_network: c.profile_network }];
+  });
 }
 
 /** OP6: what the Trending view reads of a row — every key of the stored agency row the reader (shape.readItem) turns
@@ -456,13 +467,7 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
     const [data, profs] = await Promise.all([rowsInOrder(crm.items.map((i) => i.id)), pageProfiles(handles)]);
     askFor(data);
     const byId = new Map(data.map((r) => [r.id, r]));
-    const items: FeedItem[] = crm.items.map((c) => {
-      const row = byId.get(c.id);
-      const models = profs.get(profileKey(c.profile_network, c.profile_handle))?.models ?? null;
-      const it = row ? itemOut(row, { library: { handle: c.profile_handle, models } }) : null;
-      if (!it || !it.media.length) return c;
-      return { ...it, ...(c.stats ? { stats: c.stats } : {}), profile_handle: c.profile_handle, profile_network: c.profile_network };
-    });
+    const items = feedItemsOut(crm.items, byId, (c) => profs.get(profileKey(c.profile_network, c.profile_handle))?.models ?? null);
     const profiles: Record<string, FeedProfile> = {};
     for (const [k, p] of Object.entries(crm.profiles)) profiles[k] = { ...p, avatar_url: ownUrl(profs.get(k)?.avatar_key ?? null) ?? p.avatar_url };
     return { ...crm, items, profiles };

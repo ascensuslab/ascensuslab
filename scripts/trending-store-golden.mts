@@ -41,7 +41,7 @@ import {
   type ItemState,
   type StoredFile,
 } from "@/lib/trending/store";
-import { VISIBLE_FILTER, chooseMedia, decodeCursor, encodeCursor, highlightOut, isUnrecoverable, itemOut, keysetFilter, type StoredItemRow } from "@/lib/trending/stored";
+import { VISIBLE_FILTER, chooseMedia, feedItemsOut, decodeCursor, encodeCursor, highlightOut, isUnrecoverable, itemOut, keysetFilter, type StoredItemRow } from "@/lib/trending/stored";
 import { handleWebhook, type WebhookWriter } from "@/lib/trending/webhook";
 import { DUE_FILTER, queueCopies } from "@/lib/trending/reconcile";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -1226,6 +1226,14 @@ section("(l) engagement (EN1, 2026-12-05): the CRM's `stats` read, kept in raw, 
     }) as unknown as typeof import("@/lib/trending/copy").copyMany,
     poster: async () => null,
   });
+  // TR-10 (12-07): All content applies the same rule — a dead row is left out of the CRM's page; a retrying one, one with
+  // its own copy, and an id the store does not hold yet stay
+  const crmOf = (id: string) => ({ ...readItem(rawOf(id))!, profile_handle: "nat", profile_network: "instagram" });
+  const unknownId = "profile:instagram:NOTYET";
+  const fo = feedItemsOut([crmOf(dead.id), crmOf(retrying.id), crmOf(hasCopy.id), crmOf(ok.id), crmOf(unknownId)], new Map([dead, retrying, hasCopy, ok].map((r) => [r.id, r as unknown as StoredItemRow])), () => ["Aria"]);
+  check("o/TR-10: All content leaves out a permanently-failed row with no file; keeps retrying, has-files, done and not-yet-stored", fo.map((x) => x.id), [retrying.id, hasCopy.id, ok.id, unknownId]);
+  check("o/TR-10: a kept stored row answers as its library (the profile's models), the CRM's own item stays as read", [fo[2].profile_models, fo[3] === undefined ? null : fo[3].id], [["Aria"], unknownId]);
+
   check("m/TR2: storeCopy fast-fails HTTP 404 to copy_attempts=3; transient HTTP 500 increments to 1", [
     fc404.tables.trending_items.find((r) => r.id === "profile:instagram:GONE404")?.copy_attempts,
     fc404.tables.trending_items.find((r) => r.id === "profile:instagram:TMP500")?.copy_attempts,

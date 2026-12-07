@@ -29,7 +29,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { agencyGet } from "@/lib/trending/agency";
 import { readHighlights, readItem, readProfile } from "@/lib/trending/shape";
-import { MAX_COPY_ATTEMPTS, dbError, enqueueCopies, upsertHighlights, upsertItems, upsertProfiles, type CopyKind, type ReadContext, type UpsertCounts } from "@/lib/trending/store";
+import { MAX_COPY_ATTEMPTS, VISIBLE_FILTER, dbError, enqueueCopies, upsertHighlights, upsertItems, upsertProfiles, type CopyKind, type ReadContext, type UpsertCounts } from "@/lib/trending/store";
 import { ringTrendingLive } from "@/lib/trending/live";
 import type { TrendingItem, TrendingProfile, TrendingProfileLibrary } from "@/lib/trending/types";
 
@@ -238,7 +238,10 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
           .eq("profile_handle", p.handle)
           .eq("network", p.network)
           .eq("type", type)
-          .is("deleted_at", null);
+          .is("deleted_at", null)
+          // TR-10: what the library shows (stored.ts libraryRows: a readable file, visible) — the card's count = the tab's
+          .gt("media_count", 0)
+          .or(VISIBLE_FILTER);
         if (error) throw dbError(error, "count");
         return c ?? 0;
       };
