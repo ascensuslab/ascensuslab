@@ -194,6 +194,11 @@ change** in this slice. Brief + notes + patch: `opus5-changes/2026-10-14-trendin
   becomes a skipped row) and mapped by `itemColumns`; `planItem` decides:
   - Newer-or-equal `agency_updated_at` wins. An older write only bumps `seen_at`, and existing rows are updated
     conditionally.
+  - **TR-7 (2026-12-07): fewer writes.** The daily walk's incremental reads (and its incremental trends read) re-stamp
+    an unchanged row's `seen_at` only when it is 7 days old (`SEEN_RESTAMP_MS`), or when the row is hidden or takes a
+    handle; a read to the end (a full walk, the mirror's library refresh) stamps every row it lists, so its "no longer
+    seen" count stays exact. A forced write (the mirror's refetch, a library read's new version) goes `UPDATE_BATCH`
+    (100) rows a call as an upsert on id; a webhook's newer version stays one conditional UPDATE.
   - Unchanged `media[].url` → the copy stands. Changed → pending, copied under new key indexes; the old keys stay.
   - `profile_handle` is kept once known, so a profile reel re-posted on Telegram stays in its library.
   - Any read that returns an item clears `deleted_at`.

@@ -11,7 +11,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useAmbientSrc } from "@/components/shell/Ambient";
+import { AmbientLayer, useAmbientSrc } from "@/components/shell/Ambient";
 import { PALETTE_COPY, SearchIcon } from "@/components/shell/Palette";
 import { PhoneResults } from "@/components/search/SearchViews";
 import { rememberRecent, useSearch } from "@/components/search/useSearch";
@@ -42,7 +42,7 @@ export function PhoneSearchView({ query, onQuery, onCancel, ambient, inputRef, g
     <div className="hl-psearch" role="dialog" aria-modal="true" aria-label={PALETTE_COPY.dialog}>
       {ambient && (
         <>
-          <div className="hl-amb" aria-hidden style={{ backgroundImage: `url(${JSON.stringify(ambient)})` }} />
+          <AmbientLayer src={ambient} />
           <div className="hl-veil" aria-hidden />
         </>
       )}

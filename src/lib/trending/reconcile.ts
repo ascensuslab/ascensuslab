@@ -156,7 +156,7 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
         if (since) sp.set("since", since);
         if (at) sp.set("cursor", at);
         const page = readPage(await d.get(`/api/v1/trending?${sp}`));
-        const c = await upsertItems(admin, page.entries, { source: "telegram" });
+        const c = await upsertItems(admin, page.entries, { source: "telegram" }, undefined, { seen: full ? "always" : "stale" });
         trendsNew += c.new;
         count(c, page.unreadable);
         at = page.next;
@@ -332,7 +332,7 @@ export async function walkLibrary(
     const data = await get(`/api/v1/profiles/${encodeURIComponent(p.handle)}/${lib}?${sp}`);
     if (data === null) return { complete: false, notFollowed: true }; // no longer followed (404)
     const page = readPage(data);
-    const c = await upsertItems(admin, page.entries, ctx, o.nowIso?.());
+    const c = await upsertItems(admin, page.entries, ctx, o.nowIso?.(), { seen: o.full ? "always" : "stale" });
     at = page.next;
     o.onPage?.(c, page.unreadable, at);
     if (!at) return { complete: true, notFollowed: false };
