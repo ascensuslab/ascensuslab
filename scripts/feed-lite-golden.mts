@@ -3,7 +3,7 @@
 // the Lightbox reads the whole row on open (FeedNext). Offline for A–C; D reads real rows, read-only, when a .env.local
 // with the service key is present (skipped otherwise).                    npm run feed:lite-golden (exit 0 = passed)
 import { existsSync, readFileSync } from "node:fs";
-import { LITE_ROW_COLUMNS, ROW_COLUMNS, isLiteParams, mergeRows, rowToJob, type GenRow, type Job } from "@/lib/jobs";
+import { LITE_ROW_COLUMNS, ROW_COLUMNS, isLiteParams, mergeRows, type GenRow, type Job } from "@/lib/jobs";
 import { feedItemsOf, lightboxItemsOf, type FeedItem } from "@/components/feed/feedItems";
 import { rowCharacterOf } from "@/lib/saved/model";
 import { quickSaveHomeOf } from "@/components/feed/useSavedMarks";
