@@ -315,16 +315,20 @@ export default function VideoStill({
   const [hovering, setHovering] = useState(false);
   const wantOn = canPlay && (playing ?? hovering);
   const instantPlay = phone && touchPlay;
-  const [debouncedOn, setDebouncedOn] = useState(false);
+  const [prevWant, setPrevWant] = useState(wantOn);
+  const [hoverIntent, setHoverIntent] = useState(0);
+  if (wantOn !== prevWant) {
+    setPrevWant(wantOn);
+    if (wantOn) setHoverIntent((n) => n + 1);
+  }
+  const [readyIntent, setReadyIntent] = useState(0);
   useEffect(() => {
-    if (!wantOn || instantPlay) {
-      setDebouncedOn(false);
-      return;
-    }
-    const t = setTimeout(() => setDebouncedOn(true), 160);
+    if (!wantOn || instantPlay) return;
+    const target = hoverIntent;
+    const t = setTimeout(() => setReadyIntent(target), 160);
     return () => clearTimeout(t);
-  }, [wantOn, instantPlay]);
-  const on = wantOn && (instantPlay || debouncedOn);
+  }, [wantOn, instantPlay, hoverIntent]);
+  const on = wantOn && (instantPlay || (hoverIntent > 0 && readyIntent === hoverIntent));
   // at the app's volume — unmuted when the app is heard and the browser allows it, else muted (reported, never an
   // error); it follows the slider while it plays; `paused` holds the frame (a tap-to-play tile's second tap)
   const heard = audibleOf(useAppVolume());

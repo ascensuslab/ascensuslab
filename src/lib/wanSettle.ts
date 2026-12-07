@@ -194,12 +194,19 @@ async function settleWanRow(
       try {
         // a slide is stored as image/jpeg (Atlas's download URL can answer application/octet-stream on real JPEGs); a video is
         // mp4 — remuxed losslessly with +faststart so playback starts on the first 64 KB range request instead of seeking to EOF
+        // (videos >60 MB fall back to streaming directly to R2 so serverless RAM stays bounded)
         if (!slide && mirrorKey.endsWith(".mp4")) {
-          const res = await fetch(pred.url);
+          const res = await fetch(pred.url, { signal: AbortSignal.timeout(45_000) });
           if (!res.ok) throw new Error(`fetch ${res.status}`);
-          const raw = Buffer.from(await res.arrayBuffer());
-          const { buffer } = await ensureFaststartBuffer(raw);
-          mirrored = (await putBytesToR2(mirrorKey, buffer, "video/mp4")).url;
+          const len = Number(res.headers.get("content-length") ?? "0");
+          if (len > 60 * 1024 * 1024) {
+            await res.body?.cancel().catch(() => {});
+            mirrored = (await streamUrlToR2(pred.url, mirrorKey, "video/mp4")).url;
+          } else {
+            const raw = Buffer.from(await res.arrayBuffer());
+            const { buffer } = await ensureFaststartBuffer(raw);
+            mirrored = (await putBytesToR2(mirrorKey, buffer, "video/mp4")).url;
+          }
         } else {
           mirrored = (await streamUrlToR2(pred.url, mirrorKey, slide ? "image/jpeg" : "video/mp4")).url;
         }
@@ -277,8 +284,13 @@ async function settleRun(
         urls.map(async (url, i) => {
           const base = `${prefix}/output_${i}`;
           if (run.kind === "video") {
-            const res = await fetch(url);
+            const res = await fetch(url, { signal: AbortSignal.timeout(45_000) });
             if (!res.ok) throw new Error(`fetch ${res.status}`);
+            const len = Number(res.headers.get("content-length") ?? "0");
+            if (len > 60 * 1024 * 1024) {
+              await res.body?.cancel().catch(() => {});
+              return mirrorUrlToR2(url, base, run.kind);
+            }
             const { ext, contentType } = mirrorFileType(res.headers.get("content-type") ?? "", url, run.kind);
             const key = `${base}.${ext}`;
             const raw = Buffer.from(await res.arrayBuffer());

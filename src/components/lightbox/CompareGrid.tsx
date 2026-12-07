@@ -13,7 +13,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { CMP_COPY, CMP_GAP, CMP_MAX_COLS, boxArOf, clampCols, fitColsOf, tileHeightOf } from "@/components/lightbox/compareModel";
 import { posterUrlOf } from "@/lib/poster";
-import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { displayUrl, thumbFallback, thumbUrl } from "@/lib/thumb";
 
 /** the media's box inside a cell: its own shape, as big as the cell allows */
 function boxOf(ar: number, w: number, h: number): { w: number; h: number } {
@@ -63,7 +63,7 @@ function Tile({ item, no, ar, cellW, cellH, on, onOpen, onPick, onVideo, onShape
           <video ref={ref} src={item.url} poster={poster} muted loop playsInline preload="metadata" onLoadedMetadata={item.ar > 0 ? undefined : (e) => onShape(key, e.currentTarget.videoWidth / e.currentTarget.videoHeight)} />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={small ? thumbUrl(item.thumb ?? item.url, 400) : thumbUrl(item.url, 1200)} alt="" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} onLoad={item.ar > 0 ? undefined : (e) => onShape(key, e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
+          <img src={small ? thumbUrl(item.thumb ?? item.url, 400) : displayUrl(item.url)} alt="" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} onLoad={item.ar > 0 ? undefined : (e) => onShape(key, e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
         )}
         <span className="no">{no}</span>
       </button>

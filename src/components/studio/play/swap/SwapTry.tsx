@@ -127,7 +127,7 @@ export default function SwapTry(p: SwapTryProps) {
   const krea2On = isKrea2Engine(stampedModel);
   const described = isDescribeEngine(stampedModel) || krea2On;
   const t = useMemo(() => (p.view ? swapTryOf(p.view, p.take, readStudioStamp(p.view.studio)?.pictures[0] ?? null, { describe: isDescribeEngine(stampedModel), krea2: krea2On }) : null), [p.view, p.take, stampedModel, krea2On]);
-  const gpuIds = useMemo(() => (krea2On && t?.status === "running" && t.gpuGenId ? [t.gpuGenId] : []), [krea2On, t?.status, t?.gpuGenId]);
+  const gpuIds = useMemo(() => (krea2On && t?.status === "running" && t.gpuGenId ? [t.gpuGenId] : []), [krea2On, t]);
   const gpuProgressMap = useSwapProgress(gpuIds);
   const gpuProg = t?.gpuGenId ? (gpuProgressMap[t.gpuGenId.toLowerCase()] ?? null) : null;
   const gpuLiveLabel = gpuProg
