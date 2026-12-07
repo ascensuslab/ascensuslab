@@ -20,6 +20,13 @@ export const MODELS = {
    *  Write with this, the Prompt tool's default). DeepSeek V4.1 Flash, its 17 Oct 2026 snapshot (pinned, so an alias
    *  update never changes it unseen): pictures in, no video. It was Gemini 4 Neon (PICTURE_READER_BEFORE). */
   pictureReader: "deepseek/deepseek-v4.1-flash-1017",
+  /** OC1 (2026-12-07, Adam): Clean outfits' reader — picks the template (Front / Front + back) from the photo and does
+   *  the general check of each extraction (src/lib/recipes/outfitClean.ts). Tested 07/12 on 23 raws: the template 23/23,
+   *  the check as good as Gemini 3.8 Flash and GPT-6.1 Sol for a third of the price; slow (up to ≈ 2 min) */
+  outfitReader: "qwen/qwen3.8-flash",
+  /** OC1: Clean outfits' length check — ONLY when the photo's bottom is micro (micro shorts / skirt, mini dress): the
+   *  one reader that judged the length 4/4 on 07/12 */
+  outfitLengthReader: "openai/gpt-6.1-sol",
 } as const;
 
 /** the picture reader's name, as the Studio's steps show it */

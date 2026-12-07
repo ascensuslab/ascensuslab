@@ -9,12 +9,20 @@
 //   GET  /api/wardrobe/clean-batch/active → CleanActive
 // The server: src/lib/wardrobeCleanBatchServer.ts (the launch = ONE batch run, one child per photo, each child stamped
 // exactly like a Studio try of that template on that photo + params.autoClean; the auto-save = Save to Library's own code).
+// OC1 (2026-12-07, Adam): each child is one run of the system workflow « Clean outfit » (src/lib/recipes/outfitClean.ts):
+// a reader picks « Outfit · Front » or « Outfit · Front + back » per photo, Seedream 5.5 Edit extracts, the reader checks,
+// one retry at most (GPT Image 2.6 when a micro bottom came out longer). The engine and its settings are the recipe's: a
+// request's `model`, `settings` and `template_id` are accepted and ignored. Here: the stamp's patch at the save
+// (cleanStampPatchOf), the price from the run's estimate (cleanPriceOf), /active's trace (withCleanTrace).
 
 import { RAW_DONE_PATH, isRawTodoPath, linkRootOf, normalizeLinkPath } from "@/lib/wardrobe";
 import { isRawIntakeUrl, isStudioCopyUrl, type LinkAt } from "@/lib/wardrobeAllOutfits";
 import { normalizeTags } from "@/lib/studio/tags";
 import { kindOfUrl, isShapeField, shapeOf, stampOf, startShapeOf, type StudioDraft, type StudioStamp, type StudioTemplate, type StudioValue } from "@/lib/studio/play";
 import { classicSize, isSizeField, offeredSizeField } from "@/lib/models/sizeClass";
+import { makerFields, makerOf } from "@/lib/describeGenerate/generators";
+import { OUTFIT_ENGINES, OUTFIT_ENGINE_KEYS, OUTFIT_TEMPLATE_KEYS, type OutfitEngine, type OutfitTemplate } from "@/lib/outfitClean/definition";
+import { cleanTraceOf, type OutfitStepRow, type OutfitTrace } from "@/lib/outfitClean/decide";
 
 // ── limits ──────────────────────────────────────────────────────────────────────────────────────────────────────
 /** photos in one press (= the batch's WORKFLOW_LIMITS.maxItems) */
@@ -72,10 +80,19 @@ export type CleanResolution = { field: string; value: StudioValue; options: Clea
 /** why a picked photo was left out (the rest go on) */
 export type CleanSkipReason = "running" | "not_raw" | "not_found";
 export type CleanSkip = { id: string; reason: CleanSkipReason };
+/** OC1: a template of the pair as the answers name it */
+export type CleanTemplateRef = { id: string; name: string };
 export type CleanBatchDryRun = {
-  template: { id: string; name: string };
+  /** OC1: the template every child is stamped with at the start (« Outfit · Front + back »; the save stamps the one used) */
+  template: CleanTemplateRef;
+  /** OC1: the pair the reader picks from, per photo (the same template twice when the account has one only) */
+  templates: Record<OutfitTemplate, CleanTemplateRef>;
+  /** OC1: the first engine (Seedream 5.5 Edit) */
   model: string;
+  /** ≈ one photo: the reader, Seedream, the check */
   unit_usd: number;
+  /** OC1: one photo at most: + the length checks, a retry at GPT Image's price and its checks */
+  unit_max_usd: number;
   total_usd: number;
   count: number;
   skipped: CleanSkip[];
@@ -88,7 +105,12 @@ export type CleanBatchDryRun = {
 };
 export type CleanBatchLaunched = { batch_id: string; count: number; skipped: CleanSkip[] };
 export type CleanItemState = "queued" | "running" | "saving" | "done" | "failed";
-export type CleanActiveItem = { item_id: string; state: CleanItemState; run_id: string; batch_id: string; error?: string; clean_item_ids?: string[] };
+export type CleanActiveItem = {
+  item_id: string; state: CleanItemState; run_id: string; batch_id: string; error?: string; clean_item_ids?: string[];
+  /** OC1: the run's trace (its step rows — withCleanTrace): the view read (front → « Outfit · Front », back → « Outfit ·
+   *  Front + back »), the engine of the try under way or kept, which try (1 | 2), whether every check answered */
+  view?: OutfitTrace["view"]; engine?: OutfitEngine; attempt?: 1 | 2; checked?: boolean;
+};
 export type CleanActiveBatch = { batch_id: string; total: number; done: number; failed: number; created_at: string };
 export type CleanActive = { items: CleanActiveItem[]; batches: CleanActiveBatch[] };
 
@@ -428,4 +450,99 @@ export function cleanActiveOf(rows: readonly CleanRunRow[], now: number): CleanA
 /** the photos whose newest clean run is still going (queued, running, saving) — a press skips them ("running"). Pure. */
 export function busyItemsOf(active: CleanActive): Set<string> {
   return new Set(active.items.filter((i) => i.state === "queued" || i.state === "running" || i.state === "saving").map((i) => i.item_id));
+}
+
+// ── OC1: Clean outfit runs ──────────────────────────────────────────────────────────────────────────────────────
+/** the pair as a child's params keep it (params.cleanBatch.templates, from the parent): each template's id, name and
+ *  text as the Studio's box holds it (normalizeTags — the stamp's prompt) */
+export type CleanPairStamp = Record<OutfitTemplate, CleanTemplateRef & { prompt: string }>;
+/** the pair → what the children keep (their stamps' templates and texts). Pure. */
+export const cleanPairStampOf = (pair: Record<OutfitTemplate, Pick<StudioTemplate, "id" | "name" | "prompt">>): CleanPairStamp =>
+  Object.fromEntries(OUTFIT_TEMPLATE_KEYS.map((t) => [t, { id: pair[t].id, name: pair[t].name, prompt: normalizeTags(pair[t].prompt) }])) as CleanPairStamp;
+/** the pair as the answers name it. Pure. */
+export const cleanPairRefsOf = (pair: Record<OutfitTemplate, Pick<StudioTemplate, "id" | "name">>): Record<OutfitTemplate, CleanTemplateRef> =>
+  Object.fromEntries(OUTFIT_TEMPLATE_KEYS.map((t) => [t, { id: pair[t].id, name: pair[t].name }])) as Record<OutfitTemplate, CleanTemplateRef>;
+
+/** An engine's settings as the recipe sends them (Describe & generate's makerFields: the size, the fixed ones) — the
+ *  stamp's settings for a try on it (History, Open in Studio). Pure. */
+export function outfitEngineSettingsOf(engine: OutfitEngine): CleanSettings {
+  const m = makerOf(OUTFIT_ENGINES[engine].id);
+  const f = makerFields(m, { refs: [], prompt: "", size: OUTFIT_ENGINES[engine].size, characterId: null });
+  const out: CleanSettings = {};
+  for (const [k, v] of Object.entries(f)) {
+    if (k === "model" || k === "prompt" || k === "characterId" || k === m.images) continue;
+    if (typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) out[k] = v;
+  }
+  return out;
+}
+
+/** The save's patch of a child's Studio stamp (params.studio), from its finished run's outputs.clean: the template the
+ *  reader picked (its id, name and text from params.cleanBatch.templates — so the try counts for it) and the engine that
+ *  made the kept picture (its model id and settings); `basedOn` dropped, not edited. The photo (pictures), the character
+ *  and the rest kept. null = nothing to patch (not a Clean outfit run, or the pair / the trace unreadable). Pure. */
+export function cleanStampPatchOf(params: unknown, outputs: unknown): Obj | null {
+  if (!isObj(params) || !isObj(params.studio) || !isObj(outputs) || !isObj(outputs.clean)) return null;
+  const clean = outputs.clean;
+  const t = OUTFIT_TEMPLATE_KEYS.find((k) => k === clean.template);
+  const e = OUTFIT_ENGINE_KEYS.find((k) => k === clean.engine);
+  const pair = isObj(params.cleanBatch) && isObj(params.cleanBatch.templates) ? params.cleanBatch.templates : null;
+  const tpl = t && pair && isObj(pair[t]) ? pair[t] : null;
+  if (!t || !e || !tpl || typeof tpl.id !== "string" || typeof tpl.name !== "string" || typeof tpl.prompt !== "string") return null;
+  const { basedOn: _basedOn, ...studio } = params.studio;
+  void _basedOn;
+  return {
+    ...studio,
+    model: typeof clean.model === "string" && clean.model ? clean.model : OUTFIT_ENGINES[e].id,
+    prompt: tpl.prompt,
+    settings: outfitEngineSettingsOf(e),
+    template: { id: tpl.id, name: tpl.name },
+    edited: false,
+  };
+}
+
+const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
+/** the steps of one photo's usual path (the reader, the first try, its check) */
+const USUAL_STEPS = new Set(["read", "first", "check1"]);
+/** One photo's price from the batch run's estimate (its steps' usd summed over every item): ≈ = the usual path; at most =
+ *  every step — the outline declares the retry on GPT Image (the dearer engine), so a retry counts at its price, with
+ *  both length checks and the retry's check. total = ≈ × count. Pure. */
+export function cleanPriceOf(estimate: unknown, count: number): { unit_usd: number; unit_max_usd: number; total_usd: number } {
+  const n = Math.max(1, count);
+  const e = isObj(estimate) ? estimate : {};
+  const steps = Array.isArray(e.steps) ? e.steps.filter(isObj) : [];
+  const usd = (s: Obj) => (typeof s.usd === "number" && Number.isFinite(s.usd) && s.usd > 0 ? s.usd : 0);
+  const all = steps.length ? steps.reduce((a, s) => a + usd(s), 0) : usd(e);
+  const usual = steps.length ? steps.filter((s) => USUAL_STEPS.has(String(s.key))).reduce((a, s) => a + usd(s), 0) : all;
+  const unit = round6(usual / n);
+  return { unit_usd: unit, unit_max_usd: round6(all / n), total_usd: round6(unit * count) };
+}
+
+/** a child's step row as /active reads it (one read of workflow_steps: keys read, first, plan, verdict) */
+export type CleanStepRow = OutfitStepRow & { run_id: string; error?: string | null };
+/** the step keys /active reads */
+export const CLEAN_TRACE_KEYS = ["read", "first", "plan", "verdict"] as const;
+/** /active's items with each run's trace (cleanTraceOf on its step rows: view, engine, attempt, checked) and, for a run
+ *  that failed at its verdict, the verdict's own words as the reason (« Not clean after a retry with … »). An item with
+ *  no rows (an older one-step run) is as it was. Pure. */
+export function withCleanTrace(active: CleanActive, rows: readonly CleanStepRow[]): CleanActive {
+  const byRun = new Map<string, CleanStepRow[]>();
+  for (const r of rows) byRun.set(r.run_id, [...(byRun.get(r.run_id) ?? []), r]);
+  return {
+    ...active,
+    items: active.items.map((it) => {
+      const own = byRun.get(it.run_id);
+      if (!own?.length) return it;
+      const tr = cleanTraceOf(own);
+      const verdict = own.find((r) => r.key === "verdict" && (r.map_index ?? null) === null);
+      const reason = it.state === "failed" && verdict?.status === "failed" && typeof verdict.error === "string" && verdict.error.trim() ? verdict.error.trim() : null;
+      return {
+        ...it,
+        ...(reason ? { error: reason } : {}),
+        ...(tr.view ? { view: tr.view } : {}),
+        ...(tr.engine ? { engine: tr.engine } : {}),
+        ...(tr.attempt ? { attempt: tr.attempt } : {}),
+        ...(typeof tr.checked === "boolean" ? { checked: tr.checked } : {}),
+      };
+    }),
+  };
 }

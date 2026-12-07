@@ -3,6 +3,8 @@
 // React, no fetch): the server's answers as types, which selected pictures can go, the progress line, the error words.
 // The server: POST /api/wardrobe/clean-batch (dry_run → the price; launch → batch_id), GET /api/wardrobe/clean-batch/active.
 // UI: cleanBatch.tsx (useCleanBatches, the panel, the button, the badges). Checked by scripts/raw-done-golden.mts (O).
+// OC1 (2026-12-07, Adam): the server picks the template (« Outfit · Front » / « Outfit · Front + back ») and the engine per
+// photo; the panel shows the pair, the engines and « ≈ $u per photo, up to $max with a retry »; a badge shows the run's trace.
 
 /** one picture's place in a clean batch (GET …/active) */
 export type CleanState = "queued" | "running" | "saving" | "done" | "failed";
@@ -13,7 +15,16 @@ export type CleanItem = {
   batch_id: string;
   error?: string | null;
   clean_item_ids?: string[] | null;
+  /** OC1: the run's trace (/active): the view the reader picked (front → « Outfit · Front », back → « Outfit · Front +
+   *  back »), the engine of the try under way or kept, which try (1 | 2), whether every check answered */
+  view?: CleanView;
+  engine?: CleanEngine;
+  attempt?: 1 | 2;
+  checked?: boolean;
 };
+/** OC1: the reader's view and the two engines, as /active names them */
+export type CleanView = "front" | "back";
+export type CleanEngine = "seedream" | "gpt";
 export type CleanBatchRow = { batch_id: string; total: number; done: number; failed: number; created_at: string };
 export type CleanActive = { items: CleanItem[]; batches: CleanBatchRow[] };
 export type CleanSkipReason = "running" | "not_raw" | "not_found";
@@ -27,8 +38,13 @@ export type CleanResOption = { value: string | number | boolean; label: string; 
 export type CleanResolution = { field: string; value: string | number | boolean; options: CleanResOption[] };
 export type CleanQuote = {
   template: { id: string; name: string };
+  /** OC1: the pair the reader picks from, per photo (the same template twice when the account has one only) */
+  templates?: { front: { id: string; name: string }; frontBack: { id: string; name: string } };
   model: string;
+  /** ≈ one photo: the reader, Seedream, the check */
   unit_usd: number;
+  /** OC1: one photo at most: + the length checks, a retry (at GPT Image's price) and its checks */
+  unit_max_usd?: number;
   total_usd: number;
   count: number;
   skipped: CleanSkip[];
@@ -161,6 +177,28 @@ export function newlySettled(prev: ReadonlyMap<string, CleanState>, next: readon
   return { done, failed };
 }
 
+/** OC1: the panel's price line — "≈ $u per photo, up to $max with a retry" (no "up to" when it is not dearer). Pure. */
+export function cleanUnitLineOf(q: Pick<CleanQuote, "unit_usd" | "unit_max_usd">): string {
+  const max = q.unit_max_usd ?? 0;
+  return max > q.unit_usd ? CLEAN_WORDS.unitLine(usd(q.unit_usd), usd(max)) : CLEAN_WORDS.unitOnly(usd(q.unit_usd));
+}
+/** OC1: the pair's names — one when the account has a single template ("A"), else "A / B" (Front first). Pure. */
+export function cleanPairNamesOf(q: Pick<CleanQuote, "template" | "templates">): string[] {
+  const t = q.templates;
+  if (!t) return [q.template.name];
+  return t.front.id === t.frontBack.id ? [t.frontBack.name] : [t.front.name, t.frontBack.name];
+}
+/** OC1: a tile's badge words from the run's trace — "Cleaning · Front + back · Seedream", "Retry · GPT Image"; no trace
+ *  yet → "Cleaning…". Pure. */
+export function cleanBadgeOf(st: Pick<CleanItem, "view" | "engine" | "attempt">): { text: string; tip: string } {
+  const view = st.view ? CLEAN_WORDS.view[st.view] : null;
+  const engine = st.engine ? CLEAN_WORDS.engineName[st.engine] : null;
+  if (st.attempt === 2 && engine) return { text: CLEAN_WORDS.retrying(engine), tip: CLEAN_WORDS.retryingTip(engine) };
+  if (!view && !engine) return { text: CLEAN_WORDS.cleaning, tip: CLEAN_WORDS.cleaningTip };
+  const text = [CLEAN_WORDS.cleaningShort, view, engine].filter(Boolean).join(" · ");
+  return { text, tip: CLEAN_WORDS.cleaningTraceTip(view, engine) };
+}
+
 export const CLEAN_SKIP_WORDS: Record<CleanSkipReason, string> = {
   running: "Already cleaning",
   // RD5b: the server also skips an unassigned raw already cleaned (Done) under not_raw
@@ -171,7 +209,7 @@ export const CLEAN_SKIP_WORDS: Record<CleanSkipReason, string> = {
 export const CLEAN_WORDS = {
   button: (n: number) => `Clean outfits (${n})`,
   buttonShort: "Clean",
-  buttonTip: "Runs your outfit extraction template on each Raw photo and saves each outfit to Clean. The photos move to Done.",
+  buttonTip: "Cleans the outfit of each Raw photo with your « Outfit » templates and saves it to Clean. The photos move to Done.",
   buttonTipNone: "Select Raw photos to clean their outfits.",
   buttonTipAllCleaning: "These photos are already being cleaned.",
   buttonTipMax: "100 at a time — select fewer photos.",
@@ -179,7 +217,15 @@ export const CLEAN_WORDS = {
   leftNotRaw: (n: number) => `${n} not in Raw ${n === 1 ? "is" : "are"} left out`,
   title: (n: number) => (n === 1 ? "Clean 1 outfit" : `Clean ${n} outfits`),
   template: "Template",
+  templates: "Templates",
+  templatesTip: "Each photo is read first: « Front + back » when it shows her from behind, « Front » otherwise.",
+  templateOneTip: "Your outfit extraction template, used for every photo.",
   engine: "Engine",
+  engineLine: "Seedream 5.5 Edit · GPT Image 2.6 if a micro bottom comes out longer",
+  engineTip: "Seedream 5.5 Edit makes each outfit, then it is checked. One retry at most: GPT Image 2.6 when micro shorts, a micro skirt or a mini dress came out longer, else Seedream again.",
+  unitLine: (u: string, max: string) => `≈ ${u} per photo, up to ${max} with a retry`,
+  unitOnly: (u: string) => `≈ ${u} per photo`,
+  priceTip: "The reader, Seedream and the check, per photo. A retry adds a second try and its checks. The button shows the usual total.",
   saveTo: "Save to",
   price: "Price",
   quality: "Quality",
@@ -204,12 +250,21 @@ export const CLEAN_WORDS = {
   progressTip: "Outfits being cleaned on the server. Each one appears in Clean as soon as it is ready.",
   cleaning: "Cleaning…",
   cleaningTip: "This photo's outfit is being cleaned on the server.",
+  cleaningShort: "Cleaning",
+  view: { front: "Front", back: "Front + back" } as Record<CleanView, string>,
+  engineName: { seedream: "Seedream", gpt: "GPT Image" } as Record<CleanEngine, string>,
+  cleaningTraceTip: (view: string | null, engine: string | null) =>
+    `This photo's outfit is being cleaned on the server${view ? ` with « Outfit · ${view} »` : ""}${engine ? ` on ${engine}` : ""}.`,
+  retrying: (engine: string) => `Retry · ${engine}`,
+  retryingTip: (engine: string) => `The first try did not pass the check: a second try on ${engine} is running.`,
+  notChecked: "Not checked",
+  notCheckedTip: "Saved to Clean, but the check could not answer. Look at this outfit.",
   failed: "Failed · Retry",
   retry: "Retry",
-  retryTip: (err: string | null | undefined) => (err ? `${err} — click to try again with the same engine and quality.` : "Cleaning failed — click to try again with the same engine and quality."),
+  retryTip: (err: string | null | undefined) => (err ? `${err} — click to clean this photo again.` : "Cleaning failed — click to clean this photo again."),
   retried: "Cleaning again…",
   cleanOne: "Clean outfit",
-  cleanOneTip: "Runs your outfit extraction template on this photo on the server and saves the outfit to Clean.",
+  cleanOneTip: "Cleans this photo's outfit on the server with your « Outfit » templates and saves it to Clean.",
   stateCleaning: "Cleaning on the server…",
   stateFailed: (err: string | null | undefined) => (err ? `Cleaning failed: ${err}` : "Cleaning failed"),
   errNoTemplate: "No outfit extraction template — make one in the Studio",

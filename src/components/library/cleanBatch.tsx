@@ -2,12 +2,15 @@
 
 // RD2b (2026-12-07, Adam) — Clean outfits, the small parts: the server calls, the select bars' button, a tile's badge
 // ("Cleaning…" · "Failed · Retry"), the progress line. The panel and the shared hook (useCleanBatches): CleanPanel.tsx.
+// OC1 (2026-12-07, Adam): the badge follows the run's trace from /active ("Cleaning · Front + back · Seedream", "Retry ·
+// GPT Image", "Failed · Retry" with the reason on hover, "Not checked" when a saved outfit's check could not answer).
 // The rules (pure): cleanBatchModel.ts. Nothing here spends: the panel's launch does, on the person's click.
 
 import type { MouseEvent, ReactNode } from "react";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import {
   CLEAN_WORDS,
+  cleanBadgeOf,
   cleanErrorOf,
   isCleaning,
   type CleanActive,
@@ -99,16 +102,33 @@ export function CleanButton({ n, off, tip, look, onClick }: { n: number; off: bo
   );
 }
 
-/** a tile's badge: "Cleaning…" while queued / running / saving; "Failed · Retry" (red; the error on hover) — nothing else */
+/** a tile's badge: while queued / running / saving the run's trace ("Cleaning · Front + back · Seedream", "Retry · GPT
+ *  Image"; "Cleaning…" before the reader answers); "Failed · Retry" (red; the reason on hover); done with a check that
+ *  could not answer → "Not checked" (blue, to review); nothing else */
 export function CleanBadge({ st, onRetry }: { st: CleanItem | null | undefined; onRetry: () => void }) {
   if (!st) return null;
-  if (isCleaning(st.state))
+  if (isCleaning(st.state)) {
+    const b = cleanBadgeOf(st);
     return (
-      <span className="libp-cbbadge" data-clean-state={st.state} {...tipAttrs({ name: CLEAN_WORDS.cleaning, say: CLEAN_WORDS.cleaningTip })}>
+      <span
+        className="libp-cbbadge"
+        data-clean-state={st.state}
+        data-clean-trace={[st.view ?? "", st.engine ?? "", st.attempt ?? ""].join(":")}
+        {...tipAttrs({ name: b.text, say: b.tip })}
+      >
         <CleanSpin />
-        {CLEAN_WORDS.cleaning}
+        {b.text}
       </span>
     );
+  }
+  if (st.state === "done") {
+    if (st.checked !== false) return null;
+    return (
+      <span className="libp-cbbadge unchecked" data-clean-state="done" data-clean-checked="false" {...tipAttrs({ name: CLEAN_WORDS.notChecked, say: CLEAN_WORDS.notCheckedTip })}>
+        {CLEAN_WORDS.notChecked}
+      </span>
+    );
+  }
   if (st.state !== "failed") return null;
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
   return (

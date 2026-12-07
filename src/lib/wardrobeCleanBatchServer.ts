@@ -18,12 +18,25 @@
 //                                       the resolution at 2K unless set (cleanSettingsOf) — the try's hand-set settings,
 //                                       so each child's stamp carries them; a dry run also prices each resolution choice
 //                                       (one one-photo dry run of the same order per other choice, in parallel).
+//                                       OC1 (2026-12-07, Adam): the press now starts ONE run of the system workflow « Clean
+//                                       outfit » per photo (handlers.ts runSystemFor — runSystemRoute's path with the
+//                                       parent's / each item's own params; the same checks: keys 428 — OpenRouter too, the
+//                                       readers —, the member's cap 402 on an estimate that counts a retry at GPT Image's
+//                                       price, the worker 503). The pair (readOutfitPair: « Outfit · Front » + « Outfit ·
+//                                       Front + back », else the one extraction template twice) and its four prompts are
+//                                       the batch's `inputs`; each item = { photo, characterId }; each child's own params =
+//                                       the Studio's stamp of a Seedream 5.5 Edit try of « Front + back » on that photo,
+//                                       its character, autoClean; the parent's cleanBatch keeps the pair (ids, names,
+//                                       texts) for the save. The request's model / settings / template_id are ignored; the
+//                                       dry run names the pair and prices ≈ and "up to" per photo (cleanPriceOf).
 //   saveCleanRun(admin, runId)          the auto-save of ONE finished child: saveDecisionOf → a CLAIM (a conditional
 //                                       update: still done, not saved, no live lease — only one saver wins; the targets
 //                                       fixed at the first claim) → Save to Library's own code (saveOutputsToLibrary: copy,
 //                                       row, link, made_from, the pairs cache, the raw → raw/done for every model holding
 //                                       it in Raw) once per target → the destination's follower link → saved_at +
-//                                       clean_item_ids (only while the lease is still ours). A failure → save_error, the
+//                                       clean_item_ids (only while the lease is still ours). OC1: the claim also patches
+//                                       params.studio to the template and engine the run used (cleanStampPatchOf on
+//                                       outputs.clean), so the save — and History — read the real try. A failure → save_error, the
 //                                       lease freed; the raw has not moved (it moves only inside a save that filed its
 //                                       Clean). Never throws.
 //   saveDueCleanRuns(admin, opts)       the catch-up: finished children with autoClean, not saved, fewer than 5 claims,
@@ -31,19 +44,18 @@
 //                                       tick (/api/workflows/tick, minAge 60 s) and, for one account, by GET /active once
 //                                       the answer is sent (minAge 0: a watched batch saves within its poll).
 //   readCleanActive(admin, accountId)   GET /active's answer: the account's clean children of the last 7 days (ONE read on
-//                                       (user_id, created_at)) → cleanActiveOf.
+//                                       (user_id, created_at)) → cleanActiveOf. OC1: with { trace: true } (the route),
+//                                       one more read of the listed runs' steps (read · first · plan · verdict) →
+//                                       withCleanTrace (view, engine, attempt, checked; a failed verdict's words).
 // Why not in the Trigger worker at the end of runRecipe: the save needs saved/store (next/server) and the pairs cache
 // lives in the Vercel instance; the worker imports none of this (docs/changes/2026-12-07-rd2-clean-batch.md).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { runDefinitionFor } from "@/app/api/workflows/_lib/handlers";
-import { getModel } from "@/lib/models/catalog";
-import { modelDefinition } from "@/lib/workflows/oneStep";
-import { autoDurationOf, sentSettings, studioNoteOf, studioStarts, STUDIO_DEFAULT_MODEL } from "@/lib/studio/play";
-import { toModelPrompt } from "@/lib/studio/tags";
-import { buildStudioInputs } from "@/lib/studio/studioInputs";
-import { readOutfitTemplate } from "@/lib/studio/outfitTemplateServer";
-import { probePicture } from "@/lib/picturePreflight";
+import { runSystemFor } from "@/app/api/workflows/_lib/handlers";
+import { studioNoteOf } from "@/lib/studio/play";
+import { readOutfitPair } from "@/lib/studio/outfitTemplateServer";
+import { definition as outfitCleanDefinition, OUTFIT_ENGINES } from "@/lib/outfitClean/definition";
+import { systemWorkflow } from "@/lib/workflows/system";
 import { ownerIdsOf } from "@/lib/storageOwners";
 import { linksOf, readAccountCharacter, writeCharacterLinks } from "@/lib/wardrobeLinks";
 import { readOutfitIndex, readUnlinked } from "@/lib/wardrobeOutfitIndexServer";
@@ -55,16 +67,20 @@ import {
   CLEAN_BATCH_CONCURRENCY,
   CLEAN_SAVE_LEASE_MS,
   CLEAN_SAVE_TRIES,
+  CLEAN_TRACE_KEYS,
   CLEAN_WORDS,
   busyItemsOf,
   characterOfPick,
-  checkCleanSettings,
   cleanActiveOf,
-  cleanSettingsOf,
   cleanDraftOf,
   cleanLabelOf,
+  cleanPairRefsOf,
+  cleanPairStampOf,
+  cleanPriceOf,
   cleanStampOf,
+  cleanStampPatchOf,
   extractedRawsOf,
+  outfitEngineSettingsOf,
   followerLinkOf,
   outputUrlsOf,
   planCleanBatch,
@@ -72,13 +88,13 @@ import {
   readCleanBatchBody,
   saveDecisionOf,
   saveTargetsOf,
+  withCleanTrace,
   type CleanActive,
   type CleanBatchDryRun,
   type CleanBatchLaunched,
   type CleanCandidate,
-  type CleanResolution,
   type CleanRunRow,
-  type CleanSettings,
+  type CleanStepRow,
   type SaveDecision,
 } from "@/lib/wardrobeCleanBatch";
 
@@ -125,18 +141,14 @@ export async function startCleanBatch(admin: SupabaseClient, user: CleanUser, ra
   const read = readCleanBatchBody(raw);
   if ("error" in read) return { status: read.status, body: { error: read.error } };
   const req = read.ok;
-  // the template and the engine
-  const got = await readOutfitTemplate(admin, user.id, req.templateId);
-  if (!got) return { status: 404, body: { error: CLEAN_WORDS.noTemplate } };
-  const tpl = got.template;
-  const modelId = req.model ?? got.model ?? STUDIO_DEFAULT_MODEL.image;
-  const model = await getModel(modelId);
-  if (!model || model.kind !== "image") return { status: 400, body: { error: CLEAN_WORDS.badModel } };
+  // OC1: the template pair (the reader picks one per photo) and the first engine; the request's model / settings /
+  // template_id are accepted and ignored (the recipe decides)
+  const pair = await readOutfitPair(admin, user.id);
+  if (!pair) return { status: 404, body: { error: CLEAN_WORDS.noTemplate } };
   if (req.destination && !(await readAccountCharacter(admin, user.id, req.destination.character_id))) return { status: 404, body: { error: "character not found" } };
-  // RD2c: the engine's settings — the request's (each one of the engine's own), the resolution at 2K unless set
-  const badSettings = req.settings ? checkCleanSettings(model.fields, req.settings) : null;
-  if (badSettings) return { status: 400, body: { error: badSettings } };
-  const { settings: batchSettings, resolution: res } = cleanSettingsOf(model.fields, req.settings);
+  const engine = OUTFIT_ENGINES.seedream;
+  const templates = cleanPairRefsOf(pair);
+  const template = templates.frontBack;
 
   // the photos: rows + links, the busy ones (an unfinished clean run), the Trash's unlinked only when needed
   const [found, active] = await Promise.all([readCandidates(admin, user.id, req.itemIds), readCleanActive(admin, user.id)]);
@@ -148,85 +160,45 @@ export async function startCleanBatch(admin: SupabaseClient, user: CleanUser, ra
     : [[], { pairs: [] }];
   const unlinked = new Set(unlinkedIds.map((x) => x.toLowerCase()));
   const { picks, skipped } = planCleanBatch(req.itemIds, found, busyItemsOf(active), unlinked, extractedRawsOf(index.pairs));
-  const template = { id: tpl.id, name: tpl.name };
+  const dryOf = (price: { unit_usd: number; unit_max_usd: number; total_usd: number }, count: number, missing: string[] = []): CleanBatchDryRun => ({
+    template, templates, model: engine.id, ...price, count, skipped, ...(missing.length ? { missing } : {}), settings: {}, resolution: null,
+  });
   if (!picks.length) {
-    if (req.dryRun) return { status: 200, body: { template, model: model.id, unit_usd: 0, total_usd: 0, count: 0, skipped, settings: batchSettings, resolution: res ? { field: res.field, value: batchSettings[res.field], options: res.options.map((o) => ({ ...o, unit_usd: null })) } : null } satisfies CleanBatchDryRun };
+    if (req.dryRun) return { status: 200, body: dryOf({ unit_usd: 0, unit_max_usd: 0, total_usd: 0 }, 0) };
     return { status: 400, body: { error: CLEAN_WORDS.nothing, skipped } };
   }
 
-  // each photo's Generate, as the Studio builds it (StudioPlay's press: settings → sentSettings → toModelPrompt → inputs)
-  const firstOf = new Map<string, { w: number; h: number } | null>();
-  const buildOne = async (p: CleanCandidate, set: CleanSettings): Promise<{ ok: true; inputs: Obj; params: Obj; label: string } | { ok: false; error: string }> => {
-    const characterId = characterOfPick(req.destination, p.links);
-    const draft = cleanDraftOf(tpl, model.id, p, characterId, set);
-    const settings = { ...studioStarts(model.fields, "image"), ...(draft.settings[model.id] ?? {}) };
-    if (!firstOf.has(p.id)) firstOf.set(p.id, p.width && p.height ? { w: p.width, h: p.height } : await probePicture(p.url).then((f) => (f?.width && f.height ? { w: f.width, h: f.height } : null), () => null));
-    const sent = sentSettings(model.fields, autoDurationOf([], settings, false).sent, firstOf.get(p.id) ?? null, "image");
-    const b = buildStudioInputs(model.fields, toModelPrompt(draft.prompt, model.id, "image"), sent.settings, [{ url: p.url, kind: "image" }]);
-    if (!b.ok) return { ok: false, error: `Not run: ${b.error}` };
-    return { ok: true, inputs: b.inputs, params: { studio: cleanStampOf(draft, tpl), characterId, autoClean: { item_id: p.id, destination: req.destination } }, label: cleanLabelOf(p) };
-  };
+  // one Clean outfit run per photo: its inputs { photo, characterId } (the pair's prompts are the batch's shared inputs);
+  // its own params = the Studio's stamp of a Seedream try of « Front + back » on it (the save patches the one used), her,
+  // autoClean
+  const settings = outfitEngineSettingsOf("seedream");
   const items: Obj[] = [];
   const itemParams: Obj[] = [];
   const itemLabels: string[] = [];
   for (const p of picks) {
-    const one = await buildOne(p, batchSettings);
-    if (!one.ok) return { status: 400, body: { error: one.error } };
-    items.push(one.inputs);
-    itemParams.push(one.params);
-    itemLabels.push(one.label);
+    const characterId = characterOfPick(req.destination, p.links);
+    const draft = cleanDraftOf(pair.frontBack, engine.id, p, characterId, settings);
+    items.push({ photo: p.url, ...(characterId ? { characterId } : {}) });
+    itemParams.push({ studio: cleanStampOf(draft, pair.frontBack), characterId, autoClean: { item_id: p.id, destination: req.destination } });
+    itemLabels.push(cleanLabelOf(p));
   }
-  const bodyOf = (its: Obj[], labels: string[]): Obj => ({
-    definition: modelDefinition(model, { advanced: true }),
-    inputs: {},
-    items: its,
-    itemLabels: labels,
+  const body: Obj = {
+    inputs: { prompts: pair.prompts },
+    items,
+    itemLabels,
     concurrency: CLEAN_BATCH_CONCURRENCY,
     ...(req.destination ? { characterId: req.destination.character_id } : {}),
-    note: studioNoteOf(model.name, tpl.name),
-    stamp: { model: model.id, provider: "atlas" },
+    note: studioNoteOf(engine.name, pair.front.id === pair.frontBack.id ? pair.frontBack.name : `${pair.front.name} / ${pair.frontBack.name}`),
     ...(req.dryRun ? { dryRun: true } : {}),
-  });
+  };
   const deps = { ...(runDeps ?? {}), requireUser: async () => user };
-  const usdOf = (out: Obj): number => (isObj(out.estimate) && typeof out.estimate.usd === "number" ? out.estimate.usd : 0);
-  const extraParams = { source: "studio", cleanBatch: { v: 1, template, model: model.id, destination: req.destination, settings: batchSettings, count: picks.length } };
-  // RD2c: a dry run also prices each other resolution choice — the same order on the first photo alone, that choice set
-  const others = req.dryRun && res ? res.options.filter((o) => String(o.value) !== String(batchSettings[res.field])) : [];
-  const [answer, ...priced] = await Promise.all([
-    runDefinitionFor(bodyOf(items, itemLabels), { extraParams, itemParams }, deps),
-    ...others.map(async (o): Promise<number | null> => {
-      try {
-        const one = await buildOne(picks[0], { ...batchSettings, [res!.field]: o.value });
-        if (!one.ok) return null;
-        const r = await runDefinitionFor(bodyOf([one.inputs], [one.label]), { extraParams, itemParams: [one.params] }, deps);
-        const out = (await r.json().catch(() => ({}))) as Obj;
-        const usd = usdOf(out);
-        return r.ok && usd > 0 ? Math.round(usd * 1e6) / 1e6 : null;
-      } catch {
-        return null;
-      }
-    }),
-  ]);
+  const extraParams = { source: "studio", cleanBatch: { v: 2, templates: cleanPairStampOf(pair), model: engine.id, destination: req.destination, count: picks.length } };
+  const answer = await runSystemFor(systemWorkflow(outfitCleanDefinition), engine.id, body, { extraParams, itemParams }, deps);
   const out = (await answer.json().catch(() => ({}))) as Obj;
   if (!answer.ok) return { status: answer.status, body: out }; // 400 · 402 · 404 · 428 · 503 as the run route answers them
   if (req.dryRun) {
-    const usd = usdOf(out);
-    const unit = Math.round((usd / picks.length) * 1e6) / 1e6;
     const missing = Array.isArray(out.missing) ? out.missing.filter((x): x is string => typeof x === "string") : [];
-    const resolution: CleanResolution | null = res
-      ? {
-          field: res.field,
-          value: batchSettings[res.field],
-          options: res.options.map((o) => {
-            const at = others.indexOf(o);
-            return { ...o, unit_usd: at < 0 ? (usd > 0 ? unit : null) : priced[at] };
-          }),
-        }
-      : null;
-    return {
-      status: 200,
-      body: { template, model: model.id, unit_usd: unit, total_usd: usd, count: picks.length, skipped, ...(missing.length ? { missing } : {}), settings: batchSettings, resolution } satisfies CleanBatchDryRun,
-    };
+    return { status: 200, body: dryOf(cleanPriceOf(out.estimate, picks.length), picks.length, missing) };
   }
   return { status: 200, body: { batch_id: String(out.id), count: picks.length, skipped } satisfies CleanBatchLaunched };
 }
@@ -253,8 +225,30 @@ export async function readCleanRuns(admin: SupabaseClient, accountId: string, no
   }));
 }
 
-export async function readCleanActive(admin: SupabaseClient, accountId: string, now = Date.now()): Promise<CleanActive> {
-  return cleanActiveOf(await readCleanRuns(admin, accountId, now), now);
+export async function readCleanActive(admin: SupabaseClient, accountId: string, opts: { now?: number; trace?: boolean } = {}): Promise<CleanActive> {
+  const now = opts.now ?? Date.now();
+  const active = cleanActiveOf(await readCleanRuns(admin, accountId, now), now);
+  if (!opts.trace || !active.items.length) return active;
+  return withCleanTrace(active, await readCleanSteps(admin, accountId, active.items.map((i) => i.run_id)));
+}
+
+/** OC1: the listed runs' trace steps (CLEAN_TRACE_KEYS, top-level rows) — one read per 100 runs, scoped by the account */
+export async function readCleanSteps(admin: SupabaseClient, accountId: string, runIds: readonly string[]): Promise<CleanStepRow[]> {
+  const out: CleanStepRow[] = [];
+  for (const part of chunk([...new Set(runIds)], 100)) {
+    const { data, error } = await admin
+      .from("workflow_steps")
+      .select("run_id, key, status, outputs, error, map_index")
+      .eq("user_id", accountId)
+      .in("run_id", part)
+      .in("key", [...CLEAN_TRACE_KEYS])
+      .is("map_index", null);
+    if (error) throw new Error(`workflow_steps read: ${error.message}`);
+    for (const r of (data ?? []) as Obj[]) {
+      out.push({ run_id: String(r.run_id), key: String(r.key), status: String(r.status), outputs: r.outputs, error: typeof r.error === "string" ? r.error : null, map_index: null });
+    }
+  }
+  return out;
 }
 
 // ── the auto-save ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -277,9 +271,12 @@ export async function saveCleanRun(admin: SupabaseClient, runId: string, now = D
     const targets = ac.targets ?? saveTargetsOf(ac.destination, (await linksOf(admin, accountId, [ac.item_id])).get(ac.item_id) ?? []);
     const lease = iso(now + CLEAN_SAVE_LEASE_MS);
     const claimed = { ...(params.autoClean as Obj), targets, tries: (ac.tries ?? 0) + 1, lease_until: lease };
+    // OC1: the stamp says the template and engine the run used (Save to Library reads it: the raw → Done, the pair)
+    const studio = cleanStampPatchOf(params, run.outputs);
+    const base: Obj = studio ? { ...params, studio } : params;
     const { data: won, error: cErr } = await admin
       .from("workflow_runs")
-      .update({ params: { ...params, autoClean: claimed } })
+      .update({ params: { ...base, autoClean: claimed } })
       .eq("id", runId)
       .eq("status", "done")
       .is("params->autoClean->>saved_at", null)
@@ -290,7 +287,7 @@ export async function saveCleanRun(admin: SupabaseClient, runId: string, now = D
     const release = async (patch: Obj) => {
       const { error: rErr } = await admin
         .from("workflow_runs")
-        .update({ params: { ...params, autoClean: { ...claimed, lease_until: null, ...patch } } })
+        .update({ params: { ...base, autoClean: { ...claimed, lease_until: null, ...patch } } })
         .eq("id", runId)
         .eq("params->autoClean->>lease_until", lease);
       if (rErr) console.error(`[clean-batch] run ${runId}: the save's record failed: ${rErr.message}`);

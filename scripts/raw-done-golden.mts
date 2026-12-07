@@ -1583,7 +1583,7 @@ section("P RD2b: Clean outfits — the selection, the button, the progress line,
     /badgeOf: \(it\) => <CleanBadge/.test(pg) && /badge=\{o\.badgeOf\?\.\(it\)\}/.test(body),
     /charFolder && done\?\.done && hand && cleanAct\(charFolder\)/.test(det) && /aoStatus === "raw" && cleanAct\(/.test(det),
     /<select\b|\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(panel + cb)),
-    /className="rs-modal-ov libp-cbov"/.test(panel) && /document\.querySelector\("\.vp-pop"\)/.test(panel) && /\.ch-dlg-ov, \.rs-modal-ov/.test(ao),
+    /className="rs-modal-ov libp-cbov"/.test(panel) && !/document\.querySelector\("\.vp-pop"\)/.test(panel) && /\.ch-dlg-ov, \.rs-modal-ov/.test(ao), // OC1 REPIN: no engine menu to yield to
     // OP1 REPIN (2026-12-07): the stop rule is cleanPollWait (pure) — an answer with nothing on its way stops the poll, a FAILED read never does
     /const wait = cleanPollWait\(\{ answered: !!a, busy, grace: Date\.now\(\) < until\.current, failed \}\);/.test(panel) && /if \(wait !== null\) timer = window\.setTimeout/.test(panel) && C.CLEAN_POLL_MS === 4000 &&
       C.cleanPollWait({ answered: true, busy: false, grace: false, failed: 0 }) === null && C.cleanPollWait({ answered: true, busy: true, grace: false, failed: 0 }) === 4000 && C.cleanPollWait({ answered: true, busy: false, grace: true, failed: 0 }) === 4000 &&
@@ -1598,12 +1598,27 @@ section("P RD2b: Clean outfits — the selection, the button, the progress line,
     C.cleanResAskOf(res, "864*1152"), C.cleanResAskOf(res, "1k"), C.cleanResAskOf(null, "864*1152"), C.cleanResAskOf(res, null),
     C.resChoiceOf(res.options[1]), C.resChoiceOf(res.options[2]), C.cleanResKeyOf("bytedance/seedream-v5.5/edit"), C.CLEAN_WORDS.quality,
   ], [true, false, { size: "864*1152" }, null, null, null, { label: "2K", price: "$0.034" }, { label: "4K", price: null }, "lib:clean-batch-res:bytedance/seedream-v5.5/edit", "Quality"]);
-  check("P 11 RD2c the panel: the Quality row under the engine (hidden with no choice), tipped; a pick asks again and is kept per engine; a new engine starts on its kept pick; the launch and a Retry send the priced settings", [
-    /\{shownRes && \(/.test(panel) && panel.indexOf("data-clean-engine") < panel.indexOf("data-clean-res=") && panel.indexOf("data-clean-res=") < panel.indexOf("CLEAN_WORDS.saveTo}</span>"),
-    /tipAttrs\(\{ name: CLEAN_WORDS\.quality, say: CLEAN_WORDS\.qualityTip \}\)/.test(panel),
-    /const key = quoteKeyOf\(ids, model, resWord\);/.test(panel) && /keepResPick\(model, pick\);/.test(panel) && /setRes\(readResPick\(id\)\);/.test(panel),
-    /\.\.\.\(settings \? \{ settings \} : \{\}\)/.test(panel) && /destination: dest, settings \}\);/.test(panel) && /\.\.\.\(p\.settings \? \{ settings: p\.settings \} : \{\}\)/.test(panel),
-  ], [true, true, true, true]);
+  // OC1 REPIN (2026-12-07): the engine picker and the Quality row are gone — the server picks the template and the engine
+  check("P 11 OC1 the panel: no engine picker, no Quality row; the pair, the engines line, « ≈ $u per photo, up to $max with a retry »; the launch and a Retry send the photos and the destination only", [
+    !/EnginePicker|shownRes|keepResPick|readResPick|libp-cbres/.test(panel),
+    /CLEAN_WORDS\.engineLine/.test(panel) && /cleanPairNamesOf\(q\)/.test(panel) && /cleanUnitLineOf\(q\)/.test(panel),
+    /const key = quoteKeyOf\(ids, null\);/.test(panel),
+    /postClean<CleanLaunch>\(\{ item_ids: \[\.\.\.ids\], destination: dest \}\)/.test(panel) && /postClean<CleanLaunch>\(\{ item_ids: \[id\], destination: p\.destination \}\)/.test(panel),
+    C.CLEAN_WORDS.engineLine,
+    C.cleanUnitLineOf({ unit_usd: 0.0316, unit_max_usd: 0.0738 }), C.cleanUnitLineOf({ unit_usd: 0.03, unit_max_usd: 0.03 }), C.cleanUnitLineOf({ unit_usd: 0.03 }),
+    C.cleanPairNamesOf({ template: { id: "b", name: "Outfit · Front + back" }, templates: { front: { id: "a", name: "Outfit · Front" }, frontBack: { id: "b", name: "Outfit · Front + back" } } }),
+    C.cleanPairNamesOf({ template: { id: "x", name: "Outfit" }, templates: { front: { id: "x", name: "Outfit" }, frontBack: { id: "x", name: "Outfit" } } }),
+  ], [true, true, true, true, "Seedream 5.5 Edit · GPT Image 2.6 if a micro bottom comes out longer", "≈ $0.032 per photo, up to $0.074 with a retry", "≈ $0.03 per photo", "≈ $0.03 per photo", ["Outfit · Front", "Outfit · Front + back"], ["Outfit"]]);
+  check("P 12 OC1 the badge from /active's trace: running, a retry, before the reader; done not checked; failed keeps « Failed · Retry »", [
+    C.cleanBadgeOf({ view: "back", engine: "seedream", attempt: 1 }).text,
+    C.cleanBadgeOf({ view: "front", engine: "seedream", attempt: 1 }).text,
+    C.cleanBadgeOf({ view: "back", engine: "gpt", attempt: 2 }).text,
+    C.cleanBadgeOf({ view: "front", engine: "seedream", attempt: 2 }).text,
+    C.cleanBadgeOf({}).text,
+    C.cleanBadgeOf({ view: "back" }).text,
+    /st\.state === "done"/.test(cb) && /st\.checked !== false/.test(cb) && /CLEAN_WORDS\.notChecked/.test(cb),
+    C.CLEAN_WORDS.failed, C.CLEAN_WORDS.retryTip("Not clean after a retry with Seedream: wrong colour"),
+  ], ["Cleaning · Front + back · Seedream", "Cleaning · Front · Seedream", "Retry · GPT Image", "Retry · Seedream", "Cleaning…", "Cleaning · Front + back", true, "Failed · Retry", "Not clean after a retry with Seedream: wrong colour — click to clean this photo again."]);
 }
 
 // ── Q · RD5b ─────────────────────────────────────────────────────────────────────────────────────────────────────────

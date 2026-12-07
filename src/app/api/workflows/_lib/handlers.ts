@@ -23,6 +23,8 @@
 //   POST   /api/studio/swap                   CSW1 (2026-12-01, runSystemRoute): { inputs, id?, note?, characterId?, dryRun?,
 //                                             studio? } → the same order on a SYSTEM workflow (no row; its recipe by slug:
 //                                             Character swap), params { source: "studio", model: <the engine's id>, studio }
+//                                             OC1 (2026-12-07): runSystemFor = the same path for a body the server built
+//                                             (the Library's Clean outfits), + the parent's / each item's own params
 //   GET    /api/workflows/runs               ?status=running,queued &limit=20 → { runs, count } (a batch once)
 //                                             FQ1 (2026-10-25): ?open=1 and / or &ids=<run ids> → the Feed's queued cards in
 //                                             words { runs, defs, skip } (openRuns.ts; queuedRuns.ts OpenAnswer)
@@ -811,19 +813,35 @@ async function definitionRun(d: WorkflowRouteDeps, user: RouteUser, admin: Supab
  *  through THE ORDER: { inputs, id?, note?, characterId?, dryRun?, studio? } → as run-definition, the workflow { id: null,
  *  slug } (its recipe by slug), params { source: "studio", model: <the engine's id>, studio } with a Studio page, else
  *  "playground". The route that calls it names the workflow; nothing in the body can. */
-export function runSystemRoute(req: Request, workflow: { slug: string; name: string; version: number; definition: WorkflowDefinition }, engine: string, given?: Given): Promise<Response> {
+type SystemWorkflowRef = { slug: string; name: string; version: number; definition: WorkflowDefinition };
+export function runSystemRoute(req: Request, workflow: SystemWorkflowRef, engine: string, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => {
     const body = await readBody(req);
     if (!body) return refuse(400, `Send { inputs, id?, note?, characterId?, dryRun?, studio? } — the ${workflow.name} values.`);
-    if (body.definition !== undefined || body.presetId !== undefined) return refuse(400, `${workflow.name} runs its own workflow: send its values as inputs. Nothing was run.`);
-    const stCtx = body.studio;
-    if (stCtx !== undefined && stCtx !== null && (!isObj(stCtx) || JSON.stringify(stCtx).length > BLUEPRINT_MAX)) {
-      return refuse(400, `studio is the Studio page as it was set: an object of at most ${BLUEPRINT_MAX} characters. Nothing was run.`);
-    }
-    const found: Found = { ref: workflow.slug, id: null, slug: workflow.slug, name: workflow.name, version: workflow.version, definition: workflow.definition, row: null, system: true };
-    const meta: RunStartMeta = { source: isObj(stCtx) ? "studio" : "playground", model: engine, ...(isObj(stCtx) ? { studio: stCtx } : {}) };
-    return startRun(d, user, admin, { body, ref: workflow.slug, find: async () => found, meta });
+    return systemRun(d, user, admin, workflow, engine, body);
   });
+}
+
+/** OC1 (2026-12-07): a SYSTEM workflow's body BUILT BY THE SERVER (the Library's "Clean outfits" — one Clean outfit run per
+ *  raw photo, as items of one batch) through runSystemRoute's very path, with `extra` = the parent's extra params and
+ *  each item's own params, as runDefinitionFor takes them (never from a request body). */
+export function runSystemFor(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" | "itemParams">, given?: Given): Promise<Response> {
+  return session(given, async (d, user, admin) => systemRun(d, user, admin, workflow, engine, body, extra));
+}
+
+async function systemRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseClient, workflow: SystemWorkflowRef, engine: string, body: Obj, extra?: Pick<RunStartMeta, "extraParams" | "itemParams">): Promise<Response> {
+  if (body.definition !== undefined || body.presetId !== undefined) return refuse(400, `${workflow.name} runs its own workflow: send its values as inputs. Nothing was run.`);
+  const stCtx = body.studio;
+  if (stCtx !== undefined && stCtx !== null && (!isObj(stCtx) || JSON.stringify(stCtx).length > BLUEPRINT_MAX)) {
+    return refuse(400, `studio is the Studio page as it was set: an object of at most ${BLUEPRINT_MAX} characters. Nothing was run.`);
+  }
+  const found: Found = { ref: workflow.slug, id: null, slug: workflow.slug, name: workflow.name, version: workflow.version, definition: workflow.definition, row: null, system: true };
+  const meta: RunStartMeta = {
+    source: isObj(stCtx) ? "studio" : "playground", model: engine, ...(isObj(stCtx) ? { studio: stCtx } : {}),
+    ...(extra?.extraParams ? { extraParams: extra.extraParams } : {}),
+    ...(extra?.itemParams ? { itemParams: extra.itemParams } : {}),
+  };
+  return startRun(d, user, admin, { body, ref: workflow.slug, find: async () => found, meta });
 }
 
 /** THE ORDER after the route read its body (the header): the run route's and run-definition's one path — `find` = the
