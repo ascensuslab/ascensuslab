@@ -369,6 +369,8 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 .st-setsbtn .ch{display:flex;color:var(--m-mute)}
 .st-setsbtn[aria-expanded="true"] .ch svg{transform:rotate(180deg)}
 .st-sets .st-settings{max-height:min(300px,34vh);overflow:auto;margin-top:4px}
+/* SF1: the plain model's settings, opened from their fold: they scroll inside so the pictures above keep their room */
+.st-s3 .st-setsopen{max-height:min(300px,32vh);overflow:auto;overscroll-behavior:contain}
 .st-gen{display:flex;align-items:center;gap:10px}
 .st-gen .sp{flex:1}
 /* the try: its own shape, the side panel beside it */
@@ -425,6 +427,7 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
   .st-s3grip{display:none}
   .st-s3 .bp-prompt{height:76px;min-height:56px;max-height:24vh;font-size:16px}
   .st-sets .st-settings{max-height:40vh}
+  .st-s3 .st-setsopen{max-height:34vh}
 }
 
 /* CSW1 (2026-12-01, the Character swap handoff, section 1): the Studio's bar is three stacked blocks 16 apart with no
