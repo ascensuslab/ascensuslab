@@ -569,3 +569,57 @@ body:has(.libp-cbov) .ui-tip{z-index:96}
   .libp-cbmenu .row{height:44px;font-size:15px}
   .libp-cbkv{font-size:14px;grid-template-columns:80px minmax(0,1fr)}
 }
+
+/* ── RD4 (2026-12-07, Adam): lists of models that stay readable at 30+ (ModelList.tsx). The kit's tokens only (both
+   themes); corners: faces round (the house's model photos), the « +N » bubble a tag (--r-thumb), menus --r-pop, fields --r-ctl. ── */
+/* the stack: 3 overlapping photos, « +N », then the names that fit and « +N » — never an ellipsis cut mid-list */
+.ml-stack{display:flex;align-items:center;gap:5px;min-width:0;flex:1;border-radius:var(--r-thumb);outline:none}
+.ml-stack[tabindex]:focus-visible{box-shadow:0 0 0 1.5px var(--m-ink)}
+.ml-ph{flex:none;display:inline-flex;align-items:center}
+.ml-ph>*+*{margin-left:-5px}
+.ml-bub{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding:0 3px;border-radius:var(--r-thumb);background:var(--m-glass-3);
+  color:var(--m-ink);font-size:9.5px;font-weight:600;line-height:1;box-shadow:0 0 0 1px var(--m-edge)}
+.ml-nm{flex:1;min-width:0;display:flex;align-items:baseline;gap:4px;white-space:nowrap;overflow:hidden}
+.ml-nm .t{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ml-nm .k{flex:none;color:var(--m-mute);font-weight:500}
+/* the whole list (a mouse can go into it to scroll; past ~10 rows it scrolls) */
+.ml-tip{z-index:90;box-sizing:border-box;width:max-content;min-width:150px;max-width:min(260px,calc(100vw - 16px));padding:6px 4px 4px;border-radius:var(--r-pop);
+  display:flex;flex-direction:column;gap:2px;color:var(--m-ink);font-size:12px;line-height:1.35;text-align:left}
+.ml-tiph{padding:0 6px 2px;font-size:11.5px;font-weight:600;color:var(--m-mute)}
+.ml-tipl{list-style:none;margin:0;padding:0;max-height:254px;overflow:auto;display:flex;flex-direction:column}
+.ml-tipr{height:24px;flex:none;display:flex;align-items:center;gap:7px;padding:0 6px;border-radius:var(--r-row)}
+.ml-tipr .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+/* « Search models » on top of a menu past 8 models; the rows under it scroll, the menu's foot stays */
+.ml-search{flex:none;display:flex;align-items:center;gap:6px;height:var(--h-ctl-sm);margin:0 0 4px;padding:0 8px;border-radius:var(--r-ctl);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-mute);cursor:text}
+.ml-search:focus-within{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.ml-search input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:none;background:transparent;color:var(--m-ink);font:inherit;font-size:12.5px}
+.ml-search input::placeholder{color:var(--m-mute)}
+.lib-menu:has(>.ml-rows){overflow:hidden}
+.ml-rows{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:1px}
+.ml-none{padding:8px;font-size:12.5px;color:var(--m-mute)}
+/* All outfits' filter chips: ONE line; what does not fit sits in « +N ▾ » (the selected chips always shown — the row
+   scrolls sideways only if they alone are wider than it) */
+.libp-aofilt{position:relative;flex-wrap:nowrap}
+.libp-root.phone .libp-aofilt{overflow:visible}
+.libp-aofilt>.lib-chip{flex:none}
+.libp-aochips{flex:0 1 auto;min-width:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.libp-aochips::-webkit-scrollbar{display:none}
+.libp-aochips>.lib-chip{flex:none}
+.libp-aomeasure{position:absolute;left:0;top:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;display:flex;gap:6px}
+.libp-aomeasure>*{flex:none}
+.libp-aomore{position:relative;flex:none;display:inline-flex}
+.libp-aomorebtn{display:inline-flex;align-items:center;gap:4px}
+.libp-aomore .lib-menu.libp-aomoremenu{top:calc(100% + 6px);right:0;bottom:auto;width:min(260px,calc(100vw - 24px));max-height:min(380px,55vh)}
+.libp-root.phone .ml-search{height:40px}
+.libp-root.phone .ml-search input{font-size:16px}
+.lib-root.phone .ml-search input{font-size:16px}
+/* the detail's Location: her photo before each path; past 4 models « Show all N » (a quiet text button) */
+.libp-crumbs>.libp-mph{margin-right:2px}
+.libp-locall{align-self:flex-start;height:22px;margin-top:2px;padding:0 7px;border:0;border-radius:var(--r-thumb);background:transparent;color:var(--m-mute);
+  font:inherit;font-size:12px;font-weight:500;cursor:pointer;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.libp-locall:hover{background:var(--m-glass-2);color:var(--m-ink)}
+.libp-dbody.ph .libp-locall{height:30px;padding:0 10px;font-size:14px}
+.lib-tree .ml-search.lib-tsearch{margin:0 0 6px}
+/* the phone's detail menus sit in the page (no max-height): their model rows still stop at half the screen and scroll */
+.libp-dbody.ph .lib-menu>.ml-rows{max-height:50vh}

@@ -27,6 +27,8 @@ import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { tipAttrs } from "@/components/ui/HoverTips";
+import { ModelSearchField, NoModelMatch, escClearsField } from "./ModelList";
+import { byName, filterModels, showModelSearch } from "./modelListModel";
 import { ALL_OUTFITS_FOLDER, isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
 import { invalidate } from "@/lib/clientCache";
 import { savedOnDate, saverName, saverRowOf } from "@/lib/team";
@@ -376,6 +378,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   // tree does not have (once read) is Pictures.
   const [chosen, setChosen] = useState<LibView | undefined>(undefined);
   const [qState, setQState] = useState("");
+  /** RD4: the tree's « Search models » (past 8 models): her rows shown only for the names that match */
+  const [treeQ, setTreeQ] = useState("");
   const asked: LibView = nav ? { folder: nav.folder, kind: nav.kind ?? null } : (chosen ?? openViewOf(want));
   const view: LibView = asked.folder !== null && data && !known(asked.folder) ? { folder: null, kind: asked.kind } : asked;
   const folder = view.folder;
@@ -445,6 +449,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (escClearsField(e)) return; // RD4: « Search models » takes it first (it clears itself)
       if (document.querySelector(".rs-modal-ov")) return; // a confirm owns its Esc
       const s = state.current;
       // Select mode takes an Esc unless a layer above the page owns it (the pick window opened from her section, a lightbox)
@@ -1192,25 +1197,32 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     ];
   };
 
-  /** the desktop tree (the characters' folders under "Characters", then Pictures); `extra` = the frame's own class */
+  /** the desktop tree (the characters' folders under "Characters", then Pictures); `extra` = the frame's own class.
+   *  RD4 (2026-12-07): with 30 models the list is long — All outfits (top) and Pictures (bottom) stay put outside its
+   *  scroll, and past 8 models « Search models » sits under "Characters" (her rows shown only for the names that match). */
+  const herRows = tree.characters.filter((f) => f.role === "her");
+  const treeSearch = showModelSearch(herRows.length);
+  const treeHits = treeSearch && treeQ.trim() ? new Set(filterModels(herRows.map((f) => ({ id: f.character ?? "", name: f.label })), treeQ).map((m) => m.id)) : null;
+  const treeChars = treeHits ? tree.characters.filter((f) => !!f.character && treeHits.has(f.character)) : tree.characters;
   const treeNav = (extra?: string) => (
     <nav className={cls("lib-tree", extra)} aria-label={LIB_COPY.folders}>
+      {/* RD1k: Library › All outfits — every model's outfits, above Characters (the page only) */}
+      {page && (
+        <button
+          type="button"
+          className={cls("lib-frow libp-allrow", isAllOutfitsFolder(folder) && "on")}
+          aria-current={isAllOutfitsFolder(folder) ? "true" : undefined}
+          data-folder={ALL_OUTFITS_FOLDER}
+          {...tipAttrs({ name: LIB_COPY.allOutfits, say: LIB_COPY.allOutfitsTip })}
+          onClick={() => openFolder(ALL_OUTFITS_FOLDER)}
+        >
+          {Ic.hanger()}
+          <span className="n">{LIB_COPY.allOutfits}</span>
+        </button>
+      )}
+      {(tree.characters.length > 0 || !rosterReady) && <span className="lib-tgrp">{LIB_COPY.characters}</span>}
+      {treeSearch && <ModelSearchField q={treeQ} onQ={setTreeQ} className="lib-tsearch" autoFocus={false} />}
       <div className="list" onScroll={page ? () => setFolderMenu(null) : undefined}>
-        {/* RD1k: Library › All outfits — every model's outfits, above Characters (the page only) */}
-        {page && (
-          <button
-            type="button"
-            className={cls("lib-frow libp-allrow", isAllOutfitsFolder(folder) && "on")}
-            aria-current={isAllOutfitsFolder(folder) ? "true" : undefined}
-            data-folder={ALL_OUTFITS_FOLDER}
-            {...tipAttrs({ name: LIB_COPY.allOutfits, say: LIB_COPY.allOutfitsTip })}
-            onClick={() => openFolder(ALL_OUTFITS_FOLDER)}
-          >
-            {Ic.hanger()}
-            <span className="n">{LIB_COPY.allOutfits}</span>
-          </button>
-        )}
-        {(tree.characters.length > 0 || !rosterReady) && <span className="lib-tgrp">{LIB_COPY.characters}</span>}
         {/* RD1n: the characters not read yet → skeleton rows, never "no Characters" */}
         {!rosterReady && !tree.characters.length
           ? [0, 1, 2].map((i) => (
@@ -1218,9 +1230,10 @@ export function useLibraryBody(o: LibraryBodyOptions) {
                 <span className="rs-skel" />
               </span>
             ))
-          : tree.characters.flatMap(charRow)}
-        <TreeRow f={tree.pictures} on={folder === null} onClick={() => openFolder(null)} />
+          : treeChars.flatMap(charRow)}
+        {treeHits && !treeChars.length && <NoModelMatch />}
       </div>
+      <TreeRow f={tree.pictures} on={folder === null} onClick={() => openFolder(null)} />
     </nav>
   );
 
@@ -1562,11 +1575,26 @@ export function ChoiceMenu({
   className?: string;
   short?: boolean;
 }) {
+  // RD4: every character's folders (not `short`) past 8 models — « Search models » on top, the models whose folders hold
+  // the pictures first (the order taken when it opens), then by name; the rows scroll under the field
+  const models = short ? [] : [...new Map(choices.map((ch) => [ch.character, { id: ch.character, name: ch.name }])).values()];
+  const search = showModelSearch(models.length);
+  const [q, setQ] = useState("");
+  const [order] = useState<string[]>(() => {
+    if (!search) return [];
+    const on = new Set(choices.filter((ch) => rowOf(ch).on).map((ch) => ch.character));
+    return [...models].sort((a, b) => Number(on.has(b.id)) - Number(on.has(a.id)) || byName(a, b)).map((m) => m.id);
+  });
+  const hits = search && q.trim() ? new Set(filterModels(models, q).map((m) => m.id)) : null;
+  const pos = new Map(order.map((id, i) => [id, i]));
+  const list = (search ? [...choices].sort((a, b) => (pos.get(a.character) ?? 1e9) - (pos.get(b.character) ?? 1e9)) : choices).filter((ch) => !hits || hits.has(ch.character));
   return (
     <>
       <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={onClose} />
       <div className={cls("lib-menu hl-pop libp-amenu", className)} role="menu" aria-label={label}>
-        {choices.map((ch) => {
+        {search && <ModelSearchField q={q} onQ={setQ} />}
+        <div className="ml-rows">
+        {list.map((ch) => {
           const r = rowOf(ch);
           return (
             <button
@@ -1587,6 +1615,8 @@ export function ChoiceMenu({
             </button>
           );
         })}
+        {hits && !list.length && <NoModelMatch />}
+        </div>
       </div>
     </>
   );

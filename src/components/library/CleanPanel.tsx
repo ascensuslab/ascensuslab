@@ -27,7 +27,7 @@ import { tipAttrs } from "@/components/ui/HoverTips";
 import { invalidate } from "@/lib/clientCache";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { OUTFIT_PAIRS_KEY, folderLeaf, librarySlug, type WardrobeFolderRow, type WardrobeItem } from "@/lib/wardrobe";
-import { ModelPhoto } from "./AllOutfits";
+import { ModelPhoto, ModelSearchField, NoModelMatch, escClearsField, useMenuModels } from "./ModelList";
 import { Ic, cls, type LibraryData } from "./LibraryBody";
 import { herFolders, type LibCharacter } from "./libraryModel";
 import { fetchCleanActive, postClean } from "./cleanBatch";
@@ -298,7 +298,7 @@ function CleanPanel({ ids, her, items, rows, roster, onClose, onLaunched }: {
   // Esc: the Save to menu first, the engine's menu owns its own, then the panel
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || escClearsField(e)) return;
       if (menu) {
         e.preventDefault();
         setMenu(false);
@@ -328,9 +328,11 @@ function CleanPanel({ ids, her, items, rows, roster, onClose, onLaunched }: {
 
   // Save to's choices: her Clean and its folders (from her Raw); or each model's Clean, then each model + her folders
   const models = her ? [her] : roster.filter((c) => !!c.id);
+  // RD4: the chosen model first (the order taken when the menu opens), then by name; « Search models » past 8
+  const destList = useMenuModels(menu, models, dest ? [dest.character_id] : []);
   const choices: { d: CleanDestination; c: LibCharacter | null; sub: boolean }[] = [
-    ...(her ? [] : [{ d: null as CleanDestination, c: null, sub: false }]),
-    ...models.flatMap((c) => [
+    ...(her || destList.q.trim() ? [] : [{ d: null as CleanDestination, c: null, sub: false }]),
+    ...destList.list.flatMap((c) => [
       { d: { character_id: c.id } as CleanDestination, c, sub: false },
       ...herFolders(items, rows, c)
         .filter((p) => p.startsWith("clean/"))
@@ -412,6 +414,8 @@ function CleanPanel({ ids, her, items, rows, roster, onClose, onLaunched }: {
               <>
                 <button type="button" className="lib-menu-scrim" aria-label={CLEAN_WORDS.cancel} onClick={() => setMenu(false)} />
                 <div className="lib-menu hl-pop libp-amenu libp-cbmenu" role="menu" aria-label={CLEAN_WORDS.saveTo}>
+                  {destList.search && <ModelSearchField q={destList.q} onQ={destList.setQ} />}
+                  <div className="ml-rows">
                   {choices.map(({ d, c, sub }) => {
                     const on = sameDest(d, dest);
                     const words = destWords(d, roster);
@@ -435,6 +439,8 @@ function CleanPanel({ ids, her, items, rows, roster, onClose, onLaunched }: {
                       </button>
                     );
                   })}
+                  {destList.none && <NoModelMatch />}
+                  </div>
                 </div>
               </>
             )}

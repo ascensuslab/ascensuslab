@@ -65,6 +65,9 @@ export default function AnchoredPop({
       onClose();
     };
     const onKey = (e: KeyboardEvent) => {
+      // RD4: an Esc in a non-empty field marked data-esc-clear (« Search models ») clears that field first
+      const t = e.target;
+      if (e.key === "Escape" && t instanceof HTMLInputElement && t.hasAttribute("data-esc-clear") && t.value !== "") return;
       if (e.key === "Escape") {
         e.stopPropagation();
         onClose();

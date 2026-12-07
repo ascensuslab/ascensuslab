@@ -46,6 +46,7 @@ import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { ALL_OUTFITS_FOLDER, isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
 import { displayUrl, thumbUrl } from "@/lib/thumb";
 import { savedOnDate } from "@/lib/team";
+import { namesShort } from "./modelListModel";
 import { FOLDER_FIXED, LINKS_NOT_SET_UP, PATHS_NOT_SET_UP, type ExtractedOutfit, type WardrobeUse } from "@/lib/wardrobe";
 import { plainLbItem } from "@/components/lightbox/compareModel";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
@@ -53,7 +54,8 @@ import type { LbItem } from "@/components/lightbox/lightboxModel";
 export { CHARACTER_FOLDER } from "@/lib/wardrobe";
 
 /** "Isa", "Isa and Elena", "Isa, Elena and Anna" (RD1o: the assign toast) */
-const namesList = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+/** RD4 (2026-12-07): a toast names at most 2 models, then « +N models » (« Katzu, Valentine +3 models ») — modelListModel */
+const namesList = (names: readonly string[]): string => namesShort(names);
 
 /** Every string of the Library. */
 export const LIB_COPY = {

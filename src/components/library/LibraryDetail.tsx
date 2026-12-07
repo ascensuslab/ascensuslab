@@ -34,7 +34,8 @@ import { ChoiceMenu, Ic, KindMenu, cls, type LibraryBody, type LibraryData } fro
 import { HANDOFF_WORDS } from "@/lib/studio/libraryHandoff";
 import { LIB_COPY, addToRow, doneActionOf, isCleanPhoto, isLinked, kindWord, labelRowsOf, libraryOpenHref, linkPathWords, offersExtracted, openCharacterOf, characterFolderOf, tagsLine, untitledFileOf, usedInHref, usedInLine, whereCrumbsOf, type LibCharacter } from "./libraryModel";
 import { tipAttrs } from "@/components/ui/HoverTips";
-import { ModelPhoto } from "./AllOutfits";
+import { ModelPhoto, ModelSearchField, NoModelMatch } from "./ModelList";
+import { LOCATION_ROWS, MODEL_LIST_WORDS, filterModels, locationRows, showModelSearch, sortModels } from "./modelListModel";
 import type { OutfitStatus } from "@/lib/wardrobeAllOutfits";
 import { CleanGlyph, CleanSpin } from "./cleanBatch";
 import { CLEAN_WORDS, isCleaning, type CleanItem } from "./cleanBatchModel";
@@ -119,6 +120,10 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
   const [openId, setOpenId] = useState<string | null>(firstOpen ?? null);
   const [menu, setMenu] = useState<DetailMenu>(firstMenu ?? null);
   const [draft, setDraft] = useState<string | null>(null);
+  /** RD4: the picture whose Location lists every model ("Show all N"); another picture → the first four again */
+  const [locAll, setLocAll] = useState<string | null>(null);
+  /** RD4: « Search models » in the pick among the models holding the picture (past 8) */
+  const [whoQ, setWhoQ] = useState("");
   // the rename's draft, synchronously (a blur after Esc must not save it)
   const draftRef = useRef<string | null>(null);
   const detail = useRef({ openId, menu });
@@ -257,15 +262,17 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     // RD1s: opened outside a model's folder (Library › All outfits, Pictures) — Location lists every model holding the
     // picture, one crumb path each ("Anna Lush › Clean", "Isa › Raw › Done"); none holds it → "Unassigned". In a model's
     // folder, her one path as before.
-    const locPaths: { label: string; folder: string | null }[][] = openCharacterOf(body.folder, lib.roster)
-      ? [crumbs]
+    // RD4 (2026-12-07): each path starts with her photo (photo first, then the name), the models by name; past 4, the
+    // first 4 and « Show all N » (modelListModel.locationRows)
+    const locAllPaths: { c: LibCharacter | null; path: { label: string; folder: string | null }[] }[] = openCharacterOf(body.folder, lib.roster)
+      ? [{ c: null, path: crumbs }]
       : (() => {
-          const held = lib.roster
-            .filter((c) => !!c.id && isLinked(it, c))
-            .map((c) => whereCrumbsOf(it, characterFolderOf(c.id), lib.roster))
-            .filter((p) => p[0]?.folder != null);
-          return held.length ? held : [[{ label: LIB_COPY.unassigned, folder: null }]];
+          const held = sortModels(lib.roster.filter((c) => !!c.id && isLinked(it, c)))
+            .map((c) => ({ c, path: whereCrumbsOf(it, characterFolderOf(c.id), lib.roster) }))
+            .filter((p) => p.path[0]?.folder != null);
+          return held.length ? held : [{ c: null, path: [{ label: LIB_COPY.unassigned, folder: null }] }];
         })();
+    const loc = locationRows(locAllPaths, locAll === it.id);
     const first = outfits?.[0] ?? null;
     const more = outfits ? outfits.length - 1 : 0;
     // the pair while the read runs (a placeholder tile, the same size) or once it found one; nothing found → the raw alone
@@ -293,6 +300,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     const aoStatus = aoHand ? ao!.status : null;
     const holders = ao?.holders ?? [];
     const many = holders.length > 1;
+    const whoList = showModelSearch(holders.length) ? filterModels(sortModels(holders), whoQ) : sortModels(holders);
     const aoWho = many ? AO_DETAIL_WORDS.theModelYouPick : (holders[0]?.name ?? null);
     const aoExtractTip = HANDOFF_WORDS.extractTip(studio?.template, aoWho);
     const aoUseTip = HANDOFF_WORDS.inStudioTip(aoWho);
@@ -300,7 +308,10 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     const aoLooking = aoSeeing?.busy === it.id;
     const aoGo = (useIt: boolean) => {
       if (!aoHand) return;
-      if (many) setMenu((m) => (m === "who" ? null : "who"));
+      if (many) {
+        setWhoQ("");
+        setMenu((m) => (m === "who" ? null : "who"));
+      }
       else (useIt ? aoHand.use : aoHand.extract)(it, holders[0] ?? null);
     };
     const whoMenu = (useIt: boolean) =>
@@ -308,7 +319,10 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
         <>
           <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={() => setMenu(null)} />
           <div className="lib-menu hl-pop libp-amenu libp-dmenu" role="menu" aria-label={AO_DETAIL_WORDS.pickModel}>
-            {holders.map((c) => (
+            {/* RD4: by name, « Search models » past 8, the rows scroll under it */}
+            {showModelSearch(holders.length) && <ModelSearchField q={whoQ} onQ={setWhoQ} />}
+            <div className="ml-rows">
+            {whoList.map((c) => (
               <button
                 key={c.id}
                 type="button"
@@ -325,6 +339,8 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
                 <span className="n">{c.name}</span>
               </button>
             ))}
+            {!whoList.length && <NoModelMatch />}
+            </div>
           </div>
         </>
       ) : null;
@@ -525,8 +541,9 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
         )}
         <section className="libp-sec" data-sec="location">
           <h3>{LIB_COPY.location}</h3>
-          {locPaths.map((path, pi) => (
+          {loc.rows.map(({ c: who, path }, pi) => (
           <div className="libp-crumbs" aria-label={LIB_COPY.where} key={pi} data-loc-path={pi}>
+            {who && <ModelPhoto c={who} size={18} />}
             {path.map((c, i) => {
               const cur = i === path.length - 1;
               const say = LIB_COPY.crumbTip(path.slice(0, i + 1).map((x) => x.label).join(" › "));
@@ -549,6 +566,19 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
             })}
           </div>
           ))}
+          {(loc.hidden > 0 || (locAll === it.id && locAllPaths.length > LOCATION_ROWS)) && (
+            <button
+              type="button"
+              className="libp-locall"
+              aria-expanded={loc.hidden === 0}
+              data-loc-all={locAllPaths.length}
+              title={loc.hidden ? MODEL_LIST_WORDS.showAllTip(locAllPaths.length) : MODEL_LIST_WORDS.showFewerTip}
+              {...tipAttrs(loc.hidden ? { name: MODEL_LIST_WORDS.showAll(locAllPaths.length), say: MODEL_LIST_WORDS.showAllTip(locAllPaths.length) } : { name: MODEL_LIST_WORDS.showFewer, say: MODEL_LIST_WORDS.showFewerTip })}
+              onClick={() => setLocAll(loc.hidden ? it.id : null)}
+            >
+              {loc.hidden ? MODEL_LIST_WORDS.showAll(locAllPaths.length) : MODEL_LIST_WORDS.showFewer}
+            </button>
+          )}
         </section>
         <section className="libp-sec" data-sec="details">
           <h3>{LIB_COPY.details}</h3>

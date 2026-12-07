@@ -1188,7 +1188,8 @@ section("M RD1o: Assign to several models at once; a picture she already has sta
   ], [
     "Assigned 5 outfits to Isa and Elena · 2 already there",
     "Assigned 1 outfit to Isa",
-    "Assigned 3 outfits to Isa, Elena and Anna · 1 already there",
+    // RD4 repin (2026-12-07): a toast names at most 2 models, then « +N models » (modelListModel.namesShort)
+    "Assigned 3 outfits to Isa, Elena +1 model · 1 already there",
     ["Assign", "Assign to 1 model", "Assign to 2 models"],
     "Already has all of them",
     "has 2 of 5",

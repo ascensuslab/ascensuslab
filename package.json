@@ -88,6 +88,7 @@
     "made-from:backfill": "tsx scripts/wardrobe-made-from-backfill.mts",
     "handoff:golden": "tsx scripts/library-handoff-golden.mts",
     "clean-batch:golden": "tsx scripts/clean-batch-golden.mts",
+    "model-list:golden": "tsx scripts/model-list-golden.mts",
     "shell:golden": "tsx scripts/shell-ui-golden.mts",
     "studio:ui-golden": "tsx scripts/studio-ui-golden.mts",
     "search:golden": "tsx scripts/search-golden.mts",

@@ -13,6 +13,9 @@
 // Used on Saved and the Feed (their pages import ui/hoverTip.css).
 // RD1s (2026-12-06): near the viewport's right edge the tip keeps its width (.ui-tip width:max-content) and lines its
 // right edge up with the button's right edge instead of centring, then stays 8px inside the viewport; never shrunk.
+// RD4 (2026-12-07): `tipLeftOf` (that placement, pure) is shared with the Library's rich model-list tip (library/ModelList
+// ModelStack); an element marked `data-tip-off` inside a tipped one (a card's stack of model photos, which shows its own
+// list) shows no tip of the card's — the text tips are unchanged otherwise.
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -30,16 +33,21 @@ const TIP_ID = "ui-hover-tip";
 
 type Shown = { name: string; say: string | null; x: number; right: number; top: number; bottom: number };
 
+/** where a tip `w` wide goes (its left, px): centred on the button (`x`); past the viewport's right edge (`vw`), its right
+ *  edge on the button's right edge (`right`); then 8px inside the viewport */
+export function tipLeftOf(x: number, right: number, w: number, vw: number): number {
+  const centred = x - w / 2;
+  const want = centred + w > vw - 8 ? right - w : centred;
+  return Math.max(8, Math.min(vw - w - 8, want));
+}
+
 function TipPop({ tip }: { tip: Shown }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const h = el?.offsetHeight ?? 0;
   const w = el?.offsetWidth ?? 0;
   const above = tip.top - h - 6 >= 8;
-  const vw = window.innerWidth;
   // centred on the button; past the right edge, its right edge on the button's right edge; then inside the viewport
-  const centred = tip.x - w / 2;
-  const want = centred + w > vw - 8 ? tip.right - w : centred;
-  const left = Math.max(8, Math.min(vw - w - 8, want));
+  const left = tipLeftOf(tip.x, tip.right, w, window.innerWidth);
   return createPortal(
     <div
       ref={setEl}
@@ -93,7 +101,11 @@ export default function HoverTips() {
       }
       return true;
     };
-    const tipOf = (n: EventTarget | null): HTMLElement | null => (n instanceof Element ? n.closest<HTMLElement>("[data-tip]") : null);
+    // RD4: the nearest of a tipped element and a `data-tip-off` one inside it — the latter shows none
+    const tipOf = (n: EventTarget | null): HTMLElement | null => {
+      const el = n instanceof Element ? n.closest<HTMLElement>("[data-tip], [data-tip-off]") : null;
+      return el && el.hasAttribute("data-tip") ? el : null;
+    };
 
     const onOver = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return;
@@ -105,7 +117,7 @@ export default function HoverTips() {
     const onOut = (e: PointerEvent) => {
       if (!cur) return;
       const to = e.relatedTarget;
-      if (to instanceof Node && cur.contains(to)) return;
+      if (to instanceof Node && cur.contains(to) && tipOf(to) === cur) return;
       if (tipOf(e.target) === cur) hide();
     };
     const onFocus = (e: FocusEvent) => {
