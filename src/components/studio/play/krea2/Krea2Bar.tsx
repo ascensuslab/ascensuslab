@@ -6,6 +6,7 @@
 //               Stop before generating, Tries (1..4), Generate button with estimated price.
 
 import { useState } from "react";
+import { useFold } from "../useFold";
 import Link from "next/link";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { Icon, Seg } from "@/components/blueprints/bits";
@@ -156,7 +157,7 @@ export function Krea2Foot({
   onGenerate: () => void;
 }) {
   const s = k.settings;
-  const [open, setOpen] = useState(false);
+  const [open, toggleOpen] = useFold("settings");
   const [newUrl, setNewUrl] = useState("");
   const [newStr, setNewStr] = useState(String(KREA2_DEFAULT_STRENGTH));
 
@@ -184,7 +185,7 @@ export function Krea2Foot({
   return (
     <div className="bp-foot st-foot st-s3 cs-foot" aria-label="Krea 2 settings, tries and Generate">
       <div className="st-sets">
-        <button type="button" className="bp-fold" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <button type="button" className="bp-fold" aria-expanded={open} onClick={toggleOpen}>
           <span className="k">Settings</span>
           <span className="v">{summaryParts.join(" · ")}</span>
           <span className="ch">{Icon.chevron(11)}</span>

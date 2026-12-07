@@ -10,6 +10,7 @@
 //                       Meta prompt), Stop before generating, Tries, Generate with the press's price
 
 import { useRef, useState } from "react";
+import { useFold } from "../useFold";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import EnginePicker from "../EnginePicker";
 import LlmMenu from "../tools/LlmMenu";
@@ -162,12 +163,12 @@ export function DescribeFoot({ d, tries, onTries, onGenerate }: {
 
 /** Settings, folded: Quality and Shape (Character swap's), DG7's Describe model (with ≈ a call) and Meta prompt */
 function DescribeSets({ d }: { d: DescribeApi }) {
-  const [open, setOpen] = useState(false);
+  const [open, toggleOpen] = useFold("settings");
   const s = d.settings;
   const set = (v: Partial<DescribeSettings>) => d.setSettings((x) => ({ ...x, ...v }));
   return (
     <div className={`st-sets${open ? " open" : ""}`}>
-      <button type="button" className="st-setsbtn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button type="button" className="st-setsbtn" aria-expanded={open} onClick={toggleOpen}>
         <span className="l">Settings</span>
         <span className="c">{swapSettingsLine(s)}</span>
         <span className="ch">{Icon.chevron(12)}</span>

@@ -93,6 +93,7 @@ import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaSize } from "./useMediaSize";
 import { usePromptGrow } from "./usePromptGrow";
+import { useFold } from "./useFold";
 import { useTeam } from "@/lib/useTeam";
 import { peopleNames, saverName } from "@/lib/team";
 import { TileMarks } from "./session/TileMarks";
@@ -1362,6 +1363,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // SL1c: step 3 taller by its top edge (desktop), kept per person
   const me = team.actor.id;
   const s3 = usePromptGrow({ on: !phone && !!draft, studio: VIEW_KEY, who: me });
+  // SF1 (12-07, Bartolic: "I can't see the inputs"): the model's settings fold to one line, as left (shared by every engine)
+  const [setsOpen, toggleSets] = useFold("settings");
+  const setsLine = panel ? panel.settings.map((row) => {
+    const v = formValues[row.field.name];
+    const o = row.options.find((x) => String(x.value) === String(v));
+    return o ? o.label : v === undefined || v === null || v === "" ? null : String(v);
+  }).filter(Boolean).slice(0, 5).join(" · ") : "";
   const useAgain = () => {
     if (!shown || !draft || !shownRead || shownRead === "none") return;
     const d = openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, draft, templates.list);
@@ -1605,7 +1613,14 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               flushRef={promptFlush}
             />
             {panel && (panel.settings.length || panel.seed) ? (
-              <div className="pg-settings cp-sets" aria-label="Settings">
+              <button type="button" className="st-setsbtn" aria-expanded={setsOpen} onClick={toggleSets} title={setsOpen ? "Hide the settings" : "Show the settings"}>
+                <span className="l">Settings</span>
+                <span className="c">{setsLine}</span>
+                <span className="ch">{Icon.chevron(12)}</span>
+              </button>
+            ) : null}
+            {setsOpen && panel && (panel.settings.length || panel.seed) ? (
+              <div className="pg-settings cp-sets st-setsopen" aria-label="Settings">
                 {panel.settings.map((row) =>
                   isShapeField(row.field) ? (
                     <div key={row.field.name} className="pg-row block" data-field={row.field.name}>
