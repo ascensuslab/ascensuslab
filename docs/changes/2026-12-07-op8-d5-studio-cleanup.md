@@ -28,8 +28,18 @@ All generations 475 → 460 kB · Saved 474 → 459 · Trending 447 → 432 · H
 Characters 278 → 278.
 
 **Goldens.** `studio-ui-golden.mts` removed (its subject is the deleted Studio: the store, the panes, Bulk; it already
-crashed on main reading `design/`); `progress-golden`: 3 checks removed (the old Image card, useImage's tick, the
+crashed on main reading `design/`); its ten pure checks on code that stays move to the new `scripts/studio-legacy-golden.mts`
+(`npm run studio:legacy-golden`, offline, 10/10; drafted by the audit thread): A — the legacy link readers in
+studioView.ts (readStudioParams, legacyStudioHref, STUDIO_PATHS, isStudioPath, modeOfPath, modeHref, the hrefs repinned
+to `/studio?…&kind=`), AR2 — EDIT_MODELS held to the catalog's schemas, Q — the Studio routes' six tracing keys; `progress-golden`: 3 checks removed (the old Image card, useImage's tick, the
 Video card's bar); `media-ui-golden`: VideoMode's entry in the video inventory removed. Repinned to the new address:
 blueprints, character-swap, character-swap-video, draw, feed-ui, history-ui (markup `&amp;kind=`), trending-copy,
 trending-ui, studio-play (SP1). Every other golden: the same failing lines as main (models-run / workflows-parity
 differ only by a random port; carousel by the checkout path).
+
+**Docs.** `docs/CODE_MAP.md`'s Studio, Edit, old modes, Blueprints and Tutorials rows and the giant-files line point at
+today's files and addresses; `docs/STUDIO.md` says rounds 10–12 describe the Studio deleted here.
+
+**Left (PF-13's second half, not in this PR):** without a caller now — fromRow's `imageFromRow` / `editFromRow` /
+`videoFromRow` / `openedLineOf` / `openedSig*` / `pickFromRow`, studioView's `studioVideoHref` / `studioReelsHref` /
+`studioCarouselHref`, and the prepare route's browser side.
