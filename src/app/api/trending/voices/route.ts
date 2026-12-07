@@ -13,13 +13,13 @@ import { TrendingSourceError } from "@/lib/trending/errors";
 // ../agency-names (502 / 504). Private, short browser cache (the listing is the agency's, but behind a session).
 // RV1 (2026-12-05): client accounts (@clients.ascensuslab.com / the brand's client domain) never see agency voices.
 // OP5a A4 (2026-12-07): they are answered 200 { off: true, voices: [] } (the listing never read) instead of a 404 that
-// showed as a red console error on every Characters load; the callers stop asking for the page's life.
+// showed as a red console error on every Characters load. Never cached: a browser cache is per URL, not per account.
 
 
 export async function GET() {
   const { user, refusal } = await requireActiveUser();
   if (!user) return refusal;
-  if (isClientEmail(user.email, clientDomains(BRAND.clientEmailDomain))) return NextResponse.json(VOICES_OFF, { headers: { "Cache-Control": "private, max-age=3600" } });
+  if (isClientEmail(user.email, clientDomains(BRAND.clientEmailDomain))) return NextResponse.json(VOICES_OFF, { headers: { "Cache-Control": "private, no-store" } });
   try {
     const out = await agencyVoices();
     return NextResponse.json(out, { headers: { "Cache-Control": "private, max-age=300" } });
