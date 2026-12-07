@@ -43,6 +43,19 @@
 .trash-row .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .trash-row .ref{flex:none;font-family:var(--font-mono,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:12px;color:var(--m-mute)}
 .trash-row .d{flex:none;width:96px;text-align:right;font-size:12px;color:var(--m-faint)}
+/* TW1 (2026-12-07): who added it and who deleted it (team mode) — the Library's white tag (.lib-tile .by, AB1), stacked
+   bottom-right on a tile (added, then deleted with its bin), side by side on a row before the reference */
+.trash-bys{display:flex;gap:4px;pointer-events:none;min-width:0}
+.trash-tile .pic .trash-bys{position:absolute;left:5px;right:5px;bottom:5px;flex-direction:column;align-items:flex-end;z-index:2}
+.trash-tile .pic .trash-bys .by{position:static;max-width:100%}
+.trash-bys .by{pointer-events:auto}
+.trash-row .trash-bys{flex:0 1 auto;max-width:45%;justify-content:flex-end}
+.trash-row .by{min-width:0;height:16px;padding:0 5px;border-radius:3px;background:#fff;color:#111;box-shadow:0 0 0 1px rgba(0,0,0,.14);
+  font-size:10px;font-weight:700;line-height:16px;white-space:nowrap;display:flex;gap:3px}
+.trash-row .by .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.trash-row .by .dt{flex:none;font-weight:600;color:#555}
+.trash-root .by.del{align-items:center}
+.trash-root .by.del svg{flex:none;color:#555}
 /* the phone: three across, the set bar at the foot */
 /* DS1: the strip names the page, so the head is its one line (the meta) on the 16 px gutter; captions and section names
    inset as the Library's on the phone */
