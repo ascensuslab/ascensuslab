@@ -49,7 +49,7 @@ import {
 import { USER_KEY, peekUser, subscribeUser } from "@/lib/useUser";
 import { ACTIVE_READ_MAX, FALLBACK_MS, RECONCILE_MS, activeRowIds, isFeedRun, mergeRows, reconcileDue, rowToJob, type GenRow, type Job } from "@/lib/jobs";
 import { readFileSync } from "node:fs";
-import { nextReadMark, sweepMoved } from "@/components/feed/feedReads";
+import { createReadMark, nextReadMark, sweepMoved } from "@/components/feed/feedReads";
 import {
   FEED_BACKFILL,
   SNAPSHOT_MAX_AGE_MS,
@@ -587,15 +587,17 @@ const dbCards = mergeRows([], ROWS);
   check("(6) nextReadMark: a complete read moves the mark to its newest row; a full newer-only page (incomplete) leaves it; none read = null",
     [nextReadMark(null, [{ created_at: A }, { created_at: B }], true), nextReadMark(A, [{ created_at: C }], false), nextReadMark(B, [], true), nextReadMark(C, [{ created_at: A }], true), nextReadMark(null, [], true)],
     [B, A, B, C, null]);
+  const rm = createReadMark(); rm.note([{ created_at: A }], true); const m1 = rm.since(); rm.note([{ created_at: C }], false); const m2 = rm.since(); rm.note([{ created_at: C }], true);
+  check("(6) createReadMark keeps one mark: complete reads move it, incomplete ones do not", [m1, m2, rm.since()], [A, A, C]);
   const hookSrc = readFileSync("src/components/feed/useJobsFeed.ts", "utf8");
   check("(6) the mount's second select runs only when the sweep moved something", /const answer: unknown = await swept;\s*if \(cancelled\(\)\) return;[\s\S]{0,700}if \(sweepMoved\(answer\)\) await hydrate\(\);/.test(hookSrc), true);
   check("(6) the mark: the mount's select moves it; a reread moves it only when complete; nothing else writes it (never Realtime)",
-    [/readMark\.current = nextReadMark\(readMark\.current, rows as GenRow\[\], true\);/.test(hookSrc),
-     /readMark\.current = nextReadMark\(readMark\.current, rows as GenRow\[\], !since \|\| rows\.length < HYDRATE_LIMIT\);/.test(hookSrc),
-     (hookSrc.match(/readMark\.current =/g) ?? []).length],
+    [/readMark\.note\(rows as GenRow\[\], true\);/.test(hookSrc),
+     /readMark\.note\(rows as GenRow\[\], !since \|\| rows\.length < HYDRATE_LIMIT\);/.test(hookSrc),
+     (hookSrc.match(/readMark\.note\(/g) ?? []).length],
     [true, true, 2]);
   check("(6) the focus read starts at the mark; a newer-only read never moves the older cursors",
-    [/const since = newer \? readMark\.current : null;/.test(hookSrc), /if \(!since\) noteRows\(olderKey\(\), rows as GenRow\[\]\);/.test(hookSrc)], [true, true]);
+    [/const since = newer \? readMark\.since\(\) : null;/.test(hookSrc), /if \(!since\) noteRows\(olderKey\(\), rows as GenRow\[\]\);/.test(hookSrc)], [true, true]);
 }
 
 const total = pass + fail;

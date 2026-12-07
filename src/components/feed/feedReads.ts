@@ -21,3 +21,10 @@ export function nextReadMark(mark: string | null, rows: readonly { created_at?: 
   for (const r of rows) if (typeof r.created_at === "string" && (newest === null || r.created_at > newest)) newest = r.created_at;
   return newest;
 }
+
+/** One Feed's server read mark (nextReadMark), kept outside React state: it never draws anything. */
+export type ReadMark = { since: () => string | null; note: (rows: readonly { created_at?: unknown }[], complete: boolean) => void };
+export function createReadMark(): ReadMark {
+  let mark: string | null = null;
+  return { since: () => mark, note: (rows, complete) => void (mark = nextReadMark(mark, rows, complete)) };
+}

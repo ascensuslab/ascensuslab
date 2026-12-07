@@ -72,7 +72,7 @@ import {
 } from "@/components/feed/jobsView";
 import { FEED_HIDDEN_IN, feedShowsRow, isMissingColumn } from "@/lib/saved/trashModel";
 import { characterRowsFilter } from "@/lib/characterRows";
-import { nextReadMark, sweepMoved } from "@/components/feed/feedReads";
+import { createReadMark, sweepMoved } from "@/components/feed/feedReads";
 import { noteOldest, olderCursor, olderKey, olderThanFilter, type OlderCursor, type OlderKind, type OlderState, type OlderTarget } from "@/components/feed/olderRows";
 
 const creditsChanged = () => window.dispatchEvent(new Event("credits-changed"));
@@ -305,7 +305,7 @@ export function useJobsFeed(trashReady = false) {
   // Latest jobs, readable from the polling interval without stale closures.
   const jobsRef = useRef<Job[]>([]);
   // the server read mark (feedReads.nextReadMark): every server read moves it, Realtime never does — the focus reads from it
-  const readMark = useRef<string | null>(null);
+  const [readMark] = useState(createReadMark);
   useEffect(() => {
     jobsRef.current = jobs;
   }, [jobs]);
@@ -361,7 +361,7 @@ export function useJobsFeed(trashReady = false) {
         );
         if (!cancelled() && rows) {
           noteRows(olderKey(), rows as GenRow[]);
-          readMark.current = nextReadMark(readMark.current, rows as GenRow[], true);
+          readMark.note(rows as GenRow[], true);
           setJobs((prev) => mergeRows(prev, rows as GenRow[]));
         }
       };
@@ -405,7 +405,7 @@ export function useJobsFeed(trashReady = false) {
   // active poll. No mark yet (no read has answered): the newest 100.
   const reread = useCallback(async ({ newer = false }: { newer?: boolean } = {}) => {
     const supabase = createClient();
-    const since = newer ? readMark.current : null;
+    const since = newer ? readMark.since() : null;
     const { data: rows } = await feedRead((trash) => {
       const q = feedFilter(supabase.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash);
       return (since ? q.gt("created_at", since) : q).order("created_at", { ascending: false }).limit(HYDRATE_LIMIT);
@@ -413,9 +413,9 @@ export function useJobsFeed(trashReady = false) {
     if (!rows) return;
     // a newer-only read says nothing about where the Feed's oldest row is: it never moves the older cursors
     if (!since) noteRows(olderKey(), rows as GenRow[]);
-    readMark.current = nextReadMark(readMark.current, rows as GenRow[], !since || rows.length < HYDRATE_LIMIT);
+    readMark.note(rows as GenRow[], !since || rows.length < HYDRATE_LIMIT);
     if (rows.length) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
-  }, [trashReady, noteRows]);
+  }, [trashReady, noteRows, readMark]);
 
   // the next older page of a kind and / or a character (see the header); false only when the read failed
   const inFlight = useRef<Set<string>>(new Set());
