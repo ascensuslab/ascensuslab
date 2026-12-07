@@ -72,7 +72,7 @@ import {
 } from "@/components/feed/jobsView";
 import { FEED_HIDDEN_IN, feedShowsRow, isMissingColumn } from "@/lib/saved/trashModel";
 import { characterRowsFilter } from "@/lib/characterRows";
-import { createReadMark, sweepMoved } from "@/components/feed/feedReads";
+import { createReadMark, readFromMark, sweepMoved } from "@/components/feed/feedReads";
 import { noteOldest, olderCursor, olderKey, olderThanFilter, type OlderCursor, type OlderKind, type OlderState, type OlderTarget } from "@/components/feed/olderRows";
 
 const creditsChanged = () => window.dispatchEvent(new Event("credits-changed"));
@@ -408,7 +408,7 @@ export function useJobsFeed(trashReady = false) {
     const since = newer ? readMark.since() : null;
     const { data: rows } = await feedRead((trash) => {
       const q = feedFilter(supabase.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash);
-      return (since ? q.gt("created_at", since) : q).order("created_at", { ascending: false }).limit(HYDRATE_LIMIT);
+      return (since ? q.gt("created_at", readFromMark(since)) : q).order("created_at", { ascending: false }).limit(HYDRATE_LIMIT);
     }, trashReady);
     if (!rows) return;
     // a newer-only read says nothing about where the Feed's oldest row is: it never moves the older cursors

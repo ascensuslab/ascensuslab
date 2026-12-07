@@ -28,3 +28,53 @@ export function createReadMark(): ReadMark {
   let mark: string | null = null;
   return { since: () => mark, note: (rows, complete) => void (mark = nextReadMark(mark, rows, complete)) };
 }
+
+/** ≤ one read per `windowMs` (useFeedJobs' newest-100 refresh): a call outside the window reads at once; a call inside
+ *  it is DEFERRED to the window's end, not dropped, and then reads only if one of the deferred calls' `still` checks
+ *  says the row is still not here. `mounted()` = the window starts now (the mount's reads count as the last). */
+export type DeferredRefresh = { mounted: () => void; soon: (still: () => boolean, read: () => void) => void; stop: () => void };
+export function createDeferredRefresh(
+  windowMs: number,
+  clock: { now: () => number; set: (fn: () => void, ms: number) => unknown; clear: (t: unknown) => void } = {
+    now: () => Date.now(),
+    set: (fn, ms) => setTimeout(fn, ms),
+    clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+  },
+): DeferredRefresh {
+  let last = 0;
+  let pending: { timer: unknown; checks: (() => boolean)[]; read: () => void } | null = null;
+  const fire = (read: () => void) => {
+    last = clock.now();
+    read();
+  };
+  return {
+    mounted: () => void (last = clock.now()),
+    soon: (still, read) => {
+      const wait = last + windowMs - clock.now();
+      if (wait <= 0) return fire(read);
+      if (pending) {
+        pending.checks.push(still);
+        pending.read = read; // the newest caller's read runs
+        return;
+      }
+      const p: { timer: unknown; checks: (() => boolean)[]; read: () => void } = { timer: null, checks: [still], read };
+      p.timer = clock.set(() => {
+        pending = null;
+        if (p.checks.some((c) => c())) fire(p.read);
+      }, wait);
+      pending = p;
+    },
+    stop: () => {
+      if (pending) clock.clear(pending.timer);
+      pending = null;
+    },
+  };
+}
+
+/** Where a newer-only read starts: 5 s under the mark. created_at is taken when an insert starts and the row shows when
+ *  it commits, so in a burst a row can commit after a newer one was read; the overlap reads it (mergeRows drops repeats). */
+export const READ_OVERLAP_MS = 5_000;
+export function readFromMark(mark: string): string {
+  const t = Date.parse(mark);
+  return Number.isFinite(t) ? new Date(t - READ_OVERLAP_MS).toISOString() : mark;
+}
