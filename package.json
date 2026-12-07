@@ -16,6 +16,7 @@
     "wan:golden": "tsx scripts/wan-golden.mts",
     "video-mirror:golden": "tsx scripts/video-mirror-golden.mts",
     "originals:golden": "tsx scripts/originals-golden.mts",
+    "feed:lite-golden": "tsx scripts/feed-lite-golden.mts",
     "op8:golden": "tsx scripts/op8-golden.mts",
     "voice:golden": "tsx scripts/voice-golden.mts",
     "voice:her-golden": "tsx scripts/her-voice-golden.mts",

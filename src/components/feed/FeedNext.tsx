@@ -102,7 +102,7 @@ import { useMoreSentinel } from "@/lib/ui/useMoreSentinel";
 import { ACT_COPY } from "@/components/history/HistoryViews";
 import { thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
-import type { Job } from "@/lib/jobs";
+import { isLiteParams, type Job } from "@/lib/jobs";
 import { missingColumn, peopleNames, saverName, whoRowOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { feedEntryId } from "@/lib/trash/model";
@@ -333,6 +333,19 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     allRef.current = all;
   }, [all]);
   const itemOf = useCallback((key: string) => allRef.current.find((x) => x.key === key), []);
+  // OP8 (D1): the lists read rows lite (jobs.ts LITE_ROW_COLUMNS); the Lightbox's Made from and Info need the whole row,
+  // so the open output's row and its neighbours (the next steps) are read whole by id when it opens or steps
+  const wholeRows = store.whole;
+  useEffect(() => {
+    if (!openKey) return;
+    const at = walk.findIndex((x) => x.key === openKey);
+    if (at < 0) return;
+    const ids = walk
+      .slice(Math.max(0, at - 2), at + 3)
+      .map((x) => itemOf(x.key)?.job)
+      .flatMap((j) => (j?.dbId && isLiteParams(j.params) ? [j.dbId] : []));
+    if (ids.length) void wholeRows(ids);
+  }, [openKey, walk, itemOf, wholeRows]);
 
   // SV1: the saved marks of the finished rows here, named by the Saved tree (see the header)
   // SV3b: read fresh on mount (a folder made or renamed elsewhere shows without a reload — freshSavedTree de-duplicates)
