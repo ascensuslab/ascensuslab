@@ -56,3 +56,9 @@ runs in all (14 done, 4 failed), 0 live.
 - **Not provable without a paid call:** a real double press on a real photo. No Clean press tonight.
 
 **Migration?** `supabase/2026-12-07-op5b-clean-claim.sql` (an index; no row changed).
+- **The catch-up's new order on production's REST** (12-07 16:3xZ, read-only, service key, the exact select of
+  `catchUpCleanSaves` with `limit 1`): HTTP 200, no error (0 rows due) — PostgREST takes `order=params->autoClean->tries.asc.nullsfirst`.
+
+**Known edge (not reachable today):** the index counts `paused` as live, while the panel shows a paused Clean run as
+failed with Retry; that Retry would answer "Already being cleaned" until the run is cancelled. A Clean body never sets
+`stopAfter`, so a Clean run is never paused today.
