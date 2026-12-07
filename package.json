@@ -65,6 +65,7 @@
     "run-sheet:ui-golden": "tsx scripts/run-sheet-ui-golden.mts",
     "characters:ui-golden": "tsx scripts/characters-ui-golden.mts",
     "library:ui-golden": "tsx scripts/library-ui-golden.mts",
+    "library:reads-golden": "tsx scripts/library-reads-golden.mts",
     "runs:ui-golden": "tsx scripts/runs-ui-golden.mts",
     "feed:ui-golden": "tsx scripts/feed-ui-golden.mts",
     "feed:finals-golden": "tsx scripts/feed-finals-golden.mts",
