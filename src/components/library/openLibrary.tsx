@@ -59,9 +59,12 @@ export function openLibrary(opts: OpenLibraryOptions): () => void {
     onChange: opts.onChange,
     onClose: close,
   };
-  void import("./Library").then(({ default: Library }) => {
-    if (my !== seq) return; // closed, or a newer Library replaced this one, while the code loaded
-    root?.render(<Library key={my} {...props} />);
-  });
+  import("./Library")
+    .then(({ default: Library }) => {
+      if (my !== seq) return; // closed, or a newer Library replaced this one, while the code loaded
+      root?.render(<Library key={my} {...props} />);
+    })
+    // the code did not load (offline, an old tab after a deploy): end this open cleanly, so the opener hears onClose
+    .catch(close);
   return close;
 }

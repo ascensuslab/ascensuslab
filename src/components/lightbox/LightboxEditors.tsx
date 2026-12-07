@@ -122,10 +122,16 @@ export function useLightboxRetouch({ open, itemKey, phone, onNote, focusRoot }: 
     () => (rt?.src ? { src: rt.src, name: fileNameOf(rt.src, rt.target.kind) || rt.target.note, poster: rt.target.poster, from: rt.target.from, phone } : null),
     [rt, phone],
   );
-  // the session the host hands up; the host is keyed by the retouch, so a new one starts from null ("Preparing")
-  const [hosted, setHosted] = useState<RetouchSession | null>(null);
-  const session = rt ? hosted : null;
-  const host = rt && opts ? <RetouchSessionHost key={`${rt.key}|${rt.src}`} kind={rt.target.kind} opts={opts} onSession={setHosted} /> : null;
+  // the session the host hands up, tagged with its retouch's key: only this retouch's session is drawn (a new one
+  // starts from null, "Preparing"); a late hand-off from a host that went away never clears a newer one
+  const [hosted, setHosted] = useState<{ key: string; session: RetouchSession | null } | null>(null);
+  const onSession = useCallback(
+    (key: string, s: RetouchSession | null) => setHosted((cur) => (s || cur?.key === key ? { key, session: s } : cur)),
+    [],
+  );
+  const rtKey = rt ? `${rt.key}|${rt.src}` : null;
+  const session = rtKey && hosted?.key === rtKey ? hosted.session : null;
+  const host = rt && rtKey && opts ? <RetouchSessionHost key={rtKey} sessionKey={rtKey} kind={rt.target.kind} opts={opts} onSession={onSession} /> : null;
 
   const cbs = useRef({ onNote, focusRoot });
   useEffect(() => {
