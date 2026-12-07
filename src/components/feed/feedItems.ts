@@ -26,7 +26,7 @@
 //   team.ts whoRowOf, handed to lightboxItemsOf as `byOf`. FT1 (2026-11-29, Adam): the finished tiles wear the same
 //   name and day as a small tag (withByTags / byTagOf — Saved's tag), team mode only; never a section's title or facts.
 
-import { isSwapJob, isUpscaleRow, isVideoJob, type Job } from "@/lib/jobs";
+import { isLiteParams, isSwapJob, isUpscaleRow, isVideoJob, type Job } from "@/lib/jobs";
 import { readRunParams, isModelRunRow } from "@/lib/models/types";
 import { imageClassOf, videoClassOf } from "@/lib/models/sizeClass";
 import { settingRowsOf } from "@/lib/models/settingRows";
@@ -737,7 +737,9 @@ export function infoOf(it: FeedItem): LbRow[] {
   rows.push({ label: "Length", value: it.video ? (it.seconds > 0 ? fmtClock(it.seconds) : "—") : "—" });
   // GP1: the model and every setting it was sent (quality, size, resolution, seed, …), as sent to the provider
   const sent = readRunParams(j.params);
-  if (sent) rows.push({ label: "Model", value: sent.name || sent.model, title: sent.model }, ...settingRowsOf(sent.sent ?? sent.inputs));
+  // OP8 D1: a row read lite (the Feed's list) carries only ratio and duration of what was sent — its settings are left out
+  // until the whole row is read (on open), never shown cut as if complete
+  if (sent) rows.push({ label: "Model", value: sent.name || sent.model, title: sent.model }, ...(isLiteParams(j.params) ? [] : settingRowsOf(sent.sent ?? sent.inputs)));
   const row = { mode: j.mode ?? null, prompt: j.prompt, params: j.params ?? null, image_urls: j.images ?? null };
   const outputs = Math.max(1, (j.images ?? []).length);
   const key = isWanRow(row) ? wanAtlasUsd(row) / (isSwapJob(j) ? outputs : 1) : 0;
@@ -810,7 +812,8 @@ export function lightboxItemOf(it: FeedItem): LbItem {
     id: it.id,
     name: it.name,
     seconds: it.seconds,
-    sources: sourcesOf(it),
+    // OP8 D1: Made from only from the whole row (a lite row's run inputs are cut)
+    sources: isLiteParams(it.job.params) ? [] : sourcesOf(it),
     info: infoOf(it),
     file: { type: extOf(url) || (it.video ? "MP4" : "PNG"), bytes: typeof bytes === "number" && bytes > 0 ? bytes : null },
     link: null,

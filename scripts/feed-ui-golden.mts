@@ -2167,5 +2167,14 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("LE5 rowUsd: an edit $0 (photo, video)", [photo, video].map((j) => rowUsd({ mode: j.mode ?? null, prompt: j.prompt, params: j.params ?? null, image_urls: j.images ?? null })), [0, 0]);
 }
 
+// ── OP8 D1b (2026-12-07): the Feed's Compare reads its lite rows whole (Compare keeps its own current item, so the
+//    open-time read keyed on openKey never sees it; before this, Details stayed cut, Made from and Side by side absent)
+{
+  const next = readFileSync("src/components/feed/FeedNext.tsx", "utf8").replace(/\s+/g, " ");
+  check("OP8 D1b FeedNext: while comparing, every compared lite row is read whole (wholeRows), keyed on compareItems", [
+    next.includes("if (!comparing) return; const ids = compareItems .map((x) => itemOf(x.key)?.job) .flatMap((j) => (j?.dbId && isLiteParams(j.params) ? [j.dbId] : [])); if (ids.length) void wholeRows(ids); }, [comparing, compareItems, itemOf, wholeRows]);"),
+  ], [true]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

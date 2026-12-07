@@ -84,6 +84,18 @@ const compare = (label: string, rows: GenRow[], lite: GenRow[]) => {
 };
 compare("B1 fixtures", fixtures, liteRows(fixtures));
 eq("B2 a lite row is lite; a row with no run is left as it is", [isLiteParams(liteOf(fixtures[0].params)), liteOf(fixtures[2].params) === fixtures[2].params], [true, true]);
+// OP8 D1 follow-up (the audit's ask): while a row is lite its Info has no setting rows and Made from is empty — nothing cut
+// shown as if complete; the whole row (read on open) brings them back
+{
+  const whole = lightboxItemsOf(feedItemsOf(mergeRows([], [fixtures[0]]), new Map()), []);
+  const lite = lightboxItemsOf(feedItemsOf(mergeRows([], liteRows([fixtures[0]])), new Map()), []);
+  const labels = (rows: { label: string }[]) => rows.map((r) => r.label);
+  const settingRows = (rows: { label: string }[]) => labels(rows).slice(labels(rows).indexOf("Model") + 1).filter((l) => !["Cost", "File"].includes(l));
+  eq("B3 lite: Model shown, no setting rows; whole: its setting rows", [labels(lite[0].info).includes("Model"), settingRows(lite[0].info), settingRows(whole[0].info).length > 0], [true, [], true]);
+  const wholeW = lightboxItemsOf(feedItemsOf(mergeRows([], [fixtures[1]]), new Map()), []);
+  const liteW = lightboxItemsOf(feedItemsOf(mergeRows([], liteRows([fixtures[1]])), new Map()), []);
+  eq("B4 lite: no Made from; whole: Made from as read", [lite[0].sources.length, liteW[0].sources.length, whole[0].sources.length + wholeW[0].sources.length > 0], [0, 0, true]);
+}
 
 // ── C · merging: whole over lite, lite over whole ──
 const lite0 = liteRows([fixtures[0]])[0];
