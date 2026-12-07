@@ -466,6 +466,20 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   check("OP4 settled = read before with the same status and not live (a live one, a changed one and a new one are read again); no last read → none", [
     [...settledRunIds(prev, now)], settledRunIds(null, now).size,
   ], [["r-done"], 0]);
+  // a cancelled run whose output is still settling, and a done batch whose child still runs: read again
+  const prev2 = {
+    runs: [wf({ id: "r-cancel", status: "cancelled" }), wf({ id: "r-batch", status: "done", itemCount: 1 })],
+    kids: [{ id: "k-1", parent_run_id: "r-batch", item_index: 0, status: "running", error: null }],
+    gens: [{ ...g1, run_id: "r-cancel", status: "processing" }],
+    more: false,
+  };
+  check("OP4 not settled while a held output or child of the run is still live", [
+    settledRunIds(prev2, [{ id: "r-cancel", status: "cancelled" }, { id: "r-batch", status: "done" }]).size,
+  ], [0]);
+  const hook = (await import("node:fs")).readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  check("OP4 a row patched while a read is in flight → the next pass reads every run's outputs again (the patch cannot be overwritten for good)", [
+    /if \(busy\.current\) rereadRuns\.current = true;/.test(hook), /keepSettled = !full && !rereadRuns\.current/.test(hook), hook.includes("keepSettled ? prev.wf : null"),
+  ], [true, true, true]);
 }
 
 // ── WD1 (2026-11-06): who started it — the lightbox's "By" row (team mode: HistoryPage's whoRowOf) ─────────────────────

@@ -14,3 +14,7 @@ export const characterRowsFilter = (id: string): string =>
 
 /** a sound (an audio run's row) is never a character's "video" */
 export const NOT_AUDIO = "params->run->>kind.is.null,params->run->>kind.neq.audio";
+
+/** one "made with" page (GET /api/characters/made-with and useMadeWith read the same number): 150 rows — the heaviest
+ *  150 in a row on production are ≈ 2.3 MB of JSON (12-07), well under a server function's 4.5 MB answer */
+export const MADE_WITH_PAGE = 150;

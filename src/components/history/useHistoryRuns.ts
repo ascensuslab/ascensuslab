@@ -259,6 +259,9 @@ export function useHistoryRuns(): HistoryData {
   const batchLive = useRef(false);
   // what the queued read must be: one full read wins over any number of live ones
   const wantFull = useRef(false);
+  // a Realtime row was patched while a read was in flight: that read's answer may predate it and replaces it, so the
+  // next pass reads every run's outputs again (no settled run kept from the last read)
+  const rereadRuns = useRef(false);
 
   const load = useCallback(async (mode: "full" | "live" = "full") => {
     if (mode === "full") wantFull.current = true;
@@ -274,9 +277,11 @@ export function useHistoryRuns(): HistoryData {
         const k = scaleRef.current;
         const prev = rawRef.current;
         const full = wantFull.current || !prev;
+        const keepSettled = !full && !rereadRuns.current;
         wantFull.current = false;
+        rereadRuns.current = false;
         const [wf, bar, aggs, chars, trashed] = await Promise.all([
-          readWorkflowRuns(sb, PAGE.runs * k, full ? null : prev.wf),
+          readWorkflowRuns(sb, PAGE.runs * k, keepSettled ? prev.wf : null),
           readBarRows(sb, PAGE.bar * k),
           full || batchLive.current ? fetchBatchAggs(PAGE.batches * k).then((a) => a as unknown as BatchLite[]) : Promise.resolve(null),
           full ? readCharacters() : Promise.resolve(prev.chars),
@@ -322,7 +327,11 @@ export function useHistoryRuns(): HistoryData {
       const cur = rawRef.current;
       const next = cur ? patchRows(cur, row) : null;
       if (next) keep(next);
-      else soon();
+      // a read in flight answers what it read before this row moved: read again after it, every run's outputs included
+      if (!next || busy.current) {
+        if (busy.current) rereadRuns.current = true;
+        soon();
+      }
     },
     [keep, soon],
   );

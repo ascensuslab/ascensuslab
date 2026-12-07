@@ -11,6 +11,10 @@
 -- statement at a time, through the Management API. Checked after: 0 policies left calling auth.uid() per row; anon
 -- executes none of the three functions; supabase_realtime = profiles, generations, workflow_runs, workflow_steps;
 -- generations has one runId index (generations_wf_run_id_idx); 0 invalid indexes.
+-- Follow-up ~14:05Z (audit review): handle_new_user's EXECUTE granted back to supabase_auth_admin (it had it through
+-- PUBLIC before the revoke; triggers fire without it, but a sign-up must not depend on that) — the line below §2.
+-- The `= runId` / `in (…)` reads plan on generations_wf_run_id_idx after the drop (EXPLAIN, both with and without a
+-- status filter).
 --
 -- What it does — no row is changed, nothing is deleted except two duplicate indexes (rebuildable; originals untouched):
 --   PART 1 (one transaction):
@@ -79,6 +83,7 @@ revoke execute on function public.characters_agency_names_sync() from public, an
 revoke execute on function public.handle_new_user() from public, anon, authenticated;
 revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
 grant execute on function public.characters_agency_names_sync() to service_role;
+grant execute on function public.handle_new_user() to supabase_auth_admin, service_role;
 
 -- 3. Realtime: only the tables a page listens to
 do $$

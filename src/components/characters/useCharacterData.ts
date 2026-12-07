@@ -9,23 +9,24 @@
 //     lives in src/lib/characterRows.ts — the Feed's older pages ask it too; re-exported here.)
 //   - useCharacterStats(ids): every character's head count + its newest row's time in ONE request
 //     (GET /api/characters/stats, 60 ids a request). Read once per list of characters, never on the live tick.
-//   - useMadeWith(id): the newest 200 rows (GET /api/characters/made-with) → the Feed's Job model (rowToJob). `loadMore`
-//     reads the next 200 older than the oldest row read (its RAW created_at, then its id: slides share a created_at —
+//   - useMadeWith(id): the newest 150 rows (GET /api/characters/made-with) → the Feed's Job model (rowToJob). `loadMore`
+//     reads the next 150 older than the oldest row read (its RAW created_at, then its id: slides share a created_at —
 //     feed/olderRows; every read ordered by created_at, then id), merged by id, newest first (madeWithPages.mergePage);
 //     `hasMore` until a page comes back short (the first read counts as a page); one page in flight at a time; a failed
 //     page sets `error` and keeps `hasMore` (MadeWith's sentinel asks again only when it re-enters the view).
 //     The cadence: `live` = a row still `pending` / `processing` (madeWithPages isInflightRow). The 15 s tick reads ONLY
 //     those rows by id (inflightIds, ≤ 40 — the same match, `&ids=`) and lays them over the rows (madeWithPages
 //     mergeById: in place; `hasMore`, the cursor and the pages untouched; nothing committed when nothing changed). The
-//     first page (200 rows, ≈ 2 MB) is read on the mount and on the window's focus (≤ once per 15 s since the last
+//     first page (150 rows, ≤ ≈ 2.3 MB) is read on the mount and on the window's focus (≤ once per 15 s since the last
 //     first-page read) — never on the tick, because it is heavy.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { rowToJob, type GenRow, type Job } from "@/lib/jobs";
-import { characterRowsFilter } from "@/lib/characterRows";
+import { MADE_WITH_PAGE, characterRowsFilter } from "@/lib/characterRows";
 import { inflightIds, isInflightRow, mergeById, mergePage } from "./madeWithPages";
 
-export const MADE_WITH_LIMIT = 200;
+/** one page (the route's own number — src/lib/characterRows.ts) */
+export const MADE_WITH_LIMIT = MADE_WITH_PAGE;
 /** the live tick, and the least time between two first-page reads on focus */
 export const MADE_WITH_LIVE_MS = 15_000;
 
@@ -66,7 +67,7 @@ type MadeWithState = { id: string; rows: GenRow[]; hasMore: boolean; oldest: str
 export type MadeWith = {
   jobs: Job[] | null;
   error: string | null;
-  /** an older page may be there (false once a page came back shorter than 200) */
+  /** an older page may be there (false once a page came back shorter than a page) */
   hasMore: boolean;
   /** an older page is being read */
   loadingMore: boolean;

@@ -6,7 +6,7 @@
 // The match is characterRowsFilter (src/lib/characterRows.ts — the browser's older Feed pages ask it too).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { NOT_AUDIO, characterRowsFilter } from "@/lib/characterRows";
+import { MADE_WITH_PAGE, NOT_AUDIO, characterRowsFilter } from "@/lib/characterRows";
 import { ROW_COLUMNS } from "@/lib/jobs";
 import { parallel } from "@/lib/parallel";
 
@@ -14,8 +14,7 @@ export type CharacterStats = { videos: number | null; last: string | null };
 
 /** the most characters one stats request counts */
 export const STATS_MAX_IDS = 60;
-/** one "made with" page */
-export const MADE_WITH_PAGE = 200;
+export { MADE_WITH_PAGE };
 /** the most rows one in-flight re-read asks for by id */
 export const MADE_WITH_MAX_IDS = 40;
 
