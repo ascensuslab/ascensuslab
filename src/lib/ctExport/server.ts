@@ -322,7 +322,7 @@ export async function exportOutputs(
         modelChoice: item.modelChoice,
         by: opts.by,
         settings: neSettings,
-      });
+      }, replace ? { replace: true } : undefined);
       if (!enq.ok) {
         out[item.idx] = { labId: item.labId, ok: false, error: "lab_error" };
         return;

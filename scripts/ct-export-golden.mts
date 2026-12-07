@@ -987,5 +987,84 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   eq("u7 a run's metadata carries the report's kind and by", [dispSrc.includes("kind: payload.kind,"), dispSrc.includes("...(payload.by ? { by: payload.by } : {}),")], [true, true]);
 }
 
+// ── (v) OP5b (NE-1 / CT-3): a Native Export send is idempotent — the trigger stubbed as Trigger.dev v4 behaves ──
+{
+  const { makeEnqueueCtNativeExport, nativeExportKeyOf, CT_NATIVE_IDEMPOTENCY_TTL } = await import("@/lib/ctExport/nativeDispatch");
+  // a fake Trigger.dev: one run per key; a FAILED run frees its key (the docs); CANCELED / COMPLETED keep it until reset
+  const fakeTrigger = () => {
+    const keys = new Map<string, string>();
+    const status = new Map<string, string>();
+    const calls: { key: string; ttl: unknown; cached: boolean }[] = [];
+    let n = 0;
+    let statusThrows = false;
+    const deps = {
+      ready: () => true,
+      trigger: async (_t: string, _p: unknown, o: Record<string, unknown> & { key: string }) => {
+        const held = keys.get(o.key);
+        if (held && status.get(held) !== "FAILED") {
+          calls.push({ key: o.key, ttl: o.idempotencyKeyTTL, cached: true });
+          return { id: held, isCached: true };
+        }
+        const id = `run_${++n}`;
+        keys.set(o.key, id);
+        status.set(id, "QUEUED");
+        calls.push({ key: o.key, ttl: o.idempotencyKeyTTL, cached: false });
+        return { id, isCached: false };
+      },
+      status: async (id: string) => {
+        if (statusThrows) throw new Error("api down");
+        return status.get(id) ?? "";
+      },
+      reset: async (_t: string, key: string) => void keys.delete(key),
+    };
+    return { deps, calls, status, runs: () => n, setStatusThrows: (v: boolean) => void (statusThrows = v) };
+  };
+  const settings = { country: "fr" as const, city: "paris", device: "iphone17pro" as const, platform: "instagram-reel" as const, advanced: false, selfOverlay: true, removeAudio: false };
+  const payload = { accountId: ACC, labId: `${G1}:0`, sourceUrl: "https://storage.test/a.mp4", kind: "video" as const, modelChoice: { model: "Isa" }, by: "Adam", settings };
+
+  const f = fakeTrigger();
+  const enq = makeEnqueueCtNativeExport(f.deps);
+  const a = await enq(payload);
+  const b = await enq(payload);
+  eq("v1 same file + same settings twice → ONE run; the second answered as that run (reused), never an error", [a, b, f.runs(), f.calls.map((c) => c.ttl)], [{ ok: true, runId: "run_1" }, { ok: true, runId: "run_1", reused: true }, 1, [CT_NATIVE_IDEMPOTENCY_TTL, CT_NATIVE_IDEMPOTENCY_TTL]]);
+  const c = await enq({ ...payload, settings: { ...settings, city: "lyon" } });
+  const d = await enq({ ...payload, by: "Mia", modelChoice: { model: "Isa" } });
+  eq("v2 other settings → a new run; another person sending the same file + settings → the same run", [c.ok && c.runId, d.ok && d.runId, f.runs()], ["run_2", "run_1", 2]);
+  const e = await enq(payload, { replace: true });
+  eq("v3 a replace (CT10) → a new run", [e.ok && e.runId, f.runs()], ["run_3", 3]);
+  f.status.set("run_1", "FAILED");
+  const g = await enq(payload);
+  eq("v4 after a FAILED run, Retry makes a new run (Trigger.dev frees the key)", [g, f.runs()], [{ ok: true, runId: "run_4" }, 4]);
+  f.status.set("run_4", "CANCELED");
+  const h = await enq(payload);
+  f.status.set("run_5", "CRASHED");
+  const i = await enq(payload);
+  eq("v5 after a CANCELED or CRASHED run (key kept), the key is reset and ONE new run made", [h, i, f.runs()], [{ ok: true, runId: "run_5" }, { ok: true, runId: "run_6" }, 6]);
+  f.status.set("run_6", "EXECUTING");
+  f.setStatusThrows(true);
+  const j = await enq(payload);
+  f.setStatusThrows(false);
+  f.status.set("run_6", "COMPLETED");
+  const k = await enq(payload);
+  eq("v6 a hit whose status cannot be read, or a COMPLETED one, is reused (fails toward not spending)", [j, k, f.runs()], [{ ok: true, runId: "run_6", reused: true }, { ok: true, runId: "run_6", reused: true }, 6]);
+  eq("v7 the key: labId (any case) + the file's settings + replace; the model and the person are not in it", [nativeExportKeyOf(payload) === nativeExportKeyOf({ ...payload, labId: payload.labId.toUpperCase() }), nativeExportKeyOf(payload) === nativeExportKeyOf({ ...payload, settings: { ...settings, removeAudio: true } }), nativeExportKeyOf(payload) === nativeExportKeyOf(payload, true), nativeExportKeyOf(payload).startsWith(`ct-ne:${G1}:0:`)], [true, false, false, true]);
+  const off = makeEnqueueCtNativeExport({ ...f.deps, ready: () => false });
+  const throwing = makeEnqueueCtNativeExport({ ...f.deps, trigger: async () => { throw new Error("429"); } });
+  eq("v8 no worker → worker_not_configured; a trigger that throws → { ok: false } (never throws)", [await off(payload), await throwing(payload)], [{ ok: false, error: "worker_not_configured" }, { ok: false, error: "429" }]);
+
+  // the send passes its replace flag to the enqueue, and a reused run is answered `queued`
+  const db = memDb();
+  const crm = fakeCrm((x) => (x.action === "status" ? { status: 200, data: { ok: true, items: {} } } : { status: 200, data: { ok: true, models: ["Isa"] } }));
+  const seen: unknown[] = [];
+  const f2 = fakeTrigger();
+  const enq2 = makeEnqueueCtNativeExport(f2.deps);
+  const neReq = { enabled: true, ...settings };
+  const send = (replace: boolean) => exportOutputs(db, crm.call, ACC, [{ generation_id: G1, media_index: 0 }], { ownUrl: own, by: "Adam", nativeExport: neReq, ...(replace ? { replace: true } : {}), enqueueNativeExport: async (p, o) => (seen.push(o ?? null), enq2(p, o)) });
+  const s1 = await send(false);
+  const s2 = await send(false);
+  await send(true);
+  eq("v9 two sends of one file → one run, both answered queued; the replace flag reaches the key", [s1.map((r) => [r.ok, r.state]), s2.map((r) => [r.ok, r.state]), f2.runs(), seen], [[[true, "queued"]], [[true, "queued"]], 2, [null, null, { replace: true }]]);
+}
+
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);
