@@ -14,7 +14,7 @@ import { agencyVoices, voicesForNames, type AgencyVoice } from "@/lib/trending/a
 import { labEngineFor } from "@/lib/voice/engine";
 import { VOICE_REWRITE_MISSING } from "@/lib/voice/errors";
 import { voiceIdOfKey, voiceIndexKey, voicePrefix } from "@/lib/voice/keys";
-import { withLine, type VoiceLine } from "@/lib/voice/history";
+import { VOICE_CAP_CODE, voiceCapRefusal, voiceDailyLines, withLine, type VoiceLine } from "@/lib/voice/history";
 import { audioSeconds } from "@/lib/voice/mixer";
 import type { SayBody } from "@/lib/voice/request";
 
@@ -78,6 +78,10 @@ export function pickVoice(voices: readonly AgencyVoice[], voiceId: string | null
  *  → v3. Never v4 on a guess. PURE. */
 export const lineLangOf = (text: string): string => guessLineLanguage(text) ?? "";
 
+/** The warning when the line was made but the history could not be written (it plays now; it is not in the list). */
+export const VOICE_INDEX_LOST = "Her line was made, but it couldn't be added to the voice history — keep this one from here.";
+const INDEX_TRIES = 3;
+
 export async function sayForCharacter(deps: {
   admin: SupabaseClient;
   store: FileStore;
@@ -85,12 +89,22 @@ export async function sayForCharacter(deps: {
   actorId: string;
   body: SayBody;
   env?: Record<string, string | undefined>;
+  /** the engine's say (a golden stubs it) */
+  say?: typeof say;
+  /** the agency listing (a golden stubs it) */
+  agencyVoices?: typeof agencyVoices;
+  now?: () => number;
 }): Promise<SaidLine> {
   const env = deps.env ?? process.env;
+  const sayFn = deps.say ?? say;
   const { body } = deps;
   const her = await characterNames(deps.admin, deps.ownerId, body.characterId);
   if (!her) throw new VoiceRequestError("Character not found.", 404, "not_found");
-  const listing = await agencyVoices();
+  // VE-3: the daily cap, from the history as it is now (a read failure throws: an outage never counts as "none made")
+  const kept = await deps.store.getJson<unknown>(voiceIndexKey(deps.ownerId), { strict: true });
+  const capped = voiceCapRefusal(kept, deps.actorId, (deps.now ?? Date.now)(), voiceDailyLines(env));
+  if (capped) throw new VoiceRequestError(capped, 429, VOICE_CAP_CODE);
+  const listing = await (deps.agencyVoices ?? agencyVoices)();
   const picked = pickVoice(voicesForNames(listing.voices, her.agency_names), body.voiceId);
   if ("error" in picked) throw new VoiceRequestError(picked.error, 400, "no_voice");
   if (!env.ELEVENLABS_API_KEY?.trim()) throw new VoiceRequestError("The voices aren't set up on this server yet (ELEVENLABS_API_KEY).", 503, "not_configured");
@@ -98,7 +112,7 @@ export async function sayForCharacter(deps: {
 
   const creator = picked.voice.model.trim();
   const engine = labEngineFor(deps.store, creator, picked.ids, env);
-  const r: SayResult = await say(engine, {
+  const r: SayResult = await sayFn(engine, {
     creator,
     text: body.text,
     lang: lineLangOf(body.text),
@@ -130,13 +144,23 @@ export async function sayForCharacter(deps: {
     created_at,
     by: deps.actorId,
   };
-  await deps.store.updateJson<VoiceLine[]>(voiceIndexKey(deps.ownerId), (cur) => withLine(cur, line));
+  // VE-9: the audio exists and was paid — the history write is retried, and a failure never loses the line
+  let indexed = false;
+  for (let i = 0; i < INDEX_TRIES && !indexed; i++) {
+    try {
+      await deps.store.updateJson<VoiceLine[]>(voiceIndexKey(deps.ownerId), (cur) => withLine(cur, line));
+      indexed = true;
+    } catch (e) {
+      console.error(`voice/say: the history write failed (try ${i + 1} of ${INDEX_TRIES}) for line ${id}: ${e instanceof Error ? e.message.slice(0, 200) : String(e).slice(0, 200)}`);
+      if (i + 1 < INDEX_TRIES) await new Promise((ok) => setTimeout(ok, 200 * (i + 1)));
+    }
+  }
 
   const auto = r.engine.auto;
   const engineReason = auto
     ? autoReasonText(auto).replace("{voice}", picked.voice.voice_name).replace("{accent}", auto.accent ?? "")
     : undefined;
-  const warning = r.effectsFailed ? EFFECTS_FAILED_MESSAGE : r.notice?.text;
+  const warning = !indexed ? VOICE_INDEX_LOST : r.effectsFailed ? EFFECTS_FAILED_MESSAGE : r.notice?.text;
   return {
     id,
     url: voiceFileUrl(id),

@@ -294,7 +294,7 @@ section("G the wiring");
     (h.match(/return startRun\(d, user, admin, \{ body, ref: workflow\.slug, find: async \(\) => found, meta \}\);/g) ?? []).length,
   ], [true, true, 1]);
   check("G the save: a conditional claim (done, not saved, no live lease), Save to Library's own code, saved_at only while the lease is ours; OC1: the claim and its release write the patched stamp", [
-    /const studio = cleanStampPatchOf\(params, run\.outputs\);\s*const base: Obj = studio \? \{ \.\.\.params, studio \} : params;/.test(sv) && /\.update\(\{ params: \{ \.\.\.base, autoClean: claimed \} \}\)/.test(sv) && /\.update\(\{ params: \{ \.\.\.base, autoClean: \{ \.\.\.claimed, lease_until: null, \.\.\.patch \} \} \}\)/.test(sv),
+    /const studio = cleanStampPatchOf\(params, run\.outputs\);\s*const base: Obj = studio \? \{ \.\.\.params, studio \} : params;/.test(sv) && /\.update\(\{ params: \{ \.\.\.base, autoClean: claimed \} \}\)/.test(sv) && /\.update\(\{ params: \{ \.\.\.base, autoClean \} \}\)\.eq\("id", runId\)\.eq\("params->autoClean->>lease_until", lease\)/.test(sv) && /underLease\(\{ \.\.\.claimed, lease_until: null, \.\.\.patch \}, "the save's record"\)/.test(sv), // OP5b REPIN: the release goes through underLease
     /\.eq\("status", "done"\)\s*\.is\("params->autoClean->>saved_at", null\)\s*\.or\(`params->autoClean->>lease_until\.is\.null,params->autoClean->>lease_until\.lt\./.test(sv),
     /saveOutputsToLibrary\(admin, account, \{ urls, characterId: t\.character, path: t\.path \}\)/.test(sv),
     /\.eq\("params->autoClean->>lease_until", lease\)/.test(sv),
@@ -541,6 +541,94 @@ section("J OC1 Clean outfit runs");
 }
 
 // ── H ──
+
+// ── K ── OP5b (2026-12-07): the claim is the database's; Retry by reference; the save counts its try first
+section("K OP5b the claim, Retry by reference, the save's try");
+{
+  const B = "bbbbbbbb-0000-4000-8000-00000000000b";
+  check("K 1 the body: batch_id and retry_of read (lowercased), a bad one refused; retry_of alone is a whole request; never a dry run", [
+    CB.readCleanBatchBody({ item_ids: [id(1)], batch_id: B.toUpperCase() }),
+    CB.readCleanBatchBody({ retry_of: id(7), batch_id: B }),
+    ...[{ item_ids: [id(1)], batch_id: "x" }, { retry_of: "nope" }, { retry_of: id(7), dry_run: true }].map((b) => { const r = CB.readCleanBatchBody(b); return "error" in r ? r.status : "ok"; }),
+  ], [
+    { ok: { itemIds: [id(1)], model: null, templateId: null, destination: null, settings: null, dryRun: false, batchId: B } },
+    { ok: { itemIds: [], model: null, templateId: null, destination: null, settings: null, dryRun: false, batchId: B, retryOf: id(7) } },
+    400, 400, 400,
+  ]);
+  // a fake run store: the partial unique index as Postgres enforces it (one LIVE run per photo) + the primary key; a
+  // refused insert writes NOTHING (the parent and its children are one statement)
+  const store = () => {
+    const live = new Set<string>([id(3)]);
+    const ids = new Set<string>();
+    const launches: string[][] = [];
+    const launch = async (picks: readonly { id: string }[], batchId: string | null) => {
+      launches.push(picks.map((p) => p.id));
+      if ((batchId && ids.has(batchId)) || picks.some((p) => live.has(p.id))) return { status: 409, body: { error: "that run exists already" } };
+      const bid = batchId ?? `auto-${launches.length}`;
+      ids.add(bid);
+      for (const p of picks) live.add(p.id);
+      return { status: 200, body: { id: bid } };
+    };
+    return { live, ids, launches, launch };
+  };
+  const picks = [id(1), id(2), id(3)].map((x) => ({ id: x }));
+  // two tabs: this press read the photos before the other inserted id(3) — the insert is refused, re-planned once
+  const s1 = store();
+  const r1 = await CB.launchWithClaim({ picks, skipped: [], batchId: B, launch: (p) => s1.launch(p, B), busyNow: async () => new Set(s1.live), batchExists: async (x) => s1.ids.has(x) });
+  check("K 2 23505 on a photo another launch took → re-planned without it, launched once more: 200, the taken one skipped « running », its live run untouched", [r1.answer.status, r1.picks.map((p) => p.id), r1.skipped, s1.launches], [200, [id(1), id(2)], [{ id: id(3), reason: "running" }], [[id(1), id(2), id(3)], [id(1), id(2)]]]);
+  const r2 = await CB.launchWithClaim({ picks, skipped: [], batchId: B, launch: (p) => s1.launch(p, B), busyNow: async () => new Set(s1.live), batchExists: async (x) => s1.ids.has(x) });
+  check("K 3 the same press arriving twice (its batch id exists) → 409 « already started » with the batch id, nothing launched again", [r2.answer.status, r2.answer.body, s1.launches.length], [409, { error: CB.CLEAN_WORDS.started, code: "clean_started", batch_id: B }, 3]);
+  const s3 = store();
+  s3.live.add(id(1));
+  s3.live.add(id(2));
+  const r3 = await CB.launchWithClaim({ picks, skipped: [{ id: id(9), reason: "not_found" }], batchId: null, launch: (p) => s3.launch(p, null), busyNow: async () => new Set(s3.live), batchExists: async () => false });
+  check("K 4 every photo taken meanwhile → 409 « already being cleaned » in words, one insert tried (never a 500, never a loop)", [r3.answer.status, r3.answer.body.code, r3.answer.body.error, r3.skipped.map((x) => x.reason), s3.launches.length], [409, "clean_taken", CB.CLEAN_WORDS.taken, ["not_found", "running", "running", "running"], 1]);
+  let n = 0;
+  const r4 = await CB.launchWithClaim({ picks, skipped: [], batchId: null, launch: async () => (++n, { status: 409, body: {} }), busyNow: async () => new Set([id(3)]), batchExists: async () => false });
+  const r5 = await CB.launchWithClaim({ picks, skipped: [], batchId: null, launch: async () => (++n, { status: 409, body: {} }), busyNow: async () => new Set(), batchExists: async () => false });
+  check("K 5 a second refusal → 409, two tries at most; a 409 with nothing busy (not the claim) → 409 at once, one try", [r4.answer.status, r5.answer.status, n], [409, 409, 3]);
+  const ok = await CB.launchWithClaim({ picks, skipped: [], batchId: null, launch: async () => ({ status: 428, body: { error: "key" } }), busyNow: async () => { throw new Error("not read"); }, batchExists: async () => { throw new Error("not read"); } });
+  check("K 6 any other answer (428, 402, 200) is passed through as it is, nothing read again", [ok.answer.status, ok.answer.body], [428, { error: "key" }]);
+  const ac = (more: object = {}) => ({ item_id: id(4), destination: { character_id: HER, clean_path: "clean/gym girl" }, ...more });
+  const now = Date.parse("2026-12-07T12:00:00Z");
+  check("K 7 Retry by reference: a failed run → its own photo and destination; a run still going or saved → 409; not a clean child → 404", [
+    CB.retryPlanOf({ status: "failed", parent_run_id: B, autoClean: ac() }, now),
+    CB.retryPlanOf({ status: "cancelled", parent_run_id: B, autoClean: ac() }, now),
+    CB.retryPlanOf({ status: "done", parent_run_id: B, autoClean: ac({ tries: CB.CLEAN_SAVE_TRIES, save_error: "x" }) }, now),
+    CB.retryPlanOf({ status: "running", parent_run_id: B, autoClean: ac() }, now),
+    CB.retryPlanOf({ status: "done", parent_run_id: B, autoClean: ac({ saved_at: "2026-12-07T11:59:00Z" }) }, now),
+    CB.retryPlanOf({ status: "failed", parent_run_id: null, autoClean: ac() }, now),
+    CB.retryPlanOf(null, now),
+  ], [
+    { ok: { itemId: id(4), destination: { character_id: HER, clean_path: "clean/gym girl" } } },
+    { ok: { itemId: id(4), destination: { character_id: HER, clean_path: "clean/gym girl" } } },
+    { ok: { itemId: id(4), destination: { character_id: HER, clean_path: "clean/gym girl" } } },
+    { status: 409, error: CB.CLEAN_WORDS.notFailed },
+    { status: 409, error: CB.CLEAN_WORDS.notFailed },
+    { status: 404, error: CB.CLEAN_WORDS.retryGone },
+    { status: 404, error: CB.CLEAN_WORDS.retryGone },
+  ]);
+  const sv = src("src/lib/wardrobeCleanBatchServer.ts");
+  const sql = src("supabase/2026-12-07-op5b-clean-claim.sql");
+  check("K 8 the wiring: the press goes through launchWithClaim (not on a dry run) with the browser's batch id as the run id; Retry by reference reads the run on the account; every photo busy → 409", [
+    /: await launchWithClaim\(\{/.test(sv) && /req\.dryRun\s*\? \{ answer: await launch\(picks\), picks, skipped \}/.test(sv),
+    /\.\.\.\(req\.batchId && !req\.dryRun \? \{ id: req\.batchId \} : \{\}\)/.test(sv),
+    /retryPlanOf\(await readCleanRun\(admin, user\.id, req\.retryOf\), Date\.now\(\)\)/.test(sv) && /\.eq\("user_id", accountId\)\s*\.eq\("id", id\)/.test(sv),
+    /skipped\.every\(\(x\) => x\.reason === "running"\)\) return \{ status: 409/.test(sv),
+  ], [true, true, true, true]);
+  check("K 9 WS-6 the claim is the save's first write and counts the try; an unreadable stamp uses its tries up; the catch-up orders by tries, then finished_at · WS-8 the filed copies are warmed, awaited", [
+    sv.indexOf("const { data: won, error: cErr }") < sv.indexOf("await linksOf(admin, accountId, [ac.item_id])"),
+    /tries: CLEAN_SAVE_TRIES, save_error: "not a Clean outfits stamp"/.test(sv),
+    /\.order\("params->autoClean->tries", \{ ascending: true, nullsFirst: true \}\)\s*\.order\("finished_at", \{ ascending: true \}\)/.test(sv),
+    /await warmDisplayVariants\(filed\)/.test(sv) && !/void warmDisplayVariants\(urls\)/.test(sv),
+  ], [true, true, true, true]);
+  check("K 10 the SQL: one LIVE clean run per (account, photo) — the live statuses are the non-terminal RUN_STATUSES; built concurrently, idempotent, with its check", [
+    /create unique index concurrently if not exists workflow_runs_clean_item_live_uq/i.test(sql),
+    /\(user_id, \(\(params -> 'autoClean' ->> 'item_id'\)\)\)/.test(sql),
+    /where \(params -> 'autoClean'\) is not null and status in \('queued', 'running', 'paused'\)/i.test(sql),
+    /indisvalid/.test(sql) && /lock_timeout/.test(sql) && /FOR DANIEL TO REVIEW AND RUN/.test(sql),
+  ], [true, true, true, true]);
+}
 
 section("H real data, read-only");
 const envFile = join(ROOT, ".env.local");
