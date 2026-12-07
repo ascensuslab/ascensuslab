@@ -1,7 +1,8 @@
 // NE1 (2026-12-05) — Lightweight Trigger.dev dispatch & status lookup for Content Tracker Native Export (SERVER-ONLY).
 // Worker media processing lives separately in nativeWorker.ts so Next.js API routes stay thin and warning-free.
 
-import { triggerTask, workerReady } from "@/lib/workflows/worker";
+import { createHash } from "node:crypto";
+import { workerReady } from "@/lib/workflows/worker";
 import type { CtKind, CtStatusItemResult } from "@/lib/ctExport/model";
 import type { NativeExportSettings } from "@/lib/nativeExport/profiles";
 import type { CtFailureReport, CtReportOutcome } from "@/lib/ctExport/report";
@@ -18,7 +19,13 @@ export type CtNativeExportPayload = {
   settings: NativeExportSettings;
 };
 
-export type EnqueueNativeExportFn = (payload: CtNativeExportPayload) => Promise<{ ok: true; runId: string } | { ok: false; error: string }>;
+/** OP5b: `replace` (CT10's re-export of a done card) is part of the send's idempotency key, never of the payload; `reused`
+ *  = the key named a run already queued, running or done (no new run was made) */
+export type EnqueueNativeExportFn = (
+  payload: CtNativeExportPayload,
+  /** `crmAnswered` false = the send's CRM pre-check got no answer (the CRM may hold the file: never encode it again) */
+  opts?: { replace?: boolean; crmAnswered?: boolean },
+) => Promise<{ ok: true; runId: string; reused?: boolean } | { ok: false; error: string }>;
 export type PendingNativeStatusFn = (accountId: string, labIds: readonly string[]) => Promise<Map<string, CtStatusItemResult>>;
 
 const accountTagOf = (accountId: string): string => `ct_ne_${accountId.toLowerCase()}`;
@@ -46,33 +53,121 @@ export function nativeExportThreadsOf(cpu: number | null | undefined): number {
   return 2;
 }
 
-/** Enqueue one Native Export → Content Tracker job on Trigger.dev. Never throws. */
-export const enqueueCtNativeExport: EnqueueNativeExportFn = async (payload) => {
-  if (!workerReady()) {
-    return { ok: false, error: "worker_not_configured" };
-  }
-  try {
-    const model = "model" in payload.modelChoice ? payload.modelChoice.model : payload.modelChoice.names[0];
-    const h = await triggerTask(CT_NATIVE_EXPORT_TASK_ID, payload, {
-      concurrencyKey: payload.accountId,
-      machine: nativeExportMachineOf(payload.kind, payload.settings),
-      tags: [accountTagOf(payload.accountId), labTagOf(payload.labId)],
-      metadata: {
-        labId: payload.labId,
-        ...(model ? { model } : {}),
-        country: payload.settings.country,
-        // NE3: what the failure sweep's report says (sweepCtNativeFailures)
-        kind: payload.kind,
-        ...(payload.by ? { by: payload.by } : {}),
-      },
-    });
-    return { ok: true, runId: h.id };
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    console.error(`ct-native-export: enqueue failed for ${payload.labId}: ${msg}`);
-    return { ok: false, error: msg };
-  }
+// ── OP5b (2026-12-07, audit NE-1 / CT-3) · a send is idempotent ─────────────────────────────────────────────────────
+// The CRM learns about a file only when the worker finishes it, so a second POST meanwhile (another tab, a teammate, the
+// toast's Retry) used to encode and import the same file again. Every trigger now carries an idempotency key made of the
+// labId, a stable hash of the settings that change the file and the replace flag, with a TTL that covers the worst queue
+// (2 h: 4 slots, 50 files of up to ≈ 3 min, 3 attempts). A second send of the same file + settings gets the SAME run back
+// (`isCached` on the handle) and is answered `queued`, never an error.
+// Trigger.dev v4 (docs/idempotency.mdx): "When a run with an idempotency key fails, the key is automatically cleared …
+// However, successful and canceled runs keep their idempotency key" · "When triggering from backend code … All scopes
+// effectively behave as global" · keys are isolated per task and environment. So a FAILED run frees its key by itself;
+// for a hit whose run ended in any other unsuccessful state (CANCELED, and CRASHED / SYSTEM_FAILURE / TIMED_OUT /
+// EXPIRED, whose clearing the docs do not promise) the key is reset and the send triggers once more — a Retry after a
+// failure always makes a new run. A run queued or running is reused. A COMPLETED one (the file was imported) is reused
+// only when it finished under a minute ago (the CRM pre-check read just before the import landed) or when the pre-check
+// got no answer; otherwise the CRM, asked just before, holds no live copy (its processing failed, or the card was
+// removed): the key is reset and the file sent again — a guard never says « queued » when nothing is on its way.
+
+export const CT_NATIVE_IDEMPOTENCY_TTL = "2h";
+
+/** the settings that change the exported file, in a fixed order (an older payload's missing field reads as its default) */
+function fileSettingsOf(s: NativeExportSettings): (string | boolean | null)[] {
+  return [s.country, s.city ?? null, s.device, s.platform, s.advanced === true, s.selfOverlay !== false, s.removeAudio === true];
+}
+
+/** the idempotency key's material for one send: the file, what changes its bytes, and the replace flag */
+export function nativeExportKeyOf(payload: Pick<CtNativeExportPayload, "labId" | "settings">, replace?: boolean): string {
+  const h = createHash("sha256").update(JSON.stringify(fileSettingsOf(payload.settings))).digest("hex").slice(0, 24);
+  return `ct-ne:${payload.labId.toLowerCase()}:${h}:${replace === true ? "replace" : "send"}`;
+}
+
+/** a reused run that must not stand for this send: it ended, and not with the file made */
+const ENDED_UNSUCCESSFUL = new Set(["FAILED", "CRASHED", "SYSTEM_FAILURE", "TIMED_OUT", "EXPIRED", "CANCELED", "INTERRUPTED"]);
+/** a COMPLETED run this fresh still stands for the send (the CRM pre-check may have read just before its import) */
+export const CT_NATIVE_FRESH_DONE_MS = 60_000;
+
+/** a hit on an existing run (isCached): reuse it, or free the key and run again. Pure. */
+export function nativeHitOf(hit: { status: string; finishedAt?: number | null }, o: { crmAnswered?: boolean; now: number }): "reuse" | "again" {
+  if (ENDED_UNSUCCESSFUL.has(hit.status)) return "again";
+  if (hit.status !== "COMPLETED") return "reuse"; // queued, running — or unreadable ("")
+  if (o.crmAnswered === false) return "reuse";
+  const fin = hit.finishedAt;
+  return typeof fin === "number" && Number.isFinite(fin) && o.now - fin < CT_NATIVE_FRESH_DONE_MS ? "reuse" : "again";
+}
+
+export type NativeEnqueueDeps = {
+  ready: () => boolean;
+  /** tasks.trigger with a global idempotency key made from `key` → the handle (isCached = an existing run) */
+  trigger: (taskId: string, payload: CtNativeExportPayload, options: Record<string, unknown> & { key: string }) => Promise<{ id: string; isCached?: boolean }>;
+  /** the run's status and when it finished (runs.retrieve) */
+  status: (runId: string) => Promise<{ status: string; finishedAt?: number | null }>;
+  now?: () => number;
+  /** clears the key on the task (idempotencyKeys.reset, global scope) */
+  reset: (taskId: string, key: string) => Promise<void>;
 };
+
+const realEnqueueDeps: NativeEnqueueDeps = {
+  ready: workerReady,
+  trigger: async (taskId, payload, { key, ...options }) => {
+    const { tasks, idempotencyKeys } = await import("@trigger.dev/sdk");
+    const idempotencyKey = await idempotencyKeys.create(key, { scope: "global" });
+    const h = await tasks.trigger(taskId, payload as never, { ...options, idempotencyKey } as never);
+    return { id: h.id, isCached: (h as { isCached?: boolean }).isCached === true };
+  },
+  status: async (runId) => {
+    const { runs } = await import("@trigger.dev/sdk");
+    const r = await runs.retrieve(runId);
+    const fin = (r as { finishedAt?: Date | string | null }).finishedAt;
+    return { status: String(r.status ?? ""), finishedAt: fin ? new Date(fin).getTime() : null };
+  },
+  reset: async (taskId, key) => {
+    const { idempotencyKeys } = await import("@trigger.dev/sdk");
+    await idempotencyKeys.reset(taskId, key, { scope: "global" });
+  },
+};
+
+/** Enqueue one Native Export → Content Tracker job on Trigger.dev, once per file + settings (see above). Never throws. */
+export function makeEnqueueCtNativeExport(deps: NativeEnqueueDeps = realEnqueueDeps): EnqueueNativeExportFn {
+  return async (payload, opts) => {
+    if (!deps.ready()) {
+      return { ok: false, error: "worker_not_configured" };
+    }
+    try {
+      const model = "model" in payload.modelChoice ? payload.modelChoice.model : payload.modelChoice.names[0];
+      const key = nativeExportKeyOf(payload, opts?.replace);
+      const options = {
+        key,
+        idempotencyKeyTTL: CT_NATIVE_IDEMPOTENCY_TTL,
+        concurrencyKey: payload.accountId,
+        machine: nativeExportMachineOf(payload.kind, payload.settings),
+        tags: [accountTagOf(payload.accountId), labTagOf(payload.labId)],
+        metadata: {
+          labId: payload.labId,
+          ...(model ? { model } : {}),
+          country: payload.settings.country,
+          // NE3: what the failure sweep's report says (sweepCtNativeFailures)
+          kind: payload.kind,
+          ...(payload.by ? { by: payload.by } : {}),
+        },
+      };
+      const h = await deps.trigger(CT_NATIVE_EXPORT_TASK_ID, payload, options);
+      if (!h.isCached) return { ok: true, runId: h.id };
+      // a hit: reuse it, or free the key and make one new run — at most once (nativeHitOf)
+      const st = await deps.status(h.id).catch(() => ({ status: "" }));
+      if (nativeHitOf(st, { crmAnswered: opts?.crmAnswered, now: (deps.now ?? Date.now)() }) === "reuse") return { ok: true, runId: h.id, reused: true };
+      await deps.reset(CT_NATIVE_EXPORT_TASK_ID, key);
+      const again = await deps.trigger(CT_NATIVE_EXPORT_TASK_ID, payload, options);
+      return again.isCached ? { ok: true, runId: again.id, reused: true } : { ok: true, runId: again.id };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error(`ct-native-export: enqueue failed for ${payload.labId}: ${msg}`);
+      return { ok: false, error: msg };
+    }
+  };
+}
+
+export const enqueueCtNativeExport: EnqueueNativeExportFn = makeEnqueueCtNativeExport();
 
 const QUEUED_RUN_STATUSES = new Set(["PENDING_VERSION", "QUEUED", "DELAYED", "WAITING", "DEQUEUED"]);
 const RUNNING_RUN_STATUSES = new Set(["EXECUTING", "REATTEMPTING"]);
