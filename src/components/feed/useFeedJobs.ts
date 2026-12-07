@@ -56,7 +56,12 @@ export function useFeedJobs(
   useEffect(() => {
     jobsRef.current = jobs;
   }, [jobs]);
+  // the mount's reads count as the last (OP2, PF-11): an open run whose row is not here yet waits FALLBACK_MS for the
+  // hydrate and Realtime before the newest 100 are read again — on open the runs list often answers before the rows
   const lastRefresh = useRef(0);
+  useEffect(() => {
+    lastRefresh.current = Date.now();
+  }, []);
   const refreshSoon = useCallback(() => {
     const now = Date.now();
     if (now - lastRefresh.current < FALLBACK_MS) return;

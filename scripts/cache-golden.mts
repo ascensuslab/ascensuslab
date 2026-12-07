@@ -49,6 +49,7 @@ import {
 import { USER_KEY, peekUser, subscribeUser } from "@/lib/useUser";
 import { ACTIVE_READ_MAX, FALLBACK_MS, RECONCILE_MS, activeRowIds, isFeedRun, mergeRows, reconcileDue, rowToJob, type GenRow, type Job } from "@/lib/jobs";
 import { readFileSync } from "node:fs";
+import { createReadMark, nextReadMark, sweepMoved } from "@/components/feed/feedReads";
 import {
   FEED_BACKFILL,
   SNAPSHOT_MAX_AGE_MS,
@@ -567,9 +568,36 @@ const dbCards = mergeRows([], ROWS);
     /const ids = activeRowIds\(jobsRef\.current\);[\s\S]*const \{ data \} = await readRows\(ids\);/.test(tick), /!feedShowsRow\(r\)/.test(tick), /setJobs\(\(prev\) => mergeRows\(prev, kept\)\)/.test(tick),
     /reread|HYDRATE_LIMIT|\.limit\(/.test(tick), /\}, FALLBACK_MS\);/.test(tick),
   ], [true, true, true, true, true, false, true]);
-  check("(5) the focus read: the newest rows (reread), ≤ once per FALLBACK_MS, the mount counting as the last", /lastFocusRead\.current = Date\.now\(\);\s*const onFocus = \(\) => \{\s*const now = Date\.now\(\);\s*if \(now - lastFocusRead\.current < FALLBACK_MS\) return;\s*lastFocusRead\.current = now;\s*void reread\(\)/.test(hook), true);
+  // OP2 (2026-12-07, PF-11): the focus reads only the rows newer than the server read mark (reread({ newer: true }))
+  check("(5) the focus read: the rows newer than the server read mark (reread), ≤ once per FALLBACK_MS, the mount counting as the last", /lastFocusRead\.current = Date\.now\(\);\s*const onFocus = \(\) => \{\s*const now = Date\.now\(\);\s*if \(now - lastFocusRead\.current < FALLBACK_MS\) return;\s*lastFocusRead\.current = now;\s*void reread\(\{ newer: true \}\)/.test(hook), true);
   check("(5) the snapshot is written on a change of `jobs` (no counter): a no-op read writes nothing", /pendingWrite\.current = \{ uid: liveAs, jobs \};[\s\S]{0,200}\}, \[jobs, liveAs, flushSnapshot\]\);/.test(hook), true);
   check("(5) the swap poll and the self-heal untouched (their cadences)", [/setInterval\(tick, SWAP_POLL_MS\)/.test(hook), /\}, SWAP_HEAL_TICK_MS\);/.test(hook)], [true, true]);
+}
+
+// OP2 (2026-12-07, audit PF-11): the Feed's mount reads the newest 100 once, again only when its sweep moved something;
+// the focus reads only rows newer than the server read mark (never a row heard through Realtime)
+{
+  check("(6) sweepMoved: a row settled or a run woken / ended; nothing moved, an error, a strange shape = false",
+    [sweepMoved({ generations: { checked: 3, completed: 1, failed: 0 } }), sweepMoved({ generations: { completed: 0, failed: 2 } }),
+     sweepMoved({ generations: { completed: 0, failed: 0 }, workflows: { runs: 2, woken: 1, ended: 0 } }), sweepMoved({ generations: { completed: 0, failed: 0 }, workflows: { runs: 1, woken: 0, ended: 1 } }),
+     sweepMoved({ generations: { checked: 5, completed: 0, failed: 0, skipped: 1 }, workflows: { runs: 3, woken: 0, ended: 0 } }), sweepMoved(null), sweepMoved({ error: "x" }),
+     sweepMoved({ generations: { completed: "1" } })],
+    [true, true, true, true, false, false, false, false]);
+  const A = "2026-12-07T10:00:00.123456+00:00", B = "2026-12-07T12:00:00.5+00:00", C = "2026-12-07T13:00:00+00:00";
+  check("(6) nextReadMark: a complete read moves the mark to its newest row; a full newer-only page (incomplete) leaves it; none read = null",
+    [nextReadMark(null, [{ created_at: A }, { created_at: B }], true), nextReadMark(A, [{ created_at: C }], false), nextReadMark(B, [], true), nextReadMark(C, [{ created_at: A }], true), nextReadMark(null, [], true)],
+    [B, A, B, C, null]);
+  const rm = createReadMark(); rm.note([{ created_at: A }], true); const m1 = rm.since(); rm.note([{ created_at: C }], false); const m2 = rm.since(); rm.note([{ created_at: C }], true);
+  check("(6) createReadMark keeps one mark: complete reads move it, incomplete ones do not", [m1, m2, rm.since()], [A, A, C]);
+  const hookSrc = readFileSync("src/components/feed/useJobsFeed.ts", "utf8");
+  check("(6) the mount's second select runs only when the sweep moved something", /const answer: unknown = await swept;\s*if \(cancelled\(\)\) return;[\s\S]{0,700}if \(sweepMoved\(answer\)\) await hydrate\(\);/.test(hookSrc), true);
+  check("(6) the mark: the mount's select moves it; a reread moves it only when complete; nothing else writes it (never Realtime)",
+    [/readMark\.note\(rows as GenRow\[\], true\);/.test(hookSrc),
+     /readMark\.note\(rows as GenRow\[\], !since \|\| rows\.length < HYDRATE_LIMIT\);/.test(hookSrc),
+     (hookSrc.match(/readMark\.note\(/g) ?? []).length],
+    [true, true, 2]);
+  check("(6) the focus read starts at the mark; a newer-only read never moves the older cursors",
+    [/const since = newer \? readMark\.since\(\) : null;/.test(hookSrc), /if \(!since\) noteRows\(olderKey\(\), rows as GenRow\[\]\);/.test(hookSrc)], [true, true]);
 }
 
 const total = pass + fail;

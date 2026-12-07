@@ -40,7 +40,8 @@
 //   on top (new) or at the bottom (the next older page), never in between.
 // - Cadence: while a card is active the fallback poll ticks every FALLBACK_MS (12 s) and reads ONLY the active rows by id
 //   (jobs.ts activeRowIds: ≤ 40), one tick at a time. POST /api/reconcile rides the tick only every RECONCILE_MS (60 s in
-//   production). The newest-100 select runs on mount and as `reread` (refresh, window focus ≤ once per FALLBACK_MS) —
+//   production). The newest-100 select runs on mount (twice only when the mount's sweep settled a row — OP2) and as
+//   `reread` on refresh; the window's focus (≤ once per FALLBACK_MS) reads only rows newer than the server read mark —
 //   never on the tick. mergeRows answers the very same array when a read brought nothing new, so a no-op tick
 //   re-renders nothing and the snapshot writes nothing.
 
@@ -71,6 +72,7 @@ import {
 } from "@/components/feed/jobsView";
 import { FEED_HIDDEN_IN, feedShowsRow, isMissingColumn } from "@/lib/saved/trashModel";
 import { characterRowsFilter } from "@/lib/characterRows";
+import { createReadMark, sweepMoved } from "@/components/feed/feedReads";
 import { noteOldest, olderCursor, olderKey, olderThanFilter, type OlderCursor, type OlderKind, type OlderState, type OlderTarget } from "@/components/feed/olderRows";
 
 const creditsChanged = () => window.dispatchEvent(new Event("credits-changed"));
@@ -302,6 +304,8 @@ export function useJobsFeed(trashReady = false) {
 
   // Latest jobs, readable from the polling interval without stale closures.
   const jobsRef = useRef<Job[]>([]);
+  // the server read mark (feedReads.nextReadMark): every server read moves it, Realtime never does — the focus reads from it
+  const [readMark] = useState(createReadMark);
   useEffect(() => {
     jobsRef.current = jobs;
   }, [jobs]);
@@ -357,18 +361,22 @@ export function useJobsFeed(trashReady = false) {
         );
         if (!cancelled() && rows) {
           noteRows(olderKey(), rows as GenRow[]);
+          readMark.note(rows as GenRow[], true);
           setJobs((prev) => mergeRows(prev, rows as GenRow[]));
         }
       };
       // The sweep starts now but nothing waits on it for the first render.
-      const swept = fetch("/api/reconcile", { method: "POST" }).catch(() => {});
+      const swept = fetch("/api/reconcile", { method: "POST" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
       await hydrate();
-      await swept;
+      const answer: unknown = await swept;
       if (cancelled()) return;
-      // Always re-select, even when the sweep reports nothing changed: this read runs after the sweep, by which time the
-      // Realtime channel has usually joined, so a webhook write landing before the join still shows. It runs after the first
-      // select resolved, so an older snapshot never lands last.
-      await hydrate();
+      // OP2 (PF-11): the same select again only when the sweep moved something (a row settled, a run woken or ended).
+      // Otherwise nothing it could bring is new: a row still in flight is read by id on the active poll below (every
+      // FALLBACK_MS), and a webhook write that beat the channel's join was to such a row. It runs after the first select
+      // resolved, so an older snapshot never lands last.
+      if (sweepMoved(answer)) await hydrate();
     }),
   );
 
@@ -390,21 +398,24 @@ export function useJobsFeed(trashReady = false) {
   }, [jobs, liveAs, flushSnapshot]);
   useEffect(() => flushSnapshot, [flushSnapshot]);
 
-  // The newest rows, read again and merged (refresh; the window's focus).
-  const reread = useCallback(async () => {
+  // The newest rows, read again and merged (refresh; the window's focus). `newer` (the focus, OP2 PF-11): only the rows
+  // created after the server read mark (feedReads.nextReadMark: the newest created_at every server read so far covered
+  // in full — never a row heard through Realtime, whose socket can drop while the tab is hidden) — what this tab missed.
+  // The rows already shown need no re-read there: a final row does not change, and one in flight is read by id on the
+  // active poll. No mark yet (no read has answered): the newest 100.
+  const reread = useCallback(async ({ newer = false }: { newer?: boolean } = {}) => {
     const supabase = createClient();
-    const { data: rows } = await feedRead(
-      (trash) =>
-        feedFilter(supabase.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash)
-          .order("created_at", { ascending: false })
-          .limit(HYDRATE_LIMIT),
-      trashReady,
-    );
-    if (rows) {
-      noteRows(olderKey(), rows as GenRow[]);
-      setJobs((prev) => mergeRows(prev, rows as GenRow[]));
-    }
-  }, [trashReady, noteRows]);
+    const since = newer ? readMark.since() : null;
+    const { data: rows } = await feedRead((trash) => {
+      const q = feedFilter(supabase.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash);
+      return (since ? q.gt("created_at", since) : q).order("created_at", { ascending: false }).limit(HYDRATE_LIMIT);
+    }, trashReady);
+    if (!rows) return;
+    // a newer-only read says nothing about where the Feed's oldest row is: it never moves the older cursors
+    if (!since) noteRows(olderKey(), rows as GenRow[]);
+    readMark.note(rows as GenRow[], !since || rows.length < HYDRATE_LIMIT);
+    if (rows.length) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
+  }, [trashReady, noteRows, readMark]);
 
   // the next older page of a kind and / or a character (see the header); false only when the read failed
   const inFlight = useRef<Set<string>>(new Set());
@@ -503,7 +514,7 @@ export function useJobsFeed(trashReady = false) {
       const now = Date.now();
       if (now - lastFocusRead.current < FALLBACK_MS) return;
       lastFocusRead.current = now;
-      void reread().catch(() => {});
+      void reread({ newer: true }).catch(() => {});
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
