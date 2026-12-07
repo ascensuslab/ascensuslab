@@ -527,10 +527,24 @@ check("inventory: <video> only in the players / stages (the allowlist)", sortObj
 check("inventory: preload only in the probe / hover and the players", sortObj(preloadSeen), sortObj(ALLOWED_PRELOAD));
 // VT2 (2026-10-25 — Daniel's change B: ONE volume for the whole app): every file that plays a <video> with sound follows
 // src/lib/ui/volume.ts (followVolume / volumeRef / applyVolume); no fixed volume and no own per-page sound pref is left
-const volUsers = Object.keys(ALLOWED_VIDEO).filter((f) => /from "@\/lib\/ui\/volume"/.test(readFileSync(join(root, f), "utf8")) && /followVolume|volumeRef|applyVolume/.test(stripComments(readFileSync(join(root, f), "utf8"))));
+// OP2 (2026-12-07): the Lightbox's stage players follow it through stageVideo (lightbox/stageVideo.ts: followVolume + the
+// download released on unmount)
+const followsVolume = (src: string) =>
+  (/from "@\/lib\/ui\/volume"/.test(src) && /followVolume|volumeRef|applyVolume/.test(stripComments(src))) ||
+  (/from "@\/components\/lightbox\/stageVideo"/.test(src) && /stageVideo\(/.test(stripComments(src)));
+const volUsers = Object.keys(ALLOWED_VIDEO).filter((f) => followsVolume(readFileSync(join(root, f), "utf8")));
 check("VT2 inventory: every player follows the app's one volume (the allowlist, all of it)", volUsers.sort(), Object.keys(ALLOWED_VIDEO).sort());
 const fixed = walk(join(root, "src/components")).filter((p) => /\.volume\s*=\s*[0-9.]|SOUND_VOLUME|rs\.trending\.sound/.test(stripComments(readFileSync(p, "utf8")))).map((p) => relative(root, p));
 check("VT2 inventory: no fixed volume, no SOUND_VOLUME, no rs.trending.sound pref in a component", fixed, []);
 
+{
+  const sv = readFileSync(join(root, "src/components/lightbox/stageVideo.ts"), "utf8");
+  check("OP2 stageVideo: follows the volume and releases the download once the element left the page (pause, src off, load)",
+    [/const off = followVolume\(v\);/.test(sv), /if \(!v\.isConnected\) releaseVideo\(v\);/.test(sv), /v\.pause\(\);\s*v\.removeAttribute\("src"\);\s*v\.load\(\);/.test(sv)],
+    [true, true, true]);
+  const lbFiles = ["Lightbox.tsx", "PhoneLightbox.tsx", "ComparePair.tsx", "CompareGrid.tsx"].map((f) => stripComments(readFileSync(join(root, "src/components/lightbox", f), "utf8")));
+  check("OP2 every Lightbox video lets go of its file on unmount (stage, phone stage, the pair's two, the grid's tiles)",
+    lbFiles.map((src) => (src.match(/stageVideo\(v\)|releaseWhenGone\(v\)/g) ?? []).length), [1, 1, 2, 1]);
+}
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

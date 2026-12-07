@@ -26,7 +26,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { audibleOf, clampLevel, followVolume, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
+import { audibleOf, clampLevel, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
+import { releaseWhenGone, stageVideo } from "@/components/lightbox/stageVideo";
 import { LB_COPY, clockOf, compareLayoutOf, followOf, linkWordOf, shortNameOf, togetherStartOf, type LbItem, type LbSource } from "@/components/lightbox/lightboxModel";
 
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
@@ -139,7 +140,12 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
   // its own speaker (it starts muted) or while the app is
   const setOutRef = useCallback((v: HTMLVideoElement | null) => {
     outRef.current = v;
-    if (v) return followVolume(v);
+    if (v) return stageVideo(v); // volume while mounted, the download released on unmount
+  }, []);
+  // the original: its own volume rule (below); its download released on unmount like the output's
+  const setSrcRef = useCallback((v: HTMLVideoElement | null) => {
+    srcRef.current = v;
+    if (v) return () => releaseWhenGone(v);
   }, []);
   const vol = useAppVolume();
   const [orgOwnMuted, setOrgOwnMuted] = useState(true);
@@ -306,7 +312,7 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
       {item.video ? (
         <>
           <video
-            ref={srcRef}
+            ref={setSrcRef}
             className="lb-ovid"
             src={url}
             poster={posterUrlOf(url) ?? undefined}

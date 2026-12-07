@@ -13,6 +13,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { CMP_COPY, CMP_GAP, CMP_MAX_COLS, boxArOf, clampCols, fitColsOf, tileHeightOf } from "@/components/lightbox/compareModel";
 import { posterUrlOf } from "@/lib/poster";
+import { releaseWhenGone } from "@/components/lightbox/stageVideo";
 import { displayUrl, thumbFallback, thumbUrl } from "@/lib/thumb";
 
 /** the media's box inside a cell: its own shape, as big as the cell allows */
@@ -39,8 +40,12 @@ function Tile({ item, no, ar, cellW, cellH, on, onOpen, onPick, onVideo, onShape
   const { key, video } = item;
   useEffect(() => {
     if (!video) return;
-    onVideo(key, ref.current);
-    return () => onVideo(key, null);
+    const v = ref.current;
+    onVideo(key, v);
+    return () => {
+      onVideo(key, null);
+      if (v) releaseWhenGone(v); // the tile's download released when it leaves (stageVideo.ts)
+    };
   }, [key, video, onVideo]);
   const box = boxOf(ar, cellW, cellH);
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
