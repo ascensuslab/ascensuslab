@@ -1,7 +1,7 @@
 "use client";
 
 // CT2a — the gate and the states on screen.
-//   useCtGate()           GET /api/ct-export/models: `connected` false → the caller renders NOTHING of the feature. CT7:
+//   useCtGate()           GET /api/ct-export/gate (OP5b: env + session, no CRM call): `connected` false → the caller renders NOTHING of the feature. CT7:
 //                         only an answer is kept for the page (connected, or 403 not_connected); a failure is read again
 //                         when the tab comes back
 //   useCtStatus(targets)  labId → the CT's state for the outputs on screen (POST /api/ct-export/status, ≤ 200 a call);

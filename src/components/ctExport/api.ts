@@ -87,20 +87,22 @@ export async function postModel(characterId: string, model: string): Promise<{ o
   return { ok: false, error: errorOfAnswer(a.status, a.data) };
 }
 
-// ── the gate: GET /api/ct-export/models, kept for the page load once it is an answer: connected, or a 403
-// not_connected. CT7: anything else (the CT down, the Lab's 500, no network) is not kept — not connected for now
-// (`final` false), read again at the next need (a new mark on screen, the tab coming back). ──
+// ── the gate: GET /api/ct-export/gate (OP5b, CT-5: env + the session, no CRM call), kept for the page load once it is an
+// answer — 200 { connected } either way. Anything else (the Lab's 500, a 401, no network) is not kept — not connected for
+// now (`final` false), read again at the next need (a new mark on screen, the tab coming back). An older deploy's
+// GET /api/ct-export/models answers (200 { models } / 403 not_connected) still read the same. ──
 export type CtGate = { ready: boolean; connected: boolean; models: string[]; final?: boolean };
 let gate: Promise<CtGate> | null = null;
-/** an answer of GET /api/ct-export/models → the gate (pure; the golden reads it) */
+/** an answer of GET /api/ct-export/gate (or the older /models) → the gate (pure; the golden reads it) */
 export function gateOfAnswer(a: CtAnswer): CtGate {
-  const models = (a.data as { models?: unknown } | null)?.models;
-  if (a.status === 200 && Array.isArray(models)) return { ready: true, connected: true, models: models.filter((m): m is string => typeof m === "string"), final: true };
+  const d = a.data as { connected?: unknown; models?: unknown } | null;
+  if (a.status === 200 && typeof d?.connected === "boolean") return { ready: true, connected: d.connected, models: [], final: true };
+  if (a.status === 200 && Array.isArray(d?.models)) return { ready: true, connected: true, models: d.models.filter((m): m is string => typeof m === "string"), final: true };
   const refused = a.status === 403 && (a.data as { error?: unknown } | null)?.error === "not_connected";
   return { ready: true, connected: false, models: [], final: refused };
 }
 export function readCtGate(): Promise<CtGate> {
-  const p = (gate ??= call("/api/ct-export/models", { method: "GET" }).then((a) => {
+  const p = (gate ??= call("/api/ct-export/gate", { method: "GET" }).then((a) => {
     const g = gateOfAnswer(a);
     if (!g.final && gate === p) gate = null;
     return g;

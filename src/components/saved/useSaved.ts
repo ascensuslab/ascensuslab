@@ -118,9 +118,9 @@ export const readSavedList = (folder: string | null, recursive: boolean, page: {
     }).toString()}`,
   );
 /** folder id → how many of `ids` (reels) and `generationIds` (outputs) it already holds (the picker's "Already
-*  here") */
+*  here") — the holding alone (OP7: `only=holding`, no second tree: the picker reads the tree itself) */
 export const readHolding = (ids: readonly string[], generationIds: readonly string[] = []) => {
-  const q = new URLSearchParams({ ...(ids.length ? { items: ids.slice(0, 200).join(",") } : {}), ...(generationIds.length ? { generations: generationIds.slice(0, 200).join(",") } : {}) });
+  const q = new URLSearchParams({ ...(ids.length ? { items: ids.slice(0, 200).join(",") } : {}), ...(generationIds.length ? { generations: generationIds.slice(0, 200).join(",") } : {}), only: "holding" });
   return call<{ holding?: Record<string, number> }>(`/api/saved/folders?${q.toString()}`).then((b) => b.holding ?? {});
 };
 

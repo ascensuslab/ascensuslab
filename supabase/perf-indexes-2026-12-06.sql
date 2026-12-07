@@ -1,3 +1,6 @@
+-- FOR DANIEL TO REVIEW AND RUN — header added 2026-12-07 (OP7) to a file that reached main without it.
+-- APPLIED (found applied): all ten indexes present and valid on production (pg_index.indisvalid, re-checked 2026-12-07 ≈ 15:50Z by
+-- the thread "Speed up Saved and the Library", OP7); who ran it and when is not recorded. Nothing to run.
 -- Performance indexes (2026-12-06 audit) — zero-downtime CONCURRENTLY, idempotent.
 -- Run each statement (or select all and run without a transaction block in Supabase SQL Editor).
 --
