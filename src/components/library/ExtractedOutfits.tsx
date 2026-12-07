@@ -15,10 +15,11 @@ import type { ExtractedOutfit, WardrobeItem } from "@/lib/wardrobe";
 import { LIB_COPY, extractedLbItems, type LibCharacter } from "./libraryModel";
 import "@/components/lightbox/lightbox.css";
 
-export default function ExtractedOutfits({ raw, outfits, roster, onClose }: { raw: WardrobeItem; outfits: readonly ExtractedOutfit[]; roster: readonly LibCharacter[]; onClose: () => void }) {
+// RD5b: `start` = the outfit it opens on (the detail's pair block: the thumbnail clicked); absent = the first
+export default function ExtractedOutfits({ raw, outfits, roster, start, onClose }: { raw: WardrobeItem; outfits: readonly ExtractedOutfit[]; roster: readonly LibCharacter[]; start?: string; onClose: () => void }) {
   const router = useRouter();
   const items = useMemo(() => extractedLbItems(raw, outfits, roster), [raw, outfits, roster]);
-  const [openKey, setOpenKey] = useState<string | null>(items[0]?.key ?? null);
+  const [openKey, setOpenKey] = useState<string | null>((start && items.find((x) => x.key === start)?.key) || (items[0]?.key ?? null));
   if (!items.length || typeof document === "undefined") return null;
   return createPortal(
     <Lightbox

@@ -73,6 +73,7 @@ import { cleanButtonOf, cleanEligibleOf } from "./cleanBatchModel";
 import type { CleanBatches } from "./CleanPanel";
 import { DeleteButton, RemoveFromButton, type MenuHost, type MenuRequest, type PictureOps } from "./PictureMenu";
 import { menuTargets, type MenuPic } from "./pictureMenuModel";
+import { menuPointOf } from "./pairViewModel";
 import { LIB_COPY, herFolders, type LibCharacter } from "./libraryModel";
 
 /** a model's small round photo (her initial when she has none) — RD4: lives in ModelList.tsx, kept exported here */
@@ -478,9 +479,11 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
   };
   /** RD5a: a card's right-click (Finder's rule — pictureMenuModel.menuTargets); the browser's menu suppressed on cards only */
   const cardMenu = onMenu && !phone
-    ? (e: { preventDefault: () => void; clientX: number; clientY: number }, id: string) => {
+    ? (e: { preventDefault: () => void; clientX: number; clientY: number; currentTarget: Element }, id: string) => {
         const t = menuTargets(id, sel);
-        if (!onMenu({ x: e.clientX, y: e.clientY, ids: t.ids, host })) return;
+        // RD5b: the keyboard's menu key (no pointer) → anchored to the focused card
+        const at = menuPointOf(e, e.currentTarget.getBoundingClientRect());
+        if (!onMenu({ x: at.x, y: at.y, ids: t.ids, host })) return;
         e.preventDefault();
         if (t.nextSel) setSel(new Set(t.nextSel));
         setMenu(false);
@@ -765,5 +768,6 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
     />
   ) : null;
 
-  return { entries, shown, counts, tab, filter, sel, selecting, heading, grid, phoneBar, dialog, assign };
+  // RD5b: the pair index (the detail's pair block, View larger's Compare) and whether the pairs are read yet
+  return { entries, shown, counts, tab, filter, sel, selecting, heading, grid, phoneBar, dialog, assign, idx, pairsRead: !!pairs };
 }

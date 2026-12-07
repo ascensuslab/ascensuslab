@@ -16,7 +16,10 @@
 //     raw/done — the links only, never "an outfit was extracted from it" (that redid Done after the user's Undo or
 //     "Move back to Raw");
 //   · Raw   — else.
-//   Unassigned: a Save to Library copy is Clean, anything else Raw (an intake raw included).
+//   Unassigned: a Save to Library copy is Clean; RD5b (2026-12-07, Adam: an intake raw — or one cleaned in a batch with no
+//   destination — never left Raw after its clean, and could be cleaned and paid for twice): a picture with NO link, not a
+//   Studio copy, from which at least one outfit was extracted (the pairs' outfitsOf) is Done; anything else Raw (an intake
+//   raw included). The RD1p rule above stays for every LINKED picture: its links alone, never the pairs.
 // The raw ↔ outfit pairs: one batch read for the account (the server's outfit index, wardrobeExtractedFrom.ts
 // buildOutfitIndex — no bound; made_from read first once the columns are there, the derived chain else).
 //
@@ -91,13 +94,17 @@ export function pairIndexOf(pairs: readonly OutfitPair[]): PairIndex {
   return { rawsOf, outfitsOf };
 }
 
-/** A picture's status and whether it is unassigned (see the header) — its links only (RD1p: the pairs never make it
- *  Done; the second argument is kept for the callers that pass the pairs). Pure. */
-export function outfitStatusOf(it: Judged, _pairs?: PairIndex): { status: OutfitStatus; unassigned: boolean } {
-  void _pairs;
+/** A picture's status and whether it is unassigned (see the header). A linked picture: its links only (RD1p: the pairs
+ *  never make it Done). RD5b: an UNASSIGNED one (no link, not a Studio copy) with an outfit extracted from it (`pairs`'
+ *  outfitsOf) is Done; without `pairs` (not read yet) it stays Raw. Pure. */
+export function outfitStatusOf(it: Judged, pairs?: PairIndex): { status: OutfitStatus; unassigned: boolean } {
   const links = linksAt(it);
-  // unassigned: a Studio copy is an extracted outfit (Clean); an intake raw (RI1) and anything else is Raw
-  if (!links.length) return { status: isStudioCopyUrl(it.url) ? "clean" : "raw", unassigned: true };
+  // unassigned: a Studio copy is an extracted outfit (Clean); RD5b: a raw already cleaned is Done; an intake raw (RI1) and
+  // anything else is Raw
+  if (!links.length) {
+    if (isStudioCopyUrl(it.url)) return { status: "clean", unassigned: true };
+    return { status: (pairs?.outfitsOf.get(lc(it.id))?.length ?? 0) > 0 ? "done" : "raw", unassigned: true };
+  }
   if (links.some((l) => linkRootOf(l.path) === "clean")) return { status: "clean", unassigned: false };
   if (links.some((l) => isRawDonePath(l.path))) return { status: "done", unassigned: false };
   return { status: "raw", unassigned: false };
@@ -113,7 +120,7 @@ export function allOutfitsOf<T extends Judged>(items: readonly T[], idx: PairInd
     const id = lc(it.id);
     if (seen.has(id) || !isOutfitItem(it, unlinked)) continue;
     seen.add(id);
-    out.push({ item: it, ...outfitStatusOf(it), models: [...(it.characters ?? [])] });
+    out.push({ item: it, ...outfitStatusOf(it, idx), models: [...(it.characters ?? [])] }); // RD5b: the pairs passed
   }
   return out;
 }
@@ -200,7 +207,8 @@ export function assignPlanOf(
     want.set(key(id, c), { id, character: c, path, pick });
   };
   const ids = [...new Set(picks.map(lc))].filter((id) => byId.has(id));
-  const statusOf = new Map(ids.map((id) => [id, outfitStatusOf(byId.get(id)!).status]));
+  // RD5b: the pairs passed — an unassigned raw already cleaned (Done) goes to her raw/done, as its tab says
+  const statusOf = new Map(ids.map((id) => [id, outfitStatusOf(byId.get(id)!, idx).status]));
   let already = 0;
   for (const { her, cleanPath: herClean } of targets)
     for (const id of ids) {

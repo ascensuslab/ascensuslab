@@ -321,7 +321,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
         <div className="plb-abar">
           <ActionBar
             secondary={{ label: LB_COPY.details, icon: <span className="w">{LB_COPY.details}</span>, onClick: () => setInfo((o) => !o) }}
-            primary={{ verb: cmp ? `${LB_COPY.sideBySide} ✓` : LB_COPY.sideBySide, onClick: onCompare }}
+            primary={{ verb: cmp ? `${item?.compareLabel ?? LB_COPY.sideBySide} ✓` : (item?.compareLabel ?? LB_COPY.sideBySide), onClick: onCompare }}
           />
         </div>
       )}

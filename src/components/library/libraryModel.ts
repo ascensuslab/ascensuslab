@@ -477,6 +477,8 @@ export function readLibraryUrl(sp: URLSearchParams | null | undefined): LibraryU
  *  (`&open=<id>` — the page opens it, then drops the parameter). Pure. */
 export const libraryOpenHref = (characterId: string, path: string, itemId: string): string =>
   `/library?${librarySearch({ folder: characterFolderPath(characterId, path), kind: null, q: "" })}&open=${encodeURIComponent(itemId)}`;
+/** RD5b: Library › All outfits with this picture's detail open (a picture no model holds) */
+export const allOutfitsOpenHref = (itemId: string): string => `/library?${librarySearch({ folder: ALL_OUTFITS_FOLDER, kind: null, q: "" })}&open=${encodeURIComponent(itemId)}`;
 /** RD1d: the picture id a page URL asks to open (`open`, a UUID), else null. Pure. */
 export function readOpenParam(sp: URLSearchParams | null | undefined): string | null {
   const v = (sp?.get("open") ?? "").trim().toLowerCase();
@@ -496,7 +498,8 @@ export function extractedLbItems(raw: WardrobeItem, outfits: readonly ExtractedO
   const rawName = displayNameOf(raw) || LIB_COPY.rawPhoto;
   return outfits.map((o, i) => {
     const who = roster.find((c) => c.id === o.character)?.name;
-    const where = [...(who ? [who] : []), ...linkPathWords(o.path)].join(" / ");
+    // RD5b: an outfit no model holds (character "") — "Unassigned", Open in Library → All outfits with its detail
+    const where = o.character ? [...(who ? [who] : []), ...linkPathWords(o.path)].join(" / ") : LIB_COPY.unassigned;
     return {
       ...plainLbItem({ key: o.id, url: o.url, video: false, name: LIB_COPY.extractedName(i + 1, outfits.length) }),
       // RD1f: the stage shows a screen-sized variant of each side (a 4 MP PNG took 20 s+); url stays the original
@@ -505,7 +508,7 @@ export function extractedLbItems(raw: WardrobeItem, outfits: readonly ExtractedO
       sources: [{ label: LIB_COPY.rawPhoto, meta: rawName, thumb: raw.url, url: raw.url, display: displayUrl(raw.url), original: true }],
       info: [{ label: "Folder", value: where }],
       pair: true,
-      studio: { href: libraryOpenHref(o.character, o.path, o.id), hint: LIB_COPY.openInLibraryTip, label: LIB_COPY.openInLibrary },
+      studio: { href: o.character ? libraryOpenHref(o.character, o.path, o.id) : allOutfitsOpenHref(o.id), hint: LIB_COPY.openInLibraryTip, label: LIB_COPY.openInLibrary },
     };
   });
 }

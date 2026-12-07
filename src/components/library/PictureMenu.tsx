@@ -334,6 +334,8 @@ export type PictureMenuOptions = {
   cleanOf: (ids: readonly string[]) => { facts: CleanFacts; ids: string[] } | null;
   onClean: (ids: readonly string[], host: MenuHost) => void;
   detail: { open: (it: WardrobeItem) => void; rename: (it: WardrobeItem) => void };
+  /** RD5b: View larger — the site Lightbox over the grid shown, on this picture */
+  view: (it: WardrobeItem) => void;
   studio: { use: (it: WardrobeItem, her: LibCharacter | null) => void; extract: (it: WardrobeItem, her: LibCharacter | null) => void };
   seeExtracted: (it: WardrobeItem) => void;
 };
@@ -411,6 +413,9 @@ export function usePictureMenu(o: PictureMenuOptions) {
       switch (r.key) {
         case "sep":
           list.push({ type: "sep", key: "sep" });
+          break;
+        case "view":
+          list.push({ ...base, onRun: () => one && o.view(one) });
           break;
         case "open":
           list.push({ ...base, onRun: () => one && o.detail.open(one) });

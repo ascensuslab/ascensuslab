@@ -46,7 +46,7 @@ import { readOutfitTemplate } from "@/lib/studio/outfitTemplateServer";
 import { probePicture } from "@/lib/picturePreflight";
 import { ownerIdsOf } from "@/lib/storageOwners";
 import { linksOf, readAccountCharacter, writeCharacterLinks } from "@/lib/wardrobeLinks";
-import { readUnlinked } from "@/lib/wardrobeOutfitIndexServer";
+import { readOutfitIndex, readUnlinked } from "@/lib/wardrobeOutfitIndexServer";
 import { isStudioCopyUrl } from "@/lib/wardrobeAllOutfits";
 import { saveOutputsToLibrary } from "@/lib/wardrobeFromOutputsServer";
 import { warmDisplayVariants } from "@/lib/thumb";
@@ -64,6 +64,7 @@ import {
   cleanDraftOf,
   cleanLabelOf,
   cleanStampOf,
+  extractedRawsOf,
   followerLinkOf,
   outputUrlsOf,
   planCleanBatch,
@@ -140,8 +141,13 @@ export async function startCleanBatch(admin: SupabaseClient, user: CleanUser, ra
   // the photos: rows + links, the busy ones (an unfinished clean run), the Trash's unlinked only when needed
   const [found, active] = await Promise.all([readCandidates(admin, user.id, req.itemIds), readCleanActive(admin, user.id)]);
   const needUnlinked = [...found.values()].some((c) => !c.links.length && !isStudioCopyUrl(c.url));
-  const unlinked = new Set(needUnlinked ? (await readUnlinked(admin, user.id)).map((x) => x.toLowerCase()) : []);
-  const { picks, skipped } = planCleanBatch(req.itemIds, found, busyItemsOf(active), unlinked);
+  // RD5b: an unassigned raw (no link) already cleaned is Done → skipped not_raw — the account's outfit index (made_from
+  // first), read only when one has no link
+  const [unlinkedIds, index] = needUnlinked
+    ? await Promise.all([readUnlinked(admin, user.id), ownerIdsOf(admin, user.id).then((owners) => readOutfitIndex(admin, user.id, owners))])
+    : [[], { pairs: [] }];
+  const unlinked = new Set(unlinkedIds.map((x) => x.toLowerCase()));
+  const { picks, skipped } = planCleanBatch(req.itemIds, found, busyItemsOf(active), unlinked, extractedRawsOf(index.pairs));
   const template = { id: tpl.id, name: tpl.name };
   if (!picks.length) {
     if (req.dryRun) return { status: 200, body: { template, model: model.id, unit_usd: 0, total_usd: 0, count: 0, skipped, settings: batchSettings, resolution: res ? { field: res.field, value: batchSettings[res.field], options: res.options.map((o) => ({ ...o, unit_usd: null })) } : null } satisfies CleanBatchDryRun };

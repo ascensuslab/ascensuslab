@@ -35,6 +35,9 @@
 //   P  RD2b: Clean outfits (the UI half) — which selected photos the button sends, its state (none · all cleaning · > 100),
 //      the progress line, a retried photo's state, the newly done ones, the price words, the error words, the stale-answer
 //      key, the wiring (both select bars, the badges, the detail, one shared poll, no native dialog / select, tips)
+//   Q  RD5b (2026-12-07): an UNASSIGNED raw (no link, not a Studio copy) with an outfit extracted from it is Done (it left
+//      Raw — never cleaned and paid for twice); without the pairs it stays Raw; every linked picture keeps RD1p's rule (its
+//      links only); allOutfitsOf and the assign plan read the pairs; the skip words
 //                                                                     npm run raw-done:golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -1572,6 +1575,42 @@ section("P RD2b: Clean outfits — the selection, the button, the progress line,
     /const key = quoteKeyOf\(ids, model, resWord\);/.test(panel) && /keepResPick\(model, pick\);/.test(panel) && /setRes\(readResPick\(id\)\);/.test(panel),
     /\.\.\.\(settings \? \{ settings \} : \{\}\)/.test(panel) && /destination: dest, settings \}\);/.test(panel) && /\.\.\.\(p\.settings \? \{ settings: p\.settings \} : \{\}\)/.test(panel),
   ], [true, true, true, true]);
+}
+
+// ── Q · RD5b ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("Q RD5b: an unassigned raw already cleaned is Done");
+{
+  const A = await import("@/lib/wardrobeAllOutfits");
+  const C = await import("@/components/library/cleanBatchModel");
+  const base = storageBase();
+  const acc = "11111111-2222-4333-8444-555555555555";
+  const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const intake = (n: number) => `${base}/wardrobe/${acc}/outfit/raw-${String(n).padStart(16, "0")}.jpg`;
+  const copy = (n: number) => `${base}/wardrobe/${acc}/outfit/studio-${String(n).padStart(16, "0")}.png`;
+  const it = (n: number, o: Record<string, unknown> = {}) => ({ id: uid(n), kind: "outfit", url: intake(n), tags: [], characters: [], paths: {}, ...o });
+  // 1 = an intake raw cleaned (its outfit 11, unassigned) · 2 = an intake raw not cleaned · 3 = a raw a model holds in Raw,
+  // cleaned (outfit 13 — RD1p: still Raw by its link) · 4 = one held at raw/done · 5 = unassigned Studio copy that is ALSO
+  // named as a raw (never Done: a Studio copy is Clean) · 6 = an unlinked upload cleaned (outfit 16)
+  const pairs = [{ clean: uid(11), raw: uid(1) }, { clean: uid(13), raw: uid(3) }, { clean: uid(15), raw: uid(5) }, { clean: uid(16), raw: uid(6) }];
+  const idx = A.pairIndexOf(pairs);
+  const st = (x: ReturnType<typeof it>, p?: typeof idx) => {
+    const r = A.outfitStatusOf(x as never, p);
+    return `${r.status}${r.unassigned ? "/u" : ""}`;
+  };
+  check("Q 1 the rule: unassigned + an outfit extracted → Done; unassigned, none → Raw; a Studio copy → Clean; linked → its links only (RD1p: a cleaned raw in her Raw stays Raw)", [
+    st(it(1), idx), st(it(2), idx), st(it(5, { url: copy(5) }), idx), st(it(6, { url: `${base}/wardrobe/${acc}/outfit/up-6.jpg` }), idx),
+    st(it(3, { characters: ["c1"], paths: { c1: "raw" } }), idx), st(it(4, { characters: ["c1"], paths: { c1: "raw/done" } }), idx), st(it(3, { characters: ["c1"], paths: { c1: "clean" } }), idx),
+  ], ["done/u", "raw/u", "clean/u", "done/u", "raw", "done", "clean"]);
+  check("Q 2 the pairs not read yet (no index) → Raw, as before (the page shows skeletons until they are)", [st(it(1)), st(it(1), A.pairIndexOf([]))], ["raw/u", "raw/u"]);
+  const entries = A.allOutfitsOf([it(1), it(2), it(11, { url: copy(11) })] as never, idx);
+  check("Q 3 allOutfitsOf passes the pairs: the cleaned intake raw on the Done tab (Unassigned filter), its outfit Clean, the other raw Raw", [
+    entries.map((e) => [Number(e.item.id.slice(-2)), e.status, e.unassigned]),
+    A.tabEntriesOf(entries, "raw", { models: new Set(), unassigned: true }).map((e) => Number(e.item.id.slice(-2))),
+    A.tabCountsOf(entries, A.NO_FILTER),
+  ], [[[1, "done", true], [2, "raw", true], [11, "clean", true]], [2], { clean: 1, raw: 1, done: 1 }]);
+  const plan = A.assignPlanOf([uid(1), uid(2)], [it(1), it(2)] as never, idx, "c9");
+  check("Q 4 assign: the Done (cleaned) unassigned raw goes to her raw/done, the Raw one to her raw — as their tabs say", plan.writes.map((w) => `${w.path} ${w.ids.map((x) => Number(x.slice(-2))).join(",")}`).sort(), ["raw 2", "raw/done 1"]);
+  check("Q 5 the Clean panel's skip words say why (already cleaned)", C.CLEAN_SKIP_WORDS.not_raw, "Already cleaned, or not a raw photo");
 }
 
 console.log(`${pass}/${pass + fail} OK`);

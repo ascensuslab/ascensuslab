@@ -11,7 +11,7 @@
 // exactly like a Studio try of that template on that photo + params.autoClean; the auto-save = Save to Library's own code).
 
 import { RAW_DONE_PATH, isRawTodoPath, linkRootOf, normalizeLinkPath } from "@/lib/wardrobe";
-import { isStudioCopyUrl, type LinkAt } from "@/lib/wardrobeAllOutfits";
+import { isRawIntakeUrl, isStudioCopyUrl, type LinkAt } from "@/lib/wardrobeAllOutfits";
 import { normalizeTags } from "@/lib/studio/tags";
 import { kindOfUrl, isShapeField, shapeOf, stampOf, startShapeOf, type StudioDraft, type StudioStamp, type StudioTemplate, type StudioValue } from "@/lib/studio/play";
 import { classicSize, isSizeField, offeredSizeField } from "@/lib/models/sizeClass";
@@ -239,20 +239,28 @@ export function cleanSettingsOf(fields: readonly CleanField[], given: CleanSetti
 export type CleanCandidate = { id: string; url: string; links: readonly LinkAt[]; name?: string | null; description?: string | null; width?: number | null; height?: number | null };
 
 /** A picture in a Raw state: a link at Raw or a folder under it (not raw/done) for some model; or no link at all, not a
- *  Studio copy, and one an unlink took its last model from (All outfits' Unassigned raw — wardrobeAllOutfits.ts
- *  isOutfitItem / outfitStatusOf). A Clean / Done-only picture, a general Library picture → not raw. Pure. */
-export function isCleanableRaw(it: Pick<CleanCandidate, "id" | "url" | "links">, unlinked: ReadonlySet<string>): boolean {
+ *  Studio copy, and one an unlink took its last model from or (RD5b) an agency intake raw — All outfits' Unassigned raw
+ *  (wardrobeAllOutfits.ts isOutfitItem / outfitStatusOf). RD5b: such an unassigned raw with an outfit already extracted
+ *  from it (`extracted` = the raws of the server's outfit index, made_from first) is Done → not raw (never cleaned and paid
+ *  for twice). A Clean / Done-only picture, a general Library picture → not raw. Pure. */
+export function isCleanableRaw(it: Pick<CleanCandidate, "id" | "url" | "links">, unlinked: ReadonlySet<string>, extracted: ReadonlySet<string> = NO_IDS): boolean {
   if (it.links.some((l) => isRawTodoPath(l.path))) return true;
-  return !it.links.length && !isStudioCopyUrl(it.url) && unlinked.has(lc(it.id));
+  if (it.links.length || isStudioCopyUrl(it.url) || extracted.has(lc(it.id))) return false;
+  return unlinked.has(lc(it.id)) || isRawIntakeUrl(it.url);
 }
+const NO_IDS: ReadonlySet<string> = new Set();
+/** RD5b: the raws an outfit was extracted from (lowercased) — the server's outfit index pairs. Pure. */
+export const extractedRawsOf = (pairs: readonly { raw: string }[]): Set<string> => new Set(pairs.map((p) => lc(p.raw)));
 
 /** The press's plan: in the asked order, each id → a pick, or a skip — not_found (not one of the account's pictures),
- *  running (its newest clean run is still queued / running / saving), not_raw. Pure. */
+ *  running (its newest clean run is still queued / running / saving), not_raw (RD5b: an unassigned raw already cleaned
+ *  too — `extracted`). Pure. */
 export function planCleanBatch<T extends CleanCandidate>(
   ids: readonly string[],
   found: ReadonlyMap<string, T>,
   busy: ReadonlySet<string>,
   unlinked: ReadonlySet<string>,
+  extracted: ReadonlySet<string> = NO_IDS,
 ): { picks: T[]; skipped: CleanSkip[] } {
   const picks: T[] = [];
   const skipped: CleanSkip[] = [];
@@ -261,7 +269,7 @@ export function planCleanBatch<T extends CleanCandidate>(
     const it = found.get(id);
     if (!it) skipped.push({ id, reason: "not_found" });
     else if (busy.has(id)) skipped.push({ id, reason: "running" });
-    else if (!isCleanableRaw(it, unlinked)) skipped.push({ id, reason: "not_raw" });
+    else if (!isCleanableRaw(it, unlinked, extracted)) skipped.push({ id, reason: "not_raw" });
     else picks.push(it);
   }
   return { picks, skipped };

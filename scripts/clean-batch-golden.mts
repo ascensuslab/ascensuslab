@@ -3,6 +3,7 @@
 // saved to the Library by the server itself (Save to Library's own code), nothing lost, nothing launched twice.
 //   A  readCleanBatchBody: ids 1–100 (deduped, lowercased), model / template / destination checked, clean_path in Clean only
 //   B  the plan: raw (a Raw link, any model) → a pick; Done-only / Clean-only / a Studio copy / a general picture → not_raw;
+//      RD5b: an intake raw → a pick; an unassigned raw already cleaned (the server's outfit index) → not_raw;
 //      an unlinked raw (All outfits' Unassigned) → a pick; busy → running; unknown → not_found; the asked order kept
 //   C  the stamp: cleanStampOf(cleanDraftOf(…)) === the Studio's own stampOf of the same press (RD1j's hand-off + the
 //      template picked); Save to Library reads it as an extraction (extractionRefsOf → the photo); the character rule
@@ -104,6 +105,24 @@ section("B the plan");
     { id: id(7), reason: "not_raw" },
     { id: id(99), reason: "not_found" },
   ]);
+  // RD5b: an unassigned raw (no link) already cleaned — an outfit was extracted from it (the server's outfit index) — is
+  // Done: skipped not_raw (never cleaned and paid for twice); an agency intake raw (…/outfit/raw-<16 hex>) is cleanable;
+  // a raw a model holds in Raw is cleaned again on purpose (RD1p: its links decide)
+  const intake = `${S}/wardrobe/${ME}/outfit/raw-0123456789abcdef.jpg`;
+  const found2 = new Map<string, CB.CleanCandidate>([
+    [id(20), cand(20, [], intake)],
+    [id(21), cand(21, [], `${S}/wardrobe/${ME}/outfit/raw-fedcba9876543210.jpg`)],
+    [id(22), cand(22, [])],
+    [id(23), cand(23, [{ character: HER, path: "raw" }])],
+  ]);
+  const extracted = CB.extractedRawsOf([{ raw: id(21).toUpperCase() }, { raw: id(22) }, { raw: id(23) }]);
+  const plan2 = CB.planCleanBatch([id(20), id(21), id(22), id(23)], found2, new Set(), new Set([id(22)]), extracted);
+  check("B RD5b: an intake raw → a pick; an unassigned raw already cleaned (intake or unlinked) → not_raw; a linked raw in Raw → a pick (its links decide)", [
+    plan2.picks.map((p) => p.id),
+    plan2.skipped,
+    [...extracted].sort(),
+  ], [[id(20), id(23)], [{ id: id(21), reason: "not_raw" }, { id: id(22), reason: "not_raw" }], [id(21), id(22), id(23)].sort()]);
+  check("B RD5b: without the index (the default) the plan is the RD2a one", CB.planCleanBatch([id(21), id(22)], found2, new Set(), new Set([id(22)])).picks.map((p) => p.id), [id(21), id(22)]);
 }
 
 // ── C ──

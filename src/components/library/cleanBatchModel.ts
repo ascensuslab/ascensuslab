@@ -151,7 +151,8 @@ export function newlySettled(prev: ReadonlyMap<string, CleanState>, next: readon
 
 export const CLEAN_SKIP_WORDS: Record<CleanSkipReason, string> = {
   running: "Already cleaning",
-  not_raw: "Not a raw photo",
+  // RD5b: the server also skips an unassigned raw already cleaned (Done) under not_raw
+  not_raw: "Already cleaned, or not a raw photo",
   not_found: "Not found",
 };
 

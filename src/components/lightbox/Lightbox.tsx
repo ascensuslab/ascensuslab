@@ -643,9 +643,9 @@ export default function Lightbox({
             </button>
           )}
           {source && !gridOn && (
-            <button type="button" className={`lb-btn lb-sbs${cmp ? " on" : ""}`} title={LB_COPY.tipCompare} aria-pressed={cmp} data-sbs onClick={toggleCompare} {...tipAttrs({ name: LB_COPY.sideBySide, say: TOOL_HINTS.sideBySide })}>
+            <button type="button" className={`lb-btn lb-sbs${cmp ? " on" : ""}`} title={LB_COPY.tipCompare} aria-pressed={cmp} data-sbs onClick={toggleCompare} {...tipAttrs({ name: item.compareLabel ?? LB_COPY.sideBySide, say: TOOL_HINTS.sideBySide })}>
               <Svg size={15} d={I_SBS} sw={2} />
-              {LB_COPY.sideBySide}
+              {item.compareLabel ?? LB_COPY.sideBySide}
             </button>
           )}
           {editTarget && (

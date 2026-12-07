@@ -30,6 +30,9 @@ export const OPS_CONCURRENCY = 6;
 export const PICTURE_MENU_WORDS = {
   header: (n: number, name: string) => (n === 1 ? name : `${n.toLocaleString("en-US")} pictures`),
   menuLabel: "Picture actions",
+  // RD5b: the first row (one picture) — the site Lightbox, large
+  view: "View larger",
+  viewTip: "Open this picture large (← → for the others in this view, Esc closes)",
   open: "Open details",
   openTip: "Open this picture's details on the right",
   useInStudio: "Use in Studio",
@@ -105,6 +108,7 @@ export function menuTargets(clicked: string, sel: ReadonlySet<string>): { ids: s
 
 /** a menu row's key (the UI maps each to its handler) */
 export type RowKey =
+  | "view"
   | "open"
   | "studio-use"
   | "studio-extract"
@@ -125,7 +129,7 @@ export type MenuRow = { key: RowKey; label: string; tip: string; danger?: boolea
 export type CleanFacts = { show: boolean; n: number; off: boolean; tip: string };
 
 /** The rows for these pictures at this place — only the ones that apply, in order:
- *  Open details (one) · the status's own (one: Use in Studio / Extract in Studio / See extracted outfit; Raw: Clean
+ *  RD5b: View larger (one) · Open details (one) · the status's own (one: Use in Studio / Extract in Studio / See extracted outfit; Raw: Clean
  *  outfit(s)) · Assign to… (All outfits) · Remove from… (All outfits, when a model holds one) / Remove from <her> + Move
  *  to… (her folder) · Rename · Open original (one) · — · Delete. */
 export function menuRows(pics: readonly MenuPic[], place: MenuPlace, clean?: CleanFacts | null, deleteArmed = false): MenuRow[] {
@@ -134,6 +138,7 @@ export function menuRows(pics: readonly MenuPic[], place: MenuPlace, clean?: Cle
   const st = statusOf(pics);
   const rows: MenuRow[] = [];
   if (!pics.length) return rows;
+  if (one) rows.push({ key: "view", label: W.view, tip: W.viewTip }); // RD5b
   if (one) rows.push({ key: "open", label: W.open, tip: W.openTip });
   if (one && st === "clean") rows.push({ key: "studio-use", label: W.useInStudio, tip: W.useInStudioTip });
   if (st === "raw" && clean?.show) rows.push({ key: "clean", label: clean.n === 1 && one ? W.cleanOne : W.cleanN(clean.n), tip: clean.tip, off: clean.off ? clean.tip : undefined });

@@ -29,6 +29,7 @@ import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/li
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { ModelSearchField, NoModelMatch, escClearsField } from "./ModelList";
 import { byName, filterModels, showModelSearch } from "./modelListModel";
+import { menuPointOf } from "./pairViewModel";
 import { ALL_OUTFITS_FOLDER, isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
 import { invalidate } from "@/lib/clientCache";
 import { savedOnDate, saverName, saverRowOf } from "@/lib/team";
@@ -1510,7 +1511,9 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
         onContextMenu={(e) => {
           hold.onContextMenu(e);
           if (!onMenu || lastPointer.current === "touch") return;
-          if (onMenu(e)) e.preventDefault();
+          // RD5b: the keyboard's menu key (no pointer) → anchored to the focused tile
+          const at = menuPointOf(e, e.currentTarget.getBoundingClientRect());
+          if (onMenu({ clientX: at.x, clientY: at.y })) e.preventDefault();
         }}
       >
         <span className="pic">
