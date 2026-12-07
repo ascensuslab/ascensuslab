@@ -147,6 +147,42 @@ export function providersOfRun(
   return providersOf(steps.filter((s) => surelyRuns(s.when, runs)));
 }
 
+/** The RunPod workers a run of these (EXPANDED) steps will use, given its input values (ST-5, OP5a 2026-12-07): each `gpu`
+ *  step that surely runs (surelyRuns) names its worker in `with.worker` — a string, a `{ $literal }`, or
+ *  `$inputs.<key>` read from the run's values (each item's merged over them); absent = `defaultWorker` (the gpu node's
+ *  default). A worker that cannot be known before the run (another step's output) is left out: the step's own 428
+ *  says it then. Sorted, each once. The run route's pre-check: a RunPod key needs an endpoint for EACH of these. */
+export function gpuWorkersOfRun(
+  steps: readonly { kind: string; when?: unknown; with?: unknown }[],
+  defaultWorker: string,
+  inputs: Record<string, unknown> = {},
+  items: readonly Record<string, unknown>[] = [],
+): string[] {
+  const runs = items.length ? items.map((it) => ({ ...inputs, ...it })) : [inputs];
+  const out = new Set<string>();
+  for (const s of steps) {
+    if (s?.kind !== "gpu" || !surelyRuns(s.when, runs)) continue;
+    const w = s.with && typeof s.with === "object" ? (s.with as Record<string, unknown>).worker : undefined;
+    const lit = w && typeof w === "object" && "$literal" in w ? (w as { $literal: unknown }).$literal : w;
+    if (lit === undefined || lit === null) {
+      out.add(defaultWorker);
+      continue;
+    }
+    if (typeof lit !== "string" || !lit) continue;
+    const ref = /^\$inputs\.([A-Za-z_][\w-]{0,39})$/.exec(lit);
+    if (!ref) {
+      if (!lit.startsWith("$")) out.add(lit);
+      continue;
+    }
+    for (const r of runs) {
+      const v = r[ref[1]];
+      if (typeof v === "string" && v) out.add(v);
+      else if (v === undefined || v === null) out.add(defaultWorker);
+    }
+  }
+  return [...out].sort();
+}
+
 /** The words for missing keys (one provider or several): "No OpenRouter key on this account — add one in Settings › Keys." ·
  *  "No Atlas Cloud or OpenRouter key on this account — add them in Settings › Keys." The one sentence the engine's
  *  provider scrub keeps (NO_KEYS_TEXT_RE). */

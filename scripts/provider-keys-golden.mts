@@ -389,6 +389,51 @@ let A1 = "", A2 = "", O1 = "", R1 = "", THEIRS = "";
   check("C14 missingProviderKey: another user (Atlas + OpenRouter only) → [runpod]; nothing asked → []",
     eq(await store.missingProviderKey(db, OTHER, ["openrouter", "runpod", "atlas"]), ["runpod"]) && eq(await store.missingProviderKey(db, OTHER, []), []));
   check("C14 missingProviderKey: a stranger → all asked, registry order", eq(await store.missingProviderKey(db, "33333333-3333-4333-8333-333333333333", ["runpod", "openrouter", "atlas"]), ["atlas", "openrouter", "runpod"]));
+  // ST-5 (OP5a 2026-12-07): the run route asks per worker — the key above has qwen21-bfs only
+  check("C16 missingProviderKey with workers: the key's own worker → []; krea2 (no endpoint) → [runpod]; both → [runpod]",
+    eq(await store.missingProviderKey(db, UID, ["openrouter", "runpod"], { workers: ["qwen21-bfs"] }), []) &&
+    eq(await store.missingProviderKey(db, UID, ["openrouter", "runpod"], { workers: ["krea2"] }), ["runpod"]) &&
+    eq(await store.missingProviderKey(db, UID, ["runpod"], { workers: ["krea2", "qwen21-bfs"] }), ["runpod"]));
+  check("C16 without workers (every other caller) / an empty list → any endpoint, exactly as before",
+    eq(await store.missingProviderKey(db, UID, ["runpod"]), []) && eq(await store.missingProviderKey(db, UID, ["runpod"], { workers: [] }), []) &&
+    eq(await store.missingProviderKey(db, UID, ["openrouter"], { workers: ["krea2"] }), []));
+  check("C16 workers asked but RunPod not among the providers → RunPod not named", eq(await store.missingProviderKey(db, OTHER, ["openrouter"], { workers: ["krea2"] }), []));
+  {
+    const { definition: krea2Def } = await import("@/lib/krea2/definition");
+    const W = (steps: Any, inputs: Obj = {}, items: Obj[] = []) => providers.gpuWorkersOfRun(steps, "qwen21-bfs", inputs, items);
+    check("C16 gpuWorkersOfRun: Krea 2 → [krea2]; the Image built-in → [qwen21-bfs]; the Video built-in → []",
+      eq(W(krea2Def.steps), ["krea2"]) && eq(W(BUILTINS.image.steps), ["qwen21-bfs"]) && eq(W(BUILTINS.video.steps), []), [W(krea2Def.steps), W(BUILTINS.image.steps)]);
+    const steps = [
+      { kind: "gpu", with: {} },
+      { kind: "gpu", with: { worker: { $literal: "krea2" } } },
+      { kind: "gpu", when: "$inputs.second", with: { worker: "$inputs.w" } },
+      { kind: "gpu", when: false, with: { worker: "never" } },
+      { kind: "gpu", with: { worker: "$steps.pick.outputs.worker" } },
+      { kind: "llm", with: { worker: "not-a-gpu" } },
+    ];
+    check("C16 gpuWorkersOfRun: absent → the default; $literal; $inputs per item; when:false skipped; a step output unknown (left out)",
+      eq(W(steps), ["krea2", "qwen21-bfs"]) && eq(W(steps, { second: true, w: "x1" }), ["krea2", "qwen21-bfs", "x1"]) &&
+      eq(W(steps, { second: true }, [{ w: "x2" }, { w: "x3" }]), ["krea2", "qwen21-bfs", "x2", "x3"]), W(steps, { second: true }, [{ w: "x2" }, { w: "x3" }]));
+  }
+  {
+    // the Studio's Krea 2 Generate: the same test in the browser (krea2Engine.krea2MissingKey / krea2Blocked)
+    const K = await import("@/lib/studio/krea2Engine");
+    const key = (extra?: Obj) => ({ id: "k", name: "k", last4: "0000", active: true, createdAt: "", ...(extra ? { extra } : {}) });
+    const st = (or: boolean, rp: Obj | null): Any => ({
+      atlas: { active: null, keys: [], deleted: [], set: false, last4: null },
+      openrouter: { active: null, keys: or ? [key()] : [], deleted: [], set: or, last4: null },
+      runpod: { active: null, keys: rp ? [key(rp)] : [], deleted: [], set: !!rp, last4: null },
+    });
+    const qwenOnly = st(true, { endpoints: { "qwen21-bfs": "e1" } });
+    const both = st(true, { endpoints: { "qwen21-bfs": "e1", krea2: "e2" } });
+    check("C16 krea2MissingKey: qwen-only RunPod key → runpod (Krea 2 endpoint words); both → null; no OpenRouter → openrouter; states unknown → null",
+      K.krea2MissingKey(qwenOnly)?.provider === "runpod" && /no Krea 2 endpoint/.test(K.krea2MissingKey(qwenOnly)?.words ?? "") &&
+      K.krea2MissingKey(both) === null && K.krea2MissingKey(st(false, { endpoints: { krea2: "e2" } }))?.provider === "openrouter" &&
+      K.krea2MissingKey(st(true, null))?.provider === "runpod" && K.krea2MissingKey(null) === null);
+    check("C16 krea2Blocked: the key words first; no states → the old answer",
+      K.krea2Blocked(null, null, K.KREA2_SETTINGS_DEFAULTS, qwenOnly) === K.krea2MissingKey(qwenOnly)?.words &&
+      K.krea2Blocked(null, null, K.KREA2_SETTINGS_DEFAULTS) === "Add a photo to recreate" && K.krea2Blocked(null, null, K.KREA2_SETTINGS_DEFAULTS, both) === "Add a photo to recreate");
+  }
   mine("runpod")[0].extra = {};
   check("C14 a RunPod key with no endpoint left counts as missing (and getRunpodAuth → null)", eq(await store.missingProviderKey(db, UID, ["runpod"]), ["runpod"]) && (await store.getRunpodAuth(db, UID, "qwen21-bfs")) === null);
   mine("runpod")[0].extra = { endpoints: { "qwen21-bfs": ENDPOINT2 } };
