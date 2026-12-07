@@ -19,7 +19,7 @@
 // pointer's `file` is set only where it is null (setFile); `pin` runs the store's pinPictures over this memory with
 // `copier` (the golden's fake copy — no network) and keeps the run in `pending` (await `settle()`).
 // SV2c (2026-12-05): `replaceSharedFile` — the one replacement, only a row still holding exactly that shared file.
-import { SavedMissingError, SavedRefusal, isSharedSavedFile, pinPictures, type NewSave, type OwnRow, type PictureCopier, type PicturePin, type SavedDb } from "@/lib/saved/store";
+import { SavedMissingError, SavedRefusal, isSharedSavedFile, pinPictures, type NewSave, type OwnRow, type PictureCopier, type PicturePin, type SavedDb, type ShownTarget } from "@/lib/saved/store";
 import { SAVED_ERR, savedFileOf, type SaveRow, type SavedFile, type SavedFolderRow } from "@/lib/saved/model";
 import { TrashMissingError, type FeedQuery, type TrashDb, type TrashRow } from "@/lib/saved/trash";
 import { FEED_HIDDEN_STATUSES, TRASH_ERR } from "@/lib/saved/trashModel";
@@ -129,8 +129,14 @@ export class MemSaved implements SavedDb {
     this.saveRows = this.saveRows.filter((s) => !(s.user_id === userId && ids.includes(s.id)));
     return before - this.saveRows.length;
   }
-  async moveSaves(userId: string, ids: readonly string[], to: string) {
-    for (const s of this.saveRows) if (s.user_id === userId && ids.includes(s.id)) s.folder_id = to;
+  async moveSaves(userId: string, ids: readonly string[], to: string, from: string) {
+    let n = 0;
+    for (const s of this.saveRows)
+      if (s.user_id === userId && s.folder_id === from && ids.includes(s.id)) {
+        s.folder_id = to;
+        n++;
+      }
+    return n;
   }
   /** the golden's own clock and ids, for MemTrash */
   tick(): string {
@@ -147,6 +153,27 @@ export class MemSaved implements SavedDb {
   }
   async ownsCharacter(userId: string, id: string) {
     return this.characters.get(id) === userId;
+  }
+  /** OP7: supabase saved_shown_targets over this memory; `shownFn = false` = the function not there (null: the old reads) */
+  shownFn = true;
+  async shownTargets(userId: string, folderIds?: readonly string[]): Promise<ShownTarget[] | null> {
+    if (!this.shownFn) return null;
+    const own = new Set(this.folderRows.filter((f) => f.user_id === userId && !f.system).map((f) => f.id));
+    const by = new Map<string, ShownTarget>();
+    for (const r of this.saveRows) {
+      if (r.user_id !== userId || !own.has(r.folder_id) || (folderIds && !folderIds.includes(r.folder_id))) continue;
+      const item = r.item_id || null;
+      const g = item ? null : (r.generation_id ?? null);
+      if (!item) {
+        const row = g ? this.gens.get(g) : undefined;
+        if (!row || row.user_id !== userId || row.archived_at || row.trashed_at) continue;
+      }
+      const mi = item && this.pictures ? Math.max(r.media_index ?? -1, -1) : -1;
+      const k = `${r.folder_id}|${item}|${g}|${mi}`;
+      const was = by.get(k);
+      if (!was || was.created_at < r.created_at) by.set(k, { folder_id: r.folder_id, item_id: item, generation_id: g, media_index: mi, created_at: r.created_at });
+    }
+    return [...by.values()];
   }
   async ownRows(userId: string, ids: readonly string[], lean = false): Promise<OwnRow[]> {
     return ids.flatMap((id) => {

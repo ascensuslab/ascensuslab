@@ -15,6 +15,7 @@ import { withTrashReceipt } from "@/lib/trash/receipt";
 //            holding = folder id → how many of those items / outputs it already holds (the picker's "Already here");
 //            trash = { count, ready } (ready false = the Trash migration is missing). `items` may name a picture
 //            (`<id>#<n>`, 1-based).
+//          &only=holding → { holding } alone (OP7: the save picker's "Already here" — it has the tree already)
 //   POST   { name, parent_id? }              → { id, path }       (a sibling with that name → 409; deeper than 4 → 400)
 //   PATCH  { id, name } | { id, parent_id }  → { id, path }       (rename | move; parent_id null = the top level)
 //   DELETE ?id=&force=1                      → { folders, unsaved } (holding saves without force → 409; force deletes
@@ -36,6 +37,7 @@ export async function GET(req: NextRequest) {
     const admin = createAdminClient();
     const db = dbSaved(admin);
     const want = items.length || gens.length;
+    if (req.nextUrl.searchParams.get("only") === "holding") return NextResponse.json({ holding: want ? await holding(db, user.id, items, gens) : {} });
     const [t, h, trash] = await Promise.all([tree(db, user.id), want ? holding(db, user.id, items, gens) : Promise.resolve(null), trashInfo(dbTrash(admin), user.id)]);
     return NextResponse.json({ ...t, ...(h ? { holding: h } : {}), trash });
   } catch (err) {

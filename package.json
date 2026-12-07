@@ -15,6 +15,7 @@
     "trigger:deploy": "npx trigger.dev@4.7.3 deploy",
     "wan:golden": "tsx scripts/wan-golden.mts",
     "originals:golden": "tsx scripts/originals-golden.mts",
+    "op8:golden": "tsx scripts/op8-golden.mts",
     "voice:golden": "tsx scripts/voice-golden.mts",
     "voice:her-golden": "tsx scripts/her-voice-golden.mts",
     "voice:import-ambience": "tsx scripts/voice-import-ambience.mts",

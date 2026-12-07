@@ -410,12 +410,15 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   const MGR = "ffffffff-ffff-4fff-8fff-ffffffffffff";
   // 1. CT7c: the account allow-list (CT_EXPORT_ACCOUNT_IDS) replaces the owner e-mail check; no lookup, a pure function
   const CLIENT_ACC = OWNER; // a client account; MGR its manager with a normal e-mail
-  eq("o1 list unset → as before: a client account's normal-mail manager passes, a client person is refused, lock off", [ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, env), ctAccountGate({ id: ACC, email: "mia@clients.ascensuslab.com" }, env), ctAccountGate({ id: ACC, email: "adam@agency.com" }, { ...env, CT_EXPORT_ACCOUNT_IDS: "" }), ctAccountLock(env)], [true, false, true, "off"]);
+  // OP5b (CT-4): the list fails closed — unset / empty / no valid uuid refuses everyone; `*` is the explicit open switch
+  eq("o1 list unset or empty → refused (fails closed), lock on", [ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, env), ctAccountGate({ id: ACC, email: "adam@agency.com" }, env), ctAccountGate({ id: ACC, email: "adam@agency.com" }, { ...env, CT_EXPORT_ACCOUNT_IDS: "" }), ctAccountLock(env)], [false, false, false, "on"]);
+  const open = { ...env, CT_EXPORT_ACCOUNT_IDS: " * " };
+  eq("o1 `*` → the person check only (a client account's normal-mail manager passes, a client person is refused), lock off", [ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, open), ctAccountGate({ id: ACC, email: "mia@clients.ascensuslab.com" }, open), ctAccountLock(open), ctAccountIds({ CT_EXPORT_ACCOUNT_IDS: `${ACC}, *` })], [true, false, "off", null]);
   const locked = { ...env, CT_EXPORT_ACCOUNT_IDS: `${ACC}, ${MGR}` };
   eq("o1 list set, account in it → allowed (owner or manager alike), lock on", [ctAccountGate({ id: ACC, email: "adam@agency.com" }, locked), ctAccountGate({ id: ACC, email: "bob@gmail.com" }, locked), ctAccountLock(locked)], [true, true, "on"]);
   eq("o1 list set, account not in it (client account + normal-mail manager) → refused", ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, locked), false);
   eq("o1 list set, account in it but a client person → still refused", ctAccountGate({ id: ACC, email: "mia@clients.ascensuslab.com" }, locked), false);
-  eq("o1 garbage in the variable (no valid uuid) → treated as unset", [ctAccountIds({ CT_EXPORT_ACCOUNT_IDS: "nope, 1234 , dddddddd-dddd" }), ctAccountLock({ ...env, CT_EXPORT_ACCOUNT_IDS: "  ,, x" }), ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, { ...env, CT_EXPORT_ACCOUNT_IDS: "garbage" })], [null, "off", true]);
+  eq("o1 garbage in the variable (no valid uuid) → an empty list: refused (OP5b, was: treated as unset)", [[...(ctAccountIds({ CT_EXPORT_ACCOUNT_IDS: "nope, 1234 , dddddddd-dddd" }) ?? ["null"])], ctAccountLock({ ...env, CT_EXPORT_ACCOUNT_IDS: "  ,, x" }), ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, { ...env, CT_EXPORT_ACCOUNT_IDS: "garbage" })], [[], "on", false]);
   const messy = { ...env, CT_EXPORT_ACCOUNT_IDS: `  ${ACC.toUpperCase()} ,\n\t${MGR}  junk ` };
   eq("o1 ids trimmed, separated by commas and/or spaces, compared case-insensitively", [[...(ctAccountIds(messy) ?? [])], ctAccountGate({ id: ACC, email: "adam@agency.com" }, messy), ctAccountGate({ id: ` ${MGR.toUpperCase()} `, email: "bob@gmail.com" }, messy), ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, messy)], [[ACC, MGR], true, true, false]);
   try {
@@ -456,6 +459,7 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   ], [{ labId: "x", ok: true }, { labId: "x", ok: true, state: "done", by: "Adam", model: "Isa" }, { labId: "x", ok: true, state: "queued" }]);
 
   // 6. the gate's read: only an answer is kept
+  eq("o6 OP5b the gate route: 200 { connected } either way is final, no models", [gateOfAnswer({ status: 200, data: { connected: true } }), gateOfAnswer({ status: 200, data: { connected: false } }), gateOfAnswer({ status: 401, data: { error: "not signed in" } }).final], [{ ready: true, connected: true, models: [], final: true }, { ready: true, connected: false, models: [], final: true }, false]);
   eq("o6 connected / 403 not_connected are final; a 500, a 502, no answer, a bare 403 are not", [
     gateOfAnswer({ status: 200, data: { models: ["Isa"] } }),
     gateOfAnswer({ status: 403, data: { error: "not_connected" } }).final,
@@ -980,7 +984,8 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
 
   // the wiring: the scheduled task, the route's after(), the enqueue's metadata
   const taskSrc = await fsU.readFile(new URL("../src/trigger/ctNativeExportFailures.ts", import.meta.url), "utf8");
-  eq("u7 the sweep is a scheduled task every 5 min, exported, that reads lastTimestamp", [/export const ctNativeExportFailures = schedules\.task\(/.test(taskSrc), /cron: "\*\/5 \* \* \* \*"/.test(taskSrc), taskSrc.includes("payload.lastTimestamp")], [true, true, true]);
+  // OP5b (NE-4): the schedule is paused — the task stays exported with its 5-minute cron kept as a constant, but declares none
+  eq("u7 the sweep is a scheduled task, exported, that reads lastTimestamp; OP5b: no declared cron (paused), the 5-minute cron kept as CT_FAILURE_SWEEP_CRON", [/export const ctNativeExportFailures = schedules\.task\(/.test(taskSrc), /^\s*cron:/m.test(taskSrc), /export const CT_FAILURE_SWEEP_CRON = "\*\/5 \* \* \* \*"/.test(taskSrc), taskSrc.includes("payload.lastTimestamp")], [true, false, true, true]);
   const routeSrc = await fsU.readFile(new URL("../src/lib/ctExport/route.ts", import.meta.url), "utf8");
   eq("u7 the send reports after its answer (after()), never on the dry check", [routeSrc.includes("after(() => sendCtFailureReports("), routeSrc.includes("onFailed: report"), routeSrc.includes("!isDry")], [true, true, true]);
   const dispSrc = await fsU.readFile(new URL("../src/lib/ctExport/nativeDispatch.ts", import.meta.url), "utf8");

@@ -5,7 +5,7 @@
 // The gate (ctAllowed): the same as the Trending Hub's agency feed — the agency's API configured on this deploy
 // (TRENDING_API_URL + TRENDING_API_KEY, trending/source.ts getSource) — and, as for the agency's voices
 // (api/trending/voices), never a client account (@clients.ascensuslab.com / the brand's client domain). CT7c: + the
-// account allow-list (CT_EXPORT_ACCOUNT_IDS, ctAccountGate) when it is set.
+// account allow-list (CT_EXPORT_ACCOUNT_IDS, ctAccountGate); OP5b: it fails closed (unset = nobody), `*` opens it.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parallel } from "@/lib/parallel";
@@ -68,26 +68,38 @@ export function ctAllowed(email: string | null | undefined, env: Record<string, 
 }
 
 /** CT7c: the account allow-list — CT_EXPORT_ACCOUNT_IDS, account ids (uuids) separated by commas and/or spaces, trimmed
- *  and lower-cased; anything that is not a uuid is ignored. null = unset, empty or no valid id (the lock is off). */
+ *  and lower-cased. OP5b (CT-4, 2026-12-07): the list FAILS CLOSED — unset, empty or with no valid uuid → an empty set
+ *  (nobody passes). `*` (alone, or among the ids) is the explicit open switch → null (the person check only). An entry that
+ *  is neither a uuid nor `*` is ignored, with one log line per process (never the value). */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+let ignoredLogged = false;
 export function ctAccountIds(env: Record<string, string | undefined> = process.env): Set<string> | null {
-  const ids = (env.CT_EXPORT_ACCOUNT_IDS ?? "")
+  const parts = (env.CT_EXPORT_ACCOUNT_IDS ?? "")
     .split(/[\s,]+/)
     .map((x) => x.trim().toLowerCase())
-    .filter((x) => UUID_RE.test(x));
-  return ids.length ? new Set(ids) : null;
+    .filter(Boolean);
+  if (parts.includes("*")) return null;
+  const ids = parts.filter((x) => UUID_RE.test(x));
+  const ignored = parts.length - ids.length;
+  if (ignored && !ignoredLogged) {
+    ignoredLogged = true;
+    console.warn(`ct-export: CT_EXPORT_ACCOUNT_IDS has ${ignored} entr${ignored === 1 ? "y" : "ies"} that is neither an account id nor "*" (ignored)`);
+  }
+  return new Set(ids);
 }
 
-/** is the allow-list active on this deploy (a plain word, never an id) */
+/** is the allow-list active on this deploy (a plain word, never an id): "on" = a list (an empty one refuses everyone),
+ *  "off" = the explicit `*` */
 export function ctAccountLock(env: Record<string, string | undefined> = process.env): "on" | "off" {
   return ctAccountIds(env) ? "on" : "off";
 }
 
-/** CT7 → CT7c: the gate of every /api/ct-export/* route (false → 403 not_connected). The PERSON's e-mail never on a client
- *  domain (ctAllowed), AND, when CT_EXPORT_ACCOUNT_IDS is set, the ACCOUNT (`id` = user.id, the content's owner) on that
- *  list — a client account's manager with a normal e-mail is refused. The owner-e-mail check (CT7/CT7b) is gone: the
- *  agency's own account owner has an address on the brand's client domain, so an e-mail cannot tell agency from client.
- *  A pure function of env + the user: no lookup. Unset / empty / no valid id → the person check only, as before. */
+/** CT7 → CT7c → OP5b: the gate of every /api/ct-export/* route (false → 403 not_connected) and of GET /api/ct-export/gate.
+ *  The PERSON's e-mail never on a client domain (ctAllowed), AND the ACCOUNT (`id` = user.id, the content's owner) on
+ *  CT_EXPORT_ACCOUNT_IDS — a client account's manager with a normal e-mail is refused. The owner-e-mail check (CT7/CT7b)
+ *  is gone: the agency's own account owner has an address on the brand's client domain, so an e-mail cannot tell agency
+ *  from client. A pure function of env + the user: no lookup. Unset / empty / no valid id → refused (CT-4: a missing
+ *  variable on a new deploy must not open the feature); `*` → the person check only. */
 export function ctAccountGate(
   u: { id: string; email: string | null },
   env: Record<string, string | undefined> = process.env,
