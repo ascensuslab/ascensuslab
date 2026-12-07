@@ -30,8 +30,10 @@ import { confirm } from "@/components/ui/Dialog";
 import type { LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
 import type { RetouchOpts, RetouchSession } from "@/components/lightbox/retouch/types";
 import { RT_COPY } from "@/components/lightbox/retouch/retouchModel";
-import { usePhotoRetouch } from "@/components/lightbox/retouch/usePhotoRetouch";
-import { useVideoRetouch } from "@/components/videoEditor/useVideoRetouch";
+import dynamic from "next/dynamic";
+
+// OP2 (VE-1): the engines (both kinds' session hooks) load on Edit, not with the page — RetouchSessionHost.tsx
+const RetouchSessionHost = dynamic(() => import("@/components/lightbox/RetouchSessionHost"), { ssr: false });
 
 /** what the lightbox hands the retouch: the item on show, the file as shown (raw / no-background / original), where it
  *  came from (for the new output), the Saved folder the original sits in */
@@ -89,6 +91,8 @@ export type LbRetouch = {
   target: EditTarget | null;
   /** the kind's session — null while the kind is loading */
   session: RetouchSession | null;
+  /** the engine's host (RetouchSessionHost, loaded on demand) — rendered once, by RetouchStage / PhoneRetouch */
+  host: ReactNode;
   /** a save or a download is running (Cancel waits) */
   working: boolean;
   start: (target: EditTarget) => void;
@@ -118,9 +122,10 @@ export function useLightboxRetouch({ open, itemKey, phone, onNote, focusRoot }: 
     () => (rt?.src ? { src: rt.src, name: fileNameOf(rt.src, rt.target.kind) || rt.target.note, poster: rt.target.poster, from: rt.target.from, phone } : null),
     [rt, phone],
   );
-  const photo = usePhotoRetouch(rt?.target.kind === "image" ? opts : null);
-  const video = useVideoRetouch(rt?.target.kind === "video" ? opts : null);
-  const session = rt ? (rt.target.kind === "image" ? photo : video) : null;
+  // the session the host hands up; the host is keyed by the retouch, so a new one starts from null ("Preparing")
+  const [hosted, setHosted] = useState<RetouchSession | null>(null);
+  const session = rt ? hosted : null;
+  const host = rt && opts ? <RetouchSessionHost key={`${rt.key}|${rt.src}`} kind={rt.target.kind} opts={opts} onSession={setHosted} /> : null;
 
   const cbs = useRef({ onNote, focusRoot });
   useEffect(() => {
@@ -219,7 +224,7 @@ export function useLightboxRetouch({ open, itemKey, phone, onNote, focusRoot }: 
     [cancel],
   );
 
-  return { active: !!rt, target: rt?.target ?? null, session, working, start, cancel: () => void cancel(), save: () => void save(), download: () => void download(), onKey };
+  return { active: !!rt, target: rt?.target ?? null, session, host, working, start, cancel: () => void cancel(), save: () => void save(), download: () => void download(), onKey };
 }
 
 // ── the frame's pieces ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -341,11 +346,13 @@ export function RetouchPanel({ r }: { r: LbRetouch }) {
 }
 
 /** The stage while retouching: the media's own box (same place, same size); the kind's stage once it has one, the file
- *  on show until then. */
+ *  on show until then. It also mounts the engine's host (r.host — the desktop frame's one place drawn only while
+ *  retouching; PhoneRetouch is the phone's). */
 export function RetouchStage({ r, style, poster }: { r: LbRetouch; style?: CSSProperties; poster?: string }) {
   const t = r.target;
   return (
     <div className="lb-media lb-rt-media" style={style} onClick={(e) => e.stopPropagation()} data-rt-stage>
+      {r.host}
       {r.session ? (
         r.session.stage
       ) : t ? (
@@ -366,6 +373,7 @@ export function PhoneRetouch({ r, rootRef, label }: { r: LbRetouch; rootRef?: (e
   return (
     <section ref={rootRef} className="plb-root plb-rt" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} data-lightbox data-phone data-retouch>
       <span className="plb-ground" aria-hidden="true" />
+      {r.host}
       <div className="plb-top">
         <button type="button" className="plb-rt-cancel" onClick={r.cancel} disabled={r.working} data-rt-cancel>
           {RT_COPY.cancel}

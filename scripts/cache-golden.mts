@@ -49,7 +49,7 @@ import {
 import { USER_KEY, peekUser, subscribeUser } from "@/lib/useUser";
 import { ACTIVE_READ_MAX, FALLBACK_MS, RECONCILE_MS, activeRowIds, isFeedRun, mergeRows, reconcileDue, rowToJob, type GenRow, type Job } from "@/lib/jobs";
 import { readFileSync } from "node:fs";
-import { createReadMark, nextReadMark, sweepMoved } from "@/components/feed/feedReads";
+import { createDeferredRefresh, createReadMark, nextReadMark, readFromMark, sweepMoved } from "@/components/feed/feedReads";
 import {
   FEED_BACKFILL,
   SNAPSHOT_MAX_AGE_MS,
@@ -588,6 +588,9 @@ const dbCards = mergeRows([], ROWS);
     [nextReadMark(null, [{ created_at: A }, { created_at: B }], true), nextReadMark(A, [{ created_at: C }], false), nextReadMark(B, [], true), nextReadMark(C, [{ created_at: A }], true), nextReadMark(null, [], true)],
     [B, A, B, C, null]);
   const rm = createReadMark(); rm.note([{ created_at: A }], true); const m1 = rm.since(); rm.note([{ created_at: C }], false); const m2 = rm.since(); rm.note([{ created_at: C }], true);
+  check("(6) readFromMark: 5 s under the mark (a row that committed late in a burst is read again); an unreadable mark as is",
+    [readFromMark("2026-12-07T12:00:03.123456+00:00"), readFromMark("x")], ["2026-12-07T11:59:58.123Z", "x"]);
+  check("(6) the focus read starts 5 s under the mark", /q\.gt\("created_at", readFromMark\(since\)\)/.test(readFileSync("src/components/feed/useJobsFeed.ts", "utf8")), true);
   check("(6) createReadMark keeps one mark: complete reads move it, incomplete ones do not", [m1, m2, rm.since()], [A, A, C]);
   const hookSrc = readFileSync("src/components/feed/useJobsFeed.ts", "utf8");
   check("(6) the mount's second select runs only when the sweep moved something", /const answer: unknown = await swept;\s*if \(cancelled\(\)\) return;[\s\S]{0,700}if \(sweepMoved\(answer\)\) await hydrate\(\);/.test(hookSrc), true);
@@ -598,6 +601,27 @@ const dbCards = mergeRows([], ROWS);
     [true, true, 2]);
   check("(6) the focus read starts at the mark; a newer-only read never moves the older cursors",
     [/const since = newer \? readMark\.since\(\) : null;/.test(hookSrc), /if \(!since\) noteRows\(olderKey\(\), rows as GenRow\[\]\);/.test(hookSrc)], [true, true]);
+}
+
+// OP2 (2026-12-07): the Feed's newest-100 refresh ≤ once per FALLBACK_MS — inside the window a call is deferred, not dropped
+{
+  let t = 1_000; const timers: { at: number; fn: () => void; id: number }[] = []; let id = 0; let reads = 0;
+  const clock = { now: () => t, set: (fn: () => void, ms: number) => { timers.push({ at: t + ms, fn, id: ++id }); return id; }, clear: (x: unknown) => { const i = timers.findIndex((y) => y.id === x); if (i >= 0) timers.splice(i, 1); } };
+  const run = (to: number) => { t = to; for (const x of timers.filter((y) => y.at <= to)) { timers.splice(timers.indexOf(x), 1); x.fn(); } };
+  const d = createDeferredRefresh(12_000, clock); const read = () => void reads++;
+  d.mounted();
+  let missing = true;
+  d.soon(() => missing, read); d.soon(() => false, read);
+  const inWindow = reads; run(13_000); const atEnd = reads;
+  missing = false; run(14_000); d.soon(() => missing, read); run(26_000); const noNeed = reads;
+  run(40_000); d.soon(() => true, read); const outside = reads;
+  d.soon(() => true, read); d.stop(); run(60_000); const stopped = reads;
+  check("(7) a missing row inside the first 12 s is read once the window ends (one read for two calls); a row that arrived meanwhile is not; outside the window at once; stop() cancels",
+    [inWindow, atEnd, noNeed, outside, stopped], [0, 1, 1, 2, 2]);
+  const feedJobsSrc = readFileSync("src/components/feed/useFeedJobs.ts", "utf8");
+  check("(7) useFeedJobs: the mount starts the window; the missing-row effect and the ended run defer with their own checks",
+    [/deferredRefresh\.mounted\(\);/.test(feedJobsSrc), /if \(missing\) refreshSoon\(\(\) => missingRef\.current\);/.test(feedJobsSrc), /refreshSoon\(\(\) => !hasRowOf\(jobsRef\.current, e\.run\.id\)\)/.test(feedJobsSrc)],
+    [true, true, true]);
 }
 
 const total = pass + fail;
