@@ -147,10 +147,12 @@ check("B every Lightbox the Library opens carries data-lightbox (desktop, phone,
   ], [true, true, false]);
 
   // the hand-off applied once per navigation (a ref keyed on its params); a later re-run never loads a saved draft over it
+  // (OP8 D4 / ST-6: one ref for every hand-off query, the Library's included; addTry read through a ref, not a dependency)
   check("C StudioPlay: the hand-off once (a ref keyed on the query), then the effect stops", [
-    /const libraryHanded = useRef<string \| null>\(null\);/.test(sp),
-    /const key = window\.location\.search;\s*if \(libraryHanded\.current !== key\) \{\s*libraryHanded\.current = key;/.test(sp),
-    /router\.replace\(BASE\);\s*return;\s*\}\s*if \(libraryHanded\.current\) return;/.test(sp),
+    /const urlHanded = useRef<string \| null>\(null\);/.test(sp),
+    // applied once while in the URL, forgotten once the URL is clean (the same hand-off twice in a visit applies twice)
+    /if \(search\) \{\s*if \(urlHanded\.current === search\) return;\s*urlHanded\.current = search;\s*\} else if \(urlHanded\.current !== null\) \{\s*urlHanded\.current = "";\s*return;\s*\}/.test(sp),
+    /\}, \[router, studio, BASE, vids, who, setDraftState\]\);/.test(sp),
   ], [true, true, true]);
 
   const body = src("src/components/library/LibraryBody.tsx");
