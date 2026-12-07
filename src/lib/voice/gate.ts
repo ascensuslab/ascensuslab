@@ -25,3 +25,9 @@ export function rvAllowed(email: string | null | undefined, rawList: string | nu
   if (!e || isClientEmail(e, domains)) return false;
   return previewEmails(rawList).has(e);
 }
+
+/** GET /api/trending/voices' answer to an account off the agency voices (a client account — OP5a A4): 200, no listing
+ *  read. The browser stops asking for the page's life when it sees `off` (voicesOff). */
+export const VOICES_OFF = { off: true, voices: [], as_of: null, cached: false, source: "off" } as const;
+/** the answer says this account is off the agency voices */
+export const voicesOff = (r: unknown): boolean => !!r && typeof r === "object" && (r as { off?: unknown }).off === true;

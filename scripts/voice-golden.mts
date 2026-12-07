@@ -235,7 +235,15 @@ eq("route say: maxDuration 300, POST only", [/export const maxDuration = 300;/.t
 const gate = src("src/lib/voice/routeGate.ts");
 eq("the gate: requireActiveUser, RV_PREVIEW_EMAILS, 404 not_found", [/await requireActiveUser\(\)/.test(gate), /process\.env\.RV_PREVIEW_EMAILS/.test(gate), /\{ error: "not_found" \}, \{ status: 404 \}/.test(gate)], [true, true, true]);
 const tv = src("src/app/api/trending/voices/route.ts");
-eq("trending/voices: client accounts refused (404) right after the session gate", /if \(!user\) return refusal;\s*if \(isClientEmail\(user\.email, clientDomains\(BRAND\.clientEmailDomain\)\)\) return NextResponse\.json\(\{ error: "not_found" \}, \{ status: 404 \}\);/.test(tv), true);
+// OP5a A4 REPIN (2026-12-07): a client account is answered 200 { off: true, voices: [] } (no listing read) instead of a 404
+// that turned red in every Characters load's console; was `return NextResponse.json({ error: "not_found" }, { status: 404 })`
+eq("trending/voices: client accounts answered VOICES_OFF (200, no listing read) right after the session gate", /if \(!user\) return refusal;\s*if \(isClientEmail\(user\.email, clientDomains\(BRAND\.clientEmailDomain\)\)\) return NextResponse\.json\(VOICES_OFF, \{ headers: \{ "Cache-Control": "private, max-age=3600" \} \}\);/.test(tv), true);
+{
+  const G = await import("@/lib/voice/gate");
+  const hook = src("src/components/characters/useAgencyVoices.ts");
+  eq("voices off: the body, its reader, the hook stops asking once it sees it", [G.VOICES_OFF.off, G.VOICES_OFF.voices.length, G.voicesOff(G.VOICES_OFF), G.voicesOff({ voices: [] }), G.voicesOff(null),
+    /if \(off\) return;/.test(hook), /if \(voicesOff\(r\)\) off = true;/.test(hook)], [true, 0, true, false, false, true, true]);
+}
 eq("next.config: /api/voice ships ffmpeg", /"\/api\/voice": \["\.\/node_modules\/ffmpeg-static\/ffmpeg"\]/.test(src("next.config.ts")), true);
 eq(".gitignore: the local store", /^\/\.voice-store\/$/m.test(src(".gitignore")), true);
 const vendored = readdirSync("src/lib/voice-engine", { recursive: true }).map(String).filter((f) => f.endsWith(".ts"));
