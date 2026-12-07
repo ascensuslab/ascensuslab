@@ -1618,6 +1618,32 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   H.setWorkflowRouteDeps(engine as Any);
 }
 
+// ── K2 ST-5 (OP5a 2026-12-07): the pre-check asks per RunPod worker — a key with an endpoint for qwen21-bfs only lets a
+// Qwen run through and refuses a Krea 2 run with 428 BEFORE any row (so its LLM step is never paid) ─────────────────
+{
+  const workersAsked: (readonly string[] | undefined)[] = [];
+  H.setWorkflowRouteDeps({
+    ...engine,
+    // the account's RunPod key has ONE endpoint, for qwen21-bfs (getRunpodAuth's test, per worker)
+    missingKeys: async (_a: unknown, _u: string, providers: readonly string[], opts?: { workers?: readonly string[] }) => {
+      workersAsked.push(opts?.workers);
+      const runpodOk = !opts?.workers?.length || opts.workers.every((w) => w === "qwen21-bfs");
+      return providers.filter((p) => p === "runpod" && !runpodOk);
+    },
+  } as Any);
+  const defReq = (body: unknown) => R.runDef.POST(req("/api/workflows/run-definition", "POST", body));
+  const STAMP = { model: "google/gemini-3.8-flash", provider: "openrouter" };
+  const KREA_DEF = { ...GPU_DEF, name: "Krea + caption", slug: "krea-caption", steps: [{ ...GPU_DEF.steps[0], with: { worker: "krea2" } }, GPU_DEF.steps[1]] };
+  reset();
+  let r = await read(defReq({ definition: GPU_DEF, inputs: { canvas: `${S}/uploads/${UID}/photo.jpg`, people: [ELENA] }, stamp: STAMP }));
+  check("K2 a Qwen run on a qwen21-bfs key: asked for [qwen21-bfs], runs", r.status === 200 && same(workersAsked.at(-1), ["qwen21-bfs"]) && has("createRun"), { status: r.status, body: r.body, asked: workersAsked.at(-1) });
+  reset();
+  r = await read(defReq({ definition: KREA_DEF, inputs: { canvas: `${S}/uploads/${UID}/photo.jpg`, people: [ELENA] }, stamp: STAMP }));
+  check("K2 a Krea 2 run on the same key: 428 no_runpod_key, missing [runpod], NOTHING created or woken",
+    r.status === 428 && r.body.code === "no_runpod_key" && same(r.body.missing, ["runpod"]) && same(workersAsked.at(-1), ["krea2"]) && !has("createRun") && !has("wakeRun"), { status: r.status, body: r.body, asked: workersAsked.at(-1) });
+  H.setWorkflowRouteDeps(engine as Any);
+}
+
 // ── F′ PV1 (2026-10-30): POST /api/workflows/run-definition — an unsaved definition through THE ORDER ─────────────────
 {
   H.setWorkflowRouteDeps(engine as Any);

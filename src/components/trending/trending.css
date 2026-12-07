@@ -72,6 +72,8 @@
 
 /* ── the scroller: the grid alone scrolls (top 145 → the bottom, padding 2, the hairline scrollbar) ── */
 .tr-scroll{position:fixed;left:0;right:0;top:153px;bottom:0;overflow:auto;padding:2px 2px 68px;box-sizing:border-box;font-size:13px;line-height:normal;color:var(--m-ink)}
+/* OP6: the tiles of the last answer while the next filter's view is read (never an empty grid in between) */
+.tr-scroll.pending .tr-tile{opacity:.55;transition:opacity .15s .1s}
 .tr-empty{padding:40px 16px;color:var(--m-mute);font-size:13px;display:flex;gap:12px;align-items:baseline}
 .tr-empty.col{flex-direction:column;gap:4px}
 .tr-empty b{color:var(--m-ink);font-weight:600}

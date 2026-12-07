@@ -33,6 +33,7 @@ import Link from "next/link";
 import { saverName } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { layerAboveDetail } from "./escLayers";
 import { fetchWardrobeUses, librarySlug, type ExtractedOutfit, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { ChoiceMenu, Ic, KindMenu, cls, type LibraryBody, type LibraryData } from "./LibraryBody";
@@ -186,22 +187,8 @@ export type LibraryDetailOptions = {
   };
 };
 
-/** RD1m: the layers over the Library page that own an Esc before the detail (the Lightbox, the Library window) */
-const ESC_LAYERS_ABOVE = "[data-lightbox], [data-library-host] > *";
-/** RD1q: any other open top layer — a menu (All outfits' Assign to ▾), a dialog (+ New model, a confirm), a popover marked
- *  `data-top-layer` — owns its Esc too. Generic by role, not a list of classes. The detail's own menus (inside its body,
- *  `[data-detail]`) and a frame holding the detail are not "above" it. */
-const TOP_LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"], [data-top-layer], .rs-modal-ov';
-/** an open layer over the detail owns the Esc (true) — the panel waits for the next one */
-export function layerAboveDetail(doc: Pick<Document, "querySelector" | "querySelectorAll"> = document): boolean {
-  if (doc.querySelector(ESC_LAYERS_ABOVE)) return true;
-  for (const el of Array.from(doc.querySelectorAll(TOP_LAYERS))) {
-    if (el.closest("[data-detail]") || el.querySelector("[data-detail]")) continue; // the detail's own, or its frame
-    if (el.closest('[hidden], [aria-hidden="true"], [inert]')) continue; // not shown
-    return true;
-  }
-  return false;
-}
+// LIB-8 (OP7): the Esc rule lives in escLayers.ts — the body's and All outfits' Esc use it too
+export { layerAboveDetail } from "./escLayers";
 
 export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, extracted, studio, clean: cleanOps, ops, pairs }: LibraryDetailOptions) {
   // ── a picture's detail ──
@@ -230,10 +217,19 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
 
   // ── the open picture's "Used in" — read each time the open picture changes; null = loading / not read (nothing shown)
   const [usesRead, setUsesRead] = useState<{ id: string; list: readonly WardrobeUse[] | null } | null>(null);
+  /** LIB-10 (OP7): « Used in » kept per picture for the page's life (a re-open reads nothing; a failed read is not kept) */
+  const usesKept = useRef(new Map<string, readonly WardrobeUse[]>());
   useEffect(() => {
     if (!openId || givenUses?.[openId]) return;
     let live = true;
-    fetchWardrobeUses(openId).then(
+    const kept = usesKept.current.get(openId);
+    const read = kept
+      ? Promise.resolve(kept)
+      : fetchWardrobeUses(openId).then((list) => {
+          usesKept.current.set(openId, list);
+          return list;
+        });
+    read.then(
       (list) => live && setUsesRead({ id: openId, list }),
       () => live && setUsesRead({ id: openId, list: null }),
     );
