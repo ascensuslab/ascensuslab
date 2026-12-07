@@ -1,6 +1,10 @@
 -- OP8 · D1 · the Feed's first read (docs/changes/2026-12-07-op8-d1-feed-lite.md).
 -- ⚠️ FOR DANIEL TO REVIEW AND RUN in the Supabase SQL editor — or applied through the Management API on his word
 -- (overnight 12-07: "u can merge and apply anything in supabase"). PITR is OFF: confirm a daily backup first.
+-- APPLIED 2026-12-07 ~16:35Z on production (ufjvirqpzggpmxshkssd) by the thread "Lighten the Studio and the Feed",
+-- on Bartolic's overnight word of 12-07, after a backup check (newest daily backup 2026-12-07 01:22Z COMPLETED). Checked
+-- after: the function exists (stable, invoker); authenticated may execute it, anon may not; as the admin account's JWT
+-- the Feed's newest-100 read answered 149 kB lite vs 585 kB whole.
 -- Additive only: one function, one grant. No row, table, column or index is changed. A second run changes nothing.
 --
 -- What it does: a computed field `params_lite` on generations, so a PostgREST select can ask for
