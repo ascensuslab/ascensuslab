@@ -24,7 +24,7 @@ import { expireClaims, linkedIds, normRun, readSteps, resolveRunnerDeps, settleL
 type SettleRow = { id: string; user_id: string; provider_job_id: string | null; status: string; r2_prefix: string | null; created_at: string; params: unknown };
 type SettleOutcome = "completed" | "failed" | "inflight";
 export type TickDeps = {
-  settleWan: (admin: SupabaseClient, row: SettleRow, opts: { source: "reconcile" }) => Promise<SettleOutcome>;
+  settleWan: (admin: SupabaseClient, row: SettleRow, opts: { source: "reconcile"; mirrorBudgetMs?: number }) => Promise<SettleOutcome>;
   settleSwap: (admin: SupabaseClient, row: SettleRow, opts: { source: "reconcile" }) => Promise<SettleOutcome>;
   isWanRow: (row: { provider_job_id?: string | null; params?: unknown }) => boolean;
   isSwapRow: (row: { params?: unknown }) => boolean;
@@ -116,6 +116,10 @@ export async function tickRuns(admin: SupabaseClient, opts: TickOpts): Promise<T
   return out;
 }
 
+/** A video copy's budget inside the worker's poll (serviceRun): what the poll has left, never under the settle's smallest
+ *  default (25 s) nor over the webhook's (105 s). PURE. */
+export const pollMirrorBudget = (leftMs: number): number => Math.max(25_000, Math.min(105_000, leftMs));
+
 /** One run's in-flight net (the header): rows polled at their providers, missed settles, expired claims. Returns how
  *  many rows settled. Throws what a read throws. */
 export async function serviceRun(
@@ -156,7 +160,12 @@ export async function serviceRun(
     const swap = d.isSwapRow(row);
     if (!swap && !d.isWanRow(row)) continue;
     try {
-      const r = await (swap ? d.settleSwap : d.settleWan)(admin, { ...row, user_id: run.user_id }, { source: "reconcile" });
+      // the worker's poll has no platform limit to fear: a video's copy gets the poll's own time (≥ 25 s, ≤ 105 s), as
+      // the webhook would — a slow or large file the webhook never brought is still saved (wanSettle mirrorBudgetMs)
+      const own = { ...row, user_id: run.user_id };
+      const r = swap
+        ? await d.settleSwap(admin, own, { source: "reconcile" })
+        : await d.settleWan(admin, own, { source: "reconcile", mirrorBudgetMs: pollMirrorBudget(deadline - d.now()) });
       if (r !== "inflight") settled++;
     } catch (e) {
       console.error(`workflow net: settle failed for ${row.id}:`, e instanceof Error ? e.message : e);

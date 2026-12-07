@@ -54,25 +54,26 @@ import {
 /** after a launch, the poll keeps going this long even before the server lists the new pictures */
 const LAUNCH_GRACE_MS = 12_000;
 
-/** each launch's destination, by batch — a Retry uses the same (kept for the tab's life; OC1: the engine is the server's) */
+/** OP5b (LIB-7): a Retry sends the failed run's id; the server reuses its photo and destination (the tab keeps nothing) */
 type LaunchParams = { destination: CleanDestination };
-const PARAMS_KEY = "lib:clean-batch-params";
-const launchParams = new Map<string, LaunchParams>();
-function paramsOf(batch: string): LaunchParams | null {
-  if (!launchParams.size && typeof sessionStorage !== "undefined") {
-    try {
-      for (const [k, v] of Object.entries(JSON.parse(sessionStorage.getItem(PARAMS_KEY) ?? "{}") as Record<string, LaunchParams>)) launchParams.set(k, v);
-    } catch {}
+
+/** the next poll waits for the tab to be visible again (LIB-4): no poll in a hidden tab, one on return */
+function whenVisible(fn: () => void): () => void {
+  if (typeof document === "undefined" || document.visibilityState === "visible") {
+    fn();
+    return () => {};
   }
-  return launchParams.get(batch) ?? null;
+  const on = () => {
+    if (document.visibilityState !== "visible") return;
+    document.removeEventListener("visibilitychange", on);
+    fn();
+  };
+  document.addEventListener("visibilitychange", on);
+  return () => document.removeEventListener("visibilitychange", on);
 }
 
-function keepParams(batch: string, p: LaunchParams) {
-  launchParams.set(batch, p);
-  try {
-    sessionStorage.setItem(PARAMS_KEY, JSON.stringify(Object.fromEntries([...launchParams].slice(-50))));
-  } catch {}
-}
+/** the same answer as the last one (LIB-4: keep the object, so nothing downstream re-renders) */
+const sameActive = (a: CleanActive | null, b: CleanActive): boolean => !!a && JSON.stringify(a) === JSON.stringify(b);
 
 /** what opens the panel: the photos, and her (from her Raw: her Clean) or null (All outfits: each model's Clean) */
 export type CleanOpen = { ids: readonly string[]; her: LibCharacter | null; onLaunched?: () => void };
@@ -97,6 +98,7 @@ export function useCleanBatches(lib: LibraryData) {
   useEffect(() => {
     let live = true;
     let timer: number | undefined;
+    let unwait = () => {};
     let failed = 0;
     const loop = async () => {
       const a = await fetchCleanActive();
@@ -111,7 +113,8 @@ export function useCleanBatches(lib: LibraryData) {
         const settled = newlySettled(was, [...states.values()]);
         prev.current = new Map([...states].map(([id, it]) => [id, it.state]));
         busy = [...states.values()].some((it) => isCleaning(it.state));
-        setActive(a);
+        // OP5b (LIB-4): the same answer keeps the same object — the page does not re-render every 4 s for nothing
+        setActive((old) => (sameActive(old, a) ? old : a));
         setPending((p) => {
           if (!p.size) return p;
           const n = new Map([...p].filter(([id]) => !states.has(id) && Date.now() < until.current));
@@ -124,12 +127,17 @@ export function useCleanBatches(lib: LibraryData) {
         }
       }
       const wait = cleanPollWait({ answered: !!a, busy, grace: Date.now() < until.current, failed });
-      if (wait !== null) timer = window.setTimeout(() => void loop(), wait);
+      // OP5b (LIB-4): no poll in a hidden tab — the next one waits for the tab to come back, then runs at once
+      if (wait !== null)
+        timer = window.setTimeout(() => {
+          unwait = whenVisible(() => void loop());
+        }, wait);
     };
     void loop();
     return () => {
       live = false;
       window.clearTimeout(timer);
+      unwait();
     };
   }, [kick]);
 
@@ -156,8 +164,7 @@ export function useCleanBatches(lib: LibraryData) {
   }, [active, pending]);
 
   /** a launch answered: its pictures queued at once, the poll on */
-  const launched = useCallback((r: CleanLaunch, ids: readonly string[], p: LaunchParams) => {
-    keepParams(r.batch_id, p);
+  const launched = useCallback((r: CleanLaunch, ids: readonly string[]) => {
     const skipped = new Set(r.skipped.map((s) => s.id));
     setPending((m) => {
       const n = new Map(m);
@@ -168,20 +175,27 @@ export function useCleanBatches(lib: LibraryData) {
     setKick((k) => k + 1);
   }, []);
 
-  /** one failed photo again — the same destination as its batch, no panel (the server picks the template and engine) */
+  /** one failed photo again — OP5b (LIB-7): by reference (the failed run's id: the server reuses its photo and destination,
+   *  whatever this tab remembers); a second press while one is on its way is ignored */
+  const retrying = useRef(new Set<string>());
   const retry = useCallback(
     async (id: string) => {
       const st = states.get(id);
-      const p: LaunchParams = { destination: (st && paramsOf(st.batch_id))?.destination ?? null };
+      if (!st?.run_id || retrying.current.has(id)) return;
+      retrying.current.add(id);
       const key = `clean-retry-${id}`;
-      toast({ key, kind: "ok", sticky: true, title: CLEAN_WORDS.retried });
-      const r = await postClean<CleanLaunch>({ item_ids: [id], destination: p.destination });
-      if (!r.ok) {
-        toast({ key, kind: "err", title: r.title, detail: r.detail ?? undefined });
-        return;
+      try {
+        toast({ key, kind: "ok", sticky: true, title: CLEAN_WORDS.retried });
+        const r = await postClean<CleanLaunch>({ retry_of: st.run_id, batch_id: crypto.randomUUID() });
+        if (!r.ok) {
+          toast({ key, kind: "err", title: r.title, detail: r.detail ?? undefined });
+          return;
+        }
+        toast({ key, kind: "ok", title: CLEAN_WORDS.launched(r.body.count || 1) });
+        launched(r.body, [id]);
+      } finally {
+        retrying.current.delete(id);
       }
-      toast({ key, kind: "ok", title: CLEAN_WORDS.launched(r.body.count) });
-      launched(r.body, [id], p);
     },
     [states, launched],
   );
@@ -197,11 +211,11 @@ export function useCleanBatches(lib: LibraryData) {
       rows={rows ?? []}
       roster={lib.roster}
       onClose={() => setPanel(null)}
-      onLaunched={(r, ids, p) => {
+      onLaunched={(r, ids) => {
         setPanel(null);
         panel.onLaunched?.();
-        toast({ kind: "ok", title: CLEAN_WORDS.launched(r.count), detail: CLEAN_WORDS.launchedDetail });
-        launched(r, ids, p);
+        toast({ kind: "ok", title: CLEAN_WORDS.launched(r.count || ids.length), detail: CLEAN_WORDS.launchedDetail });
+        launched(r, ids);
       }}
     />
   ) : null;
@@ -233,6 +247,8 @@ function CleanPanel({ ids, her, items, rows, roster, onClose, onLaunched }: {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [menu, setMenu] = useState(false);
   const [going, setGoing] = useState(false);
+  // OP5b: the batch id of this press (kept after a failed send, so pressing again after a lost answer meets its own row)
+  const pressId = useRef<string | null>(null);
   const [goErr, setGoErr] = useState<{ title: string; detail: string | null } | null>(null);
   const seq = useRef(0);
   // OC1: the price depends on the photos only (the server picks the template and the engine per photo)
@@ -273,12 +289,14 @@ function CleanPanel({ ids, her, items, rows, roster, onClose, onLaunched }: {
     if (!q || !q.count || going || asking) return;
     setGoing(true);
     setGoErr(null);
-    const r = await postClean<CleanLaunch>({ item_ids: [...ids], destination: dest });
+    // OP5b: one batch id per press — the same press arriving twice is answered 409 by the database, never a second batch
+    const r = await postClean<CleanLaunch>({ item_ids: [...ids], destination: dest, batch_id: (pressId.current ??= crypto.randomUUID()) });
     setGoing(false);
     if (!r.ok) {
       setGoErr({ title: r.title, detail: r.detail });
       return;
     }
+    pressId.current = null;
     onLaunched(r.body, ids, { destination: dest });
   }
 

@@ -19,7 +19,8 @@ export async function POST() {
   if (!user) return refusal;
 
   const admin = createAdminClient();
-  const generations = await reconcileUserGenerations(admin, user.id);
+  // a row's video copy ends with the headroom left for the answer (wanSettle mirrorBudgetMs)
+  const generations = await reconcileUserGenerations(admin, user.id, { endsAt: started + maxDuration * 1000 - HEADROOM_MS });
   const budgetMs = Math.min(WORKFLOWS_MAX_MS, started + maxDuration * 1000 - HEADROOM_MS - Date.now());
   const workflows = budgetMs < 1_000 ? null : await tickRuns(admin, { userId: user.id, budgetMs }).catch((e: unknown) => {
     console.error("reconcile: workflow runs not woken:", e instanceof Error ? e.message : e);
