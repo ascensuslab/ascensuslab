@@ -25,6 +25,10 @@ rewrite + ElevenLabs + the mix, on the agency's keys), and the history write cam
   still fails, the line is answered anyway with the warning "Her line was made, but it couldn't be added to the voice
   history — keep this one from here." and each failure is logged with the line id.
 
+**Known limit (the audit's read, not fixed tonight).** The count is read before the paid call and written after it, so
+K requests sent at the same instant can all pass together (cap + K − 1 lines): a loop is stopped, a burst is not.
+Behind the RealVoice preview gate that is acceptable.
+
 **What the Studio does when the cap refuses her voice on a video Generate** (read from the code):
 `StudioPlay`'s generate calls `herVoice.prepare()` BEFORE any video run; `prepare` posts `/api/voice/say`, and on the
 429 `sayLine` (apiCall) throws the route's sentence, `prepare` catches it, shows it in the Her voice control
