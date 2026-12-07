@@ -144,6 +144,17 @@ const nextConfig: NextConfig = {
       // The workflow editor is gone (content runs are recipes, docs/RECIPES.md): its addresses land on the Studio (308).
       { source: "/workflows", destination: "/studio", permanent: true },
       { source: "/workflows/:path*", destination: "/studio", permanent: true },
+      // OP8 (2026-12-07, D0): the pages that only redirect answer HERE, before any render. Since OP2a's
+      // (app)/loading.tsx, a redirect() inside a page runs after the shell has started streaming, so Next can no longer
+      // send a 307: it sends the whole shell (200) and the browser loads the target as a SECOND document (seen on the
+      // live site: every cold /, /studio/images, /runs… paid two page loads, the Studio's reads twice). The pages stay
+      // as they are for what these rules do not take (`/?reuse=`, a `kind` already in the query). The query is passed
+      // on (Next adds the incoming query to the destination). `/` = HOME_HREF (src/components/shell/dest.ts).
+      { source: "/", missing: [{ type: "query", key: "reuse" }], destination: "/trending", permanent: false },
+      { source: "/studio/images", missing: [{ type: "query", key: "kind" }], destination: "/studio?kind=image", permanent: false },
+      { source: "/studio/videos", missing: [{ type: "query", key: "kind" }], destination: "/studio?kind=video", permanent: false },
+      { source: "/runs", destination: "/history", permanent: false },
+      { source: "/tutorials", destination: "/studio?kind=video", permanent: false },
     ];
   },
 };

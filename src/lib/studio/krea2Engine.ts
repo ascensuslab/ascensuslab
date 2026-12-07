@@ -5,6 +5,8 @@
 // optional manual prompt override, stop-before-generating, per-run extra chained LoRAs, and denoise/steps/cfg/MP overrides.
 
 import type { CharacterWithAssets } from "@/lib/characters";
+import type { ProviderKeyStates } from "@/lib/providerKeys";
+import type { ProviderId } from "@/lib/providers";
 import { KREA2_MAX_TAKES } from "@/lib/krea2/definition";
 import { KREA2_DEFAULTS, KREA2_LIMITS, estKrea2Usd } from "@/lib/krea2/constants";
 import {
@@ -159,12 +161,34 @@ export function krea2PressUsd(tries: number, steps: number = KREA2_DEFAULTS.step
   return (autoPrompt ? readerUsd : 0) + n * estKrea2Usd(steps);
 }
 
-/** Why Generate is disabled (null = ready to send). Pure. */
+/** The RunPod worker a Krea 2 run uses (runpod.json; the definition's gpu step) */
+export const KREA2_WORKER = "krea2";
+
+/** The key a Krea 2 press would be refused for — the run route's own pre-check (ST-5): the run bills OpenRouter (its
+ *  describe step has no `when`, so the route always counts it) and RunPod, whose active key needs an endpoint for the
+ *  krea2 worker. `states` null (outside the shell, not read yet) → null: the server's 428 still stands behind it. Pure. */
+export function krea2MissingKey(states: ProviderKeyStates | null | undefined): { provider: ProviderId; words: string } | null {
+  if (!states) return null;
+  if (!states.openrouter.keys.some((k) => k.active)) {
+    return { provider: "openrouter", words: "No OpenRouter key on this account — add one in Settings › Keys (it writes the prompt)" };
+  }
+  const rp = states.runpod.keys.find((k) => k.active);
+  if (!rp) return { provider: "runpod", words: "No RunPod key on this account — add one in Settings › Keys" };
+  if (!rp.extra?.endpoints?.[KREA2_WORKER]) {
+    return { provider: "runpod", words: "Your RunPod key has no Krea 2 endpoint — add it to the key in Settings › Keys" };
+  }
+  return null;
+}
+
+/** Why Generate is disabled (null = ready to send). `keys` = the shell's key states (krea2MissingKey). Pure. */
 export function krea2Blocked(
   place: StudioPic | null,
   character: CharacterWithAssets | null,
   settings: Krea2Settings,
+  keys?: ProviderKeyStates | null,
 ): string | null {
+  const missing = krea2MissingKey(keys);
+  if (missing) return missing.words;
   if (!place) return "Add a photo to recreate";
   if (!character) return "Pick a character";
   const cfg = readKrea2Config(character.settings?.krea2);
