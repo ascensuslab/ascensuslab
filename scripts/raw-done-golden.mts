@@ -32,6 +32,9 @@
 //      (pairs only, added by Save to Library, dropped by the Trash), the UI (filters drop hidden picks, the empty box)
 //   O  RI1 (2026-12-07): the agency's intake raws (…/outfit/raw-<16 hex>.<ext>, POST /api/agency/raw-outfits) count in All
 //      outfits unlinked, as Raw · Unassigned; linked they follow the links like any picture
+//   P  RD2b: Clean outfits (the UI half) — which selected photos the button sends, its state (none · all cleaning · > 100),
+//      the progress line, a retried photo's state, the newly done ones, the price words, the error words, the stale-answer
+//      key, the wiring (both select bars, the badges, the detail, one shared poll, no native dialog / select, tips)
 //                                                                     npm run raw-done:golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -874,7 +877,7 @@ section("K RD1k: Library › All outfits — the status rule, the batch pairs, A
     tipped > 0 && tips === tipped,
     /<select\b|\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(ao)),
     /from-outputs|saveOutputsToLibrary|copy\(/.test(strip(ao)),
-    /useAllOutfits\(\{ lib, phone, active: allView, openId: detail\.openId, onOpen: detail\.open \}\)/.test(pg),
+    /useAllOutfits\(\{ lib, phone, active: allView, openId: detail\.openId, onOpen: detail\.open(?:, clean: cleaning)? \}\)/.test(pg), // RD2b: + the page's Clean outfits
     /searchParams\.get\("pairs"\) === "1"/.test(xr) && /readOutfitIndex\(admin, user\.id, user\.ownerIds\)/.test(xr) && !/\.limit\(/.test(xr),
   ], [true, true, true, true, false, false, true, true]);
   check("K the URL: /library?folder=all-outfits opens the view; its crumb", [M.readLibraryUrl(new URLSearchParams("folder=all-outfits")).folder, M.pagePathLabels("all-outfits")], ["all-outfits", ["All outfits"]]);
@@ -1502,6 +1505,59 @@ section("O RI1: intake raws in All outfits");
     A.tabCountsOf(entries, { models: new Set(), unassigned: true }),
     A.tabCountsOf(entries, { models: new Set(["c1"]), unassigned: false }),
   ], [[["1", "raw", true], ["3", "raw", true]], { clean: 0, raw: 2, done: 0 }, { clean: 0, raw: 0, done: 0 }]);
+}
+
+// ── P ──
+section("P RD2b: Clean outfits — the selection, the button, the progress line, the words, the wiring");
+{
+  const C = await import("@/components/library/cleanBatchModel");
+  const st: Record<string, "queued" | "running" | "saving" | "done" | "failed"> = { b: "running", c: "failed", d: "done", e: "saving" };
+  const raw = new Set(["a", "b", "c", "d", "e"]);
+  const el = C.cleanEligibleOf(["a", "b", "c", "d", "e", "x"], (id) => raw.has(id), (id) => st[id]);
+  check("P 1 eligible: Raw photos not being cleaned (failed and done may go again), order kept; the others counted", el, { ids: ["a", "c", "d"], cleaning: 2, notRaw: 1 });
+  check("P 2 the button: hidden with no Raw photo; off when all are cleaning; off over 100 (« 100 at a time »); on with its count and what is left out", [
+    C.cleanButtonOf({ ids: [], cleaning: 0, notRaw: 3 }).show,
+    C.cleanButtonOf({ ids: [], cleaning: 2, notRaw: 0 }).off,
+    (() => { const b = C.cleanButtonOf({ ids: Array.from({ length: 101 }, (_, i) => `i${i}`), cleaning: 0, notRaw: 0 }); return [b.off, b.tip.startsWith("100 at a time")]; })(),
+    (() => { const b = C.cleanButtonOf(el); return [b.show, b.off, b.n, /2 already cleaning are left out · 1 not in Raw is left out/.test(b.tip)]; })(),
+    C.CLEAN_WORDS.button(3),
+  ], [false, true, [true, true], [true, false, 3, true], "Clean outfits (3)"]);
+  check("P 3 the progress line: only the running batches, summed; none → null", [
+    C.cleanProgressOf([
+      { batch_id: "1", total: 12, done: 5, failed: 1, created_at: "" },
+      { batch_id: "2", total: 3, done: 2, failed: 1, created_at: "" },
+    ])?.text,
+    C.cleanProgressOf([{ batch_id: "2", total: 3, done: 2, failed: 1, created_at: "" }]),
+    C.cleanProgressOf([{ batch_id: "3", total: 4, done: 0, failed: 0, created_at: "" }])?.text,
+  ], ["Cleaning · 5/12 done · 1 failed", null, "Cleaning · 0/4 done"]);
+  const it = (item_id: string, state: "queued" | "running" | "saving" | "done" | "failed", batch_id: string) => ({ item_id, state, batch_id, run_id: null });
+  const states = C.cleanStatesOf([it("p", "failed", "1"), it("p", "queued", "2"), it("q", "failed", "1"), it("q", "done", "2"), it("r", "done", "1"), it("r", "failed", "3")]);
+  check("P 4 a retried photo: the one cleaning wins, then done, then failed", [states.get("p")?.state, states.get("q")?.state, states.get("r")?.state], ["queued", "done", "done"]);
+  check("P 5 newly settled: a photo seen before that turned done / failed; one first seen done is not new", C.newlySettled(new Map([["a", "running"], ["b", "saving"], ["c", "done"]]), [it("a", "done", "1"), it("b", "failed", "1"), it("c", "done", "1"), it("z", "done", "1")]), { done: ["a"], failed: ["b"] });
+  check("P 6 the price words", [C.priceLineOf({ count: 12, unit_usd: 0.04, total_usd: 0.48 }), C.usd(0.07), C.usd(0.035), C.usd(1.2), C.CLEAN_WORDS.go(12, "$0.48"), C.CLEAN_WORDS.go(1, "$0.04")], ["12 × $0.04 = $0.48", "$0.07", "$0.035", "$1.20", "Clean 12 outfits · $0.48", "Clean 1 outfit · $0.04"]);
+  check("P 7 the errors: 404 no template, 428 the key, 402 the cap, 503 the worker, else the server's words", [C.cleanErrorOf(404, "No outfit extraction template").title, C.cleanErrorOf(404, "destination not found").title, C.cleanErrorOf(428).title, C.cleanErrorOf(402).title, C.cleanErrorOf(503).title, C.cleanErrorOf(400, "item_ids: 1..100")], [
+    "No outfit extraction template — make one in the Studio", "Cleaning could not start", "Your image provider key is missing — add it in Settings", "Today's spending cap is reached", "The worker is not answering — try again in a minute", { title: "Cleaning could not start", detail: "item_ids: 1..100" },
+  ]);
+  check("P 8 the dry run's key: the same photos in any order and engine → the same; another engine → another", [C.quoteKeyOf(["b", "a"], "m1") === C.quoteKeyOf(["a", "b"], "m1"), C.quoteKeyOf(["a"], "m1") === C.quoteKeyOf(["a"], "m2"), C.isCleaning("saving"), C.isCleaning("failed")], [true, false, true, false]);
+  const ao = src("src/components/library/AllOutfits.tsx");
+  const pg = src("src/components/library/LibraryPage.tsx");
+  const det = src("src/components/library/LibraryDetail.tsx");
+  const panel = src("src/components/library/CleanPanel.tsx");
+  const cb = src("src/components/library/cleanBatch.tsx");
+  const sel = src("src/components/library/LibrarySelect.tsx");
+  const body = src("src/components/library/LibraryBody.tsx");
+  check("P 9 the wiring: one shared poll (the page), All outfits' Raw tab + her Raw (never Done / Clean) on both bars, the badges, the detail's Clean outfit, the panel (no native dialog / select, every button tipped, Esc yields), the poll stops when nothing runs", [
+    (pg.match(/useCleanBatches\(lib\)/g) ?? []).length === 1 && !/useCleanBatches\(/.test(ao) && /clean: cleaning \}\)/.test(pg),
+    /clean && tab === "raw" \? cleanEligibleOf\(/.test(ao) && /cleanButton\("bar"\)/.test(ao) && /cleanButton\("phone"\)/.test(ao) && /<CleanBadge st=\{clean\.stateOf\(it\.id\)\}/.test(ao),
+    /herOpen && isRawTodoPath\(herOpen\.at\)/.test(pg) && /doneActionOf\(x, herOpen\.c\)\?\.done === true/.test(pg) && /<LibSetBar body=\{body\} extra=\{herClean\("bar"\)\} \/>/.test(pg) && /extra=\{herClean\("icon"\)\}/.test(pg) && /\{extra\}/.test(sel),
+    /badgeOf: \(it\) => <CleanBadge/.test(pg) && /badge=\{o\.badgeOf\?\.\(it\)\}/.test(body),
+    /charFolder && done\?\.done && hand && cleanAct\(charFolder\)/.test(det) && /aoStatus === "raw" && cleanAct\(/.test(det),
+    /<select\b|\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(panel + cb)),
+    /className="rs-modal-ov libp-cbov"/.test(panel) && /document\.querySelector\("\.vp-pop"\)/.test(panel) && /\.ch-dlg-ov, \.rs-modal-ov/.test(ao),
+    /if \(busy \|\| Date\.now\(\) < until\.current\) timer = window\.setTimeout/.test(panel) && /CLEAN_POLL_MS = 4000/.test(src("src/components/library/cleanBatchModel.ts")),
+    /if \(my !== seq\.current\) return;/.test(panel) && /const asking = answer\?\.key !== key;/.test(panel),
+    (() => { const bs = (panel + cb).split(/<(?:button|Button)\b/).slice(1).map((b) => b.slice(0, b.search(/>\s*\n|\/>/))); const real = bs.filter((b) => !b.includes("lib-menu-scrim")); return real.length > 0 && real.every((b) => b.includes("tipAttrs(")); })(),
+  ], [true, true, true, true, true, false, true, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

@@ -24,6 +24,10 @@
 //   (LibPhoneSummary) and the bottom bar (LibPhoneBar: Clear · the verbs · Add to…), the tab bar hidden; the detail is a
 //   tall sheet.
 // The URL: /library?folder=<path>&kind=&q= (Saved's way: a folder pushes, the chip and the search rewrite in place).
+// RD2b (2026-12-07, Adam): Clean outfits — the page's ONE useCleanBatches (CleanPanel.tsx): « Clean outfits (N) » in her Raw
+//   (and her raw folders; never Done, never Clean) on the set bar and the phone's bottom bar, and in All outfits' Raw tab
+//   (AllOutfits.tsx); the panel; the tiles' badges; the detail's « Clean outfit »; the progress line beside the meta (the
+//   phone: over the grid). Done pictures → the Library read again in place.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -32,11 +36,14 @@ import HoverTips from "@/components/ui/HoverTips";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { toast } from "@/components/ui/feedback";
-import { fetchExtractedOutfits, fetchRawOfOutfit, type ExtractedOutfit, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
+import { fetchExtractedOutfits, fetchRawOfOutfit, isRawTodoPath, type ExtractedOutfit, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
 import { Ic, cls, errText, useLibraryBody, useLibraryData, type LibraryBodyOptions, type LibraryNav, type LibraryPreload } from "./LibraryBody";
 import { DetailPanel, useLibraryDetail, type AllOutfitsContext, type DetailMenu } from "./LibraryDetail";
 import { LibPhoneBar, LibPhoneSummary, LibSetBar } from "./LibrarySelect";
-import { LIB_COPY, detailTitleOf, doneActionOf, isCleanPhoto, librarySearch, offersExtracted, pagePathLabels, readLibraryUrl, readOpenParam, type LibCharacter, type LibraryUrl } from "./libraryModel";
+import { LIB_COPY, detailTitleOf, doneActionOf, isCleanPhoto, librarySearch, offersExtracted, openCharacterOf, pagePathLabels, readLibraryUrl, readOpenParam, type LibCharacter, type LibraryUrl } from "./libraryModel";
+import { useCleanBatches } from "./CleanPanel";
+import { CleanBadge, CleanButton, CleanProgress } from "./cleanBatch";
+import { cleanButtonOf, cleanEligibleOf } from "./cleanBatchModel";
 import ExtractedOutfits from "./ExtractedOutfits";
 import { useAllOutfits } from "./AllOutfits";
 import { isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
@@ -202,6 +209,8 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     const path = it.paths?.[her.id] ?? "clean";
     setExtracted({ raw: rawItem, outfits: [{ id: it.id, url: it.url, character: her.id, path }] });
   };
+  // ── RD2b: Clean outfits — the page's one poll of the server's batches, the panel ──
+  const cleaning = useCleanBatches(lib);
   // ── a picture's detail (LibraryDetail.tsx — the Character page's Library section draws the same) ──
   const detail = useLibraryDetail({
     lib,
@@ -211,6 +220,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     uses: givenUses,
     extracted: { onSee: (it) => void seeExtracted(it), busy: looking },
     studio: { extract: (it, her) => void toStudio(it, her, true), use: (it, her) => void toStudio(it, her, false), seeRaw, template: tplName, busy: going },
+    clean: { stateOf: cleaning.stateOf, open: (it, her) => cleaning.open({ ids: [it.id], her }), retry: cleaning.retry },
   });
   useEffect(() => {
     shownId.current = detail.openId;
@@ -247,12 +257,34 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     select: true,
     onSelect: closeDetail,
     start,
+    // RD2b: "Cleaning…" / "Failed · Retry" on a tile
+    badgeOf: (it) => <CleanBadge st={cleaning.stateOf(it.id)} onRetry={() => cleaning.retry(it.id)} />,
   });
   const { data, items, folder, selecting, browse } = body;
   const { searchField, grid, fileInput, treeNav, folderButtons, subButtons, subLine, phoneNewField } = body.parts;
   // RD1k: Library › All outfits (AllOutfits.tsx) — its own grid, tabs, filters, selection and Assign to
   const allView = isAllOutfitsFolder(folder);
-  const ao = useAllOutfits({ lib, phone, active: allView, openId: detail.openId, onOpen: detail.open });
+  const ao = useAllOutfits({ lib, phone, active: allView, openId: detail.openId, onOpen: detail.open, clean: cleaning });
+  // RD2b: « Clean outfits (N) » in her Raw or a raw folder of hers (never Done, never Clean): the selected photos still to do
+  const herOpen = openCharacterOf(folder, lib.roster);
+  const byId = useMemo(() => new Map(items.map((x) => [x.id, x])), [items]);
+  const herCleanable =
+    herOpen && isRawTodoPath(herOpen.at)
+      ? cleanEligibleOf(
+          body.sel,
+          (id) => {
+            const x = byId.get(id);
+            return !!x && doneActionOf(x, herOpen.c)?.done === true;
+          },
+          (id) => cleaning.stateOf(id)?.state,
+        )
+      : null;
+  const herBtn = herCleanable ? cleanButtonOf(herCleanable) : null;
+  const herClean = (look: "bar" | "icon") =>
+    herOpen && herCleanable && herBtn?.show ? (
+      <CleanButton n={herBtn.n} off={herBtn.off || body.busy} tip={herBtn.tip} look={look} onClick={() => cleaning.open({ ids: herCleanable.ids, her: herOpen.c, onLaunched: body.endSelect })} />
+    ) : null;
+  const progressText = cleaning.progress?.text ?? null;
   useHideTabBar(phone && (selecting || (allView && ao.selecting)));
 
   const openItem = detail.openId ? (items.find((x) => x.id === detail.openId) ?? null) : null;
@@ -397,9 +429,14 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
             </div>
           )}
           {phoneNewField}
+          {progressText && (
+            <div className="libp-cbpline">
+              <CleanProgress text={progressText} />
+            </div>
+          )}
           {allView ? ao.grid : grid}
         </div>
-        {selecting && <LibPhoneBar body={body} />}
+        {selecting && <LibPhoneBar body={body} extra={herClean("icon")} />}
         {allView && ao.phoneBar}
         {allView && ao.dialog}
         {openItem && (
@@ -410,6 +447,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
         {fileInput}
         {dropOverlay}
         {extractedBox}
+        {cleaning.panel}
       </div>
     );
   }
@@ -434,13 +472,14 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
             ))}
           </nav>
           <span className="tr-meta">{data ? LIB_COPY.meta(items.length) : ""}</span>
+          <CleanProgress text={progressText} />
           <span className="sp" />
           {!allView && searchField}
           <button type="button" className="lib-btn" onClick={browse}>
             {Ic.upload()}
             {LIB_COPY.upload}
           </button>
-          {selecting && !allView && <LibSetBar body={body} />}
+          {selecting && !allView && <LibSetBar body={body} extra={herClean("bar")} />}
         </div>
         <div className="tr-h2 libp-h2">{allView ? ao.heading : subLine(null)}</div>
       </div>
@@ -455,6 +494,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
       {fileInput}
       {dropOverlay}
       {extractedBox}
+      {cleaning.panel}
       {/* RD1: the detail's Mark as done / Move back to Raw (RD1d: See extracted outfit, the Lightbox's Open in Library) explain
           themselves on hover (ui/HoverTips) */}
       <HoverTips />

@@ -1,0 +1,140 @@
+"use client";
+
+// RD2b (2026-12-07, Adam) — Clean outfits, the small parts: the server calls, the select bars' button, a tile's badge
+// ("Cleaning…" · "Failed · Retry"), the progress line. The panel and the shared hook (useCleanBatches): CleanPanel.tsx.
+// The rules (pure): cleanBatchModel.ts. Nothing here spends: the panel's launch does, on the person's click.
+
+import type { MouseEvent, ReactNode } from "react";
+import { tipAttrs } from "@/components/ui/HoverTips";
+import {
+  CLEAN_WORDS,
+  cleanErrorOf,
+  isCleaning,
+  type CleanActive,
+  type CleanDestination,
+  type CleanItem,
+  type CleanLaunch,
+  type CleanQuote,
+} from "./cleanBatchModel";
+
+const CLEAN_URL = "/api/wardrobe/clean-batch";
+
+export type CleanAsk = {
+  item_ids: string[];
+  model?: string;
+  template_id?: string;
+  destination?: CleanDestination;
+  dry_run?: boolean;
+};
+export type CleanAnswer<T> = { ok: true; body: T } | { ok: false; status: number; title: string; detail: string | null };
+
+/** POST /api/wardrobe/clean-batch — a dry run (the price) or the launch; a refusal → the panel's words */
+export async function postClean<T extends CleanQuote | CleanLaunch>(ask: CleanAsk): Promise<CleanAnswer<T>> {
+  let res: Response;
+  try {
+    res = await fetch(CLEAN_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ask), cache: "no-store" });
+  } catch (e) {
+    return { ok: false, status: 0, title: CLEAN_WORDS.errOther, detail: e instanceof Error ? e.message : String(e) };
+  }
+  const body = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!res.ok) return { ok: false, status: res.status, ...cleanErrorOf(res.status, body?.error ?? null) };
+  if (!body) return { ok: false, status: res.status, title: CLEAN_WORDS.errAnswer, detail: null };
+  return { ok: true, body };
+}
+
+/** GET /api/wardrobe/clean-batch/active — null when it does not answer (the page shows nothing then) */
+export async function fetchCleanActive(): Promise<CleanActive | null> {
+  try {
+    const res = await fetch(`${CLEAN_URL}/active`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const b = (await res.json().catch(() => null)) as Partial<CleanActive> | null;
+    if (!b || !Array.isArray(b.items)) return null;
+    return { items: b.items, batches: Array.isArray(b.batches) ? b.batches : [] };
+  } catch {
+    return null;
+  }
+}
+
+/** the Clean glyph — a sparkle (24 units, stroke 1.8, round caps: the set bar's icon set) */
+export function CleanGlyph({ size = 15 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z M18 15v5 M15.5 17.5h5" />
+    </svg>
+  );
+}
+
+/** the small turning ring ("Cleaning…") */
+export const CleanSpin = () => <span className="libp-cbspin" aria-hidden="true" />;
+
+/** « Clean outfits (N) » — `look`: the desktop set bar's quiet button · the phone's icon button (44 × 48, the Library's
+ *  bottom bar) · the phone's dark text button (All outfits' bottom bar). Off = aria-disabled (the hover tip still shows). */
+export function CleanButton({ n, off, tip, look, onClick }: { n: number; off: boolean; tip: string; look: "bar" | "icon" | "phone"; onClick: () => void }) {
+  const label = CLEAN_WORDS.button(n);
+  const click = off ? undefined : (e: MouseEvent) => {
+    e.stopPropagation();
+    onClick();
+  };
+  if (look === "icon")
+    return (
+      <button type="button" className="sec libp-cbsec" aria-label={label} title={label} aria-disabled={off} onClick={click} data-clean-open={n} {...tipAttrs({ name: label, say: tip })}>
+        <CleanGlyph size={18} />
+      </button>
+    );
+  return (
+    <button
+      type="button"
+      className={look === "phone" ? "libp-aobtn libp-cbbtn" : "lib-btn libp-cbbtn"}
+      aria-disabled={off}
+      data-clean-open={n}
+      {...tipAttrs({ name: label, say: tip })}
+      onClick={click}
+    >
+      <CleanGlyph size={look === "phone" ? 16 : 14} />
+      {look === "phone" ? `${CLEAN_WORDS.buttonShort} (${n})` : label}
+    </button>
+  );
+}
+
+/** a tile's badge: "Cleaning…" while queued / running / saving; "Failed · Retry" (red; the error on hover) — nothing else */
+export function CleanBadge({ st, onRetry }: { st: CleanItem | null | undefined; onRetry: () => void }) {
+  if (!st) return null;
+  if (isCleaning(st.state))
+    return (
+      <span className="libp-cbbadge" data-clean-state={st.state} {...tipAttrs({ name: CLEAN_WORDS.cleaning, say: CLEAN_WORDS.cleaningTip })}>
+        <CleanSpin />
+        {CLEAN_WORDS.cleaning}
+      </span>
+    );
+  if (st.state !== "failed") return null;
+  const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+  return (
+    <button
+      type="button"
+      className="libp-cbbadge bad"
+      data-clean-state="failed"
+      data-clean-retry={st.item_id}
+      title={CLEAN_WORDS.retryTip(st.error)}
+      {...tipAttrs({ name: CLEAN_WORDS.retry, say: CLEAN_WORDS.retryTip(st.error) })}
+      onPointerDown={stop}
+      onKeyDown={stop}
+      onClick={(e) => {
+        e.stopPropagation();
+        onRetry();
+      }}
+    >
+      {CLEAN_WORDS.failed}
+    </button>
+  );
+}
+
+/** the header's line while a batch runs: "Cleaning · 5/12 done · 1 failed" */
+export function CleanProgress({ text, className }: { text: string | null; className?: string }): ReactNode {
+  if (!text) return null;
+  return (
+    <span className={`libp-cbprog${className ? ` ${className}` : ""}`} role="status" data-clean-progress="" {...tipAttrs({ name: CLEAN_WORDS.cleaning, say: CLEAN_WORDS.progressTip })}>
+      <CleanSpin />
+      <span className="t tnum">{text}</span>
+    </span>
+  );
+}

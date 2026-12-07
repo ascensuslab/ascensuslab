@@ -36,6 +36,8 @@ import { LIB_COPY, addToRow, doneActionOf, isCleanPhoto, isLinked, kindWord, lab
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { ModelPhoto } from "./AllOutfits";
 import type { OutfitStatus } from "@/lib/wardrobeAllOutfits";
+import { CleanGlyph, CleanSpin } from "./cleanBatch";
+import { CLEAN_WORDS, isCleaning, type CleanItem } from "./cleanBatchModel";
 
 /** RD1q: the detail opened from Library › All outfits — the picture's status there and the models that hold it */
 export type AllOutfitsContext = { status: OutfitStatus; holders: readonly LibCharacter[] };
@@ -86,6 +88,13 @@ export type LibraryDetailOptions = {
     template: string | null | undefined;
     busy: string | null;
   };
+  /** RD2b (the Library page): Clean outfits — a Raw photo's state on the server ("Cleaning…", a failure and Retry) and,
+   *  idle, « Clean outfit » (the panel, this one photo; `her` null = each model's Clean). Absent = none. */
+  clean?: {
+    stateOf: (id: string) => CleanItem | null;
+    open: (it: WardrobeItem, her: LibCharacter | null) => void;
+    retry: (id: string) => void;
+  };
 };
 
 /** RD1m: the layers over the Library page that own an Esc before the detail (the Lightbox, the Library window) */
@@ -105,7 +114,7 @@ export function layerAboveDetail(doc: Pick<Document, "querySelector" | "querySel
   return false;
 }
 
-export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, extracted, studio }: LibraryDetailOptions) {
+export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, extracted, studio, clean: cleanOps }: LibraryDetailOptions) {
   // ── a picture's detail ──
   const [openId, setOpenId] = useState<string | null>(firstOpen ?? null);
   const [menu, setMenu] = useState<DetailMenu>(firstMenu ?? null);
@@ -341,6 +350,44 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
       </div>
     );
     const hasMain = !!(isDone && seeing) || !!done?.done || clean || !!aoStatus;
+    // RD2b: a Raw photo → Clean outfit on the server (the panel), or its state there (cleaning · failed + Retry)
+    const cleanState = cleanOps?.stateOf(it.id) ?? null;
+    const cleanAct = (her: LibCharacter | null) =>
+      !cleanOps ? null : isCleaning(cleanState?.state) ? (
+        <div className="libp-cbstate" role="status" data-clean-state={cleanState!.state}>
+          <CleanSpin />
+          {CLEAN_WORDS.stateCleaning}
+        </div>
+      ) : cleanState?.state === "failed" ? (
+        <>
+          <div className="libp-cbstate bad" role="alert" data-clean-state="failed">
+            {CLEAN_WORDS.stateFailed(cleanState.error)}
+          </div>
+          <button
+            type="button"
+            className="lib-act wide"
+            data-clean-retry={it.id}
+            title={CLEAN_WORDS.retryTip(cleanState.error)}
+            {...tipAttrs({ name: CLEAN_WORDS.retry, say: CLEAN_WORDS.retryTip(cleanState.error) })}
+            onClick={() => cleanOps.retry(it.id)}
+          >
+            <CleanGlyph size={14} />
+            {CLEAN_WORDS.retry}
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          className="lib-act wide libp-cbact"
+          data-clean-one={it.id}
+          title={CLEAN_WORDS.cleanOneTip}
+          {...tipAttrs({ name: CLEAN_WORDS.cleanOne, say: CLEAN_WORDS.cleanOneTip })}
+          onClick={() => cleanOps.open(it, her)}
+        >
+          <CleanGlyph size={14} />
+          {CLEAN_WORDS.cleanOne}
+        </button>
+      );
     const lift = (off: boolean) => ({ opacity: off ? 0.35 : 1 });
     return (
       <div className={cls("libp-dbody", phone && "ph")} data-detail={it.id}>
@@ -603,6 +650,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
               {going ? HANDOFF_WORDS.opening : HANDOFF_WORDS.extract}
             </button>
           )}
+          {charFolder && done?.done && hand && cleanAct(charFolder)}
           {charFolder && done && (
             <div className={cls("row", !done.done && hand && "two")}>
               <button
@@ -654,6 +702,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
           {/* RD1q: opened from All outfits — the same status actions (Raw → Extract; Clean → Use in Studio; Done → See
               extracted outfit, Extract again), for the model holding it (several → a pick on the button; none → no one) */}
           {aoStatus === "raw" && aoStudioButton(false, HANDOFF_WORDS.extract, aoExtractTip, true)}
+          {aoStatus === "raw" && cleanAct(holders.length === 1 ? holders[0] : null)}
           {aoStatus === "clean" && aoStudioButton(true, HANDOFF_WORDS.useInStudio, aoUseTip, true)}
           {aoStatus === "done" && aoSeeing && (
             <button

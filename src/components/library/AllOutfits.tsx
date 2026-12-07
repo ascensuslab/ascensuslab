@@ -23,6 +23,9 @@
 //   changed since is left as it is, the toast says how many); the page reads the Library and the pairs again after both.
 //   A model filter or the Unassigned toggle drops the selected pictures it hides (the selection = what is on screen).
 //   The multi-pick menu's unticked rows show an empty check box (several can be ticked).
+// RD2b (2026-12-07, Adam): the Raw tab's set bar (and the phone's bottom bar) carries « Clean outfits (N) » — the selected
+//   Raw photos not being cleaned already, ≤ 100 — which opens the Clean panel (CleanPanel.tsx; the page's one
+//   useCleanBatches); a card shows "Cleaning…" or "Failed · Retry" (cleanBatch.tsx CleanBadge).
 // RD1r (2026-12-06, Adam): the click answers at once — a sticky keyed toast ("Assigning 5 outfits to Isa and Elena…",
 //   "Undoing…") stands while the server works, the pictures concerned dimmed (busy); the answer's toast takes its place
 //   under the same key (its Undo kept for the site's Undo window, UNDO_MS), or an error toast.
@@ -54,6 +57,9 @@ import {
   type OutfitStatus,
 } from "@/lib/wardrobeAllOutfits";
 import { Ic, SkeletonCells, SkeletonCount, cls, errText, type LibraryData } from "./LibraryBody";
+import { CleanBadge, CleanButton } from "./cleanBatch";
+import { cleanButtonOf, cleanEligibleOf } from "./cleanBatchModel";
+import type { CleanBatches } from "./CleanPanel";
 import { LIB_COPY, herFolders, type LibCharacter } from "./libraryModel";
 
 /** a model's small round photo (her initial when she has none) */
@@ -86,9 +92,11 @@ export type AllOutfitsOptions = {
   /** the picture whose detail is open (its card ringed) */
   openId: string | null;
   onOpen: (it: WardrobeItem) => void;
+  /** RD2b: the page's Clean outfits (the badges, the Raw tab's button) — absent = none */
+  clean?: CleanBatches;
 };
 
-export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfitsOptions) {
+export function useAllOutfits({ lib, phone, active, openId, onOpen, clean }: AllOutfitsOptions) {
   const items = useMemo(() => lib.data?.items ?? [], [lib.data]);
   const rows = useMemo(() => lib.data?.folders ?? [], [lib.data]);
   const roster = useMemo(() => lib.roster.filter((c) => !!c.id), [lib.roster]);
@@ -153,7 +161,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".ch-dlg-ov")) return;
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".ch-dlg-ov, .rs-modal-ov")) return;
       if (menu) setMenu(false);
       else if (sel.size) setSel(new Set());
     };
@@ -382,6 +390,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
             ) : (
               <span className={cls("box", !phone && "hov")} data-pickbox="" {...tipAttrs({ name: LIB_COPY.select, say: LIB_COPY.selectTip })} />
             )}
+            {clean && <CleanBadge st={clean.stateOf(it.id)} onRetry={() => clean.retry(it.id)} />}
           </span>
           <span className={cls("cap libp-who", !who.length && "faint")}>
             {who.length ? (
@@ -550,7 +559,15 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
     </span>
   );
 
-  /** the desktop set bar (the header's second row, right): n selected · Clear · Assign to ▾ */
+  /** RD2b: « Clean outfits (N) » on the Raw tab — the selected Raw photos not being cleaned already (≤ 100) */
+  const cleanable = clean && tab === "raw" ? cleanEligibleOf(sel, (id) => selEntries.some((e) => e.item.id === id && e.status === "raw"), (id) => clean.stateOf(id)?.state) : null;
+  const cleanBtn = cleanable ? cleanButtonOf(cleanable) : null;
+  const cleanButton = (look: "bar" | "phone") =>
+    clean && cleanable && cleanBtn?.show ? (
+      <CleanButton n={cleanBtn.n} off={cleanBtn.off || busy} tip={cleanBtn.tip} look={look} onClick={() => clean.open({ ids: cleanable.ids, her: null, onLaunched: () => setSel(new Set()) })} />
+    ) : null;
+
+  /** the desktop set bar (the header's second row, right): n selected · Clear · Assign to ▾ · Clean outfits (N) */
   const setBar: ReactNode = selecting ? (
     <span className="libp-aoset">
       <span className="c tnum">{LIB_COPY.selected(sel.size)}</span>
@@ -558,6 +575,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
         {LIB_COPY.clearSel}
       </button>
       {assignButton}
+      {cleanButton("bar")}
     </span>
   ) : null;
   /** the phone's bottom bar while pictures are selected */
@@ -566,6 +584,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
       <PhoneSelBarFrame n={sel.size} onClear={clear}>
         <span className="libp-aon tnum">{LIB_COPY.selected(sel.size)}</span>
         {assignButton}
+        {cleanButton("phone")}
       </PhoneSelBarFrame>
     </div>
   ) : null;

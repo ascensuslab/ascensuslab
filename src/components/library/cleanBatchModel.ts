@@ -1,0 +1,182 @@
+// RD2b (2026-12-07, Adam) — Clean outfits: the Library's select bars send Raw photos to the server, which runs the account's
+// outfit-extraction template on each and saves each result to Clean (the raw → Done). This file is the UI's PURE part (no
+// React, no fetch): the server's answers as types, which selected pictures can go, the progress line, the error words.
+// The server: POST /api/wardrobe/clean-batch (dry_run → the price; launch → batch_id), GET /api/wardrobe/clean-batch/active.
+// UI: cleanBatch.tsx (useCleanBatches, the panel, the button, the badges). Checked by scripts/raw-done-golden.mts (O).
+
+/** one picture's place in a clean batch (GET …/active) */
+export type CleanState = "queued" | "running" | "saving" | "done" | "failed";
+export type CleanItem = {
+  item_id: string;
+  state: CleanState;
+  run_id: string | null;
+  batch_id: string;
+  error?: string | null;
+  clean_item_ids?: string[] | null;
+};
+export type CleanBatchRow = { batch_id: string; total: number; done: number; failed: number; created_at: string };
+export type CleanActive = { items: CleanItem[]; batches: CleanBatchRow[] };
+export type CleanSkipReason = "running" | "not_raw" | "not_found";
+export type CleanSkip = { id: string; reason: CleanSkipReason };
+/** where the outfits go: null = each model's own Clean (All outfits' default) */
+export type CleanDestination = { character_id: string; clean_path?: string } | null;
+export type CleanQuote = {
+  template: { id: string; name: string };
+  model: string;
+  unit_usd: number;
+  total_usd: number;
+  count: number;
+  skipped: CleanSkip[];
+};
+export type CleanLaunch = { batch_id: string; count: number; skipped: CleanSkip[] };
+
+/** the most pictures one POST takes */
+export const CLEAN_MAX = 100;
+/** the /active poll's beat while something is queued, running or saving */
+export const CLEAN_POLL_MS = 4000;
+
+/** a state still on its way (the tile shows "Cleaning…"; the poll keeps going) */
+export const isCleaning = (s: CleanState | null | undefined): boolean => s === "queued" || s === "running" || s === "saving";
+
+/** which of the selected pictures the button sends: the Raw ones (`isRaw`) that are not being cleaned already. `cleaning` =
+ *  the raw ones skipped because a batch has them; `notRaw` = the others. Order kept. Pure. */
+export function cleanEligibleOf(
+  sel: Iterable<string>,
+  isRaw: (id: string) => boolean,
+  stateOf: (id: string) => CleanState | null | undefined,
+): { ids: string[]; cleaning: number; notRaw: number } {
+  const ids: string[] = [];
+  let cleaning = 0;
+  let notRaw = 0;
+  for (const id of sel) {
+    if (!isRaw(id)) notRaw++;
+    else if (isCleaning(stateOf(id))) cleaning++;
+    else ids.push(id);
+  }
+  return { ids, cleaning, notRaw };
+}
+
+/** the button's state: hidden (no Raw photo selected), off with a tip (all cleaning already · more than 100), or on. Pure. */
+export function cleanButtonOf(e: { ids: readonly string[]; cleaning: number; notRaw: number }): { show: boolean; n: number; off: boolean; tip: string } {
+  const n = e.ids.length;
+  if (!n && !e.cleaning) return { show: false, n: 0, off: true, tip: CLEAN_WORDS.buttonTipNone };
+  if (!n) return { show: true, n: 0, off: true, tip: CLEAN_WORDS.buttonTipAllCleaning };
+  if (n > CLEAN_MAX) return { show: true, n, off: true, tip: CLEAN_WORDS.buttonTipMax };
+  const left = [e.cleaning > 0 && CLEAN_WORDS.leftCleaning(e.cleaning), e.notRaw > 0 && CLEAN_WORDS.leftNotRaw(e.notRaw)].filter(Boolean).join(" · ");
+  return { show: true, n, off: false, tip: left ? `${CLEAN_WORDS.buttonTip} ${left}.` : CLEAN_WORDS.buttonTip };
+}
+
+/** the batches still running (done + failed < total), summed: "Cleaning · 5/12 done · 1 failed"; null when none runs. Pure. */
+export function cleanProgressOf(batches: readonly CleanBatchRow[]): { total: number; done: number; failed: number; text: string } | null {
+  const live = batches.filter((b) => b.done + b.failed < b.total);
+  if (!live.length) return null;
+  const total = live.reduce((a, b) => a + b.total, 0);
+  const done = live.reduce((a, b) => a + b.done, 0);
+  const failed = live.reduce((a, b) => a + b.failed, 0);
+  return { total, done, failed, text: CLEAN_WORDS.progress(done, total, failed) };
+}
+
+/** "$0.04" · "$0.039" · "$1.20" — two decimals, three under a cent's tenth. Pure. */
+export function usd(v: number): string {
+  if (!Number.isFinite(v)) return "$—";
+  const d = v > 0 && v < 0.1 && Math.abs(v * 100 - Math.round(v * 100)) > 1e-6 ? 3 : 2;
+  return `$${v.toFixed(d)}`;
+}
+
+/** the price line: "12 × $0.04 = $0.48". Pure. */
+export const priceLineOf = (q: Pick<CleanQuote, "count" | "unit_usd" | "total_usd">): string => `${q.count} × ${usd(q.unit_usd)} = ${usd(q.total_usd)}`;
+
+/** a failed POST → the panel's words (status first; the server's own words as the detail). Pure. */
+export function cleanErrorOf(status: number, serverWords?: string | null): { title: string; detail: string | null } {
+  const detail = serverWords?.trim() || null;
+  // 404 = no extraction template — or a destination that is not the account's (the server's words say which)
+  if (status === 404) return detail && !/template/i.test(detail) ? { title: CLEAN_WORDS.errOther, detail } : { title: CLEAN_WORDS.errNoTemplate, detail: null };
+  if (status === 428) return { title: CLEAN_WORDS.errKey, detail };
+  if (status === 402) return { title: CLEAN_WORDS.errCap, detail };
+  if (status === 503) return { title: CLEAN_WORDS.errWorker, detail };
+  return { title: CLEAN_WORDS.errOther, detail: detail ?? `(${status})` };
+}
+
+/** the dry_run's key: the pictures, the engine (null = the template's own) and the template — a changed one asks again */
+export const quoteKeyOf = (ids: readonly string[], model: string | null): string => JSON.stringify([[...ids].sort(), model]);
+
+/** /active → one state per picture: a picture retried sits in two batches — the one still cleaning wins, then a done one,
+ *  then a failed one (a retry that worked hides the old failure). Pure. */
+export function cleanStatesOf(items: readonly CleanItem[]): Map<string, CleanItem> {
+  const rank = (s: CleanState) => (isCleaning(s) ? 3 : s === "done" ? 2 : 1);
+  const m = new Map<string, CleanItem>();
+  for (const it of items) {
+    const had = m.get(it.item_id);
+    if (!had || rank(it.state) >= rank(had.state)) m.set(it.item_id, it);
+  }
+  return m;
+}
+
+/** what each newly done picture means for the page: the /active items whose state became "done" (or left the list after
+ *  running) since the last read → the Library is read again. Pure. */
+export function newlySettled(prev: ReadonlyMap<string, CleanState>, next: readonly CleanItem[]): { done: string[]; failed: string[] } {
+  const done: string[] = [];
+  const failed: string[] = [];
+  for (const it of next) {
+    const was = prev.get(it.item_id);
+    if (was === it.state) continue;
+    if (it.state === "done" && was !== undefined) done.push(it.item_id);
+    if (it.state === "failed" && was !== undefined) failed.push(it.item_id);
+  }
+  return { done, failed };
+}
+
+export const CLEAN_SKIP_WORDS: Record<CleanSkipReason, string> = {
+  running: "Already cleaning",
+  not_raw: "Not a raw photo",
+  not_found: "Not found",
+};
+
+export const CLEAN_WORDS = {
+  button: (n: number) => `Clean outfits (${n})`,
+  buttonShort: "Clean",
+  buttonTip: "Runs your outfit extraction template on each Raw photo and saves each outfit to Clean. The photos move to Done.",
+  buttonTipNone: "Select Raw photos to clean their outfits.",
+  buttonTipAllCleaning: "These photos are already being cleaned.",
+  buttonTipMax: "100 at a time — select fewer photos.",
+  leftCleaning: (n: number) => `${n} already cleaning ${n === 1 ? "is" : "are"} left out`,
+  leftNotRaw: (n: number) => `${n} not in Raw ${n === 1 ? "is" : "are"} left out`,
+  title: (n: number) => (n === 1 ? "Clean 1 outfit" : `Clean ${n} outfits`),
+  template: "Template",
+  engine: "Engine",
+  saveTo: "Save to",
+  price: "Price",
+  eachClean: "Each model's Clean",
+  eachCleanTip: "Each outfit goes to the Clean folder of the model whose Raw photo it came from.",
+  clean: "Clean",
+  pickDest: "Choose where the outfits go",
+  destRowTip: (where: string) => `Save the outfits to ${where}.`,
+  asking: "Checking the price…",
+  skipped: (n: number) => `${n} left out`,
+  cancel: "Cancel",
+  cancelTip: "Close without cleaning anything.",
+  go: (n: number, total: string) => (n === 1 ? `Clean 1 outfit · ${total}` : `Clean ${n} outfits · ${total}`),
+  goTip: "Runs on the server; each outfit is saved to Clean as soon as it is ready. You can leave the page.",
+  goNone: "Nothing to clean",
+  launching: "Starting…",
+  launched: (n: number) => (n === 1 ? "Cleaning 1 outfit…" : `Cleaning ${n} outfits…`),
+  launchedDetail: "Each one is saved to Clean as it finishes.",
+  progress: (done: number, total: number, failed: number) => `Cleaning · ${done}/${total} done${failed ? ` · ${failed} failed` : ""}`,
+  progressTip: "Outfits being cleaned on the server. Each one appears in Clean as soon as it is ready.",
+  cleaning: "Cleaning…",
+  cleaningTip: "This photo's outfit is being cleaned on the server.",
+  failed: "Failed · Retry",
+  retry: "Retry",
+  retryTip: (err: string | null | undefined) => (err ? `${err} — click to try again with the same engine.` : "Cleaning failed — click to try again with the same engine."),
+  retried: "Cleaning again…",
+  cleanOne: "Clean outfit",
+  cleanOneTip: "Runs your outfit extraction template on this photo on the server and saves the outfit to Clean.",
+  stateCleaning: "Cleaning on the server…",
+  stateFailed: (err: string | null | undefined) => (err ? `Cleaning failed: ${err}` : "Cleaning failed"),
+  errNoTemplate: "No outfit extraction template — make one in the Studio",
+  errKey: "Your image provider key is missing — add it in Settings",
+  errCap: "Today's spending cap is reached",
+  errWorker: "The worker is not answering — try again in a minute",
+  errOther: "Cleaning could not start",
+  errAnswer: "The server's answer could not be read",
+} as const;

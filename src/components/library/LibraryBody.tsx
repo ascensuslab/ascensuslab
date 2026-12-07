@@ -357,6 +357,8 @@ export type LibraryBodyOptions = {
   start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean; menu?: BodyMenu; folderMenu?: string; newFolder?: string };
   /** a character's empty folder's line (the Character page's section says its own); absent = LIB_COPY.nothingLinked */
   emptyLinked?: string;
+  /** RD2b (the Library page): a tile's Clean outfits badge ("Cleaning…" · "Failed · Retry") — absent = none */
+  badgeOf?: (it: WardrobeItem) => ReactNode;
 };
 
 export function useLibraryBody(o: LibraryBodyOptions) {
@@ -927,6 +929,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
           phone={phone}
           editing={editing}
           paint={paint}
+          badge={o.badgeOf?.(it)}
           onDrag={dragTiles && !editing ? (e) => dragTile(it.id, e) : undefined}
           onOpen={() => pick(it)}
           onEnter={() => enterSelect(it.id)}
@@ -1376,7 +1379,7 @@ const tileIdOf = (el: Element): string | null => el.closest(".lib-tile[data-id]"
  *  hold's 450 ms is a paint, so only a press held still first drags (Saved's rule). On the desktop a hold in the mode does
  *  nothing, so a held drag of the selection keeps it whole. One element in both modes: a paint that enters the mode keeps
  *  the pointer on the pressed tile. */
-function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing, paint, onDrag, onOpen, onEnter, onToggle }: {
+function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing, paint, badge, onDrag, onOpen, onEnter, onToggle }: {
   id: string;
   slug: string;
   img: ReactNode;
@@ -1388,6 +1391,8 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
   editing: boolean;
   /** the grid's paint (null: a drag does nothing) */
   paint: Paint | null;
+  /** RD2b: the Clean outfits badge, bottom-left on the picture */
+  badge?: ReactNode;
   onDrag?: (e: DragEvent<HTMLElement>) => void;
   onOpen: () => void;
   onEnter: () => void;
@@ -1462,6 +1467,7 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
         <span className="pic">
           {img}
           {selecting ? <span className="box">{on && Ic.tick(phone ? 13 : 12)}</span> : !phone && <span className="box hov" aria-hidden="true" data-pickbox="" title={LIB_COPY.select} />}
+          {badge}
         </span>
         {caption}
       </div>
