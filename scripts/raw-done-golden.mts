@@ -267,7 +267,7 @@ section("F Undo — restoreLinkPaths");
 // ── G ──
 section("G the wiring");
 const strip = (s: string) => s.replace(/\/\/.*$/gm, "");
-const route = src("src/app/api/wardrobe/from-outputs/route.ts");
+const route = (src("src/app/api/wardrobe/from-outputs/route.ts") + src("src/lib/wardrobeFromOutputsServer.ts")) /* RD2a repin: the deps moved to the server module */;
 check("G the route: the runs, the pictures and the links read for the account only", [
   // RD1l repin: the generations read also gives image_urls (each output's own stamp — made_from)
   /from\("generations"\)\.select\("id, params, image_urls"\)\.eq\("user_id", user\.id\)/.test(route),
@@ -546,7 +546,7 @@ function xdeps(o: { raw?: { id: string; url: string } | null; runs: { id: string
       asked.length === T.DISPLAY_WARM_MAX,
       asked.every((a, i) => a === T.displayUrl(many[i])),
     ], [[T.displayUrl(u), T.displayUrl(`${S}/wardrobe/u/outfit/bad.png`), T.displayUrl(`${S}/wardrobe/u/outfit/miss.png`)], 1, true, true]);
-    const rt = strip(src("src/app/api/wardrobe/from-outputs/route.ts"));
+    const rt = strip((src("src/app/api/wardrobe/from-outputs/route.ts") + src("src/lib/wardrobeFromOutputsServer.ts")) /* RD2a repin: the deps moved to the server module */);
     check("I RD1h the route warms after the answer (next/server after), never awaited in the response path, with thumb.ts's helper", [
       /import \{ warmDisplayVariants \} from "@\/lib\/thumb";/.test(rt),
       /after\(\(\) => warmDisplayVariants\(/.test(rt),
@@ -719,7 +719,7 @@ section("J RD1j: Library → Studio, and a Clean outfit's raw");
   const sp = src("src/components/studio/play/StudioPlay.tsx");
   const d3 = src("src/components/library/LibraryDetail.tsx");
   const p3 = src("src/components/library/LibraryPage.tsx");
-  const tr = src("src/app/api/studio/templates/outfit/route.ts");
+  const tr = src("src/app/api/studio/templates/outfit/route.ts") + src("src/lib/studio/outfitTemplateServer.ts"); // RD2a repin: the reads moved to the server module
   check("J the wiring: StudioPlay reads the hand-off first and applies the template by the ?template= path; the buttons carry their tips; reads only; no native dialogs", [
     /const hand = readLibraryHandoff\(window\.location\.search\);[\s\S]{0,200}handedDraft\(base, hand,[\s\S]{0,120}setWantTpl\(hand\.templateId\)[\s\S]{0,60}router\.replace\(BASE\);\s*return;/.test(sp),
     /tipAttrs\(\{ name: HANDOFF_WORDS\.extract, say: extractTip \}\)/.test(d3),
@@ -728,7 +728,7 @@ section("J RD1j: Library → Studio, and a Clean outfit's raw");
     /tipAttrs\(\{ name: HANDOFF_WORDS\.seeRaw, say: HANDOFF_WORDS\.seeRawTip \}\)/.test(d3),
     /askExtracted\(rawAsks\.current, cleanId, cleanKey, fetchRawOfOutfit\)/.test(p3),
     /router\.push\(libraryStudioHref\(/.test(p3),
-    /\.eq\("user_id", user\.id\)/.test(tr) && !/\.(insert|update|upsert|delete)\(/.test(strip(tr)),
+    /\.eq\("user_id", (?:user\.id|accountId)\)/.test(tr) && !/\.(insert|update|upsert|delete)\(/.test(strip(tr)),
     [d3, p3, tr].some((t) => /\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(t))),
     /\/runs|generate|runDefinition/i.test(strip(p3).replace(/Generate —|press Generate/g, "")),
   ], [true, true, true, true, true, true, true, true, false, false]);
@@ -1122,7 +1122,7 @@ section("L RD1l: raw ↔ outfit always found — no bound, made_from first (fall
 
   // the wiring
   const lk = src("src/lib/wardrobeLinks.ts");
-  const fo = src("src/app/api/wardrobe/from-outputs/route.ts");
+  const fo = (src("src/app/api/wardrobe/from-outputs/route.ts") + src("src/lib/wardrobeFromOutputsServer.ts")) /* RD2a repin: the deps moved to the server module */;
   const ao = src("src/components/library/AllOutfits.tsx");
   const sql = src("supabase/phase-rd1l-wardrobe-made-from.sql");
   const bf = src("scripts/wardrobe-made-from-backfill.mts");
@@ -1432,7 +1432,7 @@ section("N RD1p: the audit — every raw stored (stored = derived), Done = raw/d
     const m = memory([], [{ id: id(1), url: rawUrl(1), paths: { [HER]: "raw" } }]);
     const late = { ...m.deps, insert: undefined, insertMany: async (rows: readonly { url: string }[]) => rows.map((r) => ({ id: id(50), url: r.url, kind: "outfit", folder: "outfits", already: true })) };
     const r = await FO.fileOutputsToLibrary(late as never, ME, [ME], { urls: [out1], characterId: HER, path: "clean" });
-    const fo = src("src/app/api/wardrobe/from-outputs/route.ts");
+    const fo = (src("src/app/api/wardrobe/from-outputs/route.ts") + src("src/lib/wardrobeFromOutputsServer.ts")) /* RD2a repin: the deps moved to the server module */;
     check("N 7 the late save answers \"already\" (no 500), its row the database's; the route's insert is conflict-safe (on conflict do nothing on (user_id, url), the late rows read back)", [
       "error" in r ? r : [r.copied, r.already, r.items[0].id, "already" in r.items[0]],
       /\.upsert\(\s*rows\.map\([\s\S]*?\{ onConflict: "user_id,url", ignoreDuplicates: true \}/.test(fo) && /const theirs = late\.length \? await rowsAt\(late\)/.test(fo) && /return \{ \.\.\.other, already: true \};/.test(fo),

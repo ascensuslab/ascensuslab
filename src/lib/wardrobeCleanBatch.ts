@@ -1,0 +1,307 @@
+// RD2a (2026-12-07, Adam): the Library's « Clean outfits (N) » — PURE rules and the contract (types) the route, the
+// server and the UI share. Adam: select Raw outfit photos (All outfits › Raw, or a model's Raw) → one button runs the
+// account's OUTFIT EXTRACTION template on each photo on the server, exactly like Generate in the Studio, and when each
+// result is ready the server itself does « Save to Library » (the outfit into Clean, the raw to raw/done, the pair kept).
+// Nothing may be lost: a raw moves to Done only after its Clean is saved; a failure leaves it in Raw (retryable); a photo
+// already being cleaned is not launched twice; closing the browser changes nothing. docs/LIBRARY.md "Clean outfits".
+//
+//   POST /api/wardrobe/clean-batch        CleanBatchRequest → CleanBatchDryRun (dry_run) | CleanBatchLaunched
+//   GET  /api/wardrobe/clean-batch/active → CleanActive
+// The server: src/lib/wardrobeCleanBatchServer.ts (the launch = ONE batch run, one child per photo, each child stamped
+// exactly like a Studio try of that template on that photo + params.autoClean; the auto-save = Save to Library's own code).
+
+import { RAW_DONE_PATH, isRawTodoPath, linkRootOf, normalizeLinkPath } from "@/lib/wardrobe";
+import { isStudioCopyUrl, type LinkAt } from "@/lib/wardrobeAllOutfits";
+import { normalizeTags } from "@/lib/studio/tags";
+import { kindOfUrl, stampOf, type StudioDraft, type StudioStamp, type StudioTemplate } from "@/lib/studio/play";
+
+// ── limits ──────────────────────────────────────────────────────────────────────────────────────────────────────
+/** photos in one press (= the batch's WORKFLOW_LIMITS.maxItems) */
+export const CLEAN_BATCH_MAX = 100;
+/** children at once (≤ WORKFLOW_LIMITS.maxConcurrency; the account's task cap is 10: 8 + the parent + one) */
+export const CLEAN_BATCH_CONCURRENCY = 8;
+/** /active reads the clean runs of this many days */
+export const CLEAN_ACTIVE_DAYS = 7;
+/** a saved item is listed as "done" this long after its save */
+export const CLEAN_DONE_SHOW_MS = 10 * 60_000;
+/** a save tried this many times, then "failed" (the raw stays in Raw; a new press retries) */
+export const CLEAN_SAVE_TRIES = 5;
+/** a save's claim: another saver waits this long before taking it over (a crashed save) */
+export const CLEAN_SAVE_LEASE_MS = 3 * 60_000;
+/** the minute tick saves a finished child only this long after it finished (the browser's /active poll saves first) */
+export const CLEAN_CATCHUP_AGE_MS = 60_000;
+
+export const CLEAN_WORDS = {
+  badBody: `Send { item_ids: [1–${CLEAN_BATCH_MAX} picture ids], model?, template_id?, destination?: { character_id, clean_path? } | null, dry_run? }.`,
+  badPath: "clean_path must be clean, or a folder under it (\"clean/gym girl\").",
+  noTemplate: "No outfit extraction template",
+  badModel: "That engine is not a picture model.",
+  nothing: "None of these photos can be cleaned now.",
+  noOutput: "The try made no picture.",
+  paused: "The run is paused.",
+  stopped: "The run stopped.",
+} as const;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MODEL_RE = /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._/:-]{0,160}$/i;
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+const lc = (s: string) => s.toLowerCase();
+const time = (iso: string | null | undefined): number => {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(t) ? t : 0;
+};
+
+// ── the contract ────────────────────────────────────────────────────────────────────────────────────────────────
+/** where the outfits go: that model's Clean (clean_path, "clean" by default); null = at save time, the Clean of EVERY
+ *  model that holds the raw in Raw (Save to Library's rule); a raw no model holds → the copy with no link (All outfits'
+ *  Unassigned) */
+export type CleanDestination = { character_id: string; clean_path?: string };
+export type CleanBatchRequest = { item_ids: string[]; model?: string; template_id?: string; destination?: CleanDestination | null; dry_run?: boolean };
+/** why a picked photo was left out (the rest go on) */
+export type CleanSkipReason = "running" | "not_raw" | "not_found";
+export type CleanSkip = { id: string; reason: CleanSkipReason };
+export type CleanBatchDryRun = {
+  template: { id: string; name: string };
+  model: string;
+  unit_usd: number;
+  total_usd: number;
+  count: number;
+  skipped: CleanSkip[];
+  /** the providers whose key the account has not saved (a launch would answer 428) */
+  missing?: string[];
+};
+export type CleanBatchLaunched = { batch_id: string; count: number; skipped: CleanSkip[] };
+export type CleanItemState = "queued" | "running" | "saving" | "done" | "failed";
+export type CleanActiveItem = { item_id: string; state: CleanItemState; run_id: string; batch_id: string; error?: string; clean_item_ids?: string[] };
+export type CleanActiveBatch = { batch_id: string; total: number; done: number; failed: number; created_at: string };
+export type CleanActive = { items: CleanActiveItem[]; batches: CleanActiveBatch[] };
+
+/** each child's params.autoClean (as stored) */
+export type AutoClean = {
+  item_id: string;
+  destination: CleanDestination | null;
+  /** the save's targets, fixed at its first claim (a retry files to the same models even after the raw moved) */
+  targets?: SaveTarget[];
+  saved_at?: string;
+  clean_item_ids?: string[];
+  save_error?: string;
+  /** saves claimed so far */
+  tries?: number;
+  /** a save in progress holds it until then */
+  lease_until?: string | null;
+};
+/** one Save to Library of a child's output: her (null = no link) at that Clean path */
+export type SaveTarget = { character: string | null; path: string };
+
+// ── the request ─────────────────────────────────────────────────────────────────────────────────────────────────
+/** POST's body → the request (ids deduped, lowercased, in order; the model / template / destination checked), or the
+ *  refusal (400). Pure. */
+export function readCleanBatchBody(raw: unknown): { ok: { itemIds: string[]; model: string | null; templateId: string | null; destination: CleanDestination | null; dryRun: boolean } } | { error: string; status: 400 } {
+  const bad = { error: CLEAN_WORDS.badBody, status: 400 as const };
+  if (!isObj(raw)) return bad;
+  const ids = raw.item_ids;
+  if (!Array.isArray(ids) || !ids.length || ids.length > CLEAN_BATCH_MAX || !ids.every((x) => typeof x === "string" && UUID_RE.test(x))) return bad;
+  const model = raw.model === undefined || raw.model === null || raw.model === "" ? null : raw.model;
+  if (model !== null && (typeof model !== "string" || !MODEL_RE.test(model))) return bad;
+  const tpl = raw.template_id === undefined || raw.template_id === null || raw.template_id === "" ? null : raw.template_id;
+  if (tpl !== null && (typeof tpl !== "string" || !UUID_RE.test(tpl))) return bad;
+  if (raw.dry_run !== undefined && typeof raw.dry_run !== "boolean") return bad;
+  let destination: CleanDestination | null = null;
+  const d = raw.destination;
+  if (d !== undefined && d !== null) {
+    if (!isObj(d) || typeof d.character_id !== "string" || !UUID_RE.test(d.character_id)) return bad;
+    const path = d.clean_path === undefined || d.clean_path === null || d.clean_path === "" ? "clean" : normalizeLinkPath(d.clean_path);
+    if (!path || linkRootOf(path) !== "clean") return { error: CLEAN_WORDS.badPath, status: 400 };
+    destination = { character_id: lc(d.character_id), clean_path: path };
+  }
+  return { ok: { itemIds: [...new Set((ids as string[]).map(lc))], model: model as string | null, templateId: tpl ? lc(tpl as string) : null, destination, dryRun: raw.dry_run === true } };
+}
+
+// ── which photos go ─────────────────────────────────────────────────────────────────────────────────────────────
+/** a Library picture as the plan reads it: its links ({ character, path }) and its url */
+export type CleanCandidate = { id: string; url: string; links: readonly LinkAt[]; name?: string | null; description?: string | null; width?: number | null; height?: number | null };
+
+/** A picture in a Raw state: a link at Raw or a folder under it (not raw/done) for some model; or no link at all, not a
+ *  Studio copy, and one an unlink took its last model from (All outfits' Unassigned raw — wardrobeAllOutfits.ts
+ *  isOutfitItem / outfitStatusOf). A Clean / Done-only picture, a general Library picture → not raw. Pure. */
+export function isCleanableRaw(it: Pick<CleanCandidate, "id" | "url" | "links">, unlinked: ReadonlySet<string>): boolean {
+  if (it.links.some((l) => isRawTodoPath(l.path))) return true;
+  return !it.links.length && !isStudioCopyUrl(it.url) && unlinked.has(lc(it.id));
+}
+
+/** The press's plan: in the asked order, each id → a pick, or a skip — not_found (not one of the account's pictures),
+ *  running (its newest clean run is still queued / running / saving), not_raw. Pure. */
+export function planCleanBatch<T extends CleanCandidate>(
+  ids: readonly string[],
+  found: ReadonlyMap<string, T>,
+  busy: ReadonlySet<string>,
+  unlinked: ReadonlySet<string>,
+): { picks: T[]; skipped: CleanSkip[] } {
+  const picks: T[] = [];
+  const skipped: CleanSkip[] = [];
+  for (const raw of ids) {
+    const id = lc(raw);
+    const it = found.get(id);
+    if (!it) skipped.push({ id, reason: "not_found" });
+    else if (busy.has(id)) skipped.push({ id, reason: "running" });
+    else if (!isCleanableRaw(it, unlinked)) skipped.push({ id, reason: "not_raw" });
+    else picks.push(it);
+  }
+  return { picks, skipped };
+}
+
+/** the try's character (its stamp, the run's characterId): the destination; else the first model holding it in Raw; else
+ *  the first model holding it; else none. Pure. */
+export function characterOfPick(dest: CleanDestination | null, links: readonly LinkAt[]): string | null {
+  if (dest) return dest.character_id;
+  const raw = links.find((l) => isRawTodoPath(l.path)) ?? links[0];
+  return raw ? lc(raw.character) : null;
+}
+
+/** the Library's label of a picture (useLibraryPicks.ts libraryLabel — the Studio's Library pick, cut to 120) */
+export const cleanLabelOf = (it: Pick<CleanCandidate, "description" | "name">): string => (it.description || it.name || "Library picture").slice(0, 120);
+
+/** The Studio page a Generate of the template on this one photo would have (RD1j's hand-off + the template picked:
+ *  StudioPlay's onPick — prompt = normalizeTags(its text)): the bar = the photo as a Library pick, her, the engine, one
+ *  try, no hand-set settings. Pure. */
+export function cleanDraftOf(tpl: Pick<StudioTemplate, "id" | "name" | "prompt">, model: string, pic: Pick<CleanCandidate, "url" | "name" | "description">, characterId: string | null): StudioDraft {
+  return {
+    v: 1,
+    model,
+    prompt: normalizeTags(tpl.prompt),
+    pictures: [{ url: pic.url, kind: kindOfUrl(pic.url), label: cleanLabelOf(pic), from: "Library" }],
+    settings: {},
+    characterId,
+    tries: 1,
+    template: { id: tpl.id, name: tpl.name },
+  };
+}
+
+/** the child's params.studio = the Studio's own stamp of that draft (play.ts stampOf — template stamped as its text). Pure. */
+export const cleanStampOf = (draft: StudioDraft, tpl: Pick<StudioTemplate, "prompt" | "prompts">): StudioStamp => stampOf(draft, tpl);
+
+// ── the save ────────────────────────────────────────────────────────────────────────────────────────────────────
+/** params.autoClean read back (null = not a clean run). Pure. */
+export function readAutoClean(v: unknown): AutoClean | null {
+  if (!isObj(v) || typeof v.item_id !== "string" || !UUID_RE.test(v.item_id)) return null;
+  const d = v.destination;
+  const destination = isObj(d) && typeof d.character_id === "string" ? { character_id: d.character_id, ...(typeof d.clean_path === "string" ? { clean_path: d.clean_path } : {}) } : null;
+  const targets = Array.isArray(v.targets)
+    ? v.targets.filter(isObj).map((t) => ({ character: typeof t.character === "string" ? t.character : null, path: typeof t.path === "string" ? t.path : "clean" }))
+    : undefined;
+  return {
+    item_id: lc(v.item_id),
+    destination,
+    ...(targets ? { targets } : {}),
+    ...(typeof v.saved_at === "string" ? { saved_at: v.saved_at } : {}),
+    ...(Array.isArray(v.clean_item_ids) ? { clean_item_ids: v.clean_item_ids.filter((x): x is string => typeof x === "string") } : {}),
+    ...(typeof v.save_error === "string" ? { save_error: v.save_error } : {}),
+    ...(typeof v.tries === "number" ? { tries: v.tries } : {}),
+    ...(typeof v.lease_until === "string" ? { lease_until: v.lease_until } : {}),
+  };
+}
+
+export type SaveDecision = "save" | "saved" | "not_done" | "leased" | "exhausted";
+/** Whether a child's output is saved now: only a finished ("done") run, not saved yet, no live claim, fewer than
+ *  CLEAN_SAVE_TRIES claims. Idempotent by design: a saved one → "saved" (nothing written again). Pure. */
+export function saveDecisionOf(status: string, ac: AutoClean, now: number): SaveDecision {
+  if (ac.saved_at) return "saved";
+  if (status !== "done") return "not_done";
+  if (ac.lease_until && time(ac.lease_until) > now) return "leased";
+  if ((ac.tries ?? 0) >= CLEAN_SAVE_TRIES) return "exhausted";
+  return "save";
+}
+
+/** The save's targets, read at its first claim: the destination's Clean; else every model holding the raw in Raw (Save to
+ *  Library's every-model rule) at "clean"; else every model holding it at all; else ONE save with no link (the copy shows
+ *  in All outfits as Unassigned). Pure. */
+export function saveTargetsOf(dest: CleanDestination | null, rawLinks: readonly LinkAt[]): SaveTarget[] {
+  if (dest) return [{ character: lc(dest.character_id), path: dest.clean_path ?? "clean" }];
+  const uniq = (xs: readonly LinkAt[]) => [...new Set(xs.map((l) => lc(l.character)))];
+  const inRaw = uniq(rawLinks.filter((l) => isRawTodoPath(l.path)));
+  const any = inRaw.length ? inRaw : uniq(rawLinks);
+  return any.length ? any.map((character) => ({ character, path: "clean" })) : [{ character: null, path: "clean" }];
+}
+
+/** After the save to a destination: the raw follows to HER raw/done when she does not hold it at all (the assign's
+ *  follower rule, wardrobeAllOutfits.ts assignPlanOf) — one she holds in Raw was moved by Save to Library itself; one in
+ *  Clean or Done stays. No destination → nothing (Save to Library moved it for every model holding it in Raw). Pure. */
+export function followerLinkOf(dest: CleanDestination | null, rawLinksAfter: readonly LinkAt[]): { character: string; path: typeof RAW_DONE_PATH } | null {
+  if (!dest) return null;
+  const her = lc(dest.character_id);
+  return rawLinksAfter.some((l) => lc(l.character) === her) ? null : { character: her, path: RAW_DONE_PATH };
+}
+
+/** The output pictures of a finished run (its `outputs`, e.g. { image: url } or lists): every https url, in order, each
+ *  once — Save to Library checks each is one of the account's generation pictures. Pure. */
+export function outputUrlsOf(outputs: unknown): string[] {
+  const out: string[] = [];
+  const walk = (v: unknown, depth: number) => {
+    if (depth > 4) return;
+    if (typeof v === "string") {
+      if (/^https:\/\/\S+$/.test(v) && kindOfUrl(v) === "image" && !out.includes(v)) out.push(v);
+    } else if (Array.isArray(v)) for (const x of v) walk(x, depth + 1);
+    else if (isObj(v)) for (const x of Object.values(v)) walk(x, depth + 1);
+  };
+  walk(outputs, 0);
+  return out;
+}
+
+// ── /active ─────────────────────────────────────────────────────────────────────────────────────────────────────
+/** one child as /active reads it */
+export type CleanRunRow = { id: string; parent_run_id: string | null; status: string; created_at: string; error?: string | null; autoClean: unknown };
+
+/** A child's state: queued / running as the run; a finished run → saving until its save is recorded ("done"), "failed"
+ *  once its saves are used up; a failed / cancelled / paused run → failed (its error). Pure. */
+export function cleanStateOf(r: Pick<CleanRunRow, "status" | "error">, ac: AutoClean, now: number): { state: CleanItemState; error?: string } {
+  if (r.status === "queued") return { state: "queued" };
+  if (r.status === "running") return { state: "running" };
+  if (r.status === "done") {
+    if (ac.saved_at) return { state: "done" };
+    const d = saveDecisionOf(r.status, ac, now);
+    return d === "exhausted" ? { state: "failed", error: ac.save_error ?? "The save failed." } : { state: "saving" };
+  }
+  if (r.status === "paused") return { state: "failed", error: CLEAN_WORDS.paused };
+  return { state: "failed", error: r.error || CLEAN_WORDS.stopped };
+}
+
+/** The account's clean runs (any order) → /active's answer: per photo its NEWEST run (a retry hides the old failure), a
+ *  "done" one only within CLEAN_DONE_SHOW_MS of its save; per batch its counts over every child. Newest first. Pure. */
+export function cleanActiveOf(rows: readonly CleanRunRow[], now: number): CleanActive {
+  const sorted = [...rows].sort((a, b) => time(b.created_at) - time(a.created_at) || (a.id < b.id ? -1 : 1));
+  const items: CleanActiveItem[] = [];
+  const seen = new Set<string>();
+  const batches = new Map<string, CleanActiveBatch>();
+  for (const r of sorted) {
+    const ac = readAutoClean(r.autoClean);
+    // a Clean is always a batch's child (startRun with items); a stamp on a top-level run is not one of ours
+    if (!ac || !r.parent_run_id) continue;
+    const s = cleanStateOf(r, ac, now);
+    {
+      const b = batches.get(r.parent_run_id) ?? { batch_id: r.parent_run_id, total: 0, done: 0, failed: 0, created_at: r.created_at };
+      b.total++;
+      if (s.state === "done") b.done++;
+      if (s.state === "failed") b.failed++;
+      if (time(r.created_at) < time(b.created_at)) b.created_at = r.created_at;
+      batches.set(r.parent_run_id, b);
+    }
+    if (seen.has(ac.item_id)) continue;
+    seen.add(ac.item_id);
+    if (s.state === "done" && now - time(ac.saved_at) > CLEAN_DONE_SHOW_MS) continue;
+    items.push({
+      item_id: ac.item_id,
+      state: s.state,
+      run_id: r.id,
+      batch_id: r.parent_run_id,
+      ...(s.error ? { error: s.error } : {}),
+      ...(s.state === "done" && ac.clean_item_ids ? { clean_item_ids: ac.clean_item_ids } : {}),
+    });
+  }
+  return { items, batches: [...batches.values()].sort((a, b) => time(b.created_at) - time(a.created_at)) };
+}
+
+/** the photos whose newest clean run is still going (queued, running, saving) — a press skips them ("running"). Pure. */
+export function busyItemsOf(active: CleanActive): Set<string> {
+  return new Set(active.items.filter((i) => i.state === "queued" || i.state === "running" || i.state === "saving").map((i) => i.item_id));
+}

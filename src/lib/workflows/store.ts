@@ -125,6 +125,9 @@ export type CreateRunInput = {
   stopAfter?: string | null;
   /** per item, its label (≤ 120 characters) and the input keys the caller gave for it → the child's params */
   itemMeta?: ({ label?: string | null; keys?: string[] } | null | undefined)[] | null;
+  /** RD2a: per item, its OWN params over the batch's (a server caller's — the Library's Clean outfits: the child's Studio
+   *  stamp, character and autoClean) */
+  itemParams?: (Record<string, unknown> | null | undefined)[] | null;
   estimate: RunEstimate;
   /** TM1 (phase-by): the person who started it → workflow_runs.started_by on the run and its children (absent / null =
    *  not written — before phase-by the column is not there; team.ts actorOf) */
@@ -197,7 +200,7 @@ export async function createRun(admin: SupabaseClient, input: CreateRunInput): P
   };
   const children: WorkflowRunRow[] = (items ?? []).map((x, i) => ({
     ...base,
-    params: childParams(params, input.itemMeta?.[i]),
+    params: { ...childParams(params, input.itemMeta?.[i]), ...(input.itemParams?.[i] ?? {}) } as StoredRunParams,
     id: childRunId(id, i),
     parent_run_id: id,
     item_index: i,

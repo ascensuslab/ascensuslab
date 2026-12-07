@@ -93,6 +93,20 @@ raw photos the try was made from (found by the server from the outputs' runs; he
 answer's `rawDone.moved [{ id, from }]`, the toast « Raw photo moved to Done » with Undo (back to `from`). The detail: **Mark
 as done** in Raw, **Move back to Raw** in Done. Detail: `docs/changes/2026-12-06-rd1-raw-done.md`.
 
+## Clean outfits (RD2a server, RD2b UI, 2026-12-07)
+Adam: select Raw photos → « Clean outfits (N) » runs the account's outfit extraction template on each one ON THE SERVER,
+and each result is filed by the server itself (Save to Library: the outfit into Clean, the raw to `raw/done`, the link) —
+closing the browser changes nothing. `POST /api/wardrobe/clean-batch { item_ids (≤ 100), model?, template_id?,
+destination?: { character_id, clean_path? } | null, dry_run? }` → dry run `{ template, model, unit_usd, total_usd, count,
+skipped, missing? }` · launch `{ batch_id, count, skipped }` (skipped: `running` / `not_raw` / `not_found`). ONE batch run
+(concurrency 8); each child carries the Studio stamp (History shows it) + `params.autoClean { item_id, destination }`.
+Destination null → every model holding the raw in Raw (her Clean). `GET /api/wardrobe/clean-batch/active` → `{ items:
+[{ item_id, state queued|running|saving|done|failed, run_id, batch_id, error?, clean_item_ids? }], batches }` (7 days;
+done shown 10 min). **The auto-save** runs on Vercel (it needs the Library's server code and the outfit index cache),
+never in the worker: `/active` files the finished ones after its answer (`after()`), and the minute tick catches up
+anything older than 60 s. A claim (a lease of 3 min, a conditional update) makes it run once; a failed save is retried
+5 times (`save_error`). Detail: `docs/changes/2026-12-07-rd2-clean-batch.md`.
+
 ## All outfits (RD1k, 2026-12-06)
 Adam: one place with the outfits of ALL models. The tree's first row, **All outfits**, above Characters (the page only;
 `/library?folder=all-outfits`; the phone's first folder button). Rules: `src/lib/wardrobeAllOutfits.ts` (pure); UI:

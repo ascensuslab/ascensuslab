@@ -4,29 +4,14 @@
 // and a result's picture or video.
 
 import { createContext, useContext, useEffect, useState, type KeyboardEvent } from "react";
-import { buildInputs, type BuiltInputs } from "@/lib/blueprints/model";
-import { initialValues, inputsOf } from "@/components/models/modelsView";
-import { panelOf } from "@/components/playground/modelPageView";
-import type { FieldSpec } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
-import { studioDefaults, type StudioPic, type StudioValue } from "@/lib/studio/play";
+import type { StudioPic } from "@/lib/studio/play";
 import { useMediaDrag } from "./source/dragMedia";
 import { displayUrl, thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
 import VideoStill from "@/components/ui/VideoStill";
 
-/** the run's inputs: the prompt and the files (each into the field that takes its kind — buildInputs) and the model's
- *  own settings sent as the Playground sends them (inputsOf over panelOf's rows) */
-export function buildStudioInputs(fields: readonly FieldSpec[], prompt: string, settings: Record<string, StudioValue>, media: readonly { url: string; kind: "image" | "video" }[]): BuiltInputs {
-  const b = buildInputs(fields, { prompt, settings: {} }, media, null);
-  if (!b.ok) return b;
-  const panel = panelOf({ fields: [...fields] }, settings);
-  const own = [...panel.settings.map((r) => r.field), ...panel.fixed, ...(panel.seed ? [panel.seed] : [])];
-  // the model's defaults sent as the Playground sends them (its form starts from them), then what was set here
-  const { inputs, bad } = inputsOf(own, { ...initialValues(own), ...studioDefaults(own), ...settings });
-  const k = Object.keys(bad)[0];
-  if (k) return { ok: false, error: `${own.find((f) => f.name === k)?.label ?? k}: ${bad[k]}` };
-  return { ok: true, inputs: { ...inputs, ...b.inputs } };
-}
+// RD2a: moved to a pure module (the server builds the same inputs) — re-exported for the page and the goldens
+export { buildStudioInputs } from "@/lib/studio/studioInputs";
 
 export const money = (usd: number) => `$${usd < 1 ? usd.toFixed(3).replace(/0$/, "") : usd.toFixed(2)}`;
 

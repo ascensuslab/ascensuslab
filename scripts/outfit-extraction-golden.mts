@@ -234,7 +234,7 @@ function memory(opts: { ownUrls?: string[]; bucket?: string[]; rows?: Item[]; ch
 
 // ── F ──
 section("F the wiring");
-const route = src("src/app/api/wardrobe/from-outputs/route.ts");
+const route = (src("src/app/api/wardrobe/from-outputs/route.ts") + src("src/lib/wardrobeFromOutputsServer.ts")) /* RD2a repin: the deps moved to the server module */;
 check("F the route: session, the body reader, ownership by rowIdsOfUrls, copyInR2 + headR2, the links' 503, never a delete", [
   /requireActiveUser\(\)/.test(route),
   /readFromOutputsBody\(/.test(route),
