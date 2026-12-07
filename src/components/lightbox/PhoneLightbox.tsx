@@ -28,6 +28,7 @@ import VideoStill from "@/components/ui/VideoStill";
 import ActionBar from "@/components/shell/ActionBar";
 import ComparePair from "@/components/lightbox/ComparePair";
 import RefSwitch from "@/components/lightbox/RefSwitch";
+import OpenCarousel from "@/components/lightbox/OpenCarousel";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
@@ -124,7 +125,7 @@ function RefStage({ item, url, cut }: { item: LbItem; url: string; cut: boolean 
   );
 }
 
-export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, raw = false, onRaw, startAt = 0, making, sheet = false, onSheet, saved, saveCharacter = null, original = false, onOriginal, rootRef, edit, editDone = null, retouch = null }: {
+export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, raw = false, onRaw, startAt = 0, making, sheet = false, onSheet, saved, saveCharacter = null, original = false, onOriginal, rootRef, edit, editDone = null, retouch = null, carousel = null, onCarousel }: {
   items: readonly LbItem[];
   index: number;
   onOpen: (key: string | null) => void;
@@ -164,6 +165,10 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   editDone?: ReactNode;
   /** LE2: retouching — the retouch screen drawn in place of this one (Lightbox.tsx's PhoneRetouch); null = not retouching */
   retouch?: ReactNode;
+  /** OC1: the picture Open in Carousel hands over (lightboxModel carouselPhotoOf); null = no row */
+  carousel?: string | null;
+  /** the page takes it itself (Lightbox.tsx onCarousel); absent = a link */
+  onCarousel?: (url: string) => void;
 }) {
   const item = items[index];
   // the details sheet; a reference's is its own (the Info rows and the actions), so `info` is every other item's
@@ -451,6 +456,8 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
               {item.studio.label ?? OPEN_COPY.row}
             </Link>
           )}
+          {/* OC1: Open in Carousel — this picture as her picture; nothing spent */}
+          {carousel && <OpenCarousel url={carousel} onCarousel={onCarousel} phone />}
           <div className={`two${item.link ? "" : " one"}`}>
             <button type="button" className="ol" onClick={copy} data-copy>
               {copied === item.key ? LB_COPY.copied : LB_COPY.copy}

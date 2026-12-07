@@ -29,6 +29,7 @@
 import { isSwapJob, isUpscaleRow, isVideoJob, type Job } from "@/lib/jobs";
 import { readRunParams, isModelRunRow } from "@/lib/models/types";
 import { imageClassOf, videoClassOf } from "@/lib/models/sizeClass";
+import { settingRowsOf } from "@/lib/models/settingRows";
 import { galleryOf, clipOf, feedRunOf, groupRuns, isStepRow, lengthOf, modelNameOf, subjectsOf, swapOf, type RunParents } from "@/components/feed/jobsView";
 import { carouselOf, groupCarousels, isCarouselJob } from "@/components/carousel/carouselJobs";
 import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd } from "@/lib/useSpend";
@@ -734,6 +735,9 @@ export function infoOf(it: FeedItem): LbRow[] {
   const cls = w && h ? (it.video ? videoClassOf(w, h) : imageClassOf(w, h)) : "";
   rows.push({ label: "Output", value: [cls, it.ratio].filter(Boolean).join(" · "), ...(w && h ? { title: `${Math.round(w)} × ${Math.round(h)} px` } : {}) });
   rows.push({ label: "Length", value: it.video ? (it.seconds > 0 ? fmtClock(it.seconds) : "—") : "—" });
+  // GP1: the model and every setting it was sent (quality, size, resolution, seed, …), as sent to the provider
+  const sent = readRunParams(j.params);
+  if (sent) rows.push({ label: "Model", value: sent.name || sent.model, title: sent.model }, ...settingRowsOf(sent.sent ?? sent.inputs));
   const row = { mode: j.mode ?? null, prompt: j.prompt, params: j.params ?? null, image_urls: j.images ?? null };
   const outputs = Math.max(1, (j.images ?? []).length);
   const key = isWanRow(row) ? wanAtlasUsd(row) / (isSwapJob(j) ? outputs : 1) : 0;
