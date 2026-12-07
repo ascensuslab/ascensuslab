@@ -85,6 +85,18 @@ export type TrendingViewAnswer = {
 
 /** the changed ids answered at most (a refresh past this re-reads the tiles it shows) */
 export const VIEW_CHANGED_CAP = 300;
+/** asked with `since`: the kind's ids updated after it, with VIEW_SINCE_OVERLAP_MS of overlap (a row written in the
+ *  same instant as the last answer's newest one is not missed — asOf is that row's stamp; re-reading an unchanged item
+ *  costs nothing, it keeps its identity on the page); more than VIEW_CHANGED_CAP → null (re-read everything shown);
+ *  no or an unreadable `since` → undefined. Pure. */
+export function changedSince(items: readonly Pick<TrendingItem, "id" | "updated_at">[], sinceIso: string | null | undefined): string[] | null | undefined {
+  const since = Date.parse(sinceIso ?? "");
+  if (!Number.isFinite(since)) return undefined;
+  const out = items.filter((it) => Date.parse(it.updated_at) > since - VIEW_SINCE_OVERLAP_MS).map((it) => it.id);
+  return out.length > VIEW_CHANGED_CAP ? null : out;
+}
+/** `since` is read this much earlier (the old poll's since was inclusive; a millisecond stamp is not a version) */
+export const VIEW_SINCE_OVERLAP_MS = 5_000;
 
 /** The view of a kind under the filters — pure (the golden runs it against the browser's own computation). `list` =
  *  the kind whole in its order; `now` the one clock every date test reads. */
@@ -205,8 +217,7 @@ export async function readView(accountId: string, sp: URLSearchParams): Promise<
   const v = viewOf(list, f, chars, marks, Date.now());
   const ids = v.ids.slice(0, VIEW_ID_CAP);
   const items = await itemsOf(accountId, ids.slice(0, limit), source);
-  const since = Date.parse(sp.get("since") ?? "");
-  const changed = Number.isFinite(since) ? list.items.filter((it) => Date.parse(it.updated_at) > since).map((it) => it.id) : undefined;
+  const changed = changedSince(list.items, sp.get("since"));
   return {
     ids,
     truncated: v.ids.length > ids.length,
@@ -215,6 +226,6 @@ export async function readView(accountId: string, sp: URLSearchParams): Promise<
     asOf: newestUpdate(list.items),
     source: source.kind,
     ...(list.sorted ? { sorted: list.sorted } : {}),
-    ...(changed ? { changed: changed.length > VIEW_CHANGED_CAP ? null : changed } : {}),
+    ...(changed !== undefined ? { changed } : {}),
   };
 }

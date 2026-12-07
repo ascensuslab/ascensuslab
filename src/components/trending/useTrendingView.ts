@@ -23,7 +23,7 @@ import { createClient } from "@/lib/supabase/client";
 import { TRENDING_LIVE_EVENT, TRENDING_LIVE_TOPIC, isLivePayload } from "@/lib/trending/liveTopic";
 import type { TrendingViewAnswer, TrendingViewSummary } from "@/lib/trending/view";
 import type { TrendingItem, TrendingListSort, TrendingSourceKind } from "@/lib/trending/types";
-import { VIEW_MORE, drawable, keptOrder, nextToLoad, withFresh } from "@/components/trending/viewModel";
+import { VIEW_MORE, drawable, keptOrder, nextToLoad, summaryWhileRead, withFresh } from "@/components/trending/viewModel";
 
 const POLL_MS = 3 * 60_000;
 const POLL_GAP_MS = 20_000;
@@ -269,8 +269,9 @@ export function useTrendingView(qs: string | null, active = true) {
     items,
     /** every tile the filters leave, in order (null = not read yet) */
     ids: current?.ids ?? null,
-    /** the header's and the filter row's numbers for this query (null while it is read) */
-    summary: current?.summary ?? null,
+    /** the header's and the filter row's numbers: this query's; while it is read, the last answer's (a Type switch swaps
+     *  the two kinds' counts — summaryWhileRead); null before the first answer */
+    summary: current ? current.summary : shown && qs !== null ? summaryWhileRead(shown.summary, shown.key, qs) : null,
     /** the tiles the filters leave */
     total: current ? current.summary.shown : 0,
     hasMore: !!current && (items?.length ?? 0) < held_,

@@ -3,6 +3,7 @@
 // of a prefix of them and reads the next ones on scroll.
 
 import type { TrendingItem } from "@/lib/trending/types";
+import type { TrendingViewSummary } from "@/lib/trending/view";
 
 /** the tiles a read past the loaded ones asks for at most (the items route's cap) */
 export const VIEW_MORE = 100;
@@ -59,4 +60,21 @@ export function withFresh(byId: ReadonlyMap<string, TrendingItem>, fresh: readon
     out.set(it.id, it);
   }
   return out ?? byId;
+}
+
+/** Select mode reads every tile of the view — once per state, and never again after a failed read (the error stands
+ *  until a reload; without this test a failure asked again at once, without end) */
+export const wantsWhole = (s: { select: boolean; hasMore: boolean; loadingMore: boolean; error: string | null }): boolean =>
+  s.select && s.hasMore && !s.loadingMore && !s.error;
+
+/** the scroller does not reach `margin` px past what it shows — no scroll can ask for more, so the page reads on by
+ *  itself (a tall screen with many columns, or a re-filter that left few held tiles) */
+export const shortOfScreen = (el: { scrollHeight: number; clientHeight: number }, margin = 800): boolean => el.scrollHeight <= el.clientHeight + margin;
+
+/** the numbers while a new query is read: the last answer's (never zeros, never counts of the held tiles only); a
+ *  Type switch swaps the two kinds' counts (`total` = the chosen kind's, `other` = the other's; an unknown `other` swaps
+ *  nothing) */
+export function summaryWhileRead(last: TrendingViewSummary, lastKey: string, key: string): TrendingViewSummary {
+  const typeOf = (k: string) => new URLSearchParams(k).get("type") ?? "reels";
+  return typeOf(lastKey) === typeOf(key) ? last : last.other === null ? last : { ...last, total: last.other, other: last.total };
 }

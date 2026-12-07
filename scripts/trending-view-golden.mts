@@ -17,7 +17,7 @@
 import { itemOut, lightItemRow, type StoredItemRow } from "@/lib/trending/stored";
 import { orderIds, LIST_SORTS, type OrderRow } from "@/lib/trending/order";
 import { keysOfItem } from "@/lib/trending/marks";
-import { viewOf } from "@/lib/trending/view";
+import { VIEW_CHANGED_CAP, VIEW_SINCE_OVERLAP_MS, changedSince, viewOf, type TrendingViewSummary } from "@/lib/trending/view";
 import {
   addedChoices,
   countsOf,
@@ -33,7 +33,7 @@ import {
   type TrWindow,
 } from "@/components/trending/trendingModel";
 import type { TrendingItem, TrendingProfile } from "@/lib/trending/types";
-import { drawable, keptOrder, loadedCount, nextToLoad, withFresh } from "@/components/trending/viewModel";
+import { drawable, keptOrder, loadedCount, nextToLoad, shortOfScreen, summaryWhileRead, wantsWhole, withFresh } from "@/components/trending/viewModel";
 
 let pass = 0;
 let fail = 0;
@@ -247,6 +247,27 @@ for (const sort of LIST_SORTS)
     const again = filterRows(reelRowsOf(prefix, chars, profiles, marks), f, chars[1], true, NOW).map((r) => r.item.id);
     check(`re-filter of the held prefix ${sort} ${status}`, again, v.ids.slice(0, 60));
   }
+
+section("(e) the read's edges (PR 226 review): Select mode after a failure, the numbers while a view is read, a short grid, since");
+{
+  const base = { select: true, hasMore: true, loadingMore: false, error: null as string | null };
+  check("Select mode reads the whole view", wantsWhole(base), true);
+  check("… not while a read runs, not when all is held, not out of Select", [wantsWhole({ ...base, loadingMore: true }), wantsWhole({ ...base, hasMore: false }), wantsWhole({ ...base, select: false })], [false, false, false]);
+  check("… and never again after a failed read (no loop)", wantsWhole({ ...base, error: "HTTP 500" }), false);
+  check("a grid shorter than the scroller + 800 px reads on by itself", [shortOfScreen({ scrollHeight: 900, clientHeight: 1800 }), shortOfScreen({ scrollHeight: 2600, clientHeight: 1800 }), shortOfScreen({ scrollHeight: 2601, clientHeight: 1800 })], [true, true, false]);
+  const last: TrendingViewSummary = { total: 593, other: 87, shown: 412, todo: 233, tracked: 41, recreated: 9, countries: ["us"], tags: ["gym"], added: [] } as unknown as TrendingViewSummary;
+  check("while a view is read: the last answer's numbers (same Type)", summaryWhileRead(last, "character=all", "status=done&character=all"), last);
+  const sw = summaryWhileRead(last, "character=all", "type=carousels&character=all");
+  check("… a Type switch swaps the two kinds' counts, the rest kept", [sw.total, sw.other, sw.todo, sw.tags], [87, 593, 233, ["gym"]]);
+  check("… back to Reels swaps again", summaryWhileRead(sw, "type=carousels&character=all", "character=all").total, 593);
+  check("… an unknown other count swaps nothing", summaryWhileRead({ ...last, other: null } as unknown as TrendingViewSummary, "character=all", "type=carousels&character=all").total, 593);
+  const at = "2026-12-07T12:00:00.000Z";
+  const ms = (d: number) => new Date(Date.parse(at) + d).toISOString();
+  const its = [{ id: "a", updated_at: ms(-60_000) }, { id: "b", updated_at: ms(-VIEW_SINCE_OVERLAP_MS + 1) }, { id: "c", updated_at: at }, { id: "d", updated_at: ms(1) }];
+  check("since: the ids updated after it, with the overlap (the same-instant row is not missed)", changedSince(its, at), ["b", "c", "d"]);
+  check("since: none / unreadable → no list", [changedSince(its, null), changedSince(its, "x")], [undefined, undefined]);
+  check("since: more than the cap → null (re-read all shown)", changedSince(Array.from({ length: VIEW_CHANGED_CAP + 1 }, (_, i) => ({ id: String(i), updated_at: ms(i + 1) })), at), null);
+}
 
 console.log(`\n${pass}/${pass + fail} OK`);
 process.exit(fail ? 1 : 0);

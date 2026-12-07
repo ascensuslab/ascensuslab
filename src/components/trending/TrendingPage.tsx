@@ -59,6 +59,7 @@ import Segmented from "@/components/shell/Segmented";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useAllContent, useTrending, useTrendingMeta, type FeedSource } from "@/components/trending/useTrending";
 import { useTrendingView } from "@/components/trending/useTrendingView";
+import { shortOfScreen, wantsWhole } from "@/components/trending/viewModel";
 import { ContentBar, ContentSheet, FollowedSwitch, ProfileChip } from "@/components/trending/TrendingContent";
 import { ProfileCards, TypeTags, useProfiles } from "@/components/trending/TrendingProfiles";
 import { AccountTypeList, TypeSearch, useAccountTypes } from "@/components/trending/TrendingAccountTypes";
@@ -412,6 +413,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     const el = e.currentTarget;
     if (moreAtEnd && el.scrollTop + el.clientHeight > el.scrollHeight - 800) loadMore();
   };
+
   const searchFurther = () => {
     if (contentKey) setSearched({ key: contentKey, upTo: loaded + CONTENT_FILL });
   };
@@ -602,7 +604,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const added = useMemo(() => sum?.added ?? addedChoices(rows), [sum, rows]);
   const kindCount = (t: TrType): number | null => (sum ? (t === url.tr.type ? sum.total : sum.other) : null);
   /** the tiles the filters leave: the Trending tab's whole list (the server's count, less what a local change took out
-   *  before the next answer), else what is shown */
+   *  before the next answer), else what is shown (while a new view is read: the held tiles it leaves — none = no count) */
   const shownN = sum && !trView.pending ? Math.max(shown.length, sum.shown - (trView.items ?? []).filter((it) => !shownIds.has(it.id)).length) : shown.length;
   // a carousel opens as its slides, one lightbox item each (the tile opens the first)
   const lbItems = shown
@@ -618,7 +620,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     if (nearEnd) queueMicrotask(readForLb);
   }, [nearEnd]);
   const readAll = useEffectEvent(() => void trView.loadAll());
-  const selectWhole = selOn && view === "reels" && trView.hasMore && !trView.loadingMore;
+  const selectWhole = view === "reels" && wantsWhole({ select: selOn, hasMore: trView.hasMore, loadingMore: trView.loadingMore, error: trView.error });
   useEffect(() => {
     if (selectWhole) queueMicrotask(readAll);
   }, [selectWhole]);
@@ -860,7 +862,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           : ""
       : view === "library"
         ? (libKind === "highlights" ? hlStories : shown.length).toLocaleString("en-US")
-        : feed.items
+        : feed.items && !(trView.pending && shown.length === 0)
           ? TR_COPY.count(shownN, url.tr.type)
           : "";
 
@@ -1332,6 +1334,13 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const tileSort = isContent ? tileSortOf(contentSortOf(url.content.kind, url.content.sort)) : view === "library" ? url.lib.sort : url.tr.sort;
   const tileClock = useMemo(() => ({ sort: tileSort, now }), [tileSort, now]);
   const cols = embed ? TR_COLS[TR_COLS_DEFAULT] : (TR_COLS[prefs.zoom] ?? TR_COLS[TR_COLS_DEFAULT]);
+  // OP6: the Trending tab reads on by scrolling only — when what it holds does not fill the scroller (a tall screen with
+  // many columns, a re-filter that left few held tiles) no scroll can come, so it reads on by itself until it does (a
+  // failed read stops it: canMore tests the error)
+  const fillOn = view === "reels" && !embed && active && canMore;
+  useEffect(() => {
+    if (fillOn && scroller.current && shortOfScreen(scroller.current)) queueMicrotask(readOn);
+  }, [fillOn, loaded, shown.length, cols]);
   const body =
     isContent && content.unavailable ? (
       <Empty text={TR_COPY.contentUnavailable} />
@@ -1357,7 +1366,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       </div>
     ) : feed.error && !feed.items ? (
       <Empty text={feed.error} onReload={feed.reload} />
-    ) : feed.items && shown.length === 0 && !canMore && !read.note ? (
+    ) : feed.items && shown.length === 0 && !canMore && !read.note && !(view === "reels" && trView.pending) ? (
       <Empty text={isContent && feed.total === 0 ? TR_COPY.contentNothing(url.content.kind) : TR_COPY.nothing} />
     ) : (
       <TrendingReels
