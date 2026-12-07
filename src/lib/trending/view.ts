@@ -1,0 +1,201 @@
+// Trending — the tab's VIEW, read on the server (OP6, 2026-12-07 — Bartolic: "Load on scroll"; brief
+// /mnt/project-files/audit-1207/op6-trending-on-scroll-brief.md). SERVER-ONLY (the read); `viewOf` is pure.
+// Until now the browser read the whole kind (pages of 50, up to 1,000) because the filters, the per-character Status,
+// the counts and the option lists were all computed there. The view computes them HERE, with the page's own pure
+// functions (components/trending/trendingModel.ts: reelRowsOf, filterRows, todoCount, countsOf, topTags, addedChoices,
+// regionsOf) — never a second copy of a rule — over the same rows the page had:
+//   1. the kind whole, every Status, in the list's order: the stored source's light index (stored.ts `index`: the
+//      reader's fields minus media and caption, today's filters and order.ts), else the source's own pages (the agency,
+//      the mock) up to today's cap;
+//   2. the account's context as the browser read it: its characters (not retired, newest first) and its done marks
+//      (source_marks, newest 5,000) — service role, scoped by the account;
+//   3. the filters as the page's URL says them (readTrUrl — the same query string the page shows).
+// The answer: `ids` = every tile the filters leave, in order (the page loads them on scroll — itemsOf, ≤ 100 a call),
+// `items` = the first page's full items as GET /api/trending answers them (copies, saved counts), `summary` = what the
+// header and the filter row show, `asOf` = the newest updated_at seen (the poll's `since`). Nothing is cached: one light
+// read of a few hundred rows is ~0.3 s and stays correct the moment a mark lands.
+
+import { createAdminClient } from "@/lib/supabase/server";
+import { isRetired } from "@/lib/charactersServer";
+import { withCopies } from "@/lib/trending/copies";
+import { withSaved } from "@/lib/saved/store";
+import { getSource, hasIndex, type TrendingFeed, type TrendingIndex } from "@/lib/trending/source";
+import {
+  DEFAULT_SORT,
+  addedChoices,
+  countsOf,
+  filterRows,
+  ourCharactersOf,
+  reelRowsOf,
+  regionsOf,
+  readTrUrl,
+  todoCount,
+  topTags,
+  type MarkLite,
+  type OurCharacter,
+  type TrFilters,
+} from "@/components/trending/trendingModel";
+import { TRENDING_MAX_LIMIT, type TrendingItem, type TrendingListSort, type TrendingSourceKind, type TrendingType } from "@/lib/trending/types";
+
+/** the ids answered at most (a kind past this says `truncated`) */
+export const VIEW_ID_CAP = 5000;
+/** a source without an index is read page by page up to this many rows — the page's cap before OP6 */
+export const VIEW_PAGES_CAP = 1000;
+/** the first page's items (the query's `limit`, ≤ TRENDING_MAX_LIMIT) */
+export const VIEW_FIRST_PAGE = 60;
+/** the marks read, newest first — the browser's own limit (useTrendingContext useDoneMarks) */
+const MARKS_LIMIT = 5000;
+
+export type TrendingViewSummary = {
+  /** the kind's rows (every Status — the Type control's count) */
+  total: number;
+  /** the tiles the filters leave (the summary line's count) */
+  shown: number;
+  /** `To do · N` — every filter but Status, to do for the chosen character */
+  todo: number;
+  /** the header: reels added in the last 7 days · recreated by us */
+  tracked: number;
+  recreated: number;
+  /** the region codes in the kind (the page adds the meta's) */
+  countries: string[];
+  /** the top 40 tags by count */
+  tags: string[];
+  /** the Added by choices, members first */
+  added: { key: string; label: string }[];
+  /** the other kind's count (null = it could not be read) */
+  other: number | null;
+};
+
+export type TrendingViewAnswer = {
+  ids: string[];
+  /** more tiles than VIEW_ID_CAP — the ids stop there */
+  truncated: boolean;
+  items: TrendingItem[];
+  summary: TrendingViewSummary;
+  /** the newest updated_at in the kind — the poll's `since` */
+  asOf: string | null;
+  source: TrendingSourceKind;
+  /** the order the source gave (the page never re-sorts it) */
+  sorted?: TrendingListSort;
+};
+
+/** The view of a kind under the filters — pure (the golden runs it against the browser's own computation). `list` =
+ *  the kind whole in its order; `now` the one clock every date test reads. */
+export function viewOf(
+  list: TrendingIndex,
+  f: TrFilters,
+  chars: readonly OurCharacter[],
+  marks: readonly MarkLite[],
+  now: number,
+): { ids: string[]; summary: Omit<TrendingViewSummary, "other"> } {
+  const rows = reelRowsOf(list.items, chars, null, marks);
+  const c = f.character ? (chars.find((x) => x.id === f.character) ?? null) : null;
+  const shown = filterRows(rows, f, c, !!list.sorted && list.sorted === (f.sort ?? DEFAULT_SORT), now);
+  return {
+    ids: shown.map((r) => r.item.id),
+    summary: {
+      total: rows.length,
+      shown: shown.length,
+      todo: todoCount(rows, f, c, now),
+      ...countsOf(rows, now),
+      countries: regionsOf(rows.map((r) => r.item.country)),
+      tags: topTags(rows),
+      added: addedChoices(rows),
+    },
+  };
+}
+
+/** the newest updated_at of the items (ISO strings compare as times only when parsed) */
+function newestUpdate(items: readonly TrendingItem[]): string | null {
+  let best: string | null = null;
+  let at = -Infinity;
+  for (const it of items) {
+    const t = Date.parse(it.updated_at);
+    if (Number.isFinite(t) && t > at) {
+      at = t;
+      best = it.updated_at;
+    }
+  }
+  return best;
+}
+
+/** the kind whole: the source's light index, else its pages (100 at a time, up to VIEW_PAGES_CAP) */
+async function indexOf(source: TrendingFeed, type: TrendingType, sort: TrendingListSort): Promise<TrendingIndex> {
+  if (hasIndex(source)) return source.index({ type, sort });
+  const items: TrendingItem[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  let sorted: TrendingListSort | null = null;
+  do {
+    const page = await source.list({ type, status: "all", sort, limit: TRENDING_MAX_LIMIT, ...(cursor ? { cursor } : {}) });
+    sorted = page.sorted ?? null;
+    for (const it of page.items) {
+      if (seen.has(it.id) || it.source === "profile") continue;
+      seen.add(it.id);
+      items.push(it);
+    }
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor && items.length < VIEW_PAGES_CAP);
+  return { items, sorted };
+}
+
+/** the account's characters as the page lists them (/api/characters: not retired, newest first) */
+async function charactersOf(accountId: string): Promise<OurCharacter[]> {
+  const { data, error } = await createAdminClient().from("characters").select("id, name, settings, agency_names").eq("user_id", accountId).order("created_at", { ascending: false });
+  if (error) throw new Error(`The characters didn't load (${error.message}).`);
+  const rows = (data ?? []) as { id: string; name: string; settings: unknown; agency_names?: unknown }[];
+  return ourCharactersOf(rows.filter((r) => !isRetired(r.settings)));
+}
+
+/** the account's done marks as the page read them (newest MARKS_LIMIT) */
+async function marksOf(accountId: string): Promise<MarkLite[]> {
+  const { data, error } = await createAdminClient()
+    .from("source_marks")
+    .select("source_key, character_id, run_id, marked_at, handle, network")
+    .eq("user_id", accountId)
+    .order("marked_at", { ascending: false })
+    .limit(MARKS_LIMIT);
+  if (error) throw new Error(`The done marks didn't load (${error.message}).`);
+  return (data ?? []) as MarkLite[];
+}
+
+/** The full items of `ids`, in that order, as GET /api/trending answers a page: the account's copies (the tiles'
+ *  Queued / Done) and how many Saved folders hold each. An id gone since the index was read is left out. */
+export async function itemsOf(accountId: string, ids: readonly string[], source: TrendingFeed = getSource(accountId)): Promise<TrendingItem[]> {
+  if (!ids.length) return [];
+  const got = await source.getMany([...ids]);
+  const items = ids.map((id) => got.get(id)).filter((it): it is TrendingItem => !!it);
+  const [copied, saved] = await Promise.all([withCopies(accountId, items), withSaved(accountId, items)]);
+  return copied.map((item, i) => (saved[i]?.saved ? { ...item, saved: saved[i].saved } : item));
+}
+
+/** GET /api/trending/view — the page's query string (trSearch) + `limit` → the view */
+export async function readView(accountId: string, sp: URLSearchParams): Promise<TrendingViewAnswer> {
+  const f = readTrUrl(sp).tr;
+  const sort = f.sort ?? DEFAULT_SORT;
+  const n = Number(sp.get("limit"));
+  const limit = Number.isInteger(n) && n >= 1 ? Math.min(n, TRENDING_MAX_LIMIT) : VIEW_FIRST_PAGE;
+  const source = getSource(accountId);
+  const other: TrendingType = f.type === "reel" ? "carousel" : "reel";
+  const [list, chars, marks, otherTotal] = await Promise.all([
+    indexOf(source, f.type, sort),
+    charactersOf(accountId),
+    marksOf(accountId),
+    source
+      .list({ type: other, status: "all", limit: 1 })
+      .then((p) => p.total)
+      .catch(() => null),
+  ]);
+  const v = viewOf(list, f, chars, marks, Date.now());
+  const ids = v.ids.slice(0, VIEW_ID_CAP);
+  const items = await itemsOf(accountId, ids.slice(0, limit), source);
+  return {
+    ids,
+    truncated: v.ids.length > ids.length,
+    items,
+    summary: { ...v.summary, other: otherTotal },
+    asOf: newestUpdate(list.items),
+    source: source.kind,
+    ...(list.sorted ? { sorted: list.sorted } : {}),
+  };
+}

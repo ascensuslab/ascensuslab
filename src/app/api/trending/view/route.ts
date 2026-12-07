@@ -1,0 +1,22 @@
+import { NextRequest, NextResponse } from "next/server";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
+import { TrendingSourceError } from "@/lib/trending/source";
+import { readView } from "@/lib/trending/view";
+
+// Trending — the tab's view, computed on the server (OP6, lib/trending/view.ts).
+//   GET  ?<the page's own query: type country status network tag… character added_by sort window>&limit
+//        → { ids, truncated, items, summary, asOf, source, sorted? } — every tile the filters leave, in order; the first
+//        `limit` (default 60, ≤ 100) as full items; the header's and the filter row's numbers and choices.
+// The next tiles: GET /api/trending/view/items?ids=… (a read, so a GET — the account's event log notes every POST).
+// Session auth; the account's rows only. The agency's failures answer as TrendingSourceError says (502 / 504).
+
+export async function GET(req: NextRequest) {
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
+  try {
+    return NextResponse.json(await readView(user.id, req.nextUrl.searchParams));
+  } catch (err) {
+    if (err instanceof TrendingSourceError) return failed(err, err.status);
+    return failed(err);
+  }
+}

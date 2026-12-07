@@ -1180,8 +1180,9 @@ const addedMatches = (it: TrendingItem, want: string): boolean => {
   return want === ADDED_PROFILES ? /^profile:/i.test(a.key) : a.key === want;
 };
 
-/** One filter test, every control but `skip` (the Status count asks for "all but Status"). */
-export function passes(r: ReelRow, f: TrFilters, c: OurCharacter | null, skip?: "status"): boolean {
+/** One filter test, every control but `skip` (the Status count asks for "all but Status"). `now` = the posted-date
+ *  window's clock (the server's view passes one clock to every test — lib/trending/view.ts). */
+export function passes(r: ReelRow, f: TrFilters, c: OurCharacter | null, skip?: "status", now: number = Date.now()): boolean {
   const it = r.item;
   return (
     it.type === f.type &&
@@ -1189,7 +1190,7 @@ export function passes(r: ReelRow, f: TrFilters, c: OurCharacter | null, skip?: 
     (!f.network || platformOf(it.network) === f.network) &&
     (!f.tags.length || it.tags.some((t) => f.tags.includes(t))) &&
     (!f.addedBy || addedMatches(it, f.addedBy)) &&
-    inWindow(r, f.win) &&
+    inWindow(r, f.win, now) &&
     (skip === "status" || f.status === "all" || statusOfRow(r, c) === f.status)
   );
 }
@@ -1266,12 +1267,12 @@ const sortedBy = (list: ReelRow[], sort: TrSort | undefined, all: readonly ReelR
 };
 
 /** what the filters leave, in the Sort's order (Trending by default — TB4) */
-export const filterRows = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null, presorted = false): ReelRow[] =>
-  sortedBy(rows.filter((r) => passes(r, f, c)), f.sort, rows, presorted);
+export const filterRows = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null, presorted = false, now: number = Date.now()): ReelRow[] =>
+  sortedBy(rows.filter((r) => passes(r, f, c, undefined, now)), f.sort, rows, presorted);
 
 /** `To do · {n}`: the rows every other filter leaves that are to do */
-export const todoCount = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): number =>
-  rows.filter((r) => passes(r, f, c, "status") && statusOfRow(r, c) === "todo").length;
+export const todoCount = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null, now: number = Date.now()): number =>
+  rows.filter((r) => passes(r, f, c, "status", now) && statusOfRow(r, c) === "todo").length;
 
 /** a library's split (To do ∣ Done ∣ All, the same rule as Trending) */
 export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter | null, presorted = false): ReelRow[] =>
