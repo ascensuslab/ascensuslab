@@ -623,3 +623,30 @@ body:has(.libp-cbov) .ui-tip{z-index:96}
 .lib-tree .ml-search.lib-tsearch{margin:0 0 6px}
 /* the phone's detail menus sit in the page (no max-height): their model rows still stop at half the screen and scroll */
 .libp-dbody.ph .lib-menu>.ml-rows{max-height:50vh}
+
+/* RD5a: the right-click menu on a picture (ui/ContextMenu.tsx; the Library's menu rows on the popup glass, fixed at the
+   pointer — the component sets left / top), its inline sections (« Remove from… », the Studio's model pick), the detail's
+   × on a Location row, the All outfits bar's Delete */
+.lib-menu.ctx-menu{position:fixed;right:auto;z-index:80;width:260px;max-height:calc(100vh - 16px);overflow:auto;outline:none}
+.ctx-head{flex:none;display:flex;align-items:center;gap:6px;padding:2px 8px 6px;margin-bottom:3px;border-bottom:1px solid var(--m-edge-2);font-size:12px;font-weight:600;color:var(--m-mute)}
+.ctx-head .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--m-ink)}
+.ctx-st{flex:none;font-size:11px;font-weight:500}
+.ctx-sep{flex:none;height:1px;margin:4px 2px;background:var(--m-edge-2)}
+.ctx-grp{display:flex;flex-direction:column;gap:1px}
+.ctx-menu .row:focus-visible{background:var(--m-glass-2);outline:none}
+.ctx-menu .row.on{background:var(--m-glass-2)}
+.ctx-menu .row[aria-disabled="true"]{opacity:.45;cursor:default}
+.ctx-menu .row[aria-disabled="true"]:hover{background:transparent}
+.ctx-menu .row.danger{color:var(--m-red)}
+.ctx-menu .row.danger:hover,.ctx-menu .row.danger:focus-visible{background:color-mix(in srgb,var(--m-red) 10%,transparent)}
+.ctx-chev{flex:none;font-size:10px;color:var(--m-mute)}
+.ctx-sec{display:flex;flex-direction:column;gap:1px;padding:2px 0 4px 8px}
+.ctx-sec .ml-rows{max-height:240px}
+.ctx-pick{display:flex;flex-direction:column;gap:1px;min-height:0}
+.ctx-pick .ml-search{margin:0 0 4px}
+.lib-btn.ctx-del,.libp-aobtn.ctx-del{color:var(--m-red)}
+.lib-btn.ctx-del.on{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-red) 55%,transparent)}
+.libp-locx{flex:none;margin-left:auto;width:20px;height:20px;padding:0;border:0;border-radius:var(--r-thumb);background:transparent;color:var(--m-mute);font-size:14px;line-height:1;cursor:pointer}
+.libp-locx:hover:not(:disabled){background:var(--m-sel);color:var(--m-red)}
+.libp-locx:disabled{opacity:.45;cursor:default}
+.libp-dbody.ph .libp-locx{width:30px;height:30px;font-size:17px}

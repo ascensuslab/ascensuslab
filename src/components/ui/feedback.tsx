@@ -5,6 +5,7 @@
 // Fire from anywhere: toast({ kind, title, detail }) — <ToastHost/> renders. `onDismiss` runs once when the toast leaves
 // (its ×, its action, or the 6 s timeout).
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export type ToastInput = {
@@ -13,6 +14,8 @@ export type ToastInput = {
   detail?: string;
   /** Optional inline action (drop 9's add-to-model Undo). Runs, then dismisses. */
   action?: { label: string; run: () => void };
+  /** RD5a: an optional link after the action (« Open Trash »); following it dismisses the toast */
+  link?: { label: string; href: string };
   /** runs once when the toast leaves (× · its action · an ok toast's 6 s) */
   onDismiss?: () => void;
   /** an ok toast's time on screen (default 6 s) */
@@ -102,6 +105,11 @@ export function ToastHost() {
             >
               {t.action.label}
             </span>
+          )}
+          {t.link && (
+            <Link className="x" href={t.link.href} style={{ textDecoration: "underline", textUnderlineOffset: 2, color: "inherit" }} onClick={() => dismiss(t.id)}>
+              {t.link.label}
+            </Link>
           )}
           <span
             className="x"

@@ -35,6 +35,8 @@ import { savedOnDate, saverName, saverRowOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { imageSize } from "@/lib/imageSize";
 import { parallel } from "@/lib/parallel";
+import type { MenuHost, MenuRequest } from "./PictureMenu";
+import { menuTargets } from "./pictureMenuModel";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
 import { HOLD_MS, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
@@ -361,6 +363,9 @@ export type LibraryBodyOptions = {
   emptyLinked?: string;
   /** RD2b (the Library page): a tile's Clean outfits badge ("Cleaning…" · "Failed · Retry") — absent = none */
   badgeOf?: (it: WardrobeItem) => ReactNode;
+  /** RD5a (the Library page): a tile's right-click → the page's picture menu (Finder's rule on this grid's selection) —
+   *  absent (or false: no menu in this folder) = the browser's own menu */
+  onPictureMenu?: (r: MenuRequest) => boolean;
 };
 
 export function useLibraryBody(o: LibraryBodyOptions) {
@@ -664,6 +669,26 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     }
   };
   const dragTiles = page && !phone;
+  /** RD5a: what the picture menu may do to this grid's selection (Move to: her folders, the set bar's menu) */
+  const menuHost: MenuHost = {
+    dropSel: (ids) => setSel((s) => (ids.some((x) => s.has(x)) ? new Set([...s].filter((x) => !ids.includes(x))) : s)),
+    clearSel: () => setSel(new Set()),
+    openMove: (ids) => {
+      setSel(new Set(ids));
+      setMenu("move");
+    },
+  };
+  /** RD5a: a tile's right-click (the page, never a phone): Finder's rule (pictureMenuModel.menuTargets) */
+  const tileMenu =
+    o.onPictureMenu && !phone
+      ? (e: { clientX: number; clientY: number }, id: string): boolean => {
+          const t = menuTargets(id, selecting ? sel : new Set());
+          if (!o.onPictureMenu?.({ x: e.clientX, y: e.clientY, ids: t.ids, host: menuHost })) return false;
+          if (t.nextSel) setSel(new Set(t.nextSel));
+          setMenu(null);
+          return true;
+        }
+      : undefined;
   /** one of her folder rows as a drop target for dragged tiles (a hover state while one is over it) */
   const dropOn = (f: LibFolder): TreeRowDrop | undefined => {
     const c = f.character ? roster.find((x) => x.id === f.character) : undefined;
@@ -939,6 +964,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
           onOpen={() => pick(it)}
           onEnter={() => enterSelect(it.id)}
           onToggle={() => toggle(it.id)}
+          onMenu={tileMenu && !editing ? (e) => tileMenu(e, it.id) : undefined}
         />
       );
     }
@@ -1392,7 +1418,7 @@ const tileIdOf = (el: Element): string | null => el.closest(".lib-tile[data-id]"
  *  hold's 450 ms is a paint, so only a press held still first drags (Saved's rule). On the desktop a hold in the mode does
  *  nothing, so a held drag of the selection keeps it whole. One element in both modes: a paint that enters the mode keeps
  *  the pointer on the pressed tile. */
-function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing, paint, badge, onDrag, onOpen, onEnter, onToggle }: {
+function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing, paint, badge, onDrag, onOpen, onEnter, onToggle, onMenu }: {
   id: string;
   slug: string;
   img: ReactNode;
@@ -1410,6 +1436,8 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
   onOpen: () => void;
   onEnter: () => void;
   onToggle: () => void;
+  /** RD5a: the right-click menu (a mouse / keyboard context menu; a touch hold keeps selecting) */
+  onMenu?: (e: { clientX: number; clientY: number }) => boolean;
 }) {
   // the hold's action (holdAction: in the mode the toggle, outside it the way in) and the value a paint from here sets
   const act = editing ? null : selecting ? onToggle : onEnter;
@@ -1426,6 +1454,8 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
   const hold = useHold(held, { paint: startPaint });
   // when a mouse press began — a dragstart before the hold's 450 ms is a paint, not a drag onto a folder
   const pressAt = useRef<number | null>(null);
+  // RD5a: the last press's pointer — a touch hold's contextmenu stays the hold's (useHold), never the picture menu
+  const lastPointer = useRef<string>("mouse");
   const drags = !!onDrag && !phone;
   const keys = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (editing) return;
@@ -1474,7 +1504,13 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
         {...hold}
         onPointerDown={(e) => {
           pressAt.current = drags && e.pointerType === "mouse" ? performance.now() : null;
+          lastPointer.current = e.pointerType;
           hold.onPointerDown(e);
+        }}
+        onContextMenu={(e) => {
+          hold.onContextMenu(e);
+          if (!onMenu || lastPointer.current === "touch") return;
+          if (onMenu(e)) e.preventDefault();
         }}
       >
         <span className="pic">

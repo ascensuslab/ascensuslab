@@ -33,6 +33,11 @@
 // RD1r (2026-12-06, Adam): the click answers at once — a sticky keyed toast ("Assigning 5 outfits to Isa and Elena…",
 //   "Undoing…") stands while the server works, the pictures concerned dimmed (busy); the answer's toast takes its place
 //   under the same key (its Undo kept for the site's Undo window, UNDO_MS), or an error toast.
+// RD5a (2026-12-07, Adam: « right-clicking an outfit does nothing … I cannot remove outfits from some models' wardrobe »):
+//   a right-click on a card (every tab; never on a phone) opens the Library's picture menu (PictureMenu.tsx — Finder's
+//   rule: a card of the selection → the whole selection; another card → that card, and it becomes the selection when one
+//   exists); the set bar (and the phone's bottom bar) carries « Remove from ▾ » (the models holding the selected pictures,
+//   multi-pick; they stay in the Library) and « Delete » (the Trash for every model; > 10 pictures → a second click).
 // Speed: the pictures and their links are the page's one Library read (useLibraryData); the raw ↔ outfit pairs are ONE
 // batch read for the account (fetchOutfitPairs — the client cache, 5 min; dropped and read again after an assign, and by
 // every wardrobe write). RD1l: no bound (the server's per-account index, wardrobeExtractedFrom.ts buildOutfitIndex); the
@@ -66,6 +71,8 @@ import { Ic, SkeletonCells, SkeletonCount, cls, errText, type LibraryData } from
 import { CleanBadge, CleanButton } from "./cleanBatch";
 import { cleanButtonOf, cleanEligibleOf } from "./cleanBatchModel";
 import type { CleanBatches } from "./CleanPanel";
+import { DeleteButton, RemoveFromButton, type MenuHost, type MenuRequest, type PictureOps } from "./PictureMenu";
+import { menuTargets, type MenuPic } from "./pictureMenuModel";
 import { LIB_COPY, herFolders, type LibCharacter } from "./libraryModel";
 
 /** a model's small round photo (her initial when she has none) — RD4: lives in ModelList.tsx, kept exported here */
@@ -91,9 +98,13 @@ export type AllOutfitsOptions = {
   onOpen: (it: WardrobeItem) => void;
   /** RD2b: the page's Clean outfits (the badges, the Raw tab's button) — absent = none */
   clean?: CleanBatches;
+  /** RD5a: the page's remove / delete operations (the bar's « Remove from ▾ » and « Delete ») — absent = none */
+  ops?: PictureOps;
+  /** RD5a: a card's right-click → the page's picture menu — absent = the browser's own menu */
+  onMenu?: (r: MenuRequest) => boolean;
 };
 
-export function useAllOutfits({ lib, phone, active, openId, onOpen, clean }: AllOutfitsOptions) {
+export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, onMenu }: AllOutfitsOptions) {
   const items = useMemo(() => lib.data?.items ?? [], [lib.data]);
   const rows = useMemo(() => lib.data?.folders ?? [], [lib.data]);
   const roster = useMemo(() => lib.roster.filter((c) => !!c.id), [lib.roster]);
@@ -454,6 +465,27 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean }: All
     </div>
   );
 
+  /** RD5a: what the picture menu may do to this view's selection */
+  const host: MenuHost = {
+    dropSel: (ids) => setSel((s) => (ids.some((x) => s.has(x)) ? new Set([...s].filter((x) => !ids.includes(x))) : s)),
+    clearSel: () => setSel(new Set()),
+    openAssign: (ids) => {
+      setSel(new Set(ids));
+      setPicks(new Map());
+      setUnfold(null);
+      setMenu(true);
+    },
+  };
+  /** RD5a: a card's right-click (Finder's rule — pictureMenuModel.menuTargets); the browser's menu suppressed on cards only */
+  const cardMenu = onMenu && !phone
+    ? (e: { preventDefault: () => void; clientX: number; clientY: number }, id: string) => {
+        const t = menuTargets(id, sel);
+        if (!onMenu({ x: e.clientX, y: e.clientY, ids: t.ids, host })) return;
+        e.preventDefault();
+        if (t.nextSel) setSel(new Set(t.nextSel));
+        setMenu(false);
+      }
+    : undefined;
   const nameOf = (id: string) => roster.find((c) => c.id === id);
   const cards = shown.map(({ item: it, models }) => {
     const slug = librarySlug(it);
@@ -475,6 +507,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean }: All
             if (selecting || (e.target as Element).closest?.("[data-pickbox]")) toggle(it.id);
             else onOpen(it);
           }}
+          onContextMenu={cardMenu ? (e) => cardMenu(e, it.id) : undefined}
           onKeyDown={(e) => {
             if (e.key === " ") {
               e.preventDefault();
@@ -669,7 +702,24 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean }: All
       <CleanButton n={cleanBtn.n} off={cleanBtn.off || busy} tip={cleanBtn.tip} look={look} onClick={() => clean.open({ ids: cleanable.ids, her: null, onLaunched: () => setSel(new Set()) })} />
     ) : null;
 
-  /** the desktop set bar (the header's second row, right): n selected · Clear · Assign to ▾ · Clean outfits (N) */
+  /** RD5a: « Remove from ▾ » and « Delete » for the selection (the page's operations) */
+  const selPics: MenuPic[] = selEntries.map((e) => ({ id: e.item.id, status: e.status, holders: e.item.characters ?? [] }));
+  const opsButtons = (look: "bar" | "phone") =>
+    ops ? (
+      <>
+        <RemoveFromButton
+          pics={selPics}
+          roster={roster}
+          busy={busy || ops.busy}
+          phone={look === "phone"}
+          onGo={(models) => void ops.removeFrom(selPics, models, "outfit", host.dropSel)}
+        />
+        <DeleteButton n={selPics.length} busy={busy || ops.busy} phone={look === "phone"} onRun={() => void ops.trash(selPics.map((p) => p.id), host.dropSel)} />
+      </>
+    ) : null;
+
+  /** the desktop set bar (the header's second row, right): n selected · Clear · Assign to ▾ · Clean outfits (N) · RD5a:
+   *  Remove from ▾ · Delete */
   const setBar: ReactNode = selecting ? (
     <span className="libp-aoset">
       <span className="c tnum">{LIB_COPY.selected(sel.size)}</span>
@@ -678,6 +728,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean }: All
       </button>
       {assignButton}
       {cleanButton("bar")}
+      {opsButtons("bar")}
     </span>
   ) : null;
   /** the phone's bottom bar while pictures are selected */
@@ -687,6 +738,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean }: All
         <span className="libp-aon tnum">{LIB_COPY.selected(sel.size)}</span>
         {assignButton}
         {cleanButton("phone")}
+        {opsButtons("phone")}
       </PhoneSelBarFrame>
     </div>
   ) : null;

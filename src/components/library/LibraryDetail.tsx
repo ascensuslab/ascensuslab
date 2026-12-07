@@ -38,6 +38,7 @@ import { ModelPhoto, ModelSearchField, NoModelMatch } from "./ModelList";
 import { LOCATION_ROWS, MODEL_LIST_WORDS, filterModels, locationRows, showModelSearch, sortModels } from "./modelListModel";
 import type { OutfitStatus } from "@/lib/wardrobeAllOutfits";
 import { CleanGlyph, CleanSpin } from "./cleanBatch";
+import { PICTURE_MENU_WORDS } from "./pictureMenuModel";
 import { CLEAN_WORDS, isCleaning, type CleanItem } from "./cleanBatchModel";
 
 /** RD1q: the detail opened from Library › All outfits — the picture's status there and the models that hold it */
@@ -96,6 +97,12 @@ export type LibraryDetailOptions = {
     open: (it: WardrobeItem, her: LibCharacter | null) => void;
     retry: (id: string) => void;
   };
+  /** RD5a (the Library page): outside a model's folder, a × on each Location row (this picture out of that model — trashed
+   *  link, Undo) and « Move to Trash (all models) » without a confirm (Undo in its toast). Absent = as before. */
+  ops?: {
+    removeFromOne: (it: WardrobeItem, c: LibCharacter) => void;
+    trashOne: (it: WardrobeItem) => void;
+  };
 };
 
 /** RD1m: the layers over the Library page that own an Esc before the detail (the Lightbox, the Library window) */
@@ -115,7 +122,7 @@ export function layerAboveDetail(doc: Pick<Document, "querySelector" | "querySel
   return false;
 }
 
-export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, extracted, studio, clean: cleanOps }: LibraryDetailOptions) {
+export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, extracted, studio, clean: cleanOps, ops }: LibraryDetailOptions) {
   // ── a picture's detail ──
   const [openId, setOpenId] = useState<string | null>(firstOpen ?? null);
   const [menu, setMenu] = useState<DetailMenu>(firstMenu ?? null);
@@ -165,6 +172,12 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     setOpenId(it.id);
     setMenu(null);
     setRename(null);
+  };
+  /** RD5a: the right-click menu's Rename — the detail opens on it with its name field ready */
+  const rename = (it: WardrobeItem) => {
+    setOpenId(it.id);
+    setMenu(null);
+    setRename(librarySlug(it));
   };
   /** RD1d: open this picture's detail by its id (the page's `&open=`; it shows once the view holds it) */
   const openById = (id: string) => {
@@ -564,6 +577,20 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
                 </Fragment>
               );
             })}
+            {/* RD5a: outside her folder, a × takes the picture out of this model (the link to the Trash, Undo) */}
+            {who && ops && !charFolder && (
+              <button
+                type="button"
+                className="libp-locx"
+                disabled={busy}
+                aria-label={PICTURE_MENU_WORDS.locRemove(who.name)}
+                data-loc-remove={who.id}
+                {...tipAttrs({ name: PICTURE_MENU_WORDS.locRemove(who.name), say: PICTURE_MENU_WORDS.locRemoveTip(who.name) })}
+                onClick={() => ops.removeFromOne(it, who)}
+              >
+                ×
+              </button>
+            )}
           </div>
           ))}
           {(loc.hidden > 0 || (locAll === it.id && locAllPaths.length > LOCATION_ROWS)) && (
@@ -870,7 +897,8 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
                 data-remove="all-models"
                 title={AO_DETAIL_WORDS.trashAllTip}
                 {...tipAttrs({ name: AO_DETAIL_WORDS.trashAll, say: AO_DETAIL_WORDS.trashAllTip })}
-                onClick={() => void removeOne(it)}
+                // RD5a: no confirm on the page (Undo in its toast, Media › Trash restores it)
+                onClick={() => (ops ? ops.trashOne(it) : void removeOne(it))}
               >
                 {AO_DETAIL_WORDS.trashAll}
               </button>
@@ -894,7 +922,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     );
   };
 
-  return { openId, close: closeDetail, open, openById, onEscape, render };
+  return { openId, close: closeDetail, open, openById, rename, onEscape, render };
 }
 
 export type LibraryDetail = ReturnType<typeof useLibraryDetail>;

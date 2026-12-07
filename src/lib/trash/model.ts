@@ -109,6 +109,15 @@ export function entryRef(e: Pick<TrashEntry, "id">): string {
 /** the full id behind the reference */
 export const entryFullId = (e: Pick<TrashEntry, "id">): string => generationOfEntry(e.id) ?? e.id;
 
+/** RD5a: an unlink's Trash label — one picture: « <its name> · removed from <model> » (the name without its extension;
+ *  none → « 1 picture »); several: « 3 pictures removed from <model> » */
+export function linksTrashLabel(n: number, pictureName: string | null | undefined, model: string | null | undefined): string {
+  const who = model?.trim() || "a character";
+  if (n !== 1) return `${n} pictures removed from ${who}`;
+  const pic = (pictureName ?? "").trim().replace(/\.(jpe?g|png|webp|avif|heic|gif)$/i, "");
+  return pic ? `${pic} · removed from ${who}` : `1 picture removed from ${who}`;
+}
+
 /** a row's words under its picture */
 export function entryCaption(e: TrashEntry): string {
   if (e.kind === "saved_items") return e.label || TRASH_PAGE_COPY.saves(e.count);

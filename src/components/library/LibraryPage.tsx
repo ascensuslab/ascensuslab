@@ -46,6 +46,8 @@ import { CleanBadge, CleanButton, CleanProgress } from "./cleanBatch";
 import { cleanButtonOf, cleanEligibleOf } from "./cleanBatchModel";
 import ExtractedOutfits from "./ExtractedOutfits";
 import { useAllOutfits } from "./AllOutfits";
+import { usePictureMenu, usePictureOps } from "./PictureMenu";
+import type { MenuPlace, PictureStatus } from "./pictureMenuModel";
 import { isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
 import { preloadDisplay } from "@/lib/thumb";
 import { libraryLabel } from "./useLibraryPicks";
@@ -211,6 +213,14 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   };
   // ── RD2b: Clean outfits — the page's one poll of the server's batches, the panel ──
   const cleaning = useCleanBatches(lib);
+  // ── RD5a: the remove / delete operations (the right-click menu, All outfits' bar, the detail's × and Trash) ──
+  const pictureOps = usePictureOps({
+    lib,
+    // pictures moved to the Trash: their detail closes
+    onGone: (ids) => {
+      if (shownId.current && ids.includes(shownId.current)) detail.close();
+    },
+  });
   // ── a picture's detail (LibraryDetail.tsx — the Character page's Library section draws the same) ──
   const detail = useLibraryDetail({
     lib,
@@ -221,6 +231,10 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     extracted: { onSee: (it) => void seeExtracted(it), busy: looking },
     studio: { extract: (it, her) => void toStudio(it, her, true), use: (it, her) => void toStudio(it, her, false), seeRaw, template: tplName, busy: going },
     clean: { stateOf: cleaning.stateOf, open: (it, her) => cleaning.open({ ids: [it.id], her }), retry: cleaning.retry },
+    ops: {
+      removeFromOne: (it, c) => void pictureOps.removeFrom([{ id: it.id, status: null, holders: it.characters ?? [] }], [c], "picture"),
+      trashOne: (it) => void pictureOps.trash([it.id]),
+    },
   });
   useEffect(() => {
     shownId.current = detail.openId;
@@ -259,12 +273,14 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     start,
     // RD2b: "Cleaning…" / "Failed · Retry" on a tile
     badgeOf: (it) => <CleanBadge st={cleaning.stateOf(it.id)} onRetry={() => cleaning.retry(it.id)} />,
+    // RD5a: a tile's right-click → the picture menu (below)
+    onPictureMenu: (r) => pictureMenu.open(r),
   });
   const { data, items, folder, selecting, browse } = body;
   const { searchField, grid, fileInput, treeNav, folderButtons, subButtons, subLine, phoneNewField } = body.parts;
   // RD1k: Library › All outfits (AllOutfits.tsx) — its own grid, tabs, filters, selection and Assign to
   const allView = isAllOutfitsFolder(folder);
-  const ao = useAllOutfits({ lib, phone, active: allView, openId: detail.openId, onOpen: detail.open, clean: cleaning });
+  const ao = useAllOutfits({ lib, phone, active: allView, openId: detail.openId, onOpen: detail.open, clean: cleaning, ops: pictureOps, onMenu: (r) => pictureMenu.open(r) });
   // RD2b: « Clean outfits (N) » in her Raw or a raw folder of hers (never Done, never Clean): the selected photos still to do
   const herOpen = openCharacterOf(folder, lib.roster);
   const byId = useMemo(() => new Map(items.map((x) => [x.id, x])), [items]);
@@ -284,6 +300,43 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     herOpen && herCleanable && herBtn?.show ? (
       <CleanButton n={herBtn.n} off={herBtn.off || body.busy} tip={herBtn.tip} look={look} onClick={() => cleaning.open({ ids: herCleanable.ids, her: herOpen.c, onLaunched: body.endSelect })} />
     ) : null;
+  // ── RD5a: the right-click menu on a picture — All outfits (its tab's status) or one of a model's folders ──
+  const aoStatusById = useMemo(() => new Map(ao.entries.map((e) => [e.item.id, e.status])), [ao.entries]);
+  const menuPlace: MenuPlace | null = allView ? { kind: "all" } : herOpen ? { kind: "folder", her: herOpen.c, rawTodo: isRawTodoPath(herOpen.at) } : null;
+  const menuStatusOf = (it: WardrobeItem): PictureStatus | null => {
+    if (allView) return aoStatusById.get(it.id) ?? null;
+    if (!herOpen) return null;
+    const d = doneActionOf(it, herOpen.c);
+    if (d) return d.done ? "raw" : "done";
+    return isCleanPhoto(it, herOpen.c) ? "clean" : null;
+  };
+  const pictureMenu = usePictureMenu({
+    lib,
+    ops: pictureOps,
+    place: menuPlace,
+    statusOf: menuStatusOf,
+    cleanOf: (ids) => {
+      // the Clean outfits button's own rule (All outfits: its Raw photos; her Raw: the photos still to do)
+      if (!allView && !(herOpen && isRawTodoPath(herOpen.at))) return null;
+      const e = cleanEligibleOf(
+        ids,
+        (id) => {
+          const x = byId.get(id);
+          return !!x && menuStatusOf(x) === "raw";
+        },
+        (id) => cleaning.stateOf(id)?.state,
+      );
+      return { facts: cleanButtonOf(e), ids: e.ids };
+    },
+    onClean: (ids, host) => cleaning.open({ ids: [...ids], her: allView ? null : (herOpen?.c ?? null), onLaunched: host.clearSel }),
+    detail: { open: detail.open, rename: detail.rename },
+    studio: { use: (it, her) => void toStudio(it, her, false), extract: (it, her) => void toStudio(it, her, true) },
+    // the detail opens on it first (the Lightbox opens over the picture the panel shows)
+    seeExtracted: (it) => {
+      detail.open(it);
+      window.setTimeout(() => void seeExtracted(it), 0);
+    },
+  });
   const progressText = cleaning.progress?.text ?? null;
   useHideTabBar(phone && (selecting || (allView && ao.selecting)));
 
@@ -448,6 +501,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
         {dropOverlay}
         {extractedBox}
         {cleaning.panel}
+        {pictureMenu.node}
       </div>
     );
   }
@@ -495,6 +549,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
       {dropOverlay}
       {extractedBox}
       {cleaning.panel}
+      {pictureMenu.node}
       {/* RD1: the detail's Mark as done / Move back to Raw (RD1d: See extracted outfit, the Lightbox's Open in Library) explain
           themselves on hover (ui/HoverTips) */}
       <HoverTips />

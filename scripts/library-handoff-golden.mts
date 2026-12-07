@@ -177,7 +177,8 @@ check("B every Lightbox the Library opens carries data-lightbox (desktop, phone,
     /aoStatus === "done" && aoSeeing &&/.test(det),
     /aoStatus === "done" && aoStudioButton\(false, HANDOFF_WORDS\.extractAgain,/.test(det),
     /className="lib-menu hl-pop libp-amenu libp-dmenu" role="menu" aria-label=\{AO_DETAIL_WORDS\.pickModel\}/.test(det),
-    /\) : ao \? \([\s\S]{0,400}data-remove="all-models"[\s\S]{0,300}onClick=\{\(\) => void removeOne\(it\)\}/.test(det),
+    // RD5a REPIN: on the page the trash goes through the page's ops (no confirm, Undo in the toast); elsewhere removeOne
+    /\) : ao \? \([\s\S]{0,400}data-remove="all-models"[\s\S]{0,400}onClick=\{\(\) => \(ops \? ops\.trashOne\(it\) : void removeOne\(it\)\)\}/.test(det),
     /detail\.render\(body, it, foundOf\(it\), rawsOf\(it\), aoContext\)/.test(pg),
   ], [true, true, true, true, true, true, true]);
   const { AO_DETAIL_WORDS } = await import("@/components/library/LibraryDetail");

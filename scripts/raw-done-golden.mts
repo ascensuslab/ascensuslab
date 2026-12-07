@@ -877,7 +877,7 @@ section("K RD1k: Library › All outfits — the status rule, the batch pairs, A
     tipped > 0 && tips === tipped,
     /<select\b|\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(ao)),
     /from-outputs|saveOutputsToLibrary|copy\(/.test(strip(ao)),
-    /useAllOutfits\(\{ lib, phone, active: allView, openId: detail\.openId, onOpen: detail\.open(?:, clean: cleaning)? \}\)/.test(pg), // RD2b: + the page's Clean outfits
+    /useAllOutfits\(\{ lib, phone, active: allView, openId: detail\.openId, onOpen: detail\.open(?:, clean: cleaning)?(?:, ops: pictureOps, onMenu: \(r\) => pictureMenu\.open\(r\))? \}\)/.test(pg), // RD2b: + the page's Clean outfits; RD5a REPIN: + the picture menu's ops and opener
     /searchParams\.get\("pairs"\) === "1"/.test(xr) && /readOutfitIndex\(admin, user\.id, user\.ownerIds\)/.test(xr) && !/\.limit\(/.test(xr),
   ], [true, true, true, true, false, false, true, true]);
   check("K the URL: /library?folder=all-outfits opens the view; its crumb", [M.readLibraryUrl(new URLSearchParams("folder=all-outfits")).folder, M.pagePathLabels("all-outfits")], ["all-outfits", ["All outfits"]]);
@@ -1548,7 +1548,7 @@ section("P RD2b: Clean outfits — the selection, the button, the progress line,
   const sel = src("src/components/library/LibrarySelect.tsx");
   const body = src("src/components/library/LibraryBody.tsx");
   check("P 9 the wiring: one shared poll (the page), All outfits' Raw tab + her Raw (never Done / Clean) on both bars, the badges, the detail's Clean outfit, the panel (no native dialog / select, every button tipped, Esc yields), the poll stops when nothing runs", [
-    (pg.match(/useCleanBatches\(lib\)/g) ?? []).length === 1 && !/useCleanBatches\(/.test(ao) && /clean: cleaning \}\)/.test(pg),
+    (pg.match(/useCleanBatches\(lib\)/g) ?? []).length === 1 && !/useCleanBatches\(/.test(ao) && /clean: cleaning(?:, ops: pictureOps, onMenu: \(r\) => pictureMenu\.open\(r\))? \}\)/.test(pg), // RD5a REPIN: + ops, onMenu
     /clean && tab === "raw" \? cleanEligibleOf\(/.test(ao) && /cleanButton\("bar"\)/.test(ao) && /cleanButton\("phone"\)/.test(ao) && /<CleanBadge st=\{clean\.stateOf\(it\.id\)\}/.test(ao),
     /herOpen && isRawTodoPath\(herOpen\.at\)/.test(pg) && /doneActionOf\(x, herOpen\.c\)\?\.done === true/.test(pg) && /<LibSetBar body=\{body\} extra=\{herClean\("bar"\)\} \/>/.test(pg) && /extra=\{herClean\("icon"\)\}/.test(pg) && /\{extra\}/.test(sel),
     /badgeOf: \(it\) => <CleanBadge/.test(pg) && /badge=\{o\.badgeOf\?\.\(it\)\}/.test(body),
