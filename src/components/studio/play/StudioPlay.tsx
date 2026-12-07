@@ -937,18 +937,26 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   useLayoutEffect(() => {
     genRef.current = generate;
   });
+  // OP3 (the audit's ask, 2026-12-07): the prompt box keeps its last keys for a 150 ms pause; EVERY Generate goes through
+  // `press`, which hands them over first (flushSync — the layout effect above then holds the press that sees them), so a
+  // paid run never depends on the box losing focus
+  const promptFlush = useRef<(() => void) | null>(null);
+  const press = useCallback(() => {
+    promptFlush.current?.();
+    void genRef.current();
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // GN1: a held ⌘↵ is one press (no auto-repeat runs)
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
         if (e.repeat) return e.preventDefault();
         e.preventDefault();
-        void genRef.current();
+        press();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [press]);
 
   // ── the try on show ──
   // UA2 (2026-12-03, the owner: "when we're clicking on outputs … everything is automatically giving us the inputs that
@@ -1513,11 +1521,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           {toolOn ? (
             <ToolFoot t={tools} onAdd={side.showLast} />
           ) : carouselOn ? (
-            <CarouselFoot c={carousel} onGenerate={() => void generate()} />
+            <CarouselFoot c={carousel} onGenerate={press} />
           ) : krea2On ? (
-            <Krea2Foot k={krea2} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={() => void generate()} />
+            <Krea2Foot k={krea2} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={press} />
           ) : describeOn ? (
-            <DescribeFoot d={describe} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={() => void generate()} />
+            <DescribeFoot d={describe} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={press} />
           ) : videoSwapOn ? (
             <SwapVideoFoot
               match={vswap.settings.match}
@@ -1534,7 +1542,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               runs={vswap.runs}
               note={vswap.expNote}
               blocked={vswap.blocked}
-              onGenerate={() => void generate()}
+              onGenerate={press}
             />
           ) : swapOn ? (
             <SwapFoot
@@ -1546,7 +1554,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               price={swap.price}
               runs={swap.tries}
               blocked={swap.blocked}
-              onGenerate={() => void generate()}
+              onGenerate={press}
             />
           ) : (
           /* SL1 · pinned: the prompt (its template menu), the settings folded, the tries and Generate */
@@ -1579,6 +1587,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               onAddPicture={side.showLast}
               marked={tools.marked}
               onUndo={tools.undoPrompt}
+              flushRef={promptFlush}
             />
             {panel && (panel.settings.length || panel.seed) ? (
               <div className="pg-settings cp-sets" aria-label="Settings">
@@ -1601,7 +1610,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 <Seg label="Tries per press" value={String(draft.tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => setDraft((d) => ({ ...d, tries: Number(x) }))} />
               </span>
               <span className="sp" />
-              <button type="button" className="bp-gen" onClick={() => void generate()} disabled={!model} title={herText ? herText.tip : perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key"}>
+              <button type="button" className="bp-gen" onClick={press} disabled={!model} title={herText ? herText.tip : perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key"}>
                 {Icon.spark(14)}
                 Generate
                 {total !== null ? <span className="pr">{upTo}{money(total)}</span> : null}

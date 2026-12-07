@@ -13,11 +13,25 @@ export const FOCUS_GAP_MS = 60_000;
 const subscribers = new Set<() => void>();
 let last = Date.now();
 let wired = false;
+let later: ReturnType<typeof setTimeout> | null = null;
 
 function onReturn() {
   if (document.visibilityState !== "visible") return;
   const now = Date.now();
-  if (now - last < FOCUS_GAP_MS) return;
+  if (now - last < FOCUS_GAP_MS) {
+    // a return inside the gap is not dropped: it runs once at the gap's end if the tab is still shown
+    if (!later) {
+      later = setTimeout(() => {
+        later = null;
+        onReturn();
+      }, FOCUS_GAP_MS - (now - last));
+    }
+    return;
+  }
+  if (later) {
+    clearTimeout(later);
+    later = null;
+  }
   last = now;
   for (const s of subscribers) s();
 }

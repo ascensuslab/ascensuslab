@@ -1573,5 +1573,25 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   ], [true, false, true, true]);
 }
 
+// ── OP3 (the audit's asks): every Studio Generate hands the prompt box's held keys over first (never on blur alone — a
+// paid run); a return to Trending inside the focus gap runs at the gap's end, not never ──
+{
+  const sp = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  const tp = readFileSync("src/components/studio/play/composer/TagPrompt.tsx", "utf8");
+  const fr = readFileSync("src/components/trending/useFocusRefresh.ts", "utf8");
+  check("OP3 Generate: one press = flush the prompt, then generate; every button, foot and ⌘↵ goes through it", [
+    /const press = useCallback\(\(\) => \{\s*promptFlush\.current\?\.\(\);\s*void genRef\.current\(\);\s*\}, \[\]\);/.test(sp),
+    /onGenerate=\{\(\) => void generate\(\)\}/.test(sp),
+    /className="bp-gen" onClick=\{press\}/.test(sp),
+    /if \(e\.repeat\) return e\.preventDefault\(\);\s*e\.preventDefault\(\);\s*press\(\);/.test(sp),
+    /flushRef=\{promptFlush\}/.test(sp),
+    /flushRef\.current = flush;/.test(tp) && /flushRef\.current = null;/.test(tp),
+  ], [true, false, true, true, true, true]);
+  check("OP3 focus gap: a skipped return sets one timer for the gap's end", [
+    /if \(now - last < FOCUS_GAP_MS\) \{\s*[\s\S]{0,200}if \(!later\) \{\s*later = setTimeout\(/.test(fr),
+    /FOCUS_GAP_MS - \(now - last\)/.test(fr),
+  ], [true, true]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

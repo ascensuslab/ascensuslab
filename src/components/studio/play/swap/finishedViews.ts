@@ -13,7 +13,7 @@ const final = (v: RunView) => v.status === "done" || v.status === "failed" || v.
 const finished = new Map<string, RunView>();
 export const keepFinished = (views: Record<string, RunView>) => {
   for (const [id, v] of Object.entries(views)) if (final(v)) finished.set(id, v);
-  if (finished.size > 2000) finished.delete(finished.keys().next().value!);
+  while (finished.size > 2000) finished.delete(finished.keys().next().value!);
 };
 export const finishedOf = (ids: readonly string[]): Record<string, RunView> => {
   const out: Record<string, RunView> = {};

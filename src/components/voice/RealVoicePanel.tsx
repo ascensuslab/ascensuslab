@@ -9,7 +9,7 @@
 //   - Generate (the black main action; ElevenLabs is paid by the agency, so no price on it) → POST /api/voice/say → the
 //     new line in front of her lines; the route's `error` text under the foot, its `warning` too
 //   - her lines (GET /api/voice/history?characterId=), newest first: VoiceLineRow each
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import Button from "@/components/ui/Button";
 import type { AgencyVoice } from "@/lib/trending/agencyVoices";
