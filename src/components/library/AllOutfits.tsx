@@ -52,6 +52,8 @@ import { PhoneSelBarFrame } from "@/components/trending/TrendingSelect";
 import { NewCharacterDialog } from "@/components/characters/Characters";
 import { invalidate } from "@/lib/clientCache";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { savedOnDate, saverName, saverRowOf } from "@/lib/team";
+import { useTeam } from "@/lib/useTeam";
 import { ModelPhoto, ModelSearchField, ModelStack, NoModelMatch, escClearsField, useMenuModels } from "./ModelList";
 import { MODEL_LIST_WORDS, chipsOverflow } from "./modelListModel";
 import { OUTFIT_PAIRS_KEY, assignOutfits, fetchOutfitPairs, folderLeaf, librarySlug, undoAssignedOutfits, type AssignedChange, type WardrobeItem } from "@/lib/wardrobe";
@@ -109,6 +111,10 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
   const items = useMemo(() => lib.data?.items ?? [], [lib.data]);
   const rows = useMemo(() => lib.data?.folders ?? [], [lib.data]);
   const roster = useMemo(() => lib.roster.filter((c) => !!c.id), [lib.roster]);
+  // AB1 (2026-12-07, Adam: « la librairie ne doit pas y échapper »): who added each picture — LibraryBody's tag on the
+  // card, team mode only (the seed's live people; a name not among them, or no uploaded_by → none)
+  const team = useTeam();
+  const people = useMemo(() => Object.fromEntries(team.people.map((p) => [p.id, p.name])), [team.people]);
   const [pairs, setPairs] = useState<{ v: OutfitPair[]; unlinked: ReadonlySet<string>; failed: boolean } | null>(null);
   const [pairsTick, setPairsTick] = useState(0);
   const [tab, setTab] = useState<OutfitStatus>("clean");
@@ -496,6 +502,8 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
     const cur = openId === it.id;
     const wip = working.has(it.id);
     const who = models.map(nameOf).filter((c): c is LibCharacter => !!c);
+    const by = saverName(team.mode, it.uploaded_by, people);
+    const on_ = savedOnDate(it.created_at);
     return (
       <div key={it.id} className="lib-cell">
         <div
@@ -525,6 +533,12 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
           <span className="pic">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={thumbUrl(it.url, 200)} alt={slug} loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
+            {by && (
+              <span className="by" title={`${LIB_COPY.addedBy}: ${saverRowOf(by, it.created_at)}`}>
+                <span className="nm">{by}</span>
+                {on_ && <span className="dt">· {on_}</span>}
+              </span>
+            )}
             {selecting ? (
               <span className="box" data-pickbox="">
                 {on && Ic.tick(phone ? 13 : 12)}
