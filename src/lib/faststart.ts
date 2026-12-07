@@ -14,6 +14,8 @@ import { thumbUrl } from "@/lib/thumb";
 
 const FASTSTART_MAX_BYTES = 60 * 1024 * 1024;
 const FASTSTART_TIMEOUT_MS = 15_000;
+/** what a put of the remuxed file is left at least, for the remux to be tried (mirrorVideoToR2) */
+const REMUX_PUT_MARGIN_MS = 5_000;
 const WARM_ACCEPT = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8";
 
 /** Walk top-level ISO BMFF MP4 boxes: returns true when `moov` appears before `mdat` (already faststart). Pure. */
@@ -161,9 +163,12 @@ export async function mirrorVideoToR2(url: string, target: VideoMirrorTarget, op
         try {
           const raw = Buffer.from(await res.arrayBuffer());
           clearTimeout(bufTimer);
-          const { buffer } = key.endsWith(".mp4") ? await ensureFaststartBuffer(raw) : { buffer: raw };
+          // the remux has its own limit (FASTSTART_TIMEOUT_MS) outside this clock: it runs only when that limit and a
+          // put still fit in what is left — else the provider's bytes are stored as they are
+          const remux = key.endsWith(".mp4") && endsAt - Date.now() > FASTSTART_TIMEOUT_MS + REMUX_PUT_MARGIN_MS;
+          const { buffer } = remux ? await ensureFaststartBuffer(raw) : { buffer: raw };
           if (total.signal.aborted) throw total.signal.reason;
-          const put = await putBytesToR2(key, buffer, contentType);
+          const put = await putBytesToR2(key, buffer, contentType, total.signal);
           return { url: put.url, key, contentType, bytes: put.bytes, via: "buffered" };
         } catch (e) {
           firstError = e;

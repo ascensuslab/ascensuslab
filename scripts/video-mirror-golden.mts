@@ -13,6 +13,8 @@
 //   B  the provider stalls on EVERY request: the copy stops at the call's budget (mirrorBudgetMs) and throws into the
 //      settle's catch — the row stays in flight (nothing stored); a row past 2 h fails with the words; the streamed
 //      copy's own stall (no Content-Length) is cut by the budget too
+//   W  the worker's poll (tick.ts serviceRun) gives a copy its own time (pollMirrorBudget: ≥ 25 s, ≤ 105 s): a slow
+//      download that the smallest default cuts is saved with the poll's budget (scaled: 1 s default vs 4 s)
 //   npx tsx scripts/video-mirror-golden.mts     exit 0 = all passed; otherwise the failures, exit 1
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -100,6 +102,17 @@ const server = createServer((req, res) => {
       res.writeHead(200, mode === "stallall" ? { "content-type": "video/mp4", "content-length": LATE.length } : { "content-type": "video/mp4" });
       res.write(LATE.subarray(0, 1000)); // …and never the rest, on every request
       open.push(res);
+      return;
+    }
+    if (mode === "slow") {
+      // the whole file in 8 pieces, 200 ms apart (≈ 1.6 s)
+      res.writeHead(200, { "content-type": "video/mp4", "content-length": LATE.length });
+      const step = Math.ceil(LATE.length / 8);
+      let i = 0;
+      const t = setInterval(() => {
+        res.write(LATE.subarray(i * step, (i + 1) * step));
+        if (++i >= 8) { clearInterval(t); res.end(); }
+      }, 200);
       return;
     }
     if (mode === "stall" && n === 1) {
@@ -212,6 +225,20 @@ for (const mode of ["e404", "e500"]) {
   check("B … a row past 2 h: failed with the words (the settle's catch ran)", old.out === "failed" && /finished at Atlas but could not be saved/.test(err) && old.ms < 3000, { out: old.out, err, ms: old.ms });
   const nl = await settleWan("stallnolen", "b3", { budgetMs: 900 });
   check("B a streamed copy (no Content-Length) that stalls: cut by the budget, in flight, nothing stored", nl.out === "inflight" && nl.ms < 3000 && !bucket.has(nl.key), { out: nl.out, ms: nl.ms });
+}
+
+// W
+{
+  const { pollMirrorBudget } = await import("@/lib/workflows/tick");
+  check("W pollMirrorBudget: the poll's time, ≥ 25 s, ≤ 105 s", [pollMirrorBudget(90_000), pollMirrorBudget(5_000), pollMirrorBudget(200_000)].join() === "90000,25000,105000");
+  const tick = readFileSync("src/lib/workflows/tick.ts", "utf8");
+  check("W serviceRun passes it to the Atlas settle", /d\.settleWan\(admin, own, \{ source: "reconcile", mirrorBudgetMs: pollMirrorBudget\(deadline - d\.now\(\)\) \}\)/.test(tick));
+  const keep = faststart.videoMirrorLimits.budgetMs;
+  faststart.videoMirrorLimits.budgetMs = 1000; // the smallest default, scaled
+  const cut = await settleWan("slow", "w1");
+  faststart.videoMirrorLimits.budgetMs = keep;
+  const saved = await settleWan("slow", "w2", { budgetMs: 4000 }); // the poll's own budget, scaled
+  check("W a slow download: the smallest default cuts it (in flight) — the poll's budget saves it, the provider's bytes", cut.out === "inflight" && saved.out === "completed" && bucket.get(saved.key)?.body.equals(LATE) === true, { cut: cut.out, saved: saved.out, ms: saved.ms });
 }
 
 for (const r of open) r.destroy();

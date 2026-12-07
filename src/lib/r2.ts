@@ -91,8 +91,9 @@ export async function streamUrlToR2(
 }
 
 /** Put bytes this server already holds under `key` (a model run's `data:` input — docs/MODELS.md), immutable
- *  like every server writer. → the public URL and the byte count. Throws when the storage refuses. */
-export async function putBytesToR2(key: string, bytes: Buffer, contentType: string): Promise<{ url: string; bytes: number }> {
+ *  like every server writer. → the public URL and the byte count. Throws when the storage refuses, or when `signal`
+ *  aborts first. */
+export async function putBytesToR2(key: string, bytes: Buffer, contentType: string, signal?: AbortSignal): Promise<{ url: string; bytes: number }> {
   const type = storableTypeOrThrow(contentType, key);
   await r2Client().send(
     new PutObjectCommand({
@@ -102,6 +103,7 @@ export async function putBytesToR2(key: string, bytes: Buffer, contentType: stri
       ContentType: type,
       CacheControl: IMMUTABLE_CACHE,
     }),
+    signal ? { abortSignal: signal } : undefined,
   );
   return { url: `${R2_PUBLIC()}/${key}`, bytes: bytes.length };
 }
