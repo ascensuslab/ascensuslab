@@ -96,7 +96,7 @@ import { WORKER_NOT_READY, runMachine, wakeTaken, workerReady } from "@/lib/work
 import type * as OpenRuns from "@/lib/workflows/openRuns";
 import { OPEN_IDS_MAX } from "@/components/feed/queuedRuns";
 import { PROVIDERS, gpuWorkersOfRun, noKeysText, providerOf, providersOf, providersOfRun, type ProviderId } from "@/lib/providers";
-import { DEFAULT_RUNPOD_WORKER } from "@/lib/workflows/runpodWorkerList";
+import { GPU_DEFAULT_WORKER } from "@/lib/workflows/runpodWorkerList";
 import { actorOf, type TeamRole } from "@/lib/team";
 import type { CapRefusal } from "@/lib/memberCap";
 import { MAX_ORIGINALS, agencyFilesOf, originalsOf } from "@/lib/originals";
@@ -947,7 +947,7 @@ async function startRun(
   // ST-5 (OP5a): a RunPod key needs an endpoint for EACH worker the run's gpu steps use (getRunpodAuth's test), so a key
   // set up for one worker never lets a run pay its LLM steps and then answer 428 at the swap
   const missing = await d.missingKeys(admin, user.id, providersOfRun(def.steps, values, itemValues), {
-    workers: gpuWorkersOfRun(def.steps, DEFAULT_RUNPOD_WORKER, values, itemValues),
+    workers: gpuWorkersOfRun(def.steps, GPU_DEFAULT_WORKER, values, itemValues),
   });
   if (body.dryRun === true) {
     return json({

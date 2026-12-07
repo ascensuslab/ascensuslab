@@ -149,7 +149,7 @@ export function providersOfRun(
 
 /** The RunPod workers a run of these (EXPANDED) steps will use, given its input values (ST-5, OP5a 2026-12-07): each `gpu`
  *  step that surely runs (surelyRuns) names its worker in `with.worker` — a string, a `{ $literal }`, or
- *  `$inputs.<key>` read from the run's values (each item's merged over them); absent = `defaultWorker` (the gpu node's
+ *  `$inputs.<key>` read from the run's values (each item's merged over them); absent / null / "" = `defaultWorker` (the gpu node's
  *  default). A worker that cannot be known before the run (another step's output) is left out: the step's own 428
  *  says it then. Sorted, each once. The run route's pre-check: a RunPod key needs an endpoint for EACH of these. */
 export function gpuWorkersOfRun(
@@ -164,7 +164,7 @@ export function gpuWorkersOfRun(
     if (s?.kind !== "gpu" || !surelyRuns(s.when, runs)) continue;
     const w = s.with && typeof s.with === "object" ? (s.with as Record<string, unknown>).worker : undefined;
     const lit = w && typeof w === "object" && "$literal" in w ? (w as { $literal: unknown }).$literal : w;
-    if (lit === undefined || lit === null) {
+    if (lit === undefined || lit === null || lit === "") {
       out.add(defaultWorker);
       continue;
     }
@@ -177,7 +177,7 @@ export function gpuWorkersOfRun(
     for (const r of runs) {
       const v = r[ref[1]];
       if (typeof v === "string" && v) out.add(v);
-      else if (v === undefined || v === null) out.add(defaultWorker);
+      else if (v === undefined || v === null || v === "") out.add(defaultWorker);
     }
   }
   return [...out].sort();

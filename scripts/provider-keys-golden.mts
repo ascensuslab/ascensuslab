@@ -411,6 +411,9 @@ let A1 = "", A2 = "", O1 = "", R1 = "", THEIRS = "";
       { kind: "gpu", with: { worker: "$steps.pick.outputs.worker" } },
       { kind: "llm", with: { worker: "not-a-gpu" } },
     ];
+    const WL = await import("@/lib/workflows/runpodWorkers");
+    const WLL = await import("@/lib/workflows/runpodWorkerList");
+    check("C16 the pre-check's default worker IS the gpu node's (one constant), and a real worker", WL.DEFAULT_RUNPOD_WORKER === WLL.GPU_DEFAULT_WORKER && WL.getRunpodWorker(WLL.GPU_DEFAULT_WORKER) !== null && eq(W([{ kind: "gpu", with: { worker: "" } }]), [WLL.GPU_DEFAULT_WORKER]));
     check("C16 gpuWorkersOfRun: absent → the default; $literal; $inputs per item; when:false skipped; a step output unknown (left out)",
       eq(W(steps), ["krea2", "qwen21-bfs"]) && eq(W(steps, { second: true, w: "x1" }), ["krea2", "qwen21-bfs", "x1"]) &&
       eq(W(steps, { second: true }, [{ w: "x2" }, { w: "x3" }]), ["krea2", "qwen21-bfs", "x2", "x3"]), W(steps, { second: true }, [{ w: "x2" }, { w: "x3" }]));
