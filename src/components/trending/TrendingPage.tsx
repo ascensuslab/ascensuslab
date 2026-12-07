@@ -403,11 +403,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const thin = isContent && shown.length < CONTENT_MIN;
   const fillTo = searched && searched.key === contentKey ? searched.upTo : CONTENT_CAP + CONTENT_FILL;
   const read = feedReadOf({ canMore, hasMore: feed.hasMore, ready: !!feed.items, failed: !!feed.error, loaded, cap, thin, fillTo });
-  // (an effect event: `loadMore` is a new function every render — as a dependency it asked again on every render)
+  // (an effect event: `loadMore` is a new function every render — as a dependency it asked again on every render; the
+  // one reading effect is below the grid's columns, which it also follows)
   const readOn = useEffectEvent(() => loadMore());
-  useEffect(() => {
-    if (read.auto && active) queueMicrotask(readOn);
-  }, [read.auto, loaded, active]);
   const moreAtEnd = read.atEnd && (view === "reels" || view === "library" || isContent);
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
@@ -604,7 +602,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const added = useMemo(() => sum?.added ?? addedChoices(rows), [sum, rows]);
   const kindCount = (t: TrType): number | null => (sum ? (t === url.tr.type ? sum.total : sum.other) : null);
   /** the tiles the filters leave: the Trending tab's whole list (the server's count, less what a local change took out
-   *  before the next answer), else what is shown (while a new view is read: the held tiles it leaves — none = no count) */
+   *  before the next answer), else what is shown (while a new view is read the count line is blank) */
   const shownN = sum && !trView.pending ? Math.max(shown.length, sum.shown - (trView.items ?? []).filter((it) => !shownIds.has(it.id)).length) : shown.length;
   // a carousel opens as its slides, one lightbox item each (the tile opens the first)
   const lbItems = shown
@@ -862,7 +860,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           : ""
       : view === "library"
         ? (libKind === "highlights" ? hlStories : shown.length).toLocaleString("en-US")
-        : feed.items && !(trView.pending && shown.length === 0)
+        : feed.items && !trView.pending
           ? TR_COPY.count(shownN, url.tr.type)
           : "";
 
@@ -1334,13 +1332,15 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const tileSort = isContent ? tileSortOf(contentSortOf(url.content.kind, url.content.sort)) : view === "library" ? url.lib.sort : url.tr.sort;
   const tileClock = useMemo(() => ({ sort: tileSort, now }), [tileSort, now]);
   const cols = embed ? TR_COLS[TR_COLS_DEFAULT] : (TR_COLS[prefs.zoom] ?? TR_COLS[TR_COLS_DEFAULT]);
-  // OP6: the Trending tab reads on by scrolling only — when what it holds does not fill the scroller (a tall screen with
-  // many columns, a re-filter that left few held tiles) no scroll can come, so it reads on by itself until it does (a
-  // failed read stops it: canMore tests the error)
-  const fillOn = view === "reels" && !embed && active && canMore;
+  // the one reading effect: feedReadOf's read-on (a library, All content), and OP6's backstop — the Trending tab reads
+  // on by scrolling only, so when what it holds does not fill the scroller (a tall screen with many columns, a re-filter
+  // that left few held tiles) no scroll can come and it reads on by itself until it does (a failed read stops it:
+  // canMore tests the error). The two never both hold: read.auto is never true on the Trending tab (its cap is 0)
+  const fillOn = view === "reels" && !embed && canMore;
   useEffect(() => {
-    if (fillOn && scroller.current && shortOfScreen(scroller.current)) queueMicrotask(readOn);
-  }, [fillOn, loaded, shown.length, cols]);
+    if (!active) return;
+    if (read.auto || (fillOn && scroller.current && shortOfScreen(scroller.current))) queueMicrotask(readOn);
+  }, [read.auto, loaded, active, fillOn, shown.length, cols]);
   const body =
     isContent && content.unavailable ? (
       <Empty text={TR_COPY.contentUnavailable} />

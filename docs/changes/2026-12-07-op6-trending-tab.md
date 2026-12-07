@@ -45,9 +45,10 @@ saves or deletes.
 - Select mode reads the whole view only while no read failed (`wantsWhole`): a failing items route = one batch of 4
   asks, then the error stands (was: asked again at once, without end).
 - While a new view is read the header and the filter row keep the last answer's numbers (`summaryWhileRead`; a Type
-  switch swaps the two kinds' counts), the count line is blank when no held tile passes, and the page never says
+  switch swaps the two kinds' counts), the count line is blank until the answer, and the page never says
   "Nothing here" over a pending view. Walk: Reels → Carousels sampled every 40 ms: no "Nothing here", numbers kept.
-- A grid that does not fill its scroller reads on by itself (`shortOfScreen`): 1080 × 1920 at 9 columns → 160 tiles
+- A grid that does not fill its scroller reads on by itself (`shortOfScreen`, folded into the page's one reading effect:
+  `read.auto` is never true on the Trending tab, so the two conditions never both ask): 1080 × 1920 at 9 columns → 160 tiles
   without a scroll, then it overflows and stops.
 - `since` reads 5 s back (`changedSince`, VIEW_SINCE_OVERLAP_MS). `trending-view-golden` 1,994/1,994.
 
