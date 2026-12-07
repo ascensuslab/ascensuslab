@@ -341,7 +341,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
       return { facts: cleanButtonOf(e), ids: e.ids };
     },
     onClean: (ids, host) => cleaning.open({ ids: [...ids], her: allView ? null : (herOpen?.c ?? null), onLaunched: host.clearSel }),
-    detail: { open: detail.open, rename: detail.rename },
+    detail: { rename: detail.rename },
     // RD5b: the menu's first row
     view: (it) => viewLarger(it),
     studio: { use: (it, her) => void toStudio(it, her, false), extract: (it, her) => void toStudio(it, her, true) },

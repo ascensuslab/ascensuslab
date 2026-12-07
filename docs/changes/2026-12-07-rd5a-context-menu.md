@@ -6,10 +6,10 @@ an outfit for one model, or delete it altogether … keep a trash so we can reco
 ## What
 - **Right-click on a picture** (Library › All outfits — Clean, Raw, Done — and a model's folders; desktop only, a phone's
   hold still selects). Finder's rule: a picture of the selection → the whole selection ("N pictures" in the header); another
-  picture → that one, and it becomes the selection when one exists. Rows shown only when they apply: Open details · Use in
+  picture → that one, and it becomes the selection when one exists. Rows shown only when they apply (RD5d: no Open details, no Open original — Adam): View larger · Use in
   Studio (Clean) / Clean outfit(s) + Extract in Studio (Raw) / See extracted outfit (Done) · Assign to… (All outfits) ·
   Remove from… (the models holding them: photo + name, "has 2 of 5", search past 8, All models, "Remove from N models") or,
-  in her folder, Remove from <her> + Move to… · Rename · Open original · — · Delete. Several holders → the Studio rows unfold
+  in her folder, Remove from <her> + Move to… · Rename · — · Delete. Several holders → the Studio rows unfold
   a pick of the model.
 - **All outfits' bar** (and the phone's bottom bar): "Remove from ▾" (the same picker) and "Delete".
 - **The detail** outside a model's folder: a × on each Location row (out of that model); "Move to Trash (all models)" no

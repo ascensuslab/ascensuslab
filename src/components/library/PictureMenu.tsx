@@ -333,7 +333,7 @@ export type PictureMenuOptions = {
   /** the Clean row for these pictures (null = none here) and the ids it cleans */
   cleanOf: (ids: readonly string[]) => { facts: CleanFacts; ids: string[] } | null;
   onClean: (ids: readonly string[], host: MenuHost) => void;
-  detail: { open: (it: WardrobeItem) => void; rename: (it: WardrobeItem) => void };
+  detail: { rename: (it: WardrobeItem) => void };
   /** RD5b: View larger — the site Lightbox over the grid shown, on this picture */
   view: (it: WardrobeItem) => void;
   studio: { use: (it: WardrobeItem, her: LibCharacter | null) => void; extract: (it: WardrobeItem, her: LibCharacter | null) => void };
@@ -412,13 +412,10 @@ export function usePictureMenu(o: PictureMenuOptions) {
       const base = { type: "row" as const, key: r.key, label: r.label, tip: { name: r.label, say: r.tip }, danger: r.danger, off: r.off ?? null, data: { "data-cm": r.key } };
       switch (r.key) {
         case "sep":
-          list.push({ type: "sep", key: "sep" });
+          if (list.length) list.push({ type: "sep", key: "sep" }); // RD5d: never a separator with nothing above it
           break;
         case "view":
           list.push({ ...base, onRun: () => one && o.view(one) });
-          break;
-        case "open":
-          list.push({ ...base, onRun: () => one && o.detail.open(one) });
           break;
         case "studio-use":
         case "studio-extract": {
@@ -459,9 +456,6 @@ export function usePictureMenu(o: PictureMenuOptions) {
           break;
         case "rename":
           list.push({ ...base, onRun: () => one && o.detail.rename(one) });
-          break;
-        case "original":
-          list.push({ ...base, onRun: () => one && window.open(one.url, "_blank", "noopener,noreferrer") });
           break;
         case "delete": {
           const step = deleteStep(its.length, armed);

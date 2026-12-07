@@ -62,17 +62,18 @@ section("B menuRows — per status, selection and place");
   const free = pic("u1", "clean", []);
   const cf: P.CleanFacts = { show: true, n: 1, off: false, tip: "Runs your template" };
   // RD5b repin (B 1–4, B 9): « View larger » first for one picture
-  check("B 1 All outfits · one Clean", keys(P.menuRows([clean], ALL)), ["view", "open", "studio-use", "assign", "remove-from", "rename", "original", "sep", "delete"]);
-  check("B 2 All outfits · one Raw (Clean outfit, then Extract in Studio)", keys(P.menuRows([raw], ALL, cf)), ["view", "open", "clean", "studio-extract", "assign", "remove-from", "rename", "original", "sep", "delete"]);
-  check("B 3 All outfits · one Done → See extracted outfit", keys(P.menuRows([done], ALL)), ["view", "open", "see-extracted", "assign", "remove-from", "rename", "original", "sep", "delete"]);
-  check("B 4 an unassigned picture: no Remove from", keys(P.menuRows([free], ALL)), ["view", "open", "studio-use", "assign", "rename", "original", "sep", "delete"]);
+  // RD5d repin (B 1–4, B 9; Adam): no « Open details », no « Open original »
+  check("B 1 All outfits · one Clean", keys(P.menuRows([clean], ALL)), ["view", "studio-use", "assign", "remove-from", "rename", "sep", "delete"]);
+  check("B 2 All outfits · one Raw (Clean outfit, then Extract in Studio)", keys(P.menuRows([raw], ALL, cf)), ["view", "clean", "studio-extract", "assign", "remove-from", "rename", "sep", "delete"]);
+  check("B 3 All outfits · one Done → See extracted outfit", keys(P.menuRows([done], ALL)), ["view", "see-extracted", "assign", "remove-from", "rename", "sep", "delete"]);
+  check("B 4 an unassigned picture: no Remove from", keys(P.menuRows([free], ALL)), ["view", "studio-use", "assign", "rename", "sep", "delete"]);
   const many = P.menuRows([raw, pic("r2", "raw", [])], ALL, { show: true, n: 2, off: false, tip: "t" });
   check("B 5 two Raw pictures: no single-picture rows; « Clean outfits (2) »", [keys(many), many.find((r) => r.key === "clean")?.label], [["clean", "assign", "remove-from", "sep", "delete"], "Clean outfits (2)"]);
   check("B 6 the Clean row's label for one: « Clean outfit »", P.menuRows([raw], ALL, cf).find((r) => r.key === "clean")?.label, "Clean outfit");
   const off = P.menuRows([raw], ALL, { show: true, n: 0, off: true, tip: "These photos are already being cleaned." }).find((r) => r.key === "clean");
   check("B 7 a Clean row off carries its reason", [off?.off, off?.label], ["These photos are already being cleaned.", "Clean outfits (0)"]);
   check("B 8 no Clean facts (not the Raw tab / not her Raw) → no Clean row", keys(P.menuRows([raw], ALL, null)).includes("clean"), false);
-  check("B 9 her folder · one of hers: Remove from <her> and Move to…, no Assign / Remove from…", keys(P.menuRows([clean], HER)), ["view", "open", "studio-use", "remove-her", "move-to", "rename", "original", "sep", "delete"]);
+  check("B 9 her folder · one of hers: Remove from <her> and Move to…, no Assign / Remove from…", keys(P.menuRows([clean], HER)), ["view", "studio-use", "remove-her", "move-to", "rename", "sep", "delete"]);
   check("B 10 her folder: the Remove row names her", P.menuRows([clean], HER).find((r) => r.key === "remove-her")?.label, "Remove from Isa");
   check("B 11 mixed statuses: no status rows", keys(P.menuRows([clean, raw], ALL, cf)), ["assign", "remove-from", "sep", "delete"]);
   check("B 12 every row but the separator has a hover tip; Delete is the danger row and the last", [
@@ -81,6 +82,15 @@ section("B menuRows — per status, selection and place");
   ], [true, { key: "delete", label: "Delete", tip: P.PICTURE_MENU_WORDS.delTip, danger: true }]);
   check("B 13 the Remove from tip says the pictures stay (unassigned) and can come back", /stay in the Library \(unassigned if no model is left\)/.test(P.PICTURE_MENU_WORDS.removeFromTip) && /Trash/.test(P.PICTURE_MENU_WORDS.removeFromTip), true);
   check("B 14 nothing → no rows", P.menuRows([], ALL), []);
+  // RD5d: the two rows are gone everywhere, and a menu never opens on a separator
+  const her2 = P.menuRows([pic("x1", "clean", []), pic("x2", "raw", [])], HER);
+  check("B 17 RD5d no Open details / Open original anywhere; several pictures in her folder, none hers → Delete alone (no separator)", [
+    [P.menuRows([clean], ALL), P.menuRows([raw], ALL, cf), P.menuRows([done], HER), P.menuRows([clean, raw], ALL, cf), P.menuRows([clean], HER)]
+      .flat()
+      .some((r) => (r.key as string) === "open" || (r.key as string) === "original" || /Open details|Open original/.test(r.label)),
+    keys(her2),
+    "open" in P.PICTURE_MENU_WORDS || "original" in P.PICTURE_MENU_WORDS,
+  ], [false, ["delete"], false]);
   // RD5b: « View larger » — the first row for ONE picture (every place, every status), never for several; it explains itself
   check("B 16 RD5b View larger: first for one picture (All outfits, her folder, each status), absent for two; its words and tip", [
     [P.menuRows([clean], ALL)[0], P.menuRows([raw], ALL, cf)[0].key, P.menuRows([done], HER)[0].key],

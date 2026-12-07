@@ -33,8 +33,6 @@ export const PICTURE_MENU_WORDS = {
   // RD5b: the first row (one picture) — the site Lightbox, large
   view: "View larger",
   viewTip: "Open this picture large (← → for the others in this view, Esc closes)",
-  open: "Open details",
-  openTip: "Open this picture's details on the right",
   useInStudio: "Use in Studio",
   useInStudioTip: "Open the Studio with this clean outfit, ready to generate",
   extract: "Extract in Studio",
@@ -58,8 +56,6 @@ export const PICTURE_MENU_WORDS = {
   moveToTip: (name: string) => `Move these pictures to another of ${name}'s folders`,
   rename: "Rename",
   renameTip: "Give this picture a name you can find again",
-  original: "Open original",
-  originalTip: "Open the full-size original in a new tab",
   del: "Delete",
   delN: (n: number) => `Delete ${n.toLocaleString("en-US")} pictures`,
   delAgain: (n: number) => `Delete ${n.toLocaleString("en-US")} pictures — click again`,
@@ -109,7 +105,6 @@ export function menuTargets(clicked: string, sel: ReadonlySet<string>): { ids: s
 /** a menu row's key (the UI maps each to its handler) */
 export type RowKey =
   | "view"
-  | "open"
   | "studio-use"
   | "studio-extract"
   | "clean"
@@ -119,7 +114,6 @@ export type RowKey =
   | "remove-her"
   | "move-to"
   | "rename"
-  | "original"
   | "sep"
   | "delete";
 
@@ -129,9 +123,10 @@ export type MenuRow = { key: RowKey; label: string; tip: string; danger?: boolea
 export type CleanFacts = { show: boolean; n: number; off: boolean; tip: string };
 
 /** The rows for these pictures at this place — only the ones that apply, in order:
- *  RD5b: View larger (one) · Open details (one) · the status's own (one: Use in Studio / Extract in Studio / See extracted outfit; Raw: Clean
+ *  RD5b/RD5d: View larger (one) · the status's own (one: Use in Studio / Extract in Studio / See extracted outfit; Raw: Clean
  *  outfit(s)) · Assign to… (All outfits) · Remove from… (All outfits, when a model holds one) / Remove from <her> + Move
- *  to… (her folder) · Rename · Open original (one) · — · Delete. */
+ *  to… (her folder) · Rename (one) · — · Delete. RD5d (Adam): no Open details, no Open original. The separator only
+ *  follows a row (never a lone separator above Delete). */
 export function menuRows(pics: readonly MenuPic[], place: MenuPlace, clean?: CleanFacts | null, deleteArmed = false): MenuRow[] {
   const W = PICTURE_MENU_WORDS;
   const one = pics.length === 1;
@@ -139,7 +134,6 @@ export function menuRows(pics: readonly MenuPic[], place: MenuPlace, clean?: Cle
   const rows: MenuRow[] = [];
   if (!pics.length) return rows;
   if (one) rows.push({ key: "view", label: W.view, tip: W.viewTip }); // RD5b
-  if (one) rows.push({ key: "open", label: W.open, tip: W.openTip });
   if (one && st === "clean") rows.push({ key: "studio-use", label: W.useInStudio, tip: W.useInStudioTip });
   if (st === "raw" && clean?.show) rows.push({ key: "clean", label: clean.n === 1 && one ? W.cleanOne : W.cleanN(clean.n), tip: clean.tip, off: clean.off ? clean.tip : undefined });
   if (one && st === "raw") rows.push({ key: "studio-extract", label: W.extract, tip: W.extractTip });
@@ -154,11 +148,8 @@ export function menuRows(pics: readonly MenuPic[], place: MenuPlace, clean?: Cle
       rows.push({ key: "move-to", label: W.moveTo, tip: W.moveToTip(her.name) });
     }
   }
-  if (one) {
-    rows.push({ key: "rename", label: W.rename, tip: W.renameTip });
-    rows.push({ key: "original", label: W.original, tip: W.originalTip });
-  }
-  rows.push({ key: "sep", label: "", tip: "" });
+  if (one) rows.push({ key: "rename", label: W.rename, tip: W.renameTip });
+  if (rows.length) rows.push({ key: "sep", label: "", tip: "" });
   const d = deleteStep(pics.length, deleteArmed);
   rows.push({ key: "delete", label: d.label, tip: d.tip, danger: true });
   return rows;
