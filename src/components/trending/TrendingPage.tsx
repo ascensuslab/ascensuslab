@@ -29,7 +29,7 @@
 // there is the bar's; in Select mode it paints like /trending (DS1: the host's drag is off while `select`). /trending is
 // unchanged.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import CompareLightbox from "@/components/lightbox/CompareLightbox";
@@ -103,6 +103,7 @@ import {
   libraryFromContent,
   toContentSearch,
   toProfilesSearch,
+  feedReadOf,
   filterBadge,
   filterRows,
   inWindow,
@@ -176,10 +177,12 @@ const CHAR_KEY = "rs.trending.character";
 /** the Trending tab is read whole up to this many reels; a profile's library this many, then on scroll */
 const TRENDING_CAP = 1000;
 const PROFILE_CAP = 1000;
-/** All content reads on by itself up to this many (the first page 48, then 100 a page), more on scroll — and on while
- *  the filters leave fewer than a page's worth (CONTENT_MIN) */
+/** All content reads on by itself up to this many (the first page 48, then 100 a page), more on scroll. While the
+ *  filters leave fewer than a page's worth (CONTENT_MIN) it reads CONTENT_FILL rows further by itself — never the whole
+ *  feed: past that the "Search further" row reads on, the same step a press */
 const CONTENT_CAP = 300;
 const CONTENT_MIN = 48;
+const CONTENT_FILL = 500;
 
 const keep = (k: string, v: string) => {
   try {
@@ -284,7 +287,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const trFeed = useTrending(src);
   // TH-AC1: All content's list (the Trending read stays loaded behind it, as behind the Profiles cards)
   const isContent = view === "content";
-  const content = useAllContent(isContent ? contentFeedSearch(url.content) : null);
+  const contentKey = isContent ? contentFeedSearch(url.content) : null;
+  const content = useAllContent(contentKey);
   const feed = isContent ? content : trFeed;
   const { meta } = useTrendingMeta();
   const prof = useProfiles(true);
@@ -310,18 +314,14 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const tiktok = net === "tiktok";
   const hl = useHighlights(view === "library" && profile && !tiktok ? { handle: profile.handle, ...(net ? { network: net } : {}) } : null);
 
-  // read on by itself (the counts and filters see the whole tab), more on scroll past the cap
+  // read on by itself (the counts and filters see the whole tab), more on scroll past the cap — decided below, once
+  // the shown rows are known
   const cap = view === "library" ? PROFILE_CAP : isContent ? CONTENT_CAP : TRENDING_CAP;
   const loaded = feed.items?.length ?? 0;
   const { loadMore } = feed;
   const canMore = !!feed.items && feed.hasMore && !feed.loadingMore && !feed.reloading && !feed.error;
-  useEffect(() => {
-    if (canMore && loaded < cap) queueMicrotask(loadMore);
-  }, [canMore, loaded, cap, loadMore]);
-  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    if (canMore && (view === "reels" || view === "library" || isContent) && el.scrollTop + el.clientHeight > el.scrollHeight - 800) loadMore();
-  };
+  // All content: how far "Search further" has let this list read (kept per list — another list starts at the default)
+  const [searched, setSearched] = useState<{ key: string; upTo: number } | null>(null);
 
   const charOf = useCallback((id: string | null): OurCharacter | null => (id ? (chars.find((c) => c.id === id) ?? null) : null), [chars]);
   // a library opened without a character in the URL: the profile's own For character (the whole profile is for one),
@@ -368,10 +368,25 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       ? libRows(rows, { ...url.lib, character: libCharId, ...(libKind === "highlights" ? { sort: "newest" as const } : {}) }, libChar, presorted && libKind !== "highlights")
       : filterRows(rows, url.tr, trChar, presorted);
   const char = view === "library" ? libChar : isContent ? contentChar : trChar;
-  // All content: read on while the filters leave less than a page (To do over a list mostly done)
+  // Read on by itself — ONE decision (feedReadOf), so one request a page: the first read up to the cap; All content also
+  // while its filters leave less than a page (To do over a list mostly done), but only CONTENT_FILL rows further. Past
+  // that it is the "Search further" row that reads on, never the scroll or the end seen.
+  const thin = isContent && shown.length < CONTENT_MIN;
+  const fillTo = searched && searched.key === contentKey ? searched.upTo : CONTENT_CAP + CONTENT_FILL;
+  const read = feedReadOf({ canMore, hasMore: feed.hasMore, ready: !!feed.items, failed: !!feed.error, loaded, cap, thin, fillTo });
+  // (an effect event: `loadMore` is a new function every render — as a dependency it asked again on every render)
+  const readOn = useEffectEvent(() => loadMore());
   useEffect(() => {
-    if (isContent && canMore && shown.length < CONTENT_MIN) queueMicrotask(loadMore);
-  }, [isContent, canMore, shown.length, loadMore]);
+    if (read.auto) queueMicrotask(readOn);
+  }, [read.auto, loaded]);
+  const moreAtEnd = read.atEnd && (view === "reels" || view === "library" || isContent);
+  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (moreAtEnd && el.scrollTop + el.clientHeight > el.scrollHeight - 800) loadMore();
+  };
+  const searchFurther = () => {
+    if (contentKey) setSearched({ key: contentKey, upTo: loaded + CONTENT_FILL });
+  };
   // the Trending tab's Carousels: every slide its own tile, picked by itself (`<id>#<n>`) — the grid's rows and the pool
   // Select looks a tile up in
   // (ST1: in the Studio a library's Posts too — every slide can go into its bar)
@@ -1251,7 +1266,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       </div>
     ) : feed.error && !feed.items ? (
       <Empty text={feed.error} onReload={feed.reload} />
-    ) : feed.items && shown.length === 0 && !canMore ? (
+    ) : feed.items && shown.length === 0 && !canMore && !read.note ? (
       <Empty text={isContent && feed.total === 0 ? TR_COPY.contentNothing(url.content.kind) : TR_COPY.nothing} />
     ) : (
       <TrendingReels
@@ -1304,7 +1319,10 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         {phone && !selOn && (view === "profiles" || isContent) && <div className="tr-fswrow">{followedSwitch(true)}</div>}
         {phone && selOn ? <PhoneSelSummary bar={bar} onSelectAll={selectAll} onDone={endSelect} /> : phone && summary && <div className="tr-count">{summary}</div>}
         {body}
-        {embed && canMore && (view === "reels" || view === "library" || isContent) && <MoreWhenSeen onMore={loadMore} />}
+        {/* a thin All content grid says where its reading stands (never "Nothing here" over a list still being read) */}
+        {read.note === "reading" && <Empty text={TR_COPY.searching(loaded, feed.total)} />}
+        {read.note === "stopped" && <Empty text={TR_COPY.searchedSoFar(loaded, feed.total)} onReload={searchFurther} action={TR_COPY.searchFurther} />}
+        {embed && moreAtEnd && <MoreWhenSeen onMore={loadMore} />}
       </div>
       {phone && sheet && (
         <FilterSheetFrame count={countText} onClose={() => setSheet(false)}>
@@ -1395,13 +1413,13 @@ function TypeDrop({ types, value, onPick }: { types: readonly { id: string; name
   );
 }
 
-function Empty({ text, onReload }: { text: string; onReload?: () => void }) {
+function Empty({ text, onReload, action = TR_COPY.reload }: { text: string; onReload?: () => void; action?: string }) {
   return (
     <div className="tr-empty">
       <span>{text}</span>
       {onReload && (
         <button type="button" onClick={onReload}>
-          {TR_COPY.reload}
+          {action}
         </button>
       )}
     </div>

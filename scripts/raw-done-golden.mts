@@ -518,6 +518,32 @@ function xdeps(o: { raw?: { id: string; url: string } | null; runs: { id: string
     );
   }
   {
+    // OP1 (2026-12-07): the stage and the neighbours loaded ahead ask for the SAME file (stagePictureOf / stageRequestOf) —
+    // the display variant when an item carries one, never its original as well
+    const { BRAND } = await import("@/lib/brand");
+    const L = await import("@/components/lightbox/lightboxModel");
+    const S = BRAND.storageUrl;
+    const [x] = M.extractedLbItems({ ...(raw as object), url: `${S}/wardrobe/u/outfit/r.jpg` } as never, [{ id: id(95), url: `${S}/wardrobe/u/outfit/studio-h.png`, character: HER, path: "clean" }], roster);
+    const off = { feed: false, raw: false, original: false };
+    const plain = { ...x, display: null, url: `${S}/generations/u/a.png` };
+    const graded = { ...plain, raw: `${S}/generations/u/a-raw.png` };
+    const ref = { ...plain, reference: { cut: `${S}/characters/u/c/cut.png` } } as never;
+    const lbSrc = src("src/components/lightbox/Lightbox.tsx");
+    check("I OP1 the stage's file = what is loaded ahead: a display variant (not the original), a plain picture, the raw while Raw is on (the Feed only), a reference's copy until Original, a video → nothing", [
+      L.stageRequestOf(x, off) === x.display && x.display !== x.url, L.stagePictureOf(x, off),
+      L.stageRequestOf(plain, off), L.stageRequestOf(graded, { ...off, feed: true, raw: true }), L.stageRequestOf(graded, { ...off, feed: true }), L.stageRequestOf(graded, { ...off, raw: true }),
+      L.stageRequestOf(ref, off), L.stageRequestOf(ref, { ...off, original: true }), L.stageRequestOf({ ...plain, video: true }, off),
+    ], [
+      true, { url: `${S}/wardrobe/u/outfit/studio-h.png`, display: `${S}/cdn-cgi/image/width=1200,quality=85,format=webp/wardrobe/u/outfit/studio-h.png` },
+      plain.url, graded.raw, plain.url, plain.url,
+      `${S}/characters/u/c/cut.png`, plain.url, null,
+    ]);
+    check("I OP1 the Lightbox: the stage and the preload read the one rule; the preload never names a neighbour's original, is keyed by its URLs and stands down when the browser saves data", [
+      /const pic = stagePictureOf\(item, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\);/.test(lbSrc), /stageRequestOf\(adj, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\)/.test(lbSrc),
+      /adj\.url|adj\.reference/.test(lbSrc), /\}, \[ahead\]\);/.test(lbSrc), /connection\?\.saveData\) return;/.test(lbSrc),
+    ], [true, true, false, true, true]);
+  }
+  {
     // RD1h: one display URL, the same bytes for the browser and the server's warm-up; warming bounded, quiet, never awaited
     const { BRAND } = await import("@/lib/brand");
     const T = await import("@/lib/thumb");
@@ -1558,7 +1584,10 @@ section("P RD2b: Clean outfits — the selection, the button, the progress line,
     /charFolder && done\?\.done && hand && cleanAct\(charFolder\)/.test(det) && /aoStatus === "raw" && cleanAct\(/.test(det),
     /<select\b|\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(panel + cb)),
     /className="rs-modal-ov libp-cbov"/.test(panel) && !/document\.querySelector\("\.vp-pop"\)/.test(panel) && /\.ch-dlg-ov, \.rs-modal-ov/.test(ao), // OC1 REPIN: no engine menu to yield to
-    /if \(busy \|\| Date\.now\(\) < until\.current\) timer = window\.setTimeout/.test(panel) && /CLEAN_POLL_MS = 4000/.test(src("src/components/library/cleanBatchModel.ts")),
+    // OP1 REPIN (2026-12-07): the stop rule is cleanPollWait (pure) — an answer with nothing on its way stops the poll, a FAILED read never does
+    /const wait = cleanPollWait\(\{ answered: !!a, busy, grace: Date\.now\(\) < until\.current, failed \}\);/.test(panel) && /if \(wait !== null\) timer = window\.setTimeout/.test(panel) && C.CLEAN_POLL_MS === 4000 &&
+      C.cleanPollWait({ answered: true, busy: false, grace: false, failed: 0 }) === null && C.cleanPollWait({ answered: true, busy: true, grace: false, failed: 0 }) === 4000 && C.cleanPollWait({ answered: true, busy: false, grace: true, failed: 0 }) === 4000 &&
+      C.cleanPollWait({ answered: false, busy: true, grace: false, failed: 1 }) === 8000 && C.cleanPollWait({ answered: false, busy: true, grace: false, failed: 4 }) === 15000 && C.cleanPollWait({ answered: false, busy: false, grace: false, failed: 1 }) === null,
     /if \(my !== seq\.current\) return;/.test(panel) && /const asking = answer\?\.key !== key;/.test(panel),
     (() => { const bs = (panel + cb).split(/<(?:button|Button)\b/).slice(1).map((b) => b.slice(0, b.search(/>\s*\n|\/>/))); const real = bs.filter((b) => !b.includes("lib-menu-scrim")); return real.length > 0 && real.every((b) => b.includes("tipAttrs(")); })(),
   ], [true, true, true, true, true, false, true, true, true, true]);

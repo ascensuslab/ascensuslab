@@ -146,6 +146,11 @@ export const TR_COPY = {
   /** the route answered 503: this server has no stored feed (local dev on the agency source) */
   contentUnavailable: "All content isn't available on this server.",
   contentNothing: (kind: "reels" | "posts") => (kind === "posts" ? "No posts from these profiles yet" : "No Reels from these profiles yet"),
+  /** All content, its filters showing less than a page: how far the list has been read — on its way, then stopped at
+   *  what it reads by itself, with the way on */
+  searching: (read: number, total: number) => `Looking through ${total.toLocaleString("en-US")} · ${read.toLocaleString("en-US")} so far…`,
+  searchedSoFar: (read: number, total: number) => `Looked through ${read.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}`,
+  searchFurther: "Search further",
   // the posted-date window (stats.posted_at, else the day it was added)
   window: "Posted",
   windowTip: "Posted within · the network's posting date, else the day it was added",
@@ -1609,4 +1614,24 @@ export function withCopies(items: readonly TrendingItem[], local: Readonly<Recor
     const runs = new Set(own.map((c) => c.run_id));
     return { ...it, copies: [...add.filter((c) => !runs.has(c.run_id)), ...own] };
   });
+}
+
+/** What a grid's list reads by itself — the page's ONE reading decision (so one request a page). Pure.
+ *  `auto`: ask for the next page now — the first read up to the view's `cap`; a `thin` grid (All content, its filters
+ *  showing less than a page) also up to `fillTo` rows, and no further: never the whole feed by itself.
+ *  `atEnd`: the scroll / the end coming into sight may ask for the next page — not on a thin grid, whose end is always
+ *  in sight (it would read the whole feed, a request after a request).
+ *  `note`: a thin grid says where its reading stands — "reading" on its way, "stopped" at what it reads by itself (the
+ *  "Search further" row); null when it has nothing to say (not thin, not read yet, nothing more, or the read failed). */
+export function feedReadOf(o: { canMore: boolean; hasMore: boolean; ready: boolean; failed: boolean; loaded: number; cap: number; thin: boolean; fillTo: number }): {
+  auto: boolean;
+  atEnd: boolean;
+  note: "reading" | "stopped" | null;
+} {
+  const within = o.loaded < o.cap || (o.thin && o.loaded < o.fillTo);
+  return {
+    auto: o.canMore && within,
+    atEnd: o.canMore && !o.thin,
+    note: !o.thin || !o.ready || !o.hasMore || o.failed ? null : o.canMore && !within ? "stopped" : "reading",
+  };
 }

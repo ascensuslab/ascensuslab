@@ -31,10 +31,10 @@ import { Ic, cls, type LibraryData } from "./LibraryBody";
 import { herFolders, type LibCharacter } from "./libraryModel";
 import { fetchCleanActive, postClean } from "./cleanBatch";
 import {
-  CLEAN_POLL_MS,
   CLEAN_SKIP_WORDS,
   CLEAN_WORDS,
   cleanPairNamesOf,
+  cleanPollWait,
   cleanProgressOf,
   cleanStatesOf,
   cleanUnitLineOf,
@@ -92,14 +92,18 @@ export function useCleanBatches(lib: LibraryData) {
     pendingNow.current = pending;
   });
 
-  // the poll: once now (and after each launch), then every 4 s while something is on its way; stops otherwise
+  // the poll: once now (and after each launch), then every 4 s while something is on its way; stops otherwise. A read
+  // that fails stops nothing (cleanPollWait): the last answer's picture stays and the poll asks again
   useEffect(() => {
     let live = true;
     let timer: number | undefined;
+    let failed = 0;
     const loop = async () => {
       const a = await fetchCleanActive();
       if (!live) return;
-      let busy = false;
+      failed = a ? 0 : failed + 1;
+      // on its way: this answer's states — or, the read having failed, the last answer's and the launches not listed yet
+      let busy = [...prev.current.values()].some(isCleaning) || pendingNow.current.size > 0;
       if (a) {
         const states = cleanStatesOf(a.items);
         const was = new Map(prev.current);
@@ -119,7 +123,8 @@ export function useCleanBatches(lib: LibraryData) {
           void libNow.current.refresh(true);
         }
       }
-      if (busy || Date.now() < until.current) timer = window.setTimeout(() => void loop(), CLEAN_POLL_MS);
+      const wait = cleanPollWait({ answered: !!a, busy, grace: Date.now() < until.current, failed });
+      if (wait !== null) timer = window.setTimeout(() => void loop(), wait);
     };
     void loop();
     return () => {

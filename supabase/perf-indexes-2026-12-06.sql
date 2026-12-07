@@ -1,5 +1,15 @@
 -- Performance indexes (2026-12-06 audit) — zero-downtime CONCURRENTLY, idempotent.
 -- Run each statement (or select all and run without a transaction block in Supabase SQL Editor).
+--
+-- STATUS, recorded 2026-12-07 (slice OP1): this file reached main on 2026-12-06 without the "FOR DANIEL TO REVIEW AND
+-- RUN" header and without an APPLIED line. A read-only look at pg_index on the production project (ufjvirqpzggpmxshkssd,
+-- 2026-12-07 12:31Z) found ALL TEN indexes present and valid: it WAS applied — by whom and when is not recorded.
+-- NOTHING TO RUN. Their use since (pg_stat_user_indexes scans): workflow_steps_run_created 12 592 ·
+-- workflow_presets_user_slug 5 432 · workflow_runs_old_engine_live 1 702 · workflow_runs_user_open 663 ·
+-- character_assets_user_sort 173 · saved_items_user_created 135 · generations_image_urls_gin 60 ·
+-- workflow_runs_studio_top 50 · saved_items_user_folder_created 2 · workflow_runs_studio_session 0.
+-- The rule stands (CLAUDE.md "Migrations"): a file with the review header, applied on Daniel's "apply" after a backup
+-- check, and the applying commit adds the APPLIED line.
 
 -- 1. character_assets: eliminates full-table sequential scan on every GET /api/characters
 CREATE INDEX CONCURRENTLY IF NOT EXISTS character_assets_user_sort_idx
