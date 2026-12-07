@@ -1,19 +1,23 @@
-// Which of the Feed's re-reads are worth running (OP2, audit PF-11, 2026-12-07) — pure, used by useJobsFeed.ts.
+// Which of the Feed's re-reads are worth running, and from where (OP2, audit PF-11, 2026-12-07) — pure, used by
+// useJobsFeed.ts.
 
-import type { Job } from "@/lib/jobs";
-
-/** POST /api/reconcile's answer settled a row (`generations.completed + failed > 0`, src/lib/generations.ts
- *  reconcileUserGenerations). Any other answer — nothing settled, a failed call, a shape we do not know — is false. */
-export function sweepSettled(answer: unknown): boolean {
-  const g = (answer as { generations?: { completed?: unknown; failed?: unknown } } | null)?.generations;
+/** POST /api/reconcile's answer moved something: the sweep settled a row (`generations.completed + failed`,
+ *  src/lib/generations.ts reconcileUserGenerations) or woke / ended a workflow run (`workflows.woken + ended`,
+ *  src/lib/workflows/tick.ts). Any other answer — nothing moved, a failed call, a shape we do not know — is false. */
+export function sweepMoved(answer: unknown): boolean {
+  const a = answer as { generations?: { completed?: unknown; failed?: unknown }; workflows?: { woken?: unknown; ended?: unknown } } | null;
   const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-  return !!g && n(g.completed) + n(g.failed) > 0;
+  return n(a?.generations?.completed) + n(a?.generations?.failed) + n(a?.workflows?.woken) + n(a?.workflows?.ended) > 0;
 }
 
-/** The newest created_at among the cards that came from a row (ISO, ms precision), or null when there is none. Cards
- *  still being sent (no row id yet) carry the browser's clock and are left out. */
-export function newestCreatedAt(jobs: readonly Pick<Job, "dbId" | "startedAt">[]): string | null {
-  let newest = -Infinity;
-  for (const j of jobs) if (j.dbId && j.startedAt > newest) newest = j.startedAt;
-  return Number.isFinite(newest) ? new Date(newest).toISOString() : null;
+/** The server read mark: the newest created_at (raw, as PostgREST answers it — one format, so text order is time
+ *  order) up to which the Feed has read EVERYTHING from the server. Only a complete read moves it: the newest-100 select
+ *  (`complete` — nothing newer than its newest row exists), or a newer-only read that came back short of `limit`. A full
+ *  newer-only page may have left a gap below it, so it leaves the mark. Rows heard through Realtime never move it: the
+ *  socket can drop while the tab is hidden and come back with only the rows after the gap. */
+export function nextReadMark(mark: string | null, rows: readonly { created_at?: unknown }[], complete: boolean): string | null {
+  if (!complete) return mark;
+  let newest = mark;
+  for (const r of rows) if (typeof r.created_at === "string" && (newest === null || r.created_at > newest)) newest = r.created_at;
+  return newest;
 }

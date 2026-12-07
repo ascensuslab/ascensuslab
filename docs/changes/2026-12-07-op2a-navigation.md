@@ -14,12 +14,17 @@ word on the wave-2 card, 12-07 13:25Z: "Start, merge each as it passes".
    **Which pages rely on the server render for fresh data** (checked before turning it on): none. Feed, Trending,
    Library, Saved, History, Characters, the Studio, Trash, Playground all read in the browser on mount, and a page is
    remounted on every visit, so a Clean in the Library or a move in Saved shows on the next visit as before. Server
-   passes only: redirects (`o/[labId]`, `playground`, `history/[run]`, legacy Studio paths) and a stable flag (the
-   Feed's `trashReady`). `router.refresh()` (account name, sign-in) still drops the cache.
+   passes: redirects (`o/[labId]`, `playground`, `history/[run]`, legacy Studio paths), a stable flag (the Feed's
+   `trashReady`), and `o/[labId]?open=apply`, which renders a finished output and the character names from server reads
+   (at most 30 s old on the same URL; nothing there changes after a write in the app). `router.refresh()` (account name, sign-in) still drops the cache.
 3. **The Feed reads its newest 100 once on open** (PF-11, `useJobsFeed.ts`, `feed/feedReads.ts`): the second select
-   after `/api/reconcile` runs only when the sweep settled a row (`sweepSettled`); a row still in flight is read by id
-   on the active poll anyway. The window's focus reads only rows newer than the newest card (`newestCreatedAt`, never
-   moves the older cursors) instead of the whole newest 100 again. Columns unchanged (the cards need `params`).
+   after `/api/reconcile` runs only when the sweep moved something (`sweepMoved`: a row settled, or a workflow run woken
+   or ended); a row still in flight is read by id on the active poll anyway. The window's focus reads only the rows
+   created after the **server read mark** (`nextReadMark`): the newest created_at that every server read so far covered
+   in full. Only the newest-100 select and a newer-only read that came back short of 100 move it; a row heard through
+   Realtime never does, because the socket can drop while the tab is hidden and come back with only the rows after the
+   gap (the account is shared: a teammate's new row must not hide the rows made and finished inside the gap — the audit
+   thread's review). No mark yet = the newest 100 as before. Columns unchanged (the cards need `params`).
 
 ## Measured (local `next build` + `next start`, admin account, headless Chromium 1440)
 
@@ -36,6 +41,10 @@ With no added delay (local server answers in 12–25 ms) the first visit shows t
 reveals a Suspense fallback's content no sooner than 300 ms after it showed); on the live site's 0.5–2.5 s that cost
 is inside the wait. Bundle: unchanged (+0.2 kB, `bundle.cjs`). Feed open: 2 → 1 newest-100 reads when nothing was
 stuck; each focus after 12 s: 100 rows → only new rows (usually 0).
+
+Screenshots for Bartolic (the one visible change): the screen 0.2 s after a click on Trending Hub with 800 ms server
+time, before and after, 1440 and 390 (`audit-1207/op2/click-*.png` in the project files): before = the old page still
+there; after = the tab switched, the page area empty with the thin bar.
 
 Live prefetch numbers (A4, before 0.5–2.5 s each): re-measure after deploy.
 

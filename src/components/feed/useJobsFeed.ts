@@ -41,7 +41,7 @@
 // - Cadence: while a card is active the fallback poll ticks every FALLBACK_MS (12 s) and reads ONLY the active rows by id
 //   (jobs.ts activeRowIds: ≤ 40), one tick at a time. POST /api/reconcile rides the tick only every RECONCILE_MS (60 s in
 //   production). The newest-100 select runs on mount (twice only when the mount's sweep settled a row — OP2) and as
-//   `reread` on refresh; the window's focus (≤ once per FALLBACK_MS) reads only rows newer than the newest card —
+//   `reread` on refresh; the window's focus (≤ once per FALLBACK_MS) reads only rows newer than the server read mark —
 //   never on the tick. mergeRows answers the very same array when a read brought nothing new, so a no-op tick
 //   re-renders nothing and the snapshot writes nothing.
 
@@ -72,7 +72,7 @@ import {
 } from "@/components/feed/jobsView";
 import { FEED_HIDDEN_IN, feedShowsRow, isMissingColumn } from "@/lib/saved/trashModel";
 import { characterRowsFilter } from "@/lib/characterRows";
-import { newestCreatedAt, sweepSettled } from "@/components/feed/feedReads";
+import { nextReadMark, sweepMoved } from "@/components/feed/feedReads";
 import { noteOldest, olderCursor, olderKey, olderThanFilter, type OlderCursor, type OlderKind, type OlderState, type OlderTarget } from "@/components/feed/olderRows";
 
 const creditsChanged = () => window.dispatchEvent(new Event("credits-changed"));
@@ -304,6 +304,8 @@ export function useJobsFeed(trashReady = false) {
 
   // Latest jobs, readable from the polling interval without stale closures.
   const jobsRef = useRef<Job[]>([]);
+  // the server read mark (feedReads.nextReadMark): every server read moves it, Realtime never does — the focus reads from it
+  const readMark = useRef<string | null>(null);
   useEffect(() => {
     jobsRef.current = jobs;
   }, [jobs]);
@@ -359,6 +361,7 @@ export function useJobsFeed(trashReady = false) {
         );
         if (!cancelled() && rows) {
           noteRows(olderKey(), rows as GenRow[]);
+          readMark.current = nextReadMark(readMark.current, rows as GenRow[], true);
           setJobs((prev) => mergeRows(prev, rows as GenRow[]));
         }
       };
@@ -369,11 +372,11 @@ export function useJobsFeed(trashReady = false) {
       await hydrate();
       const answer: unknown = await swept;
       if (cancelled()) return;
-      // OP2 (PF-11): the same select again only when the sweep settled a row. Otherwise nothing it could bring is new:
-      // a row still in flight is read by id on the active poll below (every FALLBACK_MS), and a webhook write that beat
-      // the channel's join was to such a row. It runs after the first select resolved, so an older snapshot never lands
-      // last.
-      if (sweepSettled(answer)) await hydrate();
+      // OP2 (PF-11): the same select again only when the sweep moved something (a row settled, a run woken or ended).
+      // Otherwise nothing it could bring is new: a row still in flight is read by id on the active poll below (every
+      // FALLBACK_MS), and a webhook write that beat the channel's join was to such a row. It runs after the first select
+      // resolved, so an older snapshot never lands last.
+      if (sweepMoved(answer)) await hydrate();
     }),
   );
 
@@ -395,18 +398,22 @@ export function useJobsFeed(trashReady = false) {
   }, [jobs, liveAs, flushSnapshot]);
   useEffect(() => flushSnapshot, [flushSnapshot]);
 
-  // The newest rows, read again and merged (refresh; the window's focus). `newerThan` (the focus, OP2 PF-11): only rows
-  // created after the newest card the Feed holds — what another tab or device made meanwhile. The rows already shown
-  // need no re-read there: a final row does not change, and one in flight is read by id on the active poll.
-  const reread = useCallback(async (newerThan?: string) => {
+  // The newest rows, read again and merged (refresh; the window's focus). `newer` (the focus, OP2 PF-11): only the rows
+  // created after the server read mark (feedReads.nextReadMark: the newest created_at every server read so far covered
+  // in full — never a row heard through Realtime, whose socket can drop while the tab is hidden) — what this tab missed.
+  // The rows already shown need no re-read there: a final row does not change, and one in flight is read by id on the
+  // active poll. No mark yet (no read has answered): the newest 100.
+  const reread = useCallback(async ({ newer = false }: { newer?: boolean } = {}) => {
     const supabase = createClient();
+    const since = newer ? readMark.current : null;
     const { data: rows } = await feedRead((trash) => {
       const q = feedFilter(supabase.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash);
-      return (newerThan ? q.gte("created_at", newerThan) : q).order("created_at", { ascending: false }).limit(HYDRATE_LIMIT);
+      return (since ? q.gt("created_at", since) : q).order("created_at", { ascending: false }).limit(HYDRATE_LIMIT);
     }, trashReady);
     if (!rows) return;
-    // a newer-only read says nothing about where the Feed's oldest row is: it never moves the cursors
-    if (!newerThan) noteRows(olderKey(), rows as GenRow[]);
+    // a newer-only read says nothing about where the Feed's oldest row is: it never moves the older cursors
+    if (!since) noteRows(olderKey(), rows as GenRow[]);
+    readMark.current = nextReadMark(readMark.current, rows as GenRow[], !since || rows.length < HYDRATE_LIMIT);
     if (rows.length) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
   }, [trashReady, noteRows]);
 
@@ -507,8 +514,7 @@ export function useJobsFeed(trashReady = false) {
       const now = Date.now();
       if (now - lastFocusRead.current < FALLBACK_MS) return;
       lastFocusRead.current = now;
-      const newest = newestCreatedAt(jobsRef.current);
-      void reread(newest ?? undefined).catch(() => {});
+      void reread({ newer: true }).catch(() => {});
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
