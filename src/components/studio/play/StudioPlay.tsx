@@ -266,6 +266,8 @@ export default function StudioPlay(props: StudioProps) {
 }
 
 const VIEW_KEY: StudioKind = "image";
+/** ST-6: the URL keys that hand something over to the Studio (the effect below applies each query once) */
+const HAND_KEYS = ["handoff", "kind", "tool", "engine", "template", "model", "from", "open"] as const;
 
 function StudioPage({ studio, videoModels }: StudioProps) {
   const router = useRouter();
@@ -293,6 +295,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const team = useTeam();
   const runs = useStudioRuns("studio", sessions.list === null ? "waiting" : sessions.filter, team.actor.id);
   const addTry = runs.add;
+  // ST-6: the hand-off below reads `add` through a ref — it changes with the session (the list arriving, a switch), and as a
+  // dependency it re-ran the hand-off: the draft read again, a ?open= / ?from= fetched and its toast shown twice
+  const addTryRef = useRef(addTry);
+  useEffect(() => {
+    addTryRef.current = addTry;
+  }, [addTry]);
   const templates = useTemplates();
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
   const [tplShow, setTplShow] = useState<string | null>(null);
@@ -320,25 +328,25 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // it is there (swap first, then the Carousel)
   const [wantCarousel, setWantCarousel] = useState<string | null>(null);
   const [handing, setHanding] = useState(false);
-  // RD1q: the Library hand-off applied — its URL's query (the hand-off params) — so a re-run of the effect below (who / vids
-  // change) never applies it twice nor loads a draft saved later over it
-  const libraryHanded = useRef<string | null>(null);
+  // RD1q / ST-6: the hand-off applied — its URL's query — so a re-run of the effect below (`who` known later) never applies
+  // it twice nor loads a draft saved earlier over it; a new query (Open in Studio while here) is applied once in turn
+  const urlHanded = useRef<string | null>(null);
   useEffect(() => {
+    // only a query that hands something over counts (any other, e.g. a tracking tag, leaves the per-person draft load as is)
+    const q0 = new URLSearchParams(window.location.search);
+    const search = HAND_KEYS.some((k) => q0.has(k)) ? window.location.search : "";
+    if (search ? urlHanded.current === search : urlHanded.current !== null) return;
+    if (search) urlHanded.current = search;
     const base = loadDraft(who, studio);
     // RD1j: a Library photo handed over (?handoff=library — lib/studio/libraryHandoff.ts): it alone in the bar as a Library
     // pick, her picked, the engine; a named template is applied below once the list is read (the ?template= path)
     const hand = readLibraryHandoff(window.location.search);
     if (hand) {
-      const key = window.location.search;
-      if (libraryHanded.current !== key) {
-        libraryHanded.current = key;
-        queueMicrotask(() => setDraftState(handedDraft(base, hand, (m) => studioKindOf(m, vids))));
-        if (hand.templateId) queueMicrotask(() => setWantTpl(hand.templateId));
-      }
+      queueMicrotask(() => setDraftState(handedDraft(base, hand, (m) => studioKindOf(m, vids))));
+      if (hand.templateId) queueMicrotask(() => setWantTpl(hand.templateId));
       router.replace(BASE);
       return;
     }
-    if (libraryHanded.current) return;
     let kindParam: StudioKind | null = null;
     let open: string | null = null;
     // OS2: ?from=<row or run id> — an output made before this Studio, opened on today's model (lib/studio/fromGeneration.ts)
@@ -433,7 +441,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           const row = got.row!;
           const run = genShapeOf(row) === "run" ? genRunOf(row) : null;
           const tryId = run ?? row.id.toLowerCase();
-          addTry({ id: tryId, at: Date.now(), model: run ? d.model : row.model || d.model, template: null, original: null });
+          addTryRef.current({ id: tryId, at: Date.now(), model: run ? d.model : row.model || d.model, template: null, original: null });
           setSel(tryId);
           const short = runShortId(tryId);
           toast({ kind: "ok", title: `Opened ${short}`, detail: "Its model, prompt, pictures and settings as they are today. Nothing is spent until you press Generate." });
@@ -452,7 +460,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           const c = carouselDraftOf(base, v);
           if (!c) throw new Error("That carousel does not hold its picture.");
           setDraftState(c);
-          addTry({ id: runId, at: Date.parse(v.createdAt) || Date.now(), model: CAROUSEL_ENGINE, template: null, original: null });
+          addTryRef.current({ id: runId, at: Date.parse(v.createdAt) || Date.now(), model: CAROUSEL_ENGINE, template: null, original: null });
           setSel(runId);
           toast({ kind: "ok", title: `Opened carousel ${runShortId(runId)}`, detail: "Her picture, her face and the positions. Nothing is spent until you press Generate." });
           return;
@@ -463,14 +471,14 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         // BK1: the run is put in the strip as a try (it may be older than the tries read), so its steps and buttons show
         if (v.studio) {
           const t = tryOfRun(runId, v.createdAt, { studio: v.studio as { model?: unknown; template?: unknown } });
-          addTry(t.model ? t : { ...t, model: d.model });
+          addTryRef.current(t.model ? t : { ...t, model: d.model });
         }
         setSel(runId);
         toast({ kind: "ok", title: `Opened try ${runShortId(runId)}`, detail: "Its model, prompt, pictures and settings. Nothing is spent until you press Generate." });
       })
       .catch((e: unknown) => toast({ kind: "err", title: "Not opened", detail: e instanceof Error ? e.message : String(e) }))
       .finally(() => router.replace(BASE));
-  }, [router, studio, BASE, vids, who, addTry, setDraftState]);
+  }, [router, studio, BASE, vids, who, setDraftState]);
   const engineKind: StudioKind = draft ? studioKindOf(draft.model, vids) : (studio ?? "image");
   useEffect(() => {
     if (!draft) return;
