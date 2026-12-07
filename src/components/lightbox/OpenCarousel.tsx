@@ -5,7 +5,7 @@
 // Studio switches its own engine in place); otherwise it is a link to the engine (carouselEngineHref).
 import Link from "next/link";
 import { LB_COPY } from "@/components/lightbox/lightboxModel";
-import { carouselEngineHref } from "@/lib/studio/carouselEngine";
+import { carouselEngineHref } from "@/lib/studio/swapHref";
 
 /** two cards fanned: the slides of a carousel */
 const I_CAROUSEL = "M8 4.5h11v15H8z M5 7v12.5h9";

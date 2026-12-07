@@ -445,7 +445,7 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
     "K Generate says how many tries a press makes; on its way how far it is; the count \"3 reels\"");
   ok(SWAP_BULK_MAX === 20, "K the cap: 20 reels a press (× 4 tries = 80 runs)");
   // the hand-off (Trending's and Saved's Select, the old /blueprints links)
-  ok(bk.swapHandoffHref(["a", "b"], "11111111-1111-4111-8111-111111111111") === "/studio/videos?engine=character-swap&reels=a%2Cb&for=11111111-1111-4111-8111-111111111111" && bk.swapHandoffHref([]) === "/studio/videos?engine=character-swap",
+  ok(bk.swapHandoffHref(["a", "b"], "11111111-1111-4111-8111-111111111111") === "/studio?engine=character-swap&reels=a%2Cb&for=11111111-1111-4111-8111-111111111111&kind=video" && bk.swapHandoffHref([]) === "/studio?engine=character-swap&kind=video",
     "K Select → Character swap: the Video Studio, the engine picked, the reels' ids, her");
   ok(JSON.stringify(bk.handedReels(" a,b,,bad id,c ")) === '["a","b","c"]' && bk.handedReels(null).length === 0, "K the reels handed over read back (a malformed id dropped)");
   const studioSrc = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
@@ -459,7 +459,7 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   ok(/const bulkBar = \(\(swapOn \|\| describeOn\) && swap\.places\.length > 1\) \|\| \(videoSwapOn && vswap\.reels\.length > 1\);/.test(studioSrc) && /tapped\.current = t\.key;\n(?:\s*\/\/[^\n]*\n)?\s*if \(bulkBar(?: \|\| t\.set)?\) return;/.test(studioSrc),
     "K while the bar holds several reels or pictures, a tap on a try only shows it (the bar keeps them)");
   const bp = readFileSync("src/app/(app)/blueprints/page.tsx", "utf8");
-  ok(/redirect\(`\/studio\/videos\?\$\{to\}`\)/.test(bp) && /engine: "character-swap"/.test(bp) && !/BlueprintsPage/.test(bp), "K /blueprints redirects to the Video Studio's Character swap (its ?reels= and ?for= along)");
+  ok(/redirect\(studioHref\("video", to\)\)/.test(bp) /* OP8 D5: straight to /studio?…&kind=video */ && /engine: "character-swap"/.test(bp) && !/BlueprintsPage/.test(bp), "K /blueprints redirects to the Video Studio's Character swap (its ?reels= and ?for= along)");
 }
 // ── KP1: the keyframe picked by hand (default), Neon's pick refused = wait at Keyframe ──
 {

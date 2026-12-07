@@ -138,10 +138,7 @@ check("F hairline.css: 2 px, ink on edge, white on .3 white on media, the 300 ms
 // the Studio's Image card
 {
   const IV = await import("@/components/studio/imageView");
-  const ImMod = await import("@/components/studio/useImage");
-  const Im = ((ImMod as unknown as { default?: typeof ImMod }).default ?? ImMod) as typeof ImMod;
-  const IT = Im.imageTestHooks;
-  const ImageMode = comp(await import("@/components/studio/ImageMode"));
+  // OP8 D5: the old Studio's Image card (useImage, ImageMode) is deleted — its card check went with it; imageView's stay
   const t0 = Date.parse("2026-10-19T10:00:00Z");
   const RUNI = "9b1c0000-0000-4000-8000-0000000000a1";
   const PH = "https://storage.realstagram.ai/uploads/u/photos/car-selfie.jpg";
@@ -158,13 +155,6 @@ check("F hairline.css: 2 px, ink on edge, white on .3 white on media, the 300 ms
     IV.gpuRowOf({ steps: [{ key: "who", kind: "character", status: "done", generationId: null }, { key: "swap", kind: "gpu", status: "running", generationId: "aa11" }] }),
     IV.gpuRowOf({ steps: [{ key: "swap", kind: "gpu", status: "done", generationId: "aa11" }] }), IV.gpuRowOf({ steps: [{ key: "swap", kind: "gpu", status: "running", generationId: null }] }), IV.gpuRowOf({}),
   ], ["aa11", null, null, null]);
-  IT.set((x) => ({ ...x, user: null, photoBusy: false, photoError: null, askCharacter: false, rates: {}, now: t0 + 48_000, session: [irun({ progress: FX.sampling42, batch: 2 })] as never, draft: { ...IT.empty(), photo: PHOTO, prompt: "P", runId: RUNI } as never }));
-  const html = renderToStaticMarkup(h(ImageMode as never, { phone: false } as never));
-  const cards = html.match(/<div class="si-card run">[\s\S]*?<span class="tl">/g) ?? [];
-  check("F the Studio card: two running cards, each its bar at 42 % on media; the line once (mono numbers), \"usually 3:40\"; the session tile's bar at its foot", [
-    cards.length, cards.map((c) => count(c, 'class="pg-bar media"') + ":" + count(c, 'style="width:42%"')), text(html).includes("Qwen 2.1 · sampling 42 of 80 · stage 2 of 3 · 0:48usually 3:40"),
-    /data-live-line="true">Qwen 2\.1 · sampling <span class="pg-n">42<\/span>/.test(html), /class="t on run"[^>]*>[\s\S]*?<span class="pg-bar media"[^>]*data-pct="42"/.test(html),
-  ], [2, ["1:1", "1:1"], true, true, true]);
 }
 
 // the Feed's running tiles
@@ -215,14 +205,10 @@ check("F hairline.css: 2 px, ink on edge, white on .3 white on media, the 300 ms
 section("G the data path");
 {
   const feed = readFileSync("src/components/feed/useJobsFeed.ts", "utf8");
-  const img = readFileSync("src/components/studio/useImage.ts", "utf8");
   const rv = readFileSync("src/components/history/run/RunView.tsx", "utf8");
-  const video = readFileSync("src/components/studio/VideoMode.tsx", "utf8");
-  const scss = readFileSync("src/components/studio/studio.css", "utf8");
   check("G the Feed still polls /api/swap/status for running swaps and merges the progress (mergeSwapStatus)", [/fetch\(`\/api\/swap\/status\?ids=\$\{ids\.join\(","\)\}`/.test(feed), /mergeSwapStatus\(prev, rows\)/.test(feed), /setInterval\(tick, SWAP_POLL_MS\)/.test(feed)], [true, true, true]);
-  check("G useImage: the status call rides the run-view tick (one setInterval in watch, fetchSwapProgress inside it)", [/function watch[\s\S]*?setInterval\(async[\s\S]*?fetchSwapProgress\(\[gid\]\)[\s\S]*?\}, POLL_MS\);/.test(img), (img.match(/setInterval\(/g) ?? []).length], [true, 2]);
+  // OP8 D5: "G useImage …" and "G the Video card's fake bar is gone" removed: the old Studio (useImage, VideoMode, studio.css) is deleted
   check("G History polls only for running gpu steps (useSwapProgress on their generation ids)", /s\.kind === "gpu" && s\.status === "running" && !!s\.generationId/.test(rv) && /useSwapProgress\(gpuIds\)/.test(rv), true);
-  check("G the Video card's fake bar is gone (no .pb, no sv-grow); Wan keeps the time words", [/className="pb"/.test(video), /sv-grow|\.pb\{|\.pb span/.test(scss), /\{view\.time\}/.test(video)], [false, false, true]);
   check("G the docs: SWAP_QWEN21.md and STUDIO.md each say it is drawn again (PG1)", [/drawn again \(PG1/i.test(readFileSync("docs/SWAP_QWEN21.md", "utf8")), /PG1/.test(readFileSync("docs/STUDIO.md", "utf8"))], [true, true]);
   const words = JSON.stringify([P.TIME_USUAL, P.QUEUED_WORDS]);
   check("G no host name, no price, no \"free\" in the progress words", [/atlas|openrouter|runpod/i.test(words), /\$/.test(words), /\bfree\b/i.test(words)], [false, false, false]);

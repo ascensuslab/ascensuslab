@@ -127,7 +127,7 @@ check("the last step, chosen: New reel", nextOf(bp, { ...run, tab: "video" }, ()
     blueprintTargetOf({ id: B, model: "m2", params: { note: "Blueprint · General · Video", workflow: { runId: B } } })?.href,
     blueprintTargetOf({ id: B, model: "m2", params: { note: "Blueprint · General · Video", workflow: { runId: B } } })?.label,
     blueprintTargetOf({ id: B, params: { note: "Something else", workflow: { runId: B } } }),
-  ], [`/studio/videos?open=${B}&model=m2`, "Open in Studio", null]);
+  ], [`/studio?open=${B}&model=m2&kind=video`, "Open in Studio", null]);
 }
 check("a stored run reads back; another blueprint's or junk → null", [readRun(JSON.parse(JSON.stringify(run)), bp)?.tab, readRun({ v: 1, blueprint: "x", steps: {} }, bp), readRun("junk", bp)], ["video", null, null]);
 

@@ -1,6 +1,8 @@
 // Standalone URL helpers for Studio Character swap & Carousel hand-offs (zero heavy imports so Lightbox / Trending
 // stay free of carouselEngine / characterSwap / krea2 client bundles). Pure.
 
+import { studioHref } from "./studioHref";
+
 const ITEM_ID_RE = /^(?=.*[A-Za-z0-9])[A-Za-z0-9._:-]{1,200}$/;
 
 export function handedCarousel(raw: string | null | undefined): string | null {
@@ -14,7 +16,7 @@ export function swapCarouselHref(trendingId: string | null, forId?: string | nul
   const id = handedCarousel(trendingId);
   if (id) q.set("carousel", id);
   if (forId?.trim()) q.set("for", forId.trim());
-  return `/studio/images?${q}`;
+  return studioHref("image", q);
 }
 
 /** The Carousel engine, maybe with her picture (our own file) and her: /studio/images?engine=carousel[&photo=][&for=] */
@@ -22,5 +24,5 @@ export function carouselEngineHref(photo?: string | null, forId?: string | null)
   const q = new URLSearchParams({ engine: "carousel" });
   if (photo) q.set("photo", photo);
   if (forId?.trim()) q.set("for", forId.trim());
-  return `/studio/images?${q}`;
+  return studioHref("image", q);
 }

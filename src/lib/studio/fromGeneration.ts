@@ -17,7 +17,8 @@
 import { swapHandoffHref } from "@/lib/characterSwap/video";
 import { swapCarouselHref } from "@/lib/studio/swapHref";
 import { CHARACTER_SWAP } from "@/lib/studio/characterSwap";
-import { STUDIO_DEFAULT_MODEL, STUDIO_PATH, kindOfUrl, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
+import { studioHref } from "@/lib/studio/studioHref";
+import { STUDIO_DEFAULT_MODEL, kindOfUrl, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
 import { normalizeTags } from "@/lib/studio/tags";
 
 type Obj = Record<string, unknown>;
@@ -167,10 +168,10 @@ export function legacyStudioTarget(path: string, get: (k: string) => string | nu
   const forId = (get("for") ?? "").trim().toLowerCase();
   const her = UUID_RE.test(forId) ? forId : null;
   const from = (get("from") ?? "").trim().toLowerCase();
-  if (UUID_RE.test(from)) return `${STUDIO_PATH[kind]}?from=${from}`;
+  if (UUID_RE.test(from)) return studioHref(kind, `from=${from}`);
   const reels = [...(get("reels") ?? "").split(","), get("reel") ?? ""].map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_:.-]{1,120}$/.test(x));
   if (reels.length) return swapHandoffHref([...new Set(reels)], her);
   const photo = (get("photo") ?? "").trim();
   if (photo.startsWith("trending:")) return swapCarouselHref(photo.slice("trending:".length), her);
-  return STUDIO_PATH[kind];
+  return studioHref(kind);
 }
