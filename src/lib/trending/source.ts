@@ -11,6 +11,7 @@ import type {
   TrendingPage,
   TrendingProfile,
   TrendingProfileHighlights,
+  TrendingProfileLibrary,
   TrendingProfilePosts,
   TrendingProfileReels,
   TrendingQuery,
@@ -76,7 +77,13 @@ export interface TrendingAllContentSource {
 export type TrendingIndex = { items: TrendingItem[]; sorted: TrendingListSort | null };
 export interface TrendingIndexSource {
   index(q: { type: TrendingType; sort: TrendingListSort }): Promise<TrendingIndex>;
+  /** OP6 PR 3: a followed profile's library whole (light), in its order — null = not followed */
+  libraryIndex(q: TrendingLibraryQuery): Promise<TrendingLibraryIndex | null>;
+  /** the full items of ids of that library (≤ 100), in that order — null = not followed */
+  libraryItems(q: TrendingLibraryQuery, ids: readonly string[]): Promise<TrendingItem[] | null>;
 }
+export type TrendingLibraryQuery = { handle: string; network?: string; library: TrendingProfileLibrary; sort: TrendingListSort };
+export type TrendingLibraryIndex = TrendingIndex & { profile: { handle: string; network: string; country: string; models: string[] | null } };
 export const hasIndex = <S extends object>(s: S): s is S & TrendingIndexSource => typeof (s as Partial<TrendingIndexSource>).index === "function";
 
 /** what getSource answers: the feed, the highlights, the account types, All content */

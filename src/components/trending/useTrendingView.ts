@@ -15,7 +15,8 @@
 //     one goes at the end — viewModel.keptOrder), the held items that changed are read again in place;
 //   · `active` false (the Studio's Trending pane while another source is shown): no poll, no ring, no refresh;
 //   · Select all reads every tile first (`loadAll`, 4 reads at a time).
-// The other kinds of lists (a profile's library) stay in useTrending; All content in useAllContent.
+// A followed profile's library (OP6 PR 3) is the same contract: its query = the page's libSearch (profile=…), the same
+// routes answer it; `live: false` — a library has no poll, ring or refresh (as before). All content: useAllContent.
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { onTabReturn } from "@/components/trending/useFocusRefresh";
@@ -42,6 +43,8 @@ type Held = {
   /** ids read and not answered (gone since the view was read) — passed over */
   skipped: ReadonlySet<string>;
   summary: TrendingViewSummary;
+  /** a library's view: the character its Status was read for */
+  character: string | null;
   asOf: string | null;
   sorted: TrendingListSort | null;
   source: TrendingSourceKind;
@@ -57,18 +60,19 @@ async function getJson<T>(url: string, what: string, signal?: AbortSignal): Prom
 }
 const fetchView = (qs: string, extra: Record<string, string>, signal?: AbortSignal) =>
   getJson<TrendingViewAnswer>(`/api/trending/view?${qs}${qs ? "&" : ""}${new URLSearchParams(extra)}`, "The feed", signal);
-/** the full items of `ids` (≤ VIEW_MORE), in that order */
-async function fetchItems(ids: readonly string[]): Promise<TrendingItem[]> {
+/** the full items of `ids` (≤ VIEW_MORE), in that order — `qs` the view's query (a library's names the library) */
+async function fetchItems(qs: string, ids: readonly string[]): Promise<TrendingItem[]> {
   const out: TrendingItem[] = [];
   for (let k = 0; k < ids.length; k += VIEW_MORE) {
-    const d = await getJson<{ items: TrendingItem[] }>(`/api/trending/view/items?ids=${ids.slice(k, k + VIEW_MORE).map(encodeURIComponent).join(",")}`, "The next reels");
+    const d = await getJson<{ items: TrendingItem[] }>(`/api/trending/view/items?ids=${ids.slice(k, k + VIEW_MORE).map(encodeURIComponent).join(",")}${qs ? `&${qs}` : ""}`, "The next reels");
     out.push(...d.items);
   }
   return out;
 }
 
-/** `qs` = the Trending tab's query (trSearch); null = the tab is not on screen (what is held stays) */
-export function useTrendingView(qs: string | null, active = true) {
+/** `qs` = the view's query (the Trending tab's trSearch, a library's libSearch); null = not on screen (what is held
+ *  stays). `live` false: no poll, ring or refresh (a library) */
+export function useTrendingView(qs: string | null, active = true, { live: liveOn = true }: { live?: boolean } = {}) {
   const [held, setHeld] = useState<Held | null>(null);
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
   const [busy, setBusy] = useState<"reload" | "more" | null>(null);
@@ -93,7 +97,7 @@ export function useTrendingView(qs: string | null, active = true) {
     try {
       const v = await fetchView(k, {}, ctl.signal);
       if (asked.current !== k || ctl.signal.aborted) return;
-      setHeld({ key: k, ids: v.ids, byId: new Map(v.items.map((i) => [i.id, i])), skipped: new Set(), summary: v.summary, asOf: v.asOf, sorted: v.sorted ?? null, source: v.source, at: Date.now() });
+      setHeld({ key: k, ids: v.ids, byId: new Map(v.items.map((i) => [i.id, i])), skipped: new Set(), summary: v.summary, character: v.character ?? null, asOf: v.asOf, sorted: v.sorted ?? null, source: v.source, at: Date.now() });
       setError(null);
     } catch (e) {
       if (asked.current !== k || ctl.signal.aborted) return;
@@ -114,7 +118,7 @@ export function useTrendingView(qs: string | null, active = true) {
   const readNext = useCallback(async (h: Held, n: number): Promise<boolean> => {
     const want = nextToLoad(h.ids, h.byId, h.skipped, n);
     if (!want.length) return false;
-    const got = await fetchItems(want);
+    const got = await fetchItems(h.key, want);
     const answered = new Set(got.map((i) => i.id));
     setHeld((d) => {
       if (!d || d.key !== h.key) return d;
@@ -148,7 +152,7 @@ export function useTrendingView(qs: string | null, active = true) {
       const chunks: string[][] = [];
       for (let k = 0; k < want.length; k += VIEW_MORE) chunks.push(want.slice(k, k + VIEW_MORE));
       for (let k = 0; k < chunks.length; k += LOAD_ALL_PARALLEL) {
-        const parts = await Promise.all(chunks.slice(k, k + LOAD_ALL_PARALLEL).map(fetchItems));
+        const parts = await Promise.all(chunks.slice(k, k + LOAD_ALL_PARALLEL).map((ids) => fetchItems(h.key, ids)));
         const got = parts.flat();
         const asked = chunks.slice(k, k + LOAD_ALL_PARALLEL).flat();
         const answered = new Set(got.map((i) => i.id));
@@ -169,7 +173,7 @@ export function useTrendingView(qs: string | null, active = true) {
   // the live merge (see the header) — an effect event, so the timers always see the current list. `rung`: a ring asked
   // for it, the 20 s gap is waived. → false only when something in flight made it stand down (the ring then asks again)
   const refresh = useEffectEvent(async (rung = false): Promise<boolean> => {
-    if (!active || qs === null) return true;
+    if (!active || !liveOn || qs === null) return true;
     if (busy || refreshing.current) return false;
     if (!rung && Date.now() - lastFetch.current < POLL_GAP_MS) return true;
     const h = heldRef.current;
@@ -185,7 +189,7 @@ export function useTrendingView(qs: string | null, active = true) {
       // the held tiles that changed since (all of them when too many did), read again in place
       const fresh = new Set(v.items.map((i) => i.id));
       const stale = [...h.byId.keys()].filter((id) => !fresh.has(id) && (v.changed === null || (v.changed ?? []).includes(id)));
-      const again = stale.length ? await fetchItems(stale) : [];
+      const again = stale.length ? await fetchItems(h.key, stale) : [];
       if (asked.current !== h.key) return true;
       setHeld((d) => {
         if (!d || d.key !== h.key) return d;
@@ -210,7 +214,7 @@ export function useTrendingView(qs: string | null, active = true) {
     wasActive.current = active;
   }, [active]);
   useEffect(() => {
-    if (!active) return;
+    if (!active || !liveOn) return;
     // every 3 min while the tab is visible (a hidden tab skips; its return is a focus refresh)
     const t = setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
@@ -220,12 +224,12 @@ export function useTrendingView(qs: string | null, active = true) {
       clearInterval(t);
       off();
     };
-  }, [active]);
+  }, [active, liveOn]);
 
   // the doorbell — one channel per page (TrendingPage mounts this hook once). The browser client is a singleton and
   // channel(topic) hands back a channel it already holds under that topic (realtime-js 2.110); removeChannel takes it off
   // in the same tick, so a remount (StrictMode, a library and back) always gets a fresh one
-  const live = active && qs !== null;
+  const live = active && liveOn && qs !== null;
   useEffect(() => {
     if (!live) return;
     const supabase = createClient();
@@ -284,6 +288,8 @@ export function useTrendingView(qs: string | null, active = true) {
     source: current?.source ?? held?.source ?? null,
     /** the order the server gave (the page never re-sorts it) */
     sorted: current?.sorted ?? null,
+    /** a library's view: the character the server read its Status for (null = none, or not answered yet) */
+    character: shown?.character ?? null,
     reload: () => {
       if (qs !== null) void reload(qs);
     },

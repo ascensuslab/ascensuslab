@@ -57,7 +57,7 @@ import { usePushedStrip } from "@/components/shell/phoneSlots";
 import type { PushedStripProps } from "@/components/shell/PhoneStrip";
 import Segmented from "@/components/shell/Segmented";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { useAllContent, useTrending, useTrendingMeta, type FeedSource } from "@/components/trending/useTrending";
+import { useAllContent, useTrendingMeta } from "@/components/trending/useTrending";
 import { useTrendingView } from "@/components/trending/useTrendingView";
 import { shortOfScreen, wantsWhole } from "@/components/trending/viewModel";
 import { ContentBar, ContentSheet, FollowedSwitch, ProfileChip } from "@/components/trending/TrendingContent";
@@ -143,6 +143,7 @@ import {
   toggleOf,
   topTags,
   trSearch,
+  libViewSearch,
   type AccountCard,
   type ContentChip,
   type ContentFilters,
@@ -181,8 +182,6 @@ const ST_PUT = (n: number) => `Put ${n} in the bar`;
 const CHAR_KEY = "rs.trending.character";
 /** the Lightbox reads the Trending tab's next tiles when it steps this close to the held end (OP6) */
 const LB_AHEAD = 4;
-/** a profile's library is read by itself up to this many, then on scroll (the Trending tab: OP6, on scroll only) */
-const PROFILE_CAP = 1000;
 /** All content reads on by itself up to this many (the first page 48, then 100 a page), more on scroll. While the
  *  filters leave fewer than a page's worth (CONTENT_MIN) it reads CONTENT_FILL rows further by itself — never the whole
  *  feed: past that the "Search further" row reads on, the same step a press */
@@ -294,20 +293,21 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   // the data. OP6: the Trending tab = the server's view of its filters (useTrendingView — the tiles in order, read on
   // scroll, and the numbers); it stays held behind Profiles, a library and All content, so the way back is instant
   const libKind: LibKind = url.lib.kind;
-  const src: FeedSource =
-    view === "library" && profile
-      ? { kind: "profile", handle: profile.handle, ...(profile.network ? { network: profile.network } : {}), library: libKind === "posts" ? "posts" : "reels", status: "all", sort: url.lib.sort ?? DEFAULT_SORT }
-      : { kind: "none" };
   const active = embed?.active ?? true;
-  const libFeed = useTrending(src);
   const trView = useTrendingView(view === "reels" ? trSearch(url.tr) : null, active && view === "reels");
+  // OP6 PR 3: a followed profile's library = its view too (no poll, as before; highlights are read apart)
+  const libView = useTrendingView(view === "library" && profile && libKind !== "highlights" ? libViewSearch(profile, url.lib, url.characterGiven) : null, active && view === "library", { live: false });
+  /** the server's view on screen (the Trending tab, a library) — null for All content and the cards */
+  const vw = view === "reels" ? trView : view === "library" && libKind !== "highlights" ? libView : null;
   // TH-AC1: All content's list (the Trending view stays held behind it, as behind the Profiles cards)
   const isContent = view === "content";
   const contentKey = isContent ? contentFeedSearch(url.content) : null;
   const content = useAllContent(contentKey);
-  const feed = isContent ? content : view === "library" ? libFeed : trView;
-  /** the Trending tab's numbers come from the server (null elsewhere — a library and All content count what they hold) */
+  const feed = isContent ? content : view === "library" ? libView : trView;
+  /** the Trending tab's numbers come from the server (null elsewhere — All content counts what it holds) */
   const sum = view === "reels" ? trView.summary : null;
+  /** a library's: its To do count and its tiles (PR 3) */
+  const libSum = view === "library" ? libView.summary : null;
   const { meta } = useTrendingMeta();
   // (OP3 / TR-8: re-read on a return to the tab only where the cards are listed — elsewhere the names serve as read)
   const prof = useProfiles(true, view === "profiles" || isContent);
@@ -334,7 +334,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
 
   // a library and All content read on by themselves up to their cap (their counts and filters see what is held); the
   // Trending tab never reads ahead (OP6: its numbers are the server's) — more on scroll only
-  const cap = view === "library" ? PROFILE_CAP : isContent ? CONTENT_CAP : 0;
+  const cap = isContent ? CONTENT_CAP : 0;
   const loaded = feed.items?.length ?? 0;
   const { loadMore } = feed;
   const canMore = !!feed.items && feed.hasMore && !feed.loadingMore && !feed.reloading && !feed.error;
@@ -345,7 +345,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   // a library opened without a character in the URL: the profile's own For character (the whole profile is for one),
   // else the last used
   const profileChar = useMemo(() => (shownProfile ? characterOfProfile(shownProfile, index) : null), [shownProfile, index]);
-  const libCharId = url.characterGiven ? url.lib.character : (profileChar?.id ?? url.lib.character);
+  // (PR 3: the server read the view for the same rule — the character it used wins, so the held tiles re-filter alike)
+  const libCharId = url.characterGiven ? url.lib.character : (libView.character ?? profileChar?.id ?? url.lib.character);
   const trChar = charOf(url.tr.character);
   const libChar = charOf(libCharId);
   const contentChar = charOf(url.content.character);
@@ -383,7 +384,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   // OP6: the Trending tab's tiles always come in their final order (the view ordered and filtered them on the server);
   // the page filters the held ones again with the same rule, so a filter click narrows at once and a tile a local change
   // took out (a save, the marks re-read) leaves before the next answer
-  const presorted = view === "reels" || (!!feed.sorted && feed.sorted === (url.lib.sort ?? DEFAULT_SORT));
+  const presorted = !!vw;
   // TH-AC1: All content — the server's order when it is the Sort asked, Status / window filtered here
   const contentPresorted = isContent && !!content.sorted && content.sorted === contentSortOf(url.content.kind, url.content.sort);
   const shown: ReelRow[] = useMemo(
@@ -592,10 +593,11 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const gridPaint = useStableCallback(paintPick);
   // the open lightbox item → its tile (a slide's tile in the slide view)
   const openTile = openKey ? (slideView ? (gridRows.find((r) => lbKeyOfRow(r) === openKey)?.item.id ?? null) : openKey.split("#")[0]) : null;
-  // the numbers: the Trending tab's from the server's view (`sum`), a library's and All content's from what they hold
+  // the numbers: the Trending tab's and a library's from the server's view (`sum`, `libSum`), All content's from what it
+  // holds
   const todoN = isContent
     ? rows.filter((r) => inWindow(r, url.content.win) && statusOfRow(r, contentChar) === "todo").length
-    : view === "library" ? rows.filter((r) => inWindow(r, url.lib.win) && statusOfRow(r, libChar) === "todo").length : (sum?.todo ?? 0);
+    : view === "library" ? (libSum?.todo ?? 0) : (sum?.todo ?? 0);
   const counts = useMemo(() => (sum ? { tracked: sum.tracked, recreated: sum.recreated } : countsOf(rows, now)), [sum, rows, now]);
   const regions = useMemo(() => regionsOf([...(meta?.countries ?? []), ...(sum ? sum.countries : rows.map((r) => r.item.country))]), [sum, rows, meta]);
   const tags = useMemo(() => sum?.tags ?? topTags(rows), [sum, rows]);
@@ -603,7 +605,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const kindCount = (t: TrType): number | null => (sum ? (t === url.tr.type ? sum.total : sum.other) : null);
   /** the tiles the filters leave: the Trending tab's whole list (the server's count, less what a local change took out
    *  before the next answer), else what is shown (while a new view is read the count line is blank) */
-  const shownN = sum && !trView.pending ? Math.max(shown.length, sum.shown - (trView.items ?? []).filter((it) => !shownIds.has(it.id)).length) : shown.length;
+  const vwSum = vw?.summary ?? null;
+  const shownN = vw && vwSum && !vw.pending ? Math.max(shown.length, vwSum.shown - (vw.items ?? []).filter((it) => !shownIds.has(it.id)).length) : shown.length;
   // a carousel opens as its slides, one lightbox item each (the tile opens the first)
   const lbItems = shown
     .filter((r) => r.item.media[0]?.url)
@@ -612,13 +615,13 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   // reads the next tiles, so its arrows go on past them; Select mode reads every tile of the view, so Select all, the
   // set bar's « 1 hidden » and its count are exact
   const lbAt = openKey ? lbItems.findIndex((x) => x.key === openKey) : -1;
-  const nearEnd = view === "reels" && lbAt >= 0 && lbAt >= lbItems.length - LB_AHEAD && canMore;
+  const nearEnd = !!vw && lbAt >= 0 && lbAt >= lbItems.length - LB_AHEAD && canMore;
   const readForLb = useEffectEvent(() => loadMore());
   useEffect(() => {
     if (nearEnd) queueMicrotask(readForLb);
   }, [nearEnd]);
-  const readAll = useEffectEvent(() => void trView.loadAll());
-  const selectWhole = view === "reels" && wantsWhole({ select: selOn, hasMore: trView.hasMore, loadingMore: trView.loadingMore, error: trView.error });
+  const readAll = useEffectEvent(() => void vw?.loadAll());
+  const selectWhole = !!vw && wantsWhole({ select: selOn, hasMore: vw.hasMore, loadingMore: vw.loadingMore, error: vw.error });
   useEffect(() => {
     if (selectWhole) queueMicrotask(readAll);
   }, [selectWhole]);
@@ -859,7 +862,11 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           ? TR_COPY.typesCount(typeBlocksN)
           : ""
       : view === "library"
-        ? (libKind === "highlights" ? hlStories : shown.length).toLocaleString("en-US")
+        ? libKind === "highlights"
+          ? hlStories.toLocaleString("en-US")
+          : feed.items && !libView.pending
+            ? shownN.toLocaleString("en-US")
+            : ""
         : feed.items && !trView.pending
           ? TR_COPY.count(shownN, url.tr.type)
           : "";
@@ -1195,7 +1202,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           ? TR_COPY.typesMeta(typesMeta.types, typesMeta.accounts)
           : ""
       : view === "library"
-        ? TR_COPY.libSummary(url.lib.status, libChar?.name ?? null, libKind === "highlights" ? hlStories : shown.length)
+        ? TR_COPY.libSummary(url.lib.status, libChar?.name ?? null, libKind === "highlights" ? hlStories : shownN)
         : feed.items
           ? TR_COPY.summary(url.tr.status, trChar?.name ?? null, shownN, url.tr.type)
           : "";
@@ -1336,7 +1343,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   // on by scrolling only, so when what it holds does not fill the scroller (a tall screen with many columns, a re-filter
   // that left few held tiles) no scroll can come and it reads on by itself until it does (a failed read stops it:
   // canMore tests the error). The two never both hold: read.auto is never true on the Trending tab (its cap is 0)
-  const fillOn = view === "reels" && !embed && canMore;
+  const fillOn = !!vw && !embed && canMore;
   useEffect(() => {
     if (!active) return;
     if (read.auto || (fillOn && scroller.current && shortOfScreen(scroller.current))) queueMicrotask(readOn);
@@ -1366,7 +1373,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       </div>
     ) : feed.error && !feed.items ? (
       <Empty text={feed.error} onReload={feed.reload} />
-    ) : feed.items && shown.length === 0 && !canMore && !read.note && !(view === "reels" && trView.pending) ? (
+    ) : feed.items && shown.length === 0 && !canMore && !read.note && !vw?.pending ? (
       <Empty text={isContent && feed.total === 0 ? TR_COPY.contentNothing(url.content.kind) : TR_COPY.nothing} />
     ) : (
       <TrendingReels
@@ -1411,7 +1418,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           <div className="tr-h2">{row2}</div>
         </div>
       )}
-      <div className={`tr-scroll${view === "reels" && trView.pending ? " pending" : ""}`} ref={scroller} onScroll={onScroll} aria-busy={view === "reels" && trView.pending ? true : undefined}>
+      <div className={`tr-scroll${vw?.pending ? " pending" : ""}`} ref={scroller} onScroll={onScroll} aria-busy={vw?.pending ? true : undefined}>
         {phone && !selOn && (view === "profiles" || isContent) && <div className="tr-fswrow">{followedSwitch(true)}</div>}
         {phone && selOn ? <PhoneSelSummary bar={bar} onSelectAll={selectAll} onDone={endSelect} /> : phone && summary && <div className="tr-count">{summary}</div>}
         {body}

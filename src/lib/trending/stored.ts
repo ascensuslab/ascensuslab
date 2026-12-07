@@ -39,7 +39,7 @@ import { libraryMultipliersRaw, roundViral, sampleOfRow, withLibraryViral } from
 import { decodeOffset, encodeOffset, orderIds, type ListSort, type OrderRow } from "@/lib/trending/order";
 import { sharedItemIds } from "@/lib/trending/store";
 import { profileKey, type FeedItem, type FeedProfile, type FeedQuery, type TrendingFeedPage } from "@/lib/trending/feed";
-import type { TrendingFeed, TrendingIndex, TrendingIndexSource } from "@/lib/trending/source";
+import type { TrendingFeed, TrendingIndex, TrendingIndexSource, TrendingLibraryIndex, TrendingLibraryQuery } from "@/lib/trending/source";
 import {
   TRENDING_MAX_LIMIT,
   TRENDING_PAGE_SIZE,
@@ -380,43 +380,59 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
     return ids.map((id) => by.get(id)).filter((r): r is StoredItemRow => !!r);
   }
 
+  /** a profile's library rows (live, a readable file, visible): the ones it owns (profile_handle) + the ones it shares
+   *  with another followed profile (a collab reel: one row, kept by the profile that brought it first — store.ts
+   *  sharedItemIds), read with `cols` (ORDER_COLS for a page's order, LIGHT_COLS for the view's index) */
+  async function libraryRows<R extends { id: string }>(p: ProfileRow, type: "reel" | "carousel", cols: string): Promise<R[]> {
+    const live = <Q,>(b: Q) => (b as Filtered<Q>).eq("network", p.network).eq("type", type).is("deleted_at", null).gt("media_count", 0).or(VISIBLE_FILTER);
+    const own = await readAllLight<R>(() => live(admin.from("trending_items").select(cols)).eq("profile_handle", p.handle), "library read");
+    const ownIds = new Set(own.map((r) => r.id));
+    const shared = sharedItemIds(p.raw).filter((id) => !ownIds.has(id));
+    const rows = [...own];
+    for (let k = 0; k < shared.length; k += 100) {
+      const { data, error } = await live(admin.from("trending_items").select(cols)).in("id", shared.slice(k, k + 100));
+      if (error) storeFail(error, "library shared read");
+      rows.push(...((data ?? []) as unknown as R[]));
+    }
+    return rows;
+  }
+
+  /** a library's order (order.ts) and its reels' ↗ / ↘ multipliers (LV1: over the profile's WHOLE history, as the CRM
+   *  does; unrounded for the order, rounded for the badge), kept ORDER_TTL_MS per instance */
+  function orderOfLibrary(key: string, type: "reel" | "carousel", sort: ListSort, rows: readonly OrderRow[]): Ordered {
+    const samples = type === "reel" ? rows.map(sampleOfRow) : [];
+    const mult = type === "reel" ? libraryMultipliersRaw(samples, samples) : null;
+    // the CRM's library sort reads likes ÷ views for the engagement nudge
+    const o = { at: Date.now(), ids: orderIds(rows, sort, { engagement: "likes", ...(mult ? { multipliers: mult } : {}) }), mult };
+    keepOrder(key, o);
+    return o;
+  }
+  const libraryKey = (p: ProfileRow, type: string, sort: ListSort) => `${p.network}|${p.handle}|${type}|${sort}`;
+  /** the library's order: the kept one, else read (ORDER_COLS) */
+  async function libraryOrder(p: ProfileRow, type: "reel" | "carousel", sort: ListSort, reuse: boolean): Promise<Ordered> {
+    const key = libraryKey(p, type, sort);
+    return (reuse ? cachedOrder(key) : null) ?? orderOfLibrary(key, type, sort, await libraryRows<OrderRow>(p, type, ORDER_COLS));
+  }
+  /** items as a library answers them (the profile's handle and current models; a reel's rounded multiplier) */
+  const libraryOut = (p: ProfileRow, o: Ordered, rows: readonly StoredItemRow[]): TrendingItem[] => {
+    const items = rows.map((r) => itemOut(r, { library: { handle: p.handle, models: p.models } })).filter((i): i is TrendingItem => i !== null);
+    const mult = o.mult;
+    return mult ? withLibraryViral(items, new Map(items.map((i) => [i.id, roundViral(mult.get(i.id) ?? null)]))) : items;
+  };
+
   /** TO1: a profile's library in `sort`'s order (order.ts) — the WHOLE library ordered first, then answered a page at
-   *  a time (an offset cursor). Its rows = the ones it owns (profile_handle) + the ones it shares with another followed
-   *  profile (a collab reel: one row, kept by the profile that brought it first — store.ts sharedItemIds). A reel's ↗ / ↘
-   *  multiplier (LV1) is computed over the profile's WHOLE history, as the CRM does. No sort = Newest. */
+   *  a time (an offset cursor). No sort = Newest. */
   async function library(type: "reel" | "carousel", handle: string, q: { network?: string; cursor?: string; limit?: number; sort?: ListSort }): Promise<TrendingProfileReels | null> {
     const p = await profileRow(handle, q.network);
     if (!p) return null;
     const limit = limitOf(q.limit);
     const sort: ListSort = q.sort ?? "newest";
-    const key = `${p.network}|${p.handle}|${type}|${sort}`;
-    let o = q.cursor ? cachedOrder(key) : null;
-    if (!o) {
-      const live = <Q,>(b: Q) => (b as Filtered<Q>).eq("network", p.network).eq("type", type).is("deleted_at", null).gt("media_count", 0).or(VISIBLE_FILTER);
-      const own = await readAllLight(() => live(admin.from("trending_items").select(ORDER_COLS)).eq("profile_handle", p.handle), "library read");
-      const shared = sharedItemIds(p.raw).filter((id) => !own.some((r) => r.id === id));
-      const rows = [...own];
-      for (let k = 0; k < shared.length; k += 100) {
-        const { data, error } = await live(admin.from("trending_items").select(ORDER_COLS)).in("id", shared.slice(k, k + 100));
-        if (error) storeFail(error, "library shared read");
-        rows.push(...((data ?? []) as OrderRow[]));
-      }
-      // LV1: the multipliers over the whole history (reels only; unrounded for the order, rounded for the badge)
-      const samples = type === "reel" ? rows.map(sampleOfRow) : [];
-      const mult = type === "reel" ? libraryMultipliersRaw(samples, samples) : null;
-      // the CRM's library sort reads likes ÷ views for the engagement nudge
-      o = { at: Date.now(), ids: orderIds(rows, sort, { engagement: "likes", ...(mult ? { multipliers: mult } : {}) }), mult };
-      keepOrder(key, o);
-    }
+    const o = await libraryOrder(p, type, sort, !!q.cursor);
     const offset = decodeOffset(q.cursor, sort) ?? 0;
     const pageIds = o.ids.slice(offset, offset + limit);
     const data = await rowsInOrder(pageIds);
     askFor(data);
-    let items = data.map((r) => itemOut(r, { library: { handle: p.handle, models: p.models } })).filter((i): i is TrendingItem => i !== null);
-    if (o.mult) {
-      const mult = o.mult;
-      items = withLibraryViral(items, new Map(pageIds.map((id) => [id, roundViral(mult.get(id) ?? null)])));
-    }
+    const items = libraryOut(p, o, data);
     return {
       profile: { handle: p.handle, network: p.network, country: p.country },
       items,
@@ -482,6 +498,29 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
       const by = new Map(rows.map((r) => [r.id, r]));
       const ids = orderIds(rows.map((r) => ({ id: r.id, agency_created_at: r.agency_created_at, stats: r.r_stats })), q.sort);
       return { items: ids.map((id) => itemOut(lightItemRow(by.get(id)!))).filter((i): i is TrendingItem => i !== null), sorted: q.sort };
+    },
+    /** OP6 PR 3: a followed profile's library whole, its light form, in its order (the page's own read: libraryRows +
+     *  the same order and multipliers, kept for the next pages' item reads); null = not followed */
+    async libraryIndex(q: TrendingLibraryQuery): Promise<TrendingLibraryIndex | null> {
+      const p = await profileRow(q.handle, q.network);
+      if (!p) return null;
+      const type = q.library === "posts" ? "carousel" : "reel";
+      const rows = await libraryRows<LightRow>(p, type, LIGHT_COLS);
+      const o = orderOfLibrary(libraryKey(p, type, q.sort), type, q.sort, rows.map((r) => ({ id: r.id, agency_created_at: r.agency_created_at, stats: r.r_stats })));
+      const by = new Map(rows.map((r) => [r.id, r]));
+      return { profile: { handle: p.handle, network: p.network, country: p.country, models: p.models ?? null }, items: libraryOut(p, o, o.ids.map((id) => lightItemRow(by.get(id)!))), sorted: q.sort };
+    },
+    /** OP6 PR 3: the full items of `ids` of that library (≤ 100), in that order, as its page answers them — an id the
+     *  library does not hold is left out (never answered under the profile's name); their copies are asked for */
+    async libraryItems(q: TrendingLibraryQuery, ids: readonly string[]): Promise<TrendingItem[] | null> {
+      const p = await profileRow(q.handle, q.network);
+      if (!p) return null;
+      const type = q.library === "posts" ? "carousel" : "reel";
+      const o = await libraryOrder(p, type, q.sort, true);
+      const held = new Set(o.ids);
+      const data = await rowsInOrder(ids.filter((id) => held.has(id)));
+      askFor(data);
+      return libraryOut(p, o, data);
     },
     async list(q: TrendingQuery): Promise<TrendingPage> {
       const limit = limitOf(q.limit);
