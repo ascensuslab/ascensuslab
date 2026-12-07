@@ -58,3 +58,55 @@ false alarms; GPT-6.1 Sol 4/4 on length. No migration: the state lives in the st
   patch on a real row and `/active` on real `outfit-clean` steps are checked only by the goldens' fakes.
 - The dry run on the real account (read only): ≈ $0.0316, up to $0.0738 per photo for 2 photos of Valentine.
 - The panel and the badges were not seen in a logged-in browser walk here: to check in production.
+
+# OC2 — GPT Image first for micro bottoms, no length check, nothing lost (2026-12-07, Adam)
+
+## Why
+A real run on 10 photos: 6 saved, 4 refused — and 3 of those 4 had a good first try that the check refused wrongly.
+The length judge (GPT-6.1 Sol) called "longer" 6 micro bottoms out of 7, so almost every micro went to GPT Image anyway,
+after a wasted Seedream try (the tests of 07/12 had already shown Seedream lengthening micro bottoms 16 times out of 16).
+Adam: select raws → the best result directly, no wasted generations, nothing lost.
+
+## The new rules (`outfit-clean` v2)
+1. `read` unchanged (Qwen, CHOOSE): the view → the template, the bottom → micro (micro shorts, micro skirt, mini dress).
+2. `first`: a micro bottom → GPT Image 2.6 Sunburst Edit (medium, 1024x1536, moderation low, png); anything else,
+   swimwear included → Seedream 5.5 Edit (1776*2368, png). The same template text for both.
+3. `check1` unchanged (Qwen, CHECK v2). **No length check**: the `length1` / `length2` steps, the LENGTH prompt and schema
+   and `MODELS.outfitLengthReader` are gone.
+4. `plan`: the check lists an issue, or the first try made no picture → ONE retry on the SAME engine; else none.
+5. `verdict`: a passing try (the retry if it ran and passed, else the first if it passed). Both tries made a picture and
+   both failed the check → the one with FEWER listed issues (a tie → the first), `clean.review: true` +
+   `clean.review_reason`, saved to Clean like a passing one (raw → Done). One picture only, failing → kept the same way.
+   No picture at all → the run fails (the raw stays in Raw, « Failed · Retry »). A check call that errors → accepted,
+   `checked: false`. The outputs carry exactly ONE picture url. `clean` also gains `kept` (1 | 2).
+6. Compatibility: a v1 run still reads in `/active` and the save (same step keys; no `review` in its verdict). A v1 run
+   resumed by the new recipe (its snapshot has the length steps and v1's plan ports) makes its tries on Seedream, as v1
+   did; the length steps it never calls end skipped. `/active` reads each `first` row's sent model (`inputs->>model`), so
+   the badge names the engine really running, v1 or v2.
+7. `/active` adds `review` / `review_reason`; the badge « To check » (the « Not checked » badge's look) shows on the raw
+   (Done) and on its Clean outfit, the reason on hover.
+8. The panel: « Seedream 5.5 Edit · GPT Image 2.6 for micro shorts, micro skirts and mini dresses »; « ≈ $u per photo, up
+   to $max with a retry ». The outline still prices `first` on Seedream and `retry` on GPT Image (both engines in the
+   estimate); `cleanPriceOf` counts a try at the DEARER of the two: ≈ = reader + one try + check; up to = reader + two
+   tries + two checks. On the price list: reader $0.000655, check $0.000841, Seedream $0.0344, GPT medium 1024×1536
+   $0.122528 → ≈ $0.124, up to $0.247 per photo. On a key's quote the dearer engine is whichever quotes higher.
+   OC2b: GPT Image 2.6 is billed by tokens; its price-list rows (« Medium · 1024×1536 » $0.122528) are the provider's
+   pre-run RESERVATION CEILINGS (the catalog's own explanation), and the bill settles down to the tokens used: $0.0244
+   and $0.0376 on real runs (Seedream $0.0301). The step was already priced with quality medium and 1024x1536 (not the
+   cause). The quote on the key is the real price, but it was asked on `{ size, quality, moderation, output_format }`
+   only — no input photo, no prompt (≈ $0.012, under the bill). Now each maker's `budget` = makerFields of the recipe
+   (the photo `$inputs.photo` as its one picture, the « Front + back » prompt, the size, the fixed settings), so the
+   quote is asked on the body actually sent. The price list (no key, or no quote) still shows the ceiling.
+9. The member cap (402) counts each photo's worst case = the panel's « up to » × photos (OC2b: `cleanCapOf`, through
+   `RunStartMeta.capUsdOf` — server callers only; every other run still counts the estimate's usd). Before, it counted
+   the estimate = reader + one Seedream try + one GPT try + two checks.
+
+## Files
+`src/lib/outfitClean/{definition,decide,words}.ts`, `src/lib/recipes/outfitClean.ts`, `src/lib/llm-models.ts`,
+`src/lib/wardrobeCleanBatch.ts`, `src/lib/wardrobeCleanBatchServer.ts`, `src/components/library/{cleanBatch.tsx,
+cleanBatchModel.ts,CleanPanel.tsx}`; goldens `outfit-clean` (rewritten for every branch), `clean-batch` (J repins; H can
+be skipped with `CLEAN_GOLDEN_OFFLINE=1`), `raw-done` (P 11, P 12).
+
+## Not verified
+No real run (no paid generation): GPT Image as a first try, the review keep and « To check » on real rows are checked by
+the goldens' fakes only. No logged-in walk of the panel and the badge.

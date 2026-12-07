@@ -1,4 +1,6 @@
-// Golden · Clean outfit (OC1, 2026-12-07, Adam): the system workflow "outfit-clean" and its recipe — the readers' answers
+// Golden · Clean outfit (OC1, 2026-12-07, Adam; OC2 the same day: v2 — GPT Image first for a micro bottom, the retry on
+// the same engine, no length check, two failed tries → the better one kept for review): the system workflow
+// "outfit-clean" and its recipe — the readers' answers
 // read, the retry decided, the verdict, the template pair, a run read back, the outline, and the recipe on a fake runtime
 // (keyed rows, `onError: skip`, script ports, a step failure → run.error, as src/lib/recipes/runtime.ts does) through every
 // branch. No network, nothing paid.
@@ -6,11 +8,12 @@
 import { createHash } from "node:crypto";
 import { definition, OUTFIT_CLEAN_SLUG, OUTFIT_ENGINES, OUTFIT_TEMPLATES, READER_TIMEOUT_S, type OutfitPrompts } from "@/lib/outfitClean/definition";
 import {
-  attemptFailure, cleanTraceOf, isMicro, outfitNameKey, pickOutfitPair, promptsOf, readCheck, readLength, readPick, retryEngineOf, verdictOf,
+  attemptFailure, cleanTraceOf, firstEngineOf, isMicro, outfitNameKey, pickOutfitPair, promptsOf, readCheck, readPick, retryEngineOf, verdictOf,
   type OutfitAttempt, type OutfitStepRow,
 } from "@/lib/outfitClean/decide";
-import { CHECK_FORMAT, CHECK_SYSTEM, CHOOSE_FORMAT, CHOOSE_SYSTEM, LENGTH_FORMAT, LENGTH_SYSTEM } from "@/lib/outfitClean/words";
-import { checkFields, lengthFields, makeFields, outfitClean, readFields } from "@/lib/recipes/outfitClean";
+import * as WORDS from "@/lib/outfitClean/words";
+import { CHECK_FORMAT, CHECK_SYSTEM, CHOOSE_FORMAT, CHOOSE_SYSTEM } from "@/lib/outfitClean/words";
+import { checkFields, makeFields, outfitClean, readFields } from "@/lib/recipes/outfitClean";
 import { RECIPES, recipeForNewRun, recipeOfRun } from "@/lib/recipes";
 import { plainFields, type RecipeCtx } from "@/lib/recipes/runtime";
 import { MODELS } from "@/lib/llm-models";
@@ -20,7 +23,7 @@ import { systemWorkflow } from "@/lib/workflows/system";
 import { MAKERS } from "@/lib/describeGenerate/generators";
 import { outputUrlsOf } from "@/lib/wardrobeCleanBatch";
 import { ROW_KINDS } from "@/lib/workflows/finalSteps";
-import type { StepSpec } from "@/lib/workflows/types";
+import type { StepSpec, WorkflowDefinition } from "@/lib/workflows/types";
 
 let pass = 0;
 const fails: string[] = [];
@@ -47,36 +50,45 @@ type Obj = Record<string, unknown>;
   ok(readCheck({ issues: [], ok: false, reason: "" }).state === "issues", "P CHECK ok:false with no issue listed = not ok");
   ok(readCheck({ issues: ["nonsense"], ok: true }).state === "ok", "P CHECK an unknown issue alone is no issue");
   for (const bad of [null, {}, { ok: true }, { issues: [] }, { issues: "x", ok: true }, "ok"]) ok(readCheck(bad).state === "error", `P CHECK no valid answer (${J(bad)}) = error`);
-  ok(readLength({ photo_ratio: 0.3, extraction_ratio: 0.6, verdict: "longer", reason: "Longer." }).state === "longer" && readLength({ verdict: "same" }).state === "same" && readLength({ verdict: "shorter" }).state === "shorter", "P LENGTH verdicts");
-  ok(readLength(null).state === "error" && readLength({ verdict: "much" }).state === "error", "P LENGTH no valid answer = error");
+  ok(!("LENGTH_SYSTEM" in WORDS) && !("LENGTH_FORMAT" in WORDS) && !("LENGTH_VERDICTS" in WORDS) && !("outfitLengthReader" in MODELS), "P OC2: no length prompt, schema or reader left");
 
-  const C = (s: "ok" | "issues" | "error") => ({ state: s, issues: s === "issues" ? (["shoes_changed"] as const).slice() : [], reason: "" });
-  const L = (s: "longer" | "same" | "shorter" | "error") => ({ state: s, reason: "" });
-  ok(J(retryEngineOf({ micro: true, made: true, check: C("ok"), length: L("longer") })) === J({ retry: true, engine: "gpt", why: "The micro bottom came out longer than in the photo." }), "P plan: micro + longer → GPT Image");
-  ok(retryEngineOf({ micro: true, made: true, check: C("issues"), length: L("longer") }).engine === "gpt", "P plan: micro + longer wins over issues → GPT Image");
-  ok(retryEngineOf({ micro: false, made: true, check: C("issues"), length: null }).engine === "seedream" && /Shoes changed/.test(retryEngineOf({ micro: false, made: true, check: C("issues"), length: null }).why), "P plan: issues → Seedream again, the issues said");
-  ok(retryEngineOf({ micro: true, made: true, check: C("issues"), length: L("same") }).engine === "seedream", "P plan: micro, same length, issues → Seedream");
-  ok(!retryEngineOf({ micro: false, made: true, check: C("ok"), length: null }).retry && !retryEngineOf({ micro: false, made: true, check: C("error"), length: null }).retry && !retryEngineOf({ micro: true, made: true, check: C("ok"), length: L("error") }).retry, "P plan: ok, or a check that failed → no retry");
-  ok(!retryEngineOf({ micro: false, made: true, check: C("ok"), length: L("longer") }).retry, "P plan: not micro → the length is not read");
-  ok(retryEngineOf({ micro: false, made: false, check: C("error"), length: null }).engine === "seedream", "P plan: the first try made no picture → Seedream again");
+  // the first engine by the bottom (OC2)
+  ok(firstEngineOf(readPick({ view: "front", bottom: "micro_shorts" })) === "gpt" && firstEngineOf(readPick({ view: "back", bottom: "micro_skirt" })) === "gpt" && firstEngineOf(readPick({ view: "front", bottom: "mini_dress" })) === "gpt", "P micro bottom → GPT Image first");
+  ok(["shorts", "skirt", "dress", "pants", "swim_bottom", "none"].every((b) => firstEngineOf(readPick({ view: "front", bottom: b })) === "seedream") && firstEngineOf(readPick(null)) === "seedream", "P anything else (swimwear too), or a failed read → Seedream first");
+
+  const C = (s: "ok" | "issues" | "error", n = 1) => ({ state: s, issues: s === "issues" ? (["shoes_changed", "garment_changed", "invented_item"] as const).slice(0, n) : [], reason: "" });
+  ok(J(retryEngineOf({ engine: "gpt", made: true, check: C("issues") })) === J({ retry: true, engine: "gpt", why: "Shoes changed." }), "P plan: issues after GPT Image → GPT Image again, the issues said");
+  ok(retryEngineOf({ engine: "seedream", made: true, check: C("issues") }).engine === "seedream", "P plan: issues after Seedream → Seedream again");
+  ok(J(retryEngineOf({ engine: "gpt", made: false, check: C("error") })) === J({ retry: true, engine: "gpt", why: "The first try made no picture." }) && retryEngineOf({ engine: "seedream", made: false, check: C("error") }).engine === "seedream", "P plan: no picture → the same engine again");
+  ok(!retryEngineOf({ engine: "seedream", made: true, check: C("ok") }).retry && !retryEngineOf({ engine: "gpt", made: true, check: C("error") }).retry, "P plan: ok, or a check that failed → no retry");
 
   const pick = readPick({ view: "front", bottom: "micro_skirt", why: "" });
-  const A = (o: Partial<OutfitAttempt>): OutfitAttempt => ({ url: "https://s/a.png", engine: "seedream", check: C("ok"), length: L("same"), ...o });
-  const v1 = verdictOf({ pick, first: A({}), plan: { retry: false, engine: null, why: "" }, second: null });
-  ok(v1.ok && v1.image === "https://s/a.png" && v1.clean.attempts === 1 && v1.clean.engine === "seedream" && v1.clean.model === OUTFIT_ENGINES.seedream.id && v1.clean.checked && v1.clean.micro && v1.clean.template === "front", "P verdict: the first try passes");
-  const v2 = verdictOf({ pick, first: A({ length: L("longer") }), plan: { retry: true, engine: "gpt", why: "" }, second: A({ url: "https://s/b.png", engine: "gpt" }) });
-  ok(v2.ok && v2.image === "https://s/b.png" && v2.clean.attempts === 2 && v2.clean.engine === "gpt" && v2.clean.model === OUTFIT_ENGINES.gpt.id, "P verdict: the retry passes");
-  const v3 = verdictOf({ pick, first: A({ length: L("longer") }), plan: { retry: true, engine: "gpt", why: "" }, second: A({ url: "https://s/b.png", engine: "gpt", length: L("longer") }) });
-  ok(!v3.ok && /^Not clean after a retry with GPT Image: the bottom came out longer/.test(v3.reason) && /first try: the bottom came out longer/.test(v3.reason), `P verdict: both tries fail → the reason (${!v3.ok && v3.reason})`);
-  const v4 = verdictOf({ pick, first: A({ check: C("error") }), plan: { retry: false, engine: null, why: "" }, second: null });
-  ok(v4.ok && !v4.clean.checked, "P verdict: a check that failed → accepted, checked: false");
-  const v5 = verdictOf({ pick, first: A({ length: L("error") }), plan: { retry: false, engine: null, why: "" }, second: null });
-  ok(v5.ok && !v5.clean.checked, "P verdict: a micro length check that failed → accepted, checked: false");
-  const v6 = verdictOf({ pick: readPick({ view: "front", bottom: "pants" }), first: A({ length: null }), plan: { retry: false, engine: null, why: "" }, second: null });
-  ok(v6.ok && v6.clean.checked && !v6.clean.micro, "P verdict: not micro → no length needed for checked");
-  const v7 = verdictOf({ pick, first: A({ check: C("issues") }), plan: { retry: true, engine: "seedream", why: "" }, second: A({ url: null, check: null, length: null }) });
-  ok(!v7.ok && /the generation failed/.test(v7.reason), "P verdict: the retry made no picture → fails");
-  ok(attemptFailure(A({ url: null }), false) === "the generation failed" && attemptFailure(A({}), true) === null, "P a try's failure words");
+  const A = (o: Partial<OutfitAttempt>): OutfitAttempt => ({ url: "https://s/a.png", engine: "gpt", check: C("ok"), ...o });
+  const NO = { retry: false, engine: null, why: "" } as const;
+  const RE = (engine: "gpt" | "seedream") => ({ retry: true, engine, why: "" });
+  const v1 = verdictOf({ pick, first: A({}), plan: NO, second: null });
+  ok(v1.ok && v1.image === "https://s/a.png" && v1.clean.attempts === 1 && v1.clean.kept === 1 && v1.clean.engine === "gpt" && v1.clean.model === OUTFIT_ENGINES.gpt.id && v1.clean.checked && v1.clean.micro && v1.clean.template === "front" && !v1.clean.review && v1.clean.review_reason === "", "P verdict: the first try passes");
+  const v2 = verdictOf({ pick, first: A({ check: C("issues") }), plan: RE("gpt"), second: A({ url: "https://s/b.png" }) });
+  ok(v2.ok && v2.image === "https://s/b.png" && v2.clean.attempts === 2 && v2.clean.kept === 2 && v2.clean.engine === "gpt" && !v2.clean.review, "P verdict: the retry passes → the retry");
+  const v2b = verdictOf({ pick, first: A({}), plan: RE("gpt"), second: A({ url: "https://s/b.png", check: C("issues") }) });
+  ok(v2b.ok && v2b.image === "https://s/a.png" && v2b.clean.kept === 1 && v2b.clean.attempts === 2 && !v2b.clean.review, "P verdict: the retry fails but the first passed → the first");
+  const v3 = verdictOf({ pick, first: A({ check: C("issues", 2) }), plan: RE("gpt"), second: A({ url: "https://s/b.png", check: C("issues", 1) }) });
+  ok(v3.ok && v3.image === "https://s/b.png" && v3.clean.kept === 2 && v3.clean.review && v3.clean.checked && /^Both tries failed the check; the retry is kept \(fewer issues\): Shoes changed\./.test(v3.clean.review_reason), `P verdict: both fail → the fewer issues kept, review (${v3.ok && v3.clean.review_reason})`);
+  const v3b = verdictOf({ pick, first: A({ check: C("issues", 1) }), plan: RE("gpt"), second: A({ url: "https://s/b.png", check: C("issues", 3) }) });
+  ok(v3b.ok && v3b.image === "https://s/a.png" && v3b.clean.kept === 1 && v3b.clean.review && /the first try is kept \(fewer issues\)/.test(v3b.clean.review_reason), "P verdict: both fail, the first has fewer → the first, review");
+  const v3c = verdictOf({ pick, first: A({ check: C("issues", 2) }), plan: RE("gpt"), second: A({ url: "https://s/b.png", check: C("issues", 2) }) });
+  ok(v3c.ok && v3c.image === "https://s/a.png" && v3c.clean.kept === 1 && v3c.clean.review && /as many issues/.test(v3c.clean.review_reason), "P verdict: a tie → the first, review");
+  const v3d = verdictOf({ pick, first: A({ check: C("issues") }), plan: RE("gpt"), second: A({ url: null, check: null }) });
+  ok(v3d.ok && v3d.image === "https://s/a.png" && v3d.clean.review && /retry made no picture/.test(v3d.clean.review_reason), "P verdict: the retry made no picture → the first, review");
+  const v3e = verdictOf({ pick, first: A({ url: null, check: null }), plan: RE("gpt"), second: A({ url: "https://s/b.png", check: C("issues") }) });
+  ok(v3e.ok && v3e.image === "https://s/b.png" && v3e.clean.kept === 2 && v3e.clean.review && /first try made no picture/.test(v3e.clean.review_reason), "P verdict: no first picture, the retry fails the check → the retry, review");
+  const v4 = verdictOf({ pick, first: A({ check: C("error") }), plan: NO, second: null });
+  ok(v4.ok && !v4.clean.checked && !v4.clean.review, "P verdict: a check that failed → accepted, checked: false");
+  const v5 = verdictOf({ pick, first: A({ check: C("issues") }), plan: RE("gpt"), second: A({ url: "https://s/b.png", check: C("error") }) });
+  ok(v5.ok && v5.image === "https://s/b.png" && !v5.clean.checked && !v5.clean.review, "P verdict: the retry's check failed → the retry accepted, checked: false");
+  const v7 = verdictOf({ pick, first: A({ url: null, check: null }), plan: RE("gpt"), second: A({ url: null, check: null }) });
+  ok(!v7.ok && v7.reason === "No picture: both tries with GPT Image failed to generate.", `P verdict: no picture at all → fails (${!v7.ok && v7.reason})`);
+  ok(attemptFailure(A({ url: null })) === "the generation failed" && attemptFailure(A({})) === null && attemptFailure(A({ check: C("error") })) === null, "P a try's failure words");
 
   const full: OutfitPrompts = { front: { seedream: "F-S", gpt: "F-G" }, frontBack: { seedream: "B-S", gpt: "B-G" } };
   ok(J(promptsOf(full)) === J(full), "P the prompts as given");
@@ -95,10 +107,14 @@ type Obj = Record<string, unknown>;
 
 // ── T · a run read back (/active's badge) ─────────────────────────────────────────────────────────────────────────
 {
-  const R = (key: string, status: string, outputs: unknown = null): OutfitStepRow => ({ key, status, outputs, map_index: null });
+  const R = (key: string, status: string, outputs: unknown = null, model?: string): OutfitStepRow => ({ key, status, outputs, map_index: null, ...(model ? { model } : {}) });
   ok(J(cleanTraceOf([R("read", "running"), R("first", "pending")])) === "{}", "T nothing read yet");
   ok(J(cleanTraceOf([R("read", "done", { json: { view: "front", bottom: "pants" } }), R("first", "running")])) === J({ view: "front", engine: "seedream", attempt: 1 }), "T reading done, the first try under way");
   ok(cleanTraceOf([R("read", "skipped"), R("first", "pending")]).view === "back", "T a failed read → back (Front + back)");
+  ok(J(cleanTraceOf([R("read", "done", { json: { view: "front", bottom: "micro_shorts" } }), R("first", "running", null, OUTFIT_ENGINES.gpt.id)])) === J({ view: "front", engine: "gpt", attempt: 1 }), "T OC2: a micro bottom's first try → GPT Image (the model its row sent)");
+  ok(cleanTraceOf([R("read", "done", { json: { view: "front", bottom: "micro_shorts" } }), R("first", "running")]).engine === "gpt", "T OC2: no model on the row → the bottom's engine");
+  ok(cleanTraceOf([R("read", "done", { json: { view: "front", bottom: "micro_shorts" } }), R("first", "running", null, OUTFIT_ENGINES.seedream.id)]).engine === "seedream", "T a v1 run (Seedream first on a micro bottom): the row's model wins");
+  ok(J(cleanTraceOf([R("read", "done", { json: { view: "back" } }), R("first", "done"), R("plan", "done", { retry: true, engine: "gpt" }), R("retry", "done"), R("verdict", "done", { image: "https://s/a.png", clean: { engine: "gpt", attempts: 2, checked: true, review: true, review_reason: "Both tries failed the check; see https://x.y/z now." } })])) === J({ view: "back", engine: "gpt", attempt: 2, checked: true, review: true, review_reason: "Both tries failed the check; see now." }), "T OC2: a verdict kept for review → review + why (no link)");
   ok(J(cleanTraceOf([R("read", "done", { json: { view: "back" } }), R("first", "done"), R("plan", "done", { retry: true, engine: "gpt", why: "" }), R("retry", "running")])) === J({ view: "back", engine: "gpt", attempt: 2 }), "T the retry with GPT Image");
   ok(J(cleanTraceOf([R("read", "done", { json: { view: "back" } }), R("first", "done"), R("plan", "done", { retry: false, engine: null }), R("retry", "skipped"), R("verdict", "done", { image: "https://s/a.png", clean: { engine: "seedream", attempts: 1, checked: false } })])) === J({ view: "back", engine: "seedream", attempt: 1, checked: false }), "T the verdict: its engine, tries, checked");
   ok(J(cleanTraceOf([R("read", "done", { json: { view: "front" } }), R("first", "done"), R("plan", "done", { retry: true, engine: "seedream" }), R("retry", "done"), R("verdict", "failed")])) === J({ view: "front", engine: "seedream", attempt: 2 }), "T a failed verdict: the last try");
@@ -106,34 +122,35 @@ type Obj = Record<string, unknown>;
 
 // ── O · the outline ───────────────────────────────────────────────────────────────────────────────────────────────
 const wf = systemWorkflow(definition);
-const KEYS = ["read", "first", "check1", "length1", "plan", "retry", "check2", "length2", "verdict"];
+const KEYS = ["read", "first", "check1", "plan", "retry", "check2", "verdict"];
 {
-  ok(wf.slug === OUTFIT_CLEAN_SLUG && wf.version === 1 && RECIPES["outfit-clean"] === outfitClean && recipeForNewRun({ id: null, slug: wf.slug, version: wf.version }) === outfitClean && recipeOfRun({ params: { recipe: "outfit-clean" } }) === outfitClean, "O the outline validates; its slug maps to the recipe");
-  ok(recipeForNewRun({ id: null, slug: wf.slug, version: 2 }) === null, "O another version is refused");
+  ok(wf.slug === OUTFIT_CLEAN_SLUG && wf.version === 2 && RECIPES["outfit-clean"] === outfitClean && recipeForNewRun({ id: null, slug: wf.slug, version: wf.version }) === outfitClean && recipeOfRun({ params: { recipe: "outfit-clean" } }) === outfitClean, "O the outline validates; its slug maps to the recipe");
+  ok(recipeForNewRun({ id: null, slug: wf.slug, version: 1 }) === null && recipeForNewRun({ id: null, slug: wf.slug, version: 3 }) === null, "O another version is refused (a new run is v2)");
   ok(J(wf.definition.steps.map((s) => s.key)) === J(KEYS), "O the steps, in order");
   const step = (k: string) => wf.definition.steps.find((s) => s.key === k) as StepSpec;
-  const readers = ["read", "check1", "length1", "check2", "length2"];
+  const readers = ["read", "check1", "check2"];
   ok(readers.every((k) => step(k).kind === "llm" && step(k).onError === "skip" && step(k).timeoutS === READER_TIMEOUT_S && READER_TIMEOUT_S === 180 && J(step(k).retry) === J({ on: "transient", times: 1 })), "O the readers: llm, 180 s, one transient retry, a failure never fails the run");
   ok(["first", "retry"].every((k) => step(k).kind === "model" && step(k).onError === "skip"), "O the two makers: model steps; a failed generation is a failed try");
   ok(J(outfitClean.finals) === J(["first", "retry"]) && outfitClean.finals!.every((k) => ROW_KINDS.includes(step(k).kind)), "O the Feed's finals: the two tries");
-  ok((step("read").with as Obj).model === MODELS.outfitReader && (step("length1").with as Obj).model === MODELS.outfitLengthReader && (step("check2").with as Obj).model === MODELS.outfitReader, "O the readers named in the outline");
-  ok(MODELS.outfitReader === "qwen/qwen3.8-flash" && MODELS.outfitLengthReader === "openai/gpt-6.1-sol", "O the two reader settings");
-  ok([MODELS.outfitReader, MODELS.outfitLengthReader].every((id) => getLlmModel(id)?.vision === true && getLlmModel(id)?.structuredOutputs === true), "O both readers see pictures and answer to a JSON schema (the catalog)");
+  ok(readers.every((k) => (step(k).with as Obj).model === MODELS.outfitReader), "O the reader named in the outline");
+  ok(MODELS.outfitReader === "qwen/qwen3.8-flash", "O the reader setting");
+  ok(getLlmModel(MODELS.outfitReader)?.vision === true && getLlmModel(MODELS.outfitReader)?.structuredOutputs === true, "O the reader sees pictures and answers to a JSON schema (the catalog)");
+  ok(J((step("plan").with as { ports: { inputs: { key: string }[] } }).ports.inputs.map((x) => x.key)) === J(["made", "check", "engine"]), "O the plan's ports: made, check, the first engine");
   ok(J(wf.definition.outputs.map((o) => o.key)) === J(["image", "clean"]) && J(wf.definition.inputs.map((i) => i.key)) === J(["photo", "characterId", "prompts"]), "O the inputs and outputs");
   // the prompts, as tested 07/12 (judge-prompts.md) — a changed word changes this pin
   const sha = (t: string) => createHash("sha256").update(t).digest("hex").slice(0, 16);
-  ok(sha(CHOOSE_SYSTEM) === "18892bff0a9a6b2e" && sha(CHECK_SYSTEM) === "16345818c99a083a" && sha(LENGTH_SYSTEM) === "5d196957bd34388c", "O CHOOSE, CHECK v2 and LENGTH byte-identical to the tested ones");
+  ok(sha(CHOOSE_SYSTEM) === "18892bff0a9a6b2e" && sha(CHECK_SYSTEM) === "16345818c99a083a", "O CHOOSE and CHECK v2 byte-identical to the tested ones");
   const schemaOf = (f: unknown) => (f as { json_schema: { name: string; strict: boolean; schema: { properties: Obj; required: string[]; additionalProperties: boolean } } }).json_schema;
-  const ch = schemaOf(CHOOSE_FORMAT), ck = schemaOf(CHECK_FORMAT), ln = schemaOf(LENGTH_FORMAT);
-  ok(ch.name === "choice" && ck.name === "check" && ln.name === "length" && [ch, ck, ln].every((s) => s.strict && s.schema.additionalProperties === false && J(s.schema.required) === J(Object.keys(s.schema.properties))), "O the three schemas: strict, every field required, nothing else");
-  ok(J(ck.schema.required) === J(["photo_outfit", "extraction_outfit", "photo_bottom_end", "extraction_bottom_end", "issues", "ok", "reason"]) && J(ch.schema.required) === J(["view", "bottom", "why"]) && J(ln.schema.required) === J(["photo_ratio", "extraction_ratio", "verdict", "reason"]), "O the schemas' fields, in the prompt's order");
+  const ch = schemaOf(CHOOSE_FORMAT), ck = schemaOf(CHECK_FORMAT);
+  ok(ch.name === "choice" && ck.name === "check" && [ch, ck].every((s) => s.strict && s.schema.additionalProperties === false && J(s.schema.required) === J(Object.keys(s.schema.properties))), "O the two schemas: strict, every field required, nothing else");
+  ok(J(ck.schema.required) === J(["photo_outfit", "extraction_outfit", "photo_bottom_end", "extraction_bottom_end", "issues", "ok", "reason"]) && J(ch.schema.required) === J(["view", "bottom", "why"]), "O the schemas' fields, in the prompt's order");
   // the engines: Describe & generate's makers, the design's fields
   ok(MAKERS.some((m) => m.id === OUTFIT_ENGINES.seedream.id) && MAKERS.some((m) => m.id === OUTFIT_ENGINES.gpt.id), "O both engines are Describe & generate's makers");
   const P: OutfitPrompts = { front: { seedream: "F-S", gpt: "F-G" }, frontBack: { seedream: "B-S", gpt: "B-G" } };
   ok(J(makeFields("seedream", P, "front", "https://s/p.jpg", "c")) === J({ model: "bytedance/seedream-v5.5/edit", reference_images: ["https://s/p.jpg"], prompt: "F-S", size: "1776*2368", output_format: "png", characterId: "c" }), "O Seedream 5.5 Edit: the photo in reference_images, 1776*2368, png");
   ok(J(makeFields("gpt", P, "frontBack", "https://s/p.jpg", null)) === J({ model: "openai/gpt-image-2.6-sunburst/edit", images: ["https://s/p.jpg"], prompt: "B-G", size: "1024x1536", quality: "medium", moderation: "low", output_format: "png", characterId: null }), "O GPT Image 2.6 Sunburst Edit: images, 1024x1536, medium, moderation low, png");
   ok(J((readFields("https://s/p.jpg").parts as unknown[])) === J([{ text: "The photo:" }, { file: "https://s/p.jpg", kind: "image" }]) && readFields("x").response_format === CHOOSE_FORMAT, "O CHOOSE's call: the label, the photo, its schema");
-  ok(J(checkFields("P", "R").parts) === J([{ text: "Image 1, the photo:" }, { file: "P", kind: "image" }, { text: "Image 2, the extraction:" }, { file: "R", kind: "image" }]) && J(lengthFields("P", "R").parts) === J(checkFields("P", "R").parts) && lengthFields("P", "R").model === MODELS.outfitLengthReader && checkFields("P", "R").system === CHECK_SYSTEM && lengthFields("P", "R").system === LENGTH_SYSTEM, "O CHECK and LENGTH: the photo first, then the extraction");
+  ok(J(checkFields("P", "R").parts) === J([{ text: "Image 1, the photo:" }, { file: "P", kind: "image" }, { text: "Image 2, the extraction:" }, { file: "R", kind: "image" }]) && checkFields("P", "R").model === MODELS.outfitReader && checkFields("P", "R").system === CHECK_SYSTEM, "O CHECK: the photo first, then the extraction");
 }
 
 // ── R · the recipe on a fake runtime ──────────────────────────────────────────────────────────────────────────────
@@ -220,7 +237,6 @@ const seq = (c: Call[]) => c.map((x) => `${x.kind}:${x.key}`).join(" ");
 const fieldsOf = (c: Call[], key: string) => c.find((x) => x.kind === "node" && x.key === key)?.fields ?? {};
 const OK = llm({ photo_outfit: "a", extraction_outfit: "a", photo_bottom_end: "mid_thigh", extraction_bottom_end: "mid_thigh", issues: [], ok: true, reason: "Matches." });
 const BAD = (issue: string) => llm({ photo_outfit: "a", extraction_outfit: "b", photo_bottom_end: "mid_thigh", extraction_bottom_end: "mid_thigh", issues: [issue], ok: false, reason: "Straps were added." });
-const LEN = (verdict: string) => llm({ photo_ratio: 0.3, extraction_ratio: verdict === "longer" ? 0.7 : 0.3, verdict, reason: `It is ${verdict}.` });
 const READ = (view: string, bottom: string) => llm({ view, bottom, why: "As seen." });
 /** every done run: exactly one picture url in its outputs (the save keeps every one it finds), never the photo */
 const oneUrl = (out: Obj | null, url: string, what: string) => {
@@ -228,86 +244,117 @@ const oneUrl = (out: Obj | null, url: string, what: string) => {
   ok(urls.length === 1 && urls[0] === url && !J(out).includes(PHOTO), `${what}: outputUrlsOf gives exactly the one picture (${J(urls)})`);
 };
 
-{ // R1 · ok first (front, not micro): no length, no retry
+{ // R1 · ok first (front, not micro): Seedream, no retry
   const r = await drive({ read: READ("front", "pants"), first: made("a.png"), check1: OK });
-  ok(r.status === "done" && seq(r.calls) === "node:read node:first node:check1 skip:length1 code:plan skip:retry skip:check2 skip:length2 code:verdict", `R1 ok first: ${seq(r.calls)}`);
-  ok(J(fieldsOf(r.calls, "read")) === J(plainFields(readFields(PHOTO))) && fieldsOf(r.calls, "first").prompt === "F-S" && fieldsOf(r.calls, "first").model === OUTFIT_ENGINES.seedream.id && J(fieldsOf(r.calls, "first").reference_images) === J([PHOTO]) && fieldsOf(r.calls, "first").characterId === "char-1", "R1 Seedream with « Outfit · Front »'s prompt, the photo its one reference");
+  ok(r.status === "done" && seq(r.calls) === "node:read node:first node:check1 code:plan skip:retry skip:check2 code:verdict", `R1 ok first: ${seq(r.calls)}`);
+  ok(J(fieldsOf(r.calls, "read")) === J(plainFields(readFields(PHOTO))) && J(fieldsOf(r.calls, "first")) === J(plainFields(makeFields("seedream", PROMPTS, "front", PHOTO, "char-1"))) && fieldsOf(r.calls, "first").prompt === "F-S" && J(fieldsOf(r.calls, "first").reference_images) === J([PHOTO]), "R1 not micro → Seedream with « Outfit · Front »'s prompt, the photo its one reference");
   ok(J(fieldsOf(r.calls, "check1").parts) === J(checkFields(PHOTO, S("a.png")).parts), "R1 the check sees the photo, then the extraction");
-  ok(r.outputs?.image === S("a.png") && J(r.outputs?.clean) === J({ view: "front", template: "front", bottom: "pants", micro: false, engine: "seedream", model: OUTFIT_ENGINES.seedream.id, attempts: 1, checked: true, reason: "Matches." }), `R1 the outputs: ${J(r.outputs)}`);
+  ok(r.outputs?.image === S("a.png") && J(r.outputs?.clean) === J({ view: "front", template: "front", bottom: "pants", micro: false, engine: "seedream", model: OUTFIT_ENGINES.seedream.id, attempts: 1, kept: 1, checked: true, reason: "Matches.", review: false, review_reason: "" }), `R1 the outputs: ${J(r.outputs)}`);
+  ok(J(r.rows.get("plan")?.outputs) === J({ retry: false, engine: null, why: "" }), "R1 the plan: no retry");
   oneUrl(r.outputs, S("a.png"), "R1");
-  ok(r.rows.get("length1")?.status === "skipped" && r.count.length1 === undefined, "R1 the length is skipped when the bottom is not micro");
+  const sw = await drive({ read: READ("front", "swim_bottom"), first: made("a.png"), check1: OK });
+  ok(fieldsOf(sw.calls, "first").model === OUTFIT_ENGINES.seedream.id, "R1 swimwear stays Seedream");
 }
-{ // R2 · Seedream retry on check issues (back view → Front + back)
+{ // R2 · micro → GPT Image first (medium, 1024x1536, moderation low, png), with the template's GPT prompt
+  const r = await drive({ read: READ("front", "micro_shorts"), first: made("a.png"), check1: OK });
+  ok(r.status === "done" && seq(r.calls) === "node:read node:first node:check1 code:plan skip:retry skip:check2 code:verdict", `R2 micro ok first: ${seq(r.calls)}`);
+  ok(J(fieldsOf(r.calls, "first")) === J(plainFields(makeFields("gpt", PROMPTS, "front", PHOTO, "char-1"))) && fieldsOf(r.calls, "first").prompt === "F-G" && fieldsOf(r.calls, "first").quality === "medium" && fieldsOf(r.calls, "first").size === "1024x1536" && fieldsOf(r.calls, "first").moderation === "low" && fieldsOf(r.calls, "first").output_format === "png", "R2 GPT Image 2.6 Sunburst Edit: medium, 1024x1536, moderation low, png");
+  ok(r.outputs?.image === S("a.png") && (r.outputs?.clean as Obj).engine === "gpt" && (r.outputs?.clean as Obj).model === OUTFIT_ENGINES.gpt.id && (r.outputs?.clean as Obj).micro === true && (r.outputs?.clean as Obj).attempts === 1, "R2 the GPT picture, one try");
+  oneUrl(r.outputs, S("a.png"), "R2");
+  for (const b of ["micro_skirt", "mini_dress"]) {
+    const x = await drive({ read: READ("back", b), first: made("a.png"), check1: OK });
+    ok(fieldsOf(x.calls, "first").model === OUTFIT_ENGINES.gpt.id && fieldsOf(x.calls, "first").prompt === "B-G", `R2 ${b} → GPT Image with « Front + back »'s GPT prompt`);
+  }
+}
+{ // R3 · the retry keeps the engine
   const r = await drive({ read: READ("back", "skirt"), first: made("a.png"), check1: BAD("garment_changed"), retry: made("b.png"), check2: OK });
-  ok(r.status === "done" && seq(r.calls) === "node:read node:first node:check1 skip:length1 code:plan node:retry node:check2 skip:length2 code:verdict", `R2 Seedream retry: ${seq(r.calls)}`);
-  ok(fieldsOf(r.calls, "first").prompt === "B-S" && fieldsOf(r.calls, "retry").prompt === "B-S" && fieldsOf(r.calls, "retry").model === OUTFIT_ENGINES.seedream.id, "R2 both tries Seedream with « Outfit · Front + back »'s prompt");
-  ok(r.rows.get("plan")?.outputs.engine === "seedream" && /Garment changed/.test(String(r.rows.get("plan")?.outputs.why)), "R2 the plan says why");
-  ok(r.outputs?.image === S("b.png") && (r.outputs?.clean as Obj).attempts === 2 && (r.outputs?.clean as Obj).engine === "seedream" && (r.outputs?.clean as Obj).checked === true, "R2 the retry's picture");
-  ok(J(fieldsOf(r.calls, "check2").parts) === J(checkFields(PHOTO, S("b.png")).parts), "R2 check2 judges the retry");
-  oneUrl(r.outputs, S("b.png"), "R2");
-}
-{ // R3 · micro + length "longer" → GPT Image
-  const r = await drive({ read: READ("front", "micro_shorts"), first: made("a.png"), check1: OK, length1: LEN("longer"), retry: made("b.png"), check2: OK, length2: LEN("same") });
-  ok(r.status === "done" && seq(r.calls) === "node:read node:first node:check1 node:length1 code:plan node:retry node:check2 node:length2 code:verdict", `R3 micro + longer: ${seq(r.calls)}`);
-  ok(fieldsOf(r.calls, "length1").model === MODELS.outfitLengthReader && J(fieldsOf(r.calls, "length1").parts) === J(lengthFields(PHOTO, S("a.png")).parts), "R3 GPT-6.1 Sol reads the length");
-  ok(J(fieldsOf(r.calls, "retry")) === J(plainFields(makeFields("gpt", PROMPTS, "front", PHOTO, "char-1"))) && fieldsOf(r.calls, "retry").prompt === "F-G", "R3 the retry is GPT Image 2.6 with the template's GPT prompt");
-  ok(r.outputs?.image === S("b.png") && (r.outputs?.clean as Obj).engine === "gpt" && (r.outputs?.clean as Obj).model === OUTFIT_ENGINES.gpt.id && (r.outputs?.clean as Obj).micro === true && (r.outputs?.clean as Obj).checked === true, "R3 the GPT picture, checked");
+  ok(r.status === "done" && seq(r.calls) === "node:read node:first node:check1 code:plan node:retry node:check2 code:verdict", `R3 Seedream retry: ${seq(r.calls)}`);
+  ok(fieldsOf(r.calls, "first").prompt === "B-S" && fieldsOf(r.calls, "retry").prompt === "B-S" && fieldsOf(r.calls, "retry").model === OUTFIT_ENGINES.seedream.id, "R3 Seedream first → Seedream retry, « Outfit · Front + back »'s prompt");
+  ok(r.rows.get("plan")?.outputs.engine === "seedream" && /Garment changed/.test(String(r.rows.get("plan")?.outputs.why)), "R3 the plan says why");
+  ok(r.outputs?.image === S("b.png") && (r.outputs?.clean as Obj).attempts === 2 && (r.outputs?.clean as Obj).kept === 2 && (r.outputs?.clean as Obj).engine === "seedream" && (r.outputs?.clean as Obj).review === false, "R3 the retry's picture");
+  ok(J(fieldsOf(r.calls, "check2").parts) === J(checkFields(PHOTO, S("b.png")).parts), "R3 check2 judges the retry");
   oneUrl(r.outputs, S("b.png"), "R3");
-  const r2 = await drive({ read: READ("back", "mini_dress"), first: made("a.png"), check1: BAD("shoes_changed"), length1: LEN("longer"), retry: made("b.png"), check2: OK, length2: LEN("same") });
-  ok(fieldsOf(r2.calls, "retry").model === OUTFIT_ENGINES.gpt.id && fieldsOf(r2.calls, "retry").prompt === "B-G", "R3 micro + longer + issues → still GPT Image");
-  const r3 = await drive({ read: READ("front", "micro_skirt"), first: made("a.png"), check1: OK, length1: LEN("same") });
-  ok(r3.status === "done" && r3.count.retry === undefined && (r3.outputs?.clean as Obj).attempts === 1, "R3 micro, same length → no retry");
+  const g = await drive({ read: READ("front", "micro_shorts"), first: made("a.png"), check1: BAD("shoes_changed"), retry: made("b.png"), check2: OK });
+  ok(J(fieldsOf(g.calls, "retry")) === J(plainFields(makeFields("gpt", PROMPTS, "front", PHOTO, "char-1"))) && g.rows.get("plan")?.outputs.engine === "gpt" && g.outputs?.image === S("b.png") && (g.outputs?.clean as Obj).engine === "gpt", "R3 GPT Image first → GPT Image retry");
+  oneUrl(g.outputs, S("b.png"), "R3 GPT");
+  const g1 = await drive({ read: READ("front", "micro_skirt"), first: "fail", retry: made("b.png"), check2: OK });
+  ok(g1.status === "done" && seq(g1.calls) === "node:read node:first skip:check1 code:plan node:retry node:check2 code:verdict" && fieldsOf(g1.calls, "retry").model === OUTFIT_ENGINES.gpt.id && g1.outputs?.image === S("b.png") && (g1.outputs?.clean as Obj).attempts === 2, "R3 no first picture → the same engine again, which passes");
 }
-{ // R4 · fail after retry → the run fails with the reason, nothing out
-  const r = await drive({ read: READ("front", "pants"), first: made("a.png"), check1: BAD("garment_changed"), retry: made("b.png"), check2: BAD("body_or_mannequin") });
-  ok(r.status === "failed" && r.outputs === null && /^Step "verdict": Not clean after a retry with Seedream: Body or mannequin visible\. Straps were added\. \(first try: Garment changed\./.test(r.error ?? ""), `R4 both tries fail: ${r.error}`);
-  const m = await drive({ read: READ("front", "micro_shorts"), first: made("a.png"), check1: OK, length1: LEN("longer"), retry: made("b.png"), check2: OK, length2: LEN("longer") });
-  ok(m.status === "failed" && /^Step "verdict": Not clean after a retry with GPT Image: the bottom came out longer than in the photo/.test(m.error ?? ""), `R4 micro still longer after GPT: ${m.error}`);
+{ // R4 · both tries fail the check → the one with fewer issues, saved with review: true; a tie → the first
+  const two = llm({ photo_outfit: "a", extraction_outfit: "b", photo_bottom_end: "crotch", extraction_bottom_end: "mid_thigh", issues: ["garment_changed", "shoes_changed"], ok: false, reason: "Two problems." });
+  const r = await drive({ read: READ("front", "micro_shorts"), first: made("a.png"), check1: two, retry: made("b.png"), check2: BAD("body_or_mannequin") });
+  ok(r.status === "done" && r.outputs?.image === S("b.png") && (r.outputs?.clean as Obj).review === true && (r.outputs?.clean as Obj).kept === 2 && (r.outputs?.clean as Obj).checked === true && /^Both tries failed the check; the retry is kept \(fewer issues\): Body or mannequin visible\./.test(String((r.outputs?.clean as Obj).review_reason)), `R4 the retry has fewer issues → kept for review: ${J(r.outputs?.clean)}`);
+  oneUrl(r.outputs, S("b.png"), "R4 fewer");
+  const f = await drive({ read: READ("front", "pants"), first: made("a.png"), check1: BAD("garment_changed"), retry: made("b.png"), check2: two });
+  ok(f.status === "done" && f.outputs?.image === S("a.png") && (f.outputs?.clean as Obj).kept === 1 && (f.outputs?.clean as Obj).review === true && (f.outputs?.clean as Obj).attempts === 2, "R4 the first has fewer issues → the first, review");
+  oneUrl(f.outputs, S("a.png"), "R4 first");
+  const t = await drive({ read: READ("front", "pants"), first: made("a.png"), check1: BAD("garment_changed"), retry: made("b.png"), check2: BAD("body_or_mannequin") });
+  ok(t.status === "done" && t.outputs?.image === S("a.png") && (t.outputs?.clean as Obj).kept === 1 && (t.outputs?.clean as Obj).review === true && /the first try is kept \(as many issues\): Garment changed\./.test(String((t.outputs?.clean as Obj).review_reason)), `R4 a tie → the first: ${J(t.outputs?.clean)}`);
+  oneUrl(t.outputs, S("a.png"), "R4 tie");
+  const n = await drive({ read: READ("front", "pants"), first: made("a.png"), check1: BAD("garment_changed"), retry: "fail" });
+  ok(n.status === "done" && n.outputs?.image === S("a.png") && (n.outputs?.clean as Obj).review === true && seq(n.calls) === "node:read node:first node:check1 code:plan node:retry skip:check2 code:verdict", "R4 the retry made no picture → the first, review");
+}
+{ // R5 · no picture at all → the run fails with the reason (the raw stays in Raw)
   const g = await drive({ read: READ("front", "pants"), first: "fail", retry: "fail" });
-  ok(g.status === "failed" && seq(g.calls) === "node:read node:first skip:check1 skip:length1 code:plan node:retry skip:check2 skip:length2 code:verdict" && /the generation failed \(first try: the generation failed\)/.test(g.error ?? ""), `R4 two failed generations: ${g.error}`);
-  const g1 = await drive({ read: READ("front", "pants"), first: "fail", retry: made("b.png"), check2: OK });
-  ok(g1.status === "done" && g1.outputs?.image === S("b.png") && (g1.outputs?.clean as Obj).attempts === 2, "R4 a failed first generation → Seedream again, which passes");
+  ok(g.status === "failed" && g.outputs === null && seq(g.calls) === "node:read node:first skip:check1 code:plan node:retry skip:check2 code:verdict" && g.error === 'Step "verdict": No picture: both tries with Seedream failed to generate.', `R5 two failed generations: ${g.error}`);
+  const m = await drive({ read: READ("front", "micro_shorts"), first: "fail", retry: "fail" });
+  ok(m.status === "failed" && /No picture: both tries with GPT Image failed to generate\./.test(m.error ?? ""), `R5 micro, two failed GPT generations: ${m.error}`);
 }
-{ // R5 · reader failure → Front + back, micro false
+{ // R6 · reader failure → Front + back, micro false, Seedream
   const r = await drive({ read: "fail", first: made("a.png"), check1: OK });
-  ok(r.status === "done" && fieldsOf(r.calls, "first").prompt === "B-S" && r.count.length1 === undefined, "R5 the read failed → « Outfit · Front + back », no length check");
-  ok(J(r.outputs?.clean) === J({ view: "back", template: "frontBack", bottom: null, micro: false, engine: "seedream", model: OUTFIT_ENGINES.seedream.id, attempts: 1, checked: true, reason: "Matches." }), "R5 the trace says so");
+  ok(r.status === "done" && fieldsOf(r.calls, "first").prompt === "B-S" && fieldsOf(r.calls, "first").model === OUTFIT_ENGINES.seedream.id, "R6 the read failed → « Outfit · Front + back » on Seedream");
+  ok(J(r.outputs?.clean) === J({ view: "back", template: "frontBack", bottom: null, micro: false, engine: "seedream", model: OUTFIT_ENGINES.seedream.id, attempts: 1, kept: 1, checked: true, reason: "Matches.", review: false, review_reason: "" }), "R6 the trace says so");
   const r2 = await drive({ read: llm({ view: "side", bottom: "micro_shorts" }), first: made("a.png"), check1: OK });
-  ok(r2.status === "done" && fieldsOf(r2.calls, "first").prompt === "B-S" && r2.count.length1 === undefined, "R5 a bad answer reads as a failed read");
-  oneUrl(r.outputs, S("a.png"), "R5");
+  ok(r2.status === "done" && fieldsOf(r2.calls, "first").prompt === "B-S" && fieldsOf(r2.calls, "first").model === OUTFIT_ENGINES.seedream.id, "R6 a bad answer reads as a failed read");
+  oneUrl(r.outputs, S("a.png"), "R6");
 }
-{ // R6 · a check call that errors → accepted, checked: false
+{ // R7 · a check call that errors → accepted, checked: false
   const r = await drive({ read: READ("front", "pants"), first: made("a.png"), check1: "fail" });
-  ok(r.status === "done" && r.count.retry === undefined && r.outputs?.image === S("a.png") && (r.outputs?.clean as Obj).checked === false, "R6 check1 failed → the first try accepted, checked: false, no retry");
-  const l = await drive({ read: READ("front", "micro_skirt"), first: made("a.png"), check1: OK, length1: "fail" });
-  ok(l.status === "done" && l.count.retry === undefined && (l.outputs?.clean as Obj).checked === false, "R6 the length call failed → accepted, checked: false");
-  const c2 = await drive({ read: READ("front", "pants"), first: made("a.png"), check1: BAD("invented_item"), retry: made("b.png"), check2: "fail" });
-  ok(c2.status === "done" && c2.outputs?.image === S("b.png") && (c2.outputs?.clean as Obj).checked === false && (c2.outputs?.clean as Obj).attempts === 2, "R6 check2 failed → the retry accepted, checked: false");
+  ok(r.status === "done" && r.count.retry === undefined && r.outputs?.image === S("a.png") && (r.outputs?.clean as Obj).checked === false && (r.outputs?.clean as Obj).review === false, "R7 check1 failed → the first try accepted, checked: false, no retry");
+  const c2 = await drive({ read: READ("front", "micro_skirt"), first: made("a.png"), check1: BAD("invented_item"), retry: made("b.png"), check2: "fail" });
+  ok(c2.status === "done" && c2.outputs?.image === S("b.png") && (c2.outputs?.clean as Obj).checked === false && (c2.outputs?.clean as Obj).attempts === 2 && (c2.outputs?.clean as Obj).review === false, "R7 check2 failed → the retry accepted, checked: false");
   const bad = await drive({ read: READ("front", "pants"), first: made("a.png"), check1: llm({ ok: "maybe" }) });
-  ok(bad.status === "done" && (bad.outputs?.clean as Obj).checked === false, "R6 an answer off its schema = a failed check");
-  oneUrl(c2.outputs, S("b.png"), "R6");
+  ok(bad.status === "done" && (bad.outputs?.clean as Obj).checked === false, "R7 an answer off its schema = a failed check");
+  oneUrl(c2.outputs, S("b.png"), "R7");
 }
-{ // R7 · a resumed run does not call `first` again
+{ // R8 · a resumed run does not call `first` again
   // the second entry's answers say "crash" for every step already done: calling one again would stop the run
   const rows = new Map<string, Row>();
-  const a = await drive({ read: READ("front", "pants"), first: made("a.png"), check1: "crash" }, rows);
-  ok(a.status === "crashed" && a.count.first === 1 && rows.get("first")?.status === "done", "R7 the task stops after the first try");
+  const a = await drive({ read: READ("front", "micro_shorts"), first: made("a.png"), check1: "crash" }, rows);
+  ok(a.status === "crashed" && a.count.first === 1 && rows.get("first")?.status === "done", "R8 the task stops after the first try");
   const b = await drive({ read: "crash", first: "crash", check1: OK }, rows);
-  ok(b.status === "done" && b.count.first === undefined && b.count.read === undefined && b.count.check1 === 1 && b.outputs?.image === S("a.png"), `R7 re-entered: read and first answer from their rows (${seq(b.calls)})`);
+  ok(b.status === "done" && b.count.first === undefined && b.count.read === undefined && b.count.check1 === 1 && b.outputs?.image === S("a.png") && (b.outputs?.clean as Obj).engine === "gpt", `R8 re-entered: read and first answer from their rows (${seq(b.calls)})`);
   const c = await drive({ read: "crash", first: "crash", check1: "crash" }, rows);
-  ok(c.status === "done" && c.calls.filter((x) => x.kind === "node").length === 0 && J(c.outputs) === J(b.outputs), "R7 a third entry pays nothing and gives the same outputs");
+  ok(c.status === "done" && c.calls.filter((x) => x.kind === "node").length === 0 && J(c.outputs) === J(b.outputs), "R8 a third entry pays nothing and gives the same outputs");
   // after a retry was planned: the retry is not paid twice either
   const rows2 = new Map<string, Row>();
   await drive({ read: READ("back", "pants"), first: made("a.png"), check1: BAD("shoes_changed"), retry: made("b.png"), check2: "crash" }, rows2);
   const d = await drive({ read: "crash", first: "crash", check1: "crash", retry: "crash", check2: OK }, rows2);
-  ok(d.status === "done" && d.count.first === undefined && d.count.retry === undefined && d.outputs?.image === S("b.png"), "R7 re-entered after the retry: neither try paid again");
+  ok(d.status === "done" && d.count.first === undefined && d.count.retry === undefined && d.outputs?.image === S("b.png"), "R8 re-entered after the retry: neither try paid again");
 }
-{ // R8 · every step the recipe calls is in the outline, and the outline's every step is reached by some run
+{ // R9 · a v1 run (its snapshot: the length steps, v1's plan ports) resumes as v1 made it: Seedream first, Seedream retry
+  const v1: WorkflowDefinition = {
+    ...wf.definition,
+    version: 1,
+    steps: wf.definition.steps.flatMap((st): StepSpec[] => {
+      if (st.key === "plan") {
+        const w = st.with as { code: string; ports: { inputs: unknown[]; outputs: unknown[] } };
+        return [{ ...st, with: { ...w, ports: { ...w.ports, inputs: ["micro", "made", "check", "length"].map((key) => ({ key, type: "any", optional: true })) } } }];
+      }
+      if (st.key === "check1" || st.key === "check2") return [st, { ...st, key: st.key === "check1" ? "length1" : "length2" }];
+      return [st];
+    }),
+  };
+  const saved = wf.definition;
+  (wf as { definition: WorkflowDefinition }).definition = v1;
+  const r = await drive({ read: READ("front", "micro_shorts"), first: made("a.png"), check1: BAD("shoes_changed"), retry: made("b.png"), check2: OK });
+  (wf as { definition: WorkflowDefinition }).definition = saved;
+  ok(r.status === "done" && fieldsOf(r.calls, "first").model === OUTFIT_ENGINES.seedream.id && fieldsOf(r.calls, "retry").model === OUTFIT_ENGINES.seedream.id && r.outputs?.image === S("b.png") && (r.outputs?.clean as Obj).engine === "seedream" && !r.calls.some((x) => x.key.startsWith("length")), `R9 a v1 snapshot: Seedream both tries, the length steps never called (${seq(r.calls)})`);
+}
+{ // R10 · every step the recipe calls is in the outline, and the outline's every step is reached by some run
   const all = new Set<string>();
-  for (const a of [
-    { read: READ("front", "micro_shorts"), first: made("a.png"), check1: OK, length1: LEN("longer"), retry: made("b.png"), check2: OK, length2: LEN("same") },
-  ]) for (const c of (await drive(a)).calls) all.add(c.key);
-  ok(J([...all].sort()) === J([...KEYS].sort()), `R8 one run touches each step of the outline once (${[...all].join(" ")})`);
+  for (const c of (await drive({ read: READ("front", "micro_shorts"), first: made("a.png"), check1: BAD("shoes_changed"), retry: made("b.png"), check2: OK })).calls) all.add(c.key);
+  ok(J([...all].sort()) === J([...KEYS].sort()), `R10 one run touches each step of the outline once (${[...all].join(" ")})`);
 }
 
 if (fails.length) {

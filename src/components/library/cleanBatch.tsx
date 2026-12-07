@@ -4,6 +4,8 @@
 // ("Cleaning…" · "Failed · Retry"), the progress line. The panel and the shared hook (useCleanBatches): CleanPanel.tsx.
 // OC1 (2026-12-07, Adam): the badge follows the run's trace from /active ("Cleaning · Front + back · Seedream", "Retry ·
 // GPT Image", "Failed · Retry" with the reason on hover, "Not checked" when a saved outfit's check could not answer).
+// OC2: "To check" (the same blue badge) when a saved outfit passed no check — the better of two tries was kept; why on
+// hover. "Failed · Retry" now means no picture came out (or the save failed).
 // The rules (pure): cleanBatchModel.ts. Nothing here spends: the panel's launch does, on the person's click.
 
 import type { MouseEvent, ReactNode } from "react";
@@ -103,8 +105,9 @@ export function CleanButton({ n, off, tip, look, onClick }: { n: number; off: bo
 }
 
 /** a tile's badge: while queued / running / saving the run's trace ("Cleaning · Front + back · Seedream", "Retry · GPT
- *  Image"; "Cleaning…" before the reader answers); "Failed · Retry" (red; the reason on hover); done with a check that
- *  could not answer → "Not checked" (blue, to review); nothing else */
+ *  Image"; "Cleaning…" before the reader answers); "Failed · Retry" (red; the reason on hover); done and kept for review
+ *  (OC2: no try passed the check) → "To check" (blue; why on hover); done with a check that could not answer → "Not
+ *  checked" (blue, to review); nothing else */
 export function CleanBadge({ st, onRetry }: { st: CleanItem | null | undefined; onRetry: () => void }) {
   if (!st) return null;
   if (isCleaning(st.state)) {
@@ -122,6 +125,14 @@ export function CleanBadge({ st, onRetry }: { st: CleanItem | null | undefined; 
     );
   }
   if (st.state === "done") {
+    if (st.review === true) {
+      const tip = CLEAN_WORDS.toCheckTip(st.review_reason);
+      return (
+        <span className="libp-cbbadge unchecked" data-clean-state="done" data-clean-review="true" {...tipAttrs({ name: CLEAN_WORDS.toCheck, say: tip })}>
+          {CLEAN_WORDS.toCheck}
+        </span>
+      );
+    }
     if (st.checked !== false) return null;
     return (
       <span className="libp-cbbadge unchecked" data-clean-state="done" data-clean-checked="false" {...tipAttrs({ name: CLEAN_WORDS.notChecked, say: CLEAN_WORDS.notCheckedTip })}>
