@@ -1549,5 +1549,29 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   ], [1, true, true, true, true, "Looking through 133,214 · 848 so far…", "Looked through 848 of 133,214", "Search further"]);
 }
 
+// ── OP3 (2026-12-07): memoized tiles — wrapMedia is a render function, so the page passes a real useCallback (a tile
+// that renders gets this pass's function, never the last commit's), and a tile skips a new wrapMedia alone (its row's
+// og signature says when what it draws changes) ──
+{
+  const { sameTile } = await import("@/components/trending/TrendingReels");
+  const pgSrc = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+  const base = { t: tileOf(reelRowsOf([item("s1")], chars, profiles, [])[0], null, chars), id: "s1", media: null, square: false, phone: false, open: false, library: false };
+  const w1 = (_: string, m: unknown) => m as never;
+  const w2 = (_: string, m: unknown) => m as never;
+  check("OP3 sameTile: a new wrapMedia alone is the same tile; a new row (t), open or select is not; mix by truthiness", [
+    sameTile({ ...base, wrapMedia: w1 }, { ...base, wrapMedia: w2 }),
+    sameTile(base, { ...base, t: { ...base.t } }),
+    sameTile(base, { ...base, open: true }),
+    sameTile({ ...base, select: false }, { ...base, select: true }),
+    sameTile({ ...base, mix: { now: 1 } }, { ...base, mix: { now: 2 } }),
+    sameTile({ ...base, mix: { now: 1 } }, { ...base, mix: null }),
+  ], [true, false, false, false, true, false]);
+  check("OP3 the page: wrapMedia is a useCallback on what it draws (not a stable ref read in render); the row's og signature covers uses, her, Select", [
+    /const wrapMedia = useCallback\(\(id: string, media: ReactNode\) => \{[\s\S]{0,900}\}, \[gridById, ogOf, embedWrap, wrapSelect, her, openOg\]\);/.test(pgSrc),
+    /const wrapMedia = useStableCallback/.test(pgSrc),
+    /og: ogSigOf\(r\)/.test(pgSrc), /\$\{o\.runs\.join\(","\)\}\|\$\{o\.hers\.join\(","\)\}\|\$\{her\?\.name \?\? ""\}\|\$\{wrapSelect \? 1 : 0\}/.test(pgSrc),
+  ], [true, false, true, true]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

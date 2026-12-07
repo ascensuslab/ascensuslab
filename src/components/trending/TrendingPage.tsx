@@ -990,10 +990,12 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const gridById = useMemo(() => new Map(gridRows.map((r) => [r.item.id, r] as const)), [gridRows]);
   // OG1: every tile's media carries its use badge (how many runs used it as a reference; none = no badge) — a click
   // opens the original and what was made from it. A whole post's tile counts any of its pictures.
-  // (stable: what it draws is in each tile's row — `og` — so a tile redraws when its own badge, Done by or Select changes)
+  // (a render function — called while a tile renders — so a real useCallback: a tile that renders gets this pass's
+  // function. Its identity changes with what it draws, but the tiles skip that change (sameTile): each row's `og`
+  // signature already says when ITS badge, Done by or Select changed, so only those tiles redraw)
   const embedWrap = embed?.wrap;
   const openOg = ogBox.open;
-  const wrapMedia = useStableCallback((id: string, media: ReactNode) => {
+  const wrapMedia = useCallback((id: string, media: ReactNode) => {
     const r = gridById.get(id);
     const o = r ? ogOf(r) : null;
     if (!o) return media;
@@ -1005,7 +1007,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         <UsesBadge n={runs.length} onOpen={() => openOg({ item: p.item, n, runs })} />
       </div>
     );
-  });
+  }, [gridById, ogOf, embedWrap, wrapSelect, her, openOg]);
   const lbActions = embed?.lbAction
     ? (it: LbItem) => {
         const k = keyParts(it.key);

@@ -152,11 +152,15 @@ function MediaWrap({ wrap, id, children }: { wrap?: WrapMedia; id: string; child
   return <>{wrap ? wrap(id, children) : children}</>;
 }
 
-/** OP3: two tiles' props draw the same tile — every prop by identity, except the clock the page ticks each minute: the
- *  mix tile draws nothing from it (only that it is the mix tile), the OFM preview only its two age strings */
-function sameTile(a: TileProps, b: TileProps): boolean {
+/** OP3: two tiles' props draw the same tile — every prop by identity, except:
+ *  · the clock the page ticks each minute: the mix tile draws nothing from it (only that it is the mix tile), the OFM
+ *    preview only its two age strings;
+ *  · `wrapMedia`, a render function whose identity follows everything it draws for ANY tile — the page's row (`t` and
+ *    the rest) changes when what it draws for THIS tile changes (TrendingPage's `og` signature), and a tile that renders
+ *    always gets the current function. */
+export function sameTile(a: TileProps, b: TileProps): boolean {
   for (const k of Object.keys({ ...a, ...b }) as (keyof TileProps)[]) {
-    if (k === "mix" || k === "ofm" || a[k] === b[k]) continue;
+    if (k === "mix" || k === "ofm" || k === "wrapMedia" || a[k] === b[k]) continue;
     return false;
   }
   if (!a.mix !== !b.mix) return false;
