@@ -115,6 +115,29 @@ and a task already sleeping in a wait stays on its old version until a fresh wak
   read path once the backfill has run (default agency). `TRIGGER_SECRET_KEY` (already there for the worker) lets the
   webhook queue copies.
 
+## Content Tracker Native Export (NE1–NE3, 2026-12-05/06; OP5b 2026-12-07)
+- **`ct-native-export`** (`src/trigger/ctNativeExport.ts`, the work in `src/lib/ctExport/nativeWorker.ts`): one run per
+  file sent to the Content Tracker with Native Export on. Payload `{ accountId, labId, sourceUrl, kind, modelChoice, by?,
+  settings }` (`CtNativeExportPayload`). Downloads the original from R2 (untouched), re-encodes it as an iPhone file
+  (ffmpeg + Apple metadata), puts the `IMG_XXXX` copy on R2 and calls the CRM's `import`. `queue: { name:
+  "ct-native-export" }`, `concurrency: { total: 4 }`, `maxDuration: 1800`, retry 3 attempts (1–10 s) and an out-of-memory
+  retry on medium-2x. **Machine per run** (`nativeExportMachineOf`): photo small-2x · video medium-1x · advanced video
+  medium-2x. Triggered only by `POST /api/ct-export` through `src/lib/ctExport/nativeDispatch.ts enqueueCtNativeExport`,
+  tags `ct_ne_<account>` + `ct_lab:<labId>` (the page's status reads them back).
+- **`ct-native-export-failures`** (`src/trigger/ctNativeExportFailures.ts`): the sweep that reports every failed export run
+  to the CRM (`action: "report"`, `src/lib/ctExport/report.ts`) — an OOM / maxDuration kill never runs the task's own
+  code. **Paused since OP5b (2026-12-07, audit NE-4):** it declares no `cron`, so a deploy leaves it with no schedule. In
+  its 306 runs (12-06 14:25Z → 12-07 15:50Z) it found 0 failed exports and sent 0 reports, and the CRM has not shipped
+  `report` (it would answer 400). **To switch it back on** once the CRM accepts `report`: put `cron:
+  CT_FAILURE_SWEEP_CRON` (every 5 min) back on the task and push (the Action deploys the worker), or, with no deploy, add an
+  imperative schedule with the same cron to this task in the Trigger.dev dashboard (Tasks › ct-native-export-failures ›
+  Schedules). Check with `GET https://api.trigger.dev/api/v1/schedules` (the task listed, `active: true`). Each run is
+  ≈ 0.15 s on small-1x (≈ $0.02 a day at every 5 min).
+- Env on Trigger.dev for both (names only): `TRENDING_API_URL` + `CT_EXPORT_API_KEY` (falls back to `TRENDING_API_KEY`),
+  the R2 names of the list above; ffmpeg / ffprobe / exiftool come from the image (`FFMPEG_PATH`, `FFPROBE_PATH`,
+  `EXIFTOOL_PATH`). On Vercel: `CT_EXPORT_ACCOUNT_IDS` (the accounts allowed to send; unset = the feature is off, `*` =
+  every non-client person — OP5b).
+
 ## Known edges
 - A task that exits (paused, finished) and a new wake in the **same minute** share the idempotency key: the wake gets the
   finished task back and the run waits for the stuck net (10 min). E.g. `continue_run` within the minute of the pause.
