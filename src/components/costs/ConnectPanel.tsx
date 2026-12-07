@@ -6,7 +6,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
-import { isMachineTokenName, MACHINE_TOKEN_PREFIX, type TokenView } from "@/lib/mcp/auth";
+import type { TokenView } from "@/lib/mcp/auth";
+import { isMachineTokenName, MACHINE_TOKEN_PREFIX } from "@/lib/mcp/machineKey";
 import { fmtUsd } from "@/lib/pricing";
 import { BRAND } from "@/lib/brand";
 

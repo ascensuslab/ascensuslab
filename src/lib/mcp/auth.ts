@@ -17,12 +17,7 @@ export const TOKEN_RE = /^rs_[A-Za-z0-9_-]{32}$/;
 export const API_TOKENS_MIGRATION = "API tokens are not set up yet — run supabase/phase-ak-api-tokens.sql first";
 export const TOKEN_NAME_MAX = 40;
 export const DEFAULT_TOKEN_NAME = "Agent";
-/** A machine key (e.g. "Machine: Raw outfits intake (VPS)"): made for one server pipeline (the agency's raw-outfit intake,
- *  /api/agency/raw-outfits). The MCP refuses it, and the Claude connector box (Settings) leaves it out of its "current
- *  URL" / "older URLs" and lists it on its own line, so a "New token" or "Revoke them" never cuts a pipeline off. */
-export const MACHINE_TOKEN_PREFIX = "Machine: ";
-export const isMachineTokenName = (name: string | null | undefined): boolean =>
-  typeof name === "string" && name.startsWith(MACHINE_TOKEN_PREFIX);
+export { MACHINE_TOKEN_PREFIX, isMachineTokenName } from "@/lib/mcp/machineKey";
 /** live (unrevoked) tokens per account */
 export const MAX_LIVE_TOKENS = 10;
 export const CAP_MAX_USD = 1000;

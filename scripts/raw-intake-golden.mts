@@ -288,7 +288,10 @@ section("F the wiring");
   check("G 3 the connector box: machine keys out of the current / older URLs, on their own line", [
     cp.includes("const own = connectorTokens(st);"), cp.includes("const older = own.slice(0, -1);"), cp.includes("data-agent-machine"),
     cp.includes("st.tokens[st.tokens.length - 1]"),
-  ], [true, true, true, false]);
+    // a client component: only TYPES from the server-only mcp/auth (node:crypto, the admin client) — the build broke on it
+    /^import (?!type )[^;]*from "@\/lib\/mcp\/auth";/m.test(cp), /^import \{[^}]*\} from "@\/lib\/mcp\/machineKey";/m.test(cp),
+  ], [true, true, true, false, false, true]);
+  check("G 4 machineKey.ts is pure (no import)", /^import /m.test(src("src/lib/mcp/machineKey.ts")), false);
 }
 
 console.log(`${pass}/${pass + fail} OK`);
