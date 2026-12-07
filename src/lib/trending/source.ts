@@ -16,6 +16,7 @@ import type {
   TrendingQuery,
   TrendingSourceKind,
   TrendingStatus,
+  TrendingType,
 } from "@/lib/trending/types";
 import { agencyConfigured, agencySource } from "@/lib/trending/agency";
 import { mockSource } from "@/lib/trending/mock";
@@ -68,6 +69,15 @@ export interface TrendingAccountTypesSource {
 export interface TrendingAllContentSource {
   feed(q: FeedQuery): Promise<TrendingFeedPage | "unsupported">;
 }
+
+/** OP6: the Trending tab's whole kind (every Status) in a light form — each item as the reader gives it, minus its media
+ *  and caption — in the list's order for `sort`. Only the stored source has it (one light read of the table); the view
+ *  (view.ts) reads any other source's pages instead. `sorted` = the order is the source's (the page never re-sorts it). */
+export type TrendingIndex = { items: TrendingItem[]; sorted: TrendingListSort | null };
+export interface TrendingIndexSource {
+  index(q: { type: TrendingType; sort: TrendingListSort }): Promise<TrendingIndex>;
+}
+export const hasIndex = <S extends object>(s: S): s is S & TrendingIndexSource => typeof (s as Partial<TrendingIndexSource>).index === "function";
 
 /** what getSource answers: the feed, the highlights, the account types, All content */
 export type TrendingFeed = TrendingSource & TrendingHighlightsSource & TrendingAccountTypesSource & TrendingAllContentSource;

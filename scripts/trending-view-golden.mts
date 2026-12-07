@@ -1,0 +1,222 @@
+// Trending view golden (OP6, 2026-12-07 — lib/trending/view.ts; brief /mnt/project-files/audit-1207/op6-…): offline,
+// pure. The server's view must show what the page showed when it read the whole kind and computed it in the browser.
+//   (a) the light row: a stored agency row read through the light paths (stored.ts LIGHT_KEYS → lightItemRow) reads, in
+//       every field the filters, counts and order touch, as the full row does (itemOut) — media and caption aside
+//   (b) parity: a fixture of 360 items (reels + carousels; marks for two characters through the trend key and through
+//       the original post's URL; done only through models_done; the agency's own "done"; no stats; stats with and
+//       without a multiplier; members, followed profiles and nobody as Added by; five regions incl. a lower-case and an
+//       empty one) — for every kind × sort × Status × character × filter set, viewOf over the LIGHT items gives the
+//       tiles, their order, To do · N, tracked / recreated, the regions, the tags, the Added by choices and the kind's
+//       count the page computes over the FULL items (reelRowsOf with the profiles, filterRows, todoCount, countsOf, …)
+//   (c) a list the source did not order (the mock, the agency): the page's own sort stands, the same both ways
+//                                                                    npm run trending:view-golden   (exit 0 = N/N OK)
+import { itemOut, lightItemRow, type StoredItemRow } from "@/lib/trending/stored";
+import { orderIds, LIST_SORTS, type OrderRow } from "@/lib/trending/order";
+import { keysOfItem } from "@/lib/trending/marks";
+import { viewOf } from "@/lib/trending/view";
+import {
+  addedChoices,
+  countsOf,
+  filterRows,
+  ourCharactersOf,
+  reelRowsOf,
+  regionsOf,
+  todoCount,
+  topTags,
+  type MarkLite,
+  type TrFilters,
+  type TrStatus,
+  type TrWindow,
+} from "@/components/trending/trendingModel";
+import type { TrendingItem, TrendingProfile } from "@/lib/trending/types";
+
+let pass = 0;
+let fail = 0;
+function check(name: string, got: unknown, want: unknown) {
+  const g = JSON.stringify(got);
+  const w = JSON.stringify(want);
+  if (g === w) pass++;
+  else {
+    fail++;
+    if (fail <= 20) console.log(`FAIL ${name}\n  got  ${g.slice(0, 400)}\n  want ${w.slice(0, 400)}`);
+  }
+}
+const section = (s: string) => console.log(`· ${s}`);
+
+// ── the fixture ──
+const NOW = Date.parse("2026-12-07T12:00:00Z");
+let seed = 7;
+const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
+const DAY = 86_400_000;
+
+const TAGS = ["grwm", "gym", "beach", "uni", "car", "mirror", "dance", "pov"];
+const COUNTRIES = ["US", "FR", "de", "", "GB"];
+const ADDED = [{ id: "m-1", name: "Adam Smith" }, { id: "m-2", name: "Bea" }, { id: "profile:@lena.k", name: "Followed" }, { id: "profile:@sam", name: "Followed" }, null];
+const NAMES = ["Aria", "Elena", "Someone Else"];
+
+type Stored = { row: StoredItemRow; raw: Record<string, unknown> };
+const stored: Stored[] = [];
+for (let k = 0; k < 360; k++) {
+  const type = k % 4 === 3 ? "carousel" : "reel";
+  const network = k % 5 === 0 ? "tiktok" : "instagram";
+  const code = `C${k.toString(36).padStart(4, "0")}${k % 7 === 0 ? "_x" : ""}`;
+  const id = k % 11 === 0 ? `profile:instagram:${code}` : `${network}:${code}`;
+  // two items in the same second (the tie-break), the rest spread over 60 days
+  const created = k === 5 || k === 6 ? iso(3 * DAY) : iso(Math.floor(rnd() * 60 * DAY));
+  const hasStats = k % 9 !== 0;
+  const stats = hasStats
+    ? {
+        views: Math.floor(rnd() * 2_000_000),
+        likes: Math.floor(rnd() * 90_000),
+        comments: Math.floor(rnd() * 900),
+        shares: k % 3 ? Math.floor(rnd() * 500) : null,
+        saves: Math.floor(rnd() * 400),
+        ...(k % 4 ? { viral_multiplier: Math.round(rnd() * 120) / 10 } : {}),
+        ...(k % 6 ? { posted_at: iso(Math.floor(rnd() * 45 * DAY)) } : {}),
+      }
+    : undefined;
+  const raw: Record<string, unknown> = {
+    id,
+    type,
+    network,
+    country: pick(COUNTRIES),
+    status: k % 13 === 0 ? "done" : "todo",
+    author_handle: `@author${k % 17}`,
+    original_url: k % 2 ? `https://www.instagram.com/reel/${code}/` : "",
+    caption: `caption ${k}`,
+    tags: [...new Set([pick(TAGS), ...(k % 3 ? [pick(TAGS)] : [])])].map((slug) => ({ slug, name: slug })),
+    models: k % 8 === 0 ? [] : [pick(NAMES)],
+    models_done: k % 10 === 0 ? ["Elena"] : k % 15 === 0 ? ["aria"] : [],
+    ...(ADDED[k % ADDED.length] ? { added_by: ADDED[k % ADDED.length] } : {}),
+    created_at: created,
+    updated_at: iso(Math.floor(rnd() * 2 * DAY)),
+    source: k % 11 === 0 ? "telegram" : "agency",
+    ...(k % 12 === 0 ? { profile: { handle: "lena.k" } } : {}),
+    ...(k % 14 === 0 ? { profile_models: ["Aria"] } : {}),
+    ...(stats ? { stats } : {}),
+    media: type === "reel" ? [{ kind: "video", url: `https://cdn.example/${code}.mp4`, poster_url: null, duration: 9 }] : [1, 2, 3].map((n) => ({ kind: "image", url: `https://cdn.example/${code}-${n}.jpg` })),
+  };
+  stored.push({
+    raw,
+    row: {
+      id,
+      raw,
+      files: null,
+      // the write-through columns (a few differ from the raw, as after a mark through the app)
+      status: k % 13 === 0 || k % 29 === 0 ? "done" : "todo",
+      models_done: k % 10 === 0 ? ["Elena"] : k % 15 === 0 ? ["aria"] : k % 31 === 0 ? ["Aria"] : [],
+      source: raw.source as string,
+      profile_handle: null,
+      profile_models: k % 19 === 0 ? ["Elena"] : null,
+      agency_created_at: created,
+    },
+  });
+}
+
+/** what PostgREST answers for the light columns: each key's JSON path, null when the row lacks it */
+const LIGHT = ["id", "type", "network", "country", "status", "author_handle", "original_url", "tags", "model", "models", "models_done", "added_by", "created_at", "updated_at", "source", "profile", "profile_models", "stats"];
+const lightOf = (s: Stored): Parameters<typeof lightItemRow>[0] => {
+  const { row } = s;
+  const paths = Object.fromEntries(LIGHT.map((k) => [`r_${k}`, (s.raw as Record<string, unknown>)[k] ?? null]));
+  return { id: row.id, agency_created_at: row.agency_created_at, status: row.status, models_done: row.models_done, source: row.source, profile_handle: row.profile_handle, profile_models: row.profile_models, ...paths };
+};
+
+// ── (a) the light row ──
+section("(a) the light row reads as the full row (but media and caption)");
+const strip = (it: TrendingItem | null) => (it ? { ...it, media: [], caption: null } : null);
+for (const s of stored) check(`light ${s.row.id}`, strip(itemOut(lightItemRow(lightOf(s)))), strip(itemOut(s.row)));
+
+// ── the two ways ──
+const chars = ourCharactersOf([
+  { id: "char-a", name: "Aria v3", agency_names: ["Aria", "aria v2"] },
+  { id: "char-b", name: "Elena", agency_names: ["Elena"] },
+  { id: "char-c", name: "Nobody" },
+]);
+const marks: MarkLite[] = [];
+stored.forEach((s, k) => {
+  const item = itemOut(s.row)!;
+  const keys = keysOfItem(item);
+  // A: through the trend key; B: through the post's URL key (when it has one); some for both
+  if (k % 7 === 1) marks.push({ source_key: keys[keys.length - 1], character_id: "char-a", run_id: k % 2 ? `run-${k}` : null, marked_at: iso(k * 1000) });
+  if (k % 5 === 2 && keys.length > 1) marks.push({ source_key: keys[0], character_id: "char-b", run_id: null, marked_at: iso(k * 1000) });
+  if (k % 23 === 0) marks.push({ source_key: keys[0], character_id: "char-a", run_id: "run-x", marked_at: iso(k * 1000) });
+});
+// the page's profiles (only the For chip reads them — the view passes none)
+const profiles: TrendingProfile[] = [{ handle: "lena.k", name: "Lena", avatar_url: null, network: "instagram", country: "FR", reel_count: 3, post_count: 1, last_check_at: null, status: "ready", expected_count: null, models: ["Elena"] }];
+
+const orderRowOf = (r: StoredItemRow): OrderRow => ({ id: r.id, agency_created_at: r.agency_created_at, stats: (r.raw as Record<string, unknown>).stats });
+
+/** TODAY: the stored list's order over its order columns, its pages read whole by the page, then the page's own functions */
+function today(type: "reel" | "carousel", f: TrFilters) {
+  const sort = f.sort ?? "trending";
+  const kind = stored.filter((s) => (s.raw.type as string) === type).map((s) => s.row);
+  const by = new Map(kind.map((r) => [r.id, r]));
+  const items = orderIds(kind.map(orderRowOf), sort, { now: NOW }).map((id) => itemOut(by.get(id)!)!);
+  const rows = reelRowsOf(items, chars, profiles, marks);
+  const c = f.character ? (chars.find((x) => x.id === f.character) ?? null) : null;
+  const shown = filterRows(rows, f, c, true, NOW);
+  return {
+    ids: shown.map((r) => r.item.id),
+    summary: { total: rows.length, shown: shown.length, todo: todoCount(rows, f, c, NOW), ...countsOf(rows, NOW), countries: regionsOf(rows.map((r) => r.item.country)), tags: topTags(rows), added: addedChoices(rows) },
+  };
+}
+/** THE VIEW: stored.ts index's steps over the light rows (order.ts over the light stats, lightItemRow, itemOut), viewOf */
+function view(type: "reel" | "carousel", f: TrFilters) {
+  const sort = f.sort ?? "trending";
+  const light = stored.filter((s) => (s.raw.type as string) === type).map(lightOf);
+  const by = new Map(light.map((r) => [r.id, r]));
+  const ids = orderIds(light.map((r) => ({ id: r.id, agency_created_at: r.agency_created_at, stats: r.r_stats })), sort, { now: NOW });
+  const items = ids.map((id) => itemOut(lightItemRow(by.get(id)!))!);
+  return viewOf({ items, sorted: sort }, f, chars, marks, NOW);
+}
+
+// ── (b) parity ──
+section("(b) parity over every kind × sort × Status × character × filter set");
+const SETS: { name: string; f: Partial<TrFilters> }[] = [
+  { name: "none", f: {} },
+  { name: "country US", f: { country: "US" } },
+  { name: "country DE (stored lower-case)", f: { country: "DE" } },
+  { name: "network tiktok", f: { network: "tiktok" } },
+  { name: "two tags", f: { tags: ["gym", "pov"] } },
+  { name: "added by a member", f: { addedBy: "m-1" } },
+  { name: "added by a profile", f: { addedBy: "profile:@lena.k" } },
+  { name: "added by any profile", f: { addedBy: "profile" } },
+  { name: "window week", f: { win: "week" as TrWindow } },
+  { name: "window day", f: { win: "day" as TrWindow } },
+  { name: "everything", f: { country: "FR", network: "instagram", tags: ["grwm", "beach", "uni"], win: "month" as TrWindow } },
+];
+let combos = 0;
+let nonEmpty = 0;
+for (const type of ["reel", "carousel"] as const)
+  for (const sort of LIST_SORTS)
+    for (const status of ["todo", "done", "all"] as TrStatus[])
+      for (const character of [null, "char-a", "char-b", "char-unknown"])
+        for (const set of SETS) {
+          const f: TrFilters = { type, country: null, status, network: null, tags: [], character, addedBy: null, sort, ...set.f };
+          const want = today(type, f);
+          const got = view(type, f);
+          combos++;
+          if (want.ids.length) nonEmpty++;
+          check(`${type} ${sort} ${status} ${character ?? "all"} ${set.name}`, got, want);
+        }
+console.log(`  ${combos} combinations, ${nonEmpty} with tiles`);
+// the fixture reaches what it claims to
+const reels = today("reel", { type: "reel", country: null, status: "all", network: null, tags: [], character: "char-b", addedBy: null });
+check("fixture: done for B through the post URL and models_done", reels.summary.todo < reels.summary.total, true);
+check("fixture: tags and added choices", [reels.summary.tags.length > 3, reels.summary.added.length >= 4], [true, true]);
+
+// ── (c) an unordered list: the page sorts ──
+section("(c) a list the source did not order");
+for (const sort of LIST_SORTS)
+  for (const status of ["todo", "all"] as TrStatus[]) {
+    const f: TrFilters = { type: "reel", country: null, status, network: null, tags: [], character: "char-a", addedBy: null, sort };
+    const items = stored.filter((s) => s.raw.type === "reel").map((s) => itemOut(s.row)!);
+    const rows = reelRowsOf(items, chars, profiles, marks);
+    const want = filterRows(rows, f, chars[0], false, NOW).map((r) => r.item.id);
+    check(`unordered ${sort} ${status}`, viewOf({ items, sorted: null }, f, chars, marks, NOW).ids, want);
+  }
+
+console.log(`\n${pass}/${pass + fail} OK`);
+process.exit(fail ? 1 : 0);
