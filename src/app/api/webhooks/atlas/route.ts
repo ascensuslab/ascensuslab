@@ -14,6 +14,8 @@ import { settleWanGeneration, WAN_JOB_PREFIX, type WanSettleRow } from "@/lib/wa
 // (predictionDone, shared with the poll), which mirrors them all.
 
 export const maxDuration = 120; // the R2 mirror rides inside: a Wan video of tens of MB
+/** the video's copy must end by here (from the request's start): the poster, the row write and the answer follow */
+const MIRROR_ENDS_MS = 105_000;
 
 type AtlasWebhookEvent = {
   session_id?: string;
@@ -46,6 +48,7 @@ function predictionFrom(event: AtlasWebhookEvent): AtlasPrediction {
 }
 
 export async function POST(req: NextRequest) {
+  const started = Date.now();
   const raw = await req.text(); // signature covers the RAW bytes — parse later
 
   const verified = await verifyAtlasSignature({
@@ -86,6 +89,7 @@ export async function POST(req: NextRequest) {
     const pred = predictionFrom(event);
     const outcome = await settleWanGeneration(admin, gen as WanSettleRow, pred.state === "done" ? pred : undefined, {
       source: "webhook",
+      mirrorBudgetMs: Math.max(5_000, started + MIRROR_ENDS_MS - Date.now()), // the video's copy ends before the function does
     });
     return NextResponse.json({ ok: true, outcome });
   } catch (err) {

@@ -301,7 +301,9 @@ export async function exportOutputs(
     // Avoid re-encoding items the CRM already has (done / queued / running).
     const existing = new Map<string, CtStatusItemResult>();
     const stAns = await call({ action: "status", labIds: readyForNative.map((x) => x.labId) });
-    if (stAns.status === 200 && (stAns.data as { ok?: unknown } | null)?.ok === true) {
+    // OP5b: whether the CRM answered — the enqueue never re-encodes a finished file the CRM could not be asked about
+    const crmAnswered = stAns.status === 200 && (stAns.data as { ok?: unknown } | null)?.ok === true;
+    if (crmAnswered) {
       for (const r of statusResultsOf(readyForNative.map((x) => x.labId), stAns.data)) {
         if (nativeSkipOf(r, replace)) existing.set(r.labId, r);
       }
@@ -334,7 +336,7 @@ export async function exportOutputs(
         modelChoice: item.modelChoice,
         by: opts.by,
         settings: neSettings,
-      });
+      }, { ...(replace ? { replace: true } : {}), crmAnswered });
       if (!enq.ok) {
         out[item.idx] = { labId: item.labId, ok: false, error: "lab_error" };
         return;

@@ -91,9 +91,10 @@ const src = (p: string) => readFileSync(p, "utf8");
 // ── LIB-10 « Used in » kept ──
 {
   const det = src("src/components/library/LibraryDetail.tsx");
-  check("LIB-10 « Used in » is read once per picture for the page's life (a failed read is not kept)", [
-    /const kept = usesKept\.current\.get\(openId\);/.test(det), /fetchWardrobeUses\(openId\)\.then\(\(list\) => \{\s*usesKept\.current\.set\(openId, list\);/.test(det),
-  ], [true, true]);
+  check("LIB-10 « Used in » is kept per picture for a minute (a run started from the page shows after it; a failed read is not kept)", [
+    /const USES_KEEP_MS = 60_000;/.test(det), /kept && Date\.now\(\) - kept\.at < USES_KEEP_MS/.test(det),
+    /fetchWardrobeUses\(openId\)\.then\(\(list\) => \{\s*usesKept\.current\.set\(openId, \{ list, at: Date\.now\(\) \}\);/.test(det),
+  ], [true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);
