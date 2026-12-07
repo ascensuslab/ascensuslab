@@ -24,7 +24,8 @@
 //     item's other actions are hidden; ← → do nothing, esc = Cancel, ⌘Z / ⇧⌘Z = undo / redo. A save makes a NEW output
 //     (never a replacement) and the lightbox says "Saved as a new picture · Open".
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { NO_MAKING, type TrendKit } from "@/components/lightbox/trendKit";
 import { audibleOf, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
 import Link from "next/link";
 import VideoStill from "@/components/ui/VideoStill";
@@ -40,10 +41,8 @@ import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { CopyButton, MakingCaption, MakingFor, MakingSheet, useMaking } from "@/components/trending/copy/TrendingMaking";
-import { DoManuallyRow, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
+import { SlidersGlyph } from "@/components/trending/copy/DoManually";
 import { OPEN_COPY } from "@/components/studio/fromRow";
-import { clearInputs } from "@/components/trending/copy/useCopyData";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
 import { SaveToRow, SavedInRows, type LbSaved } from "@/components/saved/SaveRows";
 import { isUuid } from "@/lib/saved/model";
@@ -245,20 +244,7 @@ function Strip({ items, index, onPick }: { items: readonly LbItem[]; index: numb
   );
 }
 
-export default function Lightbox({
-  items,
-  openKey,
-  onOpen,
-  variant = "feed",
-  onDownload,
-  characterHint = null,
-  saved,
-  rawOpen = false,
-  originalOpen = false,
-  actions,
-  compare,
-  onCarousel,
-}: {
+export type LightboxProps = {
   /** the page's outputs in its own order and filters (finished ones) */
   items: readonly LbItem[];
   /** the open item's key; null = closed */
@@ -281,7 +267,35 @@ export default function Lightbox({
   compare?: LbCompare;
   /** OC1: the page takes "Open in Carousel" itself (the Image Studio: its engine switched in place); absent = a link */
   onCarousel?: (url: string) => void;
-}) {
+};
+
+/** OP8 (D2): the Trending Lightbox's parts load on demand (trendKit.ts); until they are in, the plain Lightbox stands in */
+const LightboxTrending = lazy(() => import("./LightboxTrending"));
+export default function Lightbox(p: LightboxProps) {
+  if (p.variant !== "trending") return <LightboxView {...p} kit={null} />;
+  return (
+    <Suspense fallback={<LightboxView {...p} kit={null} />}>
+      <LightboxTrending {...p} />
+    </Suspense>
+  );
+}
+
+/** The Lightbox itself; `kit` = Trending's making parts (LightboxTrending), null = none */
+export function LightboxView({
+  items,
+  openKey,
+  onOpen,
+  variant = "feed",
+  onDownload,
+  characterHint = null,
+  saved,
+  rawOpen = false,
+  originalOpen = false,
+  actions,
+  compare,
+  onCarousel,
+  kit,
+}: LightboxProps & { kit: TrendKit | null }) {
   const phone = useIsPhone();
   const index = openKey ? items.findIndex((x) => x.key === openKey) : -1;
   const item = index >= 0 ? items[index] : undefined;
@@ -367,9 +381,9 @@ export default function Lightbox({
 
   // the Copy sheet's kept inputs (Back to Details and `c` reopen it as left) end when the lightbox closes
   useEffect(() => {
-    if (openKey === null && variant === "trending") clearInputs("one");
-  }, [openKey, variant]);
-  const making = useMaking(item, variant === "trending", characterHint);
+    if (openKey === null && variant === "trending") kit?.clearInputs("one");
+  }, [openKey, variant, kit]);
+  const making = kit?.making ?? NO_MAKING;
   const sheetOn = sheet && !!making.reel;
   const source = item && variant !== "trending" ? compareSourceOf(item) : null;
   const cmp = compareOnOf(compareWanted, item, !!source);
@@ -540,7 +554,8 @@ export default function Lightbox({
           raw={rawOn}
           onRaw={hasRaw ? toggleRaw : undefined}
           startAt={startAt}
-          making={variant === "trending" ? making : undefined}
+          making={variant === "trending" && kit ? making : undefined}
+          kit={kit}
           sheet={sheetOn}
           onSheet={setSheet}
           saved={saved}
@@ -563,7 +578,7 @@ export default function Lightbox({
   const stage = refStageOf(item, origWanted);
   // what the stage draws (the neighbours are loaded ahead by the same rule)
   const pic = stagePictureOf(item, { feed: feedLb, raw: rawWanted, original: origWanted });
-  const manualTarget = trend ? manualTargetOf(item, making.ready ? (making.reel?.id ?? null) : null) : null;
+  const manualTarget = trend && kit ? kit.manualTargetOf(item, making.ready ? (making.reel?.id ?? null) : null) : null;
   // the feed variant's Save to… — a finished output's ROW (the key's row id), only with the page's `saved`
   const outSave = variant === "feed" && saved ? saved : null;
   const outRow = outSave && item.url && isUuid(item.key.split("#")[0]) ? item.key.split("#")[0].toLowerCase() : null;
@@ -737,7 +752,7 @@ export default function Lightbox({
         {editDone && <EditDone note={editDone} onOpen={() => onOpen(null)} />}
       </div>
 
-      {sheetOn && !retouching && <MakingSheet m={making} phone={false} onClose={() => setSheet(false)} />}
+      {sheetOn && !retouching && kit && <kit.Sheet m={making} phone={false} onClose={() => setSheet(false)} />}
       {retouching && <RetouchPanel r={rt} />}
       {showPanel && (
         <aside className="lb-panel" onClick={(e) => e.stopPropagation()}>
@@ -762,7 +777,7 @@ export default function Lightbox({
               </div>
             )}
           </div>
-          {trend && <MakingCaption m={making} />}
+          {trend && kit && <kit.Caption m={making} />}
           {!trend && item.sources.length > 0 && (
             <>
               <span className="lab">{LB_COPY.madeFrom}</span>
@@ -791,7 +806,7 @@ export default function Lightbox({
             </>
           )}
           <span className="lab">{trend ? LB_COPY.reel : LB_COPY.info}</span>
-          {(trend ? making.rows : view.info).map((r) => (
+          {(trend && kit ? making.rows : view.info).map((r) => (
             <div className="kv" key={r.label} {...(r.who ? { "data-who": "" } : {})}>
               <span className="l">{r.label}</span>
               <span className="v" title={r.title ?? r.value}>
@@ -799,13 +814,13 @@ export default function Lightbox({
               </span>
             </div>
           ))}
-          {trend && <MakingFor m={making} />}
+          {trend && kit && <kit.For m={making} />}
           <span className="fill" />
           <span className="note">{rf ? SLOT_COPY.note : trend ? LB_COPY.noteTrending : LB_COPY.note}</span>
           {/* the making part: the one black button; Download original turns outline beside it */}
-          {trend && making.ready && <CopyButton m={making} onClick={() => setSheet(true)} />}
+          {trend && kit && making.ready && <kit.Copy m={making} onClick={() => setSheet(true)} />}
           {/* Do manually in the Studio — the clip and the For character, nothing asked, nothing spent */}
-          {trend && manualTarget && <DoManuallyRow target={manualTarget} forChar={making.forChar} />}
+          {trend && kit && manualTarget && <kit.ManualRow target={manualTarget} forChar={making.forChar} />}
           {/* Save to… (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove from folder */}
           {trend && saved && <SaveToRow key={`sv:${item.key}`} itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={making.forChar?.id ?? characterHint} onSaved={saved.onSaved} />}
           {trend && saved?.inOf && <SavedInRows key={`in:${item.id}`} itemId={item.id} ctx={saved} />}

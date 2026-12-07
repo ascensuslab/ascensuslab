@@ -472,11 +472,12 @@ section("DM slice ST1 (round 10 §8): Do manually in the Studio — the row, its
   const lb = readFileSync("src/components/lightbox/Lightbox.tsx", "utf8");
   const plb = readFileSync("src/components/lightbox/PhoneLightbox.tsx", "utf8");
   const at = (src: string, needle: string) => src.indexOf(needle);
-  const rowTag = "<DoManuallyRow target={manualTarget} forChar={making.forChar} />";
-  check("DM the desktop rail: Copy this reel… → Do manually in the Studio → Download original", [at(lb, "<CopyButton m={making}") < at(lb, rowTag) && at(lb, rowTag) < at(lb, "{LB_COPY.download}")], [true]);
+  // OP8 (D2) repin: the making parts come from the Trending kit (lightbox/trendKit.ts, LightboxTrending) — same places
+  const rowTag = "<kit.ManualRow target={manualTarget} forChar={making.forChar} />";
+  check("DM the desktop rail: Copy this reel… → Do manually in the Studio → Download original", [at(lb, "<kit.Copy m={making}") > 0 && at(lb, "<kit.Copy m={making}") < at(lb, rowTag) && at(lb, rowTag) < at(lb, "{LB_COPY.download}")], [true]);
   check("DM the phone's details sheet: the row above Download original (a reel), and in a carousel post's sheet", [
-    at(plb, "<DoManuallyPhone target={{ kind: \"reel\", id: mk.reel.id }}") > 0 && at(plb, "<DoManuallyPhone target={{ kind: \"reel\"") < at(plb, '<button type="button" className="dl ol" onClick={download}>'),
-    plb.includes("{photoTarget && <DoManuallyPhone target={photoTarget}"),
+    at(plb, "<kit.ManualPhone target={{ kind: \"reel\", id: mk.reel.id }}") > 0 && at(plb, "<kit.ManualPhone target={{ kind: \"reel\"") < at(plb, '<button type="button" className="dl ol" onClick={download}>'),
+    plb.includes("{photoTarget && kit && <kit.ManualPhone target={photoTarget}"),
   ], [true, true]);
   const dm = readFileSync("src/components/trending/copy/DoManually.tsx", "utf8").replace(/\/\/.*$/gm, "");
   check("DM the popover and the sheet are gone (Do manually asks nothing); the lightbox keys no longer wait for it", [/createPortal|SheetView|ManualPickView|aria-haspopup/.test(dm), lb.includes("data-mk-manual")], [false, false]);

@@ -34,8 +34,9 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { SLOT_COPY } from "@/components/characters/slotsModel";
 import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, copyValueOf, fileMetaOf, lbShownOf, refStageOf, whoRowsOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
-import { CopyButton, MakingCaption, MakingFor, MakingSheet, type Making } from "@/components/trending/copy/TrendingMaking";
-import { DoManuallyPhone, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
+import type { Making } from "@/components/trending/copy/TrendingMaking";
+import type { TrendKit } from "@/components/lightbox/trendKit";
+import { SlidersGlyph } from "@/components/trending/copy/DoManually";
 import { OPEN_COPY } from "@/components/studio/fromRow";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
 import { SaveToRow, SavedInRows, type LbSaved } from "@/components/saved/SaveRows";
@@ -125,7 +126,7 @@ function RefStage({ item, url, cut }: { item: LbItem; url: string; cut: boolean 
   );
 }
 
-export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, raw = false, onRaw, startAt = 0, making, sheet = false, onSheet, saved, saveCharacter = null, original = false, onOriginal, rootRef, edit, editDone = null, retouch = null, carousel = null, onCarousel }: {
+export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, raw = false, onRaw, startAt = 0, making, sheet = false, onSheet, saved, saveCharacter = null, original = false, onOriginal, rootRef, edit, editDone = null, retouch = null, carousel = null, onCarousel, kit = null }: {
   items: readonly LbItem[];
   index: number;
   onOpen: (key: string | null) => void;
@@ -146,6 +147,8 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   startAt?: number;
   /** Trending's making part: the reel's context, its rows, For, the Copy button's price */
   making?: Making;
+  /** OP8 (D2): Trending's making parts (trendKit.ts) — the components that draw `making`; null = none */
+  kit?: TrendKit | null;
   /** the Copy sheet is open (Lightbox.tsx owns it — kept across items) */
   sheet?: boolean;
   onSheet?: (open: boolean) => void;
@@ -220,9 +223,9 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   };
   const source = onCompare && !trend ? compareSourceOf(item) : null;
   const cmp = compare && !!source;
-  const mk = trend && making?.ready ? making : null;
+  const mk = trend && kit && making?.ready ? making : null;
   // a trending carousel post's details sheet carries the Studio row too (Carousel mode, the picture on show)
-  const photoTarget = trend && !mk ? manualTargetOf(item, null) : null;
+  const photoTarget = trend && kit && !mk ? kit.manualTargetOf(item, null) : null;
   // the feed variant's Save to… — a finished output's ROW (the key's row id)
   const rowKey = item.key.split("#")[0];
   const fsaved = variant === "feed" && saved && item.url && isUuid(rowKey) ? saved : null;
@@ -338,7 +341,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
               <Svg size={18} d={I_EXT} />
             </a>
           )}
-          <CopyButton m={mk} phone onClick={() => onSheet?.(true)} />
+          {kit && <kit.Copy m={mk} phone onClick={() => onSheet?.(true)} />}
         </div>
       )}
       {info && mk && (
@@ -353,7 +356,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
               {CS_COPY.done}
             </button>
           </div>
-          <MakingCaption m={mk} phone />
+          {kit && <kit.Caption m={mk} phone />}
           <div className="rows">
             {mk.rows.map((r) => (
               <div className="kv mk" key={r.label}>
@@ -367,11 +370,11 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
                 )}
               </div>
             ))}
-            <MakingFor m={mk} phone />
+            {kit && <kit.For m={mk} phone />}
           </div>
           <span className="note">{LB_COPY.noteTrending}</span>
           {/* Do manually in the Studio, above Download original */}
-          {mk.reel && <DoManuallyPhone target={{ kind: "reel", id: mk.reel.id }} forChar={mk.forChar} />}
+          {mk.reel && kit && <kit.ManualPhone target={{ kind: "reel", id: mk.reel.id }} forChar={mk.forChar} />}
           {saved && <SaveToRow key={`sv:${item.key}`} phone itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={saveCharacter} onSaved={saved.onSaved} />}
           {saved?.inOf && <SavedInRows key={`in:${item.id}`} phone itemId={item.id} ctx={saved} />}
           <button type="button" className="dl ol" onClick={download}>
@@ -384,7 +387,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           </button>
         </div>
       )}
-      {sheet && making?.reel && <MakingSheet m={making} phone onClose={() => onSheet?.(false)} />}
+      {sheet && making?.reel && kit && <kit.Sheet m={making} phone onClose={() => onSheet?.(false)} />}
       {info && trend && !mk && (
         <div className="plb-sheet trend" aria-label={LB_COPY.details}>
           <span className="grab" aria-hidden="true" />
@@ -408,7 +411,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             ))}
           </div>
           <span className="note">{LB_COPY.noteTrending}</span>
-          {photoTarget && <DoManuallyPhone target={photoTarget} forChar={making?.forChar ?? null} />}
+          {photoTarget && kit && <kit.ManualPhone target={photoTarget} forChar={making?.forChar ?? null} />}
           {saved && <SaveToRow key={`sv:${item.key}`} phone itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={saveCharacter} onSaved={saved.onSaved} />}
           {saved?.inOf && <SavedInRows key={`in:${item.id}`} phone itemId={item.id} ctx={saved} />}
           <button type="button" className="dl" onClick={download}>
