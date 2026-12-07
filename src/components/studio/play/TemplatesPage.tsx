@@ -22,7 +22,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { STUDIO_PATH, picNumbers, readStudioStamp, readTemplateRef, ratioOf, templateTries, type StudioPic, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
+import { studioHref } from "@/lib/studio/studioHref";
+import { picNumbers, readStudioStamp, readTemplateRef, ratioOf, templateTries, type StudioPic, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
 import { TEMPLATE_WORDS } from "@/lib/studio/templatePrompts";
 import { modelLabel } from "@/lib/blueprints";
 import { runShortId } from "@/lib/displayIds";
@@ -422,7 +423,7 @@ export default function TemplatesPage() {
                         {Icon.x(12)} Delete
                       </button>
                     )}
-                    <Link className="bp-hbtn st-use" href={`${savedKind ? STUDIO_PATH[savedKind] : "/studio"}?template=${saved.id}`}>
+                    <Link className="bp-hbtn st-use" href={savedKind ? studioHref(savedKind, `template=${saved.id}`) : `/studio?template=${saved.id}`}>
                       Use in Studio {Icon.arrow(12)}
                     </Link>
                   </>

@@ -12,8 +12,10 @@
 //     the first)
 
 import { selectable, TR_COPY, type ReelRow } from "@/components/trending/trendingModel";
-import { MODE_NAMES } from "@/components/studio/door/doorView";
-import { studioImageHref, studioReelsHref, studioVideoHref, type ReelsSource } from "@/components/studio/studioView";
+// OP8 D5: the names and the addresses without doorView.ts / studioView.ts (the Studio's view model) on every media page
+import { MODE_NAMES } from "@/components/studio/door/modeNames";
+import type { ReelsSource } from "@/components/studio/studioView";
+import { swapHandoffHref } from "@/lib/characterSwap/video";
 import { swapCarouselHref } from "@/lib/studio/swapHref";
 
 const fmt = (n: number): string => n.toLocaleString("en-US");
@@ -229,13 +231,13 @@ export function openHrefOf(s: SetShape, d: PanelDest | null, characterId: string
   if (d === "wan") {
     const ids = s.entries.filter((e) => e.kind === "reel").map((e) => e.id);
     if (!ids.length) return null;
-    return ids.length === 1 ? studioVideoHref(ids[0]!, characterId) : studioReelsHref(ids, characterId);
+    return swapHandoffHref(ids, characterId); // one reel or several: the same address (studioView's studioVideoHref / studioReelsHref)
   }
   if (d === "image" || d === "carousel") {
     const e = s.entries.find((x) => x.kind === KIND_OF_DEST[d]);
     if (!e) return null;
     // CB2: a post → the Image Studio's Character swap with its slides in order (swap first, then the Carousel)
-    return d === "image" ? studioImageHref("trending", e.id, characterId) : swapCarouselHref(e.id, characterId);
+    return swapCarouselHref(e.id, characterId); // the image and the carousel both: studioView's studioImageHref("trending", …) = this
   }
   return null;
 }

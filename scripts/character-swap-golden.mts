@@ -737,15 +737,15 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(/const files = carouselZipFiles\(r\.photo, r\.slides\);/.test(tryC) && /await zipFiles\(files, `carousel-try-\$\{no\}`\)/.test(tryC), "CB the zip goes through lib/zip's zipFiles (the files as stored)");
   // the hand-offs: a Trending carousel → Character swap (swap first); /studio/carousel → 307
   const own = (u: string) => u.startsWith("https://storage.ascensuslab.com/");
-  ok(ce.swapCarouselHref("-100:77", "c-elena") === "/studio/images?engine=character-swap&carousel=-100%3A77&for=c-elena" && ce.swapCarouselHref("-100:77#3") === "/studio/images?engine=character-swap&carousel=-100%3A77" &&
+  ok(ce.swapCarouselHref("-100:77", "c-elena") === "/studio?engine=character-swap&carousel=-100%3A77&for=c-elena&kind=image" && ce.swapCarouselHref("-100:77#3") === "/studio?engine=character-swap&carousel=-100%3A77&kind=image" &&
     ce.handedCarousel("-100:77#2") === "-100:77" && ce.handedCarousel("bad id!") === null,
     "CB a Trending carousel's \"make it with her\" → Character swap with the post's slides in order (swap first)");
-  ok(manualRowOf({ kind: "photo", id: "-100:77", index: 1 }, { id: "c-elena", name: "Elena" }).href === "/studio/images?engine=character-swap&carousel=-100%3A77&for=c-elena",
+  ok(manualRowOf({ kind: "photo", id: "-100:77", index: 1 }, { id: "c-elena", name: "Elena" }).href === "/studio?engine=character-swap&carousel=-100%3A77&for=c-elena&kind=image",
     "CB Trending's Do manually on a post: the Character swap hand-off");
-  ok(ce.carouselRedirectOf({ photo: "trending:-100:77#2", for: "4f7c1e2a-0000-4000-8000-000000000001" }, own) === "/studio/images?engine=character-swap&carousel=-100%3A77&for=4f7c1e2a-0000-4000-8000-000000000001" &&
-    ce.carouselRedirectOf({ photo: `upload:${encodeURIComponent(pic.url)}` }, own) === `/studio/images?engine=carousel&photo=${encodeURIComponent(pic.url)}` &&
-    ce.carouselRedirectOf({ photo: "upload:https://evil.example/x.jpg" }, own) === "/studio/images?engine=carousel" &&
-    ce.carouselRedirectOf({ photo: "history:abc" }, own) === "/studio/images?engine=carousel" && ce.carouselRedirectOf({}, own) === "/studio/images?engine=carousel",
+  ok(ce.carouselRedirectOf({ photo: "trending:-100:77#2", for: "4f7c1e2a-0000-4000-8000-000000000001" }, own) === "/studio?engine=character-swap&carousel=-100%3A77&for=4f7c1e2a-0000-4000-8000-000000000001&kind=image" &&
+    ce.carouselRedirectOf({ photo: `upload:${encodeURIComponent(pic.url)}` }, own) === `/studio?engine=carousel&photo=${encodeURIComponent(pic.url)}&kind=image` &&
+    ce.carouselRedirectOf({ photo: "upload:https://evil.example/x.jpg" }, own) === "/studio?engine=carousel&kind=image" &&
+    ce.carouselRedirectOf({ photo: "history:abc" }, own) === "/studio?engine=carousel&kind=image" && ce.carouselRedirectOf({}, own) === "/studio?engine=carousel&kind=image",
     "CB /studio/carousel → 307: a Trending post → Character swap's hand-off; our own upload → the Carousel's place; anything else → the Carousel engine");
   const redirectSrc = readFileSync("src/app/(app)/studio/carousel/page.tsx", "utf8");
   ok(/redirect\(carouselRedirectOf\(await searchParams, isOwnStorageUrl\)\);/.test(redirectSrc) && !/CarouselMode/.test(redirectSrc), "CB the page is the redirect only");
@@ -769,7 +769,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
     "CB the top bar: Trending Hub · Studio · Media · Playground; /studio/carousel lights Studio");
   const byRun = studioTargetOfRun({ id: RUN, slug: "builtin:carousel", batch: false });
   const byRow = studioTargetOf({ id: "8d2a0000-0000-4000-8000-0000000000ab", params: { workflow: { runId: RUN } } } as never, { workflowRef: "builtin:carousel" });
-  ok(byRun?.href === `/studio/images?open=${RUN}` && byRow?.href === `/studio/images?open=${RUN}` && byRun?.label === "Open in Studio",
+  ok(byRun?.href === `/studio?open=${RUN}&kind=image` && byRow?.href === `/studio?open=${RUN}&kind=image` && byRun?.label === "Open in Studio",
     "CB History / the lightbox: a builtin:carousel run or slide opens the Image Studio's Carousel (?open=<run>)");
 }
 // ── CB5a (2026-12-02, the owner: "I can't see the process, can't know what the reference was even used, if it was used

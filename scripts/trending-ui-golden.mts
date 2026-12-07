@@ -998,8 +998,8 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   ], [
     // OS2 REPIN (2026-12-03): the old /studio/wan · /studio/image screens are gone — reels → the Video Studio's Character swap,
     // a photo → the Image Studio's Character swap with its post
-    "/studio/videos?engine=character-swap&reels=-200%3A0%2C-200%3A1%2C-200%3A2&for=c-elena", "/studio/videos?engine=character-swap&reels=-200%3A0%2C-200%3A1%2C-200%3A2%2C-200%3A3%2C-200%3A4&for=c-elena", "/studio/videos?engine=character-swap&reels=-200%3A0&for=c-elena",
-    "/studio/images?engine=character-swap&carousel=-300%3A50&for=c-isa", "/studio/images?engine=character-swap&carousel=-300%3A0", null,
+    "/studio?engine=character-swap&reels=-200%3A0%2C-200%3A1%2C-200%3A2&for=c-elena&kind=video", "/studio?engine=character-swap&reels=-200%3A0%2C-200%3A1%2C-200%3A2%2C-200%3A3%2C-200%3A4&for=c-elena&kind=video", "/studio?engine=character-swap&reels=-200%3A0&for=c-elena&kind=video",
+    "/studio?engine=character-swap&carousel=-300%3A50&for=c-isa&kind=image", "/studio?engine=character-swap&carousel=-300%3A0&kind=image", null,
   ]);
   check("(r) For's default (the Copy sheet's rule): a pick of ours → the shared For → the filter → the last used → the first", [
     PM.panelCharacterOf({ picked: "c-isa", forIds: ["c-elena"], hint: null, last: null, ids: ["c-elena", "c-isa"] }),

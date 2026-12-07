@@ -1,7 +1,7 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, STUDIO_PATH, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, orderShapeTiles, shapeKeyOf, shapeOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, orderShapeTiles, shapeKeyOf, shapeOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { readdirSync, readFileSync } from "node:fs";
 import { normalizeSchema } from "@/lib/models/schema";
 import { imageListed } from "@/lib/models/imagePicker";
@@ -302,7 +302,11 @@ check("SP1 which Studio a model belongs in: the catalog's video models, else its
   studioKindOf("alibaba/wan-3.0-prime/reference-to-video"), studioKindOf("bytedance/seedance-2.5-flash/reference-to-video"), studioKindOf("kwaivgi/kling-v2.6-pro/image-to-video"),
   studioKindOf("minimax/hailuo-02/fast"), studioKindOf("minimax/hailuo-02/fast", VIDS), studioKindOf("bytedance/seedream-v5.5/edit", VIDS), studioKindOf("openai/gpt-image-2.6-flare/edit"), studioKindOf("google/nano-banana-2/edit-developer"),
 ], ["video", "video", "video", "image", "video", "image", "image", "image"]);
-check("SP1 the two Studios' addresses", [STUDIO_PATH.image, STUDIO_PATH.video], ["/studio/images", "/studio/videos"]);
+// OP8 D5: the two addresses only redirect; a hand-off goes straight to /studio with the kind (the redirect's own query)
+{
+  const { studioHref } = await import("@/lib/studio/studioHref");
+  check("SP1 the two Studios' addresses (/studio?…&kind=)", [studioHref("image"), studioHref("video"), studioHref("video", "open=r1&model=a%2Fb"), studioHref("image", "kind=video&from=x")], ["/studio?kind=image", "/studio?kind=video", "/studio?open=r1&model=a%2Fb&kind=video", "/studio?kind=video&from=x"]);
+}
 // PR2 · the engine menu's price chip (lib/models/pickerPrice.ts): the kind's unit, the native range, extras → "from"
 const tier = (label: string, usd: number, unit: string, extra: Partial<PriceRow> = {}): PriceRow => ({ label, unit, usd, officialUsd: usd, discountText: "", estimated: false, quoteDefaults: null, ...extra });
 const chip = (rows: PriceRow[], kind: "video" | "image") => priceChipOf(pickerPriceOf({ rows }, kind))?.label ?? null;

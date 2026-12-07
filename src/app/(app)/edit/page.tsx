@@ -4,9 +4,10 @@
 // Studio opening that try (its stamp is the Studio's shape: its model, pictures, prompt and settings).
 
 import { redirect } from "next/navigation";
+import { studioHref } from "@/lib/studio/studioHref";
 
 export default async function Edit({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = await searchParams;
   const open = typeof q.open === "string" && /^[0-9a-f-]{36}$/i.test(q.open) ? q.open.toLowerCase() : null;
-  redirect(open ? `/studio/images?open=${open}` : "/studio/images?tool=draw");
+  redirect(studioHref("image", open ? `open=${open}` : "tool=draw"));
 }

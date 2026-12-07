@@ -7,7 +7,9 @@
 // /studio/images?engine=character-swap&carousel=<id>&for=<character>, lib/studio/carouselEngine.ts). Nothing is spent here.
 
 import Link from "next/link";
-import { STUDIO_COPY, studioVideoHref } from "@/components/studio/studioView";
+// OP8 D5: the words and the address without studioView.ts (the Studio's whole view model)
+import { MANUAL_COPY as STUDIO_COPY } from "@/components/studio/manualCopy";
+import { swapHandoffHref } from "@/lib/characterSwap/video";
 import { swapCarouselHref } from "@/lib/studio/swapHref";
 
 /** the sliders glyph (Lightbox-Trending.dc.html) */
@@ -29,7 +31,7 @@ export function manualRowOf(t: ManualTarget, forChar: { id: string; name: string
       href: swapCarouselHref(t.id, forChar?.id ?? null),
       hint: `Opens the Image Studio's Character swap with this post's slides, one swap each${forChar?.name ? `, for ${forChar.name}` : ""}; then put a result in the Carousel for her positions. It asks nothing here, and nothing is spent until you press Generate there.`,
     };
-  return { href: studioVideoHref(t.id, forChar?.id ?? null), hint: STUDIO_COPY.dmHint(forChar?.name ?? null) };
+  return { href: swapHandoffHref([t.id], forChar?.id ?? null), hint: STUDIO_COPY.dmHint(forChar?.name ?? null) };
 }
 
 /** the lightbox item → what the row opens: a reel (its id), a trending post's picture (the item's `post`), else nothing */

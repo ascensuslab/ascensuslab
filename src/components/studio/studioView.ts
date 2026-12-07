@@ -18,6 +18,7 @@ import { clock, outfitNowOf } from "@/components/trending/copy/copyModel";
 import { rateOf } from "@/components/run/popoverView";
 import { swapHandoffHref } from "@/lib/characterSwap/video";
 import { swapCarouselHref } from "@/lib/studio/swapHref";
+import { MANUAL_COPY } from "@/components/studio/manualCopy";
 import type { OpenedLine } from "@/components/studio/fromRow";
 import type { HerExtra } from "@/components/studio/imageView";
 import {
@@ -279,8 +280,8 @@ export const STUDIO_COPY = {
   /** the Image / Carousel strip's empty line; not drawn on the Video screens */
   sessionEmpty: "Your runs from this visit line up here.",
   // Do manually
-  doManually: "Do manually in the Studio",
-  dmHint: (forName: string | null) => `Opens the Studio with this clip${forName ? `, for ${forName}` : ""}. It asks nothing here, and nothing is spent until you press Run there.`,
+  doManually: MANUAL_COPY.doManually,
+  dmHint: MANUAL_COPY.dmHint,
   /** not drawn: the row on a trending carousel post. `n` = the picture you look at (1-based); absent = the post's first */
   dmHintPhoto: (forName: string | null, n?: number) => `Opens the Studio with ${n ? `picture ${n} of this post` : "this post's first photo"}${forName ? `, for ${forName}` : ""}. It asks nothing here, and nothing is spent until you press Run there.`,
   // the phone

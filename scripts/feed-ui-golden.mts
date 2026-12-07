@@ -828,14 +828,14 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const st = (id: string) => lightboxItemOf(byRow(id)).studio;
   check("(o) the item's studio: the Qwen swap → Image, the Wan workflow row → Video, the old Wan bar row → Video (by the row's id); an upscale → Video (OS2)", [
     st(rows[0].id)?.href, st(rows[1].id)?.href, st(rows[2].id)?.href, st(up.id)?.href, st(rows[0].id)?.hint.startsWith("Opens Character swap"),
-  ], [`/studio/images?from=${rows[0].id}`, `/studio/videos?from=${rows[1].id}`, `/studio/videos?from=${rows[2].id}`, `/studio/videos?from=${up.id}`, true]); // OS2: an upscale opens its upscaler with the source video // OS2 REPIN (2026-12-03): today's Studio by ?from=, a Qwen swap on Character swap
+  ], [`/studio?from=${rows[0].id}&kind=image`, `/studio?from=${rows[1].id}&kind=video`, `/studio?from=${rows[2].id}&kind=video`, `/studio?from=${up.id}&kind=video`, true]); // OS2: an upscale opens its upscaler with the source video // OS2 REPIN (2026-12-03): today's Studio by ?from=, a Qwen swap on Character swap
   const items = [lightboxItemOf(byRow(rows[0].id)), lightboxItemOf(byRow(up.id))];
   const rail = (html: string) => html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
   const a = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[0].key, onOpen: () => {} })));
   const b = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[1].key, onOpen: () => {} })));
   const t = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[0].key, onOpen: () => {}, variant: "trending" })));
   check("(o) the rail: `Open in the Studio` (outline, the sliders glyph, its hint in the title) after Download, before Copy id; the upscale has it too (OS2); never on Trending", [
-    count(a, "data-open-studio"), new RegExp(`<a class="dl ol mk-man" title="Opens Character swap[^"]*" href="/studio/images\\?from=${rows[0].id}" data-open-studio="true"><svg`).test(a) || new RegExp(`href="/studio/images\\?from=${rows[0].id}"`).test(a),
+    count(a, "data-open-studio"), new RegExp(`<a class="dl ol mk-man" title="Opens Character swap[^"]*" href="/studio\\?from=${rows[0].id}&amp;kind=image" data-open-studio="true"><svg`).test(a) || new RegExp(`href="/studio\\?from=${rows[0].id}&amp;kind=image"`).test(a),
     a.indexOf("data-open-studio") > a.indexOf(">Download") && a.indexOf("data-open-studio") < a.indexOf("data-copy"), text(a).includes("Open in Studio") /* OS2 REPIN: the label */, count(b, "data-open-studio"), count(t, "data-open-studio"),
   ], [1, true, true, true, 1, 0]); // OS2 REPIN: the upscale opens too
   const p1 = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, infoOpen: true }));

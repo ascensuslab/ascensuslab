@@ -377,13 +377,13 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   const wanBar = runFromBar([wb], barMoney, IDX);
   check("OS a finished one-off Image run (41d2) opens by its run id; a batch (fde5, c1e4), a failed run with nothing made (de89), an old image row, a bar row without what was sent (375d) do not; the REAL Qwen swap row and Wan bar row do (by the row's id)", [
     q41.studio?.href, [fde5.studio, c1e4.studio, de89.studio, oldImg.studio, bar.studio], swapRun.studio?.href, wanBar.studio?.href,
-  ], [`/studio/images?from=${Q41D}`, [null, null, null, null, null], `/studio/images?from=${qw.id}`, `/studio/videos?from=${wb.id}`]); // OS2 REPIN (2026-12-03): today's Studio by ?from= (the old /studio/image · /studio/wan are gone)
-  check("OS the lightbox items carry it (each output of the run)", [lbItemsOf(swapRun).map((x) => x.studio?.href), lbItemsOf(q41).length, lbItemsOf(q41).every((x) => x.studio?.href === q41.studio?.href)], [[`/studio/images?from=${qw.id}`, `/studio/images?from=${qw.id}`], 4, true]);
+  ], [`/studio?from=${Q41D}&kind=image`, [null, null, null, null, null], `/studio?from=${qw.id}&kind=image`, `/studio?from=${wb.id}&kind=video`]); // OS2 REPIN (2026-12-03): today's Studio by ?from= (the old /studio/image · /studio/wan are gone)
+  check("OS the lightbox items carry it (each output of the run)", [lbItemsOf(swapRun).map((x) => x.studio?.href), lbItemsOf(q41).length, lbItemsOf(q41).every((x) => x.studio?.href === q41.studio?.href)], [[`/studio?from=${qw.id}&kind=image`, `/studio?from=${qw.id}&kind=image`], 4, true]);
   const a: Views.ViewActions = { expanded: new Set([swapRun.id]), copied: null, onToggle: () => {}, onCopy: () => {}, onDownload: () => {}, onOpenTile: () => {} };
   const secs = sectionsOf([swapRun, q41, fde5], NOW);
   const list = renderToStaticMarkup(withRouter(h(Views.HistoryList, { sections: secs, a })));
   check("OS the List: a 28 px sliders action after Open workflow (titled with its hint) on the runs it opens; an empty place on the others (the column keeps its width)", [
-    count(list, 'data-act="studio"'), new RegExp(`<a class="hh-ib" title="Open in Studio — Opens Character swap[^"]*" aria-label="Open in Studio" data-act="studio" href="/studio/images\\?from=${qw.id}">`).test(list) || list.includes(`href="/studio/images?from=${qw.id}"`), count(list, 'class="hh-ib nost"'),
+    count(list, 'data-act="studio"'), new RegExp(`<a class="hh-ib" title="Open in Studio — Opens Character swap[^"]*" aria-label="Open in Studio" data-act="studio" href="/studio\\?from=${qw.id}&amp;kind=image">`).test(list) || list.includes(`href="/studio?from=${qw.id}&amp;kind=image"`), count(list, 'class="hh-ib nost"'),
   ], [2, true, 1]);
   const board = renderToStaticMarkup(withRouter(h(Views.HistoryBoard, { days: boardDaysOf([swapRun, fde5], NOW), a })));
   check("OS the Board: an opened card's buttons end with Studio", [count(board, 'data-act="studio"'), /data-act="studio"[^>]*>Studio</.test(board)], [1, true]);

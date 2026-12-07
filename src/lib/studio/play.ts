@@ -64,7 +64,7 @@ export const DEFAULT_MODEL = "bytedance/seedream-v5.5/edit";
 // ── SP1 (2026-11-27 — Bartolic: "studio for video and studio for images seperately, same app same everything just
 // organized better"): the one Studio page, twice — /studio/images (picture models) and /studio/videos (video models) ──
 export type StudioKind = "image" | "video";
-export const STUDIO_PATH: Readonly<Record<StudioKind, string>> = { image: "/studio/images", video: "/studio/videos" };
+// (OP8 D5: the two addresses only redirect to /studio?kind=…; hand-offs are built by lib/studio/studioHref.ts)
 /** the Studio used last (browser storage) — /studio opens it */
 export const LAST_STUDIO_KEY = "studio-play:kind";
 /** each Studio's starting model */
