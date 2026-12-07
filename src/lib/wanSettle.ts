@@ -29,9 +29,9 @@ import { getActiveAtlasKey, getAtlasKeyById } from "@/lib/atlasKeyStore";
 import { isDeclinedReason, readCarouselParams, slideName } from "@/lib/carousel/types";
 import { readUpscaleParams } from "@/lib/jobs";
 import { readRunParams, type RunParams } from "@/lib/models/types";
-import { ensureFaststartBuffer, warmSettledThumbs } from "@/lib/faststart";
+import { mirrorVideoToR2, warmSettledThumbs } from "@/lib/faststart";
 import { ensurePoster } from "@/lib/posterServer";
-import { mirrorFileType, mirrorUrlToR2, putBytesToR2, streamUrlToR2 } from "@/lib/r2";
+import { mirrorUrlToR2, streamUrlToR2 } from "@/lib/r2";
 import { readWorkflowParams } from "@/lib/workflows/types";
 
 export const WAN_JOB_PREFIX = "atlas:";
@@ -192,21 +192,10 @@ async function settleWanRow(
       const mirrorKey = atlasMirrorKey(row);
       let mirrored: string;
       try {
-        // a slide is stored as image/jpeg (Atlas's download URL can answer application/octet-stream on real JPEGs); a video is
-        // mp4 — remuxed losslessly with +faststart so playback starts on the first 64 KB range request instead of seeking to EOF
-        // (videos >60 MB fall back to streaming directly to R2 so serverless RAM stays bounded)
+        // a slide is stored as image/jpeg (Atlas's download URL can answer application/octet-stream on real JPEGs); a video
+        // goes through mirrorVideoToR2 (faststart when it can, the provider's bytes streamed when it cannot — NE-5)
         if (!slide && mirrorKey.endsWith(".mp4")) {
-          const res = await fetch(pred.url, { signal: AbortSignal.timeout(45_000) });
-          if (!res.ok) throw new Error(`fetch ${res.status}`);
-          const len = Number(res.headers.get("content-length") ?? "0");
-          if (len > 60 * 1024 * 1024) {
-            await res.body?.cancel().catch(() => {});
-            mirrored = (await streamUrlToR2(pred.url, mirrorKey, "video/mp4")).url;
-          } else {
-            const raw = Buffer.from(await res.arrayBuffer());
-            const { buffer } = await ensureFaststartBuffer(raw);
-            mirrored = (await putBytesToR2(mirrorKey, buffer, "video/mp4")).url;
-          }
+          mirrored = (await mirrorVideoToR2(pred.url, { key: mirrorKey, contentType: "video/mp4" })).url;
         } else {
           mirrored = (await streamUrlToR2(pred.url, mirrorKey, slide ? "image/jpeg" : "video/mp4")).url;
         }
@@ -279,25 +268,11 @@ async function settleRun(
       const flags = pred.nsfwEach ?? [pred.nsfw];
       const prefix = row.r2_prefix || `generations/${row.user_id}/${row.id}`;
       // every output, side by side; ONE that cannot be saved holds the row (the next tick saves them all again,
-      // to the same keys — a mirror is the provider's file byte for byte, so a second copy is the same object)
+      // to the same keys; a video may be stored remuxed for faststart, the same file each time)
       const mirrors = await Promise.allSettled(
         urls.map(async (url, i) => {
           const base = `${prefix}/output_${i}`;
-          if (run.kind === "video") {
-            const res = await fetch(url, { signal: AbortSignal.timeout(45_000) });
-            if (!res.ok) throw new Error(`fetch ${res.status}`);
-            const len = Number(res.headers.get("content-length") ?? "0");
-            if (len > 60 * 1024 * 1024) {
-              await res.body?.cancel().catch(() => {});
-              return mirrorUrlToR2(url, base, run.kind);
-            }
-            const { ext, contentType } = mirrorFileType(res.headers.get("content-type") ?? "", url, run.kind);
-            const key = `${base}.${ext}`;
-            const raw = Buffer.from(await res.arrayBuffer());
-            const { buffer } = ext === "mp4" ? await ensureFaststartBuffer(raw) : { buffer: raw };
-            const put = await putBytesToR2(key, buffer, contentType);
-            return { url: put.url, key, contentType, bytes: put.bytes };
-          }
+          if (run.kind === "video") return mirrorVideoToR2(url, { keyBase: base, kind: run.kind });
           return mirrorUrlToR2(url, base, run.kind);
         }),
       );
