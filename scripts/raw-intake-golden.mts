@@ -272,6 +272,25 @@ section("F the wiring");
   check("F 5 the npm script", JSON.parse(src("package.json")).scripts["raw-intake:golden"], "tsx scripts/raw-intake-golden.mts");
 }
 
+// ── G: the machine key — the VPS's own token, apart from the Claude connector's
+{
+  const AU = await import("@/lib/mcp/auth");
+  check("G 1 a machine key is named by its prefix", [
+    AU.isMachineTokenName("Machine: Raw outfits intake (VPS)"), AU.isMachineTokenName("Agent"), AU.isMachineTokenName("machine: x"), AU.isMachineTokenName(null),
+    "Machine: Raw outfits intake (VPS)".length <= AU.TOKEN_NAME_MAX,
+  ], [true, false, false, false, true]);
+  const mcp = src("src/app/api/mcp/[token]/route.ts");
+  check("G 2 the MCP refuses a machine key (403) before any tool", [
+    /if \(isMachineTokenName\(t\.tokenName\)\) return NextResponse\.json\(.*\{ status: 403 \}\);/.test(mcp),
+    mcp.indexOf("isMachineTokenName(t.tokenName)") > 0 && mcp.indexOf("isMachineTokenName(t.tokenName)") < mcp.indexOf("createGuard("),
+  ], [true, true]);
+  const cp = src("src/components/costs/ConnectPanel.tsx");
+  check("G 3 the connector box: machine keys out of the current / older URLs, on their own line", [
+    cp.includes("const own = connectorTokens(st);"), cp.includes("const older = own.slice(0, -1);"), cp.includes("data-agent-machine"),
+    cp.includes("st.tokens[st.tokens.length - 1]"),
+  ], [true, true, true, false]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);
 process.exit(0);

@@ -1,7 +1,7 @@
 import { NextResponse, after, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { errorMessage } from "@/lib/apiRoute";
-import { API_TOKENS_MIGRATION, checkToken, touch, type TokenCheck, type TokenRefusal } from "@/lib/mcp/auth";
+import { API_TOKENS_MIGRATION, checkToken, isMachineTokenName, touch, type TokenCheck, type TokenRefusal } from "@/lib/mcp/auth";
 import { OWNER_IDS_UNREAD, OwnerIdsUnread } from "@/lib/storageOwners";
 import { createGuard } from "@/lib/mcp/guard";
 import { capGuard, checkMemberCap } from "@/lib/memberCap";
@@ -54,6 +54,8 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ token: s
     return NextResponse.json({ error: r.error }, { status: r.status });
   }
   const t = check.token;
+  // a machine key serves one pipeline only (auth.ts MACHINE_TOKEN_PREFIX): never the MCP's tools
+  if (isMachineTokenName(t.tokenName)) return NextResponse.json({ error: "this key is a machine key — it cannot use the connector" }, { status: 403 });
   if (!t.lastUsedAt || !(started - Date.parse(t.lastUsedAt) < TOUCH_EVERY_MS)) {
     after(() => touch(t.tokenId, db));
   }
