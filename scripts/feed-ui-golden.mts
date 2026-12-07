@@ -1811,9 +1811,11 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const next = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
   const css = readFileSync("src/components/feed/feed.css", "utf8");
   check("(w) loadOlder's query: the Feed's filters + the kind's shape + her match + below the cursor (created_at, then id), newest first by both, 100 a page; the fallback shape when refused; a short page = done", [
-    /feedKindShape\(feedFilter\(supabase\.from\("generations"\)\.select\(ROW_COLUMNS\)\.is\("archived_at", null\)\.is\("dismissed_at", null\), trash\), kind, old\)/.test(hook),
-    /\(characterId \? q\.or\(characterRowsFilter\(characterId\)\) : q\)\s*\.or\(olderThanFilter\(cursor\)\)\s*\.order\("created_at", \{ ascending: false \}\)\s*\.order\("id", \{ ascending: false \}\)\s*\.limit\(HYDRATE_LIMIT\)/.test(hook),
-    /if \(res\.error && \(kind === "video" \|\| kind === "swap"\)\) res = await feedRead\(\(trash\) => page\(trash, true\), trashReady\);/.test(hook),
+    // OP8 (D1) repin: the list columns come from feedRead (lite params, whole when the database has no params_lite)
+    /feedKindShape\(feedFilter\(supabase\.from\("generations"\)\.select\(cols\)\.is\("archived_at", null\)\.is\("dismissed_at", null\), trash\), kind, old\)/.test(hook),
+    // OP8 (PF-8) repin: the cursor's created_at bound also as a plain filter
+    /\(characterId \? q\.or\(characterRowsFilter\(characterId\)\) : q\)\s*\.or\(olderThanFilter\(cursor\)\)\s*(?:\/\/[^\n]*\n\s*)*\.lte\("created_at", cursor\.at\)\s*\.order\("created_at", \{ ascending: false \}\)\s*\.order\("id", \{ ascending: false \}\)\s*\.limit\(HYDRATE_LIMIT\)/.test(hook),
+    /if \(res\.error && \(kind === "video" \|\| kind === "swap"\)\) res = await feedRead\(\(trash, cols\) => page\(trash, true, cols\), trashReady\);/.test(hook),
     /setOlderOf\(key, rows\.length < HYDRATE_LIMIT \? "done" : "more"\);/.test(hook),
   ], [true, true, true, true]);
   check("(w) every read notes its cursor: the hydrate and reread → all|, an older page → its key; FG1: no kind backfill, the floor = the target's cursor", [
