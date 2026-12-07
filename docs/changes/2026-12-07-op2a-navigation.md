@@ -25,6 +25,9 @@ word on the wave-2 card, 12-07 13:25Z: "Start, merge each as it passes".
    Realtime never does, because the socket can drop while the tab is hidden and come back with only the rows after the
    gap (the account is shared: a teammate's new row must not hide the rows made and finished inside the gap — the audit
    thread's review). No mark yet = the newest 100 as before. Columns unchanged (the cards need `params`).
+   A third newest-100 read on open came from `useFeedJobs`' "an open run has no row here yet" refresh, which fired
+   before the hydrate answered; the mount's reads now count as its last, as they already did for the focus. Measured on
+   the admin account: 2 × 764 kB → 1 × 764 kB on open; a focus 13 s later: 7 kB (one new row).
 
 ## Measured (local `next build` + `next start`, admin account, headless Chromium 1440)
 
