@@ -20,18 +20,25 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { isRetired } from "@/lib/charactersServer";
 import { withCopies } from "@/lib/trending/copies";
 import { withSaved } from "@/lib/saved/store";
-import { getSource, hasIndex, type TrendingFeed, type TrendingIndex } from "@/lib/trending/source";
+import { getSource, hasIndex, type TrendingFeed, type TrendingIndex, type TrendingLibraryQuery } from "@/lib/trending/source";
+import { inLibrary } from "@/lib/trending/shape";
 import {
   DEFAULT_SORT,
   addedChoices,
+  agencyIndex,
+  characterOfProfile,
   countsOf,
   filterRows,
+  inWindow,
+  libRows,
   ourCharactersOf,
   reelRowsOf,
   regionsOf,
   readTrUrl,
+  statusOfRow,
   todoCount,
   topTags,
+  type LibFilters,
   type MarkLite,
   type OurCharacter,
   type TrFilters,
@@ -81,6 +88,9 @@ export type TrendingViewAnswer = {
   /** asked with `since`: the kind's ids updated after it (≤ VIEW_CHANGED_CAP; more → null = re-read everything shown) —
    *  the page re-reads the ones it has loaded (a quiet refresh, the doorbell) */
   changed?: string[] | null;
+  /** a library's view: the character its Status was read for (the URL's, else the profile's own, else `last`) — the
+   *  page re-filters its held tiles for the same one */
+  character?: string | null;
 };
 
 /** the changed ids answered at most (a refresh past this re-reads the tiles it shows) */
@@ -116,6 +126,34 @@ export function viewOf(
       total: rows.length,
       shown: shown.length,
       todo: todoCount(rows, f, c, now),
+      ...countsOf(rows, now),
+      countries: regionsOf(rows.map((r) => r.item.country)),
+      tags: topTags(rows),
+      added: addedChoices(rows),
+    },
+  };
+}
+
+/** OP6 PR 3: a followed profile's library under its bar's filters — pure, the page's own rule (libRows: the window, the
+ *  Status for the library's character, the order). `list` = the library whole in its order (a row the agency calls a
+ *  trend is never in a library — inLibrary, as the page read it). The summary: `total` = the library, `shown` = the
+ *  tiles, `todo` = the To do count (every filter but Status), the rest as the Trending view's (the page reads `todo`). */
+export function libraryViewOf(
+  list: TrendingIndex,
+  f: LibFilters,
+  chars: readonly OurCharacter[],
+  marks: readonly MarkLite[],
+  now: number,
+): { ids: string[]; summary: Omit<TrendingViewSummary, "other"> } {
+  const rows = reelRowsOf(list.items.filter(inLibrary), chars, null, marks);
+  const c = f.character ? (chars.find((x) => x.id === f.character) ?? null) : null;
+  const shown = libRows(rows, f, c, !!list.sorted && list.sorted === (f.sort ?? DEFAULT_SORT), now);
+  return {
+    ids: shown.map((r) => r.item.id),
+    summary: {
+      total: rows.length,
+      shown: shown.length,
+      todo: rows.filter((r) => inWindow(r, f.win, now) && statusOfRow(r, c) === "todo").length,
       ...countsOf(rows, now),
       countries: regionsOf(rows.map((r) => r.item.country)),
       tags: topTags(rows),
@@ -182,23 +220,28 @@ async function marksOf(accountId: string): Promise<MarkLite[]> {
  *  Queued / Done) and how many Saved folders hold each. An id gone since the index was read is left out. */
 export async function itemsOf(accountId: string, ids: readonly string[], source: TrendingFeed = getSource(accountId)): Promise<TrendingItem[]> {
   if (!ids.length) return [];
-  // the three reads need only the ids: side by side (one round trip, not two)
+  return withAccount(accountId, ids, () => source.getMany([...ids]).then((m) => ids.map((id) => m.get(id)).filter((it): it is TrendingItem => !!it)));
+}
+
+/** the items `read` answers (in `ids`' order) with the account's copies and saved counts: the three reads need only the
+ *  ids, side by side (one round trip, not two). No ids → no read at all (never a started read nobody awaits) */
+async function withAccount(accountId: string, ids: readonly string[], read: () => Promise<TrendingItem[]>): Promise<TrendingItem[]> {
+  if (!ids.length) return [];
   const keys = ids.map((id) => ({ id }));
-  const [got, copied, saved] = await Promise.all([source.getMany([...ids]), withCopies(accountId, keys), withSaved(accountId, keys)]);
+  const [got, copied, saved] = await Promise.all([read(), withCopies(accountId, keys), withSaved(accountId, keys)]);
   const copiesOf = new Map(copied.map((c) => [c.id, c.copies]));
   const savedOf = new Map(saved.map((x) => [x.id, x.saved]));
-  return ids
-    .map((id) => got.get(id))
-    .filter((it): it is TrendingItem => !!it)
-    .map((it) => {
-      const copies = copiesOf.get(it.id);
-      const n = savedOf.get(it.id);
-      return copies || n ? { ...it, ...(copies ? { copies } : {}), ...(n ? { saved: n } : {}) } : it;
-    });
+  return got.map((it) => {
+    const copies = copiesOf.get(it.id);
+    const n = savedOf.get(it.id);
+    return copies || n ? { ...it, ...(copies ? { copies } : {}), ...(n ? { saved: n } : {}) } : it;
+  });
 }
 
 /** GET /api/trending/view — the page's query string (trSearch) + `limit` → the view */
-export async function readView(accountId: string, sp: URLSearchParams): Promise<TrendingViewAnswer> {
+export async function readView(accountId: string, sp: URLSearchParams): Promise<TrendingViewAnswer | null> {
+  // a library's query (libSearch: profile=…) is its view (PR 3)
+  if (sp.get("profile")) return readLibraryView(accountId, sp);
   const f = readTrUrl(sp).tr;
   const sort = f.sort ?? DEFAULT_SORT;
   const n = Number(sp.get("limit"));
@@ -228,4 +271,86 @@ export async function readView(accountId: string, sp: URLSearchParams): Promise<
     ...(list.sorted ? { sorted: list.sorted } : {}),
     ...(changed !== undefined ? { changed } : {}),
   };
+}
+
+// ── OP6 PR 3: a followed profile's library on the same contract ──
+
+/** the library a query names (the page's libSearch: profile, network, kind, sort, the bar's filters) — null = no
+ *  usable handle / a highlights tab (no view). `character` absent from the query (the URL names none) → `given` false:
+ *  the profile's own For character is used, else `last` (the page's last used — readTrUrl's rule) */
+export function libraryQueryOf(sp: URLSearchParams): (TrendingLibraryQuery & { f: LibFilters; given: boolean }) | null {
+  const last = sp.get("last");
+  const u = readTrUrl(sp, last && /^[0-9a-f-]{36}$/i.test(last) ? last : null);
+  if (!u.profile || u.lib.kind === "highlights") return null;
+  return { handle: u.profile.handle, ...(u.profile.network ? { network: u.profile.network } : {}), library: u.lib.kind, sort: u.lib.sort ?? DEFAULT_SORT, f: u.lib, given: u.characterGiven };
+}
+
+/** the library whole: the source's light index, else its pages (100 at a time, up to VIEW_PAGES_CAP — the page's cap
+ *  before OP6; those items are full, so the answer then carries every one) — null = not followed */
+async function libraryIndexOf(source: TrendingFeed, q: TrendingLibraryQuery): Promise<{ list: TrendingIndex; full: boolean; models: string[] | null } | null> {
+  if (hasIndex(source)) {
+    const ix = await source.libraryIndex(q);
+    return ix ? { list: ix, full: false, models: ix.profile.models } : null;
+  }
+  const items: TrendingItem[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  let sorted: TrendingListSort | null = null;
+  do {
+    const read = q.library === "posts" ? source.profilePosts : source.profileReels;
+    const page = await read.call(source, q.handle, { ...(q.network ? { network: q.network } : {}), sort: q.sort, limit: TRENDING_MAX_LIMIT, ...(cursor ? { cursor } : {}) });
+    if (!page) return null;
+    sorted = page.sorted ?? null;
+    for (const it of page.items) if (!seen.has(it.id) && (seen.add(it.id), true)) items.push(it);
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor && items.length < VIEW_PAGES_CAP);
+  // (the agency's page names no models: the profile's own character is not known here — the URL's or the last used)
+  return { list: { items, sorted }, full: true, models: null };
+}
+
+/** GET /api/trending/profiles/[handle]/view — the page's library query (libSearch) + `limit` → the view (as the
+ *  Trending view's answer; `summary.other` null). null = not followed. */
+export async function readLibraryView(accountId: string, sp: URLSearchParams): Promise<TrendingViewAnswer | null> {
+  const q = libraryQueryOf(sp);
+  if (!q) return null;
+  const n = Number(sp.get("limit"));
+  const limit = Number.isInteger(n) && n >= 1 ? Math.min(n, TRENDING_MAX_LIMIT) : VIEW_FIRST_PAGE;
+  const source = getSource(accountId);
+  const [ix, chars, marks] = await Promise.all([libraryIndexOf(source, q), charactersOf(accountId), marksOf(accountId)]);
+  if (!ix) return null;
+  // the page's rule (TrendingPage libCharId): the URL's character, else the profile's own, else the last used
+  const own = !q.given && ix.models ? characterOfProfile({ models: ix.models }, agencyIndex(chars)) : null;
+  const f: LibFilters = own ? { ...q.f, character: own.id } : q.f;
+  const v = libraryViewOf(ix.list, f, chars, marks, Date.now());
+  const ids = v.ids.slice(0, VIEW_ID_CAP);
+  const first = ix.full ? ids : ids.slice(0, limit);
+  const by = ix.full ? new Map(ix.list.items.map((it) => [it.id, it])) : null;
+  const items = await withAccount(
+    accountId,
+    first,
+    by ? async () => first.map((id) => by.get(id)).filter((it): it is TrendingItem => !!it) : () => readLibraryItemsRaw(source, q, first),
+  );
+  return {
+    ids,
+    truncated: v.ids.length > ids.length,
+    items,
+    summary: { ...v.summary, other: null },
+    asOf: newestUpdate(ix.list.items),
+    source: source.kind,
+    ...(ix.list.sorted ? { sorted: ix.list.sorted } : {}),
+    character: f.character,
+  };
+}
+
+const readLibraryItemsRaw = async (source: TrendingFeed, q: TrendingLibraryQuery, ids: readonly string[]): Promise<TrendingItem[]> =>
+  hasIndex(source) ? ((await source.libraryItems(q, ids)) ?? []) : [];
+
+/** GET /api/trending/profiles/[handle]/view/items — the next tiles of a library view, as its page answers them (the
+ *  account's copies and saved counts). null = not followed / a source without an index (its view carried them all). */
+export async function readLibraryItems(accountId: string, sp: URLSearchParams, ids: readonly string[]): Promise<TrendingItem[] | null> {
+  const q = libraryQueryOf(sp);
+  const source = getSource(accountId);
+  if (!q || !hasIndex(source)) return null;
+  const got = await source.libraryItems(q, ids);
+  return got ? withAccount(accountId, ids, async () => got) : null;
 }

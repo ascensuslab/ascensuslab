@@ -17,7 +17,7 @@
 import { itemOut, lightItemRow, type StoredItemRow } from "@/lib/trending/stored";
 import { orderIds, LIST_SORTS, type OrderRow } from "@/lib/trending/order";
 import { keysOfItem } from "@/lib/trending/marks";
-import { VIEW_CHANGED_CAP, VIEW_SINCE_OVERLAP_MS, changedSince, viewOf, type TrendingViewSummary } from "@/lib/trending/view";
+import { VIEW_CHANGED_CAP, VIEW_SINCE_OVERLAP_MS, changedSince, libraryQueryOf, libraryViewOf, viewOf, type TrendingViewSummary } from "@/lib/trending/view";
 import {
   addedChoices,
   countsOf,
@@ -33,6 +33,7 @@ import {
   type TrWindow,
 } from "@/components/trending/trendingModel";
 import type { TrendingItem, TrendingProfile } from "@/lib/trending/types";
+import * as TM from "@/components/trending/trendingModel";
 import { drawable, keptOrder, loadedCount, nextToLoad, shortOfScreen, summaryWhileRead, wantsWhole, withFresh } from "@/components/trending/viewModel";
 
 let pass = 0;
@@ -267,6 +268,47 @@ section("(e) the read's edges (PR 226 review): Select mode after a failure, the 
   check("since: the ids updated after it, with the overlap (the same-instant row is not missed)", changedSince(its, at), ["b", "c", "d"]);
   check("since: none / unreadable → no list", [changedSince(its, null), changedSince(its, "x")], [undefined, undefined]);
   check("since: more than the cap → null (re-read all shown)", changedSince(Array.from({ length: VIEW_CHANGED_CAP + 1 }, (_, i) => ({ id: String(i), updated_at: ms(i + 1) })), at), null);
+}
+
+section("(f) PR 3: a followed profile's library on the same contract");
+{
+  // the library: the fixture's rows as one library (its items as a library page answers them: source profile)
+  const libItems = (sort: "trending" | "newest" | "views" | "likes" | "trending_now") => {
+    const light = stored.map(lightOf);
+    const by = new Map(light.map((r) => [r.id, r]));
+    const ids = orderIds(light.map((r) => ({ id: r.id, agency_created_at: r.agency_created_at, stats: r.r_stats })), sort, { now: NOW });
+    return ids.map((id) => ({ ...itemOut(lightItemRow(by.get(id)!))!, source: "profile" as const }));
+  };
+  let n = 0;
+  for (const sort of TM.LIB_SORT_ORDER as ("trending" | "newest" | "views" | "likes" | "trending_now")[])
+    for (const status of ["todo", "done", "all"] as TrStatus[])
+      for (const character of [null, "char-a", "char-b"])
+        for (const win of ["all", "week", "month"] as TrWindow[]) {
+          const items = libItems(sort);
+          const f = { kind: "reels" as const, status, character, sort, win };
+          const rows = reelRowsOf(items, chars, profiles, marks);
+          const c = character ? (chars.find((x) => x.id === character) ?? null) : null;
+          const want = TM.libRows(rows, f, c, true, NOW);
+          const got = libraryViewOf({ items, sorted: sort }, f, chars, marks, NOW);
+          n++;
+          check(`library ${sort} ${status} ${character ?? "all"} ${win}`, [got.ids, got.summary.todo, got.summary.shown, got.summary.total], [
+            want.map((r) => r.item.id),
+            rows.filter((r) => TM.inWindow(r, win, NOW) && TM.statusOfRow(r, c) === "todo").length,
+            want.length,
+            rows.length,
+          ]);
+        }
+  console.log(`  ${n} library combinations`);
+  const items = libItems("newest");
+  const withTrend = [...items, { ...items[0], id: "t:trend-in-library", source: "telegram" as const }];
+  check("a row the agency calls a trend is never in a library (inLibrary, as the page read it)", libraryViewOf({ items: withTrend, sorted: "newest" }, { kind: "reels", status: "all", character: null, sort: "newest" }, chars, marks, NOW).ids.includes("t:trend-in-library"), false);
+  // the query: the page's libSearch, and the profile's own character when the URL names none
+  const given = TM.libViewSearch({ handle: "lena.k", network: "instagram" }, { kind: "posts", status: "todo", character: "11111111-1111-1111-1111-111111111111", sort: "views", win: "month" }, true);
+  check("query: the URL's character is sent", libraryQueryOf(new URLSearchParams(given)), { handle: "lena.k", network: "instagram", library: "posts", sort: "views", f: { kind: "posts", status: "todo", character: "11111111-1111-1111-1111-111111111111", sort: "views", win: "month" }, given: true });
+  const auto = TM.libViewSearch({ handle: "lena.k" }, { kind: "reels", status: "all", character: "22222222-2222-2222-2222-222222222222" }, false);
+  check("query: no character in the URL → none sent, the last used as `last` (the server tries the profile's own first)", [new URLSearchParams(auto).has("character"), libraryQueryOf(new URLSearchParams(auto))?.given, libraryQueryOf(new URLSearchParams(auto))?.f.character], [false, false, "22222222-2222-2222-2222-222222222222"]);
+  check("query: a library is told from the Trending tab; highlights have no view", [libraryQueryOf(new URLSearchParams("character=all")), libraryQueryOf(new URLSearchParams("profile=lena.k&kind=highlights&character=all"))], [null, null]);
+  check("query: a bad `last` is ignored", libraryQueryOf(new URLSearchParams("profile=lena.k&last=x'%3B"))?.f.character, null);
 }
 
 console.log(`\n${pass}/${pass + fail} OK`);

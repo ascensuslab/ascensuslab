@@ -1020,6 +1020,18 @@ export function libSearch(p: { handle: string; network?: string }, f: LibFilters
   return sp.toString();
 }
 
+/** OP6 PR 3: a library's VIEW query (GET /api/trending/view): libSearch, except when the URL names no character —
+ *  then none is sent and `last` carries the last used, so the server takes the profile's own For character first (the
+ *  page's rule — it reads the profile's models) */
+export function libViewSearch(p: { handle: string; network?: string }, f: LibFilters, characterGiven: boolean): string {
+  const sp = new URLSearchParams(libSearch(p, f));
+  if (!characterGiven) {
+    sp.delete("character");
+    if (f.character) sp.set("last", f.character);
+  }
+  return sp.toString();
+}
+
 // ── Followed profiles › All content (TH-AC1) ──
 /** the sorts each kind offers, in a library's order (TH-AC2: Trending now first) + Oldest (posts carry no views or
  *  multiplier — the route's FEED_SORTS) */
@@ -1275,9 +1287,9 @@ export const todoCount = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacte
   rows.filter((r) => passes(r, f, c, "status", now) && statusOfRow(r, c) === "todo").length;
 
 /** a library's split (To do ∣ Done ∣ All, the same rule as Trending) */
-export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter | null, presorted = false): ReelRow[] =>
+export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter | null, presorted = false, now: number = Date.now()): ReelRow[] =>
   sortedBy(
-    rows.filter((r) => inWindow(r, f.win) && (f.status === "all" || statusOfRow(r, c) === f.status)),
+    rows.filter((r) => inWindow(r, f.win, now) && (f.status === "all" || statusOfRow(r, c) === f.status)),
     f.sort,
     rows,
     presorted,
