@@ -231,6 +231,11 @@ section("(d) the keyset cursor");
   check("d: a profile id both ways", decodeCursor(encodeCursor({ at: k.at, id: "profile:instagram:Dd-ASSQDx3l" })), { at: k.at, id: "profile:instagram:Dd-ASSQDx3l" });
   check("d: the agency's cursor (not ours) → the first page", decodeCursor("eyJpZCI6MTIzfQ"), null);
   check("d: garbage after the prefix → null", decodeCursor("k1.!!!"), null);
+  // OP4 (audit C2): the list's count rides in the cursor (counted on the first page only)
+  check("d: the total both ways; a bad total is dropped (the next page counts again)", [
+    decodeCursor(encodeCursor({ ...k, total: 1234 })), decodeCursor(encodeCursor({ ...k, total: 0 }))?.total,
+    decodeCursor("k1." + Buffer.from(JSON.stringify([k.at, k.id, -1])).toString("base64url")), decodeCursor("k1." + Buffer.from(JSON.stringify([k.at, k.id, "9"])).toString("base64url")),
+  ], [{ ...k, total: 1234 }, 0, k, k]);
   check("d: a bad id inside → null", decodeCursor(`k1.${Buffer.from(JSON.stringify([k.at, 'x"),id.gt.(0'])).toString("base64url")}`), null);
   check("d: the filter", keysetFilter(k), 'agency_created_at.lt."2026-10-13T10:00:00.123456+00:00",and(agency_created_at.eq."2026-10-13T10:00:00.123456+00:00",id.gt."-1004285810078:3095")');
 }
