@@ -31,6 +31,9 @@ import {
   mediaUrls,
   mergeStats,
   libraryCurrent, planItem,
+  SEEN_RESTAMP_MS,
+  UPDATE_BATCH,
+  seenWrites,
   planHighlight,
   setStoreDeps,
   upsertHighlights,
@@ -1227,6 +1230,58 @@ section("(l) engagement (EN1, 2026-12-05): the CRM's `stats` read, kept in raw, 
     fc404.tables.trending_items.find((r) => r.id === "profile:instagram:GONE404")?.copy_attempts,
     fc404.tables.trending_items.find((r) => r.id === "profile:instagram:TMP500")?.copy_attempts,
   ], [3, 1]);
+}
+
+section("(n) TR-7: the incremental walks stamp seen_at only when it is old; forced writes in batches");
+{
+  const DAY = 24 * 3600_000;
+  const ago = (ms: number) => new Date(Date.parse(NOW) - ms).toISOString();
+  check("n: seenWrites — always mode writes", seenWrites({ deleted_at: null, seen_at: NOW }, NOW, "always"), true);
+  check("n: seenWrites — stale mode, stamped an hour ago → no write", seenWrites({ deleted_at: null, seen_at: ago(3600_000) }, NOW, "stale"), false);
+  check("n: seenWrites — stale mode, 6 days → no write; 7 days → write", [seenWrites({ deleted_at: null, seen_at: ago(6 * DAY) }, NOW, "stale"), seenWrites({ deleted_at: null, seen_at: ago(SEEN_RESTAMP_MS) }, NOW, "stale")], [false, true]);
+  check("n: seenWrites — stale mode, a hidden row (deleted_at) → write (a read clears it)", seenWrites({ deleted_at: ago(DAY), seen_at: ago(3600_000) }, NOW, "stale"), true);
+  check("n: seenWrites — stale mode, a new profile_handle → write; no stamp read (old database) → write", [seenWrites({ deleted_at: null, seen_at: NOW }, NOW, "stale", "amelia"), seenWrites({ deleted_at: null }, NOW, "stale")], [true, true]);
+  check("n: ITEM_STATE_COLS reads seen_at", ITEM_STATE_COLS.split(",").map((c) => c.trim()).includes("seen_at"), true);
+
+  const ctx = { source: "profile" as const, handle: "ameliaaaa18xo" };
+  const f = fakeAdmin({ trending_items: [] }, {});
+  await upsertItems(f.admin, [{ item: reel, raw: rawReel }], ctx, ago(2 * DAY));
+  f.ops.length = 0;
+  const c1 = await upsertItems(f.admin, [{ item: reel, raw: rawReel }], ctx, NOW, { seen: "stale" });
+  check("n: the daily walk's re-read of an unchanged row stamped 2 days ago → counted unchanged, NO write", [c1.unchanged, f.ops.filter((o) => !o.startsWith("select")), f.tables.trending_items[0].seen_at], [1, [], ago(2 * DAY)]);
+  const c2 = await upsertItems(f.admin, [{ item: reel, raw: rawReel }], ctx, NOW);
+  check("n: a read to the end (always, the default) stamps it as before", [c2.unchanged, f.ops.filter((o) => o.startsWith("update")).length, f.tables.trending_items[0].seen_at], [1, 1, NOW]);
+  f.tables.trending_items[0].seen_at = ago(8 * DAY);
+  f.ops.length = 0;
+  await upsertItems(f.admin, [{ item: reel, raw: rawReel }], ctx, NOW, { seen: "stale" });
+  check("n: stale mode, a stamp 8 days old → re-stamped", f.tables.trending_items[0].seen_at, NOW);
+  f.tables.trending_items[0].deleted_at = ago(DAY);
+  await upsertItems(f.admin, [{ item: reel, raw: rawReel }], ctx, NOW, { seen: "stale" });
+  check("n: stale mode, a hidden row listed again → deleted_at cleared", f.tables.trending_items[0].deleted_at, null);
+
+  // forced writes: one call per UPDATE_BATCH rows of the same columns, the rows as a per-row update leaves them
+  const n = UPDATE_BATCH + 5;
+  const raws = Array.from({ length: n }, (_, i) => ({ ...rawReel, id: `profile:instagram:batch${i}`, etag: `e1-${i}` }));
+  const fb = fakeAdmin({ trending_items: [] }, {});
+  await upsertItems(fb.admin, raws.map((r) => ({ item: readItem(r)!, raw: r })), ctx, ago(DAY));
+  fb.ops.length = 0;
+  const raws2 = raws.map((r, i) => ({ ...r, etag: `e2-${i}`, caption: `new ${i}`, stats: { views: 1000 + i } }));
+  const cb = await upsertItems(fb.admin, raws2.map((r) => ({ item: readItem(r)!, raw: r })), ctx, NOW);
+  check("n: a library read's new versions (forced) → 2 calls for 105 rows, not 105", [cb.changed, fb.ops.filter((o) => !o.startsWith("select"))], [n, [`upsert trending_items ${UPDATE_BATCH}`, "upsert trending_items 5"]]);
+  const got = fb.tables.trending_items.find((r) => r.id === "profile:instagram:batch7")!;
+  check("n: a batched row holds the new version (caption, etag, views, seen_at), first_seen_at kept", [got.caption, got.etag, (got.raw as { stats?: { views?: number } }).stats?.views, got.seen_at, got.first_seen_at], ["new 7", "e2-7", 1007, NOW, ago(DAY)]);
+  // the same writes one row at a time (main's path) leave the same table
+  const fs = fakeAdmin({ trending_items: [] }, {});
+  await upsertItems(fs.admin, raws.map((r) => ({ item: readItem(r)!, raw: r })), ctx, ago(DAY));
+  for (const r of raws2) await upsertItems(fs.admin, [{ item: readItem(r)!, raw: r }], ctx, NOW);
+  check("n: batched = one at a time, row for row", fb.tables.trending_items, fs.tables.trending_items);
+  // a webhook's (unforced) newer version stays one conditional update
+  const fw = fakeAdmin({ trending_items: [] }, {});
+  await upsertItems(fw.admin, [{ item: trend, raw: rawTrend }], {}, ago(DAY));
+  fw.ops.length = 0;
+  const newerT = { ...rawTrend, updated_at: "2026-10-13T12:00:00.000Z", caption: "changed" };
+  await upsertItems(fw.admin, [{ item: readItem(newerT)!, raw: newerT }], {}, NOW);
+  check("n: an unforced update stays conditional, one row", fw.ops.filter((o) => !o.startsWith("select")).map((o) => o.replace(/\{.*\}/, "{…}")), [`update trending_items {…} where id=${trend.id} & agency_updated_at<=2026-10-13T12:00:00.000Z → 1`]);
 }
 
 console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);
