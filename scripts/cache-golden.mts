@@ -49,6 +49,7 @@ import {
 import { USER_KEY, peekUser, subscribeUser } from "@/lib/useUser";
 import { ACTIVE_READ_MAX, FALLBACK_MS, RECONCILE_MS, activeRowIds, isFeedRun, mergeRows, reconcileDue, rowToJob, type GenRow, type Job } from "@/lib/jobs";
 import { readFileSync } from "node:fs";
+import { newestCreatedAt, sweepSettled } from "@/components/feed/feedReads";
 import {
   FEED_BACKFILL,
   SNAPSHOT_MAX_AGE_MS,
@@ -567,9 +568,26 @@ const dbCards = mergeRows([], ROWS);
     /const ids = activeRowIds\(jobsRef\.current\);[\s\S]*const \{ data \} = await readRows\(ids\);/.test(tick), /!feedShowsRow\(r\)/.test(tick), /setJobs\(\(prev\) => mergeRows\(prev, kept\)\)/.test(tick),
     /reread|HYDRATE_LIMIT|\.limit\(/.test(tick), /\}, FALLBACK_MS\);/.test(tick),
   ], [true, true, true, true, true, false, true]);
-  check("(5) the focus read: the newest rows (reread), ≤ once per FALLBACK_MS, the mount counting as the last", /lastFocusRead\.current = Date\.now\(\);\s*const onFocus = \(\) => \{\s*const now = Date\.now\(\);\s*if \(now - lastFocusRead\.current < FALLBACK_MS\) return;\s*lastFocusRead\.current = now;\s*void reread\(\)/.test(hook), true);
+  // OP2 (2026-12-07, PF-11): the focus reads only the rows newer than the newest card (reread(newerThan))
+  check("(5) the focus read: the rows newer than the newest card (reread), ≤ once per FALLBACK_MS, the mount counting as the last", /lastFocusRead\.current = Date\.now\(\);\s*const onFocus = \(\) => \{\s*const now = Date\.now\(\);\s*if \(now - lastFocusRead\.current < FALLBACK_MS\) return;\s*lastFocusRead\.current = now;\s*const newest = newestCreatedAt\(jobsRef\.current\);\s*void reread\(newest \?\? undefined\)/.test(hook), true);
   check("(5) the snapshot is written on a change of `jobs` (no counter): a no-op read writes nothing", /pendingWrite\.current = \{ uid: liveAs, jobs \};[\s\S]{0,200}\}, \[jobs, liveAs, flushSnapshot\]\);/.test(hook), true);
   check("(5) the swap poll and the self-heal untouched (their cadences)", [/setInterval\(tick, SWAP_POLL_MS\)/.test(hook), /\}, SWAP_HEAL_TICK_MS\);/.test(hook)], [true, true]);
+}
+
+// OP2 (2026-12-07, audit PF-11): the Feed's mount reads the newest 100 once, again only when its sweep settled a row
+{
+  check("(6) sweepSettled: completed or failed > 0 only; nothing settled, an error, a strange shape = false",
+    [sweepSettled({ generations: { checked: 3, completed: 1, failed: 0 } }), sweepSettled({ generations: { completed: 0, failed: 2 } }),
+     sweepSettled({ generations: { checked: 5, completed: 0, failed: 0, skipped: 1 } }), sweepSettled(null), sweepSettled({ error: "x" }),
+     sweepSettled({ generations: { completed: "1" } })],
+    [true, true, false, false, false, false]);
+  check("(6) newestCreatedAt: the newest card from a row (ISO); a card still being sent is left out; none = null",
+    [newestCreatedAt([{ dbId: "a", startedAt: Date.UTC(2026, 11, 7, 10) }, { dbId: "b", startedAt: Date.UTC(2026, 11, 7, 12) }, { startedAt: Date.UTC(2026, 11, 7, 13) }]),
+     newestCreatedAt([{ startedAt: 5 }]), newestCreatedAt([])],
+    ["2026-12-07T12:00:00.000Z", null, null]);
+  const hookSrc = readFileSync("src/components/feed/useJobsFeed.ts", "utf8");
+  check("(6) the mount's second select runs only when the sweep settled a row", /const answer: unknown = await swept;\s*if \(cancelled\(\)\) return;[\s\S]{0,600}if \(sweepSettled\(answer\)\) await hydrate\(\);/.test(hookSrc), true);
+  check("(6) a newer-only read never moves the older cursors", /if \(!newerThan\) noteRows\(olderKey\(\), rows as GenRow\[\]\);/.test(hookSrc), true);
 }
 
 const total = pass + fail;
