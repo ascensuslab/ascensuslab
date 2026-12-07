@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
     }
     // an even share of what is left (never past the deadline: left ≥ the minimum here)
     const budgetMs = Math.max(MIN_USER_BUDGET_MS, Math.floor(left / (users.length - i)));
-    const generations = await reconcileUserGenerations(admin, uid, { budgetMs }).catch((e) => ({
+    const generations = await reconcileUserGenerations(admin, uid, { budgetMs, endsAt: deadline + HEADROOM_MS - 5_000 }).catch((e) => ({
       error: e instanceof Error ? e.message : String(e),
     }));
     results.push({ user: uid, generations });

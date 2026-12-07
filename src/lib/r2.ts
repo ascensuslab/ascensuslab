@@ -91,8 +91,9 @@ export async function streamUrlToR2(
 }
 
 /** Put bytes this server already holds under `key` (a model run's `data:` input — docs/MODELS.md), immutable
- *  like every server writer. → the public URL and the byte count. Throws when the storage refuses. */
-export async function putBytesToR2(key: string, bytes: Buffer, contentType: string): Promise<{ url: string; bytes: number }> {
+ *  like every server writer. → the public URL and the byte count. Throws when the storage refuses, or when `signal`
+ *  aborts first. */
+export async function putBytesToR2(key: string, bytes: Buffer, contentType: string, signal?: AbortSignal): Promise<{ url: string; bytes: number }> {
   const type = storableTypeOrThrow(contentType, key);
   await r2Client().send(
     new PutObjectCommand({
@@ -102,6 +103,7 @@ export async function putBytesToR2(key: string, bytes: Buffer, contentType: stri
       ContentType: type,
       CacheControl: IMMUTABLE_CACHE,
     }),
+    signal ? { abortSignal: signal } : undefined,
   );
   return { url: `${R2_PUBLIC()}/${key}`, bytes: bytes.length };
 }
@@ -193,8 +195,30 @@ export async function mirrorUrlToR2(
     await res.body.cancel().catch(() => {});
     throw e;
   }
+  const put = await streamBodyToR2(res.body, key, contentType);
+  return { url: put.url, key, contentType, bytes: put.bytes };
+}
+
+/** Stream a body this server holds open (a provider's response) into R2 under `key` — multipart under the hood, never
+ *  buffered whole, never re-encoded, immutable. The object exists only once the upload completes: a function killed
+ *  mid-stream leaves no half object under `key` (the bucket expires the stray parts). `signal`: aborting it aborts the
+ *  upload (its parts dropped, nothing under `key`) and the call throws. `bytes` = what was streamed, counted. Throws
+ *  when the type is not storable (the body cancelled, nothing written) or the storage refuses. */
+export async function streamBodyToR2(
+  body: ReadableStream<Uint8Array>,
+  key: string,
+  contentType: string,
+  signal?: AbortSignal,
+): Promise<{ url: string; bytes: number }> {
+  let type: string;
+  try {
+    type = storableTypeOrThrow(contentType, key);
+  } catch (e) {
+    await body.cancel().catch(() => {});
+    throw e;
+  }
   let bytes = 0;
-  const counted = res.body.pipeThrough(
+  const counted = body.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, ctl) {
         bytes += chunk.byteLength;
@@ -204,10 +228,20 @@ export async function mirrorUrlToR2(
   );
   const upload = new Upload({
     client: r2Client(),
-    params: { Bucket: R2_BUCKET(), Key: key, Body: counted, ContentType: contentType, CacheControl: IMMUTABLE_CACHE },
+    params: { Bucket: R2_BUCKET(), Key: key, Body: counted, ContentType: type, CacheControl: IMMUTABLE_CACHE },
   });
-  await upload.done();
-  return { url: `${R2_PUBLIC()}/${key}`, key, contentType, bytes };
+  const stop = () => void upload.abort().catch(() => {});
+  if (signal?.aborted) {
+    await body.cancel().catch(() => {});
+    throw signal.reason ?? new Error("aborted");
+  }
+  signal?.addEventListener("abort", stop, { once: true });
+  try {
+    await upload.done();
+  } finally {
+    signal?.removeEventListener("abort", stop);
+  }
+  return { url: `${R2_PUBLIC()}/${key}`, bytes };
 }
 
 // ── any-bucket helpers (docs/BACKUP.md) ──
