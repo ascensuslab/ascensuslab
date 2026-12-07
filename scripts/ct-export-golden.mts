@@ -990,10 +990,12 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
 // ── (v) OP5b (NE-1 / CT-3): a Native Export send is idempotent — the trigger stubbed as Trigger.dev v4 behaves ──
 {
   const { makeEnqueueCtNativeExport, nativeExportKeyOf, CT_NATIVE_IDEMPOTENCY_TTL } = await import("@/lib/ctExport/nativeDispatch");
+  const NOW = Date.parse("2026-12-07T20:00:00Z");
   // a fake Trigger.dev: one run per key; a FAILED run frees its key (the docs); CANCELED / COMPLETED keep it until reset
   const fakeTrigger = () => {
     const keys = new Map<string, string>();
     const status = new Map<string, string>();
+    const finished = new Map<string, number>();
     const calls: { key: string; ttl: unknown; cached: boolean }[] = [];
     let n = 0;
     let statusThrows = false;
@@ -1013,11 +1015,12 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
       },
       status: async (id: string) => {
         if (statusThrows) throw new Error("api down");
-        return status.get(id) ?? "";
+        return { status: status.get(id) ?? "", finishedAt: finished.get(id) ?? null };
       },
+      now: () => NOW,
       reset: async (_t: string, key: string) => void keys.delete(key),
     };
-    return { deps, calls, status, runs: () => n, setStatusThrows: (v: boolean) => void (statusThrows = v) };
+    return { deps, calls, status, finished, runs: () => n, setStatusThrows: (v: boolean) => void (statusThrows = v) };
   };
   const settings = { country: "fr" as const, city: "paris", device: "iphone17pro" as const, platform: "instagram-reel" as const, advanced: false, selfOverlay: true, removeAudio: false };
   const payload = { accountId: ACC, labId: `${G1}:0`, sourceUrl: "https://storage.test/a.mp4", kind: "video" as const, modelChoice: { model: "Isa" }, by: "Adam", settings };
@@ -1044,9 +1047,16 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   f.setStatusThrows(true);
   const j = await enq(payload);
   f.setStatusThrows(false);
+  eq("v6a a hit whose status cannot be read is reused (fails toward not spending)", [j, f.runs()], [{ ok: true, runId: "run_6", reused: true }, 6]);
   f.status.set("run_6", "COMPLETED");
-  const k = await enq(payload);
-  eq("v6 a hit whose status cannot be read, or a COMPLETED one, is reused (fails toward not spending)", [j, k, f.runs()], [{ ok: true, runId: "run_6", reused: true }, { ok: true, runId: "run_6", reused: true }, 6]);
+  f.finished.set("run_6", NOW - 20_000);
+  const k1 = await enq(payload, { crmAnswered: true });
+  eq("v6b a COMPLETED run that finished under a minute ago (the CRM read just before its import) → reused", [k1, f.runs()], [{ ok: true, runId: "run_6", reused: true }, 6]);
+  f.finished.set("run_6", NOW - 10 * 60_000);
+  const k2 = await enq(payload, { crmAnswered: false });
+  eq("v6c a COMPLETED run when the CRM pre-check got no answer → reused (never re-encode what the CRM may hold)", [k2, f.runs()], [{ ok: true, runId: "run_6", reused: true }, 6]);
+  const k3 = await enq(payload, { crmAnswered: true });
+  eq("v6d a COMPLETED run older than a minute, the CRM asked and holding no live copy (Retry after a CRM failure) → key reset, ONE new run, never a false « queued »", [k3, f.runs()], [{ ok: true, runId: "run_7" }, 7]);
   eq("v7 the key: labId (any case) + the file's settings + replace; the model and the person are not in it", [nativeExportKeyOf(payload) === nativeExportKeyOf({ ...payload, labId: payload.labId.toUpperCase() }), nativeExportKeyOf(payload) === nativeExportKeyOf({ ...payload, settings: { ...settings, removeAudio: true } }), nativeExportKeyOf(payload) === nativeExportKeyOf(payload, true), nativeExportKeyOf(payload).startsWith(`ct-ne:${G1}:0:`)], [true, false, false, true]);
   const off = makeEnqueueCtNativeExport({ ...f.deps, ready: () => false });
   const throwing = makeEnqueueCtNativeExport({ ...f.deps, trigger: async () => { throw new Error("429"); } });
@@ -1063,7 +1073,7 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   const s1 = await send(false);
   const s2 = await send(false);
   await send(true);
-  eq("v9 two sends of one file → one run, both answered queued; the replace flag reaches the key", [s1.map((r) => [r.ok, r.state]), s2.map((r) => [r.ok, r.state]), f2.runs(), seen], [[[true, "queued"]], [[true, "queued"]], 2, [null, null, { replace: true }]]);
+  eq("v9 two sends of one file → one run, both answered queued; the replace flag and whether the CRM answered reach the enqueue", [s1.map((r) => [r.ok, r.state]), s2.map((r) => [r.ok, r.state]), f2.runs(), seen], [[[true, "queued"]], [[true, "queued"]], 2, [{ crmAnswered: true }, { crmAnswered: true }, { replace: true, crmAnswered: true }]]);
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

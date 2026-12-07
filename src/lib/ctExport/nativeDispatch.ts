@@ -23,7 +23,8 @@ export type CtNativeExportPayload = {
  *  = the key named a run already queued, running or done (no new run was made) */
 export type EnqueueNativeExportFn = (
   payload: CtNativeExportPayload,
-  opts?: { replace?: boolean },
+  /** `crmAnswered` false = the send's CRM pre-check got no answer (the CRM may hold the file: never encode it again) */
+  opts?: { replace?: boolean; crmAnswered?: boolean },
 ) => Promise<{ ok: true; runId: string; reused?: boolean } | { ok: false; error: string }>;
 export type PendingNativeStatusFn = (accountId: string, labIds: readonly string[]) => Promise<Map<string, CtStatusItemResult>>;
 
@@ -63,7 +64,10 @@ export function nativeExportThreadsOf(cpu: number | null | undefined): number {
 // effectively behave as global" · keys are isolated per task and environment. So a FAILED run frees its key by itself;
 // for a hit whose run ended in any other unsuccessful state (CANCELED, and CRASHED / SYSTEM_FAILURE / TIMED_OUT /
 // EXPIRED, whose clearing the docs do not promise) the key is reset and the send triggers once more — a Retry after a
-// failure always makes a new run. Only a run that is queued, running or COMPLETED is reused.
+// failure always makes a new run. A run queued or running is reused. A COMPLETED one (the file was imported) is reused
+// only when it finished under a minute ago (the CRM pre-check read just before the import landed) or when the pre-check
+// got no answer; otherwise the CRM, asked just before, holds no live copy (its processing failed, or the card was
+// removed): the key is reset and the file sent again — a guard never says « queued » when nothing is on its way.
 
 export const CT_NATIVE_IDEMPOTENCY_TTL = "2h";
 
@@ -80,13 +84,25 @@ export function nativeExportKeyOf(payload: Pick<CtNativeExportPayload, "labId" |
 
 /** a reused run that must not stand for this send: it ended, and not with the file made */
 const ENDED_UNSUCCESSFUL = new Set(["FAILED", "CRASHED", "SYSTEM_FAILURE", "TIMED_OUT", "EXPIRED", "CANCELED", "INTERRUPTED"]);
+/** a COMPLETED run this fresh still stands for the send (the CRM pre-check may have read just before its import) */
+export const CT_NATIVE_FRESH_DONE_MS = 60_000;
+
+/** a hit on an existing run (isCached): reuse it, or free the key and run again. Pure. */
+export function nativeHitOf(hit: { status: string; finishedAt?: number | null }, o: { crmAnswered?: boolean; now: number }): "reuse" | "again" {
+  if (ENDED_UNSUCCESSFUL.has(hit.status)) return "again";
+  if (hit.status !== "COMPLETED") return "reuse"; // queued, running — or unreadable ("")
+  if (o.crmAnswered === false) return "reuse";
+  const fin = hit.finishedAt;
+  return typeof fin === "number" && Number.isFinite(fin) && o.now - fin < CT_NATIVE_FRESH_DONE_MS ? "reuse" : "again";
+}
 
 export type NativeEnqueueDeps = {
   ready: () => boolean;
   /** tasks.trigger with a global idempotency key made from `key` → the handle (isCached = an existing run) */
   trigger: (taskId: string, payload: CtNativeExportPayload, options: Record<string, unknown> & { key: string }) => Promise<{ id: string; isCached?: boolean }>;
-  /** the run's status (runs.retrieve) */
-  status: (runId: string) => Promise<string>;
+  /** the run's status and when it finished (runs.retrieve) */
+  status: (runId: string) => Promise<{ status: string; finishedAt?: number | null }>;
+  now?: () => number;
   /** clears the key on the task (idempotencyKeys.reset, global scope) */
   reset: (taskId: string, key: string) => Promise<void>;
 };
@@ -101,7 +117,9 @@ const realEnqueueDeps: NativeEnqueueDeps = {
   },
   status: async (runId) => {
     const { runs } = await import("@trigger.dev/sdk");
-    return String((await runs.retrieve(runId)).status ?? "");
+    const r = await runs.retrieve(runId);
+    const fin = (r as { finishedAt?: Date | string | null }).finishedAt;
+    return { status: String(r.status ?? ""), finishedAt: fin ? new Date(fin).getTime() : null };
   },
   reset: async (taskId, key) => {
     const { idempotencyKeys } = await import("@trigger.dev/sdk");
@@ -135,9 +153,9 @@ export function makeEnqueueCtNativeExport(deps: NativeEnqueueDeps = realEnqueueD
       };
       const h = await deps.trigger(CT_NATIVE_EXPORT_TASK_ID, payload, options);
       if (!h.isCached) return { ok: true, runId: h.id };
-      // a hit: reuse it unless that run ended without the file (then free the key and make one new run — at most once)
-      const st = await deps.status(h.id).catch(() => "");
-      if (!ENDED_UNSUCCESSFUL.has(st)) return { ok: true, runId: h.id, reused: true };
+      // a hit: reuse it, or free the key and make one new run — at most once (nativeHitOf)
+      const st = await deps.status(h.id).catch(() => ({ status: "" }));
+      if (nativeHitOf(st, { crmAnswered: opts?.crmAnswered, now: (deps.now ?? Date.now)() }) === "reuse") return { ok: true, runId: h.id, reused: true };
       await deps.reset(CT_NATIVE_EXPORT_TASK_ID, key);
       const again = await deps.trigger(CT_NATIVE_EXPORT_TASK_ID, payload, options);
       return again.isCached ? { ok: true, runId: again.id, reused: true } : { ok: true, runId: again.id };
