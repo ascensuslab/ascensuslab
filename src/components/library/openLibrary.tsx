@@ -10,10 +10,12 @@
 //     character's folders → it; any other path → Pictures · All) · current: the picked item's id or URL, null = None
 //     (keeps own clothes)
 //   - onPick(item | null): null = None; the Library closes itself after a pick · onClose / onChange: optional
+// OP2 (2026-12-07, audit PF-1): the window's code loads on the first open (import("./Library"), like its CSS), so an
+// opener's page — the Lightbox's Copy sheet on every media page, the Studio — never ships the Library up front.
 
 import { createRoot, type Root } from "react-dom/client";
 import type { WardrobeItem } from "@/lib/wardrobe";
-import Library, { type LibraryProps } from "./Library";
+import type { LibraryProps } from "./Library";
 
 export type OpenLibraryOptions = {
   for?: string;
@@ -57,6 +59,12 @@ export function openLibrary(opts: OpenLibraryOptions): () => void {
     onChange: opts.onChange,
     onClose: close,
   };
-  root?.render(<Library key={my} {...props} />);
+  import("./Library")
+    .then(({ default: Library }) => {
+      if (my !== seq) return; // closed, or a newer Library replaced this one, while the code loaded
+      root?.render(<Library key={my} {...props} />);
+    })
+    // the code did not load (offline, an old tab after a deploy): end this open cleanly, so the opener hears onClose
+    .catch(close);
   return close;
 }
