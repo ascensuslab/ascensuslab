@@ -466,3 +466,9 @@ img.lb-ph.off{opacity:0;transition:opacity .15s ease-out}
    module keeps placing them (under, else above; clamped 8 px inside the viewport) */
 :is(.lb-root,.plb-root) .lb-rt-host .ape .ape-tip{max-width:min(280px,calc(100vw - 16px));box-sizing:border-box}
 :is(.lb-root,.plb-root) .lb-rt-host .ape .ape-tip span{white-space:normal}
+/* PZ1: the picture's own zoom (ZoomBox) — the box clips it; zoomed in, it is dragged */
+.lb-zoom{position:absolute;inset:0;overflow:hidden;touch-action:none}
+.lb-zoom.on{cursor:grab}
+.lb-zoom.on:active{cursor:grabbing}
+.lb-zoom-in{position:absolute;inset:0}
+.lb-zoom.on .lb-zoom-in{will-change:transform}
