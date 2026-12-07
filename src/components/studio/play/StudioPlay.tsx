@@ -94,6 +94,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaSize } from "./useMediaSize";
 import { usePromptGrow } from "./usePromptGrow";
 import { useFold } from "./useFold";
+import { settingsLineOf } from "@/lib/studio/settingsLine";
 import { useTeam } from "@/lib/useTeam";
 import { peopleNames, saverName } from "@/lib/team";
 import { TileMarks } from "./session/TileMarks";
@@ -1365,11 +1366,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const s3 = usePromptGrow({ on: !phone && !!draft, studio: VIEW_KEY, who: me });
   // SF1 (12-07, Bartolic: "I can't see the inputs"): the model's settings fold to one line, as left (shared by every engine)
   const [setsOpen, toggleSets] = useFold("settings");
-  const setsLine = panel ? panel.settings.map((row) => {
-    const v = formValues[row.field.name];
-    const o = row.options.find((x) => String(x.value) === String(v));
-    return o ? o.label : v === undefined || v === null || v === "" ? null : String(v);
-  }).filter(Boolean).slice(0, 5).join(" · ") : "";
+  const setsLine = panel ? settingsLineOf(panel.settings, formValues, sent.settings) : "";
   const useAgain = () => {
     if (!shown || !draft || !shownRead || shownRead === "none") return;
     const d = openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, draft, templates.list);
