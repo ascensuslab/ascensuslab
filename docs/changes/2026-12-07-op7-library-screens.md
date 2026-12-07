@@ -19,7 +19,7 @@ word of 12-07. No SQL, nothing paid.
   source no longer reads the whole Library twice (`/api/wardrobe` + `/api/wardrobe?library=1`, ≈ 730 kB each for the
   team account). Interfaces unchanged (D's files untouched). The Save to Library popover (`studio/play/session/
   SaveToLibrary.tsx`, D's file) still reads `fetchLibrary` itself — it now hits the same cache entry; not edited tonight.
-- **LIB-10** « Used in » kept per picture for the page's life (a failed read is not kept).
+- **LIB-10** « Used in » kept per picture for one minute (a failed read is not kept; follow-up of the audit read: a run started from the page shows after the minute, not only after a reload).
 
 ## Proof
 

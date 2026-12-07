@@ -190,6 +190,9 @@ export type LibraryDetailOptions = {
 // LIB-8 (OP7): the Esc rule lives in escLayers.ts — the body's and All outfits' Esc use it too
 export { layerAboveDetail } from "./escLayers";
 
+/** LIB-10: how long a picture's « Used in » answer is kept */
+const USES_KEEP_MS = 60_000;
+
 export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, extracted, studio, clean: cleanOps, ops, pairs }: LibraryDetailOptions) {
   // ── a picture's detail ──
   const [openId, setOpenId] = useState<string | null>(firstOpen ?? null);
@@ -217,18 +220,20 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
 
   // ── the open picture's "Used in" — read each time the open picture changes; null = loading / not read (nothing shown)
   const [usesRead, setUsesRead] = useState<{ id: string; list: readonly WardrobeUse[] | null } | null>(null);
-  /** LIB-10 (OP7): « Used in » kept per picture for the page's life (a re-open reads nothing; a failed read is not kept) */
-  const usesKept = useRef(new Map<string, readonly WardrobeUse[]>());
+  /** LIB-10 (OP7): « Used in » kept per picture for a minute (USES_KEEP_MS: re-opens in a row read nothing; a run started
+   *  from the page shows on the next open after that; a failed read is not kept) */
+  const usesKept = useRef(new Map<string, { list: readonly WardrobeUse[]; at: number }>());
   useEffect(() => {
     if (!openId || givenUses?.[openId]) return;
     let live = true;
     const kept = usesKept.current.get(openId);
-    const read = kept
-      ? Promise.resolve(kept)
-      : fetchWardrobeUses(openId).then((list) => {
-          usesKept.current.set(openId, list);
-          return list;
-        });
+    const read =
+      kept && Date.now() - kept.at < USES_KEEP_MS
+        ? Promise.resolve(kept.list)
+        : fetchWardrobeUses(openId).then((list) => {
+            usesKept.current.set(openId, { list, at: Date.now() });
+            return list;
+          });
     read.then(
       (list) => live && setUsesRead({ id: openId, list }),
       () => live && setUsesRead({ id: openId, list: null }),
