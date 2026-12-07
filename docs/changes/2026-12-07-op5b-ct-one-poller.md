@@ -20,3 +20,9 @@ the next poll asks only what is left; the hook has no timer. tsc 0 · eslint 0 �
 Note: the admin account is off the Content Tracker gate, so the walk sees no marks (the poll path is proven by the golden).
 
 **Migration?** None.
+
+**After the read (audit):** the watch ends after its budget (≈ 22 min); files still moving then froze until a reload.
+Now, while files on screen are moving, a tab return hands them to the watch again with `{ now: true }` (one poll at
+once; files the watch still holds are skipped, so a live watch is not polled twice). Golden w6 (fails on the earlier
+head: no poll at the return). Left as is: quiet files stay watched (bounded, ≤ 22 min) after their page unmounts —
+dropping them on unmount could drop another mounted page's file that shares the id.

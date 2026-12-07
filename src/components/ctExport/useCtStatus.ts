@@ -136,7 +136,11 @@ export function useCtStatus(targets: readonly CtTarget[]): CtStates {
   useEffect(() => {
     if (!gate.connected || !movingKey) return;
     const ids = new Set(movingKey.split(","));
-    watchQuiet(listRef.current.filter((t) => ids.has(labIdOfSend(t))));
+    const hand = (now?: boolean) => watchQuiet(listRef.current.filter((t) => ids.has(labIdOfSend(t))), { now });
+    hand();
+    // the watch stops after its budget (≈ 22 min): while files on screen are still moving, a tab return hands them over
+    // again and polls once at once (files the watch still holds are skipped, so a live watch is not polled twice)
+    return onBack(() => hand(true));
   }, [gate.connected, movingKey]);
   return gate.connected ? map : NONE;
 }
@@ -207,7 +211,7 @@ async function pollWatched() {
 
 /** OP5b (CT-2): files on screen still moving (sent elsewhere, or before this page): polled by the one watch, quietly — a
  *  file already watched keeps its own entry (a send's toast is never dropped) */
-export function watchQuiet(targets: readonly CtTarget[]) {
+export function watchQuiet(targets: readonly CtTarget[], o: { now?: boolean } = {}) {
   let added = false;
   for (const t of targets) {
     const id = labIdOfSend(t);
@@ -216,7 +220,18 @@ export function watchQuiet(targets: readonly CtTarget[]) {
     watched.set(id, { target: t, quiet: true });
     added = true;
   }
-  if (added && !timer) schedule();
+  if (!added) return;
+  if (o.now) {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    void pollWatched();
+  } else if (!timer) schedule();
+}
+
+/** test seam (ct:golden w6): the watch's budget spent, as after ≈ 22 minutes */
+export function spendCtWatchForTest() {
+  rounds = Number.MAX_SAFE_INTEGER;
+  schedule();
 }
 
 /** the send's queued files: watched until they settle (`retry` = the send again, for the failed toast's Retry). CT10:

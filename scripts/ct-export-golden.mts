@@ -994,7 +994,7 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
 
 // ── (w) OP5b (CT-2, the browser half): one poller, nothing in a hidden tab, the same map when nothing changed ──
 {
-  const { mergedCtStates, watchSent, watchQuiet } = await import("@/components/ctExport/useCtStatus");
+  const { mergedCtStates, watchSent, watchQuiet, spendCtWatchForTest } = await import("@/components/ctExport/useCtStatus");
   const { setCtTransport } = await import("@/components/ctExport/api");
   type St = Parameters<typeof mergedCtStates>[1][number];
   const st = (x: object) => x as St;
@@ -1037,6 +1037,18 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
     answer = (ids) => ids.map((labId) => ({ labId, ok: true, state: "done", model: "Isa" }));
     await new Promise((r) => setTimeout(r, 4400));
     eq("w4 the sent file settles → its toast (one), and the next poll asks only what is left", [toasts.length, asked.at(-1)], [1, ["g1:0"]]);
+    // the budget spent (≈ 22 min): the watch ends; a tab return hands the still-moving file over again → one poll at once
+    answer = (ids) => ids.map((labId) => ({ labId, ok: true, state: "queued" }));
+    watchQuiet([T(3)]);
+    spendCtWatchForTest();
+    const atEnd = asked.length;
+    await new Promise((r) => setTimeout(r, 4400));
+    const afterEnd = asked.length;
+    watchQuiet([T(3)], { now: true });
+    await new Promise((r) => setTimeout(r, 50));
+    watchQuiet([T(3)], { now: true }); // the same return's second event (focus + visible): already watched, no poll
+    await new Promise((r) => setTimeout(r, 50));
+    eq("w6 budget spent → no poll; the tab back → the moving file handed over again, ONE poll at once", [afterEnd - atEnd, asked.length - afterEnd, asked.at(-1)], [0, 1, ["g3:0"]]);
   } finally {
     setCtTransport(null);
     doc.visibilityState = "hidden"; // the watch stops scheduling
@@ -1046,7 +1058,7 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   }
   const hookSrc = await fsU.readFile(new URL("../src/components/ctExport/useCtStatus.ts", import.meta.url), "utf8");
   const hook = hookSrc.slice(hookSrc.indexOf("export function useCtStatus("), hookSrc.indexOf("// ── the send's watch"));
-  eq("w5 useCtStatus has no timer of its own (it hands moving files to the watch and listens)", [/setTimeout|setInterval|onBack\(/.test(hook), /watchQuiet\(/.test(hook)], [false, true]);
+  eq("w5 useCtStatus has no timer of its own (it hands moving files to the watch and listens; a tab return hands them again)", [/setTimeout|setInterval/.test(hook), /watchQuiet\(/.test(hook), /onBack\(\(\) => hand\(true\)\)/.test(hook)], [false, true, true]);
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
