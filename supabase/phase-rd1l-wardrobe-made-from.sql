@@ -33,6 +33,11 @@
 --          count(*) as copies
 --     from public.wardrobe_items where url like '%/outfit/studio-%';
 
+-- APPLIED (found applied) — checked 2026-12-07 ≈ 15:50Z by the thread "Speed up Saved and the Library" (OP7): both columns
+-- and wardrobe_items_made_from_gin are on production and the backfill has run (Check after: 19 copies, 19 checked, 19
+-- linked; `npm run made-from:backfill` dry run: 0 to fill). Who applied it and when is not recorded. Parity: for every
+-- copy, the stored made_from = the derived pairs (buildOutfitIndex with made_from cleared): 0 differences.
+
 begin;
 
 -- a column made_from of another shape (an earlier draft of this file: uuid null + a foreign key) → stop, nothing changed

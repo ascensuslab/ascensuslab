@@ -95,7 +95,8 @@ import type * as Worker from "@/lib/workflows/worker";
 import { WORKER_NOT_READY, runMachine, wakeTaken, workerReady } from "@/lib/workflows/worker";
 import type * as OpenRuns from "@/lib/workflows/openRuns";
 import { OPEN_IDS_MAX } from "@/components/feed/queuedRuns";
-import { PROVIDERS, noKeysText, providerOf, providersOf, providersOfRun, type ProviderId } from "@/lib/providers";
+import { PROVIDERS, gpuWorkersOfRun, noKeysText, providerOf, providersOf, providersOfRun, type ProviderId } from "@/lib/providers";
+import { GPU_DEFAULT_WORKER } from "@/lib/workflows/runpodWorkerList";
 import { actorOf, type TeamRole } from "@/lib/team";
 import type { CapRefusal } from "@/lib/memberCap";
 import { MAX_ORIGINALS, agencyFilesOf, originalsOf } from "@/lib/originals";
@@ -135,7 +136,7 @@ export type WorkflowRouteDeps = {
    *  no key → the estimate as it was) */
   quoteRun: (admin: SupabaseClient, userId: string, estimate: RunEstimate, ctx: { def: WorkflowDefinition; inputs: Obj; items: Obj[] }) => Promise<RunEstimate>;
   /** PK1 (2026-10-30): the providers among these the user has no usable key for (providerKeyStore.missingProviderKey) */
-  missingKeys: (admin: SupabaseClient, userId: string, providers: readonly ProviderId[]) => Promise<ProviderId[]>;
+  missingKeys: (admin: SupabaseClient, userId: string, providers: readonly ProviderId[], opts?: { workers?: readonly string[] }) => Promise<ProviderId[]>;
   presetValuesFor: Lazy<typeof Presets.presetValuesFor>;
   getWorkflow: typeof Store.getWorkflow;
   resolveWorkflowRef: typeof Store.resolveWorkflowRef;
@@ -943,7 +944,11 @@ async function startRun(
   const workflow = { ref: found.id ?? found.slug, name: found.name, version: found.version };
   // PK1 (2026-10-30): every provider the run will bill (the EXPANDED steps that surely run — providersOfRun) needs the
   // user's own key: the dry run names what is missing, a run answers 428 before any row exists
-  const missing = await d.missingKeys(admin, user.id, providersOfRun(def.steps, values, itemValues));
+  // ST-5 (OP5a): a RunPod key needs an endpoint for EACH worker the run's gpu steps use (getRunpodAuth's test), so a key
+  // set up for one worker never lets a run pay its LLM steps and then answer 428 at the swap
+  const missing = await d.missingKeys(admin, user.id, providersOfRun(def.steps, values, itemValues), {
+    workers: gpuWorkersOfRun(def.steps, GPU_DEFAULT_WORKER, values, itemValues),
+  });
   if (body.dryRun === true) {
     return json({
       ...(missing.length ? { missing } : {}),

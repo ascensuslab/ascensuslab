@@ -245,6 +245,18 @@ export function RemoveFromPicker({ pics, roster, busy, onGo }: { pics: readonly 
 export function RemoveFromButton({ pics, roster, busy, phone, onGo }: { pics: readonly MenuPic[]; roster: readonly LibCharacter[]; busy: boolean; phone: boolean; onGo: (models: LibCharacter[]) => void }) {
   const [open, setOpen] = useState(false);
   const any = pics.some((p) => p.holders.length > 0);
+  // LIB-8: Esc closes the open dropdown first (capture; the view's Esc then sees it handled and keeps the selection)
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open]);
   return (
     <span className="libp-assign">
       <button

@@ -14,29 +14,43 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
-import { fetchLibrary, fetchWardrobe, linkRootOf, type LibraryData, type WardrobeItem, type WardrobeKind } from "@/lib/wardrobe";
+import { peek, subscribe } from "@/lib/clientCache";
+import { LIBRARY_KEY, fetchLibrary, linkRootOf, type LibraryData, type WardrobeItem, type WardrobeKind } from "@/lib/wardrobe";
 import { LIB_COPY, libraryTree, searchPictures, type LibCharacter } from "./libraryModel";
 
 /** the characters whose Clean this picture sits in (her Raw never counts) */
 const cleanFor = (it: WardrobeItem): string[] => (it.characters ?? []).filter((c) => it.paths?.[c] != null && linkRootOf(it.paths[c]) === "clean");
 
+/** LIB-9 (OP7): the Studio's Library source and the Add sheet read the Library ONCE — the page's read (fetchLibrary, the
+ *  client cache's LIBRARY_KEY; both hooks below share the request) — and show a read that lands later (LIB-6: an outfit
+ *  saved while the source is open, a write's read again). null = still reading. */
+function useLibraryRead(): LibraryData | null {
+  const [data, setData] = useState<LibraryData | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchLibrary()
+      .then((d) => live && setData(d))
+      .catch(() => live && setData((x) => x ?? { items: [], folders: [] }));
+    const off = subscribe(LIBRARY_KEY, () => {
+      const v = peek<LibraryData>(LIBRARY_KEY);
+      if (live && v) setData({ items: v.items.slice(), folders: v.folders.slice() });
+    });
+    return () => {
+      live = false;
+      off();
+    };
+  }, []);
+  return data;
+}
+
 export const LIBRARY_KIND_LABEL: Readonly<Record<WardrobeKind, string>> = { outfit: "Outfits", background: "Backgrounds", misc: "Props" };
 
 export function useLibraryPicks(characters: readonly CharacterWithAssets[] | null, characterId: string | null) {
-  const [items, setItems] = useState<WardrobeItem[] | null>(null);
+  const items = useLibraryRead()?.items ?? null;
   const [kind, setKind] = useState<WardrobeKind>("outfit");
   /** undefined = not picked yet (the page's character when she has some, else everyone); null = everyone */
   const [who, setWho] = useState<string | null | undefined>(undefined);
   const [q, setQ] = useState("");
-  useEffect(() => {
-    let live = true;
-    fetchWardrobe()
-      .then((a) => live && setItems(a))
-      .catch(() => live && setItems([]));
-    return () => {
-      live = false;
-    };
-  }, []);
   const clean = useMemo(() => (items ?? []).flatMap((it) => (it.kind === kind ? [{ it, who: cleanFor(it) }] : [])).filter((x) => x.who.length), [items, kind]);
   const ofKind = useMemo(() => clean.map((x) => x.it), [clean]);
   const counts = useMemo(() => {
@@ -74,16 +88,7 @@ export function useLibraryPicks(characters: readonly CharacterWithAssets[] | nul
 /** SL4: the Library page's tree for the Studio's folder rail — the whole Library and its folder rows (fetchLibrary, the
  *  page's read, through the same cache), the characters in the Studio's order (the page's: /api/characters). */
 export function useLibraryFolders(characters: readonly CharacterWithAssets[] | null) {
-  const [data, setData] = useState<LibraryData | null>(null);
-  useEffect(() => {
-    let live = true;
-    fetchLibrary()
-      .then((d) => live && setData(d))
-      .catch(() => live && setData({ items: [], folders: [] }));
-    return () => {
-      live = false;
-    };
-  }, []);
+  const data = useLibraryRead();
   const roster = useMemo<LibCharacter[]>(() => (characters ?? []).map((c) => ({ id: c.id, name: c.name })), [characters]);
   // the tree waits for the characters too (her rows need them)
   const tree = useMemo(() => (data && characters ? libraryTree(data.items, data.folders, roster) : null), [data, characters, roster]);

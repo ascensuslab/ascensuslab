@@ -197,7 +197,7 @@ section("E the wiring");
     /item\?\.compareLabel \?\? LB_COPY\.sideBySide/.test(plb),
   ], [true, true]);
   check("E 5 Esc: the Lightbox is a [data-lightbox] layer — the detail and the selections wait (layerAboveDetail, the body's selEsc)", [
-    /const ESC_LAYERS_ABOVE = "\[data-lightbox\], \[data-library-host\] > \*";/.test(src("src/components/library/LibraryDetail.tsx")),
+    /const ESC_LAYERS_ABOVE = "\[data-lightbox\], \[data-library-host\] > \*";/.test(src("src/components/library/escLayers.ts")), // OP7 repin: the rule moved to escLayers.ts
     /!document\.querySelector\("\.lib-root, \[data-lightbox\]"\)/.test(body),
     /data-lightbox/.test(lbx),
   ], [true, true, true]);

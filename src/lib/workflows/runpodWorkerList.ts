@@ -13,6 +13,11 @@ export const RUNPOD_WORKERS: readonly RunpodWorkerRef[] = Object.values(workersJ
   title: w.title,
 }));
 
+/** The worker a `gpu` step runs on when it names none — THE one constant: the gpu node (runpodWorkers.ts
+ *  DEFAULT_RUNPOD_WORKER) and the run route's key pre-check (providers.ts gpuWorkersOfRun) both read it, so the order of
+ *  runpod.json never changes which worker a step without one runs on. */
+export const GPU_DEFAULT_WORKER = "qwen21-bfs";
+
 /** The worker a lone endpoint id is for (add_key's `endpoint`): the first — runpod.json holds one today. */
 export const DEFAULT_RUNPOD_WORKER: string = RUNPOD_WORKERS[0]?.id ?? "qwen21-bfs";
 

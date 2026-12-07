@@ -11,6 +11,11 @@
 -- Read-only check first; idempotent (only rows still null are touched; a second run changes 0); no row deleted, no media touched.
 -- To take it back: update public.wardrobe_items set uploaded_by = null where id in (<the ids the check listed>).
 
+-- APPLIED PART 1 on 2026-12-07 ≈ 15:49Z by the thread "Speed up Saved and the Library" (OP7) through the Management API, on
+-- Bartolic's overnight word of 12-07 (backup 2026-12-07 01:22:45Z COMPLETED). The check returned exactly 22 + 281 (+ 26
+-- agent); part 1 changed 303 rows (their ids, for the undo: docs/changes/2026-12-07-op7-c1-sql-records.md); after it 26
+-- rows stay null, all made_by 'agent'. Part 2 NOT run: whose agent it was is Daniel's to say.
+
 -- check (read-only): expect 22 + 281 = 303 for part 1, 26 for part 2
 select made_by, substring(url from '/(?:wardrobe|uploads)/([0-9a-f-]{36})/') as key_owner, count(*)
 from public.wardrobe_items

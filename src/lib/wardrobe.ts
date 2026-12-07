@@ -579,7 +579,7 @@ export async function saveOutputsToLibrary(urls: readonly string[], characterId:
 /** one run a picture was used in (GET /api/wardrobe/uses): its id, when it was made, its name as History shows it and
  *  its status. */
 export type WardrobeUse = { runId: string; at: string; name: string; status: string };
-/** the runs a picture was used in, newest first (≤ 50). Not cached: read each time a picture's detail opens. */
+/** the runs a picture was used in, newest first (≤ 50). Not cached here (LIB-10: the Library detail keeps each picture's answer for the page's life). */
 export async function fetchWardrobeUses(id: string): Promise<WardrobeUse[]> {
   return (await call<{ uses?: WardrobeUse[] }>("GET", `/api/wardrobe/uses?id=${encodeURIComponent(id)}`)).uses ?? [];
 }

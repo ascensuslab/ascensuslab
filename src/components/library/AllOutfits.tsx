@@ -44,13 +44,14 @@
 // read also names the pictures that lost their last model link (`unlinked`) — the view shows only the linked ones, the
 // unassigned Studio copies and those (wardrobeAllOutfits.ts isOutfitItem).
 
+import { layerAboveDetail } from "./escLayers";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAreaPaint } from "@/lib/ui/useHold";
 import { UNDO_MS, toast } from "@/components/ui/feedback";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { PhoneSelBarFrame } from "@/components/trending/TrendingSelect";
 import { NewCharacterDialog } from "@/components/characters/Characters";
-import { invalidate } from "@/lib/clientCache";
+import { invalidate, subscribe } from "@/lib/clientCache";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { savedOnDate, saverName, saverRowOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
@@ -148,6 +149,8 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
     // RD1l: read again (the client cache answers unless a wardrobe write dropped it) when the Library's pictures change —
     // an unlink elsewhere names a newly unlinked picture
   }, [active, pairsTick, items]);
+  // LIB-6: pairs read again behind the view (the cache answered an older copy at once) are shown when they land
+  useEffect(() => (active ? subscribe(OUTFIT_PAIRS_KEY, () => setPairsTick((t) => t + 1)) : undefined), [active]);
   const idx = useMemo(() => pairIndexOf(pairs?.v ?? []), [pairs]);
   const unlinked = pairs?.unlinked;
   const entries = useMemo(() => allOutfitsOf(items, idx, unlinked), [items, idx, unlinked]);
@@ -185,7 +188,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
       if (e.key !== "Escape" || e.defaultPrevented || escClearsField(e) || document.querySelector(".ch-dlg-ov, .rs-modal-ov")) return;
       if (menu) setMenu(false);
       else if (moreIds) setMoreIds(null);
-      else if (sel.size) setSel(new Set());
+      else if (sel.size && !layerAboveDetail()) setSel(new Set()); // LIB-8: an open menu (« Remove from ▾ ») owns its Esc
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
