@@ -14,6 +14,7 @@ import { useJobsFeed } from "@/components/feed/useJobsFeed";
 import { useQueuedRuns } from "@/components/feed/useQueuedRuns";
 import { feedRunOf } from "@/components/feed/jobsView";
 import { isOpenRun, type EndedRun, type QueuedState } from "@/components/feed/queuedRuns";
+import { createDeferredRefresh } from "@/components/feed/feedReads";
 import type { OlderCursor, OlderKind, OlderState, OlderTarget } from "@/components/feed/olderRows";
 
 const hasRowOf = (jobs: readonly Job[], runId: string): boolean => jobs.some((j) => feedRunOf(j)?.runId === runId);
@@ -56,30 +57,29 @@ export function useFeedJobs(
   useEffect(() => {
     jobsRef.current = jobs;
   }, [jobs]);
-  // the mount's reads count as the last (OP2, PF-11): an open run whose row is not here yet waits FALLBACK_MS for the
-  // hydrate and Realtime before the newest 100 are read again — on open the runs list often answers before the rows
-  const lastRefresh = useRef(0);
+  // ≤ one newest-100 read per FALLBACK_MS (feedReads.createDeferredRefresh). The mount's reads count as the last (OP2,
+  // PF-11: on open the runs list often answers before the rows); a call inside the window is deferred to its end and
+  // reads only if the row is still not here — the healer for a row inserted between the hydrate and the channel's join.
+  const [deferredRefresh] = useState(() => createDeferredRefresh(FALLBACK_MS));
   useEffect(() => {
-    lastRefresh.current = Date.now();
-  }, []);
-  const refreshSoon = useCallback(() => {
-    const now = Date.now();
-    if (now - lastRefresh.current < FALLBACK_MS) return;
-    lastRefresh.current = now;
-    refresh();
-  }, [refresh]);
+    deferredRefresh.mounted();
+    return deferredRefresh.stop;
+  }, [deferredRefresh]);
+  const refreshSoon = useCallback((still: () => boolean) => deferredRefresh.soon(still, refresh), [deferredRefresh, refresh]);
   const endedRef = useRef(onRunEnded);
   useEffect(() => {
     endedRef.current = onRunEnded;
   });
   const queued = useQueuedRuns((e) => {
     const hasRow = hasRowOf(jobsRef.current, e.run.id);
-    if (e.run.status === "done" && !hasRow) refreshSoon();
+    if (e.run.status === "done" && !hasRow) refreshSoon(() => !hasRowOf(jobsRef.current, e.run.id));
     endedRef.current?.(e, hasRow);
   });
   const missing = Object.values(queued.runs).some((r) => isOpenRun(r.status) && r.linked && !hasRowOf(jobs, r.id));
+  const missingRef = useRef(missing);
   useEffect(() => {
-    if (missing) refreshSoon();
+    missingRef.current = missing;
+    if (missing) refreshSoon(() => missingRef.current);
   }, [missing, refreshSoon]);
 
   // rows moved to Trash leave the Feed at once (useJobsFeed dropRows)
