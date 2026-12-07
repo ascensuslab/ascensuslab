@@ -4,6 +4,7 @@
 // RLS). Read-only; a failed read leaves its part empty — the page never breaks on it.
 
 import { useEffect, useState } from "react";
+import { useFocusRefresh } from "@/components/trending/useFocusRefresh";
 import { createClient } from "@/lib/supabase/client";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { ourCharactersOf, type MarkLite, type OurCharacter } from "@/components/trending/trendingModel";
@@ -25,7 +26,7 @@ export function useOurCharacters(): OurCharacter[] {
   return chars;
 }
 
-/** Our done marks (every one of the user's; RLS keeps it to them). Re-read on window focus. */
+/** Our done marks (every one of the user's; RLS keeps it to them). Re-read on a return to the tab (useFocusRefresh). */
 export function useDoneMarks(): MarkLite[] {
   const [rows, setRows] = useState<MarkLite[]>([]);
   const [tick, setTick] = useState(0);
@@ -38,7 +39,8 @@ export function useDoneMarks(): MarkLite[] {
           .select("source_key, character_id, run_id, marked_at, handle, network")
           .order("marked_at", { ascending: false })
           .limit(5000);
-        if (on && !error && Array.isArray(data)) setRows(data as MarkLite[]);
+        // (unchanged marks keep the array — the grid's rows key on it)
+        if (on && !error && Array.isArray(data)) setRows((was) => (JSON.stringify(was) === JSON.stringify(data) ? was : (data as MarkLite[])));
       } catch {
         // no marks to show
       }
@@ -47,10 +49,6 @@ export function useDoneMarks(): MarkLite[] {
       on = false;
     };
   }, [tick]);
-  useEffect(() => {
-    const f = () => setTick((t) => t + 1);
-    window.addEventListener("focus", f);
-    return () => window.removeEventListener("focus", f);
-  }, []);
+  useFocusRefresh(() => setTick((t) => t + 1));
   return rows;
 }

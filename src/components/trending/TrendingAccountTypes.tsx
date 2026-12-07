@@ -8,12 +8,14 @@
 // Data: useAccountTypes (GET /api/trending/account-types — the server syncs first when older than 10 minutes), again on
 // window focus.
 
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useEffect, useState } from "react";
+import { useFocusRefresh } from "@/components/trending/useFocusRefresh";
 import type { AccountType, AccountTypesAnswer, TrendingSourceKind } from "@/lib/trending/types";
 import { PlatformGlyph } from "@/components/trending/TrendingReels";
 import { regionFlag, TR_COPY, type AccountCard, type ModelChip, type TypeBlock, type TypeSection } from "@/components/trending/trendingModel";
 
-/** The account types — fetched while `on` (the Account types scope, or a tag's filter), again when the window regains focus. */
+/** The account types — fetched while `on` (the Account types scope, or a tag's filter), again on a return to the tab (useFocusRefresh). */
 export function useAccountTypes(on: boolean) {
   const [state, setState] = useState<{ types: AccountType[]; source: TrendingSourceKind; asOf: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,18 +39,13 @@ export function useAccountTypes(on: boolean) {
       live = false;
     };
   }, [on, tick]);
-  useEffect(() => {
-    if (!on) return;
-    const onFocus = () => setTick((t) => t + 1);
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [on]);
+  useFocusRefresh(() => setTick((t) => t + 1), on);
   return { types: state?.types ?? null, source: state?.source ?? null, asOf: state?.asOf ?? null, error, reload: () => setTick((t) => t + 1) };
 }
 
 function Av({ src, cls }: { src: string | null; cls: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return src ? <img className={cls} src={src} alt="" loading="lazy" /> : <i className={cls} />;
+  return src ? <img className={cls} src={thumbUrl(src, 200)} onError={thumbFallback} alt="" loading="lazy" /> : <i className={cls} />;
 }
 
 /** a model chip: our character's (avatar + name) or the agency's name, plain */

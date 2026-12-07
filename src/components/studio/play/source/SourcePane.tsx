@@ -37,13 +37,16 @@ import { useBar, useDragItem } from "./useBar";
 import { DragsItself } from "./dragMedia";
 import type { KeptView } from "@/lib/studio/keep";
 import { useScrollBack } from "../keep/useScrollBack";
-import TrendingSource from "./trending/TrendingSource";
+import dynamic from "next/dynamic";
 import { dropOfEntry } from "./trending/model";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
 import { DoneTag, UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
 import { runsFor, runsOf } from "@/lib/originals";
 import type { TrendingItem } from "@/lib/trending/types";
 import "./source.css";
+
+/** OP3 / TR-9: the Trending Hub (and its stylesheets) loads when its tab is first opened, never with the Studio */
+const TrendingSource = dynamic(() => import("./trending/TrendingSource"), { ssr: false });
 
 type Feed = Exclude<SourceKey, "output">;
 /** CSW7: the feeds as left (keep/useKept.ts) — each one's scroll place, the Trending Hub's query (ST1), Saved's folder */
@@ -439,7 +442,7 @@ export default function SourcePane({ on, studio, characters, character, onPickHe
   const her = useMemo(() => (character ? { id: character.id, name: character.name } : null), [character]);
   if (!seen.length) return null;
   const feed = (k: Feed) =>
-    k === "trending" ? <TrendingSource studio={studio} keep={keep} character={her} /> : k === "saved" ? (
+    k === "trending" ? <TrendingSource studio={studio} keep={keep} character={her} active={on === "trending"} /> : k === "saved" ? (
       <SavedFeed keep={keep} her={her} />
     ) : k === "library" ? (
       <LibraryFeed characters={characters} character={character} />

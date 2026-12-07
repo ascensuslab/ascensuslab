@@ -7,6 +7,7 @@
 //   · a card's profile chip (avatar · network glyph · @handle) — a click opens that profile's library.
 // The list itself is a library grid (TrendingReels `library`) fed by useAllContent (GET /api/trending/profiles/feed).
 
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { PlatformGlyph } from "@/components/trending/TrendingReels";
 import {
   CharacterChips,
@@ -169,7 +170,7 @@ export function ProfileChip({ chip, onOpen }: { chip: ContentChip; onOpen: (chip
     <button type="button" className="tr-by" title={tip} aria-label={tip} data-profile={`${chip.network}:${chip.handle}`} onClick={() => onOpen(chip)}>
       {chip.avatar ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img className="av" src={chip.avatar} alt="" loading="lazy" />
+        <img className="av" src={thumbUrl(chip.avatar, 64)} onError={thumbFallback} alt="" loading="lazy" />
       ) : (
         <i className="av" />
       )}

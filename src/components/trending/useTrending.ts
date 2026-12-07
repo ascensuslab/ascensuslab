@@ -4,7 +4,8 @@
 // live merge.
 //   · the filters drive the QUERY (like History): a filter change replaces the list; Load more appends
 //     the next page (never one big fetch — 1 000 items = 20 clicks of 50, deduped by id);
-//   · the poll (window focus, tab visible again, every 3 min; ≥ 20 s apart) asks the same filters with
+//   · the poll (a return to the tab — useFocusRefresh, at most once a minute for all of Trending —, every 3 min while the
+//     tab is visible; ≥ 20 s apart; none while the hook is not `active`) asks the same filters with
 //     status=all and `since` = the newest updated_at loaded, and merges by id: a known item is replaced
 //     in place (a done one dims — nothing jumps), a new one is added when it matches the status filter;
 //     more than a page of changes → a plain reload. An item marked done in another tab arrives this way.
@@ -31,7 +32,8 @@
 // id may sit in Trending AND a library (a profile reel submitted on Telegram keeps its "profile:…" id) — separate lists,
 // separate keys.
 
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { onTabReturn, useFocusRefresh } from "@/components/trending/useFocusRefresh";
 import { createClient } from "@/lib/supabase/client";
 import { inLibrary, inTrendingTab, querySearch, readQuery } from "@/lib/trending/shape";
 import { TRENDING_LIVE_EVENT, TRENDING_LIVE_TOPIC, isLivePayload } from "@/lib/trending/liveTopic";
@@ -103,6 +105,9 @@ type Loaded = {
 /** TO1: the list came in the server's order — the page keeps it (Newest is newest first either way) */
 const kept = (s: TrendingListSort | undefined): boolean => !!s && s !== "newest";
 
+/** the same item as far as the page can tell (a poll answers the newest one again, unchanged) */
+const sameItem = (a: TrendingItem, b: TrendingItem): boolean => a === b || (a.updated_at === b.updated_at && JSON.stringify(a) === JSON.stringify(b));
+
 const byNewest = (a: TrendingItem, b: TrendingItem) => Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id);
 
 async function fetchList(q: TrendingQuery): Promise<TrendingListAnswer> {
@@ -132,7 +137,9 @@ async function fetchPage(k: string, cursor?: string, limit = TRENDING_PAGE_SIZE)
   return data;
 }
 
-export function useTrending(src: FeedSource) {
+/** `active` false (OP3 / TR-9: the Studio's Trending pane while another source is shown): no poll, no focus refresh, no
+ *  live merge — what is loaded stays, and the next return to it catches up */
+export function useTrending(src: FeedSource, active = true) {
   const key = keyOf(src);
   const filters: TrendingFilters = src.kind === "trending" ? src.filters : {};
   const [data, setData] = useState<Loaded | null>(null);
@@ -180,8 +187,9 @@ export function useTrending(src: FeedSource) {
       let next: string | null = data.next;
       let found = 0;
       for (let p = 0; next && p < (scan ? SCAN_PAGES : 1); p++) {
-        // the first page as ever (50); the scan's further pages 100 at a time
-        const res = await fetchPage(key, next, p > 0 ? TRENDING_MAX_LIMIT : TRENDING_PAGE_SIZE);
+        // OP3 / TR-2: every page after the first is read 100 at a time (the first, 50, paints the grid; the read-ahead
+        // to the cap then takes half the requests it did)
+        const res = await fetchPage(key, next, TRENDING_MAX_LIMIT);
         if (gen.current !== my) return;
         setData((d) => {
           if (!d || d.key !== key) return d;
@@ -210,6 +218,7 @@ export function useTrending(src: FeedSource) {
   // again); true when it merged, reloaded or had nothing to do.
   const poll = useEffectEvent(async (rung = false): Promise<boolean> => {
     if (src.kind !== "trending") return true; // a profile's library: no poll, a plain Load more
+    if (!active) return true; // the Studio's pane not shown: it catches up when it is
     if (busy || polling.current) return false;
     if (!rung && Date.now() - lastFetch.current < POLL_GAP_MS) return true;
     if (!data || data.key !== key || data.items.length === 0) {
@@ -234,7 +243,14 @@ export function useTrending(src: FeedSource) {
         const fresh = new Map(res.items.map((i) => [i.id, i]));
         const have = new Set(d.items.map((i) => i.id));
         const add = res.items.filter((i) => !have.has(i.id) && (want === "all" || stateOf(i) === want));
-        const updated = d.items.map((i) => fresh.get(i.id) ?? i);
+        // OP3 / TR-8: `since` is inclusive, so a quiet poll answers the newest item again — an answer that changes
+        // nothing keeps the list as it is (no new array, no redraw)
+        const byId = new Map(d.items.map((i) => [i.id, i]));
+        if (!add.length && res.items.every((i) => !have.has(i.id) || sameItem(byId.get(i.id)!, i))) return d;
+        const updated = d.items.map((i) => {
+          const f = fresh.get(i.id);
+          return f && !sameItem(i, f) ? f : i;
+        });
         // TO1: an ordered list keeps every card where it is; a new one goes at the end
         const items = kept(d.sorted) ? [...updated, ...add] : [...add, ...updated].sort(byNewest);
         return { ...d, items, total: d.total + add.length, source: res.source, at: Date.now() };
@@ -248,20 +264,24 @@ export function useTrending(src: FeedSource) {
     return true;
   });
 
+  // the Studio's pane shown again: catch up (the poll's own 20 s gap still holds)
+  const wasActive = useRef(active);
   useEffect(() => {
-    const t = setInterval(() => void poll(), POLL_MS);
-    const onFocus = () => void poll();
-    const onVis = () => {
+    if (active && !wasActive.current) void poll();
+    wasActive.current = active;
+  }, [active]);
+  useEffect(() => {
+    if (!active) return;
+    // every 3 min while the tab is visible (a hidden tab skips; its return is a focus refresh)
+    const t = setInterval(() => {
       if (document.visibilityState === "visible") void poll();
-    };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVis);
+    }, POLL_MS);
+    const off = onTabReturn(() => void poll());
     return () => {
       clearInterval(t);
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVis);
+      off();
     };
-  }, []);
+  }, [active]);
 
   // the doorbell (see the header) — the Trending feed only (a library, or nothing listed, never subscribes)
   const live = src.kind === "trending";
@@ -303,13 +323,18 @@ export function useTrending(src: FeedSource) {
 
   // what the page shows: this filter's items, split by the status tab
   const current = data && data.key === key ? data : null;
-  const items = current
-    ? current.items
-        // the source rule, before anything else (see the header)
-        .filter((i) => (src.kind === "trending" ? inTrendingTab(i) : inLibrary(i)))
-        // with a model chosen, Todo / Done is that model's (see the header)
-        .filter((i) => want === "all" || (modelX ? (doneFor(i, modelX) ? "done" : "todo") : i.status) === want)
-    : null;
+  // (memoized: the page's derived lists and tiles key on this array — a new one each render redrew the whole grid)
+  const items = useMemo(
+    () =>
+      current
+        ? current.items
+            // the source rule, before anything else (see the header)
+            .filter((i) => (src.kind === "trending" ? inTrendingTab(i) : inLibrary(i)))
+            // with a model chosen, Todo / Done is that model's (see the header)
+            .filter((i) => want === "all" || (modelX ? (doneFor(i, modelX) ? "done" : "todo") : i.status) === want)
+        : null,
+    [current, src.kind, want, modelX],
+  );
   const err = error && error.key === key ? error.message : null;
 
   return {
@@ -457,17 +482,13 @@ export function useKindTotal(type: "reel" | "carousel" | null): number | null {
     let on = true;
     fetchList({ type, status: "all", limit: 1 })
       .then((d) => {
-        if (on && Number.isFinite(d.total)) setGot({ type, total: d.total });
+        if (on && Number.isFinite(d.total)) setGot((g) => (g && g.type === type && g.total === d.total ? g : { type, total: d.total }));
       })
       .catch(() => {});
     return () => {
       on = false;
     };
   }, [type, tick]);
-  useEffect(() => {
-    const f = () => setTick((t) => t + 1);
-    window.addEventListener("focus", f);
-    return () => window.removeEventListener("focus", f);
-  }, []);
+  useFocusRefresh(() => setTick((t) => t + 1), !!type);
   return got && got.type === type ? got.total : null;
 }
