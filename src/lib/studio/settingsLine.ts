@@ -1,6 +1,7 @@
 // SF1b (2026-12-07): the folded Settings row's one line — what Generate sends, in the words the open rows use.
 // Shape = the sent shape as its option reads ("2K · 3:4"), else its ratio, "Picture 1" while it follows the first picture; a range Duration on Auto
-// = "Auto · 9 s"; a switch = its name when on, left out when off; any other row = its chosen option's label. Pure.
+// = "Auto · 9 s"; a switch = its name when on, left out when off;
+// typed rows (text, json, a line) are left out; a range Duration set by hand = "7 s"; any other row = its chosen option's label. Pure.
 
 import { LIKE_PICTURE, autoDurationLabel, followsPicture, isShapeField, ratioOf, shapeOf } from "./play";
 
@@ -8,6 +9,7 @@ type LineOpt = { value: string | number | boolean; label: string; on: boolean };
 type LineRow = {
   field: { name: string; kind?: string; default?: unknown; options?: { value: string | number; label: string }[] };
   label: string;
+  control?: string;
   options: readonly LineOpt[];
   auto?: { on: boolean; seconds: number | null };
 };
@@ -32,12 +34,14 @@ export function settingsLineOf(rows: readonly LineRow[], shown: Readonly<Record<
   const words = rows.map((row): string | null => {
     const name = row.field.name;
     if (isShapeField(row.field)) return shapeWord(row, shown[name], sent[name]);
+    if (row.control === "text" || row.control === "json" || row.control === "line") return null; // typed words, not a setting's value
     if (row.auto?.on) return autoDurationLabel({ seconds: row.auto.seconds });
     if (row.field.kind === "boolean") return shown[name] === true || shown[name] === "true" ? row.label : null;
     const on = row.options.find((o) => o.on);
     if (on) return on.label;
     const v = blank(sent[name]) ? shown[name] : sent[name];
-    return blank(v) ? null : String(v);
+    if (blank(v)) return null;
+    return name === "duration" && row.control === "range" ? `${v} s` : String(v);
   });
   return words.filter((w): w is string => !!w).slice(0, LINE_MAX).join(" · ");
 }

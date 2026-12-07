@@ -16,4 +16,4 @@ The folded line read the form's values, so it named the model's own default shap
 Generate sends the Studio's start shape (3:4 for pictures, 9:16 for videos), and showed raw tokens ("match",
 "like-video", "On · Off"). Now `lib/studio/settingsLine.ts` `settingsLineOf(rows, shown, sent)`: the shape as sent (its
 option's label, else its ratio; "Picture 1" while it follows the picture), a range Duration on Auto = "Auto · 9 s", a
-switch = its name when on, otherwise the chosen option's label. `npm run settings-line:golden` checks every catalog model.
+switch = its name when on, otherwise the chosen option's label. `npm run settings-line:golden` checks every catalog model. Typed rows (text, json, a line) are left out; a range Duration set by hand reads "7 s". Twelve exact lines from the audit thread are pinned in the golden.
