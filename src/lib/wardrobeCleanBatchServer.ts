@@ -88,7 +88,9 @@ import {
   outputUrlsOf,
   planCleanBatch,
   readAutoClean,
+  launchWithClaim,
   readCleanBatchBody,
+  retryPlanOf,
   saveDecisionOf,
   saveTargetsOf,
   withCleanTrace,
@@ -143,7 +145,13 @@ async function readCandidates(admin: SupabaseClient, accountId: string, ids: rea
 export async function startCleanBatch(admin: SupabaseClient, user: CleanUser, raw: unknown, runDeps?: { admin?: () => SupabaseClient }): Promise<CleanAnswer> {
   const read = readCleanBatchBody(raw);
   if ("error" in read) return { status: read.status, body: { error: read.error } };
-  const req = read.ok;
+  let req = read.ok;
+  // OP5b (LIB-7): Retry by reference — the failed child's own photo and destination, not the tab's memory
+  if (req.retryOf) {
+    const plan = retryPlanOf(await readCleanRun(admin, user.id, req.retryOf), Date.now());
+    if ("error" in plan) return { status: plan.status, body: { error: plan.error } };
+    req = { ...req, itemIds: [plan.ok.itemId], destination: plan.ok.destination };
+  }
   // OC1: the template pair (the reader picks one per photo) and the first engine; the request's model / settings /
   // template_id are accepted and ignored (the recipe decides)
   const pair = await readOutfitPair(admin, user.id);
@@ -168,6 +176,8 @@ export async function startCleanBatch(admin: SupabaseClient, user: CleanUser, ra
   });
   if (!picks.length) {
     if (req.dryRun) return { status: 200, body: dryOf({ unit_usd: 0, unit_max_usd: 0, total_usd: 0 }, 0) };
+    // OP5b: every photo held by a live run (another tab, a teammate) → 409 in words, as the claim answers it
+    if (skipped.length && skipped.every((x) => x.reason === "running")) return { status: 409, body: { error: CLEAN_WORDS.taken, code: "clean_taken", skipped } };
     return { status: 400, body: { error: CLEAN_WORDS.nothing, skipped } };
   }
 
@@ -175,37 +185,74 @@ export async function startCleanBatch(admin: SupabaseClient, user: CleanUser, ra
   // its own params = the Studio's stamp of a Seedream try of « Front + back » on it (the save patches the one used), her,
   // autoClean
   const settings = outfitEngineSettingsOf("seedream");
-  const items: Obj[] = [];
-  const itemParams: Obj[] = [];
-  const itemLabels: string[] = [];
-  for (const p of picks) {
-    const characterId = characterOfPick(req.destination, p.links);
-    const draft = cleanDraftOf(pair.frontBack, engine.id, p, characterId, settings);
-    items.push({ photo: p.url, ...(characterId ? { characterId } : {}) });
-    itemParams.push({ studio: cleanStampOf(draft, pair.frontBack), characterId, autoClean: { item_id: p.id, destination: req.destination } });
-    itemLabels.push(cleanLabelOf(p));
-  }
-  const body: Obj = {
-    inputs: { prompts: pair.prompts },
-    items,
-    itemLabels,
-    concurrency: CLEAN_BATCH_CONCURRENCY,
-    ...(req.destination ? { characterId: req.destination.character_id } : {}),
-    note: studioNoteOf(engine.name, pair.front.id === pair.frontBack.id ? pair.frontBack.name : `${pair.front.name} / ${pair.frontBack.name}`),
-    ...(req.dryRun ? { dryRun: true } : {}),
-  };
   const deps = { ...(runDeps ?? {}), requireUser: async () => user };
-  const extraParams = { source: "studio", cleanBatch: { v: 2, templates: cleanPairStampOf(pair), model: engine.id, destination: req.destination, count: picks.length } };
-  // OC2b: the member's cap counts each photo's worst case (the panel's « up to »), not one try of each engine
-  const capUsdOf = (estimate: unknown) => cleanCapOf(estimate, picks.length);
-  const answer = await runSystemFor(systemWorkflow(outfitCleanDefinition), engine.id, body, { extraParams, itemParams, capUsdOf }, deps);
-  const out = (await answer.json().catch(() => ({}))) as Obj;
-  if (!answer.ok) return { status: answer.status, body: out }; // 400 · 402 · 404 · 428 · 503 as the run route answers them
+  const launch = async (chosen: readonly CleanCandidate[]) => {
+    const items: Obj[] = [];
+    const itemParams: Obj[] = [];
+    const itemLabels: string[] = [];
+    for (const p of chosen) {
+      const characterId = characterOfPick(req.destination, p.links);
+      const draft = cleanDraftOf(pair.frontBack, engine.id, p, characterId, settings);
+      items.push({ photo: p.url, ...(characterId ? { characterId } : {}) });
+      itemParams.push({ studio: cleanStampOf(draft, pair.frontBack), characterId, autoClean: { item_id: p.id, destination: req.destination } });
+      itemLabels.push(cleanLabelOf(p));
+    }
+    const body: Obj = {
+      // OP5b: the browser's batch id is the parent's run id (a retried request meets its own row: 409)
+      ...(req.batchId && !req.dryRun ? { id: req.batchId } : {}),
+      inputs: { prompts: pair.prompts },
+      items,
+      itemLabels,
+      concurrency: CLEAN_BATCH_CONCURRENCY,
+      ...(req.destination ? { characterId: req.destination.character_id } : {}),
+      note: studioNoteOf(engine.name, pair.front.id === pair.frontBack.id ? pair.frontBack.name : `${pair.front.name} / ${pair.frontBack.name}`),
+      ...(req.dryRun ? { dryRun: true } : {}),
+    };
+    const extraParams = { source: "studio", cleanBatch: { v: 2, templates: cleanPairStampOf(pair), model: engine.id, destination: req.destination, count: chosen.length } };
+    // OC2b: the member's cap counts each photo's worst case (the panel's « up to »), not one try of each engine
+    const capUsdOf = (estimate: unknown) => cleanCapOf(estimate, chosen.length);
+    const answer = await runSystemFor(systemWorkflow(outfitCleanDefinition), engine.id, body, { extraParams, itemParams, capUsdOf }, deps);
+    return { status: answer.status, body: (await answer.json().catch(() => ({}))) as Obj };
+  };
+  // OP5b (WS-4): the claim is the database's — a 409 (23505 on the live-claim index or the batch id) is answered, never a
+  // 500 (launchWithClaim, wardrobeCleanBatch.ts)
+  const claimed = req.dryRun
+    ? { answer: await launch(picks), picks, skipped }
+    : await launchWithClaim({
+        picks,
+        skipped,
+        batchId: req.batchId ?? null,
+        launch,
+        busyNow: async () => busyItemsOf(await readCleanActive(admin, user.id)),
+        batchExists: async (id) => !!(await readCleanRun(admin, user.id, id, { any: true })),
+      });
+  const out = claimed.answer.body;
+  if (claimed.answer.status < 200 || claimed.answer.status >= 300) return { status: claimed.answer.status, body: out }; // 400 · 402 · 404 · 409 · 428 · 503
   if (req.dryRun) {
     const missing = Array.isArray(out.missing) ? out.missing.filter((x): x is string => typeof x === "string") : [];
     return { status: 200, body: dryOf(cleanPriceOf(out.estimate, picks.length), picks.length, missing) };
   }
-  return { status: 200, body: { batch_id: String(out.id), count: picks.length, skipped } satisfies CleanBatchLaunched };
+  return { status: 200, body: { batch_id: String(out.id), count: claimed.picks.length, skipped: claimed.skipped } satisfies CleanBatchLaunched };
+}
+
+/** one run of the account as the claim and Retry read it (`any`: whatever it is — a batch id's existence) */
+async function readCleanRun(
+  admin: SupabaseClient,
+  accountId: string,
+  id: string,
+  opts: { any?: boolean } = {},
+): Promise<{ status: string; parent_run_id: string | null; autoClean: unknown } | null> {
+  const { data, error } = await admin
+    .from("workflow_runs")
+    .select("id, status, parent_run_id, error, autoClean:params->autoClean")
+    .eq("user_id", accountId)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(`workflow_runs read: ${error.message}`);
+  if (!data) return null;
+  const r = data as Obj;
+  if (!opts.any && !r.autoClean) return null;
+  return { status: String(r.status), parent_run_id: typeof r.parent_run_id === "string" ? r.parent_run_id : null, autoClean: r.autoClean, ...(typeof r.error === "string" ? { error: r.error } : {}) };
 }
 
 // ── /active ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -266,16 +313,28 @@ export async function saveCleanRun(admin: SupabaseClient, runId: string, now = D
     if (error) throw new Error(`workflow_runs read: ${error.message}`);
     const params = isObj(run?.params) ? (run.params as Obj) : null;
     const ac = readAutoClean(params?.autoClean);
-    if (!run || !params || !ac) return { run: runId, outcome: "not_clean" };
+    if (!run || !params) return { run: runId, outcome: "not_clean" };
+    if (!ac) {
+      // OP5b (WS-6): a stamp that cannot be read would be picked by the catch-up every minute for 7 days — its tries are
+      // used up once, so it leaves the head of the queue
+      if (isObj(params.autoClean) && run.status === "done") {
+        await admin
+          .from("workflow_runs")
+          .update({ params: { ...params, autoClean: { ...(params.autoClean as Obj), tries: CLEAN_SAVE_TRIES, save_error: "not a Clean outfits stamp" } } })
+          .eq("id", runId)
+          .is("params->autoClean->>saved_at", null);
+      }
+      return { run: runId, outcome: "not_clean" };
+    }
     const decision = saveDecisionOf(String(run.status), ac, now);
     if (decision !== "save") return { run: runId, outcome: decision, ...(ac.clean_item_ids ? { clean_item_ids: ac.clean_item_ids } : {}) };
     const accountId = String(run.user_id);
     const actor = typeof run.started_by === "string" ? run.started_by : null;
 
-    // the claim: only one saver wins (the conditional update is re-checked on the row's latest version)
-    const targets = ac.targets ?? saveTargetsOf(ac.destination, (await linksOf(admin, accountId, [ac.item_id])).get(ac.item_id) ?? []);
+    // the claim: only one saver wins (the conditional update is re-checked on the row's latest version). OP5b (WS-6): it is
+    // the FIRST write and counts the try, so anything that fails after it (the links read, the save) uses up a try
     const lease = iso(now + CLEAN_SAVE_LEASE_MS);
-    const claimed = { ...(params.autoClean as Obj), targets, tries: (ac.tries ?? 0) + 1, lease_until: lease };
+    let claimed: Obj = { ...(params.autoClean as Obj), tries: (ac.tries ?? 0) + 1, lease_until: lease };
     // OC1: the stamp says the template and engine the run used (Save to Library reads it: the raw → Done, the pair)
     const studio = cleanStampPatchOf(params, run.outputs);
     const base: Obj = studio ? { ...params, studio } : params;
@@ -289,26 +348,36 @@ export async function saveCleanRun(admin: SupabaseClient, runId: string, now = D
       .select("id");
     if (cErr) throw new Error(`clean claim: ${cErr.message}`);
     if (!(won ?? []).length) return { run: runId, outcome: "busy" };
-    const release = async (patch: Obj) => {
-      const { error: rErr } = await admin
-        .from("workflow_runs")
-        .update({ params: { ...base, autoClean: { ...claimed, lease_until: null, ...patch } } })
-        .eq("id", runId)
-        .eq("params->autoClean->>lease_until", lease);
-      if (rErr) console.error(`[clean-batch] run ${runId}: the save's record failed: ${rErr.message}`);
+    /** a write under our lease (nothing if another saver took the row over) */
+    const underLease = async (autoClean: Obj, what: string) => {
+      const { error: rErr } = await admin.from("workflow_runs").update({ params: { ...base, autoClean } }).eq("id", runId).eq("params->autoClean->>lease_until", lease);
+      if (rErr) console.error(`[clean-batch] run ${runId}: ${what} failed: ${rErr.message}`);
     };
+    const release = (patch: Obj) => underLease({ ...claimed, lease_until: null, ...patch }, "the save's record");
 
     try {
+      // the save's targets, fixed at the first claim that reads them (a retry files to the same models even after the raw
+      // moved) — written under the lease before anything is filed
+      let targets = ac.targets;
+      if (!targets) {
+        targets = saveTargetsOf(ac.destination, (await linksOf(admin, accountId, [ac.item_id])).get(ac.item_id) ?? []);
+        claimed = { ...claimed, targets };
+        await underLease(claimed, "the save's targets");
+      }
       const urls = outputUrlsOf(run.outputs);
       if (!urls.length) throw new Error(CLEAN_WORDS.noOutput);
       const account = { id: accountId, ownerIds: await ownerIdsOf(admin, accountId), actor };
       const ids: string[] = [];
+      const filed: string[] = [];
       // Save to Library's own code, once per target (the first files the copy, links it and moves the raw to Done for
       // every model holding it in Raw; the next ones meet the same copy and link it to their model)
       for (const t of targets) {
         const out = await saveOutputsToLibrary(admin, account, { urls, characterId: t.character, path: t.path });
         if ("error" in out) throw new Error(out.error);
-        for (const it of out.items) if (!ids.includes(it.id.toLowerCase())) ids.push(it.id.toLowerCase());
+        for (const it of out.items) {
+          if (!ids.includes(it.id.toLowerCase())) ids.push(it.id.toLowerCase());
+          if (typeof it.url === "string" && !filed.includes(it.url)) filed.push(it.url);
+        }
       }
       const follow = followerLinkOf(ac.destination, (await linksOf(admin, accountId, [ac.item_id])).get(ac.item_id) ?? []);
       if (follow) {
@@ -316,7 +385,9 @@ export async function saveCleanRun(admin: SupabaseClient, runId: string, now = D
         if ("notFound" in w) console.warn(`[clean-batch] run ${runId}: the raw's Done link skipped: ${w.notFound}`);
       }
       await release({ saved_at: iso(Date.now()), clean_item_ids: ids, save_error: null });
-      void warmDisplayVariants(urls).catch(() => undefined);
+      // OP5b (WS-8): warm the display variant of the Library COPIES just filed (what the Library and « See extracted
+      // outfit » open), awaited once the save is recorded — never the Studio output's, never a floating promise
+      await warmDisplayVariants(filed).catch(() => undefined);
       return { run: runId, outcome: "saved_now", clean_item_ids: ids };
     } catch (e) {
       await release({ save_error: errText(e) });
@@ -347,6 +418,8 @@ export async function saveDueCleanRuns(
       .not("params->autoClean", "is", null)
       .is("params->autoClean->>saved_at", null)
       .or(`params->autoClean->>tries.is.null,params->autoClean->>tries.lt.${CLEAN_SAVE_TRIES}`)
+      // OP5b (WS-6): the fewest tries first, then the oldest — a row that keeps failing cannot hold the head of the queue
+      .order("params->autoClean->tries", { ascending: true, nullsFirst: true })
       .order("finished_at", { ascending: true })
       .limit(opts.limit ?? 20);
     if (opts.accountId) q = q.eq("user_id", opts.accountId);
