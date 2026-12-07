@@ -1,6 +1,11 @@
 /**
  * NE3 (2026-12-06) — every failed Content Tracker Native Export run reported to the CRM, once (Adam is alerted there).
- *   ct-native-export-failures   cron every 5 min: the ct-native-export runs that ended FAILED / CRASHED /
+ * OP5b (2026-12-07, audit NE-4): PAUSED — no `cron` on the task, so the deploy removes its declarative schedule. In its
+ * 306 runs (12-06 14:25Z → 12-07 15:50Z) it found 0 failed exports and sent 0 reports; the CRM's `report` action is not
+ * shipped (every report would be answered 400). The task, its logic and its tests stay. Switch it back on when the CRM
+ * accepts `report` (docs/WORKER.md "Content Tracker Native Export"): put `cron: CT_FAILURE_SWEEP_CRON` back below and
+ * deploy, or attach an imperative schedule with that cron to this task in the Trigger.dev dashboard (no deploy).
+ *   ct-native-export-failures   when scheduled, every 5 min: the ct-native-export runs that ended FAILED / CRASHED /
  *                               SYSTEM_FAILURE / TIMED_OUT and FINISHED inside this schedule run's window, (previous
  *                               schedule time − 2 min, this schedule time − 2 min] — consecutive windows follow one another,
  *                               so each run is reported once (src/lib/ctExport/nativeDispatch.ts sweepCtNativeFailures).
@@ -17,11 +22,14 @@
 import { logger, schedules } from "@trigger.dev/sdk";
 import { ctCaller } from "@/lib/ctExport/crm";
 import { failureSweepWindowOf, sweepCtNativeFailures, triggerSweepDeps } from "@/lib/ctExport/nativeDispatch";
+
+/** the schedule it ran on until OP5b paused it (see the header) */
+export const CT_FAILURE_SWEEP_CRON = "*/5 * * * *";
 import { CT_REPORT_TIMEOUT_MS, sendCtFailureReports } from "@/lib/ctExport/report";
 
 export const ctNativeExportFailures = schedules.task({
   id: "ct-native-export-failures",
-  cron: "*/5 * * * *",
+  // OP5b: no `cron` — paused (header). Back on: `cron: CT_FAILURE_SWEEP_CRON,`
   maxDuration: 120,
   // one more attempt only when nothing could be read (nothing was sent: no double report)
   retry: { maxAttempts: 2, minTimeoutInMs: 5000, maxTimeoutInMs: 15000, factor: 2 },

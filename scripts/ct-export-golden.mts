@@ -980,7 +980,8 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
 
   // the wiring: the scheduled task, the route's after(), the enqueue's metadata
   const taskSrc = await fsU.readFile(new URL("../src/trigger/ctNativeExportFailures.ts", import.meta.url), "utf8");
-  eq("u7 the sweep is a scheduled task every 5 min, exported, that reads lastTimestamp", [/export const ctNativeExportFailures = schedules\.task\(/.test(taskSrc), /cron: "\*\/5 \* \* \* \*"/.test(taskSrc), taskSrc.includes("payload.lastTimestamp")], [true, true, true]);
+  // OP5b (NE-4): the schedule is paused — the task stays exported with its 5-minute cron kept as a constant, but declares none
+  eq("u7 the sweep is a scheduled task, exported, that reads lastTimestamp; OP5b: no declared cron (paused), the 5-minute cron kept as CT_FAILURE_SWEEP_CRON", [/export const ctNativeExportFailures = schedules\.task\(/.test(taskSrc), /^\s*cron:/m.test(taskSrc), /export const CT_FAILURE_SWEEP_CRON = "\*\/5 \* \* \* \*"/.test(taskSrc), taskSrc.includes("payload.lastTimestamp")], [true, false, true, true]);
   const routeSrc = await fsU.readFile(new URL("../src/lib/ctExport/route.ts", import.meta.url), "utf8");
   eq("u7 the send reports after its answer (after()), never on the dry check", [routeSrc.includes("after(() => sendCtFailureReports("), routeSrc.includes("onFailed: report"), routeSrc.includes("!isDry")], [true, true, true]);
   const dispSrc = await fsU.readFile(new URL("../src/lib/ctExport/nativeDispatch.ts", import.meta.url), "utf8");
