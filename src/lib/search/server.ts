@@ -19,6 +19,8 @@ import { fmtRate } from "@/components/models/modelsView";
 import type { CatalogEntry } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import { avatarOf, slotFaces } from "@/lib/characterAvatarServer";
+import { characterRowsFilter } from "@/lib/characterRows";
+import { characterStatsOf } from "@/lib/characterRowsServer";
 import {
   GROUP_LABEL,
   GROUP_ORDER,
@@ -104,9 +106,6 @@ const pad3 = (n: number) => String(Math.max(1, Math.floor(n))).padStart(3, "0");
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const join = (parts: readonly (string | null | undefined | false)[]) => parts.filter((p): p is string => !!p).join(" · ");
 
-/** "X as any subject" (useCharacterData.characterRowsFilter — kept in step: character_id, params.characterIds, a model
- *  run's params.run.characterId; that module is a client one, so the words are repeated here) */
-const characterRowsFilter = (id: string) => `character_id.eq.${id},params->characterIds.cs.["${id}"],params->run->>characterId.eq.${id}`;
 
 // ── the characters (the run rows' names + avatars; the Characters group) ──
 // An avatar follows lib/characters characterAvatar's rule — slot 01's original, else her thumbnail (avatar_url), else
@@ -307,7 +306,7 @@ async function matchBar(x: Ctx, charIds: readonly string[]): Promise<{ all: BarG
   const hexJob = p.hex ? rows<BarGen>(base().gte("id", idRange(p.hex).gte).lte("id", idRange(p.hex).lte).order("created_at", { ascending: false }).limit(L)) : Promise.resolve([] as BarGen[]);
   const jobs: Promise<BarGen[]>[] = [];
   if (!p.item) {
-    // "X as any subject" — the Characters page's own rule (characterRowsFilter below), one or() for every character
+    // "X as any subject" — the Characters page's own rule (characterRowsFilter, src/lib/characterRows.ts), one or() for every character
     if (charIds.length) jobs.push(rows<BarGen>(base().or(charIds.slice(0, 8).map(characterRowsFilter).join(",")).order("created_at", { ascending: false }).limit(L)));
     if (p.status === "failed") jobs.push(rows<BarGen>(base().eq("status", "failed").order("created_at", { ascending: false }).limit(L)));
     if (p.status === "running") jobs.push(rows<BarGen>(base().in("status", ["pending", "processing", "preparing", "submitted", "starting"]).order("created_at", { ascending: false }).limit(L)));
@@ -377,26 +376,6 @@ async function matchCharacters(x: Ctx): Promise<CharRow[]> {
   const byId = new Map(chars.list.map((c) => [c.id, c]));
   const agency = byAgency.map((a) => byId.get(a.character_id)).filter((c): c is CharRow => !!c);
   return uniqBy([...byHex, ...byName, ...agency], (c) => c.id);
-}
-
-const NOT_AUDIO = "params->run->>kind.is.null,params->run->>kind.neq.audio";
-async function characterStats(admin: SupabaseClient, userId: string, id: string): Promise<{ videos: number | null; last: string | null }> {
-  try {
-    const { data, count, error } = await admin
-      .from("generations")
-      .select("created_at", { count: "exact" })
-      .eq("user_id", userId)
-      .or(characterRowsFilter(id))
-      .or(NOT_AUDIO)
-      .is("archived_at", null)
-      .is("dismissed_at", null)
-      .order("created_at", { ascending: false })
-      .limit(1);
-    if (error) return { videos: null, last: null };
-    return { videos: count ?? null, last: (data?.[0] as { created_at?: string } | undefined)?.created_at ?? null };
-  } catch {
-    return { videos: null, last: null };
-  }
 }
 
 /** the catalog's rule (listCatalog: every word in id + name + family + tags) — over the display id too; curated first */
@@ -612,7 +591,7 @@ export async function searchAll(admin: SupabaseClient, userId: string, p: Parsed
   // the rest at once (each is its own small read)
   const shownChars = charMatches.slice(0, limit + 1);
   const [stats, trending, text] = await Promise.all([
-    want("characters") ? Promise.all(shownChars.map((c) => characterStats(admin, userId, c.id))) : Promise.resolve([] as { videos: number | null; last: string | null }[]),
+    want("characters") ? Promise.all(shownChars.map((c) => characterStatsOf(admin, userId, c.id))) : Promise.resolve([] as { videos: number | null; last: string | null }[]),
     want("trending") ? matchTrending(x) : Promise.resolve([] as SearchRow[]),
     want("text") ? matchText(x) : Promise.resolve([] as SearchRow[]),
   ]);
@@ -637,7 +616,7 @@ export async function suggestions(admin: SupabaseClient, userId: string): Promis
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
     .slice(0, 2);
   const c = chars.list[0] ?? null;
-  const cStats = c ? await characterStats(admin, userId, c.id) : null;
+  const cStats = c ? await characterStatsOf(admin, userId, c.id) : null;
   const list: SearchRow[] = [
     ...built.map(runRow),
     ...(c && cStats ? [characterRow(c, chars.idx.byId.get(c.id)?.avatar ?? null, cStats.videos, cStats.last)] : []),

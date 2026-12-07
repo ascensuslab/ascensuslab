@@ -400,6 +400,8 @@ const arOfRatio = (ratio: unknown, video: boolean): number | null => {
   return m ? Number(m[1]) / Number(m[2]) : video ? null : null;
 };
 const LIVE: ReadonlySet<string> = new Set(["running", "queued", "paused", "processing", "pending", "preparing", "submitted", "starting"]);
+/** a run / item / row status that can still change (paused counts: it waits, then moves) */
+export const isLiveStatus = (status: string): boolean => LIVE.has(status);
 /** `Step "measure": The clip must be …` → the step's own words (the run's error carries the step's key in front) */
 export const plainError = (e: string | null | undefined): string | null => {
   const s = str(e).trim();

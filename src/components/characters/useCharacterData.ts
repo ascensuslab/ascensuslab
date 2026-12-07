@@ -1,31 +1,29 @@
 "use client";
 
 // The characters' numbers and their outputs ("196 videos", "Last used today", "Made with {name}"). Reads only, the
-// user's own rows (RLS).
+// account's own rows, through two server routes (src/lib/characterRowsServer.ts says why: under row security the browser's
+// read could not use the match's indexes — ≈ 200 ms per count and ≈ 1.4 s per page on production, 12-07; ≈ 30 ms there).
 //   - characterRowsFilter(id): THE match of "made with X": X as ANY subject — Subject 1's column, params.characterIds
 //     containing X, or a model run's params.run.characterId — a sound left out, archived / cleared rows left out. The
 //     cards' counts and the page's grid use the same match, so "196 videos" on the card is the grid's 196. (The or()
 //     lives in src/lib/characterRows.ts — the Feed's older pages ask it too; re-exported here.)
-//   - useCharacterStats(ids): per character one head count + its newest row's time (4 at a time). Read once per list
-//     of characters, never on the live tick.
-//   - useMadeWith(id): the newest 200 rows → the Feed's Job model (rowToJob). `loadMore` reads the next 200 older than
-//     the oldest row read (its RAW created_at, then its id: slides share a created_at — feed/olderRows olderThanFilter;
-//     every read ordered by created_at, then id), merged by id, newest first (madeWithPages.mergePage); `hasMore` until a
-//     page comes back short (the first read counts as a page); one page in flight at a time; a failed page sets `error`
-//     and keeps `hasMore` (MadeWith's sentinel asks again only when it re-enters the view).
+//   - useCharacterStats(ids): every character's head count + its newest row's time in ONE request
+//     (GET /api/characters/stats, 60 ids a request). Read once per list of characters, never on the live tick.
+//   - useMadeWith(id): the newest 200 rows (GET /api/characters/made-with) → the Feed's Job model (rowToJob). `loadMore`
+//     reads the next 200 older than the oldest row read (its RAW created_at, then its id: slides share a created_at —
+//     feed/olderRows; every read ordered by created_at, then id), merged by id, newest first (madeWithPages.mergePage);
+//     `hasMore` until a page comes back short (the first read counts as a page); one page in flight at a time; a failed
+//     page sets `error` and keeps `hasMore` (MadeWith's sentinel asks again only when it re-enters the view).
 //     The cadence: `live` = a row still `pending` / `processing` (madeWithPages isInflightRow). The 15 s tick reads ONLY
-//     those rows by id (inflightIds, ≤ 40 — the same match, `.in("id", …)`) and lays them over the rows (madeWithPages
+//     those rows by id (inflightIds, ≤ 40 — the same match, `&ids=`) and lays them over the rows (madeWithPages
 //     mergeById: in place; `hasMore`, the cursor and the pages untouched; nothing committed when nothing changed). The
 //     first page (200 rows, ≈ 2 MB) is read on the mount and on the window's focus (≤ once per 15 s since the last
 //     first-page read) — never on the tick, because it is heavy.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ROW_COLUMNS, rowToJob, type GenRow, type Job } from "@/lib/jobs";
+import { rowToJob, type GenRow, type Job } from "@/lib/jobs";
 import { characterRowsFilter } from "@/lib/characterRows";
-import { parallel } from "@/lib/parallel";
-import { createClient } from "@/lib/supabase/client";
 import { inflightIds, isInflightRow, mergeById, mergePage } from "./madeWithPages";
-import { olderThanFilter } from "@/components/feed/olderRows";
 
 export const MADE_WITH_LIMIT = 200;
 /** the live tick, and the least time between two first-page reads on focus */
@@ -33,7 +31,8 @@ export const MADE_WITH_LIVE_MS = 15_000;
 
 /** The or() filter for "X as any subject" (see the header; src/lib/characterRows.ts). */
 export { characterRowsFilter };
-const NOT_AUDIO = "params->run->>kind.is.null,params->run->>kind.neq.audio";
+/** ids per stats request (the route's STATS_MAX_IDS) */
+const STATS_CHUNK = 60;
 
 export type CharacterStats = { videos: number; last: string | null };
 
@@ -45,21 +44,13 @@ export function useCharacterStats(ids: readonly string[]): Record<string, Charac
     let on = true;
     const list = key.split(",");
     queueMicrotask(async () => {
-      const supabase = createClient();
       const out: Record<string, CharacterStats> = {};
-      await parallel(list, 4, async (id) => {
-        const { data, count, error } = await supabase
-          .from("generations")
-          .select("created_at", { count: "exact" })
-          .or(characterRowsFilter(id))
-          .or(NOT_AUDIO)
-          .is("archived_at", null)
-          .is("dismissed_at", null)
-          .order("created_at", { ascending: false })
-          .limit(1);
-        if (error || count == null) return;
-        out[id] = { videos: count, last: (data?.[0] as { created_at?: string } | undefined)?.created_at ?? null };
-      });
+      for (let i = 0; i < list.length; i += STATS_CHUNK) {
+        const got = await getJson<{ stats?: Record<string, { videos: number | null; last: string | null }> }>(
+          `/api/characters/stats?ids=${list.slice(i, i + STATS_CHUNK).join(",")}`,
+        );
+        for (const [id, st] of Object.entries(got?.stats ?? {})) if (st.videos != null) out[id] = { videos: st.videos, last: st.last };
+      }
       if (on) setStats(out);
     });
     return () => {
@@ -83,19 +74,32 @@ export type MadeWith = {
   loadMore: () => Promise<boolean>;
 };
 
-/** the character's rows (the match, no sound, nothing archived / cleared); each read orders them newest first by
- *  created_at, then id (newest) — the order the cursor pages in */
-const madeWithSelect = (id: string) =>
-  createClient()
-    .from("generations")
-    .select(ROW_COLUMNS)
-    .or(characterRowsFilter(id))
-    .or(NOT_AUDIO)
-    .is("archived_at", null)
-    .is("dismissed_at", null);
+/** a GET's JSON, or null on any failure (offline, a refusal) */
+async function getJson<T>(url: string): Promise<T | null> {
+  try {
+    const res = await fetch(url, { cache: "no-store" });
+    return res.ok ? ((await res.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
 
-const newest = <Q extends { order: (col: string, o: { ascending: boolean }) => Q }>(q: Q): Q =>
-  q.order("created_at", { ascending: false }).order("id", { ascending: false });
+/** the character's rows (the match, no sound, nothing archived / cleared — GET /api/characters/made-with), newest first
+ *  by created_at, then id: the first page, the page older than a cursor, or the rows by id */
+async function readMadeWith(id: string, more: { at?: string; atId?: string | null; ids?: readonly string[] } = {}): Promise<{ rows: GenRow[] | null; error: string | null }> {
+  const q = new URLSearchParams({ id });
+  if (more.ids) q.set("ids", more.ids.join(","));
+  if (more.at) q.set("at", more.at);
+  if (more.atId) q.set("atId", more.atId);
+  try {
+    const res = await fetch(`/api/characters/made-with?${q}`, { cache: "no-store" });
+    const body = (await res.json().catch(() => null)) as { rows?: GenRow[]; error?: string } | null;
+    if (!res.ok || !body?.rows) return { rows: null, error: body?.error ?? `The rows could not be read (${res.status}).` };
+    return { rows: body.rows, error: null };
+  } catch (e) {
+    return { rows: null, error: e instanceof Error ? e.message : String(e) };
+  }
+}
 
 export function useMadeWith(id: string | null): MadeWith {
   const [state, setState] = useState<MadeWithState | null>(null);
@@ -114,15 +118,15 @@ export function useMadeWith(id: string | null): MadeWith {
   const load = useCallback(async () => {
     if (!id) return;
     lastFirst.current = Date.now();
-    const { data, error: e } = await newest(madeWithSelect(id)).limit(MADE_WITH_LIMIT);
+    const { rows: data, error: e } = await readMadeWith(id);
     const prev = stateRef.current?.id === id ? stateRef.current : null;
     if (e) {
-      setError(e.message);
+      setError(e);
       if (!prev) commit({ id, rows: [], hasMore: false, oldest: null, oldestId: null, pages: 0 });
       return;
     }
     setError(null);
-    const m = mergePage(prev?.rows ?? [], (data ?? []) as GenRow[], MADE_WITH_LIMIT);
+    const m = mergePage(prev?.rows ?? [], data ?? [], MADE_WITH_LIMIT);
     // the first page decides `hasMore` until an older page was read; after that the older pages' answer stands
     commit({ id, ...m, hasMore: prev && prev.pages > 1 ? prev.hasMore : m.hasMore, pages: Math.max(1, prev?.pages ?? 0) });
   }, [id, commit]);
@@ -147,11 +151,11 @@ export function useMadeWith(id: string | null): MadeWith {
     if (!ids.length) return;
     ticking.current = true;
     try {
-      const { data, error: e } = await madeWithSelect(id).in("id", ids);
-      if (e || !data?.length) return;
+      const { rows: data } = await readMadeWith(id, { ids });
+      if (!data?.length) return;
       const cur = stateRef.current;
       if (cur?.id !== id) return;
-      const rows = mergeById(cur.rows, data as GenRow[]);
+      const rows = mergeById(cur.rows, data);
       if (rows !== cur.rows) commit({ ...cur, rows });
     } catch {
       // offline: the next tick asks again
@@ -167,14 +171,14 @@ export function useMadeWith(id: string | null): MadeWith {
     busy.current = true;
     setLoadingMore(true);
     try {
-      const { data, error: e } = await newest(madeWithSelect(id).or(olderThanFilter({ at: s.oldest, id: s.oldestId }))).limit(MADE_WITH_LIMIT);
-      if (e) {
-        setError(e.message);
+      const { rows: data, error: e } = await readMadeWith(id, { at: s.oldest, atId: s.oldestId });
+      if (e || !data) {
+        setError(e);
         return false;
       }
       setError(null);
       const cur = stateRef.current;
-      if (cur?.id === id) commit({ id, ...mergePage(cur.rows, (data ?? []) as GenRow[], MADE_WITH_LIMIT), pages: cur.pages + 1 });
+      if (cur?.id === id) commit({ id, ...mergePage(cur.rows, data, MADE_WITH_LIMIT), pages: cur.pages + 1 });
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
