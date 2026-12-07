@@ -19,7 +19,7 @@
 // Picture | Prompt. "Sent to Neon", "It was asked", "Its instructions", the prompt's side box and the bare Write again
 // are gone: the side column holds the step rows.
 
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DownloadButton, Icon } from "@/components/blueprints/bits";
 import { SaveButton } from "../session/SaveTries";
 import { readStudioStamp } from "@/lib/studio/play";
@@ -43,7 +43,7 @@ export type SwapTryProps = {
   take: number;
   view: RunView | undefined;
   characterName: string | null;
-  when: string;
+  when: ReactNode;
   /** a new try with what it reuses; the words for its toast */
   onSwapAgain: (reuse: SwapReuse) => Promise<void>;
   /** UA1: the try's inputs back in the bar (nothing runs) */

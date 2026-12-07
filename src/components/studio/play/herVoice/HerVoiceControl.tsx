@@ -8,7 +8,7 @@
 // Video Studio; texts: lib/toolHints HER_VOICE_HINTS) — no native titles. Mounted only when useHerVoice says `visible`
 // (the RV gate, a video model, her picked, ≥ 1 voice of hers).
 import VoiceOrb from "@/components/voice/VoiceOrb";
-import { PlaceMenu } from "@/components/voice/RealVoicePanel";
+import { PlaceMenu } from "@/components/voice/PlaceMenu";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { HER_VOICE_HINTS as H, herVoiceEngineSay, usdOf } from "@/lib/toolHints";
 import { HER_VOICE_MAX_CHARS, LIPSYNC_ENGINES, type HerVoiceDraft } from "@/lib/voice/herVoice";

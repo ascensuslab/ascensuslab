@@ -35,6 +35,7 @@ import { useMediaSize } from "../useMediaSize";
 import { toolRows } from "../engineCustom";
 import { useTeam } from "@/lib/useTeam";
 import { withSession } from "@/lib/studio/session";
+import { finishedOf, forgetFinished, keepFinished } from "../swap/finishedViews";
 
 const POLL_MS = 4_000;
 const MAX_MISSING_TRIES = 2;
@@ -43,13 +44,15 @@ const resting = (v: RunView | undefined) => v?.status === "done" || v?.status ==
 
 /** the runs of Character swap · video, read back */
 export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string, RunView>; refresh: (id?: string) => void; set: (v: RunView) => void } {
-  const [byId, setById] = useState<Record<string, RunView>>({});
-  const seen = useRef<Record<string, RunView>>({});
+  // ST-3 (OP3): what this tab already read finished comes from finishedViews, never asked again
+  const [byId, setById] = useState<Record<string, RunView>>(() => finishedOf(ids));
+  const seen = useRef<Record<string, RunView>>(byId);
   const missing = useRef<Record<string, number>>({});
   const [tick, setTick] = useState(0);
   /** read again (a run continued: its old view is forgotten so it is polled) */
   const refresh = useCallback((id?: string) => {
     if (id) {
+      forgetFinished(id);
       delete seen.current[id];
       delete missing.current[id];
     } else {
@@ -58,6 +61,8 @@ export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string
     setTick((t) => t + 1);
   }, []);
   const set = useCallback((v: RunView) => {
+    forgetFinished(v.id);
+    keepFinished({ [v.id]: v });
     seen.current = { ...seen.current, [v.id]: v };
     delete missing.current[v.id];
     setById((m) => ({ ...m, [v.id]: v }));
@@ -67,6 +72,11 @@ export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string
     const list = key ? key.split(",") : [];
     let live = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    const known = finishedOf(list.filter((id) => !seen.current[id]));
+    if (Object.keys(known).length) {
+      seen.current = { ...seen.current, ...known };
+      queueMicrotask(() => live && setById((m) => ({ ...m, ...known })));
+    }
     const round = async () => {
       const want = list.filter((id) => !resting(seen.current[id]) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES);
       if (!want.length) return;
@@ -85,6 +95,7 @@ export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string
           }
         }
         if (Object.keys(next).length) {
+          keepFinished(next);
           seen.current = { ...seen.current, ...next };
           setById((m) => ({ ...m, ...next }));
         }

@@ -7,11 +7,18 @@
 // window, then scrolls (CSS).
 // TG1 (2026-12-03): one way of writing a tag, @img1 / @vid1 — pasted text is read into it first ("image 1", "@image1",
 // "img 1", "<image1>"… → normalizeTags), and the @ menu finds a picture by "image", "picture", "pic", "photo" too.
+// OP3 / ST-2 (2026-12-07): the text as typed lives HERE and reaches the page (`onChange`) after a 150 ms pause, at once on
+// blur and before ⌘↵ / ⌘Z — a keystroke redraws this box, not the whole Studio. A value from outside (a template, Claude,
+// Neon's words, Use again) replaces it at once.
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { TAG_RE, normalizeTags, tagWordsOf } from "@/lib/studio/tags";
 import ChipText, { type ChipGrammar, type ChipMenuItem } from "./ChipText";
 import { liveStill, markDeadStill, stillList, stillsOfPic } from "./stills";
+
+/** how long typing rests before the page gets the text */
+const PROMPT_PAUSE_MS = 150;
 
 /** a ticked picture's tag; `poster` = a reel's own still when it is not `<file>.poster.jpg` (StudioPic.poster) */
 export type TagRef = { tag: string; url: string; kind: "image" | "video"; poster?: string };
@@ -68,11 +75,36 @@ export default function TagPrompt({ value, onChange, refs, placeholder, onAddPic
     }),
     [refs],
   );
+  // the text shown; `sent` = the last one handed to the page (its echo back is not "from outside")
+  const [text, setText] = useState(value);
+  const [sent, setSent] = useState(value);
+  const [seen, setSeen] = useState(value);
+  if (value !== seen) {
+    setSeen(value);
+    if (value !== sent) {
+      setText(value);
+      setSent(value);
+    }
+  }
+  const commit = (t: string) => {
+    if (t === sent) return;
+    setSent(t);
+    onChange(t);
+  };
+  useEffect(() => {
+    if (text === sent) return;
+    const id = setTimeout(() => commit(text), PROMPT_PAUSE_MS);
+    return () => clearTimeout(id);
+  });
+  const flush = () => {
+    if (text !== sent) flushSync(() => commit(text));
+  };
   const items = useMemo<ChipMenuItem[]>(() => refs.map((r) => ({ token: `@${r.tag}`, label: r.tag, words: tagWordsOf(r.tag), thumb: thumbOfPic(r), video: r.kind === "video" ? r.url : null })), [refs]);
   return (
     <ChipText
-      value={value}
-      onChange={onChange}
+      value={text}
+      onChange={setText}
+      onFlush={flush}
       grammar={grammar}
       paintKey={refs}
       items={items}

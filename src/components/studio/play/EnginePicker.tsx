@@ -147,22 +147,34 @@ export default function EnginePicker({ kind, value, onPick, allowSwitch = false,
   const menuKind: EngineKind = canSwitch ? browseKind : kind;
   const kit = ENGINE_KITS[menuKind];
 
+  // ST-4 (OP3): read what is shown — the list of the engine in use at once (the trigger names it), the menu's tab's list
+  // and the specs (its chips) once the menu is opened or the pointer rests on the trigger; never both kinds on open
+  const [wantMenu, setWantMenu] = useState(false);
+  const menuWanted = open || wantMenu;
   useEffect(() => {
     let live = true;
-    const kinds: EngineKind[] = canSwitch ? ["image", "video"] : [kind];
-    for (const k of kinds) {
-      const ek = ENGINE_KITS[k];
-      readList(ek)
-        .then((l) => live && setLists((prev) => ({ ...prev, [k]: l })))
-        .catch(() => live && setLists((prev) => ({ ...prev, [k]: prev[k] ?? [] })));
-      readSpecs(ek)
-        .then((s) => live && setSpecsByKind((prev) => ({ ...prev, [k]: s })))
-        .catch(() => live && setSpecsByKind((prev) => ({ ...prev, [k]: prev[k] ?? {} })));
-    }
+    readList(ENGINE_KITS[kind])
+      .then((l) => live && setLists((prev) => ({ ...prev, [kind]: l })))
+      .catch(() => live && setLists((prev) => ({ ...prev, [kind]: prev[kind] ?? [] })));
     return () => {
       live = false;
     };
-  }, [kind, canSwitch]);
+  }, [kind]);
+  useEffect(() => {
+    if (!menuWanted) return;
+    let live = true;
+    const ek = ENGINE_KITS[menuKind];
+    if (menuKind !== kind)
+      readList(ek)
+        .then((l) => live && setLists((prev) => ({ ...prev, [menuKind]: l })))
+        .catch(() => live && setLists((prev) => ({ ...prev, [menuKind]: prev[menuKind] ?? [] })));
+    readSpecs(ek)
+      .then((sp) => live && setSpecsByKind((prev) => ({ ...prev, [menuKind]: sp })))
+      .catch(() => live && setSpecsByKind((prev) => ({ ...prev, [menuKind]: prev[menuKind] ?? {} })));
+    return () => {
+      live = false;
+    };
+  }, [menuWanted, menuKind, kind]);
   useEffect(() => () => {
     if (hover.current) window.clearTimeout(hover.current);
   }, []);
@@ -523,6 +535,8 @@ export default function EnginePicker({ kind, value, onPick, allowSwitch = false,
         aria-expanded={open}
         aria-label={`Engine: ${curName}. Change engine`}
         onClick={toggle}
+        onPointerEnter={() => setWantMenu(true)}
+        onFocus={() => setWantMenu(true)}
       >
         {custom ? <CustomMark size={30} /> : toolInUse ? <ExtraMark row={toolInUse} size={30} /> : <Mark family={cur?.family ?? null} size={30} icon={activeKit.icon} />}
         <span className="tx">

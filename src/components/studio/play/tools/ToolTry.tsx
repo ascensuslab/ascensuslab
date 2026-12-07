@@ -33,7 +33,7 @@ export type ToolTryProps = {
   id: string;
   tool: ToolKey;
   t: ToolsApi;
-  when: (done: boolean, failed: boolean) => string;
+  when: (done: boolean, failed: boolean) => ReactNode;
   inPictures: (url: string) => boolean;
   onMakeVideo: (url: string) => void;
   /** a run's state changed here (Cancel) */
@@ -355,5 +355,3 @@ export function ToolTile({ id, tool, t }: { id: string; tool: ToolKey; t: ToolsA
     <span className="rs-skel" />
   );
 }
-/** whether a tool try is still working (the page's clock ticks while one is) */
-export const toolWorking = (t: ToolsApi, id: string, tool: ToolKey): boolean => !isBrowserTool(tool) && t.viewOf(id)?.status !== "done" && t.viewOf(id)?.status !== "failed";

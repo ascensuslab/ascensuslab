@@ -21,7 +21,7 @@
 
 import { NEON_VIDEO_OFF } from "@/lib/reels/definition";
 import { TileMarks } from "../session/TileMarks";
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DownloadButton, Icon, Seg } from "@/components/blueprints/bits";
 import { SaveButton } from "../session/SaveTries";
 import { SWAP_PRICES, usd, writeAgainAskedDefinition, writeAgainDefinition, type SwapStepKey } from "@/lib/studio/characterSwap";
@@ -45,7 +45,7 @@ export type SwapVideoTryProps = {
   no: number;
   view: RunView | undefined;
   characterName: string | null;
-  when: string;
+  when: ReactNode;
   onCancel: () => void;
   /** the black button: the run continued, or a new try with what it reuses */
   onNext: (next: VideoNext) => Promise<void>;
