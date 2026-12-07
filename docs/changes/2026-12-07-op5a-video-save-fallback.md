@@ -26,8 +26,10 @@ under the key) and the call throws into the settle's catch, so the row stays in 
 `GIVE_UP_MS` (2 h) — the platform never kills the function mid-copy with the catch unrun. The buffered try takes at most
 half the budget and never over 45 s. Each settle passes what its function leaves (`WanSettleOpts.mirrorBudgetMs`): the
 Atlas webhook (maxDuration 120) until 105 s after its start; `/api/reconcile` (60) until 48 s; the cron sweep (60) until
-5 s before its end (`reconcileUserGenerations(…, { endsAt })`, at least 5 s a row); anything else (the workflow tick) the
-smallest default, 25 s. One log line when a video is streamed for lack of / a large Content-Length (if Atlas sends no
+5 s before its end (`reconcileUserGenerations(…, { endsAt })`, at least 5 s a row); the worker's poll
+(`tick.ts serviceRun`, no platform limit) its own time, `pollMirrorBudget` = at least 25 s and at most 105 s; anything
+else the smallest default, 25 s. The buffered put listens to the same clock (`putBytesToR2(…, signal)`), and the remux
+(its own 15 s limit) runs only when that limit and a put still fit in what is left — else the provider's bytes are stored. One log line when a video is streamed for lack of / a large Content-Length (if Atlas sends no
 length, every video would skip the faststart copy: the first real runs tell, then a capped read could replace the rule).
 Nothing reaches the key before an upload completes; the next webhook retry / reconcile copies it again.
 
@@ -38,7 +40,7 @@ no Content-Length (provider bytes, completed) · body stalls (fallback, complete
 buffered put throws (fallback, completed) · provider 404 / 500 (in flight, nothing stored, no write) · model run with
 a stalled body (completed, `params.run.outputs`) · the provider stalls on every request (B: in flight within the 0.9 s
 budget, nothing stored; a row past 2 h fails with the words; a stalled no-length stream cut too). **On main 3a6870c: 14 of 25 fail** (no-length stored remuxed, stall
-→ in flight after 45 s, put failure → in flight, model run stall → in flight); on the branch 25/25 (with B).
+→ in flight after 45 s, put failure → in flight, model run stall → in flight); on the branch 28/28 (with B and W: a slow download the smallest default cuts is saved with the poll's budget).
 What could NOT be proven without a paid call: a real Atlas CDN's behaviour (whether it sends Content-Length, its
 speed) — the code no longer depends on either.
 
@@ -48,7 +50,7 @@ normalising ports and random ids (the "same bytes" failures that are red on main
 decision's alarm, not repinned).
 
 **Files.** `src/lib/faststart.ts`, `src/lib/r2.ts`, `src/lib/wanSettle.ts`, `src/lib/generations.ts`,
-`src/app/api/webhooks/atlas/route.ts`, `src/app/api/reconcile/route.ts`, `src/app/api/cron/reconcile/route.ts`, `scripts/video-mirror-golden.mts`,
+`src/app/api/webhooks/atlas/route.ts`, `src/lib/workflows/tick.ts`, `src/app/api/reconcile/route.ts`, `src/app/api/cron/reconcile/route.ts`, `scripts/video-mirror-golden.mts`,
 `package.json`.
 
 **Migration?** None.
