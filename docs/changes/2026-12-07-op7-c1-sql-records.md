@@ -325,3 +325,39 @@ update public.wardrobe_items set uploaded_by = null where id in (
 'd1164850-1431-432a-b667-cd6d00c90788'
 );
 ```
+
+## Part 2, applied on his word
+
+Bartolic, 12-08 06:01 Bali (22:01Z): "yes added by me" — the October MCP agent on admin was his. Part 2 applied 22:01Z
+(backup 2026-12-07 01:22:45Z COMPLETED): 26 rows; no outfit of the team account is left without `uploaded_by`. Undo:
+
+```sql
+update public.wardrobe_items set uploaded_by = null where id in (
+'91fda14f-525a-4bf6-9488-26c52f7c4e48',
+'38fbf416-cbd2-4c26-bcdd-8800a9a3160a',
+'f56d5d53-b286-465f-bafc-6949db1d2c5c',
+'dc9aa988-accc-4fa2-bd38-f5a78b7e21f2',
+'865720bc-b418-4d34-a4f2-420974596908',
+'b4b6ae97-3fcc-4389-b3f4-38e1c6c41e84',
+'f22e7c6f-9345-42eb-9dee-677695c2525a',
+'e020a92d-910b-4027-a2a0-cecf69e0ae3e',
+'e06b02c4-afb5-48dc-8606-aa781a011a56',
+'f4996fc0-0923-489d-afc6-916e302003f1',
+'3cae1b30-6230-416d-9251-11a8553edac5',
+'a8b8cd1e-2169-4f3e-b43c-0338da7c30ac',
+'ab15d13c-7a16-4d12-8acc-88e957c39db8',
+'2fbe7648-78a3-41d8-8bcf-acdc1b05f784',
+'d782966d-5172-477b-ab5b-a4f4806c0df9',
+'c580e6d9-0d83-49c2-9780-a390a08af690',
+'a3462c12-6467-4d6a-bea0-ce1d6e5e5b67',
+'4d330309-e865-40cc-b750-e92197699d96',
+'97ea2a4e-60d5-4261-b532-8b113ceba85c',
+'45757e3c-064a-407a-8f55-c956fd86a3f0',
+'08080d8d-c076-4a90-b1c4-f3ffa6a9a05d',
+'89fa0391-69ce-4c14-9eba-560c9df65a80',
+'ad44ae04-4ebb-4c10-9b9a-d9b130960c8c',
+'7ab491fb-2ea8-467f-ae95-c77797d05540',
+'f1dcf765-797e-4e5b-a780-e818dadaa4b4',
+'8b6b613c-7306-4fc1-81c1-0acaaefd9140'
+);
+```
