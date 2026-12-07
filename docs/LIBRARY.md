@@ -107,28 +107,41 @@ never in the worker: `/active` files the finished ones after its answer (`after(
 anything older than 60 s. A claim (a lease of 3 min, a conditional update) makes it run once; a failed save is retried
 5 times (`save_error`). Detail: `docs/changes/2026-12-07-rd2-clean-batch.md`.
 
-**How a photo is handled (OC1, 2026-12-07, Adam).** Each photo is one run of the system workflow `outfit-clean` v1
-(`src/lib/recipes/outfitClean.ts`, in the Trigger worker; steps keyed, so a re-entered run never pays twice):
+**How a photo is handled (OC1, then OC2, 2026-12-07, Adam).** Each photo is one run of the system workflow
+`outfit-clean` v2 (`src/lib/recipes/outfitClean.ts`, in the Trigger worker; steps keyed, so a re-entered run never pays
+twice):
 1. **Read** — the reader (Qwen3.8 Flash) looks at the photo and picks the template: « Outfit · Front + back » when she is
    seen from behind, « Outfit · Front » otherwise (in doubt: Front + back). It also names the bottom; micro shorts, a micro
    skirt or a mini dress is a **micro bottom**. A reader that fails → Front + back, not micro.
-2. **First try** — Seedream 5.5 Edit with the chosen template's text.
-3. **Check** — the Qwen check (a body or mannequin left, a garment changed, shoes changed, an invented item, an
-   accessory kept) and, for a micro bottom only, a length check by GPT-6.1 Sol (did the bottom come out longer than in
-   the photo?).
-4. **One retry at most** — GPT Image 2.6 (Medium) when a micro bottom came out longer; Seedream again when the check found
-   an issue (or the first try made no picture). The retry is checked the same way.
-5. **Verdict** — the passing picture is saved to Clean (the save stamps the template and engine actually used). Both tries
-   failing → the run fails with the reason and the photo stays in Raw (« Failed · Retry », the reason on hover). A check
-   call that errors (not a "not ok") → the picture is kept, `checked: false` (« Not checked » on hover).
+2. **First try** — the engine follows the bottom: a micro bottom → **GPT Image 2.6 Sunburst Edit** (medium, 1024×1536,
+   moderation low, png); anything else, swimwear included → **Seedream 5.5 Edit** (1776×2368, png). Same template text
+   for both.
+3. **Check** — the Qwen check (a body or mannequin left, a garment changed, shoes changed, an invented item, an accessory
+   kept). No length check any more (OC2).
+4. **One retry at most, on the same engine** — when the check lists an issue or the first try made no picture. The retry
+   is checked the same way.
+5. **Verdict** — a passing try is saved to Clean (the retry if it passed, else the first; the save stamps the template
+   and engine actually used). When both tries made a picture and both failed the check, the one with **fewer issues**
+   (a tie → the first) is saved anyway with `review: true` and why — « To check » on the raw (Done) and on its Clean
+   outfit, the reason on hover. Only **no picture at all** fails the run: the photo stays in Raw (« Failed · Retry », the
+   reason on hover). A check call that errors (not a "not ok") → the picture is kept, `checked: false` (« Not checked »).
+   The run's outputs always carry exactly ONE picture url.
 
-The readers are constants in `src/lib/llm-models.ts` (`MODELS.outfitReader`, `MODELS.outfitLengthReader`). Benchmark
-(07/12, 23 outfits; the prompts and results are in `_pinterest-outfits/extraction-test/judge-prompts.md` on Adam's
-machine, the prompts copied verbatim into `src/lib/outfitClean/words.ts`): Qwen 23/23 on the template choice, 4/7 bad
-extractions caught with 5/22 false alarms; GPT-6.1 Sol 4/4 on length. The request's
+The reader is a constant in `src/lib/llm-models.ts` (`MODELS.outfitReader`). Benchmark (07/12, 23 outfits; the prompts
+and results are in `_pinterest-outfits/extraction-test/judge-prompts.md` on Adam's machine, the prompts copied verbatim
+into `src/lib/outfitClean/words.ts`): Qwen 23/23 on the template choice, 4/7 bad extractions caught with 5/22 false
+alarms. **Why OC2:** on a real run of 10 photos, the length judge (GPT-6.1 Sol) called "longer" 6 micro bottoms out of
+7 (and Seedream had lengthened micro bottoms 16 times out of 16 in the tests), so almost every micro went to GPT after a
+wasted Seedream try; and 4 photos were refused, 3 of them wrongly (a good first try refused by the check). The request's
 `model`, `settings` and `template_id` are accepted and ignored; the dry run adds `templates` (the pair) and `unit_max_usd`
-(« ≈ $u per photo, up to $max with a retry »); `/active` adds each item's `view`, `engine`, `attempt`, `checked`. The
-panel has no engine picker and no Quality row any more. Detail: `docs/changes/2026-12-07-oc1-outfit-auto.md`.
+(« ≈ $u per photo, up to $max with a retry »: ≈ = the reader + one try at the dearer engine + the check; up to = the
+reader + two tries at the dearer engine + two checks — the outline prices `first` on Seedream and `retry` on GPT Image so
+both are known; OC2b: each maker's estimate stand-ins are the body the recipe sends — the photo, the « Front + back »
+prompt, the size, GPT's quality medium — so the key's quote prices the input tokens too; without a quote, GPT's price-list
+row is the provider's reservation ceiling ($0.122528), not the bill ≈ $0.024–0.038; the member's cap (402) counts « up
+to » × photos); `/active` adds each item's `view`, `engine`, `attempt`, `checked`, and (OC2) `review` + `review_reason`.
+The panel's engine line: « Seedream 5.5 Edit · GPT Image 2.6 for micro shorts, micro skirts and mini dresses ». Detail:
+`docs/changes/2026-12-07-oc1-outfit-auto.md` (OC1 and OC2).
 
 ## All outfits (RD1k, 2026-12-06)
 Adam: one place with the outfits of ALL models. The tree's first row, **All outfits**, above Characters (the page only;

@@ -24,9 +24,7 @@ export const MODELS = {
    *  the general check of each extraction (src/lib/recipes/outfitClean.ts). Tested 07/12 on 23 raws: the template 23/23,
    *  the check as good as Gemini 3.8 Flash and GPT-6.1 Sol for a third of the price; slow (up to ≈ 2 min) */
   outfitReader: "qwen/qwen3.8-flash",
-  /** OC1: Clean outfits' length check — ONLY when the photo's bottom is micro (micro shorts / skirt, mini dress): the
-   *  one reader that judged the length 4/4 on 07/12 */
-  outfitLengthReader: "openai/gpt-6.1-sol",
+  // OC2 (2026-12-07): the length reader (GPT-6.1 Sol) is gone — on a real run it called "longer" 6 micro bottoms out of 7
 } as const;
 
 /** the picture reader's name, as the Studio's steps show it */

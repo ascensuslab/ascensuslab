@@ -134,10 +134,11 @@ export function useCleanBatches(lib: LibraryData) {
   }, [kick]);
 
   const states = useMemo(() => cleanStatesOf(active?.items ?? []), [active]);
-  // OC1: a saved outfit whose check could not answer — its Clean picture shows "Not checked" too (not only its raw)
+  // OC1: a saved outfit whose check could not answer — its Clean picture shows "Not checked" too (not only its raw);
+  // OC2: likewise a saved outfit kept for review ("To check")
   const unchecked = useMemo(() => {
     const m = new Map<string, CleanItem>();
-    for (const it of states.values()) if (it.state === "done" && it.checked === false) for (const c of it.clean_item_ids ?? []) m.set(c, it);
+    for (const it of states.values()) if (it.state === "done" && (it.checked === false || it.review === true)) for (const c of it.clean_item_ids ?? []) m.set(c, it);
     return m;
   }, [states]);
   const stateOf = useCallback(

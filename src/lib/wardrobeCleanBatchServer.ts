@@ -21,14 +21,15 @@
 //                                       OC1 (2026-12-07, Adam): the press now starts ONE run of the system workflow « Clean
 //                                       outfit » per photo (handlers.ts runSystemFor — runSystemRoute's path with the
 //                                       parent's / each item's own params; the same checks: keys 428 — OpenRouter too, the
-//                                       readers —, the member's cap 402 on an estimate that counts a retry at GPT Image's
-//                                       price, the worker 503). The pair (readOutfitPair: « Outfit · Front » + « Outfit ·
+//                                       readers —, the member's cap 402 — OC2b: each photo's worst case, the panel's « up to »
+//                                       (cleanCapOf: the reader + two tries at the dearer engine + two checks) —, the worker 503). The pair (readOutfitPair: « Outfit · Front » + « Outfit ·
 //                                       Front + back », else the one extraction template twice) and its four prompts are
 //                                       the batch's `inputs`; each item = { photo, characterId }; each child's own params =
 //                                       the Studio's stamp of a Seedream 5.5 Edit try of « Front + back » on that photo,
 //                                       its character, autoClean; the parent's cleanBatch keeps the pair (ids, names,
 //                                       texts) for the save. The request's model / settings / template_id are ignored; the
-//                                       dry run names the pair and prices ≈ and "up to" per photo (cleanPriceOf).
+//                                       dry run names the pair and prices ≈ and "up to" per photo (cleanPriceOf; OC2: a
+//                                       try at the dearer engine's price).
 //   saveCleanRun(admin, runId)          the auto-save of ONE finished child: saveDecisionOf → a CLAIM (a conditional
 //                                       update: still done, not saved, no live lease — only one saver wins; the targets
 //                                       fixed at the first claim) → Save to Library's own code (saveOutputsToLibrary: copy,
@@ -45,8 +46,9 @@
 //                                       the answer is sent (minAge 0: a watched batch saves within its poll).
 //   readCleanActive(admin, accountId)   GET /active's answer: the account's clean children of the last 7 days (ONE read on
 //                                       (user_id, created_at)) → cleanActiveOf. OC1: with { trace: true } (the route),
-//                                       one more read of the listed runs' steps (read · first · plan · verdict) →
-//                                       withCleanTrace (view, engine, attempt, checked; a failed verdict's words).
+//                                       one more read of the listed runs' steps (read · first · plan · verdict; OC2: with
+//                                       the model each sent) → withCleanTrace (view, engine, attempt, checked, OC2 review;
+//                                       a failed verdict's words).
 // Why not in the Trigger worker at the end of runRecipe: the save needs saved/store (next/server) and the pairs cache
 // lives in the Vercel instance; the worker imports none of this (docs/changes/2026-12-07-rd2-clean-batch.md).
 
@@ -76,6 +78,7 @@ import {
   cleanLabelOf,
   cleanPairRefsOf,
   cleanPairStampOf,
+  cleanCapOf,
   cleanPriceOf,
   cleanStampOf,
   cleanStampPatchOf,
@@ -193,7 +196,9 @@ export async function startCleanBatch(admin: SupabaseClient, user: CleanUser, ra
   };
   const deps = { ...(runDeps ?? {}), requireUser: async () => user };
   const extraParams = { source: "studio", cleanBatch: { v: 2, templates: cleanPairStampOf(pair), model: engine.id, destination: req.destination, count: picks.length } };
-  const answer = await runSystemFor(systemWorkflow(outfitCleanDefinition), engine.id, body, { extraParams, itemParams }, deps);
+  // OC2b: the member's cap counts each photo's worst case (the panel's « up to »), not one try of each engine
+  const capUsdOf = (estimate: unknown) => cleanCapOf(estimate, picks.length);
+  const answer = await runSystemFor(systemWorkflow(outfitCleanDefinition), engine.id, body, { extraParams, itemParams, capUsdOf }, deps);
   const out = (await answer.json().catch(() => ({}))) as Obj;
   if (!answer.ok) return { status: answer.status, body: out }; // 400 · 402 · 404 · 428 · 503 as the run route answers them
   if (req.dryRun) {
@@ -238,14 +243,14 @@ export async function readCleanSteps(admin: SupabaseClient, accountId: string, r
   for (const part of chunk([...new Set(runIds)], 100)) {
     const { data, error } = await admin
       .from("workflow_steps")
-      .select("run_id, key, status, outputs, error, map_index")
+      .select("run_id, key, status, outputs, error, map_index, model:inputs->>model")
       .eq("user_id", accountId)
       .in("run_id", part)
       .in("key", [...CLEAN_TRACE_KEYS])
       .is("map_index", null);
     if (error) throw new Error(`workflow_steps read: ${error.message}`);
     for (const r of (data ?? []) as Obj[]) {
-      out.push({ run_id: String(r.run_id), key: String(r.key), status: String(r.status), outputs: r.outputs, error: typeof r.error === "string" ? r.error : null, map_index: null });
+      out.push({ run_id: String(r.run_id), key: String(r.key), status: String(r.status), outputs: r.outputs, error: typeof r.error === "string" ? r.error : null, map_index: null, model: typeof r.model === "string" ? r.model : null });
     }
   }
   return out;
