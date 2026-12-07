@@ -772,6 +772,7 @@ export async function savedFileReady(admin: SupabaseClient): Promise<boolean> {
 export function resetSavedPicturesProbe(): void {
   picturesProbe = null;
   fileProbe = null;
+  noShownFnAt = 0;
 }
 
 // ── SV2a: a picture's own file ──
@@ -973,8 +974,8 @@ function soon(work: () => Promise<unknown>): void {
 /** `team.by` = the person saving (saved_items.saved_by, saved_folders.created_by on every new row — team.ts actorOf;
 *  null = nothing stamped); `team.columns` = the team columns are there (the pointers' reads carry saved_by — the Saved
 *  page's "Saved by X" in team mode). Absent = neither (the MCP, the goldens). See docs/TEAM.md. */
-/** OP7: saved_shown_targets is not there (supabase/2026-12-07-op7-saved-shown-targets.sql not applied): asked again after a
- *  while, the old reads meanwhile */
+/** OP7: saved_shown_targets is not there (supabase/2026-12-07-op7-saved-shown-targets.sql not applied) or failed: asked again
+ *  after a while, the old reads meanwhile */
 let noShownFnAt = 0;
 const SHOWN_RECHECK_MS = 5 * 60_000;
 /** a function PostgREST does not know (its schema cache: PGRST202) or Postgres does not have (42883) */
@@ -1161,11 +1162,13 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
       if (folderIds && !folderIds.length) return [];
       if (Date.now() - noShownFnAt < SHOWN_RECHECK_MS) return null;
       const { data, error } = await admin.rpc("saved_shown_targets", { p_user: userId, p_folders: folderIds ? [...folderIds] : null });
-      if (error && isMissingFunction(error)) {
+      // ANY failure of the function (missing, a grant lost, a column it reads renamed) → the old reads, asked again after a
+      // while: the page never breaks on the shortcut while the plain reads still work (logged once per pause)
+      if (error) {
+        if (!isMissingFunction(error)) console.warn(`[saved] saved_shown_targets failed (${error.code ?? "?"}): ${error.message} — the plain reads for ${SHOWN_RECHECK_MS / 60_000} min`);
         noShownFnAt = Date.now();
         return null;
       }
-      check(error, "shown read");
       return shownTargetsOf(data);
     },
     async ownRows(userId, ids, lean = false) {

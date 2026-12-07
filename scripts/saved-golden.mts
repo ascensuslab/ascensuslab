@@ -2212,6 +2212,25 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const mv = await S.moveItems(mem, U, other.id, sub.id, [R(9)]);
   check("(y) CT-8 moveItems answers the count that really moved", [mv.moved, mv.already], [1, 0]);
   const src = (await import("node:fs")).readFileSync("src/lib/saved/store.ts", "utf8");
+  // the function failing for any reason (a lost grant here) → the plain reads, no 500; asked again only after the pause
+  {
+    const calls: string[] = [];
+    const q: Record<string, unknown> = {};
+    for (const k of ["select", "eq", "in", "order", "range", "is", "gt", "limit"]) q[k] = () => q;
+    (q as { then: unknown }).then = (res: (v: unknown) => void) => res({ data: [], error: null });
+    const admin = {
+      from: (t: string) => (calls.push(t), q),
+      rpc: () => (calls.push("rpc"), Promise.resolve({ data: null, error: { code: "42501", message: "permission denied for function saved_shown_targets" } })),
+    } as unknown as import("@supabase/supabase-js").SupabaseClient;
+    S.resetSavedPicturesProbe();
+    const warn = console.warn;
+    console.warn = () => {};
+    const t1 = await S.tree(S.dbSaved(admin), U).then((t) => t.folders.length, (e) => `threw ${(e as Error).message}`);
+    const t2 = await S.tree(S.dbSaved(admin), U).then((t) => t.folders.length, (e) => `threw ${(e as Error).message}`);
+    console.warn = warn;
+    check("(y) OP7 the function failing (not only missing) → the plain reads (no error), and not asked again during the pause", [t1, t2, calls.filter((c) => c === "rpc").length, calls.includes("saved_items")], [0, 0, 1, true]);
+    S.resetSavedPicturesProbe();
+  }
   const route = (await import("node:fs")).readFileSync("src/app/api/saved/folders/route.ts", "utf8");
   const hook = (await import("node:fs")).readFileSync("src/components/saved/useSaved.ts", "utf8");
   check("(y) OP7 the picker's \"Already here\" asks for the holding alone (only=holding — no second tree), the route answers it before the tree", [
