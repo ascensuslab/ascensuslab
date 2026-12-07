@@ -27,6 +27,7 @@ import {
   CONTENT_SORTS,
   CONTENT_SORT_WORD,
   NETWORK_ORDER,
+  SORT_TIP,
   STATUS_ORDER,
   TR_COPY,
   contentDefaultSort,
@@ -71,7 +72,8 @@ const kindOpts = (kind: ContentKind, total: number | null): SegOpt[] => [
   { key: "reels", label: TR_COPY.reels, count: kind === "reels" ? total : null },
   { key: "posts", label: TR_COPY.posts, count: kind === "posts" ? total : null },
 ];
-const sortTipOf = (k: ContentSort): string | undefined => (k === "trending" ? TR_COPY.sortTrendingTip : k === "trending_now" ? TR_COPY.sortTrendingNowTip : undefined);
+/** a Sort's tip (SORT_TIP); Newest and Oldest none (here they read the posting date — the route's, not the Hub's) */
+const sortTipOf = (k: ContentSort): string | undefined => (k === "oldest" || k === "newest" ? undefined : SORT_TIP[k]);
 
 /** All content's Sort: the kind's list (Reels: Trending now · Trending (all time) · Newest · Most views · Most likes ·
  *  Oldest — TH-AC2; Posts: Newest · Most likes · Oldest); on = anything but the kind's default */

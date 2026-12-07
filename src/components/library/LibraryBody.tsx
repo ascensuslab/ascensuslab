@@ -27,12 +27,17 @@ import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { tipAttrs } from "@/components/ui/HoverTips";
+import { ModelSearchField, NoModelMatch, escClearsField } from "./ModelList";
+import { byName, filterModels, showModelSearch } from "./modelListModel";
+import { menuPointOf } from "./pairViewModel";
 import { ALL_OUTFITS_FOLDER, isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
 import { invalidate } from "@/lib/clientCache";
 import { savedOnDate, saverName, saverRowOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { imageSize } from "@/lib/imageSize";
 import { parallel } from "@/lib/parallel";
+import type { MenuHost, MenuRequest } from "./PictureMenu";
+import { menuTargets } from "./pictureMenuModel";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
 import { HOLD_MS, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
@@ -357,6 +362,11 @@ export type LibraryBodyOptions = {
   start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean; menu?: BodyMenu; folderMenu?: string; newFolder?: string };
   /** a character's empty folder's line (the Character page's section says its own); absent = LIB_COPY.nothingLinked */
   emptyLinked?: string;
+  /** RD2b (the Library page): a tile's Clean outfits badge ("Cleaning…" · "Failed · Retry") — absent = none */
+  badgeOf?: (it: WardrobeItem) => ReactNode;
+  /** RD5a (the Library page): a tile's right-click → the page's picture menu (Finder's rule on this grid's selection) —
+   *  absent (or false: no menu in this folder) = the browser's own menu */
+  onPictureMenu?: (r: MenuRequest) => boolean;
 };
 
 export function useLibraryBody(o: LibraryBodyOptions) {
@@ -374,6 +384,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   // tree does not have (once read) is Pictures.
   const [chosen, setChosen] = useState<LibView | undefined>(undefined);
   const [qState, setQState] = useState("");
+  /** RD4: the tree's « Search models » (past 8 models): her rows shown only for the names that match */
+  const [treeQ, setTreeQ] = useState("");
   const asked: LibView = nav ? { folder: nav.folder, kind: nav.kind ?? null } : (chosen ?? openViewOf(want));
   const view: LibView = asked.folder !== null && data && !known(asked.folder) ? { folder: null, kind: asked.kind } : asked;
   const folder = view.folder;
@@ -443,6 +455,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (escClearsField(e)) return; // RD4: « Search models » takes it first (it clears itself)
       if (document.querySelector(".rs-modal-ov")) return; // a confirm owns its Esc
       const s = state.current;
       // Select mode takes an Esc unless a layer above the page owns it (the pick window opened from her section, a lightbox)
@@ -657,6 +670,26 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     }
   };
   const dragTiles = page && !phone;
+  /** RD5a: what the picture menu may do to this grid's selection (Move to: her folders, the set bar's menu) */
+  const menuHost: MenuHost = {
+    dropSel: (ids) => setSel((s) => (ids.some((x) => s.has(x)) ? new Set([...s].filter((x) => !ids.includes(x))) : s)),
+    clearSel: () => setSel(new Set()),
+    openMove: (ids) => {
+      setSel(new Set(ids));
+      setMenu("move");
+    },
+  };
+  /** RD5a: a tile's right-click (the page, never a phone): Finder's rule (pictureMenuModel.menuTargets) */
+  const tileMenu =
+    o.onPictureMenu && !phone
+      ? (e: { clientX: number; clientY: number }, id: string): boolean => {
+          const t = menuTargets(id, selecting ? sel : new Set());
+          if (!o.onPictureMenu?.({ x: e.clientX, y: e.clientY, ids: t.ids, host: menuHost })) return false;
+          if (t.nextSel) setSel(new Set(t.nextSel));
+          setMenu(null);
+          return true;
+        }
+      : undefined;
   /** one of her folder rows as a drop target for dragged tiles (a hover state while one is over it) */
   const dropOn = (f: LibFolder): TreeRowDrop | undefined => {
     const c = f.character ? roster.find((x) => x.id === f.character) : undefined;
@@ -927,10 +960,12 @@ export function useLibraryBody(o: LibraryBodyOptions) {
           phone={phone}
           editing={editing}
           paint={paint}
+          badge={o.badgeOf?.(it)}
           onDrag={dragTiles && !editing ? (e) => dragTile(it.id, e) : undefined}
           onOpen={() => pick(it)}
           onEnter={() => enterSelect(it.id)}
           onToggle={() => toggle(it.id)}
+          onMenu={tileMenu && !editing ? (e) => tileMenu(e, it.id) : undefined}
         />
       );
     }
@@ -1189,25 +1224,32 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     ];
   };
 
-  /** the desktop tree (the characters' folders under "Characters", then Pictures); `extra` = the frame's own class */
+  /** the desktop tree (the characters' folders under "Characters", then Pictures); `extra` = the frame's own class.
+   *  RD4 (2026-12-07): with 30 models the list is long — All outfits (top) and Pictures (bottom) stay put outside its
+   *  scroll, and past 8 models « Search models » sits under "Characters" (her rows shown only for the names that match). */
+  const herRows = tree.characters.filter((f) => f.role === "her");
+  const treeSearch = showModelSearch(herRows.length);
+  const treeHits = treeSearch && treeQ.trim() ? new Set(filterModels(herRows.map((f) => ({ id: f.character ?? "", name: f.label })), treeQ).map((m) => m.id)) : null;
+  const treeChars = treeHits ? tree.characters.filter((f) => !!f.character && treeHits.has(f.character)) : tree.characters;
   const treeNav = (extra?: string) => (
     <nav className={cls("lib-tree", extra)} aria-label={LIB_COPY.folders}>
+      {/* RD1k: Library › All outfits — every model's outfits, above Characters (the page only) */}
+      {page && (
+        <button
+          type="button"
+          className={cls("lib-frow libp-allrow", isAllOutfitsFolder(folder) && "on")}
+          aria-current={isAllOutfitsFolder(folder) ? "true" : undefined}
+          data-folder={ALL_OUTFITS_FOLDER}
+          {...tipAttrs({ name: LIB_COPY.allOutfits, say: LIB_COPY.allOutfitsTip })}
+          onClick={() => openFolder(ALL_OUTFITS_FOLDER)}
+        >
+          {Ic.hanger()}
+          <span className="n">{LIB_COPY.allOutfits}</span>
+        </button>
+      )}
+      {(tree.characters.length > 0 || !rosterReady) && <span className="lib-tgrp">{LIB_COPY.characters}</span>}
+      {treeSearch && <ModelSearchField q={treeQ} onQ={setTreeQ} className="lib-tsearch" autoFocus={false} />}
       <div className="list" onScroll={page ? () => setFolderMenu(null) : undefined}>
-        {/* RD1k: Library › All outfits — every model's outfits, above Characters (the page only) */}
-        {page && (
-          <button
-            type="button"
-            className={cls("lib-frow libp-allrow", isAllOutfitsFolder(folder) && "on")}
-            aria-current={isAllOutfitsFolder(folder) ? "true" : undefined}
-            data-folder={ALL_OUTFITS_FOLDER}
-            {...tipAttrs({ name: LIB_COPY.allOutfits, say: LIB_COPY.allOutfitsTip })}
-            onClick={() => openFolder(ALL_OUTFITS_FOLDER)}
-          >
-            {Ic.hanger()}
-            <span className="n">{LIB_COPY.allOutfits}</span>
-          </button>
-        )}
-        {(tree.characters.length > 0 || !rosterReady) && <span className="lib-tgrp">{LIB_COPY.characters}</span>}
         {/* RD1n: the characters not read yet → skeleton rows, never "no Characters" */}
         {!rosterReady && !tree.characters.length
           ? [0, 1, 2].map((i) => (
@@ -1215,9 +1257,10 @@ export function useLibraryBody(o: LibraryBodyOptions) {
                 <span className="rs-skel" />
               </span>
             ))
-          : tree.characters.flatMap(charRow)}
-        <TreeRow f={tree.pictures} on={folder === null} onClick={() => openFolder(null)} />
+          : treeChars.flatMap(charRow)}
+        {treeHits && !treeChars.length && <NoModelMatch />}
       </div>
+      <TreeRow f={tree.pictures} on={folder === null} onClick={() => openFolder(null)} />
     </nav>
   );
 
@@ -1376,7 +1419,7 @@ const tileIdOf = (el: Element): string | null => el.closest(".lib-tile[data-id]"
  *  hold's 450 ms is a paint, so only a press held still first drags (Saved's rule). On the desktop a hold in the mode does
  *  nothing, so a held drag of the selection keeps it whole. One element in both modes: a paint that enters the mode keeps
  *  the pointer on the pressed tile. */
-function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing, paint, onDrag, onOpen, onEnter, onToggle }: {
+function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing, paint, badge, onDrag, onOpen, onEnter, onToggle, onMenu }: {
   id: string;
   slug: string;
   img: ReactNode;
@@ -1388,10 +1431,14 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
   editing: boolean;
   /** the grid's paint (null: a drag does nothing) */
   paint: Paint | null;
+  /** RD2b: the Clean outfits badge, bottom-left on the picture */
+  badge?: ReactNode;
   onDrag?: (e: DragEvent<HTMLElement>) => void;
   onOpen: () => void;
   onEnter: () => void;
   onToggle: () => void;
+  /** RD5a: the right-click menu (a mouse / keyboard context menu; a touch hold keeps selecting) */
+  onMenu?: (e: { clientX: number; clientY: number }) => boolean;
 }) {
   // the hold's action (holdAction: in the mode the toggle, outside it the way in) and the value a paint from here sets
   const act = editing ? null : selecting ? onToggle : onEnter;
@@ -1408,6 +1455,8 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
   const hold = useHold(held, { paint: startPaint });
   // when a mouse press began — a dragstart before the hold's 450 ms is a paint, not a drag onto a folder
   const pressAt = useRef<number | null>(null);
+  // RD5a: the last press's pointer — a touch hold's contextmenu stays the hold's (useHold), never the picture menu
+  const lastPointer = useRef<string>("mouse");
   const drags = !!onDrag && !phone;
   const keys = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (editing) return;
@@ -1456,12 +1505,21 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
         {...hold}
         onPointerDown={(e) => {
           pressAt.current = drags && e.pointerType === "mouse" ? performance.now() : null;
+          lastPointer.current = e.pointerType;
           hold.onPointerDown(e);
+        }}
+        onContextMenu={(e) => {
+          hold.onContextMenu(e);
+          if (!onMenu || lastPointer.current === "touch") return;
+          // RD5b: the keyboard's menu key (no pointer) → anchored to the focused tile
+          const at = menuPointOf(e, e.currentTarget.getBoundingClientRect());
+          if (onMenu({ clientX: at.x, clientY: at.y })) e.preventDefault();
         }}
       >
         <span className="pic">
           {img}
           {selecting ? <span className="box">{on && Ic.tick(phone ? 13 : 12)}</span> : !phone && <span className="box hov" aria-hidden="true" data-pickbox="" title={LIB_COPY.select} />}
+          {badge}
         </span>
         {caption}
       </div>
@@ -1556,11 +1614,26 @@ export function ChoiceMenu({
   className?: string;
   short?: boolean;
 }) {
+  // RD4: every character's folders (not `short`) past 8 models — « Search models » on top, the models whose folders hold
+  // the pictures first (the order taken when it opens), then by name; the rows scroll under the field
+  const models = short ? [] : [...new Map(choices.map((ch) => [ch.character, { id: ch.character, name: ch.name }])).values()];
+  const search = showModelSearch(models.length);
+  const [q, setQ] = useState("");
+  const [order] = useState<string[]>(() => {
+    if (!search) return [];
+    const on = new Set(choices.filter((ch) => rowOf(ch).on).map((ch) => ch.character));
+    return [...models].sort((a, b) => Number(on.has(b.id)) - Number(on.has(a.id)) || byName(a, b)).map((m) => m.id);
+  });
+  const hits = search && q.trim() ? new Set(filterModels(models, q).map((m) => m.id)) : null;
+  const pos = new Map(order.map((id, i) => [id, i]));
+  const list = (search ? [...choices].sort((a, b) => (pos.get(a.character) ?? 1e9) - (pos.get(b.character) ?? 1e9)) : choices).filter((ch) => !hits || hits.has(ch.character));
   return (
     <>
       <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={onClose} />
       <div className={cls("lib-menu hl-pop libp-amenu", className)} role="menu" aria-label={label}>
-        {choices.map((ch) => {
+        {search && <ModelSearchField q={q} onQ={setQ} />}
+        <div className="ml-rows">
+        {list.map((ch) => {
           const r = rowOf(ch);
           return (
             <button
@@ -1581,6 +1654,8 @@ export function ChoiceMenu({
             </button>
           );
         })}
+        {hits && !list.length && <NoModelMatch />}
+        </div>
       </div>
     </>
   );

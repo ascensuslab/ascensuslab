@@ -1170,7 +1170,8 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   // repinned 2026-12-05 (OFM tile preview): Trending joins the Sort, second
   // repinned 2026-12-05 (TU1): Underperforming joins the Sort, right after Trending
   // repinned 2026-12-05 (TB3): Underperforming and Best engagement removed
-  check("EN1 the words", [TM.SORT_ORDER.map((k) => TM.SORT_WORD[k]), TR_COPY.sort], [["Newest", "Trending", "Most views", "Most likes"], "Sort"]);
+  // repinned 2026-12-07 (TS1): the CRM's Trend Hub Sort — its words and order
+  check("EN1 the words", [TM.SORT_ORDER.map((k) => TM.SORT_WORD[k]), TR_COPY.sort], [["Trending now", "Trending (all time)", "Latest", "Recently added", "Most viewed", "Most liked"], "Sort"]);
   const html = renderToStaticMarkup(h(ReelTileView, { t: tileOf(full, elena, chars), id: full.item.id, media: null, square: false, phone: false, open: false, library: false }));
   const libHtml = renderToStaticMarkup(h(ReelTileView, { t: tileOf(full, elena, chars, { library: true }), id: full.item.id, media: null, square: false, phone: false, open: false, library: true }));
   check("EN1 the tile draws the line (glyphs, no emoji) — under the handle, and beside a library's date; nothing without numbers", [
@@ -1347,11 +1348,13 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     TM.sortParam("underperforming"), TM.sortParam("engagement"), TM.sortParam("views"), TM.sortParam(null),
     trSearch(rd("sort=underperforming&window=day").tr), sorted({ sort: rd("sort=underperforming").tr.sort }),
   ], ["trending", "day", "trending", "trending", "trending", "trending", "trending", "trending", "views", null, "character=all&window=day", ["u3", "u1", "u2", "u4"]]);
+  // repinned 2026-12-07 (TS1): the CRM's Trend Hub order; Trending's hint says « of all time » (Trending now beside it)
   check("TB3 the Sort's words and Trending's short hint", [TM.SORT_ORDER, TR_COPY.sortTrendingTip, "sortUnderperformingTip" in TR_COPY, "sortEngagement" in TR_COPY], [
-    ["newest", "trending", "views", "likes"], "Hottest reels first", false, false,
+    ["trending_now", "trending", "latest", "newest", "views", "likes"], "Hottest reels of all time", false, false,
   ]);
   const flt = readFileSync("src/components/trending/TrendingFilter.tsx", "utf8");
-  check("TB3 the dropdown: Trending's hint on its row and on the button", [/title=\{sortTipOf\(value\) \?\? TR_COPY\.sortTip\}/.test(flt), /title=\{sortTipOf\(k\)\}/.test(flt), /underperforming|engagement/i.test(flt)], [true, true, false]);
+  // repinned 2026-12-07 (TS1): every row's hint (SORT_TIP through tipOf)
+  check("TB3 the dropdown: Trending's hint on its row and on the button", [/title=\{tipOf\(value\) \?\? TR_COPY\.sortTip\}/.test(flt), /title=\{tipOf\(k\)\}/.test(flt), /underperforming|engagement/i.test(flt)], [true, true, false]);
   const at = (r: (typeof rows)[number], o: Record<string, unknown>) =>
     renderToStaticMarkup(h(ReelTileView, { t: tileOf(r, elena, chars), id: r.item.id, media: null, square: false, phone: false, open: false, library: false, ...o }));
   // repinned 2026-12-05 (TB2): the tier class and the tier's name first in the tooltip
@@ -1463,6 +1466,85 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   // TR2 (2026-12-06): Lightbox Download original on carousel slides parses #<slide> via keyParts
   const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
   check("TR2 Lightbox onDownload parses #<slide> via keyParts before calling download(k.id, k.slide)", /const onDownload = useCallback\(\s*\(it: LbItem\) => \{\s*const k = keyParts\(it\.key\);\s*return download\(k\.id, k\.slide\);/.test(pg), true);
+}
+
+// ── TS1 (2026-12-07 — Adam): the Trending tab's Sort = the CRM's Trend Hub (Trending now · Trending (all time) · Latest ·
+// Recently added · Most viewed · Most liked) ──
+{
+  const TM = await import("@/components/trending/trendingModel");
+  const NOW = Date.parse("2026-12-07T12:00:00Z");
+  const day = (d: number) => new Date(NOW - d * 86_400_000).toISOString();
+  const nul = { views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null };
+  const st = (o: Record<string, unknown>) => ({ ...nul, ...o }) as unknown as TrendingItem["stats"];
+  // old: posted a year ago, added yesterday, 200x · young: posted 3 days ago, added 10 days ago, 3x · bare: no stats, added 5 days ago
+  const [old, young, bare] = reelRowsOf(
+    [
+      item("s-old", { created_at: day(1), stats: st({ views: 1_000_000, likes: 10_000, posted_at: day(365), viral_multiplier: 200 }) }),
+      item("s-young", { created_at: day(10), stats: st({ views: 90_000, likes: 900, posted_at: day(3), viral_multiplier: 3 }) }),
+      item("s-bare", { created_at: day(5) }),
+    ],
+    chars,
+    profiles,
+    [],
+  );
+  const ids = (s: TrSortT) => [old, young, bare].sort(TM.sortRows(s, { now: NOW })).map((r) => r.item.id);
+  type TrSortT = Parameters<typeof TM.sortRows>[0];
+  check("TS1 the order: Trending now (score ÷ (1 + age/14)²) puts the 3-day 3x over the 1-year 200x; Trending (all time) the 200x; no score last", [ids("trending_now"), ids("trending")], [
+    ["s-young", "s-old", "s-bare"], ["s-old", "s-young", "s-bare"],
+  ]);
+  check("TS1 Latest = posted on the network (else added), newest first; Recently added = added to the Hub, newest first", [ids("latest"), ids("newest")], [
+    ["s-young", "s-bare", "s-old"], ["s-old", "s-bare", "s-young"],
+  ]);
+  check("TS1 Most viewed · Most liked: high to low, unknown last", [ids("views"), ids("likes")], [["s-old", "s-young", "s-bare"], ["s-old", "s-young", "s-bare"]]);
+  check("TS1 sortRows trending_now = trendingNowScore(trendingScore) (the CRM's: scale 14 days, power 2)", [
+    TM.trendingNowScore(3, NOW - 14 * 86_400_000, NOW), TM.trendingNowScore(3, NOW, NOW),
+  ], [0.75, 3]);
+  check("TS1 the URL: trending_now and latest read and written on the Trending tab; old values still read; Trending (the default) never written", [
+    rd("sort=trending_now").tr.sort, rd("sort=latest").tr.sort, rd("sort=trending").tr.sort, rd("sort=views").tr.sort, rd("sort=likes").tr.sort, rd("sort=engagement").tr.sort, rd("").tr.sort ?? TM.DEFAULT_SORT,
+    TM.sortParam("latest"), TM.sortParam("trending_now"), TM.sortParam("oldest"),
+    trSearch({ ...TR_DEFAULTS, sort: "trending_now" }), trSearch({ ...TR_DEFAULTS, sort: "latest" }), trSearch({ ...TR_DEFAULTS, sort: "trending" }),
+  ], ["trending_now", "latest", "trending", "views", "likes", "trending", "trending", "latest", "trending_now", null, "character=all&sort=trending_now", "character=all&sort=latest", "character=all"]);
+  check("TS1 a library: no Latest (read as its default); its words: Newest kept, Most viewed / Most liked", [
+    rd("profile=lena.moves&sort=latest").lib.sort ?? TM.DEFAULT_SORT, TM.LIB_SORT_ORDER.map((k) => TM.LIB_SORT_WORD[k]),
+  ], ["trending", ["Trending now", "Trending (all time)", "Newest", "Most viewed", "Most liked"]]);
+  check("TS1 every Sort has its one-line hint", TM.SORT_ORDER.map((k) => TM.SORT_TIP[k]), [
+    "Hottest reels right now", "Hottest reels of all time", "Newest posted on the network first", "Last added to the Trending Hub first", "Most views first", "Most likes first",
+  ]);
+  const chips = renderToStaticMarkup(h(TFilter.SortChips, { value: "trending", onPick: () => {} }));
+  const at = (w: string) => chips.indexOf(`>${w}<`);
+  const pos = TM.SORT_ORDER.map((k) => at(TM.SORT_WORD[k]));
+  check("TS1 the phone's chips follow SORT_ORDER (the CRM's order)", [pos.every((p) => p >= 0), pos.every((p, i) => i === 0 || p > pos[i - 1])], [true, true]);
+  const drop = renderToStaticMarkup(h(TFilter.SortDrop, { value: "trending", onPick: () => {} }));
+  check("TS1 the closed dropdown: « Trending (all time) », its hint on the button", [drop.includes("Trending (all time)"), drop.includes('title="Hottest reels of all time"')], [true, true]);
+}
+
+// ── OP1 (2026-12-07): the grid's ONE reading decision — All content never reads the whole feed by itself ──
+{
+  const TM = await import("@/components/trending/trendingModel");
+  const page = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+  const o = { canMore: true, hasMore: true, ready: true, failed: false, cap: 300, thin: false, fillTo: 800 };
+  const r = (x: Partial<typeof o> & { loaded: number }) => TM.feedReadOf({ ...o, ...x });
+  check("OP1 the first read goes on by itself up to the cap, then it is the scroll's (the end seen)", [r({ loaded: 48 }), r({ loaded: 248 }), r({ loaded: 348 })], [
+    { auto: true, atEnd: true, note: null }, { auto: true, atEnd: true, note: null }, { auto: false, atEnd: true, note: null },
+  ]);
+  check("OP1 a thin grid (filters showing less than a page) reads on to its budget and STOPS there — never the scroll, never the end seen", [
+    r({ loaded: 348, thin: true }), r({ loaded: 748, thin: true }), r({ loaded: 848, thin: true }), r({ loaded: 133_000, thin: true }),
+  ], [
+    { auto: true, atEnd: false, note: "reading" }, { auto: true, atEnd: false, note: "reading" }, { auto: false, atEnd: false, note: "stopped" }, { auto: false, atEnd: false, note: "stopped" },
+  ]);
+  check("OP1 Search further moves the budget on (a press = one more step), and the reading stops again", [r({ loaded: 848, thin: true, fillTo: 1348 }), r({ loaded: 1348, thin: true, fillTo: 1348 })], [
+    { auto: true, atEnd: false, note: "reading" }, { auto: false, atEnd: false, note: "stopped" },
+  ]);
+  check("OP1 a page on its way: nothing asked twice, the thin grid says it is reading; the list's end, a failed page or no list yet: nothing to say", [
+    r({ loaded: 448, thin: true, canMore: false }), r({ loaded: 448, thin: true, canMore: false, hasMore: false }), r({ loaded: 448, thin: true, canMore: false, failed: true }), r({ loaded: 0, thin: true, canMore: false, ready: false }),
+  ], [
+    { auto: false, atEnd: false, note: "reading" }, { auto: false, atEnd: false, note: null }, { auto: false, atEnd: false, note: null }, { auto: false, atEnd: false, note: null },
+  ]);
+  check("OP1 the page: one reading effect (feedReadOf), the scroll and the end seen follow it, the row's words", [
+    (page.match(/queueMicrotask\((?:loadMore|readOn)\)/g) ?? []).length, /const read = feedReadOf\(\{ canMore, hasMore: feed\.hasMore, ready: !!feed\.items, failed: !!feed\.error, loaded, cap, thin, fillTo \}\);/.test(page),
+    /const moreAtEnd = read\.atEnd && /.test(page), /\{embed && moreAtEnd && <MoreWhenSeen onMore=\{loadMore\} \/>\}/.test(page), /if \(moreAtEnd && el\.scrollTop/.test(page),
+    TM.TR_COPY.searching(848, 133214), TM.TR_COPY.searchedSoFar(848, 133214), TM.TR_COPY.searchFurther,
+  ], [1, true, true, true, true, "Looking through 133,214 · 848 so far…", "Looked through 848 of 133,214", "Search further"]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

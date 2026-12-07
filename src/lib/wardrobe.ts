@@ -437,6 +437,13 @@ export async function removeWardrobeItem(id: string): Promise<void> {
   offerUndo(await write<{ ok: true; trash?: string[] }>("DELETE", "/api/wardrobe", { id }));
 }
 
+/** RD5a: the right-click menu's Delete — the same DELETE as removeWardrobeItem, without the shell's Undo toast (the caller
+ *  shows its own, with Undo and Open Trash) → the Trash rows it wrote */
+export async function trashWardrobeItem(id: string): Promise<string[]> {
+  const out = await write<{ ok: true; trash?: string[] }>("DELETE", "/api/wardrobe", { id });
+  return (out.trash ?? []).filter((x): x is string => typeof x === "string" && !!x);
+}
+
 // ── the character links ──
 
 /** the migration the character folders need (the route's 503 names it). */
@@ -461,6 +468,13 @@ export async function linkWardrobeItems(itemIds: readonly string[], characterId:
   // an unlink went to the Trash: offer its Undo (RD1k: not when the unlink IS an Undo — `quiet`)
   if (!on && !opts.quiet) offerUndo(out);
   return out.items ?? [];
+}
+
+/** RD5a: the right-click menu's Remove from — the same unlink as linkWardrobeItems(…, false), without the shell's Undo toast
+ *  (the caller shows its own) → the pictures' links after the write and the Trash rows it wrote */
+export async function unlinkWardrobeItems(itemIds: readonly string[], characterId: string): Promise<{ items: WardrobeItemLinks[]; trash: string[] }> {
+  const out = await write<{ items?: WardrobeItemLinks[]; trash?: string[] }>("POST", "/api/wardrobe/links", { item_ids: [...itemIds], character_id: characterId, on: false }, false);
+  return { items: out.items ?? [], trash: (out.trash ?? []).filter((x): x is string => typeof x === "string" && !!x) };
 }
 
 /** RD1: Undo of a move to (or out of) her Raw's Done folder — each picture's link to her goes back to the path it had

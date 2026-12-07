@@ -23,6 +23,8 @@
 //   POST   /api/studio/swap                   CSW1 (2026-12-01, runSystemRoute): { inputs, id?, note?, characterId?, dryRun?,
 //                                             studio? } → the same order on a SYSTEM workflow (no row; its recipe by slug:
 //                                             Character swap), params { source: "studio", model: <the engine's id>, studio }
+//                                             OC1 (2026-12-07): runSystemFor = the same path for a body the server built
+//                                             (the Library's Clean outfits), + the parent's / each item's own params
 //   GET    /api/workflows/runs               ?status=running,queued &limit=20 → { runs, count } (a batch once)
 //                                             FQ1 (2026-10-25): ?open=1 and / or &ids=<run ids> → the Feed's queued cards in
 //                                             words { runs, defs, skip } (openRuns.ts; queuedRuns.ts OpenAnswer)
@@ -706,7 +708,13 @@ const RUN_SHAPE = "Send the run as { inputs?, items?, concurrency?, presetId?, c
 /** what a run row's params say about who started it (RunParamsMeta): the run route's "studio"; PV1 (2026-10-30) — an
  *  unsaved definition from the Playground: "playground" + the model it stands for and the provider that serves it (the
  *  Playground's LLM strip reads its runs by them; History and a run's details name the provider) */
-export type RunStartMeta = { source: string; model?: string; provider?: ProviderId; blueprint?: Record<string, unknown>; studio?: Record<string, unknown>; batch?: Record<string, unknown> };
+export type RunStartMeta = {
+  source: string; model?: string; provider?: ProviderId; blueprint?: Record<string, unknown>; studio?: Record<string, unknown>; batch?: Record<string, unknown>;
+  /** RD2a (server callers only — never read from a body): more of the run's params (the parent's, which every child
+   *  starts from), and per item its OWN params over them (a child's Studio stamp, its character, its autoClean) */
+  extraParams?: Record<string, unknown>;
+  itemParams?: (Record<string, unknown> | null)[];
+};
 /** BP9: a Blueprints try's step context, kept on the run (params.blueprint) — an object of at most this many characters;
  *  ST1: a Studio try's page (params.studio) likewise */
 const BLUEPRINT_MAX = 24_000;
@@ -750,64 +758,90 @@ function readStamp(v: unknown): { model?: string; provider?: ProviderId } | null
  *  "playground", model, provider } (the stamp; a provider not given = the one the steps bill, when they bill one). A
  *  preset is refused (it runs its own workflow). Named so no user slug can shadow it (RESERVED_SLUGS). */
 export function runDefinitionRoute(req: Request, given?: Given): Promise<Response> {
-  return session(given, async (d, user, admin) => {
-    const body = await readBody(req);
-    if (!body || !isObj(body.definition)) return refuse(400, DEF_SHAPE);
-    if (body.presetId !== undefined && body.presetId !== null) return refuse(400, "A preset runs its own workflow — send the definition's values as inputs. Nothing was run.");
-    const stamp = readStamp(body.stamp);
-    if (!stamp) return refuse(400, STAMP_SHAPE);
-    const raw = body.definition;
-    const steps = Array.isArray(raw.steps) ? raw.steps.filter(isObj).map((s) => ({ kind: String(s.kind ?? "") })) : [];
-    const billed = providersOf(steps);
-    const provider = stamp.provider ?? (billed.length === 1 ? billed[0] : undefined);
-    const found: Found = {
-      ref: "",
-      id: null,
-      slug: null,
-      name: typeof raw.name === "string" ? raw.name : "",
-      version: typeof raw.version === "number" ? raw.version : 1,
-      definition: raw as unknown as WorkflowDefinition,
-      row: null,
-    };
-    const bpCtx = body.blueprint;
-    if (bpCtx !== undefined && bpCtx !== null && (!isObj(bpCtx) || JSON.stringify(bpCtx).length > BLUEPRINT_MAX)) {
-      return refuse(400, `blueprint is the step's context: an object of at most ${BLUEPRINT_MAX} characters. Nothing was run.`);
-    }
-    const stCtx = body.studio;
-    if (stCtx !== undefined && stCtx !== null && (!isObj(stCtx) || JSON.stringify(stCtx).length > BLUEPRINT_MAX || isObj(bpCtx))) {
-      return refuse(400, `studio is the Studio page as it was set: an object of at most ${BLUEPRINT_MAX} characters, not with blueprint. Nothing was run.`);
-    }
-    // BP9: a Blueprints try says so (params.source "blueprint" + its step context): it opens again in Blueprints; ST1: a
-    // Studio try likewise (params.source "studio" + the page): it opens again in the Studio. The Playground's tries leave
-    // both out.
-    const meta: RunStartMeta = {
-      source: isObj(bpCtx) ? "blueprint" : isObj(stCtx) ? "studio" : "playground",
-      ...(stamp.model ? { model: stamp.model } : {}),
-      ...(provider ? { provider } : {}),
-      ...(isObj(bpCtx) ? { blueprint: bpCtx } : {}),
-      ...(isObj(stCtx) ? { studio: stCtx } : {}),
-    };
-    return startRun(d, user, admin, { body, ref: "", find: async () => found, meta });
-  });
+  return session(given, async (d, user, admin) => definitionRun(d, user, admin, await readBody(req)));
+}
+
+/** RD2a (2026-12-07): a run-definition body BUILT BY THE SERVER (the Library's "Clean outfits" — one Studio try per raw
+ *  photo, as items of one batch) through the very same order as runDefinitionRoute, with `extra` = the parent's extra
+ *  params and each item's own params (RunStartMeta.extraParams / itemParams — never taken from a request body). */
+export function runDefinitionFor(body: Obj, extra: Pick<RunStartMeta, "extraParams" | "itemParams">, given?: Given): Promise<Response> {
+  return session(given, async (d, user, admin) => definitionRun(d, user, admin, body, extra));
+}
+
+async function definitionRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseClient, body: Obj | null, extra?: Pick<RunStartMeta, "extraParams" | "itemParams">): Promise<Response> {
+  if (!body || !isObj(body.definition)) return refuse(400, DEF_SHAPE);
+  if (body.presetId !== undefined && body.presetId !== null) return refuse(400, "A preset runs its own workflow — send the definition's values as inputs. Nothing was run.");
+  const stamp = readStamp(body.stamp);
+  if (!stamp) return refuse(400, STAMP_SHAPE);
+  const raw = body.definition;
+  const steps = Array.isArray(raw.steps) ? raw.steps.filter(isObj).map((s) => ({ kind: String(s.kind ?? "") })) : [];
+  const billed = providersOf(steps);
+  const provider = stamp.provider ?? (billed.length === 1 ? billed[0] : undefined);
+  const found: Found = {
+    ref: "",
+    id: null,
+    slug: null,
+    name: typeof raw.name === "string" ? raw.name : "",
+    version: typeof raw.version === "number" ? raw.version : 1,
+    definition: raw as unknown as WorkflowDefinition,
+    row: null,
+  };
+  const bpCtx = body.blueprint;
+  if (bpCtx !== undefined && bpCtx !== null && (!isObj(bpCtx) || JSON.stringify(bpCtx).length > BLUEPRINT_MAX)) {
+    return refuse(400, `blueprint is the step's context: an object of at most ${BLUEPRINT_MAX} characters. Nothing was run.`);
+  }
+  const stCtx = body.studio;
+  if (stCtx !== undefined && stCtx !== null && (!isObj(stCtx) || JSON.stringify(stCtx).length > BLUEPRINT_MAX || isObj(bpCtx))) {
+    return refuse(400, `studio is the Studio page as it was set: an object of at most ${BLUEPRINT_MAX} characters, not with blueprint. Nothing was run.`);
+  }
+  // BP9: a Blueprints try says so (params.source "blueprint" + its step context): it opens again in Blueprints; ST1: a
+  // Studio try likewise (params.source "studio" + the page): it opens again in the Studio. The Playground's tries leave
+  // both out.
+  const meta: RunStartMeta = {
+    source: isObj(bpCtx) ? "blueprint" : isObj(stCtx) ? "studio" : "playground",
+    ...(stamp.model ? { model: stamp.model } : {}),
+    ...(provider ? { provider } : {}),
+    ...(isObj(bpCtx) ? { blueprint: bpCtx } : {}),
+    ...(isObj(stCtx) ? { studio: stCtx } : {}),
+    ...(extra?.extraParams ? { extraParams: extra.extraParams } : {}),
+    ...(extra?.itemParams ? { itemParams: extra.itemParams } : {}),
+  };
+  return startRun(d, user, admin, { body, ref: "", find: async () => found, meta });
 }
 
 /** POST a SYSTEM workflow (an outline written as code — src/lib/workflows/system.ts; CSW1: the Studio's Character swap)
  *  through THE ORDER: { inputs, id?, note?, characterId?, dryRun?, studio? } → as run-definition, the workflow { id: null,
  *  slug } (its recipe by slug), params { source: "studio", model: <the engine's id>, studio } with a Studio page, else
  *  "playground". The route that calls it names the workflow; nothing in the body can. */
-export function runSystemRoute(req: Request, workflow: { slug: string; name: string; version: number; definition: WorkflowDefinition }, engine: string, given?: Given): Promise<Response> {
+type SystemWorkflowRef = { slug: string; name: string; version: number; definition: WorkflowDefinition };
+export function runSystemRoute(req: Request, workflow: SystemWorkflowRef, engine: string, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => {
     const body = await readBody(req);
     if (!body) return refuse(400, `Send { inputs, id?, note?, characterId?, dryRun?, studio? } — the ${workflow.name} values.`);
-    if (body.definition !== undefined || body.presetId !== undefined) return refuse(400, `${workflow.name} runs its own workflow: send its values as inputs. Nothing was run.`);
-    const stCtx = body.studio;
-    if (stCtx !== undefined && stCtx !== null && (!isObj(stCtx) || JSON.stringify(stCtx).length > BLUEPRINT_MAX)) {
-      return refuse(400, `studio is the Studio page as it was set: an object of at most ${BLUEPRINT_MAX} characters. Nothing was run.`);
-    }
-    const found: Found = { ref: workflow.slug, id: null, slug: workflow.slug, name: workflow.name, version: workflow.version, definition: workflow.definition, row: null, system: true };
-    const meta: RunStartMeta = { source: isObj(stCtx) ? "studio" : "playground", model: engine, ...(isObj(stCtx) ? { studio: stCtx } : {}) };
-    return startRun(d, user, admin, { body, ref: workflow.slug, find: async () => found, meta });
+    return systemRun(d, user, admin, workflow, engine, body);
   });
+}
+
+/** OC1 (2026-12-07): a SYSTEM workflow's body BUILT BY THE SERVER (the Library's "Clean outfits" — one Clean outfit run per
+ *  raw photo, as items of one batch) through runSystemRoute's very path, with `extra` = the parent's extra params and
+ *  each item's own params, as runDefinitionFor takes them (never from a request body). */
+export function runSystemFor(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" | "itemParams">, given?: Given): Promise<Response> {
+  return session(given, async (d, user, admin) => systemRun(d, user, admin, workflow, engine, body, extra));
+}
+
+async function systemRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseClient, workflow: SystemWorkflowRef, engine: string, body: Obj, extra?: Pick<RunStartMeta, "extraParams" | "itemParams">): Promise<Response> {
+  if (body.definition !== undefined || body.presetId !== undefined) return refuse(400, `${workflow.name} runs its own workflow: send its values as inputs. Nothing was run.`);
+  const stCtx = body.studio;
+  if (stCtx !== undefined && stCtx !== null && (!isObj(stCtx) || JSON.stringify(stCtx).length > BLUEPRINT_MAX)) {
+    return refuse(400, `studio is the Studio page as it was set: an object of at most ${BLUEPRINT_MAX} characters. Nothing was run.`);
+  }
+  const found: Found = { ref: workflow.slug, id: null, slug: workflow.slug, name: workflow.name, version: workflow.version, definition: workflow.definition, row: null, system: true };
+  const meta: RunStartMeta = {
+    source: isObj(stCtx) ? "studio" : "playground", model: engine, ...(isObj(stCtx) ? { studio: stCtx } : {}),
+    ...(extra?.extraParams ? { extraParams: extra.extraParams } : {}),
+    ...(extra?.itemParams ? { itemParams: extra.itemParams } : {}),
+  };
+  return startRun(d, user, admin, { body, ref: workflow.slug, find: async () => found, meta });
 }
 
 /** THE ORDER after the route read its body (the header): the run route's and run-definition's one path — `find` = the
@@ -954,7 +988,9 @@ async function startRun(
       ...(meta.model ? { model: meta.model } : {}), ...(meta.provider ? { provider: meta.provider } : {}), ...(meta.blueprint ? { blueprint: meta.blueprint } : {}), ...(meta.studio ? { studio: meta.studio } : {}),
       ...(meta.batch ? { batch: meta.batch } : {}),
       ...(originals.length ? { originals } : {}),
+      ...(meta.extraParams ?? {}),
     },
+    ...(meta.itemParams?.length ? { itemParams: meta.itemParams } : {}),
     stopAfter,
     estimate: est,
   });

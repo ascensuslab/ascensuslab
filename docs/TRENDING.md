@@ -956,3 +956,14 @@ content (Reels). The Trending tab's Sort is unchanged (Newest · Trending · Mos
   All content). `?sort=trending_now` on the Trending tab reads as Trending. Hint « Hottest reels right now ».
 - Golden: `trending:library-viral-golden` (the score, the server order) and `trending:feed-golden` (the route, the order
   across profiles, the menus, the URL, the client = the server). `docs/changes/2026-12-06-th-ac2-trending-now.md`.
+
+## The Trending tab's Sort = the CRM's Trend Hub (TS1, 2026-12-07)
+Adam: same sorts, same words, same order as the agency CRM's Trend Hub. The Trending tab's Sort (SortDrop / SortChips,
+`SORT_ORDER`): **Trending now** (`sort=trending_now`) · **Trending (all time)** (`trending`, the default — never written) ·
+**Latest** (`sort=latest`: posted on the network, `stats.posted_at` else the day it was added, newest first) · **Recently
+added** (`sort=newest`: added to the Hub, `agency_created_at` / `created_at`, newest first — the old « Newest ») · **Most
+viewed** (`views`) · **Most liked** (`likes`). No « Best engagement » (TB3) and no « Oldest first ». Old URLs read as before
+(`engagement|underperforming` → Trending). Each row has a one-line hint (`SORT_TIP`). The list route (`shape.readQuery`)
+now takes `trending_now` and `latest`; the stored source orders the whole list (`order.ts orderIds`, `latest` added).
+A library keeps its menu (Newest, no Latest — `?sort=latest` there reads as its default); « Most viewed » / « Most liked »
+are its words too. `docs/changes/2026-12-07-trending-sort-crm-ts1.md`.

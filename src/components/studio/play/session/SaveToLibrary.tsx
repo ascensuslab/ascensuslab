@@ -19,6 +19,8 @@
 // RD1c (2026-12-06, Adam: the save felt far too slow): Save closes the popover at once and a "Saving to the Library…"
 // toast stands (sticky, keyed) while the call runs — the Studio is never blocked; the answer's toast (Open / Undo) or the
 // error's takes its place.
+// RD4 (2026-12-07, Adam: tomorrow 30+ models): past 8 characters « Search models » sits over the tree (her rows shown
+// only for the names that match; Esc clears it first, then closes the popover); the pre-picked one stays first.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -27,6 +29,8 @@ import { Icon } from "@/components/blueprints/bits";
 import { Glyph } from "@/components/saved/SavePicker";
 import { characterFolderOf, cleanRailFolders, libraryTree, librarySearch, rawOwnerOf, type LibCharacter } from "@/components/library/libraryModel";
 import { TreeRow } from "@/components/library/LibraryBody";
+import { ModelSearchField, NoModelMatch } from "@/components/library/ModelList";
+import { filterModels, showModelSearch } from "@/components/library/modelListModel";
 import "@/components/library/library.css";
 import { fetchLibrary, restoreLinkPaths, saveOutputsToLibrary, type WardrobeFolderRow, type WardrobeItem } from "@/lib/wardrobe";
 import { OUTFIT_SAVE_WORDS as W, outfitDestination } from "@/lib/studio/outfitExtraction";
@@ -53,6 +57,7 @@ export function SaveToLibraryButton({ urls, herId, characters, n, refs = [] }: {
   // the character on top of the tree, fixed when the Library is read (a click does not reorder it)
   const [first, setFirst] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState("");
   const set = n !== undefined;
   const off = !urls.length || saved.busy;
   const roster = useMemo<LibCharacter[]>(() => (characters ?? []).map((c) => ({ id: c.id, name: c.name })), [characters]);
@@ -87,7 +92,10 @@ export function SaveToLibraryButton({ urls, herId, characters, n, refs = [] }: {
       live = false;
     };
   }, [open, herId, rosterKey, refsKey]);
-  const rows = useMemo(() => (lib ? cleanRailFolders(libraryTree(lib.items, lib.folders, roster), first) : null), [lib, roster, first]);
+  const allRows = useMemo(() => (lib ? cleanRailFolders(libraryTree(lib.items, lib.folders, roster), first) : null), [lib, roster, first]);
+  const search = showModelSearch(roster.length);
+  const hits = search && q.trim() ? new Set(filterModels(roster, q).map((c) => c.id)) : null;
+  const rows = allRows && hits ? allRows.filter((f) => !!f.character && hits.has(f.character)) : allRows;
 
   const start = () => {
     if (off) return;
@@ -95,6 +103,7 @@ export function SaveToLibraryButton({ urls, herId, characters, n, refs = [] }: {
     setPick(null);
     setFirst(null);
     setLib(null);
+    setQ("");
     setOpen(true);
   };
   const save = async () => {
@@ -161,6 +170,8 @@ export function SaveToLibraryButton({ urls, herId, characters, n, refs = [] }: {
           <span className="w">{W.reading}</span>
         ) : (
           // the Library rail's rows (TreeRow, library.css), Clean only; her row picks her Clean
+          <>
+          {search && <ModelSearchField q={q} onQ={setQ} className="st-libsearch" />}
           <div className="st-libtree" role="listbox" aria-label={W.folder}>
             {rows.map((f) => {
               const c = roster.find((r) => r.id === f.character);
@@ -177,7 +188,9 @@ export function SaveToLibraryButton({ urls, herId, characters, n, refs = [] }: {
                 />
               );
             })}
+            {hits && !rows.length && <NoModelMatch />}
           </div>
+          </>
         )}
         <span className="b">
           <button type="button" className="go" disabled={!her || busy} title={W.saveTip} onClick={() => void save()}>

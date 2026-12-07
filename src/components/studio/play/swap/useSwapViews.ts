@@ -13,7 +13,7 @@ import type { ProviderId } from "@/lib/providers";
 import { withSession } from "@/lib/studio/session";
 
 const POLL_MS = 4_000;
-const MAX_MISSING_TRIES = 2;
+const MAX_MISSING_TRIES = 6;
 // SS1: a run paused before the swap rests too (no reading while it waits); refresh(id) reads it again once it goes on
 const ended = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled" || v?.status === "paused";
 

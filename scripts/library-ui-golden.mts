@@ -74,6 +74,8 @@
 //       the whole selection), the wiring (only past one picture; setDragImage(ghost, 48, 85); removed on the next frame) and library.css'
 //       .lib-drag-ghost (off-screen, never display:none). Nothing else repinned. The DOM builder (dragGhostOf) is the harness's.
 //        npm run library:ui-golden   (exit 0 = N/N OK)
+// RD5b: the `.css` imports of the components (lightbox.css via LibrarySelect → CompareLightbox) stubbed first
+import "./fixtures/css-stub.mts";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import LibraryMod from "@/components/library/Library";

@@ -13,8 +13,9 @@
 //   LibPhoneBar      the phone's bottom bar (PhoneSelBarFrame): Clear + the same verbs as 44 × 48 icon buttons (+ Add to… — the
 //                  phone has no drag) and the menus above it. The frame hides the tab bar (useHideTabBar).
 // Clear (= Done), Done and Esc leave the mode; so does the empty set. Nothing here spends anything.
+// RD2b (2026-12-07): `extra` — the page's « Clean outfits (N) » in her Raw (after the tools pill; the phone: after the verbs).
 
-import { useState, type MouseEvent } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import CompareLightbox from "@/components/lightbox/CompareLightbox";
 import { CMP_COPY, I_COMPARE, plainLbItem } from "@/components/lightbox/compareModel";
 import { PhoneSelBarFrame, PhoneSelSummaryFrame } from "@/components/trending/TrendingSelect";
@@ -110,7 +111,7 @@ function Verbs({ body, phone }: { body: LibraryBody; phone: boolean }) {
 }
 
 /** the desktop set bar (see the header) — `.tr-root` around it: trending.css's pill rules are scoped under it (display: contents) */
-export function LibSetBar({ body }: { body: LibraryBody }) {
+export function LibSetBar({ body, extra }: { body: LibraryBody; extra?: ReactNode }) {
   const { set } = body;
   const all = TR_COPY.selectAll(set.allN);
   return (
@@ -131,6 +132,7 @@ export function LibSetBar({ body }: { body: LibraryBody }) {
           <div className="tr-pill" role="group" aria-label={PANEL_COPY.tools} data-tools>
             <Verbs body={body} phone={false} />
           </div>
+          {extra}
           <button type="button" className="tr-quiet" title={PANEL_COPY.doneTip} onClick={body.endSelect} data-select-done>
             {TR_COPY.selectDone}
           </button>
@@ -147,11 +149,12 @@ export function LibPhoneSummary({ body }: { body: LibraryBody }) {
 }
 
 /** the phone's bottom bar in the mode: Clear + the verbs (+ Add to… on the Library page), the open menu above it */
-export function LibPhoneBar({ body }: { body: LibraryBody }) {
+export function LibPhoneBar({ body, extra }: { body: LibraryBody; extra?: ReactNode }) {
   return (
     <div className="tr-root">
       <PhoneSelBarFrame n={body.set.n} onClear={body.endSelect}>
         <Verbs body={body} phone />
+        {extra}
         {body.parts.moveMenu}
       </PhoneSelBarFrame>
     </div>

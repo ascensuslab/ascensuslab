@@ -54,11 +54,8 @@ const nextConfig: NextConfig = {
     "/api/studio/krea2": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/studio/prepare": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/studio/swap": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    // Workflows: trace into run/tick/runs routes (excludes lightweight /api/workflows/presets*).
-    "/api/workflows/[id]": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    "/api/workflows/run-definition": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    "/api/workflows/runs": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    "/api/workflows/tick": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    // Workflows: covers /api/workflows, /[id], /[id]/run, /run-definition, /runs, /runs/[id], /runs/[id]/continue, /tick
+    "/api/workflows": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/webhooks/runpod": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/swap/status": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     // H1 lockdown (2026-10-24, scaling P10): routes whose module graph reaches sharp (statically: wan/media.ts,

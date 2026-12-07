@@ -13,6 +13,7 @@ import { isOwnStorageUrl } from "@/lib/media";
 import { HUB_CLIENT_EMAIL_DOMAIN, isClientEmail } from "@/lib/trending/hubAuto";
 import { ctConfigured, type CtCaller } from "@/lib/ctExport/crm";
 import type { EnqueueNativeExportFn, PendingNativeStatusFn } from "@/lib/ctExport/nativeDispatch";
+import { syncReportOf, type CtFailureReport } from "@/lib/ctExport/report";
 import {
   nativeExportOfSettings,
   normalizeNativeExportSettings,
@@ -165,6 +166,9 @@ export async function exportOutputs(
     nativeExport?: NativeExportRequest | null;
     enqueueNativeExport?: EnqueueNativeExportFn;
     replace?: boolean;
+    /** NE3: the items that ended in a real failure (report.ts CT_REPORTED_ERRORS), called once at the end when there is
+     *  at least one (never on a dry check) — the route reports them to the CRM after its answer. Never awaited. */
+    onFailed?: (reports: CtFailureReport[]) => void;
   } = {},
 ): Promise<CtExportItemResult[]> {
   const ownUrl = opts.ownUrl ?? isOwnStorageUrl;
@@ -191,6 +195,9 @@ export async function exportOutputs(
     modelChoice: { model: string } | { names: string[] };
   };
   const readyForNative: ReadyNative[] = [];
+  // NE3: what a failure report says about an item besides its error (its kind once its file is known, her CT model once
+  // chosen)
+  const reportCtx = new Map<number, { kind?: "image" | "video"; model?: string }>();
 
   await parallel(items, 4, async (t, n) => {
     const labId = labIdOfTarget(t);
@@ -201,9 +208,11 @@ export async function exportOutputs(
       if (!pick.ok) return void (out[n] = { labId, ok: false, error: pick.error, characterIds: el.characterIds });
       const row = rowById.get(t.generation_id)!;
       const url = row.urls[t.media_index];
+      reportCtx.set(n, { kind: kindOfUrl(url) });
       if (!ownUrl(url)) return void (out[n] = { labId, ok: false, error: "bad_url" });
       const char = charById.get(pick.characterId)!;
       const choice = modelChoiceOf(char);
+      if (choice && "model" in choice) reportCtx.set(n, { kind: kindOfUrl(url), model: choice.model });
       if (!choice) {
         const list = await modelList();
         // CT7: the CT's list unreadable → the CT didn't answer (not "no model by her names" with nothing to pick); CT8: or
@@ -232,6 +241,7 @@ export async function exportOutputs(
             return void (out[n] = { labId, ok: false, error: "model_ambiguous", models: matched, characterId: pick.characterId });
           }
           resolvedChoice = { model: matched[0] };
+          reportCtx.set(n, { kind: kindOfUrl(url), model: matched[0] });
         }
         readyForNative.push({
           idx: n,
@@ -256,6 +266,7 @@ export async function exportOutputs(
       const r = importResultOf(labId, a.status, a.data);
       if (r.error === "model_not_found" || r.error === "model_ambiguous") r.characterId = pick.characterId;
       if (r.error === "ct_unreachable" || r.error === "ct_refused" || r.error === "relay_refused") down = r.error;
+      if (r.model) reportCtx.set(n, { kind: kindOfUrl(url), model: r.model });
       out[n] = r;
     } catch (e) {
       console.warn(`ct-export: ${labId} failed (${e instanceof Error ? e.name : "error"})`);
@@ -319,6 +330,19 @@ export async function exportOutputs(
       const model = "model" in item.modelChoice ? item.modelChoice.model : item.modelChoice.names[0];
       out[item.idx] = { labId: item.labId, ok: true, state: "queued", ...(model ? { model } : {}) };
     });
+  }
+
+  if (opts.onFailed && !opts.dry) {
+    const reports = out
+      .map((r, n) => (r ? syncReportOf(r, { ...reportCtx.get(n), by: opts.by }) : null))
+      .filter((r): r is CtFailureReport => !!r);
+    if (reports.length) {
+      try {
+        opts.onFailed(reports);
+      } catch {
+        // a report never changes the send's answer
+      }
+    }
   }
 
   return out;

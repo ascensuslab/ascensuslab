@@ -6,6 +6,8 @@
 // paints across the tiles. The set bar restores the selection (POST /api/trash/restore). Reads: GET /api/trash.
 // NV2 (2026-12-01): by default no media — each deleted thing is one row (its name, its reference = the id's first 8, the
 // day it was deleted), the same gestures; "Show media" in the title row brings the picture tiles back (per device).
+// TW1 (2026-12-07): in team mode each row and tile wears who added it and who deleted it (trash/model.ts trashTagsOf —
+// the Library's white tag, its tooltip in words; unknown → no tag).
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Ic } from "@/components/library/LibraryBody";
@@ -15,7 +17,9 @@ import { toast } from "@/components/ui/feedback";
 import { invalidate } from "@/lib/clientCache";
 import { CHARACTERS_KEY } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { TRASH_PAGE_COPY as C, deletedOn, entryCaption, entryFullId, entryRef, generationOfEntry, restoreDetail, trashSections, type TrashEntry, type TrashEntryKind } from "@/lib/trash/model";
+import { TRASH_PAGE_COPY as C, deletedOn, entryCaption, entryFullId, entryRef, generationOfEntry, restoreDetail, trashSections, trashTagsOf, type TrashEntry, type TrashEntryKind } from "@/lib/trash/model";
+import { peopleNames } from "@/lib/team";
+import TileTag from "@/components/ui/TileTag";
 import { paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useTeam } from "@/lib/useTeam";
@@ -71,7 +75,11 @@ async function readTrash(): Promise<{ entries: TrashEntry[]; ready: boolean }> {
 
 export default function TrashPage() {
   const phone = useIsPhone();
-  const owner = useTeam().role === "owner";
+  const team = useTeam();
+  const owner = team.role === "owner";
+  // TW1: who added / deleted each row — team mode only, the seed's live people (AB1's rule)
+  const people = useMemo(() => peopleNames(team.people), [team.people]);
+  const tagsOf = useCallback((e: TrashEntry) => trashTagsOf(e, team.mode, people), [team.mode, people]);
   const [load, setLoad] = useState<Load>("loading");
   const [sel, setSel] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
@@ -210,13 +218,13 @@ export default function TrashPage() {
         {media ? (
           <div className="lib-grid trash-grid">
             {s.entries.map((e) => (
-              <TrashTile key={e.id} e={e} on={sel.has(e.id)} phone={phone} paint={paint} onToggle={() => toggle(e.id)} />
+              <TrashTile key={e.id} e={e} on={sel.has(e.id)} phone={phone} paint={paint} tags={tagsOf(e)} onToggle={() => toggle(e.id)} />
             ))}
           </div>
         ) : (
           <div className="trash-list" role="list">
             {s.entries.map((e) => (
-              <TrashRow key={e.id} e={e} on={sel.has(e.id)} phone={phone} paint={paint} onToggle={() => toggle(e.id)} />
+              <TrashRow key={e.id} e={e} on={sel.has(e.id)} phone={phone} paint={paint} tags={tagsOf(e)} onToggle={() => toggle(e.id)} />
             ))}
           </div>
         )}
@@ -244,7 +252,25 @@ export default function TrashPage() {
 
 /** one deleted thing: its picture (or its kind's icon), its name, how long it stays. A click / a tap / a hold toggles it; a
  *  mouse press that moves paints (this tile first, then every tile entered takes the same value). */
-type ItemProps = { e: TrashEntry; on: boolean; phone: boolean; paint: Paint | null; onToggle: () => void };
+type ItemProps = { e: TrashEntry; on: boolean; phone: boolean; paint: Paint | null; tags: ReturnType<typeof trashTagsOf>; onToggle: () => void };
+
+/** TW1: the deleted tag's glyph (a bin — the Saved tag's bookmark's size) */
+const binGlyph = (
+  <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13" />
+  </svg>
+);
+
+/** TW1: who added it ("daniel · 6 Dec") then who deleted it (the bin + "daniel"), each its tooltip; none known → nothing */
+function WhoTags({ tags }: { tags: ItemProps["tags"] }) {
+  if (!tags.added && !tags.deleted) return null;
+  return (
+    <span className="trash-bys">
+      {tags.added && <TileTag tag={tags.added} className="by" />}
+      {tags.deleted && <TileTag tag={tags.deleted} className="by del" icon={binGlyph} />}
+    </span>
+  );
+}
 
 /** a row's or a tile's toggle gestures (a click / tap / hold toggles; a mouse press that moves paints) */
 function useToggleGestures({ e, on, paint, onToggle }: ItemProps) {
@@ -273,6 +299,7 @@ function TrashRow(props: ItemProps) {
       <div className={`trash-row trash-tile${on ? " on" : ""}`} title={entryFullId(e)} {...g}>
         <span className="box">{on && Ic.tick(phone ? 13 : 12)}</span>
         <span className="n">{caption}</span>
+        <WhoTags tags={props.tags} />
         <span className="ref tnum">{entryRef(e)}</span>
         <span className="d">{deletedOn(e.deleted_at)}</span>
       </div>
@@ -296,6 +323,7 @@ function TrashTile(props: ItemProps) {
             <span className="trash-icon">{e.kind === "character" ? Ic.person() : Ic.folder()}</span>
           )}
           <span className="box">{on && Ic.tick(phone ? 13 : 12)}</span>
+          <WhoTags tags={props.tags} />
         </span>
         <span className="cap">{caption}</span>
         <span className="cap faint trash-left">{left}</span>

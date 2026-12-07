@@ -21,6 +21,11 @@
 // Move back to Raw; a Clean photo: the pair in reverse on top (Outfit · Raw — the raw it was extracted from, when found),
 // "Use in Studio" (the photo in the bar, her picked, no template), then "See raw photo" (the side by side Lightbox) when found.
 // On her character page (`body.scope`): her Clean folders only. See docs/LIBRARY.md.
+// RD5b (2026-12-07, Adam): the picture on top is a button — « View larger » opens THE site Lightbox (the page's `pairs.view`)
+// — and the old two-tile pair gave way to ONE pair block under it, the same in All outfits and a model's folder (PairBlock:
+// « Raw photo » under a Clean outfit, « Clean outfit » under a Raw / Done photo; ≤ 3 thumbnails then « +n »; a thumbnail →
+// the side by side Lightbox, its ↗ → that picture in this panel; a placeholder of the same size while the read runs; no
+// pair → no block). « See extracted outfit » / « See raw photo » stay (the main actions). pairViewModel.ts holds the rules.
 // DetailPanel is the desktop panel's frame (its 46 px head: the name · ×); the phone frames it in the shell's tall Sheet.
 
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -32,10 +37,15 @@ import { fetchWardrobeUses, librarySlug, type ExtractedOutfit, type WardrobeItem
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { ChoiceMenu, Ic, KindMenu, cls, type LibraryBody, type LibraryData } from "./LibraryBody";
 import { HANDOFF_WORDS } from "@/lib/studio/libraryHandoff";
-import { LIB_COPY, addToRow, doneActionOf, isCleanPhoto, isLinked, kindWord, labelRowsOf, libraryOpenHref, linkPathWords, offersExtracted, openCharacterOf, characterFolderOf, tagsLine, untitledFileOf, usedInHref, usedInLine, whereCrumbsOf, type LibCharacter } from "./libraryModel";
+import { LIB_COPY, addToRow, doneActionOf, isCleanPhoto, isLinked, kindWord, labelRowsOf, offersExtracted, openCharacterOf, characterFolderOf, tagsLine, untitledFileOf, usedInHref, usedInLine, whereCrumbsOf, type LibCharacter } from "./libraryModel";
 import { tipAttrs } from "@/components/ui/HoverTips";
-import { ModelPhoto } from "./AllOutfits";
+import { ModelPhoto, ModelSearchField, NoModelMatch } from "./ModelList";
+import { LOCATION_ROWS, MODEL_LIST_WORDS, filterModels, locationRows, showModelSearch, sortModels } from "./modelListModel";
 import type { OutfitStatus } from "@/lib/wardrobeAllOutfits";
+import { CleanGlyph, CleanSpin } from "./cleanBatch";
+import { PICTURE_MENU_WORDS } from "./pictureMenuModel";
+import { CLEAN_WORDS, isCleaning, type CleanItem } from "./cleanBatchModel";
+import { PAIR_SHOWN, PAIR_WORDS, pairBlockOf, pairTitleOf, type PairPic, type PairSide } from "./pairViewModel";
 
 /** RD1q: the detail opened from Library › All outfits — the picture's status there and the models that hold it */
 export type AllOutfitsContext = { status: OutfitStatus; holders: readonly LibCharacter[] };
@@ -53,6 +63,75 @@ const GO_OUT = (
     <path d="M4.5 2.5H9.5V7.5M9.5 2.5L3 9" />
   </svg>
 );
+/** RD5b: the detail's pair for a picture (LibraryPage.tsx pairViewOf): the side, the pictures (undefined = the read runs),
+ *  a thumbnail's click (side by side) and its ↗ (that picture in the panel, when the Library holds it) */
+export type PairView = {
+  side: PairSide;
+  pics: readonly PairPic[] | undefined;
+  compare: (p: PairPic) => void;
+  select: (p: PairPic) => void;
+  canSelect: (p: PairPic) => boolean;
+};
+
+/** RD5b: the pair block under the picture — see the header. No pair → nothing; the read running → one placeholder tile */
+function PairBlock({ pv }: { pv: PairView }) {
+  const b = pairBlockOf(pv.pics);
+  if (b.state === "none") return null;
+  const n = pv.pics?.length ?? 1;
+  return (
+    <section className="libp-sec libp-pairs" data-sec="pair" data-pair-side={pv.side} data-pair-state={b.state === "shown" ? n : "loading"}>
+      <h3>{pairTitleOf(pv.side, n)}</h3>
+      <div className="row">
+        {b.state === "loading" ? (
+          <div className="tile wait" aria-busy="true" data-pair-wait="" title={PAIR_WORDS.looking} />
+        ) : (
+          <>
+            {b.shown.map((p) => (
+              <div className="tile" key={p.id}>
+                <button
+                  type="button"
+                  className="hit"
+                  data-pair-pic={p.id}
+                  aria-label={PAIR_WORDS.thumbTip(p.name, p.where)}
+                  {...tipAttrs({ name: p.name, say: PAIR_WORDS.thumbTip(p.name, p.where) })}
+                  onClick={() => pv.compare(p)}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={thumbUrl(p.url, 200)} alt={p.name} decoding="async" draggable={false} onError={thumbFallback} />
+                </button>
+                {pv.canSelect(p) && (
+                  <button
+                    type="button"
+                    className="go"
+                    data-pair-select={p.id}
+                    aria-label={PAIR_WORDS.select}
+                    {...tipAttrs({ name: PAIR_WORDS.select, say: PAIR_WORDS.selectTip(p.name) })}
+                    onClick={() => pv.select(p)}
+                  >
+                    {GO_OUT}
+                  </button>
+                )}
+              </div>
+            ))}
+            {b.more > 0 && pv.pics && (
+              <button
+                type="button"
+                className="tile more"
+                data-pair-more={b.more}
+                aria-label={PAIR_WORDS.moreTip(b.more)}
+                {...tipAttrs({ name: PAIR_WORDS.more(b.more), say: PAIR_WORDS.moreTip(b.more) })}
+                onClick={() => pv.compare(pv.pics![PAIR_SHOWN])}
+              >
+                {PAIR_WORDS.more(b.more)}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
 /** "11 Nov 2026" — the day a picture was added (the viewer's calendar); "" when the time is not one */
 function addedDateOf(iso: string | null | undefined): string {
   const t = iso ? Date.parse(iso) : NaN;
@@ -86,6 +165,25 @@ export type LibraryDetailOptions = {
     template: string | null | undefined;
     busy: string | null;
   };
+  /** RD2b (the Library page): Clean outfits — a Raw photo's state on the server ("Cleaning…", a failure and Retry) and,
+   *  idle, « Clean outfit » (the panel, this one photo; `her` null = each model's Clean). Absent = none. */
+  clean?: {
+    stateOf: (id: string) => CleanItem | null;
+    open: (it: WardrobeItem, her: LibCharacter | null) => void;
+    retry: (id: string) => void;
+  };
+  /** RD5a (the Library page): outside a model's folder, a × on each Location row (this picture out of that model — trashed
+   *  link, Undo) and « Move to Trash (all models) » without a confirm (Undo in its toast). Absent = as before. */
+  ops?: {
+    removeFromOne: (it: WardrobeItem, c: LibCharacter) => void;
+    trashOne: (it: WardrobeItem) => void;
+  };
+  /** RD5b (the Library page): `of` = a picture's pair block (null = none for it); `view` = View larger (the site Lightbox).
+   *  Absent = the picture as before, no block (her character page). */
+  pairs?: {
+    of: (it: WardrobeItem) => PairView | null;
+    view: (it: WardrobeItem) => void;
+  };
 };
 
 /** RD1m: the layers over the Library page that own an Esc before the detail (the Lightbox, the Library window) */
@@ -105,11 +203,15 @@ export function layerAboveDetail(doc: Pick<Document, "querySelector" | "querySel
   return false;
 }
 
-export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, extracted, studio }: LibraryDetailOptions) {
+export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, extracted, studio, clean: cleanOps, ops, pairs }: LibraryDetailOptions) {
   // ── a picture's detail ──
   const [openId, setOpenId] = useState<string | null>(firstOpen ?? null);
   const [menu, setMenu] = useState<DetailMenu>(firstMenu ?? null);
   const [draft, setDraft] = useState<string | null>(null);
+  /** RD4: the picture whose Location lists every model ("Show all N"); another picture → the first four again */
+  const [locAll, setLocAll] = useState<string | null>(null);
+  /** RD4: « Search models » in the pick among the models holding the picture (past 8) */
+  const [whoQ, setWhoQ] = useState("");
   // the rename's draft, synchronously (a blur after Esc must not save it)
   const draftRef = useRef<string | null>(null);
   const detail = useRef({ openId, menu });
@@ -151,6 +253,12 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     setOpenId(it.id);
     setMenu(null);
     setRename(null);
+  };
+  /** RD5a: the right-click menu's Rename — the detail opens on it with its name field ready */
+  const rename = (it: WardrobeItem) => {
+    setOpenId(it.id);
+    setMenu(null);
+    setRename(librarySlug(it));
   };
   /** RD1d: open this picture's detail by its id (the page's `&open=`; it shows once the view holds it) */
   const openById = (id: string) => {
@@ -244,25 +352,22 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     // RD1i: a Done photo (her Raw › Done) — the status badge; with the Library page's read, the raw / outfit pair on top
     const isDone = !!charFolder && !!done && !done.done;
     const crumbs = whereCrumbsOf(it, body.folder, lib.roster);
-    const crumbWords = crumbs.map((c) => c.label);
     // RD1s: opened outside a model's folder (Library › All outfits, Pictures) — Location lists every model holding the
     // picture, one crumb path each ("Anna Lush › Clean", "Isa › Raw › Done"); none holds it → "Unassigned". In a model's
     // folder, her one path as before.
-    const locPaths: { label: string; folder: string | null }[][] = openCharacterOf(body.folder, lib.roster)
-      ? [crumbs]
+    // RD4 (2026-12-07): each path starts with her photo (photo first, then the name), the models by name; past 4, the
+    // first 4 and « Show all N » (modelListModel.locationRows)
+    const locAllPaths: { c: LibCharacter | null; path: { label: string; folder: string | null }[] }[] = openCharacterOf(body.folder, lib.roster)
+      ? [{ c: null, path: crumbs }]
       : (() => {
-          const held = lib.roster
-            .filter((c) => !!c.id && isLinked(it, c))
-            .map((c) => whereCrumbsOf(it, characterFolderOf(c.id), lib.roster))
-            .filter((p) => p[0]?.folder != null);
-          return held.length ? held : [[{ label: LIB_COPY.unassigned, folder: null }]];
+          const held = sortModels(lib.roster.filter((c) => !!c.id && isLinked(it, c)))
+            .map((c) => ({ c, path: whereCrumbsOf(it, characterFolderOf(c.id), lib.roster) }))
+            .filter((p) => p.path[0]?.folder != null);
+          return held.length ? held : [{ c: null, path: [{ label: LIB_COPY.unassigned, folder: null }] }];
         })();
-    const first = outfits?.[0] ?? null;
-    const more = outfits ? outfits.length - 1 : 0;
-    // the pair while the read runs (a placeholder tile, the same size) or once it found one; nothing found → the raw alone
-    const pairing = !!seeing && (outfits === undefined || !!first);
-    const outfitWho = first ? lib.roster.find((c) => c.id === first.character)?.name : undefined;
-    const outfitWhere = first ? [...(outfitWho ? [outfitWho] : []), ...linkPathWords(first.path)].join(" › ") : "";
+    const loc = locationRows(locAllPaths, locAll === it.id);
+    // RD5b: the pair block under the picture (the page's read; null = none for this picture)
+    const pv = pairs?.of(it) ?? null;
     const untitled = untitledFileOf(it);
     const added = addedDateOf(it.created_at);
     // team mode only, as TM1 (a name among the seed's people; an individual account has no line)
@@ -273,9 +378,6 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     const extractTip = HANDOFF_WORDS.extractTip(hand?.template ?? null, who);
     const clean = !!hand && !!charFolder && isCleanPhoto(it, charFolder);
     const rawFound = clean ? (raws?.[0] ?? null) : null;
-    const cleanPairing = clean && (raws === undefined || !!rawFound);
-    const rawWho = rawFound ? lib.roster.find((c) => c.id === rawFound.character)?.name : undefined;
-    const rawWhere = rawFound ? [...(rawWho ? [rawWho] : []), ...linkPathWords(rawFound.path)].join(" › ") : "";
     // RD1q: the Studio on its way for this picture → its Studio buttons wait ("Opening…")
     const going = studio?.busy === it.id;
     // RD1q: opened from All outfits (no folder of hers) — the same status actions, from its All outfits status; the
@@ -284,6 +386,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     const aoStatus = aoHand ? ao!.status : null;
     const holders = ao?.holders ?? [];
     const many = holders.length > 1;
+    const whoList = showModelSearch(holders.length) ? filterModels(sortModels(holders), whoQ) : sortModels(holders);
     const aoWho = many ? AO_DETAIL_WORDS.theModelYouPick : (holders[0]?.name ?? null);
     const aoExtractTip = HANDOFF_WORDS.extractTip(studio?.template, aoWho);
     const aoUseTip = HANDOFF_WORDS.inStudioTip(aoWho);
@@ -291,7 +394,10 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     const aoLooking = aoSeeing?.busy === it.id;
     const aoGo = (useIt: boolean) => {
       if (!aoHand) return;
-      if (many) setMenu((m) => (m === "who" ? null : "who"));
+      if (many) {
+        setWhoQ("");
+        setMenu((m) => (m === "who" ? null : "who"));
+      }
       else (useIt ? aoHand.use : aoHand.extract)(it, holders[0] ?? null);
     };
     const whoMenu = (useIt: boolean) =>
@@ -299,7 +405,10 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
         <>
           <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={() => setMenu(null)} />
           <div className="lib-menu hl-pop libp-amenu libp-dmenu" role="menu" aria-label={AO_DETAIL_WORDS.pickModel}>
-            {holders.map((c) => (
+            {/* RD4: by name, « Search models » past 8, the rows scroll under it */}
+            {showModelSearch(holders.length) && <ModelSearchField q={whoQ} onQ={setWhoQ} />}
+            <div className="ml-rows">
+            {whoList.map((c) => (
               <button
                 key={c.id}
                 type="button"
@@ -316,6 +425,8 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
                 <span className="n">{c.name}</span>
               </button>
             ))}
+            {!whoList.length && <NoModelMatch />}
+            </div>
           </div>
         </>
       ) : null;
@@ -341,132 +452,68 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
       </div>
     );
     const hasMain = !!(isDone && seeing) || !!done?.done || clean || !!aoStatus;
+    // RD2b: a Raw photo → Clean outfit on the server (the panel), or its state there (cleaning · failed + Retry)
+    const cleanState = cleanOps?.stateOf(it.id) ?? null;
+    const cleanAct = (her: LibCharacter | null) =>
+      !cleanOps ? null : isCleaning(cleanState?.state) ? (
+        <div className="libp-cbstate" role="status" data-clean-state={cleanState!.state}>
+          <CleanSpin />
+          {CLEAN_WORDS.stateCleaning}
+        </div>
+      ) : cleanState?.state === "failed" ? (
+        <>
+          <div className="libp-cbstate bad" role="alert" data-clean-state="failed">
+            {CLEAN_WORDS.stateFailed(cleanState.error)}
+          </div>
+          <button
+            type="button"
+            className="lib-act wide"
+            data-clean-retry={it.id}
+            title={CLEAN_WORDS.retryTip(cleanState.error)}
+            {...tipAttrs({ name: CLEAN_WORDS.retry, say: CLEAN_WORDS.retryTip(cleanState.error) })}
+            onClick={() => cleanOps.retry(it.id)}
+          >
+            <CleanGlyph size={14} />
+            {CLEAN_WORDS.retry}
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          className="lib-act wide libp-cbact"
+          data-clean-one={it.id}
+          title={CLEAN_WORDS.cleanOneTip}
+          {...tipAttrs({ name: CLEAN_WORDS.cleanOne, say: CLEAN_WORDS.cleanOneTip })}
+          onClick={() => cleanOps.open(it, her)}
+        >
+          <CleanGlyph size={14} />
+          {CLEAN_WORDS.cleanOne}
+        </button>
+      );
     const lift = (off: boolean) => ({ opacity: off ? 0.35 : 1 });
     return (
       <div className={cls("libp-dbody", phone && "ph")} data-detail={it.id}>
-        {pairing && seeing ? (
-          <>
-            <div className="libp-pair" data-pair={outfits === undefined ? "loading" : outfits.length}>
-              <div className="tile">
-                <button
-                  type="button"
-                  className="hit"
-                  disabled={looking}
-                  data-pair-raw=""
-                  title={LIB_COPY.pairRawTip}
-                  {...tipAttrs({ name: LIB_COPY.pairRaw, say: LIB_COPY.pairRawTip })}
-                  onClick={() => seeing.onSee(it)}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={thumbUrl(it.url, 400)} alt={slug} decoding="async" draggable={false} onError={thumbFallback} />
-                  <span className="lb">{LIB_COPY.pairRaw}</span>
-                </button>
-              </div>
-              {first ? (
-                <div className="tile">
-                  <button
-                    type="button"
-                    className="hit"
-                    disabled={looking}
-                    data-pair-outfit={first.id}
-                    title={more > 0 ? LIB_COPY.pairMoreTip(more) : LIB_COPY.pairOutfitTip}
-                    {...tipAttrs({ name: LIB_COPY.pairOutfit, say: more > 0 ? LIB_COPY.pairMoreTip(more) : LIB_COPY.pairOutfitTip })}
-                    onClick={() => seeing.onSee(it)}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={thumbUrl(first.url, 400)} alt={LIB_COPY.pairOutfit} decoding="async" draggable={false} onError={thumbFallback} />
-                    <span className="lb">{LIB_COPY.pairOutfit}</span>
-                    {more > 0 && (
-                      <span className="more" data-more={more}>
-                        {LIB_COPY.pairMore(more)}
-                      </span>
-                    )}
-                  </button>
-                  <Link
-                    className="go"
-                    href={libraryOpenHref(first.character, first.path, first.id)}
-                    scroll={false}
-                    data-open-in-library={first.id}
-                    title={LIB_COPY.openInLibraryTip}
-                    aria-label={LIB_COPY.openInLibrary}
-                    {...tipAttrs({ name: LIB_COPY.openInLibrary, say: LIB_COPY.openInLibraryTip })}
-                  >
-                    {GO_OUT}
-                  </Link>
-                </div>
-              ) : (
-                <div className="tile wait" aria-busy="true" data-pair-wait="">
-                  <span className="lb">{LIB_COPY.pairOutfit}</span>
-                </div>
-              )}
-            </div>
-            <div className="libp-under">
-              <span title={crumbWords.join(" › ")}>{crumbWords.join(" › ")}</span>
-              <span title={outfitWhere || undefined}>{first ? outfitWhere : LIB_COPY.pairLooking}</span>
-            </div>
-          </>
-        ) : cleanPairing && hand ? (
-          // RD1j: the RD1i pair in reverse — this outfit first, then the raw it was extracted from (a placeholder while read)
-          <>
-            <div className="libp-pair" data-pair={raws === undefined ? "loading" : raws.length} data-pair-clean="">
-              <div className="tile">
-                <button
-                  type="button"
-                  className="hit"
-                  disabled={!rawFound}
-                  data-pair-outfit={it.id}
-                  title={LIB_COPY.cleanOutfitTip}
-                  {...tipAttrs({ name: LIB_COPY.pairOutfit, say: LIB_COPY.cleanOutfitTip })}
-                  onClick={() => rawFound && hand.seeRaw(it, rawFound, hand.her)}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={thumbUrl(it.url, 400)} alt={slug} decoding="async" draggable={false} onError={thumbFallback} />
-                  <span className="lb">{LIB_COPY.pairOutfit}</span>
-                </button>
-              </div>
-              {rawFound ? (
-                <div className="tile">
-                  <button
-                    type="button"
-                    className="hit"
-                    data-pair-raw={rawFound.id}
-                    title={LIB_COPY.cleanRawTip}
-                    {...tipAttrs({ name: LIB_COPY.pairRaw, say: LIB_COPY.cleanRawTip })}
-                    onClick={() => hand.seeRaw(it, rawFound, hand.her)}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={thumbUrl(rawFound.url, 400)} alt={LIB_COPY.pairRaw} decoding="async" draggable={false} onError={thumbFallback} />
-                    <span className="lb">{LIB_COPY.pairRaw}</span>
-                  </button>
-                  <Link
-                    className="go"
-                    href={libraryOpenHref(rawFound.character, rawFound.path, rawFound.id)}
-                    scroll={false}
-                    data-open-in-library={rawFound.id}
-                    title={LIB_COPY.openRawInLibraryTip}
-                    aria-label={LIB_COPY.openInLibrary}
-                    {...tipAttrs({ name: LIB_COPY.openInLibrary, say: LIB_COPY.openRawInLibraryTip })}
-                  >
-                    {GO_OUT}
-                  </Link>
-                </div>
-              ) : (
-                <div className="tile wait" aria-busy="true" data-pair-wait="">
-                  <span className="lb">{LIB_COPY.pairRaw}</span>
-                </div>
-              )}
-            </div>
-            <div className="libp-under">
-              <span title={crumbWords.join(" › ")}>{crumbWords.join(" › ")}</span>
-              <span title={rawWhere || undefined}>{rawFound ? rawWhere : LIB_COPY.pairLookingRaw}</span>
-            </div>
-          </>
+        {pairs ? (
+          // RD5b: the picture → View larger (the site Lightbox); Enter / Space when focused (a button)
+          <button
+            type="button"
+            className="pic libp-view"
+            style={ar ? { aspectRatio: ar } : undefined}
+            data-view-larger={it.id}
+            aria-label={PAIR_WORDS.viewLarger}
+            {...tipAttrs({ name: PAIR_WORDS.viewLarger, say: PAIR_WORDS.viewLargerTip })}
+            onClick={() => pairs.view(it)}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={thumbUrl(it.url, 400)} alt={slug} decoding="async" draggable={false} onError={thumbFallback} />
+          </button>
         ) : (
           <div className="pic" style={ar ? { aspectRatio: ar } : undefined}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={thumbUrl(it.url, 400)} alt={slug} decoding="async" draggable={false} onError={thumbFallback} />
           </div>
         )}
+        {pv && <PairBlock key={it.id} pv={pv} />}
         {isDone && (
           <div className="libp-status" data-status="done">
             <span className="badge" title={LIB_COPY.doneBadgeTip} {...tipAttrs({ name: LIB_COPY.doneFolder, say: LIB_COPY.doneBadgeTip })}>
@@ -478,8 +525,9 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
         )}
         <section className="libp-sec" data-sec="location">
           <h3>{LIB_COPY.location}</h3>
-          {locPaths.map((path, pi) => (
+          {loc.rows.map(({ c: who, path }, pi) => (
           <div className="libp-crumbs" aria-label={LIB_COPY.where} key={pi} data-loc-path={pi}>
+            {who && <ModelPhoto c={who} size={18} />}
             {path.map((c, i) => {
               const cur = i === path.length - 1;
               const say = LIB_COPY.crumbTip(path.slice(0, i + 1).map((x) => x.label).join(" › "));
@@ -500,8 +548,35 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
                 </Fragment>
               );
             })}
+            {/* RD5a: outside her folder, a × takes the picture out of this model (the link to the Trash, Undo) */}
+            {who && ops && !charFolder && (
+              <button
+                type="button"
+                className="libp-locx"
+                disabled={busy}
+                aria-label={PICTURE_MENU_WORDS.locRemove(who.name)}
+                data-loc-remove={who.id}
+                {...tipAttrs({ name: PICTURE_MENU_WORDS.locRemove(who.name), say: PICTURE_MENU_WORDS.locRemoveTip(who.name) })}
+                onClick={() => ops.removeFromOne(it, who)}
+              >
+                ×
+              </button>
+            )}
           </div>
           ))}
+          {(loc.hidden > 0 || (locAll === it.id && locAllPaths.length > LOCATION_ROWS)) && (
+            <button
+              type="button"
+              className="libp-locall"
+              aria-expanded={loc.hidden === 0}
+              data-loc-all={locAllPaths.length}
+              title={loc.hidden ? MODEL_LIST_WORDS.showAllTip(locAllPaths.length) : MODEL_LIST_WORDS.showFewerTip}
+              {...tipAttrs(loc.hidden ? { name: MODEL_LIST_WORDS.showAll(locAllPaths.length), say: MODEL_LIST_WORDS.showAllTip(locAllPaths.length) } : { name: MODEL_LIST_WORDS.showFewer, say: MODEL_LIST_WORDS.showFewerTip })}
+              onClick={() => setLocAll(loc.hidden ? it.id : null)}
+            >
+              {loc.hidden ? MODEL_LIST_WORDS.showAll(locAllPaths.length) : MODEL_LIST_WORDS.showFewer}
+            </button>
+          )}
         </section>
         <section className="libp-sec" data-sec="details">
           <h3>{LIB_COPY.details}</h3>
@@ -603,6 +678,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
               {going ? HANDOFF_WORDS.opening : HANDOFF_WORDS.extract}
             </button>
           )}
+          {charFolder && done?.done && hand && cleanAct(charFolder)}
           {charFolder && done && (
             <div className={cls("row", !done.done && hand && "two")}>
               <button
@@ -654,6 +730,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
           {/* RD1q: opened from All outfits — the same status actions (Raw → Extract; Clean → Use in Studio; Done → See
               extracted outfit, Extract again), for the model holding it (several → a pick on the button; none → no one) */}
           {aoStatus === "raw" && aoStudioButton(false, HANDOFF_WORDS.extract, aoExtractTip, true)}
+          {aoStatus === "raw" && cleanAct(holders.length === 1 ? holders[0] : null)}
           {aoStatus === "clean" && aoStudioButton(true, HANDOFF_WORDS.useInStudio, aoUseTip, true)}
           {aoStatus === "done" && aoSeeing && (
             <button
@@ -791,7 +868,8 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
                 data-remove="all-models"
                 title={AO_DETAIL_WORDS.trashAllTip}
                 {...tipAttrs({ name: AO_DETAIL_WORDS.trashAll, say: AO_DETAIL_WORDS.trashAllTip })}
-                onClick={() => void removeOne(it)}
+                // RD5a: no confirm on the page (Undo in its toast, Media › Trash restores it)
+                onClick={() => (ops ? ops.trashOne(it) : void removeOne(it))}
               >
                 {AO_DETAIL_WORDS.trashAll}
               </button>
@@ -815,7 +893,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     );
   };
 
-  return { openId, close: closeDetail, open, openById, onEscape, render };
+  return { openId, close: closeDetail, open, openById, rename, onEscape, render };
 }
 
 export type LibraryDetail = ReturnType<typeof useLibraryDetail>;

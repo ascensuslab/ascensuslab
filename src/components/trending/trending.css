@@ -83,6 +83,12 @@
 /* square corners, hovered or not (Bartolic 2026-12-03: a playing video drew square corners over the rounded still) */
 .tr-tile{appearance:none;position:relative;display:block;width:100%;min-width:0;overflow:hidden;border:0;padding:0;border-radius:0;background:var(--m-tile);
   cursor:pointer;color:#fff;text-align:left;font:inherit}
+/* A tile off screen is not styled, laid out or painted (a library shows up to 1 000 of them, each ≈ 25 nodes sized by
+   container queries). On the TILE, never the cell: the tile's box comes from its width and aspect-ratio alone (its
+   children are all absolute), so nothing moves — the grid's height, the scrollbar and All content's kept scroll stay
+   exact. On the cell an unseen row falls back to a guessed height (measured 2026-12-07, 1 000 tiles: the page 24 000 px
+   short and the way back from a library 31 rows off). */
+.tr-cell .tr-tile{content-visibility:auto}
 .tr-tile.open,.tr-tile:focus-visible{outline:2px solid var(--m-ink);outline-offset:-2px}
 .tr-tile .tr-media,.tr-tile .tr-media img,.tr-tile .tr-media video,.tr-tile>img,.tr-tile .rs-vstill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tr-tile img.tr-media{display:block}

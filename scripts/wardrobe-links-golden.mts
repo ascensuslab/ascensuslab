@@ -311,7 +311,7 @@ section("B POST /api/wardrobe/links");
   check("B off: the removed links kept in the Trash (kind library_links, the rows as they were, her name, the first picture)", kept.map((r) => ({
     kind: r.kind, user: r.user_id, label: r.label, count: r.count, thumb: r.thumb,
     rows: ((r.payload as Obj).tables as Obj[]).map((g) => [g.t, (g.rows as Obj[]).map((x) => `${String(x.item_id).slice(-2)}>${x.character_id === ANNA ? "anna" : "?"}`)]),
-  })), [{ kind: "library_links", user: OWNER, label: "1 picture removed from Anna Lush", count: 1, thumb: (pg.tables.wardrobe_items as Obj[]).find((x) => x.id === I1)?.url ?? null, rows: [["wardrobe_character_items", ["01>anna"]]] }]);
+  })), [{ kind: "library_links", user: OWNER, label: "01 · removed from Anna Lush" /* RD5a REPIN: one picture → its name */, count: 1, thumb: (pg.tables.wardrobe_items as Obj[]).find((x) => x.id === I1)?.url ?? null, rows: [["wardrobe_character_items", ["01>anna"]]] }]);
   pg.log = [];
   const theirs = await post({ item_ids: [I1], character_id: THEIRS, on: true });
   const mixed = await post({ item_ids: [I1, IX], character_id: ANNA, on: true });

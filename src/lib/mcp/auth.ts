@@ -17,6 +17,7 @@ export const TOKEN_RE = /^rs_[A-Za-z0-9_-]{32}$/;
 export const API_TOKENS_MIGRATION = "API tokens are not set up yet — run supabase/phase-ak-api-tokens.sql first";
 export const TOKEN_NAME_MAX = 40;
 export const DEFAULT_TOKEN_NAME = "Agent";
+export { MACHINE_TOKEN_PREFIX, isMachineTokenName } from "@/lib/mcp/machineKey";
 /** live (unrevoked) tokens per account */
 export const MAX_LIVE_TOKENS = 10;
 export const CAP_MAX_USD = 1000;

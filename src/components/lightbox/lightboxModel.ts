@@ -96,6 +96,12 @@ export type LbItem = {
    *  the output loops, the original starts over with it (the new video is the reel's first seconds). Needs an original
    *  (compareSourceOf); absent = Side by side only on the viewer's c. */
   pair?: true;
+  /** RD5b (the Library's View larger): the Side by side button's words for this item ("Compare with raw photo"); absent =
+   *  "Side by side" */
+  compareLabel?: string;
+  /** RD5c (the Library's raw ↔ clean pairs): Side by side's two tags in the page's words, and which side starts on the
+   *  left (compareLayoutOf); absent = "Original" left, "Output" right */
+  compareSides?: LbCompareSides;
   /** LE4: made in Ascensus Lab — an output of a Lab run (a `generations` row: a workflow, the Playground, the Studio, an
    *  earlier edit; a Studio try's made step). Only these get Edit (Adam, 12-05: "uniquement le contenu que nous créons sur
    *  Ascensus Lab"). Absent = not offered: a Trending post or its copy, a reference, a picture sent, a frame, a drawing. */
@@ -242,6 +248,17 @@ export function compareSourceOf(item: Pick<LbItem, "video" | "sources">): LbSour
   return s && isOwnStorageUrl(s.url) ? s : null;
 }
 
+/** RD5c: an item's own Side by side words — the original's tag, the output's tag — and `outputFirst`: the output starts on
+ *  the LEFT (the Library's raw photo opened on its own: raw left, clean outfit right, whichever picture you came from). */
+export type LbCompareSides = { original: string; output: string; outputFirst?: true };
+
+/** RD5c: Side by side's layout — `flip` (the output on the left: the item's outputFirst, turned over by ⇄ Swap sides) and
+ *  the two tags (the item's words, else "Original" / "Output"). Pure. */
+export function compareLayoutOf(item: Pick<LbItem, "compareSides">, swapped: boolean): { flip: boolean; originalTag: string; outputTag: string } {
+  const s = item.compareSides;
+  return { flip: !!s?.outputFirst !== swapped, originalTag: s?.original ?? LB_COPY.original, outputTag: s?.output ?? LB_COPY.output };
+}
+
 /** SB1: is Side by side drawn — `wanted` = the viewer's choice while the lightbox stays open (c, the button), null = none
  *  yet: then the item's own `pair` decides (the Studio's video swap opens on its pair). Never without an original. */
 export const compareOnOf = (wanted: boolean | null, item: Pick<LbItem, "pair"> | undefined, hasSource: boolean): boolean =>
@@ -307,6 +324,22 @@ export function lbShownOf(item: LbItem, raw: boolean): LbItem {
   const ext = (fileNameOfUrl(url).split(".").pop() ?? "").toUpperCase();
   return { ...item, url, display: null, thumb: url, info, file: { type: ext || item.file.type, bytes: null } };
 }
+
+/** What a picture's stage asks the network for — ONE rule, for the stage and for the neighbours it loads ahead (a
+ *  preload that asks for anything else is a download nobody uses). A reference: its no-background copy until Original is
+ *  asked for. Else the file on show (the raw one while the Feed's Raw is on), and `display` when the item carries a
+ *  screen-sized variant: the stage then draws that and never the original (Download keeps the original). A video → null. */
+export function stagePictureOf(item: LbItem, o: { feed: boolean; raw: boolean; original: boolean }): { url: string; display: string | null } | null {
+  if (item.video) return null;
+  if (item.reference) return { url: refStageOf(item, o.original).url, display: null };
+  const view = o.feed && item.raw ? lbShownOf(item, o.raw) : item;
+  return { url: view.url, display: view.display ?? null };
+}
+/** the one URL of that the stage needs first (the variant when there is one) — what loading a neighbour ahead asks for */
+export const stageRequestOf = (item: LbItem, o: { feed: boolean; raw: boolean; original: boolean }): string | null => {
+  const p = stagePictureOf(item, o);
+  return p ? (p.display ?? p.url) : null;
+};
 
 /** The players' height in Side by side on the desktop: one player's height less the room the Swap button and the shared
  *  bar take (601 px for a 9:16 at 680), the same share for 3:4 and 16:9. ComparePair clamps the pair to its room. */

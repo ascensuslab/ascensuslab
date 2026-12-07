@@ -93,6 +93,43 @@ raw photos the try was made from (found by the server from the outputs' runs; he
 answer's `rawDone.moved [{ id, from }]`, the toast « Raw photo moved to Done » with Undo (back to `from`). The detail: **Mark
 as done** in Raw, **Move back to Raw** in Done. Detail: `docs/changes/2026-12-06-rd1-raw-done.md`.
 
+## Clean outfits (RD2a server, RD2b UI, 2026-12-07)
+Adam: select Raw photos → « Clean outfits (N) » runs the account's outfit extraction template on each one ON THE SERVER,
+and each result is filed by the server itself (Save to Library: the outfit into Clean, the raw to `raw/done`, the link) —
+closing the browser changes nothing. `POST /api/wardrobe/clean-batch { item_ids (≤ 100), model?, template_id?,
+destination?: { character_id, clean_path? } | null, dry_run? }` → dry run `{ template, model, unit_usd, total_usd, count,
+skipped, missing? }` · launch `{ batch_id, count, skipped }` (skipped: `running` / `not_raw` / `not_found`). ONE batch run
+(concurrency 8); each child carries the Studio stamp (History shows it) + `params.autoClean { item_id, destination }`.
+Destination null → every model holding the raw in Raw (her Clean). `GET /api/wardrobe/clean-batch/active` → `{ items:
+[{ item_id, state queued|running|saving|done|failed, run_id, batch_id, error?, clean_item_ids? }], batches }` (7 days;
+done shown 10 min). **The auto-save** runs on Vercel (it needs the Library's server code and the outfit index cache),
+never in the worker: `/active` files the finished ones after its answer (`after()`), and the minute tick catches up
+anything older than 60 s. A claim (a lease of 3 min, a conditional update) makes it run once; a failed save is retried
+5 times (`save_error`). Detail: `docs/changes/2026-12-07-rd2-clean-batch.md`.
+
+**How a photo is handled (OC1, 2026-12-07, Adam).** Each photo is one run of the system workflow `outfit-clean` v1
+(`src/lib/recipes/outfitClean.ts`, in the Trigger worker; steps keyed, so a re-entered run never pays twice):
+1. **Read** — the reader (Qwen3.8 Flash) looks at the photo and picks the template: « Outfit · Front + back » when she is
+   seen from behind, « Outfit · Front » otherwise (in doubt: Front + back). It also names the bottom; micro shorts, a micro
+   skirt or a mini dress is a **micro bottom**. A reader that fails → Front + back, not micro.
+2. **First try** — Seedream 5.5 Edit with the chosen template's text.
+3. **Check** — the Qwen check (a body or mannequin left, a garment changed, shoes changed, an invented item, an
+   accessory kept) and, for a micro bottom only, a length check by GPT-6.1 Sol (did the bottom come out longer than in
+   the photo?).
+4. **One retry at most** — GPT Image 2.6 (Medium) when a micro bottom came out longer; Seedream again when the check found
+   an issue (or the first try made no picture). The retry is checked the same way.
+5. **Verdict** — the passing picture is saved to Clean (the save stamps the template and engine actually used). Both tries
+   failing → the run fails with the reason and the photo stays in Raw (« Failed · Retry », the reason on hover). A check
+   call that errors (not a "not ok") → the picture is kept, `checked: false` (« Not checked » on hover).
+
+The readers are constants in `src/lib/llm-models.ts` (`MODELS.outfitReader`, `MODELS.outfitLengthReader`). Benchmark
+(07/12, 23 outfits; the prompts and results are in `_pinterest-outfits/extraction-test/judge-prompts.md` on Adam's
+machine, the prompts copied verbatim into `src/lib/outfitClean/words.ts`): Qwen 23/23 on the template choice, 4/7 bad
+extractions caught with 5/22 false alarms; GPT-6.1 Sol 4/4 on length. The request's
+`model`, `settings` and `template_id` are accepted and ignored; the dry run adds `templates` (the pair) and `unit_max_usd`
+(« ≈ $u per photo, up to $max with a retry »); `/active` adds each item's `view`, `engine`, `attempt`, `checked`. The
+panel has no engine picker and no Quality row any more. Detail: `docs/changes/2026-12-07-oc1-outfit-auto.md`.
+
 ## All outfits (RD1k, 2026-12-06)
 Adam: one place with the outfits of ALL models. The tree's first row, **All outfits**, above Characters (the page only;
 `/library?folder=all-outfits`; the phone's first folder button). Rules: `src/lib/wardrobeAllOutfits.ts` (pure); UI:
@@ -103,8 +140,10 @@ Adam: one place with the outfits of ALL models. The tree's first row, **All outf
   link — an extracted outfit not given to a model yet); (3) a picture that **lost its last model link** — no link now, and
   an unlink once took one from it: the account's Trash rows that hold `wardrobe_character_items` (each "Remove from <her>"
   keeps one, `wardrobeLinks.ts trashLinks`; a deleted character's row holds her links too), read by the server
-  (`wardrobeOutfitIndexServer.ts unlinked`, answered as `unlinked` by `?pairs=1`). General Pictures (kind outfit, a
-  clothing tag, an upload never linked) stay in Pictures only. Limit: a Trash row leaves on a restore (the picture is
+  (`wardrobeOutfitIndexServer.ts unlinked`, answered as `unlinked` by `?pairs=1`). **RI1 (2026-12-07, Adam)**:
+  (2b) an **unassigned intake raw** (`…/outfit/raw-<16 hex of sha256>.<ext>` with no link — a still frame the agency's VPS
+  filed through `POST /api/agency/raw-outfits`, `isRawIntakeUrl`) counts too, as **Raw · Unassigned**. General Pictures
+  (kind outfit, a clothing tag, an upload never linked) stay in Pictures only. Limit: a Trash row leaves on a restore (the picture is
   linked again then) or an owner's **Delete forever** — after that the picture is no longer known as unlinked and drops
   out of All outfits (it stays in Pictures). On the real account (2026-12-06): Raw 372 → 46; 3 unlinked pictures.
   Each file appears once.
@@ -112,6 +151,11 @@ Adam: one place with the outfits of ALL models. The tree's first row, **All outf
   `raw/done` (**Done ⇔ a `raw/done` link** — an extracted outfit alone no longer makes a raw Done); else **Raw**.
   Unassigned: a studio copy is Clean, anything else Raw.
   Counts on the tabs follow the filters.
+- **The agency's intake (RI1, 2026-12-07)**: a machine route, no session — `POST /api/agency/raw-outfits`, `Authorization:
+  Bearer <an api_tokens token>` (the MCP connector's, resolved by `mcp/auth.checkToken`), `{ image: base64 JPEG/PNG/WebP,
+  name?, source_url?, note?, character? }` → the bytes as sent at `wardrobe/<account>/outfit/raw-<16 hex>.<ext>`, one row
+  (outfit, `outfits`, `made_by` agent, `labels.source`), the same bytes again → that row (`already`); a model named exactly
+  once → linked at `raw`. Contract and limits (Vercel's ≈ 4.5 MB body cap): `docs/changes/2026-12-07-raw-outfits-intake.md`.
 - **Cards**: the picture, then the small photos of the models that have it before their names (`characterAvatar`: her
   face, else her thumbnail; her initial when none), "Unassigned" else. **Filters**: All models · each model (several at
   once, photo + name) · Unassigned (`passesFilter`: any of them).

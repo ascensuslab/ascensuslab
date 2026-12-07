@@ -30,6 +30,14 @@
 //   N  RD1p: the audit — made_from stores every raw (stored = derived), Done = raw/done (an assign never redoes it), the
 //      Assign planned on the server + its compare-and-set Undo, no Trash rows on Undo, a conflict-safe save, the cache
 //      (pairs only, added by Save to Library, dropped by the Trash), the UI (filters drop hidden picks, the empty box)
+//   O  RI1 (2026-12-07): the agency's intake raws (…/outfit/raw-<16 hex>.<ext>, POST /api/agency/raw-outfits) count in All
+//      outfits unlinked, as Raw · Unassigned; linked they follow the links like any picture
+//   P  RD2b: Clean outfits (the UI half) — which selected photos the button sends, its state (none · all cleaning · > 100),
+//      the progress line, a retried photo's state, the newly done ones, the price words, the error words, the stale-answer
+//      key, the wiring (both select bars, the badges, the detail, one shared poll, no native dialog / select, tips)
+//   Q  RD5b (2026-12-07): an UNASSIGNED raw (no link, not a Studio copy) with an outfit extracted from it is Done (it left
+//      Raw — never cleaned and paid for twice); without the pairs it stays Raw; every linked picture keeps RD1p's rule (its
+//      links only); allOutfitsOf and the assign plan read the pairs; the skip words
 //                                                                     npm run raw-done:golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -262,7 +270,7 @@ section("F Undo — restoreLinkPaths");
 // ── G ──
 section("G the wiring");
 const strip = (s: string) => s.replace(/\/\/.*$/gm, "");
-const route = src("src/app/api/wardrobe/from-outputs/route.ts");
+const route = (src("src/app/api/wardrobe/from-outputs/route.ts") + src("src/lib/wardrobeFromOutputsServer.ts")) /* RD2a repin: the deps moved to the server module */;
 check("G the route: the runs, the pictures and the links read for the account only", [
   // RD1l repin: the generations read also gives image_urls (each output's own stamp — made_from)
   /from\("generations"\)\.select\("id, params, image_urls"\)\.eq\("user_id", user\.id\)/.test(route),
@@ -510,6 +518,32 @@ function xdeps(o: { raw?: { id: string; url: string } | null; runs: { id: string
     );
   }
   {
+    // OP1 (2026-12-07): the stage and the neighbours loaded ahead ask for the SAME file (stagePictureOf / stageRequestOf) —
+    // the display variant when an item carries one, never its original as well
+    const { BRAND } = await import("@/lib/brand");
+    const L = await import("@/components/lightbox/lightboxModel");
+    const S = BRAND.storageUrl;
+    const [x] = M.extractedLbItems({ ...(raw as object), url: `${S}/wardrobe/u/outfit/r.jpg` } as never, [{ id: id(95), url: `${S}/wardrobe/u/outfit/studio-h.png`, character: HER, path: "clean" }], roster);
+    const off = { feed: false, raw: false, original: false };
+    const plain = { ...x, display: null, url: `${S}/generations/u/a.png` };
+    const graded = { ...plain, raw: `${S}/generations/u/a-raw.png` };
+    const ref = { ...plain, reference: { cut: `${S}/characters/u/c/cut.png` } } as never;
+    const lbSrc = src("src/components/lightbox/Lightbox.tsx");
+    check("I OP1 the stage's file = what is loaded ahead: a display variant (not the original), a plain picture, the raw while Raw is on (the Feed only), a reference's copy until Original, a video → nothing", [
+      L.stageRequestOf(x, off) === x.display && x.display !== x.url, L.stagePictureOf(x, off),
+      L.stageRequestOf(plain, off), L.stageRequestOf(graded, { ...off, feed: true, raw: true }), L.stageRequestOf(graded, { ...off, feed: true }), L.stageRequestOf(graded, { ...off, raw: true }),
+      L.stageRequestOf(ref, off), L.stageRequestOf(ref, { ...off, original: true }), L.stageRequestOf({ ...plain, video: true }, off),
+    ], [
+      true, { url: `${S}/wardrobe/u/outfit/studio-h.png`, display: `${S}/cdn-cgi/image/width=1200,quality=85,format=webp/wardrobe/u/outfit/studio-h.png` },
+      plain.url, graded.raw, plain.url, plain.url,
+      `${S}/characters/u/c/cut.png`, plain.url, null,
+    ]);
+    check("I OP1 the Lightbox: the stage and the preload read the one rule; the preload never names a neighbour's original, is keyed by its URLs and stands down when the browser saves data", [
+      /const pic = stagePictureOf\(item, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\);/.test(lbSrc), /stageRequestOf\(adj, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\)/.test(lbSrc),
+      /adj\.url|adj\.reference/.test(lbSrc), /\}, \[ahead\]\);/.test(lbSrc), /connection\?\.saveData\) return;/.test(lbSrc),
+    ], [true, true, false, true, true]);
+  }
+  {
     // RD1h: one display URL, the same bytes for the browser and the server's warm-up; warming bounded, quiet, never awaited
     const { BRAND } = await import("@/lib/brand");
     const T = await import("@/lib/thumb");
@@ -541,7 +575,7 @@ function xdeps(o: { raw?: { id: string; url: string } | null; runs: { id: string
       asked.length === T.DISPLAY_WARM_MAX,
       asked.every((a, i) => a === T.displayUrl(many[i])),
     ], [[T.displayUrl(u), T.displayUrl(`${S}/wardrobe/u/outfit/bad.png`), T.displayUrl(`${S}/wardrobe/u/outfit/miss.png`)], 1, true, true]);
-    const rt = strip(src("src/app/api/wardrobe/from-outputs/route.ts"));
+    const rt = strip((src("src/app/api/wardrobe/from-outputs/route.ts") + src("src/lib/wardrobeFromOutputsServer.ts")) /* RD2a repin: the deps moved to the server module */);
     check("I RD1h the route warms after the answer (next/server after), never awaited in the response path, with thumb.ts's helper", [
       /import \{ warmDisplayVariants \} from "@\/lib\/thumb";/.test(rt),
       /after\(\(\) => warmDisplayVariants\(/.test(rt),
@@ -714,7 +748,7 @@ section("J RD1j: Library → Studio, and a Clean outfit's raw");
   const sp = src("src/components/studio/play/StudioPlay.tsx");
   const d3 = src("src/components/library/LibraryDetail.tsx");
   const p3 = src("src/components/library/LibraryPage.tsx");
-  const tr = src("src/app/api/studio/templates/outfit/route.ts");
+  const tr = src("src/app/api/studio/templates/outfit/route.ts") + src("src/lib/studio/outfitTemplateServer.ts"); // RD2a repin: the reads moved to the server module
   check("J the wiring: StudioPlay reads the hand-off first and applies the template by the ?template= path; the buttons carry their tips; reads only; no native dialogs", [
     /const hand = readLibraryHandoff\(window\.location\.search\);[\s\S]{0,200}handedDraft\(base, hand,[\s\S]{0,120}setWantTpl\(hand\.templateId\)[\s\S]{0,60}router\.replace\(BASE\);\s*return;/.test(sp),
     /tipAttrs\(\{ name: HANDOFF_WORDS\.extract, say: extractTip \}\)/.test(d3),
@@ -723,7 +757,7 @@ section("J RD1j: Library → Studio, and a Clean outfit's raw");
     /tipAttrs\(\{ name: HANDOFF_WORDS\.seeRaw, say: HANDOFF_WORDS\.seeRawTip \}\)/.test(d3),
     /askExtracted\(rawAsks\.current, cleanId, cleanKey, fetchRawOfOutfit\)/.test(p3),
     /router\.push\(libraryStudioHref\(/.test(p3),
-    /\.eq\("user_id", user\.id\)/.test(tr) && !/\.(insert|update|upsert|delete)\(/.test(strip(tr)),
+    /\.eq\("user_id", (?:user\.id|accountId)\)/.test(tr) && !/\.(insert|update|upsert|delete)\(/.test(strip(tr)),
     [d3, p3, tr].some((t) => /\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(t))),
     /\/runs|generate|runDefinition/i.test(strip(p3).replace(/Generate —|press Generate/g, "")),
   ], [true, true, true, true, true, true, true, true, false, false]);
@@ -872,7 +906,7 @@ section("K RD1k: Library › All outfits — the status rule, the batch pairs, A
     tipped > 0 && tips === tipped,
     /<select\b|\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(ao)),
     /from-outputs|saveOutputsToLibrary|copy\(/.test(strip(ao)),
-    /useAllOutfits\(\{ lib, phone, active: allView, openId: detail\.openId, onOpen: detail\.open \}\)/.test(pg),
+    /useAllOutfits\(\{ lib, phone, active: allView, openId: detail\.openId, onOpen: detail\.open(?:, clean: cleaning)?(?:, ops: pictureOps, onMenu: \(r\) => pictureMenu\.open\(r\))? \}\)/.test(pg), // RD2b: + the page's Clean outfits; RD5a REPIN: + the picture menu's ops and opener
     /searchParams\.get\("pairs"\) === "1"/.test(xr) && /readOutfitIndex\(admin, user\.id, user\.ownerIds\)/.test(xr) && !/\.limit\(/.test(xr),
   ], [true, true, true, true, false, false, true, true]);
   check("K the URL: /library?folder=all-outfits opens the view; its crumb", [M.readLibraryUrl(new URLSearchParams("folder=all-outfits")).folder, M.pagePathLabels("all-outfits")], ["all-outfits", ["All outfits"]]);
@@ -1117,7 +1151,7 @@ section("L RD1l: raw ↔ outfit always found — no bound, made_from first (fall
 
   // the wiring
   const lk = src("src/lib/wardrobeLinks.ts");
-  const fo = src("src/app/api/wardrobe/from-outputs/route.ts");
+  const fo = (src("src/app/api/wardrobe/from-outputs/route.ts") + src("src/lib/wardrobeFromOutputsServer.ts")) /* RD2a repin: the deps moved to the server module */;
   const ao = src("src/components/library/AllOutfits.tsx");
   const sql = src("supabase/phase-rd1l-wardrobe-made-from.sql");
   const bf = src("scripts/wardrobe-made-from-backfill.mts");
@@ -1183,7 +1217,8 @@ section("M RD1o: Assign to several models at once; a picture she already has sta
   ], [
     "Assigned 5 outfits to Isa and Elena · 2 already there",
     "Assigned 1 outfit to Isa",
-    "Assigned 3 outfits to Isa, Elena and Anna · 1 already there",
+    // RD4 repin (2026-12-07): a toast names at most 2 models, then « +N models » (modelListModel.namesShort)
+    "Assigned 3 outfits to Isa, Elena +1 model · 1 already there",
     ["Assign", "Assign to 1 model", "Assign to 2 models"],
     "Already has all of them",
     "has 2 of 5",
@@ -1427,7 +1462,7 @@ section("N RD1p: the audit — every raw stored (stored = derived), Done = raw/d
     const m = memory([], [{ id: id(1), url: rawUrl(1), paths: { [HER]: "raw" } }]);
     const late = { ...m.deps, insert: undefined, insertMany: async (rows: readonly { url: string }[]) => rows.map((r) => ({ id: id(50), url: r.url, kind: "outfit", folder: "outfits", already: true })) };
     const r = await FO.fileOutputsToLibrary(late as never, ME, [ME], { urls: [out1], characterId: HER, path: "clean" });
-    const fo = src("src/app/api/wardrobe/from-outputs/route.ts");
+    const fo = (src("src/app/api/wardrobe/from-outputs/route.ts") + src("src/lib/wardrobeFromOutputsServer.ts")) /* RD2a repin: the deps moved to the server module */;
     check("N 7 the late save answers \"already\" (no 500), its row the database's; the route's insert is conflict-safe (on conflict do nothing on (user_id, url), the late rows read back)", [
       "error" in r ? r : [r.copied, r.already, r.items[0].id, "already" in r.items[0]],
       /\.upsert\(\s*rows\.map\([\s\S]*?\{ onConflict: "user_id,url", ignoreDuplicates: true \}/.test(fo) && /const theirs = late\.length \? await rowsAt\(late\)/.test(fo) && /return \{ \.\.\.other, already: true \};/.test(fo),
@@ -1469,6 +1504,157 @@ section("N RD1p: the audit — every raw stored (stored = derived), Done = raw/d
       /\.libp-asmenu \.row\[role="menuitemcheckbox"\] \.st\{[^}]*border:1\.5px solid/.test(css) && /\.libp-asmenu \.row\[role="menuitemcheckbox"\]\.on \.st\{/.test(css),
     ], [true, true, true]);
   }
+}
+
+// ── O · RI1: the agency's intake raws ───────────────────────────────────────────────────────────────────────────────
+section("O RI1: intake raws in All outfits");
+{
+  const A = await import("@/lib/wardrobeAllOutfits");
+  const base = storageBase();
+  const acc = "11111111-2222-4333-8444-555555555555";
+  const raw = (h: string, ext = "jpg") => `${base}/wardrobe/${acc}/outfit/raw-${h}.${ext}`;
+  check("O 1 isRawIntakeUrl: …/outfit/raw-<16 hex>.<ext> only (a query kept off; not a Studio copy, not 15 / 17 hex, not another folder)", [
+    A.isRawIntakeUrl(raw("0123456789abcdef")), A.isRawIntakeUrl(`${raw("0123456789abcdef", "webp")}?w=400`), A.isRawIntakeUrl(raw("0123456789ABCDEF", "png")),
+    A.isRawIntakeUrl(raw("0123456789abcde")), A.isRawIntakeUrl(raw("0123456789abcdef0")), A.isRawIntakeUrl(`${base}/wardrobe/${acc}/misc/raw-0123456789abcdef.jpg`),
+    A.isRawIntakeUrl(`${base}/wardrobe/${acc}/outfit/studio-0123456789abcdef.jpg`), A.isStudioCopyUrl(raw("0123456789abcdef")),
+    A.isRawIntakeUrl(`${base}/wardrobe/${acc}/outfit/1730-raw-0123456789abcdef.jpg`),
+  ], [true, true, true, false, false, false, false, false, false]);
+  const it = (n: number, o: Record<string, unknown> = {}) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, kind: "outfit", url: raw(`000000000000000${n}`), tags: [], characters: [], paths: {}, ...o });
+  check("O 2 isOutfitItem: an unlinked intake raw counts (rule 2b); a plain upload never linked still does not", [
+    A.isOutfitItem(it(1) as never), A.isOutfitItem(it(2, { url: `${base}/wardrobe/${acc}/outfit/1730-ab12.jpg` }) as never),
+  ], [true, false]);
+  const idx = A.pairIndexOf([]);
+  check("O 3 the status: unlinked → Raw · Unassigned (not Clean like a Studio copy); linked → the links (raw/done → Done, clean → Clean)", [
+    A.outfitStatusOf(it(1) as never, idx),
+    A.outfitStatusOf(it(1, { characters: ["c1"], paths: { c1: "raw/done" } }) as never, idx),
+    A.outfitStatusOf(it(1, { characters: ["c1"], paths: { c1: "clean" } }) as never, idx),
+  ], [{ status: "raw", unassigned: true }, { status: "done", unassigned: false }, { status: "clean", unassigned: false }]);
+  const entries = A.allOutfitsOf([it(1), it(1), it(3), it(4, { url: `${base}/wardrobe/${acc}/outfit/plain.jpg` })] as never, idx);
+  check("O 4 allOutfitsOf: each intake raw once, on the Raw tab; Unassigned passes the Unassigned filter, not a model's", [
+    entries.map((e) => [e.item.id.slice(-1), e.status, e.unassigned]),
+    A.tabCountsOf(entries, { models: new Set(), unassigned: true }),
+    A.tabCountsOf(entries, { models: new Set(["c1"]), unassigned: false }),
+  ], [[["1", "raw", true], ["3", "raw", true]], { clean: 0, raw: 2, done: 0 }, { clean: 0, raw: 0, done: 0 }]);
+}
+
+// ── P ──
+section("P RD2b: Clean outfits — the selection, the button, the progress line, the words, the wiring");
+{
+  const C = await import("@/components/library/cleanBatchModel");
+  const st: Record<string, "queued" | "running" | "saving" | "done" | "failed"> = { b: "running", c: "failed", d: "done", e: "saving" };
+  const raw = new Set(["a", "b", "c", "d", "e"]);
+  const el = C.cleanEligibleOf(["a", "b", "c", "d", "e", "x"], (id) => raw.has(id), (id) => st[id]);
+  check("P 1 eligible: Raw photos not being cleaned (failed and done may go again), order kept; the others counted", el, { ids: ["a", "c", "d"], cleaning: 2, notRaw: 1 });
+  check("P 2 the button: hidden with no Raw photo; off when all are cleaning; off over 100 (« 100 at a time »); on with its count and what is left out", [
+    C.cleanButtonOf({ ids: [], cleaning: 0, notRaw: 3 }).show,
+    C.cleanButtonOf({ ids: [], cleaning: 2, notRaw: 0 }).off,
+    (() => { const b = C.cleanButtonOf({ ids: Array.from({ length: 101 }, (_, i) => `i${i}`), cleaning: 0, notRaw: 0 }); return [b.off, b.tip.startsWith("100 at a time")]; })(),
+    (() => { const b = C.cleanButtonOf(el); return [b.show, b.off, b.n, /2 already cleaning are left out · 1 not in Raw is left out/.test(b.tip)]; })(),
+    C.CLEAN_WORDS.button(3),
+  ], [false, true, [true, true], [true, false, 3, true], "Clean outfits (3)"]);
+  check("P 3 the progress line: only the running batches, summed; none → null", [
+    C.cleanProgressOf([
+      { batch_id: "1", total: 12, done: 5, failed: 1, created_at: "" },
+      { batch_id: "2", total: 3, done: 2, failed: 1, created_at: "" },
+    ])?.text,
+    C.cleanProgressOf([{ batch_id: "2", total: 3, done: 2, failed: 1, created_at: "" }]),
+    C.cleanProgressOf([{ batch_id: "3", total: 4, done: 0, failed: 0, created_at: "" }])?.text,
+  ], ["Cleaning · 5/12 done · 1 failed", null, "Cleaning · 0/4 done"]);
+  const it = (item_id: string, state: "queued" | "running" | "saving" | "done" | "failed", batch_id: string) => ({ item_id, state, batch_id, run_id: null });
+  const states = C.cleanStatesOf([it("p", "failed", "1"), it("p", "queued", "2"), it("q", "failed", "1"), it("q", "done", "2"), it("r", "done", "1"), it("r", "failed", "3")]);
+  check("P 4 a retried photo: the one cleaning wins, then done, then failed", [states.get("p")?.state, states.get("q")?.state, states.get("r")?.state], ["queued", "done", "done"]);
+  check("P 5 newly settled: a photo seen before that turned done / failed; one first seen done is not new", C.newlySettled(new Map([["a", "running"], ["b", "saving"], ["c", "done"]]), [it("a", "done", "1"), it("b", "failed", "1"), it("c", "done", "1"), it("z", "done", "1")]), { done: ["a"], failed: ["b"] });
+  check("P 6 the price words", [C.priceLineOf({ count: 12, unit_usd: 0.04, total_usd: 0.48 }), C.usd(0.07), C.usd(0.035), C.usd(1.2), C.CLEAN_WORDS.go(12, "$0.48"), C.CLEAN_WORDS.go(1, "$0.04")], ["12 × $0.04 = $0.48", "$0.07", "$0.035", "$1.20", "Clean 12 outfits · $0.48", "Clean 1 outfit · $0.04"]);
+  check("P 7 the errors: 404 no template, 428 the key, 402 the cap, 503 the worker, else the server's words", [C.cleanErrorOf(404, "No outfit extraction template").title, C.cleanErrorOf(404, "destination not found").title, C.cleanErrorOf(428).title, C.cleanErrorOf(402).title, C.cleanErrorOf(503).title, C.cleanErrorOf(400, "item_ids: 1..100")], [
+    "No outfit extraction template — make one in the Studio", "Cleaning could not start", "Your image provider key is missing — add it in Settings", "Today's spending cap is reached", "The worker is not answering — try again in a minute", { title: "Cleaning could not start", detail: "item_ids: 1..100" },
+  ]);
+  check("P 8 the dry run's key: the same photos in any order and engine → the same; another engine → another", [C.quoteKeyOf(["b", "a"], "m1") === C.quoteKeyOf(["a", "b"], "m1"), C.quoteKeyOf(["a"], "m1") === C.quoteKeyOf(["a"], "m2"), C.isCleaning("saving"), C.isCleaning("failed")], [true, false, true, false]);
+  const ao = src("src/components/library/AllOutfits.tsx");
+  const pg = src("src/components/library/LibraryPage.tsx");
+  const det = src("src/components/library/LibraryDetail.tsx");
+  const panel = src("src/components/library/CleanPanel.tsx");
+  const cb = src("src/components/library/cleanBatch.tsx");
+  const sel = src("src/components/library/LibrarySelect.tsx");
+  const body = src("src/components/library/LibraryBody.tsx");
+  check("P 9 the wiring: one shared poll (the page), All outfits' Raw tab + her Raw (never Done / Clean) on both bars, the badges, the detail's Clean outfit, the panel (no native dialog / select, every button tipped, Esc yields), the poll stops when nothing runs", [
+    (pg.match(/useCleanBatches\(lib\)/g) ?? []).length === 1 && !/useCleanBatches\(/.test(ao) && /clean: cleaning(?:, ops: pictureOps, onMenu: \(r\) => pictureMenu\.open\(r\))? \}\)/.test(pg), // RD5a REPIN: + ops, onMenu
+    /clean && tab === "raw" \? cleanEligibleOf\(/.test(ao) && /cleanButton\("bar"\)/.test(ao) && /cleanButton\("phone"\)/.test(ao) && /<CleanBadge st=\{clean\.stateOf\(it\.id\)\}/.test(ao),
+    /herOpen && isRawTodoPath\(herOpen\.at\)/.test(pg) && /doneActionOf\(x, herOpen\.c\)\?\.done === true/.test(pg) && /<LibSetBar body=\{body\} extra=\{herClean\("bar"\)\} \/>/.test(pg) && /extra=\{herClean\("icon"\)\}/.test(pg) && /\{extra\}/.test(sel),
+    /badgeOf: \(it\) => <CleanBadge/.test(pg) && /badge=\{o\.badgeOf\?\.\(it\)\}/.test(body),
+    /charFolder && done\?\.done && hand && cleanAct\(charFolder\)/.test(det) && /aoStatus === "raw" && cleanAct\(/.test(det),
+    /<select\b|\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(panel + cb)),
+    /className="rs-modal-ov libp-cbov"/.test(panel) && !/document\.querySelector\("\.vp-pop"\)/.test(panel) && /\.ch-dlg-ov, \.rs-modal-ov/.test(ao), // OC1 REPIN: no engine menu to yield to
+    // OP1 REPIN (2026-12-07): the stop rule is cleanPollWait (pure) — an answer with nothing on its way stops the poll, a FAILED read never does
+    /const wait = cleanPollWait\(\{ answered: !!a, busy, grace: Date\.now\(\) < until\.current, failed \}\);/.test(panel) && /if \(wait !== null\) timer = window\.setTimeout/.test(panel) && C.CLEAN_POLL_MS === 4000 &&
+      C.cleanPollWait({ answered: true, busy: false, grace: false, failed: 0 }) === null && C.cleanPollWait({ answered: true, busy: true, grace: false, failed: 0 }) === 4000 && C.cleanPollWait({ answered: true, busy: false, grace: true, failed: 0 }) === 4000 &&
+      C.cleanPollWait({ answered: false, busy: true, grace: false, failed: 1 }) === 8000 && C.cleanPollWait({ answered: false, busy: true, grace: false, failed: 4 }) === 15000 && C.cleanPollWait({ answered: false, busy: false, grace: false, failed: 1 }) === null,
+    /if \(my !== seq\.current\) return;/.test(panel) && /const asking = answer\?\.key !== key;/.test(panel),
+    (() => { const bs = (panel + cb).split(/<(?:button|Button)\b/).slice(1).map((b) => b.slice(0, b.search(/>\s*\n|\/>/))); const real = bs.filter((b) => !b.includes("lib-menu-scrim")); return real.length > 0 && real.every((b) => b.includes("tipAttrs(")); })(),
+  ], [true, true, true, true, true, false, true, true, true, true]);
+  // RD2c: the Quality row
+  const res = { field: "size", value: "1776*2368", options: [{ value: "864*1152", label: "1K", title: "864×1152 px", unit_usd: 0.0224 }, { value: "1776*2368", label: "2K", title: "1776×2368 px", unit_usd: 0.0344 }, { value: "2448*3264", label: "4K", title: "2448×3264 px", unit_usd: null }] };
+  check("P 10 RD2c the Quality row's rules: the key changes with the pick; a pick → { its setting: value } only when the engine offers it; a choice's words; the per-engine memory key", [
+    C.quoteKeyOf(["a"], "m1") === C.quoteKeyOf(["a"], "m1", null), C.quoteKeyOf(["a"], "m1", "size=864*1152") === C.quoteKeyOf(["a"], "m1"),
+    C.cleanResAskOf(res, "864*1152"), C.cleanResAskOf(res, "1k"), C.cleanResAskOf(null, "864*1152"), C.cleanResAskOf(res, null),
+    C.resChoiceOf(res.options[1]), C.resChoiceOf(res.options[2]), C.cleanResKeyOf("bytedance/seedream-v5.5/edit"), C.CLEAN_WORDS.quality,
+  ], [true, false, { size: "864*1152" }, null, null, null, { label: "2K", price: "$0.034" }, { label: "4K", price: null }, "lib:clean-batch-res:bytedance/seedream-v5.5/edit", "Quality"]);
+  // OC1 REPIN (2026-12-07): the engine picker and the Quality row are gone — the server picks the template and the engine
+  check("P 11 OC1 the panel: no engine picker, no Quality row; the pair, the engines line, « ≈ $u per photo, up to $max with a retry »; the launch and a Retry send the photos and the destination only", [
+    !/EnginePicker|shownRes|keepResPick|readResPick|libp-cbres/.test(panel),
+    /CLEAN_WORDS\.engineLine/.test(panel) && /cleanPairNamesOf\(q\)/.test(panel) && /cleanUnitLineOf\(q\)/.test(panel),
+    /const key = quoteKeyOf\(ids, null\);/.test(panel),
+    /postClean<CleanLaunch>\(\{ item_ids: \[\.\.\.ids\], destination: dest \}\)/.test(panel) && /postClean<CleanLaunch>\(\{ item_ids: \[id\], destination: p\.destination \}\)/.test(panel),
+    C.CLEAN_WORDS.engineLine,
+    C.cleanUnitLineOf({ unit_usd: 0.0316, unit_max_usd: 0.0738 }), C.cleanUnitLineOf({ unit_usd: 0.03, unit_max_usd: 0.03 }), C.cleanUnitLineOf({ unit_usd: 0.03 }),
+    C.cleanPairNamesOf({ template: { id: "b", name: "Outfit · Front + back" }, templates: { front: { id: "a", name: "Outfit · Front" }, frontBack: { id: "b", name: "Outfit · Front + back" } } }),
+    C.cleanPairNamesOf({ template: { id: "x", name: "Outfit" }, templates: { front: { id: "x", name: "Outfit" }, frontBack: { id: "x", name: "Outfit" } } }),
+  ], [true, true, true, true, "Seedream 5.5 Edit · GPT Image 2.6 if a micro bottom comes out longer", "≈ $0.032 per photo, up to $0.074 with a retry", "≈ $0.03 per photo", "≈ $0.03 per photo", ["Outfit · Front", "Outfit · Front + back"], ["Outfit"]]);
+  check("P 12 OC1 the badge from /active's trace: running, a retry, before the reader; done not checked; failed keeps « Failed · Retry »", [
+    C.cleanBadgeOf({ view: "back", engine: "seedream", attempt: 1 }).text,
+    C.cleanBadgeOf({ view: "front", engine: "seedream", attempt: 1 }).text,
+    C.cleanBadgeOf({ view: "back", engine: "gpt", attempt: 2 }).text,
+    C.cleanBadgeOf({ view: "front", engine: "seedream", attempt: 2 }).text,
+    C.cleanBadgeOf({}).text,
+    C.cleanBadgeOf({ view: "back" }).text,
+    /st\.state === "done"/.test(cb) && /st\.checked !== false/.test(cb) && /CLEAN_WORDS\.notChecked/.test(cb),
+    C.CLEAN_WORDS.failed, C.CLEAN_WORDS.retryTip("Not clean after a retry with Seedream: wrong colour"),
+  ], ["Cleaning · Front + back · Seedream", "Cleaning · Front · Seedream", "Retry · GPT Image", "Retry · Seedream", "Cleaning…", "Cleaning · Front + back", true, "Failed · Retry", "Not clean after a retry with Seedream: wrong colour — click to clean this photo again."]);
+}
+
+// ── Q · RD5b ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("Q RD5b: an unassigned raw already cleaned is Done");
+{
+  const A = await import("@/lib/wardrobeAllOutfits");
+  const C = await import("@/components/library/cleanBatchModel");
+  const base = storageBase();
+  const acc = "11111111-2222-4333-8444-555555555555";
+  const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const intake = (n: number) => `${base}/wardrobe/${acc}/outfit/raw-${String(n).padStart(16, "0")}.jpg`;
+  const copy = (n: number) => `${base}/wardrobe/${acc}/outfit/studio-${String(n).padStart(16, "0")}.png`;
+  const it = (n: number, o: Record<string, unknown> = {}) => ({ id: uid(n), kind: "outfit", url: intake(n), tags: [], characters: [], paths: {}, ...o });
+  // 1 = an intake raw cleaned (its outfit 11, unassigned) · 2 = an intake raw not cleaned · 3 = a raw a model holds in Raw,
+  // cleaned (outfit 13 — RD1p: still Raw by its link) · 4 = one held at raw/done · 5 = unassigned Studio copy that is ALSO
+  // named as a raw (never Done: a Studio copy is Clean) · 6 = an unlinked upload cleaned (outfit 16)
+  const pairs = [{ clean: uid(11), raw: uid(1) }, { clean: uid(13), raw: uid(3) }, { clean: uid(15), raw: uid(5) }, { clean: uid(16), raw: uid(6) }];
+  const idx = A.pairIndexOf(pairs);
+  const st = (x: ReturnType<typeof it>, p?: typeof idx) => {
+    const r = A.outfitStatusOf(x as never, p);
+    return `${r.status}${r.unassigned ? "/u" : ""}`;
+  };
+  check("Q 1 the rule: unassigned + an outfit extracted → Done; unassigned, none → Raw; a Studio copy → Clean; linked → its links only (RD1p: a cleaned raw in her Raw stays Raw)", [
+    st(it(1), idx), st(it(2), idx), st(it(5, { url: copy(5) }), idx), st(it(6, { url: `${base}/wardrobe/${acc}/outfit/up-6.jpg` }), idx),
+    st(it(3, { characters: ["c1"], paths: { c1: "raw" } }), idx), st(it(4, { characters: ["c1"], paths: { c1: "raw/done" } }), idx), st(it(3, { characters: ["c1"], paths: { c1: "clean" } }), idx),
+  ], ["done/u", "raw/u", "clean/u", "done/u", "raw", "done", "clean"]);
+  check("Q 2 the pairs not read yet (no index) → Raw, as before (the page shows skeletons until they are)", [st(it(1)), st(it(1), A.pairIndexOf([]))], ["raw/u", "raw/u"]);
+  const entries = A.allOutfitsOf([it(1), it(2), it(11, { url: copy(11) })] as never, idx);
+  check("Q 3 allOutfitsOf passes the pairs: the cleaned intake raw on the Done tab (Unassigned filter), its outfit Clean, the other raw Raw", [
+    entries.map((e) => [Number(e.item.id.slice(-2)), e.status, e.unassigned]),
+    A.tabEntriesOf(entries, "raw", { models: new Set(), unassigned: true }).map((e) => Number(e.item.id.slice(-2))),
+    A.tabCountsOf(entries, A.NO_FILTER),
+  ], [[[1, "done", true], [2, "raw", true], [11, "clean", true]], [2], { clean: 1, raw: 1, done: 1 }]);
+  const plan = A.assignPlanOf([uid(1), uid(2)], [it(1), it(2)] as never, idx, "c9");
+  check("Q 4 assign: the Done (cleaned) unassigned raw goes to her raw/done, the Raw one to her raw — as their tabs say", plan.writes.map((w) => `${w.path} ${w.ids.map((x) => Number(x.slice(-2))).join(",")}`).sort(), ["raw 2", "raw/done 1"]);
+  check("Q 5 the Clean panel's skip words say why (already cleaned)", C.CLEAN_SKIP_WORDS.not_raw, "Already cleaned, or not a raw photo");
 }
 
 console.log(`${pass}/${pass + fail} OK`);

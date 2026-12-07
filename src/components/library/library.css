@@ -194,6 +194,21 @@
 .libp-dbody{display:flex;flex-direction:column;gap:14px}
 .libp-dbody .pic{position:relative;flex:none;align-self:center;width:100%;max-width:240px;aspect-ratio:9/16;border-radius:2px;overflow:hidden;background:var(--m-tile)}
 .libp-dbody .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+/* RD5b: the picture is View larger (the site Lightbox) — a button that looks like the picture */
+.libp-dbody button.pic{display:block;padding:0;border:0;cursor:zoom-in;color:inherit;font:inherit}
+.libp-dbody button.pic:focus-visible{outline:2px solid var(--m-ink);outline-offset:2px}
+/* RD5b: the pair block under it — « Raw photo » / « Clean outfit »: 9:14 thumbnails (≤ 3, then « +n »), the ↗ inside */
+.libp-pairs .row{display:flex;gap:8px}
+.libp-pairs .tile{position:relative;flex:none;width:72px;aspect-ratio:9/14;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile)}
+.libp-pairs .hit{position:absolute;inset:0;padding:0;border:0;background:transparent;cursor:pointer;color:inherit}
+.libp-pairs .hit:focus-visible,.libp-pairs .go:focus-visible,.libp-pairs .more:focus-visible{outline:2px solid var(--m-ink);outline-offset:-2px}
+.libp-pairs img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.libp-pairs .go{position:absolute;right:4px;bottom:4px;width:22px;height:22px;padding:0;border:0;display:flex;align-items:center;justify-content:center;
+  border-radius:var(--r-icon);background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
+.libp-pairs .go:hover{background:rgba(0,0,0,.8)}
+.libp-pairs .tile.more{border:0;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;font:inherit;font-size:13px;font-weight:600;
+  color:var(--m-mute);font-variant-numeric:tabular-nums}
+.libp-pairs .tile.more:hover{color:var(--m-ink);background:var(--m-sel)}
 .libp-dbody .kvs{display:flex;flex-direction:column}
 .libp-dbody .kv{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;align-items:center;min-height:30px;padding:3px 0;box-shadow:inset 0 -1px 0 var(--m-edge);font-size:12.5px;line-height:1.4}
 .libp-dbody .kv:last-child{box-shadow:none}
@@ -498,3 +513,154 @@
    with the tick when ticked; a model that has them all keeps hers ticked and greyed (the row's aria-disabled) */
 .libp-asmenu .row[role="menuitemcheckbox"] .st{width:14px;height:14px;box-sizing:border-box;border:1.5px solid var(--m-mute);border-radius:4px;color:var(--m-on-btn)}
 .libp-asmenu .row[role="menuitemcheckbox"].on .st{background:var(--m-btn);border-color:var(--m-btn)}
+
+/* RD2b (2026-12-07, Adam): Clean outfits — the select bars' button, a tile's badge, the progress line, the panel
+   (components/library/CleanPanel.tsx, cleanBatch.tsx). Tokens only; the panel is Dialog.tsx's .rs-dialog (the phone's
+   bottom sheet), its menu the Library's. */
+.libp-cbbtn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.libp-cbbtn[aria-disabled="true"],.libp-cbsec[aria-disabled="true"]{opacity:.45;cursor:default}
+.libp-cbbtn[aria-disabled="true"]:hover{background:transparent}
+.libp-aobtn.libp-cbbtn[aria-disabled="true"]:hover{background:var(--m-btn)}
+.libp-selbar .tr-acts .libp-cbbtn{height:30px}
+@keyframes libp-cb-turn{to{transform:rotate(360deg)}}
+.libp-cbspin{flex:none;width:10px;height:10px;box-sizing:border-box;border:1.5px solid currentColor;border-top-color:transparent;border-radius:50%;
+  animation:libp-cb-turn .8s linear infinite}
+.lib-tile .pic .libp-cbbadge{position:absolute;left:6px;bottom:6px;z-index:3;height:20px;max-width:calc(100% - 12px);box-sizing:border-box;padding:0 7px;border:0;
+  border-radius:var(--r-thumb);background:rgba(0,0,0,.62);color:#fff;font:600 10.5px/1 var(--font-ui);display:inline-flex;align-items:center;gap:5px;
+  white-space:nowrap;overflow:hidden;pointer-events:auto;font-variant-numeric:tabular-nums}
+.lib-tile .pic button.libp-cbbadge{cursor:pointer}
+.lib-tile .pic .libp-cbbadge.bad{background:var(--m-red)}
+/* OC1: saved, but a check could not answer — to review */
+.lib-tile .pic .libp-cbbadge.unchecked{background:var(--m-blue)}
+.lib-tile .pic button.libp-cbbadge.bad:hover{filter:brightness(1.1)}
+.libp-root.phone .lib-tile .pic .libp-cbbadge{height:22px;font-size:11px}
+.libp-cbprog{display:inline-flex;align-items:center;gap:6px;margin-left:12px;font-size:12.5px;color:var(--m-mute);white-space:nowrap}
+.libp-cbprog .t{color:var(--m-ink)}
+.libp-cbpline{padding:4px 12px 8px}
+.libp-cbpline .libp-cbprog{margin-left:0;font-size:13px}
+/* the detail's Clean outfit and its state */
+.libp-cbact{display:inline-flex;align-items:center;gap:6px}
+.libp-acts .lib-act[data-clean-retry]{display:inline-flex;align-items:center;gap:6px}
+.libp-cbstate{display:flex;align-items:center;justify-content:center;gap:7px;height:28px;font-size:12.5px;color:var(--m-mute)}
+.libp-cbstate.bad{height:auto;min-height:28px;color:var(--m-red);text-align:center}
+.libp-dbody.ph .libp-cbstate{height:44px;font-size:14px}
+/* the panel */
+.rs-dialog.libp-cbdlg{width:440px}
+.libp-cbkv{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:10px 12px;margin-top:12px;font-size:12.5px}
+.libp-cbkv .k{color:var(--m-mute)}
+.libp-cbkv .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.libp-cbkv .v.faint{color:var(--m-mute)}
+/* OC1: the pair, the engines and the price line may take two lines */
+.libp-cbkv .v.wrap{white-space:normal;overflow:visible;line-height:1.35}
+.libp-cbwait{display:inline-block;width:120px;height:10px;border-radius:2px;vertical-align:middle;
+  background:linear-gradient(90deg,var(--m-glass-2) 0%,var(--m-glass-3) 50%,var(--m-glass-2) 100%);background-size:200% 100%;animation:hlSweep 1.4s linear infinite}
+.libp-cbdest{position:relative;overflow:visible!important}
+.libp-cbdest>.lib-btn{display:inline-flex;align-items:center;gap:6px;max-width:100%}
+.libp-cbdest>.lib-btn .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.libp-cbdest .lib-menu.libp-cbmenu{left:0;right:auto;top:calc(100% + 4px);width:280px;max-height:min(320px,50vh)}
+/* the dialog's own .row (its foot) must not reach the menu's rows */
+.libp-cbdlg .lib-menu .row{margin-top:0;justify-content:flex-start;gap:8px}
+.libp-cbskip{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.libp-cbskip .h{font-size:12px;font-weight:600}
+.libp-cbskip .list{max-height:150px;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:2px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.libp-cbskip .r{display:flex;align-items:center;gap:8px;height:30px;padding:0 6px;font-size:12px}
+.libp-cbskip .r img,.libp-cbskip .r .ph{flex:none;width:24px;height:24px;border-radius:var(--r-thumb);object-fit:cover;background:var(--m-glass-2)}
+.libp-cbskip .r .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.libp-cbskip .r .why{flex:none;color:var(--m-mute)}
+.rs-dialog p.libp-cberr{margin:12px 0 0;display:flex;flex-direction:column;gap:2px;color:var(--m-red)}
+.libp-cberr b{font-weight:600}
+.libp-cberr span{color:var(--m-mute)}
+/* the hover tips above the panel's scrim */
+body:has(.libp-cbov) .ui-tip{z-index:96}
+@media (max-width:700px){
+  .libp-cbdest .lib-menu.libp-cbmenu{position:relative;top:auto;left:auto;right:auto;width:auto;max-height:40vh;margin-top:6px}
+  .libp-cbdest{white-space:normal}
+  .libp-cbdest>.lib-btn{height:40px;font-size:14px}
+  .libp-cbmenu .row{height:44px;font-size:15px}
+  .libp-cbkv{font-size:14px;grid-template-columns:80px minmax(0,1fr)}
+}
+
+/* ── RD4 (2026-12-07, Adam): lists of models that stay readable at 30+ (ModelList.tsx). The kit's tokens only (both
+   themes); corners: faces round (the house's model photos), the « +N » bubble a tag (--r-thumb), menus --r-pop, fields --r-ctl. ── */
+/* the stack: 3 overlapping photos, « +N », then the names that fit and « +N » — never an ellipsis cut mid-list */
+.ml-stack{display:flex;align-items:center;gap:5px;min-width:0;flex:1;border-radius:var(--r-thumb);outline:none}
+.ml-stack[tabindex]:focus-visible{box-shadow:0 0 0 1.5px var(--m-ink)}
+.ml-ph{flex:none;display:inline-flex;align-items:center}
+.ml-ph>*+*{margin-left:-5px}
+.ml-bub{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding:0 3px;border-radius:var(--r-thumb);background:var(--m-glass-3);
+  color:var(--m-ink);font-size:9.5px;font-weight:600;line-height:1;box-shadow:0 0 0 1px var(--m-edge)}
+.ml-nm{flex:1;min-width:0;display:flex;align-items:baseline;gap:4px;white-space:nowrap;overflow:hidden}
+.ml-nm .t{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ml-nm .k{flex:none;color:var(--m-mute);font-weight:500}
+/* the whole list (a mouse can go into it to scroll; past ~10 rows it scrolls) */
+.ml-tip{z-index:90;box-sizing:border-box;width:max-content;min-width:150px;max-width:min(260px,calc(100vw - 16px));padding:6px 4px 4px;border-radius:var(--r-pop);
+  display:flex;flex-direction:column;gap:2px;color:var(--m-ink);font-size:12px;line-height:1.35;text-align:left}
+.ml-tiph{padding:0 6px 2px;font-size:11.5px;font-weight:600;color:var(--m-mute)}
+.ml-tipl{list-style:none;margin:0;padding:0;max-height:254px;overflow:auto;display:flex;flex-direction:column}
+.ml-tipr{height:24px;flex:none;display:flex;align-items:center;gap:7px;padding:0 6px;border-radius:var(--r-row)}
+.ml-tipr .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+/* « Search models » on top of a menu past 8 models; the rows under it scroll, the menu's foot stays */
+.ml-search{flex:none;display:flex;align-items:center;gap:6px;height:var(--h-ctl-sm);margin:0 0 4px;padding:0 8px;border-radius:var(--r-ctl);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-mute);cursor:text}
+.ml-search:focus-within{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.ml-search input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:none;background:transparent;color:var(--m-ink);font:inherit;font-size:12.5px}
+.ml-search input::placeholder{color:var(--m-mute)}
+.lib-menu:has(>.ml-rows){overflow:hidden}
+.ml-rows{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:1px}
+.ml-none{padding:8px;font-size:12.5px;color:var(--m-mute)}
+/* All outfits' filter chips: ONE line; what does not fit sits in « +N ▾ » (the selected chips always shown — the row
+   scrolls sideways only if they alone are wider than it) */
+.libp-aofilt{position:relative;flex-wrap:nowrap}
+.libp-root.phone .libp-aofilt{overflow:visible}
+.libp-aofilt>.lib-chip{flex:none}
+.libp-aochips{flex:0 1 auto;min-width:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.libp-aochips::-webkit-scrollbar{display:none}
+.libp-aochips>.lib-chip{flex:none}
+.libp-aomeasure{position:absolute;left:0;top:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;display:flex;gap:6px}
+.libp-aomeasure>*{flex:none}
+.libp-aomore{position:relative;flex:none;display:inline-flex}
+.libp-aomorebtn{display:inline-flex;align-items:center;gap:4px}
+.libp-aomore .lib-menu.libp-aomoremenu{top:calc(100% + 6px);right:0;bottom:auto;width:min(260px,calc(100vw - 24px));max-height:min(380px,55vh)}
+.libp-root.phone .ml-search{height:40px}
+.libp-root.phone .ml-search input{font-size:16px}
+.lib-root.phone .ml-search input{font-size:16px}
+/* the detail's Location: her photo before each path; past 4 models « Show all N » (a quiet text button) */
+.libp-crumbs>.libp-mph{margin-right:2px}
+.libp-locall{align-self:flex-start;height:22px;margin-top:2px;padding:0 7px;border:0;border-radius:var(--r-thumb);background:transparent;color:var(--m-mute);
+  font:inherit;font-size:12px;font-weight:500;cursor:pointer;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.libp-locall:hover{background:var(--m-glass-2);color:var(--m-ink)}
+.libp-dbody.ph .libp-locall{height:30px;padding:0 10px;font-size:14px}
+.lib-tree .ml-search.lib-tsearch{margin:0 0 6px}
+/* the phone's detail menus sit in the page (no max-height): their model rows still stop at half the screen and scroll */
+.libp-dbody.ph .lib-menu>.ml-rows{max-height:50vh}
+
+/* RD5a: the right-click menu on a picture (ui/ContextMenu.tsx; the Library's menu rows on the popup glass, fixed at the
+   pointer — the component sets left / top), its inline sections (« Remove from… », the Studio's model pick), the detail's
+   × on a Location row, the All outfits bar's Delete */
+.lib-menu.ctx-menu{position:fixed;right:auto;z-index:80;width:260px;max-height:calc(100vh - 16px);overflow:auto;outline:none}
+.ctx-head{flex:none;display:flex;align-items:center;gap:6px;padding:2px 8px 6px;margin-bottom:3px;border-bottom:1px solid var(--m-edge-2);font-size:12px;font-weight:600;color:var(--m-mute)}
+.ctx-head .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--m-ink)}
+.ctx-st{flex:none;font-size:11px;font-weight:500}
+.ctx-sep{flex:none;height:1px;margin:4px 2px;background:var(--m-edge-2)}
+.ctx-grp{display:flex;flex-direction:column;gap:1px}
+.ctx-menu .row:focus-visible{background:var(--m-glass-2);outline:none}
+.ctx-menu .row.on{background:var(--m-glass-2)}
+.ctx-menu .row[aria-disabled="true"]{opacity:.45;cursor:default}
+.ctx-menu .row[aria-disabled="true"]:hover{background:transparent}
+.ctx-menu .row.danger{color:var(--m-red)}
+.ctx-menu .row.danger:hover,.ctx-menu .row.danger:focus-visible{background:color-mix(in srgb,var(--m-red) 10%,transparent)}
+.ctx-chev{flex:none;font-size:10px;color:var(--m-mute)}
+.ctx-sec{display:flex;flex-direction:column;gap:1px;padding:2px 0 4px 8px}
+.ctx-sec .ml-rows{max-height:240px}
+.ctx-pick{display:flex;flex-direction:column;gap:1px;min-height:0}
+.ctx-pick .ml-search{margin:0 0 4px}
+/* RD5c: the app's danger button (.rs-btn.danger, .svd-pri.danger) — white on --m-red, readable in both themes; armed
+   (« click again ») = a red ring outside it */
+.lib-btn.ctx-del,.libp-aobtn.ctx-del{background:var(--m-red);color:#fff;box-shadow:none;font-weight:600}
+.lib-btn.ctx-del:hover:not(:disabled),.libp-aobtn.ctx-del:hover:not(:disabled){background:var(--m-red);opacity:.9}
+.lib-btn.ctx-del.on,.libp-aobtn.ctx-del.on{box-shadow:0 0 0 2px color-mix(in srgb,var(--m-red) 45%,transparent)}
+.lib-btn.ctx-del:disabled{opacity:.5;cursor:default}
+.libp-locx{flex:none;margin-left:auto;width:20px;height:20px;padding:0;border:0;border-radius:var(--r-thumb);background:transparent;color:var(--m-mute);font-size:14px;line-height:1;cursor:pointer}
+.libp-locx:hover:not(:disabled){background:var(--m-sel);color:var(--m-red)}
+.libp-locx:disabled{opacity:.45;cursor:default}
+.libp-dbody.ph .libp-locx{width:30px;height:30px;font-size:17px}

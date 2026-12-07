@@ -5,6 +5,8 @@
 // Library pictures — headphones, product shots — as "Unassigned"), ONLY:
 //   · every picture LINKED to a model (a wardrobe_character_items row — its path is raw*, clean*: the DB check);
 //   · an unassigned Save to Library copy (…/outfit/studio-<16 hex>.<ext>: an extracted outfit not given to a model yet);
+//   · RI1 (2026-12-07, Adam): an unassigned raw from the agency's intake (…/outfit/raw-<16 hex>.<ext>: a still frame the
+//     VPS took from a Reels / TikTok link, POST /api/agency/raw-outfits — wardrobeRawIntake.ts), not given to a model yet;
 //   · a picture that LOST its last model link (no link now, and an unlink once took one from it: the Trash's link rows,
 //     the server's `unlinked` — wardrobeOutfitIndexServer.ts).
 //   A general Library picture (kind outfit, a clothing tag, an upload never linked) stays in Pictures only.
@@ -14,7 +16,10 @@
 //     raw/done — the links only, never "an outfit was extracted from it" (that redid Done after the user's Undo or
 //     "Move back to Raw");
 //   · Raw   — else.
-//   Unassigned: a Save to Library copy is Clean, anything else Raw.
+//   Unassigned: a Save to Library copy is Clean; RD5b (2026-12-07, Adam: an intake raw — or one cleaned in a batch with no
+//   destination — never left Raw after its clean, and could be cleaned and paid for twice): a picture with NO link, not a
+//   Studio copy, from which at least one outfit was extracted (the pairs' outfitsOf) is Done; anything else Raw (an intake
+//   raw included). The RD1p rule above stays for every LINKED picture: its links alone, never the pairs.
 // The raw ↔ outfit pairs: one batch read for the account (the server's outfit index, wardrobeExtractedFrom.ts
 // buildOutfitIndex — no bound; made_from read first once the columns are there, the derived chain else).
 //
@@ -54,6 +59,10 @@ const STUDIO_COPY_RE = /\/outfit\/studio-[0-9a-f]{16}\.[a-z0-9]{2,5}$/i;
 /** the url is a Save to Library copy (any account's shape: …/outfit/studio-<16 hex>.<ext>). Pure. */
 export const isStudioCopyUrl = (url: string): boolean => STUDIO_COPY_RE.test(url.split(/[?#]/)[0]);
 
+const RAW_INTAKE_RE = /\/outfit\/raw-[0-9a-f]{16}\.[a-z0-9]{2,5}$/i;
+/** RI1: the url is an agency intake raw (any account's shape: …/outfit/raw-<16 hex of sha256>.<ext>). Pure. */
+export const isRawIntakeUrl = (url: string): boolean => RAW_INTAKE_RE.test(url.split(/[?#]/)[0]);
+
 /** a picture's links (each model once; a link read without a path → "raw") */
 export const linksAt = (it: Linked): LinkAt[] => (it.characters ?? []).map((c) => ({ character: c, path: it.paths?.[c] ?? "raw" }));
 
@@ -61,11 +70,11 @@ export const linksAt = (it: Linked): LinkAt[] => (it.characters ?? []).map((c) =
 export type Unlinked = ReadonlySet<string>;
 const NONE: Unlinked = new Set();
 
-/** The picture belongs in All outfits (see the header): linked to a model, or an unassigned Studio copy, or one that lost
- *  its last model link (`unlinked`). Pure. */
+/** The picture belongs in All outfits (see the header): linked to a model, or an unassigned Studio copy, or an unassigned
+ *  intake raw (RI1), or one that lost its last model link (`unlinked`). Pure. */
 export function isOutfitItem(it: Judged, unlinked: Unlinked = NONE): boolean {
   if ((it.characters ?? []).length) return true;
-  return isStudioCopyUrl(it.url) || unlinked.has(lc(it.id));
+  return isStudioCopyUrl(it.url) || isRawIntakeUrl(it.url) || unlinked.has(lc(it.id));
 }
 
 /** the pairs indexed both ways (ids lowercased) */
@@ -85,12 +94,17 @@ export function pairIndexOf(pairs: readonly OutfitPair[]): PairIndex {
   return { rawsOf, outfitsOf };
 }
 
-/** A picture's status and whether it is unassigned (see the header) — its links only (RD1p: the pairs never make it
- *  Done; the second argument is kept for the callers that pass the pairs). Pure. */
-export function outfitStatusOf(it: Judged, _pairs?: PairIndex): { status: OutfitStatus; unassigned: boolean } {
-  void _pairs;
+/** A picture's status and whether it is unassigned (see the header). A linked picture: its links only (RD1p: the pairs
+ *  never make it Done). RD5b: an UNASSIGNED one (no link, not a Studio copy) with an outfit extracted from it (`pairs`'
+ *  outfitsOf) is Done; without `pairs` (not read yet) it stays Raw. Pure. */
+export function outfitStatusOf(it: Judged, pairs?: PairIndex): { status: OutfitStatus; unassigned: boolean } {
   const links = linksAt(it);
-  if (!links.length) return { status: isStudioCopyUrl(it.url) ? "clean" : "raw", unassigned: true };
+  // unassigned: a Studio copy is an extracted outfit (Clean); RD5b: a raw already cleaned is Done; an intake raw (RI1) and
+  // anything else is Raw
+  if (!links.length) {
+    if (isStudioCopyUrl(it.url)) return { status: "clean", unassigned: true };
+    return { status: (pairs?.outfitsOf.get(lc(it.id))?.length ?? 0) > 0 ? "done" : "raw", unassigned: true };
+  }
   if (links.some((l) => linkRootOf(l.path) === "clean")) return { status: "clean", unassigned: false };
   if (links.some((l) => isRawDonePath(l.path))) return { status: "done", unassigned: false };
   return { status: "raw", unassigned: false };
@@ -106,7 +120,7 @@ export function allOutfitsOf<T extends Judged>(items: readonly T[], idx: PairInd
     const id = lc(it.id);
     if (seen.has(id) || !isOutfitItem(it, unlinked)) continue;
     seen.add(id);
-    out.push({ item: it, ...outfitStatusOf(it), models: [...(it.characters ?? [])] });
+    out.push({ item: it, ...outfitStatusOf(it, idx), models: [...(it.characters ?? [])] }); // RD5b: the pairs passed
   }
   return out;
 }
@@ -193,7 +207,8 @@ export function assignPlanOf(
     want.set(key(id, c), { id, character: c, path, pick });
   };
   const ids = [...new Set(picks.map(lc))].filter((id) => byId.has(id));
-  const statusOf = new Map(ids.map((id) => [id, outfitStatusOf(byId.get(id)!).status]));
+  // RD5b: the pairs passed — an unassigned raw already cleaned (Done) goes to her raw/done, as its tab says
+  const statusOf = new Map(ids.map((id) => [id, outfitStatusOf(byId.get(id)!, idx).status]));
   let already = 0;
   for (const { her, cleanPath: herClean } of targets)
     for (const id of ids) {

@@ -71,7 +71,7 @@ export function readQuery(sp: URLSearchParams): TrendingQuery {
     if (VALUE_RE.test(v)) q[k] = v;
   }
   const sort = sp.get("sort") ?? "";
-  if (sort === "newest" || sort === "trending" || sort === "views" || sort === "likes") q.sort = sort;
+  if (sort === "newest" || sort === "latest" || sort === "trending" || sort === "trending_now" || sort === "views" || sort === "likes") q.sort = sort;
   const since = sp.get("since") ?? "";
   if (since && Number.isFinite(Date.parse(since))) q.since = new Date(since).toISOString();
   const cursor = sp.get("cursor") ?? "";

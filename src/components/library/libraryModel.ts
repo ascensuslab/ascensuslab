@@ -46,14 +46,16 @@ import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { ALL_OUTFITS_FOLDER, isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
 import { displayUrl, thumbUrl } from "@/lib/thumb";
 import { savedOnDate } from "@/lib/team";
+import { namesShort } from "./modelListModel";
 import { FOLDER_FIXED, LINKS_NOT_SET_UP, PATHS_NOT_SET_UP, type ExtractedOutfit, type WardrobeUse } from "@/lib/wardrobe";
 import { plainLbItem } from "@/components/lightbox/compareModel";
-import type { LbItem } from "@/components/lightbox/lightboxModel";
+import type { LbCompareSides, LbItem } from "@/components/lightbox/lightboxModel";
 
 export { CHARACTER_FOLDER } from "@/lib/wardrobe";
 
 /** "Isa", "Isa and Elena", "Isa, Elena and Anna" (RD1o: the assign toast) */
-const namesList = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+/** RD4 (2026-12-07): a toast names at most 2 models, then « +N models » (« Katzu, Valentine +3 models ») — modelListModel */
+const namesList = (names: readonly string[]): string => namesShort(names);
 
 /** Every string of the Library. */
 export const LIB_COPY = {
@@ -183,6 +185,7 @@ export const LIB_COPY = {
   openInLibrary: "Open in Library",
   openInLibraryTip: "Close this and open the outfit in her Clean folder, its details open",
   rawPhoto: "Raw photo",
+  cleanOutfit: "Clean outfit",
   extractedName: (i: number, n: number) => (n === 1 ? "Extracted outfit" : `Extracted outfit ${i} of ${n}`),
   // ── RD1i: the detail in sections (Adam's A, with B's raw / outfit pair on top) ──
   untitled: "Untitled",
@@ -394,7 +397,18 @@ export function libraryTree(items: readonly WardrobeItem[], rows: readonly Pick<
   const agent = new Set(rows.filter((r) => r.made_by === "agent").map((r) => normalizeFolder(r.path) ?? r.path));
   for (const c of roster) {
     if (!c.id) continue;
-    const count = (at: string) => characterPictures(items, c, at).length;
+    // her pictures per link path, read in ONE pass; a folder's count adds the paths its view holds (inCharacterFolder's
+    // rule). Never characterPictures(…).length here: that filters and sorts the whole Library once per folder row.
+    const held = new Map<string, number>();
+    for (const it of items) {
+      const p = herLinkPath(it, c);
+      if (p !== null) held.set(p, (held.get(p) ?? 0) + 1);
+    }
+    const count = (at: string) => {
+      let n = 0;
+      for (const [p, k] of held) if (isInLinkView(p, at)) n += k;
+      return n;
+    };
     characters.push({ path: characterFolderOf(c.id), name: c.name, label: c.name, depth: 0, agent: false, count: count("clean"), character: c.id, role: "her", link: "clean" });
     for (const p of herFolders(items, rows, c)) {
       const sub = p.includes("/");
@@ -475,6 +489,8 @@ export function readLibraryUrl(sp: URLSearchParams | null | undefined): LibraryU
  *  (`&open=<id>` — the page opens it, then drops the parameter). Pure. */
 export const libraryOpenHref = (characterId: string, path: string, itemId: string): string =>
   `/library?${librarySearch({ folder: characterFolderPath(characterId, path), kind: null, q: "" })}&open=${encodeURIComponent(itemId)}`;
+/** RD5b: Library › All outfits with this picture's detail open (a picture no model holds) */
+export const allOutfitsOpenHref = (itemId: string): string => `/library?${librarySearch({ folder: ALL_OUTFITS_FOLDER, kind: null, q: "" })}&open=${encodeURIComponent(itemId)}`;
 /** RD1d: the picture id a page URL asks to open (`open`, a UUID), else null. Pure. */
 export function readOpenParam(sp: URLSearchParams | null | undefined): string | null {
   const v = (sp?.get("open") ?? "").trim().toLowerCase();
@@ -488,13 +504,21 @@ export const isCleanPhoto = (it: Pick<WardrobeItem, "id" | "characters" | "paths
   return !!p && linkRootOf(p) === "clean";
 };
 
+/** RD5c (Adam: raw photo on the left, clean outfit on the right, in every side by side): a Library pair's Side by side,
+ *  by what the Lightbox's item itself is — a clean outfit (its raw is the original: already on the left) or a raw photo
+ *  (its clean outfit is the original: the output starts on the left). Tags « Raw photo » / « Clean outfit ». Pure. */
+export function libCompareSidesOf(item: "raw" | "clean"): LbCompareSides {
+  return item === "clean" ? { original: LIB_COPY.rawPhoto, output: LIB_COPY.cleanOutfit } : { original: LIB_COPY.cleanOutfit, output: LIB_COPY.rawPhoto, outputFirst: true };
+}
+
 /** RD1d: the Lightbox's items for "See extracted outfit": one per outfit, the raw photo as its original (Side by side on at once — `pair`), the
  *  "Open in Library" link (`studio`'s row), the folder it sits in. Pure. */
 export function extractedLbItems(raw: WardrobeItem, outfits: readonly ExtractedOutfit[], roster: readonly LibCharacter[]): LbItem[] {
   const rawName = displayNameOf(raw) || LIB_COPY.rawPhoto;
   return outfits.map((o, i) => {
     const who = roster.find((c) => c.id === o.character)?.name;
-    const where = [...(who ? [who] : []), ...linkPathWords(o.path)].join(" / ");
+    // RD5b: an outfit no model holds (character "") — "Unassigned", Open in Library → All outfits with its detail
+    const where = o.character ? [...(who ? [who] : []), ...linkPathWords(o.path)].join(" / ") : LIB_COPY.unassigned;
     return {
       ...plainLbItem({ key: o.id, url: o.url, video: false, name: LIB_COPY.extractedName(i + 1, outfits.length) }),
       // RD1f: the stage shows a screen-sized variant of each side (a 4 MP PNG took 20 s+); url stays the original
@@ -503,7 +527,8 @@ export function extractedLbItems(raw: WardrobeItem, outfits: readonly ExtractedO
       sources: [{ label: LIB_COPY.rawPhoto, meta: rawName, thumb: raw.url, url: raw.url, display: displayUrl(raw.url), original: true }],
       info: [{ label: "Folder", value: where }],
       pair: true,
-      studio: { href: libraryOpenHref(o.character, o.path, o.id), hint: LIB_COPY.openInLibraryTip, label: LIB_COPY.openInLibrary },
+      compareSides: libCompareSidesOf("clean"),
+      studio: { href: o.character ? libraryOpenHref(o.character, o.path, o.id) : allOutfitsOpenHref(o.id), hint: LIB_COPY.openInLibraryTip, label: LIB_COPY.openInLibrary },
     };
   });
 }

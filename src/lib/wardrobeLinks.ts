@@ -16,6 +16,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { keepInTrash } from "@/lib/trash/store";
+import { linksTrashLabel } from "@/lib/trash/model";
 import {
   FOLDER_FIXED,
   FOLDER_NOT_EMPTY,
@@ -259,11 +260,13 @@ async function trashLinks(admin: SupabaseClient, accountId: string, character: A
     rows.push(...((data ?? []) as Record<string, unknown>[]));
   }
   if (!rows.length) return;
-  const { data: first } = await admin.from("wardrobe_items").select("url").eq("id", String(rows[0].item_id)).maybeSingle();
+  const { data: first } = await admin.from("wardrobe_items").select("url, name").eq("id", String(rows[0].item_id)).maybeSingle();
   const n = rows.length;
+  const pic = first as { url?: string; name?: string | null } | null;
+  // RD5a: one picture → its name (« grey-hoodie · removed from Anna »), so the Trash's text list says which one
   await keepInTrash(admin, accountId, "library_links", rows, {
-    label: `${n === 1 ? "1 picture" : `${n} pictures`} removed from ${character.name || "a character"}`,
-    thumb: (first as { url?: string } | null)?.url ?? null,
+    label: linksTrashLabel(n, pic?.name ?? null, character.name),
+    thumb: pic?.url ?? null,
   });
 }
 

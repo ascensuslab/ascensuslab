@@ -24,22 +24,39 @@
 //   (LibPhoneSummary) and the bottom bar (LibPhoneBar: Clear · the verbs · Add to…), the tab bar hidden; the detail is a
 //   tall sheet.
 // The URL: /library?folder=<path>&kind=&q= (Saved's way: a folder pushes, the chip and the search rewrite in place).
+// RD2b (2026-12-07, Adam): Clean outfits — the page's ONE useCleanBatches (CleanPanel.tsx): « Clean outfits (N) » in her Raw
+//   (and her raw folders; never Done, never Clean) on the set bar and the phone's bottom bar, and in All outfits' Raw tab
+//   (AllOutfits.tsx); the panel; the tiles' badges; the detail's « Clean outfit »; the progress line beside the meta (the
+//   phone: over the grid). Done pictures → the Library read again in place.
+// RD5b (2026-12-07, Adam): the detail's pair block (a Clean outfit's « Raw photo », a Raw / Done photo's « Clean outfit » —
+//   All outfits from its pair index, a model's folder from the reads below; a thumbnail → the side by side Lightbox, its ↗ →
+//   that picture in the panel) and « View larger » (the panel's picture, or the right-click menu's first row) — THE site
+//   Lightbox over the grid shown (← → in its order and filters; a known pair → « Compare with raw photo / clean outfit »);
+//   closing it leaves the panel on the picture last shown (when the panel was open). Pure part: pairViewModel.ts.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import Lightbox from "@/components/lightbox/Lightbox";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Sheet from "@/components/shell/Sheet";
 import HoverTips from "@/components/ui/HoverTips";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { toast } from "@/components/ui/feedback";
-import { fetchExtractedOutfits, fetchRawOfOutfit, type ExtractedOutfit, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
+import { fetchExtractedOutfits, fetchRawOfOutfit, isRawTodoPath, type ExtractedOutfit, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
 import { Ic, cls, errText, useLibraryBody, useLibraryData, type LibraryBodyOptions, type LibraryNav, type LibraryPreload } from "./LibraryBody";
 import { DetailPanel, useLibraryDetail, type AllOutfitsContext, type DetailMenu } from "./LibraryDetail";
 import { LibPhoneBar, LibPhoneSummary, LibSetBar } from "./LibrarySelect";
-import { LIB_COPY, detailTitleOf, doneActionOf, isCleanPhoto, librarySearch, offersExtracted, pagePathLabels, readLibraryUrl, readOpenParam, type LibCharacter, type LibraryUrl } from "./libraryModel";
+import { LIB_COPY, detailTitleOf, doneActionOf, isCleanPhoto, librarySearch, offersExtracted, openCharacterOf, pagePathLabels, readLibraryUrl, readOpenParam, type LibCharacter, type LibraryUrl } from "./libraryModel";
+import { useCleanBatches } from "./CleanPanel";
+import { CleanBadge, CleanButton, CleanProgress } from "./cleanBatch";
+import { cleanButtonOf, cleanEligibleOf } from "./cleanBatchModel";
 import ExtractedOutfits from "./ExtractedOutfits";
 import { useAllOutfits } from "./AllOutfits";
+import { usePictureMenu, usePictureOps } from "./PictureMenu";
+import type { MenuPlace, PictureStatus } from "./pictureMenuModel";
 import { isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
+import { asExtracted, pairPicsOfExtracted, pairPicsOfIndex, pairSideOf, viewerItemsOf, type PairPic, type PairSide } from "./pairViewModel";
 import { preloadDisplay } from "@/lib/thumb";
 import { libraryLabel } from "./useLibraryPicks";
 import { HANDOFF_WORDS, libraryStudioHref } from "@/lib/studio/libraryHandoff";
@@ -119,7 +136,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
 
   const lib = useLibraryData(preload);
   // ── RD1d: Raw › Done's "See extracted outfit" — the outfits read, then the Lightbox over them (ExtractedOutfits.tsx) ──
-  const [extracted, setExtracted] = useState<{ raw: WardrobeItem; outfits: ExtractedOutfit[] } | null>(null);
+  const [extracted, setExtracted] = useState<{ raw: WardrobeItem; outfits: ExtractedOutfit[]; start?: string } | null>(null);
   const [looking, setLooking] = useState<string | null>(null);
   // RD1g: the read starts when the detail opens on a Done photo (below) and is kept per picture for the page's life — a
   // click then opens the Lightbox at once, or waits for that same read (one request per picture, never two in flight)
@@ -184,8 +201,8 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     }
   };
   // RD1q: the raw is not among the pictures read → the Lightbox from what the server answered (never a dead button)
-  const seeRaw = (it: WardrobeItem, raw: ExtractedOutfit, her: { id: string }) => {
-    const rawItem: WardrobeItem = lib.data?.items.find((x) => x.id === raw.id) ?? {
+  const rawItemOf = (it: WardrobeItem, raw: ExtractedOutfit): WardrobeItem =>
+    lib.data?.items.find((x) => x.id === raw.id) ?? {
       id: raw.id,
       user_id: it.user_id,
       kind: "outfit",
@@ -196,12 +213,24 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
       height: null,
       sort: 0,
       created_at: it.created_at,
-      characters: [raw.character],
-      paths: { [raw.character]: raw.path },
+      characters: raw.character ? [raw.character] : [],
+      paths: raw.character ? { [raw.character]: raw.path } : {},
     };
+  const seeRaw = (it: WardrobeItem, raw: ExtractedOutfit, her: { id: string }) => {
+    const rawItem = rawItemOf(it, raw);
     const path = it.paths?.[her.id] ?? "clean";
     setExtracted({ raw: rawItem, outfits: [{ id: it.id, url: it.url, character: her.id, path }] });
   };
+  // ── RD2b: Clean outfits — the page's one poll of the server's batches, the panel ──
+  const cleaning = useCleanBatches(lib);
+  // ── RD5a: the remove / delete operations (the right-click menu, All outfits' bar, the detail's × and Trash) ──
+  const pictureOps = usePictureOps({
+    lib,
+    // pictures moved to the Trash: their detail closes
+    onGone: (ids) => {
+      if (shownId.current && ids.includes(shownId.current)) detail.close();
+    },
+  });
   // ── a picture's detail (LibraryDetail.tsx — the Character page's Library section draws the same) ──
   const detail = useLibraryDetail({
     lib,
@@ -211,6 +240,13 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     uses: givenUses,
     extracted: { onSee: (it) => void seeExtracted(it), busy: looking },
     studio: { extract: (it, her) => void toStudio(it, her, true), use: (it, her) => void toStudio(it, her, false), seeRaw, template: tplName, busy: going },
+    clean: { stateOf: cleaning.stateOf, open: (it, her) => cleaning.open({ ids: [it.id], her }), retry: cleaning.retry },
+    ops: {
+      removeFromOne: (it, c) => void pictureOps.removeFrom([{ id: it.id, status: null, holders: it.characters ?? [] }], [c], "picture"),
+      trashOne: (it) => void pictureOps.trash([it.id]),
+    },
+    // RD5b: the pair block (below: pairViewOf) and View larger (the site Lightbox)
+    pairs: { of: (it) => pairViewOf(it), view: (it) => viewLarger(it) },
   });
   useEffect(() => {
     shownId.current = detail.openId;
@@ -247,12 +283,75 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     select: true,
     onSelect: closeDetail,
     start,
+    // RD2b: "Cleaning…" / "Failed · Retry" on a tile
+    badgeOf: (it) => <CleanBadge st={cleaning.stateOf(it.id)} onRetry={() => cleaning.retry(it.id)} />,
+    // RD5a: a tile's right-click → the picture menu (below)
+    onPictureMenu: (r) => pictureMenu.open(r),
   });
   const { data, items, folder, selecting, browse } = body;
   const { searchField, grid, fileInput, treeNav, folderButtons, subButtons, subLine, phoneNewField } = body.parts;
   // RD1k: Library › All outfits (AllOutfits.tsx) — its own grid, tabs, filters, selection and Assign to
   const allView = isAllOutfitsFolder(folder);
-  const ao = useAllOutfits({ lib, phone, active: allView, openId: detail.openId, onOpen: detail.open });
+  const ao = useAllOutfits({ lib, phone, active: allView, openId: detail.openId, onOpen: detail.open, clean: cleaning, ops: pictureOps, onMenu: (r) => pictureMenu.open(r) });
+  // RD2b: « Clean outfits (N) » in her Raw or a raw folder of hers (never Done, never Clean): the selected photos still to do
+  const herOpen = openCharacterOf(folder, lib.roster);
+  const byId = useMemo(() => new Map(items.map((x) => [x.id, x])), [items]);
+  const herCleanable =
+    herOpen && isRawTodoPath(herOpen.at)
+      ? cleanEligibleOf(
+          body.sel,
+          (id) => {
+            const x = byId.get(id);
+            return !!x && doneActionOf(x, herOpen.c)?.done === true;
+          },
+          (id) => cleaning.stateOf(id)?.state,
+        )
+      : null;
+  const herBtn = herCleanable ? cleanButtonOf(herCleanable) : null;
+  const herClean = (look: "bar" | "icon") =>
+    herOpen && herCleanable && herBtn?.show ? (
+      <CleanButton n={herBtn.n} off={herBtn.off || body.busy} tip={herBtn.tip} look={look} onClick={() => cleaning.open({ ids: herCleanable.ids, her: herOpen.c, onLaunched: body.endSelect })} />
+    ) : null;
+  // ── RD5a: the right-click menu on a picture — All outfits (its tab's status) or one of a model's folders ──
+  const aoStatusById = useMemo(() => new Map(ao.entries.map((e) => [e.item.id, e.status])), [ao.entries]);
+  const menuPlace: MenuPlace | null = allView ? { kind: "all" } : herOpen ? { kind: "folder", her: herOpen.c, rawTodo: isRawTodoPath(herOpen.at) } : null;
+  const menuStatusOf = (it: WardrobeItem): PictureStatus | null => {
+    if (allView) return aoStatusById.get(it.id) ?? null;
+    if (!herOpen) return null;
+    const d = doneActionOf(it, herOpen.c);
+    if (d) return d.done ? "raw" : "done";
+    return isCleanPhoto(it, herOpen.c) ? "clean" : null;
+  };
+  const pictureMenu = usePictureMenu({
+    lib,
+    ops: pictureOps,
+    place: menuPlace,
+    statusOf: menuStatusOf,
+    cleanOf: (ids) => {
+      // the Clean outfits button's own rule (All outfits: its Raw photos; her Raw: the photos still to do)
+      if (!allView && !(herOpen && isRawTodoPath(herOpen.at))) return null;
+      const e = cleanEligibleOf(
+        ids,
+        (id) => {
+          const x = byId.get(id);
+          return !!x && menuStatusOf(x) === "raw";
+        },
+        (id) => cleaning.stateOf(id)?.state,
+      );
+      return { facts: cleanButtonOf(e), ids: e.ids };
+    },
+    onClean: (ids, host) => cleaning.open({ ids: [...ids], her: allView ? null : (herOpen?.c ?? null), onLaunched: host.clearSel }),
+    detail: { rename: detail.rename },
+    // RD5b: the menu's first row
+    view: (it) => viewLarger(it),
+    studio: { use: (it, her) => void toStudio(it, her, false), extract: (it, her) => void toStudio(it, her, true) },
+    // the detail opens on it first (the Lightbox opens over the picture the panel shows)
+    seeExtracted: (it) => {
+      detail.open(it);
+      window.setTimeout(() => void seeExtracted(it), 0);
+    },
+  });
+  const progressText = cleaning.progress?.text ?? null;
   useHideTabBar(phone && (selecting || (allView && ao.selecting)));
 
   const openItem = detail.openId ? (items.find((x) => x.id === detail.openId) ?? null) : null;
@@ -321,6 +420,79 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   /** RD1i: the open Done photo's outfits — undefined while the read runs */
   const foundOf = (it: WardrobeItem): readonly ExtractedOutfit[] | undefined => (found && found.id === it.id && found.key === linksKeyOf(it) ? found.outfits : undefined);
 
+  // ── RD5b: the pair in the detail, and View larger ──
+  const { idx: aoIdx, pairsRead: aoPairsRead } = ao;
+  const charFolder = body.charFolder;
+  /** a picture's pair: All outfits → the page's pair index (undefined until it is read); her folder → the reads above
+   *  (her Clean outfit → its raws, her Done photo → its outfits; only the open picture's); elsewhere none */
+  const pairPicsOf = useCallback(
+    (it: WardrobeItem): { side: PairSide; pics: readonly PairPic[] | undefined } | null => {
+      if (allView) {
+        const st = aoStatusById.get(it.id) ?? null;
+        const side = pairSideOf(st);
+        return side ? { side, pics: aoPairsRead ? pairPicsOfIndex(it, st, aoIdx, byId, lib.roster) : undefined } : null;
+      }
+      if (!charFolder) return null;
+      const key = linksKeyOf(it);
+      if (isCleanPhoto(it, charFolder)) return { side: "raw", pics: pairPicsOfExtracted(madeFrom && madeFrom.id === it.id && madeFrom.key === key ? madeFrom.raws : undefined, "raw", byId, lib.roster) };
+      if (offersExtracted(it, charFolder)) return { side: "clean", pics: pairPicsOfExtracted(found && found.id === it.id && found.key === key ? found.outfits : undefined, "clean", byId, lib.roster) };
+      return null;
+    },
+    [allView, aoStatusById, aoPairsRead, aoIdx, byId, lib.roster, charFolder, madeFrom, found],
+  );
+  /** a thumbnail of the pair → the side by side Lightbox: main | the picture clicked (ExtractedOutfits.tsx) */
+  const comparePair = (main: WardrobeItem, side: PairSide, pics: readonly PairPic[], p: PairPic) => {
+    if (side === "clean") return setExtracted({ raw: main, outfits: pics.map(asExtracted), start: p.id });
+    const her = herOpen?.c.id ?? main.characters?.[0] ?? "";
+    setExtracted({ raw: rawItemOf(main, asExtracted(p)), outfits: [{ id: main.id, url: main.url, character: her, path: her ? (main.paths?.[her] ?? "clean") : "clean" }] });
+  };
+  const pairViewOf = (it: WardrobeItem) => {
+    const pv = pairPicsOf(it);
+    if (!pv) return null;
+    return {
+      ...pv,
+      compare: (p: PairPic) => comparePair(it, pv.side, pv.pics ?? [], p),
+      // its ↗: that picture in the panel (the grid stays as it is)
+      select: (p: PairPic) => {
+        const x = byId.get(p.id);
+        if (x) detail.open(x);
+      },
+      canSelect: (p: PairPic) => byId.has(p.id),
+    };
+  };
+  // View larger: THE site Lightbox over the grid shown, in its order and filters (the picture alone when the grid does not
+  // show it); a picture with a known pair → its Compare
+  const [viewKey, setViewKey] = useState<string | null>(null);
+  const aoShown = ao.shown;
+  const gridPics = useMemo(() => (allView ? aoShown.map((e) => e.item) : body.shown), [allView, aoShown, body.shown]);
+  const viewOn = viewKey !== null;
+  const viewItems = useMemo(() => {
+    if (!viewOn) return [];
+    const inGrid = gridPics.some((x) => x.id === viewKey);
+    const one = viewKey ? byId.get(viewKey) : undefined;
+    const list = inGrid ? gridPics : one ? [one] : [];
+    return viewerItemsOf(list, (x) => {
+      const pv = pairPicsOf(x as WardrobeItem);
+      return pv && pv.pics?.length ? { side: pv.side, pics: pv.pics } : null;
+    });
+    // the list is taken when the Lightbox opens and as the grid changes; stepping (viewKey) never rebuilds it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewOn, gridPics, byId, pairPicsOf]);
+  const viewLarger = (it: WardrobeItem) => {
+    setExtracted(null);
+    setViewKey(it.id);
+  };
+  /** the Lightbox's ← → set the picture; its close leaves the panel on the picture last shown (when the panel is open) */
+  const onView = (k: string | null) => {
+    if (k) return setViewKey(k);
+    const last = viewKey;
+    setViewKey(null);
+    const x = last ? byId.get(last) : undefined;
+    if (x && detail.openId && x.id !== detail.openId) detail.open(x);
+  };
+  const viewerBox =
+    viewKey && viewItems.length && typeof document !== "undefined" ? createPortal(<Lightbox items={viewItems} openKey={viewKey} onOpen={onView} />, document.body) : null;
+
   // ── the whole page is a drop zone for files (a drag that carries "Files"; a dragged tile never does) ──
   const [dropping, setDropping] = useState(!!forceDropping);
   const addFiles = useRef(body.addFiles);
@@ -371,7 +543,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     </div>
   ) : null;
 
-  const extractedBox = extracted ? <ExtractedOutfits raw={extracted.raw} outfits={extracted.outfits} roster={lib.roster} onClose={() => setExtracted(null)} /> : null;
+  const extractedBox = extracted ? <ExtractedOutfits raw={extracted.raw} outfits={extracted.outfits} roster={lib.roster} start={extracted.start} onClose={() => setExtracted(null)} /> : null;
 
   // ── the detail's body (the panel's and the phone sheet's): LibraryDetail.tsx ──
   const detailBody = (it: WardrobeItem) => detail.render(body, it, foundOf(it), rawsOf(it), aoContext);
@@ -397,9 +569,14 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
             </div>
           )}
           {phoneNewField}
+          {progressText && (
+            <div className="libp-cbpline">
+              <CleanProgress text={progressText} />
+            </div>
+          )}
           {allView ? ao.grid : grid}
         </div>
-        {selecting && <LibPhoneBar body={body} />}
+        {selecting && <LibPhoneBar body={body} extra={herClean("icon")} />}
         {allView && ao.phoneBar}
         {allView && ao.dialog}
         {openItem && (
@@ -410,6 +587,9 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
         {fileInput}
         {dropOverlay}
         {extractedBox}
+        {viewerBox}
+        {cleaning.panel}
+        {pictureMenu.node}
       </div>
     );
   }
@@ -434,13 +614,14 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
             ))}
           </nav>
           <span className="tr-meta">{data ? LIB_COPY.meta(items.length) : ""}</span>
+          <CleanProgress text={progressText} />
           <span className="sp" />
           {!allView && searchField}
           <button type="button" className="lib-btn" onClick={browse}>
             {Ic.upload()}
             {LIB_COPY.upload}
           </button>
-          {selecting && !allView && <LibSetBar body={body} />}
+          {selecting && !allView && <LibSetBar body={body} extra={herClean("bar")} />}
         </div>
         <div className="tr-h2 libp-h2">{allView ? ao.heading : subLine(null)}</div>
       </div>
@@ -455,6 +636,9 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
       {fileInput}
       {dropOverlay}
       {extractedBox}
+      {viewerBox}
+      {cleaning.panel}
+      {pictureMenu.node}
       {/* RD1: the detail's Mark as done / Move back to Raw (RD1d: See extracted outfit, the Lightbox's Open in Library) explain
           themselves on hover (ui/HoverTips) */}
       <HoverTips />

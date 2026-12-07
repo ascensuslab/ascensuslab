@@ -23,16 +23,28 @@
 //   changed since is left as it is, the toast says how many); the page reads the Library and the pairs again after both.
 //   A model filter or the Unassigned toggle drops the selected pictures it hides (the selection = what is on screen).
 //   The multi-pick menu's unticked rows show an empty check box (several can be ticked).
+// RD2b (2026-12-07, Adam): the Raw tab's set bar (and the phone's bottom bar) carries « Clean outfits (N) » — the selected
+//   Raw photos not being cleaned already, ≤ 100 — which opens the Clean panel (CleanPanel.tsx; the page's one
+//   useCleanBatches); a card shows "Cleaning…" or "Failed · Retry" (cleanBatch.tsx CleanBadge).
+// RD4 (2026-12-07, Adam: « once there are many models it is unreadable »): a card's footer is a ModelStack (3 photos
+//   then « +N », the names that fit then « +N », the whole list on hover / focus / tap); the model filter chips stay on
+//   ONE line — what does not fit goes into a « +N ▾ » menu with check boxes (the selected ones always chips); Assign to ▾
+//   scrolls with its footer pinned, « Search models » past 8, the checked ones first (the order taken when it opens).
 // RD1r (2026-12-06, Adam): the click answers at once — a sticky keyed toast ("Assigning 5 outfits to Isa and Elena…",
 //   "Undoing…") stands while the server works, the pictures concerned dimmed (busy); the answer's toast takes its place
 //   under the same key (its Undo kept for the site's Undo window, UNDO_MS), or an error toast.
+// RD5a (2026-12-07, Adam: « right-clicking an outfit does nothing … I cannot remove outfits from some models' wardrobe »):
+//   a right-click on a card (every tab; never on a phone) opens the Library's picture menu (PictureMenu.tsx — Finder's
+//   rule: a card of the selection → the whole selection; another card → that card, and it becomes the selection when one
+//   exists); the set bar (and the phone's bottom bar) carries « Remove from ▾ » (the models holding the selected pictures,
+//   multi-pick; they stay in the Library) and « Delete » (the Trash for every model; > 10 pictures → a second click).
 // Speed: the pictures and their links are the page's one Library read (useLibraryData); the raw ↔ outfit pairs are ONE
 // batch read for the account (fetchOutfitPairs — the client cache, 5 min; dropped and read again after an assign, and by
 // every wardrobe write). RD1l: no bound (the server's per-account index, wardrobeExtractedFrom.ts buildOutfitIndex); the
 // read also names the pictures that lost their last model link (`unlinked`) — the view shows only the linked ones, the
 // unassigned Studio copies and those (wardrobeAllOutfits.ts isOutfitItem).
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAreaPaint } from "@/lib/ui/useHold";
 import { UNDO_MS, toast } from "@/components/ui/feedback";
 import { tipAttrs } from "@/components/ui/HoverTips";
@@ -40,6 +52,10 @@ import { PhoneSelBarFrame } from "@/components/trending/TrendingSelect";
 import { NewCharacterDialog } from "@/components/characters/Characters";
 import { invalidate } from "@/lib/clientCache";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { savedOnDate, saverName, saverRowOf } from "@/lib/team";
+import { useTeam } from "@/lib/useTeam";
+import { ModelPhoto, ModelSearchField, ModelStack, NoModelMatch, escClearsField, useMenuModels } from "./ModelList";
+import { MODEL_LIST_WORDS, chipsOverflow } from "./modelListModel";
 import { OUTFIT_PAIRS_KEY, assignOutfits, fetchOutfitPairs, folderLeaf, librarySlug, undoAssignedOutfits, type AssignedChange, type WardrobeItem } from "@/lib/wardrobe";
 import {
   NO_FILTER,
@@ -54,19 +70,16 @@ import {
   type OutfitStatus,
 } from "@/lib/wardrobeAllOutfits";
 import { Ic, SkeletonCells, SkeletonCount, cls, errText, type LibraryData } from "./LibraryBody";
+import { CleanBadge, CleanButton } from "./cleanBatch";
+import { cleanButtonOf, cleanEligibleOf } from "./cleanBatchModel";
+import type { CleanBatches } from "./CleanPanel";
+import { DeleteButton, RemoveFromButton, type MenuHost, type MenuRequest, type PictureOps } from "./PictureMenu";
+import { menuTargets, type MenuPic } from "./pictureMenuModel";
+import { menuPointOf } from "./pairViewModel";
 import { LIB_COPY, herFolders, type LibCharacter } from "./libraryModel";
 
-/** a model's small round photo (her initial when she has none) */
-export function ModelPhoto({ c, size = 18 }: { c: Pick<LibCharacter, "name" | "photo">; size?: number }) {
-  return c.photo ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img className="libp-mph" src={thumbUrl(c.photo, 64)} alt="" width={size} height={size} style={{ width: size, height: size }} loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
-  ) : (
-    <span className="libp-mph none" style={{ width: size, height: size, fontSize: Math.round(size * 0.5) }} aria-hidden="true">
-      {(c.name.trim()[0] ?? "?").toUpperCase()}
-    </span>
-  );
-}
+/** a model's small round photo (her initial when she has none) — RD4: lives in ModelList.tsx, kept exported here */
+export { ModelPhoto } from "./ModelList";
 
 /** RD1p: the Undo's toast when some links changed since the assign (left as they are) */
 const UNDO_SKIPPED = (n: number) => `${n === 1 ? "1 link" : `${n} links`} changed since — left as ${n === 1 ? "it is" : "they are"}`;
@@ -86,12 +99,22 @@ export type AllOutfitsOptions = {
   /** the picture whose detail is open (its card ringed) */
   openId: string | null;
   onOpen: (it: WardrobeItem) => void;
+  /** RD2b: the page's Clean outfits (the badges, the Raw tab's button) — absent = none */
+  clean?: CleanBatches;
+  /** RD5a: the page's remove / delete operations (the bar's « Remove from ▾ » and « Delete ») — absent = none */
+  ops?: PictureOps;
+  /** RD5a: a card's right-click → the page's picture menu — absent = the browser's own menu */
+  onMenu?: (r: MenuRequest) => boolean;
 };
 
-export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfitsOptions) {
+export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, onMenu }: AllOutfitsOptions) {
   const items = useMemo(() => lib.data?.items ?? [], [lib.data]);
   const rows = useMemo(() => lib.data?.folders ?? [], [lib.data]);
   const roster = useMemo(() => lib.roster.filter((c) => !!c.id), [lib.roster]);
+  // AB1 (2026-12-07, Adam: « la librairie ne doit pas y échapper »): who added each picture — LibraryBody's tag on the
+  // card, team mode only (the seed's live people; a name not among them, or no uploaded_by → none)
+  const team = useTeam();
+  const people = useMemo(() => Object.fromEntries(team.people.map((p) => [p.id, p.name])), [team.people]);
   const [pairs, setPairs] = useState<{ v: OutfitPair[]; unlinked: ReadonlySet<string>; failed: boolean } | null>(null);
   const [pairsTick, setPairsTick] = useState(0);
   const [tab, setTab] = useState<OutfitStatus>("clean");
@@ -102,6 +125,12 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
   /** RD1o: the models checked in Assign to ▾ → each one's Clean folder for the Clean pictures */
   const [picks, setPicks] = useState<ReadonlyMap<string, string>>(new Map());
   const [creating, setCreating] = useState(false);
+  /** RD4: the « +N ▾ » filter menu — the models it lists, taken when it opens (null = closed) */
+  const [moreIds, setMoreIds] = useState<readonly string[] | null>(null);
+  /** RD4: the filter chips' widths (the hidden measuring row) and the room on their line */
+  const [chipFit, setChipFit] = useState<{ widths: number[]; budget: number; gap: number; moreW: number } | null>(null);
+  const filtRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   /** RD1r: the pictures an assign or its Undo is writing (their cards dimmed until the answer) */
   const [working, setWorking] = useState<ReadonlySet<string>>(new Set());
@@ -153,13 +182,37 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".ch-dlg-ov")) return;
+      if (e.key !== "Escape" || e.defaultPrevented || escClearsField(e) || document.querySelector(".ch-dlg-ov, .rs-modal-ov")) return;
       if (menu) setMenu(false);
+      else if (moreIds) setMoreIds(null);
       else if (sel.size) setSel(new Set());
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, menu, sel]);
+  }, [active, menu, moreIds, sel]);
+
+  // RD4: the filter chips on one line — each chip measured in a hidden copy of the row, the room read on every resize
+  const rosterKey = roster.map((c) => `${c.id}:${c.name}`).join("\n");
+  useEffect(() => {
+    const row = filtRef.current;
+    const m = measureRef.current;
+    if (!active || !row || !m || typeof ResizeObserver !== "function") return;
+    const again = () => {
+      const kids = Array.from(m.children) as HTMLElement[];
+      const all = kids.find((k) => k.dataset.measure === "all");
+      const un = kids.find((k) => k.dataset.measure === "unassigned");
+      const more = kids.find((k) => k.dataset.measure === "more");
+      const widths = kids.filter((k) => k.dataset.measure === "model").map((k) => k.offsetWidth);
+      const gap = parseFloat(getComputedStyle(row).columnGap) || 6;
+      const budget = row.clientWidth - (all?.offsetWidth ?? 0) - (un?.offsetWidth ?? 0) - 2 * gap;
+      const next = { widths, budget, gap, moreW: more?.offsetWidth ?? 48 };
+      setChipFit((f) => (f && f.budget === next.budget && f.moreW === next.moreW && f.widths.join() === next.widths.join() ? f : next));
+    };
+    const ro = new ResizeObserver(again);
+    ro.observe(row);
+    ro.observe(m);
+    return () => ro.disconnect();
+  }, [active, rosterKey]);
 
   const toggle = (id: string) =>
     setSel((s) => {
@@ -290,8 +343,84 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
     </div>
   );
   const anyFilter = filter.models.size > 0 || filter.unassigned;
+  // RD4: which model chips fit the line (measured; before the first measure, every one — the row clips, no wrap)
+  const fitIds = chipFit && chipFit.widths.length === roster.length
+    ? new Set(chipsOverflow({ ids: roster.map((c) => c.id), selected: filter.models, ...chipFit }).visible)
+    : null;
+  const visibleChips = fitIds ? roster.filter((c) => fitIds.has(c.id)) : roster;
+  const hiddenChips = fitIds ? roster.filter((c) => !fitIds.has(c.id)) : [];
+  const modelChip = (c: LibCharacter, inMeasure = false) => {
+    const on = filter.models.has(c.id);
+    return inMeasure ? (
+      <span key={c.id} className="lib-chip libp-mchip" data-measure="model">
+        <ModelPhoto c={c} />
+        <span className="n">{c.name}</span>
+      </span>
+    ) : (
+      <button
+        key={c.id}
+        type="button"
+        className={cls("lib-chip libp-mchip", on && "on")}
+        aria-pressed={on}
+        data-outfit-filter={c.id}
+        {...tipAttrs({ name: c.name, say: LIB_COPY.modelFilterTip(c.name) })}
+        onClick={() => toggleModel(c.id)}
+      >
+        <ModelPhoto c={c} />
+        <span className="n">{c.name}</span>
+      </button>
+    );
+  };
+  const moreModels = moreIds ? roster.filter((c) => moreIds.includes(c.id)) : [];
+  const moreList = useMenuModels(!!moreIds, moreModels, filter.models);
+  const moreMenu = moreIds ? (
+    <>
+      <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={() => setMoreIds(null)} />
+      <div className="lib-menu hl-pop libp-amenu libp-asmenu libp-aomoremenu" role="menu" aria-label={LIB_COPY.outfitFilters}>
+        {moreList.search && <ModelSearchField q={moreList.q} onQ={moreList.setQ} />}
+        <div className="ml-rows">
+          {moreList.list.map((c) => {
+            const on = filter.models.has(c.id);
+            return (
+              <button
+                key={c.id}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={on}
+                className={cls("row", on && "on")}
+                data-outfit-filter={c.id}
+                {...tipAttrs({ name: c.name, say: LIB_COPY.modelFilterTip(c.name) })}
+                onClick={() => toggleModel(c.id)}
+              >
+                <span className="st" aria-hidden="true">
+                  {on ? Ic.tick(10) : null}
+                </span>
+                <ModelPhoto c={c} size={20} />
+                <span className="n">{c.name}</span>
+              </button>
+            );
+          })}
+          {moreList.none && <NoModelMatch />}
+        </div>
+      </div>
+    </>
+  ) : null;
   const filters = (
-    <div className="libp-aofilt" role="group" aria-label={LIB_COPY.outfitFilters}>
+    <div className="libp-aofilt" role="group" aria-label={LIB_COPY.outfitFilters} ref={filtRef}>
+      {/* RD4: the hidden copy every chip is measured in (never seen, never read aloud) */}
+      <div className="libp-aomeasure" ref={measureRef} aria-hidden="true">
+        <span className="lib-chip" data-measure="all">
+          {LIB_COPY.clearFilters}
+        </span>
+        {roster.map((c) => modelChip(c, true))}
+        <span className="lib-chip libp-aomorebtn" data-measure="more">
+          <span className="tnum">{MODEL_LIST_WORDS.more(88)}</span>
+          {Ic.chev()}
+        </span>
+        <span className="lib-chip" data-measure="unassigned">
+          {LIB_COPY.unassigned}
+        </span>
+      </div>
       <button
         type="button"
         className={cls("lib-chip", !anyFilter && "on")}
@@ -310,23 +439,26 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
             <span className="rs-skel" />
           </span>
         ))}
-      {roster.map((c) => {
-        const on = filter.models.has(c.id);
-        return (
+      {/* RD4: one line — the chips that fit (the selected ones always; they alone scroll sideways if wider than the
+          line), the rest in « +N ▾ » */}
+      <span className="libp-aochips">{visibleChips.map((c) => modelChip(c))}</span>
+      {(hiddenChips.length > 0 || !!moreIds) && (
+        <span className="libp-aomore">
           <button
-            key={c.id}
             type="button"
-            className={cls("lib-chip libp-mchip", on && "on")}
-            aria-pressed={on}
-            data-outfit-filter={c.id}
-            {...tipAttrs({ name: c.name, say: LIB_COPY.modelFilterTip(c.name) })}
-            onClick={() => toggleModel(c.id)}
+            className={cls("lib-chip libp-aomorebtn", moreIds && "on")}
+            aria-haspopup="menu"
+            aria-expanded={!!moreIds}
+            data-outfit-filter-more={hiddenChips.length}
+            {...tipAttrs({ name: MODEL_LIST_WORDS.models(hiddenChips.length), say: MODEL_LIST_WORDS.moreTip(hiddenChips.length) })}
+            onClick={() => setMoreIds(moreIds ? null : hiddenChips.map((c) => c.id))}
           >
-            <ModelPhoto c={c} />
-            <span className="n">{c.name}</span>
+            <span className="tnum">{MODEL_LIST_WORDS.more(hiddenChips.length)}</span>
+            {Ic.chev()}
           </button>
-        );
-      })}
+          {moreMenu}
+        </span>
+      )}
       <button
         type="button"
         className={cls("lib-chip", filter.unassigned && "on")}
@@ -340,6 +472,29 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
     </div>
   );
 
+  /** RD5a: what the picture menu may do to this view's selection */
+  const host: MenuHost = {
+    dropSel: (ids) => setSel((s) => (ids.some((x) => s.has(x)) ? new Set([...s].filter((x) => !ids.includes(x))) : s)),
+    clearSel: () => setSel(new Set()),
+    openAssign: (ids) => {
+      setSel(new Set(ids));
+      setPicks(new Map());
+      setUnfold(null);
+      setMenu(true);
+    },
+  };
+  /** RD5a: a card's right-click (Finder's rule — pictureMenuModel.menuTargets); the browser's menu suppressed on cards only */
+  const cardMenu = onMenu && !phone
+    ? (e: { preventDefault: () => void; clientX: number; clientY: number; currentTarget: Element }, id: string) => {
+        const t = menuTargets(id, sel);
+        // RD5b: the keyboard's menu key (no pointer) → anchored to the focused card
+        const at = menuPointOf(e, e.currentTarget.getBoundingClientRect());
+        if (!onMenu({ x: at.x, y: at.y, ids: t.ids, host })) return;
+        e.preventDefault();
+        if (t.nextSel) setSel(new Set(t.nextSel));
+        setMenu(false);
+      }
+    : undefined;
   const nameOf = (id: string) => roster.find((c) => c.id === id);
   const cards = shown.map(({ item: it, models }) => {
     const slug = librarySlug(it);
@@ -347,6 +502,8 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
     const cur = openId === it.id;
     const wip = working.has(it.id);
     const who = models.map(nameOf).filter((c): c is LibCharacter => !!c);
+    const by = saverName(team.mode, it.uploaded_by, people);
+    const on_ = savedOnDate(it.created_at);
     return (
       <div key={it.id} className="lib-cell">
         <div
@@ -361,6 +518,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
             if (selecting || (e.target as Element).closest?.("[data-pickbox]")) toggle(it.id);
             else onOpen(it);
           }}
+          onContextMenu={cardMenu ? (e) => cardMenu(e, it.id) : undefined}
           onKeyDown={(e) => {
             if (e.key === " ") {
               e.preventDefault();
@@ -375,6 +533,12 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
           <span className="pic">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={thumbUrl(it.url, 200)} alt={slug} loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
+            {by && (
+              <span className="by" title={`${LIB_COPY.addedBy}: ${saverRowOf(by, it.created_at)}`}>
+                <span className="nm">{by}</span>
+                {on_ && <span className="dt">· {on_}</span>}
+              </span>
+            )}
             {selecting ? (
               <span className="box" data-pickbox="">
                 {on && Ic.tick(phone ? 13 : 12)}
@@ -382,20 +546,11 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
             ) : (
               <span className={cls("box", !phone && "hov")} data-pickbox="" {...tipAttrs({ name: LIB_COPY.select, say: LIB_COPY.selectTip })} />
             )}
+            {clean && <CleanBadge st={clean.stateOf(it.id)} onRetry={() => clean.retry(it.id)} />}
           </span>
+          {/* RD4: 3 photos then « +N », the names that fit then « +N », every model on hover / focus / tap */}
           <span className={cls("cap libp-who", !who.length && "faint")}>
-            {who.length ? (
-              <>
-                <span className="ph">
-                  {who.map((c) => (
-                    <ModelPhoto key={c.id} c={c} size={16} />
-                  ))}
-                </span>
-                <span className="nm">{who.map((c) => c.name).join(", ")}</span>
-              </>
-            ) : (
-              LIB_COPY.unassigned
-            )}
+            {who.length ? <ModelStack models={who} size={16} /> : LIB_COPY.unassigned}
           </span>
         </div>
       </div>
@@ -419,11 +574,15 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
   /** Assign to ▾'s menu (RD1o: a multi-pick): the models (a check, photo + name, "has 2 of 5"; one that has them all checked
    *  and disabled), her Clean folders as a sub-list, + New model, then "Assign to N models" */
   const nPicked = pickedTargets().length;
+  // RD4: the checked ones first (the order taken when it opens), « Search models » past 8; the rows scroll, the foot stays
+  const assignList = useMenuModels(menu, roster, [...picks.keys(), ...roster.filter(hasAll).map((c) => c.id)]);
   const assignMenu = menu ? (
     <>
       <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={() => setMenu(false)} />
       <div className={cls("lib-menu hl-pop libp-amenu libp-asmenu", phone && "up")} role="menu" aria-label={LIB_COPY.assignTo}>
-        {roster.map((c) => {
+        {assignList.search && <ModelSearchField q={assignList.q} onQ={assignList.setQ} />}
+        <div className="ml-rows">
+        {assignList.list.map((c) => {
           const all = hasAll(c);
           const some = all ? 0 : heldBy(c);
           const on = all || picks.has(c.id);
@@ -495,6 +654,8 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
             </div>
           );
         })}
+        {assignList.none && <NoModelMatch />}
+        </div>
         <button
           type="button"
           role="menuitem"
@@ -550,7 +711,32 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
     </span>
   );
 
-  /** the desktop set bar (the header's second row, right): n selected · Clear · Assign to ▾ */
+  /** RD2b: « Clean outfits (N) » on the Raw tab — the selected Raw photos not being cleaned already (≤ 100) */
+  const cleanable = clean && tab === "raw" ? cleanEligibleOf(sel, (id) => selEntries.some((e) => e.item.id === id && e.status === "raw"), (id) => clean.stateOf(id)?.state) : null;
+  const cleanBtn = cleanable ? cleanButtonOf(cleanable) : null;
+  const cleanButton = (look: "bar" | "phone") =>
+    clean && cleanable && cleanBtn?.show ? (
+      <CleanButton n={cleanBtn.n} off={cleanBtn.off || busy} tip={cleanBtn.tip} look={look} onClick={() => clean.open({ ids: cleanable.ids, her: null, onLaunched: () => setSel(new Set()) })} />
+    ) : null;
+
+  /** RD5a: « Remove from ▾ » and « Delete » for the selection (the page's operations) */
+  const selPics: MenuPic[] = selEntries.map((e) => ({ id: e.item.id, status: e.status, holders: e.item.characters ?? [] }));
+  const opsButtons = (look: "bar" | "phone") =>
+    ops ? (
+      <>
+        <RemoveFromButton
+          pics={selPics}
+          roster={roster}
+          busy={busy || ops.busy}
+          phone={look === "phone"}
+          onGo={(models) => void ops.removeFrom(selPics, models, "outfit", host.dropSel)}
+        />
+        <DeleteButton n={selPics.length} busy={busy || ops.busy} phone={look === "phone"} onRun={() => void ops.trash(selPics.map((p) => p.id), host.dropSel)} />
+      </>
+    ) : null;
+
+  /** the desktop set bar (the header's second row, right): n selected · Clear · Assign to ▾ · Clean outfits (N) · RD5a:
+   *  Remove from ▾ · Delete */
   const setBar: ReactNode = selecting ? (
     <span className="libp-aoset">
       <span className="c tnum">{LIB_COPY.selected(sel.size)}</span>
@@ -558,6 +744,8 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
         {LIB_COPY.clearSel}
       </button>
       {assignButton}
+      {cleanButton("bar")}
+      {opsButtons("bar")}
     </span>
   ) : null;
   /** the phone's bottom bar while pictures are selected */
@@ -566,6 +754,8 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
       <PhoneSelBarFrame n={sel.size} onClear={clear}>
         <span className="libp-aon tnum">{LIB_COPY.selected(sel.size)}</span>
         {assignButton}
+        {cleanButton("phone")}
+        {opsButtons("phone")}
       </PhoneSelBarFrame>
     </div>
   ) : null;
@@ -592,5 +782,6 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
     />
   ) : null;
 
-  return { entries, shown, counts, tab, filter, sel, selecting, heading, grid, phoneBar, dialog, assign };
+  // RD5b: the pair index (the detail's pair block, View larger's Compare) and whether the pairs are read yet
+  return { entries, shown, counts, tab, filter, sel, selecting, heading, grid, phoneBar, dialog, assign, idx, pairsRead: !!pairs };
 }

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import type { TokenView } from "@/lib/mcp/auth";
+import { isMachineTokenName, MACHINE_TOKEN_PREFIX } from "@/lib/mcp/machineKey";
 import { fmtUsd } from "@/lib/pricing";
 import { BRAND } from "@/lib/brand";
 
@@ -35,10 +36,16 @@ export const CONNECT_COPY = {
 *  it. */
 export const CONNECT_ANCHOR = "connect";
 
-/** The newest live token decides the word: "Connected" (on), "Off" (switched off), none (no token yet). */
+/** The connector's own tokens (oldest first): every live token but the machine keys (auth.ts MACHINE_TOKEN_PREFIX). */
+export const connectorTokens = (st: ConnectState | null): TokenView[] => (st ? st.tokens.filter((t) => !isMachineTokenName(t.name)) : []);
+/** The machine keys (a server pipeline's), listed on their own line. */
+export const machineTokens = (st: ConnectState | null): TokenView[] => (st ? st.tokens.filter((t) => isMachineTokenName(t.name)) : []);
+
+/** The newest live connector token decides the word: "Connected" (on), "Off" (switched off), none (no token yet). */
 export function connectionWord(st: ConnectState | null): "connected" | "off" | "none" | null {
   if (!st) return null;
-  const t = st.tokens[st.tokens.length - 1];
+  const own = connectorTokens(st);
+  const t = own[own.length - 1];
   return !t ? "none" : t.paused ? "off" : "connected";
 }
 
@@ -85,8 +92,10 @@ export function ConnectBody({ st, notSetUp, take }: { st: ConnectState | null; n
   const [fresh, setFresh] = useState<{ id: string; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [origin, setOrigin] = useState(PROD_ORIGIN);
-  const token = st && st.tokens.length > 0 ? st.tokens[st.tokens.length - 1] : null;
-  const older = st ? st.tokens.slice(0, -1) : [];
+  const own = connectorTokens(st);
+  const token = own.length > 0 ? own[own.length - 1] : null;
+  const older = own.slice(0, -1);
+  const machines = machineTokens(st);
   const [cap, setCap] = useState(token ? numText(token.dailyUsdCap) : "");
   const [flight, setFlight] = useState(token ? numText(token.maxInFlight) : "");
   const [seen, setSeen] = useState<string | null>(token?.id ?? null);
@@ -208,6 +217,12 @@ export function ConnectBody({ st, notSetUp, take }: { st: ConnectState | null; n
             </button>
           </span>
         )}
+        {machines.map((m) => (
+          <span key={m.id} className="cn-dim" data-agent-machine>
+            Machine key · {m.name.slice(MACHINE_TOKEN_PREFIX.length) || "pipeline"} · made {when(m.createdAt)} — used by a server pipeline, not a connector URL.{" "}
+            <button type="button" className="cn-link" disabled={busy} onClick={() => void revoke([m.id], "Revoke this machine key?")}>Revoke</button>
+          </span>
+        ))}
       </Sec>
       <Sec label="How to connect" data="howto">
         <span className="cn-dim"><b style={{ color: "var(--m-ink)", fontWeight: 600 }}>claude.ai</b> · Settings › Connectors › Add custom connector → paste the URL.</span>

@@ -50,7 +50,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
-export type FromOutputsBody = { urls: string[]; characterId: string; path: string };
+/** RD2a: `characterId` null = filed with NO link (the Library's Clean outfits of a raw no model holds — the copy then shows in
+ *  All outfits as Unassigned, wardrobeAllOutfits.ts isOutfitItem); only the server's own callers pass null
+ *  (readFromOutputsBody always asks for a character) */
+export type FromOutputsBody = { urls: string[]; characterId: string | null; path: string };
 export type Refusal = { error: string; status: 400 | 404 };
 
 /** POST /api/wardrobe/from-outputs' body → the request (urls deduped in order; the character id lowercased; the path in
@@ -221,7 +224,8 @@ export type FromOutputsDone = {
   /** pictures copied now / already in the Library (their row answered again) */
   copied: number;
   already: number;
-  character: { id: string; name: string };
+  /** RD2a: null = filed with no link (FromOutputsBody.characterId null) */
+  character: { id: string; name: string } | null;
   path: string;
   /** RD1: the raw photos the extraction was made from, moved to her Raw's Done folder (none → []) */
   rawDone: { moved: RawDoneMove[] };
@@ -259,11 +263,13 @@ async function take<T>(s: Settled<T>): Promise<T> {
  *  already filed, both HEADs of each picture and RD1's raw → Done reads — and only then, the checks passed, the writes:
  *  the copies with the size reads, ONE insert (insertMany), the link, the Done link. */
 export async function fileOutputsToLibrary(deps: FromOutputsDeps, accountId: string, ownerIds: readonly string[], body: FromOutputsBody): Promise<FromOutputsDone | Refusal> {
-  const charRead = settle(deps.character(body.characterId));
+  // RD2a: no character asked → nothing to read, no link written
+  const unlinked = body.characterId === null;
+  const charRead = settle(body.characterId === null ? Promise.resolve(null) : deps.character(body.characterId));
   const pics: { url: string; key: string; ext: string; type: string; dstKey: string; dstUrl: string }[] = [];
   for (const url of body.urls) {
     const p = ownPictureOf(url, ownerIds);
-    if ("error" in p) return (await take(charRead)) ? p : { error: FROM_OUTPUTS_ERR.character, status: 404 };
+    if ("error" in p) return unlinked || (await take(charRead)) ? p : { error: FROM_OUTPUTS_ERR.character, status: 404 };
     const dstKey = outfitCopyKey(accountId, p.key, p.ext);
     pics.push({ url, ...p, dstKey, dstUrl: `${storageBase()}/${dstKey}` });
   }
@@ -275,7 +281,7 @@ export async function fileOutputsToLibrary(deps: FromOutputsDeps, accountId: str
   const rawRead = rawDoneCandidates(deps, body.urls);
 
   const character = await take(charRead);
-  if (!character) return { error: FROM_OUTPUTS_ERR.character, status: 404 };
+  if (!character && !unlinked) return { error: FROM_OUTPUTS_ERR.character, status: 404 };
   const own = await take(ownRead);
   if (body.urls.some((u) => !own.has(u))) return { error: FROM_OUTPUTS_ERR.notYours, status: 404 };
   const had = await take(hadRead);
@@ -314,7 +320,7 @@ export async function fileOutputsToLibrary(deps: FromOutputsDeps, accountId: str
   const already = pics.length - copied;
 
   const ids = [...new Set(filed.map((it) => it.id))];
-  const linked = await deps.link(ids, character.id, body.path);
+  const linked = character ? await deps.link(ids, character.id, body.path) : { items: [] as WardrobeItemLinks[] };
   if ("notFound" in linked) return { error: linked.notFound, status: 404 };
   const links = new Map(linked.items.map((l) => [l.id.toLowerCase(), l]));
   const found = await rawRead;
@@ -327,7 +333,7 @@ export async function fileOutputsToLibrary(deps: FromOutputsDeps, accountId: str
   return {
     items: filed.map((it) => {
       const l = links.get(it.id.toLowerCase());
-      return { ...it, characters: l?.characters ?? [character.id], paths: l?.paths ?? { [character.id]: body.path } };
+      return { ...it, characters: l?.characters ?? (character ? [character.id] : []), paths: l?.paths ?? (character ? { [character.id]: body.path } : {}) };
     }),
     copied,
     already,

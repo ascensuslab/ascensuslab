@@ -6,6 +6,7 @@
 import type { TrendingItem } from "@/lib/trending/types";
 import { currentBaseline, libraryMultipliers, libraryMultipliersRaw, median, needsCurrent, sampleOfItem, sampleOfRow, trendingNowScore, trendingScore, withLibraryViral, type ReelSample } from "@/lib/trending/libraryViral";
 import { decodeOffset, encodeOffset, engagementOf, listSortParam, orderIds, type OrderRow } from "@/lib/trending/order";
+import { readQuery } from "@/lib/trending/shape";
 import { SHARED_ITEMS_KEY, sharedItemIds, withShared } from "@/lib/trending/store";
 
 let fail = 0;
@@ -136,6 +137,15 @@ eq("orderIds trending_now: a 3-day 3x passes a 1-year 200x (≈ 0.27); yesterday
 eq("…the same rows by trending (all time): the 200x first, the two 3x newest-added first", orderIds(nowRows, "trending", { multipliers: nowMult, now: NOW, engagement: "likes" }), ["old200", "young3", "twoWeeks3", "fresh05", "noneNew", "noneOld"]);
 eq("orderIds trending_now: the age reads stats.posted_at before agency_created_at (old200 was added yesterday, posted a year ago)", orderIds(nowRows.slice(0, 2), "trending_now", { multipliers: nowMult, now: NOW }), ["young3", "old200"]);
 eq("orderIds trending_now: no multiplier anywhere → views per hour, as trending", orderIds([{ id: "slow", agency_created_at: at(10), stats: { views: 1000, posted_at: at(10) } }, { id: "fast", agency_created_at: at(1), stats: { views: 500, posted_at: at(1) } }], "trending_now", { now: NOW }), ["fast", "slow"]);
+// TS1 (2026-12-07): « Latest » = posted (stats.posted_at, else agency_created_at) newest first, unknown last
+eq("orderIds latest: posted high → low (a year-old reel added yesterday goes last; no posted date → the added day)", orderIds([
+  { id: "addedYesterdayPostedLastYear", agency_created_at: at(1), stats: { posted_at: at(365) } },
+  { id: "posted3d", agency_created_at: at(10), stats: { posted_at: at(3) } },
+  { id: "noStats5d", agency_created_at: at(5), stats: null },
+  { id: "noDate", agency_created_at: null, stats: {} },
+], "latest"), ["posted3d", "noStats5d", "addedYesterdayPostedLastYear", "noDate"]);
+eq("the Trending list's query (shape.readQuery) takes trending_now and latest (TS1); a bad value none", ["trending_now", "latest", "trending", "views", "engagement"].map((v) => readQuery(new URLSearchParams({ sort: v })).sort), ["trending_now", "latest", "trending", "views", undefined]);
+eq("the query's sort: latest read; its cursor is its own", [listSortParam("latest"), decodeOffset(encodeOffset(50, "latest"), "latest"), decodeOffset(encodeOffset(50, "latest"), "newest")], ["latest", 50, null]);
 eq("the query's sort: trending_now read; its cursor is its own", [listSortParam("trending_now"), listSortParam("trending"), listSortParam("Trending_now"), decodeOffset(encodeOffset(50, "trending_now"), "trending_now"), decodeOffset(encodeOffset(50, "trending_now"), "trending")], ["trending_now", "trending", undefined, 50, null]);
 
 // ── TO1: a collab reel shared by two followed profiles ──

@@ -2,9 +2,11 @@
 // On macOS uses h264_videotoolbox (-allow_sw 1); on Linux (Trigger.dev worker) uses libx264,
 // followed by signature.ts rewriteStsdFile() to set VendorID='appl' and CompressorName='H.264'.
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import fs from "node:fs/promises";
 import { promisify } from "node:util";
 import {
+  NATIVE_EXPORT_FFMPEG_THREADS,
   NATIVE_EXPORT_PLATFORMS,
   NATIVE_EXPORT_RANGES,
   VIDEO_BRAND,
@@ -12,7 +14,7 @@ import {
   type NativeExportPlatformKey,
 } from "./profiles";
 import { randInt, randUniform, type RandomFn, type SynthesizedIdentity } from "./synth";
-import { ADVANCED_RANGES, buildAdvancedChain } from "./advanced";
+import { ADVANCED_RANGES, buildAdvancedChain, type WaveWarp } from "./advanced";
 
 const execFileAsync = promisify(execFile);
 
@@ -27,6 +29,15 @@ export type MediaProbe = {
   rotation: number;
   duration: number;
   hasAudio: boolean;
+  /** NE2: the video stream's frame rate (avg_frame_rate, else r_frame_rate); undefined when ffprobe gives none */
+  fps?: number;
+};
+
+const rateOf = (raw: string | undefined): number | undefined => {
+  const m = /^(\d+(?:\.\d+)?)(?:\/(\d+(?:\.\d+)?))?$/.exec(raw ?? "");
+  if (!m) return undefined;
+  const v = Number(m[1]) / (m[2] ? Number(m[2]) : 1);
+  return Number.isFinite(v) && v > 0 && v < 1000 ? v : undefined;
 };
 
 export async function probeMedia(filePath: string): Promise<MediaProbe> {
@@ -41,6 +52,8 @@ export async function probeMedia(filePath: string): Promise<MediaProbe> {
       width?: number;
       height?: number;
       duration?: string;
+      avg_frame_rate?: string;
+      r_frame_rate?: string;
       tags?: Record<string, string>;
       side_data_list?: Array<{ rotation?: number | string }>;
     }>;
@@ -71,7 +84,9 @@ export async function probeMedia(filePath: string): Promise<MediaProbe> {
   const height = swapped ? codedWidth : codedHeight;
   const duration = Number(data.format?.duration ?? video.duration ?? 0) || 0;
 
-  return { width, height, codedWidth, codedHeight, rotation, duration, hasAudio: !!audio };
+  const fps = rateOf(video.avg_frame_rate) ?? rateOf(video.r_frame_rate);
+
+  return { width, height, codedWidth, codedHeight, rotation, duration, hasAudio: !!audio, ...(fps ? { fps } : {}) };
 }
 
 export function resolveTargetSize(info: MediaProbe, platform: NativeExportPlatformKey = "original"): [number, number] {
@@ -172,6 +187,18 @@ export function videoMetadataArgs(identity: SynthesizedIdentity, hasAudio: boole
   return args;
 }
 
+/** NE3: the thread count a video command uses — `threads` when it is a whole number in 1..8, else the default
+ *  (NATIVE_EXPORT_FFMPEG_THREADS). Never 0 (host-sized): see NATIVE_EXPORT_FFMPEG_THREADS. */
+export const videoThreadsOf = (threads?: number): number =>
+  Number.isInteger(threads) && threads! >= 1 && threads! <= 8 ? threads! : NATIVE_EXPORT_FFMPEG_THREADS;
+
+/** NE2: global ffmpeg thread caps for a video command (filters + filter_complex); the decoder and the encoder get
+ *  their own "-threads" (before "-i" / before the output). Never host-sized: see NATIVE_EXPORT_FFMPEG_THREADS. */
+export function videoThreadArgs(threads?: number): string[] {
+  const t = String(videoThreadsOf(threads));
+  return ["-filter_threads", t, "-filter_complex_threads", t];
+}
+
 export function videoEncoderArgs(bitrateK: number, platform: NodeJS.Platform = process.platform): { encoder: string; args: string[] } {
   if (platform === "darwin") {
     return {
@@ -225,9 +252,10 @@ export function buildStandardVideoCommand(
   dst: string,
   info: MediaProbe,
   identity: SynthesizedIdentity,
-  opts: { platform?: NativeExportPlatformKey; removeAudio?: boolean; osPlatform?: NodeJS.Platform } = {},
+  opts: { platform?: NativeExportPlatformKey; removeAudio?: boolean; osPlatform?: NodeJS.Platform; threads?: number } = {},
   rng: RandomFn = Math.random,
 ): { argv: string[]; chosen: Record<string, unknown> } {
+  const threads = String(videoThreadsOf(opts.threads));
   const trim = randUniform(NATIVE_EXPORT_RANGES.videoTrimHead[0], NATIVE_EXPORT_RANGES.videoTrimHead[1], rng);
   const tempo = randUniform(NATIVE_EXPORT_RANGES.videoAtempo[0], NATIVE_EXPORT_RANGES.videoAtempo[1], rng);
   const volume = randUniform(NATIVE_EXPORT_RANGES.videoVolume[0], NATIVE_EXPORT_RANGES.videoVolume[1], rng);
@@ -261,8 +289,10 @@ export function buildStandardVideoCommand(
 
   const argv: string[] = [
     ffmpegBin(), "-nostdin", "-v", "error",
+    ...videoThreadArgs(opts.threads),
     "-ss", trim.toFixed(2),
     "-thread_queue_size", "512",
+    "-threads", threads,
     "-i", src, "-y",
   ];
   if (keepAudio) {
@@ -279,24 +309,67 @@ export function buildStandardVideoCommand(
     ...videoMetadataArgs(identity, keepAudio),
     "-t", duration.toFixed(2),
     "-map_metadata", "-1",
-    "-threads", "0",
+    "-threads", threads,
     ...enc.args,
     dst,
   );
   return { argv, chosen };
 }
 
+/** NE3: a source's video timeline when it is EXACTLY regular — every frame's pts is n × step in `timeBase`, from 0, and
+ *  the file starts at 0 (no stream starting earlier) — so the frames can travel as raw video (no timestamps) and get
+ *  their very same pts back (-framerate den/(step·num) + settb=num/den). Anything else → null (the single-pass command). */
+export type ExactTimeline = { timeBase: [number, number]; step: number; frames: number };
+
+export async function probeExactTimeline(filePath: string): Promise<ExactTimeline | null> {
+  try {
+    const { stdout } = await execFileAsync(
+      ffprobeBin(),
+      ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=time_base:format=start_time:packet=pts", "-of", "json", filePath],
+      { maxBuffer: 64 * 1024 * 1024 },
+    );
+    const data = JSON.parse(stdout) as { streams?: { time_base?: string }[]; packets?: { pts?: number }[]; format?: { start_time?: string } };
+    const m = /^(\d+)\/(\d+)$/.exec(data.streams?.[0]?.time_base ?? "");
+    if (!m || Number(data.format?.start_time ?? NaN) !== 0) return null;
+    const timeBase: [number, number] = [Number(m[1]), Number(m[2])];
+    const pts = (data.packets ?? []).map((p) => p.pts);
+    if (pts.length < 2 || pts.some((v) => !Number.isInteger(v))) return null;
+    const sorted = (pts as number[]).sort((a, b) => a - b);
+    const step = sorted[1] - sorted[0];
+    if (sorted[0] !== 0 || step <= 0) return null;
+    for (let n = 0; n < sorted.length; n++) if (sorted[n] !== n * step) return null;
+    if (!(timeBase[0] > 0 && timeBase[1] > 0)) return null;
+    return { timeBase, step, frames: sorted.length };
+  } catch {
+    return null;
+  }
+}
+
+/** NE3: the advanced export as two ffmpeg processes around the wave warp (runFfmpegWarpPipe): `pre` decodes and runs the
+ *  chain up to the hflip, writing raw yuv420p frames to stdout; the engine warps each frame (warp.ts — the geq's exact
+ *  math, precomputed); `post` reads them on stdin with the source's own timestamps back, runs the rest of the chain, takes
+ *  the audio from the source and encodes with the single-pass command's very output options. */
+export type AdvancedSplit = { pre: string[]; post: string[]; width: number; height: number; wave: WaveWarp };
+
 export function buildAdvancedVideoCommand(
   src: string,
   dst: string,
   info: MediaProbe,
   identity: SynthesizedIdentity,
-  opts: { platform?: NativeExportPlatformKey; removeAudio?: boolean; osPlatform?: NodeJS.Platform } = {},
+  opts: {
+    platform?: NativeExportPlatformKey;
+    removeAudio?: boolean;
+    osPlatform?: NodeJS.Platform;
+    threads?: number;
+    /** NE3: `src`'s exact timeline (probeExactTimeline) — given, the result also carries `split` */
+    timeline?: ExactTimeline | null;
+  } = {},
   rng: RandomFn = Math.random,
-): { argv: string[]; chosen: Record<string, unknown> } {
+): { argv: string[]; chosen: Record<string, unknown>; split: AdvancedSplit | null } {
+  const threads = String(videoThreadsOf(opts.threads));
   const platform = opts.platform ?? "original";
   const [w, h] = resolveTargetSize(info, platform);
-  const { chain, speed, chosen } = buildAdvancedChain(w, h, info.rotation, rng);
+  const { chain, speed, chosen, split: parts } = buildAdvancedChain(w, h, info.rotation, rng);
   const cutStart = randUniform(ADVANCED_RANGES.cutStart[0], ADVANCED_RANGES.cutStart[1], rng);
   const cutEnd = randUniform(ADVANCED_RANGES.cutEnd[0], ADVANCED_RANGES.cutEnd[1], rng);
   const volume = randUniform(ADVANCED_RANGES.volume[0], ADVANCED_RANGES.volume[1], rng);
@@ -322,19 +395,8 @@ export function buildAdvancedVideoCommand(
     platform,
   });
 
-  const argv: string[] = [
-    ffmpegBin(), "-nostdin", "-v", "error",
-    "-noautorotate",
-    "-thread_queue_size", "512",
-    "-i", src, "-y",
-    "-filter_complex", chain,
-  ];
-  if (keepAudio) {
-    argv.push("-b:a", `${audioBitrate}k`, "-filter:a", `atempo=${speed.toFixed(4)},volume=${volume.toFixed(4)}`);
-  } else {
-    argv.push("-an");
-  }
-  argv.push(
+  const audioArgs = keepAudio ? ["-b:a", `${audioBitrate}k`, "-filter:a", `atempo=${speed.toFixed(4)},volume=${volume.toFixed(4)}`] : ["-an"];
+  const outputArgs = [
     "-r", fps.toFixed(2),
     "-ss", cutStart.toFixed(2),
     "-t", duration.toFixed(2),
@@ -344,11 +406,53 @@ export function buildAdvancedVideoCommand(
     "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact",
     ...videoMetadataArgs(identity, keepAudio),
     "-map_metadata", "-1",
-    "-threads", "0",
+    "-threads", threads,
     ...enc.args,
     dst,
-  );
-  return { argv, chosen };
+  ];
+  const argv: string[] = [
+    ffmpegBin(), "-nostdin", "-v", "error",
+    ...videoThreadArgs(opts.threads),
+    "-noautorotate",
+    "-thread_queue_size", "512",
+    "-threads", threads,
+    "-i", src, "-y",
+    "-filter_complex", chain,
+    ...audioArgs,
+    ...outputArgs,
+  ];
+
+  let split: AdvancedSplit | null = null;
+  const tl = opts.timeline;
+  if (tl && w % 2 === 0 && h % 2 === 0) {
+    const [num, den] = tl.timeBase;
+    const pre = [
+      ffmpegBin(), "-nostdin", "-v", "error",
+      ...videoThreadArgs(opts.threads),
+      "-noautorotate",
+      "-thread_queue_size", "512",
+      "-threads", threads,
+      "-i", src,
+      "-filter_complex", `${parts.pre},format=yuv420p[_pre]`,
+      "-map", "[_pre]", "-an", "-sn", "-dn",
+      "-fps_mode", "passthrough",
+      "-f", "rawvideo", "-pix_fmt", "yuv420p", "pipe:1",
+    ];
+    const post = [
+      ffmpegBin(), "-nostdin", "-v", "error",
+      ...videoThreadArgs(opts.threads),
+      "-f", "rawvideo", "-pix_fmt", "yuv420p", "-video_size", `${w}x${h}`, "-framerate", `${den}/${tl.step * num}`, "-i", "pipe:0",
+      ...(keepAudio ? ["-thread_queue_size", "512", "-i", src] : []),
+      "-y",
+      "-filter_complex", `${parts.maps}[0:v]settb=${num}/${den},${parts.post.join(",")}${parts.tail}[_out]`,
+      "-map", "[_out]",
+      ...(keepAudio ? ["-map", "1:a:0"] : []),
+      ...audioArgs,
+      ...outputArgs,
+    ];
+    split = { pre, post, width: w, height: h, wave: parts.wave };
+  }
+  return { argv, chosen, split };
 }
 
 export async function runFfmpeg(argv: readonly string[], timeoutMs = 15 * 60_000): Promise<void> {
@@ -358,5 +462,91 @@ export async function runFfmpeg(argv: readonly string[], timeoutMs = 15 * 60_000
   } catch (err) {
     const e = err as { stderr?: string; message?: string };
     throw new Error(`ffmpeg failed: ${(e.stderr || e.message || String(err)).trim().slice(0, 1500)}`);
+  }
+}
+
+/** NE2: bytes of one raw yuv420p frame (ffmpeg rawvideo, no padding; odd sizes round the chroma planes up). */
+export function rawYuv420pFrameBytes(width: number, height: number): number {
+  return width * height + 2 * Math.ceil(width / 2) * Math.ceil(height / 2);
+}
+
+/** NE2: decode the source's first video stream to a raw yuv420p file on disk, so the self-overlay can play it backwards
+ *  without ffmpeg's `reverse` filter holding the whole clip in RAM. NE3: in the CODED orientation (-noautorotate), as the
+ *  advanced pass reads input 0 — the chain's own transpose then turns the blend once. */
+export function buildRawVideoExtractCommand(src: string, rawPath: string, threads?: number): string[] {
+  const t = String(videoThreadsOf(threads));
+  return [
+    ffmpegBin(), "-nostdin", "-v", "error", "-y",
+    "-filter_threads", t,
+    "-noautorotate",
+    "-threads", t,
+    "-i", src,
+    "-map", "0:v:0", "-an", "-sn", "-dn",
+    "-fps_mode", "passthrough",
+    "-pix_fmt", "yuv420p",
+    "-f", "rawvideo",
+    rawPath,
+  ];
+}
+
+/** NE2: run an ffmpeg command whose `pipe:0` input is the raw yuv420p file at `rawPath` played BACKWARDS (last frame
+ *  first), streamed frame by frame with backpressure: memory stays at a few frames whatever the clip length. */
+export async function runFfmpegWithReversedRaw(
+  argv: readonly string[],
+  rawPath: string,
+  frameBytes: number,
+  timeoutMs = 15 * 60_000,
+): Promise<void> {
+  const [bin, ...args] = argv;
+  const { size } = await fs.stat(rawPath);
+  const frames = Math.floor(size / frameBytes);
+  if (frames < 1) throw new Error("ffmpeg failed: the reversed overlay source has no frames");
+
+  const child = spawn(bin, args, { stdio: ["pipe", "ignore", "pipe"] });
+  let stderr = "";
+  child.stderr.on("data", (d: Buffer) => {
+    if (stderr.length < 20_000) stderr += d.toString();
+  });
+  let stdinClosed = false;
+  child.stdin.on("error", () => {
+    // ffmpeg may stop reading early (overlay shortest=1): EPIPE here is expected, its exit code decides
+    stdinClosed = true;
+  });
+  child.stdin.on("close", () => {
+    stdinClosed = true;
+  });
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (code, signal) => resolve({ code, signal }));
+  });
+  const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
+
+  const fh = await fs.open(rawPath, "r");
+  try {
+    for (let k = frames - 1; k >= 0 && !stdinClosed; k--) {
+      const buf = Buffer.allocUnsafe(frameBytes);
+      const { bytesRead } = await fh.read(buf, 0, frameBytes, k * frameBytes);
+      if (bytesRead !== frameBytes) break;
+      if (!child.stdin.write(buf)) {
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            child.stdin.off("drain", done);
+            child.stdin.off("close", done);
+            resolve();
+          };
+          child.stdin.on("drain", done);
+          child.stdin.on("close", done);
+        });
+      }
+    }
+  } finally {
+    await fh.close().catch(() => {});
+    if (!stdinClosed) child.stdin.end();
+  }
+
+  const { code, signal } = await exited.finally(() => clearTimeout(timer));
+  if (code !== 0) {
+    const why = stderr.trim() || (signal ? `killed by ${signal}` : `exit code ${code}`);
+    throw new Error(`ffmpeg failed: ${why.slice(0, 1500)}`);
   }
 }

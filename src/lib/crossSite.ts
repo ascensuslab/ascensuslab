@@ -38,6 +38,7 @@ export function isMachineApiPath(pathname: string): boolean {
     pathname === "/api/trending/webhook" ||
     pathname === "/api/mcp" ||
     pathname.startsWith("/api/mcp/") ||
+    pathname === "/api/agency/raw-outfits" ||
     pathname.startsWith("/api/cron") ||
     pathname === "/api/workflows/tick"
   );

@@ -538,3 +538,5 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
   /* a phone's tile is ~84 wide: the try's number stays, who made it is in its tooltip */
   .st-play .bp-try>.tr-sv .dt{display:none}
 }
+/* RD4 (2026-12-07): Save to Library's « Search models » (past 8 characters) over the tree (library.css .ml-search) */
+.st-libsave>.ml-search.st-libsearch{flex:none;margin:0 6px 4px}
