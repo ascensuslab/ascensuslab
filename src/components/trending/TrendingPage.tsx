@@ -998,14 +998,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   // CP1: Compare — the set's pictures and reels side by side in the Lightbox (a whole post = every slide)
   const [comparing, setComparing] = useState(false);
   if (comparing && !selOn) setComparing(false);
-  const rowOfPost = new Map(rows.map((r) => [r.item.id, r] as const));
-  const compareItems = bar.rows
-    .flatMap((r) => {
-      const post = r.slideOf ? rowOfPost.get(r.slideOf.post) : null;
-      if (r.slideOf) return [post ? lbItemOf(post, tagName, r.slideOf.index) : lbItemOf(r, tagName)];
-      return r.item.type === "carousel" && r.item.media.length > 1 ? r.item.media.map((_, i) => lbItemOf(r, tagName, i)) : [lbItemOf(r, tagName)];
-    })
-    .filter((x) => x.url);
+  // (nothing built with nothing picked: it mapped every held row on every render)
+  const compareItems = bar.rows.length ? compareItemsOf(bar.rows, rows, tagName) : NO_LB_ITEMS;
   const compareTool = { n: compareItems.length, onClick: () => setComparing(true) };
   const toolsOf = (ph: boolean) => (
     <ToolsTrending
@@ -1466,6 +1460,19 @@ function HubShell({ tools, pushed, hideTabBar, ambient }: { tools: ReactNode; pu
   useAmbient(ambient);
   return null;
 }
+
+/** CP1: the set's pictures and reels for Compare (a whole post = every slide; a slide picked alone = that slide) */
+function compareItemsOf(picked: readonly ReelRow[], rows: readonly ReelRow[], tagName: (slug: string) => string): LbItem[] {
+  const rowOfPost = new Map(rows.map((r) => [r.item.id, r] as const));
+  return picked
+    .flatMap((r) => {
+      const post = r.slideOf ? rowOfPost.get(r.slideOf.post) : null;
+      if (r.slideOf) return [post ? lbItemOf(post, tagName, r.slideOf.index) : lbItemOf(r, tagName)];
+      return r.item.type === "carousel" && r.item.media.length > 1 ? r.item.media.map((_, i) => lbItemOf(r, tagName, i)) : [lbItemOf(r, tagName)];
+    })
+    .filter((x) => x.url);
+}
+const NO_LB_ITEMS: LbItem[] = [];
 
 /** ST1: in the Studio the pane scrolls, not the Hub's own scroller — more is read as the grid's end comes near */
 function MoreWhenSeen({ onMore }: { onMore: () => void }) {

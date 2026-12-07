@@ -60,6 +60,13 @@ export const COPY_CHUNK = 25;
 /** a failed copy is tried again until it has failed this often */
 export const MAX_COPY_ATTEMPTS = 3;
 
+/** TR2 (2026-12-06): hide items whose upstream media permanently failed to copy (all retries spent) and have no stored
+ *  copy of their own (e.g. HTTP 404 after a profile was removed in the CRM). Rows stay in DB (KP1); if fresh media
+ *  arrives later, planItem resets copy_status to pending/lazy and copy_attempts to 0 so they reappear automatically. */
+export const VISIBLE_FILTER = `copy_status.neq.failed,copy_attempts.lt.${MAX_COPY_ATTEMPTS},files.not.is.null`;
+export const isUnrecoverable = (r: { copy_status?: string | null; copy_attempts?: number | null; files?: readonly unknown[] | null }): boolean =>
+  r.copy_status === "failed" && (r.copy_attempts ?? 0) >= MAX_COPY_ATTEMPTS && (!Array.isArray(r.files) || r.files.length === 0);
+
 /** at most this many trending-copy runs are asked for per UTC day: past it, enqueueCopies queues nothing more that day,
 *  logs it, and writes one trending_sync `copy_cap` row */
 export const COPY_DAILY_CAP = 2000;
