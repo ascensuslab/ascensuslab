@@ -22,10 +22,10 @@
 import { logger, schedules } from "@trigger.dev/sdk";
 import { ctCaller } from "@/lib/ctExport/crm";
 import { failureSweepWindowOf, sweepCtNativeFailures, triggerSweepDeps } from "@/lib/ctExport/nativeDispatch";
+import { CT_REPORT_TIMEOUT_MS, sendCtFailureReports } from "@/lib/ctExport/report";
 
 /** the schedule it ran on until OP5b paused it (see the header) */
 export const CT_FAILURE_SWEEP_CRON = "*/5 * * * *";
-import { CT_REPORT_TIMEOUT_MS, sendCtFailureReports } from "@/lib/ctExport/report";
 
 export const ctNativeExportFailures = schedules.task({
   id: "ct-native-export-failures",
