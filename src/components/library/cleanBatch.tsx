@@ -33,18 +33,26 @@ export type CleanAsk = {
   /** RD2c: the engine's settings for every photo (the resolution) */
   settings?: CleanSettings;
   dry_run?: boolean;
+  /** OP5b: the batch's run id, made once per press in the browser (the same press arriving twice → 409, not two batches) */
+  batch_id?: string;
 };
+/** OP5b (LIB-7): Retry by reference — the failed run; the server reuses its photo and destination */
+export type CleanRetryAsk = { retry_of: string; batch_id: string };
 export type CleanAnswer<T> = { ok: true; body: T } | { ok: false; status: number; title: string; detail: string | null };
 
 /** POST /api/wardrobe/clean-batch — a dry run (the price) or the launch; a refusal → the panel's words */
-export async function postClean<T extends CleanQuote | CleanLaunch>(ask: CleanAsk): Promise<CleanAnswer<T>> {
+export async function postClean<T extends CleanQuote | CleanLaunch>(ask: CleanAsk | CleanRetryAsk): Promise<CleanAnswer<T>> {
   let res: Response;
   try {
     res = await fetch(CLEAN_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ask), cache: "no-store" });
   } catch (e) {
     return { ok: false, status: 0, title: CLEAN_WORDS.errOther, detail: e instanceof Error ? e.message : String(e) };
   }
-  const body = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  const body = (await res.json().catch(() => null)) as (T & { error?: string; code?: string; skipped?: CleanLaunch["skipped"] }) | null;
+  // OP5b: this very press arrived twice (a network retry) — the first one started the batch: it is the launch's answer
+  if (res.status === 409 && body?.code === "clean_started" && "batch_id" in ask && ask.batch_id) {
+    return { ok: true, body: { batch_id: ask.batch_id, count: 0, skipped: [] } as unknown as T };
+  }
   if (!res.ok) return { ok: false, status: res.status, ...cleanErrorOf(res.status, body?.error ?? null) };
   if (!body) return { ok: false, status: res.status, title: CLEAN_WORDS.errAnswer, detail: null };
   return { ok: true, body };

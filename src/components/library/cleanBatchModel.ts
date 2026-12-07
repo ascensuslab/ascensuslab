@@ -133,6 +133,8 @@ export function cleanErrorOf(status: number, serverWords?: string | null): { tit
   if (status === 404) return detail && !/template/i.test(detail) ? { title: CLEAN_WORDS.errOther, detail } : { title: CLEAN_WORDS.errNoTemplate, detail: null };
   if (status === 428) return { title: CLEAN_WORDS.errKey, detail };
   if (status === 402) return { title: CLEAN_WORDS.errCap, detail };
+  // OP5b: the database's claim — another tab or a teammate holds these photos
+  if (status === 409) return { title: CLEAN_WORDS.errTaken, detail };
   if (status === 503) return { title: CLEAN_WORDS.errWorker, detail };
   return { title: CLEAN_WORDS.errOther, detail: detail ?? `(${status})` };
 }
@@ -277,5 +279,6 @@ export const CLEAN_WORDS = {
   errCap: "Today's spending cap is reached",
   errWorker: "The worker is not answering — try again in a minute",
   errOther: "Cleaning could not start",
+  errTaken: "Already being cleaned",
   errAnswer: "The server's answer could not be read",
 } as const;

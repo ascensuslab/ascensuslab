@@ -438,13 +438,22 @@ export async function getRunpodAuth(
 }
 
 /** The providers among `providers` the user cannot run on yet (no active, readable key — a RunPod key also needs an
- *  endpoint), in registry order, each once. [] = everything can run. The pre-check of a run before any row exists. */
-export async function missingProviderKey(db: SupabaseClient, userId: string, providers: readonly ProviderId[]): Promise<ProviderId[]> {
+ *  endpoint), in registry order, each once. [] = everything can run. The pre-check of a run before any row exists.
+ *  `opts.workers` (ST-5, the run route): the RunPod workers the run will use — the active RunPod key then needs an
+ *  endpoint for EACH of them (getRunpodAuth's own test), not just any endpoint. Without it: exactly as before. */
+export async function missingProviderKey(
+  db: SupabaseClient,
+  userId: string,
+  providers: readonly ProviderId[],
+  opts: { workers?: readonly string[] } = {},
+): Promise<ProviderId[]> {
   const asked = PROVIDER_IDS.filter((p) => providers.includes(p));
   const rows = await Promise.all(asked.map((p) => activeRow(db, userId, p)));
   return asked.filter((p, i) => {
     const row = rows[i];
     if (!row) return true;
-    return PROVIDERS[p].needsEndpoint && emptyExtra(row.extra);
+    if (!PROVIDERS[p].needsEndpoint) return false;
+    if (p === "runpod" && opts.workers?.length) return opts.workers.some((w) => !row.extra.endpoints?.[w]);
+    return emptyExtra(row.extra);
   });
 }
