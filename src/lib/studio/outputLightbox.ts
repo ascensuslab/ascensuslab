@@ -16,6 +16,7 @@
 // original content"): every made picture or video carries the content it was made from (LbSource.original), so the
 // lightbox's Side by side (c) shows the two; only the video swap opens on the pair (what its page shows).
 
+import { settingRowsOf } from "@/lib/models/settingRows";
 import type { LbItem, LbRow, LbSource } from "@/components/lightbox/lightboxModel";
 import { isTrendingFile } from "@/lib/media";
 import type { SwapTryView } from "@/lib/studio/characterSwap";
@@ -80,6 +81,8 @@ export type PlainTry = {
   template?: string | null;
   /** its prompt, when the page has read it (the try on show) */
   prompt?: string | null;
+  /** GP1: the run's inputs as sent (its settings: quality, size, …), when the page has read them */
+  inputs?: unknown;
   /** the pictures it was sent with, when the page has read them (its run's stamp); `original` = the content it was made
    *  from (SB2: a Trending picture or reel among them) */
   sources?: { url: string; video: boolean; label: string; from: string; original?: boolean }[];
@@ -106,6 +109,7 @@ export function plainTryItems(tries: readonly PlainTry[]): LbItem[] {
         sub: `Try ${t.no}${t.template ? ` · ${t.template}` : ""}`,
         info: [
           { label: "Model", value: t.model },
+          ...settingRowsOf(t.inputs),
           ...(t.template ? [{ label: "Template", value: t.template }] : []),
           { label: "Made", value: madeAt(t.at) },
           ...(t.prompt?.trim() ? [{ label: "Prompt", value: t.prompt.trim() }] : []),

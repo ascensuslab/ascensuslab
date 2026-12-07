@@ -4,7 +4,7 @@
 // carries its RAW decode (`raw`) and LUT strength (`lut`), and lbShownOf answers what Raw on / off shows; a character's
 // reference picture carries `reference` (characters/slotLightbox.ts) and opens on its no-background copy (refStageOf).
 
-import { isOwnStorageUrl } from "@/lib/media";
+import { isOwnStorageUrl, isTrendingFile } from "@/lib/media";
 
 /** "feed" = an output (Made from + Info, Open workflow); "trending" = a reel (Reel rows, Open original ↗). */
 export type LbVariant = "feed" | "trending";
@@ -193,6 +193,9 @@ export const LB_COPY = {
   noteTrending: "The original reel, as it was posted.",
   download: "Download original",
   openWorkflow: "Open workflow",
+  // OC1: a picture of ours → the Image Studio's Carousel engine with it as her picture
+  openCarousel: "Open in Carousel",
+  carouselHint: "Opens the Carousel with this picture as her picture. Choose the positions; nothing is spent until you press Generate.",
   openOriginal: "Open original",
   copy: "Copy id",
   copied: "Copied",
@@ -386,4 +389,12 @@ export function stripWindowOf(ars: readonly number[], index: number, budget: num
   while (lo > 0 && left + w(lo - 1) <= budget) left += w(--lo);
   while (hi < ars.length - 1 && right + w(hi + 1) <= budget) right += w(++hi);
   return [lo, hi];
+}
+
+/** OC1: the picture "Open in Carousel" hands over — a picture on our own storage (an output, a slide, her picture);
+ *  null for a video, a Trending picture (a post's, or one copied over: Character swap first), a character's reference,
+ *  or anything off our storage. Pure. */
+export function carouselPhotoOf(item: LbItem, variant: LbVariant): string | null {
+  if (variant === "trending" || item.video || item.post || item.reference) return null;
+  return isOwnStorageUrl(item.url) && !isTrendingFile(item.url) ? item.url : null;
 }

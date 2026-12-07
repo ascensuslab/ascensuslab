@@ -260,9 +260,9 @@ const SEG = (cutOn: boolean) =>
   `<div class="lb-seg" role="radiogroup" aria-label="Show" data-ref-show=""><button type="button" role="radio" aria-checked="${cutOn}" data-show="cut">No background</button><button type="button" role="radio" aria-checked="${!cutOn}" data-show="original">Original</button></div>`;
 check("C 1440 the stage opens on the no-background copy, standing on the floor on --m-tile (.lb-media.cut — the copy whole, never a thumb)", [
   stageOf(d), count(d, 'class="lb-media"'),
-], [`<div class="lb-media cut" style="height:min(620px, 100%);aspect-ratio:0.75"><img src="${copyOf(1)}" alt="" class="lb-img" draggable="false"/>`, 0]);
+], [`<div class="lb-media cut" style="height:min(620px, 100%);aspect-ratio:0.75"><div class="lb-zoom"><div class="lb-zoom-in"><img src="${copyOf(1)}" alt="" class="lb-img" draggable="false"/>`, 0]);
 check("C 1440 Original: the file as it came, contained on #000 as every picture (.lb-media, no .cut); the switch says so", [stageOf(dOrig), count(topOf(dOrig), SEG(false))], [
-  `<div class="lb-media" style="height:min(620px, 100%);aspect-ratio:0.75"><img src="${orig(1)}" alt="" class="lb-img" draggable="false"/>`, 1,
+  `<div class="lb-media" style="height:min(620px, 100%);aspect-ratio:0.75"><div class="lb-zoom"><div class="lb-zoom-in"><img src="${orig(1)}" alt="" class="lb-img" draggable="false"/>`, 1,
 ]);
 check("C 1440 the top bar: \"01 · Face front\" (mono .id), \"Ember · 1 / 7\", the spacer, the switch No background · Original (radiogroup \"Show\", the copy on), then the keys \"← → · i · esc\"", [
   /^<div class="lb-top"><span class="id">01 · Face front<\/span><span class="meta">Ember · 1 \/ 7<\/span><span class="sp"><\/span>/.test(topOf(d)),
@@ -302,7 +302,7 @@ check("C 1440 the dialog: named by \"{nn} · {name}\", modal, focusable (tabinde
   check("C 1440 a picture with no copy (06): the original on #000 and no switch (Original asked or not), no Download no background; the rest as any reference", [
     stageOf(noCopy), stageOf(noCopyOrig) === stageOf(noCopy), count(noCopy, "lb-seg"), count(noCopy, "data-download-cut"), count(noCopy, "Download no background"),
     between(topOf(noCopy), '<span class="sp"></span>', "<button"), count(panelOf(noCopy), '<span class="a">Ember · 06</span><span class="b">Bust-up</span>'),
-  ], [`<div class="lb-media" style="height:min(620px, 100%);aspect-ratio:0.75"><img src="${orig(6)}" alt="" class="lb-img" draggable="false"/>`, true, 0, 0, 0, '<span class="sp"></span><span class="keys">← → · i · esc</span>', 1]);
+  ], [`<div class="lb-media" style="height:min(620px, 100%);aspect-ratio:0.75"><div class="lb-zoom"><div class="lb-zoom-in"><img src="${orig(6)}" alt="" class="lb-img" draggable="false"/>`, true, 0, 0, 0, '<span class="sp"></span><span class="keys">← → · i · esc</span>', 1]);
 }
 {
   const ex = desk(set, X1.id);
@@ -392,7 +392,7 @@ check("D 390 team mode: Added by in the sheet's rows, the name alone (data-who);
     stageOf(pd), count(pd, "lb-seg"), all(topOf(pd), /<button type="button" class="lb-btn[^"]*" title="([^"]*)" aria-label="([^"]*)"/g), count(pd, `<span class="note">${LB_COPY.note}</span>`),
     count(pd, 'class="th fit"'), all(pd, /<button type="button" class="(lb-th[^"]*)"/g), count(pd, "data-download-cut"), count(pd, '<span class="a">Qwen 2.1 swap</span><span class="b">fde5/c-001</span>'),
   ], [
-    `<div class="lb-media" style="height:min(680px, 100%);aspect-ratio:0.5625"><img src="${plain.url}" alt="" class="lb-img" draggable="false"/>`, 0,
+    `<div class="lb-media" style="height:min(680px, 100%);aspect-ratio:0.5625"><div class="lb-zoom"><div class="lb-zoom-in"><img src="${plain.url}" alt="" class="lb-img" draggable="false"/>`, 0,
     [["Details · i", "Details"], ["Download", "Download"], ["Close · esc", "Close · esc"]], 1, 0, ["lb-th on", "lb-th"], 0, 1,
   ]);
   const pp = renderToStaticMarkup(h(PhoneLightbox as never, { items, index: 0, onOpen: noop, infoOpen: true } as never));
