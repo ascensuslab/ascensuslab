@@ -29,5 +29,12 @@ picked libraries' sort reads were over 1,000 — there the counts and the Status
   order moves between two reads (checked: two reads of the same library 31 s apart differ from position 75, same set).
   First-page full items (`libraryItems`) = the page route's items, field for field, in all 120 sort reads.
 
+## Local walk (main 3a6870c vs this branch, `next start`, the live DB, admin by a one-time link)
+Header text and the first 60 tile ids for 7 library views (a 1,574-reel library: default, To do, Done by Views; a
+219-reel one: default, To do · month; a posts library: default, Done by Likes): first 60 **identical** in all 7;
+header identical in 4, and in the 3 views of the big library main says 1,050 (what it had read) where the branch says
+1,574 (the library). Big library, all reads done: main 7.8–12.0 s, 17–18 requests, 1,050 tiles, 37,463 DOM nodes ·
+branch 1.8–3.5 s, 7–8 requests, 60 tiles, 2,331 nodes. Console errors identical on both (local image hosts).
+
 ## Gates
-See the PR.
+tsc 0 · lint 0 errors · wan 7/7 · build clean · goldens identical to main except `trending-view` (2,134, +140).
