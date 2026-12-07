@@ -1,6 +1,6 @@
 # OP8 · The Studio's outputs read carries no whole params (2026-12-07, overnight)
 
-Major finding 8, second half. On the Studio's visible opening chain (helper, live 5f706cb) the outputs read
+Found in the night's request measure of the Studio's opening chain (not one of the audit's 13 major findings). There (helper, live 5f706cb) the outputs read
 (`components/blueprints/useTries.ts` readTries) took 579 ms and 80.9 kB on the wire for 40 rows: it selected the
 generations' whole `params` but uses only `params.workflow.runId` and `.final`. Now the run's rows select
 `run_id:params->workflow->>runId, final:params->workflow->final`, and the by-id read drops `params` (it never read
