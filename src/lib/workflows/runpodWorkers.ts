@@ -24,6 +24,7 @@ import { KREA2_DEFAULTS, Krea2GraphError, buildKrea2Graph, estKrea2Usd } from "@
 import { checkKrea2Loras } from "@/lib/krea2/loras";
 import { MAX_SWAP_EXTRAS } from "@/lib/swapSlots";
 import type { NodeInput, NodeOutput, SettledRow } from "@/lib/workflows/types";
+import { GPU_DEFAULT_WORKER } from "@/lib/workflows/runpodWorkerList";
 import workersJson from "./runpod.json";
 
 type Obj = Record<string, unknown>;
@@ -312,7 +313,9 @@ export const RUNPOD_BUILDERS: Readonly<Record<string, RunpodBuilder>> = Object.f
 /** runpod.json, typed */
 export const RUNPOD_WORKERS: Readonly<Record<string, RunpodWorker>> = Object.freeze(workersJson as unknown as Record<string, RunpodWorker>);
 export const RUNPOD_WORKER_IDS: readonly string[] = Object.keys(RUNPOD_WORKERS);
-export const DEFAULT_RUNPOD_WORKER = "qwen21-bfs";
+/** the gpu node's worker when a step names none (runpodWorkerList.ts GPU_DEFAULT_WORKER — the run route's pre-check reads
+ *  the same constant) */
+export const DEFAULT_RUNPOD_WORKER = GPU_DEFAULT_WORKER;
 
 export const getRunpodWorker = (id: unknown): RunpodWorker | null =>
   typeof id === "string" && Object.prototype.hasOwnProperty.call(RUNPOD_WORKERS, id) ? RUNPOD_WORKERS[id] : null;
