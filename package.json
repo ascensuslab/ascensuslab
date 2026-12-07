@@ -19,6 +19,7 @@
     "feed:lite-golden": "tsx scripts/feed-lite-golden.mts",
     "op8:golden": "tsx scripts/op8-golden.mts",
     "page-all:golden": "tsx scripts/page-all-golden.mts",
+    "tries-view:golden": "tsx scripts/tries-view-golden.mts",
     "voice:golden": "tsx scripts/voice-golden.mts",
     "voice:her-golden": "tsx scripts/her-voice-golden.mts",
     "voice:import-ambience": "tsx scripts/voice-import-ambience.mts",

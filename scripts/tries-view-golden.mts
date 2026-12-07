@@ -1,0 +1,58 @@
+// useTries' row mapping (OP8, 2026-12-07): tryViewsOf over the three reads, which carry `run_id` / `final` instead of
+// the whole params. `npm run tries-view:golden`.
+import { readFileSync } from "node:fs";
+import { tryViewsOf, type TryRow } from "../src/components/blueprints/triesView";
+
+let pass = 0, fail = 0;
+const check = (name: string, got: unknown, want: unknown) => {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (ok) pass++; else { fail++; console.log(`FAIL ${name}\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`); }
+};
+const S = "https://storage.ascensuslab.com/u/x";
+const row = (id: string, status: string, url: string | null, more: Partial<TryRow> = {}): TryRow => ({ id, status, image_urls: url ? [url] : [], error: null, ...more });
+
+// a step row (final false) alone stands for the run; with the result row present it does not (either order)
+{
+  const step = row("g1", "completed", `${S}/step.png`, { run_id: "r1", final: false });
+  const result = row("g2", "completed", `${S}/out.mp4`, { run_id: "r1", final: true });
+  check("step row alone stands in", tryViewsOf([{ id: "r1", status: "running", error: null }], [], [step]).r1, { id: "r1", status: "done", url: `${S}/step.png`, kind: "image", error: null });
+  check("result then step: the result stays", tryViewsOf([], [], [result, step]).r1, { id: "r1", status: "done", url: `${S}/out.mp4`, kind: "video", error: null });
+  check("step then result: the result wins", tryViewsOf([], [], [step, result]).r1.url, `${S}/out.mp4`);
+  check("a result row with no final (older rows) stands for the run", tryViewsOf([], [], [row("g3", "completed", `${S}/a.png`, { run_id: "r2" })]).r2.status, "done");
+  // `final` arrives as its own value: true / null (a row from before FG1, read as JSON null) / absent stand for the
+  // run and replace an earlier row; only false gives way to a row with a url
+  const first = row("g0", "completed", `${S}/first.png`, { run_id: "r3", final: true });
+  check("final true / null / absent after a done row: replaces it; false: gives way", [true, null, undefined, false].map((f) =>
+    tryViewsOf([], [], [first, row("g4", "completed", `${S}/later.png`, { run_id: "r3", ...(f === undefined ? {} : { final: f }) })]).r3.url,
+  ), [`${S}/later.png`, `${S}/later.png`, `${S}/later.png`, `${S}/first.png`]);
+}
+// own rows (a try that is a row of its own, OS2)
+check("own row: its own id, done", tryViewsOf([], [row("o1", "completed", `${S}/o.jpg`)], []).o1, { id: "o1", status: "done", url: `${S}/o.jpg`, kind: "image", error: null });
+// failed and cancelled runs with no row
+check("failed / cancelled / running run without a row", Object.values(tryViewsOf([
+  { id: "f", status: "failed", error: "bad" }, { id: "c", status: "cancelled", error: null }, { id: "w", status: "running", error: null },
+], [], [])).map((v) => [v.id, v.status, v.error]), [["f", "failed", "bad"], ["c", "failed", "The run failed."], ["w", "working", null]]);
+// a row's state beats its run's
+check("failed row: its error, else the default", [
+  tryViewsOf([{ id: "r", status: "running", error: null }], [], [row("g", "failed", null, { run_id: "r", error: "nsfw" })]).r.error,
+  tryViewsOf([], [], [row("g", "failed", null, { run_id: "r" })]).r.error,
+], ["nsfw", "The run failed."]);
+// a row without a url: completed but no url = working; empty strings skipped
+check("completed without a url = working; first non-empty url", [
+  tryViewsOf([], [], [row("g", "completed", null, { run_id: "r" })]).r.status,
+  tryViewsOf([], [], [{ id: "g", status: "completed", image_urls: ["", `${S}/b.png`], error: null, run_id: "r" }]).r.url,
+  tryViewsOf([], [], [{ id: "g", status: "completed", image_urls: null, error: null, run_id: "r" }]).r.status,
+], ["working", `${S}/b.png`, "working"]);
+check("a row without a run id is skipped", tryViewsOf([], [], [row("g", "completed", `${S}/c.png`, { run_id: null })]), {});
+// the reads: no whole params
+{
+  const s = readFileSync("src/components/blueprints/useTries.ts", "utf8");
+  check("useTries selects run_id / final, never params whole", [
+    s.includes(`select("id, status, image_urls, error, run_id:params->workflow->>runId, final:params->workflow->final")`),
+    s.includes(`select("id, status, image_urls, error")`),
+    /select\("[^"]*\bparams\b(?!->)/.test(s),
+  ], [true, true, false]);
+}
+
+console.log(`${pass}/${pass + fail} OK`);
+if (fail) process.exit(1);

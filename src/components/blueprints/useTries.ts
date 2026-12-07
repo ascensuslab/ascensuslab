@@ -9,43 +9,22 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { kindOfUrl } from "@/lib/blueprints/model";
+import { tryViewsOf, type TryRow, type TryRunRow, type TryView } from "./triesView";
 
-export type TryView = { id: string; status: "working" | "done" | "failed"; url: string | null; kind: "image" | "video"; error: string | null };
+export type { TryView };
 
 const POLL_MS = 5_000;
 const RECONCILE_MS = 60_000;
 
-type Row = { id: string; status: string; image_urls: string[] | null; error: string | null; params: { workflow?: { runId?: string; final?: boolean } } | null };
-type RunRow = { id: string; status: string; error: string | null };
-
 async function readTries(ids: readonly string[]): Promise<Record<string, TryView>> {
   const db = createClient();
   const [rows, runs, own] = await Promise.all([
-    db.from("generations").select("id, status, image_urls, error, params").in("params->workflow->>runId", ids as string[]),
+    db.from("generations").select("id, status, image_urls, error, run_id:params->workflow->>runId, final:params->workflow->final").in("params->workflow->>runId", ids as string[]),
     db.from("workflow_runs").select("id, status, error").in("id", ids as string[]),
-    db.from("generations").select("id, status, image_urls, error, params").in("id", ids as string[]),
+    db.from("generations").select("id, status, image_urls, error").in("id", ids as string[]),
   ]);
   if (rows.error) throw new Error(rows.error.message);
-  const out: Record<string, TryView> = {};
-  for (const r of (runs.data ?? []) as RunRow[]) {
-    const ended = r.status === "failed" || r.status === "cancelled";
-    out[r.id] = { id: r.id, status: ended ? "failed" : "working", url: null, kind: "image", error: ended ? (r.error ?? "The run failed.") : null };
-  }
-  const viewOf = (id: string, r: Row): TryView => {
-    const url = r.image_urls?.find((u) => typeof u === "string" && !!u) ?? null;
-    const status = r.status === "completed" && url ? "done" : r.status === "failed" ? "failed" : "working";
-    return { id, status, url, kind: url ? kindOfUrl(url) : "image", error: status === "failed" ? (r.error ?? "The run failed.") : null };
-  };
-  for (const r of (own.data ?? []) as Row[]) out[r.id] = viewOf(r.id, r);
-  for (const r of (rows.data ?? []) as Row[]) {
-    const id = r.params?.workflow?.runId;
-    if (!id) continue;
-    // a step's row stands in only until the result's row exists
-    if (r.params?.workflow?.final === false && out[id]?.url) continue;
-    out[id] = viewOf(id, r);
-  }
-  return out;
+  return tryViewsOf((runs.data ?? []) as TryRunRow[], (own.data ?? []) as TryRow[], (rows.data ?? []) as unknown as TryRow[]);
 }
 
 const MAX_MISSING_TRIES = 3;
