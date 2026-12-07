@@ -17,6 +17,7 @@ import {
   effectiveKrea2Loras,
   krea2Blocked,
   krea2Body,
+  krea2MissingKey,
   krea2CharRefOf,
   krea2PressUsd,
   krea2SettingsValue,
@@ -27,6 +28,7 @@ import { readerUsdOf } from "@/lib/studio/describeEngine";
 import { readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import type { RunView } from "@/lib/workflows/types";
 import { toast } from "@/components/ui/feedback";
+import { openProviderKeyDialog, useKeyMeta } from "@/components/shell/KeyMeta";
 import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "../swap/useSwapViews";
 
@@ -68,9 +70,17 @@ export function useKrea2Press({
   const loras = useMemo(() => effectiveKrea2Loras(charCfg, settings), [charCfg, settings]);
   const tries = draft?.tries ?? 1;
   const readerUsd = settings.reader ? readerUsdOf(settings.reader) : KREA2_READER_USD;
-  const blocked = krea2Blocked(places[0] ?? null, character, settings);
+  const { states: keyStates } = useKeyMeta();
+  const blocked = krea2Blocked(places[0] ?? null, character, settings, keyStates);
 
   const send = async (body: ReturnType<typeof krea2Body>, takes: number): Promise<boolean> => {
+    // ST-5: the key test before anything is added or sent (an Again press skips `blocked`)
+    const noKey = krea2MissingKey(keyStates);
+    if (noKey) {
+      openProviderKeyDialog(noKey.provider);
+      toast({ kind: "err", title: "Not sent", detail: noKey.words });
+      return false;
+    }
     add({ id: body.id, model: KREA2_ENGINE, template: null, original: null, takes });
     select(`${body.id}#1`);
     const no = await startSwap(body as unknown as Record<string, unknown>, "/api/studio/krea2");
