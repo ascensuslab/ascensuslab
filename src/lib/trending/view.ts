@@ -219,15 +219,16 @@ async function marksOf(accountId: string): Promise<MarkLite[]> {
 /** The full items of `ids`, in that order, as GET /api/trending answers a page: the account's copies (the tiles'
  *  Queued / Done) and how many Saved folders hold each. An id gone since the index was read is left out. */
 export async function itemsOf(accountId: string, ids: readonly string[], source: TrendingFeed = getSource(accountId)): Promise<TrendingItem[]> {
-  return withAccount(accountId, ids, source.getMany([...ids]).then((m) => ids.map((id) => m.get(id)).filter((it): it is TrendingItem => !!it)));
+  if (!ids.length) return [];
+  return withAccount(accountId, ids, () => source.getMany([...ids]).then((m) => ids.map((id) => m.get(id)).filter((it): it is TrendingItem => !!it)));
 }
 
-/** `items` (a read already started — in `ids`' order) with the account's copies and saved counts: the three reads need
- *  only the ids, side by side (one round trip, not two) */
-async function withAccount(accountId: string, ids: readonly string[], items: Promise<TrendingItem[]>): Promise<TrendingItem[]> {
+/** the items `read` answers (in `ids`' order) with the account's copies and saved counts: the three reads need only the
+ *  ids, side by side (one round trip, not two). No ids → no read at all (never a started read nobody awaits) */
+async function withAccount(accountId: string, ids: readonly string[], read: () => Promise<TrendingItem[]>): Promise<TrendingItem[]> {
   if (!ids.length) return [];
   const keys = ids.map((id) => ({ id }));
-  const [got, copied, saved] = await Promise.all([items, withCopies(accountId, keys), withSaved(accountId, keys)]);
+  const [got, copied, saved] = await Promise.all([read(), withCopies(accountId, keys), withSaved(accountId, keys)]);
   const copiesOf = new Map(copied.map((c) => [c.id, c.copies]));
   const savedOf = new Map(saved.map((x) => [x.id, x.saved]));
   return got.map((it) => {
@@ -327,7 +328,7 @@ export async function readLibraryView(accountId: string, sp: URLSearchParams): P
   const items = await withAccount(
     accountId,
     first,
-    by ? Promise.resolve(first.map((id) => by.get(id)).filter((it): it is TrendingItem => !!it)) : readLibraryItemsRaw(source, q, first),
+    by ? async () => first.map((id) => by.get(id)).filter((it): it is TrendingItem => !!it) : () => readLibraryItemsRaw(source, q, first),
   );
   return {
     ids,
@@ -351,5 +352,5 @@ export async function readLibraryItems(accountId: string, sp: URLSearchParams, i
   const source = getSource(accountId);
   if (!q || !hasIndex(source)) return null;
   const got = await source.libraryItems(q, ids);
-  return got ? withAccount(accountId, ids, Promise.resolve(got)) : null;
+  return got ? withAccount(accountId, ids, async () => got) : null;
 }
