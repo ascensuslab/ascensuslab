@@ -454,13 +454,18 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   const { patchRows, settledRunIds } = await import("@/components/history/historyLive");
   const g1 = { ...gen("aaaa0000-8888-4000-8000-00000000000a", 1), id: "aaaa0000-8888-4000-8000-0000000000a1", status: "processing", image_urls: null };
   const b1 = { ...barWan, id: "aaaa0000-8888-4000-8000-0000000000b1", status: "processing" };
-  const held = { wf: { runs: [], kids: [], gens: [g1], more: false }, bar: { rows: [b1], more: false } };
+  const held = { wf: { runs: [], kids: [], gens: [g1], more: false }, bar: { rows: [b1], more: false }, trashed: new Set<string>() };
   const settledGen = patchRows(held, { id: g1.id, status: "done", image_urls: ["https://x/1.png"], params: { workflow: { runId: "other" } } });
   const settledBar = patchRows(held, { id: b1.id, status: "done" });
   const archived = patchRows(held, { id: g1.id, archived_at: "2026-12-07T10:00:00Z" });
   check("OP4 a held output is patched (only its columns; run_id kept), a held bar row too, an archived one leaves, an unknown id → null (re-read)", [
     settledGen?.wf.gens[0]?.status, settledGen?.wf.gens[0]?.image_urls?.[0], settledGen?.wf.gens[0]?.run_id, settledBar?.bar.rows[0]?.status, settledBar?.bar.rows[0]?.mode, archived?.wf.gens.length, patchRows(held, { id: "nope" }),
   ], ["done", "https://x/1.png", g1.run_id, "done", b1.mode, 0, null]);
+  const toTrash = patchRows(held, { id: b1.id, trashed_at: "2026-12-07T10:00:00Z" });
+  const restored = toTrash && patchRows(toTrash, { id: b1.id, trashed_at: null });
+  check("OP4 a held row's trashed_at moves its \"in Trash\" mark (another tab's Trash / restore); a payload without it leaves the mark", [
+    toTrash?.trashed.has(b1.id), restored?.trashed.has(b1.id), patchRows(toTrash!, { id: b1.id, status: "done" })?.trashed.has(b1.id), held.trashed.size,
+  ], [true, false, true, 0]);
   const prev = { runs: [wf({ id: "r-done", status: "done" }), wf({ id: "r-run", status: "running" }), wf({ id: "r-moved", status: "running" })], kids: [], gens: [], more: false };
   const now = [{ id: "r-done", status: "done" }, { id: "r-run", status: "running" }, { id: "r-moved", status: "done" }, { id: "r-new", status: "done" }];
   check("OP4 settled = read before with the same status and not live (a live one, a changed one and a new one are read again); no last read → none", [
