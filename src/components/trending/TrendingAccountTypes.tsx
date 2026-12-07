@@ -45,7 +45,7 @@ export function useAccountTypes(on: boolean) {
 
 function Av({ src, cls }: { src: string | null; cls: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return src ? <img className={cls} src={thumbUrl(src, 200)} onError={thumbFallback} alt="" loading="lazy" /> : <i className={cls} />;
+  return src ? <img className={cls} src={thumbUrl(src, 64)} onError={thumbFallback} alt="" loading="lazy" /> : <i className={cls} />;
 }
 
 /** a model chip: our character's (avatar + name) or the agency's name, plain */
