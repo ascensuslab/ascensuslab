@@ -9,6 +9,10 @@
 //       tiles, their order, To do · N, tracked / recreated, the regions, the tags, the Added by choices and the kind's
 //       count the page computes over the FULL items (reelRowsOf with the profiles, filterRows, todoCount, countsOf, …)
 //   (c) a list the source did not order (the mock, the agency): the page's own sort stands, the same both ways
+//   (d) the browser's side (components/trending/viewModel.ts, PR 2): a quiet refresh keeps the tiles' places (a gone one
+//       leaves, a new one at the end), the drawable prefix passes an id gone since, the next read skips held and gone
+//       ids, an unchanged item keeps its identity (its tile does not redraw); the page re-filtering the held tiles with
+//       the same rule keeps the server's list as it is
 //                                                                    npm run trending:view-golden   (exit 0 = N/N OK)
 import { itemOut, lightItemRow, type StoredItemRow } from "@/lib/trending/stored";
 import { orderIds, LIST_SORTS, type OrderRow } from "@/lib/trending/order";
@@ -29,6 +33,7 @@ import {
   type TrWindow,
 } from "@/components/trending/trendingModel";
 import type { TrendingItem, TrendingProfile } from "@/lib/trending/types";
+import { drawable, keptOrder, loadedCount, nextToLoad, withFresh } from "@/components/trending/viewModel";
 
 let pass = 0;
 let fail = 0;
@@ -216,6 +221,31 @@ for (const sort of LIST_SORTS)
     const rows = reelRowsOf(items, chars, profiles, marks);
     const want = filterRows(rows, f, chars[0], false, NOW).map((r) => r.item.id);
     check(`unordered ${sort} ${status}`, viewOf({ items, sorted: null }, f, chars, marks, NOW).ids, want);
+  }
+
+// ── (d) the browser's side ──
+section("(d) the browser's side: places kept, the prefix, the next read, identity");
+check("keptOrder: places kept, gone leaves, new at the end", keptOrder(["a", "b", "c", "d"], ["e", "c", "a", "f"]), ["a", "c", "e", "f"]);
+check("keptOrder: nothing changed", keptOrder(["a", "b"], ["a", "b"]), ["a", "b"]);
+const it = (id: string, u = "2026-12-07T00:00:00Z") => ({ ...itemOut(stored[0].row)!, id, updated_at: u });
+const held = new Map([["a", it("a")], ["b", it("b")], ["d", it("d")]]);
+check("loadedCount: the prefix stops at the first not held", loadedCount(["a", "b", "c", "d"], held), 2);
+check("drawable: stops at a not-read id, passes a gone one", [drawable(["a", "b", "c", "d"], held, new Set()).map((x) => x.id), drawable(["a", "b", "c", "d"], held, new Set(["c"])).map((x) => x.id)], [["a", "b"], ["a", "b", "d"]]);
+check("nextToLoad: skips held and gone, at most n", [nextToLoad(["a", "b", "c", "d", "e", "f"], held, new Set(["e"]), 2), nextToLoad(["a", "b"], held, new Set())], [["c", "f"], []]);
+const same = withFresh(held, [it("a"), it("b")]);
+check("withFresh: an unchanged answer keeps the map (no redraw)", same === held, true);
+const moved = withFresh(held, [it("a", "2026-12-07T01:00:00Z"), it("z")], false);
+check("withFresh: a changed item replaced, its neighbours kept; addNew false leaves an unheld one out", [moved.get("a")!.updated_at, moved.get("b") === held.get("b"), moved.has("z")], ["2026-12-07T01:00:00Z", true, false]);
+// the page draws the held prefix filtered again with the same rule (TrendingPage `shown`): the server's list stands
+for (const sort of LIST_SORTS)
+  for (const status of ["todo", "done", "all"] as TrStatus[]) {
+    const f: TrFilters = { type: "reel", country: null, status, network: null, tags: ["gym", "pov", "grwm"], character: "char-b", addedBy: null, sort, win: "month" };
+    const v = view("reel", f);
+    const light = stored.filter((s) => s.raw.type === "reel");
+    const byIdFull = new Map(light.map((s) => [s.row.id, itemOut(s.row)!]));
+    const prefix = v.ids.slice(0, 60).map((id) => byIdFull.get(id)!);
+    const again = filterRows(reelRowsOf(prefix, chars, profiles, marks), f, chars[1], true, NOW).map((r) => r.item.id);
+    check(`re-filter of the held prefix ${sort} ${status}`, again, v.ids.slice(0, 60));
   }
 
 console.log(`\n${pass}/${pass + fail} OK`);

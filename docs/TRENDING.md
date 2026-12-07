@@ -988,4 +988,8 @@ second copy of a rule), so the browser no longer has to read the whole kind (pag
 - Proof: `npm run trending:view-golden` (360 fixture items, every kind × sort × Status × character × filter set: the view =
   the page's computation over full items) and `scripts/trending-view-parity.mts <account>` (the live store, read-only, via
   the Management API: 1,152 combinations, 0 differences on 12-07). `docs/changes/2026-12-07-op6-trending-view.md`.
-- PR 1 adds the read only; the tab switches to it in PR 2 (load on scroll).
+- PR 2 (the tab, `useTrendingView.ts` + pure `viewModel.ts`): 60 tiles at open, 100 more as the scroller nears its end,
+  the Lightbox steps within 4 of the held end, or Select mode starts (it reads them all: Select all and « 1 hidden » stay
+  exact). A filter click keeps the last tiles (dimmed, re-filtered at once) until the answer. The live merge re-asks the
+  view with `since` (the answer's `changed` = the kind's ids updated after it — the held ones are read again in place);
+  tiles keep their places, a new one goes at the end. `useTrending` = a followed profile's library only (PR 3).

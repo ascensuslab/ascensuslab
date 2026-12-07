@@ -12,7 +12,8 @@
 //   3. the filters as the page's URL says them (readTrUrl — the same query string the page shows).
 // The answer: `ids` = every tile the filters leave, in order (the page loads them on scroll — itemsOf, ≤ 100 a call),
 // `items` = the first page's full items as GET /api/trending answers them (copies, saved counts), `summary` = what the
-// header and the filter row show, `asOf` = the newest updated_at seen (the poll's `since`). Nothing is cached: one light
+// header and the filter row show, `asOf` = the newest updated_at seen; asked with `since` (the last asOf), `changed` =
+// the kind's ids updated after it (the page re-reads those it has loaded). Nothing is cached: one light
 // read of a few hundred rows is ~0.3 s and stays correct the moment a mark lands.
 
 import { createAdminClient } from "@/lib/supabase/server";
@@ -77,7 +78,13 @@ export type TrendingViewAnswer = {
   source: TrendingSourceKind;
   /** the order the source gave (the page never re-sorts it) */
   sorted?: TrendingListSort;
+  /** asked with `since`: the kind's ids updated after it (≤ VIEW_CHANGED_CAP; more → null = re-read everything shown) —
+   *  the page re-reads the ones it has loaded (a quiet refresh, the doorbell) */
+  changed?: string[] | null;
 };
+
+/** the changed ids answered at most (a refresh past this re-reads the tiles it shows) */
+export const VIEW_CHANGED_CAP = 300;
 
 /** The view of a kind under the filters — pure (the golden runs it against the browser's own computation). `list` =
  *  the kind whole in its order; `now` the one clock every date test reads. */
@@ -163,10 +170,19 @@ async function marksOf(accountId: string): Promise<MarkLite[]> {
  *  Queued / Done) and how many Saved folders hold each. An id gone since the index was read is left out. */
 export async function itemsOf(accountId: string, ids: readonly string[], source: TrendingFeed = getSource(accountId)): Promise<TrendingItem[]> {
   if (!ids.length) return [];
-  const got = await source.getMany([...ids]);
-  const items = ids.map((id) => got.get(id)).filter((it): it is TrendingItem => !!it);
-  const [copied, saved] = await Promise.all([withCopies(accountId, items), withSaved(accountId, items)]);
-  return copied.map((item, i) => (saved[i]?.saved ? { ...item, saved: saved[i].saved } : item));
+  // the three reads need only the ids: side by side (one round trip, not two)
+  const keys = ids.map((id) => ({ id }));
+  const [got, copied, saved] = await Promise.all([source.getMany([...ids]), withCopies(accountId, keys), withSaved(accountId, keys)]);
+  const copiesOf = new Map(copied.map((c) => [c.id, c.copies]));
+  const savedOf = new Map(saved.map((x) => [x.id, x.saved]));
+  return ids
+    .map((id) => got.get(id))
+    .filter((it): it is TrendingItem => !!it)
+    .map((it) => {
+      const copies = copiesOf.get(it.id);
+      const n = savedOf.get(it.id);
+      return copies || n ? { ...it, ...(copies ? { copies } : {}), ...(n ? { saved: n } : {}) } : it;
+    });
 }
 
 /** GET /api/trending/view — the page's query string (trSearch) + `limit` → the view */
@@ -189,6 +205,8 @@ export async function readView(accountId: string, sp: URLSearchParams): Promise<
   const v = viewOf(list, f, chars, marks, Date.now());
   const ids = v.ids.slice(0, VIEW_ID_CAP);
   const items = await itemsOf(accountId, ids.slice(0, limit), source);
+  const since = Date.parse(sp.get("since") ?? "");
+  const changed = Number.isFinite(since) ? list.items.filter((it) => Date.parse(it.updated_at) > since).map((it) => it.id) : undefined;
   return {
     ids,
     truncated: v.ids.length > ids.length,
@@ -197,5 +215,6 @@ export async function readView(accountId: string, sp: URLSearchParams): Promise<
     asOf: newestUpdate(list.items),
     source: source.kind,
     ...(list.sorted ? { sorted: list.sorted } : {}),
+    ...(changed ? { changed: changed.length > VIEW_CHANGED_CAP ? null : changed } : {}),
   };
 }
