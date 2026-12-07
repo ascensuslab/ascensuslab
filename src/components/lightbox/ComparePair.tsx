@@ -27,7 +27,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { audibleOf, clampLevel, followVolume, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
-import { LB_COPY, clockOf, followOf, linkWordOf, shortNameOf, togetherStartOf, type LbItem, type LbSource } from "@/components/lightbox/lightboxModel";
+import { LB_COPY, clockOf, compareLayoutOf, followOf, linkWordOf, shortNameOf, togetherStartOf, type LbItem, type LbSource } from "@/components/lightbox/lightboxModel";
 
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke={fill ? "none" : "currentColor"} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -285,6 +285,8 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
     </span>
   );
   const url = source.url ?? "";
+  // RD5c: the item's own tags and starting side (the Library's raw ↔ clean: raw left); ⇄ Swap sides turns it over
+  const layout = compareLayoutOf(item, flip);
   const clockEvents = (set: React.Dispatch<React.SetStateAction<Clock>>) => ({
     onTimeUpdate: (e: React.SyntheticEvent<HTMLVideoElement>) => {
       const t = e.currentTarget.currentTime;
@@ -332,7 +334,7 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
         // the original picture's own file (never a thumb) — or its `display` variant (RD1f)
         <Still url={url} display={source.display} className="lb-oimg" onShape={setOar} />
       )}
-      {tag(LB_COPY.original, shortNameOf(url))}
+      {tag(layout.originalTag, shortNameOf(url))}
     </div>
   );
   const output = (
@@ -387,7 +389,7 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
       ) : (
         <Still url={item.url} display={item.display} className="lb-img" />
       )}
-      {tag(LB_COPY.output, item.id)}
+      {tag(layout.outputTag, item.id)}
     </div>
   );
   const total = out.len > 0 ? out.len : item.seconds;
@@ -398,7 +400,7 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
         <button type="button" className="lb-swap" data-swap onClick={() => setFlip((f) => !f)}>
           {LB_COPY.swapSides}
         </button>
-        <div className={`lb-two${flip ? " flip" : ""}`}>
+        <div className={`lb-two${layout.flip ? " flip" : ""}`}>
           {original}
           {output}
         </div>

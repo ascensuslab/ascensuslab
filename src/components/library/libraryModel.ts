@@ -49,7 +49,7 @@ import { savedOnDate } from "@/lib/team";
 import { namesShort } from "./modelListModel";
 import { FOLDER_FIXED, LINKS_NOT_SET_UP, PATHS_NOT_SET_UP, type ExtractedOutfit, type WardrobeUse } from "@/lib/wardrobe";
 import { plainLbItem } from "@/components/lightbox/compareModel";
-import type { LbItem } from "@/components/lightbox/lightboxModel";
+import type { LbCompareSides, LbItem } from "@/components/lightbox/lightboxModel";
 
 export { CHARACTER_FOLDER } from "@/lib/wardrobe";
 
@@ -185,6 +185,7 @@ export const LIB_COPY = {
   openInLibrary: "Open in Library",
   openInLibraryTip: "Close this and open the outfit in her Clean folder, its details open",
   rawPhoto: "Raw photo",
+  cleanOutfit: "Clean outfit",
   extractedName: (i: number, n: number) => (n === 1 ? "Extracted outfit" : `Extracted outfit ${i} of ${n}`),
   // ── RD1i: the detail in sections (Adam's A, with B's raw / outfit pair on top) ──
   untitled: "Untitled",
@@ -492,6 +493,13 @@ export const isCleanPhoto = (it: Pick<WardrobeItem, "id" | "characters" | "paths
   return !!p && linkRootOf(p) === "clean";
 };
 
+/** RD5c (Adam: raw photo on the left, clean outfit on the right, in every side by side): a Library pair's Side by side,
+ *  by what the Lightbox's item itself is — a clean outfit (its raw is the original: already on the left) or a raw photo
+ *  (its clean outfit is the original: the output starts on the left). Tags « Raw photo » / « Clean outfit ». Pure. */
+export function libCompareSidesOf(item: "raw" | "clean"): LbCompareSides {
+  return item === "clean" ? { original: LIB_COPY.rawPhoto, output: LIB_COPY.cleanOutfit } : { original: LIB_COPY.cleanOutfit, output: LIB_COPY.rawPhoto, outputFirst: true };
+}
+
 /** RD1d: the Lightbox's items for "See extracted outfit": one per outfit, the raw photo as its original (Side by side on at once — `pair`), the
  *  "Open in Library" link (`studio`'s row), the folder it sits in. Pure. */
 export function extractedLbItems(raw: WardrobeItem, outfits: readonly ExtractedOutfit[], roster: readonly LibCharacter[]): LbItem[] {
@@ -508,6 +516,7 @@ export function extractedLbItems(raw: WardrobeItem, outfits: readonly ExtractedO
       sources: [{ label: LIB_COPY.rawPhoto, meta: rawName, thumb: raw.url, url: raw.url, display: displayUrl(raw.url), original: true }],
       info: [{ label: "Folder", value: where }],
       pair: true,
+      compareSides: libCompareSidesOf("clean"),
       studio: { href: o.character ? libraryOpenHref(o.character, o.path, o.id) : allOutfitsOpenHref(o.id), hint: LIB_COPY.openInLibraryTip, label: LIB_COPY.openInLibrary },
     };
   });

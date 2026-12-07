@@ -45,3 +45,20 @@ after its clean, so it could be cleaned — and paid for — twice.
 
 Goldens: `pair-view:golden` (new, 20) · raw-done 158 · clean-batch 42 · context-menu 55 · model-list 57 · handoff 29 ·
 wardrobe-links 55 · raw-intake 37 · wan 7/7 · library-ui 147/162 (runs again; 15 stale, see above).
+
+## RD5c — raw left / clean right in every side by side, readable Delete in dark (2026-12-07)
+After the browser walk: the Lightbox's « Compare with clean outfit » (View larger on a raw photo) put the clean outfit on
+the LEFT tagged « Original ». Now every Library side by side — View larger from a raw or a clean, the pair thumbnail,
+See raw photo / See extracted outfit — shows the **raw photo left, the clean outfit right**, tagged « Raw photo » /
+« Clean outfit »; ⇄ Swap sides still turns it over.
+- `LbItem.compareSides` (optional, like `compareLabel`): the two tags + `outputFirst`; `compareLayoutOf(item, swapped)`
+  (pure, `lightboxModel.ts`) gives the flip and tags; `ComparePair.tsx` reads it (desktop and phone). Absent = « Original »
+  left / « Output » right — History, Saved, Studio… unchanged.
+- `libCompareSidesOf("raw" | "clean")` (`libraryModel.ts`) by what the item is; set by `extractedLbItems` and
+  `viewerItemsOf` (`pairViewModel.ts`).
+- The All outfits bar's Delete (`.ctx-del`, desktop + phone): the app's danger button (white on `--m-red`, as
+  `.rs-btn.danger`), armed = a red ring. The menu's Delete row (red text on the popup glass) left as is.
+- The right-click menu's header: already at the rows' left (8 px inside the menu's 6 px, rows have no icon) — unchanged.
+
+Goldens: pair-view 28 (+8, section F, repins "RD5c") · context-menu 55 · raw-done 158 · handoff 29 · model-list 57 ·
+slots-lightbox 51 · wan 7/7 · feed-ui 325/326 (the one fail, (w) feedKindShape, is the feed's kind backfill — not touched).

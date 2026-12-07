@@ -8,6 +8,9 @@
 //      side) with « Compare with raw photo / clean outfit »; a video keeps the video stage; extractedLbItems for an
 //      unassigned outfit (Open in Library → All outfits)
 //   D  menuPointOf: the pointer on the tile kept; the keyboard's menu key (0, 0 or off the tile) → the tile's rect
+//   F  RD5c: every Library side by side = the raw photo LEFT, the clean outfit RIGHT, tagged « Raw photo » / « Clean
+//      outfit », from either picture (View larger on a raw or a clean, the pair thumbnail, See raw photo / See extracted
+//      outfit); ⇄ Swap sides still turns it over; other sections keep « Original » left / « Output » right
 //   E  the wiring: the panel's picture is a « View larger » button (tip), the pair block in the detail, the page's ONE
 //      Lightbox (portal, ← → over the grid shown, the panel follows on close), the menu's row, the Lightbox's label, Esc
 //                                                                     npm run pair-view:golden   (exit 0 = N/N OK)
@@ -103,6 +106,52 @@ section("C View larger: the Lightbox's items");
   const M = await import("@/components/library/libraryModel");
   const lb = M.extractedLbItems(it(1) as never, [{ id: id(9), url: url(9), character: "", path: "clean" }], roster);
   check("C 4 extractedLbItems: an unassigned outfit — « Unassigned », Open in Library → All outfits with its detail", [lb[0].sub, lb[0].studio?.href], ["Unassigned", `/library?folder=all-outfits&open=${id(9)}`]);
+}
+
+section("F RD5c: raw photo left, clean outfit right, in every Library side by side");
+{
+  const L = await import("@/components/lightbox/lightboxModel");
+  const M = await import("@/components/library/libraryModel");
+  /** what the eye sees: [left tag, right tag] and [left url, right url] for an item, swapped or not */
+  const seen = (x: import("@/components/lightbox/lightboxModel").LbItem, swapped = false) => {
+    const lay = L.compareLayoutOf(x, swapped);
+    const src = L.compareSourceOf(x);
+    const orig = [lay.originalTag, src?.url ?? null] as const;
+    const outp = [lay.outputTag, x.url] as const;
+    const [l, r] = lay.flip ? [outp, orig] : [orig, outp];
+    return [[l[0], r[0]], [l[1], r[1]]];
+  };
+  const fromRaw = V.viewerItemsOf([it(1)], () => ({ side: "clean", pics: [pp(10)] }))[0]; // a Raw / Done photo, its clean outfit
+  const fromClean = V.viewerItemsOf([it(10)], () => ({ side: "raw", pics: [pp(1)] }))[0]; // a Clean outfit, its raw photo
+  const viaPair = M.extractedLbItems(it(1) as never, [{ id: id(10), url: url(10), character: ISA.id, path: "clean" }], roster)[0]; // thumbnail / See extracted outfit / See raw photo
+  const want = [["Raw photo", "Clean outfit"], [url(1), url(10)]];
+  check("F 1 View larger from a RAW photo → Compare with clean outfit: raw left « Raw photo », clean right « Clean outfit »", seen(fromRaw), want);
+  check("F 2 View larger from a CLEAN outfit → Compare with raw photo: the same sides and tags", seen(fromClean), want);
+  check("F 3 the pair thumbnail / See extracted outfit / See raw photo (ExtractedOutfits): the same sides and tags", seen(viaPair), want);
+  check("F 4 ⇄ Swap sides still turns each over (clean left, raw right)", [seen(fromRaw, true), seen(fromClean, true), seen(viaPair, true)], Array(3).fill([["Clean outfit", "Raw photo"], [url(10), url(1)]]));
+  check("F 5 libCompareSidesOf: a clean item (raw = its original) as is; a raw item (clean = its original) output first", [M.libCompareSidesOf("clean"), M.libCompareSidesOf("raw")], [
+    { original: "Raw photo", output: "Clean outfit" },
+    { original: "Clean outfit", output: "Raw photo", outputFirst: true },
+  ]);
+  check("F 6 other sections (no compareSides): « Original » left, « Output » right, Swap turns it over — unchanged", [
+    L.compareLayoutOf({}, false),
+    L.compareLayoutOf({}, true),
+    [L.LB_COPY.original, L.LB_COPY.output],
+  ], [{ flip: false, originalTag: "Original", outputTag: "Output" }, { flip: true, originalTag: "Original", outputTag: "Output" }, ["Original", "Output"]]);
+  const cp = strip(src("src/components/lightbox/ComparePair.tsx"));
+  check("F 7 ComparePair reads the layout: the tags and the flip from compareLayoutOf(item, flip), no fixed Original / Output tag", [
+    /const layout = compareLayoutOf\(item, flip\);/.test(cp),
+    /\{tag\(layout\.originalTag, shortNameOf\(url\)\)\}/.test(cp),
+    /\{tag\(layout\.outputTag, item\.id\)\}/.test(cp),
+    /lb-two\$\{layout\.flip \? " flip" : ""\}/.test(cp),
+    /tag\(LB_COPY\.(original|output)/.test(cp),
+  ], [true, true, true, true, false]);
+  const css = src("src/components/library/library.css");
+  check("F 8 the bar's Delete: the app's danger button (white on --m-red, both themes), armed = a ring", [
+    /\.lib-btn\.ctx-del,\.libp-aobtn\.ctx-del\{background:var\(--m-red\);color:#fff;/.test(css),
+    /\.lib-btn\.ctx-del\.on,\.libp-aobtn\.ctx-del\.on\{box-shadow:0 0 0 2px/.test(css),
+    /\.rs-btn\.danger,\.rs-btn\.danger:hover\{background:var\(--m-red\);color:#fff\}/.test(src("src/app/hairline.css")),
+  ], [true, true, true]);
 }
 
 section("D the menu's anchor");

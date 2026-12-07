@@ -17,7 +17,7 @@ import { displayUrl } from "@/lib/thumb";
 import type { ExtractedOutfit, WardrobeItem } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import type { OutfitStatus, PairIndex } from "@/lib/wardrobeAllOutfits";
-import { linkPathWords } from "./libraryModel";
+import { libCompareSidesOf, linkPathWords } from "./libraryModel";
 
 /** which block the detail draws: the RAW photo(s) of a clean outfit, or the CLEAN outfit(s) of a raw / done photo */
 export type PairSide = "raw" | "clean";
@@ -139,6 +139,8 @@ export function viewerItemsOf(pics: readonly Pic[], pairOf: (it: Pic) => { side:
         ...(i === 0 ? { original: true as const } : {}),
       }));
       base.compareLabel = pair.side === "raw" ? PAIR_WORDS.compareRaw : PAIR_WORDS.compareClean;
+      // RD5c: raw photo left, clean outfit right, whichever this picture is (its pair's side is the other one)
+      base.compareSides = libCompareSidesOf(pair.side === "raw" ? "clean" : "raw");
     }
     out.push(base);
   }

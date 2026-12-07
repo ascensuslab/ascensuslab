@@ -99,6 +99,9 @@ export type LbItem = {
   /** RD5b (the Library's View larger): the Side by side button's words for this item ("Compare with raw photo"); absent =
    *  "Side by side" */
   compareLabel?: string;
+  /** RD5c (the Library's raw ↔ clean pairs): Side by side's two tags in the page's words, and which side starts on the
+   *  left (compareLayoutOf); absent = "Original" left, "Output" right */
+  compareSides?: LbCompareSides;
   /** LE4: made in Ascensus Lab — an output of a Lab run (a `generations` row: a workflow, the Playground, the Studio, an
    *  earlier edit; a Studio try's made step). Only these get Edit (Adam, 12-05: "uniquement le contenu que nous créons sur
    *  Ascensus Lab"). Absent = not offered: a Trending post or its copy, a reference, a picture sent, a frame, a drawing. */
@@ -240,6 +243,17 @@ export function compareSourceOf(item: Pick<LbItem, "video" | "sources">): LbSour
   const kind = (x: LbSource) => (item.video ? x.video === true : !x.video) && !!x.url;
   const s = item.sources.find((x) => x.original && kind(x)) ?? item.sources.find(kind);
   return s && isOwnStorageUrl(s.url) ? s : null;
+}
+
+/** RD5c: an item's own Side by side words — the original's tag, the output's tag — and `outputFirst`: the output starts on
+ *  the LEFT (the Library's raw photo opened on its own: raw left, clean outfit right, whichever picture you came from). */
+export type LbCompareSides = { original: string; output: string; outputFirst?: true };
+
+/** RD5c: Side by side's layout — `flip` (the output on the left: the item's outputFirst, turned over by ⇄ Swap sides) and
+ *  the two tags (the item's words, else "Original" / "Output"). Pure. */
+export function compareLayoutOf(item: Pick<LbItem, "compareSides">, swapped: boolean): { flip: boolean; originalTag: string; outputTag: string } {
+  const s = item.compareSides;
+  return { flip: !!s?.outputFirst !== swapped, originalTag: s?.original ?? LB_COPY.original, outputTag: s?.output ?? LB_COPY.output };
 }
 
 /** SB1: is Side by side drawn — `wanted` = the viewer's choice while the lightbox stays open (c, the button), null = none
