@@ -13,6 +13,8 @@
 //   trending_now (TH-AC2, 2026-12-06 — the CRM's « Trending now », 1a9361b) the trending score worn by the reel's age
 //            (libraryViral.trendingNowScore: score ÷ (1 + age ÷ 14 d)², age from stats.posted_at, else
 //            agency_created_at); no multiplier → last, newest first; no multiplier anywhere → views per hour, as trending.
+//   latest   (2026-12-07 — the CRM's « Latest ») posted high → low (stats.posted_at, else agency_created_at), unknown last,
+//            newest breaking ties
 //   views / likes  high → low, unknown last, newest breaking ties
 // Pure; `npm run trending:library-viral-golden`.
 
@@ -21,10 +23,10 @@ import { median, trendingNowScore, trendingScore } from "@/lib/trending/libraryV
 import type { TrendingListSort } from "@/lib/trending/types";
 
 export type ListSort = TrendingListSort;
-export const LIST_SORTS: readonly ListSort[] = ["newest", "trending", "trending_now", "views", "likes"];
+export const LIST_SORTS: readonly ListSort[] = ["newest", "latest", "trending", "trending_now", "views", "likes"];
 /** a query's `sort` (anything else → none: the list's newest order, as before TO1) */
 export const listSortParam = (v: string | null | undefined): ListSort | undefined =>
-  v === "newest" || v === "trending" || v === "trending_now" || v === "views" || v === "likes" ? v : undefined;
+  v === "newest" || v === "latest" || v === "trending" || v === "trending_now" || v === "views" || v === "likes" ? v : undefined;
 
 /** what the order reads of a row (stored.ts reads `id, agency_created_at, stats:raw->stats`) */
 export type OrderRow = { id: string; agency_created_at: string | null; stats?: unknown };
@@ -91,6 +93,11 @@ export function orderIds(
         const t = Number.isFinite(posted) ? posted : r.agency_created_at ? Date.parse(r.agency_created_at) : NaN;
         value.set(r.id, v === null || !Number.isFinite(t) ? null : v / Math.max(1, (now - t) / 3_600_000));
       }
+    }
+  } else if (sort === "latest") {
+    for (const r of rows) {
+      const t = postedOf(r);
+      value.set(r.id, Number.isFinite(t) ? t : null);
     }
   } else {
     for (const r of rows) value.set(r.id, num(statsOf(r)[sort]));

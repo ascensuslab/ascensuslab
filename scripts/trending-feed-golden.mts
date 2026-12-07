@@ -465,21 +465,23 @@ eq("mock: the period (posted within N days; the multipliers stay the library's)"
   ]);
   eq("UI the phone's badge: All content's filters off their defaults", [M.filterBadge("content", { ...c0, content: c0.content }), M.filterBadge("content", { ...c0, content: { ...f, character: null } }), M.filterBadge("content", { ...c0, content: { ...c0.content, sort: "trending" } })], [0, 6, 0]);
   // TH-AC2: « Trending now » first in both menus, then « Trending (all time) » (still the default value `trending`)
-  eq("UI TH-AC2 the menus: a library's and All content's Reels — Trending now, Trending (all time), …; Posts unchanged; the Trending tab keeps its four", [
+  // repinned 2026-12-07 (TS1): Most viewed / Most liked (the CRM's words); the Trending tab = the CRM's Trend Hub Sort
+  eq("UI TH-AC2 the menus: a library's and All content's Reels — Trending now, Trending (all time), …; Posts unchanged; the Trending tab the CRM's six", [
     M.LIB_SORT_ORDER.map((k) => M.LIB_SORT_WORD[k]), M.CONTENT_SORTS.reels.map((k) => M.CONTENT_SORT_WORD[k]), M.CONTENT_SORTS.posts, M.SORT_ORDER.map((k) => M.SORT_WORD[k]), M.DEFAULT_SORT, M.contentDefaultSort("reels"),
   ], [
-    ["Trending now", "Trending (all time)", "Newest", "Most views", "Most likes"],
-    ["Trending now", "Trending (all time)", "Newest", "Most views", "Most likes", "Oldest"],
+    ["Trending now", "Trending (all time)", "Newest", "Most viewed", "Most liked"],
+    ["Trending now", "Trending (all time)", "Newest", "Most viewed", "Most liked", "Oldest"],
     ["newest", "likes", "oldest"],
-    ["Newest", "Trending", "Most views", "Most likes"],
+    ["Trending now", "Trending (all time)", "Latest", "Recently added", "Most viewed", "Most liked"],
     "trending", "trending",
   ]);
-  eq("UI TH-AC2 the URL: sort=trending_now read and written (library, All content); the Trending tab reads it as Trending; Posts → Newest; the chip carries it", [
+  // repinned 2026-12-07 (TS1): the Trending tab offers « Trending now » too — read as is
+  eq("UI TH-AC2 the URL: sort=trending_now read and written (library, All content, the Trending tab); Posts → Newest; the chip carries it", [
     rd("profile=ana&sort=trending_now").lib.sort, rd("view=content&sort=trending_now").content.sort, rd("sort=trending_now").tr.sort, rd("view=content&kind=posts&sort=trending_now").content.sort,
     M.libSearch({ handle: "ana" }, { kind: "reels", status: "all", character: null, sort: "trending_now" }), M.contentSearch({ ...c0.content, sort: "trending_now" }),
     M.contentFeedSearch({ ...c0.content, sort: "trending_now" }), M.contentSortOf("posts", "trending_now"), M.libraryFromContent(chip, { ...c0.content, sort: "trending_now", character: null }),
   ], [
-    "trending_now", "trending_now", "trending", undefined,
+    "trending_now", "trending_now", "trending_now", undefined,
     "profile=ana&character=all&sort=trending_now", "view=content&character=all&sort=trending_now",
     "country=all&network=all&kind=reels&sort=trending_now", "newest", "profile=ana&network=instagram&character=all&sort=trending_now",
   ]);
