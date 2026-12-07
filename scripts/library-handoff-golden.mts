@@ -81,10 +81,12 @@ check("A Extract outfit in Studio (a template named) → the page kept, the ?tem
 // ── B the wiring ──
 const sp = src("src/components/studio/play/StudioPlay.tsx");
 const det = src("src/components/library/LibraryDetail.tsx");
+// OP7 repin (LIB-8): the Esc rule (ESC_LAYERS_ABOVE, TOP_LAYERS, layerAboveDetail) moved to escLayers.ts, re-exported by the detail
+const escRule = src("src/components/library/escLayers.ts");
 check("B StudioPlay hands the page through handedDraft (the clearing rule applies there)", /handedDraft\(base, hand,/.test(sp), true);
 check("B the detail's Esc: a Lightbox or the Library window over the page → not taken (the top layer closes first)", [
-  /const ESC_LAYERS_ABOVE = "\[data-lightbox\], \[data-library-host\] > \*";/.test(det),
-  /if \(doc\.querySelector\(ESC_LAYERS_ABOVE\)\) return true;/.test(det),
+  /const ESC_LAYERS_ABOVE = "\[data-lightbox\], \[data-library-host\] > \*";/.test(escRule),
+  /if \(doc\.querySelector\(ESC_LAYERS_ABOVE\)\) return true;/.test(escRule),
   /const onEscape = \(\) => \{\s*if \(layerAboveDetail\(\)\) return false;/.test(det),
 ], [true, true, true]);
 check("B every Lightbox the Library opens carries data-lightbox (desktop, phone, retouch)", [
@@ -139,9 +141,9 @@ check("B every Lightbox the Library opens carries data-lightbox (desktop, phone,
     layerAboveDetail(stub(false, []) as unknown as Document),
   ], [true, true, false, false, false, false]);
   check("C Esc: the layers are found by role (menu, dialog, aria-modal, data-top-layer), not by a list of classes", [
-    /const TOP_LAYERS = '\[role="dialog"\], \[role="alertdialog"\], \[role="menu"\]/.test(det),
-    /\[aria-modal="true"\], \[data-top-layer\]/.test(det),
-    /libp-asmenu|ch-dlg-ov/.test(det),
+    /const TOP_LAYERS = '\[role="dialog"\], \[role="alertdialog"\], \[role="menu"\]/.test(escRule),
+    /\[aria-modal="true"\], \[data-top-layer\]/.test(escRule),
+    /libp-asmenu|ch-dlg-ov/.test(escRule),
   ], [true, true, false]);
 
   // the hand-off applied once per navigation (a ref keyed on its params); a later re-run never loads a saved draft over it

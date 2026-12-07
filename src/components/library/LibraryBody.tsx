@@ -22,6 +22,7 @@
 // - A drag carrying more than one picture shows a small stack under the cursor (dragGhostOf) through setDragImage — plain
 //   DOM built on dragstart and removed on the next frame, no state.
 
+import { layerAboveDetail } from "./escLayers";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
@@ -31,7 +32,7 @@ import { ModelSearchField, NoModelMatch, escClearsField } from "./ModelList";
 import { byName, filterModels, showModelSearch } from "./modelListModel";
 import { menuPointOf } from "./pairViewModel";
 import { ALL_OUTFITS_FOLDER, isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
-import { invalidate } from "@/lib/clientCache";
+import { invalidate, peek, subscribe } from "@/lib/clientCache";
 import { savedOnDate, saverName, saverRowOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { imageSize } from "@/lib/imageSize";
@@ -64,6 +65,7 @@ import {
   type WardrobeFolderRow,
   type WardrobeItem,
   type WardrobeItemLinks,
+  type LibraryData as LibraryRead,
   type WardrobeKind,
 } from "@/lib/wardrobe";
 import {
@@ -260,6 +262,9 @@ const rosterOf = (cs: readonly CharacterWithAssets[]): LibCharacter[] => cs.map(
  *  and again after a change; the characters (their order orders the tree; names and ids only). `rosterReady` (the
  *  characters read once — a character's folder in the URL waits for it), `patchLinks` (a link write's answer → the
  *  pictures' `characters` and `paths`, no read again). */
+/** LIB-5: the read after the last link write waits this long (a run of drags or Done marks makes one read) */
+const TRAILING_READ_MS = 1500;
+
 export function useLibraryData(preload?: LibraryPreload) {
   const [data, setData] = useState<{ items: WardrobeItem[]; folders: WardrobeFolderRow[] } | null>(
     preload ? { items: preload.items, folders: preload.folders } : null,
@@ -270,17 +275,35 @@ export function useLibraryData(preload?: LibraryPreload) {
   const [rosterReady, setRosterReady] = useState(!!preload?.roster);
   const chars = useMemo(() => roster.map((c) => c.name), [roster]);
   const seq = useRef(0);
+  /** LIB-6: the client cache's value now on screen (a read the subscription already showed is not set twice) */
+  const shown = useRef<unknown>(undefined);
   const refresh = useCallback(async (fresh = false) => {
     const my = ++seq.current;
     if (fresh) invalidate(LIBRARY_KEY);
     try {
       const d = await fetchLibrary();
-      if (my === seq.current) setData(d);
+      if (my !== seq.current) return;
+      const v = peek(LIBRARY_KEY);
+      if (v !== undefined && v === shown.current) return;
+      shown.current = v;
+      setData(d);
     } catch (e) {
       if (my === seq.current) setData((x) => x ?? { items: [], folders: [] });
       toast({ title: "The Library could not be read", detail: errText(e) });
     }
   }, []);
+  // LIB-6: a read that lands behind the page (the cache answered an older value at once and read again; another view's
+  // read) is shown — no request of its own
+  useEffect(
+    () =>
+      subscribe(LIBRARY_KEY, () => {
+        const v = peek<LibraryRead>(LIBRARY_KEY);
+        if (!v || v === shown.current) return;
+        shown.current = v;
+        setData({ items: v.items.slice(), folders: v.folders.slice() });
+      }),
+    [],
+  );
   /** the characters again (read once with the data; a frame may ask again) */
   const readRoster = useCallback(() => {
     fetchCharacters()
@@ -288,8 +311,19 @@ export function useLibraryData(preload?: LibraryPreload) {
       .catch(() => {})
       .finally(() => setRosterReady(true));
   }, []);
-  /** a link write's answer → those pictures' `characters` and `paths` — the list is not read again */
+  /** LIB-5: after the last link write, one read again (the patch is trusted meanwhile) */
+  const trailing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (trailing.current) clearTimeout(trailing.current);
+    },
+    [],
+  );
+  /** a link write's answer → those pictures' `characters` and `paths`. LIB-5: a read already in flight started before the
+   *  write — its answer is dropped (seq; the writer's invalidate keeps it out of the cache too); one read follows the
+   *  last write (TRAILING_READ_MS) */
   const patchLinks = useCallback((links: readonly WardrobeItemLinks[]) => {
+    seq.current++;
     const next = new Map(links.map((l) => [l.id, l]));
     setData((d) =>
       d
@@ -302,7 +336,12 @@ export function useLibraryData(preload?: LibraryPreload) {
           }
         : d,
     );
-  }, []);
+    if (trailing.current) clearTimeout(trailing.current);
+    trailing.current = setTimeout(() => {
+      trailing.current = null;
+      void refresh(true);
+    }, TRAILING_READ_MS);
+  }, [refresh]);
   useEffect(() => {
     queueMicrotask(() => void refresh());
     readRoster();
@@ -458,8 +497,9 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       if (escClearsField(e)) return; // RD4: « Search models » takes it first (it clears itself)
       if (document.querySelector(".rs-modal-ov")) return; // a confirm owns its Esc
       const s = state.current;
-      // Select mode takes an Esc unless a layer above the page owns it (the pick window opened from her section, a lightbox)
-      const selEsc = s.selOn && !document.querySelector(".lib-root, [data-lightbox]");
+      // Select mode takes an Esc unless a layer above the page owns it (the pick window opened from her section, a lightbox,
+      // LIB-8: an open menu — the right-click menu, « Remove from ▾ » — closes first and the selection stays)
+      const selEsc = s.selOn && !document.querySelector(".lib-root, [data-lightbox]") && !layerAboveDetail();
       const own = !!s.renaming || !!s.menu || s.folderMenu || s.newFolder !== null || selEsc;
       if (own || esc.current.grab) {
         e.preventDefault();
