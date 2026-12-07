@@ -19,15 +19,18 @@
 //   stands at the tile's left and is the play button (the ◯▶ goes); it moves like speech while the sample plays (the
 //   agency's file has no CORS: the kit's synthetic level). Without `orb` the tile is exactly as before.
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { downloadUrl } from "@/lib/download";
 import { isOwnStorageUrl } from "@/lib/media";
 import { isPlayableSample, type AgencyVoice } from "@/lib/trending/agencyVoices";
 import { followVolume } from "@/lib/ui/volume";
 import { VOICE_BARS, barHeights, canDecodeSample, peaksOf, seededBars, voiceClock } from "@/lib/voiceWave";
-import VoiceOrb from "@/components/voice/VoiceOrb";
 import { claimPlayback, releasePlayback } from "@/components/voice/onePlayer";
 import { CH_COPY } from "./characterModel";
+
+// VE-7 (OP3): the orb is drawn only when the page gives one (the voice preview list) — loaded then
+const VoiceOrb = dynamic(() => import("@/components/voice/VoiceOrb"), { ssr: false });
 
 // a sample's peaks, decoded once per page (null = it could not be read: the seeded bars stay)
 const decoded = new Map<string, Promise<number[] | null>>();

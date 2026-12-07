@@ -74,7 +74,7 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
   no: number;
   view: RunView | undefined;
   characterName: string | null;
-  when: string;
+  when: ReactNode;
   /** her picture and the positions back in the bar */
   onAgain: () => void;
   onCancel: () => void;

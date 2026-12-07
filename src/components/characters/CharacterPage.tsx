@@ -36,6 +36,7 @@
 // - Voice: the agency's voices for her agency names (docs/TRENDING.md "Agency voices") — one VoiceTile per voice (the
 //   waveform, ◯▶, the time, Download · Open); none (or the listing not read) → the empty tile.
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -80,12 +81,14 @@ import { SLOT_COPY, ambientPicture, filledSlots, pageMeta, placeFiles, slotAsset
 import { errText, imageSize, isMigrationError } from "./characterUi";
 import { useAgencyVoices } from "./useAgencyVoices";
 import VoiceTile from "./VoiceTile";
-import RealVoicePanel from "@/components/voice/RealVoicePanel";
 import { orbFamiliesOf } from "@/components/voice/orbFamilies";
 import { useVoiceGate } from "@/components/voice/useRealVoice";
 import CharacterFolder from "@/components/library/CharacterFolder";
 import type { LibraryPreload } from "@/components/library/LibraryBody";
 import { useCharacterStats, useMadeWith } from "./useCharacterData";
+
+// VE-7 (OP3): "Make her say" loads only for a login on the voice preview list
+const RealVoicePanel = dynamic(() => import("@/components/voice/RealVoicePanel"), { ssr: false });
 
 type Load = "loading" | "ok" | "missing" | "notfound" | "error";
 

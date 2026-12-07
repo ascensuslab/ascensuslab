@@ -11,21 +11,22 @@ import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import type { RunView } from "@/lib/workflows/types";
 import type { ProviderId } from "@/lib/providers";
 import { withSession } from "@/lib/studio/session";
+import { finishedOf, forgetFinished, keepFinished } from "./finishedViews";
 
 const POLL_MS = 4_000;
 const MAX_MISSING_TRIES = 6;
 // SS1: a run paused before the swap rests too (no reading while it waits); refresh(id) reads it again once it goes on
 const ended = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled" || v?.status === "paused";
-
 export function useSwapViews(ids: readonly string[]): { byId: Record<string, RunView>; refresh: (id?: string) => void } {
-  const [byId, setById] = useState<Record<string, RunView>>({});
-  const seen = useRef<Record<string, RunView>>({});
+  const [byId, setById] = useState<Record<string, RunView>>(() => finishedOf(ids));
+  const seen = useRef<Record<string, RunView>>(byId);
   const missing = useRef<Record<string, number>>({});
   const [tick, setTick] = useState(0);
   const refresh = useCallback((id?: string) => {
     if (id) {
       delete seen.current[id];
       delete missing.current[id];
+      forgetFinished(id);
     } else {
       missing.current = {};
     }
@@ -40,6 +41,12 @@ export function useSwapViews(ids: readonly string[]): { byId: Record<string, Run
       if (timer) clearTimeout(timer);
       timer = setTimeout(fn, POLL_MS);
     };
+    // what this tab already holds finished: shown at once, never asked again
+    const known = finishedOf(list.filter((id) => !seen.current[id]));
+    if (Object.keys(known).length) {
+      seen.current = { ...seen.current, ...known };
+      queueMicrotask(() => live && setById((m) => ({ ...m, ...known })));
+    }
     const round = async () => {
       const want = list.filter((id) => !ended(seen.current[id]) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES);
       if (!want.length) return;
@@ -58,6 +65,7 @@ export function useSwapViews(ids: readonly string[]): { byId: Record<string, Run
           }
         }
         if (Object.keys(next).length) {
+          keepFinished(next);
           seen.current = { ...seen.current, ...next };
           setById((m) => ({ ...m, ...next }));
         }

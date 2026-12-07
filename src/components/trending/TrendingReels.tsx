@@ -51,7 +51,7 @@
 // pages pass `mix` unless `?tile=ofm`; the Studio's right side keeps EN1's). OG1's use badge (✦ n, the page's button over
 // the media's box) never covers a number: under the mix column (trending.css), under the OFM actions top-right.
 
-import { useRef, useState, type ReactNode } from "react";
+import { memo, useMemo, useRef, useState, type ReactNode } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import TileTag from "@/components/ui/TileTag";
@@ -152,7 +152,26 @@ function MediaWrap({ wrap, id, children }: { wrap?: WrapMedia; id: string; child
   return <>{wrap ? wrap(id, children) : children}</>;
 }
 
-export function ReelTileView({ t, id, media, square: squareAsked, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null, wrapMedia, ofm = null, mix: mixAsked = null, under }: TileProps) {
+/** OP3: two tiles' props draw the same tile — every prop by identity, except:
+ *  · the clock the page ticks each minute: the mix tile draws nothing from it (only that it is the mix tile), the OFM
+ *    preview only its two age strings;
+ *  · `wrapMedia`, a render function whose identity follows everything it draws for ANY tile — the page's row (`t` and
+ *    the rest) changes when what it draws for THIS tile changes (TrendingPage's `og` signature), and a tile that renders
+ *    always gets the current function. */
+export function sameTile(a: TileProps, b: TileProps): boolean {
+  for (const k of Object.keys({ ...a, ...b }) as (keyof TileProps)[]) {
+    if (k === "mix" || k === "ofm" || k === "wrapMedia" || a[k] === b[k]) continue;
+    return false;
+  }
+  if (!a.mix !== !b.mix) return false;
+  if (a.ofm === b.ofm) return true;
+  if (!a.ofm || !b.ofm) return false;
+  const posted = a.t.ofm.posted;
+  return a.ofm.sort === b.ofm.sort && agoOf(posted, a.ofm.now) === agoOf(posted, b.ofm.now) && ageShort(posted, a.ofm.now) === ageShort(posted, b.ofm.now);
+}
+
+/** OP3: memoized — the grid redraws only the tiles whose props changed (the page keeps rows and handlers stable) */
+export const ReelTileView = memo(function ReelTileView({ t, id, media, square: squareAsked, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null, wrapMedia, ofm = null, mix: mixAsked = null, under }: TileProps) {
   const sound = audibleOf(useAppVolume());
   const mix = ofm ? null : mixAsked;
   // the OFM preview is drawn on the 9:16 media (never the square crop)
@@ -306,7 +325,7 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
           <span className="tr-ch" title={t.chip.tip}>
             {t.chip.avatar ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={t.chip.avatar} alt="" loading="lazy" />
+              <img src={thumbUrl(t.chip.avatar, 64)} onError={thumbFallback} alt="" loading="lazy" />
             ) : (
               <i />
             )}
@@ -388,7 +407,7 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
       )}
     </div>
   );
-}
+}, sameTile);
 
 /** the ↗ badge (OF1's): the CRM's multiplier (below 1 — TU1: ↘, `.down`); TB2: its colour is its tier (`.v-viral` …
  *  `.v-poor`, green / glass / red); TB3: the tooltip = the tier's short label only (VIRAL_TIER_TIP), whatever the Sort.
@@ -456,7 +475,7 @@ function MixTopLeft({ t, solo }: { t: ReelTile; solo: boolean }) {
         <span className="tr-ch" title={t.chip.tip}>
           {t.chip.avatar ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={t.chip.avatar} alt="" loading="lazy" />
+            <img src={thumbUrl(t.chip.avatar, 64)} onError={thumbFallback} alt="" loading="lazy" />
           ) : (
             <i />
           )}
@@ -496,7 +515,7 @@ function OfmOverlay({ t, v }: { t: ReelTile; v: OfmView }) {
           <span className="tr-ch" title={t.chip.tip}>
             {t.chip.avatar ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={t.chip.avatar} alt="" loading="lazy" />
+              <img src={thumbUrl(t.chip.avatar, 64)} onError={thumbFallback} alt="" loading="lazy" />
             ) : (
               <i />
             )}
@@ -578,7 +597,8 @@ export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick
 /** the tile's media under the pointer (its data-id — the line under the media is not the tile) */
 const tileIdOf = (el: Element): string | null => el.closest(".tr-tile[data-id]")?.getAttribute("data-id") ?? null;
 
-export default function TrendingReels({ rows, cols, shape, phone, openKey, library = false, select = false, selected, onOpen, onToggle, onHold, onPaint, onDownload, onDragStart, strips = false, openSlideKey = null, onOpenSlide, wrapMedia, ofm = null, mix = null }: {
+/** OP3: memoized as a whole too — a page state the grid does not take (a menu, the set bar, a sheet) skips it */
+export default memo(function TrendingReels({ rows, cols, shape, phone, openKey, library = false, select = false, selected, onOpen, onToggle, onHold, onPaint, onDownload, onDragStart, strips = false, openSlideKey = null, onOpenSlide, wrapMedia, ofm = null, mix = null }: {
   rows: readonly GridRow[];
   /** each row as a strip of all its slides (the Trending tab's Carousels) */
   strips?: boolean;
@@ -612,7 +632,7 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, libra
   mix?: OfmView | null;
 }) {
   // the paint — over this grid's tiles Select may pick (the tile's own rule: `pick`, else not a carousel)
-  const byId = new Map(rows.map((r) => [r.id, r] as const));
+  const byId = useMemo(() => new Map(rows.map((r) => [r.id, r] as const)), [rows]);
   const paint = usePaint(onPaint, (key) => {
     const r = byId.get(key);
     return !!r && (r.pick ?? !r.t.carousel);
@@ -673,4 +693,4 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, libra
       {rows.map((r) => tile(r, r.id === openKey))}
     </div>
   );
-}
+});

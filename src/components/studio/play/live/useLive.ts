@@ -3,6 +3,9 @@
 // after it changes and whenever the tab comes to the front (so the Studio last in front is the one Claude reads), looks
 // for a prompt Claude wrote every LIVE_POLL_MS while the tab is in front, and reads the badge every BADGE_POLL_MS.
 // `take` puts Claude's prompt in the box and answers true; false = not now (a custom engine is open), it keeps waiting.
+// OP3 / B3 (2026-12-07 — the live walk saw a read every 3.3 s for ever on every open Studio): the 3 s look runs only while
+// Claude is connected (a token used in the last 15 min); otherwise every IDLE_POLL_MS with the badge, and at once when the
+// tab comes back. An unreadable answer re-arms the timer like a failed one; an unchanged badge keeps its object (no page redraw).
 
 import { useEffect, useRef, useState } from "react";
 import type { StudioKind } from "@/lib/studio/play";
@@ -12,6 +15,11 @@ const URL_OF = "/api/studio/live";
 type Sent = Omit<LiveState, "at">;
 
 const IDLE_RECHECK_MS = 60_000;
+/** the look while Claude is not connected — each one reads the badge too, so a Claude that starts working (get_studio /
+ *  write_prompt stamp its token) switches the page to LIVE_POLL_MS within this long */
+const IDLE_POLL_MS = 15_000;
+
+const sameLink = (a: ClaudeLink | null, b: ClaudeLink) => !!a && a.connected === b.connected && a.hasToken === b.hasToken && a.lastUsedAt === b.lastUsedAt;
 
 export function useLive(studio: StudioKind, state: Sent | null, take: (prompt: string) => boolean): ClaudeLink | null {
   const [link, setLink] = useState<ClaudeLink | null>(null);
@@ -50,21 +58,26 @@ export function useLive(studio: StudioKind, state: Sent | null, take: (prompt: s
     let lastBadge = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const done = new Set<string>();
+    let connected = false;
+    const again = () => {
+      if (!live || hasTokenRef.current === false) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void tick(), connected ? LIVE_POLL_MS : IDLE_POLL_MS);
+    };
     const tick = async (forceBadge = false) => {
       if (document.visibilityState !== "visible") return;
       const now = Date.now();
-      const badge = forceBadge || now - lastBadge >= BADGE_POLL_MS;
+      const badge = forceBadge || !connected || now - lastBadge >= BADGE_POLL_MS;
       if (badge) lastBadge = now;
       const r = await fetch(`${URL_OF}?studio=${studio}${badge ? "&claude=1" : ""}`, { cache: "no-store" }).catch(() => null);
-      if (!live || !r?.ok) {
-        if (live && hasTokenRef.current !== false) timer = setTimeout(() => void tick(), LIVE_POLL_MS);
-        return;
-      }
-      const a = (await r.json().catch(() => null)) as { write?: unknown; claude?: ClaudeLink } | null;
-      if (!live || !a) return;
+      const a = r?.ok ? ((await r.json().catch(() => null)) as { write?: unknown; claude?: ClaudeLink } | null) : null;
+      if (!live) return;
+      if (!a) return again();
       if (a.claude) {
-        setLink(a.claude);
-        hasTokenRef.current = a.claude.hasToken;
+        const c = a.claude;
+        setLink((was) => (sameLink(was, c) ? was : c));
+        hasTokenRef.current = c.hasToken;
+        connected = c.connected;
       }
       const w = readLiveWrite(a.write);
       if (w && !done.has(w.id)) {
@@ -73,10 +86,7 @@ export function useLive(studio: StudioKind, state: Sent | null, take: (prompt: s
           void fetch(`${URL_OF}?studio=${studio}&id=${w.id}`, { method: "DELETE" }).catch(() => {});
         }
       }
-      if (live && hasTokenRef.current !== false) {
-        if (timer) clearTimeout(timer);
-        timer = setTimeout(() => void tick(), LIVE_POLL_MS);
-      }
+      again();
     };
     const onFocus = () => {
       if (document.visibilityState !== "visible") return;

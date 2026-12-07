@@ -6,13 +6,16 @@
 // the Account types scope, ?view=types&type=<id>), our character or "No character yet", "Open library". Desktop 3
 // columns; phone 1-up. Data: useProfiles (GET /api/trending/profiles, again on window focus).
 
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useEffect, useState } from "react";
+import { useFocusRefresh } from "@/components/trending/useFocusRefresh";
 import type { TrendingProfile, TrendingProfilesAnswer, TrendingSourceKind } from "@/lib/trending/types";
 import { PlatformGlyph } from "@/components/trending/TrendingReels";
 import { regionTag, TR_COPY, type ProfileCard } from "@/components/trending/trendingModel";
 
-/** The followed profiles — fetched while `on` (the Profiles scope), again when the window regains focus. */
-export function useProfiles(on: boolean) {
+/** The followed profiles — fetched while `on`; again on a return to the tab only while `refreshOnFocus` (OP3 / TR-8: the
+ *  views that list them — the other views use them for names and characters, which a minute-old copy serves). */
+export function useProfiles(on: boolean, refreshOnFocus = on) {
   const [state, setState] = useState<{ profiles: TrendingProfile[]; at: number; source: TrendingSourceKind } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -24,7 +27,8 @@ export function useProfiles(on: boolean) {
         const d = (await res.json().catch(() => null)) as (TrendingProfilesAnswer & { error?: unknown }) | null;
         if (!res.ok || !d || !Array.isArray(d.profiles)) throw new Error(typeof d?.error === "string" ? d.error : `The profiles didn't load (HTTP ${res.status}).`);
         if (live) {
-          setState({ profiles: d.profiles, at: Date.now(), source: d.source });
+          // (an unchanged answer keeps the list — the grid's rows key on it)
+          setState((was) => (was && was.source === d.source && JSON.stringify(was.profiles) === JSON.stringify(d.profiles) ? was : { profiles: d.profiles, at: Date.now(), source: d.source }));
           setError(null);
         }
       })
@@ -35,18 +39,13 @@ export function useProfiles(on: boolean) {
       live = false;
     };
   }, [on, tick]);
-  useEffect(() => {
-    if (!on) return;
-    const onFocus = () => setTick((t) => t + 1);
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [on]);
+  useFocusRefresh(() => setTick((t) => t + 1), on && refreshOnFocus);
   return { profiles: state?.profiles ?? null, at: state?.at ?? null, source: state?.source ?? null, error, reload: () => setTick((t) => t + 1) };
 }
 
 function Av({ src, cls }: { src: string | null; cls: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return src ? <img className={cls} src={src} alt="" loading="lazy" /> : <i className={cls} />;
+  return src ? <img className={cls} src={thumbUrl(src, 200)} onError={thumbFallback} alt="" loading="lazy" /> : <i className={cls} />;
 }
 
 /** a profile's account types as small tags: a click = the Account types scope filtered by that id */

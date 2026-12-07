@@ -9,22 +9,35 @@ import type { StudioPic } from "@/lib/studio/play";
 import { useMediaDrag } from "./source/dragMedia";
 import { displayUrl, thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
 import VideoStill from "@/components/ui/VideoStill";
+import { ago, clock } from "@/components/blueprints/bits";
 
 // RD2a: moved to a pure module (the server builds the same inputs) — re-exported for the page and the goldens
 export { buildStudioInputs } from "@/lib/studio/studioInputs";
 
 export const money = (usd: number) => `$${usd < 1 ? usd.toFixed(3).replace(/0$/, "") : usd.toFixed(2)}`;
 
-export function useNow(on: boolean): number {
+export function useNow(on: boolean, ms = 1000): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!on) return;
     const t = setInterval(() => {
       if (typeof document === "undefined" || document.visibilityState === "visible") setNow(Date.now());
-    }, 1000);
+    }, ms);
     return () => clearInterval(t);
-  }, [on]);
+  }, [on, ms]);
   return now;
+}
+
+/** PF-6 (OP3): a try's running clock ("1:07") as a leaf — it ticks itself each second, never the page around it */
+export function Elapsed({ since }: { since: number }) {
+  const now = useNow(true);
+  return <>{clock(Math.max(0, now - since) / 1000)}</>;
+}
+
+/** a try's age ("3 min ago") as a leaf — re-read each half minute by itself */
+export function Ago({ at }: { at: number }) {
+  const now = useNow(true, 30_000);
+  return <>{ago(at, now)}</>;
 }
 
 /** LB1 (the owner, 12-02: "Every time we wanna open a media fully, Lightbox"): what makes an output's media open THE

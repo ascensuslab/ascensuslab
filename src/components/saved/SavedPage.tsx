@@ -1003,6 +1003,8 @@ export default function SavedPage() {
             void download(r?.post ?? id, r?.slide ?? 0, r ? (pinnedOf(r)?.url ?? null) : null);
           }}
           onDragStart={phone ? undefined : onDragStart}
+          // OP3: tiles skip a redraw when only wrapMedia changes (sameTile) — the badges stay right only because `tiles`
+          // is rebuilt each render (a new row object); memoize `tiles` here and the og badges freeze
           wrapMedia={ogWrap}
           ofm={tileFlag === "ofm" ? { now } : null}
           mix={tileFlag === "ofm" ? null : { now }}

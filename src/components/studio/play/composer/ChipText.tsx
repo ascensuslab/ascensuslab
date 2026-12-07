@@ -159,7 +159,7 @@ function MenuStill({ thumb, video }: { thumb: string | readonly string[] | null;
   return video ? <span className="cp-vicon" aria-hidden="true" /> : null;
 }
 
-export default function ChipText({ value, onChange, grammar, paintKey, items, extra, placeholder, label, className, onChipClick, onFocus, marked = null, onUndo }: {
+export default function ChipText({ value, onChange, grammar, paintKey, items, extra, placeholder, label, className, onChipClick, onFocus, onFlush, marked = null, onUndo }: {
   value: string;
   onChange: (v: string) => void;
   grammar: ChipGrammar;
@@ -175,6 +175,9 @@ export default function ChipText({ value, onChange, grammar, paintKey, items, ex
   /** a click on a chip (the note: write it) */
   onChipClick?: (token: string) => void;
   onFocus?: () => void;
+  /** OP3 (ST-2): the owner keeps the typed text to itself for a moment — hand it over NOW (on blur, and before ⌘↵ / ⌘Z,
+   *  which the page acts on with the text it holds) */
+  onFlush?: () => void;
   /** CSW3: words shown marked (Neon's, put in the prompt) */
   marked?: string | null;
   /** CSW3: ⌘Z first asks the page (Neon's words out, the old text back); true = it did */
@@ -271,6 +274,7 @@ export default function ChipText({ value, onChange, grammar, paintKey, items, ex
   };
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if ((e.metaKey || e.ctrlKey) && (e.key === "Enter" || e.key.toLowerCase() === "z")) onFlush?.();
     if (onUndo && e.key.toLowerCase() === "z" && (e.metaKey || e.ctrlKey) && !e.shiftKey && onUndo()) return e.preventDefault();
     if (at && count) {
       const took = () => (e.preventDefault(), (menuKey.current = true));
@@ -323,7 +327,10 @@ export default function ChipText({ value, onChange, grammar, paintKey, items, ex
           look();
         }}
         onFocus={onFocus}
-        onBlur={() => setTimeout(() => setAt(null), 150)}
+        onBlur={() => {
+          onFlush?.();
+          setTimeout(() => setAt(null), 150);
+        }}
         onPaste={(e) => {
           // plain text only, in the grammar's words (TG1: "image 1" → "@img1"); its tokens become chips
           e.preventDefault();

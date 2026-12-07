@@ -6,6 +6,7 @@
 // The phone: the filter is a tall sheet (top 56); Type, Region, Status, Network as segmented controls; Character as
 // avatar chips; Tags, Added by and Sort as chips; the header shows the live count. Controls apply at once.
 
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import {
@@ -41,7 +42,7 @@ function Glyph({ d, size, sw = 1.9 }: { d: string; size: number; sw?: number }) 
 }
 function Av({ src, cls }: { src: string | null; cls?: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return src ? <img className={cls} src={src} alt="" loading="lazy" /> : <i className={cls} />;
+  return src ? <img className={cls} src={thumbUrl(src, 64)} onError={thumbFallback} alt="" loading="lazy" /> : <i className={cls} />;
 }
 
 /** the row's segmented control (desktop 28 px; `phone` = the sheet's 36 px, equal segments) */

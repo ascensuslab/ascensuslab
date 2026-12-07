@@ -532,7 +532,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(l) the empty words", [TR_COPY.noTypes, TR_COPY.nothingMatches], ["No account types yet", "Nothing matches"]);
 
   const closed = strip(renderToStaticMarkup(h(TypeBlockView, { b: b0, open: false, onToggle: () => {}, onOpen: () => {} })));
-  check("(l) a block CLOSED (the default): the disclosure (aria-expanded false), name · stats · chips, Notion ↗ — no cards", [/aria-expanded="false" aria-label="Open viral seedance reels"/.test(closed), /<span class="nm">viral seedance reels<\/span><span class="ct">3 accounts · 65 reels<\/span><span class="chips"><span class="tr-mchip ch" data-model="Valentine"><img class="av" src="https:\/\/storage.realstagram.ai\/e.jpg" alt="" loading="lazy"\/><span class="l">Elena\/Valentine<\/span><\/span><span class="tr-mchip" data-model="Elena"><span class="l">Elena<\/span><\/span><\/span>/.test(closed), /<a class="nt" href="https:\/\/www.notion.so\/x" target="_blank" rel="noopener noreferrer">Notion ↗<\/a>/.test(closed), /tr-acard/.test(closed)], [true, true, true, false]);
+  check("(l) a block CLOSED (the default): the disclosure (aria-expanded false), name · stats · chips, Notion ↗ — no cards", [/aria-expanded="false" aria-label="Open viral seedance reels"/.test(closed), /<span class="nm">viral seedance reels<\/span><span class="ct">3 accounts · 65 reels<\/span><span class="chips"><span class="tr-mchip ch" data-model="Valentine"><img class="av" src="https:\/\/storage.realstagram.ai\/cdn-cgi\/image\/width=64,quality=78,format=auto\/e.jpg" alt="" loading="lazy"\/><span class="l">Elena\/Valentine<\/span><\/span><span class="tr-mchip" data-model="Elena"><span class="l">Elena<\/span><\/span><\/span>/.test(closed), /<a class="nt" href="https:\/\/www.notion.so\/x" target="_blank" rel="noopener noreferrer">Notion ↗<\/a>/.test(closed), /tr-acard/.test(closed)], [true, true, true, false]);
   const opened = renderToStaticMarkup(h(TypeBlockView, { b: b0, open: true, onToggle: () => {}, onOpen: () => {} }));
   check("(l) a block OPEN: aria-expanded true, 'Close …', its three cards", [/class="tr-type open"/.test(opened), /aria-expanded="true" aria-label="Close viral seedance reels"/.test(opened), (opened.match(/class="tr-pcard tr-acard/g) ?? []).length], [true, true, 3]);
   const list = renderToStaticMarkup(h(AccountTypeList, { sections: secs, sectioned: true, open: new Set([T2]), onToggle: () => {}, onOpen: () => {} }));
@@ -1252,8 +1252,10 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
   const sv = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   // repinned 2026-12-05 (MX1): the pages read the flag as `tileFlag` (ofm or mix) and keep whichever is on
+  // repinned 2026-12-07 (OP3): the grid's clock object is memoized once (`tileClock`) and shared by ofm / mix; the
+  // og-wrap draws the host's wrap through its stable aliases (embedWrap, wrapSelect); avatars are 64 px thumbnails
   check("OFM the pages: the flag rides every URL rewrite (Trending, Saved), the grid gets it only when on; the window beside the Sort", [
-    /withOfmTile\(q, tileFlag\)/.test(pg), /ofm=\{url\.ofm \? \{/.test(pg), /withOfmTile\(q, tileFlag\)/.test(sv), /ofm=\{tileFlag === "ofm" \? \{ now \} : null\}/.test(sv), (pg.match(/<WindowDrop /g) ?? []).length, (pg.match(/<WindowChips /g) ?? []).length,
+    /withOfmTile\(q, tileFlag\)/.test(pg), /ofm=\{url\.ofm \? tileClock : null\}/.test(pg) && /const tileClock = useMemo\(\(\) => \(\{ sort: tileSort, now \}\), \[tileSort, now\]\)/.test(pg), /withOfmTile\(q, tileFlag\)/.test(sv), /ofm=\{tileFlag === "ofm" \? \{ now \} : null\}/.test(sv), (pg.match(/<WindowDrop /g) ?? []).length, (pg.match(/<WindowChips /g) ?? []).length,
   ], [true, true, true, true, 2, 2]);
 
   // ── MX1 (2026-12-05, Adam: EN1's tile with OF1's numbers on the media): `?tile=mix` ──
@@ -1285,7 +1287,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   ], [true, false, true, true, false, true]);
   // repinned 2026-12-05 (MX1b, validated by Adam): the mix tile is the default — the pages pass it unless `?tile=ofm`
   // (`?tile=mix` a no-op alias); the Studio's right side (embed) keeps EN1's tile
-  check("MX1b the pages: the grid gets mix by default — not under ofm, not in the Studio (Trending with its Sort, Saved)", [/mix=\{url\.ofm \|\| embed \? null : \{ sort: /.test(pg), /mix=\{tileFlag === "ofm" \? null : \{ now \}\}/.test(sv), /mix=\{url\.mix/.test(pg), /tileFlag === "mix"/.test(sv)], [true, true, false, false]);
+  check("MX1b the pages: the grid gets mix by default — not under ofm, not in the Studio (Trending with its Sort, Saved)", [/mix=\{url\.ofm \|\| embed \? null : tileClock\}/.test(pg), /mix=\{tileFlag === "ofm" \? null : \{ now \}\}/.test(sv), /mix=\{url\.mix/.test(pg), /tileFlag === "mix"/.test(sv)], [true, true, false, false]);
   // MX1b (Adam saw « ✦ 2 » over « 💬 68 »): OG1's use badge never covers a number. The badge is the page's button beside the
   // media (.og-wrap > .og-uses, both pages); its height from originals.css; the offsets from trending.css, read as numbers.
   const ogCss = readFileSync("src/components/originals/originals.css", "utf8");
@@ -1310,7 +1312,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("MX1b no overlap: mix — the badge in the corner, the numbers column above it (desktop, phone); ofm — the badge under the actions (desktop 24 high, phone 28), the top-left stack clear of it; the badge a direct child of .og-wrap on both pages", [
     mixCol >= mixUse + badgeH + 4, mixColP >= mixUseP + badgeH + 4, /\.tr-cell\.ofm \.og-wrap \.og-uses\{[^}]*bottom:auto/.test(tc),
     ofmTop >= 5 + icH + 4, ofmTopP >= 5 + 28 + 4, ofmTl >= ofmUseR + 36 + 6,
-    /<div className="og-wrap">\s*\{embed \? embed\.wrap\(p\.item, p\.slide, media, selOn\) : media\}[\s\S]{0,200}<UsesBadge /.test(pg), /<div className="og-wrap">\s*\{media\}\s*<UsesBadge /.test(sv),
+    /<div className="og-wrap">\s*\{embedWrap \? embedWrap\(p\.item, p\.slide, media, wrapSelect\) : media\}[\s\S]{0,200}<UsesBadge /.test(pg), /<div className="og-wrap">\s*\{media\}\s*<UsesBadge /.test(sv),
   ], [true, true, true, true, true, true, true, true]);
 }
 
@@ -1545,6 +1547,50 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     /const moreAtEnd = read\.atEnd && /.test(page), /\{embed && moreAtEnd && <MoreWhenSeen onMore=\{loadMore\} \/>\}/.test(page), /if \(moreAtEnd && el\.scrollTop/.test(page),
     TM.TR_COPY.searching(848, 133214), TM.TR_COPY.searchedSoFar(848, 133214), TM.TR_COPY.searchFurther,
   ], [1, true, true, true, true, "Looking through 133,214 · 848 so far…", "Looked through 848 of 133,214", "Search further"]);
+}
+
+// ── OP3 (2026-12-07): memoized tiles — wrapMedia is a render function, so the page passes a real useCallback (a tile
+// that renders gets this pass's function, never the last commit's), and a tile skips a new wrapMedia alone (its row's
+// og signature says when what it draws changes) ──
+{
+  const { sameTile } = await import("@/components/trending/TrendingReels");
+  const pgSrc = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+  const base = { t: tileOf(reelRowsOf([item("s1")], chars, profiles, [])[0], null, chars), id: "s1", media: null, square: false, phone: false, open: false, library: false };
+  const w1 = (_: string, m: unknown) => m as never;
+  const w2 = (_: string, m: unknown) => m as never;
+  check("OP3 sameTile: a new wrapMedia alone is the same tile; a new row (t), open or select is not; mix by truthiness", [
+    sameTile({ ...base, wrapMedia: w1 }, { ...base, wrapMedia: w2 }),
+    sameTile(base, { ...base, t: { ...base.t } }),
+    sameTile(base, { ...base, open: true }),
+    sameTile({ ...base, select: false }, { ...base, select: true }),
+    sameTile({ ...base, mix: { now: 1 } }, { ...base, mix: { now: 2 } }),
+    sameTile({ ...base, mix: { now: 1 } }, { ...base, mix: null }),
+  ], [true, false, false, false, true, false]);
+  check("OP3 the page: wrapMedia is a useCallback on what it draws (not a stable ref read in render); the row's og signature covers uses, her, Select", [
+    /const wrapMedia = useCallback\(\(id: string, media: ReactNode\) => \{[\s\S]{0,900}\}, \[gridById, ogOf, embedWrap, wrapSelect, her, openOg\]\);/.test(pgSrc),
+    /const wrapMedia = useStableCallback/.test(pgSrc),
+    /og: ogSigOf\(r\)/.test(pgSrc), /\$\{o\.runs\.join\(","\)\}\|\$\{o\.hers\.join\(","\)\}\|\$\{her\?\.name \?\? ""\}\|\$\{wrapSelect \? 1 : 0\}/.test(pgSrc),
+  ], [true, false, true, true]);
+}
+
+// ── OP3 (the audit's asks): every Studio Generate hands the prompt box's held keys over first (never on blur alone — a
+// paid run); a return to Trending inside the focus gap runs at the gap's end, not never ──
+{
+  const sp = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  const tp = readFileSync("src/components/studio/play/composer/TagPrompt.tsx", "utf8");
+  const fr = readFileSync("src/components/trending/useFocusRefresh.ts", "utf8");
+  check("OP3 Generate: one press = flush the prompt, then generate; every button, foot and ⌘↵ goes through it", [
+    /const press = useCallback\(\(\) => \{\s*promptFlush\.current\?\.\(\);\s*void genRef\.current\(\);\s*\}, \[\]\);/.test(sp),
+    /onGenerate=\{\(\) => void generate\(\)\}/.test(sp),
+    /className="bp-gen" onClick=\{press\}/.test(sp),
+    /if \(e\.repeat\) return e\.preventDefault\(\);\s*e\.preventDefault\(\);\s*press\(\);/.test(sp),
+    /flushRef=\{promptFlush\}/.test(sp),
+    /flushRef\.current = flush;/.test(tp) && /flushRef\.current = null;/.test(tp),
+  ], [true, false, true, true, true, true]);
+  check("OP3 focus gap: a skipped return sets one timer for the gap's end", [
+    /if \(now - last < FOCUS_GAP_MS\) \{\s*[\s\S]{0,200}if \(!later\) \{\s*later = setTimeout\(/.test(fr),
+    /FOCUS_GAP_MS - \(now - last\)/.test(fr),
+  ], [true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

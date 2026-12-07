@@ -29,6 +29,7 @@
 // there is the bar's; in Select mode it paints like /trending (DS1: the host's drag is off while `select`). /trending is
 // unchanged.
 
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
@@ -161,6 +162,7 @@ import "@/components/videoEditor/retouch.css"; // the lightbox's video retouch (
 import "@/components/trending/trending.css";
 import "@/components/ui/hoverTip.css"; // TT1: the ↗ / ↘ badge's tier on hover (ui/HoverTips)
 import HoverTips from "@/components/ui/HoverTips";
+import { useStableCallback, useStableRows } from "@/components/ui/useStable";
 import "@/components/trending/panel/panel.css";
 import { swapHandoffHref } from "@/lib/characterSwap/video";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
@@ -197,6 +199,11 @@ type Prefs = { shape: "rows" | "square"; zoom: number; lastChar: string | null; 
 *  the list does not drop them) */
 type SelState = { key: string; picks: ReadonlyMap<string, ReelRow> };
 const NONE: ReadonlySet<string> = new Set();
+/** OP3: a grid row as built here — All content's profile chip kept as data, so the row's signature covers it */
+type SharedTile = GridRow & { chip?: ContentChip; og?: string };
+const tileIdOf = (r: SharedTile) => r.id;
+/** everything a tile draws from its row (the `under` element is built from `chip`, its handler stable) */
+const tileSigOf = (r: SharedTile) => JSON.stringify([r.t, r.media, r.pick ?? null, r.chip ?? null, r.og ?? null]);
 
 /** ST1: where the Hub's query lives — the page's URL (/trending), or the host's own state (the Studio): `replace` a
  *  filter in place, `push` another view */
@@ -212,6 +219,8 @@ export type HubEmbed = {
   putAll?: (picks: readonly { item: TrendingItem; slide: number }[]) => void;
   /** OG2: the character picked in the host (the Studio) — a tile she has outputs from says "Done by <her>" */
   character?: { id: string; name: string } | null;
+  /** OP3 / TR-9: false while the host shows another source — no poll, no read-ahead (what is loaded stays) */
+  active?: boolean;
 };
 /** a lightbox key → its item's id and slide (`<id>#<n>`, 0-based — lbItemOf's) */
 const keyParts = (key: string): { id: string; slide: number } => {
@@ -284,14 +293,16 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     view === "library" && profile
       ? { kind: "profile", handle: profile.handle, ...(profile.network ? { network: profile.network } : {}), library: libKind === "posts" ? "posts" : "reels", status: "all", sort: url.lib.sort ?? DEFAULT_SORT }
       : { kind: "trending", filters: { type: url.tr.type, status: "all", sort: url.tr.sort ?? DEFAULT_SORT } };
-  const trFeed = useTrending(src);
+  const active = embed?.active ?? true;
+  const trFeed = useTrending(src, active);
   // TH-AC1: All content's list (the Trending read stays loaded behind it, as behind the Profiles cards)
   const isContent = view === "content";
   const contentKey = isContent ? contentFeedSearch(url.content) : null;
   const content = useAllContent(contentKey);
   const feed = isContent ? content : trFeed;
   const { meta } = useTrendingMeta();
-  const prof = useProfiles(true);
+  // (OP3 / TR-8: re-read on a return to the tab only where the cards are listed — elsewhere the names serve as read)
+  const prof = useProfiles(true, view === "profiles" || isContent);
   // the account types — read while their scope is open (the server syncs first when its copy is > 10 min old)
   const at = useAccountTypes(view === "types");
   // the search as typed (null = the URL's); the filter reads it at once, the URL follows in place
@@ -326,7 +337,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const charOf = useCallback((id: string | null): OurCharacter | null => (id ? (chars.find((c) => c.id === id) ?? null) : null), [chars]);
   // a library opened without a character in the URL: the profile's own For character (the whole profile is for one),
   // else the last used
-  const profileChar = shownProfile ? characterOfProfile(shownProfile, index) : null;
+  const profileChar = useMemo(() => (shownProfile ? characterOfProfile(shownProfile, index) : null), [shownProfile, index]);
   const libCharId = url.characterGiven ? url.lib.character : (profileChar?.id ?? url.lib.character);
   const trChar = charOf(url.tr.character);
   const libChar = charOf(libCharId);
@@ -357,16 +368,23 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const lbSaved = useMemo<LbSaved>(() => ({ onSaved: (ids, _folder, added) => markSaved(ids, !!added && added >= ids.length) }), [markSaved]);
   const [setSave, setSetSave] = useState<DOMRect | null | undefined>(undefined);
   const rows = useMemo(() => reelRowsOf(items, chars, prof.profiles, marks), [items, chars, prof.profiles, marks]);
-  // (the React compiler memoizes these — manual useMemo here could not be preserved)
+  // OP3 (2026-12-07): the React Compiler is NOT installed — the derived lists below are memoized by hand, the rows the
+  // grid draws keep their identity while their tile is unchanged (useStableRows) and every handler the grid gets is
+  // stable, so a state the tiles do not show (the lightbox, a menu, Select's set, a poll that changed one reel) redraws
+  // only the tiles it touches, never all of them
   // TO1: a list the server ordered (feed.sorted = the Sort asked) is shown in that order — filtered, never re-sorted
   const presorted = !!feed.sorted && feed.sorted === (view === "library" ? (url.lib.sort ?? DEFAULT_SORT) : (url.tr.sort ?? DEFAULT_SORT));
   // TH-AC1: All content — the server's order when it is the Sort asked, Status / window filtered here
   const contentPresorted = isContent && !!content.sorted && content.sorted === contentSortOf(url.content.kind, url.content.sort);
-  const shown: ReelRow[] = isContent
-    ? contentRows(rows, url.content, contentChar, contentPresorted)
-    : view === "library"
-      ? libRows(rows, { ...url.lib, character: libCharId, ...(libKind === "highlights" ? { sort: "newest" as const } : {}) }, libChar, presorted && libKind !== "highlights")
-      : filterRows(rows, url.tr, trChar, presorted);
+  const shown: ReelRow[] = useMemo(
+    () =>
+      isContent
+        ? contentRows(rows, url.content, contentChar, contentPresorted)
+        : view === "library"
+          ? libRows(rows, { ...url.lib, character: libCharId, ...(libKind === "highlights" ? { sort: "newest" as const } : {}) }, libChar, presorted && libKind !== "highlights")
+          : filterRows(rows, url.tr, trChar, presorted),
+    [rows, isContent, view, url.content, url.lib, url.tr, contentChar, contentPresorted, libCharId, libKind, libChar, presorted, trChar],
+  );
   const char = view === "library" ? libChar : isContent ? contentChar : trChar;
   // Read on by itself — ONE decision (feedReadOf), so one request a page: the first read up to the cap; All content also
   // while its filters leave less than a page (To do over a list mostly done), but only CONTENT_FILL rows further. Past
@@ -377,8 +395,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   // (an effect event: `loadMore` is a new function every render — as a dependency it asked again on every render)
   const readOn = useEffectEvent(() => loadMore());
   useEffect(() => {
-    if (read.auto) queueMicrotask(readOn);
-  }, [read.auto, loaded]);
+    if (read.auto && active) queueMicrotask(readOn);
+  }, [read.auto, loaded, active]);
   const moreAtEnd = read.atEnd && (view === "reels" || view === "library" || isContent);
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
@@ -391,8 +409,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   // Select looks a tile up in
   // (ST1: in the Studio a library's Posts too — every slide can go into its bar)
   const slideView = (view === "reels" && url.tr.type === "carousel") || (!!embed && view === "library" && libKind === "posts");
-  const gridRows = slideView ? slideRowsOf(shown) : shown;
-  const pool = slideView ? slideRowsOf(rows) : rows;
+  const gridRows = useMemo(() => (slideView ? slideRowsOf(shown) : shown), [slideView, shown]);
+  const pool = useMemo(() => (slideView ? slideRowsOf(rows) : rows), [slideView, rows]);
 
   // ── Select mode ──
   // a library selects on its Reels and its Posts (one selection — the key ignores the tab); Highlights: no mode
@@ -405,7 +423,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   // the empty set leaves the mode
   const selOn = !!selState && !!selKey && selState.key === selKey && selectModeOn(selState.picks);
   const picks = selOn ? selState.picks : null;
-  const selected: ReadonlySet<string> = picks ? new Set(picks.keys()) : NONE;
+  const selected: ReadonlySet<string> = useMemo(() => (picks ? new Set(picks.keys()) : NONE), [picks]);
   const [recreateOpen, setRecreateOpen] = useState(false);
   const sheetOn = selOn && recreateOpen;
   // the set bar follows the rule and opens the Studio panel (open / collapsed — null = not opened yet)
@@ -512,20 +530,62 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   }, [selOn, sheetOn, panelOpen]);
   // the phone: the tab bar hides while the mode's action bar is up (HubShell, below — not in the Studio)
 
-  const tiles: GridRow[] = gridRows.map((r) => ({
-    id: r.item.id,
-    t: tileOf(r, char, chars, { phone, library: view === "library" || isContent }),
-    media: r.item.media[0] ? { kind: r.item.media[0].kind, url: r.item.media[0].url, poster_url: r.item.media[0].poster_url } : null,
-    pick: pick(r),
-    // TH-AC1: whose library the card is listed under — a click opens it
-    ...(isContent ? { under: <ProfileChip chip={contentChipOf(r.item as TrendingItem & ContentItemKeyed, content.profiles)} onOpen={openFromContent} /> } : {}),
-  }));
+  const libraryTiles = view === "library" || isContent;
+  // OG1 / OG2 over a tile's media: which runs used it (and hers), keyed so a tile redraws only when its own badge changes
+  const her = embed?.character ?? null;
+  const wrapSelect = !!embed && selOn;
+  const postOf = useMemo(() => new Map(rows.map((r) => [r.item.id, r.item] as const)), [rows]);
+  const pictureOf = useCallback(
+    (r: ReelRow | undefined): { item: TrendingItem; slide: number } | null => {
+      const item = r ? (r.slideOf ? postOf.get(r.slideOf.post) : r.item) : null;
+      return r && item ? { item, slide: r.slideOf?.index ?? 0 } : null;
+    },
+    [postOf],
+  );
+  const ogOf = useCallback(
+    (r: ReelRow) => {
+      const p = pictureOf(r);
+      if (!p) return null;
+      const n = !r.slideOf && p.item.type === "carousel" && p.item.media.length > 1 ? null : p.slide;
+      const runs = runsOf(uses, p.item.id, n);
+      return { p, n, runs, hers: her ? runsFor(uses, runs, her.id) : [] };
+    },
+    [pictureOf, uses, her],
+  );
+  const ogSigOf = useCallback((r: ReelRow) => {
+    const o = ogOf(r);
+    return o ? `${o.runs.join(",")}|${o.hers.join(",")}|${her?.name ?? ""}|${wrapSelect ? 1 : 0}` : "";
+  }, [ogOf, her, wrapSelect]);
+  const openContentChip = useStableCallback(openFromContent);
+  const builtTiles = useMemo(
+    () =>
+      gridRows.map((r): SharedTile => {
+        const chip = isContent ? contentChipOf(r.item as TrendingItem & ContentItemKeyed, content.profiles) : null;
+        return {
+          id: r.item.id,
+          t: tileOf(r, char, chars, { phone, library: libraryTiles }),
+          media: r.item.media[0] ? { kind: r.item.media[0].kind, url: r.item.media[0].url, poster_url: r.item.media[0].poster_url } : null,
+          pick: pick(r),
+          // TH-AC1: whose library the card is listed under — a click opens it
+          ...(chip ? { under: <ProfileChip chip={chip} onOpen={openContentChip} />, chip } : {}),
+          // what wrapMedia draws over the media (OG1's uses, OG2's Done by, the host's Select), so the row changes with it
+          og: ogSigOf(r),
+        };
+      }),
+    [gridRows, isContent, content.profiles, char, chars, phone, libraryTiles, pick, openContentChip, ogSigOf],
+  );
+  const tiles = useStableRows(builtTiles, tileIdOf, tileSigOf);
+  // the grid's handlers: one function each for the page's life (they read the latest rows when called)
+  const gridOpen = useStableCallback((id: string) => setOpenKey(slideView ? lbKeyOfRow(gridRows.find((r) => r.item.id === id) ?? rows[0]!) : id));
+  const gridToggle = useStableCallback(onToggle);
+  const gridHold = useStableCallback(holdSelect);
+  const gridPaint = useStableCallback(paintPick);
   // the open lightbox item → its tile (a slide's tile in the slide view)
   const openTile = openKey ? (slideView ? (gridRows.find((r) => lbKeyOfRow(r) === openKey)?.item.id ?? null) : openKey.split("#")[0]) : null;
   const todoN = isContent
     ? rows.filter((r) => inWindow(r, url.content.win) && statusOfRow(r, contentChar) === "todo").length
     : view === "library" ? rows.filter((r) => inWindow(r, url.lib.win) && statusOfRow(r, libChar) === "todo").length : todoCount(rows, url.tr, trChar);
-  const counts = countsOf(rows, now);
+  const counts = useMemo(() => countsOf(rows, now), [rows, now]);
   const regions = useMemo(() => regionsOf([...(meta?.countries ?? []), ...rows.map((r) => r.item.country)]), [rows, meta]);
   const tags = useMemo(() => topTags(rows), [rows]);
   const added = useMemo(() => addedChoices(rows), [rows]);
@@ -573,6 +633,11 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       toast({ title: "Not downloaded", detail: e instanceof Error ? e.message : String(e) });
     }
   }, []);
+  const gridDownload = useStableCallback((id: string) => {
+    // (a slide's tile — ST1's library posts in the Studio: that picture of its post)
+    const sl = gridRows.find((r) => r.item.id === id)?.slideOf;
+    void download(sl ? sl.post : id, sl?.index);
+  });
   const onDownload = useCallback(
     (it: LbItem) => {
       const k = keyParts(it.key);
@@ -922,30 +987,27 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   // ST1: the Studio's right side — each tile's media wrapped by the host (its drag into the bar, +): a slide's tile
   // carries its post (the whole item) and its index, a reel itself; the lightbox's slide on show the same; Select mode
   // puts the selected tiles into the bar, in the grid's order
-  const postOf = new Map(rows.map((r) => [r.item.id, r.item] as const));
-  const gridById = new Map(gridRows.map((r) => [r.item.id, r] as const));
-  const pictureOf = (r: ReelRow | undefined): { item: TrendingItem; slide: number } | null => {
-    const item = r ? (r.slideOf ? postOf.get(r.slideOf.post) : r.item) : null;
-    return r && item ? { item, slide: r.slideOf?.index ?? 0 } : null;
-  };
+  const gridById = useMemo(() => new Map(gridRows.map((r) => [r.item.id, r] as const)), [gridRows]);
   // OG1: every tile's media carries its use badge (how many runs used it as a reference; none = no badge) — a click
   // opens the original and what was made from it. A whole post's tile counts any of its pictures.
-  const wrapMedia = (id: string, media: ReactNode) => {
+  // (a render function — called while a tile renders — so a real useCallback: a tile that renders gets this pass's
+  // function. Its identity changes with what it draws, but the tiles skip that change (sameTile): each row's `og`
+  // signature already says when ITS badge, Done by or Select changed, so only those tiles redraw)
+  const embedWrap = embed?.wrap;
+  const openOg = ogBox.open;
+  const wrapMedia = useCallback((id: string, media: ReactNode) => {
     const r = gridById.get(id);
-    const p = pictureOf(r);
-    if (!r || !p) return media;
-    const n = !r.slideOf && p.item.type === "carousel" && p.item.media.length > 1 ? null : p.slide;
-    const runs = runsOf(uses, p.item.id, n);
-    const her = embed?.character ?? null;
-    const hers = her ? runsFor(uses, runs, her.id) : [];
+    const o = r ? ogOf(r) : null;
+    if (!o) return media;
+    const { p, n, runs, hers } = o;
     return (
       <div className="og-wrap">
-        {embed ? embed.wrap(p.item, p.slide, media, selOn) : media}
-        {her && <DoneTag name={her.name} n={hers.length} onOpen={() => ogBox.open({ item: p.item, n, runs: hers })} />}
-        <UsesBadge n={runs.length} onOpen={() => ogBox.open({ item: p.item, n, runs })} />
+        {embedWrap ? embedWrap(p.item, p.slide, media, wrapSelect) : media}
+        {her && <DoneTag name={her.name} n={hers.length} onOpen={() => openOg({ item: p.item, n, runs: hers })} />}
+        <UsesBadge n={runs.length} onOpen={() => openOg({ item: p.item, n, runs })} />
       </div>
     );
-  };
+  }, [gridById, ogOf, embedWrap, wrapSelect, her, openOg]);
   const lbActions = embed?.lbAction
     ? (it: LbItem) => {
         const k = keyParts(it.key);
@@ -1016,7 +1078,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           <span className="sl">/</span>
           {shownProfile?.avatar_url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img className="av" src={shownProfile.avatar_url} alt="" />
+            <img className="av" src={thumbUrl(shownProfile.avatar_url, 200)} onError={thumbFallback} alt="" />
           ) : (
             <i className="av" />
           )}
@@ -1240,6 +1302,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
 
   // the tiles' Sort (which number the mix tile leads with): All content's Oldest reads as Newest
   const tileSort = isContent ? tileSortOf(contentSortOf(url.content.kind, url.content.sort)) : view === "library" ? url.lib.sort : url.tr.sort;
+  const tileClock = useMemo(() => ({ sort: tileSort, now }), [tileSort, now]);
   const cols = embed ? TR_COLS[TR_COLS_DEFAULT] : (TR_COLS[prefs.zoom] ?? TR_COLS[TR_COLS_DEFAULT]);
   const body =
     isContent && content.unavailable ? (
@@ -1278,20 +1341,16 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         library={view === "library" || isContent}
         select={selOn}
         selected={selected}
-        onOpen={(id) => setOpenKey(slideView ? lbKeyOfRow(gridRows.find((r) => r.item.id === id) ?? rows[0]!) : id)}
-        onToggle={onToggle}
-        onHold={selKey ? holdSelect : undefined}
-        onPaint={selKey && (!embed || selOn) ? paintPick : undefined}
-        onDownload={(id) => {
-          // (a slide's tile — ST1's library posts in the Studio: that picture of its post)
-          const sl = gridRows.find((r) => r.item.id === id)?.slideOf;
-          void download(sl ? sl.post : id, sl?.index);
-        }}
+        onOpen={gridOpen}
+        onToggle={gridToggle}
+        onHold={selKey ? gridHold : undefined}
+        onPaint={selKey && (!embed || selOn) ? gridPaint : undefined}
+        onDownload={gridDownload}
         wrapMedia={wrapMedia}
-        ofm={url.ofm ? { sort: tileSort, now } : null}
+        ofm={url.ofm ? tileClock : null}
         // MX1b (2026-12-05, validated by Adam): the mix tile is the default; `?tile=ofm` stays a preview, `?tile=mix` a
         // no-op alias; the Studio's right side keeps EN1's tile (its narrow pane, OG2's Done by tag bottom-left)
-        mix={url.ofm || embed ? null : { sort: tileSort, now }}
+        mix={url.ofm || embed ? null : tileClock}
       />
     );
 

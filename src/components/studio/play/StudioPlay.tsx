@@ -23,7 +23,8 @@
 // Carousel (one swap per slide) is gone; its runs read as Character swap tries.
 
 import { NEON_VIDEO_OFF } from "@/lib/reels/definition";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type SetStateAction } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type SetStateAction } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { modelLabel } from "@/lib/blueprints";
@@ -60,7 +61,7 @@ import { modelDefinition } from "@/lib/workflows/oneStep";
 import { useAmbient } from "@/components/shell/Ambient";
 // RV1c: "Use her voice" (the RV gate only)
 import { perSecondOf, useHerVoice } from "./herVoice/useHerVoice";
-import HerVoiceControl from "./herVoice/HerVoiceControl";
+
 import { useVoicePass } from "./herVoice/useVoicePass";
 import { useAccount } from "@/components/shell/AppShell";
 import { LIPSYNC_ENGINES, herVoicePriceOf, herVoicePriceText, type HerVoiceStamp } from "@/lib/voice/herVoice";
@@ -71,7 +72,7 @@ import { lowResOk } from "@/components/ui/lowResConfirm";
 import { confirm } from "@/components/ui/Dialog";
 import HoverTips, { tipAttrs } from "@/components/ui/HoverTips"; // RV1c: Her voice's settings explain themselves on hover (Video Studio)
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import { DownloadButton, Icon, Menu, Seg, ago, clock } from "@/components/blueprints/bits";
+import { DownloadButton, Icon, Menu, Seg } from "@/components/blueprints/bits";
 import { SetBarFrame } from "@/components/trending/TrendingSelect";
 import { SetCompareButton, SetDownloadButton } from "@/components/saved/SetButtons";
 import { Glyph } from "@/components/saved/SavePicker";
@@ -100,7 +101,7 @@ import { downloadUrl } from "@/lib/download";
 import { moved } from "@/components/ui/useReorder";
 import { useAreaPaint } from "@/lib/ui/useHold";
 import ShapePicker from "./ShapePicker";
-import { Media, ThumbWidthContext, buildStudioInputs, money, useNow, zoomProps } from "./shared";
+import { Ago, Elapsed, Media, ThumbWidthContext, buildStudioInputs, money, zoomProps } from "./shared";
 import { SwapFoot } from "./swap/SwapBar";
 import { SwapPics, useHerDrops } from "./swap/SwapPics";
 import SwapTry from "./swap/SwapTry";
@@ -137,7 +138,7 @@ import PicsPanel from "./composer/PicsPanel";
 import TagPrompt from "./composer/TagPrompt";
 import { useTools } from "./tools/useTools";
 import { ToolBlock, ToolFoot } from "./tools/ToolBar";
-import ToolTry, { ToolTile, toolWorking } from "./tools/ToolTry";
+import ToolTry, { ToolTile } from "./tools/ToolTry";
 // CSW2: the right side's sources, the bar's places (source/)
 import { SWAP_PLACE, SWAP_VIDEO_REFUSAL, modelAccepts, pictureAccepts, reelAccepts, refuse, type BarItem, type BarPlace } from "@/lib/studio/source";
 import { SWAP_VIDEO_MAX_SECONDS } from "@/lib/characterSwap/videoDefinition";
@@ -248,6 +249,13 @@ const escTaken = (e: KeyboardEvent): boolean => {
   const t = e.target instanceof HTMLElement ? e.target : null;
   return e.defaultPrevented || e.isComposing || (!!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || !!document.querySelector(ESC_OWNERS);
 };
+
+/** VE-7 (OP3): the Her voice control (the orb, the Place menu) loads only for an account that sees it */
+const HerVoiceControl = dynamic(() => import("./herVoice/HerVoiceControl"), { ssr: false });
+
+/** the price is asked again this long after the inputs change — and after the prompt alone changes (ST-9) */
+const PRICE_PAUSE_MS = 400;
+const PRICE_WORDS_PAUSE_MS = 1_500;
 
 export default function StudioPlay(props: StudioProps) {
   return (
@@ -654,12 +662,18 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     : null;
   // the price of one try, read again a moment after the inputs change (free)
   const builtKey = built?.ok && model && !dur.waiting ? JSON.stringify({ model: model.id, inputs: herPrice ? herPrice.inputs : built.inputs }) : "";
+  // ST-9 (OP3): the same inputs but the words — a change of the prompt alone is asked after a longer pause (a few models
+  // price by characters, so the words still count; the server's quote is a call to Atlas each time)
+  const builtShape = builtKey && sentPrompt ? builtKey.split(JSON.stringify(sentPrompt)).join('"…"') : builtKey;
+  const askedShape = useRef("");
   useEffect(() => {
     if (!builtKey) {
       queueMicrotask(() => setEstimate(null));
       return;
     }
+    const wordsOnly = builtShape === askedShape.current;
     const t = setTimeout(async () => {
+      askedShape.current = builtShape;
       try {
         const res = await fetch("/api/models/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: builtKey });
         const b = (await res.json().catch(() => null)) as { estimate?: { usd?: number } | null } | null;
@@ -668,9 +682,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       } catch {
         setEstimate(null);
       }
-    }, 400);
+    }, wordsOnly ? PRICE_WORDS_PAUSE_MS : PRICE_PAUSE_MS);
     return () => clearTimeout(t);
-  }, [builtKey]);
+  }, [builtKey, builtShape]);
 
   // MC1: the Studio as Claude sees it (play/live/useLive.ts) — the engine, its settings as Generate sends them, her, the
   // ticked inputs with their tags, the prompt; Claude's prompt comes back into the box (a plain model only)
@@ -918,21 +932,31 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   };
   // ⌘↵ generates from anywhere on the page
   const genRef = useRef(generate);
-  useEffect(() => {
+  // (a layout effect: the prompt box hands its last keys over in a flushSync on ⌘↵ — this ref must hold the press that
+  // sees them before the window's listener below runs)
+  useLayoutEffect(() => {
     genRef.current = generate;
   });
+  // OP3 (the audit's ask, 2026-12-07): the prompt box keeps its last keys for a 150 ms pause; EVERY Generate goes through
+  // `press`, which hands them over first (flushSync — the layout effect above then holds the press that sees them), so a
+  // paid run never depends on the box losing focus
+  const promptFlush = useRef<(() => void) | null>(null);
+  const press = useCallback(() => {
+    promptFlush.current?.();
+    void genRef.current();
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // GN1: a held ⌘↵ is one press (no auto-repeat runs)
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
         if (e.repeat) return e.preventDefault();
         e.preventDefault();
-        void genRef.current();
+        press();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [press]);
 
   // ── the try on show ──
   // UA2 (2026-12-03, the owner: "when we're clicking on outputs … everything is automatically giving us the inputs that
@@ -1124,25 +1148,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const v = shown && shown.take === null ? tries.byId[shown.id] : undefined;
   const swapView = shown && shown.take !== null ? swapRuns.byId[shown.id] : undefined;
   const shownErr = shown ? (errs[shown.id] ?? (v?.status === "failed" ? v.error : null)) : null;
-  const isTileWorking = (t: Tile): boolean => {
-    if (t.tool) return toolWorking(tools, t.id, t.tool);
-    if (isCarouselEngine(t.model)) {
-      const rv = carouselRuns.byId[t.id];
-      return !!rv && !runEnded(rv) && rv.status !== "paused";
-    }
-    if (isCharacterSwapVideo(t.model)) {
-      const rv = vswap.views.byId[t.id];
-      return !!rv && !runEnded(rv) && rv.status !== "paused";
-    }
-    if (t.take !== null) {
-      const rv = swapRuns.byId[t.id];
-      return !!rv && !runEnded(rv) && rv.status !== "paused";
-    }
-    return !errs[t.id] && tries.byId[t.id]?.status !== "done" && tries.byId[t.id]?.status !== "failed";
-  };
-  // Only tick the 1 Hz elapsed clock when the currently visible `shown` try is actively generating (never for paused/done tries)
-  const shownWorking = shown ? isTileWorking(shown) : false;
-  const now = useNow(shownWorking);
+  // PF-6 (OP3): the 1 Hz clock lives in the <Elapsed> leaf (it ticks only itself while it shows) — the page never takes
+  // `now`, so a running try no longer redraws the whole Studio each second
   const shownNo = shown ? list.length - list.indexOf(shown) : 0;
   const shownUrl = v?.status === "done" ? v.url : null;
   // RV1c Part B: the try's voice — "Adding her voice…", then the voiced video on show (the silent original one click away)
@@ -1514,11 +1521,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           {toolOn ? (
             <ToolFoot t={tools} onAdd={side.showLast} />
           ) : carouselOn ? (
-            <CarouselFoot c={carousel} onGenerate={() => void generate()} />
+            <CarouselFoot c={carousel} onGenerate={press} />
           ) : krea2On ? (
-            <Krea2Foot k={krea2} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={() => void generate()} />
+            <Krea2Foot k={krea2} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={press} />
           ) : describeOn ? (
-            <DescribeFoot d={describe} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={() => void generate()} />
+            <DescribeFoot d={describe} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={press} />
           ) : videoSwapOn ? (
             <SwapVideoFoot
               match={vswap.settings.match}
@@ -1535,7 +1542,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               runs={vswap.runs}
               note={vswap.expNote}
               blocked={vswap.blocked}
-              onGenerate={() => void generate()}
+              onGenerate={press}
             />
           ) : swapOn ? (
             <SwapFoot
@@ -1547,7 +1554,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               price={swap.price}
               runs={swap.tries}
               blocked={swap.blocked}
-              onGenerate={() => void generate()}
+              onGenerate={press}
             />
           ) : (
           /* SL1 · pinned: the prompt (its template menu), the settings folded, the tries and Generate */
@@ -1580,6 +1587,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               onAddPicture={side.showLast}
               marked={tools.marked}
               onUndo={tools.undoPrompt}
+              flushRef={promptFlush}
             />
             {panel && (panel.settings.length || panel.seed) ? (
               <div className="pg-settings cp-sets" aria-label="Settings">
@@ -1602,7 +1610,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 <Seg label="Tries per press" value={String(draft.tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => setDraft((d) => ({ ...d, tries: Number(x) }))} />
               </span>
               <span className="sp" />
-              <button type="button" className="bp-gen" onClick={() => void generate()} disabled={!model} title={herText ? herText.tip : perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key"}>
+              <button type="button" className="bp-gen" onClick={press} disabled={!model} title={herText ? herText.tip : perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key"}>
                 {Icon.spark(14)}
                 Generate
                 {total !== null ? <span className="pr">{upTo}{money(total)}</span> : null}
@@ -1622,7 +1630,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 id={shown.id}
                 tool={shown.tool}
                 t={tools}
-                when={(done, failed) => (failed ? "failed" : done ? ago(shown.at, now) : `running · ${clock(Math.max(0, now - shown.at) / 1000)}`)}
+                when={(done, failed) => (failed ? "failed" : done ? <Ago at={shown.at} /> : <>running · <Elapsed since={shown.at} /></>)}
                 inPictures={has}
                 onMakeVideo={(url) => makeVideo(url, `Try ${shownNo}`, engineLabel(shown.model))}
                 onChanged={() => {}}
@@ -1634,7 +1642,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 no={shownNo}
                 view={vswap.views.byId[shown.id]}
                 characterName={characters?.find((c) => c.id === vswap.views.byId[shown.id]?.inputs.characterId)?.name ?? null}
-                when={vswap.views.byId[shown.id]?.status === "running" || vswap.views.byId[shown.id]?.status === "queued" || !vswap.views.byId[shown.id] ? `generating · ${clock(Math.max(0, now - shown.at) / 1000)}` : ago(shown.at, now)}
+                when={vswap.views.byId[shown.id]?.status === "running" || vswap.views.byId[shown.id]?.status === "queued" || !vswap.views.byId[shown.id] ? <>generating · <Elapsed since={shown.at} /></> : <Ago at={shown.at} />}
                 onCancel={() => void cancelRun(shown.id).catch((e: unknown) => toast({ kind: "err", title: "Not cancelled", detail: e instanceof Error ? e.message : String(e) })).finally(() => vswap.views.refresh(shown.id))}
                 onNext={(n) => (vswap.views.byId[shown.id] ? vswap.again(vswap.views.byId[shown.id], shownNo, n) : Promise.resolve())}
                 onOpenTool={vswap.openTool}
@@ -1648,7 +1656,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 no={shownNo}
                 view={carouselRuns.byId[shown.id]}
                 characterName={characters?.find((c) => c.id === carouselRuns.byId[shown.id]?.inputs.characterId)?.name ?? null}
-                when={!runEnded(carouselRuns.byId[shown.id]) ? `generating · ${clock(Math.max(0, now - shown.at) / 1000)}` : carouselRuns.byId[shown.id]?.status === "done" ? ago(shown.at, now) : (carouselRuns.byId[shown.id]?.status ?? "")}
+                when={!runEnded(carouselRuns.byId[shown.id]) ? <>generating · <Elapsed since={shown.at} /></> : carouselRuns.byId[shown.id]?.status === "done" ? <Ago at={shown.at} /> : (carouselRuns.byId[shown.id]?.status ?? "")}
                 onAgain={() => carouselAgain(shown.id, shownNo)}
                 onCancel={() => void cancelRun(shown.id).catch((e: unknown) => toast({ kind: "err", title: "Not cancelled", detail: e instanceof Error ? e.message : String(e) })).finally(carouselRuns.refresh)}
                 onZoom={(url, items) => {
@@ -1664,7 +1672,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 take={shown.take}
                 view={swapView}
                 characterName={characters?.find((c) => c.id === swapView?.inputs.characterId)?.name ?? null}
-                when={swapState === "done" ? ago(shown.at, now) : swapState === "failed" || swapState === "cancelled" ? swapState : swapState === "stopped" ? (isKrea2Engine(shown.model) ? "stopped before Krea 2" : isDescribeEngine(shown.model) ? "stopped before Seedream" : "stopped before the swap") : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
+                when={swapState === "done" ? <Ago at={shown.at} /> : swapState === "failed" || swapState === "cancelled" ? swapState : swapState === "stopped" ? (isKrea2Engine(shown.model) ? "stopped before Krea 2" : isDescribeEngine(shown.model) ? "stopped before Seedream" : "stopped before the swap") : <>generating · <Elapsed since={shown.at} /></>}
                 onSwapAgain={swapView ? swapAgain(swapView, shown.take, shownNo) : async () => {}}
                 onUseAgain={() => swapView && swapUseAgain(swapView, shownNo)}
                 onCancel={() => swapCancel(shown.id)}
@@ -1678,7 +1686,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   <>
                     <b>Try {shownNo}</b>
                     <span className="st">
-                      {engineLabel(shown.model)}{tplLine(shown)} · {shownErr ? "failed" : v?.status === "done" ? ago(shown.at, now) : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
+                      {engineLabel(shown.model)}{tplLine(shown)} · {shownErr ? "failed" : v?.status === "done" ? <Ago at={shown.at} /> : <>generating · <Elapsed since={shown.at} /></>}
                     </span>
                     <span className="sp" />
                     {shownPass.kind === "adding" ? <span className="hv-pass">Adding her voice…</span> : null}
@@ -1742,7 +1750,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         <>
                           <span className="rs-skel" />
                           <span className="word">
-                            Generating <span className="num">{clock(Math.max(0, now - shown.at) / 1000)}</span>
+                            Generating <span className="num"><Elapsed since={shown.at} /></span>
                           </span>
                           <span className="bar">
                             <ProgressBar pct={null} sweep label="Generating" />

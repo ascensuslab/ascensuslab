@@ -13,7 +13,7 @@
 //     bar" for the slide on show (desktop); Select mode gets "Put N in the bar" (in the grid's order — useBar landAll)
 //   · the lightbox's "Do manually in the Studio" is hidden here (you are in it — ./hub.css)
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useMemo, useRef, useState, type ReactNode } from "react";
 import { TrendingHub, type HubEmbed, type TrQuery } from "@/components/trending/TrendingPage";
 import type { BarItem } from "@/lib/studio/source";
 import type { StudioKind } from "@/lib/studio/play";
@@ -88,7 +88,9 @@ function LbPut({ item, slide }: { item: TrendingItem; slide: number }) {
   );
 }
 
-export default function TrendingSource({ studio, keep, character = null }: { studio: StudioKind; keep?: TrendingKeep; character?: { id: string; name: string } | null }) {
+/** OP3 / TR-9: memoized (the Studio redraws often; the Hub only when its own props change); `active` false while the pane
+ *  shows another source — the Hub stays mounted (its place, its loaded list) but stops polling and reading ahead */
+export default memo(function TrendingSource({ studio, keep, character = null, active = true }: { studio: StudioKind; keep?: TrendingKeep; character?: { id: string; name: string } | null; active?: boolean }) {
   const [qs, setQs] = useState(() => {
     let old: string | null = null;
     try {
@@ -127,12 +129,13 @@ export default function TrendingSource({ studio, keep, character = null }: { stu
       lbAction: (item, slide) => <LbPut key={`${item.id}#${slide}`} item={item} slide={slide} />,
       putAll: (picks) => void landAll(picks.map((p) => barItemOf(p.item, p.slide)).filter((x) => x !== null)),
       character,
+      active,
     }),
-    [landAll, character],
+    [landAll, character, active],
   );
   return (
     <div ref={box} className="sth">
       <TrendingHub q={q} embed={embed} />
     </div>
   );
-}
+});

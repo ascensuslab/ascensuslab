@@ -557,11 +557,13 @@ section("S the Copy sheet's stylesheet: on every page with a Trending lightbox, 
     return null;
   };
   const IMPORT_RE = /^\s*(?:import|export)\s+(?!type\s)(?:[^'";]*?\s+from\s+)?["']([^"']+)["']/gm;
+  const LAZY_RE = /\bimport\(\s*["']([^"']+)["']\s*\)/g;
   const reach = (page: string) => {
     const seen = new Set<string>(); const css = new Set<string>(); const todo = [page];
     while (todo.length) {
       const f = todo.pop()!; if (seen.has(f)) continue; seen.add(f);
-      for (const m of readFileSync(f, "utf8").matchAll(IMPORT_RE)) {
+      // OP3 (2026-12-07): the Studio loads the Hub on demand (`dynamic(() => import(…))`) — followed like a static import
+      for (const m of [...readFileSync(f, "utf8").matchAll(IMPORT_RE), ...readFileSync(f, "utf8").matchAll(LAZY_RE)]) {
         if (m[1].endsWith(".css")) { css.add(m[1]); continue; }
         const to = resolve(f, m[1]); if (to && /\.tsx?$/.test(to)) todo.push(to);
       }
