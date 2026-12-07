@@ -11,6 +11,8 @@ import { isWanRow, settleWanGeneration } from "@/lib/wanSettle";
 
 /** How long one sweep may keep asking providers before it stops (reconcileUserGenerations). */
 const RECONCILE_BUDGET_MS = 20_000;
+/** the least a row's video copy is given, however late in the sweep it starts */
+const MIN_MIRROR_MS = 5_000;
 
 // Sweep a user's non-terminal rows. Reads the job refs from the DB — no dependence on any browser remembering them — so
 // it rescues rows stuck from closed tabs and missed webhooks. Time-boxed (opts.budgetMs, default 20 s): a Wan row can
@@ -20,10 +22,13 @@ const RECONCILE_BUDGET_MS = 20_000;
 export async function reconcileUserGenerations(
   admin: SupabaseClient,
   userId: string,
-  opts: { budgetMs?: number } = {},
+  opts: { budgetMs?: number; endsAt?: number } = {},
 ): Promise<{ checked: number; completed: number; failed: number; skipped: number }> {
   const sweepStarted = Date.now();
   const budgetMs = opts.budgetMs ?? RECONCILE_BUDGET_MS;
+  // `endsAt`: when a row's video copy must have stopped (the route's own end, less its answer); absent → the Atlas
+  // settle's smallest default. A row started late gets what is left, never under MIN_MIRROR_MS.
+  const mirrorBudget = () => (opts.endsAt ? Math.max(MIN_MIRROR_MS, opts.endsAt - Date.now()) : undefined);
   // Oldest first, so a big batch's finished head is never starved by its still-running tail.
   const { data: rows } = await admin
     .from("generations")
@@ -53,7 +58,7 @@ export async function reconcileUserGenerations(
           const own = { ...row, user_id: userId };
           const r = swap
             ? await settleSwapGeneration(admin, own, undefined, { source: "reconcile", keyCache })
-            : await settleWanGeneration(admin, own, undefined, { source: "reconcile" });
+            : await settleWanGeneration(admin, own, undefined, { source: "reconcile", mirrorBudgetMs: mirrorBudget() });
           if (r === "completed") completed++;
           if (r === "failed") failed++;
         } catch (e) {
