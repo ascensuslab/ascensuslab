@@ -25,9 +25,10 @@
 //     (never a replacement) and the lightbox says "Saved as a new picture · Open".
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { audibleOf, followVolume, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
+import { audibleOf, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
 import Link from "next/link";
 import VideoStill from "@/components/ui/VideoStill";
+import { stageVideo } from "@/components/lightbox/stageVideo";
 import PhoneLightbox from "@/components/lightbox/PhoneLightbox";
 import ComparePair, { Still } from "@/components/lightbox/ComparePair";
 import RefSwitch from "@/components/lightbox/RefSwitch";
@@ -150,7 +151,7 @@ function Player({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   // the app's one volume — followed while mounted; the speaker mutes / unmutes the app
   const setRef = useCallback((v: HTMLVideoElement | null) => {
     ref.current = v;
-    if (v) return followVolume(v);
+    if (v) return stageVideo(v); // volume while mounted, the download released on unmount
   }, []);
   const muted = !audibleOf(useAppVolume());
   const [t, setT] = useState(0);
