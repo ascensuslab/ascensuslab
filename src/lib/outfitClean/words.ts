@@ -1,10 +1,10 @@
 // OC1 (2026-12-07, Adam) · Clean outfits' readers: the three prompts and their JSON schemas, VERBATIM from the tests of
-// 07/12 (`_pinterest-outfits/extraction-test/judge-prompts.md` on Adam's machine: CHOOSE, CHECK v2, LENGTH). Changing a
+// 07/12 (`_pinterest-outfits/extraction-test/judge-prompts.md` on Adam's machine: CHOOSE, CHECK v2). Changing a
 // word here changes what was tested: re-run the judges first. Pure and client-safe (no imports).
 //   CHOOSE  the photo → { view: front | back, bottom, why } — which template (Front / Front + back), and whether the
-//           bottom is micro (the length check runs only then)
+//           bottom is micro (then GPT Image 2.6 makes it: OC2)
 //   CHECK   the photo + one extraction → describe both, then the CLEAR problems only (issues[]), ok, reason
-//   LENGTH  the photo + one extraction → the bottom's length relative to the top in each, verdict longer | same | shorter
+// OC2 (2026-12-07, Adam): the LENGTH prompt is gone with the length check (it called "longer" 6 micro bottoms out of 7).
 
 export const CHOOSE_SYSTEM = `You look at a photo of an outfit and pick how to extract it as a product image.
 view: "back" when the person is shown mostly from behind or three-quarter from behind (the rear or the back of the outfit is visible, often a mirror selfie over the shoulder); "front" when the person is seen from the front or the side, or for a flat-lay or product board. When in doubt between the two, answer "back".
@@ -24,27 +24,21 @@ First describe what you see, then judge. Fill the fields in order:
 - ok: true when issues is empty.
 - reason: one short sentence.`;
 
-export const LENGTH_SYSTEM = `Image 1 is a photo of a woman wearing an outfit. Image 2 is an AI-made product image of the same outfit alone.
-Judge only the LENGTH of the bottom (shorts, skirt or dress). In image 1, measure how long the bottom is compared with the top (bottom height divided by top height, as worn). Do the same in image 2. Micro shorts and micro skirts often come out longer in image 2: look carefully.
-Answer photo_ratio and extraction_ratio as numbers, then verdict: "longer" when the bottom in image 2 is clearly longer relative to the top than in the photo, "shorter", or "same".`;
-
-/** the user message's words around the pictures (CHOOSE: the photo; CHECK and LENGTH: the photo, then the extraction) */
+/** the user message's words around the pictures (CHOOSE: the photo; CHECK: the photo, then the extraction) */
 export const CHOOSE_PHOTO_LABEL = "The photo:";
 export const CHECK_PHOTO_LABEL = "Image 1, the photo:";
 export const CHECK_RESULT_LABEL = "Image 2, the extraction:";
 
 export const VIEWS = ["front", "back"] as const;
 export const BOTTOMS = ["micro_shorts", "micro_skirt", "mini_dress", "shorts", "skirt", "dress", "pants", "swim_bottom", "none"] as const;
-/** the bottoms whose length is checked (the length reader runs only for these) */
+/** the micro bottoms: GPT Image 2.6 makes their first try (OC2 — Seedream lengthened them 16 times out of 16) */
 export const MICRO_BOTTOMS = ["micro_shorts", "micro_skirt", "mini_dress"] as const;
 export const BOTTOM_ENDS = ["crotch", "upper_thigh", "mid_thigh", "knee", "below_knee", "ankle", "no_bottom", "not_visible"] as const;
 export const ISSUES = ["body_or_mannequin", "garment_changed", "shoes_changed", "invented_item", "accessory_kept"] as const;
-export const LENGTH_VERDICTS = ["longer", "same", "shorter"] as const;
 
 export type OutfitView = (typeof VIEWS)[number];
 export type OutfitBottom = (typeof BOTTOMS)[number];
 export type OutfitIssue = (typeof ISSUES)[number];
-export type LengthVerdict = (typeof LENGTH_VERDICTS)[number];
 
 const strict = (name: string, properties: Record<string, unknown>) => ({
   type: "json_schema",
@@ -62,12 +56,5 @@ export const CHECK_FORMAT = strict("check", {
   extraction_bottom_end: en(BOTTOM_ENDS),
   issues: { type: "array", items: en(ISSUES) },
   ok: { type: "boolean" },
-  reason: { type: "string" },
-});
-/** LENGTH's answer */
-export const LENGTH_FORMAT = strict("length", {
-  photo_ratio: { type: "number" },
-  extraction_ratio: { type: "number" },
-  verdict: en(LENGTH_VERDICTS),
   reason: { type: "string" },
 });

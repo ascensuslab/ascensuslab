@@ -1608,8 +1608,8 @@ section("P RD2b: Clean outfits — the selection, the button, the progress line,
     C.cleanUnitLineOf({ unit_usd: 0.0316, unit_max_usd: 0.0738 }), C.cleanUnitLineOf({ unit_usd: 0.03, unit_max_usd: 0.03 }), C.cleanUnitLineOf({ unit_usd: 0.03 }),
     C.cleanPairNamesOf({ template: { id: "b", name: "Outfit · Front + back" }, templates: { front: { id: "a", name: "Outfit · Front" }, frontBack: { id: "b", name: "Outfit · Front + back" } } }),
     C.cleanPairNamesOf({ template: { id: "x", name: "Outfit" }, templates: { front: { id: "x", name: "Outfit" }, frontBack: { id: "x", name: "Outfit" } } }),
-  ], [true, true, true, true, "Seedream 5.5 Edit · GPT Image 2.6 if a micro bottom comes out longer", "≈ $0.032 per photo, up to $0.074 with a retry", "≈ $0.03 per photo", "≈ $0.03 per photo", ["Outfit · Front", "Outfit · Front + back"], ["Outfit"]]);
-  check("P 12 OC1 the badge from /active's trace: running, a retry, before the reader; done not checked; failed keeps « Failed · Retry »", [
+  ], [true, true, true, true, "Seedream 5.5 Edit · GPT Image 2.6 for micro shorts, micro skirts and mini dresses", "≈ $0.032 per photo, up to $0.074 with a retry", "≈ $0.03 per photo", "≈ $0.03 per photo", ["Outfit · Front", "Outfit · Front + back"], ["Outfit"]]);
+  check("P 12 OC1 the badge from /active's trace: running, a retry, before the reader; done not checked; failed keeps « Failed · Retry »; OC2: done kept for review → « To check » (why on hover), on the raw and on its Clean outfit", [
     C.cleanBadgeOf({ view: "back", engine: "seedream", attempt: 1 }).text,
     C.cleanBadgeOf({ view: "front", engine: "seedream", attempt: 1 }).text,
     C.cleanBadgeOf({ view: "back", engine: "gpt", attempt: 2 }).text,
@@ -1617,8 +1617,11 @@ section("P RD2b: Clean outfits — the selection, the button, the progress line,
     C.cleanBadgeOf({}).text,
     C.cleanBadgeOf({ view: "back" }).text,
     /st\.state === "done"/.test(cb) && /st\.checked !== false/.test(cb) && /CLEAN_WORDS\.notChecked/.test(cb),
-    C.CLEAN_WORDS.failed, C.CLEAN_WORDS.retryTip("Not clean after a retry with Seedream: wrong colour"),
-  ], ["Cleaning · Front + back · Seedream", "Cleaning · Front · Seedream", "Retry · GPT Image", "Retry · Seedream", "Cleaning…", "Cleaning · Front + back", true, "Failed · Retry", "Not clean after a retry with Seedream: wrong colour — click to clean this photo again."]);
+    C.CLEAN_WORDS.failed, C.CLEAN_WORDS.retryTip("No picture: both tries with Seedream failed to generate."),
+    /st\.review === true/.test(cb) && /CLEAN_WORDS\.toCheckTip\(st\.review_reason\)/.test(cb) && /data-clean-review="true"/.test(cb) && /it\.checked === false \|\| it\.review === true/.test(panel),
+    C.CLEAN_WORDS.toCheck, C.CLEAN_WORDS.toCheckTip("Both tries failed the check; the first try is kept (as many issues): Garment changed."),
+  ], ["Cleaning · Front + back · Seedream", "Cleaning · Front · Seedream", "Retry · GPT Image", "Retry · Seedream", "Cleaning…", "Cleaning · Front + back", true, "Failed · Retry", "No picture: both tries with Seedream failed to generate. — click to clean this photo again.",
+    true, "To check", "Saved to Clean, but no try passed the check. Both tries failed the check; the first try is kept (as many issues): Garment changed. Look at this outfit."]);
 }
 
 // ── Q · RD5b ─────────────────────────────────────────────────────────────────────────────────────────────────────────

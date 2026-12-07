@@ -445,8 +445,41 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     empty.items, empty.tiles.length, one.items, fde5.items, c1e4.items, runFromWorkflow(wf({ itemCount: 2 }), fdeKids, fdeGens, IDX).items,
   ], [0, 0, 1, 28, 3, 28]);
   check("LT1 the hook selects the computed field item_count (never the items array) and reads it as a number", [
-    cols.includes("item_count"), cols.includes("items"), hook.includes('itemCount: typeof r.item_count === "number" ? r.item_count : null,'), /runs\.filter\(\(r\) => r\.itemCount !== null\)/.test(hook),
+    cols.includes("item_count"), cols.includes("items"), hook.includes('itemCount: typeof r.item_count === "number" ? r.item_count : null,'), /runs\.filter\(\(r\) => r\.itemCount !== null( && !settled\.has\(r\.id\))?\)/.test(hook), // OP4 repin: a settled batch keeps its children
   ], [true, false, true, true]);
+}
+
+// ── OP4 (2026-12-07, audit PF-5): live updates patch the held row; a settled run keeps its children and outputs ──
+{
+  const { patchRows, settledRunIds } = await import("@/components/history/historyLive");
+  const g1 = { ...gen("aaaa0000-8888-4000-8000-00000000000a", 1), id: "aaaa0000-8888-4000-8000-0000000000a1", status: "processing", image_urls: null };
+  const b1 = { ...barWan, id: "aaaa0000-8888-4000-8000-0000000000b1", status: "processing" };
+  const held = { wf: { runs: [], kids: [], gens: [g1], more: false }, bar: { rows: [b1], more: false } };
+  const settledGen = patchRows(held, { id: g1.id, status: "done", image_urls: ["https://x/1.png"], params: { workflow: { runId: "other" } } });
+  const settledBar = patchRows(held, { id: b1.id, status: "done" });
+  const archived = patchRows(held, { id: g1.id, archived_at: "2026-12-07T10:00:00Z" });
+  check("OP4 a held output is patched (only its columns; run_id kept), a held bar row too, an archived one leaves, an unknown id → null (re-read)", [
+    settledGen?.wf.gens[0]?.status, settledGen?.wf.gens[0]?.image_urls?.[0], settledGen?.wf.gens[0]?.run_id, settledBar?.bar.rows[0]?.status, settledBar?.bar.rows[0]?.mode, archived?.wf.gens.length, patchRows(held, { id: "nope" }),
+  ], ["done", "https://x/1.png", g1.run_id, "done", b1.mode, 0, null]);
+  const prev = { runs: [wf({ id: "r-done", status: "done" }), wf({ id: "r-run", status: "running" }), wf({ id: "r-moved", status: "running" })], kids: [], gens: [], more: false };
+  const now = [{ id: "r-done", status: "done" }, { id: "r-run", status: "running" }, { id: "r-moved", status: "done" }, { id: "r-new", status: "done" }];
+  check("OP4 settled = read before with the same status and not live (a live one, a changed one and a new one are read again); no last read → none", [
+    [...settledRunIds(prev, now)], settledRunIds(null, now).size,
+  ], [["r-done"], 0]);
+  // a cancelled run whose output is still settling, and a done batch whose child still runs: read again
+  const prev2 = {
+    runs: [wf({ id: "r-cancel", status: "cancelled" }), wf({ id: "r-batch", status: "done", itemCount: 1 })],
+    kids: [{ id: "k-1", parent_run_id: "r-batch", item_index: 0, status: "running", error: null }],
+    gens: [{ ...g1, run_id: "r-cancel", status: "processing" }],
+    more: false,
+  };
+  check("OP4 not settled while a held output or child of the run is still live", [
+    settledRunIds(prev2, [{ id: "r-cancel", status: "cancelled" }, { id: "r-batch", status: "done" }]).size,
+  ], [0]);
+  const hook = (await import("node:fs")).readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  check("OP4 a row patched while a read is in flight → the next pass reads every run's outputs again (the patch cannot be overwritten for good)", [
+    /if \(busy\.current\) rereadRuns\.current = true;/.test(hook), /keepSettled = !full && !rereadRuns\.current/.test(hook), hook.includes("keepSettled ? prev.wf : null"),
+  ], [true, true, true]);
 }
 
 // ── WD1 (2026-11-06): who started it — the lightbox's "By" row (team mode: HistoryPage's whoRowOf) ─────────────────────

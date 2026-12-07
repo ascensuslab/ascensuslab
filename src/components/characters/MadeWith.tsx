@@ -8,7 +8,7 @@
 // its row in any Saved folder; a toast after it). The heights are this screen's (CH_ROW_H) — FeedGrid's are the Feed's —
 // so the rows are laid out here with the same flex rule.
 // A sentinel after the grid (.ch-more, useMoreSentinel: root = the enclosing .ch-scroll, 800 px below its edge) reads
-// the next 200 older rows (useMadeWith loadMore). "Reading…" while it reads; otherwise empty and 0 px high. The lightbox
+// the next page of older rows (useMadeWith loadMore). "Reading…" while it reads; otherwise empty and 0 px high. The lightbox
 // walks everything loaded; the heading's count (the exact one) is untouched.
 
 import { useMemo, useState } from "react";

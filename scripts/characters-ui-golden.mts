@@ -469,7 +469,7 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   check("VT2 the list: no strip tool, no floating control; the New character tile stays; the foot 68 / 72", [/useStripTools|useViewTools|ch-ptool/.test(list), /className="ch-newtile"/.test(list), css.includes("padding:48px 0 68px;"), css.includes("padding:0 0 72px;font-size:15px}"), css.includes(".ch-ptool")], [false, true, true, true, false]);
 }
 
-// (i) MP1: "Made with" read in pages of 200 (madeWithPages.mergePage)
+// (i) MP1: "Made with" read in pages (150 since OP4 — MADE_WITH_PAGE) (madeWithPages.mergePage)
 {
   const row = (id: string, created_at: string, status = "completed"): GenRow => ({ id, provider_job_id: null, status, prompt: null, params: null, image_urls: null, error: null, created_at });
   const T = (us: string) => `2026-10-20T10:00:00.${us}+00:00`;
@@ -493,11 +493,15 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     `character_id.eq.${ID},params->characterIds.cs.["${ID}"],params->run->>characterId.eq.${ID}`, "character_id.eq.legacy",
   ]);
   const data = readFileSync("src/components/characters/useCharacterData.ts", "utf8");
-  check("(i) useCharacterData: re-exports the lib's match (no copy of the words); loadMore reads below the cursor (created_at, then id) with the same match, newest first by both, 200 a page; the first page ordered the same", [
-    /import \{ characterRowsFilter \} from "@\/lib\/characterRows";/.test(data), /export \{ characterRowsFilter \};/.test(data), /UUID_RE/.test(data),
-    /newest\(madeWithSelect\(id\)\.or\(olderThanFilter\(\{ at: s\.oldest, id: s\.oldestId \}\)\)\)\.limit\(MADE_WITH_LIMIT\)/.test(data)
-      && /q\.order\("created_at", \{ ascending: false \}\)\.order\("id", \{ ascending: false \}\)/.test(data) && /await newest\(madeWithSelect\(id\)\)\.limit\(MADE_WITH_LIMIT\)/.test(data) && !/\.lt\("created_at"/.test(data),
-    /\.or\(characterRowsFilter\(id\)\)\s*\.or\(NOT_AUDIO\)\s*\.is\("archived_at", null\)\s*\.is\("dismissed_at", null\)/.test(data),
+  // OP4 repin (2026-12-07): the reads moved to the server (GET /api/characters/made-with → lib/characterRowsServer.ts);
+  // the hook asks the route, which reads below the cursor (created_at, then id) with the same match, newest first by both
+  const route = readFileSync("src/app/api/characters/made-with/route.ts", "utf8");
+  const srv = readFileSync("src/lib/characterRowsServer.ts", "utf8");
+  check("(i) useCharacterData: re-exports the lib's match (no copy of the words); the route reads below the cursor (created_at, then id) with the same match, newest first by both, one shared page size; the first page ordered the same", [
+    /import \{ MADE_WITH_PAGE, characterRowsFilter \} from "@\/lib\/characterRows";/.test(data), /export \{ characterRowsFilter \};/.test(data), /UUID_RE/.test(data),
+    /read = read\.or\(olderThanFilter\(\{ at, id: atId \}\)\)/.test(route)
+      && /read\.order\("created_at", \{ ascending: false \}\)\.order\("id", \{ ascending: false \}\)\.limit\(MADE_WITH_PAGE\)/.test(route) && /MADE_WITH_LIMIT = MADE_WITH_PAGE;/.test(data) && !/\.lt\("created_at"/.test(route),
+    /\.eq\("user_id", accountId\)\s*\.or\(characterRowsFilter\(id\)\)\s*\.or\(NOT_AUDIO\)\s*\.is\("archived_at", null\)\s*\.is\("dismissed_at", null\)/.test(srv),
   ], [true, true, false, true, true]);
   const c0 = { id: ID, name: "Anna", agency_names: [], assets: emptyAssets() } as unknown as CharacterWithAssets;
   const mw = (more?: { hasMore: boolean; loadingMore: boolean; loadMore: () => Promise<boolean> }) =>
@@ -533,11 +537,11 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   const tick = data.slice(data.indexOf("// LG1: the live tick"), data.indexOf("// the next older page (see the header)"));
   check("(j) useMadeWith: `live` = an in-flight row; the 15 s tick reads only those by id with the same match and lays them over (committed only on a change); the interval never reads the first page", [
     /const live = \(rows \?\? \[\]\)\.some\(isInflightRow\);/.test(data), /setInterval\(\(\) => void tick\(\), MADE_WITH_LIVE_MS\)/.test(data), /MADE_WITH_LIVE_MS = 15_000;/.test(data),
-    /const ids = inflightIds\(s\.rows\);[\s\S]*await madeWithSelect\(id\)\.in\("id", ids\);/.test(tick), /const rows = mergeById\(cur\.rows, data as GenRow\[\]\);\s*if \(rows !== cur\.rows\) commit\(\{ \.\.\.cur, rows \}\);/.test(tick),
+    /const ids = inflightIds\(s\.rows\);[\s\S]*await readMadeWith\(id, \{ ids \}\);/.test(tick), /const rows = mergeById\(cur\.rows, data\);\s*if \(rows !== cur\.rows\) commit\(\{ \.\.\.cur, rows \}\);/.test(tick),
     /limit\(|mergePage|load\(/.test(tick), /setInterval\(\(\) => void load\(\)/.test(data),
   ], [true, true, true, true, true, false, false]);
   check("(j) the first page: on the mount and on the window's focus, ≤ once per 15 s since the last first-page read", [
-    /lastFirst\.current = Date\.now\(\);\s*const \{ data, error: e \} = await newest\(madeWithSelect\(id\)\)\.limit\(MADE_WITH_LIMIT\);/.test(data),
+    /lastFirst\.current = Date\.now\(\);\s*const \{ rows: data, error: e \} = await readMadeWith\(id\);/.test(data),
     /const onFocus = \(\) => \{\s*if \(Date\.now\(\) - lastFirst\.current >= MADE_WITH_LIVE_MS\) void load\(\);\s*\};\s*window\.addEventListener\("focus", onFocus\);/.test(data),
   ], [true, true]);
 }

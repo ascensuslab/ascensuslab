@@ -23,8 +23,9 @@
 //      the claim's / the catch-up's / /active's filters run as reads on the real table; OC1: the pair named, ≈ and "up
 //      to" per photo, a request's model / settings ignored
 //   J  OC1 (2026-12-07): each child = one « Clean outfit » run — the pair (readOutfitPair: Front + Front + back, else the
-//      one extraction template twice) and its four prompts; the price (cleanPriceOf: ≈ = read + Seedream + check, up to =
-//      every step, the retry at GPT Image's medium 1024×1536 price — the outline's budget); the stamp's patch at the save
+//      one extraction template twice) and its four prompts; the price (OC2 cleanPriceOf: a try at the dearer of Seedream /
+//      GPT Image medium 1024×1536 — the outline's budgets; ≈ = read + one try + check, up to = read + 2 tries + 2 checks;
+//      OC2 /active: review + why, the first try's engine from its row's model); the stamp's patch at the save
 //      (cleanStampPatchOf: the template and engine used, the try counts for it, still an extraction of the photo); /active's
 //      trace (withCleanTrace); runSystemFor = runSystemRoute's path + the server's params (428 without the OpenRouter key)
 //                                                                     npm run clean-batch:golden   (exit 0 = N/N OK)
@@ -280,7 +281,7 @@ section("G the wiring");
   ], [true, true, false, true, true]);
   check("G OC1 the press: the pair (readOutfitPair), ONE Clean outfit run per photo through runSystemFor (items { photo, characterId }, the four prompts shared), one batch of 8, the Studio note, the parent no try of its own, each child's stamp (Seedream, « Front + back ») + autoClean", [
     /const pair = await readOutfitPair\(admin, user\.id\);\s*if \(!pair\) return \{ status: 404/.test(sv),
-    /runSystemFor\(systemWorkflow\(outfitCleanDefinition\), engine\.id, body, \{ extraParams, itemParams \}, deps\)/.test(sv),
+    /runSystemFor\(systemWorkflow\(outfitCleanDefinition\), engine\.id, body, \{ extraParams, itemParams, capUsdOf \}, deps\)/.test(sv),
     /items\.push\(\{ photo: p\.url, \.\.\.\(characterId \? \{ characterId \} : \{\}\) \}\)/.test(sv) && /inputs: \{ prompts: pair\.prompts \}/.test(sv),
     /concurrency: CLEAN_BATCH_CONCURRENCY/.test(sv) && /note: studioNoteOf\(engine\.name,/.test(sv),
     /studio:/.test(sv.slice(sv.indexOf("const body: Obj = {"), sv.indexOf("const deps = "))),
@@ -288,7 +289,7 @@ section("G the wiring");
     /runDefinitionFor|getModel|buildStudioInputs|checkCleanSettings/.test(strip(sv)),
   ], [true, true, true, true, false, true, false]);
   check("G OC1 handlers: runSystemFor and runSystemRoute share ONE path (systemRun → startRun); the server's params never from a body", [
-    /export function runSystemFor\(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" \| "itemParams">, given\?: Given\)/.test(h),
+    /export function runSystemFor\(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" \| "itemParams" \| "capUsdOf">, given\?: Given\)/.test(h),
     /return systemRun\(d, user, admin, workflow, engine, body\);/.test(h) && /session\(given, async \(d, user, admin\) => systemRun\(d, user, admin, workflow, engine, body, extra\)\)/.test(h),
     (h.match(/return startRun\(d, user, admin, \{ body, ref: workflow\.slug, find: async \(\) => found, meta \}\);/g) ?? []).length,
   ], [true, true, 1]);
@@ -399,9 +400,9 @@ section("J OC1 Clean outfit runs");
 
   // 1 · the outline prices a retry at GPT Image's real price (its budget = what the recipe sends), the first try at Seedream 2K
   const step = (k: string) => OC.steps.find((x) => x.key === k)!;
-  check("J 1 the outline: first = Seedream (1776*2368 png), retry = GPT Image (medium · low · 1024x1536 png) — estimate stand-ins only", [step("first").with, step("retry").with], [
-    { model: OUTFIT_ENGINES.seedream.id, budget: { size: "1776*2368", output_format: "png" } },
-    { model: OUTFIT_ENGINES.gpt.id, budget: { size: "1024x1536", quality: "medium", moderation: "low", output_format: "png" } },
+  check("J 1 the outline: first = Seedream (1776*2368 png), retry = GPT Image (medium · low · 1024x1536 png) — estimate stand-ins only (OC2: so both engines are priced; either try may be either; OC2b: the body the recipe sends, the photo and the « Front + back » prompt as references, so the key's quote prices the input tokens too)", [step("first").with, step("retry").with], [
+    { model: OUTFIT_ENGINES.seedream.id, budget: { reference_images: ["$inputs.photo"], prompt: "$inputs.prompts.frontBack.seedream", size: "1776*2368", output_format: "png" } },
+    { model: OUTFIT_ENGINES.gpt.id, budget: { images: ["$inputs.photo"], prompt: "$inputs.prompts.frontBack.gpt", size: "1024x1536", quality: "medium", moderation: "low", output_format: "png" } },
   ]);
   const wf = systemWorkflow(OC);
   const prompts = { front: { seedream: "F", gpt: "F" }, frontBack: { seedream: "B", gpt: "B" } };
@@ -409,16 +410,29 @@ section("J OC1 Clean outfit runs");
   const by = (k: string) => est.steps.find((x) => x.key === k)?.usd ?? -1;
   const price = CB.cleanPriceOf(est, 2);
   console.log(`      the estimate per photo (price list): ≈ $${price.unit_usd}, up to $${price.unit_max_usd} · retry $${by("retry") / 2}`);
-  check("J 2 the estimate (2 photos): the retry at GPT Image medium 1024×1536 ($0.122528 a photo, the price list), Seedream 2K ($0.0344); cleanPriceOf: ≈ = read + first + check1, up to = every step, total = ≈ × 2", [
+  const dear = Math.max(by("first"), by("retry"));
+  check("J 2 the estimate (2 photos): GPT Image medium 1024×1536 ($0.122528 a photo, the price list), Seedream 2K ($0.0344); OC2 cleanPriceOf: ≈ = read + the dearer try + check1, up to = read + 2 dearer tries + 2 checks, total = ≈ × 2; no length steps", [
     by("retry") / 2, by("first") / 2,
-    price.unit_usd === Math.round(((by("read") + by("first") + by("check1")) / 2) * 1e6) / 1e6,
-    price.unit_max_usd === Math.round((est.steps.reduce((a, x) => a + x.usd, 0) / 2) * 1e6) / 1e6,
+    price.unit_usd === Math.round(((by("read") + dear + by("check1")) / 2) * 1e6) / 1e6,
+    price.unit_max_usd === Math.round(((by("read") + 2 * dear + by("check1") + by("check2")) / 2) * 1e6) / 1e6,
     price.unit_max_usd - price.unit_usd > 0.122528, price.total_usd === Math.round(price.unit_usd * 2 * 1e6) / 1e6,
-  ], [0.122528, 0.0344, true, true, true, true]);
-  check("J 3 cleanPriceOf on its own: the steps' sums; no steps → the run's usd both ways; nothing → 0", [
-    CB.cleanPriceOf({ usd: 9, steps: [{ key: "read", usd: 0.002 }, { key: "first", usd: 0.06 }, { key: "check1", usd: 0.002 }, { key: "length1", usd: 0.02 }, { key: "retry", usd: 0.24 }, { key: "check2", usd: 0.002 }, { key: "length2", usd: 0.02 }] }, 2),
+    est.steps.some((x) => /^length/.test(x.key)),
+  ], [0.122528, 0.0344, true, true, true, true, false]);
+  const { quoteJobs } = await import("@/lib/workflows/quote");
+  const { makerFields, makerOf } = await import("@/lib/describeGenerate/generators");
+  const jobs = quoteJobs(est, { def: wf.definition, inputs: { prompts }, items: [{ photo: rawUrl(1) }, { photo: rawUrl(2) }] });
+  const sent = (e: "seedream" | "gpt") => {
+    const all: Record<string, unknown> = makerFields(makerOf(OUTFIT_ENGINES[e].id), { refs: [rawUrl(1)], prompt: prompts.frontBack[e], size: OUTFIT_ENGINES[e].size, characterId: null });
+    return Object.fromEntries(Object.entries(all).filter(([k]) => k !== "model" && k !== "characterId"));
+  };
+  check("J 2b OC2b: the key's quote is asked on the body the recipe sends (makerFields: the first photo, the « Front + back » prompt, the size, quality medium for GPT), each counted twice (2 photos)", [
+    jobs.map((j) => [j.step, j.count]), J(jobs.find((j) => j.step === "first")?.body), J(jobs.find((j) => j.step === "retry")?.body),
+  ], [[["first", 2], ["retry", 2]], J(sent("seedream")), J(sent("gpt"))]);
+  check("J 3 cleanPriceOf on its own: a try at the dearer engine (GPT dearer, then Seedream dearer — a key's quote may flip them); no steps → the run's usd both ways; nothing → 0", [
+    CB.cleanPriceOf({ usd: 9, steps: [{ key: "read", usd: 0.002 }, { key: "first", usd: 0.06 }, { key: "check1", usd: 0.002 }, { key: "plan", usd: 0 }, { key: "retry", usd: 0.24 }, { key: "check2", usd: 0.002 }, { key: "verdict", usd: 0 }] }, 2),
+    CB.cleanPriceOf({ usd: 9, steps: [{ key: "read", usd: 0.002 }, { key: "first", usd: 0.06 }, { key: "check1", usd: 0.002 }, { key: "retry", usd: 0.024 }, { key: "check2", usd: 0.002 }] }, 2),
     CB.cleanPriceOf({ usd: 0.3 }, 3), CB.cleanPriceOf(null, 0),
-  ], [{ unit_usd: 0.032, unit_max_usd: 0.173, total_usd: 0.064 }, { unit_usd: 0.1, unit_max_usd: 0.1, total_usd: 0.3 }, { unit_usd: 0, unit_max_usd: 0, total_usd: 0 }]);
+  ], [{ unit_usd: 0.122, unit_max_usd: 0.243, total_usd: 0.244 }, { unit_usd: 0.032, unit_max_usd: 0.063, total_usd: 0.064 }, { unit_usd: 0.1, unit_max_usd: 0.1, total_usd: 0.3 }, { unit_usd: 0, unit_max_usd: 0, total_usd: 0 }]);
 
   // 4 · the pair read (a fake client: the templates list + the uses read)
   const T = (n: number, name: string, prompt: string) => ({ id: id(70 + n), name, values: { prompt, kind: "image" }, updated_at: `2026-12-0${n}T00:00:00Z` });
@@ -457,18 +471,22 @@ section("J OC1 Clean outfit runs");
   ], [true, true, false, null, null, null, null]);
 
   // 7 · /active's trace
-  const row = (run: string, key: string, status: string, outputs: unknown = null, error: string | null = null): CB.CleanStepRow => ({ run_id: run, key, status, outputs, error, map_index: null });
+  const row = (run: string, key: string, status: string, outputs: unknown = null, error: string | null = null, model?: string): CB.CleanStepRow => ({ run_id: run, key, status, outputs, error, map_index: null, ...(model ? { model } : {}) });
   const item = (n: number, state: CB.CleanItemState, error?: string): CB.CleanActiveItem => ({ item_id: id(n), state, run_id: `run-${n}`, batch_id: "b", ...(error ? { error } : {}) });
-  const active: CB.CleanActive = { items: [item(1, "running"), item(2, "running"), item(3, "saving"), item(4, "failed", 'Step "verdict": Not clean …'), item(5, "queued"), item(6, "failed", "The save failed."), item(7, "running")], batches: [] };
-  const why = "Not clean after a retry with GPT Image: the bottom came out longer than in the photo (first try: the bottom came out longer than in the photo)";
+  const done8: CB.CleanActiveItem = { ...item(8, "done"), clean_item_ids: ["c-8"] };
+  const active: CB.CleanActive = { items: [item(1, "running"), item(2, "running"), item(3, "saving"), item(4, "failed", 'Step "verdict": No picture …'), item(5, "queued"), item(6, "failed", "The save failed."), item(7, "running"), done8, item(9, "running")], batches: [] };
+  const why = "No picture: both tries with GPT Image failed to generate.";
+  const reviewWhy = "Both tries failed the check; the first try is kept (as many issues): Garment changed.";
   const traced = CB.withCleanTrace(active, [
     row("run-1", "read", "done", { json: { view: "front", bottom: "jeans", why: "" } }), row("run-1", "first", "running"),
     row("run-2", "read", "done", { json: { view: "back", bottom: "micro_shorts", why: "" } }), row("run-2", "first", "done"), row("run-2", "plan", "done", { retry: true, engine: "gpt", why: "longer" }),
     row("run-3", "read", "skipped"), row("run-3", "first", "done"), row("run-3", "plan", "done", { retry: false, engine: null, why: "" }), row("run-3", "verdict", "done", { image: "u", clean: { engine: "seedream", attempts: 1, checked: false } }),
     row("run-4", "read", "done", { json: { view: "front", bottom: "micro_skirt", why: "" } }), row("run-4", "plan", "done", { retry: true, engine: "gpt", why: "" }), row("run-4", "verdict", "failed", null, why),
     row("run-6", "verdict", "done", { image: "u", clean: { engine: "gpt", attempts: 2, checked: true } }),
+    row("run-8", "read", "done", { json: { view: "front", bottom: "micro_shorts", why: "" } }), row("run-8", "verdict", "done", { image: "u", clean: { engine: "gpt", attempts: 2, kept: 1, checked: true, review: true, review_reason: reviewWhy } }),
+    row("run-9", "read", "done", { json: { view: "front", bottom: "mini_dress", why: "" } }), row("run-9", "first", "running", null, null, OUTFIT_ENGINES.gpt.id),
   ]);
-  check("J 7 /active's trace: reading → the view + Seedream try 1; a planned retry → GPT Image try 2; a verdict → its engine, tries, checked; a failed verdict → its own words; queued / no rows (an older one-step run) as before; a failed save keeps its error", traced.items.map((i) => ({ ...i, run_id: undefined, batch_id: undefined, item_id: undefined })), [
+  check("J 7 /active's trace: reading → the view + Seedream try 1; a planned retry → GPT Image try 2; a verdict → its engine, tries, checked; a failed verdict → its own words; queued / no rows (an older one-step run) as before; a failed save keeps its error; OC2: a verdict kept for review → review + why; a micro first try → GPT Image (its row's model)", traced.items.map((i) => ({ ...i, run_id: undefined, batch_id: undefined, item_id: undefined })), [
     { state: "running", view: "front", engine: "seedream", attempt: 1 },
     { state: "running", view: "back", engine: "gpt", attempt: 2 },
     { state: "saving", view: "back", engine: "seedream", attempt: 1, checked: false },
@@ -476,10 +494,12 @@ section("J OC1 Clean outfit runs");
     { state: "queued" },
     { state: "failed", error: "The save failed.", engine: "gpt", attempt: 2, checked: true },
     { state: "running" },
+    { state: "done", clean_item_ids: ["c-8"], view: "front", engine: "gpt", attempt: 2, checked: true, review: true, review_reason: reviewWhy },
+    { state: "running", view: "front", engine: "gpt", attempt: 1 },
   ]);
   const sv = src("src/lib/wardrobeCleanBatchServer.ts");
   check("J 8 /active's one more read: the listed runs' steps, scoped by the account, the trace keys, top-level rows; only with { trace: true } (the press's busy check skips it)", [
-    /\.from\("workflow_steps"\)\s*\.select\("run_id, key, status, outputs, error, map_index"\)\s*\.eq\("user_id", accountId\)\s*\.in\("run_id", part\)\s*\.in\("key", \[\.\.\.CLEAN_TRACE_KEYS\]\)\s*\.is\("map_index", null\)/.test(sv),
+    /\.from\("workflow_steps"\)\s*\.select\("run_id, key, status, outputs, error, map_index, model:inputs->>model"\)\s*\.eq\("user_id", accountId\)\s*\.in\("run_id", part\)\s*\.in\("key", \[\.\.\.CLEAN_TRACE_KEYS\]\)\s*\.is\("map_index", null\)/.test(sv),
     /if \(!opts\.trace \|\| !active\.items\.length\) return active;/.test(sv), [...CB.CLEAN_TRACE_KEYS],
   ], [true, true, ["read", "first", "plan", "verdict"]]);
 
@@ -505,14 +525,28 @@ section("J OC1 Clean outfit runs");
     c && [c.workflow.id, c.workflow.slug, c.params.source, c.params.model, J(c.params.cleanBatch), J(c.itemParams), c.items.length],
   ], [428, "No OpenRouter key on this account — add one in Settings › Keys. Nothing was run.", ["openrouter"], 0, 200, ["openrouter"], 500,
     [null, "outfit-clean", "studio", OUTFIT_ENGINES.seedream.id, J({ v: 2 }), J(extra.itemParams), 2]]);
+
+  // 10 · OC2b: the member's cap counts each photo's worst case (the panel's « up to » × photos), not the estimate's one
+  // try of each engine; without capUsdOf (every other run) the estimate's usd as before
+  const capped: number[] = [];
+  const capDeps = { ...deps([]), memberCap: async (_a: unknown, _u: unknown, usd: number) => { capped.push(usd); return { status: 402, error: "golden: capped" }; } };
+  const capUsdOf = (e: unknown) => CB.cleanCapOf(e, 2);
+  const rCap = await runSystemFor(wf, OUTFIT_ENGINES.seedream.id, body, { ...extra, capUsdOf }, capDeps as never);
+  const rPlain = await runSystemFor(wf, OUTFIT_ENGINES.seedream.id, body, extra, capDeps as never);
+  const worst = CB.cleanPriceOf(est, 2).unit_max_usd * 2;
+  check("J 10 the cap (402) with cleanCapOf = « up to » × photos (read + 2 dearer tries + 2 checks each) > the estimate's usd; without it the estimate's usd; cleanCapOf on its own (no steps → the run's usd)", [
+    rCap.status, Math.abs(capped[0] - worst) < 1e-5, capped[0] > est.usd, rPlain.status, Math.abs(capped[1] - est.usd) < 1e-9,
+    CB.cleanCapOf({ usd: 0.3 }, 3), CB.cleanCapOf({ steps: [{ key: "read", usd: 0.002 }, { key: "first", usd: 0.06 }, { key: "check1", usd: 0.002 }, { key: "retry", usd: 0.24 }, { key: "check2", usd: 0.002 }] }, 2),
+  ], [402, true, true, 402, true, 0.3, 0.486]);
 }
 
 // ── H ──
 
 section("H real data, read-only");
 const envFile = join(ROOT, ".env.local");
-if (!existsSync(envFile)) {
-  console.log("SKIP  H (no .env.local)");
+if (!existsSync(envFile) || process.env.CLEAN_GOLDEN_OFFLINE === "1") {
+  // OC2: CLEAN_GOLDEN_OFFLINE=1 skips the real-data part too (it reads the database and asks the provider for free quotes)
+  console.log(`SKIP  H (${existsSync(envFile) ? "CLEAN_GOLDEN_OFFLINE=1" : "no .env.local"})`);
 } else {
   process.loadEnvFile(envFile);
   const { createClient } = await import("@supabase/supabase-js");
