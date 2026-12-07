@@ -12,7 +12,7 @@
 //     the first)
 
 import { selectable, TR_COPY, type ReelRow } from "@/components/trending/trendingModel";
-// OP8 D5: the names and the addresses without doorView.ts / studioView.ts (the Studio's view model) on every media page
+// OP8 D5: the names and the addresses without studioView.ts (the Studio's view model) on every media page
 import { MODE_NAMES } from "@/components/studio/door/modeNames";
 import type { ReelsSource } from "@/components/studio/studioView";
 import { swapHandoffHref } from "@/lib/characterSwap/video";

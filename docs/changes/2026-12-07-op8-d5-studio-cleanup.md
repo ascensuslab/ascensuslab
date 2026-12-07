@@ -12,9 +12,10 @@ swap's / the Carousel's hand-offs), `characterSwap/video.ts` (`swapHandoffHref`)
 walk from every entry): `StudioPage.tsx`, `ImageMode.tsx`, `VideoMode.tsx`, `useStudio.ts`, `useImage.ts`,
 `studio.css`, `PromptEditor.tsx`, `ClipPicker.tsx`, `PhotoPicker.tsx`, `OpenedStatus.tsx`, `photoResolve.ts`,
 `photoShare.ts`, `bulk/BulkMode.tsx`, `bulk/bulkReads.ts`, `door/StudioDoor.tsx`, `door/door.css`,
-`inputs/BackgroundPropsRows.tsx`, `inputs/HerPictures.tsx`, `inputs/OutfitRow.tsx` (19 files). Still used and kept:
-`studioView.ts`, `imageView.ts`, `prepareView.ts`, `carouselView.ts`, `door/doorView.ts` (History, the Studio page's
-legacy redirects, the panel). Also unused, left for their owners: `trending/panel/StudioPanel.tsx`,
+`inputs/BackgroundPropsRows.tsx`, `inputs/HerPictures.tsx`, `inputs/OutfitRow.tsx` (19 files), and `door/doorView.ts`
+once the set panel took its names from `door/modeNames.ts` (20). Still used and kept: `studioView.ts`, `imageView.ts`,
+`prepareView.ts`, `carouselView.ts` (fromRow's types, the Studio page's legacy redirects). The door's pictures
+(`public/studio/door/*.webp`) are left in place. Also unused, left for their owners: `trending/panel/StudioPanel.tsx`,
 `lib/bulkCarousel*.ts`, `lib/bulkKind.ts`, `lib/useWardrobe.ts`.
 
 **Page weight.** The media pages loaded `studioView.ts` (≈ 2,100 lines) and `carouselEngine.ts` through three small
