@@ -70,6 +70,20 @@ export type GenRow = {
 export const ROW_COLUMNS =
   "id, provider_job_id, status, prompt, mode, model, params, image_urls, error, created_at, completed_at, character_id";
 
+/** OP8 (2026-12-07, D1): the Feed's LIST reads (the newest 100, the newer-only focus read, the older pages) take `params`
+ *  through the computed field `params_lite` (supabase/op8-feed-params-lite-2026-12-07.sql): the row's params with a
+ *  model run's `run.inputs` / `run.sent` cut to what a tile reads (`aspect_ratio`, `ratio`, `duration`), `run.estimate` to
+ *  its `usd`, no `atlasKey`, and `run.lite: true`. Those two lists were 400 of the 600 kB the Feed read on open. A lite
+ *  row draws the same tile (scripts/feed-lite-golden.mts compares the Feed's items, whole vs lite, on real rows); what
+ *  needs the rest (the Lightbox's Made from + Info) reads the whole row by id when it is shown (FeedNext). Every other
+ *  read (by id, Realtime) stays whole. Same row type: the field is aliased to `params`. */
+export const LITE_ROW_COLUMNS =
+  "id, provider_job_id, status, prompt, mode, model, params:params_lite, image_urls, error, created_at, completed_at, character_id";
+/** the columns a Feed list read asks for */
+export type ListColumns = typeof ROW_COLUMNS | typeof LITE_ROW_COLUMNS;
+/** a row's params as the lite read gave them (LITE_ROW_COLUMNS): its run's inputs / sent cut down */
+export const isLiteParams = (p: unknown): boolean => isObj(p) && isObj(p.run) && p.run.lite === true;
+
 export const HYDRATE_LIMIT = 100;
 // Slow safety net while jobs are active: reconcile (DB↔Atlas) + refetch. Prod updates arrive via webhook→Realtime long
 // before this fires; this covers Realtime hiccups and local dev, where Atlas can't reach a webhook. The refetch reads only
@@ -261,6 +275,9 @@ function mergeOnto(cur: Job, incoming: Job, row: GenRow): Job {
     }
   }
   if (row.character_id === undefined && cur.characterId !== undefined) next.characterId = cur.characterId;
+  // OP8 (D1): a lite list read over a whole row of a FINISHED output keeps the whole params (they no longer change: the
+  // settle wrote them); a row still in flight takes the lite one (its progress lives in params)
+  if (isLiteParams(next.params) && cur.params && !isLiteParams(cur.params) && cur.status === next.status && (next.status === "done" || next.status === "error")) next.params = cur.params;
   return next;
 }
 
