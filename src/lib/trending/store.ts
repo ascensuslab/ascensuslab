@@ -16,7 +16,9 @@
 //   • any read that returns an item clears deleted_at (the agency listing it is the truth); markDeleted sets it (the row
 //     and its files stay).
 // Writes under races: an existing row is updated conditionally (`agency_updated_at <= mine`), a new one inserted with
-// ON CONFLICT DO NOTHING — two writers never put an older version over a newer one.
+// ON CONFLICT DO NOTHING — two writers never put an older version over a newer one. A forced write (the agency's current
+// version) goes 100 rows a call (TR-7); the daily walk's incremental reads re-stamp an unchanged row's seen_at only when
+// it is a week old (SeenStamp) — a read to the end stamps every row it lists.
 // enqueueCopies → tasks.trigger("trending-copy", …) in chunks of 25 through workflows/worker.ts triggerTask,
 // idempotencyKey = a hash of the chunk + the hour: the same ids twice in an hour = one task. Never throws; with no
 // TRIGGER_SECRET_KEY (a dev box) it queues nothing and says so — the daily walk queues every pending trend copy anyway.
@@ -175,7 +177,7 @@ export const guardWords = (what: string, listed: number, live: number): string =
 
 /** the columns the writer reads back to decide (planItem's `prev`) */
 export const ITEM_STATE_COLS =
-  "id, agency_updated_at, media, copy_status, copy_attempts, profile_handle, source, status, models, models_done, tags, caption, unavailable_reason, profile_models, deleted_at, etag, stats:raw->stats";
+  "id, agency_updated_at, media, copy_status, copy_attempts, profile_handle, source, status, models, models_done, tags, caption, unavailable_reason, profile_models, deleted_at, seen_at, etag, stats:raw->stats";
 export type ItemState = {
   id: string;
   agency_updated_at: string;
@@ -192,6 +194,8 @@ export type ItemState = {
   unavailable_reason: string | null;
   profile_models: string[] | null;
   deleted_at: string | null;
+  /** when a read last listed it (TR-7: the incremental walks re-stamp it only when it is older than SEEN_RESTAMP_MS) */
+  seen_at?: string | null;
   /** the agency's etag as stored (null = none yet); undefined = not read (phase-bv not applied) */
   etag?: string | null;
   /** `raw.stats` as stored (the CRM's engagement numbers — no column; read as `stats:raw->stats`) */
@@ -264,6 +268,22 @@ export type ItemPlan =
 /** how a write is decided: `force` = the mirror's refetch (the agency's answer by id IS the current version: the date
 *  order is not consulted, any etag difference — a first one included — is a new version) */
 export type PlanOptions = { force?: boolean };
+
+/** TR-7 (12-07): how an unchanged row's `seen_at` is written. "always" = every read stamps it (a read to the end — a
+*  full walk, the mirror's library refresh — counts what it did not see against its start, reconcile.countUnseenLibrary);
+*  "stale" = only when the stamp is older than SEEN_RESTAMP_MS or the row is hidden (the daily walk's incremental reads:
+*  ≈ 100 000 seen-only row rewrites a day on the 1 GB database, read by nothing but those counts). */
+export type SeenStamp = "always" | "stale";
+export const SEEN_RESTAMP_MS = 7 * 24 * 3600_000;
+/** whether a "seen" plan writes the row (pure): a new profile_handle or a hidden row always; else by the mode */
+export function seenWrites(prev: Pick<ItemState, "deleted_at" | "seen_at"> | null | undefined, nowIso: string, mode: SeenStamp, handle?: string): boolean {
+  if (mode === "always" || handle || !prev || prev.deleted_at != null) return true;
+  const at = prev.seen_at ? Date.parse(prev.seen_at) : NaN;
+  return !Number.isFinite(at) || Date.parse(nowIso) - at >= SEEN_RESTAMP_MS;
+}
+/** the updates a forced write sends in one call (TR-7: one round trip per row held the small database — 136 972
+*  updates took 135 min in TO1b) */
+export const UPDATE_BATCH = 100;
 
 const isPlainObject = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -402,13 +422,14 @@ async function lazyTolerant(rows: Obj[], write: (rows: Obj[]) => PromiseLike<DbA
 }
 
 /** Several read items at once (a walk's page). → the counts. Throws on a database error (the walk records it).
-*  `opts.force` (the mirror's refetch): planItem's force, and the update is not conditional on the stored stamp. */
+*  `opts.force` (the mirror's refetch): planItem's force, and the update is not conditional on the stored stamp.
+*  `opts.seen` (default "always"): see SeenStamp. */
 export async function upsertItems(
   admin: SupabaseClient,
   entries: { item: TrendingItem; raw: unknown }[],
   ctx: ReadContext = {},
   nowIso = new Date().toISOString(),
-  opts: PlanOptions = {},
+  opts: PlanOptions & { seen?: SeenStamp } = {},
 ): Promise<UpsertCounts> {
   // one entry per id — the newest (a page never repeats an id; a caller's list might)
   const byId = new Map<string, { item: TrendingItem; raw: unknown }>();
@@ -448,7 +469,7 @@ export async function upsertItems(
     } else {
       out.unchanged++;
       if (p.profile_handle) handles.push({ id: item.id, handle: p.profile_handle });
-      else seenIds.push(item.id);
+      else if (seenWrites(prev.get(item.id), nowIso, opts.seen ?? "always")) seenIds.push(item.id);
     }
     if (plannedCopyStatus(p) === "pending") out.pending.push(item.id);
   }
@@ -456,12 +477,23 @@ export async function upsertItems(
     const { error } = await lazyTolerant(rows, (r) => sy1Write("trending_items", r, (r2) => admin.from("trending_items").upsert(r2, { onConflict: "id", ignoreDuplicates: true })));
     if (error) throw dbError(error, "insert");
   }
+  // conditional: a newer version written meanwhile (another writer) is never overwritten — one UPDATE per row. A forced
+  // write (the mirror's refetch, a library read's current version: the agency's answer IS the version it holds now; a
+  // race with a webhook heals on the next hour) is unconditional — TR-7: those go UPDATE_BATCH rows a call, as an upsert
+  // on id of rows that all exist (just read) and carry the same columns (a row without `raw` — KP1 — in its own call:
+  // a missing key would be written null)
+  const forced = new Map<string, Obj[]>();
   for (const u of updates) {
-    // conditional: a newer version written meanwhile (another writer) is never overwritten — except the mirror's forced
-    // refetch (the agency's answer by id is the version it holds now; a race with a webhook heals on the next hour)
-    const { error } = await lazyTolerant([u.row], ([r]) =>
-      sy1Write("trending_items", [r], ([r2]) => (u.force ? admin.from("trending_items").update(r2).eq("id", u.id) : admin.from("trending_items").update(r2).eq("id", u.id).lte("agency_updated_at", u.at))),
-    );
+    if (!u.force) {
+      const { error } = await lazyTolerant([u.row], ([r]) => sy1Write("trending_items", [r], ([r2]) => admin.from("trending_items").update(r2).eq("id", u.id).lte("agency_updated_at", u.at)));
+      if (error) throw dbError(error, "update");
+      continue;
+    }
+    const sig = Object.keys(u.row).sort().join(",");
+    forced.set(sig, [...(forced.get(sig) ?? []), u.row]);
+  }
+  for (const rows of [...forced.values()].flatMap((list) => chunks(list, UPDATE_BATCH))) {
+    const { error } = await lazyTolerant(rows, (r) => sy1Write("trending_items", r, (r2) => admin.from("trending_items").upsert(r2, { onConflict: "id" })));
     if (error) throw dbError(error, "update");
   }
   // the unchanged rows that take a profile's handle: one write per handle and 200 ids (a walk's page is one profile's),
