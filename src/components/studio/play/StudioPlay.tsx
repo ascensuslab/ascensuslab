@@ -335,8 +335,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     // only a query that hands something over counts (any other, e.g. a tracking tag, leaves the per-person draft load as is)
     const q0 = new URLSearchParams(window.location.search);
     const search = HAND_KEYS.some((k) => q0.has(k)) ? window.location.search : "";
-    if (search ? urlHanded.current === search : urlHanded.current !== null) return;
-    if (search) urlHanded.current = search;
+    // a query is applied once while it is in the URL and forgotten once the URL is clean (the same hand-off may come again
+    // in this visit); "" = this visit had a hand-off, so the saved draft is not loaded over it
+    if (search) {
+      if (urlHanded.current === search) return;
+      urlHanded.current = search;
+    } else if (urlHanded.current !== null) {
+      urlHanded.current = "";
+      return;
+    }
     const base = loadDraft(who, studio);
     // RD1j: a Library photo handed over (?handoff=library — lib/studio/libraryHandoff.ts): it alone in the bar as a Library
     // pick, her picked, the engine; a named template is applied below once the list is read (the ?template= path)
