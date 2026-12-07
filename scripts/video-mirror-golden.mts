@@ -10,6 +10,9 @@
 //   P  the buffered put throws: completed in the same attempt with the provider's bytes
 //   F  the provider answers 404 / 500: in flight as before, nothing stored, no database write
 //   R  a model run (settleRun) whose body stalls: completed, output_0.mp4 = the provider's bytes, params.run.outputs
+//   B  the provider stalls on EVERY request: the copy stops at the call's budget (mirrorBudgetMs) and throws into the
+//      settle's catch — the row stays in flight (nothing stored); a row past 2 h fails with the words; the streamed
+//      copy's own stall (no Content-Length) is cut by the budget too
 //   npx tsx scripts/video-mirror-golden.mts     exit 0 = all passed; otherwise the failures, exit 1
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -93,6 +96,12 @@ const server = createServer((req, res) => {
       res.end(LATE.subarray(1000));
       return;
     }
+    if (mode === "stallall" || mode === "stallnolen") {
+      res.writeHead(200, mode === "stallall" ? { "content-type": "video/mp4", "content-length": LATE.length } : { "content-type": "video/mp4" });
+      res.write(LATE.subarray(0, 1000)); // …and never the rest, on every request
+      open.push(res);
+      return;
+    }
     if (mode === "stall" && n === 1) {
       res.writeHead(200, { "content-type": "video/mp4", "content-length": LATE.length });
       res.write(LATE.subarray(0, 1000)); // …and never the rest
@@ -129,11 +138,11 @@ function adminStub(writes: Write[]): Any {
 
 check("setup: the source mp4 has its moov at the end", hasFaststartMoov(LATE) === false);
 
-async function settleWan(mode: string, id: string): Promise<{ out: string; writes: Write[]; key: string; ms: number }> {
+async function settleWan(mode: string, id: string, o: { budgetMs?: number; ageMs?: number } = {}): Promise<{ out: string; writes: Write[]; key: string; ms: number }> {
   const writes: Write[] = [];
-  const row = { id, user_id: "u1", provider_job_id: `atlas:${id}`, status: "processing", r2_prefix: `generations/u1/${id}`, created_at: new Date().toISOString(), params: { wan: true } };
+  const row = { id, user_id: "u1", provider_job_id: `atlas:${id}`, status: "processing", r2_prefix: `generations/u1/${id}`, created_at: new Date(Date.now() - (o.ageMs ?? 0)).toISOString(), params: { wan: true } };
   const t0 = Date.now();
-  const out = await settleWanGeneration(adminStub(writes), row, { state: "done", url: `${LOCAL}/__src/${mode}/${id}.mp4`, nsfw: false }, { source: "webhook" });
+  const out = await settleWanGeneration(adminStub(writes), row, { state: "done", url: `${LOCAL}/__src/${mode}/${id}.mp4`, nsfw: false }, { source: "webhook", ...(o.budgetMs ? { mirrorBudgetMs: o.budgetMs } : {}) } as Any);
   return { out, writes, key: `generations/u1/${id}/output_0.mp4`, ms: Date.now() - t0 };
 }
 
@@ -190,6 +199,19 @@ for (const mode of ["e404", "e500"]) {
   check("R model run, stalled body: output_0.mp4 = the provider's bytes", !!o && o.body.equals(LATE));
   const outputs = ((writes[0]?.values.params as Any)?.run?.outputs ?? []) as Any[];
   check("R model run: params.run.outputs names the copy", outputs.length === 1 && outputs[0].url === `${LOCAL}/generations/u1/${id}/output_0.mp4` && outputs[0].contentType === "video/mp4");
+}
+
+// B
+{
+  const r = await settleWan("stallall", "b1", { budgetMs: 900 });
+  check("B every request stalls: in flight, within the budget (< 3 s)", r.out === "inflight" && r.ms < 3000, { out: r.out, ms: r.ms });
+  check("B every request stalls: nothing stored, no write", !bucket.has(r.key) && r.writes.length === 0);
+  check("B every request stalls: the buffered try + one streamed try (2 GETs)", gets.get("__src/stallall/b1.mp4") === 2, gets.get("__src/stallall/b1.mp4"));
+  const old = await settleWan("stallall", "b2", { budgetMs: 900, ageMs: 3 * 3600_000 });
+  const err = String(old.writes[0]?.values.error ?? "");
+  check("B … a row past 2 h: failed with the words (the settle's catch ran)", old.out === "failed" && /finished at Atlas but could not be saved/.test(err) && old.ms < 3000, { out: old.out, err, ms: old.ms });
+  const nl = await settleWan("stallnolen", "b3", { budgetMs: 900 });
+  check("B a streamed copy (no Content-Length) that stalls: cut by the budget, in flight, nothing stored", nl.out === "inflight" && nl.ms < 3000 && !bucket.has(nl.key), { out: nl.out, ms: nl.ms });
 }
 
 for (const r of open) r.destroy();

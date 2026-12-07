@@ -48,6 +48,9 @@ export type WanSettleRow = {
 export type WanSettleResult = "completed" | "failed" | "inflight";
 /** Who settled a row — stamped as params.settledBy on the terminal write. */
 export type WanSettleSource = "webhook" | "reconcile";
+/** `mirrorBudgetMs`: how long a video's copy to our storage may take in this call — what the caller's function leaves
+ *  (the webhook ≈ 105 s; absent → mirrorVideoToR2's smallest default). Past it the copy stops and the row stays in flight. */
+export type WanSettleOpts = { source: WanSettleSource; mirrorBudgetMs?: number };
 
 /** the limit on a prediction (upscale rows too — the 60 s source cap keeps them well inside) */
 export const ATLAS_TIMEOUT_MS = 45 * 60 * 1000;
@@ -151,7 +154,7 @@ async function settleWanRow(
   admin: SupabaseClient,
   row: WanSettleRow,
   pred: AtlasPrediction | undefined,
-  opts: { source: WanSettleSource },
+  opts: WanSettleOpts,
 ): Promise<WanSettleResult> {
   const { source } = opts;
   if (row.status === "completed" || row.status === "failed") return row.status;
@@ -185,7 +188,7 @@ async function settleWanRow(
     pred = await getPrediction(key, id, run?.resultPath ?? "prediction");
   }
 
-  if (run) return settleRun(admin, row, run, pred, { source, age, id });
+  if (run) return settleRun(admin, row, run, pred, { source, age, id, mirrorBudgetMs: opts.mirrorBudgetMs });
 
   switch (pred.state) {
     case "done": {
@@ -195,7 +198,7 @@ async function settleWanRow(
         // a slide is stored as image/jpeg (Atlas's download URL can answer application/octet-stream on real JPEGs); a video
         // goes through mirrorVideoToR2 (faststart when it can, the provider's bytes streamed when it cannot — NE-5)
         if (!slide && mirrorKey.endsWith(".mp4")) {
-          mirrored = (await mirrorVideoToR2(pred.url, { key: mirrorKey, contentType: "video/mp4" })).url;
+          mirrored = (await mirrorVideoToR2(pred.url, { key: mirrorKey, contentType: "video/mp4" }, { budgetMs: opts.mirrorBudgetMs })).url;
         } else {
           mirrored = (await streamUrlToR2(pred.url, mirrorKey, slide ? "image/jpeg" : "video/mp4")).url;
         }
@@ -245,7 +248,7 @@ async function settleWanRow(
 }
 
 /** settleWanRow + the workflow hook (docs/WORKFLOWS.md): a workflow step's row settled HERE → its step, its run. */
-export async function settleWanGeneration(admin: SupabaseClient, row: WanSettleRow, pred: AtlasPrediction | undefined, opts: { source: WanSettleSource }): Promise<WanSettleResult> {
+export async function settleWanGeneration(admin: SupabaseClient, row: WanSettleRow, pred: AtlasPrediction | undefined, opts: WanSettleOpts): Promise<WanSettleResult> {
   const out = await settleWanRow(admin, row, pred, opts);
   if (out === "inflight" || row.status === out || !readWorkflowParams(row.params)) return out;
   await import("@/lib/workflows/settleHook").then((h) => h.afterSettle(admin, row, out, { kind: "wan", source: opts.source })).catch((e) => console.error(`wan settle ${row.id}: workflow hook:`, e));
@@ -259,7 +262,7 @@ async function settleRun(
   row: WanSettleRow,
   run: RunParams,
   pred: AtlasPrediction,
-  ctx: { source: WanSettleSource; age: number; id: string },
+  ctx: { source: WanSettleSource; age: number; id: string; mirrorBudgetMs?: number },
 ): Promise<WanSettleResult> {
   const { source, age, id } = ctx;
   switch (pred.state) {
@@ -272,7 +275,7 @@ async function settleRun(
       const mirrors = await Promise.allSettled(
         urls.map(async (url, i) => {
           const base = `${prefix}/output_${i}`;
-          if (run.kind === "video") return mirrorVideoToR2(url, { keyBase: base, kind: run.kind });
+          if (run.kind === "video") return mirrorVideoToR2(url, { keyBase: base, kind: run.kind }, { budgetMs: ctx.mirrorBudgetMs });
           return mirrorUrlToR2(url, base, run.kind);
         }),
       );

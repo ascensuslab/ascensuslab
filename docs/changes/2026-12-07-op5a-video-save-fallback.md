@@ -20,19 +20,25 @@ person (recoverable only by hand from the prediction id).
   in flight.
 - `streamBodyToR2` (`src/lib/r2.ts`) is the one streaming writer; `mirrorUrlToR2` now uses it.
 
-**Killed mid-stream.** The webhook route has `maxDuration` 120, the reconcile routes 60. `@aws-sdk/lib-storage`
-`Upload` makes the object visible only on PutObject / CompleteMultipartUpload, so a function killed mid-stream leaves
-no half object under the final key (stray multipart parts are never listed as objects). The row is still
-pending/processing, so the next webhook retry, `/api/reconcile` or the cron sweep settles it again, same key. A slow
-provider can still exceed a 60 s reconcile (45 s buffered + the stream); the webhook's 120 s is the main path.
+**A time bound on the whole copy (the audit's read).** `mirrorVideoToR2(url, target, { budgetMs })`: every request and
+every stream (direct or fallback) listens to one clock for the whole call; when it ends the upload is aborted (no object
+under the key) and the call throws into the settle's catch, so the row stays in flight and still fails with words past
+`GIVE_UP_MS` (2 h) — the platform never kills the function mid-copy with the catch unrun. The buffered try takes at most
+half the budget and never over 45 s. Each settle passes what its function leaves (`WanSettleOpts.mirrorBudgetMs`): the
+Atlas webhook (maxDuration 120) until 105 s after its start; `/api/reconcile` (60) until 48 s; the cron sweep (60) until
+5 s before its end (`reconcileUserGenerations(…, { endsAt })`, at least 5 s a row); anything else (the workflow tick) the
+smallest default, 25 s. One log line when a video is streamed for lack of / a large Content-Length (if Atlas sends no
+length, every video would skip the faststart copy: the first real runs tell, then a capped read could replace the rule).
+Nothing reaches the key before an upload completes; the next webhook retry / reconcile copies it again.
 
 **Proof without paying.** `scripts/video-mirror-golden.mts` (`npm run video-mirror:golden`): a local HTTP server as
 the provider, the R2 client's `send` stubbed, the database a stub, the time limit shortened to 400 ms
 (`videoMirrorLimits`). The settle is driven as the webhook drives it. Cases: healthy (stored faststart, as before) ·
 no Content-Length (provider bytes, completed) · body stalls (fallback, completed in the same attempt, 2 GETs) ·
 buffered put throws (fallback, completed) · provider 404 / 500 (in flight, nothing stored, no write) · model run with
-a stalled body (completed, `params.run.outputs`). **On main 3a6870c: 10 of 20 fail** (no-length stored remuxed, stall
-→ in flight after 45 s, put failure → in flight, model run stall → in flight); on the branch 20/20.
+a stalled body (completed, `params.run.outputs`) · the provider stalls on every request (B: in flight within the 0.9 s
+budget, nothing stored; a row past 2 h fails with the words; a stalled no-length stream cut too). **On main 3a6870c: 14 of 25 fail** (no-length stored remuxed, stall
+→ in flight after 45 s, put failure → in flight, model run stall → in flight); on the branch 25/25 (with B).
 What could NOT be proven without a paid call: a real Atlas CDN's behaviour (whether it sends Content-Length, its
 speed) — the code no longer depends on either.
 
@@ -41,7 +47,8 @@ worktree vs the branch: identical except the new suite; models-run and workflows
 normalising ports and random ids (the "same bytes" failures that are red on main stay red — that is the remux
 decision's alarm, not repinned).
 
-**Files.** `src/lib/faststart.ts`, `src/lib/r2.ts`, `src/lib/wanSettle.ts`, `scripts/video-mirror-golden.mts`,
+**Files.** `src/lib/faststart.ts`, `src/lib/r2.ts`, `src/lib/wanSettle.ts`, `src/lib/generations.ts`,
+`src/app/api/webhooks/atlas/route.ts`, `src/app/api/reconcile/route.ts`, `src/app/api/cron/reconcile/route.ts`, `scripts/video-mirror-golden.mts`,
 `package.json`.
 
 **Migration?** None.

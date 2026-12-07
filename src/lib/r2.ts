@@ -199,12 +199,14 @@ export async function mirrorUrlToR2(
 
 /** Stream a body this server holds open (a provider's response) into R2 under `key` — multipart under the hood, never
  *  buffered whole, never re-encoded, immutable. The object exists only once the upload completes: a function killed
- *  mid-stream leaves no half object under `key` (the bucket expires the stray parts). `bytes` = what was streamed,
- *  counted. Throws when the type is not storable (the body cancelled, nothing written) or the storage refuses. */
+ *  mid-stream leaves no half object under `key` (the bucket expires the stray parts). `signal`: aborting it aborts the
+ *  upload (its parts dropped, nothing under `key`) and the call throws. `bytes` = what was streamed, counted. Throws
+ *  when the type is not storable (the body cancelled, nothing written) or the storage refuses. */
 export async function streamBodyToR2(
   body: ReadableStream<Uint8Array>,
   key: string,
   contentType: string,
+  signal?: AbortSignal,
 ): Promise<{ url: string; bytes: number }> {
   let type: string;
   try {
@@ -226,7 +228,17 @@ export async function streamBodyToR2(
     client: r2Client(),
     params: { Bucket: R2_BUCKET(), Key: key, Body: counted, ContentType: type, CacheControl: IMMUTABLE_CACHE },
   });
-  await upload.done();
+  const stop = () => void upload.abort().catch(() => {});
+  if (signal?.aborted) {
+    await body.cancel().catch(() => {});
+    throw signal.reason ?? new Error("aborted");
+  }
+  signal?.addEventListener("abort", stop, { once: true });
+  try {
+    await upload.done();
+  } finally {
+    signal?.removeEventListener("abort", stop);
+  }
   return { url: `${R2_PUBLIC()}/${key}`, bytes };
 }
 

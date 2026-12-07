@@ -92,9 +92,11 @@ export async function ensureFaststartBuffer(buf: Buffer): Promise<{ buffer: Buff
   }
 }
 
-/** The buffered copy's limits (mirrorVideoToR2). `bufferedMs` covers the request AND reading the body. A golden
- *  shortens it to run in milliseconds; nothing else writes it. */
-export const videoMirrorLimits = { bufferedMs: 45_000, maxBufferedBytes: FASTSTART_MAX_BYTES };
+/** mirrorVideoToR2's clocks. `budgetMs` = the whole call's default when the caller gives none — the smallest a settle
+ *  has (/api/reconcile: a 60 s function whose sweep starts rows for 20 s); `bufferedMs` = the most the buffered try
+ *  may take of it (the request AND reading the body; at most half the call's budget). A golden shortens them; nothing
+ *  else writes them. */
+export const videoMirrorLimits = { budgetMs: 25_000, bufferedMs: 45_000, maxBufferedBytes: FASTSTART_MAX_BYTES };
 
 /** Where a mirrored video goes: a fixed key and type (a Wan / upscale row's output_0.mp4), or a model run's
  *  `<keyBase>.<ext>` with the extension and type read from the provider's answer (mirrorFileType). */
@@ -113,57 +115,82 @@ export type VideoMirror = {
  *  optimisation only, never a condition of saving a paid result:
  *    - a provider answer that is not 2xx throws at once (the settle keeps the row in flight; nothing is retried here);
  *    - no Content-Length, an unreadable one, or over maxBufferedBytes → the open body is streamed as is (no remux);
- *    - otherwise the body is read whole under `bufferedMs`, remuxed when its moov sits at the end (an mp4 only), put;
+ *    - otherwise the body is read whole within the buffered limit, remuxed when its moov sits at the end (mp4), put;
  *    - ANY failure of that buffered copy (time-out, body read, put) → the provider's file is fetched again and streamed
- *      to the SAME key in the same attempt. Only a failure of that stream throws.
- *  Nothing reaches the key before an upload completes, so a function killed mid-way leaves no half object; the row
- *  stays in flight and the next settle (webhook retry / reconcile) copies it again. */
-export async function mirrorVideoToR2(url: string, target: VideoMirrorTarget): Promise<VideoMirror> {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(new Error(`the download took over ${videoMirrorLimits.bufferedMs / 1000} s`)), videoMirrorLimits.bufferedMs);
-  let firstError: unknown;
+ *      to the SAME key in the same attempt.
+ *  `opts.budgetMs` bounds the WHOLE call (each settle passes what its function leaves; default videoMirrorLimits):
+ *  every request and every stream is aborted when it ends, and the call throws — into the settle's catch, which keeps
+ *  the row in flight and fails it with words past GIVE_UP_MS. A function is never left to be killed mid-copy by the
+ *  platform with the settle's catch unrun. Nothing reaches the key before an upload completes (an aborted upload
+ *  leaves no object), so the next settle copies it again. */
+export async function mirrorVideoToR2(url: string, target: VideoMirrorTarget, opts: { budgetMs?: number } = {}): Promise<VideoMirror> {
+  const budgetMs = Math.max(1, opts.budgetMs ?? videoMirrorLimits.budgetMs);
+  const endsAt = Date.now() + budgetMs;
+  const outOfTime = () => new Error(`the copy took over ${Math.round(budgetMs / 1000)} s`);
+  // the whole call's clock: every request below listens to it
+  const total = new AbortController();
+  const totalTimer = setTimeout(() => total.abort(outOfTime()), budgetMs);
   try {
-    let res: Response | null = null;
+    // the buffered try's own clock (at most half the call's budget), on top of the whole call's
+    const bufferedMs = Math.min(videoMirrorLimits.bufferedMs, Math.floor(budgetMs / 2));
+    const first = new AbortController();
+    const onTotal = () => first.abort(total.signal.reason);
+    total.signal.addEventListener("abort", onTotal, { once: true });
+    const bufTimer = setTimeout(() => first.abort(new Error(`the download took over ${Math.round(bufferedMs / 1000)} s`)), bufferedMs);
+    let firstError: unknown;
     try {
-      res = await fetch(url, { signal: ctl.signal });
-    } catch (e) {
-      firstError = e; // no answer at all (network, time-out before the headers): the streamed copy below tries once more
-    }
-    if (res) {
-      if (!res.ok || !res.body) {
-        await res.body?.cancel().catch(() => {});
-        throw new Error(`fetch ${res.status}`);
-      }
-      const { key, contentType } = targetOf(target, res, url);
-      const len = Number(res.headers.get("content-length") ?? "");
-      if (!(Number.isFinite(len) && len > 0 && len <= videoMirrorLimits.maxBufferedBytes)) {
-        clearTimeout(timer); // the stream has no time limit but the function's own
-        const put = await streamBodyToR2(res.body, key, contentType);
-        return { url: put.url, key, contentType, bytes: put.bytes, via: "streamed" };
-      }
+      let res: Response | null = null;
       try {
-        const raw = Buffer.from(await res.arrayBuffer());
-        clearTimeout(timer);
-        const { buffer } = key.endsWith(".mp4") ? await ensureFaststartBuffer(raw) : { buffer: raw };
-        const put = await putBytesToR2(key, buffer, contentType);
-        return { url: put.url, key, contentType, bytes: put.bytes, via: "buffered" };
+        res = await fetch(url, { signal: first.signal });
       } catch (e) {
-        firstError = e;
+        firstError = e; // no answer at all (network, time-out before the headers): the streamed copy below tries once more
       }
+      if (res) {
+        if (!res.ok || !res.body) {
+          await res.body?.cancel().catch(() => {});
+          throw new Error(`fetch ${res.status}`);
+        }
+        const { key, contentType } = targetOf(target, res, url);
+        const len = Number(res.headers.get("content-length") ?? "");
+        if (!(Number.isFinite(len) && len > 0 && len <= videoMirrorLimits.maxBufferedBytes)) {
+          clearTimeout(bufTimer); // the stream answers to the whole call's clock only
+          console.warn(`video mirror: ${len > 0 ? `${Math.round(len / 1048576)} MB` : "no Content-Length"} → the provider's bytes streamed, no faststart copy (${key.split("/").pop()})`);
+          const put = await streamBodyToR2(res.body, key, contentType, total.signal);
+          return { url: put.url, key, contentType, bytes: put.bytes, via: "streamed" };
+        }
+        try {
+          const raw = Buffer.from(await res.arrayBuffer());
+          clearTimeout(bufTimer);
+          const { buffer } = key.endsWith(".mp4") ? await ensureFaststartBuffer(raw) : { buffer: raw };
+          if (total.signal.aborted) throw total.signal.reason;
+          const put = await putBytesToR2(key, buffer, contentType);
+          return { url: put.url, key, contentType, bytes: put.bytes, via: "buffered" };
+        } catch (e) {
+          firstError = e;
+        }
+      }
+    } finally {
+      clearTimeout(bufTimer);
+      total.signal.removeEventListener("abort", onTotal);
     }
+    // the buffered copy failed: the provider's own bytes, streamed, to the same key — within what is left
+    if (total.signal.aborted || Date.now() >= endsAt) throw outOfTime();
+    console.warn(`video mirror: the buffered copy failed (${errorWords(firstError)}); streaming the provider's file instead`);
+    const res = await fetch(url, { signal: total.signal });
+    if (!res.ok || !res.body) {
+      await res.body?.cancel().catch(() => {});
+      throw new Error(`fetch ${res.status}`);
+    }
+    const { key, contentType } = targetOf(target, res, url);
+    const put = await streamBodyToR2(res.body, key, contentType, total.signal);
+    return { url: put.url, key, contentType, bytes: put.bytes, via: "fallback" };
+  } catch (e) {
+    // a request or a stream cut by the whole call's clock: say so (the settle logs it and keeps the row in flight)
+    if (total.signal.aborted) throw outOfTime();
+    throw e;
   } finally {
-    clearTimeout(timer);
+    clearTimeout(totalTimer);
   }
-  // the buffered copy failed: the provider's own bytes, streamed, to the same key
-  console.warn(`video mirror: the buffered copy failed (${errorWords(firstError)}); streaming the provider's file instead`);
-  const res = await fetch(url);
-  if (!res.ok || !res.body) {
-    await res.body?.cancel().catch(() => {});
-    throw new Error(`fetch ${res.status}`);
-  }
-  const { key, contentType } = targetOf(target, res, url);
-  const put = await streamBodyToR2(res.body, key, contentType);
-  return { url: put.url, key, contentType, bytes: put.bytes, via: "fallback" };
 }
 
 function targetOf(target: VideoMirrorTarget, res: Response, url: string): { key: string; contentType: string } {
