@@ -268,7 +268,7 @@ dependency.
     daily updates of known rows never ring (a ring each would reload every open tab every ~2 s all day; the poll keeps
     covering updates); never a library item (`source: "profile"`), never `profile.updated`; at most one ring per call.
   - The daily walk (`reconcile.ts`, step 8): one `walk` ring at its end when it stored ≥ 1 new trend.
-- **The listener** (`useTrending.ts`, the Trending feed only — a profile's library never subscribes): one channel per page on
+- **The listener** (`useTrendingView.ts` since OP6, the Trending tab only — a profile's library never subscribes): one channel per page on
   the browser client; on a ring it runs the existing live merge (`since` = the newest loaded) with the 20 s gap waived,
   after a trailing debounce of **1.5 s** (a burst → one merge), held to **6 s** after a burst's first ring (a steady stream
   still merges); never two merges at once, never beside a reload or a Load more (it waits and asks again). The 3-minute /
@@ -997,4 +997,11 @@ second copy of a rule), so the browser no longer has to read the whole kind (pag
   the Lightbox steps within 4 of the held end, or Select mode starts (it reads them all: Select all and « 1 hidden » stay
   exact). A filter click keeps the last tiles (dimmed, re-filtered at once) until the answer. The live merge re-asks the
   view with `since` (the answer's `changed` = the kind's ids updated after it — the held ones are read again in place);
-  tiles keep their places, a new one goes at the end. `useTrending` = a followed profile's library only (PR 3).
+  tiles keep their places, a new one goes at the end.
+- PR 3 (2026-12-07, a followed profile's library): the same routes and hook. The page's library query (libSearch;
+  `last` instead of `character` when the URL names none — the server then takes the profile's own For character, else
+  the last used, the page's rule, and says which in `character`) → `libraryViewOf` over stored.ts `libraryIndex` (the
+  library's rows as LIGHT_COLS, the same order and multipliers as its pages, kept 30 s for the item reads);
+  `/view/items?ids=…&<the library query>` → `libraryItems` (the profile's name and models, a reel's multiplier; an id the
+  library does not hold is left out). The page no longer reads 1,000 by itself (PROFILE_CAP and the hook's SCAN_PAGES
+  are gone): a library past 1,000 now counts and splits its whole length. No poll, as before (`live: false`).

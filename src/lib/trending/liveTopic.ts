@@ -1,5 +1,5 @@
 // Trending — the live doorbell's names. CLIENT-SAFE: the webhook (live.ts) rings a public Realtime Broadcast topic and the
-// Trending page (useTrending.ts) listens. The payload is a doorbell, never data: the page then reads through its own
+// Trending page (useTrendingView.ts) listens. The payload is a doorbell, never data: the page then reads through its own
 // signed-in routes.
 
 /** the public Broadcast topic (no table, no publication, no migration) */
