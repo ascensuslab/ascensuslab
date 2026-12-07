@@ -539,6 +539,11 @@
   background:linear-gradient(90deg,var(--m-glass-2) 0%,var(--m-glass-3) 50%,var(--m-glass-2) 100%);background-size:200% 100%;animation:hlSweep 1.4s linear infinite}
 .libp-cbwait.eng{display:block;width:100%;height:56px;border-radius:var(--r-ctl)}
 .libp-cbdest{position:relative;overflow:visible!important}
+.libp-cbkv .v.libp-cbres{display:flex;flex-wrap:wrap;gap:6px;overflow:visible}
+.libp-cbres>.lib-btn{display:inline-flex;align-items:baseline;gap:6px;height:28px;padding:0 10px;font-size:12.5px}
+.libp-cbres>.lib-btn .p{font-size:11.5px;color:var(--m-mute)}
+.libp-cbres>.lib-btn.on .p{color:inherit;opacity:.75}
+.libp-cbres>.lib-btn:disabled{opacity:.5;cursor:default}
 .libp-cbdest>.lib-btn{display:inline-flex;align-items:center;gap:6px;max-width:100%}
 .libp-cbdest>.lib-btn .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .libp-cbdest .lib-menu.libp-cbmenu{left:0;right:auto;top:calc(100% + 4px);width:280px;max-height:min(320px,50vh)}

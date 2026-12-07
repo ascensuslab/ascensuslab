@@ -42,3 +42,32 @@ for 2 Valentine raws = OUTFIT EXTRACT on seedream-v5.5/edit, $0.0696 each, nothi
 (the deps moved). Not verified: a real paid run and a real claim/save write.
 
 **Migration?** None (`params` jsonb).
+
+## RD2c — the batch's quality: 2K, not the max (2026-12-07, Adam)
+
+**Ask.** The panel read « 2 × $0.070 = $0.14 » for Seedream 5.5: the batch ran at the engine's top resolution; 2K is plenty
+for an outfit extraction. **Found.** Each child got the Studio's starting values with nothing set by hand, so a shape
+setting started on the LARGEST option of 3:4 (`startShapeOf`): Seedream 5.5 Edit ran at 2448×3264 (4K). Quoted on the
+account's key (dry runs, free): Seedream 5.5 1K (864×1152) $0.0224 · **2K (1776×2368) $0.0344** · 4K (2448×3264) $0.0696 —
+the old $0.0696 → $0.0344 per photo. The others at 3:4: Nano Banana 2 1K $0.028 · 2K $0.042 · 4K $0.056 (its own default
+was 1K, so 2K costs more); Nano Banana Pro 1K = 2K $0.049 · 4K $0.084; Grok Image 2.0 1K $0.0245 · 2K $0.0315 (default was
+1K); GPT Image 2.6 Sunburst has no 3:4 2K → 1K (768×1024) $0.129 instead of 4K $0.354 (its quality ladder stays at the
+Studio's top); Seedream 5.0 Pro has one 3:4 option (2K, $0.072) → no choice. GPT Image 2.6 Flare's dry run answers 400
+(its schema's size default is not one of its options) — before RD2c too.
+
+**Decision.** POST takes an optional `settings` (the engine's own setting names and values; checked against its schema —
+an unknown / hidden / prompt / media key, a value off its options, a wrong type or range → 400). Absent resolution →
+`cleanSettingsOf`: the resolution setting (`cleanResolutionOf`: the first size / resolution setting whose Studio options
+read as picture classes; a shape setting → only the 3:4 options) at 2K, else the highest under 2K, else the lowest — never
+the max. The settings go into each try's draft, so each child's Studio stamp carries them (History / Open in Studio show
+the real ones) and its inputs are built with them; the parent's `cleanBatch` records them. A dry run answers `settings`
+and `resolution { field, value, options[{ value, label, title, unit_usd }] }` — each other choice priced by a one-photo dry
+run of the same order, in parallel. The panel: a « Quality » row under Engine (1K · 2K · 4K with each price; tipped;
+hidden with no choice), 2K unless picked, the last pick kept per engine (`localStorage lib:clean-batch-res:<engine>`; a
+kept pick the engine refuses is forgotten), a pick asks the price again (the stale-answer guard kept); the launch and a
+Retry send the settings the price was for.
+
+**Gates.** tsc 0 · lint 0 errors · clean-batch 40/40 (new I: choices, 2K default, the check, the stamp, the wiring; H 1b:
+real read-only dry runs on 2 Valentine raws — 2K $0.0688 vs the old 4K $0.1392, 0 writes) · raw-done 149/149 (O 10–11) ·
+handoff 29/29 · outfit 60/60 · wan 7/7. Repin: clean-batch G (the press's build moved into `buildOne`). Not verified: a
+logged-in walk of the panel, a real launch.

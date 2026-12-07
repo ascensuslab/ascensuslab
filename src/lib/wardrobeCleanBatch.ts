@@ -13,7 +13,8 @@
 import { RAW_DONE_PATH, isRawTodoPath, linkRootOf, normalizeLinkPath } from "@/lib/wardrobe";
 import { isStudioCopyUrl, type LinkAt } from "@/lib/wardrobeAllOutfits";
 import { normalizeTags } from "@/lib/studio/tags";
-import { kindOfUrl, stampOf, type StudioDraft, type StudioStamp, type StudioTemplate } from "@/lib/studio/play";
+import { kindOfUrl, isShapeField, shapeOf, stampOf, startShapeOf, type StudioDraft, type StudioStamp, type StudioTemplate, type StudioValue } from "@/lib/studio/play";
+import { classicSize, isSizeField, offeredSizeField } from "@/lib/models/sizeClass";
 
 // ── limits ──────────────────────────────────────────────────────────────────────────────────────────────────────
 /** photos in one press (= the batch's WORKFLOW_LIMITS.maxItems) */
@@ -32,7 +33,8 @@ export const CLEAN_SAVE_LEASE_MS = 3 * 60_000;
 export const CLEAN_CATCHUP_AGE_MS = 60_000;
 
 export const CLEAN_WORDS = {
-  badBody: `Send { item_ids: [1–${CLEAN_BATCH_MAX} picture ids], model?, template_id?, destination?: { character_id, clean_path? } | null, dry_run? }.`,
+  badBody: `Send { item_ids: [1–${CLEAN_BATCH_MAX} picture ids], model?, template_id?, destination?: { character_id, clean_path? } | null, settings?: { <setting>: value }, dry_run? }.`,
+  badSettings: (why: string) => `settings: ${why}`,
   badPath: "clean_path must be clean, or a folder under it (\"clean/gym girl\").",
   noTemplate: "No outfit extraction template",
   badModel: "That engine is not a picture model.",
@@ -57,7 +59,16 @@ const time = (iso: string | null | undefined): number => {
  *  model that holds the raw in Raw (Save to Library's rule); a raw no model holds → the copy with no link (All outfits'
  *  Unassigned) */
 export type CleanDestination = { character_id: string; clean_path?: string };
-export type CleanBatchRequest = { item_ids: string[]; model?: string; template_id?: string; destination?: CleanDestination | null; dry_run?: boolean };
+export type CleanBatchRequest = { item_ids: string[]; model?: string; template_id?: string; destination?: CleanDestination | null; settings?: CleanSettings; dry_run?: boolean };
+/** RD2c: the engine's settings for every photo of the batch (its own setting names and option values) — the Studio's
+ *  hand-set settings of each try; absent = the resolution at 2K (cleanResolutionOf / defaultCleanResolution), the rest the
+ *  Studio's own starting values */
+export type CleanSettings = Record<string, StudioValue>;
+/** RD2c: one resolution choice — the engine's option value, its class ("2K") and pixels ("1776×2368 px"), one photo's price
+ *  (null = it could not be priced) */
+export type CleanResOption = { value: StudioValue; label: string; title: string; unit_usd: number | null };
+/** RD2c: the engine's resolution setting as the batch offers it: its name, the value used, the choices low → high */
+export type CleanResolution = { field: string; value: StudioValue; options: CleanResOption[] };
 /** why a picked photo was left out (the rest go on) */
 export type CleanSkipReason = "running" | "not_raw" | "not_found";
 export type CleanSkip = { id: string; reason: CleanSkipReason };
@@ -70,6 +81,10 @@ export type CleanBatchDryRun = {
   skipped: CleanSkip[];
   /** the providers whose key the account has not saved (a launch would answer 428) */
   missing?: string[];
+  /** RD2c: the settings every photo is run with (the request's, the resolution defaulted to 2K) — send them back to launch */
+  settings: CleanSettings;
+  /** RD2c: the resolution choices with each one's price; null = the engine offers none for this batch */
+  resolution: CleanResolution | null;
 };
 export type CleanBatchLaunched = { batch_id: string; count: number; skipped: CleanSkip[] };
 export type CleanItemState = "queued" | "running" | "saving" | "done" | "failed";
@@ -97,7 +112,7 @@ export type SaveTarget = { character: string | null; path: string };
 // ── the request ─────────────────────────────────────────────────────────────────────────────────────────────────
 /** POST's body → the request (ids deduped, lowercased, in order; the model / template / destination checked), or the
  *  refusal (400). Pure. */
-export function readCleanBatchBody(raw: unknown): { ok: { itemIds: string[]; model: string | null; templateId: string | null; destination: CleanDestination | null; dryRun: boolean } } | { error: string; status: 400 } {
+export function readCleanBatchBody(raw: unknown): { ok: { itemIds: string[]; model: string | null; templateId: string | null; destination: CleanDestination | null; settings: CleanSettings | null; dryRun: boolean } } | { error: string; status: 400 } {
   const bad = { error: CLEAN_WORDS.badBody, status: 400 as const };
   if (!isObj(raw)) return bad;
   const ids = raw.item_ids;
@@ -115,7 +130,108 @@ export function readCleanBatchBody(raw: unknown): { ok: { itemIds: string[]; mod
     if (!path || linkRootOf(path) !== "clean") return { error: CLEAN_WORDS.badPath, status: 400 };
     destination = { character_id: lc(d.character_id), clean_path: path };
   }
-  return { ok: { itemIds: [...new Set((ids as string[]).map(lc))], model: model as string | null, templateId: tpl ? lc(tpl as string) : null, destination, dryRun: raw.dry_run === true } };
+  // RD2c: the settings' shape here (an object of plain values, setting-like names); the engine's own check on the server
+  let settings: CleanSettings | null = null;
+  const st = raw.settings;
+  if (st !== undefined && st !== null) {
+    if (!isObj(st)) return bad;
+    const entries = Object.entries(st);
+    if (entries.length > CLEAN_SETTINGS_MAX) return bad;
+    for (const [k, v] of entries) {
+      if (!SETTING_RE.test(k)) return { error: CLEAN_WORDS.badSettings(`"${k.slice(0, 40)}" is not a setting name.`), status: 400 };
+      if (!(typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)))) return { error: CLEAN_WORDS.badSettings(`${k} takes a word, a number or true / false.`), status: 400 };
+    }
+    settings = entries.length ? (Object.fromEntries(entries) as CleanSettings) : null;
+  }
+  return { ok: { itemIds: [...new Set((ids as string[]).map(lc))], model: model as string | null, templateId: tpl ? lc(tpl as string) : null, destination, settings, dryRun: raw.dry_run === true } };
+}
+
+// ── RD2c: the engine's settings (Adam 2026-12-07: "2K is plenty for an outfit extraction") ─────────────────────────────
+// Before RD2c a batch child got the Studio's starting values with no setting set by hand — for a shape setting that is the
+// LARGEST option of the 3:4 shape (play.ts startShapeOf): Seedream 5.5 Edit ran at 2448×3264 (4K). Now the resolution is
+// a setting of the batch, 2K unless the request says otherwise, and it is stamped on each try like a Studio setting.
+
+/** at most this many settings in one request */
+export const CLEAN_SETTINGS_MAX = 30;
+const SETTING_RE = /^[a-z0-9_][a-z0-9_.#-]{0,63}$/i;
+/** the class a batch starts on */
+export const CLEAN_DEFAULT_CLASS = "2K";
+/** a model setting as these rules read it (lib/models/types.ts FieldSpec) */
+export type CleanField = { name: string; kind?: string; hidden?: boolean; default?: unknown; options?: { value: string | number; label: string }[]; min?: number; max?: number; maxLength?: number };
+
+/** The engine's resolution setting as a batch offers it: the first shown size / resolution setting (lib/models/sizeClass
+ *  isSizeField) whose Studio options (SZ1b: one true option per class) read as picture classes — for a shape setting
+ *  (Seedream's "size": pixel sizes in every shape) only the options of the shape the batch starts on (3:4, play.ts
+ *  startShapeOf). Low → high; null when fewer than two remain (nothing to choose: the engine's own start stands). Pure. */
+export function cleanResolutionOf(fields: readonly CleanField[]): { field: string; options: Omit<CleanResOption, "unit_usd">[] } | null {
+  for (const f0 of fields) {
+    if (f0.hidden || !isSizeField(f0.name) || !(f0.options ?? []).length) continue;
+    const f = offeredSizeField(f0, "image");
+    let opts = f.options ?? [];
+    if (isShapeField(f)) {
+      const start = startShapeOf(f, "image");
+      const s = start === undefined ? null : shapeOf(start);
+      if (!s) continue;
+      opts = opts.filter((o) => {
+        const x = shapeOf(o.value);
+        return !!x && Math.abs(Math.log(x.r / s.r)) < 0.02;
+      });
+    }
+    const sized = opts
+      .map((o) => ({ o, c: classicSize(o.value, "image", f.name) }))
+      .filter((x): x is { o: (typeof opts)[number]; c: NonNullable<ReturnType<typeof classicSize>> } => !!x.c && !x.c.suffix)
+      .sort((a, b) => a.c.rank - b.c.rank || a.c.px - b.c.px);
+    const seen = new Set<string>();
+    const out: Omit<CleanResOption, "unit_usd">[] = [];
+    for (const { o, c } of sized) {
+      if (seen.has(c.label)) continue;
+      seen.add(c.label);
+      out.push({ value: o.value, label: c.label, title: c.title });
+    }
+    if (out.length >= 2) return { field: f.name, options: out };
+  }
+  return null;
+}
+
+/** The resolution a batch starts on: the 2K choice; else the highest under 2K; else the lowest. Pure. */
+export function defaultCleanResolution(res: { options: readonly Pick<CleanResOption, "value" | "label">[] }): StudioValue {
+  const rank = (l: string) => ["1K", "2K", "4K", "8K"].indexOf(l);
+  const want = rank(CLEAN_DEFAULT_CLASS);
+  const two = res.options.find((o) => o.label === CLEAN_DEFAULT_CLASS);
+  if (two) return two.value;
+  const under = res.options.filter((o) => rank(o.label) >= 0 && rank(o.label) < want);
+  return (under.length ? under[under.length - 1] : res.options[0]).value;
+}
+
+/** The request's settings checked against the engine's own: each a shown setting of it (not the prompt, a media slot or
+ *  a raw JSON), a select's value one of its options, a switch true / false, a number a number in its range (whole for an
+ *  integer), a text a text within its length. → null (fine) or the refusal's words. Pure. */
+export function checkCleanSettings(fields: readonly CleanField[], settings: CleanSettings): string | null {
+  for (const [k, v] of Object.entries(settings)) {
+    const f = fields.find((x) => x.name === k);
+    if (!f || f.hidden || k === "prompt" || f.kind === "upload" || f.kind === "uploads" || f.kind === "json") return CLEAN_WORDS.badSettings(`"${k}" is not a setting of this engine.`);
+    const opts = f.options ?? [];
+    if (opts.length) {
+      if (!opts.some((o) => String(o.value) === String(v))) return CLEAN_WORDS.badSettings(`${k} is one of ${opts.slice(0, 12).map((o) => String(o.value)).join(", ")}${opts.length > 12 ? ", …" : ""}.`);
+      continue;
+    }
+    if (f.kind === "boolean") {
+      if (typeof v !== "boolean") return CLEAN_WORDS.badSettings(`${k} is true or false.`);
+    } else if (f.kind === "integer" || f.kind === "number" || f.kind === "slider") {
+      if (typeof v !== "number" || (f.kind === "integer" && !Number.isInteger(v))) return CLEAN_WORDS.badSettings(`${k} is a ${f.kind === "integer" ? "whole " : ""}number.`);
+      if ((typeof f.min === "number" && v < f.min) || (typeof f.max === "number" && v > f.max)) return CLEAN_WORDS.badSettings(`${k} is from ${f.min ?? "…"} to ${f.max ?? "…"}.`);
+    } else if (typeof v !== "string" || (typeof f.maxLength === "number" && v.length > f.maxLength)) return CLEAN_WORDS.badSettings(`${k} is a text${typeof f.maxLength === "number" ? ` of at most ${f.maxLength} characters` : ""}.`);
+  }
+  return null;
+}
+
+/** The settings every photo of the batch is run with: the request's, the resolution (when the engine has a choice and
+ *  the request does not set it) at defaultCleanResolution. Pure. */
+export function cleanSettingsOf(fields: readonly CleanField[], given: CleanSettings | null): { settings: CleanSettings; resolution: ReturnType<typeof cleanResolutionOf> } {
+  const res = cleanResolutionOf(fields);
+  const settings: CleanSettings = { ...(given ?? {}) };
+  if (res && settings[res.field] === undefined) settings[res.field] = defaultCleanResolution(res);
+  return { settings, resolution: res };
 }
 
 // ── which photos go ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -164,14 +280,14 @@ export const cleanLabelOf = (it: Pick<CleanCandidate, "description" | "name">): 
 
 /** The Studio page a Generate of the template on this one photo would have (RD1j's hand-off + the template picked:
  *  StudioPlay's onPick — prompt = normalizeTags(its text)): the bar = the photo as a Library pick, her, the engine, one
- *  try, no hand-set settings. Pure. */
-export function cleanDraftOf(tpl: Pick<StudioTemplate, "id" | "name" | "prompt">, model: string, pic: Pick<CleanCandidate, "url" | "name" | "description">, characterId: string | null): StudioDraft {
+ *  try; RD2c: the batch's settings as the engine's hand-set ones (none → no hand-set settings). Pure. */
+export function cleanDraftOf(tpl: Pick<StudioTemplate, "id" | "name" | "prompt">, model: string, pic: Pick<CleanCandidate, "url" | "name" | "description">, characterId: string | null, settings: CleanSettings = {}): StudioDraft {
   return {
     v: 1,
     model,
     prompt: normalizeTags(tpl.prompt),
     pictures: [{ url: pic.url, kind: kindOfUrl(pic.url), label: cleanLabelOf(pic), from: "Library" }],
-    settings: {},
+    settings: Object.keys(settings).length ? { [model]: { ...settings } } : {},
     characterId,
     tries: 1,
     template: { id: tpl.id, name: tpl.name },

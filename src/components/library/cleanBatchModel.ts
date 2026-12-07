@@ -20,6 +20,11 @@ export type CleanSkipReason = "running" | "not_raw" | "not_found";
 export type CleanSkip = { id: string; reason: CleanSkipReason };
 /** where the outfits go: null = each model's own Clean (All outfits' default) */
 export type CleanDestination = { character_id: string; clean_path?: string } | null;
+/** RD2c: the engine's settings for the whole batch (its own setting names and values) */
+export type CleanSettings = Record<string, string | number | boolean>;
+/** RD2c: one resolution choice — the engine's value, its class ("2K"), its pixels, one photo's price (null = unpriced) */
+export type CleanResOption = { value: string | number | boolean; label: string; title: string; unit_usd: number | null };
+export type CleanResolution = { field: string; value: string | number | boolean; options: CleanResOption[] };
 export type CleanQuote = {
   template: { id: string; name: string };
   model: string;
@@ -27,6 +32,10 @@ export type CleanQuote = {
   total_usd: number;
   count: number;
   skipped: CleanSkip[];
+  /** RD2c: the settings the price is for (sent back with the launch) */
+  settings?: CleanSettings;
+  /** RD2c: the resolution choices with each one's price; null / absent = the engine has none (the Quality row hidden) */
+  resolution?: CleanResolution | null;
 };
 export type CleanLaunch = { batch_id: string; count: number; skipped: CleanSkip[] };
 
@@ -97,8 +106,22 @@ export function cleanErrorOf(status: number, serverWords?: string | null): { tit
   return { title: CLEAN_WORDS.errOther, detail: detail ?? `(${status})` };
 }
 
-/** the dry_run's key: the pictures, the engine (null = the template's own) and the template — a changed one asks again */
-export const quoteKeyOf = (ids: readonly string[], model: string | null): string => JSON.stringify([[...ids].sort(), model]);
+/** the dry_run's key: the pictures, the engine (null = the template's own) and RD2c the resolution picked (null = the
+ *  server's 2K) — a changed one asks again */
+export const quoteKeyOf = (ids: readonly string[], model: string | null, res: string | number | boolean | null = null): string => JSON.stringify([[...ids].sort(), model, res]);
+
+/** RD2c: the resolution last picked for an engine (browser storage, per engine) */
+export const cleanResKeyOf = (model: string): string => `lib:clean-batch-res:${model}`;
+
+/** RD2c: what the panel sends for the resolution picked: { <its setting>: value } — null = nothing picked (the server's
+ *  2K), or a pick the engine's choices do not hold (another engine's). Pure. */
+export function cleanResAskOf(res: CleanResolution | null | undefined, picked: string | number | boolean | null): CleanSettings | null {
+  if (!res || picked === null || !res.options.some((o) => String(o.value) === String(picked))) return null;
+  return { [res.field]: picked };
+}
+
+/** RD2c: a choice's words — "2K · $0.034" (no price: the class alone). Pure. */
+export const resChoiceOf = (o: Pick<CleanResOption, "label" | "unit_usd">): { label: string; price: string | null } => ({ label: o.label, price: o.unit_usd !== null && o.unit_usd > 0 ? usd(o.unit_usd) : null });
 
 /** /active → one state per picture: a picture retried sits in two batches — the one still cleaning wins, then a done one,
  *  then a failed one (a retry that worked hides the old failure). Pure. */
@@ -146,6 +169,9 @@ export const CLEAN_WORDS = {
   engine: "Engine",
   saveTo: "Save to",
   price: "Price",
+  quality: "Quality",
+  qualityTip: "The size each outfit is made at. 2K is plenty for an outfit; a bigger size costs more per photo.",
+  qualityOptTip: (label: string, title: string, price: string | null) => `${label} (${title})${price ? ` — ${price} per photo` : ""}.`,
   eachClean: "Each model's Clean",
   eachCleanTip: "Each outfit goes to the Clean folder of the model whose Raw photo it came from.",
   clean: "Clean",
@@ -167,7 +193,7 @@ export const CLEAN_WORDS = {
   cleaningTip: "This photo's outfit is being cleaned on the server.",
   failed: "Failed · Retry",
   retry: "Retry",
-  retryTip: (err: string | null | undefined) => (err ? `${err} — click to try again with the same engine.` : "Cleaning failed — click to try again with the same engine."),
+  retryTip: (err: string | null | undefined) => (err ? `${err} — click to try again with the same engine and quality.` : "Cleaning failed — click to try again with the same engine and quality."),
   retried: "Cleaning again…",
   cleanOne: "Clean outfit",
   cleanOneTip: "Runs your outfit extraction template on this photo on the server and saves the outfit to Clean.",

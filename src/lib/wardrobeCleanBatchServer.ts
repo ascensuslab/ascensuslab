@@ -14,6 +14,10 @@
 //                                       that try (cleanStampOf = play.ts stampOf), its character, autoClean { item_id,
 //                                       destination }. The note = studioNoteOf (History reads normal Studio tries). The
 //                                       parent: source "studio", no studio stamp (it is no try of its own), cleanBatch.
+//                                       RD2c: the request's `settings` checked against the engine's own (400 otherwise),
+//                                       the resolution at 2K unless set (cleanSettingsOf) — the try's hand-set settings,
+//                                       so each child's stamp carries them; a dry run also prices each resolution choice
+//                                       (one one-photo dry run of the same order per other choice, in parallel).
 //   saveCleanRun(admin, runId)          the auto-save of ONE finished child: saveDecisionOf → a CLAIM (a conditional
 //                                       update: still done, not saved, no live lease — only one saver wins; the targets
 //                                       fixed at the first claim) → Save to Library's own code (saveOutputsToLibrary: copy,
@@ -54,7 +58,9 @@ import {
   CLEAN_WORDS,
   busyItemsOf,
   characterOfPick,
+  checkCleanSettings,
   cleanActiveOf,
+  cleanSettingsOf,
   cleanDraftOf,
   cleanLabelOf,
   cleanStampOf,
@@ -69,7 +75,9 @@ import {
   type CleanBatchDryRun,
   type CleanBatchLaunched,
   type CleanCandidate,
+  type CleanResolution,
   type CleanRunRow,
+  type CleanSettings,
   type SaveDecision,
 } from "@/lib/wardrobeCleanBatch";
 
@@ -124,6 +132,10 @@ export async function startCleanBatch(admin: SupabaseClient, user: CleanUser, ra
   const model = await getModel(modelId);
   if (!model || model.kind !== "image") return { status: 400, body: { error: CLEAN_WORDS.badModel } };
   if (req.destination && !(await readAccountCharacter(admin, user.id, req.destination.character_id))) return { status: 404, body: { error: "character not found" } };
+  // RD2c: the engine's settings — the request's (each one of the engine's own), the resolution at 2K unless set
+  const badSettings = req.settings ? checkCleanSettings(model.fields, req.settings) : null;
+  if (badSettings) return { status: 400, body: { error: badSettings } };
+  const { settings: batchSettings, resolution: res } = cleanSettingsOf(model.fields, req.settings);
 
   // the photos: rows + links, the busy ones (an unfinished clean run), the Trash's unlinked only when needed
   const [found, active] = await Promise.all([readCandidates(admin, user.id, req.itemIds), readCleanActive(admin, user.id)]);
@@ -132,47 +144,82 @@ export async function startCleanBatch(admin: SupabaseClient, user: CleanUser, ra
   const { picks, skipped } = planCleanBatch(req.itemIds, found, busyItemsOf(active), unlinked);
   const template = { id: tpl.id, name: tpl.name };
   if (!picks.length) {
-    if (req.dryRun) return { status: 200, body: { template, model: model.id, unit_usd: 0, total_usd: 0, count: 0, skipped } satisfies CleanBatchDryRun };
+    if (req.dryRun) return { status: 200, body: { template, model: model.id, unit_usd: 0, total_usd: 0, count: 0, skipped, settings: batchSettings, resolution: res ? { field: res.field, value: batchSettings[res.field], options: res.options.map((o) => ({ ...o, unit_usd: null })) } : null } satisfies CleanBatchDryRun };
     return { status: 400, body: { error: CLEAN_WORDS.nothing, skipped } };
   }
 
   // each photo's Generate, as the Studio builds it (StudioPlay's press: settings → sentSettings → toModelPrompt → inputs)
+  const firstOf = new Map<string, { w: number; h: number } | null>();
+  const buildOne = async (p: CleanCandidate, set: CleanSettings): Promise<{ ok: true; inputs: Obj; params: Obj; label: string } | { ok: false; error: string }> => {
+    const characterId = characterOfPick(req.destination, p.links);
+    const draft = cleanDraftOf(tpl, model.id, p, characterId, set);
+    const settings = { ...studioStarts(model.fields, "image"), ...(draft.settings[model.id] ?? {}) };
+    if (!firstOf.has(p.id)) firstOf.set(p.id, p.width && p.height ? { w: p.width, h: p.height } : await probePicture(p.url).then((f) => (f?.width && f.height ? { w: f.width, h: f.height } : null), () => null));
+    const sent = sentSettings(model.fields, autoDurationOf([], settings, false).sent, firstOf.get(p.id) ?? null, "image");
+    const b = buildStudioInputs(model.fields, toModelPrompt(draft.prompt, model.id, "image"), sent.settings, [{ url: p.url, kind: "image" }]);
+    if (!b.ok) return { ok: false, error: `Not run: ${b.error}` };
+    return { ok: true, inputs: b.inputs, params: { studio: cleanStampOf(draft, tpl), characterId, autoClean: { item_id: p.id, destination: req.destination } }, label: cleanLabelOf(p) };
+  };
   const items: Obj[] = [];
   const itemParams: Obj[] = [];
   const itemLabels: string[] = [];
   for (const p of picks) {
-    const characterId = characterOfPick(req.destination, p.links);
-    const draft = cleanDraftOf(tpl, model.id, p, characterId);
-    const settings = { ...studioStarts(model.fields, "image"), ...(draft.settings[model.id] ?? {}) };
-    const first = p.width && p.height ? { w: p.width, h: p.height } : await probePicture(p.url).then((f) => (f?.width && f.height ? { w: f.width, h: f.height } : null), () => null);
-    const sent = sentSettings(model.fields, autoDurationOf([], settings, false).sent, first, "image");
-    const b = buildStudioInputs(model.fields, toModelPrompt(draft.prompt, model.id, "image"), sent.settings, [{ url: p.url, kind: "image" }]);
-    if (!b.ok) return { status: 400, body: { error: `Not run: ${b.error}` } };
-    items.push(b.inputs);
-    itemParams.push({ studio: cleanStampOf(draft, tpl), characterId, autoClean: { item_id: p.id, destination: req.destination } });
-    itemLabels.push(cleanLabelOf(p));
+    const one = await buildOne(p, batchSettings);
+    if (!one.ok) return { status: 400, body: { error: one.error } };
+    items.push(one.inputs);
+    itemParams.push(one.params);
+    itemLabels.push(one.label);
   }
-  const body: Obj = {
+  const bodyOf = (its: Obj[], labels: string[]): Obj => ({
     definition: modelDefinition(model, { advanced: true }),
     inputs: {},
-    items,
-    itemLabels,
+    items: its,
+    itemLabels: labels,
     concurrency: CLEAN_BATCH_CONCURRENCY,
     ...(req.destination ? { characterId: req.destination.character_id } : {}),
     note: studioNoteOf(model.name, tpl.name),
     stamp: { model: model.id, provider: "atlas" },
     ...(req.dryRun ? { dryRun: true } : {}),
-  };
-  const extraParams = { source: "studio", cleanBatch: { v: 1, template, model: model.id, destination: req.destination, count: picks.length } };
-  const res = await runDefinitionFor(body, { extraParams, itemParams }, { ...(runDeps ?? {}), requireUser: async () => user });
-  const out = (await res.json().catch(() => ({}))) as Obj;
-  if (!res.ok) return { status: res.status, body: out }; // 400 · 402 · 404 · 428 · 503 as the run route answers them
+  });
+  const deps = { ...(runDeps ?? {}), requireUser: async () => user };
+  const usdOf = (out: Obj): number => (isObj(out.estimate) && typeof out.estimate.usd === "number" ? out.estimate.usd : 0);
+  const extraParams = { source: "studio", cleanBatch: { v: 1, template, model: model.id, destination: req.destination, settings: batchSettings, count: picks.length } };
+  // RD2c: a dry run also prices each other resolution choice — the same order on the first photo alone, that choice set
+  const others = req.dryRun && res ? res.options.filter((o) => String(o.value) !== String(batchSettings[res.field])) : [];
+  const [answer, ...priced] = await Promise.all([
+    runDefinitionFor(bodyOf(items, itemLabels), { extraParams, itemParams }, deps),
+    ...others.map(async (o): Promise<number | null> => {
+      try {
+        const one = await buildOne(picks[0], { ...batchSettings, [res!.field]: o.value });
+        if (!one.ok) return null;
+        const r = await runDefinitionFor(bodyOf([one.inputs], [one.label]), { extraParams, itemParams: [one.params] }, deps);
+        const out = (await r.json().catch(() => ({}))) as Obj;
+        const usd = usdOf(out);
+        return r.ok && usd > 0 ? Math.round(usd * 1e6) / 1e6 : null;
+      } catch {
+        return null;
+      }
+    }),
+  ]);
+  const out = (await answer.json().catch(() => ({}))) as Obj;
+  if (!answer.ok) return { status: answer.status, body: out }; // 400 · 402 · 404 · 428 · 503 as the run route answers them
   if (req.dryRun) {
-    const usd = isObj(out.estimate) && typeof out.estimate.usd === "number" ? out.estimate.usd : 0;
+    const usd = usdOf(out);
+    const unit = Math.round((usd / picks.length) * 1e6) / 1e6;
     const missing = Array.isArray(out.missing) ? out.missing.filter((x): x is string => typeof x === "string") : [];
+    const resolution: CleanResolution | null = res
+      ? {
+          field: res.field,
+          value: batchSettings[res.field],
+          options: res.options.map((o) => {
+            const at = others.indexOf(o);
+            return { ...o, unit_usd: at < 0 ? (usd > 0 ? unit : null) : priced[at] };
+          }),
+        }
+      : null;
     return {
       status: 200,
-      body: { template, model: model.id, unit_usd: Math.round((usd / picks.length) * 1e6) / 1e6, total_usd: usd, count: picks.length, skipped, ...(missing.length ? { missing } : {}) } satisfies CleanBatchDryRun,
+      body: { template, model: model.id, unit_usd: unit, total_usd: usd, count: picks.length, skipped, ...(missing.length ? { missing } : {}), settings: batchSettings, resolution } satisfies CleanBatchDryRun,
     };
   }
   return { status: 200, body: { batch_id: String(out.id), count: picks.length, skipped } satisfies CleanBatchLaunched };

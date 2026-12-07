@@ -15,6 +15,7 @@ import {
   type CleanItem,
   type CleanLaunch,
   type CleanQuote,
+  type CleanSettings,
 } from "./cleanBatchModel";
 
 const CLEAN_URL = "/api/wardrobe/clean-batch";
@@ -24,6 +25,8 @@ export type CleanAsk = {
   model?: string;
   template_id?: string;
   destination?: CleanDestination;
+  /** RD2c: the engine's settings for every photo (the resolution) */
+  settings?: CleanSettings;
   dry_run?: boolean;
 };
 export type CleanAnswer<T> = { ok: true; body: T } | { ok: false; status: number; title: string; detail: string | null };

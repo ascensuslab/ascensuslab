@@ -13,6 +13,9 @@
 //      copied or inserted twice; a character still asked → as before
 //   G  the wiring: per-item params only from the server (never a body), the store merges them, the tick's catch-up, /active
 //      saves after the answer, the worker imports none of it, the routes' reads scoped, the npm script
+//   I  RD2c the engine's settings: the body's settings shape; the resolution choices (Seedream 5.5's 3:4 1K · 2K · 4K, a
+//      K-name resolution, none); the default = 2K, never the max (else the highest under 2K); the engine's own check (an
+//      unknown key, a value off its options → refused); the stamp carries them; the server's wiring
 //   H  real data, READ-ONLY (skipped without .env.local): a dry run of the route's logic on 2 real Raw photos of Valentine
 //      (every database write refused and counted: 0), and the auto-save called on an ALREADY saved extraction ("saved",
 //      nothing written) + Save to Library's pipeline on that very output with its writes recorded ("already", no copy, no row);
@@ -56,14 +59,14 @@ const rawUrl = (n: number) => `${S}/wardrobe/${ME}/outfit/raw-${n}.jpg`;
 // ── A ──
 section("A readCleanBatchBody");
 check("A ok: deduped + lowercased in order, defaults", CB.readCleanBatchBody({ item_ids: [id(1).toUpperCase(), id(2), id(1)] }), {
-  ok: { itemIds: [id(1), id(2)], model: null, templateId: null, destination: null, dryRun: false },
+  ok: { itemIds: [id(1), id(2)], model: null, templateId: null, destination: null, settings: null, dryRun: false },
 });
 check("A ok: a destination (clean by default; a folder under Clean), a model, a template, dry_run", [
   CB.readCleanBatchBody({ item_ids: [id(1)], destination: { character_id: HER }, model: "bytedance/seedream-v5.5/edit", template_id: id(9), dry_run: true }),
   CB.readCleanBatchBody({ item_ids: [id(1)], destination: { character_id: HER, clean_path: "clean/gym girl" } }),
 ], [
-  { ok: { itemIds: [id(1)], model: "bytedance/seedream-v5.5/edit", templateId: id(9), destination: { character_id: HER, clean_path: "clean" }, dryRun: true } },
-  { ok: { itemIds: [id(1)], model: null, templateId: null, destination: { character_id: HER, clean_path: "clean/gym girl" }, dryRun: false } },
+  { ok: { itemIds: [id(1)], model: "bytedance/seedream-v5.5/edit", templateId: id(9), destination: { character_id: HER, clean_path: "clean" }, settings: null, dryRun: true } },
+  { ok: { itemIds: [id(1)], model: null, templateId: null, destination: { character_id: HER, clean_path: "clean/gym girl" }, settings: null, dryRun: false } },
 ]);
 check("A refused: no ids, 101 ids, a non-uuid, a bad model, a bad template, dry_run not a boolean, a path outside Clean", [
   CB.readCleanBatchBody(null),
@@ -251,11 +254,11 @@ section("G the wiring");
   ], [true, true, false, true, true]);
   check("G the press builds the Studio's inputs (studioStarts → sentSettings → toModelPrompt → buildStudioInputs), one batch of 8, the Studio note, the parent no try of its own", [
     /const settings = \{ \.\.\.studioStarts\(model\.fields, "image"\), \.\.\.\(draft\.settings\[model\.id\] \?\? \{\}\) \};/.test(sv),
-    /sentSettings\(model\.fields, autoDurationOf\(\[\], settings, false\)\.sent, first, "image"\)/.test(sv),
+    /sentSettings\(model\.fields, autoDurationOf\(\[\], settings, false\)\.sent, firstOf\.get\(p\.id\) \?\? null, "image"\)/.test(sv),
     /buildStudioInputs\(model\.fields, toModelPrompt\(draft\.prompt, model\.id, "image"\), sent\.settings, \[\{ url: p\.url, kind: "image" \}\]\)/.test(sv),
     /concurrency: CLEAN_BATCH_CONCURRENCY/.test(sv) && /note: studioNoteOf\(model\.name, tpl\.name\)/.test(sv),
-    /studio:/.test(sv.slice(sv.indexOf("const body: Obj = {"), sv.indexOf("const extraParams"))),
-    /itemParams\.push\(\{ studio: cleanStampOf\(draft, tpl\), characterId, autoClean: \{ item_id: p\.id, destination: req\.destination \} \}\)/.test(sv),
+    /studio:/.test(sv.slice(sv.indexOf("const bodyOf = (its: Obj[], labels: string[]): Obj => ({"), sv.indexOf("const deps = "))),
+    /params: \{ studio: cleanStampOf\(draft, tpl\), characterId, autoClean: \{ item_id: p\.id, destination: req\.destination \} \}/.test(sv) && /itemParams\.push\(one\.params\)/.test(sv),
   ], [true, true, true, true, false, true]);
   check("G the save: a conditional claim (done, not saved, no live lease), Save to Library's own code, saved_at only while the lease is ours", [
     /\.eq\("status", "done"\)\s*\.is\("params->autoClean->>saved_at", null\)\s*\.or\(`params->autoClean->>lease_until\.is\.null,params->autoClean->>lease_until\.lt\./.test(sv),
@@ -278,7 +281,78 @@ section("G the wiring");
   ], [false, true]);
 }
 
+// ── I ──
+section("I RD2c the engine's settings (2K, not the max)");
+{
+  const SD55 = ["2880*2880", "3264*2448", "2448*3264", "3840*2160", "2160*3840", "2048*2048", "2368*1776", "1776*2368", "1536*1536", "1792*1344", "1344*1792", "1024*1024", "1152*864", "864*1152"];
+  const seedream: CB.CleanField[] = [
+    { name: "model", kind: "text", hidden: true },
+    { name: "prompt", kind: "textarea" },
+    { name: "reference_images", kind: "uploads" },
+    { name: "size", kind: "select", default: "2048*2048", options: SD55.map((v) => ({ value: v, label: v })) },
+    { name: "output_format", kind: "select", default: "png", options: [{ value: "png", label: "png" }, { value: "jpeg", label: "jpeg" }] },
+    { name: "enable_sync_mode", kind: "boolean", hidden: true },
+  ];
+  const banana: CB.CleanField[] = [
+    { name: "aspect_ratio", kind: "select", options: ["1:1", "3:4", "9:16"].map((v) => ({ value: v, label: v })) },
+    { name: "resolution", kind: "select", default: "1k", options: ["1k", "2k", "4k"].map((v) => ({ value: v, label: v })) },
+    { name: "seed", kind: "integer", min: -1, max: 2147483647 },
+    { name: "enable_web_search", kind: "boolean" },
+  ];
+  const onlyLow: CB.CleanField[] = [{ name: "size", kind: "select", options: ["1024x1024", "768x1024", "2160x2880"].map((v) => ({ value: v, label: v })) }];
+  const none: CB.CleanField[] = [{ name: "quality", kind: "select", options: ["low", "medium", "high"].map((v) => ({ value: v, label: v })) }];
+  const sd = CB.cleanResolutionOf(seedream);
+  check("I 1 Seedream 5.5's choices: the 3:4 shape the batch starts on, one per class (the in-between 1344*1792 hidden), low → high", sd, {
+    field: "size",
+    options: [
+      { value: "864*1152", label: "1K", title: "864×1152 px" },
+      { value: "1776*2368", label: "2K", title: "1776×2368 px" },
+      { value: "2448*3264", label: "4K", title: "2448×3264 px" },
+    ],
+  });
+  check("I 2 a K-name resolution (Nano Banana) → its classes; a quality ladder with no size → none; one class only → none", [
+    CB.cleanResolutionOf(banana)?.options.map((o) => `${o.label}=${o.value}`), CB.cleanResolutionOf(none), CB.cleanResolutionOf([{ name: "size", kind: "select", options: [{ value: "1776*2368", label: "x" }, { value: "1024*1024", label: "y" }] }]),
+  ], [["1K=1k", "2K=2k", "4K=4k"], null, null]);
+  check("I 3 the default is 2K — never the max (before RD2c Seedream 5.5 started on its largest 3:4, 2448*3264 = 4K); no 2K → the highest under it; nothing under → the lowest", [
+    CB.defaultCleanResolution(sd!), CB.defaultCleanResolution(CB.cleanResolutionOf(banana)!), CB.defaultCleanResolution(CB.cleanResolutionOf(onlyLow)!),
+    CB.defaultCleanResolution({ options: [{ value: "a", label: "4K" }, { value: "b", label: "8K" }] }),
+  ], ["1776*2368", "2k", "768x1024", "a"]);
+  check("I 4 the batch's settings: absent → the resolution at 2K; the request's resolution kept; the other settings kept; no choice → only the request's", [
+    CB.cleanSettingsOf(seedream, null).settings, CB.cleanSettingsOf(seedream, { size: "864*1152" }).settings, CB.cleanSettingsOf(banana, { enable_web_search: false }).settings, CB.cleanSettingsOf(none, null).settings,
+  ], [{ size: "1776*2368" }, { size: "864*1152" }, { enable_web_search: false, resolution: "2k" }, {}]);
+  check("I 5 the engine's check: its own settings and values pass; an unknown key, a hidden one, the prompt, a media slot, a value off its options, a wrong type, out of range → refused", [
+    CB.checkCleanSettings(seedream, { size: "2448*3264", output_format: "jpeg" }), CB.checkCleanSettings(banana, { resolution: "4k", seed: 7, enable_web_search: true }),
+    ...[
+      [seedream, { quality: "max" }], [seedream, { enable_sync_mode: true }], [seedream, { prompt: "x" }], [seedream, { reference_images: "x" }], [seedream, { size: "4096*4096" }],
+      [banana, { enable_web_search: "yes" }], [banana, { seed: 1.5 }], [banana, { seed: -5 }],
+    ].map(([f, st]) => (CB.checkCleanSettings(f as CB.CleanField[], st as CB.CleanSettings) ?? "").startsWith("settings: ")),
+  ], [null, null, true, true, true, true, true, true, true, true]);
+  check("I 6 the body's settings: a plain object of plain values; null / {} → none; an array, a nested value, a bad name, too many → 400", [
+    (CB.readCleanBatchBody({ item_ids: [id(1)], settings: { size: "1776*2368", n: 1, w: false } }) as { ok: { settings: unknown } }).ok.settings,
+    (CB.readCleanBatchBody({ item_ids: [id(1)], settings: null }) as { ok: { settings: unknown } }).ok.settings,
+    (CB.readCleanBatchBody({ item_ids: [id(1)], settings: {} }) as { ok: { settings: unknown } }).ok.settings,
+    ...[["x"], { size: { w: 1 } }, { "bad key!": 1 }, { n: Infinity }, Object.fromEntries(Array.from({ length: 31 }, (_, i) => [`k${i}`, 1]))].map((st) => {
+      const r = CB.readCleanBatchBody({ item_ids: [id(1)], settings: st });
+      return "error" in r ? r.status : "ok";
+    }),
+  ], [{ size: "1776*2368", n: 1, w: false }, null, null, 400, 400, 400, 400, 400]);
+  const tpl: StudioTemplate = { id: id(40), name: "Outfit extraction", prompt: "Extract the outfit", characters: [], engines: [], kind: "image", updatedAt: "2026-12-06T00:00:00Z" };
+  const pic = { url: rawUrl(1), name: null, description: "cami" };
+  const m = "bytedance/seedream-v5.5/edit";
+  const stamp = CB.cleanStampOf(CB.cleanDraftOf(tpl, m, pic, HER, { size: "1776*2368" }), tpl);
+  check("I 7 the stamp carries the settings (History / Open in Studio show the real ones); none → the Studio's empty settings as before", [stamp.settings, stamp.model, CB.cleanStampOf(CB.cleanDraftOf(tpl, m, pic, HER), tpl).settings], [{ size: "1776*2368" }, m, {}]);
+  const sv = strip(src("src/lib/wardrobeCleanBatchServer.ts"));
+  check("I 8 the server: the engine's check before anything (400), cleanSettingsOf's settings into each try's draft (its stamp and its inputs), the parent records them, the dry run prices each other choice on the first photo, the answer carries settings + resolution", [
+    /const badSettings = req\.settings \? checkCleanSettings\(model\.fields, req\.settings\) : null;\s*if \(badSettings\) return \{ status: 400/.test(sv),
+    /cleanSettingsOf\(model\.fields, req\.settings\)/.test(sv) && /cleanDraftOf\(tpl, model\.id, p, characterId, set\)/.test(sv) && /buildOne\(p, batchSettings\)/.test(sv),
+    /cleanBatch: \{ v: 1, template, model: model\.id, destination: req\.destination, settings: batchSettings/.test(sv),
+    /buildOne\(picks\[0\], \{ \.\.\.batchSettings, \[res!\.field\]: o\.value \}\)/.test(sv) && /const others = req\.dryRun && res \?/.test(sv),
+    /settings: batchSettings, resolution \}/.test(sv),
+  ], [true, true, true, true, true]);
+}
+
 // ── H ──
+
 section("H real data, read-only");
 const envFile = join(ROOT, ".env.local");
 if (!existsSync(envFile)) {
@@ -320,6 +394,19 @@ if (!existsSync(envFile)) {
   check("H 1 dry run on 2 real Raw photos: 200, count 2, the unknown id skipped not_found, an extraction template, a picture engine, a price, NOTHING written", [
     two.length, dry.status, db.count, db.skipped, /extract|outfit|clean/i.test(db.template?.name ?? ""), /\//.test(db.model ?? ""), typeof db.total_usd === "number" && db.total_usd >= 0 && Math.abs(db.unit_usd * 2 - db.total_usd) < 1e-5, writes,
   ], [2, 200, 2, [{ id: id(1), reason: "not_found" }], true, true, true, []]);
+
+  // 1b · RD2c: the same dry run on Seedream 5.5 — 2K by default, each choice priced, 2K cheaper than the old 4K start;
+  // a 4K ask priced at the old figure; a setting the engine does not have → 400; still nothing written
+  const SD = "bytedance/seedream-v5.5/edit";
+  const d2 = (await SV.startCleanBatch(guarded, { id: ACCOUNT }, { item_ids: two, model: SD, dry_run: true }, { admin: () => guarded })).body as CB.CleanBatchDryRun;
+  const d4 = (await SV.startCleanBatch(guarded, { id: ACCOUNT }, { item_ids: two, model: SD, settings: { size: "2448*3264" }, dry_run: true }, { admin: () => guarded })).body as CB.CleanBatchDryRun;
+  const bad = await SV.startCleanBatch(guarded, { id: ACCOUNT }, { item_ids: two, model: SD, settings: { quality: "max" }, dry_run: true }, { admin: () => guarded });
+  const price = (d: CB.CleanBatchDryRun, l: string) => d.resolution?.options.find((o) => o.label === l)?.unit_usd ?? null;
+  console.log(`      Seedream 5.5 per photo: ${JSON.stringify(d2.resolution?.options.map((o) => `${o.label} ${o.value} $${o.unit_usd}`))} · 2 photos at 2K $${d2.total_usd} (4K, the old start: $${d4.total_usd})`);
+  check("H 1b Seedream 5.5: 2K (1776*2368) by default, 1K · 2K · 4K each priced, 2K < 4K (the old start), a 4K ask = the 4K price, an unknown setting → 400, nothing written", [
+    d2.settings, d2.resolution?.field, d2.resolution?.value, d2.resolution?.options.map((o) => o.label), d2.resolution?.options.every((o) => typeof o.unit_usd === "number" && o.unit_usd > 0),
+    d2.unit_usd === price(d2, "2K"), (price(d2, "2K") ?? 1) < (price(d2, "4K") ?? 0), Math.abs(d4.unit_usd - (price(d2, "4K") ?? -1)) < 1e-6, d4.settings, bad.status, writes,
+  ], [{ size: "1776*2368" }, "size", "1776*2368", ["1K", "2K", "4K"], true, true, true, true, { size: "2448*3264" }, 400, []]);
 
   // 2 · the auto-save on an ALREADY saved extraction
   const { data: copies } = await real.from("wardrobe_items").select("id, url, made_from").eq("user_id", ACCOUNT).like("url", "%/outfit/studio-%").eq("made_from_checked", true).limit(20);

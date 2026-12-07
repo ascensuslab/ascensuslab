@@ -13,6 +13,10 @@
 //                         outfits: "Each model's Clean" or one model + folder) · the price "N × $u = $total" (the dry run)
 //                         · the photos left out and why · Cancel / "Clean N outfits · $total". A changed engine asks the
 //                         price again; an answer for an older question is dropped. Esc closes it (a menu inside first).
+//                         RD2c: under the engine, « Quality » — the engine's resolution choices (1K · 2K · 4K) with each
+//                         one's price, 2K unless picked (the server's default), the last pick kept per engine (browser
+//                         storage); a pick asks the price again; hidden when the engine has no choice. The launch and a
+//                         Retry send the settings the price was for.
 // The rules: cleanBatchModel.ts; the server: src/app/api/wardrobe/clean-batch (another slice). Never a native dialog.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -32,11 +36,14 @@ import {
   CLEAN_SKIP_WORDS,
   CLEAN_WORDS,
   cleanProgressOf,
+  cleanResAskOf,
+  cleanResKeyOf,
   cleanStatesOf,
   isCleaning,
   newlySettled,
   priceLineOf,
   quoteKeyOf,
+  resChoiceOf,
   usd,
   type CleanActive,
   type CleanBatchRow,
@@ -44,6 +51,7 @@ import {
   type CleanItem,
   type CleanLaunch,
   type CleanQuote,
+  type CleanSettings,
   type CleanState,
 } from "./cleanBatchModel";
 
@@ -53,8 +61,8 @@ const EnginePicker = dynamic(() => import("@/components/studio/play/EnginePicker
 /** after a launch, the poll keeps going this long even before the server lists the new pictures */
 const LAUNCH_GRACE_MS = 12_000;
 
-/** each launch's engine and destination, by batch — a Retry uses the same (kept for the tab's life) */
-type LaunchParams = { model: string | null; destination: CleanDestination };
+/** each launch's engine, destination and RD2c settings, by batch — a Retry uses the same (kept for the tab's life) */
+type LaunchParams = { model: string | null; destination: CleanDestination; settings?: CleanSettings | null };
 const PARAMS_KEY = "lib:clean-batch-params";
 const launchParams = new Map<string, LaunchParams>();
 function paramsOf(batch: string): LaunchParams | null {
@@ -65,6 +73,23 @@ function paramsOf(batch: string): LaunchParams | null {
   }
   return launchParams.get(batch) ?? null;
 }
+/** RD2c: the resolution picked last for an engine (its setting and value), kept in the browser */
+type ResPick = { field: string; value: string | number | boolean };
+function readResPick(model: string): ResPick | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(cleanResKeyOf(model)) ?? "null") as Partial<ResPick> | null;
+    return v && typeof v.field === "string" && (typeof v.value === "string" || typeof v.value === "number" || typeof v.value === "boolean") ? { field: v.field, value: v.value } : null;
+  } catch {
+    return null;
+  }
+}
+function keepResPick(model: string, r: ResPick | null) {
+  try {
+    if (r) localStorage.setItem(cleanResKeyOf(model), JSON.stringify(r));
+    else localStorage.removeItem(cleanResKeyOf(model));
+  } catch {}
+}
+
 function keepParams(batch: string, p: LaunchParams) {
   launchParams.set(batch, p);
   try {
@@ -160,7 +185,7 @@ export function useCleanBatches(lib: LibraryData) {
       const p = (st && paramsOf(st.batch_id)) ?? { model: null, destination: null };
       const key = `clean-retry-${id}`;
       toast({ key, kind: "ok", sticky: true, title: CLEAN_WORDS.retried });
-      const r = await postClean<CleanLaunch>({ item_ids: [id], model: p.model ?? undefined, destination: p.destination });
+      const r = await postClean<CleanLaunch>({ item_ids: [id], model: p.model ?? undefined, destination: p.destination, ...(p.settings ? { settings: p.settings } : {}) });
       if (!r.ok) {
         toast({ key, kind: "err", title: r.title, detail: r.detail ?? undefined });
         return;
@@ -216,15 +241,22 @@ function CleanPanel({ ids, her, items, rows, roster, onClose, onLaunched }: {
 }) {
   // the engine: null = the template's own (the dry run names it, then it is shown and kept)
   const [model, setModel] = useState<string | null>(null);
+  // RD2c: the resolution picked (null = the server's 2K)
+  const [res, setRes] = useState<ResPick | null>(null);
   const [dest, setDest] = useState<CleanDestination>(her ? { character_id: her.id } : null);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [menu, setMenu] = useState(false);
   const [going, setGoing] = useState(false);
   const [goErr, setGoErr] = useState<{ title: string; detail: string | null } | null>(null);
   const seq = useRef(0);
-  const key = quoteKeyOf(ids, model);
+  const resWord = res ? `${res.field}=${String(res.value)}` : null;
+  const key = quoteKeyOf(ids, model, resWord);
   const asking = answer?.key !== key;
   const q = asking ? null : answer?.q ?? null;
+  // the Quality row: this answer's choices — while a new price is asked, the last answer's for the same engine
+  const lastQ = answer?.q ?? null;
+  const shownRes = (q ?? (lastQ && lastQ.model === model ? lastQ : null))?.resolution ?? null;
+  const resOn = shownRes ? (res && res.field === shownRes.field ? res.value : shownRes.value) : null;
   const err = goErr ?? (asking ? null : answer?.err ?? null);
 
   // the Studio picker's styles (the Library page does not load them)
@@ -236,15 +268,28 @@ function CleanPanel({ ids, her, items, rows, roster, onClose, onLaunched }: {
   // the price: a dry run for these photos and this engine — an answer to an older question is dropped
   useEffect(() => {
     const my = ++seq.current;
-    void postClean<CleanQuote>({ item_ids: [...ids], model: model ?? undefined, destination: dest, dry_run: true }).then((r) => {
+    const settings = res ? { [res.field]: res.value } : undefined;
+    void postClean<CleanQuote>({ item_ids: [...ids], model: model ?? undefined, destination: dest, ...(settings ? { settings } : {}), dry_run: true }).then((r) => {
       if (my !== seq.current) return;
       if (!r.ok) {
-        setAnswer({ key: quoteKeyOf(ids, model), q: null, err: { title: r.title, detail: r.detail } });
+        // a kept pick this engine no longer takes: forgotten, the price asked again at its 2K
+        if (r.status === 400 && res && model) {
+          keepResPick(model, null);
+          setRes(null);
+          return;
+        }
+        setAnswer({ key: quoteKeyOf(ids, model, resWord), q: null, err: { title: r.title, detail: r.detail } });
         return;
       }
       const m = model ?? r.body.model ?? null;
-      if (model === null && m) setModel(m);
-      setAnswer({ key: quoteKeyOf(ids, m), q: r.body, err: null });
+      if (model === null && m) {
+        setModel(m);
+        // the template's engine: its kept pick, when it is one of its choices and not the one just priced
+        const kept = readResPick(m);
+        const ask = kept ? cleanResAskOf(r.body.resolution, kept.value) : null;
+        if (kept && ask && kept.field in ask && String(kept.value) !== String(r.body.resolution?.value)) setRes(kept);
+      }
+      setAnswer({ key: quoteKeyOf(ids, m, resWord), q: r.body, err: null });
     });
     // the key holds the ids and the engine
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -271,13 +316,14 @@ function CleanPanel({ ids, her, items, rows, roster, onClose, onLaunched }: {
     if (!q || !q.count || going || asking) return;
     setGoing(true);
     setGoErr(null);
-    const r = await postClean<CleanLaunch>({ item_ids: [...ids], model: model ?? q.model, template_id: q.template.id, destination: dest });
+    const settings = q.settings && Object.keys(q.settings).length ? q.settings : null;
+    const r = await postClean<CleanLaunch>({ item_ids: [...ids], model: model ?? q.model, template_id: q.template.id, destination: dest, ...(settings ? { settings } : {}) });
     setGoing(false);
     if (!r.ok) {
       setGoErr({ title: r.title, detail: r.detail });
       return;
     }
-    onLaunched(r.body, ids, { model: model ?? q.model, destination: dest });
+    onLaunched(r.body, ids, { model: model ?? q.model, destination: dest, settings });
   }
 
   // Save to's choices: her Clean and its folders (from her Raw); or each model's Clean, then each model + her folders
@@ -311,8 +357,42 @@ function CleanPanel({ ids, her, items, rows, roster, onClose, onLaunched }: {
                   if (id === model) return;
                   setGoErr(null);
                   setModel(id);
+                  setRes(readResPick(id));
                 }} /> : <span className="libp-cbwait eng" aria-hidden="true" />}
           </span>
+          {shownRes && (
+            <>
+              <span className="k" {...tipAttrs({ name: CLEAN_WORDS.quality, say: CLEAN_WORDS.qualityTip })}>{CLEAN_WORDS.quality}</span>
+              <span className="v libp-cbres" role="radiogroup" aria-label={CLEAN_WORDS.quality} data-clean-res={String(resOn)} {...tipAttrs({ name: CLEAN_WORDS.quality, say: CLEAN_WORDS.qualityTip })}>
+                {shownRes.options.map((o) => {
+                  const w = resChoiceOf(o);
+                  const on = String(o.value) === String(resOn);
+                  return (
+                    <button
+                      key={String(o.value)}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      className={cls("lib-btn", on && "on")}
+                      disabled={going}
+                      data-clean-res-opt={o.label}
+                      {...tipAttrs({ name: `${CLEAN_WORDS.quality} ${o.label}`, say: CLEAN_WORDS.qualityOptTip(o.label, o.title, w.price) })}
+                      onClick={() => {
+                        if (on || !model) return;
+                        const pick = { field: shownRes.field, value: o.value };
+                        setGoErr(null);
+                        setRes(pick);
+                        keepResPick(model, pick);
+                      }}
+                    >
+                      <span className="l">{w.label}</span>
+                      {w.price && <span className="p tnum">{w.price}</span>}
+                    </button>
+                  );
+                })}
+              </span>
+            </>
+          )}
           <span className="k">{CLEAN_WORDS.saveTo}</span>
           <span className="v libp-cbdest">
             <button

@@ -7,8 +7,11 @@ import { startCleanBatch } from "@/lib/wardrobeCleanBatchServer";
 // picked Raw photo on the server — exactly a Studio Generate per photo — and each result saved to the Library by the server
 // itself once ready (src/lib/wardrobeCleanBatchServer.ts; the rules + the contract: src/lib/wardrobeCleanBatch.ts;
 // docs/LIBRARY.md "Clean outfits").
-//   POST { item_ids: string[] (1–100), model?, template_id?, destination?: { character_id, clean_path? } | null, dry_run? }
-//        → dry_run: { template: { id, name }, model, unit_usd, total_usd, count, skipped, missing? } — nothing written
+//   POST { item_ids: string[] (1–100), model?, template_id?, destination?: { character_id, clean_path? } | null,
+//          settings?: { <the engine's setting>: value } (RD2c: each one of the engine's own, else 400), dry_run? }
+//        → dry_run: { template: { id, name }, model, unit_usd, total_usd, count, skipped, missing?, settings (the
+//          resolution at 2K unless set), resolution: { field, value, options: [{ value, label, title, unit_usd }] } | null }
+//          — nothing written
 //        → { batch_id, count, skipped: [{ id, reason: "running" | "not_raw" | "not_found" }] } — ONE batch run started
 //        · 400 a bad body / no photo left / not a picture engine · 404 no extraction template, a destination that is not
 //          the account's · 402 a member's daily cap · 428 a provider key missing · 503 the worker not configured (as the
