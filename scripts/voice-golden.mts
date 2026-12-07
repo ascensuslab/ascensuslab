@@ -225,6 +225,58 @@ try {
   await rm(tmp, { recursive: true, force: true });
 }
 
+// ── VE-3 / VE-9 (OP5a 2026-12-07): the daily cap before any paid call; a made line is never lost ──
+{
+  const H = await import("@/lib/voice/history");
+  const S = await import("@/lib/voice/sayServer");
+  // no network in this block: a call that reaches fetch is a failure (the engine is stubbed, the listing too)
+  const realFetch = globalThis.fetch;
+  let fetched = 0;
+  globalThis.fetch = (async () => { fetched++; throw new Error("golden: no network"); }) as typeof fetch;
+  const NOW = Date.parse("2026-12-07T20:00:00Z");
+  const ago = (h: number) => new Date(NOW - h * 3600_000).toISOString();
+  const L = (id: string, by: string, at: string): VoiceLine => ({ id, characterId: "c1", voiceId: "v1", text: "hi", spoken: "hi", preset: "dry", place: null, placeAuto: false, engine: "eleven_v3", chars: 2, seconds: 1, created_at: at, by });
+  eq("cap: the default and the env (a whole number ≥ 1, else the default)", [H.voiceDailyLines({}), H.voiceDailyLines({ VOICE_DAILY_LINES: "7" }), H.voiceDailyLines({ VOICE_DAILY_LINES: "0" }), H.voiceDailyLines({ VOICE_DAILY_LINES: "x" }), H.voiceDailyLines({ VOICE_DAILY_LINES: "2.5" })], [50, 7, 50, 50, 50]);
+  const two = [L("aaaaaa1", "p1", ago(1)), L("aaaaaa2", "p1", ago(23)), L("aaaaaa3", "p1", ago(25)), L("aaaaaa4", "p2", ago(2))];
+  eq("cap: counts this person's lines of the last 24 h only", [H.voiceCapRefusal(two, "p1", NOW, 3), H.voiceCapRefusal(two, "p2", NOW, 1) !== null, H.voiceCapRefusal(two, "p1", NOW, 2) !== null, H.voiceCapRefusal(null, "p1", NOW, 1)], [null, true, true, null]);
+  const full = Array.from({ length: H.VOICE_HISTORY_MAX }, (_, i) => L(`full${String(i).padStart(4, "0")}`, i % 2 ? "p1" : "p2", ago(1 + i / 100)));
+  const fullOld = [...full.slice(0, -1), L("fullold1", "p2", ago(30))];
+  eq("cap: a full history all under 24 h old → refused for everyone (the count can't be exact past it); one older line → counted per person",
+    [/200 voice lines/.test(H.voiceCapRefusal(full, "p3", NOW, 1000) ?? ""), H.voiceCapRefusal(fullOld, "p3", NOW, 1000)], [true, null]);
+
+  const tmpCap = await mkdtemp(join(tmpdir(), "voice-cap-"));
+  try {
+    const ACTOR = "p1";
+    const admin = { from: () => { const q: Record<string, unknown> = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: { name: "Aria", agency_names: ["aria"] }, error: null }) }; return q; } };
+    const listing = async () => ({ voices: [{ model: "aria", market: "", voice_id: "v1", voice_name: "Aria", tags: [], note: null, sample: null } as unknown as AgencyVoice], as_of: "", cached: false, source: "mock" as const });
+    let said = 0;
+    const sayStub = (async (_e: unknown, input: { prefix: string }) => {
+      said++;
+      const id = `line${String(said).padStart(4, "0")}`;
+      return { audioKey: `${input.prefix}/${id}.mp3`, audio: new Uint8Array([1, 2, 3]), said: "hi there", written: "hi there", spoken: null, spokenBy: null, voiceId: "v1", voiceName: "Aria", engine: { choice: "auto", used: "eleven_v3", auto: null }, settings: {}, effects: null, preset: "dry", place: null, placeAuto: false, sceneBy: null, effectsFailed: false, dryKey: null, notice: null, chars: 8 };
+    }) as unknown as NonNullable<Parameters<typeof S.sayForCharacter>[0]["say"]>;
+    const body = { characterId: "11111111-2222-4333-8444-555555555555", voiceId: null, text: "hi there", preset: "dry" as const, place: null, engine: "auto" as const, spoken: false };
+    const env = { ELEVENLABS_API_KEY: "golden-not-a-key", VOICE_DAILY_LINES: "2" };
+    const store = new LocalVoiceStore(join(tmpCap, "store"));
+    const run = (st: typeof store) => S.sayForCharacter({ admin: admin as never, store: st, ownerId: OWNER, actorId: ACTOR, body, env, say: sayStub, agencyVoices: listing as never, now: () => NOW });
+    const a = await run(store).then((x) => x, (e: unknown) => e);
+    const b = await run(store).then((x) => x, (e: unknown) => e);
+    eq("say under the cap (2): two lines made, the engine called twice, both in the history", [said, (a as { id?: string }).id, (b as { id?: string }).id, ((await store.getJson<VoiceLine[]>(voiceIndexKey(OWNER))) ?? []).length], [2, "line0001", "line0002", 2]);
+    const c = await run(store).then(() => null, (e: unknown) => e as { status?: number; code?: string; message?: string });
+    eq("say at the cap: 429 voice_daily_cap with words, the engine NOT called", [c?.status, c?.code, /daily limit is 2/.test(c?.message ?? ""), said], [429, "voice_daily_cap", true, 2]);
+    // the history write fails every time: the line is still answered, with the warning
+    const storeB = new LocalVoiceStore(join(tmpCap, "storeB"));
+    const brokenB = Object.assign(Object.create(Object.getPrototypeOf(storeB)), storeB, { updateJson: async () => { throw new Error("golden: the store is down"); } }) as typeof storeB;
+    const t0 = Date.now();
+    const d = await run(brokenB).then((x) => x, (e: unknown) => e);
+    eq("say whose history write throws (3 tries): the line is answered anyway, with the warning, the engine called once", [(d as { id?: string }).id, (d as { warning?: string }).warning === S.VOICE_INDEX_LOST, said, Date.now() - t0 < 3000], ["line0003", true, 3, true]);
+    eq("no network reached", fetched, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+    await rm(tmpCap, { recursive: true, force: true });
+  }
+}
+
 // ── the routes and the config (their source) ──
 const src = (p: string) => readFileSync(p, "utf8");
 for (const r of ["say", "history", "places", "file/[id]"]) {

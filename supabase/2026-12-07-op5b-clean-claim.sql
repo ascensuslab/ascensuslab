@@ -1,4 +1,9 @@
 -- OP5b · Clean outfits cannot start the same photo twice (the 12-07 audit WS-4; docs/changes/2026-12-07-op5b-clean-claim.md).
+-- APPLIED 2026-12-07 16:39:12Z by the overnight OP5b thread on Bartolic's overnight word of 12-07 15:32Z (production
+-- ufjvirqpzggpmxshkssd; daily backup COMPLETED 2026-12-07 01:22:45Z confirmed first; 0 live Clean runs and 0 duplicate pairs
+-- re-read just before; the code was live first, squash 0ca8093). CREATE UNIQUE INDEX CONCURRENTLY sent as one single
+-- statement (1.0 s; lock_timeout could not ride the same session through the Management API); pg_index.indisvalid = true,
+-- indisready = true, 8 kB.
 -- ⚠️ FOR DANIEL TO REVIEW AND RUN in the Supabase SQL editor — or applied through the Management API on Daniel's word.
 -- (Overnight 12-07: Bartolic's "u can merge and apply anything in supabase … dont ask" covers the apply.)
 -- PITR is OFF on the project: confirm a daily backup younger than 24 h first. A second run changes nothing.
