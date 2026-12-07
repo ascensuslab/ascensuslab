@@ -19,6 +19,7 @@ import { REEL_MAX_SECONDS, REEL_NEON } from "@/lib/reels/definition";
 import { SWAP_VIDEO_REFUSAL } from "@/lib/studio/source";
 import { DEFAULT_CUTOUT, SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, VIDEO_MATCH_DEFAULT, isCutoutKey, type CutoutKey } from "./videoDefinition";
 import { MATCH_WORDS, SAM_PROMPT_MAX, readMatch, samPromptOf, type SwapMatch } from "./templates";
+import { studioHref } from "@/lib/studio/studioHref";
 
 /** the engine's id in the Video Studio's draft and stamps (its "-video" ending files it in the Video Studio: studioKindOf) */
 export const CHARACTER_SWAP_VIDEO = "custom:character-swap-video";
@@ -97,7 +98,7 @@ export function swapHandoffHref(reelIds: readonly string[], forId: string | null
   const q = new URLSearchParams({ engine: "character-swap" });
   if (reelIds.length) q.set("reels", reelIds.join(","));
   if (forId) q.set("for", forId);
-  return `/studio/videos?${q}`;
+  return studioHref("video", q);
 }
 /** the reels handed over (?reels=): their Trending ids (at most 100 read; the place takes SWAP_BULK_MAX and says the rest stayed out). Pure. */
 export const handedReels = (v: string | null): string[] =>

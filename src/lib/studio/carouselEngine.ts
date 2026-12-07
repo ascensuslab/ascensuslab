@@ -34,6 +34,7 @@ import { ownKeysOf, ownNameOf, type CarouselTemplatesInput } from "@/lib/carouse
 import { SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME } from "@/lib/studio/characterSwap";
 import type { StudioPic, StudioValue } from "@/lib/studio/play";
+import { studioHref } from "@/lib/studio/studioHref";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -568,14 +569,14 @@ export function swapCarouselHref(trendingId: string | null, forId?: string | nul
   const id = handedCarousel(trendingId);
   if (id) q.set("carousel", id);
   if (forId?.trim()) q.set("for", forId.trim());
-  return `/studio/images?${q}`;
+  return studioHref("image", q);
 }
 /** the Carousel engine, maybe with her picture (our own file) and her: /studio/images?engine=carousel[&photo=][&for=] */
 export function carouselEngineHref(photo?: string | null, forId?: string | null): string {
   const q = new URLSearchParams({ engine: "carousel" });
   if (photo) q.set("photo", photo);
   if (forId?.trim()) q.set("for", forId.trim());
-  return `/studio/images?${q}`;
+  return studioHref("image", q);
 }
 /** /studio/carousel (old links) → a Trending post (`photo=trending:<id>[#n]`) is Character swap's hand-off (swap first);
  *  an upload of our own file (`photo=upload:<url>`) lands in the Carousel's place; anything else → the Carousel engine.

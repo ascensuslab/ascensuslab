@@ -1,3 +1,5 @@
+> **2026-12-07 (OP8 D5):** rounds 10 to 12 below describe the old three-pane Studio, which was deleted on 12-07 (`docs/changes/2026-12-07-op8-d5-studio-cleanup.md`). Today's Studio is `components/studio/play/` (`docs/CODE_MAP.md`, Studio row).
+
 # The Studio (round 10 — slice ST1, 2026-10-17; Carousel mode — slice ST2; Image mode — slice ST3, the same day)
 
 Daniel: "What we really want is a simple solution where you just have the Studio and you can do it manually." One thing at

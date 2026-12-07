@@ -97,10 +97,10 @@ const stamp = {
 check("an old Edit try: its note, the original it started from; the Studio still reads its stamp", [isEditNote("Edit · Seedream 5.5"), isEditNote("Studio · x"), originalOfStamp(stamp), originalOfStamp({ page: "studio" }), readStudioStamp(stamp)?.prompt], [true, false, `${S}/a.jpg`, null, "Give her a hat."]);
 const runId = "22222222-2222-2222-2222-222222222222";
 const edited = madeInTargetOf({ id: "33333333-3333-3333-3333-333333333333", params: { note: "Edit · Seedream 5.5", workflow: { runId } } });
-check("an old Edit try's result opens in the Image Studio", [edited?.href, edited?.label], [`/studio/images?open=${runId}`, "Open in Studio"]);
+check("an old Edit try's result opens in the Image Studio", [edited?.href, edited?.label], [`/studio?open=${runId}&kind=image`, "Open in Studio"]);
 check("a Studio try still opens in the Studio", madeInTargetOf({ id: "33333333-3333-3333-3333-333333333333", params: { note: "Studio · Seedream 5.5", workflow: { runId } } })?.href, `/studio?open=${runId}`);
 const editPage = readFileSync("src/app/(app)/edit/page.tsx", "utf8");
-check("/edit goes to the Image Studio with Draw picked; /edit?open=<run> opens that try there", [/redirect\(open \? `\/studio\/images\?open=\$\{open\}` : "\/studio\/images\?tool=draw"\)/.test(editPage), /EditPage|edit\.css/.test(editPage)], [true, false]);
+check("/edit goes to the Image Studio with Draw picked; /edit?open=<run> opens that try there", [/redirect\(studioHref\("image", open \? `open=\$\{open\}` : "tool=draw"\)\)/.test(editPage) /* OP8 D5 */, /EditPage|edit\.css/.test(editPage)], [true, false]);
 check("no Edit tab; /edit lights nothing", [STRIP_TABS.some((t) => t.href === "/edit"), destOf("/edit")], [false, null]);
 const play = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
 check("?tool=draw picks Draw in the unified Studio", /tool = toolKeyOf\(`tool:\$\{q\.get\("tool"\) \?\? ""\}`\);/.test(play) && /tool && !open\s*\?\s*\{ \.\.\.base, model: toolId\(tool\) \}\s*:\s*engine && !open/.test(play), true); // US1 repin: unified Studio

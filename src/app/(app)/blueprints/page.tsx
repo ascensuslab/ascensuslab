@@ -7,6 +7,7 @@
 // History and the Feed.
 
 import { redirect } from "next/navigation";
+import { studioHref } from "@/lib/studio/studioHref";
 
 export default async function Blueprints({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = await searchParams;
@@ -14,5 +15,5 @@ export default async function Blueprints({ searchParams }: { searchParams: Promi
   const to = new URLSearchParams({ engine: "character-swap" });
   if (typeof q.reels === "string" && q.reels.trim()) to.set("reels", q.reels.trim());
   if (typeof q.for === "string" && /^[0-9a-f-]{36}$/i.test(q.for)) to.set("for", q.for.toLowerCase());
-  redirect(`/studio/videos?${to}`);
+  redirect(studioHref("video", to));
 }

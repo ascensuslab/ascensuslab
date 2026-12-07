@@ -1,5 +1,6 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 ## 2026-12-07 — OP8 · D1 follow-up · While a Feed row is still lite, its Lightbox shows no setting rows and no Made from (the whole row, read on open, brings them). `docs/changes/2026-12-07-op8-d1b-lite-info.md`.
+## 2026-12-07 — OP8 · D5 · Hand-off links go straight to /studio?…&kind= (no 307), the old Studio is deleted (20 files), and the media pages stop loading the Studio's view model: −14 to −15 kB of script per media page. `docs/changes/2026-12-07-op8-d5-studio-cleanup.md`.
 ## 2026-12-07 — OP6 · TR-10: All content no longer draws posts whose files are gone for good (the libraries already hid them), and the profile cards count what the library shows. Compare builds its list only when something is picked. TR-11 checked: the "redundant" library index is the busier one (80,797 scans) and stays. `docs/changes/2026-12-07-op6-tr10-tr11.md`.
 ## 2026-12-07 — OP8 · D6 · Saved's Compare list does no work with nothing selected (no find per output on every render). `docs/changes/2026-12-07-op8-d6-saved-compare.md`.
 ## 2026-12-07 — OP8 · D4 · The Studio applies a hand-off (?open=, ?from=, ?engine=…, the Library's) once: `addTry` through a ref, one `urlHanded` guard (ST-6). Live showed two "Opened try" toasts per Open in Studio. `docs/changes/2026-12-07-op8-d4-handoff-once.md`.

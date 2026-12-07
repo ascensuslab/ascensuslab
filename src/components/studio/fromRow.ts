@@ -26,14 +26,15 @@
 import { runShortId } from "@/lib/displayIds";
 import { EXTRA_ROLE, allAssetsOf, extraLabelOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { pickOfAsset, ROLES, type Picks, type RolePick } from "@/components/studio/prepareView";
-import { modeHref, type Background, type Prop, type Settings, type StudioClip, type StudioMode } from "@/components/studio/studioView";
+import type { Background, Prop, Settings, StudioClip, StudioMode } from "@/components/studio/studioView";
 import type { Clothing, Extra, HerExtra, ImageSettings } from "@/components/studio/imageView";
 import type { StudioPhoto } from "@/components/studio/carouselView";
 import { editModelOf, type EditModelKey } from "@/lib/imageEdit/models";
 import { isEditNote } from "@/lib/edit/edit";
-import { STUDIO_PATH, isStudioNote, type StudioKind } from "@/lib/studio/play";
+import { isStudioNote, type StudioKind } from "@/lib/studio/play";
+import { studioHref } from "@/lib/studio/studioHref";
 import { genShapeOf } from "@/lib/studio/fromGeneration";
-import { carouselEngineHref } from "@/lib/studio/carouselEngine";
+import { carouselEngineHref } from "@/lib/studio/swapHref";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -173,7 +174,7 @@ export function blueprintTargetOf(r: FromRow | null | undefined): StudioTarget |
   const runId = workflowRunOf(p);
   // the origin: the row's note (every Blueprints try has it; the run itself also says params.source "blueprint")
   if (!runId || !str(p.note).startsWith("Blueprint · ")) return null;
-  const href = `/studio/videos?open=${runId}${r.model ? `&model=${encodeURIComponent(r.model)}` : ""}`;
+  const href = studioHref("video", `open=${runId}${r.model ? `&model=${encodeURIComponent(r.model)}` : ""}`);
   return { mode: "video", from: runId, href, hint: BLUEPRINT_OPEN.hint, label: BLUEPRINT_OPEN.label };
 }
 /** ST1 (2026-11-26, Bartolic: "open in blueprints/open in studio depending on how a reel got generated"): a Studio try
@@ -200,13 +201,11 @@ export function editPageTargetOf(r: FromRow | null | undefined): StudioTarget | 
   const p = paramsOf(r);
   const runId = workflowRunOf(p);
   if (!runId || !isEditNote(p.note)) return null;
-  return { mode: "image", from: runId, href: `/studio/images?open=${runId}`, hint: EDIT_OPEN.hint, label: EDIT_OPEN.label };
+  return { mode: "image", from: runId, href: studioHref("image", `open=${runId}`), hint: EDIT_OPEN.hint, label: EDIT_OPEN.label };
 }
 /** where a result was made, when that page opens it again: Blueprints or the Studio (an old Edit try too) (null: none —
  *  an older row) */
 export const madeInTargetOf = (r: FromRow | null | undefined): StudioTarget | null => blueprintTargetOf(r) ?? studioPageTargetOf(r) ?? editPageTargetOf(r);
-/** /studio/<path>?from=<id> (the old mode's path — the old Studio's own reads; no link leads there any more) */
-export const studioFromHref = (mode: StudioMode, from: string): string => `${modeHref(mode)}?from=${encodeURIComponent(from)}`;
 /** OS2 (2026-12-03, the owner: "adapt them to be whatever the final model is"): an output made before the Studio of
  *  2026-11-26 opens in today's Image or Video Studio by its row or run (`?from=<id>`, lib/studio/fromGeneration.ts): a model
  *  run on its model, an old Wan bar video on Wan 3.0 Prime, a Qwen 2.1 swap on Character swap */
@@ -217,7 +216,7 @@ export const GENERATION_OPEN = {
   carousel: "Opens the Image Studio's Carousel with this carousel's picture of her. The slides are made again. Nothing is spent until you press Generate.",
 } as const;
 /** /studio/images|videos?from=<row or run id> */
-export const generationHref = (kind: StudioKind, from: string): string => `${STUDIO_PATH[kind]}?from=${encodeURIComponent(from.toLowerCase())}`;
+export const generationHref = (kind: StudioKind, from: string): string => studioHref(kind, `from=${encodeURIComponent(from.toLowerCase())}`);
 /** which Studio an old row opens in (null: none — an audio or text run, an old GPU model with no Studio counterpart) */
 function generationKindOf(r: FromRow): StudioKind | null {
   const shape = genShapeOf(r);
@@ -257,7 +256,7 @@ export const CAROUSEL_OPEN = {
   label: "Open in Studio",
   hint: "Opens the Image Studio's Carousel with this run's picture, her face and the positions. The slides are made again, not the poses. Nothing is spent until you press Generate.",
 } as const;
-const carouselTarget = (runId: string): StudioTarget => ({ mode: "image", from: runId.toLowerCase(), href: `/studio/images?open=${runId.toLowerCase()}`, hint: CAROUSEL_OPEN.hint, label: CAROUSEL_OPEN.label });
+const carouselTarget = (runId: string): StudioTarget => ({ mode: "image", from: runId.toLowerCase(), href: studioHref("image", `open=${runId.toLowerCase()}`), hint: CAROUSEL_OPEN.hint, label: CAROUSEL_OPEN.label });
 /** History's run row: a workflow run of a built-in the Studio makes, or a reel made outside the app and imported (one
  *  run, not a batch) → its address by the run id (OS2: the Studio finds the run's paid row and opens it on its model) */
 export function studioTargetOfRun(o: { id: string; slug: string | null; batch: boolean }): StudioTarget | null {

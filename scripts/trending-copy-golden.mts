@@ -448,7 +448,7 @@ section("DM slice ST1 (round 10 §8): Do manually in the Studio — the row, its
   check("DM a trending carousel post → the Image Studio's Character swap with its slides (carousel={id}); a reel → Video; a story / a still reel → nothing", [
     DM.manualTargetOf({ key: "-100:77#2", video: false }, null), DM.manualRowOf({ kind: "photo", id: "-100:77" }, forEl).href,
     DM.manualTargetOf({ key: REEL, video: true }, REEL), DM.manualTargetOf({ key: "story-1", video: false }, null), DM.manualTargetOf({ key: REEL, video: true }, null),
-  ], [{ kind: "photo", id: "-100:77" }, `/studio/images?engine=character-swap&carousel=${encodeURIComponent("-100:77")}&for=${ELENA}`, { kind: "reel", id: REEL }, null, null]);
+  ], [{ kind: "photo", id: "-100:77" }, `/studio?engine=character-swap&carousel=${encodeURIComponent("-100:77")}&for=${ELENA}&kind=image`, { kind: "reel", id: REEL }, null, null]);
   // PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §E): Do manually opens the slide you look at
   check("DM PI1 a post's slide (`post`) → that picture (index 0-based), the first and a single photo too; a video slide → nothing; no `post` (a highlight's story) → as before", [
     DM.manualTargetOf({ key: "-100:77#2", video: false, post: { id: "-100:77", index: 2 } }, null), DM.manualTargetOf({ key: "-100:77", video: false, post: { id: "-100:77", index: 0 } }, null),
@@ -462,9 +462,9 @@ section("DM slice ST1 (round 10 §8): Do manually in the Studio — the row, its
     pr.href, CEx.handedCarousel(new URLSearchParams(pr.href.slice(pr.href.indexOf("?"))).get("carousel")), pr.hint,
     DM.manualRowOf({ kind: "photo", id: "-100:77", index: 0 }, null).href, DM.manualRowOf({ kind: "photo", id: "-100:77" }, null).href,
   ], [
-    `/studio/images?engine=character-swap&carousel=${encodeURIComponent("-100:77")}&for=${ELENA}`, "-100:77",
+    `/studio?engine=character-swap&carousel=${encodeURIComponent("-100:77")}&for=${ELENA}&kind=image`, "-100:77",
     "Opens the Image Studio's Character swap with this post's slides, one swap each, for Elena/Valentine; then put a result in the Carousel for her positions. It asks nothing here, and nothing is spent until you press Generate there.",
-    `/studio/images?engine=character-swap&carousel=${encodeURIComponent("-100:77")}`, `/studio/images?engine=character-swap&carousel=${encodeURIComponent("-100:77")}`,
+    `/studio?engine=character-swap&carousel=${encodeURIComponent("-100:77")}&kind=image`, `/studio?engine=character-swap&carousel=${encodeURIComponent("-100:77")}&kind=image`,
   ]);
   const ph = renderToStaticMarkup(h(DM.DoManuallyPhone, { target: { kind: "reel", id: REEL }, forChar: forEl } as never));
   check("DM the phone's row: the sheet's 48 px outline (ol big), the same words and address", [/<a class="ol big mk-man"/.test(ph), />Do manually in the Studio<\/a>/.test(ph), ph.includes("/studio/wan?reel=")], [true, true, true]);

@@ -3,7 +3,8 @@
 // (the Engine menu's Character swap example and the character-swap golden read it).
 
 import { redirect } from "next/navigation";
+import { studioHref } from "@/lib/studio/studioHref";
 
 export default function Tutorials() {
-  redirect("/studio/videos");
+  redirect(studioHref("video"));
 }
