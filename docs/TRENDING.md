@@ -967,3 +967,25 @@ viewed** (`views`) · **Most liked** (`likes`). No « Best engagement » (TB3) a
 now takes `trending_now` and `latest`; the stored source orders the whole list (`order.ts orderIds`, `latest` added).
 A library keeps its menu (Newest, no Latest — `?sort=latest` there reads as its default); « Most viewed » / « Most liked »
 are its words too. `docs/changes/2026-12-07-trending-sort-crm-ts1.md`.
+
+## The tab's view on the server (OP6, 2026-12-07 — Bartolic: « Load on scroll »)
+The Trending tab's filters, per-character Status, counts and choices are computed on the SERVER, with the page's own pure
+functions (`trendingModel.ts` reelRowsOf · filterRows · todoCount · countsOf · regionsOf · topTags · addedChoices — no
+second copy of a rule), so the browser no longer has to read the whole kind (pages of 50 up to 1,000) to show them.
+- `GET /api/trending/view?<the page's own query: trSearch>&limit` (`src/lib/trending/view.ts` readView) → `{ ids, truncated,
+  items, summary, asOf, source, sorted }`: `ids` = every tile the filters leave, in order (≤ 5,000); `items` = the first
+  `limit` (60, ≤ 100) full, as `GET /api/trending` answers them (copies, saved counts); `summary` = `total` (the kind, every
+  Status), `shown`, `todo` (To do · N), `tracked` / `recreated`, `countries` (the page adds the meta's), `tags` (top 40),
+  `added` (Added by), `other` (the other kind's count); `asOf` = the newest updated_at (the poll's `since`).
+- `GET /api/trending/view/items?ids=a,b,…` (≤ 100) → `{ items }` in that order — the next tiles. A GET: the account's event
+  log notes every POST.
+- The kind whole: the stored source's `index` (`stored.ts`: one light read — `LIGHT_KEYS`, each a `raw->key` path, never
+  `raw` whole or `files`; rebuilt by `lightItemRow` and read by the one reader, `itemOut`; today's filters and
+  `order.ts` order); any other source (the agency, the mock) is read page by page up to 1,000 as before. The account's
+  characters (not retired, newest first) and done marks (newest 5,000) are read with the service role, scoped to the
+  account — the same rows the browser read under row security (`acting_account_id()`).
+- Nothing is cached (the light read is ~5 ms in the database, a few hundred rows): a mark shows the moment it lands.
+- Proof: `npm run trending:view-golden` (360 fixture items, every kind × sort × Status × character × filter set: the view =
+  the page's computation over full items) and `scripts/trending-view-parity.mts <account>` (the live store, read-only, via
+  the Management API: 1,152 combinations, 0 differences on 12-07). `docs/changes/2026-12-07-op6-trending-view.md`.
+- PR 1 adds the read only; the tab switches to it in PR 2 (load on scroll).

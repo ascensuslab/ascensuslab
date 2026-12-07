@@ -39,7 +39,7 @@ import { libraryMultipliersRaw, roundViral, sampleOfRow, withLibraryViral } from
 import { decodeOffset, encodeOffset, orderIds, type ListSort, type OrderRow } from "@/lib/trending/order";
 import { sharedItemIds } from "@/lib/trending/store";
 import { profileKey, type FeedItem, type FeedProfile, type FeedQuery, type TrendingFeedPage } from "@/lib/trending/feed";
-import type { TrendingFeed } from "@/lib/trending/source";
+import type { TrendingFeed, TrendingIndex, TrendingIndexSource } from "@/lib/trending/source";
 import {
   TRENDING_MAX_LIMIT,
   TRENDING_PAGE_SIZE,
@@ -47,6 +47,7 @@ import {
   type TrendingHighlightMedia,
   type TrendingItem,
   type TrendingMedia,
+  type TrendingType,
   type TrendingMeta,
   type TrendingPage,
   type TrendingProfile,
@@ -319,7 +320,24 @@ export function highlightOut(h: TrendingHighlight, row: Pick<HighlightRow, "file
   };
 }
 
-export function storedSource(admin: SupabaseClient = createAdminClient(), opts: { ask?: (ids: string[]) => void } = {}): TrendingFeed {
+/** OP6: what the Trending view reads of a row — every key of the stored agency row the reader (shape.readItem) turns
+ *  into the fields the filters, the counts and the order read, i.e. all but `media` and `caption` (the tile's; they come
+ *  with the page's full items). Each key as its own JSON path (`r_<key>`), never `raw` whole, never `files`. */
+const LIGHT_KEYS = ["id", "type", "network", "country", "status", "author_handle", "original_url", "tags", "model", "models", "models_done", "added_by", "created_at", "updated_at", "source", "profile", "profile_models", "stats"] as const;
+const LIGHT_COLS = `id, agency_created_at, status, models_done, source, profile_handle, profile_models, ${LIGHT_KEYS.map((k) => `r_${k}:raw->${k}`).join(", ")}`;
+type LightRow = Pick<StoredItemRow, "id" | "agency_created_at" | "status" | "models_done" | "source" | "profile_handle" | "profile_models"> & { [K in (typeof LIGHT_KEYS)[number] as `r_${K}`]?: unknown };
+/** a light row as itemOut reads a stored one: its agency row rebuilt from the paths read (a key the row lacks reads as
+ *  null — left out, as absent), no files (no media: the reader keeps the item with `keepEmpty`). Pure. */
+export function lightItemRow(r: LightRow): StoredItemRow {
+  const raw: Record<string, unknown> = {};
+  for (const k of LIGHT_KEYS) {
+    const v = r[`r_${k}`];
+    if (v !== null && v !== undefined) raw[k] = v;
+  }
+  return { id: r.id, raw, files: null, status: r.status, models_done: r.models_done, source: r.source, profile_handle: r.profile_handle, profile_models: r.profile_models, agency_created_at: r.agency_created_at };
+}
+
+export function storedSource(admin: SupabaseClient = createAdminClient(), opts: { ask?: (ids: string[]) => void } = {}): TrendingFeed & TrendingIndexSource {
   const agency = () => (agencyConfigured() ? agencySource() : null);
   /** ask for the copies these rows are waiting for, after the answer (the golden passes its own `ask`) */
   const askFor = (rows: readonly StoredItemRow[]): void => {
@@ -338,13 +356,13 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
     return ((data ?? []) as ProfileRow[])[0] ?? null;
   }
 
-  /** every row a filtered query holds, its light columns (ORDER_COLS), 1 000 at a time in a stable order */
-  async function readAllLight(make: () => unknown, what: string): Promise<OrderRow[]> {
-    const out: OrderRow[] = [];
+  /** every row a filtered query holds, its light columns (ORDER_COLS, LIGHT_COLS), 1 000 at a time in a stable order */
+  async function readAllLight<R = OrderRow>(make: () => unknown, what: string): Promise<R[]> {
+    const out: R[] = [];
     for (let from = 0; ; from += 1000) {
       type Ranged = {
         order(c: string, o: { ascending: boolean }): Ranged;
-        range(a: number, b: number): PromiseLike<{ data: OrderRow[] | null; error: { message: string; code?: string } | null }>;
+        range(a: number, b: number): PromiseLike<{ data: R[] | null; error: { message: string; code?: string } | null }>;
       };
       const { data, error } = await (make() as Ranged).order("agency_created_at", { ascending: false }).order("id", { ascending: true }).range(from, from + 999);
       if (error) storeFail(error, what);
@@ -458,6 +476,13 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
 
   return {
     kind: "agency",
+    async index(q: { type: TrendingType; sort: ListSort }): Promise<TrendingIndex> {
+      // the Trending tab's whole kind (every Status), its light form, in today's order (the list's own filters and order.ts)
+      const rows = await readAllLight<LightRow>(() => trendFilters(admin.from("trending_items").select(LIGHT_COLS), { type: q.type, status: "all" }), "index");
+      const by = new Map(rows.map((r) => [r.id, r]));
+      const ids = orderIds(rows.map((r) => ({ id: r.id, agency_created_at: r.agency_created_at, stats: r.r_stats })), q.sort);
+      return { items: ids.map((id) => itemOut(lightItemRow(by.get(id)!))).filter((i): i is TrendingItem => i !== null), sorted: q.sort };
+    },
     async list(q: TrendingQuery): Promise<TrendingPage> {
       const limit = limitOf(q.limit);
       // TO1: a Sort other than Newest orders the WHOLE filtered list here (order.ts), then answers it page by page; a
