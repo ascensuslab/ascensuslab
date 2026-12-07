@@ -21,6 +21,9 @@ export type CleanItem = {
   engine?: CleanEngine;
   attempt?: 1 | 2;
   checked?: boolean;
+  /** OC2: saved although no try passed the check (the better one kept) — « To check », review_reason on hover */
+  review?: boolean;
+  review_reason?: string;
 };
 /** OC1: the reader's view and the two engines, as /active names them */
 export type CleanView = "front" | "back";
@@ -41,9 +44,9 @@ export type CleanQuote = {
   /** OC1: the pair the reader picks from, per photo (the same template twice when the account has one only) */
   templates?: { front: { id: string; name: string }; frontBack: { id: string; name: string } };
   model: string;
-  /** ≈ one photo: the reader, Seedream, the check */
+  /** ≈ one photo: the reader, one try (at the dearer of Seedream / GPT Image), the check */
   unit_usd: number;
-  /** OC1: one photo at most: + the length checks, a retry (at GPT Image's price) and its checks */
+  /** OC1: one photo at most: the reader, two tries, two checks (OC2) */
   unit_max_usd?: number;
   total_usd: number;
   count: number;
@@ -221,11 +224,11 @@ export const CLEAN_WORDS = {
   templatesTip: "Each photo is read first: « Front + back » when it shows her from behind, « Front » otherwise.",
   templateOneTip: "Your outfit extraction template, used for every photo.",
   engine: "Engine",
-  engineLine: "Seedream 5.5 Edit · GPT Image 2.6 if a micro bottom comes out longer",
-  engineTip: "Seedream 5.5 Edit makes each outfit, then it is checked. One retry at most: GPT Image 2.6 when micro shorts, a micro skirt or a mini dress came out longer, else Seedream again.",
+  engineLine: "Seedream 5.5 Edit · GPT Image 2.6 for micro shorts, micro skirts and mini dresses",
+  engineTip: "GPT Image 2.6 makes micro shorts, micro skirts and mini dresses; Seedream 5.5 Edit makes every other outfit. Each one is checked; one retry at most, on the same engine. If both tries fail the check, the better one is still saved, marked « To check ».",
   unitLine: (u: string, max: string) => `≈ ${u} per photo, up to ${max} with a retry`,
   unitOnly: (u: string) => `≈ ${u} per photo`,
-  priceTip: "The reader, Seedream and the check, per photo. A retry adds a second try and its checks. The button shows the usual total.",
+  priceTip: "The reader, one try and the check, per photo (a try at the dearer engine's price). A retry adds a second try and its check. The button shows the usual total.",
   saveTo: "Save to",
   price: "Price",
   quality: "Quality",
@@ -259,6 +262,8 @@ export const CLEAN_WORDS = {
   retryingTip: (engine: string) => `The first try did not pass the check: a second try on ${engine} is running.`,
   notChecked: "Not checked",
   notCheckedTip: "Saved to Clean, but the check could not answer. Look at this outfit.",
+  toCheck: "To check",
+  toCheckTip: (why: string | null | undefined) => `Saved to Clean, but no try passed the check.${why?.trim() ? ` ${why.trim().replace(/\.?$/, ".")}` : ""} Look at this outfit.`,
   failed: "Failed · Retry",
   retry: "Retry",
   retryTip: (err: string | null | undefined) => (err ? `${err} — click to clean this photo again.` : "Cleaning failed — click to clean this photo again."),

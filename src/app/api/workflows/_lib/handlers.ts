@@ -714,6 +714,9 @@ export type RunStartMeta = {
    *  starts from), and per item its OWN params over them (a child's Studio stamp, its character, its autoClean) */
   extraParams?: Record<string, unknown>;
   itemParams?: (Record<string, unknown> | null)[];
+  /** OC2b (server callers only): what the member's daily cap counts for this run, from its (quoted) estimate — absent =
+   *  the estimate's usd. The Library's « Clean outfits » counts each photo's worst case (wardrobeCleanBatch.ts cleanCapOf). */
+  capUsdOf?: (estimate: RunEstimate) => number;
 };
 /** BP9: a Blueprints try's step context, kept on the run (params.blueprint) — an object of at most this many characters;
  *  ST1: a Studio try's page (params.studio) likewise */
@@ -825,11 +828,11 @@ export function runSystemRoute(req: Request, workflow: SystemWorkflowRef, engine
 /** OC1 (2026-12-07): a SYSTEM workflow's body BUILT BY THE SERVER (the Library's "Clean outfits" — one Clean outfit run per
  *  raw photo, as items of one batch) through runSystemRoute's very path, with `extra` = the parent's extra params and
  *  each item's own params, as runDefinitionFor takes them (never from a request body). */
-export function runSystemFor(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" | "itemParams">, given?: Given): Promise<Response> {
+export function runSystemFor(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" | "itemParams" | "capUsdOf">, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => systemRun(d, user, admin, workflow, engine, body, extra));
 }
 
-async function systemRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseClient, workflow: SystemWorkflowRef, engine: string, body: Obj, extra?: Pick<RunStartMeta, "extraParams" | "itemParams">): Promise<Response> {
+async function systemRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseClient, workflow: SystemWorkflowRef, engine: string, body: Obj, extra?: Pick<RunStartMeta, "extraParams" | "itemParams" | "capUsdOf">): Promise<Response> {
   if (body.definition !== undefined || body.presetId !== undefined) return refuse(400, `${workflow.name} runs its own workflow: send its values as inputs. Nothing was run.`);
   const stCtx = body.studio;
   if (stCtx !== undefined && stCtx !== null && (!isObj(stCtx) || JSON.stringify(stCtx).length > BLUEPRINT_MAX)) {
@@ -840,6 +843,7 @@ async function systemRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseC
     source: isObj(stCtx) ? "studio" : "playground", model: engine, ...(isObj(stCtx) ? { studio: stCtx } : {}),
     ...(extra?.extraParams ? { extraParams: extra.extraParams } : {}),
     ...(extra?.itemParams ? { itemParams: extra.itemParams } : {}),
+    ...(extra?.capUsdOf ? { capUsdOf: extra.capUsdOf } : {}),
   };
   return startRun(d, user, admin, { body, ref: workflow.slug, find: async () => found, meta });
 }
@@ -962,7 +966,7 @@ async function startRun(
   }
   // TM1: a member's daily cap (the run's estimate counted) — 402 in words, nothing written; an owner is never capped
   const who = await d.actorOf(user);
-  const capped = await d.memberCap(admin, who, est.usd);
+  const capped = await d.memberCap(admin, who, meta.capUsdOf ? meta.capUsdOf(est) : est.usd);
   if (capped) return refuse(capped.status, capped.error, capped.code ? { code: capped.code } : {});
   const startedBy = actorOf(who);
   // the worker takes every run: without it nothing could run this one

@@ -11,7 +11,9 @@
 // exactly like a Studio try of that template on that photo + params.autoClean; the auto-save = Save to Library's own code).
 // OC1 (2026-12-07, Adam): each child is one run of the system workflow « Clean outfit » (src/lib/recipes/outfitClean.ts):
 // a reader picks « Outfit · Front » or « Outfit · Front + back » per photo, Seedream 5.5 Edit extracts, the reader checks,
-// one retry at most (GPT Image 2.6 when a micro bottom came out longer). The engine and its settings are the recipe's: a
+// one retry at most. OC2 (same day): GPT Image 2.6 makes a micro bottom from the first try, the retry keeps the engine,
+// and two tries that both fail the check keep the better picture with review: true (saved; « To check » in the Library —
+// /active's `review`). The engine and its settings are the recipe's: a
 // request's `model`, `settings` and `template_id` are accepted and ignored. Here: the stamp's patch at the save
 // (cleanStampPatchOf), the price from the run's estimate (cleanPriceOf), /active's trace (withCleanTrace).
 
@@ -89,9 +91,9 @@ export type CleanBatchDryRun = {
   templates: Record<OutfitTemplate, CleanTemplateRef>;
   /** OC1: the first engine (Seedream 5.5 Edit) */
   model: string;
-  /** ≈ one photo: the reader, Seedream, the check */
+  /** ≈ one photo: the reader, one try (OC2: at the dearer of Seedream / GPT Image), the check */
   unit_usd: number;
-  /** OC1: one photo at most: + the length checks, a retry at GPT Image's price and its checks */
+  /** OC1: one photo at most (OC2: the reader + two tries at the dearer engine's price + two checks) */
   unit_max_usd: number;
   total_usd: number;
   count: number;
@@ -110,6 +112,8 @@ export type CleanActiveItem = {
   /** OC1: the run's trace (its step rows — withCleanTrace): the view read (front → « Outfit · Front », back → « Outfit ·
    *  Front + back »), the engine of the try under way or kept, which try (1 | 2), whether every check answered */
   view?: OutfitTrace["view"]; engine?: OutfitEngine; attempt?: 1 | 2; checked?: boolean;
+  /** OC2: saved although no try passed the check (the better one kept) — « To check » in the Library, with why */
+  review?: boolean; review_reason?: string;
 };
 export type CleanActiveBatch = { batch_id: string; total: number; done: number; failed: number; created_at: string };
 export type CleanActive = { items: CleanActiveItem[]; batches: CleanActiveBatch[] };
@@ -501,27 +505,38 @@ export function cleanStampPatchOf(params: unknown, outputs: unknown): Obj | null
 }
 
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
-/** the steps of one photo's usual path (the reader, the first try, its check) */
-const USUAL_STEPS = new Set(["read", "first", "check1"]);
-/** One photo's price from the batch run's estimate (its steps' usd summed over every item): ≈ = the usual path; at most =
- *  every step — the outline declares the retry on GPT Image (the dearer engine), so a retry counts at its price, with
- *  both length checks and the retry's check. total = ≈ × count. Pure. */
+/** One photo's price from the batch run's estimate (its steps' usd summed over every item). OC2: either try can be either
+ *  engine — the outline prices `first` on Seedream and `retry` on GPT Image (definition.ts), so a try counts at the
+ *  DEARER of the two: ≈ = the reader + one try + the check; at most = the reader + two tries + two checks. total = ≈ ×
+ *  count. No steps → the run's usd both ways. Pure. */
 export function cleanPriceOf(estimate: unknown, count: number): { unit_usd: number; unit_max_usd: number; total_usd: number } {
   const n = Math.max(1, count);
   const e = isObj(estimate) ? estimate : {};
   const steps = Array.isArray(e.steps) ? e.steps.filter(isObj) : [];
   const usd = (s: Obj) => (typeof s.usd === "number" && Number.isFinite(s.usd) && s.usd > 0 ? s.usd : 0);
-  const all = steps.length ? steps.reduce((a, s) => a + usd(s), 0) : usd(e);
-  const usual = steps.length ? steps.filter((s) => USUAL_STEPS.has(String(s.key))).reduce((a, s) => a + usd(s), 0) : all;
-  const unit = round6(usual / n);
-  return { unit_usd: unit, unit_max_usd: round6(all / n), total_usd: round6(unit * count) };
+  if (!steps.length) {
+    const all = round6(usd(e) / n);
+    return { unit_usd: all, unit_max_usd: all, total_usd: round6(all * count) };
+  }
+  const at = (key: string) => steps.filter((s) => String(s.key) === key).reduce((a, s) => a + usd(s), 0);
+  const tryUsd = Math.max(at("first"), at("retry"));
+  const check1 = at("check1");
+  const check2 = at("check2") || check1;
+  const unit = round6((at("read") + tryUsd + check1) / n);
+  return { unit_usd: unit, unit_max_usd: round6((at("read") + 2 * tryUsd + check1 + check2) / n), total_usd: round6(unit * count) };
+}
+/** OC2b: what the member's daily cap (402) counts for a batch of `count` photos: each photo's worst case — the panel's
+ *  « up to » (cleanPriceOf's unit_max_usd: the reader + two tries at the dearer engine + two checks) × count. Pure. */
+export function cleanCapOf(estimate: unknown, count: number): number {
+  return round6(cleanPriceOf(estimate, count).unit_max_usd * Math.max(1, count));
 }
 
-/** a child's step row as /active reads it (one read of workflow_steps: keys read, first, plan, verdict) */
+/** a child's step row as /active reads it (one read of workflow_steps: keys read, first, plan, verdict; `model` = the
+ *  model a maker step sent, OC2: the first try's engine) */
 export type CleanStepRow = OutfitStepRow & { run_id: string; error?: string | null };
 /** the step keys /active reads */
 export const CLEAN_TRACE_KEYS = ["read", "first", "plan", "verdict"] as const;
-/** /active's items with each run's trace (cleanTraceOf on its step rows: view, engine, attempt, checked) and, for a run
+/** /active's items with each run's trace (cleanTraceOf on its step rows: view, engine, attempt, checked, OC2 review) and, for a run
  *  that failed at its verdict, the verdict's own words as the reason (« Not clean after a retry with … »). An item with
  *  no rows (an older one-step run) is as it was. Pure. */
 export function withCleanTrace(active: CleanActive, rows: readonly CleanStepRow[]): CleanActive {
@@ -542,6 +557,7 @@ export function withCleanTrace(active: CleanActive, rows: readonly CleanStepRow[
         ...(tr.engine ? { engine: tr.engine } : {}),
         ...(tr.attempt ? { attempt: tr.attempt } : {}),
         ...(typeof tr.checked === "boolean" ? { checked: tr.checked } : {}),
+        ...(tr.review ? { review: true, ...(tr.review_reason ? { review_reason: tr.review_reason } : {}) } : {}),
       };
     }),
   };
