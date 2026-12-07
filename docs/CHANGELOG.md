@@ -1,4 +1,5 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-12-07 — OP8 · D6 · Saved's Compare list does no work with nothing selected (no find per output on every render). `docs/changes/2026-12-07-op8-d6-saved-compare.md`.
 ## 2026-12-07 — OP8 · D4 · The Studio applies a hand-off (?open=, ?from=, ?engine=…, the Library's) once: `addTry` through a ref, one `urlHanded` guard (ST-6). Live showed two "Opened try" toasts per Open in Studio. `docs/changes/2026-12-07-op8-d4-handoff-once.md`.
 ## 2026-12-07 — OP6 · Trending loads on scroll, PR 3: a followed profile's library reads the server's view too. It opens with 60 tiles and reads more on scroll; its To do count and Status split cover the whole library (it used to read up to 1,000 by itself and split only those). No poll, as before. `docs/changes/2026-12-07-op6-libraries.md`.
 ## 2026-12-07 — OP5a · A4 · An account off the agency voices gets `{ off: true }` (200) from `/api/trending/voices` instead of a 404 that showed red in every Characters load's console (no-store). `docs/changes/2026-12-07-op5a-voices-off.md`.

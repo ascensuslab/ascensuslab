@@ -723,12 +723,17 @@ export default function SavedPage() {
   // kind's Lightbox: a reel as Trending's, an output as the Feed's)
   const [comparing, setComparing] = useState(false);
   if (comparing && !selOn) setComparing(false);
+  // OP8 D6: nothing selected = nothing walked; the outputs picked by key once (each key's first row, as before), not a
+  // find per output (O(outputs²) on every render)
+  const outPicked = new Set<string>();
+  if (outSel.size > 0) {
+    const firstOf = new Map<string, (typeof outItems)[number]>();
+    for (const o of outItems) if (!firstOf.has(o.key)) firstOf.set(o.key, o);
+    for (const [k, o] of firstOf) if (outSel.has(rowIdOf(o))) outPicked.add(k);
+  }
   const compareItems = [
-    ...shown.filter((r) => selected.has(r.item.id) && entryMedia(r)?.url).flatMap(lbOfRow),
-    ...outLb.filter((x) => {
-      const it = outItems.find((o) => o.key === x.key);
-      return !!it && outSel.has(rowIdOf(it));
-    }),
+    ...(selected.size > 0 ? shown.filter((r) => selected.has(r.item.id) && entryMedia(r)?.url).flatMap(lbOfRow) : []),
+    ...(outPicked.size > 0 ? outLb.filter((x) => outPicked.has(x.key)) : []),
   ];
   const outKeys = new Set(outLb.map((x) => x.key));
   const compareKindOf = (x: LbItem): CompareKind =>
