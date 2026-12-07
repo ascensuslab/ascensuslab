@@ -21,5 +21,5 @@ each one on the server and saves each result to Clean (the raw → Done). RD2a i
 - **Badges** — « Cleaning… » (spinner) and « Failed · Retry » (red; the error on hover; Retry = the same POST for that one
   photo with the batch's engine and destination, kept per batch in sessionStorage). The detail: a Raw photo shows its
   state, or « Clean outfit » under « Extract outfit in Studio » (one photo, through the panel).
-- Goldens: `raw-done:golden` O (pure helpers + wiring), two regex repins (K `useAllOutfits(… clean: cleaning)`,
+- Goldens: `raw-done:golden` P (O before the rebase on RI1; pure helpers + wiring), two regex repins (K `useAllOutfits(… clean: cleaning)`,
   handoff C `<LibPhoneBar … extra=…>`).

@@ -1560,12 +1560,12 @@ section("P RD2b: Clean outfits — the selection, the button, the progress line,
   ], [true, true, true, true, true, false, true, true, true, true]);
   // RD2c: the Quality row
   const res = { field: "size", value: "1776*2368", options: [{ value: "864*1152", label: "1K", title: "864×1152 px", unit_usd: 0.0224 }, { value: "1776*2368", label: "2K", title: "1776×2368 px", unit_usd: 0.0344 }, { value: "2448*3264", label: "4K", title: "2448×3264 px", unit_usd: null }] };
-  check("O 10 RD2c the Quality row's rules: the key changes with the pick; a pick → { its setting: value } only when the engine offers it; a choice's words; the per-engine memory key", [
+  check("P 10 RD2c the Quality row's rules: the key changes with the pick; a pick → { its setting: value } only when the engine offers it; a choice's words; the per-engine memory key", [
     C.quoteKeyOf(["a"], "m1") === C.quoteKeyOf(["a"], "m1", null), C.quoteKeyOf(["a"], "m1", "size=864*1152") === C.quoteKeyOf(["a"], "m1"),
     C.cleanResAskOf(res, "864*1152"), C.cleanResAskOf(res, "1k"), C.cleanResAskOf(null, "864*1152"), C.cleanResAskOf(res, null),
     C.resChoiceOf(res.options[1]), C.resChoiceOf(res.options[2]), C.cleanResKeyOf("bytedance/seedream-v5.5/edit"), C.CLEAN_WORDS.quality,
   ], [true, false, { size: "864*1152" }, null, null, null, { label: "2K", price: "$0.034" }, { label: "4K", price: null }, "lib:clean-batch-res:bytedance/seedream-v5.5/edit", "Quality"]);
-  check("O 11 RD2c the panel: the Quality row under the engine (hidden with no choice), tipped; a pick asks again and is kept per engine; a new engine starts on its kept pick; the launch and a Retry send the priced settings", [
+  check("P 11 RD2c the panel: the Quality row under the engine (hidden with no choice), tipped; a pick asks again and is kept per engine; a new engine starts on its kept pick; the launch and a Retry send the priced settings", [
     /\{shownRes && \(/.test(panel) && panel.indexOf("data-clean-engine") < panel.indexOf("data-clean-res=") && panel.indexOf("data-clean-res=") < panel.indexOf("CLEAN_WORDS.saveTo}</span>"),
     /tipAttrs\(\{ name: CLEAN_WORDS\.quality, say: CLEAN_WORDS\.qualityTip \}\)/.test(panel),
     /const key = quoteKeyOf\(ids, model, resWord\);/.test(panel) && /keepResPick\(model, pick\);/.test(panel) && /setRes\(readResPick\(id\)\);/.test(panel),

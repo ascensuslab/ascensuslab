@@ -68,6 +68,6 @@ kept pick the engine refuses is forgotten), a pick asks the price again (the sta
 Retry send the settings the price was for.
 
 **Gates.** tsc 0 · lint 0 errors · clean-batch 40/40 (new I: choices, 2K default, the check, the stamp, the wiring; H 1b:
-real read-only dry runs on 2 Valentine raws — 2K $0.0688 vs the old 4K $0.1392, 0 writes) · raw-done 149/149 (O 10–11) ·
+real read-only dry runs on 2 Valentine raws — 2K $0.0688 vs the old 4K $0.1392, 0 writes) · raw-done 149/149 (P 10–11; section O before the rebase on RI1) ·
 handoff 29/29 · outfit 60/60 · wan 7/7. Repin: clean-batch G (the press's build moved into `buildOne`). Not verified: a
 logged-in walk of the panel, a real launch.
