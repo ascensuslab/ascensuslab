@@ -193,9 +193,9 @@ const CS = await import("@/lib/crossSite");
   ok("C neither header (node scripts, curl) → taken", r({}) === null);
   ok("C GET / HEAD / OPTIONS are never refused", ["GET", "HEAD", "OPTIONS", "get"].every((m) => r({ method: m, origin: "https://evil.example" }) === null));
   ok("C PUT / PATCH / DELETE are checked like POST", ["PUT", "PATCH", "DELETE"].every((m) => r({ method: m, origin: "https://evil.example" }) === CS.CROSS_SITE_REFUSED));
-  const machine = ["/api/webhooks/atlas", "/api/webhooks/runpod", "/api/webhooks/nowpayments", "/api/trending/webhook", "/api/mcp", "/api/mcp/tok123", "/api/cron/reconcile", "/api/cron/backup", "/api/workflows/tick"];
+  const machine = ["/api/webhooks/atlas", "/api/webhooks/runpod", "/api/webhooks/nowpayments", "/api/trending/webhook", "/api/mcp", "/api/mcp/tok123", "/api/cron/reconcile", "/api/cron/backup", "/api/workflows/tick", "/api/agency/raw-outfits"];
   ok("C the machine paths are exempt (any Origin)", machine.every((p) => CS.isMachineApiPath(p) && r({ pathname: p, origin: "https://evil.example", secFetchSite: "cross-site" }) === null));
-  ok("C their neighbours are not (/api/workflows/advance, /api/trending/mark, /api/mcpx)", ["/api/workflows/advance", "/api/trending/mark", "/api/mcpx", "/api/workflows/ticker"].every((p) => !CS.isMachineApiPath(p) && r({ pathname: p, origin: "https://evil.example" }) === CS.CROSS_SITE_REFUSED));
+  ok("C their neighbours are not (/api/workflows/advance, /api/trending/mark, /api/mcpx)", ["/api/workflows/advance", "/api/trending/mark", "/api/mcpx", "/api/workflows/ticker", "/api/agency/raw-outfitsx", "/api/agency/raw-outfits/x", "/api/agency/connection"].every((p) => !CS.isMachineApiPath(p) && r({ pathname: p, origin: "https://evil.example" }) === CS.CROSS_SITE_REFUSED));
   ok("C a page path is never checked (only /api)", r({ pathname: "/login", origin: "https://evil.example" }) === null && r({ pathname: "/auth/callback", origin: "https://evil.example" }) === null);
   ok("C dev: the request's own origin is taken", CS.crossSiteRefusal({ method: "POST", pathname: "/api/x", origin: "http://localhost:3005", secFetchSite: "same-origin", allowed: DEV }) === null);
   // LH1 (2026-10-30): the legacy-host redirect — browser paths on an old host go to the app's host, machine paths stay
@@ -226,11 +226,11 @@ const CS = await import("@/lib/crossSite");
   const mw = src("src/middleware.ts");
   const literals = [
     'pathname.startsWith("/api/webhooks")', 'pathname === "/api/trending/webhook"', 'pathname === "/api/mcp" || pathname.startsWith("/api/mcp/")',
-    'pathname.startsWith("/api/cron")', 'pathname === "/api/workflows/tick"',
+    'pathname.startsWith("/api/cron")', 'pathname === "/api/workflows/tick"', 'pathname === "/api/agency/raw-outfits"',
   ];
   const cs = src("src/lib/crossSite.ts");
   ok("C the middleware's public /api list and crossSite.isMachineApiPath name the same paths", literals.every((l) => mw.includes(l)) &&
-    ['pathname.startsWith("/api/webhooks")', 'pathname === "/api/trending/webhook"', 'pathname === "/api/mcp"', 'pathname.startsWith("/api/mcp/")', 'pathname.startsWith("/api/cron")', 'pathname === "/api/workflows/tick"'].every((l) => cs.includes(l)));
+    ['pathname.startsWith("/api/webhooks")', 'pathname === "/api/trending/webhook"', 'pathname === "/api/mcp"', 'pathname.startsWith("/api/mcp/")', 'pathname.startsWith("/api/cron")', 'pathname === "/api/workflows/tick"', 'pathname === "/api/agency/raw-outfits"'].every((l) => cs.includes(l)));
   ok("C the middleware: the refusal first (403), getClaims (not getUser), every /api path matched",
     /crossSiteRefusal\(\{/.test(mw) && /status: 403/.test(mw) && /supabase\.auth\.getClaims\(\)/.test(mw) && !/auth\.getUser\(\)/.test(mw) && mw.includes('"/api/:path*"') &&
     mw.indexOf("crossSiteRefusal(") < mw.indexOf("createServerClient("));
@@ -444,7 +444,7 @@ section("E the session gate");
     }
   };
   walk(join(ROOT, "src/app/api"));
-  const MACHINE = /\/api\/(webhooks|cron|mcp)\/|\/api\/trending\/webhook\/|\/api\/workflows\//;
+  const MACHINE = /\/api\/(webhooks|cron|mcp)\/|\/api\/trending\/webhook\/|\/api\/workflows\/|\/api\/agency\/raw-outfits\//; // RI1: an api_tokens bearer
   // LG1 REPIN (2026-11-05): the PUBLIC /api routes (crossSite.isPublicApiPath — the sign-in and Forgot: how a person without a
   // session gets one) are not session routes; they never call requireActiveUser (checked in G)
   const PUBLIC_API = /\/api\/auth\/(sign-in|forgot)\/route\.ts$/;

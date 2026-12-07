@@ -103,8 +103,10 @@ Adam: one place with the outfits of ALL models. The tree's first row, **All outf
   link — an extracted outfit not given to a model yet); (3) a picture that **lost its last model link** — no link now, and
   an unlink once took one from it: the account's Trash rows that hold `wardrobe_character_items` (each "Remove from <her>"
   keeps one, `wardrobeLinks.ts trashLinks`; a deleted character's row holds her links too), read by the server
-  (`wardrobeOutfitIndexServer.ts unlinked`, answered as `unlinked` by `?pairs=1`). General Pictures (kind outfit, a
-  clothing tag, an upload never linked) stay in Pictures only. Limit: a Trash row leaves on a restore (the picture is
+  (`wardrobeOutfitIndexServer.ts unlinked`, answered as `unlinked` by `?pairs=1`). **RI1 (2026-12-07, Adam)**:
+  (2b) an **unassigned intake raw** (`…/outfit/raw-<16 hex of sha256>.<ext>` with no link — a still frame the agency's VPS
+  filed through `POST /api/agency/raw-outfits`, `isRawIntakeUrl`) counts too, as **Raw · Unassigned**. General Pictures
+  (kind outfit, a clothing tag, an upload never linked) stay in Pictures only. Limit: a Trash row leaves on a restore (the picture is
   linked again then) or an owner's **Delete forever** — after that the picture is no longer known as unlinked and drops
   out of All outfits (it stays in Pictures). On the real account (2026-12-06): Raw 372 → 46; 3 unlinked pictures.
   Each file appears once.
@@ -112,6 +114,11 @@ Adam: one place with the outfits of ALL models. The tree's first row, **All outf
   `raw/done` (**Done ⇔ a `raw/done` link** — an extracted outfit alone no longer makes a raw Done); else **Raw**.
   Unassigned: a studio copy is Clean, anything else Raw.
   Counts on the tabs follow the filters.
+- **The agency's intake (RI1, 2026-12-07)**: a machine route, no session — `POST /api/agency/raw-outfits`, `Authorization:
+  Bearer <an api_tokens token>` (the MCP connector's, resolved by `mcp/auth.checkToken`), `{ image: base64 JPEG/PNG/WebP,
+  name?, source_url?, note?, character? }` → the bytes as sent at `wardrobe/<account>/outfit/raw-<16 hex>.<ext>`, one row
+  (outfit, `outfits`, `made_by` agent, `labels.source`), the same bytes again → that row (`already`); a model named exactly
+  once → linked at `raw`. Contract and limits (Vercel's ≈ 4.5 MB body cap): `docs/changes/2026-12-07-raw-outfits-intake.md`.
 - **Cards**: the picture, then the small photos of the models that have it before their names (`characterAvatar`: her
   face, else her thumbnail; her initial when none), "Unassigned" else. **Filters**: All models · each model (several at
   once, photo + name) · Unassigned (`passesFilter`: any of them).

@@ -30,6 +30,8 @@
 //   N  RD1p: the audit — made_from stores every raw (stored = derived), Done = raw/done (an assign never redoes it), the
 //      Assign planned on the server + its compare-and-set Undo, no Trash rows on Undo, a conflict-safe save, the cache
 //      (pairs only, added by Save to Library, dropped by the Trash), the UI (filters drop hidden picks, the empty box)
+//   O  RI1 (2026-12-07): the agency's intake raws (…/outfit/raw-<16 hex>.<ext>, POST /api/agency/raw-outfits) count in All
+//      outfits unlinked, as Raw · Unassigned; linked they follow the links like any picture
 //                                                                     npm run raw-done:golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -1469,6 +1471,37 @@ section("N RD1p: the audit — every raw stored (stored = derived), Done = raw/d
       /\.libp-asmenu \.row\[role="menuitemcheckbox"\] \.st\{[^}]*border:1\.5px solid/.test(css) && /\.libp-asmenu \.row\[role="menuitemcheckbox"\]\.on \.st\{/.test(css),
     ], [true, true, true]);
   }
+}
+
+// ── O · RI1: the agency's intake raws ───────────────────────────────────────────────────────────────────────────────
+section("O RI1: intake raws in All outfits");
+{
+  const A = await import("@/lib/wardrobeAllOutfits");
+  const base = storageBase();
+  const acc = "11111111-2222-4333-8444-555555555555";
+  const raw = (h: string, ext = "jpg") => `${base}/wardrobe/${acc}/outfit/raw-${h}.${ext}`;
+  check("O 1 isRawIntakeUrl: …/outfit/raw-<16 hex>.<ext> only (a query kept off; not a Studio copy, not 15 / 17 hex, not another folder)", [
+    A.isRawIntakeUrl(raw("0123456789abcdef")), A.isRawIntakeUrl(`${raw("0123456789abcdef", "webp")}?w=400`), A.isRawIntakeUrl(raw("0123456789ABCDEF", "png")),
+    A.isRawIntakeUrl(raw("0123456789abcde")), A.isRawIntakeUrl(raw("0123456789abcdef0")), A.isRawIntakeUrl(`${base}/wardrobe/${acc}/misc/raw-0123456789abcdef.jpg`),
+    A.isRawIntakeUrl(`${base}/wardrobe/${acc}/outfit/studio-0123456789abcdef.jpg`), A.isStudioCopyUrl(raw("0123456789abcdef")),
+    A.isRawIntakeUrl(`${base}/wardrobe/${acc}/outfit/1730-raw-0123456789abcdef.jpg`),
+  ], [true, true, true, false, false, false, false, false, false]);
+  const it = (n: number, o: Record<string, unknown> = {}) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, kind: "outfit", url: raw(`000000000000000${n}`), tags: [], characters: [], paths: {}, ...o });
+  check("O 2 isOutfitItem: an unlinked intake raw counts (rule 2b); a plain upload never linked still does not", [
+    A.isOutfitItem(it(1) as never), A.isOutfitItem(it(2, { url: `${base}/wardrobe/${acc}/outfit/1730-ab12.jpg` }) as never),
+  ], [true, false]);
+  const idx = A.pairIndexOf([]);
+  check("O 3 the status: unlinked → Raw · Unassigned (not Clean like a Studio copy); linked → the links (raw/done → Done, clean → Clean)", [
+    A.outfitStatusOf(it(1) as never, idx),
+    A.outfitStatusOf(it(1, { characters: ["c1"], paths: { c1: "raw/done" } }) as never, idx),
+    A.outfitStatusOf(it(1, { characters: ["c1"], paths: { c1: "clean" } }) as never, idx),
+  ], [{ status: "raw", unassigned: true }, { status: "done", unassigned: false }, { status: "clean", unassigned: false }]);
+  const entries = A.allOutfitsOf([it(1), it(1), it(3), it(4, { url: `${base}/wardrobe/${acc}/outfit/plain.jpg` })] as never, idx);
+  check("O 4 allOutfitsOf: each intake raw once, on the Raw tab; Unassigned passes the Unassigned filter, not a model's", [
+    entries.map((e) => [e.item.id.slice(-1), e.status, e.unassigned]),
+    A.tabCountsOf(entries, { models: new Set(), unassigned: true }),
+    A.tabCountsOf(entries, { models: new Set(["c1"]), unassigned: false }),
+  ], [[["1", "raw", true], ["3", "raw", true]], { clean: 0, raw: 2, done: 0 }, { clean: 0, raw: 0, done: 0 }]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);
