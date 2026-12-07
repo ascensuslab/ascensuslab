@@ -14,7 +14,9 @@
 -- APPLIED PART 1 on 2026-12-07 ≈ 15:49Z by the thread "Speed up Saved and the Library" (OP7) through the Management API, on
 -- Bartolic's overnight word of 12-07 (backup 2026-12-07 01:22:45Z COMPLETED). The check returned exactly 22 + 281 (+ 26
 -- agent); part 1 changed 303 rows (their ids, for the undo: docs/changes/2026-12-07-op7-c1-sql-records.md); after it 26
--- rows stay null, all made_by 'agent'. Part 2 NOT run: whose agent it was is Daniel's to say.
+-- rows stay null, all made_by 'agent'.
+-- APPLIED PART 2 on 2026-12-07 22:01Z by the same thread on Bartolic's word ("yes added by me", 12-08 06:01 Bali): 26 rows;
+-- after it 0 outfits of the team account have no uploaded_by. Ids for the undo: docs/changes/2026-12-07-op7-c1-sql-records.md.
 
 -- check (read-only): expect 22 + 281 = 303 for part 1, 26 for part 2
 select made_by, substring(url from '/(?:wardrobe|uploads)/([0-9a-f-]{36})/') as key_owner, count(*)
