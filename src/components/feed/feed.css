@@ -37,7 +37,10 @@
 /* the tile (README "Tile"): square corners (Trending's, 2026-12-03 — a hover video never rounds them), --m-tile behind, the media cover */
 .fd-tile{position:relative;min-width:0;overflow:hidden;border-radius:0;background:var(--m-tile);cursor:default;outline-offset:-2px}
 .fd-tile.done{cursor:pointer}
-.fd-tile.open{outline:2px solid var(--m-ink);outline-offset:-2px}
+/* OP11 (2026-12-08): the open mark and the keyboard ring are a 2 px inset ring on ::after, z 2: above the absolutely
+   placed picture (an outline with a negative offset was painted under it, so neither showed), under the tile's own
+   controls (z 3: the hover box, the quick Save, the tags) and the Select ring (.tr-ring, z 4). */
+.fd-tile.open::after,.fd-tile:focus-visible::after{content:"";position:absolute;inset:0;z-index:2;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none}
 .fd-tile .fd-media,.fd-tile .fd-media>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .fd-grid.square .fd-tile .fd-media,.fd-grid.square .fd-tile .fd-media>*{object-position:50% 22%}
 .fd-tile.running .fd-media{filter:blur(12px) saturate(.6) brightness(.7);transform:scale(1.35)}
@@ -46,7 +49,7 @@
 .fd-fail{position:absolute;left:9px;bottom:8px;font-size:11.5px;font-weight:600;color:#fff}
 .fd-dur{position:absolute;right:8px;bottom:7px;font-size:11px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.55);
   font-variant-numeric:tabular-nums;pointer-events:none}
-.fd-tile:focus-visible{outline:2px solid var(--m-ink);outline-offset:-2px}
+.fd-tile:focus-visible{outline:none}
 /* FT1 (2026-11-29): who made it and when — Saved's tag (trending.css .tr-sv: 16 high, radius 3, 10 / 700 on white, the
    day grey; a long name gives way, the day stays) without its bookmark, bottom-left on the length's line (their centres
    level). A video tile too narrow for both: the tag sits just above the length; a tile too narrow for the day: none. */
