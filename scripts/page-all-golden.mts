@@ -52,11 +52,11 @@ for (const rows of [0, 1, 999, 1000, 2100, 3000, 3500]) {
   check("throw on page 1 of 3,500: both throw", [await err(() => pageAll(source(3500, { throwAt: 1 }).page)), await err(() => pageAll(source(3500, { throwAt: 1 }).page, 1000, 20, 3))], ["boom 1", "boom 1"]);
   check("throw on page 2 of 1,500 (after the short page 1): neither throws", [await err(() => pageAll(source(1500, { throwAt: 2 }).page)), await err(() => pageAll(source(1500, { throwAt: 2 }).page, 1000, 20, 3))], ["ok", "ok"]);
 }
-// the callers: only fetchBatchAggs reads ahead
+// the callers: only batchAggs.aggsOf reads ahead (OP11 repin: fetchBatchAggs split into fetchBatchList + aggsOf, the read itself unchanged)
 {
   const { readFileSync } = await import("node:fs");
   const s = readFileSync("src/components/history/batchAggs.ts", "utf8").replace(/\s+/g, " ");
-  check("fetchBatchAggs: pageAll(…, 1000, 20, 3)", /\.returns<AggGen\[\]>\(\), 1000, 20, 3, \);/.test(s), true);
+  check("aggsOf: pageAll(…, 1000, 20, 3)", /\.returns<AggGen\[\]>\(\), 1000, 20, 3, \);/.test(s), true);
 }
 
 console.log(`${pass}/${pass + fail} OK`);
