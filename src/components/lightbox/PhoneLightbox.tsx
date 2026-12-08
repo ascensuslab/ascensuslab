@@ -27,13 +27,14 @@ import VideoStill from "@/components/ui/VideoStill";
 import { stageVideo } from "@/components/lightbox/stageVideo";
 import ActionBar from "@/components/shell/ActionBar";
 import ComparePair from "@/components/lightbox/ComparePair";
+import StagePicture from "@/components/lightbox/StagePicture";
 import RefSwitch from "@/components/lightbox/RefSwitch";
 import OpenCarousel from "@/components/lightbox/OpenCarousel";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { SLOT_COPY } from "@/components/characters/slotsModel";
-import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, copyValueOf, fileMetaOf, lbShownOf, refStageOf, whoRowsOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
+import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, copyValueOf, fileMetaOf, lbShownOf, refStageOf, stagePictureOf, whoRowsOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
 import { CopyButton, MakingCaption, MakingFor, MakingSheet, type Making } from "@/components/trending/copy/TrendingMaking";
 import { DoManuallyPhone, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { OPEN_COPY } from "@/components/studio/fromRow";
@@ -82,6 +83,16 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
     else v.pause();
   };
   if (!item.video) {
+    // OP12: the tile's preview first, the original over it once decoded (the desktop's StagePicture, the one rule
+    // stagePictureOf — `item` is already the file on show, the raw while Raw is on)
+    const pic = stagePictureOf(item, { feed: false, raw: false, original: false });
+    if (pic?.light) {
+      return (
+        <div className="plb-lit">
+          <StagePicture url={pic.url} light={pic.light} className="plb-img" alt={item.id} />
+        </div>
+      );
+    }
     // the original picture (never a thumb); RD1f: the item's `display` variant when it carries one
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={item.display ?? item.url} alt={item.id} className="plb-img" draggable={false} onError={item.display ? thumbFallback : undefined} />;

@@ -38,6 +38,7 @@ import { outputDisplayId, runShortId, type DisplayRun } from "@/lib/displayIds";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { posterUrlOf } from "@/lib/poster";
 import { isTrendingFile } from "@/lib/media";
+import { thumbUrl } from "@/lib/thumb";
 import { withWhoRow, type LbItem, type LbRow, type LbSource } from "@/components/lightbox/lightboxModel";
 import { TEAM_COPY, savedOnDate } from "@/lib/team";
 import type { TileTagValue } from "@/components/ui/TileTag";
@@ -592,6 +593,11 @@ export function ambientOf(items: readonly FeedItem[]): string | null {
 }
 
 // ── the lightbox's item (lightbox/lightboxModel.ts LbItem) ──
+
+/** The picture a tile shows (FeedGrid's Media): its 400 px variant. OP12: also the Lightbox's light picture (LbItem.light),
+ *  so the stage's first paint is a file the browser and Cloudflare already have. One rule for both, or the light picture
+ *  becomes a new transformation per open. */
+export const tilePreviewOf = (url: string): string => thumbUrl(url, 400);
 const fileNameOf = (url: string): string => decodeURIComponent(url.split("#")[0].split("?")[0].split("/").pop() ?? "");
 const extOf = (url: string): string => (fileNameOf(url).split(".").pop() ?? "").toUpperCase();
 const picOf = (v: unknown): { url: string; name: string } => (typeof v === "string" ? { url: v, name: "" } : { url: str(obj(v).url), name: str(obj(v).name) });
@@ -819,6 +825,8 @@ export function lightboxItemOf(it: FeedItem): LbItem {
     link: null,
     studio: studioOf(it),
     thumb: url,
+    // OP12: the stage's first paint = the tile's own preview (a picture only; a video plays its own file)
+    ...(it.video || !url ? {} : { light: tilePreviewOf(url) }),
     // the raw decode and the LUT it was graded with — only on a swap picture that has one (the toggle's)
     ...(it.raw ? { raw: it.raw, lut: swapOf(it.job)?.lutStrength ?? null } : {}),
     // LE4: a generations row = an output of a Lab run → Edit is offered

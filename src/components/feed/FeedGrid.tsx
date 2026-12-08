@@ -49,7 +49,7 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import { isSwapJob } from "@/lib/jobs";
 import { progressLine, progressOf } from "@/lib/progressView";
 import { modelNameOf } from "@/components/feed/jobsView";
-import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { thumbFallback } from "@/lib/thumb";
 import { TYPE_ICON } from "@/components/playground/catalogView";
 import { Glyph } from "@/components/saved/SavePicker";
 import { CtMark, type CtTileMark } from "@/components/ctExport/CtMark";
@@ -64,6 +64,7 @@ import {
   rowIdOf,
   selectableItem,
   tileFlex,
+  tilePreviewOf,
   type FeedItem,
   type FeedSection,
   type FeedShape,
@@ -75,7 +76,7 @@ export const TILE_COPY = { failed: "Failed", open: "Open", select: "Select", uns
 function Media({ src, video, playing, onDuration }: { src: string; video: boolean; playing: boolean; onDuration?: (s: number) => void }) {
   if (video) return <VideoStill src={src} playing={playing} onDuration={onDuration} className="fd-media" />;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={thumbUrl(src, 400)} alt="" className="fd-media" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />;
+  return <img src={tilePreviewOf(src)} alt="" className="fd-media" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />;
 }
 
 const TICK = "M5 12.5l4.5 4.5L19 7.5";
