@@ -169,7 +169,7 @@ const route = readFileSync("src/app/api/studio/open/route.ts", "utf8");
 check("wiring: useSessions reads /api/studio/open and primes before the list is set", sess.includes("/api/studio/open?studio=") && sess.indexOf("primeOpen(") < sess.indexOf("setList(b.sessions)"), true);
 check("wiring: the first strip page from takeStrip(key), else the read", runs.includes("const primed = takeStrip(key);"), true);
 check("wiring: useTries' first round only takes the primed states", triesSrc.includes("first ? firstRead(want, readTries) : readTries(want)"), true);
-check("wiring: route = the acting account, no-store", route.includes("requireActiveUser()") && route.includes("readStudioOpen(createAdminClient(), user.id, studio, kept, timings)") && route.includes('"Server-Timing": serverTimingOf(timings)') && route.includes('"Cache-Control": "no-store"'), true);
+check("wiring: route = the acting account, no-store", route.includes("requireActiveUser()") && route.includes("readStudioOpen(createAdminClient(), user.id, studio, kept, timings)") && route.includes('{ headers: { ...NO_STORE, "Server-Timing": serverTimingOf(timings) } }') && route.includes('const NO_STORE = { "Cache-Control": "no-store" };') && route.includes('"Cache-Control": "no-store"'), true);
 
 console.log(`studio-open golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);
