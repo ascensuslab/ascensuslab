@@ -126,7 +126,7 @@ async function readReelHandles(sb: Supabase, ids: readonly (string | null)[]): P
 
 /** the top-level runs (a page) + their children + their outputs; `prev` = the last read: a run settled since then keeps
  *  its children and outputs from it (historyLive.settledRunIds) */
-async function readWorkflowRuns(sb: Supabase, limit: number, prev: WfRaw | null = null): Promise<WfRaw> {
+export async function readWorkflowRuns(sb: Supabase, limit: number, prev: WfRaw | null = null): Promise<WfRaw> {
   const read = (cols: string) => sb.from("workflow_runs").select(cols).is("parent_run_id", null).order("created_at", { ascending: false }).range(0, limit - 1);
   let { data, error } = await read(byCol ? RUN_COLS_BY : RUN_COLS);
   if (error && byCol && missingColumn(error, "started_by")) {
@@ -286,12 +286,17 @@ export function useHistoryRuns(): HistoryData {
   const batchLive = useRef(false);
   // what the queued read must be: one full read wins over any number of live ones
   const wantFull = useRef(false);
+  // OP11 (2026-12-08): a full read that also reads every run's children and outputs again (the mount, a Realtime
+  // (re)subscribe). Show older is a full read WITHOUT it: the runs already read and settled keep theirs (historyLive
+  // settledRunIds, as the live re-read does), only the runs it adds are asked — 480 → 1,273 rows: 7 chunks, not 12
+  const wantAll = useRef(false);
   // a Realtime row was patched while a read was in flight: that read's answer may predate it and replaces it, so the
   // next pass reads every run's outputs again (no settled run kept from the last read)
   const rereadRuns = useRef(false);
 
-  const load = useCallback(async (mode: "full" | "live" = "full") => {
-    if (mode === "full") wantFull.current = true;
+  const load = useCallback(async (mode: "full" | "older" | "live" = "full") => {
+    if (mode !== "live") wantFull.current = true;
+    if (mode === "full") wantAll.current = true;
     if (busy.current) {
       again.current = true;
       return;
@@ -304,8 +309,9 @@ export function useHistoryRuns(): HistoryData {
         const k = scaleRef.current;
         const prev = rawRef.current;
         const full = wantFull.current || !prev;
-        const keepSettled = !full && !rereadRuns.current;
+        const keepSettled = !!prev && !wantAll.current && !rereadRuns.current;
         wantFull.current = false;
+        wantAll.current = false;
         rereadRuns.current = false;
         const [wf, bar, list, chars, trashed] = await Promise.all([
           readWorkflowRuns(sb, PAGE.runs * k, keepSettled ? prev.wf : null),
@@ -440,7 +446,7 @@ export function useHistoryRuns(): HistoryData {
     scaleRef.current *= 2;
     setScale(scaleRef.current);
     setLoadingOlder(true);
-    void load("full").finally(() => alive.current && setLoadingOlder(false));
+    void load("older").finally(() => alive.current && setLoadingOlder(false));
   }, [load]);
 
   const loadBatches = useCallback((ids: string[]) => {
