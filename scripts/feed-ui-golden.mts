@@ -2198,5 +2198,22 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ], [true, true, true, 1, false, true, false]);
 }
 
+
+// OP11 (2026-12-08): the Feed tile's open mark and keyboard ring sit ABOVE the picture (::after, z 2) and UNDER the
+// tile's controls (z 3: the hover box .tr-chk, the quick Save, the tags .tr-sv) and the Select ring (.tr-ring, z 4).
+// An outline with a negative offset was painted under the absolutely placed picture: neither showed.
+{
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync("src/components/feed/feed.css", "utf8");
+  const tcss = readFileSync("src/components/trending/trending.css", "utf8");
+  const zOf = (src: string, sel: RegExp) => Number(/z-index:(\d+)/.exec(sel.exec(src)?.[0] ?? "")?.[1] ?? NaN);
+  check("OP11 Feed tile ring: ::after above the picture, under the controls; no outline left on the tile", [
+    css.includes('.fd-tile.open::after,.fd-tile:focus-visible::after{content:"";position:absolute;inset:0;z-index:2;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none}'),
+    css.includes(".fd-tile:focus-visible{outline:none}"),
+    /\.fd-tile(\.open|:focus-visible)\{[^}]*outline:2px/.test(css),
+    (css.match(/\.fd-tile[^{,]*::(after|before)/g) ?? []).length,
+    zOf(css, /\.fd-qsave\{[^}]*\}/) > 2, zOf(tcss, /\.tr-chk\{[^}]*\}/) > 2, zOf(tcss, /\.tr-sv\{[^}]*\}/) > 2, zOf(tcss, /\.tr-ring\{[^}]*\}/) > 2,
+  ], [true, true, false, 2, true, true, true, true]);
+}
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);
