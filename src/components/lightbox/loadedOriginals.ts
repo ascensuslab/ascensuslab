@@ -42,13 +42,15 @@ export function nextOriginalOf(index: number, dir: 1 | -1, count: number, pictur
 }
 
 /** What the ONE load ahead does on a change of the stage (pure): `cancel` the request in flight, `start` a new one.
- *  - a step TO the picture in flight keeps its request (the stage takes it over: StagePicture shows it once loaded);
+ *  - a step TO the picture in flight keeps its request while that picture is not loaded (the stage takes it over:
+ *    StagePicture shows it once loaded); once loaded, the leftover is cancelled and the next starts;
  *  - once the one on show has loaded, the next original starts (unless it is the one already in flight);
  *  - a request in flight for a picture neither on show nor next (a step elsewhere) is cancelled.
  *  Close and saveData cancel outside this rule (the Lightbox's effects). */
 export function aheadActionOf(o: { shown: string | null; shownLoaded: boolean; next: string | null; inflight: string | null }): { cancel: boolean; start: string | null } {
   const { shown, shownLoaded, next, inflight } = o;
-  if (inflight && inflight === shown) return { cancel: false, start: null };
+  // kept only while the stage still waits for it; once loaded (the stage's own request may land first) fall through
+  if (inflight && inflight === shown && !shownLoaded) return { cancel: false, start: null };
   const want = shownLoaded ? next : null;
   if (want && want === inflight) return { cancel: false, start: null };
   return { cancel: !!inflight, start: want };

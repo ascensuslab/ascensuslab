@@ -122,10 +122,10 @@ check("B ONE original ahead: only once the one on show has loaded, the next in t
     O.nextOriginalOf(1, 1, 4, at(pics), none), O.nextOriginalOf(0, 1, 4, at(pics), (u) => u === "o1"), O.nextOriginalOf(2, 1, 4, at({ 3: null }), none),
   ], ["o1", "o0", null, null, null, null, null]);
   const act = (shown: string | null, shownLoaded: boolean, next: string | null, inflight: string | null) => O.aheadActionOf({ shown, shownLoaded, next, inflight });
-  check("B aheadActionOf: a step TO the picture in flight keeps it (loaded or not); the one on show loaded → start the next; the next already in flight → keep; a step elsewhere → cancel; nothing loaded yet → nothing starts", [
-    act("o1", false, null, "o1"), act("o0", true, "o1", null), act("o0", true, "o1", "o1"), act("o3", false, null, "o1"), act("o3", true, "o4", "o1"), act("o0", false, "o1", null), act(null, false, null, "o1"),
+  check("B aheadActionOf: a step TO the picture in flight keeps it while not loaded; loaded (the stage's own load first) → the leftover cancelled and the next started; the one on show loaded → start the next; the next already in flight → keep; a step elsewhere → cancel; nothing loaded yet → nothing starts", [
+    act("o1", false, null, "o1"), act("o1", true, "o2", "o1"), act("o0", true, "o1", null), act("o0", true, "o1", "o1"), act("o3", false, null, "o1"), act("o3", true, "o4", "o1"), act("o0", false, "o1", null), act(null, false, null, "o1"),
   ], [
-    { cancel: false, start: null }, { cancel: false, start: "o1" }, { cancel: false, start: null }, { cancel: true, start: null }, { cancel: true, start: "o4" }, { cancel: false, start: null }, { cancel: true, start: null },
+    { cancel: false, start: null }, { cancel: true, start: "o2" }, { cancel: false, start: "o1" }, { cancel: false, start: null }, { cancel: true, start: null }, { cancel: true, start: "o4" }, { cancel: false, start: null }, { cancel: true, start: null },
   ]);
   check("B the stage takes over a load ahead of its own picture: once that url is loaded it asks for the original at once (no rest)", [
     /const ahead = useOriginalLoaded\(url\);\s*const ask = want \|\| ahead;/.test(sp), /\{ask && \(/.test(sp),
