@@ -539,7 +539,7 @@ function xdeps(o: { raw?: { id: string; url: string } | null; runs: { id: string
       `${S}/characters/u/c/cut.png`, plain.url, null,
     ]);
     check("I OP1 the Lightbox: the stage and the preload read the one rule; the preload never names a neighbour's original, is keyed by its URLs and stands down when the browser saves data", [
-      /const pic = stagePictureOf\(item, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\);/.test(lbSrc), /stageRequestOf\(adj, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\)/.test(lbSrc),
+      /const pic = stagePictureOf\(item, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\);/.test(lbSrc), /preloadRequestOf\(stagePictureOf\(adj, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\), isOriginalLoaded\)/.test(lbSrc), // OP12 REPIN: the preload's rule is stagePictureOf + preloadRequestOf (a neighbour's original only when this page already loaded it)
       /adj\.url|adj\.reference/.test(lbSrc), /\}, \[ahead\]\);/.test(lbSrc), /connection\?\.saveData\) return;/.test(lbSrc),
     ], [true, true, false, true, true]);
   }

@@ -78,10 +78,10 @@ const phone = code("src/components/lightbox/PhoneLightbox.tsx");
 const cmp = code("src/components/lightbox/ComparePair.tsx");
 const css0 = src("src/components/lightbox/lightbox.css");
 check("B FeedGrid's tile draws tilePreviewOf (the one rule), no second 400 px expression", [/src=\{tilePreviewOf\(src\)\}/.test(grid), /thumbUrl\(src, 400\)/.test(grid)], [true, false]);
-check("B the stage: display → Still, else light → StagePicture (inside ZoomBox, keyed per item), else the original; the preload reads stageRequestOf", [
+check("B the stage: display → Still, else light → StagePicture (inside ZoomBox, keyed per item), else the original; the preload reads stagePictureOf + preloadRequestOf", [
   /pic\.display \? \([\s\S]{0,120}<Still[\s\S]{0,120}\) : pic\.light \? \([\s\S]{0,80}<StagePicture url=\{pic\.url\} light=\{pic\.light\} className="lb-img" \/>/.test(lb),
   /<ZoomBox key=\{item\.key\}>[\s\S]{0,400}<StagePicture/.test(lb),
-  /stageRequestOf\(adj, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\)/.test(lb),
+  /preloadRequestOf\(stagePictureOf\(adj, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\), isOriginalLoaded\)/.test(lb),
 ], [true, true, true]);
 check("B StagePicture: the original only after ORIGINAL_REST_MS, shown on load + decode, the light hidden after, the download dropped on leave", [
   /setTimeout\(\(\) => setWant\(true\), ORIGINAL_REST_MS\)/.test(sp), /clearTimeout/.test(sp), /\{ask && \(/.test(sp),
@@ -97,19 +97,20 @@ check("B the phone stage draws the same light-first picture through the one rule
   /\.light\b/.test(cmp), /download[^\n]*\.light\b/i.test(lb),
 ], [true, true, true, true, false, false]);
 const lo = code("src/components/lightbox/loadedOriginals.ts");
-check("B an original already loaded on this page (a step back, the Raw toggle, the one loaded ahead) is drawn ALONE from the first frame: no preview, no fade, no wait; the stage's own load writes it; the preview falls back to the original if its transformation is refused", [
+check("B an original already loaded on this page (a step back, the Raw toggle, the one loaded ahead) is drawn at once: no rest, no fade, no decode wait, over its preview until its load (the preview hidden then); the stage's own load writes it; the preview falls back to the original if its transformation is refused", [
   /const \[seen\] = useState\(\(\) => isOriginalLoaded\(url\)\);/.test(sp),
-  /if \(seen\) \{\s*return <img src=\{url\} alt=\{alt\} className=\{className\} draggable=\{false\} data-original \/>;/.test(sp),
+  /if \(seen\) \{[\s\S]{0,500}<img src=\{light\}[^>]*lb-light\$\{on \? " gone" : ""\}[\s\S]{0,200}<img src=\{url\} alt=\{alt\} className=\{`\$\{className\} lb-seen`\} draggable=\{false\} data-original onLoad=\{\(\) => setOn\(true\)\} \/>/.test(sp),
+  /img\.lb-seen\{background:transparent\}/.test(css0) && /img\.lb-light\.gone\{visibility:hidden\}/.test(css0),
   /markOriginalLoaded\(url\);/.test(sp), /<img src=\{light\}[^>]*onError=\{thumbFallback\}/.test(sp), /const loaded = new Set/.test(sp),
-], [true, true, true, true, false]);
+], [true, true, true, true, true, false]);
 check("B ONE original ahead: only once the one on show has loaded, the next in the last step's direction, kept on a step to it, cancelled on a step elsewhere / close (aheadActionOf), never when saving data, written to loadedOriginals on load", [
   /const shownLoaded = useOriginalLoaded\(shownPic\?\.light \? shownPic\.url : null\);/.test(lb),
   /const nextOriginal = item && shownLoaded \? nextOriginalOf\(index, walk\.dir, items\.length, \(i\) => stagePictureOf\(items\[i\], stageOpts\), isOriginalLoaded\) : null;/.test(lb),
   /if \(index !== walk\.index\) setWalk\(\{ index, dir: index >= 0 && walk\.index >= 0 && index < walk\.index \? -1 : 1 \}\);/.test(lb),
   /if \(\(navigator[^\n]*saveData\) return cancelAhead\(\);/.test(lb),
   /const a = aheadActionOf\(\{ shown: aheadShown, shownLoaded, next: nextOriginal, inflight: aheadInFlight\(\) \}\);\s*if \(a\.cancel\) cancelAhead\(\);\s*if \(a\.start\) startAhead\(a\.start\);\s*\}, \[aheadShown, shownLoaded, nextOriginal\]\);/.test(lb),
-  /if \(!open\) return;\s*return \(\) => cancelAhead\(\);\s*\}, \[open\]\);/.test(lb),
-  /im\.onload = \(\) => \{\s*markOriginalLoaded\(url\);/.test(lo), /if \(inflight && !inflight\.im\.complete\) inflight\.im\.src = "";/.test(lo),
+  /if \(!open\) return;\s*return \(\) => releaseAhead\(\);\s*\}, \[open\]\);/.test(lb),
+  /im\.onload = \(\) => \{\s*markOriginalLoaded\(url\);/.test(lo), /if \(inflight && !inflight\.im\.complete\) \{\s*inflight\.im\.src = "";/.test(lo),
   /listeners/.test(lo) && /useSyncExternalStore/.test(lo),
 ], [true, true, true, true, true, true, true, true, true]);
 {
@@ -130,6 +131,14 @@ check("B ONE original ahead: only once the one on show has loaded, the next in t
   check("B the stage takes over a load ahead of its own picture: once that url is loaded it asks for the original at once (no rest)", [
     /const ahead = useOriginalLoaded\(url\);\s*const ask = want \|\| ahead;/.test(sp), /\{ask && \(/.test(sp),
   ], [true, true]);
+  const pk = (url: string, light: string | null, display: string | null = null) => ({ url, light, display });
+  check("B preloadRequestOf: a neighbour whose original this page loaded → that original (held, no download); else its display / light / original as its stage asks; nothing → null", [
+    O.preloadRequestOf(pk("o1", "l1"), (u) => u === "o1"), O.preloadRequestOf(pk("o1", "l1"), none), O.preloadRequestOf(pk("o2", null, "d2"), (u) => u === "o2"), O.preloadRequestOf(pk("o3", null), none), O.preloadRequestOf(null, none),
+  ], ["o1", "l1", "d2", "o3", null]);
+  check("B the one loaded ahead stays held after its load (until the next replaces it or the close): startAhead keeps it in `held`, its load does not drop it, releaseAhead (the close) does", [
+    /inflight = mine;\s*held = im;/.test(lo), /im\.onload = \(\) => \{\s*markOriginalLoaded\(url\);\s*if \(inflight === mine\) inflight = null;\s*\};/.test(lo),
+    /export function releaseAhead\(\): void \{\s*cancelAhead\(\);\s*held = null;/.test(lo),
+  ], [true, true, true]);
   O.markOriginalLoaded("u1");
   check("B markOriginalLoaded / isOriginalLoaded", [O.isOriginalLoaded("u1"), O.isOriginalLoaded("u2")], [true, false]);
 }

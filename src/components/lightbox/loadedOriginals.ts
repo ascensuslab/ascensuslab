@@ -58,11 +58,24 @@ export function aheadActionOf(o: { shown: string | null; shownLoaded: boolean; n
 
 /** the request in flight (one at most) */
 let inflight: { url: string; im: HTMLImageElement } | null = null;
+/** the last original loaded ahead, still referenced after its load (a live Image keeps it in the browser's memory
+ *  cache, so the step to it draws from frame 1) until the next one replaces it or the Lightbox closes */
+let held: HTMLImageElement | null = null;
 export const aheadInFlight = (): string | null => inflight?.url ?? null;
+/** a step elsewhere: the request in flight is cancelled (the one already loaded stays held) */
 export function cancelAhead(): void {
-  if (inflight && !inflight.im.complete) inflight.im.src = "";
+  if (inflight && !inflight.im.complete) {
+    inflight.im.src = "";
+    if (held === inflight.im) held = null;
+  }
   inflight = null;
 }
+/** the close: nothing in flight, nothing held */
+export function releaseAhead(): void {
+  cancelAhead();
+  held = null;
+}
+export const aheadHeld = (): HTMLImageElement | null => held;
 export function startAhead(url: string): void {
   cancelAhead();
   const im = new window.Image();
@@ -74,7 +87,18 @@ export function startAhead(url: string): void {
   };
   im.onerror = () => {
     if (inflight === mine) inflight = null;
+    if (held === im) held = null;
   };
   im.src = url;
   inflight = mine;
+  held = im;
+}
+
+/** What the neighbour preload asks for (pure): the neighbour's ORIGINAL when this page has already loaded it (a cache
+ *  hit, no download — it keeps the picture just left in memory, as production's preload did), else what its stage
+ *  asks first (stageRequestOf: the display variant or the light picture, or the original when it has neither). */
+export function preloadRequestOf(pic: { url: string; display: string | null; light: string | null } | null, isLoaded: (url: string) => boolean): string | null {
+  if (!pic) return null;
+  if (pic.light && isLoaded(pic.url)) return pic.url;
+  return pic.display ?? pic.light ?? pic.url;
 }

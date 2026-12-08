@@ -27,8 +27,14 @@ an option for Bartolic, not built.
   `object-fit: contain` → no size jump; zoom / pan live on ZoomBox → kept. A step before the rest asks for nothing; a
   step while the original loads removes its `src` (download cancelled).
 - An original already loaded on this page (`loadedOriginals.ts`: a step back, the l / Raw toggle, the one loaded ahead)
-  is drawn ALONE from the first frame, a plain stage picture: no preview, no fade, no wait (audit: a second look pulsed
-  soft for 230–340 ms where production was sharp at 2–15 ms).
+  is drawn at once: no rest, no fade, no decode wait (audit: a second look pulsed soft for 230–340 ms where production
+  was sharp at 2–15 ms), over its preview until its load event (transparent until drawn), in case the browser has freed
+  it since (a far jump, a reopen minutes later).
+- The browser keeps those originals only while something holds them (audit clock: a step to a loaded picture sometimes
+  drew a blank stage for 26–103 ms). So the one loaded ahead stays referenced after its load until the next replaces it
+  or the Lightbox closes, and the neighbour preload asks for a neighbour's ORIGINAL when this page already loaded it (a
+  cache hit, no download: the picture just left stays held, as production's preload held both), else its light
+  picture (`preloadRequestOf`).
 - ONE original ahead (audit: a rested step was soft for 1–2 s on the phone at 20 Mbit/s, sharp at once on production,
   which preloaded both neighbours' originals): once the original on show has loaded, the Lightbox loads the next item's
   original in the direction of the last step (forward at first; `nextOriginalOf`, only an item whose stage would draw a

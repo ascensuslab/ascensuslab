@@ -35,7 +35,7 @@ import RefSwitch from "@/components/lightbox/RefSwitch";
 import CompareGrid from "@/components/lightbox/CompareGrid";
 import OpenCarousel from "@/components/lightbox/OpenCarousel";
 import StagePicture from "@/components/lightbox/StagePicture";
-import { aheadActionOf, aheadInFlight, cancelAhead, isOriginalLoaded, nextOriginalOf, startAhead, useOriginalLoaded } from "@/components/lightbox/loadedOriginals";
+import { aheadActionOf, aheadInFlight, cancelAhead, isOriginalLoaded, nextOriginalOf, preloadRequestOf, releaseAhead, startAhead, useOriginalLoaded } from "@/components/lightbox/loadedOriginals";
 import ZoomBox from "@/components/lightbox/ZoomBox";
 import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
 import { posterUrlOf } from "@/lib/poster";
@@ -69,7 +69,6 @@ import {
   mediaHeightOf,
   refStageOf,
   stagePictureOf,
-  stageRequestOf,
   stripWindowOf,
   tabWrapOf,
   withLutKey,
@@ -492,7 +491,8 @@ export default function Lightbox({
     ? [1, -1]
         .map((d) => {
           const adj = items[index + d];
-          return (adj && stageRequestOf(adj, { feed: feedLb, raw: rawWanted, original: origWanted })) || "";
+          // OP12: a neighbour whose original this page already loaded is held by its original (no download), else stageRequestOf
+          return (adj && preloadRequestOf(stagePictureOf(adj, { feed: feedLb, raw: rawWanted, original: origWanted }), isOriginalLoaded)) || "";
         })
         .filter(Boolean)
         .join("\n")
@@ -533,7 +533,7 @@ export default function Lightbox({
   const open = !!item;
   useEffect(() => {
     if (!open) return;
-    return () => cancelAhead();
+    return () => releaseAhead();
   }, [open]);
 
   if (!item) return null;

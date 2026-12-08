@@ -6,16 +6,17 @@
 // decoded — no half-drawn paint, no size jump (both fill the same box with object-fit: contain), and inside ZoomBox, so
 // a zoom or pan already made stays. A step away before the rest asks for nothing; a step away while the original loads
 // cancels its download (the src is taken away, as VideoStill does for a video). An original that already loaded on this
-// page (loadedOriginals: a step back, the Raw toggle, the one loaded ahead) is drawn alone from the first frame — no
-// preview, no fade, no wait: the browser has it. One that finishes loading ahead while the preview shows is asked for at
-// once (no rest); if the rest ends first, the stage asks for the same url while that request runs.
+// page (loadedOriginals: a step back, the Raw toggle, the one loaded ahead) is drawn at once — no rest, no fade, no wait
+// for decode — over its preview until its load event, in case the browser freed it. One that finishes loading ahead
+// while the preview shows is asked for at once (no rest); if the rest ends first, the stage asks for the same url while
+// that request runs.
 import { useEffect, useRef, useState } from "react";
 import { ORIGINAL_REST_MS } from "@/components/lightbox/lightboxModel";
 import { isOriginalLoaded, markOriginalLoaded, useOriginalLoaded } from "@/components/lightbox/loadedOriginals";
 import { thumbFallback } from "@/lib/thumb";
 
 export default function StagePicture({ url, light, className, alt = "" }: { url: string; light: string; className: string; alt?: string }) {
-  // already loaded on this page → the original alone, as a plain stage picture (a remount per item, so read once)
+  // already loaded on this page → the original at once over its preview (a remount per item, so read once)
   const [seen] = useState(() => isOriginalLoaded(url));
   // the original is asked for only after the rest; `on` once it is decoded
   const [want, setWant] = useState(seen);
@@ -41,8 +42,16 @@ export default function StagePicture({ url, light, className, alt = "" }: { url:
   }, [ask]);
 
   if (seen) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt={alt} className={className} draggable={false} data-original />;
+    // the original at once, over the preview until its load event (a browser may have freed it since: a far jump, a
+    // reopen minutes later) — no rest, no fade, no wait for decode; the preview goes the moment it has loaded
+    return (
+      <>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={light} alt="" aria-hidden="true" className={`${className} lb-light${on ? " gone" : ""}`} draggable={false} onError={thumbFallback} />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt={alt} className={`${className} lb-seen`} draggable={false} data-original onLoad={() => setOn(true)} />
+      </>
+    );
   }
   return (
     <>
