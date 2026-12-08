@@ -97,9 +97,9 @@ check("B the phone stage draws the same light-first picture through the one rule
   /\.light\b/.test(cmp), /download[^\n]*\.light\b/i.test(lb),
 ], [true, true, true, true, false, false]);
 const lo = code("src/components/lightbox/loadedOriginals.ts");
-check("B an original already loaded on this page (a step back, the Raw toggle, the one loaded ahead) is drawn at once: no rest, no fade, no decode wait, over its preview until its load (the preview hidden then); the stage's own load writes it; the preview falls back to the original if its transformation is refused", [
+check("B an original already loaded on this page (a step back, the Raw toggle, the one loaded ahead) is drawn at once: no rest, no fade, no decode wait, over its preview until its load (the preview hidden then), its download cancelled on a step away (ref orig); the stage's own load writes it; the preview falls back to the original if its transformation is refused", [
   /const \[seen\] = useState\(\(\) => isOriginalLoaded\(url\)\);/.test(sp),
-  /if \(seen\) \{[\s\S]{0,500}<img src=\{light\}[^>]*lb-light\$\{on \? " gone" : ""\}[\s\S]{0,200}<img src=\{url\} alt=\{alt\} className=\{`\$\{className\} lb-seen`\} draggable=\{false\} data-original onLoad=\{\(\) => setOn\(true\)\} \/>/.test(sp),
+  /if \(seen\) \{[\s\S]{0,500}<img src=\{light\}[^>]*lb-light\$\{on \? " gone" : ""\}[\s\S]{0,200}<img ref=\{orig\} src=\{url\} alt=\{alt\} className=\{`\$\{className\} lb-seen`\} draggable=\{false\} data-original onLoad=\{\(\) => setOn\(true\)\} \/>/.test(sp),
   /img\.lb-seen\{background:transparent\}/.test(css0) && /img\.lb-light\.gone\{visibility:hidden\}/.test(css0),
   /markOriginalLoaded\(url\);/.test(sp), /<img src=\{light\}[^>]*onError=\{thumbFallback\}/.test(sp), /const loaded = new Set/.test(sp),
 ], [true, true, true, true, true, false]);

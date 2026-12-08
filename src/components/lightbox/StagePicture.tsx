@@ -49,7 +49,7 @@ export default function StagePicture({ url, light, className, alt = "" }: { url:
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={light} alt="" aria-hidden="true" className={`${className} lb-light${on ? " gone" : ""}`} draggable={false} onError={thumbFallback} />
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={url} alt={alt} className={`${className} lb-seen`} draggable={false} data-original onLoad={() => setOn(true)} />
+        <img ref={orig} src={url} alt={alt} className={`${className} lb-seen`} draggable={false} data-original onLoad={() => setOn(true)} />
       </>
     );
   }
