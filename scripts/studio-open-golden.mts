@@ -187,7 +187,12 @@ check("plainTryIds", plainTryIds(triesOfRows([
     play.includes("if (!shownId || !shownEnded || shownRead) return;"),
     play.includes("const lbTryId = lbTry && !readOf(lbTry.id) ? lbTry.id : null;"),
     (play.match(/getRun\((shownId|lbTryId)\)/g) ?? []).length,
-  ], [true, true, true, 2]);
+    // a read run view wins over the strip; the Lightbox's Made from / Info read the strip too; each with its try's model
+    play.includes("const readOf = (id: string) => usedBy[id] ?? stripUsed[id];"),
+    /const usedOf = \(id: string, model: string\) => \{\s*const r = readOf\(id\);/.test(play),
+    /const inputsOf = \(id: string\): unknown => \{\s*const r = readOf\(id\);/.test(play),
+    play.includes("if (view) m[t.id] = { view, model: t.model };"),
+  ], [true, true, true, 2, true, true, true, true]);
 }
 
 // wiring
