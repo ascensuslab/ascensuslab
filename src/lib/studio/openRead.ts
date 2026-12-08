@@ -17,16 +17,34 @@ import { readTryViews, type TryView } from "@/components/blueprints/triesView";
  *  out: the page reads them itself, as before. */
 export type StudioOpen = { sessions: StudioSession[]; stripKey?: string; strip?: StripPage; viewIds?: string[]; views?: Record<string, TryView> };
 
-export async function readStudioOpen(admin: SupabaseClient, account: string, studio: StudioScope, kept: string | null): Promise<StudioOpen> {
+/** OP9 (2026-12-08): where the open's time goes on the server, ms per part (sent as Server-Timing so a walk sees it) */
+export type OpenTimings = Partial<Record<"gate" | "sessions" | "strip" | "states", number>>;
+/** the Server-Timing header's value: `name;dur=ms` per part measured, in order. Pure. */
+export const serverTimingOf = (t: OpenTimings): string =>
+  (["gate", "sessions", "strip", "states"] as const)
+    .filter((k) => typeof t[k] === "number" && Number.isFinite(t[k]))
+    .map((k) => `${k};dur=${Math.round(t[k]! * 10) / 10}`)
+    .join(", ");
+
+export async function readStudioOpen(admin: SupabaseClient, account: string, studio: StudioScope, kept: string | null, timings: OpenTimings = {}, now: () => number = () => performance.now()): Promise<StudioOpen> {
   if (!account) throw new Error("readStudioOpen: no account");
+  let t0 = now();
+  const lap = (k: keyof OpenTimings) => {
+    const t = now();
+    timings[k] = t - t0;
+    t0 = t;
+  };
   const sessions = await listSessions(admin, account, studio);
+  lap("sessions");
   const open = openOf(sessions, kept);
   if (!open) return { sessions };
   const filter = filterOfSession(open);
   try {
     const strip = await selectTries(admin, "studio", null, filter, account);
+    lap("strip");
     const viewIds = plainTryIds(strip.tries.filter((t) => !filter.out?.includes(t.id)));
     const views = await readTryViews(admin, viewIds, account);
+    lap("states");
     return { sessions, stripKey: stripKeyOf("studio", filter), strip, viewIds, views };
   } catch (e) {
     // the page reads the strip and the states itself (the slow path): said in the logs, so a read that fails on every
