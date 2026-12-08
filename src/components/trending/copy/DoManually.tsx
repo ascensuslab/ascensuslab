@@ -6,6 +6,7 @@
 // don't have it, you first do a swap … after the swap, you put that picture in the carousel":
 // /studio/images?engine=character-swap&carousel=<id>&for=<character>, lib/studio/carouselEngine.ts). Nothing is spent here.
 
+// OP12: no prefetch. This row sits in the Lightbox, so each step to a new reel prefetched its Studio address (twice).
 import Link from "next/link";
 // OP8 D5: the words and the address without studioView.ts (the Studio's whole view model)
 import { MANUAL_COPY as STUDIO_COPY } from "@/components/studio/manualCopy";
@@ -52,7 +53,7 @@ export function DoManuallyRow({ target, forChar }: { target: ManualTarget; forCh
   const r = manualRowOf(target, forChar);
   return (
     <>
-      <Link href={r.href} className="dl ol mk-man" data-do-manually>
+      <Link href={r.href} prefetch={false} className="dl ol mk-man" data-do-manually>
         <SlidersGlyph size={13} />
         {STUDIO_COPY.doManually}
       </Link>
@@ -65,7 +66,7 @@ export function DoManuallyRow({ target, forChar }: { target: ManualTarget; forCh
 export function DoManuallyPhone({ target, forChar }: { target: ManualTarget; forChar: { id: string; name: string } | null }) {
   const r = manualRowOf(target, forChar);
   return (
-    <Link href={r.href} className="ol big mk-man" title={r.hint} data-do-manually>
+    <Link href={r.href} prefetch={false} className="ol big mk-man" title={r.hint} data-do-manually>
       <SlidersGlyph size={16} />
       {STUDIO_COPY.doManually}
     </Link>
