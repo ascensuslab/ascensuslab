@@ -358,8 +358,11 @@ export function usePictureMenu(o: PictureMenuOptions) {
   const [armed, setArmed] = useState(false);
   const items = o.lib.data?.items ?? [];
   const roster = o.lib.roster.filter((c) => !!c.id);
-  const byId = new Map(items.map((x) => [x.id, x]));
-  const its = req ? req.ids.map((id) => byId.get(id)).filter((x): x is WardrobeItem => !!x) : [];
+  // OP10 (LIB-2): the pictures' map only while a menu is open (every render of the page used to build it)
+  const its = req ? (() => {
+    const byId = new Map(items.map((x) => [x.id, x]));
+    return req.ids.map((id) => byId.get(id)).filter((x): x is WardrobeItem => !!x);
+  })() : [];
   const pics: MenuPic[] = its.map((it) => ({ id: it.id, status: o.statusOf(it), holders: it.characters ?? [] }));
   const place = o.place;
   const close = () => {
