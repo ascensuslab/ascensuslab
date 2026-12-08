@@ -664,3 +664,4 @@ body:has(.libp-cbov) .ui-tip{z-index:96}
 .libp-locx:hover:not(:disabled){background:var(--m-sel);color:var(--m-red)}
 .libp-locx:disabled{opacity:.45;cursor:default}
 .libp-dbody.ph .libp-locx{width:30px;height:30px;font-size:17px}
+.lib-more{height:1px}

@@ -499,7 +499,8 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
       }
     : undefined;
   const nameOf = (id: string) => roster.find((c) => c.id === id);
-  const cards = shown.map(({ item: it, models }) => {
+  // OP10 (LIB-2): built only while All outfits is the view shown (in a model's folder nothing draws them)
+  const cards = (active ? shown : []).map(({ item: it, models }) => {
     const slug = librarySlug(it);
     const on = sel.has(it.id);
     const cur = openId === it.id;
