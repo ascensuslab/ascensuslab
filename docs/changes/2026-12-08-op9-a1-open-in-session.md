@@ -16,7 +16,8 @@ browser like a tap on the tab) and the try is put in it, so the bar, the strip a
 - `visitOf` / `shownInSession` / `outOfStrip`: the opened try carries `visit` = the time of the open and its tile keys
   already out of that session then. It shows there although it was made before a Clear pressed BEFORE the open, or
   taken out BEFORE the open (he asked for it); a Clear or a Remove pressed AFTER the open treats it like any other try
-  (the audit's read, point 1). For this visit only: nothing is written to the session; another session never shows it.
+  (the audit's read, point 1). A Remove pressed after the open ends the exemption for the keys it names
+  (`unvisited`, `runs.unvisit` beside `sessions.removeTries`): a try out before the open, opened, then removed again goes. For this visit only: nothing is written to the session; another session never shows it.
   Every other try: `inSession` / `isOut` exactly as before.
 - Once per hand-off, keyed by the opened object (not the run id): the same try opened again later in the visit, after a
   tab tap, switches again (the audit's read, point 2).
@@ -25,12 +26,12 @@ browser like a tap on the tab) and the try is put in it, so the bar, the strip a
 
 **Files:** `src/lib/studio/session.ts`, `src/components/studio/play/StudioPlay.tsx` (the `opened` state + one effect),
 `src/components/studio/play/useStudioRuns.ts` (`visit` on `StudioTry`; the two filters); golden
-`scripts/studio-open-session-golden.mts` (`npm run studio-open-session:golden`, 39 checks); repins (source pins of the
+`scripts/studio-open-session-golden.mts` (`npm run studio-open-session:golden`, 43 checks); repins (source pins of the
 lines this changes, same meaning): `character-swap-golden` K "?open=<run> puts that run in the strip" (now `setOpened`,
 then `addTryRef.current({ ...opened, session: to, visit: visitOf(…) })`), `unified-studio-golden` E wiring (`outOfStrip`).
 
 **Gates:** `npx tsc --noEmit` 0 · `npm run lint` 0 errors (49 warnings, as main) · `wan:golden` 7/7 ·
-`studio-open-session:golden` 39/39 · touched goldens: character-swap, character-swap-video, unified-studio fail with
+`studio-open-session:golden` 43/43 · touched goldens: character-swap, character-swap-video, unified-studio fail with
 identical lines on main 559de07 and on this head; clean-batch, draw, library-handoff, describe-generate,
 outfit-extraction, raw-done, template-prompts green · `npm run build` clean (no Turbopack warnings block).
 

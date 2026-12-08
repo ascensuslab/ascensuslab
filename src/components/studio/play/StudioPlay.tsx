@@ -1967,6 +1967,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                             const open = sessions.open;
                             if (!open || !picked.size) return;
                             sessions.removeTries(open.id, [...picked]);
+                            runs.unvisit([...picked]);
                             setPicked(new Set());
                           }}
                         />

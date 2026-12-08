@@ -1,7 +1,7 @@
 // OP9 A1 (2026-12-08, his answer: "switch to the try's own session"): where a try opened by its link (?open=) is shown,
 // and that it shows there. `npm run studio-open-session:golden`.
 import { readFileSync } from "node:fs";
-import { inSession, isOut, outOfStrip, sessionOfOpened, shownInSession, visitOf, type StudioSession } from "../src/lib/studio/session";
+import { inSession, isOut, outOfStrip, sessionOfOpened, shownInSession, unvisited, visitOf, withOut, type StudioSession } from "../src/lib/studio/session";
 
 let pass = 0, fail = 0;
 const check = (name: string, got: unknown, want: unknown) => {
@@ -61,6 +61,18 @@ check("a take out before the open: kept; another take removed after: left out", 
   outOfStrip({ out: ["r#2", "r#1"] }, { id: "r", key: "r#1", visit: v("r", { out: ["r#2"] }) }),
 ], [false, true]);
 check("Removed AFTER the open (not out at the open): left out", outOfStrip(fB, { id: "r-out", visit: v("r-out", { out: [] }) }), true);
+{
+  // out before the open, opened, removed again (withOut leaves `out` as it was): left out — whole try and one take
+  const out = ["r", "q#1"];
+  const vr = visitOf("r", { out }, 1000), vq = visitOf("q", { out }, 1000);
+  const after = withOut(out, ["r", "q#1"]);
+  check("out before, opened: kept", [outOfStrip({ out }, { id: "r", visit: vr }), outOfStrip({ out }, { id: "q", key: "q#1", visit: vq })], [false, false]);
+  check("out before the open, opened, removed again: left out", [
+    outOfStrip({ out: after }, { id: "r", visit: unvisited(vr, ["r", "q#1"]) }),
+    outOfStrip({ out: after }, { id: "q", key: "q#1", visit: unvisited(vq, ["r", "q#1"]) }),
+  ], [true, true]);
+  check("unvisited: other keys stay overlooked; none named → the same visit", [unvisited({ at: 1, out: ["a", "a#2"] }, ["a"]).out, unvisited(vr, ["zz"]) === vr], [["a#2"], true]);
+}
 check("not out: kept", outOfStrip(fB, { id: "r-new" }), false);
 check("no visit, no change: shownInSession = inSession", [
   { id: "x", session: B, at: 600 }, { id: "x", session: B, at: 400 }, { id: "x", session: null, at: 600 }, { id: "r-out", session: B, at: 600 },
@@ -73,6 +85,7 @@ check("open path waits for the sessions (setOpened, twice: try + carousel)", (sr
 check("no opened try added straight to the strip", /addTryRef\.current\(t\.model|addTryRef\.current\(\{ id: runId/.test(src), false);
 // once per hand-off, keyed by the opened object: the same run opened again later (after a tab tap) switches again
 check("once per hand-off (not per run id)", src.includes("openedDone.current === opened)") && src.includes("openedDone.current = opened;") && !src.includes("openedDone.current === opened.id"), true);
+check("a Remove ends the exemption for its keys", src.includes("sessions.removeTries(open.id, [...picked]);\n                            runs.unvisit([...picked]);"), true);
 check("the visit carries the time and the keys out at the open", src.includes("visit: visitOf(opened.id, sessList.find((x) => x.id === to), Date.now())"), true);
 check("switch through the tabs' own pick", /if \(to && to !== sessOpenId\) pickSession\(to\);/.test(src), true);
 check("the strip applies shownInSession + outOfStrip", src.includes("shownInSession(t, sf)") && src.includes("!outOfStrip(sf, t)"), true);

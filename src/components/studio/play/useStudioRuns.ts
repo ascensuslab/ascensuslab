@@ -23,7 +23,7 @@ import { originalOfStamp } from "@/lib/edit/edit";
 import { readStudioStamp, readTemplateRef, type StudioTemplateRef } from "@/lib/studio/play";
 import { CHARACTER_SWAP, isCarouselEngine, readSwapStamp } from "@/lib/studio/characterSwap";
 import { toolId, toolOfStamp, type ToolKey } from "@/lib/studio/tools";
-import { outOfStrip, sessionOfStamp, shownInSession, type SessionFilter, type Visit } from "@/lib/studio/session";
+import { outOfStrip, sessionOfStamp, shownInSession, unvisited, type SessionFilter, type Visit } from "@/lib/studio/session";
 import { missingColumn } from "@/lib/team";
 import { remakeOf } from "@/lib/studio/carouselSteps";
 
@@ -126,6 +126,8 @@ export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "
   loaded: boolean;
   add: (t: NewTry) => void;
   drop: (id: string) => void;
+  /** OP9 A1: a Remove pressed after an open — the opened try's keys it names are no longer overlooked */
+  unvisit: (keys: readonly string[]) => void;
   /** BK1: older ones may be there (the last page read was full) */
   more: boolean;
   /** BK1: reading the next page now */
@@ -174,10 +176,11 @@ export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "
   }, [sid, actor]);
   /** a press the server refused made no run: its try goes (it would wait as "generating" forever) */
   const drop = useCallback((id: string) => setLocal((l) => l.filter((t) => t.id !== id)), []);
+  const unvisit = useCallback((keys: readonly string[]) => setLocal((l) => l.map((t) => (t.visit ? { ...t, visit: unvisited(t.visit, keys) } : t))), []);
   const tries = useMemo(() => {
     const seen = new Set<string>();
     const mine = filter ? local.filter((t) => shownInSession(t, filter)) : local;
     return [...mine, ...read].filter((t) => (seen.has(t.id) || outOfStrip(filter, t) ? false : (seen.add(t.id), true))).sort((a, b) => b.at - a.at);
   }, [local, read, filter]);
-  return { tries, loaded, add, drop, more: !!mineGot?.full, reading, older };
+  return { tries, loaded, add, drop, unvisit, more: !!mineGot?.full, reading, older };
 }

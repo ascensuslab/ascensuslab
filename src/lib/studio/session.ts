@@ -93,6 +93,12 @@ export const visitOf = (id: string, session: { out?: readonly string[] } | null 
   at: now,
   out: (session?.out ?? []).filter((k) => k === id || k.startsWith(`${id}#`)),
 });
+/** a Remove pressed after the open ends the exemption for the keys it names (they were out before the open and are
+ *  taken out again: out they go). Pure. */
+export const unvisited = (v: Visit, keys: readonly string[]): Visit => {
+  const out = v.out.filter((k) => !keys.includes(k));
+  return out.length === v.out.length ? v : { ...v, out };
+};
 /** a try as the strip shows it in a session: a try opened by its link (`visit`) in the session it was opened into, made
  *  before a Clear pressed before the open or not (he asked for it); any other by `inSession`. Pure. */
 export const shownInSession = (t: { id?: string; session?: string | null; at: number; visit?: Visit }, f: SessionFilter): boolean =>
