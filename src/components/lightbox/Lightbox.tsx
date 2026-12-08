@@ -34,6 +34,7 @@ import ComparePair, { Still } from "@/components/lightbox/ComparePair";
 import RefSwitch from "@/components/lightbox/RefSwitch";
 import CompareGrid from "@/components/lightbox/CompareGrid";
 import OpenCarousel from "@/components/lightbox/OpenCarousel";
+import StagePicture from "@/components/lightbox/StagePicture";
 import ZoomBox from "@/components/lightbox/ZoomBox";
 import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
 import { posterUrlOf } from "@/lib/poster";
@@ -715,6 +716,9 @@ export default function Lightbox({
                 <ZoomBox key={item.key}>
                   {pic.display ? (
                     <Still url={pic.url} display={pic.display} className="lb-img" />
+                  ) : pic.light ? (
+                    // OP12: the tile's own preview at once, the original over it once the step rests and it is decoded
+                    <StagePicture url={pic.url} light={pic.light} className="lb-img" />
                   ) : (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={pic.url} alt="" className="lb-img" draggable={false} />

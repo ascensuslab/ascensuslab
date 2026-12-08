@@ -534,7 +534,7 @@ function xdeps(o: { raw?: { id: string; url: string } | null; runs: { id: string
       L.stageRequestOf(plain, off), L.stageRequestOf(graded, { ...off, feed: true, raw: true }), L.stageRequestOf(graded, { ...off, feed: true }), L.stageRequestOf(graded, { ...off, raw: true }),
       L.stageRequestOf(ref, off), L.stageRequestOf(ref, { ...off, original: true }), L.stageRequestOf({ ...plain, video: true }, off),
     ], [
-      true, { url: `${S}/wardrobe/u/outfit/studio-h.png`, display: `${S}/cdn-cgi/image/width=1200,quality=85,format=webp/wardrobe/u/outfit/studio-h.png` },
+      true, { url: `${S}/wardrobe/u/outfit/studio-h.png`, display: `${S}/cdn-cgi/image/width=1200,quality=85,format=webp/wardrobe/u/outfit/studio-h.png`, light: null }, // OP12 repin: stagePictureOf now names `light` too (null here: the item carries a display)
       plain.url, graded.raw, plain.url, plain.url,
       `${S}/characters/u/c/cut.png`, plain.url, null,
     ]);

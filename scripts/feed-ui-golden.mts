@@ -156,6 +156,7 @@ import {
   type FeedKind,
   type FeedStatus,
   type ItemFrom,
+  tilePreviewOf,
 } from "@/components/feed/feedItems";
 import { TEAM_COPY, whoRowOf } from "@/lib/team";
 import LightboxMod from "@/components/lightbox/Lightbox";
@@ -1460,9 +1461,11 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const ta = top(a);
   check("(t) desktop, off: \"Raw\" before Side by side (its tooltip, aria-pressed false), the keys with l; the stage = output_0; the rail: LUT 0.3, File output_0.png", [
     [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true" data-tip="Raw" data-tip-say="[^"]+"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/button>/.test(ta),
-    count(ta, ">← → · i · c · l · esc<"), stageSrc(a, "lb-img"), railRows(a).slice(-2),
+    count(ta, ">← → · i · c · l · esc<"), stageSrc(a, "lb-img lb-light"), count(a, "data-original"), railRows(a).slice(-2),
   // LE1 REPIN (2026-12-05): Edit after Side by side (the picture on show — the raw while Raw is on)
-  ], [["Without the LUT (l)", "Side by side (c)", "Edit this picture — the original stays as it is", "Details · i", "Download", "Close · esc"], true, 1, o0, ["LUT: 0.3", "File: output_0.png"]]);
+  // OP12 REPIN (2026-12-08): the stage's first paint is the tile's preview (lb-light); the original output_0 comes after the
+  // rest, in the browser (StagePicture), so the server's markup names none yet. Raw on keeps the raw file (no light).
+  ], [["Without the LUT (l)", "Side by side (c)", "Edit this picture — the original stays as it is", "Details · i", "Download", "Close · esc"], true, 1, tilePreviewOf(o0), 0, ["LUT: 0.3", "File: output_0.png"]]);
   const b = lbHtml({ openKey: lb0.key, rawOpen: true });
   check("(t) desktop, on: .on + aria-pressed, the stage = raw_0, the rail: \"off (raw) · graded 0.3\", File raw_0.png, Download original's PNG", [
     count(top(b), 'class="lb-btn lb-raw on"'), count(top(b), 'aria-pressed="true" data-raw'), stageSrc(b, "lb-img"), railRows(b).slice(-2), /class="dl"[^>]*>[\s\S]*?Download original<span class="m">PNG<\/span>/.test(b),
@@ -1472,8 +1475,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const w = lbHtml({ openKey: lbW.key, rawOpen: true });
   const tr = lbHtml({ openKey: lb0.key, rawOpen: true, variant: "trending" });
   check("(t) never on a Wan video (its own file, no l), on Trending (the graded file)", [
-    count(w, "data-raw"), count(top(w), " · l · "), (w.match(/<video [^>]*src="([^"]+)"/) ?? [])[1], count(tr, "data-raw"), stageSrc(tr, "lb-img"),
-  ], [0, 0, lbW.url, 0, o0]);
+    count(w, "data-raw"), count(top(w), " · l · "), (w.match(/<video [^>]*src="([^"]+)"/) ?? [])[1], count(tr, "data-raw"), stageSrc(tr, "lb-img lb-light"),
+  ], [0, 0, lbW.url, 0, tilePreviewOf(o0)]); // OP12 REPIN: the graded file's tile preview first (Trending's variant has no Raw)
   const pOff = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {}, onRaw: () => {} }));
   const pOn = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {}, onRaw: () => {}, raw: true }));
   const pNo = renderToStaticMarkup(h(PhoneLightbox, { items, index: 2, onOpen: () => {}, raw: true }));

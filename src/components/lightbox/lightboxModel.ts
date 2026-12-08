@@ -47,6 +47,11 @@ export type LbItem = {
   /** RD1f: a resized variant the stage SHOWS for a picture (thumb.ts displayUrl) — loads in a blink where a 4 MP PNG takes
    *  seconds; Download, Open original and the tag keep `url`. Absent = the stage shows `url` (every other caller). */
   display?: string | null;
+  /** OP12 (D1): the picture's preview its page's tile already shows (the Feed's 400 px variant, feedItems tilePreviewOf):
+   *  the stage draws it at once, then the original once the step rests and the original is fully decoded
+   *  (StagePicture). Costs nothing new: the browser and Cloudflare already have it. Download, Open original, zoom's
+   *  detail, drag, Compare and Retouch keep `url`. Absent = the stage shows `url` (or `display`) as before. */
+  light?: string | null;
   video: boolean;
   /** the media's real width / height */
   ar: number;
@@ -322,24 +327,32 @@ export function lbShownOf(item: LbItem, raw: boolean): LbItem {
   const info = at >= 0 ? [...rows.slice(0, at), lut, ...rows.slice(at)] : [...rows, lut];
   if (!raw) return { ...item, info };
   const ext = (fileNameOfUrl(url).split(".").pop() ?? "").toUpperCase();
-  return { ...item, url, display: null, thumb: url, info, file: { type: ext || item.file.type, bytes: null } };
+  return { ...item, url, display: null, light: null, thumb: url, info, file: { type: ext || item.file.type, bytes: null } };
 }
 
 /** What a picture's stage asks the network for — ONE rule, for the stage and for the neighbours it loads ahead (a
  *  preload that asks for anything else is a download nobody uses). A reference: its no-background copy until Original is
  *  asked for. Else the file on show (the raw one while the Feed's Raw is on), and `display` when the item carries a
- *  screen-sized variant: the stage then draws that and never the original (Download keeps the original). A video → null. */
-export function stagePictureOf(item: LbItem, o: { feed: boolean; raw: boolean; original: boolean }): { url: string; display: string | null } | null {
+ *  screen-sized variant: the stage then draws that and never the original (Download keeps the original). OP12: else
+ *  `light` when the item carries its tile's preview (never with the raw on show: that preview is the graded picture's):
+ *  the stage draws it first and the original after (StagePicture). A video → null. */
+export function stagePictureOf(item: LbItem, o: { feed: boolean; raw: boolean; original: boolean }): { url: string; display: string | null; light: string | null } | null {
   if (item.video) return null;
-  if (item.reference) return { url: refStageOf(item, o.original).url, display: null };
+  if (item.reference) return { url: refStageOf(item, o.original).url, display: null, light: null };
   const view = o.feed && item.raw ? lbShownOf(item, o.raw) : item;
-  return { url: view.url, display: view.display ?? null };
+  const display = view.display ?? null;
+  const light = !display && view.light && view.light !== view.url ? view.light : null;
+  return { url: view.url, display, light };
 }
-/** the one URL of that the stage needs first (the variant when there is one) — what loading a neighbour ahead asks for */
+/** the one URL of that the stage needs first (the variant or the light preview when there is one) — what loading a
+ *  neighbour ahead asks for; never a neighbour's original when it has either */
 export const stageRequestOf = (item: LbItem, o: { feed: boolean; raw: boolean; original: boolean }): string | null => {
   const p = stagePictureOf(item, o);
-  return p ? (p.display ?? p.url) : null;
+  return p ? (p.display ?? p.light ?? p.url) : null;
 };
+/** OP12: how long a step must rest before the stage starts its original (stepping fast never queues originals nobody
+ *  looks at; a step away before then asks for nothing) */
+export const ORIGINAL_REST_MS = 250;
 
 /** The players' height in Side by side on the desktop: one player's height less the room the Swap button and the shared
  *  bar take (601 px for a 9:16 at 680), the same share for 3:4 and 16:9. ComparePair clamps the pair to its room. */
