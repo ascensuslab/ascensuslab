@@ -158,7 +158,7 @@ import { readKept, useKeeper, useKeptView, writeKept } from "./keep/useKept";
 import { useSessions } from "./session/useSessions";
 import RemoveTries from "./session/RemoveTries";
 import SessionTabs from "./session/SessionTabs";
-import { SESSION_WORDS, outOfStrip, sessionOfOpened, sessionOfStamp, shownInSession } from "@/lib/studio/session";
+import { SESSION_WORDS, outOfStrip, sessionOfOpened, sessionOfStamp, shownInSession, visitOf } from "@/lib/studio/session";
 
 /** a try's file name in a download: "<base>.<the file's own extension>" (SS1f) */
 const fileNameOf = (url: string, base: string): string => `${base}.${(/\.([a-z0-9]{2,5})$/i.exec(decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() ?? ""))?.[1] ?? "jpg").toLowerCase()}`;
@@ -305,17 +305,18 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   }, [addTry]);
   // OP9 A1 (his answer 12-08: "switch to the try's own session"): a try opened by its link waits here for the sessions,
   // then its session is opened (kept per browser, as a tab's tap) and the try put in it, so the bar, the strip and Output
-  // agree. Once per opened run (`openedDone`), whatever re-runs the effect.
+  // agree. Once per hand-off (`openedDone` = the opened object: the same run opened again later is a new hand-off),
+  // whatever re-runs the effect.
   const [opened, setOpened] = useState<StudioTry | null>(null);
-  const openedDone = useRef<string | null>(null);
+  const openedDone = useRef<StudioTry | null>(null);
   const { list: sessList, pick: pickSession } = sessions;
   const sessOpenId = sessions.open?.id ?? null;
   useEffect(() => {
-    if (!opened || sessList === null || openedDone.current === opened.id) return;
-    openedDone.current = opened.id;
+    if (!opened || sessList === null || openedDone.current === opened) return;
+    openedDone.current = opened;
     const to = sessionOfOpened(opened.session, sessList, sessOpenId);
     if (to && to !== sessOpenId) pickSession(to);
-    addTryRef.current({ ...opened, session: to, visit: true });
+    addTryRef.current({ ...opened, session: to, visit: visitOf(opened.id, sessList.find((x) => x.id === to), Date.now()) });
     queueMicrotask(() => setOpened(null));
   }, [opened, sessList, sessOpenId, pickSession]);
   const templates = useTemplates();

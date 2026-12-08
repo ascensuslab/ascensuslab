@@ -1,7 +1,7 @@
 // OP9 A1 (2026-12-08, his answer: "switch to the try's own session"): where a try opened by its link (?open=) is shown,
 // and that it shows there. `npm run studio-open-session:golden`.
 import { readFileSync } from "node:fs";
-import { inSession, outOfStrip, sessionOfOpened, shownInSession, type StudioSession } from "../src/lib/studio/session";
+import { inSession, isOut, outOfStrip, sessionOfOpened, shownInSession, visitOf, type StudioSession } from "../src/lib/studio/session";
 
 let pass = 0, fail = 0;
 const check = (name: string, got: unknown, want: unknown) => {
@@ -38,26 +38,42 @@ check("video scope list, its try: its session", sessionOfOpened(B, all.filter((x
 check("sessions unread: null", sessionOfOpened(B, null, null), null);
 check("sessions empty: null", sessionOfOpened(B, [], A), null);
 
-// shown there: cleared, taken out — the opened try shows in the session it was opened into, and only there
+// shown there: cleared, taken out — BEFORE the open: the opened try shows in the session it was opened into, and only
+// there; a Clear or a Remove pressed AFTER the open treats it like any other try
 const fB = { id: B, earlier: false, cleared: 500, out: ["r-out"] };
 const old = { id: "r-old", session: B, at: 100 };
+const OPEN_AT = 1000;
+const v = (id: string, f: { out?: string[] } = fB) => visitOf(id, f, OPEN_AT);
+check("visitOf: the time + its keys already out (id and takes; not another run's)", visitOf("r-out", { out: ["r-out", "r-out#2", "r-outer", "x#1"] }, 7), { at: 7, out: ["r-out", "r-out#2"] });
+check("visitOf: no session / nothing out", [visitOf("r", null, 1), visitOf("r", {}, 1)], [{ at: 1, out: [] }, { at: 1, out: [] }]);
 check("made before the clear: not in the session", inSession(old, fB), false);
-check("…but opened by its link: shown", shownInSession({ ...old, visit: true }, fB), true);
-check("opened into B, another session open: not shown", shownInSession({ ...old, visit: true }, { id: C, earlier: false }), false);
-check("opened from no stamp into A: shown in A", shownInSession({ id: "r0", session: A, at: 1, visit: true }, { id: A, earlier: true }), true);
+check("…but opened by its link after that clear: shown", shownInSession({ ...old, visit: v("r-old") }, fB), true);
+check("…and a Clear pressed AFTER the open takes it out", shownInSession({ ...old, visit: v("r-old") }, { ...fB, cleared: 1500 }), false);
+check("…a Clear at the very moment of the open counts as after", shownInSession({ ...old, visit: v("r-old") }, { ...fB, cleared: OPEN_AT }), false);
+check("a try made after a later clear stays (as any try)", shownInSession({ id: "n", session: B, at: 2000, visit: v("n") }, { ...fB, cleared: 1500 }), true);
+check("opened into B, another session open: not shown", shownInSession({ ...old, visit: v("r-old") }, { id: C, earlier: false }), false);
+check("opened from no stamp into A: shown in A", shownInSession({ id: "r0", session: A, at: 1, visit: visitOf("r0", null, OPEN_AT) }, { id: A, earlier: true }), true);
 check("taken out: left out", outOfStrip(fB, { id: "r-out" }), true);
 check("taken out, a take's key: left out", outOfStrip({ out: ["r-out#2"] }, { id: "r-out", key: "r-out#2" }), true);
-check("taken out but opened by its link: kept", outOfStrip(fB, { id: "r-out", key: "r-out#1", visit: true }), false);
+check("taken out before the open, then opened: kept", outOfStrip(fB, { id: "r-out", key: "r-out#1", visit: v("r-out") }), false);
+check("a take out before the open: kept; another take removed after: left out", [
+  outOfStrip({ out: ["r#2", "r#1"] }, { id: "r", key: "r#2", visit: v("r", { out: ["r#2"] }) }),
+  outOfStrip({ out: ["r#2", "r#1"] }, { id: "r", key: "r#1", visit: v("r", { out: ["r#2"] }) }),
+], [false, true]);
+check("Removed AFTER the open (not out at the open): left out", outOfStrip(fB, { id: "r-out", visit: v("r-out", { out: [] }) }), true);
 check("not out: kept", outOfStrip(fB, { id: "r-new" }), false);
 check("no visit, no change: shownInSession = inSession", [
   { id: "x", session: B, at: 600 }, { id: "x", session: B, at: 400 }, { id: "x", session: null, at: 600 }, { id: "r-out", session: B, at: 600 },
 ].map((t) => [shownInSession(t, fB), inSession(t, fB)]), [[true, true], [false, false], [false, false], [false, false]]);
+check("no visit: outOfStrip = isOut", [["r-out", undefined], ["r-out", "r-out#1"], ["q", "q#1"]].map(([id, key]) => outOfStrip(fB, { id: id!, key }) === isOut(fB, id!, key)), [true, true, true]);
 
-// the hand-off: once per opened run, through the sessions, never straight into the strip
+// the hand-off: once per hand-off, through the sessions, never straight into the strip
 const src = readFileSync(new URL("../src/components/studio/play/StudioPlay.tsx", import.meta.url), "utf8");
 check("open path waits for the sessions (setOpened, twice: try + carousel)", (src.match(/setOpened\(\{|setOpened\(t\.model/g) ?? []).length, 2);
 check("no opened try added straight to the strip", /addTryRef\.current\(t\.model|addTryRef\.current\(\{ id: runId/.test(src), false);
-check("once per run", src.includes("openedDone.current === opened.id") && src.includes("openedDone.current = opened.id"), true);
+// once per hand-off, keyed by the opened object: the same run opened again later (after a tab tap) switches again
+check("once per hand-off (not per run id)", src.includes("openedDone.current === opened)") && src.includes("openedDone.current = opened;") && !src.includes("openedDone.current === opened.id"), true);
+check("the visit carries the time and the keys out at the open", src.includes("visit: visitOf(opened.id, sessList.find((x) => x.id === to), Date.now())"), true);
 check("switch through the tabs' own pick", /if \(to && to !== sessOpenId\) pickSession\(to\);/.test(src), true);
 check("the strip applies shownInSession + outOfStrip", src.includes("shownInSession(t, sf)") && src.includes("!outOfStrip(sf, t)"), true);
 const runs = readFileSync(new URL("../src/components/studio/play/useStudioRuns.ts", import.meta.url), "utf8");

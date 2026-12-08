@@ -23,15 +23,15 @@ import { originalOfStamp } from "@/lib/edit/edit";
 import { readStudioStamp, readTemplateRef, type StudioTemplateRef } from "@/lib/studio/play";
 import { CHARACTER_SWAP, isCarouselEngine, readSwapStamp } from "@/lib/studio/characterSwap";
 import { toolId, toolOfStamp, type ToolKey } from "@/lib/studio/tools";
-import { outOfStrip, sessionOfStamp, shownInSession, type SessionFilter } from "@/lib/studio/session";
+import { outOfStrip, sessionOfStamp, shownInSession, type SessionFilter, type Visit } from "@/lib/studio/session";
 import { missingColumn } from "@/lib/team";
 import { remakeOf } from "@/lib/studio/carouselSteps";
 
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
  *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1); `session` = the Studio session it was made in (SS1; none = from before sessions) */
-export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null; refs?: string[]; visit?: boolean };
+export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null; refs?: string[]; visit?: Visit };
 /* OP9 A1: `visit` = a try opened by its link (?open=), put in the session it was opened into (lib/studio/session.ts
- * sessionOfOpened) and shown there for this visit, made before a clear or taken out by hand or not */
+ * sessionOfOpened) and shown there for this visit, made before a Clear or taken out by hand BEFORE the open or not */
 /* RD1b: `refs` = the stamp's reference pictures (its picture urls, no video) — Save to Library's guess of whose Raw the
  * try was made from (libraryModel.rawOwnerOf) */
 /* SV5: `prompt` / `characterId` = the stamp's (params.studio), when it holds them — the Save to Library's detection

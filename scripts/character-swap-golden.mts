@@ -545,7 +545,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
     "K the strip's Show older reads the next page before the oldest read (keyset on created_at)");
   const { tryOfRun } = await import("@/components/studio/play/useStudioRuns");
   const opened = tryOfRun("r1", "2026-11-01T10:00:00Z", { studio: { model: CHARACTER_SWAP, swap: { tries: 2 } } as never });
-  ok(/setOpened\(t\.model \? t : \{ \.\.\.t, model: d\.model \}\);/.test(page) && page.includes("addTryRef.current({ ...opened, session: to, visit: true });") /* OP8 D4: through a ref; OP9 A1 repin: after the sessions, into its own session */ && opened.id === "r1" && opened.at === Date.parse("2026-11-01T10:00:00Z") && opened.model === CHARACTER_SWAP,
+  ok(/setOpened\(t\.model \? t : \{ \.\.\.t, model: d\.model \}\);/.test(page) && page.includes("addTryRef.current({ ...opened, session: to, visit: visitOf(") /* OP8 D4: through a ref; OP9 A1 repin: after the sessions, into its own session */ && opened.id === "r1" && opened.at === Date.parse("2026-11-01T10:00:00Z") && opened.model === CHARACTER_SWAP,
     "K ?open=<run> puts that run in the strip as a try (its stamp's model; the opened draft's when it has none)");
 }
 // ── CB2 (2026-12-01, the owner: "It was supposed to be Nanobanana 2.0 dev with my specific prompts"; "after the swap, you
