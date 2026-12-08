@@ -67,10 +67,11 @@ const RUN_COLS =
   "id, status, workflow_id, workflow_slug, name:definition->>name, item_count, error, cost, characterId:inputs->>characterId, model:inputs->>model, characters:inputs->characters, clip:inputs->>clip, params, created_at, started_at";
 /** + who started it — RUN_COLS itself stays the one literal the goldens read */
 const RUN_COLS_BY = `${RUN_COLS}, started_by`;
-const KID_COLS = "id, parent_run_id, item_index, status, error";
-// + endpoint (the provider that served the row — the lightbox's "Provider")
+// OC3: + a Clean outfit child's kept try (its tile shows that one — historyModel runFromWorkflow)
+const KID_COLS = "id, parent_run_id, item_index, status, error, kept:outputs->clean->kept";
+// + endpoint (the provider that served the row — the lightbox's "Provider"); OC3: + step (the step that made it)
 const WF_GEN_COLS =
-  "id, status, image_urls, error, created_at, endpoint, run_id, w:params->width, h:params->height, kind:params->run->>kind, ratio:params->run->inputs->>ratio";
+  "id, status, image_urls, error, created_at, endpoint, run_id, w:params->width, h:params->height, kind:params->run->>kind, ratio:params->run->inputs->>ratio, step:params->workflow->>key";
 // prompt + character_id: Open in the Studio reads a swap row's prompt and her id; endpoint: the provider
 const BAR_COLS = "id, status, mode, model, prompt, params, image_urls, error, created_at, character_id, endpoint";
 /** + who started it (generations.started_by — a Studio carousel's slides, a Playground run carry it) */

@@ -712,5 +712,26 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   ], [2, 2, 3]);
 }
 
+// OC3 (2026-12-08): a Clean outfit child shows the try its verdict kept (outputs.clean.kept), not its last one
+{
+  const CL = "0c3c1ea0-aaaa-4bbb-8ccc-000000000003";
+  const k0 = `${CL.slice(0, 8)}-kid-0`;
+  const k1 = `${CL.slice(0, 8)}-kid-1`;
+  const tries = [
+    { ...gen(k0, 0), id: "t0a", step: "first", image_urls: [OUT(CL, 1)], created_at: "2026-12-08T10:00:00Z" },
+    { ...gen(k0, 0), id: "t0b", step: "retry", image_urls: [OUT(CL, 2)], created_at: "2026-12-08T10:01:00Z" },
+    { ...gen(k1, 1), id: "t1a", step: "first", image_urls: [OUT(CL, 3)], created_at: "2026-12-08T10:00:00Z" },
+    { ...gen(k1, 1), id: "t1b", step: "retry", image_urls: [OUT(CL, 4)], created_at: "2026-12-08T10:01:00Z" },
+  ];
+  const clean = runFromWorkflow(
+    wf({ id: CL, name: "Clean outfit", workflow_id: null, workflow_slug: "outfit-clean", itemCount: 2, created_at: "2026-12-08T10:00:00Z", started_at: "2026-12-08T10:00:00Z" }),
+    [{ ...kid(CL, 0, "done"), kept: 1 }, { ...kid(CL, 1, "done"), kept: 2 }],
+    tries,
+    IDX,
+  );
+  const noKept = runFromWorkflow(wf({ id: CL, itemCount: 1 }), [kid(CL, 0, "done")], tries.slice(0, 2), IDX);
+  check("OC3 a Clean outfit child's tile = its kept try (1 → first, 2 → retry); without kept: the last", [clean.tiles.map((t) => t.url), noKept.tiles.map((t) => t.url)], [[OUT(CL, 1), OUT(CL, 4)], [OUT(CL, 2)]]);
+}
+
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);
 process.exit(fail ? 1 : 0);

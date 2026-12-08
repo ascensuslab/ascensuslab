@@ -142,6 +142,13 @@ row is the provider's reservation ceiling ($0.122528), not the bill ≈ $0.024�
 to » × photos); `/active` adds each item's `view`, `engine`, `attempt`, `checked`, and (OC2) `review` + `review_reason`.
 The panel's engine line: « Seedream 5.5 Edit · GPT Image 2.6 for micro shorts, micro skirts and mini dresses ». Detail:
 `docs/changes/2026-12-07-oc1-outfit-auto.md` (OC1 and OC2).
+**OC3 (2026-12-08, Adam).** Each try is its own generation, so All generations shows both: once the run is done, the try
+it kept wears « Kept » (green dot) and the other « Not kept » (muted), bottom-right on the tile, the meaning on hover, and
+the Lightbox's Info has a « Clean outfit » row (`lib/outfitClean/keptTag.ts`, `components/feed/useCleanKept.ts`: one
+batched `workflow_runs` read of `outputs.clean.kept` for the page's clean runs); a failed run shows nothing. History's
+tile for each photo is now the kept try (it showed the last one). The bag rule: the templates keep a bag she carries as
+a separate product item to the right of the outfit, so the check flags only a bag worn, held or hanging on the clothes
+(accessory kept), and a bag the photo does not show (invented item). `docs/changes/2026-12-08-oc3-kept-tag.md`.
 
 ## All outfits (RD1k, 2026-12-06)
 Adam: one place with the outfits of ALL models. The tree's first row, **All outfits**, above Characters (the page only;

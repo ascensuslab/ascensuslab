@@ -3,7 +3,8 @@
 // "outfit-clean" and its recipe — the readers' answers
 // read, the retry decided, the verdict, the template pair, a run read back, the outline, and the recipe on a fake runtime
 // (keyed rows, `onError: skip`, script ports, a step failure → run.error, as src/lib/recipes/runtime.ts does) through every
-// branch. No network, nothing paid.
+// branch. OC3 (2026-12-08): the Kept / Not kept tag (lib/outfitClean/keptTag.ts) from the recipe's own outputs. No network,
+// nothing paid.
 //   npm run outfit-clean:golden
 import { createHash } from "node:crypto";
 import { definition, OUTFIT_CLEAN_SLUG, OUTFIT_ENGINES, OUTFIT_TEMPLATES, READER_TIMEOUT_S, type OutfitPrompts } from "@/lib/outfitClean/definition";
@@ -23,6 +24,7 @@ import { systemWorkflow } from "@/lib/workflows/system";
 import { MAKERS } from "@/lib/describeGenerate/generators";
 import { outputUrlsOf } from "@/lib/wardrobeCleanBatch";
 import { ROW_KINDS } from "@/lib/workflows/finalSteps";
+import { CLEAN_RUN_SLUG, CLEAN_TRY_STEPS, KEPT_TAG_COPY, cleanTryStepOf, isCleanRunSlug, keptStepOf, keptTagsOf, type CleanRunFacts } from "@/lib/outfitClean/keptTag";
 import type { StepSpec, WorkflowDefinition } from "@/lib/workflows/types";
 
 let pass = 0;
@@ -139,7 +141,7 @@ const KEYS = ["read", "first", "check1", "plan", "retry", "check2", "verdict"];
   ok(J(wf.definition.outputs.map((o) => o.key)) === J(["image", "clean"]) && J(wf.definition.inputs.map((i) => i.key)) === J(["photo", "characterId", "prompts"]), "O the inputs and outputs");
   // the prompts, as tested 07/12 (judge-prompts.md) — a changed word changes this pin
   const sha = (t: string) => createHash("sha256").update(t).digest("hex").slice(0, 16);
-  ok(sha(CHOOSE_SYSTEM) === "18892bff0a9a6b2e" && sha(CHECK_SYSTEM) === "16345818c99a083a", "O CHOOSE and CHECK v2 byte-identical to the tested ones");
+  ok(sha(CHOOSE_SYSTEM) === "18892bff0a9a6b2e" && sha(CHECK_SYSTEM) === "e355eaa2989b458e", "O CHOOSE and CHECK v2 byte-identical to the tested ones (OC3: the bag rule)");
   const schemaOf = (f: unknown) => (f as { json_schema: { name: string; strict: boolean; schema: { properties: Obj; required: string[]; additionalProperties: boolean } } }).json_schema;
   const ch = schemaOf(CHOOSE_FORMAT), ck = schemaOf(CHECK_FORMAT);
   ok(ch.name === "choice" && ck.name === "check" && [ch, ck].every((s) => s.strict && s.schema.additionalProperties === false && J(s.schema.required) === J(Object.keys(s.schema.properties))), "O the two schemas: strict, every field required, nothing else");
@@ -355,6 +357,44 @@ const oneUrl = (out: Obj | null, url: string, what: string) => {
   const all = new Set<string>();
   for (const c of (await drive({ read: READ("front", "micro_shorts"), first: made("a.png"), check1: BAD("shoes_changed"), retry: made("b.png"), check2: OK })).calls) all.add(c.key);
   ok(J([...all].sort()) === J([...KEYS].sort()), `R10 one run touches each step of the outline once (${[...all].join(" ")})`);
+}
+
+// ── OC3 (2026-12-08) · the Kept / Not kept tag: a finished run's outputs + its try rows → { row id → tag } ──
+{
+  ok(CLEAN_RUN_SLUG === OUTFIT_CLEAN_SLUG && J([...CLEAN_TRY_STEPS]) === J(outfitClean.finals), "K0 the tag's slug and try steps are the recipe's");
+  ok(isCleanRunSlug("outfit-clean") && isCleanRunSlug("builtin:outfit-clean") && !isCleanRunSlug("image") && !isCleanRunSlug(null), "K0 the run's slug");
+  ok(cleanTryStepOf({ workflow: { key: "first" } }) === "first" && cleanTryStepOf({ workflow: { key: "retry" } }) === "retry" && cleanTryStepOf({ workflow: { key: "read" } }) === null && cleanTryStepOf(null) === null, "K0 the row's step from its stamp");
+  ok(KEPT_TAG_COPY.kept.label === "Kept" && KEPT_TAG_COPY.not_kept.label === "Not kept" && KEPT_TAG_COPY.kept.tip === "Kept: the system saved this try to the Library" && KEPT_TAG_COPY.not_kept.tip === "Not kept: the system's check refused this try; the other one was saved", "K0 the words");
+  const rowsOf = (run: string) => [
+    { id: `${run}-a`, runId: run.toUpperCase(), step: "first" as const, status: "done", urls: [S(`${run}-a.png`)] },
+    { id: `${run}-b`, runId: run, step: "retry" as const, status: "completed", urls: [S(`${run}-b.png`)] },
+  ];
+  const tags = (rows: ReturnType<typeof rowsOf>, run: CleanRunFacts) => J([...keptTagsOf(rows, new Map([[rows[0].runId.toLowerCase(), run]]))].sort());
+  // the recipe's own outputs: the retry passed → it is kept
+  const pass2 = await drive({ read: READ("front", "skirt"), first: made("r1-a.png"), check1: BAD("garment_changed"), retry: made("r1-b.png"), check2: OK });
+  const c2 = pass2.outputs?.clean as Obj | undefined;
+  ok(pass2.status === "done" && c2?.kept === 2 && tags(rowsOf("r1"), { status: "done", kept: c2?.kept, image: pass2.outputs?.image }) === J([["r1-a", "not_kept"], ["r1-b", "kept"]]), "K1 the retry passed → retry Kept, first Not kept");
+  // both failed, a tie → the first is kept (for review)
+  const tie = await drive({ read: READ("front", "skirt"), first: made("r2-a.png"), check1: BAD("garment_changed"), retry: made("r2-b.png"), check2: BAD("shoes_changed") });
+  const ct = tie.outputs?.clean as Obj | undefined;
+  ok(tie.status === "done" && ct?.kept === 1 && ct?.review === true && tags(rowsOf("r2"), { status: "done", kept: ct?.kept, image: tie.outputs?.image }) === J([["r2-a", "kept"], ["r2-b", "not_kept"]]), "K2 both failed, a tie → first Kept, retry Not kept");
+  // the first passed: one try, Kept
+  ok(tags(rowsOf("r3").slice(0, 1), { status: "done", kept: 1 }) === J([["r3-a", "kept"]]), "K3 one try passed → Kept");
+  // kept as text (a JSON read may give it so)
+  ok(tags(rowsOf("r4"), { status: "done", kept: "2" }) === J([["r4-a", "not_kept"], ["r4-b", "kept"]]), "K4 kept read as text");
+  // not ended / failed / cancelled → nothing
+  for (const status of ["queued", "running", "failed", "cancelled"]) ok(tags(rowsOf("r5"), { status, kept: 1, image: S("r5-a.png") }) === J([]), `K5 a ${status} run → no tag`);
+  // done before OC2 (no kept): the row holding outputs.image
+  ok(tags(rowsOf("r6"), { status: "done", kept: null, image: S("r6-b.png") }) === J([["r6-a", "not_kept"], ["r6-b", "kept"]]), "K6 a pre-OC2 run → by its output picture");
+  ok(tags(rowsOf("r7"), { status: "done" }) === J([]), "K6 done with neither kept nor image → no tag");
+  // a try that made no picture, or not finished → no tag; an unknown run → no tag
+  const odd = [
+    { id: "x-a", runId: "x", step: "first" as const, status: "error", urls: [] },
+    { id: "x-b", runId: "x", step: "retry" as const, status: "generating", urls: null },
+    { id: "y-a", runId: "y", step: "first" as const, status: "done", urls: [S("y.png")] },
+  ];
+  ok(J([...keptTagsOf(odd, new Map([["x", { status: "done", kept: 2 }]]))]) === J([]), "K7 a failed / running try, an unread run → no tag");
+  ok(keptStepOf({ status: "done", kept: 3 }) === null && keptStepOf({ status: "running", kept: 1 }) === null && keptStepOf(null) === null, "K8 keptStepOf: only 1 / 2 on a done run");
 }
 
 if (fails.length) {

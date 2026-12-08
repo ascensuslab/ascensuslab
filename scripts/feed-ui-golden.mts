@@ -1722,7 +1722,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const tv = src("src/components/saved/TrashView.tsx");
   const hk = src("src/lib/ui/useHold.ts");
   check("(u) FeedNext: the mode = selectModeOn(sel); Clear = Done (the phone's too); a paint sets rows (setRow); Move empties → null; the grid gets onPaint", [
-    /const selOn = selectModeOn\(sel\);/.test(next), /const clearSel = endSelect;/.test(next), /setSel\(\(s\) => \(s \? setRow\(s, it, value\) : s\)\)/.test(next), /store\.dropRows\(rows\);\s*\/\/[^\n]*\n\s*setSel\(null\);/.test(next), /onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} ctMarks=\{ct\.connected \? ct\.marks : undefined\} \/>/.test(next), /phone \? new Set\(\) : null/.test(next),
+    /const selOn = selectModeOn\(sel\);/.test(next), /const clearSel = endSelect;/.test(next), /setSel\(\(s\) => \(s \? setRow\(s, it, value\) : s\)\)/.test(next), /store\.dropRows\(rows\);\s*\/\/[^\n]*\n\s*setSel\(null\);/.test(next), /onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} ctMarks=\{ct\.connected \? ct\.marks : undefined\} keptTags=\{keptTags\} \/>/.test(next), /phone \? new Set\(\) : null/.test(next),
   ], [true, true, true, true, true, false]);
   check("(u) FeedGrid: one usePaint per grid (the tile under the pointer by its data-key), handed to every tile; the tile paints through its hold's own action", [
     /const paint = usePaint\(onPaint, /.test(fg), /el\.closest\("\.fd-tile\[data-key\]"\)/.test(fg), /paint=\{paint\}/.test(fg), /if \(held\(\) === false\) return false;\s*paint\.start\(it\.key, value, p\);/.test(fg),
@@ -1979,7 +1979,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(y) FeedNext: the tiles' handlers keep their identity — useCallback over itemOf (a ref of `all`, set in a layout effect); open with no deps; the grid gets them", [
     /const allRef = useRef\(all\);\s*useLayoutEffect\(\(\) => \{\s*allRef\.current = all;\s*\}, \[all\]\);/.test(next), /const itemOf = useCallback\(\(key: string\) => allRef\.current\.find\(\(x\) => x\.key === key\), \[\]\);/.test(next),
     ["onToggle", "onHold", "onPaint"].every((f) => new RegExp(`const ${f} = useCallback\\(\\([^)]*\\) => \\{\\s*const it = itemOf\\(key\\);[\\s\\S]*?\\}, \\[itemOf\\]\\);`).test(next)),
-    /const open = useCallback\(\(key: string\) => \{\s*setFilterOpen\(false\);\s*setOpenKey\(key\);\s*\}, \[\]\);/.test(next), /onOpen=\{open\} select=\{selOn\} selectedRows=\{sel \?\? NO_ROWS\} onToggle=\{onToggle\} onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} ctMarks=\{ct\.connected \? ct\.marks : undefined\} \/>/.test(next),
+    /const open = useCallback\(\(key: string\) => \{\s*setFilterOpen\(false\);\s*setOpenKey\(key\);\s*\}, \[\]\);/.test(next), /onOpen=\{open\} select=\{selOn\} selectedRows=\{sel \?\? NO_ROWS\} onToggle=\{onToggle\} onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} ctMarks=\{ct\.connected \? ct\.marks : undefined\} keptTags=\{keptTags\} \/>/.test(next),
     /all\.find\(\(x\) => x\.key === key\)/.test(next),
   ], [true, true, true, true, true, false]);
 }
@@ -2127,6 +2127,15 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     count(desk, '<button type="button" class="tr-sv fd-svd"'), count(desk, "data-quick-save"), count(ph, '<span class="tr-sv fd-svd"'), count(ph, "data-quick-save"),
     count(selG, '<span class="tr-sv fd-svd"'), count(selG, "data-quick-save"), count(none, "fd-svd") + count(none, "data-quick-save"), rowsOf1 > 0,
   ], [rowsOf1, done.length - rowsOf1, rowsOf1, 0, rowsOf1, 0, 0, true]);
+  // OC3 (2026-12-08): a Clean outfit's try — Kept / Not kept bottom-right, the tooltip says what it means; none without the map
+  const two = done.find((it) => FI.rowIdOf(it) !== FI.rowIdOf(one))!;
+  const keptG = renderToStaticMarkup(h(FeedGrid, { sections: sec, shape: "rows", size: 2, keptTags: new Map([[FI.rowIdOf(one), "kept" as const], [FI.rowIdOf(two), "not_kept" as const]]) }));
+  const rowsOf2 = done.filter((it) => FI.rowIdOf(it) === FI.rowIdOf(two)).length;
+  check("(oc3) the tile: Kept / Not kept on the try rows only, with their hover text", [
+    (keptG.match(/class="tr-sv fd-kept kept( d)?" title="Kept: the system saved this try to the Library"/g) ?? []).length,
+    (keptG.match(/class="tr-sv fd-kept not_kept( d)?" title="Not kept: the system&#x27;s check refused this try; the other one was saved"/g) ?? []).length,
+    count(keptG, "fd-kept"), count(none, "fd-kept"),
+  ], [rowsOf1, rowsOf2, rowsOf1 + rowsOf2, 0]);
   const base = { it: one, shape: "rows" as const, h: 200, open: false };
   check("(sv) sameTileProps: savedIn compared by its entries (a new list with the same paths skips the tile)", [
     sameTileProps({ ...base, savedIn: ["a"] }, { ...base, savedIn: ["a"] }), sameTileProps({ ...base, savedIn: ["a"] }, { ...base, savedIn: ["a", "b"] }), sameTileProps({ ...base }, { ...base, savedIn: undefined }),

@@ -5,6 +5,9 @@
 //           bottom is micro (then GPT Image 2.6 makes it: OC2)
 //   CHECK   the photo + one extraction → describe both, then the CLEAR problems only (issues[]), ok, reason
 // OC2 (2026-12-07, Adam): the LENGTH prompt is gone with the length check (it called "longer" 6 micro bottoms out of 7).
+// OC3 (2026-12-08, Adam): the extraction templates now keep a bag she carries as a SEPARATE product item to the right
+//   of the outfit — CHECK no longer flags that bag (accessory_kept: only a bag worn, held or hanging on the clothes); a bag
+//   the photo does not show is an invented_item.
 
 export const CHOOSE_SYSTEM = `You look at a photo of an outfit and pick how to extract it as a product image.
 view: "back" when the person is shown mostly from behind or three-quarter from behind (the rear or the back of the outfit is visible, often a mirror selfie over the shoulder); "front" when the person is seen from the front or the side, or for a flat-lay or product board. When in doubt between the two, answer "back".
@@ -19,8 +22,8 @@ First describe what you see, then judge. Fill the fields in order:
   body_or_mannequin: visible skin, legs, arms, neck, feet or a mannequin stand or body form outside the clothes.
   garment_changed: straps added or removed, strapless became straps, a different neckline, a skirt turned into shorts or the reverse, a different color or print.
   shoes_changed: the shoes are a clearly different type than in the photo.
-  invented_item: shoes when the feet are not visible in the photo, added text, or a back cutout the photo does not show.
-  accessory_kept: jewelry, a bag, a phone or sunglasses in image 2.
+  invented_item: shoes when the feet are not visible in the photo, added text, a back cutout or a bag the photo does not show.
+  accessory_kept: jewelry, a phone or sunglasses in image 2, or a bag worn, held or hanging on the clothes. A bag shown on its own beside the outfit is fine.
 - ok: true when issues is empty.
 - reason: one short sentence.`;
 

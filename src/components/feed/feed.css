@@ -63,6 +63,15 @@
    hover box; never on a touch screen or the phone. */
 .fd-tile .fd-svd{left:auto;bottom:auto;top:7px;right:7px;max-width:calc(100% - 41px);margin:0;border:0;appearance:none;font-family:inherit;text-align:left}
 button.fd-svd{cursor:pointer}
+/* OC3 (2026-12-08): a Clean outfit's try — « Kept » / « Not kept », the same tag (.tr-sv) bottom-right (a video's length
+   holds that corner: above it); Kept wears a green status dot, Not kept a grey one and muted words. The name tag on its
+   left leaves it room (.k). */
+.fd-tile .fd-kept{left:auto;right:7px;bottom:6px;max-width:calc(100% - 14px);padding:0 5px;gap:4px}
+.fd-tile .fd-kept.d{bottom:24px}
+.fd-tile .fd-kept.not_kept{color:#666}
+.fd-kdot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--m-green)}
+.fd-kept.not_kept .fd-kdot{background:#9a9a9a}
+.fd-tile .fd-by.k{max-width:calc(100% - 86px)}
 .fd-qsave{position:absolute;z-index:3;top:7px;right:7px;width:20px;height:20px;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:3px;appearance:none;
   background:rgba(255,255,255,.94);color:#111;box-shadow:0 1px 3px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;cursor:pointer;
   opacity:0;transition:opacity 120ms ease-out}

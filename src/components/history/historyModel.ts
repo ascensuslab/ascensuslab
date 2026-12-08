@@ -21,6 +21,7 @@ import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { workflowRunName } from "@/lib/imageEdit/models";
 import { providerName, providerOfEndpoint, type ProviderId } from "@/lib/providers";
 import { SHARED_STORAGE_ROOT, storageKeySegments } from "@/lib/storagePath";
+import { keptStepOf } from "@/lib/outfitClean/keptTag";
 
 /** an output's id (src/lib/displayIds.ts): "fde5/c-005" in a run of several, the run id alone in a run of one */
 const oid = (runId: string, n: number, outputs: number, video: boolean): string => outputDisplayId({ rowId: runId, picture: !video, n }, { id: runId, outputs });
@@ -449,7 +450,11 @@ export type WfRunLite = {
   reel?: string | null;
 };
 /** a batch's child */
-export type KidLite = { id: string; parent_run_id: string; item_index: number | null; status: string; error: string | null };
+export type KidLite = {
+  id: string; parent_run_id: string; item_index: number | null; status: string; error: string | null;
+  /** OC3: a Clean outfit child's kept try (outputs->clean->kept: 1 = first, 2 = retry); absent = not read / not one */
+  kept?: unknown;
+};
 /** a generation a workflow run made (params.workflow.runId = the run, or a batch child) */
 export type WfGenLite = {
   id: string;
@@ -464,6 +469,8 @@ export type WfGenLite = {
   h?: unknown;
   kind?: string | null;
   ratio?: unknown;
+  /** OC3: the step that made it (params->workflow->>key — a Clean outfit's try: "first" / "retry"); absent = not read */
+  step?: string | null;
 };
 /** The agency reel a Studio clip was copied from: its id in the clip's storage key — the shared copy
  *  (trending/{network}/{id}/{n}.{ext}) or a per-user copy (uploads/{user}/trending/{id}/{n}.{ext}); null = not one. */
@@ -508,7 +515,10 @@ export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: re
       const i = k.item_index ?? 0;
       seen.add(i);
       const mine = (byKid.get(k.id) ?? []).slice().sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
-      const doneGen = mine.filter((g) => g.status === "completed" && g.image_urls?.length).pop();
+      // OC3: a Clean outfit child shows the try its verdict kept (outputs.clean.kept), not its last one
+      const finished = mine.filter((g) => g.status === "completed" && g.image_urls?.length);
+      const keptStep = keptStepOf({ status: k.status, kept: k.kept });
+      const doneGen = (keptStep ? finished.find((g) => g.step === keptStep) : undefined) ?? finished[finished.length - 1];
       const url = doneGen?.image_urls?.[0] ?? null;
       const video = doneGen ? genVideo(doneGen, url) : (mine[0]?.kind ?? "video") === "video";
       const id = oid(r.id, i + 1, Math.max(2, items), video);
