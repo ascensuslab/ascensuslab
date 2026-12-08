@@ -8,6 +8,24 @@
 -- policy ("own generations read": user_id = (select acting_account_id())), and is published to supabase_realtime with
 -- no column list. A second run changes nothing.
 --
+-- APPLIED 2026-12-08 on production (ufjvirqpzggpmxshkssd) by the OP11 thread ("Make reads by run id use their index")
+-- through the Management API, on Bartolic's Wave 3 word (his card tap "Start, merge each as it passes", 12-08 02:07Z)
+-- and the audit thread's clear of PR 257 at a4b961c. Backup confirmed first: newest daily backup 2026-12-08 01:22Z
+-- COMPLETED (PITR off); 0 runs and 0 generations in flight.
+--   PART 1 at 02:32:51Z, one transaction. Right after it, both rolled back as service_role: an insert with params
+--     {"workflow":{"runId":"op11-test"}} returned run_id = op11-test; `set params = params` on an old row returned its
+--     run id (checks 0a, 0b).
+--   PART 2 next, alone: indisvalid = true, indisready = true.
+--   Check 0c: realtime.subscription readable; no subscription on generations without a user_id filter (0 on
+--     generations at the backfill; the one filter seen at 02:3xZ, workflow_runs user_id=eq.<team account>, is a
+--     profiles id).
+--   PART 3 ~02:35–02:37Z: 2,209 ids collected, 23 calls of ≤ 100, 2 s apart, live generations subscriptions re-read
+--     after each call (0 every time): 2,209 filled, 0 skipped, 0 left. ANALYZE public.generations.
+--   Check 2: 0 rows where run_id differs from params->'workflow'->>'runId'. Check 4 on the real table as
+--     `authenticated` (admin claims), 40 ids: Index Scan using generations_user_run_id_idx, Index Cond (user_id =
+--     InitPlan AND run_id = ANY …), 1.3 ms / 261 buffers (before 72.8 ms / 20,554 buffers). Check 3: REST
+--     `run_id=in.(…)` answered 200 (service key; signed in, in PR 260's walk).
+--
 -- Why: `params->'workflow'->>'runId' in (…)` under RLS never becomes an index condition (the jsonb operators are not
 -- leakproof, so they are not pushed below the policy's qual). For the admin account Studio's outputs read walks all
 -- 5,502 generations and opens each row's params: 72.8 ms, 20,554 buffers for 40 rows (12-08, as `authenticated` with
