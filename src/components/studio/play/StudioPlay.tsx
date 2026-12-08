@@ -82,6 +82,7 @@ import { imageFamilyOf } from "@/lib/models/imagePicker";
 import { useTries } from "@/components/blueprints/useTries";
 import CharacterMenu, { type CharacterMenuHandle } from "./CharacterMenu";
 import { stampRefsOf, tryOfRun, useStudioRuns } from "./useStudioRuns";
+import { plainTryIds } from "@/lib/studio/stripRead";
 import { useTemplates } from "./useTemplates";
 import { handedDraft, readLibraryHandoff } from "@/lib/studio/libraryHandoff"; // RD1j: the Library → Studio hand-off
 import TemplatePicker from "./TemplatePicker";
@@ -324,7 +325,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const [tplShow, setTplShow] = useState<string | null>(null);
   /** TPR1: the strip's template filter also lists the tries edited from it (hidden by default: they don't count for it) */
   const [tplEdited, setTplEdited] = useState(false);
-  const tries = useTries(useMemo(() => runs.tries.filter((t) => !isCharacterSwap(t.model) && !isDescribeEngine(t.model) && !isKrea2Engine(t.model) && !isCharacterSwapVideo(t.model) && !isCarouselEngine(t.model) && !t.tool).map((t) => t.id), [runs.tries]));
+  // OP9 A2: the same ids the open read reads ahead (lib/studio/stripRead.ts plainTryIds)
+  const tries = useTries(useMemo(() => plainTryIds(runs.tries), [runs.tries]));
   // RV1c Part B: the lip-sync pass of the tries made with her voice (the RV gate; nothing read otherwise)
   const passOn = useAccount().rv === true;
   const passIds = useMemo(() => runs.tries.filter((t) => !t.tool && t.takes === undefined && !isCharacterSwap(t.model) && !isCharacterSwapVideo(t.model) && !isCarouselEngine(t.model) && studioKindOf(t.model, vids) === "video").map((t) => t.id), [runs.tries, vids]);

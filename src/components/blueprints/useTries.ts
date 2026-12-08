@@ -9,22 +9,20 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { tryViewsOf, type TryRow, type TryRunRow, type TryView } from "./triesView";
+import { readTryViews, type TryView } from "./triesView";
+import { takeViews } from "@/components/studio/play/openPrimed";
 
 export type { TryView };
 
 const POLL_MS = 5_000;
 const RECONCILE_MS = 60_000;
 
-async function readTries(ids: readonly string[]): Promise<Record<string, TryView>> {
-  const db = createClient();
-  const [rows, runs, own] = await Promise.all([
-    db.from("generations").select("id, status, image_urls, error, run_id:params->workflow->>runId, final:params->workflow->final").in("params->workflow->>runId", ids as string[]),
-    db.from("workflow_runs").select("id, status, error").in("id", ids as string[]),
-    db.from("generations").select("id, status, image_urls, error").in("id", ids as string[]),
-  ]);
-  if (rows.error) throw new Error(rows.error.message);
-  return tryViewsOf((runs.data ?? []) as TryRunRow[], (own.data ?? []) as TryRow[], (rows.data ?? []) as unknown as TryRow[]);
+const readTries = (ids: readonly string[]) => readTryViews(createClient(), ids);
+
+/** OP9 A2: the first round takes what the Studio's open read brought (openPrimed) and reads only the rest */
+async function firstRead(ids: readonly string[]): Promise<Record<string, TryView>> {
+  const pre = takeViews(ids);
+  return pre.rest.length ? { ...pre.byId, ...(await readTries(pre.rest)) } : pre.byId;
 }
 
 const MAX_MISSING_TRIES = 3;
@@ -47,12 +45,14 @@ export function useTries(ids: readonly string[]): { byId: Record<string, TryView
     if (!list.length) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let first = true;
     const round = async () => {
       const want = list.filter((id) => !settled.current.has(id) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES);
       if (!want.length) return;
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       try {
-        const got = await readTries(want);
+        const got = await (first ? firstRead(want) : readTries(want));
+        first = false;
         if (!live) return;
         for (const id of want) {
           const v = got[id];

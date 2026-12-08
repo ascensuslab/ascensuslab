@@ -1,0 +1,117 @@
+// OP9 A2 (2026-12-08): the Studio's open in one read (/api/studio/open, lib/studio/openRead.ts) — every server read
+// scoped to the account; the strip key and the ids the same as the page's; openPrimed hands each piece over once.
+// `npm run studio-open:golden`.
+import { readFileSync } from "node:fs";
+import { readStudioOpen } from "../src/lib/studio/openRead";
+import { readTryViews } from "../src/components/blueprints/triesView";
+import { plainTryIds, stripKeyOf, triesOfRows } from "../src/lib/studio/stripRead";
+import { filterOfSession, openOf, type StudioSession } from "../src/lib/studio/session";
+import { primeOpen, resetPrimed, takeStrip, takeViews } from "../src/components/studio/play/openPrimed";
+
+let pass = 0, fail = 0;
+const check = (name: string, got: unknown, want: unknown) => {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (ok) pass++; else { fail++; console.log(`FAIL ${name}\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`); }
+};
+
+// ── a fake service-role client: applies user_id / id / run-id filters, records every query ──
+type R = Record<string, unknown>;
+const ME = "11111111-1111-4111-8111-111111111111", THEM = "22222222-2222-4222-8222-222222222222";
+const S1 = "aaaaaaaa-0000-4000-8000-000000000001";
+const runOf = (id: string, user: string, at: string, model = "openai/gpt-image-2.6") => ({ id, user_id: user, created_at: at, status: "completed", error: null, parent_run_id: null, started_by: null, params: { source: "studio", studio: { model, session: S1 } } });
+const tables: Record<string, R[]> = {
+  workflow_presets: [{ id: S1, user_id: ME, workflow_slug: "studio:session", name: "Session 1", values: { studio: "image", earlier: true }, created_at: "2026-12-01T00:00:00Z" }],
+  workflow_runs: [runOf("r-mine", ME, "2026-12-07T10:00:00Z"), runOf("r-swap", ME, "2026-12-07T09:00:00Z", "custom:character-swap"), runOf("r-theirs", THEM, "2026-12-07T11:00:00Z")],
+  generations: [
+    { id: "g-mine", user_id: ME, status: "completed", image_urls: ["https://storage.ascensuslab.com/u/a.png"], error: null, params: { workflow: { runId: "r-mine", final: true } } },
+    // another account's row that claims MY run id: never read for me
+    { id: "g-theirs", user_id: THEM, status: "completed", image_urls: ["https://storage.ascensuslab.com/u/evil.png"], error: null, params: { workflow: { runId: "r-mine", final: true } } },
+    { id: "g-own-theirs", user_id: THEM, status: "completed", image_urls: ["https://storage.ascensuslab.com/u/t.png"], error: null, params: {} },
+  ],
+};
+const log: { table: string; filters: string[] }[] = [];
+const path = (row: R, col: string): unknown => {
+  if (col === "params->workflow->>runId") return (row.params as { workflow?: { runId?: string } })?.workflow?.runId;
+  return row[col];
+};
+function fake() {
+  return {
+    from(table: string) {
+      const entry = { table, filters: [] as string[] };
+      log.push(entry);
+      let rows = [...(tables[table] ?? [])];
+      const q: R & PromiseLike<{ data: R[]; error: null }> = {
+        select: () => q, not: () => q, or: () => q, order: () => q, limit: () => q, lt: () => q, gt: () => q, is: () => q,
+        insert: () => q, single: () => q,
+        eq(col: string, v: unknown) { entry.filters.push(`eq:${col}`); if (col === "user_id" || col === "workflow_slug") rows = rows.filter((r) => r[col] === v); return q; },
+        in(col: string, vs: unknown[]) { entry.filters.push(`in:${col}`); rows = rows.filter((r) => vs.includes(path(r, col))); return q; },
+        then(res: (v: { data: R[]; error: null }) => unknown) {
+          const data = rows.map((r) => (table === "generations" ? { ...r, run_id: path(r, "params->workflow->>runId"), final: (r.params as { workflow?: { final?: unknown } })?.workflow?.final } : r));
+          return Promise.resolve({ data, error: null }).then(res);
+        },
+      } as never;
+      return q;
+    },
+  } as never;
+}
+
+{
+  const got = await readStudioOpen(fake(), ME, "all", null);
+  check("sessions as listed", got.sessions.map((s) => s.id), [S1]);
+  check("the strip: my runs only, newest first (their run is not read)", got.strip?.tries.map((t) => t.id), ["r-mine", "r-swap"]);
+  check("states only for model tries (a Character swap try is read from its steps)", got.viewIds, ["r-mine"]);
+  check("my run's state: MY row, never another account's row with the same run id", got.views?.["r-mine"]?.url, "https://storage.ascensuslab.com/u/a.png");
+  check("the strip key = the page's", got.stripKey, stripKeyOf("studio", filterOfSession(got.sessions[0])));
+  check("every server read is scoped to the account", log.every((e) => e.filters.includes("eq:user_id")), true);
+  log.length = 0;
+  const theirs = await readTryViews(fake(), ["r-theirs", "g-own-theirs"], ME);
+  check("another account's run id / row id reads nothing", theirs, {});
+  check("readTryViews with an account: three reads, each scoped", log.map((e) => e.filters.includes("eq:user_id")), [true, true, true]);
+  log.length = 0;
+  await readTryViews(fake(), ["r-mine"]);
+  check("the browser's read (no account) adds no user filter (row security does it)", log.some((e) => e.filters.includes("eq:user_id")), false);
+  check("no ids: no read", [await readTryViews(fake(), [], ME), log.length], [{}, 3 /* the three reads above only */]);
+}
+
+// stripKeyOf = the key useStudioRuns built before (page:sid|all:merged:cleared)
+check("stripKeyOf", [
+  stripKeyOf("studio", null),
+  stripKeyOf("studio", { id: S1, earlier: true }),
+  stripKeyOf("studio", { id: S1, earlier: false, cleared: 5, mergedIds: ["a", "b"], out: ["x"] }),
+], ["studio:all::", `studio:${S1}::`, `studio:${S1}:a,b:5`]);
+// openOf = useSessions' rule
+const L = [{ id: "a" }, { id: "b" }, { id: "c" }] as StudioSession[];
+check("openOf: kept / not listed / none / empty", [openOf(L, "a")?.id, openOf(L, "zz")?.id, openOf(L, null)?.id, openOf([], "a")], ["a", "c", "c", null]);
+// plainTryIds: model tries only
+check("plainTryIds", plainTryIds(triesOfRows([
+  { id: "m", created_at: "2026-12-07T00:00:00Z", params: { studio: { model: "openai/gpt-image-2.6" } } },
+  { id: "s", created_at: "2026-12-07T00:00:00Z", params: { studio: { model: "custom:character-swap" } } },
+  { id: "c", created_at: "2026-12-07T00:00:00Z", params: { studio: { model: "custom:carousel" } } },
+])), ["m"]);
+
+// openPrimed: each piece once, only for its key, only while fresh
+{
+  resetPrimed();
+  const page = { tries: [], oldest: null, full: false };
+  const view = { id: "r1", status: "done" as const, url: "u", kind: "image" as const, error: null };
+  primeOpen({ stripKey: "k1", strip: page, viewIds: ["r1", "r2"], views: { r1: view } }, 1000);
+  check("strip: another key → nothing", takeStrip("k2", 1000), null);
+  check("strip: its key → the page, once", [takeStrip("k1", 1000), takeStrip("k1", 1000)], [page, null]);
+  check("views: read ids given (r2 read, no row), the rest to read", takeViews(["r1", "r2", "r3"], 1000), { byId: { r1: view }, got: ["r1", "r2"], rest: ["r3"] });
+  check("views: each id once (a second reader reads it itself)", takeViews(["r1"], 1000), { byId: {}, got: [], rest: ["r1"] });
+  primeOpen({ stripKey: "k1", strip: page, viewIds: ["r1"], views: { r1: view } }, 1000);
+  check("stale (16 s): nothing", [takeStrip("k1", 17_000), takeViews(["r1"], 17_000).rest], [null, ["r1"]]);
+}
+
+// wiring
+const sess = readFileSync("src/components/studio/play/session/useSessions.ts", "utf8");
+const runs = readFileSync("src/components/studio/play/useStudioRuns.ts", "utf8");
+const triesSrc = readFileSync("src/components/blueprints/useTries.ts", "utf8");
+const route = readFileSync("src/app/api/studio/open/route.ts", "utf8");
+check("wiring: useSessions reads /api/studio/open and primes before the list is set", sess.includes("/api/studio/open?studio=") && sess.indexOf("primeOpen(") < sess.indexOf("setList(b.sessions)"), true);
+check("wiring: the first strip page from takeStrip(key), else the read", runs.includes("const primed = takeStrip(key);"), true);
+check("wiring: useTries' first round only takes the primed states", triesSrc.includes("first ? firstRead(want) : readTries(want)"), true);
+check("wiring: route = the acting account, no-store", route.includes("requireActiveUser()") && route.includes("readStudioOpen(createAdminClient(), user.id, studio, kept)") && route.includes('"Cache-Control": "no-store"'), true);
+
+console.log(`studio-open golden: ${pass}/${pass + fail}`);
+if (fail) process.exit(1);
