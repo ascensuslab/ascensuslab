@@ -4,7 +4,7 @@
 // and a result's picture or video.
 
 import { createContext, useContext, useEffect, useState, type KeyboardEvent } from "react";
-import { posterUrlOf } from "@/lib/poster";
+import { displayStillOf } from "@/lib/poster";
 import type { StudioPic } from "@/lib/studio/play";
 import { useMediaDrag } from "./source/dragMedia";
 import { displayUrl, thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
@@ -70,7 +70,7 @@ export function Media({ url, kind, big, controls = true, pic }: { url: string; k
   const drag = useMediaDrag(url, kind, pic).props;
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   if (kind === "video") {
-    const rawPoster = posterUrlOf(url);
+    const rawPoster = displayStillOf(url);
     const poster = rawPoster ? thumbUrl(rawPoster, 400) : undefined;
     return big ? (
       <video key={url} src={url} poster={poster} loop playsInline autoPlay muted controls={controls} preload="auto" {...drag} />

@@ -38,7 +38,7 @@ import StagePicture from "@/components/lightbox/StagePicture";
 import { aheadActionOf, aheadInFlight, cancelAhead, isOriginalLoaded, nextOriginalOf, preloadRequestOf, releaseAhead, startAhead, useOriginalLoaded } from "@/components/lightbox/loadedOriginals";
 import ZoomBox from "@/components/lightbox/ZoomBox";
 import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
-import { posterUrlOf } from "@/lib/poster";
+import { displayStillOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -177,7 +177,7 @@ function Player({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
         ref={setRef}
         className="lb-vid"
         src={item.url}
-        poster={item.poster ?? posterUrlOf(item.url) ?? undefined}
+        poster={item.poster ?? displayStillOf(item.url) ?? undefined}
         autoPlay
         loop
         playsInline
@@ -496,7 +496,7 @@ export default function Lightbox({
           const adj = items[index + d];
           if (!adj) return "";
           // a video neighbour: the still its stage shows first (no blank stage before its first frame)
-          if (adj.video) return adj.poster ?? posterUrlOf(adj.url) ?? "";
+          if (adj.video) return adj.poster ?? displayStillOf(adj.url) ?? "";
           // OP12: a neighbour whose original this page already loaded is held by its original (no download), else stageRequestOf
           return preloadRequestOf(stagePictureOf(adj, { feed: feedLb, raw: rawWanted, original: origWanted }), isOriginalLoaded) || "";
         })

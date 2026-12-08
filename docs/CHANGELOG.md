@@ -1,4 +1,5 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-12-08 — OP12 · A Trending store video shows the store's own still (`<name>.jpg`) wherever the app has only its address, instead of asking our `.mp4.poster.jpg` it doesn't have (2 hidden 404s + an mp4 probe per thumb). `docs/changes/2026-12-08-op12-store-stills.md`.
 ## 2026-12-08 — OP9 · A press on a link to the Studio starts its open read (sessions, strip, states) at once, so it runs while the page's code loads instead of after (~318 ms earlier on a warm click); the Studio takes it if it is fresh and for the same session, else reads as before. `docs/changes/2026-12-08-op9-open-early.md`.
 ## 2026-12-08 — OP11 · History's Show older reads only the runs it adds: the runs already read and settled keep their outputs (requests per press 20 → 16 at 1,273 rows, 25 → 15 at 2,018). `docs/changes/2026-12-08-op11-history-older-keeps.md`.
 ## 2026-12-08 — OP12 · Trending's Lightbox stops prefetching its "Do manually in the Studio" row on every reel step (live: 2 Studio prefetches per step). `docs/changes/2026-12-08-op12-trending-row-prefetch.md`.

@@ -5,12 +5,12 @@
 // then shows the video icon, composer.css). Nothing is made and no video is read for a tag.
 
 import { thumbUrl } from "@/lib/thumb";
-import { posterUrlOf } from "@/lib/poster";
+import { displayStillOf } from "@/lib/poster";
 
 /** a picture's stills: its small variant, then the file; a reel's: its still (a Trending reel's own, as brought over,
  *  else `<file>.poster.jpg`) small, then whole; none for a reel off our storage. Pure. */
 export function stillsOfPic(p: { url: string; kind: "image" | "video"; poster?: string }): string[] {
-  const still = p.kind === "video" ? (p.poster ?? posterUrlOf(p.url)) : p.url;
+  const still = p.kind === "video" ? (p.poster ?? displayStillOf(p.url)) : p.url;
   if (!still) return [];
   const small = thumbUrl(still, 200);
   return small === still ? [still] : [small, still];

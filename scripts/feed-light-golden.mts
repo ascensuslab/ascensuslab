@@ -142,7 +142,7 @@ check("B ONE original ahead: only once the one on show has loaded, the next in t
   O.markOriginalLoaded("u1");
   check("B markOriginalLoaded / isOriginalLoaded", [O.isOriginalLoaded("u1"), O.isOriginalLoaded("u2")], [true, false]);
 }
-check("B the neighbour preload (OP12 follow-up): a video neighbour → the still its stage shows first (its poster), no blank stage before its first frame", /if \(adj\.video\) return adj\.poster \?\? posterUrlOf\(adj\.url\) \?\? "";/.test(lb), true);
+check("B the neighbour preload (OP12 follow-up): a video neighbour → the still its stage shows first (its poster), no blank stage before its first frame", /if \(adj\.video\) return adj\.poster \?\? displayStillOf\(adj\.url\) \?\? "";/.test(lb), true);
 check("B the Lightbox's links are not prefetched (each step prefetched Open in Studio / Open in Carousel / Open workflow for nothing)", [
   (src("src/components/lightbox/Lightbox.tsx").match(/<Link [^>]*prefetch=\{false\}/g) ?? []).length, (src("src/components/lightbox/PhoneLightbox.tsx").match(/<Link [^>]*prefetch=\{false\}/g) ?? []).length,
   /<Link href=\{carouselEngineHref\(url\)\}[^>]*prefetch=\{false\}/.test(src("src/components/lightbox/OpenCarousel.tsx")),
@@ -152,6 +152,32 @@ check("B Trending's Do manually row in the Lightbox is not prefetched (live: 2 S
   (src("src/components/trending/copy/DoManually.tsx").match(/<Link href=\{r\.href\} prefetch=\{false\}/g) ?? []).length,
   (src("src/components/trending/copy/DoManually.tsx").match(/<Link /g) ?? []).length,
 ], [2, 2]);
+{
+  // OP12 store stills: a store file (trends/…) shows the store's own <name>.jpg; ours keeps .mp4.poster.jpg
+  const P = await import("../src/lib/poster");
+  const { storageBase } = await import("../src/lib/brand");
+  const S = storageBase();
+  check("B displayStillOf: a store reel, its _p preview, a post's video, media/ → <name>.jpg", [
+    P.displayStillOf(`${S}/trends/profiles/instagram_x/DadS6f5x3wz.mp4`),
+    P.displayStillOf(`${S}/trends/profiles/instagram_x/DadS6f5x3wz_p.mp4`),
+    P.displayStillOf(`${S}/trends/profiles/instagram_x/posts/C46f_2.mp4#t=0.5`),
+    P.displayStillOf(`${S}/trends/media/-100_1819.mp4?x=1`),
+  ], [`${S}/trends/profiles/instagram_x/DadS6f5x3wz.jpg`, `${S}/trends/profiles/instagram_x/DadS6f5x3wz.jpg`, `${S}/trends/profiles/instagram_x/posts/C46f_2.jpg`, `${S}/trends/media/-100_1819.jpg`]);
+  check("B displayStillOf: ours, a trending/ copy, another host, a picture, blob:, a 2-segment trends key", [
+    P.displayStillOf(`${S}/generations/u1/r1/output_0.mp4`),
+    P.displayStillOf(`${S}/trending/tiktok/profile_tiktok_1/0.mp4`),
+    P.displayStillOf("https://cdn.example.com/trends/a/b.mp4"),
+    P.displayStillOf(`${S}/trends/media/x.jpg`),
+    P.displayStillOf("blob:https://x/1"),
+    P.displayStillOf(`${S}/trends/x.mp4`),
+  ], [`${S}/generations/u1/r1/output_0.mp4.poster.jpg`, `${S}/trending/tiktok/profile_tiktok_1/0.mp4.poster.jpg`, null, null, null, `${S}/trends/x.mp4.poster.jpg`]);
+  check("B posterUrlOf (writers / checkers) unchanged for a store file", P.posterUrlOf(`${S}/trends/media/-100_1819.mp4`), `${S}/trends/media/-100_1819.mp4.poster.jpg`);
+  const V = await import("../src/components/ui/VideoStill");
+  check("B stillSteps: a carried poster still wins over the store rule", V.stillSteps(`${S}/trends/media/-100_1819.mp4`, `${S}/trends/media/other.jpg`, 64).map((x) => (x.kind === "img" ? x.url : x.kind)), [`${S}/cdn-cgi/image/width=64,quality=78,format=auto/trends/media/other.jpg`, `${S}/trends/media/other.jpg`, "probe"]);
+  const disp = ["src/components/lightbox/Lightbox.tsx", "src/components/lightbox/PhoneLightbox.tsx", "src/components/lightbox/ComparePair.tsx", "src/components/lightbox/CompareGrid.tsx", "src/components/lightbox/LightboxEditors.tsx", "src/components/studio/play/tools/KeyframePlayer.tsx", "src/components/trending/copy/TrendingMaking.tsx", "src/components/studio/play/shared.tsx", "src/components/studio/play/composer/stills.ts", "src/components/studio/play/source/dragMedia.tsx", "src/app/(app)/layout.tsx"];
+  check("B the display places use displayStillOf, never posterUrlOf", disp.filter((f) => /\bposterUrlOf\b/.test(src(f)) || !/\bdisplayStillOf\(/.test(src(f))), []);
+  check("B the writers keep posterUrlOf", ["src/lib/posterServer.ts", "src/lib/trending/copy.ts", "src/lib/faststart.ts"].filter((f) => /displayStillOf/.test(src(f))), []);
+}
 check("B the npm script", /"feed-light:golden": "tsx scripts\/feed-light-golden\.mts"/.test(src("package.json")), true);
 
 console.log(`\n${pass}/${pass + fail} OK`);

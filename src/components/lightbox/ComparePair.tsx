@@ -21,10 +21,10 @@
 //     whose item / source carries `display` (thumb.ts displayUrl) shows that resized variant instead, over its small cached
 //     thumb blurred on --m-tile while it loads (never a black block); the tag still names the original.
 // Nothing is re-encoded: each video plays its own file from our storage (compareSourceOf only admits own-storage URLs);
-// the original's still is `<url>.poster.jpg` (posterUrlOf — never a probe of the mp4).
+// the original's still is `<url>.poster.jpg` (displayStillOf — never a probe of the mp4).
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { posterUrlOf } from "@/lib/poster";
+import { displayStillOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { audibleOf, clampLevel, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
 import { releaseWhenGone, stageVideo } from "@/components/lightbox/stageVideo";
@@ -315,7 +315,7 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
             ref={setSrcRef}
             className="lb-ovid"
             src={url}
-            poster={posterUrlOf(url) ?? undefined}
+            poster={displayStillOf(url) ?? undefined}
             muted
             playsInline
             onClick={() => ownToggle("org")}
@@ -351,7 +351,7 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
             ref={setOutRef}
             className="lb-vid"
             src={item.url}
-            poster={item.poster ?? posterUrlOf(item.url) ?? undefined}
+            poster={item.poster ?? displayStillOf(item.url) ?? undefined}
             autoPlay
             loop={loop}
             playsInline
