@@ -25,8 +25,16 @@ an option for Bartolic, not built.
   `ORIGINAL_REST_MS` = 250 ms the original loads invisibly on top and shows (0.12 s fade) only once loaded AND decoded;
   the light one is hidden after the fade (a cut-out's transparency never shows it through). Same box, same
   `object-fit: contain` → no size jump; zoom / pan live on ZoomBox → kept. A step before the rest asks for nothing; a
-  step while the original loads removes its `src` (download cancelled). An original already loaded in this visit (a step
-  back, the l / Raw toggle) is asked for at once with no rest (audit HOLD 2: no soft pulse on a second look).
+  step while the original loads removes its `src` (download cancelled).
+- An original already loaded on this page (`loadedOriginals.ts`: a step back, the l / Raw toggle, the one loaded ahead)
+  is drawn ALONE from the first frame, a plain stage picture: no preview, no fade, no wait (audit: a second look pulsed
+  soft for 230–340 ms where production was sharp at 2–15 ms).
+- ONE original ahead (audit: a rested step was soft for 1–2 s on the phone at 20 Mbit/s, sharp at once on production,
+  which preloaded both neighbours' originals): once the original on show has loaded, the Lightbox loads the next item's
+  original in the direction of the last step (forward at first; `nextOriginalOf`, only an item whose stage would draw a
+  light picture, not one already loaded), cancelled on a step or a close, never when the browser saves data, written to
+  `loadedOriginals` on load so the step to it starts sharp. Fast stepping asks for nothing extra (the one on show never
+  finishes); a rested step is sharp at once at half of main's preload bytes.
 - The phone stage (PhoneLightbox `Stage`) draws the same light-first `StagePicture`, stacked in `.plb-lit` (audit HOLD 1:
   the neighbours ahead now preload previews, so a phone stage still drawing the original would have started each swipe
   from nothing).

@@ -5,18 +5,19 @@
 // then, once the step has rested ORIGINAL_REST_MS, the ORIGINAL loads hidden on top and shows only when it is fully
 // decoded — no half-drawn paint, no size jump (both fill the same box with object-fit: contain), and inside ZoomBox, so
 // a zoom or pan already made stays. A step away before the rest asks for nothing; a step away while the original loads
-// cancels its download (the src is taken away, as VideoStill does for a video). An original that already loaded in this
-// visit (`loaded`: a step back, the Raw toggle) is asked for at once, no rest — still shown only once decoded.
+// cancels its download (the src is taken away, as VideoStill does for a video). An original that already loaded on this
+// page (loadedOriginals: a step back, the Raw toggle, the one loaded ahead) is drawn alone from the first frame — no
+// preview, no fade, no wait: the browser has it.
 import { useEffect, useRef, useState } from "react";
 import { ORIGINAL_REST_MS } from "@/components/lightbox/lightboxModel";
+import { isOriginalLoaded, markOriginalLoaded } from "@/components/lightbox/loadedOriginals";
 import { thumbFallback } from "@/lib/thumb";
 
-/** the originals this page has fully loaded (the browser has them: a second look is instant, never soft again) */
-const loaded = new Set<string>();
-
 export default function StagePicture({ url, light, className, alt = "" }: { url: string; light: string; className: string; alt?: string }) {
+  // already loaded on this page → the original alone, as a plain stage picture (a remount per item, so read once)
+  const [seen] = useState(() => isOriginalLoaded(url));
   // the original is asked for only after the rest; `on` once it is decoded
-  const [want, setWant] = useState(() => loaded.has(url));
+  const [want, setWant] = useState(seen);
   const [on, setOn] = useState(false);
   const orig = useRef<HTMLImageElement | null>(null);
 
@@ -35,6 +36,10 @@ export default function StagePicture({ url, light, className, alt = "" }: { url:
     };
   }, [want]);
 
+  if (seen) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={url} alt={alt} className={className} draggable={false} data-original />;
+  }
   return (
     <>
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -51,7 +56,7 @@ export default function StagePicture({ url, light, className, alt = "" }: { url:
           data-original
           onLoad={(e) => {
             const im = e.currentTarget;
-            loaded.add(url);
+            markOriginalLoaded(url);
             // shown only once the whole picture is decoded; a decode refusal still shows what loaded
             (typeof im.decode === "function" ? im.decode() : Promise.resolve()).catch(() => undefined).then(() => setOn(true));
           }}

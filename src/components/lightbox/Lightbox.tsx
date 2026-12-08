@@ -35,6 +35,7 @@ import RefSwitch from "@/components/lightbox/RefSwitch";
 import CompareGrid from "@/components/lightbox/CompareGrid";
 import OpenCarousel from "@/components/lightbox/OpenCarousel";
 import StagePicture from "@/components/lightbox/StagePicture";
+import { isOriginalLoaded, markOriginalLoaded, nextOriginalOf, useOriginalLoaded } from "@/components/lightbox/loadedOriginals";
 import ZoomBox from "@/components/lightbox/ZoomBox";
 import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
 import { posterUrlOf } from "@/lib/poster";
@@ -509,6 +510,27 @@ export default function Lightbox({
       });
     };
   }, [ahead]);
+
+  // OP12: ONE original loaded ahead — once the original on show has loaded, the next item's in the direction of the last
+  // step (forward at first), so a rested step is sharp at once; fast stepping asks for nothing extra (the one on show
+  // never loads). Cancelled on a step or a close; not when the browser saves data; written to loadedOriginals on load.
+  // the last step's direction (React's "information from the previous render": a state set while rendering)
+  const [walk, setWalk] = useState<{ index: number; dir: 1 | -1 }>({ index, dir: 1 });
+  if (index !== walk.index) setWalk({ index, dir: index >= 0 && walk.index >= 0 && index < walk.index ? -1 : 1 });
+  const stageOpts = { feed: feedLb, raw: rawWanted, original: origWanted };
+  const shownPic = item ? stagePictureOf(item, stageOpts) : null;
+  const shownLoaded = useOriginalLoaded(shownPic?.light ? shownPic.url : null);
+  const nextOriginal = item && shownLoaded ? nextOriginalOf(index, walk.dir, items.length, (i) => stagePictureOf(items[i], stageOpts), isOriginalLoaded) : null;
+  useEffect(() => {
+    if (!nextOriginal || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const im = new window.Image();
+    im.decoding = "async";
+    im.onload = () => markOriginalLoaded(nextOriginal);
+    im.src = nextOriginal;
+    return () => {
+      if (!im.complete) im.src = "";
+    };
+  }, [nextOriginal]);
 
   if (!item) return null;
   const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
