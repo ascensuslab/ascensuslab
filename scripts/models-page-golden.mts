@@ -1323,5 +1323,18 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
       !/^["'`]atlas:/.test(s) && !/Atlas (?:Cloud )?key/.test(s) && !/^["'`]@\//.test(s) && !/^["'`](?:atlas|openrouter|runpod)["'`]$/.test(s) && !/^["'`]No (?:Atlas Cloud|OpenRouter) key saved · add one in Settings › Keys["'`]$/.test(s) && !/^["'`]on your OpenRouter key["'`]$/.test(s) && !/src\/lib\/workflows\/runpod\.json/.test(s)), []);
 }
 
+// OP11 (2026-12-08): Playground › Your runs reads only runs it can draw — a model named, not an LLM run — so a first
+// page of unstamped run-definition runs (labelled "playground" with no model) no longer draws "0 runs+"
+{
+  const h = readFileSync("src/components/playground/usePlaygroundHistory.ts", "utf8");
+  const read = /async function readPage[\s\S]*?\.limit\(PAGE\)/.exec(h)?.[0] ?? "";
+  check("OP11 the page read: source playground, a model, not openrouter (null provider kept), top-level runs", [
+    read.includes('.eq("params->>source", "playground")'),
+    read.includes('.not("params->>model", "is", null)'),
+    read.includes('.or("params->>provider.is.null,params->>provider.neq.openrouter")'),
+    read.includes('.is("parent_run_id", null)'),
+  ], [true, true, true, true]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 process.exit(fail ? 1 : 0);

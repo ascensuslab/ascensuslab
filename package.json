@@ -20,6 +20,7 @@
     "op8:golden": "tsx scripts/op8-golden.mts",
     "page-all:golden": "tsx scripts/page-all-golden.mts",
     "tries-view:golden": "tsx scripts/tries-view-golden.mts",
+    "studio-open:golden": "tsx scripts/studio-open-golden.mts",
     "studio-open-session:golden": "tsx scripts/studio-open-session-golden.mts",
     "settings-line:golden": "tsx scripts/settings-line-golden.mts",
     "voice:golden": "tsx scripts/voice-golden.mts",
