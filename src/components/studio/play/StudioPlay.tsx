@@ -82,7 +82,7 @@ import { imageFamilyOf } from "@/lib/models/imagePicker";
 import { useTries } from "@/components/blueprints/useTries";
 import CharacterMenu, { type CharacterMenuHandle } from "./CharacterMenu";
 import { stampRefsOf, tryOfRun, useStudioRuns } from "./useStudioRuns";
-import { plainTryIds } from "@/lib/studio/stripRead";
+import { plainTryIds, usedViewOf } from "@/lib/studio/stripRead";
 import { useTemplates } from "./useTemplates";
 import { handedDraft, readLibraryHandoff } from "@/lib/studio/libraryHandoff"; // RD1j: the Library → Studio hand-off
 import TemplatePicker from "./TemplatePicker";
@@ -1246,7 +1246,18 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const shownId = shown?.id ?? null;
   const shownModel = shown?.model ?? "";
   const shownEnded = v?.status === "done" || v?.status === "failed";
-  const shownRead = shownId ? usedBy[shownId] : undefined;
+  // OP9: a try the strip read carries its stamp + inputs (lib/studio/stripRead.ts usedViewOf): no run-view request for
+  // it; a try the strip did not read (opened by its link, out of the window) is read as before (getRun)
+  const stripUsed = useMemo(() => {
+    const m: Record<string, { view: { studio?: unknown; inputs?: unknown }; model: string }> = {};
+    for (const t of runs.tries) {
+      const view = usedViewOf(t);
+      if (view) m[t.id] = { view, model: t.model };
+    }
+    return m;
+  }, [runs.tries]);
+  const readOf = (id: string) => usedBy[id] ?? stripUsed[id];
+  const shownRead = shownId ? (usedBy[shownId] ?? (shownEnded ? stripUsed[shownId] : undefined)) : undefined;
   useEffect(() => {
     if (!shownId || !shownEnded || shownRead) return;
     let live = true;
@@ -1284,7 +1295,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // SB2: a plain try the lightbox walks onto (← → over the strip) is read as the try on show is, so it is "Made from" what
   // it was sent and Side by side has its original
   const lbTry = lbOut && shown ? strip.find((t) => !t.tool && t.take === null && t.id !== shownId && tries.byId[t.id]?.url === lbOut) : undefined;
-  const lbTryId = lbTry && !usedBy[lbTry.id] ? lbTry.id : null;
+  const lbTryId = lbTry && !readOf(lbTry.id) ? lbTry.id : null;
   const lbTryModel = lbTry?.model ?? "";
   useEffect(() => {
     if (!lbTryId) return;
@@ -1297,12 +1308,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     };
   }, [lbTryId, lbTryModel]);
   const usedOf = (id: string, model: string) => {
-    const r = usedBy[id];
+    const r = readOf(id);
     return r && r !== "none" ? openedDraft({ ...r.view, model, characterId: null }, newDraft()) : null;
   };
   // GP1: a try's run inputs as sent (its settings for the lightbox's Info)
   const inputsOf = (id: string): unknown => {
-    const r = usedBy[id];
+    const r = readOf(id);
     return r && r !== "none" ? r.view.inputs : null;
   };
   const herNameOf = (id: unknown) => characters?.find((c) => c.id === id)?.name ?? null;
