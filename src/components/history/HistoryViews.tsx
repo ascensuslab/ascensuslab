@@ -715,16 +715,17 @@ export function PhoneHistoryStrips({ sections, a, foot }: { sections: Section[];
   );
 }
 
-/** OP11: the end of a partly drawn History — once it comes within HIST_AHEAD_PX of its scroller (the phone Board's is
- *  sideways), `onMore` draws more; `n` re-arms it after each step (an end still on screen asks again). Library's DrawMore. */
+/** OP11: the end of a partly drawn History List / Strips — once it comes within HIST_AHEAD_PX of its scroller (the page's
+ *  vertical one: .hh-page, the phone's .hp-scroll), `onMore` draws more; `n` re-arms it after each step (an end still on
+ *  screen asks again). Library's DrawMore. The Board is never cut (HistoryPage). */
 export function HistDrawMore({ n, onMore }: { n: number; onMore: () => void }) {
   const end = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = end.current;
     if (!el || typeof IntersectionObserver !== "function") return;
     let root: Element | null = el.parentElement;
-    while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY + getComputedStyle(root).overflowX)) root = root.parentElement;
-    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && onMore(), { root, rootMargin: `${HIST_AHEAD_PX}px` });
+    while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement;
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && onMore(), { root, rootMargin: `${HIST_AHEAD_PX}px 0px` });
     io.observe(el);
     return () => io.disconnect();
   }, [n, onMore]);

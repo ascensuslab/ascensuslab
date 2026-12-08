@@ -1,8 +1,14 @@
 # 2026-12-08 · OP11 · History draws only the rows near the screen
 
+**List and Strips only.** The Board's days stand side by side (four to a row; the phone's 300 px columns sideways): a
+prefix in run order drew one long day (444 runs) and left the other columns empty until that day was scrolled through
+(the audit's read). The Board draws every day as before and keeps only the memoised cards (DR7 pins it); a cut across
+the columns at one depth is a later step if its numbers ask. Board checked with a long first day: 1440 shows all three
+days side by side (1 / 444 / 35 cards); at 390 the sideways swipe reaches the last day; Show older 480 / 1,273 long
+tasks 0 / 0.24 s.
+
 **Rule** (historyModel `histKeptOf` / `histMoreOf` / `drawPrefixOf`, Library's LIB-2 rule). A view (layout + filters)
-opens with 60 runs. When the end of what is drawn comes within 1,200 px of its scroller, 120 more are drawn; on the
-phone Board the scroller runs sideways. The run the Lightbox shows and the `?run=` row are always drawn, with 20 after
+opens with 60 runs. When the end of what is drawn comes within 1,200 px of its (vertical) scroller, 120 more are drawn. The run the Lightbox shows and the `?run=` row are always drawn, with 20 after
 them. What was drawn stays drawn for the view, so a re-read, Show older or a closed Lightbox keeps the rows and the
 scroll position. Show older appears once every row is drawn; until then the end draws more.
 
@@ -21,7 +27,7 @@ has no Select or Compare.
 | Layout | Before | After |
 |---|---|---|
 | List | 0.13 / 0.55 / 0.90 s (longest 69 / 156 / 169 ms) | 0 / 0 / 0.10 s (longest 27 / 38 / 53 ms) |
-| Board | 0.11 / 0.24 / 0.42 s | 0 / 0 / 0.12 s |
+| Board | 0.11 / 0.24 / 0.42 s | not windowed (memo cards only): 0 / 0.24 s at 480 / 1,273 |
 | Strips | 0.15 / 0.60 / 1.02 s | 0 / 0.06 / 0.25 s |
 
 DOM nodes after a press fall from 12k / 34k / 57k to 7k / 14k / 37k. Pressing Show older needs the end of the list on

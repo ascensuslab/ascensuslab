@@ -291,18 +291,20 @@ export default function HistoryPage() {
   const a: ViewActions = useMemo(() => ({ expanded, copied, onToggle, onCopy, onDownload: onDownloadRun, onOpenTile }), [expanded, copied, onToggle, onCopy, onDownloadRun, onOpenTile]);
 
   // ── OP11: draw only the rows near the screen (historyModel histKeptOf) — the run the Lightbox shows and the ?run= row
-  // always drawn; the groups' heads, the filters, the Lightbox and expand on the whole list ──
-  const groups: readonly { runs: HistRun[] }[] = layout === "board" ? days : sections;
-  const order = useMemo(() => groups.flatMap((g) => g.runs), [groups]);
+  // always drawn; the groups' heads, the filters, the Lightbox and expand on the whole list. List and Strips only: their
+  // sections stack, so a prefix in run order is what is near the screen. The Board's days stand side by side (four to a
+  // row; the phone's columns sideways): a prefix would draw one long day and leave the others empty, so the Board draws
+  // every day as before and keeps only the memoised cards (a cut across the columns is a later step if its numbers ask) ──
+  const windowed = layout !== "board";
+  const order = useMemo(() => sections.flatMap((g) => g.runs), [sections]);
   const drawKey = histDrawKeyOf(layout, filters);
   const [drawnKept, setDrawnKept] = useState<HistDrawn | null>(null);
   const must = [lb ? order.findIndex((r) => r.id === lb.run) : -1, qRun ? order.findIndex((r) => r.id === qRun) : -1];
   const drawnNow = histKeptOf(drawnKept, drawKey, must);
   if (drawnNow !== drawnKept) setDrawnKept(drawnNow);
-  const drawn = Math.min(order.length, drawnNow.n);
+  const drawn = windowed ? Math.min(order.length, drawnNow.n) : order.length;
   const allDrawn = drawn >= order.length;
   const drawnSections = useMemo(() => drawPrefixOf(sections, drawn), [sections, drawn]);
-  const drawnDays = useMemo(() => drawPrefixOf(days, drawn), [days, drawn]);
   const orderLen = useRef(0);
   useEffect(() => {
     orderLen.current = order.length;
@@ -386,7 +388,7 @@ export default function HistoryPage() {
             (layout === "list" ? (
               <PhoneHistoryList sections={drawnSections} a={a} foot={foot} />
             ) : layout === "board" ? (
-              <PhoneHistoryBoard days={drawnDays} a={a} foot={foot} />
+              <PhoneHistoryBoard days={days} a={a} foot={foot} />
             ) : (
               <PhoneHistoryStrips sections={drawnSections} a={a} foot={foot} />
             ))}
@@ -445,7 +447,7 @@ export default function HistoryPage() {
         (layout === "list" ? (
           <HistoryList sections={drawnSections} a={a} foot={foot} />
         ) : layout === "board" ? (
-          <HistoryBoard days={drawnDays} a={a} foot={foot} />
+          <HistoryBoard days={days} a={a} foot={foot} />
         ) : (
           <HistoryStrips sections={drawnSections} a={a} foot={foot} />
         ))}

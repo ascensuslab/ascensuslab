@@ -668,12 +668,17 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   const pg = readFileSync("src/components/history/HistoryPage.tsx", "utf8");
   check("DR6 the six rows memoised with sameRow; the page draws the prefix in all six layouts, Show older only once all is drawn; actions one memo", [
     (v.match(/^const (ListRow|Card|StripRow|PhoneRow|PhoneCard|PhoneStripRow) = memo\(function \1\(/gm) ?? []).length, (v.match(/^\}, sameRow\);$/gm) ?? []).length,
-    (pg.match(/sections=\{drawnSections\}/g) ?? []).length, (pg.match(/days=\{drawnDays\}/g) ?? []).length, /sections=\{sections\}|days=\{days\}/.test(pg),
+    (pg.match(/sections=\{drawnSections\}/g) ?? []).length, (pg.match(/days=\{days\}/g) ?? []).length, /sections=\{sections\}|drawnDays|drawPrefixOf\(days/.test(pg),
     /const foot = !allDrawn \? \(\s*<HistDrawMore n=\{drawn\} onMore=\{drawMore\} \/>\s*\) : data\.more \? \(/.test(pg),
     /const must = \[lb \? order\.findIndex\(\(r\) => r\.id === lb\.run\) : -1, qRun \? order\.findIndex\(\(r\) => r\.id === qRun\) : -1\];/.test(pg),
     /const a: ViewActions = useMemo\(\(\) => \(\{ expanded, copied, onToggle, onCopy, onDownload: onDownloadRun, onOpenTile \}\)/.test(pg),
     /\[loadBatches\],\s*\);/.test(pg), /const lbRun = lb \? all\.find\(/.test(pg),
   ], [6, 6, 4, 2, false, true, true, true, true, true]);
+  // the Board's days stand side by side: never cut by run order (a prefix would draw one long day, the others empty)
+  check("DR7 the Board is not cut: windowed only for List / Strips, the order from the sections, every day drawn", [
+    /const windowed = layout !== "board";/.test(pg), /const order = useMemo\(\(\) => sections\.flatMap\(\(g\) => g\.runs\), \[sections\]\);/.test(pg),
+    /const drawn = windowed \? Math\.min\(order\.length, drawnNow\.n\) : order\.length;/.test(pg),
+  ], [true, true, true]);
 }
 
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);
