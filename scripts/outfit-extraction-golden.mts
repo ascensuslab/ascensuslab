@@ -265,7 +265,8 @@ check("F the popover: AnchoredPop, no native dialogs / <select>, every button ti
   /saved\.save\(urls, at\)/.test(comp),
   /\/library\?\$\{librarySearch\(\{ folder: characterFolderOf\(out\.character\.id, out\.path\)/.test(comp),
 ], [true, false, true, true, true]);
-const runs = src("src/components/studio/play/useStudioRuns.ts");
+// OP9 A2 repin: tryOfRun moved into lib/studio/stripRead.ts (useStudioRuns re-exports it)
+const runs = src("src/lib/studio/stripRead.ts");
 check("F a try carries its stamp's prompt and character", /\.\.\.\(typeof prompt === "string" && prompt \? \{ prompt \} : \{\}\)/.test(runs) && /\.\.\.\(typeof her === "string" && her \? \{ characterId: her \} : \{\}\)/.test(runs), true);
 check("F package.json: npm run outfit:golden", JSON.parse(src("package.json")).scripts["outfit:golden"], "tsx scripts/outfit-extraction-golden.mts");
 

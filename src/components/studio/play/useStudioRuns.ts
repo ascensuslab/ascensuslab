@@ -19,105 +19,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { originalOfStamp } from "@/lib/edit/edit";
-import { readStudioStamp, readTemplateRef, type StudioTemplateRef } from "@/lib/studio/play";
-import { CHARACTER_SWAP, isCarouselEngine, readSwapStamp } from "@/lib/studio/characterSwap";
-import { toolId, toolOfStamp, type ToolKey } from "@/lib/studio/tools";
-import { outOfStrip, sessionOfStamp, shownInSession, unvisited, type SessionFilter, type Visit } from "@/lib/studio/session";
-import { missingColumn } from "@/lib/team";
-import { remakeOf } from "@/lib/studio/carouselSteps";
+import { outOfStrip, shownInSession, unvisited, type SessionFilter } from "@/lib/studio/session";
+import { selectTries, stripKeyOf, type NewTry, type StudioTry, type TriesPage } from "@/lib/studio/stripRead";
+import { takeStrip } from "./openPrimed";
 
-/** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
- *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1); `session` = the Studio session it was made in (SS1; none = from before sessions) */
-export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null; refs?: string[]; visit?: Visit };
-/* OP9 A1: `visit` = a try opened by its link (?open=), put in the session it was opened into (lib/studio/session.ts
- * sessionOfOpened) and shown there for this visit, made before a Clear or taken out by hand BEFORE the open or not */
-/* RD1b: `refs` = the stamp's reference pictures (its picture urls, no video) — Save to Library's guess of whose Raw the
- * try was made from (libraryModel.rawOwnerOf) */
-/* SV5: `prompt` / `characterId` = the stamp's (params.studio), when it holds them — the Save to Library's detection
- * (lib/studio/outfitExtraction.ts) and her default there; absent on tools' tries and old runs */
-/** a try as a press adds it (its time stamped on add when left out) */
-export type NewTry = Omit<StudioTry, "at"> & { at?: number };
-export type TriesPage = "studio" | "edit";
-const LIMIT = 40;
-
-type Params = { model?: unknown; studio?: { model?: unknown; template?: unknown; basedOn?: unknown; edited?: unknown; session?: unknown; prompt?: unknown; characterId?: unknown } } | null;
-/** SS1e: `started_by` = the team's person who started it (absent: not recorded, or a database without the column) */
-type Row = { id: string; created_at: string; params: Params; started_by?: string | null };
-
-/** a run as a try of the strip: its stamp's model (a tool's id), template, original, takes. Pure. */
-export function tryOfRun(id: string, createdAt: string, params: Params): StudioTry {
-  const at = Date.parse(createdAt) || Date.now();
-  const m = params?.studio?.model ?? params?.model;
-  const swap = readSwapStamp(params?.studio);
-  const tool = toolOfStamp(params?.studio);
-  const session = sessionOfStamp(params?.studio);
-  if (tool) return { id, at, model: toolId(tool), template: null, original: null, tool, session };
-  // CB2: the swap part decides — a CB1 run ("custom:carousel" + swap) is a Character swap try
-  const model = typeof m === "string" ? (swap && isCarouselEngine(m) ? CHARACTER_SWAP : m) : "";
-  const prompt = params?.studio?.prompt;
-  const her = params?.studio?.characterId;
-  const template = readTemplateRef(params?.studio?.template);
-  const basedOn = readTemplateRef(params?.studio?.basedOn);
-  const refs = stampRefsOf(readStudioStamp(params?.studio)?.pictures);
-  return {
-    id,
-    at,
-    model,
-    template,
-    original: originalOfStamp(params?.studio),
-    session,
-    ...(basedOn ? { basedOn } : {}),
-    ...((template || basedOn) && params?.studio?.edited === true ? { edited: true } : {}),
-    ...(swap ? { takes: swap.tries } : {}),
-    ...(typeof prompt === "string" && prompt ? { prompt } : {}),
-    ...(typeof her === "string" && her ? { characterId: her } : {}),
-    ...(refs.length ? { refs } : {}),
-  };
-}
-
-/** RD1b: a stamp's reference pictures — its pictures' urls, videos left out, deduped in order. Pure. */
-export const stampRefsOf = (pics: readonly { url: string; kind: string }[] | null | undefined): string[] => [...new Set((pics ?? []).filter((p) => p.kind === "image").map((p) => p.url))];
-
-/** the rows read as the strip's tries — CB5a: a Carousel slide or grid made again (its stamp's `carousel.of`) is part of
- *  its run's try, never a try of its own (its page stamp keeps it out of the read; left out here too). Pure. */
-export const triesOfRows = (rows: readonly Row[]): StudioTry[] => rows.filter((r) => !remakeOf(r.params?.studio)).map((r) => (r.started_by ? { ...tryOfRun(r.id, r.created_at, r.params), by: r.started_by } : tryOfRun(r.id, r.created_at, r.params)));
-
-const SESSION_PATH = "params->studio->>session";
-/** the PostgREST filter for one session's runs (the first session: + the unstamped ones; US1: + any merged earlier ids). Pure. */
-const sessionClause = (s: SessionFilter) => {
-  const eqs = [s.id, ...(s.mergedIds ?? [])].map((id) => `${SESSION_PATH}.eq.${id}`);
-  if (s.earlier) eqs.unshift(`${SESSION_PATH}.is.null`);
-  return eqs.length > 1 ? `or(${eqs.join(",")})` : eqs[0];
-};
-
-/** a page of tries, newest first; `before` = the created_at the page starts under (null = the newest); `session` null = every session's */
-/** false once the database answered that started_by is not there (the page's life) */
-let byCol = true;
-async function selectTries(page: TriesPage, before: string | null, session: SessionFilter | null): Promise<{ tries: StudioTry[]; oldest: string | null; full: boolean }> {
-  let q = createClient()
-    .from("workflow_runs")
-    .select(byCol ? "id, created_at, params, started_by" : "id, created_at, params")
-    .eq("params->>source", "studio")
-    .not("params->studio", "is", null)
-    .is("parent_run_id", null);
-  if (before) q = q.lt("created_at", before);
-  // CL1: a cleared session shows only what was made after (every state: failed, cancelled, running alike)
-  if (session?.cleared !== undefined) q = q.gt("created_at", new Date(session.cleared).toISOString());
-  // CSW3: the tools' runs (this morning's helper stamp, page "helper") are tries of the Studio too
-  const pages = page === "edit" ? ["params->studio->>page.eq.edit"] : ["params->studio->>page.is.null", "params->studio->>page.eq.helper"];
-  const { data, error } = await q
-    .or(session ? pages.map((p) => `and(${p},${sessionClause(session)})`).join(",") : pages.join(","))
-    .order("created_at", { ascending: false })
-    .limit(LIMIT);
-  if (error && byCol && missingColumn(error, "started_by")) {
-    byCol = false;
-    return selectTries(page, before, session);
-  }
-  if (error) throw new Error(error.message);
-  const rows = (data ?? []) as unknown as Row[];
-  return { tries: triesOfRows(rows), oldest: rows.at(-1)?.created_at ?? null, full: rows.length === LIMIT };
-}
+// OP9 A2: the strip's read lives in lib/studio/stripRead.ts (the server's open read runs the same one)
+export { stampRefsOf, triesOfRows, tryOfRun, type NewTry, type StudioTry, type TriesPage } from "@/lib/studio/stripRead";
 
 /** `session`: the session's tries; null = every try (the sessions were not read); "waiting" = nothing read yet */
 /** `actor` = the signed-in person: a try sent on this visit is theirs (SS1e) */
@@ -145,14 +52,16 @@ export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "
   const cleared = filter?.cleared;
   const mergedKey = filter?.mergedIds?.join(",") ?? "";
   const mergedIds = useMemo(() => (mergedKey ? mergedKey.split(",") : undefined), [mergedKey]);
-  const key = waiting ? null : `${page}:${sid ?? "all"}:${mergedKey}:${cleared ?? ""}`;
+  const key = waiting ? null : stripKeyOf(page, sid ? { id: sid, earlier, cleared, mergedIds } : null);
   const mineGot = got && got.key === key ? got : null;
   const read = useMemo(() => mineGot?.tries ?? [], [mineGot]);
   const loaded = !!mineGot;
   useEffect(() => {
     if (!key) return;
     let live = true;
-    selectTries(page, null, sid ? { id: sid, earlier, cleared, mergedIds } : null)
+    // OP9 A2: the first page as the open read brought it (same query, same key), else read here
+    const primed = takeStrip(key);
+    (primed ? Promise.resolve(primed) : selectTries(createClient(), page, null, sid ? { id: sid, earlier, cleared, mergedIds } : null))
       .then((p) => live && setGot({ key, ...p }))
       .catch(() => live && setGot({ key, tries: [], oldest: null, full: false }));
     return () => {
@@ -163,7 +72,7 @@ export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "
     if (reading || !key || !mineGot?.full || !mineGot.oldest) return;
     const from = mineGot.oldest;
     setReading(true);
-    selectTries(page, from, sid ? { id: sid, earlier, cleared, mergedIds } : null)
+    selectTries(createClient(), page, from, sid ? { id: sid, earlier, cleared, mergedIds } : null)
       .then((p) => setGot((g) => (g && g.key === key ? { key, tries: [...g.tries, ...p.tries], oldest: p.oldest ?? from, full: p.full } : g)))
       .catch(() => {})
       .finally(() => setReading(false));
