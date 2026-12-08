@@ -804,6 +804,17 @@ export function mergeRuns(parts: readonly { runs: readonly HistRun[]; more: bool
   return { runs: all, more: parts.some((p) => p.more) };
 }
 
+/** OP11: an old batch's figures (counts, thumbs, money) are read only once the list reaches it. `runs` = mergeRuns'
+ *  answer (newest first) with each unread batch drawn from its row alone; the list is cut just before the newest
+ *  batch whose figures are not in yet (`read` lacks it), so no batch shows empty figures and nothing older shows out of
+ *  order; `want` = every batch on the merged list still to read, read in one go. */
+export function holdUnreadBatches(runs: readonly HistRun[], read: ReadonlySet<string>): { runs: HistRun[]; want: string[] } {
+  const want = runs.filter((r) => r.source === "batch" && !read.has(r.id)).map((r) => r.id);
+  if (!want.length) return { runs: [...runs], want };
+  const cut = runs.findIndex((r) => r.source === "batch" && !read.has(r.id));
+  return { runs: runs.slice(0, cut), want };
+}
+
 // ── the Panel lightbox (src/components/lightbox, its LbItem shape) ───────────────────────────────────────────────────
 const RATIOS: [number, string][] = [[9 / 16, "9:16"], [16 / 9, "16:9"], [3 / 4, "3:4"], [4 / 3, "4:3"], [1, "1:1"], [3 / 5, "3:5"], [2 / 3, "2:3"], [4 / 5, "4:5"]];
 /** a shape in words: the nearest of the usual ones ("9:16") */

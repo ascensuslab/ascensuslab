@@ -50,6 +50,7 @@ import {
   filterLabel,
   filterOptions,
   matchesFilters,
+  holdUnreadBatches,
   mergeRuns,
   money,
   nextLayout,
@@ -219,6 +220,27 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   ]);
   const cut = mergeRuns([{ runs: [fde5, de89], more: true }, { runs: [bar, oldImg], more: false }]);
   check("B8 a source with more pages cuts the list at its oldest (nothing older shows out of order)", [cut.runs.map((r) => r.short), cut.more], [["375d", "de89", "fde5"], true]);
+  // OP11 (2026-12-08): an old batch's figures are read only once the list reaches it
+  const shorts = (x: { runs: { short: string }[] }) => x.runs.map((r) => r.short);
+  const none = holdUnreadBatches(merged, new Set());
+  check("B9 OP11 a batch not read yet: the list stops just before it, and it is the one to read", [shorts(none), none.want], [["c1e4", "375d", "41d2", "de89", "fde5"], [batch.id]]);
+  const all = holdUnreadBatches(merged, new Set([batch.id]));
+  check("B10 OP11 its figures in: the whole list, nothing to read", [shorts(all), all.want], [merged.map((r) => r.short), []]);
+  const noBatch = holdUnreadBatches([fde5, de89, bar], new Set());
+  check("B11 OP11 a list that has not reached a batch: unchanged, nothing read (the first screen of an account whose batches are old)", [shorts(noBatch), noBatch.want], [["fde5", "de89", "375d"], []]);
+  const b2 = { ...batch, id: "b2-newer", short: "b2nw", at: "2026-10-08T09:00:00Z" };
+  const two = holdUnreadBatches([c1e4, b2, bar, batch, oldImg], new Set([batch.id]));
+  check("B12 OP11 two batches, the newer unread: cut at the newer, only it to read", [shorts(two), two.want], [["c1e4"], ["b2-newer"]]);
+  const both = holdUnreadBatches([c1e4, b2, bar, batch, oldImg], new Set());
+  check("B13 OP11 both unread: cut at the newest, both read in one go (newest first)", [shorts(both), both.want], [["c1e4"], ["b2-newer", batch.id]]);
+  const hookSrc = (await import("node:fs")).readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  check("B14 OP11 the hook: the batches' own rows on a read, their aggregates only for the held list's `want` (and a refresh of those shown)", [
+    /full \|\| batchLive\.current \? fetchBatchList\(PAGE\.batches \* k\)/.test(hookSrc),
+    /return holdUnreadBatches\(merged, new Set\(Object\.keys\(aggs\)\)\);/.test(hookSrc),
+    /void aggsOf\(want\)/.test(hookSrc),
+    /filter\(\(id\) => id in aggsRef\.current\)/.test(hookSrc),
+    hookSrc.includes("fetchBatchAggs"),
+  ], [true, true, true, true, false]);
 }
 
 // ── C · the three layouts, rendered ────────────────────────────────────────────────────────────────────────────
