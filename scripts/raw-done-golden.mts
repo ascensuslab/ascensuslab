@@ -1580,7 +1580,9 @@ section("P RD2b: Clean outfits — the selection, the button, the progress line,
     (pg.match(/useCleanBatches\(lib\)/g) ?? []).length === 1 && !/useCleanBatches\(/.test(ao) && /clean: cleaning(?:, ops: pictureOps, onMenu: \(r\) => pictureMenu\.open\(r\))? \}\)/.test(pg), // RD5a REPIN: + ops, onMenu
     /clean && tab === "raw" \? cleanEligibleOf\(/.test(ao) && /cleanButton\("bar"\)/.test(ao) && /cleanButton\("phone"\)/.test(ao) && /<CleanBadge st=\{clean\.stateOf\(it\.id\)\}/.test(ao),
     /herOpen && isRawTodoPath\(herOpen\.at\)/.test(pg) && /doneActionOf\(x, herOpen\.c\)\?\.done === true/.test(pg) && /<LibSetBar body=\{body\} extra=\{herClean\("bar"\)\} \/>/.test(pg) && /extra=\{herClean\("icon"\)\}/.test(pg) && /\{extra\}/.test(sel),
-    /badgeOf: \(it\) => <CleanBadge/.test(pg) && /badge=\{o\.badgeOf\?\.\(it\)\}/.test(body),
+    // OP10 REPIN (2026-12-08, LIB-2): the page hands the state (cleanOf) and the memoised tile draws the badge, so a Clean poll that
+    // changes nothing redraws no tile
+    /cleanOf: cleaning\.stateOf,\s*onRetry: cleaning\.retry,/.test(pg) && /badge=\{clean === undefined \? undefined : <CleanBadge st=\{clean\} onRetry=\{\(\) => acts\.retry\(id\)\} \/>\}/.test(body) && /clean=\{o\.cleanOf \? \(o\.cleanOf\(it\.id\) \?\? null\) : undefined\}/.test(body),
     /charFolder && done\?\.done && hand && cleanAct\(charFolder\)/.test(det) && /aoStatus === "raw" && cleanAct\(/.test(det),
     /<select\b|\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(panel + cb)),
     /className="rs-modal-ov libp-cbov"/.test(panel) && !/document\.querySelector\("\.vp-pop"\)/.test(panel) && /\.ch-dlg-ov, \.rs-modal-ov/.test(ao), // OC1 REPIN: no engine menu to yield to

@@ -23,7 +23,7 @@
 //   DOM built on dragstart and removed on the next frame, no state.
 
 import { layerAboveDetail } from "./escLayers";
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
@@ -42,6 +42,9 @@ import { menuTargets } from "./pictureMenuModel";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
 import { HOLD_MS, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
+import { CleanBadge } from "./cleanBatch";
+import type { CleanItem } from "./cleanBatchModel";
+import { GRID_AHEAD_PX, gridDrawnOf, gridKeptOf, gridKeyOf, gridMoreOf, type GridDrawn } from "./libraryGridModel";
 import {
   LIBRARY_KEY,
   LIBRARY_TOP,
@@ -401,8 +404,11 @@ export type LibraryBodyOptions = {
   start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean; menu?: BodyMenu; folderMenu?: string; newFolder?: string };
   /** a character's empty folder's line (the Character page's section says its own); absent = LIB_COPY.nothingLinked */
   emptyLinked?: string;
-  /** RD2b (the Library page): a tile's Clean outfits badge ("Cleaning…" · "Failed · Retry") — absent = none */
-  badgeOf?: (it: WardrobeItem) => ReactNode;
+  /** RD2b (the Library page): a tile's Clean outfits state, for its badge ("Cleaning…" · "Failed · Retry") — absent = none.
+   *  OP10: the state itself (the same object while nothing changed: CleanPanel's sameActive), so a memoised tile keeps it */
+  cleanOf?: (id: string) => CleanItem | null | undefined;
+  /** RD2b: the badge's Retry */
+  onRetry?: (id: string) => void;
   /** RD5a (the Library page): a tile's right-click → the page's picture menu (Finder's rule on this grid's selection) —
    *  absent (or false: no menu in this folder) = the browser's own menu */
   onPictureMenu?: (r: MenuRequest) => boolean;
@@ -950,12 +956,80 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     </div>
   ) : null;
 
-  const tiles = shown.map((it) => {
+  // ── OP10 (LIB-2): the page's grid draws only the tiles near the screen (libraryGridModel.ts) — the order, Select all, the
+  // paint and the counts stay on the whole view (`shown`). The window (no `select`) draws every tile, as before. ──
+  const gridKey = gridKeyOf(view.folder, view.kind, q);
+  const [drawnKept, setDrawnKept] = useState<GridDrawn | null>(null);
+  // an upload running draws the view to its end: its previews, the Upload tile's "Uploading 2 of 5" and then the new pictures
+  // (at the end of their block) are its only feedback — the kept count keeps them drawn after the re-read
+  const mustShow = select && data ? [current ? shown.findIndex((x) => isCurrent(x, current)) : -1, renaming ? shown.findIndex((x) => x.id === renaming.id) : -1, up ? shown.length - 1 : -1] : [];
+  const drawnNow = gridKeptOf(drawnKept, gridKey, mustShow);
+  if (select && drawnNow !== drawnKept) setDrawnKept(drawnNow); // React's "adjust state while rendering": the count kept for the view
+  const drawn = select ? gridDrawnOf(shown.length, drawnNow) : shown.length;
+  const allDrawn = drawn >= shown.length;
+  const shownLen = useRef(0);
+  useEffect(() => {
+    shownLen.current = shown.length;
+  });
+  const drawMore = useCallback(() => setDrawnKept((k) => (k ? gridMoreOf(shownLen.current, k) : k)), [setDrawnKept]);
+  // the tiles' callbacks, one stable object (a memoised tile never redraws for a new closure); the latest wiring read at the event
+  const tileWire = useRef<TileWire | null>(null);
+  useEffect(() => {
+    tileWire.current = {
+      open: (id) => {
+        const it = items.find((x) => x.id === id);
+        if (it) pick(it);
+      },
+      enter: enterSelect,
+      toggle,
+      drag: (id, e) => dragTile(id, e),
+      menu: (id, e) => (tileMenu ? tileMenu(e, id) : false),
+      retry: (id) => o.onRetry?.(id),
+      draft: (id, v) => setRenaming({ id, draft: v }),
+      save: () => void saveRename(),
+    };
+  });
+  const [tileActs] = useState<TileWire>(() => ({
+    open: (id) => tileWire.current?.open(id),
+    enter: (id) => tileWire.current?.enter(id),
+    toggle: (id) => tileWire.current?.toggle(id),
+    drag: (id, e) => tileWire.current?.drag(id, e),
+    menu: (id, e) => tileWire.current?.menu(id, e) ?? false,
+    retry: (id) => tileWire.current?.retry(id),
+    draft: (id, v) => tileWire.current?.draft(id, v),
+    save: () => tileWire.current?.save(),
+  }));
+
+  // the page's grid (the Library page, her section) — Trending's Select mode: a memoised tile of primitives (LibTile)
+  const tiles = (select && page && inAllOutfits ? [] : drawn < shown.length ? shown.slice(0, drawn) : shown).map((it) => {
     const slug = librarySlug(it);
     const cur = isCurrent(it, current);
     const on = sel.has(it.id);
     const editing = renaming?.id === it.id;
     const by = saverName(team.mode, it.uploaded_by, people);
+    if (select) {
+      return (
+        <LibTile
+          key={it.id}
+          id={it.id}
+          src={thumbUrl(it.url, 200)}
+          slug={slug}
+          by={by}
+          byTip={by ? `${LIB_COPY.addedBy}: ${saverRowOf(by, it.created_at)}` : null}
+          dt={savedOnDate(it.created_at)}
+          cur={cur}
+          on={on}
+          selecting={selecting}
+          phone={phone}
+          draft={editing ? (renaming?.draft ?? "") : null}
+          paint={paint}
+          clean={o.cleanOf ? (o.cleanOf(it.id) ?? null) : undefined}
+          drags={dragTiles}
+          menu={!!tileMenu}
+          acts={tileActs}
+        />
+      );
+    }
     const on_ = savedOnDate(it.created_at);
     const img = (
       <>
@@ -985,30 +1059,6 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     ) : (
       <span className={cls("cap", !selecting && cur && "ink")}>{slug}</span>
     );
-    // the page's grid (the Library page, her section) — Trending's Select mode (SelectTile); the window keeps its tiles below
-    if (select) {
-      return (
-        <SelectTile
-          key={it.id}
-          id={it.id}
-          slug={slug}
-          img={img}
-          caption={caption}
-          cur={cur}
-          on={on}
-          selecting={selecting}
-          phone={phone}
-          editing={editing}
-          paint={paint}
-          badge={o.badgeOf?.(it)}
-          onDrag={dragTiles && !editing ? (e) => dragTile(it.id, e) : undefined}
-          onOpen={() => pick(it)}
-          onEnter={() => enterSelect(it.id)}
-          onToggle={() => toggle(it.id)}
-          onMenu={tileMenu && !editing ? (e) => tileMenu(e, it.id) : undefined}
-        />
-      );
-    }
     if (manage) {
       return (
         <div className="lib-cell" key={it.id}>
@@ -1109,9 +1159,10 @@ export function useLibraryBody(o: LibraryBodyOptions) {
         {noneTile}
         {/* RD1n: the pictures (or her id → her name) not read yet → skeletons, never an empty grid */}
         {!data || pendingChar ? <SkeletonCells /> : tiles}
-        {pending}
-        {uploadTile}
+        {allDrawn && pending}
+        {allDrawn && uploadTile}
       </div>
+      {data && !pendingChar && !allDrawn && <DrawMore n={drawn} onMore={drawMore} />}
       {data && empty && !pendingChar && (
         <div className="lib-empty">{searching ? LIB_COPY.emptySearch : charFolder ? (o.emptyLinked ?? LIB_COPY.nothingLinked) : LIB_COPY.emptyFolder}</div>
       )}
@@ -1565,6 +1616,109 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
       </div>
     </div>
   );
+}
+
+/** OP10: a tile's callbacks, by picture id — one stable object for the whole grid (useLibraryBody's tileActs) */
+type TileWire = {
+  open: (id: string) => void;
+  enter: (id: string) => void;
+  toggle: (id: string) => void;
+  drag: (id: string, e: DragEvent<HTMLElement>) => void;
+  menu: (id: string, e: { clientX: number; clientY: number }) => boolean;
+  retry: (id: string) => void;
+  draft: (id: string, v: string) => void;
+  save: () => void;
+};
+
+/** OP10 (LIB-2): the page grid's tile — memoised on primitives (the Clean state is the same object while it does not change),
+ *  so a select, a hover, an open detail or a Clean poll redraws only the tiles whose own values changed. It draws what the
+ *  grid drew before (the thumb, the « added by » tag, the caption or the rename field, the badge) through SelectTile. */
+const LibTile = memo(function LibTile({ id, src, slug, by, byTip, dt, cur, on, selecting, phone, draft, paint, clean, drags, menu, acts }: {
+  id: string;
+  src: string;
+  slug: string;
+  by: string | null;
+  byTip: string | null;
+  dt: string | null;
+  cur: boolean;
+  on: boolean;
+  selecting: boolean;
+  phone: boolean;
+  /** the rename's draft (this picture's caption is the field); null = not renaming it */
+  draft: string | null;
+  paint: Paint | null;
+  /** undefined = the grid shows no badges; null = none for this picture */
+  clean: CleanItem | null | undefined;
+  drags: boolean;
+  menu: boolean;
+  acts: TileWire;
+}) {
+  const editing = draft !== null;
+  const img = (
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={slug} loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
+      {by && (
+        <span className="by" title={byTip ?? undefined}>
+          <span className="nm">{by}</span>
+          {dt && <span className="dt">· {dt}</span>}
+        </span>
+      )}
+    </>
+  );
+  const caption = editing ? (
+    <input
+      className="lib-rename"
+      autoFocus
+      aria-label={LIB_COPY.rename}
+      value={draft}
+      onChange={(e) => acts.draft(id, e.target.value)}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") acts.save();
+      }}
+      onBlur={() => acts.save()}
+    />
+  ) : (
+    <span className={cls("cap", !selecting && cur && "ink")}>{slug}</span>
+  );
+  return (
+    <SelectTile
+      id={id}
+      slug={slug}
+      img={img}
+      caption={caption}
+      cur={cur}
+      on={on}
+      selecting={selecting}
+      phone={phone}
+      editing={editing}
+      paint={paint}
+      badge={clean === undefined ? undefined : <CleanBadge st={clean} onRetry={() => acts.retry(id)} />}
+      onDrag={drags && !editing ? (e) => acts.drag(id, e) : undefined}
+      onOpen={() => acts.open(id)}
+      onEnter={() => acts.enter(id)}
+      onToggle={() => acts.toggle(id)}
+      onMenu={menu && !editing ? (e) => acts.menu(id, e) : undefined}
+    />
+  );
+});
+
+/** OP10: the end of a partly drawn grid — once it comes within GRID_AHEAD_PX of its scroller's edge, `onMore` (more tiles).
+ *  Observed against the nearest scrolling ancestor (a tile out of a scroller is clipped, so the window would never see it);
+ *  `n` re-arms it after each step (a screen that still shows the end asks again). */
+function DrawMore({ n, onMore }: { n: number; onMore: () => void }) {
+  const end = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = end.current;
+    if (!el || typeof IntersectionObserver !== "function") return;
+    let root: Element | null = el.parentElement;
+    while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement;
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && onMore(), { root, rootMargin: `${GRID_AHEAD_PX}px 0px` });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [n, onMore]);
+  return <div ref={end} className="lib-more" aria-hidden="true" data-drawn={n} />;
 }
 
 /** a tree row as a drop target (one of her folder rows on the page — dragged tiles link to her there) */

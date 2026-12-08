@@ -232,37 +232,6 @@ export async function fetchRunExtras(ids: string[]): Promise<Record<string, RunE
   return out;
 }
 
-/** a run's first results (History › Runs thumbs): the rows its steps made, newest run first; a batch's from its
- *  first children (the stamp carries the CHILD's id) */
-export async function fetchRunThumbs(runs: { id: string; batch: boolean }[], perRun = 5): Promise<Record<string, string[]>> {
-  if (!runs.length) return {};
-  const sb = createClient();
-  const owner = new Map<string, string>();
-  for (const r of runs) if (!r.batch) owner.set(r.id, r.id);
-  const batchIds = runs.filter((r) => r.batch).map((r) => r.id);
-  if (batchIds.length) {
-    const { data } = await sb.from("workflow_runs").select("id, parent_run_id").in("parent_run_id", batchIds).lt("item_index", perRun);
-    for (const k of (data ?? []) as { id: string; parent_run_id: string }[]) owner.set(k.id, k.parent_run_id);
-  }
-  if (!owner.size) return {};
-  const { data: gens } = await sb
-    .from("generations")
-    .select("id, image_urls, status, created_at, run_id:params->workflow->>runId")
-    .in("params->workflow->>runId", [...owner.keys()])
-    .eq("status", "completed")
-    .order("created_at", { ascending: true })
-    .limit(500);
-  const out: Record<string, string[]> = {};
-  for (const g of (gens ?? []) as unknown as { image_urls: string[] | null; run_id: string }[]) {
-    const run = owner.get(g.run_id);
-    const u = g.image_urls?.[0];
-    if (!run || !u) continue;
-    const list = (out[run] ??= []);
-    if (list.length < perRun) list.push(u);
-  }
-  return out;
-}
-
 /** the latest runs as summaries (the API), typed */
 export async function latestRuns(opts: { status?: string; limit?: number } = {}): Promise<RunSummary[]> {
   const a = await listRuns(opts);

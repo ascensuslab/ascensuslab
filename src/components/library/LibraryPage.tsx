@@ -49,7 +49,7 @@ import { DetailPanel, useLibraryDetail, type AllOutfitsContext, type DetailMenu 
 import { LibPhoneBar, LibPhoneSummary, LibSetBar } from "./LibrarySelect";
 import { LIB_COPY, detailTitleOf, doneActionOf, isCleanPhoto, librarySearch, offersExtracted, openCharacterOf, pagePathLabels, readLibraryUrl, readOpenParam, type LibCharacter, type LibraryUrl } from "./libraryModel";
 import { useCleanBatches } from "./CleanPanel";
-import { CleanBadge, CleanButton, CleanProgress } from "./cleanBatch";
+import { CleanButton, CleanProgress } from "./cleanBatch";
 import { cleanButtonOf, cleanEligibleOf } from "./cleanBatchModel";
 import ExtractedOutfits from "./ExtractedOutfits";
 import { useAllOutfits } from "./AllOutfits";
@@ -284,7 +284,9 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     onSelect: closeDetail,
     start,
     // RD2b: "Cleaning…" / "Failed · Retry" on a tile
-    badgeOf: (it) => <CleanBadge st={cleaning.stateOf(it.id)} onRetry={() => cleaning.retry(it.id)} />,
+    // OP10: the state (the memoised tile draws the badge, CleanBadge)
+    cleanOf: cleaning.stateOf,
+    onRetry: cleaning.retry,
     // RD5a: a tile's right-click → the picture menu (below)
     onPictureMenu: (r) => pictureMenu.open(r),
   });
