@@ -27,6 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { missingColumn } from "@/lib/team";
 import { pageAll } from "@/lib/pageAll";
+import { readInLanes } from "@/lib/parallel";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { aggsOf, fetchBatchList, withAgg, type Agg, type BatchRow } from "@/components/history/batchAggs";
@@ -84,6 +85,10 @@ const chunks = <T,>(list: readonly T[], n = CHUNK): T[][] => {
   for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n));
   return out;
 };
+/** chunk reads at once (each is an index read of a few ms on the database: the wait is the round trip, ≈ 250-400 ms).
+ *  OP11 (2026-12-08): one after the other, Show older's 4th press waited 12 × ≈ 330 ms for History's outputs. */
+const CHUNK_LANES = 4;
+const readChunks = <T, R>(parts: readonly T[][], read: (part: T[]) => PromiseLike<R[]>): Promise<R[]> => readInLanes(parts, CHUNK_LANES, read);
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** the character a run is about: its characterId input, else the first person picked, else the run's params */
@@ -107,10 +112,14 @@ const barMoney = (g: BarGen): number => {
 async function readReelHandles(sb: Supabase, ids: readonly (string | null)[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const want = [...new Set(ids.filter((x): x is string => !!x))];
-  for (const part of chunks(want)) {
+  // as one chunk after the other: the chunks before the first failed one name their reels, none after it does
+  const got = await readChunks(chunks(want), async (part) => {
     const { data, error } = await sb.from("trending_items").select("id, author_handle").in("id", part);
-    if (error) return out;
-    for (const t of (data ?? []) as { id: string; author_handle: string | null }[]) if (t.author_handle) out.set(t.id, t.author_handle);
+    return [error ? null : ((data ?? []) as { id: string; author_handle: string | null }[])];
+  });
+  for (const rows of got) {
+    if (!rows) return out;
+    for (const t of rows) if (t.author_handle) out.set(t.id, t.author_handle);
   }
   return out;
 }
@@ -143,28 +152,32 @@ async function readWorkflowRuns(sb: Supabase, limit: number, prev: WfRaw | null 
     started_at: (r.started_at as string | null) ?? null,
     ...(typeof r.started_by === "string" && r.started_by ? { startedBy: r.started_by } : {}),
   }));
-  const handles = await readReelHandles(sb, rows.map((r) => reelIdOfClip(r.clip)));
-  rows.forEach((r, i) => {
-    const h = handles.get(reelIdOfClip(r.clip) ?? "");
-    if (h) runs[i]!.reel = h;
-  });
+  // the reels' handles are read alongside the children and outputs (nothing below needs them)
+  const handlesP = readReelHandles(sb, rows.map((r) => reelIdOfClip(r.clip))).catch(() => new Map<string, string>());
   const settled = settledRunIds(prev, runs);
   const keptKids = (prev?.kids ?? []).filter((k) => settled.has(k.parent_run_id));
   const keptOwners = new Set([...settled, ...keptKids.map((k) => k.id)]);
   const batchIds = runs.filter((r) => r.itemCount !== null && !settled.has(r.id)).map((r) => r.id);
-  const kids: KidLite[] = [...keptKids];
-  for (const ids of chunks(batchIds, 60)) {
-    const got = await pageAll<KidLite>((from, to) => sb.from("workflow_runs").select(KID_COLS).in("parent_run_id", ids).order("item_index", { ascending: true }).range(from, to).returns<KidLite[]>());
-    kids.push(...got);
-  }
+  const kids: KidLite[] = [
+    ...keptKids,
+    ...(await readChunks(chunks(batchIds, 60), (ids) =>
+      pageAll<KidLite>((from, to) => sb.from("workflow_runs").select(KID_COLS).in("parent_run_id", ids).order("item_index", { ascending: true }).range(from, to).returns<KidLite[]>()),
+    )),
+  ];
   const owners = [...runs.filter((r) => r.itemCount === null).map((r) => r.id), ...kids.map((k) => k.id)].filter((id) => !keptOwners.has(id));
-  const gens: WfGenLite[] = (prev?.gens ?? []).filter((g) => keptOwners.has(g.run_id));
-  for (const ids of chunks(owners)) {
-    const got = await pageAll<WfGenLite>((from, to) =>
-      sb.from("generations").select(WF_GEN_COLS).in("run_id", ids).is("archived_at", null).order("created_at", { ascending: true }).range(from, to).returns<WfGenLite[]>(),
-    );
-    gens.push(...got);
-  }
+  const gens: WfGenLite[] = [
+    ...(prev?.gens ?? []).filter((g) => keptOwners.has(g.run_id)),
+    ...(await readChunks(chunks(owners), (ids) =>
+      pageAll<WfGenLite>((from, to) =>
+        sb.from("generations").select(WF_GEN_COLS).in("run_id", ids).is("archived_at", null).order("created_at", { ascending: true }).range(from, to).returns<WfGenLite[]>(),
+      ),
+    )),
+  ];
+  const handles = await handlesP;
+  rows.forEach((r, i) => {
+    const h = handles.get(reelIdOfClip(r.clip) ?? "");
+    if (h) runs[i]!.reel = h;
+  });
   return { runs, kids, gens, more: rows.length >= limit };
 }
 
@@ -185,12 +198,12 @@ async function readBarRows(sb: Supabase, limit: number): Promise<{ rows: BarGen[
 
 async function readBatchGens(sb: Supabase, ids: string[]): Promise<Record<string, BatchGenLite[]>> {
   const out: Record<string, BatchGenLite[]> = {};
-  for (const part of chunks(ids, 30)) {
-    const got = await pageAll<BatchGenLite & { batch_id: string }>((from, to) =>
+  const got = await readChunks(chunks(ids, 30), (part) =>
+    pageAll<BatchGenLite & { batch_id: string }>((from, to) =>
       sb.from("generations").select(BATCH_GEN_COLS).in("batch_id", part).order("created_at", { ascending: true }).range(from, to).returns<(BatchGenLite & { batch_id: string })[]>(),
-    );
-    for (const g of got) (out[g.batch_id] ??= []).push(g);
-  }
+    ),
+  );
+  for (const g of got) (out[g.batch_id] ??= []).push(g);
   return out;
 }
 

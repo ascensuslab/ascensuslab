@@ -9,6 +9,8 @@
 //   Board   one column per day, four to a row: cards (id, workflow, time · 48 px minis + "+N" · result, spent · the bar
 //           while running); an opened card adds Copy id / Download / Workflow.
 //   Strips  per run a 280 px column of facts + actions, then every output in a 150 px strip.
+// Every link on a row is `prefetch={false}` (OP11, 2026-12-08): a row's Open in Studio / run view is a server page
+// nobody asked for until it is pressed; prefetched, one Show older sent ≈ 30 of them.
 
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -99,7 +101,7 @@ function FailedLink({ t }: { t: HistTile }) {
   if (t.state !== "fail") return null;
   // only the word is the link; an old row has no run view: the word alone
   return t.runHref ? (
-    <Link href={t.runHref} className="hh-failed" title={ACT_COPY.failedTitle} onClick={(e) => e.stopPropagation()}>
+    <Link prefetch={false} href={t.runHref} className="hh-failed" title={ACT_COPY.failedTitle} onClick={(e) => e.stopPropagation()}>
       {ACT_COPY.failed}
     </Link>
   ) : (
@@ -142,7 +144,7 @@ function Actions({ r, a }: { r: HistRun; a: ViewActions }) {
       </button>
       <span className="hh-ib off" aria-hidden />
       {r.studio ? (
-        <Link href={r.studio.href} className="hh-ib" title={`${r.studio.label ?? ACT_COPY.studio} — ${r.studio.hint}`} aria-label={r.studio.label ?? ACT_COPY.studio} data-act="studio">
+        <Link prefetch={false} href={r.studio.href} className="hh-ib" title={`${r.studio.label ?? ACT_COPY.studio} — ${r.studio.hint}`} aria-label={r.studio.label ?? ACT_COPY.studio} data-act="studio">
           <Icon d={ICON.studio} />
         </Link>
       ) : (
@@ -179,7 +181,7 @@ function Result({ r }: { r: HistRun }) {
         <span className="ok">{c.ok}</span>
         {c.bad &&
           (c.badHref ? (
-            <Link href={c.badHref} className="bad" title={ACT_COPY.failedTitle} onClick={(e) => e.stopPropagation()}>
+            <Link prefetch={false} href={c.badHref} className="bad" title={ACT_COPY.failedTitle} onClick={(e) => e.stopPropagation()}>
               {c.bad}
             </Link>
           ) : (
@@ -343,7 +345,7 @@ function Card({ r, a }: { r: HistRun; a: ViewActions }) {
             {c.dlTitle}
           </button>
           {r.studio && (
-            <Link href={r.studio.href} className="hh-ob" title={r.studio.hint} data-act="studio">
+            <Link prefetch={false} href={r.studio.href} className="hh-ob" title={r.studio.hint} data-act="studio">
               {r.studio.label?.replace(/^Open in (the )?/, "") ?? ACT_COPY.studioShort}
             </Link>
           )}
@@ -433,7 +435,7 @@ function PhoneFailLink({ t, pad }: { t: HistTile; pad: string }) {
   if (t.state !== "fail") return null;
   if (!t.runHref) return <span className="hp-fail plain" style={{ padding: pad }} title={t.error ?? undefined}><span>{PC.failed}</span></span>;
   return (
-    <Link href={t.runHref} className="hp-fail" style={{ padding: pad }} title={PC.seeWhat} aria-label={PC.failLabel(t.displayId)} onClick={(e) => e.stopPropagation()}>
+    <Link prefetch={false} href={t.runHref} className="hp-fail" style={{ padding: pad }} title={PC.seeWhat} aria-label={PC.failLabel(t.displayId)} onClick={(e) => e.stopPropagation()}>
       <span>{PC.failed}</span>
     </Link>
   );
@@ -512,7 +514,7 @@ function PhoneStudio({ r }: { r: HistRun }) {
   if (!r.studio) return null;
   return (
     <div className="hp-studio" onClick={(e) => e.stopPropagation()}>
-      <Link href={r.studio.href} className="hp-ab" title={r.studio.hint} data-act="studio">
+      <Link prefetch={false} href={r.studio.href} className="hp-ab" title={r.studio.hint} data-act="studio">
         <Icon d={ICON.studio} size={15} />
         {r.studio.label ?? ACT_COPY.studio}
       </Link>
@@ -526,7 +528,7 @@ function PhoneRow({ r, a }: { r: HistRun; a: ViewActions }) {
   return (
     <div className={`hp-item${open ? " open" : ""}`} data-run={r.short} data-source={r.source}>
       {href ? (
-        <Link href={href} className="hp-row" title={PC.seeWhat}>
+        <Link prefetch={false} href={href} className="hp-row" title={PC.seeWhat}>
           <PhoneThumbs r={r} />
           <PhoneLines r={r} />
           <Chev />
@@ -615,7 +617,7 @@ function PhoneCard({ r, a }: { r: HistRun; a: ViewActions }) {
   return (
     <div className={`hp-cardw${open ? " open" : ""}`} data-run={r.short}>
       {href ? (
-        <Link href={href} className="hp-card" title={PC.seeWhat}>
+        <Link prefetch={false} href={href} className="hp-card" title={PC.seeWhat}>
           {body}
         </Link>
       ) : (
