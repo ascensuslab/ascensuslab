@@ -525,7 +525,7 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   ], [0]);
   const hook = (await import("node:fs")).readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
   check("OP4 a row patched while a read is in flight → the next pass reads every run's outputs again (the patch cannot be overwritten for good)", [
-    /if \(busy\.current\) rereadRuns\.current = true;/.test(hook), /keepSettled = !full && !rereadRuns\.current/.test(hook), hook.includes("keepSettled ? prev.wf : null"),
+    /if \(busy\.current\) rereadRuns\.current = true;/.test(hook), /keepSettled = !!prev && !wantAll\.current && !rereadRuns\.current/.test(hook) /* OP11 repin: Show older keeps what settled (OL) */, hook.includes("keepSettled ? prev.wf : null"),
   ], [true, true, true]);
 }
 
@@ -576,6 +576,60 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   check("UX1 the row: \"@handle\" in place of the run id (its title the id); a run with no reel keeps its id", [
     rowCells(named).reel, rowCells(plain).reel, named.reel, "reel" in plain, /<span class="reel" title="Run [0-9a-f]{4}">@lena\.moves<\/span>/.test(html), /<span class="id">[0-9a-f]{4}<\/span>/.test(html),
   ], ["@lena.moves", null, "lena.moves", false, true, true]);
+}
+
+// ── OL · OP11 (2026-12-08): Show older keeps what settled — readWorkflowRuns on a fake client: with the last read, only the
+// runs it adds (and the unsettled ones) are asked, and the answer equals a full read ──
+{
+  const { readWorkflowRuns } = await import("@/components/history/useHistoryRuns");
+  type Row = Record<string, unknown>;
+  const db: Record<string, Row[]> = { workflow_runs: [], generations: [], trending_items: [] };
+  const T0 = Date.parse("2026-12-01T00:00:00Z");
+  let g = 0;
+  for (let i = 0; i < 400; i++) {
+    const id = `run-${String(i).padStart(4, "0")}`, t = T0 - i * 60_000, batch = i % 3 === 1;
+    db.workflow_runs.push({ id, parent_run_id: null, status: i === 2 ? "running" : "done", workflow_id: "wf", workflow_slug: "s", name: `R${i}`, item_count: batch ? 3 : null, error: null, cost: null, params: {}, created_at: new Date(t).toISOString(), started_at: null, clip: null });
+    const owners = batch ? [0, 1, 2].map((k) => { const kid = `${id}-k${k}`; db.workflow_runs.push({ id: kid, parent_run_id: id, item_index: k, status: "done", error: null }); return kid; }) : [id];
+    for (const o of owners) for (let n = 0; n < 1 + (i % 2); n++) db.generations.push({ id: `gen-${g++}`, status: i === 2 ? "running" : "done", image_urls: [], error: null, created_at: new Date(t + n * 1000).toISOString(), endpoint: null, run_id: o, archived_at: null });
+  }
+  const asked: { table: string; n: number }[] = [];
+  const sb = { from: (table: string) => {
+    const f: [string, string, unknown][] = []; let order: [string, boolean] | null = null; let range: [number, number] = [0, 999];
+    const q: Record<string, unknown> = {
+      select: () => q, in: (c: string, v: unknown[]) => (f.push(["in", c, v]), q), is: (c: string, v: unknown) => (f.push(["is", c, v]), q),
+      order: (c: string, o?: { ascending?: boolean }) => ((order = [c, o?.ascending !== false]), q), range: (a: number, b: number) => ((range = [a, b]), q), returns: () => q,
+      then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => {
+        const inF = f.find(([k]) => k === "in"); if (inF) asked.push({ table, n: (inF[2] as unknown[]).length });
+        let rows = db[table]!.filter((r) => f.every(([k, c, v]) => (k === "in" ? (v as unknown[]).includes(r[c]) : (r[c] ?? null) === v)));
+        if (order) { const [c, asc] = order; rows = rows.slice().sort((a, b) => ((a[c] as string) < (b[c] as string) ? (asc ? -1 : 1) : (a[c] as string) > (b[c] as string) ? (asc ? 1 : -1) : 0)); }
+        return Promise.resolve({ data: rows.slice(range[0], Math.min(range[1] + 1, range[0] + 1000)).map((r) => ({ ...r })), error: null }).then(res, rej);
+      },
+    };
+    return q;
+  } } as unknown as Parameters<typeof readWorkflowRuns>[0];
+  const byOwner = (gens: { run_id: string; id: string }[]) => { const m: Record<string, string[]> = {}; for (const x of gens) (m[x.run_id] ??= []).push(x.id); return Object.keys(m).sort().map((k) => `${k}:${m[k]!.join(",")}`); };
+  const ids = (xs: { id: string }[]) => xs.map((x) => x.id).sort();
+  const genAsks = () => asked.filter((a) => a.table === "generations").reduce((n, a) => n + a.n, 0);
+  const first = await readWorkflowRuns(sb, 120);
+  asked.length = 0; const full = await readWorkflowRuns(sb, 300); const fullAsk = genAsks();
+  asked.length = 0; const older = await readWorkflowRuns(sb, 300, first); const olderAsk = genAsks();
+  check("OL1 Show older with the last read: the same runs, children and every owner's outputs (in order) as a full read", [
+    full.runs.map((r) => r.id).join() === older.runs.map((r) => r.id).join(), ids(full.kids).join() === ids(older.kids).join(), byOwner(full.gens).join("|") === byOwner(older.gens).join("|"), older.gens.length,
+  ], [true, true, true, full.gens.length]);
+  // the owners a Show older must ask: those of the runs it adds, and of a run that was still running (run-0002)
+  const firstIds = new Set(first.runs.map((r) => r.id));
+  const ownersOf = (r: { id: string; itemCount: number | null }) => (r.itemCount === null ? 1 : full.kids.filter((k) => k.parent_run_id === r.id).length);
+  const want = full.runs.filter((r) => !firstIds.has(r.id) || r.status === "running").reduce((n, r) => n + ownersOf(r), 0);
+  const keptN = older.gens.length - (older.gens.length - first.gens.filter((x) => x.status !== "running").length);
+  check("OL2 it asks only the owners it adds + the running run's; the settled runs keep their outputs (kept rows first, then the new ones)", [
+    olderAsk, fullAsk > olderAsk, older.gens.slice(0, keptN).map((x) => x.id).join() === first.gens.filter((x) => x.status !== "running").map((x) => x.id).join(),
+  ], [want, true, true]);
+  const hook = (await import("node:fs")).readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  check("OL3 the hook: Show older reads 'older' (a full read that keeps what settled); the mount / a resubscribe ('full') read everything again", [
+    /void load\("older"\)\.finally/.test(hook), /if \(mode !== "live"\) wantFull\.current = true;\s*if \(mode === "full"\) wantAll\.current = true;/.test(hook),
+    /const keepSettled = !!prev && !wantAll\.current && !rereadRuns\.current;/.test(hook), /wantAll\.current = false;/.test(hook),
+    /readWorkflowRuns\(sb, PAGE\.runs \* k, keepSettled \? prev\.wf : null\)/.test(hook),
+  ], [true, true, true, true, true]);
 }
 
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);
