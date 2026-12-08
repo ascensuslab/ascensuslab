@@ -693,5 +693,24 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   ], [30, 300, 90, 70, true, true, true, true, true]);
 }
 
+// ── OP11 (2026-12-08): a load asked while a read runs waits for that read and its queued pass (Show older's "Reading…"
+// ended at once when a live read was in flight); the run view's tiles and Studio buttons do not prefetch ──
+{
+  const { readFileSync } = await import("node:fs");
+  const hook = readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  const rv = readFileSync("src/components/history/run/RunView.tsx", "utf8");
+  check("LS1 a busy load returns the running pass (its do/while takes the queued pass); each load sets and returns it", [
+    /if \(busy\.current\) \{\s*again\.current = true;\s*return pass\.current;\s*\}/.test(hook),
+    /pass\.current = run\(\);\s*return pass\.current;\s*\}, \[keep\]\);/.test(hook),
+    /\} while \(again\.current && alive\.current\);/.test(hook),
+    /void load\("older"\)\.finally\(\(\) => alive\.current && setLoadingOlder\(false\)\)/.test(hook),
+  ], [true, true, true, true]);
+  check("LS2 the run view: the output tiles (2) and the Studio buttons (2) never prefetch; the crumbs / Back do", [
+    (rv.match(/<Link key=\{o\.seg\} prefetch=\{false\} href=\{`\/history\/\$\{m\.id\}\/\$\{o\.seg\}`\}/g) ?? []).length,
+    (rv.match(/<Link prefetch=\{false\} href=\{studio\.href\}/g) ?? []).length,
+    (rv.match(/<Link href="\/history"/g) ?? []).length,
+  ], [2, 2, 3]);
+}
+
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);
 process.exit(fail ? 1 : 0);

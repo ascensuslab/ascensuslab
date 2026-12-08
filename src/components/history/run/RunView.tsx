@@ -8,6 +8,8 @@
 // alone: a single-output run's one item, or a batch's run-level page (its outputs, each opening its item). The data is
 // runs/useRunData (the rows under RLS, the API's nudge while it runs, Realtime) + each step's resolved fields
 // (useStepInputs) + the model names.
+// The output tiles and the Studio buttons are `prefetch={false}` (OP11, 2026-12-08): a batch of 100 items prefetched 180
+// item pages on open. The crumbs and Back to /history stay prefetched (one page, often used).
 // Phone: a pushed screen (usePushedStrip: back to History · the id mono · "5 of 28" · "Failed" red), the facts in three
 // lines, Copy id + Open workflow as two 44 px buttons, then the steps as ONE accordion (one open at a time, the failed one
 // first; tap the open one to close it), its parts stacked — Went in, Came out, and a paid step's Prompt after the error;
@@ -277,7 +279,7 @@ export default function RunView({ runId, item }: { runId: string; item: string |
         </div>
         {studio && (
           <div className="rvp-acts one">
-            <Link href={studio.href} className="rvp-ab" title={studio.hint} data-rv="studio">
+            <Link prefetch={false} href={studio.href} className="rvp-ab" title={studio.hint} data-rv="studio">
               <Svg d={STUDIO_ICON} size={16} stroke={1.8} />
               {studio.label ?? OPEN_COPY.row}
             </Link>
@@ -331,7 +333,7 @@ export default function RunView({ runId, item }: { runId: string; item: string |
             {outs.map((o) => {
               const ar = o.video ? 9 / 16 : 3 / 4;
               return (
-                <Link key={o.seg} href={`/history/${m.id}/${o.seg}`} className={`rv-out ${o.state}`} style={{ flex: tileFlex(ar, 116), aspectRatio: arCss(ar) }} title={o.id} data-tile={o.id}>
+                <Link key={o.seg} prefetch={false} href={`/history/${m.id}/${o.seg}`} className={`rv-out ${o.state}`} style={{ flex: tileFlex(ar, 116), aspectRatio: arCss(ar) }} title={o.id} data-tile={o.id}>
                   {o.url &&
                     (o.video ? (
                       <VideoStill src={o.url} thumbWidth={200} hoverPlay={false} />
@@ -383,7 +385,7 @@ export default function RunView({ runId, item }: { runId: string; item: string |
           {copied ? RV_COPY.copied : RV_COPY.copyId}
         </button>
         {studio && (
-          <Link href={studio.href} className="rv-tb" title={studio.hint} data-rv="studio">
+          <Link prefetch={false} href={studio.href} className="rv-tb" title={studio.hint} data-rv="studio">
             <Svg d={STUDIO_ICON} size={14} stroke={1.8} />
             {studio.label ?? OPEN_COPY.row}
           </Link>
@@ -475,7 +477,7 @@ export default function RunView({ runId, item }: { runId: string; item: string |
             {outs.map((o) => {
               const ar = o.video ? 9 / 16 : 3 / 4;
               return (
-                <Link key={o.seg} href={`/history/${m.id}/${o.seg}`} className={`rv-out ${o.state}`} style={{ flex: tileFlex(ar), aspectRatio: arCss(ar) }} title={o.id} data-tile={o.id}>
+                <Link key={o.seg} prefetch={false} href={`/history/${m.id}/${o.seg}`} className={`rv-out ${o.state}`} style={{ flex: tileFlex(ar), aspectRatio: arCss(ar) }} title={o.id} data-tile={o.id}>
                   {o.url &&
                     (o.video ? (
                       <VideoStill src={o.url} thumbWidth={200} hoverPlay={false} />

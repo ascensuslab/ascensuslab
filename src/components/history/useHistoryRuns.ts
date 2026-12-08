@@ -272,6 +272,9 @@ export function useHistoryRuns(): HistoryData {
   const [aggTry, setAggTry] = useState(0);
   const busy = useRef(false);
   const again = useRef(false);
+  /** the read running now, with every pass queued behind it: a load asked while it runs waits for it (OP11 — Show older's
+   *  "Reading…" ended at once when a live read was in flight, before its own queued pass had landed) */
+  const pass = useRef<Promise<void>>(Promise.resolve());
   const alive = useRef(true);
   const scaleRef = useRef(scale);
   const askedBatches = useRef<Set<string>>(new Set());
@@ -299,53 +302,57 @@ export function useHistoryRuns(): HistoryData {
     if (mode === "full") wantAll.current = true;
     if (busy.current) {
       again.current = true;
-      return;
+      return pass.current;
     }
     busy.current = true;
-    try {
-      do {
-        again.current = false;
-        const sb = createClient();
-        const k = scaleRef.current;
-        const prev = rawRef.current;
-        const full = wantFull.current || !prev;
-        const keepSettled = !!prev && !wantAll.current && !rereadRuns.current;
-        wantFull.current = false;
-        wantAll.current = false;
-        rereadRuns.current = false;
-        const [wf, bar, list, chars, trashed] = await Promise.all([
-          readWorkflowRuns(sb, PAGE.runs * k, keepSettled ? prev.wf : null),
-          readBarRows(sb, PAGE.bar * k),
-          full || batchLive.current ? fetchBatchList(PAGE.batches * k) : Promise.resolve(null),
-          full ? readCharacters() : Promise.resolve(prev.chars),
-          full ? readTrashed() : Promise.resolve(prev.trashed),
-        ]);
-        if (!alive.current) return;
-        const batches = list ? { list, more: list.length >= PAGE.batches * k } : prev!.batches;
-        keep({ wf, bar, batches, chars, trashed });
-        setError(null);
-        if (aggFailed.current) {
-          aggFailed.current = false;
-          setAggTry((n) => n + 1);
-        }
-        // the batches already on the list keep their figures fresh (a full read, or one of them runs)
-        const shown = list ? list.map((b) => b.id).filter((id) => id in aggsRef.current) : [];
-        if (shown.length) {
-          const got = await aggsOf(shown);
-          if (alive.current) setAggs((prev) => ({ ...prev, ...Object.fromEntries(got) }));
-        }
-        // a batch already opened keeps its outputs fresh
-        const open = [...askedBatches.current];
-        if (open.length && (full || batchLive.current)) {
-          const got = await readBatchGens(sb, open);
-          if (alive.current) setBatchGens((prev) => ({ ...prev, ...got }));
-        }
-      } while (again.current && alive.current);
-    } catch (e) {
-      if (alive.current) setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      busy.current = false;
-    }
+    const run = async () => {
+      try {
+        do {
+          again.current = false;
+          const sb = createClient();
+          const k = scaleRef.current;
+          const prev = rawRef.current;
+          const full = wantFull.current || !prev;
+          const keepSettled = !!prev && !wantAll.current && !rereadRuns.current;
+          wantFull.current = false;
+          wantAll.current = false;
+          rereadRuns.current = false;
+          const [wf, bar, list, chars, trashed] = await Promise.all([
+            readWorkflowRuns(sb, PAGE.runs * k, keepSettled ? prev.wf : null),
+            readBarRows(sb, PAGE.bar * k),
+            full || batchLive.current ? fetchBatchList(PAGE.batches * k) : Promise.resolve(null),
+            full ? readCharacters() : Promise.resolve(prev.chars),
+            full ? readTrashed() : Promise.resolve(prev.trashed),
+          ]);
+          if (!alive.current) return;
+          const batches = list ? { list, more: list.length >= PAGE.batches * k } : prev!.batches;
+          keep({ wf, bar, batches, chars, trashed });
+          setError(null);
+          if (aggFailed.current) {
+            aggFailed.current = false;
+            setAggTry((n) => n + 1);
+          }
+          // the batches already on the list keep their figures fresh (a full read, or one of them runs)
+          const shown = list ? list.map((b) => b.id).filter((id) => id in aggsRef.current) : [];
+          if (shown.length) {
+            const got = await aggsOf(shown);
+            if (alive.current) setAggs((prev) => ({ ...prev, ...Object.fromEntries(got) }));
+          }
+          // a batch already opened keeps its outputs fresh
+          const open = [...askedBatches.current];
+          if (open.length && (full || batchLive.current)) {
+            const got = await readBatchGens(sb, open);
+            if (alive.current) setBatchGens((prev) => ({ ...prev, ...got }));
+          }
+        } while (again.current && alive.current);
+      } catch (e) {
+        if (alive.current) setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        busy.current = false;
+      }
+    };
+    pass.current = run();
+    return pass.current;
   }, [keep]);
 
   useEffect(() => {
