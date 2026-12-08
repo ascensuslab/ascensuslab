@@ -12,16 +12,18 @@ Move to and Tag as did not, although their PATCH answers the updated row.
 - `libraryPatchModel.ts` (new, pure): `patchItemsOf(items, rows)` — each answered row's own columns (name, folder, kind,
   sort, url, size, labels, tags, description, made_by) replace the picture's; what only the Library read adds
   (`characters`, `paths`, `uploaded_by`) is kept; a picture not on screen is skipped; nothing answered → the same array.
-- `useLibraryData`: `patchItems(rows)` — bumps `seq` so a read already in flight (started before the write) is dropped,
-  as patchLinks does.
+- `useLibraryData`: `patchItems(rows)` — patchLinks' rule (the audit's read): bumps `seq` so a read already in flight
+  (started before the write) is dropped, and ONE read follows the last patch after 1.5 s (`readAfter`, the timer now shared
+  with patchLinks; a patch inside the window moves it). That read brings what a dropped read was for (an upload, a Remove,
+  a Clean batch's end), the server's order of a moved picture, and refills the cache the write emptied.
 - `renameItem`: the PATCH answer patched in; no read. `moveIds` (Move to, Tag as): every answered row patched; if any
   picture failed the page still reads the Library again (the list may be out of step). `o.onChange` still runs (the
   character page's frame keeps its own read).
 - Unchanged: Remove (its Undo toast restores rows, so the read stays), uploads, folder create / delete, link writes.
 
 ## Numbers
-Each Rename / Move to / Tag as now skips one whole-Library read: 753 kB and 600–809 ms (live, 12-08), which the page
-waited on (busy) before; the PATCH itself is unchanged. With the memoised grid (PR 261) the patched list redraws only
+The page no longer waits for a whole-Library read after a Rename / Move to / Tag as: 753 kB and 600–809 ms (live, 12-08)
+off the busy time of each; a run of them inside 1.5 s makes one read instead of one each; the PATCH itself is unchanged. With the memoised grid (PR 261) the patched list redraws only
 the changed tiles. Not walked live: a rename saves (admin walks press nothing that saves); the golden carries it.
 
 ## Gates

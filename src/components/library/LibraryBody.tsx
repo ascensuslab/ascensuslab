@@ -323,6 +323,14 @@ export function useLibraryData(preload?: LibraryPreload) {
     },
     [],
   );
+  /** LIB-5 / OP10: one read TRAILING_READ_MS after the last patch (links or rows); a patch inside the window moves it */
+  const readAfter = useCallback(() => {
+    if (trailing.current) clearTimeout(trailing.current);
+    trailing.current = setTimeout(() => {
+      trailing.current = null;
+      void refresh(true);
+    }, TRAILING_READ_MS);
+  }, [refresh]);
   /** a link write's answer → those pictures' `characters` and `paths`. LIB-5: a read already in flight started before the
    *  write — its answer is dropped (seq; the writer's invalidate keeps it out of the cache too); one read follows the
    *  last write (TRAILING_READ_MS) */
@@ -340,14 +348,12 @@ export function useLibraryData(preload?: LibraryPreload) {
           }
         : d,
     );
-    if (trailing.current) clearTimeout(trailing.current);
-    trailing.current = setTimeout(() => {
-      trailing.current = null;
-      void refresh(true);
-    }, TRAILING_READ_MS);
-  }, [refresh]);
-  /** OP10 (LIB-10): Rename / Move to / Tag as answered the updated rows → patched in place, no read of the whole Library
-   *  (libraryPatchModel.ts). A read in flight started before the write: its answer is dropped (seq), as patchLinks does. */
+    readAfter();
+  }, [readAfter]);
+  /** OP10 (LIB-10): Rename / Move to / Tag as answered the updated rows → patched in place; the page never waits for a read
+   *  of the whole Library (libraryPatchModel.ts). patchLinks' rule: a read in flight started before the write is dropped
+   *  (seq) and ONE read follows the last write (readAfter, the shared timer) — it brings what the dropped read was for, the
+   *  server's order of a moved picture, and refills the cache the write emptied. */
   const patchItems = useCallback((rows: readonly WardrobeItem[]) => {
     if (!rows.length) return;
     seq.current++;
@@ -356,7 +362,8 @@ export function useLibraryData(preload?: LibraryPreload) {
       const items = patchItemsOf(d.items, rows);
       return items === d.items ? d : { ...d, items };
     });
-  }, []);
+    readAfter();
+  }, [readAfter]);
   useEffect(() => {
     queueMicrotask(() => void refresh());
     readRoster();

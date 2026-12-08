@@ -50,8 +50,14 @@ check("(e) wiring: rename and Move to / Tag as patch, no awaited read of the who
   /lib\.patchItems\(\[await moveWardrobeItem\(it\.id, \{ name \}\)\]\);\s*o\.onChange\?\.\(\);/.test(body),
   /moved\.push\(await moveWardrobeItem\(id, \{ folder: path \}\)\);/.test(body) && /lib\.patchItems\(moved\);\s*if \(failed\.length\) await refresh\(true\);\s*o\.onChange\?\.\(\);/.test(body),
   /const patchItems = useCallback\(\(rows: readonly WardrobeItem\[\]\) => \{\s*if \(!rows\.length\) return;\s*seq\.current\+\+;/.test(body),
+  // the audit's read (12-08): patchItems keeps patchLinks' rule — ONE read after the last patch (the shared timer: a second
+  // patch inside the window moves it), so a dropped in-flight read, a moved picture's order and the emptied cache all heal
+  /const items = patchItemsOf\(d\.items, rows\);\s*return items === d\.items \? d : \{ \.\.\.d, items \};\s*\}\);\s*readAfter\(\);\s*\}, \[readAfter\]\);/.test(body),
+  /const readAfter = useCallback\(\(\) => \{\s*if \(trailing\.current\) clearTimeout\(trailing\.current\);\s*trailing\.current = setTimeout\(\(\) => \{\s*trailing\.current = null;\s*void refresh\(true\);\s*\}, TRAILING_READ_MS\);/.test(body),
+  /\s*readAfter\(\);\s*\}, \[readAfter\]\);\s*\/\*\* OP10 \(LIB-10\)/.test(body), // patchLinks ends in the same readAfter
+  (body.match(/trailing\.current = setTimeout/g) ?? []).length === 1, // one timer for both patches
   /async function renameItem[\s\S]*?\n  \}\n/.exec(body)?.[0].includes("changed()") ?? true,
-], [true, true, true, false]);
+], [true, true, true, true, true, true, true, false]);
 
 console.log(`${ok}/${ok + bad} OK`);
 if (bad) process.exit(1);
