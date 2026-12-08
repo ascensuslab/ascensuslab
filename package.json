@@ -74,6 +74,7 @@
     "characters:ui-golden": "tsx scripts/characters-ui-golden.mts",
     "library:ui-golden": "tsx scripts/library-ui-golden.mts",
     "library:reads-golden": "tsx scripts/library-reads-golden.mts",
+    "library-patch:golden": "tsx scripts/library-patch-golden.mts",
     "library:grid-golden": "tsx scripts/library-grid-golden.mts",
     "clean-settle:golden": "tsx scripts/clean-settle-golden.mts",
     "runs:ui-golden": "tsx scripts/runs-ui-golden.mts",

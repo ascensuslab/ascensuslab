@@ -44,6 +44,7 @@ import { uploadFile } from "@/lib/uploadClient";
 import { HOLD_MS, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { CleanBadge } from "./cleanBatch";
 import type { CleanItem } from "./cleanBatchModel";
+import { patchItemsOf } from "./libraryPatchModel";
 import { GRID_AHEAD_PX, gridDrawnOf, gridKeptOf, gridKeyOf, gridMoreOf, type GridDrawn } from "./libraryGridModel";
 import {
   LIBRARY_KEY,
@@ -322,6 +323,14 @@ export function useLibraryData(preload?: LibraryPreload) {
     },
     [],
   );
+  /** LIB-5 / OP10: one read TRAILING_READ_MS after the last patch (links or rows); a patch inside the window moves it */
+  const readAfter = useCallback(() => {
+    if (trailing.current) clearTimeout(trailing.current);
+    trailing.current = setTimeout(() => {
+      trailing.current = null;
+      void refresh(true);
+    }, TRAILING_READ_MS);
+  }, [refresh]);
   /** a link write's answer → those pictures' `characters` and `paths`. LIB-5: a read already in flight started before the
    *  write — its answer is dropped (seq; the writer's invalidate keeps it out of the cache too); one read follows the
    *  last write (TRAILING_READ_MS) */
@@ -339,17 +348,27 @@ export function useLibraryData(preload?: LibraryPreload) {
           }
         : d,
     );
-    if (trailing.current) clearTimeout(trailing.current);
-    trailing.current = setTimeout(() => {
-      trailing.current = null;
-      void refresh(true);
-    }, TRAILING_READ_MS);
-  }, [refresh]);
+    readAfter();
+  }, [readAfter]);
+  /** OP10 (LIB-10): Rename / Move to / Tag as answered the updated rows → patched in place; the page never waits for a read
+   *  of the whole Library (libraryPatchModel.ts). patchLinks' rule: a read in flight started before the write is dropped
+   *  (seq) and ONE read follows the last write (readAfter, the shared timer) — it brings what the dropped read was for, the
+   *  server's order of a moved picture, and refills the cache the write emptied. */
+  const patchItems = useCallback((rows: readonly WardrobeItem[]) => {
+    if (!rows.length) return;
+    seq.current++;
+    setData((d) => {
+      if (!d) return d;
+      const items = patchItemsOf(d.items, rows);
+      return items === d.items ? d : { ...d, items };
+    });
+    readAfter();
+  }, [readAfter]);
   useEffect(() => {
     queueMicrotask(() => void refresh());
     readRoster();
   }, [refresh, readRoster]);
-  return { data, chars, roster, setRoster, rosterReady, refresh, readRoster, patchLinks };
+  return { data, chars, roster, setRoster, rosterReady, refresh, readRoster, patchLinks, patchItems };
 }
 
 type Up = { total: number; done: number; previews: { uid: number; url: string }[] };
@@ -771,8 +790,9 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     if (!it || !name || name === librarySlug(it)) return;
     setBusy(true);
     try {
-      await moveWardrobeItem(it.id, { name });
-      await changed();
+      // OP10 (LIB-10): the answered row in place of a read of the whole Library
+      lib.patchItems([await moveWardrobeItem(it.id, { name })]);
+      o.onChange?.();
     } catch (e) {
       toast({ title: `${librarySlug(it)} could not be renamed`, detail: errText(e) });
     } finally {
@@ -797,14 +817,18 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     if (!ids.length) return;
     setBusy(true);
     const failed: string[] = [];
+    const moved: WardrobeItem[] = [];
     await parallel(ids, 3, async (id) => {
       try {
-        await moveWardrobeItem(id, { folder: path }); // ONE folder per picture
+        moved.push(await moveWardrobeItem(id, { folder: path })); // ONE folder per picture
       } catch (e) {
         failed.push(errText(e));
       }
     });
-    await changed();
+    // OP10 (LIB-10): the answered rows in place; a failure (the list may be out of step) still reads the Library again
+    lib.patchItems(moved);
+    if (failed.length) await refresh(true);
+    o.onChange?.();
     setBusy(false);
     if (failed.length) toast({ title: LIB_COPY.tagFailed, detail: failed[0] });
   }
