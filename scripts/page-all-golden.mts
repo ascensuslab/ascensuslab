@@ -59,5 +59,61 @@ for (const rows of [0, 1, 999, 1000, 2100, 3000, 3500]) {
   check("aggsOf: pageAll(…, 1000, 20, 3)", /\.returns<AggGen\[\]>\(\), 1000, 20, 3, \);/.test(s), true);
 }
 
+// OP11 (2026-12-08): readInLanes — History's chunk reads, 4 at a time: the same rows in the same order as one chunk after
+// the other, never more than `limit` at once, and the same error as the sequential read (its first failing chunk)
+{
+  const { readInLanes } = await import("../src/lib/parallel");
+  const lanes = (n: number, delays: number[], opts: { throwAt?: number[]; shortAt?: number } = {}) => {
+    const started: number[] = [];
+    let live = 0, peak = 0;
+    const parts = Array.from({ length: n }, (_, i) => i);
+    const read = async (i: number) => {
+      started.push(i); live++; peak = Math.max(peak, live);
+      await new Promise((r) => setTimeout(r, delays[i % delays.length]));
+      live--;
+      if (opts.throwAt?.includes(i)) throw new Error("chunk " + i);
+      return i === opts.shortAt ? [] : [i * 10, i * 10 + 1];
+    };
+    return { parts, read, started, peak: () => peak };
+  };
+  const seqOf = async (parts: number[], read: (i: number) => Promise<number[]>) => { const out: number[] = []; for (const p of parts) out.push(...(await read(p))); return out; };
+  const err = async (f: () => Promise<unknown>) => { try { await f(); return "ok"; } catch (e) { return String((e as Error).message); } };
+  // the slow chunks first: a later chunk answers before an earlier one, the join is still in chunk order
+  const a = lanes(12, [9, 1, 5, 2, 7, 3]), b = lanes(12, [9, 1, 5, 2, 7, 3]);
+  check("OP11 readInLanes: 12 chunks, answers out of order, joined in chunk order = the sequential read", [await readInLanes(a.parts, 4, a.read), a.peak()], [await seqOf(b.parts, b.read), 4]);
+  const c = lanes(0, [1]);
+  check("OP11 readInLanes: no chunks = nothing read", [await readInLanes(c.parts, 4, c.read), c.started.length], [[], 0]);
+  const d = lanes(3, [1], { shortAt: 1 }), e = lanes(3, [1], { shortAt: 1 });
+  check("OP11 readInLanes: an empty answer (a failed page reads as empty) keeps the others in place", await readInLanes(d.parts, 4, d.read), await seqOf(e.parts, e.read));
+  // two chunks throw; the later one throws FIRST in time: the error is the earlier chunk's, as the sequential read's
+  const f = lanes(12, [1, 8, 1, 1], { throwAt: [1, 2] });
+  check("OP11 readInLanes: chunks 1 and 2 throw (2 first): throws chunk 1's error, like the sequential read", await err(() => readInLanes(f.parts, 4, f.read)), "chunk 1");
+  const g = lanes(12, [1], { throwAt: [2] });
+  const gErr = await err(() => readInLanes(g.parts, 4, g.read));
+  check("OP11 readInLanes: after a throw no new chunk starts (only those already running finish)", [gErr, Math.max(...g.started) <= 2 + 3, g.started.length < 12], ["chunk 2", true, true]);
+  const h = lanes(5, [1]);
+  check("OP11 readInLanes: limit 1 = one after the other", [await readInLanes(h.parts, 1, h.read), h.peak()], [[0, 1, 10, 11, 20, 21, 30, 31, 40, 41], 1]);
+}
+// OP11: History's chunked reads (outputs, children, reel handles, an opened batch's outputs) go through readChunks (4 lanes);
+// no chunk loop awaits one read after the other; the reel handles stop at the first failed chunk, as before
+{
+  const { readFileSync } = await import("node:fs");
+  const h = readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  check("OP11 History reads its chunks 4 at a time", [
+    /const CHUNK_LANES = 4;/.test(h),
+    (h.match(/await readChunks\(chunks\(/g) ?? []).length,
+    /for \(const \w+ of chunks\(/.test(h),
+    /for \(const rows of got\) \{\s*if \(!rows\) return out;/.test(h),
+    /const handlesP = readReelHandles\([^;]*\.catch\(\(\) => new Map<string, string>\(\)\);/.test(h),
+    /const handles = await handlesP;/.test(h),
+  ], [true, 4, false, true, true, true]);
+}
+// OP11: History's row links never prefetch (a Show older drew ≈ 30 Open in Studio links, each an RSC request)
+{
+  const { readFileSync } = await import("node:fs");
+  const v = readFileSync("src/components/history/HistoryViews.tsx", "utf8");
+  check("OP11 History row links: every <Link> is prefetch={false}", [(v.match(/<Link\b/g) ?? []).length, (v.match(/<Link prefetch=\{false\} /g) ?? []).length], [8, 8]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);
