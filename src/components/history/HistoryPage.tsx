@@ -15,7 +15,7 @@
 // Team mode (docs/TEAM.md): the lightbox's last Info row says who started the run ("By | daniel · 5 Nov" — the run's
 // started_by, an old bar row's own; whoRowOf).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Lightbox from "@/components/lightbox/Lightbox";
 import Sheet from "@/components/shell/Sheet";
@@ -31,6 +31,7 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useHistoryRuns } from "@/components/history/useHistoryRuns";
 import {
   ACT_COPY,
+  HistDrawMore,
   HistoryBoard,
   HistoryList,
   HistoryStrips,
@@ -52,6 +53,13 @@ import {
   NO_FILTERS,
   STATUS_OPTIONS,
   boardDaysOf,
+  drawPrefixOf,
+  histDrawKeyOf,
+  histKeptOf,
+  histMoreOf,
+  HIST_FILL_STEP,
+  HIST_FILL_WAIT_MS,
+  type HistDrawn,
   filterLabel,
   filterOptions,
   matchesFilters,
@@ -205,6 +213,7 @@ export default function HistoryPage() {
   const qRun = (params.get("run") ?? "").trim().slice(0, 64) || null;
   const qItem = (params.get("item") ?? "").trim().slice(0, 16) || null;
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(qRun ? [qRun] : []));
+  const { loadBatches } = data;
   const onToggle = useCallback(
     (r: HistRun) => {
       setExpanded((s) => {
@@ -213,12 +222,11 @@ export default function HistoryPage() {
         else n.add(r.id);
         return n;
       });
-      if (r.source === "batch" && !r.tilesComplete) data.loadBatches([r.id]);
+      if (r.source === "batch" && !r.tilesComplete) loadBatches([r.id]);
     },
-    [data],
+    [loadBatches],
   );
   // Strips shows every output: read the shown batches' own
-  const { loadBatches } = data;
   const stripBatches = layout === "strips" ? shown.filter((r) => r.source === "batch" && !r.tilesComplete).map((r) => r.id).join(",") : "";
   useEffect(() => {
     if (stripBatches) loadBatches(stripBatches.split(","));
@@ -280,8 +288,34 @@ export default function HistoryPage() {
   const lbItems = useMemo(() => (lbRun ? lbItemsOf(lbRun, lbBy) : []), [lbRun, lbBy]);
   const onOpenTile = useCallback((r: HistRun, t: HistTile) => setLb({ run: r.id, id: t.key }), []);
 
-  const a: ViewActions = { expanded, copied, onToggle, onCopy, onDownload: (r) => void onDownload(r), onOpenTile };
-  const foot = data.more ? (
+  // one object while nothing in it changes: the memoised rows (HistoryViews sameRow) compare its callbacks
+  const onDownloadRun = useCallback((r: HistRun) => void onDownload(r), [onDownload]);
+  const a: ViewActions = useMemo(() => ({ expanded, copied, onToggle, onCopy, onDownload: onDownloadRun, onOpenTile }), [expanded, copied, onToggle, onCopy, onDownloadRun, onOpenTile]);
+
+  // ── OP11: draw only the rows near the screen (historyModel histKeptOf) — the run the Lightbox shows and the ?run= row
+  // always drawn; the groups' heads, the filters, the Lightbox and expand on the whole list. List and Strips only: their
+  // sections stack, so a prefix in run order is what is near the screen. The Board's days stand side by side (four to a
+  // row; the phone's columns sideways): a prefix would draw one long day and leave the others empty, so the Board draws
+  // every day as before and keeps only the memoised cards (a cut across the columns is a later step if its numbers ask) ──
+  const windowed = layout !== "board";
+  const order = useMemo(() => sections.flatMap((g) => g.runs), [sections]);
+  const drawKey = histDrawKeyOf(layout, filters);
+  const [drawnKept, setDrawnKept] = useState<HistDrawn | null>(null);
+  const must = [lb ? order.findIndex((r) => r.id === lb.run) : -1, qRun ? order.findIndex((r) => r.id === qRun) : -1];
+  const drawnNow = histKeptOf(drawnKept, drawKey, must);
+  if (drawnNow !== drawnKept) setDrawnKept(drawnNow);
+  const drawn = windowed ? Math.min(order.length, drawnNow.n) : order.length;
+  const allDrawn = drawn >= order.length;
+  const drawnSections = useMemo(() => drawPrefixOf(sections, drawn), [sections, drawn]);
+  const orderLen = useRef(0);
+  useEffect(() => {
+    orderLen.current = order.length;
+  });
+  const drawMore = useCallback(() => setDrawnKept((k) => (k ? histMoreOf(orderLen.current, k) : k)), [setDrawnKept]);
+
+  const foot = !allDrawn ? (
+    <HistDrawMore n={drawn} onMore={drawMore} />
+  ) : data.more ? (
     <div className="hh-more">
       <button type="button" className="hh-fbtn" disabled={data.loadingOlder} onClick={data.showOlder}>
         {data.loadingOlder ? ACT_COPY.loadingOlder : ACT_COPY.showOlder}
@@ -304,6 +338,16 @@ export default function HistoryPage() {
 
   // ── the phone ──
   const phone = useIsPhone();
+  // OP11: on the desktop the rest of what is loaded is drawn in the background, a step per idle moment (each step arms the
+  // next), so one jump to the end (End, a scrollbar drag) reaches Show older and the browser's find sees every row; the end
+  // marker stays the fast path. Not on the phone frame (no End key or scrollbar drag; a slow CPU makes the steps rough).
+  useEffect(() => {
+    if (phone || allDrawn) return;
+    const w = window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
+    const step = () => startTransition(() => setDrawnKept((k) => (k ? histMoreOf(orderLen.current, k, HIST_FILL_STEP) : k)));
+    const h = w.requestIdleCallback ? w.requestIdleCallback(step, { timeout: HIST_FILL_WAIT_MS }) : window.setTimeout(step, 60);
+    return () => (w.requestIdleCallback && w.cancelIdleCallback ? w.cancelIdleCallback(h) : window.clearTimeout(h));
+  }, [phone, drawn, allDrawn, setDrawnKept]);
   // the floating control — the cycling layout glyph · | · the sound (a new element each render is fine: the slot's
   // setter lives in its own context, so this page never re-renders from it)
   useViewTools(
@@ -354,11 +398,11 @@ export default function HistoryPage() {
           {empty}
           {shown.length > 0 &&
             (layout === "list" ? (
-              <PhoneHistoryList sections={sections} a={a} foot={foot} />
+              <PhoneHistoryList sections={drawnSections} a={a} foot={foot} />
             ) : layout === "board" ? (
               <PhoneHistoryBoard days={days} a={a} foot={foot} />
             ) : (
-              <PhoneHistoryStrips sections={sections} a={a} foot={foot} />
+              <PhoneHistoryStrips sections={drawnSections} a={a} foot={foot} />
             ))}
         </div>
         {sheet && (
@@ -413,11 +457,11 @@ export default function HistoryPage() {
       {empty}
       {shown.length > 0 &&
         (layout === "list" ? (
-          <HistoryList sections={sections} a={a} foot={foot} />
+          <HistoryList sections={drawnSections} a={a} foot={foot} />
         ) : layout === "board" ? (
           <HistoryBoard days={days} a={a} foot={foot} />
         ) : (
-          <HistoryStrips sections={sections} a={a} foot={foot} />
+          <HistoryStrips sections={drawnSections} a={a} foot={foot} />
         ))}
       {lightbox}
     </div>
