@@ -18,6 +18,10 @@ both hidden by Chrome's ORB, and then a probe of the mp4.
 - `posterUrlOf` is unchanged for everything that writes or checks our own stills: posterServer, the ensure route,
   `trending/copy.ts`, faststart, `isPosterUrl` and `videoOfPoster`. `trending/…` copies keep `.mp4.poster.jpg`, which
   is how they are made.
+- In VideoStill, a store file with no carried poster gets one more step before the probe: our own `.mp4.poster.jpg`
+  (resized). That covers the 15 store videos that have only ours (main reached them in 1 request).
+- Known limit: a reel whose own name ends in `_p` (about 1 shortcode in 4,096, so about 40 of 164,760) is asked as
+  `<name>` without the `_p` and falls to the probe, as it does today.
 - The 166 store videos that have no still at all still fall through to the probe, as before. None of them is shown by
   a store row.
 
@@ -26,5 +30,5 @@ carried poster already asks for the same 64 and 200 variants, so the only new va
 without a row.
 
 **Files**: `src/lib/poster.ts`, `src/components/ui/VideoStill.tsx` and the display places above.
-**Goldens**: `feed-light` 30/30 (+6); `media-ui` 84/86 (1 repin: a store reel's steps; the 2 inventory fails are
+**Goldens**: `feed-light` 31/31 (+7); `media-ui` 84/86 (1 repin: a store reel's steps; the 2 inventory fails are
 main's); `raw-done` 161/161 (pin wording); `poster` 113/113. **Migration?** None. **Cost?** None.

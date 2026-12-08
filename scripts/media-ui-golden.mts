@@ -95,6 +95,8 @@ const TREND = `${S}/trends/media/-1004285810078_7760.mp4`;
 check("steps: a Trending reel on ours → the store's own still <name>.jpg, bare, then the probe (never the ensure route)", stillSteps(TREND, undefined, 64), [
   { kind: "img", url: `${S}/cdn-cgi/image/width=64,quality=78,format=auto/trends/media/-1004285810078_7760.jpg` },
   { kind: "img", url: `${S}/trends/media/-1004285810078_7760.jpg` },
+  // the few store videos with only our own still: one more step before the probe
+  { kind: "img", url: `${S}/cdn-cgi/image/width=64,quality=78,format=auto/trends/media/-1004285810078_7760.mp4.poster.jpg` },
   { kind: "probe" },
 ]);
 check("steps: a Trending copy in her own folder keeps the ensure route", stillSteps(`${S}/uploads/${USER}/trending/C1/0.mp4`, undefined, 64).map((x) => x.kind), ["img", "img", "ensure", "probe"]);
