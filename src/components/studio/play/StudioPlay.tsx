@@ -158,7 +158,7 @@ import { readKept, useKeeper, useKeptView, writeKept } from "./keep/useKept";
 import { useSessions } from "./session/useSessions";
 import RemoveTries from "./session/RemoveTries";
 import SessionTabs from "./session/SessionTabs";
-import { SESSION_WORDS, inSession, isOut } from "@/lib/studio/session";
+import { SESSION_WORDS, outOfStrip, sessionOfOpened, sessionOfStamp, shownInSession, visitOf } from "@/lib/studio/session";
 
 /** a try's file name in a download: "<base>.<the file's own extension>" (SS1f) */
 const fileNameOf = (url: string, base: string): string => `${base}.${(/\.([a-z0-9]{2,5})$/i.exec(decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() ?? ""))?.[1] ?? "jpg").toLowerCase()}`;
@@ -303,6 +303,22 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   useEffect(() => {
     addTryRef.current = addTry;
   }, [addTry]);
+  // OP9 A1 (his answer 12-08: "switch to the try's own session"): a try opened by its link waits here for the sessions,
+  // then its session is opened (kept per browser, as a tab's tap) and the try put in it, so the bar, the strip and Output
+  // agree. Once per hand-off (`openedDone` = the opened object: the same run opened again later is a new hand-off),
+  // whatever re-runs the effect.
+  const [opened, setOpened] = useState<StudioTry | null>(null);
+  const openedDone = useRef<StudioTry | null>(null);
+  const { list: sessList, pick: pickSession } = sessions;
+  const sessOpenId = sessions.open?.id ?? null;
+  useEffect(() => {
+    if (!opened || sessList === null || openedDone.current === opened) return;
+    openedDone.current = opened;
+    const to = sessionOfOpened(opened.session, sessList, sessOpenId);
+    if (to && to !== sessOpenId) pickSession(to);
+    addTryRef.current({ ...opened, session: to, visit: visitOf(opened.id, sessList.find((x) => x.id === to), Date.now()) });
+    queueMicrotask(() => setOpened(null));
+  }, [opened, sessList, sessOpenId, pickSession]);
   const templates = useTemplates();
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
   const [tplShow, setTplShow] = useState<string | null>(null);
@@ -469,7 +485,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           const c = carouselDraftOf(base, v);
           if (!c) throw new Error("That carousel does not hold its picture.");
           setDraftState(c);
-          addTryRef.current({ id: runId, at: Date.parse(v.createdAt) || Date.now(), model: CAROUSEL_ENGINE, template: null, original: null });
+          setOpened({ id: runId, at: Date.parse(v.createdAt) || Date.now(), model: CAROUSEL_ENGINE, template: null, original: null, session: sessionOfStamp(v.studio) });
           setSel(runId);
           toast({ kind: "ok", title: `Opened carousel ${runShortId(runId)}`, detail: "Her picture, her face and the positions. Nothing is spent until you press Generate." });
           return;
@@ -480,7 +496,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         // BK1: the run is put in the strip as a try (it may be older than the tries read), so its steps and buttons show
         if (v.studio) {
           const t = tryOfRun(runId, v.createdAt, { studio: v.studio as { model?: unknown; template?: unknown } });
-          addTryRef.current(t.model ? t : { ...t, model: d.model });
+          setOpened(t.model ? t : { ...t, model: d.model });
         }
         setSel(runId);
         toast({ kind: "ok", title: `Opened try ${runShortId(runId)}`, detail: "Its model, prompt, pictures and settings. Nothing is spent until you press Generate." });
@@ -992,9 +1008,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const list = useMemo(
     () =>
       tilesOf(
-        [...runs.tries, ...[...tools.frameTries, ...tools.draw.tries].filter((t) => !sf || inSession(t, sf)).map((t) => ({ ...t, by: team.actor.id }))]
+        [...runs.tries, ...[...tools.frameTries, ...tools.draw.tries].filter((t) => !sf || shownInSession(t, sf)).map((t) => ({ ...t, by: team.actor.id }))]
           .sort((a, b) => b.at - a.at),
-      ).filter((t) => !isOut(sf, t.id, t.key)),
+      ).filter((t) => !outOfStrip(sf, t)),
     [runs.tries, tools.frameTries, tools.draw.tries, sf, team.actor.id],
   );
   // SS1e: the maker's name on a tile — team mode only (with one person every try is theirs)
@@ -1951,6 +1967,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                             const open = sessions.open;
                             if (!open || !picked.size) return;
                             sessions.removeTries(open.id, [...picked]);
+                            runs.unvisit([...picked]);
                             setPicked(new Set());
                           }}
                         />
