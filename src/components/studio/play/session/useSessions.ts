@@ -1,6 +1,6 @@
 "use client";
 
-// A Studio's sessions (SS1; lib/studio/session.ts, /api/studio/sessions): read once per visit, the open one kept in
+// A Studio's sessions (SS1; lib/studio/session.ts, /api/studio/sessions; OP9 A2: read through /api/studio/open): read once per visit, the open one kept in
 // this browser per account (a session that went → the newest). While the page is on screen the open session is the one
 // every Studio run and browser try is stamped with (`setOpenSession`). A write that fails toasts its words.
 // SS1d: every change shows at once and saves behind — + makes the tab here (its id, the lowest free name), a rename or
@@ -9,7 +9,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/feedback";
-import { SESSION_WORDS, nextSessionName, setOpenSession, withOut, type SessionFilter, type StudioScope, type StudioSession } from "@/lib/studio/session";
+import { SESSION_WORDS, filterOfSession, isSessionId, nextSessionName, openOf, setOpenSession, withOut, type SessionFilter, type StudioScope, type StudioSession } from "@/lib/studio/session";
+import type { StudioOpen } from "@/lib/studio/openRead";
+import { primeOpen } from "../openPrimed";
 import { readKept, writeKept } from "../keep/useKept";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -47,12 +49,16 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
   const saved = (id: string): Promise<boolean> => saving.current.get(id)?.then(() => true, () => false) ?? Promise.resolve(true);
   useEffect(() => {
     let live = true;
-    call<{ sessions: StudioSession[] }>(`/api/studio/sessions?studio=${studio}`)
+    const kept = readKept(key, who) ?? (studio === "all" ? (readKept("studio-session:v1:image", who) ?? readKept("studio-session:v1:video", who)) : null);
+    // OP9 A2: one same-origin read brings the sessions AND the open session's first strip page and its tries' states
+    // (kept for useStudioRuns / useTries: openPrimed), instead of three reads one after the other
+    const keptQ = typeof kept === "string" && isSessionId(kept) ? `&kept=${kept}` : "";
+    call<StudioOpen>(`/api/studio/open?studio=${studio}${keptQ}`)
       .then((b) => {
         if (!live) return;
+        if (b.strip && b.stripKey) primeOpen({ stripKey: b.stripKey, strip: b.strip, viewIds: b.viewIds ?? [], views: b.views ?? {} });
         setList(b.sessions);
-        const kept = readKept(key, who) ?? (studio === "all" ? (readKept("studio-session:v1:image", who) ?? readKept("studio-session:v1:video", who)) : null);
-        setOpenId(typeof kept === "string" && b.sessions.some((s) => s.id === kept) ? kept : (b.sessions.at(-1)?.id ?? null));
+        setOpenId(openOf(b.sessions, kept)?.id ?? null);
       })
       .catch((e: unknown) => {
         if (!live) return;
@@ -157,9 +163,6 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
     },
     [list, open?.id, pick],
   );
-  const filter = useMemo<SessionFilter | null>(
-    () => (open ? { id: open.id, earlier: open.earlier, cleared: open.cleared, ...(open.mergedIds?.length ? { mergedIds: open.mergedIds } : {}), ...(open.out?.length ? { out: open.out } : {}) } : null),
-    [open],
-  );
+  const filter = useMemo<SessionFilter | null>(() => (open ? filterOfSession(open) : null), [open]);
   return { list, open, filter, pick, add, rename, clear, remove, removeTries };
 }

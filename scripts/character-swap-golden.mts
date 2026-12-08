@@ -540,8 +540,9 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(/key: `place:\$\{pic\.url\}`/.test(pics) && /Drop more \$\{what\}s/.test(pics) && /count: items\.length \? countOf\(items\.length, what\) : null/.test(pics) && /onTag: frame \? onFrame\(pic\) : null/.test(pics),
     "K the panel: a tile per picture (its Frame tag picks another frame), then \"Drop more pictures\" with the count, then her three");
   // the strip pages back (a bulk press fills the first page fast) and ?open= puts an older run in the strip
-  const runsSrc = readFileSync("src/components/studio/play/useStudioRuns.ts", "utf8");
-  ok(/if \(before\) q = q\.lt\("created_at", before\);/.test(runsSrc) && /full: rows\.length === LIMIT/.test(runsSrc) && /\{runs\.more \? \(\s*<button type="button" className="bp-try st-older" onClick=\{runs\.older\}/.test(page),
+  // OP9 A2 repin: the strip's query moved into lib/studio/stripRead.ts (the server's open read runs it too)
+  const runsSrc = readFileSync("src/lib/studio/stripRead.ts", "utf8");
+  ok(/if \(before\) q = q\.lt\("created_at", before\);/.test(runsSrc) && /full: rows\.length === STRIP_LIMIT/.test(runsSrc) && /\{runs\.more \? \(\s*<button type="button" className="bp-try st-older" onClick=\{runs\.older\}/.test(page),
     "K the strip's Show older reads the next page before the oldest read (keyset on created_at)");
   const { tryOfRun } = await import("@/components/studio/play/useStudioRuns");
   const opened = tryOfRun("r1", "2026-11-01T10:00:00Z", { studio: { model: CHARACTER_SWAP, swap: { tries: 2 } } as never });

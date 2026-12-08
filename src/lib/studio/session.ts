@@ -71,6 +71,19 @@ export const isOut = (f: { out?: readonly string[] } | null | undefined, id: str
 export const inSession = (t: { id?: string; session?: string | null; at: number }, f: SessionFilter): boolean =>
   (t.session ? t.session === f.id || !!f.mergedIds?.includes(t.session) : f.earlier) && (f.cleared === undefined || t.at > f.cleared) && !(t.id !== undefined && isOut(f, t.id));
 
+/** the open session as the page shows it (useSessions' rule): the kept id when it is listed, else the newest; none
+ *  listed → null. Pure. */
+export const openOf = <S extends { id: string }>(list: readonly S[], kept: unknown): S | null =>
+  (typeof kept === "string" ? list.find((s) => s.id === kept) : undefined) ?? list.at(-1) ?? null;
+/** what the strip reads for a session (its `out` too: applied after the read). Pure. */
+export const filterOfSession = (open: StudioSession): SessionFilter => ({
+  id: open.id,
+  earlier: open.earlier,
+  cleared: open.cleared,
+  ...(open.mergedIds?.length ? { mergedIds: open.mergedIds } : {}),
+  ...(open.out?.length ? { out: open.out } : {}),
+});
+
 /** OP9 A1 (his answer, 12-08: "switch to the try's own session"): the session a try opened by its link (?open=) is
  *  shown in — the one that holds it (its stamp's session, or one that folded that id in: US1's mergedIds); a try with no
  *  stamp (made before sessions) → the first session (the open one when it is a first session); a stamp no session holds
