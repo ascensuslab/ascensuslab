@@ -6,10 +6,12 @@
 //   first    the engine by the bottom: micro → GPT Image 2.6 Sunburst Edit (medium, 1024x1536, moderation low, png),
 //            else Seedream 5.5 Edit (1776*2368, png); that template's prompt, the photo its one reference.
 //   check1   Qwen (CHECK v2).
-//   plan     issues listed, or no picture → one retry on the SAME engine; else none.
+//   plan     OC4: a MAJOR issue (a body or mannequin shows, a garment changed), or no picture → one retry on the SAME
+//            engine; minor issues only (shoes, an invented item, an accessory), ok: false with none named → none.
 //   retry · check2   run or skipped.
-//   verdict  a passing try (the retry first) → outputs { image, clean }; both tries made a picture and both failed the
-//            check → the one with fewer issues (a tie → the first), clean.review true + why (saved like a passing one);
+//   verdict  OC4: a try with no major issue wins, then fewer issues, a tie → the first → outputs { image, clean } (minor
+//            flaws said in clean.reason); the kept try still has a major issue → clean.review true + why (saved like a
+//            passing one);
 //            no picture at all → it throws: the run fails with the reason (swapCheck's precedent) and the raw stays in
 //            Raw. A check that could not answer accepts with checked: false.
 // Keyed steps: a re-entered task answers from the rows (nothing paid runs twice). The outputs carry ONE picture url (the

@@ -13,7 +13,8 @@
 // a reader picks « Outfit · Front » or « Outfit · Front + back » per photo, Seedream 5.5 Edit extracts, the reader checks,
 // one retry at most. OC2 (same day): GPT Image 2.6 makes a micro bottom from the first try, the retry keeps the engine,
 // and two tries that both fail the check keep the better picture with review: true (saved; « To check » in the Library —
-// /active's `review`). The engine and its settings are the recipe's: a
+// /active's `review`). OC4 (2026-12-08): the retry (and « To check ») only for a MAJOR issue — the body shows or a
+// garment changed; small flaws keep the first try. The engine and its settings are the recipe's: a
 // request's `model`, `settings` and `template_id` are accepted and ignored. Here: the stamp's patch at the save
 // (cleanStampPatchOf), the price from the run's estimate (cleanPriceOf), /active's trace (withCleanTrace).
 

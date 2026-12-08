@@ -118,11 +118,15 @@ twice):
    for both.
 3. **Check** — the Qwen check (a body or mannequin left, a garment changed, shoes changed, an invented item, an accessory
    kept). No length check any more (OC2).
-4. **One retry at most, on the same engine** — when the check lists an issue or the first try made no picture. The retry
-   is checked the same way.
-5. **Verdict** — a passing try is saved to Clean (the retry if it passed, else the first; the save stamps the template
-   and engine actually used). When both tries made a picture and both failed the check, the one with **fewer issues**
-   (a tie → the first) is saved anyway with `review: true` and why — « To check » on the raw (Done) and on its Clean
+4. **One retry, on the same engine, only on a MAJOR error** (OC4, 2026-12-08, Adam: "relaunch only on a major error; a
+   small flaw I redo by hand") — when the check says the **body shows** (skin, a mannequin) or a **garment changed**, or
+   the first try made no picture. Minor issues alone (shoes changed, an invented item, an accessory kept), or a "not ok"
+   with no issue named, → no retry: the first try is kept as passing, the flaws said in its `reason` (« Kept; small
+   flaws: shoes changed. … »). The retry is checked the same way. (CHECK gives about one false alarm in four, so OC2's
+   "any issue → retry" paid a second try for nothing on many photos.)
+5. **Verdict** — of the tries that made a picture, one with **no major issue** wins, then the one with **fewer issues**
+   in all, a tie → the first; it is saved to Clean (the save stamps the template and engine actually used). When the
+   kept try still has a major issue (both tries failed), it is saved anyway with `review: true` and why — « To check » on the raw (Done) and on its Clean
    outfit, the reason on hover. Only **no picture at all** fails the run: the photo stays in Raw (« Failed · Retry », the
    reason on hover). A check call that errors (not a "not ok") → the picture is kept, `checked: false` (« Not checked »).
    The run's outputs always carry exactly ONE picture url.

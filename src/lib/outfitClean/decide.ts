@@ -1,19 +1,23 @@
 // OC1 (2026-12-07, Adam) · Clean outfit's rules, pure (no I/O): the readers' answers read, the first engine, the retry
 // decided, the verdict, the template pair found by name, and a run's progress read back from its step rows (/active's
 // badge). OC2 (2026-12-07, Adam): no length check; the first engine follows the bottom; the retry keeps the engine; two
-// pictures that both fail the check → the better one is kept for review.
+// pictures that both fail the check → the better one is kept for review. OC4 (2026-12-08, Adam: "relaunch only on a MAJOR
+// error"): only a MAJOR issue (words.ts MAJOR_ISSUES: a body or mannequin, a garment changed) fails a try; MINOR ones
+// (shoes, an invented item, an accessory) keep it as passing, the flaws named in its reason.
 //   readPick(json)          CHOOSE's answer → the view, the template, the bottom, micro. No valid answer = Front + back,
 //                           micro false (the safe template; Seedream).
 //   readCheck(json)         CHECK v2's answer → ok | issues | error (no valid answer: the check itself failed).
 //   firstEngineOf(pick)     micro bottom → GPT Image 2.6; anything else (swimwear too) → Seedream 5.5 Edit.
-//   retryEngineOf(…)        the `plan` step: clear issues, or no picture → ONE retry on the first try's engine; else none.
-//   verdictOf(…)            the `verdict` step: a passing try (the retry first); else, of the tries that made a picture,
-//                           the one with fewer issues (a tie → the first), kept with review: true and why; no picture at
-//                           all → why the run fails. A check that could not answer accepts the picture with checked: false.
+//   retryEngineOf(…)        the `plan` step: a MAJOR issue, or no picture → ONE retry on the first try's engine; minor
+//                           issues only, ok: false with none named, ok, or a failed check → none (OC4).
+//   verdictOf(…)            the `verdict` step: of the tries that made a picture, one with no MAJOR issue first, then the
+//                           fewer issues in all, a tie → the first. No major issue → passing (minor flaws in its reason);
+//                           still a major issue → kept with review: true and why; no picture at all → why the run fails.
+//                           A check that could not answer accepts the picture with checked: false.
 //   pickOutfitPair(list)    « Outfit · Front » / « Outfit · Front + back » among the account's templates (normalised names).
 //   cleanTraceOf(rows)      a run's step rows → { view, engine, attempt, checked, review } so far.
 import { OUTFIT_ENGINES, OUTFIT_ENGINE_KEYS, OUTFIT_TEMPLATES, OUTFIT_TEMPLATE_KEYS, type OutfitEngine, type OutfitPrompts, type OutfitTemplate } from "./definition";
-import { BOTTOMS, ISSUES, MICRO_BOTTOMS, VIEWS, type OutfitBottom, type OutfitIssue, type OutfitView } from "./words";
+import { BOTTOMS, ISSUES, MAJOR_ISSUES, MICRO_BOTTOMS, VIEWS, type OutfitBottom, type OutfitIssue, type OutfitView } from "./words";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -47,12 +51,14 @@ export type OutfitPlan = { retry: boolean; engine: OutfitEngine | null; why: str
 /** The first try's engine (OC2): a micro bottom → GPT Image 2.6 (Seedream lengthened micro bottoms 16 times out of 16);
  *  anything else, swimwear included → Seedream 5.5 Edit. Pure. */
 export const firstEngineOf = (pick: Pick<OutfitPick, "micro">): OutfitEngine => (pick.micro ? "gpt" : "seedream");
-/** The `plan` step: one retry at most, on the SAME engine as the first try — when it made no picture, or its check
- *  listed a clear problem; else none. A check that failed is no reason to retry. Pure. */
+/** The `plan` step: one retry at most, on the SAME engine as the first try — when it made no picture, or (OC4) its check
+ *  listed a MAJOR issue; else none: minor issues only, or ok: false with no issue named, are kept as they are (the why
+ *  says so), and a check that failed is no reason to retry. Pure. */
 export function retryEngineOf(i: { engine: OutfitEngine; made: boolean; check: OutfitCheck }): OutfitPlan {
   if (!i.made) return { retry: true, engine: i.engine, why: "The first try made no picture." };
-  if (i.check.state === "issues") return { retry: true, engine: i.engine, why: issueWords(i.check) };
-  return { retry: false, engine: null, why: "" };
+  if (majorIssuesOf(i.check).length) return { retry: true, engine: i.engine, why: issueWords(i.check) };
+  const flaws = flawWords(i.check);
+  return { retry: false, engine: null, why: flaws ? `No retry: ${flaws}.` : "" };
 }
 
 const ISSUE_WORDS: Record<OutfitIssue, string> = {
@@ -61,6 +67,16 @@ const ISSUE_WORDS: Record<OutfitIssue, string> = {
   shoes_changed: "shoes changed",
   invented_item: "invented item",
   accessory_kept: "accessory kept",
+};
+const MAJOR = new Set<OutfitIssue>(MAJOR_ISSUES);
+/** OC4: the check's MAJOR issues (none for an ok, a failed check, or no check). Pure. */
+export const majorIssuesOf = (c: OutfitCheck | null): OutfitIssue[] => (c?.state === "issues" ? c.issues.filter((x) => MAJOR.has(x)) : []);
+/** OC4: a try with no major issue, in words — "small flaws: shoes changed, invented item"; "the check named no clear
+ *  issue" for ok: false with none listed; "" for none. Pure. */
+export const flawWords = (c: OutfitCheck | null): string => {
+  if (c?.state !== "issues") return "";
+  const list = c.issues.map((x) => ISSUE_WORDS[x]).join(", ");
+  return list ? `small flaws: ${list}` : "the check named no clear issue";
 };
 const issueWords = (c: OutfitCheck): string => {
   const list = c.issues.map((x) => ISSUE_WORDS[x]).join(", ");
@@ -76,50 +92,65 @@ export type OutfitClean = {
   engine: OutfitEngine; model: string; attempts: 1 | 2; checked: boolean; reason: string;
   /** OC2: which try is the picture (1 = the first, 2 = the retry) */
   kept: 1 | 2;
-  /** OC2: no try passed the check — this one (the fewer issues) is kept anyway, to look at; review_reason says why */
+  /** OC2: no try passed the check — this one (the fewer issues) is kept anyway, to look at; review_reason says why.
+   *  OC4: "passed" = no MAJOR issue; a passing try with minor flaws has review false and « Kept; small flaws: … » as
+   *  its reason. */
   review: boolean; review_reason: string;
 };
 export type OutfitVerdict = { ok: true; image: string; clean: OutfitClean } | { ok: false; reason: string };
 
-/** why a try fails (null = it passes). A check that could not answer does not fail it. Pure. */
+/** why a try fails (null = it passes). OC4: only a MAJOR issue fails it (its words name every issue listed); minor
+ *  issues, ok: false with none named, or a check that could not answer do not. Pure. */
 export function attemptFailure(a: OutfitAttempt): string | null {
   if (!a.url) return "the generation failed";
-  if (a.check?.state === "issues") return issueWords(a.check);
+  if (a.check && majorIssuesOf(a.check).length) return issueWords(a.check);
   return null;
 }
 /** whether the check of a passing try answered */
 const checkedOf = (a: OutfitAttempt) => a.check !== null && a.check.state !== "error";
 const issueCount = (a: OutfitAttempt) => (a.check?.state === "issues" ? a.check.issues.length : 0);
 
-/** The `verdict` step (OC2). The retry when it ran and passed; else the first try when it passed; else, of the tries
- *  that made a picture, the one with FEWER listed issues (a tie → the first), kept with review: true and why — it is
- *  saved to Clean like a passing one. No picture at all → why (the step throws it: the run fails, the raw stays in Raw).
- *  The run's ONE output picture is the kept one. Pure. */
+/** The `verdict` step (OC2; OC4: the major issues first). Of the tries that made a picture: one with no MAJOR issue
+ *  wins, then the FEWER listed issues in all, a tie → the first. Kept with no major issue → passing (review false; minor
+ *  flaws, or a check not ok without a named issue, are said in its reason: « Kept; small flaws: shoes changed. … »);
+ *  kept with a major issue still → review: true and why — it is saved to Clean like a passing one. No picture at all →
+ *  why (the step throws it: the run fails, the raw stays in Raw). The run's ONE output picture is the kept one. Pure. */
 export function verdictOf(i: { pick: OutfitPick; first: OutfitAttempt; plan: OutfitPlan; second: OutfitAttempt | null }): OutfitVerdict {
   const { pick } = i;
   const second = i.plan.retry ? i.second : null;
-  const keep = (a: OutfitAttempt & { url: string }, kept: 1 | 2, review: string): OutfitVerdict => ({
-    ok: true,
-    image: a.url,
-    clean: {
-      view: pick.view, template: pick.template, bottom: pick.bottom, micro: pick.micro,
-      engine: a.engine, model: OUTFIT_ENGINES[a.engine].id, attempts: second ? 2 : 1, kept,
-      checked: checkedOf(a), reason: a.check?.reason ?? "",
-      review: !!review, review_reason: review.slice(0, 300),
-    },
-  });
+  const keep = (a: OutfitAttempt & { url: string }, kept: 1 | 2, review: string): OutfitVerdict => {
+    const flaws = review ? "" : flawWords(a.check);
+    const said = a.check?.reason ?? "";
+    return {
+      ok: true,
+      image: a.url,
+      clean: {
+        view: pick.view, template: pick.template, bottom: pick.bottom, micro: pick.micro,
+        engine: a.engine, model: OUTFIT_ENGINES[a.engine].id, attempts: second ? 2 : 1, kept,
+        checked: checkedOf(a), reason: flaws ? `Kept; ${flaws}.${said ? ` ${said}` : ""}`.slice(0, 300) : said,
+        review: !!review, review_reason: review.slice(0, 300),
+      },
+    };
+  };
   const made = (a: OutfitAttempt | null): a is OutfitAttempt & { url: string } => !!a?.url;
-  if (made(second) && attemptFailure(second) === null) return keep(second, 2, "");
-  if (made(i.first) && attemptFailure(i.first) === null) return keep(i.first, 1, "");
-  // no try passed: the better picture is kept for review
+  // OC4: a try with no major issue wins, then the fewer issues in all, a tie → the first
+  const rank = (a: OutfitAttempt) => (majorIssuesOf(a.check).length ? 100 : 0) + issueCount(a);
   if (made(i.first) && made(second)) {
-    const better = issueCount(second) < issueCount(i.first) ? 2 : 1;
+    const better: 1 | 2 = rank(second) < rank(i.first) ? 2 : 1;
     const a = better === 2 ? second : i.first;
     const other = better === 2 ? i.first : second;
+    if (attemptFailure(a) === null) return keep(a, better, "");
+    // both still have a major issue: the better one is kept for review
     return keep(a, better, `Both tries failed the check; the ${better === 2 ? "retry" : "first try"} is kept (${issueCount(a) === issueCount(other) ? "as many issues" : "fewer issues"}): ${attemptFailure(a)}`);
   }
-  if (made(i.first)) return keep(i.first, 1, `The first try failed the check${i.plan.retry ? " and the retry made no picture" : ""}: ${attemptFailure(i.first)}`);
-  if (made(second)) return keep(second, 2, `The first try made no picture and the retry failed the check: ${attemptFailure(second)}`);
+  if (made(i.first)) {
+    const why = attemptFailure(i.first);
+    return keep(i.first, 1, why === null ? "" : `The first try failed the check${i.plan.retry ? " and the retry made no picture" : ""}: ${why}`);
+  }
+  if (made(second)) {
+    const why = attemptFailure(second);
+    return keep(second, 2, why === null ? "" : `The first try made no picture and the retry failed the check: ${why}`);
+  }
   if (i.plan.retry && !i.second) return { ok: false, reason: "No picture: the retry did not run." };
   const engine = OUTFIT_ENGINES[(second ?? i.first).engine].short;
   return { ok: false, reason: second ? `No picture: both tries with ${engine} failed to generate.` : `No picture: the try with ${engine} failed to generate.` };

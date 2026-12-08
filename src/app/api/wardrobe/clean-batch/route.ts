@@ -11,11 +11,12 @@ import { startCleanBatch } from "@/lib/wardrobeCleanBatchServer";
 //          settings?, dry_run? } — OC1 (2026-12-07): model / template_id / settings accepted and ignored (each photo is
 //          one « Clean outfit » run: the reader picks « Outfit · Front » or « Outfit · Front + back » and the bottom;
 //          OC2: a micro bottom (micro shorts, micro skirt, mini dress) goes to GPT Image 2.6 first, any other to Seedream
-//          5.5 Edit; a try the check refuses (or no picture) gets one retry on the SAME engine; when both tries fail the
-//          check, the one with fewer issues is kept for review)
+//          5.5 Edit; one try; OC4: one retry on the SAME engine only when the body shows or a garment changed (or no
+//          picture) — small flaws (shoes, an invented item, an accessory) are kept; when both tries still show the body
+//          or a changed garment, the one with fewer issues is kept for review)
 //        → dry_run: { template: { id, name } (Front + back, the start stamp), templates: { front, frontBack }, model
 //          (Seedream 5.5 Edit, the start stamp), unit_usd (≈ the reader + one try at the dearer engine + the check),
-//          unit_max_usd (the reader + two tries at the dearer engine + two checks), total_usd, count, skipped, missing?,
+//          unit_max_usd (the reader + two tries at the dearer engine + two checks: a possible retry), total_usd, count, skipped, missing?,
 //          settings: {}, resolution: null } — nothing written
 //        → { batch_id, count, skipped: [{ id, reason: "running" | "not_raw" | "not_found" }] } — ONE batch run started
 //        · 400 a bad body / no photo left · 404 no extraction template, a destination that is not
