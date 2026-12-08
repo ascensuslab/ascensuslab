@@ -22,7 +22,8 @@ A 100-photo batch that settles one photo per poll did 100 of those reads (≈ 75
 `npm run clean-settle:golden` 12/12 (new), with the batch simulated through the rule: 100 photos one per poll → 26 reads
 (was 100), the last on the batch's end; 100 photos in 3 polls → 2 (was 3); one photo → 1, at once. 4 of 4 planted faults
 caught. The worst wait for a cleaned outfit to appear in Clean while a batch runs: 15 s (was the next poll, 4 s); at the
-batch's end: none. A live batch was not run (it is paid).
+batch's end: none. In other words: mid-batch a raw can show its done badge for up to about 16 s before it moves to Done and its outfit
+appears (the next poll after 15 s); at the batch's end at once (the audit's read, 12-08). A live batch was not run (it is paid).
 
 ## Gates
 tsc 0 · lint 0 errors · wan 7/7 · raw-done 161/161 and library-ui 147/162 identical to main · build clean.
