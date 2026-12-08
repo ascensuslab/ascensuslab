@@ -17,7 +17,7 @@ import { isKrea2Engine } from "@/lib/studio/krea2Engine";
 
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
  *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1); `session` = the Studio session it was made in (SS1; none = from before sessions) */
-export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null; refs?: string[]; visit?: Visit };
+export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null; refs?: string[]; visit?: Visit; used?: TryUsed };
 /* OP9 A1: `visit` = a try opened by its link (?open=), put in the session it was opened into (lib/studio/session.ts
  * sessionOfOpened) and shown there for this visit, made before a clear or taken out by hand BEFORE the open or not */
 /* RD1b: `refs` = the stamp's reference pictures (its picture urls, no video) — Save to Library's guess of whose Raw the
@@ -31,7 +31,31 @@ export const STRIP_LIMIT = 40;
 
 type Params = { model?: unknown; studio?: { model?: unknown; template?: unknown; basedOn?: unknown; edited?: unknown; session?: unknown; prompt?: unknown; characterId?: unknown } } | null;
 /** SS1e: `started_by` = the team's person who started it (absent: not recorded, or a database without the column) */
-type Row = { id: string; created_at: string; params: Params; started_by?: string | null };
+type Row = { id: string; created_at: string; params: Params; started_by?: string | null; inputs?: unknown };
+
+/** OP9 (2026-12-08): what the Studio's "Used" panel and the Lightbox's Made from / Info read of a try — the run view's
+ *  `studio` (= params.studio) and `inputs` — kept from the strip row, so the try on show needs no run-view request. A
+ *  run's stamp and inputs never change after it is made, so this is never read again. `studio` is the stamp less its
+ *  prompt when the try's `prompt` holds it (`prompt: true`; the prompts are most of the strip's bytes), else whole. */
+export type TryUsed = { studio: Record<string, unknown>; prompt?: true; inputs: unknown };
+const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+/** a row's TryUsed (none without a stamp object). Pure. */
+export function usedOfRow(params: Params, inputs: unknown, tryPrompt: string | undefined): TryUsed | undefined {
+  const st = params?.studio;
+  if (!isRec(st)) return undefined;
+  if (tryPrompt !== undefined && st.prompt === tryPrompt) {
+    const { prompt: _p, ...rest } = st;
+    void _p;
+    return { studio: rest, prompt: true, inputs: inputs ?? null };
+  }
+  return { studio: st, inputs: inputs ?? null };
+}
+/** the run view's { studio, inputs } of a try the strip read, else null (read it: getRun). Pure. */
+export function usedViewOf(t: Pick<StudioTry, "used" | "prompt">): { studio: Record<string, unknown>; inputs: unknown } | null {
+  const u = t.used;
+  if (!u) return null;
+  return { studio: u.prompt && t.prompt !== undefined ? { ...u.studio, prompt: t.prompt } : u.studio, inputs: u.inputs };
+}
 
 /** a run as a try of the strip: its stamp's model (a tool's id), template, original, takes. Pure. */
 export function tryOfRun(id: string, createdAt: string, params: Params): StudioTry {
@@ -69,7 +93,15 @@ export const stampRefsOf = (pics: readonly { url: string; kind: string }[] | nul
 
 /** the rows read as the strip's tries — CB5a: a Carousel slide or grid made again (its stamp's `carousel.of`) is part of
  *  its run's try, never a try of its own (its page stamp keeps it out of the read; left out here too). Pure. */
-export const triesOfRows = (rows: readonly Row[]): StudioTry[] => rows.filter((r) => !remakeOf(r.params?.studio)).map((r) => (r.started_by ? { ...tryOfRun(r.id, r.created_at, r.params), by: r.started_by } : tryOfRun(r.id, r.created_at, r.params)));
+export const triesOfRows = (rows: readonly Row[]): StudioTry[] =>
+  rows
+    .filter((r) => !remakeOf(r.params?.studio))
+    .map((r) => {
+      const t = tryOfRun(r.id, r.created_at, r.params);
+      // OP9: the row's stamp + inputs (only when the read selected inputs: a row without the key is an older read's)
+      const used = "inputs" in r ? usedOfRow(r.params, r.inputs, t.prompt) : undefined;
+      return { ...t, ...(r.started_by ? { by: r.started_by } : {}), ...(used ? { used } : {}) };
+    });
 
 const SESSION_PATH = "params->studio->>session";
 /** the PostgREST filter for one session's runs (the first session: + the unstamped ones; US1: + any merged earlier ids). Pure. */
@@ -87,7 +119,7 @@ export type StripPage = { tries: StudioTry[]; oldest: string | null; full: boole
 export async function selectTries(db: SupabaseClient, page: TriesPage, before: string | null, session: SessionFilter | null, account?: string): Promise<StripPage> {
   let q = db
     .from("workflow_runs")
-    .select(byCol ? "id, created_at, params, started_by" : "id, created_at, params")
+    .select(byCol ? "id, created_at, params, inputs, started_by" : "id, created_at, params, inputs")
     .eq("params->>source", "studio")
     .not("params->studio", "is", null)
     .is("parent_run_id", null);
