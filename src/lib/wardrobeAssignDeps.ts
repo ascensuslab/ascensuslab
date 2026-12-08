@@ -16,11 +16,14 @@ export function assignDeps(admin: SupabaseClient, accountId: string, ownerIds: r
       return new Set(found.filter((c): c is NonNullable<typeof c> => !!c).map((c) => c.id.toLowerCase()));
     },
     items: async (ids) => {
-      const reads = await Promise.all(chunk([...new Set(ids)], 100).map((part) => admin.from("wardrobe_items").select("id, url, kind").eq("user_id", accountId).in("id", part)));
-      const out: { id: string; url: string; kind: string }[] = [];
+      // RS1: the Raw sort's answer only (labels->sort), never the whole labels — an unassigned « product » is Clean
+      const reads = await Promise.all(chunk([...new Set(ids)], 100).map((part) => admin.from("wardrobe_items").select("id, url, kind, raw_sort:labels->sort").eq("user_id", accountId).in("id", part)));
+      const out: { id: string; url: string; kind: string; labels?: Record<string, unknown> }[] = [];
       for (const { data, error } of reads) {
         if (error) throw new Error(`wardrobe_items read: ${error.message}`);
-        for (const r of (data ?? []) as { id: unknown; url: unknown; kind: unknown }[]) out.push({ id: String(r.id).toLowerCase(), url: String(r.url), kind: String(r.kind) });
+        for (const r of (data ?? []) as { id: unknown; url: unknown; kind: unknown; raw_sort?: unknown }[]) {
+          out.push({ id: String(r.id).toLowerCase(), url: String(r.url), kind: String(r.kind), ...(r.raw_sort ? { labels: { sort: r.raw_sort } } : {}) });
+        }
       }
       return out;
     },

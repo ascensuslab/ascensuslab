@@ -105,6 +105,7 @@
     "made-from:backfill": "tsx scripts/wardrobe-made-from-backfill.mts",
     "handoff:golden": "tsx scripts/library-handoff-golden.mts",
     "clean-batch:golden": "tsx scripts/clean-batch-golden.mts",
+    "raw-sort:golden": "tsx scripts/raw-sort-golden.mts",
     "model-list:golden": "tsx scripts/model-list-golden.mts",
     "context-menu:golden": "tsx scripts/context-menu-golden.mts",
     "pair-view:golden": "tsx scripts/pair-view-golden.mts",

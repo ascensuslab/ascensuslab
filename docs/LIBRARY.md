@@ -154,6 +154,21 @@ tile for each photo is now the kept try (it showed the last one). The bag rule: 
 a separate product item to the right of the outfit, so the check flags only a bag worn, held or hanging on the clothes
 (accessory kept), and a bag the photo does not show (invented item). `docs/changes/2026-12-08-oc3-kept-tag.md`.
 
+## Raw sort (RS1, 2026-12-08)
+Adam: a picture that lands in Raw but already shows the clothes alone (a product photo, a flat-lay, a ghost mannequin)
+belongs in Clean, never in « Clean outfits ». Each picture is read ONCE, when it first becomes a raw: an upload into her
+Raw or a link written at "raw" (never raw/done, never a picture moved back from Clean or Done), and every picture of the
+agency's Telegram intake (assigned or not). The system workflow `raw-sort` (worker, Gemini 3.8 Flash, the prompt verbatim
+in `lib/rawSort/words.ts`) answers `{ why, person_visible, clothes_shown }`; product = no person AND clothes shown —
+anything else, a failed or unclear read included, stays Raw. The minute tick files the answer (≈ 1 min later): it is kept
+on the picture (`labels.sort`, written once; a picture with one is never read again), and a product's links in Raw move
+to "clean" (compare-and-set: a link someone moved meanwhile stays put; bytes and url untouched). An unassigned product
+picture counts as Clean in All outfits. On the account's OpenRouter key: none → nothing, the picture stays Raw. The runs
+are hidden from History (Costs still count them). « Clean outfits » skips a picked raw already sorted as a product
+(« Already clean: filed in Clean, nothing generated ») and files it in Clean. Pictures already in the Library before RS1:
+`POST /api/wardrobe/raw-sort { item_ids (1–100) }` sorts those still Raw and not sorted (no UI; `lib/rawSort/pick.ts`); a
+labelling write in mode "set" keeps `labels.sort` and `labels.source`. `docs/changes/2026-12-08-rs1-raw-sort.md`.
+
 ## All outfits (RD1k, 2026-12-06)
 Adam: one place with the outfits of ALL models. The tree's first row, **All outfits**, above Characters (the page only;
 `/library?folder=all-outfits`; the phone's first folder button). Rules: `src/lib/wardrobeAllOutfits.ts` (pure); UI:

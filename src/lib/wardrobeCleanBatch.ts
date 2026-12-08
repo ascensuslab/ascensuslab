@@ -26,6 +26,7 @@ import { classicSize, isSizeField, offeredSizeField } from "@/lib/models/sizeCla
 import { makerFields, makerOf } from "@/lib/describeGenerate/generators";
 import { OUTFIT_ENGINES, OUTFIT_ENGINE_KEYS, OUTFIT_TEMPLATE_KEYS, type OutfitEngine, type OutfitTemplate } from "@/lib/outfitClean/definition";
 import { cleanTraceOf, type OutfitStepRow, type OutfitTrace } from "@/lib/outfitClean/decide";
+import { isSortedProduct } from "@/lib/rawSort/decide";
 
 // ── limits ──────────────────────────────────────────────────────────────────────────────────────────────────────
 /** photos in one press (= the batch's WORKFLOW_LIMITS.maxItems) */
@@ -85,8 +86,9 @@ export type CleanSettings = Record<string, StudioValue>;
 export type CleanResOption = { value: StudioValue; label: string; title: string; unit_usd: number | null };
 /** RD2c: the engine's resolution setting as the batch offers it: its name, the value used, the choices low → high */
 export type CleanResolution = { field: string; value: StudioValue; options: CleanResOption[] };
-/** why a picked photo was left out (the rest go on) */
-export type CleanSkipReason = "running" | "not_raw" | "not_found";
+/** why a picked photo was left out (the rest go on). RS1: `already_clean` = the Raw sort found it a product picture
+ *  (clothes alone): filed in Clean, nothing generated */
+export type CleanSkipReason = "running" | "not_raw" | "not_found" | "already_clean";
 export type CleanSkip = { id: string; reason: CleanSkipReason };
 /** OC1: a template of the pair as the answers name it */
 export type CleanTemplateRef = { id: string; name: string };
@@ -290,7 +292,9 @@ export function cleanSettingsOf(fields: readonly CleanField[], given: CleanSetti
 
 // ── which photos go ─────────────────────────────────────────────────────────────────────────────────────────────
 /** a Library picture as the plan reads it: its links ({ character, path }) and its url */
-export type CleanCandidate = { id: string; url: string; links: readonly LinkAt[]; name?: string | null; description?: string | null; width?: number | null; height?: number | null };
+export type CleanCandidate = { id: string; url: string; links: readonly LinkAt[]; name?: string | null; description?: string | null; width?: number | null; height?: number | null;
+  /** RS1: the item's labels as read for the plan — only `sort` (the Raw sort's stored answer) matters here */
+  labels?: Record<string, unknown> };
 
 /** A picture in a Raw state: a link at Raw or a folder under it (not raw/done) for some model; or no link at all, not a
  *  Studio copy, and one an unlink took its last model from or (RD5b) an agency intake raw — All outfits' Unassigned raw
@@ -308,7 +312,8 @@ export const extractedRawsOf = (pairs: readonly { raw: string }[]): Set<string> 
 
 /** The press's plan: in the asked order, each id → a pick, or a skip — not_found (not one of the account's pictures),
  *  running (its newest clean run is still queued / running / saving), not_raw (RD5b: an unassigned raw already cleaned
- *  too — `extracted`). Pure. */
+ *  too — `extracted`), already_clean (RS1: a raw whose stored Raw sort says product — no paid run; the server files it
+ *  in Clean, rawSortServer.ts fileProductLinks). An unsorted raw goes through as before. Pure. */
 export function planCleanBatch<T extends CleanCandidate>(
   ids: readonly string[],
   found: ReadonlyMap<string, T>,
@@ -324,6 +329,7 @@ export function planCleanBatch<T extends CleanCandidate>(
     if (!it) skipped.push({ id, reason: "not_found" });
     else if (busy.has(id)) skipped.push({ id, reason: "running" });
     else if (!isCleanableRaw(it, unlinked, extracted)) skipped.push({ id, reason: "not_raw" });
+    else if (isSortedProduct(it)) skipped.push({ id, reason: "already_clean" });
     else picks.push(it);
   }
   return { picks, skipped };

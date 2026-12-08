@@ -597,10 +597,13 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     const f: [string, string, unknown][] = []; let order: [string, boolean] | null = null; let range: [number, number] = [0, 999];
     const q: Record<string, unknown> = {
       select: () => q, in: (c: string, v: unknown[]) => (f.push(["in", c, v]), q), is: (c: string, v: unknown) => (f.push(["is", c, v]), q),
+      // RS1: History leaves the Raw sort runs out (`col.is.null,col.neq.<slug>`)
+      or: (expr: string) => (f.push(["or", expr, null]), q),
       order: (c: string, o?: { ascending?: boolean }) => ((order = [c, o?.ascending !== false]), q), range: (a: number, b: number) => ((range = [a, b]), q), returns: () => q,
       then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => {
         const inF = f.find(([k]) => k === "in"); if (inF) asked.push({ table, n: (inF[2] as unknown[]).length });
-        let rows = db[table]!.filter((r) => f.every(([k, c, v]) => (k === "in" ? (v as unknown[]).includes(r[c]) : (r[c] ?? null) === v)));
+        const orOk = (r: Record<string, unknown>, expr: string) => expr.split(",").some((t) => { const [c, op, ...v] = t.split("."); const want = v.join("."); return op === "is" ? (r[c] ?? null) === null : op === "neq" ? r[c] !== want : false; });
+        let rows = db[table]!.filter((r) => f.every(([k, c, v]) => (k === "in" ? (v as unknown[]).includes(r[c]) : k === "or" ? orOk(r, c) : (r[c] ?? null) === v)));
         if (order) { const [c, asc] = order; rows = rows.slice().sort((a, b) => ((a[c] as string) < (b[c] as string) ? (asc ? -1 : 1) : (a[c] as string) > (b[c] as string) ? (asc ? 1 : -1) : 0)); }
         return Promise.resolve({ data: rows.slice(range[0], Math.min(range[1] + 1, range[0] + 1000)).map((r) => ({ ...r })), error: null }).then(res, rej);
       },

@@ -9,6 +9,7 @@ import { warmDisplayVariants } from "@/lib/thumb";
 import { isRetired } from "@/lib/charactersServer";
 import { WARDROBE_COLS, findWardrobeItemByUrl, nextWardrobeSort, toWardrobeItem, wardrobeDbError } from "@/lib/wardrobeServer";
 import { linksOf, writeCharacterLinks } from "@/lib/wardrobeLinks";
+import { startRawSort } from "@/lib/rawSortServer";
 import {
   RAW_INTAKE_FOLDER,
   RAW_INTAKE_MAX_BODY,
@@ -127,6 +128,9 @@ export async function POST(req: NextRequest) {
     if ("error" in out) return no(out.status, out.code, out.error);
     // the display variant warmed after the answer (as Save to Library does) — errors swallowed
     if (!out.already) after(() => warmDisplayVariants([out.url]).then(() => undefined, () => undefined));
+    // RS1 (2026-12-08, Adam): every intake picture (linked or not) is sorted once — a person, or the clothes alone (a
+    // product picture → Clean); one already sorted or being sorted is left as it is (rawSortServer.ts startRawSort)
+    after(() => startRawSort(db, { id: account, actorId: t.actorId, actorColumns: t.actorColumns, role: t.role }, [out.id]).then(() => undefined));
     return NextResponse.json(out);
   } catch (err) {
     console.error(`raw-outfits: the intake failed (token ${t.tokenId}): ${errorMessage(err)}`);

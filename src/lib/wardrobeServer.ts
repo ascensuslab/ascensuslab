@@ -556,8 +556,15 @@ export function normalizeTags(raw: readonly unknown[]): string[] {
 
 export type WardrobeLabelInput = { labels?: Record<string, unknown>; tags?: readonly unknown[]; mode: "set" | "merge" };
 
+/** The app's own labels keys, outside the labelling run's shape (wardrobeDescribe.ts LABEL_SHAPE_WORDS): `sort` (RS1's
+ *  Raw sort answer, rawSort/decide.ts RAW_SORT_LABEL_KEY) and `source` (the intake's origin, wardrobeRawIntake.ts
+ *  intakeLabelsOf). A write in mode "set" keeps them unless it names them itself (null removes one) — else a relabelled
+ *  product picture would show as Raw again, and an intake picture would lose where it came from. */
+export const WARDROBE_KEPT_LABEL_KEYS = ["sort", "source"] as const;
+
 /** The new { labels, tags } for one item, or the words refusing it — pure, so a batch checks every item before
- *  writing any. set: each field GIVEN replaces the stored one (an absent field is kept; {} / [] clear). merge:
+ *  writing any. set: each field GIVEN replaces the stored one (an absent field is kept; {} / [] clear — but the app's
+ *  own keys `sort` / `source` stay unless named, WARDROBE_KEPT_LABEL_KEYS). merge:
  *  labels shallow-merged over the stored ones (a key set to null is removed), tags unioned (stored first).
  *  A `tags` list inside `labels` (the labelling run's shape) is lifted into the tags column — joined with any
  *  top-level tags — and not kept in labels, so tags live in one place. Caps: ≤ 40 tags of ≤ 40 characters
@@ -584,7 +591,13 @@ export function readWardrobeLabels(
 
   let labels: Obj;
   if (!given) labels = { ...(current.labels ?? {}) };
-  else if (input.mode === "set") labels = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+  else if (input.mode === "set") {
+    labels = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+    for (const k of WARDROBE_KEPT_LABEL_KEYS) {
+      if (given[k] === null) delete labels[k];
+      else if (given[k] === undefined && current.labels?.[k] !== undefined) labels[k] = current.labels[k];
+    }
+  }
   else {
     labels = { ...(current.labels ?? {}) };
     for (const [k, v] of Object.entries(given)) {

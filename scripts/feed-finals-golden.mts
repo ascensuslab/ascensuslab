@@ -9,6 +9,7 @@ import { definition as swapDef } from "@/lib/characterSwap/definition";
 import { definition as swapVideoDef } from "@/lib/characterSwap/videoDefinition";
 import { definition as describeDef } from "@/lib/describeGenerate/definition";
 import { definition as outfitCleanDef } from "@/lib/outfitClean/definition";
+import { definition as rawSortDef } from "@/lib/rawSort/definition";
 import { ROW_KINDS, finalStepKeys, isFinalStep, isToolRun } from "@/lib/workflows/finalSteps";
 import { readWorkflowParams, type WorkflowDefinition } from "@/lib/workflows/types";
 import { slideRemakeDefinition, gridRemakeDefinition } from "@/lib/studio/carouselSteps";
@@ -37,7 +38,7 @@ for (const [slug, r] of Object.entries(RECIPES)) {
     continue;
   }
   // the outlines kept beside their recipes (not in the built-ins' library)
-  const own: Record<string, WorkflowDefinition> = { reel: reelDef, "character-swap": swapDef, "character-swap-video": swapVideoDef, "describe-generate": describeDef, "outfit-clean": outfitCleanDef };
+  const own: Record<string, WorkflowDefinition> = { reel: reelDef, "character-swap": swapDef, "character-swap-video": swapVideoDef, "describe-generate": describeDef, "outfit-clean": outfitCleanDef, "raw-sort": rawSortDef };
   const outline = own[slug] ?? getBuiltin(r.outline.slug);
   const makers = (outline?.steps ?? []).filter((s) => ROW_KINDS.includes(s.kind)).map((s) => s.key);
   eq(`${slug}: a list`, Array.isArray(r.finals), true);
@@ -53,7 +54,8 @@ eq("Clean outfit (OC1): its two tries (the readers and the verdict make no row)"
 {
   const sql = (await import("node:fs")).readFileSync("supabase/feed-2026-12/01-final-stamp.sql", "utf8");
   // OC1 (2026-12-07): Clean outfit came after the backfill — its rows are stamped `final` when they are made, none to backfill
-  const after = new Set(["outfit-clean"]);
+  // RS1 (2026-12-08): Raw sort likewise (a reader: no final rows)
+  const after = new Set(["outfit-clean", "raw-sort"]);
   for (const [slug, r] of Object.entries(RECIPES)) {
     if (slug === "one" || after.has(slug)) continue;
     const list = (r.finals ?? []).length ? `array[${(r.finals ?? []).map((k) => `'${k}'`).join(", ")}]` : "array[]::text[]";

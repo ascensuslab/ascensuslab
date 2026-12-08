@@ -36,6 +36,7 @@ import { readTrashedIds } from "@/components/saved/useSaved";
 import { groupCarousels } from "@/components/carousel/carouselJobs";
 import { upscaleOf, upscaleUsdOf } from "@/lib/upscaleView";
 import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd } from "@/lib/useSpend";
+import { RAW_SORT_SLUG } from "@/lib/rawSort/definition";
 import {
   holdUnreadBatches,
   mergeRuns,
@@ -128,7 +129,10 @@ async function readReelHandles(sb: Supabase, ids: readonly (string | null)[]): P
 /** the top-level runs (a page) + their children + their outputs; `prev` = the last read: a run settled since then keeps
  *  its children and outputs from it (historyLive.settledRunIds) */
 export async function readWorkflowRuns(sb: Supabase, limit: number, prev: WfRaw | null = null): Promise<WfRaw> {
-  const read = (cols: string) => sb.from("workflow_runs").select(cols).is("parent_run_id", null).order("created_at", { ascending: false }).range(0, limit - 1);
+  // RS1 (2026-12-08): the Library's Raw sort runs (one reader call per new Raw picture — src/lib/rawSortServer.ts) are
+  // not tries: left out of History (their cost still counts in Costs)
+  const read = (cols: string) =>
+    sb.from("workflow_runs").select(cols).is("parent_run_id", null).or(`workflow_slug.is.null,workflow_slug.neq.${RAW_SORT_SLUG}`).order("created_at", { ascending: false }).range(0, limit - 1);
   let { data, error } = await read(byCol ? RUN_COLS_BY : RUN_COLS);
   if (error && byCol && missingColumn(error, "started_by")) {
     byCol = false; // no started_by on this database — the runs without it

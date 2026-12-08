@@ -64,6 +64,7 @@ import { readOutfitIndex, readUnlinked } from "@/lib/wardrobeOutfitIndexServer";
 import { isStudioCopyUrl } from "@/lib/wardrobeAllOutfits";
 import { saveOutputsToLibrary } from "@/lib/wardrobeFromOutputsServer";
 import { warmDisplayVariants } from "@/lib/thumb";
+import { fileProductLinks } from "@/lib/rawSortServer";
 import {
   CLEAN_ACTIVE_DAYS,
   CLEAN_BATCH_CONCURRENCY,
@@ -99,6 +100,7 @@ import {
   type CleanBatchLaunched,
   type CleanCandidate,
   type CleanRunRow,
+  type CleanSkip,
   type CleanStepRow,
   type SaveDecision,
 } from "@/lib/wardrobeCleanBatch";
@@ -119,7 +121,7 @@ export type CleanAnswer = { status: number; body: CleanBatchDryRun | CleanBatchL
 async function readCandidates(admin: SupabaseClient, accountId: string, ids: readonly string[]): Promise<Map<string, CleanCandidate>> {
   const out = new Map<string, CleanCandidate>();
   for (const part of chunk(ids, 100)) {
-    const { data, error } = await admin.from("wardrobe_items").select("id, url, name, description, width, height").eq("user_id", accountId).in("id", part);
+    const { data, error } = await admin.from("wardrobe_items").select("id, url, name, description, width, height, raw_sort:labels->sort").eq("user_id", accountId).in("id", part);
     if (error) throw new Error(`wardrobe_items read: ${error.message}`);
     for (const r of (data ?? []) as Obj[]) {
       const id = String(r.id).toLowerCase();
@@ -131,6 +133,8 @@ async function readCandidates(admin: SupabaseClient, accountId: string, ids: rea
         description: typeof r.description === "string" ? r.description : null,
         width: typeof r.width === "number" ? r.width : null,
         height: typeof r.height === "number" ? r.height : null,
+        // RS1: the Raw sort's stored answer only (a « product » is never extracted: already_clean)
+        ...(r.raw_sort ? { labels: { sort: r.raw_sort } } : {}),
       });
     }
   }
@@ -171,6 +175,10 @@ export async function startCleanBatch(admin: SupabaseClient, user: CleanUser, ra
     : [[], { pairs: [] }];
   const unlinked = new Set(unlinkedIds.map((x) => x.toLowerCase()));
   const { picks, skipped } = planCleanBatch(req.itemIds, found, busyItemsOf(active), unlinked, extractedRawsOf(index.pairs));
+  // RS1 (2026-12-08, Adam): a picked raw the Raw sort found to be a product (clothes alone) is filed in Clean now — its
+  // Raw links moved to "clean", compare-and-set; an unassigned one needs no move (All outfits reads its labels.sort) —
+  // and never extracted (skipped already_clean). On the dry run too: the panel's first answer files it (free, idempotent)
+  await fileAlreadyClean(admin, user.id, skipped);
   const dryOf = (price: { unit_usd: number; unit_max_usd: number; total_usd: number }, count: number, missing: string[] = []): CleanBatchDryRun => ({
     template, templates, model: engine.id, ...price, count, skipped, ...(missing.length ? { missing } : {}), settings: {}, resolution: null,
   });
@@ -233,6 +241,19 @@ export async function startCleanBatch(admin: SupabaseClient, user: CleanUser, ra
     return { status: 200, body: dryOf(cleanPriceOf(out.estimate, picks.length), picks.length, missing) };
   }
   return { status: 200, body: { batch_id: String(out.id), count: claimed.picks.length, skipped: claimed.skipped } satisfies CleanBatchLaunched };
+}
+
+/** RS1: the picks skipped already_clean → their Raw links moved to Clean (rawSortServer.ts fileProductLinks). A failure is
+ *  logged, never thrown: the photo is still not extracted, and the next press (or the Raw sort's own filing) moves it. */
+async function fileAlreadyClean(admin: SupabaseClient, accountId: string, skipped: readonly CleanSkip[]): Promise<void> {
+  for (const s of skipped) {
+    if (s.reason !== "already_clean") continue;
+    try {
+      await fileProductLinks(admin, accountId, s.id);
+    } catch (e) {
+      console.error(`[clean-batch] ${s.id}: the already-clean move failed: ${errText(e)}`);
+    }
+  }
 }
 
 /** one run of the account as the claim and Retry read it (`any`: whatever it is — a batch id's existence) */

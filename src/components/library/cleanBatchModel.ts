@@ -30,7 +30,8 @@ export type CleanView = "front" | "back";
 export type CleanEngine = "seedream" | "gpt";
 export type CleanBatchRow = { batch_id: string; total: number; done: number; failed: number; created_at: string };
 export type CleanActive = { items: CleanItem[]; batches: CleanBatchRow[] };
-export type CleanSkipReason = "running" | "not_raw" | "not_found";
+/** RS1: already_clean = the Raw sort found a product picture (clothes alone): filed in Clean by the server, nothing generated */
+export type CleanSkipReason = "running" | "not_raw" | "not_found" | "already_clean";
 export type CleanSkip = { id: string; reason: CleanSkipReason };
 /** where the outfits go: null = each model's own Clean (All outfits' default) */
 export type CleanDestination = { character_id: string; clean_path?: string } | null;
@@ -222,7 +223,12 @@ export const CLEAN_SKIP_WORDS: Record<CleanSkipReason, string> = {
   // RD5b: the server also skips an unassigned raw already cleaned (Done) under not_raw
   not_raw: "Already cleaned, or not a raw photo",
   not_found: "Not found",
+  // RS1 (2026-12-08): the Raw sort found it a product picture (clothes alone, no person) — the server filed it in Clean
+  already_clean: "Already clean: filed in Clean, nothing generated",
 };
+
+/** RS1: the answer filed some photos in Clean (the Library is read again so they leave Raw). Pure. */
+export const filedAlreadyClean = (skipped: readonly CleanSkip[] | null | undefined): boolean => (skipped ?? []).some((s) => s.reason === "already_clean");
 
 export const CLEAN_WORDS = {
   button: (n: number) => `Clean outfits (${n})`,

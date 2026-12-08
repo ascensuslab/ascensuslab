@@ -304,7 +304,7 @@ section("G the wiring");
     /saveDueCleanRuns\(admin, \{ minAgeMs: CLEAN_CATCHUP_AGE_MS, budgetMs:/.test(tick),
     /after\(\(\) => saveDueCleanRuns\(admin, \{ accountId: user\.id, minAgeMs: 0/.test(act) && /readCleanActive\(admin, user\.id, \{ trace: true \}\)/.test(act),
     /requireActiveUser\(\)/.test(act) && /requireActiveUser\(\)/.test(post),
-    /\.eq\("user_id", accountId\)\s*\.gte\("created_at"/.test(sv) && /from\("wardrobe_items"\)\.select\("id, url, name, description, width, height"\)\.eq\("user_id", accountId\)/.test(sv),
+    /\.eq\("user_id", accountId\)\s*\.gte\("created_at"/.test(sv) && /from\("wardrobe_items"\)\.select\("id, url, name, description, width, height, raw_sort:labels->sort"\)\.eq\("user_id", accountId\)/.test(sv), // RS1 REPIN: + the Raw sort's answer
     /saveOutputsToLibrary\(createAdminClient\(\), \{ id: user\.id, ownerIds: user\.ownerIds, actor: actorOf\(user\) \}, read\.ok\)/.test(fo),
   ], [true, true, true, true, true]);
   const worker = ["src/trigger/workflowRun.ts", "src/lib/recipes/runtime.ts", "src/lib/workflows/settleHook.ts", "src/lib/workflows/tick.ts"].map((p) => /wardrobeCleanBatch|wardrobeFromOutputsServer/.test(src(p)));
