@@ -91,6 +91,15 @@ create index concurrently if not exists generations_user_run_id_idx
 -- 3c. Repeat 3a + 3b later (pages closed; tonight at the latest) until 3a returns 0 ids. No reader moves before that.
 
 -- ═══ Check after ═════════════════════════════════════════════════════════════════════════════════════════════════
+-- 0a. Right after PART 1, before the index (both rolled back — a rolled-back change sends no Realtime event):
+--     begin; set local role service_role; insert into public.generations (user_id, endpoint, params)
+--       values ('<an account id>', 'op11-test', '{"workflow":{"runId":"op11-test"}}') returning id, run_id; rollback;
+--     → run_id = op11-test. If it fails: drop the trigger at once (nothing may stand between a paid result and its row).
+-- 0b. begin; set local role service_role; update public.generations set params = params where id = '<an old row with a
+--     run id>' returning run_id; rollback;  → its run id.
+-- 0c. Before the first 3b call: select s.entity::text, f.column_name, f.op, f.value,
+--       exists (select 1 from public.profiles p where p.id::text = f.value) from realtime.subscription s, unnest(s.filters) f;
+--     → true for each user_id filter; stop if a subscription on generations has no user_id filter.
 -- 1. select indisvalid from pg_index where indexrelid = 'public.generations_user_run_id_idx'::regclass;   -- true
 -- 2. select count(*) from public.generations
 --     where run_id is distinct from params -> 'workflow' ->> 'runId';                                     -- 0
