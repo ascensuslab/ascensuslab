@@ -3,7 +3,8 @@
 // History's data. Three sources, read under RLS (select-own) with the browser client, merged into one newest-first list
 // of runs (historyModel.mergeRuns):
 //   1. the workflow runs — workflow_runs' top-level rows (a batch's children read in one more select; their outputs are
-//      the generations stamped params.workflow.runId = the run or a child, read in chunks of ids);
+//      the generations stamped params.workflow.runId = the run or a child, read in chunks of ids by
+//      the plain run_id column — a trigger keeps it equal to that stamp, indexed (user_id, run_id); OP11);
 //   2. the old bar rows — generations with no batch and no workflow stamp (a carousel's slides fold into one run, the
 //      Studio's groupCarousels rule);
 //   3. the old Bulk batches — history/batchAggs.fetchBatchAggs; a batch's own generations only when it is opened or
@@ -66,7 +67,7 @@ const RUN_COLS_BY = `${RUN_COLS}, started_by`;
 const KID_COLS = "id, parent_run_id, item_index, status, error";
 // + endpoint (the provider that served the row — the lightbox's "Provider")
 const WF_GEN_COLS =
-  "id, status, image_urls, error, created_at, endpoint, run_id:params->workflow->>runId, w:params->width, h:params->height, kind:params->run->>kind, ratio:params->run->inputs->>ratio";
+  "id, status, image_urls, error, created_at, endpoint, run_id, w:params->width, h:params->height, kind:params->run->>kind, ratio:params->run->inputs->>ratio";
 // prompt + character_id: Open in the Studio reads a swap row's prompt and her id; endpoint: the provider
 const BAR_COLS = "id, status, mode, model, prompt, params, image_urls, error, created_at, character_id, endpoint";
 /** + who started it (generations.started_by — a Studio carousel's slides, a Playground run carry it) */
@@ -158,7 +159,7 @@ async function readWorkflowRuns(sb: Supabase, limit: number, prev: WfRaw | null 
   const gens: WfGenLite[] = (prev?.gens ?? []).filter((g) => keptOwners.has(g.run_id));
   for (const ids of chunks(owners)) {
     const got = await pageAll<WfGenLite>((from, to) =>
-      sb.from("generations").select(WF_GEN_COLS).in("params->workflow->>runId", ids).is("archived_at", null).order("created_at", { ascending: true }).range(from, to).returns<WfGenLite[]>(),
+      sb.from("generations").select(WF_GEN_COLS).in("run_id", ids).is("archived_at", null).order("created_at", { ascending: true }).range(from, to).returns<WfGenLite[]>(),
     );
     gens.push(...got);
   }
