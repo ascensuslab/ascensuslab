@@ -148,6 +148,10 @@ check("B the Lightbox's links are not prefetched (each step prefetched Open in S
   /<Link href=\{carouselEngineHref\(url\)\}[^>]*prefetch=\{false\}/.test(src("src/components/lightbox/OpenCarousel.tsx")),
   (src("src/components/lightbox/Lightbox.tsx").match(/<Link /g) ?? []).length, (src("src/components/lightbox/PhoneLightbox.tsx").match(/<Link /g) ?? []).length,
 ], [2, 2, true, 2, 2]);
+check("B Trending's Do manually row in the Lightbox is not prefetched (live: 2 Studio prefetches per reel step)", [
+  (src("src/components/trending/copy/DoManually.tsx").match(/<Link href=\{r\.href\} prefetch=\{false\}/g) ?? []).length,
+  (src("src/components/trending/copy/DoManually.tsx").match(/<Link /g) ?? []).length,
+], [2, 2]);
 check("B the npm script", /"feed-light:golden": "tsx scripts\/feed-light-golden\.mts"/.test(src("package.json")), true);
 
 console.log(`\n${pass}/${pass + fail} OK`);
