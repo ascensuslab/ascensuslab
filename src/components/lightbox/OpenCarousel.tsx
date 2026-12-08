@@ -24,7 +24,7 @@ export default function OpenCarousel({ url, onCarousel, phone = false }: { url: 
       {LB_COPY.openCarousel}
     </button>
   ) : (
-    <Link href={carouselEngineHref(url)} className={cls} title={LB_COPY.carouselHint} data-open-carousel="">
+    <Link href={carouselEngineHref(url)} className={cls} title={LB_COPY.carouselHint} prefetch={false} data-open-carousel="">
       {glyph}
       {LB_COPY.openCarousel}
     </Link>
