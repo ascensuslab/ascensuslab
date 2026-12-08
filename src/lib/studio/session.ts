@@ -71,6 +71,46 @@ export const isOut = (f: { out?: readonly string[] } | null | undefined, id: str
 export const inSession = (t: { id?: string; session?: string | null; at: number }, f: SessionFilter): boolean =>
   (t.session ? t.session === f.id || !!f.mergedIds?.includes(t.session) : f.earlier) && (f.cleared === undefined || t.at > f.cleared) && !(t.id !== undefined && isOut(f, t.id));
 
+/** OP9 A1 (his answer, 12-08: "switch to the try's own session"): the session a try opened by its link (?open=) is
+ *  shown in — the one that holds it (its stamp's session, or one that folded that id in: US1's mergedIds); a try with no
+ *  stamp (made before sessions) → the first session (the open one when it is a first session); a stamp no session holds
+ *  (that session was deleted, or it is another Studio's: an image / video scope) → the open session (useSessions' rule:
+ *  the kept id, else the newest). null = no sessions to pick from (unread: the strip shows every try). A cleared session
+ *  or a try taken out of it still switches: the try shows there for this visit (`visit`, shownInSession). Pure. */
+export function sessionOfOpened(stamp: string | null | undefined, list: readonly StudioSession[] | null, openId: string | null): string | null {
+  if (!list?.length) return null;
+  const id = stamp ? stamp.toLowerCase() : null;
+  const open = list.find((s) => s.id === openId) ?? list.at(-1)!;
+  const holds = id ? list.find((s) => s.id.toLowerCase() === id || !!s.mergedIds?.some((m) => m.toLowerCase() === id)) : open.earlier ? open : list.find((s) => s.earlier);
+  return (holds ?? open).id;
+}
+/** OP9 A1: a try opened by its link (?open=) — when it was opened, and which of its tile keys (its id, `<run>#<take>`)
+ *  were already taken out of the session it was opened into. Only what was cleared or taken out BEFORE the open is
+ *  overlooked for it; a Clear or a Remove pressed after treats it like any other try. */
+export type Visit = { at: number; out: string[] };
+/** the visit of a try opened now into a session (its keys already in that session's `out`). Pure. */
+export const visitOf = (id: string, session: { out?: readonly string[] } | null | undefined, now: number): Visit => ({
+  at: now,
+  out: (session?.out ?? []).filter((k) => k === id || k.startsWith(`${id}#`)),
+});
+/** a Remove pressed after the open ends the exemption for the keys it names (they were out before the open and are
+ *  taken out again: out they go). Pure. */
+export const unvisited = (v: Visit, keys: readonly string[]): Visit => {
+  const out = v.out.filter((k) => !keys.includes(k));
+  return out.length === v.out.length ? v : { ...v, out };
+};
+/** a try as the strip shows it in a session: a try opened by its link (`visit`) in the session it was opened into, made
+ *  before a Clear pressed before the open or not (he asked for it); any other by `inSession`. Pure. */
+export const shownInSession = (t: { id?: string; session?: string | null; at: number; visit?: Visit }, f: SessionFilter): boolean =>
+  t.visit ? t.session === f.id && (f.cleared === undefined || t.at > f.cleared || f.cleared < t.visit.at) : inSession(t, f);
+/** SR2 as the strip applies it: a tile taken out by hand is left out — but not for the try opened by its link, by a key
+ *  that was out already at the open (`visit.out`). Pure. */
+export const outOfStrip = (f: { out?: readonly string[] } | null | undefined, t: { id: string; key?: string; visit?: Visit }): boolean => {
+  const out = f?.out;
+  if (!out?.length) return false;
+  return [t.id, t.key].some((k) => k !== undefined && out.includes(k) && !t.visit?.out.includes(k));
+};
+
 const TRY_KEY_RE = /^[A-Za-z0-9:_.#-]{1,100}$/;
 /** SR2: the try keys a Remove sends, as kept — strings of the strip's key shape, deduped, at most `removeAtOnce`; anything
  *  else (not an array, a bad key, empty, too many) → null (refused). Pure. */

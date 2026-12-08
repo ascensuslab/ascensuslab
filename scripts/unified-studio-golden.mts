@@ -225,11 +225,12 @@ function check(name: string, got: unknown, want: unknown) {
     play.includes('clearAs={{ label: "Unselect", say: "Untick every picked try (nothing is deleted)" }}'),
     bar.includes("{clearAs?.label ?? TR_COPY.clear}"),
     play.includes("sessions.removeTries(open.id, [...picked])") && play.includes("setPicked(new Set())"),
-    play.includes(".filter((t) => !isOut(sf, t.id, t.key))"),
+    // OP9 A1 repin: the strip's SR2 filter is outOfStrip (isOut, except the try opened by its link)
+    play.includes(".filter((t) => !outOfStrip(sf, t))"),
     rm.includes('className="st-sesssure" role="alertdialog"') && !/\b(confirm|alert|prompt)\(/.test(rm) && rm.includes("aria-disabled={off}"),
     hook.includes("removeTries") && hook.includes("remove: ks") && hook.includes('failed("Not removed")'),
     route.includes("removeFromSession(createAdminClient(), user.id, body.id, body.remove, body.mergedIds)"),
-    runsSrc.includes("isOut(filter, t.id)"),
+    runsSrc.includes("outOfStrip(filter, t)"),
   ], [true, true, true, true, true, true, true, true]);
 }
 
