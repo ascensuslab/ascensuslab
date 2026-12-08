@@ -73,6 +73,7 @@ export function useStudioEarlyOpen(): void {
   const who = useKeeper();
   useEffect(() => {
     const onPress = (ev: MouseEvent | PointerEvent) => {
+      if (ev.type === "pointerdown" && (ev as PointerEvent).pointerType !== "mouse") return; // touch / pen: a scroll starts here too; their click comes
       const a = ev.target instanceof Element ? ev.target.closest("a[href]") : null;
       if (!(a instanceof HTMLAnchorElement)) return;
       if (!leadsToStudio({ href: a.href, target: a.target, download: a.hasAttribute("download") }, ev, window.location)) return;

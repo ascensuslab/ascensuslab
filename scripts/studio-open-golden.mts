@@ -239,7 +239,8 @@ check("plainTryIds", plainTryIds(triesOfRows([
     sessSrc.includes("(early ? early.catch(() => call<StudioOpen>(url)) : call<StudioOpen>(url))"),
     sessSrc.includes("const kept = keptSessionOf(studio, who);"),
     shell.includes("useStudioEarlyOpen();"),
-  ], [true, true, true, true]);
+    readFileSync("src/components/studio/play/openEarly.ts", "utf8").includes('if (ev.type === "pointerdown" && (ev as PointerEvent).pointerType !== "mouse") return;'),
+  ], [true, true, true, true, true]);
 }
 
 // wiring
