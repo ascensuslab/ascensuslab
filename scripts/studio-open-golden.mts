@@ -2,7 +2,7 @@
 // scoped to the account; the strip key and the ids the same as the page's; openPrimed hands each piece over once.
 // `npm run studio-open:golden`.
 import { readFileSync } from "node:fs";
-import { readStudioOpen } from "../src/lib/studio/openRead";
+import { readStudioOpen, serverTimingOf, type OpenTimings } from "../src/lib/studio/openRead";
 import { readTryViews } from "../src/components/blueprints/triesView";
 import { plainTryIds, stripKeyOf, triesOfRows } from "../src/lib/studio/stripRead";
 import { filterOfSession, openOf, type StudioSession } from "../src/lib/studio/session";
@@ -152,6 +152,15 @@ check("plainTryIds", plainTryIds(triesOfRows([
   check("no account: refused", threw, true);
 }
 
+// Server-Timing: each part as measured, in order; a part not reached is left out
+{
+  let clock = 0;
+  const t: OpenTimings = { gate: 12.34 };
+  await readStudioOpen(fake(), ME, "all", null, t, () => (clock += 5));
+  check("timings: sessions, strip, states each lapped", t, { gate: 12.34, sessions: 5, strip: 5, states: 5 });
+  check("serverTimingOf", [serverTimingOf(t), serverTimingOf({}), serverTimingOf({ strip: 3, gate: Number.NaN })], ["gate;dur=12.3, sessions;dur=5, strip;dur=5, states;dur=5", "", "strip;dur=3"]);
+}
+
 // wiring
 const sess = readFileSync("src/components/studio/play/session/useSessions.ts", "utf8");
 const runs = readFileSync("src/components/studio/play/useStudioRuns.ts", "utf8");
@@ -160,7 +169,7 @@ const route = readFileSync("src/app/api/studio/open/route.ts", "utf8");
 check("wiring: useSessions reads /api/studio/open and primes before the list is set", sess.includes("/api/studio/open?studio=") && sess.indexOf("primeOpen(") < sess.indexOf("setList(b.sessions)"), true);
 check("wiring: the first strip page from takeStrip(key), else the read", runs.includes("const primed = takeStrip(key);"), true);
 check("wiring: useTries' first round only takes the primed states", triesSrc.includes("first ? firstRead(want, readTries) : readTries(want)"), true);
-check("wiring: route = the acting account, no-store", route.includes("requireActiveUser()") && route.includes("readStudioOpen(createAdminClient(), user.id, studio, kept)") && route.includes('"Cache-Control": "no-store"'), true);
+check("wiring: route = the acting account, no-store", route.includes("requireActiveUser()") && route.includes("readStudioOpen(createAdminClient(), user.id, studio, kept, timings)") && route.includes('{ headers: { ...NO_STORE, "Server-Timing": serverTimingOf(timings) } }') && route.includes('const NO_STORE = { "Cache-Control": "no-store" };') && route.includes('"Cache-Control": "no-store"'), true);
 
 console.log(`studio-open golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);
