@@ -23,13 +23,16 @@
 --     2. A BEFORE INSERT OR UPDATE OF params, run_id trigger keeps it equal to params->'workflow'->>'runId' on every
 --        write, so no writer (ours, the worker, Adam's agent) can forget it or set it wrong. Not a stored generated
 --        column: that rewrites the table under an exclusive lock and opens every row's params (saves stop on Micro).
---   PART 2 (backfill, run the one statement REPEATEDLY, each call its own transaction, ~2 s apart, until it reports
---   0 rows; at a moment with no run in flight). 2,209 rows carry a run id (12-08). 100 rows per call → ≈ 23 calls.
+--   PART 2 (ON ITS OWN, outside a transaction, right after PART 1): the index, built CONCURRENTLY (no write lock).
+--   Then read indisvalid. Built before the backfill: new rows are indexed from the start, the backfill may take hours.
+--   PART 3 (backfill, by id list, in calls of 100, ~2 s apart, no run in flight). 2,209 rows carry a run id (12-08).
 --     What each UPDATE fires (checked): the new trigger only (no other trigger, no webhook, no pg_net); Realtime
---     decodes one UPDATE event per row for the owner's open pages (useUserRowsChannel on generations: Feed, History,
---     run page, Playground, Originals) — each merges by id or schedules one debounced re-read; 100 per call keeps it
---     to one burst per page per call. The rows' other columns and params are untouched.
---   PART 3 (ON ITS OWN, outside a transaction): the index, built CONCURRENTLY (no write lock). Then read indisvalid.
+--     decodes one UPDATE event per row for the owner's open pages, and the Feed's mergeRows PREPENDS a row it has not
+--     loaded (old outputs would land at the top of an open Feed, without params, until a reload) while History re-reads
+--     itself once per burst (audit thread's read of PR 257). So each call updates ONLY rows whose account has no live
+--     postgres_changes subscription on generations right now (realtime.subscription; the app's filter is
+--     user_id=eq.<account>, useUserRowsChannel). Accounts with a page open are filled on a later pass, once it is
+--     closed. The publication is not touched. The rows' other columns and params are untouched.
 --
 -- Not changed: generations_wf_run_id_idx (the expression index) stays; the server's service-role reads use it.
 -- Readers move to `.in("run_id", ids)` one pull request each, after the checks under "Check after".
@@ -65,27 +68,33 @@ create trigger generations_set_run_id
 
 commit;
 
--- ═══ PART 2 · backfill — repeat until it reports 0 rows ═══════════════════════════════════════════════════════════
--- update public.generations g
---    set run_id = g.params -> 'workflow' ->> 'runId'
---  where g.id in (
---    select id from public.generations
---     where run_id is distinct from params -> 'workflow' ->> 'runId'
---     order by id
---     limit 100);
--- (Written as a comment so a paste of the whole file into the SQL editor does not run it as one big batch.)
-
--- ═══ PART 3 · run ON ITS OWN ═════════════════════════════════════════════════════════════════════════════════════
--- set lock_timeout = '0';  -- CONCURRENTLY waits for running writes; it does not block them
+-- ═══ PART 2 · run ON ITS OWN, right after PART 1 ════════════════════════════════════════════════════════════════
 create index concurrently if not exists generations_user_run_id_idx
   on public.generations (user_id, run_id)
   where run_id is not null;
+-- then: select indisvalid from pg_index where indexrelid = 'public.generations_user_run_id_idx'::regclass;  -- true
+-- (false = a failed build: drop it concurrently and build again; `if not exists` would skip it)
+
+-- ═══ PART 3 · backfill (written as comments so a paste of the whole file does not run it as one batch) ═════════════
+-- 3a. Collect the ids once (2,209 on 12-08):
+--   select id from public.generations where (params -> 'workflow' ->> 'runId') is not null and run_id is null order by id;
+-- 3b. For each 100 of them, one call, ~2 s apart (rows of an account with a live Realtime subscription on generations
+--     are skipped and stay null):
+--   update public.generations g
+--      set run_id = g.params -> 'workflow' ->> 'runId'
+--    where g.id = any ('{<100 ids>}'::uuid[])
+--      and g.run_id is null
+--      and (g.params -> 'workflow' ->> 'runId') is not null
+--      and not exists (select 1 from realtime.subscription s, unnest(s.filters) f
+--                       where s.entity = 'public.generations'::regclass
+--                         and f.column_name = 'user_id' and f.value = g.user_id::text);
+-- 3c. Repeat 3a + 3b later (pages closed; tonight at the latest) until 3a returns 0 ids. No reader moves before that.
 
 -- ═══ Check after ═════════════════════════════════════════════════════════════════════════════════════════════════
 -- 1. select indisvalid from pg_index where indexrelid = 'public.generations_user_run_id_idx'::regclass;   -- true
---    (false = a failed build: drop it concurrently and build again; `if not exists` would skip it)
 -- 2. select count(*) from public.generations
 --     where run_id is distinct from params -> 'workflow' ->> 'runId';                                     -- 0
--- 3. As the browser: begin; set local role authenticated; select set_config('request.jwt.claims',
+-- 3. One REST read as a signed-in user: /rest/v1/generations?select=id,run_id&run_id=in.(…) answers 200.
+-- 4. As the browser: begin; set local role authenticated; select set_config('request.jwt.claims',
 --    '{"sub":"<a profile id>","role":"authenticated"}', true); explain (analyze, buffers) select id from
 --    public.generations where run_id in (…40 ids…); rollback;  → Index Cond on generations_user_run_id_idx.
