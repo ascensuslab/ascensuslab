@@ -73,7 +73,7 @@ async function readPage(before: string | null): Promise<{ runs: PlaygroundRun[];
     const { data: gens, error: gErr } = await db
       .from("generations")
       .select(`${ROW_COLUMNS}, archived_at`)
-      .in("params->workflow->>runId", media.map((r) => r.id))
+      .in("run_id", media.map((r) => r.id))
       .order("created_at", { ascending: true });
     if (gErr) throw new Error(gErr.message);
     // a run's first row (its output 0)
