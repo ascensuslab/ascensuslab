@@ -16,6 +16,7 @@
 //
 // The import from uploadClient.ts is a TYPE only (uploadClient imports addWardrobeItem from here at run time).
 
+import { LIBRARY_READ_URL, earlyOr, takeLibraryEarly } from "@/lib/early/libraryEarly";
 import { apiCall, type ApiMethod } from "@/lib/apiCall";
 import { cachedFetch, invalidate } from "@/lib/clientCache";
 import type { PresignScope } from "@/lib/uploadClient";
@@ -355,6 +356,7 @@ const CHARACTERS_KEY = "characters";
 const write = <T>(method: ApiMethod, url: string, body: unknown, characters = true) =>
   call<T>(method, url, body).finally(() => {
     invalidate(WARDROBE_PREFIX);
+    takeLibraryEarly(); // OP10: a write drops the document's early read too — the next read is a new one
     if (characters) invalidate(CHARACTERS_KEY);
   });
 
@@ -411,7 +413,8 @@ export async function fetchLibrary(): Promise<LibraryData> {
   const d = await cachedFetch(
     LIBRARY_KEY,
     async () => {
-      const r = await call<{ items?: WardrobeItem[]; folders?: WardrobeFolderRow[] }>("GET", "/api/wardrobe?library=1");
+      // OP10: the document's early read (libraryEarly.ts) once, when it answered a clean list; else the normal read
+      const r = await earlyOr(takeLibraryEarly(), () => call<{ items?: WardrobeItem[]; folders?: WardrobeFolderRow[] }>("GET", LIBRARY_READ_URL));
       return { items: r.items ?? [], folders: r.folders ?? [] };
     },
     { focusFresh: true },
@@ -521,6 +524,7 @@ export async function assignOutfits(itemIds: readonly string[], models: readonly
     return { n: data.n, changes: data.changes ?? [], items: data.items ?? [] };
   } finally {
     invalidate(WARDROBE_PREFIX);
+    takeLibraryEarly(); // OP10: a write drops the document's early read too — the next read is a new one
   }
 }
 /** RD1p: the Undo of an assign — COMPARE-AND-SET on the server (POST /api/wardrobe/assign/undo): each link goes back only

@@ -1,0 +1,46 @@
+// OP10 follow-up (2026-12-08): the Library's list read starts with the page instead of after its code.
+// Measured live (wave3/op10.md "Follow-up"): on a cold load the read only started once the scripts were in (1.07–1.46 s)
+// and took 0.66–0.70 s; the tiles follow the data by 40 ms. So:
+//   - LIBRARY_EARLY_BOOT — an inline script in the root layout (beside THEME_BOOT): on a document load of /library it starts
+//     the same GET the page makes and keeps the promise on window. It never throws and never rejects (any failure → null).
+//   - takeLibraryEarly() — the page's first read takes that promise ONCE (later reads, a write's re-read, a return visit:
+//     none left → the normal read). fetchLibrary uses it only when it answered a clean list; anything else (401, offline,
+//     bad JSON, an error answer) → the normal read, which says the error as before.
+// The address is ONE constant (LIBRARY_READ_URL), read by the boot script and by fetchLibrary.
+// No dependencies: the root layout (a server component) imports this file.
+
+/** the Library's list read — the boot script's and fetchLibrary's one address */
+export const LIBRARY_READ_URL = "/api/wardrobe?library=1";
+/** the page whose document load starts it */
+export const LIBRARY_EARLY_PATH = "/library";
+/** where the boot script keeps the promise */
+export const LIBRARY_EARLY_KEY = "__rsLibraryEarly";
+
+export const LIBRARY_EARLY_BOOT = `(function(){try{if(location.pathname===${JSON.stringify(LIBRARY_EARLY_PATH)}&&typeof fetch==="function"){window[${JSON.stringify(LIBRARY_EARLY_KEY)}]=fetch(${JSON.stringify(LIBRARY_READ_URL)},{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}}catch(e){}})()`;
+
+type EarlyHost = Record<string, unknown>;
+
+/** the early read, once: its promise (resolving to the answer or null), or null when there is none or it was taken */
+export function takeLibraryEarly(host: EarlyHost | undefined = typeof window === "undefined" ? undefined : (window as unknown as EarlyHost)): Promise<unknown> | null {
+  if (!host) return null;
+  const p = host[LIBRARY_EARLY_KEY];
+  if (!p || typeof (p as Promise<unknown>).then !== "function") return null;
+  host[LIBRARY_EARLY_KEY] = undefined;
+  return p as Promise<unknown>;
+}
+
+/** a clean list answer: an object whose `items` is an array (its `folders`, when present, an array too) */
+export function isLibraryAnswer(v: unknown): v is { items: unknown[]; folders?: unknown[] } {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const o = v as { items?: unknown; folders?: unknown };
+  return Array.isArray(o.items) && (o.folders === undefined || Array.isArray(o.folders));
+}
+
+/** the early answer when there is a clean one, else `read()` (also when the early promise somehow rejects) */
+export async function earlyOr<T>(early: Promise<unknown> | null, read: () => Promise<T>): Promise<T> {
+  if (early) {
+    const v = await early.catch(() => null);
+    if (isLibraryAnswer(v)) return v as T;
+  }
+  return read();
+}

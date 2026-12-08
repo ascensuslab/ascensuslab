@@ -1,0 +1,155 @@
+// OP10 follow-up (2026-12-08): the Library's first read starts with the page (the root layout's boot script) and with a
+// click on a link to it (the shell's warmers). Pins: the boot script (runs on /library only, never throws or rejects),
+// taken ONCE, the fallback on anything but a clean answer, ONE address constant, and the click rule.
+// Run: npm run library-early:golden
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import * as E from "@/lib/early/libraryEarly";
+import { warmOf, WARMERS, type Warmer } from "@/components/shell/warmers";
+
+let ok = 0;
+let bad = 0;
+function check(name: string, got: unknown, want: unknown) {
+  const g = JSON.stringify(got);
+  const w = JSON.stringify(want);
+  if (g === w) ok++;
+  else {
+    bad++;
+    console.log(`FAIL ${name}\n  got  ${g}\n  want ${w}`);
+  }
+}
+
+// ── the boot script, run as the browser would (a fake window / location / fetch)
+async function boot(path: string, answer: "ok" | "401" | "offline" | "badjson" | "nofetch") {
+  const calls: unknown[][] = [];
+  const win: Record<string, unknown> = {};
+  const ctx: Record<string, unknown> = {
+    window: win,
+    location: { pathname: path },
+    fetch:
+      answer === "nofetch"
+        ? undefined
+        : (...a: unknown[]) => {
+            calls.push(a);
+            if (answer === "offline") return Promise.reject(new TypeError("Failed to fetch"));
+            const okr = answer !== "401";
+            return Promise.resolve({
+              ok: okr,
+              json: () => (answer === "badjson" ? Promise.reject(new SyntaxError("bad")) : Promise.resolve({ items: [{ id: "a" }], folders: [] })),
+            });
+          },
+  };
+  let threw = false;
+  try {
+    vm.runInNewContext(E.LIBRARY_EARLY_BOOT, ctx);
+  } catch {
+    threw = true;
+  }
+  const p = win[E.LIBRARY_EARLY_KEY] as Promise<unknown> | undefined;
+  let value: unknown = "none";
+  let rejected = false;
+  if (p) await p.then((v) => (value = v), () => (rejected = true));
+  return { threw, calls, value, rejected, has: !!p };
+}
+{
+  const r = await boot("/library", "ok");
+  check("boot: /library starts ONE read", r.calls.length, 1);
+  check("boot: at the one address", r.calls[0]?.[0], E.LIBRARY_READ_URL);
+  check("boot: no-store, same-origin", r.calls[0]?.[1], { cache: "no-store", credentials: "same-origin" });
+  check("boot: keeps the answer", r.value, { items: [{ id: "a" }], folders: [] });
+  for (const p of ["/characters", "/feed", "/", "/library/x", "/libraryx", "/studio"]) {
+    const o = await boot(p, "ok");
+    check(`boot: ${p} reads nothing`, [o.calls.length, o.has], [0, false]);
+  }
+  for (const a of ["401", "offline", "badjson"] as const) {
+    const o = await boot("/library", a);
+    check(`boot: ${a} → null, never a rejection or a throw`, [o.value, o.rejected, o.threw], [null, false, false]);
+  }
+  const n = await boot("/library", "nofetch");
+  check("boot: no fetch → nothing, no throw", [n.has, n.threw], [false, false]);
+}
+
+// ── taken once
+{
+  const host: Record<string, unknown> = { [E.LIBRARY_EARLY_KEY]: Promise.resolve({ items: [] }) };
+  check("take: the first take gets it", !!E.takeLibraryEarly(host), true);
+  check("take: the second gets nothing", E.takeLibraryEarly(host), null);
+  check("take: none there → null", E.takeLibraryEarly({}), null);
+  check("take: not a promise → null", E.takeLibraryEarly({ [E.LIBRARY_EARLY_KEY]: { items: [] } }), null);
+}
+
+// ── the fallback: only a clean list is used
+{
+  let reads = 0;
+  const read = async () => {
+    reads++;
+    return { items: ["fresh"] };
+  };
+  check("earlyOr: clean answer used, no read", [await E.earlyOr(Promise.resolve({ items: ["early"], folders: [] }), read), reads], [{ items: ["early"], folders: [] }, 0]);
+  for (const [label, v] of [
+    ["null (401/offline)", null],
+    ["an error answer", { error: "Not signed in" }],
+    ["items not a list", { items: "x" }],
+    ["folders not a list", { items: [], folders: 3 }],
+    ["an array", []],
+  ] as const) {
+    reads = 0;
+    check(`earlyOr: ${label} → the normal read`, [await E.earlyOr(Promise.resolve(v), read), reads], [{ items: ["fresh"] }, 1]);
+  }
+  reads = 0;
+  check("earlyOr: a rejecting promise → the normal read", [await E.earlyOr(Promise.reject(new Error("x")), read), reads], [{ items: ["fresh"] }, 1]);
+  reads = 0;
+  check("earlyOr: none → the normal read", [await E.earlyOr(null, read), reads], [{ items: ["fresh"] }, 1]);
+}
+
+// ── one address: the string lives only in libraryEarly.ts; wardrobe.ts reads it through the constant
+{
+  const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+  const w = src("src/lib/wardrobe.ts");
+  check("wiring: wardrobe.ts has no literal library address", w.includes('"/api/wardrobe?library=1"'), false);
+  check("wiring: fetchLibrary takes the early read, then the address constant", /earlyOr\(takeLibraryEarly\(\), \(\) => call<[^>]+>>?\("GET", LIBRARY_READ_URL\)\)/.test(w), true);
+  check("wiring: both write paths drop the early read", (w.match(/invalidate\(WARDROBE_PREFIX\);\n\s+takeLibraryEarly\(\);/g) ?? []).length, 2);
+  const l = src("src/app/layout.tsx");
+  check("wiring: the layout runs the boot script", l.includes("__html: LIBRARY_EARLY_BOOT"), true);
+  check("wiring: the shell installs the warmers", /useWarmers\(\);/.test(src("src/components/shell/AppShell.tsx")), true);
+  check("wiring: the Library row reads through fetchLibrary (the client cache shares a read in flight)", /^\s*"\/library": \(\) => \{\s*void import\("@\/lib\/wardrobe"\)\.then\(\(m\) => m\.fetchLibrary\(\)\)\.catch\(\(\) => \{\}\);\s*\},/m.test(src("src/components/shell/warmers.ts")), true);
+}
+
+// ── the click rule (the shell's one listener; the Studio's row keeps its own pins in studio-open-golden)
+{
+  const O = "https://www.ascensuslab.com";
+  const here = { origin: O, pathname: "/characters" };
+  const K = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
+  type Ev = Parameters<typeof warmOf>[0];
+  const hit = (e: Partial<Ev>, href = "/library", extra: Partial<{ target: string; download: boolean }> = {}, at = here) =>
+    !!warmOf({ type: "click", ...K, ...e }, { href: new URL(href, O).href, ...extra }, at);
+  check("click: mouse pointerdown, primary", hit({ type: "pointerdown", pointerType: "mouse" }), true);
+  check("click: mouse pointerdown, middle button", hit({ type: "pointerdown", pointerType: "mouse", button: 1 }), false);
+  check("click: touch pointerdown (a scroll may start)", hit({ type: "pointerdown", pointerType: "touch" }), false);
+  check("click: pen pointerdown", hit({ type: "pointerdown", pointerType: "pen" }), false);
+  check("click: click (touch / keyboard)", hit({}), true);
+  check("click: hover never", hit({ type: "pointerover", pointerType: "mouse" }), false);
+  check("click: mouseenter never", hit({ type: "mouseenter" }), false);
+  for (const k of ["metaKey", "ctrlKey", "shiftKey", "altKey"] as const) check(`click: ${k} (a new tab/window)`, hit({ [k]: true }), false);
+  check("click: target _blank", hit({}, "/library", { target: "_blank" }), false);
+  check("click: target _self", hit({}, "/library", { target: "_self" }), true);
+  check("click: download", hit({}, "/library", { download: true }), false);
+  check("click: another origin", hit({}, "https://evil.example/library"), false);
+  check("click: a query is the same page", hit({}, "/library?folder=x"), true);
+  check("click: already on the Library", hit({}, "/library", {}, { origin: O, pathname: "/library" }), false);
+  check("click: a page under it is not it", hit({}, "/library/x"), false);
+  check("click: a page with no warmer", hit({}, "/characters/abc"), false);
+  check("click: a prototype name is no warmer", hit({}, "/constructor"), false);
+  check("click: no link", warmOf({ type: "click", ...K }, null, here), null);
+  check("click: from the Studio to the Library", hit({}, "/library", {}, { origin: O, pathname: "/studio" }), true);
+  check("click: the Studio's row is there", hit({}, "/studio"), true);
+  let got: unknown[] = [];
+  const t: Record<string, Warmer> = { "/x": (u, who) => (got = [u.search, who]) };
+  const w = warmOf({ type: "click", ...K }, { href: `${O}/x?a=1` }, here, t);
+  w?.warm(w.url, "acc~me");
+  check("click: the warmer gets the link's URL and who", got, ["?a=1", "acc~me"]);
+  check("table: exactly the Studio and the Library", Object.keys(WARMERS), ["/studio", "/library"]);
+}
+
+console.log(`library-early golden: ${ok} ok, ${bad} failing`);
+if (bad) process.exit(1);
