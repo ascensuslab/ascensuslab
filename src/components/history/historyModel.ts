@@ -926,6 +926,10 @@ export const HIST_FIRST = 60;
 export const HIST_STEP = 120;
 export const HIST_MARGIN = 20;
 export const HIST_AHEAD_PX = 1200;
+/** the desktop fill: at most this long before an idle moment draws the next step (HistoryPage) */
+export const HIST_FILL_WAIT_MS = 300;
+/** a fill step: smaller than the end marker's, so no idle step passes ≈ 60 ms (120 Strips rows took 74-85 ms) */
+export const HIST_FILL_STEP = 30;
 
 export type HistDrawn = { key: string; n: number };
 
@@ -941,7 +945,7 @@ export function histKeptOf(kept: HistDrawn | null, key: string, mustShow: readon
 }
 
 /** the end came near: HIST_STEP more (everything drawn: as it is) */
-export const histMoreOf = (total: number, kept: HistDrawn): HistDrawn => (kept.n >= total ? kept : { key: kept.key, n: kept.n + HIST_STEP });
+export const histMoreOf = (total: number, kept: HistDrawn, step = HIST_STEP): HistDrawn => (kept.n >= total ? kept : { key: kept.key, n: kept.n + step });
 
 /** the groups as drawn: their first `n` runs in order, a group cut at the end keeps its head (its words are the whole
  *  day's), the groups after it are not drawn; a group drawn whole is the same object */

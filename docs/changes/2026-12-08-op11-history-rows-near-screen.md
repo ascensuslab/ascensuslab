@@ -40,14 +40,33 @@ screen, so the rows above are drawn by then. Scrolling down draws 120 rows per s
 - An opened row keeps its state when a filter restarts the view and it is scrolled back into view.
 - 0 console errors.
 
+**The desktop fill** (the audit's ask). Without it, one jump to the end (End, a scrollbar drag) took 4–7 jumps to reach
+Show older, and the browser's find missed undrawn rows. Now, on the desktop frame only and while not everything is drawn,
+an idle callback (requestIdleCallback with a 300 ms timeout, setTimeout where it is missing) draws `HIST_FILL_STEP` (30)
+more rows inside `startTransition`, and each draw arms the next step. The end marker stays as the fast path. Measured on
+the production build, admin, 1440, List / Strips:
+- First rows unchanged: 60.
+- From the press to every loaded row drawn: 480 rows 1.7 / 1.3 s, 1,273 rows 2.9 / 3.1 s, 2,018 rows 3.4 / 3.7 s. Each
+  includes the press's network of ≈ 1.2-2 s.
+- Fill tasks: the step was tuned 120 → 60 → 30. Strips' tasks passed 60 ms at 120 rows a step (74-85 ms); at 30, the
+  fill tasks are ≤ 54 ms. One task of 71-96 ms remains at Strips' 1,273 press with every step size, so it is the press's
+  own commit, not the fill.
+- One jump to the end lands on Show older at every press; `window.find` reaches the last row at 480, 1,273 and 2,018.
+- The scroll position is untouched by the fill (5 presses × 2 layouts).
+- A filter there and back starts again at 60 and fills to all 2,018 rows in 2.2-4.1 s.
+- On the phone (390) it is unchanged: 300 drawn stay 300 over 4 s idle, and the end marker remains.
+
+Also seen: a live re-read that adds a run makes the list one row longer than drawn, so Show older gives way to the end
+marker until the next idle step (desktop) or scroll (phone).
+
 **Not windowed, and why:**
 - Rows once drawn stay in the page, as in Library. A visit that scrolls to the end of 2,018 rows ends at the same 57k nodes as before, but it gets there in steps instead of one long task.
-- The browser's find sees only drawn rows, as in Library and Trending.
+- On the phone, the browser's find sees only drawn rows, as in Library and Trending (the desktop fills; see above).
 - Strips still reads the outputs of every shown batch (a read, unchanged). When they land, a drawn row can grow, which moved the scroll by 178 px once in 6 presses. That was already the case before this change.
 - The loading state of the Show older button ends early when a read is already in flight (`load("older")` returns at once and the read queues). The audit found this; it is unchanged here.
 - The run view's output tiles are links that prefetch. They are not touched here, and the audit is placing them.
 
-**Pins.** history-ui-golden DR1–DR6: the kept count and its view key, the must-show margin, more and the full stop,
+**Pins.** history-ui-golden DR1–DR9: the kept count and its view key, the must-show margin, more and the full stop,
 `drawPrefixOf` (order, a cut group keeps its head, whole groups by identity), `sameRow` (an equal re-read keeps the
 row; a change, its own expand or copy, or a new callback redraws it; another row's state does not), and the page's
 wiring (six memo rows, the prefix in all six layouts, Show older only once everything is drawn, the must-show indexes,

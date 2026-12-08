@@ -679,6 +679,18 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     /const windowed = layout !== "board";/.test(pg), /const order = useMemo\(\(\) => sections\.flatMap\(\(g\) => g\.runs\), \[sections\]\);/.test(pg),
     /const drawn = windowed \? Math\.min\(order\.length, drawnNow\.n\) : order\.length;/.test(pg),
   ], [true, true, true]);
+  check("DR8 the end marker re-arms after each step; more is asked with the real total; the view key is built from the layout and the filters", [
+    /\}, \[n, onMore\]\);\s*return <div ref=\{end\} className="hh-drawmore"/.test(v), /rootMargin: `\$\{HIST_AHEAD_PX\}px 0px`/.test(v),
+    /useEffect\(\(\) => \{\s*orderLen\.current = order\.length;\s*\}\);/.test(pg), /histMoreOf\(orderLen\.current, k\)/.test(pg),
+    /const drawKey = histDrawKeyOf\(layout, filters\);/.test(pg), /histKeptOf\(drawnKept, drawKey, must\)/.test(pg),
+  ], [true, true, true, true, true, true]);
+  check("DR9 the desktop fill: an idle step of HIST_FILL_STEP (30) in a transition while not everything is drawn, never on the phone, re-armed by each draw", [
+    M.HIST_FILL_STEP, M.HIST_FILL_WAIT_MS, M.histMoreOf(1000, { key, n: 60 }, M.HIST_FILL_STEP).n, M.histMoreOf(70, { key, n: 70 }, 30).n,
+    /if \(phone \|\| allDrawn\) return;/.test(pg),
+    /const step = \(\) => startTransition\(\(\) => setDrawnKept\(\(k\) => \(k \? histMoreOf\(orderLen\.current, k, HIST_FILL_STEP\) : k\)\)\);/.test(pg),
+    /requestIdleCallback\(step, \{ timeout: HIST_FILL_WAIT_MS \}\) : window\.setTimeout\(step, 60\)/.test(pg),
+    /cancelIdleCallback\(h\) : window\.clearTimeout\(h\)/.test(pg), /\}, \[phone, drawn, allDrawn, setDrawnKept\]\);/.test(pg),
+  ], [30, 300, 90, 70, true, true, true, true, true]);
 }
 
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);

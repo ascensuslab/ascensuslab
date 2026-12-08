@@ -15,7 +15,7 @@
 // Team mode (docs/TEAM.md): the lightbox's last Info row says who started the run ("By | daniel · 5 Nov" — the run's
 // started_by, an old bar row's own; whoRowOf).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Lightbox from "@/components/lightbox/Lightbox";
 import Sheet from "@/components/shell/Sheet";
@@ -57,6 +57,8 @@ import {
   histDrawKeyOf,
   histKeptOf,
   histMoreOf,
+  HIST_FILL_STEP,
+  HIST_FILL_WAIT_MS,
   type HistDrawn,
   filterLabel,
   filterOptions,
@@ -336,6 +338,16 @@ export default function HistoryPage() {
 
   // ── the phone ──
   const phone = useIsPhone();
+  // OP11: on the desktop the rest of what is loaded is drawn in the background, a step per idle moment (each step arms the
+  // next), so one jump to the end (End, a scrollbar drag) reaches Show older and the browser's find sees every row; the end
+  // marker stays the fast path. Not on the phone frame (no End key or scrollbar drag; a slow CPU makes the steps rough).
+  useEffect(() => {
+    if (phone || allDrawn) return;
+    const w = window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
+    const step = () => startTransition(() => setDrawnKept((k) => (k ? histMoreOf(orderLen.current, k, HIST_FILL_STEP) : k)));
+    const h = w.requestIdleCallback ? w.requestIdleCallback(step, { timeout: HIST_FILL_WAIT_MS }) : window.setTimeout(step, 60);
+    return () => (w.requestIdleCallback && w.cancelIdleCallback ? w.cancelIdleCallback(h) : window.clearTimeout(h));
+  }, [phone, drawn, allDrawn, setDrawnKept]);
   // the floating control — the cycling layout glyph · | · the sound (a new element each render is fine: the slot's
   // setter lives in its own context, so this page never re-renders from it)
   useViewTools(
