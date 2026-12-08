@@ -8,6 +8,8 @@
 //   saveOutputsToLibrary(admin, user, body) → fileOutputsToLibrary's answer; a filed copy whose raws could not be told →
 //                                            the account's cached outfit index dropped (else its new pairs were added)
 
+import { needsTags } from "@/lib/outfitTags";
+import { tagOutfitsLater } from "@/lib/outfitTagsServer";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { copyInR2, headR2 } from "@/lib/r2";
 import { dbSaved } from "@/lib/saved/store";
@@ -178,5 +180,7 @@ export async function saveOutputsToLibrary(admin: SupabaseClient, user: LibraryA
   // RD1p: a filed copy whose raws could not be told → the account's outfit index read again next time (else its new
   // pairs were added to it above)
   if (out.items.some((it) => !told.has(it.id.toLowerCase()))) dropOutfitIndex(user.id);
+  // OT1: every untagged outfit it filed gets its search tags after the answer (src/lib/outfitTagsServer.ts)
+  tagOutfitsLater(admin, user.id, out.items.filter(needsTags).map((it) => it.id));
   return out;
 }
