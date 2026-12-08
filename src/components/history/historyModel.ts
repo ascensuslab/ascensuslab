@@ -914,3 +914,67 @@ export function phoneCells(r: HistRun): { id: string; reel: string | null; workf
   const c = rowCells(r);
   return { id: c.id, reel: c.reel, workflow: c.workflow, started: c.started, character: c.character, avatar: c.avatar, spent: c.spent, ok: c.ok, bad: c.bad, thumbs: c.thumbs, trash: c.trash };
 }
+
+// ── OP11 (2026-12-08): History draws only the rows near the screen ────────────────────────────────────────────────
+// Library's rule (libraryGridModel.ts) over History's groups (List / Strips: the sections; Board: the day columns): a view
+// (layout + filters) opens with HIST_FIRST runs; the end of what is drawn coming within HIST_AHEAD_PX of its scroller draws
+// HIST_STEP more; the run the Lightbox shows and the `?run=` row are always drawn, with HIST_MARGIN after them; what was
+// drawn stays drawn for the view (a re-read, Show older, a closed Lightbox keep the rows and so the scroll position). The
+// groups' heads (a day's "8 runs · $4.17") and the filters, the Lightbox and expand work on the WHOLE list; only the rows
+// drawn are a prefix of it. Show older shows once every row is drawn (until then the end draws more).
+export const HIST_FIRST = 60;
+export const HIST_STEP = 120;
+export const HIST_MARGIN = 20;
+export const HIST_AHEAD_PX = 1200;
+
+export type HistDrawn = { key: string; n: number };
+
+/** the view's key: another layout or filter starts again at HIST_FIRST */
+export const histDrawKeyOf = (layout: Layout, f: HistFilters): string => JSON.stringify([layout, f.workflow ?? "", f.character ?? "", f.status ?? ""]);
+
+/** the count kept for this view, raised so each index in `mustShow` (-1 = none) is drawn with HIST_MARGIN runs after it;
+ *  the same object when nothing changes (React's adjust-while-rendering stops there) */
+export function histKeptOf(kept: HistDrawn | null, key: string, mustShow: readonly number[]): HistDrawn {
+  let n = kept && kept.key === key ? kept.n : HIST_FIRST;
+  for (const i of mustShow) if (Number.isInteger(i) && i >= n) n = i + 1 + HIST_MARGIN;
+  return kept && kept.key === key && kept.n === n ? kept : { key, n };
+}
+
+/** the end came near: HIST_STEP more (everything drawn: as it is) */
+export const histMoreOf = (total: number, kept: HistDrawn): HistDrawn => (kept.n >= total ? kept : { key: kept.key, n: kept.n + HIST_STEP });
+
+/** the groups as drawn: their first `n` runs in order, a group cut at the end keeps its head (its words are the whole
+ *  day's), the groups after it are not drawn; a group drawn whole is the same object */
+export function drawPrefixOf<G extends { runs: HistRun[] }>(groups: readonly G[], n: number): G[] {
+  const out: G[] = [];
+  let left = Math.max(0, n);
+  for (const g of groups) {
+    if (left <= 0) break;
+    out.push(g.runs.length <= left ? g : { ...g, runs: g.runs.slice(0, left) });
+    left -= g.runs.length;
+  }
+  return out;
+}
+
+/** a run's drawn content, once per run object (a re-read builds new objects; an unchanged run keeps its row) */
+const runSigs = new WeakMap<HistRun, string>();
+export function runSigOf(r: HistRun): string {
+  let s = runSigs.get(r);
+  if (s === undefined) runSigs.set(r, (s = JSON.stringify(r)));
+  return s;
+}
+
+/** a row's props: the run, and the page's actions + what is open / just copied */
+type RowActs = { expanded: ReadonlySet<string>; copied: string | null; onToggle: unknown; onCopy: unknown; onDownload: unknown; onOpenTile: unknown };
+/** a memoised row redraws only when its run's content, its own open / copied state or an action changes */
+export function sameRow(p: { r: HistRun; a: RowActs }, n: { r: HistRun; a: RowActs }): boolean {
+  return (
+    (p.r === n.r || runSigOf(p.r) === runSigOf(n.r)) &&
+    p.a.expanded.has(p.r.id) === n.a.expanded.has(n.r.id) &&
+    (p.a.copied === p.r.short) === (n.a.copied === n.r.short) &&
+    p.a.onToggle === n.a.onToggle &&
+    p.a.onCopy === n.a.onCopy &&
+    p.a.onDownload === n.a.onDownload &&
+    p.a.onOpenTile === n.a.onOpenTile
+  );
+}

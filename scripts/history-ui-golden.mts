@@ -632,5 +632,49 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   ], [true, true, true, true, true]);
 }
 
+// ── DR · OP11 (2026-12-08): History draws only the rows near the screen; a memoised row redraws only for its own change ──
+{
+  const M = await import("@/components/history/historyModel");
+  const { readFileSync } = await import("node:fs");
+  const key = M.histDrawKeyOf("list", NO_FILTERS);
+  const k0 = M.histKeptOf(null, key, [-1, -1]);
+  check("DR1 a view opens at HIST_FIRST (60); another layout / filter is another view; the same kept object when nothing changes", [
+    k0.n, M.HIST_FIRST, M.HIST_STEP, M.HIST_MARGIN, M.histKeptOf(k0, key, [-1]) === k0,
+    M.histDrawKeyOf("board", NO_FILTERS) === key, M.histDrawKeyOf("list", { ...NO_FILTERS, status: "failed" }) === key,
+    M.histKeptOf({ key: "other", n: 500 }, key, []).n,
+  ], [60, 60, 120, 20, true, false, false, 60]);
+  check("DR2 the Lightbox's run / the ?run= row past the drawn count: drawn with 20 after it; one before it changes nothing", [
+    M.histKeptOf(k0, key, [300, -1]).n, M.histKeptOf(k0, key, [-1, 60]).n, M.histKeptOf(k0, key, [59]).n, M.histKeptOf({ key, n: 400 }, key, [300]).n,
+  ], [321, 81, 60, 400]);
+  check("DR3 the end came near: 120 more; all drawn: the same object; Show older (a longer list) draws on from the kept count", [
+    M.histMoreOf(1000, k0).n, M.histMoreOf(60, k0) === k0, M.histMoreOf(2018, { key, n: 1273 }).n,
+  ], [180, true, 1393]);
+  const mk = (id: string) => ({ ...fde5, id, short: id.slice(0, 4) });
+  const groups = [{ key: "a", label: "A", meta: "3 runs", runs: [mk("a1"), mk("a2"), mk("a3")] }, { key: "b", label: "B", meta: "2 runs", runs: [mk("b1"), mk("b2")] }, { key: "c", label: "C", meta: "1 run", runs: [mk("c1")] }];
+  const p4 = M.drawPrefixOf(groups, 4);
+  check("DR4 drawPrefixOf: the first n runs in order, a cut group keeps its whole head, later groups not drawn, a whole group the same object", [
+    p4.map((g) => `${g.key}:${g.runs.map((r) => r.id).join(",")}:${g.meta}`), p4[0] === groups[0], M.drawPrefixOf(groups, 99).every((g, i) => g === groups[i]), M.drawPrefixOf(groups, 0).length, M.drawPrefixOf([], 5).length,
+  ], [["a:a1,a2,a3:3 runs", "b:b1:2 runs"], true, true, 0, 0]);
+  const fn = () => {};
+  const A = { expanded: new Set<string>(), copied: null as string | null, onToggle: fn, onCopy: fn, onDownload: fn, onOpenTile: fn };
+  const r1 = mk("r1"), r1copy = JSON.parse(JSON.stringify(r1)), r1done = { ...r1, done: r1.done + 1 };
+  check("DR5 sameRow: an equal re-read run keeps its row; a changed run, its own expand / copy, a new callback redraw it; another row's expand / copy does not", [
+    M.sameRow({ r: r1, a: A }, { r: r1copy, a: A }), M.sameRow({ r: r1, a: A }, { r: r1done, a: A }),
+    M.sameRow({ r: r1, a: A }, { r: r1, a: { ...A, expanded: new Set(["r1"]) } }), M.sameRow({ r: r1, a: A }, { r: r1, a: { ...A, expanded: new Set(["zz"]) } }),
+    M.sameRow({ r: r1, a: A }, { r: r1, a: { ...A, copied: "r1" } }), M.sameRow({ r: r1, a: A }, { r: r1, a: { ...A, copied: "zz" } }),
+    M.sameRow({ r: r1, a: A }, { r: r1, a: { ...A, onDownload: () => {} } }),
+  ], [true, false, false, true, false, true, false]);
+  const v = readFileSync("src/components/history/HistoryViews.tsx", "utf8");
+  const pg = readFileSync("src/components/history/HistoryPage.tsx", "utf8");
+  check("DR6 the six rows memoised with sameRow; the page draws the prefix in all six layouts, Show older only once all is drawn; actions one memo", [
+    (v.match(/^const (ListRow|Card|StripRow|PhoneRow|PhoneCard|PhoneStripRow) = memo\(function \1\(/gm) ?? []).length, (v.match(/^\}, sameRow\);$/gm) ?? []).length,
+    (pg.match(/sections=\{drawnSections\}/g) ?? []).length, (pg.match(/days=\{drawnDays\}/g) ?? []).length, /sections=\{sections\}|days=\{days\}/.test(pg),
+    /const foot = !allDrawn \? \(\s*<HistDrawMore n=\{drawn\} onMore=\{drawMore\} \/>\s*\) : data\.more \? \(/.test(pg),
+    /const must = \[lb \? order\.findIndex\(\(r\) => r\.id === lb\.run\) : -1, qRun \? order\.findIndex\(\(r\) => r\.id === qRun\) : -1\];/.test(pg),
+    /const a: ViewActions = useMemo\(\(\) => \(\{ expanded, copied, onToggle, onCopy, onDownload: onDownloadRun, onOpenTile \}\)/.test(pg),
+    /\[loadBatches\],\s*\);/.test(pg), /const lbRun = lb \? all\.find\(/.test(pg),
+  ], [6, 6, 4, 2, false, true, true, true, true, true]);
+}
+
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);
 process.exit(fail ? 1 : 0);

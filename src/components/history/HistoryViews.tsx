@@ -13,7 +13,7 @@
 // nobody asked for until it is pressed; prefetched, one Show older sent ≈ 30 of them.
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import {
@@ -29,6 +29,8 @@ import {
   type HistRun,
   type HistTile,
   type Section,
+  HIST_AHEAD_PX,
+  sameRow,
 } from "@/components/history/historyModel";
 
 // ── the marks (24 px viewBox stroke icons) ───────────────────────────────────────────────────────────────────────
@@ -222,7 +224,7 @@ function SectionHead({ s }: { s: Pick<Section, "label" | "meta"> }) {
 // ── List ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export const LIST_HEAD = ["", "Run", "Character", "Result", "Spent", "Started", "", ""] as const;
 
-function ListRow({ r, a }: { r: HistRun; a: ViewActions }) {
+const ListRow = memo(function ListRow({ r, a }: { r: HistRun; a: ViewActions }) {
   const c = rowCells(r);
   const open = c.multi && a.expanded.has(r.id);
   // a one-output run has nothing to expand: its row opens the output in the lightbox
@@ -276,7 +278,7 @@ function ListRow({ r, a }: { r: HistRun; a: ViewActions }) {
       )}
     </div>
   );
-}
+}, sameRow);
 
 export function HistoryList({ sections, a, foot }: { sections: Section[]; a: ViewActions; foot?: ReactNode }) {
   return (
@@ -302,7 +304,7 @@ export function HistoryList({ sections, a, foot }: { sections: Section[]; a: Vie
 }
 
 // ── Board ──────────────────────────────────────────────────────────────────────────────────────────────────────
-function Card({ r, a }: { r: HistRun; a: ViewActions }) {
+const Card = memo(function Card({ r, a }: { r: HistRun; a: ViewActions }) {
   const c = rowCells(r);
   const { minis, more } = boardMinis(r);
   const open = a.expanded.has(r.id);
@@ -353,7 +355,7 @@ function Card({ r, a }: { r: HistRun; a: ViewActions }) {
       )}
     </div>
   );
-}
+}, sameRow);
 
 export function HistoryBoard({ days, a, foot }: { days: BoardDay[]; a: ViewActions; foot?: ReactNode }) {
   return (
@@ -375,7 +377,7 @@ export function HistoryBoard({ days, a, foot }: { days: BoardDay[]; a: ViewActio
 }
 
 // ── Strips ─────────────────────────────────────────────────────────────────────────────────────────────────────
-function StripRow({ r, a }: { r: HistRun; a: ViewActions }) {
+const StripRow = memo(function StripRow({ r, a }: { r: HistRun; a: ViewActions }) {
   const c = rowCells(r);
   return (
     <div className="hh-srow" data-run={r.short} data-source={r.source}>
@@ -404,7 +406,7 @@ function StripRow({ r, a }: { r: HistRun; a: ViewActions }) {
       </div>
     </div>
   );
-}
+}, sameRow);
 
 export function HistoryStrips({ sections, a, foot }: { sections: Section[]; a: ViewActions; foot?: ReactNode }) {
   return (
@@ -522,7 +524,7 @@ function PhoneStudio({ r }: { r: HistRun }) {
   );
 }
 
-function PhoneRow({ r, a }: { r: HistRun; a: ViewActions }) {
+const PhoneRow = memo(function PhoneRow({ r, a }: { r: HistRun; a: ViewActions }) {
   const href = phoneRowHref(r);
   const open = !href && a.expanded.has(r.id);
   return (
@@ -554,7 +556,7 @@ function PhoneRow({ r, a }: { r: HistRun; a: ViewActions }) {
       )}
     </div>
   );
-}
+}, sameRow);
 
 function PhoneTile({ r, t, a, className, style, pad }: { r: HistRun; t: HistTile; a: ViewActions; className: string; style: React.CSSProperties; pad: string }) {
   const done = t.state === "done" && !!t.url;
@@ -585,7 +587,7 @@ export function PhoneHistoryList({ sections, a, foot }: { sections: Section[]; a
   );
 }
 
-function PhoneCard({ r, a }: { r: HistRun; a: ViewActions }) {
+const PhoneCard = memo(function PhoneCard({ r, a }: { r: HistRun; a: ViewActions }) {
   const c = phoneCells(r);
   const { minis, more } = boardMinis(r);
   const href = phoneRowHref(r);
@@ -629,7 +631,7 @@ function PhoneCard({ r, a }: { r: HistRun; a: ViewActions }) {
       {open && <PhoneStudio r={r} />}
     </div>
   );
-}
+}, sameRow);
 
 export function PhoneHistoryBoard({ days, a, foot }: { days: BoardDay[]; a: ViewActions; foot?: ReactNode }) {
   return (
@@ -652,7 +654,7 @@ export function PhoneHistoryBoard({ days, a, foot }: { days: BoardDay[]; a: View
   );
 }
 
-function PhoneStripRow({ r, a }: { r: HistRun; a: ViewActions }) {
+const PhoneStripRow = memo(function PhoneStripRow({ r, a }: { r: HistRun; a: ViewActions }) {
   const c = phoneCells(r);
   const copied = a.copied === r.short;
   return (
@@ -692,7 +694,7 @@ function PhoneStripRow({ r, a }: { r: HistRun; a: ViewActions }) {
       </div>
     </div>
   );
-}
+}, sameRow);
 
 export function PhoneHistoryStrips({ sections, a, foot }: { sections: Section[]; a: ViewActions; foot?: ReactNode }) {
   return (
@@ -711,4 +713,20 @@ export function PhoneHistoryStrips({ sections, a, foot }: { sections: Section[];
       {foot}
     </div>
   );
+}
+
+/** OP11: the end of a partly drawn History — once it comes within HIST_AHEAD_PX of its scroller (the phone Board's is
+ *  sideways), `onMore` draws more; `n` re-arms it after each step (an end still on screen asks again). Library's DrawMore. */
+export function HistDrawMore({ n, onMore }: { n: number; onMore: () => void }) {
+  const end = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = end.current;
+    if (!el || typeof IntersectionObserver !== "function") return;
+    let root: Element | null = el.parentElement;
+    while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY + getComputedStyle(root).overflowX)) root = root.parentElement;
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && onMore(), { root, rootMargin: `${HIST_AHEAD_PX}px` });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [n, onMore]);
+  return <div ref={end} className="hh-drawmore" aria-hidden="true" data-drawn={n} />;
 }

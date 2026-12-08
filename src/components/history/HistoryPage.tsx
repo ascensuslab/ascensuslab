@@ -31,6 +31,7 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useHistoryRuns } from "@/components/history/useHistoryRuns";
 import {
   ACT_COPY,
+  HistDrawMore,
   HistoryBoard,
   HistoryList,
   HistoryStrips,
@@ -52,6 +53,11 @@ import {
   NO_FILTERS,
   STATUS_OPTIONS,
   boardDaysOf,
+  drawPrefixOf,
+  histDrawKeyOf,
+  histKeptOf,
+  histMoreOf,
+  type HistDrawn,
   filterLabel,
   filterOptions,
   matchesFilters,
@@ -205,6 +211,7 @@ export default function HistoryPage() {
   const qRun = (params.get("run") ?? "").trim().slice(0, 64) || null;
   const qItem = (params.get("item") ?? "").trim().slice(0, 16) || null;
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(qRun ? [qRun] : []));
+  const { loadBatches } = data;
   const onToggle = useCallback(
     (r: HistRun) => {
       setExpanded((s) => {
@@ -213,12 +220,11 @@ export default function HistoryPage() {
         else n.add(r.id);
         return n;
       });
-      if (r.source === "batch" && !r.tilesComplete) data.loadBatches([r.id]);
+      if (r.source === "batch" && !r.tilesComplete) loadBatches([r.id]);
     },
-    [data],
+    [loadBatches],
   );
   // Strips shows every output: read the shown batches' own
-  const { loadBatches } = data;
   const stripBatches = layout === "strips" ? shown.filter((r) => r.source === "batch" && !r.tilesComplete).map((r) => r.id).join(",") : "";
   useEffect(() => {
     if (stripBatches) loadBatches(stripBatches.split(","));
@@ -280,8 +286,32 @@ export default function HistoryPage() {
   const lbItems = useMemo(() => (lbRun ? lbItemsOf(lbRun, lbBy) : []), [lbRun, lbBy]);
   const onOpenTile = useCallback((r: HistRun, t: HistTile) => setLb({ run: r.id, id: t.key }), []);
 
-  const a: ViewActions = { expanded, copied, onToggle, onCopy, onDownload: (r) => void onDownload(r), onOpenTile };
-  const foot = data.more ? (
+  // one object while nothing in it changes: the memoised rows (HistoryViews sameRow) compare its callbacks
+  const onDownloadRun = useCallback((r: HistRun) => void onDownload(r), [onDownload]);
+  const a: ViewActions = useMemo(() => ({ expanded, copied, onToggle, onCopy, onDownload: onDownloadRun, onOpenTile }), [expanded, copied, onToggle, onCopy, onDownloadRun, onOpenTile]);
+
+  // ── OP11: draw only the rows near the screen (historyModel histKeptOf) — the run the Lightbox shows and the ?run= row
+  // always drawn; the groups' heads, the filters, the Lightbox and expand on the whole list ──
+  const groups: readonly { runs: HistRun[] }[] = layout === "board" ? days : sections;
+  const order = useMemo(() => groups.flatMap((g) => g.runs), [groups]);
+  const drawKey = histDrawKeyOf(layout, filters);
+  const [drawnKept, setDrawnKept] = useState<HistDrawn | null>(null);
+  const must = [lb ? order.findIndex((r) => r.id === lb.run) : -1, qRun ? order.findIndex((r) => r.id === qRun) : -1];
+  const drawnNow = histKeptOf(drawnKept, drawKey, must);
+  if (drawnNow !== drawnKept) setDrawnKept(drawnNow);
+  const drawn = Math.min(order.length, drawnNow.n);
+  const allDrawn = drawn >= order.length;
+  const drawnSections = useMemo(() => drawPrefixOf(sections, drawn), [sections, drawn]);
+  const drawnDays = useMemo(() => drawPrefixOf(days, drawn), [days, drawn]);
+  const orderLen = useRef(0);
+  useEffect(() => {
+    orderLen.current = order.length;
+  });
+  const drawMore = useCallback(() => setDrawnKept((k) => (k ? histMoreOf(orderLen.current, k) : k)), [setDrawnKept]);
+
+  const foot = !allDrawn ? (
+    <HistDrawMore n={drawn} onMore={drawMore} />
+  ) : data.more ? (
     <div className="hh-more">
       <button type="button" className="hh-fbtn" disabled={data.loadingOlder} onClick={data.showOlder}>
         {data.loadingOlder ? ACT_COPY.loadingOlder : ACT_COPY.showOlder}
@@ -354,11 +384,11 @@ export default function HistoryPage() {
           {empty}
           {shown.length > 0 &&
             (layout === "list" ? (
-              <PhoneHistoryList sections={sections} a={a} foot={foot} />
+              <PhoneHistoryList sections={drawnSections} a={a} foot={foot} />
             ) : layout === "board" ? (
-              <PhoneHistoryBoard days={days} a={a} foot={foot} />
+              <PhoneHistoryBoard days={drawnDays} a={a} foot={foot} />
             ) : (
-              <PhoneHistoryStrips sections={sections} a={a} foot={foot} />
+              <PhoneHistoryStrips sections={drawnSections} a={a} foot={foot} />
             ))}
         </div>
         {sheet && (
@@ -413,11 +443,11 @@ export default function HistoryPage() {
       {empty}
       {shown.length > 0 &&
         (layout === "list" ? (
-          <HistoryList sections={sections} a={a} foot={foot} />
+          <HistoryList sections={drawnSections} a={a} foot={foot} />
         ) : layout === "board" ? (
-          <HistoryBoard days={days} a={a} foot={foot} />
+          <HistoryBoard days={drawnDays} a={a} foot={foot} />
         ) : (
-          <HistoryStrips sections={sections} a={a} foot={foot} />
+          <HistoryStrips sections={drawnSections} a={a} foot={foot} />
         ))}
       {lightbox}
     </div>
