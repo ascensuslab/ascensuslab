@@ -167,6 +167,14 @@
 img.lb-disp{opacity:0}
 img.lb-disp.on{opacity:1;transition:opacity .15s ease-out}
 img.lb-ph.off{opacity:0;transition:opacity .15s ease-out}
+/* OP12: the light picture (the tile's preview) first, the original over it once decoded; the light one goes only after the
+   fade, so nothing flashes (a cut-out's transparent original must not show it through) */
+img.lb-orig{opacity:0}
+img.lb-orig.on{opacity:1;transition:opacity .12s ease-out}
+img.lb-light.off{opacity:0;transition:opacity 0s linear .12s}
+/* a picture already loaded: the original at once and transparent until it has drawn, the preview under it gone on load */
+img.lb-seen{background:transparent}
+img.lb-light.gone{visibility:hidden}
 .lb-media>img.lb-ph{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;filter:blur(12px);transform:scale(1.08)}
 .lb-tag{position:absolute;left:10px;top:10px;max-width:calc(100% - 20px);height:22px;box-sizing:border-box;padding:0 8px;border-radius:4px;
   background:rgba(0,0,0,.5);color:#fff;font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap;
@@ -290,6 +298,9 @@ img.lb-ph.off{opacity:0;transition:opacity .15s ease-out}
 .plb-segrow .lb-seg button{position:relative;height:32px;padding:0 12px;font-size:13.5px}
 .plb-segrow .lb-seg button::before{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}
 .plb-media.ref{container-type:size}
+/* OP12: the phone's light picture and its original stacked in the media's room (each contained, as .plb-img alone) */
+.plb-lit{position:relative;width:100%;height:100%}
+.plb-lit>.plb-img{position:absolute;inset:0}
 .plb-box{position:relative;flex:none;width:100%;max-height:100%;width:min(100cqw,calc(100cqh * var(--ar)));aspect-ratio:var(--ar);border-radius:6px;overflow:hidden;
   background:#000}
 .plb-box .plb-img{position:absolute;inset:0}
