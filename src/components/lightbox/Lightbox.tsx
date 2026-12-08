@@ -34,6 +34,8 @@ import ComparePair, { Still } from "@/components/lightbox/ComparePair";
 import RefSwitch from "@/components/lightbox/RefSwitch";
 import CompareGrid from "@/components/lightbox/CompareGrid";
 import OpenCarousel from "@/components/lightbox/OpenCarousel";
+import StagePicture from "@/components/lightbox/StagePicture";
+import { aheadActionOf, aheadInFlight, cancelAhead, isOriginalLoaded, nextOriginalOf, preloadRequestOf, releaseAhead, startAhead, useOriginalLoaded } from "@/components/lightbox/loadedOriginals";
 import ZoomBox from "@/components/lightbox/ZoomBox";
 import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
 import { posterUrlOf } from "@/lib/poster";
@@ -67,7 +69,6 @@ import {
   mediaHeightOf,
   refStageOf,
   stagePictureOf,
-  stageRequestOf,
   stripWindowOf,
   tabWrapOf,
   withLutKey,
@@ -490,7 +491,8 @@ export default function Lightbox({
     ? [1, -1]
         .map((d) => {
           const adj = items[index + d];
-          return (adj && stageRequestOf(adj, { feed: feedLb, raw: rawWanted, original: origWanted })) || "";
+          // OP12: a neighbour whose original this page already loaded is held by its original (no download), else stageRequestOf
+          return (adj && preloadRequestOf(stagePictureOf(adj, { feed: feedLb, raw: rawWanted, original: origWanted }), isOriginalLoaded)) || "";
         })
         .filter(Boolean)
         .join("\n")
@@ -508,6 +510,31 @@ export default function Lightbox({
       });
     };
   }, [ahead]);
+
+  // OP12: ONE original loaded ahead — once the original on show has loaded, the next item's in the direction of the last
+  // step (forward at first), so a rested step is sharp at once; fast stepping asks for nothing extra (the one on show
+  // never loads). A step TO it keeps it (the stage takes it over); a step elsewhere or a close cancels it; not when the
+  // browser saves data; written to loadedOriginals on load (aheadActionOf is the rule).
+  // the last step's direction (React's "information from the previous render": a state set while rendering)
+  const [walk, setWalk] = useState<{ index: number; dir: 1 | -1 }>({ index, dir: 1 });
+  if (index !== walk.index) setWalk({ index, dir: index >= 0 && walk.index >= 0 && index < walk.index ? -1 : 1 });
+  const stageOpts = { feed: feedLb, raw: rawWanted, original: origWanted };
+  const shownPic = item ? stagePictureOf(item, stageOpts) : null;
+  const shownLoaded = useOriginalLoaded(shownPic?.light ? shownPic.url : null);
+  const nextOriginal = item && shownLoaded ? nextOriginalOf(index, walk.dir, items.length, (i) => stagePictureOf(items[i], stageOpts), isOriginalLoaded) : null;
+  const aheadShown = shownPic?.light ? shownPic.url : null;
+  useEffect(() => {
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return cancelAhead();
+    const a = aheadActionOf({ shown: aheadShown, shownLoaded, next: nextOriginal, inflight: aheadInFlight() });
+    if (a.cancel) cancelAhead();
+    if (a.start) startAhead(a.start);
+  }, [aheadShown, shownLoaded, nextOriginal]);
+  // the close (or the page leaving): nothing loads ahead for a Lightbox nobody looks at
+  const open = !!item;
+  useEffect(() => {
+    if (!open) return;
+    return () => releaseAhead();
+  }, [open]);
 
   if (!item) return null;
   const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
@@ -715,6 +742,9 @@ export default function Lightbox({
                 <ZoomBox key={item.key}>
                   {pic.display ? (
                     <Still url={pic.url} display={pic.display} className="lb-img" />
+                  ) : pic.light ? (
+                    // OP12: the tile's own preview at once, the original over it once the step rests and it is decoded
+                    <StagePicture url={pic.url} light={pic.light} className="lb-img" />
                   ) : (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={pic.url} alt="" className="lb-img" draggable={false} />

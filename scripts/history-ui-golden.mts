@@ -257,6 +257,10 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     /return aggsFor\(ids, aggregateGens\(gens\)\);/.test((await import("node:fs")).readFileSync("src/components/history/batchAggs.ts", "utf8")),
     /\}, \[wantKey, aggTry\]\);/.test(hookSrc),
   ], [true, true, true, true, true]);
+  check("B18 OP11 the retry's two flags: a failed aggregates read marks it, the next good History read clears the mark and asks again", [
+    /\.catch\(\(e: unknown\) => \{\s*for \(const id of want\) askedAggs\.current\.delete\(id\);\s*aggFailed\.current = true;/.test(hookSrc),
+    /setError\(null\);\s*if \(aggFailed\.current\) \{\s*aggFailed\.current = false;\s*setAggTry\(\(n\) => n \+ 1\);/.test(hookSrc),
+  ], [true, true]);
 }
 
 // ── C · the three layouts, rendered ────────────────────────────────────────────────────────────────────────────

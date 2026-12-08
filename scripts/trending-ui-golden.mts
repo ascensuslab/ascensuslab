@@ -1593,5 +1593,20 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   ], [true, true]);
 }
 
+
+// ── OP11 (2026-12-08): the Trending tile's open mark and keyboard ring sit ABOVE the picture and its shade (::after, z 2)
+// and UNDER the tile's controls (z 3: the check box, the mark, the bookmark, the tags) and the Select ring (z 4). An
+// outline with a negative offset was painted under the absolutely placed picture: neither showed. ──
+{
+  const css = readFileSync("src/components/trending/trending.css", "utf8");
+  const zOf = (sel: RegExp) => Number(/z-index:(\d+)/.exec(sel.exec(css)?.[0] ?? "")?.[1] ?? NaN);
+  check("OP11 Trending tile ring: ::after above the picture and shade, under the controls; no outline left on the tile", [
+    css.includes('.tr-tile.open::after,.tr-tile:focus-visible::after{content:"";position:absolute;inset:0;z-index:2;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none}'),
+    css.includes(".tr-tile:focus-visible{outline:none}"),
+    /\.tr-tile(\.open|:focus-visible)[^{]*\{[^}]*outline:2px/.test(css),
+    (css.match(/\.tr-tile[^{,]*::(after|before)/g) ?? []).length,
+    zOf(/\.tr-shade\{[^}]*\}/) <= 2, zOf(/\.tr-rg,\.tr-dur,\.tr-ch,\.tr-pf,\.tr-mark,\.tr-prog\{[^}]*\}/), zOf(/\.tr-chk\{[^}]*\}/), zOf(/\.tr-bm\{[^}]*\}/), zOf(/\.tr-sv\{[^}]*\}/), zOf(/\.tr-ring\{[^}]*\}/),
+  ], [true, true, false, 2, true, 3, 3, 3, 3, 4]);
+}
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

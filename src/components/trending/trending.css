@@ -91,7 +91,10 @@
    exact. On the cell an unseen row falls back to a guessed height (measured 2026-12-07, 1 000 tiles: the page 24 000 px
    short and the way back from a library 31 rows off). */
 .tr-cell .tr-tile{content-visibility:auto}
-.tr-tile.open,.tr-tile:focus-visible{outline:2px solid var(--m-ink);outline-offset:-2px}
+/* OP11 (2026-12-08): the open mark and the keyboard ring on ::after, z 2: above the picture (an outline with a negative
+   offset was painted under it), above the shade, under the tile's controls (z 3) and the Select ring (.tr-ring, z 4). */
+.tr-tile:focus-visible{outline:none}
+.tr-tile.open::after,.tr-tile:focus-visible::after{content:"";position:absolute;inset:0;z-index:2;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none}
 .tr-tile .tr-media,.tr-tile .tr-media img,.tr-tile .tr-media video,.tr-tile>img,.tr-tile .rs-vstill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tr-tile img.tr-media{display:block}
 .tr-grid.square .tr-tile .tr-media,.tr-grid.square .tr-tile .tr-media img,.tr-grid.square .tr-tile .tr-media video{object-position:50% 22%}
