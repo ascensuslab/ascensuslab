@@ -44,6 +44,7 @@ import { uploadFile } from "@/lib/uploadClient";
 import { HOLD_MS, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { CleanBadge } from "./cleanBatch";
 import type { CleanItem } from "./cleanBatchModel";
+import { patchItemsOf } from "./libraryPatchModel";
 import { GRID_AHEAD_PX, gridDrawnOf, gridKeptOf, gridKeyOf, gridMoreOf, type GridDrawn } from "./libraryGridModel";
 import {
   LIBRARY_KEY,
@@ -345,11 +346,22 @@ export function useLibraryData(preload?: LibraryPreload) {
       void refresh(true);
     }, TRAILING_READ_MS);
   }, [refresh]);
+  /** OP10 (LIB-10): Rename / Move to / Tag as answered the updated rows → patched in place, no read of the whole Library
+   *  (libraryPatchModel.ts). A read in flight started before the write: its answer is dropped (seq), as patchLinks does. */
+  const patchItems = useCallback((rows: readonly WardrobeItem[]) => {
+    if (!rows.length) return;
+    seq.current++;
+    setData((d) => {
+      if (!d) return d;
+      const items = patchItemsOf(d.items, rows);
+      return items === d.items ? d : { ...d, items };
+    });
+  }, []);
   useEffect(() => {
     queueMicrotask(() => void refresh());
     readRoster();
   }, [refresh, readRoster]);
-  return { data, chars, roster, setRoster, rosterReady, refresh, readRoster, patchLinks };
+  return { data, chars, roster, setRoster, rosterReady, refresh, readRoster, patchLinks, patchItems };
 }
 
 type Up = { total: number; done: number; previews: { uid: number; url: string }[] };
@@ -771,8 +783,9 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     if (!it || !name || name === librarySlug(it)) return;
     setBusy(true);
     try {
-      await moveWardrobeItem(it.id, { name });
-      await changed();
+      // OP10 (LIB-10): the answered row in place of a read of the whole Library
+      lib.patchItems([await moveWardrobeItem(it.id, { name })]);
+      o.onChange?.();
     } catch (e) {
       toast({ title: `${librarySlug(it)} could not be renamed`, detail: errText(e) });
     } finally {
@@ -797,14 +810,18 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     if (!ids.length) return;
     setBusy(true);
     const failed: string[] = [];
+    const moved: WardrobeItem[] = [];
     await parallel(ids, 3, async (id) => {
       try {
-        await moveWardrobeItem(id, { folder: path }); // ONE folder per picture
+        moved.push(await moveWardrobeItem(id, { folder: path })); // ONE folder per picture
       } catch (e) {
         failed.push(errText(e));
       }
     });
-    await changed();
+    // OP10 (LIB-10): the answered rows in place; a failure (the list may be out of step) still reads the Library again
+    lib.patchItems(moved);
+    if (failed.length) await refresh(true);
+    o.onChange?.();
     setBusy(false);
     if (failed.length) toast({ title: LIB_COPY.tagFailed, detail: failed[0] });
   }
