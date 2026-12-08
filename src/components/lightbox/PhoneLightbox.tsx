@@ -462,7 +462,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           {fsave && fsaved?.inOf && <SavedInRows key={`soin:${fsave}`} phone itemId={fsave} ctx={fsaved} />}
           {/* Open in the Studio (the 48 px outline row) — exactly as sent; nothing spent */}
           {item.studio && (
-            <Link href={item.studio.href} className="ol big mk-man" title={item.studio.hint} data-open-studio>
+            <Link href={item.studio.href} className="ol big mk-man" title={item.studio.hint} prefetch={false} data-open-studio>
               <SlidersGlyph size={16} />
               {item.studio.label ?? OPEN_COPY.row}
             </Link>
@@ -479,7 +479,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
                   {LB_COPY.openOriginal}
                 </a>
               ) : (
-                <Link className="ol" href={item.link.href}>
+                <Link className="ol" href={item.link.href} prefetch={false}>
                   {LB_COPY.openWorkflow}
                 </Link>
               ))}

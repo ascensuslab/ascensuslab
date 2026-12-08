@@ -487,12 +487,18 @@ export default function Lightbox({
   // (stageRequestOf — the screen-sized variant when an item carries one, never its original as well). Keyed by the URLs,
   // not by `items`: a page that rebuilds its list does not cancel and restart them. Not when the browser saves data.
   const feedLb = variant === "feed";
+  // the last step's direction (React's "information from the previous render": a state set while rendering)
+  const [walk, setWalk] = useState<{ index: number; dir: 1 | -1 }>({ index, dir: 1 });
+  if (index !== walk.index) setWalk({ index, dir: index >= 0 && walk.index >= 0 && index < walk.index ? -1 : 1 });
   const ahead = item
     ? [1, -1]
         .map((d) => {
           const adj = items[index + d];
+          if (!adj) return "";
+          // a video neighbour: the still its stage shows first (no blank stage before its first frame)
+          if (adj.video) return adj.poster ?? posterUrlOf(adj.url) ?? "";
           // OP12: a neighbour whose original this page already loaded is held by its original (no download), else stageRequestOf
-          return (adj && preloadRequestOf(stagePictureOf(adj, { feed: feedLb, raw: rawWanted, original: origWanted }), isOriginalLoaded)) || "";
+          return preloadRequestOf(stagePictureOf(adj, { feed: feedLb, raw: rawWanted, original: origWanted }), isOriginalLoaded) || "";
         })
         .filter(Boolean)
         .join("\n")
@@ -515,9 +521,6 @@ export default function Lightbox({
   // step (forward at first), so a rested step is sharp at once; fast stepping asks for nothing extra (the one on show
   // never loads). A step TO it keeps it (the stage takes it over); a step elsewhere or a close cancels it; not when the
   // browser saves data; written to loadedOriginals on load (aheadActionOf is the rule).
-  // the last step's direction (React's "information from the previous render": a state set while rendering)
-  const [walk, setWalk] = useState<{ index: number; dir: 1 | -1 }>({ index, dir: 1 });
-  if (index !== walk.index) setWalk({ index, dir: index >= 0 && walk.index >= 0 && index < walk.index ? -1 : 1 });
   const stageOpts = { feed: feedLb, raw: rawWanted, original: origWanted };
   const shownPic = item ? stagePictureOf(item, stageOpts) : null;
   const shownLoaded = useOriginalLoaded(shownPic?.light ? shownPic.url : null);
@@ -862,7 +865,7 @@ export default function Lightbox({
                 {LB_COPY.openOriginal}
               </a>
             ) : (
-              <Link className="row" href={item.link.href} title={item.name}>
+              <Link className="row" href={item.link.href} title={item.name} prefetch={false}>
                 <Svg size={14} d={I_WF} />
                 {LB_COPY.openWorkflow}
               </Link>
@@ -870,7 +873,7 @@ export default function Lightbox({
           {/* Open in the Studio — the references, the settings and the prompt exactly as sent; nothing spent */}
           {!trend && item.studio && (
             <>
-              <Link href={item.studio.href} className="dl ol mk-man" title={item.studio.hint} data-open-studio>
+              <Link href={item.studio.href} className="dl ol mk-man" title={item.studio.hint} prefetch={false} data-open-studio>
                 <SlidersGlyph size={13} />
                 {item.studio.label ?? OPEN_COPY.row}
               </Link>
