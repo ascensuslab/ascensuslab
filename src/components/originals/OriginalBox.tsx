@@ -53,7 +53,7 @@ export async function outputsOfRuns(runIds: readonly string[], from: ItemFrom | 
     const part = ids.slice(i, i + CHUNK);
     const res = await feedRead((trash) =>
       feedFilter(sb.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash)
-        .in("params->workflow->>runId", part)
+        .in("run_id", part)
         .order("created_at", { ascending: false })
         .limit(MAX_OUTPUTS),
     );
