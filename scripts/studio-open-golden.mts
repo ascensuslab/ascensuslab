@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { readStudioOpen, serverTimingOf, type OpenTimings } from "../src/lib/studio/openRead";
 import { readTryViews } from "../src/components/blueprints/triesView";
-import { plainTryIds, stripKeyOf, triesOfRows } from "../src/lib/studio/stripRead";
+import { plainTryIds, stripKeyOf, triesOfRows, usedViewOf } from "../src/lib/studio/stripRead";
 import { filterOfSession, openOf, type StudioSession } from "../src/lib/studio/session";
 import { primeOpen, resetPrimed, takeStrip, takeViews } from "../src/components/studio/play/openPrimed";
 import { firstRead } from "../src/components/studio/play/firstRead";
@@ -159,6 +159,35 @@ check("plainTryIds", plainTryIds(triesOfRows([
   await readStudioOpen(fake(), ME, "all", null, t, () => (clock += 5));
   check("timings: sessions, strip, states each lapped", t, { gate: 12.34, sessions: 5, strip: 5, states: 5 });
   check("serverTimingOf", [serverTimingOf(t), serverTimingOf({}), serverTimingOf({ strip: 3, gate: Number.NaN })], ["gate;dur=12.3, sessions;dur=5, strip;dur=5, states;dur=5", "", "strip;dur=3"]);
+}
+
+// the "Used" read from the strip row = the run view's { studio, inputs } exactly (no run-view request)
+{
+  const st = (more: Record<string, unknown>) => ({ model: "openai/gpt-image-2.6", session: S1, pictures: [{ url: "https://storage.ascensuslab.com/u/p.png", kind: "image" }], settings: { size: "2K" }, ...more });
+  const cases: [string, Record<string, unknown> | null, unknown][] = [
+    ["a prompt", st({ prompt: "her on a balcony" }), { seed: 3 }],
+    ["an empty prompt", st({ prompt: "" }), null],
+    ["no prompt", st({}), { a: 1 }],
+    ["a prompt that is not a string", st({ prompt: 42 }), null],
+  ];
+  for (const [name, studio, inputs] of cases) {
+    const [t] = triesOfRows([{ id: "r", created_at: "2026-12-08T00:00:00Z", params: { studio } as never, inputs }]);
+    check(`used = run view (${name})`, usedViewOf(t), { studio, inputs });
+  }
+  const [lean] = triesOfRows([{ id: "r", created_at: "2026-12-08T00:00:00Z", params: { studio: st({ prompt: "x".repeat(500) }) } as never, inputs: null }]);
+  check("the stamp is kept without its prompt when the try holds it (no double bytes)", [lean.used?.prompt, "prompt" in (lean.used?.studio ?? {})], [true, false]);
+  const [older] = triesOfRows([{ id: "r", created_at: "2026-12-08T00:00:00Z", params: { studio: st({}) } as never }]);
+  check("a row read without inputs (older read): no used → read as before", [older.used, usedViewOf(older)], [undefined, null]);
+  check("no stamp object: no used", triesOfRows([{ id: "r", created_at: "2026-12-08T00:00:00Z", params: { model: "x" } as never, inputs: null }])[0].used, undefined);
+  const strip = readFileSync("src/lib/studio/stripRead.ts", "utf8");
+  check("the strip selects inputs", strip.includes('"id, created_at, params, inputs, started_by"') && strip.includes('"id, created_at, params, inputs"'), true);
+  const play = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  check("the try on show: the strip's read when ended, else getRun (a try the strip did not read)", [
+    play.includes("const shownRead = shownId ? (usedBy[shownId] ?? (shownEnded ? stripUsed[shownId] : undefined)) : undefined;"),
+    play.includes("if (!shownId || !shownEnded || shownRead) return;"),
+    play.includes("const lbTryId = lbTry && !readOf(lbTry.id) ? lbTry.id : null;"),
+    (play.match(/getRun\((shownId|lbTryId)\)/g) ?? []).length,
+  ], [true, true, true, 2]);
 }
 
 // wiring
