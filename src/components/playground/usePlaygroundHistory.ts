@@ -60,6 +60,10 @@ async function readPage(before: string | null): Promise<{ runs: PlaygroundRun[];
     .from("workflow_runs")
     .select("id, status, created_at, finished_at, error, inputs, params")
     .eq("params->>source", "playground")
+    // only runs this page can draw (playgroundRunOf): a model named, not an LLM run. A run-definition call with no stamp
+    // is labelled "playground" too (Adam's agent's outfit tests, 12-02..12-07: 232 runs) — a page of those drew nothing
+    .not("params->>model", "is", null)
+    .or("params->>provider.is.null,params->>provider.neq.openrouter")
     .is("parent_run_id", null)
     .order("created_at", { ascending: false })
     .limit(PAGE);
