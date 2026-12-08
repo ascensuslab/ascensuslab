@@ -241,6 +241,22 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     /filter\(\(id\) => id in aggsRef\.current\)/.test(hookSrc),
     hookSrc.includes("fetchBatchAggs"),
   ], [true, true, true, true, false]);
+  const BA = await import("@/components/history/batchAggs");
+  const fig = { done: 3, failed: 1, running: 0, thumbs: ["https://x/1.png"], atlasUsd: 0.5, analysisUsd: 0, images: 0, swapUsd: 0, slides: 0 };
+  const row = { id: "b1", name: "n", total: 4, status: "done", params: null, created_at: "2026-10-01T00:00:00Z" };
+  check("B15 OP11 withAgg: a row with its figures shows them; without, the empty ones (never undefined)", [
+    (({ done, failed, thumbs }) => [done, failed, thumbs])(BA.withAgg(row, fig)),
+    (({ done, failed, running, thumbs }) => [done, failed, running, thumbs])(BA.withAgg(row, undefined)),
+  ], [[3, 1, ["https://x/1.png"]], [0, 0, 0, []]]);
+  const answered = BA.aggsFor(["b1", "b-empty"], new Map([["b1", fig]]));
+  check("B16 OP11 aggsFor: every asked id answered — a batch with no rows gets the empty figures (else History waits at it for good)", [[...answered.keys()], answered.get("b1")?.done, answered.get("b-empty")?.done], [["b1", "b-empty"], 3, 0]);
+  check("B17 OP11 the hook draws each batch WITH its figures, and the read MERGES into the figures it has (replacing would drop asked ones for good)", [
+    hookSrc.includes("runFromBatch(withAgg(b, aggs[b.id]) as unknown as BatchLite"),
+    /void aggsOf\(want\)\s*\.then\(\(got\) => alive\.current && setAggs\(\(prev\) => \(\{ \.\.\.prev, \.\.\.Object\.fromEntries\(got\) \}\)\)\)/.test(hookSrc),
+    /const got = await aggsOf\(shown\);\s*if \(alive\.current\) setAggs\(\(prev\) => \(\{ \.\.\.prev, \.\.\.Object\.fromEntries\(got\) \}\)\);/.test(hookSrc),
+    /return aggsFor\(ids, aggregateGens\(gens\)\);/.test((await import("node:fs")).readFileSync("src/components/history/batchAggs.ts", "utf8")),
+    /\}, \[wantKey, aggTry\]\);/.test(hookSrc),
+  ], [true, true, true, true, true]);
 }
 
 // ── C · the three layouts, rendered ────────────────────────────────────────────────────────────────────────────

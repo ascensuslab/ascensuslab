@@ -254,6 +254,9 @@ export function useHistoryRuns(): HistoryData {
     aggsRef.current = aggs;
   }, [aggs]);
   const askedAggs = useRef<Set<string>>(new Set());
+  /** a failed aggregates read: the next good read asks again (bumps `aggTry`) */
+  const aggFailed = useRef(false);
+  const [aggTry, setAggTry] = useState(0);
   const busy = useRef(false);
   const again = useRef(false);
   const alive = useRef(true);
@@ -302,6 +305,10 @@ export function useHistoryRuns(): HistoryData {
         const batches = list ? { list, more: list.length >= PAGE.batches * k } : prev!.batches;
         keep({ wf, bar, batches, chars, trashed });
         setError(null);
+        if (aggFailed.current) {
+          aggFailed.current = false;
+          setAggTry((n) => n + 1);
+        }
         // the batches already on the list keep their figures fresh (a full read, or one of them runs)
         const shown = list ? list.map((b) => b.id).filter((id) => id in aggsRef.current) : [];
         if (shown.length) {
@@ -397,9 +404,10 @@ export function useHistoryRuns(): HistoryData {
       .then((got) => alive.current && setAggs((prev) => ({ ...prev, ...Object.fromEntries(got) })))
       .catch((e: unknown) => {
         for (const id of want) askedAggs.current.delete(id);
+        aggFailed.current = true;
         if (alive.current) setError(e instanceof Error ? e.message : String(e));
       });
-  }, [wantKey]);
+  }, [wantKey, aggTry]);
   const more = !!raw && (raw.wf.more || raw.bar.more || raw.batches.more);
 
   // a 10 s poll while anything runs (Realtime is the fast path; this is the net)

@@ -165,8 +165,7 @@ export async function fetchBatchList(limit: number, sinceIso?: string): Promise<
 
 /** The aggregates of these batches (an id with no generations gets the empty one). */
 export async function aggsOf(ids: readonly string[]): Promise<Map<string, Agg>> {
-  const out = new Map<string, Agg>();
-  if (!ids.length) return out;
+  if (!ids.length) return new Map();
   const supabase = createClient();
   // paged past the PostgREST 1,000-row clamp — 30 batches can own more (History reads 100); hitting the clamp blanks
   // History's newest rows. Three pages asked at once (live: 2–3 pages, 1.6 s one after the other; History draws
@@ -183,7 +182,13 @@ export async function aggsOf(ids: readonly string[]): Promise<Map<string, Agg>> 
     20,
     3,
   );
-  const agg = aggregateGens(gens);
+  return aggsFor(ids, aggregateGens(gens));
+}
+
+/** every asked id answered: its aggregate, or the empty one when it owns no rows — History waits at a batch until it is
+ *  answered, so an id left out would hold the list there for good (pure; history:ui pins it) */
+export function aggsFor(ids: readonly string[], agg: ReadonlyMap<string, Agg>): Map<string, Agg> {
+  const out = new Map<string, Agg>();
   for (const id of ids) out.set(id, agg.get(id) ?? EMPTY_AGG);
   return out;
 }
