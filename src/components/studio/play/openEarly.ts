@@ -8,10 +8,10 @@
 // uncached as ever; a router prefetch of /studio never starts it. A press that leads nowhere (a new tab, a modified
 // click, already on the Studio) starts nothing. An answer nobody takes costs its bytes only.
 
-import { useEffect } from "react";
+import { pressedPathOf, type PressKeys, type PressLink } from "@/components/shell/warmRule";
 import { isSessionId, type StudioScope } from "@/lib/studio/session";
 import type { StudioOpen } from "@/lib/studio/openRead";
-import { readKept, useKeeper } from "./keep/useKept";
+import { readKept } from "./keep/useKept";
 
 const FRESH_MS = 10_000;
 const STUDIO_PATH = "/studio";
@@ -25,18 +25,10 @@ export function keptSessionOf(studio: StudioScope, who: string): string | null {
 export const openUrlOf = (studio: StudioScope, kept: string | null): string => `/api/studio/open?studio=${studio}${kept ? `&kept=${kept}` : ""}`;
 
 /** whether a press on this link leads to the Studio page in this tab: same origin, the path /studio (not
- *  /studio/templates …), a plain left press (no new tab / window / download), the page not already the Studio. Pure. */
-export function leadsToStudio(a: { href: string; target?: string; download?: boolean }, ev: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }, here: { origin: string; pathname: string }): boolean {
-  if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return false;
-  if ((a.target && a.target !== "_self") || a.download) return false;
-  if (here.pathname === STUDIO_PATH) return false;
-  let u: URL;
-  try {
-    u = new URL(a.href, here.origin);
-  } catch {
-    return false;
-  }
-  return u.origin === here.origin && u.pathname === STUDIO_PATH;
+ *  /studio/templates …), a plain left press (no new tab / window / download), the page not already the Studio. Pure.
+ *  OP10: the shell's one rule (shell/warmRule.ts) for the path /studio. */
+export function leadsToStudio(a: PressLink, ev: PressKeys, here: { origin: string; pathname: string }): boolean {
+  return pressedPathOf(a, ev, here) === STUDIO_PATH;
 }
 
 type Started = { who: string; kept: string | null; at: number; answer: Promise<StudioOpen> };
@@ -67,23 +59,4 @@ export function takeStarted(who: string, kept: string | null, now = Date.now()):
 export function resetStarted(): void {
   started = null;
 }
-
-/** the app shell's listener: a press on a link to the Studio starts its open read */
-export function useStudioEarlyOpen(): void {
-  const who = useKeeper();
-  useEffect(() => {
-    const onPress = (ev: MouseEvent | PointerEvent) => {
-      if (ev.type === "pointerdown" && (ev as PointerEvent).pointerType !== "mouse") return; // touch / pen: a scroll starts here too; their click comes
-      const a = ev.target instanceof Element ? ev.target.closest("a[href]") : null;
-      if (!(a instanceof HTMLAnchorElement)) return;
-      if (!leadsToStudio({ href: a.href, target: a.target, download: a.hasAttribute("download") }, ev, window.location)) return;
-      startOpen(who, keptSessionOf("all", who));
-    };
-    document.addEventListener("pointerdown", onPress, true);
-    document.addEventListener("click", onPress, true);
-    return () => {
-      document.removeEventListener("pointerdown", onPress, true);
-      document.removeEventListener("click", onPress, true);
-    };
-  }, [who]);
-}
+// OP10: the shell's listener is the warmers' table (shell/warmers.ts): its "/studio" row calls startOpen with the kept session.

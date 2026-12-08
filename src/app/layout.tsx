@@ -6,6 +6,7 @@ import "./stone.css";
 import "./hairline.css";
 import { ConfirmHost } from "@/components/ui/Dialog";
 import { BRAND } from "@/lib/brand";
+import { LIBRARY_EARLY_BOOT } from "@/lib/early/libraryEarly";
 
 // Type: the system stack, no web fonts — hairline.css sets --font-ui / --font-num to the system UI and mono stacks.
 
@@ -44,6 +45,8 @@ export default function RootLayout({
         <link rel="preconnect" href={BRAND.storageUrl} />
         <link rel="preconnect" href="https://ascensus-storage.adam-mgmt-pro.workers.dev" />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+        {/* OP10: a document load of /library starts its list read now, not after the page's code (src/lib/early/libraryEarly.ts) */}
+        <script dangerouslySetInnerHTML={{ __html: LIBRARY_EARLY_BOOT }} />
         {/* the (app) layout's strip + panel own all chrome */}
         {children}
         {/* drop 12: the one confirm surface the promise service renders into */}

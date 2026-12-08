@@ -242,11 +242,13 @@ check("plainTryIds", plainTryIds(triesOfRows([
   check("a failed early read, never taken: no unhandled rejection", unhandled, 0);
   globalThis.fetch = was;
   resetStarted();
-  const early = readFileSync("src/components/studio/play/openEarly.ts", "utf8");
+  // OP10 repin: the listener is the shell's warmers table (shell/warmers.ts, one listener for every page); its "/studio"
+  // row is this read
+  const early = readFileSync("src/components/shell/warmers.ts", "utf8");
   check("the listener: both events in capture, the Studio's own scope, the mouse alone on pointerdown", [
     early.includes('document.addEventListener("pointerdown", onPress, true);'),
     early.includes('document.addEventListener("click", onPress, true);'),
-    /^\s*startOpen\(who, keptSessionOf\("all", who\)\);/m.test(early),
+    /^\s*"\/studio": \(_url, who\) => startOpen\(who, keptSessionOf\("all", who\)\),/m.test(early),
   ], [true, true, true]);
   const sessSrc = readFileSync("src/components/studio/play/session/useSessions.ts", "utf8");
   const shell = readFileSync("src/components/shell/AppShell.tsx", "utf8");
@@ -254,8 +256,8 @@ check("plainTryIds", plainTryIds(triesOfRows([
     sessSrc.includes('const early = studio === "all" ? takeStarted(who, kept) : null;'),
     sessSrc.includes("(early ? early.catch(() => call<StudioOpen>(url)) : call<StudioOpen>(url))"),
     sessSrc.includes("const kept = keptSessionOf(studio, who);"),
-    /^\s*useStudioEarlyOpen\(\);/m.test(shell),
-    readFileSync("src/components/studio/play/openEarly.ts", "utf8").includes('if (ev.type === "pointerdown" && (ev as PointerEvent).pointerType !== "mouse") return;'),
+    /^\s*useWarmers\(\);/m.test(shell),
+    early.includes('if (ev.type === "pointerdown" && ev.pointerType !== "mouse") return null;'),
   ], [true, true, true, true, true]);
 }
 
