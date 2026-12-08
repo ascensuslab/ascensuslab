@@ -40,3 +40,39 @@ export function nextOriginalOf(index: number, dir: 1 | -1, count: number, pictur
   if (!p || !p.light || isLoaded(p.url)) return null;
   return p.url;
 }
+
+/** What the ONE load ahead does on a change of the stage (pure): `cancel` the request in flight, `start` a new one.
+ *  - a step TO the picture in flight keeps its request (the stage takes it over: StagePicture shows it once loaded);
+ *  - once the one on show has loaded, the next original starts (unless it is the one already in flight);
+ *  - a request in flight for a picture neither on show nor next (a step elsewhere) is cancelled.
+ *  Close and saveData cancel outside this rule (the Lightbox's effects). */
+export function aheadActionOf(o: { shown: string | null; shownLoaded: boolean; next: string | null; inflight: string | null }): { cancel: boolean; start: string | null } {
+  const { shown, shownLoaded, next, inflight } = o;
+  if (inflight && inflight === shown) return { cancel: false, start: null };
+  const want = shownLoaded ? next : null;
+  if (want && want === inflight) return { cancel: false, start: null };
+  return { cancel: !!inflight, start: want };
+}
+
+/** the request in flight (one at most) */
+let inflight: { url: string; im: HTMLImageElement } | null = null;
+export const aheadInFlight = (): string | null => inflight?.url ?? null;
+export function cancelAhead(): void {
+  if (inflight && !inflight.im.complete) inflight.im.src = "";
+  inflight = null;
+}
+export function startAhead(url: string): void {
+  cancelAhead();
+  const im = new window.Image();
+  im.decoding = "async";
+  const mine = { url, im };
+  im.onload = () => {
+    markOriginalLoaded(url);
+    if (inflight === mine) inflight = null;
+  };
+  im.onerror = () => {
+    if (inflight === mine) inflight = null;
+  };
+  im.src = url;
+  inflight = mine;
+}

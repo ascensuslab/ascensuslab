@@ -7,10 +7,11 @@
 // a zoom or pan already made stays. A step away before the rest asks for nothing; a step away while the original loads
 // cancels its download (the src is taken away, as VideoStill does for a video). An original that already loaded on this
 // page (loadedOriginals: a step back, the Raw toggle, the one loaded ahead) is drawn alone from the first frame — no
-// preview, no fade, no wait: the browser has it.
+// preview, no fade, no wait: the browser has it. One that finishes loading ahead while the preview shows is asked for at
+// once (no rest); if the rest ends first, the stage asks for the same url while that request runs.
 import { useEffect, useRef, useState } from "react";
 import { ORIGINAL_REST_MS } from "@/components/lightbox/lightboxModel";
-import { isOriginalLoaded, markOriginalLoaded } from "@/components/lightbox/loadedOriginals";
+import { isOriginalLoaded, markOriginalLoaded, useOriginalLoaded } from "@/components/lightbox/loadedOriginals";
 import { thumbFallback } from "@/lib/thumb";
 
 export default function StagePicture({ url, light, className, alt = "" }: { url: string; light: string; className: string; alt?: string }) {
@@ -18,6 +19,9 @@ export default function StagePicture({ url, light, className, alt = "" }: { url:
   const [seen] = useState(() => isOriginalLoaded(url));
   // the original is asked for only after the rest; `on` once it is decoded
   const [want, setWant] = useState(seen);
+  // the Lightbox's load ahead of this very picture finished while the preview shows: take it over at once (no rest)
+  const ahead = useOriginalLoaded(url);
+  const ask = want || ahead;
   const [on, setOn] = useState(false);
   const orig = useRef<HTMLImageElement | null>(null);
 
@@ -34,7 +38,7 @@ export default function StagePicture({ url, light, className, alt = "" }: { url:
     return () => {
       if (im && !im.complete) im.removeAttribute("src");
     };
-  }, [want]);
+  }, [ask]);
 
   if (seen) {
     // eslint-disable-next-line @next/next/no-img-element
@@ -44,7 +48,7 @@ export default function StagePicture({ url, light, className, alt = "" }: { url:
     <>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={light} alt={on ? "" : alt} aria-hidden={on ? "true" : undefined} className={`${className} lb-light${on ? " off" : ""}`} draggable={false} onError={thumbFallback} />
-      {want && (
+      {ask && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           ref={orig}

@@ -32,8 +32,11 @@ an option for Bartolic, not built.
 - ONE original ahead (audit: a rested step was soft for 1–2 s on the phone at 20 Mbit/s, sharp at once on production,
   which preloaded both neighbours' originals): once the original on show has loaded, the Lightbox loads the next item's
   original in the direction of the last step (forward at first; `nextOriginalOf`, only an item whose stage would draw a
-  light picture, not one already loaded), cancelled on a step or a close, never when the browser saves data, written to
-  `loadedOriginals` on load so the step to it starts sharp. Fast stepping asks for nothing extra (the one on show never
+  light picture, not one already loaded), written to `loadedOriginals` on load so the step to it starts sharp. A step TO
+  the picture in flight keeps its request and the stage takes it over (`aheadActionOf`: keep / cancel / start; StagePicture
+  asks for its original at once when its url turns loaded, and if its rest ends first it asks for the same url while
+  that request runs); a step elsewhere or a close cancels it; never when the browser saves data. With a video on show
+  nothing loads ahead, so a step from a video to a picture is preview first. Fast stepping asks for nothing extra (the one on show never
   finishes); a rested step is sharp at once at half of main's preload bytes.
 - The phone stage (PhoneLightbox `Stage`) draws the same light-first `StagePicture`, stacked in `.plb-lit` (audit HOLD 1:
   the neighbours ahead now preload previews, so a phone stage still drawing the original would have started each swipe

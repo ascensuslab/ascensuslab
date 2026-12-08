@@ -84,7 +84,7 @@ check("B the stage: display → Still, else light → StagePicture (inside ZoomB
   /stageRequestOf\(adj, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\)/.test(lb),
 ], [true, true, true]);
 check("B StagePicture: the original only after ORIGINAL_REST_MS, shown on load + decode, the light hidden after, the download dropped on leave", [
-  /setTimeout\(\(\) => setWant\(true\), ORIGINAL_REST_MS\)/.test(sp), /clearTimeout/.test(sp), /\{want && \(/.test(sp),
+  /setTimeout\(\(\) => setWant\(true\), ORIGINAL_REST_MS\)/.test(sp), /clearTimeout/.test(sp), /\{ask && \(/.test(sp),
   /im\.decode\(\)[\s\S]{0,80}setOn\(true\)/.test(sp), /removeAttribute\("src"\)/.test(sp), /lb-light\$\{on \? " off" : ""\}/.test(sp), /lb-orig\$\{on \? " on" : ""\}/.test(sp),
 ], [true, true, true, true, true, true, true]);
 const css = css0;
@@ -102,13 +102,16 @@ check("B an original already loaded on this page (a step back, the Raw toggle, t
   /if \(seen\) \{\s*return <img src=\{url\} alt=\{alt\} className=\{className\} draggable=\{false\} data-original \/>;/.test(sp),
   /markOriginalLoaded\(url\);/.test(sp), /<img src=\{light\}[^>]*onError=\{thumbFallback\}/.test(sp), /const loaded = new Set/.test(sp),
 ], [true, true, true, true, false]);
-check("B ONE original ahead: only once the one on show has loaded, the next in the last step's direction, cancelled on a step / close, never when saving data, written to loadedOriginals on load", [
+check("B ONE original ahead: only once the one on show has loaded, the next in the last step's direction, kept on a step to it, cancelled on a step elsewhere / close (aheadActionOf), never when saving data, written to loadedOriginals on load", [
   /const shownLoaded = useOriginalLoaded\(shownPic\?\.light \? shownPic\.url : null\);/.test(lb),
   /const nextOriginal = item && shownLoaded \? nextOriginalOf\(index, walk\.dir, items\.length, \(i\) => stagePictureOf\(items\[i\], stageOpts\), isOriginalLoaded\) : null;/.test(lb),
   /if \(index !== walk\.index\) setWalk\(\{ index, dir: index >= 0 && walk\.index >= 0 && index < walk\.index \? -1 : 1 \}\);/.test(lb),
-  /if \(!nextOriginal \|\| \(navigator[^\n]*saveData\) return;/.test(lb), /im\.onload = \(\) => markOriginalLoaded\(nextOriginal\);/.test(lb), /if \(!im\.complete\) im\.src = "";\s*\};\s*\}, \[nextOriginal\]\);/.test(lb),
+  /if \(\(navigator[^\n]*saveData\) return cancelAhead\(\);/.test(lb),
+  /const a = aheadActionOf\(\{ shown: aheadShown, shownLoaded, next: nextOriginal, inflight: aheadInFlight\(\) \}\);\s*if \(a\.cancel\) cancelAhead\(\);\s*if \(a\.start\) startAhead\(a\.start\);\s*\}, \[aheadShown, shownLoaded, nextOriginal\]\);/.test(lb),
+  /if \(!open\) return;\s*return \(\) => cancelAhead\(\);\s*\}, \[open\]\);/.test(lb),
+  /im\.onload = \(\) => \{\s*markOriginalLoaded\(url\);/.test(lo), /if \(inflight && !inflight\.im\.complete\) inflight\.im\.src = "";/.test(lo),
   /listeners/.test(lo) && /useSyncExternalStore/.test(lo),
-], [true, true, true, true, true, true, true]);
+], [true, true, true, true, true, true, true, true, true]);
 {
   const O = await import("@/components/lightbox/loadedOriginals");
   const at = (m: Record<number, { url: string; light: string | null } | null>) => (i: number) => m[i] ?? null;
@@ -118,6 +121,15 @@ check("B ONE original ahead: only once the one on show has loaded, the next in t
     O.nextOriginalOf(0, 1, 4, at(pics), none), O.nextOriginalOf(1, -1, 4, at(pics), none), O.nextOriginalOf(0, -1, 4, at(pics), none), O.nextOriginalOf(3, 1, 4, at(pics), none),
     O.nextOriginalOf(1, 1, 4, at(pics), none), O.nextOriginalOf(0, 1, 4, at(pics), (u) => u === "o1"), O.nextOriginalOf(2, 1, 4, at({ 3: null }), none),
   ], ["o1", "o0", null, null, null, null, null]);
+  const act = (shown: string | null, shownLoaded: boolean, next: string | null, inflight: string | null) => O.aheadActionOf({ shown, shownLoaded, next, inflight });
+  check("B aheadActionOf: a step TO the picture in flight keeps it (loaded or not); the one on show loaded → start the next; the next already in flight → keep; a step elsewhere → cancel; nothing loaded yet → nothing starts", [
+    act("o1", false, null, "o1"), act("o0", true, "o1", null), act("o0", true, "o1", "o1"), act("o3", false, null, "o1"), act("o3", true, "o4", "o1"), act("o0", false, "o1", null), act(null, false, null, "o1"),
+  ], [
+    { cancel: false, start: null }, { cancel: false, start: "o1" }, { cancel: false, start: null }, { cancel: true, start: null }, { cancel: true, start: "o4" }, { cancel: false, start: null }, { cancel: true, start: null },
+  ]);
+  check("B the stage takes over a load ahead of its own picture: once that url is loaded it asks for the original at once (no rest)", [
+    /const ahead = useOriginalLoaded\(url\);\s*const ask = want \|\| ahead;/.test(sp), /\{ask && \(/.test(sp),
+  ], [true, true]);
   O.markOriginalLoaded("u1");
   check("B markOriginalLoaded / isOriginalLoaded", [O.isOriginalLoaded("u1"), O.isOriginalLoaded("u2")], [true, false]);
 }
