@@ -1,20 +1,13 @@
 // SERVER ONLY — lossless MP4 faststart (moves the moov atom to byte 0 so browsers start playing on the first 64 KB
 // range request instead of seeking to the end of a 7–15 MB file) + fire-and-forget Cloudflare thumb warming on settle.
 
-import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { promises as fs } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import ffmpegPath from "ffmpeg-static";
 import type { ModelKind } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
 import { mirrorFileType, putBytesToR2, streamBodyToR2 } from "@/lib/r2";
 import { thumbUrl } from "@/lib/thumb";
 
 const FASTSTART_MAX_BYTES = 60 * 1024 * 1024;
-const FASTSTART_TIMEOUT_MS = 15_000;
-/** what a put of the remuxed file is left at least, for the remux to be tried (mirrorVideoToR2) */
+/** what a put of the moved file is left at least, for the move to be tried (mirrorVideoToR2) */
 const REMUX_PUT_MARGIN_MS = 5_000;
 const WARM_ACCEPT = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8";
 
@@ -43,55 +36,140 @@ export function hasFaststartMoov(buf: Buffer): boolean {
   return false;
 }
 
-/** Lossless remux (`ffmpeg -c copy -movflags +faststart`) when `moov` sits after `mdat`. Never throws; falls back to
- *  the original buffer on any failure or if already faststart. */
-export async function ensureFaststartBuffer(buf: Buffer): Promise<{ buffer: Buffer; remuxed: boolean }> {
-  if (!ffmpegPath || buf.length < 32 || buf.length > FASTSTART_MAX_BYTES || hasFaststartMoov(buf)) {
-    return { buffer: buf, remuxed: false };
-  }
-  const id = randomUUID();
-  const inPath = join(tmpdir(), `fs-in-${id}.mp4`);
-  const outPath = join(tmpdir(), `fs-out-${id}.mp4`);
-  try {
-    await fs.writeFile(inPath, buf);
-    const ok = await new Promise<boolean>((resolve) => {
-      const p = spawn(
-        ffmpegPath as string,
-        [
-          "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
-          "-protocol_whitelist", "file",
-          "-f", "mov,mp4,m4a,3gp,3g2,mj2",
-          "-i", inPath,
-          "-c", "copy",
-          "-movflags", "+faststart",
-          outPath,
-        ],
-        { stdio: ["ignore", "ignore", "pipe"] },
-      );
-      const timer = setTimeout(() => {
-        p.kill("SIGKILL");
-        resolve(false);
-      }, FASTSTART_TIMEOUT_MS);
-      p.on("error", () => {
-        clearTimeout(timer);
-        resolve(false);
-      });
-      p.on("close", (code) => {
-        clearTimeout(timer);
-        resolve(code === 0);
-      });
-    });
-    if (!ok) return { buffer: buf, remuxed: false };
-    const out = await fs.readFile(outPath);
-    if (out.length > 0 && hasFaststartMoov(out)) {
-      return { buffer: out, remuxed: true };
+/** OP12 D2 (Bartolic, 12-08: the repackaged file IS the stored original — never re-encoded). Fast start WITHOUT a
+ *  remux: the index box (moov) moves to just after `ftyp` and every chunk offset in it (stco / co64) grows by the moov's
+ *  size. Every other box keeps its bytes — ftyp, free, mdat, uuid (XMP, provenance manifests), anything unknown — the
+ *  writer tag, the tags where they were, and the file keeps its length. An ffmpeg remux could not: it drops uuid boxes,
+ *  rewrites ftyp and the writer tag and moves the tags, and `ffmpeg -i` cannot see any of it (audit, 12-08). */
+
+/** a box: its type, where it starts, its whole size and its header's size */
+type Box = { type: string; at: number; size: number; head: number };
+
+/** the boxes from `start` to `end` of `b`; throws when one runs past its parent or bytes are left over */
+function boxesOf(b: Buffer, start: number, end: number): Box[] {
+  const out: Box[] = [];
+  let o = start;
+  while (o + 8 <= end) {
+    let size = b.readUInt32BE(o);
+    const type = b.toString("latin1", o + 4, o + 8);
+    let head = 8;
+    if (size === 1) {
+      if (o + 16 > end) throw new Error("a box runs past its parent");
+      size = Number(b.readBigUInt64BE(o + 8));
+      head = 16;
+    } else if (size === 0) {
+      size = end - o;
     }
-    return { buffer: buf, remuxed: false };
-  } catch {
-    return { buffer: buf, remuxed: false };
-  } finally {
-    await Promise.all([fs.unlink(inPath).catch(() => {}), fs.unlink(outPath).catch(() => {})]);
+    if (size < head || o + size > end) throw new Error("a box runs past its parent");
+    out.push({ type, at: o, size, head });
+    o += size;
   }
+  if (o !== end) throw new Error("bytes left after the last box");
+  return out;
+}
+
+/** the boxes on the way to the chunk offsets (a track's sample table) */
+const MOOV_PATH = new Set(["moov", "trak", "mdia", "minf", "stbl"]);
+/** boxes whose own absolute offsets this move does not rewrite (a compressed index, auxiliary offsets, an item table) */
+const REFUSED = ["cmov", "saio", "iloc"];
+/** the uuid box usertype of a C2PA manifest (d8fec3d6-1b0e-483c-9297-5828877ec481) */
+const C2PA_UUID = Buffer.from("d8fec3d61b0e483c92975828877ec481", "hex");
+
+/** The moov moved first (pure). `{ buffer }` when moved: the same bytes in another order but for the chunk offsets;
+ *  `{ why }` when the provider's bytes must be stored as sent: ftyp not first, not exactly one moov, a fragmented file
+ *  (moof), no mdat, a C2PA manifest,
+ *  a refused box anywhere in the moov or at the top, a chunk offset outside the span that moves, a 32-bit offset that
+ *  would overflow, a box past its parent, no chunk offset found. */
+export function moveMoovFirst(b: Buffer): { buffer: Buffer; why?: undefined } | { buffer?: undefined; why: string } {
+  try {
+    const top = boxesOf(b, 0, b.length);
+    const types = top.map((x) => x.type);
+    if (types.filter((t) => t === "moov").length !== 1) return { why: "not exactly one moov" };
+    if (types.includes("moof")) return { why: "a fragmented file (moof)" };
+    if (!types.includes("mdat")) return { why: "no mdat" };
+    if (types[0] !== "ftyp") return { why: "ftyp is not the first box" };
+    const mi = types.indexOf("moov");
+    if (types.indexOf("mdat") > mi) return { why: "the moov is already first" };
+    // a refused box at the top, or named inside any top-level box but the media (a meta's item table, say), or inside
+    // the moov: refused, never guessed (conservative: its name anywhere in those bytes)
+    const named = (from: number, to: number) => REFUSED.find((r) => {
+      const i = b.indexOf(r, from, "latin1");
+      return i >= 0 && i < to;
+    });
+    for (const x of top) {
+      if (REFUSED.includes(x.type)) return { why: `a ${x.type} box` };
+      // a C2PA provenance manifest signs the file's bytes (and holds an absolute offset): moving the moov would leave a
+      // signature that no longer verifies — kept as sent (other uuid boxes move with the file)
+      if (x.type === "uuid" && x.size >= x.head + 16 && b.subarray(x.at + x.head, x.at + x.head + 16).equals(C2PA_UUID)) return { why: "a C2PA manifest (signed bytes)" };
+      const r = x.type === "mdat" ? undefined : named(x.at + 8, x.at + x.size);
+      if (r) return { why: `a ${r} box in ${x.type}` };
+    }
+    const mv = top[mi];
+    const ins = top[0].at + top[0].size;
+    const moov = Buffer.from(b.subarray(mv.at, mv.at + mv.size));
+    let n = 0;
+    const walk = (start: number, end: number) => {
+      for (const x of boxesOf(moov, start, end)) {
+        if (MOOV_PATH.has(x.type)) walk(x.at + x.head, x.at + x.size);
+        else if (x.type === "stco" || x.type === "co64") {
+          const body = x.at + x.head;
+          const w = x.type === "stco" ? 4 : 8;
+          if (body + 8 > x.at + x.size) throw new Error(`a short ${x.type}`);
+          const count = moov.readUInt32BE(body + 4);
+          if (body + 8 + count * w > x.at + x.size) throw new Error(`a ${x.type} past its box`);
+          for (let k = 0; k < count; k++) {
+            const p = body + 8 + k * w;
+            const v = w === 4 ? moov.readUInt32BE(p) : Number(moov.readBigUInt64BE(p));
+            if (!(v >= ins && v < mv.at)) throw new Error("a chunk outside the span that moves");
+            const nv = v + mv.size;
+            if (w === 4) {
+              if (nv > 0xffffffff) throw new Error("a 32-bit offset would overflow");
+              moov.writeUInt32BE(nv, p);
+            } else moov.writeBigUInt64BE(BigInt(nv), p);
+            n++;
+          }
+        }
+      }
+    };
+    walk(mv.head, mv.size);
+    if (n === 0) return { why: "no chunk offset found" };
+    const out = Buffer.concat([b.subarray(0, ins), moov, b.subarray(ins, mv.at), b.subarray(mv.at + mv.size)]);
+    if (out.length !== b.length) return { why: "the length changed" };
+    return { buffer: out };
+  } catch (e) {
+    return { why: errorWords(e) };
+  }
+}
+
+/** what ensureFaststartBuffer did: `why` says, when the provider's bytes are stored as they are, the reason (for the log) */
+export type Faststart = { buffer: Buffer; remuxed: boolean; why?: string };
+
+/** Fast start for a provider's mp4 whose moov sits after its mdat: moveMoovFirst. Never throws; the original buffer
+ *  (with `why`) when the move refuses; untouched when it is already fast start or too large. Pure and synchronous in
+ *  effect (no process, no temp file); async for its callers. `remuxed` keeps its name: the file was repackaged. */
+export async function ensureFaststartBuffer(buf: Buffer): Promise<Faststart> {
+  if (buf.length < 32 || buf.length > FASTSTART_MAX_BYTES || hasFaststartMoov(buf)) return { buffer: buf, remuxed: false };
+  const moved = moveMoovFirst(buf);
+  return moved.buffer ? { buffer: moved.buffer, remuxed: true } : { buffer: buf, remuxed: false, why: moved.why };
+}
+
+/** A response body read whole, but never past `max` bytes whatever its Content-Length said: past it the read is
+ *  cancelled and this throws (the caller then streams the provider's file instead). */
+export async function readBounded(body: ReadableStream<Uint8Array>, max: number): Promise<Buffer> {
+  const reader = body.getReader();
+  const parts: Uint8Array[] = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > max) {
+      await reader.cancel().catch(() => {});
+      throw new Error(`the body passed ${Math.round(max / 1048576)} MB (its Content-Length said less)`);
+    }
+    parts.push(value);
+  }
+  return Buffer.concat(parts, n);
 }
 
 /** mirrorVideoToR2's clocks. `budgetMs` = the whole call's default when the caller gives none — the smallest a settle
@@ -161,12 +239,17 @@ export async function mirrorVideoToR2(url: string, target: VideoMirrorTarget, op
           return { url: put.url, key, contentType, bytes: put.bytes, via: "streamed" };
         }
         try {
-          const raw = Buffer.from(await res.arrayBuffer());
+          // OP12 D2: never past the buffered limit, whatever the Content-Length said
+          const raw = await readBounded(res.body, videoMirrorLimits.maxBufferedBytes);
           clearTimeout(bufTimer);
-          // the remux has its own limit (FASTSTART_TIMEOUT_MS) outside this clock: it runs only when that limit and a
-          // put still fit in what is left — else the provider's bytes are stored as they are
-          const remux = key.endsWith(".mp4") && endsAt - Date.now() > FASTSTART_TIMEOUT_MS + REMUX_PUT_MARGIN_MS;
-          const { buffer } = remux ? await ensureFaststartBuffer(raw) : { buffer: raw };
+          // OP12 D2: the move is pure and takes milliseconds, so it needs no reserve of its own: it runs whenever a put
+          // still fits in what is left (REMUX_PUT_MARGIN_MS) — else the provider's bytes are stored as sent, said
+          const mp4 = key.endsWith(".mp4");
+          const fits = endsAt - Date.now() > REMUX_PUT_MARGIN_MS;
+          const fast: Faststart = mp4 && fits ? await ensureFaststartBuffer(raw) : { buffer: raw, remuxed: false, ...(mp4 ? { why: "too little time left for the put" } : {}) };
+          // a file kept as the provider sent it, for a reason: said, never silent
+          if (fast.why) console.warn(`video mirror: stored as the provider sent it, no faststart copy (${fast.why}) (${key.split("/").pop()})`);
+          const buffer = fast.buffer;
           if (total.signal.aborted) throw total.signal.reason;
           const put = await putBytesToR2(key, buffer, contentType, total.signal);
           return { url: put.url, key, contentType, bytes: put.bytes, via: "buffered" };
