@@ -7,7 +7,8 @@
 //      the plain run_id column — a trigger keeps it equal to that stamp, indexed (user_id, run_id); OP11);
 //   2. the old bar rows — generations with no batch and no workflow stamp (a carousel's slides fold into one run, the
 //      Studio's groupCarousels rule);
-//   3. the old Bulk batches — history/batchAggs.fetchBatchAggs; a batch's own generations only when it is opened or
+//   3. the old Bulk batches — history/batchAggs.fetchBatchList (their own rows), their aggregates (aggsOf) only once the
+//      merged list reaches them (historyModel.holdUnreadBatches, OP11); a batch's own generations only when it is opened or
 //      shown as a strip (`loadBatch`).
 // Each source reads a page (PAGE.*); "Show older" doubles every page. The full read (all five sources) runs on the mount
 // and on "Show older". Live (audit 12-07 PF-5, historyLive.ts): a generations Realtime row History already holds is laid
@@ -28,13 +29,14 @@ import { missingColumn } from "@/lib/team";
 import { pageAll } from "@/lib/pageAll";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
-import { fetchBatchAggs } from "@/components/history/batchAggs";
+import { aggsOf, fetchBatchList, withAgg, type Agg, type BatchRow } from "@/components/history/batchAggs";
 import { patchRows, settledRunIds, type WfRaw } from "@/components/history/historyLive";
 import { readTrashedIds } from "@/components/saved/useSaved";
 import { groupCarousels } from "@/components/carousel/carouselJobs";
 import { upscaleOf, upscaleUsdOf } from "@/lib/upscaleView";
 import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd } from "@/lib/useSpend";
 import {
+  holdUnreadBatches,
   mergeRuns,
   reelIdOfClip,
   runFromBar,
@@ -221,7 +223,8 @@ async function readCharacters(): Promise<CharacterIndex> {
 type Raw = {
   wf: { runs: WfRunLite[]; kids: KidLite[]; gens: WfGenLite[]; more: boolean };
   bar: { rows: BarGen[]; more: boolean };
-  batches: { list: BatchLite[]; more: boolean };
+  /** the batches' own rows; their aggregates are read once the list reaches them (`aggs`, OP11) */
+  batches: { list: BatchRow[]; more: boolean };
   chars: CharacterIndex;
   /** the owner's rows in Trash */
   trashed: Set<string>;
@@ -244,6 +247,16 @@ export function useHistoryRuns(): HistoryData {
   const [scale, setScale] = useState(1);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [batchGens, setBatchGens] = useState<Record<string, BatchGenLite[]>>({});
+  /** the aggregates read so far, by batch id (OP11: only of the batches the list has reached) */
+  const [aggs, setAggs] = useState<Record<string, Agg>>({});
+  const aggsRef = useRef(aggs);
+  useEffect(() => {
+    aggsRef.current = aggs;
+  }, [aggs]);
+  const askedAggs = useRef<Set<string>>(new Set());
+  /** a failed aggregates read: the next good read asks again (bumps `aggTry`) */
+  const aggFailed = useRef(false);
+  const [aggTry, setAggTry] = useState(0);
   const busy = useRef(false);
   const again = useRef(false);
   const alive = useRef(true);
@@ -281,17 +294,27 @@ export function useHistoryRuns(): HistoryData {
         const keepSettled = !full && !rereadRuns.current;
         wantFull.current = false;
         rereadRuns.current = false;
-        const [wf, bar, aggs, chars, trashed] = await Promise.all([
+        const [wf, bar, list, chars, trashed] = await Promise.all([
           readWorkflowRuns(sb, PAGE.runs * k, keepSettled ? prev.wf : null),
           readBarRows(sb, PAGE.bar * k),
-          full || batchLive.current ? fetchBatchAggs(PAGE.batches * k).then((a) => a as unknown as BatchLite[]) : Promise.resolve(null),
+          full || batchLive.current ? fetchBatchList(PAGE.batches * k) : Promise.resolve(null),
           full ? readCharacters() : Promise.resolve(prev.chars),
           full ? readTrashed() : Promise.resolve(prev.trashed),
         ]);
         if (!alive.current) return;
-        const batches = aggs ? { list: aggs, more: aggs.length >= PAGE.batches * k } : prev!.batches;
+        const batches = list ? { list, more: list.length >= PAGE.batches * k } : prev!.batches;
         keep({ wf, bar, batches, chars, trashed });
         setError(null);
+        if (aggFailed.current) {
+          aggFailed.current = false;
+          setAggTry((n) => n + 1);
+        }
+        // the batches already on the list keep their figures fresh (a full read, or one of them runs)
+        const shown = list ? list.map((b) => b.id).filter((id) => id in aggsRef.current) : [];
+        if (shown.length) {
+          const got = await aggsOf(shown);
+          if (alive.current) setAggs((prev) => ({ ...prev, ...Object.fromEntries(got) }));
+        }
         // a batch already opened keeps its outputs fresh
         const open = [...askedBatches.current];
         if (open.length && (full || batchLive.current)) {
@@ -341,7 +364,7 @@ export function useHistoryRuns(): HistoryData {
   });
   useUserRowsChannel<{ id: string }>("generations", "history-rows", (row) => onGeneration(row), () => {});
 
-  const runs = useMemo<HistRun[] | null>(() => {
+  const held = useMemo<{ runs: HistRun[]; want: string[] } | null>(() => {
     if (!raw) return null;
     const kidsOf = new Map<string, KidLite[]>();
     for (const k of raw.wf.kids) (kidsOf.get(k.parent_run_id) ?? kidsOf.set(k.parent_run_id, []).get(k.parent_run_id)!).push(k);
@@ -362,13 +385,29 @@ export function useHistoryRuns(): HistoryData {
       const rows = groups.get(g.id)?.slides ?? [g];
       return withTrashed(runFromBar(rows, barMoney, raw.chars), rows.map((x) => x.id), raw.trashed);
     });
-    const batchRuns = raw.batches.list.map((b) => runFromBatch(b, batchGens[b.id] ?? null, raw.chars));
-    return mergeRuns([
+    const batchRuns = raw.batches.list.map((b) => runFromBatch(withAgg(b, aggs[b.id]) as unknown as BatchLite, batchGens[b.id] ?? null, raw.chars));
+    const merged = mergeRuns([
       { runs: wfRuns, more: raw.wf.more },
       { runs: barRuns, more: raw.bar.more },
       { runs: batchRuns, more: raw.batches.more },
     ]).runs;
-  }, [raw, batchGens]);
+    return holdUnreadBatches(merged, new Set(Object.keys(aggs)));
+  }, [raw, batchGens, aggs]);
+  const runs = held?.runs ?? null;
+  // the batches the list has reached and whose figures are not in yet: one read for all of them
+  const wantKey = held?.want.join(",") ?? "";
+  useEffect(() => {
+    const want = wantKey ? wantKey.split(",").filter((id) => !askedAggs.current.has(id)) : [];
+    if (!want.length) return;
+    for (const id of want) askedAggs.current.add(id);
+    void aggsOf(want)
+      .then((got) => alive.current && setAggs((prev) => ({ ...prev, ...Object.fromEntries(got) })))
+      .catch((e: unknown) => {
+        for (const id of want) askedAggs.current.delete(id);
+        aggFailed.current = true;
+        if (alive.current) setError(e instanceof Error ? e.message : String(e));
+      });
+  }, [wantKey, aggTry]);
   const more = !!raw && (raw.wf.more || raw.bar.more || raw.batches.more);
 
   // a 10 s poll while anything runs (Realtime is the fast path; this is the net)
