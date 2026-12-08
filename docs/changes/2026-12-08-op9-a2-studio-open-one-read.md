@@ -34,7 +34,7 @@ its guard).
 **Files:** `src/app/api/studio/open/route.ts` (new), `src/lib/studio/openRead.ts` (new), `src/lib/studio/stripRead.ts`
 (new, moved), `src/components/studio/play/openPrimed.ts` (new), `useSessions.ts`, `useStudioRuns.ts`,
 `blueprints/useTries.ts`, `blueprints/triesView.ts`, `lib/studio/session.ts`, `StudioPlay.tsx` (one line). Golden
-`npm run studio-open:golden` (22). Repins (moved source, same meaning): `tries-view-golden` (the select now in
+`npm run studio-open:golden` (30: + firstRead reads the rest at once; a failed strip read is logged; no account refused). Repins (moved source, same meaning): `tries-view-golden` (the select now in
 triesView.ts), `character-swap-golden` K "Show older" (stripRead.ts, `STRIP_LIMIT`), `outfit-extraction-golden` F (stripRead.ts).
 
 **Gates:** tsc 0 · lint 0 errors · wan:golden 7/7 · studio-open 22/22, studio-open-session 30/30, tries-view 11/11,

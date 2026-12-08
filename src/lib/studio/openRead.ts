@@ -18,6 +18,7 @@ import { readTryViews, type TryView } from "@/components/blueprints/triesView";
 export type StudioOpen = { sessions: StudioSession[]; stripKey?: string; strip?: StripPage; viewIds?: string[]; views?: Record<string, TryView> };
 
 export async function readStudioOpen(admin: SupabaseClient, account: string, studio: StudioScope, kept: string | null): Promise<StudioOpen> {
+  if (!account) throw new Error("readStudioOpen: no account");
   const sessions = await listSessions(admin, account, studio);
   const open = openOf(sessions, kept);
   if (!open) return { sessions };
@@ -27,7 +28,10 @@ export async function readStudioOpen(admin: SupabaseClient, account: string, stu
     const viewIds = plainTryIds(strip.tries.filter((t) => !filter.out?.includes(t.id)));
     const views = await readTryViews(admin, viewIds, account);
     return { sessions, stripKey: stripKeyOf("studio", filter), strip, viewIds, views };
-  } catch {
+  } catch (e) {
+    // the page reads the strip and the states itself (the slow path): said in the logs, so a read that fails on every
+    // open is seen
+    console.error(`studio open read: ${e instanceof Error ? e.message : String(e)}`);
     return { sessions };
   }
 }

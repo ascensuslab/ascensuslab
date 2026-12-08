@@ -7,6 +7,7 @@ import { readTryViews } from "../src/components/blueprints/triesView";
 import { plainTryIds, stripKeyOf, triesOfRows } from "../src/lib/studio/stripRead";
 import { filterOfSession, openOf, type StudioSession } from "../src/lib/studio/session";
 import { primeOpen, resetPrimed, takeStrip, takeViews } from "../src/components/studio/play/openPrimed";
+import { firstRead } from "../src/components/studio/play/firstRead";
 
 let pass = 0, fail = 0;
 const check = (name: string, got: unknown, want: unknown) => {
@@ -121,6 +122,36 @@ check("plainTryIds", plainTryIds(triesOfRows([
   check("stale (16 s): nothing", [takeStrip("k1", 17_000), takeViews(["r1"], 17_000).rest], [null, ["r1"]]);
 }
 
+// useTries' first round: the primed states, and the ids the open read did not bring read at once (not at the next poll)
+{
+  resetPrimed();
+  const view = { id: "r1", status: "done" as const, url: "u", kind: "image" as const, error: null };
+  primeOpen({ stripKey: "k", strip: { tries: [], oldest: null, full: false }, viewIds: ["r1"], views: { r1: view } });
+  const asked: string[][] = [];
+  const got = await firstRead(["r1", "r9"], async (ids) => { asked.push([...ids]); return { r9: { ...view, id: "r9" } }; });
+  check("firstRead: primed r1 + r9 read now", [Object.keys(got).sort(), asked], [["r1", "r9"], [["r9"]]]);
+  asked.length = 0;
+  await firstRead(["r1"], async (ids) => { asked.push([...ids]); return {}; });
+  check("firstRead: nothing primed left → all read", asked, [["r1"]]);
+  primeOpen({ stripKey: "k", strip: { tries: [], oldest: null, full: false }, viewIds: ["r1"], views: { r1: view } });
+  asked.length = 0;
+  await firstRead(["r1"], async (ids) => { asked.push([...ids]); return {}; });
+  check("firstRead: all primed → no read", asked, []);
+}
+{
+  // a failed strip read: sessions still answered, the failure logged (message only)
+  const errs: unknown[] = [];
+  const was = console.error;
+  console.error = (...a: unknown[]) => void errs.push(a.join(" "));
+  const broken = { from: (t: string) => (t === "workflow_runs" ? { select: () => { throw new Error("boom"); } } : (fake() as { from: (t: string) => unknown }).from(t)) } as never;
+  const got = await readStudioOpen(broken, ME, "all", null);
+  console.error = was;
+  check("strip read fails: sessions only, logged", [got.sessions.length, got.strip === undefined, errs], [1, true, ["studio open read: boom"]]);
+  let threw = false;
+  try { await readStudioOpen(fake(), "", "all", null); } catch { threw = true; }
+  check("no account: refused", threw, true);
+}
+
 // wiring
 const sess = readFileSync("src/components/studio/play/session/useSessions.ts", "utf8");
 const runs = readFileSync("src/components/studio/play/useStudioRuns.ts", "utf8");
@@ -128,7 +159,7 @@ const triesSrc = readFileSync("src/components/blueprints/useTries.ts", "utf8");
 const route = readFileSync("src/app/api/studio/open/route.ts", "utf8");
 check("wiring: useSessions reads /api/studio/open and primes before the list is set", sess.includes("/api/studio/open?studio=") && sess.indexOf("primeOpen(") < sess.indexOf("setList(b.sessions)"), true);
 check("wiring: the first strip page from takeStrip(key), else the read", runs.includes("const primed = takeStrip(key);"), true);
-check("wiring: useTries' first round only takes the primed states", triesSrc.includes("first ? firstRead(want) : readTries(want)"), true);
+check("wiring: useTries' first round only takes the primed states", triesSrc.includes("first ? firstRead(want, readTries) : readTries(want)"), true);
 check("wiring: route = the acting account, no-store", route.includes("requireActiveUser()") && route.includes("readStudioOpen(createAdminClient(), user.id, studio, kept)") && route.includes('"Cache-Control": "no-store"'), true);
 
 console.log(`studio-open golden: ${pass}/${pass + fail}`);

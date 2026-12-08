@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { readTryViews, type TryView } from "./triesView";
-import { takeViews } from "@/components/studio/play/openPrimed";
+import { firstRead } from "@/components/studio/play/firstRead";
 
 export type { TryView };
 
@@ -18,12 +18,6 @@ const POLL_MS = 5_000;
 const RECONCILE_MS = 60_000;
 
 const readTries = (ids: readonly string[]) => readTryViews(createClient(), ids);
-
-/** OP9 A2: the first round takes what the Studio's open read brought (openPrimed) and reads only the rest */
-async function firstRead(ids: readonly string[]): Promise<Record<string, TryView>> {
-  const pre = takeViews(ids);
-  return pre.rest.length ? { ...pre.byId, ...(await readTries(pre.rest)) } : pre.byId;
-}
 
 const MAX_MISSING_TRIES = 3;
 
@@ -51,7 +45,7 @@ export function useTries(ids: readonly string[]): { byId: Record<string, TryView
       if (!want.length) return;
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       try {
-        const got = await (first ? firstRead(want) : readTries(want));
+        const got = await (first ? firstRead(want, readTries) : readTries(want));
         first = false;
         if (!live) return;
         for (const id of want) {
