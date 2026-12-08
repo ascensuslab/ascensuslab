@@ -49,7 +49,7 @@ async function boot(path: string, answer: "ok" | "401" | "offline" | "badjson" |
   let value: unknown = "none";
   let rejected = false;
   if (p) await p.then((v) => (value = v), () => (rejected = true));
-  return { threw, calls, value, rejected, has: !!p };
+  return { threw, calls, value, rejected, has: !!p, at: win[E.LIBRARY_EARLY_AT_KEY] };
 }
 {
   const r = await boot("/library", "ok");
@@ -57,6 +57,7 @@ async function boot(path: string, answer: "ok" | "401" | "offline" | "badjson" |
   check("boot: at the one address", r.calls[0]?.[0], E.LIBRARY_READ_URL);
   check("boot: no-store, same-origin", r.calls[0]?.[1], { cache: "no-store", credentials: "same-origin" });
   check("boot: keeps the answer", r.value, { items: [{ id: "a" }], folders: [] });
+  check("boot: writes its start time", typeof r.at === "number" && Math.abs((r.at as number) - Date.now()) < 5000, true);
   for (const p of ["/characters", "/feed", "/", "/library/x", "/libraryx", "/studio"]) {
     const o = await boot(p, "ok");
     check(`boot: ${p} reads nothing`, [o.calls.length, o.has], [0, false]);
@@ -69,13 +70,21 @@ async function boot(path: string, answer: "ok" | "401" | "offline" | "badjson" |
   check("boot: no fetch → nothing, no throw", [n.has, n.threw], [false, false]);
 }
 
-// ── taken once
+// ── taken once, and only while young (the audit's hold on 281: an early read nobody took for a while is not current)
 {
-  const host: Record<string, unknown> = { [E.LIBRARY_EARLY_KEY]: Promise.resolve({ items: [] }) };
-  check("take: the first take gets it", !!E.takeLibraryEarly(host), true);
-  check("take: the second gets nothing", E.takeLibraryEarly(host), null);
-  check("take: none there → null", E.takeLibraryEarly({}), null);
-  check("take: not a promise → null", E.takeLibraryEarly({ [E.LIBRARY_EARLY_KEY]: { items: [] } }), null);
+  const K = E.LIBRARY_EARLY_KEY, T = E.LIBRARY_EARLY_AT_KEY;
+  const host: Record<string, unknown> = { [K]: Promise.resolve({ items: [] }), [T]: 1000 };
+  check("take: the first take gets it", !!E.takeLibraryEarly(host, 1500), true);
+  check("take: the second gets nothing", E.takeLibraryEarly(host, 1600), null);
+  check("take: none there → null", E.takeLibraryEarly({}, 0), null);
+  check("take: not a promise → null", E.takeLibraryEarly({ [K]: { items: [] }, [T]: 0 }, 0), null);
+  check("age: at the bound it is taken", !!E.takeLibraryEarly({ [K]: Promise.resolve(1), [T]: 1000 }, 1000 + E.LIBRARY_EARLY_MAX_MS), true);
+  const old: Record<string, unknown> = { [K]: Promise.resolve(1), [T]: 1000 };
+  check("age: older → dropped", E.takeLibraryEarly(old, 1001 + E.LIBRARY_EARLY_MAX_MS), null);
+  check("age: and cleared (a later take finds nothing)", [old[K], old[T], E.takeLibraryEarly(old, 1500)], [undefined, undefined, null]);
+  check("age: no start time → dropped", E.takeLibraryEarly({ [K]: Promise.resolve(1) }, 5), null);
+  check("age: a time in the future → dropped", E.takeLibraryEarly({ [K]: Promise.resolve(1), [T]: 9000 }, 5), null);
+  check("age: the bound is 10 s", E.LIBRARY_EARLY_MAX_MS, 10_000);
 }
 
 // ── the fallback: only a clean list is used
@@ -111,6 +120,12 @@ async function boot(path: string, answer: "ok" | "401" | "offline" | "badjson" |
   check("wiring: both write paths drop the early read", (w.match(/invalidate\(WARDROBE_PREFIX\);\n\s+takeLibraryEarly\(\);/g) ?? []).length, 2);
   const l = src("src/app/layout.tsx");
   check("wiring: the layout runs the boot script", l.includes("__html: LIBRARY_EARLY_BOOT"), true);
+  const wsrc = src("src/components/shell/warmers.ts");
+  check("wiring: the warmer is called with the keeper (who from useKeeper), inside a try", [
+    /const who = useKeeper\(\);/.test(wsrc),
+    /try \{\s*hit\.warm\(hit\.url, who\);\s*\} catch \{/.test(wsrc),
+    /\}, \[who\]\);/.test(wsrc),
+  ], [true, true, true]);
   check("wiring: the shell installs the warmers", /useWarmers\(\);/.test(src("src/components/shell/AppShell.tsx")), true);
   check("wiring: the Library row reads through fetchLibrary (the client cache shares a read in flight)", /^\s*"\/library": \(\) => \{\s*void import\("@\/lib\/wardrobe"\)\.then\(\(m\) => m\.fetchLibrary\(\)\)\.catch\(\(\) => \{\}\);\s*\},/m.test(src("src/components/shell/warmers.ts")), true);
 }

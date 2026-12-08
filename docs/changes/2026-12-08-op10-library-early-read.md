@@ -12,8 +12,8 @@ The read itself costs ~0.7 s. So the read started late, not slow.
 ## What changed
 - `src/lib/early/libraryEarly.ts` (new, no dependencies): `LIBRARY_READ_URL` is the ONE address (fetchLibrary reads it
   too). `LIBRARY_EARLY_BOOT` is an inline script the root layout runs beside `THEME_BOOT`: on a document load of
-  exactly `/library` it starts the same GET (no-store, same-origin) and keeps the promise on `window`; it never throws
-  and never rejects (any failure → null). `takeLibraryEarly()` takes it ONCE; `earlyOr` uses it only for a clean list
+  exactly `/library` it starts the same GET (no-store, same-origin) and keeps the promise and its start time on `window`; it never throws
+  and never rejects (any failure → null). `takeLibraryEarly()` takes it ONCE and only while it is at most `LIBRARY_EARLY_MAX_MS` (10 s, the Studio's bound) old; an older one is dropped and cleared, so a page that never asked never shows an old list as current (the audit's hold on 281); `earlyOr` uses it only for a clean list
   (`items` an array), anything else (401, offline, bad JSON, an error answer) → the normal read, which reports the error
   as before. No React preload hint.
 - `fetchLibrary` (wardrobe.ts): its cached fetcher is `earlyOr(takeLibraryEarly(), () => call("GET", LIBRARY_READ_URL))`.
@@ -30,8 +30,8 @@ The read itself costs ~0.7 s. So the read started late, not slow.
   every behaviour pin unchanged (51/51).
 
 ## Proof
-`npm run library-early:golden` (57): the boot script run in a VM (only `/library` starts it, one call at the one
-address, 401 / offline / bad JSON → null, never a rejection or a throw), taken once, the fallback for every unclean
+`npm run library-early:golden` (65): the boot script run in a VM (only `/library` starts it, one call at the one
+address, 401 / offline / bad JSON → null, never a rejection or a throw), taken once and only while young (older dropped and cleared; the boot script writes the time), the warmer called with the keeper inside a try, the fallback for every unclean
 answer, the single address, both writes dropping it, and the press rule (mouse pointerdown, touch click, modifiers,
 new tab, download, other origin, the page already open). Planted faults (not taken once; any truthy answer used; a
 literal address; one write not dropping it; a prefix match on the path; the Library row emptied) each turn it red.

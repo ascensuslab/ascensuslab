@@ -15,17 +15,26 @@ export const LIBRARY_READ_URL = "/api/wardrobe?library=1";
 export const LIBRARY_EARLY_PATH = "/library";
 /** where the boot script keeps the promise */
 export const LIBRARY_EARLY_KEY = "__rsLibraryEarly";
+/** where it keeps the time it started (Date.now()) */
+export const LIBRARY_EARLY_AT_KEY = "__rsLibraryEarlyAt";
+/** an early read older than this is dropped and the normal read runs (the audit's hold on 281: a page that never asked
+ *  must not show an old list as current; the Studio's own early read uses the same 10 s) */
+export const LIBRARY_EARLY_MAX_MS = 10_000;
 
-export const LIBRARY_EARLY_BOOT = `(function(){try{if(location.pathname===${JSON.stringify(LIBRARY_EARLY_PATH)}&&typeof fetch==="function"){window[${JSON.stringify(LIBRARY_EARLY_KEY)}]=fetch(${JSON.stringify(LIBRARY_READ_URL)},{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}}catch(e){}})()`;
+export const LIBRARY_EARLY_BOOT = `(function(){try{if(location.pathname===${JSON.stringify(LIBRARY_EARLY_PATH)}&&typeof fetch==="function"){window[${JSON.stringify(LIBRARY_EARLY_AT_KEY)}]=Date.now();window[${JSON.stringify(LIBRARY_EARLY_KEY)}]=fetch(${JSON.stringify(LIBRARY_READ_URL)},{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}}catch(e){}})()`;
 
 type EarlyHost = Record<string, unknown>;
 
-/** the early read, once: its promise (resolving to the answer or null), or null when there is none or it was taken */
-export function takeLibraryEarly(host: EarlyHost | undefined = typeof window === "undefined" ? undefined : (window as unknown as EarlyHost)): Promise<unknown> | null {
+/** the early read, once: its promise (resolving to the answer or null), or null when there is none, it was taken, or it
+ *  started more than LIBRARY_EARLY_MAX_MS ago (then it is dropped and cleared too) */
+export function takeLibraryEarly(host: EarlyHost | undefined = typeof window === "undefined" ? undefined : (window as unknown as EarlyHost), now = Date.now()): Promise<unknown> | null {
   if (!host) return null;
   const p = host[LIBRARY_EARLY_KEY];
-  if (!p || typeof (p as Promise<unknown>).then !== "function") return null;
+  const at = host[LIBRARY_EARLY_AT_KEY];
   host[LIBRARY_EARLY_KEY] = undefined;
+  host[LIBRARY_EARLY_AT_KEY] = undefined;
+  if (!p || typeof (p as Promise<unknown>).then !== "function") return null;
+  if (typeof at !== "number" || !(now - at >= 0 && now - at <= LIBRARY_EARLY_MAX_MS)) return null;
   return p as Promise<unknown>;
 }
 
