@@ -49,7 +49,9 @@ check("a row without a run id is skipped", tryViewsOf([], [], [row("g", "complet
   // OP9 A2 repin: the three reads moved into triesView.ts readTryViews (the browser's and the server's open read)
   const s = readFileSync("src/components/blueprints/triesView.ts", "utf8");
   check("useTries selects run_id / final, never params whole", [
-    s.includes(`select("id, status, image_urls, error, run_id:params->workflow->>runId, final:params->workflow->final")`),
+    // OP11 / OP9: by the plain run_id column, the expression kept as the fallback for a database without it
+    s.includes(`select("id, status, image_urls, error, run_id, final:params->workflow->final").in("run_id", list)`) &&
+      s.includes(`select("id, status, image_urls, error, run_id:params->workflow->>runId, final:params->workflow->final").in("params->workflow->>runId", list)`),
     s.includes(`select("id, status, image_urls, error")`),
     /select\("[^"]*\bparams\b(?!->)/.test(s),
   ], [true, true, false]);

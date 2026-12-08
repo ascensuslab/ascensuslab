@@ -30,8 +30,10 @@ const tables: Record<string, R[]> = {
   ],
 };
 const log: { table: string; filters: string[] }[] = [];
+/** a database without generations.run_id (staging before OP11's file): the column read answers 42703 */
+let noRunIdCol = false;
 const path = (row: R, col: string): unknown => {
-  if (col === "params->workflow->>runId") return (row.params as { workflow?: { runId?: string } })?.workflow?.runId;
+  if (col === "params->workflow->>runId" || col === "run_id") return (row.params as { workflow?: { runId?: string } })?.workflow?.runId;
   return row[col];
 };
 function fake() {
@@ -45,7 +47,8 @@ function fake() {
         insert: () => q, single: () => q,
         eq(col: string, v: unknown) { entry.filters.push(`eq:${col}`); if (col === "user_id" || col === "workflow_slug") rows = rows.filter((r) => r[col] === v); return q; },
         in(col: string, vs: unknown[]) { entry.filters.push(`in:${col}`); rows = rows.filter((r) => vs.includes(path(r, col))); return q; },
-        then(res: (v: { data: R[]; error: null }) => unknown) {
+        then(res: (v: { data: R[] | null; error: unknown }) => unknown) {
+          if (noRunIdCol && table === "generations" && entry.filters.includes("in:run_id")) return Promise.resolve({ data: null, error: { code: "42703", message: "column generations.run_id does not exist" } }).then(res);
           const data = rows.map((r) => (table === "generations" ? { ...r, run_id: path(r, "params->workflow->>runId"), final: (r.params as { workflow?: { final?: unknown } })?.workflow?.final } : r));
           return Promise.resolve({ data, error: null }).then(res);
         },
@@ -71,6 +74,21 @@ function fake() {
   await readTryViews(fake(), ["r-mine"]);
   check("the browser's read (no account) adds no user filter (row security does it)", log.some((e) => e.filters.includes("eq:user_id")), false);
   check("no ids: no read", [await readTryViews(fake(), [], ME), log.length], [{}, 3 /* the three reads above only */]);
+}
+
+{
+  // by the plain column; a database without it: once refused, then by the expression for the page's life
+  log.length = 0;
+  await readTryViews(fake(), ["r-mine"], ME);
+  check("states read by the run_id column", log.some((e) => e.filters.includes("in:run_id")), true);
+  noRunIdCol = true;
+  log.length = 0;
+  const v = await readTryViews(fake(), ["r-mine"], ME);
+  check("no run_id column: read again by the expression, same answer", [v["r-mine"]?.url, log.filter((e) => e.filters.includes("in:params->workflow->>runId")).length], ["https://storage.ascensuslab.com/u/a.png", 1]);
+  log.length = 0;
+  await readTryViews(fake(), ["r-mine"], ME);
+  check("…and by the expression from then on", log.some((e) => e.filters.includes("in:run_id")), false);
+  noRunIdCol = false;
 }
 
 // stripKeyOf = the key useStudioRuns built before (page:sid|all:merged:cleared)
