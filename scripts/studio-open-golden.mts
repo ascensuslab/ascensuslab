@@ -8,6 +8,7 @@ import { plainTryIds, stripKeyOf, triesOfRows, usedViewOf } from "../src/lib/stu
 import { filterOfSession, openOf, type StudioSession } from "../src/lib/studio/session";
 import { primeOpen, resetPrimed, takeStrip, takeViews } from "../src/components/studio/play/openPrimed";
 import { firstRead } from "../src/components/studio/play/firstRead";
+import { leadsToStudio, openUrlOf, resetStarted, startOpen, takeStarted } from "../src/components/studio/play/openEarly";
 
 let pass = 0, fail = 0;
 const check = (name: string, got: unknown, want: unknown) => {
@@ -195,12 +196,58 @@ check("plainTryIds", plainTryIds(triesOfRows([
   ], [true, true, true, 2, true, true, true, true]);
 }
 
+// OP9 P: the open read started at the press of a Studio link
+{
+  const here = { origin: "https://www.ascensuslab.com", pathname: "/feed" };
+  const press = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
+  check("leadsToStudio", [
+    leadsToStudio({ href: "/studio" }, press, here),
+    leadsToStudio({ href: "https://www.ascensuslab.com/studio?open=abc&kind=image" }, press, here),
+    leadsToStudio({ href: "/studio/templates" }, press, here),
+    leadsToStudio({ href: "/studios" }, press, here),
+    leadsToStudio({ href: "https://evil.example/studio" }, press, here),
+    leadsToStudio({ href: "/studio", target: "_blank" }, press, here),
+    leadsToStudio({ href: "/studio", download: true }, press, here),
+    leadsToStudio({ href: "/studio" }, { ...press, metaKey: true }, here),
+    leadsToStudio({ href: "/studio" }, { ...press, ctrlKey: true }, here),
+    leadsToStudio({ href: "/studio" }, { ...press, button: 1 }, here),
+    leadsToStudio({ href: "/studio" }, press, { ...here, pathname: "/studio" }),
+  ], [true, true, false, false, false, false, false, false, false, false, false]);
+  check("openUrlOf = useSessions' URL", [openUrlOf("all", null), openUrlOf("all", S1)], ["/api/studio/open?studio=all", `/api/studio/open?studio=all&kept=${S1}`]);
+  const asked: string[] = [];
+  const was = globalThis.fetch;
+  globalThis.fetch = (async (u: string) => { asked.push(String(u)); return new Response(JSON.stringify({ sessions: [] }), { status: 200 }); }) as typeof fetch;
+  resetStarted();
+  startOpen("acc~me", S1, 1000);
+  startOpen("acc~me", S1, 1500);
+  check("a second press within the freshness keeps the first read", asked, [`/api/studio/open?studio=all&kept=${S1}`]);
+  check("another keeper / another kept session: not taken", [takeStarted("acc~other", S1, 2000), takeStarted("acc~me", null, 2000)], [null, null]);
+  check("same keeper + kept, fresh: taken once", [!!takeStarted("acc~me", S1, 2000), takeStarted("acc~me", S1, 2000)], [true, null]);
+  startOpen("acc~me", null, 5000);
+  check("stale (over 10 s): not taken", takeStarted("acc~me", null, 15_001), null);
+  globalThis.fetch = (async () => new Response(JSON.stringify({ error: "no" }), { status: 500 })) as typeof fetch;
+  startOpen("acc~me", null, 20_000);
+  let failedEarly = false;
+  await takeStarted("acc~me", null, 20_001)!.catch(() => { failedEarly = true; });
+  check("a failed early read rejects (useSessions reads again)", failedEarly, true);
+  globalThis.fetch = was;
+  resetStarted();
+  const sessSrc = readFileSync("src/components/studio/play/session/useSessions.ts", "utf8");
+  const shell = readFileSync("src/components/shell/AppShell.tsx", "utf8");
+  check("wiring: useSessions takes the started read, reads again on its failure; the shell listens", [
+    sessSrc.includes('const early = studio === "all" ? takeStarted(who, kept) : null;'),
+    sessSrc.includes("(early ? early.catch(() => call<StudioOpen>(url)) : call<StudioOpen>(url))"),
+    sessSrc.includes("const kept = keptSessionOf(studio, who);"),
+    shell.includes("useStudioEarlyOpen();"),
+  ], [true, true, true, true]);
+}
+
 // wiring
 const sess = readFileSync("src/components/studio/play/session/useSessions.ts", "utf8");
 const runs = readFileSync("src/components/studio/play/useStudioRuns.ts", "utf8");
 const triesSrc = readFileSync("src/components/blueprints/useTries.ts", "utf8");
 const route = readFileSync("src/app/api/studio/open/route.ts", "utf8");
-check("wiring: useSessions reads /api/studio/open and primes before the list is set", sess.includes("/api/studio/open?studio=") && sess.indexOf("primeOpen(") < sess.indexOf("setList(b.sessions)"), true);
+check("wiring: useSessions reads /api/studio/open and primes before the list is set", sess.includes("openUrlOf(studio, kept)") && sess.indexOf("primeOpen(") < sess.indexOf("setList(b.sessions)"), true);
 check("wiring: the first strip page from takeStrip(key), else the read", runs.includes("const primed = takeStrip(key);"), true);
 check("wiring: useTries' first round only takes the primed states", triesSrc.includes("first ? firstRead(want, readTries) : readTries(want)"), true);
 check("wiring: route = the acting account, no-store", route.includes("requireActiveUser()") && route.includes("readStudioOpen(createAdminClient(), user.id, studio, kept, timings)") && route.includes('{ headers: { ...NO_STORE, "Server-Timing": serverTimingOf(timings) } }') && route.includes('const NO_STORE = { "Cache-Control": "no-store" };') && route.includes('"Cache-Control": "no-store"'), true);

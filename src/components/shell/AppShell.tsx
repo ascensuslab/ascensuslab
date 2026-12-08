@@ -25,6 +25,7 @@ import { ToastHost } from "@/components/ui/feedback";
 import type { ProviderKeyStates } from "@/lib/providerKeys";
 import { soloSeed, type TeamSeed } from "@/lib/team";
 import { TeamProvider } from "@/lib/useTeam";
+import { useStudioEarlyOpen } from "@/components/studio/play/openEarly";
 import { seedAccount } from "@/lib/useUser";
 import { UndoHost } from "@/components/trash/UndoHost";
 
@@ -78,6 +79,7 @@ export default function AppShell({ initialKeyStates, account, ambient, team, chi
 function Frame({ account, children }: { account: { name: string; email: string | null }; children: React.ReactNode }) {
   const pathname = usePathname() ?? "/";
   const slots = usePhoneSlots();
+  useStudioEarlyOpen(); // OP9: a press on a link to the Studio starts its open read (components/studio/play/openEarly.ts)
   // a pushed screen lights no tab — unless it says it keeps its tab (a Studio mode under the door, `tab: true`)
   const pushedProps = slots.pushed ?? pushedOf(pathname);
   const pushed = !!pushedProps && !pushedProps.tab;

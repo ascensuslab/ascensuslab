@@ -9,10 +9,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/feedback";
-import { SESSION_WORDS, filterOfSession, isSessionId, nextSessionName, openOf, setOpenSession, withOut, type SessionFilter, type StudioScope, type StudioSession } from "@/lib/studio/session";
+import { SESSION_WORDS, filterOfSession, nextSessionName, openOf, setOpenSession, withOut, type SessionFilter, type StudioScope, type StudioSession } from "@/lib/studio/session";
 import type { StudioOpen } from "@/lib/studio/openRead";
 import { primeOpen } from "../openPrimed";
-import { readKept, writeKept } from "../keep/useKept";
+import { keptSessionOf, openUrlOf, takeStarted } from "../openEarly";
+import { writeKept } from "../keep/useKept";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
@@ -49,11 +50,14 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
   const saved = (id: string): Promise<boolean> => saving.current.get(id)?.then(() => true, () => false) ?? Promise.resolve(true);
   useEffect(() => {
     let live = true;
-    const kept = readKept(key, who) ?? (studio === "all" ? (readKept("studio-session:v1:image", who) ?? readKept("studio-session:v1:video", who)) : null);
+    const kept = keptSessionOf(studio, who);
     // OP9 A2: one same-origin read brings the sessions AND the open session's first strip page and its tries' states
     // (kept for useStudioRuns / useTries: openPrimed), instead of three reads one after the other
-    const keptQ = typeof kept === "string" && isSessionId(kept) ? `&kept=${kept}` : "";
-    call<StudioOpen>(`/api/studio/open?studio=${studio}${keptQ}`)
+    // OP9 P: the read the press on a Studio link started (openEarly.ts) when it is this keeper's and this kept session's;
+    // if that one failed, read again once here
+    const url = openUrlOf(studio, kept);
+    const early = studio === "all" ? takeStarted(who, kept) : null;
+    (early ? early.catch(() => call<StudioOpen>(url)) : call<StudioOpen>(url))
       .then((b) => {
         if (!live) return;
         if (b.strip && b.stripKey) primeOpen({ stripKey: b.stripKey, strip: b.strip, viewIds: b.viewIds ?? [], views: b.views ?? {} });
