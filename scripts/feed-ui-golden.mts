@@ -2189,7 +2189,10 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     /<\/button>\s*<UsesBadge n=\{runs\} onOpen=\{onOpen\} \/>\s*<\/div>/.test(tile),
     (tile.match(/<button/g) ?? []).length,
     css.includes(".og-tile .og-uses{pointer-events:none}"),
-  ], [true, true, true, 1, false]);
+    // the focus ring is drawn ABOVE the picture (::after); a box-shadow or outline on the button is covered by it
+    css.includes('.og-tile .og-open:focus-visible::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none}'),
+    /\.og-tile \.og-open:focus-visible\{[^}]*box-shadow/.test(css),
+  ], [true, true, true, 1, false, true, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

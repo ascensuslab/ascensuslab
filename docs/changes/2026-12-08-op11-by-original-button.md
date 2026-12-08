@@ -7,10 +7,12 @@ button") on every open of By original.
 **The change** (`OriginalsView.tsx` is thread D's folder; D's open work does not touch it): the tile is one box
 (`div.og-tile`, keeping `data-og-original`) with two sibling controls: `button.og-open` covering the tile (the media and
 the handle, `onOpen`) and the badge, which is now a real control again (the `pointer-events:none` rule goes). CSS: the
-box keeps size, corner, ring and background; the open button is `inset:0` with an inset focus ring. Same look.
+box keeps size, corner, ring and background; the open button is `inset:0`. Its keyboard ring is an `::after` above the
+picture (`inset 0 0 0 2px var(--m-ink)`): a ring on the button itself is painted under the picture and cannot be seen
+(the audit's render test, review-272-ring-test.cjs). Looked at with Tab at 1440: a dark 2 px ring inside the tile. Same look otherwise.
 
 **Pins.** `feed-ui-golden`: the tile's markup (a div box, the open button closes before the badge, one `<button>` in the
-tile, no `pointer-events:none` on the badge) — red on main's markup. `history-ui-golden` B18: PR 270's retry flags
+tile, no `pointer-events:none` on the badge, the `::after` ring and no box-shadow on the button) — red on main's markup. `history-ui-golden` B18: PR 270's retry flags
 (the catch marks a failed aggregates read; the next good read clears it and bumps `aggTry`) — asked by the audit's
 read of 270; each flag removed turns it red.
 
