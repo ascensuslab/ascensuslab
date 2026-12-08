@@ -142,6 +142,12 @@ check("B ONE original ahead: only once the one on show has loaded, the next in t
   O.markOriginalLoaded("u1");
   check("B markOriginalLoaded / isOriginalLoaded", [O.isOriginalLoaded("u1"), O.isOriginalLoaded("u2")], [true, false]);
 }
+check("B the neighbour preload (OP12 follow-up): a video neighbour → the still its stage shows first (its poster), no blank stage before its first frame", /if \(adj\.video\) return adj\.poster \?\? posterUrlOf\(adj\.url\) \?\? "";/.test(lb), true);
+check("B the Lightbox's links are not prefetched (each step prefetched Open in Studio / Open in Carousel / Open workflow for nothing)", [
+  (src("src/components/lightbox/Lightbox.tsx").match(/<Link [^>]*prefetch=\{false\}/g) ?? []).length, (src("src/components/lightbox/PhoneLightbox.tsx").match(/<Link [^>]*prefetch=\{false\}/g) ?? []).length,
+  /<Link href=\{carouselEngineHref\(url\)\}[^>]*prefetch=\{false\}/.test(src("src/components/lightbox/OpenCarousel.tsx")),
+  (src("src/components/lightbox/Lightbox.tsx").match(/<Link /g) ?? []).length, (src("src/components/lightbox/PhoneLightbox.tsx").match(/<Link /g) ?? []).length,
+], [2, 2, true, 2, 2]);
 check("B the npm script", /"feed-light:golden": "tsx scripts\/feed-light-golden\.mts"/.test(src("package.json")), true);
 
 console.log(`\n${pass}/${pass + fail} OK`);
