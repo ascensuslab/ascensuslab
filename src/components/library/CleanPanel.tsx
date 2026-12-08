@@ -35,6 +35,7 @@ import {
   CLEAN_WORDS,
   cleanPairNamesOf,
   cleanPollWait,
+  settleReadOf,
   cleanProgressOf,
   cleanStatesOf,
   cleanUnitLineOf,
@@ -87,6 +88,9 @@ export function useCleanBatches(lib: LibraryData) {
   const [panel, setPanel] = useState<CleanOpen | null>(null);
   const prev = useRef<Map<string, CleanState>>(new Map());
   const until = useRef(0);
+  // OP10 (LIB-4): photos settled since the Library was last read again, and when that was
+  const readOwed = useRef(false);
+  const readAt = useRef(0);
   const libNow = useRef(lib);
   useEffect(() => {
     libNow.current = lib;
@@ -120,8 +124,12 @@ export function useCleanBatches(lib: LibraryData) {
           const n = new Map([...p].filter(([id]) => !states.has(id) && Date.now() < until.current));
           return n.size === p.size ? p : n;
         });
-        if (settled.done.length) {
-          // the cleaned raws moved to Done and their outfits arrived in Clean: the Library read again (swapped in place)
+        // the cleaned raws moved to Done and their outfits arrived in Clean: the Library read again (swapped in place) —
+        // OP10 (LIB-4): at most once per SETTLE_READ_MS while the batch runs, and once when it ends (settleReadOf)
+        const r = settleReadOf({ owed: readOwed.current, settled: settled.done.length, busy, lastAt: readAt.current, now: Date.now() });
+        readOwed.current = r.owed;
+        if (r.read) {
+          readAt.current = Date.now();
           invalidate(OUTFIT_PAIRS_KEY);
           void libNow.current.refresh(true);
         }

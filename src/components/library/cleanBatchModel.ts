@@ -78,6 +78,19 @@ export function cleanPollWait(o: { answered: boolean; busy: boolean; grace: bool
   return CLEAN_RETRY_MS[o.failed <= 1 ? 0 : 1];
 }
 
+/** OP10 (LIB-4): while a batch runs, the Library (≈ 750 kB, 0.6–0.8 s) and the pairs are read again at most once in this
+ *  long, however many photos settle; the read owed is made at once when nothing is on its way any more (the batch's end) */
+export const SETTLE_READ_MS = 15000;
+/** After an /active answer: read the Library again now? `owed` = photos settled since the last read (this answer's
+ *  `settled` adds to it); `busy` = something still on its way; `lastAt` = the last read's time (0 = none since mount).
+ *  → whether to read now, and what stays owed. Pure. */
+export function settleReadOf(o: { owed: boolean; settled: number; busy: boolean; lastAt: number; now: number }): { read: boolean; owed: boolean } {
+  const owed = o.owed || o.settled > 0;
+  if (!owed) return { read: false, owed: false };
+  if (!o.busy || o.now - o.lastAt >= SETTLE_READ_MS) return { read: true, owed: false };
+  return { read: false, owed: true };
+}
+
 /** which of the selected pictures the button sends: the Raw ones (`isRaw`) that are not being cleaned already. `cleaning` =
  *  the raw ones skipped because a batch has them; `notRaw` = the others. Order kept. Pure. */
 export function cleanEligibleOf(
