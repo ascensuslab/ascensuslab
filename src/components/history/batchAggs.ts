@@ -1,6 +1,6 @@
-// The old Bulk batches as History lists them (bulk_batches + the aggregates of their generations): fetchBatchAggs /
-// aggregateGens. The app no longer writes bulk_batches rows (the MCP's carousel batch tools still do); the old ones keep
-// rendering.
+// The old Bulk batches as History lists them (bulk_batches + the aggregates of their generations): fetchBatchList +
+// aggsOf (aggregateGens). History reads a batch's aggregates only once its list reaches it (OP11). The app no longer
+// writes bulk_batches rows (the MCP's carousel batch tools still do); the old ones keep rendering.
 
 import { createClient } from "@/lib/supabase/client";
 import { gpuUsd } from "@/lib/pricing";
@@ -143,11 +143,14 @@ export function aggregateGens(gens: readonly AggGen[]): Map<string, Agg> {
 }
 const EMPTY_AGG: Agg = { done: 0, failed: 0, running: 0, thumbs: [], atlasUsd: 0, analysisUsd: 0, images: 0, swapUsd: 0, slides: 0 };
 
-/** The newest `limit` batches (optionally only those since `sinceIso`) with their aggregates —
- *  History's Batches scope reads through here. */
-export async function fetchBatchAggs(limit: number, sinceIso?: string): Promise<BatchAgg[]> {
+/** a listed batch before its aggregates (bulk_batches' own columns) */
+export type BatchRow = Omit<BatchAgg, "done" | "failed" | "running" | "thumbs">;
+
+/** The newest `limit` batches (optionally only those since `sinceIso`), their own rows only — cheap (≤ 40 rows). History
+ *  reads the aggregates of a batch only once its list reaches it (OP11, `aggsOf`). */
+export async function fetchBatchList(limit: number, sinceIso?: string): Promise<BatchRow[]> {
   const supabase = createClient();
-  // archived batches stay off the list; the generations aggregate below is per listed batch, so it needs no filter
+  // archived batches stay off the list; the generations aggregate is per listed batch, so it needs no filter
   let q = supabase
     .from("bulk_batches")
     .select("id, name, total, status, params, created_at")
@@ -155,9 +158,15 @@ export async function fetchBatchAggs(limit: number, sinceIso?: string): Promise<
     .order("created_at", { ascending: false })
     .limit(limit);
   if (sinceIso) q = q.gte("created_at", sinceIso);
-  const { data: batches } = await q;
-  const list = (batches ?? []) as Omit<BatchAgg, "done" | "failed" | "running" | "thumbs">[];
-  if (list.length === 0) return [];
+  const { data: batches, error } = await q;
+  if (error) throw new Error(error.message);
+  return (batches ?? []) as BatchRow[];
+}
+
+/** The aggregates of these batches (an id with no generations gets the empty one). */
+export async function aggsOf(ids: readonly string[]): Promise<Map<string, Agg>> {
+  if (!ids.length) return new Map();
+  const supabase = createClient();
   // paged past the PostgREST 1,000-row clamp — 30 batches can own more (History reads 100); hitting the clamp blanks
   // History's newest rows. Three pages asked at once (live: 2–3 pages, 1.6 s one after the other; History draws
   // nothing until the last lands); joined in page order, so aggregateGens sees the same order
@@ -165,7 +174,7 @@ export async function fetchBatchAggs(limit: number, sinceIso?: string): Promise<
     supabase
       .from("generations")
       .select(AGG_GEN_COLS)
-      .in("batch_id", list.map((b) => b.id))
+      .in("batch_id", [...ids])
       .order("created_at")
       .range(from, to)
       .returns<AggGen[]>(),
@@ -173,9 +182,16 @@ export async function fetchBatchAggs(limit: number, sinceIso?: string): Promise<
     20,
     3,
   );
-  const agg = aggregateGens(gens);
-  return list.map((b) => ({
-    ...b,
-    ...(agg.get(b.id) ?? EMPTY_AGG),
-  }));
+  return aggsFor(ids, aggregateGens(gens));
 }
+
+/** every asked id answered: its aggregate, or the empty one when it owns no rows — History waits at a batch until it is
+ *  answered, so an id left out would hold the list there for good (pure; history:ui pins it) */
+export function aggsFor(ids: readonly string[], agg: ReadonlyMap<string, Agg>): Map<string, Agg> {
+  const out = new Map<string, Agg>();
+  for (const id of ids) out.set(id, agg.get(id) ?? EMPTY_AGG);
+  return out;
+}
+
+/** a listed batch with its aggregates, or with the empty ones while they are not read */
+export const withAgg = (b: BatchRow, a: Agg | undefined): BatchAgg => ({ ...b, ...(a ?? EMPTY_AGG) });
