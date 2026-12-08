@@ -8,7 +8,9 @@ repository and the same production. This page is how that stays safe. `CLAUDE.md
 - never commit `.env*`;
 - never print a secret's value (names are fine);
 - server-only keys are never `NEXT_PUBLIC_`;
-- stored originals are never downscaled or re-encoded;
+- stored originals are never downscaled or re-encoded; a provider's video is stored with a fast start, and that file
+  IS the stored original (Daniel, 2026-12-08): the provider's bytes, only the moov moved first and its chunk offsets
+  grown — no remux — or the provider's bytes as sent (`src/lib/faststart.ts` moveMoovFirst, `npm run faststart:golden`);
 - `npm run wan:golden` stays byte-identical;
 - no paid generation by an agent.
 
