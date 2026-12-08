@@ -2179,5 +2179,24 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ], [true]);
 }
 
+// OP11 (2026-12-08): By original's tile is ONE box with two sibling controls — the open button and the "used" badge.
+// A button holding the badge's button was invalid HTML and a hydration warning on All generations › By original.
+{
+  const { readFileSync } = await import("node:fs");
+  const v = readFileSync("src/components/originals/OriginalsView.tsx", "utf8");
+  const tile = /function OriginalTile[\s\S]*?\n\}\n/.exec(v)?.[0] ?? "";
+  const css = readFileSync("src/components/originals/originals.css", "utf8");
+  check("OP11 By original's tile: a div box, the open button closes BEFORE the badge, the badge a sibling, no pointer-events:none on it", [
+    /<div className=\{`og-tile\$\{ring \? " orig" : ""\}`\} data-og-original=/.test(tile),
+    /<button type="button" className="og-open" onClick=\{onOpen\}/.test(tile),
+    /<\/button>\s*<UsesBadge n=\{runs\} onOpen=\{onOpen\} \/>\s*<\/div>/.test(tile),
+    (tile.match(/<button/g) ?? []).length,
+    css.includes(".og-tile .og-uses{pointer-events:none}"),
+    // the focus ring is drawn ABOVE the picture (::after); a box-shadow or outline on the button is covered by it
+    css.includes('.og-tile .og-open:focus-visible::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none}'),
+    /\.og-tile \.og-open:focus-visible\{[^}]*box-shadow/.test(css),
+  ], [true, true, true, 1, false, true, false]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

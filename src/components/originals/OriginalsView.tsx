@@ -47,16 +47,20 @@ function OriginalTile({ item, origin, runs, ring = false, onOpen }: { item: Tren
   const still = item ? stillOf(item, item.media[origin.n] ? origin.n : 0) : null;
   const slides = item && item.media.length > 1 ? ` · ${origin.n + 1}/${item.media.length}` : "";
   return (
-    <button type="button" className={`og-tile${ring ? " orig" : ""}`} onClick={onOpen} title={item ? `${item.author_handle}${slides}` : COPY.gone} data-og-original={`${origin.id}#${origin.n}`}>
-      {m?.kind === "video" && m.url ? (
-        <VideoStill src={m.url} poster={still} thumbWidth={400} hoverPlay={false} className="m" />
-      ) : still ? (
-        // eslint-disable-next-line @next/next/no-img-element -- own-storage pictures use Cloudflare Image Transformations
-        <img className="m" src={thumbUrl(still, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
-      ) : null}
-      <span className="h">{item ? `${item.author_handle}${slides}` : COPY.gone}</span>
+    // one box, two sibling controls: the tile's open button and the "used" badge (a button inside a button is invalid
+    // HTML and a hydration warning)
+    <div className={`og-tile${ring ? " orig" : ""}`} data-og-original={`${origin.id}#${origin.n}`}>
+      <button type="button" className="og-open" onClick={onOpen} title={item ? `${item.author_handle}${slides}` : COPY.gone}>
+        {m?.kind === "video" && m.url ? (
+          <VideoStill src={m.url} poster={still} thumbWidth={400} hoverPlay={false} className="m" />
+        ) : still ? (
+          // eslint-disable-next-line @next/next/no-img-element -- own-storage pictures use Cloudflare Image Transformations
+          <img className="m" src={thumbUrl(still, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
+        ) : null}
+        <span className="h">{item ? `${item.author_handle}${slides}` : COPY.gone}</span>
+      </button>
       <UsesBadge n={runs} onOpen={onOpen} />
-    </button>
+    </div>
   );
 }
 
