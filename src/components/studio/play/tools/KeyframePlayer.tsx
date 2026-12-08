@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Icon } from "@/components/blueprints/bits";
 import { useFilmstrip } from "@/components/ui/useFilmstrip";
-import { posterUrlOf } from "@/lib/poster";
+import { displayStillOf } from "@/lib/poster";
 import type { StudioPic } from "@/lib/studio/play";
 import { FPS, frameCount, frameNo, hundredthClock, lengthClock } from "@/lib/studio/tools";
 
@@ -79,7 +79,7 @@ export function KeyframePlayer({ reel, at, setAt, len, setLen, onRemove }: {
             ref={video}
             key={reel.url}
             src={reel.url}
-            poster={posterUrlOf(reel.url) ?? undefined}
+            poster={displayStillOf(reel.url) ?? undefined}
             playsInline
             muted
             preload="auto"

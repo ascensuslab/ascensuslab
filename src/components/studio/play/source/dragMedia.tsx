@@ -19,7 +19,7 @@ import { createContext, useContext, useMemo, type PointerEvent as RPointerEvent,
 import type { StudioPic } from "@/lib/studio/play";
 import type { BarItem } from "@/lib/studio/source";
 import { originOfUrl } from "@/lib/originals";
-import { posterUrlOf } from "@/lib/poster";
+import { displayStillOf } from "@/lib/poster";
 import { thumbUrl } from "@/lib/thumb";
 import { useDragItem } from "./useBar";
 
@@ -63,7 +63,7 @@ export function useMediaDrag(url: string | null | undefined, kind: "image" | "vi
   const scope = useContext(ScopeCtx);
   const inTile = useContext(InTile);
   const item: BarItem | null = scope.on && !inTile && url ? { from: "pic", pic: dragPicOf(url, kind, scope.known, pic) } : null;
-  const still = url ? (kind === "video" ? (pic?.poster ?? posterUrlOf(url)) : thumbUrl(url, 400)) : null;
+  const still = url ? (kind === "video" ? (pic?.poster ?? displayStillOf(url)) : thumbUrl(url, 400)) : null;
   const d = useDragItem(item, `media:${url ?? ""}`, still);
   const down = (d.props as { onPointerDown?: (e: RPointerEvent<HTMLElement>) => void }).onPointerDown;
   if (!down) return { lifted: false, props: {} };
