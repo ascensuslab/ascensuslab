@@ -14,6 +14,7 @@ import type { StudioOpen } from "@/lib/studio/openRead";
 import { primeOpen } from "../openPrimed";
 import { keptSessionOf, openUrlOf, takeStarted } from "../openEarly";
 import { writeKept } from "../keep/useKept";
+import { writeStudioHint } from "@/lib/studio/studioEarly";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
@@ -56,6 +57,8 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
     // OP9 P: the read the press on a Studio link started (openEarly.ts) when it is this keeper's and this kept session's;
     // if that one failed, read again once here
     const url = openUrlOf(studio, kept);
+    // OP9 first load: the next document load of /studio starts this same read itself (studioEarly.ts)
+    if (studio === "all") writeStudioHint(who, kept);
     const early = studio === "all" ? takeStarted(who, kept) : null;
     (early ? early.catch(() => call<StudioOpen>(url)) : call<StudioOpen>(url))
       .then((b) => {
@@ -83,8 +86,9 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
     (id: string) => {
       setOpenId(id);
       writeKept(key, who, id);
+      if (studio === "all") writeStudioHint(who, id);
     },
-    [key, who],
+    [key, who, studio],
   );
   const add = useCallback(() => {
     if (!list) return;

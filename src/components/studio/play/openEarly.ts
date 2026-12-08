@@ -12,6 +12,7 @@ import { pressedPathOf, type PressKeys, type PressLink } from "@/components/shel
 import { isSessionId, type StudioScope } from "@/lib/studio/session";
 import type { StudioOpen } from "@/lib/studio/openRead";
 import { readKept } from "./keep/useKept";
+import { openUrlOf, takeStudioEarly } from "@/lib/studio/studioEarly";
 
 const FRESH_MS = 10_000;
 const STUDIO_PATH = "/studio";
@@ -21,8 +22,8 @@ export function keptSessionOf(studio: StudioScope, who: string): string | null {
   const kept = readKept(`studio-session:v1:${studio}`, who) ?? (studio === "all" ? (readKept("studio-session:v1:image", who) ?? readKept("studio-session:v1:video", who)) : null);
   return typeof kept === "string" && isSessionId(kept) ? kept : null;
 }
-/** the open read's URL (the one useSessions asks). Pure. */
-export const openUrlOf = (studio: StudioScope, kept: string | null): string => `/api/studio/open?studio=${studio}${kept ? `&kept=${kept}` : ""}`;
+/** the open read's URL (the one useSessions asks and the boot script builds) — lib/studio/studioEarly.ts */
+export { openUrlOf };
 
 /** whether a press on this link leads to the Studio page in this tab: same origin, the path /studio (not
  *  /studio/templates …), a plain left press (no new tab / window / download), the page not already the Studio. Pure.
@@ -49,12 +50,19 @@ export function startOpen(who: string, kept: string | null, now = Date.now()): v
   started = { who, kept, at: now, answer };
 }
 /** the read started at the press, once — only for the same keeper and kept session, while fresh; else null (read now) */
-export function takeStarted(who: string, kept: string | null, now = Date.now()): Promise<StudioOpen> | null {
+export function takeStarted(who: string, kept: string | null, now = Date.now(), host?: Record<string, unknown>): Promise<StudioOpen> | null {
+  // the document's own early read (studioEarly.ts, the boot script) is taken — and cleared — here too, every time
+  const boot = takeStudioEarly(who, kept, host, now);
   const s = started;
-  if (!s || s.who !== who || s.kept !== kept || now - s.at > FRESH_MS) return null;
-  started = null;
-  return s.answer;
+  if (s && s.who === who && s.kept === kept && now - s.at <= FRESH_MS) {
+    started = null;
+    return s.answer;
+  }
+  // the boot read answers null on any failure: anything but a clean answer rejects, so useSessions reads again
+  return boot ? boot.then((b) => (isOpenAnswer(b) ? b : Promise.reject(new Error("early open read: no clean answer")))) : null;
 }
+/** a clean answer of the open read (its sessions list at least) */
+const isOpenAnswer = (b: unknown): b is StudioOpen => !!b && typeof b === "object" && Array.isArray((b as { sessions?: unknown }).sessions);
 /** for the golden: forget it */
 export function resetStarted(): void {
   started = null;
