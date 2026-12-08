@@ -30,7 +30,7 @@ import ComparePair from "@/components/lightbox/ComparePair";
 import StagePicture from "@/components/lightbox/StagePicture";
 import RefSwitch from "@/components/lightbox/RefSwitch";
 import OpenCarousel from "@/components/lightbox/OpenCarousel";
-import { posterUrlOf } from "@/lib/poster";
+import { displayStillOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { SLOT_COPY } from "@/components/characters/slotsModel";
@@ -103,7 +103,7 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
         ref={setRef}
         className="plb-vid"
         src={item.url}
-        poster={item.poster ?? posterUrlOf(item.url) ?? undefined}
+        poster={item.poster ?? displayStillOf(item.url) ?? undefined}
         autoPlay
         loop
         playsInline

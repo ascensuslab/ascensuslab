@@ -20,7 +20,7 @@ import "@/components/search/search.css"; // Search · ⌘K, the palette + the ph
 import { NO_PROVIDER_KEYS, type ProviderKeyStates } from "@/lib/providerKeys";
 import { getProviderKeyStates } from "@/lib/providerKeyStore";
 import { isOwnStorageUrl } from "@/lib/media";
-import { posterUrlOf } from "@/lib/poster";
+import { displayStillOf } from "@/lib/poster";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { BRAND } from "@/lib/brand";
 import { clientDomains, rvAllowed } from "@/lib/voice/gate";
@@ -104,7 +104,7 @@ async function readAmbient(userId: string): Promise<string | null> {
       const urls = Array.isArray(row.image_urls) ? row.image_urls : [];
       for (const u of urls) {
         if (typeof u !== "string" || !isOwnStorageUrl(u)) continue;
-        const still = posterUrlOf(u) ?? (PICTURE_RE.test(u) ? u : null);
+        const still = displayStillOf(u) ?? (PICTURE_RE.test(u) ? u : null);
         if (still) return thumbUrl(still, 400);
       }
     }

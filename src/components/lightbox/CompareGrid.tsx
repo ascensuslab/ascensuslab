@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { CMP_COPY, CMP_GAP, CMP_MAX_COLS, boxArOf, clampCols, fitColsOf, tileHeightOf } from "@/components/lightbox/compareModel";
-import { posterUrlOf } from "@/lib/poster";
+import { displayStillOf } from "@/lib/poster";
 import { releaseWhenGone } from "@/components/lightbox/stageVideo";
 import { displayUrl, thumbFallback, thumbUrl } from "@/lib/thumb";
 
@@ -50,7 +50,7 @@ function Tile({ item, no, ar, cellW, cellH, on, onOpen, onPick, onVideo, onShape
   const box = boxOf(ar, cellW, cellH);
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   const small = box.w * dpr <= 400;
-  const rawPoster = item.poster ?? posterUrlOf(item.url);
+  const rawPoster = item.poster ?? displayStillOf(item.url);
   const poster = rawPoster ? thumbUrl(rawPoster, 400) : undefined;
   return (
     <div className="lbc-cell" style={{ height: cellH }}>

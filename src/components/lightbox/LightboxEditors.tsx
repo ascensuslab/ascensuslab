@@ -23,7 +23,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { isOwnStorageUrl } from "@/lib/media";
-import { posterUrlOf } from "@/lib/poster";
+import { displayStillOf } from "@/lib/poster";
 import type { EditFrom, SavedEdit } from "@/lib/editedMedia";
 import { EDIT_COPY, type EditKind } from "@/lib/editedMediaModel";
 import { confirm } from "@/components/ui/Dialog";
@@ -64,7 +64,7 @@ export function editTargetOf(item: LbItem, url: string, variant: LbVariant, fold
     kind,
     url,
     note: item.name || item.id,
-    ...(item.video ? { poster: item.poster ?? posterUrlOf(item.url) ?? undefined } : {}),
+    ...(item.video ? { poster: item.poster ?? displayStillOf(item.url) ?? undefined } : {}),
     from: {
       url,
       row: /^[0-9a-f-]{36}$/i.test(row) ? row.toLowerCase() : null,

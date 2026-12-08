@@ -34,7 +34,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { GEN_DRAG_TYPE } from "@/lib/media";
-import { POSTER_AT_SECONDS, inUserFolder, isPosterUrl, posterEnsureUrl, posterUrlOf, videoOfPoster } from "@/lib/poster";
+import { POSTER_AT_SECONDS, displayStillOf, inUserFolder, isPosterUrl, posterEnsureUrl, posterUrlOf, storeStillOf, videoOfPoster } from "@/lib/poster";
 import { thumbUrl, type ThumbWidth } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { audibleOf, followVolume, useAppVolume } from "@/lib/ui/volume";
@@ -77,17 +77,20 @@ const ensureGate = makeGate(ENSURE_MAX);
 /** One step of the still's chain (see the header). */
 export type StillStep = { kind: "img"; url: string } | { kind: "ensure" } | { kind: "probe" };
 
-/** The chain for a video: the poster (explicit, else ours by convention) resized, then bare; the ensure route
+/** The chain for a video: the poster (explicit, else displayStillOf: the store's still or ours by convention) resized, then bare; the ensure route
  *  when the video is ours and in someone's folder (the route refuses the rest); the probe last. Pure. */
 export function stillSteps(src: string, poster: string | null | undefined, width: ThumbWidth): StillStep[] {
   const own = posterUrlOf(src);
-  const still = poster || own;
+  // a store file (trends/…) shows the store's `<name>.jpg`, never our `.mp4.poster.jpg` it has not got (lib/poster.ts)
+  const still = poster || displayStillOf(src);
   const steps: StillStep[] = [];
   if (still) {
     const t = thumbUrl(still, width);
     steps.push({ kind: "img", url: t });
     if (t !== still) steps.push({ kind: "img", url: still });
   }
+  // a store file with no carried poster: a few (15 of 323,874) have only our own `.mp4.poster.jpg` — one more step
+  if (!poster && own && storeStillOf(src)) steps.push({ kind: "img", url: thumbUrl(own, width) });
   if (own && inUserFolder(src)) steps.push({ kind: "ensure" });
   steps.push({ kind: "probe" });
   return steps;

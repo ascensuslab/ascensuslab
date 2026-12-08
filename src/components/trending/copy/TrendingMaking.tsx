@@ -10,7 +10,7 @@
 
 import { useState } from "react";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { posterUrlOf } from "@/lib/poster";
+import { displayStillOf } from "@/lib/poster";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
 import CopySheet, { CopyGlyph, type CopyReel } from "@/components/trending/copy/CopySheet";
 import { CS_COPY, copyStateOf, detailRowsOf, forChoiceOf, postedOf, priceOf, statusWords } from "@/components/trending/copy/copyModel";
@@ -75,7 +75,7 @@ export function useMaking(item: LbItem | undefined, on: boolean, hint: string | 
     ready,
     // the reel from the lightbox's own item at once (the sheet never waits for, or unmounts on, a context read); its For =
     // the row's character, so the Copy sheet's default agrees with it
-    reel: id && item ? { id, handle: it?.handle ?? item.name, seconds, thumb: item.poster ?? posterUrlOf(item.url) ?? null, forCharacterId: ready ? forId : null } : null,
+    reel: id && item ? { id, handle: it?.handle ?? item.name, seconds, thumb: item.poster ?? displayStillOf(item.url) ?? null, forCharacterId: ready ? forId : null } : null,
     caption: it?.caption ?? null,
     rows,
     forChar: fc,
