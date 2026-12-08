@@ -39,6 +39,9 @@ check("(c) a must-show far down (index 700) → 761", G.gridKeptOf(K(120), k0, [
 check("(c) two must-shows → the further one", G.gridKeptOf(K(120), k0, [700, 300]), K(761));
 check("(c) -1 (not in the view), a fraction or NaN → ignored", G.gridKeptOf(K(120), k0, [-1, 150.5, Number.NaN]), K(120));
 check("(c) a new view with a must-show past 120 → it, at once", G.gridKeptOf(K(900, "other"), k0, [200]), K(261));
+// audit 12-08: an upload running is a must-show for the END of the view (shown.length - 1) — the previews, the Upload tile's
+// progress and then the new pictures are its only feedback; the kept count then holds the whole view, also after the re-read
+check("(c) an upload into 907 (must-show 906) → every tile drawn; still all after the re-read adds 5", [G.gridDrawnOf(907, G.gridKeptOf(K(120), k0, [906])), G.gridDrawnOf(912, G.gridKeptOf(G.gridKeptOf(K(120), k0, [906]), k0, [-1]))], [907, 912]);
 
 // (d) drawn = kept, never past the view, never below 0
 check("(d) drawn — 120 of 907; 50 of 50; 0 of 0; kept past the list", [G.gridDrawnOf(907, K(120)), G.gridDrawnOf(50, K(120)), G.gridDrawnOf(0, K(120)), G.gridDrawnOf(907, K(2000))], [120, 50, 0, 907]);
@@ -69,7 +72,7 @@ check("(f) the whole view stays the source of Select all, the paint's set, the c
 ], [true, true, true, true]);
 check("(f) the drawn prefix: only on the page's grid (`select`), the open picture and the rename always drawn, the end observed, Upload after the last tile only", [
   /const drawn = select \? gridDrawnOf\(shown\.length, drawnNow\) : shown\.length;/.test(body),
-  /const mustShow = select && data \? \[current \? shown\.findIndex\(\(x\) => isCurrent\(x, current\)\) : -1, renaming \? shown\.findIndex\(\(x\) => x\.id === renaming\.id\) : -1\] : \[\];/.test(body),
+  /const mustShow = select && data \? \[current \? shown\.findIndex\(\(x\) => isCurrent\(x, current\)\) : -1, renaming \? shown\.findIndex\(\(x\) => x\.id === renaming\.id\) : -1, up \? shown\.length - 1 : -1\] : \[\];/.test(body),
   /drawn < shown\.length \? shown\.slice\(0, drawn\) : shown/.test(body),
   /\{data && !pendingChar && !allDrawn && <DrawMore n=\{drawn\} onMore=\{drawMore\} \/>\}/.test(body),
   /\{allDrawn && pending\}\s*\{allDrawn && uploadTile\}/.test(body),

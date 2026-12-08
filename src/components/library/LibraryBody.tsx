@@ -960,7 +960,9 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   // paint and the counts stay on the whole view (`shown`). The window (no `select`) draws every tile, as before. ──
   const gridKey = gridKeyOf(view.folder, view.kind, q);
   const [drawnKept, setDrawnKept] = useState<GridDrawn | null>(null);
-  const mustShow = select && data ? [current ? shown.findIndex((x) => isCurrent(x, current)) : -1, renaming ? shown.findIndex((x) => x.id === renaming.id) : -1] : [];
+  // an upload running draws the view to its end: its previews, the Upload tile's "Uploading 2 of 5" and then the new pictures
+  // (at the end of their block) are its only feedback — the kept count keeps them drawn after the re-read
+  const mustShow = select && data ? [current ? shown.findIndex((x) => isCurrent(x, current)) : -1, renaming ? shown.findIndex((x) => x.id === renaming.id) : -1, up ? shown.length - 1 : -1] : [];
   const drawnNow = gridKeptOf(drawnKept, gridKey, mustShow);
   if (select && drawnNow !== drawnKept) setDrawnKept(drawnNow); // React's "adjust state while rendering": the count kept for the view
   const drawn = select ? gridDrawnOf(shown.length, drawnNow) : shown.length;

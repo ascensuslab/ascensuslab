@@ -23,6 +23,7 @@ select click, growing with each picture added.
   already keeps the same object when nothing changed (OP5b), so a quiet Clean poll redraws no tile.
 - `AllOutfits.tsx`: its cards are built only while All outfits is shown. `PictureMenu.tsx`: the pictures' map only while
   a menu is open.
+- An upload running draws the view to its end (the audit's read, 12-08): its previews, the Upload tile's progress and the new pictures are its only feedback.
 - Unchanged on purpose: Select all, the paint's set, the counts, search and the Lightbox's order all use the WHOLE view
   (`shown`), never the drawn tiles. The Library has no shift-range select (none before either).
 
