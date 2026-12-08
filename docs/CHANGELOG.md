@@ -1,4 +1,5 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-12-08 — OP11 · All generations › By original: the tile is one box with two sibling controls (open, and the "used" badge) instead of a button inside a button (invalid HTML, a hydration warning on every open). `docs/changes/2026-12-08-op11-by-original-button.md`.
 ## 2026-12-08 — OP11 · History stops reading the old Bulk batches' figures on every open (2,013 rows, ≈ 500 kB, none drawn for the team account): a batch's aggregates are read once the list reaches it, the list waiting just before it. `docs/changes/2026-12-08-op11-history-batches-when-reached.md`.
 ## 2026-12-08 — OP9 · `/api/studio/open` answers a Server-Timing header (gate, sessions, strip, states), so a walk sees where the Studio's open spends its time before the next change. `docs/changes/2026-12-08-op9-open-timing.md`.
 ## 2026-12-08 — OP11 · An original's outputs (its Lightbox, All generations › By original) are read by `generations.run_id`: 73 → 1.6 ms for the most-used original, same 1,411 rows over all of them. `docs/changes/2026-12-08-op11-originals-run-id.md`.
