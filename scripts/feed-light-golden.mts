@@ -4,8 +4,9 @@
 //      video; the original stays `url`); stagePictureOf / stageRequestOf: display first, else light, else the original; never
 //      light with the raw on show, for a reference, or when the light is the original itself (a non-storage url)
 //   B  the wiring: FeedGrid's tile and the Lightbox's light picture read the one rule; the stage draws StagePicture for a
-//      light item; the original waits ORIGINAL_REST_MS, shows only once decoded, its download dropped on leave; the
-//      neighbours ahead ask stageRequestOf; Download / the phone / Compare never read `light`
+//      light item, on the desktop and the phone; the original waits ORIGINAL_REST_MS (not when already loaded this visit),
+//      shows only once decoded, its download dropped on leave; the neighbours ahead ask stageRequestOf; Download and
+//      Compare never read `light`
 //                                                                     npm run feed-light:golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -75,6 +76,7 @@ const lb = code("src/components/lightbox/Lightbox.tsx");
 const sp = code("src/components/lightbox/StagePicture.tsx");
 const phone = code("src/components/lightbox/PhoneLightbox.tsx");
 const cmp = code("src/components/lightbox/ComparePair.tsx");
+const css0 = src("src/components/lightbox/lightbox.css");
 check("B FeedGrid's tile draws tilePreviewOf (the one rule), no second 400 px expression", [/src=\{tilePreviewOf\(src\)\}/.test(grid), /thumbUrl\(src, 400\)/.test(grid)], [true, false]);
 check("B the stage: display → Still, else light → StagePicture (inside ZoomBox, keyed per item), else the original; the preload reads stageRequestOf", [
   /pic\.display \? \([\s\S]{0,120}<Still[\s\S]{0,120}\) : pic\.light \? \([\s\S]{0,80}<StagePicture url=\{pic\.url\} light=\{pic\.light\} className="lb-img" \/>/.test(lb),
@@ -85,11 +87,19 @@ check("B StagePicture: the original only after ORIGINAL_REST_MS, shown on load +
   /setTimeout\(\(\) => setWant\(true\), ORIGINAL_REST_MS\)/.test(sp), /clearTimeout/.test(sp), /\{want && \(/.test(sp),
   /im\.decode\(\)[\s\S]{0,80}setOn\(true\)/.test(sp), /removeAttribute\("src"\)/.test(sp), /lb-light\$\{on \? " off" : ""\}/.test(sp), /lb-orig\$\{on \? " on" : ""\}/.test(sp),
 ], [true, true, true, true, true, true, true]);
-const css = src("src/components/lightbox/lightbox.css");
+const css = css0;
 check("B the CSS: the original invisible until on, the light leaves only after the fade (no flash, no see-through cut-out)", [
   /img\.lb-orig\{opacity:0\}/.test(css), /img\.lb-orig\.on\{opacity:1;transition:opacity \.12s ease-out\}/.test(css), /img\.lb-light\.off\{opacity:0;transition:opacity 0s linear \.12s\}/.test(css),
 ], [true, true, true]);
-check("B the phone Lightbox, Compare and Download never read `light` (they keep the original)", [/\.light\b/.test(phone), /\.light\b/.test(cmp), /download[^\n]*\.light\b/i.test(lb)], [false, false, false]);
+check("B the phone stage draws the same light-first picture through the one rule (the item is already the file on show), stacked in .plb-lit; Compare and Download never read `light`", [
+  /const pic = stagePictureOf\(item, \{ feed: false, raw: false, original: false \}\);\s*if \(pic\?\.light\) \{\s*return \(\s*<div className="plb-lit">\s*<StagePicture url=\{pic\.url\} light=\{pic\.light\} className="plb-img" alt=\{item\.id\} \/>/.test(phone),
+  /<Stage key=\{item\.key\} item=\{view\}/.test(phone), /\.plb-lit\{position:relative;width:100%;height:100%\}/.test(css0), /\.plb-lit>\.plb-img\{position:absolute;inset:0\}/.test(css0),
+  /\.light\b/.test(cmp), /download[^\n]*\.light\b/i.test(lb),
+], [true, true, true, true, false, false]);
+check("B an original already loaded in this visit starts at once (no rest, no soft pulse on a step back or the Raw toggle), still shown only once decoded; the preview falls back to the original if its transformation is refused", [
+  /const loaded = new Set<string>\(\);/.test(sp), /useState\(\(\) => loaded\.has\(url\)\)/.test(sp), /if \(want\) return;/.test(sp), /loaded\.add\(url\);/.test(sp),
+  /<img src=\{light\}[^>]*onError=\{thumbFallback\}/.test(sp),
+], [true, true, true, true, true]);
 check("B the npm script", /"feed-light:golden": "tsx scripts\/feed-light-golden\.mts"/.test(src("package.json")), true);
 
 console.log(`\n${pass}/${pass + fail} OK`);

@@ -1482,9 +1482,9 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const pNo = renderToStaticMarkup(h(PhoneLightbox, { items, index: 2, onOpen: () => {}, raw: true }));
   const pTop = (html: string) => html.slice(html.indexOf('<div class="plb-top"'), html.indexOf('<div class="plb-media"'));
   check("(t) phone: the top bar's Raw (a 44 px target, the word, aria-pressed; .on while on), the media's file; none without onRaw", [
-    /<button type="button" class="plb-44 plb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><span class="v"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/span><\/button>/.test(pTop(pOff)), stageSrc(pOff, "plb-img"),
+    /<button type="button" class="plb-44 plb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><span class="v"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/span><\/button>/.test(pTop(pOff)), stageSrc(pOff, "plb-img lb-light"), // OP12 REPIN: the phone's first paint = the tile's preview too
     count(pTop(pOn), 'class="plb-44 plb-raw on"'), stageSrc(pOn, "plb-img"), count(pNo, "data-raw"),
-  ], [true, o0, 1, r0, 0]);
+  ], [true, tilePreviewOf(o0), 1, r0, 0]);
   const src0 = compareSourceOf(lb0)!;
   const pair = renderToStaticMarkup(h(ComparePair, { item: on, source: src0, maxH: compareHeightOf(on.ar) }));
   check("(t) Side by side with Raw on: the photo (the original) beside the RAW file", [src0.label, [...pair.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1])], ["Photo", [src0.url, r0]]);

@@ -14,7 +14,9 @@ an option for Bartolic, not built.
 **Decisions**
 - `LbItem.light` (new): the preview the page's tile already shows. `feedItems.tilePreviewOf(url)` is the ONE rule, read by
   FeedGrid's tile and by `lightboxItemOf` (pictures only; a video has none). Every page that uses `lightboxItemOf` gets it
-  (Feed, Saved's outputs, Trash, Made with, Originals) — all draw FeedGrid tiles.
+  (Feed, Saved's outputs, Trash, Made with, Originals). All but one draw FeedGrid tiles; `useOriginalBox`
+  (OriginalBox.tsx) draws none for its outputs, so there the preview may be a new transformation — the same class as the
+  strip's 200 px thumbs, once per picture opened there.
 - `stagePictureOf` → `{ url, display, light }`: `display` wins (the Library's), else `light`, else the original. Never a
   light with the raw on show (`lbShownOf(…, true)` drops it: it is the graded picture's preview), for a reference, or when
   it equals the url (a non-storage file). `stageRequestOf` (the neighbours ahead) = display ?? light ?? url: a neighbour's
@@ -23,9 +25,13 @@ an option for Bartolic, not built.
   `ORIGINAL_REST_MS` = 250 ms the original loads invisibly on top and shows (0.12 s fade) only once loaded AND decoded;
   the light one is hidden after the fade (a cut-out's transparency never shows it through). Same box, same
   `object-fit: contain` → no size jump; zoom / pan live on ZoomBox → kept. A step before the rest asks for nothing; a
-  step while the original loads removes its `src` (download cancelled).
+  step while the original loads removes its `src` (download cancelled). An original already loaded in this visit (a step
+  back, the l / Raw toggle) is asked for at once with no rest (audit HOLD 2: no soft pulse on a second look).
+- The phone stage (PhoneLightbox `Stage`) draws the same light-first `StagePicture`, stacked in `.plb-lit` (audit HOLD 1:
+  the neighbours ahead now preload previews, so a phone stage still drawing the original would have started each swipe
+  from nothing).
 - Unchanged, still the original (`url`): Download, Open original, drag, use as input, Compare / Side by side, Retouch,
-  Edit, the phone Lightbox (PhoneLightbox reads no `light`).
+  Edit.
 
 **Measured** (lab: headless Chromium, 30 real Feed pictures from production, the stage logic as shipped vs. as before
 — the "before" lab even cancels abandoned originals, which the old stage did not; throttled link, 40 ms latency;
