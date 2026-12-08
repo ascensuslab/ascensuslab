@@ -90,6 +90,7 @@ check("the visit carries the time and the keys out at the open", src.includes("v
 check("switch through the tabs' own pick", /if \(to && to !== sessOpenId\) pickSession\(to\);/.test(src), true);
 check("the strip applies shownInSession + outOfStrip", src.includes("shownInSession(t, sf)") && src.includes("!outOfStrip(sf, t)"), true);
 const runs = readFileSync(new URL("../src/components/studio/play/useStudioRuns.ts", import.meta.url), "utf8");
+check("useStudioRuns' unvisit maps every visit try through unvisited", runs.includes("(t.visit ? { ...t, visit: unvisited(t.visit, keys) } : t)"), true);
 check("useStudioRuns applies them too", runs.includes("shownInSession(t, filter)") && runs.includes("outOfStrip(filter, t)"), true);
 
 console.log(`studio-open-session golden: ${pass}/${pass + fail}`);
