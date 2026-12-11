@@ -1223,8 +1223,10 @@ for (const slug of T.BUILTIN_SLUGS) {
   const e = est(B.BUILTINS.seedance, { clip: "https://storage.realstagram.ai/uploads/x/reel.mp4", characters: [{ characterId: "c" }], resolution: "720p" }, [], reg);
   const s = (k: string) => e.steps.find((x: Any) => x.key === k) as Any;
   const llm = B.BUILTINS.seedance.steps.filter((x) => x.kind === "llm").map((x) => x.key);
+  // MU2 (2026-12-11): the 720p rate is the snapshot's (the daily sync moves it; was pinned at $0.300456)
+  const sdRate720 = (await import("@/lib/models/catalog")).getCatalogEntry("bytedance/seedance-2.5/reference-to-video")!.price.rows.find((r) => r.label === "720p · without reference video")!.usd;
   check("I seedance estimate: every Gemini call on the user's key (PK1, named), Seedance on the key at 720p × the 30 s stand-in (the sheet re-prices by the reel's seconds), the scripts free",
-    llm.every((k) => s(k).paidBy === "key" && s(k).usd > 0) && s("video").paidBy === "key" && Math.abs(s("video").usd - 0.300456 * 30) < 1e-6 &&
+    llm.every((k) => s(k).paidBy === "key" && s(k).usd > 0) && s("video").paidBy === "key" && Math.abs(s("video").usd - sdRate720 * 30) < 1e-6 &&
     ["measure", "who", "plan", "transcriptAgree", "transcriptPick", "briefMessage", "briefCheck", "writeMessage", "patches", "check", "settings"].every((k) => s(k).usd === 0),
     e.steps.map((x: Any) => [x.key, x.usd, x.paidBy, x.text]));
 }
