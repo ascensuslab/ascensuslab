@@ -1609,7 +1609,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           /* SL1 · pinned: the prompt (its template menu), the settings folded, the tries and Generate */
           <div ref={s3.ref} className={`bp-foot st-foot st-s3${s3.grown ? " grown" : ""}`} style={s3.style} aria-label="Prompt, settings and Generate">
             {s3.handle ? (
-              <div className="st-s3grip" role="separator" aria-orientation="horizontal" aria-label="Resize the prompt" title="Drag to make the prompt taller · double-click for the default" tabIndex={0} {...s3.handle}>
+              <div className="st-s3grip" role="separator" aria-orientation="horizontal" aria-label="Resize the prompt" title="Drag to resize the prompt · double-click for the default" tabIndex={0} {...s3.handle}>
                 <span aria-hidden />
               </div>
             ) : null}
