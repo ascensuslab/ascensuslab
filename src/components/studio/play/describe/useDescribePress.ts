@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { swapPlaces, swapQualitiesOf, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
 import {
-  DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describePressUsd, describeSystemOf, describeSettingsValue, ownMeta, readDescribeSettings, readerUsdOf, templateSystemOf,
+  DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describePressUsd, describeSystemOf, describeSettingsValue, readDescribeSettings, readerUsdOf, templateSystemOf,
   type DescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { MAKERS, makerFromModel, makerOf, makerRefused, makerSpecOf, makerUsd, ratioQualities, ratioSize, type Maker } from "@/lib/describeGenerate/generators";
@@ -220,24 +220,33 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
       .catch(() => toast({ kind: "err", title: "Not saved", detail: "The menu change did not save: try again." }));
   };
 
-  /** DG10 (the owner: "lets say we find a good template can we save it and just select it?"): the edited meta prompt
-   *  becomes one of his templates (the Templates page's own kind) and is picked at once; null = saved, else why not */
-  const saveMeta = async (name: string, words: string = settings.metaText): Promise<string | null> => {
-    const text = words.trim();
-    if (!text || !name.trim()) return "Give it a name first";
-    const r = await fetch("/api/studio/helper-templates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: name.trim(), line: "Describe & generate · meta prompt", text }) }).catch(() => null);
+  /** DG14 (the owner, 12-11: "when I click on edit it should show all the templates … I should be able to edit the
+   *  template, I should be able to just create a new template"): one of his templates saved — `id` = that one changed
+   *  in place (its other fields, e.g. a Prompt-tool template's needs and examples, sent back as they are), none = a new
+   *  one. → its id, or why not. */
+  const saveTemplate = async (t: { id?: string; name: string; text: string }): Promise<{ id: string } | { error: string }> => {
+    const name = t.name.trim();
+    const text = t.text.trim();
+    if (!name) return { error: "Give it a name first" };
+    if (!text) return { error: "The template is empty" };
+    let body: Record<string, unknown> = { name, text, line: "Describe & generate · meta prompt" };
+    if (t.id) {
+      const list = (await fetch("/api/studio/helper-templates", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)) as { templates?: Record<string, unknown>[] } | null;
+      const row = list?.templates?.find((x) => x.id === t.id);
+      if (!row) return { error: "That template is gone: save it as a new one" };
+      body = { id: t.id, name, text, line: row.line, writes: row.writes, needs: row.needs, examples: row.examples };
+    }
+    const r = await fetch("/api/studio/helper-templates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
     const a = (await r?.json().catch(() => null)) as { template?: { id?: string; name?: string }; error?: string } | null;
     const id = a?.template?.id;
-    if (!r?.ok || !id) return a?.error ?? "Not saved: try again";
-    const t: OwnMeta = { id, name: a.template?.name ?? name.trim(), text };
+    if (!r?.ok || !id) return { error: a?.error ?? "Not saved: try again" };
     forgetOwn();
-    setOwn((o) => [...o.filter((x) => x.id !== id), t]);
-    setSettings((x) => ({ ...x, meta: ownMeta(id), metaText: "" }));
-    return null;
+    setOwn((o) => [...o.filter((x) => x.id !== id), { id, name: a.template?.name ?? name, text }]);
+    return { id };
   };
 
   return {
-    templateText, refCap, saveMeta, hidden, setHidden,
+    templateText, refCap, saveTemplate, hidden, setHidden,
     settings, setSettings, own, maker, llms, readerUsd, qualities, places, refs, putRef, removeRef, clothing, clothingFor, setClothingFor, putClothing, removeClothing,
     price: Math.max(1, places.length) * describePressUsd(tries, readerUsd, makerUsd(maker, settings.quality)),
     tries: places.length * Math.max(1, tries),
