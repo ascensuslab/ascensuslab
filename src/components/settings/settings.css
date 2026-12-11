@@ -34,20 +34,3 @@
 .cp-page .av-row{font-size:14px}
 .cp-page .av-body .cn-btn{height:40px}
 
-
-/* MU1 (2026-12-11 — ModelsBox.tsx): Models — the title row as the other boxes'; one line per provider (its name · N new · gone),
-   the new models under it as quiet lines (name · kind), "Show all" past twelve; the sync's state line; Check / Add. */
-.co-models .cn-head{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
-.co-models .cn-head .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
-.mu-body{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:760px;min-width:0}
-.mu-provs{display:flex;flex-direction:column;gap:10px;width:100%}
-.mu-line{font-size:13px;color:var(--m-ink)}
-.mu-line .who{font-weight:600}
-.mu-line .sep,.mu-line .mute,.mu-list .mute{color:var(--m-mute)}
-.mu-line .bad{color:var(--m-mute)}
-.mu-list{list-style:none;margin:6px 0 0;padding:0 0 0 12px;display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--m-ink)}
-.mu-more{background:none;border:0;padding:0;font:inherit;color:var(--m-mute);text-decoration:underline;cursor:pointer}
-.mu-run{color:var(--m-ink)}
-.co-models a{color:inherit}
-.cp-page .mu-line,.cp-page .mu-list{font-size:14px}
-.cp-page .mu-body .cn-btn{height:40px}

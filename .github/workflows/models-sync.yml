@@ -12,7 +12,7 @@
 #      dispatches deploy.yml itself (`gh workflow run` — workflow_dispatch is the one event GITHUB_TOKEN may start; deploy.yml
 #      already has the trigger, unchanged). The snapshot is bundled at build: a model is live once that deploy is green.
 # MU1 (2026-12-11, docs/changes/2026-12-11-models-sync-button-mu1.md): (a) the language models' list (OpenRouter, `npm run
-# llm:sync`) is synced in the same run and committed with it; (b) Settings › Models' "Add" button starts this run
+# llm:sync`) is synced in the same run and committed with it; (b) the Playground's « New models » Add button starts this run
 # (workflow_dispatch through the app's GITHUB_SYNC_TOKEN). The gates are unchanged.
 name: Models catalog sync
 

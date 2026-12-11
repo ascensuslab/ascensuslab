@@ -50,6 +50,7 @@ import { monogram } from "@/lib/models/videoPicker";
 import { useAccountOutputs, useCatalogLists, useUsedCounts } from "@/components/playground/usePlaygroundData";
 import { useModelFavourites } from "@/components/playground/useFavourites";
 import Star from "@/components/playground/Star";
+import { NewModelsButton } from "@/components/playground/NewModels";
 
 const PREF_KEY = "rs.playground.catalog";
 /** the two views (A · Families list, B · Family sections) */
@@ -267,6 +268,8 @@ export type CatalogViewProps = {
   now?: number;
   /** A: the families open at first paint (the golden) */
   initialOpen?: readonly string[];
+  /** MU1: the title row's own tools after "Your runs" (the page: the owner's New models; the golden: none) */
+  tools?: ReactNode;
 };
 
 function Chev({ open }: { open: boolean }) {
@@ -584,6 +587,7 @@ export function CatalogView(p: CatalogViewProps) {
           <Link href={RUNS_HREF} className="pg-qbtn pg-runsl">
             {CAT_COPY.yourRuns}
           </Link>
+          {p.tools}
           {sw}
         </div>
         {body}
@@ -668,6 +672,7 @@ export function CatalogView(p: CatalogViewProps) {
           <Link href={RUNS_HREF} className="pg-qbtn pg-runsl">
             {CAT_COPY.yourRuns}
           </Link>
+          {p.tools}
           {sw}
           {search}
         </div>
@@ -745,6 +750,7 @@ export default function Catalog() {
       onJson={() => setFilters((f) => ({ ...f, json: !f.json }))}
       onFree={() => setFilters((f) => ({ ...f, free: !f.free }))}
       onQuery={(q) => setFilters((f) => ({ ...f, q }))}
+      tools={<NewModelsButton phone={phone} />}
     />
   );
 }
