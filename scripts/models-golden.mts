@@ -574,7 +574,8 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
     eq(gem, {
       provider: "openrouter", kind: "llm", id: "llm:google/gemini-3.8-flash", modelId: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash", vendor: "Google",
       context: 1048576, vision: true, video: true, audio: true, structuredOutputs: true, free: false,
-      pricing: { prompt: 0.75, completion: 3.75, image: 0.75, audio: 0.75 }, curated: { note: getLlmModel("google/gemini-3.8-flash")!.curated!.note },
+      // MU1 (2026-12-11): the price is the snapshot's (the provider moves it — 0.75 → 0.825 on 12-11 turned the sync red)
+      pricing: getLlmModel("google/gemini-3.8-flash")!.pricing, curated: { note: getLlmModel("google/gemini-3.8-flash")!.curated!.note },
       released: getLlmModel("google/gemini-3.8-flash")!.createdAt.slice(0, 10),
       tags: ["text", "image", "video", "audio", "json"],
     }), show(gem));

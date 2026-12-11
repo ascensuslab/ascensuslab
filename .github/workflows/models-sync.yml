@@ -87,11 +87,14 @@ jobs:
       - name: Gates (tsc · the catalog goldens · wan:golden)
         if: steps.diff.outputs.commit == 'true'
         run: |
-          npx tsc --noEmit
+          # every gate runs (MU1: a red one no longer hides the next), then any red one fails the run — nothing committed
+          RED=""
+          npx tsc --noEmit || RED="$RED tsc"
           for g in models:golden models:page-golden models:run-golden quote:golden search:golden \
                    brand:golden blueprints:golden workflows:catalog-golden workflows:nodes-golden wan:golden; do
-            echo "::group::$g"; npm run -s "$g"; echo "::endgroup::"
+            echo "::group::$g"; npm run -s "$g" || RED="$RED $g"; echo "::endgroup::"
           done
+          if [ -n "$RED" ]; then echo "::error::red gates:$RED"; exit 1; fi
 
       - name: Commit + push (bot)
         if: steps.diff.outputs.commit == 'true'
