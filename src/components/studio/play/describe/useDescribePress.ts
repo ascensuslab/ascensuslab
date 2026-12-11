@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { swapPlaces, swapQualitiesOf, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
 import {
-  DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describePressUsd, describeSystemOf, describeSettingsValue, readDescribeSettings, readerUsdOf, templateSystemOf,
+  DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describePressUsd, describeSystemOf, describeSettingsValue, ownMeta, readDescribeSettings, readerUsdOf, templateSystemOf,
   type DescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { MAKERS, makerFromModel, makerOf, makerRefused, makerSpecOf, makerUsd, ratioQualities, ratioSize, type Maker } from "@/lib/describeGenerate/generators";
@@ -37,6 +37,10 @@ const loadOwn = (): Promise<OwnMeta[]> => {
       return [];
     });
   return ownOnce;
+};
+/** the next read fetches his templates again (one was just saved) */
+const forgetOwn = () => {
+  ownOnce = null;
 };
 
 /** DG7c: the OpenRouter models that see pictures (the Describe with menu's list), read once a visit */
@@ -195,8 +199,24 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   // DG9: the references the picked model takes (its cap less the outfit's place), never more than the field's own cap
   const refCap = Math.max(1, Math.min(DESCRIBE_MAX_REFS, maker.max - (places.some((p) => clothing[p.url]) ? 1 : 0)));
 
+  /** DG10 (the owner: "lets say we find a good template can we save it and just select it?"): the edited meta prompt
+   *  becomes one of his templates (the Templates page's own kind) and is picked at once; null = saved, else why not */
+  const saveMeta = async (name: string): Promise<string | null> => {
+    const text = settings.metaText.trim();
+    if (!text || !name.trim()) return "Give it a name first";
+    const r = await fetch("/api/studio/helper-templates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: name.trim(), line: "Describe & generate · meta prompt", text }) }).catch(() => null);
+    const a = (await r?.json().catch(() => null)) as { template?: { id?: string; name?: string }; error?: string } | null;
+    const id = a?.template?.id;
+    if (!r?.ok || !id) return a?.error ?? "Not saved: try again";
+    const t: OwnMeta = { id, name: a.template?.name ?? name.trim(), text };
+    forgetOwn();
+    setOwn((o) => [...o.filter((x) => x.id !== id), t]);
+    setSettings((x) => ({ ...x, meta: ownMeta(id), metaText: "" }));
+    return null;
+  };
+
   return {
-    templateText, refCap,
+    templateText, refCap, saveMeta,
     settings, setSettings, own, maker, llms, readerUsd, qualities, places, refs, putRef, removeRef, clothing, clothingFor, setClothingFor, putClothing, removeClothing,
     price: Math.max(1, places.length) * describePressUsd(tries, readerUsd, makerUsd(maker, settings.quality)),
     tries: places.length * Math.max(1, tries),

@@ -250,6 +250,7 @@ function DescribePicks({ d }: { d: DescribeApi }) {
         spellCheck={false}
         onChange={(e) => set({ metaText: e.target.value === d.templateText ? "" : e.target.value })}
       />
+      {s.metaText ? <SaveMeta save={d.saveMeta} /> : null}
       <div className="dg-engine">
         <EnginePicker kind="image" modelsOnly task="image-to-image" label="Generate with" value={d.maker.id} onPick={(id) => set({ maker: id === MAKER_DEFAULT.id ? "" : id })} />
       </div>
@@ -282,10 +283,33 @@ function MetaMenu({ value, own, onPick }: { value: string; own: DescribeApi["own
       <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} className="hb-pop hb-llms dg-metas" role="menu" label="Meta prompt">
         <div className="hb-list">
           {DESCRIBE_METAS.map((m) => row(m.value, m.label, m.line))}
-          {own.length ? <div className="bp-mgrp">Your templates · the reader sees her references</div> : null}
+          {own.length ? <div className="bp-mgrp">Your templates</div> : null}
           {own.map((t) => row(ownMeta(t.id), t.name, "Your instructions"))}
         </div>
       </AnchoredPop>
     </>
+  );
+}
+
+/** DG10: the edited meta prompt saved as one of his templates, named in place (no browser prompt), then picked */
+function SaveMeta({ save }: { save: (name: string) => Promise<string | null> }) {
+  const [name, setName] = useState("");
+  const [why, setWhy] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    const no = await save(name);
+    setBusy(false);
+    setWhy(no);
+    if (!no) setName("");
+  };
+  return (
+    <div className="dg-save">
+      <input className="dg-savename" aria-label="The new template's name" placeholder="Name this version to keep it" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !busy && name.trim() && void go()} />
+      <button type="button" className="dg-reset" disabled={busy || !name.trim()} onClick={() => void go()}>
+        {busy ? "Saving…" : "Save as template"}
+      </button>
+      {why ? <span className="dg-why">{why}</span> : null}
+    </div>
   );
 }
