@@ -925,7 +925,7 @@ const decoded = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf("
   await refusedBefore("response_format { type: json_object }", { user: "x", response_format: { type: "json_object" } }, /^response_format is the request field as sent: .* — "type" is "json_object", not "json_schema"\.$/);
   await refusedBefore("response_format strict false", { user: "x", response_format: { type: "json_schema", json_schema: { name: "a", strict: false, schema: {} } } }, /"strict" is always true/);
   await refusedBefore("response_format with a field the request does not send", { user: "x", response_format: { ...RF, extra: 1 } }, /"extra", which the request does not send/);
-  await refusedBefore("reasoning \"yes\"", { user: "x", reasoning: "yes" }, "reasoning is true or false.");
+  await refusedBefore("reasoning \"yes\"", { user: "x", reasoning: "yes" }, "reasoning is true, false, or low/medium/high." /* K2 (12-06) widened it; repinned by MU1 */);
   await refusedBefore("temperature 3", { user: "x", temperature: 3 }, "temperature must be a number from 0 to 2.");
   await refusedBefore("the old `prompt` field → its words", { prompt: "x" }, /^`prompt` is now `user`/);
   await refusedBefore("the old `schema` field → its words", { user: "x", schema: { type: "object" } }, /^`schema` is now `response_format`/);
@@ -1173,7 +1173,7 @@ const norm = (ins: Any) => ({ ...ins, id: "<id>", r2_prefix: String(ins.r2_prefi
     ["the canvas not on our storage", { ...w, canvas: "https://evil.example/a.png" }, "The canvas picture is not in our storage."],
     ["6 extras", { ...w, extras: Array(6).fill(HEAD) }, "At most 5 extra pictures."],
     ["steps 3 (the graph's words)", { ...w, steps: 3 }, "Steps must be a whole number from 4 to 200."],
-    ["an unknown worker", { ...w, worker: "flux-x" }, /^No GPU worker "flux-x" — the workers: qwen21-bfs\.$/],
+    ["an unknown worker", { ...w, worker: "flux-x" }, /^No GPU worker "flux-x" — the workers: qwen21-bfs, krea2\.$/] /* K2 (12-06) added krea2; repinned by MU1 */,
     ["another user's character", { ...w, characterId: "66666666-6666-4666-8666-666666666666" }, "character not found"],
     ["notes too long", { ...w, task: "x".repeat(2001) }, /swap takes at most 2,000/],
   ];

@@ -268,7 +268,12 @@ const fresh = prev?.models ? written.filter((m) => !prevIds.has(m.id)) : [];
 const today = syncedAt.slice(0, 10);
 const dated = DRY ? null : await stampNew(MIRROR ? [] : fresh, readAdded(), { fallback: () => today });
 if (dated && MIRROR) for (const m of fresh) if (!dated.store[m.id]) { dated.store[m.id] = today; dated.fallback.push(m.id); }
-if (dated && (dated.header.length || dated.fallback.length)) writeAdded(dated.store);
+// MU1 (2026-12-11): a model the provider removed leaves added.json too (the store = dates of snapshot models only;
+// models:golden checks it — a removal had turned every daily sync red since 11-30)
+const keptIds = new Set(written.map((m) => m.id));
+const gone = dated ? Object.keys(dated.store).filter((id) => !keptIds.has(id)) : [];
+if (dated) for (const id of gone) delete dated.store[id];
+if (dated && (dated.header.length || dated.fallback.length || gone.length)) writeAdded(dated.store);
 
 // ── 5. the drift report ──────────────────────────────────────────────────────────────────────────────────────
 const byKind = (k: ModelKind) => models.filter((m) => m.kind === k).length;
@@ -305,5 +310,5 @@ section("endpoint differs from the kind (kept: the schema's word)", kindMismatch
 console.log(`\nschemas: ${models.length - schemaFailed.length} read, ${schemaFailed.length} failed · curated fixtures ${DRY ? "not written (dry)" : `written: ${fixturesWritten.length}`}` +
   `${exampleFailed.length ? ` · examples failed: ${exampleFailed.join(", ")}` : ""}`);
 if (!DRY) console.log(`snapshot → ${SNAPSHOT.replace(ROOT + "/", "")}${ONLY.size ? ` (--only: ${[...ONLY].join(", ")} refreshed; the other ${written.length - ONLY.size} records as they were)` : ""}`);
-if (dated) console.log(`added dates → src/lib/models/added.json: ${dated.header.length} new by header, ${dated.fallback.length} new as of today${dated.fallback.length ? ` (${dated.fallback.join(", ")})` : ""}`);
+if (dated) console.log(`added dates → src/lib/models/added.json: ${dated.header.length} new by header, ${dated.fallback.length} new as of today${dated.fallback.length ? ` (${dated.fallback.join(", ")})` : ""}, ${gone.length} removed`);
 if (curatedMissing.length) process.exitCode = 1;
