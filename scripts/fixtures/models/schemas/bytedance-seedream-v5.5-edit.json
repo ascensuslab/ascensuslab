@@ -97,8 +97,16 @@
           "size": {
             "type": "string",
             "default": "2048*2048",
-            "description": "Output image size in width*height pixels, chosen from the official presets of the 2k, 1.5k and 1k tiers in aspect ratios 1:1, 4:3, 3:4, 16:9, 9:16, 3:2, 2:3 and 21:9. The product of width × height is within [921,600 (1280*720), 4,624,220 (2048*2048*1.1025)]. The output does not automatically follow the aspect ratio of the input images; choose a matching size to keep it.",
+            "description": "Output image size in width*height pixels, in aspect ratios 1:1, 4:3, 3:4, 16:9, 9:16, 3:2, 2:3 and 21:9. Offers the largest size of each aspect ratio within the pixel limit (e.g., 2880*2880, 3840*2160) plus the official presets of the 2k, 1.5k and 1k tiers. The product of width × height is within [921,600 (1280*720), 8,294,400 (2880*2880)]. The output does not automatically follow the aspect ratio of the input images; choose a matching size to keep it.",
             "enum": [
+              "2880*2880",
+              "3264*2448",
+              "2448*3264",
+              "3840*2160",
+              "2160*3840",
+              "3504*2336",
+              "2336*3504",
+              "4368*1872",
               "2048*2048",
               "2368*1776",
               "1776*2368",
@@ -125,7 +133,7 @@
               "1568*672"
             ],
             "totalMinimum": 921600,
-            "totalMaximum": 4624220,
+            "totalMaximum": 8294400,
             "x-ui-component": "select"
           },
           "output_format": {

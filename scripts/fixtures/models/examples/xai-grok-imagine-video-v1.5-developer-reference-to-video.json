@@ -5,15 +5,15 @@
         "model": "xai/grok-imagine-video-v1.5-developer/reference-to-video",
         "duration": 5,
         "resolution": "720p",
-        "aspect_ratio": "9:16",
+        "aspect_ratio": "16:9",
         "image_urls": [
-          "https://static.atlascloud.ai/media/images/3bf89c853033fade05edcf9937b6620b.jpg"
+          "https://static.atlascloud.ai/media/images/f1a05c9c7e051e28b9edeb1c0f19130f.png"
         ],
-        "prompt": "Handheld UGC-style clip. The person from <IMAGE_0> looks at the camera and speaks warmly. Casual phone-camera framing, soft indoor light, short social clip."
+        "prompt": "A classic red vintage BMW sedan drives along a sun-drenched California-style coastal road at sunset. Warm golden light reflects across its glossy red paint, highlighting the iconic front grille, round twin headlights, and timeless bodywork. The camera captures a low-angle front three-quarter tracking shot, smoothly following the car as it moves forward. The wheels rotate naturally, and the suspension gently responds to subtle road vibrations.\n\nIn the background, tall palm trees sway softly in the breeze, while dense dark green trees frame the right side of the composition. Soft pink clouds drift slowly across a pastel-colored sky, blending shades of blush pink, warm peach, and pale cyan. Subtle reflections move across the windshield and side windows as the car passes through the changing sunlight.\n\nThe camera gradually moves closer to the front of the vehicle, emphasizing its classic automotive design. The overall motion is smooth, relaxed, and cinematic, capturing a nostalgic late-summer California atmosphere."
       },
       "outputs": {
         "outputs": [
-          "https://static.atlascloud.ai/media/videos/5c92d33b21ac457698b7b344b4b9fc8c.mp4"
+          "https://static.atlascloud.ai/media/videos/69222fe1fb6facc494295b40c479f7a5.mp4"
         ]
       }
     }
