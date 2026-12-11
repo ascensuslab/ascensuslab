@@ -201,8 +201,8 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
 
   /** DG10 (the owner: "lets say we find a good template can we save it and just select it?"): the edited meta prompt
    *  becomes one of his templates (the Templates page's own kind) and is picked at once; null = saved, else why not */
-  const saveMeta = async (name: string): Promise<string | null> => {
-    const text = settings.metaText.trim();
+  const saveMeta = async (name: string, words: string = settings.metaText): Promise<string | null> => {
+    const text = words.trim();
     if (!text || !name.trim()) return "Give it a name first";
     const r = await fetch("/api/studio/helper-templates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: name.trim(), line: "Describe & generate · meta prompt", text }) }).catch(() => null);
     const a = (await r?.json().catch(() => null)) as { template?: { id?: string; name?: string }; error?: string } | null;

@@ -9,7 +9,8 @@
 //   The foot            The reader sees the references, Settings folded (Quality, Shape, and DG7's Describe model and
 //                       Meta prompt), Stop before generating, Tries, Generate with the press's price
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useFold } from "../useFold";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import EnginePicker from "../EnginePicker";
@@ -209,6 +210,7 @@ function DescribeSets({ d }: { d: DescribeApi }) {
  *                    models that take her pictures (image-to-image) */
 function DescribePicks({ d }: { d: DescribeApi }) {
   const s = d.settings;
+  const [editing, setEditing] = useState(false);
   const set = (v: Partial<DescribeSettings>) => d.setSettings((x) => ({ ...x, ...v }));
   const readerId = s.reader || PICTURE_READERS[0].id;
   return (
@@ -231,26 +233,13 @@ function DescribePicks({ d }: { d: DescribeApi }) {
       <div className="cs-setr dg-setr">
         <span className="l">Meta prompt</span>
         <span className="dg-ctl">
-          <MetaMenu value={s.meta} own={d.own} onPick={(meta) => set({ meta, metaText: "" })} />
-          {s.metaText ? (
-            <button type="button" className="dg-reset" onClick={() => set({ metaText: "" })}>
-              Edited · back to the template
-            </button>
-          ) : null}
+          <MetaMenu value={s.meta} own={d.own} edited={!!s.metaText} onPick={(meta) => set({ meta, metaText: "" })} />
+          <button type="button" className="dg-reset" aria-haspopup="dialog" onClick={() => setEditing(true)}>
+            Edit
+          </button>
         </span>
       </div>
-      {/* DG9 (the owner: "we need to be able to edit it"): the meta prompt's words, editable right here; an edit is this
-          bar's own (the template stays as it is) */}
-      <textarea
-        className="dg-metatext"
-        aria-label="The meta prompt: what the reader is told"
-        value={s.metaText || d.templateText}
-        maxLength={META_TEXT_MAX}
-        rows={6}
-        spellCheck={false}
-        onChange={(e) => set({ metaText: e.target.value === d.templateText ? "" : e.target.value })}
-      />
-      {s.metaText ? <SaveMeta save={d.saveMeta} /> : null}
+      {editing ? <MetaEditor d={d} onClose={() => setEditing(false)} /> : null}
       <div className="dg-engine">
         <EnginePicker kind="image" modelsOnly task="image-to-image" label="Generate with" value={d.maker.id} onPick={(id) => set({ maker: id === MAKER_DEFAULT.id ? "" : id })} />
       </div>
@@ -259,7 +248,7 @@ function DescribePicks({ d }: { d: DescribeApi }) {
 }
 
 /** the Meta prompt menu, in the Prompt tool's chip-and-list look */
-function MetaMenu({ value, own, onPick }: { value: string; own: DescribeApi["own"]; onPick: (meta: string) => void }) {
+function MetaMenu({ value, own, edited, onPick }: { value: string; own: DescribeApi["own"]; edited: boolean; onPick: (meta: string) => void }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const builtIn = DESCRIBE_METAS.find((m) => m.value === value);
@@ -277,7 +266,7 @@ function MetaMenu({ value, own, onPick }: { value: string; own: DescribeApi["own
   return (
     <>
       <button ref={btn} type="button" className="hb-chip hb-model dg-meta" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <span className="v">{name}</span>
+        <span className="v">{name}{edited ? " · edited" : ""}</span>
         {Icon.chevron(11)}
       </button>
       <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} className="hb-pop hb-llms dg-metas" role="menu" label="Meta prompt">
@@ -291,25 +280,68 @@ function MetaMenu({ value, own, onPick }: { value: string; own: DescribeApi["own
   );
 }
 
-/** DG10: the edited meta prompt saved as one of his templates, named in place (no browser prompt), then picked */
-function SaveMeta({ save }: { save: (name: string) => Promise<string | null> }) {
+/** DG11 (the owner, 12-11: "it should just be an edit button that opens a new menu, where you actually see the full
+ *  MetaPrompt. If you just want to make a new one, you just edit it through there"): the full meta prompt (A, C or one
+ *  of his) in a panel over the Studio. The edit stays in the panel until he picks what to do with it:
+ *    Use for these runs     this bar sends the edited words (the template itself is unchanged)
+ *    Save as new template   named in place → one of his templates, picked (TV1: a template's text is never overwritten)
+ *    Back to the template   drops the bar's edit */
+function MetaEditor({ d, onClose }: { d: DescribeApi; onClose: () => void }) {
+  const s = d.settings;
+  const [text, setText] = useState(s.metaText || d.templateText);
   const [name, setName] = useState("");
   const [why, setWhy] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const go = async () => {
-    setBusy(true);
-    const no = await save(name);
-    setBusy(false);
-    setWhy(no);
-    if (!no) setName("");
+  const builtIn = DESCRIBE_METAS.find((m) => m.value === s.meta);
+  const title = builtIn?.label ?? d.own.find((t) => ownMeta(t.id) === s.meta)?.name ?? "Meta prompt";
+  const changed = text !== d.templateText;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const use = () => {
+    d.setSettings((x) => ({ ...x, metaText: changed ? text : "" }));
+    onClose();
   };
-  return (
-    <div className="dg-save">
-      <input className="dg-savename" aria-label="The new template's name" placeholder="Name this version to keep it" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !busy && name.trim() && void go()} />
-      <button type="button" className="dg-reset" disabled={busy || !name.trim()} onClick={() => void go()}>
-        {busy ? "Saving…" : "Save as template"}
-      </button>
-      {why ? <span className="dg-why">{why}</span> : null}
-    </div>
+  const save = async () => {
+    setBusy(true);
+    const no = await d.saveMeta(name, text);
+    setBusy(false);
+    if (no) return setWhy(no);
+    onClose();
+  };
+  return createPortal(
+    <div className="rs-modal-ov" onClick={onClose}>
+      <div className="rs-dialog dg-editor" role="dialog" aria-label={`Edit the meta prompt: ${title}`} onClick={(e) => e.stopPropagation()}>
+        <div className="dg-edhd">
+          <h3>{title}</h3>
+          <span className="dg-edsub">What the reader is told. Changes here never overwrite a template.</span>
+        </div>
+        <textarea className="dg-edtext" aria-label="The meta prompt" value={text} maxLength={META_TEXT_MAX} spellCheck={false} autoFocus onChange={(e) => setText(e.target.value)} />
+        <div className="dg-save">
+          <input className="dg-savename" aria-label="The new template's name" placeholder="Name it to keep it as a new template" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+          <button type="button" className="dg-reset" disabled={busy || !name.trim() || !text.trim()} onClick={() => void save()}>
+            {busy ? "Saving…" : "Save as new template"}
+          </button>
+        </div>
+        {why ? <div className="dg-why">{why}</div> : null}
+        <div className="dg-edft">
+          {changed ? (
+            <button type="button" className="dg-reset" onClick={() => setText(d.templateText)}>
+              Back to the template
+            </button>
+          ) : null}
+          <span className="sp" />
+          <button type="button" className="dg-reset" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="dg-reset dg-use" onClick={use}>
+            {changed ? "Use for these runs" : "Done"}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
