@@ -239,6 +239,15 @@ for (const [id, want] of Object.entries(EXPECT)) {
     const n = normalizeSchema(entryOf(WAN), { paths: wanJson.paths });
     return !!n.unsupported && n.fields.length === 1;
   })());
+  // MU2 (2026-12-11): HappyWan Prime's duration — a 2–45 slider whose default (-1) is an `x-special-values` "Smart"
+  const withInput = (props: Record<string, unknown>) => normalizeSchema(entryOf(WAN), { ...wanJson, components: { schemas: { Input: { type: "object", properties: props } } } });
+  const smart = withInput({ duration: { type: "integer", default: -1, minimum: 2, maximum: 45, step: 1, "x-ui-component": "slider", "x-special-values": { "-1": "Smart" } } }).fields.find((f) => f.name === "duration");
+  check("A MU2 special values on a range → a select: Smart (-1) first, then 2…45; the default -1 kept",
+    smart?.kind === "select" && smart.options?.length === 45 && eq(smart.options?.[0], { value: -1, label: "Smart" }) && smart.options?.[1]?.value === 2 && smart.options?.[44]?.value === 45 && smart.default === -1, show(smart));
+  const outside = withInput({ steps: { type: "integer", default: 0, minimum: 1, maximum: 50, "x-ui-component": "slider" } }).fields.find((f) => f.name === "steps");
+  check("A MU2 a number default outside its range (no special value) is dropped; the range stays a slider", outside?.kind === "slider" && outside.min === 1 && outside.max === 50 && outside.default === undefined, show(outside));
+  const tencent = withInput({ duration: { type: "integer", default: 5, step: 1, "x-ui-component": "slider", oneOf: [{ const: -1 }, { minimum: 4, maximum: 15 }] } }).fields.find((f) => f.name === "duration");
+  check("A MU2 an in-range default stays (oneOf range: Tencent's 4–15, default 5)", tencent?.default === 5 && tencent.kind === "slider", show(tencent));
   check("A scrub: names", scrubProviderName("AtlasCloud Image Upscaler") === "Image Upscaler" && scrubProviderName("Kling v3.0 Pro") === "Kling v3.0 Pro");
   check("A scrub: descriptions, URLs and the Atlas voice label untouched",
     scrubProvider("Subject references (Atlas naming; Atlas Cloud wrapper) https://static.atlascloud.ai/x.png · Atlas — Confident") ===
