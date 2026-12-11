@@ -199,6 +199,26 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   // DG9: the references the picked model takes (its cap less the outfit's place), never more than the field's own cap
   const refCap = Math.max(1, Math.min(DESCRIBE_MAX_REFS, maker.max - (places.some((p) => clothing[p.url]) ? 1 : 0)));
 
+  // DG12: the meta prompts kept out of the menu (never deleted: "not display")
+  const [hidden, setHiddenList] = useState<string[]>([]);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    void fetch("/api/studio/describe/meta-hidden", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((a: { ids?: string[] } | null) => live && a?.ids && setHiddenList(a.ids))
+      .catch(() => {});
+    return () => { live = false; };
+  }, [on]);
+  /** keep one out of the menu (hide) or bring it back; the list is saved for the account */
+  const setHidden = (id: string, hide: boolean) => {
+    const next = hide ? [...hidden.filter((x) => x !== id), id] : hidden.filter((x) => x !== id);
+    setHiddenList(next);
+    void fetch("/api/studio/describe/meta-hidden", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: next }) })
+      .then((r) => { if (!r.ok) throw new Error(String(r.status)); })
+      .catch(() => toast({ kind: "err", title: "Not saved", detail: "The menu change did not save: try again." }));
+  };
+
   /** DG10 (the owner: "lets say we find a good template can we save it and just select it?"): the edited meta prompt
    *  becomes one of his templates (the Templates page's own kind) and is picked at once; null = saved, else why not */
   const saveMeta = async (name: string, words: string = settings.metaText): Promise<string | null> => {
@@ -216,7 +236,7 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   };
 
   return {
-    templateText, refCap, saveMeta,
+    templateText, refCap, saveMeta, hidden, setHidden,
     settings, setSettings, own, maker, llms, readerUsd, qualities, places, refs, putRef, removeRef, clothing, clothingFor, setClothingFor, putClothing, removeClothing,
     price: Math.max(1, places.length) * describePressUsd(tries, readerUsd, makerUsd(maker, settings.quality)),
     tries: places.length * Math.max(1, tries),

@@ -233,7 +233,7 @@ function DescribePicks({ d }: { d: DescribeApi }) {
       <div className="cs-setr dg-setr">
         <span className="l">Meta prompt</span>
         <span className="dg-ctl">
-          <MetaMenu value={s.meta} own={d.own} edited={!!s.metaText} onPick={(meta) => set({ meta, metaText: "" })} />
+          <MetaMenu value={s.meta} own={d.own} edited={!!s.metaText} hidden={d.hidden} onHide={d.setHidden} onPick={(meta) => set({ meta, metaText: "" })} />
           <button type="button" className="dg-reset" aria-haspopup="dialog" onClick={() => setEditing(true)}>
             Edit
           </button>
@@ -247,21 +247,31 @@ function DescribePicks({ d }: { d: DescribeApi }) {
   );
 }
 
-/** the Meta prompt menu, in the Prompt tool's chip-and-list look */
-function MetaMenu({ value, own, edited, onPick }: { value: string; own: DescribeApi["own"]; edited: boolean; onPick: (meta: string) => void }) {
+/** the Meta prompt menu, in the Prompt tool's chip-and-list look. DG12: each row's "Don't show" keeps it out of the
+ *  menu (never deleted); "Hidden · n" at the foot lists those, each with "Show" to bring it back */
+function MetaMenu({ value, own, edited, hidden, onHide, onPick }: { value: string; own: DescribeApi["own"]; edited: boolean; hidden: readonly string[]; onHide: (id: string, hide: boolean) => void; onPick: (meta: string) => void }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [seeHidden, setSeeHidden] = useState(false);
   const builtIn = DESCRIBE_METAS.find((m) => m.value === value);
   const mine = own.find((t) => ownMeta(t.id) === value);
   const name = builtIn?.label ?? mine?.name ?? (value.startsWith("own:") ? "A template (loading…)" : "A · the photo only");
-  const row = (v: string, label: string, line: string) => (
-    <button key={v} type="button" role="menuitemradio" aria-checked={v === value} className={`hb-row dg-mrow${v === value ? " on" : ""}`} onClick={() => { onPick(v); setOpen(false); }}>
-      <span className="ck">{v === value ? Icon.check(12) : null}</span>
-      <span className="nm">
-        {label}
-        <span className="ln">{line}</span>
-      </span>
-    </button>
+  const all = [...DESCRIBE_METAS.map((m) => ({ v: m.value as string, label: m.label as string, line: m.line as string })), ...own.map((t) => ({ v: ownMeta(t.id), label: t.name, line: "Your instructions" }))];
+  const shown = all.filter((m) => !hidden.includes(m.v));
+  const off = all.filter((m) => hidden.includes(m.v));
+  const row = (m: { v: string; label: string; line: string }, isOff: boolean) => (
+    <div key={m.v} className={`dg-mline${isOff ? " off" : ""}`}>
+      <button type="button" role="menuitemradio" aria-checked={m.v === value} className={`hb-row dg-mrow${m.v === value ? " on" : ""}`} onClick={() => { onPick(m.v); setOpen(false); }}>
+        <span className="ck">{m.v === value ? Icon.check(12) : null}</span>
+        <span className="nm">
+          {m.label}
+          <span className="ln">{m.line}</span>
+        </span>
+      </button>
+      <button type="button" className="dg-hide" onClick={() => onHide(m.v, !isOff)} title={isOff ? "Show it in this menu again" : "Keep it out of this menu (nothing is deleted)"}>
+        {isOff ? "Show" : "Don't show"}
+      </button>
+    </div>
   );
   return (
     <>
@@ -271,9 +281,15 @@ function MetaMenu({ value, own, edited, onPick }: { value: string; own: Describe
       </button>
       <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} className="hb-pop hb-llms dg-metas" role="menu" label="Meta prompt">
         <div className="hb-list">
-          {DESCRIBE_METAS.map((m) => row(m.value, m.label, m.line))}
-          {own.length ? <div className="bp-mgrp">Your templates</div> : null}
-          {own.map((t) => row(ownMeta(t.id), t.name, "Your instructions"))}
+          {shown.filter((m) => !m.v.startsWith("own:")).map((m) => row(m, false))}
+          {shown.some((m) => m.v.startsWith("own:")) ? <div className="bp-mgrp">Your templates</div> : null}
+          {shown.filter((m) => m.v.startsWith("own:")).map((m) => row(m, false))}
+          {off.length ? (
+            <button type="button" className="dg-hidden-btn" aria-expanded={seeHidden} onClick={() => setSeeHidden((x) => !x)}>
+              Not shown · {off.length} {seeHidden ? "▴" : "▾"}
+            </button>
+          ) : null}
+          {seeHidden ? off.map((m) => row(m, true)) : null}
         </div>
       </AnchoredPop>
     </>

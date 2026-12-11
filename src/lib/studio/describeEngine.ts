@@ -101,8 +101,8 @@ export const describeInstructions = (neonRefs: boolean): string => (neonRefs ? D
 // ── DG7: the reader and the meta prompt ──
 /** the built-in meta prompts as the Settings menu lists them */
 export const DESCRIBE_METAS = [
-  { value: "A", label: "A · the photo only", line: "The reader sees the original alone" },
-  { value: "C", label: "C · sees her references", line: "The reader also sees her references" },
+  { value: "A", label: "A · the photo only", line: "Built in: describes the photo" },
+  { value: "C", label: "C · sees her references", line: "Built in: written for a reader that sees her references" },
 ] as const;
 /** DG7c: does the reader see her references (C and his own templates do; A does not). Pure. */
 export const seesRefsOf = (meta: string): boolean => meta !== "A";
