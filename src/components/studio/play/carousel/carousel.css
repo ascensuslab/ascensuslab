@@ -36,7 +36,7 @@
 .cb-line.why{color:var(--m-ink)}
 
 /* ── the try: the grid (her picture first, then the slides; no words on a tile); a tap opens THE lightbox (LB1) ── */
-.st-view>.stage.cb-gstage{display:block;overflow-y:auto;overscroll-behavior:contain;padding:16px}
+.st-view>.stage.cb-gstage{display:block;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:16px}
 .cb-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:978px;margin:0 auto}
 .cb-tile{appearance:none;position:relative;display:block;width:100%;aspect-ratio:3/4;margin:0;padding:0;border:0;border-radius:var(--r-thumb);overflow:hidden;
   background:var(--m-tile);font:inherit;color:inherit;cursor:pointer}
@@ -86,7 +86,7 @@
 .cb-stfold{display:none}
 .st-view.cb-view>.st-info.cb-side{width:300px}
 /* a step on the stage: the flow scrolls inside the stage */
-.st-view>.stage.cb-wstage{display:block;overflow-y:auto;overscroll-behavior:contain;padding:22px 26px}
+.st-view>.stage.cb-wstage{display:block;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:22px 26px}
 .cb-flow{min-width:0}
 .cb-flowin{max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
 .cb-blk{display:flex;flex-direction:column;gap:10px;min-width:0}

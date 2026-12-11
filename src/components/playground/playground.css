@@ -38,7 +38,7 @@
 
 /* the main column: full height, under the glass strip, its bar hidden (a gallery); VT3 (2026-10-26): 68 at its foot
    (16 + 36 + 16 — the last row scrolls clear of the corner control, where the view toggle and − / + now float) */
-.pg-main{position:fixed;left:220px;right:0;top:0;bottom:0;overflow:auto;padding:48px 0 68px;box-sizing:border-box;scrollbar-width:none}
+.pg-main{position:fixed;left:220px;right:0;top:0;bottom:0;overflow-y:auto;overflow-x:hidden;padding:48px 0 68px;box-sizing:border-box;scrollbar-width:none}
 .pg-title{height:60px;display:flex;align-items:center;gap:12px;padding:0 16px}
 .pg-title .t{font-size:20px;font-weight:600;letter-spacing:-0.015em}
 .pg-title .meta{font-size:12.5px;color:var(--m-mute);padding-top:3px;font-variant-numeric:tabular-nums}
