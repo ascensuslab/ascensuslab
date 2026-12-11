@@ -173,7 +173,14 @@ function DescribeSets({ d }: { d: DescribeApi }) {
         <span className="c">{swapSettingsLine(s)}</span>
         <span className="ch">{Icon.chevron(12)}</span>
       </button>
-      {open ? (
+      {open && d.maker.size === "none" ? (
+        <div className="cs-sets">
+          <div className="cs-setr">
+            <span className="l">Size</span>
+            <span>{d.maker.name} picks its own size</span>
+          </div>
+        </div>
+      ) : open ? (
         <div className="cs-sets">
           <div className="cs-setr">
             <span className="l">Quality</span>

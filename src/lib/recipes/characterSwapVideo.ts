@@ -174,7 +174,7 @@ export const characterSwapVideo: Recipe = {
         ...(v2 ? { output_format: "png" } : {}),
         characterId,
       }));
-      const got = await code("swapCheck", swapCheck, { urls: swaps.url });
+      const got = await code("swapCheck", swapCheck, { urls: swaps.url, errors: swaps.skippedErrors });
       swapUrl = str((got.urls as unknown[])?.find((u) => typeof u === "string" && u));
     }
 

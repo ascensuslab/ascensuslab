@@ -28,6 +28,7 @@ import { readKrea2Config } from "@/lib/krea2/loras";
 import { runMatch } from "@/lib/studio/characterSwap";
 import type { RunView } from "@/lib/workflows/types";
 import { toast } from "@/components/ui/feedback";
+import { studioFieldsOf } from "@/lib/studio/freeSize";
 import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "./useSwapViews";
 
@@ -43,7 +44,8 @@ export function useSeedreamSizes(on: boolean, model: string = SWAP_MODEL): Opt[]
     if (!on || options) return;
     let live = true;
     readModelInfo(model)
-      .then((a) => live && setGot({ model, options: (a?.model?.fields.find((f) => f.name === "size")?.options ?? []) as Opt[] }))
+      // the size as the Image Studio offers it (FM1/FM2: a free "W*H" text or Wan 2.7's 1K / 2K → a list of "W*H")
+      .then((a) => live && setGot({ model, options: (studioFieldsOf(model, a?.model?.fields ?? [], "image").find((f) => f.name === "size")?.options ?? []) as Opt[] }))
       .catch(() => live && setGot({ model, options: [] }));
     return () => {
       live = false;
