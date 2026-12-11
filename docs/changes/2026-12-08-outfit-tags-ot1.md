@@ -15,3 +15,8 @@ write captions for the missing stuff … use the cheap model, something like Dee
 - Button: Library › All outfits › Clean: « Write tags (N) » = the Clean outfits with no tags, sent to
   `POST /api/wardrobe/tag` 24 at a time (12 calls in parallel on the server).
 - No schema change. Plain-text JSON answer (not json_schema): not every reader on OpenRouter takes structured output.
+
+## OT2 (2026-12-11): button only
+Bartolic: "make it button only and it should display the number of clothes without tags". The automatic tagging
+after Save to Library / the Clean outfits auto-save is removed (`tagOutfitsLater` gone). The button reads
+« Write tags (N untagged) », « All tagged » (off) at 0; N is re-counted from the Library read after each run.

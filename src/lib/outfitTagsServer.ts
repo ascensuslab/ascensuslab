@@ -2,13 +2,10 @@
 //   tagOutfits(admin, accountId, ids)   one reader call per untagged outfit of the account (TAG_PARALLEL at once) on the
 //                                       account's OpenRouter key; each answer written to its row at once (tags, + labels /
 //                                       description where it has none). An outfit already tagged is skipped (no call).
-//   tagOutfitsLater(admin, accountId, ids)   the same after the answer (next/server after()) — the new Clean outfits of
-//                                       Save to Library and the Clean outfits auto-save; outside a request it does nothing
-//                                       (the Library's « Write tags » catches anything missed).
+// OT2 (2026-12-11, Bartolic: "make it button only"): no automatic tagging; only the Library's « Write tags (N) » calls it.
 // Service role, scoped by the account.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { after } from "next/server";
 import { MODELS } from "@/lib/llm-models";
 import { chatText } from "@/lib/openrouter";
 import { getActiveProviderKey } from "@/lib/providerKeyStore";
@@ -78,22 +75,4 @@ export async function tagOutfits(admin: SupabaseClient, accountId: string, ids: 
   };
   await Promise.all(Array.from({ length: Math.min(TAG_PARALLEL, rows.length) }, worker));
   return out;
-}
-
-/** Tag these outfits after the answer is sent (in parts of TAG_BATCH_MAX). Outside a request scope: nothing. */
-export function tagOutfitsLater(admin: SupabaseClient, accountId: string, ids: readonly string[]): void {
-  if (!ids.length) return;
-  try {
-    after(async () => {
-      for (let i = 0; i < ids.length; i += TAG_BATCH_MAX) {
-        const r = await tagOutfits(admin, accountId, ids.slice(i, i + TAG_BATCH_MAX)).catch((e) => {
-          console.error("[outfit tags]", e instanceof Error ? e.message : e);
-          return null;
-        });
-        if (r?.failed.length) console.error("[outfit tags] failed", r.failed.length, r.failed[0]?.error);
-      }
-    });
-  } catch {
-    /* not inside a request (a script, a golden): the Library's « Write tags » catches it */
-  }
 }

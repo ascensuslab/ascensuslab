@@ -2,8 +2,9 @@
 
 // OT1 (2026-12-08, Bartolic: "a button to write captions for the missing stuff"): All outfits' « Write tags (N) » on the
 // Clean tab — the Clean outfits without search tags, sent to /api/wardrobe/tag in parts of TAG_BATCH_MAX (one cheap
-// picture-reader call each, src/lib/outfitTags.ts), a toast counting them, the Library read again at the end. New Clean
-// outfits are tagged by the server on their own; this catches the old ones and any it missed.
+// picture-reader call each, src/lib/outfitTags.ts), a toast counting them, the Library read again at the end (N follows).
+// OT2 (2026-12-11, Bartolic: "make it button only and it should display the number of clothes without tags"): nothing
+// tags on its own; the button names how many have no tags, and shows « All tagged » (off) at 0.
 
 import { useState } from "react";
 import { apiCall } from "@/lib/apiCall";
@@ -15,9 +16,11 @@ import { tipAttrs } from "@/components/ui/HoverTips";
 type Answer = { tagged: string[]; skipped: string[]; failed: { id: string; error: string }[]; usd: number };
 
 export const TAG_COPY = {
-  button: (n: number) => `Write tags (${n.toLocaleString("en-US")})`,
+  button: (n: number) => `Write tags (${n.toLocaleString("en-US")} untagged)`,
+  allTagged: "All tagged",
+  allTaggedTip: "Every Clean outfit has its search tags",
   tip: (n: number) =>
-    `Write search tags (garments, colours, season, style) for the ${n} Clean ${n === 1 ? "outfit" : "outfits"} that have none. DeepSeek reads each picture, about $${Math.max(0.01, n * TAG_USD).toFixed(2)} in all. New Clean outfits get theirs on their own`,
+    `Write search tags (garments, colours, season, style) for the ${n} Clean ${n === 1 ? "outfit" : "outfits"} that have none. DeepSeek reads each picture, about $${Math.max(0.01, n * TAG_USD).toFixed(2)} in all`,
   working: (done: number, n: number) => `Writing tags… ${done} of ${n}`,
   done: (k: number) => `Tags written for ${k} ${k === 1 ? "outfit" : "outfits"}`,
   someFailed: (f: number) => `${f} could not be read. Press Write tags again to retry them`,
@@ -54,7 +57,11 @@ export function useOutfitTags(cleanItems: readonly WardrobeItem[], onDone: () =>
     }
   }
 
-  const button = missing.length ? (
+  const button = !missing.length ? (
+    <button type="button" className="lib-btn" data-write-tags="" disabled {...tipAttrs({ name: TAG_COPY.allTagged, say: TAG_COPY.allTaggedTip })}>
+      {TAG_COPY.allTagged}
+    </button>
+  ) : (
     <button
       type="button"
       className="lib-btn"
@@ -65,6 +72,6 @@ export function useOutfitTags(cleanItems: readonly WardrobeItem[], onDone: () =>
     >
       {TAG_COPY.button(missing.length)}
     </button>
-  ) : null;
+  );
   return { button, running, missing: missing.length };
 }
