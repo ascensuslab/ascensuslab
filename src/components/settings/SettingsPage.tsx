@@ -6,6 +6,7 @@
 //   Keys        #keys     KeysBox — the three providers' keys (a MEMBER seat reads them: no add / switch / rename / delete)
 //   Connectors  #connect  ConnectBox — the Claude connector (the account menu's Connect)
 //               #hub      HubConnectBox — Trend Hub (the CRM sign-in comes back to /settings?hub=<notice>#hub)
+//   Models      #models   ModelsBox — MU1: new models from the two providers, checked and added (an OWNER seat, any mode)
 //   Team        #members  MembersBox — an OWNER seat inside a TEAM only (team mode + the role)
 //   Activity    #activity ActivityBox — the account's event log, one quiet line per event; EVERYONE of the account (no
 //                         gate), personal or team
@@ -22,6 +23,7 @@ import { ActivityBox } from "@/components/settings/ActivityBox";
 import { ConnectBox } from "@/components/costs/ConnectPanel";
 import { HubConnectBox, useHubBox, type HubBox } from "@/components/costs/HubConnectBox";
 import { MembersBox } from "@/components/costs/MembersBox";
+import { ModelsBox } from "@/components/settings/ModelsBox";
 import { useTeam } from "@/lib/useTeam";
 import { useIsPhone } from "@/lib/useIsPhone";
 
@@ -56,13 +58,14 @@ function KeysSection({ className }: { className: string }) {
 }
 
 /** The page's boxes, desktop or phone (the classes differ; the order and the gates do not). */
-export function SettingsBoxes({ phone, hub, owner }: { phone: boolean; hub: HubBox; owner: string | null }) {
+export function SettingsBoxes({ phone, hub, owner, isOwner = false }: { phone: boolean; hub: HubBox; owner: string | null; isOwner?: boolean }) {
   return phone ? (
     <>
       <AccountBox className="co-keys cp-keys co-account" />
       <KeysSection className="co-keys cp-keys" />
       <ConnectBox className="co-keys cp-keys co-connect" />
       <HubConnectBox hub={hub} className="co-keys cp-keys co-hub" />
+      {isOwner && <ModelsBox owner className="co-keys cp-keys co-models" />}
       {owner !== null && <MembersBox meId={owner} className="co-keys cp-keys co-members" />}
       <ActivityBox className="co-keys cp-keys co-activity" />
     </>
@@ -72,6 +75,7 @@ export function SettingsBoxes({ phone, hub, owner }: { phone: boolean; hub: HubB
       <KeysSection className="co-keys" />
       <ConnectBox />
       <HubConnectBox hub={hub} />
+      {isOwner && <ModelsBox owner />}
       {owner !== null && <MembersBox meId={owner} />}
       <ActivityBox />
     </>
@@ -87,10 +91,11 @@ export default function SettingsPage() {
   // is their own owner and the box would show empty)
   const team = useTeam();
   const owner = team.mode && team.role === "owner" ? team.actor.id : null;
+  const isOwner = team.role === "owner";
   if (phone) {
     return (
       <div className="cp-page se-page" data-settings data-phone>
-        <SettingsBoxes phone hub={hub} owner={owner} />
+        <SettingsBoxes phone hub={hub} owner={owner} isOwner={isOwner} />
       </div>
     );
   }
@@ -99,7 +104,7 @@ export default function SettingsPage() {
       <div className="co-title">
         <span className="t">{SETTINGS_COPY.title}</span>
       </div>
-      <SettingsBoxes phone={false} hub={hub} owner={owner} />
+      <SettingsBoxes phone={false} hub={hub} owner={owner} isOwner={isOwner} />
     </div>
   );
 }

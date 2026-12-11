@@ -214,6 +214,8 @@ const S = "https://storage.realstagram.ai";
 // "realstagram/" and "realstagram" accepts live in brand.ts (LEGACY_SLUG).
 const ALLOW: { file: string; re: RegExp; why: string }[] = [
   { file: "src/lib/media.ts", re: /^export const GEN_DRAG_TYPE = "application\/x-realstagram-gen";$/, why: "GEN_DRAG_TYPE" },
+  // OG1's originals check: the old storage host still serves old links (LEGACY host, docs/BRAND.md) — MU1 allowlisted it
+  { file: "src/lib/originalsServer.ts", re: /^const HOSTS = \["https:\/\/storage\.ascensuslab\.com\/", "https:\/\/storage\.realstagram\.ai\/"\];$/, why: "originals HOSTS" },
 ];
 {
   const files: string[] = [];
@@ -278,7 +280,8 @@ const PROVIDER_RE = /anthropic|haiku|ANTHROPIC_API_KEY/i;
   const OPENROUTER_ID = new RegExp(`~?${VENDOR}/claude-[a-z0-9.-]+`, "gi");
   const ONE_ID = new RegExp(`^~?${VENDOR}/claude-[a-z0-9.-]+$`, "i");
   const SNAPSHOT = "src/lib/workflows/llm.snapshot.json";
-  const STRIPPED = (rel: string) => rel === "src/lib/workflows/llm-curated.json" || /^scripts\/[a-z0-9-]+-golden\.mts$/.test(rel);
+  // MU1: + src/lib/llm-models.ts — the app's picker list of OpenRouter ids, like the curated list
+  const STRIPPED = (rel: string) => rel === "src/lib/workflows/llm-curated.json" || rel === "src/lib/llm-models.ts" || /^scripts\/[a-z0-9-]+-golden\.mts$/.test(rel);
   const SELF = (rel: string, t: string) => rel === "scripts/brand-golden.mts" && /^const PROVIDER_RE = /.test(t);
   // PC1 part 2: the vendor's mark (the file, its attribution line, its manifest slug) — the header says why
   const MARK = (rel: string, t: string) =>
@@ -306,7 +309,8 @@ const PROVIDER_RE = /anthropic|haiku|ANTHROPIC_API_KEY/i;
       const t = line.trim();
       if (SELF(rel, t)) return void allowed.self++;
       if (MARK(rel, t)) return void allowed.marks++;
-      if (rel === SNAPSHOT) {
+      // MU1: the page golden's frozen copy of it is read the same way
+      if (rel === SNAPSHOT || rel === "scripts/fixtures/models/page-golden.llm.snapshot.json") {
         let id = "";
         try {
           id = String((JSON.parse(t.replace(/,$/, "")) as { id?: unknown }).id ?? "");

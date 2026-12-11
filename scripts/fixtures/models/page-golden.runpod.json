@@ -1,0 +1,41 @@
+{
+  "qwen21-bfs": {
+    "id": "qwen21-bfs",
+    "title": "Qwen 2.1 swap",
+    "description": "A character onto a photo — her face picture (required), and the body and expressions pictures you pick (any of her pictures in any slot), her extras with the extras — Qwen Image 2.1 with the BFS head LoRA on our own GPU: 1–3 pictures from one finished prompt and one seed, graded back towards the photo.",
+    "builder": "qwen21-bfs",
+    "model": "qwen21-bfs",
+    "mode": "swap",
+    "folder": "swaps",
+    "timeoutS": 5400,
+    "maxTimeoutS": 6000,
+    "inputs": [
+      { "name": "canvas", "label": "Photo", "description": "<image1>: the photo being edited (also the grade's colour reference) — a file on our storage.", "kind": "upload", "accept": "image", "required": true, "widget": "photo" },
+      { "name": "head", "label": "Face", "description": "<image2>: the face picture (face + hair) — required: the head swap is built on it.", "kind": "upload", "accept": "image", "required": true, "widget": "face" },
+      { "name": "body", "label": "Body", "description": "The body picture (proportions) — <image3> when given. Empty = none sent; the pictures after it move up one.", "kind": "upload", "accept": "image", "required": false, "nullable": true, "widget": "refs" },
+      { "name": "expressions", "label": "Expressions", "description": "The expression sheet, after the body when given. Empty = none sent.", "kind": "upload", "accept": "image", "required": false, "nullable": true, "widget": "refs" },
+      { "name": "clothing", "label": "Clothing", "description": "The outfit to wear, after the character's pictures when given. Empty = the photo's clothes stay.", "kind": "upload", "accept": "image", "required": false, "nullable": true, "widget": "outfit" },
+      { "name": "extras", "label": "Extra pictures", "description": "Further references after the clothing, numbered on with no gaps (≤ 10 pictures in all, the photo included). The prompt must say what each <imageN> is.", "kind": "uploads", "accept": "image", "required": false, "nullable": true, "minItems": 0, "maxItems": 5, "widget": "refs-grid" },
+      { "name": "prompt", "label": "Prompt", "description": "The FINISHED prompt Qwen reads (the prompt writer's output, maybe hand-edited); trimmed.", "kind": "textarea", "required": true, "maxLength": 20000, "widget": "prompt" },
+      { "name": "seed", "label": "Seed", "description": "Empty = a random seed (the row says which ran).", "kind": "integer", "required": false, "nullable": true, "min": 0, "max": 9007199254740991, "widget": "seed" },
+      { "name": "batch", "label": "Pictures", "description": "Pictures from one prompt + seed; each costs the same.", "kind": "integer", "required": false, "default": 1, "min": 1, "max": 3, "widget": "cells" },
+      { "name": "steps", "label": "Steps", "description": "One schedule over the three samplers (the template's proportions).", "kind": "integer", "required": false, "default": 80, "min": 4, "max": 200, "widget": "slider", "advanced": true },
+      { "name": "lutStrength", "label": "Grade", "description": "How strongly the result is graded back towards the photo; 0 = no visible grade.", "kind": "number", "required": false, "default": 0.3, "min": 0, "max": 1, "step": 0.05, "widget": "slider", "advanced": true },
+      { "name": "megapixels", "label": "Size (MP)", "description": "Output and canvas size together; empty = the template's 1.4 MP.", "kind": "number", "required": false, "nullable": true, "min": 0.25, "max": 2.5, "step": 0.05, "widget": "slider", "advanced": true }
+    ],
+    "outputs": [
+      { "key": "graded", "type": "images", "description": "the graded pictures, in the worker's order" },
+      { "key": "raw", "type": "images", "description": "the raw decodes, in the same order" },
+      { "key": "image", "type": "image", "description": "the first graded picture" },
+      { "key": "seed", "type": "number", "description": "the seed that ran" }
+    ],
+    "limits": {
+      "batch": { "min": 1, "max": 3 },
+      "steps": { "min": 4, "max": 200 },
+      "lutStrength": { "min": 0, "max": 1 },
+      "megapixels": { "min": 0.25, "max": 2.5 },
+      "extraRefs": 6,
+      "pictures": 10
+    }
+  }
+}
