@@ -76,7 +76,7 @@ import { CharacterPic } from "./Characters";
 import MadeWith from "./MadeWith";
 import References, { type LabelPending, type PendingUpload, type UseOption } from "./References";
 import TemplatesView from "./TemplatesView";
-import { CH_COPY, libraryHref, shortCharacterId, tagsOf, withName, withoutName, type UseNames } from "./characterModel";
+import { CHARACTER_TABS, CH_COPY, libraryHref, shortCharacterId, tagsOf, withName, withoutName, type CharacterTab, type UseNames } from "./characterModel";
 import { SLOT_COPY, ambientPicture, filledSlots, pageMeta, placeFiles, slotAssets } from "./slotsModel";
 import { errText, imageSize, isMigrationError } from "./characterUi";
 import { useAgencyVoices } from "./useAgencyVoices";
@@ -129,6 +129,47 @@ function useView(): [FeedShape, number, (s: FeedShape) => void, (z: number) => v
     }
   }, []);
   return [shape, size, setShape, setSize];
+}
+
+// CP2 (2026-12-11): the page's top is one tab at a time — References · Clothing · Looks & LoRAs · Voice — so her
+// generations sit a short scroll below. The tab is kept per screen ("rs.character.tab").
+const TAB_KEY = "rs.character.tab";
+function useTab(): [CharacterTab, (t: CharacterTab) => void] {
+  const [tab, setTabState] = useState<CharacterTab>("refs");
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        const t = localStorage.getItem(TAB_KEY);
+        if (CHARACTER_TABS.some((x) => x.id === t)) setTabState(t as CharacterTab);
+      } catch {
+        // a private window: References
+      }
+    });
+  }, []);
+  const setTab = useCallback((t: CharacterTab) => {
+    setTabState(t);
+    try {
+      localStorage.setItem(TAB_KEY, t);
+    } catch {
+      // not kept
+    }
+  }, []);
+  return [tab, setTab];
+}
+
+/** The tab row (role=tablist): the Pictures | Templates switch's look, at the left. */
+function CharacterTabs({ tab, phone, onTab }: { tab: CharacterTab; phone: boolean; onTab: (t: CharacterTab) => void }) {
+  return (
+    <div className={phone ? "ch-tabs phone" : "ch-tabs"}>
+      <div className="ch-viewseg" role="tablist" aria-label={CH_COPY.tabsLabel}>
+        {CHARACTER_TABS.map((t) => (
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} data-tab={t.id} onClick={() => onTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** The agency's names: GET /api/trending/agency-names → `names` (null = not known). Read once per page. The route
@@ -264,6 +305,7 @@ export default function CharacterPage({ id }: { id: string }) {
   const [copied, setCopied] = useState(false);
   const [now] = useState(() => Date.now());
   const [shape, size, setShape, setSize] = useView();
+  const [tab, setTab] = useTab();
   const switchRef = useRef<HTMLDivElement>(null);
 
   const c = all?.find((x) => x.id === cid) ?? null;
@@ -704,57 +746,64 @@ export default function CharacterPage({ id }: { id: string }) {
         )}
       </div>
 
-      <References
-        c={c}
-        names={useNames}
-        uses={uses}
-        pending={pending}
-        failed={failedSlots}
-        working={working}
-        moving={moving}
-        phone={phone}
-        onAddFiles={(files, tile, seen) => void addFiles(files, tile, seen)}
-        onAddExtras={addExtras}
-        onMoveToExtras={(a) => void changeAsset(a, () => setAssetSlot(a.id, null), "The picture could not be moved")}
-        onPutInSlot={(a, n) => {
-          // a slot with a picture going up to it takes no Put (References draws its number off): a swap there would be deleted
-          // by the Replace when it lands, a move into an empty one would send the upload to Extras. Nor one an extra is being put
-          // in already (its number off too) — a second Put would let the first one's hold go mid-flight
-          if (moving.has(n) || pendingRef.current.some((p) => p.slot === n)) return;
-          // a try at the slot clears its red, and the picture there is held — its Options, a drop, a tap and its sheet off — until
-          // a read that began after the PATCH lands (letGo in reload; the server replaces only the picture a Replace names in any
-          // case)
-          setFailed((f) => withoutSlots(f, [n]));
-          setMoving((m) => new Set(m).add(n));
-          const put = async () => {
-            await setAssetSlot(a.id, n);
-            movedAt.current.set(n, seq.current); // the read changeAsset makes next begins later: it lets the slot go
-          };
-          void changeAsset(a, put, "The picture could not be moved").finally(() => {
-            // not moved (refused, failed): let go now; moved, but the read was superseded (a settle, or a read still in flight)
-            // or failed after a newer one began: one more read, which lets it go when it lands
-            if (movedAt.current.has(n)) void reload(true);
-            else setMoving((m) => (m.has(n) ? new Set([...m].filter((x) => x !== n)) : m));
-          });
-        }}
-        onSetUse={(a, tag) => void changeAsset(a, () => setAssetUse(a.id, { for_use: tag }), "The picture could not be changed")}
-        onSetLabel={(a, label) => void changeAsset(a, () => setAssetUse(a.id, { label }), "The picture could not be renamed")}
-        onRemove={(a) => void removePicture(a)}
-        labelling={labelling}
-        onLabelAdd={addLabelled}
-        onLabelCancel={cancelLabelled}
-        templatesView={<TemplatesView c={c} phone={phone} />}
-      />
+      <CharacterTabs tab={tab} phone={phone} onTab={setTab} />
 
-      <LibrarySection c={c} phone={phone} onChange={() => void reload(true)} />
+      {tab === "refs" && (
+        <References
+          c={c}
+          names={useNames}
+          uses={uses}
+          pending={pending}
+          failed={failedSlots}
+          working={working}
+          moving={moving}
+          phone={phone}
+          onAddFiles={(files, tile, seen) => void addFiles(files, tile, seen)}
+          onAddExtras={addExtras}
+          onMoveToExtras={(a) => void changeAsset(a, () => setAssetSlot(a.id, null), "The picture could not be moved")}
+          onPutInSlot={(a, n) => {
+            // a slot with a picture going up to it takes no Put (References draws its number off): a swap there would be deleted
+            // by the Replace when it lands, a move into an empty one would send the upload to Extras. Nor one an extra is being put
+            // in already (its number off too) — a second Put would let the first one's hold go mid-flight
+            if (moving.has(n) || pendingRef.current.some((p) => p.slot === n)) return;
+            // a try at the slot clears its red, and the picture there is held — its Options, a drop, a tap and its sheet off — until
+            // a read that began after the PATCH lands (letGo in reload; the server replaces only the picture a Replace names in any
+            // case)
+            setFailed((f) => withoutSlots(f, [n]));
+            setMoving((m) => new Set(m).add(n));
+            const put = async () => {
+              await setAssetSlot(a.id, n);
+              movedAt.current.set(n, seq.current); // the read changeAsset makes next begins later: it lets the slot go
+            };
+            void changeAsset(a, put, "The picture could not be moved").finally(() => {
+              // not moved (refused, failed): let go now; moved, but the read was superseded (a settle, or a read still in flight)
+              // or failed after a newer one began: one more read, which lets it go when it lands
+              if (movedAt.current.has(n)) void reload(true);
+              else setMoving((m) => (m.has(n) ? new Set([...m].filter((x) => x !== n)) : m));
+            });
+          }}
+          onSetUse={(a, tag) => void changeAsset(a, () => setAssetUse(a.id, { for_use: tag }), "The picture could not be changed")}
+          onSetLabel={(a, label) => void changeAsset(a, () => setAssetUse(a.id, { label }), "The picture could not be renamed")}
+          onRemove={(a) => void removePicture(a)}
+          labelling={labelling}
+          onLabelAdd={addLabelled}
+          onLabelCancel={cancelLabelled}
+          templatesView={<TemplatesView c={c} phone={phone} />}
+        />
+      )}
 
-      <HerLook key={c.id} c={c} phone={phone} onSaved={settle} />
+      {tab === "clothing" && <LibrarySection c={c} phone={phone} onChange={() => void reload(true)} />}
 
-      <Krea2Loras key={`krea2:${c.id}`} c={c} phone={phone} onSaved={settle} />
+      {tab === "details" && (
+        <>
+          <HerLook key={c.id} c={c} phone={phone} onSaved={settle} />
+          <Krea2Loras key={`krea2:${c.id}`} c={c} phone={phone} onSaved={settle} />
+        </>
+      )}
 
-      <VoiceSection voices={myVoices} phone={phone} rv={{ characterId: c.id, name: c.name, allVoiceIds: agencyVoices.voices.map((v) => v.voice_id) }} />
+      {tab === "voice" && <VoiceSection voices={myVoices} phone={phone} rv={{ characterId: c.id, name: c.name, allVoiceIds: agencyVoices.voices.map((v) => v.voice_id) }} />}
 
-      <MadeWith c={c} characters={all ?? []} jobs={made.jobs} count={st ? st.videos : null} shape={shape} size={size} phone={phone} more={made} />
+      <MadeWith c={c} characters={all ?? []} jobs={made.jobs} shape={shape} size={size} phone={phone} more={made} />
     </div>
   );
 }

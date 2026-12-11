@@ -23,7 +23,8 @@ import {
 import type { StudioDraft, StudioPic } from "@/lib/studio/play";
 import { readStudioStamp } from "@/lib/studio/play";
 import type { CharacterWithAssets } from "@/lib/characters";
-import { readStoredLook } from "@/lib/characterSwap/look";
+import { pressLook, readStoredLook } from "@/lib/characterSwap/look";
+import { readKrea2Config } from "@/lib/krea2/loras";
 import { runMatch } from "@/lib/studio/characterSwap";
 import type { RunView } from "@/lib/workflows/types";
 import { toast } from "@/components/ui/feedback";
@@ -100,7 +101,8 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   const generate = async () => {
     if (!draft) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
-    const look = readStoredLook(character?.settings?.look);
+    // HD1: her description alone (or none: switched off on her page)
+    const look = pressLook(readStoredLook(character?.settings?.look), "swap", readKrea2Config(character?.settings?.krea2)?.details);
     const given = sized.map((x) => ({ place: x.place, size: x.size! }));
     const base = { characterId: draft.characterId!, her, tries, settings, look, samPrompt: samPromptFor(character?.gender) };
     const bodies = swapPressBodies(given, base, () => crypto.randomUUID());

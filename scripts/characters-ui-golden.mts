@@ -89,7 +89,8 @@ import { familyOfId, forUseName, prettyModelName, sharedWords, workerUseName } f
 import { readAgencyNames } from "@/lib/charactersServer";
 import { INFLIGHT_READ_MAX, inflightIds, isInflightRow, mergeById, mergePage, newestFirst } from "@/components/characters/madeWithPages";
 import { characterRowsFilter } from "@/lib/characterRows";
-import MadeWithMod from "@/components/characters/MadeWith";
+import MadeWithMod, { finalGenerationsOf } from "@/components/characters/MadeWith";
+import type { Job } from "@/lib/jobs";
 import * as CharacterPageMod from "@/components/characters/CharacterPage";
 import type { GenRow } from "@/lib/jobs";
 import { storageBase } from "@/lib/brand";
@@ -505,12 +506,18 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   ], [true, true, false, true, true]);
   const c0 = { id: ID, name: "Anna", agency_names: [], assets: emptyAssets() } as unknown as CharacterWithAssets;
   const mw = (more?: { hasMore: boolean; loadingMore: boolean; loadMore: () => Promise<boolean> }) =>
-    renderToStaticMarkup(h(MadeWith as never, { c: c0, characters: [c0], jobs: [], count: 1032, shape: "rows", size: 2, ...(more ? { more } : {}) } as never));
+    renderToStaticMarkup(h(MadeWith as never, { c: c0, characters: [c0], jobs: [], shape: "rows", size: 2, ...(more ? { more } : {}) } as never));
   const idle = mw({ hasMore: true, loadingMore: false, loadMore: async () => true });
   const busy = mw({ hasMore: true, loadingMore: true, loadMore: async () => true });
-  check("(i) the sentinel after the grid: empty while idle (0 px — nothing said), \"Reading…\" while a page is read; the heading's count untouched", [
-    idle.includes('<div class="ch-more" data-testid="made-with-more"></div>'), busy.includes('<div class="ch-more" data-testid="made-with-more">Reading…</div>'), idle.indexOf("ch-madegrid") < idle.indexOf("ch-more"), idle.includes('<span class="s tnum">1032</span>'), CH_COPY.reading,
+  // CP2 REPIN (2026-12-11): the heading is "Generations" with no count (the card's count holds every row, the grid only finals)
+  check("(i) the sentinel after the grid: empty while idle (0 px — nothing said), \"Reading…\" while a page is read; the heading \"Generations\", no count", [
+    idle.includes('<div class="ch-more" data-testid="made-with-more"></div>'), busy.includes('<div class="ch-more" data-testid="made-with-more">Reading…</div>'), idle.indexOf("ch-madegrid") < idle.indexOf("ch-more"), idle.includes('<span class="t">Generations</span>') && !idle.includes("tnum"), CH_COPY.reading,
   ], [true, true, true, true, "Reading…"]);
+  // CP2: only final generations — no failed row, no step on the way (final: false), no Clean outfit try (step first / retry)
+  const fj = (id: string, status: string, workflow?: Record<string, unknown>, prompt = "Elena at the beach") => ({ id, dbId: id, status, prompt, startedAt: 0, params: workflow ? { workflow } : {} }) as unknown as Job;
+  check("(i) CP2 her grid keeps final generations only: a plain row and a final step stay; a step on the way, a failed row, a Clean outfit try and a Studio outfit extraction leave", [
+    finalGenerationsOf([fj("a", "done"), fj("b", "done", { key: "swaps", final: true }), fj("c", "done", { key: "depth", final: false }), fj("d", "error"), fj("e", "done", { key: "first", final: true }), fj("f", "done", { key: "retry", final: true }), fj("g", "done", { key: "run", final: true }, "Extract the complete outfit worn by the person in this image and present it as a ghost mannequin product photo")]).map((j) => j.id),
+  ], [["a", "b"]]);
   const css = readFileSync("src/components/characters/characters.css", "utf8");
   const mwSrc = readFileSync("src/components/characters/MadeWith.tsx", "utf8");
   check("(i) the sentinel: one observer rooted at .ch-scroll, 800 px ahead; asks only with more and nothing in flight; .ch-more:empty is 0 px", [
@@ -832,8 +839,9 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     /openLibrary\(\{/.test(folderSrc) && /none: false,/.test(folderSrc), /lib\.patchLinks\(await linkWardrobeItems\(\[it\.id\], c\.id, true, sub\)\);\s*await lib\.refresh\(true\);/.test(folderSrc),
     /\.includes\("Files"\)/.test(folderSrc) && /void body\.addFiles\(files\)/.test(folderSrc), /window\.addEventListener\("drop"/.test(folderSrc),
   ], [true, true, true, true, true, true, false]);
-  const order = ["<References", "<LibrarySection", "<VoiceSection", "<MadeWith"].map((x) => pageSrc.indexOf(x));
-  check("(l) CH1 the sections' order on the page: References · Library · Voice · Made with", [order.every((x) => x > 0), order.every((x, i) => i === 0 || x > order[i - 1])], [true, true]);
+  // CP2 REPIN (2026-12-11): the tabs first, then one tab's section at a time (References · Clothing = the Library · Looks & LoRAs · Voice), the grid last
+  const order = ["<CharacterTabs", "<References", "<LibrarySection", "<HerLook", "<VoiceSection", "<MadeWith"].map((x) => pageSrc.indexOf(x));
+  check("(l) CP2 the page's order: the tabs · References · Clothing · Looks & LoRAs · Voice · Generations", [order.every((x) => x > 0), order.every((x, i) => i === 0 || x > order[i - 1])], [true, true]);
 
   // ── the voice tiles (VoiceTile) ──
   const vs = (voices: readonly AgencyVoice[], phone = false) => renderToStaticMarkup(h(VoiceSection, { voices, phone }));

@@ -39,7 +39,7 @@
 //      Character swap), the /studio/carousel redirect, the top bar, History's Open in Studio
 //   npm run character-swap:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { definition, SWAP_DEPTH, SWAP_MODEL, SWAP_NEON, SWAP_SAM } from "@/lib/characterSwap/definition";
-import { ARIA_SWAP_LOOK, NO_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, lookOf, readStoredLook } from "@/lib/characterSwap/look";
+import { ARIA_SWAP_LOOK, NO_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, descriptionOf, lookOf, pressLook, readStoredLook } from "@/lib/characterSwap/look";
 import {
   BODY_BLOCK, SAM_FIELDS, SYSTEM_POSE, USER_MESSAGE, bodyFooter, bodyHeader, neonFields, neonSystem, poseFooter, poseHeader, swapPromptFor,
   MATCH_DEFAULT,
@@ -885,6 +885,20 @@ function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
   let p = ce.DEFAULT_PLAN_STATE;
   for (const s of ["now", "big", "moment", "pro"] as const) p = ce.togglePlan(p, s);
   return p;
+}
+// HD1 (2026-12-11): her one description — fixed structure + one sentence; the old boxes seed it; a switch turns it off
+{
+  const d = "long auburn hair, very large natural bust";
+  const st = readStoredLook({ hair: "long, straight and auburn, exactly as in image 2", figure: "her bust", description: d, off: ["krea2", "x"] });
+  ok(st?.description === d && JSON.stringify(st?.off) === '["krea2"]', "HD1 the description and the switches read back (an unknown switch dropped)");
+  ok(
+    bodyHeader(lookOf({ description: d })) ===
+      "Image 1 is a depth map of the room only (brighter = closer): the room follows its shapes, and she is placed in it exactly as the text describes, in its pose, framing and camera angle. Image 2 is her face, 1 to 1, and the only face reference. Images 3 and 4 are her body: her shoulders, bust, waist, hips and thighs come only from them; the clothes in them are never worn and never appear, and the white circle only hides a face. Her description: long auburn hair, very large natural bust. ",
+    "HD1 Body match header with a description: fixed structure, her description as one sentence, no old box words",
+  );
+  ok(bodyHeader(lookOf(SEED_LOOKS.elena)).includes("Her hair is long, straight and auburn copper-brown") && !bodyHeader(lookOf(SEED_LOOKS.elena)).includes("Her description"), "HD1 an old run's look (no description) writes as before");
+  ok(descriptionOf({ hair: "long and black, exactly as in image 2" }, "huge bust") === "Her hair is long and black. huge bust.", "HD1 the old words seed the description");
+  ok(pressLook(st, "swap")?.description === d && pressLook(st, "krea2") === null && pressLook(null, "swap") === null, "HD1 a press sends the description alone, none when switched off or empty");
 }
 if (fails.length) {
   console.error(`character-swap golden: ${fails.length} failed, ${pass} passed`);

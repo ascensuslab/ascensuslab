@@ -60,7 +60,8 @@ export function neonFields(m: SwapMatch, place: unknown, bodyRefs: readonly stri
 }
 
 /** "Her hair is …. " — none of hers: left out (her face picture decides) */
-const hairLine = (l: CharacterLook): string => (l.hair ? `Her hair is ${l.hair}. ` : "");
+const hairLine = (l: CharacterLook): string =>
+  `${l.hair ? `Her hair is ${l.hair}. ` : ""}${l.description ? `Her description: ${/[.!?]$/.test(l.description) ? l.description : `${l.description}.`} ` : ""}`;
 /** A's HEADER (it ends with "The photo: "). Pure. */
 export const poseHeader = (l: CharacterLook): string =>
   `Image 1 is a depth map of the photo to make (brighter = closer): she follows its pose, framing, camera angle and silhouette exactly, and the room follows its shapes. Image 2 is her face, 1 to 1, and the only face reference. Images 3 and 4 give only ${l.figure}; ${l.clothes}, and the white circle only hides a face. ${hairLine(l)}The photo: `;
