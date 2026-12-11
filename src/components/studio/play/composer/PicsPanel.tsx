@@ -162,7 +162,7 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
             <span className="w">
               {Icon.plus(14)} {place}
             </span>
-            {count ? <span className="c">{count}</span> : null}
+            {count ? <Count line={count} /> : null}
           </button>
           {onClear && !inRow ? (
             <button type="button" className="lnk cp-clear" onClick={onClear}>
@@ -172,6 +172,20 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
         </div>
       </div>
     </section>
+  );
+}
+
+/** the count line, a part per kind ("Pictures 3 of 30", "Videos 0 of 10"): one line beside the words, or stacked when
+ *  the place fills a single tile of the last row (OV1 — the line never pushes past the panel) */
+function Count({ line }: { line: string }) {
+  return (
+    <span className="c">
+      {line.split(" · ").map((t, i) => (
+        <span key={i} className="ci">
+          {t}
+        </span>
+      ))}
+    </span>
   );
 }
 

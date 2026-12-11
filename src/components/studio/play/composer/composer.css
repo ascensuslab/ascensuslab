@@ -38,8 +38,15 @@
 .cp-place:hover{background:var(--m-glass-2)}
 .cp-place .w{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cp-place .w svg{flex:none;color:var(--m-mute)}
-.cp-place .c{flex:none;font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+/* OV1 (12-11): the count may shrink (an ellipsis), never push past the panel — it made the bar scroll sideways */
+.cp-place .c{flex:0 1 auto;min-width:0;font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-place .c .ci+.ci::before{content:"·";margin:0 5px}
 .cp-last.in .cp-place{height:auto;min-height:40px}
+/* in the last picture row (1–3 tiles wide): stacked and centred — the words, then each count on its own line */
+.cp-last.in .cp-place{flex-direction:column;justify-content:center;gap:6px;padding:8px;text-align:center}
+.cp-last.in .cp-place .w{flex:none;max-width:100%;flex-direction:column;gap:6px;font-size:12px;line-height:1.35;white-space:normal}
+.cp-last.in .cp-place .c{flex:none;max-width:100%;display:flex;flex-direction:column;align-items:center;font-size:11.5px;line-height:1.35;white-space:normal}
+.cp-last.in .cp-place .c .ci+.ci::before{content:none}
 .cp-clear{flex:none;padding:0 4px}
 .cp-panel.over .cp-place{border-color:var(--m-ink)}
 /* CSW8 · fixed places (Character swap's bar): a click picks (no grab); the one being picked ringed; an empty place dashed

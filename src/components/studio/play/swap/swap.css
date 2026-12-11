@@ -125,7 +125,7 @@
    the right; its line gives way first), then its content. The words 14 / 1.6 in the kit's box (--m-glass-3, the
    --m-edge-2 ring, radius 6), as tall as they are (Words `grow`) — the Instructions show their first lines until a
    click (then whole); the flow scrolls into the stage's bottom padding. */
-.cs-flow{align-self:stretch;flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.cs-flow{align-self:stretch;flex:1;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
 .st-view>.stage>.cs-flow{margin-bottom:-26px;padding-bottom:26px}
 .cs-flowin{max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
 .cs-blk{display:flex;flex-direction:column;gap:10px;min-width:0}
