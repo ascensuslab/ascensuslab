@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { swapPlaces, swapQualitiesOf, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
 import {
-  DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describePressUsd, describeSystemOf, describeSettingsValue, readDescribeSettings, readerUsdOf,
+  DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describePressUsd, describeSystemOf, describeSettingsValue, readDescribeSettings, readerUsdOf, templateSystemOf,
   type DescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { MAKERS, makerFromModel, makerOf, makerRefused, makerSpecOf, makerUsd, ratioQualities, ratioSize, type Maker } from "@/lib/describeGenerate/generators";
@@ -22,6 +22,7 @@ import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "../swap/useSwapViews";
 import { useSeedreamSizes } from "../swap/useSwapPress";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
+import { DESCRIBE_MAX_REFS } from "@/lib/describeGenerate/definition";
 
 /** DG7: his own templates (the Meta prompt menu lists them by name), read once a visit */
 export type OwnMeta = { id: string; name: string; text: string };
@@ -179,7 +180,7 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
         ask: typeof i.ask === "string" ? i.ask : undefined,
         size: i.size,
         tries: 1,
-        settings: { quality: s.quality, shape: s.shape, stop: false, neonRefs: i.neonRefs === true, reader: typeof i.reader === "string" ? i.reader : "", meta: s.meta, maker: typeof i.maker === "string" ? i.maker : "" },
+        settings: { quality: s.quality, shape: s.shape, stop: false, neonRefs: i.neonRefs === true, neonClothing: i.neonClothing !== false, reader: typeof i.reader === "string" ? i.reader : "", meta: s.meta, maker: typeof i.maker === "string" ? i.maker : "" },
         metaName: typeof i.templateName === "string" ? i.templateName : null,
         makerSpec: typeof i.makerSpec === "string" ? i.makerSpec : undefined,
         reuse: { paragraph: reuse.paragraph, prompt: reuse.prompt, refs: reuse.refs },
@@ -189,7 +190,13 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
     );
   };
 
+  // DG9: the meta prompt's own words (what the bar's text box shows until he edits it)
+  const templateText = templateSystemOf(settings, own).system;
+  // DG9: the references the picked model takes (its cap less the outfit's place), never more than the field's own cap
+  const refCap = Math.max(1, Math.min(DESCRIBE_MAX_REFS, maker.max - (places.some((p) => clothing[p.url]) ? 1 : 0)));
+
   return {
+    templateText, refCap,
     settings, setSettings, own, maker, llms, readerUsd, qualities, places, refs, putRef, removeRef, clothing, clothingFor, setClothingFor, putClothing, removeClothing,
     price: Math.max(1, places.length) * describePressUsd(tries, readerUsd, makerUsd(maker, settings.quality)),
     tries: places.length * Math.max(1, tries),

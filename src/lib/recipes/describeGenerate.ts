@@ -67,7 +67,7 @@ export const describeGenerate: Recipe = {
 
     let neonText = "";
     if (givenParagraph || givenPrompt) await skip("describe");
-    else neonText = str((await node("describe", describeFields(place, input("system"), input("ask"), [...(input("neonRefs") === true ? herRefs : []), ...(clothing ? [clothing] : [])], input("reader") ?? SETTINGS.neon))).text);
+    else neonText = str((await node("describe", describeFields(place, input("system"), input("ask"), [...(input("neonRefs") === true ? herRefs : []), ...(clothing && input("neonClothing") !== false ? [clothing] : [])], input("reader") ?? SETTINGS.neon))).text);
     const para = await code("paragraph", paragraphOf, { text: neonText, given: givenParagraph, prompt: givenPrompt });
     const sp = await code("swapPrompt", describePromptOf, { paragraph: para.paragraph, prompt: givenPrompt, takes: input("takes") });
 

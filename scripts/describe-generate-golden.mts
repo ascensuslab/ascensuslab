@@ -73,8 +73,8 @@ ok(JSON.stringify(addRefs([R("a")], [R("b"), R("a")]).map((r) => r.url)) === '["
 ok(addRefs(Array.from({ length: DESCRIBE_MAX_REFS }, (_, i) => R(`u${i}`)), [R("z")]).length === DESCRIBE_MAX_REFS, "H never more than the cap");
 ok(isReferencePic({ kind: "image", from: "Library" }) && isReferencePic({ kind: "image", from: "Aria", her: { id: "c", ref: "face" } } as never) && !isReferencePic({ kind: "image", from: "Trending" }) && !isReferencePic({ kind: "image", from: "Saved" }), "H the Library and hers go to the references; Trending and Saved to describe");
 ok(describeBlocked(null, "c", ["x"]) !== null && describeBlocked({ url: "u", kind: "image", label: "", from: "" }, "c", []) === "Add at least one reference" && describeBlocked({ url: "u", kind: "image", label: "", from: "" }, "c", ["x"]) === null, "H why Generate is off");
-const st = readDescribeSettings(describeSettingsValue({ quality: "4K", shape: "3:4", stop: true, neonRefs: true, refs: [{ url: "https://a/1", label: "Face\tfront" }, { url: "https://a/2", label: "Bodies sheet" }], clothing: { "https://o/1": { url: "https://c/1", label: "Skirt" } }, reader: "", meta: "", maker: "" }));
-ok(st.quality === "4K" && st.shape === "3:4" && st.stop && st.refs.length === 2 && st.refs[0].label === "Face front" && st.refs[1].url === "https://a/2" && st.neonRefs && st.clothing["https://o/1"]?.url === "https://c/1", "H the settings round-trip (the references with their names)");
+const st = readDescribeSettings(describeSettingsValue({ quality: "4K", shape: "3:4", stop: true, neonRefs: true, refs: [{ url: "https://a/1", label: "Face\tfront" }, { url: "https://a/2", label: "Bodies sheet" }], clothing: { "https://o/1": { url: "https://c/1", label: "Skirt" } }, reader: "", meta: "", maker: "", neonClothing: false, metaText: "my words" }));
+ok(st.quality === "4K" && st.shape === "3:4" && st.stop && st.refs.length === 2 && st.refs[0].label === "Face front" && st.refs[1].url === "https://a/2" && st.neonRefs && st.clothing["https://o/1"]?.url === "https://c/1" && !st.neonClothing && st.metaText === "my words", "H the settings round-trip (the references with their names)");
 ok(readDescribeSettings({ refs: "https://a/1\nhttps://a/2" }).refs[1].url === "https://a/2", "H an older draft's references (no names) still read");
 
 // ── DG3: Neon also sees her references ──
@@ -192,8 +192,15 @@ ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ?
   const run = makerForRun("google/nano-banana-2.1-developer/edit", makerSpecOf(nb21!));
   const rf = makerFields(run, { refs: ["a", "b"], prompt: "P", size: "3:4@2k", characterId: null });
   ok(JSON.stringify(rf.reference_images) === '["a","b"]' && rf.aspect_ratio === "3:4" && rf.resolution === "2k" && makerForRun("bad id", "x|1|wh").id === MAKER_DEFAULT.id, "G the recipe builds its fields from the spec; a bad id = the default");
-  // DG7c: the meta prompt is the one control for whether the reader sees her references
-  ok(readDescribeSettings(undefined).meta === "A" && !readDescribeSettings(undefined).neonRefs && readDescribeSettings({ neonRefs: true }).meta === "C" && readDescribeSettings({ meta: "C" }).neonRefs && readDescribeSettings({ meta: "own:t1" }).neonRefs && !readDescribeSettings({ meta: "A", neonRefs: true }).neonRefs, "G the meta prompt decides: A = the photo only, C and his templates see her references; an old ticked draft reads as C");
+  // DG9 (the owner, 12-11): what the reader sees is its own switch (references on by default), no longer the meta prompt
+  ok(readDescribeSettings(undefined).meta === "A" && readDescribeSettings(undefined).neonRefs && readDescribeSettings(undefined).neonClothing && readDescribeSettings({ neonRefs: true }).meta === "C" && readDescribeSettings({ meta: "A", neonRefs: true }).neonRefs && !readDescribeSettings({ meta: "C", neonRefs: false }).neonRefs, "G the reader sees her references by its own switch (on by default); an old ticked draft still reads as C");
+  ok(describeSystemOf({ meta: "A", neonRefs: true, metaText: "Mine" }, []).system === "Mine" && describeSystemOf({ meta: "A", neonRefs: true, metaText: "Mine" }, []).name === "A · edited" && describeSystemOf({ meta: "C", neonRefs: true, metaText: "  " }, []).name === "C", "G DG9: his edit of the meta prompt is what the reader is told");
+  // DG8: every picture model: one-picture fields, no size, Vega's lead + size tier, no resolution
+  const one = makerFromModel({ id: "x/one", name: "One", fields: [{ name: "image", kind: "upload", accept: "image", required: true }] });
+  ok(one?.size === "none" && one.one && one.max === 1 && JSON.stringify(makerFields(makerForRun("x/one", makerSpecOf(one)), { refs: ["a", "b"], prompt: "P", size: "auto", characterId: null })) === '{"model":"x/one","image":"a","prompt":"P","characterId":null}', "G DG8 a one-picture model with no size: the first reference, no size sent");
+  const vega = makerFromModel({ id: "x/vega", name: "Vega", fields: [{ name: "image", kind: "upload", accept: "image", required: true }, { name: "images", kind: "uploads", accept: "image", maxItems: 5 }, { name: "size", kind: "select", options: [{ value: "1K" }, { value: "2K" }] }, { name: "aspect_ratio", kind: "select", options: [{ value: "3:4" }] }] });
+  const vf = makerFields(makerForRun("x/vega", makerSpecOf(vega!)), { refs: ["a", "b", "c"], prompt: "P", size: "3:4@2k", characterId: null });
+  ok(vega?.max === 6 && vf.image === "a" && JSON.stringify(vf.images) === '["b","c"]' && vf.size === "2K" && vf.aspect_ratio === "3:4" && vf.resolution === undefined, "G DG8 Vega: image = the first, images = the rest, the tier in size");
 }
 
 if (fails.length) {

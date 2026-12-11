@@ -256,3 +256,13 @@
 .dg-mrow{height:auto;padding:6px 8px;grid-template-columns:16px minmax(0,1fr)}
 .dg-mrow .nm{display:flex;flex-direction:column;gap:2px}
 .dg-mrow .ln{font-size:11.5px;color:var(--m-mute)}
+/* DG9: what the reader sees (the original always), the meta prompt's own words editable in place, why Generate is off */
+.dg-sees{gap:16px;flex-wrap:wrap}
+.dg-sees .csv-chk{align-self:center}
+.csv-chk.fixed{cursor:default;opacity:.6}
+.csv-chk.fixed input{cursor:default}
+.dg-reset{flex:none;height:32px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--m-ink);font-size:12px;cursor:pointer;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.dg-metatext{display:block;width:100%;box-sizing:border-box;min-height:120px;max-height:320px;resize:vertical;padding:10px 12px;border:0;border-radius:10px;
+  background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);font:inherit;font-size:12.5px;line-height:1.45}
+.dg-metatext:focus{outline:2px solid var(--m-ink);outline-offset:1px}
+.dg-why{font-size:12.5px;line-height:1.35;color:var(--m-err,#e55);padding:2px 0}

@@ -45,6 +45,7 @@ export const definition: WorkflowDefinition = {
     { key: "system", type: "text", widget: "textarea", label: "Instructions", required: true, maxLength: 30000, note: "the template: what Neon is told" },
     { key: "ask", type: "text", widget: "textarea", label: "Ask", required: true, maxLength: 4000, note: "the short request sent with the picture" },
     { key: "neonRefs", type: "boolean", widget: "checkbox", label: "DeepSeek also sees her references", required: false, default: false, note: "DG3: after the original, in order" },
+    { key: "neonClothing", type: "boolean", widget: "checkbox", label: "The reader also sees the clothing", required: false, default: true, note: "DG9: off = only the image model gets the outfit" },
     { key: "reader", type: "text", widget: "text", label: "Describe model", required: false, maxLength: 120, note: "DG7: any OpenRouter model that sees pictures; empty = the default" },
     { key: "maker", type: "text", widget: "text", label: "Generation model", required: false, maxLength: 160, note: "DG7: a picture model that takes her pictures; empty = Seedream 5.5 Edit" },
     { key: "makerSpec", type: "text", widget: "text", label: "Its fields", required: false, maxLength: 80, note: "DG7c: images field|max|wh or ratio, read from its schema" },

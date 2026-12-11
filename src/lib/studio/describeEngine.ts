@@ -72,8 +72,14 @@ export type DescribeSettings = {
   shape: SwapShape;
   /** pause once the prompt is written (the Generate step's pictures and prompt to check and change) */
   stop: boolean;
-  /** DG3: Neon also sees her references (after the original) — its instructions are then C, else A (TM1) */
+  /** DG3: the reader also sees her references (after the original). DG9 (the owner, 12-11: "we always … add the
+   *  original image, and then we also have the option to add clothing and references"): its own switch, on by default,
+   *  no longer tied to the meta prompt */
   neonRefs: boolean;
+  /** DG9: the reader also sees the clothing (last), on by default; off = only the image model gets the outfit */
+  neonClothing: boolean;
+  /** DG9: the meta prompt as edited in the bar ("" = the picked template's own words) */
+  metaText: string;
   /** the references field, in order (Seedream's Image 1, 2 …) */
   refs: HerRef[];
   /** DG4: the clothing per picture to describe, by the picture's url (none = that picture runs as it is) */
@@ -86,7 +92,9 @@ export type DescribeSettings = {
   /** DG7: the picture maker's model id ("" = the default, Seedream 5.5 Edit) */
   maker: string;
 };
-export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, neonRefs: false, refs: [], clothing: {}, reader: "", meta: "A", maker: "" };
+export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, neonRefs: true, neonClothing: true, metaText: "", refs: [], clothing: {}, reader: "", meta: "A", maker: "" };
+/** DG9: the edited meta prompt's longest (the run's `system` input takes 30,000) */
+export const META_TEXT_MAX = 30000;
 /** the instructions the reader is told (TM1: the engine's own): A, or C when it also sees her references. Pure. */
 export const describeInstructions = (neonRefs: boolean): string => (neonRefs ? DESCRIBE_REFS_INSTRUCTIONS : DESCRIBE_INSTRUCTIONS);
 
@@ -108,7 +116,13 @@ const makerValue = (v: unknown): string => (typeof v === "string" && v !== MAKER
 const metaValue = (v: unknown, sawRefs: boolean): string => (v === "A" || v === "C" || (typeof v === "string" && /^own:[\w-]{1,64}$/.test(v)) ? v : sawRefs ? "C" : "A");
 /** what the reader is told and the meta prompt's name (null = Auto, the name stays off the run): A / C / his own
  *  template's instructions; an own template that is gone (or not loaded yet) = Auto. Pure. */
-export function describeSystemOf(s: Pick<DescribeSettings, "meta" | "neonRefs">, own: readonly { id: string; name: string; text: string }[]): { system: string; name: string | null } {
+export function describeSystemOf(s: Pick<DescribeSettings, "meta" | "neonRefs"> & Partial<Pick<DescribeSettings, "metaText">>, own: readonly { id: string; name: string; text: string }[]): { system: string; name: string | null } {
+  const base = templateSystemOf(s, own);
+  // DG9: his edit in the bar wins over the template's words (the run is named "<template> · edited")
+  return s.metaText?.trim() ? { system: s.metaText, name: `${base.name ?? "A"} · edited` } : base;
+}
+/** the picked template's own words (no edit). Pure. */
+export function templateSystemOf(s: Pick<DescribeSettings, "meta" | "neonRefs">, own: readonly { id: string; name: string; text: string }[]): { system: string; name: string | null } {
   if (s.meta === "A") return { system: DESCRIBE_INSTRUCTIONS, name: "A" };
   if (s.meta === "C") return { system: DESCRIBE_REFS_INSTRUCTIONS, name: "C" };
   const t = s.meta.startsWith("own:") ? own.find((x) => ownMeta(x.id) === s.meta && x.text.trim()) : null;
@@ -126,7 +140,9 @@ export function readDescribeSettings(v: Record<string, StudioValue> | undefined)
     quality: q ?? DESCRIBE_DEFAULTS.quality,
     shape: s ?? DESCRIBE_DEFAULTS.shape,
     stop: v?.stop === true,
-    neonRefs: seesRefsOf(metaValue(v?.meta, v?.neonRefs === true)),
+    neonRefs: v?.neonRefs === undefined ? DESCRIBE_DEFAULTS.neonRefs : v.neonRefs === true,
+    neonClothing: v?.neonClothing !== false,
+    metaText: typeof v?.metaText === "string" ? v.metaText.slice(0, META_TEXT_MAX) : "",
     refs,
     clothing: readClothing(v?.clothing),
     reader: readerValue(v?.reader),
@@ -136,7 +152,7 @@ export function readDescribeSettings(v: Record<string, StudioValue> | undefined)
 }
 /** the settings as the draft keeps them (primitives) */
 export const describeSettingsValue = (s: DescribeSettings): Record<string, StudioValue> => ({
-  quality: s.quality, shape: s.shape, stop: s.stop, neonRefs: seesRefsOf(s.meta || (s.neonRefs ? "C" : "A")), refs: s.refs.map((r) => `${r.url}\t${r.label.replace(/[\t\n]/g, " ")}`).join("\n"),
+  quality: s.quality, shape: s.shape, stop: s.stop, neonRefs: s.neonRefs, ...(s.neonClothing ? {} : { neonClothing: false }), ...(s.metaText ? { metaText: s.metaText } : {}), refs: s.refs.map((r) => `${r.url}\t${r.label.replace(/[\t\n]/g, " ")}`).join("\n"),
   clothing: Object.entries(s.clothing).map(([of, c]) => `${of}\t${c.url}\t${c.label.replace(/[\t\n]/g, " ")}`).join("\n"),
   ...(s.reader ? { reader: s.reader } : {}),
   ...(s.meta && s.meta !== "A" ? { meta: s.meta } : {}),
@@ -173,7 +189,7 @@ export type DescribeRequest = {
   system: string;
   size: string;
   tries: number;
-  settings: Pick<DescribeSettings, "quality" | "shape" | "stop" | "neonRefs"> & Partial<Pick<DescribeSettings, "reader" | "meta" | "maker">>;
+  settings: Pick<DescribeSettings, "quality" | "shape" | "stop" | "neonRefs"> & Partial<Pick<DescribeSettings, "reader" | "meta" | "maker" | "neonClothing">>;
   /** DG7c: a picked model outside MAKERS: its fields as read from its schema (makerSpecOf) */
   makerSpec?: string;
   /** DG7: the meta prompt's name ("A", "C" or his template's) */
@@ -206,8 +222,9 @@ export function describeBody(r: DescribeRequest): { id: string; inputs: Record<s
       refs: refUrls,
       refLabels: labels,
       system: r.system,
-      ask: r.ask ?? describeAsk(labels, r.settings.neonRefs, !!cloth),
+      ask: r.ask ?? describeAsk(labels, r.settings.neonRefs, !!cloth && r.settings.neonClothing !== false),
       ...(r.settings.neonRefs ? { neonRefs: true } : {}),
+      ...(cloth && r.settings.neonClothing === false ? { neonClothing: false } : {}),
       ...(readerValue(r.settings.reader) ? { reader: r.settings.reader } : {}),
       ...(makerValue(r.settings.maker) ? { maker: r.settings.maker, ...(r.makerSpec ? { makerSpec: r.makerSpec } : {}) } : {}),
       ...(r.metaName ? { templateName: r.metaName.slice(0, 120) } : {}),
@@ -222,7 +239,7 @@ export function describeBody(r: DescribeRequest): { id: string; inputs: Record<s
       model: DESCRIBE_ENGINE,
       prompt: "",
       pictures: [{ url: r.place.url, kind: "image", label: r.place.label, from: r.place.from, ...(r.place.origin ? { origin: r.place.origin } : {}) }],
-      settings: describeSettingsValue({ reader: "", meta: "", maker: "", ...r.settings, refs: [...r.refs], clothing: cloth ? { [r.place.url]: cloth } : {} }),
+      settings: describeSettingsValue({ reader: "", meta: "", maker: "", neonClothing: true, metaText: "", ...r.settings, refs: [...r.refs], clothing: cloth ? { [r.place.url]: cloth } : {} }),
       characterId: r.characterId,
       template: null,
       edited: false,
