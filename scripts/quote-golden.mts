@@ -160,7 +160,10 @@ check("D Seedance: one quote, on { model, duration 30 (the budget's stand-in), r
 check("D Seedance: the model step's usd = the quote (30 s × $0.302244 = $9.06732), quoted, discount 0.8, not partial",
   sdStep.usd === 9.06732 && sdStep.quoted === true && sdStep.discount === 0.8 && !sdStep.partial, sdStep);
 check("D Seedance: the words keep the rate — … $0.3022 /s … × 30 s · quoted on your key ≈ $9.07", /\$0\.3022 \/s \(estimated\) × 30 s · quoted on your key ≈ \$9\.07$/.test(sdStep.text), sdStep.text);
-check("D Seedance: the list's figure differed ($0.300456 × 30)", sdBefore.usd === 9.01368 && !sdBefore.quoted, sdBefore);
+// MU1 (2026-12-11): the list's rate is the snapshot's (the provider moved it — $0.300456 → $0.2516 on 12-11, the sync went red)
+const sdListRate = catalog.getCatalogEntry(SD)!.price.rows.find((r) => r.label === "720p · without reference video")!.usd;
+check(`D Seedance: the list's figure differed (the snapshot's 720p rate $${sdListRate} × 30)`,
+  sdBefore.usd === Math.round(sdListRate * 30 * 1e6) / 1e6 && sdBefore.usd !== sdStep.usd && !sdBefore.quoted, sdBefore);
 const llmBefore = sdEst.steps.filter((s) => s.kind === "llm");
 const llmAfter = sdQuoted.steps.filter((s) => s.kind === "llm");
 check("D Seedance: every LLM step untouched", llmBefore.length >= 5 && eq(llmBefore, llmAfter), { llmBefore: llmBefore.length });
