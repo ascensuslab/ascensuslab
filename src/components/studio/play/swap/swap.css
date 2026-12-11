@@ -266,3 +266,8 @@
   background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);font:inherit;font-size:12.5px;line-height:1.45}
 .dg-metatext:focus{outline:2px solid var(--m-ink);outline-offset:1px}
 .dg-why{font-size:12.5px;line-height:1.35;color:var(--m-err,#e55);padding:2px 0}
+/* DG10: save the edited meta prompt as a template (named in place) */
+.dg-save{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dg-savename{flex:1;min-width:140px;height:32px;box-sizing:border-box;padding:0 10px;border:0;border-radius:8px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);font:inherit;font-size:12.5px}
+.dg-savename:focus{outline:2px solid var(--m-ink);outline-offset:1px}
+.dg-reset:disabled{opacity:.5;cursor:default}
