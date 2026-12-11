@@ -173,7 +173,15 @@ export function makerForRun(id: unknown, spec: unknown): Maker {
     ...(lead && /^\w{1,40}$/.test(lead) ? { lead } : {}),
   };
 }
-/** the name a try shows for the model it called: the table's, else the id's model part ("nano-banana-2.1-developer
- *  edit"); none = the default. Pure. */
-export const makerNameOf = (id: unknown): string =>
-  typeof id === "string" && id ? (MAKERS.find((m) => m.id === id)?.name ?? id.split("/").slice(1).join(" ").replace(/-/g, " ")) : MAKER_DEFAULT.name;
+/** the name a try shows for the model it called: the name the run carries (DG13: the catalog's, sent by the Studio),
+ *  else the table's, else from its id — every part after the vendor ("qwen-image-3.0-pro/edit" has none: all of it →
+ *  "Qwen image 3.0 pro edit", not "edit"); none = the default. Pure. */
+export const makerNameOf = (id: unknown, name?: unknown): string => {
+  if (typeof name === "string" && name.trim()) return name.trim().slice(0, 120);
+  if (typeof id !== "string" || !id) return MAKER_DEFAULT.name;
+  const known = MAKERS.find((m) => m.id === id)?.name;
+  if (known) return known;
+  const parts = id.split("/");
+  const words = (parts.length > 2 ? parts.slice(1) : parts).join(" ").replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};

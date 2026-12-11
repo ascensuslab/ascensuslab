@@ -101,8 +101,8 @@ export const describeInstructions = (neonRefs: boolean): string => (neonRefs ? D
 // ── DG7: the reader and the meta prompt ──
 /** the built-in meta prompts as the Settings menu lists them */
 export const DESCRIBE_METAS = [
-  { value: "A", label: "A · the photo only", line: "The reader sees the original alone" },
-  { value: "C", label: "C · sees her references", line: "The reader also sees her references" },
+  { value: "A", label: "A · the photo only", line: "Built in: describes the photo" },
+  { value: "C", label: "C · sees her references", line: "Built in: written for a reader that sees her references" },
 ] as const;
 /** DG7c: does the reader see her references (C and his own templates do; A does not). Pure. */
 export const seesRefsOf = (meta: string): boolean => meta !== "A";
@@ -192,6 +192,8 @@ export type DescribeRequest = {
   settings: Pick<DescribeSettings, "quality" | "shape" | "stop" | "neonRefs"> & Partial<Pick<DescribeSettings, "reader" | "meta" | "maker" | "neonClothing">>;
   /** DG7c: a picked model outside MAKERS: its fields as read from its schema (makerSpecOf) */
   makerSpec?: string;
+  /** DG13: the picked model's own name (the try's Generate line and its errors say it) */
+  makerName?: string;
   /** DG7: the meta prompt's name ("A", "C" or his template's) */
   metaName?: string | null;
   /** what a Generate again reuses (the prompt, Neon's words, the pictures as changed) */
@@ -226,7 +228,7 @@ export function describeBody(r: DescribeRequest): { id: string; inputs: Record<s
       ...(r.settings.neonRefs ? { neonRefs: true } : {}),
       ...(cloth && r.settings.neonClothing === false ? { neonClothing: false } : {}),
       ...(readerValue(r.settings.reader) ? { reader: r.settings.reader } : {}),
-      ...(makerValue(r.settings.maker) ? { maker: r.settings.maker, ...(r.makerSpec ? { makerSpec: r.makerSpec } : {}) } : {}),
+      ...(makerValue(r.settings.maker) ? { maker: r.settings.maker, ...(r.makerSpec ? { makerSpec: r.makerSpec } : {}), ...(r.makerName ? { makerName: r.makerName.slice(0, 120) } : {}) } : {}),
       ...(r.metaName ? { templateName: r.metaName.slice(0, 120) } : {}),
       ...(cloth ? { clothing: cloth.url } : {}),
       size: r.size,
