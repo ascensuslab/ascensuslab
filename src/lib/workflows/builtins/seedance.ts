@@ -34,7 +34,9 @@ export const SEEDANCE_LLM = {
   describe: "google/gemini-3.5-flash",
   transcribe: "google/gemini-3.5-flash",
   verify: "google/gemini-3.1-pro-preview",
-  tiebreak: "google/gemini-2.5-pro",
+  // MU1 (2026-12-11): OpenRouter dropped gemini-2.5-pro (sdwriter's TIEBREAK_MODEL_DEFAULT); the third reading now comes from
+  // the app's default model, Gemini 3.8 Flash (reads audio + video, distinct from the two it settles)
+  tiebreak: "google/gemini-3.8-flash",
   observe: "google/gemini-3.5-flash",
   listen: "google/gemini-3.5-flash",
   brief: "google/gemini-3.7-flash",
