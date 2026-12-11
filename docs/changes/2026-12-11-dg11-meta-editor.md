@@ -10,8 +10,8 @@ Save as new template (named in place; never overwrites a template, TV1), Back to
 
 ## DG12 · "Don't show" (same PR)
 **Asked:** "i should also be able to 'not display' them … basically a soft delete … it doesnt show in the little menu".
-Each Meta prompt menu row (A, C and his templates) has "Don't show"; "Not shown · n" at the menu's foot lists them with
-"Show". Nothing is deleted: the ids are kept per account in one workflow_presets row (slug
+Each Meta prompt menu row (A, C and his templates) has "Don't show": the row leaves the menu, with no list of hidden
+ones (his word: "just dont fucking show them"). Nothing is deleted: the ids are kept per account in one workflow_presets row (slug
 `studio:describe-meta-hidden`, values `{ ids }`; lib/studio/describeMetaHidden.ts, GET/POST
 /api/studio/describe/meta-hidden). A/C's menu lines no longer say what the reader sees (the ticks decide that, DG9).
 

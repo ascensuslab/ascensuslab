@@ -247,20 +247,18 @@ function DescribePicks({ d }: { d: DescribeApi }) {
   );
 }
 
-/** the Meta prompt menu, in the Prompt tool's chip-and-list look. DG12: each row's "Don't show" keeps it out of the
- *  menu (never deleted); "Hidden · n" at the foot lists those, each with "Show" to bring it back */
+/** the Meta prompt menu, in the Prompt tool's chip-and-list look. DG12: each row's "Don't show" takes it out of the
+ *  menu for good (the owner: "just dont fucking show them" — no list of hidden ones; the row is kept, nothing deleted) */
 function MetaMenu({ value, own, edited, hidden, onHide, onPick }: { value: string; own: DescribeApi["own"]; edited: boolean; hidden: readonly string[]; onHide: (id: string, hide: boolean) => void; onPick: (meta: string) => void }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const [seeHidden, setSeeHidden] = useState(false);
   const builtIn = DESCRIBE_METAS.find((m) => m.value === value);
   const mine = own.find((t) => ownMeta(t.id) === value);
   const name = builtIn?.label ?? mine?.name ?? (value.startsWith("own:") ? "A template (loading…)" : "A · the photo only");
   const all = [...DESCRIBE_METAS.map((m) => ({ v: m.value as string, label: m.label as string, line: m.line as string })), ...own.map((t) => ({ v: ownMeta(t.id), label: t.name, line: "Your instructions" }))];
   const shown = all.filter((m) => !hidden.includes(m.v));
-  const off = all.filter((m) => hidden.includes(m.v));
-  const row = (m: { v: string; label: string; line: string }, isOff: boolean) => (
-    <div key={m.v} className={`dg-mline${isOff ? " off" : ""}`}>
+  const row = (m: { v: string; label: string; line: string }) => (
+    <div key={m.v} className="dg-mline">
       <button type="button" role="menuitemradio" aria-checked={m.v === value} className={`hb-row dg-mrow${m.v === value ? " on" : ""}`} onClick={() => { onPick(m.v); setOpen(false); }}>
         <span className="ck">{m.v === value ? Icon.check(12) : null}</span>
         <span className="nm">
@@ -268,8 +266,8 @@ function MetaMenu({ value, own, edited, hidden, onHide, onPick }: { value: strin
           <span className="ln">{m.line}</span>
         </span>
       </button>
-      <button type="button" className="dg-hide" onClick={() => onHide(m.v, !isOff)} title={isOff ? "Show it in this menu again" : "Keep it out of this menu (nothing is deleted)"}>
-        {isOff ? "Show" : "Don't show"}
+      <button type="button" className="dg-hide" onClick={() => onHide(m.v, true)} title="Take it out of this menu (nothing is deleted)">
+        Don&apos;t show
       </button>
     </div>
   );
@@ -281,15 +279,9 @@ function MetaMenu({ value, own, edited, hidden, onHide, onPick }: { value: strin
       </button>
       <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} className="hb-pop hb-llms dg-metas" role="menu" label="Meta prompt">
         <div className="hb-list">
-          {shown.filter((m) => !m.v.startsWith("own:")).map((m) => row(m, false))}
+          {shown.filter((m) => !m.v.startsWith("own:")).map(row)}
           {shown.some((m) => m.v.startsWith("own:")) ? <div className="bp-mgrp">Your templates</div> : null}
-          {shown.filter((m) => m.v.startsWith("own:")).map((m) => row(m, false))}
-          {off.length ? (
-            <button type="button" className="dg-hidden-btn" aria-expanded={seeHidden} onClick={() => setSeeHidden((x) => !x)}>
-              Not shown · {off.length} {seeHidden ? "▴" : "▾"}
-            </button>
-          ) : null}
-          {seeHidden ? off.map((m) => row(m, true)) : null}
+          {shown.filter((m) => m.v.startsWith("own:")).map(row)}
         </div>
       </AnchoredPop>
     </>
