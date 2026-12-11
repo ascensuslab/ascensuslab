@@ -18,10 +18,10 @@ import LlmMenu from "../tools/LlmMenu";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { PICTURE_READERS, readerNameOf } from "@/lib/llm-models";
 import { DESCRIBE_METAS, META_TEXT_MAX, ownMeta, type DescribeSettings } from "@/lib/studio/describeEngine";
+import { DESCRIBE_INSTRUCTIONS, DESCRIBE_REFS_INSTRUCTIONS } from "@/lib/describeGenerate/template";
 import { MAKER_DEFAULT } from "@/lib/describeGenerate/generators";
 import { TRIES, type StudioPic } from "@/lib/studio/play";
 import { SWAP_BULK_MAX, SWAP_SHAPES, countOf, generateWords, swapSettingsLine, usd, type SwapQuality, type SwapShape } from "@/lib/studio/characterSwap";
-import { DESCRIBE_MAX_REFS } from "@/lib/describeGenerate/definition";
 import { SWAP_PLACE } from "@/lib/studio/source";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import { placeSlots } from "../swap/SwapPics";
@@ -233,7 +233,7 @@ function DescribePicks({ d }: { d: DescribeApi }) {
       <div className="cs-setr dg-setr">
         <span className="l">Meta prompt</span>
         <span className="dg-ctl">
-          <MetaMenu value={s.meta} own={d.own} edited={!!s.metaText} hidden={d.hidden} onHide={d.setHidden} onPick={(meta) => set({ meta, metaText: "" })} />
+          <MetaMenu value={s.meta} own={d.own} edited={!!s.metaText} hidden={d.hidden} onPick={(meta) => set({ meta, metaText: "" })} />
           <button type="button" className="dg-reset" aria-haspopup="dialog" onClick={() => setEditing(true)}>
             Edit
           </button>
@@ -247,30 +247,14 @@ function DescribePicks({ d }: { d: DescribeApi }) {
   );
 }
 
-/** the Meta prompt menu, in the Prompt tool's chip-and-list look. DG12: each row's "Don't show" takes it out of the
- *  menu for good (the owner: "just dont fucking show them" — no list of hidden ones; the row is kept, nothing deleted) */
-function MetaMenu({ value, own, edited, hidden, onHide, onPick }: { value: string; own: DescribeApi["own"]; edited: boolean; hidden: readonly string[]; onHide: (id: string, hide: boolean) => void; onPick: (meta: string) => void }) {
+/** the Meta prompt menu: the shown templates by name, nothing else (DG14, the owner: "here should only show the actual
+ *  templates … if you want more details, just go to edit") */
+function MetaMenu({ value, own, edited, hidden, onPick }: { value: string; own: DescribeApi["own"]; edited: boolean; hidden: readonly string[]; onPick: (meta: string) => void }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const builtIn = DESCRIBE_METAS.find((m) => m.value === value);
-  const mine = own.find((t) => ownMeta(t.id) === value);
-  const name = builtIn?.label ?? mine?.name ?? (value.startsWith("own:") ? "A template (loading…)" : "A · the photo only");
-  const all = [...DESCRIBE_METAS.map((m) => ({ v: m.value as string, label: m.label as string, line: m.line as string })), ...own.map((t) => ({ v: ownMeta(t.id), label: t.name, line: "Your instructions" }))];
+  const all = metaList(own);
+  const name = all.find((m) => m.v === value)?.label ?? (value.startsWith("own:") ? "A template (loading…)" : "A · the photo only");
   const shown = all.filter((m) => !hidden.includes(m.v));
-  const row = (m: { v: string; label: string; line: string }) => (
-    <div key={m.v} className="dg-mline">
-      <button type="button" role="menuitemradio" aria-checked={m.v === value} className={`hb-row dg-mrow${m.v === value ? " on" : ""}`} onClick={() => { onPick(m.v); setOpen(false); }}>
-        <span className="ck">{m.v === value ? Icon.check(12) : null}</span>
-        <span className="nm">
-          {m.label}
-          <span className="ln">{m.line}</span>
-        </span>
-      </button>
-      <button type="button" className="dg-hide" onClick={() => onHide(m.v, true)} title="Take it out of this menu (nothing is deleted)">
-        Don&apos;t show
-      </button>
-    </div>
-  );
   return (
     <>
       <button ref={btn} type="button" className="hb-chip hb-model dg-meta" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
@@ -279,74 +263,115 @@ function MetaMenu({ value, own, edited, hidden, onHide, onPick }: { value: strin
       </button>
       <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} className="hb-pop hb-llms dg-metas" role="menu" label="Meta prompt">
         <div className="hb-list">
-          {shown.filter((m) => !m.v.startsWith("own:")).map(row)}
-          {shown.some((m) => m.v.startsWith("own:")) ? <div className="bp-mgrp">Your templates</div> : null}
-          {shown.filter((m) => m.v.startsWith("own:")).map(row)}
+          {shown.map((m) => (
+            <button key={m.v} type="button" role="menuitemradio" aria-checked={m.v === value} className={`hb-row dg-mrow${m.v === value ? " on" : ""}`} onClick={() => { onPick(m.v); setOpen(false); }}>
+              <span className="ck">{m.v === value ? Icon.check(12) : null}</span>
+              <span className="nm">{m.label}</span>
+            </button>
+          ))}
+          {!shown.length ? <div className="dg-none">No template is shown: turn one on in Edit</div> : null}
         </div>
       </AnchoredPop>
     </>
   );
 }
 
-/** DG11 (the owner, 12-11: "it should just be an edit button that opens a new menu, where you actually see the full
- *  MetaPrompt. If you just want to make a new one, you just edit it through there"): the full meta prompt (A, C or one
- *  of his) in a panel over the Studio. The edit stays in the panel until he picks what to do with it:
- *    Use for these runs     this bar sends the edited words (the template itself is unchanged)
- *    Save as new template   named in place → one of his templates, picked (TV1: a template's text is never overwritten)
- *    Back to the template   drops the bar's edit */
+/** every meta prompt, built-ins first: its menu value, name, words (the built-ins' are the engine's own) */
+const metaList = (own: DescribeApi["own"]) => [
+  ...DESCRIBE_METAS.map((m) => ({ v: m.value as string, label: m.label as string, text: m.value === "A" ? DESCRIBE_INSTRUCTIONS : DESCRIBE_REFS_INSTRUCTIONS, own: null as string | null })),
+  ...own.map((t) => ({ v: ownMeta(t.id), label: t.name, text: t.text, own: t.id as string | null })),
+];
+
+/** DG14 (the owner, 12-11: "when I click on edit it should show all the templates. It should show the text of the
+ *  template. I should be able to edit the template, I should be able to just create a new template. Here I should be
+ *  able to see which ones are shown and not shown"): the template manager, over the Studio.
+ *    left    every template (built-ins A and C, then his), each with its Shown tick; + New template
+ *    right   the picked one's name and full words, editable. His own: Save changes (in place). A built-in's words are
+ *            the engine's: Save as new template. Use this one = picked in the bar. */
 function MetaEditor({ d, onClose }: { d: DescribeApi; onClose: () => void }) {
   const s = d.settings;
-  const [text, setText] = useState(s.metaText || d.templateText);
-  const [name, setName] = useState("");
+  const all = metaList(d.own);
+  const NEW = "new";
+  const [sel, setSel] = useState<string>(all.some((m) => m.v === s.meta) ? s.meta : all[0].v);
+  const cur = sel === NEW ? null : (all.find((m) => m.v === sel) ?? all[0]);
+  const [name, setName] = useState(cur?.own ? cur.label : "");
+  const [text, setText] = useState(cur?.text ?? "");
   const [why, setWhy] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const builtIn = DESCRIBE_METAS.find((m) => m.value === s.meta);
-  const title = builtIn?.label ?? d.own.find((t) => ownMeta(t.id) === s.meta)?.name ?? "Meta prompt";
-  const changed = text !== d.templateText;
+  const pick = (v: string) => {
+    const m = v === NEW ? null : all.find((x) => x.v === v);
+    setSel(v);
+    setName(m?.own ? m.label : "");
+    setText(m?.text ?? "");
+    setWhy(null);
+  };
+  const changed = cur ? text !== cur.text || (cur.own ? name.trim() !== cur.label : !!name.trim()) : !!text.trim();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  const use = () => {
-    d.setSettings((x) => ({ ...x, metaText: changed ? text : "" }));
-    onClose();
-  };
-  const save = async () => {
+  const save = async (asNew: boolean) => {
     setBusy(true);
-    const no = await d.saveMeta(name, text);
+    const got = await d.saveTemplate({ id: asNew || !cur?.own ? undefined : cur.own, name, text });
     setBusy(false);
-    if (no) return setWhy(no);
+    if ("error" in got) return setWhy(got.error);
+    setWhy(null);
+    setSel(ownMeta(got.id));
+  };
+  const use = () => {
+    if (cur) d.setSettings((x) => ({ ...x, meta: cur.v, metaText: "" }));
     onClose();
   };
   return createPortal(
     <div className="rs-modal-ov" onClick={onClose}>
-      <div className="rs-dialog dg-editor" role="dialog" aria-label={`Edit the meta prompt: ${title}`} onClick={(e) => e.stopPropagation()}>
+      <div className="rs-dialog dg-editor" role="dialog" aria-label="Meta prompt templates" onClick={(e) => e.stopPropagation()}>
         <div className="dg-edhd">
-          <h3>{title}</h3>
-          <span className="dg-edsub">What the reader is told. Changes here never overwrite a template.</span>
+          <h3>Meta prompt templates</h3>
+          <span className="dg-edsub">What the reader is told. Shown ones are in the bar&apos;s menu.</span>
         </div>
-        <textarea className="dg-edtext" aria-label="The meta prompt" value={text} maxLength={META_TEXT_MAX} spellCheck={false} autoFocus onChange={(e) => setText(e.target.value)} />
-        <div className="dg-save">
-          <input className="dg-savename" aria-label="The new template's name" placeholder="Name it to keep it as a new template" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-          <button type="button" className="dg-reset" disabled={busy || !name.trim() || !text.trim()} onClick={() => void save()}>
-            {busy ? "Saving…" : "Save as new template"}
-          </button>
-        </div>
-        {why ? <div className="dg-why">{why}</div> : null}
-        <div className="dg-edft">
-          {changed ? (
-            <button type="button" className="dg-reset" onClick={() => setText(d.templateText)}>
-              Back to the template
+        <div className="dg-edbody">
+          <div className="dg-edlist" role="listbox" aria-label="Templates">
+            <button type="button" className={`dg-edrow dg-ednew${sel === NEW ? " on" : ""}`} onClick={() => pick(NEW)}>
+              + New template
             </button>
-          ) : null}
-          <span className="sp" />
-          <button type="button" className="dg-reset" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="button" className="dg-reset dg-use" onClick={use}>
-            {changed ? "Use for these runs" : "Done"}
-          </button>
+            {all.map((m) => (
+              <div key={m.v} className={`dg-edrow${m.v === sel ? " on" : ""}`}>
+                <button type="button" className="dg-ednm" role="option" aria-selected={m.v === sel} onClick={() => pick(m.v)}>
+                  {m.label}
+                  {m.v === s.meta ? <span className="dg-edin">in use</span> : null}
+                </button>
+                <TickBox on={!d.hidden.includes(m.v)} onChange={(v) => d.setHidden(m.v, !v)} label="Shown" />
+              </div>
+            ))}
+          </div>
+          <div className="dg-edmain">
+            {cur && !cur.own ? <div className="dg-edsub">{cur.label} is built in: change it and save it as your own template.</div> : null}
+            <input className="dg-savename" aria-label="The template's name" placeholder={cur && !cur.own ? "Name your version" : "Name"} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+            <textarea className="dg-edtext" aria-label="The template's words" value={text} maxLength={META_TEXT_MAX} spellCheck={false} placeholder="What the reader is told" onChange={(e) => setText(e.target.value)} />
+            {why ? <div className="dg-why">{why}</div> : null}
+            <div className="dg-edft">
+              {cur?.own ? (
+                <button type="button" className="dg-reset" disabled={busy || !changed} onClick={() => void save(false)}>
+                  {busy ? "Saving…" : "Save changes"}
+                </button>
+              ) : null}
+              {sel === NEW || (cur && !cur.own) || (cur?.own && changed) ? (
+                <button type="button" className="dg-reset" disabled={busy || !name.trim() || !text.trim() || (!!cur && !cur.own && !changed)} onClick={() => void save(true)}>
+                  {busy ? "Saving…" : "Save as new template"}
+                </button>
+              ) : null}
+              <span className="sp" />
+              <button type="button" className="dg-reset" onClick={onClose}>
+                Close
+              </button>
+              {cur ? (
+                <button type="button" className="dg-reset dg-use" disabled={changed} title={changed ? "Save it first" : undefined} onClick={use}>
+                  Use this one
+                </button>
+              ) : null}
+            </div>
+          </div>
         </div>
       </div>
     </div>,
