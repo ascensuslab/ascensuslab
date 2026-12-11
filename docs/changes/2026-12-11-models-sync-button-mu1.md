@@ -1,4 +1,4 @@
-# MU1 — Settings › Models: check and add new models (2026-12-11)
+# MU1 — New models (the Playground): check and add new models (2026-12-11)
 
 **Ask (Bartolic):** "a button that checks all the new models … and then add new models to the web".
 
@@ -9,9 +9,9 @@ still in `added.json`, AR2's ratio order, OP12's moov move). So no new model rea
 Nano Banana 3 and HappyWan). OpenRouter's list (`llm:sync`) was never automatic.
 
 **What changed**
-- Settings › Models (owners): "Check for new models" → `GET /api/models/updates` (both public lists vs this deploy's
+- The Playground's « New models » (owners; first built in Settings): "Check for new models" → `GET /api/models/updates` (both public lists vs this deploy's
   snapshots; free) lists new and gone per provider; "Add N new models" → `POST` dispatches `models-sync.yml`; the box
-  re-checks every 20 s while it runs. `src/lib/models/updates.ts`, `src/components/settings/ModelsBox.tsx`.
+  re-checks every 20 s while it runs. `src/lib/models/updates.ts`, `src/components/playground/NewModels.tsx` (moved from Settings to the Playground the same day, his word).
 - The Action also runs `llm:sync` and commits `llm.snapshot.json`.
 - `models:sync` drops removed ids from `added.json`.
 - Goldens fixed, not loosened: models:golden counts read from the files; page-golden freezes the LLM snapshot and runpod.json

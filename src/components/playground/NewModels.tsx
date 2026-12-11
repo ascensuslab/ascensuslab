@@ -1,17 +1,19 @@
 "use client";
 
-// Settings › Models (MU1, 2026-12-11 — Bartolic: "just a button that checks all the new models … and then add new models to
-// the web"). An OWNER box (#models): what this deploy holds per provider; "Check for new models" reads both providers'
-// public lists (GET /api/models/updates — free) and lists what is new and what is gone; "Add N models" starts the sync
-// Action (POST — it writes the catalogs, runs the gates, commits and deploys; the new models then show in the Studio's
-// and the Playground's menus, "Show all models", with their own settings from their schema). While it runs the box asks
-// again every 20 s and says when it is done. The rules: src/lib/models/updates.ts.
+// The Playground's "New models" (MU1 2026-12-11, moved from Settings the same day — Bartolic: "This button should be in
+// Playground, because Playground actually shows all the models"). An OWNER's button in the catalogue's title row (desktop)
+// and tools row (phone); it opens a panel: "Check for new models" reads Atlas Cloud's and OpenRouter's public lists
+// (GET /api/models/updates — free) and lists what is new and what is gone; "Add N new models" starts the sync Action
+// (POST — it writes both catalogs, runs the gates, commits and deploys; the new models then show here and in the Studio's
+// "Show all models", with their own settings from their schema). While it runs the panel asks again every 20 s. The
+// check runs when the panel first opens. The rules: src/lib/models/updates.ts.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import AnchoredPop from "@/components/ui/AnchoredPop";
+import { useTeam } from "@/lib/useTeam";
 import { apiCall } from "@/lib/apiCall";
 import type { ModelsCheck, ProviderCheck } from "@/lib/models/updates";
 
-export const MODELS_ANCHOR = "models";
 const POLL_MS = 20_000;
 const LIST_MAX = 12;
 
@@ -128,13 +130,13 @@ export function ModelsBoxView({ s, owner }: { s: ModelsBoxState; owner: boolean 
   const words = check ? runWords(check) : null;
   return (
     <>
-      <div className="cn-head">
-        <span className="st-ch">Models</span>
+      <div className="mu-head">
+        <span className="t">Models</span>
       </div>
       <div className="mu-body">
-        <span className="cn-dim">
-          New models from Atlas Cloud and OpenRouter. Checking is free; adding puts them in the Studio and the Playground (under
-          &ldquo;Show all models&rdquo;) with all their settings, live a few minutes later.
+        <span className="mu-dim">
+          New models from Atlas Cloud and OpenRouter. Checking is free; adding puts them here and in the Studio (under &ldquo;Show
+          all models&rdquo;) with all their settings, live a few minutes later.
         </span>
         {check && (
           <div className="mu-provs">
@@ -144,7 +146,7 @@ export function ModelsBoxView({ s, owner }: { s: ModelsBoxState; owner: boolean 
           </div>
         )}
         {words && (
-          <span className={`cn-dim${running ? " mu-run" : ""}`} data-models-run={check?.sync.last?.status}>
+          <span className={`mu-dim${running ? " mu-run" : ""}`} data-models-run={check?.sync.last?.status}>
             {words}{" "}
             {check?.sync.last?.url ? (
               <a href={check.sync.last.url} target="_blank" rel="noreferrer">
@@ -153,14 +155,14 @@ export function ModelsBoxView({ s, owner }: { s: ModelsBoxState; owner: boolean 
             ) : null}
           </span>
         )}
-        {check?.sync.error && owner && <span className="cn-dim mb-bad" data-models-nokey>{check.sync.error}</span>}
-        {error && <span className="cn-dim mb-bad" data-models-error>{error}</span>}
-        <div className="cn-row">
-          <button type="button" className="cn-btn" disabled={!!busy} onClick={s.onCheck} data-models-check>
+        {check?.sync.error && owner && <span className="mu-dim mu-bad" data-models-nokey>{check.sync.error}</span>}
+        {error && <span className="mu-dim mu-bad" data-models-error>{error}</span>}
+        <div className="mu-row">
+          <button type="button" className="mu-btn" disabled={!!busy} onClick={s.onCheck} data-models-check>
             {busy === "check" ? "Checking…" : check ? "Check again" : "Check for new models"}
           </button>
           {owner && check && changes > 0 && (
-            <button type="button" className="cn-btn pri" disabled={!!busy || running || !check.sync.canStart} onClick={s.onAdd} data-models-add>
+            <button type="button" className="mu-btn pri" disabled={!!busy || running || !check.sync.canStart} onClick={s.onAdd} data-models-add>
               {busy === "add" ? "Starting…" : running ? "Adding…" : added ? `Add ${added} new model${added === 1 ? "" : "s"}` : "Update the list"}
             </button>
           )}
@@ -170,12 +172,25 @@ export function ModelsBoxView({ s, owner }: { s: ModelsBoxState; owner: boolean 
   );
 }
 
-/** Settings' Models box (an owner): the section (id "models"). */
-export function ModelsBox({ className = "co-keys co-models", owner }: { className?: string; owner: boolean }) {
+/** The title row's "New models" button and its panel — an owner only (null otherwise); the check runs on the first open. */
+export function NewModelsButton({ phone = false }: { phone?: boolean }) {
+  const team = useTeam();
+  const btn = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const s = useModelsBox();
+  if (team.role !== "owner") return null;
+  const toggle = () => {
+    if (!open && !s.check && !s.busy) s.onCheck();
+    setOpen((v) => !v);
+  };
   return (
-    <section id={MODELS_ANCHOR} className={className} aria-label="Models" data-settings-models>
-      <ModelsBoxView s={s} owner={owner} />
-    </section>
+    <>
+      <button ref={btn} type="button" className="pg-qbtn pg-newm" aria-expanded={open} onClick={toggle} data-models-open>
+        New models
+      </button>
+      <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} align={phone ? "left" : "right"} role="dialog" label="New models" className="hl-pop mu-pop">
+        <ModelsBoxView s={s} owner />
+      </AnchoredPop>
+    </>
   );
 }
