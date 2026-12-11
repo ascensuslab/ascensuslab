@@ -16,7 +16,7 @@ import EnginePicker from "../EnginePicker";
 import LlmMenu from "../tools/LlmMenu";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { PICTURE_READERS, readerNameOf } from "@/lib/llm-models";
-import { DESCRIBE_METAS, ownMeta, type DescribeSettings } from "@/lib/studio/describeEngine";
+import { DESCRIBE_METAS, META_TEXT_MAX, ownMeta, type DescribeSettings } from "@/lib/studio/describeEngine";
 import { MAKER_DEFAULT } from "@/lib/describeGenerate/generators";
 import { TRIES, type StudioPic } from "@/lib/studio/play";
 import { SWAP_BULK_MAX, SWAP_SHAPES, countOf, generateWords, swapSettingsLine, usd, type SwapQuality, type SwapShape } from "@/lib/studio/characterSwap";
@@ -57,7 +57,9 @@ export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAd
 }) {
   const items = d.places;
   const bulk = items.length > 1;
-  const full = d.refs.length >= DESCRIBE_MAX_REFS;
+  // DG9: the cap is the picked model's (Qwen Image 3.0 takes 3, MAI 2.6 five …), shown on the field
+  const cap = d.refCap;
+  const full = d.refs.length >= cap;
   const refs: PicSlot[] = [
     ...d.refs.map((r, i): PicSlot => ({
       key: `ref:${r.url}`,
@@ -75,9 +77,9 @@ export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAd
       pic: null,
       tag: "",
       onClick: onAddRefs,
-      clickLabel: full ? `At most ${DESCRIBE_MAX_REFS} references` : "The Library and Her photos on the right: drag one here, or press + on it",
-      empty: full ? "The most at once" : "Drop references here, or add",
-      count: `${d.refs.length} of ${DESCRIBE_MAX_REFS}`,
+      clickLabel: full ? `${d.maker.name} takes at most ${cap} reference${cap > 1 ? "s" : ""}` : "The Library and Her photos on the right: drag one here, or press + on it",
+      empty: full ? `${d.maker.name} takes ${cap}` : "Drop references here, or add",
+      count: `${d.refs.length} of ${cap}`,
       onRemove: null,
       onBack: null,
       add: true,
@@ -124,7 +126,7 @@ export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAd
     {
       key: "refs",
       title: "References",
-      note: d.refs.length ? `sent to Seedream in this order${bulk ? " for every picture" : ""}` : "from the Library or Her photos",
+      note: `${d.maker.name} takes up to ${cap}${d.refs.length ? ` · sent in this order${bulk ? " for every picture" : ""}` : " · from the Library or Her photos"}`,
       place: DESCRIBE_REFS_PLACE,
       slots: refs,
     },
@@ -144,6 +146,8 @@ export function DescribeFoot({ d, tries, onTries, onGenerate }: {
       <DescribePicks d={d} />
       <DescribeSets d={d} />
       <TickBox on={s.stop} onChange={(v) => d.setSettings((x) => ({ ...x, stop: v }))} label="Stop before generating" />
+      {/* DG9 (the owner: "at least tell me why I can't generate"): the reason in plain view, never only a grey button */}
+      {d.blocked ? <div className="dg-why" role="status">{d.blocked}</div> : null}
       <div className="st-gen">
         <span className="st-tries">
           <span className="l">Tries</span>
@@ -217,11 +221,35 @@ function DescribePicks({ d }: { d: DescribeApi }) {
         </span>
       </div>
       <div className="cs-setr dg-setr">
-        <span className="l">Meta prompt</span>
-        <span className="dg-ctl">
-          <MetaMenu value={s.meta} own={d.own} onPick={(meta) => set({ meta })} />
+        <span className="l">Reader sees</span>
+        <span className="dg-ctl dg-sees">
+          <TickBox on disabled onChange={() => {}} label="The original" />
+          <TickBox on={s.neonRefs} onChange={(v) => set({ neonRefs: v })} label="References" />
+          <TickBox on={s.neonClothing} onChange={(v) => set({ neonClothing: v })} label="Clothing" />
         </span>
       </div>
+      <div className="cs-setr dg-setr">
+        <span className="l">Meta prompt</span>
+        <span className="dg-ctl">
+          <MetaMenu value={s.meta} own={d.own} onPick={(meta) => set({ meta, metaText: "" })} />
+          {s.metaText ? (
+            <button type="button" className="dg-reset" onClick={() => set({ metaText: "" })}>
+              Edited · back to the template
+            </button>
+          ) : null}
+        </span>
+      </div>
+      {/* DG9 (the owner: "we need to be able to edit it"): the meta prompt's words, editable right here; an edit is this
+          bar's own (the template stays as it is) */}
+      <textarea
+        className="dg-metatext"
+        aria-label="The meta prompt: what the reader is told"
+        value={s.metaText || d.templateText}
+        maxLength={META_TEXT_MAX}
+        rows={6}
+        spellCheck={false}
+        onChange={(e) => set({ metaText: e.target.value === d.templateText ? "" : e.target.value })}
+      />
       <div className="dg-engine">
         <EnginePicker kind="image" modelsOnly task="image-to-image" label="Generate with" value={d.maker.id} onPick={(id) => set({ maker: id === MAKER_DEFAULT.id ? "" : id })} />
       </div>

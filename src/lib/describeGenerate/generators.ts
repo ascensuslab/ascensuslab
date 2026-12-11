@@ -110,7 +110,7 @@ export function makerFields(m: Maker, r: { refs: readonly string[]; prompt: unkn
 
 /** why the picked model cannot take this press (too many pictures for it); null = it can. Pure. */
 export function makerRefused(m: Maker, pictures: number): string | null {
-  return pictures > m.max ? `${m.name} takes at most ${m.max} pictures (her references and the outfit): ${pictures} are set` : null;
+  return pictures > m.max ? `${m.name} takes at most ${m.max} picture${m.max > 1 ? "s" : ""} (references + outfit), ${pictures} are set: remove ${pictures - m.max} or pick another model` : null;
 }
 
 // ── DG7c (the owner, 12-03: "it should show more models … all the favorite models we have added"): any picture model
