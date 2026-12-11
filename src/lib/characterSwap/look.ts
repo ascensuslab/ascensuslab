@@ -14,14 +14,18 @@ export type CharacterLook = ReelLook & {
   /** HD1 (2026-12-11): her one free description — when set, the templates' structural words are fixed (FIXED_SWAP_LOOK)
    *  and this sentence carries everything of hers ("" = none) */
   description: string;
+  /** SW1 (2026-12-11): written without the old boxes (her description, or no look at all) — the templates' opening names
+   *  what is actually sent (image 3 her bust, image 4 her body from all sides) and no white circle; false = a run made
+   *  with the old boxes, written as it was */
+  plain: boolean;
   /** Body match: "Images 3 and 4 are <body>: her shoulders, bust, waist, hips and thighs come only from them; …" */
   body: string;
   /** what her body pictures wear: "…; <clothes>, and the white circle only hides a face." */
   clothes: string;
 };
-export type LookKey = keyof CharacterLook;
+export type LookKey = Exclude<keyof CharacterLook, "plain">;
 /** a look as stored: only the fields she has (+ HD1: the engines her description is switched off for) */
-export type StoredLook = Partial<CharacterLook> & { off?: LookUse[] };
+export type StoredLook = Partial<Omit<CharacterLook, "plain">> & { off?: LookUse[] };
 
 // ── HD1 (2026-12-11, Bartolic: "we only want her description please not 5 different text boxes") ──
 // One free text per character (settings.look.description), optionally used per engine (settings.look.off lists the
@@ -68,6 +72,7 @@ export const FIXED_SWAP_LOOK: Pick<CharacterLook, "figure" | "body" | "clothes" 
 export const ARIA_SWAP_LOOK: CharacterLook = {
   ...ARIA_LOOK,
   description: "",
+  plain: false,
   body: "her body and her very large bust",
   clothes: "the grey clothes in them are never worn and never appear",
 };
@@ -76,6 +81,7 @@ export const ARIA_SWAP_LOOK: CharacterLook = {
 export const NO_SWAP_LOOK: CharacterLook = {
   ...NO_LOOK,
   description: "",
+  plain: true,
   body: "her body",
   clothes: "the clothes in them are never worn and never appear",
 };
@@ -133,9 +139,11 @@ export function lookOf(v: unknown): CharacterLook {
   const o = isObj(v) ? v : {};
   const description = typeof o.description === "string" ? o.description.trim() : "";
   // HD1: written by her description — the structure fixed, nothing from the old boxes
-  if (description) return { ...NO_SWAP_LOOK, ...FIXED_SWAP_LOOK, describe: typeof o.describe === "string" ? o.describe.trim() : "", description };
+  if (description) return { ...NO_SWAP_LOOK, ...FIXED_SWAP_LOOK, describe: typeof o.describe === "string" ? o.describe.trim() : "", description, plain: true };
   const s = (k: "body" | "clothes") => (typeof o[k] === "string" && (o[k] as string).trim() ? (o[k] as string).trim() : NO_SWAP_LOOK[k]);
-  return { ...readLook(v), body: s("body"), clothes: s("clothes"), description: "" };
+  // SW1: a look with any old box (hair, figure, body, clothes, age) = a run made with them, written as it was
+  const legacy = LOOK_FIELDS.some((f) => f.swap && typeof o[f.key] === "string" && (o[f.key] as string).trim());
+  return { ...readLook(v), body: s("body"), clothes: s("clothes"), description: "", plain: !legacy };
 }
 
 /** The four characters of the templates (docs/character-swap/*.md, the HEADER sections), by name — what
