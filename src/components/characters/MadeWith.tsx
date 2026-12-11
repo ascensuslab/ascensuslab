@@ -1,6 +1,9 @@
 "use client";
 
-// Made with {name}: the same grid as the Feed (rows / squares and − / +; row heights [110, 140, 180, 230, 290]), plus
+// Her generations (CP2, 2026-12-11 — was "Made with {name}"): ONLY final generations, as All generations shows them —
+// the Feed's own rule (feedJobsOf: no failed row, no step on the way such as a depth map, a mask, a cut-out or a tool's
+// try) — and no Clean outfit try (clothing lives in the Clothing tab, not among her generations: finalGenerationsOf).
+// The same grid as the Feed (rows / squares and − / +; row heights [110, 140, 180, 230, 290]), plus
 // Open in the Feed; the phone a fixed 3-across 9:16 grid, no toggle.
 // The Feed's own parts: its model (feedItemsOf over the character's rows — rowToJob — so ids, ratios, states and names
 // are the Feed's), its tile (FeedTile: VideoStill, the length, running / failed), its Lightbox (walking the finished
@@ -15,7 +18,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { FeedTile } from "@/components/feed/FeedGrid";
 import { useFeedRuns } from "@/components/feed/useFeedRuns";
-import { ROW_FILLER, feedItemsOf, lightboxItemsOf, type FeedShape } from "@/components/feed/feedItems";
+import { ROW_FILLER, feedItemsOf, feedJobsOf, lightboxItemsOf, type FeedShape } from "@/components/feed/feedItems";
 import Lightbox from "@/components/lightbox/Lightbox";
 import Portal from "./Portal";
 import type { CharacterWithAssets } from "@/lib/characters";
@@ -26,6 +29,10 @@ import type { MadeWith as MadeWithRows } from "./useCharacterData";
 import type { LbSaved } from "@/components/saved/SaveRows";
 import { toast } from "@/components/ui/feedback";
 import { SAVED_COPY } from "@/lib/saved/model";
+import { cleanTryStepOf } from "@/lib/outfitClean/keptTag";
+
+/** her final generations: the Feed's rule (feedJobsOf), and no Clean outfit try (its stamp's step first / retry) */
+export const finalGenerationsOf = (jobs: readonly Job[]): Job[] => feedJobsOf(jobs).filter((j) => cleanTryStepOf(j.params) === null);
 
 /** the older pages (useMadeWith's) — absent: the grid as read, no sentinel */
 export type MadeWithMore = Pick<MadeWithRows, "hasMore" | "loadingMore" | "loadMore">;
@@ -33,19 +40,18 @@ const NO_MORE = async () => true;
 /** the lightbox's Save to… (the output's row; the rail's line + a toast) */
 const SAVED: LbSaved = { target: "output", onSaved: (_ids, folder) => toast({ kind: "ok", title: SAVED_COPY.savedTo(folder.path) }) };
 
-export default function MadeWith({ c, characters, jobs, count, shape, size, phone = false, more }: {
+export default function MadeWith({ c, characters, jobs, shape, size, phone = false, more }: {
   c: CharacterWithAssets;
   characters: readonly CharacterWithAssets[];
   jobs: readonly Job[] | null;
-  /** the card's count (the same match), shown beside the heading */
-  count: number | null;
   shape: FeedShape;
   size: number;
   phone?: boolean;
   more?: MadeWithMore;
 }) {
-  const runs = useFeedRuns(jobs ?? []);
-  const items = useMemo(() => feedItemsOf(jobs ?? [], runs, characters), [jobs, runs, characters]);
+  const finals = useMemo(() => finalGenerationsOf(jobs ?? []), [jobs]);
+  const runs = useFeedRuns(finals);
+  const items = useMemo(() => feedItemsOf(finals, runs, characters), [finals, runs, characters]);
   const walk = useMemo(() => lightboxItemsOf(items.filter((it) => it.status === "done" && it.url), items), [items]);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const z = Math.max(0, Math.min(4, Math.round(size)));
@@ -56,8 +62,7 @@ export default function MadeWith({ c, characters, jobs, count, shape, size, phon
   return (
     <section className="ch-made" data-testid="made-with">
       <div className="ch-madeh">
-        <span className="t">{CH_COPY.madeWith(c.name)}</span>
-        {count != null && <span className="s tnum">{count}</span>}
+        <span className="t">{CH_COPY.generations}</span>
         <span className="sp" />
         <Link href={`/feed?character=${c.id}`} className="ch-feedlink">
           {CH_COPY.openInFeed}

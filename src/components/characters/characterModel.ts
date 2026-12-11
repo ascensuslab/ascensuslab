@@ -75,7 +75,10 @@ export const CH_COPY = {
   libraryDrop: (name: string) => `Drop to upload to ${name}`,
   // a reference tile's "…" (its menu — the lightbox opens on a click on the picture)
   refMore: "Options",
-  madeWith: (name: string) => `Made with ${name}`,
+  /** CP2: the grid under the tabs — her final generations only */
+  generations: "Generations",
+  /** CP2: the tab row's label */
+  tabsLabel: "Her page",
   openInFeed: "Open in the Feed",
   /** the sentinel's word while an older page is read (History's word, ACT_COPY.loadingOlder) */
   reading: "Reading…",
@@ -83,6 +86,15 @@ export const CH_COPY = {
   // the "…" sheet (her settings)
   settings: "Settings",
 } as const;
+
+// ── CP2: the page's tabs (one at a time; her generations below) ──
+export type CharacterTab = "refs" | "clothing" | "details" | "voice";
+export const CHARACTER_TABS: readonly { id: CharacterTab; label: string }[] = [
+  { id: "refs", label: "References" },
+  { id: "clothing", label: "Clothing" },
+  { id: "details", label: "Looks & LoRAs" },
+  { id: "voice", label: "Voice" },
+];
 
 // ── the cards ──
 
