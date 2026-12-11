@@ -151,6 +151,13 @@
 .ch-look .ch-sech .sp{flex:1}
 .ch-look .ch-libadd.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
 .ch-look .ch-libadd.on:hover:not(:disabled){background:var(--m-btn);opacity:.9}
+/* HD1: her one description, the engines that use it */
+.ch-look .ch-field.ta.ch-desc{max-width:1080px;min-height:84px;font-size:13px;line-height:1.45}
+.ch-look .ch-field.ta.ch-desc::placeholder{color:var(--m-faint)}
+.ch-uses{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:12.5px}
+.ch-uses .l{font-size:11px;font-weight:600;color:var(--m-mute)}
+.ch-use{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.ch-use input{margin:0;accent-color:var(--m-ink)}
 .ch-lookgrid{max-width:1080px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
 .ch-lookgrid.one{grid-template-columns:minmax(0,1fr)}
 .ch-lookf{display:flex;flex-direction:column;gap:5px;min-width:0}

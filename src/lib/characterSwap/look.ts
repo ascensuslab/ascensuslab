@@ -11,18 +11,63 @@
 import { ARIA_LOOK, NO_LOOK, readLook, type ReelLook } from "@/lib/reels/prompts";
 
 export type CharacterLook = ReelLook & {
+  /** HD1 (2026-12-11): her one free description — when set, the templates' structural words are fixed (FIXED_SWAP_LOOK)
+   *  and this sentence carries everything of hers ("" = none) */
+  description: string;
   /** Body match: "Images 3 and 4 are <body>: her shoulders, bust, waist, hips and thighs come only from them; …" */
   body: string;
   /** what her body pictures wear: "…; <clothes>, and the white circle only hides a face." */
   clothes: string;
 };
 export type LookKey = keyof CharacterLook;
-/** a look as stored: only the fields she has */
-export type StoredLook = Partial<CharacterLook>;
+/** a look as stored: only the fields she has (+ HD1: the engines her description is switched off for) */
+export type StoredLook = Partial<CharacterLook> & { off?: LookUse[] };
+
+// ── HD1 (2026-12-11, Bartolic: "we only want her description please not 5 different text boxes") ──
+// One free text per character (settings.look.description), optionally used per engine (settings.look.off lists the
+// engines it is switched off for; none = used everywhere it is read). The old per-template fields stay readable for runs
+// made before (their inputs carry them) and seed the description's first text (descriptionOf), but a new press sends
+// only the description (pressLook).
+export type LookUse = "swap" | "krea2";
+export const LOOK_USES: readonly { key: LookUse; label: string; hint: string }[] = [
+  { key: "swap", label: "Character swap", hint: "the Seedream swap prompt (pictures and video)" },
+  { key: "krea2", label: "Krea 2", hint: "the Qwen3.8 Flash prompt writer" },
+];
+export const DESCRIPTION_MAX = 1500;
+const stripImgRef = (s: string) => s.replace(/,?\s*exactly as in image \d+\.?/gi, "").trim();
+const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
+/** Her description: the stored one, else the old fields' words (her hair; Krea 2's character details) as a first text —
+ *  saving the box makes it hers. "" = none. Pure. */
+export function descriptionOf(stored: StoredLook | null | undefined, krea2Details?: string | null): string {
+  const own = stored?.description?.trim();
+  if (own) return own;
+  const parts: string[] = [];
+  if (stored?.hair) parts.push(`Her hair is ${sentence(stripImgRef(stored.hair))}`);
+  if (krea2Details?.trim()) parts.push(sentence(krea2Details.trim()));
+  return parts.join(" ");
+}
+/** is her description used by `engine` (not switched off on her page). Pure. */
+export const descriptionOn = (stored: StoredLook | null | undefined, engine: LookUse): boolean => !stored?.off?.includes(engine);
+/** what a NEW press sends as `look` for `engine`: her description alone (also Neon's "write that she is …" in the video
+ *  swap), or null when she has none or it is switched off there. Pure. */
+export function pressLook(stored: StoredLook | null | undefined, engine: LookUse, krea2Details?: string | null): StoredLook | null {
+  if (!descriptionOn(stored, engine)) return null;
+  const d = descriptionOf(stored, krea2Details);
+  if (!d) return null;
+  return engine === "swap" ? { description: d, describe: d } : { description: d };
+}
+/** the templates' structural words when she is written by her description (no per-character boxes) */
+export const FIXED_SWAP_LOOK: Pick<CharacterLook, "figure" | "body" | "clothes" | "age"> = {
+  figure: "her body shape and her bust",
+  body: "her body",
+  clothes: "the clothes in them are never worn and never appear",
+  age: "She is an adult woman in her early twenties.",
+};
 
 /** Aria's: the reel's ARIA_LOOK + the two words of the templates' Aria headers */
 export const ARIA_SWAP_LOOK: CharacterLook = {
   ...ARIA_LOOK,
+  description: "",
   body: "her body and her very large bust",
   clothes: "the grey clothes in them are never worn and never appear",
 };
@@ -30,6 +75,7 @@ export const ARIA_SWAP_LOOK: CharacterLook = {
 /** a look with no words of her own: neutral structure, nothing of hers (the hair sentence is left out) */
 export const NO_SWAP_LOOK: CharacterLook = {
   ...NO_LOOK,
+  description: "",
   body: "her body",
   clothes: "the clothes in them are never worn and never appear",
 };
@@ -59,6 +105,9 @@ export function readStoredLook(v: unknown): StoredLook | null {
     const x = v[k];
     if (typeof x === "string" && x.trim()) out[k] = x.trim().slice(0, LOOK_FIELD_MAX);
   }
+  if (typeof v.description === "string" && v.description.trim()) out.description = v.description.trim().slice(0, DESCRIPTION_MAX);
+  const off = Array.isArray(v.off) ? LOOK_USES.map((u) => u.key).filter((k) => (v.off as unknown[]).includes(k)) : [];
+  if (off.length) out.off = off;
   return Object.keys(out).length ? out : null;
 }
 
@@ -66,21 +115,27 @@ export function readStoredLook(v: unknown): StoredLook | null {
  *  it). Pure. */
 export function checkLook(v: unknown): { ok: true; look: StoredLook | null } | { ok: false; error: string } {
   if (!isObj(v)) return { ok: false, error: "Her look must be an object of text fields." };
-  const unknown = Object.keys(v).filter((k) => !(LOOK_KEYS as readonly string[]).includes(k));
+  const unknown = Object.keys(v).filter((k) => !(LOOK_KEYS as readonly string[]).includes(k) && k !== "description" && k !== "off");
   if (unknown.length) return { ok: false, error: `Her look has no field ${unknown.map((k) => `"${k}"`).join(", ")} (its fields: ${LOOK_KEYS.join(", ")}).` };
   for (const k of LOOK_KEYS) {
     const x = v[k];
     if (x !== undefined && x !== null && typeof x !== "string") return { ok: false, error: `Her look's ${k} must be text.` };
     if (typeof x === "string" && x.trim().length > LOOK_FIELD_MAX) return { ok: false, error: `Her look's ${k} is too long (at most ${LOOK_FIELD_MAX} characters).` };
   }
+  if (v.description !== undefined && v.description !== null && typeof v.description !== "string") return { ok: false, error: "Her description must be text." };
+  if (typeof v.description === "string" && v.description.trim().length > DESCRIPTION_MAX) return { ok: false, error: `Her description is too long (at most ${DESCRIPTION_MAX} characters).` };
+  if (v.off !== undefined && v.off !== null && !Array.isArray(v.off)) return { ok: false, error: "Her description's switches must be a list." };
   return { ok: true, look: readStoredLook(v) };
 }
 
 /** the look the prompts use: each field hers, else NO_SWAP_LOOK's (readLook's rule, which also derives the video's hair). Pure. */
 export function lookOf(v: unknown): CharacterLook {
   const o = isObj(v) ? v : {};
+  const description = typeof o.description === "string" ? o.description.trim() : "";
+  // HD1: written by her description — the structure fixed, nothing from the old boxes
+  if (description) return { ...NO_SWAP_LOOK, ...FIXED_SWAP_LOOK, describe: typeof o.describe === "string" ? o.describe.trim() : "", description };
   const s = (k: "body" | "clothes") => (typeof o[k] === "string" && (o[k] as string).trim() ? (o[k] as string).trim() : NO_SWAP_LOOK[k]);
-  return { ...readLook(v), body: s("body"), clothes: s("clothes") };
+  return { ...readLook(v), body: s("body"), clothes: s("clothes"), description: "" };
 }
 
 /** The four characters of the templates (docs/character-swap/*.md, the HEADER sections), by name — what

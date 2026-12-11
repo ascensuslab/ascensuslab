@@ -16,3 +16,15 @@ scroll, her generations, final ones only, as All generations shows them.
 - `characterModel.ts`: `CHARACTER_TABS`, `CH_COPY.generations` / `tabsLabel`; `characters.css`: `.ch-tabs`.
 - Golden `characters:ui-golden` repinned (heading, page order) + a finals check. Note: the golden already fails to load
   on main (tsx cannot load a CSS import via `CompareLightbox.tsx`), before this change.
+
+## HD1 · one "Her description" (same day)
+Bartolic: "we only want her description please not 5 different text boxes". Before: Hair / Pose match / Body match /
+Her body pictures / Age (+ three video boxes) filled fixed gaps of the two swap templates (Seedream 5.5), the video
+swap (Neon, Seedream, Wan) and Krea 2's Qwen3.8 Flash traits (Hair + body), next to Krea 2's own "Character details".
+Now: `settings.look.description` (one text, ≤ 1500) + `settings.look.off` (the engines it is switched off for:
+`swap`, `krea2`). `look.ts` `descriptionOf` (the stored one, else her old hair + Krea 2 details as the first text),
+`pressLook` (what a new press sends: the description alone, none when off/empty). With a description the swap
+templates' structure is fixed (`FIXED_SWAP_LOOK`) and "Her description: …" replaces the hair sentence; Krea 2's traits
+are the description alone. Old runs keep their own inputs (the old fields still read). The Claude connector shows the
+description. Krea 2's details box is gone from the page (its words seed the description). Golden: `character-swap`
++5 HD1 checks (its 2 CB failures are on main already).
