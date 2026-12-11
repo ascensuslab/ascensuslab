@@ -514,9 +514,9 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     idle.includes('<div class="ch-more" data-testid="made-with-more"></div>'), busy.includes('<div class="ch-more" data-testid="made-with-more">Reading…</div>'), idle.indexOf("ch-madegrid") < idle.indexOf("ch-more"), idle.includes('<span class="t">Generations</span>') && !idle.includes("tnum"), CH_COPY.reading,
   ], [true, true, true, true, "Reading…"]);
   // CP2: only final generations — no failed row, no step on the way (final: false), no Clean outfit try (step first / retry)
-  const fj = (id: string, status: string, workflow?: Record<string, unknown>) => ({ id, dbId: id, status, startedAt: 0, params: workflow ? { workflow } : {} }) as unknown as Job;
-  check("(i) CP2 her grid keeps final generations only: a plain row and a final step stay; a step on the way, a failed row and a Clean outfit try leave", [
-    finalGenerationsOf([fj("a", "done"), fj("b", "done", { key: "swaps", final: true }), fj("c", "done", { key: "depth", final: false }), fj("d", "error"), fj("e", "done", { key: "first", final: true }), fj("f", "done", { key: "retry", final: true })]).map((j) => j.id),
+  const fj = (id: string, status: string, workflow?: Record<string, unknown>, prompt = "Elena at the beach") => ({ id, dbId: id, status, prompt, startedAt: 0, params: workflow ? { workflow } : {} }) as unknown as Job;
+  check("(i) CP2 her grid keeps final generations only: a plain row and a final step stay; a step on the way, a failed row, a Clean outfit try and a Studio outfit extraction leave", [
+    finalGenerationsOf([fj("a", "done"), fj("b", "done", { key: "swaps", final: true }), fj("c", "done", { key: "depth", final: false }), fj("d", "error"), fj("e", "done", { key: "first", final: true }), fj("f", "done", { key: "retry", final: true }), fj("g", "done", { key: "run", final: true }, "Extract the complete outfit worn by the person in this image and present it as a ghost mannequin product photo")]).map((j) => j.id),
   ], [["a", "b"]]);
   const css = readFileSync("src/components/characters/characters.css", "utf8");
   const mwSrc = readFileSync("src/components/characters/MadeWith.tsx", "utf8");

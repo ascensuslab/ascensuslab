@@ -2,7 +2,7 @@
 
 // Her generations (CP2, 2026-12-11 — was "Made with {name}"): ONLY final generations, as All generations shows them —
 // the Feed's own rule (feedJobsOf: no failed row, no step on the way such as a depth map, a mask, a cut-out or a tool's
-// try) — and no Clean outfit try (clothing lives in the Clothing tab, not among her generations: finalGenerationsOf).
+// try) — and no Clean outfit try and no outfit extracted in the Studio (clothing lives in the Clothing tab, not among her generations: finalGenerationsOf).
 // The same grid as the Feed (rows / squares and − / +; row heights [110, 140, 180, 230, 290]), plus
 // Open in the Feed; the phone a fixed 3-across 9:16 grid, no toggle.
 // The Feed's own parts: its model (feedItemsOf over the character's rows — rowToJob — so ids, ratios, states and names
@@ -30,9 +30,12 @@ import type { LbSaved } from "@/components/saved/SaveRows";
 import { toast } from "@/components/ui/feedback";
 import { SAVED_COPY } from "@/lib/saved/model";
 import { cleanTryStepOf } from "@/lib/outfitClean/keptTag";
+import { isOutfitExtraction } from "@/lib/studio/outfitExtraction";
 
-/** her final generations: the Feed's rule (feedJobsOf), and no Clean outfit try (its stamp's step first / retry) */
-export const finalGenerationsOf = (jobs: readonly Job[]): Job[] => feedJobsOf(jobs).filter((j) => cleanTryStepOf(j.params) === null);
+/** her final generations: the Feed's rule (feedJobsOf), no Clean outfit try (its stamp's step first / retry) and no
+ *  outfit extracted in the Studio (SV5's rule on the row's prompt — a ghost-mannequin product photo is clothing) */
+export const finalGenerationsOf = (jobs: readonly Job[]): Job[] =>
+  feedJobsOf(jobs).filter((j) => cleanTryStepOf(j.params) === null && !isOutfitExtraction(j.prompt));
 
 /** the older pages (useMadeWith's) — absent: the grid as read, no sentinel */
 export type MadeWithMore = Pick<MadeWithRows, "hasMore" | "loadingMore" | "loadMore">;
