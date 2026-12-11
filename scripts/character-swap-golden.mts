@@ -893,11 +893,18 @@ function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
   ok(st?.description === d && JSON.stringify(st?.off) === '["krea2"]', "HD1 the description and the switches read back (an unknown switch dropped)");
   ok(
     bodyHeader(lookOf({ description: d })) ===
-      "Image 1 is a depth map of the room only (brighter = closer): the room follows its shapes, and she is placed in it exactly as the text describes, in its pose, framing and camera angle. Image 2 is her face, 1 to 1, and the only face reference. Images 3 and 4 are her body: her shoulders, bust, waist, hips and thighs come only from them; the clothes in them are never worn and never appear, and the white circle only hides a face. Her description: long auburn hair, very large natural bust. ",
+      "Image 1 is a depth map of the room only (brighter = closer): the room follows its shapes, and she is placed in it exactly as the text describes, in its pose, framing and camera angle. Image 2 is her face, 1 to 1, and the only face reference. Image 3 is her bust and image 4 is her body from all sides: her shoulders, bust, waist, hips and thighs come only from them, and the clothes in them are never worn and never appear. Her description: long auburn hair, very large natural bust. ",
     "HD1 Body match header with a description: fixed structure, her description as one sentence, no old box words",
   );
   ok(bodyHeader(lookOf(SEED_LOOKS.elena)).includes("Her hair is long, straight and auburn copper-brown") && !bodyHeader(lookOf(SEED_LOOKS.elena)).includes("Her description"), "HD1 an old run's look (no description) writes as before");
   ok(descriptionOf({ hair: "long and black, exactly as in image 2" }, "huge bust") === "Her hair is long and black. huge bust.", "HD1 the old words seed the description");
+  // SW1: no old boxes (a description, or no look) → the opening names image 3 her bust, image 4 her body from all sides, no circle
+  ok(
+    poseHeader(lookOf(null)) ===
+      "Image 1 is a depth map of the photo to make (brighter = closer): she follows its pose, framing, camera angle and silhouette exactly, and the room follows its shapes. Image 2 is her face, 1 to 1, and the only face reference. Image 3 is her bust and image 4 is her body from all sides; they give only her body shape, and the clothes in them are never worn and never appear. The photo: ",
+    "SW1 Pose match header with no look: what is sent, no white circle",
+  );
+  ok(!/white circle/.test(bodyHeader(lookOf({ description: d })) + poseHeader(lookOf({ description: d })) + bodyHeader(lookOf(null))) && /white circle/.test(bodyHeader(lookOf(SEED_LOOKS.elena))), "SW1 the circle only in old-box runs");
   ok(pressLook(st, "swap")?.description === d && pressLook(st, "krea2") === null && pressLook(null, "swap") === null, "HD1 a press sends the description alone, none when switched off or empty");
 }
 if (fails.length) {
