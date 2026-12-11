@@ -73,7 +73,7 @@ export const describeGenerate: Recipe = {
 
     // DG7: the picked picture maker (Seedream 5.5 Edit by default: its fields exactly as before), its own field names
     const made = await map<number>("swaps", sp.takes, () => makerFields(makerForRun(input("maker") ?? SETTINGS.model, input("makerSpec")), { refs, prompt: sp.prompt, size: input("size"), characterId: input("characterId") }));
-    const got = await code("swapCheck", swapCheck, { urls: made.url });
+    const got = await code("swapCheck", swapCheck, { urls: made.url, errors: made.skippedErrors });
     return { swaps: got.urls ?? [], paragraph: para.paragraph ?? null, prompt: sp.prompt ?? null };
   },
 };

@@ -21,6 +21,7 @@ import { toast } from "@/components/ui/feedback";
 import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "../swap/useSwapViews";
 import { useSeedreamSizes } from "../swap/useSwapPress";
+import { studioFieldsOf } from "@/lib/studio/freeSize";
 
 /** DG7: his own templates (the Meta prompt menu lists them by name), read once a visit */
 export type OwnMeta = { id: string; name: string; text: string };
@@ -69,7 +70,8 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
     if (!on || tabled || read?.id === pickedId) return;
     let live = true;
     readModelInfo(pickedId)
-      .then((a) => live && setRead({ id: pickedId, maker: makerFromModel(a.model) }))
+      // the fields as the Image Studio offers them (free "W*H" sizes and Wan 2.7's 1K / 2K become lists of sizes)
+      .then((a) => live && setRead({ id: pickedId, maker: a?.model ? makerFromModel({ ...a.model, fields: studioFieldsOf(pickedId, a.model.fields, "image") }) : null }))
       .catch(() => live && setRead({ id: pickedId, maker: null }));
     return () => { live = false; };
   }, [on, tabled, pickedId, read?.id]);
@@ -98,7 +100,7 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   const setSettings = (f: (s: DescribeSettings) => DescribeSettings) =>
     setDraft((d) => ({ ...d, settings: { ...d.settings, [DESCRIBE_ENGINE]: describeSettingsValue(f(readDescribeSettings(d.settings[DESCRIBE_ENGINE]))) } }));
   // cheap: worked out each render (no memo: the React compiler keeps it)
-  const qualities: SwapQuality[] = !wh ? ratioQualities(maker) : whOptions?.length ? swapQualitiesOf(whOptions) : ["1K", "2K", "4K"];
+  const qualities: SwapQuality[] = maker.size === "none" ? [] : !wh ? ratioQualities(maker) : whOptions?.length ? swapQualitiesOf(whOptions) : ["1K", "2K", "4K"];
   const pics = draft?.pictures;
   const places = useMemo(() => (pics ? swapPlaces({ pictures: pics }) : []), [pics]);
 
@@ -120,7 +122,8 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
 
   const sized = places.map((place) => ({
     place,
-    size: maker.size === "ratio" ? ratioSize(maker, settings, sizeOf(place.url) ?? null) : options ? swapSize(options, settings, sizeOf(place.url) ?? null) : null,
+    // "none": the model picks its own size (the run sends none; "auto" only fills the run's size input)
+    size: maker.size === "none" ? "auto" : maker.size === "ratio" ? ratioSize(maker, settings, sizeOf(place.url) ?? null) : options ? swapSize(options, settings, sizeOf(place.url) ?? null) : null,
   }));
   const tries = draft?.tries ?? 1;
   const reading = (wh && options === null) || (settings.shape === "picture" && places.some((p) => sizeOf(p.url) === undefined));

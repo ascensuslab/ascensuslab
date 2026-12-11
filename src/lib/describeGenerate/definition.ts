@@ -70,7 +70,7 @@ export const definition: WorkflowDefinition = {
     script("swapPrompt", "The prompt", ["paragraph", "prompt", "takes"], ["prompt", "takes"]),
     // a refused or failed take is left out (null); the run fails only when every take did (swapCheck)
     { key: "swaps", kind: "model", title: "Seedream 5.5 Edit", map: "$steps.swapPrompt.outputs.takes", concurrency: DESCRIBE_MAX_TAKES, with: { model: DESCRIBE_MODEL }, retry: RETRY, timeoutS: 1800, onError: "skip" },
-    script("swapCheck", "The tries that came back", ["urls"], ["urls", "count"]),
+    script("swapCheck", "The tries that came back", ["urls", "errors"], ["urls", "count"]),
   ],
   outputs: [
     { key: "swaps", from: "$steps.swapCheck.outputs.urls" },
