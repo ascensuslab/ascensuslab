@@ -1,11 +1,13 @@
 "use client";
 
-// SL1c · step 3 taller by its top edge (2026-11-29, Adam: "make step ③ taller or shorter by dragging its top edge").
-// The pinned step's grab bar adds height to the prompt box only (Settings, Tries and Generate stay at the foot). The least
-// is today's size (0 extra); the most puts the step's top at the middle of the window (MAX_TOP of its height, Adam: "about
-// the middle of the screen"). The extra is kept per person and per Studio in localStorage; the window's size and the
-// step's own content (Settings opened) clamp what shows, never what was chosen. Desktop only: the phone keeps today's
-// compact step (no bar). Double-click = back to the default; ↑ ↓ = 24 px.
+// SL1c · the pinned step's grab bar sizes the prompt box (2026-11-29, Adam; 2026-12-11, Bartolic: "make the prompt box
+// smaller so you can actually see the media inputs"). Drag up = taller, drag down = shorter; Settings, Tries and Generate
+// stay at the foot. The least is MIN_H (about two lines); the most puts the step's top at the middle of the window
+// (MAX_TOP). The chosen height is kept per person and per Studio in localStorage; the window's size and the step's own
+// content clamp what shows, never what was chosen. Desktop only: the phone keeps today's compact step (no bar).
+// Double-click = back to the default (the box sizes to its text); ↑ ↓ = 24 px.
+// RS1 (12-11): the bar did nothing since the prompt became the chip box (`.cp-pbox`, no textarea): the hook measured
+// `textarea.bp-prompt`, found none, and never applied a height. It now measures whichever box is there.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 
@@ -13,14 +15,20 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 export const MAX_TOP = 0.5;
 /** one arrow key press */
 export const KEY_STEP = 24;
+/** the shortest the prompt box goes (px): about two lines */
+export const MIN_H = 44;
 
-/** the extra height shown: what was chosen, within 0 … the room up to the middle. Pure. */
-export function clampGrow(want: number, max: number): number {
-  return Math.max(0, Math.min(Number.isFinite(want) ? want : 0, Math.max(0, max)));
+/** the prompt box: the chip box today, the old textarea where it is still used */
+const BOX = ".cp-pbox, textarea.bp-prompt";
+
+/** the height shown: what was chosen, within MIN_H … max. Pure. */
+export function clampHeight(want: number, max: number): number {
+  return Math.round(Math.max(MIN_H, Math.min(Number.isFinite(want) ? want : MIN_H, Math.max(MIN_H, max))));
 }
 
-const storeKey = (studio: string, who: string) => `studio-play:v1:${studio}:prompt-grow:${who || "me"}`;
-function readGrow(key: string): number {
+// v2: an absolute height (v1 kept an extra on top of the default and could only grow)
+const storeKey = (studio: string, who: string) => `studio-play:v2:${studio}:prompt-h:${who || "me"}`;
+function readH(key: string): number {
   try {
     const n = Number(window.localStorage.getItem(key));
     return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
@@ -28,7 +36,7 @@ function readGrow(key: string): number {
     return 0;
   }
 }
-function writeGrow(key: string, n: number) {
+function writeH(key: string, n: number) {
   try {
     if (n > 0) window.localStorage.setItem(key, String(Math.round(n)));
     else window.localStorage.removeItem(key);
@@ -40,9 +48,9 @@ function writeGrow(key: string, n: number) {
 export type PromptGrow = {
   /** on the step's root (the pinned `.st-s3`) */
   ref: RefObject<HTMLDivElement | null>;
-  /** true when the extra shows (the step's class `grown`) */
+  /** true when a chosen height shows (the step's class `grown`) */
   grown: boolean;
-  /** the step's style: `--st-ph` = the prompt box's height while grown */
+  /** the step's style: `--st-ph` = the prompt box's height while sized */
   style: CSSProperties | undefined;
   /** the grab bar's props (null on the phone: no bar) */
   handle: {
@@ -62,40 +70,39 @@ export type PromptGrow = {
 export function usePromptGrow({ on, studio, who }: { on: boolean; studio: string; who: string }): PromptGrow {
   const ref = useRef<HTMLDivElement | null>(null);
   const key = storeKey(studio, who);
+  /** the chosen height (0 = the default: the box sizes to its text) */
   const [want, setWant] = useState(0);
+  /** the tallest the box may be right now */
   const [max, setMax] = useState(0);
-  /** the prompt box's own height (today's size), read while nothing is added */
-  const [base, setBase] = useState<number | null>(null);
-  const grow = on && base !== null ? clampGrow(want, max) : 0;
-  const grown = grow > 0;
-  /** the extra the page shows right now (the room is measured against it) */
-  const shown = useRef(0);
+  const sized = on && want > 0 && max > 0;
+  const h = sized ? clampHeight(want, max) : 0;
   const drag = useRef<{ y: number; from: number; max: number } | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a read of localStorage after mount (and per person / Studio)
-    setWant(readGrow(key));
+    setWant(readH(key));
   }, [key]);
 
-  /** the room left for the step's top: from where it is up to the middle of the window, plus what is already added */
-  const room = useCallback((): number => {
+  /** the box's height now, and the most it may reach: its height plus the room from the step's top up to the middle */
+  const measure = useCallback((): { now: number; max: number } => {
     const el = ref.current;
-    if (!el) return 0;
-    return Math.max(0, Math.round(shown.current + el.getBoundingClientRect().top - window.innerHeight * MAX_TOP));
+    const box = el?.querySelector<HTMLElement>(BOX);
+    if (!el || !box) return { now: 0, max: 0 };
+    const now = box.offsetHeight;
+    const room = Math.max(0, el.getBoundingClientRect().top - window.innerHeight * MAX_TOP);
+    return { now, max: Math.round(now + room) };
   }, []);
 
   useLayoutEffect(() => {
-    shown.current = grow;
     if (!on) return;
-    const box = ref.current?.querySelector<HTMLTextAreaElement>("textarea.bp-prompt");
-    if (box && !grown) setBase(box.offsetHeight);
-    setMax(room());
-  }, [on, grow, grown, room]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a layout read (the box and the room) after each size change
+    setMax(measure().max);
+  }, [on, h, measure]);
 
   // the window resized, or the step's content changed (Settings opened or folded): measure the room again
   useEffect(() => {
     if (!on) return;
-    const again = () => setMax(room());
+    const again = () => setMax(measure().max);
     window.addEventListener("resize", again);
     const ro = typeof ResizeObserver === "function" && ref.current ? new ResizeObserver(again) : null;
     if (ro && ref.current) ro.observe(ref.current);
@@ -103,43 +110,45 @@ export function usePromptGrow({ on, studio, who }: { on: boolean; studio: string
       window.removeEventListener("resize", again);
       ro?.disconnect();
     };
-  }, [on, room]);
+  }, [on, measure]);
 
   const keep = useCallback(
     (n: number) => {
       setWant(n);
-      writeGrow(key, n);
+      writeH(key, n);
     },
     [key],
   );
 
   const end = (e: PointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return;
+    const d = drag.current;
+    if (!d) return;
     drag.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     document.documentElement.classList.remove("st-resizing");
-    keep(shown.current);
+    keep(clampHeight(d.from + (d.y - e.clientY), d.max));
   };
 
   return {
     ref,
-    grown,
-    style: grown && base !== null ? ({ "--st-ph": `${base + grow}px` } as CSSProperties) : undefined,
+    grown: sized,
+    style: sized ? ({ "--st-ph": `${h}px` } as CSSProperties) : undefined,
     handle: on
       ? {
           onPointerDown: (e) => {
             if (e.button !== 0) return;
             e.preventDefault();
-            const m = room();
-            setMax(m);
-            drag.current = { y: e.clientY, from: clampGrow(want, m), max: m };
+            const m = measure();
+            if (!m.now) return;
+            setMax(m.max);
+            drag.current = { y: e.clientY, from: m.now, max: m.max };
             e.currentTarget.setPointerCapture(e.pointerId);
             document.documentElement.classList.add("st-resizing");
           },
           onPointerMove: (e) => {
             const d = drag.current;
             if (!d) return;
-            setWant(clampGrow(d.from + (d.y - e.clientY), d.max));
+            setWant(clampHeight(d.from + (d.y - e.clientY), d.max));
           },
           onPointerUp: end,
           onPointerCancel: end,
@@ -147,12 +156,13 @@ export function usePromptGrow({ on, studio, who }: { on: boolean; studio: string
           onKeyDown: (e) => {
             if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
             e.preventDefault();
-            const m = room();
-            setMax(m);
-            keep(clampGrow(clampGrow(want, m) + (e.key === "ArrowUp" ? KEY_STEP : -KEY_STEP), m));
+            const m = measure();
+            if (!m.now) return;
+            setMax(m.max);
+            keep(clampHeight(m.now + (e.key === "ArrowUp" ? KEY_STEP : -KEY_STEP), m.max));
           },
-          "aria-valuenow": Math.round(grow),
-          "aria-valuemin": 0,
+          "aria-valuenow": h,
+          "aria-valuemin": MIN_H,
           "aria-valuemax": Math.round(max),
         }
       : null,

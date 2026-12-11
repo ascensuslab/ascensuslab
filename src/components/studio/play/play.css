@@ -355,7 +355,7 @@ html[data-theme="dark"] .st-engmk.mono{filter:invert(1)}
    corner grip is gone (it fought the bar). No bar on the phone. */
 @media (min-width:701px){.st-s3{position:relative}} /* the phone keeps the foot's sticky pin */
 .st-s3 .bp-prompt{resize:none}
-.st-s3.grown .bp-prompt{height:var(--st-ph);max-height:none}
+.st-s3.grown .bp-prompt{height:var(--st-ph);min-height:0;max-height:none}
 .st-s3grip{position:absolute;z-index:3;left:0;right:0;top:-6px;height:12px;display:flex;align-items:center;justify-content:center;cursor:ns-resize;touch-action:none;outline:none}
 .st-s3grip>span{width:36px;height:4px;border-radius:var(--r-media);background:var(--m-faint);opacity:.55;transition:opacity .12s,width .12s}
 .st-s3grip:hover>span,.st-s3grip:active>span,html.st-resizing .st-s3grip>span{width:48px;opacity:1}
