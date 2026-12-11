@@ -149,8 +149,11 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
   const begin = useCallback(
     (key: string, item: BarItem, still: string | null, e: RPointerEvent<HTMLElement>) => {
       if (phone || e.button !== 0 || e.pointerType === "touch") return;
+      // a DragTile's wrapper is `display: contents` (no box of its own: a 0 × 0 rect, so the lifted copy was invisible, 12-11):
+      // the tile inside it is what is held
       const el = e.currentTarget;
-      const r = el.getBoundingClientRect();
+      const own = el.getBoundingClientRect();
+      const r = own.width || own.height ? own : (el.firstElementChild?.getBoundingClientRect() ?? own);
       const x0 = e.clientX;
       const y0 = e.clientY;
       // where in the tile it was held, kept while it moves
