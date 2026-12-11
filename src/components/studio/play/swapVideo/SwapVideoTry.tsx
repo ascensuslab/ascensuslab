@@ -33,7 +33,7 @@ import {
 import { DEFAULT_CUTOUT, SWAP_VIDEO_CUTOUTS, type CutoutKey } from "@/lib/characterSwap/videoDefinition";
 import { SAM_PROMPT_MAX } from "@/lib/characterSwap/templates";
 import type { RunView } from "@/lib/workflows/types";
-import { Media, zoomProps } from "../shared";
+import { Media, useSentZoom, zoomProps, type SentPic } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { DragTile } from "../source/SourcePane";
 import { useMediaDrag } from "../source/dragMedia";
@@ -154,6 +154,7 @@ function VideoStage({ url, original, seconds, onZoom }: { url: string; original:
 export default function SwapVideoTry(p: SwapVideoTryProps) {
   const t = useMemo(() => (p.view ? videoTryOf(p.view) : null), [p.view]);
   const [picked, setPicked] = useState<VideoStepKey | null>(null);
+  const sentZoom = useSentZoom();
   const [inner, setInner] = useState(false);
   const [innerPick, setInnerPick] = useState<SwapStepKey>("swap");
   const [edit, setEdit] = useState<VideoEdit>({});
@@ -433,6 +434,10 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
       </div>
     );
   } else if (pick === "video") {
+    const sentList: SentPic[] = [
+      ...(t.cutout ? [{ url: t.cutout, kind: "image" as const, label: "The cut-out" }] : []),
+      ...t.sent.filter((x) => x.kind === "video").map((x) => ({ url: x.url, kind: "video" as const, label: "The reel" })),
+    ];
     below = (
       <>
         {made ? (
@@ -440,13 +445,13 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
             <span className="k">Sent with it</span>
             <span className="st-infopics cs-sent">
               {t.cutout ? (
-                <span className="th csv-checker" title="The cut-out">
+                <span className="th csv-checker" {...sentZoom(sentList, t.cutout, "Open the cut-out big")} title="The cut-out">
                   <Media url={t.cutout} kind="image" />
                   <span className="n">1</span>
                 </span>
               ) : null}
               {t.sent.filter((x) => x.kind === "video").map((x) => (
-                <span key={x.url} className="th" title="The reel">
+                <span key={x.url} className="th" {...sentZoom(sentList, x.url, "Open the reel big")} title="The reel">
                   <Media url={x.url} kind="video" />
                   <span className="n csv-pl">▶</span>
                 </span>

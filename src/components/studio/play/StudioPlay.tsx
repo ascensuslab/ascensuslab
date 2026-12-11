@@ -104,7 +104,7 @@ import { downloadUrl } from "@/lib/download";
 import { moved } from "@/components/ui/useReorder";
 import { useAreaPaint } from "@/lib/ui/useHold";
 import ShapePicker from "./ShapePicker";
-import { Ago, Elapsed, Media, ThumbWidthContext, buildStudioInputs, money, zoomProps } from "./shared";
+import { Ago, Elapsed, Media, SentZoomProvider, ThumbWidthContext, buildStudioInputs, money, useSentZoom, zoomProps, type SentPic } from "./shared";
 import { SwapFoot } from "./swap/SwapBar";
 import { SwapPics, useHerDrops } from "./swap/SwapPics";
 import SwapTry from "./swap/SwapTry";
@@ -632,8 +632,21 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const [lbOutAt, setLbOutAt] = useState<{ url: string; on: string } | null>(null);
   // CB5a: a Carousel try hands the items it opened over (its slides as they are in place, or one step's pictures)
   const [carLb, setCarLb] = useState<LbItem[] | null>(null);
+  // LB2: what a try was sent with, opened big (its own list in the lightbox, ← → through them)
+  const [sentLb, setSentLb] = useState<{ items: LbItem[]; at: string } | null>(null);
+  const openSent = useCallback((list: readonly SentPic[], url: string) => {
+    setLb(null);
+    setLbOutAt(null);
+    const seen = new Set<string>();
+    const items = list
+      .filter((p) => !seen.has(p.url) && (seen.add(p.url), true))
+      .map((p, i) => plainLbItem({ key: p.url, url: p.url, video: p.kind === "video", id: `Input ${i + 1}`, name: p.label || p.from || `Input ${i + 1}` }));
+    setSentLb({ items, at: url });
+  }, []);
+  const sentZoom = useSentZoom();
   const openRef = useCallback((k: string | null) => {
     setLbOutAt(null);
+    setSentLb(null);
     setLb(k);
   }, []);
   // DG6 (the owner: "Lightbox doesn't work on character references"): Describe & generate's references and clothing live
@@ -1290,6 +1303,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const setLbOut = (url: string | null) => setLbOutAt(url && shown ? { url, on: shown.key } : null);
   const zoomOut = (url: string) => {
     setLb(null);
+    setSentLb(null);
     setLbOut(url);
   };
   // SB2: a plain try the lightbox walks onto (← → over the strip) is read as the try on show is, so it is "Made from" what
@@ -1433,6 +1447,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   return (
     // IR2: the tries' input rows open the Add sheet on the page's characters
     <InputsPickerProvider characters={characters} characterId={draft.characterId ?? null}>
+    <SentZoomProvider value={openSent}>
     <div className="bp st st-play">
       {!phone ? <HoverTips /> : null}
       <header className="bp-bar st-bar">
@@ -1843,8 +1858,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                           <div className="st-infosec">
                             <span className="k">Sent with it</span>
                             <span className="st-infopics">
-                              {usedPictures(shownUsed.pictures).map((p, i) => (
-                                <span key={p.url} className="th" title={`${p.label}${p.from ? ` · ${p.from}` : ""}`}>
+                              {usedPictures(shownUsed.pictures).map((p, i, all) => (
+                                <span key={p.url} className="th" {...sentZoom(all, p.url, `Open ${p.label || `input ${i + 1}`} big`)} title={`${p.label}${p.from ? ` · ${p.from}` : ""}`}>
                                   <Media url={p.url} kind={p.kind} pic={p} />
                                   <span className="n">{i + 1}</span>
                                 </span>
@@ -2177,9 +2192,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       {/* one lightbox: the references' (lb) or the output's (lbOut, LB1) */}
       {/* OC1: in the Image Studio, Open in Carousel switches this page's engine in place (the link would land on this page) */}
       <Lightbox
-        items={lbOut ? outItems : lbItems}
-        openKey={lbOut ?? lb}
-        onOpen={lbOut ? setLbOut : setLb}
+        items={sentLb ? sentLb.items : lbOut ? outItems : lbItems}
+        openKey={sentLb ? sentLb.at : (lbOut ?? lb)}
+        onOpen={sentLb ? (k) => setSentLb(k ? { ...sentLb, at: k } : null) : lbOut ? setLbOut : setLb}
         onCarousel={
           studio === "image"
             ? (url) => {
@@ -2193,6 +2208,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       {picked && compareItems.length > 0 ? <CompareLightbox items={compareItems} onClose={() => setComparing(false)} /> : null}
       {vswap.asking ? <KeyframeQueue ask={vswap.asking} onClose={vswap.closeAsk} /> : null}
     </div>
+    </SentZoomProvider>
     </InputsPickerProvider>
   );
 }
