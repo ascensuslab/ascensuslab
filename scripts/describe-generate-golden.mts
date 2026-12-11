@@ -8,7 +8,7 @@ import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { systemWorkflow } from "@/lib/workflows/system";
 import { getLlmModel } from "@/lib/workflows/llmCatalog";
 import { PICTURE_READERS, readerNameOf } from "@/lib/llm-models";
-import { MAKERS, MAKER_DEFAULT, makerFields, makerForRun, makerFromModel, makerOf, makerRefused, makerSpecOf, makerUsd, ratioSize } from "@/lib/describeGenerate/generators";
+import { MAKERS, MAKER_DEFAULT, makerFields, makerForRun, makerFromModel, makerNameOf, makerOf, makerRefused, makerSpecOf, makerUsd, ratioSize } from "@/lib/describeGenerate/generators";
 import { readFileSync } from "node:fs";
 import {
   CLOTHING_LABEL, DESCRIBE_DEFAULTS, DESCRIBE_ENGINE, DESCRIBE_PRICES, addRefs, describeSystemOf, readerUsdOf, clothingOf, describeInstructions, describeBlocked, describeBody, describePressUsd, describeSettingsValue, isReferencePic, readDescribeSettings,
@@ -195,6 +195,7 @@ ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ?
   // DG9 (the owner, 12-11): what the reader sees is its own switch (references on by default), no longer the meta prompt
   ok(readDescribeSettings(undefined).meta === "A" && readDescribeSettings(undefined).neonRefs && readDescribeSettings(undefined).neonClothing && readDescribeSettings({ neonRefs: true }).meta === "C" && readDescribeSettings({ meta: "A", neonRefs: true }).neonRefs && !readDescribeSettings({ meta: "C", neonRefs: false }).neonRefs, "G the reader sees her references by its own switch (on by default); an old ticked draft still reads as C");
   ok(describeSystemOf({ meta: "A", neonRefs: true, metaText: "Mine" }, []).system === "Mine" && describeSystemOf({ meta: "A", neonRefs: true, metaText: "Mine" }, []).name === "A · edited" && describeSystemOf({ meta: "C", neonRefs: true, metaText: "  " }, []).name === "C", "G DG9: his edit of the meta prompt is what the reader is told");
+  ok(makerNameOf("qwen-image-3.0-pro/edit") === "Qwen image 3.0 pro edit" && makerNameOf("qwen-image-3.0-pro/edit", "Qwen Image 3.0 Pro Edit") === "Qwen Image 3.0 Pro Edit" && makerNameOf("google/nano-banana-3/edit") === "Nano banana 3 edit" && makerNameOf(null) === MAKER_DEFAULT.name, "G DG13 the try names the model it called (no more bare \"edit\")");
   // DG8: every picture model: one-picture fields, no size, Vega's lead + size tier, no resolution
   const one = makerFromModel({ id: "x/one", name: "One", fields: [{ name: "image", kind: "upload", accept: "image", required: true }] });
   ok(one?.size === "none" && one.one && one.max === 1 && JSON.stringify(makerFields(makerForRun("x/one", makerSpecOf(one)), { refs: ["a", "b"], prompt: "P", size: "auto", characterId: null })) === '{"model":"x/one","image":"a","prompt":"P","characterId":null}', "G DG8 a one-picture model with no size: the first reference, no size sent");

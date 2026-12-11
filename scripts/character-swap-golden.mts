@@ -323,7 +323,7 @@ ok(JSON.stringify(t1.sent) === JSON.stringify(["R", "F", "B1", "B2"]) && t1.prom
 ok(JSON.stringify(t1.neonSaw) === JSON.stringify([place.url, "B1", "B2"]) && t1.neon === sentNeon, "V the pictures Neon saw; its call as sent");
 ok(swapTryOf(run("done", doneSteps, { ...body.inputs, look: SEED_LOOKS.isa }), 1, place).steps[3].note === null, "V her own look: no note");
 const t2 = swapTryOf(run("done", doneSteps), 2, place);
-ok(t2.status === "failed" && t2.failed?.step.key === "swap" && t2.failed.reason === "The provider declined the picture.", "V the other try failed, with its reason");
+ok(t2.status === "failed" && t2.failed?.step.key === "swap" && t2.failed.reason === "Seedream 5.5 Edit failed: The provider declined the picture.", "V the other try failed, with its reason");
 const running = swapTryOf(run("running", [sv({ key: "depth", status: "done", outputs: { url: "D" } }), sv({ key: "mask", status: "running" })]), 1, place);
 ok(running.status === "running" && running.steps[2].state === "running" && running.steps[3].state === "waiting" && Math.abs(running.progress - 1 / 4) < 1e-9, "V running: SAM 3's amber dot on Room only, Neon waits, a quarter done");
 ok(JSON.stringify(running.sent) === JSON.stringify(["", "F", "B1", "B2"]), "V running: the room-only map not made yet, her pictures keep their numbers 2–4");

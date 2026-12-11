@@ -376,11 +376,14 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     : waitingAfterEnd(m === "failed" || r === "failed" ? "failed" : r === "done" ? "done" : m === "running" || r === "running" || m === "done" || m === "reused" ? "running" : "waiting");
   const paraState: SwapStepState = paraGiven || promptGiven ? "reused" : describe?.status === "done" && para?.status === "failed" ? "failed" : waitingAfterEnd(stateOf(describe));
   // the swap: its own try's step, else (not started yet) the map step's state
-  const swapState = child ? waitingAfterEnd(stateOf(child)) : waitingAfterEnd(stateOf(step("swaps")) === "running" ? "running" : "waiting");
+  // DG13: a take the model refused (its map row skipped with the provider's words) is a failure, not "reused"
+  const swapState = child?.status === "skipped" && (child.error ?? "").trim() ? "failed" : child ? waitingAfterEnd(stateOf(child)) : waitingAfterEnd(stateOf(step("swaps")) === "running" ? "running" : "waiting");
 
   const reason = (st: StepView | undefined) => ((st?.error ?? "").trim() || view.error || "It did not run.").replace(/^Step "[^"]*":\s*/, "");
-  const line = (state: SwapStepState, ok: string, st: StepView | undefined, reused: string) =>
-    state === "failed" ? reason(st) : state === "reused" ? reused : state === "running" ? "Running" : state === "waiting" ? "Waiting" : ok;
+  // DG13 (the owner: "we need to know where this … doesnt work like is it the metaprompt model or what"): a failed
+  // step's line names the model that failed, then the provider's own words
+  const line = (state: SwapStepState, ok: string, st: StepView | undefined, reused: string, who?: string) =>
+    state === "failed" ? (who ? `${who} failed: ${reason(st)}` : reason(st)) : state === "reused" ? reused : state === "running" ? "Running" : state === "waiting" ? "Waiting" : ok;
   const depthUsd = depthStep?.status === "done" ? depthStep.usd || SWAP_PRICES.depth : 0;
   const maskUsd = maskStep?.status === "done" ? maskStep.usd || SWAP_PRICES.sam : 0;
   const neonUsd = describe?.status === "done" ? describe.usd || SWAP_PRICES.neon : 0;
@@ -396,6 +399,8 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const krea2Steps = typeof inputs.steps === "number" && Number.isFinite(inputs.steps) ? inputs.steps : 20;
   const krea2Cost = estKrea2Usd(krea2Steps);
   const swapEst = isKrea2 ? krea2Cost : SWAP_PRICES.swap;
+  // DG13: the picture model's own name (the run carries it since DG13; older runs: the table's, else from its id)
+  const makerName = described ? makerNameOf(inputs.maker, inputs.makerName) : "Seedream 5.5 Edit";
   const neonEst = isKrea2 ? KREA2_READER_USD : SWAP_PRICES.neon;
 
   const steps: SwapStep[] = [
@@ -406,11 +411,11 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
       : []),
     {
       key: "paragraph", name: names.paragraph,
-      line: line(paraState, `${neonName} · ≈ ${usd(neonUsd || neonEst)}`, para?.status === "failed" ? para : describe, promptGiven ? HAND_PROMPT_LINE : `${neonName} · reused`),
+      line: line(paraState, `${neonName} · ≈ ${usd(neonUsd || neonEst)}`, para?.status === "failed" ? para : describe, promptGiven ? HAND_PROMPT_LINE : `${neonName} · reused`, para?.status === "failed" ? undefined : reader),
       note: noLook ? NO_LOOK_NOTE : null,
       state: paraState, url: null, text: paragraph || null, usd: neonUsd,
     },
-    { key: "swap", name: names.swap, line: paused ? "Stopped here: check the prompt before generating" : line(swapState, `${isKrea2 ? "Krea 2 i2i · RTX 5090" : described ? makerNameOf(inputs.maker) : "Seedream 5.5 Edit"} · ${usd(swapUsd || swapEst)}`, child ?? step("swaps"), ""), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
+    { key: "swap", name: names.swap, line: paused ? "Stopped here: check the prompt before generating" : line(swapState, `${isKrea2 ? "Krea 2 i2i · RTX 5090" : makerName} · ${usd(swapUsd || swapEst)}`, child ?? step("swaps"), "", isKrea2 ? "Krea 2 i2i" : makerName), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
   ];
   // KP2: a cancelled try is not a failure — the first step that did not finish says "Cancelled", the rest wait
   if (cancelled) {
@@ -436,11 +441,11 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     kind: isKrea2 ? "krea2" : described ? "describe" : "swap",
     match,
     reader,
-    maker: isKrea2 ? "Krea 2 i2i" : described ? makerNameOf(inputs.maker) : "Seedream 5.5 Edit",
+    maker: isKrea2 ? "Krea 2 i2i" : makerName,
     steps,
     total: depthUsd + maskUsd + neonUsd + (isKrea2 && child?.status === "done" ? swapUsd || krea2Cost : swapUsd),
     progress,
-    failed: failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[steps.length - 1], reason: view.error ?? "The run failed." } : null,
+    failed: failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[steps.length - 1], reason: (view.error ?? "The run failed.").replace(/^Step "[^"]*":\s*/, "") } : null,
     result: status === "done" ? swapUrl : null,
     sent: sentRaw.map(s),
     mask: maskUrl,

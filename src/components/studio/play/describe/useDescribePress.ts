@@ -155,7 +155,7 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     const { system, name } = describeSystemOf(settings, own);
     const bodies = sized.map((x) =>
-      describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, metaName: name, makerSpec: tabled ? undefined : makerSpecOf(maker), size: x.size!, tries, settings, clothing: clothing[x.place.url] ?? null }),
+      describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, metaName: name, makerSpec: tabled ? undefined : makerSpecOf(maker), makerName: maker.name, size: x.size!, tries, settings, clothing: clothing[x.place.url] ?? null }),
     );
     // GN1: never a lock — each press sends in the background (its tries show at once); the next press can follow straight away
     for (const body of bodies) if (!(await send(body, tries))) break;
@@ -187,6 +187,7 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
         settings: { quality: s.quality, shape: s.shape, stop: false, neonRefs: i.neonRefs === true, neonClothing: i.neonClothing !== false, reader: typeof i.reader === "string" ? i.reader : "", meta: s.meta, maker: typeof i.maker === "string" ? i.maker : "" },
         metaName: typeof i.templateName === "string" ? i.templateName : null,
         makerSpec: typeof i.makerSpec === "string" ? i.makerSpec : undefined,
+        makerName: typeof i.makerName === "string" ? i.makerName : undefined,
         reuse: { paragraph: reuse.paragraph, prompt: reuse.prompt, refs: reuse.refs },
         from: { runId: view.id, take, no },
       }),
