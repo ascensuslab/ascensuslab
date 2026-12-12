@@ -1598,7 +1598,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           {toolOn ? (
             <ToolFoot t={tools} onAdd={side.showLast} />
           ) : voiceOn ? (
-            <VoiceFoot v={voice} onGenerate={press} />
+            <VoiceFoot v={voice} phone={phone} onGenerate={press} />
           ) : carouselOn ? (
             <CarouselFoot c={carousel} onGenerate={press} />
           ) : krea2On ? (

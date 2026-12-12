@@ -1,8 +1,9 @@
 "use client";
 // VE1 (2026-12-12, docs/changes/2026-12-12-voice-engine-ve1.md): the Voice engine's inputs in the bar, in the Studio's
 // own pieces — the reel in Character swap's panel (SlotsPanel), what she says in Her voice's block (the orb, the voice,
-// the text, Rewrite out loud, Place), the foot as Character swap's (cs-foot: setting rows, Generate). Only the bar is the
-// engine's: its tries are the Studio's own.
+// the text, Rewrite out loud, Place), the foot as Character swap's (cs-foot: setting rows, Generate) plus the Studio's own
+// settings row for Speaker similarity (VE2: the dub = ElevenLabs Dubbing v2). Only the bar is the engine's: its tries are
+// the Studio's own.
 
 import VoiceOrb from "@/components/voice/VoiceOrb";
 import { PlaceMenu } from "@/components/voice/PlaceMenu";
@@ -10,7 +11,9 @@ import { tipAttrs } from "@/components/ui/HoverTips";
 import { Icon, Menu, Seg } from "@/components/blueprints/bits";
 import { HER_VOICE_HINTS as H } from "@/lib/toolHints";
 import { COMMON_DUB_CODES, DUB_LANGUAGES, dubLanguageName } from "@/lib/dubbing/languages";
-import { LIP_MODELS, MODE_WORDS, VOICE_TEXT_MAX, lipInfo, type LipModel } from "@/lib/voiceEngine/model";
+import { DUB_V2_NAME, LIP_MODELS, MODE_WORDS, SIMILARITY_DEFAULT, SIMILARITY_MAX, SIMILARITY_MIN, VOICE_TEXT_MAX, lipInfo, similarityOf, type LipModel } from "@/lib/voiceEngine/model";
+import { Setting } from "@/components/playground/InputsPanel";
+import type { SettingRow } from "@/components/playground/modelPageView";
 import type { StudioPic } from "@/lib/studio/play";
 import { SlotsPanel, type SlotGroup } from "../composer/PicsPanel";
 import { placeSlots } from "../swap/SwapPics";
@@ -24,6 +27,14 @@ const DUB_LANG_OPTIONS = [
   ...COMMON_DUB_CODES.map((c) => ({ value: c, label: dubLanguageName(c) })),
   ...DUB_LANGUAGES.filter((l) => !COMMON_DUB_CODES.includes(l.code)).map((l) => ({ value: l.code, label: l.name })),
 ];
+/** VE2 · Speaker similarity as the Studio's own settings row (the slider a model's range setting gets, e.g. Duration) */
+const SIMILARITY_ROW: SettingRow = {
+  field: { name: "similarity", label: "Speaker similarity", description: "How close the dub stays to the speaker's own voice (ElevenLabs' cloning strength).", kind: "slider", required: false, min: SIMILARITY_MIN, max: SIMILARITY_MAX, step: 1, default: SIMILARITY_DEFAULT },
+  label: "Speaker similarity",
+  hint: `${DUB_V2_NAME} · 10 = closest to the speaker`,
+  control: "range",
+  options: [],
+};
 /** LatentSync first, the default */
 const LIP_OPTIONS = LIP_MODELS.map((m) => ({ value: m.id, label: m.temporary ? `${m.name} · temporary` : `${m.name} · ${m.via}`, title: `${m.note} $${m.usdPerSecond} a second of video.` }));
 
@@ -91,7 +102,7 @@ export function VoiceBlock({ v, ready, incoming, onAdd, onOpen }: {
   );
 }
 
-export function VoiceFoot({ v, onGenerate }: { v: VoiceEngineApi; onGenerate: () => void }) {
+export function VoiceFoot({ v, phone, onGenerate }: { v: VoiceEngineApi; phone: boolean; onGenerate: () => void }) {
   const s = v.settings;
   const set = (p: Partial<typeof s>) => v.setSettings((x) => ({ ...x, ...p }));
   const m = lipInfo(s.lip);
@@ -103,6 +114,7 @@ export function VoiceFoot({ v, onGenerate }: { v: VoiceEngineApi; onGenerate: ()
           <Menu label="The language to dub into" value={s.target} options={DUB_LANG_OPTIONS} onPick={(c) => set({ target: c })} />
         </div>
       ) : null}
+      {!s.text.trim() ? <Setting row={SIMILARITY_ROW} value={s.similarity} phone={phone} onValue={(x) => set({ similarity: similarityOf(x) })} /> : null}
       <div className="cs-setr">
         <span className="l">Lip-sync</span>
         <Seg label="Lip-sync model" value={s.lip} options={LIP_OPTIONS} onPick={(x) => set({ lip: x as LipModel })} />

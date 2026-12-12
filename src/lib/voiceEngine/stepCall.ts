@@ -12,8 +12,8 @@ const TIMEOUT_MS = 280_000;
 
 export type StepOp =
   | { op: "say"; userId: string; characterId: string; text: string; voiceId: string | null; spoken: boolean; place: string; preset: string }
-  | { op: "dubStart"; userId: string; video: string; target: string; name: string }
-  | { op: "dubStatus"; userId: string; dubId: string; runId: string }
+  | { op: "dubStart"; userId: string; video: string; target: string; similarity: number; name: string }
+  | { op: "dubStatus"; userId: string; projectId: string; languageId: string; runId: string }
   | { op: "lipStart"; userId: string; video: string; audio: string }
   | { op: "lipStatus"; userId: string; job: string; runId: string };
 

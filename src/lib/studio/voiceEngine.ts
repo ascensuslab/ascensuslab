@@ -1,7 +1,7 @@
 // VE1 (2026-12-12, docs/changes/2026-12-12-voice-engine-ve1.md): the Voice engine in the Video Studio's Engine menu —
 // its id, words, the bar's settings (kept in the draft as primitives, draft.settings[VOICE_ENGINE]) and the run's inputs.
 // PURE. A press = one run of the system workflow "Voice" (lib/voiceEngine/model.ts), a Studio try like any engine's.
-import { DEFAULT_LIP, isLipModel, lipUsdOf, modeOf, type LipModel, type VoiceMode } from "@/lib/voiceEngine/model";
+import { DEFAULT_LIP, SIMILARITY_DEFAULT, isLipModel, lipUsdOf, modeOf, similarityOf, type LipModel, type VoiceMode } from "@/lib/voiceEngine/model";
 import { isDubLanguage } from "@/lib/dubbing/languages";
 import type { StudioValue } from "@/lib/studio/play";
 
@@ -23,9 +23,11 @@ export type VoiceSettings = {
   spoken: boolean;
   place: string;
   target: string;
+  /** Speaker similarity of the dub (ElevenLabs Dubbing v2's cloning strength, 0–10; his 10) */
+  similarity: number;
   lip: LipModel;
 };
-export const VOICE_DEFAULTS: VoiceSettings = { text: "", voiceId: "", spoken: true, place: "auto", target: "en", lip: DEFAULT_LIP };
+export const VOICE_DEFAULTS: VoiceSettings = { text: "", voiceId: "", spoken: true, place: "auto", target: "en", similarity: SIMILARITY_DEFAULT, lip: DEFAULT_LIP };
 
 const str = (v: unknown, d: string) => (typeof v === "string" ? v : d);
 export function readVoiceSettings(raw: Record<string, StudioValue> | undefined): VoiceSettings {
@@ -36,6 +38,7 @@ export function readVoiceSettings(raw: Record<string, StudioValue> | undefined):
     spoken: r.spoken !== false,
     place: str(r.place, "auto") || "auto",
     target: isDubLanguage(r.target) ? r.target : VOICE_DEFAULTS.target,
+    similarity: similarityOf(r.similarity),
     lip: isLipModel(r.lip) ? r.lip : DEFAULT_LIP,
   };
 }
@@ -57,7 +60,7 @@ export function voiceRunInputs(o: { video: string; characterId: string | null; s
   const text = o.s.text.trim();
   return {
     video: o.video,
-    ...(text ? { text, voiceId: o.s.voiceId || o.herVoiceId, spoken: o.s.spoken, place: o.s.place, preset: "video" } : { target: o.s.target }),
+    ...(text ? { text, voiceId: o.s.voiceId || o.herVoiceId, spoken: o.s.spoken, place: o.s.place, preset: "video" } : { target: o.s.target, similarity: similarityOf(o.s.similarity) }),
     ...(o.characterId ? { characterId: o.characterId } : {}),
     veed: o.s.lip === "veed",
   };

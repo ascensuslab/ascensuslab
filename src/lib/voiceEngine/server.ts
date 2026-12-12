@@ -1,8 +1,8 @@
 // VE1 (2026-12-12, docs/changes/2026-12-12-voice-engine-ve1.md): the app's half of a Voice run's steps (the signed
 // /api/webhooks/voice-step; the run itself moves in the worker — lib/workflows/nodes/voice.ts): her line through
-// RealVoice's sayForCharacter, a dub through lib/dubbing (started, then looked at until ElevenLabs is done: its audio
-// taken out as an MP3 for the lip-sync), LatentSync on WaveSpeed (started, then looked at: the video copied to our
-// storage — WaveSpeed's link expires). SERVER ONLY.
+// RealVoice's sayForCharacter, a dub through ElevenLabs Dubbing v2 (VE2, dubV2.ts: started, then looked at until it is
+// done: its FLAC turned into an MP3 on our storage for the lip-sync), LatentSync on WaveSpeed (started, then looked at:
+// the video copied to our storage — WaveSpeed's link expires). SERVER ONLY.
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,13 +11,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FileStore } from "@/lib/voice-engine/ports";
 import { runBounded } from "@/lib/voice-engine/util/run";
 import { R2_PUBLIC, putBytesToR2, streamUrlToR2 } from "@/lib/r2";
-import { dubErrorWords, dubFileKey } from "@/lib/dubbing/model";
-import { refreshDub, startDub } from "@/lib/dubbing/server";
 import { sayForCharacter } from "@/lib/voice/sayServer";
 import { voiceFileKey } from "@/lib/voice/keys";
 import { voicePublicUrl } from "@/lib/voice/herVoice";
 import { voiceStoreMode } from "@/lib/voice/store";
 import { readLatentSync, startLatentSync } from "@/lib/voiceEngine/wavespeed";
+import { lookDubV2, startDubV2 } from "@/lib/voiceEngine/dubV2";
 import { dubAudioKey, lipFileKey } from "@/lib/voiceEngine/model";
 import type { StepOp } from "@/lib/voiceEngine/stepCall";
 
@@ -40,36 +39,17 @@ export async function sayStep(d: Deps, o: Op<"say">): Promise<{ audioUrl: string
   return { audioUrl: pub, spoken: said.spoken };
 }
 
-/** the reel's speech dubbed by ElevenLabs (also listed on the Dubbing page) */
-export async function dubStartStep(d: Deps, o: Op<"dubStart">): Promise<{ dubId: string }> {
-  const dub = await startDub({
-    store: d.store,
-    ownerId: o.userId,
-    actorId: o.userId,
-    req: {
-      source: { kind: "upload", url: o.video, filename: null },
-      target: o.target,
-      sourceLang: "auto",
-      speakers: 0,
-      keepBackground: true,
-      highestResolution: true,
-      watermark: false,
-      start: null,
-      end: null,
-      name: o.name.slice(0, 80),
-    },
-  });
-  return { dubId: dub.id };
+/** the reel's speech dubbed by ElevenLabs Dubbing v2 (the speaker's own voice, at the bar's speaker similarity) */
+export async function dubStartStep(o: Op<"dubStart">): Promise<{ projectId: string; languageId: string }> {
+  return startDubV2({ sourceUrl: o.video, reference: o.name.slice(0, 200), target: o.target, similarity: o.similarity });
 }
 
-/** the dub looked at; done = its audio as an MP3 (and the dubbed video, as ElevenLabs made it) */
-export async function dubStatusStep(d: Deps, o: Op<"dubStatus">): Promise<StepState & { audioUrl?: string; videoUrl?: string | null }> {
-  const dub = await refreshDub({ store: d.store, ownerId: o.userId, id: o.dubId });
-  if (dub.state === "failed") return { state: "failed", error: dub.error ?? dubErrorWords(null) };
-  if (dub.state !== "done" || !dub.ext) return { state: "working" };
-  const file = `${R2_PUBLIC()}/${dubFileKey(o.userId, dub.id, dub.ext)}`;
-  const audioUrl = dub.ext === "mp3" ? file : await audioOf(file, dubAudioKey(o.userId, o.runId, dub.id));
-  return { state: "done", audioUrl, videoUrl: dub.ext === "mp4" ? file : null };
+/** the dub looked at; done = its audio (ElevenLabs' FLAC) as an MP3 on our storage */
+export async function dubStatusStep(o: Op<"dubStatus">): Promise<StepState & { audioUrl?: string }> {
+  const look = await lookDubV2(o.projectId, o.languageId);
+  if (look.state === "failed") return { state: "failed", error: look.error };
+  if (look.state !== "done" || !look.audioUrl) return { state: "working" };
+  return { state: "done", audioUrl: await audioOf(look.audioUrl, dubAudioKey(o.userId, o.runId, o.languageId), "flac") };
 }
 
 /** LatentSync started on WaveSpeed (TEMPORARY) */
@@ -86,14 +66,14 @@ export async function lipStatusStep(o: Op<"lipStatus">): Promise<StepState & { u
   return { state: "done", url: put.url };
 }
 
-/** a video's audio as an MP3 */
-async function audioOf(videoUrl: string, key: string): Promise<string> {
+/** a file's audio as an MP3 (fetched to a temp file first: ffmpeg only ever reads local files) */
+async function audioOf(fileUrl: string, key: string, ext: "flac" | "mp4"): Promise<string> {
   if (!ffmpegPath) throw new Error("ffmpeg binary unavailable");
   const dir = await mkdtemp(join(tmpdir(), "voice-dub-"));
   try {
-    const res = await fetch(videoUrl);
-    if (!res.ok) throw new Error(`the dubbed video could not be read (${res.status})`);
-    const src = join(dir, "dub.mp4");
+    const res = await fetch(fileUrl, { cache: "no-store", signal: AbortSignal.timeout(120_000) });
+    if (!res.ok) throw new Error(`the dubbed audio could not be read (${res.status})`);
+    const src = join(dir, `dub.${ext}`);
     const out = join(dir, "dub.mp3");
     await writeFile(src, Buffer.from(await res.arrayBuffer()));
     const r = await runBounded(ffmpegPath as string, ["-hide_banner", "-nostdin", "-y", "-protocol_whitelist", "file", "-i", src, "-vn", "-c:a", "libmp3lame", "-b:a", "192k", out], { timeoutMs: 120_000 });
