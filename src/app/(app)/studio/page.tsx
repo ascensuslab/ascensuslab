@@ -25,7 +25,6 @@ import "@/components/studio/play/carousel/carousel.css";
 import "@/components/studio/play/draw/draw.css";
 import "@/components/voice/voice.css"; // RV1c: Her voice (the switch, the text box, the Place menu)
 import "@/components/studio/play/herVoice/herVoice.css";
-import "@/components/studio/play/voice/voiceEngine.css"; // VE1: the Voice engine
 import "@/components/ui/hoverTip.css"; // RV1c: Her voice's hover explanations (ui/HoverTips, mounted by StudioPlay)
 import "@/components/saved/saved.css"; // the Lightbox's and the tries' Save to… (the picker); without it a cold load draws it bare
 import "@/components/trending/copy/copySheet.css"; // the Trending tab's lightbox: its Copy sheet and Recreate (TrendingHub embedded)

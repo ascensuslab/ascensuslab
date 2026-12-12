@@ -70,10 +70,10 @@ function TryView({ t, no, v, her }: { t: VoiceTry; no: number; v: VoiceEngineApi
   else if (take) {
     if (take.state === "done" && take.url) stage = <Pair original={t.video} url={take.url} />;
     else if (take.state === "failed") stage = <Fail what="This lip-sync didn’t work" why={take.error} />;
-    else stage = <Wait url={t.video} word={`${lipInfo(take.model).name} is lip-syncing`} since={take.created_at} note={take.model === "latentsync" ? "LatentSync on WaveSpeed is slow: a 37 s reel took 18 minutes." : null} />;
-  } else if (pick === "lip") stage = <Wait url={t.video} word={!voiceDone ? "Waiting for the voice" : autoPending ? "Starting the lip-sync" : "Ready to lip-sync"} since={null} note={null} />;
+    else stage = <Wait url={t.video} progress={0.65} />;
+  } else if (pick === "lip") stage = <Wait url={t.video} progress={voiceDone ? 0.5 : 0.25} />;
   else if (voice.state === "failed") stage = <Fail what={voice.kind === "dub" ? "The dub didn’t work" : "Her line didn’t work"} why={voice.error} />;
-  else if (voice.state === "working") stage = <Wait url={t.video} word={voice.kind === "dub" ? "ElevenLabs is dubbing" : "Making her line"} since={voice.started_at} note={voice.kind === "dub" ? "A minute of reel takes a few minutes." : null} />;
+  else if (voice.state === "working") stage = <Wait url={t.video} progress={0.25} />;
   else if (voice.kind === "dub" && voice.videoUrl) stage = <Single url={voice.videoUrl} label="Dubbed · lips unchanged" sound />;
   else stage = <AudioStage url={voice.audioUrl ?? ""} seed={voice.kind === "say" ? voice.voiceId || voice.lineId : t.id} words={voice.kind === "say" ? voice.spoken : null} name={voice.kind === "say" ? voice.voiceName : "The dub"} />;
 
@@ -261,35 +261,26 @@ function Pair({ original, url }: { original: string | null; url: string }) {
   );
 }
 
+/** her line alone (no reel): the empty-Output block's look, her voice's orb in its icon place, the player under it */
 function AudioStage({ url, seed, words, name }: { url: string; seed: string; words: string | null; name: string }) {
   return (
-    <div className="st-fit">
-      <div className="ve-audio">
-        <VoiceOrb seed={seed} size={132} label={name} />
-        <b>{name}</b>
-        {words ? <p>“{words}”</p> : null}
-        {url ? <audio key={url} src={url} controls preload="metadata" /> : null}
-      </div>
+    <div className="bp-emptyout">
+      <VoiceOrb seed={seed} size={56} label={name} />
+      <b>{name}</b>
+      {words ? <span>“{words}”</span> : null}
+      {url ? <audio key={url} src={url} controls preload="metadata" /> : null}
     </div>
   );
 }
 
-function Wait({ url, word, since, note }: { url: string | null; word: string; since: string | null; note: string | null }) {
+/** a step at work: Character swap's (the reel, still, the progress bar along its foot); what runs is in the steps */
+function Wait({ url, progress }: { url: string | null; progress: number }) {
   return (
-    <div className="st-fit">
-      <span className="bp-media st-true vid wait ve-wait" style={AR}>
-        {url ? <Media url={url} kind="video" controls={false} /> : null}
-        <span className="ve-waitw">
-          <b>
-            {word}
-            {since ? (
-              <>
-                {" · "}
-                <Elapsed since={ms(since)} />
-              </>
-            ) : null}
-          </b>
-          {note ? <span>{note}</span> : null}
+    <div className="st-fit csv-wait">
+      <span className="bp-media st-true vid cs-pic wait" style={AR}>
+        {url ? <Media url={url} kind="video" /> : null}
+        <span className="cs-bar" role="progressbar" aria-label="Steps done" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+          <span style={{ width: `${Math.round(progress * 100)}%` }} />
         </span>
       </span>
     </div>
@@ -350,7 +341,7 @@ export function VoiceStrip({ v }: { v: VoiceEngineApi }) {
               ) : r?.kind === "video" ? (
                 <Media url={r.url} kind="video" controls={false} />
               ) : (
-                <span className="ve-tileorb">
+                <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}>
                   <VoiceOrb seed={t.voice.kind === "say" ? t.voice.voiceId || t.voice.lineId : t.id} size={44} label="Audio" />
                 </span>
               )}
