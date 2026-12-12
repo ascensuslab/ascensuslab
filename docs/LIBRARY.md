@@ -84,6 +84,7 @@ one of the account's own generation pictures (its file under the account's prefi
 `wardrobe/{account}/outfit/studio-<sha1 of the source key>.<ext>` — the original never moves — and recorded as kind
 `outfit`, folder `outfits`, then linked to her at the path. The same output again → its row (nothing copied or recorded
 twice).
+SV-U (2026-12-12): `character_id: null` (explicit; missing is still 404) files it with no model at `clean` only — no link, `character: null`, Unassigned Clean in All outfits, its raws Done by made_from as for Clean outfits.
 
 ## Raw › Done (RD1, 2026-12-06)
 Adam: he could not tell which raws were already extracted. Her Raw's **Done** folder = the link path `raw/done`

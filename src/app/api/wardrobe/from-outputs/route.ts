@@ -11,8 +11,8 @@ import { saveOutputsToLibrary } from "@/lib/wardrobeFromOutputsServer";
 // docs/LIBRARY.md "From the Studio"). The account's own Studio outputs → COPIED into the Library's storage (the originals
 // never move) → one row each (kind outfit, folder "outfits"; the same output again → its row, nothing copied twice) → linked
 // to her at the chosen Clean path. The logic: src/lib/wardrobeFromOutputs.ts.
-//   POST { urls: string[] (1–50), character_id, path? ("clean" when absent; "clean/<folder>…") }
-//        → { items: WardrobeItem[] (one per url, with characters / paths), copied, already, character: { id, name }, path }
+//   POST { urls: string[] (1–50), character_id (a UUID, or null = no model), path? ("clean" when absent; "clean/<folder>…") }
+//        → { items: WardrobeItem[] (one per url, with characters / paths), copied, already, character: { id, name } | null, path }
 // Any person of the account (added_by / uploaded_by = the person). Service role, scoped by the account.
 // 400 a bad body, a path outside her Clean, a file that is not a picture · 404 a character that is not the account's, a url
 // that is not one of the account's generation pictures (nothing written), a source no longer on storage · 503 "run
@@ -30,6 +30,10 @@ import { saveOutputsToLibrary } from "@/lib/wardrobeFromOutputsServer";
 // never a 500 on the unique (user_id, url) index.
 // RD2a (2026-12-07): the deps and the save moved, unchanged, to src/lib/wardrobeFromOutputsServer.ts saveOutputsToLibrary —
 // the Library's "Clean outfits" auto-save (src/lib/wardrobeCleanBatchServer.ts) files through the very same code.
+// SV-U (2026-12-12, Adam: All outfits' Raw / Clean / Done for pictures with no model): `character_id: null` (explicit null;
+// a missing or bad id is still the 404) = filed with NO link, path "clean" itself only (400 a folder) → no character read,
+// `character: null`, each copy Unassigned Clean in All outfits; its raws' made_from / Done as for the Clean-outfits auto-save
+// (docs/changes/2026-12-12-sv-unassigned.md).
 
 export async function POST(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();
