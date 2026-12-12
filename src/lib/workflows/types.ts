@@ -448,6 +448,14 @@ export type NodeCtx = {
   /** the run's character (a preset's), if any */
   characterId?: string | null;
   now: () => number;
+  /** wave 4 A3 (2026-12-12): the run task's wait for a node that waits on a job in its start (voice, lipsync) —
+   *  recipes/runtime.ts: Trigger.dev's wait.for (checkpointed: not compute, so the task's maxDuration is not spent) with
+   *  the run's heartbeat moved first. Absent (a golden's ctx, an in-process caller) = a timer. */
+  wait?: (ms: number) => Promise<void>;
+  /** wave 4 A3: keep the job a node submitted on its step's row (`outputs.job` while the step runs), BEFORE its first
+   *  wait: a task that stops mid-wait is followed by one that looks at the SAME job (NodeDef.resume), never a second
+   *  submit. false = it could not be kept (the node goes on). Absent outside the recipe task. */
+  saveJob?: (job: Record<string, unknown>) => Promise<boolean>;
 };
 
 export type NodeStartResult =
@@ -579,6 +587,9 @@ export type NodeDef = {
   /** free, pure: from the fields as written (references unresolved → the estimate is "estimated") */
   estimate: (inputs: Record<string, unknown>) => NodeEstimate;
   start: (ctx: NodeCtx, inputs: Record<string, unknown>) => Promise<NodeStartResult>;
+  /** wave 4 A3: a node that keeps its submitted job (ctx.saveJob) picks it up here — the step still running at the same
+   *  attempt, its row's `outputs.job` = what start kept, `inputs` = the fields start was given. Never submits. */
+  resume?: (ctx: NodeCtx, inputs: Record<string, unknown>, job: Record<string, unknown>) => Promise<NodeStartResult>;
   /** paid nodes: the linked rows are terminal (or some are) → the step's outputs */
   onSettle?: (rows: SettledRow[], ctx: NodeCtx) => Promise<NodeSettleResult> | NodeSettleResult;
 };

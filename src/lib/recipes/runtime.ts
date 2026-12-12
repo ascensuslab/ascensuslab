@@ -301,6 +301,13 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
           }
           continue;
         }
+        // wave 4 A3: a node that kept its submitted job on the row (voice, lipsync — ctx.saveJob) and whose task stopped
+        // mid-wait: this task looks at the SAME job (NodeDef.resume) — never a second submit
+        const job = def0.resume && isObj(row.outputs) && isObj(row.outputs.job) ? row.outputs.job : null;
+        if (job) {
+          await resume(r, row, def0, job);
+          continue;
+        }
         // claimed and not linked: a start in another task, or one this task lost when it stopped. Its rows (a paid
         // node's) are linked by the claim expiry; an instant one is retried or failed by it (rows.ts expireClaims).
         await poll(admin, r);
@@ -334,11 +341,7 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
     }, t);
     if (!claimed) return; // another task took it: the loop reads it again
     const step: WorkflowStepRow = { ...row, status: "running", attempt, inputs: fields };
-    const ctx = ctxFor(admin, r, step, attempt, deps, now() + START_BUDGET_MS, note, owners, recipe.finals);
-    if (nd.paid) {
-      const references = referencesFor(def, scopeOf(r, await readSteps(admin, r.id)), fields);
-      if (references) ctx.extraParams = { ...ctx.extraParams, references };
-    }
+    const ctx = await nodeCtx(r, step, nd, fields, note);
     let res: NodeStartResult;
     try {
       res = await nd.start(ctx, fields);
@@ -346,16 +349,65 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
       console.error(`recipe step ${row.id} (${row.kind}) threw:`, errText(e));
       res = { ok: false, status: 500, error: scrubWords(errText(e)), transient: true };
     }
-    const via = r.params.via?.token ?? null;
-    const done = now();
     if (!res.ok && res.deferred === true && (!nd.paid || !(await rowsOfAttempt(admin, r, step.id, attempt, deps)).length)) {
       // the node asked for more time and sent nothing: as if never claimed
       await writeStep(admin, step, ["running"], {
         status: "pending", attempt: row.attempt, inputs: row.inputs ?? null, claimed_until: null, claimed_by: null, started_at: null, finished_at: null, error: null,
-      }, done);
+      }, now());
       await d.wait(BUSY_WAIT_MS);
       return;
     }
+    await land(r, step, nd, spec, res);
+  };
+
+  /** the ctx a node's start (or resume) gets: the run's, its references (a paid node), and the task's waits — a wait
+   *  moves the run's heartbeat first (the minute tick wakes no second task while a node waits on its job) */
+  const nodeCtx = async (r: WorkflowRunRow, step: WorkflowStepRow, nd: NodeDef, fields: Obj, note: string | null) => {
+    const ctx = ctxFor(admin, r, step, step.attempt, deps, now() + START_BUDGET_MS, note, owners ?? undefined, recipe.finals);
+    if (nd.paid) {
+      const references = referencesFor(def, scopeOf(r, await readSteps(admin, r.id)), fields);
+      if (references) ctx.extraParams = { ...ctx.extraParams, references };
+    }
+    ctx.wait = async (ms: number) => {
+      await admin.from("workflow_runs").update({ next_wake_at: iso(now() + ms + PAID_POLL_MS * 3) }).eq("id", runId).in("status", ["queued", "running"]);
+      await d.wait(ms);
+    };
+    ctx.saveJob = async (job: Obj) => {
+      try {
+        return await writeStep(admin, step, ["running"], { outputs: { job: json(job) } }, now());
+      } catch (e) {
+        console.error(`recipe step ${step.id} (${step.kind}): its job could not be kept:`, errText(e));
+        return false;
+      }
+    };
+    return ctx;
+  };
+
+  /** a node step that kept its job and whose task stopped mid-wait (wave 4 A3): claimed again at the SAME attempt (its
+   *  job is that attempt's), then the node looks at the job (NodeDef.resume — it never submits) and lands as a start */
+  const resume = async (r: WorkflowRunRow, row: WorkflowStepRow, nd: NodeDef, job: Obj): Promise<void> => {
+    const spec = specOf(def, row.key);
+    owners ??= await deps.ownerIds(admin, r.user_id);
+    const t = now();
+    const claimed = await writeStep(admin, row, ["running"], { claimed_until: iso(t + timeoutSOf(spec, nd) * 1000), claimed_by: "worker" }, t);
+    if (!claimed) return; // settled or moved meanwhile: the loop reads it again
+    const fields = isObj(row.inputs) ? row.inputs : {};
+    const ctx = await nodeCtx(r, row, nd, fields, cleanNote(r.params.note));
+    let res: NodeStartResult;
+    try {
+      res = await nd.resume!(ctx, fields, job);
+    } catch (e) {
+      console.error(`recipe step ${row.id} (${row.kind}) threw on resume:`, errText(e));
+      res = { ok: false, status: 500, error: scrubWords(errText(e)), transient: true };
+    }
+    await land(r, row, nd, spec, res);
+  };
+
+  /** a start's (or a resume's) answer written: done · linked · retry / skipped / failed */
+  const land = async (r: WorkflowRunRow, step: WorkflowStepRow, nd: NodeDef, spec: StepSpec | undefined, res: NodeStartResult): Promise<void> => {
+    const attempt = step.attempt;
+    const via = r.params.via?.token ?? null;
+    const done = now();
     let link: { one: string | null; many: string[] | null } | null = null;
     if (res.ok) {
       const many = res.generationIds?.length ? res.generationIds : null;
