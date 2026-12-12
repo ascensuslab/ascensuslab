@@ -5,7 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { gpuUsd } from "@/lib/pricing";
-import { pageAll } from "@/lib/pageAll";
+import { pageAll, readTopRows } from "@/lib/pageAll";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
@@ -151,15 +151,13 @@ export type BatchRow = Omit<BatchAgg, "done" | "failed" | "running" | "thumbs">;
  *  reads the aggregates of a batch only once its list reaches it (OP11, `aggsOf`). `supabase`: the session's client — the
  *  browser's, or the server's for GET /api/history/read (lib/history/read.ts). */
 export async function fetchBatchList(supabase: SupabaseClient, limit: number, sinceIso?: string): Promise<BatchRow[]> {
-  // archived batches stay off the list; the generations aggregate is per listed batch, so it needs no filter
-  let q = supabase
-    .from("bulk_batches")
-    .select("id, name, total, status, params, created_at")
-    .is("archived_at", null)
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  if (sinceIso) q = q.gte("created_at", sinceIso);
-  const { data: batches, error } = await q;
+  // archived batches stay off the list; the generations aggregate is per listed batch, so it needs no filter. In pages
+  // past PostgREST's 1,000-row clamp (readTopRows): History asks 40 × its scale
+  const { data: batches, error } = await readTopRows(limit, (from, to) => {
+    let q = supabase.from("bulk_batches").select("id, name, total, status, params, created_at").is("archived_at", null);
+    if (sinceIso) q = q.gte("created_at", sinceIso);
+    return q.order("created_at", { ascending: false }).range(from, to);
+  });
   if (error) throw new Error(error.message);
   return (batches ?? []) as BatchRow[];
 }
