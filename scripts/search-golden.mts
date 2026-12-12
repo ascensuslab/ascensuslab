@@ -464,7 +464,7 @@ check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "characters", "
   const { readFileSync } = await import("node:fs");
   const colsOf = (file: string) => /const RUN_COLS =\s*(?:\/\/[^\n]*\n\s*)*"([^"]*)"/.exec(readFileSync(file, "utf8"))?.[1].split(",").map((c) => c.trim()) ?? [];
   const server = colsOf("src/lib/search/server.ts");
-  const hist = colsOf("src/components/history/useHistoryRuns.ts");
+  const hist = colsOf("src/lib/history/read.ts"); // OP11 repin: History's readers moved to lib/history/read.ts
   const e = await S("elena");
   check("LT1 the group's name: Trending Hub (the palette's words; its rows unchanged)", [GROUP_LABEL.trending, e.groups.find((g) => g.key === "trending")?.label], ["Trending Hub", "Trending Hub"]);
   check("LT1 the runs' columns: item_count (phase-bx's computed field), never the items array — in step with History's", [server.includes("item_count"), server.includes("items"), hist.includes("item_count"), hist.includes("items")], [true, false, true, false]);
