@@ -9,8 +9,14 @@
 // SR2 (2026-12-06, Adam): Select › "Remove from session" takes picked tries out of a session — kept as the session's
 // `out` list (tile keys: a run's id, a browser try's id, or one take `<run>#<take>` of a Character swap / Describe run);
 // organisation only, like Clear: the runs and pictures stay in History and All generations.
+// SM1 (2026-12-12, Bartolic): a session keeps who made it (`by`, the PERSON — not the team account: Adam's agent and
+// everyone else make theirs on the same account). Sessions ⋯ › "Only my sessions" shows the ones you made (per browser and
+// person; the open one stays in view); a manager deletes only the sessions they made, an owner any (`mayDeleteSession`,
+// the server's rule too). A session with no maker recorded (made before SM1, or the Studio's first one) is nobody's: it
+// is not under "Only my sessions", and only an owner deletes it.
 
 import type { StudioKind } from "@/lib/studio/play";
+import type { TeamRole } from "@/lib/team";
 
 export type StudioScope = StudioKind | "all";
 
@@ -27,6 +33,8 @@ export type StudioSession = {
   mergedIds?: string[];
   /** SR2: the tries taken out of it by hand (tile keys: a try's id, or `<run>#<take>` for one take); absent = none */
   out?: string[];
+  /** SM1: the person who made it (their id); absent = not recorded */
+  by?: string;
 };
 /** what the strip reads: one session's tries (made after `cleared`, when it was cleared; SR2: none of `out`) */
 export type SessionFilter = { id: string; earlier: boolean; cleared?: number; mergedIds?: string[]; out?: string[] };
@@ -53,6 +61,10 @@ export const SESSION_WORDS = {
   removeLine: "Only the grouping changes. They stay in History and All generations.",
   removed: "Removed from session",
   removedLine: "They stay in History and All generations.",
+  /** SM1: the ⋯ menu's filter, and why a manager's Delete is off */
+  mine: "Only my sessions",
+  noneMine: "You have not made a session yet",
+  notYours: "Only an owner can delete a session someone else made",
 } as const;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -157,6 +169,17 @@ export function nextSessionName(list: readonly { name: string }[]): string {
 export function sessionOrder<S extends { name: string; at: number }>(list: readonly S[]): S[] {
   const no = (s: S) => Number(/^Session (\d+)$/.exec(s.name.trim())?.[1] ?? Infinity);
   return [...list].sort((a, b) => no(a) - no(b) || a.at - b.at);
+}
+/** SM1: whether this person may delete the session — an owner any, a manager only the ones they made (a session with no
+ *  maker recorded: owners only). The last session staying is the page's rule, not this one. Pure. */
+export const mayDeleteSession = (s: { by?: string }, who: { id: string; role: TeamRole }): boolean =>
+  who.role === "owner" || (!!s.by && !!who.id && s.by === who.id.toLowerCase());
+/** SM1: the chips "Only my sessions" leaves — the ones this person made, and the open one (a try opened by its link
+ *  switches to its own session, whoever made it). `on` off, or none of theirs → every session. Pure. */
+export function shownSessions<S extends { id: string; by?: string }>(list: readonly S[], me: string, on: boolean, openId: string | null): S[] {
+  const id = me.toLowerCase();
+  if (!on || !list.some((s) => s.by === id)) return [...list];
+  return list.filter((s) => s.by === id || s.id === openId);
 }
 /** a name as kept: trimmed, capped; empty → null (refused). Pure. */
 export const cleanSessionName = (v: unknown): string | null => {

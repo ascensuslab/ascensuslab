@@ -462,6 +462,7 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 .st-sessic:hover,.st-sessic[aria-expanded="true"]{background:var(--m-glass-2);color:var(--m-ink)}
 .bp-menu.st-sessmenu{min-width:200px}
 .bp-menu.st-sessmenu button:disabled{opacity:.45;cursor:default;background:transparent}
+.bp-menu.st-sessmenu .sep{flex:none;height:1px;margin:3px 6px;background:var(--m-edge)}
 .st-sesssure{display:flex;flex-direction:column;gap:6px;padding:8px 8px 6px;font-size:12.5px}
 .st-sesssure .q{font-weight:600}
 .st-sesssure .w{color:var(--m-mute)}

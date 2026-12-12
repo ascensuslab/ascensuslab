@@ -4,18 +4,21 @@
 // session yet gets its first one (`earlier`: it holds the tries from before sessions) on its first list. Deleting a
 // session deletes that row only — no run, no picture. SERVER ONLY (the route hands in the admin client).
 //   listSessions(admin, account, studio)            → the Studio's sessions, oldest first (made: its first one)
-//   createSession(admin, account, studio, name?, id?) → the new session (name left out = the lowest free "Session N";
-//       id = the page's own, so its tab shows at once and the save goes on behind it)
+//   createSession(admin, account, by, studio, name?, id?) → the new session (name left out = the lowest free "Session N";
+//       id = the page's own, so its tab shows at once and the save goes on behind it; SM1: `by` = the person who made it,
+//       kept as values.by)
 //   renameSession(admin, account, id, name)         → the session renamed, else null
 //   clearSession(admin, account, id)               → the session with every try made so far out of it (values.cleared = now), else null
-//   deleteSession(admin, account, id)               → whether one went (the page keeps one: the last has no ×)
+//   deleteSession(admin, account, who, id)          → whether one went (the page keeps one: the last has no ×); SM1: a
+//       manager's on a session they did not make → SessionRefusal 403 (mayDeleteSession)
 //   removeFromSession(admin, account, id, keys, mergedIds?) → SR2: the session with those tries out of it (values.out
 //       += keys, deduped, capped; the merged earlier rows too), else null — no run, no picture
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { StudioKind } from "@/lib/studio/play";
-import { SESSION_LIMITS, SESSION_WORDS, cleanSessionName, cleanTryKeys, isSessionId, nextSessionName, readOut, withOut, type StudioScope, type StudioSession } from "@/lib/studio/session";
+import type { TeamRole } from "@/lib/team";
+import { SESSION_LIMITS, SESSION_WORDS, cleanSessionName, cleanTryKeys, isSessionId, mayDeleteSession, nextSessionName, readOut, withOut, type StudioScope, type StudioSession } from "@/lib/studio/session";
 
 export const SESSION_SLUG = "studio:session";
 const COLUMNS = "id, name, values, created_at";
@@ -26,9 +29,10 @@ export class SessionRefusal extends Error {
   }
 }
 
-type Row = { id: string; name: string; values: { studio?: unknown; earlier?: unknown; cleared?: unknown; out?: unknown } | null; created_at: string };
+type Row = { id: string; name: string; values: { studio?: unknown; earlier?: unknown; cleared?: unknown; out?: unknown; by?: unknown } | null; created_at: string };
 const view = (r: Row): StudioSession => {
   const out = readOut(r.values?.out);
+  const by = r.values?.by;
   return {
     id: r.id,
     name: r.name,
@@ -37,6 +41,7 @@ const view = (r: Row): StudioSession => {
     at: Date.parse(r.created_at) || 0,
     ...(typeof r.values?.cleared === "number" ? { cleared: r.values.cleared } : {}),
     ...(out ? { out } : {}),
+    ...(isSessionId(by) ? { by: by.toLowerCase() } : {}),
   };
 };
 const dbError = (what: string, e: { message: string } | null) => new Error(`${what}: ${e?.message ?? "no answer"}`);
@@ -89,11 +94,12 @@ const rowsOf = async (admin: SupabaseClient, account: string, studio: StudioScop
   return ((data ?? []) as Row[]).map(view);
 };
 
-async function insert(admin: SupabaseClient, account: string, studio: StudioKind, name: string, earlier: boolean, id: string = randomUUID()): Promise<StudioSession> {
+async function insert(admin: SupabaseClient, account: string, studio: StudioKind, name: string, earlier: boolean, id: string = randomUUID(), by: string | null = null): Promise<StudioSession> {
   const at = new Date().toISOString();
+  const values = { studio, ...(earlier ? { earlier: true } : {}), ...(by && isSessionId(by) ? { by: by.toLowerCase() } : {}) };
   const { data, error } = await admin
     .from("workflow_presets")
-    .insert({ id: id.toLowerCase(), user_id: account, workflow_id: null, workflow_slug: SESSION_SLUG, character_id: null, name, values: { studio, ...(earlier ? { earlier: true } : {}) }, created_at: at, updated_at: at })
+    .insert({ id: id.toLowerCase(), user_id: account, workflow_id: null, workflow_slug: SESSION_SLUG, character_id: null, name, values, created_at: at, updated_at: at })
     .select(COLUMNS)
     .single();
   if (error || !data) throw dbError("studio session insert", error);
@@ -104,16 +110,17 @@ export async function listSessions(admin: SupabaseClient, account: string, studi
   const list = await rowsOf(admin, account, studio);
   if (list.length) return studio === "all" ? mergeUnifiedSessions(list) : list;
   // the Studio's first session: the tries from before sessions are its own. Two first visits at once (two tabs) may
-  // both make one — the older keeps them, the other is an empty session that can be deleted.
+  // both make one — the older keeps them, the other is an empty session that can be deleted. SM1: it holds everyone's
+  // earlier tries, so no maker is kept (nobody's: owners delete it).
   return [await insert(admin, account, studio === "video" ? "video" : "image", SESSION_WORDS.first, true)];
 }
 
-export async function createSession(admin: SupabaseClient, account: string, studio: StudioScope, name?: unknown, id?: unknown): Promise<StudioSession> {
+export async function createSession(admin: SupabaseClient, account: string, by: string, studio: StudioScope, name?: unknown, id?: unknown): Promise<StudioSession> {
   const raw = await rowsOf(admin, account, studio);
   const list = studio === "all" ? mergeUnifiedSessions(raw) : raw;
   if (list.length >= SESSION_LIMITS.count) throw new SessionRefusal(`Up to ${SESSION_LIMITS.count} sessions — delete one first.`);
   if (id !== undefined && !isSessionId(id)) throw new SessionRefusal("id is a UUID.");
-  return insert(admin, account, studio === "video" ? "video" : "image", cleanSessionName(name) ?? nextSessionName(list), false, id);
+  return insert(admin, account, studio === "video" ? "video" : "image", cleanSessionName(name) ?? nextSessionName(list), false, id, by);
 }
 
 export async function renameSession(admin: SupabaseClient, account: string, id: unknown, name: unknown): Promise<StudioSession | null> {
@@ -195,10 +202,19 @@ export async function removeFromSession(admin: SupabaseClient, account: string, 
   return extras.length ? { ...done, mergedIds: extras } : done;
 }
 
-/** the grouping only: its tries stay (History, All generations); no Trash, there is nothing in it to restore */
-export async function deleteSession(admin: SupabaseClient, account: string, id: unknown, mergedIds?: unknown): Promise<boolean> {
+/** the grouping only: its tries stay (History, All generations); no Trash, there is nothing in it to restore. SM1: an
+ *  owner deletes any; a manager only sessions they made — every row it would take (the US1 folded ones too, which have no
+ *  maker), else nothing goes and it is refused (403). */
+export async function deleteSession(admin: SupabaseClient, account: string, who: { id: string; role: TeamRole }, id: unknown, mergedIds?: unknown): Promise<boolean> {
   if (!isSessionId(id)) return false;
   const ids = [id.toLowerCase(), ...(Array.isArray(mergedIds) ? mergedIds.filter(isSessionId).map((x) => x.toLowerCase()) : [])];
+  if (who.role !== "owner") {
+    const { data: found, error: readError } = await admin.from("workflow_presets").select(COLUMNS).in("id", ids).eq("user_id", account).eq("workflow_slug", SESSION_SLUG);
+    if (readError) throw dbError("studio session delete", readError);
+    const rows = ((found ?? []) as Row[]).map(view);
+    if (!rows.some((r) => r.id === ids[0])) return false;
+    if (!rows.every((r) => mayDeleteSession(r, who))) throw new SessionRefusal(`${SESSION_WORDS.notYours}.`, 403);
+  }
   const { data, error } = await admin.from("workflow_presets").delete().in("id", ids).eq("user_id", account).eq("workflow_slug", SESSION_SLUG).select("id");
   if (error) throw dbError("studio session delete", error);
   return Array.isArray(data) && data.length >= 1;
