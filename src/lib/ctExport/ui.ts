@@ -89,7 +89,7 @@ export const CT_UI_COPY = {
   nativeOffDetail: "Turn Native Export on to replace the file of the Content Tracker card.",
   working: "Working…",
   checking: "Checking the Content Tracker…",
-  offline: "This account isn't connected to the agency's Content Tracker.",
+  offline: "Connect your CRM account in Settings › Trend Hub to use the Content Tracker.",
   rowNative: "Native Export",
   nativeApplied: "Applied",
   nativeNotApplied: "Not applied",
