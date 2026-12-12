@@ -1,8 +1,8 @@
 "use client";
 
 // The lightbox's making part, Trending only. The Lightbox reaches it by its own props (variant "trending"); the reel's
-// making context is read here by its id (GET /api/trending/copy-run?id= — a highlight story, a carousel or a gone item
-// answers none, and the rail stays a looking rail).
+// making context is read here by its id (GET /api/trending/copy-run/context?id=, SP-W5 2 — a highlight story, a carousel
+// or a gone item answers none, and the rail stays a looking rail).
 //   useMaking(item)            the context, the For character, Status, Details, the price of `Copy this reel… ≈ $x`
 //                              (the dry run — free), Done / Retire
 //   MakingCaption · MakingFor  the caption; the For row

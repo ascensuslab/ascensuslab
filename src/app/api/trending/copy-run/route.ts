@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { requireActiveUser } from "@/lib/apiRoute";
 import { makingGET } from "./_lib/making";
 import { copyRunPOST } from "./_lib/post";
 
@@ -13,15 +14,21 @@ import { copyRunPOST } from "./_lib/post";
 // only by the Queue and a few long POSTs): GET ./context?id= (the making part, ./_lib/making.ts) and POST ./price (the
 // dry run only; not logged — it was an account event "Started a copy" on every open). One code path: both POSTs are
 // ./_lib/post.ts copyRunPOST (the price with dryOnly). The Queue stays here.
+// SP-W5 2b: every method opens with its own requireActiveUser and hands the user to the handler (hardening E reads the
+// gate in each route file).
 
 export const maxDuration = 300;
 
 export async function POST(req: NextRequest) {
-  return copyRunPOST(req);
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
+  return copyRunPOST(req, user);
 }
 
 // SP-W5 2: the Lightbox asks GET /api/trending/copy-run/context (the same handler, the default function); this one stays
 // for any other caller
 export async function GET(req: NextRequest) {
-  return makingGET(req);
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
+  return makingGET(req, user);
 }

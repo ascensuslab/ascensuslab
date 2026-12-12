@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireActiveUser } from "@/lib/apiRoute";
+import { failed, type SessionUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { getSource } from "@/lib/trending/source";
@@ -10,10 +10,9 @@ import { withCopies } from "@/lib/trending/copies";
 // The Trending Lightbox's making part for one reel (moved here unchanged from ../route.ts's GET, SP-W5 2): GET
 // /api/trending/copy-run/context?id= (the Lightbox, the default function) and GET /api/trending/copy-run?id= answer it.
 //   ?id=<feed item id> → { item | null (not a reel / gone), for_character_id (by the agency's names — the reel's own,
-//   else its profile's), done_for, copies }. Session auth.
-export async function makingGET(req: NextRequest): Promise<NextResponse> {
-  const { user, refusal } = await requireActiveUser();
-  if (!user) return refusal;
+//   else its profile's), done_for, copies }. Session auth: the route opens with requireActiveUser and hands the user
+//   here (SP-W5 2b).
+export async function makingGET(req: NextRequest, user: SessionUser): Promise<NextResponse> {
   const id = req.nextUrl.searchParams.get("id") ?? "";
   if (!ITEM_ID_RE.test(id)) return NextResponse.json({ error: "Send ?id=<a feed item's id>." }, { status: 400 });
   try {

@@ -27,3 +27,11 @@ the list sits behind the RV preview gate (the walk account gets 404, so it can't
 Lightbox asks them and the Queue the old route; one code path (`copyRunPOST` with dryOnly refusing before any work,
 `makingGET` for both GETs); `appEventOf` logs the Queue and not the price. `npm run team:golden` I repinned (SP-W5 2
 REPIN): the actor stamp `copyRun(createAdminClient(), user.id, read.req, actorOf(user))` is read in `_lib/post.ts`.
+
+## SP-W5 2b · each route opens with its own gate (the audit's read, after the merge)
+`npm run hardening:golden` E ("every session route opens with requireActiveUser") listed the three copy-run routes:
+the gate had moved into the `_lib` handlers. Now each route method calls `requireActiveUser()` itself (before the body
+is read, as before) and hands the user to `makingGET(req, user)` / `copyRunPOST(req, user, { dryOnly })`; the handlers
+take a `SessionUser` and never read the session. E green (126/126) with the check unchanged. warm-routes D pins it
+(the gate in each route file, none in the handlers; red on main) and its one-code-path check is repinned (SP-W5 2b
+REPIN). The header comments of TrendingMaking.tsx and useCopyData.ts name the new paths.
