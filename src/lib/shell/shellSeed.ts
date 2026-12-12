@@ -226,6 +226,9 @@ export async function readShellOne(userId: string, ms = SHELL_FN_MS, now: () => 
       if (!isShellSeedRows(data)) throw new Error("an answer of another shape");
       return data;
     })();
+    // a call that fails after the deadline is nobody's to handle (the race has moved on): said so here, not left to the
+    // race's own subscription (the audit's note on #365)
+    void call.catch(() => {});
     const got = await Promise.race([call, new Promise<typeof FN_TIMEOUT>((r) => (timer = setTimeout(() => r(FN_TIMEOUT), ms)))]);
     if (got === FN_TIMEOUT) {
       // a slow database: not asked again for a minute (the reads, each bounded, carry the pages meanwhile)

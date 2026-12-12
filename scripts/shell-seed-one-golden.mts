@@ -290,6 +290,31 @@ for (const mode of ["PGRST202", "42883", "error", "shape"] as const) {
   check("the one call's own deadline is 1.5 s (the reads keep 3 s), and it is readShellOne's default", [S.SHELL_FN_MS, S.SHELL_READ_MS, /export async function readShellOne\(userId: string, ms = SHELL_FN_MS,/.test(readFileSync("src/lib/shell/shellSeed.ts", "utf8"))], [1500, 3000, true]);
   S.resetShellFn();
 }
+{
+  // a call that answers AFTER the deadline with an error or another shape: no unhandled rejection, nothing more logged
+  let unhandled = 0;
+  const onUnhandled = () => void unhandled++;
+  process.on("unhandledRejection", onUnhandled);
+  for (const late of ["error", "shape"] as const) {
+    S.resetShellFn();
+    logs.length = 0;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const was = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      await gate;
+      return late === "error" ? json({ code: "XX000", message: "late boom", details: null, hint: null }, 500) : json([]);
+    }) as typeof fetch;
+    const r = await S.readShellOne(P2, 30);
+    release();
+    await new Promise((res) => setTimeout(res, 50));
+    globalThis.fetch = was;
+    check(`a call that fails after the deadline (${late}): null at the deadline, no unhandled rejection, only the timeout logged`, [r, unhandled, logs.filter((l) => l.includes("shell_seed")).length], [null, 0, 1]);
+  }
+  process.off("unhandledRejection", onUnhandled);
+  S.resetShellFn();
+  check("the late call's rejection is caught where it is made", /void call\.catch\(\(\) => \{\}\);/.test(readFileSync("src/lib/shell/shellSeed.ts", "utf8")), true);
+}
 check("the answer's shape is checked (a profile or null, a seat or null, five lists)", [
   S.isShellSeedRows(shellSeedSql({ p_person: P1, p_agency: AG })), S.isShellSeedRows({ ...shellSeedSql({ p_person: P1, p_agency: AG }), names: null }),
   S.isShellSeedRows([]), S.isShellSeedRows(null), S.isShellSeedRows({ ...shellSeedSql({ p_person: P1, p_agency: AG }), profile: "x" }),
