@@ -24,6 +24,7 @@
     "mw-hops:golden": "tsx scripts/mw-hops-golden.mts",
     "studio-open:golden": "tsx scripts/studio-open-golden.mts",
     "shell-seed:golden": "tsx scripts/shell-seed-golden.mts",
+    "session-user:golden": "tsx scripts/session-user-golden.mts",
     "studio-open-session:golden": "tsx scripts/studio-open-session-golden.mts",
     "settings-line:golden": "tsx scripts/settings-line-golden.mts",
     "voice:golden": "tsx scripts/voice-golden.mts",
