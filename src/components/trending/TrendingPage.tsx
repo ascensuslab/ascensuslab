@@ -206,7 +206,7 @@ const NONE: ReadonlySet<string> = new Set();
 type SharedTile = GridRow & { chip?: ContentChip; og?: string };
 const tileIdOf = (r: SharedTile) => r.id;
 /** everything a tile draws from its row (the `under` element is built from `chip`, its handler stable) */
-const tileSigOf = (r: SharedTile) => JSON.stringify([r.t, r.media, r.pick ?? null, r.chip ?? null, r.og ?? null]);
+const tileSigOf = (r: SharedTile) => JSON.stringify([r.t, r.media, r.pics ?? null, r.pick ?? null, r.chip ?? null, r.og ?? null]);
 
 /** ST1: where the Hub's query lives — the page's URL (/trending), or the host's own state (the Studio): `replace` a
  *  filter in place, `push` another view */
@@ -576,6 +576,10 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           id: r.item.id,
           t: tileOf(r, char, chars, { phone, library: libraryTiles }),
           media: r.item.media[0] ? { kind: r.item.media[0].kind, url: r.item.media[0].url, poster_url: r.item.media[0].poster_url } : null,
+          // CB-NAV: a whole carousel post flips through its slides on the tile (a slide row is one picture already)
+          ...(!r.slideOf && r.item.type === "carousel" && r.item.media.length > 1
+            ? { pics: r.item.media.map((m) => ({ kind: m.kind, url: m.url, poster_url: m.poster_url })) }
+            : {}),
           pick: pick(r),
           // TH-AC1: whose library the card is listed under — a click opens it
           ...(chip ? { under: <ProfileChip chip={chip} onOpen={openContentChip} />, chip } : {}),
@@ -587,7 +591,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   );
   const tiles = useStableRows(builtTiles, tileIdOf, tileSigOf);
   // the grid's handlers: one function each for the page's life (they read the latest rows when called)
-  const gridOpen = useStableCallback((id: string) => setOpenKey(slideView ? lbKeyOfRow(gridRows.find((r) => r.item.id === id) ?? rows[0]!) : id));
+  // (CB-NAV: a carousel tile opens at the slide it shows)
+  const gridOpen = useStableCallback((id: string, slide?: number) => setOpenKey(slideView ? lbKeyOfRow(gridRows.find((r) => r.item.id === id) ?? rows[0]!) : slide ? `${id}#${slide}` : id));
   const gridToggle = useStableCallback(onToggle);
   const gridHold = useStableCallback(holdSelect);
   const gridPaint = useStableCallback(paintPick);
@@ -1387,8 +1392,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         wrapMedia={wrapMedia}
         ofm={url.ofm ? tileClock : null}
         // MX1b (2026-12-05, validated by Adam): the mix tile is the default; `?tile=ofm` stays a preview, `?tile=mix` a
-        // no-op alias; the Studio's right side keeps EN1's tile (its narrow pane, OG2's Done by tag bottom-left)
-        mix={url.ofm || embed ? null : tileClock}
+        // no-op alias. ST2 (2026-12-12 — Adam: the Studio's Trending still showed the old card): the Studio's right side
+        // draws the same mix tile (↗ badge, stacked numbers; OG2's Done by and the phone's + kept clear — ./hub.css)
+        mix={url.ofm ? null : tileClock}
       />
     );
 

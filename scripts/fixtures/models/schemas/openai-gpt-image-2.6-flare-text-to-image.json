@@ -178,6 +178,22 @@
             "description": "Only with output_format gif: delay per frame in milliseconds, 20 to 2000, rounded to the nearest 10 ms. Ignored for any other output format.",
             "x-ui-component": "slider"
           },
+          "svg_model": {
+            "type": "string",
+            "default": "gpt-6-astra",
+            "enum": [
+              "gpt-6-astra",
+              "gpt-6-luna",
+              "gpt-6.1-terra",
+              "gpt-6-sol",
+              "gpt-5.5",
+              "gpt-5.4",
+              "gpt-5.4-mini",
+              "gpt-6.2-sol"
+            ],
+            "description": "Only with output_format svg: the text model that writes the SVG; its tokens are billed at its own rate on top of the reference image. Defaults to gpt-6-astra. Ignored for any other output format.",
+            "x-ui-component": "select"
+          },
           "moderation": {
             "type": "string",
             "default": "auto",
@@ -206,6 +222,7 @@
           "output_format",
           "frame_count",
           "frame_duration_ms",
+          "svg_model",
           "n"
         ],
         "allOf": [
@@ -249,6 +266,13 @@
                   "enum": [
                     1
                   ]
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "svg_model": {
+                  "x-hidden": true
                 }
               }
             }

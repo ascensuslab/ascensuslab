@@ -15,6 +15,7 @@
 // unless asked (`{ characters: true }`).
 
 import { dropOutfitIndex } from "@/lib/wardrobePairsCache";
+import { madeFromOf, revertDoneOfDeleted } from "@/lib/wardrobeDoneSync";
 import { pictureProblem, probePicture, type PictureFacts } from "@/lib/picturePreflight";
 import { DERIVED_MODEL, descriptionOfLabels } from "@/lib/wardrobeDescribe";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -350,12 +351,17 @@ export async function renameWardrobeFolder(
  *  (default_outfit_id … on delete set null — the Trash puts it back). → true when a row went, false when it is not the user's. */
 export async function deleteWardrobeItem(admin: SupabaseClient, userId: string, id: string): Promise<boolean> {
   const trashed = await trashDelete(admin, userId, "library_picture", [id]);
-  if (trashed) return trashed.length > 0;
+  if (trashed) {
+    // DN1: an outfit gone → its raws with no outfit left leave Done (wardrobeDoneSync.ts; never throws)
+    await revertDoneOfDeleted(admin, userId, trashed.flatMap(madeFromOf));
+    return trashed.length > 0;
+  }
   // the Trash is not set up yet: the plain delete
-  const { data, error } = await admin.from("wardrobe_items").delete().eq("id", id).eq("user_id", userId).select("id");
+  const { data, error } = await admin.from("wardrobe_items").delete().eq("id", id).eq("user_id", userId).select("*");
   if (error) throw wardrobeDbError(error);
   // RD1p: a Studio copy or a raw gone → the account's outfit index read again (trashDelete drops it on the Trash path)
   if (data?.length) dropOutfitIndex(userId);
+  await revertDoneOfDeleted(admin, userId, (data ?? []).flatMap(madeFromOf));
   return !!data?.length;
 }
 
@@ -556,8 +562,15 @@ export function normalizeTags(raw: readonly unknown[]): string[] {
 
 export type WardrobeLabelInput = { labels?: Record<string, unknown>; tags?: readonly unknown[]; mode: "set" | "merge" };
 
+/** The app's own labels keys, outside the labelling run's shape (wardrobeDescribe.ts LABEL_SHAPE_WORDS): `sort` (RS1's
+ *  Raw sort answer, rawSort/decide.ts RAW_SORT_LABEL_KEY) and `source` (the intake's origin, wardrobeRawIntake.ts
+ *  intakeLabelsOf). A write in mode "set" keeps them unless it names them itself (null removes one) — else a relabelled
+ *  product picture would show as Raw again, and an intake picture would lose where it came from. */
+export const WARDROBE_KEPT_LABEL_KEYS = ["sort", "source"] as const;
+
 /** The new { labels, tags } for one item, or the words refusing it — pure, so a batch checks every item before
- *  writing any. set: each field GIVEN replaces the stored one (an absent field is kept; {} / [] clear). merge:
+ *  writing any. set: each field GIVEN replaces the stored one (an absent field is kept; {} / [] clear — but the app's
+ *  own keys `sort` / `source` stay unless named, WARDROBE_KEPT_LABEL_KEYS). merge:
  *  labels shallow-merged over the stored ones (a key set to null is removed), tags unioned (stored first).
  *  A `tags` list inside `labels` (the labelling run's shape) is lifted into the tags column — joined with any
  *  top-level tags — and not kept in labels, so tags live in one place. Caps: ≤ 40 tags of ≤ 40 characters
@@ -584,7 +597,13 @@ export function readWardrobeLabels(
 
   let labels: Obj;
   if (!given) labels = { ...(current.labels ?? {}) };
-  else if (input.mode === "set") labels = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+  else if (input.mode === "set") {
+    labels = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+    for (const k of WARDROBE_KEPT_LABEL_KEYS) {
+      if (given[k] === null) delete labels[k];
+      else if (given[k] === undefined && current.labels?.[k] !== undefined) labels[k] = current.labels[k];
+    }
+  }
   else {
     labels = { ...(current.labels ?? {}) };
     for (const [k, v] of Object.entries(given)) {

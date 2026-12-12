@@ -424,6 +424,9 @@ export type NodeCtx = {
    *  storageOwners.ownerSetOf(ctx): absent = [userId] (a golden's ctx, a settle's ctx). */
   ownerIds?: readonly string[];
   runId: string;
+  /** SC1 (2026-12-12): the run's system workflow / built-in slug (null = a saved or an unsaved definition) — the llm
+   *  node lets Neon watch a clip only in the workflows the owner turned it back on for (reels/definition.ts) */
+  workflowSlug?: string | null;
   stepId: string;
   stepKey: string;
   attempt: number;

@@ -304,7 +304,7 @@ section("G the wiring");
     /saveDueCleanRuns\(admin, \{ minAgeMs: CLEAN_CATCHUP_AGE_MS, budgetMs:/.test(tick),
     /after\(\(\) => saveDueCleanRuns\(admin, \{ accountId: user\.id, minAgeMs: 0/.test(act) && /readCleanActive\(admin, user\.id, \{ trace: true \}\)/.test(act),
     /requireActiveUser\(\)/.test(act) && /requireActiveUser\(\)/.test(post),
-    /\.eq\("user_id", accountId\)\s*\.gte\("created_at"/.test(sv) && /from\("wardrobe_items"\)\.select\("id, url, name, description, width, height"\)\.eq\("user_id", accountId\)/.test(sv),
+    /\.eq\("user_id", accountId\)\s*\.gte\("created_at"/.test(sv) && /from\("wardrobe_items"\)\.select\("id, url, name, description, width, height, raw_sort:labels->sort"\)\.eq\("user_id", accountId\)/.test(sv), // RS1 REPIN: + the Raw sort's answer
     /saveOutputsToLibrary\(createAdminClient\(\), \{ id: user\.id, ownerIds: user\.ownerIds, actor: actorOf\(user\) \}, read\.ok\)/.test(fo),
   ], [true, true, true, true, true]);
   const worker = ["src/trigger/workflowRun.ts", "src/lib/recipes/runtime.ts", "src/lib/workflows/settleHook.ts", "src/lib/workflows/tick.ts"].map((p) => /wardrobeCleanBatch|wardrobeFromOutputsServer/.test(src(p)));
@@ -411,13 +411,13 @@ section("J OC1 Clean outfit runs");
   const price = CB.cleanPriceOf(est, 2);
   console.log(`      the estimate per photo (price list): ≈ $${price.unit_usd}, up to $${price.unit_max_usd} · retry $${by("retry") / 2}`);
   const dear = Math.max(by("first"), by("retry"));
-  check("J 2 the estimate (2 photos): GPT Image medium 1024×1536 ($0.122528 a photo, the price list), Seedream 2K ($0.0344); OC2 cleanPriceOf: ≈ = read + the dearer try + check1, up to = read + 2 dearer tries + 2 checks, total = ≈ × 2; no length steps", [
+  check("J 2 the estimate (2 photos): GPT Image medium 1024×1536 ($0.122528 a photo, the price list), Seedream 2K ($0.0301 since the 2026-12-11 catalog sync); OC2 cleanPriceOf: ≈ = read + the dearer try + check1, up to = read + 2 dearer tries + 2 checks, total = ≈ × 2; no length steps", [
     by("retry") / 2, by("first") / 2,
     price.unit_usd === Math.round(((by("read") + dear + by("check1")) / 2) * 1e6) / 1e6,
     price.unit_max_usd === Math.round(((by("read") + 2 * dear + by("check1") + by("check2")) / 2) * 1e6) / 1e6,
     price.unit_max_usd - price.unit_usd > 0.122528, price.total_usd === Math.round(price.unit_usd * 2 * 1e6) / 1e6,
     est.steps.some((x) => /^length/.test(x.key)),
-  ], [0.122528, 0.0344, true, true, true, true, false]);
+  ], [0.122528, 0.0301, true, true, true, true, false]);
   const { quoteJobs } = await import("@/lib/workflows/quote");
   const { makerFields, makerOf } = await import("@/lib/describeGenerate/generators");
   const jobs = quoteJobs(est, { def: wf.definition, inputs: { prompts }, items: [{ photo: rawUrl(1) }, { photo: rawUrl(2) }] });

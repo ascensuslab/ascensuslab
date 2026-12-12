@@ -597,10 +597,13 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     const f: [string, string, unknown][] = []; let order: [string, boolean] | null = null; let range: [number, number] = [0, 999];
     const q: Record<string, unknown> = {
       select: () => q, in: (c: string, v: unknown[]) => (f.push(["in", c, v]), q), is: (c: string, v: unknown) => (f.push(["is", c, v]), q),
+      // RS1: History leaves the Raw sort runs out (`col.is.null,col.neq.<slug>`)
+      or: (expr: string) => (f.push(["or", expr, null]), q),
       order: (c: string, o?: { ascending?: boolean }) => ((order = [c, o?.ascending !== false]), q), range: (a: number, b: number) => ((range = [a, b]), q), returns: () => q,
       then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => {
         const inF = f.find(([k]) => k === "in"); if (inF) asked.push({ table, n: (inF[2] as unknown[]).length });
-        let rows = db[table]!.filter((r) => f.every(([k, c, v]) => (k === "in" ? (v as unknown[]).includes(r[c]) : (r[c] ?? null) === v)));
+        const orOk = (r: Record<string, unknown>, expr: string) => expr.split(",").some((t) => { const [c, op, ...v] = t.split("."); const want = v.join("."); return op === "is" ? (r[c] ?? null) === null : op === "neq" ? r[c] !== want : false; });
+        let rows = db[table]!.filter((r) => f.every(([k, c, v]) => (k === "in" ? (v as unknown[]).includes(r[c]) : k === "or" ? orOk(r, c) : (r[c] ?? null) === v)));
         if (order) { const [c, asc] = order; rows = rows.slice().sort((a, b) => ((a[c] as string) < (b[c] as string) ? (asc ? -1 : 1) : (a[c] as string) > (b[c] as string) ? (asc ? 1 : -1) : 0)); }
         return Promise.resolve({ data: rows.slice(range[0], Math.min(range[1] + 1, range[0] + 1000)).map((r) => ({ ...r })), error: null }).then(res, rej);
       },
@@ -710,6 +713,27 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     (rv.match(/<Link prefetch=\{false\} href=\{studio\.href\}/g) ?? []).length,
     (rv.match(/<Link href="\/history"/g) ?? []).length,
   ], [2, 2, 3]);
+}
+
+// OC3 (2026-12-08): a Clean outfit child shows the try its verdict kept (outputs.clean.kept), not its last one
+{
+  const CL = "0c3c1ea0-aaaa-4bbb-8ccc-000000000003";
+  const k0 = `${CL.slice(0, 8)}-kid-0`;
+  const k1 = `${CL.slice(0, 8)}-kid-1`;
+  const tries = [
+    { ...gen(k0, 0), id: "t0a", step: "first", image_urls: [OUT(CL, 1)], created_at: "2026-12-08T10:00:00Z" },
+    { ...gen(k0, 0), id: "t0b", step: "retry", image_urls: [OUT(CL, 2)], created_at: "2026-12-08T10:01:00Z" },
+    { ...gen(k1, 1), id: "t1a", step: "first", image_urls: [OUT(CL, 3)], created_at: "2026-12-08T10:00:00Z" },
+    { ...gen(k1, 1), id: "t1b", step: "retry", image_urls: [OUT(CL, 4)], created_at: "2026-12-08T10:01:00Z" },
+  ];
+  const clean = runFromWorkflow(
+    wf({ id: CL, name: "Clean outfit", workflow_id: null, workflow_slug: "outfit-clean", itemCount: 2, created_at: "2026-12-08T10:00:00Z", started_at: "2026-12-08T10:00:00Z" }),
+    [{ ...kid(CL, 0, "done"), kept: 1 }, { ...kid(CL, 1, "done"), kept: 2 }],
+    tries,
+    IDX,
+  );
+  const noKept = runFromWorkflow(wf({ id: CL, itemCount: 1 }), [kid(CL, 0, "done")], tries.slice(0, 2), IDX);
+  check("OC3 a Clean outfit child's tile = its kept try (1 → first, 2 → retry); without kept: the last", [clean.tiles.map((t) => t.url), noKept.tiles.map((t) => t.url)], [[OUT(CL, 1), OUT(CL, 4)], [OUT(CL, 2)]]);
 }
 
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);

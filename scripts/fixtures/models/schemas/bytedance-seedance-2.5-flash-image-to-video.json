@@ -137,9 +137,10 @@
               "480p",
               "720p",
               "720p-esr",
-              "1080p-esr"
+              "1080p-esr",
+              "1080p-esr & 60fps"
             ],
-            "description": "480p and 720p are native outputs. 720p-esr generates a native 480p source and enhances it to a 720-pixel short edge. 1080p-esr generates a native 720p source and enhances it to a 1080-pixel short edge. Both ESR tiers are enhanced delivery, not native generation at the delivery resolution; source tokens determine billing."
+            "description": "480p and 720p are native outputs. 720p-esr generates a native 480p source and enhances it to a 720-pixel short edge. 1080p-esr generates a native 720p source and enhances it to a 1080-pixel short edge. 1080p-esr & 60fps uses the same 720p source and interpolates the enhanced output to 60 fps. ESR pricing uses source tokens."
           },
           "ratio": {
             "type": "string",

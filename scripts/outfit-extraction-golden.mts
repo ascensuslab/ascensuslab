@@ -3,6 +3,7 @@
 //   A  isOutfitExtraction: Adam's two prompts and other extractions → true; ordinary content prompts → false; the template's name
 //   B  the words: the destination line, the buttons
 //   C  readFromOutputsBody: urls 1–50 https (deduped), the character a UUID (404), the path in her Clean only (400)
+//      SV-U: character_id null (explicit) → characterId null at "clean" only (a folder → 400); missing / not a UUID → 404
 //   D  ownPictureOf / outfitCopyKey: the account's own file (any of its owner ids), never the shared trending copies, a picture only;
 //      the copy's key named by the source
 //   E  fileOutputsToLibrary: a COPY (never a move or a delete) into wardrobe/{account}/outfit/, one row (outfit, "outfits"), one link
@@ -103,6 +104,25 @@ check("C 400: a path in her Raw / not a path", [FO.readFromOutputsBody({ urls: [
   { error: FO.FROM_OUTPUTS_ERR.badPath, status: 400 },
 ]);
 check("C 404: a character id that is not a UUID", FO.readFromOutputsBody({ urls: [out1], character_id: "anna" }), { error: FO.FROM_OUTPUTS_ERR.character, status: 404 });
+check("C SV-U: character_id null → no model, at clean (absent or given)", [
+  FO.readFromOutputsBody({ urls: [out1, out1], character_id: null }),
+  FO.readFromOutputsBody({ urls: [out1], character_id: null, path: "clean" }),
+], [{ ok: { urls: [out1], characterId: null, path: "clean" } }, { ok: { urls: [out1], characterId: null, path: "clean" } }]);
+check("C SV-U: no model + a Clean folder / Raw → 400; character_id missing / undefined / empty / a number → 404 as before", [
+  FO.readFromOutputsBody({ urls: [out1], character_id: null, path: "clean/gym girl" }),
+  FO.readFromOutputsBody({ urls: [out1], character_id: null, path: "raw" }),
+  FO.readFromOutputsBody({ urls: [out1] }),
+  FO.readFromOutputsBody({ urls: [out1], character_id: undefined }),
+  FO.readFromOutputsBody({ urls: [out1], character_id: "" }),
+  FO.readFromOutputsBody({ urls: [out1], character_id: 0 }),
+], [
+  { error: FO.FROM_OUTPUTS_ERR.badPath, status: 400 },
+  { error: FO.FROM_OUTPUTS_ERR.badPath, status: 400 },
+  { error: FO.FROM_OUTPUTS_ERR.character, status: 404 },
+  { error: FO.FROM_OUTPUTS_ERR.character, status: 404 },
+  { error: FO.FROM_OUTPUTS_ERR.character, status: 404 },
+  { error: FO.FROM_OUTPUTS_ERR.character, status: 404 },
+]);
 
 // ── D ──
 section("D ownPictureOf / outfitCopyKey");
@@ -176,6 +196,16 @@ function memory(opts: { ownUrls?: string[]; bucket?: string[]; rows?: Item[]; ch
   const before = m.log.length;
   const r2 = await FO.fileOutputsToLibrary(m.deps as never, ME, [ME], { urls: [out1, out2], characterId: HER, path: "clean" });
   check("E the same outputs again → 0 copied, 2 already, no copy, no insert, linked at the new path", !("error" in r2) ? [r2.copied, r2.already, m.log.length - before, m.rows.length, m.links.at(-1)?.path] : r2, [0, 2, 0, 2, "clean"]);
+}
+{
+  // SV-U: the route's null (no model) → no character read, no link written, character null, the items unlinked
+  const m = memory();
+  let reads = 0;
+  const deps = { ...m.deps, character: async (id: string) => (reads++, m.deps.character(id)) };
+  const r = await FO.fileOutputsToLibrary(deps as never, ME, [ME], { urls: [out1, out2], characterId: null, path: "clean" });
+  check("E SV-U no model: 2 copied, character null, no character read, no link, the items with no links", "error" in r ? r : [
+    r.copied, r.character, r.path, reads, m.links.length, r.items.map((it) => [(it as unknown as { characters: string[] }).characters, (it as unknown as { paths: Record<string, string> }).paths]),
+  ], [2, null, "clean", 0, 0, [[[], {}], [[], {}]]]);
 }
 {
   // RD1c: the route's batched deps (findByUrls: one read, insertMany: one insert) file the same way

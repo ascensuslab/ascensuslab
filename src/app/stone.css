@@ -119,7 +119,7 @@
 .st-side{position:absolute;top:72px;right:16px;bottom:16px;width:360px;z-index:3;border-radius:22px;background:var(--raised);
   box-shadow:var(--shadow-pop);display:flex;flex-direction:column;overflow:hidden}
 .st-side-head{flex:none;display:flex;align-items:center;gap:10px;padding:14px 18px 0;font-weight:700}
-.st-side-body{flex:1;min-height:0;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:18px}
+.st-side-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:18px;display:flex;flex-direction:column;gap:18px}
 .st-side-foot{flex:none;padding:12px 18px;border-top:1px solid var(--line);display:flex;align-items:center;gap:10px}
 
 /* ── raised popover (radius 20; above the bar the panels sit at bottom:306px — round 2, was 348) ── */

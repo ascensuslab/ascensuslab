@@ -26,7 +26,9 @@ const nearestRatio = (list: readonly string[], r: number): string | null => {
   return best;
 };
 
-export type MakerSize = "wh" | "ratio";
+/** how the size is said: "wh" = one "W*H" of its sizes; "ratio" = an aspect ratio + a resolution; "none" = the model
+ *  takes no size we can set (it picks its own: the run sends no size field) */
+export type MakerSize = "wh" | "ratio" | "none";
 export type Maker = {
   id: string;
   name: string;
@@ -38,6 +40,13 @@ export type Maker = {
   /** "ratio" models: the aspect ratios and resolutions it offers */
   ratios?: readonly string[];
   resolutions?: readonly string[];
+  /** "ratio" models: the field the resolution goes in (default "resolution"; Tencent Vega says it in "size"; "none" =
+   *  the model has no resolution: only the ratio is sent) */
+  resField?: string;
+  /** the pictures field takes ONE picture (a string, not a list): max is 1 */
+  one?: true;
+  /** a required one-picture field that comes before the list (Tencent Vega: `image` = the first, `images` = the rest) */
+  lead?: string;
   /** ≈ one picture at a quality ("1K" | "2K" | "4K") */
   usd: Partial<Record<"1K" | "2K" | "4K", number>>;
   /** fields always sent besides the pictures, prompt and size */
@@ -88,55 +97,91 @@ export function makerFields(m: Maker, r: { refs: readonly string[]; prompt: unkn
   if (m.size === "ratio") {
     const [ratio, res] = size.split("@");
     if (ratio) sized.aspect_ratio = ratio;
-    if (res) sized.resolution = res;
-  } else sized.size = size;
+    if (res && m.resField !== "none") sized[m.resField ?? "resolution"] = m.resField === "size" ? res.toUpperCase() : res;
+  } else if (m.size === "wh") sized.size = size;
   if (m.id === MAKER_DEFAULT.id) {
     // key order as before: model, reference_images, prompt, size, output_format, characterId
     return { model: m.id, [m.images]: r.refs.slice(0, m.max), prompt: r.prompt, size, ...m.fixed, characterId: r.characterId ?? null };
   }
-  return { model: m.id, [m.images]: r.refs.slice(0, m.max), prompt: r.prompt, ...sized, ...m.fixed, characterId: r.characterId ?? null };
+  const refs = r.refs.slice(0, m.max);
+  const pictures: Record<string, unknown> = m.one ? { [m.images]: refs[0] ?? null } : m.lead ? { [m.lead]: refs[0] ?? null, ...(refs.length > 1 ? { [m.images]: refs.slice(1) } : {}) } : { [m.images]: refs };
+  return { model: m.id, ...pictures, prompt: r.prompt, ...sized, ...m.fixed, characterId: r.characterId ?? null };
 }
 
 /** why the picked model cannot take this press (too many pictures for it); null = it can. Pure. */
 export function makerRefused(m: Maker, pictures: number): string | null {
-  return pictures > m.max ? `${m.name} takes at most ${m.max} pictures (her references and the outfit): ${pictures} are set` : null;
+  return pictures > m.max ? `${m.name} takes at most ${m.max} picture${m.max > 1 ? "s" : ""} (references + outfit), ${pictures} are set: remove ${pictures - m.max} or pick another model` : null;
 }
 
 // ── DG7c (the owner, 12-03: "it should show more models … all the favorite models we have added"): any picture model
 //    that takes reference pictures, read from its own schema (the Studio's model info) ──
-type FieldLike = { name: string; kind: string; accept?: string; maxItems?: number; hidden?: true; options?: { value: string | number }[] };
+type FieldLike = { name: string; kind: string; required?: boolean; accept?: string; maxItems?: number; hidden?: true; itemObject?: unknown; options?: { value: string | number }[] };
 type ModelLike = { id: string; name: string; fields: readonly FieldLike[]; price?: { rows?: readonly { usd: number }[] } | null };
-/** a model's maker spec from its schema; null = it takes no list of pictures or has no size we can set. A model of
- *  MAKERS keeps its table entry. Pure. */
+/** a model's maker spec from its fields AS THE IMAGE STUDIO OFFERS THEM (lib/studio/freeSize studioFieldsOf: a free-text
+ *  "W*H" size — Qwen Image 3.0 / 2.0, Flux 2, MiniMax H3, Seedream 4 — and Wan 2.7's 1K / 2K become lists of "W*H");
+ *  null = it takes no picture at all. The size is read in this order: a list of "W*H" sizes → "wh"; an aspect ratio
+ *  (+ a resolution, in "resolution" or Vega's "size") → "ratio"; anything else (no size, "auto" only, free text with no
+ *  rule) → "none": the model picks its own size. A list of pictures is preferred to one picture field (MAI 2.5, Luma
+ *  Uni, Flux Kontext take one). A model of MAKERS keeps its table entry. Pure. */
 export function makerFromModel(m: ModelLike): Maker | null {
   const known = MAKERS.find((x) => x.id === m.id);
   if (known) return known;
   const shown = m.fields.filter((f) => !f.hidden);
-  const pics = shown.find((f) => f.kind === "uploads" && (f.accept === undefined || f.accept === "image" || f.accept === "any"));
+  const isPic = (f: FieldLike) => f.accept === undefined || f.accept === "image" || f.accept === "any";
+  const list = shown.find((f) => f.kind === "uploads" && isPic(f) && !f.itemObject);
+  const firstOne = shown.find((f) => f.kind === "upload" && isPic(f));
+  const single = list ? undefined : firstOne;
+  const lead = list && firstOne?.required ? firstOne : undefined;
+  const pics = list ?? single;
   if (!pics) return null;
   const opts = (name: string) => (shown.find((f) => f.name === name)?.options ?? []).map((o) => String(o.value));
   const sizes = opts("size").filter((v) => ratioNum(v) !== null && /[*x×]/i.test(v));
   const ratios = opts("aspect_ratio").filter((v) => ratioNum(v) !== null);
-  const resolutions = opts("resolution").map((v) => v.toLowerCase()).filter((v) => /^[124]k$/.test(v));
+  const tier = (v: string) => /^[124]k$/.test(v);
+  const resolutions = opts("resolution").map((v) => v.toLowerCase()).filter(tier);
+  const sizeTiers = opts("size").map((v) => v.toLowerCase()).filter(tier);
   const low = Math.min(...(m.price?.rows ?? []).map((r) => r.usd).filter((u) => u > 0));
   const usd = Number.isFinite(low) ? { "1K": low, "2K": low, "4K": low } : {};
-  const base = { id: m.id, name: m.name, images: pics.name, max: pics.maxItems ?? 10, usd, fixed: {} };
+  const max = single ? 1 : (pics.maxItems ?? 10) + (lead ? 1 : 0);
+  const base = { id: m.id, name: m.name, images: pics.name, max, usd, fixed: {}, ...(single ? { one: true as const } : {}), ...(lead ? { lead: lead.name } : {}) };
   if (sizes.length) return { ...base, size: "wh" };
-  if (ratios.length) return { ...base, size: "ratio", ratios, resolutions: resolutions.length ? resolutions : ["1k"] };
-  return null;
+  if (ratios.length) {
+    if (resolutions.length) return { ...base, size: "ratio", ratios, resolutions };
+    if (sizeTiers.length) return { ...base, size: "ratio", ratios, resolutions: sizeTiers, resField: "size" };
+    return { ...base, size: "ratio", ratios, resolutions: ["1k"], resField: "none" };
+  }
+  return { ...base, size: "none" };
 }
-/** a picked model that is not in MAKERS, as the run carries it: "id|images field|max|wh or ratio". Pure. */
-export const makerSpecOf = (m: Maker): string => `${m.images}|${m.max}|${m.size}`;
+/** a picked model that is not in MAKERS, as the run carries it: "images field|max|wh, ratio or none[|resolution
+ *  field|1 = one picture|lead field]" (the tail only when set). Pure. */
+export const makerSpecOf = (m: Maker): string => {
+  const extra = m.resField || m.one || m.lead ? `|${m.resField ?? ""}|${m.one ? "1" : ""}|${m.lead ?? ""}` : "";
+  return `${m.images}|${m.max}|${m.size}${extra}`;
+};
 /** the recipe's maker: one of MAKERS, else the picked model with the spec the Studio read from its schema (`spec`);
  *  no valid spec = the default. Pure. */
 export function makerForRun(id: unknown, spec: unknown): Maker {
   const known = MAKERS.find((m) => m.id === id);
   if (known) return known;
-  const [images, max, size] = typeof spec === "string" ? spec.split("|") : [];
-  if (typeof id !== "string" || !/^[\w.-]+\/[\w./-]+$/.test(id) || !/^\w{1,40}$/.test(images ?? "") || !(size === "wh" || size === "ratio")) return MAKER_DEFAULT;
-  return { id, name: id, images, max: Math.max(1, Math.min(16, Number(max) || 10)), size, usd: {}, fixed: {} };
+  const [images, max, size, resField, one, lead] = typeof spec === "string" ? spec.split("|") : [];
+  if (typeof id !== "string" || !/^[\w.-]+\/[\w./-]+$/.test(id) || !/^\w{1,40}$/.test(images ?? "") || !(size === "wh" || size === "ratio" || size === "none")) return MAKER_DEFAULT;
+  return {
+    id, name: id, images, size, usd: {}, fixed: {},
+    max: one === "1" ? 1 : Math.max(1, Math.min(16, Number(max) || 10)),
+    ...(resField && /^\w{1,40}$/.test(resField) ? { resField } : {}),
+    ...(one === "1" ? { one: true as const } : {}),
+    ...(lead && /^\w{1,40}$/.test(lead) ? { lead } : {}),
+  };
 }
-/** the name a try shows for the model it called: the table's, else the id's model part ("nano-banana-2.1-developer
- *  edit"); none = the default. Pure. */
-export const makerNameOf = (id: unknown): string =>
-  typeof id === "string" && id ? (MAKERS.find((m) => m.id === id)?.name ?? id.split("/").slice(1).join(" ").replace(/-/g, " ")) : MAKER_DEFAULT.name;
+/** the name a try shows for the model it called: the name the run carries (DG13: the catalog's, sent by the Studio),
+ *  else the table's, else from its id — every part after the vendor ("qwen-image-3.0-pro/edit" has none: all of it →
+ *  "Qwen image 3.0 pro edit", not "edit"); none = the default. Pure. */
+export const makerNameOf = (id: unknown, name?: unknown): string => {
+  if (typeof name === "string" && name.trim()) return name.trim().slice(0, 120);
+  if (typeof id !== "string" || !id) return MAKER_DEFAULT.name;
+  const known = MAKERS.find((m) => m.id === id)?.name;
+  if (known) return known;
+  const parts = id.split("/");
+  const words = (parts.length > 2 ? parts.slice(1) : parts).join(" ").replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};

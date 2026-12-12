@@ -16,7 +16,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { CharacterWithAssets } from "@/lib/characters";
 import { DEFAULT_CUTOUT } from "@/lib/characterSwap/videoDefinition";
 import { samPromptFor, type SwapMatch } from "@/lib/characterSwap/templates";
-import { readStoredLook } from "@/lib/characterSwap/look";
+import { pressLook, readStoredLook } from "@/lib/characterSwap/look";
+import { readKrea2Config } from "@/lib/krea2/loras";
 import { SWAP_BULK_MAX, bulkFull, herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { picUsed, readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import {
@@ -256,7 +257,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
     if (!draft) return;
     const bodies = videoPressBodies(
       reels.map((reel, i) => ({ reel, seconds: secondsOf(reel.url) ?? null, keyframeAt: times ? pickedAt(times[i], secondsOf(reel.url) ?? null) : null })),
-      { characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, match: settings.match, cutout: DEFAULT_CUTOUT, samPrompt: samPromptFor(character?.gender), stop, look: readStoredLook(character?.settings?.look) },
+      { characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, match: settings.match, cutout: DEFAULT_CUTOUT, samPrompt: samPromptFor(character?.gender), stop, look: pressLook(readStoredLook(character?.settings?.look), "swap", readKrea2Config(character?.settings?.krea2)?.details) },
       tries,
       () => crypto.randomUUID(),
     );

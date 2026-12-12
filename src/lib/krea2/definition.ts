@@ -78,7 +78,7 @@ export const definition: WorkflowDefinition = {
       timeoutS: 5400,
       onError: "skip",
     },
-    script("swapCheck", "The tries that came back", ["urls"], ["urls", "count"]),
+    script("swapCheck", "The tries that came back", ["urls", "errors"], ["urls", "count"]),
   ],
   outputs: [{ key: "swaps", from: "$steps.swapCheck.outputs.urls" }],
 };

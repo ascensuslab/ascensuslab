@@ -59,7 +59,7 @@ export const PICTURE_MENU_WORDS = {
   del: "Delete",
   delN: (n: number) => `Delete ${n.toLocaleString("en-US")} pictures`,
   delAgain: (n: number) => `Delete ${n.toLocaleString("en-US")} pictures — click again`,
-  delTip: "Move to the Trash for every model that has it. Undo, or restore it from Media › Trash",
+  delTip: "Delete from the Library for every model that has it — a window asks first. Undo, or restore it from Media › Trash",
   delAgainTip: (n: number) => `${n.toLocaleString("en-US")} pictures at once: click again to move them all to the Trash (Undo or Media › Trash restores them)`,
   onePicture: "Pick one picture for this",
   // the Remove from picker
@@ -200,11 +200,12 @@ export function removeTally(results: readonly { ids: readonly string[]; ok: bool
   return { removed: good.size, failed: bad.size };
 }
 
-/** Delete's label and whether a click runs it: past DELETE_CONFIRM_OVER pictures the first click only arms it (« Delete
- *  14 pictures — click again »), the second runs; one picture → « Delete ». */
-export function deleteStep(n: number, armed: boolean): { label: string; tip: string; run: boolean } {
+/** Delete's label and whether a click runs it. DN3 (2026-12-12, Adam: a confirm window on EVERY delete): a click always runs
+ *  — the confirm window (deleteAsk.ts) asks before anything is deleted, so the old « click again » step past
+ *  DELETE_CONFIRM_OVER is gone (`armed` is ignored); one picture → « Delete ». */
+export function deleteStep(n: number, _armed: boolean): { label: string; tip: string; run: boolean } {
+  void _armed;
   const W = PICTURE_MENU_WORDS;
-  if (n > DELETE_CONFIRM_OVER) return armed ? { label: W.delAgain(n), tip: W.delAgainTip(n), run: true } : { label: W.delN(n), tip: W.delTip, run: false };
   return { label: n === 1 ? W.del : W.delN(n), tip: W.delTip, run: true };
 }
 

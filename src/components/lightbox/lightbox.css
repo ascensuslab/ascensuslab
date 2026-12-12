@@ -483,3 +483,11 @@ img.lb-light.gone{visibility:hidden}
 .lb-zoom.on:active{cursor:grabbing}
 .lb-zoom-in{position:absolute;inset:0}
 .lb-zoom.on .lb-zoom-in{will-change:transform}
+/* PZ2: the pictures inside fill the layer as they filled the box (a display variant's blurred thumb too); Side by side's
+   pictures on black like its players; a Compare tile's cover; "soft" = the page keeps touch scrolling until zoomed in */
+.lb-zoom-in>img,.lb-zoom-in>video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.lb-zoom-in>img.lb-ph{filter:blur(12px);transform:scale(1.08)}
+.lb-one .lb-zoom-in>img{background:#000}
+.lb-one.disp .lb-zoom-in>img{background:transparent}
+.lbc-media .lb-zoom-in>img,.lbc-media .lb-zoom-in>video{object-fit:cover}
+.lb-zoom.soft:not(.on){touch-action:auto}

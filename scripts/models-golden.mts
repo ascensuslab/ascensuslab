@@ -239,6 +239,15 @@ for (const [id, want] of Object.entries(EXPECT)) {
     const n = normalizeSchema(entryOf(WAN), { paths: wanJson.paths });
     return !!n.unsupported && n.fields.length === 1;
   })());
+  // MU2 (2026-12-11): HappyWan Prime's duration — a 2–45 slider whose default (-1) is an `x-special-values` "Smart"
+  const withInput = (props: Record<string, unknown>) => normalizeSchema(entryOf(WAN), { ...wanJson, components: { schemas: { Input: { type: "object", properties: props } } } });
+  const smart = withInput({ duration: { type: "integer", default: -1, minimum: 2, maximum: 45, step: 1, "x-ui-component": "slider", "x-special-values": { "-1": "Smart" } } }).fields.find((f) => f.name === "duration");
+  check("A MU2 special values on a range → a select: Smart (-1) first, then 2…45; the default -1 kept",
+    smart?.kind === "select" && smart.options?.length === 45 && eq(smart.options?.[0], { value: -1, label: "Smart" }) && smart.options?.[1]?.value === 2 && smart.options?.[44]?.value === 45 && smart.default === -1, show(smart));
+  const outside = withInput({ steps: { type: "integer", default: 0, minimum: 1, maximum: 50, "x-ui-component": "slider" } }).fields.find((f) => f.name === "steps");
+  check("A MU2 a number default outside its range (no special value) is dropped; the range stays a slider", outside?.kind === "slider" && outside.min === 1 && outside.max === 50 && outside.default === undefined, show(outside));
+  const tencent = withInput({ duration: { type: "integer", default: 5, step: 1, "x-ui-component": "slider", oneOf: [{ const: -1 }, { minimum: 4, maximum: 15 }] } }).fields.find((f) => f.name === "duration");
+  check("A MU2 an in-range default stays (oneOf range: Tencent's 4–15, default 5)", tencent?.default === 5 && tencent.kind === "slider", show(tencent));
   check("A scrub: names", scrubProviderName("AtlasCloud Image Upscaler") === "Image Upscaler" && scrubProviderName("Kling v3.0 Pro") === "Kling v3.0 Pro");
   check("A scrub: descriptions, URLs and the Atlas voice label untouched",
     scrubProvider("Subject references (Atlas naming; Atlas Cloud wrapper) https://static.atlascloud.ai/x.png · Atlas — Confident") ===
@@ -401,7 +410,9 @@ const est = (id: string, body: Record<string, unknown>, extra?: { inputSeconds?:
   const fixed: CatalogModel = { ...base, price: { category: "fixed_request", label: "Billed per request", lowestText: "", discount: 1, rows: [{ label: "Per video", unit: "/video", usd: 0.3, officialUsd: 0.3, discountText: "0%", estimated: false, quoteDefaults: null }] } };
   const f = estimateUsd(fixed, { model: OMNI, duration: 12 });
   check("C fixed_request: one price per request", f.usd === 0.3 && f.units === 1 && !f.estimated && f.text === "Per video · $0.3 /video ≈ $0.30", show(f));
-  const seedAudio = est("bytedance/seed-audio-1.0", { model: "bytedance/seed-audio-1.0", text: "hi" });
+  // MU1 (2026-12-11): a made-up model, not a live one — the provider priced Seed Audio 1.0 on 12-10 and the daily sync went red
+  const unpriced: CatalogModel = { ...base, price: { category: "fixed_request", label: "Calculated from inputs", lowestText: "", discount: 1, rows: [{ label: "Calculated from inputs", unit: "", usd: 0, officialUsd: 0, discountText: "0%", estimated: false, quoteDefaults: null }] } };
+  const seedAudio = estimateUsd(unpriced, { model: OMNI });
   check("C fixed_request without a price (Calculated from inputs) → $0, estimated, priced when it runs", seedAudio.usd === 0 && seedAudio.estimated && /priced when it runs/.test(seedAudio.text), show(seedAudio));
   const odd: CatalogModel = { ...base, price: { category: "per_vibe", label: "?", lowestText: "", discount: 1, rows: [{ label: "Per thing", unit: "/thing", usd: 0.05, officialUsd: 0.05, discountText: "0%", estimated: false, quoteDefaults: null }] } };
   const o = estimateUsd(odd, { model: OMNI, duration: 9, num_images: 4 });
@@ -535,25 +546,29 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
   check("E every media entry carries provider \"atlas\" (set at load); the snapshot file has no provider",
     mediaAll.every((e) => e.provider === "atlas") && media.every((e) => e.provider === "atlas") && cat.getCatalogEntry(WAN)?.provider === "atlas" &&
       snapshot.models.every((m) => !("provider" in m)), `${mediaAll.filter((e) => e.provider !== "atlas").length}`);
+  // MU1 (2026-12-11): the counts are read from the files (llm-curated.json, runpod.json, llm.snapshot.json), not pinned —
+  // the daily sync adds chat models and a worker was added (krea2), and every pinned count turned the sync red
+  const nLlm = listLlmModels().length;
+  const nGpu = Object.keys(JSON.parse(readFileSync(fileURLToPath(new URL("../src/lib/workflows/runpod.json", import.meta.url)), "utf8"))).length;
   const def = uni.listUnified();
   const kinds = (list: { kind: string }[]) => list.map((e) => (e.kind === "llm" || e.kind === "gpu" ? e.kind : "media"));
-  check("E listUnified(): the curated set of each — 100 media + the 7 chat models + 1 worker = 108, media → llm → gpu",
-    def.length === media.length + 7 + 1 && media.length === 100 && eq(kinds(def), [...media.map(() => "media"), ...Array(7).fill("llm"), "gpu"]) &&
+  check(`E listUnified(): the curated set of each — ${media.length} media + the ${nLlm} chat models + ${nGpu} workers, media → llm → gpu`,
+    def.length === media.length + nLlm + nGpu && media.length === cat.listCatalog().length && eq(kinds(def), [...media.map(() => "media"), ...Array(nLlm).fill("llm"), ...Array(nGpu).fill("gpu")]) &&
       eq(def.filter((e) => e.kind === "llm").map((e) => (e as { modelId: string }).modelId), listLlmModels().map((m) => m.id)), `${def.length}`);
   const all = uni.listUnified({ all: true });
   const listable = llmSnap.models.filter((m) => !m.imageOutput && m.modalities.output.includes("text")).length;
-  // MS1 (2026-11-29): the media count is the live snapshot's (the daily models-sync Action adds models); was 507 + 375 + 1 = 883
-  check(`E listUnified({ all }): the snapshot's ${snapshot.models.length} + every listable chat model (377 — the 387 less the 10 that make pictures) + 1 = ${snapshot.models.length + 378}`,
-    all.length === snapshot.models.length + 377 + 1 && listable === 377 && llmSnap.models.length === 387 && all.filter((e) => e.kind === "llm").length === listLlmModels({ all: true }).length, `${all.length} (${listable})`);
+  // MS1 (2026-11-29): the media count is the live snapshot's (the daily models-sync Action adds models); MU1: the chat count too
+  check(`E listUnified({ all }): the snapshot's ${snapshot.models.length} + every listable chat model (${listable} of ${llmSnap.models.length}) + ${nGpu} = ${snapshot.models.length + listable + nGpu}`,
+    all.length === snapshot.models.length + listable + nGpu && all.filter((e) => e.kind === "llm").length === listable && listLlmModels({ all: true }).length === listable, `${all.length} (${listable})`);
   check("E the keys are unique across the providers (a media id · llm:<id> · worker:<id>)", new Set(all.map((e) => e.id)).size === all.length);
   check("E every row carries its provider = providerOfKey(its key)", all.every((e) => !!e.provider && e.provider === providerOfKey(e.id)), all.filter((e) => e.provider !== providerOfKey(e.id)).slice(0, 3).map((e) => e.id).join(", "));
-  check("E providers: openrouter → the 7 (all → 377) · runpod → 1 · atlas → listCatalog · \"all\" = absent",
-    uni.listUnified({ providers: ["openrouter"] }).length === 7 && uni.listUnified({ providers: ["openrouter"], all: true }).length === 377 &&
-      uni.listUnified({ providers: ["runpod"] }).length === 1 && eq(uni.listUnified({ providers: ["atlas"] }).map((e) => e.id), media.map((e) => e.id)) &&
+  check(`E providers: openrouter → the ${nLlm} (all → ${listable}) · runpod → ${nGpu} · atlas → listCatalog · "all" = absent`,
+    uni.listUnified({ providers: ["openrouter"] }).length === nLlm && uni.listUnified({ providers: ["openrouter"], all: true }).length === listable &&
+      uni.listUnified({ providers: ["runpod"] }).length === nGpu && eq(uni.listUnified({ providers: ["atlas"] }).map((e) => e.id), media.map((e) => e.id)) &&
       uni.listUnified({ providers: "all" }).length === def.length);
-  check("E kind: llm → the chat models only · gpu → the worker · video → media videos only · tools → the media task",
-    uni.listUnified({ kind: "llm" }).every((e) => e.kind === "llm") && uni.listUnified({ kind: "llm" }).length === 7 &&
-      eq(uni.listUnified({ kind: "gpu" }).map((e) => e.id), ["worker:qwen21-bfs"]) &&
+  check("E kind: llm → the chat models only · gpu → the workers · video → media videos only · tools → the media task",
+    uni.listUnified({ kind: "llm" }).every((e) => e.kind === "llm") && uni.listUnified({ kind: "llm" }).length === nLlm &&
+      uni.listUnified({ kind: "gpu" }).length === nGpu && uni.listUnified({ kind: "gpu" }).some((e) => e.id === "worker:qwen21-bfs") &&
       eq(uni.listUnified({ kind: "video" }).map((e) => e.id), cat.listCatalog({ kind: "video" }).map((e) => e.id)) &&
       eq(uni.listUnified({ all: true, kind: "tools" }).map((e) => e.id), cat.listCatalog({ all: true, kind: "tools" }).map((e) => e.id)));
   check("E vertical (the media curation's): influencer → the media rows only", eq(uni.listUnified({ vertical: "influencer" }).map((e) => e.id), cat.listCatalog({ vertical: "influencer" }).map((e) => e.id)));
@@ -568,7 +583,8 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
     eq(gem, {
       provider: "openrouter", kind: "llm", id: "llm:google/gemini-3.8-flash", modelId: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash", vendor: "Google",
       context: 1048576, vision: true, video: true, audio: true, structuredOutputs: true, free: false,
-      pricing: { prompt: 0.75, completion: 3.75, image: 0.75, audio: 0.75 }, curated: { note: getLlmModel("google/gemini-3.8-flash")!.curated!.note },
+      // MU1 (2026-12-11): the price is the snapshot's (the provider moves it — 0.75 → 0.825 on 12-11 turned the sync red)
+      pricing: getLlmModel("google/gemini-3.8-flash")!.pricing, curated: { note: getLlmModel("google/gemini-3.8-flash")!.curated!.note },
       released: getLlmModel("google/gemini-3.8-flash")!.createdAt.slice(0, 10),
       tags: ["text", "image", "video", "audio", "json"],
     }), show(gem));
@@ -586,6 +602,21 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
       eq(uni.readProvidersParam("openrouter, ATLAS"), ["atlas", "openrouter"]) && uni.readProvidersParam("atlas,nope") === null);
   check("E unifiedSyncedAt: each snapshot's time", eq(uni.unifiedSyncedAt(), { media: cat.snapshotSyncedAt(), llm: (await import("@/lib/workflows/llmCatalog")).llmSnapshotSyncedAt() }));
   check("E listUnified made no network call", fetchCalls.length === 0, show(fetchCalls));
+}
+
+// ── F. MU1 (2026-12-11): Settings › Models — the check's keep rules and its diff (src/lib/models/updates.ts; pure parts) ──
+{
+  const up = await import("@/lib/models/updates");
+  check("F isMediaRecord: a Video / Image / Audio record with an id; Text and an unknown type are not",
+    up.isMediaRecord({ model: "a/b", type: "Video" }) && up.isMediaRecord({ model: "a/c", type: "Audio" }) && !up.isMediaRecord({ model: "a/d", type: "Text" }) &&
+      !up.isMediaRecord({ model: "a/e", type: "3D" }) && !up.isMediaRecord({ type: "Image" }));
+  check("F isLlmRecord: the sync's drops — :batch, a negative price, the router's own ids; a plain model kept",
+    up.isLlmRecord({ id: "google/x", pricing: { prompt: "0.1", completion: "0.2" } }) && !up.isLlmRecord({ id: "google/x:batch" }) &&
+      !up.isLlmRecord({ id: "a/router", pricing: { prompt: "-1" } }) && !up.isLlmRecord({ id: "openrouter/auto" }) && !up.isLlmRecord({ id: "" }));
+  const d = up.diffIds([{ id: "b" }, { id: "c" }, { id: "a" }], new Set(["a", "z", "y"]));
+  check("F diffIds: new in the list's order, gone sorted", eq(d, { added: [{ id: "b" }, { id: "c" }], gone: ["y", "z"] }), show(d));
+  // every model this deploy holds passes the keep rule of its own record shape (the snapshot is what the rule kept)
+  check("F every held media model's kind is one the check keeps", snapshot.models.every((m) => ["video", "image", "audio"].includes(m.kind)));
 }
 
 console.log(`\n${fails.length ? `FAILED ${fails.length}` : "OK"} — ${pass}/${pass + fails.length} passed`);

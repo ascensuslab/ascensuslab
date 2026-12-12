@@ -54,11 +54,16 @@ export function promptOf(i: { match?: unknown; look?: unknown; paragraph?: unkno
   };
 }
 
-/** the takes that came back, in order (a refused one is null); none = the run fails with the words. Pure. */
-export function swapCheck(i: { urls?: unknown }): Obj {
+/** the takes that came back, in order (a refused one is null); none = the run fails with the words, and the model's
+ *  own reason when it gave one (`errors`: the map's skippedErrors — e.g. GPT Image's "blocked by the safety policy").
+ *  Pure. */
+export function swapCheck(i: { urls?: unknown; errors?: unknown }): Obj {
   const urls = Array.isArray(i.urls) ? i.urls.map((u) => (typeof u === "string" && u ? u : null)) : [];
   const count = urls.filter(Boolean).length;
-  if (!count) throw new Error(urls.length > 1 ? "Every try of the swap failed." : "The swap failed.");
+  if (!count) {
+    const why = [...new Set((Array.isArray(i.errors) ? i.errors : []).filter((e): e is string => typeof e === "string" && !!e.trim()))].join(" · ");
+    throw new Error(`${urls.length > 1 ? "Every try of the swap failed." : "The swap failed."}${why ? ` The model said: ${why}` : ""}`);
+  }
   return { urls, count };
 }
 
@@ -118,7 +123,7 @@ export const characterSwap: Recipe = {
       output_format: SETTINGS.swapFormat,
       characterId,
     }));
-    const got = await code("swapCheck", swapCheck, { urls: swaps.url });
+    const got = await code("swapCheck", swapCheck, { urls: swaps.url, errors: swaps.skippedErrors });
     return {
       swaps: got.urls ?? [], depth: depthUrl || null, mask: maskUrl || null, room: image1 !== depthUrl ? image1 : null,
       paragraph: para.paragraph ?? null, prompt: sp.prompt ?? null,

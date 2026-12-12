@@ -151,6 +151,13 @@
 .ch-look .ch-sech .sp{flex:1}
 .ch-look .ch-libadd.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
 .ch-look .ch-libadd.on:hover:not(:disabled){background:var(--m-btn);opacity:.9}
+/* HD1: her one description, the engines that use it */
+.ch-look .ch-field.ta.ch-desc{max-width:1080px;min-height:84px;font-size:13px;line-height:1.45}
+.ch-look .ch-field.ta.ch-desc::placeholder{color:var(--m-faint)}
+.ch-uses{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:12.5px}
+.ch-uses .l{font-size:11px;font-weight:600;color:var(--m-mute)}
+.ch-use{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.ch-use input{margin:0;accent-color:var(--m-ink)}
 .ch-lookgrid{max-width:1080px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
 .ch-lookgrid.one{grid-template-columns:minmax(0,1fr)}
 .ch-lookf{display:flex;flex-direction:column;gap:5px;min-width:0}
@@ -259,6 +266,11 @@ button.pic{cursor:pointer}
   color:var(--m-ink);white-space:nowrap}
 
 /* Made with (the Feed's tiles: feed.css) */
+/* CP2: the page's tab row under the head (References · Clothing · Looks & LoRAs · Voice) — the switch's look, at the left */
+.ch-tabs{display:flex;padding:12px 16px 0}
+.ch-tabs .ch-viewseg{align-self:flex-start}
+.ch-tabs.phone{padding:12px 0 0}
+.ch-tabs.phone .ch-viewseg{flex:1 1 auto}
 .ch-made{padding:18px 0 0;display:flex;flex-direction:column;gap:10px}
 .ch-madeh{display:flex;align-items:baseline;gap:10px;padding:0 16px}
 .ch-madeh .t{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -401,7 +413,7 @@ button.pic{cursor:pointer}
 .ch-viewseg button{height:24px;min-width:44px;padding:0 10px;border:0;border-radius:4px;background:none;color:var(--m-mute);font-size:12.5px;font-weight:500;
   white-space:nowrap;cursor:pointer}
 .ch-viewseg button:hover{color:var(--m-ink)}
-.ch-viewseg button[aria-checked="true"]{background:var(--m-glass-3);color:var(--m-ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.ch-viewseg button[aria-checked="true"],.ch-viewseg button[aria-selected="true"]{background:var(--m-glass-3);color:var(--m-ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.15)}
 .ch-viewseg button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2),inset 0 0 0 1.5px var(--m-ink)}
 /* the quiet Upload (the upload mark 14 + Upload; .ch-libadd's look) */
 .ch-upload{display:inline-flex;align-items:center;align-self:center;gap:6px;flex:0 0 auto;box-sizing:border-box;height:28px;padding:0 10px;border:0;border-radius:6px;

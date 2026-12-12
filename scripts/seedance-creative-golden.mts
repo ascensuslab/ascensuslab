@@ -1,0 +1,324 @@
+// SC1 (2026-12-12, docs/changes/2026-12-12-seedance-creative-sc1.md): the Seedance creative engine's rules.
+//   P  the owner's own package tests (his tests/engine.test.ts, 7 of them), run against his four files as copied into
+//      src/lib/seedance/creativeEngine (his dry-run helper = his manifest + Neon request + payload builders, called here)
+//   W  the write run: the system workflow valid against the real node registry, its recipe found for a new run, the
+//      request read (and refused before anything is paid), the llm node's fields from his Neon request, the recipe on a
+//      fake runtime (repair only when the check fails), Neon's clip exemption for this workflow only
+//   S  the Studio side: the engine id, the bar's settings round-trip, her references follow her, the Generate try's
+//      pictures in his manifest's order, and the clip NEVER among them
+// `npm run seedance-creative:golden`.
+import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import { buildAssetManifest, inferSeedanceRatio, resolveDurationSeconds } from "@/lib/seedance/creativeEngine/manifest";
+import { buildOutfitEditPayload, buildPreparedLlmRequest, buildSeedancePayload } from "@/lib/seedance/creativeEngine/prompt-builder";
+import { buildRepairUserMessage, normalizeSeedancePrompt, validateSeedancePrompt } from "@/lib/seedance/creativeEngine/validator";
+import type { EngineRequest } from "@/lib/seedance/creativeEngine/types";
+import { SC_MAX_IMAGES, SC_NEON, SC_SLUG, SC_STEP, SC_VIDEO_MODEL, neonFields, readScRequest, scCheckOf, scDefinition, scPlanOf, scRepairOf, scWriteUsd } from "@/lib/seedanceCreative/model";
+import { seedanceCreative } from "@/lib/recipes/seedanceCreative";
+import { RECIPES, recipeForNewRun } from "@/lib/recipes";
+import { NEON_VIDEO_ALLOWED, NEON_VIDEO_OFF } from "@/lib/reels/definition";
+import { systemWorkflow } from "@/lib/workflows/system";
+import { providersOfRun } from "@/lib/providers";
+import { studioKindOf } from "@/lib/studio/play";
+import {
+  SC_DEFAULTS, SC_ENGINE, checkPrompt, generateBlocked, herOf, isScEngine, itemsFor, missingLine, readScSettings, scBindingOf, scManifestOf, scRequestOf, scSettingsValue, sentImages, setHerPick, tagOfUrl, writeBlocked,
+  type ScHer, type ScItem,
+} from "@/lib/studio/seedanceCreative";
+
+// the worker's own-storage check reads this (lib/brand.ts storageBase) at call time
+process.env.CLOUDFLARE_R2_PUBLIC_URL ??= "https://storage.ascensuslab.com";
+
+let n = 0;
+const ok = (name: string, f: () => void | Promise<void>) =>
+  Promise.resolve(f()).then(() => {
+    n++;
+    console.log(`  ✓ ${name}`);
+  });
+const fixture = (f: string) => JSON.parse(readFileSync(`scripts/fixtures/seedance-creative/${f}`, "utf8")) as EngineRequest;
+
+// ── P · his package's tests ──
+await ok("P1 cooking reel with 3 products: exact manifest, Neon request and Seedance payload", () => {
+  const req = fixture("cooking-pasta-request.json");
+  const manifest = buildAssetManifest(req);
+  const built = buildPreparedLlmRequest(req, manifest, req.sourceMeta!);
+  const payload = buildSeedancePayload({ prompt: "<GENERATED_BY_GEMINI_4_NEON>", manifest, durationSeconds: built.durationSeconds, ratio: built.ratio, options: req.options });
+  assert.deepEqual(manifest.images.map((i) => `${i.tag}:${i.role}:${i.label}`), [
+    "@Image1:face:Model Face & Hair",
+    "@Image2:expressions:Model Expressions Sheet",
+    "@Image3:body:Model Body Turnaround",
+    "@Image4:outfit:Model Outfit",
+    "@Image5:product:De Cecco Rigatoni Pasta Box",
+    "@Image6:product:Grated Parmesan Cheese Bag",
+    "@Image7:product:Marinara Pasta Sauce Jar",
+  ]);
+  assert.equal(manifest.audios.length, 1);
+  assert.equal(manifest.audios[0].tag, "@Audio1");
+  assert.equal(manifest.videos.length, 0, "Source video must NOT be sent to Seedance by default");
+  assert.match(built.llmRequest.system, /FLIRTY \/ ATTRACTIVE/i);
+  assert.match(built.llmRequest.system, /PRONOUNCED/i);
+  assert.match(built.llmRequest.system, /PRODUCT & PROP BINDINGS/i);
+  assert.match(built.llmRequest.system, /Shot 1 \[0\.0s/);
+  assert.match(built.llmRequest.system, /NOT receive the source video/i);
+  for (let i = 1; i <= 7; i++) assert.ok(built.llmRequest.userTextPreamble.includes(`@Image${i}`), `@Image${i} in the preamble`);
+  assert.ok(built.llmRequest.userTextPreamble.includes("@Audio1"));
+  assert.equal(built.llmRequest.attachments.length, 9);
+  assert.equal(built.llmRequest.attachments[0].tag, "SOURCE_VIDEO");
+  assert.equal(payload.model, SC_VIDEO_MODEL);
+  assert.equal(payload.reference_images.length, 7);
+  assert.deepEqual(payload.reference_audios, [req.model.voice]);
+  assert.equal(payload.reference_videos, undefined);
+  assert.equal(payload.duration, 12);
+  assert.equal(payload.ratio, "9:16");
+  assert.equal(payload.watermark, false);
+});
+await ok("P2 the 3-image setup shifts slot numbers cleanly (@Image1 face, @Image2 body, @Image3 outfit)", () => {
+  const req = fixture("backyard-aerial-request.json");
+  const manifest = buildAssetManifest(req);
+  assert.deepEqual(manifest.images.map((i) => `${i.tag}:${i.role}`), ["@Image1:face", "@Image2:body", "@Image3:outfit"]);
+  assert.equal(manifest.audios.length, 0);
+  assert.equal(manifest.videos.length, 0);
+  const built = buildPreparedLlmRequest(req, manifest, req.sourceMeta!);
+  assert.equal(built.durationSeconds, 11);
+  assert.equal(built.ratio, "9:16");
+  assert.match(built.llmRequest.system, /CANDID \/ ACTION-FIRST/i);
+  assert.match(built.llmRequest.system, /PRONOUNCED/i);
+});
+await ok("P3 the normalizer fixes spaced tags, imgN shorthand and markdown fences", () => {
+  const clean = normalizeSeedancePrompt("```text\nREFERENCE LOCK, SUBJECT & ASSET BINDINGS:\nUse `@Image 1`, img2, `@image 3`, and @Audio 1.\n```");
+  assert.ok(!clean.includes("```"));
+  for (const t of ["@Image1", "@Image2", "@Image3", "@Audio1"]) assert.ok(clean.includes(t), t);
+});
+const BROKEN = `REFERENCE LOCK, SUBJECT & ASSET BINDINGS:
+Ignore white studio backgrounds. Woman from @Image1, @Image2, @Image3 wearing @Image4 with @Image5 pasta and @Image6 parmesan. Copy @Video1.
+
+SETTING, PROPS & LIGHTING:
+Bright kitchen.
+
+TIMELINE, PERFORMANCE & SOFT-TISSUE PHYSICS:
+• Shot 1 [0.0s – 12.0s]: She smiles and pours @Image5 and @Image6 with natural bust bounce.
+
+CAMERA, LENS, REALISM & AUDIO:
+Raw smartphone video with @Audio1 voice and sizzling foley, no background music.`;
+await ok("P4 the validator catches a missing product slot and a made-up @Video1, and builds the repair prompt", () => {
+  const manifest = buildAssetManifest(fixture("cooking-pasta-request.json"));
+  const report = validateSeedancePrompt(BROKEN, manifest);
+  assert.equal(report.ok, false);
+  assert.ok(report.missingSlots.includes("@Image7"));
+  assert.ok(report.unknownSlots.includes("@Video1"));
+  const repair = buildRepairUserMessage(BROKEN, report, manifest);
+  assert.ok(repair.includes("@Image7") && repair.includes("@Video1"));
+  const fixed = BROKEN.replace("Copy @Video1.", "Also bind @Image7 marinara sauce jar.").replace("and @Image6 with", ", @Image6, and @Image7 with");
+  const good = validateSeedancePrompt(fixed, manifest);
+  assert.equal(good.ok, true, JSON.stringify(good.errors));
+});
+await ok("P5 ratio inference and duration clamping obey Seedance 2.5's 4–30 s", () => {
+  assert.equal(inferSeedanceRatio({ durationSeconds: 8, width: 1080, height: 1920 }), "9:16");
+  assert.equal(inferSeedanceRatio({ durationSeconds: 8, width: 1920, height: 1080 }), "16:9");
+  assert.equal(inferSeedanceRatio({ durationSeconds: 8, width: 1080, height: 1080 }), "1:1");
+  assert.equal(resolveDurationSeconds("auto", { durationSeconds: 2.1 }), 4);
+  assert.equal(resolveDurationSeconds("auto", { durationSeconds: 45 }), 30);
+  assert.equal(resolveDurationSeconds(15, { durationSeconds: 9 }), 15);
+});
+await ok("P6 the outfit edit payload keeps Atlas's edit rules (duration −1, ratio adaptive) — kept for the follow-up", () => {
+  const edit = buildOutfitEditPayload({
+    video: "https://storage.example.com/gen/aerial-out.mp4",
+    outfitImage: "https://storage.example.com/outfits/lavender-shorts-set.jpg",
+    outfitDescription: "the muted dusty-lavender zip-up jacket and tight mini-shorts",
+    scope: "full_outfit",
+    lightingNote: "bright afternoon outdoor sunlight",
+  });
+  assert.equal(edit.seedancePayload.duration, -1);
+  assert.equal(edit.seedancePayload.ratio, "adaptive");
+  assert.deepEqual(edit.seedancePayload.reference_videos, ["https://storage.example.com/gen/aerial-out.mp4"]);
+  assert.deepEqual(edit.seedancePayload.reference_images, ["https://storage.example.com/outfits/lavender-shorts-set.jpg"]);
+  assert.match(edit.prompt, /Edit @Video1/);
+  assert.match(edit.prompt, /@Image1/);
+  assert.match(edit.prompt, /elastic jiggle/i);
+});
+await ok("P7 the manifest warns above 8 pictures and throws above 30; the payload keeps draft and resolution", () => {
+  const products = (k: number) => Array.from({ length: k }, (_, i) => ({ uri: `https://storage.example.com/p${i + 1}.jpg`, label: `Product ${i + 1}`, role: "product" as const }));
+  const warn = buildAssetManifest({ sourceVideo: "https://storage.example.com/clip.mp4", model: { face: "https://storage.example.com/face.jpg", body: "https://storage.example.com/body.jpg" }, assets: products(8) });
+  assert.equal(warn.images.length, 10);
+  assert.ok(warn.preflightWarnings.some((w) => w.includes("10 reference images")));
+  assert.throws(() => buildAssetManifest({ sourceVideo: "https://storage.example.com/clip.mp4", model: { face: "https://storage.example.com/face.jpg" }, assets: products(30) }));
+  const payload = buildSeedancePayload({ prompt: "test", manifest: warn, durationSeconds: 10, ratio: "9:16", options: { draft: true, resolution: "480p" } });
+  assert.equal(payload.draft, true);
+  assert.equal(payload.resolution, "480p");
+});
+
+// ── W · the write run ──
+const S = (p: string) => `https://storage.ascensuslab.com/${p}`;
+const own = (u: unknown) => typeof u === "string" && u.startsWith("https://storage.ascensuslab.com/");
+/** his cooking example on our storage, without the voice (the bar sends none yet) */
+const ours = (): EngineRequest => {
+  const r = fixture("cooking-pasta-request.json");
+  const swap = (u: string) => u.replace("https://storage.example.com/", "https://storage.ascensuslab.com/");
+  const { voice: _v, ...model } = r.model;
+  void _v;
+  return {
+    ...r,
+    sourceVideo: swap(r.sourceVideo),
+    model: { ...model, face: swap(model.face), expressions: swap(model.expressions!), body: swap(model.body!), outfit: swap(model.outfit!) },
+    assets: (r.assets ?? []).map((a) => ({ ...a, uri: swap(a.uri) })),
+  };
+};
+await ok("W1 the system workflow is valid, its slug maps to the recipe, and only OpenRouter is billed", () => {
+  const wf = systemWorkflow(scDefinition);
+  assert.equal(wf.slug, SC_SLUG);
+  assert.equal(recipeForNewRun({ id: null, slug: wf.slug, version: wf.version, definition: wf.definition })?.slug, SC_SLUG);
+  assert.equal(RECIPES[SC_SLUG], seedanceCreative);
+  assert.deepEqual(wf.definition.steps.map((s) => s.key), [SC_STEP.plan, SC_STEP.write, SC_STEP.check, SC_STEP.repair, SC_STEP.final]);
+  assert.ok(wf.definition.steps.filter((s) => s.kind === "llm").every((s) => (s.with as Record<string, unknown>).model === SC_NEON && SC_NEON === "google/gemini-4-neon"));
+  assert.ok(!wf.definition.steps.some((s) => s.kind === "model"), "the write run makes no video");
+  assert.deepEqual(providersOfRun(wf.definition.steps, { request: ours() }), ["openrouter"]);
+});
+await ok("W2 the request read: his options defaulted, the clip never to Seedance, foreign files and long clips refused", () => {
+  const r = readScRequest(ours(), own);
+  assert.ok(!("error" in r));
+  const req = r as EngineRequest;
+  assert.equal(req.options?.includeSourceVideoRef, false);
+  assert.equal(req.options?.llmModel, SC_NEON);
+  assert.equal(req.options?.reasoningEffort, "medium");
+  assert.equal(req.options?.physics, "pronounced");
+  assert.equal(req.options?.appeal, "flirty");
+  assert.equal(req.options?.duration, "auto");
+  assert.equal(req.assets?.[0].usage, "Hold up briefly to camera then pour dry pasta into the boiling pot.");
+  assert.ok("error" in readScRequest({ ...ours(), sourceVideo: "https://evil.example/x.mp4" }, own));
+  assert.ok("error" in readScRequest({ ...ours(), sourceMeta: { durationSeconds: 45 } }, own));
+  assert.ok("error" in readScRequest({ ...ours(), model: { ...ours().model, face: "" } }, own));
+  assert.ok("error" in readScRequest({ ...ours(), assets: [{ uri: "https://evil.example/p.jpg", label: "x", role: "product" }] }, own));
+  const many = { ...ours(), assets: Array.from({ length: 7 }, (_, i) => ({ uri: S(`p${i}.jpg`), label: `P${i}`, role: "product" as const })) };
+  assert.match((readScRequest(many, own) as { error: string }).error, new RegExp(`at most ${SC_MAX_IMAGES}`));
+  assert.equal((readScRequest({ ...ours(), options: { ...ours().options, includeSourceVideoRef: true } }, own) as EngineRequest).options?.includeSourceVideoRef, false, "a request cannot turn the clip on");
+});
+await ok("W3 Neon's fields: his system prompt, the manifest, then each attachment's line + file (the clip first, pictures at 1536)", () => {
+  const plan = scPlanOf({ request: ours() }, own);
+  const w = plan.write as { model: string; system: string; parts: Record<string, unknown>[]; reasoning: string; temperature: number; max_tokens: number; maxSeconds: number };
+  assert.equal(w.model, SC_NEON);
+  assert.equal(w.reasoning, "medium");
+  assert.equal(w.temperature, 0.45);
+  assert.equal(w.max_tokens, 8192);
+  assert.equal(w.maxSeconds, 30);
+  assert.match(w.system, /NOT receive the source video/i);
+  assert.ok(typeof w.parts[0].text === "string" && (w.parts[0].text as string).includes("@Image7"));
+  // his providers.ts buildOpenRouterUserParts line, word for word
+  const att = buildPreparedLlmRequest(readScRequest(ours(), own) as EngineRequest, plan.manifest, { durationSeconds: 12, width: 1080, height: 1920 }).llmRequest.attachments;
+  assert.deepEqual(w.parts.filter((p) => typeof p.text === "string" && (p.text as string).startsWith("[ATTACHMENT")).map((p) => p.text), att.map((a) => `[ATTACHMENT ${a.tag} — ${a.label}]`));
+  assert.match(String(w.parts[1].text), /^\[ATTACHMENT SOURCE_VIDEO — .*NEVER sent to Seedance\)\]$/);
+  assert.deepEqual({ file: w.parts[2].file, kind: w.parts[2].kind }, { file: S("clips/cooking-pasta-reel.mp4"), kind: "video" });
+  const files = w.parts.filter((p) => "file" in p);
+  assert.equal(files.length, 8, "the clip + @Image1..7");
+  assert.ok(files.slice(1).every((p) => p.kind === "image" && (p.image as { edge: number }).edge === 1536));
+  assert.deepEqual(plan.manifest.videos, [], "Seedance's manifest has no video");
+});
+await ok("W4 the recipe: one Neon call when the check passes; one repair (his message last) when it fails", async () => {
+  const wf = systemWorkflow(scDefinition);
+  const run = async (answers: string[]) => {
+    const calls: { kind: string; key: string; fields?: Record<string, unknown> }[] = [];
+    let i = 0;
+    const out = await seedanceCreative.run({
+      runId: "r",
+      outline: wf.definition,
+      input: (k) => (k === "request" ? ours() : undefined),
+      node: async (key, fields) => (calls.push({ kind: "node", key, fields }), { text: answers[i++] ?? "" }),
+      code: async (key, fn, fields) => (calls.push({ kind: "code", key }), fn(fields)),
+      map: async () => ({}),
+      skip: async (key) => void calls.push({ kind: "skip", key }),
+    });
+    return { calls, out, seq: calls.map((c) => `${c.kind}:${c.key}`).join(" ") };
+  };
+  const manifest = buildAssetManifest(readScRequest(ours(), own) as EngineRequest);
+  // his fixed prompt, less @Audio1 (the bar sends no voice yet, so the manifest has none)
+  const good = BROKEN.replace("Copy @Video1.", "Also bind @Image7 marinara sauce jar.").replace("and @Image6 with", ", @Image6, and @Image7 with").replace("with @Audio1 voice and sizzling foley", "with sizzling foley");
+  const plan = scPlanOf({ request: ours() }, own);
+  assert.ok(scCheckOf({ text: good, manifest, wordRange: plan.wordRange }).ok, "the fixed prompt passes (short = a warning only)");
+  assert.ok(!scCheckOf({ text: BROKEN, manifest, wordRange: plan.wordRange }).ok, "his broken prompt (and @Audio1 with no voice) fails");
+  const a = await run([good]);
+  assert.equal(a.seq, "code:plan node:write code:check skip:repair code:final");
+  assert.equal(a.out.ok, true);
+  const b = await run([BROKEN, good]);
+  assert.equal(b.seq, "code:plan node:write code:check node:repair code:final");
+  const rep = b.calls.find((c) => c.key === "repair")!.fields!.parts as Record<string, unknown>[];
+  assert.ok(String(rep[rep.length - 1].text).includes("@Image7"), "the repair message names the missing slot");
+  assert.equal(String(b.out.prompt).includes("@Image7"), true);
+  assert.ok(!JSON.stringify(scRepairOf(plan.write, scCheckOf({ text: BROKEN, manifest }), manifest)).includes('"kind":"model"'));
+});
+await ok("W5 Neon may watch a clip in THIS workflow only (the reels and Character swap stay off)", () => {
+  assert.ok(NEON_VIDEO_ALLOWED.has(SC_SLUG));
+  assert.equal(NEON_VIDEO_ALLOWED.size, 1);
+  assert.ok(NEON_VIDEO_OFF === null || typeof NEON_VIDEO_OFF === "string");
+  const src = readFileSync("src/lib/workflows/nodes/llm.ts", "utf8");
+  assert.ok(src.includes("!NEON_VIDEO_ALLOWED.has(ctx.workflowSlug ?? \"\")"), "the exemption reads the run's own workflow slug");
+});
+await ok("W6 the Write price: one Neon call on his list price (≈ 10 cents for a 12 s clip and 7 pictures)", () => {
+  const usd = scWriteUsd({ seconds: 12, images: 7, pricing: null });
+  assert.ok(usd > 0.05 && usd < 0.15, String(usd));
+  assert.ok(scWriteUsd({ seconds: 30, images: 10 }) > usd);
+});
+
+// ── S · the Studio side ──
+const HER = "11111111-2222-3333-4444-555555555555";
+const OTHER = "99999999-2222-3333-4444-555555555555";
+const own4: ScHer = { face: S("c/face.png"), expressions: S("c/exp.png"), body: S("c/bodies.png"), outfit: null };
+const items: ScItem[] = [
+  { role: "product", url: S("p/box.jpg"), label: "De Cecco box" },
+  { role: "scene", url: S("p/kitchen.jpg"), label: "Kitchen" },
+  { role: "prop", url: S("p/pan.jpg"), label: "" },
+];
+await ok("S1 the engine is a Video Studio engine", () => {
+  assert.equal(studioKindOf(SC_ENGINE), "video");
+  assert.ok(isScEngine(SC_ENGINE) && !isScEngine("custom:voice-video"));
+});
+await ok("S2 the bar's settings round-trip (presets, note, prompt, her picks, labelled pictures, Seedance's own)", () => {
+  const s = { ...SC_DEFAULTS, physics: "subtle" as const, appeal: "candid" as const, note: "Fun pasta reel", prompt: "@Image1 cooks", her: { outfit: S("o.png"), body: "" }, herFor: HER, items, params: { duration: 12, resolution: "720p", generate_audio: true } };
+  const back = readScSettings(scSettingsValue(s));
+  assert.deepEqual(back, { ...s, items: items.map((i) => ({ ...i })) });
+  assert.deepEqual(readScSettings(undefined), SC_DEFAULTS);
+  assert.equal(readScSettings({ physics: "wild", appeal: "x" }).physics, "pronounced");
+  assert.equal(readScSettings({ physics: "wild", appeal: "x" }).appeal, "flirty");
+});
+await ok("S3 her references: hers by default, the bar's picks for HER only, ↶ puts hers back, a switch brings the new one's", () => {
+  let s = setHerPick(SC_DEFAULTS, HER, "outfit", S("o.png"));
+  s = setHerPick(s, HER, "body", null);
+  assert.deepEqual(herOf(s, HER, own4), { ...own4, outfit: S("o.png"), body: null });
+  assert.deepEqual(herOf(s, OTHER, own4), own4, "another character: hers again");
+  assert.deepEqual(herOf(setHerPick(s, HER, "body", undefined), HER, own4).body, own4.body);
+  const withExtra = { ...s, items: [...items, { role: "extra" as const, url: S("c/tattoo.png"), label: "Tattoo" }] };
+  assert.equal(itemsFor(withExtra, HER).length, 4);
+  assert.equal(itemsFor(withExtra, OTHER).length, 3, "her extras leave with her");
+});
+await ok("S4 Generate's pictures: his manifest's order, tags on the tiles, and the clip never among them", () => {
+  const her = { ...own4, outfit: S("o.png") };
+  const m = scManifestOf(scBindingOf({ her, items }))!;
+  const sent = sentImages(m);
+  assert.deepEqual(sent.map((x) => x.url), [her.face, her.expressions, her.body, her.outfit, S("p/box.jpg"), S("p/pan.jpg"), S("p/kitchen.jpg")]);
+  assert.equal(tagOfUrl(m, S("p/kitchen.jpg")), "@Image7");
+  assert.equal(tagOfUrl(m, S("nope.png")), "");
+  const clip = { url: S("clips/reel.mp4"), seconds: 12, width: 1080, height: 1920 };
+  const req = scRequestOf({ clip, her, items, s: { ...SC_DEFAULTS, note: "N" }, look: "Her look", duration: 12, ratio: "9:16" })!;
+  assert.equal(req.sourceVideo, clip.url);
+  assert.ok(!JSON.stringify(sent).includes("reel.mp4"), "the clip is Neon's alone");
+  assert.equal(req.options?.duration, 12);
+  assert.equal(req.options?.ratio, "9:16");
+  assert.equal(scRequestOf({ clip, her, items, s: SC_DEFAULTS, duration: -1, ratio: "adaptive" })!.options?.duration, "auto");
+  assert.ok(!("error" in readScRequest(req, own)), "what the bar sends, the worker reads");
+  assert.equal(scManifestOf(scBindingOf({ her: { ...her, face: null }, items })), null, "no face, no manifest");
+});
+await ok("S5 Write and Generate say why they can't go", () => {
+  const her = own4;
+  const m = scManifestOf(scBindingOf({ her, items }))!;
+  const clip = { url: S("c.mp4"), seconds: 12 };
+  assert.equal(writeBlocked({ clip, her, images: 6, writing: false }), null);
+  assert.match(writeBlocked({ clip: null, her, images: 6, writing: false })!, /clip/);
+  assert.match(writeBlocked({ clip: { url: S("c.mp4"), seconds: null }, reading: true, her, images: 6, writing: false })!, /Reading/);
+  assert.match(writeBlocked({ clip: { url: S("c.mp4"), seconds: 40 }, her, images: 6, writing: false })!, /30 s/);
+  assert.match(writeBlocked({ clip, her: { ...her, face: null }, images: 6, writing: false })!, /face/);
+  assert.match(writeBlocked({ clip, her, images: 11, writing: false })!, /at most 10/);
+  const good = "@Image1 @Image2 @Image3 @Image4 @Image5 @Image6 cooking";
+  assert.equal(generateBlocked({ prompt: good, manifest: m, writing: false, report: checkPrompt(good, m) }), null);
+  assert.match(generateBlocked({ prompt: "", manifest: m, writing: false, report: null })!, /Write the prompt/);
+  assert.match(generateBlocked({ prompt: `${good} @Image9`, manifest: m, writing: false, report: checkPrompt(`${good} @Image9`, m) })!, /@Image9/);
+  assert.equal(missingLine(checkPrompt("@Image1 only", m), m)?.startsWith("Not in the prompt: @Image2"), true);
+});
+
+console.log(`seedance-creative golden: ${n} passed`);

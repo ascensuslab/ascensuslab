@@ -265,15 +265,15 @@ const seedEntry = media.find((e) => e.id === "bytedance/seedream-v5.5/edit")!;
 const seedSize = normalizeSchema(seedEntry, JSON.parse(readFileSync(seedFile, "utf8"))).fields.find((f) => f.name === "size")!;
 const shapeOpts = (f: FieldSpec, ratio: string) => (offeredSizeField(f, "image").options ?? []).filter((o) => { const z = shapeOf(o.value); return !!z && ratioOf(z.w, z.h) === ratio; });
 const seed11 = shapeOpts(seedSize, "1:1");
-check("D Seedream 5.5 Edit 1:1 offers 2K · 1K, 2K = 2048² (1536² hidden), the tips the pixels", [seed11.map((o) => o.value), classicLabels(seed11, "image", "size").map((x) => `${x.label} (${x.title})`)], [["2048*2048", "1024*1024"], ["2K (2048×2048 px)", "1K (1024×1024 px)"]]);
-check("D Seedream 5.5 Edit: every shape 2K · 1K; the default (2048²) kept; 24 options (8 shapes × 3) → 16", [
+check("D Seedream 5.5 Edit 1:1 offers 4K · 2K · 1K, 2K = 2048² (1536² hidden), the tips the pixels", [seed11.map((o) => o.value), classicLabels(seed11, "image", "size").map((x) => `${x.label} (${x.title})`)], [["2880*2880", "2048*2048", "1024*1024"], ["4K (2880×2880 px)", "2K (2048×2048 px)", "1K (1024×1024 px)"]]); // MS1 sync REPIN (2026-12-11 catalog, 12-12): Atlas added a 4K size per shape (2880², 2448×3264 …; 24 → 32 options; still billed per image)
+check("D Seedream 5.5 Edit: every shape 4K · 2K · 1K; the default (2048²) kept; 32 options (8 shapes × 4) → 24", [
   ["3:4", "9:16", "4:3", "16:9", "2:3", "3:2", "21:9"].map((r) => classicLabels(shapeOpts(seedSize, r), "image", "size").map((x) => x.label).join(" · ")),
   offeredSizeField(seedSize, "image").default, seedSize.options!.length, offeredSizeField(seedSize, "image").options!.length,
-], [["2K · 1K", "2K · 1K", "2K · 1K", "2K · 1K", "2K · 1K", "2K · 1K", "2K · 1K"], "2048*2048", 24, 16]);
+], [["4K · 2K · 1K", "4K · 2K · 1K", "4K · 2K · 1K", "4K · 2K · 1K", "4K · 2K · 1K", "4K · 2K · 1K", "4K · 2K · 1K"], "2048*2048", 32, 24]);
 check("D Seedream: a saved 1536² (or 1792×1344) shows / is sent as 2048² (2368×1776); the start shape and Like picture 1 pick offered sizes", [
   offeredSizeValue(seedSize, "1536*1536", "image"), offeredSizeValue(seedSize, "1792*1344", "image"), offeredSizeValue(seedSize, "1024*1024", "image"), offeredSizeValue(seedSize, "match", "image"),
   sentSettings([seedSize], { size: "1536*1536" }, null, "image").settings.size, startShapeOf(offeredSizeField(seedSize, "image"), "image"),
-], ["2048*2048", "2368*1776", "1024*1024", "match", "2048*2048", "1776*2368"]);
+], ["2048*2048", "2368*1776", "1024*1024", "match", "2048*2048", "2448*3264"]); // the start shape = 3:4's largest (AR1) — now its 4K
 // MiniMax H3 as its live schema has it (the saved one has no 720P): 480P · 720P · 768P · 1440p-sr · 4k-sr, default 768P
 const mm = { name: "resolution", label: "Resolution", description: "", kind: "select", required: false, default: "768P", options: ["480P", "720P", "768P", "1440p-sr", "4k-sr"].map((v) => ({ value: v, label: v })) } as FieldSpec;
 check("D MiniMax 720P · 768P → 768P kept, the larger (720P hidden); the upscales 1440p-sr / 4k-sr hidden: 480p · 720p, tip 768P · 1366×768; the default 768P stays", [
@@ -308,10 +308,10 @@ check("D a flat list of several shapes loses nothing (1K · 1:1, 1K · 4:3 are n
 // ── E · SZ1c, the Playground: every option ──
 const pgShown = (opts: readonly { value: unknown; label: string }[], kind: SizeKind, field: string) => classicLabels(opts, kind, field, "playground").map((x) => (x.detail ? `${x.label} [${x.detail}]` : x.label));
 const pgShape = (f: FieldSpec, ratio: string) => (offeredSizeField(f, "image", "playground").options ?? []).filter((o) => { const z = shapeOf(o.value); return !!z && ratioOf(z.w, z.h) === ratio; });
-check("E Seedream 5.5 Edit in the Playground: all 24 options; 1:1 reads 2K [2048²] · 2K [1536²] · 1K; 3:4 2K [1776×2368] · 2K [1344×1792] · 1K; the default and a saved 1536² stay themselves", [
+check("E Seedream 5.5 Edit in the Playground: all 32 options; 1:1 reads 4K · 2K [2048²] · 2K [1536²] · 1K; 3:4 4K · 2K [1776×2368] · 2K [1344×1792] · 1K; the default and a saved 1536² stay themselves", [
   offeredSizeField(seedSize, "image", "playground").options!.length, pgShown(pgShape(seedSize, "1:1"), "image", "size"), pgShown(pgShape(seedSize, "3:4"), "image", "size"),
   offeredSizeField(seedSize, "image", "playground").default, offeredSizeValue(seedSize, "1536*1536", "image", "playground"), inputsOf([seedSize], { size: "1536*1536" }, "image", "playground").inputs,
-], [24, ["2K [2048²]", "2K [1536²]", "1K"], ["2K [1776×2368]", "2K [1344×1792]", "1K"], "2048*2048", "1536*1536", { size: "1536*1536" }]);
+], [32, ["4K", "2K [2048²]", "2K [1536²]", "1K"], ["4K", "2K [1776×2368]", "2K [1344×1792]", "1K"], "2048*2048", "1536*1536", { size: "1536*1536" }]);
 const sdL = sd.map((o) => ({ ...o, label: String(o.value) }));
 check("E Seedance 2.5 in the Playground: all 12 options, the upscales read as such with the model's method", pgShown(sdL, "video", "resolution"), [
   "480p", "720p", "720p upscale [SR]", "720p upscale [ESR]", "1080p", "1080p upscale [SR]", "1080p upscale [ESR]", "1080p upscale [ESR 60fps]", "1440p upscale [SR]", "1440p upscale [ESR]", "4K upscale [ESR]", "4K",
@@ -324,9 +324,9 @@ check("E MiniMax in the Playground: 480p · 720p [720P] · 720p [768P] · 1440p 
 check("E the upscaler's plain targets in the Playground: 240p–540p all offered, told apart by their own name", pgShown(["240p", "360p", "480p", "540p", "720p", "1080p"].map((v) => ({ value: v, label: v })), "video", "target_resolution"), [
   "480p [240p]", "480p [360p]", "480p [480p]", "480p [540p]", "720p", "1080p",
 ]);
-check("E the Studios keep SZ1b (the default mode): Seedream 16 options, MiniMax 480p · 720p, no detail", [
+check("E the Studios keep SZ1b (the default mode): Seedream 24 options, MiniMax 480p · 720p, no detail", [
   offeredSizeField(seedSize, "image").options!.length, mmPanel("768P").map((o) => o.label), mmPanel("768P").some((o) => o.detail), optionDetail(mm, mm.options![1], "video"),
-], [16, ["480p", "720p"], false, null]);
+], [24, ["480p", "720p"], false, null]);
 check("E still alike after the detail: the value as written; a K name's detail its square", [
   pgShown(["1080p-sr", "1080P-SR", "1080p"].map((v) => ({ value: v, label: v })), "video", "resolution"), pgShown(["1.5K", "2K", "1K"].map((v) => ({ value: v, label: v })), "image", "resolution"),
 ], [["1080p upscale [1080p-sr]", "1080p upscale [1080P-SR]", "1080p"], ["2K [1536²]", "2K [2048²]", "1K"]]);

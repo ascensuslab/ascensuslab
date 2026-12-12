@@ -7,6 +7,8 @@
 // engine. The verdict keeps a passing try; when both tries made a picture and both failed the check, the one with fewer
 // issues (a tie → the first) is kept and marked `review` (saved to Clean like a passing one, « To check » in the
 // Library); only no picture at all fails the run (the raw stays in Raw). No length check any more (v1 had one).
+// OC4 (2026-12-08, Adam): only a MAJOR issue (the body shows, a garment changed) gets the retry and fails a try; minor
+// ones (shoes, an invented item, an accessory) keep the first try as passing, the flaws named in its reason (decide.ts).
 // Its recipe is src/lib/recipes/outfitClean.ts; the pure rules are decide.ts. The outline only shows the steps
 // (History): every field is the recipe's.
 import { MODELS } from "@/lib/llm-models";
@@ -84,7 +86,7 @@ export const definition: WorkflowDefinition = {
   name: "Clean outfit",
   slug: OUTFIT_CLEAN_SLUG,
   version: OUTFIT_CLEAN_VERSION,
-  description: "One raw photo → one clean product picture of its outfit: Qwen picks the template (Front or Front + back) and reads the bottom; GPT Image 2.6 extracts a micro bottom, Seedream 5.5 Edit anything else; Qwen checks it; one retry at most, on the same engine. Both tries failing the check keeps the better one, marked to check.",
+  description: "One raw photo → one clean product picture of its outfit: Qwen picks the template (Front or Front + back) and reads the bottom; GPT Image 2.6 extracts a micro bottom, Seedream 5.5 Edit anything else; Qwen checks it; one retry on the same engine only when the body shows or a garment changed (small flaws are kept). Both tries still failing keeps the better one, marked to check.",
   inputs: [
     { key: "photo", type: "image", widget: "upload", label: "The raw photo", required: true },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: false },

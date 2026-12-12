@@ -72,6 +72,14 @@ import * as nodeModule from "node:module";
 // would turn red each time. Every import of the live snapshot (catalog.ts's included) resolves to the frozen copy. The live
 // snapshot is models:golden's (the drift gate, its shape). Refresh the frozen copy = copy the live one + repin, on purpose.
 const FROZEN_SNAPSHOT = new URL("./fixtures/models/page-golden.snapshot.json", import.meta.url).href;
+// MU1 (2026-12-11): the chat models and the workers are frozen the same way — the daily sync now rewrites the LLM snapshot
+// too, and the krea2 worker (12-06) had already turned K4 red. The copies: llm.snapshot.json as of 16df423e (2026-10-07,
+// 375 listable chat models — what K4 was pinned on) and runpod.json as of af27f07c (the face swap worker alone).
+const FROZEN: Record<string, string> = {
+  "/src/lib/models/catalog.snapshot.json": FROZEN_SNAPSHOT,
+  "/src/lib/workflows/llm.snapshot.json": new URL("./fixtures/models/page-golden.llm.snapshot.json", import.meta.url).href,
+  "/src/lib/workflows/runpod.json": new URL("./fixtures/models/page-golden.runpod.json", import.meta.url).href,
+};
 // module.registerHooks (Node ≥ 22.15; covers import and require) — typed here: the repo's @types/node predates it
 type Resolved = { url: string } & Record<string, unknown>;
 type ResolveHook = (specifier: string, context: unknown, next: (specifier: string, context: unknown) => Resolved) => Resolved;
@@ -80,7 +88,8 @@ if (!registerHooks) throw new Error("models page golden: node:module registerHoo
 registerHooks({
   resolve(specifier, context, next) {
     const r = next(specifier, context);
-    return r.url.endsWith("/src/lib/models/catalog.snapshot.json") ? { ...r, url: FROZEN_SNAPSHOT } : r;
+    const frozen = Object.entries(FROZEN).find(([live]) => r.url.endsWith(live));
+    return frozen ? { ...r, url: frozen[1] } : r;
   },
 });
 
@@ -588,7 +597,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     /raw\?\.view === "sections" \? "sections" : "families"/.test(csrc), /useState<CatView>\("families"\)/.test(csrc), /useViewTools|CatalogTools/.test(csrc),
   ], [true, true, true, true, false]);
   check("PG1 playground.css: no grid / tile / list rule left, no .pg-tool; the main column 68 at its foot; tokens only in the new rules", [
-    /\.pg-(?:grid|tile|lrow|list|cell|osearch|pic|wave|glyph)\b/.test(pcss), pcss.includes(".pg-tool"), pcss.includes(".pg-main{position:fixed;left:220px;right:0;top:0;bottom:0;overflow:auto;padding:48px 0 68px;"),
+    /\.pg-(?:grid|tile|lrow|list|cell|osearch|pic|wave|glyph)\b/.test(pcss), pcss.includes(".pg-tool"), pcss.includes(".pg-main{position:fixed;left:220px;right:0;top:0;bottom:0;overflow-y:auto;overflow-x:hidden;padding:48px 0 68px;"), // OV1 (2026-12-11): never scrolls sideways
     /#[0-9a-f]{3,8}\b|rgba?\(/i.test(pcss.slice(pcss.indexOf("/* PG1"), pcss.indexOf("/* the model pages' head row"))),
   ], [false, false, true, false]);
 }
@@ -669,7 +678,8 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   check("panel: Sound On / Off, On lit; the menus show the current value (SZ1c: the Playground's Resolution, all 7 options, is a menu again)", [count(panel, '<div class="pg-seg" role="group" aria-label="Sound"><button type="button" aria-pressed="true" class="on">On</button><button type="button" aria-pressed="false">Off</button></div>'), [...panel.matchAll(/aria-haspopup="listbox" aria-expanded="false" aria-label="([A-Za-z]+)"><span>([^<]+)<\/span>/g)].map((m) => [m[1], m[2]])], [1, [["Resolution", "1080p"], ["Duration", "5 s"]]]);
   // PS1 (2026-11-27): a size / aspect ratio / ratio is shape rectangles with the ratio, not a menu of raw values
   // AR1 (2026-11-29): a video model's shapes most-used first — 9:16, 3:4, 1:1, 16:9, auto (adaptive), then the rest
-  check("panel: the Ratio as shapes (video: most-used first, adaptive dashed), adaptive lit", [count(panel, '<div class="st-shapes" role="group" aria-label="Ratio">'), [...panel.matchAll(/<span class="lb">([^<]+)<\/span>/g)].map((m) => m[1]), count(panel, /<button type="button" class="on" aria-pressed="true"[^>]*><span class="rc" aria-hidden="true"><span class="d"/)], [1, ["9:16", "3:4", "1:1", "16:9", "adaptive", "4:3"], 1]);
+  // AR2 (2026-11-30, repinned by MU1): the engine-picks tile (adaptive) always first
+  check("panel: the Ratio as shapes (video: most-used first, adaptive dashed), adaptive lit", [count(panel, '<div class="st-shapes" role="group" aria-label="Ratio">'), [...panel.matchAll(/<span class="lb">([^<]+)<\/span>/g)].map((m) => m[1]), count(panel, /<button type="button" class="on" aria-pressed="true"[^>]*><span class="rc" aria-hidden="true"><span class="d"/)], [1, ["adaptive", "9:16", "3:4", "1:1", "16:9", "4:3"], 1]);
   check("panel: the Seed — \"Random\" + the dice", [count(panel, 'placeholder="Random"'), count(panel, 'aria-label="New seed"'), text(panel).includes("Same seed, same settings: the same result")], [1, 1, true]);
   const phonePanel = render("InputsPanel Wan ref phone", el(InputsPanel, { ...props, phone: true }));
   check("phone panel: 6 rows, the \"Settings\" label, native pickers for the long enums (SZ1c: Resolution's 7 options too)", [count(phonePanel, 'rows="6"'), count(phonePanel, '<div class="pg-slab">Settings</div>'), count(phonePanel, '<select class="pg-select"')], [1, 1, 2]);
@@ -918,7 +928,8 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     [UROWS.length, UROWS.filter((r) => r.provider === "atlas").length, UROWS.filter((r) => r.provider === "openrouter").length, UROWS.filter((r) => r.provider === "runpod").length, byKind("llm"), byKind("gpu"), new Set(UROWS.map((r) => r.id)).size],
     [883, 507, 375, 1, 375, 1, 883]);
   check("K4 the curated order: the media curation (100), then the seven chat models, then the worker; then the rest",
-    [UROWS.slice(0, 100).every((r) => r.provider === "atlas"), UROWS.slice(100, 107).map((r) => r.id), UROWS[107].id, UROWS[108].provider],
+    // MU1: the chat rows counted from the curated list (the frozen LLM snapshot lacks one curated id — DeepSeek, 12-03)
+    [UROWS.slice(0, 100).every((r) => r.provider === "atlas"), UROWS.slice(100, 100 + CUR.filter((e) => e.kind === "llm").length).map((r) => r.id), UROWS[100 + CUR.filter((e) => e.kind === "llm").length].id, UROWS[101 + CUR.filter((e) => e.kind === "llm").length].provider],
     [true, CUR.filter((e) => e.kind === "llm").map((e) => e.id), "worker:qwen21-bfs", "atlas"]);
   const aion = UROWS.find((r) => r.id === "llm:aion-labs/aion-2.0")!;
   // PC1 (2026-10-31; repinned — was "…, the text glyph (no picture)" with picture null): its developer's chat picture (part 2)

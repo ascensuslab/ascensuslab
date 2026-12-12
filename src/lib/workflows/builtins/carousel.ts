@@ -19,6 +19,11 @@
 // its slots, the Grid's reader prompt and grid prompt, and its own positions (each a key in the plan, read like a pose
 // style). The `reading` script checks it and hands it to `plan` (its output `templates`); `gridReading` reads the
 // Grid's part and hands its prompt to `gridPlan` (its output `template`). Absent = the code's texts, byte for byte.
+// CM1 (2026-12-12, the owner: "we should have freedom to … change the models"; still version 4, every input optional):
+// `reader` (+ `readerName`) for both readings, `maker` / `makerSpec` / `makerName` / `size` for the slides, `gridMaker` /
+// `gridMakerSpec` / `gridMakerName` / `gridSize` for the grid — Describe & generate's scheme (lib/carousel/makers.ts).
+// The steps below keep today's models in their `with` (the outline History shows for a run of none of them); the recipe
+// sends the picked ones. The cut slides are outputs now: the split writes one $0 row per panel (nodes/media.ts).
 import { MODELS } from "@/lib/llm-models";
 import { GRID_ASPECT, GRID_MAX, GRID_MODEL, GRID_RESOLUTION } from "@/lib/carousel/grid";
 import { READ_TEMPERATURE } from "@/lib/carousel/read";
@@ -50,6 +55,17 @@ export const definition: WorkflowDefinition = {
       key: "templates", type: "json", label: "Templates", maxLength: TEMPLATE_LIMITS.input,
       note: "the account's texts for the positions (Studio › Templates › Carousels); empty = the built-in texts",
     },
+    // CM1: the models, each optional (lib/carousel/makers.ts) — empty = today's
+    { key: "reader", type: "text", widget: "text", label: "Reader", required: false, maxLength: 120, note: "CM1: a listed LLM that sees pictures and answers a JSON schema, for both readings; empty = Gemini 3.8 Flash" },
+    { key: "readerName", type: "text", widget: "text", label: "Its name", required: false, maxLength: 120, note: "CM1: the reader's own name, for the try's lines" },
+    { key: "maker", type: "text", widget: "text", label: "Slides model", required: false, maxLength: 160, note: "CM1: a picture model that takes her pictures; empty = Nano Banana 2" },
+    { key: "makerSpec", type: "text", widget: "text", label: "Its fields", required: false, maxLength: 80, note: "CM1: images field|max|wh or ratio, read from its schema" },
+    { key: "makerName", type: "text", widget: "text", label: "Its name", required: false, maxLength: 120, note: "CM1: the model's own name, for the try's lines" },
+    { key: "size", type: "text", widget: "text", label: "Slides size", required: false, note: "CM1: W*H of its sizes, or ratio@resolution; empty = 3:4@1k" },
+    { key: "gridMaker", type: "text", widget: "text", label: "Grid model", required: false, maxLength: 160, note: "CM1: a picture model that takes her pictures; empty = Nano Banana 2" },
+    { key: "gridMakerSpec", type: "text", widget: "text", label: "Its fields", required: false, maxLength: 80, note: "CM1: images field|max|wh or ratio, read from its schema" },
+    { key: "gridMakerName", type: "text", widget: "text", label: "Its name", required: false, maxLength: 120, note: "CM1: the model's own name, for the try's lines" },
+    { key: "gridSize", type: "text", widget: "text", label: "Grid size", required: false, note: "CM1: W*H of its sizes, or ratio@resolution; empty = 3:4@4k" },
   ],
   steps: [
     {

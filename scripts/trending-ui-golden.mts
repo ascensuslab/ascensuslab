@@ -771,7 +771,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     trCss.includes("@media (hover:hover){.tr-tile:hover>.tr-chk.hov{opacity:1}.tr-tile:hover>.tr-chk.hov~.tr-rg{left:34px}}"),
     trCss.includes("@media (hover:none){.tr-tile>.tr-chk.hov{display:none}}"),
     // DS1 (2026-11-27) repin: the band's row 1 is the 60 px title row, so the grid starts at 153 (48 + 60 + 44 + the hairline)
-    trCss.includes(".tr-scroll{position:fixed;left:0;right:0;top:153px;bottom:0;overflow:auto;padding:2px 2px 68px;"),
+    trCss.includes(".tr-scroll{position:fixed;left:0;right:0;top:153px;bottom:0;overflow-y:auto;overflow-x:hidden;padding:2px 2px 68px;"), // OV1 REPIN (12-11)
     trCss.includes("padding:0 0 72px;font-size:15px;scrollbar-width:none}"),
   ], [true, true, true, true, true]);
 }
@@ -880,7 +880,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
   const rl = readFileSync("src/components/trending/TrendingReels.tsx", "utf8");
   check("(p) TrendingPage: the mode = this view's NON-EMPTY set; Clear = Done (the phone's too); a paint sets picks (setPickOf); the paint only where the view has the mode", [
-    /const selOn = !!selState && !!selKey && selState\.key === selKey && selectModeOn\(selState\.picks\);/.test(pg), /const clearSel = endSelect;/.test(pg), /const m = setPickOf\(s\.picks, id, r, value\);/.test(pg), /onPaint=\{selKey && !embed \? paintPick : undefined\}/.test(pg), // ST1 REPIN (2026-12-01): not in the Studio, where a drag goes into the bar
+    /const selOn = !!selState && !!selKey && selState\.key === selKey && selectModeOn\(selState\.picks\);/.test(pg), /const clearSel = endSelect;/.test(pg), /const m = setPickOf\(s\.picks, id, r, value\);/.test(pg), /onPaint=\{selKey && \(!embed \|\| selOn\) \? gridPaint : undefined\}/.test(pg), // ST1 REPIN (2026-12-01): not in the Studio, where a drag goes into the bar — DS1 REPIN (12-03): in the Studio while Select is on; OP3 (12-07) the stable gridPaint
   ], [true, true, true, true]);
   check("(p) TrendingReels: one usePaint per grid (the media under the pointer by its data-id — the line under it is not the tile); the tile paints through its hold's own action; Saved's cell refuses the browser's drag of a press on the media younger than the hold", [
     /const paint = usePaint\(onPaint, /.test(rl), /el\.closest\("\.tr-tile\[data-id\]"\)/.test(rl), /if \(held\(\) === false\) return false;\s*paint\.start\(id, value, p\);/.test(rl), /if \(pressAt\.current !== null && performance\.now\(\) - pressAt\.current < HOLD_MS\) \{\s*e\.preventDefault\(\);\s*return;\s*\}\s*onDragStart\(id, e\);/.test(rl), /closest\?\.\("\.tr-tile"\) \? performance\.now\(\) : null/.test(rl),
@@ -897,8 +897,9 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   ]);
   check("(q) … the walk's keys unchanged (the bare id, then \"#<index>\")", TM.lbItemsOfEntry(post, null).map((x) => x.key), ["-100:77", "-100:77#1", "-100:77#2", "-100:77#3"]);
   check("(q) a picture tile: the corner `{slide + 1}/{N}` (the carousel corner), 3:4; the whole post `1/N`", [tileOf(post, null, chars, { slide: 1 }).corner, tileOf(post, null, chars, { slide: 3 }).corner, tileOf(post, null, chars).corner, tileOf(post, null, chars, { slide: 1 }).carousel], ["2/4", "4/4", "1/4", true]);
+  const { thumbUrl } = await import("@/lib/thumb");
   const picHtml = renderToStaticMarkup(h(ReelTileView, { t: tileOf(post, null, chars, { slide: 2 }), id: "-100:77#3", media: { kind: media[2].kind, url: media[2].url, poster_url: null }, square: false, phone: false, open: false, library: false }));
-  check("(q) … drawn: its own file (media[2]), the corner 3/4, the entry's id on the cell", [picHtml.includes(`src="${media[2].url}"`), /3\/4/.test(picHtml), /data-id="-100:77#3"/.test(picHtml)], [true, true, true]);
+  check("(q) … drawn: its own file (media[2]), the corner 3/4, the entry's id on the cell", [picHtml.includes(`src="${thumbUrl(media[2].url, 400)}"`) /* perf REPIN (12-06): its own file's 400 px preview */, /3\/4/.test(picHtml), /data-id="-100:77#3"/.test(picHtml)], [true, true, true]);
   const one = TM.lbItemsOfEntry(post, 1);
   check("(q) a picture entry's lightbox: ONE item — keyed pic:<id>#<n>, its id the address, that slide's file, `post` its picture, \"Picture 2 of 4 in the post\" leading the Info rows", [
     one.length, one[0].key, one[0].id, one[0].url, one[0].video, one[0].post, one[0].info[0], one[0].info.slice(1).map((r) => r.label),
@@ -1286,8 +1287,9 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     /^<div class="tr-cell sel mix" data-id="o1">/.test(tile({ mix: { now: NOW }, select: true })),
   ], [true, false, true, true, false, true]);
   // repinned 2026-12-05 (MX1b, validated by Adam): the mix tile is the default — the pages pass it unless `?tile=ofm`
-  // (`?tile=mix` a no-op alias); the Studio's right side (embed) keeps EN1's tile
-  check("MX1b the pages: the grid gets mix by default — not under ofm, not in the Studio (Trending with its Sort, Saved)", [/mix=\{url\.ofm \|\| embed \? null : tileClock\}/.test(pg), /mix=\{tileFlag === "ofm" \? null : \{ now \}\}/.test(sv), /mix=\{url\.mix/.test(pg), /tileFlag === "mix"/.test(sv)], [true, true, false, false]);
+  // (`?tile=mix` a no-op alias). Repinned 2026-12-12 (ST2 — Adam: the Studio's Trending still showed the old card): the
+  // Studio's right side (embed) gets the mix tile too
+  check("MX1b the pages: the grid gets mix by default — not under ofm; the Studio's right side too (Trending with its Sort, Saved)", [/mix=\{url\.ofm \? null : tileClock\}/.test(pg), /mix=\{tileFlag === "ofm" \? null : \{ now \}\}/.test(sv), /mix=\{url\.mix/.test(pg), /tileFlag === "mix"/.test(sv)], [true, true, false, false]);
   // MX1b (Adam saw « ✦ 2 » over « 💬 68 »): OG1's use badge never covers a number. The badge is the page's button beside the
   // media (.og-wrap > .og-uses, both pages); its height from originals.css; the offsets from trending.css, read as numbers.
   const ogCss = readFileSync("src/components/originals/originals.css", "utf8");
@@ -1314,6 +1316,19 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     ofmTop >= 5 + icH + 4, ofmTopP >= 5 + 28 + 4, ofmTl >= ofmUseR + 36 + 6,
     /<div className="og-wrap">\s*\{embedWrap \? embedWrap\(p\.item, p\.slide, media, wrapSelect\) : media\}[\s\S]{0,200}<UsesBadge /.test(pg), /<div className="og-wrap">\s*\{media\}\s*<UsesBadge /.test(sv),
   ], [true, true, true, true, true, true, true, true]);
+  // ST2 (2026-12-12 — Adam: the Studio's Trending still showed the old card): the Studio's right side draws the mix tile,
+  // so OG2's Done by (bottom-left) and the numbers column (bottom-right) must not meet, nor the tag and the phone's +
+  const hub = readFileSync("src/components/studio/play/source/trending/hub.css", "utf8");
+  const doneH = px(ogCss, ".og-done,.tr-root .og-done", "height")!;
+  const doneB = px(hub, ".sth .tr-cell.mix .og-wrap .og-done", "bottom")!;
+  const colDone = px(hub, ".sth .tr-cell.mix .og-wrap:has(>.og-done) .tr-x-br", "bottom")!;
+  const doneBP = px(hub, "  .sth .tr-cell.mix .og-wrap:has(.sth-use) .og-done", "bottom")!;
+  const colDoneP = px(hub, "  .sth .tr-grid.phone .tr-cell.mix .og-wrap:has(>.og-done) .tr-x-br", "bottom")!;
+  const useB = px(hub, ".sth .tr-cell.mix .sth-drag .sth-use", "bottom")!;
+  const useH = px(hub, ".sth .sth-use", "height")!;
+  check("ST2 the Studio's mix tile: Done by in the corner, the numbers column above it (desktop, phone); the phone's + under the tag", [
+    doneB === mixUse, colDone >= doneB + doneH + 4, colDone >= mixCol, colDoneP >= doneBP + doneH + 4, doneBP >= useB + useH + 4,
+  ], [true, true, true, true, true]);
 }
 
 // ── TU1 (2026-12-05, Adam: "reels that underperform must be visible too"): ↘ below 1, the Underperforming sort ──
@@ -1388,7 +1403,8 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("TB2 the colours: forest green rising, the stats' glass, bordeaux rising; no red tint left on .down; text white", [
     ["viral", "trending", "good", "normal", "weak", "poor"].map(tierCss), /\.tr-o-p\.big\.down\{/.test(tcss), /\.tr-o-p\{[^}]*color:#fff/.test(tcss),
     tierCss("normal") === tcss.match(/\.tr-o-p\{[^}]*background:([^;]+);/)?.[1],
-  ], [["rgba(21,128,61,1)", "rgba(21,128,61,.75)", "rgba(21,128,61,.45)", "rgba(0,0,0,.45)", "rgba(153,27,27,.55)", "rgba(153,27,27,1)"], false, true, true]);
+    // REPIN 2026-12-12 (TB3): normal = the stats' glass, .62 since perf 31cda4ac (the CSS badge had stayed .45)
+  ], [["rgba(21,128,61,1)", "rgba(21,128,61,.75)", "rgba(21,128,61,.45)", "rgba(0,0,0,.62)", "rgba(153,27,27,.55)", "rgba(153,27,27,1)"], false, true, true]);
   // TB1 (2026-12-05 — Adam: the ↗ badge "too big"): the badge is sized exactly like the views / likes / comments (no `.big`
   // size anywhere, the container steps included) and its icon is theirs (14, stroke 2); the stack's order unchanged (↗, then the chip)
   const svgOf = (html: string, sel: RegExp) => (html.match(sel)?.[1] ?? "").match(/<svg [^>]*>/)?.[0].replace(/ class="[^"]*"/, "");

@@ -351,6 +351,9 @@ export async function restoreTrash(admin: SupabaseClient, userId: string, ids: r
     restored += a.restored + a.already;
     missing.push(...a.missing.map(feedEntryId));
   }
+  // DN1: the Library pictures among them, read before they leave the Trash — an outfit put back sends its raws to Done again
+  const pictures = await libraryPicturesIn(admin, userId, own);
+  const back: string[] = [];
   // one at a time: each is its own transaction (a clash in one never stops the rest)
   for (const id of own) {
     const { data, error } = await admin.rpc("trash_restore", { p_user: userId, p_id: id });
@@ -370,8 +373,36 @@ export async function restoreTrash(admin: SupabaseClient, userId: string, ids: r
     skipped += a.skipped;
     // RD1p: a picture, a character or links back → the account's outfit index read again (wardrobePairsCache.ts)
     if (OUTFIT_KINDS.has(a.kind)) dropOutfitIndex(userId);
+    if (a.restored > 0) back.push(...(pictures.get(id) ?? []));
     left += rowsLeft(a.left);
     kinds.add(a.kind);
   }
+  if (back.length) {
+    // a dynamic import: wardrobeDoneSync → wardrobeLinks imports this file
+    const { redoneOfRestored } = await import("@/lib/wardrobeDoneSync");
+    await redoneOfRestored(admin, userId, back);
+  }
   return { restored, skipped, left, missing, kinds: [...kinds] };
+}
+
+/** DN1: Trash row id → the Library picture ids it holds (its wardrobe_items rows), for the rows of kind library_picture among
+ *  `ids`. A read that fails → none (the restore goes on; only the Done move is skipped). */
+async function libraryPicturesIn(admin: SupabaseClient, userId: string, ids: readonly string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (!ids.length) return out;
+  const { data, error } = await admin.from("trash_items").select("id, payload").eq("user_id", userId).eq("kind", "library_picture").in("id", [...ids]);
+  if (error) {
+    console.warn("[done-sync] Trash read skipped:", error.message);
+    return out;
+  }
+  for (const r of (data ?? []) as { id: string; payload?: unknown }[]) {
+    const tables = (r.payload as { tables?: unknown } | null)?.tables;
+    const pics: string[] = [];
+    if (Array.isArray(tables))
+      for (const t of tables as { t?: unknown; rows?: unknown }[])
+        if (t?.t === TRASH_TABLE.library_picture && Array.isArray(t.rows))
+          for (const row of t.rows as { id?: unknown }[]) if (typeof row?.id === "string") pics.push(row.id);
+    out.set(r.id, pics);
+  }
+  return out;
 }

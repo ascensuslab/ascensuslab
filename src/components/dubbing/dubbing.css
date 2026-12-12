@@ -1,0 +1,72 @@
+/* DB1 (2026-12-12, docs/changes/2026-12-12-dubbing.md): the Dubbing page. The design kit (docs/DESIGN.md): tokens only,
+   the 60 px title row, controls 28 / radius 6, a dashed border only for the place to drop, media radius 2. The menus,
+   switches and the box reuse RealVoice's classes (voice.css: .rv-say, .rv-opts, .rv-menu, .rv-pop, .rv-tog). */
+
+.db-root{flex:1;min-height:0;height:100%;overflow-y:auto;box-sizing:border-box}
+.db-head{height:60px;box-sizing:border-box;padding:0 16px;display:flex;align-items:center;gap:12px;white-space:nowrap;
+  box-shadow:inset 0 -1px 0 var(--m-edge)}
+.db-head .t{margin:0;flex:none;font-size:20px;font-weight:600;letter-spacing:-0.015em}
+.db-head .s{margin:0;padding-top:3px;flex:1;min-width:0;font-size:12.5px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis}
+.db-body{max-width:820px;box-sizing:border-box;padding:16px;display:flex;flex-direction:column;gap:12px}
+
+/* New dub */
+.db-new{gap:12px}
+.db-in{appearance:none;box-sizing:border-box;height:var(--h-ctl);padding:0 10px;border:0;border-radius:var(--r-ctl);background:transparent;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:13px;color:var(--m-ink);min-width:0}
+.db-in:focus{outline:none;box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.db-in::placeholder{color:var(--m-faint)}
+.db-in.bad{box-shadow:inset 0 0 0 1.5px var(--m-red)}
+.db-sec{width:78px}
+.db-drop{border:1px dashed var(--m-edge-2);border-radius:var(--r-ctl);padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.db-drop.over{background:var(--m-glass-2);border-color:var(--m-ink)}
+.db-file{display:flex;align-items:center;gap:10px;min-width:0}
+.db-file .nm{flex:1;min-width:0;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.db-file .m{flex:1;min-width:0;font-size:12.5px;color:var(--m-mute)}
+.db-file .ok{font-size:12px;color:var(--m-green);font-weight:600}
+.db-file .err{font-size:12px;color:var(--m-red)}
+.db-file .nm+.m{flex:none}
+.db-more{appearance:none;height:var(--h-ctl);display:inline-flex;align-items:center;gap:6px;padding:0 8px;border:0;border-radius:var(--r-ctl);
+  background:transparent;font:inherit;font-size:12.5px;font-weight:500;color:var(--m-mute);cursor:pointer}
+.db-more:hover{background:var(--m-glass-2);color:var(--m-ink)}
+.db-more[aria-expanded="true"] svg{transform:rotate(180deg)}
+.db-adv{padding-top:10px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.db-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.db-err{margin:0;font-size:12.5px;color:var(--m-red);min-width:0}
+.db-price{min-width:0;font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.db-range{width:120px;accent-color:var(--m-ink)}
+[data-db-go] .pr{margin-left:8px;font-weight:500;opacity:.75;font-variant-numeric:tabular-nums}
+
+/* Your dubs */
+.db-h2{margin:8px 0 0;font-size:15px;font-weight:600}
+.db-none{margin:0;font-size:12.5px;color:var(--m-mute)}
+.db-list{display:flex;flex-direction:column;gap:10px}
+.db-card{display:flex;gap:14px;padding:12px;border-radius:var(--r-ctl);background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge);min-width:0}
+.db-media{flex:none;width:220px}
+.db-video{display:block;width:100%;max-height:390px;border-radius:var(--r-media);background:var(--m-tile)}
+.db-audio{display:block;width:100%}
+.db-ph{box-sizing:border-box;height:124px;border-radius:var(--r-media);background:var(--m-tile);display:flex;flex-direction:column;
+  justify-content:center;gap:6px;padding:0 14px}
+.db-ph .t{font-size:13px;font-weight:600}
+.db-ph .m{font-size:12px;color:var(--m-mute)}
+.db-ph.bad .t{color:var(--m-red)}
+.db-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.db-info .nm{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.db-info .lang{font-size:13px}
+.db-info .m{font-size:12px;color:var(--m-mute)}
+.db-acts{margin-top:auto;padding-top:8px;display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.db-dl{display:inline-flex;align-items:center;text-decoration:none}
+
+/* the phone */
+@media (max-width:699px){
+  .db-head{height:auto;min-height:52px;padding:10px 16px;flex-direction:column;align-items:flex-start;gap:2px;white-space:normal}
+  .db-head .t{font-size:17px}
+  .db-head .s{padding:0;white-space:normal}
+  .db-body{padding:12px}
+  .db-in{height:44px;font-size:16px}
+  .db-sec{width:92px}
+  .db-card{flex-direction:column}
+  .db-media{width:100%}
+  .db-video{max-height:60vh}
+  .db-acts .rs-btn,.db-dl{height:44px}
+  .db-foot .rs-btn{height:44px}
+}

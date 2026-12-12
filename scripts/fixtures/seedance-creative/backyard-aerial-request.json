@@ -1,0 +1,27 @@
+{
+  "sourceVideo": "https://storage.example.com/clips/backyard-aerial-slowmo.mp4",
+  "sourceMeta": {
+    "durationSeconds": 11.4,
+    "width": 720,
+    "height": 1280,
+    "fps": 30,
+    "hasAudio": true
+  },
+  "model": {
+    "face": "https://storage.example.com/models/blonde/face.jpg",
+    "body": "https://storage.example.com/models/blonde/body-turnaround-3view.jpg",
+    "outfit": "https://storage.example.com/outfits/baby-pink-camisole-flare-set.jpg"
+  },
+  "assets": [],
+  "options": {
+    "physics": "pronounced",
+    "appeal": "candid",
+    "note": "Slow-motion barefoot backyard aerial off the retaining wall onto the grass. Prioritize heavy downward gravity, elastic rebound, and lingering glute/hip settle on every hop and especially the deep squat landing.",
+    "audioMode": "foley_only",
+    "allowBackgroundMusic": false,
+    "duration": "auto",
+    "resolution": "720p",
+    "ratio": "9:16",
+    "reasoningEffort": "medium"
+  }
+}

@@ -16,7 +16,7 @@
 .src-switch button:not(.on):hover{color:var(--m-ink)}
 
 /* ── the feed, in Output's place, edge to edge ── */
-.src-pane{flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column}
+.src-pane{flex:1;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;display:flex;flex-direction:column}
 .src-feed{display:flex;flex-direction:column;min-height:0}
 .src-fbar{position:sticky;top:0;z-index:2;flex:none;height:44px;display:flex;align-items:center;gap:10px;padding:0 16px;white-space:nowrap;
   background:var(--m-panel);-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);box-shadow:inset 0 -1px 0 var(--m-edge)}

@@ -9,8 +9,8 @@
 //   · trash: DELETE /api/wardrobe { id } per picture (the route moves the picture and all its links to the Trash), ≤ 6 at once.
 // Each ends with ONE keyed toast: « Removing… » → « Removed 3 outfits from Isa and Elena » (or « Moved 3 pictures to
 // Trash »), a partial failure in its detail, Undo (POST /api/trash/restore with exactly the Trash rows written — then the
-// Library and the raw ↔ outfit pairs read again), and « Open Trash ». No confirm dialog: everything is restorable; a
-// delete of more than 10 pictures asks for a second click on the same row / button.
+// Library and the raw ↔ outfit pairs read again), and « Open Trash ». DN3 (2026-12-12): every delete asks first in a confirm
+// window (deleteAsk.ts — the models named, « Also delete its clean outfit / raw photo »); the old « click again » past 10 is gone.
 // The rules (rows, models offered, words, the >10 rule): pictureMenuModel.ts. The menu: ui/ContextMenu.tsx.
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -22,6 +22,7 @@ import { parallel } from "@/lib/parallel";
 import { restoreDetail } from "@/lib/trash/model";
 import { LINK_IDS_MAX, OUTFIT_PAIRS_KEY, librarySlug, trashWardrobeItem, unlinkWardrobeItems, type WardrobeItem, type WardrobeItemLinks } from "@/lib/wardrobe";
 import { ModelPhoto, ModelSearchField, NoModelMatch, useMenuModels } from "./ModelList";
+import { askDelete } from "./deleteAsk";
 import { Ic, cls, errText, type LibraryData } from "./LibraryBody";
 import type { LibCharacter } from "./libraryModel";
 import {
@@ -129,9 +130,12 @@ export function usePictureOps({ lib, onGone }: { lib: LibraryData; onGone?: (ids
     return removed;
   }
 
-  /** these pictures to the Trash (for every model) → the ids moved */
+  /** these pictures to the Trash (for every model) → the ids moved. DN3: the confirm window first (deleteAsk.ts — with its
+   *  « Also delete its clean outfit / raw photo » boxes); cancelled → nothing, [] */
   async function trash(ids: readonly string[], after?: (gone: string[]) => void): Promise<string[]> {
-    const list = [...new Set(ids)];
+    const asked = await askDelete([...new Set(ids)], { items: lib.data?.items ?? [], roster: lib.roster });
+    if (!asked) return [];
+    const list = [...new Set(asked)];
     if (!list.length) return [];
     const key = opKey();
     toast({ key, kind: "ok", sticky: true, title: W.trashing(list.length) });

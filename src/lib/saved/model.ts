@@ -388,10 +388,13 @@ export function pathOf(rows: readonly SavedFolderRow[], id: string, sep: string 
 }
 
 const order = (a: SavedFolderRow, b: SavedFolderRow) => a.sort - b.sort || a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.id.localeCompare(b.id);
+/** the top level: a model's folder (character_id kept by buildTree) before any other folder */
+const modelsFirst = (a: SavedFolderNode, b: SavedFolderNode) => Number(!a.character_id) - Number(!b.character_id);
 
 /** The nested tree. `saves` = the user's pointers (folder_id + item_id | generation_id): `own` counts a folder's,
 *  `total` its subtree's distinct targets (a reel or an output — `outputs` of them outputs). A folder whose parent is
-*  gone sits at the top. Siblings by `sort`, then name. SV3a (A4): a loop already in the rows never hides its folders —
+*  gone sits at the top. Siblings by `sort`, then name; at the top the models' folders (linked to a character
+*  still there) come first, then the others. SV3a (A4): a loop already in the rows never hides its folders —
 *  its first folder (by the siblings' order) sits at the top, the others under it. SV3a (A8): `live` = the user's
 *  characters there now; given, a folder linked to a character no longer there is drawn as a plain folder. */
 export function buildTree(rows: readonly SavedFolderRow[], saves: readonly SaveTarget[], live?: ReadonlySet<string>): SavedFolderNode[] {
@@ -431,7 +434,9 @@ export function buildTree(rows: readonly SavedFolderRow[], saves: readonly SaveT
     for (const r of [...rows].sort(order)) if (!seen.has(r.id) && onLoop(m, r.id)) out.push({ ...node(r, 1, "", seen).n, parent_id: null });
     out.sort((a, b) => order(m.get(a.id)!, m.get(b.id)!));
   }
-  return out;
+  // the models' folders first (a top folder linked to a character still there), then every other top folder — each
+  // group keeps the order above (a stable sort), so a model added later lands among the models
+  return out.sort(modelsFirst);
 }
 
 /** the tree depth-first, as the pane draws it (`open` = the folders whose children show; absent = all) */

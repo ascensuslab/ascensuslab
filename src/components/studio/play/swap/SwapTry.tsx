@@ -33,7 +33,7 @@ import { KREA2_ENGINE, KREA2_NAME, isKrea2Engine } from "@/lib/studio/krea2Engin
 import { useSwapProgress } from "@/lib/useSwapProgress";
 import { estKrea2Usd } from "@/lib/krea2/constants";
 import type { RunView } from "@/lib/workflows/types";
-import { Media, zoomProps } from "../shared";
+import { Media, useSentZoom, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { useMediaSize } from "../useMediaSize";
 import { LOOK_LABELS, MATCH_LINES, MetaPromptStep, StageSwitch, SwapPromptView, sentLabels, useMetaPrompt } from "./MetaPromptStep";
@@ -136,6 +136,7 @@ export default function SwapTry(p: SwapTryProps) {
       : `${gpuProg.phase}${gpuProg.pct > 0 ? ` · ${gpuProg.pct}%` : ""}`
     : null;
   const [pick, setPick] = useState<SwapStepKey>("swap");
+  const sentZoom = useSentZoom();
   const [edit, setEdit] = useState<SwapEdit>({});
   // the Swap step's stage: Prompt (true) or Picture
   const [promptOnStage, setPromptOnStage] = useState(false);
@@ -179,8 +180,8 @@ export default function SwapTry(p: SwapTryProps) {
     return k >= 0 ? `Image ${k + 1} · ${refNames[k] || "Reference"}` : "Reference";
   };
   const room = t.steps.find((x) => x.key === "room") ?? null;
-  const thumb = (url: string, n: number, title: string) => (
-    <span key={`${url}-${n}`} className="th" title={title}>
+  const thumb = (url: string, n: number, title: string, all: readonly string[] = [url]) => (
+    <span key={`${url}-${n}`} className="th" {...sentZoom(all.map((u) => ({ url: u, kind: "image" as const })), url, `Open ${title.toLowerCase()} big`)} title={title}>
       <Media url={url} kind="image" />
       <span className="n">{n}</span>
     </span>
@@ -293,7 +294,7 @@ export default function SwapTry(p: SwapTryProps) {
       <div className="st-infosec">
         <span className="k">Made from</span>
         <span className="cs-sentn">
-          {[t.steps[1].url, t.mask].map((u, i) => (u ? thumb(u, i + 1, ["The depth map", "SAM 3: the woman"][i]) : null))}
+          {[t.steps[1].url, t.mask].map((u, i) => (u ? thumb(u, i + 1, ["The depth map", "SAM 3: the woman"][i], [t.steps[1].url, t.mask].filter((x): x is string => !!x)) : null))}
         </span>
         <span className="cs-how">SAM 3 finds the woman; her area, a little wider, is filled from the room around it. Seedream gets this map, so her own body fills the room.</span>
       </div>

@@ -51,7 +51,7 @@
 // pages pass `mix` unless `?tile=ofm`; the Studio's right side keeps EN1's). OG1's use badge (✦ n, the page's button over
 // the media's box) never covers a number: under the mix column (trending.css), under the OFM actions top-right.
 
-import { memo, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import TileTag from "@/components/ui/TileTag";
@@ -126,7 +126,8 @@ export type TileProps = {
   /** Select mode is on — `selected` = this reel is in the set; `onToggle` replaces `onOpen` */
   select?: boolean;
   selected?: boolean;
-  onOpen?: (id: string) => void;
+  /** `slide` = the carousel slide on show on the tile (CB-NAV; 0 / absent = the first) */
+  onOpen?: (id: string, slide?: number) => void;
   onToggle?: (id: string) => void;
   /** a hold outside Select mode (the page enters it with this tile; false = not taken) */
   onHold?: (id: string) => boolean | void;
@@ -145,6 +146,9 @@ export type TileProps = {
   mix?: OfmView | null;
   /** TH-AC1: a line on top of the library's under-line (All content: the profile chip) */
   under?: ReactNode;
+  /** CB-NAV: a whole carousel's slides (all of them, in order) — the tile flips through them in place: ‹ › on hover, a
+   *  sideways trackpad swipe over it; its `n/N` follows. Absent / one slide = the tile as it is */
+  pics?: readonly TileProps["media"][];
 };
 /** ST1: a tile's media (its <button>) wrapped by the host, by the tile's id */
 export type WrapMedia = (id: string, media: ReactNode) => ReactNode;
@@ -170,8 +174,92 @@ export function sameTile(a: TileProps, b: TileProps): boolean {
   return a.ofm.sort === b.ofm.sort && agoOf(posted, a.ofm.now) === agoOf(posted, b.ofm.now) && ageShort(posted, a.ofm.now) === ageShort(posted, b.ofm.now);
 }
 
+/** CB-NAV: a sideways swipe of this many px (trackpad wheel deltaX, summed) flips one slide */
+const SWIPE_PX = 30;
+/** CB-NAV: a swipe ends after this long without a wheel event (its inertia keeps firing — one swipe = one slide) */
+const SWIPE_END_MS = 180;
+
+type SlideNav = { n: number; at: number; go: (d: -1 | 1) => void; wheelRef: (el: HTMLDivElement | null) => void };
+
+/** CB-NAV: the slide a carousel tile shows (0-based; `n` = its slides, 0 = not a carousel to flip) and the sideways
+ *  swipe over the tile. The wheel listener is the element's own, not passive: a sideways swipe is taken (no browser
+ *  back-swipe), an up / down one is left alone so the page still scrolls */
+function useSlideNav(n: number): SlideNav {
+  const [at, setAt] = useState(0);
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const shown = n ? Math.min(at, n - 1) : 0;
+  const go = (d: -1 | 1) => setAt((a) => Math.max(0, Math.min(n - 1, a + d)));
+  useEffect(() => {
+    if (!el || n < 2) return;
+    let acc = 0;
+    let locked = false;
+    let end: ReturnType<typeof setTimeout> | null = null;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      if (end) clearTimeout(end);
+      end = setTimeout(() => {
+        acc = 0;
+        locked = false;
+      }, SWIPE_END_MS);
+      if (locked) return;
+      acc += e.deltaX;
+      if (Math.abs(acc) < SWIPE_PX) return;
+      const d = acc > 0 ? 1 : -1;
+      setAt((a) => Math.max(0, Math.min(n - 1, a + d)));
+      acc = 0;
+      locked = true;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      if (end) clearTimeout(end);
+    };
+  }, [el, n]);
+  return { n, at: shown, go, wheelRef: setEl };
+}
+
+/** CB-NAV: warm the browser's cache with the next slide's still, so a flip shows it at once */
+function preloadSlide(m: TileProps["media"] | undefined) {
+  if (!m?.url) return;
+  const src = m.kind === "image" ? thumbUrl(m.url, 400) : m.poster_url;
+  if (src) new Image().src = src;
+}
+
+/** CB-NAV: ‹ › over a carousel tile (hover, desktop), each hidden at its end. Inside the tile's <button>, so spans that
+ *  keep their press and click to themselves (never the tile's open, hold or paint) */
+function SlideArrows({ nav }: { nav: SlideNav }) {
+  const arrow = (d: -1 | 1) => (
+    <span
+      className={`tr-nav ${d < 0 ? "l" : "r"}`}
+      role="button"
+      aria-label={d < 0 ? "Previous slide" : "Next slide"}
+      title={d < 0 ? "Previous slide" : "Next slide"}
+      data-slide-nav
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        nav.go(d);
+      }}
+    >
+      <Svg d={d < 0 ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"} size={14} sw={2.6} />
+    </span>
+  );
+  return (
+    <>
+      {nav.at > 0 && arrow(-1)}
+      {nav.at < nav.n - 1 && arrow(1)}
+    </>
+  );
+}
+
 /** OP3: memoized — the grid redraws only the tiles whose props changed (the page keeps rows and handlers stable) */
-export const ReelTileView = memo(function ReelTileView({ t, id, media, square: squareAsked, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null, wrapMedia, ofm = null, mix: mixAsked = null, under }: TileProps) {
+export const ReelTileView = memo(function ReelTileView({ t, id, media: first, square: squareAsked, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null, wrapMedia, ofm = null, mix: mixAsked = null, under, pics }: TileProps) {
+  // CB-NAV: the slide on show (a carousel with more than one slide); the rest of the tile draws `media` as before
+  const nav = useSlideNav(pics && pics.length > 1 ? pics.length : 0);
+  const media = nav.n ? (pics?.[nav.at] ?? first) : first;
+  const corner = nav.n ? `${nav.at + 1}/${nav.n}` : t.corner;
   const sound = audibleOf(useAppVolume());
   const mix = ofm ? null : mixAsked;
   // the OFM preview is drawn on the 9:16 media (never the square crop)
@@ -206,6 +294,7 @@ export const ReelTileView = memo(function ReelTileView({ t, id, media, square: s
   const pickBox = !phone && !select && may && !!onHold;
   return (
     <div
+      ref={nav.n ? nav.wheelRef : undefined}
       className={`tr-cell${library ? " lib" : ""}${select ? " sel" : ""}${select && !may ? " off" : ""}${ofm ? " ofm" : ""}${mix ? " mix" : ""}`}
       data-id={id}
       draggable={onDragStart && !phone ? true : undefined}
@@ -235,6 +324,7 @@ export const ReelTileView = memo(function ReelTileView({ t, id, media, square: s
           : () => {
               setProg(0);
               setHover(true);
+              if (nav.n) preloadSlide(pics?.[nav.at + 1]);
             }
       }
       onMouseLeave={phone ? undefined : () => setHover(false)}
@@ -252,7 +342,7 @@ export const ReelTileView = memo(function ReelTileView({ t, id, media, square: s
           if (select) {
             if (pickable) onToggle?.(id);
           } else if (pickBox && (e.target as Element).closest?.("[data-pickbox]")) onHold?.(id);
-          else onOpen?.(id);
+          else onOpen?.(id, nav.at);
         }}
         onKeyDown={
           pickBox
@@ -273,6 +363,7 @@ export const ReelTileView = memo(function ReelTileView({ t, id, media, square: s
           <img className="tr-media" src={thumbUrl(media.url, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
         ) : media?.url ? (
           <VideoStill
+            key={media.url}
             src={media.url}
             poster={media.poster_url}
             thumbWidth={400}
@@ -309,12 +400,13 @@ export const ReelTileView = memo(function ReelTileView({ t, id, media, square: s
             )}
           </span>
         )}
-        {!ofm && (t.corner || (playing && sound)) && (
+        {!ofm && (corner || (playing && sound)) && (
           <span className="tr-dur">
             {playing && sound && <Svg d={audible ? SPEAKER_PATH.on : SPEAKER_PATH.off} size={13} sw={2} cls="spk" />}
-            {t.corner}
+            {corner}
           </span>
         )}
+        {nav.n > 0 && !phone && !select && <SlideArrows nav={nav} />}
         {!ofm && t.saved > 0 && (
           <span className="tr-bm" title={TR_COPY.savedTip(t.saved)} aria-label={TR_COPY.savedTip(t.saved)} data-saved-mark>
             <Svg d={BOOKMARK_PATH} size={phone ? 14 : 13} sw={2} />
@@ -592,7 +684,7 @@ function SlideTile({ id, n, total, media, open, off, onOpen }: { id: string; n: 
 
 /** `pick`: Select mode may pick it (absent = the tile's default rule); `slides` = a carousel's slides past the first
  *  (strips only) */
-export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick?: boolean; slides?: TileProps["media"][]; /** TH-AC1: All content's profile chip */ under?: ReactNode };
+export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick?: boolean; slides?: TileProps["media"][]; /** CB-NAV: a carousel's slides, flipped through on the tile */ pics?: TileProps["media"][]; /** TH-AC1: All content's profile chip */ under?: ReactNode };
 
 /** the tile's media under the pointer (its data-id — the line under the media is not the tile) */
 const tileIdOf = (el: Element): string | null => el.closest(".tr-tile[data-id]")?.getAttribute("data-id") ?? null;
@@ -663,6 +755,7 @@ export default memo(function TrendingReels({ rows, cols, shape, phone, openKey, 
       ofm={ofm}
       mix={mix}
       under={r.under}
+      pics={strips ? undefined : r.pics}
     />
   );
   const colStyle = phone ? undefined : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` };

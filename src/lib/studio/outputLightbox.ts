@@ -211,9 +211,13 @@ export function videoSwapSteps(t: Pick<VideoTryView, "steps" | "inner" | "reel">
   return [...out, ...sentSteps(t.inner.sent, HER_SENT)];
 }
 
-/** a Carousel try: her picture, then the made slides in plan order ("Slide 3/12 · Pro 2"); 3:4 */
-export function carouselItems(r: Pick<CarouselRunView, "photo" | "slides">, head: { no: number; engine: string; model: string; character?: string | null }): LbItem[] {
+/** a Carousel try: her picture, then the made slides in plan order ("Slide 3/12 · Pro 2"); 3:4. CM1: with the run's
+ *  `models` (carouselRunOf), Made with names the slides' and the grid's own models and qualities. */
+export function carouselItems(r: Pick<CarouselRunView, "photo" | "slides"> & { models?: CarouselRunView["models"] }, head: { no: number; engine: string; model: string; character?: string | null }): LbItem[] {
   const name = `Try ${head.no} · ${head.engine}`;
+  const m = r.models ?? null;
+  const slideWith = m ? `${m.slides}${m.slideQuality ? ` · ${m.slideQuality}` : ""} · 3:4` : `${head.model} · 1K · 3:4`;
+  const gridWith = m ? `${m.grid} · a ${m.gridQuality ? `${m.gridQuality} ` : ""}grid, cut in four` : `${head.model} · a 4K grid, cut in four`;
   const her = r.photo
     ? [itemOf({ url: r.photo, id: "Her picture", name, sub: head.character ? `${head.character}'s picture` : "Her picture", info: [{ label: "Picture", value: "The one the slides are made from" }] })]
     : [];
@@ -230,7 +234,7 @@ export function carouselItems(r: Pick<CarouselRunView, "photo" | "slides">, head
             info: [
               { label: "Position", value: s.tag },
               ...(s.sentence ? [{ label: "Sentence", value: s.sentence }] : []),
-              { label: "Made with", value: s.grid ? `${head.model} · a 4K grid, cut in four` : `${head.model} · 1K · 3:4` },
+              { label: "Made with", value: s.grid ? gridWith : slideWith },
             ],
             // SB2: Made from her picture (Side by side shows the slide beside it)
             ...(r.photo ? { sources: [{ ...FROM_WORDS.her, thumb: r.photo, video: false, url: r.photo, original: true as const }] } : {}),

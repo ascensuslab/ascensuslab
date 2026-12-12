@@ -60,13 +60,22 @@ export function neonFields(m: SwapMatch, place: unknown, bodyRefs: readonly stri
 }
 
 /** "Her hair is …. " — none of hers: left out (her face picture decides) */
-const hairLine = (l: CharacterLook): string => (l.hair ? `Her hair is ${l.hair}. ` : "");
+const hairLine = (l: CharacterLook): string =>
+  `${l.hair ? `Her hair is ${l.hair}. ` : ""}${l.description ? `Her description: ${/[.!?]$/.test(l.description) ? l.description : `${l.description}.`} ` : ""}`;
+/** SW1 (2026-12-11, Bartolic: the opening named a fixed set with a white circle that is not always there; "Image 4 is
+ *  just a body picture from all sides"): with no old boxes (l.plain) the opening says what Seedream gets — image 3 her
+ *  bust, image 4 her body from all sides — and nothing about a circle. The old-box runs keep the templates' words. */
+const PLAIN_REFS = "Image 3 is her bust and image 4 is her body from all sides";
 /** A's HEADER (it ends with "The photo: "). Pure. */
 export const poseHeader = (l: CharacterLook): string =>
-  `Image 1 is a depth map of the photo to make (brighter = closer): she follows its pose, framing, camera angle and silhouette exactly, and the room follows its shapes. Image 2 is her face, 1 to 1, and the only face reference. Images 3 and 4 give only ${l.figure}; ${l.clothes}, and the white circle only hides a face. ${hairLine(l)}The photo: `;
+  l.plain
+    ? `Image 1 is a depth map of the photo to make (brighter = closer): she follows its pose, framing, camera angle and silhouette exactly, and the room follows its shapes. Image 2 is her face, 1 to 1, and the only face reference. ${PLAIN_REFS}; they give only ${l.figure}, and the clothes in them are never worn and never appear. ${hairLine(l)}The photo: `
+    : `Image 1 is a depth map of the photo to make (brighter = closer): she follows its pose, framing, camera angle and silhouette exactly, and the room follows its shapes. Image 2 is her face, 1 to 1, and the only face reference. Images 3 and 4 give only ${l.figure}; ${l.clothes}, and the white circle only hides a face. ${hairLine(l)}The photo: `;
 /** B's HEADER_R (it ends with a space; "The photo: " follows). Pure. */
 export const bodyHeader = (l: CharacterLook): string =>
-  `Image 1 is a depth map of the room only (brighter = closer): the room follows its shapes, and she is placed in it exactly as the text describes, in its pose, framing and camera angle. Image 2 is her face, 1 to 1, and the only face reference. Images 3 and 4 are ${l.body}: her shoulders, bust, waist, hips and thighs come only from them; ${l.clothes}, and the white circle only hides a face. ${hairLine(l)}`;
+  l.plain
+    ? `Image 1 is a depth map of the room only (brighter = closer): the room follows its shapes, and she is placed in it exactly as the text describes, in its pose, framing and camera angle. Image 2 is her face, 1 to 1, and the only face reference. ${PLAIN_REFS}: her shoulders, bust, waist, hips and thighs come only from them, and the clothes in them are never worn and never appear. ${hairLine(l)}`
+    : `Image 1 is a depth map of the room only (brighter = closer): the room follows its shapes, and she is placed in it exactly as the text describes, in its pose, framing and camera angle. Image 2 is her face, 1 to 1, and the only face reference. Images 3 and 4 are ${l.body}: her shoulders, bust, waist, hips and thighs come only from them; ${l.clothes}, and the white circle only hides a face. ${hairLine(l)}`;
 /** the FOOTERs (each starts with a space). Pure. */
 export const poseFooter = (l: CharacterLook): string => ` ${l.age} Her chest is covered by her clothes, no cleavage. A real phone photo, no text.`;
 export const bodyFooter = (l: CharacterLook): string => ` ${l.age} Her chest is covered by her clothes. A real phone photo, no text.`;
@@ -530,6 +539,6 @@ uneven tone, no retouching). Keep the scene, pose, framing and clothing exactly 
 a look the photo does not have (no flash if there is none, no night if it is day). Write it as plain description inside
 the prompt, not as a separate list.`;
 
-export const BODY_BLOCK = `BODY. You also receive image 2 and image 3: the woman who will be in the new photo (her bust and her full body; the plain grey or white clothes in them are only fit references and the white circle only hides a face). She replaces the woman in image 1. Everything else stays exactly as you would write it for image 1: pose, framing, camera, clothing, room, light and the real-camera look, in the same wording style. But wherever the prompt touches the body, write HER body from images 2 and 3, never the body of the woman in image 1: one plain sentence with her real proportions as they look there (shoulder width, bust size and shape, waist, hips, thighs, overall build), and describe how the clothing from image 1 sits on that body. Do not describe her face or hair. Never mention reference images, image numbers or another woman in the prompt.`;
+export const BODY_BLOCK = `BODY. You also receive image 2 and image 3: the woman who will be in the new photo (her bust, and her body from all sides; the clothes in them are only fit references). She replaces the woman in image 1. Everything else stays exactly as you would write it for image 1: pose, framing, camera, clothing, room, light and the real-camera look, in the same wording style. But wherever the prompt touches the body, write HER body from images 2 and 3, never the body of the woman in image 1: one plain sentence with her real proportions as they look there (shoulder width, bust size and shape, waist, hips, thighs, overall build), and describe how the clothing from image 1 sits on that body. Do not describe her face or hair. Never mention reference images, image numbers or another woman in the prompt.`;
 
 export const USER_MESSAGE = `The woman in this picture will be replaced by another woman from reference pictures. Describe her pose, action, expression and clothes, but never her face, hair, skin, ethnicity, age or body.`;

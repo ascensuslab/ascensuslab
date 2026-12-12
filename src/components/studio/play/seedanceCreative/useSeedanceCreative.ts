@@ -1,0 +1,277 @@
+"use client";
+// SC1 (2026-12-12, docs/changes/2026-12-12-seedance-creative-sc1.md): Seedance creative's bar — its settings in the draft
+// (draft.settings[SC_ENGINE]), the clip (the bar's one video: Neon watches it, Seedance never gets it), her references
+// (hers, the bar's picks over them), the labelled products / props / scene, Seedance 2.5's own settings (its Atlas
+// schema, as a plain model's rows), and the two presses:
+//   Write     ONE run of the system workflow "Seedance creative · prompt" (/api/studio/seedance-creative; page
+//             "sc-step", so it is no try of the strip) — read back until it settles, its prompt into the bar
+//   Generate  ONE plain Seedance 2.5 Reference-to-video try (run-definition, as a plain model's Generate) with the
+//             prompt in the bar and @Image1..N in his manifest's order — a try of the strip like every engine's (the
+//             owner, 12-12: "you're just adding an engine"). The Output side is the Studio's own: nothing here reads tries.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "@/components/ui/feedback";
+import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
+import { initialValues, type FieldValue } from "@/components/models/modelsView";
+import { panelOf } from "@/components/playground/modelPageView";
+import { readModelInfo } from "@/lib/models/readInfo";
+import { studioFieldsOf } from "@/lib/studio/freeSize";
+import { buildStudioInputs } from "@/lib/studio/studioInputs";
+import { WorkflowsApiError, getRunViews, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
+import { modelDefinition } from "@/lib/workflows/oneStep";
+import { autoDurationOf, picUsed, sentSettings, stampOf, studioDefaults, studioStarts, withAutoDuration, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
+import type { CharacterWithAssets } from "@/lib/characters";
+import type { CatalogModel } from "@/lib/models/types";
+import { SC_CLIP_MAX_S, SC_NEON, SC_VIDEO_MODEL, scWriteUsd, type ScItemRole } from "@/lib/seedanceCreative/model";
+import {
+  SC_ENGINE, SC_HER_KEYS, SC_HER_NAMES, SC_NAME, checkPrompt, scBindingOf, generateBlocked, herDefaults, herOf, itemsFor, lookOf, missingLine, readScSettings, scManifestOf, scRequestOf, scSettingsValue, sentImages, setHerPick, tagOfUrl, writeBlocked,
+  type ScHerKey, type ScItem, type ScSettings,
+} from "@/lib/studio/seedanceCreative";
+import type { NewTry } from "../useStudioRuns";
+import { startVideoSwap } from "../swapVideo/useSwapVideo";
+import { useLlms } from "../useMakerPick";
+
+const PRICE_PAUSE_MS = 400;
+const POLL_MS = 3_000;
+const POLL_LIMIT_MS = 8 * 60_000;
+/** what a click on an empty place picks for: one of her four, or a new labelled picture of that kind */
+export type ScPickFor = ScHerKey | ScItem["role"];
+
+export function useSeedanceCreative(opts: {
+  on: boolean;
+  draft: StudioDraft | null;
+  setDraft: (f: (d: StudioDraft) => StudioDraft) => void;
+  character: CharacterWithAssets | null;
+  /** a file's size and length as the page read it (useMediaSize); undefined = still reading */
+  sizeOf: (url: string) => { w: number; h: number; seconds: number | null } | null | undefined;
+  /** the strip's own: a try sent now, the one on show, a try that failed at once */
+  add: (t: NewTry) => void;
+  select: (id: string) => void;
+  failed: (id: string, why: string) => void;
+}) {
+  const { on, draft, setDraft, character, add, select, failed } = opts;
+  const settings = useMemo(() => readScSettings(draft?.settings[SC_ENGINE]), [draft?.settings]);
+  const setSettings = useCallback(
+    (f: (s: ScSettings) => ScSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [SC_ENGINE]: scSettingsValue(f(readScSettings(d.settings[SC_ENGINE]))) } })),
+    [setDraft],
+  );
+  const characterId = draft?.characterId ?? null;
+
+  // ── the clip: the bar's one video ──
+  const clipUrl = draft?.pictures.find((p) => p.kind === "video")?.url ?? null;
+  const clipRead = clipUrl ? opts.sizeOf(clipUrl) : null;
+  /** its length is still being read */
+  const clipReading = !!clipUrl && clipRead === undefined;
+  const clipSeconds = clipRead?.seconds ?? null;
+  const clipW = clipRead?.w ?? 0;
+  const clipH = clipRead?.h ?? 0;
+  const clip = useMemo(() => (clipUrl ? { url: clipUrl, seconds: clipSeconds, ...(clipW && clipH ? { width: clipW, height: clipH } : {}) } : null), [clipUrl, clipSeconds, clipW, clipH]);
+  /** a new clip replaces the one in the bar (her pictures and the products are kept in the engine's settings) */
+  const setClip = useCallback((p: StudioPic | null) => setDraft((d) => ({ ...d, pictures: p ? [picUsed(p, true)] : [] })), [setDraft]);
+
+  // ── her references and the labelled pictures ──
+  const own = useMemo(() => herDefaults(character), [character]);
+  const her = useMemo(() => herOf(settings, characterId, own), [settings, characterId, own]);
+  const items = useMemo(() => itemsFor(settings, characterId), [settings, characterId]);
+  const setHer = useCallback((k: ScHerKey, v: string | null | undefined) => setSettings((s) => setHerPick(s, characterId, k, v)), [setSettings, characterId]);
+  /** the bar replaced or took out this one of hers (↶ puts hers back) */
+  const picked = useCallback((k: ScHerKey) => !!characterId && settings.herFor === characterId && settings.her[k] !== undefined, [characterId, settings.herFor, settings.her]);
+  const addItem = useCallback(
+    (role: ScItem["role"], pic: StudioPic) =>
+      setSettings((s) => {
+        const kept = itemsFor(s, characterId);
+        if (kept.some((i) => i.url === pic.url && i.role === role)) return s;
+        // her extras are hers: they need her picked (herFor) to stay
+        return { ...s, items: [...kept, { role, url: pic.url, label: "" }], ...(role === "extra" && s.herFor !== (characterId ?? "") ? { her: {}, herFor: characterId ?? "" } : {}) };
+      }),
+    [setSettings, characterId],
+  );
+  const removeItem = useCallback((url: string, role: ScItem["role"]) => setSettings((s) => ({ ...s, items: s.items.filter((i) => !(i.url === url && i.role === role)) })), [setSettings]);
+  const nameItem = useCallback((url: string, role: ScItem["role"], label: string) => setSettings((s) => ({ ...s, items: s.items.map((i) => (i.url === url && i.role === role ? { ...i, label } : i)) })), [setSettings]);
+  /** the place a click on an empty tile asked for: the next + on the right lands there */
+  const [pickFor, setPickFor] = useState<ScPickFor | null>(null);
+  /** a picture let go over a place (`spot` = its tile's: "face", "product" …), else the clicked place's, else hers → more
+   *  of her, any other → a product */
+  const put = useCallback(
+    (pic: StudioPic, spot?: string | null) => {
+      const to = (spot as ScPickFor | null | undefined) || pickFor || (pic.her ? "extra" : "product");
+      setPickFor(null);
+      if ((SC_HER_KEYS as readonly string[]).includes(to)) setHer(to as ScHerKey, pic.url);
+      else addItem(to as ScItem["role"], pic);
+    },
+    [pickFor, setHer, addItem],
+  );
+
+  // ── his manifest: the tags on the tiles, the order Seedance gets ──
+  const look = useMemo(() => lookOf(character), [character]);
+  const manifest = useMemo(() => scManifestOf(scBindingOf({ her, items, look })), [her, items, look]);
+  const tagOf = useCallback((url: string | null | undefined) => tagOfUrl(manifest, url), [manifest]);
+  const images = manifest?.images.length ?? 0;
+
+  // ── Seedance 2.5's own settings: its Atlas schema's rows, as a plain model's ──
+  const [info, setInfo] = useState<{ model: CatalogModel | null; err: string | null } | null>(null);
+  useEffect(() => {
+    if (!on || info?.model) return;
+    let live = true;
+    readModelInfo(SC_VIDEO_MODEL)
+      .then((a) => live && setInfo({ model: a.model, err: null }))
+      .catch((e: unknown) => live && setInfo({ model: null, err: e instanceof Error ? e.message : String(e) }));
+    return () => {
+      live = false;
+    };
+  }, [on, info?.model]);
+  const model0 = info?.model ?? null;
+  const model = useMemo(() => (model0 ? { ...model0, fields: studioFieldsOf(model0.id, model0.fields, "video") } : null), [model0]);
+  const fields = useMemo(() => model?.fields ?? [], [model]);
+  const set = useMemo(() => ({ ...studioStarts(fields, "video"), ...settings.params }), [fields, settings.params]);
+  // the Duration's Auto = the clip's length (Neon writes for that many seconds; the clip itself is never sent)
+  const dur = useMemo(() => autoDurationOf(fields, set, !clipUrl ? false : clipReading ? undefined : clipSeconds), [fields, set, clipUrl, clipReading, clipSeconds]);
+  const formValues = useMemo<Record<string, FieldValue>>(() => (model ? { ...initialValues(model.fields), ...studioDefaults(model.fields), ...dur.shown } : {}), [model, dur.shown]);
+  const panel0 = model ? panelOf(model, formValues) : null;
+  const panel = panel0 ? { ...panel0, settings: withAutoDuration(panel0.settings, dur) } : null;
+  const sent = model ? sentSettings(model.fields, dur.sent, null, "video") : { settings: {}, waiting: false };
+  const setParam = useCallback(
+    (name: string, v: FieldValue) =>
+      setSettings((s) => {
+        const params: Record<string, StudioValue> = { ...s.params };
+        if (v === null || v === "" || Array.isArray(v)) delete params[name];
+        else params[name] = v as StudioValue;
+        return { ...s, params };
+      }),
+    [setSettings],
+  );
+  const seconds = typeof sent.settings.duration === "number" && sent.settings.duration > 0 ? sent.settings.duration : null;
+  const ratio = typeof sent.settings.ratio === "string" ? sent.settings.ratio : null;
+
+  // ── Write: Neon watches the clip and writes the prompt ──
+  const writing = !!settings.writing;
+  const writeWhy = writeBlocked({ clip, reading: clipReading, her, images, writing });
+  const llms = useLlms(on);
+  const writeUsd = scWriteUsd({ seconds: clip?.seconds ?? null, images, pricing: llms?.find((m) => m.modelId === SC_NEON)?.pricing ?? null });
+  const write = async () => {
+    if (writeWhy) return toast({ kind: "err", title: "Not sent", detail: writeWhy });
+    const request = scRequestOf({ clip, her, items, s: settings, look, duration: seconds, ratio });
+    if (!request) return;
+    const id = crypto.randomUUID();
+    setSettings((s) => ({ ...s, writing: id }));
+    const no = await startVideoSwap(
+      {
+        id,
+        inputs: { request },
+        ...(characterId ? { characterId } : {}),
+        note: `Studio · ${SC_NAME} · the prompt`,
+        // its own page: the write run is a step of the bar, never a try of the strip
+        studio: { v: 1, page: "sc-step", model: SC_ENGINE },
+      },
+      "/api/studio/seedance-creative",
+    );
+    if (!no) return;
+    setSettings((s) => (s.writing === id ? { ...s, writing: "" } : s));
+    toast({ kind: "err", title: "Neon did not write", detail: no.why });
+  };
+  /** the write run read back until it settles (a page opened again picks up the one in flight) */
+  const runId = settings.writing;
+  const t0 = useRef<{ id: string; at: number } | null>(null);
+  useEffect(() => {
+    if (!on || !runId) return;
+    if (t0.current?.id !== runId) t0.current = { id: runId, at: Date.now() };
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const done = (p: Partial<ScSettings>, bad?: string) => {
+      setSettings((s) => (s.writing === runId ? { ...s, ...p, writing: "" } : s));
+      if (bad) toast({ kind: "err", title: "Neon did not write", detail: bad });
+    };
+    const tick = async () => {
+      const v = (await getRunViews([runId]).catch(() => ({})) as Record<string, import("@/lib/workflows/types").RunView>)[runId];
+      if (!live) return;
+      if (v?.status === "done") {
+        const prompt = typeof v.outputs?.prompt === "string" ? v.outputs.prompt : "";
+        return prompt.trim() ? done({ prompt }) : done({}, "Neon gave no prompt.");
+      }
+      if (v && (v.status === "failed" || v.status === "cancelled")) return done({}, v.steps.find((s) => s.error)?.error ?? v.error ?? "The run failed.");
+      if (Date.now() - (t0.current?.at ?? Date.now()) > POLL_LIMIT_MS) return done({}, "Neon took too long. Press Write again.");
+      timer = setTimeout(() => void tick(), POLL_MS);
+    };
+    timer = setTimeout(() => void tick(), POLL_MS);
+    return () => {
+      live = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [on, runId, setSettings]);
+
+  // ── Generate: one plain Seedance 2.5 try ──
+  const prompt = settings.prompt;
+  const report = useMemo(() => checkPrompt(prompt, manifest), [prompt, manifest]);
+  const missing = missingLine(report, manifest);
+  const sentMedia = useMemo(() => (manifest ? sentImages(manifest).map((m) => ({ url: m.url, kind: "image" as const })) : []), [manifest]);
+  const blocked = !model ? (info?.err ?? "Reading Seedance 2.5.") : dur.waiting ? "Reading the clip's length." : generateBlocked({ prompt, manifest, writing, report });
+  // the price of the try, read a moment after its inputs change (free; Seedance bills by the second)
+  const priced = model && manifest ? buildStudioInputs(model.fields, prompt.trim() || "-", sent.settings, sentMedia) : null;
+  const priceKey = priced?.ok && !dur.waiting ? JSON.stringify({ model: SC_VIDEO_MODEL, inputs: { ...priced.inputs, prompt: "-" } }) : "";
+  const [usd, setUsd] = useState<number | null>(null);
+  useEffect(() => {
+    if (!on || !priceKey) return void queueMicrotask(() => setUsd(null));
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/models/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: priceKey });
+        const b = (await res.json().catch(() => null)) as { estimate?: { usd?: number } | null } | null;
+        const n = b?.estimate?.usd;
+        setUsd(typeof n === "number" && n > 0 ? n : null);
+      } catch {
+        setUsd(null);
+      }
+    }, PRICE_PAUSE_MS);
+    return () => clearTimeout(t);
+  }, [on, priceKey]);
+
+  const generate = async () => {
+    if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
+    if (!draft || !model || !manifest) return;
+    const text = prompt.trim();
+    const b = buildStudioInputs(model.fields, text, sent.settings, sentMedia);
+    if (!b.ok) return toast({ kind: "err", title: "Not sent", detail: b.error });
+    const id = crypto.randomUUID();
+    // the stamp keeps her pictures as sent (her ★ may change later) and the prompt as sent
+    const frozen: ScSettings = { ...settings, writing: "", herFor: characterId ?? "", her: Object.fromEntries(SC_HER_KEYS.map((k) => [k, her[k] ?? ""])), items };
+    // the page's pictures = the clip alone (it opens again with the try; Seedance never got it)
+    const base = stampOf(draft);
+    const stamp = { ...base, prompt: text, pictures: base.pictures.filter((p) => p.kind === "video"), settings: scSettingsValue(frozen) };
+    add({ id, at: Date.now(), model: SC_ENGINE, template: null, original: null, prompt: text, characterId, refs: sentMedia.map((m) => m.url) });
+    select(id);
+    try {
+      const out = (await runDefinition({
+        definition: modelDefinition(model, { advanced: true }),
+        inputs: b.inputs,
+        id,
+        ...(characterId ? { characterId } : {}),
+        note: `Studio · ${SC_NAME}`,
+        stamp: { model: model.id, provider: "atlas" },
+        studio: stamp as unknown as Record<string, unknown>,
+      })) as RunStartAnswer;
+      if (out.status === "failed" || out.status === "cancelled") failed(id, (out.steps as { error?: string | null }[]).find((x) => typeof x.error === "string" && x.error)?.error ?? "The run failed.");
+    } catch (e) {
+      if (e instanceof WorkflowsApiError && e.status === 428) openProviderKeyDialog("atlas");
+      failed(id, e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  /** every picture of the bar for the Lightbox (the clip is the page's own) */
+  const lbExtra = useMemo<StudioPic[]>(
+    () => [
+      ...SC_HER_KEYS.flatMap((k) => (her[k] ? [{ url: her[k]!, kind: "image" as const, label: SC_HER_NAMES[k], from: tagOf(her[k]) || "Her" }] : [])),
+      ...items.map((i) => ({ url: i.url, kind: "image" as const, label: i.label || ROLE_NAMES[i.role], from: tagOf(i.url) || ROLE_NAMES[i.role] })),
+    ],
+    [her, items, tagOf],
+  );
+
+  return {
+    settings, setSettings, clip, setClip, clipMax: SC_CLIP_MAX_S, own, her, items, setHer, picked, addItem, removeItem, nameItem, pickFor, setPickFor, put,
+    manifest, tagOf, images, model, panel, formValues, sent, set, setParam,
+    writing, writeWhy, writeUsd, write, report, missing, blocked, usd, generate, lbExtra,
+  };
+}
+export type ScApi = ReturnType<typeof useSeedanceCreative>;
+
+/** a labelled picture's kind, as the bar names it */
+export const ROLE_NAMES: Readonly<Record<ScItem["role"], string>> = { extra: "More of her", product: "Product", prop: "Prop", scene: "Scene" };
+export const isItemRole = (x: string): x is ScItemRole => x === "product" || x === "prop" || x === "scene";

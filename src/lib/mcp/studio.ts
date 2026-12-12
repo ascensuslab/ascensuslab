@@ -10,7 +10,8 @@
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { readStoredLook } from "@/lib/characterSwap/look";
+import { descriptionOf, readStoredLook } from "@/lib/characterSwap/look";
+import { readKrea2Config } from "@/lib/krea2/loras";
 import { LIVE_LIMITS, type LiveState } from "@/lib/studio/live";
 import { putWrite, readLive } from "@/lib/studio/liveStore";
 import { ownerSetOf } from "@/lib/storageOwners";
@@ -31,8 +32,10 @@ async function herOf(ctx: McpCtx, id: string | null): Promise<{ name: string; lo
   if (!id) return null;
   const { data, error } = await ctx.admin.from("characters").select("name, settings").eq("id", id).eq("user_id", ctx.userId).maybeSingle();
   if (error || !data) return null;
-  const row = data as { name: string; settings: { look?: unknown } | null };
-  return { name: row.name, look: readStoredLook(row.settings?.look) };
+  const row = data as { name: string; settings: { look?: unknown; krea2?: unknown } | null };
+  // HD1: her one description (the old look boxes only seed it)
+  const description = descriptionOf(readStoredLook(row.settings?.look), readKrea2Config(row.settings?.krea2)?.details);
+  return { name: row.name, look: description ? { description } : null };
 }
 
 /** the state as words (the JSON Claude reads first), then each input's tag line and its picture(s) */

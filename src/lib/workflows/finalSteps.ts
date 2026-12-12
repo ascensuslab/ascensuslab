@@ -1,7 +1,7 @@
 // FG1 (2026-12-03 — the owner: "all the depth maps and all the cutouts … I don't wanna see these; I just wanna see the
 // final generation in the end", "only real gen show"): which steps of a run make its FINAL outputs.
 //
-// A row-making step (model · gpu — the nodes that write a `generations` row) is final when it makes what the run is for:
+// A row-making step (model · gpu — the nodes that write a `generations` row; CM1: the media split) is final when it makes what the run is for:
 //   - a recipe names its final steps (Recipe.finals — its steps are wired in code, so the outline carries no references);
 //   - any other run reads its definition: a row-making step whose result reaches the run's outputs, and that no other
 //     row-making step reads (directly or through scripts / media ops), is final.
@@ -15,6 +15,13 @@ import type { WorkflowDefinition } from "./types";
 
 /** the node kinds that write a generations row (nodes/model.ts, nodes/runpod.ts) */
 export const ROW_KINDS: readonly string[] = ["model", "gpu"];
+/** CM1 (2026-12-12): the media ops that write rows too — the Carousel's split writes one $0 row per cut slide
+ *  (nodes/media.ts), so a grid it cuts is a step on the way and the cut slides are the outputs */
+export const ROW_MEDIA_OPS: readonly string[] = ["split"];
+/** a step that writes generations rows: a row kind, or a media op that does. Pure. */
+export const makesRows = (s: { kind: string; with?: unknown }): boolean =>
+  ROW_KINDS.includes(s.kind) ||
+  (s.kind === "media" && !!s.with && typeof s.with === "object" && ROW_MEDIA_OPS.includes(String((s.with as { op?: unknown }).op)));
 
 const STEP_REF = /\$steps\.([A-Za-z_][\w-]*)/g;
 /** the step keys a value references ($steps.<key>…), anywhere inside it */
@@ -31,7 +38,8 @@ type DefShape = Pick<WorkflowDefinition, "steps" | "outputs">;
 export function finalStepKeys(def: DefShape): Set<string> {
   const steps = Array.isArray(def.steps) ? def.steps : [];
   const kind = new Map(steps.map((s) => [s.key, s.kind] as const));
-  const makes = (k: string) => ROW_KINDS.includes(kind.get(k) ?? "");
+  const rowMakers = new Set(steps.filter(makesRows).map((s) => s.key));
+  const makes = (k: string) => rowMakers.has(k);
   const reads = new Map(steps.map((s) => [s.key, refsOf({ with: s.with, map: s.map, when: s.when })] as const));
   /** the row-making steps reached from these refs through steps that make no row */
   const makersBehind = (refs: Iterable<string>): Set<string> => {

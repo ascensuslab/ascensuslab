@@ -124,7 +124,7 @@ export const definition: WorkflowDefinition = {
     script("paragraph", "Meta prompt", ["text", "given", "prompt"], ["paragraph", "from"]),
     script("swapPrompt", "Write the swap prompt", ["match", "look", "paragraph", "prompt", "takes"], ["prompt", "takes"]),
     { key: "swaps", kind: "model", title: "Seedream 5.5 Edit", map: "$steps.swapPrompt.outputs.takes", concurrency: 1, with: { model: REEL_SWAP }, retry: RETRY, timeoutS: 1800, onError: "skip" },
-    script("swapCheck", "The swap that came back", ["urls"], ["urls", "count"]),
+    script("swapCheck", "The swap that came back", ["urls", "errors"], ["urls", "count"]),
     { key: "cutout", kind: "model", title: "Cut-out", with: { model: REEL_CUTOUT }, retry: RETRY, timeoutS: 1800 },
     // 12-01: the room Bria leaves under the see-through part erased to white before Wan (media.ts `clean`; free)
     // SAM 3: the cut-out from her mask (`maskcut`); Bria / Midjourney: the room they leave hidden erased to white (`clean`)

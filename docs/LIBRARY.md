@@ -84,6 +84,7 @@ one of the account's own generation pictures (its file under the account's prefi
 `wardrobe/{account}/outfit/studio-<sha1 of the source key>.<ext>` — the original never moves — and recorded as kind
 `outfit`, folder `outfits`, then linked to her at the path. The same output again → its row (nothing copied or recorded
 twice).
+SV-U (2026-12-12): `character_id: null` (explicit; missing is still 404) files it with no model at `clean` only — no link, `character: null`, Unassigned Clean in All outfits, its raws Done by made_from as for Clean outfits.
 
 ## Raw › Done (RD1, 2026-12-06)
 Adam: he could not tell which raws were already extracted. Her Raw's **Done** folder = the link path `raw/done`
@@ -118,11 +119,15 @@ twice):
    for both.
 3. **Check** — the Qwen check (a body or mannequin left, a garment changed, shoes changed, an invented item, an accessory
    kept). No length check any more (OC2).
-4. **One retry at most, on the same engine** — when the check lists an issue or the first try made no picture. The retry
-   is checked the same way.
-5. **Verdict** — a passing try is saved to Clean (the retry if it passed, else the first; the save stamps the template
-   and engine actually used). When both tries made a picture and both failed the check, the one with **fewer issues**
-   (a tie → the first) is saved anyway with `review: true` and why — « To check » on the raw (Done) and on its Clean
+4. **One retry, on the same engine, only on a MAJOR error** (OC4, 2026-12-08, Adam: "relaunch only on a major error; a
+   small flaw I redo by hand") — when the check says the **body shows** (skin, a mannequin) or a **garment changed**, or
+   the first try made no picture. Minor issues alone (shoes changed, an invented item, an accessory kept), or a "not ok"
+   with no issue named, → no retry: the first try is kept as passing, the flaws said in its `reason` (« Kept; small
+   flaws: shoes changed. … »). The retry is checked the same way. (CHECK gives about one false alarm in four, so OC2's
+   "any issue → retry" paid a second try for nothing on many photos.)
+5. **Verdict** — of the tries that made a picture, one with **no major issue** wins, then the one with **fewer issues**
+   in all, a tie → the first; it is saved to Clean (the save stamps the template and engine actually used). When the
+   kept try still has a major issue (both tries failed), it is saved anyway with `review: true` and why — « To check » on the raw (Done) and on its Clean
    outfit, the reason on hover. Only **no picture at all** fails the run: the photo stays in Raw (« Failed · Retry », the
    reason on hover). A check call that errors (not a "not ok") → the picture is kept, `checked: false` (« Not checked »).
    The run's outputs always carry exactly ONE picture url.
@@ -142,6 +147,28 @@ row is the provider's reservation ceiling ($0.122528), not the bill ≈ $0.024�
 to » × photos); `/active` adds each item's `view`, `engine`, `attempt`, `checked`, and (OC2) `review` + `review_reason`.
 The panel's engine line: « Seedream 5.5 Edit · GPT Image 2.6 for micro shorts, micro skirts and mini dresses ». Detail:
 `docs/changes/2026-12-07-oc1-outfit-auto.md` (OC1 and OC2).
+**OC3 (2026-12-08, Adam).** Each try is its own generation, so All generations shows both: once the run is done, the try
+it kept wears « Kept » (green dot) and the other « Not kept » (muted), bottom-right on the tile, the meaning on hover, and
+the Lightbox's Info has a « Clean outfit » row (`lib/outfitClean/keptTag.ts`, `components/feed/useCleanKept.ts`: one
+batched `workflow_runs` read of `outputs.clean.kept` for the page's clean runs); a failed run shows nothing. History's
+tile for each photo is now the kept try (it showed the last one). The bag rule: the templates keep a bag she carries as
+a separate product item to the right of the outfit, so the check flags only a bag worn, held or hanging on the clothes
+(accessory kept), and a bag the photo does not show (invented item). `docs/changes/2026-12-08-oc3-kept-tag.md`.
+
+## Raw sort (RS1, 2026-12-08)
+Adam: a picture that lands in Raw but already shows the clothes alone (a product photo, a flat-lay, a ghost mannequin)
+belongs in Clean, never in « Clean outfits ». Each picture is read ONCE, when it first becomes a raw: an upload into her
+Raw or a link written at "raw" (never raw/done, never a picture moved back from Clean or Done), and every picture of the
+agency's Telegram intake (assigned or not). The system workflow `raw-sort` (worker, Gemini 3.8 Flash, the prompt verbatim
+in `lib/rawSort/words.ts`) answers `{ why, person_visible, clothes_shown }`; product = no person AND clothes shown —
+anything else, a failed or unclear read included, stays Raw. The minute tick files the answer (≈ 1 min later): it is kept
+on the picture (`labels.sort`, written once; a picture with one is never read again), and a product's links in Raw move
+to "clean" (compare-and-set: a link someone moved meanwhile stays put; bytes and url untouched). An unassigned product
+picture counts as Clean in All outfits. On the account's OpenRouter key: none → nothing, the picture stays Raw. The runs
+are hidden from History (Costs still count them). « Clean outfits » skips a picked raw already sorted as a product
+(« Already clean: filed in Clean, nothing generated ») and files it in Clean. Pictures already in the Library before RS1:
+`POST /api/wardrobe/raw-sort { item_ids (1–100) }` sorts those still Raw and not sorted (no UI; `lib/rawSort/pick.ts`); a
+labelling write in mode "set" keeps `labels.sort` and `labels.source`. `docs/changes/2026-12-08-rs1-raw-sort.md`.
 
 ## All outfits (RD1k, 2026-12-06)
 Adam: one place with the outfits of ALL models. The tree's first row, **All outfits**, above Characters (the page only;

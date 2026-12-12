@@ -118,7 +118,7 @@
               "properties": {
                 "element_id": {
                   "type": "integer",
-                  "description": "ID of an existing subject from the Kling element library (64-bit integer). Mutually exclusive with element_name."
+                  "description": "ID of an existing subject: a preset subject or one this account created, as listed by GET /api/v1/model/elements?type=preset|mine (pass the element_id from the list; a numeric string is also accepted). Subjects created inline by earlier generations are returned in data.element_results. Mutually exclusive with element_name."
                 },
                 "element_name": {
                   "type": "string",
@@ -126,7 +126,7 @@
                 },
                 "element_description": {
                   "type": "string",
-                  "description": "Optional description of the new subject (max 100 characters)."
+                  "description": "Description of the new subject (max 100 characters). Required when creating a subject; requests that omit it fall back to element_name."
                 },
                 "reference_type": {
                   "type": "string",
@@ -159,6 +159,11 @@
                 "element_voice_id": {
                   "type": "string",
                   "description": "Optional: binds an existing voice (custom or preset voice_id) to this inline-created subject. Empty means no voice is bound. Only supported for character/humanoid image subjects (reference_type=image_refer)."
+                },
+                "use_video_voice": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Optional, video_refer only: use the speaker's own voice from refer_videos as the subject's voice. A reusable custom voice is created from the clip (the clip must be 5-8 seconds, 720-2160px tall, 16:9 or 9:16, with one clean voice; a clip measured outside these limits fails the request before anything is created or billed) and bound to the new subject; its voice_id is returned in data.element_results[].voice and listed by GET /api/v1/model/voices?type=mine. Mutually exclusive with element_voice_id."
                 }
               },
               "allOf": [
@@ -196,12 +201,16 @@
                       },
                       "element_voice_id": {
                         "x-hidden": true
+                      },
+                      "use_video_voice": {
+                        "x-hidden": true
                       }
                     }
                   },
                   "else": {
                     "required": [
                       "element_name",
+                      "element_description",
                       "reference_type"
                     ]
                   }
@@ -247,6 +256,9 @@
                       },
                       "refer_images": {
                         "minItems": 1
+                      },
+                      "use_video_voice": {
+                        "x-hidden": true
                       }
                     }
                   }

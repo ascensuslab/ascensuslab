@@ -201,6 +201,10 @@ ff(["-f", "lavfi", "-i", "testsrc=size=48x48:rate=1", "-frames:v", "1", join(tmp
 ff(["-f", "lavfi", "-i", "testsrc=size=24x24:rate=1", "-frames:v", "1", join(tmp, "dot.png")]);
 const LAND = readFileSync(join(tmp, "land.mp4"));
 const PORT = readFileSync(join(tmp, "port.mp4"));
+// OP12 D2 (2026-12-08): a stored video's moov is moved first (the provider's bytes otherwise kept) — land.mp4 has its moov
+// last, so its mirror = LAND with the moov moved (same length); port.mp4 is already fast start. Repinned by MU1.
+const { moveMoovFirst } = await import("@/lib/faststart");
+const LAND_STORED = moveMoovFirst(LAND).buffer ?? LAND;
 const CLIP = readFileSync(join(tmp, "clip.mp4"));
 const FACE = readFileSync(join(tmp, "face.jpg"));
 const DOT = readFileSync(join(tmp, "dot.png"));
@@ -913,7 +917,7 @@ const clearRun = () => {
   const { o, g } = await settleOne(runRow(), pred);
   check("R 2 outputs → completed, image_urls = both mirrors in the provider's order", o === "completed" && g.status === "completed" &&
     eq(g.image_urls, [`${LOCAL}/${key("output_0.mp4")}`, `${LOCAL}/${key("output_1.mp4")}`]) && g.error === null && !!g.completed_at, g.image_urls);
-  check("R the mirrors: byte for byte, video/mp4, immutable", bucket.get(key("output_0.mp4"))?.body.equals(LAND) === true &&
+  check("R the mirrors: byte for byte (OP12 D2: the moov first), video/mp4, immutable", bucket.get(key("output_0.mp4"))?.body.equals(LAND_STORED) === true &&
     bucket.get(key("output_1.mp4"))?.body.equals(PORT) === true && bucket.get(key("output_0.mp4"))?.type === "video/mp4" &&
     bucket.get(key("output_1.mp4"))?.cache === IMMUTABLE);
   check("R a still for EACH mp4, before the flip", isJpeg(bucket.get(key("output_0.mp4.poster.jpg"))?.body) && isJpeg(bucket.get(key("output_1.mp4.poster.jpg"))?.body) &&
@@ -936,7 +940,7 @@ const clearRun = () => {
   const row = runRow({ r2_prefix: prefix, character_id: CHAR }, { characterId: CHAR });
   const { o, g } = await settleOne(row, predictionDone([out("out0.mp4")], [false]));
   check("W settle: a run about a character → output_0.mp4 + its still in the character's videos folder, nothing in generations/",
-    o === "completed" && eq(g.image_urls, [`${LOCAL}/${prefix}/output_0.mp4`]) && bucket.get(`${prefix}/output_0.mp4`)?.body.equals(LAND) === true &&
+    o === "completed" && eq(g.image_urls, [`${LOCAL}/${prefix}/output_0.mp4`]) && bucket.get(`${prefix}/output_0.mp4`)?.body.equals(LAND_STORED) === true &&
     isJpeg(bucket.get(`${prefix}/output_0.mp4.poster.jpg`)?.body) && ![...bucket.keys()].some((k) => k.startsWith(`generations/${UID}/${R}/`)), g.image_urls);
   check("W atlasMirrorKey follows the row's r2_prefix", settle.atlasMirrorKey(row as Any) === `${prefix}/output_0.mp4`, settle.atlasMirrorKey(row as Any));
 }
