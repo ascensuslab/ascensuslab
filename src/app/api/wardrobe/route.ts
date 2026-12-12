@@ -24,10 +24,11 @@ import {
   listWardrobeFolders,
   updateWardrobeItem,
   wardrobeDbError,
-  wardrobePrefix, checkLibraryPicture, findWardrobeItemByUrl, readUploaders, referencePictureSize, toWardrobeItem } from "@/lib/wardrobeServer";
+  wardrobePrefix, checkLibraryPicture, findWardrobeItemByUrl, readUploaders, referencePictureSize, toWardrobeItem, LIBRARY_TIMING_PARTS } from "@/lib/wardrobeServer";
 import { mediaFamilyOf, typeOfExt } from "@/lib/mediaTypes";
 import { CHARACTER_NOT_FOUND, LINK_BAD_PATH, createCharacterFolder, deleteCharacterFolder, linkedList } from "@/lib/wardrobeLinks";
 import { withTrashReceipt } from "@/lib/trash/receipt";
+import { timedPart, timingOf, type Timings } from "@/lib/serverTiming";
 
 // The wardrobe library: the account-wide outfits, backgrounds and misc references, in folders. The file itself is
 // already on R2 — the browser uploads it with uploadFile(file, { scope: wardrobeScope(kind) }), which files it under
@@ -80,6 +81,8 @@ import { withTrashReceipt } from "@/lib/trash/receipt";
 // user's items · 400 with a plain message · 500 {error:"run supabase/phase-ad-wardrobe.sql"} while
 // the table is missing · 500 {error:"run supabase/phase-aj-wardrobe-misc.sql"} for a 'misc' row
 // while the kind check still takes only outfit / background.
+// Server-Timing on ?library=1 (SP-W5 9, 2026-12-12, measure only): gate, items, folders, uploaders, reads, links, json
+// (ms) + bytes and n (the body's size and its items, in the dur field) — LIBRARY_TIMING_PARTS (lib/wardrobeServer.ts).
 
 const NOT_FOUND = { error: "wardrobe item not found" };
 const NO_BODY = "The request has no picture.";
@@ -101,6 +104,7 @@ function readPx(v: unknown): number | null | undefined {
 }
 
 export async function GET(req: NextRequest) {
+  const t0 = performance.now();
   const { user, refusal } = await requireActiveUser();
   if (!user) return refusal;
   // ?character=<id> → that character's folder (absent = every picture); &path=<p> → her folder at that path
@@ -110,16 +114,23 @@ export async function GET(req: NextRequest) {
   if (path === null) return bad(LINK_BAD_PATH);
   const noCharacter = () => NextResponse.json({ error: CHARACTER_NOT_FOUND }, { status: 404 });
   if (req.nextUrl.searchParams.get("library") === "1") {
+    const t: Timings<(typeof LIBRARY_TIMING_PARTS)[number]> = { gate: performance.now() - t0 };
     try {
       const admin = createAdminClient();
-      const [all, folders, uploaders] = await Promise.all([
-        listWardrobeForUser(admin, user.id),
-        listWardrobeFolders(admin, user.id, { characters: true }),
-        readUploaders(admin, user.id),
-      ]);
-      const items = await linkedList(admin, user.id, all, character, path);
+      const [all, folders, uploaders] = await timedPart(t, "reads", () => Promise.all([
+        timedPart(t, "items", () => listWardrobeForUser(admin, user.id)),
+        timedPart(t, "folders", () => listWardrobeFolders(admin, user.id, { characters: true })),
+        timedPart(t, "uploaders", () => readUploaders(admin, user.id)),
+      ]));
+      const items = await timedPart(t, "links", () => linkedList(admin, user.id, all, character, path));
       if (!items) return noCharacter();
-      return NextResponse.json({ items: items.map((it) => ({ ...it, uploaded_by: uploaders.get(it.id) ?? null })), folders });
+      // the same body NextResponse.json sent, its shaping + JSON timed and sized
+      const j0 = performance.now();
+      const body = JSON.stringify({ items: items.map((it) => ({ ...it, uploaded_by: uploaders.get(it.id) ?? null })), folders });
+      t.json = performance.now() - j0;
+      t.bytes = Buffer.byteLength(body);
+      t.n = items.length;
+      return new NextResponse(body, { headers: { "Content-Type": "application/json", "Server-Timing": timingOf(LIBRARY_TIMING_PARTS, t) } });
     } catch (e) {
       return failed(e);
     }

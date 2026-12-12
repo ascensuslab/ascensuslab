@@ -570,6 +570,44 @@ section("G LB5 — the migration and the data SQL");
   ], [true, true, true, 2, true, true, true, true, 3, false, true]);
 }
 
+section("H SP-W5 9 — ?library=1 says where its server time goes (Server-Timing, measure only)");
+{
+  const links = [{ item_id: I1, character_id: ANNA, user_id: OWNER, added_by: OWNER, added_at: "2026-11-05T10:00:00.000Z" }];
+  pg.reset(fixture(links));
+  as(OWNER);
+  const r = await wardrobeRoute.GET(new NextRequest("http://localhost/api/wardrobe?library=1"));
+  const text = await r.text();
+  const st = r.headers.get("server-timing") ?? "";
+  const parts = st.split(", ").map((x) => x.split(";")[0]);
+  const dur = (k: string) => Number(new RegExp(`(?:^|, )${k};dur=([0-9.]+)`).exec(st)?.[1] ?? NaN);
+  const body = JSON.parse(text || "null") as Any;
+  check("H ?library=1: a Server-Timing header with every part, in order (gate items folders uploaders reads links json bytes n)", parts, ["gate", "items", "folders", "uploaders", "reads", "links", "json", "bytes", "n"]);
+  check("H bytes = the body's size, n = its items; each time a number ≥ 0; the three reads' wall ≥ each of them", [
+    dur("bytes") === Buffer.byteLength(text), dur("n") === body?.items?.length,
+    ["gate", "items", "folders", "uploaders", "reads", "links", "json"].every((k) => Number.isFinite(dur(k)) && dur(k) >= 0),
+    dur("reads") + 0.15 >= Math.max(dur("items"), dur("folders"), dur("uploaders")),
+  ], [true, true, true, true]);
+  check("H the answer is the same JSON as before: { items (with characters, paths, uploaded_by), folders }, application/json", [
+    r.status, r.headers.get("content-type")?.startsWith("application/json"), Object.keys(body ?? {}), body?.items?.map((it: Any) => String(it.id).slice(-2)),
+    body?.items?.every((it: Any) => Array.isArray(it.characters) && !!it.paths && "uploaded_by" in it), body?.folders?.map((f: Any) => f.path),
+  ], [200, true, ["items", "folders"], ["02", "01", "03"], true, ["outfits/empty"]]);
+  const k = await wardrobeRoute.GET(new NextRequest("http://localhost/api/wardrobe?kind=outfit"));
+  check("H the other reads (?kind=, no ?library) are as they were: no Server-Timing", [k.status, k.headers.get("server-timing")], [200, null]);
+  pg.reset(fixture(links));
+  pg.failNext = { table: "wardrobe_character_items", code: "XX000", message: "the read failed" };
+  const bad = await wardrobeRoute.GET(new NextRequest("http://localhost/api/wardrobe?library=1"));
+  check("H a failed read still answers 500 with words (no timing kept)", [bad.status, /the read failed/.test(((await bad.json().catch(() => null)) as Any)?.error ?? "")], [500, true]);
+  const T = await import("@/lib/serverTiming");
+  check("H timingOf: the parts measured, in the given order, 0.1 ms; unmeasured or not finite left out", T.timingOf(["a", "b", "c", "d"], { c: 1.26, a: 2, d: NaN }), "a;dur=2, c;dur=1.3");
+  let n = 0;
+  const tt: Record<string, number> = {};
+  const v = await T.timedPart(tt, "x", async () => "v", () => (n += 5));
+  const none = await T.timedPart(undefined, "x", async () => "w");
+  const threw = await T.timedPart(tt, "y", async () => { throw new Error("boom"); }).catch((e: Error) => e.message);
+  check("H timedPart: the answer and its time; no timings → the read as it was; a throw keeps no time and throws", [v, tt.x, none, threw, "y" in tt], ["v", 5, "w", "boom", false]);
+  AR.setSessionDeps(null);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);
 process.exit(0);
