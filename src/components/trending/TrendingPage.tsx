@@ -173,6 +173,7 @@ import { swapHandoffHref } from "@/lib/characterSwap/video";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
 import { DoneTag, UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
 import { runsFor, runsOf } from "@/lib/originals";
+import { TRENDING_CHAR_KEY } from "@/lib/early/trendingEarly";
 
 const SHAPE_KEY = "rs.trending.shape";
 /** Select's black button: the set's reels to the Video Studio's Character swap (BK1; it was Blueprints) */
@@ -180,7 +181,7 @@ const SWAP_DO = { label: "Open in Character swap", tip: "Its reels go to the Vid
 const COLS_KEY = "rs.trending.cols";
 /** ST1: Select mode's action in the Studio */
 const ST_PUT = (n: number) => `Put ${n} in the bar`;
-const CHAR_KEY = "rs.trending.character";
+const CHAR_KEY = TRENDING_CHAR_KEY;
 /** the Lightbox reads the Trending tab's next tiles when it steps this close to the held end (OP6) */
 const LB_AHEAD = 4;
 /** All content reads on by itself up to this many (the first page 48, then 100 a page), more on scroll. While the
@@ -263,6 +264,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
 
   // the per-browser choices (read after mount — the server and the hydration pass draw the defaults)
   const [prefs, setPrefs] = useState<Prefs>({ shape: "rows", zoom: TR_COLS_DEFAULT, lastChar: null, followed: "profiles" });
+  // SP-W5 6: the views' keys wait for these (the kept character is in the key): no first read for the wrong character,
+  // and a document load's early read (lib/early/trendingEarly.ts) is asked for the key it read
+  const [prefsRead, setPrefsRead] = useState(false);
   useEffect(() => {
     queueMicrotask(() => {
       try {
@@ -277,6 +281,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       } catch {
         // the defaults
       }
+      setPrefsRead(true);
     });
   }, []);
   const setPref = <K extends keyof Prefs>(k: K, v: Prefs[K], store: [string, string]) => {
@@ -295,9 +300,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   // scroll, and the numbers); it stays held behind Profiles, a library and All content, so the way back is instant
   const libKind: LibKind = url.lib.kind;
   const active = embed?.active ?? true;
-  const trView = useTrendingView(view === "reels" ? trSearch(url.tr) : null, active && view === "reels");
+  const trView = useTrendingView(view === "reels" && prefsRead ? trSearch(url.tr) : null, active && view === "reels");
   // OP6 PR 3: a followed profile's library = its view too (no poll, as before; highlights are read apart)
-  const libView = useTrendingView(view === "library" && profile && libKind !== "highlights" ? libViewSearch(profile, url.lib, url.characterGiven) : null, active && view === "library", { live: false });
+  const libView = useTrendingView(view === "library" && prefsRead && profile && libKind !== "highlights" ? libViewSearch(profile, url.lib, url.characterGiven) : null, active && view === "library", { live: false });
   /** the server's view on screen (the Trending tab, a library) — null for All content and the cards */
   const vw = view === "reels" ? trView : view === "library" && libKind !== "highlights" ? libView : null;
   // TH-AC1: All content's list (the Trending view stays held behind it, as behind the Profiles cards)

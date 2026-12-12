@@ -348,5 +348,87 @@ section("(g) SP-W5 4: where the view's time goes on the server (Server-Timing), 
   ], [true, true, true, false]);
 }
 
+section("(h) SP-W5 6: a document load of /trending starts its view read with the document (early boot), the page takes it once");
+{
+  const vm = await import("node:vm");
+  const { readFileSync } = await import("node:fs");
+  type EarlyMod = {
+    TRENDING_EARLY_BOOT: string; TRENDING_EARLY_KEYS: { answer: string; at: string; key: string; taken: string }; TRENDING_EARLY_MAX_MS: number;
+    TRENDING_CHAR_KEY: string; trendingViewUrl: (qs: string, extra?: Record<string, string>) => string;
+    takeTrendingEarly: (key: string, host?: Record<string, unknown>, now?: number) => Promise<unknown> | null;
+    earlyViewOr: <T>(early: Promise<unknown> | null, read: () => Promise<T>) => Promise<T>;
+  };
+  const E = (await import("@/lib/early/trendingEarly").catch(() => null)) as EarlyMod | null;
+  if (!E) {
+    check("(h) lib/early/trendingEarly.ts exists", false, true);
+  } else {
+    const body = { ids: ["a"], truncated: false, items: [], summary: { todo: 0 }, asOf: null, source: "agency" };
+    // the page's own key for a plain /trending (no query), with what this browser keeps as its last character
+    const pageKey = (kept: string | null) => TM.trSearch(TM.readTrUrl(new URLSearchParams(""), kept && kept !== "all" ? kept : null).tr);
+    const boot = async (o: { path?: string; search?: string; kept?: string | null; answer?: "ok" | "500" | "bad" | "throw" | "nofetch"; storage?: "throws"; win?: Record<string, unknown> }) => {
+      const calls: { url: string; init: unknown }[] = [];
+      const win = o.win ?? {};
+      const fetch = (url: string, init: unknown) => {
+        calls.push({ url, init });
+        if (o.answer === "throw") return Promise.reject(new Error("offline"));
+        if (o.answer === "500") return Promise.resolve({ ok: false, json: () => Promise.resolve({ error: "x" }) });
+        if (o.answer === "bad") return Promise.resolve({ ok: true, json: () => Promise.reject(new SyntaxError("bad")) });
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
+      };
+      const localStorage = { getItem: (k: string) => { if (o.storage === "throws") throw new Error("denied"); return k === E.TRENDING_CHAR_KEY ? (o.kept ?? null) : null; } };
+      const ctx: Record<string, unknown> = { location: { pathname: o.path ?? "/trending", search: o.search ?? "" }, window: win, localStorage, URLSearchParams, Date };
+      if (o.answer !== "nofetch") ctx.fetch = fetch;
+      let threw = false;
+      try { vm.runInNewContext(`"use strict";${E.TRENDING_EARLY_BOOT}`, ctx); } catch { threw = true; }
+      const p = win[E.TRENDING_EARLY_KEYS.answer] as Promise<unknown> | undefined;
+      let value: unknown = "none";
+      let rejected = false;
+      if (p) await p.then((v) => (value = v === body ? "body" : v), () => (rejected = true));
+      return { threw, calls, value, rejected, key: win[E.TRENDING_EARLY_KEYS.key], at: typeof win[E.TRENDING_EARLY_KEYS.at] };
+    };
+    const kepts = [null, "all", "8f0d5c2e-1111-4222-8333-944455556666", "x y&z=1"];
+    const runs = await Promise.all(kepts.map((kept) => boot({ kept })));
+    check("(h1) the boot on a plain /trending: the page's own key and URL (trSearch over readTrUrl with the kept last character), no-store, same-origin; its start time kept", [
+      runs.map((r) => [r.key, r.calls.map((c) => c.url), r.value, r.at, r.threw]), runs[0].calls[0]?.init,
+    ], [kepts.map((k) => [pageKey(k), [E.trendingViewUrl(pageKey(k))], "body", "number", false]), { cache: "no-store", credentials: "same-origin" }]);
+    const none = await Promise.all([boot({ search: "?status=all" }), boot({ search: "?tile=ofm" }), boot({ path: "/trending/x" }), boot({ path: "/studio" }), boot({ answer: "nofetch" }), boot({ win: { [E.TRENDING_EARLY_KEYS.taken]: true } })]);
+    check("(h1) no read: a query on the URL (its key is the page's to build), another path, no fetch, a boot that runs after the take", none.map((r) => [r.calls.length, r.value, r.key ?? null, r.threw]), Array(6).fill([0, "none", null, false]));
+    const fails = await Promise.all([boot({ answer: "500" }), boot({ answer: "bad" }), boot({ answer: "throw" }), boot({ storage: "throws" })]);
+    check("(h2) the boot never throws and never rejects: a 500, bad JSON, a network error → null; storage refused → the default key", fails.map((r) => [r.threw, r.rejected, r.value, r.key]), [[false, false, null, pageKey(null)], [false, false, null, pageKey(null)], [false, false, null, pageKey(null)], [false, false, "body", pageKey(null)]]);
+    const K = E.TRENDING_EARLY_KEYS;
+    const host = (key: string, at: unknown) => ({ [K.answer]: Promise.resolve(body), [K.at]: at, [K.key]: key }) as Record<string, unknown>;
+    const h1 = host("character=all", 1000);
+    const first = E.takeTrendingEarly("character=all", h1, 1500);
+    const again = E.takeTrendingEarly("character=all", h1, 1600);
+    const other = host("character=all", 1000);
+    check("(h3) takeTrendingEarly: once (the keys cleared, the taken mark left), only for the same key and under 10 s; another key, older, from the future or no time → none (and dropped)", [
+      !!first, again, h1[K.answer], h1[K.at], h1[K.key], h1[K.taken],
+      E.takeTrendingEarly("character=abc", other, 1500), other[K.answer], other[K.taken],
+      E.takeTrendingEarly("character=all", host("character=all", 1000), 11_001), E.takeTrendingEarly("character=all", host("character=all", 1000), 999), E.takeTrendingEarly("character=all", host("character=all", undefined), 1000),
+      E.takeTrendingEarly("character=all", undefined), E.TRENDING_EARLY_MAX_MS,
+    ], [true, null, undefined, undefined, undefined, true, null, undefined, true, null, null, null, null, 10_000]);
+    let reads = 0;
+    const read = async () => (reads++, "read");
+    const used = await E.earlyViewOr(Promise.resolve(body), read);
+    const n0 = reads;
+    const fell = await Promise.all([E.earlyViewOr(Promise.resolve(null), read), E.earlyViewOr(Promise.resolve({ ids: "x" }), read), E.earlyViewOr(Promise.resolve({ ids: [], items: [] }), read), E.earlyViewOr(Promise.reject(new Error("x")), read), E.earlyViewOr(null, read)]);
+    check("(h4) earlyViewOr: a clean view answer (ids, items, summary) is used with no read; null, a wrong shape, a rejection or none → the page's own read", [(used as unknown) === body, n0, fell, reads - n0], [true, 0, Array(5).fill("read"), 5]);
+    check("(h4) one URL builder: the hook's reads and the boot's", [E.trendingViewUrl("character=all"), E.trendingViewUrl("character=all", { since: "t" }), E.trendingViewUrl("", { since: "t" }), E.trendingViewUrl("")], ["/api/trending/view?character=all", "/api/trending/view?character=all&since=t", "/api/trending/view?since=t", "/api/trending/view"]);
+    const lay = readFileSync("src/app/layout.tsx", "utf8");
+    const hook = readFileSync("src/components/trending/useTrendingView.ts", "utf8");
+    const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+    const modAt = lay.indexOf('<script type="module" async dangerouslySetInnerHTML={{ __html: TRENDING_EARLY_BOOT }} />');
+    const plainAt = lay.search(/<script dangerouslySetInnerHTML=/);
+    check("(h5) the wiring: the layout runs the boot once, as an async module ahead of every plain inline script; each reload offers the early read (taken once) and reads through the one URL builder; the page's view keys wait for its kept choices (no first read for the wrong character); the page keeps its last character under the boot's key", [
+      modAt > lay.indexOf("<body") && plainAt > modAt && (lay.match(/__html: TRENDING_EARLY_BOOT/g) ?? []).length === 1 && !/\bthis\b/.test(E.TRENDING_EARLY_BOOT),
+      /const v = await earlyViewOr\(takeTrendingEarly\(k\), \(\) => fetchView\(k, \{\}, ctl\.signal\)\);/.test(hook),
+      /getJson<TrendingViewAnswer>\(trendingViewUrl\(qs, extra\), "The feed", signal\)/.test(hook),
+      /useTrendingView\(view === "reels" && prefsRead \? trSearch\(url\.tr\) : null, active && view === "reels"\)/.test(pg),
+      /useTrendingView\(view === "library" && prefsRead && profile && libKind !== "highlights" \?/.test(pg),
+      /const CHAR_KEY = TRENDING_CHAR_KEY;/.test(pg), E.TRENDING_CHAR_KEY,
+    ], [true, true, true, true, true, true, "rs.trending.character"]);
+  }
+}
+
 console.log(`\n${pass}/${pass + fail} OK`);
 process.exit(fail ? 1 : 0);
