@@ -1,9 +1,9 @@
 // VE1 (2026-12-12, docs/changes/2026-12-12-voice-engine-ve1.md): the Voice engine in the Video Studio's Engine menu —
 // its id, words, the bar's settings (kept in the draft as primitives, draft.settings[VOICE_ENGINE]) and the run's inputs.
 // PURE. A press = one run of the system workflow "Dubbing + Lip-sync" (lib/voiceEngine/model.ts), a Studio try like any engine's.
-import { DEFAULT_LIP, SIMILARITY_DEFAULT, isLipModel, lipInfo, lipUsdOf, modeOf, similarityOf, type LipModel, type VoiceMode } from "@/lib/voiceEngine/model";
+import { DEFAULT_LIP, LIP_MODELS, SIMILARITY_DEFAULT, isLipModel, lipInfo, lipUsdOf, modeOf, similarityOf, type LipModel, type VoiceMode } from "@/lib/voiceEngine/model";
 import { isDubLanguage } from "@/lib/dubbing/languages";
-import { DUB_V2_CREDITS_PER_SEC, dubCreditsText, dubMoney, dubPriceOf } from "@/lib/dubbing/price";
+import { DUB_CREDIT_USD, DUB_V2_CREDITS_PER_SEC, dubCreditsText, dubMoney, dubPriceOf } from "@/lib/dubbing/price";
 import type { StudioValue } from "@/lib/studio/play";
 
 /** the "-video" ending makes it a Video Studio engine (lib/studio/play.ts studioKindOf) */
@@ -65,6 +65,18 @@ export function voiceRunInputs(o: { video: string; characterId: string | null; s
     ...(text ? { text, voiceId: o.s.voiceId || o.herVoiceId, spoken: o.s.spoken, place: o.s.place, preset: "video" } : { target: o.s.target, similarity: similarityOf(o.s.similarity) }),
     ...(o.characterId ? { characterId: o.characterId } : {}),
     veed: o.s.lip === "veed",
+  };
+}
+
+/** VE6 (Adam 12-12: the true price everywhere): the Engine menu row's chip and hover — a dub run per second of video =
+ *  the dub (lib/dubbing/price.ts' rate) + the cheapest lip-sync (LIP_MODELS); computed, never typed. `fmt` = the Studio's
+ *  money formatter. A line in her CRM voice has no credits rate, so it is priced on the lip-sync alone. */
+export function voiceMenuPrice(fmt: (usd: number) => string = dubMoney): { chip: string; tip: string } {
+  const dubPerSec = DUB_V2_CREDITS_PER_SEC * DUB_CREDIT_USD;
+  const lipPerSec = Math.min(...LIP_MODELS.map((m) => m.usdPerSecond));
+  return {
+    chip: `≈ ${fmt(dubPerSec + lipPerSec)}/s · dub + lip-sync`,
+    tip: `Dub ≈ ${fmt(dubPerSec)}/s (${dubCreditsText(DUB_V2_CREDITS_PER_SEC)} ElevenLabs credits a second) + lip-sync from ${fmt(lipPerSec)}/s. A line said in her CRM voice is priced on the lip-sync alone.`,
   };
 }
 

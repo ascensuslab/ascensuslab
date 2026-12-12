@@ -68,3 +68,5 @@ falls back to the default. Engine runs unchanged. `npm run voice-engine:golden` 
 
 **VE5 · renamed (Adam 12-12).** The engine the user sees is "Dubbing + Lip-sync" (`VOICE_NAME`): Engine menu row, engine button, side pane, tries/History label, the system workflow's and recipe's display name, the lip-sync generation's prompt and the ElevenLabs project name.
 Stable: `custom:voice-video`, slug `voice-engine`, `/api/studio/voice`, settings keys, node/step ids; runs are found by slug, so past tries open unchanged (their snapshot keeps "Voice").
+
+**VE6 · the menu chip tells the true price (Adam 12-12).** The Engine menu row "Dubbing + Lip-sync" read "lip-sync from $0.01/s"; it now reads "≈ $0.051/s · dub + lip-sync" (`voiceMenuPrice`: `DUB_V2_CREDITS_PER_SEC` × `DUB_CREDIT_USD` + the cheapest `LIP_MODELS` rate, the Studio's `usd`), its hover splits it (225 ElevenLabs credits a second; a line in her CRM voice is priced on the lip-sync alone). Run and Generate unchanged.

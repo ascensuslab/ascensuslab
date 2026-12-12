@@ -8,7 +8,7 @@ import { DEFAULT_LIP, DUB_V2_MODEL, LIP_MODELS, SIMILARITY_DEFAULT, VOICE_SLUG, 
 import { languageBodyOf, languageLookOf, projectFormOf } from "@/lib/voiceEngine/dubV2";
 import { jobOf } from "@/lib/voiceEngine/wavespeed";
 import { signStep, verifyStep } from "@/lib/voiceEngine/stepCall";
-import { VOICE_ENGINE, isVoiceEngine, readVoiceSettings, voiceBlocked, voicePriceOf, voiceRunInputs } from "@/lib/studio/voiceEngine";
+import { VOICE_ENGINE, isVoiceEngine, readVoiceSettings, voiceBlocked, voiceMenuPrice, voicePriceOf, voiceRunInputs } from "@/lib/studio/voiceEngine";
 import { studioKindOf } from "@/lib/studio/play";
 import { systemWorkflow } from "@/lib/workflows/system";
 import { recipeForNewRun } from "@/lib/recipes";
@@ -85,6 +85,10 @@ ok("the price: the lip-sync per second", () => {
   assert.equal(voicePriceOf("dub", "latentsync", 37).usd, Math.round((dubPriceOf(37).usd + 0.37) * 10000) / 10000);
   assert.equal(voicePriceOf(null, "veed", 10).usd, null);
   assert.ok(LIP_MODELS.find((m) => m.id === "latentsync")?.temporary);
+  // VE6: the Engine menu chip = dub + the cheapest lip-sync per second, from the constants (225 × $22/121,000 + $0.01)
+  const m = voiceMenuPrice();
+  assert.equal(m.chip, "≈ $0.051/s · dub + lip-sync");
+  assert.ok(m.tip.includes("225 ElevenLabs credits a second") && m.tip.includes("lip-sync alone"));
 });
 ok("the step call: signed, checked, refused when changed, old or unsigned", () => {
   const env = { ATLAS_KEY_SECRET: "x".repeat(32) };

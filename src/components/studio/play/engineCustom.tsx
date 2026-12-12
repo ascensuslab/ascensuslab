@@ -30,14 +30,14 @@ import { estKrea2Usd } from "@/lib/krea2/graph";
 import { TOOL_NAME, toolId } from "@/lib/studio/tools";
 import { CHARACTER_SWAP_VIDEO, VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { VOICE_ENGINE, VOICE_NAME, VOICE_WORDS } from "@/lib/studio/voiceEngine";
+import { VOICE_ENGINE, VOICE_NAME, VOICE_WORDS, voiceMenuPrice } from "@/lib/studio/voiceEngine";
 import { LIP_MODELS } from "@/lib/voiceEngine/model";
 import { Icon } from "@/components/blueprints/bits";
 import { ToolIcon } from "./toolIcons";
 
 export type EngineKindOf = "image" | "video";
-/** `chip`: what a row that is not ready says ("Soon" when none) */
-export type ExtraRow = { id: string; name: string; tag: string; price: string; icon: ReactNode; custom: boolean; ready: boolean; why?: string; chip?: string };
+/** `chip`: what a row that is not ready says ("Soon" when none); `tip`: the hover of a ready row (its name when none) */
+export type ExtraRow = { id: string; name: string; tag: string; price: string; icon: ReactNode; custom: boolean; ready: boolean; why?: string; chip?: string; tip?: string };
 
 /** the icon slot of a menu row (the provider marks' tile): the app's mark on black, or a tool's line icon */
 export function ExtraMark({ row, size = 24 }: { row: Pick<ExtraRow, "custom" | "icon">; size?: number }) {
@@ -68,9 +68,10 @@ export const customRows = (kind: EngineKindOf, o: { voice?: boolean } = {}): Ext
           // PR1: off while Neon may not watch reels (the other video models stay)
           ...(NEON_VIDEO_OFF ? { ready: false, why: NEON_VIDEO_OFF, chip: "Unavailable" } : { ready: true }),
         },
-        // VE1: the Dubbing + Lip-sync engine (VE5 name; dub + lip-sync, or her line + lip-sync) — on the RealVoice gate only
+        // VE1: the Dubbing + Lip-sync engine (VE5 name; dub + lip-sync, or her line + lip-sync) — on the RealVoice gate only.
+        // VE6: the chip is the true per-second cost of a dub run (dub + lip-sync), its hover the split
         {
-          id: VOICE_ENGINE, name: VOICE_NAME, tag: VOICE_WORDS.tag, price: "lip-sync from $0.01/s", icon: null, custom: true,
+          id: VOICE_ENGINE, name: VOICE_NAME, tag: VOICE_WORDS.tag, price: voiceMenuPrice(usd).chip, tip: voiceMenuPrice(usd).tip, icon: null, custom: true,
           ...(o.voice ? { ready: true } : { ready: false, why: VOICE_WORDS.off, chip: VOICE_WORDS.off }),
         },
       ];
@@ -97,7 +98,7 @@ export function ExtraRowView({ row, on, onPick }: { row: ExtraRow; on: boolean; 
       aria-selected={on}
       aria-disabled={!row.ready}
       className={`bp-mrow vp-ver${on ? " on" : ""}${row.ready ? "" : " cs-soon"}`}
-      title={row.ready ? row.name : row.why}
+      title={row.ready ? (row.tip ?? row.name) : row.why}
       onClick={() => row.ready && onPick()}
     >
       <ExtraMark row={row} />
