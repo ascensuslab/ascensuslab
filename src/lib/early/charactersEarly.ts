@@ -1,0 +1,42 @@
+// OP11 cold open (2026-12-12): a document load of /history also starts the character list (GET /api/characters) with
+// the document. History's first rows wait for it (their names and avatars): on www it started after the page's scripts
+// (0.87-1.1 s) and ended at about the same time as the Realtime channel's user check.
+//   - CHARACTERS_EARLY_START, a statement list inside HISTORY_EARLY_BOOT's try (lib/early/historyEarly.ts; `w` is window):
+//     unless the taken mark is there, it writes the start time, then starts the SAME GET fetchCharacters makes (no-store,
+//     same-origin) and keeps the promise on window. It never rejects: a non-2xx answer, bad JSON or any failure → null.
+//   - takeCharactersEarly(): fetchCharacters' first read on the page takes it ONCE, under 10 s; the taken mark is set
+//     first, both keys are cleared. Only a clean answer of the right shape is used (isCharactersAnswer); anything else →
+//     the normal GET. With nothing there (every page but a document load of /history) nothing changes.
+//   - A character write drops it (characters.ts `write`), so a list read before a write is never used after it.
+// No dependencies: the root layout (a server component) imports this file through historyEarly.ts.
+
+/** the character list's read (src/lib/characters.ts fetchCharacters) */
+export const CHARACTERS_READ_PATH = "/api/characters";
+/** where the boot keeps the promise, the time it started (Date.now()) and the take's mark */
+export const CHARACTERS_EARLY_KEYS = { answer: "__rsCharactersEarly", at: "__rsCharactersEarlyAt", taken: "__rsCharactersEarlyTaken" } as const;
+/** an early read older than this is dropped (History's, the Library's and the Studio's 10 s) */
+export const CHARACTERS_EARLY_MAX_MS = 10_000;
+
+const j = JSON.stringify;
+export const CHARACTERS_EARLY_START = `if(!w[${j(CHARACTERS_EARLY_KEYS.taken)}]){w[${j(CHARACTERS_EARLY_KEYS.at)}]=Date.now();w[${j(CHARACTERS_EARLY_KEYS.answer)}]=fetch(${j(CHARACTERS_READ_PATH)},{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}`;
+
+type Host = Record<string, unknown>;
+
+/** the early list, once: its promise (the answer or null), or null when there is none, it was taken, or it started more
+ *  than CHARACTERS_EARLY_MAX_MS ago (then it is dropped). The taken mark is set first, whatever is there, so a boot that
+ *  runs later starts nothing; both keys are cleared. */
+export function takeCharactersEarly(host: Host | undefined = typeof window === "undefined" ? undefined : (window as unknown as Host), now = Date.now()): Promise<unknown> | null {
+  if (!host) return null;
+  host[CHARACTERS_EARLY_KEYS.taken] = true;
+  const p = host[CHARACTERS_EARLY_KEYS.answer];
+  const at = host[CHARACTERS_EARLY_KEYS.at];
+  host[CHARACTERS_EARLY_KEYS.answer] = undefined;
+  host[CHARACTERS_EARLY_KEYS.at] = undefined;
+  if (!p || typeof (p as Promise<unknown>).then !== "function") return null;
+  if (typeof at !== "number" || !(now - at >= 0 && now - at <= CHARACTERS_EARLY_MAX_MS)) return null;
+  return p as Promise<unknown>;
+}
+
+/** the route's clean answer: { characters: [...] } */
+export const isCharactersAnswer = (v: unknown): v is { characters: unknown[] } =>
+  !!v && typeof v === "object" && Array.isArray((v as { characters?: unknown }).characters);

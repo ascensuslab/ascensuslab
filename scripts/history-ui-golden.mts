@@ -964,6 +964,7 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
 {
   const vm = await import("node:vm");
   const E = await import("@/lib/early/historyEarly");
+  const C = await import("@/lib/early/charactersEarly");
   const { readHistoryFirst } = await import("@/components/history/historyRoute");
   const goodBody = { wf: { runs: [], kids: [], gens: [], more: false }, bar: { rows: [], more: false }, batches: { list: [], more: false }, trashed: [] };
   const boot = async (path: string, answer: "ok" | "500" | "bad" | "throw" | "nofetch", win: Record<string, unknown> = {}) => {
@@ -980,26 +981,37 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     let threw = false;
     // the layout runs it as an async MODULE: strict code (a sloppy-only assignment would throw there)
     try { vm.runInNewContext(`"use strict";${E.HISTORY_EARLY_BOOT}`, ctx); } catch { threw = true; }
-    const p = win[E.HISTORY_EARLY_KEYS.answer] as Promise<unknown> | undefined;
-    let value: unknown = "none";
-    let rejected = false;
-    if (p) await p.then((v) => (value = v), () => (rejected = true));
-    return { threw, calls, value: value === goodBody ? "body" : value, rejected, at: typeof win[E.HISTORY_EARLY_KEYS.at] };
+    const settle = async (key: string) => {
+      const p = win[key] as Promise<unknown> | undefined;
+      let value: unknown = "none";
+      let rejected = false;
+      if (p) await p.then((v) => (value = v), () => (rejected = true));
+      return { value: value === goodBody ? "body" : value, rejected };
+    };
+    const h = await settle(E.HISTORY_EARLY_KEYS.answer);
+    const c = await settle(C.CHARACTERS_EARLY_KEYS.answer);
+    return { threw, calls, value: h.value, rejected: h.rejected || c.rejected, chars: c.value, at: typeof win[E.HISTORY_EARLY_KEYS.at], charsAt: typeof win[C.CHARACTERS_EARLY_KEYS.at] };
   };
   const ok = await boot("/history", "ok");
   const others = await Promise.all([boot("/history/abc", "ok"), boot("/studio", "ok"), boot("/history", "nofetch")]);
   const fails = await Promise.all([boot("/history", "500"), boot("/history", "bad"), boot("/history", "throw")]);
-  check("EB1 the boot script: /history starts ONE read of the hook's own URL (k 1 + trash, no-store, same-origin) and keeps its start time; another path or no fetch: nothing", [
-    ok.calls.length, ok.calls[0]?.url, ok.calls[0]?.init, ok.value, ok.at, others.map((r) => [r.calls.length, r.value, r.threw]),
-  ], [1, "/api/history/read?k=1&trash=1", { cache: "no-store", credentials: "same-origin" }, "body", "number", [[0, "none", false], [0, "none", false], [0, "none", false]]]);
-  check("EB2 the boot never throws and never rejects: a 500, bad JSON, a network error → null", [fails.map((r) => [r.threw, r.rejected, r.value])], [[[false, false, null], [false, false, null], [false, false, null]]]);
-  // a boot that runs late (after the page's first pass took — nothing there): the take left its mark, the boot starts nothing
+  check("EB1 the boot script: /history starts TWO reads, the hook's own URL (k 1 + trash) and fetchCharacters' GET /api/characters (no-store, same-origin), and keeps their start times; another path or no fetch: nothing", [
+    ok.calls.map((c) => c.url), ok.calls.map((c) => c.init), ok.value, ok.chars, ok.at, ok.charsAt, others.map((r) => [r.calls.length, r.value, r.chars, r.threw]),
+  ], [["/api/history/read?k=1&trash=1", "/api/characters"], Array(2).fill({ cache: "no-store", credentials: "same-origin" }), "body", "body", "number", "number", Array(3).fill([0, "none", "none", false])]);
+  check("EB2 the boot never throws and never rejects: a 500, bad JSON, a network error → null (both reads)", [fails.map((r) => [r.threw, r.rejected, r.value, r.chars])], [Array(3).fill([false, false, null, null])]);
+  // a boot that runs late: each read is started only without its own taken mark (History's first pass and
+  // fetchCharacters' first read leave theirs, even with nothing to take)
   const lateWin: Record<string, unknown> = {};
-  const tookNothing = E.takeHistoryEarly(lateWin, 1000);
+  const tookNothing = [E.takeHistoryEarly(lateWin, 1000), C.takeCharactersEarly(lateWin, 1000)];
   const late = await boot("/history", "ok", lateWin);
-  check("EB2 a boot that runs after the take finds the taken mark and starts no read (nothing kept on window)", [
-    tookNothing, lateWin[E.HISTORY_EARLY_KEYS.taken], late.calls.length, late.threw, lateWin[E.HISTORY_EARLY_KEYS.answer], late.at,
-  ], [null, true, 0, false, undefined, "undefined"]);
+  const hOnly: Record<string, unknown> = { [E.HISTORY_EARLY_KEYS.taken]: true };
+  const cOnly: Record<string, unknown> = { [C.CHARACTERS_EARLY_KEYS.taken]: true };
+  const lateH = await boot("/history", "ok", hOnly);
+  const lateC = await boot("/history", "ok", cOnly);
+  check("EB2 a boot that runs after both takes starts no read and writes no key; with one mark only the other read starts", [
+    tookNothing, lateWin[E.HISTORY_EARLY_KEYS.taken], lateWin[C.CHARACTERS_EARLY_KEYS.taken], late.calls.length, late.threw, late.value, late.chars, late.at, late.charsAt,
+    lateH.calls.map((c) => c.url), lateH.at, lateC.calls.map((c) => c.url), lateC.charsAt,
+  ], [[null, null], true, true, 0, false, "none", "none", "undefined", "undefined", ["/api/characters"], "undefined", ["/api/history/read?k=1&trash=1"], "undefined"]);
   const host = (at: unknown) => ({ [E.HISTORY_EARLY_KEYS.answer]: Promise.resolve(goodBody), [E.HISTORY_EARLY_KEYS.at]: at }) as Record<string, unknown>;
   const h1 = host(1000);
   const first = E.takeHistoryEarly(h1, 1500);
@@ -1094,6 +1106,53 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     /async \(\{ cancelled \}\) => \{\s*const mode = earlyFirst\.current \? "live" : "full";\s*earlyFirst\.current = false;\s*if \(!cancelled\(\)\) await load\(mode\);\s*\}\);/.test(hook),
     (hook.match(/earlyFirst\.current = true/g) ?? []).length,
   ], [true, true, 1]);
+}
+
+// ── EB8 · the character list from the boot: fetchCharacters' read (readCharacterList) takes it once, under 10 s, a clean
+//   answer only, the taken mark set first; anything else is the GET. With nothing early — every other page — it is the
+//   same GET as before (the same URL and init), and only that
+{
+  const { readFileSync } = await import("node:fs");
+  const C = await import("@/lib/early/charactersEarly");
+  const { readCharacterList } = await import("@/lib/characters");
+  const K = C.CHARACTERS_EARLY_KEYS;
+  const was = globalThis.fetch;
+  const asked: { url: string; init: unknown }[] = [];
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+    asked.push({ url: String(u), init });
+    return new Response(JSON.stringify({ characters: [{ id: "net" }] }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const now = Date.now();
+    const run = async (host: Record<string, unknown> | undefined) => {
+      const n = asked.length;
+      const list = (await readCharacterList(host)) as unknown as { id: string }[];
+      return [list.map((c) => c.id).join(","), asked.length - n];
+    };
+    const early = (v: unknown, at: unknown = now) => ({ [K.answer]: v, [K.at]: at }) as Record<string, unknown>;
+    const plain = await run(undefined);
+    const emptyHost: Record<string, unknown> = {};
+    const empty = await run(emptyHost);
+    const clean = early(Promise.resolve({ characters: [{ id: "early" }] }));
+    const used = await run(clean);
+    const again = await run(clean);
+    const rest = [];
+    for (const host of [
+      early(Promise.resolve(null)), early(Promise.resolve({ list: [] })), early(Promise.reject(new Error("x"))),
+      early(Promise.resolve({ characters: [{ id: "early" }] }), now - 11_000), early(Promise.resolve({ characters: [{ id: "early" }] }), null),
+    ]) rest.push(await run(host));
+    check("EB8 readCharacterList: no early read (every other page) → the GET alone, the same init as before; a clean early answer → no GET, once, the mark set; null / wrong shape / a rejection / 11 s old / no time → the GET", [
+      plain, asked[0]?.url, asked[0]?.init, empty, emptyHost[K.taken], used, clean[K.taken], clean[K.answer], again, rest,
+    ], [["net", 1], "/api/characters", { method: "GET", cache: "no-store" }, ["net", 1], true, ["early", 0], true, undefined, ["net", 1], Array(5).fill(["net", 1])]);
+  } finally {
+    globalThis.fetch = was;
+  }
+  const src = readFileSync("src/lib/characters.ts", "utf8");
+  check("EB8 the wiring: fetchCharacters reads through readCharacterList (the cache unchanged around it); a character write drops the early list before it is sent", [
+    /cachedFetch\(CHARACTERS_KEY, \(\) => readCharacterList\(\), \{ focusFresh: true \}\)/.test(src),
+    /const write = <T>\(method: ApiMethod, url: string, body: unknown\) => \{\s*takeCharactersEarly\(\);[^\n]*\n\s*return call<T>\(method, url, body\)\.finally\(\(\) => invalidate\(CHARACTERS_KEY\)\);/.test(src),
+    (src.match(/"GET", "\/api\/characters"/g) ?? []).length, C.CHARACTERS_READ_PATH,
+  ], [true, true, 1, "/api/characters"]);
 }
 
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);

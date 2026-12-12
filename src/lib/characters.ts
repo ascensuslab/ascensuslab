@@ -28,6 +28,7 @@ import {
 } from "@/lib/wan/types";
 import { apiCall, type ApiMethod } from "@/lib/apiCall";
 import { cachedFetch, invalidate } from "@/lib/clientCache";
+import { isCharactersAnswer, takeCharactersEarly } from "@/lib/early/charactersEarly";
 import { wardrobePic, type WardrobeItem } from "@/lib/wardrobe";
 import type { BodyLook } from "@/lib/bodyLook";
 import type { StoredLook } from "@/lib/characterSwap/look";
@@ -371,20 +372,28 @@ export const CHARACTERS_KEY = "characters";
 
 /** A write: the cached list is dropped whatever the answer (a write may have landed although its answer
  *  was lost), before the caller hears back — the read it does next is fresh. */
-const write = <T>(method: ApiMethod, url: string, body: unknown) =>
-  call<T>(method, url, body).finally(() => invalidate(CHARACTERS_KEY));
+const write = <T>(method: ApiMethod, url: string, body: unknown) => {
+  takeCharactersEarly(); // a list read before this write is never used after it (dropped, the mark left)
+  return call<T>(method, url, body).finally(() => invalidate(CHARACTERS_KEY));
+};
 
 /** The user's characters, newest first, assets grouped by role, default outfit embedded. Through the client cache:
  *  callers at the same moment share one GET; a list read in the last 15 s answers at once, an older one answers at once
  *  and is read again behind; once the window lost focus the next call waits for a fresh read. A copy of the list — a
  *  caller may reorder it. */
 export async function fetchCharacters(): Promise<CharacterWithAssets[]> {
-  const list = await cachedFetch(
-    CHARACTERS_KEY,
-    async () => (await call<{ characters?: CharacterWithAssets[] }>("GET", "/api/characters")).characters ?? [],
-    { focusFresh: true },
-  );
+  const list = await cachedFetch(CHARACTERS_KEY, () => readCharacterList(), { focusFresh: true });
   return list.slice();
+}
+
+/** fetchCharacters' read: the document's early list when a document load of /history started one (taken once, under
+ *  10 s, a clean answer only — lib/early/charactersEarly.ts), else the GET. With nothing early (every other page) it is
+ *  the GET alone, as before. `host` is for the golden. */
+export async function readCharacterList(host?: Record<string, unknown>): Promise<CharacterWithAssets[]> {
+  const early = host ? takeCharactersEarly(host) : takeCharactersEarly();
+  const got = early ? await early.catch(() => null) : null;
+  if (isCharactersAnswer(got)) return got.characters as CharacterWithAssets[];
+  return (await call<{ characters?: CharacterWithAssets[] }>("GET", "/api/characters")).characters ?? [];
 }
 
 export async function createCharacter(input: NewCharacter): Promise<CharacterWithAssets> {

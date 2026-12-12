@@ -1,4 +1,4 @@
-# 2026-12-12 · OP11 · History's first pass no longer waits for the Realtime channel's user check
+# 2026-12-12 · OP11 · History's first pass waits for neither the Realtime channel's user check nor the character list
 
 **What.** When the document's early read is waiting (`hasHistoryEarly`, a look that clears nothing: an answer started
 under 10 s ago and not taken), `useHistoryRuns` asks its first pass at mount. Before, the first pass was the channel's
@@ -34,4 +34,39 @@ Plants red:
 - the look ignoring the mark
 - the look ignoring the age
 
-**Left.** The first pass still waits for the characters (`fetchCharacters`, `/api/characters`). That read starts after the scripts and ends at about the same time as the user check. Starting it from the boot is the next step, and it is a change to a shared file.
+**The character list from the boot.** The first pass also waits for the characters (`fetchCharacters`, `GET
+/api/characters`: the rows' names and avatars), which started after the scripts. `HISTORY_EARLY_BOOT` now also starts that
+GET (`lib/early/charactersEarly.ts`, `CHARACTERS_EARLY_START`). Each of the two reads is started only without its own taken
+mark. `fetchCharacters` reads through `readCharacterList`, which takes the early list once, when it is under 10 s old and
+a clean `{ characters: [...] }`. The taken mark is set first, whatever is there, and anything else falls back to the GET.
+With nothing early, which is every other page and every client navigation, it is the same GET with the same init as
+before, and the cache around it is unchanged. A character write (`write` in `characters.ts`) drops the early list before
+it is sent, so a list read before a write is never used after it.
+
+**Proof (2).**
+- Built page served as `/history`, its stylesheets held 600 ms: both reads leave at 26 to 28 ms (before: 625 to 657 ms).
+- Local logged-in build, document load of `/history`: 1 characters GET (the boot's, taken by fetchCharacters, no second GET) and 1 History read.
+- `/studio` loaded as a document: 1 characters GET, fetchCharacters' own, as before.
+- Studio to History by client navigation: 0 characters GETs (the cache) and 1 History read.
+- The first row comes 35 to 40 ms after the History read's answer (lt.mjs, 3 runs). Before, it came after the later of the user check and the characters.
+
+**Pins (2)** (EB1, EB2, EB8):
+- The boot starts the two reads (same init) and never rejects either.
+- Each mark stops only its own read.
+- `readCharacterList`:
+  - no early read: the GET alone, with the init `{ method: "GET", cache: "no-store" }`
+  - a clean early answer: no GET, taken once, the mark set
+  - null, the wrong shape, a rejection, 11 s old, or no time: the GET
+- The wiring of `fetchCharacters` and `write`.
+
+Plants red:
+- the take ignoring the age
+- no shape check
+- a write keeping the early list
+- the boot ignoring the characters' mark
+- the mark only when something is taken
+- a rejection not caught (the golden crashes)
+- the boot reading another URL
+
+**Not here.** `cachedUser` (getUser makes a network check; getClaims with the committed key verifies locally) is shared auth.
+The audit has handed it to the Studio thread.

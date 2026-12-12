@@ -13,7 +13,10 @@
 // before the join sends no event — the hook's 10 s poll while anything runs reads it again (pinned: history-ui EB6).
 // When one is waiting (hasHistoryEarly) the hook's first pass runs at mount, not after the channel's user check
 // (/auth/v1/user): the channel's own pass is then a live re-read (EB7).
-// No dependencies: the root layout (a server component) imports this file.
+// The same boot starts the character list too (lib/early/charactersEarly.ts): History's first rows wait for it.
+// No dependencies but charactersEarly.ts (none either): the root layout (a server component) imports this file.
+
+import { CHARACTERS_EARLY_START } from "@/lib/early/charactersEarly";
 
 /** History's full read */
 export const HISTORY_READ_PATH = "/api/history/read";
@@ -27,7 +30,9 @@ export const HISTORY_EARLY_KEYS = { answer: "__rsHistoryEarly", at: "__rsHistory
 export const HISTORY_EARLY_MAX_MS = 10_000;
 
 const j = JSON.stringify;
-export const HISTORY_EARLY_BOOT = `(function(){try{var w=window;if(w[${j(HISTORY_EARLY_KEYS.taken)}]||location.pathname!==${j(HISTORY_EARLY_PATH)}||typeof fetch!=="function")return;w[${j(HISTORY_EARLY_KEYS.at)}]=Date.now();w[${j(HISTORY_EARLY_KEYS.answer)}]=fetch(${j(historyReadUrl(1, true))},{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}catch(e){}})()`;
+// each read is started unless its own taken mark is there (History's first pass and fetchCharacters' first read each
+// leave theirs): a boot that runs after both starts nothing
+export const HISTORY_EARLY_BOOT = `(function(){try{var w=window;if(location.pathname!==${j(HISTORY_EARLY_PATH)}||typeof fetch!=="function")return;if(!w[${j(HISTORY_EARLY_KEYS.taken)}]){w[${j(HISTORY_EARLY_KEYS.at)}]=Date.now();w[${j(HISTORY_EARLY_KEYS.answer)}]=fetch(${j(historyReadUrl(1, true))},{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}${CHARACTERS_EARLY_START}}catch(e){}})()`;
 
 type Host = Record<string, unknown>;
 
