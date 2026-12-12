@@ -20,6 +20,11 @@ export const REEL_NEON = "google/gemini-4-neon";
  *  set: the Video Studio lists Character swap as unavailable and moves a page off it, its route refuses a new run, and
  *  both recipes refuse to run (a continued, retried or paused run included), so nothing calls Neon on a video. */
 export const NEON_VIDEO_OFF: string | null = "Unavailable for now: it needs Gemini 4 Neon to watch the reel, which is switched off for its cost. Make videos with the other video models.";
+/** SC1 (2026-12-12, the owner's Seedance 2.5 Creative Engine: "a single multimodal call: google/gemini-4-neon"): the
+ *  system workflows Neon may still watch a clip in while NEON_VIDEO_OFF holds — the Video Studio's Seedance creative
+ *  (its write run; one Neon call per prompt, pressed by hand). The llm node reads the run's slug (NodeCtx.workflowSlug);
+ *  an unsaved definition has none, so nothing else gets through. */
+export const NEON_VIDEO_ALLOWED: ReadonlySet<string> = new Set(["seedance-creative"]);
 export const REEL_DEPTH = "depth-anything/depth-anything-v2/depth-estimation";
 export const REEL_SWAP = "bytedance/seedream-v5.5/edit";
 export const REEL_CUTOUT = "bria/rmbg-2.0/remove-background";

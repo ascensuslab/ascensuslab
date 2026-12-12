@@ -122,6 +122,10 @@ import { Krea2Block, Krea2Foot } from "./krea2/Krea2Bar";
 import { VOICE_ENGINE, VOICE_NAME, isVoiceEngine } from "@/lib/studio/voiceEngine";
 import { useVoiceEngine } from "./voice/useVoiceEngine";
 import { VOICE_PLACE, VoiceBlock, VoiceFoot } from "./voice/VoiceBar";
+import { SC_ENGINE, SC_NAME, isScEngine } from "@/lib/studio/seedanceCreative";
+import { SC_CLIP_MAX_S } from "@/lib/seedanceCreative/model";
+import { useSeedanceCreative } from "./seedanceCreative/useSeedanceCreative";
+import { SC_CLIP_PLACE, SC_PICS_PLACE, ScBlock, ScFoot, scSpotOf } from "./seedanceCreative/SeedanceCreativeBar";
 import { useSwapViews } from "./swap/useSwapViews";
 // CSW4: Character swap in the Video Studio (swapVideo/)
 import { CHARACTER_SWAP_VIDEO, SWAP_VIDEO_NAME, handedReels, isCharacterSwapVideo, videoTryOf } from "@/lib/characterSwap/video";
@@ -181,7 +185,7 @@ const runEnded = (v: RunView | undefined) => v?.status === "done" || v?.status =
 /** a tile's label in the strip and on the try ("Character swap", "Carousel", else the model's) */
 // SB1b: the video Character swap too — without it the Video Studio's live state went out with custom "" and every PUT
 // was refused (400 "model or custom: the engine that is open.": a console error per change, Claude saw a stale Studio)
-const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : isCharacterSwapVideo(id) ? SWAP_VIDEO_NAME : isDescribeEngine(id) ? DESCRIBE_NAME : isKrea2Engine(id) ? KREA2_NAME : isVoiceEngine(id) ? VOICE_NAME : isCarouselEngine(id) ? CAROUSEL_NAME : toolKeyOf(id) ? (TOOL_NAMES[toolKeyOf(id)!] ?? id) : modelLabel(id));
+const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : isCharacterSwapVideo(id) ? SWAP_VIDEO_NAME : isDescribeEngine(id) ? DESCRIBE_NAME : isKrea2Engine(id) ? KREA2_NAME : isVoiceEngine(id) ? VOICE_NAME : isScEngine(id) ? SC_NAME : isCarouselEngine(id) ? CAROUSEL_NAME : toolKeyOf(id) ? (TOOL_NAMES[toolKeyOf(id)!] ?? id) : modelLabel(id));
 
 // US1: one unified Studio draft between visits; falls back to whichever split Studio was used last before the merge
 // CSW7: per account too (keep/useKept.ts; a page kept before that is taken over once)
@@ -404,7 +408,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       const eng = q.get("engine");
       const rawReels = handedReels(q.get("reels"));
       const wantVideoSwap = kindParam === "video" || rawReels.length > 0;
-      engine = eng === "character-swap" ? (wantVideoSwap ? CHARACTER_SWAP_VIDEO : CHARACTER_SWAP) : eng === "carousel" ? CAROUSEL_ENGINE : eng === "describe" ? DESCRIBE_ENGINE : eng === "krea2" ? KREA2_ENGINE : eng === "voice" ? VOICE_ENGINE : null;
+      engine = eng === "character-swap" ? (wantVideoSwap ? CHARACTER_SWAP_VIDEO : CHARACTER_SWAP) : eng === "carousel" ? CAROUSEL_ENGINE : eng === "describe" ? DESCRIBE_ENGINE : eng === "krea2" ? KREA2_ENGINE : eng === "voice" ? VOICE_ENGINE : eng === "seedance-creative" ? SC_ENGINE : null;
       reels = engine === CHARACTER_SWAP_VIDEO ? rawReels : [];
       carouselId = engine === CHARACTER_SWAP ? handedCarousel(q.get("carousel")) : null;
       const ph = (q.get("photo") ?? "").trim();
@@ -548,6 +552,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const describeOn = isDescribeEngine(draft?.model);
   const krea2On = isKrea2Engine(draft?.model);
   const voiceOn = isVoiceEngine(draft?.model);
+  // SC1: Seedance creative (Neon watches a clip and writes the prompt; Generate = a plain Seedance 2.5 try)
+  const scOn = isScEngine(draft?.model);
   // CSW7: the view as left (the try on show, the right side and its feeds, the bar's scroll, …) put back once, then kept;
   // a try opened by its link (?open=) shows on Output instead
   const kv = useKeptView(VIEW_KEY, who, { sel, side: side.on, tplShow, her: herSwap, at: tools.at });
@@ -569,7 +575,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const kvView = kv.view;
   const srcKeep = useMemo<SourceKeep | undefined>(() => (kvView ? { places: kvView.places, onPlace: kv.place, start: kvView, set: kv.filter } : undefined), [kvView, kv.place, kv.filter]);
   // Character swap (picture or reel) and the tools are no catalog models: nothing to read for them
-  const modelId = draft && !swapOn && !videoSwapOn && !toolOn && !carouselOn && !describeOn && !krea2On && !voiceOn ? draft.model : null;
+  const modelId = draft && !swapOn && !videoSwapOn && !toolOn && !carouselOn && !describeOn && !krea2On && !voiceOn && !scOn ? draft.model : null;
   useEffect(() => {
     if (!modelId) return;
     let live = true;
@@ -629,6 +635,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // VE4: the Voice tries that have finished (the bar's ElevenLabs credits are read again when one does)
   const voiceSettled = runs.tries.filter((t) => isVoiceEngine(t.model) && tries.byId[t.id] && tries.byId[t.id].status !== "working").length;
   const voice = useVoiceEngine({ on: voiceOn, draft, setDraft, character, seconds: (url) => sizes.get(url)?.seconds ?? null, add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })), settled: voiceSettled });
+  const sc = useSeedanceCreative({ on: scOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
   const krea2 = useKrea2Press({ on: krea2On, draft, character, setDraft, add: runs.add, drop: runs.drop, select: setSel });
   // CB2: the Carousel's bar and press
   const carousel = useCarousel({ on: carouselOn, draft, setDraft, character, add: runs.add, drop: runs.drop, select: setSel });
@@ -663,15 +670,19 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // in its settings, not in the bar's pictures — they join the lightbox's list so a click on them opens it too
   const dRefs = describe.refs;
   const dCloth = describe.clothing;
+  // SC1: Seedance creative's pictures (her references, the labelled ones) likewise
+  const scLb = sc.lbExtra;
   const lbPics = useMemo<StudioPic[]>(() => {
-    if (!describeOn) return pics;
-    const extra: StudioPic[] = [
-      ...dRefs.map((r) => ({ url: r.url, kind: "image" as const, label: r.label, from: "Reference" })),
-      ...Object.values(dCloth).map((c) => ({ url: c.url, kind: "image" as const, label: c.label, from: "Clothing" })),
-    ];
+    if (!describeOn && !scOn) return pics;
+    const extra: StudioPic[] = scOn
+      ? scLb
+      : [
+          ...dRefs.map((r) => ({ url: r.url, kind: "image" as const, label: r.label, from: "Reference" })),
+          ...Object.values(dCloth).map((c) => ({ url: c.url, kind: "image" as const, label: c.label, from: "Clothing" })),
+        ];
     const have = new Set(pics.map((p) => p.url));
     return [...pics, ...extra.filter((p) => !have.has(p.url) && (have.add(p.url), true))];
-  }, [describeOn, pics, dRefs, dCloth]);
+  }, [describeOn, scOn, pics, dRefs, dCloth, scLb]);
   const lbItems = useMemo<LbItem[]>(
     () =>
       lbPics.map((p, i) => {
@@ -847,13 +858,20 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         }
       : null,
   );
-  const clothingOver = clothingOfSpot(useBarAim());
+  const barAim = useBarAim();
+  const clothingOver = clothingOfSpot(barAim);
   const reelReady = useBarPlace(videoSwapOn ? { id: "swap-reel", order: 0, accepts: reelAccepts(SWAP_VIDEO_REFUSAL), put: (p) => void vswap.receive(p), maxSeconds: SWAP_VIDEO_MAX_SECONDS, many: true, room: vswap.room, showsIncoming: true } : null);
   // CB2: the Carousel's ONE place (her picture: a drop or a + replaces it)
   const carouselReady = useBarPlace(carouselOn ? { id: "carousel-picture", order: 0, accepts: pictureAccepts(), put: (p) => carousel.setPicture(p) } : null);
   const voiceReady = useBarPlace(voiceOn ? { id: VOICE_PLACE, order: 0, accepts: reelAccepts(`The ${VOICE_NAME} engine takes a video`), put: (p) => voice.setVideo(p), showsIncoming: true } : null);
   const incomingVoice = useIncoming(voiceOn ? VOICE_PLACE : null);
-  const modelPlace: BarPlace | null = !voiceOn && !swapOn && !describeOn && !krea2On && !videoSwapOn && !toolOn && !carouselOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S, many: true } : null;
+  // SC1: Seedance creative's places — the clip (one; a longer reel lands as its first 30 s), her four / more of her / a
+  // product, prop or scene (an aimed spot per tile), and any other picture (the place clicked for, else by kind)
+  const scClipReady = useBarPlace(scOn ? { id: SC_CLIP_PLACE, order: 0, accepts: reelAccepts("The clip is a video: Neon watches it"), put: (p) => sc.setClip(p), maxSeconds: SC_CLIP_MAX_S, showsIncoming: true } : null);
+  const incomingSc = useIncoming(scOn ? SC_CLIP_PLACE : null);
+  useBarPlace(scOn ? { id: SC_PICS_PLACE, order: 1, aimed: true, accepts: pictureAccepts(), put: (p, at) => sc.put(p, scSpotOf(at)) } : null);
+  useBarPlace(scOn ? { id: "sc-more", order: 1, accepts: pictureAccepts(), put: (p) => sc.put(p, null) } : null);
+  const modelPlace: BarPlace | null = !voiceOn && !scOn && !swapOn && !describeOn && !krea2On && !videoSwapOn && !toolOn && !carouselOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S, many: true } : null;
   const modelReady = useBarPlace(modelPlace);
   // BK1: the reels handed over (?reels=) land in the reel place once it is there (as a drag would: brought over, cut to 14 s)
   const landAll = bar.landAll;
@@ -926,6 +944,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     if (describeOn) return void (!describe.blocked && side.showOutput(), describe.generate());
     if (krea2On) return void (!krea2.blocked && side.showOutput(), krea2.generate());
     if (voiceOn) return void (!voice.blocked && side.showOutput(), voice.generate());
+    if (scOn) return void (!sc.blocked && side.showOutput(), sc.generate());
     // CB2: the Carousel's one run
     if (carouselOn) return void (!carousel.blocked && side.showOutput(), carousel.generate());
     if (videoSwapOn) return void (!vswap.blocked && side.showOutput(), vswap.generate());
@@ -1521,7 +1540,22 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               </div>
             </section>
             {herVoice.ui.visible ? <HerVoiceControl ui={herVoice.ui} onChange={(x) => setDraft((d) => ({ ...d, herVoice: x }))} /> : null}
-            {voiceOn ? (
+            {scOn ? (
+              /* SC1 · Seedance creative: the clip (Neon only), her references, products / props / scene, the prompt */
+              <ScBlock
+                c={sc}
+                herName={character?.name ?? null}
+                hasHer={!!character}
+                clipReady={scClipReady}
+                incoming={incomingSc}
+                aim={barAim}
+                onAdd={side.showLast}
+                onHerPhotos={() => side.show("her")}
+                onLibrary={() => side.show("library")}
+                onPickHer={() => charMenu.current?.open()}
+                onOpen={openRef}
+              />
+            ) : voiceOn ? (
               /* VE1 · the Voice engine: the video (optional), what she says (optional), the language or her voice */
               <VoiceBlock v={voice} ready={voiceReady} incoming={incomingVoice} onAdd={side.showLast} onOpen={openRef} />
             ) : carouselOn ? (
@@ -1606,6 +1640,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             <ToolFoot t={tools} onAdd={side.showLast} />
           ) : voiceOn ? (
             <VoiceFoot v={voice} phone={phone} onGenerate={press} />
+          ) : scOn ? (
+            <ScFoot c={sc} phone={phone} onGenerate={press} />
           ) : carouselOn ? (
             <CarouselFoot c={carousel} onGenerate={press} />
           ) : krea2On ? (

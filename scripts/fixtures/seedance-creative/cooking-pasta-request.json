@@ -1,0 +1,50 @@
+{
+  "sourceVideo": "https://storage.example.com/clips/cooking-pasta-reel.mp4",
+  "sourceMeta": {
+    "durationSeconds": 12.0,
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "hasAudio": true
+  },
+  "model": {
+    "face": "https://storage.example.com/models/elena/face.jpg",
+    "expressions": "https://storage.example.com/models/elena/expressions-2x2.jpg",
+    "body": "https://storage.example.com/models/elena/body-turnaround-3view.jpg",
+    "outfit": "https://storage.example.com/outfits/fitted-white-tank-shorts.jpg",
+    "voice": "https://storage.example.com/models/elena/voice-sample-8s.mp3",
+    "look": "Early-20s young woman, warm fair skin, center-parted honey-blonde hair past her shoulders."
+  },
+  "assets": [
+    {
+      "uri": "https://storage.example.com/products/de-cecco-rigatoni-box.jpg",
+      "label": "De Cecco Rigatoni Pasta Box",
+      "role": "product",
+      "usage": "Hold up briefly to camera then pour dry pasta into the boiling pot."
+    },
+    {
+      "uri": "https://storage.example.com/products/parmigiano-reggiano-bag.jpg",
+      "label": "Grated Parmesan Cheese Bag",
+      "role": "product",
+      "usage": "Sprinkle generously over the hot sauced pasta in a close-up shot."
+    },
+    {
+      "uri": "https://storage.example.com/products/raos-marinara-jar.jpg",
+      "label": "Marinara Pasta Sauce Jar",
+      "role": "product",
+      "usage": "Pour rich red tomato sauce from the glass jar into the sizzling skillet."
+    }
+  ],
+  "options": {
+    "physics": "pronounced",
+    "appeal": "flirty",
+    "note": "Fun, flirty homemade pasta cooking reel for the viewer. Keep natural bust movement when leaning over the counter/stove and hip/glute movement when turning between counter and stove. Show all three products naturally with legible packaging.",
+    "language": "English",
+    "audioMode": "auto",
+    "allowBackgroundMusic": false,
+    "duration": "auto",
+    "resolution": "720p",
+    "ratio": "auto",
+    "reasoningEffort": "medium"
+  }
+}

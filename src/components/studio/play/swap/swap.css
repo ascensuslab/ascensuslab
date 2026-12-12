@@ -295,3 +295,13 @@
 .dg-edmain .dg-edtext{min-height:min(48vh,480px)}
 .dg-none{padding:8px;font-size:12px;color:var(--m-mute)}
 .dg-edmain .dg-savename{flex:none;height:36px}
+
+/* SC1 · Seedance creative's prompt block (Her voice's block, voice.css' text box): Appeal and Physics on tight rows, the
+   prompt Neon writes a taller box (his target is 850–1,250 words) */
+.cs-sets.sc-sets{margin-top:0;gap:6px}
+.rv-ta.sc-prompt{min-height:240px;font-size:12.5px;line-height:1.5}
+@media (max-width:700px){
+  .rv-ta.sc-prompt{font-size:16px}
+  /* a phone's tile is ~80 px: the @Image tag (what the prompt names) stays whole beside Remove */
+  .cp-sc .cp-cell .at{max-width:calc(100% - 26px);padding:0 3px;gap:2px;font-size:10px}
+}
