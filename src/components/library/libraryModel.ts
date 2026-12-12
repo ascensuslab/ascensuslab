@@ -706,15 +706,22 @@ export function folderPicks<T extends WardrobeItem>(items: readonly T[], folder:
   return searchPictures(base, q) ?? base;
 }
 
-/** Where an upload (the tile's, a drop's) lands: Pictures → the chip's kind's top ("outfits" for All); her folder → "outfits" + ONE
- *  link at the folder's path (her row → "clean"). */
-export function uploadTargetOf(v: LibView): { folder: string; characterId: string | null; path: string | null } {
+/** DN1 (2026-12-12, Adam): the view an upload lands in — her Raw's Done folder (or a folder under it) takes no upload: Done
+ *  means an outfit was extracted from the picture, and a new one has none yet, so it lands in her Raw. Any other view as it is. */
+export function uploadViewOf(v: LibView): LibView {
   const f = readCharacterFolder(v.folder);
+  return f && isRawDonePath(f.path) ? { ...v, folder: characterFolderOf(f.id, "raw") } : v;
+}
+
+/** Where an upload (the tile's, a drop's) lands: Pictures → the chip's kind's top ("outfits" for All); her folder → "outfits" + ONE
+ *  link at the folder's path (her row → "clean"; her Done → her Raw, uploadViewOf). */
+export function uploadTargetOf(v: LibView): { folder: string; characterId: string | null; path: string | null } {
+  const f = readCharacterFolder(uploadViewOf(v).folder);
   if (f) return { folder: LIBRARY_TOP.outfit, characterId: f.id, path: f.path };
   return { folder: LIBRARY_TOP[v.kind ?? "outfit"], characterId: null, path: null };
 }
-/** The Upload tile's caption: "to Pictures", "to Backgrounds", "to Anna Lush / Clean / gym girl". */
-export const uploadCaptionOf = (v: LibView, roster: readonly LibCharacter[] = []): string => LIB_COPY.uploadTo(viewWords(v, roster));
+/** The Upload tile's caption: "to Pictures", "to Backgrounds", "to Anna Lush / Clean / gym girl" (her Done → "… / Raw"). */
+export const uploadCaptionOf = (v: LibView, roster: readonly LibCharacter[] = []): string => LIB_COPY.uploadTo(viewWords(uploadViewOf(v), roster));
 
 /** A new folder of hers under `parent` (her Raw / Clean, or a folder of hers): "character:<id>/clean/<name>". null = not a name
  *  (empty, "..", too long) or not under one of her folders. */

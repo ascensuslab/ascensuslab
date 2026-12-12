@@ -15,6 +15,7 @@
 // unless asked (`{ characters: true }`).
 
 import { dropOutfitIndex } from "@/lib/wardrobePairsCache";
+import { madeFromOf, revertDoneOfDeleted } from "@/lib/wardrobeDoneSync";
 import { pictureProblem, probePicture, type PictureFacts } from "@/lib/picturePreflight";
 import { DERIVED_MODEL, descriptionOfLabels } from "@/lib/wardrobeDescribe";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -350,12 +351,17 @@ export async function renameWardrobeFolder(
  *  (default_outfit_id … on delete set null — the Trash puts it back). → true when a row went, false when it is not the user's. */
 export async function deleteWardrobeItem(admin: SupabaseClient, userId: string, id: string): Promise<boolean> {
   const trashed = await trashDelete(admin, userId, "library_picture", [id]);
-  if (trashed) return trashed.length > 0;
+  if (trashed) {
+    // DN1: an outfit gone → its raws with no outfit left leave Done (wardrobeDoneSync.ts; never throws)
+    await revertDoneOfDeleted(admin, userId, trashed.flatMap(madeFromOf));
+    return trashed.length > 0;
+  }
   // the Trash is not set up yet: the plain delete
-  const { data, error } = await admin.from("wardrobe_items").delete().eq("id", id).eq("user_id", userId).select("id");
+  const { data, error } = await admin.from("wardrobe_items").delete().eq("id", id).eq("user_id", userId).select("*");
   if (error) throw wardrobeDbError(error);
   // RD1p: a Studio copy or a raw gone → the account's outfit index read again (trashDelete drops it on the Trash path)
   if (data?.length) dropOutfitIndex(userId);
+  await revertDoneOfDeleted(admin, userId, (data ?? []).flatMap(madeFromOf));
   return !!data?.length;
 }
 

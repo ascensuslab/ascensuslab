@@ -411,13 +411,13 @@ section("J OC1 Clean outfit runs");
   const price = CB.cleanPriceOf(est, 2);
   console.log(`      the estimate per photo (price list): ≈ $${price.unit_usd}, up to $${price.unit_max_usd} · retry $${by("retry") / 2}`);
   const dear = Math.max(by("first"), by("retry"));
-  check("J 2 the estimate (2 photos): GPT Image medium 1024×1536 ($0.122528 a photo, the price list), Seedream 2K ($0.0344); OC2 cleanPriceOf: ≈ = read + the dearer try + check1, up to = read + 2 dearer tries + 2 checks, total = ≈ × 2; no length steps", [
+  check("J 2 the estimate (2 photos): GPT Image medium 1024×1536 ($0.122528 a photo, the price list), Seedream 2K ($0.0301 since the 2026-12-11 catalog sync); OC2 cleanPriceOf: ≈ = read + the dearer try + check1, up to = read + 2 dearer tries + 2 checks, total = ≈ × 2; no length steps", [
     by("retry") / 2, by("first") / 2,
     price.unit_usd === Math.round(((by("read") + dear + by("check1")) / 2) * 1e6) / 1e6,
     price.unit_max_usd === Math.round(((by("read") + 2 * dear + by("check1") + by("check2")) / 2) * 1e6) / 1e6,
     price.unit_max_usd - price.unit_usd > 0.122528, price.total_usd === Math.round(price.unit_usd * 2 * 1e6) / 1e6,
     est.steps.some((x) => /^length/.test(x.key)),
-  ], [0.122528, 0.0344, true, true, true, true, false]);
+  ], [0.122528, 0.0301, true, true, true, true, false]);
   const { quoteJobs } = await import("@/lib/workflows/quote");
   const { makerFields, makerOf } = await import("@/lib/describeGenerate/generators");
   const jobs = quoteJobs(est, { def: wf.definition, inputs: { prompts }, items: [{ photo: rawUrl(1) }, { photo: rawUrl(2) }] });

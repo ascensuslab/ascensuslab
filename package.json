@@ -109,6 +109,7 @@
     "model-list:golden": "tsx scripts/model-list-golden.mts",
     "context-menu:golden": "tsx scripts/context-menu-golden.mts",
     "pair-view:golden": "tsx scripts/pair-view-golden.mts",
+    "done-sync:golden": "tsx scripts/done-sync-golden.mts",
     "shell:golden": "tsx scripts/shell-ui-golden.mts",
     "search:golden": "tsx scripts/search-golden.mts",
     "login:ui-golden": "tsx scripts/login-ui-golden.mts",

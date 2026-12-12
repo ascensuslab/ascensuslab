@@ -96,6 +96,7 @@ import {
   selectSetOf,
   toRetag,
   uploadCaptionOf,
+  uploadViewOf,
   uploadTargetOf,
   viewPictures,
   viewWords,
@@ -1473,7 +1474,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     herChoices,
     scope,
     /** where an upload / a drop lands, in the view's words ("Pictures", "Backgrounds", "Anna Lush / Clean / gym girl") */
-    uploadWords: viewWords(view, roster),
+    uploadWords: viewWords(uploadViewOf(view), roster),
     q,
     searching,
     shown,
