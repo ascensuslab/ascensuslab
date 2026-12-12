@@ -95,7 +95,18 @@ export async function cutPart(o: { ownerId: string; url: string; start: number; 
     await r2Client().send(new PutObjectCommand({ Bucket: R2_BUCKET(), Key: key, Body: await readFile(/*turbopackIgnore: true*/ out), ContentType: "video/mp4", CacheControl: IMMUTABLE_CACHE }));
     return { url: `${R2_PUBLIC()}/${key}`, seconds: durationOf(log) };
   } finally {
-    unlink(out).catch(() => {});
+    await unlink(out).catch(() => {});
+  }
+}
+
+/** ffmpeg writing `out`: a failure (its timeout's kill included) removes the partial file before it is thrown (wave 4
+ *  A7, 12-12 — it stayed in a warm function's temp folder) */
+async function into(out: string, args: string[]): Promise<void> {
+  try {
+    await ffmpeg(args);
+  } catch (e) {
+    await unlink(out).catch(() => {});
+    throw e;
   }
 }
 
@@ -104,12 +115,12 @@ export async function cutPart(o: { ownerId: string; url: string; start: number; 
 export async function layDubbedTrack(o: { videoUrl: string; trackPath: string; hasVideo: boolean }): Promise<{ path: string; ext: "mp4" | "mp3" }> {
   if (!o.hasVideo) {
     const out = tmp("mp3");
-    await ffmpeg(["-protocol_whitelist", "file", "-f", "flac", "-i", o.trackPath, "-c:a", "libmp3lame", "-b:a", "192k", out]);
+    await into(out, ["-protocol_whitelist", "file", "-f", "flac", "-i", o.trackPath, "-c:a", "libmp3lame", "-b:a", "192k", out]);
     return { path: out, ext: "mp3" };
   }
   if (!isOwnStorageUrl(o.videoUrl) || !o.videoUrl.startsWith(R2_PUBLIC() + "/")) throw new Error("ffmpeg failed: the dubbed video isn't on our storage.");
   const out = tmp("mp4");
-  await ffmpeg([
+  await into(out, [
     "-protocol_whitelist", "http,https,tcp,tls", "-f", dubDemuxerOf(o.videoUrl), "-i", o.videoUrl,
     "-protocol_whitelist", "file", "-f", "flac", "-i", o.trackPath,
     "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out,
