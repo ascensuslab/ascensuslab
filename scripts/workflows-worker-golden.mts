@@ -735,6 +735,7 @@ workerEnv(KEY);
   process.env.ATLAS_WEBHOOK_BASE_URL = "https://app.golden.test";
   process.env.ATLAS_KEY_SECRET = "golden-voice-step-secret-0123456789";
   const ops: Obj[] = [];
+  let dubWorking = 0; // this many dub looks answer "working" first
   const fetch0 = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -743,7 +744,7 @@ workerEnv(KEY);
     ops.push(op);
     const answer: Obj =
       op.op === "dubStart" ? { projectId: "proj-1", languageId: "lang-1" }
-        : op.op === "dubStatus" ? { state: "done", audioUrl: `${base}/generations/${UID}/voice-engine/r/dub-lang-1.mp3` }
+        : op.op === "dubStatus" ? (dubWorking > 0 ? (dubWorking--, { state: "working" }) : { state: "done", audioUrl: `${base}/generations/${UID}/voice-engine/r/dub-lang-1.mp3` })
           : op.op === "lipStart" ? { job: "lip-1" }
             : op.op === "lipStatus" ? { state: "done", url: `${base}/generations/${UID}/voice-engine/r/lipsync-lip-1.mp4` }
               : { error: "no such op" };
@@ -817,6 +818,148 @@ workerEnv(KEY);
       check(`${label}: the newer task looks at the SAME job — 0 more submits — and the run ends done`,
         resumed && row.status === "done" && eq(out, { recipe: "voice-engine", outcome: "done" }) && stepOf(db, run.id, key)?.attempt === 1,
         { out, again, status: row.status, error: row.error, ops: ops.map((o) => `${o.op}${o.job ? `:${o.job}` : ""}${o.projectId ? `:${o.projectId}` : ""}`) });
+    }
+    const DONE = { recipe: "voice-engine", outcome: "done" };
+    const opsLine = () => ops.map((o) => `${o.op}${o.job ? `:${o.job}` : ""}`);
+    // (d) a long dub (26 looks = 4 min 20 s of pauses, past the 3 min the node loop's own heartbeat gives): at EVERY
+    // pause the run's heartbeat sits past it — the minute tick (10 min past next_wake_at) never wakes a second task
+    {
+      ops.length = 0;
+      dubWorking = 25;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      const behind: { ms: number; wake: string | null; at: string }[] = [];
+      const out = await runTask(run.id, UID, { ...taskDeps(db, "task_long").deps, runner, wait: async (ms: number) => {
+        const wake = runRow(db, run.id).next_wake_at ?? null;
+        if (!(Date.parse(wake ?? "") > clock.t + ms)) behind.push({ ms, wake, at: iso(clock.t) });
+        clock.t += ms;
+      } });
+      check("(d) a long dub: at every one of its 26 pauses the run's heartbeat is past the pause (no second task is woken)",
+        eq(out, DONE) && behind.length === 0 && count("dubStatus") === 26, { out, behind: behind.slice(0, 3), looks: count("dubStatus") });
+      dubWorking = 0;
+    }
+    // a run whose first task stops in the dub's first pause (it never comes back): the job kept on the running step
+    const deadInDub = async (db: FakeDb, run: WorkflowRunRow) => {
+      let stopped = false;
+      void runTask(run.id, UID, { ...taskDeps(db, "task_dies").deps, runner, wait: async (ms: number) => {
+        if (ms === 10_000) {
+          stopped = true;
+          return new Promise<void>(() => {});
+        }
+        clock.t += ms;
+      } }).catch(() => undefined);
+      for (let i = 0; i < 400 && !stopped; i++) await tick();
+      return stopped;
+    };
+    // (e) the newer task's resume loses its claim (another task landed the step between the read and the claim): it
+    // looks at nothing and lands nothing — the other task's answer stands
+    {
+      ops.length = 0;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      const stopped = await deadInDub(db, run);
+      const looks = count("dubStatus");
+      clock.t += 60_000;
+      const theirs = `${base}/generations/${UID}/voice-engine/r/dub-theirs.mp3`;
+      let raced = false;
+      const racing = { from: (table: string) => {
+        const q = db.from(table) as Any;
+        if (table === "workflow_steps") {
+          const update0 = q.update.bind(q);
+          q.update = (patch: Any) => {
+            if (!raced && patch?.claimed_by === "worker" && !("status" in patch)) {
+              raced = true;
+              Object.assign(stepOf(db, run.id, VOICE_STEP.voice)!, { status: "done", outputs: { audio: theirs, dubbedVideo: null }, claimed_until: null });
+            }
+            return update0(patch);
+          };
+        }
+        return q;
+      } } as unknown as SupabaseClient;
+      const out = await runTask(run.id, UID, { ...taskDeps(db, "task_next").deps, admin: racing, runner });
+      check("(e) a resume whose claim write is lost: 0 looks at the job, nothing landed over the other task's answer, the run done",
+        stopped && raced && count("dubStatus") === looks && stepOf(db, run.id, VOICE_STEP.voice)?.outputs?.audio === theirs && count("dubStart") === 1 && eq(out, DONE),
+        { stopped, raced, looks, now: count("dubStatus"), voice: stepOf(db, run.id, VOICE_STEP.voice), out, ops: opsLine() });
+    }
+    // (f) the lip-sync's task wrote the step's row and stopped before landing it; the newer task resumes the job, the
+    // insert answers 23505 (the row is there) — that row is the answer: linked, done, 0 more lip-syncs (no attempt 2)
+    {
+      ops.length = 0;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      let inserted = false;
+      const dying = { from: (table: string) => {
+        const q = db.from(table) as Any;
+        if (table === "generations") {
+          const insert0 = q.insert.bind(q);
+          q.insert = (rows: Any) => {
+            const r = insert0(rows);
+            if (rows?.endpoint !== "wavespeed") return r;
+            return { then: (ok: Any, no: Any) => r.then(() => ((inserted = true), new Promise(() => {}))).then(ok, no) };
+          };
+        }
+        return q;
+      } } as unknown as SupabaseClient;
+      void runTask(run.id, UID, { ...taskDeps(db, "task_dies").deps, admin: dying, runner }).catch(() => undefined);
+      for (let i = 0; i < 400 && !inserted; i++) await tick();
+      const lipRows = () => db.tables.generations.filter((g) => g.endpoint === "wavespeed");
+      const lip0 = clone(stepOf(db, run.id, VOICE_STEP.latentsync) ?? null);
+      check("(f) the first task wrote the lip-sync's row and stopped before landing it (the step running, unlinked, its job kept)",
+        inserted && lipRows().length === 1 && lip0?.status === "running" && !lip0?.generation_id && eq(lip0?.outputs?.job, { job: "lip-1" }), { inserted, rows: lipRows().length, lip0 });
+      const lips = count("lipStart");
+      clock.t += 60_000;
+      const out = await runTask(run.id, UID, { ...taskDeps(db, "task_next").deps, runner });
+      const lip = stepOf(db, run.id, VOICE_STEP.latentsync);
+      check("(f) the newer task resumes it: the row already there is the answer — linked, done, 0 more lip-syncs, still one row, attempt 1",
+        count("lipStart") === lips && lipRows().length === 1 && lip?.status === "done" && lip?.attempt === 1 && lip?.generation_id === lipRows()[0]?.id && eq(out, DONE),
+        { out, lip, rows: lipRows().length, ops: opsLine() });
+    }
+    // (g) a newer task takes the run while the dub waits (a wake's pokeRun — the newest task owns the run): the old task
+    // stops after that pause — 0 more looks, nothing landed, the job left for the new owner. (h) the run cancelled
+    // during the dub: the same, its polling ends at the next pause.
+    for (const [label, change, outcome] of [
+      ["(g) a newer task takes the run during the dub", (r: Row) => (r.params = { ...r.params, workerTask: "task_new" }), "superseded"],
+      ["(h) the run cancelled during the dub", (r: Row) => (r.status = "cancelled"), "ended"],
+    ] as const) {
+      ops.length = 0;
+      dubWorking = 3;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      let changed = false;
+      const out = await runTask(run.id, UID, { ...taskDeps(db, "task_old").deps, runner, wait: async (ms: number) => {
+        if (ms === 10_000 && !changed) {
+          changed = true;
+          change(runRow(db, run.id));
+        }
+        clock.t += ms;
+      } });
+      const step = stepOf(db, run.id, VOICE_STEP.voice);
+      check(`${label}: the old task stops after that pause — 0 looks, nothing landed, the job kept`,
+        changed && eq(out, { recipe: "voice-engine", outcome }) && count("dubStatus") === 0 && count("lipStart") === 0 && step?.status === "running" && eq(step?.outputs?.job, { projectId: "proj-1", languageId: "lang-1" }) && step?.attempt === 1,
+        { out, looks: count("dubStatus"), step, ops: opsLine() });
+      dubWorking = 0;
+    }
+    // (i) the same stop inside a RESUMED dub: the run cancelled during the newer task's pause — it stops there too
+    {
+      ops.length = 0;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      const stopped = await deadInDub(db, run);
+      clock.t += 60_000;
+      dubWorking = 3;
+      let changed = false;
+      const out = await runTask(run.id, UID, { ...taskDeps(db, "task_next").deps, runner, wait: async (ms: number) => {
+        if (ms === 10_000 && !changed) {
+          changed = true;
+          runRow(db, run.id).status = "cancelled";
+        }
+        clock.t += ms;
+      } });
+      const step = stepOf(db, run.id, VOICE_STEP.voice);
+      check("(i) a resumed dub's task stops at the pause after a cancel — 0 looks, nothing landed, no second submit",
+        stopped && changed && eq(out, { recipe: "voice-engine", outcome: "ended" }) && count("dubStatus") === 0 && count("dubStart") === 1 && step?.status === "running" && step?.attempt === 1,
+        { out, step, ops: opsLine() });
+      dubWorking = 0;
     }
   } finally {
     globalThis.fetch = fetch0;
