@@ -1387,8 +1387,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         wrapMedia={wrapMedia}
         ofm={url.ofm ? tileClock : null}
         // MX1b (2026-12-05, validated by Adam): the mix tile is the default; `?tile=ofm` stays a preview, `?tile=mix` a
-        // no-op alias; the Studio's right side keeps EN1's tile (its narrow pane, OG2's Done by tag bottom-left)
-        mix={url.ofm || embed ? null : tileClock}
+        // no-op alias. ST2 (2026-12-12 — Adam: the Studio's Trending still showed the old card): the Studio's right side
+        // draws the same mix tile (↗ badge, stacked numbers; OG2's Done by and the phone's + kept clear — ./hub.css)
+        mix={url.ofm ? null : tileClock}
       />
     );
 

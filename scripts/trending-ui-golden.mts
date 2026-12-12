@@ -1286,8 +1286,9 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     /^<div class="tr-cell sel mix" data-id="o1">/.test(tile({ mix: { now: NOW }, select: true })),
   ], [true, false, true, true, false, true]);
   // repinned 2026-12-05 (MX1b, validated by Adam): the mix tile is the default — the pages pass it unless `?tile=ofm`
-  // (`?tile=mix` a no-op alias); the Studio's right side (embed) keeps EN1's tile
-  check("MX1b the pages: the grid gets mix by default — not under ofm, not in the Studio (Trending with its Sort, Saved)", [/mix=\{url\.ofm \|\| embed \? null : tileClock\}/.test(pg), /mix=\{tileFlag === "ofm" \? null : \{ now \}\}/.test(sv), /mix=\{url\.mix/.test(pg), /tileFlag === "mix"/.test(sv)], [true, true, false, false]);
+  // (`?tile=mix` a no-op alias). Repinned 2026-12-12 (ST2 — Adam: the Studio's Trending still showed the old card): the
+  // Studio's right side (embed) gets the mix tile too
+  check("MX1b the pages: the grid gets mix by default — not under ofm; the Studio's right side too (Trending with its Sort, Saved)", [/mix=\{url\.ofm \? null : tileClock\}/.test(pg), /mix=\{tileFlag === "ofm" \? null : \{ now \}\}/.test(sv), /mix=\{url\.mix/.test(pg), /tileFlag === "mix"/.test(sv)], [true, true, false, false]);
   // MX1b (Adam saw « ✦ 2 » over « 💬 68 »): OG1's use badge never covers a number. The badge is the page's button beside the
   // media (.og-wrap > .og-uses, both pages); its height from originals.css; the offsets from trending.css, read as numbers.
   const ogCss = readFileSync("src/components/originals/originals.css", "utf8");
@@ -1314,6 +1315,19 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     ofmTop >= 5 + icH + 4, ofmTopP >= 5 + 28 + 4, ofmTl >= ofmUseR + 36 + 6,
     /<div className="og-wrap">\s*\{embedWrap \? embedWrap\(p\.item, p\.slide, media, wrapSelect\) : media\}[\s\S]{0,200}<UsesBadge /.test(pg), /<div className="og-wrap">\s*\{media\}\s*<UsesBadge /.test(sv),
   ], [true, true, true, true, true, true, true, true]);
+  // ST2 (2026-12-12 — Adam: the Studio's Trending still showed the old card): the Studio's right side draws the mix tile,
+  // so OG2's Done by (bottom-left) and the numbers column (bottom-right) must not meet, nor the tag and the phone's +
+  const hub = readFileSync("src/components/studio/play/source/trending/hub.css", "utf8");
+  const doneH = px(ogCss, ".og-done,.tr-root .og-done", "height")!;
+  const doneB = px(hub, ".sth .tr-cell.mix .og-wrap .og-done", "bottom")!;
+  const colDone = px(hub, ".sth .tr-cell.mix .og-wrap:has(>.og-done) .tr-x-br", "bottom")!;
+  const doneBP = px(hub, "  .sth .tr-cell.mix .og-wrap:has(.sth-use) .og-done", "bottom")!;
+  const colDoneP = px(hub, "  .sth .tr-grid.phone .tr-cell.mix .og-wrap:has(>.og-done) .tr-x-br", "bottom")!;
+  const useB = px(hub, ".sth .tr-cell.mix .sth-drag .sth-use", "bottom")!;
+  const useH = px(hub, ".sth .sth-use", "height")!;
+  check("ST2 the Studio's mix tile: Done by in the corner, the numbers column above it (desktop, phone); the phone's + under the tag", [
+    doneB === mixUse, colDone >= doneB + doneH + 4, colDone >= mixCol, colDoneP >= doneBP + doneH + 4, doneBP >= useB + useH + 4,
+  ], [true, true, true, true, true]);
 }
 
 // ── TU1 (2026-12-05, Adam: "reels that underperform must be visible too"): ↘ below 1, the Underperforming sort ──
