@@ -6,8 +6,8 @@
 //   LibSetBar      the desktop bar — ActionSetBar's markup (buttons, never underlined text) without its Studio verb:
 //                  the selection pill (Select all {n} · `{n} selected` — `· {h} hidden` when the view hides some — · × Clear) · the
 //                  tools pill (30 × 26 icon buttons, 16 px; the tooltip = the aria-label = the full words with the count): Rename (one
-//                  selected) · Tag as (Pictures) or Move to (her folder: her folders) · Remove (Pictures) or Remove from <name> (her
-//                  folder) · Done (quiet). Its menus hang under it (`.libp-selbar`). The page puts it at the right end of header
+//                  selected) · Tag as (Pictures) or Move to (her folder: her folders) · Remove (Pictures) · then, in her folder, the
+//                  worded « Remove from <name> (n) » with her photo (DN2 — it was a trash icon, read as Delete) · Done (quiet). Its menus hang under it (`.libp-selbar`). The page puts it at the right end of header
 //                  row 1 (after Upload); her section at the right end of its folder strip.
 //   LibPhoneSummary  the phone's summary line (PhoneSelSummaryFrame): `{n} selected` · Select all {n} · Done.
 //   LibPhoneBar      the phone's bottom bar (PhoneSelBarFrame): Clear + the same verbs as 44 × 48 icon buttons (+ Add to… — the
@@ -21,8 +21,10 @@ import { CMP_COPY, I_COMPARE, plainLbItem } from "@/components/lightbox/compareM
 import { PhoneSelBarFrame, PhoneSelSummaryFrame } from "@/components/trending/TrendingSelect";
 import { TR_COPY } from "@/components/trending/trendingModel";
 import { PANEL_COPY, selLineOf } from "@/components/trending/panel/panelModel";
+import { tipAttrs } from "@/components/ui/HoverTips";
 import type { LibraryBody } from "./LibraryBody";
 import { LIB_COPY } from "./libraryModel";
+import { ModelPhoto } from "./ModelList";
 
 /** the set bar's glyphs: Trending's rule icons (TrendingSelect RULE_ICONS — 24 units, stroke 1.8, round caps and joins: select all,
  *  clear, the folder with an arrow in = Move to, the trash = Remove, the folder-plus = Add to…) and the Library's two in the same set
@@ -35,6 +37,8 @@ const PATHS = {
   move: "M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z M8.5 13h6.5 M12.5 10.5L15 13l-2.5 2.5",
   add: "M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z M12 10.5v5 M9.5 13h5",
   remove: "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13",
+  /** a person with a minus = Remove from <name> (her link goes, the picture stays — never the trash, DN2) */
+  unlink: "M9.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M3 20.5v-.5a6 6 0 0 1 6-6h1.5 M15.5 17.5h6",
   /** four tiles (Compare) */
   compare: I_COMPARE,
 } as const;
@@ -102,11 +106,37 @@ function Verbs({ body, phone }: { body: LibraryBody; phone: boolean }) {
       )}
       {body.page && phone && <Tool icon="add" label={LIB_COPY.addTo} off={!pageLive.addTo || busy} phone menu={menu === "add"} onClick={() => body.toggleMenu("add")} data="data-add-to" />}
       {charFolder ? (
-        <Tool icon="remove" label={LIB_COPY.removeFromN(body.linkedN, charFolder.name)} off={!pageLive.unlink || busy} phone={phone} onClick={() => void body.unlinkSel()} data="data-unlink" />
+        // DN2: the desktop draws it as words after the tools pill (UnlinkButton); the phone as a person-minus icon, never the trash
+        phone && <Tool icon="unlink" label={LIB_COPY.removeFromN(body.linkedN, charFolder.name)} off={!pageLive.unlink || busy} phone onClick={() => void body.unlinkSel()} data="data-unlink" />
       ) : (
         <Tool icon="remove" label={LIB_COPY.removeN(n)} off={!live.remove || busy} phone={phone} onClick={() => void body.removeIds([...body.sel])} data="data-set-remove" />
       )}
     </>
+  );
+}
+
+/** DN2 (2026-12-12, Adam: "I only see a way to delete the outfit, not to remove it from the model"): in her folder the bar's
+ *  Remove from <name> is a worded button with her photo — « Remove from Isa (3) » — after the tools pill; the tip says the
+ *  picture stays in the Library. Only her links go (body.unlinkSel); Delete stays on the right-click menu. */
+function UnlinkButton({ body }: { body: LibraryBody }) {
+  const c = body.charFolder;
+  if (!c) return null;
+  const off = !body.pageLive.unlink || body.busy;
+  const n = body.linkedN;
+  return (
+    <button
+      type="button"
+      className="lib-btn libp-unlink"
+      aria-disabled={off}
+      aria-label={LIB_COPY.removeFromN(n, c.name)}
+      data-unlink=""
+      {...tipAttrs({ name: LIB_COPY.removeFromN(n, c.name), say: LIB_COPY.removeFromTip(c.name) })}
+      onClick={off ? undefined : () => void body.unlinkSel()}
+    >
+      <ModelPhoto c={c} size={16} />
+      {LIB_COPY.removeFrom(c.name)}
+      {n > 1 ? ` (${n.toLocaleString("en-US")})` : ""}
+    </button>
   );
 }
 
@@ -132,6 +162,7 @@ export function LibSetBar({ body, extra }: { body: LibraryBody; extra?: ReactNod
           <div className="tr-pill" role="group" aria-label={PANEL_COPY.tools} data-tools>
             <Verbs body={body} phone={false} />
           </div>
+          <UnlinkButton body={body} />
           {extra}
           <button type="button" className="tr-quiet" title={PANEL_COPY.doneTip} onClick={body.endSelect} data-select-done>
             {TR_COPY.selectDone}

@@ -762,9 +762,13 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   const barOf = (x: string) => between(x, '<div class="libp-selbar">', '<div class="tr-h2 libp-h2">');
   const tools = (x: string) => [...between(x, 'data-tools="true">', '</div>').matchAll(/<button type="button" class="(?:ib|sec)" aria-label="([^"]+)" title="[^"]+" aria-disabled="(true|false)"(?: aria-haspopup="menu" aria-expanded="(true|false)")? (data-[a-z-]+)=""/g)].map((m) => `${m[2] === "true" ? "-" : ""}${m[3] === "true" ? "^" : ""}${m[4]}|${m[1]}`);
   const m = page(qsOf(`${E}/raw`), { start: { sel: [items[7].id], menu: "move" } });
-  check("(r) Select mode in her Raw: the bar — Rename (one) · Move to (her folders, open) · Remove from Elena/Valentine (live: linked) — no Remove, no Tag as, no Add to… (the desktop); no Manage line in row 2", [
+  // DN2 REPIN (2026-12-12, Adam): Remove from <name> left the tools pill (a trash icon, read as Delete) for a worded button after it,
+  // her photo first; CP1's Compare leads the pill
+  const unlinkBtn = between(barOf(m), 'class="lib-btn libp-unlink"', "</button>");
+  check("(r) Select mode in her Raw: the bar — Compare (off at one) · Rename (one) · Move to (her folders, open), then the worded « Remove from Elena/Valentine » (live: linked; her photo; the tip says the picture stays) — no Remove, no Tag as, no Add to… (the desktop); no Manage line in row 2", [
     tools(m), count(barOf(m), 'role="menu" aria-label="Move to"'), count(m, "data-tag-as"), count(m, "data-add-to"), count(m, "data-set-remove"), count(between(m, '<div class="tr-h2 libp-h2">', "</div>"), "selected"),
-  ], [["data-set-rename|Rename", "^data-move-to|Move 1 picture to", "data-unlink|Remove 1 picture from Elena/Valentine"], 1, 0, 0, 0, 0]);
+    count(barOf(m), 'data-unlink=""'), /aria-disabled="false"/.test(unlinkBtn), /libp-mph/.test(unlinkBtn), unlinkBtn.includes(">Remove from Elena/Valentine"), unlinkBtn.includes("kept in the Library"),
+  ], [["-data-set-compare|Pick 2 or more to compare them", "data-set-rename|Rename", "^data-move-to|Move 1 picture to"], 1, 0, 0, 0, 0, 1, true, true, true, true]);
   const mm = page(qsOf(E), { start: { sel: two, menu: "move" } });
   check("(r) the bar's Move to in her folder: her folders (short words) — ticked only where EVERY selected picture sits (none here: the hoodie is in gym girl, the room in Raw)", [
     [...between(mm, 'role="menu" aria-label="Move to">', "</div>").matchAll(/aria-checked="(true|false)"[^>]*data-path="([^"]+)"/g)].map((x) => `${x[1] === "true" ? "*" : ""}${x[2]}`),

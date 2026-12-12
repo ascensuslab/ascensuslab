@@ -518,6 +518,10 @@
    (components/library/CleanPanel.tsx, cleanBatch.tsx). Tokens only; the panel is Dialog.tsx's .rs-dialog (the phone's
    bottom sheet), its menu the Library's. */
 .libp-cbbtn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+/* DN2: the set bar's worded « Remove from <name> » (her photo first) */
+.libp-unlink{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.libp-unlink[aria-disabled="true"]{opacity:.45;cursor:default}
+.libp-unlink[aria-disabled="true"]:hover{background:transparent}
 .libp-cbbtn[aria-disabled="true"],.libp-cbsec[aria-disabled="true"]{opacity:.45;cursor:default}
 .libp-cbbtn[aria-disabled="true"]:hover{background:transparent}
 .libp-aobtn.libp-cbbtn[aria-disabled="true"]:hover{background:var(--m-btn)}
