@@ -56,6 +56,7 @@ import {
 import Portal from "./Portal";
 import { slotLightboxItems } from "./slotLightbox";
 import TurnStage from "./TurnStage";
+import TurnVideos from "./TurnVideos";
 
 export type UseOption = { tag: string; name: string };
 /** a picture chosen for Extras, waiting for its label (nothing uploaded yet) */
@@ -418,6 +419,7 @@ export default function References({
             (templatesView ?? <div className="ch-sheet" data-templates="" />)
           )}
         </div>
+        <TurnVideos videos={turn?.videos} />
         <div className="ch-group ch-xgroup" data-role={view === "templates" ? "sheet" : "extra"}>
           <span className="gl">{view === "templates" ? CH_COPY.sheets : CH_COPY.extras}</span>
           <div className="tiles">

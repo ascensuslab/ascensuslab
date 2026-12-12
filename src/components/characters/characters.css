@@ -678,3 +678,13 @@ button.pic{cursor:pointer}
 .ch-k2-btn.rm:hover{color:var(--m-err, #e55)}
 .ch-k2-empty{margin:0;font-size:12.5px;color:var(--m-mute);line-height:1.5}
 .ch-k2-empty code{font-family:var(--font-num);font-size:11.5px;color:var(--m-ink-2)}
+
+/* ── VID1 (2026-12-12): her 360° videos (TurnVideos.tsx), a .ch-group under her turn and the sheet, before Extras — each a
+   3:4 card 240 wide on --m-tile with the hairline (the stage's look), the label under it as Extras' tag; the phone: 2 per
+   row in the group's scrolling tiles ── */
+.ch-vid{display:flex;flex-direction:column;gap:6px;flex:0 0 auto;width:240px;margin:0}
+.ch-vid video{display:block;width:100%;aspect-ratio:3/4;object-fit:contain;border-radius:3px;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.ch-vid .tag{font-size:12px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:700px){
+  .ch-vid{width:calc((100vw - 40px) / 2)}
+}
