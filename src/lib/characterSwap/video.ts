@@ -15,7 +15,7 @@ import type { StudioPic, StudioStamp } from "@/lib/studio/play";
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { handPrompt, herMissing, swapTryOf, usd, type HerThree, type SwapReuse, type SwapTryView } from "@/lib/studio/characterSwap";
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
-import { REEL_MAX_SECONDS, REEL_NEON } from "@/lib/reels/definition";
+import { NEON_VIDEO_OFF, REEL_MAX_SECONDS, REEL_NEON } from "@/lib/reels/definition";
 import { SWAP_VIDEO_REFUSAL } from "@/lib/studio/source";
 import { DEFAULT_CUTOUT, SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, VIDEO_MATCH_DEFAULT, isCutoutKey, type CutoutKey } from "./videoDefinition";
 import { MATCH_WORDS, SAM_PROMPT_MAX, readMatch, samPromptOf, type SwapMatch } from "./templates";
@@ -100,6 +100,11 @@ export function swapHandoffHref(reelIds: readonly string[], forId: string | null
   if (forId) q.set("for", forId);
   return studioHref("video", q);
 }
+/** Select's black button (Trending, Saved): the set's reels by swapHandoffHref. HR1: while the engine is off
+ *  (NEON_VIDEO_OFF) they go into the Video Studio's drop box, on the model or engine it was left on, and the button says so */
+export const SWAP_DO: { readonly label: string; readonly tip: string } = NEON_VIDEO_OFF
+  ? { label: "Open in the Studio", tip: "Its reels go into the Video Studio's drop box, on the model you used there last. Nothing is spent until you press Generate" }
+  : { label: "Open in Character swap", tip: "Its reels go to the Video Studio's Character swap: one run per reel, each its own try, stopping at the swap to check if you like" };
 /** the reels handed over (?reels=): their Trending ids (at most 100 read; the place takes SWAP_BULK_MAX and says the rest stayed out). Pure. */
 export const handedReels = (v: string | null): string[] =>
   (v ?? "").split(",").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_:.-]{1,120}$/.test(x)).slice(0, 100);

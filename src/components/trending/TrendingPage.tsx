@@ -169,15 +169,13 @@ import "@/components/ui/hoverTip.css"; // TT1: the ↗ / ↘ badge's tier on hov
 import HoverTips from "@/components/ui/HoverTips";
 import { useStableCallback, useStableRows } from "@/components/ui/useStable";
 import "@/components/trending/panel/panel.css";
-import { swapHandoffHref } from "@/lib/characterSwap/video";
+import { SWAP_DO, swapHandoffHref } from "@/lib/characterSwap/video";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
 import { DoneTag, UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
 import { runsFor, runsOf } from "@/lib/originals";
 import { TRENDING_CHAR_KEY } from "@/lib/early/trendingEarly";
 
 const SHAPE_KEY = "rs.trending.shape";
-/** Select's black button: the set's reels to the Video Studio's Character swap (BK1; it was Blueprints) */
-const SWAP_DO = { label: "Open in Character swap", tip: "Its reels go to the Video Studio's Character swap: one run per reel, each its own try, stopping at the swap to check if you like" } as const;
 const COLS_KEY = "rs.trending.cols";
 /** ST1: Select mode's action in the Studio */
 const ST_PUT = (n: number) => `Put ${n} in the bar`;

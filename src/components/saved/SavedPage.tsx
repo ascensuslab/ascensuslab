@@ -83,11 +83,9 @@ import "@/components/trending/trending.css";
 import "@/components/trending/panel/panel.css";
 import "@/components/library/library.css";
 import "@/components/saved/saved.css";
-import { swapHandoffHref } from "@/lib/characterSwap/video";
+import { SWAP_DO, swapHandoffHref } from "@/lib/characterSwap/video";
 
 // Trending's grid preferences (one grid, one choice): the shape, the size (the sound is the app's — volume.ts)
-/** Select's black button: the set's reels to the Video Studio's Character swap (BK1; it was Blueprints, BP9) */
-const SWAP_DO = { label: "Open in Character swap", tip: "Its reels go to the Video Studio's Character swap: one run per reel, each its own try, stopping at the swap to check if you like" } as const;
 const SHAPE_KEY = "rs.trending.shape";
 const COLS_KEY = "rs.trending.cols";
 const SUB_KEY = "rs.saved.subfolders";

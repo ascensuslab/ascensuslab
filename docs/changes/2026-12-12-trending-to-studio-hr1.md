@@ -19,16 +19,17 @@
   reel, Seedance creative's clip, the Voice engine's video). With the engine back on, the old path is unchanged.
 - The landing waits for the places (`placesReady`): an engine's at once, a catalog model's only once its fields are
   read (before that its place would take a reel as a picture).
+- `SWAP_DO` (lib/characterSwap/video.ts, shared by Trending and Saved; the coordinator's call 12-12 16:47Z, Bartolic
+  told): the Select bar's black button reads "Open in the Studio" while the engine is off (it said "Open in Character
+  swap", an engine that is Unavailable), its tip says where the reels go.
 - `useBar.landAll`: several reels where only pictures go (a picture-only model) land the first alone, then its frame
   picker (the picker asks for one; before, each landing replaced the last's picker). The toast says so.
 
 ## Not changed
 - "Copy this reel…" (the Copy sheet, Queue) — a question to Bartolic, answered in the thread; no change without his word.
-- The Select bar's black button still reads "Open in Character swap" (Trending, Saved) though the reels now go into the
-  Video Studio's drop box; renaming it ("Open in the Studio") is offered to him first (a visible change beyond the fix).
 
 ## Gates
 `tsc` 0 · lint 0 errors · wan:golden 7/7 · character-swap-video 225/225 (K repinned: the gap widened; 2 HR1 checks) ·
-trending:ui 351/351 · studio:source 58/58 (+1 HR1) · saved 313/313 ·
+trending:ui 351/351 ((r) repinned: the label is SWAP_DO's) · studio:source 58/58 (+1 HR1) · saved 313/313 ·
 unified-studio 30/30 · studio:legacy 10/10. studio:play-golden crashes on main too (FramePick import under tsx).
 No logged-in walk: the walk account's password is stale and minting a session was refused.
