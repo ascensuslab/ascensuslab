@@ -20,6 +20,7 @@ export const voiceEngine: Recipe = {
       text: input("text") ?? null,
       characterId,
       target: input("target") ?? null,
+      similarity: input("similarity") ?? null,
       voiceId: input("voiceId") ?? null,
       spoken: input("spoken") ?? null,
       place: input("place") ?? null,

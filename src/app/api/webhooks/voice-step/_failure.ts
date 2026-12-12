@@ -4,7 +4,7 @@ import { TrendingSourceError } from "@/lib/trending/errors";
 import { dubFailureOf } from "@/lib/dubbing/model";
 import { voiceFailureOf } from "@/lib/voice/errors";
 import { VoiceRequestError } from "@/lib/voice/sayServer";
-import { stepError } from "@/lib/voiceEngine/model";
+import { DUB_V2_NAME, stepError } from "@/lib/voiceEngine/model";
 import { WaveSpeedError } from "@/lib/voiceEngine/wavespeed";
 
 export type VoiceStepName = "dub" | "line" | "lip";
@@ -18,7 +18,7 @@ export function voiceEngineFailure(err: unknown, step: VoiceStepName): NextRespo
   if (step === "dub") {
     const f = dubFailureOf(err);
     if (f.code === "failed") console.error(`voice/engine ${step}: ${err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300)}`);
-    return json(stepError("Dub", "ElevenLabs Dubbing", f.error), f.code, f.status);
+    return json(stepError("Dub", DUB_V2_NAME, f.error), f.code, f.status);
   }
   const f = voiceFailureOf(err);
   if (f.code === "failed") console.error(`voice/engine ${step}: ${err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300)}`);

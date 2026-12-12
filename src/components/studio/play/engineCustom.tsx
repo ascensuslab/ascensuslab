@@ -286,7 +286,7 @@ export function VoiceDetail() {
       </div>
       <p className="vp-note cb-in">{VOICE_WORDS.pane}</p>
       <div className="bp-mgrp">1 · The voice</div>
-      {row(Icon.film(14), "The reel: dubbed, the speaker's own voice", "ElevenLabs Dubbing", "agency plan")}
+      {row(Icon.film(14), "The reel: dubbed, the speaker's own voice", "ElevenLabs Dubbing v2", "agency plan")}
       {row(Icon.spark(13), "Or your line: said in her CRM voice (or any)", "ElevenLabs", "agency plan")}
       <div className="bp-mgrp">2 · The lip-sync</div>
       {LIP_MODELS.map((m) => row(Icon.film(14), `${m.name} · ${m.via}${m.temporary ? " · temporary" : ""}`, m.temporary ? "Until it is on Atlas" : "On your Atlas key", `$${m.usdPerSecond}/s`))}

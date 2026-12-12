@@ -38,3 +38,15 @@ plain video models (RV1c: `herVoice/`, `useVoicePass`) and `/dubbing` are Adam's
 remove. Bartolic saw "Her voice" on Seedance only because PR 307 opened the RV gate to agency owners; he said leave it.
 This engine's only footprint in his code: `useAgencyVoicesWhen` exported, `SayBody.anyVoice` (never set by
 `/api/voice/say`) and its branch in `sayForCharacter`. Under the Voice engine the Her voice row is off (no catalog model).
+
+**VE2 · the dub = ElevenLabs Dubbing v2 with Speaker similarity (Bartolic 12-12 08:14Z).** His manual flow is ElevenLabs'
+Dubbing page with "v2", the target language and Speaker similarity 10, and it leaves no new voice in the account. The
+Voice engine's dub step now does the same through the project API (`lib/voiceEngine/dubV2.ts`):
+`POST /v1/dubbing/project` (source_url, `model_id: dubbing_v2`) → `POST /v1/dubbing/project/{id}/language`
+(`target_language`, `voice_settings.cloning_strength` = the bar's Speaker similarity, 0-10, default 10; ElevenLabs'
+own default is 7) → `GET …/language/{lang}` until `completed`, then `outputs.lossless_audio` (a signed FLAC) → an MP3 on our
+storage for the lip-sync. Docs: https://elevenlabs.io/docs/api-reference/dubbing/create-project and
+…/dubbing/language-targets/create-language-target. The bar shows Speaker similarity as the Studio's own range setting row
+(`Setting`, the Duration slider's control) with the model named under it. Before VE2 the engine called Adam's
+`lib/dubbing` (the old, deprecated `/v1/dubbing`), which also filed the dub on his Dubbing page; it no longer touches
+`lib/dubbing` at all (only `elRefusalText` for the error words), and Adam's /dubbing page is unchanged.

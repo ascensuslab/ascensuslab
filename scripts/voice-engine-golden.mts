@@ -1,9 +1,11 @@
 // VE1 (2026-12-12, docs/changes/2026-12-12-voice-engine-ve1.md): the Voice engine's rules — the mode from what goes in,
 // the bar's settings and the run's inputs, the system workflow "Voice" valid against the real node registry (and its
 // recipe found for a new run), the worker's step ask read (and refused before anything is paid), the signed step call,
-// WaveSpeed's answer read. `npm run voice-engine:golden`.
+// WaveSpeed's answer read, the dub as ElevenLabs Dubbing v2 (VE2: the project + its language at the Speaker similarity).
+// `npm run voice-engine:golden`.
 import { strict as assert } from "node:assert";
-import { DEFAULT_LIP, LIP_MODELS, VOICE_SLUG, lipUsdOf, modeOf, readVoiceAsk, voiceDefinition } from "@/lib/voiceEngine/model";
+import { DEFAULT_LIP, DUB_V2_MODEL, LIP_MODELS, SIMILARITY_DEFAULT, VOICE_SLUG, lipUsdOf, modeOf, readVoiceAsk, similarityOf, voiceDefinition } from "@/lib/voiceEngine/model";
+import { languageBodyOf, languageLookOf, projectFormOf } from "@/lib/voiceEngine/dubV2";
 import { jobOf } from "@/lib/voiceEngine/wavespeed";
 import { signStep, verifyStep } from "@/lib/voiceEngine/stepCall";
 import { VOICE_ENGINE, isVoiceEngine, readVoiceSettings, voiceBlocked, voicePriceOf, voiceRunInputs } from "@/lib/studio/voiceEngine";
@@ -45,12 +47,14 @@ ok("the bar: settings read back, LatentSync the default, blocked words", () => {
 });
 ok("the run's inputs: a dub sends the language, a line sends her voice; VEED only when picked", () => {
   const dub = voiceRunInputs({ video: VID, characterId: null, s: readVoiceSettings({ target: "es" }), herVoiceId: "v1" });
-  assert.deepEqual(dub, { video: VID, target: "es", veed: false });
+  assert.deepEqual(dub, { video: VID, target: "es", similarity: 10, veed: false });
+  assert.equal(voiceRunInputs({ video: VID, characterId: null, s: readVoiceSettings({ similarity: 4 }), herVoiceId: null }).similarity, 4);
   const line = voiceRunInputs({ video: VID, characterId: HER, s: readVoiceSettings({ text: " hi ", lip: "veed" }), herVoiceId: "v1" });
   assert.equal(line.text, "hi");
   assert.equal(line.voiceId, "v1");
   assert.equal(line.preset, "video");
   assert.equal(line.veed, true);
+  assert.equal(line.similarity, undefined);
 });
 ok("the system workflow is valid, its recipe runs it, and only VEED asks for the Atlas key", () => {
   const wf = systemWorkflow(voiceDefinition);
@@ -64,7 +68,9 @@ ok("the step ask: a foreign reel, a bad language, a line without her → refused
   assert.ok("error" in readVoiceAsk({ video: VID, target: "xx" }, own));
   assert.ok("error" in readVoiceAsk({ video: VID, text: "hi" }, own));
   const d = readVoiceAsk({ video: VID, target: "es" }, own);
-  assert.ok(!("error" in d) && d.mode === "dub" && d.target === "es" && d.text === null);
+  assert.ok(!("error" in d) && d.mode === "dub" && d.target === "es" && d.text === null && d.similarity === 10);
+  const d3 = readVoiceAsk({ video: VID, target: "es", similarity: 3 }, own);
+  assert.ok(!("error" in d3) && d3.similarity === 3);
   const s = readVoiceAsk({ video: VID, text: "hi", characterId: HER, preset: "dry" }, own);
   assert.ok(!("error" in s) && s.mode === "sayOn" && s.preset === "video");
 });
@@ -91,5 +97,25 @@ ok("WaveSpeed's answer read", () => {
   assert.deepEqual(jobOf({ status: "completed", outputs: ["https://x/y.mp4"] }), { state: "done", url: "https://x/y.mp4", error: null });
   assert.equal(jobOf({ status: "completed", outputs: [] }).state, "failed");
   assert.equal(jobOf({ status: "failed", error: "bad audio" }).error, "bad audio");
+});
+ok("the dub: ElevenLabs Dubbing v2, Speaker similarity 10 by default, clamped 0–10", () => {
+  assert.equal(SIMILARITY_DEFAULT, 10);
+  assert.equal(readVoiceSettings({}).similarity, 10);
+  assert.equal(similarityOf(14), 10);
+  assert.equal(similarityOf(-2), 0);
+  assert.equal(similarityOf("6.4"), 6);
+  assert.equal(similarityOf("nope"), 10);
+  assert.deepEqual(projectFormOf({ sourceUrl: VID, reference: "Voice · English" }), [["source_url", VID], ["model_id", DUB_V2_MODEL], ["reference", "Voice · English"]]);
+  assert.equal(DUB_V2_MODEL, "dubbing_v2");
+  assert.deepEqual(languageBodyOf("en", 10), { target_language: "en", voice_settings: { cloning_strength: 10 } });
+  assert.deepEqual(languageBodyOf("fr", 99).voice_settings, { cloning_strength: 10 });
+});
+ok("Dubbing v2's language answer read (FLAC once completed, stale keeps its output)", () => {
+  assert.equal(languageLookOf({ status: "queued" }).state, "working");
+  assert.equal(languageLookOf({ status: "processing", outputs: null }).state, "working");
+  assert.deepEqual(languageLookOf({ status: "completed", outputs: { lossless_audio: "https://el/a.flac" } }), { state: "done", audioUrl: "https://el/a.flac", error: null });
+  assert.equal(languageLookOf({ status: "stale", outputs: { lossless_audio: "https://el/a.flac" } }).state, "done");
+  assert.equal(languageLookOf({ status: "completed", outputs: {} }).state, "working");
+  assert.deepEqual(languageLookOf({ status: "failed", error: { message_type: "error", error: "no speech" } }), { state: "failed", audioUrl: null, error: "no speech" });
 });
 console.log(`voice-engine golden: ${n}/${n}`);
