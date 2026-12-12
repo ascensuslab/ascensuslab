@@ -11,8 +11,9 @@ import type { AccountTypesAnswer } from "@/lib/trending/types";
 // The stored source syncs first when the table is older than 10 minutes (one sync at a time, 15 s timeout; a failed sync
 // answers the table as it is). Session auth; the agency's failures as in ../route.ts (502 / 504). Read-only.
 
-// a sync waits on the agency (≤ 15 s) before the table is answered
-export const maxDuration = 30;
+// SP-W5 1b (2026-12-12): no route config of its own, so this page read shares the project's default function, which the
+// shell's reads keep warm (in the 30 s one it paid 1.3-1.7 s cold starts after a few quiet minutes). The default limit is
+// 300 s; a sync waits on the agency at most its 15 s timeout before the table is answered (scripts/warm-routes-golden.mts pins it).
 
 export async function GET() {
   const { user, refusal } = await requireActiveUser();

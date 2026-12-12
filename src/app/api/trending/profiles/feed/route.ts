@@ -16,8 +16,9 @@ import { feedQueryOf, type TrendingFeedAnswer } from "@/lib/trending/feed";
 // A value not offered → 400. No agency configured → 503. Session auth; the CRM's failures (502 / 504) as the agency
 // source's, the store's as the libraries'. One CRM call per page (a cold one up to ~6 s) + the store's page read.
 
-/** the CRM's cold start (≤ ~6.3 s) inside the agency client's 15 s timeout, + the store's page read */
-export const maxDuration = 30;
+// SP-W5 1b (2026-12-12): no route config of its own, so this page read shares the project's default function, which the
+// shell's reads keep warm (in the 30 s one it paid 1.3-1.7 s cold starts after a few quiet minutes). The default limit is
+// 300 s; the CRM's cold start (≤ ~6.3 s) stays inside the agency client's 15 s timeout, + the store's page read (scripts/warm-routes-golden.mts pins it).
 
 export async function GET(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();

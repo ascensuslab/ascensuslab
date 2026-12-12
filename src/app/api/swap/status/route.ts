@@ -14,7 +14,9 @@ import { isSwapRow, settleSwapGeneration } from "@/lib/swapSettle";
 // Realtime then pushes the row itself (image_urls etc.) to the feed as usual. A settle that throws
 // (a database write) is logged and the row answered as it stands; the next poll tries again.
 
-export const maxDuration = 30;
+// SP-W5 1b (2026-12-12): no route config of its own, so this page read shares the project's default function, which the
+// shell's reads keep warm (in the 30 s one it paid 1.3-1.7 s cold starts after a few quiet minutes). The default limit is
+// 300 s; its RunPod calls and storage HEADs carry their own 10-30 s timeouts (scripts/warm-routes-golden.mts pins it).
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_IDS = 20;
