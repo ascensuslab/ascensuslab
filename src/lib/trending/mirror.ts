@@ -25,7 +25,8 @@
 //   d. libraries: ≤ LIBRARIES_PER_RUN dirty profiles, the oldest mark first, none started after LIBRARY_BUDGET_MS —
 //      /reels and /posts to the end and /highlights through the daily walk's own code (reconcile.ts walkLibrary /
 //      refreshHighlights), the library's items this refresh did not see and the highlights no longer listed are
-//      KEPT visible (KP1 — countUnseenLibrary counts them); success → library_dirty_at null; a failure leaves it dirty (the next
+//      KEPT visible (KP1 — countUnreadLibrary counts them by the ids the refresh read; an unchanged row's seen_at is
+//      stamped only when stale, store.seenWrites); success → library_dirty_at null; a failure leaves it dirty (the next
 //      hour tries again).
 //   e. account types: one GET /api/v1/account-types → accountTypes.planAccountTypes / writeAccountTypes (etag; soft
 //      removal).
@@ -62,7 +63,7 @@ import {
   type ProfileState,
 } from "@/lib/trending/store";
 import { ACCOUNT_TYPES_PATH, planAccountTypes, readAccountTypeRows, readAccountTypes, writeAccountTypes } from "@/lib/trending/accountTypes";
-import { countUnseenLibrary, readPage, refreshHighlights, walkLibrary } from "@/lib/trending/reconcile";
+import { countUnreadLibrary, readPage, refreshHighlights, walkLibrary } from "@/lib/trending/reconcile";
 import { ringTrendingLive } from "@/lib/trending/live";
 import type { TrendingItem, TrendingProfile } from "@/lib/trending/types";
 
@@ -704,11 +705,15 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
           break;
         }
         const startIso = iso();
+        // OP6 (12-08): an unchanged row is stamped only when stale; what the refresh did not see = the ids it did not read
+        const read = { reels: new Set<string>(), posts: new Set<string>() };
         try {
           let failed: string | null = null;
           for (const lib of ["reels", "posts"] as const) {
             const r = await walkLibrary(admin, q, lib, d.get, {
               full: true,
+              seen: "stale",
+              read: read[lib],
               nowIso: () => iso(),
               onPage: (c) => {
                 l.items_new += c.new;
@@ -734,7 +739,7 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
             continue;
           }
           // KP1: what this refresh did not see stays in the library, visible — counted only (seen_at = its last sighting)
-          for (const lib of ["reels", "posts"] as const) l.items_unseen_kept += await countUnseenLibrary(admin, q, lib, startIso);
+          for (const lib of ["reels", "posts"] as const) l.items_unseen_kept += await countUnreadLibrary(admin, q, lib, read[lib]);
           // clean — unless a writer marked it again during the refresh (a newer mark stays)
           const { error } = await admin.from("trending_profiles").update({ library_dirty_at: null }).eq("handle", q.handle).eq("network", q.network).lte("library_dirty_at", startIso);
           if (error) throw dbError(error, "dirty clear");

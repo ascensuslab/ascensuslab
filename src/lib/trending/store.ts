@@ -278,15 +278,29 @@ export type PlanOptions = { force?: boolean };
 
 /** TR-7 (12-07): how an unchanged row's `seen_at` is written. "always" = every read stamps it (a read to the end — a
 *  full walk, the mirror's library refresh — counts what it did not see against its start, reconcile.countUnseenLibrary);
-*  "stale" = only when the stamp is older than SEEN_RESTAMP_MS or the row is hidden (the daily walk's incremental reads:
-*  ≈ 100 000 seen-only row rewrites a day on the 1 GB database, read by nothing but those counts). */
+*  "stale" = only when the stamp is older than SEEN_RESTAMP_MS (+ the id's spread) or the row is hidden (the daily
+*  walk's incremental reads, and since 12-08 the mirror's library refresh, which counts what it did not see by the ids it
+*  read instead: ≈ 100 000 seen-only row rewrites a day on the 1 GB database, read by nothing but those counts). */
 export type SeenStamp = "always" | "stale";
 export const SEEN_RESTAMP_MS = 7 * 24 * 3600_000;
-/** whether a "seen" plan writes the row (pure): a new profile_handle or a hidden row always; else by the mode */
-export function seenWrites(prev: Pick<ItemState, "deleted_at" | "seen_at"> | null | undefined, nowIso: string, mode: SeenStamp, handle?: string): boolean {
+/** OP6 (12-08): a row's restamp waits SEEN_RESTAMP_MS plus a fixed share of this, taken from its id — the ≈ 100 000
+*  rows one day's refreshes read come due over the next week, not all on the same day (stale after 7 to 14 days) */
+export const SEEN_SPREAD_MS = 7 * 24 * 3600_000;
+/** the id's share of SEEN_SPREAD_MS (pure, whole minutes, FNV-1a of the id) */
+export function seenSpreadOf(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % (SEEN_SPREAD_MS / 60_000)) * 60_000;
+}
+/** whether a "seen" plan writes the row (pure): a new profile_handle or a hidden row always; else by the mode ("stale":
+*  once the stamp is SEEN_RESTAMP_MS + its id's spread old) */
+export function seenWrites(prev: (Pick<ItemState, "deleted_at" | "seen_at"> & { id?: string }) | null | undefined, nowIso: string, mode: SeenStamp, handle?: string): boolean {
   if (mode === "always" || handle || !prev || prev.deleted_at != null) return true;
   const at = prev.seen_at ? Date.parse(prev.seen_at) : NaN;
-  return !Number.isFinite(at) || Date.parse(nowIso) - at >= SEEN_RESTAMP_MS;
+  return !Number.isFinite(at) || Date.parse(nowIso) - at >= SEEN_RESTAMP_MS + (prev.id ? seenSpreadOf(prev.id) : 0);
 }
 /** the updates a forced write sends in one call (TR-7: one round trip per row held the small database — 136 972
 *  updates took 135 min in TO1b) */
