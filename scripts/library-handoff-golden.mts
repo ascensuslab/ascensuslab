@@ -152,7 +152,9 @@ check("B every Lightbox the Library opens carries data-lightbox (desktop, phone,
     /const urlHanded = useRef<string \| null>\(null\);/.test(sp),
     // applied once while in the URL, forgotten once the URL is clean (the same hand-off twice in a visit applies twice)
     /if \(search\) \{\s*if \(urlHanded\.current === search\) return;\s*urlHanded\.current = search;\s*\} else if \(urlHanded\.current !== null\) \{\s*urlHanded\.current = "";\s*return;\s*\}/.test(sp),
-    /\}, \[router, studio, BASE, vids, who, setDraftState\]\);/.test(sp),
+    // NT1 repin (12-12): + setDraft (?write= lands Neon's prompt), urlQuery (a tray click while already on the Studio
+    // re-runs the effect; urlHanded still applies each query once), showOutput + setSessFull (?show= opens the try)
+    /\}, \[router, studio, BASE, vids, who, setDraftState, setDraft, urlQuery, showOutput, setSessFull\]\);/.test(sp),
   ], [true, true, true]);
 
   const body = src("src/components/library/LibraryBody.tsx");

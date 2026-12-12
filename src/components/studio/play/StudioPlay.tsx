@@ -26,7 +26,7 @@ import { NEON_VIDEO_OFF } from "@/lib/reels/definition";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type SetStateAction } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { modelLabel } from "@/lib/blueprints";
 import { mediaFieldsOf, placeMedia } from "@/lib/blueprints/model";
 import { initialValues, type FieldValue } from "@/components/models/modelsView";
@@ -67,7 +67,7 @@ import { useAccount } from "@/components/shell/AppShell";
 import { LIPSYNC_ENGINES, herVoicePriceOf, herVoicePriceText, type HerVoiceStamp } from "@/lib/voice/herVoice";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { InputsPickerProvider } from "./swap/InputsRow";
-import { toast } from "@/components/ui/feedback";
+import { UNDO_MS, toast } from "@/components/ui/feedback";
 import { lowResOk } from "@/components/ui/lowResConfirm";
 import { confirm } from "@/components/ui/Dialog";
 import HoverTips, { tipAttrs } from "@/components/ui/HoverTips"; // RV1c: Her voice's settings explain themselves on hover (Video Studio)
@@ -123,6 +123,7 @@ import { VOICE_ENGINE, VOICE_NAME, isVoiceEngine } from "@/lib/studio/voiceEngin
 import { useVoiceEngine } from "./voice/useVoiceEngine";
 import { VOICE_PLACE, VoiceBlock, VoiceFoot } from "./voice/VoiceBar";
 import { SC_ENGINE, SC_NAME, isScEngine } from "@/lib/studio/seedanceCreative";
+import { scPromptOf, scWriteLanding, scWriteUndo } from "@/lib/studio/scWriteHandoff";
 import { useSeedanceCreative } from "./seedanceCreative/useSeedanceCreative";
 import { SC_CLIP_PLACE, SC_PICS_PLACE, ScBlock, ScFoot, scSpotOf } from "./seedanceCreative/SeedanceCreativeBar";
 import { useSwapViews } from "./swap/useSwapViews";
@@ -278,7 +279,9 @@ export default function StudioPlay(props: StudioProps) {
 
 const VIEW_KEY: StudioKind = "image";
 /** ST-6: the URL keys that hand something over to the Studio (the effect below applies each query once) */
-const HAND_KEYS = ["handoff", "kind", "tool", "engine", "template", "model", "from", "open"] as const;
+// NT1: + "show" (a try put on show in its session, the bar as it was — the running-jobs tray) and "write" (Seedance
+// creative's Write opened again by its run, any browser)
+const HAND_KEYS = ["handoff", "kind", "tool", "engine", "template", "model", "from", "open", "show", "write"] as const;
 
 function StudioPage({ studio, videoModels }: StudioProps) {
   const router = useRouter();
@@ -359,6 +362,17 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // RD1q / ST-6: the hand-off applied — its URL's query — so a re-run of the effect below (`who` known later) never applies
   // it twice nor loads a draft saved earlier over it; a new query (Open in Studio while here) is applied once in turn
   const urlHanded = useRef<string | null>(null);
+  // NT1: a hand-off that arrives while the Studio is open (a tray row clicked here) runs the effect below again; the
+  // effect itself reads window.location and applies each query once (urlHanded)
+  const urlQuery = useSearchParams()?.toString() ?? "";
+  // NT1: the draft as it is now (the Seedance creative write's hand-off lands after its read, over the bar as it is then)
+  const draftNow = useRef<StudioDraft | null>(null);
+  useEffect(() => {
+    draftNow.current = draft;
+  });
+  // NT1: a try put on show lands on Output (not a source tab, not the session in full)
+  const { showOutput } = side;
+  const { set: setSessFull } = sessView;
   useEffect(() => {
     // only a query that hands something over counts (any other, e.g. a tracking tag, leaves the per-person draft load as is)
     const q0 = new URLSearchParams(window.location.search);
@@ -399,6 +413,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     // her picture; ?engine=character-swap&carousel=<Trending id> puts that post's slides in Character swap's place
     let carouselId: string | null = null;
     let photo: string | null = null;
+    // NT1: ?show=<run> — that try on show in its own session, the bar untouched; ?write=<run> (with
+    // engine=seedance-creative) — that Write's prompt back in the bar
+    let show: string | null = null;
+    let write: string | null = null;
     try {
       const q = new URLSearchParams(window.location.search);
       const kp = q.get("kind");
@@ -421,13 +439,17 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       model = q.get("model");
       const t = (q.get("template") ?? "").trim();
       tpl = /^[0-9a-f-]{36}$/i.test(t) ? t.toLowerCase() : null;
+      const sh = (q.get("show") ?? "").trim();
+      show = !open && /^[0-9a-f-]{36}$/i.test(sh) ? sh.toLowerCase() : null;
+      const wr = (q.get("write") ?? "").trim();
+      write = engine === SC_ENGINE && /^[0-9a-f-]{36}$/i.test(wr) ? wr.toLowerCase() : null;
     } catch {
       open = null;
     }
     // CB2: her picture handed over lands in the Carousel's place
     const withPhoto = (d: StudioDraft): StudioDraft =>
       photo ? { ...d, settings: { ...d.settings, [CAROUSEL_ENGINE]: carouselSettingsOf({ ...carouselStateOf(d.settings[CAROUSEL_ENGINE]), picture: { url: photo, kind: "image", label: "Her picture", from: "Handed over" } }) } } : d;
-    const bareKind = !open && !from && !tool && !engine && !tpl && !model && kindParam ? kindParam : null;
+    const bareKind = !open && !show && !from && !tool && !engine && !tpl && !model && kindParam ? kindParam : null;
     queueMicrotask(() =>
       setDraftState(
         tool && !open
@@ -446,6 +468,27 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       if (want.length) queueMicrotask(() => setWantReels(want));
       const post = carouselId;
       if (post) queueMicrotask(() => setWantCarousel(post));
+      if (write) {
+        const runId = write;
+        getRun(runId)
+          .then((v) => {
+            const d = draftNow.current;
+            if (!d) return;
+            const l = scWriteLanding(d, v);
+            if (l.kind === "failed") return toast({ kind: "err", title: "Neon did not write", detail: l.why });
+            if (l.kind === "same") return;
+            setDraftState(l.draft);
+            if (l.kind === "landed") {
+              const landed = scPromptOf(l.draft);
+              toast({
+                kind: "ok",
+                title: "Neon's prompt is in the box",
+                ...(l.was.trim() ? { action: { label: "Undo", run: () => setDraft((x) => scWriteUndo(x, landed, l.was)) }, ms: UNDO_MS } : {}),
+              });
+            }
+          })
+          .catch((e: unknown) => toast({ kind: "err", title: "Not opened", detail: e instanceof Error ? e.message : String(e) }));
+      }
       router.replace(BASE);
       return;
     }
@@ -485,6 +528,25 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         .finally(() => router.replace(BASE));
       return;
     }
+    if (show) {
+      // NT1: the try on show in its own session (the same put-in as ?open=), the bar as it was left
+      const runId = show;
+      getRun(runId)
+        .then((v) => {
+          if (v.workflow.slug === "carousel" || isCarouselRun(v.studio)) {
+            setOpened({ id: runId, at: Date.parse(v.createdAt) || Date.now(), model: CAROUSEL_ENGINE, template: null, original: null, session: sessionOfStamp(v.studio) });
+          } else {
+            const t = tryOfRun(runId, v.createdAt, { studio: v.studio as { model?: unknown; template?: unknown } });
+            setOpened(t);
+          }
+          setSel(runId);
+          showOutput();
+          setSessFull(false);
+        })
+        .catch((e: unknown) => toast({ kind: "err", title: "Not shown", detail: e instanceof Error ? e.message : String(e) }))
+        .finally(() => router.replace(BASE));
+      return;
+    }
     if (!open) return;
     const runId = open;
     getRun(runId)
@@ -513,7 +575,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       })
       .catch((e: unknown) => toast({ kind: "err", title: "Not opened", detail: e instanceof Error ? e.message : String(e) }))
       .finally(() => router.replace(BASE));
-  }, [router, studio, BASE, vids, who, setDraftState]);
+  }, [router, studio, BASE, vids, who, setDraftState, setDraft, urlQuery, showOutput, setSessFull]);
   const engineKind: StudioKind = draft ? studioKindOf(draft.model, vids) : (studio ?? "image");
   useEffect(() => {
     if (!draft) return;
@@ -560,7 +622,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const { show: showSide } = side;
   const { setAt: setToolAt } = tools;
   useEffect(() => {
-    const opening = new URLSearchParams(window.location.search).has("open");
+    const q = new URLSearchParams(window.location.search);
+    const opening = q.has("open") || q.has("show");
     restoreView((v) => {
       if (!opening) {
         setSel(v.sel);

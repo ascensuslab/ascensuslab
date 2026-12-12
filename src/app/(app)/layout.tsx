@@ -17,6 +17,7 @@ import { redirect } from "next/navigation";
 import AppShell from "@/components/shell/AppShell";
 import "@/components/models/models.css";
 import "@/components/search/search.css"; // Search · ⌘K, the palette + the phone screen
+import "@/components/runTray/runTray.css"; // NT1 · the running-jobs tray (AppShell draws it)
 import { NO_PROVIDER_KEYS, type ProviderKeyStates } from "@/lib/providerKeys";
 import { getProviderKeyStates } from "@/lib/providerKeyStore";
 import { isOwnStorageUrl } from "@/lib/media";

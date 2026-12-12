@@ -30,6 +30,7 @@ import { seedAccount } from "@/lib/useUser";
 import { UndoHost } from "@/components/trash/UndoHost";
 import ViewAsNotice from "@/components/shell/ViewAsNotice";
 import type { ViewAsState } from "@/lib/viewAs";
+import RunTray from "@/components/runTray/RunTray";
 
 // ── the account — the strip's account button and every avatar of the user read the same name (initialOf, KeyMeta.tsx) ──
 /** `rv`: this login is on the RealVoice preview gate (RV1b — the server's rvAllowed, a boolean only; the UI asks
@@ -96,6 +97,8 @@ function Frame({ account, children }: { account: AccountInfo; children: React.Re
         {!slots.tabBarHidden && <TabBar active={phoneTabOf(destOf(pathname), pushed)} current={destOf(pathname)} />}
         {/* the page's floating view control (useViewTools — bottom-right, z 25; hidden under the layers, hairline.css) */}
         <ViewToolsLayer />
+        {/* NT1: what the person has running and what just finished (bottom right, under the toasts) */}
+        <RunTray />
         {/* the ONE toast host */}
         <ToastHost />
         <UndoHost />
