@@ -8,6 +8,8 @@
 //   GET    /v1/dubbing/project/{id}                     status queued | preparing | ready | failed, media, language_ids
 //   GET    /v1/dubbing/project/{id}/language/{lang_id}  status queued | processing | completed | stale | failed,
 //                                                       outputs.lossless_audio (a signed FLAC URL, ≥ 1 h), subtitles
+//   GET    /v1/dubbing/project/{id}/transcript          { language, segments } — the auto-detected source language (the
+//                                                       project's own source_language is null when auto-detected)
 //   DELETE /v1/dubbing/project/{id}
 // The dubbed output is AUDIO only; server.ts lays it on the source video. The v1 endpoints (POST /v1/dubbing, …,
 // deprecated) stay for the history's DB1 dubs only: their status, file and delete.
@@ -176,6 +178,14 @@ export class ElevenDubbing {
   async getLanguage(projectId: string, languageId: string): Promise<ElLanguage> {
     const res = await this.send(`/v1/dubbing/project/${encodeURIComponent(projectId)}/language/${encodeURIComponent(languageId)}`, { method: "GET" }, ELEVENLABS_READ_TIMEOUT_MS);
     return elLanguageOf((await res.json()) as Record<string, unknown>, languageId);
+  }
+
+  /** The source language ElevenLabs detected (an auto-detect project answers source_language null): the source
+   *  transcript's `language` (BCP-47, "es"), or null when unknown. Read once the project is ready. */
+  async getSourceLanguage(id: string): Promise<string | null> {
+    const res = await this.send(`/v1/dubbing/project/${encodeURIComponent(id)}/transcript`, { method: "GET" }, ELEVENLABS_READ_TIMEOUT_MS);
+    const j = (await res.json()) as { language?: unknown };
+    return typeof j.language === "string" && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(j.language) ? j.language : null;
   }
 
   /** The dubbed track at its signed URL (ElevenLabs' storage: no key sent there). */

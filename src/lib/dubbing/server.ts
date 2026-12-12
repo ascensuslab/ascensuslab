@@ -1,6 +1,7 @@
 // DB1 → DB2 (2026-12-12, docs/changes/2026-12-12-dubbing.md): the dubbing routes' work — SERVER ONLY.
 //   start   → (From / To set: the part cut into a new file, media.ts cutPart) → ElevenLabs POST /v1/dubbing/project
-//             (Dubbing v2, paid) [+ POST …/language when the similarity isn't the default] → the dub goes in front of
+//             (Dubbing v2, paid) [+ POST …/language when the similarity isn't ElevenLabs' own 7 — the Lab's default 10
+//             included] → the dub goes in front of
 //             the account's history, with its price estimate
 //   refresh → GET the project and its language target; once "completed", the dubbed FLAC (a signed URL) is laid on the
 //             dubbed video (media.ts layDubbedTrack: the video stream copied, the FLAC as its sound) and the MP4 put in
@@ -159,10 +160,14 @@ async function refreshV2(el: ElevenDubbing, media: DubMedia, store: FileStore, o
   const l = languageId && p.status !== "failed" ? await el.getLanguage(item.id, languageId) : null;
   const state = dubV2StateOf(p.status, l?.status);
   const sec = p.media?.duration_s ?? item.durationSec;
+  // auto-detect: the project answers source_language null (OpenAPI), the source transcript carries the language once
+  // the project is ready — read once, and a refusal there never stops the dub
+  let detected = p.source_language ?? item.detectedLang;
+  if (!detected && item.sourceLang === "auto" && p.status === "ready") detected = await el.getSourceLanguage(item.id).catch(() => null);
   const patch: Partial<DubItem> = {
     languageId,
     status: l?.status || p.status || item.status,
-    detectedLang: p.source_language ?? item.detectedLang,
+    detectedLang: detected,
     durationSec: sec,
     price: sec ? { ...dubPriceOf(sec), estimated: true } : (item.price ?? null),
   };

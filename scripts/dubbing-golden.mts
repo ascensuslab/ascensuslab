@@ -14,6 +14,7 @@ import { COMMON_DUB_CODES, DEFAULT_DUB_TARGET, DUB_LANGUAGES, DUB_SOURCE_LANGUAG
 import {
   DUB_HISTORY_MAX,
   DUB_MODEL,
+  DUB_SIMILARITY_API_DEFAULT,
   DUB_SIMILARITY_DEFAULT,
   DUB_WORDS,
   dubErrorWords,
@@ -93,7 +94,7 @@ eq("body: an upload with the site's defaults", okUp, {
   source: { kind: "upload", url: upUrl, filename: "My clip.mp4" },
   target: "en-US",
   sourceLang: "auto",
-  similarity: 7,
+  similarity: 10,
   start: null,
   end: null,
   durationSec: 17.53,
@@ -132,18 +133,21 @@ eq("body: the name is cleaned and capped", (up2({ name: "  a\u0000b   c " + "x".
 eq("body: whole video", [isWholeVideo(okUp as DubRequest), isWholeVideo(up as DubRequest), isWholeVideo({ start: 0, end: null })], [true, false, true]);
 
 // ── the form (POST /v1/dubbing/project) ──
-eq("form: the site's defaults (auto source → no source_language; target rides along)", dubProjectFormOf(okUp as DubRequest, upUrl), [
-  ["source_url", upUrl],
-  ["model_id", "dubbing_v2"],
-  ["reference", "My clip.mp4"],
-  ["target_language", "en-US"],
+eq("form: the site's defaults (auto source → no source_language; similarity 10 → the target goes in the language call, with it)", [dubProjectFormOf(okUp as DubRequest, upUrl), dubLanguageBodyOf(okUp as DubRequest)], [
+  [
+    ["source_url", upUrl],
+    ["model_id", "dubbing_v2"],
+    ["reference", "My clip.mp4"],
+  ],
+  { target_language: "en-US", voice_settings: { cloning_strength: 10 } },
 ]);
-eq("form: a chosen source; a similarity off the default → the target goes in the language call", [dubProjectFormOf(up as DubRequest, "https://cut").slice(3), dubLanguageBodyOf(up as DubRequest), dubLanguageBodyOf(okUp as DubRequest)], [
+const at7 = up2({ similarity: 7 }) as DubRequest;
+eq("form: similarity 7 (ElevenLabs' own default) → the target rides along the create, no language call", [dubProjectFormOf(at7, upUrl).at(-1), dubLanguageBodyOf(at7)], [["target_language", "es"], null]);
+eq("form: a chosen source; another similarity → the target goes in the language call", [dubProjectFormOf(up as DubRequest, "https://cut").slice(3), dubLanguageBodyOf(up as DubRequest)], [
   [["source_language", "en"]],
   { target_language: "fr", voice_settings: { cloning_strength: 3 } },
-  null,
 ]);
-eq("model + similarity constants", [DUB_MODEL, DUB_SIMILARITY_DEFAULT], ["dubbing_v2", 7]);
+eq("model + similarity constants (the Lab's default = the site's 10; ElevenLabs' own = 7)", [DUB_MODEL, DUB_SIMILARITY_DEFAULT, DUB_SIMILARITY_API_DEFAULT], ["dubbing_v2", 10, 7]);
 
 // ── the status ──
 eq("v1 status words", [dubStateOf("dubbed"), dubStateOf("failed"), dubStateOf("dubbing"), dubStateOf("queued"), dubStateOf(""), dubStateOf("cloning", "boom"), dubStateOf("dubbing", "partial")], ["done", "failed", "working", "working", "working", "failed", "working"]);
@@ -218,6 +222,7 @@ const calls: Call[] = [];
 let projStatus = "preparing";
 let langStatus = "queued";
 let deleteAnswer = 200;
+let transcriptAnswer = 200;
 const fakeFetch = async (url: string, init?: RequestInit): Promise<Response> => {
   const u = new URL(url);
   const method = (init?.method ?? "GET").toUpperCase();
@@ -228,8 +233,9 @@ const fakeFetch = async (url: string, init?: RequestInit): Promise<Response> => 
   if (u.host === "cdn.el") return new Response(new Uint8Array([9, 9]), { headers: { "content-type": "audio/flac" } });
   if (method === "POST" && u.pathname === "/v1/dubbing/project") return Response.json({ project_id: "proj_TEST01", status: "queued", language_ids: form?.target_language ? ["lang_A"] : [], revision: 0, created_at: "t", updated_at: "t" });
   if (method === "POST" && u.pathname === "/v1/dubbing/project/proj_TEST01/language") return Response.json({ language_id: "lang_B", project_id: "proj_TEST01", target_language: json?.target_language, status: "queued" });
-  if (method === "GET" && u.pathname === "/v1/dubbing/project/proj_TEST01") return Response.json({ project_id: "proj_TEST01", status: projStatus, source_language: "en", media: { duration_s: 10.02, has_video: true }, language_ids: ["lang_A"], error: projStatus === "failed" ? { code: "source_unreadable", message: "Could not download the source", retryable: false } : null });
-  if (method === "GET" && u.pathname === "/v1/dubbing/project/proj_TEST01/language/lang_A") return Response.json({ language_id: "lang_A", target_language: "en-US", status: langStatus, outputs: langStatus === "completed" ? { lossless_audio: "https://cdn.el/a.flac?sig=1", subtitles: null } : null });
+  if (method === "GET" && u.pathname === "/v1/dubbing/project/proj_TEST01") return Response.json({ project_id: "proj_TEST01", status: projStatus, source_language: null, media: { duration_s: 10.02, has_video: true }, language_ids: ["lang_A"], error: projStatus === "failed" ? { code: "source_unreadable", message: "Could not download the source", retryable: false } : null });
+  if (method === "GET" && u.pathname === "/v1/dubbing/project/proj_TEST01/transcript") return transcriptAnswer === 200 ? Response.json({ language: "es", segments: [], revision: 0 }) : Response.json({ detail: "nope" }, { status: transcriptAnswer });
+  if (method === "GET" && /^\/v1\/dubbing\/project\/proj_TEST01\/language\/lang_[AB]$/.test(u.pathname)) return Response.json({ language_id: u.pathname.slice(-6), target_language: "en-US", status: langStatus, outputs: langStatus === "completed" ? { lossless_audio: "https://cdn.el/a.flac?sig=1", subtitles: null } : null });
   if (method === "GET" && u.pathname === "/v1/dubbing/dub_V1OLD") return Response.json({ dubbing_id: "dub_V1OLD", status: "dubbed", source_language: "en", target_languages: ["es"], media_metadata: { content_type: "video/mp4", duration: 13.4 }, error: null });
   if (method === "GET" && u.pathname === "/v1/dubbing/dub_V1OLD/audio/es") return new Response(new Uint8Array([1, 2, 3, 4]), { headers: { "content-type": "video/mp4" } });
   if (method === "DELETE") return deleteAnswer === 200 ? Response.json({ status: "ok" }) : Response.json({ detail: { status: "not_found", message: "gone" } }, { status: 404 });
@@ -253,12 +259,12 @@ const fakeMedia: DubMedia = {
 };
 
 const made = await startDub({ store, ownerId: "owner-1", actorId: "actor-1", req: okUp as DubRequest, el, media: fakeMedia, now: at });
-eq("start: one POST /v1/dubbing/project, v2, the upload itself, the key; no cut", [calls.length, calls[0].method, calls[0].path, calls[0].form?.model_id, calls[0].form?.target_language, calls[0].form?.source_url, "source_language" in (calls[0].form ?? {}), calls[0].key, media.cuts.length], [1, "POST", "/v1/dubbing/project", "dubbing_v2", "en-US", upUrl, false, "test-key", 0]);
-eq("start: filed in front, working, v2, its estimate from the browser's length", [made.id, made.engine, made.languageId, made.state, made.price, (await listDubs(store, "owner-1")).map((d) => d.id)], ["proj_TEST01", "v2", "lang_A", "working", { credits: 3944, usd: dubUsd(3944), estimated: true }, ["proj_TEST01"]]);
+eq("start: POST /v1/dubbing/project (v2, the upload itself, the key; no cut) then the language at similarity 10", [calls.map((c) => `${c.method} ${c.path}`), calls[0].form?.model_id, calls[0].form?.target_language, calls[0].form?.source_url, "source_language" in (calls[0].form ?? {}), calls[0].key, calls[1].json, media.cuts.length], [["POST /v1/dubbing/project", "POST /v1/dubbing/project/proj_TEST01/language"], "dubbing_v2", undefined, upUrl, false, "test-key", { target_language: "en-US", voice_settings: { cloning_strength: 10 } }, 0]);
+eq("start: filed in front, working, v2, its estimate from the browser's length", [made.id, made.engine, made.languageId, made.state, made.price, (await listDubs(store, "owner-1")).map((d) => d.id)], ["proj_TEST01", "v2", "lang_B", "working", { credits: 3944, usd: dubUsd(3944), estimated: true }, ["proj_TEST01"]]);
 eq("another account sees none of it", await listDubs(store, "owner-2"), []);
 
 const still = await refreshDub({ store, ownerId: "owner-1", id: "proj_TEST01", el, media: fakeMedia, now: at });
-eq("refresh while preparing: working, the language asked, nothing laid; ElevenLabs' length re-prices", [still.state, still.status, still.ext, still.detectedLang, still.durationSec, still.price?.credits, media.lays.length], ["working", "queued", null, "en", 10.02, dubCredits(10.02), 0]);
+eq("refresh while preparing: working, the language asked, nothing laid; ElevenLabs' length re-prices; no language detected yet (transcript not asked)", [still.state, still.status, still.ext, still.detectedLang, still.durationSec, still.price?.credits, media.lays.length, calls.some((c) => c.path.endsWith("/transcript"))], ["working", "queued", null, null, 10.02, dubCredits(10.02), 0, false]);
 
 projStatus = "ready";
 langStatus = "completed";
@@ -266,6 +272,7 @@ const done = await refreshDub({ store, ownerId: "owner-1", id: "proj_TEST01", el
 const flac = calls.find((c) => c.path.startsWith("cdn:"));
 eq("refresh once completed: the FLAC fetched without the key, laid on the upload, stored", [done.state, done.ext, flac?.key, media.lays, [...(store.files.get(dubFileKey("owner-1", "proj_TEST01", "mp4")) ?? [])], done.price?.estimated], ["done", "mp4", undefined, [{ videoUrl: upUrl, hasVideo: true, track: [9, 9] }], [7, 7, 7], true]);
 eq("the laid temp file is removed", existsSync(tmpOut), false);
+eq("auto-detect: the project's source_language is null, the source transcript's language fills detectedLang (read once)", [done.detectedLang, calls.filter((c) => c.path === "/v1/dubbing/project/proj_TEST01/transcript").length], ["es", 1]);
 const n = calls.length;
 await refreshDub({ store, ownerId: "owner-1", id: "proj_TEST01", el, media: fakeMedia, now: at });
 eq("refresh when done: answered from the history (no call)", calls.length, n);
@@ -305,6 +312,14 @@ eq("a part: cut first, ElevenLabs given the cut; the language added with the sim
   2025,
 ]);
 await removeDub({ store, ownerId: "owner-1", id: "proj_TEST01", el });
+
+// the transcript refused: the dub still finishes, the language stays unknown
+transcriptAnswer = 403;
+await startDub({ store, ownerId: "owner-1", actorId: "actor-1", req: okUp as DubRequest, el, media: fakeMedia, now: at });
+const noLang = await refreshDub({ store, ownerId: "owner-1", id: "proj_TEST01", el, media: fakeMedia, now: at });
+eq("auto-detect: a refused transcript never stops the dub (language unknown)", [noLang.state, noLang.detectedLang], ["done", null]);
+await removeDub({ store, ownerId: "owner-1", id: "proj_TEST01", el });
+transcriptAnswer = 200;
 
 // a failed project
 projStatus = "failed";

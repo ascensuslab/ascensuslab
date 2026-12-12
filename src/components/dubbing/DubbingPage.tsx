@@ -7,7 +7,7 @@
 //   - the title row: Dubbing · what it does
 //   - New dub: the upload (straight to our storage — the presigned PUT, lib/uploadClient — as soon as it is picked; its
 //     length read in the browser) · Dub into (Common first, dialects like American English) · Spoken in (Auto-detect)
-//     · More options (folded: Speaker similarity 0–10, default 7 as on the site; Only a part From / To in seconds) ·
+//     · More options (folded: Speaker similarity 0–10, default 10 as on the site; Only a part From / To in seconds) ·
 //     the price (≈ credits · $, from the length and From / To — lib/dubbing/price.ts) · Dub, its price on it (the
 //     Studio's Generate form)
 //   - Your dubs, newest first: working (a sweep bar, the time since it started — the polling survives a reload: the
@@ -35,7 +35,7 @@ export const DUB_COPY = {
   more: "More options",
   less: "Fewer options",
   similarity: "Speaker similarity",
-  similarityTip: "How close the dubbed voices stay to the original speakers (0–10; 7 = ElevenLabs' default)",
+  similarityTip: "How close the dubbed voices stay to the original speakers (0–10; 10 = the site's default)",
   priceSoon: `The price depends on the video's length: ${DUB_V2_CREDITS_PER_SEC} credits (${dubMoney(dubUsd(DUB_V2_CREDITS_PER_SEC))}) a second.`,
   priceTip: `Dubbing v2: ${DUB_V2_CREDITS_PER_SEC} ElevenLabs credits a second, on the agency's ElevenLabs plan`,
   estimated: "estimated",

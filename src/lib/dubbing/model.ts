@@ -2,7 +2,7 @@
 // speech in another language, in the speaker's own cloned voice, by ElevenLabs Dubbing v2 (POST /v1/dubbing/project,
 // model "dubbing_v2" — the model elevenlabs.io's Dubbing page uses).
 //   • the request: the body the route takes (readDubBody) → the project's form (dubProjectFormOf) and, when the
-//     similarity isn't the default, the language target's body (dubLanguageBodyOf)
+//     similarity isn't ElevenLabs' own default 7 (the Lab's default 10 included), the language target's body (dubLanguageBodyOf)
 //   • the link: which site a v1 dub's link was (linkKindOf, LINK_LABEL — the history's labels; v2 takes uploads only)
 //   • the status: ElevenLabs' words → working | done | failed (dubV2StateOf; dubStateOf for a v1 dub)
 //   • the history: one JSON document per account in the voice store (`generations/<owner>/dubbing/index.json`), newest
@@ -54,11 +54,15 @@ export function linkKindOf(raw: unknown): LinkKind | null {
  *  ElevenLabs' dubbed track, so the video must be on our storage. A "link" source is a Dubbing v1 dub of the history. */
 export type DubSource = { kind: "link"; url: string; site: LinkKind } | { kind: "upload"; url: string; filename: string | null };
 
-/** Speaker similarity: ElevenLabs' `voice_settings.cloning_strength`, 0–10, default 7 (OpenAPI VoiceSettings, read
- *  2026-12-12) — the site's "Speaker similarity" slider, left at its default by Adam. */
+/** Speaker similarity: ElevenLabs' `voice_settings.cloning_strength`, 0–10. The Lab's default is **10**, the site's: Adam's
+ *  dub on elevenlabs.io (proj_5601…, IMG_5912) and his latest site dubs read back `cloning_strength: 10` (GET
+ *  …/language/{id}, 2026-12-12), as the Voice engine's VE2. The API's own default when the field is omitted is 7
+ *  (OpenAPI VoiceSettings) — so any value but 7 is sent explicitly (dubLanguageBodyOf). */
 export const DUB_SIMILARITY_MIN = 0;
 export const DUB_SIMILARITY_MAX = 10;
-export const DUB_SIMILARITY_DEFAULT = 7;
+export const DUB_SIMILARITY_DEFAULT = 10;
+/** ElevenLabs' default when no voice_settings are sent (OpenAPI VoiceSettings.cloning_strength.default, read 2026-12-12) */
+export const DUB_SIMILARITY_API_DEFAULT = 7;
 
 export type DubRequest = {
   source: { kind: "upload"; url: string; filename: string | null };
@@ -120,8 +124,9 @@ export const isWholeVideo = (r: Pick<DubRequest, "start" | "end">): boolean => (
 /** The dub → ElevenLabs' multipart fields for POST /v1/dubbing/project (Dubbing v2), in a fixed order. `sourceUrl` =
  *  the upload, or its From / To cut (both on our public storage — a Vercel function takes ≤ 4.5 MB, so the file never
  *  passes through us). Source language only when chosen (omitted = auto-detect). The target rides along
- *  (`target_language`, the first language, prepaid by the project's minimum charge) when the similarity is the
- *  default — the site's case — since this shortcut takes no voice settings; otherwise dubLanguageBodyOf adds it. */
+ *  (`target_language`, the first language, prepaid by the project's minimum charge) only when the similarity is
+ *  ElevenLabs' own default (7), since this shortcut takes no voice settings; otherwise — the Lab's default 10 included —
+ *  dubLanguageBodyOf adds it with the similarity. */
 export function dubProjectFormOf(r: DubRequest, sourceUrl: string): [string, string][] {
   const out: [string, string][] = [
     ["source_url", sourceUrl],
@@ -129,12 +134,12 @@ export function dubProjectFormOf(r: DubRequest, sourceUrl: string): [string, str
     ["reference", r.name.slice(0, 500)],
   ];
   if (r.sourceLang !== "auto") out.push(["source_language", r.sourceLang]);
-  if (r.similarity === DUB_SIMILARITY_DEFAULT) out.push(["target_language", r.target]);
+  if (r.similarity === DUB_SIMILARITY_API_DEFAULT) out.push(["target_language", r.target]);
   return out;
 }
 /** The JSON body of POST /v1/dubbing/project/{id}/language, or null when the project's create already queued it. */
 export function dubLanguageBodyOf(r: DubRequest): { target_language: string; voice_settings: { cloning_strength: number } } | null {
-  if (r.similarity === DUB_SIMILARITY_DEFAULT) return null;
+  if (r.similarity === DUB_SIMILARITY_API_DEFAULT) return null;
   return { target_language: r.target, voice_settings: { cloning_strength: r.similarity } };
 }
 
