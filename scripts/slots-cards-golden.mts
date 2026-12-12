@@ -4,7 +4,8 @@
 //   A  characterAvatar (src/lib/characters.ts) — THE rule: slot 01's ORIGINAL (never the no-background copy), else her
 //      thumbnail (avatar_url), else null; an unslotted ★ face is no avatar; another slot never is; no assets read = avatar_url
 //   B  the card (Characters.tsx Card), desktop and phone: the chips "Set · {n} of 18" (title "References: {n} of 18") /
-//      "No set" (off, "References: none of the 18 yet"), "Turn" ("She has a turn") only with a turn, then Voice as before —
+//      "No set" (off, "References: none of the 18 yet"), "360°" ("She has 360° videos") only with her 360° videos (VID4 2026-12-13 —
+//      was "Turn" / "She has a turn" with an image turn, no longer drawn), then Voice as before —
 //      no Face / Body / Sheet chip; the picture = 01's original at the 400 thumb (lazy), else the 01 figure (.ch-avf .ch-fig
 //      f01, no img), a man the tile alone; the meta line under it unchanged
 //   C  CharacterPic at the header's 200 and the switcher's 64: the picture or the figure, a man nothing; the page draws it in
@@ -99,7 +100,8 @@ const character = (name: string, assets: CharacterAsset[], over: Partial<Charact
   };
 };
 const THUMB = `${ST}/characters/u/isa/thumb.jpg`;
-const TURN = { base: `${ST}/characters/u/isa/turn/r1`, frames: 60, width: 390, height: 1244 };
+// VID4 REPIN: her turn carries a 360° video (the chip is the videos' now)
+const TURN = { base: `${ST}/characters/u/isa/turn/r1`, frames: 60, width: 390, height: 1244, videos: [{ url: `${ST}/characters/u/isa/turn-videos/body-360-ef567890.mp4`, label: "Full body 360°" }] };
 // Isa: nine slots (01–09) with their copies, an extra, a thumbnail, her turn, an agency name with a voice
 const isa = character("Isa", [...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((s) => inSlot(s)), asset("extra", { label: "Tattoo" })], { avatar_url: THUMB, turn: TURN, agency_names: ["Isa"] });
 // Valentine before her set goes in: today's ★ face and body with no slot, no thumbnail
@@ -130,10 +132,11 @@ const card = (c: CharacterWithAssets, phone = false, voices: readonly AgencyVoic
   renderToStaticMarkup(h(Card, { c, videos: 12, last: "Last used today", voices, phone }));
 const chipsOf = (html: string) => [...html.matchAll(/<span class="(chip(?: off)?)"(?: title="([^"]*)")?>([^<]*)<\/span>/g)].map((m) => [m[3], m[1] === "chip", m[2] ?? null]);
 const isaCard = card(isa, false, VOICES);
-check("B Isa's chips: Set · 9 of 18 (its title), Turn (its title), then Voice as before (no title) — no Face / Body / Sheet", chipsOf(isaCard), [
-  ["Set · 9 of 18", true, "References: 9 of 18"], ["Turn", true, "She has a turn"], ["Voice", true, null],
+check("B VID4 REPIN Isa's chips: Set · 9 of 18 (its title), 360° (its title — was Turn), then Voice as before (no title) — no Face / Body / Sheet; a turn without videos: no chip", [chipsOf(isaCard), chipsOf(card({ ...isa, turn: { ...TURN, videos: [] } } as CharacterWithAssets, false, VOICES)).map((c) => c[0])], [
+  [["Set · 9 of 18", true, "References: 9 of 18"], ["360°", true, "She has 360° videos"], ["Voice", true, null]],
+  ["Set · 9 of 18", "Voice"],
 ]);
-check("B Valentine (no slot, today's ★ face and body): No set (off, its title), no Turn, No voice", chipsOf(card(valentine)), [
+check("B Valentine (no slot, today's ★ face and body): No set (off, its title), no 360°, No voice", chipsOf(card(valentine)), [
   ["No set", false, "References: none of the 18 yet"], ["No voice", false, null],
 ]);
 check("B no Face · n / Body · n / Sheet · n / No face / No body / No sheet on any card", [isaCard, card(valentine), card(fresh), card(man)].map((x) => /Face ·|Body ·|Sheet ·|No face|No body|No sheet/.test(x)), [false, false, false, false]);

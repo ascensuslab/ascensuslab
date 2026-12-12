@@ -6,7 +6,8 @@
 //   The head: "References" · "{n} of 18" (her filled slots, never the extras) · Pictures | Templates (radiogroup "Show")
 //   · the quiet Upload (several pictures, placed by their names). The phone: the title over the count, Upload at the
 //   right, the switch a full-width row under the head.
-//   The body: her turn (TurnStage.tsx — beside the sheet at 1440, above it at 390), then the sheet — 1440: the heads row
+//   The body: her 360° videos (TurnVideos.tsx — VID4: full body then face, beside the sheet when the screen has room, above
+//   it otherwise and at 390; none → no panel, the sheet the full width), then the sheet — 1440: the heads row
 //   (03 04 01 05 02 · 16 17 14 18 15) and the floor row (06 07 · 10 08 09 11 · 12 13); 390: 5 · 5 · 4 · 4 — then Extras.
 //   A slot is a tile holding a full-size button (its title "{nn} · {name}"; "Add …" / "Open …"). Empty: her figure, the
 //   add mark (1440); a click / tap opens a picker for ONE picture, for this slot. Filled: her picture whole on the tile
@@ -45,17 +46,15 @@ import {
   SHEET_ROWS_DESKTOP,
   SLOT_COPY,
   filledCount,
+  herVideos,
   putInSlotGrid,
   slotAssets,
   slotPictureUrl,
   slotTile,
-  turnNeeds,
-  turnOf,
   type PickCell,
 } from "./slotsModel";
 import Portal from "./Portal";
 import { slotLightboxItems } from "./slotLightbox";
-import TurnStage from "./TurnStage";
 import TurnVideos from "./TurnVideos";
 
 export type UseOption = { tag: string; name: string };
@@ -139,8 +138,6 @@ export type ReferencesProps = {
   over?: number;
   /** files over References */
   dropping?: boolean;
-  /** her turn's frame shown first (no play-once) */
-  turnFrame?: number;
 };
 
 type DropHandlers = {
@@ -186,10 +183,10 @@ export default function References({
   menu: firstMenu,
   over: firstOver,
   dropping: firstDropping = false,
-  turnFrame,
 }: ReferencesProps) {
   const sa = useMemo(() => slotAssets(c), [c]);
-  const turn = turnOf(c);
+  // her 360° videos — the panels left of the sheet (VID4); none → no panel, the sheet the full width
+  const videos = useMemo(() => herVideos(c), [c]);
   const [view, setView] = useState<ReferencesView>(firstView);
   // Pictures shows her single extras; Templates her extras labelled as sheets (the made templates sit above them)
   const shownExtras = useMemo(() => sa.extras.filter((a) => isTemplateAsset(a) === (view === "templates")), [sa, view]);
@@ -396,7 +393,7 @@ export default function References({
       {phone && seg}
       <div className="ch-slotsbody">
         <div className="ch-sheetwrap">
-          <TurnStage key={turn?.base ?? "none"} turn={turn} needs={turnNeeds(sa)} gender={c.gender} phone={phone} frame={turnFrame} />
+          <TurnVideos videos={videos} />
           {view === "pictures" ? (
             <div className="ch-sheet" data-sheet="">
               {phone
@@ -419,7 +416,6 @@ export default function References({
             (templatesView ?? <div className="ch-sheet" data-templates="" />)
           )}
         </div>
-        <TurnVideos videos={turn?.videos} />
         <div className="ch-group ch-xgroup" data-role={view === "templates" ? "sheet" : "extra"}>
           <span className="gl">{view === "templates" ? CH_COPY.sheets : CH_COPY.extras}</span>
           <div className="tiles">

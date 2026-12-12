@@ -1,7 +1,7 @@
 // The References sheet's model (one row per slot, nothing "held", a man has no figure). Pure: no React, no DOM.
 // Everything the sheet of 18 needs as data and words — her pictures by slot and her extras, the count, the Characters
 // card's chips, where dropped files go and the toast that says so, the Put-in-a-slot grid, the lightbox's order, her
-// turn's numbers and its drag maths, the templates (three, each with its picture's ratio), the figures and the expression
+// 360° videos and their panels' order, the templates (three, each with its picture's ratio), the figures and the expression
 // marks, every new string (SLOT_COPY).
 // The 18 slots themselves (numbers, names, rows, the name rule, the label rule, the templates) are src/lib/characterSlots.ts —
 // used here, never copied. CH_COPY (characterModel.ts) keeps the other strings the page draws.
@@ -15,7 +15,6 @@ import {
   SLOT_COUNT,
   SLOT_ROWS_DESKTOP,
   SLOT_TEMPLATES,
-  TURN_SLOTS,
   isSlot,
   nextSlotLabel,
   slotDef,
@@ -31,11 +30,6 @@ import { lastUsedWords, oneMeta, refChips, type RefChip } from "./characterModel
 
 const nnOf = (n: number): string => String(n).padStart(2, "0");
 const nameOf = (n: number): string => slotDef(n)?.name ?? "";
-/** "01, 08, 09, 10 and 11" */
-const listWords = (ns: readonly number[]): string => {
-  const w = ns.map(nnOf);
-  return w.length < 2 ? w.join("") : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`;
-};
 
 /** The sheet's strings, with the titles and aria-labels; "{nn} · {name}" is characterSlots.slotTitle. */
 export const SLOT_COPY = {
@@ -82,15 +76,10 @@ export const SLOT_COPY = {
   changedInBetween: (n: number, file: string, label: string) => `${nnOf(n)} changed in between, so ${file} went to Extras as ${label}.`,
   needsLabel: (file: string) => `${file} needs a label.`,
   needLabels: (k: number) => `${k} files need a label.`,
-  // her turn
-  turnTip: "Her turn · drag across her",
-  turnAria: "Her turn · drag across her, or use the arrow keys",
-  play: "Play her turn",
-  // her 360° videos (VID1), under the sheet
-  videos: "360° videos",
+  // her 360° videos (VID1; VID4: the panels left of the sheet, in the old image turn's place)
   videoAria: (label: string) => `${label} · video`,
-  /** without a turn: the stage's title (and its button's aria-label) */
-  turnMadeFrom: `Her turn · made from ${listWords(TURN_SLOTS)}`,
+  videoOpen: (label: string) => `Open ${label}`,
+  videoClose: "Close",
   // the lightbox (its top bar's id is slotTitle)
   lbMeta: (character: string, i: number, total: number) => `${character} · ${i} / ${total}`,
   noBackground: "No background",
@@ -117,8 +106,8 @@ export const SLOT_COPY = {
   setChipTip: (n: number) => `References: ${n} of ${SLOT_COUNT}`,
   noSet: "No set",
   noSetTip: `References: none of the ${SLOT_COUNT} yet`,
-  turnChip: "Turn",
-  turnChipTip: "She has a turn",
+  videosChip: "360°",
+  videosChipTip: "She has 360° videos",
   // templates
   templateTip: (name: string, numbers: string) => `${name} · made from ${numbers}`,
   templateOpen: (name: string) => `Open the ${name.toLowerCase()} template`,
@@ -151,17 +140,19 @@ export const slotPictureUrl = (a: CharacterAsset): string => nobgOf(a) ?? a.url;
 
 /** `h264` (VID2): the derived H.264 copy every browser plays, beside the stored original (`url`, often 10-bit HEVC) */
 export type TurnVideo = { url: string; poster?: string; label: string; h264?: string };
-export type Turn = { base: string; frames: number; width: number; height: number; videos?: TurnVideo[] };
-/** her turn (characters.turn), else null: a base URL and a whole number of frames, with their size; `videos` (VID1) only
- *  when she has at least one (a URL and a label each) */
-export function turnOf(c: object): Turn | null {
+/** her 360° videos (characters.turn.videos — VID1), in their order; none → []. VID4 (2026-12-13): the image turn (`turn.base`,
+ *  its frames) is no longer drawn, so the videos are read whatever else her turn holds (a base or not) */
+export function herVideos(c: object): TurnVideo[] {
   const t = field(c, "turn");
-  if (!t || typeof t !== "object") return null;
-  const { base, frames, width, height } = t as Record<string, unknown>;
-  const pos = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
-  if (!(typeof base === "string" && base.trim() && Number.isInteger(frames) && pos(frames) && pos(width) && pos(height))) return null;
-  const videos = turnVideosOf(t);
-  return { base, frames: frames as number, width, height, ...(videos.length ? { videos } : {}) };
+  return t && typeof t === "object" && !Array.isArray(t) ? turnVideosOf(t) : [];
+}
+/** a full-body video: its label (else its file's name) says full body / body — "Full body 360°", ".../body-360-….mp4" */
+const isFullBody = (v: TurnVideo): boolean => /full[\s_-]*body|(^|[^a-z])body([^a-z]|$)/i.test(v.label) || /(^|[^a-z])body([^a-z]|$)/i.test(v.url.split("?")[0].split("/").pop() ?? "");
+/** VID4: the panels' order — her full-body video first (in the old turn's place), then the others in their order; none
+ *  says full body → as stored */
+export function videoPanels(videos: readonly TurnVideo[]): TurnVideo[] {
+  const i = videos.findIndex(isFullBody);
+  return i <= 0 ? [...videos] : [videos[i], ...videos.slice(0, i), ...videos.slice(i + 1)];
 }
 /** her turn's 360° videos (characters.turn.videos — VID1), in their order; one without a URL or a label is left out */
 export function turnVideosOf(t: object | null | undefined): TurnVideo[] {
@@ -214,12 +205,12 @@ export const filledCount = (sa: SlotAssets): number => filledSlots(sa).length;
 // ── the Characters card ──
 
 export type SetChip = RefChip & { title?: string };
-/** The card's chips: "Set · {n} of 18" (else "No set", --m-mute), "Turn" when she has one (there is no "No turn"), then
- *  the Voice chip (characterModel.refChips' last). */
+/** The card's chips: "Set · {n} of 18" (else "No set", --m-mute), "360°" when she has 360° videos (VID4 — was "Turn" for
+ *  the image turn, no longer drawn; there is no "No 360°"), then the Voice chip (characterModel.refChips' last). */
 export function setChips(c: Pick<CharacterWithAssets, "assets" | "agency_names">, voices: readonly AgencyVoice[] = []): SetChip[] {
   const n = filledCount(slotAssets(c));
   const chips: SetChip[] = [n ? { label: SLOT_COPY.setChip(n), ok: true, title: SLOT_COPY.setChipTip(n) } : { label: SLOT_COPY.noSet, ok: false, title: SLOT_COPY.noSetTip }];
-  if (turnOf(c)) chips.push({ label: SLOT_COPY.turnChip, ok: true, title: SLOT_COPY.turnChipTip });
+  if (herVideos(c).length) chips.push({ label: SLOT_COPY.videosChip, ok: true, title: SLOT_COPY.videosChipTip });
   const today = refChips(c, voices);
   chips.push(today[today.length - 1]);
   return chips;
@@ -415,40 +406,6 @@ export function addedOn(iso: string | null | undefined, now: number = Date.now()
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== new Date(now).getFullYear() ? ` ${d.getFullYear()}` : ""}`;
 }
 
-// ── her turn ──
-
-/** the frames of a turn (6° apart) */
-export const TURN_FRAMES = 60;
-/** on page load the turn plays once, one frame each 53 ms, and rests on frame 6 */
-export const TURN_PLAY_MS = 53;
-export const TURN_REST_FRAME = 6;
-/** a drag of width × 1.15 px is one whole turn */
-export const TURN_DRAG_WIDTHS = 1.15;
-
-export type TurnNeed = { n: number; nn: string; filled: boolean };
-/** the five numbers her turn is made from (01 08 09 10 11), each filled or missing — the stage's chips without a turn */
-export const turnNeeds = (sa: SlotAssets): TurnNeed[] => TURN_SLOTS.map((n) => ({ n, nn: nnOf(n), filled: !!sa.bySlot[n] }));
-
-/** the drag's pixels per frame: width × 1.15 / frames (never under 3 px, the design's floor) */
-export const framePx = (width: number, frames: number = TURN_FRAMES): number => Math.max(3, (width * TURN_DRAG_WIDTHS) / frames);
-/** the frame a drag of dx px across a stage `width` wide shows, from frame `from`, wrapped into 0…frames − 1 */
-export function frameAt(dx: number, width: number, frames: number = TURN_FRAMES, from = 0): number {
-  if (!(frames > 0)) return 0;
-  const f = from + Math.round(dx / framePx(width, frames));
-  return ((f % frames) + frames) % frames;
-}
-/** an arrow key: one frame on (→, +1) or back (←, −1), wrapped */
-export const stepFrame = (frame: number, by: number, frames: number = TURN_FRAMES): number => (((frame + by) % frames) + frames) % frames;
-
-/** the floor dot on the ring for a frame, in % of the ring's box: frame 0 faces you (bottom middle), a quarter turn is the
- *  ring's side; `back` = behind her (the dot under the frames, at 45 %) */
-export function floorDot(frame: number, frames: number = TURN_FRAMES): { x: number; y: number; back: boolean } {
-  const th = (frame * 2 * Math.PI) / frames;
-  const r = (v: number) => Math.round(v * 10) / 10;
-  const y = r(50 + 50 * Math.cos(th));
-  return { x: r(50 + 50 * Math.sin(th)), y, back: y < 50 };
-}
-
 // ── templates ──
 
 /** a template picture's width / height, read from its stored file's name. The kit's pictures go up as
@@ -457,12 +414,17 @@ export function floorDot(frame: number, frames: number = TURN_FRAMES): { x: numb
  *  does not end "-<W>x<H>-<8 hex>.<ext>" (older sheets, "set-2026-11-10-face-0a1b2c3d.jpg") or a zero size → null (the
  *  template's own `ar` stands). */
 export function templateRatioOf(nameOrUrl: string): number | null {
+  const size = templateSizeOf(nameOrUrl);
+  return size ? size[0] / size[1] : null;
+}
+/** a template picture's [width, height] in pixels, read from its stored file's name as templateRatioOf does; else null */
+export function templateSizeOf(nameOrUrl: string): readonly [number, number] | null {
   const name = nameOrUrl.split("#")[0].split("?")[0].split("/").pop() ?? "";
   const m = /-(\d{1,5})x(\d{1,5})-[0-9a-f]{8}\.[a-z0-9]{2,5}$/i.exec(name);
   if (!m) return null;
   const w = Number(m[1]);
   const h = Number(m[2]);
-  return w > 0 && h > 0 ? w / h : null;
+  return w > 0 && h > 0 ? [w, h] : null;
 }
 
 export type TemplateView = {

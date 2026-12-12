@@ -25,7 +25,9 @@
 //      "Ember · Templates · 3:4 · 2 / 3", the strip, Download original
 //   D  the wiring (the source): a card → the lightbox's open key; the Lightbox on document.body (Portal); Download saves our
 //      storage's file through downloadUrl (CORS), anything else follows the link; no fetch, no References / CharacterPage;
-//      the item's ratio is the view's; the preview stays thumbUrl(…, 400) with thumbFallback
+//      the item's ratio is the view's; the preview is as sharp as the card shows it (VID4 2026-12-13 — was the 400 px
+//      thumbUrl with thumbFallback, soft on a ~450 px card at 2×): sharpSrcSet — the 400 / 1200 variants and, above 1200,
+//      the original at its width read from its name — with the card's sizes, sharpFallback
 //   E  the CSS it draws on (characters.css, UI1): the grid 3 to a row (390 too), a square on #fff with the hairline, the
 //      picture contained, the waiting look, the name and numbers, the Download corner (hidden at 390)
 //   npx tsx scripts/slots-templates-golden.mts        exit 0 = N/N OK; otherwise the failures, exit 1
@@ -38,7 +40,7 @@ import { SLOT_COPY, templateRatioOf, templatesFor } from "@/components/character
 import { SLOTS, SLOT_TEMPLATES, isSlot, slotIsDefault, slotRole } from "@/lib/characterSlots";
 import { emptyAssets, type CharacterAsset, type CharacterWithAssets } from "@/lib/characters";
 import { BRAND } from "@/lib/brand";
-import { thumbUrl } from "@/lib/thumb";
+import { displayUrl, sharpSrcSet, thumbUrl } from "@/lib/thumb";
 
 globalThis.fetch = (async (input: unknown) => {
   throw new Error(`the golden tried the network: ${String(input).slice(0, 80)}`);
@@ -190,9 +192,20 @@ const render = (c: CharacterWithAssets, phone: boolean) => renderToStaticMarkup(
   check("A3 TP1 REPIN (the eight's words) 1440: each card's picture is a button with CHANGES §12's title and aria-label", [
     [...d.matchAll(/<button type="button" class="tpic" title="([^"]*)" aria-label="([^"]*)" data-template-open="">/g)].map((m) => [m[1], m[2]]),
   ], [TITLES.map((t, i) => [esc(t), OPEN[i]])]);
-  check("A4 TP1 REPIN (the kit's file names) 1440: the picture = a 400 px preview of the stored file (alt empty: the button names it), lazy, contained by the CSS", [
-    [...d.matchAll(/<img src="([^"]*)" alt="" loading="lazy" decoding="async" draggable="false"\/>/g)].map((m) => m[1]),
-  ], [KEYS.map((k) => esc(thumbUrl(tplUrl(k), 400)))]);
+  // VID4 REPIN (2026-12-13, Adam: the templates looked soft until clicked — a 400 px preview on a card ~450 CSS px wide at 2×):
+  // src = the 1200 display variant (WebP 85, the lightbox's own bytes elsewhere), srcSet = 400 · 1200 · the original at its
+  // width (from its name) when above 1200, sizes = the card's CSS width; a name with no size → 400 · 1200 only; not our
+  // storage or a video → no set
+  const SIZES = "(max-width: 700px) calc((100vw - 76px) / 3), calc((100vw - 108px) / 3)";
+  const W: Record<string, number> = { bodies: 2400, "face-front": 1500, faces: 2030 };
+  check("A4 TP1 VID4 REPIN (the kit's file names) 1440: the picture = the stored file as sharp as the card shows it — src the 1200 variant, srcSet 400w · 1200w · the original at its width, the card's sizes (alt empty: the button names it), lazy, contained by the CSS; a name without a size: 400 · 1200; other hosts / videos: none", [
+    [...d.matchAll(/<img src="([^"]*)" srcSet="([^"]*)" sizes="([^"]*)" alt="" loading="lazy" decoding="async" draggable="false"\/>/g)].map((m) => [m[1], m[2], m[3]]),
+    sharpSrcSet(`${S}/characters/team/x/templates/set-2026-11-10-face-0a1b2c3d.jpg`).split(", ").map((x) => x.split(" ")[1]),
+    sharpSrcSet(`${S}/characters/team/x/templates/a.png`, 1100).split(", ").length, sharpSrcSet("https://x.example/a.png", 3000), sharpSrcSet(`${S}/characters/team/x/v.mp4`, 3000),
+  ], [
+    KEYS.map((k) => [esc(displayUrl(tplUrl(k))), esc(`${thumbUrl(tplUrl(k), 400)} 400w, ${displayUrl(tplUrl(k))} 1200w, ${tplUrl(k)} ${W[k]}w`), SIZES]),
+    ["400w", "1200w"], 2, "", "",
+  ]);
   check("A5 TP1 REPIN (was Everything \"01–18\" among eight) 1440: the name (12 / 500) and its numbers (mono, --m-mute) under each", [
     [...d.matchAll(/<span class="tname">([^<]*)<span class="u">([^<]*)<\/span><\/span>/g)].map((m) => [m[1], m[2]]),
   ], [NAMES.map((n, i) => [n, NUMS[i]])]);
@@ -255,10 +268,10 @@ const render = (c: CharacterWithAssets, phone: boolean) => renderToStaticMarkup(
   ], [KEYS, 3, 0, 0, 0, 0, 0, [null, null, null], 0]);
   const both = ember(ALL, { ...OLD_URLS, ...ALL_URLS });
   const b = render(both, false);
-  check("B9 TP1 the old keys beside the three: only the three, in their order, each its own picture; the old ones nowhere (cards, previews, Downloads, the lightbox)", [
+  check("B9 TP1 (VID4: the src is the 1200 variant) the old keys beside the three: only the three, in their order, each its own picture; the old ones nowhere (cards, previews, Downloads, the lightbox)", [
     attrs(b, "data-template"), count(b, 'class="ch-tcard"'), [...b.matchAll(/<img src="([^"]*)"/g)].map((m) => m[1]), count(b, "/templates/set-2026-11-10-"),
     templateLightboxItems("Ember", templatesFor(both)).map((x) => [x.key, x.url]),
-  ], [KEYS, 3, KEYS.map((k) => esc(thumbUrl(tplUrl(k), 400))), 0, KEYS.map((k) => [k, tplUrl(k)])]);
+  ], [KEYS, 3, KEYS.map((k) => esc(displayUrl(tplUrl(k)))), 0, KEYS.map((k) => [k, tplUrl(k)])]);
 }
 
 // ── C · the lightbox ──
@@ -313,8 +326,8 @@ const render = (c: CharacterWithAssets, phone: boolean) => renderToStaticMarkup(
     /title=\{t\.title\}/.test(code), /aria-label=\{t\.aria\}/.test(code), /aria-label=\{t\.downloadAria\}/.test(code), /title=\{SLOT_COPY\.download\}/.test(code), SLOT_COPY.download,
     /(title|aria-label)="/.test(code),
   ], [true, true, true, true, "Download", false]);
-  check("D5 TP1 the lightbox item's ratio is the view's (ar: t.ar, its words ratioWords(t.ar)); no TEMPLATE_AR and no 16:9 left in the code; the card's preview stays thumbUrl(…, 400) with thumbFallback", [
-    /ar: t\.ar,\s*ratio: ratioWords\(t\.ar\),/.test(code), /TEMPLATE_AR/.test(code), /16\s*\/\s*9|16:9/.test(code), /<img src=\{thumbUrl\(t\.url, 400\)\}[^>]*onError=\{thumbFallback\}/.test(code),
+  check("D5 TP1 the lightbox item's ratio is the view's (ar: t.ar, its words ratioWords(t.ar)); no TEMPLATE_AR and no 16:9 left in the code; the card's preview is the sharp set with its fallback (VID4 REPIN — was thumbUrl(…, 400) with thumbFallback)", [
+    /ar: t\.ar,\s*ratio: ratioWords\(t\.ar\),/.test(code), /TEMPLATE_AR/.test(code), /16\s*\/\s*9|16:9/.test(code), /<img\s+src=\{displayUrl\(t\.url\)\}\s+srcSet=\{sharpSrcSet\(t\.url, templateSizeOf\(t\.url\)\?\.\[0\] \?\? null\) \|\| undefined\}\s+sizes=\{TEMPLATE_SIZES\}[^>]*onError=\{sharpFallback\}/.test(code),
   ], [true, false, false, true]);
 }
 

@@ -397,7 +397,7 @@ button.pic{cursor:pointer}
    The tokens --slot-hair · --slot-skin · --slot-blur · --slot-edge · --floor live in hairline.css (light = glass, dark = ink).
    Popovers keep the app's .hl-pop (the slot menu is .ch-tmenu.is-slot; the drop card is .dm + .hl-pop). Glass order:
    -webkit-backdrop-filter BEFORE backdrop-filter. Class map: .sech → .ch-slots .ch-sech · .seg → .ch-viewseg · .qbtn →
-   .ch-upload · .dwrap → .ch-sheetwrap · .dstage → .ch-stage · .dsheet → .ch-sheet · .drow / .dfam / .dpos → .ch-srow /
+   .ch-upload · .dwrap → .ch-sheetwrap · .dstage → .ch-stage (gone since VID4) · .dsheet → .ch-sheet · .drow / .dfam / .dpos → .ch-srow /
    .ch-sfam / .ch-spos · .dpgrid → .ch-sgrid · .slot → .ch-slot · .d-head … → .sz-head … · .fig + .fNN → .ch-fig.fNN ·
    .dno → .ch-dno · .needs → .ch-needs · .tgrid / .tcard → .ch-tgrid / .ch-tcard · .dropov → .ch-dropov · .xref → .ch-xref ── */
 
@@ -421,7 +421,7 @@ button.pic{cursor:pointer}
 .ch-upload:hover{background:var(--m-glass-2)}
 .ch-upload svg{flex:0 0 auto}
 
-/* her turn beside the sheet (gap 16), Extras 32 below */
+/* her 360° videos (VID4, .ch-vpanels) beside the sheet (gap 16), Extras 32 below */
 .ch-sheetwrap{display:flex;align-items:stretch;gap:16px}
 
 /* the sheet: --m-tile on the 1 px --m-edge hairline, radius 3, padding 22 24 16, rows 22 apart; families 24 apart, tiles 10
@@ -519,31 +519,6 @@ button.pic{cursor:pointer}
 .ch-avf .ch-fig{top:14%}
 .ch-card .ch-avf .ch-fig{top:10%}
 
-/* her turn (CHANGES §6): the stage 300 × at least 472 on --m-tile + the hairline; the frames (or the 08 figure) stand in
-   the box above the floor; a dashed --m-faint ring on her floor with the 7 px dot (at 45 % behind her); Play 36 × 36 top
-   right; the five chips 01 08 09 10 11 at the bottom without a turn (filled on --m-sel, missing dashed in ink); dragged:
-   grabbing, the ring solid --m-mute, Play hidden */
-.ch-stage{position:relative;flex:0 0 auto;box-sizing:border-box;width:300px;min-height:472px;border-radius:3px;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge);
-  overflow:hidden;-webkit-user-select:none;user-select:none}
-.ch-stage .tfw,.ch-stage .sfig{position:absolute;left:0;right:0;top:4%;bottom:40px}
-.ch-stage .tfw{z-index:1}
-.ch-stage .tf{position:absolute;left:0;right:0;bottom:0;top:0;display:block;width:100%;height:100%;object-fit:contain;object-position:50% 100%;opacity:0;pointer-events:none}
-.ch-stage .tf.on{opacity:1}
-.ch-stage .sfig .ch-fig{top:0}
-.ch-stage .floor{position:absolute;left:36%;right:36%;bottom:33px;height:14px;border-radius:50%;background:radial-gradient(closest-side,var(--floor),transparent);pointer-events:none}
-.ch-stage .ring{position:absolute;left:16%;right:16%;bottom:26px;height:28px;box-sizing:border-box;border:1px dashed var(--m-faint);border-radius:50%;pointer-events:none}
-.ch-stage .dot{position:absolute;z-index:3;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--m-ink);box-shadow:0 0 0 2px var(--m-panel)}
-.ch-stage .dot.back{z-index:0;opacity:.45}
-.ch-stage .hit{position:absolute;inset:0;z-index:2;width:100%;height:100%;margin:0;padding:0;border:0;background:none}
-.ch-stage .hit:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-ink)}
-.ch-stage .hit.drag{cursor:ew-resize;touch-action:none}
-.ch-stage .play{position:absolute;top:8px;right:8px;z-index:4;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:36px;height:36px;padding:0;border:0;
-  border-radius:6px;background:var(--m-panel);box-shadow:inset 0 0 0 1px var(--m-edge-2);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--m-ink);
-  opacity:.92;cursor:pointer}
-.ch-stage .play:hover{opacity:1;background:var(--m-glass-3)}
-.ch-stage.is-drag .hit.drag{cursor:grabbing}
-.ch-stage.is-drag .ring{border-style:solid;border-color:var(--m-mute)}
-.ch-stage.is-drag .play{opacity:0}
 .ch-needs{position:absolute;left:8px;right:8px;bottom:10px;z-index:1;display:flex;flex-wrap:wrap;justify-content:center;gap:4px;pointer-events:none}
 .ch-needs .n{box-sizing:border-box;height:18px;padding:0 5px;border-radius:3px;background:var(--m-sel);color:var(--m-mute);font-family:var(--font-num);font-size:10.5px;
   line-height:18px;font-variant-numeric:tabular-nums}
@@ -619,9 +594,8 @@ button.pic{cursor:pointer}
   .ch-viewseg{align-self:stretch;margin:0 16px}
   .ch-viewseg button{flex:1 1 0%;height:32px;font-size:13.5px}
   .ch-slotsbody{gap:14px}
-  /* her turn full width × 380 over the sheet; the sheet's padding 14, its grids 12 apart */
+  /* her 360° videos over the sheet (VID4's block); the sheet's padding 14, its grids 12 apart */
   .ch-sheetwrap{flex-direction:column;gap:14px;padding:0 16px}
-  .ch-stage{width:100%;height:380px;min-height:0}
   .ch-sheet{padding:14px;gap:12px}
   /* no hover and no Options: a tap on an empty slot opens the picker (the hover look while pressed), on a filled one the
      lightbox */
@@ -637,15 +611,13 @@ button.pic{cursor:pointer}
    rules; everything else is the UI1 block above. A menu whose tile sits near the screen's right edge opens to the left (.end
    — References measures it: the right family's and the floor's last tiles would run off the screen at 224); an extra's
    menu is 236 (CHANGES §3). Below 1440 (701 px and up) the sheet — about 1035 wide as drawn — goes under her turn rather
-   than past the screen's edge, and its families wrap when even that is too narrow; at 1440 nothing moves. Her turn's drag
-   takes the sideways moves only (pan-y): on the phone the stage is the screen's width × 380, and a finger on it still
-   scrolls the page up and down. A Put in a slot number with a picture going up to it is off (faint, no pointer). ── */
+   than past the screen's edge, and its families wrap when even that is too narrow; at 1440 nothing moves (VID4: her turn is gone; her 360° videos'
+   panels take its place, their own block at the end). A Put in a slot number with a picture going up to it is off (faint, no pointer). ── */
 .ch-tmenu.end{left:auto;right:0}
 .ch-tmenu.is-extra{width:236px}
 .ch-tmenu .pn[aria-disabled="true"]{opacity:.4;cursor:default}
 .ch-sheetwrap{flex-wrap:wrap}
 .ch-srow{flex-wrap:wrap}
-.ch-stage .hit.drag{touch-action:pan-y}
 /* the phone (Fable's glue, 2026-11-11 walk): her turn and the sheet are one column that never wraps — a wrapping column let
    the sheet shrink under its own rows, and the body rows ran over Extras */
 @media (max-width:700px){
@@ -679,12 +651,36 @@ button.pic{cursor:pointer}
 .ch-k2-empty{margin:0;font-size:12.5px;color:var(--m-mute);line-height:1.5}
 .ch-k2-empty code{font-family:var(--font-num);font-size:11.5px;color:var(--m-ink-2)}
 
-/* ── VID1 (2026-12-12): her 360° videos (TurnVideos.tsx), a .ch-group under her turn and the sheet, before Extras — each a
-   3:4 card 240 wide on --m-tile with the hairline (the stage's look), the label under it as Extras' tag; the phone: 2 per
-   row in the group's scrolling tiles ── */
-.ch-vid{display:flex;flex-direction:column;gap:6px;flex:0 0 auto;width:240px;margin:0}
-.ch-vid video{display:block;width:100%;aspect-ratio:3/4;object-fit:contain;border-radius:3px;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
-.ch-vid .tag{font-size:12px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ── VID4 (2026-12-13, Adam): her 360° videos (TurnVideos.tsx) are the References' left panels, in the image turn's old
+   place (that turn is gone): full body, then face beside it, then the sheet. Each panel is the old stage — 300 wide, at
+   least 472 high and as high as the sheet beside it, on --m-tile with the hairline — the video contained, its label under
+   it (Extras' tag). The sheet is about 1035 wide as drawn: from 1560 to about 1700 the panels narrow (never under 220) so
+   the sheet stays beside them, a classic scrollbar included; under 1560 the sheet goes under them (its wrapper wraps), the panels back at 300. No
+   video: no panel, the sheet the full width. A click opens .ch-vbig (on document.body): the video as large as the screen
+   allows, the browser's controls, × top right. The phone: the panels side by side (one alone: the full width) × 380 over
+   the sheet. ── */
+.ch-vpanels{display:flex;gap:16px;flex:0 0 auto;max-width:100%}
+.ch-vpanel{position:relative;display:flex;flex-direction:column;flex:0 0 auto;box-sizing:border-box;width:300px;min-height:472px;margin:0;border-radius:3px;
+  background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge);overflow:hidden}
+.ch-vpanel video{display:block;flex:1 1 0;min-height:0;width:100%;object-fit:contain;pointer-events:none}
+.ch-vpanel .tag{flex:0 0 auto;padding:6px 10px 9px;font-size:12px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-vpanel .hit{position:absolute;inset:0;z-index:2;display:block;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:inherit;background:none;cursor:zoom-in}
+.ch-vpanel .hit:hover{box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.ch-vpanel .hit:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-ink)}
+@media (min-width:1560px){
+  .ch-vpanel{width:clamp(220px,calc((100vw - 1140px) / 2),300px)}
+}
+.ch-vbig{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:56px 24px 24px;background:rgba(0,0,0,.84)}
+.ch-vbig figure{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:100%;max-height:100%;margin:0}
+.ch-vbig video{display:block;height:calc(100vh - 116px);height:calc(100dvh - 116px);width:auto;max-width:calc(100vw - 48px);border-radius:4px;background:#000;object-fit:contain}
+.ch-vbig .tag{font-size:12.5px;color:rgba(255,255,255,.72)}
+.ch-vbig .x{position:absolute;top:14px;right:14px;display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;
+  background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
+.ch-vbig .x:hover{background:rgba(255,255,255,.24)}
+.ch-vbig .x:focus-visible{outline:none;box-shadow:0 0 0 2px #fff}
 @media (max-width:700px){
-  .ch-vid{width:calc((100vw - 40px) / 2)}
+  .ch-vpanels{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+  .ch-vpanel{width:auto;height:380px;min-height:0}
+  .ch-vbig{padding:56px 8px 16px}
+  .ch-vbig video{max-width:calc(100vw - 16px)}
 }

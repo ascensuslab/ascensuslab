@@ -76,6 +76,29 @@ export async function warmDisplayVariants(urls: readonly string[], get: typeof f
   return done.filter(Boolean).length;
 }
 
+/** VID4 (2026-12-13): a picture's sharp set for an <img srcSet>, so the browser takes the smallest variant at least as wide
+ *  as the tile's CSS width × devicePixelRatio: the 400 px thumb, the 1200 px display variant (displayUrl — the lightbox's
+ *  own bytes, WebP 85) and, when its width is known and above 1200, the original itself (Cloudflare never enlarges, so
+ *  past 1200 only the file is sharper). Meant for the few large tiles (the three templates), not a grid of dozens.
+ *  Non-storage URLs, videos and data: URIs → "" (the caller keeps a plain src). */
+export function sharpSrcSet(url: string, width: number | null = null): string {
+  if (!url.startsWith(STORAGE + "/") || VIDEO_RE.test(url)) return "";
+  const set = [`${thumbUrl(url, 400)} 400w`, `${displayUrl(url)} ${DISPLAY_WIDTH}w`];
+  if (width && width > DISPLAY_WIDTH) set.push(`${url} ${Math.round(width)}w`);
+  return set.join(", ");
+}
+
+/** onError fallback for an <img srcSet> of variants (sharpSrcSet): a failed transform drops the set and shows the
+ *  original, once. */
+export function sharpFallback(e: SyntheticEvent<HTMLImageElement>) {
+  const img = e.currentTarget;
+  if (!img.srcset && !PREFIX_RE.test(img.src)) return;
+  const orig = (img.currentSrc || img.src).replace(PREFIX_RE, "");
+  img.removeAttribute("srcset");
+  img.removeAttribute("sizes");
+  img.src = orig;
+}
+
 /** onError fallback: a failed transform swaps back to the original, once. */
 export function thumbFallback(e: SyntheticEvent<HTMLImageElement>) {
   const img = e.currentTarget;

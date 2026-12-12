@@ -86,7 +86,6 @@ import {
   withoutName,
 } from "@/components/characters/characterModel";
 import type { ReferencesProps } from "@/components/characters/References";
-import TurnStageMod from "@/components/characters/TurnStage";
 import { thumbUrl } from "@/lib/thumb";
 import { emptyAssets, groupAssets, slotOfAsset, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { familyOfId, forUseName, prettyModelName, sharedWords, workerUseName } from "@/lib/charactersUses";
@@ -120,14 +119,9 @@ import {
   SLOT_COPY,
   SLOT_MARK_PATHS,
   SLOT_SIZE_PX,
-  TURN_PLAY_MS,
-  TURN_REST_FRAME,
   addedOn,
   filledCount,
   filledSlots,
-  floorDot,
-  frameAt,
-  framePx,
   lightboxOrder,
   pageMeta,
   placeFiles,
@@ -138,17 +132,15 @@ import {
   slotMarkPath,
   slotMatchOf,
   slotTile,
-  stepFrame,
   templateViews,
   templatesFor,
-  turnNeeds,
-  turnOf,
+  herVideos,
+  videoPanels,
 } from "@/components/characters/slotsModel";
 
 const comp = <T,>(m: T): T => (typeof m === "function" ? m : (m as unknown as { default: T }).default);
 const AgencyNames = comp(AgencyNamesMod);
 const References = comp(ReferencesMod);
-const TurnStage = comp(TurnStageMod);
 const MadeWith = comp(MadeWithMod);
 // VO1: a named export of a "use client" module (tsx may hand it on the namespace or under `default`)
 const VoiceSection = ((CharacterPageMod as unknown as { VoiceSection?: unknown }).VoiceSection ??
@@ -366,10 +358,10 @@ check("(f) UI2 REPIN the add tiles (was Add a face · Add a full-length body sho
   count(rd, "Add a face"), count(rd, "Add a full-length body shot"), count(rd, "Add an expression sheet"), count(rd, 'class="ch-addref big"'),
   count(rd, '<label for="ch-file-extra" class="ch-addref" title="Add an extra" data-add="extra">'), count(rd, '<span class="add" aria-hidden="true">'), count(rp, '<span class="add" aria-hidden="true">'),
 ], [0, 0, 0, 0, 1, 9, 0]);
-check("(f) UI2 REPIN every picture is a button (was the 4 tiles' <button class=\"pic\">): each of the 18 slots holds its full-size .hit (+ the two extras', + her turn's), desktop and phone alike; the 9 filled slots and the 2 extras open the lightbox (data-ref-open); Options (data-ref-menu) on the desktop only", [
+check("(f) UI2 REPIN every picture is a button (was the 4 tiles' <button class=\"pic\">): each of the 18 slots holds its full-size .hit (+ the two extras'; VID4 REPIN: her turn's went with the stage — 21 → 20), desktop and phone alike; the 9 filled slots and the 2 extras open the lightbox (data-ref-open); Options (data-ref-menu) on the desktop only", [
   count(rd, '<button type="button" class="hit"'), count(rp, '<button type="button" class="hit"'), count(rd, '<button type="button" class="pic"'),
   count(rd, 'data-ref-open=""'), count(rp, 'data-ref-open=""'), count(rd, 'data-ref-menu=""'), count(rp, 'data-ref-menu=""'),
-], [21, 21, 0, 11, 11, 11, 0]);
+], [20, 20, 0, 11, 11, 11, 0]);
 
 // (h) EX1 (2026-10-25 — was AR1's two sheet sections): the Extras group — any number of her other pictures, a label each
 // (required; shown and edited in place under the tile), no ★ (no "Main", all at the version size), the label asked
@@ -1101,38 +1093,67 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   // the card (CHANGES §9)
   const TURN = { base: "https://storage.realstagram.ai/characters/u/e1/turn/2026-11-11", frames: 60, width: 390, height: 1244 };
   const withTurn = { ...ember, turn: TURN } as CharacterWithAssets;
-  check("(o) UI1 the card's chips: \"Set · 9 of 18\" (title \"References: 9 of 18\"); \"Turn\" (\"She has a turn\") only with a turn; the Voice chip as today (refChips' last)", [
-    setChips(ember), setChips(withTurn).map((c) => [c.label, c.title ?? null]), setChips(ember, VOICES).at(-1), setChips({ ...ember, agency_names: ["Valentine"] }, VOICES).at(-1), refChips({ ...ember, agency_names: ["Valentine"] }, VOICES)[3],
+  // VID4 REPIN (2026-12-13): the image turn is no longer drawn — the chip is "360°" ("She has 360° videos") with her videos (was
+  // "Turn" / "She has a turn" with a turn); a turn without videos has no chip
+  const withVids = { ...ember, turn: { ...TURN, videos: [{ url: "https://storage.ascensuslab.com/characters/u/e1/turn-videos/body-360-ef567890.mp4", label: "Full body 360°" }] } } as CharacterWithAssets;
+  check("(o) UI1 VID4 REPIN the card's chips: \"Set · 9 of 18\" (title \"References: 9 of 18\"); \"360°\" (\"She has 360° videos\") only with her videos (a turn without any: none); the Voice chip as today (refChips' last)", [
+    setChips(ember), setChips(withVids).map((c) => [c.label, c.title ?? null]), setChips(withTurn).map((c) => c.label), setChips(ember, VOICES).at(-1), setChips({ ...ember, agency_names: ["Valentine"] }, VOICES).at(-1), refChips({ ...ember, agency_names: ["Valentine"] }, VOICES)[3],
   ], [
     [{ label: "Set · 9 of 18", ok: true, title: "References: 9 of 18" }, { label: "No voice", ok: false }],
-    [["Set · 9 of 18", "References: 9 of 18"], ["Turn", "She has a turn"], ["No voice", null]],
+    [["Set · 9 of 18", "References: 9 of 18"], ["360°", "She has 360° videos"], ["No voice", null]],
+    ["Set · 9 of 18", "No voice"],
     { label: "No voice", ok: false }, { label: "Voice", ok: true }, { label: "Voice", ok: true },
   ]);
-  check("(o) UI1 no slot filled → \"No set\" (off, \"References: none of the 18 yet\") beside the voice; there is no \"No turn\"; a turn needs a base and whole frames with a size", [
-    setChips(character("m", "Mia", [])), [{ ...TURN, base: "" }, { ...TURN, frames: 0 }, { ...TURN, frames: 60.5 }, { ...TURN, width: undefined }, null, "x"].map((t) => turnOf({ ...ember, turn: t })), turnOf(withTurn),
-  ], [[{ label: "No set", ok: false, title: "References: none of the 18 yet" }, { label: "No voice", ok: false }], [null, null, null, null, null, null], TURN]);
+  // VID4 REPIN: turnOf (a turn needs a base and whole frames with a size) went with the image turn; herVideos reads the videos
+  // whatever else the turn holds
+  check("(o) UI1 VID4 REPIN no slot filled → \"No set\" (off, \"References: none of the 18 yet\") beside the voice; there is no \"No 360°\"; no turn, a turn without videos, or not an object → no videos", [
+    setChips(character("m", "Mia", [])), [TURN, { ...TURN, videos: [] }, null, "x", [TURN]].map((t) => herVideos({ ...ember, turn: t })), herVideos(ember),
+  ], [[{ label: "No set", ok: false, title: "References: none of the 18 yet" }, { label: "No voice", ok: false }], [[], [], [], [], []], []]);
   // VID1 (2026-12-12): her 360° videos — characters.turn.videos, optional; without them the turn and the page are as before
   const VIDS = [{ url: "https://storage.ascensuslab.com/characters/u/e1/turn-videos/face-360-abcd1234.mp4", poster: "https://storage.ascensuslab.com/characters/u/e1/turn-videos/face-360-abcd1234.jpg", label: "Face 360°" }, { url: "https://storage.ascensuslab.com/characters/u/e1/turn-videos/body-360-ef567890.mp4", label: "Full body 360°" }];
   const vidTurn = { ...TURN, videos: [...VIDS, { url: "", label: "x" }, { url: "https://x/y.mp4", label: " " }, null, "x"] };
   const vidRd = refs(false, { c: { ...isa, turn: vidTurn } as CharacterWithAssets });
-  check("(o) VID1 her 360° videos: turnOf keeps each with a URL and a label (poster when given), in order; none → no videos key; References draws the group under the sheet, before Extras — muted, loop, inline, controls, the poster; nothing without videos", [
-    turnOf({ ...ember, turn: vidTurn }), turnOf({ ...ember, turn: { ...TURN, videos: [] } }), turnOf({ ...ember, turn: { ...TURN, base: "", videos: VIDS } }),
-    rd.includes("ch-vgroup"), (vidRd.match(/<figure class="ch-vid"/g) ?? []).length, vidRd.indexOf('class="ch-sheetwrap"') < vidRd.indexOf("ch-vgroup") && vidRd.indexOf("ch-vgroup") < vidRd.indexOf("ch-xgroup"),
-    /<video poster="[^"]+face-360-abcd1234\.jpg" muted="" loop="" playsInline="" controls="" preload="metadata" aria-label="Face 360° · video"[^>]*><source src="[^"]+face-360-abcd1234\.mp4" type="video\/mp4"\/><\/video>/.test(vidRd),
-    [...vidRd.matchAll(/<figcaption class="tag">([^<]+)<\/figcaption>/g)].map((m) => m[1]), SLOT_COPY.videos,
-  ], [{ ...TURN, videos: VIDS }, TURN, null, false, 2, true, true, ["Face 360°", "Full body 360°"], "360° videos"]);
+  // VID4 REPIN (2026-12-13, Adam): the videos are the References' left panels in the image turn's place (no group under the
+  // sheet any more): full body first, the face beside it, then the sheet; muted, looped, inline, no controls on the panel (a
+  // click opens it larger), the poster; herVideos reads them even without a base (was turnOf: none without one)
+  check("(o) VID1 VID4 REPIN her 360° videos: herVideos keeps each with a URL and a label (poster when given), in order, with or without a base; References draws them as panels inside the sheet's wrapper, BEFORE the sheet — full body first — muted, loop, inline, preload metadata, the poster, no controls; no row under the sheet; nothing without videos", [
+    herVideos({ ...ember, turn: vidTurn }), herVideos({ ...ember, turn: { ...TURN, base: "", videos: VIDS } }),
+    rd.includes("ch-vpanel"), (vidRd.match(/<figure class="ch-vpanel"/g) ?? []).length, vidRd.includes("ch-vgroup") || vidRd.includes("360° videos"),
+    vidRd.indexOf('class="ch-sheetwrap"') < vidRd.indexOf('class="ch-vpanels"') && vidRd.indexOf('class="ch-vpanels"') < vidRd.indexOf('data-sheet=""') && vidRd.indexOf('data-sheet=""') < vidRd.indexOf("ch-xgroup"),
+    /<video poster="[^"]+face-360-abcd1234\.jpg" muted="" loop="" playsInline="" preload="metadata" aria-label="Face 360° · video" disablePictureInPicture=""><source src="[^"]+face-360-abcd1234\.mp4" type="video\/mp4"\/><\/video>/.test(vidRd),
+    count(vidRd, 'controls=""'), count(vidRd, "autoPlay"),
+    [...vidRd.matchAll(/<figcaption class="tag">([^<]+)<\/figcaption>/g)].map((m) => m[1]),
+  ], [VIDS, VIDS, false, 2, false, true, true, 0, 0, ["Full body 360°", "Face 360°"]]);
   // VID2 (2026-12-12): the originals are 10-bit HEVC (no Firefox, many Windows browsers); an `h264` copy beside one is its
   // FIRST <source>, the original second — without a copy the original is the only source, as before
   const H264 = "https://storage.ascensuslab.com/characters/u/e1/turn-videos/face-360-abcd1234.h264.mp4";
   const OWN = `${storageBase()}/characters/u/e1/turn-videos`;
   const h264Turn = { ...TURN, videos: [{ ...VIDS[0], h264: H264 }, { ...VIDS[1], h264: " " }] };
   const h264Rd = refs(false, { c: { ...isa, turn: h264Turn } as CharacterWithAssets });
-  check("(o) VID2 her 360° videos' H.264 copy: turnOf keeps `h264` (a blank one dropped); the server keeps it on our storage only; the player lists it first, the original second; a video without one has the original alone", [
-    turnOf({ ...ember, turn: h264Turn })?.videos,
+  check("(o) VID2 her 360° videos' H.264 copy: herVideos (VID4 — was turnOf) keeps `h264` (a blank one dropped); the server keeps it on our storage only; the player lists it first, the original second; a video without one has the original alone", [
+    herVideos({ ...ember, turn: h264Turn }),
     readTurnVideos([{ url: `${OWN}/a.mp4`, label: "Face 360°", h264: `${OWN}/a.h264.mp4` }, { url: `${OWN}/b.mp4`, label: "Full body 360°", h264: "https://x/y.mp4" }]),
     new RegExp(`<video poster="[^"]+face-360-abcd1234\\.jpg"[^>]*><source src="${H264.replace(/\./g, "\\.")}" type="video/mp4"/><source src="[^"]+face-360-abcd1234\\.mp4" type="video/mp4"/></video>`).test(h264Rd),
     [...h264Rd.matchAll(/<source /g)].length, /<video [^>]*><source src="[^"]+body-360-ef567890\.mp4" type="video\/mp4"\/><\/video>/.test(h264Rd),
   ], [[{ ...VIDS[0], h264: H264 }, VIDS[1]], [{ url: `${OWN}/a.mp4`, label: "Face 360°", h264: `${OWN}/a.h264.mp4` }, { url: `${OWN}/b.mp4`, label: "Full body 360°" }], true, 3, true]);
+  // VID4 (2026-12-13, Adam): the panels play only on screen (IntersectionObserver: play in, pause out, nothing more loaded before —
+  // preload metadata), sound impossible (a volume change turned back to muted, here and in the larger one); a click opens the
+  // larger one on document.body (Portal) with the browser's controls, Escape / the backdrop / × close it; the CSS: the panel the
+  // old stage's 300 × ≥ 472 on --m-tile with the hairline, narrowing 300 → 220 from 1560, the phone side by side × 380
+  const tvSrc = readFileSync("src/components/characters/TurnVideos.tsx", "utf8");
+  const vcss = readFileSync("src/components/characters/characters.css", "utf8");
+  const vBlock = vcss.slice(vcss.indexOf("/* ── VID4 (2026-12-13"));
+  const phoneRdV = refs(true, { c: { ...isa, turn: vidTurn } as CharacterWithAssets });
+  check("(o) VID4 the panels' playing, the larger one, the CSS, the phone", [
+    /new IntersectionObserver\(\s*\(\[e\]\) => \{\s*if \(e\?\.isIntersecting\) void el\.play\(\)\.catch\(\(\) => \{\}\);\s*else el\.pause\(\);/.test(tvSrc),
+    (tvSrc.match(/onVolumeChange=\{keepMuted\}/g) ?? []).length, /if \(!v\.muted\) v\.muted = true;/.test(tvSrc),
+    /<Portal>\s*<div className="ch-vbig" role="dialog" aria-modal="true"/.test(tvSrc), /if \(e\.key === "Escape"\) onClose\(\);/.test(tvSrc), /e\.target === e\.currentTarget && onClose\(\)/.test(tvSrc),
+    /<video[^>]*?\bcontrols\b[\s\S]*?<\/video>/.test(tvSrc.slice(tvSrc.indexOf("function Big"))), count(vidRd, 'data-video-open=""'), count(vidRd, 'aria-label="Open Full body 360°"'),
+    /\.ch-vpanel\{[^}]*width:300px;min-height:472px;[^}]*background:var\(--m-tile\);box-shadow:inset 0 0 0 1px var\(--m-edge\)/.test(vBlock),
+    vBlock.includes("@media (min-width:1560px){\n  .ch-vpanel{width:clamp(220px,calc((100vw - 1140px) / 2),300px)}"),
+    vBlock.includes(".ch-vpanels{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}") && vBlock.includes(".ch-vpanel{width:auto;height:380px;min-height:0}"),
+    phoneRdV.indexOf('class="ch-vpanels"') > 0 && phoneRdV.indexOf('class="ch-vpanels"') < phoneRdV.indexOf('data-sheet=""'),
+  ], [true, 2, true, true, true, true, true, 2, 1, true, true, true, true]);
   const NOW11 = new Date(2026, 10, 11, 15, 0).getTime();
   check("(o) UI1 her page's meta: a new character (no video, never used) reads \"Not used yet\"; else as built", [
     pageMeta(0, null, NOW11), pageMeta(1, null, NOW11), pageMeta(196, new Date(2026, 10, 11, 9).toISOString(), NOW11),
@@ -1220,16 +1241,17 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     [SLOT_COPY.show, SLOT_COPY.pictures, SLOT_COPY.templates, SLOT_COPY.upload, SLOT_COPY.uploadTip, SLOT_COPY.options, SLOT_COPY.putInSlot],
   ], [["Show", "Pictures", "Templates", "Upload", "Upload pictures", "Options", "Put in a slot"]]);
 
-  // her turn (CHANGES §6)
-  check("(o) UI1 her turn: the five numbers (10 missing here); the words; plays at 53 ms, rests on 6", [
-    turnNeeds(sa).map((t) => `${t.nn}${t.filled ? "" : " miss"}`), [SLOT_COPY.turnTip, SLOT_COPY.turnAria, SLOT_COPY.play, SLOT_COPY.turnMadeFrom], [TURN_PLAY_MS, TURN_REST_FRAME],
-  ], [["01", "08", "09", "10 miss", "11"], ["Her turn · drag across her", "Her turn · drag across her, or use the arrow keys", "Play her turn", "Her turn · made from 01, 08, 09, 10 and 11"], [53, 6]]);
-  check("(o) UI1 the drag: one frame per width × 1.15 / 60 px (300 → 5.75; never under 3); from a frame, wrapped both ways; a whole turn per 1.15 widths; the arrows wrap", [
-    framePx(300), framePx(100), frameAt(0, 300), frameAt(5.75 * 3, 300, 60, 6), frameAt(-6, 300, 60, 0), frameAt(300 * 1.15, 300), frameAt(-300 * 1.15 * 2 - 5.75, 300, 60, 6), stepFrame(59, 1), stepFrame(0, -1),
-  ], [5.75, 3, 0, 9, 59, 0, 5, 0, 59]);
-  check("(o) UI1 the floor dot: frame 0 faces you (bottom middle), 15 the right, 30 behind her (at 45 %), 45 the left", [0, 15, 30, 45].map((f) => floorDot(f)), [
-    { x: 50, y: 100, back: false }, { x: 100, y: 50, back: false }, { x: 50, y: 0, back: true }, { x: 0, y: 50, back: false },
-  ]);
+  // VID4 (2026-12-13): her turn's numbers, its words, its play-once and drag maths and its floor dot went with the image turn
+  // (TurnStage.tsx removed); the panels' order in their place
+  const V = (label: string, file: string) => ({ url: `https://storage.ascensuslab.com/characters/u/e1/turn-videos/${file}.mp4`, label });
+  const vFace = V("Face 360°", "face-360-abcd1234");
+  const vBody = V("Full body 360°", "body-360-ef567890");
+  const vBodyByName = V("Turnaround", "body-360-0a0a0a0a");
+  const vOther = V("Hands", "hands-360-1b1b1b1b");
+  check("(o) VID4 the panels' order: her full-body video first (its label says full body, else its file's name says body), the others after in their order; none says so → as stored; the words", [
+    videoPanels([vFace, vBody]).map((v) => v.label), videoPanels([vBody, vFace]).map((v) => v.label), videoPanels([vFace, vOther, vBodyByName]).map((v) => v.label),
+    videoPanels([vFace, vOther]).map((v) => v.label), videoPanels([]), [SLOT_COPY.videoAria("Face 360°"), SLOT_COPY.videoOpen("Face 360°"), SLOT_COPY.videoClose],
+  ], [["Full body 360°", "Face 360°"], ["Full body 360°", "Face 360°"], ["Turnaround", "Face 360°", "Hands"], ["Face 360°", "Hands"], [], ["Face 360° · video", "Open Face 360°", "Close"]]);
 
   // templates (CHANGES §12). TP1 REPIN (2026-11-13 — opus5-changes/2026-11-13-three-templates/BRIEF.md; Daniel: "now remove all
   // other templates and just add these 3"): the eight (Face · Angles · Expressions · Body · Poses · Upper body · Character ·
@@ -1303,11 +1325,12 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   const ui1Only = ui1.slice(0, ui1.indexOf("/* ── UI2 (2026-11-11"));
   const phone = ui1Only.slice(ui1Only.lastIndexOf("@media (max-width:700px){"));
   // TP1 REPIN (2026-11-13): the phone's templates 3 to a row (was 2) — the three in one row
-  check("(o) UI1 TP1 REPIN the turn stage (300 × ≥ 472, the dashed ring, the 7 px dot, Play 36, --floor) and the phone (§11: no add / Options, the stage full width × 380, the sheet's padding 14, the switch a full row, templates 3 to a row (was 2); the grids 5 / 4, 6 apart, 12 between rows)", [
-    /\.ch-stage\{[^}]*width:300px;min-height:472px/.test(ui1), /\.ch-stage \.ring\{[^}]*border:1px dashed var\(--m-faint\)/.test(ui1), /\.ch-stage \.dot\{[^}]*width:7px;height:7px/.test(ui1), /\.ch-stage \.play\{[^}]*width:36px;height:36px/.test(ui1), ui1.includes("radial-gradient(closest-side,var(--floor),transparent)"),
-    phone.includes(".ch-slot .add,.ch-slot .opt{display:none}"), phone.includes(".ch-stage{width:100%;height:380px;min-height:0}"), phone.includes(".ch-sheet{padding:14px;gap:12px}"), phone.includes(".ch-viewseg{align-self:stretch;margin:0 16px}"),
+  // VID4 REPIN (2026-12-13): the turn stage's rules are gone (none left in the file); its size lives on in the video panels
+  check("(o) UI1 TP1 VID4 REPIN no turn stage left (was: 300 × ≥ 472, the dashed ring, the 7 px dot, Play 36, --floor) and the phone (§11: no add / Options, the stage's rule gone (was full width × 380), the sheet's padding 14, the switch a full row, templates 3 to a row (was 2); the grids 5 / 4, 6 apart, 12 between rows)", [
+    /\.ch-stage[ .{:]/.test(ccss.replace(/\/\*[\s\S]*?\*\//g, "")), /\.ch-stage \.ring\{/.test(ui1), /\.ch-stage \.dot\{/.test(ui1), /\.ch-stage \.play\{/.test(ui1), ui1.includes("radial-gradient(closest-side,var(--floor),transparent)"),
+    phone.includes(".ch-slot .add,.ch-slot .opt{display:none}"), phone.includes(".ch-stage{"), phone.includes(".ch-sheet{padding:14px;gap:12px}"), phone.includes(".ch-viewseg{align-self:stretch;margin:0 16px}"),
     phone.includes(".ch-tgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 8px}"), ui1.includes(".ch-sgrid{display:grid;gap:12px 6px}") && ui1.includes(".ch-sgrid.c5{grid-template-columns:repeat(5,minmax(0,1fr))}") && ui1.includes(".ch-sgrid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}"),
-  ], [true, true, true, true, true, true, true, true, true, true, true]);
+  ], [false, false, false, false, false, true, false, true, true, true, true]);
   // the review (2026-11-11): the 390 edges must not lean on today's .ch-refs (its 16 0 18 and its head's 0 16) — a section
   // written `ch-sec ch-slots` alone keeps the full bleed and the 16 px edges
   check("(o) UI1 the phone section stands on its own: .ch-sec.ch-slots 16 0 18 (full bleed), its head 0 16, the switch and the sheet's wrapper 16 from the sides; no rule of the block keys on .ch-refs", [
@@ -1359,10 +1382,10 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     count(sheetOf(refs(false, { c: { ...isa, gender: "man" } })), "ch-fig"), count(sheetOf(refs(false, { c: { ...isa, gender: "man" } })), '<span class="add" aria-hidden="true">'),
   ], [1, 0, 9]);
   const sp = sheetOf(rp);
-  check("(p) UI2 the phone (§11): the head (the title over the count, Upload at the right), the switch a full-width row UNDER it, her turn over the sheet; the sheet as 5 · 5 · 4 · 4 (03 04 01 05 02 / 16 17 14 18 15 / 10 08 09 11 / 06 07 12 13); no add mark, no Options; the slots still buttons", [
+  check("(p) UI2 the phone (§11): the head (the title over the count, Upload at the right), the switch a full-width row UNDER it, (VID4 REPIN: no turn stage — her videos' panels over the sheet, here none); the sheet as 5 · 5 · 4 · 4 (03 04 01 05 02 / 16 17 14 18 15 / 10 08 09 11 / 06 07 12 13); no add mark, no Options; the slots still buttons", [
     /<span class="sp"><\/span><button type="button" class="ch-upload"[\s\S]*?Upload<\/button><\/div><div class="ch-viewseg" role="radiogroup" aria-label="Show">/.test(rp),
     /<span class="sp"><\/span><div class="ch-viewseg" role="radiogroup" aria-label="Show">[\s\S]*?<\/div><button type="button" class="ch-upload"/.test(rd),
-    rp.indexOf('class="ch-stage') < rp.indexOf('data-sheet=""'), [...sp.matchAll(/<div class="ch-sgrid (c\d)">/g)].map((m) => m[1]), posOf(rp), SLOT_ROWS_PHONE.flat(),
+    rp.indexOf('class="ch-stage') < 0 && rp.indexOf('class="ch-vpanels"') < 0, [...sp.matchAll(/<div class="ch-sgrid (c\d)">/g)].map((m) => m[1]), posOf(rp), SLOT_ROWS_PHONE.flat(),
     count(sp, 'class="add"'), count(sp, 'class="opt"'), count(sp, "ch-srow"), hitsOf(rp).length,
   ], [true, true, true, ["c5", "c5", "c4", "c4"], SLOT_ROWS_PHONE.flat(), [3, 4, 1, 5, 2, 16, 17, 14, 18, 15, 10, 8, 9, 11, 6, 7, 12, 13], 0, 0, 0, 18]);
 
@@ -1422,39 +1445,24 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   ], [1, 0, 0]);
   const tpl = refs(false, { view: "templates" });
   // TS1 REPIN: under Templates the group is "Her sheets" (data-role sheet), no longer Extras
-  check("(p) UI2 Templates (the switch on it): the sheet's place empty and nothing else until the next slice's view lands (templatesView — drawn in its place); her turn and Her sheets (TS1) stay; the switch says so", [
-    count(tpl, 'data-sheet=""'), count(tpl, '<div class="ch-sheet" data-templates=""></div>'), count(tpl, 'aria-checked="true" data-view="templates"'), count(tpl, "ch-stage"), count(tpl, 'data-role="sheet"'),
+  check("(p) UI2 Templates (the switch on it): the sheet's place empty and nothing else until the next slice's view lands (templatesView — drawn in its place); Her sheets (TS1) stays (VID4 REPIN: no turn stage — her videos' panels stay beside it, here none); the switch says so", [
+    count(tpl, 'data-sheet=""'), count(tpl, '<div class="ch-sheet" data-templates=""></div>'), count(tpl, 'aria-checked="true" data-view="templates"'), count(tpl, "ch-stage") + count(tpl, "ch-vpanel"), count(tpl, 'data-role="sheet"'),
     count(refs(false, { view: "templates", templatesView: h("div", { className: "tplv" }) }), '<div class="tplv"></div>'), count(refs(false, { view: "templates", templatesView: h("div", { className: "tplv" }) }), "data-templates"),
-  ], [0, 1, 1, 1, 1, 1, 0]);
+  ], [0, 1, 1, 0, 1, 1, 0]);
   const xup = refs(false, { pending: [{ uid: 9, slot: null, label: "Face front 2", preview: "blob:9", name: "01.png", pct: 30 }] });
   check("(p) UI2 a picture going up to Extras (\"01.png\" — 01 was filled — as \"Face front 2\"): a new tile after hers with the picture at 50 %, the bar, its label as text", [
     /<div class="ch-xref" data-pending="9"><div class="ch-slot is-up" title="Face front 2"><img class="pic up" alt="" src="blob:9"\/><span class="bar" aria-hidden="true"><i style="width:30%"><\/i><\/span><\/div><span class="ch-xlbl t">Face front 2<\/span>/.test(xup),
     xup.indexOf('data-pending="9"') > xup.indexOf(`data-asset="${isaX2.id}"`) && xup.indexOf('data-pending="9"') < xup.indexOf('data-add="extra"'),
   ], [true, true]);
 
-  // her turn (CHANGES §6)
-  check("(p) UI2 her turn without one (here 10 is missing): the body-front figure, the five chips 01 08 09 10 11 (filled / missing dashed), the stage's title and its button \"Her turn · made from 01, 08, 09, 10 and 11\" — that is all it says; beside the sheet, before it", [
-    cut(rd, '<div class="ch-stage', '<div class="ch-sheet"'), rd.indexOf('class="ch-stage') < rd.indexOf('data-sheet=""'),
-  ], ['<div class="ch-stage none" title="Her turn · made from 01, 08, 09, 10 and 11" data-turn="none"><span class="ring" aria-hidden="true"></span><span class="sfig" aria-hidden="true"><span class="ch-fig f08"><i></i><b></b></span></span><span class="ch-needs" aria-hidden="true"><span class="n">01</span><span class="n">08</span><span class="n">09</span><span class="n miss">10</span><span class="n">11</span></span><button type="button" class="hit" aria-label="Her turn · made from 01, 08, 09, 10 and 11"></button></div>', true]);
+  // VID4 (2026-12-13, Adam): the image turn — with one (her frames, the ring, Play) or without (the figure and the five chips) —
+  // is gone from the page (TurnStage.tsx removed); her videos' panels stand in its place, and none → no left panel at all
   const TURN = { base: "https://storage.realstagram.ai/characters/u/e1/turn/r1/", frames: 60, width: 390, height: 1244 };
-  const stage = (props: Record<string, unknown>) => renderToStaticMarkup(h(TurnStage as never, { turn: TURN, needs: turnNeeds(isaSa), ...props } as never));
-  const s17 = stage({ frame: 17 });
-  const frameSrcs = [...s17.matchAll(/<img class="(tf(?: on)?)" alt="" src="([^"]*)" decoding="async" draggable="false"\/>/g)];
-  // UI2 REPAIR (2026-11-11, after review — extended, nothing repinned): Play cancels the play-once as a drag or a key does
-  // (it sets `played` before it plays; else the last frame read would start the turn again from wherever Play had it)
-  const turnSrc = readFileSync("src/components/characters/TurnStage.tsx", "utf8");
-  check("(p) UI2 her turn with one (frame 17 shown): 60 frames stacked from `${base}/00.webp` (two digits, the base's slash trimmed), ONE on; the ring with the dot where she faces — behind her at 17 (back, 45 %); the drag button's words, Play \"Play her turn\"; the stage's title; no chips; Play, a drag and a key each cancel the play-once (`played`), which waits for every frame", [
-    frameSrcs.length, frameSrcs.filter((m) => m[1] === "tf on").map((m) => m[2]), frameSrcs[0][2], frameSrcs[59][2],
-    count(s17, '<span class="ring" aria-hidden="true"><span class="dot back" style="left:98.9%;top:39.6%"></span></span>'),
-    count(s17, '<button type="button" class="hit drag" aria-label="Her turn · drag across her, or use the arrow keys"></button>'), count(s17, '<button type="button" class="play" title="Play her turn" aria-label="Play her turn">'),
-    count(s17, '<div class="ch-stage" title="Her turn · drag across her" data-turn="60">'), count(s17, "ch-needs"),
-    /className="play"[\s\S]*?onClick=\{\(\) => \{\s*(?:\/\/[^\n]*\n\s*)?played\.current = true;\s*play\(\);\s*\}\}/.test(turnSrc), (turnSrc.match(/played\.current = true;/g) ?? []).length,
-    turnSrc.includes("if (read.current < frames || played.current) return;"),
-  ], [60, ["https://storage.realstagram.ai/characters/u/e1/turn/r1/17.webp"], "https://storage.realstagram.ai/characters/u/e1/turn/r1/00.webp", "https://storage.realstagram.ai/characters/u/e1/turn/r1/59.webp", 1, 1, 1, 1, 0, true, 4, true]);
-  check("(p) UI2 her turn at rest on frame 6 (before it plays once); frame 0 faces you (the dot in front, bottom middle); dragged: is-drag (grabbing, the ring solid, Play hidden — CSS); a man with no turn: the chips, no figure; References draws her stage with her turn", [
-    [...stage({}).matchAll(/<img class="tf on" alt="" src="([^"]*)"/g)].map((m) => m[1].slice(-7)), count(stage({ frame: 0 }), '<span class="dot" style="left:50%;top:100%"></span>'), count(stage({ dragging: true }), '<div class="ch-stage is-drag" title="Her turn · drag across her"'),
-    count(stage({ turn: null, gender: "man" }), "sfig"), count(stage({ turn: null, gender: "man" }), 'class="ch-needs"'), count(refs(false, { c: { ...isa, turn: TURN } as CharacterWithAssets }), 'data-turn="60"'),
-  ], [["06.webp"], 1, 1, 0, 1, 1]);
+  const withTurnRd = refs(false, { c: { ...isa, turn: TURN } as CharacterWithAssets });
+  check("(p) VID4 no turn stage, with a turn or without: no .ch-stage, no frames, no Play, no five chips; with a turn and no videos: no left panel — the sheet's wrapper holds the sheet alone; TurnStage.tsx is gone", [
+    count(rd, "ch-stage"), count(withTurnRd, "ch-stage"), count(withTurnRd, "data-turn"), count(withTurnRd, ".webp"), count(withTurnRd, "Play her turn"), count(rd, "Her turn"),
+    cut(withTurnRd, '<div class="ch-sheetwrap">', '<div class="ch-sheet"'), readdirSync("src/components/characters").includes("TurnStage.tsx"),
+  ], [0, 0, 0, 0, 0, 0, '<div class="ch-sheetwrap">', false]);
 
   // the wiring (sources)
   const page = readFileSync("src/components/characters/CharacterPage.tsx", "utf8");
@@ -1532,7 +1540,8 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     ui2.includes("@media"), ccss.indexOf("/* ── UI2 (2026-11-11") > ccss.lastIndexOf("@media (max-width:700px){", glueAt < 0 ? undefined : glueAt),
     /@media \(max-width:700px\)\{\s*\.ch-sheetwrap\{flex-wrap:nowrap\}\s*\.ch-sheet\{flex:0 0 auto\}\s*\}\s*$/.test(glue),
     /\.ch-sheetwrap[{ ,.:]|\.ch-sheet[{ ,:]/.test(afterGlue),
-  ], [true, [true, true, true, true, true], false, true, true, false]);
+  // VID4 REPIN: the stage's pan-y rule went with the stage (the fifth: true → false)
+  ], [true, [true, true, true, true, false], false, true, true, false]);
   // UI2 REPAIR NEW (2026-11-11, after review): an extra's Put in a slot knows the pictures going up. A swap into a slot being replaced
   // put the extra where the Replace landed (the server's replace deletes whoever holds the slot then); a move into an empty slot
   // uploading sent that upload to Extras. Here 02 (filled) is being replaced and 04 (empty) is uploading.
