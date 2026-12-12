@@ -146,7 +146,7 @@ export function useHerVoice(opts: {
 /** the agency's voice listing (GET /api/trending/voices, once per page load), asked only when `on` — never for anyone
  *  off the RV gate. A failure = no voices: the control stays hidden. */
 let listingRead: Promise<AgencyVoice[]> | null = null;
-function useAgencyVoicesWhen(on: boolean): AgencyVoice[] | null {
+export function useAgencyVoicesWhen(on: boolean): AgencyVoice[] | null {
   const [got, setGot] = useState<AgencyVoice[] | null>(null);
   useEffect(() => {
     if (!on) return;
