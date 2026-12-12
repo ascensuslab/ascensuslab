@@ -107,3 +107,9 @@ the Playground too. What this means for you:
   /api/workflows/advance` is gone (`/api/workflows/tick` stays: stuck runs and the end of old-engine runs). A run made
   before the recipes (no `params.recipe`) is ended as "This run used the old engine, which is gone.";
   `supabase/2026-11-19-end-old-engine-runs.sql` (Daniel's to apply) ends the paused ones.
+
+## Fixes to the agency agent's files (log, newest last)
+- 2026-12-12 · SP-W5 1 · `src/app/api/wardrobe/clean-batch/active/route.ts` (RD2a) no longer sets `maxDuration = 60`:
+  a route with its own config sits in its own Vercel function, which went cold after a few quiet minutes (1.3–1.7 s vs
+  0.4 s warm). Keep the GETs a page makes on arrival free of route config; `npm run warm-routes:golden` pins the
+  Library's. `docs/changes/2026-12-12-library-clean-warm-spw5.md`.
