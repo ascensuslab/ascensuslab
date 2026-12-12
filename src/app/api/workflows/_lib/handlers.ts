@@ -862,6 +862,15 @@ async function systemRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseC
 
 /** THE ORDER after the route read its body (the header): the run route's and run-definition's one path — `find` = the
  *  workflow (a saved one, a built-in, or the unsaved definition as given), `meta` = the run row's source stamp */
+/** SP-W5 8: a read started ahead of where its answer is needed, kept settled (never an unhandled rejection when the
+ *  route answers before it is read); valueOf gives its value or throws its error where the answer was read before */
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+const settled = <T>(p: Promise<T>): Promise<Settled<T>> => p.then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }));
+function valueOf<T>(s: Settled<T>): T {
+  if (!s.ok) throw s.error;
+  return s.value;
+}
+
 async function startRun(
   d: WorkflowRouteDeps,
   user: RouteUser,
@@ -907,20 +916,24 @@ async function startRun(
     return refuse(400, WORKFLOW_WORDS.notValidSaid(errors.map((e) => ({ where: problemWhere(found.definition, e.path), message: e.message }))), { errors });
   }
   const def = checked.definition;
-  let characterId = preset?.character_id ?? null;
-  if (isUuid(body.characterId)) {
-    const cid = body.characterId.toLowerCase();
-    if (!(await d.ownsCharacter(admin, user.id, cid))) return refuse(404, `${NO_CHARACTER} Nothing was run.`);
-    characterId = cid;
-  }
-
+  const askedCharacter = isUuid(body.characterId) ? body.characterId.toLowerCase() : null;
+  // SP-W5 8 (2026-12-12): the character check and the saved-look read go out together. The look read is the user's own
+  // rows (an id not theirs reads nothing) and its answer is used only once the check passed; the check's answer (or its
+  // failure) still comes first, so every refusal is as before.
+  const owns = askedCharacter ? settled(d.ownsCharacter(admin, user.id, askedCharacter)) : null;
   // V1 (2026-10-14): the one-call Video's body — an item (or the run) whose own values give no body input gets its
   // character's saved look, else picture only (src/lib/bodyLook.ts withSavedLooks: the rule's one place; MCP
   // run_workflow calls the same). The look wins over the preset's values; the request's own values win over the look.
-  const looked = await withSavedLooks({
-    inputs: def.inputs, values: inputs, items: items as Obj[], base: preset?.values ?? null, characterId,
+  const lookedP = settled(withSavedLooks({
+    inputs: def.inputs, values: inputs, items: items as Obj[], base: preset?.values ?? null, characterId: askedCharacter ?? preset?.character_id ?? null,
     read: (ids) => d.savedLooks(admin, user.id, ids),
-  });
+  }));
+  let characterId = preset?.character_id ?? null;
+  if (owns) {
+    if (!valueOf(await owns)) return refuse(404, `${NO_CHARACTER} Nothing was run.`);
+    characterId = askedCharacter;
+  }
+  const looked = valueOf(await lookedP);
   const lookedItems = looked.items;
   // the values: the preset's, the body's over them; unknown keys refused, defaults filled (a batch: per item)
   const merged: Obj = { ...(preset?.values ?? {}), ...looked.values };
@@ -951,16 +964,19 @@ async function startRun(
   }
   // QP1: the price list's estimate, then each paid model step quoted on the user's own key (the stamped
   // cost.estimatedUsd is the quoted sum); CM1b: the Carousel's picked models priced as they are called
-  const priced = d.pricedDefinition ? await d.pricedDefinition(found, def, values) : def;
-  const est = await d.quoteRun(admin, user.id, await d.estimateRun(priced, values, itemValues, registry), { def: priced, inputs: values, items: itemValues });
-  const workflow = { ref: found.id ?? found.slug, name: found.name, version: found.version };
   // PK1 (2026-10-30): every provider the run will bill (the EXPANDED steps that surely run — providersOfRun) needs the
   // user's own key: the dry run names what is missing, a run answers 428 before any row exists
   // ST-5 (OP5a): a RunPod key needs an endpoint for EACH worker the run's gpu steps use (getRunpodAuth's test), so a key
   // set up for one worker never lets a run pay its LLM steps and then answer 428 at the swap
-  const missing = await d.missingKeys(admin, user.id, providersOfRun(def.steps, values, itemValues), {
+  // SP-W5 8: the pre-check needs only the steps and the values, so it goes out with the quote pass; its answer is read
+  // after the estimate, as before (an estimate that fails still answers first)
+  const missingP = settled(d.missingKeys(admin, user.id, providersOfRun(def.steps, values, itemValues), {
     workers: gpuWorkersOfRun(def.steps, GPU_DEFAULT_WORKER, values, itemValues),
-  });
+  }));
+  const priced = d.pricedDefinition ? await d.pricedDefinition(found, def, values) : def;
+  const est = await d.quoteRun(admin, user.id, await d.estimateRun(priced, values, itemValues, registry), { def: priced, inputs: values, items: itemValues });
+  const workflow = { ref: found.id ?? found.slug, name: found.name, version: found.version };
+  const missing = valueOf(await missingP);
   if (body.dryRun === true) {
     return json({
       ...(missing.length ? { missing } : {}),

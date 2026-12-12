@@ -1087,6 +1087,112 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   reads.length = 0;
   r = await read(runReq("builtin:upscale", { inputs: { source: CLIP }, dryRun: true }));
   check("V1 a workflow without the body inputs: untouched, nothing read", r.status === 200 && reads.length === 0 && !("sizes" in r.body.inputs), r.body.inputs);
+
+  // SP-W5 8 (2026-12-12): the run's reads that do not wait on each other go out together — the character check with the
+  // saved-look read (the look read is the user's own rows: an id not theirs reads nothing, and its answer is then never
+  // used), and the key pre-check with the quote pass. Every answer, and which refusal comes first, stays as it was.
+  {
+    const ev: string[] = [];
+    let looksAt = 0;
+    let missingAt = 0;
+    let owned = true;
+    let ownsFail: Error | null = null;
+    let looksFail: Error | null = null;
+    let missingFail: Error | null = null;
+    let estimateFail: Error | null = null;
+    let keysGone = false;
+    let asked: string[] = [];
+    // a stub that holds until `ready()` or 80 ms: overlapped reads see the other one start while they wait
+    const hold = (ready: () => boolean) => new Promise<void>((res) => {
+      const t0 = Date.now();
+      const tick = () => (ready() || Date.now() - t0 > 80 ? res() : setTimeout(tick, 2));
+      tick();
+    });
+    let unhandled = 0;
+    const onUnhandled = () => void unhandled++;
+    process.on("unhandledRejection", onUnhandled);
+    H.setWorkflowRouteDeps({
+      ...engine,
+      builtins: () => ({ ...BUILTINS, video: BODY_DEF }),
+      ownsCharacter: async (_a: unknown, uid: string, id: string) => {
+        ev.push("owns:start");
+        await hold(() => looksAt > 0);
+        ev.push("owns:end");
+        if (ownsFail) throw ownsFail;
+        return owned && uid === UID && id === ELENA;
+      },
+      savedLooks: async (_a: unknown, uid: string, ids: string[]) => {
+        looksAt = Date.now();
+        ev.push("looks:start");
+        reads.push([uid, ...ids]);
+        if (looksFail) throw looksFail;
+        return new Map(ids.map((id) => [id, id === ELENA ? LOOK : null]));
+      },
+      estimateRun: async (...a: Any[]) => {
+        if (estimateFail) throw estimateFail;
+        return (fakeEstimate as Any)(...a);
+      },
+      quoteRun: async (_a: unknown, _u: string, e: RunEstimate) => {
+        ev.push("quote:start");
+        await hold(() => missingAt > 0);
+        ev.push("quote:end");
+        return e;
+      },
+      missingKeys: async (_a: unknown, _u: string, providers: readonly string[]) => {
+        missingAt = Date.now();
+        ev.push("missing:start");
+        asked = [...providers];
+        if (missingFail) throw missingFail;
+        return keysGone ? [...providers] : [];
+      },
+    } as Any);
+    const go = async (o: { owned?: boolean; ownsFail?: Error | null; looksFail?: Error | null; missingFail?: Error | null; estimateFail?: Error | null; run?: boolean } = {}) => {
+      ev.length = 0;
+      reads.length = 0;
+      looksAt = 0;
+      missingAt = 0;
+      owned = o.owned ?? true;
+      ownsFail = o.ownsFail ?? null;
+      looksFail = o.looksFail ?? null;
+      missingFail = o.missingFail ?? null;
+      estimateFail = o.estimateFail ?? null;
+      reset();
+      const res = await read(runReq("builtin:video", { inputs: { clip: CLIP, characters: people(ELENA) }, characterId: ELENA, ...(o.run ? {} : { dryRun: true }) }));
+      await new Promise((r) => setTimeout(r, 100)); // anything left running settles (an unhandled rejection would show)
+      return res;
+    };
+    const before = (a: string, b: string) => ev.indexOf(a) >= 0 && ev.indexOf(b) >= 0 && ev.indexOf(a) < ev.indexOf(b);
+    const eq = (name: string, got: unknown, want: unknown, detail: unknown = "") => check(name, same(got, want), { got, want, detail });
+    let r2 = await go();
+    eq("SP-W5 8 a dry run with a characterId: the look read starts while the character check is out; her look is used",
+      [r2.status, r2.body.inputs?.bust, r2.body.characterId, before("looks:start", "owns:end"), same(reads, [[UID, ELENA]])], [200, "massive", ELENA, true, true], { ev, reads });
+    eq("SP-W5 8 the key pre-check starts while the quote pass is out", before("missing:start", "quote:end"), true, ev);
+    r2 = await go({ owned: false });
+    eq("SP-W5 8 a character not the user's: 404 in the same words, nothing quoted or checked for keys, nothing created",
+      [r2.status, r2.body.error, ev.includes("quote:start"), ev.includes("missing:start"), calls.create.length], [404, "No character with that id in your account. Nothing was run.", false, false, 0], { body: r2.body, ev });
+    r2 = await go({ owned: false, looksFail: new Error("looks down") });
+    eq("SP-W5 8 not the user's AND the look read fails: still the 404 (the character answer comes first, as before)", [r2.status, r2.body.error], [404, "No character with that id in your account. Nothing was run."], r2.body);
+    r2 = await go({ ownsFail: new Error("owns down") });
+    const ownsDown = r2;
+    eq("SP-W5 8 the character check fails: the route's failure answer (5xx), the look answer unused", [r2.status >= 500, ev.includes("quote:start")], [true, false], { status: r2.status, body: r2.body, ev });
+    r2 = await go({ looksFail: new Error("looks down") });
+    eq("SP-W5 8 the look read fails (the character is hers): the same failure answer, nothing quoted", [r2.status, JSON.stringify(r2.body) === JSON.stringify({ ...ownsDown.body }) || r2.status >= 500, ev.includes("quote:start")], [ownsDown.status, true, false], { status: r2.status, body: r2.body });
+    r2 = await go({ missingFail: new Error("keys down") });
+    eq("SP-W5 8 the key pre-check fails: the failure answer (5xx), nothing created", [r2.status >= 500, calls.create.length], [true, 0], { status: r2.status, body: r2.body });
+    r2 = await go({ estimateFail: new Error("estimate down"), missingFail: new Error("keys down") });
+    eq("SP-W5 8 the estimate fails (and the key check too): the failure answer, nothing quoted, nothing created", [r2.status >= 500, ev.includes("quote:start"), calls.create.length], [true, false, 0], { status: r2.status, body: r2.body, ev });
+    keysGone = true;
+    r2 = await go({ run: true });
+    eq("SP-W5 8 the pre-check asks for the run's providers", asked.length > 0, true, asked);
+    eq("SP-W5 8 a run with a key missing: 428 before any row, after the quote pass (as before)", [r2.status, calls.create.length, ev.includes("quote:end")], [428, 0, true], { status: r2.status, body: r2.body });
+    r2 = await go();
+    eq("SP-W5 8 a dry run with a key missing names it", [r2.status, r2.body.missing], [200, asked], r2.body);
+    keysGone = false;
+    r2 = await go({ run: true });
+    eq("SP-W5 8 a run: created once, her look in its inputs", [r2.status, calls.create.length, calls.create[0]?.inputs?.bust], [200, 1, "massive"], { status: r2.status, body: r2.body });
+    eq("SP-W5 8 no unhandled rejection in any of these", unhandled, 0);
+    process.off("unhandledRejection", onUnhandled);
+  }
   H.setWorkflowRouteDeps(engine as Any);
 }
 
