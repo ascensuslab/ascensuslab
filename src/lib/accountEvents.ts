@@ -44,7 +44,9 @@ const MUTATING = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 export const isMutating = (method: string): boolean => MUTATING.has(method.trim().toUpperCase());
 
 /** POST routes that change nothing a person did (a poll, a nudge, a preview, a check, a presign before the real write) */
-export const NOT_LOGGED: readonly string[] = ["/api/reconcile", "/api/workflows/advance", "/api/models/estimate", "/api/upload/presign", "/api/studio/live", "/api/ct-export/status", "/api/ct-export/check"];
+export const NOT_LOGGED: readonly string[] = ["/api/reconcile", "/api/workflows/advance", "/api/models/estimate", "/api/upload/presign", "/api/studio/live", "/api/ct-export/status", "/api/ct-export/check", "/api/trending/copy-run/price"];
+// SP-W5 2: /api/trending/copy-run/price = the Trending Lightbox's price of a copy (a dry run, every reel opened; when it
+// was a dry POST to /api/trending/copy-run it was logged "Started a copy": 77 rows in 7 days, 0 copies)
 // CT7: /api/ct-export/status = the marks' poll (dozens per send) and /api/ct-export/check = the dry check before a send's
 // question (a cancelled send sent nothing) — neither is a person's act; POST /api/ct-export (the send) stays logged
 // MC1: /api/studio/live = the Studio telling the connector what it has open (every change) and taking Claude's prompt — not a person's act

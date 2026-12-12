@@ -364,6 +364,79 @@ check("E the `when`s: the grid's first two on $inputs.grid (0 → no; 1–3 → 
     cutGenerationId("S1", 1, 2) === cutGenerationId("S1", 1, 2) && new Set([1, 2, 3, 4].flatMap((pn) => [1, 2].map((g) => cutGenerationId("S1", g, pn)))).size === 8 && cutGenerationId("S1", 1, 2) !== cutGenerationId("S2", 1, 2));
 }
 
+// ── G. wave 4 A11 (2026-12-12): a retry of the split leaves no file without a row ─────────────────────────────────────
+// The cut rows' ids are the same on every attempt (F above), but each panel's file was keyed by the attempt
+// (grid-<run>-<step>-<attempt>-<g>-<i>.png): a retry wrote new files and moved the rows onto them, so the first
+// attempt's files were left with no row pointing at them. Forward only: one key per (run, step, grid, panel), and a
+// retry that finds its panel stored uses it (no second upload, nothing overwritten, no stored file deleted).
+{
+  const { readFileSync } = await import("node:fs");
+  const media = readFileSync("src/lib/workflows/nodes/media.ts", "utf8");
+  const split = media.slice(media.indexOf('if (op === "split") {'), media.indexOf('if (op === "maskcut") {'));
+  const keys = [...split.matchAll(/`uploads\/\$\{ctx\.userId\}\/grid-[^`]*`/g)].map((m) => m[0]);
+  check("G the split names each panel's file once: the step's full id, grid, panel — not the attempt", split.length > 200 && keys.length === 1 && !keys[0].includes("ctx.attempt") && /\$\{g \+ 1\}-\$\{i \+ 1\}\.png`$/.test(keys[0]), keys);
+  check("G a retry finds its panel stored (headR2) and uses it: one upload per panel ever", /await headR2\(panelKey\)/.test(split) && /putBytesToR2\(panelKey, png, "image\/png"\)/.test(split), split.slice(0, 200));
+}
+
+// ── H. the audit's read of PR 342 (A11): the split on fakes — each panel's file is the STEP's (its full id: the same on
+// every attempt, distinct per run and per map item). Two runs of one account whose ids share their first 8 hex and
+// whose split has the same key each store their own panels (before: run 2 found run 1's and used them as its slides);
+// a retry of the same step stores nothing (each panel found stored: 0 puts, the same files).
+{
+  const { r2Client, R2_PUBLIC } = await import("@/lib/r2");
+  const bucket = new Map<string, number>();
+  const puts: string[] = [];
+  const client = r2Client() as Any;
+  const send0 = client.send;
+  client.send = async (command: Any) => {
+    const name = command?.constructor?.name;
+    const key = String(command?.input?.Key ?? "");
+    if (name === "HeadObjectCommand") {
+      if (!bucket.has(key)) throw Object.assign(new Error("NotFound"), { name: "NotFound", $metadata: { httpStatusCode: 404 } });
+      return { ContentLength: bucket.get(key), ContentType: "image/png" };
+    }
+    if (name === "PutObjectCommand") {
+      puts.push(key);
+      bucket.set(key, (command.input.Body as Buffer).length);
+      return {};
+    }
+    throw new Error(`unexpected ${name}`);
+  };
+  const UID = "user-h1";
+  const gridUrl = `${R2_PUBLIC()}/uploads/${UID}/grid-source.png`;
+  const W = 64, H = 96;
+  const gridPng = await sharp(Buffer.alloc(W * H * 3, 128), { raw: { width: W, height: H, channels: 3 } }).png().toBuffer();
+  const fetch0 = globalThis.fetch;
+  globalThis.fetch = (async (u: string | URL) => String(u) === gridUrl
+    ? new Response(new Uint8Array(gridPng), { headers: { "content-type": "image/png", "content-length": String(gridPng.length) } })
+    : new Response("no", { status: 404 })) as typeof fetch;
+  const node = registry.media;
+  const split = async (runId: string, stepId: string, attempt: number) => {
+    const upserts: Obj[][] = [];
+    const ctx = {
+      admin: { from: () => ({ upsert: async (rows: Obj[]) => (upserts.push(rows), { error: null }) }) },
+      userId: UID, runId, stepId, stepKey: "grid_cut", attempt, characterId: null, now: () => Date.parse("2026-12-12T15:00:00Z"),
+      generationId: () => "g", deadlineMs: Date.now() + 60_000,
+      extraParams: { workflow: { runId, stepId, key: "grid_cut", attempt } },
+    } as Any;
+    const before = puts.length;
+    const r = (await node.start(ctx, { op: "split", grids: [gridUrl] })) as Any;
+    return { ok: r?.ok === true, urls: (r?.outputs?.urls ?? []) as string[], puts: puts.length - before, rows: upserts.flat().length, error: r?.error };
+  };
+  try {
+    const a1 = await split("abcdef12-0000-4000-8000-000000000001", "11111111-aaaa-4aaa-8aaa-000000000001", 1);
+    const b1 = await split("abcdef12-0000-4000-8000-000000000002", "22222222-bbbb-4bbb-8bbb-000000000002", 1);
+    const a2 = await split("abcdef12-0000-4000-8000-000000000001", "11111111-aaaa-4aaa-8aaa-000000000001", 2);
+    check("H the first split: four panels stored, four rows", a1.ok && a1.urls.length === 4 && new Set(a1.urls).size === 4 && a1.puts === 4 && a1.rows === 4, a1);
+    check("H another run, same 8-hex prefix and step key: its own four files (none of the first run's reused)",
+      b1.ok && b1.puts === 4 && b1.urls.length === 4 && b1.urls.every((u) => !a1.urls.includes(u)), { a1: a1.urls, b1 });
+    check("H a retry of the first run's step: each panel found stored — 0 puts, the same four files", a2.ok && a2.puts === 0 && same(a2.urls, a1.urls) && a2.rows === 4, a2);
+  } finally {
+    client.send = send0;
+    globalThis.fetch = fetch0;
+  }
+}
+
 console.log(`\n${pass}/${pass + fails.length} passed`);
 if (fails.length) {
   console.log("FAILED:\n  " + fails.join("\n  "));

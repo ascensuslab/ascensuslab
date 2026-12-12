@@ -827,7 +827,8 @@ section("I the actor-site gate");
     ["src/app/api/saved/items/route.ts", /dbSaved\(createAdminClient\(\), \{ by: actorOf\(user\) \}\)/],
     ["src/app/api/saved/folders/route.ts", /dbSaved\(createAdminClient\(\), \{ by: actorOf\(user\) \}\)/],
     ["src/app/api/trending/mark/route.ts", /dbMarks\(admin, \{ by: actorOf\(user\) \}\)/],
-    ["src/app/api/trending/copy-run/route.ts", /copyRun\(createAdminClient\(\), user\.id, read\.req, actorOf\(user\)\)/],
+    // SP-W5 2 REPIN (2026-12-12): the copy-run POST's body moved to its _lib/post.ts (the price route shares it)
+    ["src/app/api/trending/copy-run/_lib/post.ts", /copyRun\(createAdminClient\(\), user\.id, read\.req, actorOf\(user\)\)/],
     ["src/app/api/wardrobe/route.ts", /uploaded_by: actorOf\(user\)/],
     ["src/app/api/characters/route.ts", /createCharacter\(createAdminClient\(\), user\.id, fields, actorOf\(user\)\)/],
     ["src/app/api/models/run/route.ts", /const startedBy = actorOf\(user\);/],
@@ -2528,9 +2529,12 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
   check("VA the wiring: requireUser and currentActor answer the role through roleOf (per request, after the cached identity); rvAllowedFor and agencyOwner answer off FIRST; the layout alone asks the real seat (agencyOwnerSeat) and narrows the seed; the notice is drawn outside .st-app above every layer",
     (api.match(/role: await roleOf\(who, person\.sub\)/g) ?? []).length === 2 && /seenRole\(who\.role, await viewingAsManager\(\)/.test(api) &&
       /export async function rvAllowedFor\([^)]*\): Promise<boolean> \{\n  if \(await viewingAsManager\(\)\) return false;/.test(gate) &&
-      /export async function agencyOwner\(personId: string\): Promise<boolean> \{\n  if \(await viewingAsManager\(\)\) return false;\n  return agencyOwnerSeat\(personId\);/.test(gate) &&
+      // repinned wave 4 A13 (PR 342): the kept seat + `fresh` (the models sync's POST) — viewingAsManager still FIRST
+      /export async function agencyOwner\(personId: string, o: \{ fresh\?: boolean \} = \{\}\): Promise<boolean> \{\n  if \(await viewingAsManager\(\)\) return false;\n  return o\.fresh \? readSeat\(personId, true\) : agencyOwnerSeat\(personId\);\n\}/.test(gate) &&
+      /export const agencyOwnerSeat = cache\(async \(personId: string\): Promise<boolean> => readSeat\(personId, false\)\);/.test(gate) &&
       readdirSync(join(ROOT, "src/app/api"), { recursive: true }).every((f) => !String(f).endsWith(".ts") || !src(join("src/app/api", String(f))).includes("agencyOwnerSeat")) &&
-      /agencyOwnerSeat\(userId\)/.test(layout) && /role: seenRole\(seeded\.role, true, \{ accountId, personId: userId \}\)/.test(layout) &&
+      // OP9 early flush: the layout's reads moved to lib/shell/shellSeed.ts (the seat is asked there, bounded)
+      /agencyOwnerSeat\(userId\)/.test(layout + src("src/lib/shell/shellSeed.ts")) && /role: seenRole\(seeded\.role, true, \{ accountId, personId: userId \}\)/.test(layout) &&
       /<\/div>\n      \{\/\* VA1[^]*?\{account\.viewAs\?\.on \? <ViewAsNotice \/> : null\}\n    <\/>/.test(shell) && /\.va-float\{position:fixed;[^}]*z-index:200;/.test(css));
 }
 

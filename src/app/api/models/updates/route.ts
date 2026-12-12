@@ -26,7 +26,7 @@ export async function POST() {
   try {
     const { user, refusal } = await requireActiveUser();
     if (!user) return refusal;
-    if (!(await agencyOwner(user.actorId))) return NextResponse.json({ ok: false, error: UPDATES_WORDS.ownerOnly }, { status: 403, headers: NO_STORE });
+    if (!(await agencyOwner(user.actorId, { fresh: true }))) return NextResponse.json({ ok: false, error: UPDATES_WORDS.ownerOnly }, { status: 403, headers: NO_STORE });
     const r = await startSync();
     return r.ok ? NextResponse.json({ ok: true }, { headers: NO_STORE }) : NextResponse.json({ ok: false, error: r.error }, { status: r.status, headers: NO_STORE });
   } catch (err) {

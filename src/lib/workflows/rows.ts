@@ -189,6 +189,7 @@ export function ctxFor(
   return {
     admin,
     userId: run.user_id,
+    ...(typeof run.started_by === "string" && run.started_by ? { actorId: run.started_by } : {}),
     ...(ownerIds ? { ownerIds } : {}),
     runId: run.id,
     workflowSlug: run.workflow_slug,

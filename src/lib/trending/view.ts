@@ -38,6 +38,7 @@ import {
   statusOfRow,
   todoCount,
   topTags,
+  trSortOf,
   type LibFilters,
   type MarkLite,
   type OurCharacter,
@@ -119,7 +120,7 @@ export function viewOf(
 ): { ids: string[]; summary: Omit<TrendingViewSummary, "other"> } {
   const rows = reelRowsOf(list.items, chars, null, marks);
   const c = f.character ? (chars.find((x) => x.id === f.character) ?? null) : null;
-  const shown = filterRows(rows, f, c, !!list.sorted && list.sorted === (f.sort ?? DEFAULT_SORT), now);
+  const shown = filterRows(rows, f, c, !!list.sorted && list.sorted === trSortOf(f), now);
   return {
     ids: shown.map((r) => r.item.id),
     summary: {
@@ -177,6 +178,26 @@ function newestUpdate(items: readonly TrendingItem[]): string | null {
 }
 
 /** the kind whole: the source's light index, else its pages (100 at a time, up to VIEW_PAGES_CAP) */
+/** SP-W5 4 (2026-12-12): where the view's time goes on the server, ms per part, sent as Server-Timing so a walk sees
+ *  it: the gate (the route's session check) and the whole read; round 1, side by side: the kind's light index, the
+ *  characters, the done marks, the other kind's count; the view computed; round 2, side by side: the first page's full
+ *  rows, their copies, their saved counts; the body's JSON and its size (`bytes`, in the dur field, as History's read) */
+export const VIEW_TIMING_PARTS = ["gate", "read", "index", "chars", "marks", "other", "view", "rows", "copies", "saved", "json", "bytes"] as const;
+export type ViewTimings = Partial<Record<(typeof VIEW_TIMING_PARTS)[number], number>>;
+/** the Server-Timing header's value: `name;dur=ms` per part measured, in the parts' order. Pure. */
+export const viewTimingOf = (t: ViewTimings): string =>
+  VIEW_TIMING_PARTS.filter((k) => typeof t[k] === "number" && Number.isFinite(t[k]))
+    .map((k) => `${k};dur=${Math.round(t[k]! * 10) / 10}`)
+    .join(", ");
+/** `read()`'s answer, its time kept as t[k] (no timings = the read as it was; a failure keeps none and throws as before) */
+export async function timed<T>(t: ViewTimings | undefined, k: keyof ViewTimings, read: () => Promise<T>, now: () => number = () => performance.now()): Promise<T> {
+  if (!t) return read();
+  const t0 = now();
+  const v = await read();
+  t[k] = now() - t0;
+  return v;
+}
+
 async function indexOf(source: TrendingFeed, type: TrendingType, sort: TrendingListSort): Promise<TrendingIndex> {
   if (hasIndex(source)) return source.index({ type, sort });
   const items: TrendingItem[] = [];
@@ -218,17 +239,17 @@ async function marksOf(accountId: string): Promise<MarkLite[]> {
 
 /** The full items of `ids`, in that order, as GET /api/trending answers a page: the account's copies (the tiles'
  *  Queued / Done) and how many Saved folders hold each. An id gone since the index was read is left out. */
-export async function itemsOf(accountId: string, ids: readonly string[], source: TrendingFeed = getSource(accountId)): Promise<TrendingItem[]> {
+export async function itemsOf(accountId: string, ids: readonly string[], source: TrendingFeed = getSource(accountId), t?: ViewTimings): Promise<TrendingItem[]> {
   if (!ids.length) return [];
-  return withAccount(accountId, ids, () => source.getMany([...ids]).then((m) => ids.map((id) => m.get(id)).filter((it): it is TrendingItem => !!it)));
+  return withAccount(accountId, ids, () => source.getMany([...ids]).then((m) => ids.map((id) => m.get(id)).filter((it): it is TrendingItem => !!it)), t);
 }
 
 /** the items `read` answers (in `ids`' order) with the account's copies and saved counts: the three reads need only the
  *  ids, side by side (one round trip, not two). No ids → no read at all (never a started read nobody awaits) */
-async function withAccount(accountId: string, ids: readonly string[], read: () => Promise<TrendingItem[]>): Promise<TrendingItem[]> {
+async function withAccount(accountId: string, ids: readonly string[], read: () => Promise<TrendingItem[]>, t?: ViewTimings): Promise<TrendingItem[]> {
   if (!ids.length) return [];
   const keys = ids.map((id) => ({ id }));
-  const [got, copied, saved] = await Promise.all([read(), withCopies(accountId, keys), withSaved(accountId, keys)]);
+  const [got, copied, saved] = await Promise.all([timed(t, "rows", read), timed(t, "copies", () => withCopies(accountId, keys)), timed(t, "saved", () => withSaved(accountId, keys))]);
   const copiesOf = new Map(copied.map((c) => [c.id, c.copies]));
   const savedOf = new Map(saved.map((x) => [x.id, x.saved]));
   return got.map((it) => {
@@ -238,28 +259,32 @@ async function withAccount(accountId: string, ids: readonly string[], read: () =
   });
 }
 
-/** GET /api/trending/view — the page's query string (trSearch) + `limit` → the view */
-export async function readView(accountId: string, sp: URLSearchParams): Promise<TrendingViewAnswer | null> {
+/** GET /api/trending/view — the page's query string (trSearch) + `limit` → the view (`t`: each part's time, SP-W5 4) */
+export async function readView(accountId: string, sp: URLSearchParams, t?: ViewTimings): Promise<TrendingViewAnswer | null> {
   // a library's query (libSearch: profile=…) is its view (PR 3)
-  if (sp.get("profile")) return readLibraryView(accountId, sp);
+  if (sp.get("profile")) return readLibraryView(accountId, sp, t);
   const f = readTrUrl(sp).tr;
-  const sort = f.sort ?? DEFAULT_SORT;
+  const sort = trSortOf(f);
   const n = Number(sp.get("limit"));
   const limit = Number.isInteger(n) && n >= 1 ? Math.min(n, TRENDING_MAX_LIMIT) : VIEW_FIRST_PAGE;
   const source = getSource(accountId);
   const other: TrendingType = f.type === "reel" ? "carousel" : "reel";
   const [list, chars, marks, otherTotal] = await Promise.all([
-    indexOf(source, f.type, sort),
-    charactersOf(accountId),
-    marksOf(accountId),
-    source
-      .list({ type: other, status: "all", limit: 1 })
-      .then((p) => p.total)
-      .catch(() => null),
+    timed(t, "index", () => indexOf(source, f.type, sort)),
+    timed(t, "chars", () => charactersOf(accountId)),
+    timed(t, "marks", () => marksOf(accountId)),
+    timed(t, "other", () =>
+      source
+        .list({ type: other, status: "all", limit: 1 })
+        .then((p) => p.total)
+        .catch(() => null),
+    ),
   ]);
+  const v0 = performance.now();
   const v = viewOf(list, f, chars, marks, Date.now());
+  if (t) t.view = performance.now() - v0;
   const ids = v.ids.slice(0, VIEW_ID_CAP);
-  const items = await itemsOf(accountId, ids.slice(0, limit), source);
+  const items = await itemsOf(accountId, ids.slice(0, limit), source, t);
   const changed = changedSince(list.items, sp.get("since"));
   return {
     ids,
@@ -310,18 +335,20 @@ async function libraryIndexOf(source: TrendingFeed, q: TrendingLibraryQuery): Pr
 
 /** GET /api/trending/profiles/[handle]/view — the page's library query (libSearch) + `limit` → the view (as the
  *  Trending view's answer; `summary.other` null). null = not followed. */
-export async function readLibraryView(accountId: string, sp: URLSearchParams): Promise<TrendingViewAnswer | null> {
+export async function readLibraryView(accountId: string, sp: URLSearchParams, t?: ViewTimings): Promise<TrendingViewAnswer | null> {
   const q = libraryQueryOf(sp);
   if (!q) return null;
   const n = Number(sp.get("limit"));
   const limit = Number.isInteger(n) && n >= 1 ? Math.min(n, TRENDING_MAX_LIMIT) : VIEW_FIRST_PAGE;
   const source = getSource(accountId);
-  const [ix, chars, marks] = await Promise.all([libraryIndexOf(source, q), charactersOf(accountId), marksOf(accountId)]);
+  const [ix, chars, marks] = await Promise.all([timed(t, "index", () => libraryIndexOf(source, q)), timed(t, "chars", () => charactersOf(accountId)), timed(t, "marks", () => marksOf(accountId))]);
   if (!ix) return null;
   // the page's rule (TrendingPage libCharId): the URL's character, else the profile's own, else the last used
   const own = !q.given && ix.models ? characterOfProfile({ models: ix.models }, agencyIndex(chars)) : null;
   const f: LibFilters = own ? { ...q.f, character: own.id } : q.f;
+  const v0 = performance.now();
   const v = libraryViewOf(ix.list, f, chars, marks, Date.now());
+  if (t) t.view = performance.now() - v0;
   const ids = v.ids.slice(0, VIEW_ID_CAP);
   const first = ix.full ? ids : ids.slice(0, limit);
   const by = ix.full ? new Map(ix.list.items.map((it) => [it.id, it])) : null;
@@ -329,6 +356,7 @@ export async function readLibraryView(accountId: string, sp: URLSearchParams): P
     accountId,
     first,
     by ? async () => first.map((id) => by.get(id)).filter((it): it is TrendingItem => !!it) : () => readLibraryItemsRaw(source, q, first),
+    t,
   );
   return {
     ids,

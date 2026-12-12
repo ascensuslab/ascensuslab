@@ -198,6 +198,9 @@ How it differs from §3, and why:
   session of another user → `invalidate("")` (every cached list belongs to the signed-in user, and sign-in / sign-out
   run on the browser client and navigate client-side, so the cache would survive them); USER_UPDATED → the user only.
   `useCredits` (:23, :54) and `useUserRowsChannel` (:55) call it; nothing else changed in them.
+  **Since OP9 (2026-12-12):** the answer comes from `getClaims` on the session's token, checked against the committed
+  public keys (`src/lib/supabase/jwks.ts`), so 0 requests on production; `getUser()` only when the claims cannot be read
+  or checked (`sessionUserOf`). It answers a `SessionUser` (id + email), all its callers use; the run tray calls it too.
 - **The feed snapshot** (`useJobsFeed.ts`, header :15–28): `sessionStorage["rs.feed.<userId>"] = { at, userId, rows }`.
   - Write: `snapshotRowsOf` (:130, the newest ≤ 100 cards with a row id, not `submitting`) through `jobToRow` (:112,
     rowToJob's inverse; a swap keeps its graded then raw images, and the golden checks the round trip per kind). It

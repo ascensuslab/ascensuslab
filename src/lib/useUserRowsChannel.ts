@@ -4,7 +4,7 @@
 // postgres_changes (every event) filtered to `user_id=eq.<id>`, subscribe(), removeChannel on unmount. Each caller keeps
 // its own merge (`onRow`) and its own mount reads (`afterSubscribe`), which run right after subscribe() — so the channel
 // is live before the first select — and not at all when there is no user.
-// The user is cachedUser() (src/lib/useUser.ts): one /auth/v1/user per page, not one per channel.
+// The user is cachedUser() (src/lib/useUser.ts): one answer per page, from the session's checked token (no request).
 // The filter is the ACCOUNT's id (accountIdOf — a member's rows are the owner's account's; docs/TEAM.md); RLS lets the
 // person see them.
 

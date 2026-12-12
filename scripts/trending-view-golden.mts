@@ -156,7 +156,7 @@ const orderRowOf = (r: StoredItemRow): OrderRow => ({ id: r.id, agency_created_a
 
 /** TODAY: the stored list's order over its order columns, its pages read whole by the page, then the page's own functions */
 function today(type: "reel" | "carousel", f: TrFilters) {
-  const sort = f.sort ?? "trending";
+  const sort = TM.trSortOf(f);
   const kind = stored.filter((s) => (s.raw.type as string) === type).map((s) => s.row);
   const by = new Map(kind.map((r) => [r.id, r]));
   const items = orderIds(kind.map(orderRowOf), sort, { now: NOW }).map((id) => itemOut(by.get(id)!)!);
@@ -170,7 +170,7 @@ function today(type: "reel" | "carousel", f: TrFilters) {
 }
 /** THE VIEW: stored.ts index's steps over the light rows (order.ts over the light stats, lightItemRow, itemOut), viewOf */
 function view(type: "reel" | "carousel", f: TrFilters) {
-  const sort = f.sort ?? "trending";
+  const sort = TM.trSortOf(f);
   const light = stored.filter((s) => (s.raw.type as string) === type).map(lightOf);
   const by = new Map(light.map((r) => [r.id, r]));
   const ids = orderIds(light.map((r) => ({ id: r.id, agency_created_at: r.agency_created_at, stats: r.r_stats })), sort, { now: NOW });
@@ -196,16 +196,17 @@ const SETS: { name: string; f: Partial<TrFilters> }[] = [
 let combos = 0;
 let nonEmpty = 0;
 for (const type of ["reel", "carousel"] as const)
-  for (const sort of LIST_SORTS)
+  // RA1 (2026-12-12): no sort = the tab's default (Recently added)
+  for (const sort of [undefined, ...LIST_SORTS])
     for (const status of ["todo", "done", "all"] as TrStatus[])
       for (const character of [null, "char-a", "char-b", "char-unknown"])
         for (const set of SETS) {
-          const f: TrFilters = { type, country: null, status, network: null, tags: [], character, addedBy: null, sort, ...set.f };
+          const f: TrFilters = { type, country: null, status, network: null, tags: [], character, addedBy: null, ...(sort ? { sort } : {}), ...set.f };
           const want = today(type, f);
           const got = view(type, f);
           combos++;
           if (want.ids.length) nonEmpty++;
-          check(`${type} ${sort} ${status} ${character ?? "all"} ${set.name}`, got, want);
+          check(`${type} ${sort ?? "default"} ${status} ${character ?? "all"} ${set.name}`, got, want);
         }
 console.log(`  ${combos} combinations, ${nonEmpty} with tiles`);
 // the fixture reaches what it claims to
@@ -309,6 +310,42 @@ section("(f) PR 3: a followed profile's library on the same contract");
   check("query: no character in the URL → none sent, the last used as `last` (the server tries the profile's own first)", [new URLSearchParams(auto).has("character"), libraryQueryOf(new URLSearchParams(auto))?.given, libraryQueryOf(new URLSearchParams(auto))?.f.character], [false, false, "22222222-2222-2222-2222-222222222222"]);
   check("query: a library is told from the Trending tab; highlights have no view", [libraryQueryOf(new URLSearchParams("character=all")), libraryQueryOf(new URLSearchParams("profile=lena.k&kind=highlights&character=all"))], [null, null]);
   check("query: a bad `last` is ignored", libraryQueryOf(new URLSearchParams("profile=lena.k&last=x'%3B"))?.f.character, null);
+}
+
+section("(g) SP-W5 4: where the view's time goes on the server (Server-Timing), the answer unchanged");
+{
+  const { readFileSync } = await import("node:fs");
+  const V = (await import("@/lib/trending/view")) as Record<string, unknown>;
+  const viewTimingOf = V.viewTimingOf as ((t: Record<string, number>) => string) | undefined;
+  const timed = V.timed as (<T>(t: Record<string, number> | undefined, k: string, p: () => Promise<T>, now?: () => number) => Promise<T>) | undefined;
+  check("viewTimingOf: each part measured, in the parts' order, ms to 0.1; nothing measured = empty", viewTimingOf ? [viewTimingOf({ saved: 4, gate: 12.34, index: 30.06, read: 50, other: Number.NaN }), viewTimingOf({})] : null, ["gate;dur=12.3, read;dur=50, index;dur=30.1, saved;dur=4", ""]);
+  check("the parts: the gate, the read, round 1 (index, chars, marks, other), the view, round 2 (rows, copies, saved), json, bytes", V.VIEW_TIMING_PARTS ?? null, ["gate", "read", "index", "chars", "marks", "other", "view", "rows", "copies", "saved", "json", "bytes"]);
+  if (timed) {
+    let clock = 0;
+    const t: Record<string, number> = {};
+    const got = await timed(t, "index", async () => "ok", () => (clock += 7));
+    let threw = false;
+    try {
+      await timed(t, "chars", () => Promise.reject(new Error("boom")), () => (clock += 7));
+    } catch {
+      threw = true;
+    }
+    const none = await timed(undefined, "marks", async () => 3);
+    check("timed: the answer passes through and its time is kept; a failure keeps none and still throws; no timings = the read as it was", [got, t, threw, none], ["ok", { index: 7 }, true, 3]);
+  } else check("timed exists", false, true);
+  const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  const view = src("src/lib/trending/view.ts");
+  const route = src("src/app/api/trending/view/route.ts");
+  check("readView: round 1 still side by side, each part timed", /Promise\.all\(\[\s*timed\(t, "index", \(\) => indexOf\(source, f\.type, sort\)\),\s*timed\(t, "chars", \(\) => charactersOf\(accountId\)\),\s*timed\(t, "marks", \(\) => marksOf\(accountId\)\),\s*timed\(t, "other", \(\) =>/.test(view), true);
+  check("readView: the view computed is timed; round 2 gets the timings", [/const v0 = performance\.now\(\);\s*const v = viewOf\(list, f, chars, marks, Date\.now\(\)\);\s*if \(t\) t\.view = performance\.now\(\) - v0;/.test(view), view.includes("const items = await itemsOf(accountId, ids.slice(0, limit), source, t);")], [true, true]);
+  check("withAccount: rows, copies and saved still side by side, each timed", /Promise\.all\(\[timed\(t, "rows", read\), timed\(t, "copies", \(\) => withCopies\(accountId, keys\)\), timed\(t, "saved", \(\) => withSaved\(accountId, keys\)\)\]\)/.test(view), true);
+  check("a library's view: its reads timed the same way", [/Promise\.all\(\[timed\(t, "index", \(\) => libraryIndexOf\(source, q\)\), timed\(t, "chars", \(\) => charactersOf\(accountId\)\), timed\(t, "marks", \(\) => marksOf\(accountId\)\)\]\)/.test(view), view.includes("readLibraryView(accountId, sp, t)")], [true, true]);
+  check("the route: the gate and the read timed, the same JSON body, Server-Timing on the answer, no route config", [
+    /const t0 = performance\.now\(\);\s*const \{ user, refusal \} = await requireActiveUser\(\);\s*if \(!user\) return refusal;\s*const t: ViewTimings = \{ gate: performance\.now\(\) - t0 \};/.test(route),
+    route.includes("const v = await timed(t, \"read\", () => readView(user.id, req.nextUrl.searchParams, t));"),
+    route.includes('new NextResponse(body, { headers: { "Content-Type": "application/json", "Server-Timing": viewTimingOf(t) } })'),
+    /export const (maxDuration|runtime|dynamic|revalidate|preferredRegion)\b/.test(route),
+  ], [true, true, true, false]);
 }
 
 console.log(`\n${pass}/${pass + fail} OK`);

@@ -627,12 +627,14 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
   const route = read("src/app/api/models/updates/route.ts");
   const post = route.slice(route.indexOf("export async function POST"));
   check("G POST /api/models/updates: gated on the person's agency owner seat (voice/ownerGate.ts agencyOwner), not on the session's role",
-    /if \(!\(await agencyOwner\(user\.actorId\)\)\) return NextResponse\.json\(\{ ok: false, error: UPDATES_WORDS\.ownerOnly \}, \{ status: 403/.test(post) && !/user\.role/.test(post),
+    // repinned wave 4 A13: the POST reads the seat fresh (agencyOwner keeps an answer a minute for the pages)
+    /if \(!\(await agencyOwner\(user\.actorId, \{ fresh: true \}\)\)\) return NextResponse\.json\(\{ ok: false, error: UPDATES_WORDS\.ownerOnly \}, \{ status: 403/.test(post) && !/user\.role/.test(post),
     post.slice(0, 400));
   const gate = read("src/lib/voice/ownerGate.ts");
   check("G agencyOwner: exported, a live owner seat on the agency's team account (or that account), failing closed",
-    /export async function agencyOwner\(personId: string\): Promise<boolean>/.test(gate) && /if \(id === AGENCY_TEAM_ACCOUNT_ID\) return true;/.test(gate) &&
-      /\.eq\("account_id", AGENCY_TEAM_ACCOUNT_ID\)\s*\.eq\("member_user_id", id\)/.test(gate) && /return isOwnerSeat\(/.test(gate) && /return false;\s*\}\s*\}/.test(gate));
+    // repinned wave 4 A13: the agency account from agencyAccountId(), the answer kept unless `fresh` (owner-gate-golden)
+    /export async function agencyOwner\(personId: string, o: \{ fresh\?: boolean \} = \{\}\): Promise<boolean>/.test(gate) && /if \(id === agency\) return true;/.test(gate) &&
+      /\.eq\("account_id", agency\)\s*\.eq\("member_user_id", id\)/.test(gate) && /const yes = isOwnerSeat\(/.test(gate) && /return false;\s*\}\s*\}/.test(gate));
   const page = read("src/app/(app)/playground/page.tsx");
   const catalog = read("src/components/playground/Catalog.tsx");
   const button = read("src/components/playground/NewModels.tsx");
@@ -673,6 +675,29 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
     if (was.token === undefined) delete process.env.GITHUB_SYNC_TOKEN;
     else process.env.GITHUB_SYNC_TOKEN = was.token;
   }
+}
+
+// ── H. wave 4 A9 (2026-12-12): the bot commit's subject counts the language models it updated ─────────────────────────
+// The diff step writes llm_changed, but the commit step never read it: a sync that only updated language models said
+// "+0 new, −0 removed · language models +0 new, −0 removed". The commit step's own lines run here in bash, its env
+// filled from the diff step's outputs the way its `env:` block maps them.
+{
+  const { spawnSync } = await import("node:child_process");
+  const yml = readFileSync(fileURLToPath(new URL("../.github/workflows/models-sync.yml", import.meta.url)), "utf8");
+  const from = yml.indexOf("- name: Commit + push (bot)");
+  const block = from < 0 ? "" : yml.slice(from, yml.indexOf("- name:", from + 10));
+  const envOf = (outputs: Record<string, string>) =>
+    Object.fromEntries([...block.matchAll(/^\s+([A-Z_]+): \$\{\{ steps\.diff\.outputs\.([a-z_]+) \}\}$/gm)].map((m) => [m[1], outputs[m[2]] ?? ""]));
+  const lines = block.split("\n").map((l) => l.trim()).filter((l) => /^MSG=/.test(l) || (/^if \[/.test(l) && /MSG=/.test(l)));
+  const subject = (outputs: Record<string, string>) => {
+    const r = spawnSync("bash", ["-c", `${lines.join("\n")}\nprintf '%s' "$MSG"`], { env: { PATH: process.env.PATH ?? "", ...envOf(outputs) } as unknown as NodeJS.ProcessEnv, encoding: "utf8" });
+    return r.stdout.replace(/^models · catalog sync \d{4}-\d{2}-\d{2}: /, "");
+  };
+  const zero = { added: "0", removed: "0", changed: "0", llm_added: "0", llm_removed: "0", llm_changed: "0" };
+  check("H the commit step builds its subject from the diff's outputs (found, ran)", lines.length >= 3 && subject(zero).length > 0, show({ lines, s: subject(zero) }));
+  check("H only language models updated: the subject says so", subject({ ...zero, llm_changed: "5" }) === "+0 new, −0 removed · language models +0 new, −0 removed, 5 updated", subject({ ...zero, llm_changed: "5" }));
+  check("H both updated: each count after its own kind", subject({ ...zero, added: "2", changed: "3", llm_removed: "1", llm_changed: "4" }) === "+2 new, −0 removed, 3 updated · language models +0 new, −1 removed, 4 updated", subject({ ...zero, added: "2", changed: "3", llm_removed: "1", llm_changed: "4" }));
+  check("H nothing updated: no \"updated\" (the subject as before)", subject({ ...zero, added: "1" }) === "+1 new, −0 removed · language models +0 new, −0 removed", subject({ ...zero, added: "1" }));
 }
 
 console.log(`\n${fails.length ? `FAILED ${fails.length}` : "OK"} — ${pass}/${pass + fails.length} passed`);

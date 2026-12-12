@@ -35,7 +35,8 @@ export default function HerLook({ c, phone, onSaved }: { c: CharacterWithAssets;
 
   const save = async () => {
     // the old boxes' words are kept as stored (runs made before carry their own); the description and the switches replace
-    const next = { ...(stored ?? {}), description: draft.description.trim() || undefined, off: draft.off.length ? draft.off : undefined };
+    // an emptied box is saved as "" (wave 4 A6): she has none, and the old words never seed it again
+    const next = { ...(stored ?? {}), description: draft.description.trim(), off: draft.off.length ? draft.off : undefined };
     const checked = checkLook(next);
     if (!checked.ok) return toast({ kind: "err", title: "Not saved", detail: checked.error });
     setSaving(true);

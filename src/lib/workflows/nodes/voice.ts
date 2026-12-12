@@ -104,7 +104,7 @@ export const voiceNode: NodeDef = {
     if ("error" in ask) return failed(ask.error);
     if (ask.mode === "sayOn" && ask.characterId && ask.text) {
       try {
-        const r = await callStep<{ audioUrl: string }>({ op: "say", userId: ctx.userId, characterId: ask.characterId, text: ask.text, voiceId: ask.voiceId, spoken: ask.spoken, place: ask.place, preset: ask.preset });
+        const r = await callStep<{ audioUrl: string }>({ op: "say", userId: ctx.userId, actorId: ctx.actorId ?? ctx.userId, characterId: ask.characterId, text: ask.text, voiceId: ask.voiceId, spoken: ask.spoken, place: ask.place, preset: ask.preset });
         return { ok: true, outputs: { audio: r.audioUrl, dubbedVideo: null } };
       } catch (e) {
         return failed(e instanceof StepCallError ? e.message : stepError("Her line", "ElevenLabs", why(e)), e instanceof StepCallError && e.transient);

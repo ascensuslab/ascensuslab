@@ -6,14 +6,17 @@
 // SS1d: every change shows at once and saves behind — + makes the tab here (its id, the lowest free name), a rename or
 // delete of a tab still being saved waits for that save; a save that fails undoes the change on screen and says so.
 // SR2: `removeTries` takes picked tries out of a session the same way (at once, saved behind, put back if the save fails).
+// SM1: "Only my sessions" (kept in this browser per person) leaves the chips of the sessions this person made, and the open
+// one (`shown`); Delete follows mayDeleteSession (a manager: only theirs) — the server refuses the same.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/feedback";
-import { SESSION_WORDS, filterOfSession, nextSessionName, openOf, setOpenSession, withOut, type SessionFilter, type StudioScope, type StudioSession } from "@/lib/studio/session";
+import { SESSION_WORDS, filterOfSession, mayDeleteSession, nextSessionName, setOpenSession, shownSessions, withOut, type SessionFilter, type StudioScope, type StudioSession } from "@/lib/studio/session";
+import { useTeam } from "@/lib/useTeam";
 import type { StudioOpen } from "@/lib/studio/openRead";
 import { primeOpen } from "../openPrimed";
 import { keptSessionOf, openUrlOf, takeStarted } from "../openEarly";
-import { writeKept } from "../keep/useKept";
+import { readKept, writeKept } from "../keep/useKept";
 import { writeStudioHint } from "@/lib/studio/studioEarly";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -27,6 +30,12 @@ const failed = (title: string) => (e: unknown) => toast({ kind: "err", title, de
 export type Sessions = {
   /** null = still reading */
   list: StudioSession[] | null;
+  /** SM1: the chips to show (every session, or with "Only my sessions" the person's own + the open one) */
+  shown: StudioSession[];
+  /** SM1: "Only my sessions" — on (and the person has made one), whether they have made any, the switch */
+  mine: { on: boolean; any: boolean; set: (on: boolean) => void };
+  /** whether this session's Delete is offered: not the last one, and the person may (SM1: a manager only theirs) */
+  canDelete: (id: string) => boolean;
   open: StudioSession | null;
   /** what the strip reads (null until the sessions are read) */
   filter: SessionFilter | null;
@@ -41,10 +50,16 @@ export type Sessions = {
   removeTries: (id: string, keys: readonly string[]) => void;
 };
 
+const MINE_KEY = "studio-sessmine:v1";
+
 export function useSessions(studio: StudioScope, who: string): Sessions {
   const key = `studio-session:v1:${studio}`;
+  const team = useTeam();
+  const me = team.actor.id.toLowerCase();
   const [list, setList] = useState<StudioSession[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  // SM1: "Only my sessions", per browser and person (read with the sessions: nothing shows before them)
+  const [mineOn, setMineOn] = useState(false);
   /** the saves of tabs made here, still on their way */
   const saving = useRef(new Map<string, Promise<unknown>>());
   /** whether the tab is on the server (a tab whose save failed is gone already: nothing more to send) */
@@ -65,7 +80,9 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
         if (!live) return;
         if (b.strip && b.stripKey) primeOpen({ stripKey: b.stripKey, strip: b.strip, viewIds: b.viewIds ?? [], views: b.views ?? {} });
         setList(b.sessions);
-        setOpenId(openOf(b.sessions, kept)?.id ?? null);
+        setMineOn(readKept(MINE_KEY, who, []) === true);
+        // the kept one when it is listed; else the newest (SM1: of the person's own, with "Only my sessions" on) — `open`
+        setOpenId(b.sessions.find((s) => s.id === kept)?.id ?? null);
       })
       .catch((e: unknown) => {
         if (!live) return;
@@ -77,7 +94,13 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
       live = false;
     };
   }, [studio, who, key]);
-  const open = useMemo(() => list?.find((s) => s.id === openId) ?? list?.at(-1) ?? null, [list, openId]);
+  const anyMine = !!list?.some((s) => s.by === me);
+  const mineShown = mineOn && anyMine;
+  const open = useMemo(
+    () => list?.find((s) => s.id === openId) ?? (mineShown ? list?.filter((s) => s.by === me).at(-1) : undefined) ?? list?.at(-1) ?? null,
+    [list, openId, mineShown, me],
+  );
+  const shown = useMemo(() => (list ? shownSessions(list, me, mineOn, open?.id ?? null) : []), [list, me, mineOn, open?.id]);
   useEffect(() => {
     setOpenSession(open?.id ?? null);
     return () => setOpenSession(null);
@@ -93,7 +116,7 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
   const add = useCallback(() => {
     if (!list) return;
     const was = open?.id ?? null;
-    const made: StudioSession = { id: crypto.randomUUID(), name: nextSessionName(list), studio: studio === "video" ? "video" : "image", earlier: false, at: Date.now() };
+    const made: StudioSession = { id: crypto.randomUUID(), name: nextSessionName(list), studio: studio === "video" ? "video" : "image", earlier: false, at: Date.now(), ...(me ? { by: me } : {}) };
     setList((l) => [...(l ?? []), made]);
     pick(made.id);
     const save = call<{ session: StudioSession }>("/api/studio/sessions", { method: "POST", body: JSON.stringify({ studio, id: made.id, name: made.name }) })
@@ -106,7 +129,7 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
       })
       .finally(() => saving.current.delete(made.id));
     saving.current.set(made.id, save);
-  }, [list, open?.id, studio, pick]);
+  }, [list, open?.id, studio, pick, me]);
   // a rename and a delete show at once and save behind; a save that fails puts the session back as it was
   const rename = useCallback((id: string, name: string) => {
     const before = list?.find((s) => s.id === id);
@@ -151,6 +174,23 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
         failed("Not removed")(e);
       });
   }, [list]);
+  const canDelete = useCallback(
+    (id: string) => {
+      const x = list?.find((s) => s.id === id);
+      return !!x && list!.length > 1 && mayDeleteSession(x, { id: me, role: team.role });
+    },
+    [list, me, team.role],
+  );
+  const setMine = useCallback(
+    (on: boolean) => {
+      setMineOn(on);
+      writeKept(MINE_KEY, who, on);
+      // on, while another person's session is open: the newest of the person's own opens
+      const own = list?.filter((s) => s.by === me) ?? [];
+      if (on && own.length && open && open.by !== me) pick(own.at(-1)!.id);
+    },
+    [who, list, me, open, pick],
+  );
   const remove = useCallback(
     (id: string) => {
       if (!list || list.length < 2) return;
@@ -159,7 +199,12 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
       const gone = list[at];
       const rest = list.filter((s) => s.id !== id);
       setList(rest);
-      if (open?.id === id) pick(rest[Math.min(at, rest.length - 1)].id);
+      // the next one opens among the chips left (SM1: the person's own with "Only my sessions"; their last own one gone,
+      // the filter goes off — every session shows again)
+      const own = rest.filter((s) => s.by === me);
+      if (mineOn && !own.length) setMine(false);
+      const pool = mineOn && own.length ? own : rest;
+      if (open?.id === id) pick((pool.find((s) => s.at > gone.at) ?? pool.at(-1)!).id);
       toast({ kind: "ok", title: SESSION_WORDS.gone, detail: SESSION_WORDS.goneDetail });
       const mergedQ = gone.mergedIds?.length ? `&merged=${encodeURIComponent(gone.mergedIds.join(","))}` : "";
       saved(id)
@@ -169,8 +214,9 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
           failed("Not deleted")(e);
         });
     },
-    [list, open?.id, pick],
+    [list, open?.id, pick, me, mineOn, setMine],
   );
   const filter = useMemo<SessionFilter | null>(() => (open ? filterOfSession(open) : null), [open]);
-  return { list, open, filter, pick, add, rename, clear, remove, removeTries };
+  const mine = useMemo(() => ({ on: mineShown, any: anyMine, set: setMine }), [mineShown, anyMine, setMine]);
+  return { list, shown, mine, canDelete, open, filter, pick, add, rename, clear, remove, removeTries };
 }

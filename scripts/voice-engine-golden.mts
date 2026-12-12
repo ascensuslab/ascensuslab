@@ -4,6 +4,7 @@
 // WaveSpeed's answer read, the dub as ElevenLabs Dubbing v2 (VE2: the project + its language at the Speaker similarity).
 // `npm run voice-engine:golden`.
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
 import { DEFAULT_LIP, DUB_V2_MODEL, LIP_MODELS, SIMILARITY_DEFAULT, VOICE_SLUG, lipUsdOf, modeOf, readVoiceAsk, similarityOf, voiceDefinition } from "@/lib/voiceEngine/model";
 import { languageBodyOf, languageLookOf, projectFormOf } from "@/lib/voiceEngine/dubV2";
 import { jobOf } from "@/lib/voiceEngine/wavespeed";
@@ -234,5 +235,13 @@ ok("VE4 · the dub languages (BCP-47 tags) fit the bar, the run's inputs and the
   const inp = voiceRunInputs({ video: VID, characterId: null, s: readVoiceSettings({ target: "es-MX" }), herVoiceId: null });
   assert.equal(inp.target, "es-MX");
   assert.deepEqual(languageBodyOf("pt-BR", 10), { target_language: "pt-BR", voice_settings: { cloning_strength: 10 } });
+});
+// ── wave 4 A10 (12-12): her line's voice cap is the PERSON's (the worker names the run's started_by — workflows-worker VW (j))
+ok("wave 4 A10 · the app's say step counts the cap for the person the worker names (a uuid), else the account", () => {
+  const server = readFileSync("src/lib/voiceEngine/server.ts", "utf8");
+  const route = readFileSync("src/app/api/webhooks/voice-step/route.ts", "utf8");
+  const sayFn = server.slice(server.indexOf("export async function sayStep"), server.indexOf("export async function dubStartStep"));
+  assert.match(sayFn, /actorId: o\.actorId \?\? o\.userId,/);
+  assert.match(route, /case "say":\s*(?:\/\/[^\n]*\n\s*)?return \(o\.actorId === undefined \|\| \(isStr\(o\.actorId\) && UUID_RE\.test\(o\.actorId\)\)\) &&/);
 });
 console.log(`voice-engine golden: ${n}/${n}`);

@@ -22,6 +22,11 @@ The audit's ask: one PR for the four, one pin commit red on main, one fix commit
   threw on every refresh, so the dub stayed "working" for good and the page polled it every 5 s. Fix: a 404 on those
   reads (`eleven.ts isElNotFound`) files it failed with `DUB_WORDS.gone`, and it is answered from the history after that.
   A 5xx, a timeout and a 404 on the signed FLAC download still throw (passing, polled again).
+- **A8b** (the audit's read of PR 337, in the wave 4 group PR): a 404 right after the dub was made can be ElevenLabs
+  not having the project readable yet. `notFoundOf`: a 404 files the dub as gone only once it is 2 minutes old
+  (`DUB_GONE_AFTER_MS`, from its `created_at`; an unreadable age counts as old); younger, the refresh changes nothing,
+  so it stays "working" and the page asks again. Pinned both sides in `dubbing-golden` A8 (a v2 and a v1 dub 30 s old
+  stay working and are asked again; the same at 2 min 1 s = failed in words).
 
 ## Pins (commit 1, red on main)
 `dubbing-golden` wave 4 block, 8 red on main: A4 (FsStore: two concurrent refreshes = one lay, the second "working" at

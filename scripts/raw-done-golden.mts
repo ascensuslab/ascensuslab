@@ -1082,7 +1082,10 @@ section("L RD1l: raw ↔ outfit always found — no bound, made_from first (fall
   ], [4, [[[id(1), id(2)], true], [[id(9)], true], [[], false], [[], true]]]);
 
   // Save to Library writes made_from (per output: the output's own extraction)
-  check("L madeFromOf (RD1p): each copy → EVERY one of its output's extraction pictures that is a Library picture (every row at that url); a plain try / the copy itself → '{}'; an output whose stamp was not read → not written (derived later)", FO.madeFromOf(
+  // SP-W5 1c REPIN (2026-12-12): an output the save's stamp read answered without a stamp (no generation, run or stamp
+  // found) → '{}' checked, no longer left for the derived chain (which finds none for it either, and scans every
+  // generation of the account on each outfit index build while one copy is unchecked: All outfits 0.74 → 1.4 s in walk 5)
+  check("L madeFromOf (RD1p): each copy → EVERY one of its output's extraction pictures that is a Library picture (every row at that url); a plain try / the copy itself → '{}'; an output the stamp read found no stamp for → '{}' (SP-W5 1c)", FO.madeFromOf(
     [{ copyId: id(50), output: out1 }, { copyId: id(51), output: gOut(1) }, { copyId: id(52), output: gOut(2) }, { copyId: id(50), output: out1 }, { copyId: id(53), output: gOut(3) }, { copyId: id(54), output: gOut(4) }],
     new Map<string, unknown>([
       [out1, stamp(EXTRACT, [P(rawUrl(9)), P(rawUrl(1))])],
@@ -1091,7 +1094,7 @@ section("L RD1l: raw ↔ outfit always found — no bound, made_from first (fall
       [gOut(3), stamp(EXTRACT, [P(rawUrl(1)), P(rawUrl(52)), P(rawUrl(7))])],
     ]),
     [{ id: id(1), url: rawUrl(1) }, { id: id(52), url: rawUrl(52) }, { id: id(7), url: rawUrl(7) }, { id: id(8), url: rawUrl(7) }],
-  ), [{ id: id(50), madeFrom: [id(1)] }, { id: id(51), madeFrom: [] }, { id: id(52), madeFrom: [] }, { id: id(53), madeFrom: [id(1), id(52), id(7), id(8)] }]);
+  ), [{ id: id(50), madeFrom: [id(1)] }, { id: id(51), madeFrom: [] }, { id: id(52), madeFrom: [] }, { id: id(53), madeFrom: [id(1), id(52), id(7), id(8)] }, { id: id(54), madeFrom: [] }]);
   {
     const m = memory([], [{ id: id(1), url: rawUrl(1), paths: { [HER]: "raw" } }]);
     const made: { id: string; madeFrom: string }[][] = [];
@@ -1100,6 +1103,21 @@ section("L RD1l: raw ↔ outfit always found — no bound, made_from first (fall
     const failing = { ...deps, madeFrom: async () => Promise.reject(new Error("no column")) };
     const r2 = await FO.fileOutputsToLibrary(failing as never, ME, [ME], { urls: [out1], characterId: HER, path: "clean" });
     check("L Save to Library: made_from written for the filed copy (its raws), the raw still moves to Done; a failing write never fails the save", [made, "error" in r ? r : r.rawDone.moved.length, "error" in r2 ? "failed" : "saved"], [[[{ id: id(50), madeFrom: [id(1)] }]], 1, "saved"]);
+  }
+  {
+    // SP-W5 1c: the stamp read answered but found no stamp for the output → the copy is written '{}' (checked); the read
+    // failing → nothing written (the copy stays unchecked, the derived chain looks later)
+    const m = memory([], [{ id: id(1), url: rawUrl(1), paths: { [HER]: "raw" } }]);
+    const made: { id: string; madeFrom: readonly string[] }[][] = [];
+    const deps = { ...m.deps, stampsOf: undefined, stampsByOutput: async () => new Map<string, unknown>(), madeFrom: async (rows: readonly { id: string; madeFrom: readonly string[] }[]) => void made.push([...rows]) };
+    const r = await FO.fileOutputsToLibrary(deps as never, ME, [ME], { urls: [out1], characterId: HER, path: "clean" });
+    const m2 = memory([], [{ id: id(1), url: rawUrl(1), paths: { [HER]: "raw" } }]);
+    const made2: unknown[] = [];
+    const failing = { ...m2.deps, stampsOf: undefined, stampsByOutput: async () => Promise.reject(new Error("generations read: timeout")), madeFrom: async (rows: readonly unknown[]) => void made2.push([...rows]) };
+    const r2 = await FO.fileOutputsToLibrary(failing as never, ME, [ME], { urls: [out1], characterId: HER, path: "clean" });
+    check("L SP-W5 1c Save to Library: no stamp found for the output → its copy written '{}' (searched, none); the stamp read failing → nothing written; both saves succeed, nothing moves to Done", [
+      made, made2, "error" in r ? "failed" : r.rawDone.moved.length, "error" in r2 ? "failed" : r2.rawDone.moved.length,
+    ], [[[{ id: id(50), madeFrom: [] }]], [], 0, 0]);
   }
 
   // the unlinked: the Trash's link rows (an unlink, a deleted character), the account's only

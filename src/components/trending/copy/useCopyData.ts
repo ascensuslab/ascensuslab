@@ -5,9 +5,9 @@
 //                       outfit (the sheet's default — copyModel.outfitNowOf)
 //   useWorkflowChoices  `Video · Wan 3.0` + the saved workflows that take a clip and a character, each with its presets
 //   useKeyBalance       what is left on the active Atlas key (the Workflows Run popover's read) — null = unknown
-//   usePrice            the copy-run route's dry run of ONE run for a workflow / preset / character (cached by that key,
-//                       debounced 250 ms) — the sheet folds it per reel (copyModel.priceOf)
-//   useReelContext      GET /api/trending/copy-run?id= — a reel's making part (For, done, copies, Added by …), cached
+//   usePrice            POST /api/trending/copy-run/price: the dry run of ONE run for a workflow / preset / character
+//                       (cached by that key, debounced 250 ms) — the sheet folds it per reel (copyModel.priceOf)
+//   useReelContext      GET /api/trending/copy-run/context?id= — a reel's making part (For, done, copies, Added by …), cached
 //   inputs              a module store of the sheet's inputs (collapse, don't close — see the block)
 //   queueCopy / markReel  Queue · the For row's Done / Retire
 
@@ -136,7 +136,8 @@ export function priceRequest(ref: string, presetId: string | null, characterId: 
   const key = `${ref}|${presetId ?? ""}|${characterId}`;
   let p = PRICES.get(key);
   if (!p) {
-    p = call<DryPrice & { settings?: string }>("/api/trending/copy-run", {
+    // SP-W5 2: the config-free sibling (the default function, warm), not copy-run's maxDuration 300 one; not logged
+    p = call<DryPrice & { settings?: string }>("/api/trending/copy-run/price", {
       method: "POST",
       body: JSON.stringify({ workflow: { id: ref, ...(presetId ? { presetId } : {}) }, character: { id: characterId }, items: [], dryRun: true }),
     });
@@ -180,7 +181,8 @@ const bump = () => {
 export function reelContext(id: string, fresh = false): Promise<ReelContext> {
   let p = fresh ? undefined : CTX.get(id);
   if (!p) {
-    p = call<ReelContext>(`/api/trending/copy-run?id=${encodeURIComponent(id)}`);
+    // SP-W5 2: the config-free sibling (the default function, warm) — the same answer as copy-run?id=
+    p = call<ReelContext>(`/api/trending/copy-run/context?id=${encodeURIComponent(id)}`);
     p.catch(() => CTX.delete(id));
     CTX.set(id, p);
   }

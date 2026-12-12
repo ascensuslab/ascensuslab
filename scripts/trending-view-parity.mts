@@ -26,6 +26,7 @@ import {
   regionsOf,
   todoCount,
   topTags,
+  trSortOf,
   type MarkLite,
   type TrFilters,
   type TrStatus,
@@ -86,7 +87,7 @@ let pass = 0;
 let fail = 0;
 const kinds = { reel: { t: reelT, l: reelL }, carousel: { t: carT, l: carL } } as const;
 function compare(f: TrFilters, name: string) {
-  const sort = f.sort ?? "trending";
+  const sort = trSortOf(f);
   const { t, l } = kinds[f.type];
   // TODAY
   const items = t.ids(sort).map((id) => itemOut(t.by.get(id)!)).filter((i): i is TrendingItem => !!i);

@@ -5,12 +5,15 @@
 // its state) and Delete — both ask first; only
 // the grouping goes, its tries stay in History and All generations; the last session stays. A double-click on a chip
 // renames it too; SR1 (Adam, 2026-12-06): a right-click on a chip opens the same menu for THAT session (it is not opened).
-// The sessions are the account's: everyone on it sees, renames and deletes the same ones. While picking
-// (`only`) the open one stands alone — a switch would end the picking — so the set bar has the room.
+// The sessions are the account's: everyone on it sees and renames the same ones; SM1 (2026-12-12): a manager deletes only
+// the ones they made (an owner any), and the menu's "Only my sessions" leaves the person's own chips (and the open one),
+// kept in this browser. While picking (`only`) the open one stands alone — a switch would end the picking — so the set
+// bar has the room.
 
 import { useEffect, useRef, useState } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Glyph } from "@/components/saved/SavePicker";
+import { Icon } from "@/components/blueprints/bits";
 import { SESSION_LIMITS, SESSION_WORDS, sessionOrder } from "@/lib/studio/session";
 import type { Sessions } from "./useSessions";
 
@@ -48,8 +51,8 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
     setSure(null);
     setMenu(true);
   };
-  const deletable = s.list.length > 1;
-  const shown = only && open ? [open] : sessionOrder(s.list);
+  const deletable = s.canDelete(of?.id ?? "");
+  const shown = only && open ? [open] : sessionOrder(s.shown);
   return (
     <div className="st-sessbar">
       <div className="st-sess" role="tablist" aria-label="Sessions" ref={row}>
@@ -154,8 +157,29 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
                 <button type="button" role="menuitem" onClick={() => setSure("clear")}>
                   <span className="v">Clear</span>
                 </button>
-                <button type="button" role="menuitem" disabled={!deletable} onClick={() => setSure("delete")} title={deletable ? undefined : SESSION_WORDS.lastStays}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!deletable}
+                  onClick={() => setSure("delete")}
+                  title={deletable ? undefined : s.list.length < 2 ? SESSION_WORDS.lastStays : SESSION_WORDS.notYours}
+                >
                   <span className="v">Delete</span>
+                </button>
+                <span className="sep" role="separator" />
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={s.mine.on}
+                  disabled={!s.mine.any}
+                  title={s.mine.any ? undefined : SESSION_WORDS.noneMine}
+                  onClick={() => {
+                    setMenu(false);
+                    s.mine.set(!s.mine.on);
+                  }}
+                >
+                  <span className="v">{SESSION_WORDS.mine}</span>
+                  <span className="ck">{s.mine.on ? Icon.check(12) : null}</span>
                 </button>
               </>
             )}

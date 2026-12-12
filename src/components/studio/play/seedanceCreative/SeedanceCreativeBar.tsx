@@ -8,6 +8,7 @@
 
 import { Icon, Menu } from "@/components/blueprints/bits";
 import { RangeControl, SeedSetting, Setting } from "@/components/playground/InputsPanel";
+import { tipAttrs } from "@/components/ui/HoverTips";
 import { isShapeField } from "@/lib/studio/play";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
 import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_LIMITS, SC_MAX_IMAGES } from "@/lib/seedanceCreative/model";
@@ -172,6 +173,13 @@ export function ScBlock({ c, herName, hasHer, clipReady, incoming, aim, onAdd, o
             <div className="cs-setr sc-len">
               <span className="l">Length</span>
               <RangeControl f={c.lengthField} label="Length" value={c.length.seconds ?? undefined} auto={c.length.auto ?? undefined} onValue={(v) => c.setParam("duration", v)} />
+            </div>
+          ) : null}
+          {c.condensed ? (
+            <div className="sc-lenwarn">
+              <span className="sc-lentag" tabIndex={0} aria-label={`${c.condensed.text}. ${c.condensed.say}`} {...tipAttrs({ name: c.condensed.name, say: c.condensed.say })}>
+                {c.condensed.text}
+              </span>
             </div>
           ) : null}
         </div>
