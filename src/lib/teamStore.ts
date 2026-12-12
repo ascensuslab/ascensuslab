@@ -91,8 +91,17 @@ const peopleOf = (live: readonly MemberRow[], accountId: string): MemberRow[] =>
 async function seatsOf(admin: SupabaseClient, personId: string): Promise<{ id: string; role: TeamRole }[]> {
   const { data, error } = await admin.from("account_members").select("account_id, role, removed_at").eq("member_user_id", personId).is("removed_at", null).limit(50);
   check(error, "seats read");
+  return seatsOfRows((data ?? []) as SeatRow[], personId);
+}
+
+export type SeatRow = { account_id?: unknown; role?: unknown; removed_at?: unknown };
+export type NameRow = { account_id?: unknown; member_user_id?: unknown; display_name?: unknown };
+export type { MemberRow };
+
+/** the seats read's rows → the teams the person can switch into (not their own account, live, once each). Pure. */
+export function seatsOfRows(rows: readonly SeatRow[], personId: string): { id: string; role: TeamRole }[] {
   const out: { id: string; role: TeamRole }[] = [];
-  for (const r of (data ?? []) as { account_id?: unknown; role?: unknown; removed_at?: unknown }[]) {
+  for (const r of rows) {
     const id = typeof r.account_id === "string" ? r.account_id.toLowerCase() : "";
     if (!id || id === personId.toLowerCase() || r.removed_at || out.some((x) => x.id === id)) continue;
     out.push({ id, role: roleOf(r.role) });
@@ -106,7 +115,12 @@ async function accountNamesOf(admin: SupabaseClient, ids: readonly string[]): Pr
   if (!ids.length) return out;
   const { data, error } = await admin.from("account_members").select("account_id, member_user_id, display_name").in("member_user_id", [...ids]);
   check(error, "names read");
-  for (const r of (data ?? []) as { account_id?: unknown; member_user_id?: unknown; display_name?: unknown }[]) {
+  return namesOfRows((data ?? []) as NameRow[], out);
+}
+
+/** the names read's rows → each account's own name (its self row). Pure. */
+export function namesOfRows(rows: readonly NameRow[], out = new Map<string, string>()): Map<string, string> {
+  for (const r of rows) {
     if (typeof r.member_user_id === "string" && r.member_user_id === r.account_id && typeof r.display_name === "string" && r.display_name.trim()) out.set(r.member_user_id, r.display_name.trim());
   }
   return out;
@@ -124,6 +138,42 @@ function individualSeed(accountId: string, actor: { id: string; name: string; ro
 export async function readTeamSeed(admin: SupabaseClient, accountId: string, actor: { id: string; name: string; role: TeamRole }): Promise<TeamSeed> {
   try {
     const [rows, seats] = await Promise.all([rowsOf(admin, accountId), seatsOf(admin, actor.id)]);
+    return await teamSeedOf(rows, seats, (ids) => accountNamesOf(admin, ids), accountId, actor);
+  } catch (e) {
+    if (!(e instanceof TeamNotSetUp)) console.error(`(app) layout: the team was not read (as an individual account): ${e instanceof Error ? e.message : String(e)}`);
+    return individualSeed(accountId, actor);
+  }
+}
+
+/** readTeamSeed from rows already read (the (app) layout's one-read seed, OP9 shell_seed: the members rows, the seats
+ *  rows, the seats' accounts' self rows) — the same shaping, and any failure the same individual seed. */
+export async function teamSeedOfRows(
+  rows: readonly MemberRow[],
+  seatRows: readonly SeatRow[],
+  nameRows: readonly NameRow[],
+  accountId: string,
+  actor: { id: string; name: string; role: TeamRole },
+): Promise<TeamSeed> {
+  try {
+    const names = namesOfRows(nameRows);
+    return await teamSeedOf(rows, seatsOfRows(seatRows, actor.id), () => names, accountId, actor);
+  } catch (e) {
+    console.error(`(app) layout: the team was not read (as an individual account): ${e instanceof Error ? e.message : String(e)}`);
+    return individualSeed(accountId, actor);
+  }
+}
+
+/** The seed from the members rows and the person's seats; `namesOf` answers the names of the seats' accounts the rows did
+ *  not name (readTeamSeed: one more read, only when there are such; the (app) layout's one-read seed: from the rows it
+ *  already has). Throws what namesOf throws. */
+export async function teamSeedOf(
+  rows: readonly MemberRow[],
+  seats: readonly { id: string; role: TeamRole }[],
+  namesOf: (ids: string[]) => Promise<Map<string, string>> | Map<string, string>,
+  accountId: string,
+  actor: { id: string; name: string; role: TeamRole },
+): Promise<TeamSeed> {
+  {
     const live = liveOf(rows);
     const people: TeamPerson[] = peopleOf(live, accountId).map((r) => ({ id: r.member_user_id, name: r.display_name }));
     const owner = live.find((r) => r.role === "owner" && r.member_user_id === accountId);
@@ -132,7 +182,7 @@ export async function readTeamSeed(admin: SupabaseClient, accountId: string, act
     // the teams' names: the account's own (read above) where it is one of them, else their self rows
     const known = new Map<string, string>(owner ? [[accountId, owner.display_name]] : []);
     const unknown = seats.map((t) => t.id).filter((id) => !known.has(id));
-    const names = unknown.length ? await accountNamesOf(admin, unknown) : new Map<string, string>();
+    const names = unknown.length ? await namesOf(unknown) : new Map<string, string>();
     const teams: TeamWorkspace[] = seats.map((t) => ({ id: t.id, name: known.get(t.id) ?? names.get(t.id) ?? TEAM_COPY.unnamedTeam, role: t.role }));
     if (!people.length) return individualSeed(accountId, actor, teams);
     const role: TeamRole = actor.id !== accountId && me ? roleOf(me.role) : actor.role;
@@ -141,9 +191,6 @@ export async function readTeamSeed(admin: SupabaseClient, accountId: string, act
     // team mode: ≥ 2 live people — OR the person acts in ANOTHER account (a team account is a team even with one seat)
     const mode = teamMode(people) || actor.id !== accountId;
     return { mode, role, account, actor: person, people, workspaces };
-  } catch (e) {
-    if (!(e instanceof TeamNotSetUp)) console.error(`(app) layout: the team was not read (as an individual account): ${e instanceof Error ? e.message : String(e)}`);
-    return individualSeed(accountId, actor);
   }
 }
 

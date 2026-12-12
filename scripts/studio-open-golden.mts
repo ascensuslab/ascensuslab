@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 import { STUDIO_EARLY_BOOT, STUDIO_EARLY_KEYS, STUDIO_HINT_KEY, STUDIO_KEPT_RE, clearStudioHint, takeStudioEarly, writeStudioHint } from "../src/lib/studio/studioEarly";
 import { isSessionId } from "../src/lib/studio/session";
 import { readStudioOpen, serverTimingOf, type OpenTimings } from "../src/lib/studio/openRead";
+import { PostgrestClient } from "@supabase/postgrest-js";
 import { readTryViews, splitTryRows, tryViewsOf, type TryRow, type TryRunRow } from "../src/components/blueprints/triesView";
 import { plainTryIds, stripKeyOf, triesOfRows, usedViewOf } from "../src/lib/studio/stripRead";
 import { filterOfSession, openOf, type StudioSession } from "../src/lib/studio/session";
@@ -37,6 +38,8 @@ const tables: Record<string, R[]> = {
 const log: { table: string; filters: string[] }[] = [];
 /** a database without generations.run_id (staging before OP11's file): the column read answers 42703 */
 let noRunIdCol = false;
+/** every generations read fails (after the 42703 above, so the expression path fails too) */
+let genFail = false;
 const path = (row: R, col: string): unknown => {
   if (col === "params->workflow->>runId" || col === "run_id") return (row.params as { workflow?: { runId?: string } })?.workflow?.runId;
   return row[col];
@@ -64,6 +67,7 @@ function fake() {
         in(col: string, vs: unknown[]) { entry.filters.push(`in:${col}`); rows = rows.filter((r) => vs.includes(path(r, col))); return q; },
         then(res: (v: { data: R[] | null; error: unknown }) => unknown) {
           if (noRunIdCol && table === "generations" && entry.filters.some((f) => f === "in:run_id" || f.startsWith("or:run_id.in."))) return Promise.resolve({ data: null, error: { code: "42703", message: "column generations.run_id does not exist" } }).then(res);
+          if (genFail && table === "generations") return Promise.resolve({ data: null, error: { code: "XX000", message: "generations boom" } }).then(res);
           const data = rows.map((r) => (table === "generations" ? { ...r, run_id: path(r, "params->workflow->>runId"), final: (r.params as { workflow?: { final?: unknown } })?.workflow?.final } : r));
           return Promise.resolve({ data, error: null }).then(res);
         },
@@ -130,6 +134,18 @@ function fake() {
   const sp = splitTryRows([both], [X, R5]);
   check("(iii) splitTryRows: a row in both lists (own: the four columns only; any case for the id)", [sp.rows.length, sp.own.length, Object.keys(sp.own[0] ?? {}).sort()], [1, 1, ["error", "id", "image_urls", "status"]]);
   check("(iii) splitTryRows: the run side compares exactly (a run id in another case is not that run)", splitTryRows([{ ...both, run_id: R5.toUpperCase() }], [R5]).rows.length, 0);
+  // the audit's two pins on #359 (2026-12-12): a run id with a comma or a parenthesis is quoted in the or() list exactly
+  // as postgrest-js's own in() quoted it before; a failing generations read throws, as before
+  log.length = 0;
+  const odd = ["a,b", "c(d)", "e)f", R1];
+  await readTryViews(fake(), odd, ME);
+  const oddOr = (log.find((e) => e.table === "generations")?.filters.find((f) => f.startsWith("or:")) ?? "").slice(3);
+  const viaIn = (new PostgrestClient("https://golden.supabase.co/rest/v1").from("generations").select("id").in("run_id", odd) as unknown as { url: URL }).url.searchParams.get("run_id");
+  check("(iii) run ids with a comma or a parenthesis are quoted in the or() list as postgrest-js's in() quotes them (the plain uuid not)", [oddOr.split(",id.in.")[0], `run_id.${viaIn}`, oddOr.endsWith(`,id.in.(${R1})`)], [`run_id.in.("a,b","c(d)","e)f",${R1})`, `run_id.in.("a,b","c(d)","e)f",${R1})`, true]);
+  genFail = true;
+  const threw = await readTryViews(fake(), [R1, G1], ME).then(() => "answered", (e: Error) => e.message);
+  genFail = false;
+  check("(iii) a failing generations read throws, as before (no states from the runs alone)", threw, "generations boom");
   tables.workflow_runs = runs0;
   tables.generations = gens0;
 }
@@ -146,6 +162,10 @@ function fake() {
   log.length = 0;
   await readTryViews(fake(), ["r-mine"], ME);
   check("…and by the expression from then on", log.some((e) => e.filters.some((f) => f === "in:run_id" || f.startsWith("or:run_id.in."))), false);
+  genFail = true;
+  const threw = await readTryViews(fake(), ["r-mine"], ME).then(() => "answered", (e: Error) => e.message);
+  genFail = false;
+  check("…where a failing generations read throws too", threw, "generations boom");
   noRunIdCol = false;
 }
 

@@ -3,16 +3,18 @@
 // the team seed and the RV gate together. Every reader already falls back on an error (no keys · the email · the solo
 // seed · no still · RV off); each read is also bounded: one that has not answered within SHELL_READ_MS gives its
 // fallback, so a hung read never holds the page for good (before OP9 a hung read meant no answer at all).
+// OP9 (ii): the layout asks all of it in ONE database call first (readShellOne + shellRestOf, at the end of this file);
+// these reads are its fallback (the function not applied yet, an error, no answer in time).
 
 import { NO_PROVIDER_KEYS, type ProviderKeyStates } from "@/lib/providerKeys";
-import { getProviderKeyStates } from "@/lib/providerKeyStore";
+import { getProviderKeyStates, keyStatesOfRows, type KeyRow } from "@/lib/providerKeyStore";
 import { isOwnStorageUrl } from "@/lib/media";
 import { displayStillOf } from "@/lib/poster";
 import { createAdminClient } from "@/lib/supabase/server";
-import { agencyOwnerSeat, rvAllowedFor } from "@/lib/voice/ownerGate";
+import { agencyAccountId, agencyOwnerSeat, keepSeat, rvAllowedFor } from "@/lib/voice/ownerGate";
 import { thumbUrl } from "@/lib/thumb";
 import { soloSeed, type TeamRole, type TeamSeed } from "@/lib/team";
-import { readTeamSeed } from "@/lib/teamStore";
+import { readTeamSeed, teamSeedOfRows, type MemberRow, type NameRow, type SeatRow } from "@/lib/teamStore";
 
 /** a layout read that has not answered by then gives its fallback (they answer in 20–60 ms on www) */
 export const SHELL_READ_MS = 3_000;
@@ -65,13 +67,18 @@ export async function readProfile(userId: string): Promise<ShellProfile> {
       teamReady = false;
       ({ data, error } = await read("username, is_active"));
     }
-    const row = data as { username?: unknown; is_active?: unknown; account_id?: unknown } | null;
-    const n = row?.username;
-    const acc = teamReady && typeof row?.account_id === "string" && row.account_id ? row.account_id.toLowerCase() : userId;
-    return { name: typeof n === "string" && n.trim() ? n.trim() : null, deactivated: row?.is_active === false, accountId: acc, teamReady };
+    return profileOfRow(data as ProfileRow | null, userId, teamReady);
   } catch {
     return profileFallback(userId);
   }
+}
+
+type ProfileRow = { username?: unknown; is_active?: unknown; account_id?: unknown };
+/** the profile row (or none) → what the layout uses of it. Pure: readProfile and the one-read seed both map here. */
+export function profileOfRow(row: ProfileRow | null | undefined, userId: string, teamReady = true): ShellProfile {
+  const n = row?.username;
+  const acc = teamReady && typeof row?.account_id === "string" && row.account_id ? row.account_id.toLowerCase() : userId;
+  return { name: typeof n === "string" && n.trim() ? n.trim() : null, deactivated: row?.is_active === false, accountId: acc, teamReady };
 }
 
 /** the team seed (teamStore.readTeamSeed — any failure there is the individual seed already; here the client too) */
@@ -118,19 +125,24 @@ export async function readAmbient(userId: string): Promise<string | null> {
       .not("image_urls", "is", null)
       .order("created_at", { ascending: false })
       .limit(10);
-    for (const row of (data ?? []) as { image_urls: unknown }[]) {
-      const urls = Array.isArray(row.image_urls) ? row.image_urls : [];
-      for (const u of urls) {
-        if (typeof u !== "string" || !isOwnStorageUrl(u)) continue;
-        const still = displayStillOf(u) ?? (PICTURE_RE.test(u) ? u : null);
-        if (still) return thumbUrl(still, 400);
-      }
-    }
-    return null;
+    return ambientOfRows((data ?? []) as { image_urls: unknown }[]);
   } catch (e) {
     console.error("(app) layout: ambient read failed (the veil alone):", e instanceof Error ? e.message : e);
     return null;
   }
+}
+
+/** the newest finished rows' image_urls (newest first) → the ambient still, or null. Pure. */
+export function ambientOfRows(rows: readonly { image_urls: unknown }[]): string | null {
+  for (const row of rows) {
+    const urls = Array.isArray(row.image_urls) ? row.image_urls : [];
+    for (const u of urls) {
+      if (typeof u !== "string" || !isOwnStorageUrl(u)) continue;
+      const still = displayStillOf(u) ?? (PICTURE_RE.test(u) ? u : null);
+      if (still) return thumbUrl(still, 400);
+    }
+  }
+  return null;
 }
 
 export type ShellProfile = { name: string | null; deactivated: boolean; accountId: string; teamReady: boolean };
@@ -156,5 +168,92 @@ export function readShellRest(
     within(readTeam(accountId, actor), ms, teamFallback(accountId, actor), "the team read"),
     within(rvAllowedFor(email, userId), ms, false, "the RV gate read"),
     within(agencyOwnerSeat(userId), ms, false, "the agency seat read"),
+  ]);
+}
+
+// ── OP9 (ii), 2026-12-12: the same reads in ONE database call ────────────────────────────────────────────────────────
+// public.shell_seed(p_person, p_agency) (supabase/2026-12-12-op9-shell-seed.sql) answers the rows of all of the reads
+// above in one round trip: the profile, the account's keys (names + last four only), its newest finished outputs'
+// image_urls, its members, the person's seats and their accounts' names, and the agency seat. The shaping stays here,
+// in the same pure functions the reads above use, so both ways give the same values. Missing (not applied yet: PGRST202
+// / 42883) → the reads above, the function asked again after SHELL_FN_RETRY_MS; any other error or no answer in
+// SHELL_READ_MS → the reads above. Each kind is logged once per process.
+
+export const SHELL_FN = "shell_seed";
+export const SHELL_FN_RETRY_MS = 60_000;
+
+export type ShellSeedRows = {
+  profile: ProfileRow | null;
+  keys: (KeyRow & { provider: string })[];
+  ambient: { image_urls: unknown }[];
+  members: MemberRow[];
+  seats: SeatRow[];
+  names: NameRow[];
+  agency_seat: { role?: unknown; removed_at?: unknown } | null;
+};
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+/** the function's answer has the shape the shaping expects. Pure. */
+export function isShellSeedRows(v: unknown): v is ShellSeedRows {
+  return (
+    isObj(v) &&
+    (v.profile === null || isObj(v.profile)) &&
+    (v.agency_seat === null || isObj(v.agency_seat)) &&
+    ["keys", "ambient", "members", "seats", "names"].every((k) => Array.isArray(v[k]))
+  );
+}
+
+/** a "the function is not there" answer: PostgREST's PGRST202 or Postgres' 42883 */
+export const fnMissing = (e: { code?: unknown } | null | undefined): boolean => e?.code === "PGRST202" || e?.code === "42883";
+
+const fnState = { missingUntil: 0, loggedMissing: false, loggedError: false };
+/** the golden's reset (a new process) */
+export const resetShellFn = () => Object.assign(fnState, { missingUntil: 0, loggedMissing: false, loggedError: false });
+
+const FN_TIMEOUT = Symbol("timeout");
+/** One call of shell_seed → the profile and the rows; null = read the way above (missing, an error, no answer in time). */
+export async function readShellOne(userId: string, ms = SHELL_READ_MS, now: () => number = Date.now): Promise<{ profile: ShellProfile; rows: ShellSeedRows } | null> {
+  if (now() < fnState.missingUntil) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const call = (async () => {
+      const { data, error } = await createAdminClient().rpc(SHELL_FN, { p_person: userId, p_agency: agencyAccountId() });
+      if (error) throw Object.assign(new Error(error.message || String(error.code)), { code: error.code });
+      if (!isShellSeedRows(data)) throw new Error("an answer of another shape");
+      return data;
+    })();
+    const got = await Promise.race([call, new Promise<typeof FN_TIMEOUT>((r) => (timer = setTimeout(() => r(FN_TIMEOUT), ms)))]);
+    if (got === FN_TIMEOUT) throw new Error(`no answer in ${ms} ms`);
+    return { profile: profileOfRow(got.profile, userId), rows: got };
+  } catch (e) {
+    if (fnMissing(e as { code?: unknown })) {
+      fnState.missingUntil = now() + SHELL_FN_RETRY_MS;
+      if (!fnState.loggedMissing) console.error(`(app) layout: ${SHELL_FN} is not in the database yet; the layout reads as before (asked again every ${SHELL_FN_RETRY_MS / 1000} s; logged once)`);
+      fnState.loggedMissing = true;
+    } else {
+      if (!fnState.loggedError) console.error(`(app) layout: ${SHELL_FN} failed (the layout reads as before; logged once):`, e instanceof Error ? e.message : e);
+      fnState.loggedError = true;
+    }
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/** readShellRest's five values from shell_seed's rows, with no read: the same pure shaping, and the agency seat row
+ *  kept first (keepSeat) so the RV gate and the seat (the same calls as readShellRest's — "View as a manager" and the
+ *  email rules as there) answer from it. The same order. */
+export async function shellRestOf(
+  rows: ShellSeedRows,
+  { accountId, userId, display, email, role }: { accountId: string; userId: string; display: string; email: string | null; role: TeamRole },
+): Promise<[ProviderKeyStates, string | null, TeamSeed, boolean, boolean]> {
+  const actor = { id: userId, name: display, role };
+  keepSeat(userId, rows.agency_seat);
+  return Promise.all([
+    keyStatesOfRows(rows.keys),
+    ambientOfRows(rows.ambient),
+    teamSeedOfRows(rows.members, rows.seats, rows.names, accountId, actor),
+    within(rvAllowedFor(email, userId), SHELL_READ_MS, false, "the RV gate read"),
+    within(agencyOwnerSeat(userId), SHELL_READ_MS, false, "the agency seat read"),
   ]);
 }
