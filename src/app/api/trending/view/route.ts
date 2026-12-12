@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { TrendingSourceError } from "@/lib/trending/source";
-import { readView } from "@/lib/trending/view";
+import { readView, timed, viewTimingOf, type ViewTimings } from "@/lib/trending/view";
 
 // Trending — the tab's view, computed on the server (OP6, lib/trending/view.ts).
 //   GET  ?<the page's own query: type country status network tag… character added_by sort window>&limit[&since]
@@ -13,14 +13,23 @@ import { readView } from "@/lib/trending/view";
 // The next tiles: GET /api/trending/view/items?ids=…[&<a library's query>] (a read, so a GET — the account's event log
 // notes every POST).
 // Session auth; the account's rows only. The agency's failures answer as TrendingSourceError says (502 / 504).
+// Server-Timing (SP-W5 4, 2026-12-12): gate, read, index, chars, marks, other, view, rows, copies, saved, json (ms) +
+// bytes (the body's size, in the dur field) — where the page's slowest read spends its time, seen from a walk.
 
 export async function GET(req: NextRequest) {
+  const t0 = performance.now();
   const { user, refusal } = await requireActiveUser();
   if (!user) return refusal;
+  const t: ViewTimings = { gate: performance.now() - t0 };
   try {
-    const v = await readView(user.id, req.nextUrl.searchParams);
+    const v = await timed(t, "read", () => readView(user.id, req.nextUrl.searchParams, t));
     if (!v) return NextResponse.json({ error: "That profile isn't followed." }, { status: 404 });
-    return NextResponse.json(v);
+    // the same body NextResponse.json(v) sends, its JSON timed and sized
+    const j0 = performance.now();
+    const body = JSON.stringify(v);
+    t.json = performance.now() - j0;
+    t.bytes = Buffer.byteLength(body);
+    return new NextResponse(body, { headers: { "Content-Type": "application/json", "Server-Timing": viewTimingOf(t) } });
   } catch (err) {
     if (err instanceof TrendingSourceError) return failed(err, err.status);
     return failed(err);
