@@ -1,7 +1,10 @@
 // VE1 (2026-12-12, docs/changes/2026-12-12-voice-engine-ve1.md): the Voice engine's two nodes (its recipe
 // src/lib/recipes/voiceEngine.ts). Their ElevenLabs / WaveSpeed part is done by the app (the signed
 // /api/webhooks/voice-step — lib/voiceEngine/stepCall.ts: the voice keys live on Vercel, not on the worker); the node
-// waits for it here, in the run's task.
+// waits for it here, in the run's task — through the task's checkpointed wait (ctx.wait, wave 4 A3: the in-process
+// timer it used counted as compute, and a long dub + lip-sync passed the task's 60-minute maxDuration, the paid result
+// lost). Each node keeps the job it submitted on its step's row before its first wait (ctx.saveJob); a task that stops
+// mid-wait is followed by one that looks at that same job (`resume`) — never a second submit.
 //   voice    the reel's speech dubbed (ElevenLabs Dubbing v2, the speaker's own voice, at the bar's Speaker similarity)
 //            or her line said (her CRM voice) → audio (an MP3 on our storage). Instant, free here (the agency's plan).
 //   lipsync  LatentSync on WaveSpeed (TEMPORARY, until it is on Atlas): the audio onto the reel → the video, copied to our
@@ -11,7 +14,7 @@ import { RUN_MODE } from "@/lib/models/types";
 import { dubLanguageName } from "@/lib/dubbing/languages";
 import { DUB_V2_NAME, LATENTSYNC_MODEL, lipInfo, readVoiceAsk, stepError } from "@/lib/voiceEngine/model";
 import { StepCallError, callStep } from "@/lib/voiceEngine/stepCall";
-import type { NodeDef, NodeInput, NodeStartResult } from "@/lib/workflows/types";
+import { isTaskStop, type NodeCtx, type NodeDef, type NodeInput, type NodeStartResult } from "@/lib/workflows/types";
 
 const F = (name: string, kind: NodeInput["kind"], label: string, more: Partial<NodeInput> = {}): NodeInput =>
   ({ name, label, description: label, kind, required: false, ...more }) as NodeInput;
@@ -26,12 +29,14 @@ const MISSES_MAX = 6;
 const failed = (error: string, transient = false): NodeStartResult => ({ ok: false, status: transient ? 502 : 400, error, ...(transient ? { transient: true } : {}) });
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** look at a job until it is done: `look` answers { state }; a look that throws counts as a miss */
-async function until<T extends { state: string; error?: string | null }>(look: () => Promise<T>, every: number, max: number): Promise<T> {
+/** look at a job until it is done: `look` answers { state }; a look that throws counts as a miss. Each pause is the
+ *  task's checkpointed wait (ctx.wait — not compute); a timer only where there is none (a golden, an in-process call). */
+async function until<T extends { state: string; error?: string | null }>(ctx: NodeCtx, look: () => Promise<T>, every: number, max: number): Promise<T> {
   const end = Date.now() + max;
+  const wait = ctx.wait ?? sleep;
   let misses = 0;
   for (;;) {
-    await sleep(every);
+    await wait(every);
     try {
       const r = await look();
       misses = 0;
@@ -45,6 +50,30 @@ async function until<T extends { state: string; error?: string | null }>(look: (
 }
 
 type Look = { state: string; error?: string | null };
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+/** the job kept on the step's row → its ids (null = none usable) */
+type DubJob = { projectId: string; languageId: string };
+const dubJobOf = (v: Record<string, unknown>): DubJob | null => (str(v.projectId) && str(v.languageId) ? { projectId: str(v.projectId), languageId: str(v.languageId) } : null);
+const lipJobOf = (v: Record<string, unknown>): string | null => str(v.job) || null;
+
+/** keep the submitted job before the first wait; a write that fails is said, and the node goes on (its result still
+ *  lands; only a resume after a stop would not find the job) */
+async function keep(ctx: NodeCtx, job: Record<string, unknown>): Promise<void> {
+  if (ctx.saveJob && !(await ctx.saveJob(job))) console.error(`voice step ${ctx.stepId}: the submitted job could not be kept on its row`);
+}
+
+/** the dub looked at until ElevenLabs is done → the step's answer */
+async function followDub(ctx: NodeCtx, job: DubJob): Promise<NodeStartResult> {
+  try {
+    const done = await until(ctx, () => callStep<Look & { audioUrl?: string }>({ op: "dubStatus", userId: ctx.userId, projectId: job.projectId, languageId: job.languageId, runId: ctx.runId }), DUB_POLL_MS, DUB_MAX_MS);
+    if (done.state !== "done" || !done.audioUrl) return failed(stepError("Dub", DUB_V2_NAME, done.error ?? "it failed"));
+    return { ok: true, outputs: { audio: done.audioUrl, dubbedVideo: null } };
+  } catch (e) {
+    if (isTaskStop(e)) throw e; // the run ended or passed to a newer task: never a failure
+    return failed(e instanceof StepCallError ? e.message : stepError("Dub", DUB_V2_NAME, why(e)), e instanceof StepCallError && e.transient);
+  }
+}
 
 export const voiceNode: NodeDef = {
   kind: "voice",
@@ -81,14 +110,19 @@ export const voiceNode: NodeDef = {
         return failed(e instanceof StepCallError ? e.message : stepError("Her line", "ElevenLabs", why(e)), e instanceof StepCallError && e.transient);
       }
     }
+    let job: DubJob;
     try {
-      const { projectId, languageId } = await callStep<{ projectId: string; languageId: string }>({ op: "dubStart", userId: ctx.userId, video: ask.video, target: ask.target, similarity: ask.similarity, name: `Dubbing + Lip-sync · ${dubLanguageName(ask.target)} · run ${ctx.runId}` });
-      const done = await until(() => callStep<Look & { audioUrl?: string }>({ op: "dubStatus", userId: ctx.userId, projectId, languageId, runId: ctx.runId }), DUB_POLL_MS, DUB_MAX_MS);
-      if (done.state !== "done" || !done.audioUrl) return failed(stepError("Dub", DUB_V2_NAME, done.error ?? "it failed"));
-      return { ok: true, outputs: { audio: done.audioUrl, dubbedVideo: null } };
+      job = await callStep<DubJob>({ op: "dubStart", userId: ctx.userId, video: ask.video, target: ask.target, similarity: ask.similarity, name: `Dubbing + Lip-sync · ${dubLanguageName(ask.target)} · run ${ctx.runId}` });
     } catch (e) {
       return failed(e instanceof StepCallError ? e.message : stepError("Dub", DUB_V2_NAME, why(e)), e instanceof StepCallError && e.transient);
     }
+    await keep(ctx, { projectId: job.projectId, languageId: job.languageId });
+    return followDub(ctx, job);
+  },
+  // a task that stopped while the dub ran: the same project looked at again (her line is instant: never kept)
+  resume: async (ctx, _w, saved): Promise<NodeStartResult> => {
+    const job = dubJobOf(saved);
+    return job ? followDub(ctx, job) : failed(stepError("Dub", DUB_V2_NAME, "the dub it started could not be found again"));
   },
 };
 
@@ -117,39 +151,20 @@ export const lipsyncNode: NodeDef = {
     const video = typeof w.video === "string" ? w.video : "";
     const audio = typeof w.audio === "string" ? w.audio : "";
     if (!isOwnStorageUrl(video) || !isOwnStorageUrl(audio)) return failed(stepError("Lip-sync", LIP_NAME, "the reel and the voice must be on our storage"));
-    let url: string;
+    let job: string;
     try {
-      const { job } = await callStep<{ job: string }>({ op: "lipStart", userId: ctx.userId, video, audio });
-      const done = await until(() => callStep<Look & { url?: string }>({ op: "lipStatus", userId: ctx.userId, job, runId: ctx.runId }), LIP_POLL_MS, LIP_MAX_MS);
-      if (done.state !== "done" || !done.url) return failed(stepError("Lip-sync", LIP_NAME, done.error ?? "it failed"));
-      url = done.url;
+      job = (await callStep<{ job: string }>({ op: "lipStart", userId: ctx.userId, video, audio })).job;
     } catch (e) {
       return failed(e instanceof StepCallError ? e.message : stepError("Lip-sync", LIP_NAME, why(e)), e instanceof StepCallError && e.transient);
     }
-    // the step's row: the lip-synced reel, completed — the try, the Feed and the Lightbox read it like any model's
-    const id = ctx.generationId(0);
-    const at = new Date(ctx.now()).toISOString();
-    const characterId = typeof w.characterId === "string" && w.characterId ? w.characterId : (ctx.characterId ?? null);
-    const { error } = await ctx.admin.from("generations").insert({
-      id,
-      user_id: ctx.userId,
-      status: "completed",
-      endpoint: "wavespeed",
-      model: LATENTSYNC_MODEL,
-      mode: RUN_MODE,
-      sampler_backend: "wavespeed",
-      prompt: "Dubbing + Lip-sync · LatentSync",
-      params: {
-        ...ctx.extraParams,
-        run: { model: LATENTSYNC_MODEL, name: LIP_NAME, kind: "video", task: "lipsync", inputs: { video, audio }, characterId },
-        creditCost: 0,
-      },
-      image_urls: [url],
-      completed_at: at,
-      ...(characterId ? { character_id: characterId } : {}),
-    });
-    if (error && error.code !== "23505") return failed(stepError("Lip-sync", LIP_NAME, `the video was made but could not be saved (${error.message})`), true);
-    return { ok: true, generationId: id };
+    await keep(ctx, { job });
+    return followLip(ctx, w, video, audio, job);
+  },
+  // a task that stopped while LatentSync ran: the same job looked at again (paid once)
+  resume: async (ctx, w, saved): Promise<NodeStartResult> => {
+    const job = lipJobOf(saved);
+    if (!job) return failed(stepError("Lip-sync", LIP_NAME, "the job it started could not be found again"));
+    return followLip(ctx, w, typeof w.video === "string" ? w.video : "", typeof w.audio === "string" ? w.audio : "", job);
   },
   onSettle: (rows) => {
     const r = rows[0];
@@ -158,3 +173,40 @@ export const lipsyncNode: NodeDef = {
     return { ok: false, error: r?.error ?? stepError("Lip-sync", LIP_NAME, "it gave no video") };
   },
 };
+
+/** LatentSync looked at until it is done, then the step's row (the lip-synced reel, completed) → its id */
+async function followLip(ctx: NodeCtx, w: Record<string, unknown>, video: string, audio: string, job: string): Promise<NodeStartResult> {
+  let url: string;
+  try {
+    const done = await until(ctx, () => callStep<Look & { url?: string }>({ op: "lipStatus", userId: ctx.userId, job, runId: ctx.runId }), LIP_POLL_MS, LIP_MAX_MS);
+    if (done.state !== "done" || !done.url) return failed(stepError("Lip-sync", LIP_NAME, done.error ?? "it failed"));
+    url = done.url;
+  } catch (e) {
+    if (isTaskStop(e)) throw e;
+    return failed(e instanceof StepCallError ? e.message : stepError("Lip-sync", LIP_NAME, why(e)), e instanceof StepCallError && e.transient);
+  }
+  // the step's row: the lip-synced reel, completed — the try, the Feed and the Lightbox read it like any model's
+  const id = ctx.generationId(0);
+  const at = new Date(ctx.now()).toISOString();
+  const characterId = typeof w.characterId === "string" && w.characterId ? w.characterId : (ctx.characterId ?? null);
+  const { error } = await ctx.admin.from("generations").insert({
+    id,
+    user_id: ctx.userId,
+    status: "completed",
+    endpoint: "wavespeed",
+    model: LATENTSYNC_MODEL,
+    mode: RUN_MODE,
+    sampler_backend: "wavespeed",
+    prompt: "Dubbing + Lip-sync · LatentSync",
+    params: {
+      ...ctx.extraParams,
+      run: { model: LATENTSYNC_MODEL, name: LIP_NAME, kind: "video", task: "lipsync", inputs: { video, audio }, characterId },
+      creditCost: 0,
+    },
+    image_urls: [url],
+    completed_at: at,
+    ...(characterId ? { character_id: characterId } : {}),
+  });
+  if (error && error.code !== "23505") return failed(stepError("Lip-sync", LIP_NAME, `the video was made but could not be saved (${error.message})`), true);
+  return { ok: true, generationId: id };
+}
