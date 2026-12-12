@@ -6,13 +6,16 @@ import { listDubs, startDub } from "@/lib/dubbing/server";
 import { requireVoiceUser } from "@/lib/voice/routeGate";
 import { voiceStore } from "@/lib/voice/store";
 
-// DB1 (2026-12-12, docs/changes/2026-12-12-dubbing.md): Dubbing — a video's speech in another language, in the speaker's
-// own cloned voice (ElevenLabs Dubbing, paid by the agency's ElevenLabs plan).
-//   GET  → { dubs: [DubView] }  the account's dubs, newest first
-//   POST { source: { kind: "link", url } | { kind: "upload", url, filename? }, target, sourceLang?, speakers?,
-//          keepBackground?, highestResolution?, watermark?, start?, end?, name? } → { dub: DubView }
+// DB1 → DB2 (2026-12-12, docs/changes/2026-12-12-dubbing.md): Dubbing — a video's speech in another language, in the
+// speaker's own cloned voice (ElevenLabs Dubbing v2, paid by the agency's ElevenLabs plan).
+//   GET  → { dubs: [DubView] }  the account's dubs, newest first (Dubbing v1 dubs of the history included)
+//   POST { source: { kind: "upload", url, filename? }, target, sourceLang?, similarity?, start?, end?, durationSec?,
+//          name? } → { dub: DubView }   (a "link" source is refused in words: v2 dubs an upload)
 // Session auth + the RV gate (RV_PREVIEW_EMAILS, never a client account): off it → 404 { error: "not_found" }, as every
-// /api/voice/* route. An upload is on our storage already (the presigned PUT): ElevenLabs reads it by its public URL.
+// /api/voice/* route. An upload is on our storage already (the presigned PUT): ElevenLabs reads it by its public URL —
+// or, with From / To, a cut of it made here first (ffmpeg; hence maxDuration).
+
+export const maxDuration = 300;
 
 export async function GET() {
   const { user, refusal } = await requireVoiceUser();

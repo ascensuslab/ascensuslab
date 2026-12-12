@@ -1,18 +1,18 @@
-// DB1 (2026-12-12, docs/changes/2026-12-12-dubbing.md): Dubbing — PURE (scripts/dubbing-golden.mts). A video's speech
-// in another language, in the speaker's own cloned voice, by ElevenLabs Dubbing (POST /v1/dubbing).
-//   • the request: the body the route takes (readDubBody) → the ElevenLabs form (dubFormOf)
-//   • the link: which site a pasted link is (linkKindOf) — ElevenLabs fetches it, not us
-//   • the status: ElevenLabs' words → working | done | failed (dubStateOf)
+// DB1 → DB2 (2026-12-12, docs/changes/2026-12-12-dubbing.md): Dubbing — PURE (scripts/dubbing-golden.mts). A video's
+// speech in another language, in the speaker's own cloned voice, by ElevenLabs Dubbing v2 (POST /v1/dubbing/project,
+// model "dubbing_v2" — the model elevenlabs.io's Dubbing page uses).
+//   • the request: the body the route takes (readDubBody) → the project's form (dubProjectFormOf) and, when the
+//     similarity isn't the default, the language target's body (dubLanguageBodyOf)
+//   • the link: which site a v1 dub's link was (linkKindOf, LINK_LABEL — the history's labels; v2 takes uploads only)
+//   • the status: ElevenLabs' words → working | done | failed (dubV2StateOf; dubStateOf for a v1 dub)
 //   • the history: one JSON document per account in the voice store (`generations/<owner>/dubbing/index.json`), newest
 //     first, the last DUB_HISTORY_MAX — no table, no migration (as RealVoice's history)
 //   • the error words: an ElevenLabs refusal → one sentence for the person (dubFailureOf, dubErrorWords)
 import { isOwnStorageUrl } from "@/lib/media";
 import { ownerSegment } from "@/lib/voice/keys";
-import { isDubLanguage } from "@/lib/dubbing/languages";
+import { baseLanguage, isDubLanguage, isDubSourceLanguage } from "@/lib/dubbing/languages";
 
 export const DUB_HISTORY_MAX = 200;
-/** the speakers menu's top (0 = ElevenLabs detects them) */
-export const DUB_MAX_SPEAKERS = 9;
 /** a dub's name, at most */
 export const DUB_NAME_MAX = 80;
 
@@ -50,28 +50,33 @@ export function linkKindOf(raw: unknown): LinkKind | null {
 }
 
 // ── the request ───────────────────────────────────────────────────────────────────────────────────────────────────
+/** A dub's source. Dubbing v2 (DB2) takes an upload only — the dubbed video is rebuilt here from the source video and
+ *  ElevenLabs' dubbed track, so the video must be on our storage. A "link" source is a Dubbing v1 dub of the history. */
 export type DubSource = { kind: "link"; url: string; site: LinkKind } | { kind: "upload"; url: string; filename: string | null };
 
+/** Speaker similarity: ElevenLabs' `voice_settings.cloning_strength`, 0–10, default 7 (OpenAPI VoiceSettings, read
+ *  2026-12-12) — the site's "Speaker similarity" slider, left at its default by Adam. */
+export const DUB_SIMILARITY_MIN = 0;
+export const DUB_SIMILARITY_MAX = 10;
+export const DUB_SIMILARITY_DEFAULT = 7;
+
 export type DubRequest = {
-  source: DubSource;
-  /** a DUB_LANGUAGES code */
+  source: { kind: "upload"; url: string; filename: string | null };
+  /** a DUB_LANGUAGES tag ("en-US", "es") */
   target: string;
-  /** "auto" or a DUB_LANGUAGES code */
+  /** "auto" or a base DUB_LANGUAGES tag */
   sourceLang: string;
-  /** 0 = detect */
-  speakers: number;
-  /** keep the music and sounds under the voices (drop_background_audio = !keepBackground) */
-  keepBackground: boolean;
-  highestResolution: boolean;
-  watermark: boolean;
+  /** speaker similarity, DUB_SIMILARITY_MIN..MAX */
+  similarity: number;
   /** only a part of the source, in whole seconds (null = from the start / to the end) */
   start: number | null;
   end: number | null;
-  /** the dub's name (the file name or the link's site when none) */
+  /** the whole video's length as the browser read it (the price estimate before ElevenLabs measures it), or null */
+  durationSec: number | null;
+  /** the dub's name (the file name when none) */
   name: string;
 };
 
-const bool = (v: unknown, dflt: boolean): boolean => (typeof v === "boolean" ? v : dflt);
 const secs = (v: unknown): number | null | "bad" => {
   if (v === null || v === undefined || v === "") return null;
   const n = typeof v === "string" ? Number(v) : v;
@@ -82,76 +87,66 @@ const cleanName = (s: unknown): string =>
   typeof s === "string" ? s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, DUB_NAME_MAX) : "";
 
 /** The route's body → the dub to make, or the sentence that refuses it (nothing is called before this passes).
- *  { source: { kind: "link", url } | { kind: "upload", url, filename? }, target, sourceLang?, speakers?, keepBackground?,
- *    highestResolution?, watermark?, start?, end?, name? } */
+ *  { source: { kind: "upload", url, filename? }, target, sourceLang?, similarity?, start?, end?, durationSec?, name? } */
 export function readDubBody(raw: unknown): DubRequest | { error: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: "Send a video to dub." };
   const b = raw as Record<string, unknown>;
   const s = b.source as Record<string, unknown> | null | undefined;
-  if (!s || typeof s !== "object") return { error: "Paste a link or upload a video." };
-  let source: DubSource;
-  if (s.kind === "upload") {
-    // an upload rides on our own storage (the presigned PUT, lib/uploadClient): only a file there is taken
-    if (!isOwnStorageUrl(s.url)) return { error: "The upload didn't finish — upload the video again." };
-    source = { kind: "upload", url: s.url, filename: cleanName(s.filename) || null };
-  } else if (s.kind === "link") {
-    const url = typeof s.url === "string" ? s.url.trim() : "";
-    const site = linkKindOf(url);
-    if (!site) return { error: "That isn't a link — paste a YouTube, TikTok, Instagram or X link, or a link to a video file." };
-    source = { kind: "link", url, site };
-  } else {
-    return { error: "Paste a link or upload a video." };
-  }
+  if (!s || typeof s !== "object") return { error: "Upload a video to dub." };
+  if (s.kind === "link") return { error: DUB_WORDS.uploadOnly };
+  if (s.kind !== "upload") return { error: "Upload a video to dub." };
+  // an upload rides on our own storage (the presigned PUT, lib/uploadClient): only a file there is taken
+  if (!isOwnStorageUrl(s.url)) return { error: "The upload didn't finish — upload the video again." };
+  const source = { kind: "upload" as const, url: s.url, filename: cleanName(s.filename) || null };
   if (!isDubLanguage(b.target)) return { error: "Choose the language to dub into." };
   const sourceLang = b.sourceLang === undefined || b.sourceLang === null || b.sourceLang === "" ? "auto" : b.sourceLang;
-  if (sourceLang !== "auto" && !isDubLanguage(sourceLang)) return { error: "That source language isn't one ElevenLabs dubs from." };
-  if (sourceLang === b.target) return { error: "The video is already in that language — choose another one." };
-  const speakers = b.speakers === undefined || b.speakers === null ? 0 : Number(b.speakers);
-  if (!Number.isInteger(speakers) || speakers < 0 || speakers > DUB_MAX_SPEAKERS) return { error: `Speakers: Auto, or 1 to ${DUB_MAX_SPEAKERS}.` };
+  if (sourceLang !== "auto" && !isDubSourceLanguage(sourceLang)) return { error: "That source language isn't one ElevenLabs dubs from." };
+  if (sourceLang === baseLanguage(b.target) && !b.target.includes("-")) return { error: "The video is already in that language — choose another one." };
+  const similarity = b.similarity === undefined || b.similarity === null ? DUB_SIMILARITY_DEFAULT : Number(b.similarity);
+  if (!Number.isInteger(similarity) || similarity < DUB_SIMILARITY_MIN || similarity > DUB_SIMILARITY_MAX) return { error: `Speaker similarity: ${DUB_SIMILARITY_MIN} to ${DUB_SIMILARITY_MAX}.` };
   const start = secs(b.start);
   const end = secs(b.end);
   if (start === "bad" || end === "bad") return { error: "From and To are seconds into the video (0 or more)." };
   if (start !== null && end !== null && end <= start) return { error: "To must come after From." };
-  const name = cleanName(b.name) || (source.kind === "upload" ? (source.filename ?? LINK_LABEL.upload) : `${LINK_LABEL[source.site]} video`);
-  return {
-    source,
-    target: b.target,
-    sourceLang: sourceLang as string,
-    speakers,
-    keepBackground: bool(b.keepBackground, true),
-    highestResolution: bool(b.highestResolution, false),
-    watermark: bool(b.watermark, false),
-    start,
-    end,
-    name,
-  };
+  const d = typeof b.durationSec === "number" && Number.isFinite(b.durationSec) && b.durationSec > 0 && b.durationSec < 6 * 3600 ? b.durationSec : null;
+  if (d !== null && start !== null && start >= d) return { error: "From is past the end of the video." };
+  const name = cleanName(b.name) || source.filename || LINK_LABEL.upload;
+  return { source, target: b.target, sourceLang: sourceLang as string, similarity, start, end, durationSec: d, name };
 }
 
-/** The dub → ElevenLabs' multipart fields (POST /v1/dubbing), in a fixed order. The source always goes as `source_url`:
- *  an upload is already on our public storage (a Vercel function takes ≤ 4.5 MB, so the browser never sends the file to
- *  us). Booleans as "true" / "false" (FastAPI form parsing); start / end only when set. */
-export function dubFormOf(r: DubRequest): [string, string][] {
+/** True when the dub keeps the whole video (no From / To): ElevenLabs then reads the upload itself, else a cut of it. */
+export const isWholeVideo = (r: Pick<DubRequest, "start" | "end">): boolean => (r.start === null || r.start === 0) && r.end === null;
+
+/** The dub → ElevenLabs' multipart fields for POST /v1/dubbing/project (Dubbing v2), in a fixed order. `sourceUrl` =
+ *  the upload, or its From / To cut (both on our public storage — a Vercel function takes ≤ 4.5 MB, so the file never
+ *  passes through us). Source language only when chosen (omitted = auto-detect). The target rides along
+ *  (`target_language`, the first language, prepaid by the project's minimum charge) when the similarity is the
+ *  default — the site's case — since this shortcut takes no voice settings; otherwise dubLanguageBodyOf adds it. */
+export function dubProjectFormOf(r: DubRequest, sourceUrl: string): [string, string][] {
   const out: [string, string][] = [
-    ["name", r.name],
-    ["source_url", r.source.url],
-    ["source_lang", r.sourceLang],
-    ["target_lang", r.target],
-    ["num_speakers", String(r.speakers)],
-    ["watermark", String(r.watermark)],
-    ["highest_resolution", String(r.highestResolution)],
-    ["drop_background_audio", String(!r.keepBackground)],
-    ["mode", "automatic"],
+    ["source_url", sourceUrl],
+    ["model_id", DUB_MODEL],
+    ["reference", r.name.slice(0, 500)],
   ];
-  if (r.start !== null) out.push(["start_time", String(r.start)]);
-  if (r.end !== null) out.push(["end_time", String(r.end)]);
+  if (r.sourceLang !== "auto") out.push(["source_language", r.sourceLang]);
+  if (r.similarity === DUB_SIMILARITY_DEFAULT) out.push(["target_language", r.target]);
   return out;
 }
+/** The JSON body of POST /v1/dubbing/project/{id}/language, or null when the project's create already queued it. */
+export function dubLanguageBodyOf(r: DubRequest): { target_language: string; voice_settings: { cloning_strength: number } } | null {
+  if (r.similarity === DUB_SIMILARITY_DEFAULT) return null;
+  return { target_language: r.target, voice_settings: { cloning_strength: r.similarity } };
+}
 
-// ── the status ────────────────────────────────────────────────────────────────────────────────────────────────────
+/** The Dubbing v2 model id (POST /v1/dubbing/project `model_id`; also its default — sent anyway, so a change of
+ *  ElevenLabs' default never changes Lab's dubs). */
+export const DUB_MODEL = "dubbing_v2";
+
+// ── the status ──────────────────────────────────────────────────────────────────────────────────────────────────
 export type DubState = "working" | "done" | "failed";
 
-/** ElevenLabs' status ("dubbing", "dubbed", "failed", or a step's word like "queued" / "preparing" / "cloning") →
- *  ours. An error with no final status is a failure. */
+/** Dubbing v1 (the history's old dubs): ElevenLabs' status ("dubbing", "dubbed", "failed", …) → ours. An error with
+ *  no final status is a failure. */
 export function dubStateOf(status: unknown, error?: unknown): DubState {
   const s = typeof status === "string" ? status.trim().toLowerCase() : "";
   if (s === "dubbed") return "done";
@@ -160,8 +155,19 @@ export function dubStateOf(status: unknown, error?: unknown): DubState {
   return "working";
 }
 
-/** The stored file's extension from its content type: an MP4 when it is a video, else an MP3 (ElevenLabs answers
- *  video/mp4 for a video source and audio/mpeg for an audio one). */
+/** Dubbing v2: the project's status (queued | preparing | ready | failed) and its language target's (queued |
+ *  processing | completed | stale | failed; null while there is none yet) → ours. "stale" = the transcript was edited
+ *  after the output was made: the output is still there, so it counts as done. */
+export function dubV2StateOf(project: unknown, language: unknown): DubState {
+  const p = typeof project === "string" ? project.toLowerCase() : "";
+  const l = typeof language === "string" ? language.toLowerCase() : "";
+  if (p === "failed" || l === "failed") return "failed";
+  if (l === "completed" || l === "stale") return "done";
+  return "working";
+}
+
+/** The stored file's extension: an MP4 when the source has video, else an MP3 (a v1 dub: from ElevenLabs' content
+ *  type — video/mp4 for a video source, audio/mpeg for an audio one). */
 export function dubExtOf(contentType: string | null | undefined): "mp4" | "mp3" {
   const t = String(contentType ?? "").toLowerCase();
   return t.startsWith("audio/") ? "mp3" : "mp4";
@@ -170,24 +176,34 @@ export const dubContentTypeOf = (ext: "mp4" | "mp3"): string => (ext === "mp3" ?
 
 // ── the history ───────────────────────────────────────────────────────────────────────────────────────────────────
 export type DubItem = {
-  /** ElevenLabs' dubbing_id */
+  /** ElevenLabs' id: a v2 project_id ("proj_…") or a v1 dubbing_id */
   id: string;
+  /** the model: "v2" (DB2, the project API) — absent = a Dubbing v1 dub of the history (DB1) */
+  engine?: "v2";
+  /** v2: the language target's id (null until ElevenLabs lists it) */
+  languageId?: string | null;
   name: string;
   source: DubSource;
+  /** v2: the file ElevenLabs dubbed (the upload, or its From / To cut) — the video the dubbed track is laid on */
+  partUrl?: string | null;
   sourceLang: string;
   /** the language ElevenLabs heard (set once dubbed), null before */
   detectedLang: string | null;
   target: string;
-  options: { speakers: number; keepBackground: boolean; highestResolution: boolean; watermark: boolean; start: number | null; end: number | null };
+  /** v2 keeps similarity / start / end; a v1 dub also has speakers, keepBackground, highestResolution, watermark */
+  options: { similarity?: number; speakers?: number; keepBackground?: boolean; highestResolution?: boolean; watermark?: boolean; start: number | null; end: number | null };
   state: DubState;
   /** ElevenLabs' own status word, as last read */
   status: string;
   /** the failure in plain words (state "failed") */
   error: string | null;
-  /** ElevenLabs' estimate of the work, in seconds, at the start */
+  /** v1: ElevenLabs' estimate of the work, in seconds, at the start */
   expectedSec: number | null;
   /** the dubbed media's length, in seconds (once known) */
   durationSec: number | null;
+  /** v2: the price — `estimated` until ElevenLabs says what it used (its API doesn't, 2026-12-12: the estimate from the
+   *  measured length then stays, marked as such) */
+  price?: { credits: number; usd: number; estimated: boolean } | null;
   /** the dubbed file once copied to our store: its extension (null until then) */
   ext: "mp4" | "mp3" | null;
   created_at: string;
@@ -197,7 +213,7 @@ export type DubItem = {
   by: string;
 };
 
-/** A dub id as the routes take it (ElevenLabs' dubbing_id: letters, digits, "_" and "-"). */
+/** A dub id as the routes take it (ElevenLabs' project_id "proj_…" or v1 dubbing_id: letters, digits, "_" and "-"). */
 export const isDubId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{6,64}$/.test(v);
 
 export const dubPrefix = (ownerId: string): string => `generations/${ownerSegment(ownerId)}/dubbing`;
@@ -234,11 +250,12 @@ export const DUB_WORDS = {
   notConfigured: "Dubbing isn't set up on this server yet (ELEVENLABS_API_KEY).",
   quota: "There aren't enough ElevenLabs credits left for this dub — dub a shorter part (From / To) or top up the ElevenLabs plan.",
   refused: (http: number) => `ElevenLabs refused Lab's key (HTTP ${http}).`,
+  uploadOnly: "Dubbing v2 works from a file — download the video, then upload it here.",
   noPermission: "Lab's ElevenLabs key isn't allowed to dub yet — in ElevenLabs › API keys, give the key the Dubbing permission (read and write).",
   busy: "ElevenLabs is busy right now — try again in a minute.",
-  watermark: "The ElevenLabs plan only allows dubs with a watermark — turn Watermark on and try again.",
+  watermark: "The ElevenLabs plan only allows dubs with a watermark.",
   tooLong: "This video is too long for the ElevenLabs plan — dub a part of it (From / To) or a shorter video.",
-  badLink: "ElevenLabs couldn't read this link — check it opens without a login, or download the video and upload it.",
+  badLink: "ElevenLabs couldn't read this video — upload it again (MP4, MOV or WebM).",
   timeout: "ElevenLabs didn't answer in time — try again.",
   failed: "The dub couldn't be made this time — try again.",
 } as const;

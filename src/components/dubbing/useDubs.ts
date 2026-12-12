@@ -5,6 +5,8 @@
 //     (GET /api/voice/dubbing/<id>) every DUB_POLL_MS, one at a time — the list is the server's, so a reload picks the
 //     polling up where it was. `add` puts a new dub in front; `remove` deletes one (DELETE).
 //   - startDub: POST /api/voice/dubbing (the route's `error` text is thrown as the message).
+//   - readVideoSeconds (DB2): a picked file's length, read in the browser from its metadata (nothing played) — the
+//     price estimate before the dub starts (lib/dubbing/price.ts).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiCall } from "@/lib/apiCall";
 import type { DubView } from "@/lib/dubbing/view";
@@ -12,17 +14,33 @@ import type { DubView } from "@/lib/dubbing/view";
 export const DUB_POLL_MS = 5000;
 
 export type DubBody = {
-  source: { kind: "link"; url: string } | { kind: "upload"; url: string; filename?: string };
+  source: { kind: "upload"; url: string; filename?: string };
   target: string;
   sourceLang: string;
-  speakers: number;
-  keepBackground: boolean;
-  highestResolution: boolean;
-  watermark: boolean;
+  similarity: number;
   start: number | null;
   end: number | null;
+  durationSec: number | null;
   name?: string;
 };
+
+/** A video file's length in seconds, from its metadata (a detached, muted element; never played), or null. */
+export function readVideoSeconds(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    v.preload = "metadata";
+    v.muted = true;
+    const done = (s: number | null) => {
+      URL.revokeObjectURL(url);
+      v.removeAttribute("src");
+      resolve(s);
+    };
+    v.onloadedmetadata = () => done(Number.isFinite(v.duration) && v.duration > 0 ? v.duration : null);
+    v.onerror = () => done(null);
+    v.src = url;
+  });
+}
 
 export async function startDub(body: DubBody): Promise<DubView> {
   const r = await apiCall<{ dub: DubView }>("POST", "/api/voice/dubbing", body, "dubbing");

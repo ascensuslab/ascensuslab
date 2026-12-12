@@ -1,15 +1,18 @@
 "use client";
 
-// DB1 (2026-12-12, docs/changes/2026-12-12-dubbing.md): Dubbing — a video's speech in another language, in the speaker's
-// own cloned voice (ElevenLabs Dubbing). For a login on the RealVoice preview gate only (the page 404s for anyone else).
+// DB1 → DB2 (2026-12-12, docs/changes/2026-12-12-dubbing.md): Dubbing — a video's speech in another language, in the
+// speaker's own cloned voice (ElevenLabs Dubbing v2, the elevenlabs.io Dubbing page's model). For a login on the
+// RealVoice preview gate only (the page 404s for anyone else). The logic lives in lib/dubbing/* (+ useDubs): this file
+// is the screen only, so it can move into a Studio mode as it is.
 //   - the title row: Dubbing · what it does
-//   - New dub: Link | Upload (an upload goes straight to our storage — the presigned PUT, lib/uploadClient — as soon as
-//     it is picked; ElevenLabs then reads it by its URL) · Dub into (the language menu, Common first) · Spoken in (Auto-
-//     detect) · More options (folded: Speakers, Keep background sound, Highest resolution, Watermark, Only a part From /
-//     To in seconds) · Dub (the black main action; ElevenLabs is paid by the agency's plan, so no price on it)
+//   - New dub: the upload (straight to our storage — the presigned PUT, lib/uploadClient — as soon as it is picked; its
+//     length read in the browser) · Dub into (Common first, dialects like American English) · Spoken in (Auto-detect)
+//     · More options (folded: Speaker similarity 0–10, default 7 as on the site; Only a part From / To in seconds) ·
+//     the price (≈ credits · $, from the length and From / To — lib/dubbing/price.ts) · Dub, its price on it (the
+//     Studio's Generate form)
 //   - Your dubs, newest first: working (a sweep bar, the time since it started — the polling survives a reload: the
-//     list is the server's), done (the player — never autoplayed —, Download, Delete), failed (the reason, Delete).
-//     Delete asks again in place (no native dialog).
+//     list is the server's), done (the player — never autoplayed —, the price, Download, Delete), failed (the reason,
+//     Delete). Delete asks again in place (no native dialog). Dubbing v1 dubs of the history show as before.
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import Button from "@/components/ui/Button";
@@ -17,29 +20,26 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import { toast } from "@/components/ui/feedback";
 import { uploadFile } from "@/lib/uploadClient";
 import { DEFAULT_DUB_TARGET, dubLanguageGroups, dubLanguageName } from "@/lib/dubbing/languages";
-import { DUB_MAX_SPEAKERS, LINK_LABEL, linkKindOf } from "@/lib/dubbing/model";
+import { DUB_SIMILARITY_DEFAULT, DUB_SIMILARITY_MAX, DUB_SIMILARITY_MIN, LINK_LABEL } from "@/lib/dubbing/model";
+import { DUB_V2_CREDITS_PER_SEC, dubMoney, dubPartSeconds, dubPriceOf, dubPriceText, dubUsd } from "@/lib/dubbing/price";
 import type { DubView } from "@/lib/dubbing/view";
-import { startDub, useDubs, type DubBody } from "./useDubs";
+import { readVideoSeconds, startDub, useDubs, type DubBody } from "./useDubs";
 
 export const DUB_COPY = {
   title: "Dubbing",
   sub: "Translate a video's speech into another language, in the speaker's own voice.",
-  link: "Link",
-  upload: "Upload",
-  linkPh: "Paste a YouTube, TikTok, Instagram, X or video file link",
   dropHere: "Drop a video here, or choose one",
   choose: "Choose a video",
   into: "Dub into",
   from: "Spoken in",
   more: "More options",
   less: "Fewer options",
-  speakers: "Speakers",
-  keepBg: "Keep background sound",
-  keepBgTip: "Keep the music and sounds under the new voices (off: only the voices)",
-  hiRes: "Highest resolution",
-  hiResTip: "Render the dubbed video at the highest resolution ElevenLabs can",
-  watermark: "Watermark",
-  watermarkTip: "ElevenLabs' watermark on the video (some plans require it)",
+  similarity: "Speaker similarity",
+  similarityTip: "How close the dubbed voices stay to the original speakers (0–10; 7 = ElevenLabs' default)",
+  priceSoon: `The price depends on the video's length: ${DUB_V2_CREDITS_PER_SEC} credits (${dubMoney(dubUsd(DUB_V2_CREDITS_PER_SEC))}) a second.`,
+  priceTip: `Dubbing v2: ${DUB_V2_CREDITS_PER_SEC} ElevenLabs credits a second, on the agency's ElevenLabs plan`,
+  estimated: "estimated",
+  estimatedTip: "Estimated from the dubbed length: ElevenLabs' API doesn't report the credits a dub used",
   part: "Only a part",
   partTip: "Dub only these seconds of the video (empty = from the start / to the end)",
   fromS: "From (s)",
@@ -84,7 +84,7 @@ export function clock(sec: number | null | undefined): string {
 function LangMenu({ value, onPick, auto = false, label, disabled }: { value: string; onPick: (code: string) => void; auto?: boolean; label: string; disabled?: boolean }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const groups = useMemo(() => dubLanguageGroups(), []);
+  const groups = useMemo(() => dubLanguageGroups(auto ? "source" : "target"), [auto]);
   const row = (code: string, name: string, key: string) => (
     <button
       key={key}
@@ -120,61 +120,14 @@ function LangMenu({ value, onPick, auto = false, label, disabled }: { value: str
   );
 }
 
-function SpeakersMenu({ value, onPick }: { value: number; onPick: (n: number) => void }) {
-  const btn = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const opts = [0, ...Array.from({ length: DUB_MAX_SPEAKERS }, (_, i) => i + 1)];
-  const name = (n: number) => (n === 0 ? "Auto" : String(n));
-  return (
-    <>
-      <button ref={btn} type="button" className="rv-menu" aria-haspopup="menu" aria-expanded={open} aria-label={DUB_COPY.speakers} onClick={() => setOpen((o) => !o)} data-db-speakers={value}>
-        <span className="v">{name(value)}</span>
-        <Chevron />
-      </button>
-      <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} className="rv-pop db-pop-s" role="menu" label={DUB_COPY.speakers}>
-        {opts.map((n) => (
-          <button
-            key={n}
-            type="button"
-            role="menuitemradio"
-            aria-checked={n === value}
-            className={`rv-row${n === value ? " on" : ""}`}
-            onClick={() => {
-              onPick(n);
-              setOpen(false);
-            }}
-          >
-            <span className="ck">{n === value ? <Tick /> : null}</span>
-            <span className="nm">{name(n)}</span>
-          </button>
-        ))}
-      </AnchoredPop>
-    </>
-  );
-}
-
-function Toggle({ on, onChange, label, title, data }: { on: boolean; onChange: (v: boolean) => void; label: string; title: string; data: string }) {
-  return (
-    <label className="rv-opt rv-switch" title={title}>
-      <button type="button" role="switch" aria-checked={on} aria-label={label} className={`rv-tog${on ? " on" : ""}`} onClick={() => onChange(!on)} data-db-opt={data} />
-      <span className="l ink">{label}</span>
-    </label>
-  );
-}
-
-type Upload = { name: string; pct: number; url: string | null; error: string | null };
+type Upload = { name: string; pct: number; url: string | null; error: string | null; seconds: number | null };
 
 function NewDub({ onMade }: { onMade: (d: DubView) => void }) {
-  const [kind, setKind] = useState<"link" | "upload">("link");
-  const [link, setLink] = useState("");
   const [up, setUp] = useState<Upload | null>(null);
   const [target, setTarget] = useState(DEFAULT_DUB_TARGET);
   const [sourceLang, setSourceLang] = useState("auto");
   const [more, setMore] = useState(false);
-  const [speakers, setSpeakers] = useState(0);
-  const [keepBg, setKeepBg] = useState(true);
-  const [hiRes, setHiRes] = useState(false);
-  const [watermark, setWatermark] = useState(false);
+  const [similarity, setSimilarity] = useState(DUB_SIMILARITY_DEFAULT);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [busy, setBusy] = useState(false);
@@ -183,25 +136,26 @@ function NewDub({ onMade }: { onMade: (d: DubView) => void }) {
   const fileIn = useRef<HTMLInputElement>(null);
   const upSeq = useRef(0);
 
-  const site = linkKindOf(link.trim());
-  const linkBad = link.trim() !== "" && !site;
-  const ready = kind === "link" ? !!site : !!up?.url;
-  const canGo = ready && !busy;
+  const num = (v: string) => (v.trim() === "" || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.floor(Number(v))));
+  const partSec = dubPartSeconds(up?.seconds, num(from), num(to));
+  const price = partSec ? dubPriceOf(partSec) : null;
+  const canGo = !!up?.url && !busy;
 
   async function pick(file: File | null | undefined) {
     if (!file) return;
     setError(null);
     if (!file.type.startsWith("video/")) {
-      setUp({ name: file.name, pct: 0, url: null, error: "Choose a video file (MP4, MOV or WebM)." });
+      setUp({ name: file.name, pct: 0, url: null, error: "Choose a video file (MP4, MOV or WebM).", seconds: null });
       return;
     }
     const seq = ++upSeq.current;
-    setUp({ name: file.name, pct: 0, url: null, error: null });
+    setUp({ name: file.name, pct: 0, url: null, error: null, seconds: null });
+    void readVideoSeconds(file).then((sec) => upSeq.current === seq && setUp((u) => (u ? { ...u, seconds: sec } : u)));
     try {
       const url = await uploadFile(file, { library: false, onProgress: (f) => upSeq.current === seq && setUp((u) => (u ? { ...u, pct: Math.round(f * 100) } : u)) });
-      if (upSeq.current === seq) setUp({ name: file.name, pct: 100, url, error: null });
+      if (upSeq.current === seq) setUp((u) => ({ name: file.name, pct: 100, url, error: null, seconds: u?.seconds ?? null }));
     } catch (e) {
-      if (upSeq.current === seq) setUp({ name: file.name, pct: 0, url: null, error: e instanceof Error ? e.message : String(e) });
+      if (upSeq.current === seq) setUp({ name: file.name, pct: 0, url: null, error: e instanceof Error ? e.message : String(e), seconds: null });
     }
   }
 
@@ -215,23 +169,19 @@ function NewDub({ onMade }: { onMade: (d: DubView) => void }) {
     if (!canGo) return;
     setBusy(true);
     setError(null);
-    const num = (s: string) => (s.trim() === "" ? null : Number(s));
     const body: DubBody = {
-      source: kind === "link" ? { kind: "link", url: link.trim() } : { kind: "upload", url: up!.url!, filename: up!.name },
+      source: { kind: "upload", url: up!.url!, filename: up!.name },
       target,
       sourceLang,
-      speakers,
-      keepBackground: keepBg,
-      highestResolution: hiRes,
-      watermark,
+      similarity,
       start: num(from),
       end: num(to),
+      durationSec: up!.seconds,
     };
     try {
       const d = await startDub(body);
       onMade(d);
-      if (kind === "link") setLink("");
-      else setUp(null);
+      setUp(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -241,31 +191,7 @@ function NewDub({ onMade }: { onMade: (d: DubView) => void }) {
 
   return (
     <section className="db-new rv-say" aria-label="New dub">
-      <div className="hl-seg db-kind" role="radiogroup" aria-label="Source">
-        {(["link", "upload"] as const).map((k) => (
-          <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? "on" : undefined} onClick={() => setKind(k)} data-db-kind={k}>
-            {k === "link" ? DUB_COPY.link : DUB_COPY.upload}
-          </button>
-        ))}
-      </div>
-
-      {kind === "link" ? (
-        <div className="db-linkrow">
-          <input
-            className={`db-in db-link${linkBad ? " bad" : ""}`}
-            type="url"
-            inputMode="url"
-            placeholder={DUB_COPY.linkPh}
-            aria-label="Video link"
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void go()}
-            data-db-link
-          />
-          {site && <span className="db-tag" data-db-site={site}>{LINK_LABEL[site]}</span>}
-        </div>
-      ) : (
-        <div
+      <div
           className={`db-drop${drag ? " over" : ""}`}
           onDragOver={(e) => {
             e.preventDefault();
@@ -294,7 +220,6 @@ function NewDub({ onMade }: { onMade: (d: DubView) => void }) {
           )}
           {up && !up.url && !up.error && <ProgressBar pct={up.pct} label="Upload" />}
         </div>
-      )}
 
       <div className="rv-opts">
         <span className="rv-opt">
@@ -314,13 +239,11 @@ function NewDub({ onMade }: { onMade: (d: DubView) => void }) {
 
       {more && (
         <div className="rv-opts db-adv" data-db-adv>
-          <span className="rv-opt">
-            <span className="l">{DUB_COPY.speakers}</span>
-            <SpeakersMenu value={speakers} onPick={setSpeakers} />
-          </span>
-          <Toggle on={keepBg} onChange={setKeepBg} label={DUB_COPY.keepBg} title={DUB_COPY.keepBgTip} data="keep-bg" />
-          <Toggle on={hiRes} onChange={setHiRes} label={DUB_COPY.hiRes} title={DUB_COPY.hiResTip} data="hi-res" />
-          <Toggle on={watermark} onChange={setWatermark} label={DUB_COPY.watermark} title={DUB_COPY.watermarkTip} data="watermark" />
+          <label className="rv-opt" title={DUB_COPY.similarityTip}>
+            <span className="l">{DUB_COPY.similarity}</span>
+            <input className="db-range" type="range" min={DUB_SIMILARITY_MIN} max={DUB_SIMILARITY_MAX} step={1} value={similarity} onChange={(e) => setSimilarity(Number(e.target.value))} aria-label={DUB_COPY.similarity} data-db-similarity />
+            <span className="ink pg-n">{similarity}</span>
+          </label>
           <span className="rv-opt" title={DUB_COPY.partTip}>
             <span className="l">{DUB_COPY.part}</span>
             <input className="db-in db-sec" type="number" min={0} step={1} inputMode="numeric" placeholder={DUB_COPY.fromS} aria-label={DUB_COPY.fromS} value={from} onChange={(e) => setFrom(e.target.value)} data-db-from />
@@ -334,13 +257,14 @@ function NewDub({ onMade }: { onMade: (d: DubView) => void }) {
           <p className="db-err" role="alert" data-db-error>
             {error}
           </p>
-        ) : linkBad && kind === "link" ? (
-          <p className="db-err">That isn&apos;t a link.</p>
         ) : (
-          <span />
+          <span className="db-price" title={DUB_COPY.priceTip} data-db-price={price ? price.credits : ""}>
+            {price ? dubPriceText(price, true) : DUB_COPY.priceSoon}
+          </span>
         )}
-        <Button onClick={() => void go()} disabled={!canGo} data-db-go>
+        <Button onClick={() => void go()} disabled={!canGo} title={price ? `${dubPriceText(price, true)} · ${DUB_COPY.priceTip}` : DUB_COPY.priceTip} data-db-go>
           {busy ? DUB_COPY.dubbing : DUB_COPY.dub}
+          {price && !busy ? <span className="pr">≈ {dubMoney(price.usd)}</span> : null}
         </Button>
       </div>
     </section>
@@ -366,6 +290,7 @@ function DubCard({ d, pollError, onDelete }: { d: DubView; pollError?: string; o
   const part = d.options.start !== null || d.options.end !== null ? `${clock(d.options.start ?? 0)}–${d.options.end !== null ? clock(d.options.end) : "end"}` : null;
   const since = Math.max(0, (now - Date.parse(d.created_at)) / 1000);
   const meta = [site, part, d.state === "done" ? clock(d.durationSec) : null, d.options.watermark ? "Watermark" : null].filter(Boolean).join(" · ");
+  const price = d.price && d.state !== "failed" ? d.price : null;
 
   async function del() {
     setDeleting(true);
@@ -408,6 +333,12 @@ function DubCard({ d, pollError, onDelete }: { d: DubView; pollError?: string; o
           {dubLanguageName(from)} → {dubLanguageName(d.target)}
         </span>
         {meta && <span className="m">{meta}</span>}
+        {price && (
+          <span className="m" title={price.estimated ? DUB_COPY.estimatedTip : DUB_COPY.priceTip} data-db-cost={price.credits}>
+            {dubPriceText(price, price.estimated)}
+            {price.estimated ? ` (${DUB_COPY.estimated})` : ""}
+          </span>
+        )}
         {d.state === "failed" && d.error && <p className="db-err">{d.error}</p>}
         {d.state === "working" && pollError && <p className="db-err">{pollError}</p>}
         <div className="db-acts">

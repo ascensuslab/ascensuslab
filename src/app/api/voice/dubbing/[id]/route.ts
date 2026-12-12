@@ -6,8 +6,8 @@ import { notFound, requireVoiceUser } from "@/lib/voice/routeGate";
 import { voiceStore } from "@/lib/voice/store";
 
 // DB1 (2026-12-12, docs/changes/2026-12-12-dubbing.md): one of the account's dubs.
-//   GET    → { dub: DubView }  brought up to date (ElevenLabs' status; once dubbed, the file is copied to our store —
-//            the call that copies it may take a while on a long video, hence maxDuration)
+//   GET    → { dub: DubView }  brought up to date (ElevenLabs' status; once dubbed, the dubbed track is laid on the
+//            source and the file put in our store — that call may take a while on a long one, hence maxDuration)
 //   DELETE → { ok: true }      deleted at ElevenLabs and from the list
 // Session auth + the RV gate (404 off it). Only an id in the SESSION account's own list is answered (else 404).
 

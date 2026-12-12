@@ -1,18 +1,51 @@
-// DB1 (2026-12-12, docs/changes/2026-12-12-dubbing.md): the dubbing routes' work — SERVER ONLY.
-//   start   → ElevenLabs POST /v1/dubbing (paid), then the dub goes in front of the account's history
-//   refresh → GET /v1/dubbing/{id}; once "dubbed", the file (GET …/audio/{lang}) is copied into the voice store
-//             (`generations/<owner>/dubbing/<id>.mp4|mp3`) so the browser plays and downloads OUR copy
-//   remove  → DELETE at ElevenLabs, the entry out of the history, and the local copy deleted (the R2 copy is kept:
-//             the app never deletes from the buckets — originals are sacred, CLAUDE.md)
+// DB1 → DB2 (2026-12-12, docs/changes/2026-12-12-dubbing.md): the dubbing routes' work — SERVER ONLY.
+//   start   → (From / To set: the part cut into a new file, media.ts cutPart) → ElevenLabs POST /v1/dubbing/project
+//             (Dubbing v2, paid) [+ POST …/language when the similarity isn't the default] → the dub goes in front of
+//             the account's history, with its price estimate
+//   refresh → GET the project and its language target; once "completed", the dubbed FLAC (a signed URL) is laid on the
+//             dubbed video (media.ts layDubbedTrack: the video stream copied, the FLAC as its sound) and the MP4 put in
+//             the voice store (`generations/<owner>/dubbing/<id>.mp4|mp3`) so the browser plays and downloads OUR copy.
+//             A Dubbing v1 dub of the history (DB1, no `engine`) is still followed through the v1 endpoints.
+//   remove  → DELETE at ElevenLabs (the project, or the v1 dub), the entry out of the history, and the local copy deleted
+//             (the R2 copy is kept: the app never deletes from the buckets — originals are sacred, CLAUDE.md)
 // The store is RealVoice's (lib/voice/store.ts): local `.voice-store/` outside production, R2 in production (the file in
 // the public bucket, streamed in without holding it whole; the history in the private one). Every id is checked against
 // the SESSION account's own history before ElevenLabs is asked anything, so another account's dub is never reachable.
+import { createReadStream } from "node:fs";
+import { readFile, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Upload } from "@aws-sdk/lib-storage";
 import type { FileStore } from "@/lib/voice-engine/ports";
 import { IMMUTABLE_CACHE, R2_BUCKET, r2Client, storableTypeOrThrow } from "@/lib/r2";
 import { voiceStoreMode } from "@/lib/voice/store";
 import { ElevenDubbing } from "@/lib/dubbing/eleven";
-import { dubContentTypeOf, dubErrorWords, dubExtOf, dubFileKey, dubFormOf, dubIndexKey, dubStateOf, findDub, patchDub, readDubs, withDub, withoutDub, type DubItem, type DubRequest } from "@/lib/dubbing/model";
+import { cutPart, layDubbedTrack } from "@/lib/dubbing/media";
+import { dubPartSeconds, dubPriceOf } from "@/lib/dubbing/price";
+import {
+  dubContentTypeOf,
+  dubErrorWords,
+  dubFailureOf,
+  dubExtOf,
+  dubFileKey,
+  dubIndexKey,
+  dubLanguageBodyOf,
+  dubProjectFormOf,
+  dubStateOf,
+  dubV2StateOf,
+  findDub,
+  isWholeVideo,
+  patchDub,
+  readDubs,
+  withDub,
+  withoutDub,
+  type DubItem,
+  type DubRequest,
+} from "@/lib/dubbing/model";
+
+/** the video work, swappable in the golden (no ffmpeg, no R2 there) */
+export type DubMedia = { cutPart: typeof cutPart; layDubbedTrack: typeof layDubbedTrack };
+const MEDIA: DubMedia = { cutPart, layDubbedTrack };
 
 export class DubNotFound extends Error {
   constructor() {
@@ -25,42 +58,93 @@ export async function listDubs(store: FileStore, ownerId: string): Promise<DubIt
   return readDubs(await store.getJson<unknown>(dubIndexKey(ownerId), { strict: true }));
 }
 
-/** Start one dub at ElevenLabs and file it in the account's history. */
-export async function startDub(o: { store: FileStore; ownerId: string; actorId: string; req: DubRequest; el?: ElevenDubbing; now?: () => Date }): Promise<DubItem> {
+/** Start one dub at ElevenLabs (Dubbing v2) and file it in the account's history. */
+export async function startDub(o: { store: FileStore; ownerId: string; actorId: string; req: DubRequest; el?: ElevenDubbing; media?: DubMedia; now?: () => Date }): Promise<DubItem> {
   const el = o.el ?? new ElevenDubbing();
-  const made = await el.create(dubFormOf(o.req));
   const r = o.req;
+  // the part: ElevenLabs reads the upload itself for the whole video, else a cut of it (Dubbing v2 has no start / end)
+  let partUrl = r.source.url;
+  let partSec = dubPartSeconds(r.durationSec, r.start, r.end);
+  if (!isWholeVideo(r)) {
+    if (!el.configured) throw new Error("ELEVENLABS_API_KEY is not configured."); // never cut for nothing
+    const cut = await (o.media ?? MEDIA).cutPart({ ownerId: o.ownerId, url: r.source.url, start: r.start ?? 0, end: r.end });
+    partUrl = cut.url;
+    if (cut.seconds) partSec = cut.seconds;
+  }
+  const made = await el.createProject(dubProjectFormOf(r, partUrl));
+  let languageId: string | null = made.language_ids[0] ?? null;
+  let error: string | null = null;
+  const langBody = dubLanguageBodyOf(r);
+  if (langBody) {
+    // the project exists (and its minimum charge is taken): a refused language is filed as a failed dub, deletable
+    try {
+      languageId = (await el.addLanguage(made.project_id, langBody)).language_id || null;
+    } catch (e) {
+      error = dubFailureOf(e).error;
+    }
+  }
+  const now = (o.now?.() ?? new Date()).toISOString();
   const item: DubItem = {
-    id: made.dubbing_id,
+    id: made.project_id,
+    engine: "v2",
+    languageId,
     name: r.name,
     source: r.source,
+    partUrl,
     sourceLang: r.sourceLang,
     detectedLang: null,
     target: r.target,
-    options: { speakers: r.speakers, keepBackground: r.keepBackground, highestResolution: r.highestResolution, watermark: r.watermark, start: r.start, end: r.end },
-    state: "working",
-    status: "dubbing",
-    error: null,
-    expectedSec: made.expected_duration_sec,
-    durationSec: null,
+    options: { similarity: r.similarity, start: r.start, end: r.end },
+    state: error ? "failed" : "working",
+    status: made.status || "queued",
+    error,
+    expectedSec: null,
+    durationSec: partSec,
+    price: partSec ? { ...dubPriceOf(partSec), estimated: true } : null,
     ext: null,
-    created_at: (o.now?.() ?? new Date()).toISOString(),
-    finished_at: null,
+    created_at: now,
+    finished_at: error ? now : null,
     by: o.actorId,
   };
   await o.store.updateJson<unknown>(dubIndexKey(o.ownerId), (cur) => withDub(cur, item));
   return item;
 }
 
-/** Copy the dubbed file from ElevenLabs into the store → its extension. */
-async function copyFile(el: ElevenDubbing, store: FileStore, ownerId: string, id: string, lang: string): Promise<"mp4" | "mp3"> {
+/** Put a finished file into the store (R2: streamed in from the temp file; local: its bytes). */
+async function putFile(store: FileStore, key: string, path: string, ext: "mp4" | "mp3"): Promise<void> {
+  const type = dubContentTypeOf(ext);
+  if (voiceStoreMode() === "r2") {
+    await new Upload({ client: r2Client(), params: { Bucket: R2_BUCKET(), Key: key, Body: createReadStream(path), ContentType: storableTypeOrThrow(type, key), CacheControl: IMMUTABLE_CACHE } }).done();
+  } else {
+    const b = await readFile(path);
+    await store.putBytes(key, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, type);
+  }
+}
+
+/** v2: the dubbed FLAC + the dubbed video → the MP4 (or MP3) in the store → its extension. */
+async function layAndStore(el: ElevenDubbing, media: DubMedia, store: FileStore, ownerId: string, item: DubItem, trackUrl: string, hasVideo: boolean): Promise<"mp4" | "mp3"> {
+  const res = await el.output(trackUrl);
+  const track = join(tmpdir(), `dub-track-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.flac`);
+  let laid: { path: string; ext: "mp4" | "mp3" } | null = null;
+  try {
+    await writeFile(track, Buffer.from(await res.arrayBuffer()));
+    laid = await media.layDubbedTrack({ videoUrl: item.partUrl ?? item.source.url, trackPath: track, hasVideo });
+    await putFile(store, dubFileKey(ownerId, item.id, laid.ext), laid.path, laid.ext);
+    return laid.ext;
+  } finally {
+    unlink(track).catch(() => {});
+    if (laid) unlink(laid.path).catch(() => {});
+  }
+}
+
+/** v1 (a DB1 dub of the history): copy the dubbed file from ElevenLabs into the store → its extension. */
+async function copyV1File(el: ElevenDubbing, store: FileStore, ownerId: string, id: string, lang: string): Promise<"mp4" | "mp3"> {
   const res = await el.file(id, lang);
   const ext = dubExtOf(res.headers.get("content-type"));
   const key = dubFileKey(ownerId, id, ext);
   const type = dubContentTypeOf(ext);
   if (voiceStoreMode() === "r2") {
     if (!res.body) throw new Error("ElevenLabs 502: the dubbed file came back empty.");
-    // streamed into the public bucket (multipart under the hood): a long video is never held whole in memory
     await new Upload({ client: r2Client(), params: { Bucket: R2_BUCKET(), Key: key, Body: res.body, ContentType: storableTypeOrThrow(type, key), CacheControl: IMMUTABLE_CACHE } }).done();
   } else {
     await store.putBytes(key, await res.arrayBuffer(), type);
@@ -68,17 +152,33 @@ async function copyFile(el: ElevenDubbing, store: FileStore, ownerId: string, id
   return ext;
 }
 
-/** Bring one dub up to date (ElevenLabs' status; the file copied once it is dubbed). A dub already done and copied,
- *  or failed, is answered from the history without asking ElevenLabs. */
-export async function refreshDub(o: { store: FileStore; ownerId: string; id: string; el?: ElevenDubbing; now?: () => Date }): Promise<DubItem> {
-  const key = dubIndexKey(o.ownerId);
-  const item = findDub(await o.store.getJson<unknown>(key, { strict: true }), o.id);
-  if (!item) throw new DubNotFound();
-  if (item.state === "failed" || (item.state === "done" && item.ext)) return item;
-  const el = o.el ?? new ElevenDubbing();
-  const d = await el.get(o.id);
+/** v2: ElevenLabs' project + language → the history's patch (the file laid and stored once completed). */
+async function refreshV2(el: ElevenDubbing, media: DubMedia, store: FileStore, ownerId: string, item: DubItem, now: string): Promise<Partial<DubItem>> {
+  const p = await el.getProject(item.id);
+  const languageId = item.languageId ?? p.language_ids[0] ?? null;
+  const l = languageId && p.status !== "failed" ? await el.getLanguage(item.id, languageId) : null;
+  const state = dubV2StateOf(p.status, l?.status);
+  const sec = p.media?.duration_s ?? item.durationSec;
+  const patch: Partial<DubItem> = {
+    languageId,
+    status: l?.status || p.status || item.status,
+    detectedLang: p.source_language ?? item.detectedLang,
+    durationSec: sec,
+    price: sec ? { ...dubPriceOf(sec), estimated: true } : (item.price ?? null),
+  };
+  if (state === "failed") Object.assign(patch, { state, error: dubErrorWords((p.status === "failed" ? p.error?.message : l?.error?.message) ?? null), finished_at: now });
+  if (state === "done") {
+    if (!l?.lossless_audio) return patch; // completed but the signed URL isn't there yet: the next poll
+    const ext = await layAndStore(el, media, store, ownerId, item, l.lossless_audio, p.media?.has_video !== false);
+    Object.assign(patch, { state, ext, finished_at: now });
+  }
+  return patch;
+}
+
+/** v1: the DB1 path, unchanged. */
+async function refreshV1(el: ElevenDubbing, store: FileStore, ownerId: string, item: DubItem, now: string): Promise<Partial<DubItem>> {
+  const d = await el.get(item.id);
   const state = dubStateOf(d.status, d.error);
-  const now = (o.now?.() ?? new Date()).toISOString();
   const patch: Partial<DubItem> = {
     status: d.status || item.status,
     detectedLang: d.source_language ?? item.detectedLang,
@@ -87,21 +187,35 @@ export async function refreshDub(o: { store: FileStore; ownerId: string; id: str
   if (state === "failed") Object.assign(patch, { state, error: dubErrorWords(d.error), finished_at: now });
   if (state === "done") {
     const lang = d.target_languages.includes(item.target) ? item.target : (d.target_languages[0] ?? item.target);
-    const ext = await copyFile(el, o.store, o.ownerId, o.id, lang);
+    const ext = await copyV1File(el, store, ownerId, item.id, lang);
     Object.assign(patch, { state, ext, finished_at: now });
   }
+  return patch;
+}
+
+/** Bring one dub up to date (ElevenLabs' status; the file made once it is dubbed). A dub already done and stored, or
+ *  failed, is answered from the history without asking ElevenLabs. */
+export async function refreshDub(o: { store: FileStore; ownerId: string; id: string; el?: ElevenDubbing; media?: DubMedia; now?: () => Date }): Promise<DubItem> {
+  const key = dubIndexKey(o.ownerId);
+  const item = findDub(await o.store.getJson<unknown>(key, { strict: true }), o.id);
+  if (!item) throw new DubNotFound();
+  if (item.state === "failed" || (item.state === "done" && item.ext)) return item;
+  const el = o.el ?? new ElevenDubbing();
+  const now = (o.now?.() ?? new Date()).toISOString();
+  const patch = item.engine === "v2" ? await refreshV2(el, o.media ?? MEDIA, o.store, o.ownerId, item, now) : await refreshV1(el, o.store, o.ownerId, item, now);
   const next = await o.store.updateJson<unknown>(key, (cur) => (findDub(cur, o.id) ? patchDub(cur, o.id, patch) : undefined));
   const out = findDub(next, o.id);
   if (!out) throw new DubNotFound(); // deleted meanwhile
   return out;
 }
 
-/** Delete one dub: at ElevenLabs, from the history, and its local copy. */
+/** Delete one dub: at ElevenLabs (a v2 project or a v1 dub), from the history, and its local copy. */
 export async function removeDub(o: { store: FileStore; ownerId: string; id: string; el?: ElevenDubbing }): Promise<void> {
   const key = dubIndexKey(o.ownerId);
   const item = findDub(await o.store.getJson<unknown>(key, { strict: true }), o.id);
   if (!item) throw new DubNotFound();
-  await (o.el ?? new ElevenDubbing()).remove(o.id);
+  const el = o.el ?? new ElevenDubbing();
+  await (item.engine === "v2" ? el.removeProject(o.id) : el.remove(o.id));
   await o.store.updateJson<unknown>(key, (cur) => withoutDub(cur, o.id));
   if (item.ext && voiceStoreMode() === "local") await o.store.delete(dubFileKey(o.ownerId, o.id, item.ext)).catch(() => {});
 }

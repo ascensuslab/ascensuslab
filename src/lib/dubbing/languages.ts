@@ -1,37 +1,55 @@
-// DB1 (2026-12-12, docs/changes/2026-12-12-dubbing.md): the languages ElevenLabs Dubbing takes — PURE
-// (scripts/dubbing-golden.mts). The dub endpoint Lab uses (POST /v1/dubbing, the one that renders the dubbed VIDEO) runs
-// the Dubbing v1 model, whose languages are Eleven v3's and take the BASE tag only (no "es-MX"): the "Dubbing v1" table
-// of https://elevenlabs.io/docs/help-center/product/dubbing/which-languages-are-supported-in-dubbing (read 2026-12-12).
+// DB1 → DB2 (2026-12-12, docs/changes/2026-12-12-dubbing.md): the languages ElevenLabs Dubbing v2 takes — PURE
+// (scripts/dubbing-golden.mts). Lab dubs with the Dubbing v2 model (POST /v1/dubbing/project, model_id "dubbing_v2"),
+// whose codes are BCP-47 tags, a region-qualified one only for the listed dialects ("en-US", "es-MX"): the "Dubbing v2"
+// table of https://elevenlabs.io/docs/help-center/product/dubbing/which-languages-are-supported-in-dubbing (read
+// 2026-12-12; 108 tags = 94 languages + their dialects). The dialects' names are ours (the page lists tags only), in the
+// site's own words where it has them ("American English").
+// The SOURCE ("Spoken in") is the base language only: ElevenLabs ignores a region subtag there (transcription is per
+// language), so the source menu lists no dialect.
 
 export type DubLanguage = { code: string; name: string };
 
-/** Every target language, A–Z by name. */
+/** Every target language and dialect, A–Z by name. */
 export const DUB_LANGUAGES: readonly DubLanguage[] = [
   { code: "af", name: "Afrikaans" },
+  { code: "ak", name: "Akan" },
+  { code: "sq", name: "Albanian" },
+  { code: "en-US", name: "American English" },
+  { code: "am", name: "Amharic" },
   { code: "ar", name: "Arabic" },
+  { code: "es-AR", name: "Argentine Spanish" },
   { code: "hy", name: "Armenian" },
   { code: "as", name: "Assamese" },
-  { code: "ast", name: "Asturian" },
+  { code: "en-AU", name: "Australian English" },
   { code: "az", name: "Azerbaijani" },
+  { code: "eu", name: "Basque" },
   { code: "be", name: "Belarusian" },
-  { code: "bn", name: "Bengali" },
   { code: "bs", name: "Bosnian" },
+  { code: "pt-BR", name: "Brazilian Portuguese" },
+  { code: "en-GB", name: "British English" },
   { code: "bg", name: "Bulgarian" },
   { code: "my", name: "Burmese" },
+  { code: "en-CA", name: "Canadian English" },
+  { code: "fr-CA", name: "Canadian French" },
   { code: "yue", name: "Cantonese" },
   { code: "ca", name: "Catalan" },
   { code: "ceb", name: "Cebuano" },
-  { code: "ny", name: "Chichewa" },
+  { code: "es-CL", name: "Chilean Spanish" },
   { code: "zh", name: "Chinese" },
+  { code: "zh-TW", name: "Chinese (Taiwan)" },
   { code: "hr", name: "Croatian" },
   { code: "cs", name: "Czech" },
   { code: "da", name: "Danish" },
+  { code: "dgo", name: "Dogri" },
   { code: "nl", name: "Dutch" },
+  { code: "ar-EG", name: "Egyptian Arabic" },
   { code: "en", name: "English" },
   { code: "et", name: "Estonian" },
+  { code: "pt-PT", name: "European Portuguese" },
   { code: "fil", name: "Filipino" },
   { code: "fi", name: "Finnish" },
   { code: "fr", name: "French" },
+  { code: "fr-FR", name: "French (France)" },
   { code: "gl", name: "Galician" },
   { code: "ka", name: "Georgian" },
   { code: "de", name: "German" },
@@ -43,79 +61,109 @@ export const DUB_LANGUAGES: readonly DubLanguage[] = [
   { code: "hu", name: "Hungarian" },
   { code: "is", name: "Icelandic" },
   { code: "id", name: "Indonesian" },
-  { code: "ga", name: "Irish" },
   { code: "it", name: "Italian" },
   { code: "ja", name: "Japanese" },
   { code: "jv", name: "Javanese" },
   { code: "kn", name: "Kannada" },
   { code: "kk", name: "Kazakh" },
+  { code: "ki", name: "Kikuyu" },
+  { code: "rw", name: "Kinyarwanda" },
+  { code: "rn", name: "Kirundi" },
   { code: "ko", name: "Korean" },
   { code: "ky", name: "Kyrgyz" },
   { code: "lv", name: "Latvian" },
-  { code: "ln", name: "Lingala" },
   { code: "lt", name: "Lithuanian" },
-  { code: "lb", name: "Luxembourgish" },
+  { code: "lg", name: "Luganda" },
   { code: "mk", name: "Macedonian" },
   { code: "ms", name: "Malay" },
   { code: "ml", name: "Malayalam" },
-  { code: "mt", name: "Maltese" },
-  { code: "mi", name: "Maori" },
+  { code: "cmn", name: "Mandarin Chinese" },
   { code: "mr", name: "Marathi" },
+  { code: "es-MX", name: "Mexican Spanish" },
   { code: "mn", name: "Mongolian" },
   { code: "ne", name: "Nepali" },
   { code: "no", name: "Norwegian" },
-  { code: "oc", name: "Occitan" },
-  { code: "or", name: "Odia" },
-  { code: "ps", name: "Pashto" },
   { code: "fa", name: "Persian" },
   { code: "pl", name: "Polish" },
   { code: "pt", name: "Portuguese" },
   { code: "pa", name: "Punjabi" },
   { code: "ro", name: "Romanian" },
   { code: "ru", name: "Russian" },
-  { code: "sr", name: "Serbian" },
+  { code: "nso", name: "Sepedi" },
+  { code: "st", name: "Sesotho" },
   { code: "sd", name: "Sindhi" },
   { code: "sk", name: "Slovak" },
   { code: "sl", name: "Slovenian" },
-  { code: "so", name: "Somali" },
   { code: "es", name: "Spanish" },
+  { code: "es-ES", name: "Spanish (Spain)" },
+  { code: "su", name: "Sundanese" },
   { code: "sw", name: "Swahili" },
+  { code: "ss", name: "Swati" },
   { code: "sv", name: "Swedish" },
-  { code: "tl", name: "Tagalog" },
   { code: "tg", name: "Tajik" },
   { code: "ta", name: "Tamil" },
   { code: "te", name: "Telugu" },
   { code: "th", name: "Thai" },
+  { code: "bo", name: "Tibetan" },
+  { code: "ts", name: "Tsonga" },
+  { code: "tn", name: "Tswana" },
   { code: "tr", name: "Turkish" },
   { code: "uk", name: "Ukrainian" },
   { code: "ur", name: "Urdu" },
+  { code: "ug", name: "Uyghur" },
   { code: "uz", name: "Uzbek" },
+  { code: "ve", name: "Venda" },
   { code: "vi", name: "Vietnamese" },
+  { code: "war", name: "Waray" },
   { code: "cy", name: "Welsh" },
+  { code: "wo", name: "Wolof" },
   { code: "yo", name: "Yoruba" },
+  { code: "zu", name: "Zulu" },
 ];
 
-/** The ones the agency uses most, shown first in the menus (in this order). */
-export const COMMON_DUB_CODES: readonly string[] = ["en", "es", "fr", "pt", "de", "it", "ru", "ar", "ja", "ko", "zh", "hi"];
+/** The ones the agency uses most, shown first in the target menu (in this order). */
+export const COMMON_DUB_CODES: readonly string[] = ["en-US", "es", "es-MX", "fr", "pt-BR", "de", "it", "ru", "ar", "ja", "ko", "zh", "hi"];
 
-/** The target the menu opens on. */
-export const DEFAULT_DUB_TARGET = "es";
+/** The target the menu opens on: American English, the target Adam picks on elevenlabs.io (2026-12-12). */
+export const DEFAULT_DUB_TARGET = "en-US";
 
 const BY_CODE = new Map(DUB_LANGUAGES.map((l) => [l.code, l]));
+/** the source menu's languages: the base tags only */
+export const DUB_SOURCE_LANGUAGES: readonly DubLanguage[] = DUB_LANGUAGES.filter((l) => !l.code.includes("-"));
+const SOURCE_CODES = new Set(DUB_SOURCE_LANGUAGES.map((l) => l.code));
 
-/** True when `code` is one of DUB_LANGUAGES' codes (exact, lowercase). */
+/** True when `code` is one of DUB_LANGUAGES' tags (exact, as listed: "en-US", "es"). */
 export const isDubLanguage = (code: unknown): code is string => typeof code === "string" && BY_CODE.has(code);
+/** True when `code` is a source language (a base tag of DUB_LANGUAGES). */
+export const isDubSourceLanguage = (code: unknown): code is string => typeof code === "string" && SOURCE_CODES.has(code);
 
-/** A language's name ("es" → "Spanish"); "auto" → "Auto-detect"; an unknown code → the code in capitals ("XX"). */
+/** The base language of a tag ("en-US" → "en"). */
+export const baseLanguage = (code: string): string => code.split("-")[0].toLowerCase();
+
+let names: Intl.DisplayNames | null | undefined;
+const displayName = (code: string): string | null => {
+  try {
+    if (names === undefined) names = new Intl.DisplayNames(["en"], { type: "language" });
+    const n = names?.of(code);
+    return n && n.toLowerCase().split(" ")[0] !== baseLanguage(code) ? n : null; // an unknown tag comes back as itself ("xx (QQ)")
+  } catch {
+    return null;
+  }
+};
+
+/** A language's name ("en-US" → "American English"); "auto" / empty → "Auto-detect". A tag v2 doesn't list (a Dubbing
+ *  v1 dub of the history, "ast") → its English name (Intl), else the base's, else the tag in capitals. */
 export function dubLanguageName(code: string | null | undefined): string {
-  if (!code) return "Auto-detect";
-  if (code === "auto") return "Auto-detect";
-  const base = code.toLowerCase().split("-")[0];
-  return BY_CODE.get(code.toLowerCase())?.name ?? BY_CODE.get(base)?.name ?? code.toUpperCase();
+  if (!code || code === "auto") return "Auto-detect";
+  const hit = BY_CODE.get(code) ?? BY_CODE.get(code.toLowerCase());
+  if (hit) return hit.name;
+  return displayName(code) ?? BY_CODE.get(baseLanguage(code))?.name ?? code.toUpperCase();
 }
 
-/** The menu's groups: Common (COMMON_DUB_CODES' order), then every language A–Z. */
-export function dubLanguageGroups(): { group: string; items: DubLanguage[] }[] {
+/** The menu's groups: Common (COMMON_DUB_CODES' order, the target menu only), then every language A–Z (the source
+ *  menu: the base languages only). */
+export function dubLanguageGroups(kind: "target" | "source" = "target"): { group: string; items: DubLanguage[] }[] {
+  if (kind === "source") return [{ group: "All languages", items: [...DUB_SOURCE_LANGUAGES] }];
   const common = COMMON_DUB_CODES.map((c) => BY_CODE.get(c)).filter((l): l is DubLanguage => !!l);
   return [
     { group: "Common", items: common },

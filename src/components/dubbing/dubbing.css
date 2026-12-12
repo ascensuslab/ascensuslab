@@ -11,18 +11,12 @@
 
 /* New dub */
 .db-new{gap:12px}
-.db-kind{align-self:flex-start}
-.db-kind button{padding:0 14px}
-.db-linkrow{display:flex;align-items:center;gap:8px;min-width:0}
 .db-in{appearance:none;box-sizing:border-box;height:var(--h-ctl);padding:0 10px;border:0;border-radius:var(--r-ctl);background:transparent;
   box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:13px;color:var(--m-ink);min-width:0}
 .db-in:focus{outline:none;box-shadow:inset 0 0 0 1.5px var(--m-ink)}
 .db-in::placeholder{color:var(--m-faint)}
 .db-in.bad{box-shadow:inset 0 0 0 1.5px var(--m-red)}
-.db-link{flex:1;height:34px}
 .db-sec{width:78px}
-.db-tag{flex:none;height:22px;display:inline-flex;align-items:center;padding:0 8px;border-radius:var(--r-thumb);background:var(--m-sel);
-  font-size:11.5px;font-weight:600}
 .db-drop{border:1px dashed var(--m-edge-2);border-radius:var(--r-ctl);padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
 .db-drop.over{background:var(--m-glass-2);border-color:var(--m-ink)}
 .db-file{display:flex;align-items:center;gap:10px;min-width:0}
@@ -36,9 +30,11 @@
 .db-more:hover{background:var(--m-glass-2);color:var(--m-ink)}
 .db-more[aria-expanded="true"] svg{transform:rotate(180deg)}
 .db-adv{padding-top:10px;box-shadow:inset 0 1px 0 var(--m-edge)}
-.db-pop-s{min-width:120px}
 .db-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
 .db-err{margin:0;font-size:12.5px;color:var(--m-red);min-width:0}
+.db-price{min-width:0;font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.db-range{width:120px;accent-color:var(--m-ink)}
+[data-db-go] .pr{margin-left:8px;font-weight:500;opacity:.75;font-variant-numeric:tabular-nums}
 
 /* Your dubs */
 .db-h2{margin:8px 0 0;font-size:15px;font-weight:600}
@@ -67,7 +63,6 @@
   .db-head .s{padding:0;white-space:normal}
   .db-body{padding:12px}
   .db-in{height:44px;font-size:16px}
-  .db-link{height:44px}
   .db-sec{width:92px}
   .db-card{flex-direction:column}
   .db-media{width:100%}

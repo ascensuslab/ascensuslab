@@ -1,9 +1,16 @@
-// DB1 (2026-12-12, docs/changes/2026-12-12-dubbing.md): ElevenLabs Dubbing over plain REST — SERVER ONLY. The key
+// DB1 → DB2 (2026-12-12, docs/changes/2026-12-12-dubbing.md): ElevenLabs Dubbing over plain REST — SERVER ONLY. The key
 // (ELEVENLABS_API_KEY, the agency's workspace — the same as RealVoice's) rides in a header, never to a browser.
-// The endpoints are the "dub a video" ones (POST /v1/dubbing, GET /v1/dubbing/{id}, GET /v1/dubbing/{id}/audio/{lang},
-// DELETE /v1/dubbing/{id}). ElevenLabs marks them deprecated in favour of /v1/dubbing/project, but the project API
-// gives back only the dubbed AUDIO (FLAC + subtitles) and none of the options asked for (speakers, background audio,
-// highest resolution, watermark, a part of the source) — the old endpoints still answer and render the dubbed VIDEO.
+// DB2: new dubs use the Dubbing v2 project API (the model elevenlabs.io's Dubbing page uses — OpenAPI read 2026-12-12):
+//   POST   /v1/dubbing/project                          multipart: source_url, model_id, reference, source_language?,
+//                                                       target_language? → { project_id, language_ids, … } (paid)
+//   POST   /v1/dubbing/project/{id}/language            JSON: target_language, voice_settings? (paid: the first one is
+//                                                       prepaid by the project's minimum charge)
+//   GET    /v1/dubbing/project/{id}                     status queued | preparing | ready | failed, media, language_ids
+//   GET    /v1/dubbing/project/{id}/language/{lang_id}  status queued | processing | completed | stale | failed,
+//                                                       outputs.lossless_audio (a signed FLAC URL, ≥ 1 h), subtitles
+//   DELETE /v1/dubbing/project/{id}
+// The dubbed output is AUDIO only; server.ts lays it on the source video. The v1 endpoints (POST /v1/dubbing, …,
+// deprecated) stay for the history's DB1 dubs only: their status, file and delete.
 // Timeouts follow the RealVoice client (lib/voice-engine/elevenlabs/client.ts): a read 15 s, retried once after a
 // network cut or a 5xx / 429; a paid POST 110 s and never replayed; the dubbed file's download 240 s (a long video).
 // A refusal is thrown as "ElevenLabs <http>[ [<detail.status>]]: <message>" — model.ts dubFailureOf reads it.
@@ -12,7 +19,6 @@ import { ELEVENLABS_READ_TIMEOUT_MS, ELEVENLABS_WRITE_TIMEOUT_MS, READ_RETRIES, 
 
 export const DUB_FILE_TIMEOUT_MS = 240_000;
 
-export type ElDubCreated = { dubbing_id: string; expected_duration_sec: number | null };
 export type ElDub = {
   dubbing_id: string;
   name: string | null;
@@ -56,6 +62,53 @@ export function elRefusalText(body: string): { code: string | null; message: str
   return { code: null, message: body.slice(0, 300) };
 }
 
+export type ElError = { code: string; message: string } | null;
+export type ElProject = {
+  project_id: string;
+  status: string;
+  source_language: string | null;
+  media: { duration_s: number | null; has_video: boolean | null } | null;
+  language_ids: string[];
+  error: ElError;
+};
+export type ElLanguage = {
+  language_id: string;
+  target_language: string;
+  status: string;
+  lossless_audio: string | null;
+  error: ElError;
+};
+
+const errOf = (v: unknown): ElError => {
+  const o = v as { code?: unknown; message?: unknown } | null;
+  return o && typeof o === "object" ? { code: typeof o.code === "string" ? o.code : "", message: typeof o.message === "string" ? o.message : "" } : null;
+};
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : []);
+
+/** A project as ElevenLabs answers it → the fields Lab reads. */
+export function elProjectOf(j: Record<string, unknown>, id: string): ElProject {
+  const m = j.media as { duration_s?: unknown; has_video?: unknown } | null | undefined;
+  return {
+    project_id: typeof j.project_id === "string" && j.project_id ? j.project_id : id,
+    status: typeof j.status === "string" ? j.status : "",
+    source_language: typeof j.source_language === "string" && j.source_language ? j.source_language : null,
+    media: m && typeof m === "object" ? { duration_s: typeof m.duration_s === "number" && m.duration_s > 0 ? m.duration_s : null, has_video: typeof m.has_video === "boolean" ? m.has_video : null } : null,
+    language_ids: strs(j.language_ids),
+    error: errOf(j.error),
+  };
+}
+/** A language target as ElevenLabs answers it → the fields Lab reads. */
+export function elLanguageOf(j: Record<string, unknown>, id: string): ElLanguage {
+  const o = j.outputs as { lossless_audio?: unknown } | null | undefined;
+  return {
+    language_id: typeof j.language_id === "string" && j.language_id ? j.language_id : id,
+    target_language: typeof j.target_language === "string" ? j.target_language : "",
+    status: typeof j.status === "string" ? j.status : "",
+    lossless_audio: o && typeof o === "object" && typeof o.lossless_audio === "string" && /^https:\/\//.test(o.lossless_audio) ? o.lossless_audio : null,
+    error: errOf(j.error),
+  };
+}
+
 export class ElevenDubbing {
   private readonly key: string;
   private readonly base: string;
@@ -64,6 +117,11 @@ export class ElevenDubbing {
     this.key = (o.apiKey ?? process.env.ELEVENLABS_API_KEY ?? "").trim();
     this.base = (o.baseUrl ?? process.env.ELEVENLABS_BASE_URL ?? "https://api.elevenlabs.io").replace(/\/+$/, "");
     this.f = o.fetch ?? fetch;
+  }
+
+  /** true when a key is set (nothing is cut or paid without one) */
+  get configured(): boolean {
+    return !!this.key;
   }
 
   private async send(path: string, init: RequestInit, timeoutMs: number): Promise<Response> {
@@ -92,17 +150,59 @@ export class ElevenDubbing {
     }
   }
 
-  /** Start a dub (paid; never replayed). `fields` = model.ts dubFormOf. */
-  async create(fields: [string, string][]): Promise<ElDubCreated> {
+  // ── Dubbing v2 (DB2) ──
+  /** Create a project (paid: the minimum charge of one language; never replayed). `fields` = model.ts dubProjectFormOf. */
+  async createProject(fields: [string, string][]): Promise<ElProject> {
     const form = new FormData();
     for (const [k, v] of fields) form.append(k, v);
-    const res = await this.send("/v1/dubbing", { method: "POST", body: form }, ELEVENLABS_WRITE_TIMEOUT_MS);
-    const j = (await res.json()) as { dubbing_id?: unknown; expected_duration_sec?: unknown };
-    if (typeof j.dubbing_id !== "string" || !j.dubbing_id) throw new Error("ElevenLabs 502: the dub started without an id.");
-    return { dubbing_id: j.dubbing_id, expected_duration_sec: typeof j.expected_duration_sec === "number" ? j.expected_duration_sec : null };
+    const res = await this.send("/v1/dubbing/project", { method: "POST", body: form }, ELEVENLABS_WRITE_TIMEOUT_MS);
+    const j = (await res.json()) as Record<string, unknown>;
+    if (typeof j.project_id !== "string" || !j.project_id) throw new Error("ElevenLabs 502: the dub started without an id.");
+    return elProjectOf(j, j.project_id);
   }
 
-  /** A dub's state. */
+  /** Add the language to dub into (paid; never replayed). `body` = model.ts dubLanguageBodyOf. */
+  async addLanguage(projectId: string, body: object): Promise<ElLanguage> {
+    const res = await this.send(`/v1/dubbing/project/${encodeURIComponent(projectId)}/language`, { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }, ELEVENLABS_WRITE_TIMEOUT_MS);
+    const j = (await res.json()) as Record<string, unknown>;
+    return elLanguageOf(j, typeof j.language_id === "string" ? j.language_id : "");
+  }
+
+  async getProject(id: string): Promise<ElProject> {
+    const res = await this.send(`/v1/dubbing/project/${encodeURIComponent(id)}`, { method: "GET" }, ELEVENLABS_READ_TIMEOUT_MS);
+    return elProjectOf((await res.json()) as Record<string, unknown>, id);
+  }
+
+  async getLanguage(projectId: string, languageId: string): Promise<ElLanguage> {
+    const res = await this.send(`/v1/dubbing/project/${encodeURIComponent(projectId)}/language/${encodeURIComponent(languageId)}`, { method: "GET" }, ELEVENLABS_READ_TIMEOUT_MS);
+    return elLanguageOf((await res.json()) as Record<string, unknown>, languageId);
+  }
+
+  /** The dubbed track at its signed URL (ElevenLabs' storage: no key sent there). */
+  async output(url: string): Promise<Response> {
+    let res: Response;
+    try {
+      res = await this.f(url, { method: "GET", signal: AbortSignal.timeout(DUB_FILE_TIMEOUT_MS) });
+    } catch (err) {
+      if (isTimeout(err)) throw new Error(`ElevenLabs did not answer in ${Math.round(DUB_FILE_TIMEOUT_MS / 1000)}s.`);
+      throw err;
+    }
+    if (!res.ok) throw new ElHttpError(`ElevenLabs ${res.status}: the dubbed track couldn't be downloaded.`, res.status);
+    return res;
+  }
+
+  /** Delete a project (already gone = done). */
+  async removeProject(id: string): Promise<void> {
+    try {
+      await this.send(`/v1/dubbing/project/${encodeURIComponent(id)}`, { method: "DELETE" }, ELEVENLABS_READ_TIMEOUT_MS);
+    } catch (e) {
+      if (e instanceof ElHttpError && e.status === 404) return;
+      throw e;
+    }
+  }
+
+  // ── Dubbing v1 (DB1: the history's old dubs — their status, file and delete only) ──
+  /** A v1 dub's state. */
   async get(id: string): Promise<ElDub> {
     const res = await this.send(`/v1/dubbing/${encodeURIComponent(id)}`, { method: "GET" }, ELEVENLABS_READ_TIMEOUT_MS);
     const j = (await res.json()) as Record<string, unknown>;
