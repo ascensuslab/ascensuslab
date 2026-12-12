@@ -1102,6 +1102,12 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
     let estimateFail: Error | null = null;
     let keysGone = false;
     let asked: string[] = [];
+    // SP-W5 8b: a body definition with no character input (the look then follows the run's character), and a preset of
+    // another of her characters
+    const NOCHAR_DEF: WorkflowDefinition = { ...BODY_DEF, inputs: BODY_DEF.inputs.filter((i) => i.key !== "characters") };
+    const OTHER = "c0000000-0000-4000-8000-00000000000b";
+    const OTHER_PRESET = "b0000000-0000-4000-8000-0000000000b2";
+    let defNow: WorkflowDefinition = BODY_DEF;
     // a stub that holds until `ready()` or 80 ms: overlapped reads see the other one start while they wait
     const hold = (ready: () => boolean) => new Promise<void>((res) => {
       const t0 = Date.now();
@@ -1113,7 +1119,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
     process.on("unhandledRejection", onUnhandled);
     H.setWorkflowRouteDeps({
       ...engine,
-      builtins: () => ({ ...BUILTINS, video: BODY_DEF }),
+      builtins: () => ({ ...BUILTINS, video: defNow }),
       ownsCharacter: async (_a: unknown, uid: string, id: string) => {
         ev.push("owns:start");
         await hold(() => looksAt > 0);
@@ -1142,11 +1148,15 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
         missingAt = Date.now();
         ev.push("missing:start");
         asked = [...providers];
+        // SP-W5 8b: it answers only once the quote pass is out (or 80 ms): a route that reads this answer before the
+        // estimate puts the two back in series, and then the quote starts after missing:end
+        await hold(() => ev.includes("quote:start"));
+        ev.push("missing:end");
         if (missingFail) throw missingFail;
         return keysGone ? [...providers] : [];
       },
     } as Any);
-    const go = async (o: { owned?: boolean; ownsFail?: Error | null; looksFail?: Error | null; missingFail?: Error | null; estimateFail?: Error | null; run?: boolean } = {}) => {
+    const go = async (o: { owned?: boolean; ownsFail?: Error | null; looksFail?: Error | null; missingFail?: Error | null; estimateFail?: Error | null; run?: boolean; otherPreset?: boolean } = {}) => {
       ev.length = 0;
       reads.length = 0;
       looksAt = 0;
@@ -1156,8 +1166,18 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
       looksFail = o.looksFail ?? null;
       missingFail = o.missingFail ?? null;
       estimateFail = o.estimateFail ?? null;
+      defNow = o.otherPreset ? NOCHAR_DEF : BODY_DEF;
       reset();
-      const res = await read(runReq("builtin:video", { inputs: { clip: CLIP, characters: people(ELENA) }, characterId: ELENA, ...(o.run ? {} : { dryRun: true }) }));
+      if (o.otherPreset) {
+        st.presets.set(OTHER_PRESET, {
+          id: OTHER_PRESET, user_id: UID, workflow_id: null, workflow_slug: "builtin:video", name: "Her other one", values: {},
+          character_id: OTHER, created_at: iso(), updated_at: iso(),
+        });
+      }
+      const res = await read(runReq("builtin:video", {
+        inputs: o.otherPreset ? { clip: CLIP } : { clip: CLIP, characters: people(ELENA) }, characterId: ELENA,
+        ...(o.otherPreset ? { presetId: OTHER_PRESET } : {}), ...(o.run ? {} : { dryRun: true }),
+      }));
       await new Promise((r) => setTimeout(r, 100)); // anything left running settles (an unhandled rejection would show)
       return res;
     };
@@ -1167,6 +1187,10 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
     eq("SP-W5 8 a dry run with a characterId: the look read starts while the character check is out; her look is used",
       [r2.status, r2.body.inputs?.bust, r2.body.characterId, before("looks:start", "owns:end"), same(reads, [[UID, ELENA]])], [200, "massive", ELENA, true, true], { ev, reads });
     eq("SP-W5 8 the key pre-check starts while the quote pass is out", before("missing:start", "quote:end"), true, ev);
+    eq("SP-W5 8b the quote pass starts before the key pre-check answers (its answer is read after the estimate)", before("quote:start", "missing:end"), true, ev);
+    r2 = await go({ otherPreset: true });
+    eq("SP-W5 8b a preset of another of her characters, the request naming Elena: Elena's look is read and used, Elena is the run's character",
+      [r2.status, r2.body.inputs?.bust, r2.body.inputs?.sizes, r2.body.characterId, r2.body.presetId, reads], [200, "massive", "use sizes", ELENA, OTHER_PRESET, [[UID, ELENA]]], { body: r2.body, ev });
     r2 = await go({ owned: false });
     eq("SP-W5 8 a character not the user's: 404 in the same words, nothing quoted or checked for keys, nothing created",
       [r2.status, r2.body.error, ev.includes("quote:start"), ev.includes("missing:start"), calls.create.length], [404, "No character with that id in your account. Nothing was run.", false, false, 0], { body: r2.body, ev });

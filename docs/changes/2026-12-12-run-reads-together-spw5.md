@@ -28,3 +28,10 @@ nothing quoted or created, a missing key → 428 before any row (and named by th
 look, no unhandled rejection. Plants: the look read started after the check, the key check started after the quote,
 the 404 skipped, valueOf swallowing an error, the look answer read before the check, either early read not settled:
 each red.
+
+## Two more pins (SP-W5 8b, the audit's read of 360)
+- The key pre-check's stub answers only once the quote pass is out: "the quote pass starts before the key pre-check
+  answers" goes red if the route reads that answer before the estimate (which would put the two back in series).
+- A preset of another of her characters with the request naming Elena, on a body definition with no character input:
+  Elena's look is read and used and Elena is the run's character (red if the look follows the preset's character).
+Plants: the key answer read before the estimate, the look under the preset's character: each 1 red. 251/251.
