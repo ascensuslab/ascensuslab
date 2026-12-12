@@ -453,11 +453,32 @@ section("E the session gate");
   // AU1212 REPIN (2026-12-12): CT1 (ct-export) and RV (voice) gate every route through ONE area helper that opens with
   // requireActiveUser (lib/ctExport/route.ts requireCtUser / exportRoute; lib/voice/routeGate.ts requireVoiceUser) — a route
   // calling one of them is gated, as long as the helper's own file still calls requireActiveUser()
-  const GATE_HELPERS: [RegExp, string][] = [
-    [/\b(?:requireCtUser|exportRoute)\(/, "src/lib/ctExport/route.ts"],
-    [/\brequireVoiceUser\(/, "src/lib/voice/routeGate.ts"],
+  // OP9 M1 REPIN (2026-12-12, the audit's read): runSystemRoute (workflows/_lib/handlers.ts — the Studio's system engines,
+  // e.g. studio/seedance-creative) gates through handlers' session(): d.requireUser() = apiRoute.requireUser, which runs
+  // assertActive (a deactivated / removed account throws SessionRefusal → its status). Listed with what must stay true.
+  const fileOf = (f: string) => readFileSync(join(ROOT, f), "utf8");
+  const between = (code: string, from: string, to: string) => { const i = code.indexOf(from); return i < 0 ? "" : code.slice(i, code.indexOf(to, i + from.length)); };
+  const opensActive = (f: string) => () => /requireActiveUser\(\)/.test(fileOf(f));
+  const systemRouteGated = () => {
+    const h = fileOf("src/app/api/workflows/_lib/handlers.ts");
+    const a = fileOf("src/lib/apiRoute.ts");
+    return /export function runSystemRoute\(req: Request, workflow: SystemWorkflowRef, engine: string, given\?: Given\): Promise<Response> \{\n  return session\(given, /.test(h) &&
+      /async function session\(given: Given, work: Work\): Promise<Response> \{[\s\S]{0,200}?const user = await d\.requireUser\(\);\n    if \(!user\) return json\(\{ error: "not signed in" \}, 401\);/.test(h) &&
+      h.includes('requireUser: async () => (await import("@/lib/apiRoute")).requireUser(),') &&
+      /const who = await assertActive\(person\.sub\);/.test(between(a, "export async function requireUser()", "export async function currentActor()"));
+  };
+  const GATE_HELPERS: [RegExp, () => boolean][] = [
+    [/\b(?:requireCtUser|exportRoute)\(/, opensActive("src/lib/ctExport/route.ts")],
+    [/\brequireVoiceUser\(/, opensActive("src/lib/voice/routeGate.ts")],
+    // a route hands runSystemRoute only (req, workflow, engine): a 4th argument (deps) would replace requireUser
+    [/\breturn runSystemRoute\(req, [^,()]+\([^()]*\), [A-Za-z_]+\);/, systemRouteGated],
   ];
-  const viaHelper = (code: string) => GATE_HELPERS.some(([call, file]) => call.test(code) && /requireActiveUser\(\)/.test(readFileSync(join(ROOT, file), "utf8")));
+  const viaHelper = (code: string) => GATE_HELPERS.some(([call, gated]) => call.test(code) && gated());
+  // the rule itself, planted: a route that calls neither requireActiveUser nor a listed helper stays ungated; one that
+  // hands runSystemRoute a 4th argument stays ungated
+  ok("E the gate-helper rule: a plain route and runSystemRoute with deps are not counted as gated", !viaHelper("export async function POST(req: Request) { return Response.json({}); }") &&
+    !viaHelper("export async function POST(req: Request) { return runSystemRoute(req, systemWorkflow(def), ENGINE, fakeDeps); }") &&
+    viaHelper("export async function POST(req: Request) {\n  return runSystemRoute(req, systemWorkflow(scDefinition), SC_ENGINE);\n}"));
   const ungated = session.filter((p) => { const code = readFileSync(p, "utf8"); return !/requireActiveUser\(\)/.test(code) && !viaHelper(code); });
   ok(`E every session route (${session.length}) opens with requireActiveUser; none calls requireUser directly`,
     stale.length === 0 && ungated.length === 0,

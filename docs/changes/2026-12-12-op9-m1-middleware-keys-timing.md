@@ -19,3 +19,9 @@ keeps verifying until removed (today's cache would drop it within 10 minutes). A
 
 Golden: `npm run mw-hops:golden`. A real ES256 token, signed by a key generated in the test, verifies with no
 network; an unknown kid is fetched once; a bad signature is refused; the header's text; `/api` is never timed; wiring.
+
+**Also (the audit's read).** hardening-golden E listed `studio/seedance-creative` as ungated: a false positive. The route goes
+through `runSystemRoute` → handlers' `session()` → `d.requireUser()` = `apiRoute.requireUser` → `assertActive`. GATE_HELPERS now
+names `runSystemRoute` together with what must stay true (that chain, written out). A route that hands it a 4th
+argument (deps that would replace requireUser) is not counted as gated. A planted plain route stays listed. E is green
+(126/126). Four planted faults in the chain each turn it red.
