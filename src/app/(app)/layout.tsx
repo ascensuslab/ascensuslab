@@ -4,7 +4,8 @@
 // poster sibling, src/lib/poster.ts, or a picture itself) through the 400 px thumb variant (it is blurred 80 px — the
 // original is never needed). The reads run together; any failing falls back (no keys · the email · no still = the veil).
 // All of it is handed to the client <AppShell> as its starting state. The reads live in src/lib/shell/shellSeed.ts, each
-// bounded (SHELL_READ_MS); since OP9's early flush all but the profile run under a Suspense boundary, after the head has left.
+// bounded (SHELL_READ_MS): the profile first (the kill switch), then the rest together, all before the first byte. No
+// Suspense boundary around the shell: React 19.2 holds a boundary's reveal until 300 ms after the first frame (see below).
 //
 // Teams (docs/TEAM.md): the session's sub is the PERSON; the profile read answers their ACCOUNT too
 // (profiles.account_id — an owner's is their own id). The keys and the ambient are the ACCOUNT's (every row's user_id);
@@ -14,7 +15,6 @@
 // Reading cookies makes every (app) route dynamic (ƒ) — expected and accepted.
 // Login/signup/auth live outside this group and keep their own chrome.
 
-import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import AppShell from "@/components/shell/AppShell";
 import "@/components/models/models.css";
@@ -43,16 +43,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const profile = await readShellProfile(userId);
   if (profile.deactivated) redirect("/login?error=deactivated");
 
-  // OP9 early flush (2026-12-12, docs/changes/2026-12-12-op9-early-flush.md): the rest of the reads sit under a Suspense
-  // boundary, so the head (stylesheets, the page's scripts) and the root layout's boot reads leave now, not after them.
-  // The fallback is nothing: until they answer the body holds only the root's scripts, so the first paint is the same
-  // empty ground as before, then the shell and the page paint together. Each read is bounded (shellSeed.SHELL_READ_MS).
+  // The rest of the reads, then the shell, in the same first flush. NO Suspense boundary here (OP9, 2026-12-12,
+  // docs/changes/2026-12-12-op9-shell-in-first-flush.md): #341 put one around AppData so the head left one read step
+  // sooner, but React 19.2's server runtime then writes `$RT` (the first frame's time) and holds every boundary's reveal
+  // until $RT + 300 ms. A warm reload painted the top bar ~0.25 s LATER (harness 143-162 → 390-412 ms; www 0.28 s).
+  // AppData stays its own async component; without a boundary it is part of the shell. Each read is still bounded.
   return (
-    <Suspense fallback={null}>
-      <AppData userId={userId} email={email} profile={profile}>
-        {children}
-      </AppData>
-    </Suspense>
+    <AppData userId={userId} email={email} profile={profile}>
+      {children}
+    </AppData>
   );
 }
 

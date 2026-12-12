@@ -1,7 +1,7 @@
-// OP9 early flush golden (2026-12-12): the (app) layout's reads (src/lib/shell/shellSeed.ts) never throw and are
-// bounded — since the head leaves before the second step, a read that fails or hangs must still give the shell its
-// fallbacks in time — and the layout keeps the kill switch BEFORE the Suspense boundary (Next renders the page segment
-// in parallel and streams it as soon as it is ready, so a redirect after the flush would come after the page's data).
+// OP9 shell reads golden (2026-12-12): the (app) layout's reads (src/lib/shell/shellSeed.ts) never throw and are
+// bounded, so a read that fails or hangs gives the shell its fallbacks in time instead of holding the page for good.
+// The layout reads the profile and runs the kill switch first, then the rest, all before the first byte. There is no
+// Suspense boundary: #341 had one, and React 19.2 held its reveal until 300 ms after the first frame.
 // Every Supabase call goes through a fake fetch: ok / deactivated / throw / 500 / hang.
 
 import { readFileSync } from "node:fs";
@@ -98,7 +98,8 @@ mode = "hang";
 }
 mode = "ok";
 
-// wiring: the (app) layout — claims, the no-user redirect and the kill switch BEFORE the boundary; the rest inside it
+// wiring: the (app) layout — claims, the no-user redirect, the kill switch, then the rest; NO Suspense boundary (React
+// 19.2 holds a streamed boundary's reveal until 300 ms after the first frame: the top bar painted ~0.25 s later)
 {
   const lay = readFileSync("src/app/(app)/layout.tsx", "utf8");
   const at = (s: string) => lay.indexOf(s);
@@ -107,17 +108,16 @@ mode = "ok";
     'if (!userId) redirect("/login");',
     "const profile = await readShellProfile(userId);",
     'if (profile.deactivated) redirect("/login?error=deactivated");',
-    "<Suspense fallback={null}>",
     "<AppData userId={userId} email={email} profile={profile}>",
     "async function AppData(",
     "await Promise.all([readShellRest({ accountId, userId, display, email, role }), viewingAsManager()]);",
     "<AppShell ",
   ].map(at);
-  check("wiring: claims → no-user 307 → the profile → the deactivated 307 → the boundary → AppData's reads → AppShell, in that order", order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), true);
-  check("wiring: one boundary, one AppShell, the profile read once and outside AppData, no other read in the layout", [
-    lay.split("<Suspense").length - 1, lay.split("<AppShell ").length - 1, lay.split("readShellProfile(").length - 1,
+  check("wiring: claims → no-user 307 → the profile → the deactivated 307 → AppData's reads → AppShell, in that order", order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), true);
+  check("wiring: no Suspense boundary in the layout, one AppShell, the profile read once and outside AppData, no other read", [
+    /Suspense/.test(lay.replace(/^\s*\/\/.*$/gm, "")) ? 1 : 0, lay.split("<AppShell ").length - 1, lay.split("readShellProfile(").length - 1,
     lay.slice(at("async function AppData(")).includes("readShellProfile"), /createAdminClient|\.from\(/.test(lay),
-  ], [1, 1, 1, false, false]);
+  ], [0, 1, 1, false, false]);
 }
 
 console.error = quiet;
