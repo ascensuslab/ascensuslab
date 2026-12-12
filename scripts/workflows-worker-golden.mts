@@ -961,6 +961,52 @@ workerEnv(KEY);
         { out, step, ops: opsLine() });
       dubWorking = 0;
     }
+    // (k) the audit's read of d74c2cd: the LIP-SYNC's wait also stops on a newer owner — its catch rethrows the stop, so the
+    // old task never writes "failed" over a job the new owner follows (the paid result kept)
+    {
+      ops.length = 0;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      let changed = false;
+      const out = await runTask(run.id, UID, { ...taskDeps(db, "task_old").deps, runner, wait: async (ms: number) => {
+        if (ms === 15_000 && !changed) {
+          changed = true;
+          const r = runRow(db, run.id);
+          r.params = { ...r.params, workerTask: "task_new" };
+        }
+        clock.t += ms;
+      } });
+      const lip = stepOf(db, run.id, VOICE_STEP.latentsync);
+      check("(k) a newer task takes the run during the lip-sync's wait: the old task stops — 0 looks, the step still running with its job, not failed",
+        changed && eq(out, { recipe: "voice-engine", outcome: "superseded" }) && count("lipStatus") === 0 && lip?.status === "running" && eq(lip?.outputs?.job, { job: "lip-1" }) && lip?.attempt === 1 && !lip?.error,
+        { out, lip, ops: opsLine() });
+    }
+    // (l) a run PAUSED mid-dub: the task stops at the next pause (0 more looks, the job kept); once it runs again the next
+    // task follows the same job — 0 more submits, done
+    {
+      ops.length = 0;
+      dubWorking = 3;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      let paused = false;
+      const out1 = await runTask(run.id, UID, { ...taskDeps(db, "task_first").deps, runner, wait: async (ms: number) => {
+        if (ms === 10_000 && !paused) {
+          paused = true;
+          runRow(db, run.id).status = "paused";
+        }
+        clock.t += ms;
+      } });
+      const looks = count("dubStatus");
+      const voice1 = clone(stepOf(db, run.id, VOICE_STEP.voice) ?? null);
+      runRow(db, run.id).status = "running"; // continued
+      clock.t += 60_000;
+      const out2 = await runTask(run.id, UID, { ...taskDeps(db, "task_again").deps, runner });
+      check("(l) paused mid-dub: the task stops at that pause (0 looks, the job kept); continued, the next task follows the same job — 0 more submits, done",
+        paused && eq(out1, { recipe: "voice-engine", outcome: "ended" }) && looks === 0 && voice1?.status === "running" && eq(voice1?.outputs?.job, { projectId: "proj-1", languageId: "lang-1" }) &&
+          eq(out2, DONE) && count("dubStart") === 1 && count("lipStart") === 1 && stepOf(db, run.id, VOICE_STEP.voice)?.attempt === 1,
+        { out1, out2, looks, voice1, ops: opsLine() });
+      dubWorking = 0;
+    }
   } finally {
     globalThis.fetch = fetch0;
     if (env0.url === undefined) delete process.env.ATLAS_WEBHOOK_BASE_URL;

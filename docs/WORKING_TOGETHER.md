@@ -116,3 +116,6 @@ the Playground too. What this means for you:
 - 2026-12-12 · SP-W5 1b · `src/app/api/trending/profiles/feed/route.ts` (TH-AC1b) no longer sets `maxDuration = 30`
   (the agency client's 15 s timeout bounds it under the default 300 s), for the same cold-function reason; with it the
   swap poll, Account types and one run. `docs/changes/2026-12-12-page-reads-warm-spw5.md`.
+- 2026-12-12 · Wave 4 A4/A7/A8 · `src/lib/dubbing/server.ts`, `media.ts`, `eleven.ts`, `model.ts` (DB1/DB2): one lay per
+  finished dub (a claim on the history entry, `lay`), a 404 at ElevenLabs = failed (`DUB_WORDS.gone`), ffmpeg's partial
+  output removed on a failure, cutPart's unlink awaited. `docs/changes/2026-12-12-wave4-dubbing.md`.

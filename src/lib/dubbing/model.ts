@@ -216,6 +216,9 @@ export type DubItem = {
   finished_at: string | null;
   /** the person who made it (the session's actor id) */
   by: string;
+  /** v2: a refresh laying the dubbed track on the video right now (wave 4 A4, 12-12): until when, and its token — another
+   *  poll meanwhile (a reload, a second tab) answers "working" instead of laying and uploading it a second time */
+  lay?: { until: string; token: string } | null;
 };
 
 /** A dub id as the routes take it (ElevenLabs' project_id "proj_…" or v1 dubbing_id: letters, digits, "_" and "-"). */
@@ -262,6 +265,7 @@ export const DUB_WORDS = {
   tooLong: "This video is too long for the ElevenLabs plan — dub a part of it (From / To) or a shorter video.",
   badLink: "ElevenLabs couldn't read this video — upload it again (MP4, MOV or WebM).",
   timeout: "ElevenLabs didn't answer in time — try again.",
+  gone: "ElevenLabs no longer has this dub (it was deleted there) — delete it here and dub it again.",
   failed: "The dub couldn't be made this time — try again.",
 } as const;
 

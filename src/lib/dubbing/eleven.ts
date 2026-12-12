@@ -39,6 +39,8 @@ class ElHttpError extends Error {
     this.status = status;
   }
 }
+/** ElevenLabs answered 404 (the dub, its project or its language target is not there — deleted at ElevenLabs) */
+export const isElNotFound = (e: unknown): boolean => e instanceof ElHttpError && e.status === 404;
 const isTimeout = (e: unknown) => (e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError";
 const isTransient = (s: number) => s === 429 || s >= 500;
 const isNetwork = (err: unknown): boolean => {

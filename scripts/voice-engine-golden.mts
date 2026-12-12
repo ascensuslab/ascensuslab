@@ -125,7 +125,11 @@ ok("Dubbing v2's language answer read (FLAC once completed, stale keeps its outp
   assert.deepEqual(languageLookOf({ status: "completed", outputs: { lossless_audio: "https://el/a.flac" } }), { state: "done", audioUrl: "https://el/a.flac", error: null });
   assert.equal(languageLookOf({ status: "stale", outputs: { lossless_audio: "https://el/a.flac" } }).state, "done");
   assert.equal(languageLookOf({ status: "completed", outputs: {} }).state, "working");
-  assert.deepEqual(languageLookOf({ status: "failed", error: { message_type: "error", error: "no speech" } }), { state: "failed", audioUrl: null, error: "no speech" });
+  // repinned wave 4 A5 (12-12): ElevenLabs answers a failed target's error as DubbingError { code, message, retryable }
+  // (OpenAPI DubbingLanguageResponse.error) — the old pin's { error } shape was never sent, so the real reason was lost
+  assert.deepEqual(languageLookOf({ status: "failed", error: { code: "dubbing_failed", message: "no speech", retryable: false } }), { state: "failed", audioUrl: null, error: "no speech" });
+  assert.equal(languageLookOf({ status: "failed", error: { code: "x", message: "  ", retryable: false } }).error, "ElevenLabs couldn't dub it.");
+  assert.equal(languageLookOf({ status: "failed", error: null }).error, "ElevenLabs couldn't dub it.");
 });
 
 // ── VE4 · the true cost (Adam 12-12): the dub's credits + the lip-sync on Generate, the agency's credits counter ──
