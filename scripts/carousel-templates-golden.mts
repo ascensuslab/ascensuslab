@@ -437,7 +437,7 @@ class Fake {
   check("G refusals: a slide model that takes 1 picture (a slide sends 2), a grid model that takes 2 (a grid sends 3), reading the model, no reference pictures, reading the sizes, no size at that quality in 3:4 — each in plain words, none sent",
     r1.why === "One Pic takes at most 1 picture; this sends 2 (her picture, her face) — pick another model" && r1.call === null &&
     gTwo.why === "Two Pic takes at most 2 pictures; this sends 3 (her picture, her face, her bust) — pick another model" &&
-    reading.why === "Reading the model…" && none.why === "No Pics takes no reference pictures: pick another in Grid made by" &&
+    reading.why === "Reading the model…" && none.why === "No Pics takes no reference pictures: pick another in Grid with" &&
     whRead.why === "Reading the sizes…" && noSize.why === "Seedream 5.0 Pro has no 2K size in 3:4: pick another quality or model" && gGrok.why === null,
     [r1.why, gTwo.why, reading.why, none.why, whRead.why, noSize.why, gGrok.why]);
   check("G a grid model with no 4K goes at its highest, said in plain view (never a silent block): Grok → 2K",
@@ -524,9 +524,9 @@ class Fake {
   const bar = readFileSync(join(ROOT, "src/components/studio/play/carousel/CarouselBar.tsx"), "utf8");
   const mgr = readFileSync(join(ROOT, "src/components/studio/play/carousel/TemplateManager.tsx"), "utf8");
   const page = readFileSync(join(ROOT, "src/components/studio/play/StudioPlay.tsx"), "utf8");
-  check("G the bar is built from the Studio's pieces: Describe & generate's rows (cs-sets dg-picks, LlmMenu, EnginePicker models only image-to-image, Seg, dg-why), its MetaEditor's dialog for the manager (Shown ticks, + New template); the try gets the bar's models",
+  check("G the bar is built from the Studio's pieces: Describe & generate's rows (cs-sets dg-picks, LlmMenu, EnginePicker models only image-to-image, its folded Settings row with each Quality Seg, dg-why), its MetaEditor's dialog for the manager (Shown ticks, + New template); the try gets the bar's models",
     /className="cs-sets dg-picks" aria-label="The models" data-carousel-models/.test(bar) && /<LlmMenu llms=\{c\.llms\}/.test(bar) && (bar.match(/<EnginePicker kind="image" modelsOnly task="image-to-image"/g) ?? []).length === 2 &&
-    /className="dg-why" role="status" data-blocked/.test(bar) && /cs-sets dg-picks cb-gset/.test(bar) && !/TemplatesDialog/.test(bar) &&
+    /className="dg-why" role="status" data-blocked/.test(bar) && /className=\{`st-sets\$\{open \? " open" : ""\}`\} data-carousel-settings/.test(bar) && /useFold\("settings"\)/.test(bar) && !/TemplatesDialog/.test(bar) &&
     /className="rs-dialog dg-editor"/.test(mgr) && /label="Shown"/.test(mgr) && /\+ New template/.test(mgr) && /calls=\{carousel\.calls\}/.test(page));
 
   // the manager's list: every template, its Shown tick

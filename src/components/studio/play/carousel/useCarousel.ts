@@ -11,7 +11,7 @@
 // CB5b: the positions are the Carousel templates (useCarouselTemplates — the bar's rows, the account's own positions in
 // the plan); Generate sends the chosen ones' texts that differ from the code's as the run's `templates` (none → the
 // inputs as before); until the account's templates are read, Generate waits.
-// CM1 (2026-12-12 — the owner: "we should have freedom to … change the models"): the reader (Prompts written by: an
+// CM1 (2026-12-12 — the owner: "we should have freedom to … change the models"): the reader (Prompts with: an
 // OpenRouter model that sees pictures and answers a JSON schema), the slides' model + quality and the grid's model +
 // quality, picked as Describe & generate picks its models (useMakerPick: one of the table's, else read from its schema).
 // The picks live in the page with the rest; the press sends only the ones that differ from the defaults (a default press

@@ -130,15 +130,13 @@ export const CAROUSEL_WORDS = {
   gridBreakdown: (n: number, rate: string, m?: { read?: string; quality?: string; grid?: string | null }) =>
     `${n} ${n === 1 ? "grid" : "grids"} × ${rate}${m?.grid ? ` (${m.grid})` : ""} at ${m?.quality ?? "4K"} (four slides each), plus its read ≈ ${m?.read ?? `$${GRID_READ_USD}`}`,
   /** CM1: the models' rows (Describe & generate's pickers) and why a pick cannot go */
-  readerRow: "Prompts written by",
-  slidesRow: "Slides made by",
-  gridRow: "Grid made by",
+  readerRow: "Prompts with",
+  slidesRow: "Slides with",
+  gridRow: "Grid with",
   qualityRow: "Quality",
   sizeRow: "Size",
-  sendsRow: "Sends",
-  gridSends: "Her picture · her face · her bust",
-  gridGone: "The Grid's template is not shown",
-  gridPromptRow: "Grid prompt",
+  /** the Settings row's words: each call's quality ("Slides 1K · Grid 4K"); a model that picks its own size: "auto" */
+  settingsLine: (slides: string, grid: string | null) => `Slides ${slides}${grid ? ` · Grid ${grid}` : ""} · 3:4`,
   ownSize: (name: string) => `${name} picks its own size`,
   readingModel: "Reading the model…",
   readingSizes: "Reading the sizes…",

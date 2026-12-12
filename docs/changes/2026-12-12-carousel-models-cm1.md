@@ -9,9 +9,10 @@ amazing"; "the grid doesn't have a good UI or good control … I don't know how 
   `gridMaker`/`gridMakerSpec`/`gridMakerName`/`gridSize` (Describe & generate's scheme). `src/lib/carousel/makers.ts`
   builds each call: Nano Banana 2 keeps today's exact fields; any other model gets its own (makerFields). The reader must
   see pictures and answer a JSON schema (the readings are strict json_schema).
-- **The bar** reuses Describe & generate's pickers (LlmMenu "Prompts written by", EnginePicker "Slides made by" +
-  Quality); the Grid's rows sit under its position row ("Grid made by", Quality default 4K with a plain line when the
-  model has no 4K, what it sends, Grid prompt + Edit). "Edit" opens the template manager (MetaEditor's pattern: Shown
+- **The bar** (second pass after his "try again better"): the Positions panel keeps its old look; every model control is
+  in the foot in Describe & generate's order and classes (dg-foot): "Prompts with" (LlmMenu), "Slides with" and, while
+  the Grid is on, "Grid with" (EnginePicker), one Settings row "Slides 1K · Grid 4K · 3:4" with each Quality (a model
+  with no 4K: a plain line says the grid goes at its highest). "Edit" opens the template manager (MetaEditor's pattern: Shown
   ticks, + New template, full texts editable). Blocked reasons are shown; steps and remakes name/use the picked models.
 - **Outputs.** Before: the 4K grid was a generation, the four cut slides were bare files (not in All generations). Now
   the split step writes one $0 row per cut slide (model "grid-cut", mode "edit", ids per step+grid+panel, upsert); the

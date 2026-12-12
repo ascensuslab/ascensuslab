@@ -12,21 +12,25 @@
 // small dot, its title says so), its own positions after Pro, the Grid's row last; "Templates" in the header opens the
 // Templates dialog on Carousels (on the first position).
 // CM1 (2026-12-12 — the owner: "we should have freedom to … change the models"; "the grid doesn't have a good UI or good
-// control"): Describe & generate's pickers, in plain view, its rows exactly (DescribePicks: cs-sets dg-picks, cs-setr
-// rows, LlmMenu, EnginePicker models only image-to-image, the Quality Seg, dg-usd, dg-why):
-//   the foot      Prompts written by (the reader, both readings) · Slides made by · Quality — then why Generate can't go
-//   The grid      (the Positions' Grid group, under its row) Grid made by · Quality (a model with no 4K: the line says
-//                 at what it goes) · Sends (her picture · her face · her bust) · Grid prompt (its template, Edit)
-// The Positions header's door is "Edit": the template manager (TemplateManager.tsx — Describe & generate's MetaEditor).
+// control"; 07:57Z on the first screens: "try again better"): the Positions panel keeps its look (the Grid is its row, on /
+// off × n); every model control sits in the foot, in Describe & generate's order and look (DescribePicks + DescribeSets):
+//   Prompts with   the reader (LlmMenu, both readings) and ≈ one reading      — Describe with
+//   Slides with    the Engine picker (models only, image-to-image)            — Generate with
+//   Grid with      the same picker for the grid (only while the Grid is on)
+//   Settings       one row, "Slides 1K · Grid 4K · 3:4"; open: each one's Quality (a model with no 4K: a line says at
+//                  what it goes; one that picks its own size says so)
+//   then why Generate can't go (dg-why), the count and Generate.
+// "Edit" in the Positions header opens the template manager (TemplateManager.tsx — Describe & generate's MetaEditor):
+// every position's prompts, the Grid's included.
 
 import { useState } from "react";
+import { useFold } from "../useFold";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import EnginePicker from "../EnginePicker";
 import LlmMenu from "../tools/LlmMenu";
 import type { HelperApi } from "../tools/useHelper";
 import { CAROUSEL_WORDS, faceThumbsOf, isDefaultPlan, positionsOf, type PositionView } from "@/lib/studio/carouselEngine";
 import { CAROUSEL_READ_USD } from "@/lib/carousel/types";
-import { isEditedCopy } from "@/lib/studio/carouselTemplates";
 import { usd, type SwapQuality } from "@/lib/studio/characterSwap";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import TemplateManager from "./TemplateManager";
@@ -133,7 +137,7 @@ function Stepper({ c, t }: { c: CarouselApi; t: PositionView }) {
 }
 
 /** the positions: her pose (the camera and her place stay), then the Grid on its own row (CB4; without her bust picture,
- *  a line under it says so) and, CM1, its model, quality, pictures and prompt under it */
+ *  a line under it says so) */
 function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
   const rows = positionsOf(c.state.plan, !hasHer || !!c.bust, c.tpl.defs);
   const need = rows.find((r) => r.grid)?.need ?? null;
@@ -166,7 +170,6 @@ function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
           {need}
         </div>
       ) : null}
-      {grid ? <GridPicks c={c} onEdit={() => setOpen("grid")} /> : null}
     </div>
   );
   return (
@@ -191,65 +194,48 @@ function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
   );
 }
 
-/** a call's Quality row (the model's qualities; a model that picks its own size says so) */
+/** a call's Quality row in Settings (the model's qualities; a model that picks its own size says so) */
 function QualityRow({ v, which, onPick }: { v: CarouselCallView; which: "slides" | "grid"; onPick: (q: SwapQuality) => void }) {
-  if (v.pick.maker.size === "none") {
-    return (
-      <div className="cs-setr" data-quality={which}>
-        <span className="l">{CAROUSEL_WORDS.sizeRow}</span>
-        <span>{CAROUSEL_WORDS.ownSize(v.name)}</span>
-      </div>
-    );
-  }
+  const l = which === "grid" ? "Grid" : "Slides";
   return (
     <div className="cs-setr" data-quality={which}>
-      <span className="l">{CAROUSEL_WORDS.qualityRow}</span>
-      <Seg label={`${which === "grid" ? "The grid's" : "The slides'"} quality`} value={v.quality ?? v.asked} options={v.pick.qualities.map((q) => ({ value: q, label: q }))} onPick={(q) => onPick(q as SwapQuality)} />
+      <span className="l">{l}</span>
+      {v.pick.maker.size === "none" ? (
+        <span>{CAROUSEL_WORDS.ownSize(v.name)}</span>
+      ) : (
+        <Seg label={`${l} quality`} value={v.quality ?? v.asked} options={v.pick.qualities.map((q) => ({ value: q, label: q }))} onPick={(q) => onPick(q as SwapQuality)} />
+      )}
     </div>
   );
 }
 
-/** CM1: the Grid's own rows, under its row — its model, its quality, the pictures it sends, its prompt (Edit = the
- *  manager on the Grid's template) */
-function GridPicks({ c, onEdit }: { c: CarouselApi; onEdit: () => void }) {
-  const g = c.grid;
-  const tpl = c.tpl.list.find((t) => t.kind === "grid") ?? null;
+/** the Settings row (Describe & generate's: folded, its line says what is set) — each call's Quality */
+function CarouselSets({ c }: { c: CarouselApi }) {
+  const [open, toggleOpen] = useFold("settings");
+  const q = (v: CarouselCallView) => (v.pick.maker.size === "none" ? "auto" : (v.quality ?? v.asked));
+  const grid = c.grids > 0;
   return (
-    <div className="cs-sets dg-picks cb-gset" aria-label="The grid's model and prompt" data-grid-models>
-      <div className="dg-engine" data-pick="grid">
-        <EnginePicker kind="image" modelsOnly task="image-to-image" label={CAROUSEL_WORDS.gridRow} value={g.pick.maker.id} onPick={(id) => c.setPick("gridMaker", id)} />
-      </div>
-      <QualityRow v={g} which="grid" onPick={(q) => c.setPick("gridQuality", q)} />
-      {g.note ? (
-        <div className="cb-gnote" data-note="grid">
-          {g.note}
+    <div className={`st-sets${open ? " open" : ""}`} data-carousel-settings>
+      <button type="button" className="st-setsbtn" aria-expanded={open} onClick={toggleOpen}>
+        <span className="l">Settings</span>
+        <span className="c">{CAROUSEL_WORDS.settingsLine(q(c.slide), grid ? q(c.grid) : null)}</span>
+        <span className="ch">{Icon.chevron(12)}</span>
+      </button>
+      {open ? (
+        <div className="cs-sets">
+          <QualityRow v={c.slide} which="slides" onPick={(x) => c.setPick("quality", x)} />
+          {grid ? <QualityRow v={c.grid} which="grid" onPick={(x) => c.setPick("gridQuality", x)} /> : null}
         </div>
       ) : null}
-      {c.grids > 0 && g.why ? (
-        <div className="dg-why" role="status" data-why="grid">
-          {g.why}
-        </div>
-      ) : null}
-      <div className="cs-setr dg-setr" data-grid-sends>
-        <span className="l">{CAROUSEL_WORDS.sendsRow}</span>
-        <span className="dg-ctl">{CAROUSEL_WORDS.gridSends}</span>
-      </div>
-      <div className="cs-setr dg-setr" data-grid-prompt>
-        <span className="l">{CAROUSEL_WORDS.gridPromptRow}</span>
-        <span className="dg-ctl">
-          <span className="cb-tname">{tpl ? `${tpl.name}${isEditedCopy(tpl) ? " · edited" : ""}` : CAROUSEL_WORDS.gridGone}</span>
-          <button type="button" className="dg-reset" aria-haspopup="dialog" onClick={onEdit} data-edit-grid>
-            Edit
-          </button>
-        </span>
-      </div>
     </div>
   );
 }
 
-/** CM1: the foot's models — Describe & generate's rows: the reader with ≈ one reading, the slides' model, its quality */
-function CarouselModels({ c }: { c: CarouselApi }) {
+/** the models (Describe & generate's DescribePicks): the reader with ≈ one reading, the slides' model, the grid's model
+ *  while the Grid is on; a model going at another quality than asked says so under its picker */
+function CarouselPicks({ c }: { c: CarouselApi }) {
   const s = c.slide;
+  const g = c.grid;
   return (
     <div className="cs-sets dg-picks" aria-label="The models" data-carousel-models>
       <div className="cs-setr dg-setr" data-pick="reader">
@@ -262,26 +248,29 @@ function CarouselModels({ c }: { c: CarouselApi }) {
       <div className="dg-engine" data-pick="slides">
         <EnginePicker kind="image" modelsOnly task="image-to-image" label={CAROUSEL_WORDS.slidesRow} value={s.pick.maker.id} onPick={(id) => c.setPick("maker", id)} />
       </div>
-      <QualityRow v={s} which="slides" onPick={(q) => c.setPick("quality", q)} />
-      {s.note ? (
-        <div className="cb-gnote" data-note="slides">
-          {s.note}
-        </div>
+      {s.note ? <div className="cb-gnote" data-note="slides">{s.note}</div> : null}
+      {c.grids > 0 ? (
+        <>
+          <div className="dg-engine" data-pick="grid">
+            <EnginePicker kind="image" modelsOnly task="image-to-image" label={CAROUSEL_WORDS.gridRow} value={g.pick.maker.id} onPick={(id) => c.setPick("gridMaker", id)} />
+          </div>
+          {g.note ? <div className="cb-gnote" data-note="grid">{g.note}</div> : null}
+        </>
       ) : null}
     </div>
   );
 }
 
-/** the foot: CM1's models, why Generate can't go (in plain view, DG9's dg-why — a grid's reason sits in its own rows),
- *  the count and the model (its breakdown on hover), Generate with the press's price */
+/** the foot: CM1's models and Settings, why Generate can't go (in plain view, DG9's dg-why), the count and the model (its
+ *  breakdown on hover), Generate with the press's price */
 export function CarouselFoot({ c, onGenerate }: { c: CarouselApi; onGenerate: () => void }) {
-  const why = c.blocked && !(c.grids > 0 && c.blocked === c.grid.why) ? c.blocked : null;
   return (
-    <div className="bp-foot st-foot st-s3 cs-foot cb-foot" aria-label="Models and Generate">
-      <CarouselModels c={c} />
-      {why ? (
+    <div className="bp-foot st-foot st-s3 cs-foot dg-foot cb-foot" aria-label="Models and Generate">
+      <CarouselPicks c={c} />
+      <CarouselSets c={c} />
+      {c.blocked ? (
         <div className="dg-why" role="status" data-blocked>
-          {why}
+          {c.blocked}
         </div>
       ) : null}
       <div className="st-gen">

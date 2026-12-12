@@ -212,12 +212,9 @@
   .cb-pft .m{flex-basis:100%}
 }
 
-/* ── CM1 (2026-12-12): the models (Describe & generate's rows, swap.css .dg-*): the foot's and the Grid's labels a little
-   wider for "Prompts written by"; the Grid's rows under its row; the template manager (DescribeBar's MetaEditor) with
-   two or three parts — each part its line over its text; the texts scroll, the buttons stay in view ── */
-.cb-foot .cs-setr .l,.cb-gset .cs-setr .l{width:112px}
-.cs-sets.dg-picks.cb-gset{margin-top:8px}
-.cb-tname{flex:1;min-width:0;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ── CM1 (2026-12-12): the models are Describe & generate's rows as they are (swap.css .dg-*); the template manager
+   (DescribeBar's MetaEditor) with two or three parts — each part its line over its text; the texts scroll, the buttons
+   stay in view ── */
 .dg-edmain.cb-edmain{min-height:0}
 .cb-edscroll{display:flex;flex-direction:column;gap:10px;overflow-y:auto;min-height:0;max-height:calc(100vh - 260px);padding-right:4px}
 .cb-edpart{display:flex;flex-direction:column;gap:4px}
