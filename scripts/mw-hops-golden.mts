@@ -6,6 +6,7 @@ import { webcrypto } from "node:crypto";
 import { AuthClient } from "@supabase/auth-js";
 import { PROJECT_JWKS, claimsOptions, projectRefOf } from "../src/lib/supabase/jwks";
 import { mwServerTiming, mwTimedPath } from "../src/lib/mwTiming";
+import { MW_ACTIVE_TTL_MS, lockStep, markActive, markLocked, newLockMemo, readActiveRest, recheck } from "../src/lib/mwLock";
 
 let pass = 0;
 let fail = 0;
@@ -65,6 +66,68 @@ check("mwServerTiming", [
 ]);
 check("mwTimedPath: pages yes, /api never", ["/studio", "/feed", "/login", "/", "/api/studio/open", "/api", "/api/"].map(mwTimedPath), [true, true, true, true, false, false, false]);
 
+// M2: the lock check in the background
+check("lockStep: no entry → block; under 15 s → fresh; 15 s or more → background; a clock gone back → background", [
+  lockStep(undefined, 1000), lockStep(1000, 1000), lockStep(1000, 1000 + MW_ACTIVE_TTL_MS - 1), lockStep(1000, 1000 + MW_ACTIVE_TTL_MS), lockStep(1000, 999),
+], ["block", "fresh", "fresh", "background", "background"]);
+{
+  const U = "aaaaaaaa-0000-4000-8000-000000000001";
+  const m = newLockMemo();
+  markActive(m, U, 1000);
+  let calls = 0;
+  let release: (v: boolean | null) => void = () => {};
+  const gate = new Promise<boolean | null>((r) => { release = r; });
+  const p1 = recheck(m, U, () => { calls++; return gate; }, () => 50_000);
+  const p2 = recheck(m, U, () => { calls++; return Promise.resolve(false); }, () => 50_000);
+  await new Promise((r) => setTimeout(r, 0));
+  check("one re-check per person in flight (a second page view joins it)", [p1 === p2, calls, m.inflight.size], [true, 1, 1]);
+  release(true);
+  await p1;
+  check("active → the entry renewed, nothing in flight", [m.seen.get(U), m.inflight.size], [50_000, 0]);
+  await recheck(m, U, async () => null, () => 60_000);
+  check("an error / no row → nothing changes (fail open, as today)", m.seen.get(U), 50_000);
+  let rejected = false;
+  await recheck(m, U, async () => { throw new Error("boom"); }, () => 60_000).catch(() => { rejected = true; });
+  check("a read that throws: never rejects, nothing changes", [rejected, m.seen.get(U), m.inflight.size], [false, 50_000, 0]);
+  await recheck(m, U, async () => false, () => 70_000);
+  check("deactivated → the entry deleted (the next page view blocks on a real read)", [m.seen.has(U), lockStep(m.seen.get(U), 70_001)], [false, "block"]);
+  // a locked account: how many page views pass after the switch is turned off (sequential page views, the middleware's branches)
+  const sim = newLockMemo();
+  let locked = false;
+  const view = async (now: number): Promise<"page" | "307"> => {
+    const step = lockStep(sim.seen.get(U), now);
+    if (step === "block") {
+      if (locked) { markLocked(sim, U); return "307"; }
+      markActive(sim, U, now);
+      return "page";
+    }
+    if (step === "background") await recheck(sim, U, async () => !locked, () => now);
+    return "page";
+  };
+  const seen: string[] = [];
+  seen.push(await view(0));
+  seen.push(await view(5_000));
+  locked = true; // turned off at 6 s
+  seen.push(await view(10_000)); // inside the 15 s entry: a page, as before the change
+  seen.push(await view(30_000)); // stale entry: passes now, the re-check finds it locked
+  seen.push(await view(31_000)); // no entry: blocks on a real read → 307
+  seen.push(await view(40_000));
+  check("a locked account: the pages inside the 15 s entry as before, then ONE more page, then 307 on every page view", seen, ["page", "page", "page", "page", "307", "307"]);
+}
+{
+  let asked: { url: string; headers: Record<string, string> } | null = null;
+  const answer = (status: number, body: unknown) => (async (u: string, init?: RequestInit) => { asked = { url: String(u), headers: init?.headers as Record<string, string> }; return new Response(JSON.stringify(body), { status }); }) as typeof fetch;
+  const U = "aaaaaaaa-0000-4000-8000-000000000001";
+  const r1 = await readActiveRest("https://x.supabase.co", "anon-k", "tok-1", U, answer(200, [{ is_active: true }]));
+  check("readActiveRest: the REST row with the person's own token, no cookie", [r1, asked!.url, asked!.headers], [true, `https://x.supabase.co/rest/v1/profiles?select=is_active&id=eq.${U}`, { apikey: "anon-k", Authorization: "Bearer tok-1", Accept: "application/json" }]);
+  check("readActiveRest: false / no row / 401 / a throw", [
+    await readActiveRest("https://x.supabase.co", "a", "t", U, answer(200, [{ is_active: false }])),
+    await readActiveRest("https://x.supabase.co", "a", "t", U, answer(200, [])),
+    await readActiveRest("https://x.supabase.co", "a", "t", U, answer(401, { message: "JWT expired" })),
+    await readActiveRest("https://x.supabase.co", "a", "t", U, (async () => { throw new TypeError("offline"); }) as typeof fetch),
+  ], [false, null, null, null]);
+}
+
 // wiring
 const mw = readFileSync("src/middleware.ts", "utf8");
 const layout = readFileSync("src/app/(app)/layout.tsx", "utf8");
@@ -77,6 +140,20 @@ check("wiring: the middleware, the (app) layout and the API gate pass the keys; 
   mw.split('"Server-Timing"').length - 1,
   /activeMs = performance\.now\(\) - tActive;\s*if \(profile && profile\.is_active === false\)/.test(mw),
 ], [true, true, true, true, 1, true]);
+{
+  const bg = mw.slice(mw.indexOf('} else if (step === "background") {'), mw.indexOf("// HA1: the Trend Hub auto-link"));
+  const blk = mw.slice(mw.indexOf('if (step === "block") {'), mw.indexOf('} else if (step === "background") {'));
+  check("wiring M2: the step from lockStep; block reads in the request and stops a deactivated account; background: token taken in the request, the re-check through readActiveRest only (no cookie client after the answer), waitUntil", [
+    mw.includes("const step = lockStep(mwLock.seen.get(userId), Date.now());"),
+    blk.includes('.from("profiles")') && blk.includes("markLocked(mwLock, userId);") && blk.includes('url.search = "?error=deactivated";') && blk.includes("return NextResponse.redirect(url);") && blk.includes("if (profile) markActive(mwLock, userId, Date.now());"),
+    bg.includes("const { data: sess } = await supabase.auth.getSession();") && bg.includes("const token = sess.session?.access_token;"),
+    /recheck\(mwLock, uid, \(\) => readActiveRest\(process\.env\.NEXT_PUBLIC_SUPABASE_URL!, process\.env\.NEXT_PUBLIC_SUPABASE_ANON_KEY!, token, uid\)\)/.test(bg),
+    bg.includes("event?.waitUntil(later);"),
+    !bg.includes(".from(") && (bg.match(/supabase\./g) ?? []).length === 1,
+    !mw.includes("mwActiveSeen"),
+    mw.includes("if (userId && !isPublic && !pathname.startsWith(\"/api/\")) {"),
+  ], [true, true, true, true, true, true, true, true]);
+}
 
 console.log(`mw-hops golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);
