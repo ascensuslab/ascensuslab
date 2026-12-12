@@ -597,7 +597,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     /raw\?\.view === "sections" \? "sections" : "families"/.test(csrc), /useState<CatView>\("families"\)/.test(csrc), /useViewTools|CatalogTools/.test(csrc),
   ], [true, true, true, true, false]);
   check("PG1 playground.css: no grid / tile / list rule left, no .pg-tool; the main column 68 at its foot; tokens only in the new rules", [
-    /\.pg-(?:grid|tile|lrow|list|cell|osearch|pic|wave|glyph)\b/.test(pcss), pcss.includes(".pg-tool"), pcss.includes(".pg-main{position:fixed;left:220px;right:0;top:0;bottom:0;overflow:auto;padding:48px 0 68px;"),
+    /\.pg-(?:grid|tile|lrow|list|cell|osearch|pic|wave|glyph)\b/.test(pcss), pcss.includes(".pg-tool"), pcss.includes(".pg-main{position:fixed;left:220px;right:0;top:0;bottom:0;overflow-y:auto;overflow-x:hidden;padding:48px 0 68px;"), // OV1 (2026-12-11): never scrolls sideways
     /#[0-9a-f]{3,8}\b|rgba?\(/i.test(pcss.slice(pcss.indexOf("/* PG1"), pcss.indexOf("/* the model pages' head row"))),
   ], [false, false, true, false]);
 }
