@@ -8,7 +8,8 @@ import { cachedUser } from "@/lib/useUser";
 // Client-side credits balance (RLS-guarded read of the caller's profile) plus the DB-tunable per-generation cost.
 // Balance updates arrive three ways: a "credits-changed" window event (after submit/refund), a Supabase Realtime
 // subscription on the profile row (payments land via webhook), and the initial fetch.
-// The user comes from cachedUser() (src/lib/useUser.ts): one /auth/v1/user per page for every instance and refresh.
+// The user comes from cachedUser() (src/lib/useUser.ts): one answer per page for every instance and refresh, from the
+// session's checked token (no request).
 export function useCredits() {
   const [credits, setCredits] = useState<number | null>(null);
   const [email, setEmail] = useState<string | null>(null);
