@@ -32,10 +32,12 @@ export type StoredLook = Partial<Omit<CharacterLook, "plain">> & { off?: LookUse
 // engines it is switched off for; none = used everywhere it is read). The old per-template fields stay readable for runs
 // made before (their inputs carry them) and seed the description's first text (descriptionOf), but a new press sends
 // only the description (pressLook).
-export type LookUse = "swap" | "krea2";
+export type LookUse = "swap" | "krea2" | "happywan";
 export const LOOK_USES: readonly { key: LookUse; label: string; hint: string }[] = [
   { key: "swap", label: "Character swap", hint: "the Seedream swap prompt (pictures and video)" },
   { key: "krea2", label: "Krea 2", hint: "the Qwen3.8 Flash prompt writer" },
+  // HW1 (2026-12-12): the HappyWan swap's prompt (lib/happywan/model.ts hwPrompt: a "HER LOOK:" line)
+  { key: "happywan", label: "HappyWan swap", hint: "the HappyWan video prompt" },
 ];
 export const DESCRIPTION_MAX = 1500;
 const stripImgRef = (s: string) => s.replace(/,?\s*exactly as in image \d+\.?/gi, "").trim();

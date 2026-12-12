@@ -1,0 +1,135 @@
+// HW1 (2026-12-12, docs/changes/2026-12-12-happywan-swap-hw1.md): the Video Studio's "HappyWan swap" engine — its id,
+// words, the bar's settings (kept in the draft as primitives, draft.settings[HW_ENGINE]), her pictures (hers by default,
+// the bar's picks over them), why Generate can't go, and the run's inputs. PURE.
+// A press = one run of the system workflow "HappyWan swap" (lib/happywan/model.ts): the reel's first 10 s, SAM 3's mask,
+// her skeleton over the room, one HappyWan Reference-to-video call — a Studio try like any engine's.
+import { pickAsset, slotOfAsset, type CharacterWithAssets } from "@/lib/characters";
+import { SWAP_BODY_LABEL, SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
+import { pressLook, readStoredLook } from "@/lib/characterSwap/look";
+import { samPromptFor } from "@/lib/characterSwap/templates";
+import { readKrea2Config } from "@/lib/krea2/loras";
+import { HW_CLIP_MAX_S, HW_CLIP_MIN_S, HW_OPTIONAL, HW_OWN_FIELDS, HW_REF_KEYS, HW_REF_NAMES, hwImagesOf, type HwRefKey, type HwRefs } from "@/lib/happywan/model";
+import type { StudioValue } from "@/lib/studio/play";
+
+/** the "-video" ending makes it a Video Studio engine (lib/studio/play.ts studioKindOf) */
+export const HW_ENGINE = "custom:happywan-video";
+export const HW_NAME = "HappyWan swap";
+export const isHwEngine = (id: string | null | undefined): boolean => id === HW_ENGINE;
+
+export const HW_WORDS = {
+  tag: "Her, moving like the reel: HappyWan from her pictures",
+  pane: "The reel's first 10 s become a driver: SAM 3 finds the person, her area goes dark with her pose skeleton drawn in, the room stays. HappyWan then makes her from her pictures and the outfit, moving like the skeleton. Her description from her page goes into the prompt.",
+  reelNote: `its first ${HW_CLIP_MAX_S} s drive the movement`,
+} as const;
+
+// ── her pictures ───────────────────────────────────────────────────────────────────────────────────────────────────
+const same = (a: string | null | undefined, b: string) => (a ?? "").trim().toLowerCase() === b.toLowerCase();
+const THREE_QUARTER = /three[- ]?quarter/i;
+
+/** her own, as round 3 sent them (Aria, Elena, Isa 12-12): her face ★; a second angle (an extra named three-quarter,
+ *  else slot 02 / 03, the profiles); her Expressions picture, else slot 14 (Soft smile); her grey bust and grey body
+ *  (the swap extras; the body falls back to her body ★); no outfit (one from the Library). Pure. */
+export function hwHerDefaults(c: CharacterWithAssets | null): HwRefs {
+  if (!c) return { face: null, angle: null, expressions: null, bust: null, body: null, outfit: null };
+  const extras = c.assets?.extra ?? [];
+  const slot = (n: number) => extras.find((a) => slotOfAsset(a) === n)?.url ?? null;
+  const angle = extras.find((a) => slotOfAsset(a) === null && THREE_QUARTER.test(a.label?.trim() || a.name || ""))?.url ?? slot(2) ?? slot(3);
+  return {
+    face: pickAsset(c, "face")?.asset.url ?? null,
+    angle,
+    expressions: pickAsset(c, "expressions")?.asset.url ?? slot(14),
+    bust: extras.find((a) => same(a.label, SWAP_BUST_LABEL))?.url ?? null,
+    body: extras.find((a) => same(a.label, SWAP_BODY_LABEL))?.url ?? pickAsset(c, "body")?.asset.url ?? null,
+    outfit: null,
+  };
+}
+
+// ── the bar's settings ─────────────────────────────────────────────────────────────────────────────────────────────
+export type HwSettings = {
+  /** her pictures picked for this bar, by the character they were picked for (another character → hers again);
+   *  "" = taken out */
+  her: Partial<Record<HwRefKey, string>>;
+  herFor: string;
+  /** the outfit's Library description (its words go into the prompt); "" = a picture not from the Library */
+  outfitLabel: string;
+  /** HappyWan's own settings (its Atlas schema's: resolution, ratio, sound …) */
+  params: Record<string, StudioValue>;
+};
+export const HW_DEFAULTS: HwSettings = { her: {}, herFor: "", outfitLabel: "", params: {} };
+
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+export function readHwSettings(raw: Record<string, StudioValue> | undefined): HwSettings {
+  const r = raw ?? {};
+  const her: HwSettings["her"] = {};
+  for (const k of HW_REF_KEYS) if (typeof r[`her.${k}`] === "string") her[k] = r[`her.${k}`] as string;
+  const params: Record<string, StudioValue> = {};
+  for (const [k, v] of Object.entries(r)) if (k.startsWith("p.") && !HW_OWN_FIELDS.includes(k.slice(2))) params[k.slice(2)] = v;
+  return { her, herFor: str(r.herFor), outfitLabel: str(r.outfitLabel), params };
+}
+export function hwSettingsValue(s: HwSettings): Record<string, StudioValue> {
+  const out: Record<string, StudioValue> = {};
+  if (s.herFor) out.herFor = s.herFor;
+  for (const k of HW_REF_KEYS) if (s.her[k] !== undefined) out[`her.${k}`] = s.her[k]!;
+  if (s.outfitLabel) out.outfitLabel = s.outfitLabel;
+  for (const [k, v] of Object.entries(s.params)) out[`p.${k}`] = v;
+  return out;
+}
+
+/** her pictures as the bar sends them: hers, with the bar's picks for HER (picked for another character = hers). Pure. */
+export function hwHerOf(s: Pick<HwSettings, "her" | "herFor">, characterId: string | null, own: HwRefs): HwRefs {
+  const mine = !!characterId && s.herFor === characterId;
+  const out = {} as HwRefs;
+  for (const k of HW_REF_KEYS) out[k] = mine && s.her[k] !== undefined ? s.her[k] || null : own[k];
+  return out;
+}
+/** one of her pictures for this bar: a url, null (taken out), undefined (hers back); an outfit with its Library
+ *  description (`label`, "" = a picture not from the Library). Pure. */
+export function hwSetHer(s: HwSettings, characterId: string | null, k: HwRefKey, v: string | null | undefined, label = ""): HwSettings {
+  const mine = s.herFor === (characterId ?? "");
+  const her = mine ? { ...s.her } : {};
+  if (v === undefined) delete her[k];
+  else her[k] = v ?? "";
+  const outfitLabel = k === "outfit" ? (v ? label : "") : mine ? s.outfitLabel : "";
+  return { ...s, her, herFor: characterId ?? "", outfitLabel };
+}
+
+/** the tag each picture has (图1 …) in the order HappyWan gets them. Pure. */
+export function hwTagOf(refs: HwRefs, url: string | null | undefined): string {
+  return url ? (hwImagesOf(refs).find((i) => i.url === url)?.token ?? "") : "";
+}
+
+// ── Generate ───────────────────────────────────────────────────────────────────────────────────────────────────────
+export type HwReel = { url: string; seconds: number | null };
+
+/** why Generate can't go (null: it can). Pure. */
+export function hwBlocked(o: { reel: HwReel | null; reading: boolean; characterId: string | null; refs: HwRefs }): string | null {
+  if (!o.reel) return "Put the reel in the bar: its movement drives her.";
+  if (o.reel.seconds === null) return o.reading ? "Reading the reel's length." : "The reel's length could not be read. Try another reel.";
+  if (o.reel.seconds < HW_CLIP_MIN_S) return `The reel is shorter than ${HW_CLIP_MIN_S} s.`;
+  if (!o.characterId) return "Pick her.";
+  const missing = HW_REF_KEYS.filter((k) => !HW_OPTIONAL.includes(k) && !o.refs[k]);
+  if (missing.length) return `Add her ${missing.map((k) => HW_REF_NAMES[k].toLowerCase()).join(", ")}: a click on its place opens your pictures.`;
+  return null;
+}
+
+/** her description for this engine (her page's "Her description", unless switched off there for HappyWan). Pure. */
+export const hwDescriptionOf = (c: Pick<CharacterWithAssets, "settings"> | null): string =>
+  c ? (pressLook(readStoredLook(c.settings?.look), "happywan", readKrea2Config(c.settings?.krea2)?.details)?.description ?? "") : "";
+
+/** the run's inputs (the system workflow "HappyWan swap" — lib/happywan/model.ts hwDefinition). Pure. */
+export function hwRunInputs(o: { reel: string; characterId: string | null; refs: HwRefs; s: HwSettings; description: string; gender: unknown; sent: Record<string, unknown> }): Record<string, unknown> {
+  const params: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(o.sent)) if (!HW_OWN_FIELDS.includes(k) && k !== "resolution" && v !== null && v !== undefined && v !== "") params[k] = v;
+  const refs: Record<string, string> = {};
+  for (const k of HW_REF_KEYS) if (o.refs[k]) refs[k] = o.refs[k]!;
+  return {
+    reel: o.reel,
+    ...(o.characterId ? { characterId: o.characterId } : {}),
+    ...refs,
+    ...(o.s.outfitLabel && o.refs.outfit ? { outfitWords: o.s.outfitLabel } : {}),
+    ...(o.description ? { description: o.description } : {}),
+    samPrompt: samPromptFor(o.gender),
+    ...(typeof o.sent.resolution === "string" && o.sent.resolution ? { resolution: o.sent.resolution } : {}),
+    params,
+  };
+}
