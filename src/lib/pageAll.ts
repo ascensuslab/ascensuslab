@@ -29,24 +29,39 @@ export async function pageAll<T>(
   return out;
 }
 
+/** a row's id (`row.id`), or undefined for a row without one */
+const idOf = (row: unknown): unknown => (row && typeof row === "object" && "id" in row ? (row as { id: unknown }).id : undefined);
+
 /** The first `limit` rows of an ordered query, past the max-rows clamp: ⌈limit / pageSize⌉ pages asked at once (each
  *  `page(from, to)` a range of the same ordered query), joined in page order and cut at the first short page. Unlike
  *  pageAll an error is answered, not read as empty: the first error by place among the pages the sequential read would
  *  have asked (a page after a short one is not). History's top-level reads (OP11, 2026-12-12): Show older at scale 16
- *  asked 1,920 bar rows and got 1,000, so `more` read false and the older rows were never reached. */
+ *  asked 1,920 bar rows and got 1,000, so `more` read false and the older rows were never reached.
+ *  The pages are ranges by offset, asked at once: a row written at the top while they are read shifts a later page by
+ *  one, and the boundary row comes twice — a row whose `key` (default: its id) was already joined is left out, the first
+ *  kept (OP11 12-12). (A row leaving the top during the read can be missed the same way; the next read has it.) */
 export async function readTopRows<T, E>(
   limit: number,
   page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: E | null }>,
   pageSize = 1000,
+  key: (row: T) => unknown = idOf,
 ): Promise<{ data: T[]; error: E | null }> {
   const n = Math.max(0, Math.ceil(limit / pageSize));
   const got = await Promise.all(Array.from({ length: n }, (_, i) => page(i * pageSize, Math.min(limit, (i + 1) * pageSize) - 1)));
   const data: T[] = [];
+  const seen = new Set<unknown>();
   for (let i = 0; i < got.length; i++) {
     const r = got[i]!;
     if (r.error) return { data, error: r.error };
     const rows = r.data ?? [];
-    data.push(...rows);
+    for (const row of rows) {
+      const k = key(row);
+      if (k !== undefined) {
+        if (seen.has(k)) continue;
+        seen.add(k);
+      }
+      data.push(row);
+    }
     if (rows.length < Math.min(limit, (i + 1) * pageSize) - i * pageSize) break;
   }
   return { data, error: null };

@@ -140,6 +140,14 @@ for (const rows of [0, 1, 999, 1000, 2100, 3000, 3500]) {
   check("OP11 readTopRows: an error on a page the read needs is answered (the rows before it kept); one after a short page is not", [
     rd.error, rd.data.length, re.error, re.data.length,
   ], [{ message: "page 1000" }, 1000, null, 800]);
+  // a row written at the top during the read: page 2 starts with page 1's last row (offsets shifted by one)
+  const rowsAt = (from: number, to: number, shift: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ id: `r${from + i - shift}` }));
+  const shifted = await readTopRows(1920, async (from, to) => ({ data: rowsAt(from, to, from >= 1000 ? 1 : 0), error: null }));
+  const ids = shifted.data.map((r) => r.id);
+  const plain = await readTopRows(3, async () => ({ data: [7, 7, 8], error: null }));
+  check("OP11 readTopRows: the boundary row that comes twice (a page shifted by a new row) is kept once, the first; rows without an id are all kept", [
+    ids.length, new Set(ids).size, ids[999], ids[1000], ids.filter((x) => x === "r999").length, plain.data,
+  ], [1919, 1919, "r999", "r1000", 1, [7, 7, 8]]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);
