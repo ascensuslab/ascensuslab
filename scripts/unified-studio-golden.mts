@@ -250,6 +250,15 @@ function check(name: string, got: unknown, want: unknown) {
     menu.includes("setPicked(new Set([key]));") && menu.includes("setPickedIn(sessions.open?.id ?? null);"),
     play.includes('{...tipAttrs({ name: "Select", say: "Pick tries to save or download them, or right-click a try." })}'),
   ], [true, true, true, true, true, true]);
+  // SB-CSS (2026-12-13): the strip's set bar and tile marks are Trending's parts (trending.css .tr-setbar / .ln / .tr-chk /
+  // .tr-sv): the Studio loads their sheet itself — the Trending tab stays lazy (OP3), so it can't bring it any more
+  const marks = readFileSync("src/components/studio/play/session/TileMarks.tsx", "utf8");
+  const pane = readFileSync("src/components/studio/play/source/SourcePane.tsx", "utf8");
+  check("F the set bar and the tiles' marks have their sheet on /studio (StudioPlay + TileMarks import trending.css; the Trending tab stays lazy)", [
+    play.includes('import "@/components/trending/trending.css";'),
+    marks.includes('import "@/components/trending/trending.css";'),
+    pane.includes('dynamic(() => import("./trending/TrendingSource")') && !/^import TrendingSource /m.test(pane),
+  ], [true, true, true]);
   // SR3b: Escape leaves Select exactly like Done, unless a field, a menu / popover / confirm, a modal or a lightbox owns it
   const fx = play.indexOf("const picking = !!picked;");
   const esc = fx < 0 ? "" : play.slice(fx, fx + 800);

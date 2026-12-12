@@ -74,6 +74,9 @@ import HoverTips, { tipAttrs } from "@/components/ui/HoverTips"; // RV1c: Her vo
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DownloadButton, Icon, Menu, Seg } from "@/components/blueprints/bits";
 import { SetBarFrame } from "@/components/trending/TrendingSelect";
+// the strip's Select mode (the set bar: .tr-setbar / .ln / .tr-copyset / .tr-select) and the tiles' marks (.tr-chk / .tr-sv)
+// are Trending's parts: their sheet comes with the Studio, not with the lazy Trending tab (OP3 made that tab lazy, 2026-12-07)
+import "@/components/trending/trending.css";
 import { SetCompareButton, SetDownloadButton } from "@/components/saved/SetButtons";
 import { Glyph } from "@/components/saved/SavePicker";
 import EnginePicker from "./EnginePicker";

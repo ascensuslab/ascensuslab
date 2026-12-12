@@ -7,6 +7,7 @@
 import TileTag from "@/components/ui/TileTag";
 import { Glyph } from "@/components/saved/SavePicker";
 import { savedTagOf } from "@/components/feed/useSavedMarks";
+import "@/components/trending/trending.css"; // the tick box (.tr-chk) and the tags (.tr-sv) are Trending's parts
 
 export function TileMarks({ k, no, maker, picked, saved = [] }: { k: string; no: number; maker: string | null; picked: boolean | null; saved?: readonly string[] }) {
   return (
