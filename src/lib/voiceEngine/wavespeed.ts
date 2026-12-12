@@ -1,11 +1,17 @@
-// VE1 (2026-12-12) — TEMPORARY. LatentSync on WaveSpeed, the ONE thing this client does, until LatentSync is on Atlas
-// (the owner, 12-12: "a temporary wavespeed key … only connected for latentsync lipsync … until we switch to atlas").
+// VE1 (2026-12-12) — TEMPORARY. LatentSync on WaveSpeed until LatentSync is on Atlas (the owner, 12-12: "a temporary
+// wavespeed key … only connected for latentsync lipsync … until we switch to atlas"); HW2 (2026-12-12) adds Depth
+// Anything V3 video for Motion control's Depth map (no video depth model on Atlas), until there is one on Atlas.
 // Not a provider: no catalog, no per-user key, no workflow node. The app's own key WAVESPEED_API_KEY (server env).
-// Moving to Atlas = LIP_MODELS' latentsync row gets its Atlas id (lib/voiceEngine/model.ts), this file goes.
-// API: POST /api/v3/wavespeed-ai/latentsync { video, audio } → data.id; GET /api/v3/predictions/{id}/result →
-// data.status (created · processing · completed · failed), data.outputs[0], data.error.
+// Moving to Atlas = LIP_MODELS' latentsync row gets its Atlas id (lib/voiceEngine/model.ts) / the depth step becomes a
+// model step, this file goes.
+// API: POST /api/v3/<model path> { … } → data.id; GET /api/v3/predictions/{id}/result → data.status (created ·
+// processing · completed · failed), data.outputs[0], data.error.
 const BASE = "https://api.wavespeed.ai/api/v3";
 const MODEL_PATH = "wavespeed-ai/latentsync";
+/** Depth Anything V3 video: { video, colormap } → a depth video at the clip's size and length, its sound kept
+ *  (grayscale: near = white, far = black); $0.005 a second, 3 s at least */
+export const DEPTH_MODEL_PATH = "wavespeed-ai/depth-anything-v3/video";
+export const DEPTH_NAME = "Depth Anything V3 · WaveSpeed";
 const TIMEOUT_MS = 30_000;
 
 export const WAVESPEED_MISSING = "LatentSync isn't set up on this server yet (WAVESPEED_API_KEY).";
@@ -39,18 +45,28 @@ async function call(path: string, init: RequestInit, env: Record<string, string 
   return j?.data && typeof j.data === "object" ? (j.data as Record<string, unknown>) : {};
 }
 
-/** start LatentSync on a video and an audio (both public https files) → WaveSpeed's prediction id */
-export async function startLatentSync(video: string, audio: string, env: Record<string, string | undefined> = process.env): Promise<string> {
-  const d = await call(`/${MODEL_PATH}`, { method: "POST", body: JSON.stringify({ video, audio }) }, env);
+async function start(path: string, body: Record<string, unknown>, env: Record<string, string | undefined>): Promise<string> {
+  const d = await call(`/${path}`, { method: "POST", body: JSON.stringify(body) }, env);
   if (typeof d.id !== "string" || !/^[A-Za-z0-9_-]{6,80}$/.test(d.id)) throw new WaveSpeedError("WaveSpeed 502: no prediction id came back.", 502);
   return d.id;
 }
 
-/** a prediction's state; `url` = WaveSpeed's output link (to copy to our storage — theirs expires) */
-export async function readLatentSync(id: string, env: Record<string, string | undefined> = process.env): Promise<WaveSpeedJob> {
+/** start LatentSync on a video and an audio (both public https files) → WaveSpeed's prediction id */
+export async function startLatentSync(video: string, audio: string, env: Record<string, string | undefined> = process.env): Promise<string> {
+  return start(MODEL_PATH, { video, audio }, env);
+}
+
+/** start Depth Anything V3 on a video (a public https file) → WaveSpeed's prediction id */
+export async function startDepth(video: string, env: Record<string, string | undefined> = process.env): Promise<string> {
+  return start(DEPTH_MODEL_PATH, { video, colormap: "grayscale" }, env);
+}
+
+/** a prediction's state (any model's); `url` = WaveSpeed's output link (to copy to our storage — theirs expires) */
+export async function readWaveSpeed(id: string, env: Record<string, string | undefined> = process.env): Promise<WaveSpeedJob> {
   const d = await call(`/predictions/${encodeURIComponent(id)}/result`, { method: "GET" }, env);
   return jobOf(d);
 }
+export const readLatentSync = readWaveSpeed;
 
 /** WaveSpeed's answer → ours (PURE — scripts/voice-engine-golden.mts) */
 export function jobOf(d: Record<string, unknown>): WaveSpeedJob {

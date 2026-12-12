@@ -9,11 +9,15 @@
 //            or her line said (her CRM voice) → audio (an MP3 on our storage). Instant, free here (the agency's plan).
 //   lipsync  LatentSync on WaveSpeed (TEMPORARY, until it is on Atlas): the audio onto the reel → the video, copied to our
 //            storage and written as the step's generations row (completed), so the try reads like any model's.
+//   depth    (HW2, 2026-12-12) Motion control's depth map: Depth Anything V3 video on WaveSpeed (TEMPORARY like
+//            LatentSync: no video depth model on Atlas; the app's key, $0.005/s) — the clip as a grey depth video,
+//            copied to our storage. An in-between step: its outputs only, no generations row.
 import { isOwnStorageUrl } from "@/lib/media";
 import { RUN_MODE } from "@/lib/models/types";
 import { dubLanguageName } from "@/lib/dubbing/languages";
 import { DUB_V2_NAME, LATENTSYNC_MODEL, lipInfo, readVoiceAsk, stepError } from "@/lib/voiceEngine/model";
 import { StepCallError, callStep } from "@/lib/voiceEngine/stepCall";
+import { DEPTH_NAME } from "@/lib/voiceEngine/wavespeed";
 import { isTaskStop, type NodeCtx, type NodeDef, type NodeInput, type NodeStartResult } from "@/lib/workflows/types";
 
 const F = (name: string, kind: NodeInput["kind"], label: string, more: Partial<NodeInput> = {}): NodeInput =>
@@ -23,6 +27,8 @@ const DUB_POLL_MS = 10_000;
 const DUB_MAX_MS = 55 * 60_000;
 const LIP_POLL_MS = 15_000;
 const LIP_MAX_MS = 85 * 60_000;
+const DEPTH_POLL_MS = 5_000;
+const DEPTH_MAX_MS = 25 * 60_000;
 /** a look that failed (a network blip) is tried again; this many in a row ends the step */
 const MISSES_MAX = 6;
 
@@ -209,4 +215,50 @@ async function followLip(ctx: NodeCtx, w: Record<string, unknown>, video: string
   });
   if (error && error.code !== "23505") return failed(stepError("Lip-sync", LIP_NAME, `the video was made but could not be saved (${error.message})`), true);
   return { ok: true, generationId: id };
+}
+
+// ── HW2: Motion control's depth map ──────────────────────────────────────────────────────────────────────────────
+export const depthNode: NodeDef = {
+  kind: "depth",
+  title: "Depth map · Depth Anything V3",
+  description: "Depth Anything V3 video on WaveSpeed (temporary, until a video depth model is on Atlas; the app's key): the clip as a grey depth video (near = white), its sound kept, copied to our storage.",
+  paid: false,
+  timeoutS: 1800,
+  maxTimeoutS: 1800,
+  // a blip on the way in is tried again (a second start costs ≈ $0.05); a stop mid-wait resumes the same job
+  retryable: true,
+  inputs: [F("video", "upload", "The clip", { required: true, accept: "video" })],
+  outputs: [
+    { key: "video", type: "video", description: "the depth video" },
+    { key: "url", type: "text", description: "the same" },
+  ],
+  estimate: () => ({ usd: 0, estimated: true, text: "≈ $0.005/s of video", paidBy: "app" }),
+  start: async (ctx, w): Promise<NodeStartResult> => {
+    const video = typeof w.video === "string" ? w.video : "";
+    if (!isOwnStorageUrl(video)) return failed(stepError("Depth map", DEPTH_NAME, "the clip must be on our storage"));
+    let job: string;
+    try {
+      job = (await callStep<{ job: string }>({ op: "depthStart", userId: ctx.userId, video })).job;
+    } catch (e) {
+      return failed(e instanceof StepCallError ? e.message : stepError("Depth map", DEPTH_NAME, why(e)), e instanceof StepCallError && e.transient);
+    }
+    await keep(ctx, { job });
+    return followDepth(ctx, job);
+  },
+  // a task that stopped while it ran: the same job looked at again (paid once)
+  resume: async (ctx, _w, saved): Promise<NodeStartResult> => {
+    const job = lipJobOf(saved);
+    return job ? followDepth(ctx, job) : failed(stepError("Depth map", DEPTH_NAME, "the job it started could not be found again"));
+  },
+};
+
+async function followDepth(ctx: NodeCtx, job: string): Promise<NodeStartResult> {
+  try {
+    const done = await until(ctx, () => callStep<Look & { url?: string }>({ op: "depthStatus", userId: ctx.userId, job, runId: ctx.runId }), DEPTH_POLL_MS, DEPTH_MAX_MS);
+    if (done.state !== "done" || !done.url) return failed(stepError("Depth map", DEPTH_NAME, done.error ?? "it failed"));
+    return { ok: true, outputs: { video: done.url, url: done.url } };
+  } catch (e) {
+    if (isTaskStop(e)) throw e;
+    return failed(e instanceof StepCallError ? e.message : stepError("Depth map", DEPTH_NAME, why(e)), e instanceof StepCallError && e.transient);
+  }
 }

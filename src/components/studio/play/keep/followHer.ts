@@ -7,6 +7,7 @@
 
 import { isVoiceEngine } from "@/lib/studio/voiceEngine";
 import { isScEngine } from "@/lib/studio/seedanceCreative";
+import { isHwEngine } from "@/lib/studio/happywanEngine";
 import { toast } from "@/components/ui/feedback";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { DESCRIBE_ENGINE, describeSettingsValue, isDescribeEngine, readDescribeSettings } from "@/lib/studio/describeEngine";
@@ -40,8 +41,8 @@ export function followHer(o: {
   // the toast speaks of the bar on show: a plain model's or Character swap's pictures, Describe & generate's References,
   // else the tool's (Keyframe: none)
   // VE1: the Voice engine's bar shows no pictures (a reel at most): the kept ones follow her silently, no toast
-  // SC1: Seedance creative's her references are read from her (hers again on a switch): no toast either
-  let shown: HerSwitch | null = tools.key || isVoiceEngine(draft.model) || isScEngine(draft.model) ? null : isDescribeEngine(draft.model) ? { pics: [], replaced: refs.replaced, out: refs.out } : bar;
+  // SC1: Seedance creative's her references are read from her (hers again on a switch): no toast either; HW1: likewise
+  let shown: HerSwitch | null = tools.key || isVoiceEngine(draft.model) || isScEngine(draft.model) || isHwEngine(draft.model) ? null : isDescribeEngine(draft.model) ? { pics: [], replaced: refs.replaced, out: refs.out } : bar;
   for (const k of ["cutout", "depth"] as const) {
     const input = tools.td[k].input;
     if (!input) continue;

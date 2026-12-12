@@ -2,7 +2,8 @@
 // /api/webhooks/voice-step; the run itself moves in the worker — lib/workflows/nodes/voice.ts): her line through
 // RealVoice's sayForCharacter, a dub through ElevenLabs Dubbing v2 (VE2, dubV2.ts: started, then looked at until it is
 // done: its FLAC turned into an MP3 on our storage for the lip-sync), LatentSync on WaveSpeed (started, then looked at:
-// the video copied to our storage — WaveSpeed's link expires). SERVER ONLY.
+// the video copied to our storage — WaveSpeed's link expires); HW2: Motion control's depth map, the same way on
+// WaveSpeed (Depth Anything V3). SERVER ONLY.
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +16,8 @@ import { sayForCharacter } from "@/lib/voice/sayServer";
 import { voiceFileKey } from "@/lib/voice/keys";
 import { voicePublicUrl } from "@/lib/voice/herVoice";
 import { voiceStoreMode } from "@/lib/voice/store";
-import { readLatentSync, startLatentSync } from "@/lib/voiceEngine/wavespeed";
+import { readLatentSync, readWaveSpeed, startDepth, startLatentSync } from "@/lib/voiceEngine/wavespeed";
+import { hwDepthKey } from "@/lib/happywan/model";
 import { lookDubV2, startDubV2 } from "@/lib/voiceEngine/dubV2";
 import { dubAudioKey, lipFileKey } from "@/lib/voiceEngine/model";
 import type { StepOp } from "@/lib/voiceEngine/stepCall";
@@ -64,6 +66,20 @@ export async function lipStatusStep(o: Op<"lipStatus">): Promise<StepState & { u
   if (j.state === "failed") return { state: "failed", error: j.error };
   if (j.state === "working" || !j.url) return { state: "working" };
   const put = await streamUrlToR2(j.url, lipFileKey(o.userId, o.runId, o.job), "video/mp4");
+  return { state: "done", url: put.url };
+}
+
+/** HW2: Motion control's depth map — Depth Anything V3 started on WaveSpeed (TEMPORARY, the app's key) */
+export async function depthStartStep(o: Op<"depthStart">): Promise<{ job: string }> {
+  return { job: await startDepth(o.video) };
+}
+
+/** the depth map looked at; done = its video copied to our storage (beside the run's clip) */
+export async function depthStatusStep(o: Op<"depthStatus">): Promise<StepState & { url?: string }> {
+  const j = await readWaveSpeed(o.job);
+  if (j.state === "failed") return { state: "failed", error: j.error };
+  if (j.state === "working" || !j.url) return { state: "working" };
+  const put = await streamUrlToR2(j.url, hwDepthKey(o.userId, o.runId, o.job), "video/mp4");
   return { state: "done", url: put.url };
 }
 

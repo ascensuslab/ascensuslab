@@ -6,7 +6,46 @@
  * Deploy:  by the GitHub Action (.github/workflows/deploy.yml) on a push to `main` when worker files changed.
  */
 import { defineConfig } from "@trigger.dev/sdk";
-import { aptGet, ffmpeg } from "@trigger.dev/build/extensions/core";
+import { additionalFiles, aptGet, ffmpeg } from "@trigger.dev/build/extensions/core";
+import type { BuildExtension } from "@trigger.dev/build";
+
+/** HW1 (2026-12-12): the HappyWan swap's free steps (src/lib/happywan/driver.py — SAM 3's click points and the skeleton
+ *  driver) need MediaPipe 1.3.0 + OpenCV in their own venv, and the three MediaPipe models (the versioned files the
+ *  owner's round 3 used, checked by sha256). Built once into the image (root, before the app); the task finds them by
+ *  POSE_PYTHON / POSE_MODELS. The Debian Python is bookworm's 3.11 (wheels for cp311 manylinux x86_64). */
+const POSE_MODELS = [
+  ["pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task", "64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b"],
+  ["face_landmarker/face_landmarker/float16/1/face_landmarker.task", "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"],
+  ["hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"],
+] as const;
+function poseLayer(): BuildExtension {
+  return {
+    name: "pose",
+    onBuildComplete(context) {
+      if (context.target === "dev") return;
+      const models = POSE_MODELS.map(([path, sha]) => {
+        const file = `/opt/pose/models/${path.split("/").pop()}`;
+        return `curl -fsSL -o ${file} https://storage.googleapis.com/mediapipe-models/${path} && echo "${sha}  ${file}" | sha256sum -c -`;
+      }).join(" && \\\n  ");
+      context.addLayer({
+        id: "pose",
+        image: {
+          instructions: [
+            `RUN apt-get update && \\
+  apt-get install -y --no-install-recommends python3 python3-venv libegl1 libgles2 libgl1 libglib2.0-0 ca-certificates curl && \\
+  apt-get clean && rm -rf /var/lib/apt/lists/* && \\
+  python3 -m venv /opt/pose && \\
+  /opt/pose/bin/pip install --no-cache-dir mediapipe==1.3.0 opencv-contrib-python==5.1.0.95 numpy==2.4.6 && \\
+  mkdir -p /opt/pose/models && \\
+  ${models} && \\
+  chmod -R a+rX /opt/pose`,
+          ],
+        },
+        deploy: { env: { POSE_PYTHON: "/opt/pose/bin/python", POSE_MODELS: "/opt/pose/models", HAPPYWAN_DRIVER_PY: "/app/src/lib/happywan/driver.py" }, override: true },
+      });
+    },
+  };
+}
 
 export default defineConfig({
   // a copy names its own Trigger.dev project in TRIGGER_PROJECT_REF (read by the CLI at dev / deploy time; docs/BRAND.md)
@@ -31,6 +70,7 @@ export default defineConfig({
     // exiftool (native export image EXIF + Apple MakerNote) and sharp inside the task:
     // ffmpeg + exiftool from the extensions (FFMPEG_PATH / FFPROBE_PATH + /usr/bin/exiftool), sharp + ffmpeg-static external (E5)
     external: ["sharp", "ffmpeg-static"],
-    extensions: [ffmpeg(), aptGet({ packages: ["libimage-exiftool-perl"] })],
+    // HW1: + MediaPipe for the HappyWan swap's driver (poseLayer) and its script beside the bundle (/app/src/lib/happywan/)
+    extensions: [ffmpeg(), aptGet({ packages: ["libimage-exiftool-perl"] }), poseLayer(), additionalFiles({ files: ["./src/lib/happywan/driver.py"] })],
   },
 });
