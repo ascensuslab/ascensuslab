@@ -1,31 +1,40 @@
 # VE1 · The Voice engine in the Video Studio (2026-12-12)
 
 **Ask (Bartolic, 12-12):** a custom engine in the Video Studio for voice: dubbing then lip-sync from an original video,
-and "make her say" with the character's CRM voice (any voice selectable). On a video the voice comes from the video
-itself; on a typed line it is her CRM voice. LatentSync through a temporary WaveSpeed key until it lands on Atlas.
+and her line in the character's CRM voice (any voice selectable). On a video the voice comes from the video itself; on a
+typed line it is her CRM voice. LatentSync through a temporary WaveSpeed key until it lands on Atlas (the default; VEED
+on Atlas the second option).
 
-**What goes in decides what one press makes** (`lib/voiceEngine/model.ts` `modeOf`):
-- a video alone → **Dub, then lip-sync**: ElevenLabs Dubbing (the speaker's own voice, another language; the dub is
-  also filed in the Dubbing page's list), its audio taken out as an MP3 (ffmpeg; the dubbed video is kept as made),
-  then lip-synced onto the ORIGINAL video;
-- a line alone → **Make her say**: RealVoice's `sayForCharacter`, her first CRM voice by default, any agency voice
-  pickable (`SayBody.anyVoice`, set only by this engine); the result is an audio line;
-- both → **Her line on the video**: her line (video sound), lip-synced onto the video.
+**His rule (12-12, after PR 308's own tries list, player and steps column): "you're just adding an engine."** A Studio
+engine adds only (a) its Engine-menu row, (b) its inputs in the bar, (c) its server-side run. Everything on the Output
+side is the Studio's own, untouched: the strip and sessions, the Output's try view and player, the Lightbox, Save,
+drag, All generations. PR 308's `VoiceOutput`, its JSON tries index and `/api/voice/engine` routes are gone (VE1b).
 
-**Steps stay visible and redoable alone** (Output lists the engine's own tries, `VoiceOutput`): 1 the voice (listen
-first; Redo, a dub with another language), 2 the lip-sync (takes, newest first; Lip-sync again with either model).
-"Lip-sync straight after the voice" (on by default) claims the automatic take once (`PATCH {action:"claim"}`).
-Errors name the step and the model ("Lip-sync (LatentSync · WaveSpeed): …").
+**One press = one run** of the system workflow **"Voice"** (`lib/voiceEngine/model.ts` `voiceDefinition`, recipe
+`lib/recipes/voiceEngine.ts`, started by `POST /api/studio/voice` through `runSystemRoute` behind the RealVoice gate),
+stamped with the Studio page and its session like every engine's run:
+- `voice` (node `voice`): the reel alone → ElevenLabs Dubbing (the speaker's own voice, another language; also filed in
+  the Dubbing page's list), its audio taken out as an MP3; the reel + a line → RealVoice's `sayForCharacter` (her first
+  CRM voice by default, any agency voice — `SayBody.anyVoice`), video sound.
+- `lipsync` (node `lipsync`, LatentSync on WaveSpeed, TEMPORARY) or `lipsyncVeed` (the model node, `veed/lipsync`, the
+  account's Atlas key; `when: $inputs.veed`, so only VEED asks for the key): the audio onto the ORIGINAL reel. The
+  LatentSync node writes its result as the step's generations row (completed, `image_urls` = the video, the workflow
+  stamp with `final`), so the try view, the Feed and the Lightbox read it like any model's.
+A line with no reel is not this engine (Make her say on the Character page does that).
 
-**Lip-sync models:** LatentSync on WaveSpeed — TEMPORARY, `lib/voiceEngine/wavespeed.ts` is its only client, the app's
-own `WAVESPEED_API_KEY` (set in the Vercel project, production, 12-12); started and polled by the server, the output
-copied to R2. Moving to Atlas = give `LIP_MODELS`' latentsync row its Atlas id and delete that file. VEED on Atlas — a
-workflow run on the account's own key, started in the browser like Her voice's pass (stamp page "voice", so the strip
-never lists it), recorded on the try; its state read server-side with `readTryViews`.
+**Why the app does the voice part:** the run moves in the Trigger.dev task, but ElevenLabs, the Claude gateway and the
+agency voices list are Vercel-only env. The nodes POST the signed `/api/webhooks/voice-step` (`lib/voiceEngine/stepCall.ts`:
+HMAC-SHA256 over `<ts>.<body>`, key derived from `ATLAS_KEY_SECRET`, set on both; base `ATLAS_WEBHOOK_BASE_URL`), which
+runs `lib/voiceEngine/server.ts` (say · dubStart · dubStatus · lipStart · lipStatus) and answers; the node waits (dub
+looked at every 10 s up to 55 min, LatentSync every 15 s up to 85 min). No new env on either side.
 
-**Storage:** the tries = one JSON index per account in the voice store (`generations/<owner>/voice-engine/index.json`),
-like the dubs and the lines; files under `…/voice-engine/<try>/`. No migration. Gate = the RealVoice gate
-(`requireVoiceUser`; the menu row says "Owners only" for anyone else).
-
-**Routes:** `GET/POST /api/voice/engine`, `GET/PATCH/DELETE /api/voice/engine/[id]`. Golden: `npm run voice-engine:golden`.
+**LatentSync removal later:** give `LIP_MODELS`' latentsync row its Atlas id, make the recipe use the model node for it,
+delete `wavespeed.ts`, the `lipsync` node and the lip ops. Errors name the step and the model ("Lip-sync (LatentSync ·
+WaveSpeed): …"). Golden: `npm run voice-engine:golden` (the definition validated against the real registry).
 Known: WaveSpeed LatentSync returned 25 fps for a 30 fps source and took 18 min on a 37 s video (12-11 test).
+
+**Adam's RealVoice features stay as he built them (Bartolic 12-12 07:34-07:35Z).** Make her say, "Her voice" on the
+plain video models (RV1c: `herVoice/`, `useVoicePass`) and `/dubbing` are Adam's and are NOT this engine's to change or
+remove. Bartolic saw "Her voice" on Seedance only because PR 307 opened the RV gate to agency owners; he said leave it.
+This engine's only footprint in his code: `useAgencyVoicesWhen` exported, `SayBody.anyVoice` (never set by
+`/api/voice/say`) and its branch in `sayForCharacter`. Under the Voice engine the Her voice row is off (no catalog model).
