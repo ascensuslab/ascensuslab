@@ -8,10 +8,10 @@
 import VoiceOrb from "@/components/voice/VoiceOrb";
 import { PlaceMenu } from "@/components/voice/PlaceMenu";
 import { tipAttrs } from "@/components/ui/HoverTips";
-import { Icon, Menu, Seg } from "@/components/blueprints/bits";
+import { Icon, Menu } from "@/components/blueprints/bits";
 import { HER_VOICE_HINTS as H } from "@/lib/toolHints";
 import { COMMON_DUB_CODES, DUB_LANGUAGES, dubLanguageName } from "@/lib/dubbing/languages";
-import { DUB_V2_NAME, LIP_MODELS, MODE_WORDS, SIMILARITY_DEFAULT, SIMILARITY_MAX, SIMILARITY_MIN, VOICE_TEXT_MAX, lipInfo, similarityOf, type LipModel } from "@/lib/voiceEngine/model";
+import { DUB_V2_NAME, LIP_MODELS, MODE_WORDS, SIMILARITY_DEFAULT, SIMILARITY_MAX, SIMILARITY_MIN, VOICE_TEXT_MAX, similarityOf, type LipModel } from "@/lib/voiceEngine/model";
 import { Setting } from "@/components/playground/InputsPanel";
 import type { SettingRow } from "@/components/playground/modelPageView";
 import type { StudioPic } from "@/lib/studio/play";
@@ -35,8 +35,8 @@ const SIMILARITY_ROW: SettingRow = {
   control: "range",
   options: [],
 };
-/** LatentSync first, the default */
-const LIP_OPTIONS = LIP_MODELS.map((m) => ({ value: m.id, label: m.temporary ? `${m.name} · temporary` : `${m.name} · ${m.via}`, title: `${m.note} $${m.usdPerSecond} a second of video.` }));
+/** LatentSync first, the default; "Temporary" as the menu's tag, the details in the hover tip */
+const LIP_OPTIONS = LIP_MODELS.map((m) => ({ value: m.id, label: m.name, note: m.temporary ? "Temporary" : undefined, tip: { name: `${m.name} · ${m.via}`, say: `${m.note} $${m.usdPerSecond} a second of video.` } }));
 
 export function VoiceBlock({ v, ready, incoming, onAdd, onOpen }: {
   v: VoiceEngineApi;
@@ -105,7 +105,6 @@ export function VoiceBlock({ v, ready, incoming, onAdd, onOpen }: {
 export function VoiceFoot({ v, phone, onGenerate }: { v: VoiceEngineApi; phone: boolean; onGenerate: () => void }) {
   const s = v.settings;
   const set = (p: Partial<typeof s>) => v.setSettings((x) => ({ ...x, ...p }));
-  const m = lipInfo(s.lip);
   return (
     <div className="bp-foot st-foot st-s3 cs-foot csv-foot" aria-label="Settings and Generate">
       {!s.text.trim() ? (
@@ -117,9 +116,8 @@ export function VoiceFoot({ v, phone, onGenerate }: { v: VoiceEngineApi; phone: 
       {!s.text.trim() ? <Setting row={SIMILARITY_ROW} value={s.similarity} phone={phone} onValue={(x) => set({ similarity: similarityOf(x) })} /> : null}
       <div className="cs-setr">
         <span className="l">Lip-sync</span>
-        <Seg label="Lip-sync model" value={s.lip} options={LIP_OPTIONS} onPick={(x) => set({ lip: x as LipModel })} />
+        <Menu label="Lip-sync model" value={s.lip} options={LIP_OPTIONS} onPick={(x) => set({ lip: x as LipModel })} />
       </div>
-      {m.temporary ? <p className="csv-note">{m.note}</p> : null}
       {v.blocked ? <div className="dg-why" role="status">{v.blocked}</div> : null}
       <div className="st-gen">
         <span className="st-tries">
