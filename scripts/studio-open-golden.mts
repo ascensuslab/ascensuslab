@@ -46,6 +46,8 @@ const path = (row: R, col: string): unknown => {
 };
 function fake() {
   return {
+    // OP9 (i): no studio_open in this fake's database (the reads below are what it pins; shell: studio-open-one golden)
+    rpc: async () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function public.studio_open" } }),
     from(table: string) {
       const entry = { table, filters: [] as string[] };
       log.push(entry);

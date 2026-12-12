@@ -1,5 +1,10 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable / a thread applies it on "apply". DO NOT RUN without
 -- that word, and only after confirming a daily backup (PITR is off).
+-- APPLIED 2026-12-12 17:05:50Z on the production project (ufjvirqpzggpmxshkssd) through the Management API, this file
+-- as on main (sha256 b5cde464…), on Bartolic's card tap "Apply shell_seed to production" 17:05:29Z (his word 15:56Z; the
+-- audit's clear 16:55Z). Daily backup 2026-12-12 01:22:38Z COMPLETED confirmed first (PITR off). Checked after: EXECUTE
+-- anon false · authenticated false · service_role true; STABLE, SECURITY INVOKER, search_path = public, pg_temp; the
+-- stored body = this file's; scripts/shell-seed-parity.mts on prod: 12 persons, rows 84/84, shaped 60/60.
 -- His word for this file: Bartolic 2026-12-12 15:56Z (relayed by the audit thread), "apply both functions after my
 -- read" — this one (shell_seed) and studio_open, read-only functions, nothing else in the schema.
 --
