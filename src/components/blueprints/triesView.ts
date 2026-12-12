@@ -57,6 +57,16 @@ export function splitTryRows(all: readonly TryRow[], ids: readonly string[]): { 
   return { rows, own };
 }
 
+/** OP9 (i): readTryViews' answer from rows already read for a SUPERSET of `ids` (the open's one call reads them for every
+ *  strip id): the runs and the generations rows narrowed to `ids` exactly as the reads narrow them, then tryViewsOf.
+ *  Order kept. No ids → {} (readTryViews reads nothing then). Pure. */
+export function tryViewsOfRows(runs: readonly TryRunRow[], gens: readonly TryRow[], ids: readonly string[]): Record<string, TryView> {
+  if (!ids.length) return {};
+  const want = new Set(ids);
+  const { rows, own } = splitTryRows(gens, ids);
+  return tryViewsOf(runs.filter((r) => want.has(r.id)), own, rows);
+}
+
 /** the reads (useTries'; OP9 A2: the server's open read too) mapped by tryViewsOf. The browser reads under row
  *  security; the server passes `account` and every read is scoped to it (`user_id`): another account's id reads nothing.
  *  OP9 (iii), 2026-12-12: TWO reads, not three — the runs, and ONE generations read for both a run's rows (run_id ∈ ids)

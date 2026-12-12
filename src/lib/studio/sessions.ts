@@ -29,7 +29,8 @@ export class SessionRefusal extends Error {
   }
 }
 
-type Row = { id: string; name: string; values: { studio?: unknown; earlier?: unknown; cleared?: unknown; out?: unknown; by?: unknown } | null; created_at: string };
+export type SessionRow = { id: string; name: string; values: { studio?: unknown; earlier?: unknown; cleared?: unknown; out?: unknown; by?: unknown } | null; created_at: string };
+type Row = SessionRow;
 const view = (r: Row): StudioSession => {
   const out = readOut(r.values?.out);
   const by = r.values?.by;
@@ -105,6 +106,13 @@ async function insert(admin: SupabaseClient, account: string, studio: StudioKind
   if (error || !data) throw dbError("studio session insert", error);
   return view(data as Row);
 }
+
+/** the sessions read's rows (oldest first) → the Studio's list, as listSessions gives it when there is one (OP9 (i): the
+ *  open's one call reads the same rows). Pure. */
+export const sessionsOfRows = (rows: readonly SessionRow[], studio: StudioScope): StudioSession[] => {
+  const list = rows.map(view);
+  return studio === "all" ? mergeUnifiedSessions(list) : list;
+};
 
 export async function listSessions(admin: SupabaseClient, account: string, studio: StudioScope): Promise<StudioSession[]> {
   const list = await rowsOf(admin, account, studio);
