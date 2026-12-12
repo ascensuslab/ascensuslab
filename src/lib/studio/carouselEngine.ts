@@ -471,6 +471,20 @@ export function carouselPriceOf(o: {
   ].filter(Boolean).join("; ");
   return { usd, rate, gridRate, tip };
 }
+/** CM1b (2026-12-12, the owner: "the price doesn't automatically update once we change parameters"): the dry run's cache
+ *  key — her, the models as the press sends them (carouselModelInputs: a model, a quality, the reader), which calls the
+ *  press makes. A count is not in it: a rate is per call, the counts multiply on the page at once. "" = nothing to ask. Pure. */
+export function carouselRateKey(o: { characterId: string | null; models: Record<string, string>; slides: number; grids: number }): string {
+  if (!o.characterId || (o.slides <= 0 && o.grids <= 0)) return "";
+  return `${o.characterId}|${o.slides > 0 ? "s" : ""}${o.grids > 0 ? "g" : ""}|${JSON.stringify(o.models)}`;
+}
+/** CM1b: one call's rate on the bar — the dry run's (the run's own estimate, quoted on her key) when it priced THIS call
+ *  (the default, or a picked model that goes: it rides in the dry run's inputs), else the picked model's ≈ from the
+ *  table; null = the list's default rate. Pure. */
+export function callRateOf(v: { isDefault: boolean; usd: number; call: unknown }, known: number | null | undefined): number | null {
+  if ((v.isDefault || !!v.call) && typeof known === "number" && known > 0) return known;
+  return v.isDefault ? null : v.usd;
+}
 type Estimate = { steps?: readonly { key?: unknown; kind?: unknown; usd?: unknown }[] } | null | undefined;
 /** the dry run's estimate → the per-slide rate (the edit step's usd over the slides it counted); null = not known */
 export function slideRateFromEstimate(est: Estimate, n: number): number | null {
