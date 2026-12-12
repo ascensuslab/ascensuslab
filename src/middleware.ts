@@ -4,6 +4,8 @@ import { BRAND } from "@/lib/brand";
 import { allowedOrigins, crossSiteRefusal, isBrowserNavigationApiPath, isPublicApiPath, legacyHostRedirect } from "@/lib/crossSite";
 import { OP_HEADER } from "@/lib/accountEvents";
 import { HUB_AUTO_COOKIE, autoLinkTarget } from "@/lib/trending/hubAuto";
+import { claimsOptions } from "@/lib/supabase/jwks";
+import { mwServerTiming, mwTimedPath } from "@/lib/mwTiming";
 
 // Refreshes the Supabase session cookie on every request and gates the app: unauthenticated page loads redirect to
 // /login; API routes answer 401 JSON.
@@ -83,12 +85,16 @@ export async function middleware(request: NextRequest) {
   // refresh happens inside this call. A failure (no session, a bad token, the
   // signing keys unreachable) reads as no user.
   let userId: string | null = null;
+  const t0 = performance.now(); // OP9 M1: the edge's own Server-Timing (lib/mwTiming.ts), a clock read only
   try {
-    const { data } = await supabase.auth.getClaims();
+    const { data } = await supabase.auth.getClaims(undefined, claimsOptions()); // OP9 M1: the committed public keys first
     userId = typeof data?.claims?.sub === "string" && data.claims.sub ? data.claims.sub : null;
   } catch {
     userId = null;
   }
+  const claimsMs = performance.now() - t0;
+  /** the lock check's read time, "cached" (the 15 s entry answered) or "none" (no check on this path) */
+  let activeMs: number | "cached" | "none" = "none";
 
   const isPublic =
     pathname.startsWith("/login") ||
@@ -120,12 +126,15 @@ export async function middleware(request: NextRequest) {
   // redundant Edge→DB hop on API requests; page navigations keep the check with a short active-only isolate cache.
   if (userId && !isPublic && !pathname.startsWith("/api/")) {
     const seenAt = mwActiveSeen.get(userId);
+    activeMs = "cached";
     if (!seenAt || Date.now() - seenAt >= MW_ACTIVE_TTL_MS) {
+      const tActive = performance.now();
       const { data: profile } = await supabase
         .from("profiles")
         .select("is_active")
         .eq("id", userId)
         .maybeSingle();
+      activeMs = performance.now() - tActive;
       if (profile && profile.is_active === false) {
         mwActiveSeen.delete(userId);
         const url = request.nextUrl.clone();
@@ -158,6 +167,7 @@ export async function middleware(request: NextRequest) {
     return res;
   }
 
+  if (mwTimedPath(pathname)) response.headers.set("Server-Timing", mwServerTiming({ claims: claimsMs, active: activeMs, region: process.env.VERCEL_REGION }));
   return response;
 }
 
