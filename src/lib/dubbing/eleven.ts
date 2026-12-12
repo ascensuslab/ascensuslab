@@ -114,7 +114,7 @@ export class ElevenDubbing {
       source_language: typeof j.source_language === "string" ? j.source_language : null,
       target_languages: Array.isArray(j.target_languages) ? j.target_languages.filter((x): x is string => typeof x === "string") : [],
       created_at: typeof j.created_at === "string" ? j.created_at : null,
-      media_metadata: mm && typeof mm === "object" ? { content_type: typeof mm.content_type === "string" ? mm.content_type : null, duration: typeof mm.duration === "number" ? mm.duration : null } : null,
+      media_metadata: mm && typeof mm === "object" ? { content_type: typeof mm.content_type === "string" ? mm.content_type : null, duration: typeof mm.duration === "number" && mm.duration > 0 ? mm.duration : null } : null, // a real dub answered duration 0 (2026-12-12): unknown, not "0:00"
       error: typeof j.error === "string" && j.error.trim() ? j.error : null,
     };
   }

@@ -238,6 +238,8 @@ try {
   refused = e instanceof DubNotFound ? "not found" : String(e);
 }
 eq("another account's dub: not found, ElevenLabs never asked", [refused, calls.length], ["not found", n]);
+const zeroDur = new ElevenDubbing({ apiKey: "k", baseUrl: "https://el.test", fetch: async () => Response.json({ dubbing_id: "z", status: "dubbed", media_metadata: { content_type: "video/mp4", duration: 0 } }) });
+eq("ElevenLabs' duration 0 (a real dub's answer) reads as unknown", (await zeroDur.get("z")).media_metadata?.duration, null);
 
 deleteAnswer = 404; // already gone at ElevenLabs = fine
 await removeDub({ store, ownerId: "owner-1", id: "dub_TEST01", el });
