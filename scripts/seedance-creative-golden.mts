@@ -7,7 +7,7 @@
 //   S  the Studio side: the engine id, the bar's settings round-trip, her references follow her, the Generate try's
 //      pictures in his manifest's order, and the clip NEVER among them
 //   L  LS1 (2026-12-12, docs/changes/2026-12-12-seedance-creative-ls1.md): the Length slider = Seedance's duration (Auto =
-//      the clip's length, at most 30 s), a shorter Length → Neon is told to condense, clips up to 120 s watched
+//      the clip's length, at most 30 s), a shorter Length → Neon is told to condense, clips up to 120 s watched; LS2 its tag
 // `npm run seedance-creative:golden`.
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
@@ -23,7 +23,7 @@ import { systemWorkflow } from "@/lib/workflows/system";
 import { providersOfRun } from "@/lib/providers";
 import { studioKindOf } from "@/lib/studio/play";
 import {
-  SC_DEFAULTS, SC_ENGINE, checkPrompt, generateBlocked, herOf, isScEngine, itemsFor, missingLine, readScSettings, scBindingOf, scLengthOf, scManifestOf, scRequestOf, scSettingsValue, sentImages, setHerPick, tagOfUrl, writeBlocked,
+  SC_DEFAULTS, SC_ENGINE, checkPrompt, generateBlocked, herOf, isScEngine, itemsFor, missingLine, readScSettings, scBindingOf, scCondenseOf, scLengthOf, scManifestOf, scRequestOf, scSettingsValue, sentImages, setHerPick, tagOfUrl, writeBlocked,
   type ScHer, type ScItem,
 } from "@/lib/studio/seedanceCreative";
 
@@ -360,6 +360,19 @@ await ok("L3 what the bar sends with a Length, the worker reads as that duration
   const clip = { url: S("clips/reel.mp4"), seconds: 90, width: 1080, height: 1920 };
   const req = scRequestOf({ clip, her: own4, items, s: SC_DEFAULTS, duration: scLengthOf(15, 90, 5).seconds, ratio: "9:16" })!;
   assert.equal((readScRequest(req, own) as EngineRequest).options?.duration, 15);
+});
+
+await ok("L4 the tag under the Length (LS2): only while Neon condenses; below Auto = the owner's pick, only to lower the cost", () => {
+  assert.equal(scCondenseOf(12.4, scLengthOf(undefined, 12.4, 5)), null, "Auto on a short clip: its own length");
+  assert.equal(scCondenseOf(null, scLengthOf(15, false, 5)), null, "no clip");
+  const pick = scCondenseOf(90, scLengthOf(15, 90, 5))!;
+  assert.equal(pick.text, "Neon summarizes 90 s → 15 s");
+  assert.match(pick.say, /^Your clip is 90 s\. Neon summarizes it into 15 s and Seedance makes a 15 s video\. Only recommended to lower the cost\.$/);
+  const cap = scCondenseOf(90, scLengthOf(undefined, 90, 5))!;
+  assert.equal(cap.text, "Neon summarizes 90 s → 30 s");
+  assert.match(cap.say, /makes 30 s at most/);
+  assert.ok(!cap.say.includes("cost"), "Auto on a long clip is Seedance's cap, not a cost pick");
+  assert.equal(scCondenseOf(20, scLengthOf(10, 20, 5))?.text, "Neon summarizes 20 s → 10 s");
 });
 
 console.log(`seedance-creative golden: ${n} passed`);

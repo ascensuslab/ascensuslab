@@ -11,7 +11,7 @@ import { descriptionOf, readStoredLook } from "@/lib/characterSwap/look";
 import { buildAssetManifest, SEEDANCE_MAX_DURATION_S, SEEDANCE_MIN_DURATION_S } from "@/lib/seedance/creativeEngine/manifest";
 import { validateSeedancePrompt } from "@/lib/seedance/creativeEngine/validator";
 import type { AppealPreset, AssetManifest, BoundImageSlot, EngineRequest, PhysicsPreset, ValidationReport } from "@/lib/seedance/creativeEngine/types";
-import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_CLIP_MAX_S, SC_LIMITS, SC_MAX_IMAGES, type ScItemRole } from "@/lib/seedanceCreative/model";
+import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_CLIP_MAX_S, SC_LIMITS, SC_MAX_IMAGES, isCondensed, type ScItemRole } from "@/lib/seedanceCreative/model";
 import type { RangeAuto, StudioValue } from "@/lib/studio/play";
 
 /** the "-video" ending makes it a Video Studio engine (lib/studio/play.ts studioKindOf) */
@@ -197,6 +197,24 @@ export function scLengthOf(own: StudioValue | undefined, clip: number | null | u
   const offered = clip !== false && clip !== null;
   const on = offered && hand === null;
   return { min, max, auto: offered ? { on, seconds: full } : null, seconds: on ? full : (hand ?? clamp(fallback)), waiting: on && full === null };
+}
+
+/** LS2 (the owner 12-12: "this should warn us that this is not the actual length of the video; this is the length that
+ *  neon will try to summarize the video to" · "and this is only recommended to lower cost"): the tag under the Length
+ *  while Neon condenses the clip, and its hover tip. Below Auto's length it is the owner's pick (to lower the cost); at
+ *  it, Seedance's 30 s cap makes it. null = the clip's own length (or none read yet). Pure. */
+export function scCondenseOf(clipSeconds: number | null | undefined, l: Pick<ScLength, "seconds" | "auto"> | null): { text: string; name: string; say: string } | null {
+  const t = l?.seconds;
+  if (typeof clipSeconds !== "number" || typeof t !== "number" || !isCondensed(clipSeconds, t)) return null;
+  const clip = Math.round(clipSeconds);
+  const picked = t < (l?.auto?.seconds ?? t);
+  return {
+    text: `Neon summarizes ${clip} s → ${t} s`,
+    name: "Not the clip's length",
+    say: picked
+      ? `Your clip is ${clip} s. Neon summarizes it into ${t} s and Seedance makes a ${t} s video. Only recommended to lower the cost.`
+      : `Your clip is ${clip} s and Seedance makes ${t} s at most, so Neon summarizes it into a ${t} s video.`,
+  };
 }
 
 /** her description (her page's "Her description"), as his model.look. Pure. */

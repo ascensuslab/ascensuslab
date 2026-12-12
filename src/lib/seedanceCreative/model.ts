@@ -145,11 +145,14 @@ export function readScRequest(raw: unknown, isOwnUrl: (u: unknown) => boolean): 
 }
 
 // ── LS1: the Length (the bar's slider = Seedance's duration) ───────────────────────────────────────────────────────
+/** the video is shorter than the clip: Neon condenses it (a second of rounding is no condensing) — the write run's line
+ *  and the bar's tag read the same rule. Pure. */
+export const isCondensed = (clipSeconds: number, target: number): boolean => clipSeconds > 0 && target > 0 && target < clipSeconds - 1;
 /** the line Neon is given when the video is shorter than the clip (the owner, 12-12: "if we slide it down, then Neon will
  *  summarize this video into like a more compact version"); null when the Length is the clip's (a second of rounding
  *  is no condensing). Pure. */
 export function scLengthLine(clipSeconds: number, target: number): string | null {
-  if (!(clipSeconds > 0) || !(target > 0) || target >= clipSeconds - 1) return null;
+  if (!isCondensed(clipSeconds, target)) return null;
   return `LENGTH: the source clip runs ${clipSeconds.toFixed(1)}s, but the Seedance video is ${target}s. Condense the whole clip into a compact ${target}-second version: keep its hook, its story and its key beats in their original order, shorten or merge the rest, keep its style (one take or cuts) and spread the timeline over 0.0s – ${target}.0s. Do not just copy the first ${target} seconds.`;
 }
 /** the request with the Length's line before the owner's note (his "USER CREATIVE DIRECTION" block carries both).
