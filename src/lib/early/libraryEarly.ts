@@ -10,7 +10,8 @@
 // SP-W5 7 (2026-12-12, the audit's read): the boot is an async inline MODULE in the root layout, beside the Studio's,
 // History's and Trending's (a plain inline script waits for every stylesheet ahead of it and holds the parser: on www
 // the read left 44-148 ms after the first stylesheet, History's module 1-4 ms). As History's, the take sets a taken mark
-// first, so a boot that runs after the take starts no read nobody would take.
+// first, so a boot that runs after the take starts no read nobody would take, and sign-out drops it (dropLibraryEarly).
+// Its key is the one address: the boot and the page read the same LIBRARY_READ_URL, with no parameters.
 // No dependencies: the root layout (a server component) imports this file.
 
 /** the Library's list read — the boot script's and fetchLibrary's one address */
@@ -44,6 +45,14 @@ export function takeLibraryEarly(host: EarlyHost | undefined = typeof window ===
   if (!p || typeof (p as Promise<unknown>).then !== "function") return null;
   if (typeof at !== "number" || !(now - at >= 0 && now - at <= LIBRARY_EARLY_MAX_MS)) return null;
   return p as Promise<unknown>;
+}
+
+/** sign-out (SP-W5 7, the audit's shape): whatever the boot read is dropped, and no later boot of this document reads */
+export function dropLibraryEarly(host: EarlyHost | undefined = typeof window === "undefined" ? undefined : (window as unknown as EarlyHost)): void {
+  if (!host) return;
+  host[LIBRARY_EARLY_TAKEN_KEY] = true;
+  host[LIBRARY_EARLY_KEY] = undefined;
+  host[LIBRARY_EARLY_AT_KEY] = undefined;
 }
 
 /** a clean list answer: an object whose `items` is an array (its `folders`, when present, an array too) */

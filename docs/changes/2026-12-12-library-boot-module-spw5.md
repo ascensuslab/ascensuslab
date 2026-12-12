@@ -20,3 +20,11 @@ mark set.
 `npm run library-early:golden`: the boot run as strict code (a module); a boot after the take reads nothing; the take
 sets the mark first; the layout runs it as an async module, once, ahead of every plain inline script (SP-W5 7 REPIN of
 "the layout runs the boot script"). 3 red on the base, 67/67 here.
+
+## Sign-out drops it (the audit's read of 355, same shape for both)
+- `dropLibraryEarly()` (libraryEarly.ts) clears the read and sets the taken mark, as `dropTrendingEarly()` does; the
+  account menu's sign-out calls both right after `auth.signOut()` (a soft navigation keeps `window`, so a read left over
+  would otherwise be offered to the next account within its 10 s).
+- The Library's key is its one address: the boot and the page read the same `LIBRARY_READ_URL`, with no parameters.
+- library-early-golden: a drop check and a sign-out wiring check (both drops). Plants: no Trending drop, no Library drop,
+  a drop without the taken mark, a drop that keeps the read — each 1 red.
