@@ -127,10 +127,20 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
   // /api/* routes check is_active fail-closed in apiRoute.requireActiveUser() (cached per instance), so skip the
   // redundant Edge→DB hop on API requests; page navigations keep the check with a short active-only isolate cache.
   if (userId && !isPublic && !pathname.startsWith("/api/")) {
-    const step = lockStep(mwLock.seen.get(userId), Date.now());
+    let step = lockStep(mwLock.seen.get(userId), Date.now());
     activeMs = "cached";
+    /** the access token the background re-check reads with, taken here in the request */
+    let token: string | undefined;
+    if (step === "background") {
+      const { data: sess } = await supabase.auth.getSession();
+      token = sess.session?.access_token;
+      // no token to re-check with after the answer: read in the request, as with no entry (never a stale entry left
+      // standing with no re-check)
+      if (!token) step = "block";
+    }
     if (step === "block") {
-      // no entry in this isolate: the read runs in the request (a deactivated account is stopped here)
+      // no entry in this isolate (or no token for a re-check): the read runs in the request — a deactivated account is
+      // stopped here
       const tActive = performance.now();
       const { data: profile } = await supabase
         .from("profiles")
@@ -146,16 +156,13 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
         return NextResponse.redirect(url);
       }
       if (profile) markActive(mwLock, userId, Date.now());
-    } else if (step === "background") {
-      // OP9 M2: seen active over 15 s ago — the page goes on now; the read runs after the answer with the access token
-      // taken here (a plain REST fetch: no session refresh, no cookie write). Deactivated → no entry → the next page blocks.
-      const { data: sess } = await supabase.auth.getSession();
-      const token = sess.session?.access_token;
+    } else if (step === "background" && token) {
+      // OP9 M2: seen active over 15 s ago — the page goes on now; the read runs after the answer with the token taken
+      // above (a plain REST fetch: no session refresh, no cookie write). Deactivated → no entry → the next page blocks.
       const uid = userId;
-      if (token) {
-        const later = recheck(mwLock, uid, () => readActiveRest(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, token, uid));
-        event?.waitUntil(later); // the goldens call middleware(request) alone: the promise runs either way and never rejects
-      }
+      const bearer = token;
+      const later = recheck(mwLock, uid, () => readActiveRest(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, bearer, uid));
+      event?.waitUntil(later); // the goldens call middleware(request) alone: the promise runs either way and never rejects
       activeMs = "background";
     }
   }
