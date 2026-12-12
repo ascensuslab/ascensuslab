@@ -7,6 +7,10 @@
 //     none left → the normal read). fetchLibrary uses it only when it answered a clean list; anything else (401, offline,
 //     bad JSON, an error answer) → the normal read, which says the error as before.
 // The address is ONE constant (LIBRARY_READ_URL), read by the boot script and by fetchLibrary.
+// SP-W5 7 (2026-12-12, the audit's read): the boot is an async inline MODULE in the root layout, beside the Studio's,
+// History's and Trending's (a plain inline script waits for every stylesheet ahead of it and holds the parser: on www
+// the read left 44-148 ms after the first stylesheet, History's module 1-4 ms). As History's, the take sets a taken mark
+// first, so a boot that runs after the take starts no read nobody would take.
 // No dependencies: the root layout (a server component) imports this file.
 
 /** the Library's list read — the boot script's and fetchLibrary's one address */
@@ -17,18 +21,22 @@ export const LIBRARY_EARLY_PATH = "/library";
 export const LIBRARY_EARLY_KEY = "__rsLibraryEarly";
 /** where it keeps the time it started (Date.now()) */
 export const LIBRARY_EARLY_AT_KEY = "__rsLibraryEarlyAt";
+/** the take's mark (SP-W5 7): set first by takeLibraryEarly; the boot reads nothing once it is there */
+export const LIBRARY_EARLY_TAKEN_KEY = "__rsLibraryEarlyTaken";
 /** an early read older than this is dropped and the normal read runs (the audit's hold on 281: a page that never asked
  *  must not show an old list as current; the Studio's own early read uses the same 10 s) */
 export const LIBRARY_EARLY_MAX_MS = 10_000;
 
-export const LIBRARY_EARLY_BOOT = `(function(){try{if(location.pathname===${JSON.stringify(LIBRARY_EARLY_PATH)}&&typeof fetch==="function"){window[${JSON.stringify(LIBRARY_EARLY_AT_KEY)}]=Date.now();window[${JSON.stringify(LIBRARY_EARLY_KEY)}]=fetch(${JSON.stringify(LIBRARY_READ_URL)},{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}}catch(e){}})()`;
+export const LIBRARY_EARLY_BOOT = `(function(){try{if(location.pathname===${JSON.stringify(LIBRARY_EARLY_PATH)}&&typeof fetch==="function"&&!window[${JSON.stringify(LIBRARY_EARLY_TAKEN_KEY)}]){window[${JSON.stringify(LIBRARY_EARLY_AT_KEY)}]=Date.now();window[${JSON.stringify(LIBRARY_EARLY_KEY)}]=fetch(${JSON.stringify(LIBRARY_READ_URL)},{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}}catch(e){}})()`;
 
 type EarlyHost = Record<string, unknown>;
 
 /** the early read, once: its promise (resolving to the answer or null), or null when there is none, it was taken, or it
- *  started more than LIBRARY_EARLY_MAX_MS ago (then it is dropped and cleared too) */
+ *  started more than LIBRARY_EARLY_MAX_MS ago (then it is dropped and cleared too). The taken mark is set first,
+ *  whatever is there (SP-W5 7). */
 export function takeLibraryEarly(host: EarlyHost | undefined = typeof window === "undefined" ? undefined : (window as unknown as EarlyHost), now = Date.now()): Promise<unknown> | null {
   if (!host) return null;
+  host[LIBRARY_EARLY_TAKEN_KEY] = true;
   const p = host[LIBRARY_EARLY_KEY];
   const at = host[LIBRARY_EARLY_AT_KEY];
   host[LIBRARY_EARLY_KEY] = undefined;
