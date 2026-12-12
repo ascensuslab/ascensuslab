@@ -68,7 +68,7 @@ export const customRows = (kind: EngineKindOf, o: { voice?: boolean } = {}): Ext
           // PR1: off while Neon may not watch reels (the other video models stay)
           ...(NEON_VIDEO_OFF ? { ready: false, why: NEON_VIDEO_OFF, chip: "Unavailable" } : { ready: true }),
         },
-        // VE1: the Voice engine (dub + lip-sync, Make her say) — on the RealVoice gate only
+        // VE1: the Dubbing + Lip-sync engine (VE5 name; dub + lip-sync, or her line + lip-sync) — on the RealVoice gate only
         {
           id: VOICE_ENGINE, name: VOICE_NAME, tag: VOICE_WORDS.tag, price: "lip-sync from $0.01/s", icon: null, custom: true,
           ...(o.voice ? { ready: true } : { ready: false, why: VOICE_WORDS.off, chip: VOICE_WORDS.off }),

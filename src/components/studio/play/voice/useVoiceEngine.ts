@@ -54,7 +54,7 @@ export function useVoiceEngine(opts: {
   const voice: AgencyVoice | null = (settings.voiceId ? (listing ?? []).find((v) => v.voice_id === settings.voiceId) : null) ?? hers[0] ?? null;
   const families = useMemo(() => (listing ? orbFamiliesOf(listing.map((v) => v.voice_id)) : {}), [listing]);
   const mode = voiceModeOf(video?.url ?? null, settings);
-  const blocked = !allowed ? "The Voice engine is for the agency's owners." : voiceBlocked({ mode, characterId: draft?.characterId ?? null, hasVoice: !!voice });
+  const blocked = !allowed ? `The ${VOICE_NAME} engine is for the agency's owners.` : voiceBlocked({ mode, characterId: draft?.characterId ?? null, hasVoice: !!voice });
   const videoSeconds = video ? opts.seconds(video.url) : null;
   const price = voicePriceOf(mode, settings.lip, videoSeconds, money);
   // VE4 · the agency's ElevenLabs credits (read when the bar opens and after a run), and a run that needs more than is left

@@ -82,7 +82,7 @@ export const voiceNode: NodeDef = {
       }
     }
     try {
-      const { projectId, languageId } = await callStep<{ projectId: string; languageId: string }>({ op: "dubStart", userId: ctx.userId, video: ask.video, target: ask.target, similarity: ask.similarity, name: `Voice · ${dubLanguageName(ask.target)} · run ${ctx.runId}` });
+      const { projectId, languageId } = await callStep<{ projectId: string; languageId: string }>({ op: "dubStart", userId: ctx.userId, video: ask.video, target: ask.target, similarity: ask.similarity, name: `Dubbing + Lip-sync · ${dubLanguageName(ask.target)} · run ${ctx.runId}` });
       const done = await until(() => callStep<Look & { audioUrl?: string }>({ op: "dubStatus", userId: ctx.userId, projectId, languageId, runId: ctx.runId }), DUB_POLL_MS, DUB_MAX_MS);
       if (done.state !== "done" || !done.audioUrl) return failed(stepError("Dub", DUB_V2_NAME, done.error ?? "it failed"));
       return { ok: true, outputs: { audio: done.audioUrl, dubbedVideo: null } };
@@ -138,7 +138,7 @@ export const lipsyncNode: NodeDef = {
       model: LATENTSYNC_MODEL,
       mode: RUN_MODE,
       sampler_backend: "wavespeed",
-      prompt: "Voice · lip-sync (LatentSync)",
+      prompt: "Dubbing + Lip-sync · LatentSync",
       params: {
         ...ctx.extraParams,
         run: { model: LATENTSYNC_MODEL, name: LIP_NAME, kind: "video", task: "lipsync", inputs: { video, audio }, characterId },

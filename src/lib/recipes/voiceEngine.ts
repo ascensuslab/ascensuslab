@@ -8,7 +8,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 export const voiceEngine: Recipe = {
   slug: VOICE_SLUG,
-  name: "Voice",
+  name: "Dubbing + Lip-sync",
   settings: { veed: VEED_MODEL },
   outline: { slug: VOICE_SLUG, version: 1 },
   finals: [VOICE_STEP.latentsync, VOICE_STEP.veed],

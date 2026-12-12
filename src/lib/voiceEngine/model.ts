@@ -79,7 +79,7 @@ export const VOICE_SLUG = "voice-engine";
 export const VOICE_STEP = { voice: "voice", latentsync: "lipsync", veed: "lipsyncVeed" } as const;
 const RETRY = { on: "transient", times: 1 } as const;
 export const voiceDefinition: WorkflowDefinition = {
-  name: "Voice",
+  name: "Dubbing + Lip-sync", // VE5: display only — runs and recipes find it by slug ("voice-engine")
   slug: VOICE_SLUG,
   version: 1,
   description: "A reel → its voice (dubbed by ElevenLabs Dubbing v2 into another language in the speaker's own voice, or her line in her CRM voice) → lip-synced onto the reel (LatentSync on WaveSpeed, or VEED).",

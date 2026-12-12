@@ -1,6 +1,6 @@
 // VE1 (2026-12-12, docs/changes/2026-12-12-voice-engine-ve1.md): the Voice engine in the Video Studio's Engine menu —
 // its id, words, the bar's settings (kept in the draft as primitives, draft.settings[VOICE_ENGINE]) and the run's inputs.
-// PURE. A press = one run of the system workflow "Voice" (lib/voiceEngine/model.ts), a Studio try like any engine's.
+// PURE. A press = one run of the system workflow "Dubbing + Lip-sync" (lib/voiceEngine/model.ts), a Studio try like any engine's.
 import { DEFAULT_LIP, SIMILARITY_DEFAULT, isLipModel, lipInfo, lipUsdOf, modeOf, similarityOf, type LipModel, type VoiceMode } from "@/lib/voiceEngine/model";
 import { isDubLanguage } from "@/lib/dubbing/languages";
 import { DUB_V2_CREDITS_PER_SEC, dubCreditsText, dubMoney, dubPriceOf } from "@/lib/dubbing/price";
@@ -8,7 +8,8 @@ import type { StudioValue } from "@/lib/studio/play";
 
 /** the "-video" ending makes it a Video Studio engine (lib/studio/play.ts studioKindOf) */
 export const VOICE_ENGINE = "custom:voice-video";
-export const VOICE_NAME = "Voice";
+/** VE5 (Adam 12-12): the name the user sees — named for what it does; the id, slug and keys stay "voice" */
+export const VOICE_NAME = "Dubbing + Lip-sync";
 export const isVoiceEngine = (id: string | null | undefined): boolean => id === VOICE_ENGINE;
 
 export const VOICE_WORDS = {
@@ -56,7 +57,7 @@ export function voiceBlocked(o: { mode: VoiceMode | null; characterId: string | 
   return null;
 }
 
-/** the run's inputs (the system workflow "Voice" — lib/voiceEngine/model.ts voiceDefinition) */
+/** the run's inputs (the system workflow "Dubbing + Lip-sync" — lib/voiceEngine/model.ts voiceDefinition) */
 export function voiceRunInputs(o: { video: string; characterId: string | null; s: VoiceSettings; herVoiceId: string | null }): Record<string, unknown> {
   const text = o.s.text.trim();
   return {

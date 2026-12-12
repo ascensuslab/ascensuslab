@@ -65,3 +65,6 @@ estimate exceeds what is left gets a warning — "needs ≈ N, M left" by the co
 block. The bar's languages are `lib/dubbing/languages.ts`' BCP-47 tags (`en-US`, `es-MX`, `pt-BR`…), which fit
 `voiceRunInputs`, the `voice` node and its `target` input (`maxLength: 12`); a stored "en" still reads, an unknown tag
 falls back to the default. Engine runs unchanged. `npm run voice-engine:golden` covers it.
+
+**VE5 · renamed (Adam 12-12).** The engine the user sees is "Dubbing + Lip-sync" (`VOICE_NAME`): Engine menu row, engine button, side pane, tries/History label, the system workflow's and recipe's display name, the lip-sync generation's prompt and the ElevenLabs project name.
+Stable: `custom:voice-video`, slug `voice-engine`, `/api/studio/voice`, settings keys, node/step ids; runs are found by slug, so past tries open unchanged (their snapshot keeps "Voice").
