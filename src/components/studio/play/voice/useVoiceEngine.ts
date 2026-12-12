@@ -16,6 +16,9 @@ import type { CharacterWithAssets } from "@/lib/characters";
 import type { NewTry } from "../useStudioRuns";
 import { startVideoSwap } from "../swapVideo/useSwapVideo";
 import { useAgencyVoicesWhen } from "../herVoice/useHerVoice";
+import { useElevenCredits } from "@/components/voice/useElevenCredits";
+import { elShortfallOf } from "@/lib/dubbing/credits";
+import { money } from "../shared";
 
 export function useVoiceEngine(opts: {
   on: boolean;
@@ -30,6 +33,8 @@ export function useVoiceEngine(opts: {
   drop: (id: string) => void;
   /** a try that failed at once: its words on its tile */
   failed: (id: string, why: string) => void;
+  /** VE4: changes when one of this engine's tries finishes (the credits counter is read again) */
+  settled?: string | number;
 }) {
   const { on, draft, setDraft, character, add, select, drop, failed } = opts;
   const allowed = useAccount().rv === true;
@@ -51,7 +56,10 @@ export function useVoiceEngine(opts: {
   const mode = voiceModeOf(video?.url ?? null, settings);
   const blocked = !allowed ? "The Voice engine is for the agency's owners." : voiceBlocked({ mode, characterId: draft?.characterId ?? null, hasVoice: !!voice });
   const videoSeconds = video ? opts.seconds(video.url) : null;
-  const price = voicePriceOf(mode, settings.lip, videoSeconds);
+  const price = voicePriceOf(mode, settings.lip, videoSeconds, money);
+  // VE4 · the agency's ElevenLabs credits (read when the bar opens and after a run), and a run that needs more than is left
+  const credits = useElevenCredits(live, opts.settled ?? 0);
+  const short = elShortfallOf(price.credits, credits);
 
   /** Generate: one run, its try in the strip at once (a refusal takes it out again) */
   const generate = useCallback(async () => {
@@ -80,6 +88,6 @@ export function useVoiceEngine(opts: {
   /** the reel in the bar (one at a time: a new one replaces it) */
   const setVideo = useCallback((p: StudioPic | null) => setDraft((d) => ({ ...d, pictures: p ? [p] : [] })), [setDraft]);
 
-  return { allowed, settings, setSettings, video, setVideo, videoSeconds, hers, others, voice, families, places: gate?.places ?? [], mode, blocked, price, generate };
+  return { allowed, settings, setSettings, video, setVideo, videoSeconds, hers, others, voice, families, places: gate?.places ?? [], mode, blocked, price, credits, short, generate };
 }
 export type VoiceEngineApi = ReturnType<typeof useVoiceEngine>;

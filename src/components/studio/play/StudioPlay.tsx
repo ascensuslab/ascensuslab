@@ -626,7 +626,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const describe = useDescribePress({ on: describeOn, draft, setDraft, sizeOf, add: runs.add, drop: runs.drop, select: setSel });
   // K2: Krea 2 i2i on RunPod RTX 5090 with dynamic HF LoRAs
   // VE1: the Voice engine's bar, press and tries (its own list, not workflow runs)
-  const voice = useVoiceEngine({ on: voiceOn, draft, setDraft, character, seconds: (url) => sizes.get(url)?.seconds ?? null, add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
+  // VE4: the Voice tries that have finished (the bar's ElevenLabs credits are read again when one does)
+  const voiceSettled = runs.tries.filter((t) => isVoiceEngine(t.model) && tries.byId[t.id] && tries.byId[t.id].status !== "working").length;
+  const voice = useVoiceEngine({ on: voiceOn, draft, setDraft, character, seconds: (url) => sizes.get(url)?.seconds ?? null, add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })), settled: voiceSettled });
   const krea2 = useKrea2Press({ on: krea2On, draft, character, setDraft, add: runs.add, drop: runs.drop, select: setSel });
   // CB2: the Carousel's bar and press
   const carousel = useCarousel({ on: carouselOn, draft, setDraft, character, add: runs.add, drop: runs.drop, select: setSel });

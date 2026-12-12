@@ -19,6 +19,9 @@ import { SlotsPanel, type SlotGroup } from "../composer/PicsPanel";
 import { placeSlots } from "../swap/SwapPics";
 import { money } from "../shared";
 import type { VoiceEngineApi } from "./useVoiceEngine";
+import { ElCreditsLine } from "@/components/voice/ElCreditsLine";
+import { dubCreditsText } from "@/lib/dubbing/price";
+import { elShortfallText } from "@/lib/dubbing/credits";
 
 /** the bar place of the reel */
 export const VOICE_PLACE = "voice-video";
@@ -62,6 +65,7 @@ export function VoiceBlock({ v, ready, incoming, onAdd, onOpen }: {
   const speaks = !!s.text.trim();
   return (
     <>
+      <ElCreditsLine credits={v.credits} short={v.short} />
       <SlotsPanel label="The reel to dub or lip-sync" groups={groups} ready={ready} />
       <section className="bp-sec hv" aria-label="What she says" data-hv="on">
         <div className="hv-head">
@@ -122,9 +126,10 @@ export function VoiceFoot({ v, phone, onGenerate }: { v: VoiceEngineApi; phone: 
       <div className="st-gen">
         <span className="st-tries">
           <span className="l">{v.mode ? MODE_WORDS[v.mode].name : ""}</span>
+          {v.price.credits !== null ? <span className={`vc-need tnum${v.short ? " short" : ""}`}>≈ {dubCreditsText(v.price.credits)} credits</span> : null}
         </span>
         <span className="sp" />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!v.blocked} title={v.blocked ?? (v.mode ? `${MODE_WORDS[v.mode].out}. ${v.price.tip}` : undefined)}>
+        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!v.blocked} title={v.blocked ?? (v.mode ? `${MODE_WORDS[v.mode].out}. ${v.price.tip}${v.short ? ` Not enough ElevenLabs credits: ${elShortfallText(v.short)} (a warning; the estimate runs ≈ 10 % high).` : ""}` : undefined)}>
           {Icon.spark(14)}
           Generate
           {v.price.usd !== null ? <span className="pr">≈ {money(v.price.usd)}</span> : null}

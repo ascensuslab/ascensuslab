@@ -50,3 +50,18 @@ storage for the lip-sync. Docs: https://elevenlabs.io/docs/api-reference/dubbing
 (`Setting`, the Duration slider's control) with the model named under it. Before VE2 the engine called Adam's
 `lib/dubbing` (the old, deprecated `/v1/dubbing`), which also filed the dub on his Dubbing page; it no longer touches
 `lib/dubbing` at all (only `elRefusalText` for the error words), and Adam's /dubbing page is unchanged.
+
+**VE4 · the true cost and the agency's ElevenLabs credits (Adam 12-12).** Adam asked to see what a run really costs and
+what is left on the ElevenLabs plan. Dub mode: Generate shows the TOTAL in dollars (the dub's ElevenLabs credits at the
+plan's credit value + the lip-sync), with "≈ 3,938 credits" beside it; the hover splits it ("Dub ≈ 3,938 credits
+($0.716) + lip-sync $0.175 (LatentSync) = ≈ $0.891."). Unknown video length: no number, the per-second rates in the
+hover. The dub's rate lives ONLY in `lib/dubbing/price.ts` (`DUB_V2_CREDITS_PER_SEC`, `DUB_CREDIT_USD`). sayOn (her line in
+her CRM voice) is unchanged: RealVoice has no per-line credits function, so only the lip-sync is priced, as before.
+The top of the bar (and Adam's /dubbing page) shows "ElevenLabs credits · 130,423 / 307,080 used" from
+`GET /v1/user/subscription` (`character_count` / `character_limit`; what is left and the reset date in the hover), read
+server-side by `lib/dubbing/subscription.ts` through `GET /api/voice/credits` (session + RV gate, kept 60 s, `?fresh=1`
+after a run), parsed by `lib/dubbing/credits.ts`. A failed read shows nothing and never blocks Generate. A run whose
+estimate exceeds what is left gets a warning — "needs ≈ N, M left" by the counter and in Generate's hover — never a
+block. The bar's languages are `lib/dubbing/languages.ts`' BCP-47 tags (`en-US`, `es-MX`, `pt-BR`…), which fit
+`voiceRunInputs`, the `voice` node and its `target` input (`maxLength: 12`); a stored "en" still reads, an unknown tag
+falls back to the default. Engine runs unchanged. `npm run voice-engine:golden` covers it.

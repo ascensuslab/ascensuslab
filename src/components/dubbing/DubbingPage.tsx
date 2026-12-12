@@ -24,6 +24,8 @@ import { DUB_SIMILARITY_DEFAULT, DUB_SIMILARITY_MAX, DUB_SIMILARITY_MIN, LINK_LA
 import { DUB_V2_CREDITS_PER_SEC, dubMoney, dubPartSeconds, dubPriceOf, dubPriceText, dubUsd } from "@/lib/dubbing/price";
 import type { DubView } from "@/lib/dubbing/view";
 import { readVideoSeconds, startDub, useDubs, type DubBody } from "./useDubs";
+import { useElevenCredits } from "@/components/voice/useElevenCredits";
+import { ElCreditsLine } from "@/components/voice/ElCreditsLine";
 
 export const DUB_COPY = {
   title: "Dubbing",
@@ -372,11 +374,14 @@ function DubCard({ d, pollError, onDelete }: { d: DubView; pollError?: string; o
 
 export default function DubbingPage() {
   const { dubs, error, pollErrors, add, remove } = useDubs();
+  // VE4: the agency's ElevenLabs credits, read on open and again when a dub finishes
+  const credits = useElevenCredits(true, dubs ? dubs.filter((d) => d.state !== "working").length : 0);
   return (
     <div className="db-root" data-testid="dubbing-page">
       <div className="db-head">
         <h1 className="t">{DUB_COPY.title}</h1>
         <p className="s">{DUB_COPY.sub}</p>
+        <ElCreditsLine credits={credits} />
       </div>
       <div className="db-body">
         <NewDub onMade={add} />

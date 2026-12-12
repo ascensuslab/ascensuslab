@@ -1,8 +1,9 @@
 // VE1 (2026-12-12, docs/changes/2026-12-12-voice-engine-ve1.md): the Voice engine in the Video Studio's Engine menu —
 // its id, words, the bar's settings (kept in the draft as primitives, draft.settings[VOICE_ENGINE]) and the run's inputs.
 // PURE. A press = one run of the system workflow "Voice" (lib/voiceEngine/model.ts), a Studio try like any engine's.
-import { DEFAULT_LIP, SIMILARITY_DEFAULT, isLipModel, lipUsdOf, modeOf, similarityOf, type LipModel, type VoiceMode } from "@/lib/voiceEngine/model";
+import { DEFAULT_LIP, SIMILARITY_DEFAULT, isLipModel, lipInfo, lipUsdOf, modeOf, similarityOf, type LipModel, type VoiceMode } from "@/lib/voiceEngine/model";
 import { isDubLanguage } from "@/lib/dubbing/languages";
+import { DUB_V2_CREDITS_PER_SEC, dubCreditsText, dubMoney, dubPriceOf } from "@/lib/dubbing/price";
 import type { StudioValue } from "@/lib/studio/play";
 
 /** the "-video" ending makes it a Video Studio engine (lib/studio/play.ts studioKindOf) */
@@ -66,10 +67,24 @@ export function voiceRunInputs(o: { video: string; characterId: string | null; s
   };
 }
 
-/** what Generate shows as the price: the lip-sync's (ElevenLabs is the agency's own plan, as on Make her say) */
-export function voicePriceOf(mode: VoiceMode | null, lip: LipModel, videoSeconds: number | null): { usd: number | null; tip: string } {
-  if (!mode) return { usd: null, tip: "" };
-  const usd = lipUsdOf(lip, videoSeconds);
-  const voice = mode === "dub" ? "The dub is on the agency's ElevenLabs plan" : "Her line is on the agency's ElevenLabs plan";
-  return { usd, tip: usd === null ? `${voice}; the lip-sync is priced per second of video.` : `≈ $${usd.toFixed(2)} for the lip-sync. ${voice}.` };
+/** VE4 · what Generate shows (Adam 12-12: the true cost): in dub mode the TOTAL in dollars — the dub's ElevenLabs credits
+ *  at the plan's credit value (lib/dubbing/price.ts, the ONE place the rate lives) + the lip-sync — and the credits the
+ *  run will use (`credits`, shown next to the button). A line said in her voice (sayOn) has no credits rate in RealVoice:
+ *  only the lip-sync is priced, as before. Unknown length: no number, the per-second rates in the tip. `fmt` = the
+ *  Studio's money formatter (the button's). */
+export function voicePriceOf(mode: VoiceMode | null, lip: LipModel, videoSeconds: number | null, fmt: (usd: number) => string = dubMoney): { usd: number | null; credits: number | null; tip: string } {
+  if (!mode) return { usd: null, credits: null, tip: "" };
+  const lipUsd = lipUsdOf(lip, videoSeconds);
+  const info = lipInfo(lip);
+  if (mode === "sayOn") {
+    const voice = "Her line is on the agency's ElevenLabs plan";
+    return { usd: lipUsd, credits: null, tip: lipUsd === null ? `${voice}; the lip-sync is priced per second of video.` : `≈ $${lipUsd.toFixed(2)} for the lip-sync. ${voice}.` };
+  }
+  if (lipUsd === null || videoSeconds === null) {
+    const perSec = dubPriceOf(1);
+    return { usd: null, credits: null, tip: `The dub uses ${dubCreditsText(DUB_V2_CREDITS_PER_SEC)} ElevenLabs credits (${fmt(perSec.usd)}) a second; the lip-sync (${info.name}) ${fmt(info.usdPerSecond)} a second of video.` };
+  }
+  const dub = dubPriceOf(videoSeconds);
+  const usd = Math.round((dub.usd + lipUsd) * 10000) / 10000;
+  return { usd, credits: dub.credits, tip: `Dub ≈ ${dubCreditsText(dub.credits)} credits (${fmt(dub.usd)}) + lip-sync ${fmt(lipUsd)} (${info.name}) = ≈ ${fmt(usd)}.` };
 }
