@@ -315,6 +315,10 @@ export default function Lightbox({
   // Edit (LE2): the line after a save (or a failure), for the item it was made from; the retouch mode itself is
   // useLightboxRetouch's (below)
   const [editNote, setEditNote] = useState<{ key: string; note: EditNote } | null>(null);
+  // SP-W5 3: the item the lightbox opened on — its stage asks for the original at once (StagePicture `rest`: no step to
+  // rest from); set on open, cleared on the first step and on the close, so every item stepped to keeps the rest
+  const [openedOn, setOpenedOn] = useState<string | null>(drawn ? openKey : null);
+  if (drawn !== wasOpen) setOpenedOn(drawn ? openKey : null);
   if (drawn !== wasOpen) {
     setWasOpen(drawn);
     if (!drawn) {
@@ -326,6 +330,7 @@ export default function Lightbox({
   }
   // closed: no line (the retouch mode ends by itself — useLightboxRetouch's `open`)
   if (!drawn && editNote) setEditNote(null);
+  if (openedOn && item && item.key !== openedOn) setOpenedOn(null);
   useEffect(() => {
     if (!editNote) return;
     const t = setTimeout(() => setEditNote(null), editNote.note.error ? 8_000 : 12_000);
@@ -747,7 +752,7 @@ export default function Lightbox({
                     <Still url={pic.url} display={pic.display} className="lb-img" />
                   ) : pic.light ? (
                     // OP12: the tile's own preview at once, the original over it once the step rests and it is decoded
-                    <StagePicture url={pic.url} light={pic.light} className="lb-img" />
+                    <StagePicture url={pic.url} light={pic.light} className="lb-img" rest={item.key !== openedOn} />
                   ) : (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={pic.url} alt="" className="lb-img" draggable={false} />
