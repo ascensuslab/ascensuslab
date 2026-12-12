@@ -1093,6 +1093,16 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   check("(o) UI1 no slot filled → \"No set\" (off, \"References: none of the 18 yet\") beside the voice; there is no \"No turn\"; a turn needs a base and whole frames with a size", [
     setChips(character("m", "Mia", [])), [{ ...TURN, base: "" }, { ...TURN, frames: 0 }, { ...TURN, frames: 60.5 }, { ...TURN, width: undefined }, null, "x"].map((t) => turnOf({ ...ember, turn: t })), turnOf(withTurn),
   ], [[{ label: "No set", ok: false, title: "References: none of the 18 yet" }, { label: "No voice", ok: false }], [null, null, null, null, null, null], TURN]);
+  // VID1 (2026-12-12): her 360° videos — characters.turn.videos, optional; without them the turn and the page are as before
+  const VIDS = [{ url: "https://storage.ascensuslab.com/characters/u/e1/turn-videos/face-360-abcd1234.mp4", poster: "https://storage.ascensuslab.com/characters/u/e1/turn-videos/face-360-abcd1234.jpg", label: "Face 360°" }, { url: "https://storage.ascensuslab.com/characters/u/e1/turn-videos/body-360-ef567890.mp4", label: "Full body 360°" }];
+  const vidTurn = { ...TURN, videos: [...VIDS, { url: "", label: "x" }, { url: "https://x/y.mp4", label: " " }, null, "x"] };
+  const vidRd = refs(false, { c: { ...isa, turn: vidTurn } as CharacterWithAssets });
+  check("(o) VID1 her 360° videos: turnOf keeps each with a URL and a label (poster when given), in order; none → no videos key; References draws the group under the sheet, before Extras — muted, loop, inline, controls, the poster; nothing without videos", [
+    turnOf({ ...ember, turn: vidTurn }), turnOf({ ...ember, turn: { ...TURN, videos: [] } }), turnOf({ ...ember, turn: { ...TURN, base: "", videos: VIDS } }),
+    rd.includes("ch-vgroup"), (vidRd.match(/<figure class="ch-vid"/g) ?? []).length, vidRd.indexOf('class="ch-sheetwrap"') < vidRd.indexOf("ch-vgroup") && vidRd.indexOf("ch-vgroup") < vidRd.indexOf("ch-xgroup"),
+    /<video src="[^"]+face-360-abcd1234\.mp4" poster="[^"]+face-360-abcd1234\.jpg" muted="" loop="" playsInline="" controls="" preload="metadata" aria-label="Face 360° · video"/.test(vidRd),
+    [...vidRd.matchAll(/<figcaption class="tag">([^<]+)<\/figcaption>/g)].map((m) => m[1]), SLOT_COPY.videos,
+  ], [{ ...TURN, videos: VIDS }, TURN, null, false, 2, true, true, ["Face 360°", "Full body 360°"], "360° videos"]);
   const NOW11 = new Date(2026, 10, 11, 15, 0).getTime();
   check("(o) UI1 her page's meta: a new character (no video, never used) reads \"Not used yet\"; else as built", [
     pageMeta(0, null, NOW11), pageMeta(1, null, NOW11), pageMeta(196, new Date(2026, 10, 11, 9).toISOString(), NOW11),

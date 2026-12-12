@@ -86,6 +86,9 @@ export const SLOT_COPY = {
   turnTip: "Her turn · drag across her",
   turnAria: "Her turn · drag across her, or use the arrow keys",
   play: "Play her turn",
+  // her 360° videos (VID1), under the sheet
+  videos: "360° videos",
+  videoAria: (label: string) => `${label} · video`,
   /** without a turn: the stage's title (and its button's aria-label) */
   turnMadeFrom: `Her turn · made from ${listWords(TURN_SLOTS)}`,
   // the lightbox (its top bar's id is slotTitle)
@@ -146,14 +149,32 @@ export function nobgOf(a: CharacterAsset): string | null {
  *  the original, contained) */
 export const slotPictureUrl = (a: CharacterAsset): string => nobgOf(a) ?? a.url;
 
-export type Turn = { base: string; frames: number; width: number; height: number };
-/** her turn (characters.turn), else null: a base URL and a whole number of frames, with their size */
+export type TurnVideo = { url: string; poster?: string; label: string };
+export type Turn = { base: string; frames: number; width: number; height: number; videos?: TurnVideo[] };
+/** her turn (characters.turn), else null: a base URL and a whole number of frames, with their size; `videos` (VID1) only
+ *  when she has at least one (a URL and a label each) */
 export function turnOf(c: object): Turn | null {
   const t = field(c, "turn");
   if (!t || typeof t !== "object") return null;
   const { base, frames, width, height } = t as Record<string, unknown>;
   const pos = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
-  return typeof base === "string" && base.trim() && Number.isInteger(frames) && pos(frames) && pos(width) && pos(height) ? { base, frames, width, height } : null;
+  if (!(typeof base === "string" && base.trim() && Number.isInteger(frames) && pos(frames) && pos(width) && pos(height))) return null;
+  const videos = turnVideosOf(t);
+  return { base, frames: frames as number, width, height, ...(videos.length ? { videos } : {}) };
+}
+/** her turn's 360° videos (characters.turn.videos — VID1), in their order; one without a URL or a label is left out */
+export function turnVideosOf(t: object | null | undefined): TurnVideo[] {
+  const v = t ? (t as Record<string, unknown>).videos : undefined;
+  if (!Array.isArray(v)) return [];
+  const str = (x: unknown): string => (typeof x === "string" ? x.trim() : "");
+  return v.flatMap((x): TurnVideo[] => {
+    if (!x || typeof x !== "object") return [];
+    const o = x as Record<string, unknown>;
+    const url = str(o.url);
+    const label = str(o.label);
+    const poster = str(o.poster);
+    return url && label ? [{ url, ...(poster ? { poster } : {}), label }] : [];
+  });
 }
 /** her templates (characters.templates: key → URL); only string URLs are kept */
 export function templatesOf(c: object): Record<string, string> {

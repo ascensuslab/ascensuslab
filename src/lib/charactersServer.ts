@@ -36,6 +36,7 @@ import {
   type CharacterRole,
   type CharacterSettings,
   type CharacterTurn,
+  type CharacterTurnVideo,
   type CharacterWithAssets,
 } from "@/lib/characters";
 import { BODY_SLOT, FACE_SLOT, SLOT_COUNT, isSlot, nextSlotLabel, slotDef, slotIsDefault, slotRole, slotTitle } from "@/lib/characterSlots";
@@ -175,9 +176,22 @@ function readHeightCm(v: unknown): number | null {
 function readTurn(v: unknown): CharacterTurn | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
-  return isOwnStorageUrl(o.base) && wholePositive(o.frames) && wholePositive(o.width) && wholePositive(o.height)
-    ? { base: o.base, frames: o.frames, width: o.width, height: o.height }
-    : null;
+  if (!(isOwnStorageUrl(o.base) && wholePositive(o.frames) && wholePositive(o.width) && wholePositive(o.height))) return null;
+  const videos = readTurnVideos(o.videos);
+  return { base: o.base, frames: o.frames, width: o.width, height: o.height, ...(videos.length ? { videos } : {}) };
+}
+/** her turn's videos (VID1): each on our storage with a label; a poster kept only when it is on our storage too */
+export function readTurnVideos(v: unknown): CharacterTurnVideo[] {
+  if (!Array.isArray(v)) return [];
+  const out: CharacterTurnVideo[] = [];
+  for (const x of v) {
+    if (!x || typeof x !== "object" || Array.isArray(x)) continue;
+    const o = x as Record<string, unknown>;
+    const label = typeof o.label === "string" ? o.label.trim().slice(0, 80) : "";
+    if (!isOwnStorageUrl(o.url) || !label) continue;
+    out.push({ url: o.url, ...(isOwnStorageUrl(o.poster) ? { poster: o.poster } : {}), label });
+  }
+  return out.slice(0, 8);
 }
 /** the templates whose picture is on our storage (key → URL), else null */
 function readTemplates(v: unknown): Record<string, string> | null {

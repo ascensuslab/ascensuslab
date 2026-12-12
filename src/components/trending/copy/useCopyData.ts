@@ -6,19 +6,20 @@
 //   useWorkflowChoices  `Video · Wan 3.0` + the saved workflows that take a clip and a character, each with its presets
 //   useKeyBalance       what is left on the active Atlas key (the Workflows Run popover's read) — null = unknown
 //   usePrice            POST /api/trending/copy-run/price: the dry run of ONE run for a workflow / preset / character
-//                       (cached by that key, debounced 250 ms) — the sheet folds it per reel (copyModel.priceOf)
+//                       (cached by that key; the first ask at once, a later one debounced 250 ms — SP-W5 5) — the
+//                       sheet folds it per reel (copyModel.priceOf)
 //   useReelContext      GET /api/trending/copy-run/context?id= — a reel's making part (For, done, copies, Added by …), cached
 //   inputs              a module store of the sheet's inputs (collapse, don't close — see the block)
 //   queueCopy / markReel  Queue · the For row's Done / Retire
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { getLibrary, type LibraryCard, type PresetCard } from "@/lib/workflows/client";
 import { useKeyMeta } from "@/components/shell/KeyMeta";
 import { loadAtlasBalancesIfStale, useAtlasBalances } from "@/lib/useAtlasBalances";
 import type { TrendingCopy } from "@/lib/trending/types";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
-import { copyInputsOf, type DryPrice, type OutfitMode, type OutfitRef } from "@/components/trending/copy/copyModel";
+import { copyInputsOf, priceWaitOf, type DryPrice, type OutfitMode, type OutfitRef } from "@/components/trending/copy/copyModel";
 import { hubRefusalToast } from "@/components/trending/trendingModel";
 import { toast } from "@/components/ui/feedback";
 
@@ -149,14 +150,21 @@ export function priceRequest(ref: string, presetId: string | null, characterId: 
 export function usePrice(ref: string, presetId: string | null, characterId: string | null): { dry: (DryPrice & { settings?: string }) | null; error: string | null } {
   const key = characterId ? `${ref}|${presetId ?? ""}|${characterId}` : "";
   const [got, setGot] = useState<{ key: string; dry: (DryPrice & { settings?: string }) | null; error: string | null } | null>(null);
+  // SP-W5 5: this hook's first ask and a price already asked go at once; a new ask after that waits (copyModel priceWaitOf)
+  const asked = useRef(false);
   useEffect(() => {
     if (!characterId) return;
     let on = true;
-    const t = setTimeout(() => {
+    const ask = () => {
       priceRequest(ref, presetId, characterId)
         .then((d) => on && setGot({ key, dry: d, error: null }))
         .catch((e: unknown) => on && setGot({ key, dry: null, error: e instanceof Error ? e.message : String(e) }));
-    }, 250);
+    };
+    const ms = priceWaitOf(!asked.current, PRICES.has(key));
+    asked.current = true;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    if (!ms) ask();
+    else t = setTimeout(ask, ms);
     return () => {
       on = false;
       clearTimeout(t);

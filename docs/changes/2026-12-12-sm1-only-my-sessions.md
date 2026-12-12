@@ -27,8 +27,8 @@ they should be able to delete their own sessions, the ones they made."
 
 ## The older sessions
 `supabase/2026-12-12-sm1-session-makers.sql` fills `by` from the account's event log (each POST is an account_events row
-with the person, a few ms after the session row): all 15 match (11 daniel, 2 adam, 1 Simon). Not applied — his word.
-Without it they are nobody's: hidden under "Only my sessions", deletable by owners only.
+with the person, a few ms after the session row): all 15 match (12 daniel, 2 adam, 1 Simon). APPLIED 12-12 ≈ 15:40Z on
+his card "Merge and fill in older makers", after PR 348 went live: 15/15 sessions have a maker.
 
 ## Proof
 `unified-studio` golden G (29/29): shownSessions, mayDeleteSession, createSession writes `by`, deleteSession over a fake
