@@ -26,6 +26,7 @@ import { rvAllowedFor } from "@/lib/voice/ownerGate";
 import { thumbUrl } from "@/lib/thumb";
 import { soloSeed, type TeamRole, type TeamSeed } from "@/lib/team";
 import { readTeamSeed } from "@/lib/teamStore";
+import { claimsOptions } from "@/lib/supabase/jwks";
 
 /** Every provider's key state (names + last four only — never a key; every key of the account and which one is active
  *  per provider). Any error reads as "no keys" (the bar then asks for a key; the provider's focus re-read corrects it
@@ -117,7 +118,7 @@ async function readAmbient(userId: string): Promise<string | null> {
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   // the session from the JWT (getClaims — verified locally; no Auth round trip per page load)
   const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims().catch(() => ({ data: null }));
+  const { data } = await supabase.auth.getClaims(undefined, claimsOptions()).catch(() => ({ data: null }));
   const userId = typeof data?.claims?.sub === "string" ? data.claims.sub : "";
   if (!userId) redirect("/login");
 

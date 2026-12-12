@@ -232,7 +232,7 @@ const CS = await import("@/lib/crossSite");
   ok("C the middleware's public /api list and crossSite.isMachineApiPath name the same paths", literals.every((l) => mw.includes(l)) &&
     ['pathname.startsWith("/api/webhooks")', 'pathname === "/api/trending/webhook"', 'pathname === "/api/mcp"', 'pathname.startsWith("/api/mcp/")', 'pathname.startsWith("/api/cron")', 'pathname === "/api/workflows/tick"', 'pathname === "/api/agency/raw-outfits"'].every((l) => cs.includes(l)));
   ok("C the middleware: the refusal first (403), getClaims (not getUser), every /api path matched",
-    /crossSiteRefusal\(\{/.test(mw) && /status: 403/.test(mw) && /supabase\.auth\.getClaims\(\)/.test(mw) && !/auth\.getUser\(\)/.test(mw) && mw.includes('"/api/:path*"') &&
+    /crossSiteRefusal\(\{/.test(mw) && /status: 403/.test(mw) && /supabase\.auth\.getClaims\(undefined, claimsOptions\(\)\)/.test(mw) && !/auth\.getUser\(\)/.test(mw) && mw.includes('"/api/:path*"') &&
     mw.indexOf("crossSiteRefusal(") < mw.indexOf("createServerClient("));
 
   // TH2 (2026-11-01): the browser-navigation /api paths — the Trend Hub OAuth start (Settings' link — ST1; Costs' before) and
@@ -432,7 +432,7 @@ section("E the session gate");
   ok("E a SessionRefusal carries `status` (the workflow handlers' failure() reads err.status)", (new AR.SessionRefusal(403, "x") as unknown as { status: number }).status === 403);
   const lib = src("src/lib/apiRoute.ts");
   ok("E requireUser reads the session with getClaims and checks profiles.is_active (fails closed: a read error → 503, no row → 403)",
-    /auth\.getClaims\(\)/.test(lib) && /select\("is_active"\)/.test(lib) && /new SessionRefusal\(503, ACCOUNT_UNCHECKED\)/.test(lib) && /new SessionRefusal\(403, ACCOUNT_MISSING\)/.test(lib) &&
+    /auth\.getClaims\(undefined, claimsOptions\(\)\)/.test(lib) && /select\("is_active"\)/.test(lib) && /new SessionRefusal\(503, ACCOUNT_UNCHECKED\)/.test(lib) && /new SessionRefusal\(403, ACCOUNT_MISSING\)/.test(lib) &&
     /new SessionRefusal\(403, ACCOUNT_DEACTIVATED\)/.test(lib));
   // every session route opens with requireActiveUser; none still pairs requireUser with unauthorized()
   const routes: string[] = [];
@@ -463,7 +463,7 @@ section("E the session gate");
     stale.length === 0 && ungated.length === 0,
     { stale: stale.map((p) => p.slice(ROOT.length)), ungated: ungated.map((p) => p.slice(ROOT.length)) });
   const layout = src("src/app/(app)/layout.tsx");
-  ok("E the (app) layout: getClaims, and a deactivated account → /login?error=deactivated", /auth\.getClaims\(\)/.test(layout) && !/auth\.getUser\(\)/.test(layout) &&
+  ok("E the (app) layout: getClaims, and a deactivated account → /login?error=deactivated", /auth\.getClaims\(undefined, claimsOptions\(\)\)/.test(layout) && !/auth\.getUser\(\)/.test(layout) &&
     /redirect\("\/login\?error=deactivated"\)/.test(layout));
   const trim = src("src/lib/trimServer.ts");
   ok("E trimServer: ffmpeg opens http(s) only (-protocol_whitelist before -i)", /"-protocol_whitelist", "http,https,tcp,tls"/.test(trim) &&

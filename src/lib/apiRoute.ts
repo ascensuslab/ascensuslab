@@ -5,6 +5,7 @@ import { OP_HEADER, appEventOf, recordEvent } from "@/lib/accountEvents";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { OWNER_IDS_UNREAD, ownerIdsOf } from "@/lib/storageOwners";
 import type { TeamRole } from "@/lib/team";
+import { claimsOptions } from "@/lib/supabase/jwks";
 
 // The session routes' shared scaffolding. Small, explicit pieces — every route still spells out its own order of checks:
 //
@@ -111,7 +112,7 @@ export function forgetSession(userId: string): void {
 async function claimsOf(): Promise<{ sub?: unknown; email?: unknown } | null | undefined> {
   if (sessionDeps) return sessionDeps.claims();
   const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
+  const { data } = await supabase.auth.getClaims(undefined, claimsOptions()); // OP9 M1: the committed public keys first
   return data?.claims;
 }
 
