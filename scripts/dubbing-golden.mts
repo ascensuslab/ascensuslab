@@ -419,16 +419,20 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const p = new URL(url).pathname;
     asked.push(p);
     if (p === "/v1/dubbing/project/proj_LANG01") return Response.json({ project_id: "proj_LANG01", status: "ready", source_language: "es", media: { duration_s: 5, has_video: true }, language_ids: ["lang_X"], error: null });
-    if (p.startsWith("/v1/dubbing/project/proj_GONE01") || p === "/v1/dubbing/project/proj_LANG01/language/lang_X" || p === "/v1/dubbing/dub_GONE01") return Response.json({ detail: { status: "dubbing_not_found", message: "Dubbing not found" } }, { status: 404 });
+    if (p.startsWith("/v1/dubbing/project/proj_GONE01") || p.startsWith("/v1/dubbing/project/proj_YOUNG1") || p === "/v1/dubbing/project/proj_LANG01/language/lang_X" || p === "/v1/dubbing/dub_GONE01" || p === "/v1/dubbing/dub_YOUNG1") return Response.json({ detail: { status: "dubbing_not_found", message: "Dubbing not found" } }, { status: 404 });
     return Response.json({ detail: "busy" }, { status: 503 });
   };
   const elGone = new ElevenDubbing({ apiKey: "k", baseUrl: "https://el.test", fetch: goneFetch });
   const v2 = (id: string) => item(id, "2026-12-12T11:00:00Z", { engine: "v2", languageId: id === "proj_LANG01" ? "lang_X" : "lang_A", partUrl: upUrl, status: "queued" });
-  for (const d of [v2("proj_GONE01"), v2("proj_LANG01"), v2("proj_BUSY01"), item("dub_GONE01", "2026-12-12T10:00:00Z")]) await gone.updateJson<unknown>(dubIndexKey("o8"), (cur) => withDub(cur, d));
+  // the audit's read of a4b44a3: a 404 right after the dub was made can be ElevenLabs not having it readable yet — so
+  // a 404 is "gone" only once the dub is 2 minutes old; younger, it stays working (the page polls again)
+  const young = "2026-12-12T11:59:30Z"; // 30 s before `at`
+  const youngV2 = { ...v2("proj_YOUNG1"), created_at: young };
+  for (const d of [v2("proj_GONE01"), v2("proj_LANG01"), v2("proj_BUSY01"), item("dub_GONE01", "2026-12-12T10:00:00Z"), youngV2, item("dub_YOUNG1", young)]) await gone.updateJson<unknown>(dubIndexKey("o8"), (cur) => withDub(cur, d));
   const goneWords = "ElevenLabs no longer has this dub (it was deleted there) — delete it here and dub it again.";
-  const look = async (id: string) => {
+  const look = async (id: string, now: () => Date = at) => {
     try {
-      const d = await refreshDub({ store: gone, ownerId: "o8", id, el: elGone, now: at });
+      const d = await refreshDub({ store: gone, ownerId: "o8", id, el: elGone, now });
       return [d.state, d.error, d.finished_at];
     } catch (e) {
       return ["thrown", String((e as Error).message).slice(0, 40), null];
@@ -441,6 +445,13 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const n8 = asked.length;
   eq("A8 then answered from the history (ElevenLabs not asked again)", [await look("proj_GONE01"), asked.length - n8], [["failed", goneWords, done8], 0]);
   eq("A8 a 5xx is not a 404: still thrown (the page shows it and polls again)", (await look("proj_BUSY01"))[0], "thrown");
+  const n8b = asked.length;
+  eq("A8 a v2 dub made 30 s ago answers 404 (not readable yet): still working, no error", await look("proj_YOUNG1"), ["working", null, null]);
+  eq("A8 a v1 dub made 30 s ago answers 404: still working, no error", await look("dub_YOUNG1"), ["working", null, null]);
+  eq("A8 the young ones: ElevenLabs asked again on the next poll", [await look("proj_YOUNG1"), await look("dub_YOUNG1"), asked.length - n8b > 2], [["working", null, null], ["working", null, null], true]);
+  const later = () => new Date("2026-12-12T12:01:31Z"); // the dubs now 2 min 1 s old
+  const doneLater = later().toISOString();
+  eq("A8 still 404 once 2 minutes old: failed in words (v2, v1)", [await look("proj_YOUNG1", later), await look("dub_YOUNG1", later)], [["failed", goneWords, doneLater], ["failed", goneWords, doneLater]]);
 }
 {
   // A7: ffmpeg stopped mid-way (its 250 s timeout SIGKILLs it) — the partial output was left in the temp folder of a

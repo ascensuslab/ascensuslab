@@ -364,6 +364,20 @@ check("E the `when`s: the grid's first two on $inputs.grid (0 → no; 1–3 → 
     cutGenerationId("S1", 1, 2) === cutGenerationId("S1", 1, 2) && new Set([1, 2, 3, 4].flatMap((pn) => [1, 2].map((g) => cutGenerationId("S1", g, pn)))).size === 8 && cutGenerationId("S1", 1, 2) !== cutGenerationId("S2", 1, 2));
 }
 
+// ── G. wave 4 A11 (2026-12-12): a retry of the split leaves no file without a row ─────────────────────────────────────
+// The cut rows' ids are the same on every attempt (F above), but each panel's file was keyed by the attempt
+// (grid-<run>-<step>-<attempt>-<g>-<i>.png): a retry wrote new files and moved the rows onto them, so the first
+// attempt's files were left with no row pointing at them. Forward only: one key per (run, step, grid, panel), and a
+// retry that finds its panel stored uses it (no second upload, nothing overwritten, no stored file deleted).
+{
+  const { readFileSync } = await import("node:fs");
+  const media = readFileSync("src/lib/workflows/nodes/media.ts", "utf8");
+  const split = media.slice(media.indexOf('if (op === "split") {'), media.indexOf('if (op === "maskcut") {'));
+  const keys = [...split.matchAll(/`uploads\/\$\{ctx\.userId\}\/grid-[^`]*`/g)].map((m) => m[0]);
+  check("G the split names each panel's file once: run, step, grid, panel — not the attempt", split.length > 200 && keys.length === 1 && !keys[0].includes("ctx.attempt") && /\$\{g \+ 1\}-\$\{i \+ 1\}\.png`$/.test(keys[0]), keys);
+  check("G a retry finds its panel stored (headR2) and uses it: one upload per panel ever", /await headR2\(panelKey\)/.test(split) && /putBytesToR2\(panelKey, png, "image\/png"\)/.test(split), split.slice(0, 200));
+}
+
 console.log(`\n${pass}/${pass + fails.length} passed`);
 if (fails.length) {
   console.log("FAILED:\n  " + fails.join("\n  "));

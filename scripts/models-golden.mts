@@ -675,6 +675,29 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
   }
 }
 
+// ── H. wave 4 A9 (2026-12-12): the bot commit's subject counts the language models it updated ─────────────────────────
+// The diff step writes llm_changed, but the commit step never read it: a sync that only updated language models said
+// "+0 new, −0 removed · language models +0 new, −0 removed". The commit step's own lines run here in bash, its env
+// filled from the diff step's outputs the way its `env:` block maps them.
+{
+  const { spawnSync } = await import("node:child_process");
+  const yml = readFileSync(fileURLToPath(new URL("../.github/workflows/models-sync.yml", import.meta.url)), "utf8");
+  const from = yml.indexOf("- name: Commit + push (bot)");
+  const block = from < 0 ? "" : yml.slice(from, yml.indexOf("- name:", from + 10));
+  const envOf = (outputs: Record<string, string>) =>
+    Object.fromEntries([...block.matchAll(/^\s+([A-Z_]+): \$\{\{ steps\.diff\.outputs\.([a-z_]+) \}\}$/gm)].map((m) => [m[1], outputs[m[2]] ?? ""]));
+  const lines = block.split("\n").map((l) => l.trim()).filter((l) => /^MSG=/.test(l) || (/^if \[/.test(l) && /MSG=/.test(l)));
+  const subject = (outputs: Record<string, string>) => {
+    const r = spawnSync("bash", ["-c", `${lines.join("\n")}\nprintf '%s' "$MSG"`], { env: { PATH: process.env.PATH ?? "", ...envOf(outputs) } as unknown as NodeJS.ProcessEnv, encoding: "utf8" });
+    return r.stdout.replace(/^models · catalog sync \d{4}-\d{2}-\d{2}: /, "");
+  };
+  const zero = { added: "0", removed: "0", changed: "0", llm_added: "0", llm_removed: "0", llm_changed: "0" };
+  check("H the commit step builds its subject from the diff's outputs (found, ran)", lines.length >= 3 && subject(zero).length > 0, show({ lines, s: subject(zero) }));
+  check("H only language models updated: the subject says so", subject({ ...zero, llm_changed: "5" }) === "+0 new, −0 removed · language models +0 new, −0 removed, 5 updated", subject({ ...zero, llm_changed: "5" }));
+  check("H both updated: each count after its own kind", subject({ ...zero, added: "2", changed: "3", llm_removed: "1", llm_changed: "4" }) === "+2 new, −0 removed, 3 updated · language models +0 new, −1 removed, 4 updated", subject({ ...zero, added: "2", changed: "3", llm_removed: "1", llm_changed: "4" }));
+  check("H nothing updated: no \"updated\" (the subject as before)", subject({ ...zero, added: "1" }) === "+1 new, −0 removed · language models +0 new, −0 removed", subject({ ...zero, added: "1" }));
+}
+
 console.log(`\n${fails.length ? `FAILED ${fails.length}` : "OK"} — ${pass}/${pass + fails.length} passed`);
 if (fails.length) {
   fails.forEach((f) => console.log(`  ✗ ${f}`));
