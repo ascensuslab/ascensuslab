@@ -32,6 +32,11 @@ import { CHARACTER_SWAP_VIDEO, VIDEO_PRICES, swapPartUsd } from "@/lib/character
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { VOICE_ENGINE, VOICE_NAME, VOICE_WORDS, voiceMenuPrice } from "@/lib/studio/voiceEngine";
 import { LIP_MODELS } from "@/lib/voiceEngine/model";
+import { SC_ENGINE, SC_NAME, SC_WORDS } from "@/lib/studio/seedanceCreative";
+import { SC_NEON_PRICE } from "@/lib/seedanceCreative/model";
+
+/** SC1: Seedance 2.5 Reference-to-video at 720p on Atlas (the catalog, 12-12) */
+const SC_VIDEO_PRICE = "720p ≈ $0.25/s";
 import { Icon } from "@/components/blueprints/bits";
 import { ToolIcon } from "./toolIcons";
 
@@ -74,6 +79,8 @@ export const customRows = (kind: EngineKindOf, o: { voice?: boolean } = {}): Ext
           id: VOICE_ENGINE, name: VOICE_NAME, tag: VOICE_WORDS.tag, price: voiceMenuPrice(usd).chip, tip: voiceMenuPrice(usd).tip, icon: null, custom: true,
           ...(o.voice ? { ready: true } : { ready: false, why: VOICE_WORDS.off, chip: VOICE_WORDS.off }),
         },
+        // SC1: Seedance creative (Neon watches a clip and writes the prompt; Seedance 2.5 makes an original video)
+        { id: SC_ENGINE, name: SC_NAME, tag: SC_WORDS.tag, price: SC_VIDEO_PRICE, icon: null, custom: true, ready: true },
       ];
 /** Tools: picks of the Image Studio (CSW3); in the Video Studio listed, not pickable, with the chip "Image Studio" */
 export const toolRows = (kind: EngineKindOf = "image"): ExtraRow[] => {
@@ -292,6 +299,39 @@ export function VoiceDetail() {
       <div className="bp-mgrp">2 · The lip-sync</div>
       {LIP_MODELS.map((m) => row(Icon.film(14), `${m.name} · ${m.via}${m.temporary ? " · temporary" : ""}`, m.temporary ? "Until it is on Atlas" : "On your Atlas key", `$${m.usdPerSecond}/s`))}
       <p className="vp-note">One press = one try: the voice, then the lip-sync. It lands in your tries and sessions like any engine&apos;s.</p>
+    </>
+  );
+}
+
+/** SC1: Seedance creative's detail in the right pane — the two presses */
+export function ScDetail() {
+  const row = (icon: ReactNode, name: string, model: string, price: string) => (
+    <div key={name} className="bp-mrow vp-ver cs-step">
+      <ExtraMark row={{ custom: false, icon }} />
+      <span className="tx">
+        <span className="n">{name}</span>
+        <span className="vp-chips">
+          <span className="md">{model}</span>
+          <span className="vp-chip price">{price}</span>
+        </span>
+      </span>
+    </div>
+  );
+  return (
+    <>
+      <div className="vp-sidehd">
+        <CustomMark />
+        <span className="tx">
+          <span className="n">{SC_NAME}</span>
+          <span className="s">{SC_WORDS.tag}</span>
+        </span>
+      </div>
+      <p className="vp-note cb-in">{SC_WORDS.pane}</p>
+      <div className="bp-mgrp">1 · Write</div>
+      {row(Icon.spark(13), "Watches the clip and writes the prompt", "Gemini 4 Neon · OpenRouter", `$${SC_NEON_PRICE.prompt}/$${SC_NEON_PRICE.completion} per M`)}
+      <div className="bp-mgrp">2 · Generate</div>
+      {row(Icon.film(14), "Makes the video from her pictures", "Seedance 2.5 Reference-to-video", SC_VIDEO_PRICE)}
+      <p className="vp-note">One Generate = one try. It lands in your tries and sessions like any engine&apos;s.</p>
     </>
   );
 }

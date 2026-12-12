@@ -191,6 +191,7 @@ export function ctxFor(
     userId: run.user_id,
     ...(ownerIds ? { ownerIds } : {}),
     runId: run.id,
+    workflowSlug: run.workflow_slug,
     stepId: step.id,
     stepKey: step.key,
     attempt,

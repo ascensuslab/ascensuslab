@@ -1,0 +1,203 @@
+// SC1 (2026-12-12, docs/changes/2026-12-12-seedance-creative-sc1.md): the Video Studio's "Seedance creative" engine —
+// the owner's Seedance 2.5 Original Creative Video Engine (src/lib/seedance/creativeEngine, his package's four files as
+// he wrote them) wired into the app. A clip, her references and any labelled products / props / a scene → Gemini 4 Neon
+// (OpenRouter, reasoning effort medium) watches the clip and sees every picture, then writes the Seedance 2.5 prompt with
+// the exact @Image1..@ImageN tags (his system prompt, his presets) → his checker → one repair call when it fails. The
+// prompt lands in the Studio's bar, to read and edit; Generate is then ONE plain Seedance 2.5 Reference-to-video try with
+// those pictures in that order. The clip is NEVER sent to Seedance (his rule: includeSourceVideoRef stays false).
+// This file: the write run's outline (the system workflow "Seedance creative · prompt"), its ask read from the run's
+// inputs (the worker trusts nothing it is handed), and the llm node's fields from his PreparedLlmRequest. Pure.
+
+import { buildAssetManifest, SEEDANCE_MAX_DURATION_S, SEEDANCE_MIN_DURATION_S } from "@/lib/seedance/creativeEngine/manifest";
+import { buildPreparedLlmRequest, DEFAULT_NEON_MODEL } from "@/lib/seedance/creativeEngine/prompt-builder";
+import { buildRepairUserMessage, normalizeSeedancePrompt, validateSeedancePrompt } from "@/lib/seedance/creativeEngine/validator";
+import type { AppealPreset, AssetManifest, EngineRequest, NamedAssetInput, PhysicsPreset, PreparedLlmRequest, SeedanceRatio, ValidationReport } from "@/lib/seedance/creativeEngine/types";
+import type { StepSpec, WorkflowDefinition } from "@/lib/workflows/types";
+
+export const SC_SLUG = "seedance-creative";
+export const SC_VERSION = 1;
+/** Gemini 4 Neon on OpenRouter, the package's DEFAULT_NEON_MODEL ("google/gemini-4-neon") */
+export const SC_NEON = DEFAULT_NEON_MODEL;
+/** the video model of the Generate press (his payload contract: Atlas Cloud's Seedance 2.5 Reference-to-video) */
+export const SC_VIDEO_MODEL = "bytedance/seedance-2.5/reference-to-video";
+/** the longest clip Neon watches (the llm node's cap for a step that says so; Seedance's own 4–30 s) */
+export const SC_CLIP_MAX_S = SEEDANCE_MAX_DURATION_S;
+/** every picture goes to Neon too, and the llm node sends at most 10 in one message (nodes/llm.ts LLM_MAX_IMAGES) */
+export const SC_MAX_IMAGES = 10;
+/** the pictures Neon reads at this long edge (labels on packaging legible; the carousel reader's 1536) */
+export const SC_EDGE = 1536;
+export const SC_STEP = { plan: "plan", write: "write", check: "check", repair: "repair", final: "final" } as const;
+
+export const PHYSICS_PRESETS: readonly PhysicsPreset[] = ["pronounced", "natural", "subtle"];
+export const APPEAL_PRESETS: readonly AppealPreset[] = ["flirty", "sultry", "natural", "candid"];
+export const SC_RATIOS: readonly SeedanceRatio[] = ["9:16", "16:9", "4:3", "1:1", "3:4", "21:9", "adaptive"];
+/** the kinds of labelled pictures besides hers (his NamedAssetInput roles) */
+export type ScItemRole = "product" | "prop" | "scene";
+export const SC_LIMITS = { label: 80, usage: 300, note: 2000, look: 2000 } as const;
+
+const RETRY = { on: "transient", times: 1 } as const;
+const code = "// runs in src/lib/recipes/seedanceCreative.ts";
+const script = (key: string, title: string, inputs: string[], outputs: string[]): StepSpec => ({
+  key, kind: "script", title,
+  with: { code, ports: { inputs: inputs.map((k) => ({ key: k, type: "any", optional: true })), outputs: outputs.map((k) => ({ key: k, type: "any" })) } },
+});
+const neonStep = (key: string, title: string): StepSpec => ({
+  key, kind: "llm", title,
+  with: { model: SC_NEON, system: "His Creative Engine system prompt (buildCreativeEngineSystemPrompt)", parts: [{ text: "The manifest, then each attachment's label and file" }], reasoning: "medium", temperature: 0.45, max_tokens: 8192, maxSeconds: SC_CLIP_MAX_S },
+  retry: RETRY, timeoutS: 300,
+});
+
+/** the write run: plan (his manifest + Neon's request) → write (Neon) → check (his normalizer + validator) → repair
+ *  (Neon once more, only when the check failed) → final (the check again) */
+export const scDefinition: WorkflowDefinition = {
+  name: "Seedance creative · prompt",
+  slug: SC_SLUG,
+  version: SC_VERSION,
+  description: "A clip, her references and labelled products / props / a scene → Gemini 4 Neon watches the clip and writes the Seedance 2.5 prompt with @Image1..@ImageN (the Creative Engine's system prompt and presets), checked, repaired once if needed. The clip is never sent to Seedance.",
+  inputs: [{ key: "request", type: "json", widget: "json", label: "The Creative Engine request", required: true, note: "clip, her references, the labelled pictures, the presets (EngineRequest)" }],
+  steps: [
+    script(SC_STEP.plan, "Slots and Neon's request", ["request"], ["manifest", "write", "wordRange"]),
+    neonStep(SC_STEP.write, "Gemini 4 Neon writes the prompt"),
+    script(SC_STEP.check, "Tags and sections checked", ["text", "manifest", "wordRange"], ["prompt", "ok", "report"]),
+    neonStep(SC_STEP.repair, "Gemini 4 Neon fixes what the check found"),
+    script(SC_STEP.final, "The prompt", ["first", "second", "manifest", "wordRange"], ["prompt", "ok", "report", "repaired"]),
+  ],
+  outputs: [
+    { key: "prompt", from: `$steps.${SC_STEP.final}.outputs.prompt` },
+    { key: "ok", from: `$steps.${SC_STEP.final}.outputs.ok` },
+    { key: "report", from: `$steps.${SC_STEP.final}.outputs.report` },
+  ],
+};
+
+// ── the request, read (the worker's and the golden's) ────────────────────────────────────────────────────────────
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+const text = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+const longText = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** the request as the bar sends it → his EngineRequest (only what he defines; the clip never goes to Seedance), or why
+ *  not. `isOwnUrl`: every file must be one of the account's own (the llm node refuses anything else anyway). Pure. */
+export function readScRequest(raw: unknown, isOwnUrl: (u: unknown) => boolean): EngineRequest | { error: string } {
+  if (!isObj(raw)) return { error: "The request is missing." };
+  const clip = raw.sourceVideo;
+  if (typeof clip !== "string" || !isOwnUrl(clip)) return { error: "The clip must be one of your own videos." };
+  const meta = isObj(raw.sourceMeta) ? raw.sourceMeta : {};
+  const seconds = num(meta.durationSeconds);
+  if (!seconds || seconds <= 0) return { error: "The clip's length was not read." };
+  if (seconds > SC_CLIP_MAX_S + 0.5) return { error: `The clip is ${Math.round(seconds)} s: Neon watches at most ${SC_CLIP_MAX_S} s. Trim it first.` };
+  const width = num(meta.width);
+  const height = num(meta.height);
+  const m = isObj(raw.model) ? raw.model : {};
+  const pic = (v: unknown, what: string): string | null | { error: string } => {
+    if (v === undefined || v === null || v === "") return null;
+    return typeof v === "string" && isOwnUrl(v) ? v : { error: `${what} must be one of your own pictures.` };
+  };
+  const face = pic(m.face, "Her face");
+  if (!face) return { error: "Her face picture is missing." };
+  if (typeof face !== "string") return face;
+  const opt: Record<"expressions" | "body" | "outfit", string | null> = { expressions: null, body: null, outfit: null };
+  for (const k of ["expressions", "body", "outfit"] as const) {
+    const v = pic(m[k], k === "outfit" ? "The outfit" : `Her ${k}`);
+    if (v && typeof v !== "string") return v;
+    opt[k] = v;
+  }
+  const named = (list: unknown, roles: readonly NonNullable<NamedAssetInput["role"]>[], what: string): NamedAssetInput[] | { error: string } => {
+    const out: NamedAssetInput[] = [];
+    for (const x of Array.isArray(list) ? list : []) {
+      if (!isObj(x)) continue;
+      if (typeof x.uri !== "string" || !isOwnUrl(x.uri)) return { error: `${what} must be your own pictures.` };
+      const role = roles.includes(x.role as NonNullable<NamedAssetInput["role"]>) ? (x.role as NamedAssetInput["role"]) : roles[0];
+      const usage = text(x.usage, SC_LIMITS.usage);
+      out.push({ uri: x.uri, label: text(x.label, SC_LIMITS.label), role, ...(usage ? { usage } : {}) });
+    }
+    return out;
+  };
+  const extras = named(m.extras, ["character_extra"], "Her extra pictures");
+  if (!Array.isArray(extras)) return extras;
+  const assets = named(raw.assets, ["product", "prop", "scene"], "The products, props and scene");
+  if (!Array.isArray(assets)) return assets;
+  const o = isObj(raw.options) ? raw.options : {};
+  const physics = PHYSICS_PRESETS.includes(o.physics as PhysicsPreset) ? (o.physics as PhysicsPreset) : "pronounced";
+  const appeal = APPEAL_PRESETS.includes(o.appeal as AppealPreset) ? (o.appeal as AppealPreset) : "flirty";
+  const d = num(o.duration);
+  const duration = d === null ? "auto" : Math.min(Math.max(Math.round(d), SEEDANCE_MIN_DURATION_S), SEEDANCE_MAX_DURATION_S);
+  const ratio = SC_RATIOS.includes(o.ratio as SeedanceRatio) ? (o.ratio as SeedanceRatio) : "auto";
+  const note = longText(o.note, SC_LIMITS.note);
+  const look = longText(m.look, SC_LIMITS.look);
+  const req: EngineRequest = {
+    sourceVideo: clip,
+    sourceMeta: { durationSeconds: seconds, ...(width && height ? { width, height } : {}) },
+    model: { face, ...opt, extras, ...(look ? { look } : {}) },
+    assets,
+    // his defaults, as he set them (language English, audio auto, no background music, Neon at medium); the clip stays
+    // out of Seedance whatever is sent
+    options: { physics, appeal, ...(note ? { note } : {}), duration, ratio, includeSourceVideoRef: false, llmModel: SC_NEON, reasoningEffort: "medium", autoRepair: true },
+  };
+  try {
+    const n = buildAssetManifest(req).images.length;
+    if (n > SC_MAX_IMAGES) return { error: `${n} pictures: Neon sees at most ${SC_MAX_IMAGES} in one call. Take some out.` };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+  return req;
+}
+
+// ── the llm node's fields (his providers.ts message, as the app's llm node takes it) ────────────────────────────────
+/** his PreparedLlmRequest → the llm node's fields: the system prompt; the user message = the manifest text, then each
+ *  attachment's "[ATTACHMENT <tag> — <label>]" line followed by its file (the clip, @Image1..N) — the order his
+ *  buildOpenRouterUserParts sends; reasoning effort, temperature and max_tokens as he set them. Pure. */
+export function neonFields(llm: PreparedLlmRequest): Obj {
+  const parts: Obj[] = [{ text: llm.userTextPreamble }];
+  for (const a of llm.attachments) {
+    parts.push({ text: `[ATTACHMENT ${a.tag} — ${a.label}]` });
+    parts.push({ file: a.uri, kind: a.kind, ...(a.kind === "image" ? { image: { edge: SC_EDGE } } : {}) });
+  }
+  return {
+    model: llm.model,
+    system: llm.system,
+    parts,
+    reasoning: llm.reasoningEffort,
+    temperature: llm.temperature,
+    max_tokens: llm.maxTokens,
+    maxSeconds: SC_CLIP_MAX_S,
+  };
+}
+
+/** the plan step: his manifest and Neon's request, from the run's request. Throws the words when the request is not
+ *  one (the step fails with them, nothing is paid). Pure. */
+export function scPlanOf(i: { request?: unknown }, isOwnUrl: (u: unknown) => boolean): { manifest: AssetManifest; write: Obj; wordRange: [number, number] } {
+  const req = readScRequest(i.request, isOwnUrl);
+  if ("error" in req) throw new Error(req.error);
+  const manifest = buildAssetManifest(req);
+  const built = buildPreparedLlmRequest(req, manifest, req.sourceMeta!);
+  return { manifest, write: neonFields(built.llmRequest), wordRange: built.wordRange };
+}
+
+/** a check: his normalizer, then his validator. Pure. */
+export function scCheckOf(i: { text?: unknown; manifest?: unknown; wordRange?: unknown }): { prompt: string; ok: boolean; report: ValidationReport } {
+  const prompt = normalizeSeedancePrompt(typeof i.text === "string" ? i.text : "");
+  const range = Array.isArray(i.wordRange) && i.wordRange.length === 2 ? (i.wordRange as [number, number]) : undefined;
+  const report = validateSeedancePrompt(prompt, i.manifest as AssetManifest, range);
+  return { prompt, ok: report.ok, report };
+}
+
+/** the repair call: the first call's fields with his repair message last (his CLI sends it as a second user turn after
+ *  the answer; the llm node takes one user turn, and his message carries the previous prompt whole). Pure. */
+export function scRepairOf(write: Obj, check: { prompt: string; report: ValidationReport }, manifest: AssetManifest): Obj {
+  const parts = Array.isArray(write.parts) ? write.parts : [];
+  return { ...write, parts: [...parts, { text: buildRepairUserMessage(check.prompt, check.report, manifest) }] };
+}
+
+// ── the Write press's price (shown on its button; OpenRouter bills the account's own key) ─────────────────────────
+/** Gemini 4 Neon's list price per million tokens (OpenRouter, 12-12), when the live list was not read */
+export const SC_NEON_PRICE = { prompt: 3, completion: 15 } as const;
+/** ≈ tokens: his system prompt + the manifest, a second of clip (frames + sound), a picture at 1536, what Neon writes
+ *  (thinking at effort medium + the prompt) */
+const SC_TOKENS = { base: 7_000, perSecond: 300, perImage: 1_100, out: 4_000 } as const;
+/** ≈ one Write: one Neon call (a repair, only when the check fails, is a second). Pure. */
+export function scWriteUsd(o: { seconds: number | null; images: number; pricing?: { prompt: number; completion: number } | null }): number {
+  const p = o.pricing ?? SC_NEON_PRICE;
+  const tin = SC_TOKENS.base + Math.max(0, Math.min(SC_CLIP_MAX_S, o.seconds ?? SC_CLIP_MAX_S)) * SC_TOKENS.perSecond + Math.max(0, o.images) * SC_TOKENS.perImage;
+  return (tin * p.prompt + SC_TOKENS.out * p.completion) / 1e6;
+}
