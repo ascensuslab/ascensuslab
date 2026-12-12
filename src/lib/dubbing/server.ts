@@ -133,8 +133,9 @@ async function layAndStore(el: ElevenDubbing, media: DubMedia, store: FileStore,
     await putFile(store, dubFileKey(ownerId, item.id, laid.ext), laid.path, laid.ext);
     return laid.ext;
   } finally {
-    unlink(track).catch(() => {});
-    if (laid) unlink(laid.path).catch(() => {});
+    // awaited (never thrown): the temp files are gone when the refresh answers
+    await unlink(track).catch(() => {});
+    if (laid) await unlink(laid.path).catch(() => {});
   }
 }
 
