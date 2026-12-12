@@ -287,7 +287,17 @@ check("plainTryIds", plainTryIds(triesOfRows([
     boot("/feed", hint, ok).asked.length, boot("/studio/templates", hint, ok).asked.length, boot("/login", hint, ok).asked.length, boot("/library", hint, ok).asked.length,
     boot("/studio", undefined, ok).asked.length, boot("/studio", "not json{", ok).asked.length, boot("/studio", { who: "acc~me", kept: "x" }, ok).asked.length,
     boot("/studio", { who: "", kept: S1 }, ok).asked.length, boot("/studio", { kept: S1 }, ok).asked.length,
-  ], [0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    boot("/studio", { who: "acc~me", kept: 7 }, ok).asked.length, boot("/studio", { who: "acc~me" }, ok).asked.length, boot("/studio", "null", ok).asked.length,
+  ], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  // a browser that never picked a session tab: kept null → the read without a kept id, as useSessions asks it
+  const bn = boot("/studio", { who: "acc~me", kept: null }, ok);
+  check("boot: a hint with no kept session = 1 read without kept, the start time before the fetch, kept kept as null", [bn.asked.length, bn.asked[0]?.url, bn.asked[0]?.atSet, bn[STUDIO_EARLY_KEYS.kept]], [1, openUrlOf("all", null), true, null]);
+  const tn = takeStudioEarly("acc~me", null, bn, (bn[STUDIO_EARLY_KEYS.at] as number) + 1);
+  const bn2 = boot("/studio", { who: "acc~me", kept: null }, ok);
+  const tn2 = takeStudioEarly("acc~me", S1, bn2, (bn2[STUDIO_EARLY_KEYS.at] as number) + 1);
+  const bn3 = boot("/studio", { who: "acc~me", kept: null }, ok);
+  const tn3 = takeStudioEarly("acc~other", null, bn3, (bn3[STUDIO_EARLY_KEYS.at] as number) + 1);
+  check("take: null kept matches only null (and the same keeper)", [!!tn, tn2, tn3, bn2[STUDIO_EARLY_KEYS.answer], bn3[STUDIO_EARLY_KEYS.answer]], [true, null, null, undefined, undefined]);
   const settle = (b: Box) => (b[STUDIO_EARLY_KEYS.answer] as Promise<unknown>).then((v) => ({ v }), () => ({ rejected: true }));
   check("boot: the promise never rejects (401, offline, bad JSON → null)", [
     await settle(boot("/studio", hint, () => Promise.resolve(new Response("{}", { status: 401 })))),
@@ -306,9 +316,10 @@ check("plainTryIds", plainTryIds(triesOfRows([
   // takeStarted hands the boot read to useSessions: a clean answer resolves, a null one rejects (useSessions reads again)
   resetStarted();
   const hc = host();
-  const clean = await takeStarted("acc~me", S1, (hc[STUDIO_EARLY_KEYS.at] as number) + 1, hc)!.then((b) => Array.isArray(b.sessions), () => "rejected");
+  const clean = await (takeStarted("acc~me", S1, (hc[STUDIO_EARLY_KEYS.at] as number) + 1, hc) ?? Promise.reject(new Error("none taken"))).then((b) => Array.isArray(b.sessions), () => "rejected");
   const hn = boot("/studio", hint, () => Promise.resolve(new Response("{}", { status: 500 })));
-  const failed = await takeStarted("acc~me", S1, (hn[STUDIO_EARLY_KEYS.at] as number) + 1, hn)!.then(() => "resolved", () => "rejected");
+  const failedTake = takeStarted("acc~me", S1, (hn[STUDIO_EARLY_KEYS.at] as number) + 1, hn);
+  const failed = failedTake ? await failedTake.then(() => "resolved", () => "rejected") : "none taken";
   check("takeStarted: the boot read's clean answer is taken; a failed one rejects for the normal read", [clean, failed], [true, "rejected"]);
   // the hint
   const ls = new Map<string, string>();
@@ -316,10 +327,14 @@ check("plainTryIds", plainTryIds(triesOfRows([
   writeStudioHint("acc~me", S1, st);
   const kept1 = ls.get(STUDIO_HINT_KEY);
   writeStudioHint("acc~me", null, st);
-  const none = ls.has(STUDIO_HINT_KEY);
+  const none = ls.get(STUDIO_HINT_KEY);
+  writeStudioHint("acc~me", "not-a-session", st);
+  const bad = ls.get(STUDIO_HINT_KEY);
+  writeStudioHint("", S1, st);
+  const noKeeper = ls.has(STUDIO_HINT_KEY);
   writeStudioHint("acc~me", S1, st);
   clearStudioHint(st);
-  check("hint: { who, kept } only; none kept → removed; sign-out → removed", [kept1, none, ls.has(STUDIO_HINT_KEY)], [JSON.stringify({ who: "acc~me", kept: S1 }), false, false]);
+  check("hint: { who, kept } only; none kept → kept null (still a hint); a bad id → null; no keeper → removed; sign-out → removed", [kept1, none, bad, noKeeper, ls.has(STUDIO_HINT_KEY)], [JSON.stringify({ who: "acc~me", kept: S1 }), JSON.stringify({ who: "acc~me", kept: null }), JSON.stringify({ who: "acc~me", kept: null }), false, false]);
   const lay = readFileSync("src/app/layout.tsx", "utf8");
   const sessW = readFileSync("src/components/studio/play/session/useSessions.ts", "utf8");
   const menu = readFileSync("src/components/shell/AccountMenu.tsx", "utf8");
@@ -329,7 +344,7 @@ check("plainTryIds", plainTryIds(triesOfRows([
     sessW.includes('if (studio === "all") writeStudioHint(who, kept);'),
     sessW.includes('if (studio === "all") writeStudioHint(who, id);'),
     /await createClient\(\)\.auth\.signOut\(\);\s*clearStudioHint\(\);/.test(menu),
-    earlySrc.includes('fetch(${j(openUrlOf("all", MARK))}.replace('),
+    earlySrc.includes('fetch(k===null?${j(openUrlOf("all", null))}:${j(openUrlOf("all", MARK))}.replace(${j(MARK)},k),'),
     readFileSync("src/components/studio/play/openEarly.ts", "utf8").includes("const boot = takeStudioEarly(who, kept, host, now);"),
   ], [true, true, true, true, true, true]);
 }

@@ -1,12 +1,14 @@
 // OP9 first load (2026-12-08; audit-1207/wave3/op9.md "First load"): on a document load of /studio the open read starts
 // with the document instead of after the page's code (on www, cache off, it left 0.65–1.05 s after the first script).
-//   - The hint: the Studio writes { who, kept } (the keeper and the session it keeps open) to STUDIO_HINT_KEY whenever it
-//     reads or changes the kept session, and removes it when none is kept and on sign-out. Nothing else is in it.
+//   - The hint: the Studio writes { who, kept } (the keeper, and the session it keeps open or null when none is kept yet:
+//     a browser that never picked a session tab gains too) to STUDIO_HINT_KEY whenever it reads or changes the kept
+//     session; it is removed on sign-out and when there is no keeper. Nothing else is in it.
 //   - STUDIO_EARLY_BOOT, an inline script in the root layout (beside the Library's): on /studio, with a hint, it writes
 //     the start time FIRST, then starts the same GET useSessions makes (openUrlOf — one builder for both), and keeps the
 //     promise on window. The promise never rejects: any failure, a non-2xx answer or bad JSON → null.
-//   - takeStudioEarly(): the Studio's first read takes it ONCE, only for the same keeper and the same kept id and under
-//     10 s; every key is cleared on take, whatever the answer. Anything else → the normal read.
+//   - takeStudioEarly(): the Studio's first read takes it ONCE, only for the same keeper and the same kept id (null
+//     matches only null) and under 10 s; every key is cleared on take, whatever the answer. Anything else → the normal
+//     read.
 // Every /studio query asks the same first read (useSessions reads `studio=all&kept=<kept>` whatever the URL says; ?open=
 // switches session after it, OP9 A1), so the script does not look at the query.
 // No dependencies: the root layout (a server component) imports this file.
@@ -29,9 +31,9 @@ export const STUDIO_KEPT_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 const MARK = "__KEPT__";
 const K = STUDIO_EARLY_KEYS;
 const j = JSON.stringify;
-export const STUDIO_EARLY_BOOT = `(function(){try{if(location.pathname!==${j(STUDIO_EARLY_PATH)}||typeof fetch!=="function")return;var h=JSON.parse(localStorage.getItem(${j(STUDIO_HINT_KEY)})||"null");if(!h||typeof h.who!=="string"||!h.who||typeof h.kept!=="string"||!${STUDIO_KEPT_RE.toString()}.test(h.kept))return;var w=window;w[${j(K.at)}]=Date.now();w[${j(K.who)}]=h.who;w[${j(K.kept)}]=h.kept;w[${j(K.answer)}]=fetch(${j(openUrlOf("all", MARK))}.replace(${j(MARK)},h.kept),{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}catch(e){}})()`;
+export const STUDIO_EARLY_BOOT = `(function(){try{if(location.pathname!==${j(STUDIO_EARLY_PATH)}||typeof fetch!=="function")return;var h=JSON.parse(localStorage.getItem(${j(STUDIO_HINT_KEY)})||"null");if(!h||typeof h.who!=="string"||!h.who)return;var k=h.kept===null?null:h.kept;if(k!==null&&(typeof k!=="string"||!${STUDIO_KEPT_RE.toString()}.test(k)))return;var w=window;w[${j(K.at)}]=Date.now();w[${j(K.who)}]=h.who;w[${j(K.kept)}]=k;w[${j(K.answer)}]=fetch(k===null?${j(openUrlOf("all", null))}:${j(openUrlOf("all", MARK))}.replace(${j(MARK)},k),{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}catch(e){}})()`;
 
-type Hint = { who: string; kept: string };
+type Hint = { who: string; kept: string | null };
 type Host = Record<string, unknown>;
 const store = (): Storage | null => {
   try {
@@ -41,11 +43,12 @@ const store = (): Storage | null => {
   }
 };
 
-/** keep the hint for the next document load: this keeper's kept session; none kept → no hint */
+/** keep the hint for the next document load: this keeper and its kept session (null when none is kept: the read then
+ *  asks without one, as useSessions does); no keeper → no hint */
 export function writeStudioHint(who: string, kept: string | null, s: Pick<Storage, "setItem" | "removeItem"> | null = store()): void {
   try {
     if (!s) return;
-    if (who && kept && STUDIO_KEPT_RE.test(kept)) s.setItem(STUDIO_HINT_KEY, JSON.stringify({ who, kept } satisfies Hint));
+    if (who) s.setItem(STUDIO_HINT_KEY, JSON.stringify({ who, kept: kept && STUDIO_KEPT_RE.test(kept) ? kept : null } satisfies Hint));
     else s.removeItem(STUDIO_HINT_KEY);
   } catch {
     // a private window or full storage: no early read next time
@@ -74,6 +77,6 @@ export function takeStudioEarly(who: string, kept: string | null, host: Host | u
   host[K.kept] = undefined;
   if (!p || typeof (p as Promise<unknown>).then !== "function") return null;
   if (typeof at !== "number" || !(now - at >= 0 && now - at <= STUDIO_EARLY_MAX_MS)) return null;
-  if (w !== who || !kept || k !== kept) return null;
+  if (w !== who || k !== (kept ?? null)) return null; // the boot script keeps null or a checked id; null matches only null
   return p as Promise<unknown>;
 }
