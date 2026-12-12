@@ -164,6 +164,13 @@ the Realtime filters `user_id=eq.<account>`) and the team (`useTeam()`: mode, ro
 menu's "<person> · <account>" + the role; Saved's "Saved by X"; the opened item's "By" / "Added by" (WD1 — above); Settings › Members (TM1e; Costs › Members until ST1). An individual account looks exactly as Since 2026-11-05 a small **TEAM** pill follows the line while the person acts in a team (`teamLineOf` → `tag`; Daniel: "Ascensus Lab [TEAM]").
 before — plus, for a person who holds a seat on a team, the menu's switch row (TM1e).
 
+## View as a manager (VA1, 2026-12-12)
+An owner can see the site as a manager on the team sees it, without another login: the account menu's "View as a manager"
+(the agency's owners). A per-browser cookie (`rs_view_as=manager`, `lib/viewAs.ts`) until "Back to owner view"; the notice
+floats on top of every page meanwhile. It only narrows: in a team the session's role and the browser's seed read
+`manager` (`seenRole`), in a personal account the person stays its owner; the RealVoice gate and the agency owner seat
+answer off. The cap is not applied (it reads the seat's row). `docs/changes/2026-12-12-view-as-manager-va1.md`.
+
 ## The cap
 Members are capped per UTC day (`account_members.daily_cap_usd`, default $25); owners never. `src/lib/memberCap.ts` is the one
 place: `memberSpendToday` (what the person started today — their `started_by` rows, their tokens' rows, their runs' rows, each

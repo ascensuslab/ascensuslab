@@ -22,7 +22,9 @@ When you move or add something a future agent would look for, fix the line here 
 ## Navigation (what the person sees → where it is)
 Top strip, `src/components/shell/dest.ts` (`STRIP_GROUPS`, NV3): **Trending Hub** · **Studio** (Image: Image Studio · Video: Video Studio; Edit removed by DT1, Blueprints by BK1 — `/blueprints` 307s to the Video Studio's Character swap —, Tutorials by TU2) ·
 **Media** (Characters, Saved, Library, History, All generations = the Feed `/feed`, Trash) · **Playground**. Carousels removed by CB1 (2026-12-01): the Carousel is an engine of the Image Studio; `/studio/carousel` 307s to `/studio?engine=carousel&kind=image` and lights Studio. Account menu (`shell/AccountMenu.tsx`): Costs
-(`/credits`), Settings, Library, theme. Not in the strip: `/runs` (redirects to /history), `/` (redirects to `HOME_HREF` = /trending), `/workflows` and `/workflows/*` (308 to /studio; the editor was removed 2026-11-19). `/reviews` and
+(`/credits`), Settings, Library, theme; VA1 (2026-12-12) "View as a manager" for the agency's owners — the switch group's last row, the
+notice on top of every page (`shell/ViewAsNotice.tsx`), the gates narrowed by the `rs_view_as` cookie (`lib/viewAs.ts`, `lib/viewAsServer.ts`;
+`docs/changes/2026-12-12-view-as-manager-va1.md`). Not in the strip: `/runs` (redirects to /history), `/` (redirects to `HOME_HREF` = /trending), `/workflows` and `/workflows/*` (308 to /studio; the editor was removed 2026-11-19). `/reviews` and
 `/agent` redirect to /history (the Reviews board was removed 2026-11-19; its `reviews` table stays, unread).
 
 ## Sections

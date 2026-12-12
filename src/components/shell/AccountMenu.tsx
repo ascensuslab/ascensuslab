@@ -11,6 +11,9 @@
 // person can act for (team.ts switchRowsOf; `data-switch-to` = the team's id / "personal"); none for a solo person. A
 // click → POST /api/account/switch → on ok a full reload to /feed (window.location.assign — the layout seeds the keys,
 // the Realtime filters and the team again; never re-seeded in place); a refusal → a toast in its words.
+// VA1 (2026-12-12): the last row of that group, for the agency's owners (AccountInfo.viewAs): "View as a manager" — the
+// site as a manager on the team sees it (lib/viewAs.ts); while on it reads "Back to owner view". A click sets the
+// browser's cookie and loads the page again (ViewAsNotice.tsx setViewAs).
 
 import { useEffect, useRef, useState, type Ref } from "react";
 import Link from "next/link";
@@ -28,6 +31,8 @@ import { TEAM_COPY, switchRowsOf, teamLineOf, type SwitchRow } from "@/lib/team"
 import { useTeam } from "@/lib/useTeam";
 import { HOME_HREF } from "@/components/shell/dest";
 import { clearStudioHint } from "@/lib/studio/studioEarly";
+import { setViewAs } from "@/components/shell/ViewAsNotice";
+import { VIEW_AS_COPY, type ViewAsState } from "@/lib/viewAs";
 
 /** The menu's strings. The key row says "Atlas key" (keys keep their stored name). */
 export const MENU_COPY = {
@@ -90,6 +95,10 @@ export type MenuViewProps = {
   phone?: boolean;
   /** DB1: the Dubbing row (→ /dubbing) — only a login on the RealVoice preview gate (AccountInfo.rv) */
   dubbing?: boolean;
+  /** VA1: "View as a manager" is offered (AccountInfo.viewAs) and whether it is on; absent = no row */
+  viewAs?: ViewAsState;
+  /** VA1: the row clicked → the mode wanted (true = view as a manager) */
+  onViewAs?: (on: boolean) => void;
 };
 
 /** The menu's markup, pure (no hooks) — AccountMenu wires it; the shell golden renders it. */
@@ -105,7 +114,7 @@ export function MenuView({ phone = false, ...props }: MenuViewProps) {
 /** The phone popover's own string (the scrim's accessible name). */
 export const MENU_PHONE_COPY = { close: "Close the menu" } as const;
 
-function MenuBody({ name, email, team = null, switches = [], onSwitch, switching = null, spend, keyLast4, keyId, keyTitle, balance, themePref, onTheme, onKey, onSignOut, onClose, menuRef, className, library = false, dubbing = false }: Omit<MenuViewProps, "phone"> & { className: string; library?: boolean }) {
+function MenuBody({ name, email, team = null, switches = [], onSwitch, switching = null, spend, keyLast4, keyId, keyTitle, balance, themePref, onTheme, onKey, onSignOut, onClose, menuRef, className, library = false, dubbing = false, viewAs, onViewAs }: Omit<MenuViewProps, "phone"> & { className: string; library?: boolean }) {
   const usd = BILLING_MODE === "usd";
   return (
     <div ref={menuRef} className={className} role="dialog" aria-label="Account">
@@ -119,13 +128,18 @@ function MenuBody({ name, email, team = null, switches = [], onSwitch, switching
           {team ? <span data-team-role>{team.role}</span> : email && email !== name && <span>{email}</span>}
         </div>
       </div>
-      {switches.length > 0 && (
+      {(switches.length > 0 || viewAs) && (
         <div className="ws" role="group" aria-label={TEAM_COPY.switchGroup}>
           {switches.map((s) => (
             <button key={s.to} type="button" data-switch-to={s.to} disabled={!!switching} aria-busy={switching === s.to || undefined} onClick={() => onSwitch?.(s.to)}>
               {s.label}
             </button>
           ))}
+          {viewAs && (
+            <button type="button" data-view-as-toggle={viewAs.on ? "on" : "off"} disabled={!!switching} title={viewAs.on ? VIEW_AS_COPY.noticeTitle : VIEW_AS_COPY.menuOnTitle} onClick={() => onViewAs?.(!viewAs.on)}>
+              {viewAs.on ? VIEW_AS_COPY.back : VIEW_AS_COPY.menuOn}
+            </button>
+          )}
         </div>
       )}
       <Link href="/credits" className="spend" onClick={onClose}>
@@ -186,11 +200,13 @@ function MenuBody({ name, email, team = null, switches = [], onSwitch, switching
   );
 }
 
-export default function AccountMenu({ name, email, onClose, phone = false, dubbing = false }: {
+export default function AccountMenu({ name, email, onClose, phone = false, dubbing = false, viewAs }: {
   /** the phone's popover (below 700 px) */
   phone?: boolean;
   /** DB1: offer Dubbing (the RealVoice preview gate) */
   dubbing?: boolean;
+  /** VA1: offer "View as a manager" (AccountInfo.viewAs) */
+  viewAs?: ViewAsState;
   /** the account's name (the profile's username, else the email — the (app) layout's read) */
   name: string;
   email: string | null;
@@ -268,6 +284,11 @@ export default function AccountMenu({ name, email, onClose, phone = false, dubbi
     <MenuView
       phone={phone}
       dubbing={dubbing}
+      viewAs={viewAs}
+      onViewAs={(on) => {
+        setSwitching("view-as");
+        setViewAs(on);
+      }}
       menuRef={ref}
       name={name}
       email={email}
