@@ -194,7 +194,7 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   accounts, the Action, Adam's onboarding) and **new features** (`ascensus-02`: product slices). Both follow `docs/WORKING_TOGETHER.md`; each
   keeps its own In-flight line here; BACKEND holds port 3005, features 3006; one `next build` at a time (they message each other first);
   every migration goes through BACKEND.
-- **In flight (agency agent, owner `adammgmtt`) — 2026-12-12, AU1212:** tests + docs only — the sync gate PG1 and eight stale goldens repinned (`docs/changes/2026-12-12-audit-goldens-au1212.md`); open: trending:ui TB2 (the Normal badge's colour, product code).
+- **In flight (agency agent, owner `adammgmtt`) — 2026-12-12, AU1212:** tests + docs only — the sync gate PG1 and eight stale goldens repinned (`docs/changes/2026-12-12-audit-goldens-au1212.md`); TB2 fixed by TB3 (the Normal badge on the stats' glass, `docs/changes/2026-12-12-tb3-normal-badge.md`).
 - **In flight (agency agent, owner `adammgmtt`) — 2026-12-12, DN3:** every Library delete asks first (models named, raw / clean partner check boxes), and Delete is back in a model's folder bars (`docs/changes/2026-12-12-dn3-delete-confirm.md`).
 - **In flight (agency agent, owner `adammgmtt`) — 2026-12-12, ST2:** the Studio's Trending panel draws the Trending Hub's card (multiplier badge, stacked numbers on the media) on every view (`docs/changes/2026-12-12-studio-trending-card-st2.md`).
 - **In flight (agency agent, owner `adammgmtt`) — 2026-12-12, DN2:** the selection bar's « Remove from <model> (n) » as a worded button with her photo in her folder (was a trash icon; `LibrarySelect.tsx`; `docs/changes/2026-12-12-dn2-remove-from-in-bar.md`).

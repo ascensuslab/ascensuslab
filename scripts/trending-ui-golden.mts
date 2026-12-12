@@ -1403,7 +1403,8 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("TB2 the colours: forest green rising, the stats' glass, bordeaux rising; no red tint left on .down; text white", [
     ["viral", "trending", "good", "normal", "weak", "poor"].map(tierCss), /\.tr-o-p\.big\.down\{/.test(tcss), /\.tr-o-p\{[^}]*color:#fff/.test(tcss),
     tierCss("normal") === tcss.match(/\.tr-o-p\{[^}]*background:([^;]+);/)?.[1],
-  ], [["rgba(21,128,61,1)", "rgba(21,128,61,.75)", "rgba(21,128,61,.45)", "rgba(0,0,0,.45)", "rgba(153,27,27,.55)", "rgba(153,27,27,1)"], false, true, true]);
+    // REPIN 2026-12-12 (TB3): normal = the stats' glass, .62 since perf 31cda4ac (the CSS badge had stayed .45)
+  ], [["rgba(21,128,61,1)", "rgba(21,128,61,.75)", "rgba(21,128,61,.45)", "rgba(0,0,0,.62)", "rgba(153,27,27,.55)", "rgba(153,27,27,1)"], false, true, true]);
   // TB1 (2026-12-05 — Adam: the ↗ badge "too big"): the badge is sized exactly like the views / likes / comments (no `.big`
   // size anywhere, the container steps included) and its icon is theirs (14, stroke 2); the stack's order unchanged (↗, then the chip)
   const svgOf = (html: string, sel: RegExp) => (html.match(sel)?.[1] ?? "").match(/<svg [^>]*>/)?.[0].replace(/ class="[^"]*"/, "");

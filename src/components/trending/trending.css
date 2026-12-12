@@ -501,11 +501,12 @@
 /* TB1 (2026-12-05 — Adam: « too big »): the ↗ / ↘ badge is a .tr-o-p like the views / likes / comments — same height, size,
    weight, padding, radius, its icon 14 like theirs; `.big` only names it. TU1: a multiplier below 1 reads ↘ (`.down`).
    TB2 (2026-12-05 — Adam): its colour is its tier, read on the raw multiplier (viralTier) — one forest green and one
-   bordeaux, more opaque the further from 1; normal keeps the stats' glass; the text and arrow white (.tr-o-p's #fff) */
+   bordeaux, more opaque the further from 1; normal keeps the stats' glass; the text and arrow white (.tr-o-p's #fff).
+   TB3 (2026-12-12): normal follows the glass to .62, no blur (perf 31cda4ac darkened .tr-o-p and left it at .45) */
 .tr-o-p.big.v-viral{background:rgba(21,128,61,1)}
 .tr-o-p.big.v-trending{background:rgba(21,128,61,.75)}
 .tr-o-p.big.v-good{background:rgba(21,128,61,.45)}
-.tr-o-p.big.v-normal{background:rgba(0,0,0,.45)}
+.tr-o-p.big.v-normal{background:rgba(0,0,0,.62)}
 .tr-o-p.big.v-weak{background:rgba(153,27,27,.55)}
 .tr-o-p.big.v-poor{background:rgba(153,27,27,1)}
 .tr-o-p.hd{min-width:0}
