@@ -19,12 +19,13 @@ import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { buildStudioInputs } from "@/lib/studio/studioInputs";
 import { WorkflowsApiError, getRunViews, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { modelDefinition } from "@/lib/workflows/oneStep";
-import { autoDurationOf, picUsed, sentSettings, stampOf, studioDefaults, studioStarts, withAutoDuration, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
+import { picUsed, sentSettings, stampOf, studioDefaults, studioStarts, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
+import { SEEDANCE_MIN_DURATION_S } from "@/lib/seedance/creativeEngine/manifest";
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { CatalogModel } from "@/lib/models/types";
 import { SC_CLIP_MAX_S, SC_NEON, SC_VIDEO_MODEL, scWriteUsd, type ScItemRole } from "@/lib/seedanceCreative/model";
 import {
-  SC_ENGINE, SC_HER_KEYS, SC_HER_NAMES, SC_NAME, checkPrompt, scBindingOf, generateBlocked, herDefaults, herOf, itemsFor, lookOf, missingLine, readScSettings, scManifestOf, scRequestOf, scSettingsValue, sentImages, setHerPick, tagOfUrl, writeBlocked,
+  SC_ENGINE, SC_HER_KEYS, SC_HER_NAMES, SC_NAME, checkPrompt, scBindingOf, scLengthOf, generateBlocked, herDefaults, herOf, itemsFor, lookOf, missingLine, readScSettings, scManifestOf, scRequestOf, scSettingsValue, sentImages, setHerPick, tagOfUrl, writeBlocked,
   type ScHerKey, type ScItem, type ScSettings,
 } from "@/lib/studio/seedanceCreative";
 import type { NewTry } from "../useStudioRuns";
@@ -123,13 +124,23 @@ export function useSeedanceCreative(opts: {
   const model0 = info?.model ?? null;
   const model = useMemo(() => (model0 ? { ...model0, fields: studioFieldsOf(model0.id, model0.fields, "video") } : null), [model0]);
   const fields = useMemo(() => model?.fields ?? [], [model]);
-  const set = useMemo(() => ({ ...studioStarts(fields, "video"), ...settings.params }), [fields, settings.params]);
-  // the Duration's Auto = the clip's length (Neon writes for that many seconds; the clip itself is never sent)
-  const dur = useMemo(() => autoDurationOf(fields, set, !clipUrl ? false : clipReading ? undefined : clipSeconds), [fields, set, clipUrl, clipReading, clipSeconds]);
-  const formValues = useMemo<Record<string, FieldValue>>(() => (model ? { ...initialValues(model.fields), ...studioDefaults(model.fields), ...dur.shown } : {}), [model, dur.shown]);
+  // LS1: the Length on the bar IS Seedance's duration (Auto = the clip's length; shorter = Neon condenses the clip into
+  // it, model.ts scLengthLine), so its row leaves Settings and is set once
+  const durField = fields.find((f) => f.name === "duration" && !f.hidden) ?? null;
+  const fallback = typeof durField?.default === "number" && durField.default > 0 ? durField.default : SEEDANCE_MIN_DURATION_S;
+  const ownLength = settings.params.duration;
+  const length = useMemo(() => (durField ? scLengthOf(ownLength, !clipUrl ? false : clipReading ? undefined : clipSeconds, fallback) : null), [durField, ownLength, clipUrl, clipReading, clipSeconds, fallback]);
+  const lengthField = useMemo(() => (durField && length ? { ...durField, kind: "slider" as const, options: undefined, min: length.min, max: length.max, step: 1 } : null), [durField, length]);
+  const set = useMemo(() => {
+    const out: Record<string, StudioValue> = { ...studioStarts(fields, "video"), ...settings.params };
+    if (length?.seconds != null) out.duration = length.seconds;
+    else if (length) delete out.duration;
+    return out;
+  }, [fields, settings.params, length]);
+  const formValues = useMemo<Record<string, FieldValue>>(() => (model ? { ...initialValues(model.fields), ...studioDefaults(model.fields), ...set } : {}), [model, set]);
   const panel0 = model ? panelOf(model, formValues) : null;
-  const panel = panel0 ? { ...panel0, settings: withAutoDuration(panel0.settings, dur) } : null;
-  const sent = model ? sentSettings(model.fields, dur.sent, null, "video") : { settings: {}, waiting: false };
+  const panel = panel0 ? { ...panel0, settings: panel0.settings.filter((r) => r.field.name !== "duration") } : null;
+  const sent = model ? sentSettings(model.fields, set, null, "video") : { settings: {}, waiting: false };
   const setParam = useCallback(
     (name: string, v: FieldValue) =>
       setSettings((s) => {
@@ -204,10 +215,10 @@ export function useSeedanceCreative(opts: {
   const report = useMemo(() => checkPrompt(prompt, manifest), [prompt, manifest]);
   const missing = missingLine(report, manifest);
   const sentMedia = useMemo(() => (manifest ? sentImages(manifest).map((m) => ({ url: m.url, kind: "image" as const })) : []), [manifest]);
-  const blocked = !model ? (info?.err ?? "Reading Seedance 2.5.") : dur.waiting ? "Reading the clip's length." : generateBlocked({ prompt, manifest, writing, report });
+  const blocked = !model ? (info?.err ?? "Reading Seedance 2.5.") : length?.waiting ? "Reading the clip's length." : generateBlocked({ prompt, manifest, writing, report });
   // the price of the try, read a moment after its inputs change (free; Seedance bills by the second)
   const priced = model && manifest ? buildStudioInputs(model.fields, prompt.trim() || "-", sent.settings, sentMedia) : null;
-  const priceKey = priced?.ok && !dur.waiting ? JSON.stringify({ model: SC_VIDEO_MODEL, inputs: { ...priced.inputs, prompt: "-" } }) : "";
+  const priceKey = priced?.ok && !length?.waiting ? JSON.stringify({ model: SC_VIDEO_MODEL, inputs: { ...priced.inputs, prompt: "-" } }) : "";
   const [usd, setUsd] = useState<number | null>(null);
   useEffect(() => {
     if (!on || !priceKey) return void queueMicrotask(() => setUsd(null));
@@ -266,7 +277,7 @@ export function useSeedanceCreative(opts: {
 
   return {
     settings, setSettings, clip, setClip, clipMax: SC_CLIP_MAX_S, own, her, items, setHer, picked, addItem, removeItem, nameItem, pickFor, setPickFor, put,
-    manifest, tagOf, images, model, panel, formValues, sent, set, setParam,
+    manifest, tagOf, images, model, panel, formValues, sent, set, setParam, length, lengthField,
     writing, writeWhy, writeUsd, write, report, missing, blocked, usd, generate, lbExtra,
   };
 }

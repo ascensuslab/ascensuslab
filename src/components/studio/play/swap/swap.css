@@ -299,6 +299,8 @@
 /* SC1 · Seedance creative's prompt block (Her voice's block, voice.css' text box): Appeal and Physics on tight rows, the
    prompt Neon writes a taller box (his target is 850–1,250 words) */
 .cs-sets.sc-sets{margin-top:0;gap:6px}
+/* LS1: the Length (Seedance's duration, Auto = the clip's) spans the row like the menus above it */
+.sc-len .pg-range,.sc-len .pg-range.with-auto{flex:1;min-width:0;width:auto}
 .rv-ta.sc-prompt{min-height:240px;font-size:12.5px;line-height:1.5}
 @media (max-width:700px){
   .rv-ta.sc-prompt{font-size:16px}

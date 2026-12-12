@@ -6,6 +6,8 @@
 //      fake runtime (repair only when the check fails), Neon's clip exemption for this workflow only
 //   S  the Studio side: the engine id, the bar's settings round-trip, her references follow her, the Generate try's
 //      pictures in his manifest's order, and the clip NEVER among them
+//   L  LS1 (2026-12-12, docs/changes/2026-12-12-seedance-creative-ls1.md): the Length slider = Seedance's duration (Auto =
+//      the clip's length, at most 30 s), a shorter Length → Neon is told to condense, clips up to 120 s watched
 // `npm run seedance-creative:golden`.
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
@@ -13,7 +15,7 @@ import { buildAssetManifest, inferSeedanceRatio, resolveDurationSeconds } from "
 import { buildOutfitEditPayload, buildPreparedLlmRequest, buildSeedancePayload } from "@/lib/seedance/creativeEngine/prompt-builder";
 import { buildRepairUserMessage, normalizeSeedancePrompt, validateSeedancePrompt } from "@/lib/seedance/creativeEngine/validator";
 import type { EngineRequest } from "@/lib/seedance/creativeEngine/types";
-import { SC_MAX_IMAGES, SC_NEON, SC_SLUG, SC_STEP, SC_VIDEO_MODEL, neonFields, readScRequest, scCheckOf, scDefinition, scPlanOf, scRepairOf, scWriteUsd } from "@/lib/seedanceCreative/model";
+import { SC_CLIP_MAX_S, SC_MAX_IMAGES, SC_NEON, SC_SLUG, SC_STEP, SC_VIDEO_MODEL, neonFields, readScRequest, scCheckOf, scDefinition, scLengthLine, scPlanOf, scRepairOf, scWriteUsd, withLengthLine } from "@/lib/seedanceCreative/model";
 import { seedanceCreative } from "@/lib/recipes/seedanceCreative";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { NEON_VIDEO_ALLOWED, NEON_VIDEO_OFF } from "@/lib/reels/definition";
@@ -21,7 +23,7 @@ import { systemWorkflow } from "@/lib/workflows/system";
 import { providersOfRun } from "@/lib/providers";
 import { studioKindOf } from "@/lib/studio/play";
 import {
-  SC_DEFAULTS, SC_ENGINE, checkPrompt, generateBlocked, herOf, isScEngine, itemsFor, missingLine, readScSettings, scBindingOf, scManifestOf, scRequestOf, scSettingsValue, sentImages, setHerPick, tagOfUrl, writeBlocked,
+  SC_DEFAULTS, SC_ENGINE, checkPrompt, generateBlocked, herOf, isScEngine, itemsFor, missingLine, readScSettings, scBindingOf, scLengthOf, scManifestOf, scRequestOf, scSettingsValue, sentImages, setHerPick, tagOfUrl, writeBlocked,
   type ScHer, type ScItem,
 } from "@/lib/studio/seedanceCreative";
 
@@ -184,7 +186,8 @@ await ok("W2 the request read: his options defaulted, the clip never to Seedance
   assert.equal(req.options?.duration, "auto");
   assert.equal(req.assets?.[0].usage, "Hold up briefly to camera then pour dry pasta into the boiling pot.");
   assert.ok("error" in readScRequest({ ...ours(), sourceVideo: "https://evil.example/x.mp4" }, own));
-  assert.ok("error" in readScRequest({ ...ours(), sourceMeta: { durationSeconds: 45 } }, own));
+  assert.ok(!("error" in readScRequest({ ...ours(), sourceMeta: { durationSeconds: 90 } }, own)), "LS1: a 90 s reel is watched (and condensed)");
+  assert.ok("error" in readScRequest({ ...ours(), sourceMeta: { durationSeconds: SC_CLIP_MAX_S + 10 } }, own));
   assert.ok("error" in readScRequest({ ...ours(), model: { ...ours().model, face: "" } }, own));
   assert.ok("error" in readScRequest({ ...ours(), assets: [{ uri: "https://evil.example/p.jpg", label: "x", role: "product" }] }, own));
   const many = { ...ours(), assets: Array.from({ length: 7 }, (_, i) => ({ uri: S(`p${i}.jpg`), label: `P${i}`, role: "product" as const })) };
@@ -198,7 +201,8 @@ await ok("W3 Neon's fields: his system prompt, the manifest, then each attachmen
   assert.equal(w.reasoning, "medium");
   assert.equal(w.temperature, 0.45);
   assert.equal(w.max_tokens, 8192);
-  assert.equal(w.maxSeconds, 30);
+  assert.equal(w.maxSeconds, SC_CLIP_MAX_S);
+  assert.equal(SC_CLIP_MAX_S, 120);
   assert.match(w.system, /NOT receive the source video/i);
   assert.ok(typeof w.parts[0].text === "string" && (w.parts[0].text as string).includes("@Image7"));
   // his providers.ts buildOpenRouterUserParts line, word for word
@@ -311,7 +315,8 @@ await ok("S5 Write and Generate say why they can't go", () => {
   assert.equal(writeBlocked({ clip, her, images: 6, writing: false }), null);
   assert.match(writeBlocked({ clip: null, her, images: 6, writing: false })!, /clip/);
   assert.match(writeBlocked({ clip: { url: S("c.mp4"), seconds: null }, reading: true, her, images: 6, writing: false })!, /Reading/);
-  assert.match(writeBlocked({ clip: { url: S("c.mp4"), seconds: 40 }, her, images: 6, writing: false })!, /30 s/);
+  assert.equal(writeBlocked({ clip: { url: S("c.mp4"), seconds: 90 }, her, images: 6, writing: false }), null, "LS1: a 90 s clip");
+  assert.match(writeBlocked({ clip: { url: S("c.mp4"), seconds: 130 }, her, images: 6, writing: false })!, /120 s/);
   assert.match(writeBlocked({ clip, her: { ...her, face: null }, images: 6, writing: false })!, /face/);
   assert.match(writeBlocked({ clip, her, images: 11, writing: false })!, /at most 10/);
   const good = "@Image1 @Image2 @Image3 @Image4 @Image5 @Image6 cooking";
@@ -319,6 +324,42 @@ await ok("S5 Write and Generate say why they can't go", () => {
   assert.match(generateBlocked({ prompt: "", manifest: m, writing: false, report: null })!, /Write the prompt/);
   assert.match(generateBlocked({ prompt: `${good} @Image9`, manifest: m, writing: false, report: checkPrompt(`${good} @Image9`, m) })!, /@Image9/);
   assert.equal(missingLine(checkPrompt("@Image1 only", m), m)?.startsWith("Not in the prompt: @Image2"), true);
+});
+
+// ── L · the Length (LS1) ──
+await ok("L1 the Length: Auto = the clip's length (Seedance's 4–30 s), a picked length kept under it, Seedance's span without a clip", () => {
+  assert.deepEqual(scLengthOf(undefined, 12.4, 5), { min: 4, max: 12, auto: { on: true, seconds: 12 }, seconds: 12, waiting: false });
+  assert.deepEqual(scLengthOf(undefined, 90, 5), { min: 4, max: 30, auto: { on: true, seconds: 30 }, seconds: 30, waiting: false }, "a 90 s reel starts at Seedance's 30");
+  assert.deepEqual(scLengthOf(15, 90, 5), { min: 4, max: 30, auto: { on: false, seconds: 30 }, seconds: 15, waiting: false }, "slid down to 15");
+  assert.equal(scLengthOf("like-video", 90, 5).auto?.on, true, "the Auto button");
+  assert.equal(scLengthOf(-1, 20, 5).seconds, 20, "an old Smart (−1) is Auto");
+  assert.equal(scLengthOf(25, 10, 5).seconds, 10, "never above the clip's length");
+  assert.deepEqual(scLengthOf(undefined, undefined, 5), { min: 4, max: 30, auto: { on: true, seconds: null }, seconds: null, waiting: true }, "the clip's length is being read: Generate waits");
+  assert.deepEqual(scLengthOf(undefined, false, 5), { min: 4, max: 30, auto: null, seconds: 5, waiting: false }, "no clip: Seedance's 4–30, no Auto");
+  assert.equal(scLengthOf(12, false, 5).seconds, 12);
+  assert.equal(scLengthOf(undefined, 3, 5).max, 5, "a clip under 4 s still has a slider");
+});
+await ok("L2 a Length shorter than the clip: Neon is told to condense it (before the owner's note), nothing when it is the clip's", () => {
+  assert.equal(scLengthLine(12.4, 12), null);
+  assert.equal(scLengthLine(31, 30), null, "a second of rounding is no condensing");
+  assert.match(scLengthLine(90, 15)!, /^LENGTH: the source clip runs 90\.0s, but the Seedance video is 15s\. Condense the whole clip into a compact 15-second version/);
+  const long = { ...ours(), sourceMeta: { durationSeconds: 90, width: 1080, height: 1920 }, options: { ...ours().options, duration: 15, note: "Fun, flirty" } };
+  const plan = scPlanOf({ request: long }, own);
+  const pre = String((plan.write as { parts: { text?: string }[] }).parts[0].text);
+  assert.match(pre, /=== USER CREATIVE DIRECTION ===\nLENGTH: the source clip runs 90\.0s, but the Seedance video is 15s\.[^\n]*\n\nFun, flirty/);
+  assert.match(pre, /target Seedance duration: 15s/);
+  assert.match(String((plan.write as { system: string }).system), /Target output duration: 15 seconds/);
+  // Auto on a 90 s reel = 30 s: condensed too
+  assert.match(String(withLengthLine(readScRequest({ ...long, options: { ...long.options, duration: "auto" } }, own) as EngineRequest).options?.note), /^LENGTH: .* 30s\./);
+  // the clip's own length: his note alone, as before
+  const same = scPlanOf({ request: ours() }, own);
+  assert.ok(!String((same.write as { parts: { text?: string }[] }).parts[0].text).includes("LENGTH:"));
+  assert.equal(withLengthLine(readScRequest(ours(), own) as EngineRequest).options?.note, (readScRequest(ours(), own) as EngineRequest).options?.note);
+});
+await ok("L3 what the bar sends with a Length, the worker reads as that duration", () => {
+  const clip = { url: S("clips/reel.mp4"), seconds: 90, width: 1080, height: 1920 };
+  const req = scRequestOf({ clip, her: own4, items, s: SC_DEFAULTS, duration: scLengthOf(15, 90, 5).seconds, ratio: "9:16" })!;
+  assert.equal((readScRequest(req, own) as EngineRequest).options?.duration, 15);
 });
 
 console.log(`seedance-creative golden: ${n} passed`);

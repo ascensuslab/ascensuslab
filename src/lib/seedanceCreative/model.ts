@@ -8,7 +8,7 @@
 // This file: the write run's outline (the system workflow "Seedance creative · prompt"), its ask read from the run's
 // inputs (the worker trusts nothing it is handed), and the llm node's fields from his PreparedLlmRequest. Pure.
 
-import { buildAssetManifest, SEEDANCE_MAX_DURATION_S, SEEDANCE_MIN_DURATION_S } from "@/lib/seedance/creativeEngine/manifest";
+import { buildAssetManifest, resolveDurationSeconds, SEEDANCE_MAX_DURATION_S, SEEDANCE_MIN_DURATION_S } from "@/lib/seedance/creativeEngine/manifest";
 import { buildPreparedLlmRequest, DEFAULT_NEON_MODEL } from "@/lib/seedance/creativeEngine/prompt-builder";
 import { buildRepairUserMessage, normalizeSeedancePrompt, validateSeedancePrompt } from "@/lib/seedance/creativeEngine/validator";
 import type { AppealPreset, AssetManifest, EngineRequest, NamedAssetInput, PhysicsPreset, PreparedLlmRequest, SeedanceRatio, ValidationReport } from "@/lib/seedance/creativeEngine/types";
@@ -20,8 +20,9 @@ export const SC_VERSION = 1;
 export const SC_NEON = DEFAULT_NEON_MODEL;
 /** the video model of the Generate press (his payload contract: Atlas Cloud's Seedance 2.5 Reference-to-video) */
 export const SC_VIDEO_MODEL = "bytedance/seedance-2.5/reference-to-video";
-/** the longest clip Neon watches (the llm node's cap for a step that says so; Seedance's own 4–30 s) */
-export const SC_CLIP_MAX_S = SEEDANCE_MAX_DURATION_S;
+/** the longest clip Neon watches (the llm node's cap for a step that says so). LS1 (2026-12-12): longer than Seedance's
+ *  own 4–30 s — a clip longer than the Length is condensed into it (scLengthLine), so a 90 s reel can be a 15 s short */
+export const SC_CLIP_MAX_S = 120;
 /** every picture goes to Neon too, and the llm node sends at most 10 in one message (nodes/llm.ts LLM_MAX_IMAGES) */
 export const SC_MAX_IMAGES = 10;
 /** the pictures Neon reads at this long edge (labels on packaging legible; the carousel reader's 1536) */
@@ -143,6 +144,24 @@ export function readScRequest(raw: unknown, isOwnUrl: (u: unknown) => boolean): 
   return req;
 }
 
+// ── LS1: the Length (the bar's slider = Seedance's duration) ───────────────────────────────────────────────────────
+/** the line Neon is given when the video is shorter than the clip (the owner, 12-12: "if we slide it down, then Neon will
+ *  summarize this video into like a more compact version"); null when the Length is the clip's (a second of rounding
+ *  is no condensing). Pure. */
+export function scLengthLine(clipSeconds: number, target: number): string | null {
+  if (!(clipSeconds > 0) || !(target > 0) || target >= clipSeconds - 1) return null;
+  return `LENGTH: the source clip runs ${clipSeconds.toFixed(1)}s, but the Seedance video is ${target}s. Condense the whole clip into a compact ${target}-second version: keep its hook, its story and its key beats in their original order, shorten or merge the rest, keep its style (one take or cuts) and spread the timeline over 0.0s – ${target}.0s. Do not just copy the first ${target} seconds.`;
+}
+/** the request with the Length's line before the owner's note (his "USER CREATIVE DIRECTION" block carries both).
+ *  Pure. */
+export function withLengthLine(req: EngineRequest): EngineRequest {
+  const seconds = req.sourceMeta?.durationSeconds ?? 0;
+  const line = scLengthLine(seconds, resolveDurationSeconds(req.options?.duration, req.sourceMeta));
+  if (!line) return req;
+  const note = req.options?.note?.trim();
+  return { ...req, options: { ...req.options, note: note ? `${line}\n\n${note}` : line } };
+}
+
 // ── the llm node's fields (his providers.ts message, as the app's llm node takes it) ────────────────────────────────
 /** his PreparedLlmRequest → the llm node's fields: the system prompt; the user message = the manifest text, then each
  *  attachment's "[ATTACHMENT <tag> — <label>]" line followed by its file (the clip, @Image1..N) — the order his
@@ -167,8 +186,9 @@ export function neonFields(llm: PreparedLlmRequest): Obj {
 /** the plan step: his manifest and Neon's request, from the run's request. Throws the words when the request is not
  *  one (the step fails with them, nothing is paid). Pure. */
 export function scPlanOf(i: { request?: unknown }, isOwnUrl: (u: unknown) => boolean): { manifest: AssetManifest; write: Obj; wordRange: [number, number] } {
-  const req = readScRequest(i.request, isOwnUrl);
-  if ("error" in req) throw new Error(req.error);
+  const read = readScRequest(i.request, isOwnUrl);
+  if ("error" in read) throw new Error(read.error);
+  const req = withLengthLine(read);
   const manifest = buildAssetManifest(req);
   const built = buildPreparedLlmRequest(req, manifest, req.sourceMeta!);
   return { manifest, write: neonFields(built.llmRequest), wordRange: built.wordRange };
