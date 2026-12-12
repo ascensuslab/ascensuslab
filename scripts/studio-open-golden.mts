@@ -6,7 +6,7 @@ import { runInNewContext } from "node:vm";
 import { STUDIO_EARLY_BOOT, STUDIO_EARLY_KEYS, STUDIO_HINT_KEY, STUDIO_KEPT_RE, clearStudioHint, takeStudioEarly, writeStudioHint } from "../src/lib/studio/studioEarly";
 import { isSessionId } from "../src/lib/studio/session";
 import { readStudioOpen, serverTimingOf, type OpenTimings } from "../src/lib/studio/openRead";
-import { readTryViews } from "../src/components/blueprints/triesView";
+import { readTryViews, splitTryRows, tryViewsOf, type TryRow, type TryRunRow } from "../src/components/blueprints/triesView";
 import { plainTryIds, stripKeyOf, triesOfRows, usedViewOf } from "../src/lib/studio/stripRead";
 import { filterOfSession, openOf, type StudioSession } from "../src/lib/studio/session";
 import { primeOpen, resetPrimed, takeStrip, takeViews } from "../src/components/studio/play/openPrimed";
@@ -48,12 +48,22 @@ function fake() {
       log.push(entry);
       let rows = [...(tables[table] ?? [])];
       const q: R & PromiseLike<{ data: R[]; error: null }> = {
-        select: () => q, not: () => q, or: () => q, order: () => q, limit: () => q, lt: () => q, gt: () => q, is: () => q,
+        // OP9 (iii): the states' generations read's or(run_id.in.(…),id.in.(…)) is applied (other or()s are not)
+        or(expr: string) {
+          entry.filters.push(`or:${expr}`);
+          const m = [...expr.matchAll(/(run_id|id)\.in\.\(([^)]*)\)/g)];
+          if (table === "generations" && m.length) {
+            const sets = m.map(([, col, vs]) => [col, new Set(vs.split(",").map((v) => v.replace(/^"|"$/g, "")))] as const);
+            rows = rows.filter((r) => sets.some(([col, set]) => (col === "id" ? [...set].some((v) => v.toLowerCase() === String(r.id).toLowerCase()) : set.has(path(r, col) as string))));
+          }
+          return q;
+        },
+        select: () => q, not: () => q, order: () => q, limit: () => q, lt: () => q, gt: () => q, is: () => q,
         insert: () => q, single: () => q,
         eq(col: string, v: unknown) { entry.filters.push(`eq:${col}`); if (col === "user_id" || col === "workflow_slug") rows = rows.filter((r) => r[col] === v); return q; },
         in(col: string, vs: unknown[]) { entry.filters.push(`in:${col}`); rows = rows.filter((r) => vs.includes(path(r, col))); return q; },
         then(res: (v: { data: R[] | null; error: unknown }) => unknown) {
-          if (noRunIdCol && table === "generations" && entry.filters.includes("in:run_id")) return Promise.resolve({ data: null, error: { code: "42703", message: "column generations.run_id does not exist" } }).then(res);
+          if (noRunIdCol && table === "generations" && entry.filters.some((f) => f === "in:run_id" || f.startsWith("or:run_id.in."))) return Promise.resolve({ data: null, error: { code: "42703", message: "column generations.run_id does not exist" } }).then(res);
           const data = rows.map((r) => (table === "generations" ? { ...r, run_id: path(r, "params->workflow->>runId"), final: (r.params as { workflow?: { final?: unknown } })?.workflow?.final } : r));
           return Promise.resolve({ data, error: null }).then(res);
         },
@@ -74,25 +84,68 @@ function fake() {
   log.length = 0;
   const theirs = await readTryViews(fake(), ["r-theirs", "g-own-theirs"], ME);
   check("another account's run id / row id reads nothing", theirs, {});
-  check("readTryViews with an account: three reads, each scoped", log.map((e) => e.filters.includes("eq:user_id")), [true, true, true]);
+  check("readTryViews with an account: two reads (the runs, ONE generations read), each scoped", log.map((e) => [e.table, e.filters.includes("eq:user_id")]), [["workflow_runs", true], ["generations", true]]);
   log.length = 0;
   await readTryViews(fake(), ["r-mine"]);
   check("the browser's read (no account) adds no user filter (row security does it)", log.some((e) => e.filters.includes("eq:user_id")), false);
-  check("no ids: no read", [await readTryViews(fake(), [], ME), log.length], [{}, 3 /* the three reads above only */]);
+  check("no ids: no read", [await readTryViews(fake(), [], ME), log.length], [{}, 2 /* the two reads above only */]);
+}
+
+// OP9 (iii), 2026-12-12: the states' two generations reads folded into one — the same answer as the three reads gave
+// (before the no-run_id-column block below: that one switches readTryViews to the expression for the module's life)
+{
+  const U = (n: number) => `bbbbbbbb-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const [R1, R2, R3, G1, X, R5] = [1, 2, 3, 4, 5, 6].map(U);
+  const S3 = "https://storage.ascensuslab.com/u";
+  const run = (id: string, user: string, status: string, error: string | null = null) => ({ id, user_id: user, created_at: "2026-12-12T00:00:00Z", status, error, parent_run_id: null, started_by: null, params: { source: "studio", studio: { session: S1 } } });
+  const gen = (id: string, user: string, status: string, url: string | null, wf?: { runId: string; final?: boolean }) => ({ id, user_id: user, status, image_urls: url ? [url] : null, error: status === "failed" ? "boom" : null, params: wf ? { workflow: wf } : {} });
+  const runs0 = tables.workflow_runs, gens0 = tables.generations;
+  tables.workflow_runs = [...runs0, run(R1, ME, "completed"), run(R2, ME, "failed", "it broke"), run(R3, ME, "running"), run(X, ME, "running"), run(R5, ME, "completed")];
+  tables.generations = [
+    ...gens0,
+    gen(U(10), ME, "completed", `${S3}/step.png`, { runId: R1, final: false }), // a step's row first
+    gen(U(11), ME, "completed", `${S3}/r1.png`, { runId: R1, final: true }),
+    gen(U(12), THEM, "completed", `${S3}/evil.png`, { runId: R1, final: true }), // another account's row with my run id
+    gen(G1, ME, "completed", `${S3}/own.png`), // a try that is a row of its own
+    gen(X, ME, "completed", `${S3}/x-own.png`, { runId: R5, final: true }), // COLLISION: its id is a requested try AND its run_id another
+  ];
+  const ids = [R1, R2, R3, G1, X, R5, "tmp-local-1"];
+  // "today": the three reads before (iii), straight from the tables, in the table's order
+  const mine = (t: R[]) => t.filter((r) => r.user_id === ME);
+  const runsToday = mine(tables.workflow_runs).filter((r) => ids.includes(r.id as string)).map(({ id, status, error }) => ({ id, status, error })) as TryRunRow[];
+  const ownToday = mine(tables.generations).filter((r) => ids.includes(r.id as string)).map(({ id, status, image_urls, error }) => ({ id, status, image_urls, error })) as TryRow[];
+  const rowsToday = mine(tables.generations).filter((r) => ids.includes(path(r, "run_id") as string)).map((r) => ({ id: r.id, status: r.status, image_urls: r.image_urls, error: r.error, run_id: path(r, "run_id"), final: (r.params as { workflow?: { final?: unknown } })?.workflow?.final })) as TryRow[];
+  log.length = 0;
+  const got = await readTryViews(fake(), ids, ME);
+  check("(iii) the one read gives exactly the three reads' answer (steps, a result, a failed run with no row, a running one, an own row, a collision, another account's row)", got, tryViewsOf(runsToday, ownToday, rowsToday));
+  check("(iii) … and the answers themselves: R1 = its result (not the step, not theirs); R2 failed with its error; R3 working; G1 its own; X = its own row (as before: a row of its own wins over its run); R5 = X's picture", [got[R1]?.url, got[R2]?.status, got[R2]?.error, got[R3]?.status, got[G1]?.url, got[X]?.url, got[R5]?.url], [`${S3}/r1.png`, "failed", "it broke", "working", `${S3}/own.png`, `${S3}/x-own.png`, `${S3}/x-own.png`]);
+  const gl = log.find((e) => e.table === "generations");
+  const orf = gl?.filters.find((f) => f.startsWith("or:")) ?? "";
+  check("(iii) two reads; the generations one asks run_id for every id and id only for the uuid-shaped ones (a local id never fails it)", [log.length, orf.includes(`run_id.in.(${ids.join(",")})`), orf.includes(`id.in.(${ids.slice(0, 6).join(",")})`), /id\.in\.\([^)]*tmp-local-1/.test(orf.replace(/run_id\.in\.\([^)]*\)/, ""))], [2, true, true, false]);
+  log.length = 0;
+  const lone = await readTryViews(fake(), [R2], ME);
+  check("(iii) a run with no generations still answers, from its run", lone, { [R2]: { id: R2, status: "failed", url: null, kind: "image", error: "it broke" } });
+  // splitTryRows, pure: a row can be both; the own side by the uuid in any case, the run side exactly
+  const both: TryRow = { id: X.toUpperCase(), status: "completed", image_urls: null, error: null, run_id: R5, final: true };
+  const sp = splitTryRows([both], [X, R5]);
+  check("(iii) splitTryRows: a row in both lists (own: the four columns only; any case for the id)", [sp.rows.length, sp.own.length, Object.keys(sp.own[0] ?? {}).sort()], [1, 1, ["error", "id", "image_urls", "status"]]);
+  check("(iii) splitTryRows: the run side compares exactly (a run id in another case is not that run)", splitTryRows([{ ...both, run_id: R5.toUpperCase() }], [R5]).rows.length, 0);
+  tables.workflow_runs = runs0;
+  tables.generations = gens0;
 }
 
 {
   // by the plain column; a database without it: once refused, then by the expression for the page's life
   log.length = 0;
   await readTryViews(fake(), ["r-mine"], ME);
-  check("states read by the run_id column", log.some((e) => e.filters.includes("in:run_id")), true);
+  check("states read by the run_id column (in the one generations read)", log.some((e) => e.filters.some((f) => f.startsWith("or:run_id.in."))), true);
   noRunIdCol = true;
   log.length = 0;
   const v = await readTryViews(fake(), ["r-mine"], ME);
   check("no run_id column: read again by the expression, same answer", [v["r-mine"]?.url, log.filter((e) => e.filters.includes("in:params->workflow->>runId")).length], ["https://storage.ascensuslab.com/u/a.png", 1]);
   log.length = 0;
   await readTryViews(fake(), ["r-mine"], ME);
-  check("…and by the expression from then on", log.some((e) => e.filters.includes("in:run_id")), false);
+  check("…and by the expression from then on", log.some((e) => e.filters.some((f) => f === "in:run_id" || f.startsWith("or:run_id.in."))), false);
   noRunIdCol = false;
 }
 
