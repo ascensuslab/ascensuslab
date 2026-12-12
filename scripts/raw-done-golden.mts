@@ -585,7 +585,8 @@ function xdeps(o: { raw?: { id: string; url: string } | null; runs: { id: string
     ], [true, true, false, true]);
     const cp = src("src/components/lightbox/ComparePair.tsx");
     const css = src("src/components/lightbox/lightbox.css");
-    const lp = strip(src("src/components/library/LibraryPage.tsx"));
+    // REPIN (12-12, CH1): the open picture's reads moved unchanged into useDetailExtras.tsx (both pages call it): read with the page
+    const lp = strip(src("src/components/library/LibraryPage.tsx") + src("src/components/library/useDetailExtras.tsx"));
     check("I RD1h no partial paint: the variant hidden until loaded + decoded, then faded in; the page preloads the raw's and outfits' variants", [
       /onLoad=\{[\s\S]*?im\.decode\(\)[\s\S]*?setDrawn\(shown\)/.test(cp),
       /lb-disp\$\{on \? " on" : ""\}/.test(cp),
@@ -748,7 +749,9 @@ section("J RD1j: Library → Studio, and a Clean outfit's raw");
   // the wiring
   const sp = src("src/components/studio/play/StudioPlay.tsx");
   const d3 = src("src/components/library/LibraryDetail.tsx");
-  const p3 = src("src/components/library/LibraryPage.tsx");
+  // REPIN (12-12, CH1): the raw read and the hand-off moved unchanged into useDetailExtras.tsx (both pages call it) — read with
+  // the page, so its "reads only, no dialogs, no runs" rules cover the moved code too
+  const p3 = src("src/components/library/LibraryPage.tsx") + src("src/components/library/useDetailExtras.tsx");
   const tr = src("src/app/api/studio/templates/outfit/route.ts") + src("src/lib/studio/outfitTemplateServer.ts"); // RD2a repin: the reads moved to the server module
   check("J the wiring: StudioPlay reads the hand-off first and applies the template by the ?template= path; the buttons carry their tips; reads only; no native dialogs", [
     /const hand = readLibraryHandoff\(window\.location\.search\);[\s\S]{0,200}handedDraft\(base, hand,[\s\S]{0,120}setWantTpl\(hand\.templateId\)[\s\S]{0,60}router\.replace\(BASE\);\s*return;/.test(sp),
