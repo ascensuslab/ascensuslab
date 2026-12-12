@@ -798,8 +798,8 @@ export const STATUS_ORDER: readonly TrStatus[] = ["todo", "done", "all"];
  *  engagement: an old `sort=underperforming|engagement` reads as Trending. */
 export type TrSort = "newest" | "latest" | "trending" | "trending_now" | "views" | "likes";
 /** the Trending tab's Sort (2026-12-07 — Adam: the CRM's Trend Hub, same sorts, words and order): Trending now ·
- *  Trending (all time) (the default — never in the URL) · Latest · Recently added · Most viewed · Most liked
- *  (`sort=trending_now|latest|newest|views|likes`) */
+ *  Trending (all time) · Latest · Recently added (the tab's default since 2026-12-12 — TR_DEFAULT_SORT, never in the
+ *  URL) · Most viewed · Most liked (`sort=trending_now|trending|latest|views|likes`) */
 export const SORT_ORDER: readonly TrSort[] = ["trending_now", "trending", "latest", "newest", "views", "likes"];
 export const SORT_WORD: Record<TrSort, string> = {
   trending_now: TR_COPY.sortTrendingNow,
@@ -823,9 +823,16 @@ export const SORT_TIP: Record<TrSort, string> = {
  *  Newest · Most viewed · Most liked */
 export const LIB_SORT_ORDER: readonly TrSort[] = ["trending_now", "trending", "newest", "views", "likes"];
 export const LIB_SORT_WORD: Record<TrSort, string> = { ...SORT_WORD, newest: TR_COPY.sortNewest };
-/** TB4 (2026-12-05 — Adam): Trending is the default Sort (the feed and a library) — never in the URL; Newest is
- *  `sort=newest`. An absent `sort` (in the URL or in the filters) = this default. */
+/** TB4 (2026-12-05 — Adam): Trending is a library's (and All content's Reels') default Sort — never in its URL; Newest
+ *  is `sort=newest`. An absent `sort` in a library's filters = this default. The Trending tab has its own:
+ *  TR_DEFAULT_SORT. */
 export const DEFAULT_SORT: TrSort = "trending";
+/** RA1 (2026-12-12 — Bartolic: "the recently added should probably be the default view"): the Trending tab (and the
+ *  Studio's Trending source, the same Hub) opens on « Recently added » (`newest` = added to the Hub, newest first) —
+ *  never in the URL; Trending (all time) is `sort=trending`. An absent `sort` in TrFilters = this default. */
+export const TR_DEFAULT_SORT: TrSort = "newest";
+/** the Sort the Trending tab's filters ask (absent = TR_DEFAULT_SORT) */
+export const trSortOf = (f: Pick<TrFilters, "sort">): TrSort => f.sort ?? TR_DEFAULT_SORT;
 /** the URL's `sort`: the removed sorts (TB3) fall back to Trending; anything else unknown → none (the default, Trending) */
 export const sortParam = (v: string | null): TrSort | null =>
   v === "newest" || v === "latest" || v === "trending" || v === "trending_now" || v === "views" || v === "likes" ? v : v === "underperforming" || v === "engagement" ? "trending" : null;
@@ -857,7 +864,7 @@ export type TrFilters = {
   character: string | null;
   /** an added_by id, `profile:@x`, or ADDED_PROFILES (any followed profile — the phone's chip); null = anyone */
   addedBy: string | null;
-  /** the order; absent = DEFAULT_SORT (Trending — TB4) */
+  /** the order; absent = TR_DEFAULT_SORT (Recently added — RA1) */
   sort?: TrSort;
   /** the posted-date window; absent = All time */
   win?: TrWindow;
@@ -986,7 +993,7 @@ export function trSearch(f: TrFilters): string {
   for (const t of f.tags) sp.append("tag", t);
   sp.set("character", f.character ?? "all");
   if (f.addedBy) sp.set("added_by", f.addedBy);
-  if (f.sort && f.sort !== DEFAULT_SORT) sp.set("sort", f.sort);
+  if (f.sort && f.sort !== TR_DEFAULT_SORT) sp.set("sort", f.sort);
   if (f.win && f.win !== "all") sp.set("window", f.win);
   return sp.toString();
 }
@@ -1278,9 +1285,9 @@ const sortedBy = (list: ReelRow[], sort: TrSort | undefined, all: readonly ReelR
   return list.sort(sortRows(s, s === "trending" || s === "trending_now" ? { velocity: trendingFallback(all), median: medianEngagement(list) } : {}));
 };
 
-/** what the filters leave, in the Sort's order (Trending by default — TB4) */
+/** what the filters leave, in the Sort's order (Recently added by default — RA1) */
 export const filterRows = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null, presorted = false, now: number = Date.now()): ReelRow[] =>
-  sortedBy(rows.filter((r) => passes(r, f, c, undefined, now)), f.sort, rows, presorted);
+  sortedBy(rows.filter((r) => passes(r, f, c, undefined, now)), trSortOf(f), rows, presorted);
 
 /** `To do · {n}`: the rows every other filter leaves that are to do */
 export const todoCount = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null, now: number = Date.now()): number =>
@@ -1305,7 +1312,7 @@ export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> 
   if (view === "types") return u.types ? +!!u.types.country + +!!u.types.model + +!!u.types.q.trim() + +!!u.types.type : 0;
   if (view === "library") return +(u.lib.status !== "all") + +!!u.lib.character + +(!!u.lib.sort && u.lib.sort !== DEFAULT_SORT) + +(!!u.lib.win && u.lib.win !== "all");
   const f = u.tr;
-  return +(!!f.win && f.win !== "all") + +(!!f.sort && f.sort !== DEFAULT_SORT) + +(f.type !== "reel") + +!!f.country + +(f.status !== "todo") + +!!f.network + +(f.tags.length > 0) + +!!f.character + +!!f.addedBy;
+  return +(!!f.win && f.win !== "all") + +(trSortOf(f) !== TR_DEFAULT_SORT) + +(f.type !== "reel") + +!!f.country + +(f.status !== "todo") + +!!f.network + +(f.tags.length > 0) + +!!f.character + +!!f.addedBy;
 }
 
 /** the Region choices: the codes in the data (the meta's countries + the reels'), US and FR first */

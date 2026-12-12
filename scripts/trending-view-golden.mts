@@ -156,7 +156,7 @@ const orderRowOf = (r: StoredItemRow): OrderRow => ({ id: r.id, agency_created_a
 
 /** TODAY: the stored list's order over its order columns, its pages read whole by the page, then the page's own functions */
 function today(type: "reel" | "carousel", f: TrFilters) {
-  const sort = f.sort ?? "trending";
+  const sort = TM.trSortOf(f);
   const kind = stored.filter((s) => (s.raw.type as string) === type).map((s) => s.row);
   const by = new Map(kind.map((r) => [r.id, r]));
   const items = orderIds(kind.map(orderRowOf), sort, { now: NOW }).map((id) => itemOut(by.get(id)!)!);
@@ -170,7 +170,7 @@ function today(type: "reel" | "carousel", f: TrFilters) {
 }
 /** THE VIEW: stored.ts index's steps over the light rows (order.ts over the light stats, lightItemRow, itemOut), viewOf */
 function view(type: "reel" | "carousel", f: TrFilters) {
-  const sort = f.sort ?? "trending";
+  const sort = TM.trSortOf(f);
   const light = stored.filter((s) => (s.raw.type as string) === type).map(lightOf);
   const by = new Map(light.map((r) => [r.id, r]));
   const ids = orderIds(light.map((r) => ({ id: r.id, agency_created_at: r.agency_created_at, stats: r.r_stats })), sort, { now: NOW });
@@ -196,16 +196,17 @@ const SETS: { name: string; f: Partial<TrFilters> }[] = [
 let combos = 0;
 let nonEmpty = 0;
 for (const type of ["reel", "carousel"] as const)
-  for (const sort of LIST_SORTS)
+  // RA1 (2026-12-12): no sort = the tab's default (Recently added)
+  for (const sort of [undefined, ...LIST_SORTS])
     for (const status of ["todo", "done", "all"] as TrStatus[])
       for (const character of [null, "char-a", "char-b", "char-unknown"])
         for (const set of SETS) {
-          const f: TrFilters = { type, country: null, status, network: null, tags: [], character, addedBy: null, sort, ...set.f };
+          const f: TrFilters = { type, country: null, status, network: null, tags: [], character, addedBy: null, ...(sort ? { sort } : {}), ...set.f };
           const want = today(type, f);
           const got = view(type, f);
           combos++;
           if (want.ids.length) nonEmpty++;
-          check(`${type} ${sort} ${status} ${character ?? "all"} ${set.name}`, got, want);
+          check(`${type} ${sort ?? "default"} ${status} ${character ?? "all"} ${set.name}`, got, want);
         }
 console.log(`  ${combos} combinations, ${nonEmpty} with tiles`);
 // the fixture reaches what it claims to

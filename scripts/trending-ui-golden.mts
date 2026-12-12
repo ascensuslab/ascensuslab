@@ -88,6 +88,7 @@ import {
   TR_COLS_DEFAULT,
   TR_COPY,
   TR_DEFAULTS,
+  TR_DEFAULT_SORT,
   trSearch,
   type MarkLite,
   type ReelRow,
@@ -1157,16 +1158,18 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const four = [full, part, legacy, none];
   const order = (sort: TrFilters["sort"]) => filterRows(four, { ...TR_DEFAULTS, status: "all", sort }, null).map((r) => r.item.id);
   // repinned 2026-12-05 (TB3): Best engagement removed; (TB4) the default (no sort) = Trending
-  check("EN1 Sort: Trending (default — TB4) · Newest · Most views · Most likes — no number goes last, newest first among them", [order(undefined), order("newest"), order("views"), order("likes")], [
-    ["e3", "e1", "e2", "e4"], ["e4", "e3", "e2", "e1"], ["e3", "e1", "e2", "e4"], ["e1", "e2", "e4", "e3"],
+  // repinned 2026-12-12 (RA1): the Trending tab's default Sort is Recently added (newest); Trending = sort=trending
+  check("EN1 Sort: Recently added (default — RA1) · Trending · Newest · Most views · Most likes — no number goes last, newest first among them", [order(undefined), order("trending"), order("newest"), order("views"), order("likes")], [
+    ["e4", "e3", "e2", "e1"], ["e3", "e1", "e2", "e4"], ["e4", "e3", "e2", "e1"], ["e3", "e1", "e2", "e4"], ["e1", "e2", "e4", "e3"],
   ]);
   check("EN1 Sort in a library too", libRows(four, { kind: "reels", status: "all", character: null, sort: "views" }, null).map((r) => r.item.id), ["e3", "e1", "e2", "e4"]);
   // repinned 2026-12-05 (TB3): an old sort=engagement now reads as Trending
   // repinned 2026-12-05 (TB4): Trending the default — never written; Newest written as sort=newest
-  check("EN1 the URL: sort=views|likes|newest read and written, Trending (the default) never written; a bad value → Trending; both scopes", [
-    rd("sort=likes").tr.sort, rd("").tr.sort ?? "trending", rd("sort=bogus").tr.sort ?? "trending", rd("profile=lena.moves&sort=engagement").lib.sort,
-    trSearch({ ...TR_DEFAULTS, sort: "views" }), trSearch({ ...TR_DEFAULTS, sort: "newest" }), libSearch({ handle: "lena.moves" }, { kind: "reels", status: "all", character: null, sort: "likes" }),
-  ], ["likes", "trending", "trending", "trending", "character=all&sort=views", "character=all&sort=newest", "profile=lena.moves&character=all&sort=likes"]);
+  // repinned 2026-12-12 (RA1): the tab's default is Recently added — sort=newest never written there, sort=trending is
+  check("EN1 the URL: sort=views|likes|trending read and written, the tab's default (Recently added) never written; a bad value → the default; both scopes", [
+    rd("sort=likes").tr.sort, rd("").tr.sort ?? TR_DEFAULT_SORT, rd("sort=bogus").tr.sort ?? TR_DEFAULT_SORT, rd("profile=lena.moves&sort=engagement").lib.sort,
+    trSearch({ ...TR_DEFAULTS, sort: "views" }), trSearch({ ...TR_DEFAULTS, sort: "newest" }), trSearch({ ...TR_DEFAULTS, sort: "trending" }), libSearch({ handle: "lena.moves" }, { kind: "reels", status: "all", character: null, sort: "likes" }),
+  ], ["likes", "newest", "newest", "trending", "character=all&sort=views", "character=all", "character=all&sort=trending", "profile=lena.moves&character=all&sort=likes"]);
   check("EN1 the phone's badge counts a Sort", [filterBadge("reels", { tr: { ...TR_DEFAULTS, sort: "views" }, lib: { kind: "reels", status: "all", character: null }, prof: { network: null, country: null, character: null } }), filterBadge("reels", { tr: TR_DEFAULTS, lib: { kind: "reels", status: "all", character: null }, prof: { network: null, country: null, character: null } })], [1, 0]);
   // repinned 2026-12-05 (OFM tile preview): Trending joins the Sort, second
   // repinned 2026-12-05 (TU1): Underperforming joins the Sort, right after Trending
@@ -1182,7 +1185,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   ], [true, true, false]);
   const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
   check("EN1 the page: Sort on the Trending row and the library's (not Highlights), and in the phone's sheet for both", [
-    /<SortDrop value=\{url\.tr\.sort \?\? DEFAULT_SORT\}/.test(pg), /libKind !== "highlights" && <SortDrop value=\{url\.lib\.sort \?\? DEFAULT_SORT\}/.test(pg), (pg.match(/<SortChips /g) ?? []).length,
+    /<SortDrop value=\{trSortOf\(url\.tr\)\}/.test(pg), /libKind !== "highlights" && <SortDrop value=\{url\.lib\.sort \?\? DEFAULT_SORT\}/.test(pg), (pg.match(/<SortChips /g) ?? []).length,
   ], [true, true, 2]);
 }
 
@@ -1223,11 +1226,12 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     four.filter((r) => TM.inWindow(r, "all", NOW)).length,
   ], [["o1", "o2"], ["o1", "o2", "o3"], ["o1", "o2", "o3"], 4]);
   // repinned 2026-12-05 (TB4): sort=trending read, never written (the default)
+  // repinned 2026-12-12 (RA1): the tab's default is Recently added — sort=trending written again
   check("OFM the URL: sort=trending and window=week read and written (All never written), tile=ofm read and kept by withOfmTile", [
     rd("sort=trending&window=week").tr.sort, rd("sort=trending&window=week").tr.win, rd("window=year").tr.win ?? "all", rd("profile=lena.moves&window=month").lib.win,
     trSearch({ ...TR_DEFAULTS, sort: "trending", win: "day" }), trSearch({ ...TR_DEFAULTS, win: "all" }), libSearch({ handle: "lena.moves" }, { kind: "reels", status: "all", character: null, win: "week" }),
     rd("tile=ofm").ofm, "ofm" in rd(""), TM.withOfmTile("character=all", true), TM.withOfmTile("character=all", false),
-  ], ["trending", "week", "all", "month", "character=all&window=day", "character=all", "profile=lena.moves&character=all&window=week", true, false, "character=all&tile=ofm", "character=all"]);
+  ], ["trending", "week", "all", "month", "character=all&sort=trending&window=day", "character=all", "profile=lena.moves&character=all&window=week", true, false, "character=all&tile=ofm", "character=all"]);
   check("OFM the phone's badge counts a window", filterBadge("reels", { tr: { ...TR_DEFAULTS, win: "week" }, lib: { kind: "reels", status: "all", character: null }, prof: { network: null, country: null, character: null } }), 1);
   const tile = (o: Record<string, unknown> = {}) =>
     renderToStaticMarkup(h(ReelTileView, { t: tileOf(hot, elena, chars), id: hot.item.id, media: { kind: "video", url: hot.item.media[0].url, poster_url: hot.item.media[0].poster_url }, square: false, phone: false, open: false, library: false, onHold: () => {}, onDownload: () => {}, ...o }));
@@ -1359,12 +1363,13 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const sorted = (f: Partial<TrFilters>) => filterRows(rows, { ...TR_DEFAULTS, status: "all", ...f }, null).map((r) => r.item.id);
   // TB3 (2026-12-05 — Adam): the Underperforming sort removed; an old sort=underperforming reads as Trending
   // repinned 2026-12-05 (TB4): Trending is the default — not written back; a bad value → the default
-  check("TB3 the URL: sort=underperforming|engagement fall back to Trending (both scopes), not written back (the default since TB4); a bad value → Trending", [
+  // repinned 2026-12-12 (RA1): on the tab Trending is no longer the default — written back as sort=trending
+  check("TB3 the URL: sort=underperforming|engagement fall back to Trending (both scopes), written back as sort=trending on the tab (RA1); a bad value → the library's Trending", [
     rd("sort=underperforming&window=day").tr.sort, rd("sort=underperforming&window=day").tr.win, rd("profile=lena.moves&sort=underperforming").lib.sort,
     rd("sort=engagement").tr.sort, rd("profile=lena.moves&sort=engagement").lib.sort, rd("sort=bogus").tr.sort ?? TM.DEFAULT_SORT,
     TM.sortParam("underperforming"), TM.sortParam("engagement"), TM.sortParam("views"), TM.sortParam(null),
     trSearch(rd("sort=underperforming&window=day").tr), sorted({ sort: rd("sort=underperforming").tr.sort }),
-  ], ["trending", "day", "trending", "trending", "trending", "trending", "trending", "trending", "views", null, "character=all&window=day", ["u3", "u1", "u2", "u4"]]);
+  ], ["trending", "day", "trending", "trending", "trending", "trending", "trending", "trending", "views", null, "character=all&sort=trending&window=day", ["u3", "u1", "u2", "u4"]]);
   // repinned 2026-12-07 (TS1): the CRM's Trend Hub order; Trending's hint says « of all time » (Trending now beside it)
   check("TB3 the Sort's words and Trending's short hint", [TM.SORT_ORDER, TR_COPY.sortTrendingTip, "sortUnderperformingTip" in TR_COPY, "sortEngagement" in TR_COPY], [
     ["trending_now", "trending", "latest", "newest", "views", "likes"], "Hottest reels of all time", false, false,
@@ -1457,22 +1462,26 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const TM = await import("@/components/trending/trendingModel");
   const L = { kind: "reels", status: "all", character: null } as const;
   const P = { network: null, country: null, character: null };
-  check("TB4 the default Sort is Trending, both scopes; sort=newest read and written; Trending never written", [
-    TM.DEFAULT_SORT, rd("").tr.sort ?? TM.DEFAULT_SORT, rd("profile=lena.moves").lib.sort ?? TM.DEFAULT_SORT,
+  // repinned 2026-12-12 (RA1 — Bartolic: "the recently added should probably be the default view"): the Trending tab's
+  // default is Recently added (TR_DEFAULT_SORT = newest, never written; sort=trending written); a library keeps Trending
+  check("RA1 the tab's default Sort is Recently added, a library's Trending; sort=newest written only for a library; sort=trending only on the tab", [
+    TM.DEFAULT_SORT, TM.TR_DEFAULT_SORT, TM.trSortOf(rd("").tr), rd("profile=lena.moves").lib.sort ?? TM.DEFAULT_SORT,
     rd("sort=newest").tr.sort, rd("profile=lena.moves&sort=newest").lib.sort, TM.sortParam("newest"),
     trSearch(rd("sort=newest").tr), libSearch({ handle: "lena.moves" }, rd("profile=lena.moves&sort=newest").lib),
     trSearch({ ...TR_DEFAULTS, sort: "trending" }), libSearch({ handle: "lena.moves" }, { ...L, sort: "trending" }),
-  ], ["trending", "trending", "trending", "newest", "newest", "newest", "character=all&sort=newest", "profile=lena.moves&character=all&sort=newest", "character=all", "profile=lena.moves&character=all"]);
-  check("TB4 the phone's badge: Trending (or none) off, Newest on — both scopes", [
-    filterBadge("reels", { tr: { ...TR_DEFAULTS, sort: "trending" }, lib: L, prof: P }), filterBadge("reels", { tr: { ...TR_DEFAULTS, sort: "newest" }, lib: L, prof: P }),
+  ], ["trending", "newest", "newest", "trending", "newest", "newest", "newest", "character=all", "profile=lena.moves&character=all&sort=newest", "character=all&sort=trending", "profile=lena.moves&character=all"]);
+  check("RA1 the phone's badge: the tab — Recently added (or none) off, Trending on; a library — Trending (or none) off, Newest on", [
+    filterBadge("reels", { tr: { ...TR_DEFAULTS, sort: "trending" }, lib: L, prof: P }), filterBadge("reels", { tr: { ...TR_DEFAULTS, sort: "newest" }, lib: L, prof: P }), filterBadge("reels", { tr: TR_DEFAULTS, lib: L, prof: P }),
     filterBadge("library", { tr: TR_DEFAULTS, lib: { ...L, sort: "trending" }, prof: P }), filterBadge("library", { tr: TR_DEFAULTS, lib: { ...L, sort: "newest" }, prof: P }),
-  ], [0, 1, 0, 1]);
+  ], [1, 0, 0, 0, 1]);
   const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
   const flt = readFileSync("src/components/trending/TrendingFilter.tsx", "utf8");
-  check("TB4 the page: both SortDrops and both phone SortChips fall back on DEFAULT_SORT; Highlights (no Sort) stay Newest; the Sort lit off the default", [
-    (pg.match(/<Sort(?:Drop|Chips) value=\{url\.(?:tr|lib)\.sort \?\? DEFAULT_SORT\}/g) ?? []).length, /"newest"/.test(pg.replace(/libKind === "highlights" \? \{ sort: "newest" as const \}/, "")),
-    /libKind === "highlights" \? \{ sort: "newest" as const \}/.test(pg), /chosen=\{value !== DEFAULT_SORT\}/.test(flt),
-  ], [4, false, true, true]);
+  // repinned 2026-12-12 (RA1): the tab's SortDrop + SortChips read trSortOf (its own default), the library's DEFAULT_SORT
+  check("RA1 the page: the library's SortDrop + SortChips fall back on DEFAULT_SORT, the tab's on trSortOf; Highlights (no Sort) stay Newest; the Sort lit off its own default", [
+    (pg.match(/<Sort(?:Drop|Chips) value=\{url\.lib\.sort \?\? DEFAULT_SORT\}/g) ?? []).length, (pg.match(/<Sort(?:Drop|Chips) value=\{trSortOf\(url\.tr\)\}/g) ?? []).length,
+    /"newest"/.test(pg.replace(/libKind === "highlights" \? \{ sort: "newest" as const \}/, "")),
+    /libKind === "highlights" \? \{ sort: "newest" as const \}/.test(pg), /chosen=\{value !== \(lib \? DEFAULT_SORT : TR_DEFAULT_SORT\)\}/.test(flt),
+  ], [2, 2, false, true, true]);
 }
 
 // ── LT1 (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the page's NAME, wherever a user reads it ──
@@ -1517,11 +1526,12 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("TS1 sortRows trending_now = trendingNowScore(trendingScore) (the CRM's: scale 14 days, power 2)", [
     TM.trendingNowScore(3, NOW - 14 * 86_400_000, NOW), TM.trendingNowScore(3, NOW, NOW),
   ], [0.75, 3]);
-  check("TS1 the URL: trending_now and latest read and written on the Trending tab; old values still read; Trending (the default) never written", [
-    rd("sort=trending_now").tr.sort, rd("sort=latest").tr.sort, rd("sort=trending").tr.sort, rd("sort=views").tr.sort, rd("sort=likes").tr.sort, rd("sort=engagement").tr.sort, rd("").tr.sort ?? TM.DEFAULT_SORT,
+  // repinned 2026-12-12 (RA1): the tab's default is Recently added — sort=trending written, an absent sort = newest
+  check("TS1 the URL: trending_now and latest read and written on the Trending tab; old values still read; Recently added (the default — RA1) never written", [
+    rd("sort=trending_now").tr.sort, rd("sort=latest").tr.sort, rd("sort=trending").tr.sort, rd("sort=views").tr.sort, rd("sort=likes").tr.sort, rd("sort=engagement").tr.sort, TM.trSortOf(rd("").tr),
     TM.sortParam("latest"), TM.sortParam("trending_now"), TM.sortParam("oldest"),
     trSearch({ ...TR_DEFAULTS, sort: "trending_now" }), trSearch({ ...TR_DEFAULTS, sort: "latest" }), trSearch({ ...TR_DEFAULTS, sort: "trending" }),
-  ], ["trending_now", "latest", "trending", "views", "likes", "trending", "trending", "latest", "trending_now", null, "character=all&sort=trending_now", "character=all&sort=latest", "character=all"]);
+  ], ["trending_now", "latest", "trending", "views", "likes", "trending", "newest", "latest", "trending_now", null, "character=all&sort=trending_now", "character=all&sort=latest", "character=all&sort=trending"]);
   check("TS1 a library: no Latest (read as its default); its words: Newest kept, Most viewed / Most liked", [
     rd("profile=lena.moves&sort=latest").lib.sort ?? TM.DEFAULT_SORT, TM.LIB_SORT_ORDER.map((k) => TM.LIB_SORT_WORD[k]),
   ], ["trending", ["Trending now", "Trending (all time)", "Newest", "Most viewed", "Most liked"]]);
