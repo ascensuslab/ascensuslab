@@ -2,15 +2,15 @@
 
 // OG1 (2026-12-03): an original's use badge and what it opens. The badge (a spark + the number of runs that used it as a
 // reference; nothing when none did) sits at a tile's bottom right — the Trending Hub, the Studio's Trending and Saved,
-// the Saved page. A click opens THE Lightbox (the owner's rule: every full open of media is the Lightbox) on the original,
-// its rail walking on through everything made from it, newest first.
+// the Saved page. A click opens the original's view (MF1, OriginalFamily.tsx): the original apart, what was made from it
+// beside it; any one opens THE Lightbox (the owner's rule: every full open of media is the Lightbox).
 
-import { useCallback, useState, type ReactNode } from "react";
-import Lightbox from "@/components/lightbox/Lightbox";
+import { useCallback, useRef, useState, type ReactNode } from "react";
+import OriginalFamily from "./OriginalFamily";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { Icon } from "@/components/blueprints/bits";
 import { lbItemOf, statsOfItem, type ReelRow } from "@/components/trending/trendingModel";
-import { feedItemsOf, lightboxItemsOf, type FeedItem, type ItemFrom } from "@/components/feed/feedItems";
+import { feedItemsOf, type FeedItem, type ItemFrom } from "@/components/feed/feedItems";
 import { feedFilter, feedRead } from "@/components/feed/useJobsFeed";
 import { toast } from "@/components/ui/feedback";
 import { createClient } from "@/lib/supabase/client";
@@ -75,19 +75,29 @@ export function originalLbItems(item: TrendingItem, n: number | null): LbItem[] 
 
 export type OriginalTarget = { item: TrendingItem; n: number | null; runs: readonly string[] };
 
-/** the original's Lightbox: `open(target)` reads its outputs and opens on it; `node` is drawn by the host once */
+/** the badge's view (MF1, OriginalFamily.tsx): `open(target)` shows the original apart from what was made from it, then
+ *  reads its outputs; `node` is drawn by the host once */
 export function useOriginalBox(): { open: (t: OriginalTarget) => void; node: ReactNode } {
-  const [items, setItems] = useState<LbItem[]>([]);
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [on, setOn] = useState<{ head: LbItem[]; where: string; outs: FeedItem[] | null } | null>(null);
+  const seq = useRef(0);
   const open = useCallback((t: OriginalTarget) => {
     const head = originalLbItems(t.item, t.n);
-    setItems(head);
-    setOpenKey(head[0]?.key ?? null);
+    const handle = t.item.author_handle.startsWith("@") ? t.item.author_handle : `@${t.item.author_handle}`;
+    const where = t.n !== null && t.item.media.length > 1 ? `${handle} · picture ${t.n + 1} of ${t.item.media.length}` : handle;
+    const mine = ++seq.current;
+    setOn({ head, where, outs: null });
     outputsOfRuns(t.runs, originalFromOf(t.item, t.n))
-      .then((outs) => setItems([...head, ...lightboxItemsOf(outs, outs)]))
-      .catch((e: unknown) => toast({ kind: "err", title: "What was made from it could not be read", detail: e instanceof Error ? e.message : String(e) }));
+      .then((outs) => mine === seq.current && setOn((o) => (o ? { ...o, outs } : o)))
+      .catch((e: unknown) => {
+        if (mine === seq.current) setOn((o) => (o ? { ...o, outs: [] } : o));
+        toast({ kind: "err", title: "What was made from it could not be read", detail: e instanceof Error ? e.message : String(e) });
+      });
   }, []);
-  return { open, node: <Lightbox items={items} openKey={openKey} onOpen={setOpenKey} /> };
+  const close = useCallback(() => {
+    seq.current++;
+    setOn(null);
+  }, []);
+  return { open, node: on ? <OriginalFamily original={on.head} outs={on.outs} where={on.where} onClose={close} /> : null };
 }
 
 /** the badge: nothing when it was never used */
