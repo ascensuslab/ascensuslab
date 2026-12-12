@@ -81,7 +81,8 @@ check("no visit: outOfStrip = isOut", [["r-out", undefined], ["r-out", "r-out#1"
 
 // the hand-off: once per hand-off, through the sessions, never straight into the strip
 const src = readFileSync(new URL("../src/components/studio/play/StudioPlay.tsx", import.meta.url), "utf8");
-check("open path waits for the sessions (setOpened, twice: try + carousel)", (src.match(/setOpened\(\{|setOpened\(t\.model/g) ?? []).length, 2);
+// NT1 repin (12-12): ?show=<run> (a click on the running-jobs tray) goes through setOpened too, try + carousel
+check("open path waits for the sessions (setOpened, four times: ?open= try + carousel, ?show= try + carousel)", (src.match(/setOpened\(\{|setOpened\(t\.model|setOpened\(t\)/g) ?? []).length, 4);
 check("no opened try added straight to the strip", /addTryRef\.current\(t\.model|addTryRef\.current\(\{ id: runId/.test(src), false);
 // once per hand-off, keyed by the opened object: the same run opened again later (after a tab tap) switches again
 check("once per hand-off (not per run id)", src.includes("openedDone.current === opened)") && src.includes("openedDone.current = opened;") && !src.includes("openedDone.current === opened.id"), true);

@@ -19,6 +19,7 @@ import { redirect } from "next/navigation";
 import AppShell from "@/components/shell/AppShell";
 import "@/components/models/models.css";
 import "@/components/search/search.css"; // Search · ⌘K, the palette + the phone screen
+import "@/components/runTray/runTray.css"; // NT1 · the running-jobs tray (AppShell draws it)
 import { createClient } from "@/lib/supabase/server";
 import { type TeamRole } from "@/lib/team";
 import { claimsOptions } from "@/lib/supabase/jwks";
