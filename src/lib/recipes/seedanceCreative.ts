@@ -23,6 +23,9 @@ export const seedanceCreative: Recipe = {
   settings: { neon: SC_NEON, reasoning: "medium", repairs: 1 },
   outline: { slug: SC_SLUG, version: SC_VERSION },
   finals: [],
+  // LS1 (2026-12-12): Neon watches clips up to 120 s; the llm node re-encodes one over 8 MB to 720p before it goes, which
+  // on the 0.5 vCPU default can outlast the encode's 180 s limit — 1 vCPU, as the swap video's re-encodes (RL1b)
+  machine: "small-2x",
   async run({ input, node, code, skip }) {
     const plan = await code(SC_STEP.plan, (i: { request?: unknown }) => scPlanOf(i, isOwnStorageUrl), { request: input("request") });
     const manifest = plan.manifest as AssetManifest;

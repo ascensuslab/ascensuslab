@@ -123,7 +123,6 @@ import { VOICE_ENGINE, VOICE_NAME, isVoiceEngine } from "@/lib/studio/voiceEngin
 import { useVoiceEngine } from "./voice/useVoiceEngine";
 import { VOICE_PLACE, VoiceBlock, VoiceFoot } from "./voice/VoiceBar";
 import { SC_ENGINE, SC_NAME, isScEngine } from "@/lib/studio/seedanceCreative";
-import { SC_CLIP_MAX_S } from "@/lib/seedanceCreative/model";
 import { useSeedanceCreative } from "./seedanceCreative/useSeedanceCreative";
 import { SC_CLIP_PLACE, SC_PICS_PLACE, ScBlock, ScFoot, scSpotOf } from "./seedanceCreative/SeedanceCreativeBar";
 import { useSwapViews } from "./swap/useSwapViews";
@@ -865,9 +864,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const carouselReady = useBarPlace(carouselOn ? { id: "carousel-picture", order: 0, accepts: pictureAccepts(), put: (p) => carousel.setPicture(p) } : null);
   const voiceReady = useBarPlace(voiceOn ? { id: VOICE_PLACE, order: 0, accepts: reelAccepts(`The ${VOICE_NAME} engine takes a video`), put: (p) => voice.setVideo(p), showsIncoming: true } : null);
   const incomingVoice = useIncoming(voiceOn ? VOICE_PLACE : null);
-  // SC1: Seedance creative's places — the clip (one; a longer reel lands as its first 30 s), her four / more of her / a
-  // product, prop or scene (an aimed spot per tile), and any other picture (the place clicked for, else by kind)
-  const scClipReady = useBarPlace(scOn ? { id: SC_CLIP_PLACE, order: 0, accepts: reelAccepts("The clip is a video: Neon watches it"), put: (p) => sc.setClip(p), maxSeconds: SC_CLIP_MAX_S, showsIncoming: true } : null);
+  // SC1: Seedance creative's places — the clip (one, whole: LS1 — the Length condenses a long reel, so nothing is cut on
+  // the way in; one longer than Neon watches is refused by Write in words), her four / more of her / a product, prop or
+  // scene (an aimed spot per tile), and any other picture (the place clicked for, else by kind)
+  const scClipReady = useBarPlace(scOn ? { id: SC_CLIP_PLACE, order: 0, accepts: reelAccepts("The clip is a video: Neon watches it"), put: (p) => sc.setClip(p), showsIncoming: true } : null);
   const incomingSc = useIncoming(scOn ? SC_CLIP_PLACE : null);
   useBarPlace(scOn ? { id: SC_PICS_PLACE, order: 1, aimed: true, accepts: pictureAccepts(), put: (p, at) => sc.put(p, scSpotOf(at)) } : null);
   useBarPlace(scOn ? { id: "sc-more", order: 1, accepts: pictureAccepts(), put: (p) => sc.put(p, null) } : null);

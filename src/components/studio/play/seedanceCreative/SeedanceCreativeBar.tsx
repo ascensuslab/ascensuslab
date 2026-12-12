@@ -7,7 +7,7 @@
 // price). Only the bar is the engine's: its tries are the Studio's own.
 
 import { Icon, Menu } from "@/components/blueprints/bits";
-import { SeedSetting, Setting } from "@/components/playground/InputsPanel";
+import { RangeControl, SeedSetting, Setting } from "@/components/playground/InputsPanel";
 import { isShapeField } from "@/lib/studio/play";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
 import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_LIMITS, SC_MAX_IMAGES } from "@/lib/seedanceCreative/model";
@@ -168,6 +168,12 @@ export function ScBlock({ c, herName, hasHer, clipReady, incoming, aim, onAdd, o
             <span className="l">Physics</span>
             <Menu label="Physics" value={s.physics} options={PHYSICS_PRESETS.map((p) => ({ value: p, label: PHYSICS_NAMES[p] }))} onPick={(p) => set({ physics: p as typeof s.physics })} />
           </div>
+          {c.length && c.lengthField ? (
+            <div className="cs-setr sc-len">
+              <span className="l">Length</span>
+              <RangeControl f={c.lengthField} label="Length" value={c.length.seconds ?? undefined} auto={c.length.auto ?? undefined} onValue={(v) => c.setParam("duration", v)} />
+            </div>
+          ) : null}
         </div>
         <div className="rv-text">
           <textarea

@@ -377,7 +377,7 @@ const RANGE_TICKS = 40;
 /** DR1 — a schema range (MAGI 2's Duration 4–30, Kling 4.0's 3–30, a guidance scale): the slider, a dot per step under it
  *  when they fit, and the number box at its right. The box takes typing; it is snapped to the step and clamped to the
  *  range on Enter or when it loses focus, so only a value the model accepts is ever sent. */
-function RangeControl({ f, label, value, auto, onValue }: { f: FieldSpec & { min: number; max: number }; label: string; value: FieldValue | undefined; auto?: RangeAuto; onValue: (v: FieldValue) => void }) {
+export function RangeControl({ f, label, value, auto, onValue }: { f: FieldSpec & { min: number; max: number }; label: string; value: FieldValue | undefined; auto?: RangeAuto; onValue: (v: FieldValue) => void }) {
   const fallback = rangeValue(f, f.default, f.min);
   // AD1: while Auto is on, the slider and the box show the length Auto sends (the reference video's, snapped and clamped)
   const autoOn = !!auto?.on;

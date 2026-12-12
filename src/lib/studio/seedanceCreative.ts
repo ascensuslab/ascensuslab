@@ -8,11 +8,11 @@
 
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { descriptionOf, readStoredLook } from "@/lib/characterSwap/look";
-import { buildAssetManifest } from "@/lib/seedance/creativeEngine/manifest";
+import { buildAssetManifest, SEEDANCE_MAX_DURATION_S, SEEDANCE_MIN_DURATION_S } from "@/lib/seedance/creativeEngine/manifest";
 import { validateSeedancePrompt } from "@/lib/seedance/creativeEngine/validator";
 import type { AppealPreset, AssetManifest, BoundImageSlot, EngineRequest, PhysicsPreset, ValidationReport } from "@/lib/seedance/creativeEngine/types";
 import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_CLIP_MAX_S, SC_LIMITS, SC_MAX_IMAGES, type ScItemRole } from "@/lib/seedanceCreative/model";
-import type { StudioValue } from "@/lib/studio/play";
+import type { RangeAuto, StudioValue } from "@/lib/studio/play";
 
 /** the "-video" ending makes it a Video Studio engine (lib/studio/play.ts studioKindOf) */
 export const SC_ENGINE = "custom:seedance-creative-video";
@@ -177,6 +177,27 @@ export function scManifestOf(bound: Pick<EngineRequest, "model" | "assets"> | nu
 }
 /** the tag a picture has in the manifest ("@Image3"), "" when it has none. Pure. */
 export const tagOfUrl = (m: AssetManifest | null, url: string | null | undefined): string => (url && m ? (m.images.find((i) => i.uri === url)?.tag ?? "") : "");
+
+// ── LS1: the Length — Seedance's duration on the bar, Auto = the clip's length ────────────────────────────────────
+/** the Length slider: its span, its Auto (the button beside it; null = no clip to be as long as), and the seconds it
+ *  sends (null while the clip's length is read). */
+export type ScLength = { min: number; max: number; auto: RangeAuto | null; seconds: number | null; waiting: boolean };
+/** the Length (LS1, the owner 12-12: "it should be automatic on the video length, but then if we slide it down, then Neon
+ *  will summarize this video into like a more compact version"): Seedance's duration, 4 s up to the clip's length
+ *  (Seedance makes 30 s at most, so a longer clip starts at 30 and is condensed). Auto (nothing picked, or the Auto
+ *  button) = the clip's length; a picked length is kept, never above the clip's. `own` = params.duration; `clip`: its
+ *  seconds, undefined while read, null / false = none to read (the slider spans Seedance's 4–30, starting at
+ *  `fallback`). Pure. */
+export function scLengthOf(own: StudioValue | undefined, clip: number | null | undefined | false, fallback: number): ScLength {
+  const min = SEEDANCE_MIN_DURATION_S;
+  const clamp = (n: number) => Math.min(SEEDANCE_MAX_DURATION_S, Math.max(min, Math.round(n)));
+  const full = typeof clip === "number" && clip > 0 ? clamp(clip) : null;
+  const max = full === null ? SEEDANCE_MAX_DURATION_S : Math.max(full, min + 1);
+  const hand = typeof own === "number" && own > 0 ? Math.min(max, clamp(own)) : null;
+  const offered = clip !== false && clip !== null;
+  const on = offered && hand === null;
+  return { min, max, auto: offered ? { on, seconds: full } : null, seconds: on ? full : (hand ?? clamp(fallback)), waiting: on && full === null };
+}
 
 /** her description (her page's "Her description"), as his model.look. Pure. */
 export const lookOf = (c: Pick<CharacterWithAssets, "settings"> | null): string => (c ? descriptionOf(readStoredLook(c.settings?.look)) : "");

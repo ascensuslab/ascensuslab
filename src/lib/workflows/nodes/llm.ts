@@ -24,8 +24,9 @@
 //                    (slice AD: wav / mp3 as they are, else a small mp3). Every file is the user's own (ownStoragePathError,
 //                    before any fetch); ≤ 10 pictures, ≤ 1 clip, ≤ 1 sound; the model must take each kind.
 //   maxSeconds       (SD1, 2026-10-15) the longest clip this step sends, in seconds: absent = 14 (the Wan cap, its
-//                    words); Video · Seedance 2.5 says 30 (the writer watches the whole reel). 1–30 — a clip of one
-//                    message is inlined, and the model's own ceiling on a video part is the transport's
+//                    words); Video · Seedance 2.5 says 30 (the writer watches the whole reel), Seedance creative 120
+//                    (LS1). 1–120 — a clip of one message is inlined (re-encoded to 720p over 8 MB, at most 48 MB), and
+//                    the model's own ceiling on a video part is the transport's
 //   temperature      0–2 (the field's default 0.7 = the transport's: absent, the request carries 0.7) · max_tokens · seed
 //   reasoning        true → the request's `reasoning: { "enabled": true }`
 //   response_format  EXACTLY the request field: { "type": "json_schema", "json_schema": { "name": "<name>", "strict": true,
@@ -106,7 +107,8 @@ export const LLM_DEFAULT_TEMPERATURE = 0.7;
 const VIDEO_EST_SECONDS = 14; // an unmeasured clip is estimated at the longest taken (the step's maxSeconds when it says one)
 /** SD1 (2026-10-15): a step's `maxSeconds` — the longest clip it sends; absent = the Wan cap (14 s, clipIsTooLong's words) */
 export const LLM_DEFAULT_MAX_SECONDS = 14;
-export const LLM_MAX_SECONDS_CAP = 30;
+/** the most a step may ask for: Seedance creative's Neon watches up to 120 s (LS1, 2026-12-12: a long reel condensed) */
+export const LLM_MAX_SECONDS_CAP = 120;
 /** the clip over the step's cap, in words: the Wan cap in today's words, any other cap alike (measure.ts's shape) */
 export const llmClipTooLong = (seconds: number, max: number): string =>
   max === LLM_DEFAULT_MAX_SECONDS ? clipTooLong(seconds) : `The clip is ${seconds.toFixed(1)} s. This step takes at most ${max} s — trim it first.`;
