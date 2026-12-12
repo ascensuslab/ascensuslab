@@ -149,7 +149,8 @@ export function nobgOf(a: CharacterAsset): string | null {
  *  the original, contained) */
 export const slotPictureUrl = (a: CharacterAsset): string => nobgOf(a) ?? a.url;
 
-export type TurnVideo = { url: string; poster?: string; label: string };
+/** `h264` (VID2): the derived H.264 copy every browser plays, beside the stored original (`url`, often 10-bit HEVC) */
+export type TurnVideo = { url: string; poster?: string; label: string; h264?: string };
 export type Turn = { base: string; frames: number; width: number; height: number; videos?: TurnVideo[] };
 /** her turn (characters.turn), else null: a base URL and a whole number of frames, with their size; `videos` (VID1) only
  *  when she has at least one (a URL and a label each) */
@@ -173,7 +174,8 @@ export function turnVideosOf(t: object | null | undefined): TurnVideo[] {
     const url = str(o.url);
     const label = str(o.label);
     const poster = str(o.poster);
-    return url && label ? [{ url, ...(poster ? { poster } : {}), label }] : [];
+    const h264 = str(o.h264);
+    return url && label ? [{ url, ...(poster ? { poster } : {}), label, ...(h264 ? { h264 } : {}) }] : [];
   });
 }
 /** her templates (characters.templates: key → URL); only string URLs are kept */

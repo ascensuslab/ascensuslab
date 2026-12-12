@@ -103,8 +103,9 @@ export type Character = {
 /** her turn — `frames` pictures `${base}/00.webp` … , each `width` × `height` (60 frames, 6° apart); `videos` = her 360°
  *  turnaround videos on our storage (VID1, 2026-12-12: optional, a jsonb key — absent = none) */
 export type CharacterTurn = { base: string; frames: number; width: number; height: number; videos?: CharacterTurnVideo[] };
-/** one 360° video of her: the stored original (never re-encoded), an optional first-frame poster, its label */
-export type CharacterTurnVideo = { url: string; poster?: string; label: string };
+/** one 360° video of her: the stored original (never re-encoded), an optional first-frame poster, its label; `h264` (VID2)
+ *  = an optional derived H.264 copy beside it (8-bit 4:2:0, faststart) that every browser decodes — the original stays */
+export type CharacterTurnVideo = { url: string; poster?: string; label: string; h264?: string };
 export type CharacterAsset = {
   id: string;
   character_id: string;

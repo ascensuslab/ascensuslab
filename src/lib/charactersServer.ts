@@ -180,7 +180,8 @@ function readTurn(v: unknown): CharacterTurn | null {
   const videos = readTurnVideos(o.videos);
   return { base: o.base, frames: o.frames, width: o.width, height: o.height, ...(videos.length ? { videos } : {}) };
 }
-/** her turn's videos (VID1): each on our storage with a label; a poster kept only when it is on our storage too */
+/** her turn's videos (VID1): each on our storage with a label; a poster, and its H.264 copy (VID2), kept only when on our
+ *  storage too */
 export function readTurnVideos(v: unknown): CharacterTurnVideo[] {
   if (!Array.isArray(v)) return [];
   const out: CharacterTurnVideo[] = [];
@@ -189,7 +190,7 @@ export function readTurnVideos(v: unknown): CharacterTurnVideo[] {
     const o = x as Record<string, unknown>;
     const label = typeof o.label === "string" ? o.label.trim().slice(0, 80) : "";
     if (!isOwnStorageUrl(o.url) || !label) continue;
-    out.push({ url: o.url, ...(isOwnStorageUrl(o.poster) ? { poster: o.poster } : {}), label });
+    out.push({ url: o.url, ...(isOwnStorageUrl(o.poster) ? { poster: o.poster } : {}), label, ...(isOwnStorageUrl(o.h264) ? { h264: o.h264 } : {}) });
   }
   return out.slice(0, 8);
 }
