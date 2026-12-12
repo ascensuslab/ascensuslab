@@ -352,13 +352,14 @@ export default function CharacterPage({ id }: { id: string }) {
   }, []);
 
   const ids = useMemo(() => (all ?? []).map((x) => x.id), [all]);
-  const stats = useCharacterStats(ids);
+  // SP-W5 2: her counts and her rows are asked on arrival (not once the list is in: the routes answer only the account's own)
+  const stats = useCharacterStats(ids, { early: true });
   const agencyList = useAgencyList();
   const agencyVoices = useAgencyVoices();
   const tags = useMemo(() => (c ? tagsOf(c) : []), [c]);
   const { names: useNames, uses } = useUses(tags);
   const roles = useRolesReady();
-  const made = useMadeWith(load === "ok" ? cid : null);
+  const made = useMadeWith(cid);
 
   const avatar = c ? characterAvatar(c) : null;
   // the ambient: her avatar, else her first picture on the page (a slot by number, then an extra); none → off

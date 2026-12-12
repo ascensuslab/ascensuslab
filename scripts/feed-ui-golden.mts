@@ -802,12 +802,15 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ], [[swapFrom], [own], [null]]);
   // the wiring: the runs read takes the three inputs; Saved and Made with share it; the original's box
   const runsRead = readFileSync("src/components/feed/useFeedRuns.ts", "utf8");
+  // SP-W5 2 (2026-12-12) REPIN: the columns and the row → info rule moved to lib/feedRunRows.ts (the made-with route
+  // reads the same runs on the server); the store reads with them
+  const runCols = readFileSync("src/lib/feedRunRows.ts", "utf8");
   const saved = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   const made = readFileSync("src/components/characters/MadeWith.tsx", "utf8");
   const box = readFileSync("src/components/originals/OriginalBox.tsx", "utf8");
   const ogView = readFileSync("src/components/originals/OriginalsView.tsx", "utf8");
   check("(m2) the wiring: the runs read takes place / photo / reel (inputs->>…) as `from`; Saved's lightbox and Made with read the runs; an original's box marks what was made from it", [
-    /place:inputs->>place, photo:inputs->>photo, reel:inputs->>reel/.test(runsRead), /from: runFromOf\(r\),/.test(runsRead),
+    /place:inputs->>place, photo:inputs->>photo, reel:inputs->>reel/.test(runCols) && /const \[id, info\] = runInfoOf\(r\);/.test(runsRead), /from: runFromOf\(r\),/.test(runCols),
     /const outRuns = useFeedRuns\(outJobs\);/.test(saved), /lightboxItemsOf\(withRunFrom\(outItems\.filter\(/.test(saved), /from "@\/components\/feed\/useFeedRuns"/.test(made),
     /outputsOfRuns\(t\.runs, originalFromOf\(t\.item, t\.n\)\)/.test(box), /lightboxItemsOf\(madeFrom\(made, from\), made\)/.test(ogView),
   ], [true, true, true, true, true, true, true]);
@@ -2056,8 +2059,10 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   // SB2: the runs read lives in useFeedRuns.ts (Made with and Saved share it) — REPINNED from FeedNext.tsx; a stored
   // entry without `from` is read again too
   const runsRead = readFileSync("src/components/feed/useFeedRuns.ts", "utf8");
+  // SP-W5 2 (2026-12-12) REPIN: RUN_COLS_BY lives in lib/feedRunRows.ts; the store reads with it
+  const runCols = readFileSync("src/lib/feedRunRows.ts", "utf8");
   check("(wd) FeedNext: the runs read takes started_by + created_at (42703 → read again without, for the page's life); a stored entry without startedBy is read again; the rows read is team mode only and asks only rows that carry one; byOf only in team mode", [
-    /const RUN_COLS_BY = `\$\{RUN_COLS_BASE\}, started_by, created_at`;/.test(runsRead), /if \(error && runsByCol && missingColumn\(error, "started_by"\)\) \{\s*runsByCol = false;/.test(runsRead),
+    /export const RUN_COLS_BY = `\$\{RUN_COLS_BASE\}, started_by, created_at`;/.test(runCols) && /read\(runsByCol \? RUN_COLS_BY : RUN_COLS_BASE\)/.test(runsRead), /if \(error && runsByCol && missingColumn\(error, "started_by"\)\) \{\s*runsByCol = false;/.test(runsRead),
     /typeof o\.name === "string" && "startedBy" in o && "from" in o;/.test(runsRead), /const rowsBy = useFeedRowStarters\(jobs, team\.mode\);/.test(next),
     /\.from\("generations"\)\.select\("id, started_by"\)\.in\("id", [^)]*\)\)\.not\("started_by", "is", null\)/.test(next),
     /lightboxItemsOf\([^\n]*, all, team\.mode \? byOf : undefined\)/.test(next), /return s \? whoRowOf\(team\.mode, s\.by, people, s\.at\) : null;/.test(next),
