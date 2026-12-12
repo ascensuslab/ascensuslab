@@ -8,6 +8,15 @@
 .ch-voicetile.has-orb .vbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .ch-voicetile.has-orb .vp{padding-top:4px}
 .vo-box{display:inline-block;flex:none;line-height:0}
+/* VP1 (2026-12-12, docs/VOICE.md "Hear her voice"): the orb you click to hear her voice (PreviewOrb) — the whole orb is the
+   button; a hairline ring while her sample plays; still and not clickable without a sample. Menus' row styles are undone. */
+.vo-prev,.bp-menu .vo-prev,.rv-pop .vo-prev{appearance:none;border:0;margin:0;padding:0;height:auto;flex:none;display:inline-flex;line-height:0;
+  border-radius:50%;background:none;color:inherit;cursor:pointer;transition:transform .12s ease}
+.vo-prev:hover,.bp-menu .vo-prev:hover,.rv-pop .vo-prev:hover{background:none;transform:scale(1.06)}
+.vo-prev.on{box-shadow:0 0 0 2px var(--m-edge-2)}
+.vo-prev.off,.vo-prev.off:hover{cursor:default;transform:none;opacity:.7}
+.vo-prev:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+@media (prefers-reduced-motion:reduce){.vo-prev,.vo-prev:hover{transition:none;transform:none}}
 
 /* the panel */
 .rv{max-width:780px;display:flex;flex-direction:column;gap:8px}
@@ -51,6 +60,9 @@
 .rv-row.on{background:var(--m-sel);font-weight:600}
 .rv-row .ck{width:14px;flex:none;display:flex;align-items:center;justify-content:center}
 .rv-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* VP1: a voice menu row = her orb (plays her sample) + the pick button beside it */
+.rv-vrow{display:flex;align-items:center;gap:2px;padding-left:8px;border-radius:var(--r-row)}
+.rv-vrow .rv-row{flex:1;min-width:0;padding-left:6px}
 .rv-foot{display:flex;align-items:center;gap:10px;min-width:0}
 .rv-foot .sp{flex:1}
 .rv-hint{font-size:11.5px;color:var(--m-faint)}

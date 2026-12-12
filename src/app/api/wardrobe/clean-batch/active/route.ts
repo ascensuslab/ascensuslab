@@ -12,9 +12,13 @@ import { readCleanActive, saveDueCleanRuns } from "@/lib/wardrobeCleanBatchServe
 // The account's clean runs of the last 7 days (one read); per photo its newest run; "done" only 10 minutes after its save.
 // Once answered, a photo shown "saving" is saved now (saveDueCleanRuns for this account, no wait — the minute tick does the
 // same for every account a minute later, so a closed browser changes nothing). Session auth; never cached.
+// SP-W5 1 (2026-12-12): NO route config of its own (it had maxDuration 60). Vercel builds one function per config, and
+// this was the only GET the Library makes on arrival in the 60 s one, which little else warms: measured on www, 1.3–1.7 s
+// after a few quiet minutes against 0.3–0.4 s warm (the database part is ≈ 4 ms). Without it the route sits in the
+// project's default function with the Library's own list read (GET /api/wardrobe) and the shell's reads, at the project's
+// default limit (300 s — the save after the answer stops at its own 50 s budget). Pinned: scripts/warm-routes-golden.mts.
 
 const NO_STORE = { "Cache-Control": "no-store" };
-export const maxDuration = 60;
 
 export async function GET() {
   const { user, refusal } = await requireActiveUser();

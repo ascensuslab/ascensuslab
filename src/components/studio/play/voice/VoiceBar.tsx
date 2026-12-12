@@ -5,7 +5,7 @@
 // settings row for Speaker similarity (VE2: the dub = ElevenLabs Dubbing v2). Only the bar is the engine's: its tries are
 // the Studio's own.
 
-import VoiceOrb from "@/components/voice/VoiceOrb";
+import PreviewOrb from "@/components/voice/PreviewOrb";
 import { PlaceMenu } from "@/components/voice/PlaceMenu";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { Icon, Menu } from "@/components/blueprints/bits";
@@ -56,9 +56,11 @@ export function VoiceBlock({ v, ready, incoming, onAdd, onOpen }: {
   const groups: SlotGroup[] = [
     { key: "video", title: "Reel", note: v.video ? (s.text.trim() ? "her line goes on it" : "dubbed, then lip-synced") : "the video to dub", place: VOICE_PLACE, slots },
   ];
+  // VP1 (2026-12-12): each voice's orb in the menu plays its free sample (PreviewOrb), the name picks it
+  const lead = (x: (typeof v.hers)[number]) => <PreviewOrb voice={x} family={v.families[x.voice_id]} size={16} />;
   const voiceOpts = [
-    ...v.hers.map((x) => ({ value: x.voice_id, label: x.voice_name, note: "Hers" })),
-    ...v.others.map((x) => ({ value: x.voice_id, label: x.voice_name, note: x.model })),
+    ...v.hers.map((x) => ({ value: x.voice_id, label: x.voice_name, note: "Hers", lead: lead(x) })),
+    ...v.others.map((x) => ({ value: x.voice_id, label: x.voice_name, note: x.model, lead: lead(x) })),
   ];
   const speaks = !!s.text.trim();
   return (
@@ -67,7 +69,7 @@ export function VoiceBlock({ v, ready, incoming, onAdd, onOpen }: {
       <SlotsPanel label="The reel to dub or lip-sync" groups={groups} ready={ready} />
       <section className="bp-sec hv" aria-label="What she says" data-hv="on">
         <div className="hv-head">
-          {v.voice ? <VoiceOrb seed={v.voice.voice_id} family={v.families[v.voice.voice_id]} size={24} label={v.voice.voice_name} /> : null}
+          {v.voice ? <PreviewOrb voice={v.voice} family={v.families[v.voice.voice_id]} size={24} /> : null}
           <span className="hv-t">
             <span className="t">What she says</span>
             <span className="s">{speaks ? `In ${v.voice?.voice_name ?? "her voice"}` : "Empty: the reel's own speech is dubbed"}</span>
