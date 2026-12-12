@@ -234,8 +234,9 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   const both = holdUnreadBatches([c1e4, b2, bar, batch, oldImg], new Set());
   check("B13 OP11 both unread: cut at the newest, both read in one go (newest first)", [shorts(both), both.want], [["c1e4"], ["b2-newer", batch.id]]);
   const hookSrc = (await import("node:fs")).readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  const readSrc = (await import("node:fs")).readFileSync("src/lib/history/read.ts", "utf8");
   check("B14 OP11 the hook: the batches' own rows on a read, their aggregates only for the held list's `want` (and a refresh of those shown)", [
-    /full \|\| batchLive\.current \? fetchBatchList\(PAGE\.batches \* k\)/.test(hookSrc),
+    /readHistoryPage\(sb, k, keepSettled \? prev\.wf : null, full \|\| batchLive\.current\)/.test(hookSrc) && /batches \? fetchBatchList\(sb, PAGE\.batches \* k\)/.test(readSrc), // OP11 repin: the readers in lib/history/read.ts
     /return holdUnreadBatches\(merged, new Set\(Object\.keys\(aggs\)\)\);/.test(hookSrc),
     /void aggsOf\(want\)/.test(hookSrc),
     /filter\(\(id\) => id in aggsRef\.current\)/.test(hookSrc),
@@ -479,7 +480,7 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
 // ── LT1 (2026-11-04 — opus5-changes/2026-11-04-load-time/BRIEF.md §B): the runs list reads a batch's COUNT ──
 {
   const { readFileSync } = await import("node:fs");
-  const hook = readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  const hook = readFileSync("src/components/history/useHistoryRuns.ts", "utf8") + readFileSync("src/lib/history/read.ts", "utf8"); // OP11: the readers moved to lib/history/read.ts
   const cols = /const RUN_COLS =\s*"([^"]*)"/.exec(hook)?.[1].split(",").map((c) => c.trim()) ?? [];
   const empty = runFromWorkflow(wf({ id: "aaaa0000-6666-4000-8000-00000000000b", itemCount: 0, status: "queued" }), [], [], IDX);
   const one = runFromWorkflow(wf({ id: "aaaa0000-6666-4000-8000-00000000000c", itemCount: null }), [], [gen("aaaa0000-6666-4000-8000-00000000000c", 1)], IDX);
@@ -525,7 +526,7 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   ], [0]);
   const hook = (await import("node:fs")).readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
   check("OP4 a row patched while a read is in flight → the next pass reads every run's outputs again (the patch cannot be overwritten for good)", [
-    /if \(busy\.current\) rereadRuns\.current = true;/.test(hook), /keepSettled = !!prev && !wantAll\.current && !rereadRuns\.current/.test(hook) /* OP11 repin: Show older keeps what settled (OL) */, hook.includes("keepSettled ? prev.wf : null"),
+    /if \(reading\(\)\) rereadRuns\.current = true;/.test(hook) /* condition 7 repin: the queue's busy */, /const all = wantAll\.current;\s*const reread = rereadRuns\.current;\s*const keepSettled = !!prev && !all && !reread;/.test(hook) /* OP11 repins: Show older keeps what settled (OL); the flags kept for an aborted route read */, hook.includes("keepSettled ? prev.wf : null"),
   ], [true, true, true]);
 }
 
@@ -553,7 +554,7 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   const secs = sectionsOf([runBy, slides], NOW);
   const list = renderToStaticMarkup(withRouter(h(Views.PhoneHistoryList, { sections: secs, a })));
   check("WD1 never in a row or on a tile: the views carry no person (neither the id nor a name)", [list.includes(DAN), list.includes(ADAM), /\bBy\b/.test(txt(list))], [false, false, false]);
-  const hook = readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  const hook = readFileSync("src/components/history/useHistoryRuns.ts", "utf8") + readFileSync("src/lib/history/read.ts", "utf8"); // OP11: the readers moved to lib/history/read.ts
   const page = readFileSync("src/components/history/HistoryPage.tsx", "utf8");
   check("WD1 the hook reads started_by beside the columns (RUN_COLS itself unchanged), a 42703 for it → the same read without, for the page's life; the page's By is whoRowOf(team.mode, …)", [
     /const RUN_COLS_BY = `\$\{RUN_COLS\}, started_by`;/.test(hook), /const BAR_COLS_BY = `\$\{BAR_COLS\}, started_by`;/.test(hook), /const RUN_COLS =\s*"[^"]*"/.exec(hook)?.[0].includes("started_by"),
@@ -581,7 +582,7 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
 // ── OL · OP11 (2026-12-08): Show older keeps what settled — readWorkflowRuns on a fake client: with the last read, only the
 // runs it adds (and the unsettled ones) are asked, and the answer equals a full read ──
 {
-  const { readWorkflowRuns } = await import("@/components/history/useHistoryRuns");
+  const { readWorkflowRuns } = await import("@/lib/history/read");
   type Row = Record<string, unknown>;
   const db: Record<string, Row[]> = { workflow_runs: [], generations: [], trending_items: [] };
   const T0 = Date.parse("2026-12-01T00:00:00Z");
@@ -629,9 +630,9 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   ], [want, true, true]);
   const hook = (await import("node:fs")).readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
   check("OL3 the hook: Show older reads 'older' (a full read that keeps what settled); the mount / a resubscribe ('full') read everything again", [
-    /void load\("older"\)\.finally/.test(hook), /if \(mode !== "live"\) wantFull\.current = true;\s*if \(mode === "full"\) wantAll\.current = true;/.test(hook),
-    /const keepSettled = !!prev && !wantAll\.current && !rereadRuns\.current;/.test(hook), /wantAll\.current = false;/.test(hook),
-    /readWorkflowRuns\(sb, PAGE\.runs \* k, keepSettled \? prev\.wf : null\)/.test(hook),
+    /void load\("older"\)\.then\(/.test(hook) /* condition 7 repin */, /if \(mode !== "live"\) wantFull\.current = true;\s*if \(mode === "full"\) wantAll\.current = true;/.test(hook),
+    /const all = wantAll\.current;\s*const reread = rereadRuns\.current;\s*const keepSettled = !!prev && !all && !reread;/.test(hook), /wantAll\.current = false;/.test(hook),
+    /readHistoryPage\(sb, k, keepSettled \? prev\.wf : null, full \|\| batchLive\.current\)/.test(hook), // OP11 repin: lib/history/read.ts
   ], [true, true, true, true, true]);
 }
 
@@ -702,12 +703,56 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   const { readFileSync } = await import("node:fs");
   const hook = readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
   const rv = readFileSync("src/components/history/run/RunView.tsx", "utf8");
-  check("LS1 a busy load returns the running pass (its do/while takes the queued pass); each load sets and returns it", [
-    /if \(busy\.current\) \{\s*again\.current = true;\s*return pass\.current;\s*\}/.test(hook),
-    /pass\.current = run\(\);\s*return pass\.current;\s*\}, \[keep\]\);/.test(hook),
-    /\} while \(again\.current && alive\.current\);/.test(hook),
-    /void load\("older"\)\.finally\(\(\) => alive\.current && setLoadingOlder\(false\)\)/.test(hook),
-  ], [true, true, true, true]);
+  // LS1 (condition 7, 2026-12-08): the read queue itself — real passes on a clock, not text pins
+  const { passQueue } = await import("@/components/history/passQueue");
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const held: (() => void)[] = [];
+  const fails = new Set<number>();
+  let passes = 0;
+  const errs: string[] = [];
+  const log: string[] = [];
+  const q = passQueue(
+    () => new Promise<void>((res, rej) => { const n = ++passes; log.push(`start ${n}`); held.push(() => { log.push(`end ${n}`); if (fails.has(n)) rej(new Error(`pass ${n}`)); else res(); }); }),
+    (e) => errs.push(String(e)),
+  );
+  const done: string[] = [];
+  const mark = (name: string, p: Promise<boolean>) => void p.then((ok) => done.push(`${name}:${ok}`), () => done.push(`${name}:REJECTED`));
+  mark("mount", q.ask()); await tick();
+  mark("press", q.ask()); mark("live1", q.ask()); await tick(); // asked during pass 1: ONE more pass serves both
+  const busyIn = q.busy();
+  held.shift()!(); await tick(); await tick();
+  const afterP1 = [...done];
+  mark("live2", q.ask()); await tick(); // asked during pass 2 (a batch runs): pass 3 — the press must not wait for it
+  held.shift()!(); await tick(); await tick();
+  const afterP2 = [...done];
+  held.shift()!(); await tick(); await tick();
+  check("LS1 the queue: a call while busy waits for ITS pass (the next to begin), calls during a pass make one more pass, Reading ends with the press's own pass even when a live re-read queues behind it; busy released", [
+    busyIn, afterP1, afterP2, done, passes, q.busy(),
+  ], [true, ["mount:true"], ["mount:true", "press:true", "live1:true"], ["mount:true", "press:true", "live1:true", "live2:true"], 3, false]);
+  fails.add(4);
+  mark("older", q.ask()); await tick();
+  mark("next", q.ask()); await tick();
+  held.shift()!(); await tick(); await tick(); // pass 4 fails
+  const afterFail = [...done];
+  const busyAfterFail = q.busy();
+  held.shift()!(); await tick(); await tick();
+  check("LS1 a failed pass answers its waiters false (never a rejection), reports once, and the pass queued behind it still runs; busy released after", [
+    afterFail.slice(4), busyAfterFail, done.slice(4), errs, passes, q.busy(), log.slice(-4),
+  ], [["older:false"], true, ["older:false", "next:true"], ["Error: pass 4"], 5, false, ["start 4", "end 4", "start 5", "end 5"]]);
+  let up = true;
+  const q2 = passQueue(() => new Promise<void>((res) => held.push(res)), () => {}, () => up);
+  const d2: string[] = [];
+  void q2.ask().then((ok) => d2.push(`a:${ok}`)); await tick();
+  void q2.ask().then((ok) => d2.push(`b:${ok}`)); await tick();
+  up = false; // the page left during pass 1
+  held.shift()!(); await tick(); await tick();
+  check("LS1 the page left: no new pass begins, the waiters left are answered false, busy released", [d2, held.length, q2.busy()], [["a:true", "b:false"], 0, false]);
+  check("LS1 the hook: every load asks the queue; only the latest press ends Reading; a failed press puts the scale back to the rows held", [
+    /const queue = queueOf\(\);[\s\S]{0,200}?return queue\.ask\(\);/.test(hook),
+    /if \(!alive\.current \|\| scaleRef\.current !== k\) return;\s*if \(!ok && keptScale\.current < k\) \{\s*scaleRef\.current = Math\.max\(1, keptScale\.current\);/.test(hook),
+    /keep\(\{ wf, bar, batches, chars, trashed: got\.trashed \}\);\s*keptScale\.current = k;/.test(hook),
+    /busy\.current|again\.current|pass\.current/.test(hook),
+  ], [true, true, true, false]);
   check("LS2 the run view: the output tiles (2) and the Studio buttons (2) never prefetch; the crumbs / Back do", [
     (rv.match(/<Link key=\{o\.seg\} prefetch=\{false\} href=\{`\/history\/\$\{m\.id\}\/\$\{o\.seg\}`\}/g) ?? []).length,
     (rv.match(/<Link prefetch=\{false\} href=\{studio\.href\}/g) ?? []).length,
@@ -734,6 +779,102 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   );
   const noKept = runFromWorkflow(wf({ id: CL, itemCount: 1 }), [kid(CL, 0, "done")], tries.slice(0, 2), IDX);
   check("OC3 a Clean outfit child's tile = its kept try (1 → first, 2 → retry); without kept: the last", [clean.tiles.map((t) => t.url), noKept.tiles.map((t) => t.url)], [[OUT(CL, 1), OUT(CL, 4)], [OUT(CL, 2)]]);
+}
+
+// ── SL · RD · OP11 (2026-12-08): History's full read as one same-origin request (GET /api/history/read, lib/history/read.ts)
+//   SL  the bar rows' params lose SLIM_DROPPED (by name) — the builders never touch a dropped path (a Proxy throws if one
+//       does), the built runs are byte-equal with and without, the input is not changed;
+//   RD  k is a power of two up to 64; the answer's shape; readHistoryRoute: ok / failed (status, JSON, shape, network) /
+//       aborted (never a fallback); the hook's route → once the direct read; the route's own rules (session client, only
+//       k and trash, streamed, Server-Timing with the body's bytes, no-store)
+{
+  const { readFileSync } = await import("node:fs");
+  const R = await import("@/lib/history/read");
+  const { readHistoryRoute, historyReadUrl } = await import("@/components/history/historyRoute");
+  const { barMoney: realMoney } = await import("@/components/history/useHistoryRuns");
+  const { groupCarousels } = await import("@/components/carousel/carouselJobs");
+  const fxRow = (f: string) => JSON.parse(readFileSync(`scripts/fixtures/studio/${f}`, "utf8")) as BarGen;
+  const kb = (n: number) => "x".repeat(n * 1024);
+  const every = { prompt: kb(100), run: { sent: { a: kb(50) }, estimate: { usd: 1 }, outputs: [kb(10)], kind: "image", inputs: { ratio: "3:4" } }, promptMeta: { t: kb(40) }, swap: { refs: [kb(30)], task: { id: kb(20) }, batch: "b1" }, via: "studio", analysis: { text: kb(25) }, atlasKey: "own", width: 768, height: 1024 };
+  const rows: BarGen[] = [
+    fxRow("qwen-swap.row.json"), fxRow("wan-bar.row.json"), barWan,
+    { ...barWan, id: "aaaa0000-9999-4000-8000-0000000000a1", mode: "image", model: "seedream", params: { ...every } },
+    { ...barWan, id: "aaaa0000-9999-4000-8000-0000000000a2", mode: "image", model: "upscale", params: { ...every, upscale: { from: "x", usd: 0.01 } } },
+    { ...barWan, id: "aaaa0000-9999-4000-8000-0000000000a3", mode: "image", model: "nano", params: { ...every, carousel: { id: "c1", index: 0, total: 2 } } },
+    { ...barWan, id: "aaaa0000-9999-4000-8000-0000000000a4", mode: "image", model: "nano", params: { ...every, carousel: { id: "c1", index: 1, total: 2 } } },
+  ];
+  const dropped = new Set<string>(R.SLIM_DROPPED);
+  const touched: string[] = [];
+  const guard = (v: unknown, path: string): unknown =>
+    !v || typeof v !== "object" ? v : new Proxy(v as object, {
+      get(o, k, r) {
+        if (typeof k !== "string") return Reflect.get(o, k, r);
+        const p = path ? `${path}.${k}` : k;
+        if (dropped.has(p)) { touched.push(p); throw new Error(`a History builder read the dropped params.${p}`); }
+        return guard(Reflect.get(o, k, r), Array.isArray(o) ? path : p);
+      },
+    });
+  const build = (rs: BarGen[]) => { const { list, groups } = groupCarousels(rs); return list.map((x) => runFromBar(groups.get(x.id)?.slides ?? [x], realMoney, IDX)); };
+  const before = JSON.stringify(rows);
+  let threw = "";
+  let guarded = "";
+  try { guarded = JSON.stringify(build(rows.map((r) => ({ ...r, params: guard(R.slimParams(r.params), "") as BarGen["params"] })))); } catch (e) { threw = String(e); }
+  const slim = rows.map((r) => ({ ...r, params: R.slimParams(r.params) as BarGen["params"] }));
+  const has = (p: unknown, path: string) => path.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), p) !== undefined;
+  check("SL1 the ten dropped subtrees by name; the builders over the slim rows never touch one (guard), runs byte-equal to the full rows'; the input untouched", [
+    [...R.SLIM_DROPPED], threw, touched.length, guarded === JSON.stringify(build(rows)), JSON.stringify(rows) === before,
+  ], [["prompt", "run.sent", "promptMeta", "swap.refs", "via", "run.estimate", "run.outputs", "swap.task", "analysis", "atlasKey"], "", 0, true, true]);
+  const s3 = slim[3]!.params as Record<string, unknown>;
+  check("SL2 slimParams keeps everything else (run.kind / run.inputs / swap.batch / width) and the saving is the dropped subtrees: 275 kB of strings + their 170 bytes of keys and structure", [
+    R.SLIM_DROPPED.map((p) => has(s3, p)), ["run.kind", "run.inputs.ratio", "swap.batch", "width", "height"].map((p) => has(s3, p)),
+    JSON.stringify(rows[3]!.params).length - JSON.stringify(s3).length, R.slimParams(null), R.slimParams("x"),
+  ], [R.SLIM_DROPPED.map(() => false), [true, true, true, true, true], 281_770, null, "x"]);
+  check("RD1 k: a power of two from 1 to 64; anything else (0, 3, 128, 01, 1.0, -2, 1e1, none) → null", [
+    ["1", "2", "8", "16", "64"].map(R.readK), ["0", "3", "128", "01", "1.0", "-2", "1e1", "", null].map(R.readK), R.HISTORY_K_MAX,
+  ], [[1, 2, 8, 16, 64], [null, null, null, null, null, null, null, null, null], 64]);
+  const good = { wf: { runs: [], kids: [], gens: [], more: false }, bar: { rows: [], more: true }, batches: { list: [], more: false }, trashed: ["t1"] };
+  check("RD2 the answer's shape: all three lists + their more flags; trashed (strings) when asked", [
+    R.isHistoryAnswer(good, true), R.isHistoryAnswer({ ...good, trashed: undefined }, true), R.isHistoryAnswer({ ...good, trashed: undefined }, false),
+    R.isHistoryAnswer({ ...good, wf: { ...good.wf, more: "no" } }, false), R.isHistoryAnswer({ ...good, bar: null }, false), R.isHistoryAnswer({ ...good, trashed: [1] }, true), R.isHistoryAnswer([], false),
+  ], [true, false, true, false, false, false, false]);
+  const urls: string[] = [];
+  const fake = (answer: () => Response | Promise<Response>) => (async (u: string | URL | Request) => { urls.push(String(u)); return answer(); }) as typeof fetch;
+  const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
+  const sig = () => new AbortController().signal;
+  const kinds = async (rs: Promise<unknown>[]) => (await Promise.all(rs)).map((r) => Object.keys(r as object)[0]);
+  const late = new AbortController();
+  const lateFetch = (async () => { late.abort(); return json(good); }) as typeof fetch;
+  const early = new AbortController();
+  early.abort();
+  const throwsAbort = (async (_u: unknown, init?: RequestInit) => { if (init?.signal?.aborted) throw new DOMException("aborted", "AbortError"); return json(good); }) as typeof fetch;
+  check("RD3 readHistoryRoute: a clean 200 → ok; 500 / 401 / not JSON / wrong shape / a network error / k 128 → failed (the hook reads itself once); an abort before or during → aborted (no fallback)", [
+    await kinds([
+      readHistoryRoute(8, true, sig(), fake(() => json(good))),
+      readHistoryRoute(8, true, sig(), fake(() => json({ error: "x" }, 500))),
+      readHistoryRoute(8, true, sig(), fake(() => json({ error: "x" }, 401))),
+      readHistoryRoute(8, true, sig(), fake(() => new Response("<html>", { status: 200 }))),
+      readHistoryRoute(8, true, sig(), fake(() => json({ ...good, trashed: undefined }))),
+      readHistoryRoute(8, true, sig(), fake(() => { throw new TypeError("Failed to fetch"); })),
+      readHistoryRoute(128, true, sig(), fake(() => json(good))),
+      readHistoryRoute(8, true, early.signal, throwsAbort),
+      readHistoryRoute(8, true, late.signal, lateFetch),
+    ]),
+    urls, historyReadUrl(1, false),
+  ], [["ok", "failed", "failed", "failed", "failed", "failed", "failed", "aborted", "aborted"], Array(6).fill("/api/history/read?k=8&trash=1"), "/api/history/read?k=1"]);
+  const hook = readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  check("RD4 the hook: a full read up to k 64 asks the route (Trash ids folded in); aborted → the queued pass with this pass's asks, no fallback; not ok → the direct read once; the unmount aborts", [
+    /if \(full && k <= HISTORY_K_MAX\) \{\s*const ctl = new AbortController\(\);\s*route\.current = \{ ctl, k \};\s*const r = await readHistoryRoute\(k, true, ctl\.signal\);/.test(hook),
+    /if \("aborted" in r\) \{[\s\S]{0,300}?wantFull\.current = true;\s*if \(all\) wantAll\.current = true;\s*if \(reread\) rereadRuns\.current = true;\s*void charsP\.catch\(\(\) => \{\}\);\s*return;\s*\}/.test(hook),
+    /if \("ok" in r\) got = \{ page: r\.ok, trashed: new Set\(r\.ok\.trashed \?\? \[\]\) \};\s*\}\s*if \(!got\) \{/.test(hook),
+    /alive\.current = false;\s*route\.current\?\.ctl\.abort\(\);/.test(hook),
+    (hook.match(/readHistoryRoute\(/g) ?? []).length, (hook.match(/readHistoryPage\(/g) ?? []).length,
+  ], [true, true, true, true, 1, 1]);
+  const route = readFileSync("src/app/api/history/read/route.ts", "utf8");
+  check("RD5 the route: the session's client (never the service role), the account from the session, only k + trash, streamed, Server-Timing with bytes, no-store", [
+    /import \{ createClient \} from "@\/lib\/supabase\/server";/.test(route), route.includes("createAdminClient"), /readTrashedIdsOf\(sb, user\.id\)/.test(route),
+    /const ASKED = new Set\(\["k", "trash"\]\);/.test(route), /if \(k === null \|\| extra\.length \|\| \(trashRaw !== null && trashRaw !== "1"\)\)/.test(route),
+    route.includes("new ReadableStream<Uint8Array>"), route.includes("`bytes;dur=${bytes.byteLength}`"), route.includes('"Cache-Control": "no-store"'),
+  ], [true, false, true, true, true, true, true, true]);
 }
 
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);

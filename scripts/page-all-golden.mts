@@ -98,7 +98,7 @@ for (const rows of [0, 1, 999, 1000, 2100, 3000, 3500]) {
 // no chunk loop awaits one read after the other; the reel handles stop at the first failed chunk, as before
 {
   const { readFileSync } = await import("node:fs");
-  const h = readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  const h = readFileSync("src/lib/history/read.ts", "utf8"); // repin: the readers moved to lib/history/read.ts (OP11, the same-origin read)
   check("OP11 History reads its chunks 4 at a time", [
     /const CHUNK_LANES = 4;/.test(h),
     (h.match(/await readChunks\(chunks\(/g) ?? []).length,

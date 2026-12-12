@@ -2,6 +2,7 @@
 // aggsOf (aggregateGens). History reads a batch's aggregates only once its list reaches it (OP11). The app no longer
 // writes bulk_batches rows (the MCP's carousel batch tools still do); the old ones keep rendering.
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { gpuUsd } from "@/lib/pricing";
 import { pageAll } from "@/lib/pageAll";
@@ -147,9 +148,9 @@ const EMPTY_AGG: Agg = { done: 0, failed: 0, running: 0, thumbs: [], atlasUsd: 0
 export type BatchRow = Omit<BatchAgg, "done" | "failed" | "running" | "thumbs">;
 
 /** The newest `limit` batches (optionally only those since `sinceIso`), their own rows only — cheap (≤ 40 rows). History
- *  reads the aggregates of a batch only once its list reaches it (OP11, `aggsOf`). */
-export async function fetchBatchList(limit: number, sinceIso?: string): Promise<BatchRow[]> {
-  const supabase = createClient();
+ *  reads the aggregates of a batch only once its list reaches it (OP11, `aggsOf`). `supabase`: the session's client — the
+ *  browser's, or the server's for GET /api/history/read (lib/history/read.ts). */
+export async function fetchBatchList(supabase: SupabaseClient, limit: number, sinceIso?: string): Promise<BatchRow[]> {
   // archived batches stay off the list; the generations aggregate is per listed batch, so it needs no filter
   let q = supabase
     .from("bulk_batches")
