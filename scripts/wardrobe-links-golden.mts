@@ -608,6 +608,63 @@ section("H SP-W5 9 — ?library=1 says where its server time goes (Server-Timing
   AR.setSessionDeps(null);
 }
 
+section("I SP-W5 10 — ?library=1's links read goes out with the other reads (it needs none of them)");
+{
+  const links = [{ item_id: I1, character_id: ANNA, user_id: OWNER, added_by: OWNER, added_at: "2026-11-05T10:00:00.000Z" }];
+  const ev: string[] = [];
+  const fails = new Map<string, string>();
+  const inner = globalThis.fetch;
+  // the items read (the one that selects labels) answers only once the links read has started, or after 80 ms
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const u = new URL(raw);
+    const table = u.pathname.replace(/^\/rest\/v1\//, "");
+    const isItems = table === "wardrobe_items" && (u.searchParams.get("select") ?? "").includes("labels");
+    const name = isItems ? "items" : table === "wardrobe_character_items" ? "links" : table;
+    ev.push(`${name}:start`);
+    if (isItems) {
+      const t0 = Date.now();
+      while (!ev.includes("links:start") && Date.now() - t0 < 80) await new Promise((r) => setTimeout(r, 2));
+    }
+    const f = fails.get(name);
+    const res = f ? new Response(JSON.stringify({ code: "XX000", message: f, details: null, hint: null }), { status: 500, headers: { "content-type": "application/json" } }) : await inner(input, init);
+    ev.push(`${name}:end`);
+    return res;
+  }) as typeof fetch;
+  let unhandled = 0;
+  const onUnhandled = () => void unhandled++;
+  process.on("unhandledRejection", onUnhandled);
+  const go = async (qs = "?library=1") => {
+    ev.length = 0;
+    pg.reset(fixture(links));
+    as(OWNER);
+    const r = await ans(wardrobeRoute.GET(new NextRequest(`http://localhost/api/wardrobe${qs}`)));
+    await new Promise((res) => setTimeout(res, 100));
+    return r;
+  };
+  const before = (a: string, b: string) => ev.indexOf(a) >= 0 && ev.indexOf(b) >= 0 && ev.indexOf(a) < ev.indexOf(b);
+  let r = await go();
+  check("I the links read starts before the items read answers; the answer as before (characters, paths, the order)", [
+    before("links:start", "items:end"), r.status, (r.body?.items ?? []).map((it: Any) => [String(it.id).slice(-2), it.characters]),
+  ], [true, 200, [["02", []], ["01", [ANNA]], ["03", []]]]);
+  r = await go(`?library=1&character=${ANNA}`);
+  check("I her folder: the character read goes out early too; her linked picture + her ★ default", [before("characters:start", "items:end"), r.status, (r.body?.items ?? []).map((it: Any) => String(it.id).slice(-2))], [true, 200, ["01", "03"]]);
+  r = await go(`?library=1&character=${THEIRS}`);
+  check("I another account's character → 404 \"character not found\" (as before)", [r.status, r.body], [404, { error: "character not found" }]);
+  fails.set("items", "the items read failed");
+  fails.set("links", "the links read failed");
+  r = await go();
+  check("I the items read and the links read both fail: the items' words answer (the order of before)", [r.status, /the items read failed/.test(r.body?.error ?? ""), /links/.test(r.body?.error ?? "")], [500, true, false]);
+  fails.delete("items");
+  r = await go();
+  check("I only the links read fails → 500 with its words (as before)", [r.status, /the links read failed/.test(r.body?.error ?? "")], [500, true]);
+  fails.clear();
+  check("I no unhandled rejection in any of these", unhandled, 0);
+  process.off("unhandledRejection", onUnhandled);
+  globalThis.fetch = inner;
+  AR.setSessionDeps(null);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);
 process.exit(0);

@@ -26,9 +26,10 @@ import {
   wardrobeDbError,
   wardrobePrefix, checkLibraryPicture, findWardrobeItemByUrl, readUploaders, referencePictureSize, toWardrobeItem, LIBRARY_TIMING_PARTS } from "@/lib/wardrobeServer";
 import { mediaFamilyOf, typeOfExt } from "@/lib/mediaTypes";
-import { CHARACTER_NOT_FOUND, LINK_BAD_PATH, createCharacterFolder, deleteCharacterFolder, linkedList } from "@/lib/wardrobeLinks";
+import { CHARACTER_NOT_FOUND, LINK_BAD_PATH, createCharacterFolder, deleteCharacterFolder, linkedList, linkedOf, readListLinks } from "@/lib/wardrobeLinks";
 import { withTrashReceipt } from "@/lib/trash/receipt";
 import { timedPart, timingOf, type Timings } from "@/lib/serverTiming";
+import { settled, valueOf } from "@/lib/settled";
 
 // The wardrobe library: the account-wide outfits, backgrounds and misc references, in folders. The file itself is
 // already on R2 — the browser uploads it with uploadFile(file, { scope: wardrobeScope(kind) }), which files it under
@@ -117,12 +118,17 @@ export async function GET(req: NextRequest) {
     const t: Timings<(typeof LIBRARY_TIMING_PARTS)[number]> = { gate: performance.now() - t0 };
     try {
       const admin = createAdminClient();
-      const [all, folders, uploaders] = await timedPart(t, "reads", () => Promise.all([
+      // SP-W5 10: the links' reads go out with the other three (they need none of them); their answer is read after
+      // the three, as before, so an items failure still answers first
+      const r0 = performance.now();
+      const linkReads = settled(timedPart(t, "links", () => readListLinks(admin, user.id, character)));
+      const [all, folders, uploaders] = await Promise.all([
         timedPart(t, "items", () => listWardrobeForUser(admin, user.id)),
         timedPart(t, "folders", () => listWardrobeFolders(admin, user.id, { characters: true })),
         timedPart(t, "uploaders", () => readUploaders(admin, user.id)),
-      ]));
-      const items = await timedPart(t, "links", () => linkedList(admin, user.id, all, character, path));
+      ]);
+      const items = linkedOf(all, valueOf(await linkReads), character, path);
+      t.reads = performance.now() - r0;
       if (!items) return noCharacter();
       // the same body NextResponse.json sent, its shaping + JSON timed and sized
       const j0 = performance.now();

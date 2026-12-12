@@ -184,6 +184,30 @@ export function characterFolderItems<T extends Pick<WardrobeItem, "id" | "charac
   });
 }
 
+/** the reads a list's links need: the account's links (one read of the table) and, when one is asked, the character
+ *  (null = not the account's). SP-W5 10: started on their own, so the Library's read sends them with its other reads. */
+export type ListLinkReads = { links: Map<string, LinkRef[]>; character: AccountCharacter | null };
+export async function readListLinks(admin: SupabaseClient, accountId: string, characterId?: string | null): Promise<ListLinkReads> {
+  const [links, character] = await Promise.all([
+    readAccountLinks(admin, accountId),
+    characterId === undefined || characterId === null ? Promise.resolve(null) : readAccountCharacter(admin, accountId, characterId),
+  ]);
+  return { links, character };
+}
+
+/** the items with their links, from reads already made; `characterId` given → that character's folder only (at `path`
+ *  and under it when given — a path already in its stored form). null = the character is not the account's. Pure. */
+export function linkedOf<T extends WardrobeItem>(
+  items: readonly T[],
+  reads: ListLinkReads,
+  characterId?: string | null,
+  path?: string,
+): (T & { characters: string[]; paths: Record<string, string> })[] | null {
+  const all = withLinks(items, reads.links);
+  if (characterId === undefined || characterId === null) return all;
+  return reads.character ? characterFolderItems(all, reads.character, path) : null;
+}
+
 /** GET /api/wardrobe: the items with their links (one read of the table); `characterId` given → that character's folder
  *  only (at `path` and under it when given — a path already in its stored form). null = the character is not the
  *  account's (the route's 404). */
@@ -194,13 +218,7 @@ export async function linkedList<T extends WardrobeItem>(
   characterId?: string | null,
   path?: string,
 ): Promise<(T & { characters: string[]; paths: Record<string, string> })[] | null> {
-  const [links, character] = await Promise.all([
-    readAccountLinks(admin, accountId),
-    characterId === undefined || characterId === null ? Promise.resolve(null) : readAccountCharacter(admin, accountId, characterId),
-  ]);
-  const all = withLinks(items, links);
-  if (characterId === undefined || characterId === null) return all;
-  return character ? characterFolderItems(all, character, path) : null;
+  return linkedOf(items, await readListLinks(admin, accountId, characterId), characterId, path);
 }
 
 export type LinkWrite = { itemIds: string[]; characterId: string; on: boolean; path: string };
