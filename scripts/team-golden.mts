@@ -827,7 +827,8 @@ section("I the actor-site gate");
     ["src/app/api/saved/items/route.ts", /dbSaved\(createAdminClient\(\), \{ by: actorOf\(user\) \}\)/],
     ["src/app/api/saved/folders/route.ts", /dbSaved\(createAdminClient\(\), \{ by: actorOf\(user\) \}\)/],
     ["src/app/api/trending/mark/route.ts", /dbMarks\(admin, \{ by: actorOf\(user\) \}\)/],
-    ["src/app/api/trending/copy-run/route.ts", /copyRun\(createAdminClient\(\), user\.id, read\.req, actorOf\(user\)\)/],
+    // SP-W5 2 REPIN (2026-12-12): the copy-run POST's body moved to its _lib/post.ts (the price route shares it)
+    ["src/app/api/trending/copy-run/_lib/post.ts", /copyRun\(createAdminClient\(\), user\.id, read\.req, actorOf\(user\)\)/],
     ["src/app/api/wardrobe/route.ts", /uploaded_by: actorOf\(user\)/],
     ["src/app/api/characters/route.ts", /createCharacter\(createAdminClient\(\), user\.id, fields, actorOf\(user\)\)/],
     ["src/app/api/models/run/route.ts", /const startedBy = actorOf\(user\);/],

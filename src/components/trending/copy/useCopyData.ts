@@ -136,7 +136,8 @@ export function priceRequest(ref: string, presetId: string | null, characterId: 
   const key = `${ref}|${presetId ?? ""}|${characterId}`;
   let p = PRICES.get(key);
   if (!p) {
-    p = call<DryPrice & { settings?: string }>("/api/trending/copy-run", {
+    // SP-W5 2: the config-free sibling (the default function, warm), not copy-run's maxDuration 300 one; not logged
+    p = call<DryPrice & { settings?: string }>("/api/trending/copy-run/price", {
       method: "POST",
       body: JSON.stringify({ workflow: { id: ref, ...(presetId ? { presetId } : {}) }, character: { id: characterId }, items: [], dryRun: true }),
     });
@@ -180,7 +181,8 @@ const bump = () => {
 export function reelContext(id: string, fresh = false): Promise<ReelContext> {
   let p = fresh ? undefined : CTX.get(id);
   if (!p) {
-    p = call<ReelContext>(`/api/trending/copy-run?id=${encodeURIComponent(id)}`);
+    // SP-W5 2: the config-free sibling (the default function, warm) — the same answer as copy-run?id=
+    p = call<ReelContext>(`/api/trending/copy-run/context?id=${encodeURIComponent(id)}`);
     p.catch(() => CTX.delete(id));
     CTX.set(id, p);
   }
