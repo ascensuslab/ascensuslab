@@ -44,7 +44,7 @@ export type ModelsCheck = { checkedAt: string; providers: ProviderCheck[]; sync:
 
 export const UPDATES_WORDS = {
   noToken: "The add button needs a GitHub key on the server (GITHUB_SYNC_TOKEN). The check works without it.",
-  ownerOnly: "Only an owner adds models.",
+  ownerOnly: "Only the agency's owners add models.",
   running: "A sync is already running.",
 } as const;
 
@@ -132,11 +132,14 @@ export async function checkModels(): Promise<ModelsCheck> {
   return { checkedAt: new Date().toISOString(), providers: [atlas, llm], sync };
 }
 
-/** dispatch the sync Action on main; a run already queued or running → refused (it will pick the same models up) */
+/** dispatch the sync Action on main; a run already queued or running → refused (it will pick the same models up);
+ *  the last run unreadable (GitHub refused or unreachable) → refused too: whether one runs is unknown (wave 4 A2 — it
+ *  used to answer last null and start one) */
 export async function startSync(): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
   const t = token();
   if (!t) return { ok: false, error: UPDATES_WORDS.noToken, status: 503 };
   const state = await syncState();
+  if (!state.canStart) return { ok: false, error: state.error ?? UPDATES_WORDS.noToken, status: 503 };
   if (state.last && state.last.status !== "completed") return { ok: false, error: UPDATES_WORDS.running, status: 409 };
   const res = await fetch(`${GH}/dispatches`, {
     method: "POST",

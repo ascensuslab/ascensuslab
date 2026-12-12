@@ -7,8 +7,10 @@ import { isClientEmail } from "@/lib/trending/hubAuto";
 import { createAdminClient } from "@/lib/supabase/server";
 import { AGENCY_TEAM_ACCOUNT_ID, clientDomains, isOwnerSeat, rvAllowed } from "@/lib/voice/gate";
 
-/** true when this person holds a live OWNER seat on the agency's team account (or is that account itself) */
-async function agencyOwner(personId: string): Promise<boolean> {
+/** true when this person holds a live OWNER seat on the agency's team account (or is that account itself) — one read
+ *  of account_members, fails closed. Also the gate of the models sync (POST /api/models/updates, wave 4 A2): only
+ *  the agency's owners start it, never a solo account (every solo account is its own "owner"). */
+export async function agencyOwner(personId: string): Promise<boolean> {
   const id = personId.trim().toLowerCase();
   if (!id) return false;
   if (id === AGENCY_TEAM_ACCOUNT_ID) return true;
