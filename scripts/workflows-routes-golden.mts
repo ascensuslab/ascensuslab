@@ -1590,6 +1590,53 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   H.setWorkflowRouteDeps(engine as Any);
 }
 
+// ── CP wave 4 (2026-12-12): the Carousel's picked models priced on the REAL path — the run route resolves the built-in as
+//      "builtin:carousel" (store.ts resolveWorkflowRef) and the DEFAULT pricedDefinition (handlers.ts, NOT a fake) prices
+//      it as its recipe calls them (lib/carousel/makers.ts carouselPricedDefinition): the dry run's quote, the answer and
+//      the stamped estimate (History's figure, a member's daily cap) follow the picks; the run's snapshot stays the outline ──
+{
+  const { BUILTINS: REAL } = await import("@/lib/workflows/builtins");
+  const { registry: realReg } = await import("@/lib/workflows/nodes/index");
+  const { estimateRun } = await import("@/lib/workflows/estimate");
+  const { getLlmModel } = await import("@/lib/workflows/llmCatalog");
+  const MK = await import("@/lib/carousel/makers");
+  const C = REAL.carousel;
+  const seen: Any[] = [];
+  H.setWorkflowRouteDeps({
+    ...engine, registry: () => realReg, builtins: () => ({ ...BUILTINS, carousel: C }), estimateRun,
+    quoteRun: async (_a: unknown, _u: string, e: RunEstimate, ctx: Any) => { log.push("quoteRun"); seen.push(ctx); return e; },
+    savedLooks: async (_a: unknown, _u: string, ids: string[]) => new Map(ids.map((id) => [id, null])),
+  } as Any);
+  const SD = "bytedance/seedream-v5.5/edit";
+  const base = { photo: `${S}/uploads/${UID}/her.jpg`, characterId: ELENA, plan: { styles: ["now", "big"], perStyle: 2 }, grid: 1 };
+  const picks = { maker: SD, makerName: "Seedream 5.5 Edit", size: "1776*2368", gridMaker: SD, gridMakerName: "Seedream 5.5 Edit", gridSize: "2448*3264" };
+  const withOf = (d: Any, k: string) => d?.steps?.find((x: Any) => x.key === k)?.with;
+  const usdOf = (e: Any, k: string): number => e?.steps?.find((x: Any) => x.key === k)?.usd;
+  reset();
+  let r = await read(runReq("builtin:carousel", { inputs: { ...base, ...picks }, dryRun: true }));
+  const want = estimateRun(MK.carouselPricedDefinition(C, r.body?.inputs ?? {}, getLlmModel), r.body?.inputs ?? {}, [], realReg);
+  const nano = estimateRun(C, r.body?.inputs ?? {}, [], realReg);
+  check("CP the dry run of builtin:carousel with Seedream picked: the quote is handed the PRICED definition (the slides' and the grid's step call Seedream, at their sizes)",
+    r.status === 200 && withOf(seen[0]?.def, "edit")?.model === SD && withOf(seen[0]?.def, "edit")?.size === "1776*2368" && withOf(seen[0]?.def, "grid")?.model === SD && withOf(seen[0]?.def, "grid")?.size === "2448*3264",
+    [r.status, r.body?.error, withOf(seen[0]?.def, "edit"), withOf(seen[0]?.def, "grid")]);
+  check("CP … its answer prices Seedream (the recipe's calls), not the outline's Nano Banana 2: the slides' and the grid's figures and the sum",
+    r.status === 200 && usdOf(r.body.estimate, "edit") === usdOf(want, "edit") && usdOf(r.body.estimate, "grid") === usdOf(want, "grid") && r.body.estimate.usd === want.usd &&
+    usdOf(want, "edit") !== usdOf(nano, "edit") && want.usd !== nano.usd,
+    [usdOf(r.body?.estimate, "edit"), usdOf(want, "edit"), usdOf(nano, "edit"), r.body?.estimate?.usd, want.usd, nano.usd]);
+  reset();
+  seen.length = 0;
+  r = await read(runReq("builtin:carousel", { inputs: { ...base, ...picks } }));
+  const made = calls.create[0];
+  check("CP a run: createRun stamps the PRICED estimate (cost.estimatedUsd = Seedream's sum); the run's snapshot stays the outline (Nano Banana 2 in its steps)",
+    r.status === 200 && made?.estimate?.usd === want.usd && withOf(made?.workflow?.definition, "edit")?.model === MK.CAROUSEL_MAKER && made?.workflow?.slug === "builtin:carousel",
+    [r.status, r.body?.error, made?.estimate?.usd, want.usd, withOf(made?.workflow?.definition, "edit")?.model]);
+  reset();
+  seen.length = 0;
+  r = await read(runReq("builtin:carousel", { inputs: base, dryRun: true }));
+  check("CP a default press (no pick): the outline itself is priced, as before", r.status === 200 && withOf(seen[0]?.def, "edit")?.model === MK.CAROUSEL_MAKER && JSON.stringify(withOf(seen[0]?.def, "edit")) === JSON.stringify(withOf(C, "edit")) && r.body.estimate.usd === nano.usd, [r.body?.estimate?.usd, nano.usd]);
+  H.setWorkflowRouteDeps(engine as Any);
+}
+
 // ── K PK1 (2026-10-30): every provider the run will bill needs the user's own key — 428 before any row exists ─────
 {
   const { NO_KEYS_TEXT_RE: _r, noKeysText } = await import("@/lib/providers");
