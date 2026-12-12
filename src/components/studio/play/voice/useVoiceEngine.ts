@@ -63,6 +63,8 @@ export function useVoiceEngine(opts: {
   const [readErr, setReadErr] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [busy, setBusy] = useState<Record<string, string>>({});
+  /** the try on show (null = the newest) */
+  const [sel, setSel] = useState<string | null>(null);
   const put = useCallback((t: VoiceTry) => setTries((cur) => [t, ...(cur ?? []).filter((x) => x.id !== t.id)].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))), []);
   useEffect(() => {
     if (!live) return;
@@ -164,7 +166,9 @@ export function useVoiceEngine(opts: {
     setSending(true);
     try {
       const body = voicePressBody({ characterId: draft.characterId, video: video?.url ?? null, s: settings, herVoiceId: voice?.voice_id ?? null });
-      put((await apiCall<Answer>("POST", "/api/voice/engine", body, "voice")).try);
+      const made = (await apiCall<Answer>("POST", "/api/voice/engine", body, "voice")).try;
+      put(made);
+      setSel(made.id);
     } catch (e) {
       toast({ kind: "err", title: "Not started", detail: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -196,7 +200,21 @@ export function useVoiceEngine(opts: {
   /** the video in the bar (one at a time: a new one replaces it) */
   const setVideo = useCallback((p: StudioDraft["pictures"][number] | null) => setDraft((d) => ({ ...d, pictures: p ? [p] : [] })), [setDraft]);
 
+  /** a try's reel, line and settings back in the bar; nothing is spent until Generate */
+  const again = useCallback(
+    (t: VoiceTry) => {
+      setDraft((d) => ({
+        ...d,
+        characterId: t.characterId ?? d.characterId,
+        pictures: t.video ? [{ url: t.video, kind: "video", label: "Reel", from: "voice" }] : [],
+      }));
+      setSettings((s) => ({ ...s, text: t.text ?? "", voiceId: t.ask.voiceId ?? "", spoken: t.ask.spoken, place: t.ask.place, preset: t.ask.preset, target: t.ask.target, lip: t.lip, auto: t.auto }));
+    },
+    [setDraft, setSettings],
+  );
+
   return {
+    sel, setSel, again, secondsOf: (url: string | null) => (url ? opts.seconds(url) : null),
     allowed, settings, setSettings, video, setVideo, videoSeconds, hers, others, voice, families, places: gate?.places ?? [], mode, blocked, price,
     tries, readErr, sending, busy, generate, lip, redoVoice, remove, stateOf: tryStateOf,
   };

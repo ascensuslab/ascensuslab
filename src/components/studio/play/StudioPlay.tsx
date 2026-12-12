@@ -122,7 +122,7 @@ import { Krea2Block, Krea2Foot } from "./krea2/Krea2Bar";
 import { VOICE_ENGINE, VOICE_NAME, isVoiceEngine } from "@/lib/studio/voiceEngine";
 import { useVoiceEngine } from "./voice/useVoiceEngine";
 import { VOICE_PLACE, VoiceBlock, VoiceFoot } from "./voice/VoiceBar";
-import { VoiceOutput } from "./voice/VoiceOutput";
+import { VoiceStrip, VoiceTryView } from "./voice/VoiceOutput";
 import { useSwapViews } from "./swap/useSwapViews";
 // CSW4: Character swap in the Video Studio (swapVideo/)
 import { CHARACTER_SWAP_VIDEO, SWAP_VIDEO_NAME, handedReels, isCharacterSwapVideo, videoTryOf } from "@/lib/characterSwap/video";
@@ -1707,11 +1707,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           </div>
           )}
         </aside>
-        <main className={`bp-main${list.length ? "" : " empty"}${sessFull ? " st-sessfull" : ""}`} data-studio={engineKind} hidden={side.on !== "output"}>
+        <main className={`bp-main${(voiceOn ? voice.tries?.length : list.length) ? "" : " empty"}${sessFull ? " st-sessfull" : ""}`} data-studio={engineKind} hidden={side.on !== "output"}>
           <MediaDrags pics={shownPics}>
           <div className="bp-out">
             {voiceOn ? (
-              <VoiceOutput v={voice} herName={(id) => characters?.find((c) => c.id === id)?.name ?? null} />
+              <VoiceTryView v={voice} herName={(id) => characters?.find((c) => c.id === id)?.name ?? null} />
             ) : shown && shown.tool ? (
               <ToolTry
                 key={shown.key}
@@ -1912,6 +1912,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               </>
             )}
           </div>
+          {voiceOn ? <VoiceStrip v={voice} /> : null}
           {!voiceOn && (list.length || sessions.list?.length) ? (
             // SS3: one header row — the sessions (chips, +, ⋯), the template filter as one menu; on the right the count,
             // Select and All in History, or while picking the Feed's set bar
