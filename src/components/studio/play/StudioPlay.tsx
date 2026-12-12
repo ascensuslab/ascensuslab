@@ -1750,6 +1750,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   zoomOut(url);
                 }}
                 zoomed={lbOut}
+                calls={carousel.calls}
               />
             ) : shown && shown.take !== null ? (
               <SwapTry

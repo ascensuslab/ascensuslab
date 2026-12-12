@@ -6,22 +6,19 @@
 // again = a new run of one take that reuses what the try it came from already paid for (Neon's words or the prompt).
 
 import { useEffect, useMemo, useState } from "react";
-import { swapPlaces, swapQualitiesOf, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
+import { swapPlaces, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
 import {
   DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describePressUsd, describeSystemOf, describeSettingsValue, readDescribeSettings, readerUsdOf, templateSystemOf,
   type DescribeSettings,
 } from "@/lib/studio/describeEngine";
-import { MAKERS, makerFromModel, makerOf, makerRefused, makerSpecOf, makerUsd, ratioQualities, ratioSize, type Maker } from "@/lib/describeGenerate/generators";
-import { readModelInfo } from "@/lib/models/readInfo";
+import { MAKERS, makerRefused, makerSpecOf, makerUsd, ratioSize } from "@/lib/describeGenerate/generators";
 import { PICTURE_READERS } from "@/lib/llm-models";
-import type { LlmEntry } from "@/lib/models/types";
 import { readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import type { RunView } from "@/lib/workflows/types";
 import { toast } from "@/components/ui/feedback";
 import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "../swap/useSwapViews";
-import { useSeedreamSizes } from "../swap/useSwapPress";
-import { studioFieldsOf } from "@/lib/studio/freeSize";
+import { useLlms, useMakerPick } from "../useMakerPick";
 import { DESCRIBE_MAX_REFS } from "@/lib/describeGenerate/definition";
 
 /** DG7: his own templates (the Meta prompt menu lists them by name), read once a visit */
@@ -43,19 +40,6 @@ const forgetOwn = () => {
   ownOnce = null;
 };
 
-/** DG7c: the OpenRouter models that see pictures (the Describe with menu's list), read once a visit */
-let llmsOnce: Promise<LlmEntry[]> | null = null;
-const loadLlms = (): Promise<LlmEntry[]> => {
-  llmsOnce ??= fetch("/api/models?providers=openrouter&kind=llm&all=1", { cache: "no-store" })
-    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`models: ${r.status}`))))
-    .then((a: { models?: LlmEntry[] }) => (a.models ?? []).filter((m) => m.kind === "llm" && m.vision))
-    .catch(() => {
-      llmsOnce = null;
-      return [];
-    });
-  return llmsOnce;
-};
-
 export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, select }: {
   on: boolean;
   draft: StudioDraft | null;
@@ -69,32 +53,14 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   // DG7: the picked picture maker; a "W*H" model's sizes come from its schema, a ratio model's from its table. DG7c: a
   // model outside the table (any favourite that takes her pictures) is read from its own schema
   const pickedId = settings.maker || MAKERS[0].id;
-  const tabled = MAKERS.some((m) => m.id === pickedId);
-  const [read, setRead] = useState<{ id: string; maker: Maker | null } | null>(null);
-  useEffect(() => {
-    if (!on || tabled || read?.id === pickedId) return;
-    let live = true;
-    readModelInfo(pickedId)
-      // the fields as the Image Studio offers them (free "W*H" sizes and Wan 2.7's 1K / 2K become lists of sizes)
-      .then((a) => live && setRead({ id: pickedId, maker: a?.model ? makerFromModel({ ...a.model, fields: studioFieldsOf(pickedId, a.model.fields, "image") }) : null }))
-      .catch(() => live && setRead({ id: pickedId, maker: null }));
-    return () => { live = false; };
-  }, [on, tabled, pickedId, read?.id]);
-  const readMaker = !tabled && read?.id === pickedId ? read.maker : undefined;
-  const maker: Maker = tabled ? makerOf(pickedId) : (readMaker ?? { ...makerOf(""), id: pickedId, name: pickedId.split("/").slice(1).join(" ") });
-  const makerWhy = tabled ? null : readMaker === undefined ? "Reading the model…" : readMaker === null ? "That model takes no reference pictures: pick another in Generate with" : null;
-  const [llms, setLlms] = useState<LlmEntry[] | null>(null);
-  useEffect(() => {
-    if (!on) return;
-    let live = true;
-    void loadLlms().then((l) => live && setLlms(l));
-    return () => { live = false; };
-  }, [on]);
+  const pick = useMakerPick(on, pickedId);
+  const { maker, tabled } = pick;
+  const makerWhy = pick.state === "reading" ? "Reading the model…" : pick.state === "none" ? "That model takes no reference pictures: pick another in Generate with" : null;
+  const llms = useLlms(on);
   const readerId = settings.reader || PICTURE_READERS[0].id;
   const readerUsd = readerUsdOf(readerId, llms?.find((m) => m.modelId === readerId)?.pricing ?? null);
-  const whOptions = useSeedreamSizes(on && maker.size === "wh", maker.id);
   const wh = maker.size === "wh";
-  const options = wh ? whOptions : null;
+  const options = pick.options;
   const [own, setOwn] = useState<OwnMeta[]>([]);
   useEffect(() => {
     if (!on) return;
@@ -105,7 +71,7 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   const setSettings = (f: (s: DescribeSettings) => DescribeSettings) =>
     setDraft((d) => ({ ...d, settings: { ...d.settings, [DESCRIBE_ENGINE]: describeSettingsValue(f(readDescribeSettings(d.settings[DESCRIBE_ENGINE]))) } }));
   // cheap: worked out each render (no memo: the React compiler keeps it)
-  const qualities: SwapQuality[] = maker.size === "none" ? [] : !wh ? ratioQualities(maker) : whOptions?.length ? swapQualitiesOf(whOptions) : ["1K", "2K", "4K"];
+  const qualities: SwapQuality[] = pick.qualities;
   const pics = draft?.pictures;
   const places = useMemo(() => (pics ? swapPlaces({ pictures: pics }) : []), [pics]);
 

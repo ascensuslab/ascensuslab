@@ -12,13 +12,18 @@
 // to the Trash. New = a copy of one under a new name: a new position of her pose (its own key, read like a pose style).
 // The bar's Positions are these templates (positionDefsOf); a press sends the chosen ones' texts that differ from the
 // code's (templatesInputOf) as the run's `templates`.
+// CM1 (2026-12-12): the bar's template manager lists every template with its Shown tick (managedCarouselTemplates — a
+// built-in deleted for the account and one of its own kept out of the bar are "not shown", never gone); its parts name
+// the models picked in the bar (partsOf's `names`).
 
 import {
   TEMPLATE_LIMITS, OWN_KEY_RE, RESERVED_KEYS, builtinGridTexts, builtinPoseTexts, isOwnKey,
   type CarouselTemplatesInput, type PoseOverride,
 } from "@/lib/carousel/templates";
 import type { CarouselPlan } from "@/lib/carousel/types";
-import { CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, ENGINE_STYLES, GRID_COPY, STYLE_COPY, type EngineStyle, type PositionDef } from "@/lib/studio/carouselEngine";
+import {
+  CAROUSEL_READ_MODEL, DEFAULT_MODEL_NAMES, ENGINE_STYLES, GRID_COPY, STYLE_COPY, modelAt, type CarouselModelNames, type EngineStyle, type PositionDef,
+} from "@/lib/studio/carouselEngine";
 
 export const CAROUSEL_TEMPLATE_SLUG = "studio:carousel";
 export type CarouselTemplateKind = "pose" | "grid";
@@ -41,7 +46,7 @@ export type CarouselTemplate = {
   updatedAt: string | null;
   /** when the account made it (its own positions keep that order in the list and the bar) */
   createdAt?: string | null;
-  /** a built-in the account deleted (the dialog's "Bring back" undoes it) */
+  /** a built-in the account deleted (the dialog's "Bring back" undoes it); CM1: or one of its own kept out of the bar */
   hidden?: true;
 };
 
@@ -62,24 +67,30 @@ export const isEditedCopy = (t: Pick<CarouselTemplate, "id" | "builtin">): boole
 // ── the parts, as the dialog shows them ──────────────────────────────────────────────────────────────────────────────
 export type PartKey = "ask" | "prompt" | "promptNoFace";
 export type TemplatePart = { key: PartKey; title: string; model: string; note: string; slots: boolean };
-/** the template's parts in order, each with the model it goes to and what goes with it */
-export function partsOf(t: Pick<CarouselTemplate, "kind" | "key">): TemplatePart[] {
+/** the template's parts in order, each with the model it goes to and what goes with it. CM1: `names` = the models picked
+ *  in the bar (absent or the defaults = the words as before). */
+export function partsOf(t: Pick<CarouselTemplate, "kind" | "key">, names: CarouselModelNames = DEFAULT_MODEL_NAMES): TemplatePart[] {
+  const own = names.reader !== CAROUSEL_READ_MODEL;
+  const reader = own ? names.reader : "Gemini";
+  const asked = `What ${reader} is asked`;
+  const readerAt = `${own ? names.reader : CAROUSEL_READ_MODEL} · with her picture`;
   if (t.kind === "grid") {
     return [
-      { key: "ask", title: "What Gemini is asked", model: `${CAROUSEL_READ_MODEL} · with her picture`, note: "It reads her picture once more for the grid and writes the four shots (its answer fills the grid prompt's slots).", slots: false },
-      { key: "prompt", title: "The grid prompt", model: `${CAROUSEL_SLIDE_MODEL} · 4K · her picture, her face, her bust`, note: "One 2×2 picture of four new views, cut into four slides.", slots: true },
+      { key: "ask", title: asked, model: readerAt, note: "It reads her picture once more for the grid and writes the four shots (its answer fills the grid prompt's slots).", slots: false },
+      { key: "prompt", title: "The grid prompt", model: `${modelAt(names.grid, names.gridQuality)} · her picture, her face, her bust`, note: "One 2×2 picture of four new views, cut into four slides.", slots: true },
     ];
   }
+  const slides = modelAt(names.slides, names.slideQuality);
   return [
     {
-      key: "ask", title: "What Gemini is asked", model: `${CAROUSEL_READ_MODEL} · with her picture`,
+      key: "ask", title: asked, model: readerAt,
       note: t.key === "now"
         ? "Now's part is the reading itself: the photo's facts and its two small changes. Every pose position's reading starts with it, Now on or off."
-        : "Its line in the one reading of her picture: Gemini writes one sentence per slide from it.",
+        : `Its line in the one reading of her picture: ${reader} writes one sentence per slide from it.`,
       slots: false,
     },
-    { key: "prompt", title: "The picture prompt · her face shows", model: `${CAROUSEL_SLIDE_MODEL} · 1K · her picture and her face`, note: "One per slide, its slots filled from the reading.", slots: true },
-    { key: "promptNoFace", title: "The picture prompt · her face hidden", model: `${CAROUSEL_SLIDE_MODEL} · 1K · her picture only`, note: "When Gemini reads her face as hidden, no face picture goes.", slots: true },
+    { key: "prompt", title: "The picture prompt · her face shows", model: `${slides} · her picture and her face`, note: "One per slide, its slots filled from the reading.", slots: true },
+    { key: "promptNoFace", title: "The picture prompt · her face hidden", model: `${slides} · her picture only`, note: `When ${reader} reads her face as hidden, no face picture goes.`, slots: true },
   ];
 }
 
@@ -107,6 +118,29 @@ const complete = (t: Pick<CarouselTemplate, "kind" | "ask" | "prompt" | "promptN
 export function hiddenCarouselBuiltins(saved: readonly CarouselTemplate[]): CarouselTemplate[] {
   const gone = new Set(saved.filter((t) => t.builtin && t.hidden).map((t) => t.builtin!));
   return CAROUSEL_BUILTINS.filter((t) => gone.has(t.key));
+}
+/** CM1: a template as the bar's manager lists it — `shown` = it is in the bar (a built-in not deleted for the account,
+ *  one of its own not kept out) */
+export type ManagedTemplate = CarouselTemplate & { shown: boolean };
+/** CM1: every template for the manager, in the bar's order — the pose built-ins (each as the account's copy when it has
+ *  one with its texts; a deleted one too, not shown), its own (a kept-out one too, not shown; incomplete ones and a
+ *  second of a key left out), the Grid last. Pure. */
+export function managedCarouselTemplates(saved: readonly CarouselTemplate[]): ManagedTemplate[] {
+  const copies = new Map(saved.filter((t) => t.builtin).map((t) => [t.builtin!, t] as const));
+  const builtins: ManagedTemplate[] = CAROUSEL_BUILTINS.map((b) => {
+    const c = copies.get(b.key);
+    const texts = c && c.ask.trim() ? { ...c, key: b.key, kind: b.kind, promptNoFace: b.kind === "grid" ? "" : c.promptNoFace } : b;
+    const { hidden: _h, ...t } = texts;
+    void _h;
+    return { ...t, shown: !c?.hidden };
+  });
+  const seen = new Set<string>(RESERVED_KEYS);
+  const own = [...saved]
+    .filter((t) => !t.builtin && t.kind === "pose" && isOwnKey(t.key) && complete(t))
+    .sort((a, b) => String(a.createdAt ?? a.updatedAt ?? "").localeCompare(String(b.createdAt ?? b.updatedAt ?? "")) || a.key.localeCompare(b.key))
+    .filter((t) => (seen.has(t.key) ? false : (seen.add(t.key), true)))
+    .map(({ hidden, ...t }) => ({ ...t, shown: !hidden }));
+  return [...builtins.filter((t) => t.kind !== "grid"), ...own, ...builtins.filter((t) => t.kind === "grid")];
 }
 /** the bar's rows from the list (positionsOf's `defs`) */
 export function positionDefsOf(list: readonly CarouselTemplate[]): PositionDef[] {
@@ -202,6 +236,7 @@ export function readCarouselTemplate(id: string, name: string, values: unknown, 
     promptNoFace: kind === "grid" ? "" : str(o.promptNoFace, TEMPLATE_LIMITS.text),
     updatedAt,
     createdAt,
-    ...(b && o.hidden === true ? { hidden: true as const } : {}),
+    // CM1: a hidden flag on a built-in's row (deleted for the account) or on one of its own (kept out of the bar)
+    ...(o.hidden === true ? { hidden: true as const } : {}),
   };
 }

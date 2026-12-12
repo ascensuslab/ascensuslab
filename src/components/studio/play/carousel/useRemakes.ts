@@ -6,11 +6,13 @@
 // (lib/studio/carouselSteps.ts remakeBody). Read back: the person's runs with that stamp (RLS select-own), each one's
 // view (GET /api/workflows/runs/<id>, read again every 4 s while it runs — useSwapViews). The take picked per place is
 // kept per try in this browser.
+// CM1 (2026-12-12): a remake goes with the models picked in the bar now (`m`: carouselSteps RemakeModel; null = today's
+// exact Nano Banana 2 call).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "@/components/ui/feedback";
-import { remakeBody, remakeOf, slotOf, type RemakeRow, type RemakeTarget } from "@/lib/studio/carouselSteps";
+import { remakeBody, remakeOf, slotOf, type RemakeModel, type RemakeRow, type RemakeTarget } from "@/lib/studio/carouselSteps";
 import { useSwapViews } from "../swap/useSwapViews";
 import { startCall } from "../calls";
 
@@ -58,10 +60,10 @@ export function useRemakes(runId: string | null) {
 
   /** the one paid call; true = on its way */
   const make = useCallback(
-    async (t: RemakeTarget, call: { prompt: string; images: readonly string[] }, characterId: string | null): Promise<boolean> => {
+    async (t: RemakeTarget, call: { prompt: string; images: readonly string[] }, characterId: string | null, m: RemakeModel | null = null): Promise<boolean> => {
       if (sending) return false;
       const id = crypto.randomUUID();
-      const body = remakeBody(t, call, characterId, id);
+      const body = remakeBody(t, call, characterId, id, m);
       setSending(slotOf(t));
       const why = await startCall(body, "atlas");
       setSending(null);
