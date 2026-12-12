@@ -1,4 +1,4 @@
-// The tries' states from the three reads of useTries (OP8, 2026-12-07: the reads carry only what this needs — the
+// The tries' states from the reads of useTries (OP8, 2026-12-07: the reads carry only what this needs — the
 // result rows' `params.workflow.runId` / `.final` as `run_id` / `final`, no whole `params`). Pure.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -40,27 +40,55 @@ export function tryViewsOf(runs: readonly TryRunRow[], own: readonly TryRow[], r
  *  then by the expression, as before. */
 let runIdCol = true;
 
-/** the three reads (useTries'; OP9 A2: the server's open read too) mapped by tryViewsOf. The browser reads under row
- *  security; the server passes `account` and every read is scoped to it (`user_id`): another account's id reads nothing. */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** a PostgREST list value, quoted as postgrest-js quotes `.in()`'s (a value with a comma or a parenthesis) */
+const listValue = (v: string) => (/[,()]/.test(v) ? `"${v}"` : v);
+
+/** The one generations read's rows, split as the two reads before OP9 (iii) gave them: a run's rows (run_id ∈ ids,
+ *  exactly, as the text column compares) and the tries that are a row of their own (id ∈ ids, any case, as the uuid
+ *  column compares; only the four columns that read carried). A row can be both. Order kept. Pure. */
+export function splitTryRows(all: readonly TryRow[], ids: readonly string[]): { rows: TryRow[]; own: TryRow[] } {
+  const runIds = new Set(ids);
+  const ownIds = new Set(ids.filter((x) => UUID_RE.test(x)).map((x) => x.toLowerCase()));
+  const rows = all.filter((r) => typeof r.run_id === "string" && runIds.has(r.run_id));
+  const own = all
+    .filter((r) => typeof r.id === "string" && ownIds.has(r.id.toLowerCase()))
+    .map(({ id, status, image_urls, error }) => ({ id, status, image_urls, error }));
+  return { rows, own };
+}
+
+/** the reads (useTries'; OP9 A2: the server's open read too) mapped by tryViewsOf. The browser reads under row
+ *  security; the server passes `account` and every read is scoped to it (`user_id`): another account's id reads nothing.
+ *  OP9 (iii), 2026-12-12: TWO reads, not three — the runs, and ONE generations read for both a run's rows (run_id ∈ ids)
+ *  and the tries that are a row of their own (id ∈ ids), split by splitTryRows (each id ends up in the place it did).
+ *  Only uuid-shaped ids go into the id part (any other would fail the whole read on the uuid column; before, it failed
+ *  only the own rows' read, whose error was ignored). A database without generations.run_id: the three reads, as before. */
 export async function readTryViews(db: SupabaseClient, ids: readonly string[], account?: string): Promise<Record<string, TryView>> {
   if (!ids.length) return {};
   const list = ids as string[];
-  const byCol = runIdCol;
-  let rowsQ = byCol
-    ? db.from("generations").select("id, status, image_urls, error, run_id, final:params->workflow->final").in("run_id", list)
-    : db.from("generations").select("id, status, image_urls, error, run_id:params->workflow->>runId, final:params->workflow->final").in("params->workflow->>runId", list);
   let runsQ = db.from("workflow_runs").select("id, status, error").in("id", list);
+  if (account) runsQ = runsQ.eq("user_id", account);
+  if (runIdCol) {
+    const uuids = list.filter((x) => UUID_RE.test(x));
+    const parts = [`run_id.in.(${list.map(listValue).join(",")})`, ...(uuids.length ? [`id.in.(${uuids.join(",")})`] : [])];
+    let genQ = db.from("generations").select("id, status, image_urls, error, run_id, final:params->workflow->final").or(parts.join(","));
+    if (account) genQ = genQ.eq("user_id", account);
+    const [gens, runs] = await Promise.all([genQ, runsQ]);
+    if (gens.error && missingColumn(gens.error, "run_id")) {
+      runIdCol = false;
+      return readTryViews(db, ids, account);
+    }
+    if (gens.error) throw new Error(gens.error.message);
+    const { rows, own } = splitTryRows((gens.data ?? []) as unknown as TryRow[], list);
+    return tryViewsOf((runs.data ?? []) as TryRunRow[], own, rows);
+  }
+  let rowsQ = db.from("generations").select("id, status, image_urls, error, run_id:params->workflow->>runId, final:params->workflow->final").in("params->workflow->>runId", list);
   let ownQ = db.from("generations").select("id, status, image_urls, error").in("id", list);
   if (account) {
     rowsQ = rowsQ.eq("user_id", account);
-    runsQ = runsQ.eq("user_id", account);
     ownQ = ownQ.eq("user_id", account);
   }
   const [rows, runs, own] = await Promise.all([rowsQ, runsQ, ownQ]);
-  if (rows.error && byCol && missingColumn(rows.error, "run_id")) {
-    runIdCol = false;
-    return readTryViews(db, ids, account);
-  }
   if (rows.error) throw new Error(rows.error.message);
   return tryViewsOf((runs.data ?? []) as TryRunRow[], (own.data ?? []) as TryRow[], (rows.data ?? []) as unknown as TryRow[]);
 }
