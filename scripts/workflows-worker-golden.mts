@@ -715,6 +715,261 @@ section = "H";
   check("… and builtins.ts's own check pins it (assertBuiltinLimits passes)", err === null, String(err));
 }
 
+// ═══ VW — wave 4 A3 (2026-12-12): the Voice engine's waits are the task's (checkpointed), its jobs kept and resumed ═══
+// The voice and lipsync nodes wait on ElevenLabs / WaveSpeed inside their start (up to 55 + 85 min). An in-process
+// timer there is compute: the task's maxDuration (3600) killed a long dub + lip-sync mid-poll and the paid result was
+// lost. Now every pause is the task's wait (Trigger.dev wait.for — not compute) with the run's heartbeat moved first,
+// each node keeps the job it submitted on its step's row before its first wait, and a task that stops mid-wait is
+// followed by one that looks at the SAME job: 0 more submits. The REAL nodes and recipe, through runTask; the app's
+// signed step route (/api/webhooks/voice-step) is a fake here.
+section = "VW";
+reset();
+workerEnv(KEY);
+{
+  const { voiceNode, lipsyncNode } = await import("@/lib/workflows/nodes/voice");
+  const { voiceDefinition, VOICE_SLUG, VOICE_STEP } = await import("@/lib/voiceEngine/model");
+  const { storageBase } = await import("@/lib/brand");
+  const base = storageBase();
+  const reel = `${base}/uploads/${UID}/reel.mp4`;
+  const env0 = { url: process.env.ATLAS_WEBHOOK_BASE_URL, secret: process.env.ATLAS_KEY_SECRET };
+  process.env.ATLAS_WEBHOOK_BASE_URL = "https://app.golden.test";
+  process.env.ATLAS_KEY_SECRET = "golden-voice-step-secret-0123456789";
+  const ops: Obj[] = [];
+  let dubWorking = 0; // this many dub looks answer "working" first
+  const fetch0 = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url !== "https://app.golden.test/api/webhooks/voice-step") return fetch0(input, init);
+    const op = JSON.parse(String(init?.body ?? "{}")) as Obj;
+    ops.push(op);
+    const answer: Obj =
+      op.op === "dubStart" ? { projectId: "proj-1", languageId: "lang-1" }
+        : op.op === "dubStatus" ? (dubWorking > 0 ? (dubWorking--, { state: "working" }) : { state: "done", audioUrl: `${base}/generations/${UID}/voice-engine/r/dub-lang-1.mp3` })
+          : op.op === "lipStart" ? { job: "lip-1" }
+            : op.op === "lipStatus" ? { state: "done", url: `${base}/generations/${UID}/voice-engine/r/lipsync-lip-1.mp4` }
+              : { error: "no such op" };
+    return Response.json(answer, { status: answer.error ? 400 : 200 });
+  }) as typeof fetch;
+  const runner = { registry: { ...REGISTRY, voice: voiceNode, lipsync: lipsyncNode } };
+  const voiceWf: Wf = { id: null, slug: VOICE_SLUG, name: voiceDefinition.name, version: voiceDefinition.version, definition: voiceDefinition };
+  const count = (op: string) => ops.filter((o) => o.op === op).length;
+  const stepOf = (db: FakeDb, runId: string, key: string) => stepsOf(db, runId).find((s) => s.key === key && s.map_index === null);
+  const tick = () => new Promise((r) => setImmediate(r));
+  try {
+    // (a) one run, start to end: every pause through the task's wait, the job kept on the row before it
+    {
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      const seen: { ms: number; voiceJob: unknown; lipJob: unknown; wakeAhead: boolean }[] = [];
+      const t = taskDeps(db, "task_vw");
+      const out = await runTask(run.id, UID, { ...t.deps, runner, wait: async (ms: number) => {
+        seen.push({ ms, voiceJob: clone(stepOf(db, run.id, VOICE_STEP.voice)?.outputs?.job ?? null), lipJob: clone(stepOf(db, run.id, VOICE_STEP.latentsync)?.outputs?.job ?? null), wakeAhead: Date.parse(runRow(db, run.id).next_wake_at ?? "") > clock.t + ms });
+        clock.t += ms;
+      } });
+      const row = runRow(db, run.id);
+      check("(a) the voice-engine run ends done with the lip-synced reel; one dub submitted, one lip-sync submitted",
+        eq(out, { recipe: "voice-engine", outcome: "done" }) && row.status === "done" && /lipsync-lip-1\.mp4$/.test(String(row.outputs?.video ?? "")) && count("dubStart") === 1 && count("lipStart") === 1,
+        { out, status: row.status, outputs: row.outputs, error: row.error, ops: ops.map((o) => o.op) });
+      check("(a) the dub's and the lip-sync's pauses are the TASK's wait (10 s, 15 s — checkpointed, not compute), never an in-process timer",
+        seen.some((s) => s.ms === 10_000) && seen.some((s) => s.ms === 15_000), seen.map((s) => s.ms));
+      const dubWait = seen.find((s) => s.ms === 10_000);
+      const lipWait = seen.find((s) => s.ms === 15_000);
+      check("(a) before the first pause each node's job is on its step's row (outputs.job: the project + language, the LatentSync job)",
+        eq(dubWait?.voiceJob, { projectId: "proj-1", languageId: "lang-1" }) && eq(lipWait?.lipJob, { job: "lip-1" }), { dubWait, lipWait });
+      check("(a) each pause moves the run's heartbeat past it first (the minute tick wakes no second task while a node waits)",
+        !!dubWait?.wakeAhead && !!lipWait?.wakeAhead, { dubWait, lipWait });
+      check("(a) the steps' outputs are the nodes' answers once done (the kept job replaced)",
+        !!stepOf(db, run.id, VOICE_STEP.voice)?.outputs?.audio && !stepOf(db, run.id, VOICE_STEP.voice)?.outputs?.job && stepOf(db, run.id, VOICE_STEP.latentsync)?.status === "done");
+    }
+    // (b) + (c) a task that stops in a node's wait (it never comes back), then a newer task on the run: the same job
+    for (const [label, stopAt, key] of [["(b) the dub", 10_000, VOICE_STEP.voice], ["(c) the lip-sync", 15_000, VOICE_STEP.latentsync]] as const) {
+      ops.length = 0;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      let stopped = false;
+      const t1 = taskDeps(db, "task_dies");
+      void runTask(run.id, UID, { ...t1.deps, runner, wait: async (ms: number) => {
+        if (ms === stopAt) {
+          stopped = true;
+          return new Promise<void>(() => {}); // the task is gone here: nothing after this pause ever runs
+        }
+        clock.t += ms;
+      } }).catch(() => undefined);
+      for (let i = 0; i < 400 && !stopped; i++) await tick();
+      const kept = clone(stepOf(db, run.id, key)?.outputs?.job ?? null);
+      check(`${label}: the first task stops in the node's wait (the task's own, after the submit), the job kept on the running step`,
+        stopped && stepOf(db, run.id, key)?.status === "running" && !!kept, { stopped, step: stepOf(db, run.id, key) });
+      const submits = { dub: count("dubStart"), lip: count("lipStart") };
+      clock.t += 60_000;
+      let waits = 0;
+      const t2 = taskDeps(db, "task_next");
+      let out: unknown = null;
+      try {
+        out = await runTask(run.id, UID, { ...t2.deps, runner, wait: async (ms: number) => {
+          if (++waits > 40) throw new Error("golden: the newer task never moved the step (it waits for the claim)");
+          clock.t += ms;
+        } });
+      } catch (e) {
+        out = String(e);
+      }
+      const row = runRow(db, run.id);
+      const again = { dub: count("dubStart") - submits.dub, lip: count("lipStart") - submits.lip };
+      const resumed = key === VOICE_STEP.voice ? again.dub === 0 && ops.some((o) => o.op === "dubStatus" && o.projectId === "proj-1" && o.languageId === "lang-1") : again.lip === 0 && ops.some((o) => o.op === "lipStatus" && o.job === "lip-1");
+      check(`${label}: the newer task looks at the SAME job — 0 more submits — and the run ends done`,
+        resumed && row.status === "done" && eq(out, { recipe: "voice-engine", outcome: "done" }) && stepOf(db, run.id, key)?.attempt === 1,
+        { out, again, status: row.status, error: row.error, ops: ops.map((o) => `${o.op}${o.job ? `:${o.job}` : ""}${o.projectId ? `:${o.projectId}` : ""}`) });
+    }
+    const DONE = { recipe: "voice-engine", outcome: "done" };
+    const opsLine = () => ops.map((o) => `${o.op}${o.job ? `:${o.job}` : ""}`);
+    // (d) a long dub (26 looks = 4 min 20 s of pauses, past the 3 min the node loop's own heartbeat gives): at EVERY
+    // pause the run's heartbeat sits past it — the minute tick (10 min past next_wake_at) never wakes a second task
+    {
+      ops.length = 0;
+      dubWorking = 25;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      const behind: { ms: number; wake: string | null; at: string }[] = [];
+      const out = await runTask(run.id, UID, { ...taskDeps(db, "task_long").deps, runner, wait: async (ms: number) => {
+        const wake = runRow(db, run.id).next_wake_at ?? null;
+        if (!(Date.parse(wake ?? "") > clock.t + ms)) behind.push({ ms, wake, at: iso(clock.t) });
+        clock.t += ms;
+      } });
+      check("(d) a long dub: at every one of its 26 pauses the run's heartbeat is past the pause (no second task is woken)",
+        eq(out, DONE) && behind.length === 0 && count("dubStatus") === 26, { out, behind: behind.slice(0, 3), looks: count("dubStatus") });
+      dubWorking = 0;
+    }
+    // a run whose first task stops in the dub's first pause (it never comes back): the job kept on the running step
+    const deadInDub = async (db: FakeDb, run: WorkflowRunRow) => {
+      let stopped = false;
+      void runTask(run.id, UID, { ...taskDeps(db, "task_dies").deps, runner, wait: async (ms: number) => {
+        if (ms === 10_000) {
+          stopped = true;
+          return new Promise<void>(() => {});
+        }
+        clock.t += ms;
+      } }).catch(() => undefined);
+      for (let i = 0; i < 400 && !stopped; i++) await tick();
+      return stopped;
+    };
+    // (e) the newer task's resume loses its claim (another task landed the step between the read and the claim): it
+    // looks at nothing and lands nothing — the other task's answer stands
+    {
+      ops.length = 0;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      const stopped = await deadInDub(db, run);
+      const looks = count("dubStatus");
+      clock.t += 60_000;
+      const theirs = `${base}/generations/${UID}/voice-engine/r/dub-theirs.mp3`;
+      let raced = false;
+      const racing = { from: (table: string) => {
+        const q = db.from(table) as Any;
+        if (table === "workflow_steps") {
+          const update0 = q.update.bind(q);
+          q.update = (patch: Any) => {
+            if (!raced && patch?.claimed_by === "worker" && !("status" in patch)) {
+              raced = true;
+              Object.assign(stepOf(db, run.id, VOICE_STEP.voice)!, { status: "done", outputs: { audio: theirs, dubbedVideo: null }, claimed_until: null });
+            }
+            return update0(patch);
+          };
+        }
+        return q;
+      } } as unknown as SupabaseClient;
+      const out = await runTask(run.id, UID, { ...taskDeps(db, "task_next").deps, admin: racing, runner });
+      check("(e) a resume whose claim write is lost: 0 looks at the job, nothing landed over the other task's answer, the run done",
+        stopped && raced && count("dubStatus") === looks && stepOf(db, run.id, VOICE_STEP.voice)?.outputs?.audio === theirs && count("dubStart") === 1 && eq(out, DONE),
+        { stopped, raced, looks, now: count("dubStatus"), voice: stepOf(db, run.id, VOICE_STEP.voice), out, ops: opsLine() });
+    }
+    // (f) the lip-sync's task wrote the step's row and stopped before landing it; the newer task resumes the job, the
+    // insert answers 23505 (the row is there) — that row is the answer: linked, done, 0 more lip-syncs (no attempt 2)
+    {
+      ops.length = 0;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      let inserted = false;
+      const dying = { from: (table: string) => {
+        const q = db.from(table) as Any;
+        if (table === "generations") {
+          const insert0 = q.insert.bind(q);
+          q.insert = (rows: Any) => {
+            const r = insert0(rows);
+            if (rows?.endpoint !== "wavespeed") return r;
+            return { then: (ok: Any, no: Any) => r.then(() => ((inserted = true), new Promise(() => {}))).then(ok, no) };
+          };
+        }
+        return q;
+      } } as unknown as SupabaseClient;
+      void runTask(run.id, UID, { ...taskDeps(db, "task_dies").deps, admin: dying, runner }).catch(() => undefined);
+      for (let i = 0; i < 400 && !inserted; i++) await tick();
+      const lipRows = () => db.tables.generations.filter((g) => g.endpoint === "wavespeed");
+      const lip0 = clone(stepOf(db, run.id, VOICE_STEP.latentsync) ?? null);
+      check("(f) the first task wrote the lip-sync's row and stopped before landing it (the step running, unlinked, its job kept)",
+        inserted && lipRows().length === 1 && lip0?.status === "running" && !lip0?.generation_id && eq(lip0?.outputs?.job, { job: "lip-1" }), { inserted, rows: lipRows().length, lip0 });
+      const lips = count("lipStart");
+      clock.t += 60_000;
+      const out = await runTask(run.id, UID, { ...taskDeps(db, "task_next").deps, runner });
+      const lip = stepOf(db, run.id, VOICE_STEP.latentsync);
+      check("(f) the newer task resumes it: the row already there is the answer — linked, done, 0 more lip-syncs, still one row, attempt 1",
+        count("lipStart") === lips && lipRows().length === 1 && lip?.status === "done" && lip?.attempt === 1 && lip?.generation_id === lipRows()[0]?.id && eq(out, DONE),
+        { out, lip, rows: lipRows().length, ops: opsLine() });
+    }
+    // (g) a newer task takes the run while the dub waits (a wake's pokeRun — the newest task owns the run): the old task
+    // stops after that pause — 0 more looks, nothing landed, the job left for the new owner. (h) the run cancelled
+    // during the dub: the same, its polling ends at the next pause.
+    for (const [label, change, outcome] of [
+      ["(g) a newer task takes the run during the dub", (r: Row) => (r.params = { ...r.params, workerTask: "task_new" }), "superseded"],
+      ["(h) the run cancelled during the dub", (r: Row) => (r.status = "cancelled"), "ended"],
+    ] as const) {
+      ops.length = 0;
+      dubWorking = 3;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      let changed = false;
+      const out = await runTask(run.id, UID, { ...taskDeps(db, "task_old").deps, runner, wait: async (ms: number) => {
+        if (ms === 10_000 && !changed) {
+          changed = true;
+          change(runRow(db, run.id));
+        }
+        clock.t += ms;
+      } });
+      const step = stepOf(db, run.id, VOICE_STEP.voice);
+      check(`${label}: the old task stops after that pause — 0 looks, nothing landed, the job kept`,
+        changed && eq(out, { recipe: "voice-engine", outcome }) && count("dubStatus") === 0 && count("lipStart") === 0 && step?.status === "running" && eq(step?.outputs?.job, { projectId: "proj-1", languageId: "lang-1" }) && step?.attempt === 1,
+        { out, looks: count("dubStatus"), step, ops: opsLine() });
+      dubWorking = 0;
+    }
+    // (i) the same stop inside a RESUMED dub: the run cancelled during the newer task's pause — it stops there too
+    {
+      ops.length = 0;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      const stopped = await deadInDub(db, run);
+      clock.t += 60_000;
+      dubWorking = 3;
+      let changed = false;
+      const out = await runTask(run.id, UID, { ...taskDeps(db, "task_next").deps, runner, wait: async (ms: number) => {
+        if (ms === 10_000 && !changed) {
+          changed = true;
+          runRow(db, run.id).status = "cancelled";
+        }
+        clock.t += ms;
+      } });
+      const step = stepOf(db, run.id, VOICE_STEP.voice);
+      check("(i) a resumed dub's task stops at the pause after a cancel — 0 looks, nothing landed, no second submit",
+        stopped && changed && eq(out, { recipe: "voice-engine", outcome: "ended" }) && count("dubStatus") === 0 && count("dubStart") === 1 && step?.status === "running" && step?.attempt === 1,
+        { out, step, ops: opsLine() });
+      dubWorking = 0;
+    }
+  } finally {
+    globalThis.fetch = fetch0;
+    if (env0.url === undefined) delete process.env.ATLAS_WEBHOOK_BASE_URL;
+    else process.env.ATLAS_WEBHOOK_BASE_URL = env0.url;
+    if (env0.secret === undefined) delete process.env.ATLAS_KEY_SECRET;
+    else process.env.ATLAS_KEY_SECRET = env0.secret;
+  }
+}
+
 worker.setWorkerDeps(null);
 rows.setRunnerDefaults(null);
 section = "Z";
