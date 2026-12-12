@@ -104,6 +104,10 @@
 //      workspace to switch to); the notice (the words, the dot, Back to owner view); the wiring: requireUser / currentActor
 //      see the role through roleOf, the RV gate and agencyOwner answer off first, only the layout asks the real seat,
 //      the notice outside .st-app
+//   SG (SP-W5 11, 2026-12-12 — the lock check's miss) an expired entry starts the account's reads beside the profile read;
+//      used only for the account the fresh profile names; every refusal as on a cold read; the window from when the reads
+//      began; a locked answer never kept; forgetSession (also during a miss); concurrent misses share one set of reads and
+//      its refusal
 //   npm run team:golden        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -293,6 +297,260 @@ const AR = await import("@/lib/apiRoute");
   as(MEMBER, { profiles: profiles(), account_members: members() });
   const cur = await AR.currentActor();
   check("A currentActor(): a member's session → { id: the account, actorId: the person, role member }", !!cur && cur.id === OWNER && cur.actorId === MEMBER && cur.role === "manager", cur);
+  AR.setSessionDeps(null);
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section("SG the lock check's miss (SP-W5 11, 2026-12-12 — gate O1: the account's reads beside the profile read; one set per person)");
+{
+  const SO = await import("@/lib/storageOwners");
+  const TEAM2 = "66666666-6666-4666-8666-666666666666";
+  // the gate's clock: Date.now frozen and moved by hand (the 10 s window to the millisecond, without waiting it out); put
+  // back at the end
+  const realNow = Date.now;
+  const base = realNow();
+  let skew = 0;
+  Date.now = () => base + skew;
+  const later = (ms: number) => void (skew += ms);
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  // an answer that never comes (a request stuck on a held read) reads as "timed out", never a silent end of the golden
+  const within = <T,>(p: Promise<T>): Promise<T | "timed out"> => Promise.race([p, new Promise<"timed out">((r) => setTimeout(() => r("timed out"), 2000))]);
+  const deferred = () => {
+    let open = () => {};
+    const p = new Promise<void>((r) => (open = r));
+    return { p, open };
+  };
+  // Mia (MEMBER) sits on Daniel's account (OWNER, "Mia K.", a manager) and on TEAM2 ("Mia T2", an owner seat); she acts
+  // for OWNER. OWNER's files allowlist names ELSE; Mia's own names OTHER.
+  const tablesOf = (o: { mia?: Obj; dan?: Obj; seat?: Obj; seat2?: Obj; owners?: Obj[]; drop?: string } = {}): Tables => ({
+    profiles: [
+      { id: OWNER, is_active: true, username: "daniel", account_id: OWNER, ...o.dan },
+      { id: MEMBER, is_active: true, username: "mia", account_id: OWNER, ...o.mia },
+      { id: TEAM2, is_active: true, username: "team2", account_id: TEAM2 },
+    ].filter((p) => p.id !== o.drop),
+    account_members: [
+      { account_id: OWNER, member_user_id: OWNER, role: "owner", display_name: "Daniel", removed_at: null },
+      { account_id: OWNER, member_user_id: MEMBER, role: "manager", display_name: "Mia K.", removed_at: null, ...o.seat },
+      { account_id: TEAM2, member_user_id: MEMBER, role: "owner", display_name: "Mia T2", removed_at: null, ...o.seat2 },
+    ],
+    account_file_owners: o.owners ?? [{ account_id: OWNER, owner_id: ELSE }, { account_id: MEMBER, owner_id: OTHER }],
+  });
+  type Fail = NonNullable<Parameters<typeof memDb>[1]>["fail"];
+  // a db whose person's-profile answer can be held: `ev` = each read's start, and when the person's profile answered
+  const heldDb = (tables: Tables, o: { hold?: () => Promise<void> | null; fail?: Fail } = {}) => {
+    const m = memDb(tables, { fail: o.fail });
+    const ev: string[] = [];
+    const db = {
+      from(table: string) {
+        const api = (m.db as Any).from(table);
+        const q = m.log[m.log.length - 1];
+        ev.push(`start ${table}`);
+        const single = api.maybeSingle;
+        api.maybeSingle = () => {
+          const p = single();
+          if (!(q.table === "profiles" && q.cols.includes("username"))) return p;
+          return (o.hold?.() ?? Promise.resolve()).then(() => (ev.push("profile answered"), p));
+        };
+        return api;
+      },
+    };
+    return { db: db as unknown as SupabaseClient, log: m.log, ev };
+  };
+  let cur = heldDb(tablesOf());
+  const signIn = (sub: string, tables: Tables = tablesOf(), o: Parameters<typeof heldDb>[1] = {}) => {
+    cur = heldDb(tables, o);
+    AR.setSessionDeps({ claims: async () => ({ sub, email: `${sub.slice(0, 4)}@clients.example.com` }), admin: () => cur.db });
+  };
+  /** the same instance, the database now `tables` (the remembered entry kept) */
+  const dbNow = (tables: Tables, o: Parameters<typeof heldDb>[1] = {}) => void (cur = heldDb(tables, o));
+  const answer = async () => {
+    const r = await AR.requireActiveUser();
+    return r.user ? { id: r.user.id, role: r.user.role, name: r.user.actorName, ownerIds: r.user.ownerIds } : { status: r.refusal.status, error: (await r.refusal.json()).error };
+  };
+  const MIA_K = { id: OWNER, role: "manager", name: "Mia K.", ownerIds: [OWNER, ELSE] };
+  const reads = (log: Q[]) => log.map((q) => (q.table === "profiles" ? `profiles:${q.filters.find(([, k]) => k === "id")?.[2] === MEMBER ? "mia" : "account"}` : q.table));
+
+  // 1 — the early start (red before SP-W5 11: the account's reads waited for the profile)
+  signIn(MEMBER);
+  const first = await answer();
+  const coldEv = cur.ev.slice();
+  later(AR.ACTIVE_TTL_MS);
+  let gate = deferred();
+  dbNow(tablesOf(), { hold: () => gate.p });
+  let pending = answer();
+  await tick();
+  await tick();
+  const beforeAnswer = cur.ev.slice();
+  gate.open();
+  const missed = await pending;
+  check("SG a cold read (nothing remembered) as before: the profile, then — once it answered — the seat's row, the account's switch, its owner ids",
+    eq(first, MIA_K) && eq(coldEv, ["start profiles", "profile answered", "start account_members", "start profiles", "start account_file_owners"]), coldEv);
+  check("SG an expired entry: the seat's row, the account's switch and its owner ids START before the profile answers (one trip, not two); the same answer, four reads",
+    eq(beforeAnswer, ["start account_members", "start profiles", "start account_file_owners", "start profiles"]) && eq(missed, MIA_K) && cur.log.length === 4, { beforeAnswer, missed, n: cur.log.length });
+  signIn(OWNER);
+  await answer();
+  later(AR.ACTIVE_TTL_MS);
+  gate = deferred();
+  dbNow(tablesOf(), { hold: () => gate.p });
+  pending = answer();
+  await tick();
+  await tick();
+  const ownerBefore = cur.ev.slice();
+  gate.open();
+  const ownerMissed = await pending;
+  check("SG … an owner of their own account: the owner-id read starts before the profile answers; two reads, the same answer",
+    eq(ownerBefore, ["start account_file_owners", "start profiles"]) && eq(ownerMissed, { id: OWNER, role: "owner", name: "daniel", ownerIds: [OWNER, ELSE] }) && cur.log.length === 2, { ownerBefore, ownerMissed });
+
+  // 2 — the account changed since the entry (a switch on another instance: nothing forgotten here)
+  const afterSwitch = async (sub: string, before: Tables, now: Tables) => {
+    signIn(sub, before);
+    await answer();
+    later(AR.ACTIVE_TTL_MS);
+    dbNow(now);
+    const warm = await answer();
+    const warmReads = reads(cur.log);
+    signIn(sub, now);
+    return { warm, warmReads, cold: await answer() };
+  };
+  const toPersonal = await afterSwitch(MEMBER, tablesOf(), tablesOf({ mia: { account_id: MEMBER } }));
+  check("SG a switch to her personal account: the early reads (Daniel's account) dropped, her own owner ids read again — her answer alone, as a cold read gives",
+    eq(toPersonal.warm, { id: MEMBER, role: "owner", name: "mia", ownerIds: [MEMBER, OTHER] }) && eq(toPersonal.warm, toPersonal.cold) &&
+      eq(toPersonal.warmReads, ["account_members", "profiles:account", "account_file_owners", "profiles:mia", "account_file_owners"]), toPersonal);
+  const toTeam2 = await afterSwitch(MEMBER, tablesOf(), tablesOf({ mia: { account_id: TEAM2 } }));
+  check("SG a switch to another team: its seat (an owner seat \"Mia T2\"), its switch and its owner ids read again — never the old seat's name or role",
+    eq(toTeam2.warm, { id: TEAM2, role: "owner", name: "Mia T2", ownerIds: [TEAM2] }) && eq(toTeam2.warm, toTeam2.cold) &&
+      eq(toTeam2.warmReads.slice(3), ["profiles:mia", "account_members", "profiles:account", "account_file_owners"]), toTeam2);
+  const toRemoved = await afterSwitch(MEMBER, tablesOf(), tablesOf({ mia: { account_id: TEAM2 }, seat2: { removed_at: "2026-12-12T16:00:00Z" } }));
+  const fromPersonal = await afterSwitch(MEMBER, tablesOf({ mia: { account_id: MEMBER } }), tablesOf({ seat: { removed_at: "2026-12-12T16:00:00Z" } }));
+  check("SG … the new account's seat removed → 403 from ITS fresh row (the old account's live seat never answers); from personal to a removed team seat → 403",
+    eq(toRemoved.warm, { status: 403, error: AR.ACCOUNT_DEACTIVATED }) && eq(toRemoved.cold, toRemoved.warm) &&
+      eq(fromPersonal.warm, { status: 403, error: AR.ACCOUNT_DEACTIVATED }) && eq(fromPersonal.cold, fromPersonal.warm), { toRemoved, fromPersonal });
+
+  // 3 — every refusal, in today's order, the same with an entry remembered as without
+  const on = (pred: (q: Q) => boolean): Fail => (q) => (pred(q) ? { code: "57014", message: "timeout" } : null);
+  const miaProfile = (q: Q) => q.table === "profiles" && q.cols.includes("username");
+  const ownerIdsRead = (q: Q) => q.table === "account_file_owners";
+  const removed = { removed_at: "2026-12-12T16:00:00Z" };
+  const cases: [string, string, Tables, Fail | undefined, unknown][] = [
+    ["a deactivated person (her seat's reads failing too)", MEMBER, tablesOf({ mia: { is_active: false } }), on((q) => q.table === "account_members"), { status: 403, error: AR.ACCOUNT_DEACTIVATED }],
+    ["her profile unreadable (the owner ids too) → the profile's words", MEMBER, tablesOf(), on((q) => miaProfile(q) || ownerIdsRead(q)), { status: 503, error: AR.ACCOUNT_UNCHECKED }],
+    ["no profile row (the owner ids failing)", MEMBER, tablesOf({ drop: MEMBER }), on(ownerIdsRead), { status: 403, error: AR.ACCOUNT_MISSING }],
+    ["a removed seat (the owner ids failing)", MEMBER, tablesOf({ seat: removed }), on(ownerIdsRead), { status: 403, error: AR.ACCOUNT_DEACTIVATED }],
+    ["the account switched off", MEMBER, tablesOf({ dan: { is_active: false } }), undefined, { status: 403, error: AR.ACCOUNT_DEACTIVATED }],
+    ["the account's profile gone", MEMBER, tablesOf({ drop: OWNER }), undefined, { status: 403, error: AR.ACCOUNT_MISSING }],
+    ["her seat's row unreadable", MEMBER, tablesOf(), on((q) => q.table === "account_members"), { status: 503, error: AR.ACCOUNT_UNCHECKED }],
+    ["the account's owner ids unreadable", MEMBER, tablesOf(), on(ownerIdsRead), { status: 503, error: SO.OWNER_IDS_UNREAD }],
+    ["the owners changed (a former owner added) → the fresh set", MEMBER, tablesOf({ owners: [{ account_id: OWNER, owner_id: ELSE }, { account_id: OWNER, owner_id: OTHER }] }), undefined, { ...MIA_K, ownerIds: [OWNER, ELSE, OTHER] }],
+    ["an owner deactivated (the owner ids failing)", OWNER, tablesOf({ dan: { is_active: false } }), on(ownerIdsRead), { status: 403, error: AR.ACCOUNT_DEACTIVATED }],
+    ["an owner's owner ids unreadable", OWNER, tablesOf(), on(ownerIdsRead), { status: 503, error: SO.OWNER_IDS_UNREAD }],
+    ["an owner's profile unreadable", OWNER, tablesOf(), on((q) => q.table === "profiles"), { status: 503, error: AR.ACCOUNT_UNCHECKED }],
+  ];
+  const off: unknown[] = [];
+  for (const [what, sub, tables, fail, want] of cases) {
+    signIn(sub, tables, { fail });
+    const cold = await answer();
+    signIn(sub);
+    await answer();
+    later(AR.ACTIVE_TTL_MS);
+    dbNow(tables, { fail });
+    const warm = await answer();
+    if (!eq(cold, want) || !eq(warm, want)) off.push({ what, cold, warm, want });
+  }
+  check(`SG every refusal and its order as today — the same answer with an expired entry (the early reads) as on a cold read (${cases.length} cases: a deactivated person, her profile unreadable, no profile, a removed seat, the account off, the account gone, the seat unreadable, the owner ids unreadable, the owners changed; an owner's three)`,
+    off.length === 0, off);
+
+  // 4 — nothing kept longer than ACTIVE_TTL_MS from when its reads began; a refusal never kept
+  signIn(MEMBER);
+  gate = deferred();
+  dbNow(tablesOf(), { hold: () => gate.p });
+  pending = answer();
+  await tick();
+  later(3000); // the reads take 3 s
+  gate.open();
+  await pending;
+  later(AR.ACTIVE_TTL_MS - 3000 - 1);
+  let n = cur.log.length;
+  await answer();
+  const keptJustUnder = cur.log.length === n;
+  later(1);
+  await answer();
+  const readAtTen = cur.log.length > n;
+  check("SG the entry lasts ACTIVE_TTL_MS from when its reads BEGAN (reads that took 3 s: kept 9.999 s after they began, read again at 10 s — never 10 s after they ended)",
+    keptJustUnder && readAtTen && AR.ACTIVE_TTL_MS === 10_000, { keptJustUnder, readAtTen });
+  signIn(MEMBER);
+  await answer();
+  later(AR.ACTIVE_TTL_MS);
+  dbNow(tablesOf({ mia: { is_active: false } }));
+  const locked = await answer();
+  n = cur.log.length;
+  const lockedAgain = await answer();
+  const readAgain = cur.log.length > n;
+  dbNow(tablesOf());
+  const back = await answer();
+  check("SG a locked answer is never kept: the next request (at once) reads again and is refused again; switched back on → active from fresh reads",
+    eq(locked, { status: 403, error: AR.ACCOUNT_DEACTIVATED }) && eq(lockedAgain, locked) && readAgain && eq(back, MIA_K) && cur.log.length > 0, { locked, lockedAgain, readAgain, back });
+
+  // 5 — forgetSession
+  signIn(MEMBER);
+  await answer();
+  AR.forgetSession(MEMBER);
+  gate = deferred();
+  dbNow(tablesOf(), { hold: () => gate.p });
+  pending = answer();
+  await tick();
+  await tick();
+  const forgotEv = cur.ev.slice();
+  gate.open();
+  const forgot = await pending;
+  check("SG forgetSession drops the entry: the next request reads the profile again, and the account's reads wait for it (nothing remembered to start them early)",
+    eq(forgotEv, ["start profiles"]) && eq(forgot, MIA_K) && cur.log.length === 4, { forgotEv, forgot });
+  signIn(MEMBER);
+  await answer();
+  later(AR.ACTIVE_TTL_MS);
+  gate = deferred();
+  dbNow(tablesOf(), { hold: () => gate.p });
+  const begunBefore = answer(); // a miss being read …
+  await tick();
+  AR.forgetSession(MEMBER); // … the switch writes her personal account and forgets her
+  dbNow(tablesOf({ mia: { account_id: MEMBER } }));
+  const afterForget = await within(answer());
+  const ownReads = cur.log.length;
+  gate.open();
+  const old = await begunBefore;
+  const next = await answer();
+  check("SG forgetSession during a miss being read: a request after it never joins that read (its own reads: her personal account); the earlier read answers its own request and remembers nothing — the next request is the personal one, from memory",
+    eq(afterForget, { id: MEMBER, role: "owner", name: "mia", ownerIds: [MEMBER, OTHER] }) && ownReads === 2 && eq(old, MIA_K) && eq(next, afterForget) && cur.log.length === ownReads,
+    { afterForget, ownReads, old, next, n: cur.log.length });
+
+  // 6 + 7 — concurrent misses: one set of reads; a refusal is each waiter's
+  signIn(MEMBER);
+  const coldThree = await Promise.all([answer(), answer(), answer()]);
+  const coldReads = cur.log.length;
+  later(AR.ACTIVE_TTL_MS);
+  gate = deferred();
+  dbNow(tablesOf(), { hold: () => gate.p });
+  const warmP = Promise.all([answer(), answer(), answer()]);
+  await tick();
+  gate.open();
+  const warmThree = await warmP;
+  check("SG concurrent misses for one person make ONE set of reads (three requests at once: four reads, cold or with an expired entry), each the same answer",
+    coldThree.every((a) => eq(a, MIA_K)) && coldReads === 4 && warmThree.every((a) => eq(a, MIA_K)) && cur.log.length === 4, { coldReads, warm: cur.log.length });
+  signIn(MEMBER, tablesOf(), { fail: on(miaProfile) });
+  const failedThree = await Promise.all([answer(), answer(), answer(), AR.currentActor()]);
+  const failedReads = cur.log.length;
+  dbNow(tablesOf());
+  const recovered = await answer();
+  signIn(MEMBER);
+  await answer();
+  later(AR.ACTIVE_TTL_MS);
+  dbNow(tablesOf({ seat: removed }));
+  const removedThree = await Promise.all([answer(), answer(), answer()]);
+  const removedReads = cur.log.length;
+  check("SG … a failure there fails EACH waiter closed: her profile unreadable → every request 503 (one profile read; currentActor null), nothing kept (the next reads again); a removed seat → every request 403 from one set of reads",
+    failedThree.slice(0, 3).every((a) => eq(a, { status: 503, error: AR.ACCOUNT_UNCHECKED })) && failedThree[3] === null && failedReads === 1 && eq(recovered, MIA_K) &&
+      removedThree.every((a) => eq(a, { status: 403, error: AR.ACCOUNT_DEACTIVATED })) && removedReads === 4, { failedThree, failedReads, recovered, removedThree, removedReads });
+
+  Date.now = realNow;
   AR.setSessionDeps(null);
 }
 
@@ -981,8 +1239,9 @@ section("L personal / team (TM1e, 2026-11-04 late)");
     eq(fns, ["POST"]) && /const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;/.test(sw) &&
       /switchAccount\(sessionAdmin\(\), \{ id: user\.actorId, name: user\.actorName \?\? user\.email \?\? "" \}, target\);\n    forgetSession\(user\.actorId\);/.test(sw), fns);
   const ar = src("src/lib/apiRoute.ts");
-  check("L apiRoute: forgetSession deletes the person's activeSeen entry; ACTIVE_TTL_MS is 10 s (the window another instance may answer the old account)",
-    /export function forgetSession\(userId: string\): void \{\n  activeSeen\.delete\(userId\);\n\}/.test(ar) && AR.ACTIVE_TTL_MS === 10_000);
+  // SP-W5 11 REPIN (2026-12-12): + the miss being read (missReads) — a request after the switch never joins a read begun before it
+  check("L apiRoute: forgetSession deletes the person's activeSeen entry and the miss being read; ACTIVE_TTL_MS is 10 s (the window another instance may answer the old account)",
+    /export function forgetSession\(userId: string\): void \{\n  activeSeen\.delete\(userId\);\n  missReads\.delete\(userId\);\n\}/.test(ar) && AR.ACTIVE_TTL_MS === 10_000);
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -2132,7 +2391,8 @@ section("P the own-file rule's owner-id set (OF1, 2026-11-05 — src/lib/storage
   const ar = src("src/lib/apiRoute.ts");
   const so = src("src/lib/storageOwners.ts");
   check("P the wiring: apiRoute reads the set through storageOwners.ownerIdsOf and answers 503 OWNER_IDS_UNREAD; storageOwners imports only a type (the worker bundles it — never teamStore)",
-    /ownerIds: await ownerIdsOf\(adminOf\(\), account\)/.test(ar) && /throw new SessionRefusal\(503, OWNER_IDS_UNREAD\)/.test(ar) &&
+    // SP-W5 11 REPIN (2026-12-12): the owner's read is started by accountReadsOf (beside the profile read on an expired entry)
+    /owner: settled\(startRead\(\(\) => ownerIdsOf\(adminOf\(\), account\)\)\)/.test(ar) && /ownerIds: valueOf\(await reads\.owner\)/.test(ar) && /throw new SessionRefusal\(503, OWNER_IDS_UNREAD\)/.test(ar) &&
       (so.match(/^import /gm) ?? []).length === 1 && /^import type \{ SupabaseClient \} from "@supabase\/supabase-js";$/m.test(so) && !/teamStore/.test(so.replace(/^\/\/.*$/gm, "")));
 }
 
