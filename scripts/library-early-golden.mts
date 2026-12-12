@@ -20,9 +20,8 @@ function check(name: string, got: unknown, want: unknown) {
 }
 
 // ── the boot script, run as the browser would (a fake window / location / fetch)
-async function boot(path: string, answer: "ok" | "401" | "offline" | "badjson" | "nofetch") {
+async function boot(path: string, answer: "ok" | "401" | "offline" | "badjson" | "nofetch", win: Record<string, unknown> = {}) {
   const calls: unknown[][] = [];
-  const win: Record<string, unknown> = {};
   const ctx: Record<string, unknown> = {
     window: win,
     location: { pathname: path },
@@ -41,7 +40,8 @@ async function boot(path: string, answer: "ok" | "401" | "offline" | "badjson" |
   };
   let threw = false;
   try {
-    vm.runInNewContext(E.LIBRARY_EARLY_BOOT, ctx);
+    // SP-W5 7: the layout runs it as an async MODULE — strict code (a sloppy-only assignment would throw there)
+    vm.runInNewContext(`"use strict";${E.LIBRARY_EARLY_BOOT}`, ctx);
   } catch {
     threw = true;
   }
@@ -68,6 +68,10 @@ async function boot(path: string, answer: "ok" | "401" | "offline" | "badjson" |
   }
   const n = await boot("/library", "nofetch");
   check("boot: no fetch → nothing, no throw", [n.has, n.threw], [false, false]);
+  // SP-W5 7: an async module may run after the page's first read took (or dropped) it: then it reads nothing
+  const tk = (E as Record<string, unknown>).LIBRARY_EARLY_TAKEN_KEY as string | undefined;
+  const late = await boot("/library", "ok", tk ? { [tk]: true } : { __none: true });
+  check("boot: after the take (its taken mark) → no read, no key written, no throw", [tk, late.calls.length, late.has, late.at, late.threw], ["__rsLibraryEarlyTaken", 0, false, undefined, false]);
 }
 
 // ── taken once, and only while young (the audit's hold on 281: an early read nobody took for a while is not current)
@@ -85,6 +89,15 @@ async function boot(path: string, answer: "ok" | "401" | "offline" | "badjson" |
   check("age: no start time → dropped", E.takeLibraryEarly({ [K]: Promise.resolve(1) }, 5), null);
   check("age: a time in the future → dropped", E.takeLibraryEarly({ [K]: Promise.resolve(1), [T]: 9000 }, 5), null);
   check("age: the bound is 10 s", E.LIBRARY_EARLY_MAX_MS, 10_000);
+  const tk = (E as Record<string, unknown>).LIBRARY_EARLY_TAKEN_KEY as string;
+  const empty: Record<string, unknown> = {};
+  const marked = [E.takeLibraryEarly(empty, 0), empty[tk], (() => { const h: Record<string, unknown> = { [K]: Promise.resolve(1), [T]: 1000 }; E.takeLibraryEarly(h, 1500); return h[tk]; })()];
+  check("take (SP-W5 7): the taken mark is set first, whatever is there (nothing, or a read taken)", marked, [null, true, true]);
+  // SP-W5 7: sign-out drops the read and marks it taken (a later boot of this document reads nothing, a later take gets none)
+  const drop = (E as Record<string, unknown>).dropLibraryEarly as ((h?: Record<string, unknown>) => void) | undefined;
+  const dh: Record<string, unknown> = { [K]: Promise.resolve({ items: [] }), [T]: 1000 };
+  drop?.(dh);
+  check("drop (SP-W5 7): sign-out's drop clears the read and sets the taken mark; a take after it gets nothing", [typeof drop, dh[K], dh[T], dh[tk], E.takeLibraryEarly(dh, 1500)], ["function", undefined, undefined, true, null]);
 }
 
 // ── the fallback: only a clean list is used
@@ -119,12 +132,24 @@ async function boot(path: string, answer: "ok" | "401" | "offline" | "badjson" |
   check("wiring: fetchLibrary takes the early read, then the address constant", /earlyOr\(takeLibraryEarly\(\), \(\) => call<[^>]+>>?\("GET", LIBRARY_READ_URL\)\)/.test(w), true);
   check("wiring: both write paths drop the early read", (w.match(/invalidate\(WARDROBE_PREFIX\);\n\s+takeLibraryEarly\(\);/g) ?? []).length, 2);
   const l = src("src/app/layout.tsx");
-  check("wiring: the layout runs the boot script", l.includes("__html: LIBRARY_EARLY_BOOT"), true);
+  // SP-W5 7 REPIN: an async inline module, once, ahead of every plain inline script (a plain one waits for every
+  // stylesheet ahead of it and holds the parser there)
+  const modAt = l.indexOf('<script type="module" async dangerouslySetInnerHTML={{ __html: LIBRARY_EARLY_BOOT }} />');
+  const plainAt = l.search(/<script dangerouslySetInnerHTML=/);
+  check("wiring: the layout runs the boot as an async module, once, in the body ahead of every plain inline script", [
+    modAt > l.indexOf("<body"), plainAt > modAt, (l.match(/__html: LIBRARY_EARLY_BOOT/g) ?? []).length, /\bthis\b/.test(E.LIBRARY_EARLY_BOOT),
+  ], [true, true, 1, false]);
   const wsrc = src("src/components/shell/warmers.ts");
   check("wiring: the warmer is called with the keeper (who from useKeeper), inside a try", [
     /const who = useKeeper\(\);/.test(wsrc),
     /try \{\s*hit\.warm\(hit\.url, who\);\s*\} catch \{/.test(wsrc),
     /\}, \[who\]\);/.test(wsrc),
+  ], [true, true, true]);
+  // SP-W5 7: sign-out drops the Library's and the Trending view's early reads, right after the Supabase sign-out
+  const menu = src("src/components/shell/AccountMenu.tsx");
+  const so = menu.slice(menu.indexOf("async function signOut()"), menu.indexOf('router.push("/login")', menu.indexOf("async function signOut()")));
+  check("wiring: sign-out drops the Library's early read and the Trending view's", [
+    /await createClient\(\)\.auth\.signOut\(\);/.test(so), /\n\s*dropLibraryEarly\(\);/.test(so), /\n\s*dropTrendingEarly\(\);/.test(so),
   ], [true, true, true]);
   check("wiring: the shell installs the warmers", /useWarmers\(\);/.test(src("src/components/shell/AppShell.tsx")), true);
   check("wiring: the Library row reads through fetchLibrary (the client cache shares a read in flight)", /^\s*"\/library": \(\) => \{\s*void import\("@\/lib\/wardrobe"\)\.then\(\(m\) => m\.fetchLibrary\(\)\)\.catch\(\(\) => \{\}\);\s*\},/m.test(src("src/components/shell/warmers.ts")), true);
