@@ -104,6 +104,7 @@ jobs:
           CHANGED: ${{ steps.diff.outputs.changed }}
           LLM_ADDED: ${{ steps.diff.outputs.llm_added }}
           LLM_REMOVED: ${{ steps.diff.outputs.llm_removed }}
+          LLM_CHANGED: ${{ steps.diff.outputs.llm_changed }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -111,6 +112,7 @@ jobs:
           MSG="models · catalog sync $(date -u +%F): +${ADDED} new, −${REMOVED} removed"
           if [ "$CHANGED" != "0" ]; then MSG="$MSG, ${CHANGED} updated"; fi
           MSG="$MSG · language models +${LLM_ADDED} new, −${LLM_REMOVED} removed"
+          if [ "$LLM_CHANGED" != "0" ]; then MSG="$MSG, ${LLM_CHANGED} updated"; fi
           git commit -q -m "$MSG" -m "$(sed -n '/^models added since/,/^price changes/p' "$RUNNER_TEMP/drift-report.txt")" -m "By .github/workflows/models-sync.yml (run ${GITHUB_RUN_ID})."
           git pull --rebase origin main
           git push origin HEAD:main
