@@ -855,7 +855,7 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     [
       /const actions = useDetailActions\(lib, shownId\);/.test(folderSrc) && /\.\.\.actions\.options,/.test(folderSrc),
       /pairs: \{ of: \(it\) => extras\.pairs\.of\(it\), view: \(it\) => extras\.viewLarger\(it\) \}/.test(folderSrc),
-      /useDetailPairs\(\{ lib, actions, openId: detail\.openId, open: detail\.open, openItem, charFolder, her: character\.id, byId, shown: body\.shown \}\)/.test(folderSrc),
+      /useDetailPairs\(\{ lib, actions, openId: detail\.openId, open: detail\.open, close: detail\.close, openItem, charFolder, her: character\.id, byId, shown: body\.shown \}\)/.test(folderSrc),
       /\{actions\.box\}\s*\{extras\.viewer\}/.test(folderSrc),
       (folderSrc.match(/detail\.render\(body, openItem, foundOf\(openItem\), rawsOf\(openItem\)\)/g) ?? []).length,
       /const actions = useDetailActions\(lib, shownId\);/.test(libSrc) && /const extras = useDetailPairs\(\{/.test(libSrc),

@@ -19,12 +19,20 @@ in the order the detail needs them:
 LibraryPage.tsx and CharacterFolder.tsx both call them. Nothing new is added beyond what /library already does for the same
 picture.
 
-One React-compiler detail: LibraryPage's delete callback (`onGone`) closes the detail through a ref set in an effect, not
-through `detail` captured before its declaration. With the new hook calls, that capture made the compiler skip the page.
-The behaviour is the same.
+RD5a's "pictures moved to the Trash: their detail closes" moved into the shared hook too: `actions.onGone` (LibraryPage's
+usePictureOps calls it) closes the panel only while it still shows one of those pictures, through the detail's close that
+useDetailPairs keeps with the open id. The detail is made after the operations that call it, and capturing `detail` before
+its declaration made the React compiler skip the page. The behaviour is the same.
 
 **Pins.**
-- characters-ui 186/186: CH1 is green again. A new check pins what a static render cannot show (both Lightboxes mounted,
+- NEW `npm run detail-extras:golden` (5): the shared hooks by BEHAVIOUR, the audit's three lost pins. A real React 19 client
+  render (no DOM library: a container node and a document to listen on), the real useLibraryDetail between the two hooks
+  as both pages call them, and a stubbed fetch whose answers the checks release one by one. (1) shownRef follows the
+  open picture (closed, a, b, closed). (2) A See extracted outfit read that answers after the panel moved on, or closed,
+  opens nothing; one that answers while the photo is still shown opens the side by side Lightbox. (3) onGone closes the
+  panel on a trashed picture it shows, and nothing after it moved on. (4) Each page's wiring (its own ref in, the detail's
+  openId / open / close out; the Library page's deletes through `actions.onGone`).
+- characters-ui 187/187: CH1 is green again. A new check pins what a static render cannot show (both Lightboxes mounted,
   the raws handed to the panel and the sheet, the same hooks on both pages). The golden now renders under a stub app
   router, as the app runs (the hand-off uses useRouter); a provider adds no markup.
 - REPIN of source pins that read the moved code (library-handoff C, pair-view E3, raw-done I/J). Each now reads
@@ -32,7 +40,9 @@ The behaviour is the same.
 - library-ui 162, pair-view 28, raw-done 162, context-menu 56, delete-ask 15 and library-grid 19 are unchanged.
   library-handoff is 28/29 with the same red as main (the selection check).
 - 9 plants turned red: the options, the pairs, the viewer or the raws dropped on her page; the stale-photo guard; the
-  double hand-off; the panel not following on close; the preload; the raw read.
+  double hand-off; the panel not following on close; the preload; the raw read. The audit's 10 (review-358/faults.py)
+  and 5 more on the delete close (never kept, closes whatever is shown, the Library's onGone dropped, a dead close handed
+  over, either page feeding the hooks a null open id) are all red; the three behaviour plants go red in detail-extras.
 
 **Walk** (production build, Aria › Clothing): View larger opens the Lightbox (« Compare with raw photo »), and Esc
 closes only it. The « Raw photo » pair, « Use in Studio » and « See raw photo » are drawn. 0 console errors at 1440

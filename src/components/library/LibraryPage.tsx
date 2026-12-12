@@ -115,14 +115,10 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   // ── RD2b: Clean outfits — the page's one poll of the server's batches, the panel ──
   const cleaning = useCleanBatches(lib);
   // ── RD5a: the remove / delete operations (the right-click menu, All outfits' bar, the detail's × and Trash) ──
-  // the detail's close, for a delete that answers later (the detail is made below: it takes these operations)
-  const closeRef = useRef<() => void>(() => {});
   const pictureOps = usePictureOps({
     lib,
-    // pictures moved to the Trash: their detail closes
-    onGone: (ids) => {
-      if (shownId.current && ids.includes(shownId.current)) closeRef.current();
-    },
+    // pictures moved to the Trash: their detail closes (useDetailExtras.tsx — only while the panel still shows one of them)
+    onGone: actions.onGone,
   });
   // ── a picture's detail (LibraryDetail.tsx — the Character page's Library section draws the same) ──
   const detail = useLibraryDetail({
@@ -139,9 +135,6 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     },
     // RD5b: the pair block and View larger (the site Lightbox) — useDetailPairs, below (it needs the body)
     pairs: { of: (it) => extras.pairs.of(it), view: (it) => extras.viewLarger(it) },
-  });
-  useEffect(() => {
-    closeRef.current = detail.close;
   });
   // RD1d: `&open=<id>` (the Lightbox's Open in Library) — that picture's detail opens, the Lightbox closes, the parameter
   // leaves the URL (in render: React's "adjust state when a prop changes" pattern; the URL rewrite in an effect)
@@ -285,6 +278,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     actions,
     openId: detail.openId,
     open: detail.open,
+    close: detail.close,
     openItem,
     charFolder: body.charFolder,
     her: herOpen?.c.id ?? null,

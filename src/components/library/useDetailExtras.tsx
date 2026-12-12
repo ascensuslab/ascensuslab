@@ -8,7 +8,8 @@
 //   useDetailActions(lib)  — before useLibraryDetail: RD1d « See extracted outfit » (the reads kept per picture), RD1j the
 //                            Studio hand-offs (the extraction template read once, one hand-off at a time) and a Clean
 //                            outfit's raw → `options` for useLibraryDetail; `box` = the side by side Lightbox
-//                            (ExtractedOutfits.tsx)
+//                            (ExtractedOutfits.tsx); `onGone` = RD5a's "pictures moved to the Trash: their detail closes"
+//                            (a delete that answers later closes the panel only while it still shows one of them)
 //   useDetailPairs({...})  — after the body: the open picture's reads (a Done photo's outfits, a Clean outfit's raws →
 //                            foundOf / rawsOf for detail.render), the extraction template read when a Raw / Done photo
 //                            opens, RD5b's pair block and View larger (THE site Lightbox over the grid shown, `viewer`)
@@ -147,12 +148,19 @@ export function useDetailActions(lib: LibraryData, shownRef: RefObject<string | 
     const path = it.paths?.[her.id] ?? "clean";
     setExtracted({ raw: rawItem, outfits: [{ id: it.id, url: it.url, character: her.id, path }] });
   };
+  // RD5a: pictures moved to the Trash → their detail closes. The detail is made after the operations that call this (it takes
+  // them), so its close is kept here by useDetailPairs; a delete that answers after the panel moved on closes nothing
+  const closeRef = useRef<() => void>(() => {});
+  const onGone = (ids: readonly string[]) => {
+    const shown = shownRef.current;
+    if (shown && ids.includes(shown)) closeRef.current();
+  };
   const options: Pick<LibraryDetailOptions, "extracted" | "studio"> = {
     extracted: { onSee: (it) => void seeExtracted(it), busy: looking },
     studio: { extract: (it, her) => void toStudio(it, her, true), use: (it, her) => void toStudio(it, her, false), seeRaw, template: tplName, busy: going },
   };
   const box = extracted ? <ExtractedOutfits raw={extracted.raw} outfits={extracted.outfits} roster={lib.roster} start={extracted.start} onClose={() => setExtracted(null)} /> : null;
-  return { options, box, setExtracted, seeExtracted, toStudio, askTemplate, rawItemOf, asks, shownRef };
+  return { options, box, onGone, setExtracted, seeExtracted, toStudio, askTemplate, rawItemOf, asks, shownRef, closeRef };
 }
 
 /** a picture's pair from a page's own index (All outfits) — undefined pics while it is read; null = none */
@@ -164,6 +172,7 @@ export function useDetailPairs({
   actions,
   openId,
   open,
+  close,
   openItem,
   charFolder,
   her,
@@ -174,9 +183,10 @@ export function useDetailPairs({
 }: {
   lib: LibraryData;
   actions: DetailActions;
-  /** the detail's open picture and its open (passed as values: the detail object itself stays the page's) */
+  /** the detail's open picture, its open and its close (passed as values: the detail object itself stays the page's) */
   openId: string | null;
   open: LibraryDetail["open"];
+  close: LibraryDetail["close"];
   /** the picture the detail shows (null = closed) */
   openItem: WardrobeItem | null;
   /** the model whose folder is shown (null = none: Pictures, All outfits) */
@@ -191,9 +201,11 @@ export function useDetailPairs({
   /** RD1q: the detail opened from All outfits on a Raw / Done photo → the extraction template read now too */
   extractable?: boolean;
 }) {
-  const { asks, shownRef, setExtracted, rawItemOf, askTemplate } = actions;
+  const { asks, shownRef, closeRef, setExtracted, rawItemOf, askTemplate } = actions;
+  // the picture the panel shows now and its close, for the answers that come later (See extracted outfit, onGone)
   useEffect(() => {
     shownRef.current = openId;
+    closeRef.current = close;
   });
   // RD1g: the detail open on a picture of hers in Raw › Done → its extracted outfits read now (a failure stays quiet here;
   // the click reads again and says it)

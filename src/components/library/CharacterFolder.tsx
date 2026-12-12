@@ -126,7 +126,7 @@ export default function CharacterFolder({ character, phone, className, head, wor
   const openItem = detail.openId ? (items.find((x) => x.id === detail.openId) ?? null) : null;
   const byId = useMemo(() => new Map(items.map((x) => [x.id, x])), [items]);
   // her Clean outfit's raws (the pair block, See raw photo), View larger over her grid shown
-  const extras = useDetailPairs({ lib, actions, openId: detail.openId, open: detail.open, openItem, charFolder, her: character.id, byId, shown: body.shown });
+  const extras = useDetailPairs({ lib, actions, openId: detail.openId, open: detail.open, close: detail.close, openItem, charFolder, her: character.id, byId, shown: body.shown });
   const { foundOf, rawsOf } = extras;
   // her Clean folders (the strip's chips), in the tree's order
   const cleanFolders = body.tree.characters.filter((f) => f.character === character.id && f.role === "sub" && (f.link ?? "").startsWith("clean/"));
