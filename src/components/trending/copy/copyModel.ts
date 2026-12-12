@@ -139,6 +139,11 @@ export const lengthOf = (seconds: number, cap: number | null): string =>
 /** What the copy-run route's dry run answers (one run of the workflow, the stand-in clip): the engine's estimate steps,
 *  the paid steps' names (`bySeconds` = billed on the clip's seconds) and the clip input's max seconds. */
 export type DryPrice = { steps: EstStep[]; names: LineStep[]; capSeconds: number | null };
+/** usePrice's wait before it asks for a price (SP-W5 5, 2026-12-12): a new ask that follows another while the choice is
+ *  still moving waits PRICE_WAIT_MS (one ask once it settles); the hook's first ask, and a price already asked (its
+ *  promise is cached), go at once — the Lightbox's price left 250 ms after the making part on every open */
+export const PRICE_WAIT_MS = 250;
+export const priceWaitOf = (first: boolean, cached: boolean): number => (first || cached ? 0 : PRICE_WAIT_MS);
 export type PriceLine = { label: string; usd: number; amount: string; paidBy: "key" | "app" };
 export type PriceView = {
   lines: PriceLine[];

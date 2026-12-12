@@ -534,6 +534,24 @@ section("R10 §11.1 the Copy prices count at most 14 s a reel (a 0:15 reel ≈ $
   check("R10 the lightbox's Copy price, the set bar's fallback, the sheets (two 0:15 reels): min(length, 14) × $0.0612 + $0.01", [lightbox, setBar, twoSheets, TM.SET_PRICE_FALLBACK.cap], ["≈ $0.87", "≈ $0.87", "≈ $1.73", 14]);
 }
 
+// ── SP-W5 5: the price's first ask goes at once ──────────────────────────────────────────────────────────────────
+// (the audit's read of PR 343's numbers: the Lightbox's price left 250 ms after the making part, every time — the wait
+// only helps an ask that follows another while the choice is still moving; a price already asked is in hand)
+section("P5 (SP-W5 5) usePrice: the first ask and a price already asked go at once; a later new ask still waits 250 ms");
+{
+  const wait = (M as Record<string, unknown>).priceWaitOf as ((first: boolean, cached: boolean) => number) | undefined;
+  check("P5 priceWaitOf(first, cached): first → 0, cached → 0, a later new key → PRICE_WAIT_MS (250)", wait ? [wait(true, false), wait(true, true), wait(false, true), wait(false, false), (M as Record<string, unknown>).PRICE_WAIT_MS] : null, [0, 0, 0, 250, 250]);
+  const { readFileSync } = await import("node:fs");
+  const data = readFileSync("src/components/trending/copy/useCopyData.ts", "utf8");
+  const hook = data.slice(data.indexOf("export function usePrice("), data.indexOf("// ── a reel's making part ──"));
+  check("P5 usePrice: the wait from priceWaitOf(this hook's first ask, PRICES has the key); 0 → asked in the effect itself (no timer); else the timer, cleared on a change", [
+    /const ms = priceWaitOf\(!asked\.current, PRICES\.has\(key\)\);\n\s*asked\.current = true;/.test(hook),
+    /if \(!ms\) ask\(\);\n\s*else t = setTimeout\(ask, ms\);/.test(hook),
+    /clearTimeout\(t\)/.test(hook),
+    /\}, 250\);/.test(hook),
+  ], [true, true, true, false]);
+}
+
 // ── Z ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("Z no host names, no $0.00");
 const words = JSON.stringify(C) + [C.titleSet(2), C.copies(2, "1 s"), C.over("$1.00"), C.toast(2)].join(" ") + JSON.stringify(p3) + JSON.stringify(p1);
