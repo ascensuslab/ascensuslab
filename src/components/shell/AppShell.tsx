@@ -76,7 +76,7 @@ export default function AppShell({ initialKeyStates, account, ambient, team, chi
   );
 }
 
-function Frame({ account, children }: { account: { name: string; email: string | null }; children: React.ReactNode }) {
+function Frame({ account, children }: { account: { name: string; email: string | null; rv?: boolean }; children: React.ReactNode }) {
   const pathname = usePathname() ?? "/";
   const slots = usePhoneSlots();
   useWarmers(); // OP9 / OP10: a press on a link starts that page's first read (shell/warmers.ts: one table, one listener)
@@ -86,7 +86,7 @@ function Frame({ account, children }: { account: { name: string; email: string |
   return (
     <div className="st-app" data-tabbar={slots.tabBarHidden ? "off" : undefined}>
       <Ambient />
-      <Strip pathname={pathname} name={account.name} email={account.email} />
+      <Strip pathname={pathname} name={account.name} email={account.email} rv={account.rv === true} />
       <main className="st-panel">{children}</main>
       {/* the page (`current`) ticks its row in the Create / Media sheets */}
       {!slots.tabBarHidden && <TabBar active={phoneTabOf(destOf(pathname), pushed)} current={destOf(pathname)} />}

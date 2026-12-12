@@ -25,6 +25,7 @@
     "settings-line:golden": "tsx scripts/settings-line-golden.mts",
     "voice:golden": "tsx scripts/voice-golden.mts",
     "voice:her-golden": "tsx scripts/her-voice-golden.mts",
+    "dubbing:golden": "tsx scripts/dubbing-golden.mts",
     "voice:import-ambience": "tsx scripts/voice-import-ambience.mts",
     "voice:parity": "tsx scripts/voice-parity.mts",
     "reels:golden": "tsx scripts/reels-golden.mts",
