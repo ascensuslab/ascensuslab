@@ -13,6 +13,9 @@
 //      (ffmpeg as the second decoder)
 //   E  the run's plan: the outline's `when`s and the estimate — no grid (the grid's six skipped, $0), grids 1 and 3
 //      (the reading once + n × $0.056 at 4k), Grid alone (the slides' four skipped)
+//   F  CM1 (2026-12-12): the models — carouselCallFields' default = today's bytes (slides 1k, grid 4k), a Seedream / GPT /
+//      catalog pick its own fields, Nano at 2k; the reader check; the recipe on fakes (no pick = every request as before);
+//      the cut slides' rows (shape, $0 in every money reader, in the Feed's set, ids per step / grid / panel)
 //   npx tsx scripts/carousel-grid-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -235,6 +238,131 @@ check("E the `when`s: the grid's first two on $inputs.grid (0 → no; 1–3 → 
   !whenValue(whenOf("gridRead"), scope({ grid: 1 }, { gridReading: { outputs: null } })) && whenValue(whenOf("gridRead"), scope({ grid: 1 }, { gridReading: { outputs: { parts: [{ text: "x" }] } } })) &&
   SLIDE_KEYS.every((k) => whenOf(k) === "$inputs.plan.styles") && !whenValue(whenOf("edit"), scope({ plan: { styles: [] } })) && whenValue(whenOf("edit"), scope({ plan: { styles: ["now"] } })),
   C.steps.map((s) => [s.key, s.when]));
+
+// ── F. CM1 (2026-12-12): the models — the default run sends today's bytes; a pick sends its own fields; the cut rows ────
+{
+  const M = await import("@/lib/carousel/makers");
+  const { carousel: recipe, SETTINGS } = await import("@/lib/recipes/carousel");
+  const { NANO_EDIT_MODEL } = await import("@/lib/carousel/types");
+  const { listLlmModels, getLlmModel } = await import("@/lib/workflows/llmCatalog");
+  const { MODELS } = await import("@/lib/llm-models");
+  const CU = await import("@/lib/carousel/cutRows");
+  const { spendRowUsd, searchBarMoney, guardRowSpendUsd } = {
+    spendRowUsd: (await import("@/lib/useSpend")).rowUsd,
+    searchBarMoney: (await import("@/lib/search/server")).barMoney,
+    guardRowSpendUsd: (await import("@/lib/mcp/guard")).rowSpendUsd,
+  };
+  const { galleryOf } = await import("@/components/feed/jobsView");
+  const { isModelRunRow } = await import("@/lib/models/types");
+  const { readWorkflowParams } = await import("@/lib/workflows/types");
+
+  check("F the defaults: Nano Banana 2 (= NANO_EDIT_MODEL = GRID_MODEL = the recipe's), Gemini 3.8 Flash, 3:4@1k slides, 3:4@4k grid, 2 / 3 pictures",
+    M.CAROUSEL_MAKER === NANO_EDIT_MODEL && M.CAROUSEL_MAKER === G.GRID_MODEL && M.CAROUSEL_MAKER === SETTINGS.slideModel && M.CAROUSEL_READER === MODELS.carouselRead &&
+    M.CAROUSEL_SLIDE_SIZE === `${SETTINGS.aspectRatio}@${SETTINGS.resolution}` && M.CAROUSEL_GRID_SIZE === `${G.GRID_ASPECT}@${G.GRID_RESOLUTION}` && M.SLIDE_PICTURES === 2 && M.GRID_PICTURES === 3);
+
+  // today's fields, as the recipe wrote them before CM1 (the literal, key for key)
+  const today = (res: string, prompt: string, images: string[], usd: unknown) => ({
+    model: NANO_EDIT_MODEL, prompt, images, resolution: res, aspect_ratio: "3:4", seed: -1, top_p: 0.95, temperature: 1, thinking_level: "default",
+    enable_web_search: false, characterId: "C1", analysisUsd: usd,
+  });
+  const imgs = ["https://storage.ascensuslab.com/uploads/u/her.jpg", "https://storage.ascensuslab.com/characters/c/face.png"];
+  const call = (k: "slide" | "grid", more: Obj = {}) => M.carouselCallFields(k, { prompt: "P", images: imgs, characterId: "C1", analysisUsd: 0.004, ...more });
+  check("F carouselCallFields, no pick: the slide = today's bytes (1k), the grid = today's bytes (4k)",
+    JSON.stringify(call("slide")) === JSON.stringify(today("1k", "P", imgs, 0.004)) && JSON.stringify(call("grid")) === JSON.stringify(today("4k", "P", imgs, 0.004)),
+    [call("slide"), call("grid")]);
+  check("F carouselCallFields, Nano Banana 2 picked by id at 2k / 9:16@4k: today's fields with only the ratio and resolution changed; a size it does not offer → the default's part",
+    JSON.stringify(call("slide", { maker: NANO_EDIT_MODEL, size: "3:4@2k" })) === JSON.stringify(today("2k", "P", imgs, 0.004)) &&
+    (call("slide", { size: "9:16@4k" }) as Obj).aspect_ratio === "9:16" && (call("slide", { size: "9:16@4k" }) as Obj).resolution === "4k" &&
+    (call("grid", { size: "7:5@8k" }) as Obj).aspect_ratio === "3:4" && (call("grid", { size: "7:5@8k" }) as Obj).resolution === "4k",
+    call("slide", { maker: NANO_EDIT_MODEL, size: "3:4@2k" }));
+  check("F carouselCallFields, an unknown / bad maker id → Nano Banana 2 (never generators' Seedream default)",
+    JSON.stringify(call("slide", { maker: "not a model" })) === JSON.stringify(today("1k", "P", imgs, 0.004)) && JSON.stringify(call("slide", { maker: "" })) === JSON.stringify(today("1k", "P", imgs, 0.004)));
+  const sd = call("slide", { maker: "bytedance/seedream-v5.5/edit", size: "1728*2304" });
+  check("F carouselCallFields, Seedream 5.5 Edit: its own fields (reference_images, W*H size, png) + analysisUsd",
+    JSON.stringify(sd) === JSON.stringify({ model: "bytedance/seedream-v5.5/edit", reference_images: imgs, prompt: "P", size: "1728*2304", output_format: "png", characterId: "C1", analysisUsd: 0.004 }), sd);
+  const gp = call("grid", { maker: "openai/gpt-image-2.6-flare/edit", size: "1024x1536", images: [...imgs, "https://storage.ascensuslab.com/characters/c/bust.png"] });
+  check("F carouselCallFields, GPT Image 2.6 Flare on the grid: images (3), size, its fixed quality / moderation / format + analysisUsd",
+    JSON.stringify(gp) === JSON.stringify({ model: "openai/gpt-image-2.6-flare/edit", images: [...imgs, "https://storage.ascensuslab.com/characters/c/bust.png"], prompt: "P", size: "1024x1536", quality: "medium", moderation: "low", output_format: "png", characterId: "C1", analysisUsd: 0.004 }), gp);
+  const spec = call("slide", { maker: "vendor/some-model/edit", makerSpec: "image_urls|1|ratio", size: "3:4@2k" });
+  check("F carouselCallFields, a picked catalog model by its spec (at most 1 picture, ratio): its field, the first picture only, the ratio + resolution",
+    JSON.stringify(spec) === JSON.stringify({ model: "vendor/some-model/edit", image_urls: [imgs[0]], prompt: "P", aspect_ratio: "3:4", resolution: "2k", characterId: "C1", analysisUsd: 0.004 }), spec);
+  const grok = M.carouselMakerOf("xai/grok-imagine-image-2.0-developer/edit");
+  check("F makerRefusedFor: a slide (2) fits Grok (3), a grid (3) fits; a one-picture model refuses both in words; Nano fits",
+    M.makerRefusedFor(grok, M.SLIDE_PICTURES) === null && M.makerRefusedFor(grok, M.GRID_PICTURES) === null &&
+    /takes at most 1 picture; this sends 3 \(her picture, her face, her bust\)/.test(M.makerRefusedFor(M.carouselMakerOf("v/x/edit", "image|1|none||1"), 3) ?? "") &&
+    M.makerRefusedFor(M.carouselMakerOf(undefined), M.GRID_PICTURES) === null);
+
+  const all = listLlmModels({ all: true });
+  const fit = all.find((m) => m.id !== MODELS.carouselRead && m.vision && m.structuredOutputs)!;
+  const blind = all.find((m) => !m.vision && m.structuredOutputs)!;
+  const loose = all.find((m) => m.vision && !m.structuredOutputs)!;
+  check("F carouselReaderOf: a listed model that sees pictures and answers a schema is called; blind / schema-less / unlisted / empty → Gemini 3.8 Flash",
+    M.carouselReaderOf(fit.id, getLlmModel) === fit.id && M.carouselReaderOf(blind?.id, getLlmModel) === MODELS.carouselRead &&
+    M.carouselReaderOf(loose?.id, getLlmModel) === MODELS.carouselRead && M.carouselReaderOf("nobody/none", getLlmModel) === MODELS.carouselRead &&
+    M.carouselReaderOf(undefined, getLlmModel) === MODELS.carouselRead && M.carouselReaderOf("", getLlmModel) === MODELS.carouselRead, { fit: fit?.id, blind: blind?.id, loose: loose?.id });
+
+  // the recipe on fakes: every node's / map item's fields as sent
+  const runRecipe = async (inputs: Obj) => {
+    const sent: Record<string, unknown[]> = {};
+    const put = (k: string, v: unknown) => (sent[k] ??= []).push(v);
+    await recipe.run({
+      input: (k: string) => inputs[k],
+      outline: C,
+      skip: async () => {},
+      node: async (k: string, f: Obj) => {
+        put(k, f);
+        if (k === "who" || k === "gridRefs") return { job: { characters: [{ face: { url: imgs[1] } }] }, extras: [{ url: "https://storage.ascensuslab.com/characters/c/bust.png", label: SWAP_BUST_LABEL }] };
+        if (k === "read" || k === "gridRead") return { json: { ok: true }, usd: 0.004 };
+        if (k === "split") return { urls: ["a", "b", "c", "d"] };
+        return {};
+      },
+      code: async (k: string, _fn: unknown, f: Obj) => {
+        put(k, f);
+        if (k === "reading") return { parts: [{ text: "R" }], response_format: { type: "json_schema" }, styles: [], slides: [], templates: null };
+        if (k === "plan") return { slides: [{ prompt: "S1", images: imgs, analysisUsd: 0.004 }, { prompt: "S2", images: imgs, analysisUsd: null }] };
+        if (k === "gridReading") return { parts: [{ text: "G" }], response_format: { type: "json_schema" }, images: imgs, template: null };
+        if (k === "gridPlan") return { grids: [{ prompt: "G1", images: imgs, analysisUsd: 0.004 }] };
+        return {};
+      },
+      map: async (k: string, items: unknown, fieldsOf: (item: Obj, i: number) => Obj) => {
+        (items as Obj[]).forEach((it, i) => put(k, fieldsOf(it, i)));
+        return { image: (items as Obj[]).map((_, i) => `https://storage.ascensuslab.com/x/${k}-${i}.png`) };
+      },
+    } as Any);
+    return sent;
+  };
+  const base1 = { photo: imgs[0], characterId: "C1", faceAssetId: "F1", plan: { styles: ["now"], perStyle: 2 }, grid: 1, bust: "B1" };
+  const d = await runRecipe(base1);
+  check("F the recipe with none of the new inputs: both readings on Gemini 3.8 Flash (the fields as before), the slides and the grid = today's bytes",
+    JSON.stringify(d.read) === JSON.stringify([{ model: MODELS.carouselRead, parts: [{ text: "R" }], temperature: SETTINGS.readTemperature, response_format: { type: "json_schema" }, usdOnRow: true }]) &&
+    JSON.stringify(d.gridRead) === JSON.stringify([{ model: MODELS.carouselRead, parts: [{ text: "G" }], temperature: SETTINGS.readTemperature, response_format: { type: "json_schema" }, usdOnRow: true }]) &&
+    JSON.stringify(d.edit) === JSON.stringify([today("1k", "S1", imgs, 0.004), today("1k", "S2", imgs, null)]) &&
+    JSON.stringify(d.grid) === JSON.stringify([today("4k", "G1", imgs, 0.004)]) && JSON.stringify(d.split) === JSON.stringify([{ op: "split", grids: ["https://storage.ascensuslab.com/x/grid-0.png"] }]),
+    d);
+  const p = await runRecipe({ ...base1, reader: fit.id, readerName: "R", maker: "bytedance/seedream-v5.5/edit", makerName: "Seedream", size: "1728*2304", gridMaker: NANO_EDIT_MODEL, gridSize: "3:4@2k" });
+  check("F the recipe with picks: the reader on both readings, Seedream's fields on the slides, Nano at 2k on the grid",
+    (d.read[0] as Obj).model === MODELS.carouselRead && (p.read[0] as Obj).model === fit.id && (p.gridRead[0] as Obj).model === fit.id &&
+    JSON.stringify(p.edit[0]) === JSON.stringify({ model: "bytedance/seedream-v5.5/edit", reference_images: imgs, prompt: "S1", size: "1728*2304", output_format: "png", characterId: "C1", analysisUsd: 0.004 }) &&
+    JSON.stringify(p.grid[0]) === JSON.stringify(today("2k", "G1", imgs, 0.004)), p);
+  check("F the recipe's finals: the slides and the cut slides (the 4K grid is a step on the way)", same(recipe.finals, ["edit", "split"]));
+
+  // the cut rows
+  const stamp = { workflow: { runId: "R1", stepId: "S1", key: "split", attempt: 2, final: true }, note: "Studio · Carousel" };
+  const row = CU.gridCutRow({ id: "00000000-0000-4000-8000-00000000c001", userId: "U1", characterId: "C1", url: "https://storage.ascensuslab.com/uploads/U1/grid-R1-split-2-1-2.png", grid: 1, panel: 2, of: "https://storage.ascensuslab.com/x/grid-0.png", width: 1792, height: 2400, now: "2026-12-12T08:00:00.000Z", extraParams: stamp });
+  check("F a cut slide's row: completed, the character's, mode / endpoint \"edit\", model grid-cut, \"Grid 1 · 2/4\", image_urls = the panel, the step's stamp (final) and gridCut",
+    row.status === "completed" && row.user_id === "U1" && row.character_id === "C1" && row.mode === "edit" && row.endpoint === "edit" && row.model === CU.CUT_MODEL && row.prompt === "Grid 1 · 2/4" &&
+    same(row.image_urls, ["https://storage.ascensuslab.com/uploads/U1/grid-R1-split-2-1-2.png"]) && readWorkflowParams(row.params)?.final === true && (row.params as Obj).note === "Studio · Carousel" &&
+    same(CU.gridCutOf(row.params), { grid: 1, panel: 2, of: "https://storage.ascensuslab.com/x/grid-0.png" }) && CU.gridCutOf({}) === null, row);
+  const spendRow = { mode: row.mode as string, prompt: row.prompt as string, params: row.params as Obj, image_urls: row.image_urls as string[] };
+  check("F a cut slide is $0 in every money reader (useSpend rowUsd, search barMoney, the guard's rowSpendUsd) — never a model run, never Nano Banana's",
+    spendRowUsd(spendRow) === 0 && searchBarMoney({ mode: spendRow.mode, params: spendRow.params } as Any) === 0 && guardRowSpendUsd({ mode: spendRow.mode, status: "completed" } as Any) === 0 &&
+    !isModelRunRow(spendRow) && row.model !== NANO_EDIT_MODEL);
+  const job = { id: "j", dbId: "j", seed: 0, prompt: row.prompt, width: 1792, height: 2400, status: "done", startedAt: 1, images: row.image_urls, params: row.params, mode: row.mode, model: row.model } as Any;
+  check("F a cut slide is in the Feed's set (galleryOf: as an edit row is)", galleryOf([job]).length === 1);
+  const { cutGenerationId } = await import("@/lib/workflows/ids");
+  check("F the cut rows' ids: per (step, grid, panel), the same on every attempt; distinct per panel",
+    cutGenerationId("S1", 1, 2) === cutGenerationId("S1", 1, 2) && new Set([1, 2, 3, 4].flatMap((pn) => [1, 2].map((g) => cutGenerationId("S1", g, pn)))).size === 8 && cutGenerationId("S1", 1, 2) !== cutGenerationId("S2", 1, 2));
+}
 
 console.log(`\n${pass}/${pass + fails.length} passed`);
 if (fails.length) {
