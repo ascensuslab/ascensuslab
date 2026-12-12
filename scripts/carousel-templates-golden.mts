@@ -23,6 +23,9 @@
 //      picks kept in the page and read back from a run (Use again), the run's model words (steps, slides, lightbox, the
 //      templates' parts); the price with a picked model; the remakes with the bar's model (the default = today's call;
 //      the grid's keeps its cut, its finals the cut); the manager's list with its Shown ticks; the store's own hide
+//   H  CM1b (2026-12-12, "the price doesn't automatically update once we change parameters"): the estimate prices the
+//      picked models at their sizes (a default press as before, the same object), the estimate follows quality, model
+//      and reader; the bar's dry-run key (no counts) and each call's rate
 //   npx tsx scripts/carousel-templates-golden.mts      exit 0 = all passed; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -550,6 +553,56 @@ class Fake {
   try { await STORE.setOwnCarouselHidden(db as Any, U, copy.id, true); } catch (e) { refused = (e as Error).message; }
   check("G store: one of its own kept out of the bar (values.hidden, its texts kept) and back; a built-in's copy is not one of its own",
     hid.find((t) => t.id === own.id)?.hidden === true && hid.find((t) => t.id === own.id)?.ask === "a" && !shown.find((t) => t.id === own.id)?.hidden && refused === "No such template of your own.");
+}
+
+// ── H. CM1b: the price follows every change ──────────────────────────────────────────────────────────────────────────
+{
+  const MK = await import("@/lib/carousel/makers");
+  const UC = await import("@/components/studio/play/carousel/useCarousel");
+  const { BUILTINS } = await import("@/lib/workflows/builtins");
+  const { registry } = await import("@/lib/workflows/nodes/index");
+  const { estimateRun } = await import("@/lib/workflows/estimate");
+  const { getLlmModel } = await import("@/lib/workflows/llmCatalog");
+  const C = BUILTINS.carousel;
+  const base = { photo: "https://storage.ascensuslab.com/uploads/u/her.jpg", characterId: "00000000-0000-4000-8000-000000000001", plan: { styles: ["now", "big", "moment", "pro"], perStyle: 2 }, grid: 1, bust: "00000000-0000-4000-8000-0000000000b0" };
+  const priced = (v: Obj) => MK.carouselPricedDefinition(C, { ...base, ...v }, getLlmModel);
+  const withOf = (d: Any, k: string) => d.steps.find((x: Any) => x.key === k).with;
+  const est = (v: Obj): Any => estimateRun(priced(v), { ...base, ...v }, [], registry);
+  const usdOf = (e: Any, k: string): number => e.steps.find((x: Any) => x.key === k).usd;
+  check("H a default press is priced as before: no pick → the built-in itself (the same object), its estimate unchanged",
+    priced({}) === C && priced({ reader: "", maker: " " }) === C && JSON.stringify(est({})) === JSON.stringify(estimateRun(C, base, [], registry)));
+  const n2 = priced({ size: "3:4@2k" });
+  check("H Nano Banana 2 at 2K: the slides' step = today's fields with resolution 2k; the grid's and the readings' as they were",
+    JSON.stringify(withOf(n2, "edit")) === JSON.stringify({ ...withOf(C, "edit"), resolution: "2k" }) && JSON.stringify(withOf(n2, "grid")) === JSON.stringify(withOf(C, "grid")) && withOf(n2, "read") === withOf(C, "read"),
+    [withOf(n2, "edit"), withOf(C, "edit")]);
+  const SD = "bytedance/seedream-v5.5/edit";
+  const sd = priced({ maker: SD, makerName: "Seedream 5.5 Edit", size: "1776*2368", gridMaker: SD, gridMakerName: "Seedream 5.5 Edit", gridSize: "2448*3264" });
+  check("H a picked model: the step's fields = the recipe's call (Seedream 5.5 Edit: her pictures in its own field, still the step's reference; its size)",
+    same(withOf(sd, "edit"), { model: SD, reference_images: "$item.images", prompt: "$item.prompt", size: "1776*2368", output_format: "png", characterId: "$inputs.characterId", analysisUsd: "$item.analysisUsd" }) &&
+    withOf(sd, "grid").size === "2448*3264" && withOf(sd, "grid").model === SD && withOf(sd, "grid").reference_images === "$item.images",
+    [withOf(sd, "edit"), withOf(sd, "grid")]);
+  const rd = priced({ reader: "x-ai/grok-4.7" });
+  check("H the reader: both readings priced on the picked one when it can read her picture in a schema; one the catalog lacks stays Gemini, as the run does",
+    withOf(rd, "read").model === "x-ai/grok-4.7" && withOf(rd, "gridRead").model === "x-ai/grok-4.7" && withOf(priced({ reader: "nobody/blind" }), "read").model === withOf(C, "read").model);
+  const e0 = est({}), e2 = est({ size: "3:4@2k" }), e4 = est({ size: "3:4@4k", gridSize: "3:4@1k" }), eSd = est({ maker: SD, size: "1776*2368" }), eRd = est({ reader: "x-ai/grok-4.7" });
+  check("H the estimate follows the picks: slides at 2K / 4K cost more than at 1K, the grid at 1K less than at 4K, Seedream priced as Seedream, a picked reader's readings on it",
+    usdOf(e2, "edit") > usdOf(e0, "edit") && usdOf(e4, "edit") > usdOf(e2, "edit") && usdOf(e4, "grid") < usdOf(e0, "grid") &&
+    usdOf(eSd, "edit") > 0 && usdOf(eSd, "edit") !== usdOf(e0, "edit") && usdOf(eRd, "read") !== usdOf(e0, "read"),
+    [usdOf(e0, "edit"), usdOf(e2, "edit"), usdOf(e4, "edit"), usdOf(e0, "grid"), usdOf(e4, "grid"), usdOf(eSd, "edit"), usdOf(e0, "read"), usdOf(eRd, "read")]);
+
+  // the bar: the dry run's key and each call's rate
+  const k = (o: Partial<{ characterId: string | null; models: Record<string, string>; slides: number; grids: number }>) => E.carouselRateKey({ characterId: "c-1", models: {}, slides: 8, grids: 1, ...o });
+  check("H the bar's key: her, the models as sent, which calls — a count is not in it (it multiplies at once), a model / quality / reader is (asked again); none without her or with nothing to make",
+    k({}) === k({ slides: 4, grids: 3 }) && k({}) !== k({ models: { size: "3:4@2k" } }) && k({ models: { size: "3:4@2k" } }) !== k({ models: { size: "3:4@4k" } }) &&
+    k({}) !== k({ models: { reader: "x-ai/grok-4.7", readerName: "Grok 4.7" } }) && k({}) !== k({ grids: 0 }) && k({ characterId: null }) === "" && k({ slides: 0, grids: 0 }) === "");
+  const v = (isDefault: boolean, call: unknown, usd = 0.042) => ({ isDefault, call, usd });
+  check("H each call's rate: the dry run's when it priced that call (the default, or a picked model that goes), else the picked model's table rate, else the list's (null)",
+    E.callRateOf(v(true, {}), 0.031) === 0.031 && E.callRateOf(v(true, {}), null) === null && E.callRateOf(v(false, { maker: "m" }), 0.0357) === 0.0357 &&
+    E.callRateOf(v(false, { maker: "m" }), undefined) === 0.042 && E.callRateOf(v(false, null), 0.031) === 0.042);
+  const src = readFileSync(join(ROOT, "src/components/studio/play/carousel/useCarousel.ts"), "utf8");
+  check("H the bar asks the dry run with the press's models, keyed by carouselRateKey; its price and the remakes take callRateOf",
+    /carouselRateKey\(\{ characterId: cid, models, slides: styleSlides, grids \}\)/.test(src) && /\.\.\.\(templates \? \{ templates \} : \{\}\), \.\.\.models \}/.test(src) &&
+    /const slideRate = callRateOf\(slide, known\?\.slide\)/.test(src) && /remakeCallsOf\(slide, grid, slideRate, gridRate\)/.test(src) && typeof UC.callView === "function");
 }
 
 console.log(`\n${pass}/${pass + fails.length} passed`);

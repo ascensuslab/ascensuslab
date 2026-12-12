@@ -16,7 +16,7 @@
 //
 // Exports (stable — the UI imports them): CAROUSEL_MAKER, CAROUSEL_READER, CAROUSEL_SLIDE_SIZE, CAROUSEL_GRID_SIZE,
 // SLIDE_PICTURES, GRID_PICTURES, CarouselCall, carouselMakerOf, carouselCallFields, makerRefusedFor, carouselReaderFits,
-// carouselReaderOf.
+// carouselReaderOf, carouselPricedDefinition (CM1b: the estimate prices the picked models at their sizes).
 
 import { MAKER_DEFAULT, MAKERS, makerFields, makerForRun, makerNameOf, type Maker } from "@/lib/describeGenerate/generators";
 import { MODELS } from "@/lib/llm-models";
@@ -97,4 +97,36 @@ export const carouselReaderFits = (m: ReaderFacts): boolean => !!m && m.vision =
 /** the reader a run calls: `id` when the catalog (`lookup` = getLlmModel) lists it and it fits, else Gemini 3.8 Flash. Pure. */
 export function carouselReaderOf(id: unknown, lookup: (id: string) => ReaderFacts): string {
   return typeof id === "string" && id.trim() && carouselReaderFits(lookup(id.trim())) ? id.trim() : CAROUSEL_READER;
+}
+
+/** the run inputs that pick a model or a size (any one set = the press is priced as the recipe calls them) */
+const PICK_KEYS = ["reader", "maker", "makerSpec", "size", "gridMaker", "gridMakerSpec", "gridSize"] as const;
+type PricedStep = { key: string; with?: Record<string, unknown> };
+/** CM1b (2026-12-12, the owner: "the price doesn't automatically update once we change parameters in carousels mode"):
+ *  the definition the estimate and its quote price — the dry run the bar asks and the run's stamped estimate (History's
+ *  ≈, a member's daily cap). The built-in's steps name Nano Banana 2 at 1k / 4k and Gemini; a press with picks is
+ *  priced as the recipe calls it: the `edit` and `grid` steps' fields = carouselCallFields of the picked maker at its
+ *  size (her pictures stay the step's reference, in the field the maker takes them in: resolved only when it runs, so
+ *  the price list and the quote read the body a call sends), the readings (`read`, `gridRead`) the reader the run
+ *  calls (carouselReaderOf). No pick = the definition itself, the same object (a default press priced as before). Pure. */
+export function carouselPricedDefinition<D extends { steps: readonly PricedStep[] }>(def: D, values: Record<string, unknown>, lookup: (id: string) => ReaderFacts): D {
+  if (!PICK_KEYS.some((k) => typeof values[k] === "string" && (values[k] as string).trim())) return def;
+  const reader = carouselReaderOf(values.reader, lookup);
+  const call = (c: CarouselCall, w: Record<string, unknown>, k: { maker: string; spec: string; size: string }): Record<string, unknown> => {
+    const m = carouselMakerOf(values[k.maker], values[k.spec]);
+    const fields = carouselCallFields(c, {
+      maker: values[k.maker], makerSpec: values[k.spec], size: values[k.size],
+      prompt: w.prompt, images: w.images, characterId: w.characterId, analysisUsd: w.analysisUsd,
+    });
+    if (m.id !== NANO.id) for (const f of [m.images, m.lead]) if (f) fields[f] = w.images;
+    return fields;
+  };
+  const steps = def.steps.map((s) => {
+    if (!s.with) return s;
+    if (s.key === "edit") return { ...s, with: call("slide", s.with, { maker: "maker", spec: "makerSpec", size: "size" }) };
+    if (s.key === "grid") return { ...s, with: call("grid", s.with, { maker: "gridMaker", spec: "gridMakerSpec", size: "gridSize" }) };
+    if ((s.key === "read" || s.key === "gridRead") && reader !== CAROUSEL_READER) return { ...s, with: { ...s.with, model: reader } };
+    return s;
+  });
+  return { ...def, steps };
 }

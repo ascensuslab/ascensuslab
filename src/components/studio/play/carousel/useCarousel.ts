@@ -17,6 +17,10 @@
 // The picks live in the page with the rest; the press sends only the ones that differ from the defaults (a default press
 // = today's body); every reason a pick cannot go is said in plain words; a picked model's price = its rate × the slides
 // (+ its rate × the grids), the dry run's rate for the defaults as before. `calls` = the models a remake goes with now.
+// CM1b (2026-12-12, the owner: "the price doesn't automatically update once we change parameters"): the dry run carries
+// the picks and the server prices them as the recipe calls them (lib/carousel/makers.ts carouselPricedDefinition), so
+// every call's rate is the run's own estimate, quoted on her key; it is asked again a moment after a model, a quality or
+// the reader changes (carouselRateKey), a count multiplies at once; until it answers, the picked model's ≈ from the table.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CAROUSEL_MAKER, CAROUSEL_READER, CAROUSEL_SLIDE_SIZE, CAROUSEL_GRID_SIZE, GRID_PICTURES, SLIDE_PICTURES, makerRefusedFor } from "@/lib/carousel/makers";
@@ -34,7 +38,7 @@ import { useCarouselTemplates } from "./useCarouselTemplates";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME } from "@/lib/studio/characterSwap";
 import {
   CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, DEFAULT_PLAN_STATE, GRID_QUALITY, NO_STYLES, SLIDE_QUALITY, bustOf, carouselBlocked, carouselModelInputs, carouselOfRun,
-  carouselPriceOf, carouselRunBody, carouselSettingsOf, carouselSizeOf, carouselStateOf, copyPlanState, faceIdOf, gridRateFromEstimate, gridsOf, modelAt, ownStylesOf, planOf,
+  callRateOf, carouselPriceOf, carouselRateKey, carouselRunBody, carouselSettingsOf, carouselSizeOf, carouselStateOf, copyPlanState, faceIdOf, gridRateFromEstimate, gridsOf, modelAt, ownStylesOf, planOf,
   qualityIn, slideRateFromEstimate, stepPlan, togglePlan, withPicks, type CarouselCallPick, type CarouselModelNames, type CarouselPicks, type CarouselPosition, type CarouselState, type FaceAsset,
 } from "@/lib/studio/carouselEngine";
 import type { StudioDraft, StudioPic } from "@/lib/studio/play";
@@ -99,9 +103,9 @@ export function callView(pick: MakerPick, asked: SwapQuality, grid: boolean, dfl
   };
 }
 /** the models a remake goes with now (null model = the default: today's exact call), its price and why it can't go */
-const remakeCallsOf = (slide: CarouselCallView, grid: CarouselCallView) => ({
-  slide: { model: remakeModelOf(slide), usd: slide.isDefault ? null : slide.usd, name: modelAt(slide.name, slide.quality), why: slide.why },
-  grid: { model: remakeModelOf(grid), usd: grid.isDefault ? null : grid.usd, name: modelAt(grid.name, grid.quality), why: grid.why },
+const remakeCallsOf = (slide: CarouselCallView, grid: CarouselCallView, slideRate: number | null, gridRate: number | null) => ({
+  slide: { model: remakeModelOf(slide), usd: slideRate, name: modelAt(slide.name, slide.quality), why: slide.why },
+  grid: { model: remakeModelOf(grid), usd: gridRate, name: modelAt(grid.name, grid.quality), why: grid.why },
 });
 /** the remake's model from a call's view (null = the default: today's exact call) */
 const remakeModelOf = (v: CarouselCallView): RemakeModel | null => (v.isDefault || !v.call ? null : { maker: v.call.maker, spec: v.call.spec, size: v.call.size, name: v.name, quality: v.quality });
@@ -155,31 +159,36 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
   const models = carouselModelInputs({ reader: { id: readerId, name: readerName }, slide: styleSlides > 0 ? slide.call : null, grid: grids > 0 ? grid.call : null });
   const cid = draft?.characterId ?? null;
 
-  // the dry run's rates (free), once per plan + grids + her
-  const rateKey = on && (plan || grids) && cid && state.picture ? `${JSON.stringify(plan)}|${grids}|${cid}` : "";
-  const [, bump] = useState(0);
+  // CM1b: the dry run's rates (free: nothing is run), per her + the models as sent + which calls; the press's inputs as
+  // Generate sends them (its models too), so the server prices the picked ones (a failed ask is asked again next time)
   const photo = state.picture?.url ?? null;
+  const rateKey = on && photo && (plan || grids) ? carouselRateKey({ characterId: cid, models, slides: styleSlides, grids }) : "";
+  const [, bump] = useState(0);
   useEffect(() => {
     if (!rateKey || rates.has(rateKey) || !photo || !cid) return;
     const t = setTimeout(() => {
       rates.set(rateKey, null);
-      const inputs = { photo, characterId: cid, plan: plan ?? NO_STYLES, ...(grids ? { grid: grids } : {}), ...(templates ? { templates } : {}) };
+      const inputs = { photo, characterId: cid, plan: plan ?? NO_STYLES, ...(grids ? { grid: grids } : {}), ...(templates ? { templates } : {}), ...models };
       runWorkflow("builtin:carousel", { inputs, characterId: cid, dryRun: true })
         .then((a) => {
           const est = "estimate" in a ? (a.estimate as never) : null;
           rates.set(rateKey, est ? { slide: slideRateFromEstimate(est, styleSlides), grid: gridRateFromEstimate(est, grids) } : null);
           bump((x) => x + 1);
         })
-        .catch(() => {});
+        .catch(() => {
+          rates.delete(rateKey);
+        });
     }, 300);
     return () => clearTimeout(t);
-    // plan is read through rateKey (its JSON)
+    // the models, her and which calls are read through rateKey; the plan, counts and templates as they are when it asks
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rateKey, photo, cid, styleSlides, grids]);
+  }, [rateKey, photo]);
   const known = rateKey ? rates.get(rateKey) : null;
-  // CM1: a picked model's rate is its own (× the slides, × the grids); the defaults keep the dry run's
+  // CM1b: each call's rate (the dry run's when it priced that call, else the picked model's ≈, else the list's) × its count
+  const slideRate = callRateOf(slide, known?.slide);
+  const gridRate = callRateOf(grid, known?.grid);
   const price = carouselPriceOf({
-    n: styleSlides, rate: slide.isDefault ? known?.slide : slide.usd, grids, gridRate: grid.isDefault ? known?.grid : grid.usd, readUsd,
+    n: styleSlides, rate: slideRate, grids, gridRate, readUsd,
     ...(slide.isDefault && grid.isDefault && readerDefault ? {} : {
       names: { reader: readerName, slides: slide.isDefault ? null : modelAt(slide.name, slide.quality), grid: grid.isDefault ? null : grid.name, gridQuality: grid.quality ?? "its own size" },
     }),
@@ -225,7 +234,7 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
   };
 
   /** CM1: the models a remake goes with now (null = the default: today's exact call), its price and why it cannot go */
-  const calls = useMemo(() => remakeCallsOf(slide, grid), [slide, grid]);
+  const calls = remakeCallsOf(slide, grid, slideRate, gridRate);
 
   return {
     state, faces, face, plan, n, grids, bust, price, blocked, setPicture, chooseFace, toggle, step, reset, turnOn, generate, take, tpl,
