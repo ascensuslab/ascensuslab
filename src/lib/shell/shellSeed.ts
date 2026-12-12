@@ -1,9 +1,8 @@
 // The (app) layout's reads (moved out of src/app/(app)/layout.tsx on 2026-12-12 for OP9's early flush, unchanged): the
 // profile first (the name, the kill switch, the ACCOUNT the person acts for), then the key states, the ambient still,
 // the team seed and the RV gate together. Every reader already falls back on an error (no keys · the email · the solo
-// seed · no still · RV off); since the layout's head now leaves BEFORE these reads (a Suspense boundary over them),
-// each read is also bounded: one that has not answered within SHELL_READ_MS gives its fallback, so a hung read can
-// never leave a page on the empty fallback after the head went out.
+// seed · no still · RV off); each read is also bounded: one that has not answered within SHELL_READ_MS gives its
+// fallback, so a hung read never holds the page for good (before OP9 a hung read meant no answer at all).
 
 import { NO_PROVIDER_KEYS, type ProviderKeyStates } from "@/lib/providerKeys";
 import { getProviderKeyStates } from "@/lib/providerKeyStore";
