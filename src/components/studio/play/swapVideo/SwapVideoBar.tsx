@@ -18,10 +18,10 @@ import { HelpTip } from "@/components/playground/SettingHelp";
 import { matchInfo } from "../swap/SwapBar";
 
 /** the small tick box (16 px, radius 4): --m-btn with a tick when on, a 1.5 px --m-edge-2 outline when off */
-export function TickBox({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+export function TickBox({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
-    <label className="csv-chk">
-      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />
+    <label className={`csv-chk${disabled ? " fixed" : ""}`}>
+      <input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span className={`bx${on ? " on" : ""}`} aria-hidden>
         {on ? Icon.check(10) : null}
       </span>

@@ -11,6 +11,9 @@
 #      --force; then the deploy: a push made with this run's GITHUB_TOKEN starts no workflow (GitHub's rule), so the job
 #      dispatches deploy.yml itself (`gh workflow run` — workflow_dispatch is the one event GITHUB_TOKEN may start; deploy.yml
 #      already has the trigger, unchanged). The snapshot is bundled at build: a model is live once that deploy is green.
+# MU1 (2026-12-11, docs/changes/2026-12-11-models-sync-button-mu1.md): (a) the language models' list (OpenRouter, `npm run
+# llm:sync`) is synced in the same run and committed with it; (b) the Playground's « New models » Add button starts this run
+# (workflow_dispatch through the app's GITHUB_SYNC_TOKEN). The gates are unchanged.
 name: Models catalog sync
 
 on:
@@ -44,33 +47,37 @@ jobs:
 
       - run: npm ci
 
-      - name: Sync (the provider's public lists — free, read-only)
+      - name: Sync (the providers' public lists — free, read-only)
         run: |
           set -o pipefail
           npm run -s models:sync 2>&1 | tee "$RUNNER_TEMP/drift-report.txt"
+          npm run -s llm:sync 2>&1 | tee "$RUNNER_TEMP/llm-report.txt"
 
       - name: Did the catalog change?
         id: diff
         run: |
-          SNAP=src/lib/models/catalog.snapshot.json
+          for SNAP in src/lib/models/catalog.snapshot.json src/lib/workflows/llm.snapshot.json; do
+          PFX=$([ "$SNAP" = src/lib/models/catalog.snapshot.json ] && echo "" || echo "llm_")
           git show "HEAD:$SNAP" > "$RUNNER_TEMP/prev-snapshot.json"
-          node --input-type=module - "$RUNNER_TEMP/prev-snapshot.json" "$SNAP" >> "$GITHUB_OUTPUT" <<'EOF'
+          node --input-type=module - "$RUNNER_TEMP/prev-snapshot.json" "$SNAP" "$PFX" >> "$GITHUB_OUTPUT" <<'EOF'
           import { readFileSync } from "node:fs";
-          const [prev, next] = process.argv.slice(2).map((f) => JSON.parse(readFileSync(f, "utf8")).models);
+          const [prevFile, nextFile, pfx] = process.argv.slice(2);
+          const [prev, next] = [prevFile, nextFile].map((f) => JSON.parse(readFileSync(f, "utf8")).models);
           const was = new Map(prev.map((m) => [m.id, JSON.stringify(m)]));
           const now = new Map(next.map((m) => [m.id, JSON.stringify(m)]));
           const added = [...now.keys()].filter((id) => !was.has(id));
           const removed = [...was.keys()].filter((id) => !now.has(id));
           const changed = [...now.keys()].filter((id) => was.has(id) && was.get(id) !== now.get(id));
-          console.log(`added=${added.length}`);
-          console.log(`removed=${removed.length}`);
-          console.log(`changed=${changed.length}`);
-          console.log(`models=${added.length + removed.length + changed.length > 0}`);
-          console.error(`added: ${added.join(", ") || "—"}\nremoved: ${removed.join(", ") || "—"}\nchanged: ${changed.length}`);
+          console.log(`${pfx}added=${added.length}`);
+          console.log(`${pfx}removed=${removed.length}`);
+          console.log(`${pfx}changed=${changed.length}`);
+          console.log(`${pfx}models=${added.length + removed.length + changed.length > 0}`);
+          console.error(`${pfx || "media "}added: ${added.join(", ") || "—"}\nremoved: ${removed.join(", ") || "—"}\nchanged: ${changed.length}`);
           EOF
+          done
           FIXTURES=$(git status --porcelain -- scripts/fixtures/models/schemas scripts/fixtures/models/examples | wc -l | tr -d ' ')
           echo "fixtures=$FIXTURES" >> "$GITHUB_OUTPUT"
-          if [ "$(grep '^models=' "$GITHUB_OUTPUT" | tail -1)" = "models=true" ] || [ "$FIXTURES" != "0" ]; then
+          if [ "$(grep '^models=' "$GITHUB_OUTPUT" | tail -1)" = "models=true" ] || [ "$(grep '^llm_models=' "$GITHUB_OUTPUT" | tail -1)" = "llm_models=true" ] || [ "$FIXTURES" != "0" ]; then
             echo "commit=true" >> "$GITHUB_OUTPUT"
           else
             echo "commit=false" >> "$GITHUB_OUTPUT"
@@ -80,11 +87,14 @@ jobs:
       - name: Gates (tsc · the catalog goldens · wan:golden)
         if: steps.diff.outputs.commit == 'true'
         run: |
-          npx tsc --noEmit
+          # every gate runs (MU1: a red one no longer hides the next), then any red one fails the run — nothing committed
+          RED=""
+          npx tsc --noEmit || RED="$RED tsc"
           for g in models:golden models:page-golden models:run-golden quote:golden search:golden \
                    brand:golden blueprints:golden workflows:catalog-golden workflows:nodes-golden wan:golden; do
-            echo "::group::$g"; npm run -s "$g"; echo "::endgroup::"
+            echo "::group::$g"; npm run -s "$g" || RED="$RED $g"; echo "::endgroup::"
           done
+          if [ -n "$RED" ]; then echo "::error::red gates:$RED"; exit 1; fi
 
       - name: Commit + push (bot)
         if: steps.diff.outputs.commit == 'true'
@@ -92,12 +102,15 @@ jobs:
           ADDED: ${{ steps.diff.outputs.added }}
           REMOVED: ${{ steps.diff.outputs.removed }}
           CHANGED: ${{ steps.diff.outputs.changed }}
+          LLM_ADDED: ${{ steps.diff.outputs.llm_added }}
+          LLM_REMOVED: ${{ steps.diff.outputs.llm_removed }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- src/lib/models/catalog.snapshot.json src/lib/models/added.json scripts/fixtures/models/schemas scripts/fixtures/models/examples
+          git add -- src/lib/models/catalog.snapshot.json src/lib/models/added.json src/lib/workflows/llm.snapshot.json scripts/fixtures/models/schemas scripts/fixtures/models/examples
           MSG="models · catalog sync $(date -u +%F): +${ADDED} new, −${REMOVED} removed"
           if [ "$CHANGED" != "0" ]; then MSG="$MSG, ${CHANGED} updated"; fi
+          MSG="$MSG · language models +${LLM_ADDED} new, −${LLM_REMOVED} removed"
           git commit -q -m "$MSG" -m "$(sed -n '/^models added since/,/^price changes/p' "$RUNNER_TEMP/drift-report.txt")" -m "By .github/workflows/models-sync.yml (run ${GITHUB_RUN_ID})."
           git pull --rebase origin main
           git push origin HEAD:main

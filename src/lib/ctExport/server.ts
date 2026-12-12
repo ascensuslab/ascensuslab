@@ -2,15 +2,13 @@
 // these with the ACCOUNT's id (every read scoped to it, as the Saved routes do) and a CRM caller (crm.ts). The database is
 // an interface (CtDb) so scripts/ct-export-golden.mts runs every rule in memory; dbCt(admin) is the real one. Reads only,
 // except setCtModel (characters.settings.ct_model — merged into the stored object, nothing else touched).
-// The gate (ctAllowed): the same as the Trending Hub's agency feed — the agency's API configured on this deploy
-// (TRENDING_API_URL + TRENDING_API_KEY, trending/source.ts getSource) — and, as for the agency's voices
-// (api/trending/voices), never a client account (@clients.ascensuslab.com / the brand's client domain). CT7c: + the
-// account allow-list (CT_EXPORT_ACCOUNT_IDS, ctAccountGate); OP5b: it fails closed (unset = nobody), `*` opens it.
+// The gate (ctPersonGate, CT12 2026-12-12): the agency's API configured on this deploy (TRENDING_API_URL + a key, crm.ts
+// ctConfigured) AND the signed-in PERSON connected to the CRM in Settings › Trend Hub (agency_connections). It replaced
+// the e-mail-domain check and the CT_EXPORT_ACCOUNT_IDS allow-list (CT7c / OP5b), which is no longer read.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parallel } from "@/lib/parallel";
 import { isOwnStorageUrl } from "@/lib/media";
-import { HUB_CLIENT_EMAIL_DOMAIN, isClientEmail } from "@/lib/trending/hubAuto";
 import { ctConfigured, type CtCaller } from "@/lib/ctExport/crm";
 import type { EnqueueNativeExportFn, PendingNativeStatusFn } from "@/lib/ctExport/nativeDispatch";
 import { syncReportOf, type CtFailureReport } from "@/lib/ctExport/report";
@@ -61,53 +59,24 @@ export interface CtDb {
   writeSettings(accountId: string, characterId: string, settings: Record<string, unknown>): Promise<void>;
 }
 
-/** who may use the export at all (see the header) */
-export function ctAllowed(email: string | null | undefined, env: Record<string, string | undefined> = process.env, brandClientDomain?: string | null): boolean {
-  if (!ctConfigured(env)) return false;
-  return !isClientEmail(email ?? "", [HUB_CLIENT_EMAIL_DOMAIN, ...(brandClientDomain ? [brandClientDomain] : [])]);
-}
-
-/** CT7c: the account allow-list — CT_EXPORT_ACCOUNT_IDS, account ids (uuids) separated by commas and/or spaces, trimmed
- *  and lower-cased. OP5b (CT-4, 2026-12-07): the list FAILS CLOSED — unset, empty or with no valid uuid → an empty set
- *  (nobody passes). `*` (alone, or among the ids) is the explicit open switch → null (the person check only). An entry that
- *  is neither a uuid nor `*` is ignored, with one log line per process (never the value). */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-let ignoredLogged = false;
-export function ctAccountIds(env: Record<string, string | undefined> = process.env): Set<string> | null {
-  const parts = (env.CT_EXPORT_ACCOUNT_IDS ?? "")
-    .split(/[\s,]+/)
-    .map((x) => x.trim().toLowerCase())
-    .filter(Boolean);
-  if (parts.includes("*")) return null;
-  const ids = parts.filter((x) => UUID_RE.test(x));
-  const ignored = parts.length - ids.length;
-  if (ignored && !ignoredLogged) {
-    ignoredLogged = true;
-    console.warn(`ct-export: CT_EXPORT_ACCOUNT_IDS has ${ignored} entr${ignored === 1 ? "y" : "ies"} that is neither an account id nor "*" (ignored)`);
-  }
-  return new Set(ids);
-}
-
-/** is the allow-list active on this deploy (a plain word, never an id): "on" = a list (an empty one refuses everyone),
- *  "off" = the explicit `*` */
-export function ctAccountLock(env: Record<string, string | undefined> = process.env): "on" | "off" {
-  return ctAccountIds(env) ? "on" : "off";
-}
-
-/** CT7 → CT7c → OP5b: the gate of every /api/ct-export/* route (false → 403 not_connected) and of GET /api/ct-export/gate.
- *  The PERSON's e-mail never on a client domain (ctAllowed), AND the ACCOUNT (`id` = user.id, the content's owner) on
- *  CT_EXPORT_ACCOUNT_IDS — a client account's manager with a normal e-mail is refused. The owner-e-mail check (CT7/CT7b)
- *  is gone: the agency's own account owner has an address on the brand's client domain, so an e-mail cannot tell agency
- *  from client. A pure function of env + the user: no lookup. Unset / empty / no valid id → refused (CT-4: a missing
- *  variable on a new deploy must not open the feature); `*` → the person check only. */
-export function ctAccountGate(
-  u: { id: string; email: string | null },
+/** CT12 (2026-12-12) — who may use the export (every /api/ct-export/* route, and GET /api/ct-export/gate):
+ *  the agency's API configured on this deploy (ctConfigured) AND the PERSON signed in (`actorId` — an account's owner or a
+ *  manager alike; the content stays the ACCOUNT's, `user.id`) holding a live connection to the CRM in Settings › Trend Hub
+ *  (agency_connections, state "connected" — hubConnections.isHubConnected). The CRM decides who can connect (a CRM account
+ *  with the « Ascensus Lab » switch, given by the agency), so that switch is the gate: no e-mail domain, no account list.
+ *  Fails closed: no agency API on the deploy, no row, an expired / revoked connection, or the read failing → refused.
+ *  `connected` is injected (the golden passes a fake). */
+export async function ctPersonGate(
+  u: { actorId: string },
+  connected: (personId: string) => Promise<boolean>,
   env: Record<string, string | undefined> = process.env,
-  brandClientDomain?: string | null,
-): boolean {
-  if (!ctAllowed(u.email, env, brandClientDomain)) return false;
-  const ids = ctAccountIds(env);
-  return !ids || ids.has(u.id.trim().toLowerCase());
+): Promise<boolean> {
+  if (!ctConfigured(env)) return false;
+  try {
+    return (await connected(u.actorId)) === true;
+  } catch {
+    return false;
+  }
 }
 
 /** CT7: "Added by" — the person's name; with none, the part of the e-mail before "@" (never the whole address) */

@@ -585,8 +585,8 @@ const PINS: Record<BuiltinSlug, string> = {
   video: "0bd4edabb36cc0956b11e9d616de71041337fc775292252c40e8fc23d147a8ea", // WL1 (2026-11-04): the words say "Wan 3.0 Prime" — the name "Video · Wan 3.0 Prime", the video step's title, the description's "the Wan 3.0 Prime model"; version 5 kept (was 2e74b9fc… — PK1's). PK1 (2026-10-30): the analyze note "· app" → "· your key" (one word; was 43c1cf97… — EX2's). EX2 (2026-10-25): version 5 — the who step's `extrasAsProps` (her extras = the job's first props), the characters / props notes, the description (was fb35f71a… — V1's version 4, one Gemini call)
   image: "477edcb4dcc9593e92a593fdfde8d801a44dff7bc9e2ac3cf8b996b81d5a321b", // EX1 (2026-10-25): version 5 — the slots are positions, her extras (`extraAssets` → the who step's `extras`), the message's kinds / herExtras / extras out, the gpu step's extras from it, AR1's solo / full gone (was 5e0eb717… — AR1's version 4; before it 22d1f136…)
   upscale: "f4c492532608716f6999f4cb61693d688797734266055647fa72fe04a8947376",
-  carousel: "25041c6f34f8ea3ec3bc44c71934a6c67026b3fb0fd5570699c1dc2a6ccd8083", // CB5b (2026-12-02): the `templates` input (json, ≤ 120 000 characters, optional — the account's Carousel templates) wired into the four scripts (reading → its output `templates` → plan; gridReading → its output `template` → gridPlan); version 4 kept (was daf8ae28… 12-02: the grid steps titled plainly (Grid meta prompt · Grid · Cut into 4; was 7483db01…) — CB4 (2026-12-02): version 4 — the owner's 2×2 grid: the `grid` (0–3) and `bust` inputs, the grid's six steps (gridRefs · gridReading · gridRead · gridPlan · grid at 4k · split), `when` on both branches, the outputs grids / gridSlides (was 8513e4cd… CP1 (2026-11-29): every slide at once (edit.concurrency 38 = MAX_CAROUSEL_SLIDES; the description says so); version 3 kept (was b107c78a… SC1: the scene styles, was c0e21ec6…))
-  seedance: "dfca3518f0374340f2c4b86efbccfdf65bbfeaf1e760c45c7c9ca12716d64394", // EX2 (2026-10-25): version 2 — the plan step's `extras` (← the who step's; after the outfit, named by their labels, ≤ SEEDANCE_MAX_IMAGES), the characters note, the description (was 305213db… — SD1's version 1)
+  carousel: "f40d901154bf7eb20db73aef1a43291c60531fb22de133e618a828bfa3b9a9d7", // CM1 (2026-12-12): the ten optional model inputs (reader · readerName · maker · makerSpec · makerName · size · gridMaker · gridMakerSpec · gridMakerName · gridSize), the header's CM1 paragraph; steps unchanged, version 4 kept (was 25041c6f… CB5b (2026-12-02): the `templates` input (json, ≤ 120 000 characters, optional — the account's Carousel templates) wired into the four scripts (reading → its output `templates` → plan; gridReading → its output `template` → gridPlan); version 4 kept (was daf8ae28… 12-02: the grid steps titled plainly (Grid meta prompt · Grid · Cut into 4; was 7483db01…) — CB4 (2026-12-02): version 4 — the owner's 2×2 grid: the `grid` (0–3) and `bust` inputs, the grid's six steps (gridRefs · gridReading · gridRead · gridPlan · grid at 4k · split), `when` on both branches, the outputs grids / gridSlides (was 8513e4cd… CP1 (2026-11-29): every slide at once (edit.concurrency 38 = MAX_CAROUSEL_SLIDES; the description says so); version 3 kept (was b107c78a… SC1: the scene styles, was c0e21ec6…)))
+  seedance: "690838c904be410dbab392b513b45ed47594a16652213bbc94ab48e582efd238", // MU1 (2026-12-11): the tiebreak on Gemini 3.8 Flash (OpenRouter dropped gemini-2.5-pro; was dfca3518…). EX2 (2026-10-25): version 2 — the plan step's `extras` (← the who step's; after the outfit, named by their labels, ≤ SEEDANCE_MAX_IMAGES), the characters note, the description (was 305213db… — SD1's version 1)
   "image-edit": "0b17edae1cf1174420e88c69d17271f0bd882e6e7c03ddf3f4dd1e843a805c7e", // EX1 (2026-10-25): version 2 — the slots are positions, her extras, the message's kinds / herExtras / cross, AR1's solo / full gone (was ec59dc86… — AR2's version 1: Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2)
 };
 for (const slug of T.BUILTIN_SLUGS) {
@@ -1093,7 +1093,9 @@ for (const slug of T.BUILTIN_SLUGS) {
     // CB4: the Carousel's grids (0–3) and her bust extra
     "carousel.grid", "carousel.bust",
     // CB5b: the account's Carousel templates
-    "carousel.templates"]);
+    "carousel.templates",
+    // CM1 (2026-12-12): the Carousel's models, each optional (lib/carousel/makers.ts) — absent = today's requests
+    ...["reader", "readerName", "maker", "makerSpec", "makerName", "size", "gridMaker", "gridMakerSpec", "gridMakerName", "gridSize"].map((k) => `carousel.${k}`)]);
   for (const slug of T.BUILTIN_SLUGS) {
     const ok = approved[slug];
     if (!ok) continue;
@@ -1121,7 +1123,8 @@ for (const slug of T.BUILTIN_SLUGS) {
     // EX1: + extraAssets (her extras) after refAssets
     image: ["photo", "characterId", "refAssets", "extraAssets", "outfitId", "extras", "task", "prompt", "steps", "batch", "seed", "lutStrength", "megapixels"],
     upscale: ["source", "characterId", "resolution"],
-    carousel: ["photo", "characterId", "faceAssetId", "plan", "grid", "bust", "templates"],
+    // CM1: + the models (reader · the slides' maker and size · the grid's)
+    carousel: ["photo", "characterId", "faceAssetId", "plan", "grid", "bust", "templates", "reader", "readerName", "maker", "makerSpec", "makerName", "size", "gridMaker", "gridMakerSpec", "gridMakerName", "gridSize"],
     seedance: ["clip", "characters", "voice", "voiceMode", "notes", "extra", "language", "resolution", "duration", "ratio", "promptOverride"],
     // AR2: the Image built-in's keys (no Qwen settings) + the model and its settings
     "image-edit": ["photo", "characterId", "refAssets", "extraAssets", "outfitId", "extras", "task", "prompt", "model", "settings"],
@@ -1223,8 +1226,10 @@ for (const slug of T.BUILTIN_SLUGS) {
   const e = est(B.BUILTINS.seedance, { clip: "https://storage.realstagram.ai/uploads/x/reel.mp4", characters: [{ characterId: "c" }], resolution: "720p" }, [], reg);
   const s = (k: string) => e.steps.find((x: Any) => x.key === k) as Any;
   const llm = B.BUILTINS.seedance.steps.filter((x) => x.kind === "llm").map((x) => x.key);
+  // MU2 (2026-12-11): the 720p rate is the snapshot's (the daily sync moves it; was pinned at $0.300456)
+  const sdRate720 = (await import("@/lib/models/catalog")).getCatalogEntry("bytedance/seedance-2.5/reference-to-video")!.price.rows.find((r) => r.label === "720p · without reference video")!.usd;
   check("I seedance estimate: every Gemini call on the user's key (PK1, named), Seedance on the key at 720p × the 30 s stand-in (the sheet re-prices by the reel's seconds), the scripts free",
-    llm.every((k) => s(k).paidBy === "key" && s(k).usd > 0) && s("video").paidBy === "key" && Math.abs(s("video").usd - 0.300456 * 30) < 1e-6 &&
+    llm.every((k) => s(k).paidBy === "key" && s(k).usd > 0) && s("video").paidBy === "key" && Math.abs(s("video").usd - sdRate720 * 30) < 1e-6 &&
     ["measure", "who", "plan", "transcriptAgree", "transcriptPick", "briefMessage", "briefCheck", "writeMessage", "patches", "check", "settings"].every((k) => s(k).usd === 0),
     e.steps.map((x: Any) => [x.key, x.usd, x.paidBy, x.text]));
 }

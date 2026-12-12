@@ -23,6 +23,10 @@
 // stage) a prompt is editable; changed → Make this slide again ≈ $0.028 / Make this grid again ≈ $0.056 (one call, the
 // same pictures: useRemakes). The newest made take is in the slide's place (the grid, the lightbox, the zip); "↻ n" on
 // the tile = its takes, a tap picks the one in the carousel.
+// CM1 (2026-12-12): every model word is the run's own (carouselRunOf's `models`: the reader, the slides' and the grid's
+// models and qualities it was sent); a remake goes with the models picked in the bar now (`calls`, its price and why it
+// can't go). The Grid's stage shows the 4K grid, then its four cut slides (each opens THE lightbox) and what is saved:
+// the cut slides are generations of their own (All generations), the 4K grid stays with the try.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "@/components/blueprints/bits";
@@ -32,9 +36,9 @@ import { toast } from "@/components/ui/feedback";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { zipFiles } from "@/lib/zip";
 import { CAROUSEL_NAME, usd } from "@/lib/studio/characterSwap";
-import { CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, carouselRunOf, carouselZipFiles, slideWords, type CarouselRunView, type CarouselSlide } from "@/lib/studio/carouselEngine";
+import { CAROUSEL_WORDS, carouselRunOf, carouselZipFiles, modelAt, slideWords, type CarouselModelNames, type CarouselRunView, type CarouselSlide } from "@/lib/studio/carouselEngine";
 import {
-  PIC_LABELS, REMAKE_PRICE, STEP_NAMES, carouselStepsOf, gridReadingWords, planStylesOf, slidesReadingWords, slidesInPlace, takeInPlace, takesOf,
+  PIC_LABELS, REMAKE_PRICE, STEP_NAMES, type RemakeModel, carouselStepsOf, gridReadingWords, planStylesOf, slidesReadingWords, slidesInPlace, takeInPlace, takesOf,
   type CbCall, type CbPic, type CbStepKey, type RemakeTarget, type Take,
 } from "@/lib/studio/carouselSteps";
 import { carouselItems, carouselStepItems } from "@/lib/studio/outputLightbox";
@@ -52,8 +56,10 @@ const PICTURE = -1;
 const AR = { "--ar": String(3 / 4) } as CSSProperties;
 
 /** a slide tile's words, kept off the tile: "Pro 2 — <sentence>", and why when it is not made */
-const titleOf = (s: CarouselSlide, read: CarouselRunView["read"]): string =>
-  `${s.tag}${s.sentence ? ` — ${s.sentence}` : ""}${s.state === "made" ? "" : ` · ${slideWords(s, read)}`}`;
+const titleOf = (s: CarouselSlide, read: CarouselRunView["read"], m: CarouselModelNames): string =>
+  `${s.tag}${s.sentence ? ` — ${s.sentence}` : ""}${s.state === "made" ? "" : ` · ${slideWords(s, read, m)}`}`;
+/** CM1: the models a remake goes with now (the bar's: useCarousel's `calls`); null model = the default's exact call */
+export type RemakeCalls = Record<"slide" | "grid", { model: RemakeModel | null; usd: number | null; name: string; why: string | null }>;
 const kindOf = (s: CarouselSlide): "done" | "working" | "failed" => (s.state === "made" ? "done" : s.state === "making" || s.state === "waiting" ? "working" : "failed");
 /** a slide's place among the remakes ("s3", "g0") */
 const slotOfSlide = (s: CarouselSlide): string => (s.grid ? `g${s.grid.n - 1}` : `s${s.i}`);
@@ -70,7 +76,7 @@ function Full({ url }: { url: string }) {
   return <img src={url} alt="" draggable={false} {...useMediaDrag(url, "image").props} />;
 }
 
-export default function CarouselTry({ no, view, characterName, when, onAgain, onCancel, onZoom, zoomed = null }: {
+export default function CarouselTry({ no, view, characterName, when, onAgain, onCancel, onZoom, zoomed = null, calls = null }: {
   no: number;
   view: RunView | undefined;
   characterName: string | null;
@@ -83,6 +89,8 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
   onZoom?: (url: string, items?: LbItem[]) => void;
   /** the picture THE lightbox shows now (its URL), null = closed — the ring follows it */
   zoomed?: string | null;
+  /** CM1: the models a remake goes with now (the bar's); absent = the defaults */
+  calls?: RemakeCalls | null;
 }) {
   const base = carouselRunOf(view as unknown as Obj | undefined);
   const st = useMemo(() => carouselStepsOf(view as unknown as Obj | undefined), [view]);
@@ -102,8 +110,17 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
   const reading = !!view && running && (r.read === "waiting" || r.read === "reading");
   const wholeFailed = r.status === "failed" && r.made === 0 && (r.read === "failed" || !r.slides.length);
   const made = r.slides.filter((s) => s.state === "made");
-  const madeWith = `Made with ${CAROUSEL_SLIDE_MODEL} · 1K · 3:4${r.grids ? ` · the grid at 4K, cut in four` : ""}${characterName ? ` · ${characterName}'s face` : ""}`;
-  const head = { no, engine: CAROUSEL_NAME, model: CAROUSEL_SLIDE_MODEL, character: characterName };
+  // CM1: the run's own models, in words
+  const m = r.models;
+  const slideAt = `${modelAt(m.slides, m.slideQuality)} · 3:4`;
+  const gridAt = `${modelAt(m.grid, m.gridQuality)} · 3:4`;
+  const madeWith = `Made with ${slideAt}${r.grids ? ` · the grid by ${modelAt(m.grid, m.gridQuality)}, cut in four` : ""}${characterName ? ` · ${characterName}'s face` : ""}`;
+  const head = { no, engine: CAROUSEL_NAME, model: m.slides, character: characterName };
+  /** the remake's model now, its price, why it can't go (the defaults: today's call and price) */
+  const again = (grid: boolean) => {
+    const c = calls?.[grid ? "grid" : "slide"];
+    return { name: c?.name ?? (grid ? modelAt(m.grid, m.gridQuality) : modelAt(m.slides, m.slideQuality)), usd: c?.usd ?? (grid ? REMAKE_PRICE.grid : REMAKE_PRICE.slide), why: c?.why ?? null, model: c?.model ?? null };
+  };
 
   // the lightbox's picture as a tile (← → in it move the ring; React's "adjust state when a prop changes", no effect)
   const zoomAt = !zoomed ? null : zoomed === r.photo ? PICTURE : (r.slides.find((s) => s.url === zoomed)?.i ?? null);
@@ -151,7 +168,7 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
   const makeAgain = async (target: RemakeTarget, slot: string, call: CbCall) => {
     const prompt = draftOf(slot, call).trim();
     if (!prompt || !call.pics.length) return;
-    const ok = await rm.make(target, { prompt, images: call.pics.map((p) => p.url) }, typeof view?.inputs.characterId === "string" ? view.inputs.characterId : null);
+    const ok = await rm.make(target, { prompt, images: call.pics.map((p) => p.url) }, typeof view?.inputs.characterId === "string" ? view.inputs.characterId : null, again("grid" in target).model);
     if (ok) {
       setDrafts((d) => {
         const n = { ...d };
@@ -229,7 +246,8 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
           ask={ask}
           grid={grid}
           reading={grid ? gridReadingWords(ask.answer) : slidesReadingWords(ask.answer, planStylesOf(view as unknown as Obj), view.inputs.templates)}
-          onZoom={zoomPics(grid ? STEP_NAMES.gridRead : STEP_NAMES.read, CAROUSEL_READ_MODEL)}
+          onZoom={zoomPics(grid ? STEP_NAMES.gridRead : STEP_NAMES.read, m.reader)}
+          model={m.reader}
         />
       </div>
     );
@@ -253,10 +271,12 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
               base={basePrompt(slot, c)}
               value={draftOf(slot, c)}
               onChange={setDraft(slot)}
-              onZoom={zoomPics(`${STEP_NAMES.prompts} · ${c.tag}`, `${CAROUSEL_SLIDE_MODEL} · 1K · 3:4`)}
+              onZoom={zoomPics(`${STEP_NAMES.prompts} · ${c.tag}`, slideAt)}
+              model={modelAt(m.slides, m.slideQuality)}
+              again={again(false)}
               sentence={s?.sentence ?? null}
               tile={
-                <button type="button" className={`cb-tile ${k}`} {...(k === "done" && s?.url ? { "data-zoom": "" } : { "aria-disabled": true })} onClick={() => s && zoom(s.i, k === "done" ? s.url : null)} title={s ? titleOf(s, r.read) : c.tag} aria-label={c.tag}>
+                <button type="button" className={`cb-tile ${k}`} {...(k === "done" && s?.url ? { "data-zoom": "" } : { "aria-disabled": true })} onClick={() => s && zoom(s.i, k === "done" ? s.url : null)} title={s ? titleOf(s, r.read, m) : c.tag} aria-label={c.tag}>
                   {k === "done" && s?.url ? <Thumb url={s.url} /> : k === "working" ? <><span className="rs-skel" />{s?.state === "making" ? <span className="cb-tbar"><ProgressBar pct={null} sweep /></span> : null}</> : <span className="cb-x">{Icon.x(18)}</span>}
                 </button>
               }
@@ -280,9 +300,11 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
               base={basePrompt(slot, c)}
               value={draftOf(slot, c)}
               onChange={setDraft(slot)}
-              onZoom={zoomPics(`${STEP_NAMES.prompts} · ${c.tag}`, `${CAROUSEL_SLIDE_MODEL} · 4K · 3:4`)}
+              onZoom={zoomPics(`${STEP_NAMES.prompts} · ${c.tag}`, gridAt)}
+              model={modelAt(m.grid, m.gridQuality)}
+              again={again(true)}
               tile={
-                <button type="button" className={`cb-tile ${url && !makingAgain ? "done" : c.state === "failed" ? "failed" : "working"}`} {...(url && !makingAgain ? { "data-zoom": "" } : { "aria-disabled": true })} onClick={() => url && !makingAgain && zoomPics(STEP_NAMES.grid, `${CAROUSEL_SLIDE_MODEL} · 4K · 3:4`)(url, [{ url, label: `${c.tag} · 4K`, made: true }])} title={`${c.tag}: one 4K picture, cut into four slides`} aria-label={c.tag}>
+                <button type="button" className={`cb-tile ${url && !makingAgain ? "done" : c.state === "failed" ? "failed" : "working"}`} {...(url && !makingAgain ? { "data-zoom": "" } : { "aria-disabled": true })} onClick={() => url && !makingAgain && zoomPics(STEP_NAMES.grid, gridAt)(url, [{ url, label: `${c.tag} · ${m.gridQuality ?? "grid"}`, made: true }])} title={`${c.tag}: one picture, cut into four slides`} aria-label={c.tag}>
                   {url && !makingAgain ? <Thumb url={url} /> : c.state === "failed" ? <span className="cb-x">{Icon.x(18)}</span> : <><span className="rs-skel" /><span className="cb-tbar"><ProgressBar pct={null} sweep /></span></>}
                 </button>
               }
@@ -305,14 +327,18 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
         const value = draftOf(slot, c);
         const b = basePrompt(slot, c);
         const changed = value.trim() !== b.trim() && !!value.trim();
-        const zp = zoomPics(c.tag, `${CAROUSEL_SLIDE_MODEL} · 4K · 3:4`);
+        const zp = zoomPics(c.tag, gridAt);
+        const ag = again(true);
+        const cut = gridPics(c.i);
+        const cutPics = cut.flatMap((u, k) => (u ? [{ url: u, label: `${c.tag} · ${k + 1}/4`, made: true }] : []));
+        const big = `${c.tag} · ${m.gridQuality ?? "grid"}`;
         return (
           <div key={slot} className="cb-gridset" data-grid={c.i + 1}>
             <section className="cb-blk" aria-label="Sent">
               <div className="cb-bhd">
                 <span className="cb-bno">1</span>
                 <b>Sent{st.grids.length > 1 ? ` · ${c.tag}` : ""}</b>
-                <span className="m">The pictures {CAROUSEL_SLIDE_MODEL} was sent, in this order</span>
+                <span className="m">The pictures {m.grid} was sent, in this order</span>
                 {markOf(slot) ? <span className="ctl">{markOf(slot)}</span> : null}
               </div>
               <SentPics pics={c.pics} onZoom={zp} />
@@ -321,35 +347,59 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
               <div className="cb-bhd">
                 <span className="cb-bno">2</span>
                 <b>Prompt</b>
-                <span className="m">What {CAROUSEL_SLIDE_MODEL} was told, as sent · 4K · 3:4</span>
+                <span className="m">What {m.grid} was told, as sent · {gridAt.replace(`${m.grid} · `, "")}</span>
               </div>
               {b || value ? <EditText base={b} value={value} onChange={setDraft(slot)} label={`${c.tag}: its prompt`} /> : <p className={`cb-bnote${c.state === "failed" ? " bad" : ""}`}>{c.error ?? "Written after the grid's reading."}</p>}
               {changed ? (
                 <div className="cb-pft">
+                  {ag.why ? <span className="m">{ag.why}</span> : null}
                   <span className="sp" />
                   <button type="button" className="bp-hbtn" onClick={() => setDraft(slot)(b)}>
                     Put it back
                   </button>
-                  <button type="button" className="bp-gen cb-make" disabled={!canMake(c) || rm.sending === slot} onClick={() => void makeAgain({ of: view.id, grid: c.i }, slot, c)} data-make>
-                    {rm.sending === slot ? "Sending…" : "Make this grid again"} <span className="pr">≈ {usd(REMAKE_PRICE.grid)}</span>
+                  <button type="button" className="bp-gen cb-make" disabled={!canMake(c) || rm.sending === slot || !!ag.why} title={ag.why ?? `One call to ${ag.name}, cut into its four slides`} onClick={() => void makeAgain({ of: view.id, grid: c.i }, slot, c)} data-make>
+                    {rm.sending === slot ? "Sending…" : "Make this grid again"} <span className="pr">≈ {usd(ag.usd)}</span>
                   </button>
                 </div>
               ) : null}
             </section>
-            <section className="cb-blk" aria-label="The 4K grid">
+            <section className="cb-blk" aria-label="The grid">
               <div className="cb-bhd">
                 <span className="cb-bno">3</span>
-                <b>The 4K grid</b>
+                <b>The {m.gridQuality ?? ""}{m.gridQuality ? " " : ""}grid</b>
                 <span className="m">As it came: the original, cut into the four slides</span>
               </div>
               {url ? (
-                <button type="button" className="cb-grid4k" data-zoom="" onClick={() => zp(url, [{ url, label: `${c.tag} · 4K`, made: true }])} aria-label={`${c.tag}, the 4K picture — open it big`}>
-                  {/* the original file, never a preview: the 4K picture as it came */}
+                <button type="button" className="cb-grid4k" data-zoom="" onClick={() => zp(url, [{ url, label: big, made: true }, ...cutPics])} aria-label={`${c.tag}, the picture as it came — open it big`}>
+                  {/* the original file, never a preview: the grid as it came */}
                   <Full url={url} />
                 </button>
               ) : (
-                <p className={`cb-bnote${c.state === "failed" ? " bad" : ""}`}>{c.state === "failed" ? (c.error ?? "Not made") : `${CAROUSEL_SLIDE_MODEL} is making it`}</p>
+                <p className={`cb-bnote${c.state === "failed" ? " bad" : ""}`}>{c.state === "failed" ? (c.error ?? "Not made") : `${m.grid} is making it`}</p>
               )}
+            </section>
+            <section className="cb-blk" aria-label="Its four slides" data-grid-cut>
+              <div className="cb-bhd">
+                <span className="cb-bno">4</span>
+                <b>Its four slides</b>
+                <span className="m">Top left · top right · bottom left · bottom right</span>
+              </div>
+              <div className="cb-cut">
+                {cut.map((u, k) =>
+                  u ? (
+                    <button key={k} type="button" className="cb-tile done" data-zoom="" onClick={() => zp(u, [{ url, label: big, made: true }, ...cutPics].filter((p): p is { url: string; label: string; made: boolean } => !!p.url))} aria-label={`${c.tag}, slide ${k + 1} of 4`}>
+                      <Pic url={u} />
+                    </button>
+                  ) : (
+                    <span key={k} className={`cb-tile ${c.state === "failed" ? "failed" : "working"}`} aria-label="Not cut yet">
+                      {c.state === "failed" ? <span className="cb-x">{Icon.x(18)}</span> : <span className="rs-skel" />}
+                    </span>
+                  ),
+                )}
+              </div>
+              <p className="cb-bnote" data-grid-saved>
+                {CAROUSEL_WORDS.cutSaved}
+              </p>
             </section>
           </div>
         );
@@ -413,7 +463,7 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
           ) : null}
           {r.slides.map((s) => {
             const k = kindOf(s);
-            const t = titleOf(s, r.read);
+            const t = titleOf(s, r.read, m);
             const slot = slotOfSlide(s);
             const mark = !s.grid || s.grid.panel === 1 ? markOf(slot) : null;
             return (

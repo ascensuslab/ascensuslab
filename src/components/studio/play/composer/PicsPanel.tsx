@@ -162,7 +162,7 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
             <span className="w">
               {Icon.plus(14)} {place}
             </span>
-            {count ? <span className="c">{count}</span> : null}
+            {count ? <Count line={count} /> : null}
           </button>
           {onClear && !inRow ? (
             <button type="button" className="lnk cp-clear" onClick={onClear}>
@@ -172,6 +172,20 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
         </div>
       </div>
     </section>
+  );
+}
+
+/** the count line, a part per kind ("Pictures 3 of 30", "Videos 0 of 10"): one line beside the words, or stacked when
+ *  the place fills a single tile of the last row (OV1 — the line never pushes past the panel) */
+function Count({ line }: { line: string }) {
+  return (
+    <span className="c">
+      {line.split(" · ").map((t, i) => (
+        <span key={i} className="ci">
+          {t}
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -210,6 +224,8 @@ export type PicSlot = {
   under?: PicSlot;
   /** TR2: a waiting tile — one on its way into the place ("Bringing it over…") */
   busy?: boolean;
+  /** SC1: a name typed under the tile (Seedance creative's products, props, scene: what Neon is told it is) */
+  name?: { value: string; placeholder: string; label: string; max: number; onChange: (v: string) => void };
 };
 
 /** CSW8: the panel in fixed places (Character swap's bar). `ready` = the panel's own place takes the drag: "Drop it
@@ -218,7 +234,8 @@ export type PicSlot = {
 /** `place`: DG2 — a drag let go anywhere over the group lands in that bar place (an aimed place, or the bar's own) */
 export type SlotGroup = { key: string; title: string; note?: string | null; bulk?: boolean; place?: string; slots: readonly PicSlot[] };
 
-export function SlotsPanel({ label, slots, groups, ready }: { label: string; slots?: readonly PicSlot[]; groups?: readonly SlotGroup[]; ready: boolean }) {
+/** `className`: SC1 — an engine's own panel class (Seedance creative's tags must stay whole on a phone) */
+export function SlotsPanel({ label, slots, groups, ready, className }: { label: string; slots?: readonly PicSlot[]; groups?: readonly SlotGroup[]; ready: boolean; className?: string }) {
   const parts: readonly SlotGroup[] = groups ?? [{ key: "all", title: "", slots: slots ?? [] }];
   const all = parts.flatMap((g) => g.slots);
   const over = ready || all.some((s) => s.over);
@@ -274,7 +291,7 @@ export function SlotsPanel({ label, slots, groups, ready }: { label: string; slo
     );
   };
   return (
-    <section className={`bp-sec st-step cp-panel cp-slots src-place${over ? " over" : ""}${groups ? " grouped" : ""}`} aria-label={label}>
+    <section className={`bp-sec st-step cp-panel cp-slots src-place${over ? " over" : ""}${groups ? " grouped" : ""}${className ? ` ${className}` : ""}`} aria-label={label}>
       {parts.map((g) => (
         <div key={g.key} className="cp-group" data-bar-place={g.place}>
           {g.title ? (
@@ -288,6 +305,16 @@ export function SlotsPanel({ label, slots, groups, ready }: { label: string; slo
             {g.slots.map((s) => {
               const i = at++;
               const main = cell(s, <DropHere on={i === dropAt ? ready : !!s.over} />, "");
+              // SC1: a name under the tile (what the picture is), typed in the bar
+              if (s.name) {
+                const n = s.name;
+                return (
+                  <div key={s.key} className="cp-pair">
+                    {main}
+                    <input className="pg-line cp-name" value={n.value} maxLength={n.max} placeholder={n.placeholder} aria-label={n.label} title={n.label} spellCheck={false} onChange={(e) => n.onChange(e.target.value)} />
+                  </div>
+                );
+              }
               // DG4: a small slot under a tile (Describe & generate's clothing per picture), its own drop place
               return s.under ? (
                 <div key={s.key} className="cp-pair">

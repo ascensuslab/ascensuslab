@@ -67,13 +67,13 @@ export const describeGenerate: Recipe = {
 
     let neonText = "";
     if (givenParagraph || givenPrompt) await skip("describe");
-    else neonText = str((await node("describe", describeFields(place, input("system"), input("ask"), [...(input("neonRefs") === true ? herRefs : []), ...(clothing ? [clothing] : [])], input("reader") ?? SETTINGS.neon))).text);
+    else neonText = str((await node("describe", describeFields(place, input("system"), input("ask"), [...(input("neonRefs") === true ? herRefs : []), ...(clothing && input("neonClothing") !== false ? [clothing] : [])], input("reader") ?? SETTINGS.neon))).text);
     const para = await code("paragraph", paragraphOf, { text: neonText, given: givenParagraph, prompt: givenPrompt });
     const sp = await code("swapPrompt", describePromptOf, { paragraph: para.paragraph, prompt: givenPrompt, takes: input("takes") });
 
     // DG7: the picked picture maker (Seedream 5.5 Edit by default: its fields exactly as before), its own field names
     const made = await map<number>("swaps", sp.takes, () => makerFields(makerForRun(input("maker") ?? SETTINGS.model, input("makerSpec")), { refs, prompt: sp.prompt, size: input("size"), characterId: input("characterId") }));
-    const got = await code("swapCheck", swapCheck, { urls: made.url });
+    const got = await code("swapCheck", swapCheck, { urls: made.url, errors: made.skippedErrors });
     return { swaps: got.urls ?? [], paragraph: para.paragraph ?? null, prompt: sp.prompt ?? null };
   },
 };

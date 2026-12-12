@@ -28,5 +28,9 @@ export const stepId = (runId: string, key: string, mapIndex?: number | null): st
 /** the generations row a step makes on attempt `attempt` (a carousel: one per slide, `i` = the slide) */
 export const generationIdFor = (stepId: string, attempt: number, i = 0): string => uuidFrom("wf-gen", stepId, attempt, i);
 
+/** CM1: the row of a cut slide (the Carousel's split, nodes/media.ts) — per (step, grid, panel), NOT per attempt: a
+ *  retried split rewrites the same rows (upsert by id), never a second set */
+export const cutGenerationId = (stepId: string, grid: number, panel: number): string => uuidFrom("wf-cut", stepId, grid, panel);
+
 /** a batch's child run for item `itemIndex` */
 export const childRunId = (parentRunId: string, itemIndex: number): string => uuidFrom("wf-child", parentRunId, itemIndex);

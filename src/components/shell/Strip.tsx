@@ -236,10 +236,12 @@ export function StripView({ active, name, running, group = null, groupEvents = {
   );
 }
 
-export default function Strip({ pathname, name, email }: {
+export default function Strip({ pathname, name, email, rv = false }: {
   pathname: string;
   name: string;
   email: string | null;
+  /** the RealVoice preview gate (AccountInfo.rv): the account menu offers Dubbing (DB1) */
+  rv?: boolean;
 }) {
   const { inFlight } = useRunsInFlight();
   const phone = useIsPhone();
@@ -325,7 +327,7 @@ export default function Strip({ pathname, name, email }: {
           onMenu={toggleMenu}
         />
       )}
-      {menuOpen && phone && <AccountMenu phone name={name} email={email} onClose={closeMenu} />}
+      {menuOpen && phone && <AccountMenu phone name={name} email={email} dubbing={rv} onClose={closeMenu} />}
       <StripView
         active={active}
         name={name}
@@ -333,7 +335,7 @@ export default function Strip({ pathname, name, email }: {
         group={phone ? null : group}
         groupEvents={groupEvents}
         menuOpen={menuOpen}
-        menu={menuOpen && !phone ? <AccountMenu name={name} email={email} onClose={closeMenu} /> : null}
+        menu={menuOpen && !phone ? <AccountMenu name={name} email={email} dubbing={rv} onClose={closeMenu} /> : null}
         onSearch={openSearch}
         onMenu={toggleMenu}
       />

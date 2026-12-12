@@ -10,6 +10,7 @@
 //   deleteCarouselTemplate(admin, account, id) → whether one went (into the Trash, restorable; a built-in's copy going
 //       brings the built-in back = "Back to the original")
 //   hideCarouselBuiltin / restoreCarouselBuiltin(admin, account, key) → a built-in deleted for the account / back
+//   setOwnCarouselHidden(admin, account, id, hidden) → CM1: one of its own kept out of the bar (values.hidden) / back
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -152,4 +153,20 @@ export async function restoreCarouselBuiltin(admin: SupabaseClient, account: str
   const { error } = await q;
   if (error) throw dbError("carousel template restore", error);
   return k;
+}
+
+/** CM1 (2026-12-12): one of the account's own positions kept out of the bar (its row's values.hidden, its texts kept —
+ *  the manager's Shown tick) or brought back. A built-in's copy is not one of its own (hide / restore the built-in). */
+export async function setOwnCarouselHidden(admin: SupabaseClient, account: string, id: unknown, hidden: boolean): Promise<string> {
+  if (typeof id !== "string" || !UUID_RE.test(id)) throw new CarouselTemplateRefusal("No such template.", 404);
+  const { data, error } = await scoped(admin, account).eq("id", id.toLowerCase()).limit(1);
+  if (error) throw dbError("carousel template read", error);
+  const row = ((data ?? []) as Row[])[0] ?? null;
+  if (!row || typeof row.values?.builtin === "string") throw new CarouselTemplateRefusal("No such template of your own.", 404);
+  const { hidden: _h, ...rest } = row.values ?? {};
+  void _h;
+  const values = hidden ? { ...rest, hidden: true } : rest;
+  const { error: upErr } = await admin.from("workflow_presets").update({ values, updated_at: new Date().toISOString() }).eq("id", row.id).eq("user_id", account).eq("workflow_slug", CAROUSEL_TEMPLATE_SLUG);
+  if (upErr) throw dbError("carousel template hide", upErr);
+  return row.id;
 }

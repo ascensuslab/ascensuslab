@@ -56,6 +56,8 @@ export function applyKrea2Trigger(text: string, trigger: string): string {
 }
 
 export type Krea2LookHint = {
+  /** HD1: her one description — when given, it is her traits (the old fields are not read) */
+  description?: string | null;
   hair?: string | null;
   body?: string | null;
   figure?: string | null;
@@ -67,6 +69,8 @@ const isGenericBody = (s: string) => /^her body(?:\s+shape(?:\s+and\s+her\s+bust
 /** Extract concise mandatory character traits from her Character page (`Her look` + optional Krea 2 custom details). Pure. */
 export function krea2CharacterTraits(look: Krea2LookHint | null | undefined, customDetails?: string | null): string[] {
   const traits: string[] = [];
+  const desc = (look?.description ?? "").trim();
+  if (desc) return [`Her description: ${stripImg2Ref(desc)}`];
   const custom = (customDetails ?? "").trim();
   if (custom) traits.push(`Must have: ${custom}`);
   const rawBody = (look?.body ?? "").trim() || (look?.figure ?? "").trim();

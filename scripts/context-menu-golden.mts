@@ -124,10 +124,11 @@ section("E deleteStep — more than 10 asks twice");
 {
   check("E 1 one picture: « Delete », runs", P.deleteStep(1, false), { label: "Delete", tip: P.PICTURE_MENU_WORDS.delTip, run: true });
   check("E 2 ten: « Delete 10 pictures », runs at once", [P.deleteStep(10, false).label, P.deleteStep(10, false).run], ["Delete 10 pictures", true]);
-  check("E 3 eleven: the first click arms only", [P.deleteStep(11, false).label, P.deleteStep(11, false).run], ["Delete 11 pictures", false]);
-  check("E 4 armed: « Delete 14 pictures — click again », the click runs", [P.deleteStep(14, true).label, P.deleteStep(14, true).run], ["Delete 14 pictures — click again", true]);
+  // DN3 REPIN (2026-12-12, Adam: a confirm window on every delete): the « click again » step is gone — a click always runs, the window asks
+  check("E 3 eleven: the click runs (the confirm window asks)", [P.deleteStep(11, false).label, P.deleteStep(11, false).run], ["Delete 11 pictures", true]);
+  check("E 4 no « click again » any more: Delete 14 pictures, the click runs", [P.deleteStep(14, true).label, P.deleteStep(14, true).run], ["Delete 14 pictures", true]);
   check("E 5 the threshold is 10", P.DELETE_CONFIRM_OVER, 10);
-  check("E 6 the menu's Delete row follows the armed state", [P.menuRows([pic("a", null, []), ...Array.from({ length: 13 }, (_, i) => pic(`x${i}`, null, []))], ALL, null, true).at(-1)?.label], ["Delete 14 pictures — click again"]);
+  check("E 6 the menu's Delete row: no armed state any more (DN3)", [P.menuRows([pic("a", null, []), ...Array.from({ length: 13 }, (_, i) => pic(`x${i}`, null, []))], ALL, null, true).at(-1)?.label], ["Delete 14 pictures"]);
 }
 
 section("F the toasts");

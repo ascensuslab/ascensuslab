@@ -83,7 +83,7 @@ import {
   type LlmModel,
 } from "@/lib/workflows/llmCatalog";
 import { renderTemplate } from "@/lib/workflows/nodes/template";
-import { NEON_VIDEO_OFF, REEL_NEON } from "@/lib/reels/definition";
+import { NEON_VIDEO_ALLOWED, NEON_VIDEO_OFF, REEL_NEON } from "@/lib/reels/definition";
 import { ANY_FIELD } from "@/lib/workflows/validate";
 import { isLiteralWrapper, type NodeCtx, type NodeDef, type NodeEstimate, type NodeInput, type NodeOutput, type NodeShape, type NodeStartResult } from "@/lib/workflows/types";
 
@@ -616,8 +616,9 @@ async function call(ctx: NodeCtx, w: Obj): Promise<NodeStartResult> {
   for (const it of items) {
     if (it.kind === "text") continue;
     if (ownStoragePathError(it.url, owners)) return refuse(notOwn(it.what));
-    // PR1: Neon watching a clip is off for its cost (NEON_VIDEO_OFF) — whoever asks, before anything is fetched
-    if (it.kind === "video" && NEON_VIDEO_OFF && model.id === REEL_NEON) return refuse(NEON_VIDEO_OFF);
+    // PR1: Neon watching a clip is off for its cost (NEON_VIDEO_OFF) — whoever asks, before anything is fetched; SC1: but
+    // in the workflows the owner turned it back on for (NEON_VIDEO_ALLOWED, the run's slug)
+    if (it.kind === "video" && NEON_VIDEO_OFF && model.id === REEL_NEON && !NEON_VIDEO_ALLOWED.has(ctx.workflowSlug ?? "")) return refuse(NEON_VIDEO_OFF);
     if (!MODALITY[it.kind].takes(model)) {
       const which = hasUser ? "" : ` (${it.what.toLowerCase()} is ${it.kind === "image" ? "a picture" : it.kind === "video" ? "a clip" : "a sound"})`;
       return refuse(`${model.name} ${MODALITY[it.kind].verb}${which} — pick a model that does.`);

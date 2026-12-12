@@ -58,6 +58,18 @@ export function zoomProps(open: () => void, label: string) {
   };
 }
 
+/** a picture a try was sent with ("Sent with it", "Made from") */
+export type SentPic = { url: string; kind: "image" | "video"; label?: string; from?: string };
+const SentZoomCtx = createContext<((pics: readonly SentPic[], url: string) => void) | null>(null);
+/** LB2 (12-11, Bartolic: the "Sent with it" thumbs "can't be clicked, and no lightbox is displayed"): the page opens THE
+ *  lightbox over the pictures a try was sent with, ← → through them */
+export const SentZoomProvider = SentZoomCtx.Provider;
+/** spread on a sent picture's thumb: a click (Enter) opens it big among `pics`; outside the provider, nothing */
+export function useSentZoom() {
+  const open = useContext(SentZoomCtx);
+  return (pics: readonly SentPic[], url: string, label: string) => (open ? zoomProps(() => open(pics, url), label) : {});
+}
+
 /** the preview width a small picture asks for (thumbUrl): unified at 400 so Studio strip, full session, Feed and Saved
  *  hit the exact same Cloudflare edge cache entry (one transform per image instead of two). Previews only: original untouched. */
 export const ThumbWidthContext = createContext<ThumbWidth>(400);

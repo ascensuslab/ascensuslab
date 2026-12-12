@@ -1187,6 +1187,17 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     ["Anna", "c-anna", []], ["Aria", "c-aria", []], ["Aria 2", "c-x", []], ["mia", null, [null]],
   ]);
 
+  const rowsMF = [cf("duo", null, "Duo scenario"), cf("fails", null, "Fails"), cf("v", null, "Valentine", "c-val"), cf("an", null, "Anna", "c-anna"), cf("gone", null, "Elena", "c-gone"),
+    cf("t", null, "test-folder"), cf("k", null, "Katzu", "c-katzu"), cf("sub", "an", "Best"), cf("sub2", "an", "Archive")];
+  check("(o) models first: the top folders linked to a character (a model added later among them) before the others, each group by name; a character gone → with the others; subfolders as before", [
+    M.buildTree(rowsMF, []).map((n) => n.name), M.buildTree(rowsMF, [], new Set(["c-val", "c-anna", "c-katzu"])).map((n) => n.name),
+    M.buildTree(rowsMF, []).find((n) => n.id === "an")!.children.map((c) => c.name),
+    M.buildTree([...rowsMF, cf("z", null, "Zara", "c-zara")], []).map((n) => n.name),
+  ], [
+    ["Anna", "Elena", "Katzu", "Valentine", "Duo scenario", "Fails", "test-folder"], ["Anna", "Katzu", "Valentine", "Duo scenario", "Elena", "Fails", "test-folder"],
+    ["Archive", "Best"],
+    ["Anna", "Elena", "Katzu", "Valentine", "Zara", "Duo scenario", "Fails", "test-folder"],
+  ]);
   check("(o) CF1 leadFirst: the start folder's top folder first (case aside); none / no path → as it is", [
     V.leadFirst(M.buildTree([cf("a", null, "Anna"), cf("z", null, "Zoe")], []), "zoe/Generations").map((n) => n.name), V.leadFirst(M.buildTree([cf("a", null, "Anna"), cf("z", null, "Zoe")], []), "Isa/Generations").map((n) => n.name), V.leadFirst(M.buildTree([cf("a", null, "Anna"), cf("z", null, "Zoe")], []), null).map((n) => n.name),
   ], [["Zoe", "Anna"], ["Anna", "Zoe"], ["Anna", "Zoe"]]);
@@ -1228,8 +1239,16 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const page = src("src/components/studio/play/StudioPlay.tsx");
   check("(o) the Studio: Save looks the files up, then the Feed's picker on their rows from her Generations folder (on <body>); the set bar's Save the same, from its button", [
     /const found = await findSavedOutputs\(urls\);/.test(tries), /<SavePicker mode=\{\{ kind: "save", ids: \[\], characterId: null, outputs: open\.found\.rows, home: open\.found\.home \}\}/.test(tries), /createPortal\(/.test(tries),
-    /saving\.save\(pickedFiles\.map\(\(f\) => f\.url\), e\.currentTarget\.getBoundingClientRect\(\)\)/.test(page), /\{saving\.picker\}/.test(page),
+    // REPIN SV7 (2026-12-12): the set bar's Save also hands over how many picked tries made nothing yet
+    /saving\.save\(pickedFiles\.map\(\(f\) => f\.url\), e\.currentTarget\.getBoundingClientRect\(\), pickedNotDone\)/.test(page), /\{saving\.picker\}/.test(page),
   ], [true, true, true, true, true]);
+  // SV7 (2026-12-12, Bartolic: "yes fix"): a picked try still generating (or failed) was counted in "Save N" and left out
+  // without a word — now "Save N" counts the tries that made something, and the toast names the rest (the Feed's words)
+  check("(o) SV7 the set bar's Save: N = the picked tries that made something; the rest left out, said in the toast", [
+    /const pickedDone = pickedTiles\.filter\(\(t\) => filesOf\(t\)\.length > 0\)\.length;/.test(page), /const pickedNotDone = pickedTiles\.length - pickedDone;/.test(page),
+    /\{`Save \$\{pickedDone\}`\}/.test(page), /\{`Save \$\{picked\.size\}`\}\s*<\/button>\s*\)\}/.test(page),
+    /const left = leftOutDetail\(open\?\.notDone \?\? 0, open\?\.found\.missing \?\? 0\);/.test(tries), /notDone \? leftOutWords\(notDone\) : ""/.test(tries),
+  ], [true, true, true, false, true, true]);
   check("(o) SP3 the picker: the start folder picked only when it is there; nothing is made from the picker (no New row, no New folder)", [
     /const sel = picked === undefined \? \(homeAt\?\.id \?\? null\) : picked;/.test(pick), /createSavedFolder|withHomeRow|HOME_ROW|data-new-folder|makeHome/.test(pick),
   ], [true, false]);

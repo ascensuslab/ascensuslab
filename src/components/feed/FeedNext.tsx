@@ -108,6 +108,8 @@ import { useTeam } from "@/lib/useTeam";
 import { feedEntryId } from "@/lib/trash/model";
 import { offerUndo } from "@/lib/trash/undo";
 import { RUNS_READ_MAX, useFeedRuns } from "@/components/feed/useFeedRuns";
+import { useCleanKept } from "@/components/feed/useCleanKept";
+import { KEPT_TAG_COPY } from "@/lib/outfitClean/keptTag";
 import { useCtGate } from "@/components/ctExport/useCtStatus";
 import { useCtTiles } from "@/components/ctExport/useCtTiles";
 import { CtSendButton } from "@/components/ctExport/CtMark";
@@ -288,6 +290,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const queued = useMemo(() => shownQueued(store.queued, jobs), [store.queued, jobs]);
   const queuedParents = useMemo(() => queuedParentsOf(store.queued), [store.queued]);
   const runs = useFeedRuns(jobs);
+  // OC3: a Clean outfit's tries — the one the system kept, and the other (row id → tag)
+  const keptTags = useCleanKept(jobs, runs);
   // who started each output — team mode only (the people the seed names; the rows no run stands for read once)
   const team = useTeam();
   const people = useMemo(() => peopleNames(team.people), [team.people]);
@@ -325,7 +329,20 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const byOriginal = order === "original";
   const sections = useMemo(() => sectionsOf(shown, byOriginal ? "all" : order, now), [shown, order, byOriginal, now]);
   // the lightbox walks the page: its order and filters, the finished outputs only
-  const walk = useMemo(() => lightboxItemsOf(sections.flatMap((s) => s.items).filter((it) => it.status === "done" && it.url), all, team.mode ? byOf : undefined), [sections, all, team.mode, byOf]);
+  // OC3: a Clean outfit's try carries its Kept / Not kept as an Info row after Run (the tile's words, its hover text)
+  const walk = useMemo(() => {
+    const done = sections.flatMap((s) => s.items).filter((it) => it.status === "done" && it.url);
+    const items = lightboxItemsOf(done, all, team.mode ? byOf : undefined);
+    if (!keptTags.size) return items;
+    const tagOf = new Map(done.map((it) => [it.key, keptTags.get(rowIdOf(it))] as const));
+    return items.map((x) => {
+      const k = tagOf.get(x.key);
+      if (!k) return x;
+      const at = x.info.findIndex((r) => r.label === "Run") + 1;
+      const row = { label: "Clean outfit", value: KEPT_TAG_COPY[k].label, title: KEPT_TAG_COPY[k].tip };
+      return { ...x, info: [...x.info.slice(0, at), row, ...x.info.slice(at)] };
+    });
+  }, [sections, all, team.mode, byOf, keptTags]);
   const filterChars = useMemo(() => filterCharactersOf(all, characters), [all, characters]);
   // the latest items for the tiles' stable handlers (see the header) — set before the browser paints
   const allRef = useRef(all);
@@ -666,7 +683,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
         ) : shown.length === 0 ? (
           <div className="fd-empty">{all.length === 0 ? EMPTY_COPY.none : EMPTY_COPY.filtered}</div>
         ) : (
-          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} onPaint={onPaint} savedIn={savedIn} onQuickSave={onQuickSave} ctMarks={ct.connected ? ct.marks : undefined} />
+          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} onPaint={onPaint} savedIn={savedIn} onQuickSave={onQuickSave} ctMarks={ct.connected ? ct.marks : undefined} keptTags={keptTags} />
         )}
         {all.length > 0 && !byOriginal && (
           <div className="fd-more" data-testid="feed-more" ref={sentinel}>

@@ -30,6 +30,8 @@
 //     Select mode an unsaved one shows the quick Save button there on hover (bookmark outline), and the saved tag is a
 //     button: either calls `onQuickSave(key, its rect)` (the page opens the folder picker there) — the press never
 //     opens the lightbox, picks, holds or paints. The phone: the tag alone (its Select mode saves).
+//   - OC3 (2026-12-08): a Clean outfit's try wears « Kept » (a green dot) or « Not kept » (muted) bottom-right once its run
+//     is done (lib/outfitClean/keptTag.ts; the page reads it — feed/useCleanKept.ts); the tooltip says what it means.
 //   - a queued card (feed/queuedRuns.ts: a run with no row yet): the run's input picture blurred and dimmed (.45) — none:
 //     the output's glyph; its foot line (`Queued` · "Who is who · Gemini 3.8 Flash") over the sweep bar (a paused run draws
 //     no card). Never clickable, never pickable; no price. Its React key is the run's (`rk`) —
@@ -54,6 +56,7 @@ import { TYPE_ICON } from "@/components/playground/catalogView";
 import { Glyph } from "@/components/saved/SavePicker";
 import { CtMark, type CtTileMark } from "@/components/ctExport/CtMark";
 import { SAVED_MARK_COPY, savedTagOf, type SavedIn } from "@/components/feed/useSavedMarks";
+import { KEPT_TAG_COPY, type KeptTag } from "@/lib/outfitClean/keptTag";
 import {
   ROW_FILLER,
   ROW_H,
@@ -106,7 +109,13 @@ export type FeedTileProps = {
   /** CT2a / CT3: the Content Tracker's mark (the Ascensus mark: in it / on its way / failed; a press opens its details);
    *  absent = none */
   ct?: CtTileMark;
+  /** OC3: a Clean outfit's try — the one the system kept, or the other; absent = none */
+  keep?: KeptTag;
 };
+
+/** OC3: the Kept / Not kept tag's words (TileTag's value: no day) */
+const keptTagOf = (k: KeptTag) => ({ name: KEPT_TAG_COPY[k].label, date: "", tip: KEPT_TAG_COPY[k].tip });
+const KEPT_DOT = <span className="fd-kdot" aria-hidden="true" />;
 
 /** one value of two items holds the same — the same value, or a list / a small object with the same entries */
 function sameEntry(a: unknown, b: unknown): boolean {
@@ -127,7 +136,7 @@ export function sameTileProps(a: FeedTileProps, b: FeedTileProps): boolean {
   return ka.length === Object.keys(b).length && ka.every((k) => (k === "it" ? sameItem(a.it, b.it) : k === "savedIn" ? sameEntry(a.savedIn, b.savedIn) : Object.is(a[k], b[k])));
 }
 
-export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, savedIn, onQuickSave, ct }: FeedTileProps) {
+export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, savedIn, onQuickSave, ct, keep }: FeedTileProps) {
   const [hover, setHover] = useState(false);
   // an old row carries no length: the file's own, once the hover video (or a poster-less probe) reads it
   const [metaLen, setMetaLen] = useState(0);
@@ -220,7 +229,8 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
       )}
       {it.status === "failed" && <span className="fd-fail">{TILE_COPY.failed}</span>}
       {done && it.video && seconds > 0 && <span className="fd-dur">{fmtClock(seconds)}</span>}
-      {done && it.by && <TileTag tag={it.by} className={`tr-sv fd-by${it.video && seconds > 0 ? " d" : ""}`} />}
+      {done && it.by && <TileTag tag={it.by} className={`tr-sv fd-by${it.video && seconds > 0 ? " d" : ""}${keep ? " k" : ""}`} />}
+      {done && keep && <TileTag tag={keptTagOf(keep)} className={`tr-sv fd-kept ${keep}${it.video && seconds > 0 ? " d" : ""}`} icon={KEPT_DOT} />}
       {saved && <TileTag tag={savedTagOf(saved, !!quick)} className="tr-sv fd-svd" icon={Glyph.bookmark(10, true)} onPress={quick} />}
       {!saved && quick && (
         <button
@@ -280,12 +290,14 @@ export type FeedGridProps = {
   onQuickSave?: (key: string, at: DOMRect) => void;
   /** CT2a / CT3: item key → the Content Tracker's mark (components/ctExport; the page computes it from useCtStatus) */
   ctMarks?: ReadonlyMap<string, CtTileMark>;
+  /** OC3: row id → a Clean outfit try's tag (feed/useCleanKept.ts) */
+  keptTags?: ReadonlyMap<string, KeptTag>;
 };
 
 /** the output under the pointer (its data-key) */
 const tileKeyOf = (el: Element): string | null => el.closest(".fd-tile[data-key]")?.getAttribute("data-key") ?? null;
 
-function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, savedIn, onQuickSave, ctMarks }: FeedGridProps) {
+function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, savedIn, onQuickSave, ctMarks, keptTags }: FeedGridProps) {
   // the hover box on the desktop only (the phone enters Select mode by the hold)
   const hoverBox = !phone && !!onHold;
   // the paint — over this grid's outputs the page may pick
@@ -328,6 +340,7 @@ function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen
                 savedIn={savedIn?.get(rowIdOf(it))}
                 onQuickSave={phone ? undefined : onQuickSave}
                 ct={ctMarks?.get(it.key)}
+                keep={keptTags?.get(rowIdOf(it))}
               />
             ))}
             {!square && <div className="fd-filler" style={{ flex: ROW_FILLER, height: 0 }} />}

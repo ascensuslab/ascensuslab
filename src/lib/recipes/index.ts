@@ -11,18 +11,22 @@ import { imageEdit } from "./imageEdit";
 import { krea2 } from "./krea2";
 import { one } from "./one";
 import { outfitClean } from "./outfitClean";
+import { rawSort } from "./rawSort";
 import { reel } from "./reel";
 import { samCutout } from "./samCutout";
 import type { Recipe } from "./runtime";
 import { seedance } from "./seedance";
+import { seedanceCreative } from "./seedanceCreative";
 import { upscale } from "./upscale";
 import { video } from "./video";
+import { voiceEngine } from "./voiceEngine";
 
 /** by slug — the built-ins' slugs, + `one` */
 export const RECIPES: Readonly<Record<string, Recipe>> = {
   video, image, "image-edit": imageEdit, carousel, upscale, seedance, reel, "character-swap": characterSwap,
   "character-swap-video": characterSwapVideo, "sam-cutout": samCutout, "describe-generate": describeGenerate, "krea2-i2i": krea2,
-  "outfit-clean": outfitClean, one,
+  "outfit-clean": outfitClean, "raw-sort": rawSort, "voice-engine": voiceEngine,
+  "seedance-creative": seedanceCreative, one,
 };
 
 /** an unsaved definition the `one` recipe runs: one step, keyed "run", with no `when` and no `map` */

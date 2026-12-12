@@ -53,7 +53,7 @@ import { CleanButton, CleanProgress } from "./cleanBatch";
 import { cleanButtonOf, cleanEligibleOf } from "./cleanBatchModel";
 import ExtractedOutfits from "./ExtractedOutfits";
 import { useAllOutfits } from "./AllOutfits";
-import { usePictureMenu, usePictureOps } from "./PictureMenu";
+import { DeleteButton, usePictureMenu, usePictureOps } from "./PictureMenu";
 import type { MenuPlace, PictureStatus } from "./pictureMenuModel";
 import { isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
 import { asExtracted, pairPicsOfExtracted, pairPicsOfIndex, pairSideOf, viewerItemsOf, type PairPic, type PairSide } from "./pairViewModel";
@@ -313,6 +313,12 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   const herClean = (look: "bar" | "icon") =>
     herOpen && herCleanable && herBtn?.show ? (
       <CleanButton n={herBtn.n} off={herBtn.off || body.busy} tip={herBtn.tip} look={look} onClick={() => cleaning.open({ ids: herCleanable.ids, her: herOpen.c, onLaunched: body.endSelect })} />
+    ) : null;
+  // DN3 (2026-12-12, Adam): Delete in a model's folder bar too (it was only All outfits' and the right-click menu's) — the
+  // selection to the Trash for every model, after the confirm window (pictureOps.trash → deleteAsk.ts)
+  const herDel = (look: "bar" | "phone") =>
+    body.charFolder ? (
+      <DeleteButton n={body.sel.size} busy={body.busy || pictureOps.busy} phone={look === "phone"} onRun={() => void pictureOps.trash([...body.sel], body.menuHost.dropSel)} />
     ) : null;
   // ── RD5a: the right-click menu on a picture — All outfits (its tab's status) or one of a model's folders ──
   const aoStatusById = useMemo(() => new Map(ao.entries.map((e) => [e.item.id, e.status])), [ao.entries]);
@@ -578,7 +584,17 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
           )}
           {allView ? ao.grid : grid}
         </div>
-        {selecting && <LibPhoneBar body={body} extra={herClean("icon")} />}
+        {selecting && (
+          <LibPhoneBar
+            body={body}
+            extra={
+              <>
+                {herDel("phone")}
+                {herClean("icon")}
+              </>
+            }
+          />
+        )}
         {allView && ao.phoneBar}
         {allView && ao.dialog}
         {openItem && (
@@ -623,7 +639,17 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
             {Ic.upload()}
             {LIB_COPY.upload}
           </button>
-          {selecting && !allView && <LibSetBar body={body} extra={herClean("bar")} />}
+          {selecting && !allView && (
+            <LibSetBar
+              body={body}
+              extra={
+                <>
+                  {herDel("bar")}
+                  {herClean("bar")}
+                </>
+              }
+            />
+          )}
         </div>
         <div className="tr-h2 libp-h2">{allView ? ao.heading : subLine(null)}</div>
       </div>

@@ -17,6 +17,7 @@
 //   - SB1 · a pair (LbItem.pair — the Studio's video swap, whose new video is the reel's first seconds): they go round
 //     together as on the Studio's stage — the output loops and, while linked, the original starts over with it (on the
 //     output's seek back to 0, and on its time jumping back, in case a browser loops without a seek event).
+//   - PZ2: a pinch / wheel over either picture zooms both the same, toward the pointer; a drag moves both (ZoomBox).
 //   - Pictures: the same two-up with the two files (the originals, never thumbs), no controls, no bar. RD1f: a picture
 //     whose item / source carries `display` (thumb.ts displayUrl) shows that resized variant instead, over its small cached
 //     thumb blurred on --m-tile while it loads (never a black block); the tag still names the original.
@@ -28,6 +29,8 @@ import { displayStillOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { audibleOf, clampLevel, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
 import { releaseWhenGone, stageVideo } from "@/components/lightbox/stageVideo";
+import ZoomBox from "@/components/lightbox/ZoomBox";
+import { ZOOM_WHOLE, type Zoom } from "@/components/lightbox/zoomModel";
 import { LB_COPY, clockOf, compareLayoutOf, followOf, linkWordOf, shortNameOf, togetherStartOf, type LbItem, type LbSource } from "@/components/lightbox/lightboxModel";
 
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
@@ -153,6 +156,8 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
   const xar = item.ar > 0 ? item.ar : 9 / 16;
   const [oar, setOar] = useState(xar);
   const [flip, setFlip] = useState(false);
+  // PZ2: one zoom for both pictures — a pinch / wheel / drag on either zooms and moves both the same
+  const [zoom, setZoom] = useState<Zoom>(ZOOM_WHOLE);
   // paused until the media says it plays (the output autoplays; the original follows it)
   const [out, setOut] = useState<Clock>({ t: 0, len: item.seconds, paused: true, muted: false });
   // SB1: a pair loops (the output's own loop; the original follows it round) — the output's last time, to see the wrap
@@ -338,7 +343,9 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
         </>
       ) : (
         // the original picture's own file (never a thumb) — or its `display` variant (RD1f)
-        <Still url={url} display={source.display} className="lb-oimg" onShape={setOar} />
+        <ZoomBox zoom={zoom} onZoom={setZoom} className={phone ? "soft" : undefined}>
+          <Still url={url} display={source.display} className="lb-oimg" onShape={setOar} />
+        </ZoomBox>
       )}
       {tag(layout.originalTag, shortNameOf(url))}
     </div>
@@ -393,7 +400,9 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
           <OwnControls c={{ ...out, len: out.len > 0 ? out.len : item.seconds }} onToggle={() => ownToggle("out")} onSeek={(e) => ownSeek("out", e)} onSound={() => toggleVolumeMuted()} />
         </>
       ) : (
-        <Still url={item.url} display={item.display} className="lb-img" />
+        <ZoomBox zoom={zoom} onZoom={setZoom} className={phone ? "soft" : undefined}>
+          <Still url={item.url} display={item.display} className="lb-img" />
+        </ZoomBox>
       )}
       {tag(layout.outputTag, item.id)}
     </div>

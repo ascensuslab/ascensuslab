@@ -421,7 +421,7 @@ check("(h) the page's tree: the 12 rows of her folders + Pictures (lit) — no E
   attrs(nav, "data-folder").map((p) => p.replace(ELENA, "E").replace(ISABELLE, "I").replace(ARIA, "A")), count(nav, 'class="lib-frow on" style="padding-left:8px" aria-current="true" data-folder=""'),
   count(pg, "Everything"), count(pg, ">New folder<"),
 ], [
-  ["character:E", "character:E/raw", "character:E/raw/trip", "character:E/clean", "character:E/clean/gym girl", "character:I", "character:I/raw", "character:I/clean", "character:I/clean/street", "character:A", "character:A/raw", "character:A/clean", ""],
+  ["all-outfits", /* RD1k REPIN (12-06): Library › All outfits first */ "character:E", "character:E/raw", "character:E/raw/trip", "character:E/clean", "character:E/clean/gym girl", "character:I", "character:I/raw", "character:I/clean", "character:I/clean/street", "character:A", "character:A/raw", "character:A/clean", ""],
   1, 0, 0,
 ]);
 check("(h) Pictures: the kind chips (All lit), no None tile, no pick hint, the sub-header Pictures · 11 pictures, the Upload tile \"to Pictures\"", [
@@ -478,7 +478,7 @@ check("(i) the phone page: row 1 (the characters + Pictures lit), row 2 the chip
   btnsOf(ph, '<nav class="lib-fbtns lib-fbtns2 libp-psub2" aria-label="Kinds">'), count(ph, '<div class="tr-scroll libp-scroll"><nav class="lib-fbtns lib-fbtns2 libp-psub2"'),
   /<div class="lib-sub libp-psubl"><span class="h">Pictures<\/span><span class="c tnum">11 pictures<\/span><span class="sp"><\/span><button type="button" class="lib-btn">[\s\S]*?Upload<\/button><\/div>/.test(ph),
   count(ph, 'class="lib-tree'), count(ph, "tr-heads"), count(ph, 'class="lib-bar'), count(ph, "lib-chips"),
-], [1, ["Elena/Valentine:2", "Isabelle", "Aria:1", "*Pictures:11"], ["*All", "Clothing", "Backgrounds", "Misc"], 1, true, 0, 0, 0, 0]);
+], [1, ["All outfits", /* RD1k REPIN (12-06): Library › All outfits first */ "Elena/Valentine:2", "Isabelle", "Aria:1", "*Pictures:11"], ["*All", "Clothing", "Backgrounds", "Misc"], 1, true, 0, 0, 0, 0]);
 const phDet = page("", { phone: true, open: OUTFIT });
 // LB6 REPIN: 12 rows (was 13 — the Default for row is gone)
 check("(i) the phone detail: a tall sheet titled with the outfit's name, the same rows (phone sizes), Done closes", [
@@ -576,8 +576,8 @@ check("(n) the hairline rules stay where they are (hairline.css: 6 px, the Firef
 // ── LB3 → LB5: the characters' folders (her Raw · Clean · her folders), the links' paths, the drop ─────────────────────────────
 // LB5 REPIN (v): the window's renders from this tree — desktop (Pictures · Clothing), None + Isabelle's empty style folder, the phone sheet (Backgrounds)
 const WINDOW_SHAS: [number, string][] = [
-  [12313, "ea01d7298fba7f7f7d6390e55fd47b7bf304d7ac3863886639a3394bd4edf052"],
-  [7953, "df4568f5fc023016183012b21241e2bc36bbabc19a6e70f346a32af40cb27ae7"],
+  [12313, "f331263f61b7ebac818c213197d83f5e9d082d2832f14ca936ec25ebe44c4538"], // RD4 REPIN (12-07): « Characters » above the scrolling list, Pictures below it (same bytes, moved)
+  [7953, "df05e6fb2679893d7a4820ceac648aa87fcacfbe24e32c07cfda63c4f1321c59"],
   [5396, "b707cd819da0917bbbb346b27494c996d23ef35acaa1dd5e81927e479c5896d4"],
 ];
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
@@ -716,7 +716,7 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   // LB6 REPIN: Default for… is gone (was 1)
   check("(q) in her folder: the Where row her path, Move to (her folders), \"Remove from Elena/Valentine\" (live: linked) in place of Remove; no Default for… (LB6)", [
     // RD1i REPIN: Where = the Location section's crumbs (was a row); the buttons carry their tips
-    text(between(hoodieOpen, '<div class="libp-crumbs" aria-label="Where">', "</div>")), count(hoodieOpen, 'data-move-to=""'), count(hoodieOpen, '<button type="button" class="lib-act sm danger" style="opacity:1" data-unlink=""'),
+    text(between(hoodieOpen, '<div class="libp-crumbs" aria-label="Where" data-loc-path="0">', "</div>")) /* RD4 REPIN: each Location path numbered */, count(hoodieOpen, 'data-move-to=""'), count(hoodieOpen, '<button type="button" class="lib-act sm danger" style="opacity:1" data-unlink=""'),
     count(hoodieOpen, ">Remove<"), count(hoodieOpen, ">Default for…<"),
   ], ["Elena/Valentine›Clean›gym girl", 1, 1, 0, 0]);
   const moveOpen = page(qsOf(E), { open: items[3].id, menu: "move" });
@@ -731,7 +731,8 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   const evOpen = page("", { open: items[3].id });
   // LB6 REPIN: Add to… on a background — the phone's (any picture links there); the desktop's none
   check("(q) in Pictures: Remove (the row) as before, no Remove from, no Move to; Add to… on a background too on the phone (any picture links), none on the desktop; a Misc reference reads Misc", [
-    count(evOpen, ">Remove<"), count(evOpen, "Remove from"), count(evOpen, ">Move to<"), count(page("", { phone: true, open: items[7].id }), 'data-add-to=""'), count(page("", { open: items[7].id }), "data-add-to"),
+    // RD5a REPIN (12-07): outside a model's folder each Location row has its own × "Remove from <model>" (aria-label + tip) — no Remove from BUTTON in the actions
+    count(evOpen, ">Remove<"), count(evOpen, ">Remove from"), count(evOpen, ">Move to<"), count(page("", { phone: true, open: items[7].id }), 'data-add-to=""'), count(page("", { open: items[7].id }), "data-add-to"),
     count(page("", { open: items[9].id }), 'data-kind-chip="misc">Misc'),
   ], [1, 0, 0, 1, 0, 1]);
   check("(q) the phone sheet draws the same Add to… (inline) and Remove from <name>", [
@@ -762,9 +763,13 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   const barOf = (x: string) => between(x, '<div class="libp-selbar">', '<div class="tr-h2 libp-h2">');
   const tools = (x: string) => [...between(x, 'data-tools="true">', '</div>').matchAll(/<button type="button" class="(?:ib|sec)" aria-label="([^"]+)" title="[^"]+" aria-disabled="(true|false)"(?: aria-haspopup="menu" aria-expanded="(true|false)")? (data-[a-z-]+)=""/g)].map((m) => `${m[2] === "true" ? "-" : ""}${m[3] === "true" ? "^" : ""}${m[4]}|${m[1]}`);
   const m = page(qsOf(`${E}/raw`), { start: { sel: [items[7].id], menu: "move" } });
-  check("(r) Select mode in her Raw: the bar — Rename (one) · Move to (her folders, open) · Remove from Elena/Valentine (live: linked) — no Remove, no Tag as, no Add to… (the desktop); no Manage line in row 2", [
+  // DN2 REPIN (2026-12-12, Adam): Remove from <name> left the tools pill (a trash icon, read as Delete) for a worded button after it,
+  // her photo first; CP1's Compare leads the pill
+  const unlinkBtn = between(barOf(m), 'class="lib-btn libp-unlink"', "</button>");
+  check("(r) Select mode in her Raw: the bar — Compare (off at one) · Rename (one) · Move to (her folders, open), then the worded « Remove from Elena/Valentine » (live: linked; her photo; the tip says the picture stays) — no Remove, no Tag as, no Add to… (the desktop); no Manage line in row 2", [
     tools(m), count(barOf(m), 'role="menu" aria-label="Move to"'), count(m, "data-tag-as"), count(m, "data-add-to"), count(m, "data-set-remove"), count(between(m, '<div class="tr-h2 libp-h2">', "</div>"), "selected"),
-  ], [["data-set-rename|Rename", "^data-move-to|Move 1 picture to", "data-unlink|Remove 1 picture from Elena/Valentine"], 1, 0, 0, 0, 0]);
+    count(barOf(m), 'data-unlink=""'), /aria-disabled="false"/.test(unlinkBtn), /libp-mph/.test(unlinkBtn), unlinkBtn.includes(">Remove from Elena/Valentine"), unlinkBtn.includes("kept in the Library"),
+  ], [["-data-set-compare|Pick 2 or more to compare them", "data-set-rename|Rename", "^data-move-to|Move 1 picture to"], 1, 0, 0, 0, 0, 1, true, true, true, true]);
   const mm = page(qsOf(E), { start: { sel: two, menu: "move" } });
   check("(r) the bar's Move to in her folder: her folders (short words) — ticked only where EVERY selected picture sits (none here: the hoodie is in gym girl, the room in Raw)", [
     [...between(mm, 'role="menu" aria-label="Move to">', "</div>").matchAll(/aria-checked="(true|false)"[^>]*data-path="([^"]+)"/g)].map((x) => `${x[1] === "true" ? "*" : ""}${x[2]}`),
@@ -773,7 +778,7 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   check("(r) Select mode in Pictures: Rename (off at 2) · Tag as (open — Clothing ticked: both are clothing) · Remove 2 pictures; no Move to, no Remove from, no Add to… (the desktop)", [
     tools(ev), [...between(ev, 'role="menu" aria-label="Tag as">', "</div>").matchAll(/aria-checked="(true|false)"[^>]*data-kind="([a-z]+)"/g)].map((x) => `${x[1] === "true" ? "*" : ""}${x[2]}`),
     count(ev, "data-move-to"), count(ev, "data-unlink"), count(ev, "data-add-to"),
-  ], [["-data-set-rename|Rename", "^data-tag-as|Tag 2 pictures as", "data-set-remove|Remove 2 pictures"], ["*outfit", "background", "misc"], 0, 0, 0]);
+  ], [["data-set-compare|Compare 2", "-data-set-rename|Rename", "^data-tag-as|Tag 2 pictures as", "data-set-remove|Delete 2 pictures"], ["*outfit", "background", "misc"], 0, 0, 0]); // CP1 REPIN (12-03): Compare first; DN3 (12-12): Delete in words
   check("(r) a mixed selection's Tag as has no tick; desktop `menu: \"add\"` draws nothing (Add to… is the phone's)", [
     [...between(page("", { start: { sel: [items[0].id, items[7].id], menu: "tag" } }), 'aria-label="Tag as">', "</div>").matchAll(/aria-checked="true"/g)].length,
     count(page("", { start: { sel: [items[0].id], menu: "add" } }), 'role="menu"'),
@@ -782,7 +787,7 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   check("(r) the phone's bar in her folder (PhoneSelBarFrame): Clear · Rename (off at 2) · Move to · Add to… · Remove from Elena/Valentine (the two linked)", [
     count(phm, '<div class="hl-abar tr-abar" role="toolbar" aria-label="Select" data-sel-bar="true">'), /<button type="button" class="clr" aria-disabled="false" data-clear="true">Clear<\/button>/.test(phm),
     [...between(phm, 'data-sel-bar="true">', '</div>').matchAll(/<button type="button" class="sec" aria-label="([^"]+)"[^>]*?aria-disabled="(true|false)"/g)].map((x) => `${x[2] === "true" ? "-" : ""}${x[1]}`),
-  ], [1, true, ["-Rename", "Move 2 pictures to", "Add to…", "Remove 2 pictures from Elena/Valentine"]]);
+  ], [1, true, ["-Pick 2 or more to compare them", "-Rename", "Move 2 pictures to", "Add to…", "Remove 2 pictures from Elena/Valentine"]]); // CP1 REPIN: Compare first (off below 2 compared)
   check("(r) toRetag: only the pictures whose kind differs are PATCHed (Tag as Clothing on two outfits + a room → the room)", [toRetag([byId(items[0].id), byId(items[1].id), byId(items[7].id)], "outfit"), toRetag([byId(items[7].id)], "background")], [[items[7].id], []]);
 }
 
@@ -810,7 +815,7 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   const row2 = (x: string) => btnsOf(x, '<nav class="lib-fbtns lib-fbtns2 libp-psub2"');
   check("(t) her row on the phone: her button lit (row 1), row 2 Raw · Raw/trip · Clean (lit) · Clean/gym girl with their counts", [
     btnsOf(phe, '<nav class="lib-fbtns" aria-label="Folders">'), row2(phe),
-  ], [["*Elena/Valentine:2", "Isabelle", "Aria:1", "Pictures:11"], ["Raw:1", "Raw/trip", "*Clean:2", "Clean/gym girl:1"]]);
+  ], [["All outfits", /* RD1k REPIN (12-06): Library › All outfits first */ "*Elena/Valentine:2", "Isabelle", "Aria:1", "Pictures:11"], ["Raw:1", "Raw/trip", "*Clean:2", "Clean/gym girl:1"]]);
   const subOf = (x: string) => between(x, '<div class="lib-sub libp-psubl">', "</div>");
   // LB6 REPIN: Upload closes the line (Manage is gone)
   check("(t) her Clean / Raw on the phone: \"New folder\" in place of the count (before Upload — no Manage, LB6); a style folder with pictures: the count; an EMPTY one: Delete folder", [
@@ -952,7 +957,7 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   ]);
   check("(w) the page's tree: a \"…\" on her Raw, Clean and every folder under them — not on her row, not on Pictures; each in a wrapper, the rows themselves as before", [
     attrs(navOf(pg), "data-folder-menu").map((p) => p.replace(ELENA, "E").replace(ISABELLE, "I").replace(ARIA, "A")), count(navOf(pg), '<div class="lib-frw">'), count(navOf(pg), 'class="lib-frow'),
-  ], [["character:E/raw", "character:E/raw/trip", "character:E/clean", "character:E/clean/gym girl", "character:I/raw", "character:I/clean", "character:I/clean/street", "character:A/raw", "character:A/clean"], 9, 13]);
+  ], [["character:E/raw", "character:E/raw/trip", "character:E/clean", "character:E/clean/gym girl", "character:I/raw", "character:I/clean", "character:I/clean/street", "character:A/raw", "character:A/clean"], 9, 14]); // RD1k REPIN: + the All outfits row
   const menuOf = (x: string) => between(x, '<div class="lib-menu hl-pop lib-fmenu" role="menu" aria-label="Folder">', "</div>");
   check("(w) her Raw / Clean's menu: one item, New folder (data-folder-new) — they are never deleted", [menuOf(page("", { start: { folderMenu: `${E}/clean` } })), menuOf(page("", { start: { folderMenu: `${A}/raw` } })).includes("Delete folder")], [
     '<div class="lib-menu hl-pop lib-fmenu" role="menu" aria-label="Folder"><button type="button" role="menuitem" class="row" data-folder-new=""><span class="n">New folder</span></button></div>', false,
@@ -1022,7 +1027,7 @@ const actsOf = (x: string) => [...between(x, '<div class="acts libp-acts">', '</
   check("(A) the desktop detail (Pictures): no Add to…, no Default for…, no \"Default for\" row; the rows Name · Where · Description · the labels · Tags (LB5's order, kept); the actions Open original · Rename · Remove", [
     count(det6, "data-add-to"), count(det6, "Default for"), count(det6, 'data-row="default"'), rowsOf(det6).map((r) => r[0]), actsOf(det6),
   ], [0, 0, 0, ["name", "description", "tags", "category", "garments", "footwear", "colors", "vibe", "settings", "set", "quality"], ["Open original", "Remove"]]); // RD1i REPIN: A's order; Rename in the Name row
-  check("(A) the desktop detail in her folder: Open original · Rename · Move to · Remove from <name> — no Add to…", [actsOf(her6), count(her6, "data-add-to")], [["Move to", "Open original", "Remove from Elena/Valentine"], 0]); // RD1i REPIN: the small row, then Remove alone
+  check("(A) the desktop detail in her folder: Open original · Rename · Move to · Remove from <name> — no Add to…", [actsOf(her6), count(her6, "data-add-to")], [["Use in Studio", "Move to", "Open original", "Remove from Elena/Valentine"], 0]); // RD1i REPIN: the small row, then Remove alone — RD1j REPIN (12-06): a Clean picture's Use in Studio first
   check("(A) the phone detail keeps Add to… (Pictures and her folder — no drag on the phone), never Default for…", [
     count(page("", { phone: true, open: OUTFIT }), 'data-add-to=""'), count(page(qsOf(E), { phone: true, open: items[3].id }), 'data-add-to=""'), count(page("", { phone: true, open: OUTFIT }), "Default for"),
   ], [1, 1, 0]);
@@ -1095,7 +1100,7 @@ const actsOf = (x: string) => [...between(x, '<div class="acts libp-acts">', '</
     /<div class="tr-count sel" data-sel-summary="true"><span class="l" data-sel-line="true">2 selected<\/span><button type="button" class="all" aria-disabled="false" data-select-all="true">Select all 11<\/button><button type="button" class="all done" data-select-done="true">Done<\/button><\/div>/.test(p2),
     count(p2, "libp-psubl"), [...between(p2, 'data-sel-bar="true">', "</div>").matchAll(/<button type="button" class="(clr|sec)"(?: aria-label="([^"]+)")?[^>]*?aria-disabled="(true|false)"/g)].map((x) => `${x[3] === "true" ? "-" : ""}${x[2] ?? x[1]}`),
     count(p2, 'class="lib-tile manage'), count(p2, "box hov"),
-  ], [1, true, 0, ["clr", "-Rename", "Tag 2 pictures as", "Add to…", "Remove 2 pictures"], 11, 0]);
+  ], [1, true, 0, ["clr", "Compare 2", "-Rename", "Tag 2 pictures as", "Add to…", "Delete 2 pictures"], 11, 0]); // CP1 REPIN: Compare; DN3 REPIN: Delete in words
   const pAdd = page("", { phone: true, start: { sel: [items[0].id], menu: "add" } });
   check("(F) the phone's Add to… opens every character's folders inside the bar (above it — library.css)", [
     /data-sel-bar="true">[\s\S]*<div class="lib-menu hl-pop libp-amenu" role="menu" aria-label="Add to…">/.test(pAdd), [...between(pAdd, 'aria-label="Add to…">', "</div>").matchAll(/data-path=/g)].length,
@@ -1111,7 +1116,7 @@ const actsOf = (x: string) => [...between(x, '<div class="acts libp-acts">', '</
   ], [{ n: 3, hidden: 1, allN: 2 }, { n: 0, hidden: 0, allN: 1 }, [c.id, a.id, b.id]]);
   check("(G) the words: the hover box's = Trending's \"Select\"; the verbs' tooltips (the full words with the count)", [
     LIB_COPY.select, LIB_COPY.select === TR.select, LIB_COPY.tagAsN(1), LIB_COPY.tagAsN(1240), LIB_COPY.moveToN(2), LIB_COPY.removeN(1), LIB_COPY.removeN(3), LIB_COPY.removeFromN(2, "Anna Lush"),
-  ], ["Select", true, "Tag 1 picture as", "Tag 1,240 pictures as", "Move 2 pictures to", "Remove 1 picture", "Remove 3 pictures", "Remove 2 pictures from Anna Lush"]);
+  ], ["Select", true, "Tag 1 picture as", "Tag 1,240 pictures as", "Move 2 pictures to", "Delete 1 picture", "Delete 3 pictures" /* DN3 REPIN: the Pictures trash = Delete */, "Remove 2 pictures from Anna Lush"]);
 }
 
 // (H) NEW — the wiring (what a static render cannot click: the walk and the harness drive it)
@@ -1132,12 +1137,12 @@ const actsOf = (x: string) => [...between(x, '<div class="acts libp-acts">', '</
     /paint\.start\(id, value, p\)/.test(tileSrc) && /performance\.now\(\) - pressAt\.current < HOLD_MS/.test(tileSrc) && /usePaint\(select \? paintSet : null/.test(bodySrc),
   ], [true, true, true, true]);
   check("(H) the mode: the empty set leaves it (selecting = a non-empty set); the last one unpicked closes its menu; Esc leaves it; a dropped selection and Move to leave it; a selected tile drags the selection", [
-    /const selecting = select \? sel\.size > 0 : manage;/.test(bodySrc), /if \(select && n\.size === 0\) \{\s*setMenu\(null\);/.test(bodySrc), /const selEsc = s\.selOn && !document\.querySelector\("\.lib-root, \[data-lightbox\]"\);/.test(bodySrc) && /else if \(selEsc\) setSel\(new Set\(\)\);/.test(bodySrc),
+    /const selecting = select \? sel\.size > 0 && !inAllOutfits : manage;/.test(bodySrc) /* RD1q REPIN (12-06): no stale selection in All outfits */, /if \(select && n\.size === 0\) \{\s*setMenu\(null\);/.test(bodySrc), /const selEsc = s\.selOn && !document\.querySelector\("\.lib-root, \[data-lightbox\]"\) && !layerAboveDetail\(\);/.test(bodySrc) /* RD1q REPIN: Esc yields to a layer above */ && /else if \(selEsc\) setSel\(new Set\(\)\);/.test(bodySrc),
     /const fromSel = select && selecting && ids\.length > 0 && ids\.every\(\(x\) => sel\.has\(x\)\);\s*void linkIds\(ids, c, true, f\.link \?\? "clean"\)\.then\(\(done\) => \{\s*if \(done && fromSel\) endSelect\(\);/.test(bodySrc),
     /void linkIds\(\[\.\.\.sel\], charFolder, true, ch\.path\)\.then\(\(done\) => \{\s*if \(done && select\) endSelect\(\);/.test(bodySrc), /const ids = selecting && sel\.has\(id\) \? \[\.\.\.sel\] : \[id\];/.test(bodySrc),
   ], [true, true, true, true, true, true]);
   check("(H) the frames: the page and her section ask for `select` (entering it closes the detail; the phone hides the tab bar); the window does not (it keeps Manage); the bar uses Trending's phone frames, never Trending's writes", [
-    /select: true,\s*onSelect: closeDetail,/.test(pageSrc), /useHideTabBar\(phone && selecting\);/.test(pageSrc), /select: true,\s*onSelect: detail\.close,/.test(herSrc), /useHideTabBar\(phone && selecting\);/.test(herSrc),
+    /select: true,\s*onSelect: closeDetail,/.test(pageSrc), /useHideTabBar\(phone && \(selecting \|\| \(allView && ao\.selecting\)\)\);/.test(pageSrc) /* RD1k REPIN: All outfits' Select too */, /select: true,\s*onSelect: detail\.close,/.test(herSrc), /useHideTabBar\(phone && selecting\);/.test(herSrc),
     /select:/.test(winSrc), /toggleManage/.test(winSrc), /toggleManage|LIB_COPY\.manage/.test(pageSrc),
     /import \{ PhoneSelBarFrame, PhoneSelSummaryFrame \} from "@\/components\/trending\/TrendingSelect";/.test(selSrc), /useTrendingDownload|ActionSetBar|ToolsSaved|fetch\(/.test(selSrc.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n")),
   ], [true, true, true, true, false, true, false, true, false]);
@@ -1181,7 +1186,8 @@ const actsOf = (x: string) => [...between(x, '<div class="acts libp-acts">', '</
     /t\.className = "t";\s*t\.style\.setProperty\("--i", String\(i\)\);/.test(ghostSrc), /img\.src = stack\.thumbs\[i\];/.test(ghostSrc), /n\.className = "n";\s*n\.textContent = stack\.count\.toLocaleString\("en-US"\);/.test(ghostSrc),
   ], [true, true, true, true, true, true]);
   const css = cssOf("src/components/library/library.css");
-  const ghostCss = css.slice(css.indexOf(".lib-drag-ghost{"));
+  // RD1k REPIN (12-12): the ghost's own rules only (the file's later rules — All outfits' cards, .box.hov{opacity:0} — are not the ghost)
+  const ghostCss = (css.match(/\.lib-drag-ghost[^{]*\{[^}]*\}/g) ?? []).join("\n");
   // DS1 (2026-11-27) repin: the count badge is a tag, radius 4 (var(--r-icon)) — no circles but switches
   check("(I) library.css: off-screen and painted (fixed at top:-1000px, never display:none); 96 × 171 thumbs (9:16 — the desktop tiles' shape), radius 6, the hairline edge + the tiles' lift, 6 px right / up a place; the badge 20 px, radius 4, 11/600 tabular, ink on --m-solid", [
     /\.lib-drag-ghost\{position:fixed;left:0;top:-1000px;width:128px;height:211px;pointer-events:none;/.test(css), /display:\s*none|visibility:\s*hidden|opacity:\s*0/.test(ghostCss),

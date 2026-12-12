@@ -78,6 +78,7 @@ import { DeleteButton, RemoveFromButton, type MenuHost, type MenuRequest, type P
 import { menuTargets, type MenuPic } from "./pictureMenuModel";
 import { menuPointOf } from "./pairViewModel";
 import { LIB_COPY, herFolders, type LibCharacter } from "./libraryModel";
+import { useOutfitTags } from "./useOutfitTags";
 
 /** a model's small round photo (her initial when she has none) — RD4: lives in ModelList.tsx, kept exported here */
 export { ModelPhoto } from "./ModelList";
@@ -156,6 +157,9 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
   const entries = useMemo(() => allOutfitsOf(items, idx, unlinked), [items, idx, unlinked]);
   const counts = useMemo(() => tabCountsOf(entries, filter), [entries, filter]);
   const shown = useMemo(() => tabEntriesOf(entries, tab, filter), [entries, tab, filter]);
+  // OT1: « Write tags (N) » — the Clean outfits (every model's, the filter aside) without search tags
+  const cleanItems = useMemo(() => entries.filter((e) => e.status === "clean").map((e) => e.item), [entries]);
+  const tags = useOutfitTags(cleanItems, () => void lib.refresh(true));
   // RD1n: the pictures, the pairs (a picture's tab) or the models (a card's names) not read yet → skeletons, never a "0"
   const loading = !lib.data || !lib.rosterReady || (active && !pairs);
   const selecting = sel.size > 0;
@@ -768,6 +772,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
       <span className="h">{LIB_COPY.allOutfits}</span>
       <span className="c tnum">{loading ? "" : LIB_COPY.outfitCount(shown.length)}</span>
       <span className="sp" />
+      {!loading && !selecting && tab === "clean" && tags.button}
       {!phone && setBar}
     </>
   );

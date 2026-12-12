@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import ffmpegPath from "ffmpeg-static";
-import { clientDomains, previewEmails, rvAllowed } from "@/lib/voice/gate";
+import { clientDomains, isOwnerSeat, previewEmails, rvAllowed } from "@/lib/voice/gate";
 import { isVoiceId, ownerSegment, voiceFileKey, voiceIdOfKey, voiceIndexKey, voicePrefix } from "@/lib/voice/keys";
 import { VOICE_HISTORY_MAX, historyFor, readHistory, withLine, type VoiceLine } from "@/lib/voice/history";
 import { readSayBody } from "@/lib/voice/request";
@@ -46,6 +46,7 @@ eq("gate: a client account never, even listed", [
   rvAllowed("mia@clients.ascensuslab.com", "mia@clients.ascensuslab.com"),
   rvAllowed("mia@clients.realstagram.ai", "mia@clients.realstagram.ai", clientDomains("clients.realstagram.ai")),
 ], [false, false]);
+eq("owner seat: live owner only", [isOwnerSeat({ role: "owner", removed_at: null }), isOwnerSeat({ role: "manager", removed_at: null }), isOwnerSeat({ role: "owner", removed_at: "2026-11-10" }), isOwnerSeat(null)], [true, false, false, false]);
 eq("gate: a look-alike domain is not a client", rvAllowed("x@notclients.ascensuslab.com", "x@notclients.ascensuslab.com"), true);
 
 // ── the keys ──
@@ -285,7 +286,10 @@ for (const r of ["say", "history", "places", "file/[id]"]) {
 }
 eq("route say: maxDuration 300, POST only", [/export const maxDuration = 300;/.test(src("src/app/api/voice/say/route.ts")), /export async function GET/.test(src("src/app/api/voice/say/route.ts"))], [true, false]);
 const gate = src("src/lib/voice/routeGate.ts");
-eq("the gate: requireActiveUser, RV_PREVIEW_EMAILS, 404 not_found", [/await requireActiveUser\(\)/.test(gate), /process\.env\.RV_PREVIEW_EMAILS/.test(gate), /\{ error: "not_found" \}, \{ status: 404 \}/.test(gate)], [true, true, true]);
+// repinned RV-OWN 12-12: RV_PREVIEW_EMAILS is read in ownerGate.ts now (the list OR an agency owner seat)
+const ownerGate = src("src/lib/voice/ownerGate.ts");
+eq("the gate: requireActiveUser, RV_PREVIEW_EMAILS, 404 not_found", [/await requireActiveUser\(\)/.test(gate), /await rvAllowedFor\(user\.email, user\.actorId\)/.test(gate) && /process\.env\.RV_PREVIEW_EMAILS/.test(ownerGate), /\{ error: "not_found" \}, \{ status: 404 \}/.test(gate)], [true, true, true]);
+eq("owner gate: a client login is off before any seat read", /if \(!e \|\| isClientEmail\(e, domains\)\) return false;\s+return agencyOwner/.test(ownerGate), true);
 const tv = src("src/app/api/trending/voices/route.ts");
 // OP5a A4 REPIN (2026-12-07): a client account is answered 200 { off: true, voices: [] } (no listing read) instead of a 404
 // that turned red in every Characters load's console; was `return NextResponse.json({ error: "not_found" }, { status: 404 })`

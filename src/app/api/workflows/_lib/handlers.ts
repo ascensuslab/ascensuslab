@@ -135,6 +135,9 @@ export type WorkflowRouteDeps = {
   /** QP1 (2026-10-21): the dry run's quote pass on the user's own key (workflows/quote.ts quoteRunEstimate — never throws;
    *  no key → the estimate as it was) */
   quoteRun: (admin: SupabaseClient, userId: string, estimate: RunEstimate, ctx: { def: WorkflowDefinition; inputs: Obj; items: Obj[] }) => Promise<RunEstimate>;
+  /** CM1b (2026-12-12): the definition the estimate and its quote price — the built-in Carousel with picked models is
+   *  priced as its recipe calls them (lib/carousel/makers.ts carouselPricedDefinition); any other = `def`. Absent = `def`. */
+  pricedDefinition?: (found: { id: string | null; slug: string | null; system?: true }, def: WorkflowDefinition, values: Obj) => WorkflowDefinition | Promise<WorkflowDefinition>;
   /** PK1 (2026-10-30): the providers among these the user has no usable key for (providerKeyStore.missingProviderKey) */
   missingKeys: (admin: SupabaseClient, userId: string, providers: readonly ProviderId[], opts?: { workers?: readonly string[] }) => Promise<ProviderId[]>;
   presetValuesFor: Lazy<typeof Presets.presetValuesFor>;
@@ -193,6 +196,11 @@ const DEFAULTS: WorkflowRouteDeps = {
   validateDefinition: async (...a) => (await validate()).validateDefinition(...a),
   estimateRun: async (...a) => (await estimate()).estimateRun(...a),
   quoteRun: async (...a) => (await import("@/lib/workflows/quote")).quoteRunEstimate(...a),
+  pricedDefinition: async (found, def, values) => {
+    if (found.id || found.system || found.slug !== "carousel") return def;
+    const [{ carouselPricedDefinition }, { getLlmModel }] = await Promise.all([import("@/lib/carousel/makers"), import("@/lib/workflows/llmCatalog")]);
+    return carouselPricedDefinition(def, values, getLlmModel);
+  },
   missingKeys: async (...a) => (await import("@/lib/providerKeyStore")).missingProviderKey(...a),
   presetValuesFor: async (...a) => (await presets()).presetValuesFor(...a),
   getWorkflow: async (...a) => (await store()).getWorkflow(...a),
@@ -939,8 +947,9 @@ async function startRun(
     return refuse(400, `stopAfter: no step "${stopAfter}" — the steps: ${def.steps.map((s) => s.key).join(", ")}.`);
   }
   // QP1: the price list's estimate, then each paid model step quoted on the user's own key (the stamped
-  // cost.estimatedUsd is the quoted sum)
-  const est = await d.quoteRun(admin, user.id, await d.estimateRun(def, values, itemValues, registry), { def, inputs: values, items: itemValues });
+  // cost.estimatedUsd is the quoted sum); CM1b: the Carousel's picked models priced as they are called
+  const priced = d.pricedDefinition ? await d.pricedDefinition(found, def, values) : def;
+  const est = await d.quoteRun(admin, user.id, await d.estimateRun(priced, values, itemValues, registry), { def: priced, inputs: values, items: itemValues });
   const workflow = { ref: found.id ?? found.slug, name: found.name, version: found.version };
   // PK1 (2026-10-30): every provider the run will bill (the EXPANDED steps that surely run — providersOfRun) needs the
   // user's own key: the dry run names what is missing, a run answers 428 before any row exists

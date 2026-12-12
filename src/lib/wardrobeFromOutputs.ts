@@ -38,8 +38,8 @@ export const FROM_OUTPUTS_FOLDER = LIBRARY_TOP.outfit;
 const PARALLEL = 8;
 
 export const FROM_OUTPUTS_ERR = {
-  badBody: `The request needs { urls: [1–${FROM_OUTPUTS_MAX} file URLs], character_id, path? }.`,
-  badPath: "path must be clean, or a folder under it (\"clean/gym girl\").",
+  badBody: `The request needs { urls: [1–${FROM_OUTPUTS_MAX} file URLs], character_id (a model's id, or null for no model), path? }.`,
+  badPath: "path must be clean, or a folder under it (\"clean/gym girl\"); with no model (character_id null), clean itself.",
   character: "character not found",
   notYours: "That picture is not one of your generations.",
   notPicture: "Only pictures go to the Library.",
@@ -51,14 +51,15 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** RD2a: `characterId` null = filed with NO link (the Library's Clean outfits of a raw no model holds — the copy then shows in
- *  All outfits as Unassigned, wardrobeAllOutfits.ts isOutfitItem); only the server's own callers pass null
- *  (readFromOutputsBody always asks for a character) */
+ *  All outfits as Unassigned, wardrobeAllOutfits.ts isOutfitItem). SV-U (2026-12-12): POST /api/wardrobe/from-outputs
+ *  may ask for it too — `character_id: null` (explicit null only), path "clean" itself */
 export type FromOutputsBody = { urls: string[]; characterId: string | null; path: string };
 export type Refusal = { error: string; status: 400 | 404 };
 
 /** POST /api/wardrobe/from-outputs' body → the request (urls deduped in order; the character id lowercased; the path in
  *  its stored form, "clean" when absent), or the refusal: 400 a body that is not one / a path outside her Clean; 404 a
- *  character id that is not a UUID. Pure. */
+ *  character id that is not a UUID (a missing one included). SV-U (2026-12-12): `character_id: null` (explicit null) =
+ *  no model → characterId null, and the path only "clean" itself (no model's folder; 400 otherwise). Pure. */
 export function readFromOutputsBody(raw: unknown): { ok: FromOutputsBody } | Refusal {
   if (!isObj(raw)) return { error: FROM_OUTPUTS_ERR.badBody, status: 400 };
   const urls = raw.urls;
@@ -67,6 +68,7 @@ export function readFromOutputsBody(raw: unknown): { ok: FromOutputsBody } | Ref
   const path = raw.path === undefined || raw.path === null ? "clean" : normalizeLinkPath(raw.path);
   if (!path || linkRootOf(path) !== "clean") return { error: FROM_OUTPUTS_ERR.badPath, status: 400 };
   const c = raw.character_id;
+  if (c === null) return path === "clean" ? { ok: { urls: [...new Set(urls as string[])], characterId: null, path } } : { error: FROM_OUTPUTS_ERR.badPath, status: 400 };
   if (typeof c !== "string" || !UUID_RE.test(c)) return { error: FROM_OUTPUTS_ERR.character, status: 404 };
   return { ok: { urls: [...new Set(urls as string[])], characterId: c.toLowerCase(), path } };
 }

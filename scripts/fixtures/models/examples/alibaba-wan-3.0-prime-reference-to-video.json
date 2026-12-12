@@ -10,7 +10,7 @@
         "audio": true,
         "refers": [
           {
-            "url": "https://atlas-img.oss-accelerate-overseas.aliyuncs.com/videos/20809287-75e0-497b-a56d-278bb232fdae.mp4",
+            "url": "https://atlas-img.oss-accelerate-overseas.aliyuncs.com/videos/defba423-0adc-441a-870b-f490c6347331.mp4",
             "type": "video"
           }
         ],
@@ -18,7 +18,7 @@
       },
       "outputs": {
         "outputs": [
-          "https://static.atlascloud.ai/media/videos/edfb05e47a2b754f4f5effcaf6a39756.mp4"
+          "https://static.atlascloud.ai/media/videos/c66e699c459343529951b89fbf581922.mp4"
         ]
       }
     }

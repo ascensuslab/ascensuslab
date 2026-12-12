@@ -33,7 +33,17 @@
 .sth-drag:hover .sth-use,.sth-drag:focus-within .sth-use{opacity:1}
 .sth .sth-use:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 
+/* ST2 (2026-12-12 — Adam: the Studio's Trending still showed the old card): the Hub's mix tile here too (↗ badge top-left,
+   views · likes · comments stacked bottom-right — trending.css). OG2's Done by keeps the bottom-left corner (Trending's
+   mark is in the numbers column now, not at the foot) and the numbers column moves up above it, as above OG1's badge
+   (7 + the tag's 24 + 4); the phone's + stays in the corner, the tag above it (originals.css) */
+.sth .tr-cell.mix .og-wrap .og-done{bottom:7px}
+.sth .tr-cell.mix .og-wrap:has(>.og-done) .tr-x-br{bottom:35px}
+.sth .tr-cell.mix .sth-drag .sth-use{bottom:6px}
+
 @media (max-width:700px){
+  .sth .tr-cell.mix .og-wrap:has(.sth-use) .og-done{bottom:38px}
+  .sth .tr-grid.phone .tr-cell.mix .og-wrap:has(>.og-done) .tr-x-br{bottom:68px}
   .sth .tr-sub{position:sticky;top:0;left:auto;right:auto;z-index:5}
   .sth .tr-h1{padding:0 10px}
   .sth .tr-scroll{position:static;padding:0 0 24px}

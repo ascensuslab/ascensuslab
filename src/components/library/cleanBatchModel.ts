@@ -30,7 +30,8 @@ export type CleanView = "front" | "back";
 export type CleanEngine = "seedream" | "gpt";
 export type CleanBatchRow = { batch_id: string; total: number; done: number; failed: number; created_at: string };
 export type CleanActive = { items: CleanItem[]; batches: CleanBatchRow[] };
-export type CleanSkipReason = "running" | "not_raw" | "not_found";
+/** RS1: already_clean = the Raw sort found a product picture (clothes alone): filed in Clean by the server, nothing generated */
+export type CleanSkipReason = "running" | "not_raw" | "not_found" | "already_clean";
 export type CleanSkip = { id: string; reason: CleanSkipReason };
 /** where the outfits go: null = each model's own Clean (All outfits' default) */
 export type CleanDestination = { character_id: string; clean_path?: string } | null;
@@ -222,7 +223,12 @@ export const CLEAN_SKIP_WORDS: Record<CleanSkipReason, string> = {
   // RD5b: the server also skips an unassigned raw already cleaned (Done) under not_raw
   not_raw: "Already cleaned, or not a raw photo",
   not_found: "Not found",
+  // RS1 (2026-12-08): the Raw sort found it a product picture (clothes alone, no person) — the server filed it in Clean
+  already_clean: "Already clean: filed in Clean, nothing generated",
 };
+
+/** RS1: the answer filed some photos in Clean (the Library is read again so they leave Raw). Pure. */
+export const filedAlreadyClean = (skipped: readonly CleanSkip[] | null | undefined): boolean => (skipped ?? []).some((s) => s.reason === "already_clean");
 
 export const CLEAN_WORDS = {
   button: (n: number) => `Clean outfits (${n})`,
@@ -240,7 +246,7 @@ export const CLEAN_WORDS = {
   templateOneTip: "Your outfit extraction template, used for every photo.",
   engine: "Engine",
   engineLine: "Seedream 5.5 Edit · GPT Image 2.6 for micro shorts, micro skirts and mini dresses",
-  engineTip: "GPT Image 2.6 makes micro shorts, micro skirts and mini dresses; Seedream 5.5 Edit makes every other outfit. Each one is checked; one retry at most, on the same engine. If both tries fail the check, the better one is still saved, marked « To check ».",
+  engineTip: "GPT Image 2.6 makes micro shorts, micro skirts and mini dresses; Seedream 5.5 Edit makes every other outfit. One try, checked; one retry on the same engine only when the body shows or a garment changed. Small flaws (shoes, an extra item, an accessory) are kept. If both tries still fail, the better one is saved, marked « To check ».",
   unitLine: (u: string, max: string) => `≈ ${u} per photo, up to ${max} with a retry`,
   unitOnly: (u: string) => `≈ ${u} per photo`,
   priceTip: "The reader, one try and the check, per photo (a try at the dearer engine's price). A retry adds a second try and its check. The button shows the usual total.",
@@ -274,7 +280,7 @@ export const CLEAN_WORDS = {
   cleaningTraceTip: (view: string | null, engine: string | null) =>
     `This photo's outfit is being cleaned on the server${view ? ` with « Outfit · ${view} »` : ""}${engine ? ` on ${engine}` : ""}.`,
   retrying: (engine: string) => `Retry · ${engine}`,
-  retryingTip: (engine: string) => `The first try did not pass the check: a second try on ${engine} is running.`,
+  retryingTip: (engine: string) => `The first try showed the body or changed a garment: a second try on ${engine} is running.`,
   notChecked: "Not checked",
   notCheckedTip: "Saved to Clean, but the check could not answer. Look at this outfit.",
   toCheck: "To check",

@@ -170,6 +170,35 @@ function enumOptions(p: Obj): FieldSpec["options"] | undefined {
 
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
+/** MU2: the most steps a range with special values is spelled out as a select */
+const SPECIAL_RANGE_MAX = 100;
+
+/** MU2: `x-special-values` (a number → its name) on a stepped number range → the select's options: the named values, then
+ *  each step of the range; null when there are none, the range is open, or it has more than SPECIAL_RANGE_MAX steps */
+function specialSelect(p: Obj): FieldSpec["options"] | null {
+  const named = isObj(p["x-special-values"]) ? p["x-special-values"] : null;
+  const min = num(p.minimum);
+  const max = num(p.maximum);
+  const step = num(p.step) ?? (p.type === "integer" ? 1 : undefined);
+  if (!named || min === undefined || max === undefined || !step || step <= 0 || max < min) return null;
+  const specials = Object.entries(named)
+    .map(([k, v]) => ({ value: Number(k), label: typeof v === "string" && v.trim() ? v.trim() : k }))
+    .filter((o) => Number.isFinite(o.value) && (o.value < min || o.value > max));
+  const steps = Math.round((max - min) / step);
+  if (!specials.length || steps > SPECIAL_RANGE_MAX) return null;
+  const range = Array.from({ length: steps + 1 }, (_, i) => Number((min + i * step).toPrecision(12)));
+  return [...specials, ...range.map((v) => ({ value: v, label: String(v) }))];
+}
+
+/** MU2: a number default the field can hold — one of its options when it has them, else inside its range */
+function defaultFits(d: number, p: Obj, options: FieldSpec["options"] | undefined): boolean {
+  if (options?.length) return options.some((o) => o.value === d);
+  const ranged = Array.isArray(p.oneOf) ? p.oneOf.filter(isObj).find((m) => num(m.minimum) !== undefined && num(m.maximum) !== undefined) : undefined;
+  const min = num(p.minimum) ?? num(ranged?.minimum);
+  const max = num(p.maximum) ?? num(ranged?.maximum);
+  return (min === undefined || d >= min) && (max === undefined || d <= max);
+}
+
 /** anyOf [T, null] / type [T, "null"] → T + nullable; several non-null members → null (json) */
 function unwrap(raw: Obj): { p: Obj; nullable: boolean; mixed: boolean } {
   if (Array.isArray(raw.anyOf)) {
@@ -208,9 +237,16 @@ function toField(entryId: string, name: string, raw: Obj, required: boolean): Fi
   if (mixed) return f;
 
   const type = typeof p.type === "string" ? p.type : undefined;
-  const ui = typeof p["x-ui-component"] === "string" ? p["x-ui-component"] : undefined;
-  const options = enumOptions(p);
   const numeric = type === "integer" || type === "number";
+  // MU2 (2026-12-11): a number range with named values outside it — HappyWan Prime's duration 2–45 with
+  // `x-special-values { "-1": "Smart" }` (its default) — reads as its sister model's select: the named values first, then
+  // every step of the range (≤ SPECIAL_RANGE_MAX of them). A longer range stays a slider without its special values.
+  const special = numeric ? specialSelect(p) : null;
+  const ui = special ? "select" : typeof p["x-ui-component"] === "string" ? p["x-ui-component"] : undefined;
+  const options = special ?? enumOptions(p);
+  // a number default the field cannot hold (outside its range, not one of its values) is dropped: the form starts on its
+  // own fallback and a run that leaves the field out gets the provider's default — never a default the workflow refuses
+  if (numeric && typeof f.default === "number" && !defaultFits(f.default, p, options)) delete f.default;
   const isArray = type === "array";
   const items = isObj(p.items) ? p.items : undefined;
   const asUpload = (accept: Accept): FieldSpec => {

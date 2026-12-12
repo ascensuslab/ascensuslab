@@ -39,7 +39,7 @@ import {
 import { ctCaller, ctConfigured, ctKeyOf, CT_PATH } from "@/lib/ctExport/crm";
 import { ctOpenUrlOf, crmErrorOf } from "@/lib/ctExport/model";
 import { CT_HINTS, ctConfirmOf, ctWhatOf, chunksOf, ctCountOf, ctDateOf, ctDetailsOf, ctMarkInfoOf, ctMarkOf, ctRowMarkOf, errorOfAnswer, fileIndexOf, nameOfCharacter, rowTargetsOf, sentToastOf, settledToastsOf, sharedCharacterOf, triageOf, uniqueTargets, unsavedAskOf } from "@/lib/ctExport/ui";
-import { byOfPerson, ctAccountGate, ctAccountIds, ctAccountLock, ctAllowed, ctModelsAnswer, exportOutputs, setCtModel, statusOfOutputs, type CtCharacter, type CtDb } from "@/lib/ctExport/server";
+import { byOfPerson, ctModelsAnswer, ctPersonGate, exportOutputs, setCtModel, statusOfOutputs, type CtCharacter, type CtDb } from "@/lib/ctExport/server";
 import { CT_ERROR_WORDS } from "@/lib/ctExport/model";
 import { CT_POLL_MS, CT_SLOW_POLL_MS, CT_UI_COPY, ctPollDelayOf, mergeCtState } from "@/lib/ctExport/ui";
 import { gateOfAnswer } from "@/components/ctExport/api";
@@ -297,12 +297,20 @@ eq("i export body refusals", ["error" in readExportBody({}), "error" in readExpo
 eq("i status body: ≤ 200", ["ok" in readStatusBody({ items: Array.from({ length: 200 }, () => ({ generation_id: G1, media_index: 0 })) }), "error" in readStatusBody({ items: Array.from({ length: 201 }, () => ({ generation_id: G1, media_index: 0 })) })], [true, true]);
 eq("i model body", [readModelBody({ character_id: ISA, ct_model: " Isa Rose " }), readModelBody({ character_id: ISA, ct_model: null }), "error" in readModelBody({ character_id: ISA, ct_model: "" }), "error" in readModelBody({ ct_model: "Isa" })], [{ ok: { character_id: ISA, ct_model: "Isa Rose" } }, { ok: { character_id: ISA, ct_model: null } }, true, true]);
 
-// ── (j) the gate ──
+// ── (j) the gate — CT12 (2026-12-12): the agency's API on the deploy + the PERSON's Trend Hub connection ──
 const env = { TRENDING_API_URL: "https://crm.test", TRENDING_API_KEY: "k" };
-eq("j the agency configured, an agency person → allowed", ctAllowed("adam@x.com", env), true);
-eq("j a client account → refused", ctAllowed("mia@clients.ascensuslab.com", env), false);
-eq("j the brand's client domain → refused", ctAllowed("mia@clients.realstagram.ai", env, "clients.realstagram.ai"), false);
-eq("j the agency not configured → refused", [ctAllowed("adam@x.com", {}), ctAllowed("adam@x.com", { TRENDING_API_URL: "https://crm.test" })], [false, false]);
+{
+  const PERSON = "abababab-abab-4bab-8bab-abababababab";
+  const asked: string[] = [];
+  const hub = (ids: readonly string[]) => async (id: string) => (asked.push(id), ids.includes(id));
+  eq("j a person connected in Settings › Trend Hub → allowed (asked by their own person id)", [await ctPersonGate({ actorId: PERSON }, hub([PERSON]), env), asked], [true, [PERSON]]);
+  eq("j not connected (no row, expired, revoked) → refused", await ctPersonGate({ actorId: PERSON }, hub([]), env), false);
+  eq("j the connection read failing → refused (fails closed)", await ctPersonGate({ actorId: PERSON }, async () => { throw new Error("db down"); }, env), false);
+  eq("j a non-boolean answer → refused", await ctPersonGate({ actorId: PERSON }, (async () => "yes") as unknown as (id: string) => Promise<boolean>, env), false);
+  asked.length = 0;
+  eq("j the agency not configured → refused, the connection never read", [await ctPersonGate({ actorId: PERSON }, hub([PERSON]), {}), await ctPersonGate({ actorId: PERSON }, hub([PERSON]), { TRENDING_API_URL: "https://crm.test" }), asked.length], [false, false, 0]);
+  eq("j CT12: CT_EXPORT_ACCOUNT_IDS no longer decides (a connected person passes with any list, an unconnected one never)", [await ctPersonGate({ actorId: PERSON }, hub([PERSON]), { ...env, CT_EXPORT_ACCOUNT_IDS: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" }), await ctPersonGate({ actorId: PERSON }, hub([]), { ...env, CT_EXPORT_ACCOUNT_IDS: "*" })], [true, false]);
+}
 
 // ── (k) CT2a: the server's dry check and the character a model question is about ──
 {
@@ -405,22 +413,8 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
 
 // ── (o) CT7: the audit's fixes ──
 {
-  const env = { TRENDING_API_URL: "https://crm.test", TRENDING_API_KEY: "k" };
-  const OWNER = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
   const MGR = "ffffffff-ffff-4fff-8fff-ffffffffffff";
-  // 1. CT7c: the account allow-list (CT_EXPORT_ACCOUNT_IDS) replaces the owner e-mail check; no lookup, a pure function
-  const CLIENT_ACC = OWNER; // a client account; MGR its manager with a normal e-mail
-  // OP5b (CT-4): the list fails closed — unset / empty / no valid uuid refuses everyone; `*` is the explicit open switch
-  eq("o1 list unset or empty → refused (fails closed), lock on", [ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, env), ctAccountGate({ id: ACC, email: "adam@agency.com" }, env), ctAccountGate({ id: ACC, email: "adam@agency.com" }, { ...env, CT_EXPORT_ACCOUNT_IDS: "" }), ctAccountLock(env)], [false, false, false, "on"]);
-  const open = { ...env, CT_EXPORT_ACCOUNT_IDS: " * " };
-  eq("o1 `*` → the person check only (a client account's normal-mail manager passes, a client person is refused), lock off", [ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, open), ctAccountGate({ id: ACC, email: "mia@clients.ascensuslab.com" }, open), ctAccountLock(open), ctAccountIds({ CT_EXPORT_ACCOUNT_IDS: `${ACC}, *` })], [true, false, "off", null]);
-  const locked = { ...env, CT_EXPORT_ACCOUNT_IDS: `${ACC}, ${MGR}` };
-  eq("o1 list set, account in it → allowed (owner or manager alike), lock on", [ctAccountGate({ id: ACC, email: "adam@agency.com" }, locked), ctAccountGate({ id: ACC, email: "bob@gmail.com" }, locked), ctAccountLock(locked)], [true, true, "on"]);
-  eq("o1 list set, account not in it (client account + normal-mail manager) → refused", ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, locked), false);
-  eq("o1 list set, account in it but a client person → still refused", ctAccountGate({ id: ACC, email: "mia@clients.ascensuslab.com" }, locked), false);
-  eq("o1 garbage in the variable (no valid uuid) → an empty list: refused (OP5b, was: treated as unset)", [[...(ctAccountIds({ CT_EXPORT_ACCOUNT_IDS: "nope, 1234 , dddddddd-dddd" }) ?? ["null"])], ctAccountLock({ ...env, CT_EXPORT_ACCOUNT_IDS: "  ,, x" }), ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, { ...env, CT_EXPORT_ACCOUNT_IDS: "garbage" })], [[], "on", false]);
-  const messy = { ...env, CT_EXPORT_ACCOUNT_IDS: `  ${ACC.toUpperCase()} ,\n\t${MGR}  junk ` };
-  eq("o1 ids trimmed, separated by commas and/or spaces, compared case-insensitively", [[...(ctAccountIds(messy) ?? [])], ctAccountGate({ id: ACC, email: "adam@agency.com" }, messy), ctAccountGate({ id: ` ${MGR.toUpperCase()} `, email: "bob@gmail.com" }, messy), ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, messy)], [[ACC, MGR], true, true, false]);
+  // 1. CT7c / OP5b's account allow-list (CT_EXPORT_ACCOUNT_IDS) is gone: CT12's person gate is pinned in (j)
   try {
     const R = await import("@/lib/ctExport/route");
     const r = R.notConnected();
@@ -806,7 +800,7 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
     V({ state: "done" }, { busy: true }),
   ], [
     ["loading", "Checking the Content Tracker…", true, null],
-    ["offline", "This account isn't connected to the agency's Content Tracker.", true, null],
+    ["offline", "Connect your CRM account in Settings › Trend Hub to use the Content Tracker.", true, null],
     ["loading", "Checking the Content Tracker…", true, null],
     ["send", "Send to Content Tracker", false, CT_HINTS.sendOne.say],
     ["send", "Send to Content Tracker", false, CT_HINTS.sendOne.say],

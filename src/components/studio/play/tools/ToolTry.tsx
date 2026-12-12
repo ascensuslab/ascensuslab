@@ -21,7 +21,7 @@ import { toast } from "@/components/ui/feedback";
 import { IMAGE_TOOL_SPEC, TOOL_NAME, TOOL_PRICE, framePic, hundredthClock, isBrowserTool, lengthClock, wordCount, type FrameTry, type ToolKey } from "@/lib/studio/tools";
 import { drawPic, marksWord, type DrawTry } from "@/lib/studio/draw";
 import type { StudioPic } from "@/lib/studio/play";
-import { Media, zoomProps } from "../shared";
+import { Media, useSentZoom, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { useMediaSize } from "../useMediaSize";
 import { toolIcon } from "./ToolBar";
@@ -101,6 +101,7 @@ function NextBtn({ icon, label, onClick }: { icon: ReactNode; label: string; onC
 export default function ToolTry(p: ToolTryProps) {
   const { t, tool, no } = p;
   const [copied, setCopied] = useState(false);
+  const sentZoom = useSentZoom();
   const frame: FrameTry | undefined = tool === "keyframe" ? t.frameById.get(p.id) : undefined;
   // DT1: a drawn picture, kept in the browser like a frame
   const drawn: DrawTry | undefined = tool === "draw" ? t.draw.byId.get(p.id) : undefined;
@@ -229,8 +230,8 @@ export default function ToolTry(p: ToolTryProps) {
             <span className="st-infopics tl-sent">
               {helperStamp.pictures
                 .filter((x) => !x.off)
-                .map((x, i) => (
-                  <span key={x.url} className="th" title={x.label || x.from}>
+                .map((x, i, all) => (
+                  <span key={x.url} className="th" {...sentZoom(all, x.url, `Open ${x.label || `input ${i + 1}`} big`)} title={x.label || x.from}>
                     <Media url={x.url} kind={x.kind} />
                     <span className="n">{i + 1}</span>
                   </span>

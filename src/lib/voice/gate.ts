@@ -26,6 +26,14 @@ export function rvAllowed(email: string | null | undefined, rawList: string | nu
   return previewEmails(rawList).has(e);
 }
 
+/** The agency's team account (team@ascensuslab.com, production): its OWNER seats pass the RV gate (ownerGate.ts). */
+export const AGENCY_TEAM_ACCOUNT_ID = "561c2781-1ac1-4914-8501-82ccb4669f37";
+
+/** a members row that is a live owner seat */
+export function isOwnerSeat(row: { role?: unknown; removed_at?: unknown } | null | undefined): boolean {
+  return !!row && row.role === "owner" && !row.removed_at;
+}
+
 /** GET /api/trending/voices' answer to an account off the agency voices (a client account — OP5a A4): 200, no listing
  *  read, never cached (no-store). */
 export const VOICES_OFF = { off: true, voices: [], as_of: null, cached: false, source: "off" } as const;

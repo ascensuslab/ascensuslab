@@ -15,7 +15,7 @@
             "type": "boolean"
           },
           "images": {
-            "description": "The reference images to edit. A maximum of 10 reference images can be uploaded.",
+            "description": "The reference images to edit. A maximum of 10 reference images can be uploaded. Each image must have width and height greater than 14 px, total pixels (width x height) between 196 and 36,000,000 (6000×6000), an aspect ratio between 1/16 and 16, and a file size of up to 30 MB. Supported formats: JPEG, PNG, WEBP, BMP, TIFF, GIF, HEIC, HEIF.",
             "items": {
               "type": "string"
             },

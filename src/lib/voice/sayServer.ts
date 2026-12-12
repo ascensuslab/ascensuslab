@@ -105,7 +105,9 @@ export async function sayForCharacter(deps: {
   const capped = voiceCapRefusal(kept, deps.actorId, (deps.now ?? Date.now)(), voiceDailyLines(env));
   if (capped) throw new VoiceRequestError(capped, 429, VOICE_CAP_CODE);
   const listing = await (deps.agencyVoices ?? agencyVoices)();
-  const picked = pickVoice(voicesForNames(listing.voices, her.agency_names), body.voiceId);
+  const hers = voicesForNames(listing.voices, her.agency_names);
+  // VE1: the Voice engine may speak with any agency voice — only a voice named by id, hers stay first
+  const picked = pickVoice(body.anyVoice && body.voiceId && !hers.some((v) => v.voice_id === body.voiceId) ? listing.voices : hers, body.voiceId);
   if ("error" in picked) throw new VoiceRequestError(picked.error, 400, "no_voice");
   if (!env.ELEVENLABS_API_KEY?.trim()) throw new VoiceRequestError("The voices aren't set up on this server yet (ELEVENLABS_API_KEY).", 503, "not_configured");
   if (body.spoken && !(env.CLAUDE_GATEWAY_URL?.trim() && env.CLAUDE_GATEWAY_TOKEN?.trim())) throw new VoiceRequestError(VOICE_REWRITE_MISSING, 503, "not_configured");

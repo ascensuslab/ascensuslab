@@ -30,12 +30,19 @@ import { estKrea2Usd } from "@/lib/krea2/graph";
 import { TOOL_NAME, toolId } from "@/lib/studio/tools";
 import { CHARACTER_SWAP_VIDEO, VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { VOICE_ENGINE, VOICE_NAME, VOICE_WORDS, voiceMenuPrice } from "@/lib/studio/voiceEngine";
+import { LIP_MODELS } from "@/lib/voiceEngine/model";
+import { SC_ENGINE, SC_NAME, SC_WORDS } from "@/lib/studio/seedanceCreative";
+import { SC_NEON_PRICE } from "@/lib/seedanceCreative/model";
+
+/** SC1: Seedance 2.5 Reference-to-video at 720p on Atlas (the catalog, 12-12) */
+const SC_VIDEO_PRICE = "720p ≈ $0.25/s";
 import { Icon } from "@/components/blueprints/bits";
 import { ToolIcon } from "./toolIcons";
 
 export type EngineKindOf = "image" | "video";
-/** `chip`: what a row that is not ready says ("Soon" when none) */
-export type ExtraRow = { id: string; name: string; tag: string; price: string; icon: ReactNode; custom: boolean; ready: boolean; why?: string; chip?: string };
+/** `chip`: what a row that is not ready says ("Soon" when none); `tip`: the hover of a ready row (its name when none) */
+export type ExtraRow = { id: string; name: string; tag: string; price: string; icon: ReactNode; custom: boolean; ready: boolean; why?: string; chip?: string; tip?: string };
 
 /** the icon slot of a menu row (the provider marks' tile): the app's mark on black, or a tool's line icon */
 export function ExtraMark({ row, size = 24 }: { row: Pick<ExtraRow, "custom" | "icon">; size?: number }) {
@@ -50,7 +57,7 @@ export const CustomMark = ({ size = 24 }: { size?: number }) => <ExtraMark row={
 const TOOLS_WHERE = "In the Image Studio";
 /** Custom: Character swap — the picture engine in the Image Studio, the reel engine in the Video Studio (CSW4); CB2: the
  *  Carousel (the Nano Banana carousel) after it in the Image Studio */
-export const customRows = (kind: EngineKindOf): ExtraRow[] =>
+export const customRows = (kind: EngineKindOf, o: { voice?: boolean } = {}): ExtraRow[] =>
   kind === "image"
     ? [
         { id: CHARACTER_SWAP, name: SWAP_NAME, tag: "Her, in your picture", price: `≈ ${usd(swapPressUsd(1))}`, icon: null, custom: true, ready: true },
@@ -60,11 +67,21 @@ export const customRows = (kind: EngineKindOf): ExtraRow[] =>
         // K2: Self-hosted Krea 2 i2i on RunPod RTX 5090 with dynamic HF LoRAs
         { id: KREA2_ENGINE, name: KREA2_NAME, tag: KREA2_WORDS.tag, price: `≈ ${usd(krea2PressUsd(1))}`, icon: null, custom: true, ready: true },
       ]
-    : [{
-        id: CHARACTER_SWAP_VIDEO, name: SWAP_NAME, tag: "Her, in your reel", price: "≈ $1.60 an 11 s reel", icon: null, custom: true,
-        // PR1: off while Neon may not watch reels (the other video models stay)
-        ...(NEON_VIDEO_OFF ? { ready: false, why: NEON_VIDEO_OFF, chip: "Unavailable" } : { ready: true }),
-      }];
+    : [
+        {
+          id: CHARACTER_SWAP_VIDEO, name: SWAP_NAME, tag: "Her, in your reel", price: "≈ $1.60 an 11 s reel", icon: null, custom: true,
+          // PR1: off while Neon may not watch reels (the other video models stay)
+          ...(NEON_VIDEO_OFF ? { ready: false, why: NEON_VIDEO_OFF, chip: "Unavailable" } : { ready: true }),
+        },
+        // VE1: the Dubbing + Lip-sync engine (VE5 name; dub + lip-sync, or her line + lip-sync) — on the RealVoice gate only.
+        // VE6: the chip is the true per-second cost of a dub run (dub + lip-sync), its hover the split
+        {
+          id: VOICE_ENGINE, name: VOICE_NAME, tag: VOICE_WORDS.tag, price: voiceMenuPrice(usd).chip, tip: voiceMenuPrice(usd).tip, icon: null, custom: true,
+          ...(o.voice ? { ready: true } : { ready: false, why: VOICE_WORDS.off, chip: VOICE_WORDS.off }),
+        },
+        // SC1: Seedance creative (Neon watches a clip and writes the prompt; Seedance 2.5 makes an original video)
+        { id: SC_ENGINE, name: SC_NAME, tag: SC_WORDS.tag, price: SC_VIDEO_PRICE, icon: null, custom: true, ready: true },
+      ];
 /** Tools: picks of the Image Studio (CSW3); in the Video Studio listed, not pickable, with the chip "Image Studio" */
 export const toolRows = (kind: EngineKindOf = "image"): ExtraRow[] => {
   const ready = kind === "image";
@@ -88,7 +105,7 @@ export function ExtraRowView({ row, on, onPick }: { row: ExtraRow; on: boolean; 
       aria-selected={on}
       aria-disabled={!row.ready}
       className={`bp-mrow vp-ver${on ? " on" : ""}${row.ready ? "" : " cs-soon"}`}
-      title={row.ready ? row.name : row.why}
+      title={row.ready ? (row.tip ?? row.name) : row.why}
       onClick={() => row.ready && onPick()}
     >
       <ExtraMark row={row} />
@@ -248,6 +265,73 @@ export function DescribeDetail() {
       {row(Icon.spark(13), "Meta prompt · describes the original", PICTURE_READER_NAME, `≈ ${usd(DESCRIBE_PRICES.neon)}`)}
       {row(Icon.image(14), "Generate · her references and that prompt", "Seedream 5.5 Edit", `${usd(DESCRIBE_PRICES.make)} a try`)}
       <p className="vp-note">Every step stays in the try. Change the instructions, the prompt or her references there, and generate again.</p>
+    </>
+  );
+}
+
+/** VE1: the Voice engine's detail in the right pane — what goes in decides what one press runs */
+export function VoiceDetail() {
+  const row = (icon: ReactNode, name: string, model: string, price: string) => (
+    <div key={name} className="bp-mrow vp-ver cs-step">
+      <ExtraMark row={{ custom: false, icon }} />
+      <span className="tx">
+        <span className="n">{name}</span>
+        <span className="vp-chips">
+          <span className="md">{model}</span>
+          <span className="vp-chip price">{price}</span>
+        </span>
+      </span>
+    </div>
+  );
+  return (
+    <>
+      <div className="vp-sidehd">
+        <CustomMark />
+        <span className="tx">
+          <span className="n">{VOICE_NAME}</span>
+          <span className="s">{VOICE_WORDS.tag}</span>
+        </span>
+      </div>
+      <p className="vp-note cb-in">{VOICE_WORDS.pane}</p>
+      <div className="bp-mgrp">1 · The voice</div>
+      {row(Icon.film(14), "The reel: dubbed, the speaker's own voice", "ElevenLabs Dubbing v2", "agency plan")}
+      {row(Icon.spark(13), "Or your line: said in her CRM voice (or any)", "ElevenLabs", "agency plan")}
+      <div className="bp-mgrp">2 · The lip-sync</div>
+      {LIP_MODELS.map((m) => row(Icon.film(14), `${m.name} · ${m.via}${m.temporary ? " · temporary" : ""}`, m.temporary ? "Until it is on Atlas" : "On your Atlas key", `$${m.usdPerSecond}/s`))}
+      <p className="vp-note">One press = one try: the voice, then the lip-sync. It lands in your tries and sessions like any engine&apos;s.</p>
+    </>
+  );
+}
+
+/** SC1: Seedance creative's detail in the right pane — the two presses */
+export function ScDetail() {
+  const row = (icon: ReactNode, name: string, model: string, price: string) => (
+    <div key={name} className="bp-mrow vp-ver cs-step">
+      <ExtraMark row={{ custom: false, icon }} />
+      <span className="tx">
+        <span className="n">{name}</span>
+        <span className="vp-chips">
+          <span className="md">{model}</span>
+          <span className="vp-chip price">{price}</span>
+        </span>
+      </span>
+    </div>
+  );
+  return (
+    <>
+      <div className="vp-sidehd">
+        <CustomMark />
+        <span className="tx">
+          <span className="n">{SC_NAME}</span>
+          <span className="s">{SC_WORDS.tag}</span>
+        </span>
+      </div>
+      <p className="vp-note cb-in">{SC_WORDS.pane}</p>
+      <div className="bp-mgrp">1 · Write</div>
+      {row(Icon.spark(13), "Watches the clip and writes the prompt", "Gemini 4 Neon · OpenRouter", `$${SC_NEON_PRICE.prompt}/$${SC_NEON_PRICE.completion} per M`)}
+      <div className="bp-mgrp">2 · Generate</div>
+      {row(Icon.film(14), "Makes the video from her pictures", "Seedance 2.5 Reference-to-video", SC_VIDEO_PRICE)}
+      <p className="vp-note">One Generate = one try. It lands in your tries and sessions like any engine&apos;s.</p>
     </>
   );
 }

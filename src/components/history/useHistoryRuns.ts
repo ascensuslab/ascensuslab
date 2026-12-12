@@ -36,6 +36,7 @@ import { readTrashedIds } from "@/components/saved/useSaved";
 import { groupCarousels } from "@/components/carousel/carouselJobs";
 import { upscaleOf, upscaleUsdOf } from "@/lib/upscaleView";
 import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd } from "@/lib/useSpend";
+import { RAW_SORT_SLUG } from "@/lib/rawSort/definition";
 import {
   holdUnreadBatches,
   mergeRuns,
@@ -67,10 +68,11 @@ const RUN_COLS =
   "id, status, workflow_id, workflow_slug, name:definition->>name, item_count, error, cost, characterId:inputs->>characterId, model:inputs->>model, characters:inputs->characters, clip:inputs->>clip, params, created_at, started_at";
 /** + who started it — RUN_COLS itself stays the one literal the goldens read */
 const RUN_COLS_BY = `${RUN_COLS}, started_by`;
-const KID_COLS = "id, parent_run_id, item_index, status, error";
-// + endpoint (the provider that served the row — the lightbox's "Provider")
+// OC3: + a Clean outfit child's kept try (its tile shows that one — historyModel runFromWorkflow)
+const KID_COLS = "id, parent_run_id, item_index, status, error, kept:outputs->clean->kept";
+// + endpoint (the provider that served the row — the lightbox's "Provider"); OC3: + step (the step that made it)
 const WF_GEN_COLS =
-  "id, status, image_urls, error, created_at, endpoint, run_id, w:params->width, h:params->height, kind:params->run->>kind, ratio:params->run->inputs->>ratio";
+  "id, status, image_urls, error, created_at, endpoint, run_id, w:params->width, h:params->height, kind:params->run->>kind, ratio:params->run->inputs->>ratio, step:params->workflow->>key";
 // prompt + character_id: Open in the Studio reads a swap row's prompt and her id; endpoint: the provider
 const BAR_COLS = "id, status, mode, model, prompt, params, image_urls, error, created_at, character_id, endpoint";
 /** + who started it (generations.started_by — a Studio carousel's slides, a Playground run carry it) */
@@ -127,7 +129,10 @@ async function readReelHandles(sb: Supabase, ids: readonly (string | null)[]): P
 /** the top-level runs (a page) + their children + their outputs; `prev` = the last read: a run settled since then keeps
  *  its children and outputs from it (historyLive.settledRunIds) */
 export async function readWorkflowRuns(sb: Supabase, limit: number, prev: WfRaw | null = null): Promise<WfRaw> {
-  const read = (cols: string) => sb.from("workflow_runs").select(cols).is("parent_run_id", null).order("created_at", { ascending: false }).range(0, limit - 1);
+  // RS1 (2026-12-08): the Library's Raw sort runs (one reader call per new Raw picture — src/lib/rawSortServer.ts) are
+  // not tries: left out of History (their cost still counts in Costs)
+  const read = (cols: string) =>
+    sb.from("workflow_runs").select(cols).is("parent_run_id", null).or(`workflow_slug.is.null,workflow_slug.neq.${RAW_SORT_SLUG}`).order("created_at", { ascending: false }).range(0, limit - 1);
   let { data, error } = await read(byCol ? RUN_COLS_BY : RUN_COLS);
   if (error && byCol && missingColumn(error, "started_by")) {
     byCol = false; // no started_by on this database — the runs without it

@@ -39,7 +39,7 @@
 //      Character swap), the /studio/carousel redirect, the top bar, History's Open in Studio
 //   npm run character-swap:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { definition, SWAP_DEPTH, SWAP_MODEL, SWAP_NEON, SWAP_SAM } from "@/lib/characterSwap/definition";
-import { ARIA_SWAP_LOOK, NO_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, lookOf, readStoredLook } from "@/lib/characterSwap/look";
+import { ARIA_SWAP_LOOK, NO_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, descriptionOf, lookOf, pressLook, readStoredLook } from "@/lib/characterSwap/look";
 import {
   BODY_BLOCK, SAM_FIELDS, SYSTEM_POSE, USER_MESSAGE, bodyFooter, bodyHeader, neonFields, neonSystem, poseFooter, poseHeader, swapPromptFor,
   MATCH_DEFAULT,
@@ -323,7 +323,7 @@ ok(JSON.stringify(t1.sent) === JSON.stringify(["R", "F", "B1", "B2"]) && t1.prom
 ok(JSON.stringify(t1.neonSaw) === JSON.stringify([place.url, "B1", "B2"]) && t1.neon === sentNeon, "V the pictures Neon saw; its call as sent");
 ok(swapTryOf(run("done", doneSteps, { ...body.inputs, look: SEED_LOOKS.isa }), 1, place).steps[3].note === null, "V her own look: no note");
 const t2 = swapTryOf(run("done", doneSteps), 2, place);
-ok(t2.status === "failed" && t2.failed?.step.key === "swap" && t2.failed.reason === "The provider declined the picture.", "V the other try failed, with its reason");
+ok(t2.status === "failed" && t2.failed?.step.key === "swap" && t2.failed.reason === "Seedream 5.5 Edit failed: The provider declined the picture.", "V the other try failed, with its reason");
 const running = swapTryOf(run("running", [sv({ key: "depth", status: "done", outputs: { url: "D" } }), sv({ key: "mask", status: "running" })]), 1, place);
 ok(running.status === "running" && running.steps[2].state === "running" && running.steps[3].state === "waiting" && Math.abs(running.progress - 1 / 4) < 1e-9, "V running: SAM 3's amber dot on Room only, Neon waits, a quarter done");
 ok(JSON.stringify(running.sent) === JSON.stringify(["", "F", "B1", "B2"]), "V running: the room-only map not made yet, her pictures keep their numbers 2–4");
@@ -885,6 +885,27 @@ function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
   let p = ce.DEFAULT_PLAN_STATE;
   for (const s of ["now", "big", "moment", "pro"] as const) p = ce.togglePlan(p, s);
   return p;
+}
+// HD1 (2026-12-11): her one description — fixed structure + one sentence; the old boxes seed it; a switch turns it off
+{
+  const d = "long auburn hair, very large natural bust";
+  const st = readStoredLook({ hair: "long, straight and auburn, exactly as in image 2", figure: "her bust", description: d, off: ["krea2", "x"] });
+  ok(st?.description === d && JSON.stringify(st?.off) === '["krea2"]', "HD1 the description and the switches read back (an unknown switch dropped)");
+  ok(
+    bodyHeader(lookOf({ description: d })) ===
+      "Image 1 is a depth map of the room only (brighter = closer): the room follows its shapes, and she is placed in it exactly as the text describes, in its pose, framing and camera angle. Image 2 is her face, 1 to 1, and the only face reference. Image 3 is her bust and image 4 is her body from all sides: her shoulders, bust, waist, hips and thighs come only from them, and the clothes in them are never worn and never appear. Her description: long auburn hair, very large natural bust. ",
+    "HD1 Body match header with a description: fixed structure, her description as one sentence, no old box words",
+  );
+  ok(bodyHeader(lookOf(SEED_LOOKS.elena)).includes("Her hair is long, straight and auburn copper-brown") && !bodyHeader(lookOf(SEED_LOOKS.elena)).includes("Her description"), "HD1 an old run's look (no description) writes as before");
+  ok(descriptionOf({ hair: "long and black, exactly as in image 2" }, "huge bust") === "Her hair is long and black. huge bust.", "HD1 the old words seed the description");
+  // SW1: no old boxes (a description, or no look) → the opening names image 3 her bust, image 4 her body from all sides, no circle
+  ok(
+    poseHeader(lookOf(null)) ===
+      "Image 1 is a depth map of the photo to make (brighter = closer): she follows its pose, framing, camera angle and silhouette exactly, and the room follows its shapes. Image 2 is her face, 1 to 1, and the only face reference. Image 3 is her bust and image 4 is her body from all sides; they give only her body shape, and the clothes in them are never worn and never appear. The photo: ",
+    "SW1 Pose match header with no look: what is sent, no white circle",
+  );
+  ok(!/white circle/.test(bodyHeader(lookOf({ description: d })) + poseHeader(lookOf({ description: d })) + bodyHeader(lookOf(null))) && /white circle/.test(bodyHeader(lookOf(SEED_LOOKS.elena))), "SW1 the circle only in old-box runs");
+  ok(pressLook(st, "swap")?.description === d && pressLook(st, "krea2") === null && pressLook(null, "swap") === null, "HD1 a press sends the description alone, none when switched off or empty");
 }
 if (fails.length) {
   console.error(`character-swap golden: ${fails.length} failed, ${pass} passed`);

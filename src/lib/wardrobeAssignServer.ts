@@ -77,8 +77,9 @@ export function readUndoBody(raw: unknown): { ok: AssignChange[] } | Refusal {
 export type AssignDeps = {
   /** of these ids, the account's characters */
   characters(ids: readonly string[]): Promise<ReadonlySet<string>>;
-  /** the account's Library pictures with these ids (id, url, kind) */
-  items(ids: readonly string[]): Promise<{ id: string; url: string; kind: string }[]>;
+  /** the account's Library pictures with these ids (id, url, kind; RS1: `labels` = { sort } only, the Raw sort's answer —
+   *  an unassigned picture sorted « product » is Clean) */
+  items(ids: readonly string[]): Promise<{ id: string; url: string; kind: string; labels?: Record<string, unknown> }[]>;
   /** these pictures' links as they stand now (item id → { character, path }[]) */
   linksOf(ids: readonly string[]): Promise<ReadonlyMap<string, readonly LinkRef[]>>;
   /** the account's outfit ↔ raw pairs (the server's index) */
@@ -130,7 +131,7 @@ export async function assignOnServer(deps: AssignDeps, body: AssignBody): Promis
   const links = await deps.linksOf(ids);
   const judged = all.map((it) => {
     const ls = links.get(it.id.toLowerCase()) ?? links.get(it.id) ?? [];
-    return { id: it.id.toLowerCase(), url: it.url, kind: it.kind as "outfit", tags: [] as string[], characters: ls.map((l) => l.character.toLowerCase()), paths: Object.fromEntries(ls.map((l) => [l.character.toLowerCase(), l.path])) };
+    return { id: it.id.toLowerCase(), url: it.url, kind: it.kind as "outfit", tags: [] as string[], ...(it.labels ? { labels: it.labels } : {}), characters: ls.map((l) => l.character.toLowerCase()), paths: Object.fromEntries(ls.map((l) => [l.character.toLowerCase(), l.path])) };
   });
   const plan = assignPlanOf(body.picks, judged, used, body.targets);
   const done: AssignPlan["writes"] = [];

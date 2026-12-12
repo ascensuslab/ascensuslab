@@ -33,6 +33,7 @@ import { fetchCleanActive, postClean } from "./cleanBatch";
 import {
   CLEAN_SKIP_WORDS,
   CLEAN_WORDS,
+  filedAlreadyClean,
   cleanPairNamesOf,
   cleanPollWait,
   settleReadOf,
@@ -219,6 +220,8 @@ export function useCleanBatches(lib: LibraryData) {
       rows={rows ?? []}
       roster={lib.roster}
       onClose={() => setPanel(null)}
+      // RS1: photos the Raw sort found already clean were filed in Clean by the server — the Library read again
+      onFiled={() => void lib.refresh(true)}
       onLaunched={(r, ids) => {
         setPanel(null);
         panel.onLaunched?.();
@@ -242,13 +245,15 @@ const sameDest = (a: CleanDestination, b: CleanDestination) => (a?.character_id 
 
 type Answer = { key: string; q: CleanQuote | null; err: { title: string; detail: string | null } | null };
 
-function CleanPanel({ ids, her, items, rows, roster, onClose, onLaunched }: {
+function CleanPanel({ ids, her, items, rows, roster, onClose, onFiled, onLaunched }: {
   ids: readonly string[];
   her: LibCharacter | null;
   items: readonly WardrobeItem[];
   rows: readonly WardrobeFolderRow[];
   roster: readonly LibCharacter[];
   onClose: () => void;
+  /** RS1: the server filed some photos in Clean (skipped already_clean) */
+  onFiled: () => void;
   onLaunched: (r: CleanLaunch, ids: readonly string[], p: LaunchParams) => void;
 }) {
   const [dest, setDest] = useState<CleanDestination>(her ? { character_id: her.id } : null);
@@ -272,6 +277,7 @@ function CleanPanel({ ids, her, items, rows, roster, onClose, onLaunched }: {
     void postClean<CleanQuote>({ item_ids: [...ids], destination: dest, dry_run: true }).then((r) => {
       if (my !== seq.current) return;
       setAnswer({ key, q: r.ok ? r.body : null, err: r.ok ? null : { title: r.title, detail: r.detail } });
+      if (r.ok && filedAlreadyClean(r.body.skipped)) onFiled();
     });
     // the key holds the ids
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -305,6 +311,7 @@ function CleanPanel({ ids, her, items, rows, roster, onClose, onLaunched }: {
       return;
     }
     pressId.current = null;
+    if (filedAlreadyClean(r.body.skipped)) onFiled();
     onLaunched(r.body, ids, { destination: dest });
   }
 

@@ -20,6 +20,9 @@
 //   destination — never left Raw after its clean, and could be cleaned and paid for twice): a picture with NO link, not a
 //   Studio copy, from which at least one outfit was extracted (the pairs' outfitsOf) is Done; anything else Raw (an intake
 //   raw included). The RD1p rule above stays for every LINKED picture: its links alone, never the pairs.
+//   RS1 (2026-12-08, Adam): an unassigned picture whose Raw sort says « product » (labels.sort: no person, clothes shown —
+//   src/lib/rawSort/decide.ts isSortedProduct) is Clean: it is already a clean product picture, never sent through
+//   « Clean outfits ». (A linked one is moved to her Clean by the sort's filing — its links say Clean then.)
 // The raw ↔ outfit pairs: one batch read for the account (the server's outfit index, wardrobeExtractedFrom.ts
 // buildOutfitIndex — no bound; made_from read first once the columns are there, the derived chain else).
 //
@@ -38,6 +41,7 @@
 //   Assigning never copies a file: links only. A link already at the asked path is not written again.
 
 import { RAW_DONE_PATH, isRawDonePath, isRawTodoPath, linkRootOf, type WardrobeItem } from "@/lib/wardrobe";
+import { isSortedProduct } from "@/lib/rawSort/decide";
 
 /** the Library page's folder value for the view (`/library?folder=all-outfits`) — never a stored path */
 export const ALL_OUTFITS_FOLDER = "all-outfits";
@@ -51,7 +55,7 @@ export const OUTFIT_TABS: readonly OutfitStatus[] = ["clean", "raw", "done"];
 export type OutfitPair = { clean: string; raw: string };
 
 type Linked = Pick<WardrobeItem, "id" | "characters" | "paths">;
-type Judged = Linked & Pick<WardrobeItem, "url" | "kind" | "tags">;
+type Judged = Linked & Pick<WardrobeItem, "url" | "kind" | "tags" | "labels">;
 export type LinkAt = { character: string; path: string };
 
 const lc = (s: string) => s.toLowerCase();
@@ -96,13 +100,15 @@ export function pairIndexOf(pairs: readonly OutfitPair[]): PairIndex {
 
 /** A picture's status and whether it is unassigned (see the header). A linked picture: its links only (RD1p: the pairs
  *  never make it Done). RD5b: an UNASSIGNED one (no link, not a Studio copy) with an outfit extracted from it (`pairs`'
- *  outfitsOf) is Done; without `pairs` (not read yet) it stays Raw. Pure. */
+ *  outfitsOf) is Done; without `pairs` (not read yet) it stays Raw. RS1: an unassigned one sorted « product » is Clean. Pure. */
 export function outfitStatusOf(it: Judged, pairs?: PairIndex): { status: OutfitStatus; unassigned: boolean } {
   const links = linksAt(it);
   // unassigned: a Studio copy is an extracted outfit (Clean); RD5b: a raw already cleaned is Done; an intake raw (RI1) and
   // anything else is Raw
   if (!links.length) {
     if (isStudioCopyUrl(it.url)) return { status: "clean", unassigned: true };
+    // RS1: a picture the Raw sort found to be a product (clothes alone) is Clean
+    if (isSortedProduct(it)) return { status: "clean", unassigned: true };
     return { status: (pairs?.outfitsOf.get(lc(it.id))?.length ?? 0) > 0 ? "done" : "raw", unassigned: true };
   }
   if (links.some((l) => linkRootOf(l.path) === "clean")) return { status: "clean", unassigned: false };

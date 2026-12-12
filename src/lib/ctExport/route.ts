@@ -1,28 +1,33 @@
 // CT1 (2026-12-05) — every /api/ct-export/* route's gate. SERVER-ONLY. A signed-in active person (requireActiveUser:
-// the owner and the managers alike — the data is the ACCOUNT's, `user.id`) AND the agency gate (server.ts ctAccountGate:
-// the agency's API configured on this deploy, as the Trending Hub's agency feed; never a person on a client domain) →
-// else 403 { error: "not_connected" }. CT7c: when CT_EXPORT_ACCOUNT_IDS is set, the ACCOUNT (`user.id`) must be on it too
-// (the owner-e-mail check is gone); no lookup, the same on every route.
+// the owner and the managers alike — the data is the ACCOUNT's, `user.id`) AND the agency gate (CT12 2026-12-12,
+// server.ts ctPersonGate: the agency's API configured on this deploy, and the PERSON connected to the CRM in Settings ›
+// Trend Hub — one read of their agency_connections row) → else 403 { error: "not_connected" }. The same on every route.
 // CT7: POST /api/ct-export (the send) and POST /api/ct-export/check (the dry check, not logged) share exportRoute.
 // NE3: a send's real failures are reported to the CRM (report.ts) AFTER the answer (next/server after()), so the answer
 // never waits on it; a send that throws (500 → the page says lab_error for each file) reports each file the same way.
 import { after, NextRequest, NextResponse } from "next/server";
 import { failed, requireActiveUser, SessionRefusal, type SessionUser } from "@/lib/apiRoute";
-import { BRAND } from "@/lib/brand";
 import { createAdminClient } from "@/lib/supabase/server";
 import { labIdOfTarget, readExportBody } from "@/lib/ctExport/model";
 import { ctCaller } from "@/lib/ctExport/crm";
 import { CT_REPORT_TIMEOUT_MS, sendCtFailureReports, syncReportOf, type CtFailureReport } from "@/lib/ctExport/report";
 import { enqueueCtNativeExport } from "@/lib/ctExport/nativeDispatch";
-import { byOfPerson, ctAccountGate, dbCt, exportOutputs } from "@/lib/ctExport/server";
+import { byOfPerson, ctPersonGate, dbCt, exportOutputs } from "@/lib/ctExport/server";
+import { isHubConnected } from "@/lib/trending/hubConnections";
 
 export const notConnected = (): NextResponse => NextResponse.json({ error: "not_connected" }, { status: 403 });
 export const badBody = (error: string): NextResponse => NextResponse.json({ error }, { status: 400 });
 
+/** CT12: may this person use the export? (server.ts ctPersonGate over their Trend Hub connection; any failure → no) */
+export function ctUserAllowed(user: Pick<SessionUser, "actorId">): Promise<boolean> {
+  const admin = createAdminClient();
+  return ctPersonGate(user, (personId) => isHubConnected(admin, personId));
+}
+
 export async function requireCtUser(): Promise<{ user: SessionUser; refusal: null } | { user: null; refusal: NextResponse }> {
   const { user, refusal } = await requireActiveUser();
   if (!user) return { user: null, refusal };
-  if (!ctAccountGate(user, process.env, BRAND.clientEmailDomain)) return { user: null, refusal: notConnected() };
+  if (!(await ctUserAllowed(user))) return { user: null, refusal: notConnected() };
   return { user, refusal: null };
 }
 

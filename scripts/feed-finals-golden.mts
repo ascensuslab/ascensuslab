@@ -9,7 +9,9 @@ import { definition as swapDef } from "@/lib/characterSwap/definition";
 import { definition as swapVideoDef } from "@/lib/characterSwap/videoDefinition";
 import { definition as describeDef } from "@/lib/describeGenerate/definition";
 import { definition as outfitCleanDef } from "@/lib/outfitClean/definition";
-import { ROW_KINDS, finalStepKeys, isFinalStep, isToolRun } from "@/lib/workflows/finalSteps";
+import { definition as rawSortDef } from "@/lib/rawSort/definition";
+import { definition as krea2Def } from "@/lib/krea2/definition"; // K2 REPIN (2026-12-06 → 12-12): its outline beside its recipe
+import { finalStepKeys, isFinalStep, isToolRun, makesRows } from "@/lib/workflows/finalSteps";
 import { readWorkflowParams, type WorkflowDefinition } from "@/lib/workflows/types";
 import { slideRemakeDefinition, gridRemakeDefinition } from "@/lib/studio/carouselSteps";
 import { feedRunOf, isStepRow } from "@/components/feed/jobsView";
@@ -37,9 +39,9 @@ for (const [slug, r] of Object.entries(RECIPES)) {
     continue;
   }
   // the outlines kept beside their recipes (not in the built-ins' library)
-  const own: Record<string, WorkflowDefinition> = { reel: reelDef, "character-swap": swapDef, "character-swap-video": swapVideoDef, "describe-generate": describeDef, "outfit-clean": outfitCleanDef };
+  const own: Record<string, WorkflowDefinition> = { reel: reelDef, "character-swap": swapDef, "character-swap-video": swapVideoDef, "describe-generate": describeDef, "outfit-clean": outfitCleanDef, "raw-sort": rawSortDef, "krea2-i2i": krea2Def };
   const outline = own[slug] ?? getBuiltin(r.outline.slug);
-  const makers = (outline?.steps ?? []).filter((s) => ROW_KINDS.includes(s.kind)).map((s) => s.key);
+  const makers = (outline?.steps ?? []).filter(makesRows).map((s) => s.key); // CM1: the media split writes rows too
   eq(`${slug}: a list`, Array.isArray(r.finals), true);
   eq(`${slug}: its finals are row-making steps of its outline`, (r.finals ?? []).filter((k) => !makers.includes(k)), []);
 }
@@ -48,15 +50,28 @@ eq("the video swap: the video only (not the picture swap, not the cut-out)", REC
 eq("the reel: the video only", RECIPES.reel.finals, ["video"]);
 eq("SAM 3 cut-out on its own: a tool, never a generation", RECIPES["sam-cutout"].finals, []);
 eq("Clean outfit (OC1): its two tries (the readers and the verdict make no row)", RECIPES["outfit-clean"].finals, ["first", "retry"]);
+// CM1 (2026-12-12): the Carousel's outputs are the slides and the cut slides (one row per panel); the 4K grid is on the way
+eq("the carousel: the slides and the cut slides (not the 4K grid)", RECIPES.carousel.finals, ["edit", "split"]);
+eq("the carousel's outline read by the rule: the same two", sorted(finalStepKeys(getBuiltin("carousel")!)), ["edit", "split"]);
+eq("makesRows: model · gpu · the media split — not another media op, not a script", [
+  makesRows({ kind: "model" }), makesRows({ kind: "gpu" }), makesRows({ kind: "media", with: { op: "split" } }),
+  makesRows({ kind: "media", with: { op: "frame" } }), makesRows({ kind: "media" }), makesRows({ kind: "script", with: { op: "split" } }),
+], [true, true, true, false, false, false]);
 
 // ── the backfill for the rows made before FG1 names the same lists (supabase/feed-2026-12/01-final-stamp.sql) ──
 {
   const sql = (await import("node:fs")).readFileSync("supabase/feed-2026-12/01-final-stamp.sql", "utf8");
   // OC1 (2026-12-07): Clean outfit came after the backfill — its rows are stamped `final` when they are made, none to backfill
-  const after = new Set(["outfit-clean"]);
+  // RS1 (2026-12-08): Raw sort likewise (a reader: no final rows)
+  // K2 (2026-12-06): Krea 2 i2i likewise — its rows are stamped from Recipe.finals when they are made
+  const after = new Set(["outfit-clean", "raw-sort", "krea2-i2i"]);
+  // CM1 (2026-12-12): the carousel's list changed after the backfill (its rows before CM1 keep the list of then: the
+  // grid final; old runs are not backfilled) — the SQL names the list of then
+  const then: Record<string, readonly string[]> = { carousel: ["edit", "grid"] };
   for (const [slug, r] of Object.entries(RECIPES)) {
     if (slug === "one" || after.has(slug)) continue;
-    const list = (r.finals ?? []).length ? `array[${(r.finals ?? []).map((k) => `'${k}'`).join(", ")}]` : "array[]::text[]";
+    const fin = then[slug] ?? r.finals ?? [];
+    const list = fin.length ? `array[${fin.map((k) => `'${k}'`).join(", ")}]` : "array[]::text[]";
     const line = `when '${slug}' then ${list}`;
     eq(`the backfill: ${line} (in both blocks)`, sql.split(line).length - 1, 2);
   }
@@ -64,7 +79,7 @@ eq("Clean outfit (OC1): its two tries (the readers and the verdict make no row)"
 
 // ── the definition's rule (runs no recipe names: the carousel's remakes, the one-step runs) ──
 eq("a slide made again: its one model step", sorted(finalStepKeys(slideRemakeDefinition("p", ["https://x/a.png"], null))), ["slide"]);
-eq("a grid made again: the grid (the split makes no row)", sorted(finalStepKeys(gridRemakeDefinition("p", ["https://x/a.png"], null))), ["grid"]);
+eq("a grid made again: its cut slides (CM1: the split writes their rows; the grid is on the way)", sorted(finalStepKeys(gridRemakeDefinition("p", ["https://x/a.png"], null))), ["split"]);
 const chain = {
   name: "t", version: 1, inputs: [],
   steps: [

@@ -1,0 +1,221 @@
+// SC1 (2026-12-12, docs/changes/2026-12-12-seedance-creative-sc1.md): the Video Studio's "Seedance creative" engine — its
+// id, words, the bar's settings (kept in the draft as primitives, draft.settings[SC_ENGINE]), her references (hers by
+// default, the bar's picks over them), the labelled products / props / scene, the Creative Engine request the "Write the
+// prompt" run is sent, and the Generate try's pictures (his manifest's order). PURE.
+// Write = one run of the system workflow "Seedance creative · prompt" (Neon watches the clip; lib/seedanceCreative).
+// Generate = one plain Seedance 2.5 Reference-to-video try: the prompt in the bar, @Image1..N in his manifest's order.
+// The clip goes to Neon only, never to Seedance.
+
+import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
+import { descriptionOf, readStoredLook } from "@/lib/characterSwap/look";
+import { buildAssetManifest } from "@/lib/seedance/creativeEngine/manifest";
+import { validateSeedancePrompt } from "@/lib/seedance/creativeEngine/validator";
+import type { AppealPreset, AssetManifest, BoundImageSlot, EngineRequest, PhysicsPreset, ValidationReport } from "@/lib/seedance/creativeEngine/types";
+import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_CLIP_MAX_S, SC_LIMITS, SC_MAX_IMAGES, type ScItemRole } from "@/lib/seedanceCreative/model";
+import type { StudioValue } from "@/lib/studio/play";
+
+/** the "-video" ending makes it a Video Studio engine (lib/studio/play.ts studioKindOf) */
+export const SC_ENGINE = "custom:seedance-creative-video";
+export const SC_NAME = "Seedance creative";
+export const isScEngine = (id: string | null | undefined): boolean => id === SC_ENGINE;
+
+export const SC_WORDS = {
+  tag: "An original video: Neon watches a clip, Seedance makes her",
+  pane: "Neon watches the clip and sees her references and your products, then writes the Seedance 2.5 prompt with every picture's tag. You read and edit it, then Generate makes an original video. The clip is never sent to Seedance.",
+  clipNote: "Neon watches it · never sent to Seedance",
+} as const;
+
+/** his presets' names in the bar's menus (the defaults first: pronounced, flirty) */
+export const PHYSICS_NAMES: Readonly<Record<PhysicsPreset, string>> = { pronounced: "Pronounced", natural: "Natural", subtle: "Subtle" };
+export const APPEAL_NAMES: Readonly<Record<AppealPreset, string>> = { flirty: "Flirty", sultry: "Sultry", natural: "Natural", candid: "Candid" };
+
+// ── her references ─────────────────────────────────────────────────────────────────────────────────────────────────
+export type ScHerKey = "face" | "expressions" | "body" | "outfit";
+export const SC_HER_KEYS: readonly ScHerKey[] = ["face", "expressions", "body", "outfit"];
+export const SC_HER_NAMES: Readonly<Record<ScHerKey, string>> = { face: "Face", expressions: "Expressions", body: "Body", outfit: "Outfit" };
+export type ScHer = Record<ScHerKey, string | null>;
+
+/** her own, as the package wants them: her face ★; her Expressions picture, else her Faces sheet; her Bodies sheet (front ·
+ *  side · back — his "3-view body turnaround"), else her body ★; no outfit (one from the Library, when wanted). Pure. */
+export function herDefaults(c: CharacterWithAssets | null): ScHer {
+  if (!c) return { face: null, expressions: null, body: null, outfit: null };
+  const t = c.templates ?? {};
+  return {
+    face: pickAsset(c, "face")?.asset.url ?? null,
+    expressions: pickAsset(c, "expressions")?.asset.url ?? (t.faces || null),
+    body: t.bodies || (pickAsset(c, "body")?.asset.url ?? null),
+    outfit: null,
+  };
+}
+
+// ── the bar's settings ─────────────────────────────────────────────────────────────────────────────────────────────
+export type ScItem = { url: string; label: string; role: ScItemRole | "extra" };
+export type ScSettings = {
+  physics: PhysicsPreset;
+  appeal: AppealPreset;
+  /** what Neon is told besides the clip ("Fun, flirty pasta cooking reel…") */
+  note: string;
+  /** the Seedance prompt: Neon's, as edited in the bar */
+  prompt: string;
+  /** her pictures picked for this bar, by the character they were picked for (another character → hers again);
+   *  "" = taken out */
+  her: Partial<Record<ScHerKey, string>>;
+  herFor: string;
+  /** the labelled pictures in order: her extras, products, props, the scene */
+  items: ScItem[];
+  /** the write run in flight (its id), "" = none */
+  writing: string;
+  /** Seedance's own settings (its Atlas schema's: duration, resolution, ratio, sound …) */
+  params: Record<string, StudioValue>;
+};
+export const SC_DEFAULTS: ScSettings = { physics: "pronounced", appeal: "flirty", note: "", prompt: "", her: {}, herFor: "", items: [], writing: "", params: {} };
+
+const str = (v: unknown, d = ""): string => (typeof v === "string" ? v : d);
+const ROLES: readonly ScItem["role"][] = ["extra", "product", "prop", "scene"];
+const clean = (s: string, max: number) => s.replace(/[\t\n\r]+/g, " ").trim().slice(0, max);
+
+export function readScSettings(raw: Record<string, StudioValue> | undefined): ScSettings {
+  const r = raw ?? {};
+  const her: ScSettings["her"] = {};
+  for (const k of SC_HER_KEYS) if (typeof r[`her.${k}`] === "string") her[k] = r[`her.${k}`] as string;
+  const items = str(r.items)
+    .split("\n")
+    .map((l) => l.split("\t"))
+    .flatMap(([role, url, label]) => (ROLES.includes(role as ScItem["role"]) && /^https?:\/\//.test(url ?? "") ? [{ role: role as ScItem["role"], url, label: label ?? "" }] : []));
+  const params: Record<string, StudioValue> = {};
+  for (const [k, v] of Object.entries(r)) if (k.startsWith("p.")) params[k.slice(2)] = v;
+  return {
+    physics: PHYSICS_PRESETS.includes(r.physics as PhysicsPreset) ? (r.physics as PhysicsPreset) : SC_DEFAULTS.physics,
+    appeal: APPEAL_PRESETS.includes(r.appeal as AppealPreset) ? (r.appeal as AppealPreset) : SC_DEFAULTS.appeal,
+    note: str(r.note),
+    prompt: str(r.prompt),
+    her,
+    herFor: str(r.herFor),
+    items,
+    writing: str(r.writing),
+    params,
+  };
+}
+export function scSettingsValue(s: ScSettings): Record<string, StudioValue> {
+  const out: Record<string, StudioValue> = { physics: s.physics, appeal: s.appeal };
+  if (s.note) out.note = s.note;
+  if (s.prompt) out.prompt = s.prompt;
+  if (s.herFor) out.herFor = s.herFor;
+  for (const k of SC_HER_KEYS) if (s.her[k] !== undefined) out[`her.${k}`] = s.her[k]!;
+  if (s.items.length) out.items = s.items.map((i) => `${i.role}\t${i.url}\t${clean(i.label, SC_LIMITS.label)}`).join("\n");
+  if (s.writing) out.writing = s.writing;
+  for (const [k, v] of Object.entries(s.params)) out[`p.${k}`] = v;
+  return out;
+}
+
+/** her references as the bar sends them: hers, with the bar's picks for HER (picked for another character = hers). Pure. */
+export function herOf(s: Pick<ScSettings, "her" | "herFor">, characterId: string | null, own: ScHer): ScHer {
+  const mine = !!characterId && s.herFor === characterId;
+  const pick = (k: ScHerKey) => (mine && s.her[k] !== undefined ? s.her[k] || null : own[k]);
+  return { face: pick("face"), expressions: pick("expressions"), body: pick("body"), outfit: pick("outfit") };
+}
+/** one of her pictures for this bar: a url, null (taken out), undefined (hers back). Pure. */
+export function setHerPick(s: ScSettings, characterId: string | null, k: ScHerKey, v: string | null | undefined): ScSettings {
+  const her = s.herFor === (characterId ?? "") ? { ...s.her } : {};
+  if (v === undefined) delete her[k];
+  else her[k] = v ?? "";
+  return { ...s, her, herFor: characterId ?? "" };
+}
+/** her extras are hers: they stay only while she is the one picked. Pure. */
+export const itemsFor = (s: Pick<ScSettings, "items" | "herFor">, characterId: string | null): ScItem[] =>
+  s.items.filter((i) => i.role !== "extra" || (!!characterId && s.herFor === characterId));
+
+// ── what Neon is sent and what Seedance gets ───────────────────────────────────────────────────────────────────────
+export type ScClip = { url: string; seconds: number | null; width?: number; height?: number };
+
+/** her pictures and the labelled ones as his request names them (model + assets); null without her face. Pure. */
+export function scBindingOf(o: { her: ScHer; items: readonly ScItem[]; look?: string }): Pick<EngineRequest, "model" | "assets"> | null {
+  if (!o.her.face) return null;
+  const label = (i: ScItem) => clean(i.label, SC_LIMITS.label);
+  const look = (o.look ?? "").trim().slice(0, SC_LIMITS.look);
+  return {
+    model: {
+      face: o.her.face,
+      expressions: o.her.expressions,
+      body: o.her.body,
+      outfit: o.her.outfit,
+      extras: o.items.filter((i) => i.role === "extra").map((i) => ({ uri: i.url, label: label(i), role: "character_extra" as const })),
+      ...(look ? { look } : {}),
+    },
+    assets: o.items.filter((i) => i.role !== "extra").map((i) => ({ uri: i.url, label: label(i), role: i.role as ScItemRole })),
+  };
+}
+
+/** the Creative Engine request (his EngineRequest) the write run is sent; null without the clip or her face. Pure. */
+export function scRequestOf(o: { clip: ScClip | null; her: ScHer; items: readonly ScItem[]; s: ScSettings; look?: string; duration?: number | null; ratio?: string | null }): EngineRequest | null {
+  const bound = scBindingOf(o);
+  if (!o.clip || !bound) return null;
+  const note = o.s.note.trim().slice(0, SC_LIMITS.note);
+  return {
+    sourceVideo: o.clip.url,
+    sourceMeta: { durationSeconds: o.clip.seconds ?? 0, ...(o.clip.width && o.clip.height ? { width: o.clip.width, height: o.clip.height } : {}) },
+    ...bound,
+    options: {
+      physics: o.s.physics,
+      appeal: o.s.appeal,
+      ...(note ? { note } : {}),
+      duration: typeof o.duration === "number" && o.duration > 0 ? o.duration : "auto",
+      ratio: o.ratio && o.ratio !== "adaptive" ? (o.ratio as NonNullable<EngineRequest["options"]>["ratio"]) : "auto",
+    },
+  };
+}
+
+/** his manifest for the bar (the tags on the tiles, the order Seedance gets): null when there is no face yet. Pure. */
+export function scManifestOf(bound: Pick<EngineRequest, "model" | "assets"> | null): AssetManifest | null {
+  if (!bound) return null;
+  try {
+    // the clip is never one of Seedance's references (includeSourceVideoRef false): the manifest does not read it
+    return buildAssetManifest({ ...bound, sourceVideo: "", options: { includeSourceVideoRef: false } });
+  } catch {
+    return null;
+  }
+}
+/** the tag a picture has in the manifest ("@Image3"), "" when it has none. Pure. */
+export const tagOfUrl = (m: AssetManifest | null, url: string | null | undefined): string => (url && m ? (m.images.find((i) => i.uri === url)?.tag ?? "") : "");
+
+/** her description (her page's "Her description"), as his model.look. Pure. */
+export const lookOf = (c: Pick<CharacterWithAssets, "settings"> | null): string => (c ? descriptionOf(readStoredLook(c.settings?.look)) : "");
+
+/** why Write can't go (null: it can). Pure. */
+export function writeBlocked(o: { clip: ScClip | null; reading?: boolean; her: ScHer; images: number; writing: boolean }): string | null {
+  if (o.writing) return "Neon is writing the prompt.";
+  if (!o.clip) return "Put the clip in the bar: Neon watches it to write the prompt.";
+  if (o.clip.seconds === null) return o.reading ? "Reading the clip's length." : "The clip's length could not be read. Try another clip.";
+  if (o.clip.seconds > SC_CLIP_MAX_S + 0.5) return `The clip is ${Math.round(o.clip.seconds)} s: Neon watches at most ${SC_CLIP_MAX_S} s. Use a shorter clip.`;
+  if (!o.her.face) return "Add her face: a click on its place opens your pictures.";
+  if (o.images > SC_MAX_IMAGES) return `${o.images} pictures: Neon sees at most ${SC_MAX_IMAGES}. Take some out.`;
+  return null;
+}
+
+/** his validator on the prompt in the bar (as Neon wrote it or as edited). Pure. */
+export const checkPrompt = (prompt: string, m: AssetManifest | null): ValidationReport | null => (m && prompt.trim() ? validateSeedancePrompt(prompt, m) : null);
+
+/** why Generate can't go (null: it can): the prompt, and tags Seedance has no picture for. Pure. */
+export function generateBlocked(o: { prompt: string; manifest: AssetManifest | null; writing: boolean; report: ValidationReport | null }): string | null {
+  if (o.writing) return "Neon is writing the prompt.";
+  if (!o.manifest) return "Add her face: a click on its place opens your pictures.";
+  if (!o.prompt.trim()) return "Write the prompt first: Neon writes it from the clip, or type your own.";
+  if (o.manifest.images.length > SC_MAX_IMAGES) return `At most ${SC_MAX_IMAGES} pictures.`;
+  const unknown = o.report?.unknownSlots ?? [];
+  if (unknown.length) return `The prompt names ${unknown.join(", ")}, which ${unknown.length > 1 ? "are" : "is"} not in the bar.`;
+  return null;
+}
+/** the check's line under the prompt: the pictures the prompt never names (a warning; his validator calls it an
+ *  error, but the prompt is the owner's to send). Pure. */
+export function missingLine(report: ValidationReport | null, m: AssetManifest | null): string | null {
+  if (!report || !m || !report.missingSlots.length) return null;
+  const named = report.missingSlots.map((t) => {
+    const im = m.images.find((i) => i.tag === t);
+    return im ? `${t} (${im.label})` : t;
+  });
+  return `Not in the prompt: ${named.join(", ")}.`;
+}
+
+/** the pictures Seedance gets, in his manifest's order (Generate's media). Pure. */
+export const sentImages = (m: AssetManifest): { url: string; kind: "image"; label: string }[] =>
+  m.images.map((im: BoundImageSlot) => ({ url: im.uri, kind: "image" as const, label: `${im.tag} · ${im.label}` }));

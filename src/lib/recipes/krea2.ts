@@ -125,7 +125,7 @@ export const krea2: Recipe = {
       ...(characterId ? { characterId } : {}),
     }));
 
-    const got = await code("swapCheck", swapCheck, { urls: made.image });
+    const got = await code("swapCheck", swapCheck, { urls: made.image, errors: made.skippedErrors });
     return { swaps: got.urls ?? [], paragraph: para.paragraph ?? null, prompt: sp.prompt ?? null };
   },
 };

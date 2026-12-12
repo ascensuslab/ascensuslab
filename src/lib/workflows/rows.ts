@@ -191,6 +191,7 @@ export function ctxFor(
     userId: run.user_id,
     ...(ownerIds ? { ownerIds } : {}),
     runId: run.id,
+    workflowSlug: run.workflow_slug,
     stepId: step.id,
     stepKey: step.key,
     attempt,
@@ -509,6 +510,8 @@ export function mapOutputs(kids: WorkflowStepRow[], node: NodeDef | undefined): 
   for (const k of kids) if (isObj(k.outputs)) for (const key of Object.keys(k.outputs)) keys.add(key);
   const out: Obj = {};
   for (const key of keys) out[key] = kids.map((k) => (k.status === "done" && isObj(k.outputs) && k.outputs[key] !== undefined ? k.outputs[key] : null));
+  // why each skipped item gave nothing (the provider's words: "blocked by the safety policy" …), only when one did
+  if (kids.some((k) => k.status === "skipped" && k.error)) out.skippedErrors = kids.map((k) => (k.status === "skipped" && k.error ? k.error : null));
   return out;
 }
 

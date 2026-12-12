@@ -4,6 +4,7 @@
 // Identity · the workspace switch rows · This week › (→ /credits) · the active key + its balance (→ the key dialog) ·
 // a hairline · System · Light · Dark · Costs (→ /credits) · Settings (→ /settings — the keys, the connectors, the team)
 // · Connect (→ /settings#connect, the Claude connector box) · Sign out. The phone's popover leads with Library.
+// DB1 (2026-12-12): Dubbing (→ /dubbing) leads the rows for a login on the RealVoice preview gate only (`dubbing`).
 // Click outside and Esc close it. Mounted only while open, so the spend and balance reads stay off every strip render.
 // Team mode (useTeam().mode — ≥ 2 people on the account, docs/TEAM.md): the identity reads "<person> · <account>" (the
 // owner: their name alone) and the role under it, in place of the e-mail. Under it, one row per OTHER workspace the
@@ -38,6 +39,7 @@ export const MENU_COPY = {
   /** the keys, the connectors, the team */
   settings: "Settings",
   library: "Library",
+  dubbing: "Dubbing",
   buyCredits: "Buy credits",
   connect: "Connect",
   signOut: "Sign out",
@@ -86,6 +88,8 @@ export type MenuViewProps = {
   /** the phone's popover: the same contents at phone sizes (avatar 36, the spend row 44, the key line 13, rows 44) in the
    *  PopoverMenu at right 8 / top 50, 300 wide, over a transparent scrim (a tap anywhere else closes it) */
   phone?: boolean;
+  /** DB1: the Dubbing row (→ /dubbing) — only a login on the RealVoice preview gate (AccountInfo.rv) */
+  dubbing?: boolean;
 };
 
 /** The menu's markup, pure (no hooks) — AccountMenu wires it; the shell golden renders it. */
@@ -101,7 +105,7 @@ export function MenuView({ phone = false, ...props }: MenuViewProps) {
 /** The phone popover's own string (the scrim's accessible name). */
 export const MENU_PHONE_COPY = { close: "Close the menu" } as const;
 
-function MenuBody({ name, email, team = null, switches = [], onSwitch, switching = null, spend, keyLast4, keyId, keyTitle, balance, themePref, onTheme, onKey, onSignOut, onClose, menuRef, className, library = false }: Omit<MenuViewProps, "phone"> & { className: string; library?: boolean }) {
+function MenuBody({ name, email, team = null, switches = [], onSwitch, switching = null, spend, keyLast4, keyId, keyTitle, balance, themePref, onTheme, onKey, onSignOut, onClose, menuRef, className, library = false, dubbing = false }: Omit<MenuViewProps, "phone"> & { className: string; library?: boolean }) {
   const usd = BILLING_MODE === "usd";
   return (
     <div ref={menuRef} className={className} role="dialog" aria-label="Account">
@@ -155,6 +159,11 @@ function MenuBody({ name, email, team = null, switches = [], onSwitch, switching
         ))}
       </div>
       <div className="rows">
+        {dubbing && (
+          <Link href="/dubbing" onClick={onClose} data-menu-dubbing title="Translate a video's speech into another language, in the speaker's own voice">
+            {MENU_COPY.dubbing}
+          </Link>
+        )}
         {library && (
           <Link href="/library" onClick={onClose}>
             {MENU_COPY.library}
@@ -177,9 +186,11 @@ function MenuBody({ name, email, team = null, switches = [], onSwitch, switching
   );
 }
 
-export default function AccountMenu({ name, email, onClose, phone = false }: {
+export default function AccountMenu({ name, email, onClose, phone = false, dubbing = false }: {
   /** the phone's popover (below 700 px) */
   phone?: boolean;
+  /** DB1: offer Dubbing (the RealVoice preview gate) */
+  dubbing?: boolean;
   /** the account's name (the profile's username, else the email — the (app) layout's read) */
   name: string;
   email: string | null;
@@ -256,6 +267,7 @@ export default function AccountMenu({ name, email, onClose, phone = false }: {
   return (
     <MenuView
       phone={phone}
+      dubbing={dubbing}
       menuRef={ref}
       name={name}
       email={email}

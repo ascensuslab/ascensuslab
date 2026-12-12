@@ -125,7 +125,7 @@
    the right; its line gives way first), then its content. The words 14 / 1.6 in the kit's box (--m-glass-3, the
    --m-edge-2 ring, radius 6), as tall as they are (Words `grow`) — the Instructions show their first lines until a
    click (then whole); the flow scrolls into the stage's bottom padding. */
-.cs-flow{align-self:stretch;flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.cs-flow{align-self:stretch;flex:1;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
 .st-view>.stage>.cs-flow{margin-bottom:-26px;padding-bottom:26px}
 .cs-flowin{max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
 .cs-blk{display:flex;flex-direction:column;gap:10px;min-width:0}
@@ -256,3 +256,52 @@
 .dg-mrow{height:auto;padding:6px 8px;grid-template-columns:16px minmax(0,1fr)}
 .dg-mrow .nm{display:flex;flex-direction:column;gap:2px}
 .dg-mrow .ln{font-size:11.5px;color:var(--m-mute)}
+/* DG9: what the reader sees (the original always), the meta prompt's own words editable in place, why Generate is off */
+.dg-sees{gap:16px;flex-wrap:wrap}
+.dg-sees .csv-chk{align-self:center}
+.csv-chk.fixed{cursor:default;opacity:.6}
+.csv-chk.fixed input{cursor:default}
+.dg-reset{flex:none;height:32px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--m-ink);font-size:12px;cursor:pointer;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.dg-why{font-size:12.5px;line-height:1.35;color:var(--m-err,#e55);padding:2px 0}
+/* DG10: save the edited meta prompt as a template (named in place) */
+.dg-save{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dg-savename{flex:1;min-width:140px;height:32px;box-sizing:border-box;padding:0 10px;border:0;border-radius:8px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);font:inherit;font-size:12.5px}
+.dg-savename:focus{outline:2px solid var(--m-ink);outline-offset:1px}
+.dg-reset:disabled{opacity:.5;cursor:default}
+/* DG11: the meta prompt's Edit panel (the full words, Use / Save as new template) */
+.rs-dialog.dg-editor{width:min(820px,calc(100vw - 48px));max-height:calc(100vh - 64px);display:flex;flex-direction:column;gap:12px;box-sizing:border-box}
+.dg-edhd{display:flex;flex-direction:column;gap:2px}
+.dg-edhd h3{margin:0}
+.dg-edsub{font-size:12px;color:var(--m-mute)}
+.dg-edtext{flex:1;min-height:min(56vh,560px);resize:none;box-sizing:border-box;padding:12px 14px;border:0;border-radius:10px;background:transparent;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);font:inherit;font-size:13px;line-height:1.5}
+.dg-edtext:focus{outline:2px solid var(--m-ink);outline-offset:1px}
+.dg-edft{display:flex;align-items:center;gap:8px}
+.dg-edft .sp{flex:1}
+.dg-reset.dg-use{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none;font-weight:600}
+/* DG12: "Don't show" per meta prompt row; the "Not shown" list at the menu's foot */
+/* DG14: the template manager — every template on the left (Shown tick), the picked one's words on the right */
+.rs-dialog.dg-editor{width:min(1040px,calc(100vw - 48px))}
+.dg-edbody{display:flex;gap:16px;min-height:0;flex:1}
+.dg-edlist{flex:none;width:260px;display:flex;flex-direction:column;gap:4px;overflow:auto;max-height:min(64vh,640px)}
+.dg-edrow{display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:8px}
+.dg-edrow.on{background:var(--m-hover,rgba(127,127,127,.12))}
+.dg-ednm{flex:1;min-width:0;text-align:left;border:0;background:transparent;color:var(--m-ink);font:inherit;font-size:13px;padding:6px 0;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.dg-edin{font-size:11px;color:var(--m-mute)}
+.dg-ednew{border:0;background:transparent;color:var(--m-ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer;height:36px}
+.dg-edrow .csv-chk{align-self:center}
+.dg-edrow .csv-chk .t{font-size:12px;color:var(--m-mute)}
+.dg-edmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.dg-edmain .dg-edtext{min-height:min(48vh,480px)}
+.dg-none{padding:8px;font-size:12px;color:var(--m-mute)}
+.dg-edmain .dg-savename{flex:none;height:36px}
+
+/* SC1 · Seedance creative's prompt block (Her voice's block, voice.css' text box): Appeal and Physics on tight rows, the
+   prompt Neon writes a taller box (his target is 850–1,250 words) */
+.cs-sets.sc-sets{margin-top:0;gap:6px}
+.rv-ta.sc-prompt{min-height:240px;font-size:12.5px;line-height:1.5}
+@media (max-width:700px){
+  .rv-ta.sc-prompt{font-size:16px}
+  /* a phone's tile is ~80 px: the @Image tag (what the prompt names) stays whole beside Remove */
+  .cp-sc .cp-cell .at{max-width:calc(100% - 26px);padding:0 3px;gap:2px;font-size:10px}
+}
