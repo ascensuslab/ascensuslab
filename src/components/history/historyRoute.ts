@@ -7,10 +7,11 @@
 //            itself, once (no retry loop)
 
 import { isHistoryAnswer, readK, type HistoryRead } from "@/lib/history/read";
+import { historyReadUrl, takeHistoryEarly } from "@/lib/early/historyEarly";
 
 export type RouteRead = { ok: HistoryRead & { trashed?: string[] } } | { aborted: true } | { failed: string };
 
-export const historyReadUrl = (k: number, trash: boolean): string => `/api/history/read?k=${k}${trash ? "&trash=1" : ""}`;
+export { historyReadUrl };
 
 export async function readHistoryRoute(k: number, trash: boolean, signal: AbortSignal, fetchFn: typeof fetch = fetch): Promise<RouteRead> {
   if (readK(String(k)) === null) return { failed: "k out of range" };
@@ -27,4 +28,15 @@ export async function readHistoryRoute(k: number, trash: boolean, signal: AbortS
   }
   // an abort wins over whatever came back with it: the answer is not wanted any more
   return signal.aborted ? { aborted: true } : out;
+}
+
+/** The page's first read (nothing held yet, page scale 1, the Trash ids): the document's early read when the boot script
+ *  started one (lib/early/historyEarly.ts) and it answered cleanly with the right shape; else the route read above. */
+export async function readHistoryFirst(signal: AbortSignal, fetchFn: typeof fetch = fetch, early: Promise<unknown> | null = takeHistoryEarly()): Promise<RouteRead> {
+  if (early) {
+    const v = await early.catch(() => null);
+    if (signal.aborted) return { aborted: true };
+    if (isHistoryAnswer(v, true)) return { ok: v };
+  }
+  return readHistoryRoute(1, true, signal, fetchFn);
 }
