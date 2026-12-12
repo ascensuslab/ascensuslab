@@ -42,14 +42,17 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
+        {/* OP9: a document load of /studio starts its open read now, from the kept-session hint (src/lib/studio/studioEarly.ts).
+            An async inline MODULE, and FIRST in the body: a plain inline script waits for every stylesheet ahead of it (17 on
+            /studio, 200–290 ms on www) and holds the parser there, so anything after it waits too; an async module runs as
+            soon as it is parsed. React renders it in place (it has no src, so it is no resource). */}
+        <script type="module" async dangerouslySetInnerHTML={{ __html: STUDIO_EARLY_BOOT }} />
         {/* React hoists these to <head>: media host handshakes start before the first thumb/video request */}
         <link rel="preconnect" href={BRAND.storageUrl} />
         <link rel="preconnect" href="https://ascensus-storage.adam-mgmt-pro.workers.dev" />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         {/* OP10: a document load of /library starts its list read now, not after the page's code (src/lib/early/libraryEarly.ts) */}
         <script dangerouslySetInnerHTML={{ __html: LIBRARY_EARLY_BOOT }} />
-        {/* OP9: a document load of /studio starts its open read now, from the kept-session hint (src/lib/studio/studioEarly.ts) */}
-        <script dangerouslySetInnerHTML={{ __html: STUDIO_EARLY_BOOT }} />
         {/* the (app) layout's strip + panel own all chrome */}
         {children}
         {/* drop 12: the one confirm surface the promise service renders into */}
