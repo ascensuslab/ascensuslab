@@ -10,7 +10,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryStore } from "@/lib/voice-engine/store/fs-store";
 import { storageBase } from "@/lib/brand";
-import { COMMON_DUB_CODES, DEFAULT_DUB_TARGET, DUB_LANGUAGES, DUB_SOURCE_LANGUAGES, dubLanguageGroups, dubLanguageName, isDubLanguage, isDubSourceLanguage } from "@/lib/dubbing/languages";
+import { DEFAULT_DUB_TARGET, DUB_LANGUAGES, DUB_SOURCE_LANGUAGES, DUB_TARGET_LANGUAGES, ELEVENLABS_DUB_ORDER, dubLanguageGroups, dubLanguageName, isDubLanguage, isDubSourceLanguage } from "@/lib/dubbing/languages";
 import {
   DUB_HISTORY_MAX,
   DUB_MODEL,
@@ -63,11 +63,13 @@ const src = (p: string) => readFileSync(p, "utf8");
 eq("languages: unique tags, a base tag or a listed dialect", [new Set(DUB_LANGUAGES.map((l) => l.code)).size === DUB_LANGUAGES.length, DUB_LANGUAGES.every((l) => /^[a-z]{2,3}(-[A-Z]{2})?$/.test(l.code))], [true, true]);
 eq("languages: 108 tags (94 languages + 14 dialects)", [DUB_LANGUAGES.length, DUB_SOURCE_LANGUAGES.length], [108, 94]);
 eq("languages: A–Z by name", DUB_LANGUAGES.map((l) => l.name).join("|"), [...DUB_LANGUAGES].map((l) => l.name).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())).join("|"));
-eq("languages: the common ones and the default are all real; the default = American English", [COMMON_DUB_CODES.every(isDubLanguage), DEFAULT_DUB_TARGET, dubLanguageName(DEFAULT_DUB_TARGET)], [true, "en-US", "American English"]);
+eq("languages: ElevenLabs' order is all real tags, no repeat; the default = American English", [ELEVENLABS_DUB_ORDER.every(isDubLanguage) && new Set(ELEVENLABS_DUB_ORDER).size === ELEVENLABS_DUB_ORDER.length, DEFAULT_DUB_TARGET, dubLanguageName(DEFAULT_DUB_TARGET)], [true, "en-US", "American English"]);
 eq("languages: es, en-US, es-MX, pt-BR in; ES, en-us, de-AT, auto, '' out", [isDubLanguage("es"), isDubLanguage("en-US"), isDubLanguage("es-MX"), isDubLanguage("pt-BR"), isDubLanguage("ES"), isDubLanguage("en-us"), isDubLanguage("de-AT"), isDubLanguage("auto"), isDubLanguage("")], [true, true, true, true, false, false, false, false, false]);
 eq("source languages: base tags only", [isDubSourceLanguage("en"), isDubSourceLanguage("en-US"), isDubSourceLanguage("auto")], [true, false, false]);
 eq("language names (a v1 tag v2 lacks → its English name)", [dubLanguageName("es"), dubLanguageName("auto"), dubLanguageName(null), dubLanguageName("pt-BR"), dubLanguageName("ast"), dubLanguageName("xx-QQ")], ["Spanish", "Auto-detect", "Auto-detect", "Brazilian Portuguese", "Asturian", "XX-QQ"]);
-eq("menu groups: target = Common then All; source = All base", [dubLanguageGroups().map((g) => [g.group, g.items.length]), dubLanguageGroups("source").map((g) => [g.group, g.items.length])], [[["Common", COMMON_DUB_CODES.length], ["All languages", DUB_LANGUAGES.length]], [["All languages", 94]]]);
+eq("menu groups: target = one flat list of all 108; source = All base", [dubLanguageGroups().map((g) => [g.group, g.items.length]), dubLanguageGroups("source").map((g) => [g.group, g.items.length])], [[["All languages", DUB_LANGUAGES.length]], [["All languages", 94]]]);
+eq("target menu: ElevenLabs' order (103 of their 104, Tagalog unmapped), then ours they lack A–Z", [ELEVENLABS_DUB_ORDER.length, DUB_TARGET_LANGUAGES.slice(0, 12).map((l) => l.code).join(" "), DUB_TARGET_LANGUAGES.slice(-5).map((l) => l.code).join(" "), new Set(DUB_TARGET_LANGUAGES.map((l) => l.code)).size], [103, "en-US en-AU en-CA en-GB af ak sq am ar ar-EG hy as", "en fil fr pt es", 108]);
+eq("target menu: dialects follow their language in the site's order", ["fr-FR fr-CA", "pt-PT pt-BR", "es-ES es-AR es-CL es-MX"].map((run) => DUB_TARGET_LANGUAGES.map((l) => l.code).join(" ").includes(run)), [true, true, true]);
 
 // ── the price ──
 eq("price: 225 credits a second, the plan's credit value", [DUB_V2_CREDITS_PER_SEC, DUB_CREDIT_USD.toFixed(8)], [225, (22 / 121000).toFixed(8)]);

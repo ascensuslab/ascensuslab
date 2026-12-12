@@ -6,7 +6,7 @@
 // is the screen only, so it can move into a Studio mode as it is.
 //   - the title row: Dubbing · what it does
 //   - New dub: the upload (straight to our storage — the presigned PUT, lib/uploadClient — as soon as it is picked; its
-//     length read in the browser) · Dub into (Common first, dialects like American English) · Spoken in (Auto-detect)
+//     length read in the browser) · Dub into (ElevenLabs' order, dialects like American English) · Spoken in (Auto-detect)
 //     · More options (folded: Speaker similarity 0–10, default 10 as on the site; Only a part From / To in seconds) ·
 //     the price (≈ credits · $, from the length and From / To — lib/dubbing/price.ts) · Dub, its price on it (the
 //     Studio's Generate form)
@@ -82,7 +82,7 @@ export function clock(sec: number | null | undefined): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
 }
 
-/** a menu of languages (Common first, then all A–Z), with Auto-detect on top when `auto` */
+/** a menu of languages (target: ElevenLabs' order; source: base languages A–Z), with Auto-detect on top when `auto` */
 function LangMenu({ value, onPick, auto = false, label, disabled }: { value: string; onPick: (code: string) => void; auto?: boolean; label: string; disabled?: boolean }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);

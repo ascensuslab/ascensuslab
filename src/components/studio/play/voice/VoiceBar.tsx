@@ -10,7 +10,7 @@ import { PlaceMenu } from "@/components/voice/PlaceMenu";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { Icon, Menu } from "@/components/blueprints/bits";
 import { HER_VOICE_HINTS as H } from "@/lib/toolHints";
-import { COMMON_DUB_CODES, DUB_LANGUAGES, dubLanguageName } from "@/lib/dubbing/languages";
+import { DUB_TARGET_LANGUAGES } from "@/lib/dubbing/languages";
 import { DUB_V2_NAME, LIP_MODELS, MODE_WORDS, SIMILARITY_DEFAULT, SIMILARITY_MAX, SIMILARITY_MIN, VOICE_TEXT_MAX, similarityOf, type LipModel } from "@/lib/voiceEngine/model";
 import { Setting } from "@/components/playground/InputsPanel";
 import type { SettingRow } from "@/components/playground/modelPageView";
@@ -26,10 +26,8 @@ import { elShortfallText } from "@/lib/dubbing/credits";
 /** the bar place of the reel */
 export const VOICE_PLACE = "voice-video";
 
-const DUB_LANG_OPTIONS = [
-  ...COMMON_DUB_CODES.map((c) => ({ value: c, label: dubLanguageName(c) })),
-  ...DUB_LANGUAGES.filter((l) => !COMMON_DUB_CODES.includes(l.code)).map((l) => ({ value: l.code, label: l.name })),
-];
+/** DB3 · ElevenLabs' own order (their Dubbing page), one flat list */
+const DUB_LANG_OPTIONS = DUB_TARGET_LANGUAGES.map((l) => ({ value: l.code, label: l.name }));
 /** VE2 · Speaker similarity as the Studio's own settings row (the slider a model's range setting gets, e.g. Duration) */
 const SIMILARITY_ROW: SettingRow = {
   field: { name: "similarity", label: "Speaker similarity", description: "How close the dub stays to the speaker's own voice (ElevenLabs' cloning strength).", kind: "slider", required: false, min: SIMILARITY_MIN, max: SIMILARITY_MAX, step: 1, default: SIMILARITY_DEFAULT },

@@ -121,8 +121,19 @@ export const DUB_LANGUAGES: readonly DubLanguage[] = [
   { code: "zu", name: "Zulu" },
 ];
 
-/** The ones the agency uses most, shown first in the target menu (in this order). */
-export const COMMON_DUB_CODES: readonly string[] = ["en-US", "es", "es-MX", "fr", "pt-BR", "de", "it", "ru", "ar", "ja", "ko", "zh", "hi"];
+/** DB3 · The target menu's order = ElevenLabs' own Dubbing page, "Choose languages" (elevenlabs.io, read 2026-12-12, 104
+ *  entries): the four English dialects, then A–Z by base name, a language's dialects right after it in the site's order.
+ *  "French (France)" → fr-FR, "Mandarin" → cmn. Not mapped: "Tagalog" (no v2 tag in DUB_LANGUAGES). Ours the site
+ *  doesn't list (en, fil, fr, pt, es) follow at the end, A–Z by name. */
+export const ELEVENLABS_DUB_ORDER: readonly string[] = [
+  "en-US", "en-AU", "en-CA", "en-GB",
+  "af", "ak", "sq", "am", "ar", "ar-EG", "hy", "as", "az", "eu", "be", "bs", "bg", "my", "ca", "yue", "ceb", "zh", "zh-TW",
+  "hr", "cs", "da", "dgo", "nl", "et", "fi", "fr-FR", "fr-CA", "gl", "ka", "de", "el", "gu", "ha", "he", "hi", "hu", "is",
+  "id", "it", "ja", "jv", "kn", "kk", "ki", "rw", "rn", "ko", "ky", "lv", "lt", "lg", "mk", "ms", "ml", "cmn", "mr", "mn",
+  "ne", "no", "fa", "pl", "pt-PT", "pt-BR", "pa", "ro", "ru", "nso", "st", "sd", "sk", "sl", "es-ES", "es-AR", "es-CL",
+  "es-MX", "su", "sw", "ss", "sv", "tg", "ta", "te", "th", "bo", "ts", "tn", "tr", "uk", "ur", "ug", "uz", "ve", "vi", "war",
+  "cy", "wo", "yo", "zu",
+];
 
 /** The target the menu opens on: American English, the target Adam picks on elevenlabs.io (2026-12-12). */
 export const DEFAULT_DUB_TARGET = "en-US";
@@ -131,6 +142,11 @@ const BY_CODE = new Map(DUB_LANGUAGES.map((l) => [l.code, l]));
 /** the source menu's languages: the base tags only */
 export const DUB_SOURCE_LANGUAGES: readonly DubLanguage[] = DUB_LANGUAGES.filter((l) => !l.code.includes("-"));
 const SOURCE_CODES = new Set(DUB_SOURCE_LANGUAGES.map((l) => l.code));
+/** Every target language in the menu's order: ELEVENLABS_DUB_ORDER, then the rest of DUB_LANGUAGES A–Z (nothing lost). */
+export const DUB_TARGET_LANGUAGES: readonly DubLanguage[] = [
+  ...ELEVENLABS_DUB_ORDER.map((c) => BY_CODE.get(c)).filter((l): l is DubLanguage => !!l),
+  ...DUB_LANGUAGES.filter((l) => !ELEVENLABS_DUB_ORDER.includes(l.code)),
+];
 
 /** True when `code` is one of DUB_LANGUAGES' tags (exact, as listed: "en-US", "es"). */
 export const isDubLanguage = (code: unknown): code is string => typeof code === "string" && BY_CODE.has(code);
@@ -160,13 +176,9 @@ export function dubLanguageName(code: string | null | undefined): string {
   return displayName(code) ?? BY_CODE.get(baseLanguage(code))?.name ?? code.toUpperCase();
 }
 
-/** The menu's groups: Common (COMMON_DUB_CODES' order, the target menu only), then every language A–Z (the source
- *  menu: the base languages only). */
+/** The menu's groups: one flat list — the target menu in ElevenLabs' order (DUB_TARGET_LANGUAGES), the source menu
+ *  the base languages A–Z. */
 export function dubLanguageGroups(kind: "target" | "source" = "target"): { group: string; items: DubLanguage[] }[] {
   if (kind === "source") return [{ group: "All languages", items: [...DUB_SOURCE_LANGUAGES] }];
-  const common = COMMON_DUB_CODES.map((c) => BY_CODE.get(c)).filter((l): l is DubLanguage => !!l);
-  return [
-    { group: "Common", items: common },
-    { group: "All languages", items: [...DUB_LANGUAGES] },
-  ];
+  return [{ group: "All languages", items: [...DUB_TARGET_LANGUAGES] }];
 }

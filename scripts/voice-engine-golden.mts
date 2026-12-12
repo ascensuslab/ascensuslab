@@ -16,7 +16,7 @@ import { providersOfRun } from "@/lib/providers";
 import { DUB_V2_CREDITS_PER_SEC, dubPriceOf } from "@/lib/dubbing/price";
 import { elCreditsLeft, elCreditsLine, elCreditsOf, elCreditsOfRoute, elCreditsTip, elShortfallOf, elShortfallText } from "@/lib/dubbing/credits";
 import { forgetElCredits, readElCredits } from "@/lib/dubbing/subscription";
-import { COMMON_DUB_CODES, DUB_LANGUAGES } from "@/lib/dubbing/languages";
+import { DUB_LANGUAGES, DUB_TARGET_LANGUAGES } from "@/lib/dubbing/languages";
 
 let n = 0;
 const ok = (name: string, f: () => void) => {
@@ -224,7 +224,7 @@ ok("VE4 · the dub languages (BCP-47 tags) fit the bar, the run's inputs and the
     const d = readVoiceAsk({ video: VID, target: l.code }, own);
     assert.ok(!("error" in d) && d.target === l.code, l.code);
   }
-  for (const c of COMMON_DUB_CODES) assert.ok(DUB_LANGUAGES.some((l) => l.code === c), c);
+  assert.equal(DUB_TARGET_LANGUAGES.length, DUB_LANGUAGES.length);
   assert.equal(readVoiceSettings({ target: "en" }).target, "en");
   assert.equal(readVoiceSettings({ target: "xx-YY" }).target, readVoiceSettings({}).target);
   const inp = voiceRunInputs({ video: VID, characterId: null, s: readVoiceSettings({ target: "es-MX" }), herVoiceId: null });
