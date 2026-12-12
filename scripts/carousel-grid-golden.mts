@@ -374,7 +374,7 @@ check("E the `when`s: the grid's first two on $inputs.grid (0 → no; 1–3 → 
   const media = readFileSync("src/lib/workflows/nodes/media.ts", "utf8");
   const split = media.slice(media.indexOf('if (op === "split") {'), media.indexOf('if (op === "maskcut") {'));
   const keys = [...split.matchAll(/`uploads\/\$\{ctx\.userId\}\/grid-[^`]*`/g)].map((m) => m[0]);
-  check("G the split names each panel's file once: run, step, grid, panel — not the attempt", split.length > 200 && keys.length === 1 && !keys[0].includes("ctx.attempt") && /\$\{g \+ 1\}-\$\{i \+ 1\}\.png`$/.test(keys[0]), keys);
+  check("G the split names each panel's file once: the step's full id, grid, panel — not the attempt", split.length > 200 && keys.length === 1 && !keys[0].includes("ctx.attempt") && /\$\{g \+ 1\}-\$\{i \+ 1\}\.png`$/.test(keys[0]), keys);
   check("G a retry finds its panel stored (headR2) and uses it: one upload per panel ever", /await headR2\(panelKey\)/.test(split) && /putBytesToR2\(panelKey, png, "image\/png"\)/.test(split), split.slice(0, 200));
 }
 
