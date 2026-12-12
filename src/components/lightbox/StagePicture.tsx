@@ -15,10 +15,15 @@ import { ORIGINAL_REST_MS } from "@/components/lightbox/lightboxModel";
 import { isOriginalLoaded, markOriginalLoaded, useOriginalLoaded } from "@/components/lightbox/loadedOriginals";
 import { thumbFallback } from "@/lib/thumb";
 
-export default function StagePicture({ url, light, className, alt = "" }: { url: string; light: string; className: string; alt?: string }) {
+// SP-W5 3 (2026-12-12): `rest` false = no rest — the item the Lightbox OPENS on: there is no step to rest from (the one
+// loaded ahead still waits for this one's load), so its original is asked for right after the first paint, ~0.25 s
+// sooner sharp. Every item stepped to keeps the rest (the Lightbox clears its opening key on the first step); the phone
+// keeps it.
+export default function StagePicture({ url, light, className, alt = "", rest = true }: { url: string; light: string; className: string; alt?: string; rest?: boolean }) {
   // already loaded on this page → the original at once over its preview (a remount per item, so read once)
   const [seen] = useState(() => isOriginalLoaded(url));
-  // the original is asked for only after the rest; `on` once it is decoded
+  // the original is asked for only after the rest (`rest` false: in the next task, once the preview is in); `on` once it
+  // is decoded
   const [want, setWant] = useState(seen);
   // the Lightbox's load ahead of this very picture finished while the preview shows: take it over at once (no rest)
   const ahead = useOriginalLoaded(url);
@@ -28,7 +33,9 @@ export default function StagePicture({ url, light, className, alt = "" }: { url:
 
   useEffect(() => {
     if (want) return;
-    const t = window.setTimeout(() => setWant(true), ORIGINAL_REST_MS);
+    // a timer even with no rest: asked in a render (or in the effect's body), the dev double effect's cleanup below would
+    // take its src away
+    const t = window.setTimeout(() => setWant(true), rest ? ORIGINAL_REST_MS : 0);
     return () => window.clearTimeout(t);
     // the rest starts once, on the step (a remount per item)
     // eslint-disable-next-line react-hooks/exhaustive-deps

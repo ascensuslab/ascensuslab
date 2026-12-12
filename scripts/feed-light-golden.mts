@@ -7,6 +7,9 @@
 //      light item, on the desktop and the phone; the original waits ORIGINAL_REST_MS (not when already loaded this visit),
 //      shows only once decoded, its download dropped on leave; the neighbours ahead ask stageRequestOf; Download and
 //      Compare never read `light`
+//   C  (SP-W5 3, 2026-12-12) the item the desktop Lightbox OPENS on asks its original at once: there is no step to rest
+//      from, and the one loaded ahead still waits for its load; the first step clears it, so every item stepped to keeps
+//      ORIGINAL_REST_MS; the phone keeps the rest
 //                                                                     npm run feed-light:golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -79,12 +82,14 @@ const cmp = code("src/components/lightbox/ComparePair.tsx");
 const css0 = src("src/components/lightbox/lightbox.css");
 check("B FeedGrid's tile draws tilePreviewOf (the one rule), no second 400 px expression", [/src=\{tilePreviewOf\(src\)\}/.test(grid), /thumbUrl\(src, 400\)/.test(grid)], [true, false]);
 check("B the stage: display → Still, else light → StagePicture (inside ZoomBox, keyed per item), else the original; the preload reads stagePictureOf + preloadRequestOf", [
-  /pic\.display \? \([\s\S]{0,120}<Still[\s\S]{0,120}\) : pic\.light \? \([\s\S]{0,80}<StagePicture url=\{pic\.url\} light=\{pic\.light\} className="lb-img" \/>/.test(lb),
+  // SP-W5 3 REPIN (2026-12-12): + rest={item.key !== openedOn} (C pins it)
+  /pic\.display \? \([\s\S]{0,120}<Still[\s\S]{0,120}\) : pic\.light \? \([\s\S]{0,80}<StagePicture url=\{pic\.url\} light=\{pic\.light\} className="lb-img" rest=\{item\.key !== openedOn\} \/>/.test(lb),
   /<ZoomBox key=\{item\.key\}>[\s\S]{0,400}<StagePicture/.test(lb),
   /preloadRequestOf\(stagePictureOf\(adj, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\), isOriginalLoaded\)/.test(lb),
 ], [true, true, true]);
 check("B StagePicture: the original only after ORIGINAL_REST_MS, shown on load + decode, the light hidden after, the download dropped on leave", [
-  /setTimeout\(\(\) => setWant\(true\), ORIGINAL_REST_MS\)/.test(sp), /clearTimeout/.test(sp), /\{ask && \(/.test(sp),
+  // SP-W5 3 REPIN (2026-12-12): the rest is ORIGINAL_REST_MS unless `rest` is false (the opening item; C)
+  /setTimeout\(\(\) => setWant\(true\), rest \? ORIGINAL_REST_MS : 0\)/.test(sp), /clearTimeout/.test(sp), /\{ask && \(/.test(sp),
   /im\.decode\(\)[\s\S]{0,80}setOn\(true\)/.test(sp), /removeAttribute\("src"\)/.test(sp), /lb-light\$\{on \? " off" : ""\}/.test(sp), /lb-orig\$\{on \? " on" : ""\}/.test(sp),
 ], [true, true, true, true, true, true, true]);
 const css = css0;
@@ -178,6 +183,19 @@ check("B Trending's Do manually row in the Lightbox is not prefetched (live: 2 S
   const disp = ["src/components/lightbox/Lightbox.tsx", "src/components/lightbox/PhoneLightbox.tsx", "src/components/lightbox/ComparePair.tsx", "src/components/lightbox/CompareGrid.tsx", "src/components/lightbox/LightboxEditors.tsx", "src/components/studio/play/tools/KeyframePlayer.tsx", "src/components/trending/copy/TrendingMaking.tsx", "src/components/studio/play/shared.tsx", "src/components/studio/play/composer/stills.ts", "src/components/studio/play/source/dragMedia.tsx", "src/app/(app)/layout.tsx"];
   check("B the display places use displayStillOf, never posterUrlOf", disp.filter((f) => /\bposterUrlOf\b/.test(src(f)) || !/\bdisplayStillOf\(/.test(src(f))), []);
   check("B the writers keep posterUrlOf", ["src/lib/posterServer.ts", "src/lib/trending/copy.ts", "src/lib/faststart.ts"].filter((f) => /displayStillOf/.test(src(f))), []);
+}
+// ── C the opening item asks at once (SP-W5 3) ──
+{
+  check("C StagePicture: `rest` defaults to true and only shortens the wait to the next task (a timer still: a dev double effect keeps the src)", [
+    /rest = true/.test(sp), /const \[want, setWant\] = useState\(seen\);/.test(sp), /setTimeout\(\(\) => setWant\(true\), rest \? ORIGINAL_REST_MS : 0\)/.test(sp),
+  ], [true, true, true]);
+  check("C the Lightbox: the key it opens on (set on open, and on a first render already open), cleared on the first step or the close; the stage rests on every other item; the phone keeps the rest", [
+    /const \[openedOn, setOpenedOn\] = useState<string \| null>\(drawn \? openKey : null\);/.test(lb),
+    /if \(drawn !== wasOpen\) setOpenedOn\(drawn \? openKey : null\);\s*if \(drawn !== wasOpen\) \{\s*setWasOpen\(drawn\);/.test(lb),
+    /if \(openedOn && item && item\.key !== openedOn\) setOpenedOn\(null\);/.test(lb),
+    /<StagePicture url=\{pic\.url\} light=\{pic\.light\} className="lb-img" rest=\{item\.key !== openedOn\} \/>/.test(lb),
+    /<StagePicture url=\{pic\.url\} light=\{pic\.light\} className="plb-img" alt=\{item\.id\} \/>/.test(phone),
+  ], [true, true, true, true, true]);
 }
 check("B the npm script", /"feed-light:golden": "tsx scripts\/feed-light-golden\.mts"/.test(src("package.json")), true);
 
