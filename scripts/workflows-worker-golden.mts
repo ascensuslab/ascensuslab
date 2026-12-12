@@ -747,6 +747,7 @@ workerEnv(KEY);
         : op.op === "dubStatus" ? (dubWorking > 0 ? (dubWorking--, { state: "working" }) : { state: "done", audioUrl: `${base}/generations/${UID}/voice-engine/r/dub-lang-1.mp3` })
           : op.op === "lipStart" ? { job: "lip-1" }
             : op.op === "lipStatus" ? { state: "done", url: `${base}/generations/${UID}/voice-engine/r/lipsync-lip-1.mp4` }
+              : op.op === "say" ? { audioUrl: `${base}/generations/${UID}/voice/line-1.mp3`, spoken: "hola" }
               : { error: "no such op" };
     return Response.json(answer, { status: answer.error ? 400 : 200 });
   }) as typeof fetch;
@@ -1006,6 +1007,18 @@ workerEnv(KEY);
           eq(out2, DONE) && count("dubStart") === 1 && count("lipStart") === 1 && stepOf(db, run.id, VOICE_STEP.voice)?.attempt === 1,
         { out1, out2, looks, voice1, ops: opsLine() });
       dubWorking = 0;
+    }
+    // (j) wave 4 A10: her line is said for the PERSON who pressed (the run's started_by), so the voice cap (50 a day) is
+    // each person's — Daniel and Adam acting on the team account no longer share one; a run with no person = the account
+    for (const [label, by, want] of [["a teammate's run", "22222222-2222-4222-8222-222222222222", "22222222-2222-4222-8222-222222222222"], ["a run with no person (older runs, the account's own)", null, UID]] as const) {
+      ops.length = 0;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, text: "Hola, ¿qué tal?", characterId: "33333333-3333-4333-8333-333333333333" } });
+      runRow(db, run.id).started_by = by;
+      const out = await runTask(run.id, UID, { ...taskDeps(db, "task_say").deps, runner });
+      const say = ops.find((o) => o.op === "say");
+      check(`(j) her line, ${label}: the say step names the person (actorId ${want === UID ? "= the account" : "= started_by"}), the account stays the owner`,
+        eq(out, DONE) && say?.actorId === want && say?.userId === UID, { out, say, ops: opsLine() });
     }
   } finally {
     globalThis.fetch = fetch0;

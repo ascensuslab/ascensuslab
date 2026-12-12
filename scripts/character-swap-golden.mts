@@ -907,6 +907,19 @@ function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
   ok(!/white circle/.test(bodyHeader(lookOf({ description: d })) + poseHeader(lookOf({ description: d })) + bodyHeader(lookOf(null))) && /white circle/.test(bodyHeader(lookOf(SEED_LOOKS.elena))), "SW1 the circle only in old-box runs");
   ok(pressLook(st, "swap")?.description === d && pressLook(st, "krea2") === null && pressLook(null, "swap") === null, "HD1 a press sends the description alone, none when switched off or empty");
 }
+// wave 4 A6 (2026-12-12): a description she EMPTIED and saved stays empty — it was dropped on save, so the old boxes'
+// words (her hair, Krea 2's details) came back as "her description" on the page and in every press
+{
+  const old = { hair: "long and black, exactly as in image 2", figure: "her bust" };
+  const cleared = readStoredLook({ ...old, description: "" });
+  ok(cleared?.description === "" && cleared?.hair === "long and black, exactly as in image 2", "A6 an emptied description is kept as empty (the old boxes' words stay stored)");
+  ok(descriptionOf(cleared, "huge bust") === "" && pressLook(cleared, "swap", "huge bust") === null && pressLook(cleared, "krea2", "huge bust") === null, "A6 emptied: no description on her page, none in a Character swap or Krea 2 press");
+  const sent = checkLook({ ...old, description: "  " });
+  ok(sent.ok && sent.look?.description === "", "A6 the save's check keeps the emptied description (blank = empty)");
+  ok(descriptionOf(readStoredLook(old), "huge bust") === "Her hair is long and black. huge bust.", "A6 a character never saved since HD1 (no description at all) is still seeded by the old words");
+  const herLook = readFileSync("src/components/characters/HerLook.tsx", "utf8");
+  ok(/description: draft\.description\.trim\(\),/.test(herLook) && !/description: draft\.description\.trim\(\) \|\| undefined/.test(herLook), "A6 HerLook's Save sends the emptied description as \"\" (not left out)");
+}
 if (fails.length) {
   console.error(`character-swap golden: ${fails.length} failed, ${pass} passed`);
   for (const f of fails) console.error(`  ✗ ${f}`);

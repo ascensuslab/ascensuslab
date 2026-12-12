@@ -2529,7 +2529,9 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
   check("VA the wiring: requireUser and currentActor answer the role through roleOf (per request, after the cached identity); rvAllowedFor and agencyOwner answer off FIRST; the layout alone asks the real seat (agencyOwnerSeat) and narrows the seed; the notice is drawn outside .st-app above every layer",
     (api.match(/role: await roleOf\(who, person\.sub\)/g) ?? []).length === 2 && /seenRole\(who\.role, await viewingAsManager\(\)/.test(api) &&
       /export async function rvAllowedFor\([^)]*\): Promise<boolean> \{\n  if \(await viewingAsManager\(\)\) return false;/.test(gate) &&
-      /export async function agencyOwner\(personId: string\): Promise<boolean> \{\n  if \(await viewingAsManager\(\)\) return false;\n  return agencyOwnerSeat\(personId\);/.test(gate) &&
+      // repinned wave 4 A13 (PR 342): the kept seat + `fresh` (the models sync's POST) — viewingAsManager still FIRST
+      /export async function agencyOwner\(personId: string, o: \{ fresh\?: boolean \} = \{\}\): Promise<boolean> \{\n  if \(await viewingAsManager\(\)\) return false;\n  return o\.fresh \? readSeat\(personId, true\) : agencyOwnerSeat\(personId\);\n\}/.test(gate) &&
+      /export const agencyOwnerSeat = cache\(async \(personId: string\): Promise<boolean> => readSeat\(personId, false\)\);/.test(gate) &&
       readdirSync(join(ROOT, "src/app/api"), { recursive: true }).every((f) => !String(f).endsWith(".ts") || !src(join("src/app/api", String(f))).includes("agencyOwnerSeat")) &&
       // OP9 early flush: the layout's reads moved to lib/shell/shellSeed.ts (the seat is asked there, bounded)
       /agencyOwnerSeat\(userId\)/.test(layout + src("src/lib/shell/shellSeed.ts")) && /role: seenRole\(seeded\.role, true, \{ accountId, personId: userId \}\)/.test(layout) &&

@@ -27,7 +27,7 @@ import { readFile } from "node:fs/promises";
 import sharp from "sharp";
 import { join } from "node:path";
 import { ownerSetOf } from "@/lib/storageOwners";
-import { putBytesToR2 } from "@/lib/r2";
+import { R2_PUBLIC, headR2, putBytesToR2 } from "@/lib/r2";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import { roomDepthPng } from "@/lib/characterSwap/roomDepthFile";
 import { gridCrops } from "@/lib/carousel/grid";
@@ -200,12 +200,16 @@ export const mediaNode: NodeDef = {
         return { ok: true, outputs: { url: put.url, seconds: null, width: clean.width, height: clean.height } };
       }
       if (op === "split") {
-        // one grid at a time (the worker's memory); the run, the step, the attempt, the grid and the panel name each file
+        // one grid at a time (the worker's memory); the step (its full id: per run, key and map item, the same on every
+        // attempt — the rows' ids use it too), the grid and the panel name each file — not the attempt (wave 4 A11, 12-12):
+        // a retry finds its panels stored and uses them, and no attempt leaves a file no row points at (forward only:
+        // nothing overwritten, nothing deleted). Not the run id's first 8 hex: two runs sharing them would share files.
         const grids = Array.isArray(w.grids) ? w.grids : [];
         if (!grids.length || grids.length > GRID_SPLIT_MAX) throw new WanMediaError(`Give 1–${GRID_SPLIT_MAX} grids to cut.`);
         const urls: (string | null)[] = [];
         const rows: Record<string, unknown>[] = [];
         let size: { width: number; height: number } | null = null;
+        const stepPart = ctx.stepId.replace(/[^A-Za-z0-9_-]/g, "_"); // a uuid (rows.ts stepId); sanitized for the path
         for (const [g, v] of grids.entries()) {
           if (v === null || v === undefined || v === "") {
             urls.push(null, null, null, null);
@@ -217,10 +221,12 @@ export const mediaNode: NodeDef = {
           const cut = await splitGridPngs(src);
           size ??= { width: cut.width, height: cut.height };
           for (const [i, png] of cut.pngs.entries()) {
-            const put = await putBytesToR2(`uploads/${ctx.userId}/grid-${ctx.runId.slice(0, 8)}-${ctx.stepKey}-${ctx.attempt}-${g + 1}-${i + 1}.png`, png, "image/png");
-            urls.push(put.url);
+            const panelKey = `uploads/${ctx.userId}/grid-${stepPart}-${g + 1}-${i + 1}.png`;
+            const stored = await headR2(panelKey);
+            const url = stored?.size ? `${R2_PUBLIC()}/${panelKey}` : (await putBytesToR2(panelKey, png, "image/png")).url;
+            urls.push(url);
             rows.push(gridCutRow({
-              id: cutGenerationId(ctx.stepId, g + 1, i + 1), userId: ctx.userId, characterId: ctx.characterId, url: put.url,
+              id: cutGenerationId(ctx.stepId, g + 1, i + 1), userId: ctx.userId, characterId: ctx.characterId, url,
               grid: g + 1, panel: i + 1, of: gridUrl, width: cut.width, height: cut.height, now: new Date(ctx.now()).toISOString(), extraParams: ctx.extraParams,
             }));
           }

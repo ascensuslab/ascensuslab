@@ -181,6 +181,12 @@ async function releaseLay(store: FileStore, ownerId: string, id: string, token: 
  *  never asked again (wave 4 A8, 12-12: it stayed "working", the page polling it every 5 s for good) */
 const goneOf = (now: string): Partial<DubItem> => ({ state: "failed", error: DUB_WORDS.gone, finished_at: now, lay: null });
 
+/** a 404 this soon after the dub was made can be ElevenLabs not having it readable yet (the audit's read of PR 337):
+ *  "gone" only once the dub is this old; younger, it stays working and the page asks again */
+const DUB_GONE_AFTER_MS = 120_000;
+/** a 404's patch: gone when the dub is old enough (or its age can't be read), else nothing (still working) */
+const notFoundOf = (item: DubItem, now: string): Partial<DubItem> => (Date.parse(now) - Date.parse(item.created_at) < DUB_GONE_AFTER_MS ? {} : goneOf(now));
+
 /** v2: ElevenLabs' project + language → the history's patch (the file laid and stored once completed). */
 async function refreshV2(el: ElevenDubbing, media: DubMedia, store: FileStore, ownerId: string, item: DubItem, now: string): Promise<Partial<DubItem>> {
   let p: ElProject;
@@ -191,7 +197,7 @@ async function refreshV2(el: ElevenDubbing, media: DubMedia, store: FileStore, o
     languageId = item.languageId ?? p.language_ids[0] ?? null;
     l = languageId && p.status !== "failed" ? await el.getLanguage(item.id, languageId) : null;
   } catch (e) {
-    if (isElNotFound(e)) return goneOf(now);
+    if (isElNotFound(e)) return notFoundOf(item, now);
     throw e;
   }
   const state = dubV2StateOf(p.status, l?.status);
@@ -231,7 +237,7 @@ async function refreshV1(el: ElevenDubbing, store: FileStore, ownerId: string, i
   try {
     d = await el.get(item.id);
   } catch (e) {
-    if (isElNotFound(e)) return goneOf(now);
+    if (isElNotFound(e)) return notFoundOf(item, now);
     throw e;
   }
   const state = dubStateOf(d.status, d.error);

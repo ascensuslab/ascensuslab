@@ -123,3 +123,5 @@ the Playground too. What this means for you:
 - 2026-12-12 · Wave 4 A4/A7/A8 · `src/lib/dubbing/server.ts`, `media.ts`, `eleven.ts`, `model.ts` (DB1/DB2): one lay per
   finished dub (a claim on the history entry, `lay`), a 404 at ElevenLabs = failed (`DUB_WORDS.gone`), ffmpeg's partial
   output removed on a failure, cutPart's unlink awaited. `docs/changes/2026-12-12-wave4-dubbing.md`.
+- 2026-12-12 · Wave 4 A8b · `src/lib/dubbing/server.ts`: a 404 within 2 minutes of the dub's `created_at` keeps it
+  working (ElevenLabs may not have it readable yet); older = gone, as before. `docs/changes/2026-12-12-wave4-dubbing.md`.
