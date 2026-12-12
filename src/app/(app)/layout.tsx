@@ -22,8 +22,7 @@ import { getProviderKeyStates } from "@/lib/providerKeyStore";
 import { isOwnStorageUrl } from "@/lib/media";
 import { displayStillOf } from "@/lib/poster";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { BRAND } from "@/lib/brand";
-import { clientDomains, rvAllowed } from "@/lib/voice/gate";
+import { rvAllowedFor } from "@/lib/voice/ownerGate";
 import { thumbUrl } from "@/lib/thumb";
 import { soloSeed, type TeamRole, type TeamSeed } from "@/lib/team";
 import { readTeamSeed } from "@/lib/teamStore";
@@ -130,15 +129,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const email = typeof data?.claims?.email === "string" && data.claims.email ? data.claims.email : null;
   const display = name ?? email ?? "";
   const role: TeamRole = accountId === userId ? "owner" : "manager";
-  const [keyStates, ambient, rawTeam] = await Promise.all([
+  const [keyStates, ambient, rawTeam, rv] = await Promise.all([
     readKeyStates(accountId),
     readAmbient(accountId),
     readTeam(accountId, { id: userId, name: display, role }),
+    rvAllowedFor(email, userId),
   ]);
   const team = role === "manager" ? rawTeam : (profile.teamReady ? namedSeed(rawTeam, display) : undefined);
 
   return (
-    <AppShell initialKeyStates={keyStates} account={{ name: name ?? email ?? "", email, rv: rvAllowed(email, process.env.RV_PREVIEW_EMAILS, clientDomains(BRAND.clientEmailDomain)) }} ambient={ambient} team={team}>
+    <AppShell initialKeyStates={keyStates} account={{ name: name ?? email ?? "", email, rv }} ambient={ambient} team={team}>
       {children}
     </AppShell>
   );

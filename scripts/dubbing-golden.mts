@@ -277,7 +277,8 @@ for (const r of ["dubbing/route.ts", "dubbing/[id]/route.ts", "dubbing/[id]/file
   eq(`route ${r}: every handler starts with the RV gate`, [all.length > 0, handlers.length === all.length], [true, true]);
 }
 eq("route [id]: maxDuration 300 (the copy)", /export const maxDuration = 300;/.test(src("src/app/api/voice/dubbing/[id]/route.ts")), true);
-eq("page: gated on rvAllowed → notFound()", /if \(!rvAllowed\(email, process\.env\.RV_PREVIEW_EMAILS, clientDomains\(BRAND\.clientEmailDomain\)\)\) notFound\(\);/.test(src("src/app/(app)/dubbing/page.tsx")), true);
+// repinned RV-OWN 12-12: the page gates through ownerGate.ts (the list OR an agency owner) — was rvAllowed(email, …)
+eq("page: gated on rvAllowedFor → notFound()", /if \(!\(await rvAllowedFor\(email, personId\)\)\) notFound\(\);/.test(src("src/app/(app)/dubbing/page.tsx")), true);
 eq("account menu: Dubbing only when `dubbing`", /\{dubbing && \(\s*<Link href="\/dubbing"/.test(src("src/components/shell/AccountMenu.tsx")), true);
 
 // ── the page and the menu, rendered (no browser: the first paint) ──
