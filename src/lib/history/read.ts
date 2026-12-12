@@ -10,7 +10,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { missingColumn } from "@/lib/team";
-import { pageAll } from "@/lib/pageAll";
+import { pageAll, readTopRows } from "@/lib/pageAll";
 import { readInLanes } from "@/lib/parallel";
 import { RAW_SORT_SLUG } from "@/lib/rawSort/definition";
 import { fetchBatchList, type BatchRow } from "@/components/history/batchAggs";
@@ -85,8 +85,11 @@ async function readReelHandles(sb: Sb, ids: readonly (string | null)[]): Promise
 export async function readWorkflowRuns(sb: Sb, limit: number, prev: WfRaw | null = null): Promise<WfRaw> {
   // RS1 (2026-12-08): the Library's Raw sort runs (one reader call per new Raw picture — src/lib/rawSortServer.ts) are
   // not tries: left out of History (their cost still counts in Costs)
+  // past PostgREST's 1,000-row clamp in pages (readTopRows): Show older at scale 32 asks 1,920 runs
   const read = (cols: string) =>
-    sb.from("workflow_runs").select(cols).is("parent_run_id", null).or(`workflow_slug.is.null,workflow_slug.neq.${RAW_SORT_SLUG}`).order("created_at", { ascending: false }).range(0, limit - 1);
+    readTopRows(limit, (from, to) =>
+      sb.from("workflow_runs").select(cols).is("parent_run_id", null).or(`workflow_slug.is.null,workflow_slug.neq.${RAW_SORT_SLUG}`).order("created_at", { ascending: false }).range(from, to),
+    );
   let { data, error } = await read(byCol ? RUN_COLS_BY : RUN_COLS);
   if (error && byCol && missingColumn(error, "started_by")) {
     byCol = false; // no started_by on this database — the runs without it
@@ -143,12 +146,15 @@ export async function readWorkflowRuns(sb: Sb, limit: number, prev: WfRaw | null
 export async function readBarRows(sb: Sb, limit: number): Promise<{ rows: BarGen[]; more: boolean }> {
   // the rows a workflow made belong to their run; a Bulk batch's to the batch
   const base = () => sb.from("generations").select(byCol ? BAR_COLS_BY : BAR_COLS).is("archived_at", null).is("batch_id", null);
-  let res = await base().is("params->workflow", null).order("created_at", { ascending: false }).range(0, limit - 1);
+  // past PostgREST's 1,000-row clamp in pages (readTopRows): Show older at scale 16 asks 1,920 rows — one read of them
+  // answered 1,000, `more` read false and the older rows were never reached (12-08)
+  const top = (q: () => ReturnType<typeof base>) => readTopRows(limit, (from, to) => q().order("created_at", { ascending: false }).range(from, to));
+  let res = await top(() => base().is("params->workflow", null));
   if (res.error && byCol && missingColumn(res.error, "started_by")) {
     byCol = false; // no started_by on this database — the rows without it
-    res = await base().is("params->workflow", null).order("created_at", { ascending: false }).range(0, limit - 1);
+    res = await top(() => base().is("params->workflow", null));
   }
-  if (res.error) res = await base().order("created_at", { ascending: false }).range(0, limit - 1); // a PostgREST that refuses the JSON path
+  if (res.error) res = await top(base); // a PostgREST that refuses the JSON path
   if (res.error) throw new Error(res.error.message);
   const all = (res.data ?? []) as unknown as BarGen[];
   const rows = all.filter((g) => !(isObj(g.params) && isObj(g.params.workflow))).map(slimBarRow);

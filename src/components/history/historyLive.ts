@@ -53,6 +53,10 @@ export function patchRows<R extends HeldRows>(raw: R, row: Obj): R | null {
   return null;
 }
 
+/** a status that moves on its own (OP11 12-12: "paused" is live for the views, but a paused run or item moves only when
+ *  someone continues it, which changes its status — so a paused one with the same status as last time is settled) */
+const moves = (status: string): boolean => status !== "paused" && isLiveStatus(status);
+
 /** the ids of `runs` that were read before with the same status and are settled (see the header): not live, and none of
  *  its held children or outputs live either (a cancelled run's paid step can still be settling) */
 export function settledRunIds(prev: WfRaw | null, runs: readonly Pick<WfRunLite, "id" | "status">[]): Set<string> {
@@ -61,8 +65,8 @@ export function settledRunIds(prev: WfRaw | null, runs: readonly Pick<WfRunLite,
   const before = new Map(prev.runs.map((r) => [r.id, r.status]));
   const ownerOf = new Map<string, string>(prev.kids.map((k) => [k.id, k.parent_run_id]));
   const moving = new Set<string>();
-  for (const k of prev.kids) if (isLiveStatus(k.status)) moving.add(k.parent_run_id);
-  for (const g of prev.gens) if (isLiveStatus(g.status)) moving.add(ownerOf.get(g.run_id) ?? g.run_id);
-  for (const r of runs) if (before.get(r.id) === r.status && !isLiveStatus(r.status) && !moving.has(r.id)) out.add(r.id);
+  for (const k of prev.kids) if (moves(k.status)) moving.add(k.parent_run_id);
+  for (const g of prev.gens) if (moves(g.status)) moving.add(ownerOf.get(g.run_id) ?? g.run_id);
+  for (const r of runs) if (before.get(r.id) === r.status && !moves(r.status) && !moving.has(r.id)) out.add(r.id);
   return out;
 }
