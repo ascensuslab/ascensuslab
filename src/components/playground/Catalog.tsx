@@ -22,7 +22,7 @@
 // search + the view switch, one column.
 
 import Link from "next/link";
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Suspense, memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useIsPhone } from "@/lib/useIsPhone";
 import {
   ARROW_PATH,
@@ -692,8 +692,9 @@ function readView(): CatView {
   }
 }
 
-/** every provider's models in one catalogue, by family */
-export default function Catalog() {
+/** every provider's models in one catalogue, by family; `canSync` = whether this person may add new models (the page's
+ *  read of their agency owner seat — the "New models" button waits for it, the catalogue does not) */
+export default function Catalog({ canSync }: { canSync: Promise<boolean> }) {
   const phone = useIsPhone();
   const { all, curated } = useCatalogLists();
   const used = useUsedCounts();
@@ -750,7 +751,11 @@ export default function Catalog() {
       onJson={() => setFilters((f) => ({ ...f, json: !f.json }))}
       onFree={() => setFilters((f) => ({ ...f, free: !f.free }))}
       onQuery={(q) => setFilters((f) => ({ ...f, q }))}
-      tools={<NewModelsButton phone={phone} />}
+      tools={
+        <Suspense fallback={null}>
+          <NewModelsButton phone={phone} canSync={canSync} />
+        </Suspense>
+      }
     />
   );
 }

@@ -16,6 +16,20 @@ import { createClient } from "@/lib/supabase/server";
 import { isRunId } from "@/components/playground/modelPageView";
 import { llmHref, modelHref } from "@/components/playground/catalogView";
 import { getLlmModel } from "@/lib/workflows/llmCatalog";
+import { claimsOptions } from "@/lib/supabase/jwks";
+import { agencyOwner } from "@/lib/voice/ownerGate";
+
+/** wave 4 A2: whether the signed-in person may add new models — a live owner seat on the agency's team account (the
+ *  POST's own gate, api/models/updates). Not awaited: the catalogue streams, the "New models" button waits for it. */
+async function canSyncModels(): Promise<boolean> {
+  try {
+    const { data } = await (await createClient()).auth.getClaims(undefined, claimsOptions());
+    const sub = typeof data?.claims?.sub === "string" ? data.claims.sub : "";
+    return sub ? await agencyOwner(sub) : false;
+  } catch {
+    return false;
+  }
+}
 
 /** a Playground workflow run of the user's (RLS) → its model's page with ?run=; null = none of those */
 async function playgroundRunHref(supabase: Awaited<ReturnType<typeof createClient>>, run: string): Promise<string | null> {
@@ -45,5 +59,5 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
     }
     if (to) redirect(to);
   }
-  return <Catalog />;
+  return <Catalog canSync={canSyncModels()} />;
 }

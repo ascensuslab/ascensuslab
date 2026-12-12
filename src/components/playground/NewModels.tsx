@@ -8,9 +8,8 @@
 // "Show all models", with their own settings from their schema). While it runs the panel asks again every 20 s. The
 // check runs when the panel first opens. The rules: src/lib/models/updates.ts.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
-import { useTeam } from "@/lib/useTeam";
 import { apiCall } from "@/lib/apiCall";
 import type { ModelsCheck, ProviderCheck } from "@/lib/models/updates";
 
@@ -172,13 +171,16 @@ export function ModelsBoxView({ s, owner }: { s: ModelsBoxState; owner: boolean 
   );
 }
 
-/** The title row's "New models" button and its panel — an owner only (null otherwise); the check runs on the first open. */
-export function NewModelsButton({ phone = false }: { phone?: boolean }) {
-  const team = useTeam();
+/** The title row's "New models" button and its panel — the agency's owners only (`canSync`: the Playground page's
+ *  answer from their owner seat, voice/ownerGate.ts agencyOwner, the same gate as the POST; wave 4 A2 — every solo
+ *  account is its own "owner", so the team role was no gate); null otherwise. The check runs on the first open. Under
+ *  a Suspense boundary: the page streams before the seat is read. */
+export function NewModelsButton({ phone = false, canSync }: { phone?: boolean; canSync: Promise<boolean> }) {
+  const allowed = use(canSync);
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const s = useModelsBox();
-  if (team.role !== "owner") return null;
+  if (!allowed) return null;
   const toggle = () => {
     if (!open && !s.check && !s.busy) s.onCheck();
     setOpen((v) => !v);
