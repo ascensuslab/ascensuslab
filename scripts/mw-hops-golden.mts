@@ -141,18 +141,92 @@ check("wiring: the middleware, the (app) layout and the API gate pass the keys; 
   /activeMs = performance\.now\(\) - tActive;\s*if \(profile && profile\.is_active === false\)/.test(mw),
 ], [true, true, true, true, 1, true]);
 {
-  const bg = mw.slice(mw.indexOf('} else if (step === "background") {'), mw.indexOf("// HA1: the Trend Hub auto-link"));
-  const blk = mw.slice(mw.indexOf('if (step === "block") {'), mw.indexOf('} else if (step === "background") {'));
-  check("wiring M2: the step from lockStep; block reads in the request and stops a deactivated account; background: token taken in the request, the re-check through readActiveRest only (no cookie client after the answer), waitUntil", [
-    mw.includes("const step = lockStep(mwLock.seen.get(userId), Date.now());"),
+  const lockAt = mw.indexOf("let step = lockStep(mwLock.seen.get(userId), Date.now());");
+  const blk = mw.slice(mw.indexOf('if (step === "block") {'), mw.indexOf('} else if (step === "background" && token) {'));
+  const bg = mw.slice(mw.indexOf('} else if (step === "background" && token) {'), mw.indexOf("// HA1: the Trend Hub auto-link"));
+  const pre = mw.slice(lockAt, mw.indexOf('if (step === "block") {'));
+  check("wiring M2: the step from lockStep; the token taken in the request, none → the block path; block reads in the request and stops a deactivated account; background: readActiveRest only (no cookie client after the answer), waitUntil", [
+    lockAt > 0,
+    pre.includes("const { data: sess } = await supabase.auth.getSession();") && pre.includes("token = sess.session?.access_token;") && pre.includes('if (!token) step = "block";'),
     blk.includes('.from("profiles")') && blk.includes("markLocked(mwLock, userId);") && blk.includes('url.search = "?error=deactivated";') && blk.includes("return NextResponse.redirect(url);") && blk.includes("if (profile) markActive(mwLock, userId, Date.now());"),
-    bg.includes("const { data: sess } = await supabase.auth.getSession();") && bg.includes("const token = sess.session?.access_token;"),
-    /recheck\(mwLock, uid, \(\) => readActiveRest\(process\.env\.NEXT_PUBLIC_SUPABASE_URL!, process\.env\.NEXT_PUBLIC_SUPABASE_ANON_KEY!, token, uid\)\)/.test(bg),
+    /recheck\(mwLock, uid, \(\) => readActiveRest\(process\.env\.NEXT_PUBLIC_SUPABASE_URL!, process\.env\.NEXT_PUBLIC_SUPABASE_ANON_KEY!, bearer, uid\)\)/.test(bg),
     bg.includes("event?.waitUntil(later);"),
-    !bg.includes(".from(") && (bg.match(/supabase\./g) ?? []).length === 1,
+    !bg.includes(".from(") && !/supabase\./.test(bg),
     !mw.includes("mwActiveSeen"),
     mw.includes("if (userId && !isPublic && !pathname.startsWith(\"/api/\")) {"),
   ], [true, true, true, true, true, true, true, true]);
+}
+
+// M2, the real middleware offline: a signed-in session (a JWT signed by the test key, the keys served by a fake
+// well-known URL), the profile read answered by a fake REST — a locked account is stopped by the block path
+{
+  const BASE = "https://mwhopsgoldenproject0.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_URL = BASE;
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "golden-anon";
+  const active: Record<string, boolean> = {};
+  const reads: { id: string; via: "client" | "plain"; bearer: string | null }[] = [];
+  const was = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    const h = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    if (u.pathname.endsWith("/.well-known/jwks.json")) return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { "content-type": "application/json" } });
+    if (u.pathname === "/rest/v1/profiles") {
+      const id = (u.searchParams.get("id") ?? "").replace(/^eq\./, "");
+      reads.push({ id, via: h.has("x-client-info") ? "client" : "plain", bearer: h.get("authorization") });
+      const rows = id in active ? [{ is_active: active[id] }] : [];
+      const one = (h.get("accept") ?? "").includes("vnd.pgrst.object");
+      return new Response(JSON.stringify(one ? (rows[0] ?? null) : rows), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  const signFor = async (sub: string) => {
+    const hd = b64u(JSON.stringify({ alg: "ES256", typ: "JWT", kid: "test-kid-1" }));
+    const pl = b64u(JSON.stringify({ sub, email: "golden@example.com", role: "authenticated", aud: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 }));
+    const sig = await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, Buffer.from(`${hd}.${pl}`));
+    return `${hd}.${pl}.${b64u(sig)}`;
+  };
+  const cookieFor = async (sub: string) => {
+    const token = await signFor(sub);
+    const session = { access_token: token, token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: "golden-refresh", user: { id: sub, aud: "authenticated", role: "authenticated", email: "golden@example.com" } };
+    return { token, cookie: `sb-mwhopsgoldenproject0-auth-token=base64-${b64u(JSON.stringify(session))}; rs_hub_auto=1` };
+  };
+  const { NextRequest } = await import("next/server");
+  const { middleware } = await import("../src/middleware");
+  const DOC = { "sec-fetch-dest": "document", "sec-fetch-mode": "navigate", "sec-fetch-site": "none" };
+  const view = async (sub: string, path = "/feed") => {
+    const { cookie } = await cookieFor(sub);
+    const res = await middleware(new NextRequest(`https://www.ascensuslab.com${path}`, { method: "GET", headers: { ...DOC, cookie } }));
+    return { status: res.status, location: res.headers.get("location"), timing: res.headers.get("server-timing") ?? "" };
+  };
+  const realNow = Date.now;
+  const at = (ms: number) => { Date.now = () => realNow() + ms; };
+  try {
+    const L = "bbbbbbbb-0000-4000-8000-00000000000b";
+    active[L] = false;
+    reads.length = 0;
+    const l1 = await view(L);
+    const l2 = await view(L);
+    check("block path, a locked account with no entry: 307 to /login?error=deactivated, read in the request, no entry left (the next view reads again)", [l1.status, l1.location && new URL(l1.location).pathname + new URL(l1.location).search, l2.status, reads.map((r) => r.via)], [307, "/login?error=deactivated", 307, ["client", "client"]]);
+    const A = "cccccccc-0000-4000-8000-00000000000c";
+    active[A] = true;
+    reads.length = 0;
+    const a1 = await view(A);
+    const a2 = await view(A);
+    check("an active account: the first view reads in the request, the next one inside 15 s does not", [a1.status, /mw-active;dur=\d/.test(a1.timing), a2.status, a2.timing.includes('mw-active;dur=0;desc="cached"'), reads.length], [200, true, 200, true, 1]);
+    // 20 s later, switched off: this view passes and re-checks in the background with the token, then the next one is a 307
+    active[A] = false;
+    at(20_000);
+    const { token: tokA } = await cookieFor(A);
+    const a3 = await view(A);
+    await new Promise((r) => setTimeout(r, 20));
+    const bgRead = reads.at(-1);
+    at(21_000);
+    const a4 = await view(A);
+    check("20 s later, switched off: one more page (desc background), the re-check by a plain fetch with the person's token, then 307", [a3.status, a3.timing.includes('mw-active;dur=0;desc="background"'), bgRead?.via, bgRead?.bearer?.split(".").length === 3 && bgRead?.bearer?.startsWith("Bearer "), tokA.split(".").length, a4.status, a4.location && new URL(a4.location).search], [200, true, "plain", true, 3, 307, "?error=deactivated"]);
+  } finally {
+    Date.now = realNow;
+    globalThis.fetch = was;
+  }
 }
 
 console.log(`mw-hops golden: ${pass}/${pass + fail}`);

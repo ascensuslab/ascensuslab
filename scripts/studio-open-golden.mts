@@ -11,7 +11,7 @@ import { plainTryIds, stripKeyOf, triesOfRows, usedViewOf } from "../src/lib/stu
 import { filterOfSession, openOf, type StudioSession } from "../src/lib/studio/session";
 import { primeOpen, resetPrimed, takeStrip, takeViews } from "../src/components/studio/play/openPrimed";
 import { firstRead } from "../src/components/studio/play/firstRead";
-import { leadsToStudio, openUrlOf, resetStarted, startOpen, takeStarted } from "../src/components/studio/play/openEarly";
+import { EARLY_DEADLINE_MS, leadsToStudio, openUrlOf, resetStarted, startOpen, takeStarted, withDeadline } from "../src/components/studio/play/openEarly";
 
 let pass = 0, fail = 0;
 const check = (name: string, got: unknown, want: unknown) => {
@@ -347,6 +347,30 @@ check("plainTryIds", plainTryIds(triesOfRows([
     earlySrc.includes('fetch(k===null?${j(openUrlOf("all", null))}:${j(openUrlOf("all", MARK))}.replace(${j(MARK)},k),'),
     readFileSync("src/components/studio/play/openEarly.ts", "utf8").includes("const boot = takeStudioEarly(who, kept, host, now);"),
   ], [true, true, true, true, true, true]);
+}
+
+// the 4 s deadline: a taken early read that never answers is abandoned (useSessions reads again); a late answer is ignored
+{
+  const was = globalThis.fetch;
+  globalThis.fetch = (() => new Promise<Response>(() => {})) as typeof fetch; // a stuck connection
+  resetStarted();
+  startOpen("acc~me", S1, 1000);
+  const t0 = Date.now();
+  const stuck = await takeStarted("acc~me", S1, 1001, undefined, 40)!.then(() => "answered", (e: Error) => e.message);
+  check("press read stuck: the take rejects at its deadline", [stuck, Date.now() - t0 >= 35], ["early open read: no answer in 40 ms", true]);
+  const box: Record<string, unknown> = { [STUDIO_EARLY_KEYS.answer]: new Promise(() => {}), [STUDIO_EARLY_KEYS.at]: 5000, [STUDIO_EARLY_KEYS.who]: "acc~me", [STUDIO_EARLY_KEYS.kept]: S1 };
+  const bootStuck = await takeStarted("acc~me", S1, 5001, box, 40)!.then(() => "answered", (e: Error) => e.message);
+  check("boot read stuck: the take rejects at its deadline", bootStuck, "early open read: no answer in 40 ms");
+  globalThis.fetch = was;
+  resetStarted();
+  let late: (v: number) => void = () => {};
+  const slow = new Promise<number>((r) => { late = r; });
+  const d = withDeadline(slow, 30).then((v) => `got ${v}`, (e: Error) => e.message);
+  const first = await d;
+  late(7);
+  await new Promise((r) => setTimeout(r, 5));
+  check("withDeadline: an answer in time passes; one too late is ignored; a rejection passes through", [await withDeadline(Promise.resolve(3), 30), first, await withDeadline(Promise.reject(new Error("no")), 30).catch((e: Error) => e.message)], [3, "early open read: no answer in 30 ms", "no"]);
+  check("the deadline is 4 s, the take's default", [EARLY_DEADLINE_MS, /deadlineMs = EARLY_DEADLINE_MS\): Promise<StudioOpen> \| null \{/.test(readFileSync("src/components/studio/play/openEarly.ts", "utf8")), (readFileSync("src/components/studio/play/openEarly.ts", "utf8").match(/withDeadline\((?:s\.answer|boot\.then)/g) ?? []).length], [4000, true, 2]);
 }
 
 // wiring
