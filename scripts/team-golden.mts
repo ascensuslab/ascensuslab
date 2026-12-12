@@ -2530,7 +2530,8 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
       /export async function rvAllowedFor\([^)]*\): Promise<boolean> \{\n  if \(await viewingAsManager\(\)\) return false;/.test(gate) &&
       /export async function agencyOwner\(personId: string\): Promise<boolean> \{\n  if \(await viewingAsManager\(\)\) return false;\n  return agencyOwnerSeat\(personId\);/.test(gate) &&
       readdirSync(join(ROOT, "src/app/api"), { recursive: true }).every((f) => !String(f).endsWith(".ts") || !src(join("src/app/api", String(f))).includes("agencyOwnerSeat")) &&
-      /agencyOwnerSeat\(userId\)/.test(layout) && /role: seenRole\(seeded\.role, true, \{ accountId, personId: userId \}\)/.test(layout) &&
+      // OP9 early flush: the layout's reads moved to lib/shell/shellSeed.ts (the seat is asked there, bounded)
+      /agencyOwnerSeat\(userId\)/.test(layout + src("src/lib/shell/shellSeed.ts")) && /role: seenRole\(seeded\.role, true, \{ accountId, personId: userId \}\)/.test(layout) &&
       /<\/div>\n      \{\/\* VA1[^]*?\{account\.viewAs\?\.on \? <ViewAsNotice \/> : null\}\n    <\/>/.test(shell) && /\.va-float\{position:fixed;[^}]*z-index:200;/.test(css));
 }
 
