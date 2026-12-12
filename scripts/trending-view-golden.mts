@@ -312,5 +312,41 @@ section("(f) PR 3: a followed profile's library on the same contract");
   check("query: a bad `last` is ignored", libraryQueryOf(new URLSearchParams("profile=lena.k&last=x'%3B"))?.f.character, null);
 }
 
+section("(g) SP-W5 4: where the view's time goes on the server (Server-Timing), the answer unchanged");
+{
+  const { readFileSync } = await import("node:fs");
+  const V = (await import("@/lib/trending/view")) as Record<string, unknown>;
+  const viewTimingOf = V.viewTimingOf as ((t: Record<string, number>) => string) | undefined;
+  const timed = V.timed as (<T>(t: Record<string, number> | undefined, k: string, p: () => Promise<T>, now?: () => number) => Promise<T>) | undefined;
+  check("viewTimingOf: each part measured, in the parts' order, ms to 0.1; nothing measured = empty", viewTimingOf ? [viewTimingOf({ saved: 4, gate: 12.34, index: 30.06, read: 50, other: Number.NaN }), viewTimingOf({})] : null, ["gate;dur=12.3, read;dur=50, index;dur=30.1, saved;dur=4", ""]);
+  check("the parts: the gate, the read, round 1 (index, chars, marks, other), the view, round 2 (rows, copies, saved), json, bytes", V.VIEW_TIMING_PARTS ?? null, ["gate", "read", "index", "chars", "marks", "other", "view", "rows", "copies", "saved", "json", "bytes"]);
+  if (timed) {
+    let clock = 0;
+    const t: Record<string, number> = {};
+    const got = await timed(t, "index", async () => "ok", () => (clock += 7));
+    let threw = false;
+    try {
+      await timed(t, "chars", () => Promise.reject(new Error("boom")), () => (clock += 7));
+    } catch {
+      threw = true;
+    }
+    const none = await timed(undefined, "marks", async () => 3);
+    check("timed: the answer passes through and its time is kept; a failure keeps none and still throws; no timings = the read as it was", [got, t, threw, none], ["ok", { index: 7 }, true, 3]);
+  } else check("timed exists", false, true);
+  const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  const view = src("src/lib/trending/view.ts");
+  const route = src("src/app/api/trending/view/route.ts");
+  check("readView: round 1 still side by side, each part timed", /Promise\.all\(\[\s*timed\(t, "index", \(\) => indexOf\(source, f\.type, sort\)\),\s*timed\(t, "chars", \(\) => charactersOf\(accountId\)\),\s*timed\(t, "marks", \(\) => marksOf\(accountId\)\),\s*timed\(t, "other", \(\) =>/.test(view), true);
+  check("readView: the view computed is timed; round 2 gets the timings", [/const v0 = performance\.now\(\);\s*const v = viewOf\(list, f, chars, marks, Date\.now\(\)\);\s*if \(t\) t\.view = performance\.now\(\) - v0;/.test(view), view.includes("const items = await itemsOf(accountId, ids.slice(0, limit), source, t);")], [true, true]);
+  check("withAccount: rows, copies and saved still side by side, each timed", /Promise\.all\(\[timed\(t, "rows", read\), timed\(t, "copies", \(\) => withCopies\(accountId, keys\)\), timed\(t, "saved", \(\) => withSaved\(accountId, keys\)\)\]\)/.test(view), true);
+  check("a library's view: its reads timed the same way", [/Promise\.all\(\[timed\(t, "index", \(\) => libraryIndexOf\(source, q\)\), timed\(t, "chars", \(\) => charactersOf\(accountId\)\), timed\(t, "marks", \(\) => marksOf\(accountId\)\)\]\)/.test(view), view.includes("readLibraryView(accountId, sp, t)")], [true, true]);
+  check("the route: the gate and the read timed, the same JSON body, Server-Timing on the answer, no route config", [
+    /const t0 = performance\.now\(\);\s*const \{ user, refusal \} = await requireActiveUser\(\);\s*if \(!user\) return refusal;\s*const t: ViewTimings = \{ gate: performance\.now\(\) - t0 \};/.test(route),
+    route.includes("const v = await timed(t, \"read\", () => readView(user.id, req.nextUrl.searchParams, t));"),
+    route.includes('new NextResponse(body, { headers: { "Content-Type": "application/json", "Server-Timing": viewTimingOf(t) } })'),
+    /export const (maxDuration|runtime|dynamic|revalidate|preferredRegion)\b/.test(route),
+  ], [true, true, true, false]);
+}
+
 console.log(`\n${pass}/${pass + fail} OK`);
 process.exit(fail ? 1 : 0);
