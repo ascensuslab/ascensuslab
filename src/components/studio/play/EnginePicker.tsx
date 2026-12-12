@@ -151,8 +151,9 @@ export default function EnginePicker({ kind, value, onPick, allowSwitch = false,
   const menuKind: EngineKind = canSwitch ? browseKind : kind;
   const kit = ENGINE_KITS[menuKind];
 
-  // ST-4 (OP3): read what is shown — the list of the engine in use at once (the trigger names it), the menu's tab's list
-  // and the specs (its chips) once the menu is opened or the pointer rests on the trigger; never both kinds on open
+  // ST-4 (OP3): read what is shown — the list of the engine in use at once (the trigger names it); once the menu is
+  // opened or the pointer rests on the trigger, the specs (its chips) and, with the Image | Video tabs, the other tab's
+  // list and specs too, so a switch of tab finds them read (cached for the tab's life: one read each)
   const [wantMenu, setWantMenu] = useState(false);
   const menuWanted = open || wantMenu;
   useEffect(() => {
@@ -167,18 +168,21 @@ export default function EnginePicker({ kind, value, onPick, allowSwitch = false,
   useEffect(() => {
     if (!menuWanted) return;
     let live = true;
-    const ek = ENGINE_KITS[menuKind];
-    if (menuKind !== kind)
-      readList(ek)
-        .then((l) => live && setLists((prev) => ({ ...prev, [menuKind]: l })))
-        .catch(() => live && setLists((prev) => ({ ...prev, [menuKind]: prev[menuKind] ?? [] })));
-    readSpecs(ek)
-      .then((sp) => live && setSpecsByKind((prev) => ({ ...prev, [menuKind]: sp })))
-      .catch(() => live && setSpecsByKind((prev) => ({ ...prev, [menuKind]: prev[menuKind] ?? {} })));
+    const kinds: readonly EngineKind[] = canSwitch ? ["image", "video"] : [menuKind];
+    for (const k of kinds) {
+      const ek = ENGINE_KITS[k];
+      if (k !== kind)
+        readList(ek)
+          .then((l) => live && setLists((prev) => ({ ...prev, [k]: l })))
+          .catch(() => live && setLists((prev) => ({ ...prev, [k]: prev[k] ?? [] })));
+      readSpecs(ek)
+        .then((sp) => live && setSpecsByKind((prev) => ({ ...prev, [k]: sp })))
+        .catch(() => live && setSpecsByKind((prev) => ({ ...prev, [k]: prev[k] ?? {} })));
+    }
     return () => {
       live = false;
     };
-  }, [menuWanted, menuKind, kind]);
+  }, [menuWanted, canSwitch, menuKind, kind]);
   useEffect(() => () => {
     if (hover.current) window.clearTimeout(hover.current);
   }, []);
@@ -219,8 +223,15 @@ export default function EnginePicker({ kind, value, onPick, allowSwitch = false,
   const owner = useTeam().role === "owner";
   /** the favourites this tab lists, the order starred */
   const favs = useMemo(() => (fav.ids ?? []).map((id) => byId.get(id)).filter((v): v is VideoVersion => v !== undefined), [fav.ids, byId]);
-  /** the short menu: the favourites only; nothing starred → the full menu, so nobody is left with an empty one */
-  const shortMenu = !showAll && favs.length > 0;
+  /** the tab's list is still being read (a failed read lands as an empty list) */
+  const reading = all === null;
+  /** the team has favourites in this tab; while reading, whether it has any at all (the shape the menu will land on;
+   *  the ★ list not read yet counts as yes) */
+  const starred = reading ? fav.ids === null || fav.ids.length > 0 : favs.length > 0;
+  /** the short menu: the favourites only; nothing starred → the full menu, so nobody is left with an empty one. A read
+   *  never changes the panel's shape: while the tab's list is on its way it stays the short menu (the 12-12 glitch: a
+   *  switch of the Image | Video tab showed the wide two-column menu, empty on the right, until the list landed) */
+  const shortMenu = !showAll && starred;
   /** the short menu's rows (Search within them), and the engine in use when it is not one of them (a selection
    *  never breaks) */
   const hit = (v: VideoVersion) => !needle || versionMatches(v, needle);
@@ -436,9 +447,17 @@ export default function EnginePicker({ kind, value, onPick, allowSwitch = false,
   const toolList = tools.filter(hitX);
   const customSec = customList.length ? [<div key="h-custom" className="bp-mgrp">Custom</div>, ...customList.map(extraRow)] : null;
   const toolSec = toolList.length ? [<div key="h-tools" className="bp-mgrp">Tools</div>, ...toolList.map(extraRow)] : null;
-  const loading = all === null ? <div className="bp-mnone">Loading the model list…</div> : null;
+  const loading = reading ? <div className="bp-mnone">Loading the model list…</div> : null;
   let body;
-  if (shortMenu) {
+  if (shortMenu && reading) {
+    // the Tools wait with the favourites, so the rows land in one go
+    body = (
+      <div className="vp-col vp-flat" role="listbox" aria-label="Team favourites">
+        {customSec}
+        {loading}
+      </div>
+    );
+  } else if (shortMenu) {
     body = (
       <div className="vp-col vp-flat" role="listbox" aria-label="Team favourites">
         {customSec}
@@ -575,7 +594,7 @@ export default function EnginePicker({ kind, value, onPick, allowSwitch = false,
           <input ref={search} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search models and tools" aria-label="Search models and tools" />
         </label>
         {body}
-        {favs.length ? (
+        {starred ? (
           <label className="vp-all">
             <input type="checkbox" role="switch" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
             <span className="vp-switch" aria-hidden />
