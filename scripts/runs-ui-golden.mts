@@ -240,7 +240,7 @@ const kid = (i: number, status: KidRowLite["status"], over: Partial<KidRowLite> 
   const line = (c: { chips: string[]; free: number }) => c.chips.join(" → ");
   check("A16 … in words (the free steps not shown — FR)", line(chipLine(VIDEO, NAMES)), "Who is who · Gemini 3.8 Flash → Wan 3.0 Prime");
   check("A17 … before the names land: the titles, never an id", chipLine(VIDEO), { chips: ["Who is who", "Wan 3.0 Prime"], free: 7 });
-  check("A18 one LLM step keeps its title", [line(chipLine(IMAGE, NAMES)), line(chipLine(CAR, NAMES))], ["Write the prompt · Gemini 3.8 Flash → Qwen 2.1", "Read the photo · Gemini 3.8 Flash → Nano Banana 2"]);
+  check("A18 one LLM step keeps its title", [line(chipLine(IMAGE, NAMES)), line(chipLine(CAR, NAMES))], ["Write the prompt · Gemini 3.8 Flash → Qwen 2.1", "Read the photo · Gemini 3.8 Flash → Nano Banana 2 → Grid meta prompt · Gemini 3.8 Flash → Grid → Cut into 4"]); // CB4 REPIN: the carousel's 2×2 grid branch
   const two = { ...VIDEO, steps: [{ key: "a", kind: "llm", title: "Read", with: { model: GEMINI } }, { key: "b", kind: "llm", title: "Check", with: { model: "anthropic/claude-sonnet-5.5" } }, { key: "c", kind: "llm", title: "Again", with: { model: GEMINI } }] } as WorkflowDefinition;
   check("A19 two models: no fold", chipLine(two, { ...NAMES, "anthropic/claude-sonnet-5.5": "Claude Sonnet 5.5" }).chips, ["Read · Gemini 3.8 Flash", "Check · Claude Sonnet 5.5", "Again · Gemini 3.8 Flash"]);
   check("A20 the ids a chip line needs named", [chipModelIds(VIDEO), chipModelIds(old)], [[GEMINI], []]);
@@ -273,7 +273,7 @@ const cellsFor = (shape: Parameters<typeof videoSteps>[2], status: KidRowLite["s
     ...Array.from({ length: total }, (_, i) => step(RUN, { key: "edit", kind: "model", map_index: i, status: i < doneKids ? "done" : "running", started_at: at(10), finished_at: i < doneKids ? at(100 + i) : null, outputs: i < doneKids ? { usd: 0.028, image: `${S}/s/${i}.jpg` } : null })),
   ];
   const carM = (d: number) => buildModel(runRow({ definition: CAR, inputs: {} }), [], [step(RUN, { key: "read", kind: "llm", status: "done", started_at: at(2), finished_at: at(9), usd: 0.004 }), ...mapRows(d, 8)]);
-  check("B10 a map step done: ×8", cellsOf(carM(8).items[0].steps, CAR, { now: T0 + 60_000, names: NAMES }).map(cellText), ["Read the photo · Gemini 3.8 Flash ✓ 0:07", "Nano Banana 2 ×8 ✓ 2:10"]);
+  check("B10 a map step done: ×8", cellsOf(carM(8).items[0].steps, CAR, { now: T0 + 60_000, names: NAMES }).map(cellText), ["Read the photo · Gemini 3.8 Flash ✓ 0:07", "Nano Banana 2 ×8 ✓ 2:10", "Grid meta prompt · Gemini 3.8 Flash", "Grid", "Cut into 4"]); // CB4 REPIN: + the grid branch, not run
   check("B11 … while it runs: 3/8 and the clock", cellsOf(carM(3).items[0].steps, CAR, { now: T0 + 70_000, names: NAMES }).map(cellText)[1], "Nano Banana 2 3/8 1:00");
   // PK1 (2026-10-30): one payer — the reading's LLM money is on the user's key too ($0.22 + $0.004)
   check("B12 the map's money: each slide once (PK1: the reading on the key too)", (() => {

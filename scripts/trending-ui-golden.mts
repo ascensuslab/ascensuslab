@@ -771,7 +771,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     trCss.includes("@media (hover:hover){.tr-tile:hover>.tr-chk.hov{opacity:1}.tr-tile:hover>.tr-chk.hov~.tr-rg{left:34px}}"),
     trCss.includes("@media (hover:none){.tr-tile>.tr-chk.hov{display:none}}"),
     // DS1 (2026-11-27) repin: the band's row 1 is the 60 px title row, so the grid starts at 153 (48 + 60 + 44 + the hairline)
-    trCss.includes(".tr-scroll{position:fixed;left:0;right:0;top:153px;bottom:0;overflow:auto;padding:2px 2px 68px;"),
+    trCss.includes(".tr-scroll{position:fixed;left:0;right:0;top:153px;bottom:0;overflow-y:auto;overflow-x:hidden;padding:2px 2px 68px;"), // OV1 REPIN (12-11)
     trCss.includes("padding:0 0 72px;font-size:15px;scrollbar-width:none}"),
   ], [true, true, true, true, true]);
 }
@@ -880,7 +880,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
   const rl = readFileSync("src/components/trending/TrendingReels.tsx", "utf8");
   check("(p) TrendingPage: the mode = this view's NON-EMPTY set; Clear = Done (the phone's too); a paint sets picks (setPickOf); the paint only where the view has the mode", [
-    /const selOn = !!selState && !!selKey && selState\.key === selKey && selectModeOn\(selState\.picks\);/.test(pg), /const clearSel = endSelect;/.test(pg), /const m = setPickOf\(s\.picks, id, r, value\);/.test(pg), /onPaint=\{selKey && !embed \? paintPick : undefined\}/.test(pg), // ST1 REPIN (2026-12-01): not in the Studio, where a drag goes into the bar
+    /const selOn = !!selState && !!selKey && selState\.key === selKey && selectModeOn\(selState\.picks\);/.test(pg), /const clearSel = endSelect;/.test(pg), /const m = setPickOf\(s\.picks, id, r, value\);/.test(pg), /onPaint=\{selKey && \(!embed \|\| selOn\) \? gridPaint : undefined\}/.test(pg), // ST1 REPIN (2026-12-01): not in the Studio, where a drag goes into the bar — DS1 REPIN (12-03): in the Studio while Select is on; OP3 (12-07) the stable gridPaint
   ], [true, true, true, true]);
   check("(p) TrendingReels: one usePaint per grid (the media under the pointer by its data-id — the line under it is not the tile); the tile paints through its hold's own action; Saved's cell refuses the browser's drag of a press on the media younger than the hold", [
     /const paint = usePaint\(onPaint, /.test(rl), /el\.closest\("\.tr-tile\[data-id\]"\)/.test(rl), /if \(held\(\) === false\) return false;\s*paint\.start\(id, value, p\);/.test(rl), /if \(pressAt\.current !== null && performance\.now\(\) - pressAt\.current < HOLD_MS\) \{\s*e\.preventDefault\(\);\s*return;\s*\}\s*onDragStart\(id, e\);/.test(rl), /closest\?\.\("\.tr-tile"\) \? performance\.now\(\) : null/.test(rl),
@@ -897,8 +897,9 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   ]);
   check("(q) … the walk's keys unchanged (the bare id, then \"#<index>\")", TM.lbItemsOfEntry(post, null).map((x) => x.key), ["-100:77", "-100:77#1", "-100:77#2", "-100:77#3"]);
   check("(q) a picture tile: the corner `{slide + 1}/{N}` (the carousel corner), 3:4; the whole post `1/N`", [tileOf(post, null, chars, { slide: 1 }).corner, tileOf(post, null, chars, { slide: 3 }).corner, tileOf(post, null, chars).corner, tileOf(post, null, chars, { slide: 1 }).carousel], ["2/4", "4/4", "1/4", true]);
+  const { thumbUrl } = await import("@/lib/thumb");
   const picHtml = renderToStaticMarkup(h(ReelTileView, { t: tileOf(post, null, chars, { slide: 2 }), id: "-100:77#3", media: { kind: media[2].kind, url: media[2].url, poster_url: null }, square: false, phone: false, open: false, library: false }));
-  check("(q) … drawn: its own file (media[2]), the corner 3/4, the entry's id on the cell", [picHtml.includes(`src="${media[2].url}"`), /3\/4/.test(picHtml), /data-id="-100:77#3"/.test(picHtml)], [true, true, true]);
+  check("(q) … drawn: its own file (media[2]), the corner 3/4, the entry's id on the cell", [picHtml.includes(`src="${thumbUrl(media[2].url, 400)}"`) /* perf REPIN (12-06): its own file's 400 px preview */, /3\/4/.test(picHtml), /data-id="-100:77#3"/.test(picHtml)], [true, true, true]);
   const one = TM.lbItemsOfEntry(post, 1);
   check("(q) a picture entry's lightbox: ONE item — keyed pic:<id>#<n>, its id the address, that slide's file, `post` its picture, \"Picture 2 of 4 in the post\" leading the Info rows", [
     one.length, one[0].key, one[0].id, one[0].url, one[0].video, one[0].post, one[0].info[0], one[0].info.slice(1).map((r) => r.label),

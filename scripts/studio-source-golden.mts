@@ -84,7 +84,8 @@ eq("W slide, count unknown", slideTag(2, null), "Slide 3");
 eq("W tag read back", [placeTag("Frame 0:04.00"), placeTag("Slide 1 of 7"), placeTag("Reel")], ["Frame 0:04.00", "Slide 1 of 7", null]);
 eq("W reel length", [reelLength(10), reelLength(9.6), reelLength(75), reelLength(null), reelLength(0)], ["0:10", "0:10", "1:15", null, null]);
 eq("W Trending opens per Studio", [defaultTrendingKind("image"), defaultTrendingKind("video")], ["carousel", "reel"]);
-eq("W the switch's words", SOURCES.map((s) => s.label), ["Output", "Trending", "Saved", "Her photos", "Templates"]);
+// SL1 REPIN (2026-12-02 → 2026-12-12): a Library tab beside Saved
+eq("W the switch's words", SOURCES.map((s) => s.label), ["Output", "Trending", "Saved", "Library", "Her photos", "Templates"]);
 
 // S
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -102,16 +103,16 @@ eq("S the feed's hint", pane.includes("Drag one into the bar, or press + on it")
 // feed's Kind group went with it — Trending is the Hub itself (its Type control), embedded, its tiles into the bar
 const hubSrc = read("src/components/studio/play/source/trending/TrendingSource.tsx");
 const page = read("src/components/trending/TrendingPage.tsx");
-eq("S Trending is the Hub, embedded", [pane.includes("<TrendingSource studio={studio} keep={keep} />"), hubSrc.includes("<TrendingHub q={q} embed={embed} />"), !pane.includes('aria-label="Kind"')], [true, true, true]);
+eq("S Trending is the Hub, embedded", [pane.includes('<TrendingSource studio={studio} keep={keep} character={her} active={on === "trending"} />') /* OP3 REPIN: + her, active */, hubSrc.includes("<TrendingHub q={q} embed={embed} />"), !pane.includes('aria-label="Kind"')], [true, true, true]);
 eq("S the Hub's query: the URL on /trending, the Studio's own state embedded", [/return <TrendingHub q=\{q\} \/>;/.test(page), /window\.history\.replaceState\(null, "", to\(n\)\)/.test(page), !/window\.history\.replaceState/.test(page.slice(page.indexOf("export function TrendingHub")))], [true, true, true]);
 eq("S no page shell in the Studio", /\{!embed && <HubShell /.test(page), true);
 eq("S a library's Posts a tile per slide in the Studio", /\(!!embed && view === "library" && libKind === "posts"\)/.test(page), true);
-eq("S a tile, the lightbox's slide and Select's set go into the bar", [/useDragItem\(drop, `trh:\$\{item\.id\}#\$\{slide\}`/.test(hubSrc), hubSrc.includes('"Put in the bar"'), /putAll: \(picks\) => void landAll\(/.test(hubSrc), /actions=\{lbActions\}/.test(page)], [true, true, true, true]);
+eq("S a tile, the lightbox's slide and Select's set go into the bar", [/useDragItem\(select \? null : drop, `trh:\$\{item\.id\}#\$\{slide\}`/.test(hubSrc) /* DS1 REPIN: no drag while selecting */, hubSrc.includes('"Put in the bar"'), /putAll: \(picks\) => void landAll\(/.test(hubSrc), /actions=\{lbActions\}/.test(page)], [true, true, true, true]);
 eq("S no Add pictures tabs in the bar", ["st-addtabs", "st-addhd", "UploadTab", "PickSheet"].filter((w) => play.includes(w)), []);
 eq("S Generate brings Output back", (play.match(/side\.showOutput\(\)/g) ?? []).length >= 2, true);
 eq("S the places are registered", play.includes("id: SWAP_PLACE") && play.includes('id: "model-pictures"'), true);
 // CSW8: a drag lands on the aimed tile under it; a reel where only pictures go opens the frame picker
-eq("S an aimed drop", bar.includes("data-bar-place") && /land\(item, aimAt\(ev\.clientX, ev\.clientY\)\)/.test(bar), true);
+eq("S an aimed drop", bar.includes("data-bar-place") && /const at = aimAt\(ev\.clientX, ev\.clientY\);/.test(bar) && /placeAt\(places\.current, at\)\?\.aimed\) land\(item, at\)/.test(bar) /* DG4 REPIN: an aimed place lands anywhere */, true);
 eq("S a reel where only pictures go: the frame picker", /pick\.as === "picture" && shapeOf\(item\) === "reel"/.test(bar) && bar.includes("<FramePick"), true);
 eq("S a Frame tag opens the picker in place (not the Keyframe engine)", play.includes("bar.pickFrame(") && !play.includes("anotherFrame"), true);
 

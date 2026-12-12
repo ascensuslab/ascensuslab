@@ -10,6 +10,7 @@ import { definition as swapVideoDef } from "@/lib/characterSwap/videoDefinition"
 import { definition as describeDef } from "@/lib/describeGenerate/definition";
 import { definition as outfitCleanDef } from "@/lib/outfitClean/definition";
 import { definition as rawSortDef } from "@/lib/rawSort/definition";
+import { definition as krea2Def } from "@/lib/krea2/definition"; // K2 REPIN (2026-12-06 → 12-12): its outline beside its recipe
 import { ROW_KINDS, finalStepKeys, isFinalStep, isToolRun } from "@/lib/workflows/finalSteps";
 import { readWorkflowParams, type WorkflowDefinition } from "@/lib/workflows/types";
 import { slideRemakeDefinition, gridRemakeDefinition } from "@/lib/studio/carouselSteps";
@@ -38,7 +39,7 @@ for (const [slug, r] of Object.entries(RECIPES)) {
     continue;
   }
   // the outlines kept beside their recipes (not in the built-ins' library)
-  const own: Record<string, WorkflowDefinition> = { reel: reelDef, "character-swap": swapDef, "character-swap-video": swapVideoDef, "describe-generate": describeDef, "outfit-clean": outfitCleanDef, "raw-sort": rawSortDef };
+  const own: Record<string, WorkflowDefinition> = { reel: reelDef, "character-swap": swapDef, "character-swap-video": swapVideoDef, "describe-generate": describeDef, "outfit-clean": outfitCleanDef, "raw-sort": rawSortDef, "krea2-i2i": krea2Def };
   const outline = own[slug] ?? getBuiltin(r.outline.slug);
   const makers = (outline?.steps ?? []).filter((s) => ROW_KINDS.includes(s.kind)).map((s) => s.key);
   eq(`${slug}: a list`, Array.isArray(r.finals), true);
@@ -55,7 +56,8 @@ eq("Clean outfit (OC1): its two tries (the readers and the verdict make no row)"
   const sql = (await import("node:fs")).readFileSync("supabase/feed-2026-12/01-final-stamp.sql", "utf8");
   // OC1 (2026-12-07): Clean outfit came after the backfill — its rows are stamped `final` when they are made, none to backfill
   // RS1 (2026-12-08): Raw sort likewise (a reader: no final rows)
-  const after = new Set(["outfit-clean", "raw-sort"]);
+  // K2 (2026-12-06): Krea 2 i2i likewise — its rows are stamped from Recipe.finals when they are made
+  const after = new Set(["outfit-clean", "raw-sort", "krea2-i2i"]);
   for (const [slug, r] of Object.entries(RECIPES)) {
     if (slug === "one" || after.has(slug)) continue;
     const list = (r.finals ?? []).length ? `array[${(r.finals ?? []).map((k) => `'${k}'`).join(", ")}]` : "array[]::text[]";

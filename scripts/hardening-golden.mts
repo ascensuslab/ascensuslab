@@ -450,7 +450,15 @@ section("E the session gate");
   const PUBLIC_API = /\/api\/auth\/(sign-in|forgot)\/route\.ts$/;
   const session = routes.filter((p) => !MACHINE.test(p.slice(ROOT.length - 1)) && !PUBLIC_API.test(p));
   const stale = session.filter((p) => /await requireUser\(\)/.test(readFileSync(p, "utf8")));
-  const ungated = session.filter((p) => !/requireActiveUser\(\)/.test(readFileSync(p, "utf8")));
+  // AU1212 REPIN (2026-12-12): CT1 (ct-export) and RV (voice) gate every route through ONE area helper that opens with
+  // requireActiveUser (lib/ctExport/route.ts requireCtUser / exportRoute; lib/voice/routeGate.ts requireVoiceUser) — a route
+  // calling one of them is gated, as long as the helper's own file still calls requireActiveUser()
+  const GATE_HELPERS: [RegExp, string][] = [
+    [/\b(?:requireCtUser|exportRoute)\(/, "src/lib/ctExport/route.ts"],
+    [/\brequireVoiceUser\(/, "src/lib/voice/routeGate.ts"],
+  ];
+  const viaHelper = (code: string) => GATE_HELPERS.some(([call, file]) => call.test(code) && /requireActiveUser\(\)/.test(readFileSync(join(ROOT, file), "utf8")));
+  const ungated = session.filter((p) => { const code = readFileSync(p, "utf8"); return !/requireActiveUser\(\)/.test(code) && !viaHelper(code); });
   ok(`E every session route (${session.length}) opens with requireActiveUser; none calls requireUser directly`,
     stale.length === 0 && ungated.length === 0,
     { stale: stale.map((p) => p.slice(ROOT.length)), ungated: ungated.map((p) => p.slice(ROOT.length)) });
@@ -870,6 +878,16 @@ section("J the Library's folder delete (LB4, 2026-11-05 — docs/LIBRARY.md \"De
       tables[table] = t.filter((r) => !hit(r, params));
       return /return=representation/.test(new Headers(init?.headers).get("prefer") ?? "") ? json(200, gone.map((r) => pick(r, sp.select))) : new Response(null, { status: 204 });
     }
+    // TR1 REPIN (2026-11-25 → 2026-12-12): a picture's delete goes into the 30-day Trash — POST rpc/trash_delete (lib/trash/store.ts
+    // trashDelete) removes the account's rows of p_table by id and answers them (another account's → [])
+    if (method === "POST" && table === "rpc/trash_delete") {
+      const a = JSON.parse(String(init?.body ?? "{}")) as { p_user: string; p_table: string; p_ids: string[] };
+      const tt = (tables[a.p_table] ??= []);
+      const mineGone = (r: Any) => r.user_id === a.p_user && a.p_ids.includes(r.id);
+      const gone = tt.filter(mineGone);
+      tables[a.p_table] = tt.filter((r) => !mineGone(r));
+      return json(200, gone);
+    }
     throw new Error(`golden db: ${method} is not faked`);
   }) as typeof fetch;
   AR.setSessionDeps({ claims: async () => ({ sub: ME }), admin: () => createAdminClient() });
@@ -938,8 +956,8 @@ section("J the Library's folder delete (LB4, 2026-11-05 — docs/LIBRARY.md \"De
   fresh();
   const mine = await call({ id: P1 });
   const theirs = await call({ id: P3 });
-  ok("J { id } as before: the account's picture → { ok: true } (its row gone); another account's → 404 \"wardrobe item not found\"",
-    mine[0] === 200 && eq(mine[1], { ok: true }) && !tables.wardrobe_items.some((r) => r.id === P1) && theirs[0] === 404 && theirs[1]?.error === "wardrobe item not found" && tables.wardrobe_items.some((r) => r.id === P3),
+  ok("J { id } as before: the account's picture → { ok: true, trash } (its row gone, into the Trash); another account's → 404 \"wardrobe item not found\"",
+    mine[0] === 200 && mine[1]?.ok === true && Array.isArray(mine[1]?.trash) /* TR1: + the Trash receipt */ && !tables.wardrobe_items.some((r) => r.id === P1) && theirs[0] === 404 && theirs[1]?.error === "wardrobe item not found" && tables.wardrobe_items.some((r) => r.id === P3),
     { mine, theirs });
 
   AR.setSessionDeps(null);

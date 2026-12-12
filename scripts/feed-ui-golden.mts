@@ -1808,7 +1808,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(w) feedKindShape (the kind backfill's shape — hydrateFilter and loadOlder): video / swap FEED_BACKFILL, their shapes from before; upscale / carousel the mode; images not a video; no kind → nothing", [
     shapeOf("video"), shapeOf("swap"), shapeOf("video", true), shapeOf("swap", true), shapeOf("upscale"), shapeOf("carousel"), shapeOf("images"), shapeOf(undefined), shapeOf("upscale", true),
   ], [
-    [`or(${JSON.stringify(FEED_BACKFILL.video)})`], [`or(${JSON.stringify(FEED_BACKFILL.swap)})`], ['in("mode", ["video","upscale"])'], ['eq("mode", "swap")'], ['eq("mode", "upscale")'], ['eq("mode", "carousel")'], ['or("mode.is.null,mode.neq.video")'], [], ['eq("mode", "upscale")'],
+    [`or(${JSON.stringify(FEED_BACKFILL.video)})`], [`or(${JSON.stringify(FEED_BACKFILL.swap)})`], ['in("mode", ["video","upscale"])'], ['in("mode", ["swap","krea2"])'] /* K2 REPIN (2026-12-06): Krea 2 rows are swaps too */, ['eq("mode", "upscale")'], ['eq("mode", "carousel")'], ['or("mode.is.null,mode.neq.video")'], [], ['eq("mode", "upscale")'],
   ]);
   const hook = readFileSync("src/components/feed/useJobsFeed.ts", "utf8");
   const next = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
