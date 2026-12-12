@@ -14,6 +14,9 @@ team account) nobody could pass.
   reads again.
 - `agencyOwner(id, { fresh: true })` reads now. The models sync's POST uses it, so a removed seat stops a sync at once.
   The Playground's button and the RV gate use the kept answer: a seat change shows within a minute.
+- With VA1 (PR 334, "View as a manager") on main: `agencyOwner` still answers off while the owner views as a manager;
+  `agencyOwnerSeat` (React `cache`, one look per render) and the fresh path both go through one `readSeat`, so the
+  kept answer serves both the RV gate and the mode's switch.
 - `agencyAccountId()`: env `AGENCY_TEAM_ACCOUNT_ID` when it is a uuid, else the production account (`gate.ts`).
   No env value is set by this change, so production behaves as before.
 
