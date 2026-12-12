@@ -107,7 +107,7 @@
 //   SG (SP-W5 11, 2026-12-12 — the lock check's miss) an expired entry starts the account's reads beside the profile read;
 //      used only for the account the fresh profile names; every refusal as on a cold read; the window from when the reads
 //      began; a locked answer never kept; forgetSession (also during a miss); concurrent misses share one set of reads and
-//      its refusal
+//      its refusal; SP-W5 12: early reads that reject leave no unhandled rejection; the account's switch unreadable → 503
 //   npm run team:golden        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -337,7 +337,7 @@ section("SG the lock check's miss (SP-W5 11, 2026-12-12 — gate O1: the account
   });
   type Fail = NonNullable<Parameters<typeof memDb>[1]>["fail"];
   // a db whose person's-profile answer can be held: `ev` = each read's start, and when the person's profile answered
-  const heldDb = (tables: Tables, o: { hold?: () => Promise<void> | null; fail?: Fail } = {}) => {
+  const heldDb = (tables: Tables, o: { hold?: () => Promise<void> | null; fail?: Fail; reject?: (q: Q) => boolean } = {}) => {
     const m = memDb(tables, { fail: o.fail });
     const ev: string[] = [];
     const db = {
@@ -347,6 +347,7 @@ section("SG the lock check's miss (SP-W5 11, 2026-12-12 — gate O1: the account
         ev.push(`start ${table}`);
         const single = api.maybeSingle;
         api.maybeSingle = () => {
+          if (o.reject?.(q)) return Promise.reject(new Error("socket hang up"));
           const p = single();
           if (!(q.table === "profiles" && q.cols.includes("username"))) return p;
           return (o.hold?.() ?? Promise.resolve()).then(() => (ev.push("profile answered"), p));
@@ -439,6 +440,8 @@ section("SG the lock check's miss (SP-W5 11, 2026-12-12 — gate O1: the account
     ["the account switched off", MEMBER, tablesOf({ dan: { is_active: false } }), undefined, { status: 403, error: AR.ACCOUNT_DEACTIVATED }],
     ["the account's profile gone", MEMBER, tablesOf({ drop: OWNER }), undefined, { status: 403, error: AR.ACCOUNT_MISSING }],
     ["her seat's row unreadable", MEMBER, tablesOf(), on((q) => q.table === "account_members"), { status: 503, error: AR.ACCOUNT_UNCHECKED }],
+    // SP-W5 12 (the audit's plant on 369: dropping the `or.error` line stayed green)
+    ["the account's own switch unreadable", MEMBER, tablesOf(), on((q) => q.table === "profiles" && q.cols === "is_active"), { status: 503, error: AR.ACCOUNT_UNCHECKED }],
     ["the account's owner ids unreadable", MEMBER, tablesOf(), on(ownerIdsRead), { status: 503, error: SO.OWNER_IDS_UNREAD }],
     ["the owners changed (a former owner added) → the fresh set", MEMBER, tablesOf({ owners: [{ account_id: OWNER, owner_id: ELSE }, { account_id: OWNER, owner_id: OTHER }] }), undefined, { ...MIA_K, ownerIds: [OWNER, ELSE, OTHER] }],
     ["an owner deactivated (the owner ids failing)", OWNER, tablesOf({ dan: { is_active: false } }), on(ownerIdsRead), { status: 403, error: AR.ACCOUNT_DEACTIVATED }],
@@ -456,7 +459,7 @@ section("SG the lock check's miss (SP-W5 11, 2026-12-12 — gate O1: the account
     const warm = await answer();
     if (!eq(cold, want) || !eq(warm, want)) off.push({ what, cold, warm, want });
   }
-  check(`SG every refusal and its order as today — the same answer with an expired entry (the early reads) as on a cold read (${cases.length} cases: a deactivated person, her profile unreadable, no profile, a removed seat, the account off, the account gone, the seat unreadable, the owner ids unreadable, the owners changed; an owner's three)`,
+  check(`SG every refusal and its order as today — the same answer with an expired entry (the early reads) as on a cold read (${cases.length} cases: a deactivated person, her profile unreadable, no profile, a removed seat, the account off, the account gone, the seat unreadable, the account's switch unreadable, the owner ids unreadable, the owners changed; an owner's three)`,
     off.length === 0, off);
 
   // 4 — nothing kept longer than ACTIVE_TTL_MS from when its reads began; a refusal never kept
@@ -549,6 +552,28 @@ section("SG the lock check's miss (SP-W5 11, 2026-12-12 — gate O1: the account
   check("SG … a failure there fails EACH waiter closed: her profile unreadable → every request 503 (one profile read; currentActor null), nothing kept (the next reads again); a removed seat → every request 403 from one set of reads",
     failedThree.slice(0, 3).every((a) => eq(a, { status: 503, error: AR.ACCOUNT_UNCHECKED })) && failedThree[3] === null && failedReads === 1 && eq(recovered, MIA_K) &&
       removedThree.every((a) => eq(a, { status: 403, error: AR.ACCOUNT_DEACTIVATED })) && removedReads === 4, { failedThree, failedReads, recovered, removedThree, removedReads });
+
+  // SP-W5 12 (the audit's plant on 369: the member's early read not settled stayed green) — early reads that REJECT
+  let unhandled = 0;
+  const onUnhandled = () => void unhandled++;
+  process.on("unhandledRejection", onUnhandled);
+  const ownersSeat = (q: Q) => q.table === "account_members" && q.filters.some(([, k, v]) => k === "account_id" && v === OWNER);
+  const rejectOld = async (now: Tables) => {
+    signIn(MEMBER);
+    await answer();
+    later(AR.ACTIVE_TTL_MS);
+    dbNow(now, { reject: ownersSeat });
+    const a = await answer();
+    for (let i = 0; i < 3; i++) await tick();
+    return a;
+  };
+  const switched = await rejectOld(tablesOf({ mia: { account_id: TEAM2 } }));
+  const lockedEarly = await rejectOld(tablesOf({ mia: { is_active: false } }));
+  const usedEarly = await rejectOld(tablesOf());
+  process.off("unhandledRejection", onUnhandled);
+  check("SG early reads that REJECT (a dropped socket) leave no unhandled rejection: dropped after a switch (her new team's answer), dropped behind a locked profile (403), and read where they are used (503 the account could not be checked)",
+    unhandled === 0 && eq(switched, { id: TEAM2, role: "owner", name: "Mia T2", ownerIds: [TEAM2] }) && eq(lockedEarly, { status: 403, error: AR.ACCOUNT_DEACTIVATED }) &&
+      eq(usedEarly, { status: 503, error: AR.ACCOUNT_UNCHECKED }), { unhandled, switched, lockedEarly, usedEarly });
 
   Date.now = realNow;
   AR.setSessionDeps(null);
