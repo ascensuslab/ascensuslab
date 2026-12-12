@@ -6,6 +6,7 @@
 //   refresh → GET the project and its language target; once "completed", the dubbed FLAC (a signed URL) is laid on the
 //             dubbed video (media.ts layDubbedTrack: the video stream copied, the FLAC as its sound) and the MP4 put in
 //             the voice store (`generations/<owner>/dubbing/<id>.mp4|mp3`) so the browser plays and downloads OUR copy.
+//             One refresh lays it (a claim on the history entry, wave 4 A4).
 //             A Dubbing v1 dub of the history (DB1, no `engine`) is still followed through the v1 endpoints.
 //   remove  → DELETE at ElevenLabs (the project, or the v1 dub), the entry out of the history, and the local copy deleted
 //             (the R2 copy is kept: the app never deletes from the buckets — originals are sacred, CLAUDE.md)
@@ -154,6 +155,26 @@ async function copyV1File(el: ElevenDubbing, store: FileStore, ownerId: string, 
   return ext;
 }
 
+/** a lay's claim (wave 4 A4, 12-12): the refresh route's maxDuration (300 s) and a margin — a function killed mid-lay
+ *  frees it then, and the next poll lays */
+export const DUB_LAY_CLAIM_MS = 330_000;
+
+/** Claim the lay: the store's atomic update (R2 If-Match, the local store per key) writes this refresh's token unless the
+ *  dub is stored already or another live claim is on it → the token, or null (another refresh lays it). */
+async function claimLay(store: FileStore, ownerId: string, id: string, nowMs: number): Promise<string | null> {
+  const token = crypto.randomUUID();
+  const next = await store.updateJson<unknown>(dubIndexKey(ownerId), (cur) => {
+    const d = findDub(cur, id);
+    if (!d || d.ext || (d.lay && Date.parse(d.lay.until) > nowMs)) return undefined;
+    return patchDub(cur, id, { lay: { until: new Date(nowMs + DUB_LAY_CLAIM_MS).toISOString(), token } });
+  });
+  return findDub(next, id)?.lay?.token === token ? token : null;
+}
+/** a failed lay frees its claim (only its own): the next poll lays again */
+async function releaseLay(store: FileStore, ownerId: string, id: string, token: string): Promise<void> {
+  await store.updateJson<unknown>(dubIndexKey(ownerId), (cur) => (findDub(cur, id)?.lay?.token === token ? patchDub(cur, id, { lay: null }) : undefined)).catch(() => {});
+}
+
 /** v2: ElevenLabs' project + language → the history's patch (the file laid and stored once completed). */
 async function refreshV2(el: ElevenDubbing, media: DubMedia, store: FileStore, ownerId: string, item: DubItem, now: string): Promise<Partial<DubItem>> {
   const p = await el.getProject(item.id);
@@ -175,8 +196,17 @@ async function refreshV2(el: ElevenDubbing, media: DubMedia, store: FileStore, o
   if (state === "failed") Object.assign(patch, { state, error: dubErrorWords((p.status === "failed" ? p.error?.message : l?.error?.message) ?? null), finished_at: now });
   if (state === "done") {
     if (!l?.lossless_audio) return patch; // completed but the signed URL isn't there yet: the next poll
-    const ext = await layAndStore(el, media, store, ownerId, item, l.lossless_audio, p.media?.has_video !== false);
-    Object.assign(patch, { state, ext, finished_at: now });
+    // one refresh lays and uploads it (a reload or a second tab meanwhile answers "working" until it is stored)
+    const token = await claimLay(store, ownerId, item.id, Date.parse(now));
+    if (!token) return patch;
+    let ext: "mp4" | "mp3";
+    try {
+      ext = await layAndStore(el, media, store, ownerId, item, l.lossless_audio, p.media?.has_video !== false);
+    } catch (e) {
+      await releaseLay(store, ownerId, item.id, token);
+      throw e;
+    }
+    Object.assign(patch, { state, ext, finished_at: now, lay: null });
   }
   return patch;
 }
