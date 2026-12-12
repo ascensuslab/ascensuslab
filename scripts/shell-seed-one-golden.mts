@@ -39,7 +39,7 @@ const AG = agencyAccountId();
 type Row = Record<string, unknown>;
 const id = (n: number) => `0000000${n.toString(16)}`.slice(-8) + "-0000-4000-8000-00000000000" + (n % 10);
 const [P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11] = Array.from({ length: 11 }, (_, i) => id(i + 1));
-const T = id(0x21), U = id(0x22), V = id(0x23);
+const T = id(0x21), U = id(0x22), V = id(0x23), V2 = id(0x24), W = id(0x25), P12 = id(12);
 const at = (d: number, h = 0) => `2026-12-${String(d).padStart(2, "0")}T${String(h).padStart(2, "0")}:00:00.123456+00:00`;
 const tables: Record<string, Row[]> = {
   profiles: [
@@ -55,6 +55,7 @@ const tables: Record<string, Row[]> = {
     { id: P10, username: "Ten", is_active: null, account_id: P10 },
     { id: P11, username: null, is_active: true, account_id: P11 },
     { id: AG, username: "Agency", is_active: true, account_id: AG },
+    { id: P12, username: "Twelve", is_active: true, account_id: P12 },
   ],
   provider_keys: [
     { id: "k1", user_id: P1, name: "Main", key_last4: "1111", active: true, created_at: at(1), deleted_at: null, extra: null, provider: "atlas", key_ciphertext: "SECRET" },
@@ -93,6 +94,10 @@ const tables: Record<string, Row[]> = {
     { id: "m10", account_id: AG, member_user_id: P7, role: "owner", display_name: "Seven", daily_cap_usd: 25, added_at: at(3), removed_at: at(5) },
     { id: "m11", account_id: AG, member_user_id: P10, role: "owner", display_name: "Ten", daily_cap_usd: 25, added_at: at(4), removed_at: null },
     { id: "m12", account_id: P8, member_user_id: P8, role: "owner", display_name: "Eight", daily_cap_usd: 25, added_at: at(1), removed_at: null },
+    // the names rule (the audit's plant on #362): V2 has NO self row; its id is a member of ANOTHER account (W). Only a
+    // seat account's self row names it, so P12's team V2 stays unnamed (that row is W's, not V2's name)
+    { id: "m13", account_id: V2, member_user_id: P12, role: "member", display_name: "Twelve", daily_cap_usd: 25, added_at: at(2), removed_at: null },
+    { id: "m14", account_id: W, member_user_id: V2, role: "member", display_name: "V2 as a member of W", daily_cap_usd: 25, added_at: at(2), removed_at: null },
   ],
 };
 
@@ -138,13 +143,13 @@ function shellSeedSql({ p_person, p_agency }: { p_person: string; p_agency: stri
 
 type FnMode = "ok" | "PGRST202" | "42883" | "error" | "shape" | "hang";
 let fnMode: FnMode = "ok";
-const asked: { path: string; body: unknown }[] = [];
+const asked: { path: string; body: unknown; query?: string }[] = [];
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
   const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
   const path = u.pathname.replace("/rest/v1/", "");
-  asked.push({ path, body });
+  asked.push({ path, body, query: decodeURIComponent(u.search) });
   if (path === "rpc/shell_seed") {
     if (fnMode === "PGRST202") return json({ code: "PGRST202", message: "Could not find the function public.shell_seed(p_agency, p_person) in the schema cache", details: null, hint: null }, 404);
     if (fnMode === "42883") return json({ code: "42883", message: "function public.shell_seed(uuid, uuid) does not exist", details: null, hint: null }, 404);
@@ -198,6 +203,7 @@ const people: [string, Who][] = [
   ["no usable output in the ten newest rows (no still) and a null username", { id: P11, email: "eleven@gmail.test" }],
   ["the agency account itself (its own seat)", { id: AG, email: "team@gmail.test" }],
   ["a listed email on the client domain (never RV)", { id: P1.replace(/1$/, "0"), email: "listed@clients.realstagram.ai" }],
+  ["a seat on a team whose id is only another account's member (no self row: unnamed — the names read finds a row that is not its name)", { id: P12, email: "twelve@gmail.test" }],
 ];
 
 S.resetShellFn();
@@ -219,6 +225,10 @@ for (const [what, w] of people) {
   check("Bo: acts for the team (its still, team mode as a member, the removed member left out, the team's name); RV by the list", [p2.accountId === T, !!amb2 && amb2.includes("team"), team2.mode, team2.role, team2.people.map((p) => p.id).includes(P3), team2.account.name, rv2], [true, true, true, "manager", false, "Studio T", true]);
   const [, [, , team4]] = (await oneCall(people[3][1])) as [unknown, [unknown, unknown, { workspaces: { teams: { id: string; name: string }[] } }]];
   const [, [, , team5]] = (await oneCall(people[4][1])) as [unknown, [unknown, unknown, { workspaces: { teams: { id: string; name: string }[] } }]];
+  const [, [, , team12]] = (await today(people[13][1])) as [unknown, [unknown, unknown, { workspaces: { teams: { id: string; name: string }[] } }]];
+  asked.length = 0;
+  await today(people[13][1]);
+  check("the reads (the fallback): only a seat account's SELF row names it — a row of another account with that member id does not (and the names read was made)", [team12.workspaces.teams, asked.some((a) => a.path === "account_members" && (a.query ?? "").includes(`member_user_id=in.(${V2})`))], [[{ id: V2, name: TEAM_COPY.unnamedTeam, role: "manager" }], true]);
   check("Di's seat is named by its team's self row; Five's team has none (unnamed)", [team4.workspaces.teams, team5.workspaces.teams.map((t) => t.name)], [[{ id: U, name: "Agency U", role: "manager" }], [TEAM_COPY.unnamedTeam]]);
   const seatOf = async (i: number) => ((await oneCall(people[i][1])) as [unknown, [unknown, unknown, unknown, boolean, boolean]])[1].slice(3);
   check("the agency seat and RV: owner seat [RV, seat] / removed / client login / the agency itself", [await seatOf(5), await seatOf(6), await seatOf(9), await seatOf(11)], [[true, true], [false, false], [false, true], [true, true]]);
@@ -259,6 +269,7 @@ for (const mode of ["PGRST202", "42883", "error", "shape"] as const) {
   check("missing: not asked within the minute, asked after it (and then used)", [soon, asked.length, later?.profile.accountId === T, S.SHELL_FN_RETRY_MS], [null, 1, true, 60_000]);
 }
 {
+  // the audit's note on #362: a hung call costs its OWN deadline (1.5 s, not the reads' 3 s), once a minute per instance
   S.resetShellFn();
   logs.length = 0;
   fnMode = "hang";
@@ -266,7 +277,17 @@ for (const mode of ["PGRST202", "42883", "error", "shape"] as const) {
   const hung = await S.readShellOne(P2, 60);
   const ms = Date.now() - t0;
   check("no answer in time → null at the deadline (then the reads, each bounded as before), logged once", [hung, ms >= 55 && ms < 1000, logs.filter((l) => l.includes("shell_seed")).length], [null, true, 1]);
+  asked.length = 0;
+  const t1 = Date.now();
+  const again = await S.readShellOne(P2, 60);
+  const soon = await S.readShellOne(P2, 60, () => Date.now() + S.SHELL_FN_RETRY_MS - 1000);
+  check("after a timeout: not asked again within the minute (no wait, no request), nothing more logged", [again, soon, asked.length, Date.now() - t1 < 40, logs.filter((l) => l.includes("shell_seed")).length], [null, null, 0, true, 1]);
+  const hungAgain = await S.readShellOne(P2, 60, () => Date.now() + S.SHELL_FN_RETRY_MS + 1000);
+  check("…asked again after the minute; a second timeout is not logged again", [hungAgain, asked.length, logs.filter((l) => l.includes("shell_seed")).length], [null, 1, 1]);
   fnMode = "ok";
+  const later = await S.readShellOne(P2, 60, () => Date.now() + 2 * S.SHELL_FN_RETRY_MS + 5000);
+  check("…and once it answers, it is used", [later?.profile.accountId === T, asked.length], [true, 2]);
+  check("the one call's own deadline is 1.5 s (the reads keep 3 s), and it is readShellOne's default", [S.SHELL_FN_MS, S.SHELL_READ_MS, /export async function readShellOne\(userId: string, ms = SHELL_FN_MS,/.test(readFileSync("src/lib/shell/shellSeed.ts", "utf8"))], [1500, 3000, true]);
   S.resetShellFn();
 }
 check("the answer's shape is checked (a profile or null, a seat or null, five lists)", [

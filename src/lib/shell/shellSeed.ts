@@ -176,11 +176,15 @@ export function readShellRest(
 // above in one round trip: the profile, the account's keys (names + last four only), its newest finished outputs'
 // image_urls, its members, the person's seats and their accounts' names, and the agency seat. The shaping stays here,
 // in the same pure functions the reads above use, so both ways give the same values. Missing (not applied yet: PGRST202
-// / 42883) → the reads above, the function asked again after SHELL_FN_RETRY_MS; any other error or no answer in
-// SHELL_READ_MS → the reads above. Each kind is logged once per process.
+// / 42883) or no answer in SHELL_FN_MS → the reads above, and the function is asked again only after SHELL_FN_RETRY_MS
+// (a slow database costs the deadline once a minute per instance, not on every page); any other error or another shape
+// → the reads above. Each kind is logged once per process.
 
 export const SHELL_FN = "shell_seed";
 export const SHELL_FN_RETRY_MS = 60_000;
+/** the one call's own deadline (it answers in tens of ms): shorter than the reads', so a hung call followed by both
+ *  fallback steps stays near the reads' own worst case (1.5 + 3 + 3 s, then 3 + 3 s for the next minute) */
+export const SHELL_FN_MS = 1_500;
 
 export type ShellSeedRows = {
   profile: ProfileRow | null;
@@ -206,13 +210,13 @@ export function isShellSeedRows(v: unknown): v is ShellSeedRows {
 /** a "the function is not there" answer: PostgREST's PGRST202 or Postgres' 42883 */
 export const fnMissing = (e: { code?: unknown } | null | undefined): boolean => e?.code === "PGRST202" || e?.code === "42883";
 
-const fnState = { missingUntil: 0, loggedMissing: false, loggedError: false };
+const fnState = { missingUntil: 0, loggedMissing: false, loggedSlow: false, loggedError: false };
 /** the golden's reset (a new process) */
-export const resetShellFn = () => Object.assign(fnState, { missingUntil: 0, loggedMissing: false, loggedError: false });
+export const resetShellFn = () => Object.assign(fnState, { missingUntil: 0, loggedMissing: false, loggedSlow: false, loggedError: false });
 
 const FN_TIMEOUT = Symbol("timeout");
 /** One call of shell_seed → the profile and the rows; null = read the way above (missing, an error, no answer in time). */
-export async function readShellOne(userId: string, ms = SHELL_READ_MS, now: () => number = Date.now): Promise<{ profile: ShellProfile; rows: ShellSeedRows } | null> {
+export async function readShellOne(userId: string, ms = SHELL_FN_MS, now: () => number = Date.now): Promise<{ profile: ShellProfile; rows: ShellSeedRows } | null> {
   if (now() < fnState.missingUntil) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -223,7 +227,13 @@ export async function readShellOne(userId: string, ms = SHELL_READ_MS, now: () =
       return data;
     })();
     const got = await Promise.race([call, new Promise<typeof FN_TIMEOUT>((r) => (timer = setTimeout(() => r(FN_TIMEOUT), ms)))]);
-    if (got === FN_TIMEOUT) throw new Error(`no answer in ${ms} ms`);
+    if (got === FN_TIMEOUT) {
+      // a slow database: not asked again for a minute (the reads, each bounded, carry the pages meanwhile)
+      fnState.missingUntil = now() + SHELL_FN_RETRY_MS;
+      if (!fnState.loggedSlow) console.error(`(app) layout: ${SHELL_FN} gave no answer in ${ms} ms; the layout reads as before (asked again after ${SHELL_FN_RETRY_MS / 1000} s; logged once)`);
+      fnState.loggedSlow = true;
+      return null;
+    }
     return { profile: profileOfRow(got.profile, userId), rows: got };
   } catch (e) {
     if (fnMissing(e as { code?: unknown })) {
