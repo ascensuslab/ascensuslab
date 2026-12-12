@@ -41,10 +41,10 @@ export const DESCRIPTION_MAX = 1500;
 const stripImgRef = (s: string) => s.replace(/,?\s*exactly as in image \d+\.?/gi, "").trim();
 const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 /** Her description: the stored one, else the old fields' words (her hair; Krea 2's character details) as a first text —
- *  saving the box makes it hers. "" = none. Pure. */
+ *  saving the box makes it hers. "" = none. A description she emptied and saved is stored as "" and stays empty (wave 4
+ *  A6, 12-12: it was dropped, so the old words came back as her description on the page and in every press). Pure. */
 export function descriptionOf(stored: StoredLook | null | undefined, krea2Details?: string | null): string {
-  const own = stored?.description?.trim();
-  if (own) return own;
+  if (typeof stored?.description === "string") return stored.description.trim();
   const parts: string[] = [];
   if (stored?.hair) parts.push(`Her hair is ${sentence(stripImgRef(stored.hair))}`);
   if (krea2Details?.trim()) parts.push(sentence(krea2Details.trim()));
@@ -111,7 +111,8 @@ export function readStoredLook(v: unknown): StoredLook | null {
     const x = v[k];
     if (typeof x === "string" && x.trim()) out[k] = x.trim().slice(0, LOOK_FIELD_MAX);
   }
-  if (typeof v.description === "string" && v.description.trim()) out.description = v.description.trim().slice(0, DESCRIPTION_MAX);
+  // an empty one is kept: she emptied it (descriptionOf — the old words never seed it again)
+  if (typeof v.description === "string") out.description = v.description.trim().slice(0, DESCRIPTION_MAX);
   const off = Array.isArray(v.off) ? LOOK_USES.map((u) => u.key).filter((k) => (v.off as unknown[]).includes(k)) : [];
   if (off.length) out.off = off;
   return Object.keys(out).length ? out : null;
