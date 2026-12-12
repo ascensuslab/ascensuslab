@@ -1115,7 +1115,7 @@ const actsOf = (x: string) => [...between(x, '<div class="acts libp-acts">', '</
   ], [{ n: 3, hidden: 1, allN: 2 }, { n: 0, hidden: 0, allN: 1 }, [c.id, a.id, b.id]]);
   check("(G) the words: the hover box's = Trending's \"Select\"; the verbs' tooltips (the full words with the count)", [
     LIB_COPY.select, LIB_COPY.select === TR.select, LIB_COPY.tagAsN(1), LIB_COPY.tagAsN(1240), LIB_COPY.moveToN(2), LIB_COPY.removeN(1), LIB_COPY.removeN(3), LIB_COPY.removeFromN(2, "Anna Lush"),
-  ], ["Select", true, "Tag 1 picture as", "Tag 1,240 pictures as", "Move 2 pictures to", "Remove 1 picture", "Remove 3 pictures", "Remove 2 pictures from Anna Lush"]);
+  ], ["Select", true, "Tag 1 picture as", "Tag 1,240 pictures as", "Move 2 pictures to", "Delete 1 picture", "Delete 3 pictures" /* DN3 REPIN: the Pictures trash = Delete */, "Remove 2 pictures from Anna Lush"]);
 }
 
 // (H) NEW — the wiring (what a static render cannot click: the walk and the harness drive it)

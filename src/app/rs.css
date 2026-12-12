@@ -118,6 +118,17 @@
 .rs-dialog h3{margin:0 0 6px;font-size:var(--t-lg);font-weight:700}
 .rs-dialog p{margin:0;font-size:var(--t-sm);color:var(--text-2);line-height:1.5}
 .rs-dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+/* DN3: confirmChecks — check boxes under the body, each with up to 4 thumbnails */
+.rs-dialog .rs-checks{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.rs-dialog .rs-checks:empty{display:none}
+.rs-dialog .rs-checks-wait{margin-top:12px;font-size:var(--t-sm);color:var(--text-3);animation:rs-checks-wait 1.2s ease-in-out infinite alternate}
+@keyframes rs-checks-wait{from{opacity:.55}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.rs-dialog .rs-checks-wait{animation:none}}
+.rs-dialog .rs-check{display:flex;align-items:center;gap:9px;font-size:var(--t-sm);cursor:pointer;line-height:1.35}
+.rs-dialog .rs-check input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--text);cursor:pointer}
+.rs-dialog .rs-check .w{flex:1;min-width:0}
+.rs-dialog .rs-check .th{display:flex;gap:4px;flex:none}
+.rs-dialog .rs-check .th img{width:34px;height:44px;object-fit:cover;border-radius:6px;background:var(--m-glass-2,rgba(127,127,127,.15))}
 .rs-empty{border:1px dashed var(--rs-line);border-radius:var(--rs-radius);padding:22px;text-align:center}
 .rs-empty .t{font-size:var(--rs-t-chip);color:var(--rs-text-dim)}
 .rs-empty .d{font-family:var(--rs-font-mono);font-size:var(--rs-t-meta);color:var(--rs-text-faint);margin-top:5px}

@@ -111,6 +111,7 @@
     "context-menu:golden": "tsx scripts/context-menu-golden.mts",
     "pair-view:golden": "tsx scripts/pair-view-golden.mts",
     "done-sync:golden": "tsx scripts/done-sync-golden.mts",
+    "delete-ask:golden": "tsx scripts/delete-ask-golden.mts",
     "shell:golden": "tsx scripts/shell-ui-golden.mts",
     "search:golden": "tsx scripts/search-golden.mts",
     "login:ui-golden": "tsx scripts/login-ui-golden.mts",

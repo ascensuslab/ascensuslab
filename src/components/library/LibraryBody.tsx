@@ -25,6 +25,7 @@
 import { layerAboveDetail } from "./escLayers";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
+import { askDelete } from "./deleteAsk";
 import { toast } from "@/components/ui/feedback";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { tipAttrs } from "@/components/ui/HoverTips";
@@ -840,19 +841,12 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     await moveIds(toRetag(items.filter((x) => pick.includes(x.id)), kind), LIBRARY_TOP[kind]);
   }
 
-  /** Remove pictures from the Library after the confirm (the rows only: the files stay in storage) → the ids removed. */
+  /** Delete pictures from the Library after the confirm (DN3: deleteAsk.ts — every model named, « Also delete its clean
+   *  outfit / raw photo »; the rows go to the Trash, the files stay in storage) → the ids removed. */
   async function removeIds(pick: readonly string[]): Promise<string[]> {
-    const ids = [...pick];
-    if (!ids.length) return [];
-    const first = items.find((x) => x.id === ids[0]);
-    const ok = await confirm({
-      title: LIB_COPY.removeTitle(ids.length, first ? librarySlug(first) : ""),
-      body: LIB_COPY.removeBody(ids.length),
-      confirmLabel: LIB_COPY.removeOk,
-      cancelLabel: LIB_COPY.removeKeep,
-      danger: true,
-    });
-    if (!ok) return [];
+    const asked = pick.length ? await askDelete(pick, { items, roster }) : null;
+    if (!asked) return [];
+    const ids = [...new Set(asked)];
     setBusy(true);
     const gone: string[] = [];
     const failed: string[] = [];
@@ -1499,6 +1493,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     selectAll,
     startRename,
     unlinkSel,
+    /** DN3: the grid's selection host (the set bar's Delete drops what it deleted) */
+    menuHost,
     openFolder,
     setKind,
     browse,

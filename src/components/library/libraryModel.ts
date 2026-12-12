@@ -162,7 +162,8 @@ export const LIB_COPY = {
   /** the verbs' tooltips and aria-labels: the full words with the count */
   tagAsN: (n: number) => `Tag ${n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`} as`,
   moveToN: (n: number) => `Move ${n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`} to`,
-  removeN: (n: number) => `Remove ${n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`}`,
+  // DN3: the Pictures bar's trash = Delete (a confirm window first), as everywhere else
+  removeN: (n: number) => `Delete ${n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`}`,
   removeFromN: (n: number, name: string) => `Remove ${n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`} from ${name}`,
   // ── RD1: her Raw's Done folder — the raw outfits already extracted into her Clean ──
   /** the folder's name (link path "raw/done") */

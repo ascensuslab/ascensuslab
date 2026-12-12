@@ -194,6 +194,7 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   accounts, the Action, Adam's onboarding) and **new features** (`ascensus-02`: product slices). Both follow `docs/WORKING_TOGETHER.md`; each
   keeps its own In-flight line here; BACKEND holds port 3005, features 3006; one `next build` at a time (they message each other first);
   every migration goes through BACKEND.
+- **In flight (agency agent, owner `adammgmtt`) — 2026-12-12, DN3:** every Library delete asks first (models named, raw / clean partner check boxes), and Delete is back in a model's folder bars (`docs/changes/2026-12-12-dn3-delete-confirm.md`).
 - **In flight (agency agent, owner `adammgmtt`) — 2026-12-12, ST2:** the Studio's Trending panel draws the Trending Hub's card (multiplier badge, stacked numbers on the media) on every view (`docs/changes/2026-12-12-studio-trending-card-st2.md`).
 - **In flight (agency agent, owner `adammgmtt`) — 2026-12-12, DN2:** the selection bar's « Remove from <model> (n) » as a worded button with her photo in her folder (was a trash icon; `LibrarySelect.tsx`; `docs/changes/2026-12-12-dn2-remove-from-in-bar.md`).
 - **In flight (agency agent, owner `adammgmtt`) — 2026-12-12, DN1:** Library Done ⇔ an outfit extracted — uploads into Done land in Raw, deleting a raw's last outfit sends it back to Raw (Trash put-back / Undo → Done again; `src/lib/wardrobeDoneSync.ts`, `npm run done-sync:golden`); data repaired (19 links, `scripts/done-sync-repair.mts`); no migration (`docs/changes/2026-12-12-dn1-done-needs-outfit.md`).
