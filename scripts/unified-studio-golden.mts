@@ -7,11 +7,14 @@
 //   E  SR2 (2026-12-06): Select › Unselect + Remove from session — a session's `out` (tile keys) leaves tries out of it
 //   F  SR3 (2026-12-06): a right-click on a try in the strip = Select with that try picked (a toggle while picking)
 //      SR3b: Escape leaves Select like Done, unless a field, a menu / popover, a modal or a lightbox owns that Escape
+//   G  SM1 (2026-12-12): a session keeps its maker (values.by, the person); "Only my sessions" (shownSessions); a manager
+//      deletes only the sessions they made, an owner any (mayDeleteSession — the page's Delete and the server's refusal)
 
 import { readFileSync } from "node:fs";
 import { destOf, groupOf, groupTitleOf, STRIP_GROUPS, STRIP_TABS } from "@/components/shell/dest";
-import { SESSION_LIMITS, SESSION_WORDS, cleanTryKeys, inSession, isOut, readOut, withOut, type StudioSession } from "@/lib/studio/session";
-import { mergeUnifiedSessions, readStudioScope } from "@/lib/studio/sessions";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { SESSION_LIMITS, SESSION_WORDS, cleanTryKeys, inSession, isOut, mayDeleteSession, readOut, shownSessions, withOut, type StudioSession } from "@/lib/studio/session";
+import { SessionRefusal, createSession, deleteSession, listSessions, mergeUnifiedSessions, readStudioScope } from "@/lib/studio/sessions";
 
 let pass = 0;
 let fail = 0;
@@ -272,6 +275,105 @@ function check(name: string, got: unknown, want: unknown) {
     tips.includes('className="hl-pop ui-tip"'),
     lb.includes("data-lightbox onClick"),
     dlg.includes('<div className="rs-modal-ov"'),
+  ], [true, true, true, true]);
+}
+
+// ── G · SM1 the maker, "Only my sessions", a manager's Delete ────────────────────────────────────────────────────────
+{
+  const ME = "aaaaaaaa-0000-4000-8000-000000000001";
+  const ADAM = "aaaaaaaa-0000-4000-8000-000000000002";
+  const ACC = "aaaaaaaa-0000-4000-8000-0000000000ac";
+  const ses = (id: string, by?: string): StudioSession => ({ id, name: id, studio: "image", earlier: false, at: Number(id.slice(-2)), ...(by ? { by } : {}) });
+  const ids = (l: readonly { id: string }[]) => l.map((x) => x.id);
+  const list = [ses("s-01"), ses("s-02", ADAM), ses("s-03", ME), ses("s-04", ADAM), ses("s-05", ME)];
+  check("G shownSessions: off → all; on → mine + the open one; on with none of mine → all", [
+    ids(shownSessions(list, ME, false, "s-02")),
+    ids(shownSessions(list, ME, true, "s-05")),
+    ids(shownSessions(list, ME.toUpperCase(), true, "s-02")),
+    ids(shownSessions(list, "aaaaaaaa-0000-4000-8000-000000000009", true, "s-02")),
+  ], [["s-01", "s-02", "s-03", "s-04", "s-05"], ["s-03", "s-05"], ["s-02", "s-03", "s-05"], ["s-01", "s-02", "s-03", "s-04", "s-05"]]);
+  check("G mayDeleteSession: an owner any (no maker too); a manager only their own, never one with no maker", [
+    mayDeleteSession(ses("x", ADAM), { id: ME, role: "owner" }),
+    mayDeleteSession(ses("x"), { id: ME, role: "owner" }),
+    mayDeleteSession(ses("x", ME), { id: ME.toUpperCase(), role: "manager" }),
+    mayDeleteSession(ses("x", ADAM), { id: ME, role: "manager" }),
+    mayDeleteSession(ses("x"), { id: ME, role: "manager" }),
+    mayDeleteSession(ses("x"), { id: "", role: "manager" }),
+  ], [true, true, true, false, false, false]);
+
+  // the server, over a fake workflow_presets: what is written and what a manager may delete
+  type R = { id: string; user_id: string; workflow_slug: string; name: string; values: Record<string, unknown>; created_at: string };
+  const rows: R[] = [];
+  const at = (n: number) => new Date(Date.UTC(2026, 11, 12, 0, 0, n)).toISOString();
+  const S_ME = "bbbbbbbb-0000-4000-8000-000000000001", S_ADAM = "bbbbbbbb-0000-4000-8000-000000000002", S_OLD = "bbbbbbbb-0000-4000-8000-000000000003";
+  rows.push(
+    { id: S_ADAM, user_id: ACC, workflow_slug: "studio:session", name: "Session 2", values: { studio: "image", by: ADAM }, created_at: at(2) },
+    { id: S_OLD, user_id: ACC, workflow_slug: "studio:session", name: "Session 3", values: { studio: "image" }, created_at: at(3) },
+  );
+  const fake = () => {
+    type F = [string, string, unknown];
+    const q = { mode: "select" as "select" | "insert" | "delete", filters: [] as F[], ins: null as R | null };
+    const val = (r: R, col: string) => (col.startsWith("values->>") ? r.values[col.slice(9)] : (r as unknown as Record<string, unknown>)[col]);
+    const hit = (r: R) => q.filters.every(([op, col, v]) => (op === "in" ? (v as unknown[]).includes(val(r, col)) : val(r, col) === v));
+    const run = () => {
+      if (q.mode === "insert") {
+        rows.push(q.ins!);
+        return { data: [q.ins], error: null };
+      }
+      const got = rows.filter(hit);
+      if (q.mode === "delete") for (const r of got) rows.splice(rows.indexOf(r), 1);
+      return { data: got, error: null };
+    };
+    const b = {
+      select: () => b,
+      insert: (r: R) => ((q.mode = "insert"), (q.ins = r), b),
+      delete: () => ((q.mode = "delete"), b),
+      eq: (c: string, v: unknown) => (q.filters.push(["eq", c, v]), b),
+      in: (c: string, v: unknown[]) => (q.filters.push(["in", c, v]), b),
+      order: () => b,
+      limit: () => b,
+      single: async () => ({ data: run().data[0] ?? null, error: null }),
+      then: (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) => Promise.resolve(run()).then(ok, no),
+    };
+    return b;
+  };
+  const admin = { from: () => fake() } as unknown as SupabaseClient;
+  const made = await createSession(admin, ACC, ME, "all", "Mine", S_ME);
+  const listed = await listSessions(admin, ACC, "all");
+  check("G createSession keeps the person as values.by; the list reads it back (none on a session made before)", [
+    made.by,
+    rows.find((r) => r.id === S_ME)?.values.by,
+    listed.map((x) => [x.name, x.by ?? null]),
+  ], [ME, ME, [["Session 2", ADAM], ["Session 3", null], ["Mine", ME]]]);
+  const refusedOf = async (f: () => Promise<boolean>) => {
+    try {
+      return await f();
+    } catch (e) {
+      return e instanceof SessionRefusal ? e.status : String(e);
+    }
+  };
+  const manager = { id: ME, role: "manager" as const };
+  check("G deleteSession: a manager is refused Adam's and an unrecorded one (403, nothing goes), deletes their own; 404 = false", [
+    await refusedOf(() => deleteSession(admin, ACC, manager, S_ADAM)),
+    await refusedOf(() => deleteSession(admin, ACC, manager, S_OLD)),
+    await refusedOf(() => deleteSession(admin, ACC, manager, S_ME, [S_OLD])),
+    rows.length,
+    await refusedOf(() => deleteSession(admin, ACC, manager, S_ME)),
+    await refusedOf(() => deleteSession(admin, ACC, manager, "bbbbbbbb-0000-4000-8000-0000000000ff")),
+    await refusedOf(() => deleteSession(admin, ACC, { id: ME, role: "owner" }, S_ADAM)),
+    rows.map((r) => r.id),
+  ], [403, 403, 403, 3, true, false, true, [S_OLD]]);
+  check("G words: the refusal and the menu's", [SESSION_WORDS.mine, SESSION_WORDS.notYours, SESSION_WORDS.noneMine], ["Only my sessions", "Only an owner can delete a session someone else made", "You have not made a session yet"]);
+
+  // the page: the menu offers the filter, Delete follows canDelete, the route hands in the person and the role
+  const tabs = readFileSync("src/components/studio/play/session/SessionTabs.tsx", "utf8");
+  const hook = readFileSync("src/components/studio/play/session/useSessions.ts", "utf8");
+  const route = readFileSync("src/app/api/studio/sessions/route.ts", "utf8");
+  check("G wiring: chips = s.shown; Delete = s.canDelete; the menu's checkbox row; the hook's rule; the route's actor + role", [
+    tabs.includes("sessionOrder(s.shown)") && tabs.includes("s.canDelete(of?.id"),
+    tabs.includes('role="menuitemcheckbox"') && tabs.includes("aria-checked={s.mine.on}") && tabs.includes("s.mine.set(!s.mine.on)"),
+    hook.includes("mayDeleteSession(x, { id: me, role: team.role })") && hook.includes("shownSessions(list, me, mineOn"),
+    route.includes("createSession(createAdminClient(), user.id, user.actorId,") && route.includes("{ id: user.actorId, role: user.role }"),
   ], [true, true, true, true]);
 }
 
