@@ -11,6 +11,8 @@
 //     else → the normal route read, then the browser's own read, as before (historyRoute.ts readHistoryFirst).
 // The snapshot is older than the Realtime channel (it joins after the page's code): a run it shows running that finishes
 // before the join sends no event — the hook's 10 s poll while anything runs reads it again (pinned: history-ui EB6).
+// When one is waiting (hasHistoryEarly) the hook's first pass runs at mount, not after the channel's user check
+// (/auth/v1/user): the channel's own pass is then a live re-read (EB7).
 // No dependencies: the root layout (a server component) imports this file.
 
 /** History's full read */
@@ -28,6 +30,15 @@ const j = JSON.stringify;
 export const HISTORY_EARLY_BOOT = `(function(){try{var w=window;if(w[${j(HISTORY_EARLY_KEYS.taken)}]||location.pathname!==${j(HISTORY_EARLY_PATH)}||typeof fetch!=="function")return;w[${j(HISTORY_EARLY_KEYS.at)}]=Date.now();w[${j(HISTORY_EARLY_KEYS.answer)}]=fetch(${j(historyReadUrl(1, true))},{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}catch(e){}})()`;
 
 type Host = Record<string, unknown>;
+
+/** an early read is waiting to be taken (there is one, started under HISTORY_EARLY_MAX_MS ago, not taken yet) — a look,
+ *  nothing is cleared: the hook then asks its first pass at mount instead of after the Realtime channel's user check */
+export function hasHistoryEarly(host: Host | undefined = typeof window === "undefined" ? undefined : (window as unknown as Host), now = Date.now()): boolean {
+  if (!host || host[HISTORY_EARLY_KEYS.taken]) return false;
+  const p = host[HISTORY_EARLY_KEYS.answer];
+  const at = host[HISTORY_EARLY_KEYS.at];
+  return !!p && typeof (p as Promise<unknown>).then === "function" && typeof at === "number" && now - at >= 0 && now - at <= HISTORY_EARLY_MAX_MS;
+}
 
 /** the early read, once: its promise (the answer or null), or null when there is none, it was taken, or it started more
  *  than HISTORY_EARLY_MAX_MS ago (then it is dropped); both keys are cleared whatever it was, and the taken mark is left

@@ -1072,5 +1072,29 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   } else console.log("  (EB6: no build newer than the layout in .next, the built-page check is not run)");
 }
 
+// ── EB7 · an early read waiting → the first pass runs at mount (no wait for the channel's user check); the channel's
+//   own pass is then a live re-read, once; a later (re)subscribe is a full read again
+{
+  const { readFileSync } = await import("node:fs");
+  const E = await import("@/lib/early/historyEarly");
+  const K = E.HISTORY_EARLY_KEYS;
+  const box = (over: Record<string, unknown>) => ({ [K.answer]: Promise.resolve(null), [K.at]: 1000, ...over }) as Record<string, unknown>;
+  const kept = box({});
+  const looks = [E.hasHistoryEarly(kept, 1500), E.hasHistoryEarly(kept, 1600)];
+  check("EB7 hasHistoryEarly: a waiting read under 10 s → true, and the look clears nothing; taken, older, from the future, no time, no promise, no window → false", [
+    looks, typeof kept[K.answer], kept[K.at], kept[K.taken],
+    E.hasHistoryEarly(box({ [K.taken]: true }), 1500), E.hasHistoryEarly(box({}), 11_001), E.hasHistoryEarly(box({}), 999),
+    E.hasHistoryEarly(box({ [K.at]: undefined }), 1500), E.hasHistoryEarly(box({ [K.answer]: null }), 1500), E.hasHistoryEarly(box({ [K.answer]: {} }), 1500), E.hasHistoryEarly(undefined),
+  ], [[true, true], "object", 1000, undefined, false, false, false, false, false, false, false]);
+  const hook = readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  const mountAt = hook.search(/useEffect\(\(\) => \{\s*if \(!hasHistoryEarly\(\)\) return;\s*earlyFirst\.current = true;\s*void load\(\);\s*\}, \[load\]\);/);
+  const chanAt = hook.indexOf('useUserRowsChannel<{ id: string }>("workflow_runs"');
+  check("EB7 the wiring: the mount asks the first pass when an early read waits, ahead of the channel; the channel's pass is live once, then full", [
+    mountAt > 0 && chanAt > mountAt,
+    /async \(\{ cancelled \}\) => \{\s*const mode = earlyFirst\.current \? "live" : "full";\s*earlyFirst\.current = false;\s*if \(!cancelled\(\)\) await load\(mode\);\s*\}\);/.test(hook),
+    (hook.match(/earlyFirst\.current = true/g) ?? []).length,
+  ], [true, true, 1]);
+}
+
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);
 process.exit(fail ? 1 : 0);

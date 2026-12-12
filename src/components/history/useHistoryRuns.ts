@@ -32,6 +32,7 @@ import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { HISTORY_K_MAX, readBatchGens, readHistoryPage, type HistoryRead } from "@/lib/history/read";
 import { readHistoryFirst, readHistoryRoute } from "@/components/history/historyRoute";
+import { hasHistoryEarly } from "@/lib/early/historyEarly";
 import { passQueue, type PassQueue } from "@/components/history/passQueue";
 import { aggsOf, withAgg, type Agg } from "@/components/history/batchAggs";
 import { patchRows } from "@/components/history/historyLive";
@@ -279,8 +280,20 @@ export function useHistoryRuns(): HistoryData {
     },
     [keep, soon],
   );
+  // the document's early read is waiting (lib/early/historyEarly.ts): the first pass takes it at mount — it needs neither
+  // the user (the channel's /auth/v1/user, which ended 0.2-0.5 s after the answer on www) nor the channel. The channel's
+  // own pass is then a LIVE re-read (the runs and the bar rows; of the runs only those still moving), so what moved
+  // between the snapshot and the subscribe is read again; a later (re)subscribe is a full read, as always
+  const earlyFirst = useRef(false);
+  useEffect(() => {
+    if (!hasHistoryEarly()) return;
+    earlyFirst.current = true;
+    void load();
+  }, [load]);
   useUserRowsChannel<{ id: string }>("workflow_runs", "history-runs", () => soon(), async ({ cancelled }) => {
-    if (!cancelled()) await load();
+    const mode = earlyFirst.current ? "live" : "full";
+    earlyFirst.current = false;
+    if (!cancelled()) await load(mode);
   });
   useUserRowsChannel<{ id: string }>("generations", "history-rows", (row) => onGeneration(row), () => {});
 
