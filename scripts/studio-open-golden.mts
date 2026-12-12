@@ -267,8 +267,8 @@ check("plainTryIds", plainTryIds(triesOfRows([
 // OP9 first load: the boot script starts the open read with the document, from the kept-session hint
 {
   type Box = Record<string, unknown> & { asked: { url: string; atSet: boolean }[] };
-  const boot = (path: string, hint: unknown, answer: () => Promise<Response>): Box => {
-    const box = { asked: [] as { url: string; atSet: boolean }[] } as Box;
+  const boot = (path: string, hint: unknown, answer: () => Promise<Response>, pre: Record<string, unknown> = {}): Box => {
+    const box = { ...pre, asked: [] as { url: string; atSet: boolean }[] } as Box;
     const ls = new Map<string, string>(hint === undefined ? [] : [[STUDIO_HINT_KEY, typeof hint === "string" ? hint : JSON.stringify(hint)]]);
     box.location = { pathname: path };
     box.localStorage = { getItem: (k: string) => ls.get(k) ?? null };
@@ -310,7 +310,8 @@ check("plainTryIds", plainTryIds(triesOfRows([
   const h1 = host();
   const at = h1[STUDIO_EARLY_KEYS.at] as number;
   const t1 = takeStudioEarly("acc~me", S1, h1, at + 500);
-  check("take: same keeper + kept, fresh → the promise, then every key cleared, then none", [!!t1, Object.values(STUDIO_EARLY_KEYS).map((k) => h1[k]), takeStudioEarly("acc~me", S1, h1, at + 600)], [true, [undefined, undefined, undefined, undefined], null]);
+  const { taken: TAKEN, ...READ_KEYS } = STUDIO_EARLY_KEYS;
+  check("take: same keeper + kept, fresh → the promise, then every key cleared (the taken mark left), then none", [!!t1, Object.values(READ_KEYS).map((k) => h1[k]), h1[TAKEN], takeStudioEarly("acc~me", S1, h1, at + 600)], [true, [undefined, undefined, undefined, undefined], true, null]);
   const miss = (who: string, kept: string | null, dt: number) => { const h = host(); const r = takeStudioEarly(who, kept, h, (h[STUDIO_EARLY_KEYS.at] as number) + dt); return [r, h[STUDIO_EARLY_KEYS.answer]]; };
   check("take: another keeper / another kept / none kept / over 10 s / a clock gone back → null, and cleared", [miss("acc~other", S1, 1), miss("acc~me", "bbbbbbbb-0000-4000-8000-000000000002", 1), miss("acc~me", null, 1), miss("acc~me", S1, 10_001), miss("acc~me", S1, -1)], [[null, undefined], [null, undefined], [null, undefined], [null, undefined], [null, undefined]]);
   // takeStarted hands the boot read to useSessions: a clean answer resolves, a null one rejects (useSessions reads again)
@@ -321,6 +322,16 @@ check("plainTryIds", plainTryIds(triesOfRows([
   const failedTake = takeStarted("acc~me", S1, (hn[STUDIO_EARLY_KEYS.at] as number) + 1, hn);
   const failed = failedTake ? await failedTake.then(() => "resolved", () => "rejected") : "none taken";
   check("takeStarted: the boot read's clean answer is taken; a failed one rejects for the normal read", [clean, failed], [true, "rejected"]);
+  // the audit's follow-up to 327: a boot script that runs AFTER the Studio's first read (a browser that ran the module
+  // late) asks nothing — nobody would take its answer. The first read leaves the mark even with nothing to take.
+  const marked: Record<string, unknown> = {};
+  const nothing = takeStudioEarly("acc~me", S1, marked, 1_000);
+  const lateBoot = boot("/studio", hint, ok, marked);
+  check("late boot: the first read leaves the taken mark (nothing to take); a boot after it asks nothing and writes no key", [nothing, marked[TAKEN], lateBoot.asked.length, Object.values(READ_KEYS).map((k) => lateBoot[k])], [null, true, 0, [undefined, undefined, undefined, undefined]]);
+  const viaStarted: Record<string, unknown> = {};
+  resetStarted();
+  takeStarted("acc~me", null, 1_000, viaStarted);
+  check("late boot: takeStarted (useSessions' first read) leaves the mark too", [viaStarted[TAKEN], boot("/studio", { who: "acc~me", kept: null }, ok, viaStarted).asked.length], [true, 0]);
   // the hint
   const ls = new Map<string, string>();
   const st = { setItem: (k: string, v: string) => void ls.set(k, v), removeItem: (k: string) => void ls.delete(k) };
