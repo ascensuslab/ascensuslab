@@ -14,6 +14,7 @@ import {
   PLATFORM_PATH,
   regionFlag,
   DEFAULT_SORT,
+  TR_DEFAULT_SORT,
   LIB_SORT_ORDER,
   LIB_SORT_WORD,
   SORT_ORDER,
@@ -223,15 +224,15 @@ export function Chips({ opts, on, onPick, filled = false, data }: { opts: readon
 
 /** the Sort dropdown (2026-12-07 — the CRM's Trend Hub: Trending now · Trending (all time) · Latest · Recently added ·
  *  Most viewed · Most liked; a reel without the number goes last), each row with its one-line tip (SORT_TIP); on =
- *  anything but the default (Trending — TB4). `lib` (TH-AC2): a library's — Trending now · Trending (all time) · Newest ·
- *  Most viewed · Most liked */
+ *  anything but the default (the tab: Recently added — RA1). `lib` (TH-AC2): a library's — Trending now · Trending (all
+ *  time) · Newest · Most viewed · Most liked; on = anything but Trending (TB4) */
 export function SortDrop({ value, lib, onPick }: { value: TrSort; lib?: boolean; onPick: (s: TrSort) => void }) {
   const order = lib ? LIB_SORT_ORDER : SORT_ORDER;
   const word = lib ? LIB_SORT_WORD : SORT_WORD;
   // a library's Newest keeps no tip (its order is the library's, not « added to the Hub »)
   const tipOf = (k: TrSort): string | undefined => (lib && k === "newest" ? undefined : SORT_TIP[k]);
   return (
-    <Drop label={word[value]} chosen={value !== DEFAULT_SORT} title={tipOf(value) ?? TR_COPY.sortTip} control="sort">
+    <Drop label={word[value]} chosen={value !== (lib ? DEFAULT_SORT : TR_DEFAULT_SORT)} title={tipOf(value) ?? TR_COPY.sortTip} control="sort">
       {(close) => (
         <>
           {order.map((k) => (
