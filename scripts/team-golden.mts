@@ -98,6 +98,12 @@
 //      activityWords (the brief's phrases, a tool's "· connector", "· failed", an unknown action as stored); ActivityBoxView
 //      (loading · "Nothing yet." · the lines · the raw action in mono · Load more only with a next page; no ids drawn);
 //      SettingsPage mounts Activity LAST in both layouts with no gate; phase-ce's file (header, idempotent, RLS on, no policy)
+//   VA (VA1, 2026-12-12 — "View as a manager", lib/viewAs.ts) seenRole (an owner seat in a team → manager while on; a
+//      personal account stays its owner; a manager never widens; off = as stored), the cookie line (on a year / off gone,
+//      Secure on https only); the account menu's row (offered only, its words on and off, in the switch group even with no
+//      workspace to switch to); the notice (the words, the dot, Back to owner view); the wiring: requireUser / currentActor
+//      see the role through roleOf, the RV gate and agencyOwner answer off first, only the layout asks the real seat,
+//      the notice outside .st-app
 //   npm run team:golden        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -2470,6 +2476,62 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
       /source\s+text not null check \(source in \('app', 'mcp', 'worker'\)\)/.test(body) && /target_ids\s+uuid\[\] not null default '\{\}'/.test(body) &&
       /create index if not exists account_events_account_at_idx on public\.account_events \(account_id, at desc, id desc\);/.test(body) &&
       /enable row level security/.test(body) && !/create policy/i.test(body) && /drop table if exists public\.account_events;/.test(src("supabase/phase-ce-account-events-rollback.sql")));
+}
+
+// ── VA (VA1, 2026-12-12): "View as a manager" ─────────────────────────────────────────────────────────────────────────
+{
+  section("VA view as a manager");
+  const VA = await import("@/lib/viewAs");
+  const team = { accountId: OWNER, personId: MEMBER }; // an owner SEAT acting for the team account
+  const own = { accountId: OWNER, personId: OWNER }; // a personal account
+  check("VA seenRole: an owner seat in a team reads as a manager while on; off = as stored; a personal account stays its owner; a manager never becomes an owner",
+    VA.seenRole("owner", true, team) === "manager" && VA.seenRole("owner", false, team) === "owner" && VA.seenRole("owner", true, own) === "owner" &&
+      VA.seenRole("manager", true, team) === "manager" && VA.seenRole("manager", false, own) === "manager");
+  check("VA the cookie: rs_view_as=manager is on (nothing else is); the line sets it for a year on Path=/, Secure only on https; off clears it",
+    VA.VIEW_AS_COOKIE === "rs_view_as" && VA.viewAsOn("manager") && !VA.viewAsOn("owner") && !VA.viewAsOn("") && !VA.viewAsOn(undefined) &&
+      VA.viewAsCookieLine(true, true) === "rs_view_as=manager; Max-Age=31536000; Path=/; SameSite=Lax; Secure" &&
+      VA.viewAsCookieLine(true, false) === "rs_view_as=manager; Max-Age=31536000; Path=/; SameSite=Lax" &&
+      VA.viewAsCookieLine(false, true) === "rs_view_as=; Max-Age=0; Path=/; SameSite=Lax; Secure", VA.viewAsCookieLine(true, true));
+
+  const AM = await import("@/components/shell/AccountMenu");
+  const Menu = pick<(p: Any) => ReactElement>(AM, "MenuView");
+  const base = { name: "daniel", email: null, spend: "$—", keyLast4: "f3a1", themePref: "light", team: { line: "Daniel · Ascensus Lab", role: "Owner", tag: "TEAM" } };
+  const off = renderToStaticMarkup(h(Menu, { ...base, switches: [{ to: "personal", label: "Daniel · personal" }], viewAs: { on: false } }));
+  const on = renderToStaticMarkup(h(Menu, { ...base, team: { ...base.team, role: "Manager" }, switches: [{ to: "personal", label: "Daniel · personal" }], viewAs: { on: true } }));
+  const alone = renderToStaticMarkup(h(Menu, { ...base, team: null, switches: [], viewAs: { on: false } }));
+  const none = renderToStaticMarkup(h(Menu, { ...base, switches: [{ to: "personal", label: "Daniel · personal" }] }));
+  const rowOf = (html: string) => html.match(/<button type="button" data-view-as-toggle="(on|off)"[^>]*>([^<]*)<\/button>/);
+  check("VA the account menu: the row last in the switch group — \"View as a manager\" while off, \"Back to owner view\" while on (the identity then reads Manager); the group drawn for it alone; no row when not offered",
+    rowOf(off)?.[1] === "off" && rowOf(off)?.[2] === "View as a manager" && /data-switch-to="personal"[^>]*>Daniel · personal<\/button><button type="button" data-view-as-toggle="off"/.test(off) &&
+      rowOf(on)?.[1] === "on" && rowOf(on)?.[2] === "Back to owner view" && /data-team-role="true">Manager</.test(on) &&
+      /<div class="ws" role="group"[^>]*><button type="button" data-view-as-toggle="off"/.test(alone) && !/data-view-as-toggle/.test(none), [rowOf(off), rowOf(on), alone.slice(0, 600)]);
+
+  const VN = await import("@/components/shell/ViewAsNotice");
+  const Notice = pick<(p: Any) => ReactElement>(VN, "ViewAsNoticeView");
+  const n = renderToStaticMarkup(h(Notice, {}));
+  const spotOf = pick<(s: Any, w: number) => Any>(VN, "spotOf");
+  check("VA the notice's spot: the centre of the strip's free space when it fits with 12 px either side; else under the strip (none, too narrow, a hidden strip)",
+    eq(spotOf({ left: 572, width: 426 }, 314), { left: 785 }) && eq(spotOf({ left: 467, width: 338 }, 314), { left: 636 }) && spotOf({ left: 467, width: 337 }, 314) === null &&
+      spotOf(null, 314) === null && spotOf({ left: 0, width: 0 }, 314) === null);
+  const placed = renderToStaticMarkup(h(Notice, { spot: { left: 785 } }));
+  const hidden = renderToStaticMarkup(h(Notice, { placed: false }));
+  check("VA the notice in the strip: data-spot strip at its measured left; before it is placed: hidden (no jump on a page load)",
+    /^<div class="va-float" role="status" data-view-as="" data-spot="strip" style="left:785px">/.test(placed) && /data-spot="under" style="visibility:hidden"/.test(hidden), [placed.slice(0, 140), hidden.slice(0, 140)]);
+  check("VA the notice: the floating glass object (.vt + .vt-glass), a status, the amber dot, \"Viewing as a manager\", a divider, one button \"Back to owner view\"",
+    /^<div class="va-float" role="status" data-view-as="" data-spot="under"><div class="vt"><span class="vt-glass" aria-hidden="true"><\/span><span class="va-l" title="[^"]+"><i class="va-dot" aria-hidden="true"><\/i>Viewing as a manager<\/span><span class="vt-div" aria-hidden="true"><\/span><button type="button" class="vt-b va-b" data-view-as-back="">Back to owner view<\/button><\/div><\/div>$/.test(n), n);
+
+  const api = src("src/lib/apiRoute.ts");
+  const gate = src("src/lib/voice/ownerGate.ts");
+  const layout = src("src/app/(app)/layout.tsx");
+  const shell = src("src/components/shell/AppShell.tsx");
+  const css = src("src/app/hairline.css");
+  check("VA the wiring: requireUser and currentActor answer the role through roleOf (per request, after the cached identity); rvAllowedFor and agencyOwner answer off FIRST; the layout alone asks the real seat (agencyOwnerSeat) and narrows the seed; the notice is drawn outside .st-app above every layer",
+    (api.match(/role: await roleOf\(who, person\.sub\)/g) ?? []).length === 2 && /seenRole\(who\.role, await viewingAsManager\(\)/.test(api) &&
+      /export async function rvAllowedFor\([^)]*\): Promise<boolean> \{\n  if \(await viewingAsManager\(\)\) return false;/.test(gate) &&
+      /export async function agencyOwner\(personId: string\): Promise<boolean> \{\n  if \(await viewingAsManager\(\)\) return false;\n  return agencyOwnerSeat\(personId\);/.test(gate) &&
+      readdirSync(join(ROOT, "src/app/api"), { recursive: true }).every((f) => !String(f).endsWith(".ts") || !src(join("src/app/api", String(f))).includes("agencyOwnerSeat")) &&
+      /agencyOwnerSeat\(userId\)/.test(layout) && /role: seenRole\(seeded\.role, true, \{ accountId, personId: userId \}\)/.test(layout) &&
+      /<\/div>\n      \{\/\* VA1[^]*?\{account\.viewAs\?\.on \? <ViewAsNotice \/> : null\}\n    <\/>/.test(shell) && /\.va-float\{position:fixed;[^}]*z-index:200;/.test(css));
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

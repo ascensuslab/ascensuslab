@@ -31,6 +31,7 @@ import { usePhoneSlots } from "@/components/shell/phoneSlots";
 import { initialOf } from "@/components/shell/KeyMeta";
 import { useRunsInFlight } from "@/components/runs/useRunData";
 import { useIsPhone } from "@/lib/useIsPhone";
+import type { ViewAsState } from "@/lib/viewAs";
 
 // the tabs, the groups, the strings and destOf live in dest.ts (the phone kit reads them too, without importing the strip)
 export { destOf, groupOf, groupTitleOf, RUNNING_HREF, STRIP_COPY, STRIP_GROUPS, STRIP_TABS, type StripDest, type StripGroupKey } from "@/components/shell/dest";
@@ -236,12 +237,14 @@ export function StripView({ active, name, running, group = null, groupEvents = {
   );
 }
 
-export default function Strip({ pathname, name, email, rv = false }: {
+export default function Strip({ pathname, name, email, rv = false, viewAs }: {
   pathname: string;
   name: string;
   email: string | null;
   /** the RealVoice preview gate (AccountInfo.rv): the account menu offers Dubbing (DB1) */
   rv?: boolean;
+  /** VA1: "View as a manager" offered (AccountInfo.viewAs): the account menu's row */
+  viewAs?: ViewAsState;
 }) {
   const { inFlight } = useRunsInFlight();
   const phone = useIsPhone();
@@ -327,7 +330,7 @@ export default function Strip({ pathname, name, email, rv = false }: {
           onMenu={toggleMenu}
         />
       )}
-      {menuOpen && phone && <AccountMenu phone name={name} email={email} dubbing={rv} onClose={closeMenu} />}
+      {menuOpen && phone && <AccountMenu phone name={name} email={email} dubbing={rv} viewAs={viewAs} onClose={closeMenu} />}
       <StripView
         active={active}
         name={name}
@@ -335,7 +338,7 @@ export default function Strip({ pathname, name, email, rv = false }: {
         group={phone ? null : group}
         groupEvents={groupEvents}
         menuOpen={menuOpen}
-        menu={menuOpen && !phone ? <AccountMenu name={name} email={email} dubbing={rv} onClose={closeMenu} /> : null}
+        menu={menuOpen && !phone ? <AccountMenu name={name} email={email} dubbing={rv} viewAs={viewAs} onClose={closeMenu} /> : null}
         onSearch={openSearch}
         onMenu={toggleMenu}
       />

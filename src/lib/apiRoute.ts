@@ -6,6 +6,8 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { OWNER_IDS_UNREAD, ownerIdsOf } from "@/lib/storageOwners";
 import type { TeamRole } from "@/lib/team";
 import { claimsOptions } from "@/lib/supabase/jwks";
+import { seenRole } from "@/lib/viewAs";
+import { viewingAsManager } from "@/lib/viewAsServer";
 
 // The session routes' shared scaffolding. Small, explicit pieces — every route still spells out its own order of checks:
 //
@@ -238,7 +240,14 @@ export async function requireUser(): Promise<SessionUser | null> {
   const who = await assertActive(person.sub);
   // a write is noted in the account's event log (after the response; never fails the request)
   recordEvent(adminOf, appEventOf(await requestOp(), who.accountId, person.sub));
-  return { id: who.accountId, email: person.email, actorId: person.sub, actorName: who.name, role: who.role, actorColumns: who.actorColumns, ownerIds: who.ownerIds };
+  return { id: who.accountId, email: person.email, actorId: person.sub, actorName: who.name, role: await roleOf(who, person.sub), actorColumns: who.actorColumns, ownerIds: who.ownerIds };
+}
+
+/** VA1: the role the routes see — an owner seat reads as a manager while the browser views the site as one (viewAs.ts;
+ *  per request, never cached with the identity; only ever narrows) */
+async function roleOf(who: Identity, personId: string): Promise<TeamRole> {
+  if (who.role !== "owner") return who.role;
+  return seenRole(who.role, await viewingAsManager(), { accountId: who.accountId, personId });
 }
 
 /** The session's user, or null — never throws, never logs. The workflow handlers ask it when an in-process caller hands
@@ -248,7 +257,7 @@ export async function currentActor(): Promise<SessionUser | null> {
     const person = await sessionPerson();
     if (!person) return null;
     const who = await assertActive(person.sub);
-    return { id: who.accountId, email: person.email, actorId: person.sub, actorName: who.name, role: who.role, actorColumns: who.actorColumns, ownerIds: who.ownerIds };
+    return { id: who.accountId, email: person.email, actorId: person.sub, actorName: who.name, role: await roleOf(who, person.sub), actorColumns: who.actorColumns, ownerIds: who.ownerIds };
   } catch {
     return null;
   }

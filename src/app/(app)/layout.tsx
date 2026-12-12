@@ -22,11 +22,13 @@ import { getProviderKeyStates } from "@/lib/providerKeyStore";
 import { isOwnStorageUrl } from "@/lib/media";
 import { displayStillOf } from "@/lib/poster";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { rvAllowedFor } from "@/lib/voice/ownerGate";
+import { agencyOwnerSeat, rvAllowedFor } from "@/lib/voice/ownerGate";
+import { viewingAsManager } from "@/lib/viewAsServer";
 import { thumbUrl } from "@/lib/thumb";
 import { soloSeed, type TeamRole, type TeamSeed } from "@/lib/team";
 import { readTeamSeed } from "@/lib/teamStore";
 import { claimsOptions } from "@/lib/supabase/jwks";
+import { seenRole } from "@/lib/viewAs";
 
 /** Every provider's key state (names + last four only — never a key; every key of the account and which one is active
  *  per provider). Any error reads as "no keys" (the bar then asks for a key; the provider's focus re-read corrects it
@@ -130,16 +132,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const email = typeof data?.claims?.email === "string" && data.claims.email ? data.claims.email : null;
   const display = name ?? email ?? "";
   const role: TeamRole = accountId === userId ? "owner" : "manager";
-  const [keyStates, ambient, rawTeam, rv] = await Promise.all([
+  const [keyStates, ambient, rawTeam, rv, seat, viewing] = await Promise.all([
     readKeyStates(accountId),
     readAmbient(accountId),
     readTeam(accountId, { id: userId, name: display, role }),
     rvAllowedFor(email, userId),
+    agencyOwnerSeat(userId),
+    viewingAsManager(),
   ]);
-  const team = role === "manager" ? rawTeam : (profile.teamReady ? namedSeed(rawTeam, display) : undefined);
+  const seeded = role === "manager" ? rawTeam : (profile.teamReady ? namedSeed(rawTeam, display) : undefined);
+  // VA1 "View as a manager" (viewAs.ts): offered to the agency's owners, and to anyone the mode changes (an owner seat in
+  // a team — so a browser left in the mode always shows the way back); while on, the seat reads as a manager here too
+  const offered = seat || (accountId !== userId && seeded?.role === "owner");
+  const team = seeded && viewing ? { ...seeded, role: seenRole(seeded.role, true, { accountId, personId: userId }) } : seeded;
+  const viewAs = offered ? { on: viewing } : undefined;
 
   return (
-    <AppShell initialKeyStates={keyStates} account={{ name: name ?? email ?? "", email, rv }} ambient={ambient} team={team}>
+    <AppShell initialKeyStates={keyStates} account={{ name: name ?? email ?? "", email, rv, viewAs }} ambient={ambient} team={team}>
       {children}
     </AppShell>
   );

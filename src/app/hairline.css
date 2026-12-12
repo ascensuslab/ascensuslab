@@ -282,6 +282,22 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
 /* the desktop's toasts sit above it (they shared its corner) */
 @media (min-width:701px){.st-app:has(.vt-float) .rs-toasthost{bottom:68px}}
 
+/* VA1 (2026-12-12): "Viewing as a manager" (ViewAsNotice.tsx) — the floating view control's glass object (.vt + .vt-glass),
+   outside .st-app and above every layer (z 200), so it is never covered. data-spot="strip": centred in the strip's free
+   space (its left set from the measured .hl-spacer; top 6: 36 high in the 48 strip); "under": centred just under the
+   strip (a narrow window; the phone: under its 52 px strip; hidden there while the account menu is open). An amber status dot, the words 12.5/600, a divider, one quiet
+   text button (the .vt-b recipe at its text's width). */
+.va-float{position:fixed;left:50%;top:6px;z-index:200;transform:translateX(-50%);display:flex;max-width:calc(100vw - 16px)}
+.va-float[data-spot="under"]{top:54px}
+.va-l{display:flex;align-items:center;gap:7px;padding:0 10px 0 9px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.va-dot{width:7px;height:7px;flex:none;border-radius:50%;background:var(--m-amber)}
+.vt-b.va-b{width:auto;padding:0 10px;font:inherit;font-size:12.5px;font-weight:500;white-space:nowrap}
+.vt-b.va-b:disabled{opacity:.35;cursor:default}
+@media (max-width:700px){.va-float[data-spot="under"]{top:calc(52px + env(safe-area-inset-top) + 6px)}}
+/* under the strip it would sit on the open account menu's identity — the menu then says it itself (the role Manager, the
+   row Back to owner view) */
+body:has(.hl-menu) .va-float[data-spot="under"]{visibility:hidden}
+
 /* ═══ 3b · the phone kit (U0 phone follow-up — design/handoff-phone-2026-10-12/README.md "The phone system";
    P-Feed.dc.html is the reference for every shared part). Below 700 px only; the desktop strip is hidden there. ═══ */
 .hl-pwrap,.hl-tabbar{display:none}

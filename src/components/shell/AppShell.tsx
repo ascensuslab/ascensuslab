@@ -28,11 +28,14 @@ import { TeamProvider } from "@/lib/useTeam";
 import { useWarmers } from "@/components/shell/warmers";
 import { seedAccount } from "@/lib/useUser";
 import { UndoHost } from "@/components/trash/UndoHost";
+import ViewAsNotice from "@/components/shell/ViewAsNotice";
+import type { ViewAsState } from "@/lib/viewAs";
 
 // ── the account — the strip's account button and every avatar of the user read the same name (initialOf, KeyMeta.tsx) ──
 /** `rv`: this login is on the RealVoice preview gate (RV1b — the server's rvAllowed, a boolean only; the UI asks
- *  /api/voice/* only then, so nobody else sees a 404 in the console). */
-export type AccountInfo = { name: string; email: string | null; rv?: boolean };
+ *  /api/voice/* only then, so nobody else sees a 404 in the console). `viewAs` (VA1): "View as a manager" is offered to
+ *  this person (absent = not), and whether it is on — the account menu's row, the notice on top of every page. */
+export type AccountInfo = { name: string; email: string | null; rv?: boolean; viewAs?: ViewAsState };
 const AccountCtx = createContext<AccountInfo>({ name: "", email: null });
 export function AccountProvider({ account, children }: { account: AccountInfo; children: ReactNode }) {
   return <AccountCtx.Provider value={account}>{children}</AccountCtx.Provider>;
@@ -76,7 +79,7 @@ export default function AppShell({ initialKeyStates, account, ambient, team, chi
   );
 }
 
-function Frame({ account, children }: { account: { name: string; email: string | null; rv?: boolean }; children: React.ReactNode }) {
+function Frame({ account, children }: { account: AccountInfo; children: React.ReactNode }) {
   const pathname = usePathname() ?? "/";
   const slots = usePhoneSlots();
   useWarmers(); // OP9 / OP10: a press on a link starts that page's first read (shell/warmers.ts: one table, one listener)
@@ -84,17 +87,22 @@ function Frame({ account, children }: { account: { name: string; email: string |
   const pushedProps = slots.pushed ?? pushedOf(pathname);
   const pushed = !!pushedProps && !pushedProps.tab;
   return (
-    <div className="st-app" data-tabbar={slots.tabBarHidden ? "off" : undefined}>
-      <Ambient />
-      <Strip pathname={pathname} name={account.name} email={account.email} rv={account.rv === true} />
-      <main className="st-panel">{children}</main>
-      {/* the page (`current`) ticks its row in the Create / Media sheets */}
-      {!slots.tabBarHidden && <TabBar active={phoneTabOf(destOf(pathname), pushed)} current={destOf(pathname)} />}
-      {/* the page's floating view control (useViewTools — bottom-right, z 25; hidden under the layers, hairline.css) */}
-      <ViewToolsLayer />
-      {/* the ONE toast host */}
-      <ToastHost />
-      <UndoHost />
-    </div>
+    <>
+      <div className="st-app" data-tabbar={slots.tabBarHidden ? "off" : undefined}>
+        <Ambient />
+        <Strip pathname={pathname} name={account.name} email={account.email} rv={account.rv === true} viewAs={account.viewAs} />
+        <main className="st-panel">{children}</main>
+        {/* the page (`current`) ticks its row in the Create / Media sheets */}
+        {!slots.tabBarHidden && <TabBar active={phoneTabOf(destOf(pathname), pushed)} current={destOf(pathname)} />}
+        {/* the page's floating view control (useViewTools — bottom-right, z 25; hidden under the layers, hairline.css) */}
+        <ViewToolsLayer />
+        {/* the ONE toast host */}
+        <ToastHost />
+        <UndoHost />
+      </div>
+      {/* VA1: viewing as a manager — the notice on top of every page and layer (outside .st-app: its fixed box is its own
+          stacking context, so a layer drawn over the app never covers the notice) */}
+      {account.viewAs?.on ? <ViewAsNotice /> : null}
+    </>
   );
 }
