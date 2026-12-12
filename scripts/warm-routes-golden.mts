@@ -94,11 +94,22 @@ check("A the Library's arrival GETs set no route config of their own (one shared
   const post = has("src/app/api/trending/copy-run/_lib/post.ts") ? src("src/app/api/trending/copy-run/_lib/post.ts") : "";
   const ctx = has(SIB[0]) ? src(SIB[0]) : "";
   const main = src("src/app/api/trending/copy-run/route.ts");
+  // SP-W5 2b REPIN (2026-12-12, the audit's read): each route hands the user its own gate read to the handler
   check("D one code path: the price route = copyRunPOST with dryOnly (a body without dryRun → 400 before any work); the Queue's POST = copyRunPOST; both GETs = makingGET", [
-    /return copyRunPOST\(req, \{ dryOnly: true \}\);/.test(price), /return copyRunPOST\(req\);/.test(main),
+    /return copyRunPOST\(req, user, \{ dryOnly: true \}\);/.test(price), /return copyRunPOST\(req, user\);/.test(main),
     /if \(dryOnly && !read\.req\.dryRun\) return NextResponse\.json\(\{ error: PRICE_ONLY \}, \{ status: 400 \}\);\s*try \{\s*if \(read\.req\.dryRun\) return NextResponse\.json\(await copyPrice\(user\.id, read\.req\)\);/.test(post),
-    /return makingGET\(req\);/.test(ctx), /return makingGET\(req\);/.test(main),
+    /return makingGET\(req, user\);/.test(ctx), /return makingGET\(req, user\);/.test(main),
   ], [true, true, true, true, true]);
+  // SP-W5 2b (the audit's read: hardening E lists a route whose gate sits in a helper): every copy-run route method opens
+  // with its own requireActiveUser and hands the user on; the two handlers take the user and never read the session
+  const making = has("src/app/api/trending/copy-run/_lib/making.ts") ? src("src/app/api/trending/copy-run/_lib/making.ts") : "";
+  const GATE = /export async function (GET|POST)\(req: NextRequest\) \{\n  const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;\n  return (makingGET|copyRunPOST)\(req, user[,)]/g;
+  check("D the gate: each copy-run route's method opens with requireActiveUser and hands the user on; the handlers take it (SessionUser) and never call requireActiveUser", [
+    [...ctx.matchAll(GATE)].map((m) => m[1]), [...price.matchAll(GATE)].map((m) => m[1]), [...main.matchAll(GATE)].map((m) => m[1]),
+    /\brequireActiveUser\(/.test(making), /\brequireActiveUser\(/.test(post),
+    /export async function makingGET\(req: NextRequest, user: SessionUser\): Promise<NextResponse> \{/.test(making),
+    /export async function copyRunPOST\(req: NextRequest, user: SessionUser, \{ dryOnly = false \}: \{ dryOnly\?: boolean \} = \{\}\): Promise<NextResponse> \{\n  const read = readCopyReq/.test(post),
+  ], [["GET"], ["POST"], ["POST", "GET"], false, false, true, true]);
   const ev = await import("@/lib/accountEvents");
   const op = (path: string) => ev.appEventOf(`POST ${path}`, "00000000-0000-4000-8000-000000000001", null)?.action ?? null;
   check("D the price is not logged; the Queue still is", [op("/api/trending/copy-run/price"), op("/api/trending/copy-run")], [null, "POST /api/trending/copy-run"]);

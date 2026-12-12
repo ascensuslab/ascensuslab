@@ -5,9 +5,9 @@
 //                       outfit (the sheet's default — copyModel.outfitNowOf)
 //   useWorkflowChoices  `Video · Wan 3.0` + the saved workflows that take a clip and a character, each with its presets
 //   useKeyBalance       what is left on the active Atlas key (the Workflows Run popover's read) — null = unknown
-//   usePrice            the copy-run route's dry run of ONE run for a workflow / preset / character (cached by that key,
-//                       debounced 250 ms) — the sheet folds it per reel (copyModel.priceOf)
-//   useReelContext      GET /api/trending/copy-run?id= — a reel's making part (For, done, copies, Added by …), cached
+//   usePrice            POST /api/trending/copy-run/price: the dry run of ONE run for a workflow / preset / character
+//                       (cached by that key, debounced 250 ms) — the sheet folds it per reel (copyModel.priceOf)
+//   useReelContext      GET /api/trending/copy-run/context?id= — a reel's making part (For, done, copies, Added by …), cached
 //   inputs              a module store of the sheet's inputs (collapse, don't close — see the block)
 //   queueCopy / markReel  Queue · the For row's Done / Retire
 

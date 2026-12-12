@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { requireActiveUser } from "@/lib/apiRoute";
 import { copyRunPOST } from "../_lib/post";
 
 // Trending · the price of a copy for the Lightbox (SP-W5 2, 2026-12-12): POST /api/trending/copy-run/price with
@@ -8,5 +9,7 @@ import { copyRunPOST } from "../_lib/post";
 // logged (accountEvents NOT_LOGGED: a price is no person's act). scripts/warm-routes-golden.mts pins it.
 
 export async function POST(req: NextRequest) {
-  return copyRunPOST(req, { dryOnly: true });
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
+  return copyRunPOST(req, user, { dryOnly: true });
 }
