@@ -41,6 +41,27 @@ export async function agencyOwner(personId: string, o: { fresh?: boolean } = {})
  *  gate and the switch), and the kept answer across pages (A13). */
 export const agencyOwnerSeat = cache(async (personId: string): Promise<boolean> => readSeat(personId, false));
 
+/** agencyOwnerSeat's rule over a seat row already read (the agency account's members row of this person, or null) —
+ *  readSeat's, without the read. Pure over the env (agencyAccountId). */
+export function agencySeatOf(personId: string, row: { role?: unknown; removed_at?: unknown } | null | undefined, env: Record<string, string | undefined> = process.env): boolean {
+  const id = personId.trim().toLowerCase();
+  if (!id) return false;
+  if (id === agencyAccountId(env)) return true;
+  return isOwnerSeat(row);
+}
+
+/** OP9 (ii), 2026-12-12: the seat row the (app) layout's one call (shell_seed) already read, kept as readSeat keeps its
+ *  own answer — so this render's RV gate and "View as a manager" switch (and the next minute's) read nothing more. */
+export function keepSeat(personId: string, row: { role?: unknown; removed_at?: unknown } | null | undefined): void {
+  const id = personId.trim().toLowerCase();
+  if (!id) return;
+  if (kept.size >= SEAT_KEEP_MAX) kept.clear();
+  kept.set(`${agencyAccountId()}:${id}`, { yes: agencySeatOf(id, row), until: Date.now() + SEAT_KEEP_MS });
+}
+
+/** the goldens' reset (a new process: nothing kept) */
+export const resetKeptSeats = () => kept.clear();
+
 async function readSeat(personId: string, fresh: boolean): Promise<boolean> {
   const id = personId.trim().toLowerCase();
   if (!id) return false;

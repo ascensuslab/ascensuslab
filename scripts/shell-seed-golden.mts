@@ -106,14 +106,16 @@ mode = "ok";
   const order = [
     'await supabase.auth.getClaims(undefined, claimsOptions())',
     'if (!userId) redirect("/login");',
-    "const profile = await readShellProfile(userId);",
+    // OP9 (ii): the one call first (shell_seed), else the profile read (shell-seed-one golden: the same values both ways)
+    "const one = await readShellOne(userId);",
+    "const profile = one?.profile ?? (await readShellProfile(userId));",
     'if (profile.deactivated) redirect("/login?error=deactivated");',
-    "<AppData userId={userId} email={email} profile={profile}>",
+    "<AppData userId={userId} email={email} profile={profile} rows={one?.rows ?? null}>",
     "async function AppData(",
-    "await Promise.all([readShellRest({ accountId, userId, display, email, role }), viewingAsManager()]);",
+    "await Promise.all([rows ? shellRestOf(rows, who) : readShellRest(who), viewingAsManager()]);",
     "<AppShell ",
   ].map(at);
-  check("wiring: claims → no-user 307 → the profile → the deactivated 307 → AppData's reads → AppShell, in that order", order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), true);
+  check("wiring: claims → no-user 307 → the one call, else the profile → the deactivated 307 → AppData's values (the rows', else the reads) → AppShell, in that order", order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), true);
   check("wiring: no Suspense boundary in the layout, one AppShell, the profile read once and outside AppData, no other read", [
     /Suspense/.test(lay.replace(/^\s*\/\/.*$/gm, "")) ? 1 : 0, lay.split("<AppShell ").length - 1, lay.split("readShellProfile(").length - 1,
     lay.slice(at("async function AppData(")).includes("readShellProfile"), /createAdminClient|\.from\(/.test(lay),

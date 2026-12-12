@@ -23,7 +23,7 @@ import "@/components/runTray/runTray.css"; // NT1 · the running-jobs tray (AppS
 import { createClient } from "@/lib/supabase/server";
 import { type TeamRole } from "@/lib/team";
 import { claimsOptions } from "@/lib/supabase/jwks";
-import { namedSeed, readShellProfile, readShellRest, type ShellProfile } from "@/lib/shell/shellSeed";
+import { namedSeed, readShellOne, readShellProfile, readShellRest, shellRestOf, type ShellProfile, type ShellSeedRows } from "@/lib/shell/shellSeed";
 import { viewingAsManager } from "@/lib/viewAsServer";
 import { rvListed } from "@/lib/voice/ownerGate";
 import { seenRole } from "@/lib/viewAs";
@@ -41,7 +41,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // harness saw the Studio page's props in a locked document). Here, before anything is sent, both redirects are real
   // 307s and nothing of the page leaves. Read profile first so team members don't waste 5 speculative DB queries on
   // their personal account before re-reading the team's.
-  const profile = await readShellProfile(userId);
+  // OP9 (ii), 2026-12-12: ONE database call (public.shell_seed) answers the profile AND the rows of every read below, so
+  // the shell needs one round trip instead of two steps. Not there yet (before the apply), an error or no answer in time
+  // → null, and the reads run as before (readShellProfile here, readShellRest in AppData).
+  const one = await readShellOne(userId);
+  const profile = one?.profile ?? (await readShellProfile(userId));
   if (profile.deactivated) redirect("/login?error=deactivated");
 
   // The rest of the reads, then the shell, in the same first flush. NO Suspense boundary here (OP9, 2026-12-12,
@@ -50,19 +54,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // until $RT + 300 ms. A warm reload painted the top bar ~0.25 s LATER (harness 143-162 → 390-412 ms; www 0.28 s).
   // AppData stays its own async component; without a boundary it is part of the shell. Each read is still bounded.
   return (
-    <AppData userId={userId} email={email} profile={profile}>
+    <AppData userId={userId} email={email} profile={profile} rows={one?.rows ?? null}>
       {children}
     </AppData>
   );
 }
 
 /** the key states, the ambient still, the team seed, the RV gate and the agency seat, then the shell around the page */
-async function AppData({ userId, email, profile, children }: { userId: string; email: string | null; profile: ShellProfile; children: React.ReactNode }) {
+async function AppData({ userId, email, profile, rows, children }: { userId: string; email: string | null; profile: ShellProfile; rows: ShellSeedRows | null; children: React.ReactNode }) {
   const accountId = profile.accountId;
   const name = profile.name;
   const display = name ?? email ?? "";
   const role: TeamRole = accountId === userId ? "owner" : "manager";
-  const [[keyStates, ambient, rawTeam, rv, seat], viewing] = await Promise.all([readShellRest({ accountId, userId, display, email, role }), viewingAsManager()]);
+  const who = { accountId, userId, display, email, role };
+  const [[keyStates, ambient, rawTeam, rv, seat], viewing] = await Promise.all([rows ? shellRestOf(rows, who) : readShellRest(who), viewingAsManager()]);
   const seeded = role === "manager" ? rawTeam : (profile.teamReady ? namedSeed(rawTeam, display) : undefined);
   // VA1 "View as a manager" (viewAs.ts): offered to the agency's owners, and to anyone the mode changes (an owner seat in
   // a team — so a browser left in the mode always shows the way back); while on, the seat reads as a manager here too

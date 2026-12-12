@@ -72,7 +72,7 @@ export const PROVIDER_KEY_NAME_MAX = 40;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UNIQUE_VIOLATION = "23505";
 
-type KeyRow = {
+export type KeyRow = {
   id: string;
   name: string | null;
   key_last4: string | null;
@@ -189,8 +189,14 @@ export async function getProviderKeyStates(db: SupabaseClient, userId: string): 
     .eq("user_id", userId)
     .order("created_at", { ascending: true })
     .returns<(KeyRow & { provider: string })[]>();
+  if (error || !data) return { ...NO_PROVIDER_KEYS };
+  return keyStatesOfRows(data);
+}
+
+/** the account's key rows (oldest first, every provider, names + last four only) → every provider's state. Pure: the
+ *  read above and the (app) layout's one-read seed (OP9 shell_seed) both map their rows here. */
+export function keyStatesOfRows(data: readonly (KeyRow & { provider: string })[]): ProviderKeyStates {
   const out: ProviderKeyStates = { ...NO_PROVIDER_KEYS };
-  if (error || !data) return out;
   for (const p of PROVIDER_IDS) {
     const mine = data.filter((r) => r.provider === p);
     const keys = activeFirst(mine.filter((r) => (r.deleted_at ?? null) === null).map(infoOf));
