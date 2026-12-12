@@ -137,9 +137,13 @@ export type RawDoneMove = { id: string; from: string; character?: string };
 
 /** RD1l / RD1p: Save to Library's made_from for each filed copy — EVERY extraction picture of its output's run stamp
  *  (extractionRefsOf) that is one of the account's Library pictures (`items`, by url — every row at that url), never the
- *  copy itself; '{}' when the stamp is no extraction or none is a Library picture. Only the copies whose output's stamp was
- *  read (`stampOfOutput` has it): another copy stays unchecked (the derived fallback). The same rule as the derived chain
- *  (wardrobeExtractedFrom.ts buildOutfitIndex), so stored and derived give the same answer. Each copy once. Pure. */
+ *  copy itself; '{}' when the stamp is no extraction or none is a Library picture. SP-W5 1c (2026-12-12): '{}' too for a
+ *  copy whose output the stamp read answered WITHOUT a stamp (no generation, run or stamp found — `stampOfOutput` lacks
+ *  it): the derived chain reads the same way (output → its generation's run → its stamp, else its parent's) and finds none
+ *  for it either, while an unchecked copy makes every outfit index build scan all the account's generations (All outfits
+ *  0.74 → 1.4 s in walk 5). A read that FAILED writes nothing (the caller passes no map), so that copy stays unchecked
+ *  for the derived chain. The same rule as the derived chain (wardrobeExtractedFrom.ts buildOutfitIndex), so stored and
+ *  derived give the same answer. Each copy once. Pure. */
 export function madeFromOf(
   filed: readonly { copyId: string; output: string }[],
   stampOfOutput: ReadonlyMap<string, unknown>,
@@ -155,10 +159,10 @@ export function madeFromOf(
   const done = new Set<string>();
   for (const f of filed) {
     const id = f.copyId.toLowerCase();
-    if (done.has(id) || !stampOfOutput.has(f.output)) continue;
+    if (done.has(id)) continue;
     done.add(id);
     const raws: string[] = [];
-    for (const u of extractionRefsOf([stampOfOutput.get(f.output)])) for (const r of byUrl.get(u) ?? []) if (r !== id && !raws.includes(r)) raws.push(r);
+    if (stampOfOutput.has(f.output)) for (const u of extractionRefsOf([stampOfOutput.get(f.output)])) for (const r of byUrl.get(u) ?? []) if (r !== id && !raws.includes(r)) raws.push(r);
     out.push({ id, madeFrom: raws });
   }
   return out;
