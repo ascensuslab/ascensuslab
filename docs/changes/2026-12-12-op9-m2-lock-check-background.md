@@ -25,3 +25,6 @@ Golden: `npm run mw-hops:golden` (19). It covers lockStep's branches, one re-che
 deleted on deactivated, unchanged on an error and on a throw (never rejects), the locked-account sequence (one more
 page, then a 307 on every page view), the REST read's URL and headers (his token, no cookie), and the middleware's
 branches as written. 10 planted faults each turn it red.
+
+**Also (the audit's read of M1).** SETUP.md's Supabase step now carries the signing-key rotation rule from
+`src/lib/supabase/jwks.ts` (remove a revoked key from that file in the same hour), so whoever rotates keys sees it.
