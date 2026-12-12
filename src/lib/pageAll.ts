@@ -28,3 +28,26 @@ export async function pageAll<T>(
   }
   return out;
 }
+
+/** The first `limit` rows of an ordered query, past the max-rows clamp: ⌈limit / pageSize⌉ pages asked at once (each
+ *  `page(from, to)` a range of the same ordered query), joined in page order and cut at the first short page. Unlike
+ *  pageAll an error is answered, not read as empty: the first error by place among the pages the sequential read would
+ *  have asked (a page after a short one is not). History's top-level reads (OP11, 2026-12-12): Show older at scale 16
+ *  asked 1,920 bar rows and got 1,000, so `more` read false and the older rows were never reached. */
+export async function readTopRows<T, E>(
+  limit: number,
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: E | null }>,
+  pageSize = 1000,
+): Promise<{ data: T[]; error: E | null }> {
+  const n = Math.max(0, Math.ceil(limit / pageSize));
+  const got = await Promise.all(Array.from({ length: n }, (_, i) => page(i * pageSize, Math.min(limit, (i + 1) * pageSize) - 1)));
+  const data: T[] = [];
+  for (let i = 0; i < got.length; i++) {
+    const r = got[i]!;
+    if (r.error) return { data, error: r.error };
+    const rows = r.data ?? [];
+    data.push(...rows);
+    if (rows.length < Math.min(limit, (i + 1) * pageSize) - i * pageSize) break;
+  }
+  return { data, error: null };
+}

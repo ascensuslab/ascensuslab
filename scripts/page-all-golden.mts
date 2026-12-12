@@ -115,5 +115,32 @@ for (const rows of [0, 1, 999, 1000, 2100, 3000, 3500]) {
   check("OP11 History row links: every <Link> is prefetch={false}", [(v.match(/<Link\b/g) ?? []).length, (v.match(/<Link prefetch=\{false\} /g) ?? []).length], [8, 8]);
 }
 
+// OP11 (2026-12-12): readTopRows — the first `limit` rows past the 1,000-row clamp, pages at once, cut at a short page,
+// an error answered (not read as empty) unless a short page came before it
+{
+  const { readTopRows } = await import("@/lib/pageAll");
+  const clamp = (total: number, failAt: number[] = []) => {
+    const asked: [number, number][] = [];
+    const page = async (from: number, to: number) => {
+      asked.push([from, to]);
+      if (failAt.includes(from)) return { data: null, error: { message: `page ${from}` } };
+      const end = Math.min(to + 1, from + 1000, total);
+      return { data: Array.from({ length: Math.max(0, end - from) }, (_, i) => from + i), error: null };
+    };
+    return { asked, page };
+  };
+  const a = clamp(5000); const ra = await readTopRows(1920, a.page);
+  const b = clamp(1500); const rb = await readTopRows(1920, b.page);
+  const c = clamp(700); const rc = await readTopRows(120, c.page);
+  const d = clamp(5000, [1000]); const rd = await readTopRows(2500, d.page);
+  const e = clamp(800, [1000]); const re = await readTopRows(2500, e.page);
+  check("OP11 readTopRows: 1,920 of 5,000 = 2 pages at once, all 1,920 in order; 1,500 rows → 1,500 (a short page ends it); 120 → one page", [
+    ra.data.length, ra.data.every((x, i) => x === i), a.asked, rb.data.length, rb.error, rc.data.length, c.asked,
+  ], [1920, true, [[0, 999], [1000, 1919]], 1500, null, 120, [[0, 119]]]);
+  check("OP11 readTopRows: an error on a page the read needs is answered (the rows before it kept); one after a short page is not", [
+    rd.error, rd.data.length, re.error, re.data.length,
+  ], [{ message: "page 1000" }, 1000, null, 800]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

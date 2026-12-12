@@ -524,6 +524,16 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   check("OP4 not settled while a held output or child of the run is still live", [
     settledRunIds(prev2, [{ id: "r-cancel", status: "cancelled" }, { id: "r-batch", status: "done" }]).size,
   ], [0]);
+  // OP11 (12-12): a paused run or item moves only when someone continues it (its status changes): settled while unchanged
+  const prev3 = {
+    runs: [wf({ id: "r-paused", status: "paused", itemCount: 2 }), wf({ id: "r-holds", status: "running", itemCount: 1 }), wf({ id: "r-was", status: "paused" })],
+    kids: [{ id: "k-p1", parent_run_id: "r-paused", item_index: 0, status: "paused", error: null }, { id: "k-p2", parent_run_id: "r-paused", item_index: 1, status: "done", error: null }, { id: "k-h", parent_run_id: "r-holds", item_index: 0, status: "paused", error: null }],
+    gens: [],
+    more: false,
+  };
+  check("OP4 paused: an unchanged paused run (its paused children too) is settled; a running parent of a paused child, and a paused run continued since, are read again", [
+    [...settledRunIds(prev3, [{ id: "r-paused", status: "paused" }, { id: "r-holds", status: "running" }, { id: "r-was", status: "running" }])],
+  ], [["r-paused"]]);
   const hook = (await import("node:fs")).readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
   check("OP4 a row patched while a read is in flight → the next pass reads every run's outputs again (the patch cannot be overwritten for good)", [
     /if \(reading\(\)\) rereadRuns\.current = true;/.test(hook) /* condition 7 repin: the queue's busy */, /const all = wantAll\.current;\s*const reread = rereadRuns\.current;\s*const keepSettled = !!prev && !all && !reread;/.test(hook) /* OP11 repins: Show older keeps what settled (OL); the flags kept for an aborted route read */, hook.includes("keepSettled ? prev.wf : null"),
@@ -873,8 +883,62 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   check("RD5 the route: the session's client (never the service role), the account from the session, only k + trash, streamed, Server-Timing with bytes, no-store", [
     /import \{ createClient \} from "@\/lib\/supabase\/server";/.test(route), route.includes("createAdminClient"), /readTrashedIdsOf\(sb, user\.id\)/.test(route),
     /const ASKED = new Set\(\["k", "trash"\]\);/.test(route), /if \(k === null \|\| extra\.length \|\| \(trashRaw !== null && trashRaw !== "1"\)\)/.test(route),
-    route.includes("new ReadableStream<Uint8Array>"), route.includes("`bytes;dur=${bytes.byteLength}`"), route.includes('"Cache-Control": "no-store"'),
+    /return jsonStream\(bytes, \{ \.\.\.NO_STORE, "Server-Timing": timing \}\);/.test(route) && !/NextResponse\.json\(\{ wf|new Response\(text/.test(route), route.includes("`bytes;dur=${bytes.byteLength}`"), route.includes('"Cache-Control": "no-store"'),
   ], [true, false, true, true, true, true, true, true]);
+}
+
+// ── CAP · OP11 (2026-12-12): Show older reads past PostgREST's 1,000-row clamp — at scale 16 the bar rows asked 1,920,
+//   got 1,000, `more` read false and the older rows were never reached; the runs at 32, the old batches past 25
+{
+  const { readBarRows, readWorkflowRuns } = await import("@/lib/history/read");
+  type Row = Record<string, unknown>;
+  const T0 = Date.parse("2026-12-01T00:00:00Z");
+  const fake = (db: Record<string, Row[]>) => ({ from: (table: string) => {
+    const f: [string, string, unknown][] = []; let order: [string, boolean] | null = null; let range: [number, number] = [0, 999];
+    const q: Record<string, unknown> = {
+      select: () => q, in: (c: string, v: unknown[]) => (f.push(["in", c, v]), q), is: (c: string, v: unknown) => (f.push(["is", c, v]), q), or: () => q,
+      order: (c: string, o?: { ascending?: boolean }) => ((order = [c, o?.ascending !== false]), q), range: (a: number, b: number) => ((range = [a, b]), q), returns: () => q,
+      then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => {
+        let rows = (db[table] ?? []).filter((r) => f.every(([k, c, v]) => (k === "in" ? (v as unknown[]).includes(r[c]) : (r[c] ?? null) === v)));
+        if (order) { const [c, asc] = order; rows = rows.slice().sort((a, b) => ((a[c] as string) < (b[c] as string) ? (asc ? -1 : 1) : (a[c] as string) > (b[c] as string) ? (asc ? 1 : -1) : 0)); }
+        return Promise.resolve({ data: rows.slice(range[0], Math.min(range[1] + 1, range[0] + 1000)).map((r) => ({ ...r })), error: null }).then(res, rej); // the clamp
+      },
+    };
+    return q;
+  } }) as unknown as Parameters<typeof readBarRows>[0];
+  const bars = (n: number): Row[] => Array.from({ length: n }, (_, i) => ({ id: `bar-${String(i).padStart(5, "0")}`, status: "completed", mode: "image", model: "m", prompt: null, params: { width: 1 }, image_urls: [], error: null, created_at: new Date(T0 - i * 60_000).toISOString(), character_id: null, endpoint: null, started_by: null, archived_at: null, batch_id: null }));
+  const runs = (n: number): Row[] => Array.from({ length: n }, (_, i) => ({ id: `run-${String(i).padStart(5, "0")}`, parent_run_id: null, status: "done", workflow_id: "wf", workflow_slug: "s", name: `R${i}`, item_count: null, error: null, cost: null, params: {}, created_at: new Date(T0 - i * 60_000).toISOString(), started_at: null, started_by: null }));
+  const many = await readBarRows(fake({ generations: bars(2500) }), 1920);
+  const all = await readBarRows(fake({ generations: bars(1500) }), 1920);
+  const wf = await readWorkflowRuns(fake({ workflow_runs: runs(2500), generations: [], trending_items: [] }), 1920);
+  check("CAP1 bar rows at scale 16 (1,920): 2,500 → 1,920 newest first + more; 1,500 → all 1,500, no more (was 1,000, no more)", [
+    many.rows.length, many.more, many.rows[1919]?.id, all.rows.length, all.more,
+  ], [1920, true, "bar-01919", 1500, false]);
+  check("CAP2 workflow runs at scale 32 (1,920): 2,500 → 1,920 + more (was 1,000, no more)", [wf.runs.length, wf.more, wf.runs[1919]?.id], [1920, true, "run-01919"]);
+  const ba = (await import("node:fs")).readFileSync("src/components/history/batchAggs.ts", "utf8");
+  check("CAP3 the old batches' list reads in pages too (40 × scale passes 1,000 at 26)", [/const \{ data: batches, error \} = await readTopRows\(limit, \(from, to\) => \{/.test(ba), /\.limit\(limit\)/.test(ba)], [true, false]);
+}
+
+// ── ST · OP11 (2026-12-12): the route's answer is a stream (jsonStream), and readBarRows' rows come out slimmed
+{
+  const { jsonStream, STREAM_PART } = await import("@/lib/history/stream");
+  const text = JSON.stringify({ a: "x".repeat(600 * 1024) });
+  const res = jsonStream(new TextEncoder().encode(text), { "Cache-Control": "no-store", "Server-Timing": "bytes;dur=1" });
+  const parts: number[] = [];
+  const rd = res.body!.getReader();
+  let joined = "";
+  const dec = new TextDecoder();
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value.byteLength); joined += dec.decode(value, { stream: true }); }
+  check("ST1 jsonStream: a 200 whose body is a ReadableStream in 256 kB parts, the text whole, JSON content type, the headers kept", [
+    res.status, res.body instanceof ReadableStream, parts.length, parts[0], joined === text, res.headers.get("content-type"), res.headers.get("cache-control"), res.headers.get("server-timing"), STREAM_PART,
+  ], [200, true, 3, 262144, true, "application/json; charset=utf-8", "no-store", "bytes;dur=1", 262144]);
+  const { readBarRows } = await import("@/lib/history/read");
+  const row = { id: "bar-slim", status: "completed", mode: "image", model: "m", prompt: "own prompt column", params: { prompt: "p", run: { sent: { a: 1 }, kind: "image" }, via: "x", width: 3 }, image_urls: [], error: null, created_at: "2026-12-01T00:00:00Z", character_id: null, endpoint: null, started_by: null };
+  const q: Record<string, unknown> = { select: () => q, is: () => q, or: () => q, order: () => q, range: () => q, then: (res2: (v: unknown) => unknown) => Promise.resolve({ data: [structuredClone(row)], error: null }).then(res2) };
+  const got = (await readBarRows({ from: () => q } as unknown as Parameters<typeof readBarRows>[0], 120)).rows[0]!;
+  check("ST2 readBarRows: params.prompt / run.sent / via gone after the read, run.kind / width and the row's own prompt column kept", [
+    got.params, got.prompt,
+  ], [{ run: { kind: "image" }, width: 3 }, "own prompt column"]);
 }
 
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);

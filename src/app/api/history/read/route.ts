@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { createClient } from "@/lib/supabase/server";
 import { fetchBatchList } from "@/components/history/batchAggs";
+import { jsonStream } from "@/lib/history/stream";
 import { HISTORY_K_MAX, PAGE, readBarRows, readK, readTrashedIdsOf, readWorkflowRuns } from "@/lib/history/read";
 
 // History's full read in one same-origin request (OP11, 2026-12-08; lib/history/read.ts — the readers the browser itself
@@ -13,7 +14,6 @@ import { HISTORY_K_MAX, PAGE, readBarRows, readK, readTrashedIdsOf, readWorkflow
 // The body is streamed (a function's buffered body is capped at 4.5 MB); never cached.
 
 const NO_STORE = { "Cache-Control": "no-store" };
-const STREAM_PART = 256 * 1024;
 const ASKED = new Set(["k", "trash"]);
 
 const timed = async <T,>(t: Record<string, number>, name: string, p: () => Promise<T>): Promise<T> => {
@@ -51,15 +51,7 @@ export async function GET(req: NextRequest) {
     const bytes = new TextEncoder().encode(text);
     t.json = performance.now() - j0;
     const timing = [...Object.entries(t).map(([name, ms]) => `${name};dur=${ms.toFixed(1)}`), `bytes;dur=${bytes.byteLength}`].join(", ");
-    let at = 0;
-    const body = new ReadableStream<Uint8Array>({
-      pull(c) {
-        if (at >= bytes.byteLength) return c.close();
-        c.enqueue(bytes.subarray(at, at + STREAM_PART));
-        at += STREAM_PART;
-      },
-    });
-    return new Response(body, { status: 200, headers: { ...NO_STORE, "Content-Type": "application/json; charset=utf-8", "Server-Timing": timing } });
+    return jsonStream(bytes, { ...NO_STORE, "Server-Timing": timing });
   } catch (err) {
     return failed(err);
   }
