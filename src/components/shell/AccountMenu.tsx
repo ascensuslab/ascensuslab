@@ -27,6 +27,7 @@ import { toast } from "@/components/ui/feedback";
 import { TEAM_COPY, switchRowsOf, teamLineOf, type SwitchRow } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { HOME_HREF } from "@/components/shell/dest";
+import { clearStudioHint } from "@/lib/studio/studioEarly";
 
 /** The menu's strings. The key row says "Atlas key" (keys keep their stored name). */
 export const MENU_COPY = {
@@ -255,6 +256,7 @@ export default function AccountMenu({ name, email, onClose, phone = false, dubbi
 
   async function signOut() {
     await createClient().auth.signOut();
+    clearStudioHint(); // OP9: no Studio early-read hint left behind (lib/studio/studioEarly.ts)
     router.push("/login");
     router.refresh();
   }

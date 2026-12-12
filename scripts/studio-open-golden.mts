@@ -2,6 +2,9 @@
 // scoped to the account; the strip key and the ids the same as the page's; openPrimed hands each piece over once.
 // `npm run studio-open:golden`.
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { STUDIO_EARLY_BOOT, STUDIO_EARLY_KEYS, STUDIO_HINT_KEY, STUDIO_KEPT_RE, clearStudioHint, takeStudioEarly, writeStudioHint } from "../src/lib/studio/studioEarly";
+import { isSessionId } from "../src/lib/studio/session";
 import { readStudioOpen, serverTimingOf, type OpenTimings } from "../src/lib/studio/openRead";
 import { readTryViews } from "../src/components/blueprints/triesView";
 import { plainTryIds, stripKeyOf, triesOfRows, usedViewOf } from "../src/lib/studio/stripRead";
@@ -259,6 +262,91 @@ check("plainTryIds", plainTryIds(triesOfRows([
     /^\s*useWarmers\(\);/m.test(shell),
     early.includes('if (ev.type === "pointerdown" && ev.pointerType !== "mouse") return null;'),
   ], [true, true, true, true, true]);
+}
+
+// OP9 first load: the boot script starts the open read with the document, from the kept-session hint
+{
+  type Box = Record<string, unknown> & { asked: { url: string; atSet: boolean }[] };
+  const boot = (path: string, hint: unknown, answer: () => Promise<Response>): Box => {
+    const box = { asked: [] as { url: string; atSet: boolean }[] } as Box;
+    const ls = new Map<string, string>(hint === undefined ? [] : [[STUDIO_HINT_KEY, typeof hint === "string" ? hint : JSON.stringify(hint)]]);
+    box.location = { pathname: path };
+    box.localStorage = { getItem: (k: string) => ls.get(k) ?? null };
+    box.fetch = (url: string) => { box.asked.push({ url, atSet: typeof box[STUDIO_EARLY_KEYS.at] === "number" }); return answer(); };
+    box.window = box;
+    box.JSON = JSON;
+    box.Date = Date;
+    runInNewContext(STUDIO_EARLY_BOOT, box);
+    return box;
+  };
+  const ok = () => Promise.resolve(new Response(JSON.stringify({ sessions: [] }), { status: 200 }));
+  const hint = { who: "acc~me", kept: S1 };
+  const b1 = boot("/studio", hint, ok);
+  check("boot: /studio with a hint = 1 read, the URL openUrlOf builds, the start time written before the fetch", [b1.asked.length, b1.asked[0]?.url, b1.asked[0]?.atSet, b1[STUDIO_EARLY_KEYS.who], b1[STUDIO_EARLY_KEYS.kept]], [1, openUrlOf("all", S1), true, "acc~me", S1]);
+  check("boot: 0 reads elsewhere, without a hint, with a bad hint", [
+    boot("/feed", hint, ok).asked.length, boot("/studio/templates", hint, ok).asked.length, boot("/login", hint, ok).asked.length, boot("/library", hint, ok).asked.length,
+    boot("/studio", undefined, ok).asked.length, boot("/studio", "not json{", ok).asked.length, boot("/studio", { who: "acc~me", kept: "x" }, ok).asked.length,
+    boot("/studio", { who: "", kept: S1 }, ok).asked.length, boot("/studio", { kept: S1 }, ok).asked.length,
+    boot("/studio", { who: "acc~me", kept: 7 }, ok).asked.length, boot("/studio", { who: "acc~me" }, ok).asked.length, boot("/studio", "null", ok).asked.length,
+  ], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  // a browser that never picked a session tab: kept null → the read without a kept id, as useSessions asks it
+  const bn = boot("/studio", { who: "acc~me", kept: null }, ok);
+  check("boot: a hint with no kept session = 1 read without kept, the start time before the fetch, kept kept as null", [bn.asked.length, bn.asked[0]?.url, bn.asked[0]?.atSet, bn[STUDIO_EARLY_KEYS.kept]], [1, openUrlOf("all", null), true, null]);
+  const tn = takeStudioEarly("acc~me", null, bn, (bn[STUDIO_EARLY_KEYS.at] as number) + 1);
+  const bn2 = boot("/studio", { who: "acc~me", kept: null }, ok);
+  const tn2 = takeStudioEarly("acc~me", S1, bn2, (bn2[STUDIO_EARLY_KEYS.at] as number) + 1);
+  const bn3 = boot("/studio", { who: "acc~me", kept: null }, ok);
+  const tn3 = takeStudioEarly("acc~other", null, bn3, (bn3[STUDIO_EARLY_KEYS.at] as number) + 1);
+  check("take: null kept matches only null (and the same keeper)", [!!tn, tn2, tn3, bn2[STUDIO_EARLY_KEYS.answer], bn3[STUDIO_EARLY_KEYS.answer]], [true, null, null, undefined, undefined]);
+  const settle = (b: Box) => (b[STUDIO_EARLY_KEYS.answer] as Promise<unknown>).then((v) => ({ v }), () => ({ rejected: true }));
+  check("boot: the promise never rejects (401, offline, bad JSON → null)", [
+    await settle(boot("/studio", hint, () => Promise.resolve(new Response("{}", { status: 401 })))),
+    await settle(boot("/studio", hint, () => Promise.reject(new TypeError("offline")))),
+    await settle(boot("/studio", hint, () => Promise.resolve(new Response("<html>", { status: 200 })))),
+  ], [{ v: null }, { v: null }, { v: null }]);
+  check("kept pattern = isSessionId", [S1, "AAAAAAAA-0000-4000-8000-000000000001", "x", "", `${S1}x`].map((v) => STUDIO_KEPT_RE.test(v) === isSessionId(v)), [true, true, true, true, true]);
+  // the take: once, same keeper + kept, fresh; every key cleared
+  const host = () => { const h = boot("/studio", hint, ok); return h; };
+  const h1 = host();
+  const at = h1[STUDIO_EARLY_KEYS.at] as number;
+  const t1 = takeStudioEarly("acc~me", S1, h1, at + 500);
+  check("take: same keeper + kept, fresh → the promise, then every key cleared, then none", [!!t1, Object.values(STUDIO_EARLY_KEYS).map((k) => h1[k]), takeStudioEarly("acc~me", S1, h1, at + 600)], [true, [undefined, undefined, undefined, undefined], null]);
+  const miss = (who: string, kept: string | null, dt: number) => { const h = host(); const r = takeStudioEarly(who, kept, h, (h[STUDIO_EARLY_KEYS.at] as number) + dt); return [r, h[STUDIO_EARLY_KEYS.answer]]; };
+  check("take: another keeper / another kept / none kept / over 10 s / a clock gone back → null, and cleared", [miss("acc~other", S1, 1), miss("acc~me", "bbbbbbbb-0000-4000-8000-000000000002", 1), miss("acc~me", null, 1), miss("acc~me", S1, 10_001), miss("acc~me", S1, -1)], [[null, undefined], [null, undefined], [null, undefined], [null, undefined], [null, undefined]]);
+  // takeStarted hands the boot read to useSessions: a clean answer resolves, a null one rejects (useSessions reads again)
+  resetStarted();
+  const hc = host();
+  const clean = await (takeStarted("acc~me", S1, (hc[STUDIO_EARLY_KEYS.at] as number) + 1, hc) ?? Promise.reject(new Error("none taken"))).then((b) => Array.isArray(b.sessions), () => "rejected");
+  const hn = boot("/studio", hint, () => Promise.resolve(new Response("{}", { status: 500 })));
+  const failedTake = takeStarted("acc~me", S1, (hn[STUDIO_EARLY_KEYS.at] as number) + 1, hn);
+  const failed = failedTake ? await failedTake.then(() => "resolved", () => "rejected") : "none taken";
+  check("takeStarted: the boot read's clean answer is taken; a failed one rejects for the normal read", [clean, failed], [true, "rejected"]);
+  // the hint
+  const ls = new Map<string, string>();
+  const st = { setItem: (k: string, v: string) => void ls.set(k, v), removeItem: (k: string) => void ls.delete(k) };
+  writeStudioHint("acc~me", S1, st);
+  const kept1 = ls.get(STUDIO_HINT_KEY);
+  writeStudioHint("acc~me", null, st);
+  const none = ls.get(STUDIO_HINT_KEY);
+  writeStudioHint("acc~me", "not-a-session", st);
+  const bad = ls.get(STUDIO_HINT_KEY);
+  writeStudioHint("", S1, st);
+  const noKeeper = ls.has(STUDIO_HINT_KEY);
+  writeStudioHint("acc~me", S1, st);
+  clearStudioHint(st);
+  check("hint: { who, kept } only; none kept → kept null (still a hint); a bad id → null; no keeper → removed; sign-out → removed", [kept1, none, bad, noKeeper, ls.has(STUDIO_HINT_KEY)], [JSON.stringify({ who: "acc~me", kept: S1 }), JSON.stringify({ who: "acc~me", kept: null }), JSON.stringify({ who: "acc~me", kept: null }), false, false]);
+  const lay = readFileSync("src/app/layout.tsx", "utf8");
+  const sessW = readFileSync("src/components/studio/play/session/useSessions.ts", "utf8");
+  const menu = readFileSync("src/components/shell/AccountMenu.tsx", "utf8");
+  const earlySrc = readFileSync("src/lib/studio/studioEarly.ts", "utf8");
+  check("wiring: the root layout runs the boot script; the Studio writes the hint on read and on pick; sign-out clears it; one URL builder", [
+    lay.includes("<script dangerouslySetInnerHTML={{ __html: STUDIO_EARLY_BOOT }} />"),
+    sessW.includes('if (studio === "all") writeStudioHint(who, kept);'),
+    sessW.includes('if (studio === "all") writeStudioHint(who, id);'),
+    /await createClient\(\)\.auth\.signOut\(\);\s*clearStudioHint\(\);/.test(menu),
+    earlySrc.includes('fetch(k===null?${j(openUrlOf("all", null))}:${j(openUrlOf("all", MARK))}.replace(${j(MARK)},k),'),
+    readFileSync("src/components/studio/play/openEarly.ts", "utf8").includes("const boot = takeStudioEarly(who, kept, host, now);"),
+  ], [true, true, true, true, true, true]);
 }
 
 // wiring
