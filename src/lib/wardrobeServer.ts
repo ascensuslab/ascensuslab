@@ -48,9 +48,10 @@ const KIND_CHECK = "wardrobe_items_kind_check";
 
 /** The columns of the WardrobeItem type (description = the outfit name — wardrobeDescribe.ts displayNameOf). */
 export const WARDROBE_COLS = "id, user_id, kind, folder, url, name, width, height, sort, created_at, labels, tags, made_by, description, description_model";
-/** GET /api/wardrobe?library=1's Server-Timing parts (SP-W5 9, measure only): gate · items · folders · uploaders (the
- *  three reads that go out together) · reads (their wall) · links (linkedList: the link read, after them) · json (the
- *  body's shaping + JSON) · bytes (its size) and n (its items), both in the dur field */
+/** GET /api/wardrobe?library=1's Server-Timing parts (SP-W5 9, measure only): gate · items · folders · uploaders ·
+ *  reads (the wall of the four reads, which go out together since SP-W5 10) · links (readListLinks: the account's links
+ *  and the asked character) · json (the body's shaping + JSON) · bytes (its size) and n (its items), both in the dur
+ *  field */
 export const LIBRARY_TIMING_PARTS = ["gate", "items", "folders", "uploaders", "reads", "links", "json", "bytes", "n"] as const;
 /** the Library's folders that exist without pictures */
 export const LIBRARY_FOLDERS_MIGRATION = "run supabase/phase-ap-library-folders.sql";
