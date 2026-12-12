@@ -1579,5 +1579,21 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   ], [true, 1, true, true, true]);
 }
 
+// IMG1 (2026-12-13): every picture of her sheet (slots, extras / sheets) is CrispImg — the 400 px thumb rendered first
+// (the markup above, unchanged), then the Cloudflare-resized picture at the tile's drawn width × the density; the first row eager
+{
+  const refSrc = readFileSync("src/components/characters/References.tsx", "utf8");
+  const crisp = readFileSync("src/components/ui/CrispImg.tsx", "utf8");
+  check("(q) IMG1 slots and extras draw through CrispImg (the file's size only when the tile shows the original); the sheet's first row eager; CrispImg: the thumb first, the crisp set over it sized to the measured drawn width, invisible until loaded, the thumb hidden then", [
+    (refSrc.match(/<CrispImg className="pic" url=\{/g) ?? []).length, /<img className="pic" alt="" src=\{thumbUrl/.test(refSrc),
+    refSrc.includes("eager={(phone ? SLOT_ROWS_PHONE[0] : SHEET_ROWS_DESKTOP[0].flat()).includes(n)}"),
+    refSrc.includes("a && src === a.url ? { fileWidth: a.width, fileHeight: a.height } : { fileWidth: null, fileHeight: null }"),
+    crisp.includes("src={thumbUrl(url, 400)}") && crisp.includes("srcSet={set}") && crisp.includes("sizes={`${Math.ceil(drawn as number)}px`}"),
+    crisp.includes("const drawn = box && ar ? Math.min(box[0], box[1] * ar) : null;"),
+    crisp.includes("style={ready ? undefined : { opacity: 0 }}") && crisp.includes('style={ready ? { visibility: "hidden" } : undefined}'),
+    crisp.includes('fetchPriority={eager ? "high" : "auto"}') && crisp.includes('loading={eager ? "eager" : "lazy"}'),
+  ], [2, false, true, true, true, true, true, true]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

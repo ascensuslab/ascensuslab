@@ -34,12 +34,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import Lightbox from "@/components/lightbox/Lightbox";
+import CrispImg from "@/components/ui/CrispImg";
 import { SLOT_ROWS_PHONE } from "@/lib/characterSlots";
 import { downloadUrl } from "@/lib/download";
 import { peopleNames } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { FOR_USE_ANY, forUseOf, isTemplateAsset, slotOfAsset, templateLabel, type CharacterAsset, type CharacterWithAssets } from "@/lib/characters";
-import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { WanGender } from "@/lib/wan/types";
 import { CH_COPY, extraTag, type UseNames } from "./characterModel";
 import {
@@ -332,6 +332,7 @@ export default function References({
         busy={!!asset && (working.has(asset.id) || held)}
         gender={c.gender}
         phone={phone}
+        eager={(phone ? SLOT_ROWS_PHONE[0] : SHEET_ROWS_DESKTOP[0].flat()).includes(n)}
         drop={phone || up || held ? null : tileDrop(n, asset?.id ?? null)}
         onHit={() => {
           if (up || held) return;
@@ -540,7 +541,7 @@ export default function References({
 
 /** One slot: the tile with its button, the picture or the figure and the add mark, Options (1440), the bar while a
  *  picture goes up; the number under it (14–18 with their marks); its menu (`children`). */
-function SlotPos({ n, asset, up, held, fail, over, menuOpen, busy, gender, phone, drop, onHit, onOptions, children }: {
+function SlotPos({ n, asset, up, held, fail, over, menuOpen, busy, gender, phone, eager, drop, onHit, onOptions, children }: {
   n: number;
   asset: CharacterAsset | null;
   up: PendingUpload | null;
@@ -552,6 +553,8 @@ function SlotPos({ n, asset, up, held, fail, over, menuOpen, busy, gender, phone
   busy: boolean;
   gender: WanGender;
   phone: boolean;
+  /** IMG1: in the sheet's first row — its sharp picture loads first (CrispImg eager) */
+  eager: boolean;
   drop: DropHandlers | null;
   onHit: () => void;
   onOptions: (opener: HTMLElement) => void;
@@ -574,8 +577,8 @@ function SlotPos({ n, asset, up, held, fail, over, menuOpen, busy, gender, phone
           </>
         ) : t.src ? (
           <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="pic" alt="" src={thumbUrl(t.src, 400)} onError={thumbFallback} draggable={false} />
+            {/* IMG1: the 400 px thumb at once, then the same picture resized for the tile's real width × the screen's density */}
+            <CrispImg className="pic" url={t.src} {...fileSize(asset, t.src)} eager={eager} draggable={false} />
             {!phone && (
               <button
                 type="button"
@@ -688,6 +691,12 @@ function SlotMenu({ n, end, onClose, onReplace, onMove, onDownload, onRemove }: 
   );
 }
 
+/** IMG1: the file's own pixels for CrispImg — only when the tile draws the original (a no-background copy may be cropped:
+ *  its ratio then comes from its thumb) */
+function fileSize(a: CharacterAsset | null, src: string): { fileWidth: number | null; fileHeight: number | null } {
+  return a && src === a.url ? { fileWidth: a.width, fileHeight: a.height } : { fileWidth: null, fileHeight: null };
+}
+
 /** An extra (its picture whole on the tile floor, Options on the tile's corner like a slot's). */
 function ExtraTile({ a, names, phone, busy, menuOpen, onOpen, onOptions, onSetLabel, children }: {
   a: CharacterAsset;
@@ -705,8 +714,8 @@ function ExtraTile({ a, names, phone, busy, menuOpen, onOpen, onOptions, onSetLa
     <div className="ch-xref" data-asset={a.id}>
       <div className={menuOpen ? "ch-slot is-menu" : "ch-slot"} title={label}>
         <button type="button" className="hit" aria-label={CH_COPY.extraOpen(label)} data-ref-open="" onClick={onOpen} />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="pic" alt="" src={thumbUrl(slotPictureUrl(a), 400)} onError={thumbFallback} draggable={false} />
+        {/* IMG1: the 400 px thumb at once, then sharp at the tile's real width × the screen's density */}
+        <CrispImg className="pic" url={slotPictureUrl(a)} {...fileSize(a, slotPictureUrl(a))} draggable={false} />
         {!phone && (
           <button
             type="button"

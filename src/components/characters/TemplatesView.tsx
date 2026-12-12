@@ -4,10 +4,9 @@
 // key → URL).
 //   - the three templates made from her slots (characterSlots.SLOT_TEMPLATES, in the order drawn: Bodies · Face · Faces),
 //     3 to a row at 1440 and at 390 (characters.css: .ch-tgrid / .ch-tcard, inside the sheet's own .ch-sheet);
-//   - each one in a square on white with a hairline (the stored picture contained, portrait or landscape — VID4: as sharp as
-//     the card shows it, thumb.sharpSrcSet: the 400 / 1200 variant or the original, whichever is at least the card's width
-//     × the screen's density; the file itself is never resized: the lightbox, Download and Open original are the
-//     original), its name (12 / 500)
+//   - each one in a square on white with a hairline (the stored picture contained, portrait or landscape — IMG1: CrispImg,
+//     the 400 px thumb then the picture resized server-side to the width the card draws it × the screen's density; the
+//     file itself is never resized: the lightbox, Download and Open original are the original), its name (12 / 500)
 //     and its numbers (mono 10.5, --m-mute) under it;
 //   - one still missing pictures, or not made yet (slotsModel.templateViews: ready = nothing missing AND a picture), shows
 //     the missing numbers as dashed chips in place of the picture (more than six: the first five and "+N") and its name in
@@ -30,7 +29,7 @@ import type { LbItem } from "@/components/lightbox/lightboxModel";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { downloadUrl } from "@/lib/download";
 import { isOwnStorageUrl } from "@/lib/media";
-import { displayUrl, sharpFallback, sharpSrcSet } from "@/lib/thumb";
+import CrispImg from "@/components/ui/CrispImg";
 import { SLOT_COPY, templateSizeOf, templatesFor, type TemplateView } from "./slotsModel";
 import Portal from "./Portal";
 
@@ -75,9 +74,6 @@ export function templateLightboxItems(character: string, views: readonly Templat
 }
 
 const DOWN = "M12 4v11 M7 10l5 5 5-5 M5 20h14";
-/** a card's CSS width, for its srcSet (characters.css .ch-tgrid: 3 to a row in the sheet — the page's 16 px edges, the
- *  sheet's padding, the grid's gaps; at 1440 the sheet's full width, the most it gets: never too small a picture) */
-const TEMPLATE_SIZES = "(max-width: 700px) calc((100vw - 76px) / 3), calc((100vw - 108px) / 3)";
 
 export type TemplatesViewProps = {
   /** the character: her slotted pictures (what each template still misses) and `templates` (key → URL) */
@@ -110,20 +106,10 @@ export default function TemplatesView({ c, phone = false }: TemplatesViewProps) 
             {t.ready && t.url ? (
               <>
                 <button type="button" className="tpic" title={t.title} aria-label={t.aria} data-template-open="" onClick={() => setOpen(t.key)}>
-                  {/* the stored picture as sharp as the card shows it (VID4): the smallest of the 400 / 1200 variants or the
-                      original (its width from its name, above 1200) at least the card's width × the screen's density;
-                      the original if a variant fails */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={displayUrl(t.url)}
-                    srcSet={sharpSrcSet(t.url, templateSizeOf(t.url)?.[0] ?? null) || undefined}
-                    sizes={TEMPLATE_SIZES}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    draggable={false}
-                    onError={sharpFallback}
-                  />
+                  {/* IMG1: the 400 px thumb at once, then the stored picture resized by Cloudflare (q90, sharpened) to the
+                      width the card really draws it × the screen's density — never the multi-MB original downscaled by
+                      the browser (stair-stepped); the three cards are the view's first row: eager */}
+                  <CrispImg url={t.url} fileWidth={templateSizeOf(t.url)?.[0] ?? null} fileHeight={templateSizeOf(t.url)?.[1] ?? null} eager lazyThumb draggable={false} />
                 </button>
                 {!phone && (
                   <a

@@ -76,27 +76,30 @@ export async function warmDisplayVariants(urls: readonly string[], get: typeof f
   return done.filter(Boolean).length;
 }
 
-/** VID4 (2026-12-13): a picture's sharp set for an <img srcSet>, so the browser takes the smallest variant at least as wide
- *  as the tile's CSS width × devicePixelRatio: the 400 px thumb, the 1200 px display variant (displayUrl — the lightbox's
- *  own bytes, WebP 85) and, when its width is known and above 1200, the original itself (Cloudflare never enlarges, so
- *  past 1200 only the file is sharper). Meant for the few large tiles (the three templates), not a grid of dozens.
- *  Non-storage URLs, videos and data: URIs → "" (the caller keeps a plain src). */
-export function sharpSrcSet(url: string, width: number | null = null): string {
-  if (!url.startsWith(STORAGE + "/") || VIDEO_RE.test(url)) return "";
-  const set = [`${thumbUrl(url, 400)} 400w`, `${displayUrl(url)} ${DISPLAY_WIDTH}w`];
-  if (width && width > DISPLAY_WIDTH) set.push(`${url} ${Math.round(width)}w`);
-  return set.join(", ");
+/** IMG1 (2026-12-13): the CRISP variants — a picture shown at the width its tile really draws it (CrispImg measures the
+ *  tile), never the multi-MB original on a grid. quality 90 (the 400 px thumbs' 78 is soft at 2×), fit=scale-down (never
+ *  enlarged), sharpen=1 (Cloudflare's resize is softer than the browser's own Lanczos; 1 matched it on a body template
+ *  with no halo), format=auto (AVIF, else WebP: a cold 800 px AVIF of a 4.8 MB 2564 px PNG measured ~1 s, then ~0.2 s
+ *  cached, 65–100 KB). Widths snap to CRISP_WIDTHS so a few transformations serve every tile and screen. */
+export const CRISP_WIDTHS = [200, 300, 400, 600, 800, 1000, 1200, 1600, 2000, 2400, 3000] as const;
+export function crispUrl(url: string, width: number): string {
+  if (!url.startsWith(STORAGE + "/")) return url;
+  if (VIDEO_RE.test(url)) return url;
+  return `${STORAGE}/cdn-cgi/image/width=${Math.round(width)},quality=90,fit=scale-down,sharpen=1,format=auto${url.slice(STORAGE.length)}`;
 }
-
-/** onError fallback for an <img srcSet> of variants (sharpSrcSet): a failed transform drops the set and shows the
- *  original, once. */
-export function sharpFallback(e: SyntheticEvent<HTMLImageElement>) {
-  const img = e.currentTarget;
-  if (!img.srcset && !PREFIX_RE.test(img.src)) return;
-  const orig = (img.currentSrc || img.src).replace(PREFIX_RE, "");
-  img.removeAttribute("srcset");
-  img.removeAttribute("sizes");
-  img.src = orig;
+/** the smallest standard width ≥ `px` (the largest one past the end) */
+export function crispWidth(px: number): number {
+  return CRISP_WIDTHS.find((w) => w >= px) ?? CRISP_WIDTHS[CRISP_WIDTHS.length - 1];
+}
+/** IMG1: an <img srcSet> for a picture drawn `cssWidth` CSS px wide: its 1×, 2× and 3× (snapped to CRISP_WIDTHS), each
+ *  capped at the file's own width when known (`fileWidth`; Cloudflare scales down only, so past it the file's own pixels
+ *  are the sharpest there are — still re-encoded, never the raw file). Non-storage URLs, videos, data: URIs and an
+ *  unmeasured tile (cssWidth ≤ 0) → "" (the caller keeps its plain src). */
+export function crispSrcSet(url: string, cssWidth: number, fileWidth: number | null = null): string {
+  if (!url.startsWith(STORAGE + "/") || VIDEO_RE.test(url) || !(cssWidth > 0)) return "";
+  const cap = fileWidth && fileWidth > 0 ? Math.round(fileWidth) : Infinity;
+  const ws = [...new Set([1, 2, 3].map((k) => Math.min(crispWidth(cssWidth * k), cap)))];
+  return ws.map((w) => `${crispUrl(url, w)} ${w}w`).join(", ");
 }
 
 /** onError fallback: a failed transform swaps back to the original, once. */
