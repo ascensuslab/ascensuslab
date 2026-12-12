@@ -964,9 +964,10 @@ content (Reels). The Trending tab's Sort is unchanged (Newest · Trending · Mos
 
 ## The Trending tab's Sort = the CRM's Trend Hub (TS1, 2026-12-07)
 Adam: same sorts, same words, same order as the agency CRM's Trend Hub. The Trending tab's Sort (SortDrop / SortChips,
-`SORT_ORDER`): **Trending now** (`sort=trending_now`) · **Trending (all time)** (`trending`, the default — never written) ·
+`SORT_ORDER`): **Trending now** (`sort=trending_now`) · **Trending (all time)** (`sort=trending`) ·
 **Latest** (`sort=latest`: posted on the network, `stats.posted_at` else the day it was added, newest first) · **Recently
-added** (`sort=newest`: added to the Hub, `agency_created_at` / `created_at`, newest first — the old « Newest ») · **Most
+added** (`newest`: added to the Hub, `agency_created_at` / `created_at`, newest first — the old « Newest »; the tab's
+default since RA1, 2026-12-12 — `TR_DEFAULT_SORT`, never written; `docs/changes/2026-12-12-trending-recently-added-ra1.md`) · **Most
 viewed** (`views`) · **Most liked** (`likes`). No « Best engagement » (TB3) and no « Oldest first ». Old URLs read as before
 (`engagement|underperforming` → Trending). Each row has a one-line hint (`SORT_TIP`). The list route (`shape.readQuery`)
 now takes `trending_now` and `latest`; the stored source orders the whole list (`order.ts orderIds`, `latest` added).

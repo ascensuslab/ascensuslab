@@ -38,6 +38,7 @@ import {
   statusOfRow,
   todoCount,
   topTags,
+  trSortOf,
   type LibFilters,
   type MarkLite,
   type OurCharacter,
@@ -119,7 +120,7 @@ export function viewOf(
 ): { ids: string[]; summary: Omit<TrendingViewSummary, "other"> } {
   const rows = reelRowsOf(list.items, chars, null, marks);
   const c = f.character ? (chars.find((x) => x.id === f.character) ?? null) : null;
-  const shown = filterRows(rows, f, c, !!list.sorted && list.sorted === (f.sort ?? DEFAULT_SORT), now);
+  const shown = filterRows(rows, f, c, !!list.sorted && list.sorted === trSortOf(f), now);
   return {
     ids: shown.map((r) => r.item.id),
     summary: {
@@ -243,7 +244,7 @@ export async function readView(accountId: string, sp: URLSearchParams): Promise<
   // a library's query (libSearch: profile=…) is its view (PR 3)
   if (sp.get("profile")) return readLibraryView(accountId, sp);
   const f = readTrUrl(sp).tr;
-  const sort = f.sort ?? DEFAULT_SORT;
+  const sort = trSortOf(f);
   const n = Number(sp.get("limit"));
   const limit = Number.isInteger(n) && n >= 1 ? Math.min(n, TRENDING_MAX_LIMIT) : VIEW_FIRST_PAGE;
   const source = getSource(accountId);

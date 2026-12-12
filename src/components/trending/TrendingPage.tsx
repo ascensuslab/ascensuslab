@@ -143,6 +143,7 @@ import {
   toggleOf,
   topTags,
   trSearch,
+  trSortOf,
   libViewSearch,
   type AccountCard,
   type ContentChip,
@@ -992,7 +993,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
             </>
           )}
         </Drop>
-        <SortDrop value={url.tr.sort ?? DEFAULT_SORT} onPick={(k) => setTr({ sort: k })} />
+        <SortDrop value={trSortOf(url.tr)} onPick={(k) => setTr({ sort: k })} />
         <WindowDrop value={url.tr.win ?? "all"} onPick={(k) => setTr({ win: k })} />
         <span className="sp" />
         <Count text={countText} />
@@ -1326,7 +1327,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           />
         </SheetGroup>
         <SheetGroup label={TR_COPY.sort}>
-          <SortChips value={url.tr.sort ?? DEFAULT_SORT} onPick={(k) => setTr({ sort: k })} />
+          <SortChips value={trSortOf(url.tr)} onPick={(k) => setTr({ sort: k })} />
         </SheetGroup>
         <SheetGroup label={TR_COPY.window}>
           <WindowChips value={url.tr.win ?? "all"} onPick={(k) => setTr({ win: k })} />
