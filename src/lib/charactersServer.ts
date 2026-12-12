@@ -49,7 +49,7 @@ import { isUnderStoragePrefix } from "@/lib/storagePath";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import type { WanGender } from "@/lib/wan/types";
 import type { WardrobeItem } from "@/lib/wardrobe";
-import { trashDelete } from "@/lib/trash/store";
+import { trashDelete, untrashOne } from "@/lib/trash/store";
 import { characterFolder, dbSaved, renameCharacterFolder } from "@/lib/saved/store";
 import {
   WARDROBE_MIGRATION,
@@ -1015,8 +1015,23 @@ async function replacedOut(admin: SupabaseClient, userId: string, id: string, n:
   const { data: still, error: readErr } = await admin.from("character_assets").select("id").eq("id", id).eq("user_id", userId).eq("slot", n).limit(1);
   if (readErr) throw charactersDbError(readErr);
   if (!still?.length) return false;
-  const trashed = await trashDelete(admin, userId, "character_picture", [id]);
-  if (trashed) return trashed.length > 0;
+  const trashed = await trashDelete<Record<string, unknown> & { slot?: unknown }>(admin, userId, "character_picture", [id]);
+  if (trashed) {
+    if (!trashed.length) return false;
+    // trash_delete takes the row by id alone, and answers it as it was when the delete held it: it left slot `n` between
+    // the read above and the delete (moved to Extras, or another slot) → it is put back as it was, nothing went (TR1's
+    // Trash had lost this guard, which the plain delete below keeps in its own statement)
+    if (trashed[0]?.slot === n) return true;
+    // only the Trash row this delete just wrote, holding this row as answered (untrashOne) — never one from before
+    const back = await untrashOne(admin, userId, "character_picture", trashed[0]).catch((e) => {
+      console.error(`slot replace: ${id} left slot ${n} before its delete and could not be put back from the Trash: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    });
+    if (back) return false;
+    // not put back: it is gone from her pictures (in the Trash, restorable there) — the page is told so
+    console.error(`slot replace: ${id} left slot ${n} before its delete; it stays in the Trash (restorable there)`);
+    return true;
+  }
   const { data: gone, error } = await admin.from("character_assets").delete().eq("id", id).eq("user_id", userId).eq("slot", n).select("id");
   if (error) throw charactersDbError(error);
   return !!gone?.length;

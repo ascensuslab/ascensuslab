@@ -41,6 +41,7 @@ const { readFileSync } = await import("node:fs");
 const K = await import("@/lib/characterSlots");
 const C = await import("@/lib/characters");
 const CS = await import("@/lib/charactersServer");
+const { isTrashOf } = await import("@/lib/trash/store");
 const { storageBase } = await import("@/lib/brand");
 // the copy's pre-flight (copyPictureError) reads its file's header — a stand-in (the network is blocked): the extension gives the
 // format (.png PNG, .jpg JPEG, .webp WebP), always 700 × 1100 (a trimmed copy: never the original's size); "unreadable" in the name
@@ -84,6 +85,52 @@ class FakeDb {
   project = false;
   from(table: string) {
     return new FakeQuery(this, table);
+  }
+  /** what the Trash took (trash_delete's rows, as the function keeps them in trash_items) */
+  trashed: { kind: string; table: string; rows: Row[] }[] = [];
+  /** the Trash's two functions (supabase/2026-11-25-trash.sql + 2026-12-05: TR1 — replacedOut sends a replaced slot's
+   *  row there since 66c5fbbb). trash_delete: the rows of `p_table` with an id in `p_ids` and `p_user`'s, deleted BY ID
+   *  AND USER ONLY (no other condition, as the SQL does), answered as they were, kept as one trash_items row (its first
+   *  row's id also under the key trashRowOf filters by — the fake's eq reads plain keys); a table the Trash does not take
+   *  → an error, as the SQL raises. trash_restore: that row's rows put back as they were (a clash → skipped), the row gone. */
+  rpc(fn: string, args: Row) {
+    const run = () => (fn === "trash_delete" ? this.trashDelete(args) : fn === "trash_restore" ? this.trashRestore(args) : { data: null, error: { code: "PGRST202", message: `Could not find the function public.${fn}` } });
+    return { then: <A, B>(ok?: ((v: { data: unknown; error: unknown }) => A | PromiseLike<A>) | null, no?: ((e: unknown) => B | PromiseLike<B>) | null) =>
+      new Promise<{ data: unknown; error: unknown }>((res) => setImmediate(() => res(run()))).then(ok, no) };
+  }
+  private async trashRestore(a: Row): Promise<{ data: unknown; error: unknown }> {
+    const box = (this.tables.trash_items ??= []);
+    const row = box.find((r) => r.id === a.p_id && r.user_id === a.p_user);
+    if (!row) return { data: null, error: null };
+    let restored = 0;
+    let skipped = 0;
+    for (const g of (row.payload as { tables: { t: string; rows: Row[] }[] }).tables) {
+      for (const r of g.rows) {
+        if ((this.tables[g.t] ?? []).some((x) => x.id === r.id)) { skipped++; continue; }
+        const { error } = await this.from(g.t).insert(clone(r));
+        if (error) skipped++;
+        else restored++;
+      }
+    }
+    this.tables.trash_items = box.filter((r) => r !== row);
+    return { data: { restored, skipped, kind: row.kind, left: 0 }, error: null };
+  }
+  private trashDelete(a: Row): { data: unknown; error: unknown } {
+    const table = String(a.p_table);
+    if (!["wardrobe_items", "characters", "character_assets", "saved_folders", "saved_items"].includes(table)) return { data: null, error: { code: "P0001", message: `trash: ${table} is not a table the Trash takes` } };
+    if (this.before) this.before("delete", table, { ids: a.p_ids });
+    const ids = (a.p_ids as string[]) ?? [];
+    const t = (this.tables[table] ??= []);
+    const hit = t.filter((r) => ids.includes(String(r.id)) && r.user_id === a.p_user);
+    if (!hit.length) return { data: [], error: null };
+    this.tables[table] = t.filter((r) => !hit.includes(r));
+    this.writes++;
+    this.trashed.push({ kind: String(a.p_kind), table, rows: hit.map(clone) });
+    (this.tables.trash_items ??= []).push({
+      id: `d0000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`, user_id: a.p_user, kind: String(a.p_kind), deleted_at: new Date(Date.UTC(2026, 10, 11, 11, 0, seq)).toISOString(),
+      payload: { v: 1, tables: [{ t: table, rows: hit.map(clone) }], nulls: [] }, "payload->tables->0->rows->0->>id": String(hit[0].id),
+    });
+    return { data: hit.map(clone), error: null };
   }
   snapshot(): string {
     return JSON.stringify(this.tables);
@@ -320,6 +367,10 @@ section("W addCharacterAsset with a slot");
     r1.ok && r1.placed === "slot" && r1.replaced === a1.asset.id && r1.asset.slot === 1 && r1.asset.is_default === true && r1.asset.label === "Face front" &&
       !rowOf(db, a1.asset.id) && inSlot(db, ANNA, 1)?.id === r1.asset.id && eq(stars(db, ANNA, "face"), [r1.asset.id]) && db.tables.character_assets.length === before &&
       rowOf(db, f2.asset.id)?.label === "Face front 2", { r1, n: db.tables.character_assets.length - before });
+  const binned = (db.tables.trash_items ?? []).filter((t) => (t.payload as Any)?.tables?.[0]?.rows?.[0]?.id === a1.asset.id);
+  check("W … the old 01's row is in the Trash (restorable there, TR1): one character_picture item holding it as it was (slot 01, the ★)",
+    binned.length === 1 && binned[0].kind === "character_picture" && (binned[0].payload as Any).tables[0].t === "character_assets" &&
+      (binned[0].payload as Any).tables[0].rows[0].slot === 1 && (binned[0].payload as Any).tables[0].rows[0].is_default === true, binned);
   const r5: Any = await slotAdd(db, 5, { replace: true });
   check("W replace on an EMPTY slot (05): it simply goes in — no `replaced`", r5.ok && r5.placed === "slot" && r5.asset.slot === 5 && !("replaced" in r5), r5);
   // a race for an empty slot: another upload takes 06 just before this insert
@@ -602,6 +653,11 @@ section("V the review: the copy's file, a picture moved by someone else in betwe
   check("V replace when 04's picture left in between (to Extras) and another took 04: nothing deleted (that extra's row stays), no `replaced`; the upload stays in Extras; the other keeps 04",
     rp.ok && rp.placed === "extras" && !("replaced" in rp) && rp.asset.slot === null && rowOf(g, o4.asset.id)?.slot === null && rowOf(g, o4.asset.id)?.label === "Mine now" &&
       inSlot(g, ANNA, 4)?.url === ref(ANNA, "theirs4.png"), { rp, o4: rowOf(g, o4.asset.id) });
+  // TR1's Trash (66c5fbbb) takes the row by id alone: the moved picture DID go to the Trash in that race; it came back
+  check("V … and the Trash: the moved picture went through trash_delete (it takes the row by id alone) and was put back as it was — same id, Extras, \"Mine now\" — with no row left in the Trash",
+    g.trashed.length === 1 && g.trashed[0].rows[0]?.id === o4.asset.id && !(g.tables.trash_items ?? []).length &&
+      rowOf(g, o4.asset.id)?.slot === null && rowOf(g, o4.asset.id)?.label === "Mine now" && rowOf(g, o4.asset.id)?.url === o4.asset.url,
+    { trashed: g.trashed.length, left: (g.tables.trash_items ?? []).length, o4: rowOf(g, o4.asset.id) });
   const s6: Any = await slotAdd(g, 6);
   const mv: Any = await add(g, { role: "extra", label: "Bust take" });
   g.before = (op, table, p) => {
@@ -734,6 +790,44 @@ section("P INT1 repair: a replace that names a picture replaces only it");
   const rp: Any = await slotAdd(g, 4, { replace: o4.asset.id });
   check("P … and named, when the named picture leaves 04 and another takes it in between: nothing deleted, the upload in Extras, the other keeps 04",
     rp.ok && rp.placed === "extras" && !("replaced" in rp) && rowOf(g, o4.asset.id)?.label === "Mine now" && inSlot(g, ANNA, 4)?.url === ref(ANNA, "theirs4.png"), rp);
+  check("P … and the Trash: the named picture came back from it as it was, nothing left there",
+    g.trashed.length === 1 && !(g.tables.trash_items ?? []).length && rowOf(g, o4.asset.id)?.slot === null && rowOf(g, o4.asset.id)?.url === o4.asset.url,
+    { trashed: g.trashed.length, left: (g.tables.trash_items ?? []).length });
+  // the put-back acts only on the Trash row THIS replace's delete wrote (untrashOne: the newest of the picture, holding that
+  // one row exactly as the delete answered it) — never on a row that was in the Trash before
+  const raced = async (planted: Row) => {
+    const gx = fixture();
+    const p4: Any = await slotAdd(gx, 4);
+    const before: Row = { ...clone(planted), "payload->tables->0->rows->0->>id": String(p4.asset.id) };
+    (before.payload as Any).tables[0].rows[0] = { ...clone(rowOf(gx, p4.asset.id)), label: "Before" };
+    (gx.tables.trash_items ??= []).push(before);
+    const kept = JSON.stringify(before);
+    gx.before = (op, table) => {
+      if (op === "delete" && table === "character_assets") {
+        gx.before = null;
+        Object.assign(rowOf(gx, p4.asset.id), { slot: null, label: "Mine now" });
+        gx.sneak({ character_id: ANNA, user_id: UID, role: "extra", url: ref(ANNA, "theirs4.png"), name: null, width: 1, height: 1, is_default: false, sort: 50, label: "Face from above", slot: 4 });
+      }
+    };
+    const r: Any = await slotAdd(gx, 4, { replace: true });
+    const box = gx.tables.trash_items ?? [];
+    return { r, p4, row: rowOf(gx, p4.asset.id), box, untouched: box.some((t) => JSON.stringify(t) === kept) };
+  };
+  const plant = (deleted_at: string): Row => ({ id: "d0000000-0000-4000-8000-0000000000aa", user_id: UID, kind: "character_picture", deleted_at, payload: { v: 1, tables: [{ t: "character_assets", rows: [{}] }], nulls: [] } });
+  const older = await raced(plant("2026-11-01T00:00:00.000Z"));
+  check("P the Trash row from BEFORE (the same picture, an older state, older): untouched — the race's own row is the one put back; the picture back as it was (\"Mine now\"), the old row still in the Trash, alone",
+    older.r.ok && older.r.placed === "extras" && !("replaced" in older.r) && older.row?.label === "Mine now" && older.untouched && older.box.length === 1,
+    { r: older.r, row: older.row, n: older.box.length });
+  const skewed = await raced(plant("2099-01-01T00:00:00.000Z"));
+  check("P a Trash row from before that reads as the NEWEST (a later stamp): not this delete's row (another state) → nothing restored from it, untouched; the race's row stays in the Trash (restorable) and the page is told the picture went",
+    skewed.r.ok && skewed.r.replaced === skewed.p4.asset.id && !skewed.row && skewed.untouched && skewed.box.length === 2 &&
+      skewed.box.some((t) => t.id !== "d0000000-0000-4000-8000-0000000000aa" && (t.payload as Any).tables[0].rows[0].id === skewed.p4.asset.id && (t.payload as Any).tables[0].rows[0].label === "Mine now" && (t.payload as Any).tables[0].rows[0].slot === null),
+    { r: skewed.r, row: skewed.row, n: skewed.box.length });
+  const one = { id: "a", slot: 4, label: "x", n: 1.5, at: "2026-12-12T00:00:00+00:00" };
+  check("P isTrashOf: one table holding that one row, keys in any order → yes; another value, a second row, a second table, no tables → no",
+    [isTrashOf({ tables: [{ t: "character_assets", rows: [{ at: one.at, n: 1.5, label: "x", slot: 4, id: "a" }] }] }, one),
+      isTrashOf({ tables: [{ t: "character_assets", rows: [{ ...one, label: "y" }] }] }, one), isTrashOf({ tables: [{ t: "character_assets", rows: [one, { ...one, id: "b" }] }] }, one),
+      isTrashOf({ tables: [{ t: "character_assets", rows: [one] }, { t: "x", rows: [] }] }, one), isTrashOf({}, one), isTrashOf(null, one)].join() === "true,false,false,false,false,false");
   const route = readFileSync("src/app/api/characters/assets/route.ts", "utf8");
   const page = readFileSync("src/components/characters/CharacterPage.tsx", "utf8");
   check("P the wiring: the route takes replace = true or a uuid (anything else 400 in words) and hands it on; the page sends the id the person saw (a tile place that replaces) and says so when the picture went to Extras",

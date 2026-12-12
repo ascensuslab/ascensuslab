@@ -64,6 +64,7 @@ import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/type
 import { newDraft, openedDraft } from "@/lib/studio/play";
 import { APP_WORDS } from "@/lib/activityWords";
 import { readFileSync } from "node:fs";
+import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
 import { fillTemplate, listedTemplates, migrateHelperDraft, newHelperDraft, readHelperTemplate, templateInputs } from "@/lib/studio/helper";
 import { FRAME_TRIES_MAX, TOOL_KEYS, TOOL_NAME, TOOL_PRICE, TOOL_VERB, isBrowserTool, readFrameTries, toolId, toolKeyOf } from "@/lib/studio/tools";
 import { DRAW_TRIES_MAX, NEW_DRAW, drawOn, drawPic, isDrawTry, marksWord, readDrawDraft, readDrawTries } from "@/lib/studio/draw";
@@ -569,8 +570,10 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(cs.CAROUSEL_ENGINE === "custom:carousel" && cs.isCarouselEngine(cs.CAROUSEL_ENGINE) && !cs.isCharacterSwap(cs.CAROUSEL_ENGINE) && cs.isCharacterSwap(CHARACTER_SWAP) && !cs.isCarouselEngine(CHARACTER_SWAP),
     "CB the engine: custom:carousel is the Carousel, isCharacterSwap(custom:carousel) is false again");
   const rows = customRows("image");
-  ok(JSON.stringify(rows.map((r) => [r.id, r.name, r.tag, r.price])) === JSON.stringify([[CHARACTER_SWAP, "Character swap", "Her, in your picture", `≈ ${usd(swapPressUsd(1))}`], ["custom:carousel", "Carousel", "Her positions from one picture", "≈ $0.028 a slide"], ["custom:describe", "Describe & generate", "A new picture of her from yours", `≈ ${usd(0.003 + 0.054)}`]]) &&
-    customRows("video").every((r) => r.id !== "custom:carousel"),
+  ok(JSON.stringify(rows.map((r) => [r.id, r.name, r.tag, r.price])) === JSON.stringify([[CHARACTER_SWAP, "Character swap", "Her, in your picture", `≈ ${usd(swapPressUsd(1))}`], ["custom:carousel", "Carousel", "Her positions from one picture", "≈ $0.028 a slide"], ["custom:describe", "Describe & generate", "A new picture of her from yours", `≈ ${usd(0.003 + 0.054)}`],
+    // REPIN (12-12): K2 11414bb6 (12-06) put Krea 2 at the end of the Image Studio's Custom (its own name, tag and price)
+    [KREA2_ENGINE, KREA2_NAME, KREA2_WORDS.tag, `≈ ${usd(krea2PressUsd(1))}`]]) &&
+    customRows("image")[3]?.id === "custom:krea2" && customRows("video").every((r) => r.id !== "custom:carousel"),
     "CB the Engine menu's Custom: Carousel right after Character swap, \"Her positions from one picture\", ≈ $0.028 a slide; the Image Studio's only");
   const pane = readFileSync("src/components/studio/play/engineCustom.tsx", "utf8");
   ok(ce.CAROUSEL_WORDS.paneLine === "Put in a picture of her: a Character swap result or one of her pictures." && /export function CarouselDetail\(\)/.test(pane) && /The reading · once/.test(pane) && /One edit per slide/.test(pane) &&
@@ -756,7 +759,9 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
     "CB a post brought over for Character swap: its pictures in order (videos left out), at most 20 (the rest counted)");
   // the page's seams
   const pageC = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
-  ok(/eng === "carousel" \? CAROUSEL_ENGINE : eng === "describe" \? DESCRIBE_ENGINE : null/.test(pageC) && /carouselId = engine === CHARACTER_SWAP \? handedCarousel\(q\.get\("carousel"\)\) : null;/.test(pageC) &&
+  // REPIN (12-12): the ?engine= chain goes on after Describe (K2 11414bb6 krea2, VE1 77003bec voice, SC1 05e0ed9e
+  // seedance-creative) — carousel still picks the Carousel, and the chain still ends in null
+  ok(/eng === "carousel" \? CAROUSEL_ENGINE : eng === "describe" \? DESCRIBE_ENGINE : (?:eng === "[a-z0-9-]+" \? [A-Z0-9_]+_ENGINE : )*null;/.test(pageC) && /carouselId = engine === CHARACTER_SWAP \? handedCarousel\(q\.get\("carousel"\)\) : null;/.test(pageC) &&
     /if \(!wantCarousel \|\| !swapOn\) return;/.test(pageC) && /model: CHARACTER_SWAP, pictures: pics\.map\(\(p\) => picUsed\(p, true\)\)/.test(pageC),
     "CB the unified Studio: ?engine=carousel picks it; ?engine=character-swap&carousel= copies the post into Character swap's place in order");
   ok(/if \(carouselOn\) return void \(!carousel\.blocked && side\.showOutput\(\), carousel\.generate\(\)\);/.test(pageC) &&
