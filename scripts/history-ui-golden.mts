@@ -915,8 +915,26 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     many.rows.length, many.more, many.rows[1919]?.id, all.rows.length, all.more,
   ], [1920, true, "bar-01919", 1500, false]);
   check("CAP2 workflow runs at scale 32 (1,920): 2,500 → 1,920 + more (was 1,000, no more)", [wf.runs.length, wf.more, wf.runs[1919]?.id], [1920, true, "run-01919"]);
+  // 324 hold: a row written at the top during the read — page 2 starts with page 1's last row; the copy is dropped, so
+  // 1,919 rows come back from a FULL read: `more` must still say so (from readTopRows' full, not the length)
+  const shiftFake = (rows: Row[]) => ({ from: () => {
+    let range: [number, number] = [0, 999];
+    const q: Record<string, unknown> = {
+      select: () => q, in: () => q, is: () => q, or: () => q, order: () => q, returns: () => q, range: (a: number, b: number) => ((range = [a, b]), q),
+      then: (res: (v: unknown) => unknown) => { const sh = range[0] >= 1000 ? 1 : 0; return Promise.resolve({ data: rows.slice(range[0] - sh, Math.min(range[1] + 1, range[0] + 1000) - sh).map((r) => ({ ...r })), error: null }).then(res); },
+    };
+    return q;
+  } }) as unknown as Parameters<typeof readBarRows>[0];
+  const shiftedBar = await readBarRows(shiftFake(bars(2500)), 1920);
+  const shiftedRuns = await readWorkflowRuns(shiftFake(runs(2500)), 1920);
+  const { fetchBatchList } = await import("@/components/history/batchAggs");
+  const shiftedBatches = await fetchBatchList(shiftFake(runs(2500)) as never, 1920);
+  const fewBatches = await fetchBatchList(shiftFake(runs(30)) as never, 40);
+  check("CAP4 a full read whose page 2 shifted by one (a row written during it): 1,919 rows, each once, and more stays true (bar rows, runs, the old batches' list); a short list: more false", [
+    shiftedBar.rows.length, new Set(shiftedBar.rows.map((r) => r.id)).size, shiftedBar.more, shiftedRuns.runs.length, shiftedRuns.more, shiftedBatches.list.length, shiftedBatches.more, fewBatches.list.length, fewBatches.more,
+  ], [1919, 1919, true, 1919, true, 1919, true, 30, false]);
   const ba = (await import("node:fs")).readFileSync("src/components/history/batchAggs.ts", "utf8");
-  check("CAP3 the old batches' list reads in pages too (40 × scale passes 1,000 at 26)", [/const \{ data: batches, error \} = await readTopRows\(limit, \(from, to\) => \{/.test(ba), /\.limit\(limit\)/.test(ba)], [true, false]);
+  check("CAP3 the old batches' list reads in pages too (40 × scale passes 1,000 at 26)", [/const \{ data: batches, error, full \} = await readTopRows\(limit, \(from, to\) => \{/.test(ba) && /return \{ list: \(batches \?\? \[\]\) as BatchRow\[\], more: full \};/.test(ba) /* 324 hold: more from full */, /\.limit\(limit\)/.test(ba)], [true, false]);
 }
 
 // ── ST · OP11 (2026-12-12): the route's answer is a stream (jsonStream), and readBarRows' rows come out slimmed
