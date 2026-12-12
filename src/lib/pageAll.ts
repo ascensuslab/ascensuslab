@@ -39,20 +39,22 @@ const idOf = (row: unknown): unknown => (row && typeof row === "object" && "id" 
  *  asked 1,920 bar rows and got 1,000, so `more` read false and the older rows were never reached.
  *  The pages are ranges by offset, asked at once: a row written at the top while they are read shifts a later page by
  *  one, and the boundary row comes twice — a row whose `key` (default: its id) was already joined is left out, the first
- *  kept (OP11 12-12). (A row leaving the top during the read can be missed the same way; the next read has it.) */
+ *  kept (OP11 12-12). (A row leaving the top during the read can be missed the same way; the next read has it.)
+ *  `full`: every page it joined came back whole (counted BEFORE that dedupe) — the caller's "there may be more", which
+ *  the joined length can no longer tell (a dropped copy leaves limit − 1 rows of a full read; the audit's hold on 324). */
 export async function readTopRows<T, E>(
   limit: number,
   page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: E | null }>,
   pageSize = 1000,
   key: (row: T) => unknown = idOf,
-): Promise<{ data: T[]; error: E | null }> {
+): Promise<{ data: T[]; error: E | null; full: boolean }> {
   const n = Math.max(0, Math.ceil(limit / pageSize));
   const got = await Promise.all(Array.from({ length: n }, (_, i) => page(i * pageSize, Math.min(limit, (i + 1) * pageSize) - 1)));
   const data: T[] = [];
   const seen = new Set<unknown>();
   for (let i = 0; i < got.length; i++) {
     const r = got[i]!;
-    if (r.error) return { data, error: r.error };
+    if (r.error) return { data, error: r.error, full: false };
     const rows = r.data ?? [];
     for (const row of rows) {
       const k = key(row);
@@ -62,7 +64,7 @@ export async function readTopRows<T, E>(
       }
       data.push(row);
     }
-    if (rows.length < Math.min(limit, (i + 1) * pageSize) - i * pageSize) break;
+    if (rows.length < Math.min(limit, (i + 1) * pageSize) - i * pageSize) return { data, error: null, full: false };
   }
-  return { data, error: null };
+  return { data, error: null, full: n > 0 };
 }

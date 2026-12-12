@@ -90,10 +90,10 @@ export async function readWorkflowRuns(sb: Sb, limit: number, prev: WfRaw | null
     readTopRows(limit, (from, to) =>
       sb.from("workflow_runs").select(cols).is("parent_run_id", null).or(`workflow_slug.is.null,workflow_slug.neq.${RAW_SORT_SLUG}`).order("created_at", { ascending: false }).range(from, to),
     );
-  let { data, error } = await read(byCol ? RUN_COLS_BY : RUN_COLS);
+  let { data, error, full } = await read(byCol ? RUN_COLS_BY : RUN_COLS);
   if (error && byCol && missingColumn(error, "started_by")) {
     byCol = false; // no started_by on this database — the runs without it
-    ({ data, error } = await read(RUN_COLS));
+    ({ data, error, full } = await read(RUN_COLS));
   }
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as Obj[];
@@ -140,7 +140,8 @@ export async function readWorkflowRuns(sb: Sb, limit: number, prev: WfRaw | null
     const h = handles.get(reelIdOfClip(r.clip) ?? "");
     if (h) runs[i]!.reel = h;
   });
-  return { runs, kids, gens, more: rows.length >= limit };
+  // more: every page came back whole (readTopRows' full — a dropped duplicate leaves limit − 1 rows of a full read)
+  return { runs, kids, gens, more: full };
 }
 
 export async function readBarRows(sb: Sb, limit: number): Promise<{ rows: BarGen[]; more: boolean }> {
@@ -158,7 +159,7 @@ export async function readBarRows(sb: Sb, limit: number): Promise<{ rows: BarGen
   if (res.error) throw new Error(res.error.message);
   const all = (res.data ?? []) as unknown as BarGen[];
   const rows = all.filter((g) => !(isObj(g.params) && isObj(g.params.workflow))).map(slimBarRow);
-  return { rows, more: all.length >= limit };
+  return { rows, more: res.full }; // readTopRows' full, not the length (a dropped duplicate)
 }
 
 export async function readBatchGens(sb: Sb, ids: string[]): Promise<Record<string, BatchGenLite[]>> {
@@ -215,7 +216,7 @@ export async function readHistoryPage(sb: Sb, k: number, prev: WfRaw | null, bat
     readBarRows(sb, PAGE.bar * k),
     batches ? fetchBatchList(sb, PAGE.batches * k) : Promise.resolve(null),
   ]);
-  return { wf, bar, batches: list ? { list, more: list.length >= PAGE.batches * k } : null };
+  return { wf, bar, batches: list };
 }
 
 /** The account's rows in Trash (History's "in Trash" chip), read with the session's client: ≤ 2,000 ids, as the Trash

@@ -149,17 +149,18 @@ export type BatchRow = Omit<BatchAgg, "done" | "failed" | "running" | "thumbs">;
 
 /** The newest `limit` batches (optionally only those since `sinceIso`), their own rows only — cheap (≤ 40 rows). History
  *  reads the aggregates of a batch only once its list reaches it (OP11, `aggsOf`). `supabase`: the session's client — the
- *  browser's, or the server's for GET /api/history/read (lib/history/read.ts). */
-export async function fetchBatchList(supabase: SupabaseClient, limit: number, sinceIso?: string): Promise<BatchRow[]> {
+ *  browser's, or the server's for GET /api/history/read (lib/history/read.ts). `more`: every page came back whole
+ *  (readTopRows' full; the length cannot tell once a duplicate was dropped). */
+export async function fetchBatchList(supabase: SupabaseClient, limit: number, sinceIso?: string): Promise<{ list: BatchRow[]; more: boolean }> {
   // archived batches stay off the list; the generations aggregate is per listed batch, so it needs no filter. In pages
   // past PostgREST's 1,000-row clamp (readTopRows): History asks 40 × its scale
-  const { data: batches, error } = await readTopRows(limit, (from, to) => {
+  const { data: batches, error, full } = await readTopRows(limit, (from, to) => {
     let q = supabase.from("bulk_batches").select("id, name, total, status, params, created_at").is("archived_at", null);
     if (sinceIso) q = q.gte("created_at", sinceIso);
     return q.order("created_at", { ascending: false }).range(from, to);
   });
   if (error) throw new Error(error.message);
-  return (batches ?? []) as BatchRow[];
+  return { list: (batches ?? []) as BatchRow[], more: full };
 }
 
 /** The aggregates of these batches (an id with no generations gets the empty one). */

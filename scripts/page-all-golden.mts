@@ -148,6 +148,11 @@ for (const rows of [0, 1, 999, 1000, 2100, 3000, 3500]) {
   check("OP11 readTopRows: the boundary row that comes twice (a page shifted by a new row) is kept once, the first; rows without an id are all kept", [
     ids.length, new Set(ids).size, ids[999], ids[1000], ids.filter((x) => x === "r999").length, plain.data,
   ], [1919, 1919, "r999", "r1000", 1, [7, 7, 8]]);
+  const short = await readTopRows(1920, async (from, to) => ({ data: rowsAt(from, Math.min(to, 1499), 0), error: null }));
+  const exact = await readTopRows(2000, async (from, to) => ({ data: rowsAt(from, to, 0), error: null }));
+  check("OP11 readTopRows' full: the shifted read is full (1,919 rows, full true); a real short read is not (1,500 of 1,920); every page whole at the limit is full; an error is not", [
+    shifted.full, short.data.length, short.full, exact.data.length, exact.full, rd.full, re.full,
+  ], [true, 1500, false, 2000, true, false, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

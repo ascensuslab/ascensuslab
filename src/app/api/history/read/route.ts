@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: `Ask ?k= (a power of two up to ${HISTORY_K_MAX}) and, optionally, &trash=1 — nothing else.` }, { status: 400, headers: NO_STORE });
     }
     const sb = await createClient();
-    const [wf, bar, list, trashed] = await Promise.all([
+    const [wf, bar, batches, trashed] = await Promise.all([
       timed(t, "runs", () => readWorkflowRuns(sb, PAGE.runs * k)),
       timed(t, "bar", () => readBarRows(sb, PAGE.bar * k)),
       timed(t, "batches", () => fetchBatchList(sb, PAGE.batches * k)),
@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
       trashRaw === "1" ? timed(t, "trash", () => readTrashedIdsOf(sb, user.id).catch(() => [] as string[])) : Promise.resolve(null),
     ]);
     const j0 = performance.now();
-    const text = JSON.stringify({ wf, bar, batches: { list, more: list.length >= PAGE.batches * k }, ...(trashed ? { trashed } : {}) });
+    const text = JSON.stringify({ wf, bar, batches, ...(trashed ? { trashed } : {}) });
     const bytes = new TextEncoder().encode(text);
     t.json = performance.now() - j0;
     const timing = [...Object.entries(t).map(([name, ms]) => `${name};dur=${ms.toFixed(1)}`), `bytes;dur=${bytes.byteLength}`].join(", ");
