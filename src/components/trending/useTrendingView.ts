@@ -25,6 +25,7 @@ import { TRENDING_LIVE_EVENT, TRENDING_LIVE_TOPIC, isLivePayload } from "@/lib/t
 import type { TrendingViewAnswer, TrendingViewSummary } from "@/lib/trending/view";
 import type { TrendingItem, TrendingListSort, TrendingSourceKind } from "@/lib/trending/types";
 import { VIEW_MORE, drawable, keptOrder, nextToLoad, summaryWhileRead, withFresh } from "@/components/trending/viewModel";
+import { earlyViewOr, takeTrendingEarly, trendingViewUrl } from "@/lib/early/trendingEarly";
 
 const POLL_MS = 3 * 60_000;
 const POLL_GAP_MS = 20_000;
@@ -59,7 +60,7 @@ async function getJson<T>(url: string, what: string, signal?: AbortSignal): Prom
   return data;
 }
 const fetchView = (qs: string, extra: Record<string, string>, signal?: AbortSignal) =>
-  getJson<TrendingViewAnswer>(`/api/trending/view?${qs}${qs ? "&" : ""}${new URLSearchParams(extra)}`, "The feed", signal);
+  getJson<TrendingViewAnswer>(trendingViewUrl(qs, extra), "The feed", signal);
 /** the full items of `ids` (≤ VIEW_MORE), in that order — `qs` the view's query (a library's names the library) */
 async function fetchItems(qs: string, ids: readonly string[]): Promise<TrendingItem[]> {
   const out: TrendingItem[] = [];
@@ -95,7 +96,9 @@ export function useTrendingView(qs: string | null, active = true, { live: liveOn
     setBusy("reload");
     lastFetch.current = Date.now();
     try {
-      const v = await fetchView(k, {}, ctl.signal);
+      // SP-W5 6: a document load of /trending started this read with the document (lib/early/trendingEarly.ts) — taken
+      // once, used only for this key, under 10 s, when it is a clean view; else the read as before
+      const v = await earlyViewOr(takeTrendingEarly(k), () => fetchView(k, {}, ctl.signal));
       if (asked.current !== k || ctl.signal.aborted) return;
       setHeld({ key: k, ids: v.ids, byId: new Map(v.items.map((i) => [i.id, i])), skipped: new Set(), summary: v.summary, character: v.character ?? null, asOf: v.asOf, sorted: v.sorted ?? null, source: v.source, at: Date.now() });
       setError(null);
