@@ -66,7 +66,8 @@
 import "./fixtures/css-stub.mts";
 import { readFileSync, readdirSync } from "node:fs";
 import { createElement as h } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup as renderBare } from "react-dom/server";
+import type { ReactElement } from "react";
 import AgencyNamesMod from "@/components/characters/AgencyNames";
 import ReferencesMod from "@/components/characters/References";
 import {
@@ -104,6 +105,10 @@ import LightboxMod from "@/components/lightbox/Lightbox";
 import * as LibraryPageMod from "@/components/library/LibraryPage";
 import { characterPictures, type LibCharacter } from "@/components/library/libraryModel";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
+// CH1 (12-12): every render under the app router, as the app runs — her Library section's detail hands a picture to the
+// Studio (useDetailActions → useRouter), as the Library page's does; a context provider draws nothing (the bytes are the same)
+const STUB_ROUTER = { push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {}, back: () => {}, forward: () => {} } as unknown as AppRouterInstance;
+const renderToStaticMarkup = (el: ReactElement): string => renderBare(h(AppRouterContext.Provider, { value: STUB_ROUTER }, el));
 import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { claimPlayback, releasePlayback } from "@/components/voice/onePlayer";
 import { VOICE_BARS, VOICE_BAR_H, VOICE_BAR_MIN, barHeights, canDecodeSample, peaksOf, seededBars, voiceClock } from "@/lib/voiceWave";
@@ -843,6 +848,19 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   const folderSrc = readFileSync("src/components/library/CharacterFolder.tsx", "utf8");
   const pageSrc = readFileSync("src/components/characters/CharacterPage.tsx", "utf8");
   const libSrc = readFileSync("src/components/library/LibraryPage.tsx", "utf8");
+  // CH1 (12-12): the detail's extras are the Library page's own hooks (useDetailExtras.tsx) — RD1j's Use in Studio / See raw
+  // photo, RD5b's pair block and View larger; what a static render cannot show is pinned here: both Lightboxes mounted, the
+  // open Clean outfit's raws handed to the detail (desktop panel and phone sheet), the same hooks on the Library page
+  check("(l) CH1 her section's detail extras = the Library page's hooks: the Studio hand-offs, the pair and View larger, both Lightboxes mounted (portals), the reads handed to the detail",
+    [
+      /const actions = useDetailActions\(lib, shownId\);/.test(folderSrc) && /\.\.\.actions\.options,/.test(folderSrc),
+      /pairs: \{ of: \(it\) => extras\.pairs\.of\(it\), view: \(it\) => extras\.viewLarger\(it\) \}/.test(folderSrc),
+      /useDetailPairs\(\{ lib, actions, openId: detail\.openId, open: detail\.open, openItem, charFolder, her: character\.id, byId, shown: body\.shown \}\)/.test(folderSrc),
+      /\{actions\.box\}\s*\{extras\.viewer\}/.test(folderSrc),
+      (folderSrc.match(/detail\.render\(body, openItem, foundOf\(openItem\), rawsOf\(openItem\)\)/g) ?? []).length,
+      /const actions = useDetailActions\(lib, shownId\);/.test(libSrc) && /const extras = useDetailPairs\(\{/.test(libSrc),
+    ],
+    [true, true, true, true, 2, true]);
   // LB5 REPIN: `scope` (her Clean folders only) in place of `characterFolders`; her folder = the chosen one of her Clean (All → her row);
   // the pick links at the chosen folder's path
   check("(l) CH1 the wiring: the Library's own parts (useLibraryData · useLibraryBody with her Clean scope and the chosen folder of hers · useLibraryDetail — the Library page mounts the same detail); Add from the Library = the pick window (one picture) → ONE link POST at the chosen folder → the Library read again; a drop → body.addFiles (files only)", [

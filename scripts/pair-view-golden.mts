@@ -183,14 +183,18 @@ section("E the wiring");
     /tipAttrs\(\{ name: PAIR_WORDS\.more\(b\.more\), say: PAIR_WORDS\.moreTip\(b\.more\) \}\)/.test(det),
     /data-pair-wait=""/.test(det),
   ], [true, true, true, true, true]);
+  // REPIN (12-12, CH1): her folder's reads, the viewer and View larger moved unchanged from LibraryPage.tsx into
+  // useDetailExtras.tsx (useDetailPairs) — her character page's Library section calls it too; All outfits' index stays the
+  // page's (`pairOf`); the reads are counted in both files together (no new one)
+  const extras = readFileSync("src/components/library/useDetailExtras.tsx", "utf8");
   check("E 3 the page: All outfits from its pair index (no request), her folder from the existing reads; ONE Lightbox over the grid shown; the panel follows on close", [
-    /pairPicsOfIndex\(it, st, aoIdx, byId, lib\.roster\)/.test(page),
-    /pairPicsOfExtracted\(madeFrom && madeFrom\.id === it\.id/.test(page) && /pairPicsOfExtracted\(found && found\.id === it\.id/.test(page),
-    (page.match(/fetch[A-Z]\w*\(/g) ?? []).length, // the page's reads: no new one (fetchOutfitTemplate's declaration + its call)
-    /allView \? aoShown\.map\(\(e\) => e\.item\) : body\.shown/.test(page),
-    /createPortal\(<Lightbox items=\{viewItems\} openKey=\{viewKey\} onOpen=\{onView\} \/>, document\.body\)/.test(page),
-    /if \(x && detail\.openId && x\.id !== detail\.openId\) detail\.open\(x\);/.test(page),
-    /pairs: \{ of: \(it\) => pairViewOf\(it\), view: \(it\) => viewLarger\(it\) \}/.test(page) && /view: \(it\) => viewLarger\(it\),/.test(page),
+    /pairPicsOfIndex\(it, st, aoIdx, byId, lib\.roster\)/.test(page) && /pairOf: aoPairOf,/.test(page),
+    /pairPicsOfExtracted\(madeFrom && madeFrom\.id === it\.id/.test(extras) && /pairPicsOfExtracted\(found && found\.id === it\.id/.test(extras),
+    (page.match(/fetch[A-Z]\w*\(/g) ?? []).length + (extras.match(/fetch[A-Z]\w*\(/g) ?? []).length, // fetchOutfitTemplate's declaration + its call
+    /allView \? aoShown\.map\(\(e\) => e\.item\) : body\.shown/.test(page) && /shown: gridPics,/.test(page),
+    /createPortal\(<Lightbox items=\{viewItems\} openKey=\{viewKey\} onOpen=\{onView\} \/>, document\.body\)/.test(extras) && /viewer: viewerBox/.test(page),
+    /if \(x && openId && x\.id !== openId\) open\(x\);/.test(extras) && /openId: detail\.openId,\s*open: detail\.open,/.test(page),
+    /pairs: \{ of: \(it\) => extras\.pairs\.of\(it\), view: \(it\) => extras\.viewLarger\(it\) \}/.test(page) && /view: \(it\) => viewLarger\(it\),/.test(page),
   ], [true, true, 2, true, true, true, true]);
   check("E 4 the Lightbox: the item's compareLabel names Side by side (desktop + phone), default unchanged", [
     /\{item\.compareLabel \?\? LB_COPY\.sideBySide\}/.test(lbx) && /name: item\.compareLabel \?\? LB_COPY\.sideBySide/.test(lbx),

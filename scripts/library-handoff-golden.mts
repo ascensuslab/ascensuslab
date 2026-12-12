@@ -159,22 +159,26 @@ check("B every Lightbox the Library opens carries data-lightbox (desktop, phone,
 
   const body = src("src/components/library/LibraryBody.tsx");
   const pg = src("src/components/library/LibraryPage.tsx");
+  // REPIN (12-12, CH1): See extracted outfit, See raw photo and toStudio moved unchanged from LibraryPage.tsx into
+  // useDetailExtras.tsx (useDetailActions), which her character page's Library section calls too; the panel's picture is
+  // the page's ref (shownId), kept by useDetailPairs
+  const ex = src("src/components/library/useDetailExtras.tsx");
   check("C the body's selection: cleared on the way into All outfits, never active there (no phone bar, no Esc)", [
     /const inAllOutfits = page && isAllOutfitsFolder\(folder\);\s*if \(inAllOutfits && sel\.size > 0\) setSel\(new Set\(\)\);\s*const selecting = select \? sel\.size > 0 && !inAllOutfits : manage;/.test(body),
     /\{selecting && <LibPhoneBar body=\{body\}(?: extra=\{[^}]*\})? \/>\}/.test(pg), // RD2b: + her Raw's Clean outfits button
   ], [true, true]);
   check("C See extracted outfit: opens only if the panel still shows that photo; a second click waits for the same read", [
-    /if \(shownId\.current !== raw\.id\) return;/.test(pg),
-    /if \(lookingNow\.current === raw\.id\) return;/.test(pg),
-    /shownId\.current = detail\.openId;/.test(pg),
+    /if \(shownRef\.current !== raw\.id\) return;/.test(ex),
+    /if \(lookingNow\.current === raw\.id\) return;/.test(ex),
+    /shownRef\.current = openId;/.test(ex) && /const actions = useDetailActions\(lib, shownId\);/.test(pg) && /openId: detail\.openId,/.test(pg),
   ], [true, true, true]);
   check("C See raw photo: a raw not among the pictures read opens from the server's answer (never a dead button)", [
-    /lib\.data\?\.items\.find\(\(x\) => x\.id === raw\.id\) \?\? \{/.test(pg),
-    /if \(!rawItem \|\| !path\) return;/.test(pg),
+    /lib\.data\?\.items\.find\(\(x\) => x\.id === raw\.id\) \?\? \{/.test(ex),
+    /if \(!rawItem \|\| !path\) return;/.test(ex),
   ], [true, false]);
   check("C toStudio: one at a time (a double click opens the Studio once), its buttons say Opening…", [
-    /if \(goingNow\.current\) return;\s*goingNow\.current = true;/.test(pg),
-    /busy: going/.test(pg),
+    /if \(goingNow\.current\) return;\s*goingNow\.current = true;/.test(ex),
+    /busy: going/.test(ex) && /\.\.\.actions\.options,/.test(pg),
     (det.match(/going \? HANDOFF_WORDS\.opening/g) ?? []).length >= 4,
   ], [true, true, true]);
   check("C the All outfits panel: the status actions (Raw → Extract, Clean → Use in Studio, Done → See extracted + Extract again), the model pick, the trash for all models", [

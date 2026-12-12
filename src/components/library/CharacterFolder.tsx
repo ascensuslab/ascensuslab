@@ -21,6 +21,9 @@
 // the phone: the summary line in place of the strip, the bottom bar on document.body (Portal), the tab bar hidden.
 // trending.css (the bar's look) is loaded with the section (the character page does not import it).
 // Esc closes the detail's layers as on the Library page — not while the pick window or a lightbox owns the keys.
+// CH1 (12-12): the detail's extras come from the Library page's own hooks (useDetailExtras.tsx): « Use in Studio » and « See
+// raw photo » on a Clean outfit (RD1j), the « Raw photo » pair block and View larger — THE site Lightbox over her grid
+// shown (RD5b); the side by side Lightbox. Until 12-12 only the Library page passed them, so this detail was poorer.
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import Portal from "@/components/characters/Portal";
@@ -34,6 +37,7 @@ import { DetailPanel, useLibraryDetail } from "./LibraryDetail";
 import { LibPhoneBar, LibPhoneSummary, LibSetBar } from "./LibrarySelect";
 import { LIB_COPY, characterFolderOf, linkPathWords, type LibCharacter } from "./libraryModel";
 import { openLibrary } from "./openLibrary";
+import { useDetailActions, useDetailPairs } from "./useDetailExtras";
 
 /** the layers that own Esc over the section (the pick window, a lightbox) */
 const KEYS_OWNED = "[data-library-host] > *, [data-lightbox]";
@@ -66,7 +70,17 @@ const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).i
 
 export default function CharacterFolder({ character, phone, className, head, words, preload, open, dropping: forceDropping, sub: firstSub, startSel }: CharacterFolderProps) {
   const lib = useLibraryData(preload);
-  const detail = useLibraryDetail({ lib, phone, open });
+  // the panel's picture now (useDetailPairs keeps it): a read that answers after the panel moved on opens nothing
+  const shownId = useRef<string | null>(null);
+  const actions = useDetailActions(lib, shownId);
+  const detail = useLibraryDetail({
+    lib,
+    phone,
+    open,
+    ...actions.options,
+    // RD5b: the pair block and View larger — useDetailPairs, below (it needs the body)
+    pairs: { of: (it) => extras.pairs.of(it), view: (it) => extras.viewLarger(it) },
+  });
   // the set bar's look (trending.css) — the character page does not load it (openLibrary's way: fetched with the section)
   useEffect(() => {
     void import("@/components/trending/trending.css");
@@ -110,6 +124,10 @@ export default function CharacterFolder({ character, phone, className, head, wor
   useHideTabBar(phone && selecting);
   const { grid, fileInput } = body.parts;
   const openItem = detail.openId ? (items.find((x) => x.id === detail.openId) ?? null) : null;
+  const byId = useMemo(() => new Map(items.map((x) => [x.id, x])), [items]);
+  // her Clean outfit's raws (the pair block, See raw photo), View larger over her grid shown
+  const extras = useDetailPairs({ lib, actions, openId: detail.openId, open: detail.open, openItem, charFolder, her: character.id, byId, shown: body.shown });
+  const { foundOf, rawsOf } = extras;
   // her Clean folders (the strip's chips), in the tree's order
   const cleanFolders = body.tree.characters.filter((f) => f.character === character.id && f.role === "sub" && (f.link ?? "").startsWith("clean/"));
 
@@ -254,7 +272,7 @@ export default function CharacterFolder({ character, phone, className, head, wor
             <div className="libp-scroll chl-grid">{grid}</div>
             {!phone && openItem && (
               <DetailPanel className="chl-detail" it={openItem} onClose={detail.close}>
-                {detail.render(body, openItem)}
+                {detail.render(body, openItem, foundOf(openItem), rawsOf(openItem))}
               </DetailPanel>
             )}
           </div>
@@ -273,11 +291,13 @@ export default function CharacterFolder({ character, phone, className, head, wor
           </div>
         </Portal>
       )}
+      {actions.box}
+      {extras.viewer}
       {phone && openItem && (
         <Portal>
           <div className="libp-root phone">
             <Sheet title={displayNameOf(openItem)} closeLabel={LIB_COPY.close} onClose={detail.close} tall>
-              {detail.render(body, openItem)}
+              {detail.render(body, openItem, foundOf(openItem), rawsOf(openItem))}
             </Sheet>
           </div>
         </Portal>
