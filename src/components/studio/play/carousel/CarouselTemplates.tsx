@@ -61,10 +61,10 @@ export function CarouselSlotText({ text, kind }: { text: string; kind: CarouselT
   return <div className="hb-slots ct-text">{out}</div>;
 }
 
-type Form = { id: string | null; builtin: string | null; kind: CarouselTemplate["kind"]; key: string | null; from: string | null; name: string; line: string; ask: string; prompt: string; promptNoFace: string };
-const formOf = (t: CarouselTemplate): Form => ({ id: t.id, builtin: t.builtin, kind: t.kind, key: t.key, from: null, name: t.name, line: t.line, ask: t.ask, prompt: t.prompt, promptNoFace: t.promptNoFace });
+export type Form = { id: string | null; builtin: string | null; kind: CarouselTemplate["kind"]; key: string | null; from: string | null; name: string; line: string; ask: string; prompt: string; promptNoFace: string };
+export const formOf = (t: CarouselTemplate): Form => ({ id: t.id, builtin: t.builtin, kind: t.kind, key: t.key, from: null, name: t.name, line: t.line, ask: t.ask, prompt: t.prompt, promptNoFace: t.promptNoFace });
 /** New: a copy of `t` under a new name — a pose position (Now's ask is the reading's start, the Grid is no pose: Big's) */
-function newFrom(t: CarouselTemplate, list: readonly CarouselTemplate[]): Form {
+export function newFrom(t: CarouselTemplate, list: readonly CarouselTemplate[]): Form {
   const big = list.find((x) => x.key === "big") ?? CAROUSEL_BUILTINS.find((x) => x.key === "big")!;
   const src = t.kind === "pose" ? t : big;
   return { id: null, builtin: null, kind: "pose", key: null, from: src.name, name: "", line: t.kind === "pose" && t.key !== "now" ? t.line : "", ask: t.kind === "pose" && t.key !== "now" ? t.ask : big.ask, prompt: src.prompt, promptNoFace: src.promptNoFace };

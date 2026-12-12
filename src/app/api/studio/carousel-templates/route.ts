@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import {
-  CarouselTemplateRefusal, deleteCarouselTemplate, hideCarouselBuiltin, listCarouselTemplates, restoreCarouselBuiltin, saveCarouselTemplate,
+  CarouselTemplateRefusal, deleteCarouselTemplate, hideCarouselBuiltin, listCarouselTemplates, restoreCarouselBuiltin, saveCarouselTemplate, setOwnCarouselHidden,
   type CarouselTemplateInput,
 } from "@/lib/studio/carouselTemplatesStore";
 import { withTrashReceipt } from "@/lib/trash/receipt";
@@ -17,6 +17,7 @@ import { withTrashReceipt } from "@/lib/trash/receipt";
 //   DELETE ?id=<uuid>  → { id, deleted: true } | 404 (a built-in's copy going = back to the original)
 //   DELETE ?builtin=<key> → { builtin, hidden: true } — a built-in deleted for the account (its copy kept, hidden)
 //   PATCH { builtin, hidden: false } → { builtin, hidden: false } — a deleted built-in brought back
+//   PATCH { id, hidden: boolean } → { id, hidden } — CM1: one of the account's own kept out of the bar / back
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: NO_STORE });
@@ -65,8 +66,11 @@ export async function PATCH(req: NextRequest) {
   try {
     const { user, refusal } = await requireActiveUser();
     if (!user) return refusal;
-    const body = (await req.json().catch(() => null)) as { builtin?: unknown; hidden?: unknown } | null;
-    if (!body || body.hidden !== false) return bad("Send { builtin, hidden: false } to bring a built-in back.");
+    const body = (await req.json().catch(() => null)) as { id?: unknown; builtin?: unknown; hidden?: unknown } | null;
+    if (body && body.id !== undefined && typeof body.hidden === "boolean") {
+      return NextResponse.json({ id: await setOwnCarouselHidden(createAdminClient(), user.id, body.id, body.hidden), hidden: body.hidden }, { headers: NO_STORE });
+    }
+    if (!body || body.hidden !== false) return bad("Send { builtin, hidden: false } to bring a built-in back, or { id, hidden } for one of your own.");
     return NextResponse.json({ builtin: await restoreCarouselBuiltin(createAdminClient(), user.id, body.builtin), hidden: false }, { headers: NO_STORE });
   } catch (err) {
     if (err instanceof CarouselTemplateRefusal) return bad(err.message, err.status);

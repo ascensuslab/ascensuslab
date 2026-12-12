@@ -19,8 +19,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/blueprints/bits";
 import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
 import { markedRuns, usd } from "@/lib/studio/characterSwap";
-import { CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL } from "@/lib/studio/carouselEngine";
-import { REMAKE_PRICE, priceWords, type CbAsk, type CbCall, type CbPic, type CbStep, type CbStepKey, type PlainReading, type Take } from "@/lib/studio/carouselSteps";
+import { CAROUSEL_READ_MODEL } from "@/lib/studio/carouselEngine";
+import { priceWords, type CbAsk, type CbCall, type CbPic, type CbStep, type CbStepKey, type PlainReading, type Take } from "@/lib/studio/carouselSteps";
 import { ToolIcon } from "../toolIcons";
 import { useMediaDrag } from "../source/dragMedia";
 
@@ -177,17 +177,21 @@ function Answer({ r }: { r: PlainReading }) {
 }
 
 /** a Gemini step: 1 Sent · 2 Meta prompt · 3 Answer */
-export function AskStage({ ask, reading, grid, onZoom }: { ask: CbAsk; reading: PlainReading | null; grid: boolean; onZoom: (url: string, pics: readonly CbPic[]) => void }) {
+export function AskStage({ ask, reading, grid, onZoom, model = CAROUSEL_READ_MODEL }: {
+  ask: CbAsk; reading: PlainReading | null; grid: boolean; onZoom: (url: string, pics: readonly CbPic[]) => void;
+  /** CM1: the reader the run called (its words) */
+  model?: string;
+}) {
   const busy = ask.state === "running" || ask.state === "waiting";
   return (
     <div className="cb-flow" data-stage={grid ? "gridRead" : "read"}>
       <div className="cb-flowin">
         <section className="cb-blk" aria-label="Sent">
-          <Head no={1} title="Sent" line={`The picture ${CAROUSEL_READ_MODEL} was sent (1536 px on its long side)`} />
+          <Head no={1} title="Sent" line={`The picture ${model} was sent (1536 px on its long side)`} />
           <SentPics pics={ask.pics} onZoom={onZoom} />
         </section>
         <section className="cb-blk" aria-label="Meta prompt">
-          <Head no={2} title="Meta prompt" line={`What ${CAROUSEL_READ_MODEL} was asked, as sent`}>
+          <Head no={2} title="Meta prompt" line={`What ${model} was asked, as sent`}>
             {ask.asked ? (
               <>
                 <span className="m">{words(ask.asked)} words</span>
@@ -282,7 +286,7 @@ export function TakesMark({ takes, on, onPick }: { takes: readonly Take[]; on: s
 
 /** one call's row in the Prompts list (a slide, or a grid): its tile, the pictures sent, its prompt editable; changed →
  *  Put it back · Make again */
-export function PromptRow({ call, grid, base, value, onChange, onZoom, tile, mark, sending, canMake, onMake, sentence }: {
+export function PromptRow({ call, grid, base, value, onChange, onZoom, tile, mark, sending, canMake, onMake, sentence, model, again }: {
   call: CbCall;
   grid: boolean;
   base: string;
@@ -295,6 +299,10 @@ export function PromptRow({ call, grid, base, value, onChange, onZoom, tile, mar
   canMake: boolean;
   onMake: () => void;
   sentence?: string | null;
+  /** CM1: the model the call was sent to, as the run says ("Nano Banana 2 · 1K") */
+  model: string;
+  /** CM1: the remake's model now (the bar's), its price, why it can't go */
+  again: { name: string; usd: number; why: string | null };
 }) {
   const changed = value.trim() !== base.trim() && !!value.trim();
   return (
@@ -306,7 +314,7 @@ export function PromptRow({ call, grid, base, value, onChange, onZoom, tile, mar
       <div className="cb-pbody">
         <div className="cb-phd">
           <b>{call.tag}</b>
-          <span className="m">{grid ? `${CAROUSEL_SLIDE_MODEL} · 4K · 3:4` : `${CAROUSEL_SLIDE_MODEL} · 1K · 3:4`}</span>
+          <span className="m">{`${model} · 3:4`}</span>
           {sentence ? <span className="s" title={sentence}>{sentence}</span> : null}
         </div>
         <div className="cb-psent">
@@ -320,13 +328,13 @@ export function PromptRow({ call, grid, base, value, onChange, onZoom, tile, mar
         )}
         {changed ? (
           <div className="cb-pft">
-            <span className="m">{words(value)} words · nothing is spent until you press</span>
+            <span className="m">{again.why ?? `${words(value)} words · ${again.name} · nothing is spent until you press`}</span>
             <span className="sp" />
             <button type="button" className="bp-hbtn" onClick={() => onChange(base)}>
               Put it back
             </button>
-            <button type="button" className="bp-gen cb-make" disabled={!canMake || sending} onClick={onMake} title={grid ? "One 4K call with the same pictures, cut into its four slides; the newest made take goes in the carousel" : "One edit with the same pictures, 1K, 3:4; the newest made take goes in the carousel"} data-make>
-              {ToolIcon.again(13)} {sending ? "Sending…" : grid ? "Make this grid again" : "Make this slide again"} <span className="pr">≈ {usd(grid ? REMAKE_PRICE.grid : REMAKE_PRICE.slide)}</span>
+            <button type="button" className="bp-gen cb-make" disabled={!canMake || sending || !!again.why} onClick={onMake} title={again.why ?? (grid ? `One call to ${again.name} with the same pictures, cut into its four slides; the newest made take goes in the carousel` : `One edit by ${again.name} with the same pictures, 3:4; the newest made take goes in the carousel`)} data-make>
+              {ToolIcon.again(13)} {sending ? "Sending…" : grid ? "Make this grid again" : "Make this slide again"} <span className="pr">≈ {usd(again.usd)}</span>
             </button>
           </div>
         ) : (

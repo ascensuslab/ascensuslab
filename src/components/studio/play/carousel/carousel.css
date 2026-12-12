@@ -211,3 +211,11 @@
   .cb-pft{flex-wrap:wrap}
   .cb-pft .m{flex-basis:100%}
 }
+
+/* ── CM1 (2026-12-12): the models are Describe & generate's rows as they are (swap.css .dg-*); the template manager
+   (DescribeBar's MetaEditor) with two or three parts — each part its line over its text; the texts scroll, the buttons
+   stay in view ── */
+.dg-edmain.cb-edmain{min-height:0}
+.cb-edscroll{display:flex;flex-direction:column;gap:10px;overflow-y:auto;min-height:0;max-height:calc(100vh - 260px);padding-right:4px}
+.cb-edpart{display:flex;flex-direction:column;gap:4px}
+.dg-edmain.cb-edmain .dg-edtext{flex:none;min-height:160px;resize:vertical}

@@ -16,7 +16,10 @@
 //           its four panels — a plain crop, nothing else (no resize): src/lib/carousel/grid.ts gridCrops (floor(W/2) ×
 //           floor(H/2); TL · TR · BL · BR; 3584×4800 → 4 × 1792×2400), each panel a lossless PNG (its ICC profile kept);
 //           the grids themselves are never touched. Outputs `urls` (four per grid, in order; four nulls for a grid not
-//           made), `url` the first made, width / height the panel's
+//           made), `url` the first made, width / height the panel's. CM1 (2026-12-12): each cut panel is an output too —
+//           one completed $0 generations row per panel (lib/carousel/cutRows.ts gridCutRow: the character's, the step's
+//           stamp, "Grid 1 · 2/4"), ids per (step, grid, panel) and written as one upsert: a retry or a re-entered
+//           step never makes a second set. A failed write fails the step (transient) — the outputs and the rows agree
 // Outputs: url (the file on our storage), seconds / width / height (a trim's or an export's, measured after).
 // The temp folder is always removed. A file that is not ours, or not a video / picture, is refused in plain words.
 
@@ -28,6 +31,8 @@ import { putBytesToR2 } from "@/lib/r2";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import { roomDepthPng } from "@/lib/characterSwap/roomDepthFile";
 import { gridCrops } from "@/lib/carousel/grid";
+import { gridCutRow } from "@/lib/carousel/cutRows";
+import { cutGenerationId } from "@/lib/workflows/ids";
 import {
   DEMUXER, MAX_CLIP_BYTES, MAX_PICTURE_BYTES, WanMediaError, clipKind, downloadOwnMedia, dropTempDir, makeTempDir, probeClip, runFfmpeg,
 } from "@/lib/wan/media";
@@ -199,6 +204,7 @@ export const mediaNode: NodeDef = {
         const grids = Array.isArray(w.grids) ? w.grids : [];
         if (!grids.length || grids.length > GRID_SPLIT_MAX) throw new WanMediaError(`Give 1–${GRID_SPLIT_MAX} grids to cut.`);
         const urls: (string | null)[] = [];
+        const rows: Record<string, unknown>[] = [];
         let size: { width: number; height: number } | null = null;
         for (const [g, v] of grids.entries()) {
           if (v === null || v === undefined || v === "") {
@@ -206,15 +212,26 @@ export const mediaNode: NodeDef = {
             continue;
           }
           const src = join(tmp, `grid-${g}`);
-          await downloadOwnMedia(own(v, `Grid ${g + 1}`), src, GRID_MAX_BYTES, `Grid ${g + 1}`);
+          const gridUrl = own(v, `Grid ${g + 1}`);
+          await downloadOwnMedia(gridUrl, src, GRID_MAX_BYTES, `Grid ${g + 1}`);
           const cut = await splitGridPngs(src);
           size ??= { width: cut.width, height: cut.height };
           for (const [i, png] of cut.pngs.entries()) {
             const put = await putBytesToR2(`uploads/${ctx.userId}/grid-${ctx.runId.slice(0, 8)}-${ctx.stepKey}-${ctx.attempt}-${g + 1}-${i + 1}.png`, png, "image/png");
             urls.push(put.url);
+            rows.push(gridCutRow({
+              id: cutGenerationId(ctx.stepId, g + 1, i + 1), userId: ctx.userId, characterId: ctx.characterId, url: put.url,
+              grid: g + 1, panel: i + 1, of: gridUrl, width: cut.width, height: cut.height, now: new Date(ctx.now()).toISOString(), extraParams: ctx.extraParams,
+            }));
           }
         }
         if (!size) throw new WanMediaError("No grid was made.");
+        // CM1: the cut slides as the run's outputs (one row each; the same ids on a retry → the rows updated, never doubled)
+        const { error: rowsError } = await ctx.admin.from("generations").upsert(rows, { onConflict: "id" });
+        if (rowsError) {
+          console.error(`[media split] the cut slides' rows: ${rowsError.message}`);
+          return { ok: false, status: 500, error: "The cut slides could not be saved.", transient: true };
+        }
         return { ok: true, outputs: { url: urls.find((u) => u) ?? null, urls, seconds: null, width: size.width, height: size.height } };
       }
       if (op === "maskcut") {

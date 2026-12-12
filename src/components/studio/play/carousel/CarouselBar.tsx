@@ -11,15 +11,30 @@
 // CB5b (2026-12-02): the Positions are the Carousel templates — the built-ins the account keeps (an edited one with a
 // small dot, its title says so), its own positions after Pro, the Grid's row last; "Templates" in the header opens the
 // Templates dialog on Carousels (on the first position).
+// CM1 (2026-12-12 — the owner: "we should have freedom to … change the models"; "the grid doesn't have a good UI or good
+// control"; 07:57Z on the first screens: "try again better"): the Positions panel keeps its look (the Grid is its row, on /
+// off × n); every model control sits in the foot, in Describe & generate's order and look (DescribePicks + DescribeSets):
+//   Prompts with   the reader (LlmMenu, both readings) and ≈ one reading      — Describe with
+//   Slides with    the Engine picker (models only, image-to-image)            — Generate with
+//   Grid with      the same picker for the grid (only while the Grid is on)
+//   Settings       one row, "Slides 1K · Grid 4K · 3:4"; open: each one's Quality (a model with no 4K: a line says at
+//                  what it goes; one that picks its own size says so)
+//   then why Generate can't go (dg-why), the count and Generate.
+// "Edit" in the Positions header opens the template manager (TemplateManager.tsx — Describe & generate's MetaEditor):
+// every position's prompts, the Grid's included.
 
 import { useState } from "react";
-import { Icon } from "@/components/blueprints/bits";
-import TemplatesDialog from "../tools/TemplatesDialog";
+import { useFold } from "../useFold";
+import { Icon, Seg } from "@/components/blueprints/bits";
+import EnginePicker from "../EnginePicker";
+import LlmMenu from "../tools/LlmMenu";
 import type { HelperApi } from "../tools/useHelper";
 import { CAROUSEL_WORDS, faceThumbsOf, isDefaultPlan, positionsOf, type PositionView } from "@/lib/studio/carouselEngine";
-import { usd } from "@/lib/studio/characterSwap";
+import { CAROUSEL_READ_USD } from "@/lib/carousel/types";
+import { usd, type SwapQuality } from "@/lib/studio/characterSwap";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
-import type { CarouselApi } from "./useCarousel";
+import TemplateManager from "./TemplateManager";
+import type { CarouselApi, CarouselCallView } from "./useCarousel";
 
 /** CB5a: the bar's bust group (the Grid on) */
 const BUST_WORDS = {
@@ -30,7 +45,7 @@ const BUST_WORDS = {
   none: "No grey bust picture — the Grid can't run",
 } as const;
 
-export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPickHer, helper }: {
+export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPickHer }: {
   c: CarouselApi;
   herName: string | null;
   hasHer: boolean;
@@ -42,7 +57,7 @@ export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPick
   onOpen: (url: string) => void;
   /** no character: a click on her face asks for her */
   onPickHer: () => void;
-  /** CB5b: the Prompt tool's helper — the Templates dialog's other filters */
+  /** CB5b: the Prompt tool's helper (CM1: the bar's own manager needs none; Studio › Templates keeps the dialog) */
   helper?: HelperApi | null;
 }) {
   const pic = c.state.picture;
@@ -99,7 +114,7 @@ export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPick
   return (
     <>
       <SlotsPanel label="Her picture and her face" groups={groups} ready={ready} />
-      <Positions c={c} hasHer={hasHer} helper={helper ?? null} herName={herName} />
+      <Positions c={c} hasHer={hasHer} />
     </>
   );
 }
@@ -123,9 +138,10 @@ function Stepper({ c, t }: { c: CarouselApi; t: PositionView }) {
 
 /** the positions: her pose (the camera and her place stay), then the Grid on its own row (CB4; without her bust picture,
  *  a line under it says so) */
-function Positions({ c, hasHer, helper, herName }: { c: CarouselApi; hasHer: boolean; helper: HelperApi | null; herName: string | null }) {
+function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
   const rows = positionsOf(c.state.plan, !hasHer || !!c.bust, c.tpl.defs);
   const need = rows.find((r) => r.grid)?.need ?? null;
+  /** the manager open on this position's template */
   const [open, setOpen] = useState<string | null>(null);
   const group = (grid: boolean) => (
     <div className="cb-group">
@@ -167,26 +183,99 @@ function Positions({ c, hasHer, helper, herName }: { c: CarouselApi; hasHer: boo
         <button type="button" className="lnk" disabled={isDefaultPlan(c.state.plan, c.tpl.defs)} onClick={c.reset} data-plan-reset>
           {CAROUSEL_WORDS.reset}
         </button>
-        {helper ? (
-          <button type="button" className="lnk cb-tpl" onClick={() => setOpen(rows[0]?.style ?? "now")} title={CAROUSEL_WORDS.templatesTip} data-open-templates>
-            {CAROUSEL_WORDS.templates}
-          </button>
-        ) : null}
+        <button type="button" className="lnk cb-tpl" aria-haspopup="dialog" onClick={() => setOpen(rows[0]?.style ?? "now")} title={CAROUSEL_WORDS.templatesTip} data-open-templates>
+          {CAROUSEL_WORDS.templates}
+        </button>
       </div>
       {group(false)}
       {rows.some((r) => r.grid) ? group(true) : null}
-      {open && helper ? <TemplatesDialog h={helper} onClose={() => setOpen(null)} lookName={herName ?? "Her"} start="carousel" carouselSel={open} /> : null}
+      {open ? <TemplateManager c={c} start={open} onClose={() => setOpen(null)} /> : null}
     </section>
   );
 }
 
-/** the foot: the count and the model (its breakdown on hover), Generate with the press's price */
+/** a call's Quality row in Settings (the model's qualities; a model that picks its own size says so) */
+function QualityRow({ v, which, onPick }: { v: CarouselCallView; which: "slides" | "grid"; onPick: (q: SwapQuality) => void }) {
+  const l = which === "grid" ? "Grid" : "Slides";
+  return (
+    <div className="cs-setr" data-quality={which}>
+      <span className="l">{l}</span>
+      {v.pick.maker.size === "none" ? (
+        <span>{CAROUSEL_WORDS.ownSize(v.name)}</span>
+      ) : (
+        <Seg label={`${l} quality`} value={v.quality ?? v.asked} options={v.pick.qualities.map((q) => ({ value: q, label: q }))} onPick={(q) => onPick(q as SwapQuality)} />
+      )}
+    </div>
+  );
+}
+
+/** the Settings row (Describe & generate's: folded, its line says what is set) — each call's Quality */
+function CarouselSets({ c }: { c: CarouselApi }) {
+  const [open, toggleOpen] = useFold("settings");
+  const q = (v: CarouselCallView) => (v.pick.maker.size === "none" ? "auto" : (v.quality ?? v.asked));
+  const grid = c.grids > 0;
+  return (
+    <div className={`st-sets${open ? " open" : ""}`} data-carousel-settings>
+      <button type="button" className="st-setsbtn" aria-expanded={open} onClick={toggleOpen}>
+        <span className="l">Settings</span>
+        <span className="c">{CAROUSEL_WORDS.settingsLine(q(c.slide), grid ? q(c.grid) : null)}</span>
+        <span className="ch">{Icon.chevron(12)}</span>
+      </button>
+      {open ? (
+        <div className="cs-sets">
+          <QualityRow v={c.slide} which="slides" onPick={(x) => c.setPick("quality", x)} />
+          {grid ? <QualityRow v={c.grid} which="grid" onPick={(x) => c.setPick("gridQuality", x)} /> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** the models (Describe & generate's DescribePicks): the reader with ≈ one reading, the slides' model, the grid's model
+ *  while the Grid is on; a model going at another quality than asked says so under its picker */
+function CarouselPicks({ c }: { c: CarouselApi }) {
+  const s = c.slide;
+  const g = c.grid;
+  return (
+    <div className="cs-sets dg-picks" aria-label="The models" data-carousel-models>
+      <div className="cs-setr dg-setr" data-pick="reader">
+        <span className="l">{CAROUSEL_WORDS.readerRow}</span>
+        <span className="dg-ctl">
+          <LlmMenu llms={c.llms} value={c.readerId} pics={[{ kind: "image" }]} onPick={(id) => c.setPick("reader", id)} />
+          <span className="dg-usd" title="One reading of her picture; the Grid's is another">≈ {usd(c.readUsd ?? CAROUSEL_READ_USD)}</span>
+        </span>
+      </div>
+      <div className="dg-engine" data-pick="slides">
+        <EnginePicker kind="image" modelsOnly task="image-to-image" label={CAROUSEL_WORDS.slidesRow} value={s.pick.maker.id} onPick={(id) => c.setPick("maker", id)} />
+      </div>
+      {s.note ? <div className="cb-gnote" data-note="slides">{s.note}</div> : null}
+      {c.grids > 0 ? (
+        <>
+          <div className="dg-engine" data-pick="grid">
+            <EnginePicker kind="image" modelsOnly task="image-to-image" label={CAROUSEL_WORDS.gridRow} value={g.pick.maker.id} onPick={(id) => c.setPick("gridMaker", id)} />
+          </div>
+          {g.note ? <div className="cb-gnote" data-note="grid">{g.note}</div> : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/** the foot: CM1's models and Settings, why Generate can't go (in plain view, DG9's dg-why), the count and the model (its
+ *  breakdown on hover), Generate with the press's price */
 export function CarouselFoot({ c, onGenerate }: { c: CarouselApi; onGenerate: () => void }) {
   return (
-    <div className="bp-foot st-foot st-s3 cs-foot cb-foot" aria-label="Generate">
+    <div className="bp-foot st-foot st-s3 cs-foot dg-foot cb-foot" aria-label="Models and Generate">
+      <CarouselPicks c={c} />
+      <CarouselSets c={c} />
+      {c.blocked ? (
+        <div className="dg-why" role="status" data-blocked>
+          {c.blocked}
+        </div>
+      ) : null}
       <div className="st-gen">
-        <span className={`cb-line${c.blocked ? " why" : ""}`} title={c.price.tip} data-price>
-          {c.blocked ?? CAROUSEL_WORDS.foot(c.n)}
+        <span className="cb-line" title={c.price.tip} data-price>
+          {CAROUSEL_WORDS.foot(c.n, c.slide.name)}
         </span>
         <span className="sp" />
         <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!c.blocked} title={c.blocked ?? `${c.price.tip}`} data-run>

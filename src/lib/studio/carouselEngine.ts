@@ -24,6 +24,11 @@
 // in their order (one the account deleted leaves the bar), the account's own after Pro (a pose position each, its key in
 // the plan, on / off with its count; PlanState.own), the Grid on its own row. The press sends the chosen templates' texts
 // that differ from the code's as the run's `templates` (lib/carousel/templates.ts); none differ → the inputs as before.
+// CM1 (2026-12-12 — the owner: "we should have freedom to … change the models: the prompt model and the actual model that
+// does the carousels"): the bar picks the reader (both readings), the slides' model + quality and the grid's model +
+// quality (CarouselPicks, kept in the page only where they differ from the defaults). The press sends the run's model
+// inputs (lib/carousel/makers.ts) ONLY when they differ (carouselModelInputs) — a default press is today's body byte for
+// byte; a run read back gives the picks (carouselOfRun) and its models' names (carouselModelsOf) for the try's words.
 
 import {
   CAROUSEL_READ_USD, CAROUSEL_USD_PER_SLIDE, NOW_MAX, PER_STYLE, isCarouselStyle, isDeclinedReason, planSlides, readPlan, withCount,
@@ -32,8 +37,11 @@ import {
 import { CAROUSEL_GRID_USD, GRID_MAX, GRID_READ_USD, GRID_SLIDES } from "@/lib/carousel/grid";
 import { ownKeysOf, ownNameOf, type CarouselTemplatesInput } from "@/lib/carousel/templates";
 import { SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
-import { CAROUSEL_ENGINE, CAROUSEL_NAME } from "@/lib/studio/characterSwap";
+import { CAROUSEL_ENGINE, CAROUSEL_NAME, SWAP_QUALITIES, swapSize, type SwapQuality } from "@/lib/studio/characterSwap";
 import type { StudioPic, StudioValue } from "@/lib/studio/play";
+import { CAROUSEL_GRID_SIZE, CAROUSEL_MAKER, CAROUSEL_READER, CAROUSEL_SLIDE_SIZE } from "@/lib/carousel/makers";
+import { makerNameOf, ratioSize, type Maker } from "@/lib/describeGenerate/generators";
+import { imageClassOf } from "@/lib/models/sizeClass";
 import { studioHref } from "@/lib/studio/studioHref";
 
 type Obj = Record<string, unknown>;
@@ -80,7 +88,7 @@ export const CAROUSEL_WORDS = {
   price: `≈ $${CAROUSEL_USD_PER_SLIDE} a slide`,
   /** the menu's pane */
   paneLine: "Put in a picture of her: a Character swap result or one of her pictures.",
-  paneHow: "Gemini 3.8 Flash reads the picture once and writes one position per slide; Nano Banana 2 makes each slide: her, the same place and light, in that position. The Grid: Gemini reads it once more and writes four new views; Nano Banana 2 makes them as one 2×2 picture at 4K, cut into four slides.",
+  paneHow: "Gemini 3.8 Flash reads the picture once and writes one position per slide; Nano Banana 2 makes each slide: her, the same place and light, in that position. The Grid: Gemini reads it once more and writes four new views; Nano Banana 2 makes them as one 2×2 picture at 4K, cut into four slides. These are the defaults: the bar picks other models.",
   /** the bar */
   picture: "Her picture",
   pictureNote: "a Character swap result or one of hers",
@@ -99,9 +107,9 @@ export const CAROUSEL_WORDS = {
   gridSlides: (n: number) => `${n} × 4 slides`,
   /** the Grid's row when she has no bust picture */
   noBust: "Needs her “Bust, clothes grey” picture",
-  /** CB5b: the Positions header's door to the templates, and an edited built-in's mark */
-  templates: "Templates",
-  templatesTip: "The positions' prompts: what Gemini is asked and the picture prompt. Edit one, or make a new position.",
+  /** CB5b: the Positions header's door to the templates, and an edited built-in's mark (CM1: "Edit", the manager) */
+  templates: "Edit",
+  templatesTip: "The positions' templates: what the prompt model is asked and the picture prompts. Edit one, show or hide it, or make a new position.",
   edited: (name: string) => `${name}: your edited copy of the template`,
   own: (name: string) => `${name}: your own position`,
   reset: "Default · 4 × 2 + Grid",
@@ -114,10 +122,30 @@ export const CAROUSEL_WORDS = {
   noFaceBlock: "She has no face picture: add one on her page",
   noStyle: "Pick at least one position",
   noBustBlock: `The Grid needs her “${SWAP_BUST_LABEL}” picture: add it on her page, or turn the Grid off`,
-  foot: (n: number) => `${n === 1 ? "1 slide" : `${n} slides`} · ${CAROUSEL_SLIDE_MODEL}`,
-  breakdown: (n: number, rate: string) => `${n} ${n === 1 ? "slide" : "slides"} × ${rate} on your Atlas key, plus the read ≈ $${CAROUSEL_READ_USD} (${CAROUSEL_READ_MODEL})`,
+  foot: (n: number, model: string = CAROUSEL_SLIDE_MODEL) => `${n === 1 ? "1 slide" : `${n} slides`} · ${model}`,
+  /** CM1: a picked model is named after the rate ("× $0.042 (Nano Banana 2 Dev · 2K)"); the defaults' words as before */
+  breakdown: (n: number, rate: string, m?: { read?: string; reader?: string; slides?: string | null }) =>
+    `${n} ${n === 1 ? "slide" : "slides"} × ${rate}${m?.slides ? ` (${m.slides})` : ""} on your Atlas key, plus the read ≈ ${m?.read ?? `$${CAROUSEL_READ_USD}`} (${m?.reader ?? CAROUSEL_READ_MODEL})`,
   /** CB4: the grids' part of the price's words */
-  gridBreakdown: (n: number, rate: string) => `${n} ${n === 1 ? "grid" : "grids"} × ${rate} at 4K (four slides each), plus its read ≈ $${GRID_READ_USD}`,
+  gridBreakdown: (n: number, rate: string, m?: { read?: string; quality?: string; grid?: string | null }) =>
+    `${n} ${n === 1 ? "grid" : "grids"} × ${rate}${m?.grid ? ` (${m.grid})` : ""} at ${m?.quality ?? "4K"} (four slides each), plus its read ≈ ${m?.read ?? `$${GRID_READ_USD}`}`,
+  /** CM1: the models' rows (Describe & generate's pickers) and why a pick cannot go */
+  readerRow: "Prompts with",
+  slidesRow: "Slides with",
+  gridRow: "Grid with",
+  qualityRow: "Quality",
+  sizeRow: "Size",
+  /** the Settings row's words: each call's quality ("Slides 1K · Grid 4K"); a model that picks its own size: "auto" */
+  settingsLine: (slides: string, grid: string | null) => `Slides ${slides}${grid ? ` · Grid ${grid}` : ""} · 3:4`,
+  ownSize: (name: string) => `${name} picks its own size`,
+  readingModel: "Reading the model…",
+  readingSizes: "Reading the sizes…",
+  noRefs: (name: string, row: string) => `${name} takes no reference pictures: pick another in ${row}`,
+  noSize: (name: string, q: string) => `${name} has no ${q} size in 3:4: pick another quality or model`,
+  /** a quality the model does not have: the nearest it has, said in plain view (never a silent block) */
+  otherQuality: (name: string, asked: string, got: string, grid: boolean) => `${name} has no ${asked}: the ${grid ? "grid goes" : "slides go"} at ${got}`,
+  /** CM1: what the Grid's cut slides become */
+  cutSaved: "The 4 slides are in All generations · the 4K grid stays with this try",
   /** the empty Output */
   emptyOut: "Pick her, put her picture in the bar, choose the positions, then Generate.",
 } as const;
@@ -237,6 +265,8 @@ export type CarouselState = {
   plan: PlanState;
   /** her face picked (an ASSET id); null = her ★ default */
   face: string | null;
+  /** CM1: the models picked where they differ from the defaults (absent = every default) */
+  picks?: CarouselPicks;
 };
 export const emptyCarousel = (): CarouselState => ({ picture: null, plan: copyPlanState(DEFAULT_PLAN_STATE), face: null });
 /** the page's stored values → the state (unknown keys ignored, counts clamped). Pure. */
@@ -259,10 +289,12 @@ export function carouselStateOf(v: Record<string, StudioValue> | undefined | nul
       if (k && /^[a-z][a-z0-9]{0,23}$/.test(k) && !isCarouselStyle(k) && k !== "grid") plan.own[k] = { on: on === "1", n: clamp(k, Number(n)) };
     }
   }
+  const picks = picksOf({ reader: o.reader, maker: o.maker, quality: o.quality, gridMaker: o.gridMaker, gridQuality: o.gridQuality });
   return {
     picture: /^https?:\/\//.test(url) ? { url, kind: "image", label: str(o.pictureLabel), from: str(o.pictureFrom) } : null,
     plan,
     face: str(o.face) || null,
+    ...(picks ? { picks } : {}),
   };
 }
 /** the state → the page's stored values. Pure. */
@@ -275,8 +307,118 @@ export function carouselSettingsOf(s: CarouselState): Record<string, StudioValue
   if (own.length) out.own = own.join(",");
   if (s.picture) Object.assign(out, { picture: s.picture.url, pictureLabel: s.picture.label, pictureFrom: s.picture.from });
   if (s.face) out.face = s.face;
+  // CM1: only the picks that differ from the defaults (a default page keeps today's keys)
+  for (const [k, v] of Object.entries(picksOf(s.picks) ?? {})) out[k] = v;
   return out;
 }
+
+// ── CM1: the models (the reader, the slides', the grid's) ────────────────────────────────────────────────────────────
+/** the models picked in the bar, each only where it differs from the default (reader Gemini 3.8 Flash, the slides Nano
+ *  Banana 2 at 1K, the grid Nano Banana 2 at 4K) */
+export type CarouselPicks = { reader?: string; maker?: string; quality?: SwapQuality; gridMaker?: string; gridQuality?: SwapQuality };
+export const SLIDE_QUALITY: SwapQuality = "1K";
+export const GRID_QUALITY: SwapQuality = "4K";
+const MODEL_ID_RE = /^[\w.-]+\/[\w.:/-]+$/;
+const modelId = (v: unknown, dflt: string): string | undefined => (typeof v === "string" && v.trim() !== dflt && MODEL_ID_RE.test(v.trim()) ? v.trim() : undefined);
+const qualityOf = (v: unknown, dflt: SwapQuality): SwapQuality | undefined => ((SWAP_QUALITIES as readonly unknown[]).includes(v) && v !== dflt ? (v as SwapQuality) : undefined);
+/** the picks kept: valid ids that are not the default, qualities that are not the default; null = every default. Pure. */
+export function picksOf(v: { reader?: unknown; maker?: unknown; quality?: unknown; gridMaker?: unknown; gridQuality?: unknown } | null | undefined): CarouselPicks | null {
+  const out: CarouselPicks = {};
+  const reader = modelId(v?.reader, CAROUSEL_READER);
+  const maker = modelId(v?.maker, CAROUSEL_MAKER);
+  const quality = qualityOf(v?.quality, SLIDE_QUALITY);
+  const gridMaker = modelId(v?.gridMaker, CAROUSEL_MAKER);
+  const gridQuality = qualityOf(v?.gridQuality, GRID_QUALITY);
+  if (reader) out.reader = reader;
+  if (maker) out.maker = maker;
+  if (quality) out.quality = quality;
+  if (gridMaker) out.gridMaker = gridMaker;
+  if (gridQuality) out.gridQuality = gridQuality;
+  return Object.keys(out).length ? out : null;
+}
+/** the picks changed (one key set; "" or the default = back to the default), as the state keeps them. Pure. */
+export function withPicks(s: CarouselState, change: Partial<Record<keyof CarouselPicks, string>>): CarouselState {
+  const picks = picksOf({ ...s.picks, ...change });
+  const { picks: _old, ...rest } = s;
+  void _old;
+  return picks ? { ...rest, picks } : rest;
+}
+/** the quality a call goes at: the one asked when the model has it, else the nearest it has (below, else above); null =
+ *  it picks its own size (no qualities). Pure. */
+export function qualityIn(asked: SwapQuality, offered: readonly SwapQuality[]): SwapQuality | null {
+  if (!offered.length) return null;
+  if (offered.includes(asked)) return asked;
+  const at = SWAP_QUALITIES.indexOf(asked);
+  const below = [...offered].filter((q) => SWAP_QUALITIES.indexOf(q) < at).sort((a, b) => SWAP_QUALITIES.indexOf(b) - SWAP_QUALITIES.indexOf(a))[0];
+  return below ?? [...offered].sort((a, b) => SWAP_QUALITIES.indexOf(a) - SWAP_QUALITIES.indexOf(b))[0];
+}
+/** a call's size at a quality, 3:4, as makerFields reads it: "3:4@2k" (ratio models), "W*H" (wh models: of its sizes),
+ *  "auto" (it picks its own); undefined = its sizes are being read; null = it has none at that quality in 3:4. Pure. */
+export function carouselSizeOf(m: Pick<Maker, "size" | "ratios" | "resolutions">, quality: SwapQuality | null, options: readonly { value: string | number; label: string }[] | null): string | null | undefined {
+  if (m.size === "none") return "auto";
+  if (!quality) return null;
+  if (m.size === "ratio") return ratioSize(m as Maker, { quality, shape: "3:4" }, null);
+  if (!options) return undefined;
+  return swapSize(options, { quality, shape: "3:4" });
+}
+/** a size's quality ("3:4@2k" → 2K, "1728*2304" → its class); null = "auto" (the model's own). Pure. */
+export function qualityOfSize(size: unknown): SwapQuality | null {
+  const v = typeof size === "string" ? size.trim() : "";
+  const tier = /@([124]k)$/i.exec(v);
+  if (tier) return tier[1].toUpperCase() as SwapQuality;
+  const wh = /^(\d+)\s*[*x×]\s*(\d+)$/i.exec(v);
+  if (wh) {
+    const q = imageClassOf(Number(wh[1]), Number(wh[2]));
+    return (SWAP_QUALITIES as readonly string[]).includes(q as string) ? (q as SwapQuality) : null;
+  }
+  return null;
+}
+/** one call's model as the press resolved it */
+export type CarouselCallPick = { maker: string; spec?: string | null; name: string; size: string };
+/** the run's model inputs (lib/workflows/builtins/carousel.ts CM1), each ONLY where it differs from the default: the
+ *  reader (+ its name); the slides' maker (+ spec when it is not one of MAKERS, + name, + size), or the size alone when
+ *  Nano Banana 2 goes at another quality; the grid's the same. {} = a default press (today's body). Pure. */
+export function carouselModelInputs(m: { reader?: { id: string; name: string } | null; slide?: CarouselCallPick | null; grid?: CarouselCallPick | null }): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (m.reader && m.reader.id && m.reader.id !== CAROUSEL_READER) Object.assign(out, { reader: m.reader.id, readerName: m.reader.name });
+  const call = (c: CarouselCallPick | null | undefined, dflt: string, k: { maker: string; spec: string; name: string; size: string }) => {
+    if (!c) return;
+    if (c.maker && c.maker !== CAROUSEL_MAKER) {
+      out[k.maker] = c.maker;
+      if (c.spec) out[k.spec] = c.spec;
+      out[k.name] = c.name;
+      out[k.size] = c.size;
+    } else if (c.size && c.size !== dflt) out[k.size] = c.size;
+  };
+  call(m.slide, CAROUSEL_SLIDE_SIZE, { maker: "maker", spec: "makerSpec", name: "makerName", size: "size" });
+  call(m.grid, CAROUSEL_GRID_SIZE, { maker: "gridMaker", spec: "gridMakerSpec", name: "gridMakerName", size: "gridSize" });
+  return out;
+}
+/** the models a run used, in words (its inputs; absent = the defaults): the try's lines, the steps, the lightbox */
+export type CarouselModelNames = {
+  reader: string; slides: string; grid: string;
+  /** "1K" … ; null = the model picked its own size */
+  slideQuality: SwapQuality | null; gridQuality: SwapQuality | null;
+};
+export const DEFAULT_MODEL_NAMES: CarouselModelNames = { reader: CAROUSEL_READ_MODEL, slides: CAROUSEL_SLIDE_MODEL, grid: CAROUSEL_SLIDE_MODEL, slideQuality: SLIDE_QUALITY, gridQuality: GRID_QUALITY };
+/** a run's inputs → its models' names (readerName / makerName / gridMakerName as the Studio sent them, else from the
+ *  ids, else the defaults') and qualities. Pure. */
+export function carouselModelsOf(inputs: unknown): CarouselModelNames {
+  const i = isObj(inputs) ? inputs : {};
+  const reader = str(i.reader).trim();
+  const maker = str(i.maker).trim();
+  const gridMaker = str(i.gridMaker).trim();
+  const named = (id: string, name: unknown, dflt: string, isDefault: boolean) => (isDefault ? dflt : str(name).trim().slice(0, 120) || makerNameOf(id));
+  return {
+    reader: !reader || reader === CAROUSEL_READER ? CAROUSEL_READ_MODEL : str(i.readerName).trim().slice(0, 120) || (reader.split("/").pop() ?? reader),
+    slides: named(maker, i.makerName, CAROUSEL_SLIDE_MODEL, !maker || maker === CAROUSEL_MAKER),
+    grid: named(gridMaker, i.gridMakerName, CAROUSEL_SLIDE_MODEL, !gridMaker || gridMaker === CAROUSEL_MAKER),
+    slideQuality: i.size === undefined || i.size === "" ? SLIDE_QUALITY : qualityOfSize(i.size),
+    gridQuality: i.gridSize === undefined || i.gridSize === "" ? GRID_QUALITY : qualityOfSize(i.gridSize),
+  };
+}
+/** "Nano Banana 2 · 1K" (a model with its own size: the name alone) */
+export const modelAt = (name: string, q: SwapQuality | null): string => (q ? `${name} · ${q}` : name);
 
 // ── her face (CR1's: her face pictures only, ★ first) ─────────────────────────────────────────────────────────────────
 export type FaceAsset = { id: string; url: string; is_default: boolean; name?: string | null; label?: string | null; sort?: number; created_at?: string };
@@ -308,14 +450,25 @@ export function carouselBlocked(o: { characterId: string | null; picture: Studio
 const money = (rate: number) => `$${rate < 0.1 ? rate.toFixed(3).replace(/0$/, "") : rate.toFixed(2)}`;
 /** a press's price: the styles' slides × the slide's rate (the dry run's when it answered, else $0.028) + their read
  *  ≈ $0.004 (8 → ≈ $0.23); CB4: + grids × the grid's rate (the dry run's, else $0.056 at 4K) + its read ≈ $0.004
- *  (the default 8 + 1 grid → ≈ $0.29). Pure. */
-export function carouselPriceOf(o: { n: number; rate?: number | null; grids?: number; gridRate?: number | null }): { usd: number; rate: number; gridRate: number; tip: string } {
+ *  (the default 8 + 1 grid → ≈ $0.29). CM1: `readUsd` = one reading's ≈ (a picked reader's); `names` = the picked
+ *  models' words for the tip (absent = the defaults' words). Pure. */
+export function carouselPriceOf(o: {
+  n: number; rate?: number | null; grids?: number; gridRate?: number | null; readUsd?: number | null;
+  names?: { reader?: string; slides?: string | null; grid?: string | null; gridQuality?: string };
+}): { usd: number; rate: number; gridRate: number; tip: string } {
   const n = Math.max(0, o.n);
   const g = Math.max(0, o.grids ?? 0);
   const rate = o.rate && o.rate > 0 ? o.rate : CAROUSEL_USD_PER_SLIDE;
   const gridRate = o.gridRate && o.gridRate > 0 ? o.gridRate : CAROUSEL_GRID_USD;
-  const usd = (n > 0 || g === 0 ? n * rate + CAROUSEL_READ_USD : 0) + (g > 0 ? g * gridRate + GRID_READ_USD : 0);
-  const tip = [n > 0 || g === 0 ? CAROUSEL_WORDS.breakdown(n, money(rate)) : "", g > 0 ? CAROUSEL_WORDS.gridBreakdown(g, money(gridRate)) : ""].filter(Boolean).join("; ");
+  const picked = !!o.readUsd && o.readUsd > 0;
+  const slideRead = picked ? o.readUsd! : CAROUSEL_READ_USD;
+  const gridRead = picked ? o.readUsd! : GRID_READ_USD;
+  const usd = (n > 0 || g === 0 ? n * rate + slideRead : 0) + (g > 0 ? g * gridRate + gridRead : 0);
+  const nm = o.names;
+  const tip = [
+    n > 0 || g === 0 ? CAROUSEL_WORDS.breakdown(n, money(rate), nm || picked ? { read: picked ? money(slideRead) : undefined, reader: nm?.reader, slides: nm?.slides } : undefined) : "",
+    g > 0 ? CAROUSEL_WORDS.gridBreakdown(g, money(gridRate), nm || picked ? { read: picked ? money(gridRead) : undefined, quality: nm?.gridQuality, grid: nm?.grid } : undefined) : "",
+  ].filter(Boolean).join("; ");
   return { usd, rate, gridRate, tip };
 }
 type Estimate = { steps?: readonly { key?: unknown; kind?: unknown; usd?: unknown }[] } | null | undefined;
@@ -337,6 +490,8 @@ export type CarouselPress = {
   picture: StudioPic; characterId: string; faceAssetId: string; plan: CarouselPlan | null; grids?: number; bust?: string | null;
   /** CB5b: the chosen templates' texts that differ from the code's (lib/studio/carouselTemplates.ts templatesInputOf); null = none */
   templates?: CarouselTemplatesInput | null;
+  /** CM1: the model inputs that differ from the defaults (carouselModelInputs); absent / {} = none (today's body) */
+  models?: Record<string, string> | null;
 };
 /** ONE run of builtin:carousel (POST /api/workflows/builtin:carousel/run): the four inputs CR1 sent, byte for byte (the
  *  picture on our storage, her, her face's ASSET id, the plan), and the Studio's stamp so it is a try of the Image Studio
@@ -353,6 +508,7 @@ export function carouselRunBody(p: CarouselPress, id: string): {
       inputs: {
         photo: p.picture.url, characterId: p.characterId, faceAssetId: p.faceAssetId, plan: p.plan ?? NO_STYLES, ...(grids ? { grid: grids, bust: p.bust ?? null } : {}),
         ...(p.templates ? { templates: p.templates } : {}),
+        ...(p.models ?? {}),
       },
       characterId: p.characterId,
       id,
@@ -387,11 +543,17 @@ export function carouselOfRun(view: { inputs?: unknown; studio?: unknown }): { s
   const plan = readPlan(inputs.plan, own) ?? (isObj(st.settings) ? readPlan(st.settings.plan, own) : null);
   // CB4: its grids (none in a run before the Grid); a run of the Grid alone sent a plan with no style
   const none = isObj(inputs.plan) && Array.isArray(inputs.plan.styles) && inputs.plan.styles.length === 0;
+  // CM1: the models it ran with (its model inputs; none = the defaults)
+  const picks = picksOf({
+    reader: inputs.reader, maker: inputs.maker, gridMaker: inputs.gridMaker,
+    quality: inputs.size ? qualityOfSize(inputs.size) : undefined, gridQuality: inputs.gridSize ? qualityOfSize(inputs.gridSize) : undefined,
+  });
   return {
     state: {
       picture: { url, kind: "image", label: str(pic0?.label) || "From the run", from: str(pic0?.from) || CAROUSEL_NAME },
       plan: planStateOf(plan, gridCountOf(inputs.grid), none),
       face: str(inputs.faceAssetId) || null,
+      ...(picks ? { picks } : {}),
     },
     characterId: str(inputs.characterId) || str(st.characterId) || null,
   };
@@ -426,6 +588,8 @@ export type CarouselRunView = {
   slides: CarouselSlide[];
   made: number;
   error: string | null;
+  /** CM1: the models it ran with, in words */
+  models: CarouselModelNames;
 };
 const TERMINAL = new Set(["done", "failed", "cancelled"]);
 const NOT_MADE = new Set(["failed", "cancelled", "skipped"]);
@@ -532,15 +696,18 @@ export function carouselRunOf(view: Obj | null | undefined, fallback?: { photo: 
     slides,
     made: slides.filter((s) => s.state === "made").length,
     error: view && typeof view.error === "string" && view.error ? view.error : null,
+    models: carouselModelsOf(inputs),
   };
 }
-/** a slide's words on the stage when it is not made (a grid's slide: its grid's words) */
-export function slideWords(s: Pick<CarouselSlide, "state" | "error"> & { grid?: CarouselSlide["grid"] }, read: CarouselRunView["read"]): string {
-  if (s.state === "declined") return "Declined by Nano Banana 2";
-  if (s.state === "failed") return s.error ? `Not made: ${s.error.replace(/[.\s]+$/, "")}.` : "Not made by Nano Banana 2";
-  if (s.grid) return s.state === "making" ? "Nano Banana 2 is making its 4K grid" : s.grid.reading ? `${CAROUSEL_READ_MODEL} is reading the picture for the grid` : "Waiting its turn";
-  if (s.state === "making") return "Nano Banana 2 is making it";
-  return read === "reading" || read === "waiting" ? `${CAROUSEL_READ_MODEL} is reading the picture` : "Waiting its turn";
+/** a slide's words on the stage when it is not made (a grid's slide: its grid's words). CM1: `m` = the run's models
+ *  (carouselRunOf's `models`; absent = the defaults). */
+export function slideWords(s: Pick<CarouselSlide, "state" | "error"> & { grid?: CarouselSlide["grid"] }, read: CarouselRunView["read"], m: CarouselModelNames = DEFAULT_MODEL_NAMES): string {
+  const maker = s.grid ? m.grid : m.slides;
+  if (s.state === "declined") return `Declined by ${maker}`;
+  if (s.state === "failed") return s.error ? `Not made: ${s.error.replace(/[.\s]+$/, "")}.` : `Not made by ${maker}`;
+  if (s.grid) return s.state === "making" ? `${m.grid} is making its ${m.gridQuality ?? ""}${m.gridQuality ? " " : ""}grid` : s.grid.reading ? `${m.reader} is reading the picture for the grid` : "Waiting its turn";
+  if (s.state === "making") return `${m.slides} is making it`;
+  return read === "reading" || read === "waiting" ? `${m.reader} is reading the picture` : "Waiting its turn";
 }
 
 /** the zip's files (CR1's setZipFiles): her picture first, untouched (00-original.<ext>), then the made slides in plan

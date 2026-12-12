@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/feedback";
-import { hiddenCarouselBuiltins, mergeCarouselTemplates, positionDefsOf, type CarouselTemplate } from "@/lib/studio/carouselTemplates";
+import { hiddenCarouselBuiltins, managedCarouselTemplates, mergeCarouselTemplates, positionDefsOf, type CarouselTemplate, type ManagedTemplate } from "@/lib/studio/carouselTemplates";
 
 const URL_ = "/api/studio/carousel-templates";
 let saved: CarouselTemplate[] | null = null;
@@ -44,6 +44,8 @@ export function useCarouselTemplates() {
   const list = useMemo(() => mergeCarouselTemplates(rows ?? []), [rows]);
   const hidden = useMemo(() => hiddenCarouselBuiltins(rows ?? []), [rows]);
   const defs = useMemo(() => positionDefsOf(list), [list]);
+  /** CM1: every template for the bar's manager, each with its Shown tick */
+  const all = useMemo(() => managedCarouselTemplates(rows ?? []), [rows]);
 
   /** a built-in's edit makes (or updates) the account's copy; no id and no builtin = a new position of its own */
   const save = useCallback(async (t: CarouselTemplateSave): Promise<CarouselTemplate | null> => {
@@ -78,6 +80,16 @@ export function useCarouselTemplates() {
     return true;
   }, []);
 
-  return { loaded: rows !== null, list, hidden, defs, save, remove, hide, bringBack };
+  /** CM1: the manager's Shown tick — a built-in deleted for the account / back (hide · bringBack), one of its own kept
+   *  out of the bar / back (PATCH { id, hidden }) */
+  const setShown = useCallback(async (t: ManagedTemplate, shown: boolean): Promise<boolean> => {
+    if (t.builtin) return shown ? bringBack(t.builtin) : hide(t);
+    const r = await fetch(URL_, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: t.id, hidden: !shown }) });
+    if (!(await said(r, shown ? "Not shown" : "Not hidden"))) return false;
+    set((saved ?? []).map((x) => (x.id !== t.id ? x : shown ? { ...x, hidden: undefined } : { ...x, hidden: true as const })));
+    return true;
+  }, [bringBack, hide]);
+
+  return { loaded: rows !== null, list, hidden, defs, all, save, remove, hide, bringBack, setShown };
 }
 export type CarouselTemplatesApi = ReturnType<typeof useCarouselTemplates>;
