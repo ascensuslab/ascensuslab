@@ -2,7 +2,8 @@
 // (scripts/voice-engine-golden.mts). One try = ONE run of the system workflow "Voice" (its recipe
 // src/lib/recipes/voiceEngine.ts), so it is a Studio try like every other engine's: the strip, the sessions, All
 // generations, the Lightbox, Save. Its steps:
-//   voice    a reel → ElevenLabs Dubbing (the speaker's own voice, another language; lib/dubbing), or a reel + a typed line
+//   voice    a reel → ElevenLabs Dubbing v2 (the speaker's own voice, another language, at the bar's Speaker similarity;
+//            dubV2.ts — VE2), or a reel + a typed line
 //            → her CRM voice (RealVoice, lib/voice/sayServer — any agency voice may be picked)
 //   lipsync  that audio onto the reel: LatentSync on WaveSpeed (TEMPORARY, lib/voiceEngine/wavespeed.ts; the default) or
 //            VEED on Atlas (the model node, the account's own key). The lip-synced video is the try's output.
@@ -59,6 +60,20 @@ export const lipUsdOf = (id: LipModel, seconds: number | null): number | null =>
 export const VOICE_TEXT_MAX = 1500;
 const PRESETS = ["voice_note", "video", "dry"] as const;
 
+// ── the dub: ElevenLabs Dubbing v2 (VE2 — the web Dubbing page's "v2"; the server half is dubV2.ts) ──
+export const DUB_V2_MODEL = "dubbing_v2";
+export const DUB_V2_NAME = "ElevenLabs Dubbing v2";
+/** Speaker similarity = Dubbing v2's cloning_strength: 0–10 (ElevenLabs' default 7; his 10) */
+export const SIMILARITY_MIN = 0;
+export const SIMILARITY_MAX = 10;
+export const SIMILARITY_DEFAULT = 10;
+/** a similarity as sent: a whole number 0–10, anything else → 10 */
+export function similarityOf(v: unknown): number {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  if (!Number.isFinite(n)) return SIMILARITY_DEFAULT;
+  return Math.min(SIMILARITY_MAX, Math.max(SIMILARITY_MIN, Math.round(n)));
+}
+
 // ── the system workflow ──
 export const VOICE_SLUG = "voice-engine";
 export const VOICE_STEP = { voice: "voice", latentsync: "lipsync", veed: "lipsyncVeed" } as const;
@@ -67,12 +82,13 @@ export const voiceDefinition: WorkflowDefinition = {
   name: "Voice",
   slug: VOICE_SLUG,
   version: 1,
-  description: "A reel → its voice (dubbed by ElevenLabs into another language in the speaker's own voice, or her line in her CRM voice) → lip-synced onto the reel (LatentSync on WaveSpeed, or VEED).",
+  description: "A reel → its voice (dubbed by ElevenLabs Dubbing v2 into another language in the speaker's own voice, or her line in her CRM voice) → lip-synced onto the reel (LatentSync on WaveSpeed, or VEED).",
   inputs: [
     { key: "video", type: "video", widget: "upload", label: "The reel", required: true },
     { key: "text", type: "text", widget: "text", label: "What she says", required: false, maxLength: VOICE_TEXT_MAX, note: "none = the reel's own speech is dubbed" },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: false },
     { key: "target", type: "text", widget: "text", label: "Dub into", required: false, maxLength: 12 },
+    { key: "similarity", type: "number", widget: "slider", label: "Speaker similarity", required: false, min: SIMILARITY_MIN, max: SIMILARITY_MAX, step: 1, note: "ElevenLabs Dubbing v2's cloning strength; 10 = closest" },
     { key: "voiceId", type: "text", widget: "text", label: "Her voice", required: false, maxLength: 80 },
     { key: "spoken", type: "boolean", widget: "checkbox", label: "Rewrite out loud", required: false },
     { key: "place", type: "text", widget: "text", label: "Place", required: false, maxLength: 80 },
@@ -82,7 +98,7 @@ export const voiceDefinition: WorkflowDefinition = {
   steps: [
     {
       key: VOICE_STEP.voice, kind: "voice", title: "Voice · ElevenLabs",
-      with: { video: "$inputs.video", text: "$inputs.text", characterId: "$inputs.characterId", target: "$inputs.target", voiceId: "$inputs.voiceId", spoken: "$inputs.spoken", place: "$inputs.place", preset: "$inputs.preset" },
+      with: { video: "$inputs.video", text: "$inputs.text", characterId: "$inputs.characterId", target: "$inputs.target", similarity: "$inputs.similarity", voiceId: "$inputs.voiceId", spoken: "$inputs.spoken", place: "$inputs.place", preset: "$inputs.preset" },
       timeoutS: 3600,
     },
     {
@@ -102,6 +118,8 @@ export type VoiceAsk = {
   text: string | null;
   characterId: string | null;
   target: string;
+  /** Speaker similarity (ElevenLabs Dubbing v2's cloning_strength, 0–10) */
+  similarity: number;
   voiceId: string | null;
   spoken: boolean;
   place: string;
@@ -117,7 +135,7 @@ export function readVoiceAsk(raw: Record<string, unknown>, isOwnUrl: (u: unknown
   if (!text && !isDubLanguage(target)) return { error: "Pick the language to dub into." };
   if (text && !characterId) return { error: "Pick the character who says it." };
   const preset = text ? "video" : (PRESETS as readonly string[]).includes(s(raw.preset)) ? (s(raw.preset) as VoiceAsk["preset"]) : "video";
-  return { mode: text ? "sayOn" : "dub", video, text, characterId, target, voiceId: s(raw.voiceId) || null, spoken: raw.spoken !== false, place: s(raw.place) || "auto", preset };
+  return { mode: text ? "sayOn" : "dub", video, text, characterId, target, similarity: similarityOf(raw.similarity), voiceId: s(raw.voiceId) || null, spoken: raw.spoken !== false, place: s(raw.place) || "auto", preset };
 }
 
 // ── its files (the voice store's folder, beside the dubs and the lines) ──

@@ -2,14 +2,14 @@
 // src/lib/recipes/voiceEngine.ts). Their ElevenLabs / WaveSpeed part is done by the app (the signed
 // /api/webhooks/voice-step — lib/voiceEngine/stepCall.ts: the voice keys live on Vercel, not on the worker); the node
 // waits for it here, in the run's task.
-//   voice    the reel's speech dubbed (ElevenLabs Dubbing, the speaker's own voice) or her line said (her CRM voice)
-//            → audio (an MP3 on our storage), dubbedVideo. Instant, free here (the agency's ElevenLabs plan).
+//   voice    the reel's speech dubbed (ElevenLabs Dubbing v2, the speaker's own voice, at the bar's Speaker similarity)
+//            or her line said (her CRM voice) → audio (an MP3 on our storage). Instant, free here (the agency's plan).
 //   lipsync  LatentSync on WaveSpeed (TEMPORARY, until it is on Atlas): the audio onto the reel → the video, copied to our
 //            storage and written as the step's generations row (completed), so the try reads like any model's.
 import { isOwnStorageUrl } from "@/lib/media";
 import { RUN_MODE } from "@/lib/models/types";
 import { dubLanguageName } from "@/lib/dubbing/languages";
-import { LATENTSYNC_MODEL, lipInfo, readVoiceAsk, stepError } from "@/lib/voiceEngine/model";
+import { DUB_V2_NAME, LATENTSYNC_MODEL, lipInfo, readVoiceAsk, stepError } from "@/lib/voiceEngine/model";
 import { StepCallError, callStep } from "@/lib/voiceEngine/stepCall";
 import type { NodeDef, NodeInput, NodeStartResult } from "@/lib/workflows/types";
 
@@ -49,7 +49,7 @@ type Look = { state: string; error?: string | null };
 export const voiceNode: NodeDef = {
   kind: "voice",
   title: "Voice",
-  description: "The reel's speech dubbed into another language in the speaker's own voice (ElevenLabs Dubbing), or her line in her voice.",
+  description: "The reel's speech dubbed into another language in the speaker's own voice (ElevenLabs Dubbing v2), or her line in her voice.",
   paid: false,
   timeoutS: 3600,
   maxTimeoutS: 3600,
@@ -59,6 +59,7 @@ export const voiceNode: NodeDef = {
     F("text", "text", "What she says", { nullable: true }),
     F("characterId", "text", "Character", { nullable: true }),
     F("target", "text", "Dub into", { nullable: true }),
+    F("similarity", "integer", "Speaker similarity", { nullable: true, min: 0, max: 10 }),
     F("voiceId", "text", "Her voice", { nullable: true }),
     F("spoken", "boolean", "Rewrite out loud", { nullable: true }),
     F("place", "text", "Place", { nullable: true }),
@@ -66,7 +67,7 @@ export const voiceNode: NodeDef = {
   ],
   outputs: [
     { key: "audio", type: "audio", description: "the voice, an MP3 on our storage" },
-    { key: "dubbedVideo", type: "video", description: "the dubbed reel as ElevenLabs made it (lips unchanged); null for her line" },
+    { key: "dubbedVideo", type: "video", description: "unused since Dubbing v2 (it answers the audio only); always null" },
   ],
   estimate: () => ({ usd: 0, estimated: false, text: "the agency's ElevenLabs plan", paidBy: "none" }),
   start: async (ctx, w): Promise<NodeStartResult> => {
@@ -81,12 +82,12 @@ export const voiceNode: NodeDef = {
       }
     }
     try {
-      const { dubId } = await callStep<{ dubId: string }>({ op: "dubStart", userId: ctx.userId, video: ask.video, target: ask.target, name: `Voice · ${dubLanguageName(ask.target)}` });
-      const done = await until(() => callStep<Look & { audioUrl?: string; videoUrl?: string | null }>({ op: "dubStatus", userId: ctx.userId, dubId, runId: ctx.runId }), DUB_POLL_MS, DUB_MAX_MS);
-      if (done.state !== "done" || !done.audioUrl) return failed(stepError("Dub", "ElevenLabs Dubbing", done.error ?? "it failed"));
-      return { ok: true, outputs: { audio: done.audioUrl, dubbedVideo: done.videoUrl ?? null } };
+      const { projectId, languageId } = await callStep<{ projectId: string; languageId: string }>({ op: "dubStart", userId: ctx.userId, video: ask.video, target: ask.target, similarity: ask.similarity, name: `Voice · ${dubLanguageName(ask.target)} · run ${ctx.runId}` });
+      const done = await until(() => callStep<Look & { audioUrl?: string }>({ op: "dubStatus", userId: ctx.userId, projectId, languageId, runId: ctx.runId }), DUB_POLL_MS, DUB_MAX_MS);
+      if (done.state !== "done" || !done.audioUrl) return failed(stepError("Dub", DUB_V2_NAME, done.error ?? "it failed"));
+      return { ok: true, outputs: { audio: done.audioUrl, dubbedVideo: null } };
     } catch (e) {
-      return failed(e instanceof StepCallError ? e.message : stepError("Dub", "ElevenLabs Dubbing", why(e)), e instanceof StepCallError && e.transient);
+      return failed(e instanceof StepCallError ? e.message : stepError("Dub", DUB_V2_NAME, why(e)), e instanceof StepCallError && e.transient);
     }
   },
 };
