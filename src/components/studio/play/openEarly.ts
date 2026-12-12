@@ -49,17 +49,37 @@ export function startOpen(who: string, kept: string | null, now = Date.now()): v
   answer.catch(() => {}); // a failed early read is read again by useSessions; never an unhandled rejection
   started = { who, kept, at: now, answer };
 }
-/** the read started at the press, once — only for the same keeper and kept session, while fresh; else null (read now) */
-export function takeStarted(who: string, kept: string | null, now = Date.now(), host?: Record<string, unknown>): Promise<StudioOpen> | null {
+/** a taken early read (the press's or the document's) that has not answered by then is abandoned and useSessions asks
+ *  the normal read (a stuck connection must not leave the Studio without its sessions until a reload) */
+export const EARLY_DEADLINE_MS = 4_000;
+/** `p`, or a rejection once `ms` pass without an answer (a late answer is then ignored). Never leaves a timer behind. */
+export function withDeadline<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`early open read: no answer in ${ms} ms`)), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e: unknown) => {
+        clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
+}
+/** the read started at the press, once — only for the same keeper and kept session, while fresh; else null (read now).
+ *  What it hands over answers within `deadlineMs` of the take, or rejects (useSessions then reads again). */
+export function takeStarted(who: string, kept: string | null, now = Date.now(), host?: Record<string, unknown>, deadlineMs = EARLY_DEADLINE_MS): Promise<StudioOpen> | null {
   // the document's own early read (studioEarly.ts, the boot script) is taken — and cleared — here too, every time
   const boot = takeStudioEarly(who, kept, host, now);
   const s = started;
   if (s && s.who === who && s.kept === kept && now - s.at <= FRESH_MS) {
     started = null;
-    return s.answer;
+    return withDeadline(s.answer, deadlineMs);
   }
   // the boot read answers null on any failure: anything but a clean answer rejects, so useSessions reads again
-  return boot ? boot.then((b) => (isOpenAnswer(b) ? b : Promise.reject(new Error("early open read: no clean answer")))) : null;
+  return boot ? withDeadline(boot.then((b) => (isOpenAnswer(b) ? b : Promise.reject(new Error("early open read: no clean answer")))), deadlineMs) : null;
 }
 /** a clean answer of the open read (its sessions list at least) */
 const isOpenAnswer = (b: unknown): b is StudioOpen => !!b && typeof b === "object" && Array.isArray((b as { sessions?: unknown }).sessions);
