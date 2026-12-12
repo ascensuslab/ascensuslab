@@ -1,11 +1,12 @@
 import { createServerClient } from "@supabase/ssr";
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { BRAND } from "@/lib/brand";
 import { allowedOrigins, crossSiteRefusal, isBrowserNavigationApiPath, isPublicApiPath, legacyHostRedirect } from "@/lib/crossSite";
 import { OP_HEADER } from "@/lib/accountEvents";
 import { HUB_AUTO_COOKIE, autoLinkTarget } from "@/lib/trending/hubAuto";
 import { claimsOptions } from "@/lib/supabase/jwks";
 import { mwServerTiming, mwTimedPath } from "@/lib/mwTiming";
+import { lockStep, markActive, markLocked, newLockMemo, readActiveRest, recheck } from "@/lib/mwLock";
 
 // Refreshes the Supabase session cookie on every request and gates the app: unauthenticated page loads redirect to
 // /login; API routes answer 401 JSON.
@@ -23,12 +24,12 @@ import { mwServerTiming, mwTimedPath } from "@/lib/mwTiming";
 //     read above is the only signal, no database call for it; the refreshed session cookies ride on that redirect.
 // The routes check the session AND the kill switch themselves (apiRoute.requireActiveUser — fails closed); this
 // middleware's is_active read fails open on purpose.
-// Short per-isolate cache for middleware's fail-open active check on page navigations (never caches deactivated).
+// Short per-isolate cache for middleware's fail-open active check on page navigations (never caches deactivated); OP9 M2:
+// a stale entry is re-checked in the background (src/lib/mwLock.ts).
 // /api/* routes skip this check because every session API route enforces requireActiveUser() fail-closed.
-const MW_ACTIVE_TTL_MS = 15_000;
-const mwActiveSeen = new Map<string, number>();
+const mwLock = newLockMemo();
 
-export async function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest, event?: NextFetchEvent) {
   const { pathname } = request.nextUrl;
 
   const legacyHosts = (process.env.LEGACY_APP_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean);
@@ -93,8 +94,9 @@ export async function middleware(request: NextRequest) {
     userId = null;
   }
   const claimsMs = performance.now() - t0;
-  /** the lock check's read time, "cached" (the 15 s entry answered) or "none" (no check on this path) */
-  let activeMs: number | "cached" | "none" = "none";
+  /** the lock check's read time, "cached" (the 15 s entry answered), "background" (re-checked after the answer, M2) or
+   *  "none" (no check on this path) */
+  let activeMs: number | "cached" | "background" | "none" = "none";
 
   const isPublic =
     pathname.startsWith("/login") ||
@@ -125,9 +127,10 @@ export async function middleware(request: NextRequest) {
   // /api/* routes check is_active fail-closed in apiRoute.requireActiveUser() (cached per instance), so skip the
   // redundant Edge→DB hop on API requests; page navigations keep the check with a short active-only isolate cache.
   if (userId && !isPublic && !pathname.startsWith("/api/")) {
-    const seenAt = mwActiveSeen.get(userId);
+    const step = lockStep(mwLock.seen.get(userId), Date.now());
     activeMs = "cached";
-    if (!seenAt || Date.now() - seenAt >= MW_ACTIVE_TTL_MS) {
+    if (step === "block") {
+      // no entry in this isolate: the read runs in the request (a deactivated account is stopped here)
       const tActive = performance.now();
       const { data: profile } = await supabase
         .from("profiles")
@@ -136,16 +139,24 @@ export async function middleware(request: NextRequest) {
         .maybeSingle();
       activeMs = performance.now() - tActive;
       if (profile && profile.is_active === false) {
-        mwActiveSeen.delete(userId);
+        markLocked(mwLock, userId);
         const url = request.nextUrl.clone();
         url.pathname = "/login";
         url.search = "?error=deactivated";
         return NextResponse.redirect(url);
       }
-      if (profile) {
-        if (mwActiveSeen.size > 1000) mwActiveSeen.clear();
-        mwActiveSeen.set(userId, Date.now());
+      if (profile) markActive(mwLock, userId, Date.now());
+    } else if (step === "background") {
+      // OP9 M2: seen active over 15 s ago — the page goes on now; the read runs after the answer with the access token
+      // taken here (a plain REST fetch: no session refresh, no cookie write). Deactivated → no entry → the next page blocks.
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess.session?.access_token;
+      const uid = userId;
+      if (token) {
+        const later = recheck(mwLock, uid, () => readActiveRest(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, token, uid));
+        event?.waitUntil(later); // the goldens call middleware(request) alone: the promise runs either way and never rejects
       }
+      activeMs = "background";
     }
   }
 

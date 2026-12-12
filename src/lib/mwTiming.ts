@@ -4,8 +4,9 @@
 // (mw-active: its read, or 0 with desc "cached" when the 15 s entry answered) and the edge region it ran in (mw-region).
 // Durations and a region name only: nothing about the person. Edge-safe, no imports.
 
-/** active: the read's ms, "cached" (the 15 s entry answered) or "none" (no lock check on this path: signed out, a public page) */
-export type MwTimes = { claims: number; active: number | "cached" | "none"; region?: string | null };
+/** active: the read's ms, "cached" (the 15 s entry answered), "background" (re-checked after the answer, OP9 M2) or "none"
+ *  (no lock check on this path: signed out, a public page) */
+export type MwTimes = { claims: number; active: number | "cached" | "background" | "none"; region?: string | null };
 
 const ms = (v: number): string => (Number.isFinite(v) && v >= 0 ? (Math.round(v * 10) / 10).toString() : "0");
 

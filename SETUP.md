@@ -171,6 +171,10 @@ organization (that needs Vercel Pro), and on Hobby only the team owner's commits
    4. The database password: generate, keep in a password manager; the app never needs it.
 3. **Project Settings › API** → `.env.local` `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (anon / public),
    `SUPABASE_SERVICE_ROLE_KEY` (service_role — server only).
+   **JWT signing keys (OP9 M1, 2026-12-12):** the production project's PUBLIC signing keys are committed in
+   `src/lib/supabase/jwks.ts`, so the session check needs no key fetch. When a signing key is **revoked** (Authentication ›
+   JWT signing keys), remove it from that file in the same hour: a key listed there keeps verifying until it is removed.
+   A new project (this one) has no entry there and fetches its keys as before; a rotation's new key needs no change.
 4. **Account › Access Tokens** (your profile, not the project): a personal token → `.env.fable` `SUPABASE_ACCESS_TOKEN`
    (the agent replays the schema with it, reads backups, applies later migrations on an owner's word).
 5. **Authentication › URL Configuration**: Site URL `https://www.ascensuslab.com`; Redirect URLs
