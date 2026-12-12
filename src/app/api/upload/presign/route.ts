@@ -10,7 +10,7 @@ import { readPosterFor } from "@/lib/posterServer";
 import { PRESIGN_SCOPE_KINDS, type PresignScope } from "@/lib/uploadClient";
 import { wardrobePrefix } from "@/lib/wardrobeServer";
 
-// Presigned direct-to-R2 upload — THE upload path for every client file (images and videos; see lib/uploadClient).
+// Presigned direct-to-R2 upload — THE upload path for every client file (images, videos, sounds; see lib/uploadClient).
 // Vercel functions cap request bodies at ~4.5 MB, so the browser PUTs straight to R2 with a short-lived signed URL (the
 // bucket CORS allows PUT). Auth-gated; the key is server-issued and user-scoped so clients can't choose paths.
 // `scope` (docs/CHARACTERS_BULK_WAN.md) files a picture somewhere else than uploads/{user}/ — pictures only (400):
@@ -23,7 +23,7 @@ import { wardrobePrefix } from "@/lib/wardrobeServer";
 // upload (uploadClient). The video must be on our storage, in the caller's folder (posterServer.readPosterFor: the
 // key's second segment is the user id); no filename / type / scope with it. Presigned PUTs carry no Cache-Control (it
 // would become a signed header the browser must send — r2.ts).
-// Security: the type must be on the media allowlist (lib/mediaTypes: raster pictures and videos here — no SVG, HTML,
+// Security: the type must be on the media allowlist (lib/mediaTypes: raster pictures, videos and sounds here — no SVG, HTML,
 // XML, octet-stream; refused in words), the key's extension is the TYPE's (never the filename's — `filename` is not
 // read), and the Content-Type is a SIGNED header (r2.presignSigning): the PUT must send exactly the type signed, so a
 // picture cannot be stored as text/html.
@@ -35,10 +35,12 @@ const WARDROBE_FOLDER: Record<Exclude<PresignScope["kind"], "refs">, string> = {
   misc: "misc",
 };
 
-/** what this route takes (audio rides as a data: URI in the app; the MCP's presign takes it too) */
-const PRESIGN_FAMILIES: readonly MediaFamily[] = ["image", "video"];
+/** what this route takes. AU1 (2026-12-12): sounds too (the Studio's bar on a model with an audio input — a voice, a
+ *  song), unscoped only (uploads/{user}/); the Playground still sends its audio as a data: URI */
+const PRESIGN_FAMILIES: readonly MediaFamily[] = ["image", "video", "audio"];
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
   try {
@@ -65,7 +67,7 @@ export async function POST(req: NextRequest) {
     const bytes = Number(size);
     const isVideo = mediaFamilyOf(contentType) === "video";
     const isImage = mediaFamilyOf(contentType) === "image";
-    const cap = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+    const cap = isVideo ? MAX_VIDEO_BYTES : isImage ? MAX_IMAGE_BYTES : MAX_AUDIO_BYTES;
     if (!Number.isFinite(bytes) || bytes <= 0 || bytes > cap) {
       return NextResponse.json(
         { error: `file must be 1 byte – ${Math.round(cap / 1024 / 1024)} MB` },

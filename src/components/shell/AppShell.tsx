@@ -36,7 +36,10 @@ import RunTray from "@/components/runTray/RunTray";
 /** `rv`: this login is on the RealVoice preview gate (RV1b — the server's rvAllowed, a boolean only; the UI asks
  *  /api/voice/* only then, so nobody else sees a 404 in the console). `viewAs` (VA1): "View as a manager" is offered to
  *  this person (absent = not), and whether it is on — the account menu's row, the notice on top of every page. */
-export type AccountInfo = { name: string; email: string | null; rv?: boolean; viewAs?: ViewAsState };
+export type AccountInfo = { name: string; email: string | null; rv?: boolean; viewAs?: ViewAsState;
+  /** AU1 (2026-12-12): the Video Studio's "Her voice" row (RV1c) — only a login on RV_PREVIEW_EMAILS (Adam's list); the
+   *  agency's other owners pass the RV gate (Dubbing, Make her say, the Voice engine) but not this (Bartolic: "hide this") */
+  herVoice?: boolean };
 const AccountCtx = createContext<AccountInfo>({ name: "", email: null });
 export function AccountProvider({ account, children }: { account: AccountInfo; children: ReactNode }) {
   return <AccountCtx.Provider value={account}>{children}</AccountCtx.Provider>;

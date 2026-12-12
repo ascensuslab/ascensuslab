@@ -27,7 +27,7 @@ export type ChipGrammar = {
 /** the @ menu's tiles: a picture (or a reel) and the token it puts in; `words` = what else finds it ("image2"); `thumb` =
  *  its stills, tried in turn (stills.ts); `video` = set for a reel, which shows the video icon when it has no still that
  *  loads (the video itself is never read for a tile, VT1) */
-export type ChipMenuItem = { token: string; label: string; thumb: string | readonly string[] | null; video?: string | null; words?: readonly string[] };
+export type ChipMenuItem = { token: string; label: string; thumb: string | readonly string[] | null; video?: string | null; words?: readonly string[]; /** AU1: a sound (its bars, no still) */ audio?: boolean };
 
 /** TG1: the words that find a tile (its label, then its other words), lower case */
 const wordsOf = (r: ChipMenuItem): string[] => [r.label, ...(r.words ?? [])].map((w) => w.toLowerCase());
@@ -141,7 +141,7 @@ function atBefore(): { node: Text; start: number; q: string } | null {
 
 /** VT1: an @ menu tile's picture — its stills in turn (never a broken picture); a reel with none that loads → the video
  *  icon, as on its chip (no frame is read from the video) */
-function MenuStill({ thumb, video }: { thumb: string | readonly string[] | null; video: string | null }) {
+function MenuStill({ thumb, video, audio = false }: { thumb: string | readonly string[] | null; video: string | null; audio?: boolean }) {
   const [, again] = useState(0);
   const live = liveStill(stillList(thumb));
   if (live)
@@ -156,7 +156,7 @@ function MenuStill({ thumb, video }: { thumb: string | readonly string[] | null;
         }}
       />
     );
-  return video ? <span className="cp-vicon" aria-hidden="true" /> : null;
+  return audio ? <span className="cp-aicon" aria-hidden="true" /> : video ? <span className="cp-vicon" aria-hidden="true" /> : null;
 }
 
 export default function ChipText({ value, onChange, grammar, paintKey, items, extra, placeholder, label, className, onChipClick, onFocus, onFlush, marked = null, onUndo }: {
@@ -351,7 +351,7 @@ export default function ChipText({ value, onChange, grammar, paintKey, items, ex
         <div className="cp-atmenu" role="listbox" aria-label={label} style={pos} onMouseDown={(e) => e.preventDefault()}>
           {list.map((r, i) => (
             <button key={r.token} type="button" role="option" aria-selected={i === hi} className={i === hi ? "on" : undefined} onMouseEnter={() => setHi(i)} onClick={() => put(r.token)}>
-              <MenuStill thumb={r.thumb} video={r.video ?? null} />
+              <MenuStill thumb={r.thumb} video={r.video ?? null} audio={r.audio === true} />
               <span className="n">{r.label}</span>
             </button>
           ))}

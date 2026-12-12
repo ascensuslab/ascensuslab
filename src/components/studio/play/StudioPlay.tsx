@@ -147,6 +147,7 @@ import { useSavedFiles } from "@/components/feed/useSavedMarks";
 import type { LiveState, LiveValue } from "@/lib/studio/live";
 import { IMAGE_TOOL_SPEC, TOOL_NAME as TOOL_NAMES, hundredthClock, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
 import PicsPanel from "./composer/PicsPanel";
+import { useSounds } from "./composer/useSounds";
 import TagPrompt from "./composer/TagPrompt";
 import { useTools } from "./tools/useTools";
 import { ToolBlock, ToolFoot } from "./tools/ToolBar";
@@ -338,8 +339,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const [tplEdited, setTplEdited] = useState(false);
   // OP9 A2: the same ids the open read reads ahead (lib/studio/stripRead.ts plainTryIds)
   const tries = useTries(useMemo(() => plainTryIds(runs.tries), [runs.tries]));
-  // RV1c Part B: the lip-sync pass of the tries made with her voice (the RV gate; nothing read otherwise)
-  const passOn = useAccount().rv === true;
+  // RV1c Part B: the lip-sync pass of the tries made with her voice (nothing read otherwise). AU1 (2026-12-12, Bartolic:
+  // "for now just hide this"): the Her voice row and its pass only for a login on Adam's preview list (AccountInfo.herVoice)
+  const herVoiceShown = useAccount().herVoice === true;
+  const passOn = herVoiceShown;
   const passIds = useMemo(() => runs.tries.filter((t) => !t.tool && t.takes === undefined && !isCharacterSwap(t.model) && !isCharacterSwapVideo(t.model) && !isCarouselEngine(t.model) && studioKindOf(t.model, vids) === "video").map((t) => t.id), [runs.tries, vids]);
   const onNoKey = useCallback(() => openProviderKeyDialog("atlas"), []);
   const voicePass = useVoicePass({ on: passOn, ids: passIds, views: tries.byId, onNoKey });
@@ -654,7 +657,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const model = useMemo(() => (model0 ? { ...model0, fields: studioFieldsOf(model0.id, model0.fields, model0.kind === "video" ? "video" : "image") } : null), [model0]);
   const infoErr = info && info.id === modelId ? info.err : null;
   // RV1c: "Use her voice" — shown only on the RV gate, a video model, her picked with ≥ 1 voice (otherwise nothing changes)
-  const herVoice = useHerVoice({ video: engineKind === "video" && model?.kind === "video" && !!modelId, characterId: draft?.characterId ?? null, agencyNames: characters?.find((c) => c.id === draft?.characterId)?.agency_names ?? null, fields: model?.fields ?? null, draft: draft?.herVoice });
+  const herVoice = useHerVoice({ video: herVoiceShown && engineKind === "video" && model?.kind === "video" && !!modelId, characterId: draft?.characterId ?? null, agencyNames: characters?.find((c) => c.id === draft?.characterId)?.agency_names ?? null, fields: model?.fields ?? null, draft: draft?.herVoice });
 
   const character = characters?.find((c) => c.id === draft?.characterId) ?? null;
   const tagChars = useMemo(() => (characters ?? []).map((c) => ({ id: c.id, name: c.name, avatar: characterAvatar(c) })), [characters]);
@@ -678,6 +681,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const used = useMemo(() => usedPictures(pics), [pics]);
   const media = useMemo(() => used.map((p) => ({ url: p.url, kind: p.kind })), [used]);
   const takes = model ? takesOf(model.fields, media) : { video: false, any: true, line: String(media.length) };
+  // AU1: the sounds (a plain video model with an audio input): dropped audio files, her voices; `sounds.sent` → its audio input
+  const sounds = useSounds({ on: !!modelId && kind === "video", fields: model?.fields ?? null, modelName: model?.name ?? "This model", draft, setDraft, characterId: draft?.characterId ?? null, agencyNames: character?.agency_names ?? null });
   // the model's own settings, as the Playground shows them (panelOf); a shape setting "Like picture 1" reads its shape
   const allMedia = useMemo(() => pics.map((p) => ({ url: p.url, kind: p.kind })), [pics]);
   const sizes = useMediaSize(allMedia);
@@ -783,7 +788,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const sent = model ? sentSettings(model.fields, dur.sent, firstSize, kind) : { settings: {}, waiting: false };
   // CSW3: the prompt's tags (@img1, @vid1) written the model's way at send time (lib/studio/tags.ts)
   const sentPrompt = model && draft ? toModelPrompt(draft.prompt, model.id, kind) : "";
-  const built = model && draft ? buildStudioInputs(model.fields, sentPrompt, sent.settings, media) : null;
+  const built = model && draft ? buildStudioInputs(model.fields, sentPrompt, sent.settings, media, sounds.sent) : null;
 
   // RV1c price fix (2026-12-05): her voice on → the price is read off the inputs Generate will send WITH her line
   // (withHerVoice: the longer video, the native audio off), plus the lip-sync pass (lib/voice/herVoice.ts herVoicePriceOf)
@@ -1015,13 +1020,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     if (!model) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
     if (sent.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading picture 1's size. Try again in a moment." });
     if (dur.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading the video's length. Try again in a moment." });
-    const b = buildStudioInputs(model.fields, sentPrompt, sent.settings, media);
+    const b = buildStudioInputs(model.fields, sentPrompt, sent.settings, media, sounds.sent);
     if (!b.ok) return toast({ kind: "err", title: "Not sent", detail: b.error });
     // MT1 (2026-12-03): a tag the prompt names with no picture in that place (the red chip) asks before anything is sent
-    const missing = missingTags(draft.prompt, tagsOf(pics));
+    const missing = missingTags(draft.prompt, [...tagsOf(pics), ...(sounds.takes ? sounds.tags : [])]);
     if (missing.length && !(await confirm({
       title: "Generate anyway?",
-      body: `The prompt names ${missing.map((t) => `@${t}`).join(", ")}, but there is no reference picture for ${missing.length > 1 ? "them" : "it"}. The prompt doesn't match the references.`,
+      body: `The prompt names ${missing.map((t) => `@${t}`).join(", ")}, but there is no ${missing.every((t) => t.startsWith("aud")) ? "sound" : "reference picture"} for ${missing.length > 1 ? "them" : "it"}. The prompt doesn't match the references.`,
       confirmLabel: "Generate anyway",
       cancelLabel: "Go back",
       danger: false,
@@ -1532,7 +1537,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
 
   // CSW3: the prompt's tag chips — each ticked picture's tag (img1…, vid1…) and what is in that place now
   const tagList = tagsOf(pics);
-  const tagRefs = pics.flatMap((p, i) => (tagList[i] ? [{ tag: tagList[i], url: p.url, kind: p.kind, ...(p.poster ? { poster: p.poster } : {}) }] : []));
+  const tagRefs = [
+    ...pics.flatMap((p, i) => (tagList[i] ? [{ tag: tagList[i], url: p.url, kind: p.kind, ...(p.poster ? { poster: p.poster } : {}) }] : [])),
+    // AU1: the sounds' tags (aud1…) while the model takes them
+    ...(sounds.takes ? sounds.list.flatMap((x, i) => (sounds.tags[i] ? [{ tag: sounds.tags[i], url: x.url, kind: "audio" as const }] : [])) : []),
+  ];
   /** a kind the model never takes: greyed with the reason */
   const refusedPic = (p: StudioPic) => (p.kind === "video" && !takes.video ? `${model?.name ?? "This model"} takes no reels` : !takes.any ? `${model?.name ?? "This model"} takes no pictures` : null);
   // her voice: the video at the length Generate sends (never Smart) + the lip-sync pass; "≈" while her line is a guess
@@ -1681,7 +1690,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 <PicsPanel
                   pics={pics}
                   label={takes.video ? "Pictures or a reel" : "Pictures"}
-                  place="Drop pictures here, or add"
+                  place={sounds.takes ? "Drop files here, or add" : "Drop pictures here, or add"}
                   count={takes.any ? takes.line : null}
                   refused={refusedPic}
                   seconds={(url) => sizes.get(url)?.seconds ?? null}
@@ -1693,9 +1702,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   onOpen={openRef}
                   onFrame={reFrame}
                   onClear={pics.length ? () => setDraft((d) => ({ ...d, pictures: [] })) : null}
+                  sounds={sounds.takes || sounds.list.length ? { list: sounds.list, tags: sounds.takes ? sounds.tags : [], refused: sounds.refused, line: sounds.line, onTick: sounds.toggle, onRemove: sounds.remove, hers: sounds.hers, onHer: (id) => void sounds.addHer(id), bringing: sounds.bringing } : undefined}
                 />
-                {!takes.any && model ? <div className="bp-note">{model.name} takes no pictures: the prompt only.</div> : null}
-                {built && !built.ok && pics.length && draft.prompt.trim() ? <div className="bp-err">{built.error}</div> : null}
+                {!takes.any && model ? <div className="bp-note">{model.name} takes no pictures: {sounds.takes ? "the prompt and sounds" : "the prompt only"}.</div> : null}
+                {built && !built.ok && (pics.length || sounds.sent.length) && draft.prompt.trim() ? <div className="bp-err">{built.error}</div> : null}
               </>
             )}
           </div>
@@ -1987,6 +1997,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                                 </span>
                               ))}
                             </span>
+                          </div>
+                        ) : null}
+                        {/* AU1: the sounds it got (its audio input) */}
+                        {shownUsed.sounds?.length ? (
+                          <div className="st-infosec">
+                            <span className="k">Sounds</span>
+                            <span>{shownUsed.sounds.map((x) => x.label).join(" · ")}</span>
                           </div>
                         ) : null}
                         <div className="st-infosec st-infoprsec">

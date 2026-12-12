@@ -9,7 +9,9 @@
 //   · a tile (a source's, a try's) spreads `useDragItem(item, key, still)` on itself: a press and a move lift it (a copy
 //     of the tile follows the pointer: 2 px ink ring, turned 4°, --m-float-sh; the tile stays at 30 %); let go over the
 //     bar and it lands. No drag on the phone (a tap on + there). `land(item)` is + on a tile, Upload, a file dropped;
-//   · the bar's element spreads `barProps` (files from the desktop dropped anywhere on it are uploaded, then land).
+//   · the bar's element spreads `barProps` (files from the desktop dropped anywhere on it are uploaded, then land);
+//   · AU1 (2026-12-12): a block that takes sounds says so with `useBarSounds(put)` (the plain model's pictures, on a model
+//     with an audio input): audio files dropped on the bar are uploaded and handed to it; with none, they are refused.
 // Landing: the first place that takes the item's shape (`firstPlace`), the item brought over to our storage as that
 // place asked (./land.ts), then `place.put`. A refusal changes nothing and says why in the toast, in one sentence.
 // CSW8: an aimed place (BarPlace.aimed — one of her three in Character swap's bar) takes only a drag let go over its tile
@@ -26,6 +28,7 @@ import { Icon } from "@/components/blueprints/bits";
 import { landOf, reelOfItem } from "./land";
 import { warmTrending } from "@/lib/trending/bringOver";
 import type { StudioPic } from "@/lib/studio/play";
+import type { StudioSound } from "@/lib/studio/sounds";
 import { FramePick, type FrameAsk } from "../frame/FramePick";
 
 /** what is being dragged: the tile's key (it dims), its shape (which places light up) */
@@ -50,6 +53,8 @@ type BarApi = {
   /** TR2: items on their way, by the bar place they land in */
   incoming: Readonly<Record<string, number>>;
   phone: boolean;
+  /** AU1: the block that takes the sounds dropped on the bar (null = none takes them) */
+  setSounds: (taker: { put: (s: StudioSound[]) => void } | null) => void;
 };
 const Ctx = createContext<BarApi | null>(null);
 const useApi = (): BarApi => {
@@ -143,8 +148,10 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
     [land, bump],
   );
 
-  // files from the desktop, anywhere on the bar (and Upload's picker): uploaded, then each lands
-  const drop = useMediaDrop({ accept: "media", onPics: (ps) => ps.forEach((pic) => land({ from: "pic", pic })) });
+  // files from the desktop, anywhere on the bar (and Upload's picker): uploaded, then each lands; AU1: sounds, when a block
+  // takes them, go to it
+  const [sounds, setSounds] = useState<{ put: (s: StudioSound[]) => void } | null>(null);
+  const drop = useMediaDrop({ accept: "media", onPics: (ps) => ps.forEach((pic) => land({ from: "pic", pic })), onSounds: sounds?.put ?? null });
 
   const begin = useCallback(
     (key: string, item: BarItem, still: string | null, e: RPointerEvent<HTMLElement>) => {
@@ -206,7 +213,7 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
     bar.current = el;
   }, []);
   const api = useMemo<BarApi>(
-    () => ({ dragging, aim, filesOver: drop.over, places, land, landAll, pickFrame, begin, swallow: () => justDragged.current, drop, setBar, incoming, phone }),
+    () => ({ dragging, aim, filesOver: drop.over, places, land, landAll, pickFrame, begin, swallow: () => justDragged.current, drop, setBar, incoming, phone, setSounds }),
     [dragging, aim, drop, land, landAll, pickFrame, begin, setBar, incoming, phone],
   );
   return (
@@ -270,6 +277,22 @@ export function useBarPlace(place: BarPlace | null): boolean {
   const aimed = placeAt(api.places.current, api.aim);
   const onAimed = !!aimed?.aimed && aimed.accepts(shape).ok;
   return place.aimed ? aimed === place && onAimed : !onAimed;
+}
+
+/** AU1: this block takes the sounds dropped on the bar while `put` is given (null = it takes none now); the newest `put`
+ *  is called */
+export function useBarSounds(put: ((s: StudioSound[]) => void) | null): void {
+  const { setSounds } = useApi();
+  const latest = useRef(put);
+  useLayoutEffect(() => {
+    latest.current = put;
+  });
+  const on = !!put;
+  useEffect(() => {
+    if (!on) return;
+    setSounds({ put: (s) => latest.current?.(s) });
+    return () => setSounds(null);
+  }, [on, setSounds]);
 }
 
 /** DG4: the aimed spot under the dragged tile, whole ("describe-clothing#2"; null = none) */
