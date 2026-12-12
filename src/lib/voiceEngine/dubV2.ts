@@ -26,12 +26,15 @@ export function projectFormOf(o: { sourceUrl: string; reference: string }): [str
 export const languageBodyOf = (target: string, similarity: number) => ({ target_language: target, voice_settings: { cloning_strength: similarityOf(similarity) } });
 
 export type DubV2Look = { state: "working" | "done" | "failed"; audioUrl: string | null; error: string | null };
-/** GET …/language/{id}'s answer → ours: completed (or stale, its output kept) with a lossless_audio = done */
+/** GET …/language/{id}'s answer → ours: completed (or stale, its output kept) with a lossless_audio = done. A failed
+ *  target's `error` is ElevenLabs' DubbingError { code, message, retryable } (OpenAPI DubbingLanguageResponse; wave 4
+ *  A5, 12-12: its `message` is the reason — the `error.error` read before never existed, so the reason was lost). */
 export function languageLookOf(j: unknown): DubV2Look {
-  const o = (j && typeof j === "object" ? j : {}) as { status?: unknown; outputs?: { lossless_audio?: unknown } | null; error?: { error?: unknown } | null };
+  const o = (j && typeof j === "object" ? j : {}) as { status?: unknown; outputs?: { lossless_audio?: unknown } | null; error?: { message?: unknown } | null };
   const status = typeof o.status === "string" ? o.status : "";
   const audio = typeof o.outputs?.lossless_audio === "string" && /^https:\/\//i.test(o.outputs.lossless_audio) ? o.outputs.lossless_audio : null;
-  if (status === "failed") return { state: "failed", audioUrl: null, error: typeof o.error?.error === "string" && o.error.error.trim() ? o.error.error.trim().slice(0, 300) : "ElevenLabs couldn't dub it." };
+  const why = typeof o.error?.message === "string" ? o.error.message.trim() : "";
+  if (status === "failed") return { state: "failed", audioUrl: null, error: why ? why.slice(0, 300) : "ElevenLabs couldn't dub it." };
   if ((status === "completed" || status === "stale") && audio) return { state: "done", audioUrl: audio, error: null };
   return { state: "working", audioUrl: null, error: null };
 }
