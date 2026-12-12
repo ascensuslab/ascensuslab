@@ -63,6 +63,7 @@ import {
   RUN_STATUSES,
   WORKFLOW_LIMITS,
   WORKFLOW_WORDS,
+  builtinSlugOf,
   isBuiltinRef,
   isLiteralWrapper,
   isTerminalRun,
@@ -135,8 +136,8 @@ export type WorkflowRouteDeps = {
   /** QP1 (2026-10-21): the dry run's quote pass on the user's own key (workflows/quote.ts quoteRunEstimate — never throws;
    *  no key → the estimate as it was) */
   quoteRun: (admin: SupabaseClient, userId: string, estimate: RunEstimate, ctx: { def: WorkflowDefinition; inputs: Obj; items: Obj[] }) => Promise<RunEstimate>;
-  /** CM1b (2026-12-12): the definition the estimate and its quote price — the built-in Carousel with picked models is
-   *  priced as its recipe calls them (lib/carousel/makers.ts carouselPricedDefinition); any other = `def`. Absent = `def`. */
+  /** CM1b (2026-12-12): the definition the estimate and its quote price — the built-in Carousel (builtin:carousel) with
+   *  picked models is priced as its recipe calls them (lib/carousel/makers.ts carouselPricedDefinition); any other = `def`. Absent = `def`. */
   pricedDefinition?: (found: { id: string | null; slug: string | null; system?: true }, def: WorkflowDefinition, values: Obj) => WorkflowDefinition | Promise<WorkflowDefinition>;
   /** PK1 (2026-10-30): the providers among these the user has no usable key for (providerKeyStore.missingProviderKey) */
   missingKeys: (admin: SupabaseClient, userId: string, providers: readonly ProviderId[], opts?: { workers?: readonly string[] }) => Promise<ProviderId[]>;
@@ -197,7 +198,9 @@ const DEFAULTS: WorkflowRouteDeps = {
   estimateRun: async (...a) => (await estimate()).estimateRun(...a),
   quoteRun: async (...a) => (await import("@/lib/workflows/quote")).quoteRunEstimate(...a),
   pricedDefinition: async (found, def, values) => {
-    if (found.id || found.system || found.slug !== "carousel") return def;
+    // a built-in resolves as "builtin:<slug>" (store.ts resolveWorkflowRef): the Carousel is builtin:carousel, never
+    // a bare "carousel" (wave 4, 12-12 — the picked models were never priced; workflows-routes-golden CP)
+    if (found.id || found.system || !found.slug || builtinSlugOf(found.slug) !== "carousel") return def;
     const [{ carouselPricedDefinition }, { getLlmModel }] = await Promise.all([import("@/lib/carousel/makers"), import("@/lib/workflows/llmCatalog")]);
     return carouselPricedDefinition(def, values, getLlmModel);
   },
