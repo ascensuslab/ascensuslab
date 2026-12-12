@@ -14,7 +14,7 @@ import { RUN_MODE } from "@/lib/models/types";
 import { dubLanguageName } from "@/lib/dubbing/languages";
 import { DUB_V2_NAME, LATENTSYNC_MODEL, lipInfo, readVoiceAsk, stepError } from "@/lib/voiceEngine/model";
 import { StepCallError, callStep } from "@/lib/voiceEngine/stepCall";
-import type { NodeCtx, NodeDef, NodeInput, NodeStartResult } from "@/lib/workflows/types";
+import { isTaskStop, type NodeCtx, type NodeDef, type NodeInput, type NodeStartResult } from "@/lib/workflows/types";
 
 const F = (name: string, kind: NodeInput["kind"], label: string, more: Partial<NodeInput> = {}): NodeInput =>
   ({ name, label, description: label, kind, required: false, ...more }) as NodeInput;
@@ -70,6 +70,7 @@ async function followDub(ctx: NodeCtx, job: DubJob): Promise<NodeStartResult> {
     if (done.state !== "done" || !done.audioUrl) return failed(stepError("Dub", DUB_V2_NAME, done.error ?? "it failed"));
     return { ok: true, outputs: { audio: done.audioUrl, dubbedVideo: null } };
   } catch (e) {
+    if (isTaskStop(e)) throw e; // the run ended or passed to a newer task: never a failure
     return failed(e instanceof StepCallError ? e.message : stepError("Dub", DUB_V2_NAME, why(e)), e instanceof StepCallError && e.transient);
   }
 }
@@ -181,6 +182,7 @@ async function followLip(ctx: NodeCtx, w: Record<string, unknown>, video: string
     if (done.state !== "done" || !done.url) return failed(stepError("Lip-sync", LIP_NAME, done.error ?? "it failed"));
     url = done.url;
   } catch (e) {
+    if (isTaskStop(e)) throw e;
     return failed(e instanceof StepCallError ? e.message : stepError("Lip-sync", LIP_NAME, why(e)), e instanceof StepCallError && e.transient);
   }
   // the step's row: the lip-synced reel, completed — the try, the Feed and the Lightbox read it like any model's

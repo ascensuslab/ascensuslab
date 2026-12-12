@@ -133,6 +133,8 @@ class StepFailed extends Error {
 }
 class RecipeOffError extends Error {}
 class Stop extends Error {
+  /** types.ts isTaskStop: a node that catches around ctx.wait rethrows it */
+  readonly taskStop = true;
   constructor(readonly why: "paused" | "ended" | "superseded" | "capped", readonly key?: string) {
     super(why);
   }
@@ -346,6 +348,7 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
     try {
       res = await nd.start(ctx, fields);
     } catch (e) {
+      if (e instanceof Stop) throw e; // ctx.wait: the run ended or passed to a newer task — the step stays as it is
       console.error(`recipe step ${row.id} (${row.kind}) threw:`, errText(e));
       res = { ok: false, status: 500, error: scrubWords(errText(e)), transient: true };
     }
@@ -361,7 +364,9 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
   };
 
   /** the ctx a node's start (or resume) gets: the run's, its references (a paid node), and the task's waits — a wait
-   *  moves the run's heartbeat first (the minute tick wakes no second task while a node waits on its job) */
+   *  moves the run's heartbeat first (the minute tick wakes no second task while a node waits on its job), and after it
+   *  reads the run: ended, paused or taken by a newer task (a wake's pokeRun) → this task stops there, so two tasks
+   *  never follow one job and a cancelled run is not polled on */
   const nodeCtx = async (r: WorkflowRunRow, step: WorkflowStepRow, nd: NodeDef, fields: Obj, note: string | null) => {
     const ctx = ctxFor(admin, r, step, step.attempt, deps, now() + START_BUDGET_MS, note, owners ?? undefined, recipe.finals);
     if (nd.paid) {
@@ -371,6 +376,10 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
     ctx.wait = async (ms: number) => {
       await admin.from("workflow_runs").update({ next_wake_at: iso(now() + ms + PAID_POLL_MS * 3) }).eq("id", runId).in("status", ["queued", "running"]);
       await d.wait(ms);
+      const now1 = await readRun(admin, runId);
+      if (!now1 || isTerminalRun(now1.status) || now1.status === "paused") throw new Stop("ended");
+      const owner = ownerOf(now1);
+      if (owner && owner !== d.taskId) throw new Stop("superseded");
     };
     ctx.saveJob = async (job: Obj) => {
       try {
@@ -397,6 +406,7 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
     try {
       res = await nd.resume!(ctx, fields, job);
     } catch (e) {
+      if (e instanceof Stop) throw e;
       console.error(`recipe step ${row.id} (${row.kind}) threw on resume:`, errText(e));
       res = { ok: false, status: 500, error: scrubWords(errText(e)), transient: true };
     }

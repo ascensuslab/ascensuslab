@@ -28,6 +28,10 @@ submits again (no double spend), pinned.
   deterministic id (a second insert is the 23505 it already accepts). Her line (instant) keeps nothing.
 - The start's landing (done / link / 409 / retry or fail) moved into one `land()` shared by start and resume; nothing
   else in the runtime changed.
+- After each pause `ctx.wait` reads the run (the audit's read at 212de81): ended, paused, or taken by a newer task (any
+  wake's pokeRun, the newest task wins) → the runtime's `Stop` (`isTaskStop`). The nodes rethrow it around their waits
+  and the runtime's catch around start and resume rethrows it, so the step and its kept job stay for the run's owner:
+  two tasks never follow one job for up to 85 min, and a cancelled or paused run is not polled on.
 
 ## Pin (red on main, green here)
 - `workflows-worker-golden` VW: the REAL voice and lipsync nodes and the voice-engine recipe through `runTask` on the
@@ -36,6 +40,12 @@ submits again (no double spend), pinned.
   replaced by the outputs. (b) and (c): a task that stops in the dub's (then the lip-sync's) wait and never comes back,
   then a newer task: it looks at the same job (0 more dubStart / lipStart), attempt still 1, the run ends done.
   On main: 7 of 8 red (the end-to-end "done" check passes on both).
+- Added on the audit's read (head 212de81): (d) a 26-look dub: the heartbeat is past EVERY pause (plant: the heartbeat
+  removed → red); (e) a resume whose claim write is lost looks at nothing and lands nothing (plant: the lost claim
+  ignored → red); (f) the lip-sync's task wrote its row and stopped before landing: the resume's 23505 is the answer,
+  0 more lipStart, attempt 1 (plant: 23505 a failure → red); (g) a newer task takes the run during the dub, (h) the run
+  cancelled during the dub, (i) cancelled during a RESUMED dub: the old task stops after that pause, 0 more looks,
+  nothing landed, the job kept — (g)-(i) red at 212de81 (plants: either rethrow removed → red).
 
 ## Not changed
 - What the app's step route does (Vercel), the voice keys, the costs, Adam's Make her say / Her voice / Dubbing page.

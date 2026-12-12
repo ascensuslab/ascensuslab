@@ -416,6 +416,10 @@ export type NodeEstimate = {
   paidBy: PaidBy;
 };
 
+/** wave 4 A3: the stop ctx.wait throws when the run ended, paused or passed to a newer task — the recipe task's own
+ *  control flow (recipes/runtime.ts Stop). A node that catches around its waits rethrows it. */
+export const isTaskStop = (e: unknown): boolean => !!e && typeof e === "object" && (e as { taskStop?: unknown }).taskStop === true;
+
 export type NodeCtx = {
   admin: SupabaseClient;
   userId: string;
@@ -450,7 +454,9 @@ export type NodeCtx = {
   now: () => number;
   /** wave 4 A3 (2026-12-12): the run task's wait for a node that waits on a job in its start (voice, lipsync) —
    *  recipes/runtime.ts: Trigger.dev's wait.for (checkpointed: not compute, so the task's maxDuration is not spent) with
-   *  the run's heartbeat moved first. Absent (a golden's ctx, an in-process caller) = a timer. */
+   *  the run's heartbeat moved first. Absent (a golden's ctx, an in-process caller) = a timer. After each pause it reads
+   *  the run: ended, paused, or taken by a newer task → it throws the task's stop (isTaskStop) — the node rethrows it,
+   *  never a failure (the step and its kept job stay for the run's owner). */
   wait?: (ms: number) => Promise<void>;
   /** wave 4 A3: keep the job a node submitted on its step's row (`outputs.job` while the step runs), BEFORE its first
    *  wait: a task that stops mid-wait is followed by one that looks at the SAME job (NodeDef.resume), never a second
