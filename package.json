@@ -83,6 +83,8 @@
     "workflows:routes-golden": "tsx scripts/workflows-routes-golden.mts",
     "run-sheet:ui-golden": "tsx scripts/run-sheet-ui-golden.mts",
     "characters:ui-golden": "tsx scripts/characters-ui-golden.mts",
+    "character-cover:golden": "tsx scripts/character-cover-golden.mts",
+    "character-covers": "tsx scripts/character-covers.mts",
     "characters:reads-golden": "tsx scripts/character-reads-golden.mts",
     "warm-routes:golden": "tsx scripts/warm-routes-golden.mts",
     "library:ui-golden": "tsx scripts/library-ui-golden.mts",

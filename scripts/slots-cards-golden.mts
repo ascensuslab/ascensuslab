@@ -140,10 +140,19 @@ check("B Valentine (no slot, today's ★ face and body): No set (off, its title)
   ["No set", false, "References: none of the 18 yet"], ["No voice", false, null],
 ]);
 check("B no Face · n / Body · n / Sheet · n / No face / No body / No sheet on any card", [isaCard, card(valentine), card(fresh), card(man)].map((x) => /Face ·|Body ·|Sheet ·|No face|No body|No sheet/.test(x)), [false, false, false, false]);
-check("B the picture: 01's original at the 400 thumb, lazy, no figure; the thumb is the storage transform", [
-  count(isaCard, `<span class="pic"><img src="${thumbUrl(`${REFS}/01.jpg`, 400)}" alt="" loading="lazy"/></span>`), count(isaCard, "ch-avf"), count(isaCard, "-nobg.png"),
+// COVERS REPIN (2026-12-13): the card's picture carries the 1200 variant as a srcset (a 2× screen gets it, not the 400 enlarged)
+const srcset = (u: string) => `srcSet="${thumbUrl(u, 400)} 400w, ${thumbUrl(u, 1200)} 1200w" sizes="(max-width: 700px) 50vw, 20vw"`;
+check("B the picture: 01's original at the 400 thumb + the 1200 in a srcset, lazy, no figure; the thumb is the storage transform", [
+  count(isaCard, `<span class="pic"><img src="${thumbUrl(`${REFS}/01.jpg`, 400)}" ${srcset(`${REFS}/01.jpg`)} alt="" loading="lazy"/></span>`), count(isaCard, "ch-avf"), count(isaCard, "-nobg.png"),
   thumbUrl(`${REFS}/01.jpg`, 400),
 ], [1, 0, 0, `${ST}/cdn-cgi/image/width=400,quality=78,format=auto/characters/u/isa/refs/01.jpg`]);
+// COVERS (2026-12-13, characterCover.ts): settings.card_cover → the card shows it (centred, on the covers' background); her 01 is not shown there
+const COVER = `${ST}/characters/u/isa/cover/card-1.jpg`;
+const covered = card({ ...isa, settings: { card_cover: COVER } });
+check("B a card cover: shown instead of 01 (400 + 1200 srcset), centred, the box on the covers' background; a blank one = 01 as before", [
+  count(covered, `<span class="pic" style="background:#e4e4e6"><img src="${thumbUrl(COVER, 400)}" ${srcset(COVER)} alt="" loading="lazy" style="object-position:50% 50%"/></span>`),
+  count(covered, "refs/01.jpg"), count(card({ ...isa, settings: { card_cover: " " } }), `<img src="${thumbUrl(`${REFS}/01.jpg`, 400)}"`),
+], [1, 0, 1]);
 check("B no 01, no thumbnail (Valentine, a new character): the 01 figure on the tile, no img; a man: the tile alone", [
   count(card(valentine), '<span class="pic"><span class="ch-avf" aria-hidden="true"><span class="ch-fig f01"><i></i><b></b></span></span></span>'), count(card(valentine), "<img"),
   count(card(fresh), '<span class="ch-fig f01">'), card(man).includes('<span class="pic"></span>'), count(card(man), "ch-fig"),
@@ -183,8 +192,8 @@ check("C the page's meta line (desktop and phone) is pageMeta — a new characte
   (page.match(/\{st \? pageMeta\(st\.videos, st\.last, now\) : ""\}/g) ?? []).length, /oneMeta/.test(page),
 ], [2, false]);
 // INT1 REPIN: the list's ambient is the first character's ambientPicture (was her characterAvatar alone)
-check("C the list: the card's chips are setChips(c, voices), its picture CharacterPic at 400 lazy; refChips not used here; INT1 REPIN: the ambient = the first character's ambientPicture", [
-  /setChips\(c, voices\)\.map\(\(r\) => \(\s*<span key=\{r\.label\} className=\{r\.ok \? "chip" : "chip off"\} title=\{r\.title\}>/.test(list), /<CharacterPic src=\{characterAvatar\(c\)\} gender=\{c\.gender\} px=\{400\} lazy \/>/.test(list),
+check("C the list: the card's chips are setChips(c, voices), its picture CharacterPic at 400 lazy (COVERS REPIN: her card cover first, the srcset sizes); refChips not used here; INT1 REPIN: the ambient = the first character's ambientPicture", [
+  /setChips\(c, voices\)\.map\(\(r\) => \(\s*<span key=\{r\.label\} className=\{r\.ok \? "chip" : "chip off"\} title=\{r\.title\}>/.test(list), /<CharacterPic src=\{cover \?\? characterAvatar\(c\)\} gender=\{c\.gender\} px=\{400\} sizes=\{CARD_SIZES\} cover=\{!!cover\} lazy \/>/.test(list),
   /refChips/.test(list.replace(/^\s*\/\/.*$/gm, "")), /const first = list\?\.\[0\] \? ambientPicture\(list\[0\]\) : null;\s*useAmbient\(first \? thumbUrl\(first, 400\) : null\);/.test(list),
 ], [true, true, false, true]);
 const lib = readFileSync("src/lib/characters.ts", "utf8");

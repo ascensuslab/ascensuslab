@@ -162,6 +162,7 @@ function readSettings(v: unknown): CharacterSettings {
   if (typeof o.ct_model === "string" && o.ct_model.trim()) out.ct_model = o.ct_model; // CT1: her Content Tracker model
   const krea2 = readKrea2Config(o.krea2); // K2: her Krea 2 trigger + dynamic HF LoRA chain
   if (krea2) out.krea2 = krea2;
+  if (isOwnStorageUrl(o.card_cover)) out.card_cover = o.card_cover; // her card's picture on the grid (display only)
   return out;
 }
 
@@ -551,7 +552,8 @@ export async function updateCharacter(
   let write: CharacterFields = fields;
   // CT1: `ct_model` too (written only by POST /api/ct-export/model — a settings writer here never wipes it)
   // K2: `krea2` too (written by the character page's Krea 2 LoRAs section)
-  if (fields.settings && (fields.settings.body === undefined || fields.settings.look === undefined || fields.settings.ct_model === undefined || fields.settings.krea2 === undefined)) {
+  // `card_cover` too (her grid card's picture — written only by scripts/character-covers.mts; no route takes it)
+  if (fields.settings && (fields.settings.body === undefined || fields.settings.look === undefined || fields.settings.ct_model === undefined || fields.settings.krea2 === undefined || fields.settings.card_cover === undefined)) {
     const { data: cur, error: curErr } = await admin.from("characters").select("settings").eq("id", id).eq("user_id", userId).maybeSingle();
     if (curErr) throw charactersDbError(curErr);
     const stored = readSettings((cur as { settings?: unknown } | null)?.settings);
@@ -560,6 +562,7 @@ export async function updateCharacter(
       ...(fields.settings.look === undefined && stored.look ? { look: stored.look } : {}),
       ...(fields.settings.ct_model === undefined && stored.ct_model ? { ct_model: stored.ct_model } : {}),
       ...(fields.settings.krea2 === undefined && stored.krea2 ? { krea2: stored.krea2 } : {}),
+      ...(fields.settings.card_cover === undefined && stored.card_cover ? { card_cover: stored.card_cover } : {}),
     };
     if (Object.keys(keep).length) write = { ...fields, settings: { ...fields.settings, ...keep } };
   }

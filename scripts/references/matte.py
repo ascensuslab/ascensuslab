@@ -8,6 +8,8 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# the built Swift helpers (cutout, personmask): beside this file, or where REF_BIN says (scripts/character-covers.mts)
+BIN = os.environ.get("REF_BIN") or HERE
 
 
 def box(a, r):
@@ -21,8 +23,8 @@ def box(a, r):
 
 def matte(src, dst, tmp):
     fgp, pmp = os.path.join(tmp, "fg.png"), os.path.join(tmp, "pm.png")
-    subprocess.run([HERE + "/cutout", src, fgp], check=True, capture_output=True)
-    subprocess.run([HERE + "/personmask", src, pmp], check=True, capture_output=True)
+    subprocess.run([BIN + "/cutout", src, fgp], check=True, capture_output=True)
+    subprocess.run([BIN + "/personmask", src, pmp], check=True, capture_output=True)
     im = Image.open(src).convert("RGB")
     rgb = np.asarray(im, dtype=np.float32)
     fg = np.asarray(Image.open(fgp).getchannel("A"), dtype=np.float32) / 255
