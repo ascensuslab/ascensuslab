@@ -36,7 +36,8 @@ export const Icon = {
   reel: (s = 22) => svg(s, <><rect x="6" y="3" width="12" height="18" rx="2" /><path d="M10.5 9.5v5l4-2.5z" /></>),
 };
 
-export type MenuOption = { value: string; label: string; note?: string; indent?: number; /** the hover tip (Seg) */ title?: string; /** the site's hover tip (Menu; TPR1c) */ tip?: HoverTip };
+export type MenuOption = { value: string; label: string; note?: string; indent?: number; /** the hover tip (Seg) */ title?: string; /** the site's hover tip (Menu; TPR1c) */ tip?: HoverTip;
+  /** Menu only (VP1): a control before the option, beside its button (e.g. a voice's orb that plays her sample) */ lead?: ReactNode };
 
 /** a choice on a 28 px outlined button; the list opens on the popup glass under it */
 export function Menu({ value, options, onPick, label, placeholder = "Choose…", wide, strong }: {
@@ -67,25 +68,35 @@ export function Menu({ value, options, onPick, label, placeholder = "Choose…",
         {Icon.chevron(11)}
       </button>
       <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} align={wide ? "left" : "right"} className="bp-menu" role="listbox" label={label}>
-        {options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            role="option"
-            aria-selected={o.value === value}
-            className={o.value === value ? "on" : undefined}
-            style={o.indent ? { paddingLeft: 10 + o.indent * 14 } : undefined}
-            {...tipAttrs(o.tip)}
-            onClick={() => {
-              onPick(o.value);
-              setOpen(false);
-            }}
-          >
-            <span className="v">{o.label}</span>
-            {o.note ? <span className="nt">{o.note}</span> : null}
-            <span className="ck">{o.value === value ? Icon.check(12) : null}</span>
-          </button>
-        ))}
+        {options.map((o) => {
+          const pick = (
+            <button
+              key={o.value}
+              type="button"
+              role="option"
+              aria-selected={o.value === value}
+              className={o.value === value ? "on" : undefined}
+              style={o.indent ? { paddingLeft: 10 + o.indent * 14 } : undefined}
+              {...tipAttrs(o.tip)}
+              onClick={() => {
+                onPick(o.value);
+                setOpen(false);
+              }}
+            >
+              <span className="v">{o.label}</span>
+              {o.note ? <span className="nt">{o.note}</span> : null}
+              <span className="ck">{o.value === value ? Icon.check(12) : null}</span>
+            </button>
+          );
+          return o.lead ? (
+            <div key={o.value} className="bp-lrow" role="presentation">
+              {o.lead}
+              {pick}
+            </div>
+          ) : (
+            pick
+          );
+        })}
       </AnchoredPop>
     </>
   );

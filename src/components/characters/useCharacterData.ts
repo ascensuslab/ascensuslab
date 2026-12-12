@@ -9,6 +9,8 @@
 //     lives in src/lib/characterRows.ts — the Feed's older pages ask it too; re-exported here.)
 //   - useCharacterStats(ids): every character's head count + its newest row's time in ONE request
 //     (GET /api/characters/stats, 60 ids a request). Read once per list of characters, never on the live tick.
+//     SP-W5 2 (2026-12-12): `{ early: true }` (the character page) asks for the account's whole list on arrival
+//     (?all=1), before the page has its characters; a list that answer covers is not read again.
 //   - useMadeWith(id): the newest 150 rows (GET /api/characters/made-with) → the Feed's Job model (rowToJob). `loadMore`
 //     reads the next 150 older than the oldest row read (its RAW created_at, then its id: slides share a created_at —
 //     feed/olderRows; every read ordered by created_at, then id), merged by id, newest first (madeWithPages.mergePage);
@@ -19,11 +21,17 @@
 //     mergeById: in place; `hasMore`, the cursor and the pages untouched; nothing committed when nothing changed). The
 //     first page (150 rows, ≤ ≈ 2.3 MB) is read on the mount and on the window's focus (≤ once per 15 s since the last
 //     first-page read) — never on the tick, because it is heavy.
+//     SP-W5 2 (2026-12-12): a page's answer carries its rows' runs (the route reads them on the server); they go into the
+//     Feed's runs store (useFeedRuns noteRuns) before the rows are shown, so Made with reads none from the browser. The
+//     character page reads its first page on arrival, not once its list of characters is in (the route answers only
+//     the account's rows: a character that is not the account's has none).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { rowToJob, type GenRow, type Job } from "@/lib/jobs";
 import { MADE_WITH_PAGE, characterRowsFilter } from "@/lib/characterRows";
 import { inflightIds, isInflightRow, mergeById, mergePage } from "./madeWithPages";
+import { noteRuns } from "@/components/feed/useFeedRuns";
+import type { FeedRunRow } from "@/lib/feedRunRows";
 
 /** one page (the route's own number — src/lib/characterRows.ts) */
 export const MADE_WITH_LIMIT = MADE_WITH_PAGE;
@@ -37,27 +45,43 @@ const STATS_CHUNK = 60;
 
 export type CharacterStats = { videos: number; last: string | null };
 
-export function useCharacterStats(ids: readonly string[]): Record<string, CharacterStats> {
+type StatsAnswer = { ids?: string[]; stats?: Record<string, { videos: number | null; last: string | null }> };
+/** an answer's counts (a failed count — videos null — left out: the card shows no number) */
+const countsOf = (got: StatsAnswer | null): Record<string, CharacterStats> => {
+  const out: Record<string, CharacterStats> = {};
+  for (const [id, st] of Object.entries(got?.stats ?? {})) if (st.videos != null) out[id] = { videos: st.videos, last: st.last };
+  return out;
+};
+
+export function useCharacterStats(ids: readonly string[], opts: { early?: boolean } = {}): Record<string, CharacterStats> {
   const [stats, setStats] = useState<Record<string, CharacterStats>>({});
+  const early = !!opts.early;
+  // the ?all=1 answer, asked once on arrival when `early` (shared by every list that comes after it)
+  const all = useRef<Promise<{ ids: Set<string>; stats: Record<string, CharacterStats> } | null> | null>(null);
   const key = ids.join(",");
   useEffect(() => {
-    if (!key) return;
+    if (!key && !early) return;
     let on = true;
-    const list = key.split(",");
     queueMicrotask(async () => {
+      if (early && !all.current) {
+        all.current = getJson<StatsAnswer>("/api/characters/stats?all=1").then((got) => (Array.isArray(got?.ids) ? { ids: new Set(got.ids), stats: countsOf(got) } : null));
+      }
+      const first = early ? await all.current : null;
+      const list = key ? key.split(",") : [];
+      if (first && list.every((id) => first.ids.has(id))) {
+        if (on) setStats(first.stats);
+        return;
+      }
       const out: Record<string, CharacterStats> = {};
       for (let i = 0; i < list.length; i += STATS_CHUNK) {
-        const got = await getJson<{ stats?: Record<string, { videos: number | null; last: string | null }> }>(
-          `/api/characters/stats?ids=${list.slice(i, i + STATS_CHUNK).join(",")}`,
-        );
-        for (const [id, st] of Object.entries(got?.stats ?? {})) if (st.videos != null) out[id] = { videos: st.videos, last: st.last };
+        Object.assign(out, countsOf(await getJson<StatsAnswer>(`/api/characters/stats?ids=${list.slice(i, i + STATS_CHUNK).join(",")}`)));
       }
       if (on) setStats(out);
     });
     return () => {
       on = false;
     };
-  }, [key]);
+  }, [key, early]);
   return stats;
 }
 
@@ -94,8 +118,9 @@ async function readMadeWith(id: string, more: { at?: string; atId?: string | nul
   if (more.atId) q.set("atId", more.atId);
   try {
     const res = await fetch(`/api/characters/made-with?${q}`, { cache: "no-store" });
-    const body = (await res.json().catch(() => null)) as { rows?: GenRow[]; error?: string } | null;
+    const body = (await res.json().catch(() => null)) as { rows?: GenRow[]; error?: string; runs?: FeedRunRow[]; runsAsked?: string[] } | null;
     if (!res.ok || !body?.rows) return { rows: null, error: body?.error ?? `The rows could not be read (${res.status}).` };
+    if (Array.isArray(body.runs) && Array.isArray(body.runsAsked)) noteRuns(body.runs, body.runsAsked);
     return { rows: body.rows, error: null };
   } catch (e) {
     return { rows: null, error: e instanceof Error ? e.message : String(e) };

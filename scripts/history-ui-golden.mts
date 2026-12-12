@@ -873,7 +873,7 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   ], [["ok", "failed", "failed", "failed", "failed", "failed", "failed", "aborted", "aborted"], Array(6).fill("/api/history/read?k=8&trash=1"), "/api/history/read?k=1"]);
   const hook = readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
   check("RD4 the hook: a full read up to k 64 asks the route (Trash ids folded in); aborted → the queued pass with this pass's asks, no fallback; not ok → the direct read once; the unmount aborts", [
-    /if \(full && k <= HISTORY_K_MAX\) \{\s*const ctl = new AbortController\(\);\s*route\.current = \{ ctl, k \};\s*const r = await readHistoryRoute\(k, true, ctl\.signal\);/.test(hook),
+    /if \(full && k <= HISTORY_K_MAX\) \{\s*const ctl = new AbortController\(\);\s*route\.current = \{ ctl, k \};[\s\S]{0,160}?const r = !prev && k === 1 \? await readHistoryFirst\(ctl\.signal\) : await readHistoryRoute\(k, true, ctl\.signal\);/.test(hook), // EB repin: the first pass may take the early read
     /if \("aborted" in r\) \{[\s\S]{0,300}?wantFull\.current = true;\s*if \(all\) wantAll\.current = true;\s*if \(reread\) rereadRuns\.current = true;\s*void charsP\.catch\(\(\) => \{\}\);\s*return;\s*\}/.test(hook),
     /if \("ok" in r\) got = \{ page: r\.ok, trashed: new Set\(r\.ok\.trashed \?\? \[\]\) \};\s*\}\s*if \(!got\) \{/.test(hook),
     /alive\.current = false;\s*route\.current\?\.ctl\.abort\(\);/.test(hook),
@@ -915,8 +915,26 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     many.rows.length, many.more, many.rows[1919]?.id, all.rows.length, all.more,
   ], [1920, true, "bar-01919", 1500, false]);
   check("CAP2 workflow runs at scale 32 (1,920): 2,500 → 1,920 + more (was 1,000, no more)", [wf.runs.length, wf.more, wf.runs[1919]?.id], [1920, true, "run-01919"]);
+  // 324 hold: a row written at the top during the read — page 2 starts with page 1's last row; the copy is dropped, so
+  // 1,919 rows come back from a FULL read: `more` must still say so (from readTopRows' full, not the length)
+  const shiftFake = (rows: Row[]) => ({ from: () => {
+    let range: [number, number] = [0, 999];
+    const q: Record<string, unknown> = {
+      select: () => q, in: () => q, is: () => q, or: () => q, order: () => q, returns: () => q, range: (a: number, b: number) => ((range = [a, b]), q),
+      then: (res: (v: unknown) => unknown) => { const sh = range[0] >= 1000 ? 1 : 0; return Promise.resolve({ data: rows.slice(range[0] - sh, Math.min(range[1] + 1, range[0] + 1000) - sh).map((r) => ({ ...r })), error: null }).then(res); },
+    };
+    return q;
+  } }) as unknown as Parameters<typeof readBarRows>[0];
+  const shiftedBar = await readBarRows(shiftFake(bars(2500)), 1920);
+  const shiftedRuns = await readWorkflowRuns(shiftFake(runs(2500)), 1920);
+  const { fetchBatchList } = await import("@/components/history/batchAggs");
+  const shiftedBatches = await fetchBatchList(shiftFake(runs(2500)) as never, 1920);
+  const fewBatches = await fetchBatchList(shiftFake(runs(30)) as never, 40);
+  check("CAP4 a full read whose page 2 shifted by one (a row written during it): 1,919 rows, each once, and more stays true (bar rows, runs, the old batches' list); a short list: more false", [
+    shiftedBar.rows.length, new Set(shiftedBar.rows.map((r) => r.id)).size, shiftedBar.more, shiftedRuns.runs.length, shiftedRuns.more, shiftedBatches.list.length, shiftedBatches.more, fewBatches.list.length, fewBatches.more,
+  ], [1919, 1919, true, 1919, true, 1919, true, 30, false]);
   const ba = (await import("node:fs")).readFileSync("src/components/history/batchAggs.ts", "utf8");
-  check("CAP3 the old batches' list reads in pages too (40 × scale passes 1,000 at 26)", [/const \{ data: batches, error \} = await readTopRows\(limit, \(from, to\) => \{/.test(ba), /\.limit\(limit\)/.test(ba)], [true, false]);
+  check("CAP3 the old batches' list reads in pages too (40 × scale passes 1,000 at 26)", [/const \{ data: batches, error, full \} = await readTopRows\(limit, \(from, to\) => \{/.test(ba) && /return \{ list: \(batches \?\? \[\]\) as BatchRow\[\], more: full \};/.test(ba) /* 324 hold: more from full */, /\.limit\(limit\)/.test(ba)], [true, false]);
 }
 
 // ── ST · OP11 (2026-12-12): the route's answer is a stream (jsonStream), and readBarRows' rows come out slimmed
@@ -939,6 +957,119 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   check("ST2 readBarRows: params.prompt / run.sent / via gone after the read, run.kind / width and the row's own prompt column kept", [
     got.params, got.prompt,
   ], [{ run: { kind: "image" }, width: 3 }, "own prompt column"]);
+}
+
+// ── EB · OP11 cold open (2026-12-12): a document load of /history starts its full read with the document
+//   (lib/early/historyEarly.ts); the hook's first pass takes it once, only a clean answer of the right shape
+{
+  const vm = await import("node:vm");
+  const E = await import("@/lib/early/historyEarly");
+  const { readHistoryFirst } = await import("@/components/history/historyRoute");
+  const goodBody = { wf: { runs: [], kids: [], gens: [], more: false }, bar: { rows: [], more: false }, batches: { list: [], more: false }, trashed: [] };
+  const boot = async (path: string, answer: "ok" | "500" | "bad" | "throw" | "nofetch", win: Record<string, unknown> = {}) => {
+    const calls: { url: string; init: unknown }[] = [];
+    const fetch = (url: string, init: unknown) => {
+      calls.push({ url, init });
+      if (answer === "throw") return Promise.reject(new TypeError("Failed to fetch"));
+      if (answer === "500") return Promise.resolve({ ok: false, json: () => Promise.resolve({ error: "x" }) });
+      if (answer === "bad") return Promise.resolve({ ok: true, json: () => Promise.reject(new SyntaxError("bad")) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(goodBody) });
+    };
+    const ctx: Record<string, unknown> = { location: { pathname: path }, window: win, Date };
+    if (answer !== "nofetch") ctx.fetch = fetch;
+    let threw = false;
+    // the layout runs it as an async MODULE: strict code (a sloppy-only assignment would throw there)
+    try { vm.runInNewContext(`"use strict";${E.HISTORY_EARLY_BOOT}`, ctx); } catch { threw = true; }
+    const p = win[E.HISTORY_EARLY_KEYS.answer] as Promise<unknown> | undefined;
+    let value: unknown = "none";
+    let rejected = false;
+    if (p) await p.then((v) => (value = v), () => (rejected = true));
+    return { threw, calls, value: value === goodBody ? "body" : value, rejected, at: typeof win[E.HISTORY_EARLY_KEYS.at] };
+  };
+  const ok = await boot("/history", "ok");
+  const others = await Promise.all([boot("/history/abc", "ok"), boot("/studio", "ok"), boot("/history", "nofetch")]);
+  const fails = await Promise.all([boot("/history", "500"), boot("/history", "bad"), boot("/history", "throw")]);
+  check("EB1 the boot script: /history starts ONE read of the hook's own URL (k 1 + trash, no-store, same-origin) and keeps its start time; another path or no fetch: nothing", [
+    ok.calls.length, ok.calls[0]?.url, ok.calls[0]?.init, ok.value, ok.at, others.map((r) => [r.calls.length, r.value, r.threw]),
+  ], [1, "/api/history/read?k=1&trash=1", { cache: "no-store", credentials: "same-origin" }, "body", "number", [[0, "none", false], [0, "none", false], [0, "none", false]]]);
+  check("EB2 the boot never throws and never rejects: a 500, bad JSON, a network error → null", [fails.map((r) => [r.threw, r.rejected, r.value])], [[[false, false, null], [false, false, null], [false, false, null]]]);
+  // a boot that runs late (after the page's first pass took — nothing there): the take left its mark, the boot starts nothing
+  const lateWin: Record<string, unknown> = {};
+  const tookNothing = E.takeHistoryEarly(lateWin, 1000);
+  const late = await boot("/history", "ok", lateWin);
+  check("EB2 a boot that runs after the take finds the taken mark and starts no read (nothing kept on window)", [
+    tookNothing, lateWin[E.HISTORY_EARLY_KEYS.taken], late.calls.length, late.threw, lateWin[E.HISTORY_EARLY_KEYS.answer], late.at,
+  ], [null, true, 0, false, undefined, "undefined"]);
+  const host = (at: unknown) => ({ [E.HISTORY_EARLY_KEYS.answer]: Promise.resolve(goodBody), [E.HISTORY_EARLY_KEYS.at]: at }) as Record<string, unknown>;
+  const h1 = host(1000);
+  const first = E.takeHistoryEarly(h1, 1500);
+  const again = E.takeHistoryEarly(h1, 1600);
+  check("EB3 takeHistoryEarly: once (both keys cleared, the taken mark left), only under 10 s; older, from the future or without a time → none", [
+    !!first, again, h1[E.HISTORY_EARLY_KEYS.answer], h1[E.HISTORY_EARLY_KEYS.at], h1[E.HISTORY_EARLY_KEYS.taken], E.takeHistoryEarly(host(1000), 11_001), E.takeHistoryEarly(host(1000), 999), E.takeHistoryEarly(host(undefined), 1000), E.takeHistoryEarly(undefined), E.HISTORY_EARLY_MAX_MS,
+  ], [true, null, undefined, undefined, true, null, null, null, null, 10_000]);
+  const urls: string[] = [];
+  const net = (async (u: string | URL | Request) => { urls.push(String(u)); return new Response(JSON.stringify(goodBody), { status: 200 }); }) as typeof fetch;
+  const sig = () => new AbortController().signal;
+  const kinds = async (rs: Promise<unknown>[]) => (await Promise.all(rs)).map((r) => Object.keys(r as object)[0]);
+  const gone = new AbortController();
+  const early = (v: unknown) => Promise.resolve(v);
+  const usedEarly = await kinds([readHistoryFirst(sig(), net, early(goodBody))]);
+  const n0 = urls.length;
+  const fellBack = await kinds([readHistoryFirst(sig(), net, early(null)), readHistoryFirst(sig(), net, early({ wf: {} })), readHistoryFirst(sig(), net, Promise.reject(new Error("x"))), readHistoryFirst(sig(), net, null)]);
+  const n1 = urls.length;
+  const abortedWhile = readHistoryFirst(gone.signal, net, new Promise((r) => setTimeout(() => r(goodBody), 5)));
+  gone.abort();
+  check("EB4 readHistoryFirst: a clean early answer is used with no request; null / wrong shape / a rejection / none → the route read (one each); the page left while it waited → aborted", [
+    usedEarly, n0, fellBack, n1 - n0, urls.slice(n0), await kinds([abortedWhile]),
+  ], [["ok"], 0, ["ok", "ok", "ok", "ok"], 4, Array(4).fill("/api/history/read?k=1&trash=1"), ["aborted"]]);
+  const { readFileSync } = await import("node:fs");
+  const hook = readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  const lay = readFileSync("src/app/layout.tsx", "utf8");
+  const rt = readFileSync("src/components/history/historyRoute.ts", "utf8");
+  // the boot is an async inline module ahead of every plain inline script: a plain one waits for every stylesheet ahead of
+  // it and holds the parser there (the theme's does), so a boot after one would leave only once the stylesheets are in
+  const modAt = lay.indexOf('<script type="module" async dangerouslySetInnerHTML={{ __html: HISTORY_EARLY_BOOT }} />');
+  const plainAt = lay.search(/<script dangerouslySetInnerHTML=/);
+  check("EB5 the wiring: the layout runs the boot as an async module ahead of every plain inline script, once; the hook's first pass (nothing held, k 1) takes it, every other route read does not; one URL builder", [
+    modAt > lay.indexOf("<body") && plainAt > modAt && (lay.match(/__html: HISTORY_EARLY_BOOT/g) ?? []).length === 1 && !/\bthis\b/.test(E.HISTORY_EARLY_BOOT),
+    /const r = !prev && k === 1 \? await readHistoryFirst\(ctl\.signal\) : await readHistoryRoute\(k, true, ctl\.signal\);/.test(hook),
+    (hook.match(/readHistoryFirst\(/g) ?? []).length, (hook.match(/takeHistoryEarly/g) ?? []).length,
+    /import \{ historyReadUrl, takeHistoryEarly \} from "@\/lib\/early\/historyEarly";/.test(rt), /=> `\/api\/history\/read/.test(rt),
+  ], [true, true, 1, 0, true, false]);
+}
+
+// ── EB6 · the early snapshot is read before the Realtime channel joins: a run it shows running that finishes before the
+//   join sends no event. The net is the hook's 10 s poll: the early answer is kept on the SAME path as the route's (one
+//   `got`, one keep), a running run is `live`, and while any run is live the poll asks a live re-read (direct reads,
+//   never the early answer again). React renders the boot as written; a build newer than the layout carries it ahead of
+//   every plain inline script.
+{
+  const { readFileSync, existsSync, statSync } = await import("node:fs");
+  const E = await import("@/lib/early/historyEarly");
+  const hook = readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  const running = runFromWorkflow(wf({ id: "44645a6b-aaaa-4bbb-8ccc-0000000000e6", status: "running", name: "Wan 3.0 · one call", created_at: "2026-10-11T21:15:21Z", started_at: "2026-10-11T21:15:22Z" }), [], [], IDX);
+  const finished = runFromWorkflow(wf({ id: "44645a6b-aaaa-4bbb-8ccc-0000000000e6", status: "succeeded", name: "Wan 3.0 · one call", created_at: "2026-10-11T21:15:21Z", started_at: "2026-10-11T21:15:22Z" }), [], [], IDX);
+  check("EB6 a run the early snapshot shows running is live (the poll runs), the same run read again finished is not", [running.live, finished.live], [true, false]);
+  check("EB6 the wiring: the first pass's answer (early or route) lands in one got; the poll: 10 s, while any run is live, a live re-read; the live pass takes no early answer", [
+    /if \("ok" in r\) got = \{ page: r\.ok, trashed: new Set\(r\.ok\.trashed \?\? \[\]\) \};/.test(hook),
+    (hook.match(/keep\(\{ wf, bar, batches, chars, trashed: got\.trashed \}\)/g) ?? []).length,
+    /const POLL_MS = 10_000;/.test(hook),
+    /const live = \(runs \?\? \[\]\)\.some\(\(r\) => r\.live\);/.test(hook),
+    /if \(!live\) return;\s*const t = setInterval\(\(\) => \{\s*if \([^)]*visibilityState !== "hidden"\) void load\("live"\);\s*\}, POLL_MS\);[^]*?\}, \[live, load\]\);/.test(hook),
+    /const full = wantFull\.current \|\| !prev;/.test(hook) && /if \(mode !== "live"\) wantFull\.current = true;/.test(hook),
+  ], [true, 1, true, true, true, true]);
+  const html = renderToStaticMarkup(h("div", null, h("script", { type: "module", async: true, dangerouslySetInnerHTML: { __html: E.HISTORY_EARLY_BOOT } })));
+  check("EB6 React renders the boot in place, type=module and async kept", html, `<div><script type="module" async="">${E.HISTORY_EARLY_BOOT}</script></div>`);
+  // the built page, when a `next build` newer than the layout and the boot is in .next (a stale or missing build says
+  // nothing about this source: not checked, and said so)
+  const BUILT = ".next/server/app/login.html";
+  const builtAt = existsSync(BUILT) ? statSync(BUILT).mtimeMs : 0;
+  if (builtAt > Math.max(statSync("src/app/layout.tsx").mtimeMs, statSync("src/lib/early/historyEarly.ts").mtimeMs)) {
+    const built = readFileSync(BUILT, "utf8");
+    const mod = built.indexOf(`<script type="module" async="">${E.HISTORY_EARLY_BOOT}</script>`);
+    const firstInline = built.search(/<script>(?!<\/script>)/);
+    check("EB6 the built page carries the boot once, as the async module, ahead of every plain inline script", [built.split(E.HISTORY_EARLY_BOOT).length - 1, mod > 0, firstInline > mod], [1, true, true]);
+  } else console.log("  (EB6: no build newer than the layout in .next, the built-page check is not run)");
 }
 
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);

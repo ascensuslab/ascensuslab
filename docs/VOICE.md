@@ -112,3 +112,18 @@ room echo (the mixer has no takes) — `GET /api/voice/places` says `ready: fals
   with her line (`withHerVoice`), + the lip-sync pass (engine $/s × her line's seconds). Her line's length = the reused line's
   exact seconds, else typed chars × 0.12 s (Rewrite out loud) / 0.09 s, marked "≈". `docs/changes/2026-12-05-her-voice-price.md`.
 - Golden: `npm run voice:her-golden`.
+
+## Hear her voice (VP1, 2026-12-12)
+- **Where**: every orb of a voice you pick — the Video Studio's Her voice control (her orb), the Voice engine's "What she
+  says" (its orb + each voice in "The voice" menu: a `lead` on the blueprints `Menu` option), the Character page's Make her
+  say (its orb + each voice in its voice menu). The voice tiles already played their sample (unchanged).
+- **What**: a click plays a short preview, a second click stops it; another orb switches to its voice. One preview at a time on
+  the page (`useVoicePreview.ts`: one `<audio>`, the app's volume, `onePlayer.ts`'s slot shared with the voice tiles and the
+  lines). The orb moves like speech while it plays (livelier while it loads), a hairline ring marks it. When the last orb
+  of the playing voice leaves the screen, the sample stops. Hover tip: "Play her voice" / "Stop" (HoverTips in the Studio,
+  the native title on the Character page). `PreviewOrb.tsx`; pure part `src/lib/voice/preview.ts`.
+- **Source = free**: the agency listing's own sample of the voice (`sample_url`, ~5 s, on the agency's media host or our
+  storage) — the browser plays the file, nothing is generated per click. The listing drops any voice without a playable
+  sample (`readVoices`), so every voice shown has one; a voice that somehow has none gets a still orb, the click does nothing,
+  the tip says "No preview" and why. A file the browser could not play: the tip says so on the next hover.
+- Golden: `npm run voice:preview-golden`.

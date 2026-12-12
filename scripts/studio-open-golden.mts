@@ -1,7 +1,7 @@
 // OP9 A2 (2026-12-08): the Studio's open in one read (/api/studio/open, lib/studio/openRead.ts) — every server read
 // scoped to the account; the strip key and the ids the same as the page's; openPrimed hands each piece over once.
 // `npm run studio-open:golden`.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { STUDIO_EARLY_BOOT, STUDIO_EARLY_KEYS, STUDIO_HINT_KEY, STUDIO_KEPT_RE, clearStudioHint, takeStudioEarly, writeStudioHint } from "../src/lib/studio/studioEarly";
 import { isSessionId } from "../src/lib/studio/session";
@@ -267,8 +267,8 @@ check("plainTryIds", plainTryIds(triesOfRows([
 // OP9 first load: the boot script starts the open read with the document, from the kept-session hint
 {
   type Box = Record<string, unknown> & { asked: { url: string; atSet: boolean }[] };
-  const boot = (path: string, hint: unknown, answer: () => Promise<Response>): Box => {
-    const box = { asked: [] as { url: string; atSet: boolean }[] } as Box;
+  const boot = (path: string, hint: unknown, answer: () => Promise<Response>, pre: Record<string, unknown> = {}): Box => {
+    const box = { ...pre, asked: [] as { url: string; atSet: boolean }[] } as Box;
     const ls = new Map<string, string>(hint === undefined ? [] : [[STUDIO_HINT_KEY, typeof hint === "string" ? hint : JSON.stringify(hint)]]);
     box.location = { pathname: path };
     box.localStorage = { getItem: (k: string) => ls.get(k) ?? null };
@@ -310,7 +310,8 @@ check("plainTryIds", plainTryIds(triesOfRows([
   const h1 = host();
   const at = h1[STUDIO_EARLY_KEYS.at] as number;
   const t1 = takeStudioEarly("acc~me", S1, h1, at + 500);
-  check("take: same keeper + kept, fresh → the promise, then every key cleared, then none", [!!t1, Object.values(STUDIO_EARLY_KEYS).map((k) => h1[k]), takeStudioEarly("acc~me", S1, h1, at + 600)], [true, [undefined, undefined, undefined, undefined], null]);
+  const { taken: TAKEN, ...READ_KEYS } = STUDIO_EARLY_KEYS;
+  check("take: same keeper + kept, fresh → the promise, then every key cleared (the taken mark left), then none", [!!t1, Object.values(READ_KEYS).map((k) => h1[k]), h1[TAKEN], takeStudioEarly("acc~me", S1, h1, at + 600)], [true, [undefined, undefined, undefined, undefined], true, null]);
   const miss = (who: string, kept: string | null, dt: number) => { const h = host(); const r = takeStudioEarly(who, kept, h, (h[STUDIO_EARLY_KEYS.at] as number) + dt); return [r, h[STUDIO_EARLY_KEYS.answer]]; };
   check("take: another keeper / another kept / none kept / over 10 s / a clock gone back → null, and cleared", [miss("acc~other", S1, 1), miss("acc~me", "bbbbbbbb-0000-4000-8000-000000000002", 1), miss("acc~me", null, 1), miss("acc~me", S1, 10_001), miss("acc~me", S1, -1)], [[null, undefined], [null, undefined], [null, undefined], [null, undefined], [null, undefined]]);
   // takeStarted hands the boot read to useSessions: a clean answer resolves, a null one rejects (useSessions reads again)
@@ -321,6 +322,16 @@ check("plainTryIds", plainTryIds(triesOfRows([
   const failedTake = takeStarted("acc~me", S1, (hn[STUDIO_EARLY_KEYS.at] as number) + 1, hn);
   const failed = failedTake ? await failedTake.then(() => "resolved", () => "rejected") : "none taken";
   check("takeStarted: the boot read's clean answer is taken; a failed one rejects for the normal read", [clean, failed], [true, "rejected"]);
+  // the audit's follow-up to 327: a boot script that runs AFTER the Studio's first read (a browser that ran the module
+  // late) asks nothing — nobody would take its answer. The first read leaves the mark even with nothing to take.
+  const marked: Record<string, unknown> = {};
+  const nothing = takeStudioEarly("acc~me", S1, marked, 1_000);
+  const lateBoot = boot("/studio", hint, ok, marked);
+  check("late boot: the first read leaves the taken mark (nothing to take); a boot after it asks nothing and writes no key", [nothing, marked[TAKEN], lateBoot.asked.length, Object.values(READ_KEYS).map((k) => lateBoot[k])], [null, true, 0, [undefined, undefined, undefined, undefined]]);
+  const viaStarted: Record<string, unknown> = {};
+  resetStarted();
+  takeStarted("acc~me", null, 1_000, viaStarted);
+  check("late boot: takeStarted (useSessions' first read) leaves the mark too", [viaStarted[TAKEN], boot("/studio", { who: "acc~me", kept: null }, ok, viaStarted).asked.length], [true, 0]);
   // the hint
   const ls = new Map<string, string>();
   const st = { setItem: (k: string, v: string) => void ls.set(k, v), removeItem: (k: string) => void ls.delete(k) };
@@ -339,14 +350,49 @@ check("plainTryIds", plainTryIds(triesOfRows([
   const sessW = readFileSync("src/components/studio/play/session/useSessions.ts", "utf8");
   const menu = readFileSync("src/components/shell/AccountMenu.tsx", "utf8");
   const earlySrc = readFileSync("src/lib/studio/studioEarly.ts", "utf8");
-  check("wiring: the root layout runs the boot script; the Studio writes the hint on read and on pick; sign-out clears it; one URL builder", [
-    lay.includes("<script dangerouslySetInnerHTML={{ __html: STUDIO_EARLY_BOOT }} />"),
+  check("wiring: the root layout runs the boot script first in its body, as an async module; the Studio writes the hint on read and on pick; sign-out clears it; one URL builder", [
+    /<body className="min-h-full flex flex-col">\s*\{\/\*[^]*?\*\/\}\s*<script type="module" async dangerouslySetInnerHTML=\{\{ __html: STUDIO_EARLY_BOOT \}\} \/>/.test(lay),
     sessW.includes('if (studio === "all") writeStudioHint(who, kept);'),
     sessW.includes('if (studio === "all") writeStudioHint(who, id);'),
     /await createClient\(\)\.auth\.signOut\(\);\s*clearStudioHint\(\);/.test(menu),
     earlySrc.includes('fetch(k===null?${j(openUrlOf("all", null))}:${j(openUrlOf("all", MARK))}.replace(${j(MARK)},k),'),
     readFileSync("src/components/studio/play/openEarly.ts", "utf8").includes("const boot = takeStudioEarly(who, kept, host, now);"),
   ], [true, true, true, true, true, true]);
+}
+
+// OP9 ahead of the stylesheets (12-12): the boot script is an async inline MODULE, so it does not wait for the page's
+// stylesheets (a plain inline script does: on www it left 2–5 ms after the 17th). Pinned here: it runs as a module would
+// (strict code, no top-level this), React renders it in place with both attributes, and a build of this source carries it
+// ahead of every plain inline script (the theme's waits for the stylesheets and holds the parser, so a script after it waits).
+{
+  type Box = Record<string, unknown> & { asked: string[] };
+  const strictBox = (): Box => {
+    const box = { asked: [] as string[] } as Box;
+    box.location = { pathname: "/studio" };
+    box.localStorage = { getItem: () => JSON.stringify({ who: "acc~me", kept: S1 }) };
+    box.fetch = (url: string) => { box.asked.push(url); return Promise.resolve(new Response("{}", { status: 200 })); };
+    box.window = box;
+    box.JSON = JSON;
+    box.Date = Date;
+    runInNewContext(`"use strict";${STUDIO_EARLY_BOOT}`, box);
+    return box;
+  };
+  const sb = strictBox();
+  check("module: the boot script reads the same in strict code, and uses no top-level this", [sb.asked, /\bthis\b/.test(STUDIO_EARLY_BOOT)], [[openUrlOf("all", S1)], false]);
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createElement } = await import("react");
+  const html = renderToStaticMarkup(createElement("div", null, createElement("script", { type: "module", async: true, dangerouslySetInnerHTML: { __html: STUDIO_EARLY_BOOT } })));
+  check("module: React renders it in place, type=module and async kept", html, `<div><script type="module" async="">${STUDIO_EARLY_BOOT}</script></div>`);
+  // the built page, when a `next build` newer than the layout and the boot script is in .next (a stale or missing build is
+  // not checked: it says nothing about this source): the boot script is there once, as the async module
+  const BUILT = ".next/server/app/login.html";
+  const builtAt = existsSync(BUILT) ? statSync(BUILT).mtimeMs : 0;
+  if (builtAt > Math.max(statSync("src/app/layout.tsx").mtimeMs, statSync("src/lib/studio/studioEarly.ts").mtimeMs)) {
+    const built = readFileSync(BUILT, "utf8");
+    const mod = built.indexOf(`<script type="module" async="">${STUDIO_EARLY_BOOT}</script>`);
+    const firstInline = built.search(/<script>(?!<\/script>)/); // the first plain inline script: the parser waits there
+    check("module: the built page carries it once, as the async module, ahead of every plain inline script", [built.split(STUDIO_EARLY_BOOT).length - 1, mod > 0, firstInline > mod], [1, true, true]);
+  } else console.log("  (module: no build newer than the layout in .next, the built-page check is not run)");
 }
 
 // the 4 s deadline: a taken early read that never answers is abandoned (useSessions reads again); a late answer is ignored

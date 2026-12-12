@@ -27,6 +27,7 @@
 //   name and day as a small tag (withByTags / byTagOf — Saved's tag), team mode only; never a section's title or facts.
 
 import { isLiteParams, isSwapJob, isUpscaleRow, isVideoJob, type Job } from "@/lib/jobs";
+import type { FeedRunInfo, FeedRuns } from "@/lib/feedRunRows";
 import { readRunParams, isModelRunRow } from "@/lib/models/types";
 import { imageClassOf, videoClassOf } from "@/lib/models/sizeClass";
 import { settingRowsOf } from "@/lib/models/settingRows";
@@ -112,29 +113,9 @@ export const fmtClock = (seconds: number): string => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-// ── the runs the Feed read (workflow_runs: the batch a child belongs to, the workflow's id / slug / name) ──
-export type FeedRunInfo = {
-  parent: string | null;
-  workflowId: string | null;
-  slug: string | null;
-  name: string;
-  /** the person who started it (workflow_runs.started_by; null = not recorded; absent = read without the column) */
-  startedBy?: string | null;
-  /** when it was started (workflow_runs.created_at) — the By row's day */
-  at?: string | null;
-  /** SB2: what its outputs were made from (runFromOf: its `place`, `photo` or `reel` input); null = nothing known (a
-   *  model's own run: its row says what it was sent); absent = read without it */
-  from?: string | null;
-};
-export type FeedRuns = ReadonlyMap<string, FeedRunInfo>;
-
-/** SB2 (2026-12-03): what a run's outputs were made from — the picture a Character swap reproduces and Describe &
- *  generate describes (`place`), a Carousel's picture of her (`photo`), the reel a video swap remakes (`reel`) — as the
- *  runs read takes them (inputs->>place …); only a web address counts. Pure. */
-export function runFromOf(r: { place?: unknown; photo?: unknown; reel?: unknown }): string | null {
-  for (const v of [r.place, r.photo, r.reel]) if (typeof v === "string" && /^https?:\/\//.test(v) && v.length <= 2048) return v;
-  return null;
-}
+// ── the runs the Feed read (workflow_runs: the batch a child belongs to, the workflow's id / slug / name): the type and
+// runFromOf live in lib/feedRunRows.ts since 2026-12-12 (the made-with route reads the same runs on the server)
+export { runFromOf, type FeedRunInfo, type FeedRuns } from "@/lib/feedRunRows";
 /** child run → its batch (groupRuns' `parents`) */
 export function parentsOf(runs: FeedRuns): RunParents {
   const m = new Map<string, string>();

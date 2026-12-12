@@ -7,17 +7,21 @@
 // from (its `place`, `photo` or `reel` input: FeedRunInfo.from) — then the batches the children named; kept for the
 // page's life and in sessionStorage (a run's batch, definition and inputs never change), so a batch paints as one group
 // from the snapshot on.
+// SP-W5 2 (2026-12-12): the columns and the row → info rule are lib/feedRunRows.ts (the server reads the same);
+// noteRuns(rows, asked) lays runs a server route already read (GET /api/characters/made-with hands its page's runs over)
+// into the store, so the hook asks the database for none of them.
 
 import { useEffect, useSyncExternalStore } from "react";
 import { feedRunOf } from "@/components/feed/jobsView";
-import { runFromOf, type FeedRunInfo, type FeedRuns } from "@/components/feed/feedItems";
+import type { FeedRunInfo, FeedRuns } from "@/components/feed/feedItems";
+import { RUN_COLS_BASE, RUN_COLS_BY, RUNS_READ_MAX, runInfoOf, type FeedRunRow } from "@/lib/feedRunRows";
 import { createClient } from "@/lib/supabase/client";
 import type { Job } from "@/lib/jobs";
 import { missingColumn } from "@/lib/team";
 
 const RUNS_KEY = "rs.feed.runs";
 const RUNS_KEEP = 500;
-export const RUNS_READ_MAX = 100;
+export { RUNS_READ_MAX };
 const known = new Map<string, FeedRunInfo>();
 /** runs already asked about (answered or not — a run the read did not return stays unnamed) */
 const asked = new Set<string>();
@@ -65,14 +69,6 @@ function keep(): void {
     // storage refused: kept for the page's life only
   }
 }
-type RunRow = {
-  id: string; parent_run_id: string | null; workflow_id: string | null; workflow_slug: string | null; name: string | null; started_by?: string | null; created_at?: string | null;
-  place?: string | null; photo?: string | null; reel?: string | null;
-};
-/** SB2: + what its outputs were made from — three short strings of its inputs (runFromOf) */
-const RUN_COLS_BASE = "id, parent_run_id, workflow_id, workflow_slug, name:definition->>name, place:inputs->>place, photo:inputs->>photo, reel:inputs->>reel";
-/** + who started it and when (started_by) */
-const RUN_COLS_BY = `${RUN_COLS_BASE}, started_by, created_at`;
 /** false once the database answered that started_by is not there (the page's life) */
 let runsByCol = true;
 async function readRuns(ids: string[]): Promise<void> {
@@ -90,21 +86,32 @@ async function readRuns(ids: string[]): Promise<void> {
           runsByCol = false; // no started_by on this database — the runs without it
           ({ data, error } = await read(RUN_COLS_BASE));
         }
-        for (const r of (data ?? []) as unknown as RunRow[]) {
-          const parent = r.parent_run_id ? r.parent_run_id.toLowerCase() : null;
-          known.set(r.id.toLowerCase(), {
-            parent, workflowId: r.workflow_id, slug: r.workflow_slug, name: typeof r.name === "string" ? r.name : "",
-            startedBy: typeof r.started_by === "string" && r.started_by ? r.started_by : null,
-            at: typeof r.created_at === "string" ? r.created_at : null,
-            from: runFromOf(r),
-          });
-          if (parent && !asked.has(parent)) next.push(parent);
+        for (const r of (data ?? []) as unknown as FeedRunRow[]) {
+          const [id, info] = runInfoOf(r);
+          known.set(id, info);
+          if (info.parent && !asked.has(info.parent)) next.push(info.parent);
         }
       }
     } catch {
       // a failed read: the rows stay their own runs, unnamed, until the next page
     }
     todo = [...new Set(next)];
+  }
+  keep();
+  changed();
+}
+
+/** Runs a server route already read, both rounds, for rows it answered (see the header): kept as if this store had read
+ *  them. `were` (the ids the route looked up: lib/feedRunRows namedRunIdsOf of its rows) and every batch the runs name
+ *  count as asked; a run it did not find stays unnamed, as after this store's own read. */
+export function noteRuns(rows: readonly FeedRunRow[], were: readonly string[]): void {
+  seed();
+  for (const id of were) asked.add(id.toLowerCase());
+  for (const r of rows) {
+    const [id, info] = runInfoOf(r);
+    known.set(id, info);
+    asked.add(id);
+    if (info.parent) asked.add(info.parent);
   }
   keep();
   changed();
