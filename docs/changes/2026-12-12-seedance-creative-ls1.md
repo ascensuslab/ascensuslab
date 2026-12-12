@@ -36,3 +36,14 @@ L3 bar → worker duration; W2/W3/S5 repinned to the 120 s cap).
 
 **Not tested with a paid call:** the first real Write on a long clip is the check that OpenRouter takes the bigger inline
 video (the node refuses over 48 MB after the re-encode, in words).
+
+## LS2 · the tag under the Length (2026-12-12, same day)
+
+**Ask (Bartolic, 15:06Z):** "When we change the length … this should warn us that this is not the actual length of the
+video; this is the length that neon will try to summarize the video to." · "And this is only recommended to lower cost."
+
+While Neon condenses the clip (the same rule as the write run's line, `isCondensed`: the Length more than a second
+under the clip), a label tag sits under the Length row — **"Neon summarizes 90 s → 15 s"** — with its hover tip (the
+Studio's HoverTips): "Not the clip's length · Your clip is 90 s. Neon summarizes it into 15 s and Seedance makes a 15 s
+video. Only recommended to lower the cost." On Auto with a clip over 30 s the tag shows too, and its tip says why
+(Seedance makes 30 s at most) without the cost line. Pure: `scCondenseOf`. Golden L4.

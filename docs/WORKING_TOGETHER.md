@@ -116,6 +116,10 @@ the Playground too. What this means for you:
 - 2026-12-12 · SP-W5 1b · `src/app/api/trending/profiles/feed/route.ts` (TH-AC1b) no longer sets `maxDuration = 30`
   (the agency client's 15 s timeout bounds it under the default 300 s), for the same cold-function reason; with it the
   swap poll, Account types and one run. `docs/changes/2026-12-12-page-reads-warm-spw5.md`.
+- 2026-12-12 · SP-W5 1c · `src/lib/wardrobeFromOutputs.ts` (RD1p) `madeFromOf`: a copy whose output has no run stamp is
+  now written `'{}'` + checked instead of left unchecked; the derived chain found none for it either, and one unchecked
+  copy makes every outfit index build scan all generations (All outfits 0.74 → 1.4 s). A failed stamp read still writes
+  nothing. `docs/changes/2026-12-12-library-copy-checked-spw5.md`.
 - 2026-12-12 · Wave 4 A4/A7/A8 · `src/lib/dubbing/server.ts`, `media.ts`, `eleven.ts`, `model.ts` (DB1/DB2): one lay per
   finished dub (a claim on the history entry, `lay`), a 404 at ElevenLabs = failed (`DUB_WORDS.gone`), ffmpeg's partial
   output removed on a failure, cutPart's unlink awaited. `docs/changes/2026-12-12-wave4-dubbing.md`.

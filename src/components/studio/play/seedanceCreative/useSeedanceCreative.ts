@@ -25,7 +25,7 @@ import type { CharacterWithAssets } from "@/lib/characters";
 import type { CatalogModel } from "@/lib/models/types";
 import { SC_CLIP_MAX_S, SC_NEON, SC_VIDEO_MODEL, scWriteUsd, type ScItemRole } from "@/lib/seedanceCreative/model";
 import {
-  SC_ENGINE, SC_HER_KEYS, SC_HER_NAMES, SC_NAME, checkPrompt, scBindingOf, scLengthOf, generateBlocked, herDefaults, herOf, itemsFor, lookOf, missingLine, readScSettings, scManifestOf, scRequestOf, scSettingsValue, sentImages, setHerPick, tagOfUrl, writeBlocked,
+  SC_ENGINE, SC_HER_KEYS, SC_HER_NAMES, SC_NAME, checkPrompt, scBindingOf, scCondenseOf, scLengthOf, generateBlocked, herDefaults, herOf, itemsFor, lookOf, missingLine, readScSettings, scManifestOf, scRequestOf, scSettingsValue, sentImages, setHerPick, tagOfUrl, writeBlocked,
   type ScHerKey, type ScItem, type ScSettings,
 } from "@/lib/studio/seedanceCreative";
 import type { NewTry } from "../useStudioRuns";
@@ -130,6 +130,8 @@ export function useSeedanceCreative(opts: {
   const fallback = typeof durField?.default === "number" && durField.default > 0 ? durField.default : SEEDANCE_MIN_DURATION_S;
   const ownLength = settings.params.duration;
   const length = useMemo(() => (durField ? scLengthOf(ownLength, !clipUrl ? false : clipReading ? undefined : clipSeconds, fallback) : null), [durField, ownLength, clipUrl, clipReading, clipSeconds, fallback]);
+  /** LS2: the tag under the Length while Neon condenses the clip */
+  const condensed = useMemo(() => scCondenseOf(clipSeconds, length), [clipSeconds, length]);
   const lengthField = useMemo(() => (durField && length ? { ...durField, kind: "slider" as const, options: undefined, min: length.min, max: length.max, step: 1 } : null), [durField, length]);
   const set = useMemo(() => {
     const out: Record<string, StudioValue> = { ...studioStarts(fields, "video"), ...settings.params };
@@ -277,7 +279,7 @@ export function useSeedanceCreative(opts: {
 
   return {
     settings, setSettings, clip, setClip, clipMax: SC_CLIP_MAX_S, own, her, items, setHer, picked, addItem, removeItem, nameItem, pickFor, setPickFor, put,
-    manifest, tagOf, images, model, panel, formValues, sent, set, setParam, length, lengthField,
+    manifest, tagOf, images, model, panel, formValues, sent, set, setParam, length, lengthField, condensed,
     writing, writeWhy, writeUsd, write, report, missing, blocked, usd, generate, lbExtra,
   };
 }
