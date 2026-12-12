@@ -31,7 +31,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { HISTORY_K_MAX, readBatchGens, readHistoryPage, type HistoryRead } from "@/lib/history/read";
-import { readHistoryRoute } from "@/components/history/historyRoute";
+import { readHistoryFirst, readHistoryRoute } from "@/components/history/historyRoute";
 import { passQueue, type PassQueue } from "@/components/history/passQueue";
 import { aggsOf, withAgg, type Agg } from "@/components/history/batchAggs";
 import { patchRows } from "@/components/history/historyLive";
@@ -173,7 +173,8 @@ export function useHistoryRuns(): HistoryData {
     if (full && k <= HISTORY_K_MAX) {
       const ctl = new AbortController();
       route.current = { ctl, k };
-      const r = await readHistoryRoute(k, true, ctl.signal);
+      // the page's first read takes the document's early read when there is one (lib/early/historyEarly.ts)
+      const r = !prev && k === 1 ? await readHistoryFirst(ctl.signal) : await readHistoryRoute(k, true, ctl.signal);
       route.current = null;
       if ("aborted" in r) {
         // Show older asked a larger page, or the page left: this answer is not wanted and nothing falls back —
