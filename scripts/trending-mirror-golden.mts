@@ -239,6 +239,8 @@ type Agency = {
   /** /sync's profile entries' extra keys (library_etag) by handle */
   syncProfileExtra: Record<string, Row>;
   libs: Record<string, { reels: Row[]; posts: Row[]; highlights: Row[] }>;
+  /** profiles whose /highlights answers 404 (their reels and posts answer) */
+  highlights404?: Set<string>;
   accountTypes: Row[];
   briefs: Row[];
   syncOverride?: Row;
@@ -289,7 +291,7 @@ function fakeAgency(a: Agency) {
       const h = decodeURIComponent(lib[1]);
       const l = a.libs[h];
       if (!l) return null;
-      if (lib[2] === "highlights") return { profile: { handle: h, network: "instagram" }, highlights: clone(l.highlights), total: l.highlights.length };
+      if (lib[2] === "highlights") return a.highlights404?.has(h) ? null : { profile: { handle: h, network: "instagram" }, highlights: clone(l.highlights), total: l.highlights.length };
       const all = l[lib[2] as "reels" | "posts"];
       const at = Number(sp.get("cursor") ?? 0);
       const n = Number(sp.get("limit") ?? 100);
@@ -788,6 +790,38 @@ section("(j) the trends: the list first, per-id bounded");
   check("j: a failed list page → the words, 8 by id, 4 deferred; no row deleted (KP1: the unlisted STALE kept too)", [
     /the list's page 1 failed/.test(rBad.errors.join(" · ")), rBad.trends && [rBad.trends.pages, rBad.trends.per_id, rBad.trends.deferred, rBad.trends.unlisted_kept], bad.tables.trending_items.filter((x) => x.deleted_at).map((x) => x.id),
   ], [true, [0, 8, 4, 1], []]);
+}
+
+section("(k) OP6 12-12: a library that fails during its refresh is neither counted nor cleaned");
+{
+  // a: /reels answers 404 (no longer followed) · b: reels and posts read to the end, /highlights 404 · c: the control
+  const handles = ["a", "b", "c"];
+  const ag: Agency = { ...agencyNow(), trending: [], profiles: handles.map((h) => profileRaw(h)), libs: {}, accountTypes: [], briefs: [] };
+  ag.libs.b = { reels: [libItem("R-b", "b")], posts: [], highlights: [] };
+  ag.libs.c = { reels: [libItem("R-c", "c")], posts: [], highlights: [] };
+  ag.highlights404 = new Set(["b"]);
+  const db = fakeDb({
+    // each holds one reel its listing no longer has (would count 1 each) and the listed one, stamped at OLD
+    trending_items: handles.flatMap((h) => [storedItem(libItem(`old-${h}`, h)), storedItem(libItem(`R-${h}`, h))]),
+    trending_profiles: handles.map((h, i) => storedProfile(profileRaw(h), i, { library_dirty_at: new Date(Date.parse(OLD) + i * 60_000).toISOString() })),
+    trending_highlights: [],
+    trending_account_types: [],
+    trending_model_briefs: [],
+    trending_sync: [],
+  });
+  const r = await mirror(db.admin, {}, depsOf(fakeAgency(ag).get, { t: Date.parse(T0) }, sinkOf()));
+  const dirtyLeft = db.tables.trending_profiles.filter((p) => p.library_dirty_at).map((p) => p.handle).sort();
+  check("k: a (404) and b (highlights 404) failed and stay dirty; c refreshed and clean", [r.libraries?.refreshed, r.libraries?.failed, dirtyLeft], [1, 2, ["a", "b"]]);
+  check("k: only c's unread row is counted (a and b not counted at all)", r.libraries?.items_unseen_kept, 1);
+  check("k: the words, one per failed library", [
+    /@a library: reels: the agency answered 404 \(not followed\) — left dirty/.test(r.errors.join(" · ")),
+    /@b library: highlights: the agency answered 404 — left dirty/.test(r.errors.join(" · ")),
+    /@c library/.test(r.errors.join(" · ")),
+  ], [true, true, false]);
+  check("k/KP1: nothing hidden in any of the three; the unchanged listed rows keep their stamp (stale)", [
+    db.tables.trending_items.filter((x) => x.deleted_at != null).length,
+    db.tables.trending_items.filter((x) => String(x.id).startsWith("R-")).map((x) => String(x.seen_at) < T0),
+  ], [0, [true, true, true]]);
 }
 
 console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);

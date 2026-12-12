@@ -7,6 +7,7 @@ import "./hairline.css";
 import { ConfirmHost } from "@/components/ui/Dialog";
 import { BRAND } from "@/lib/brand";
 import { LIBRARY_EARLY_BOOT } from "@/lib/early/libraryEarly";
+import { STUDIO_EARLY_BOOT } from "@/lib/studio/studioEarly";
 
 // Type: the system stack, no web fonts — hairline.css sets --font-ui / --font-num to the system UI and mono stacks.
 
@@ -47,6 +48,8 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         {/* OP10: a document load of /library starts its list read now, not after the page's code (src/lib/early/libraryEarly.ts) */}
         <script dangerouslySetInnerHTML={{ __html: LIBRARY_EARLY_BOOT }} />
+        {/* OP9: a document load of /studio starts its open read now, from the kept-session hint (src/lib/studio/studioEarly.ts) */}
+        <script dangerouslySetInnerHTML={{ __html: STUDIO_EARLY_BOOT }} />
         {/* the (app) layout's strip + panel own all chrome */}
         {children}
         {/* drop 12: the one confirm surface the promise service renders into */}
