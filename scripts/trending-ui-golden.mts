@@ -106,6 +106,8 @@ import { definition as IMAGE_DEF } from "@/lib/workflows/builtins/image";
 import { getLlmModel } from "@/lib/workflows/llmCatalog";
 import { MODELS } from "@/lib/llm-models";
 import { SWAP_NO_FACE } from "@/lib/swapGraph";
+import { SWAP_DO } from "@/lib/characterSwap/video";
+import { NEON_VIDEO_OFF } from "@/lib/reels/definition";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { selectable, selectAllOf, setBarOf, setCharacterOf, setIdsText, setEstimateFallback, setPickOf, toggleOf, withCopies } from "@/components/trending/trendingModel";
 
@@ -1116,7 +1118,9 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   // BK1 repin (2026-12-01, the owner: "remove blueprint entirely and just use that engine but in like bulk mode"): the
   // set's reels go to the Video Studio's Character swap (swapHandoffHref: ?engine=character-swap&reels=…&for=…)
   check("(r) Trending (the tab AND a library): ActionSetBar + PhoneActionBar, Open in Character swap (no Studio panel), it ends Select mode and goes to the Video Studio's Character swap with the reels; a library's tools add Recreate; no set Copy sheet, no price, no Queued toast; the tab picks posts (libraryPick)", [
-    /<ActionSetBar\s/.test(tp), /<PhoneActionBar tools=\{toolsOf\(true\)\}/.test(tp), /onDo=\{openSwap\}/.test(tp), !/<StudioPanel\b/.test(tp) && /label: "Open in Character swap"/.test(tp),
+    // HR1 repin (2026-12-12): the label is SWAP_DO's (lib/characterSwap/video.ts, shared with Saved) — "Open in the Studio"
+    // while the video Character swap is off (the reels go into the Video Studio's drop box), else "Open in Character swap"
+    /<ActionSetBar\s/.test(tp), /<PhoneActionBar tools=\{toolsOf\(true\)\}/.test(tp), /onDo=\{openSwap\}/.test(tp), !/<StudioPanel\b/.test(tp) && /doLabel=\{SWAP_DO\.label\}/.test(tp) && /import \{ SWAP_DO, swapHandoffHref \} from "@\/lib\/characterSwap\/video"/.test(tp) && SWAP_DO.label === (NEON_VIDEO_OFF ? "Open in the Studio" : "Open in Character swap"),
     /setSelState\(null\);[\s\S]{0,80}router\.push\(swapHandoffHref\(reelIds, forId\)\)/.test(tp), /\.\.\.\(libSel \? \{ recreate: \{ posts: rset\.posts\.length, onClick: openRecreate \} \} : \{\}\)/.test(tp),
     /<CopySheet|useSetPrice|QueuedToast|onQueued|<SetBar\b|<PhoneSelBar\b|ruleBar/.test(tp), /const pick = libraryPick;/.test(tp), /pick: pick\(r\),/.test(tp), tp.includes('import "@/components/trending/panel/panel.css";'),
   ], [true, true, true, true, true, true, false, true, true, true]);
