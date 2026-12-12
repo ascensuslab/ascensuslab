@@ -32,3 +32,8 @@ one profile read, next reads again; removed seat 403 x3). REPINS: team L (forget
 team P (the owner's read through accountReadsOf). Plants (10, all red): early reads used whatever account, a failed
 miss kept, window from the end, forgetSession keeps the miss, a forgotten read remembered, no joining, owner ids
 before the removed seat, the early reads' failure met before the profile, no early start, the old seat's answer kept.
+
+**SP-W5 12 (pins only, the audit's two green plants on 369):** early reads that REJECT (a dropped socket) leave no
+unhandled rejection: dropped after a switch, dropped behind a locked profile, and read where used (503). The member's
+account's own switch unreadable (or.error) → 503 ACCOUNT_UNCHECKED, cold and with an expired entry (it was unpinned on
+main too). Plants: the early member read not settled (red), the `or.error` line removed (red).
