@@ -26,6 +26,7 @@
     "settings-line:golden": "tsx scripts/settings-line-golden.mts",
     "voice:golden": "tsx scripts/voice-golden.mts",
     "voice:her-golden": "tsx scripts/her-voice-golden.mts",
+    "voice:preview-golden": "tsx scripts/voice-preview-golden.mts",
     "dubbing:golden": "tsx scripts/dubbing-golden.mts",
     "voice-engine:golden": "tsx scripts/voice-engine-golden.mts",
     "seedance-creative:golden": "tsx scripts/seedance-creative-golden.mts",

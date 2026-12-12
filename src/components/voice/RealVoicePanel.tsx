@@ -2,7 +2,7 @@
 
 // RV1b (2026-12-05, docs/VOICE.md "The UI"; contract docs/changes/2026-12-05-realvoice-rv1.md): "Make her say" — under her
 // voices on the Character page, for a login on the RV gate only (VoiceSection asks useVoiceGate; off it, this never mounts).
-//   - the head: her voice's orb (its family; livelier while the line is made) · "Make her say" · the voice menu (≥ 2 voices)
+//   - the head: her voice's orb (its family; livelier while the line is made; VP1: a click plays her voice's sample) · "Make her say" · the voice menu (≥ 2 voices)
 //   - the text box and its counter against the engine's cap (1 500)
 //   - Output (Voice note · Video voice · Dry) · Place (Auto, then the places by group — the Place menu; off for Dry) ·
 //     Engine (Auto · v3 · v4) · Rewrite out loud (on by default)
@@ -14,12 +14,13 @@ import AnchoredPop from "@/components/ui/AnchoredPop";
 import Button from "@/components/ui/Button";
 import type { AgencyVoice } from "@/lib/trending/agencyVoices";
 import type { VoicePlace } from "@/lib/voice/places";
-import VoiceOrb from "./VoiceOrb";
+import PreviewOrb from "./PreviewOrb";
 import { Chevron, PlaceMenu, Tick } from "./PlaceMenu";
 import VoiceLineRow from "./VoiceLineRow";
 import { RV_ENGINES, RV_MAX_CHARS, RV_PRESETS, sayLine, useVoiceLines, type RvEngine, type RvPreset } from "./useRealVoice";
 
-/** the voice menu (she has two voices or more): each voice with its small orb */
+/** the voice menu (she has two voices or more): each voice with its small orb — a click on the orb plays the voice's free
+ *  sample (VP1, PreviewOrb), a click on the name picks it */
 function VoiceMenu({ voices, value, families, onPick }: { voices: readonly AgencyVoice[]; value: string; families: Record<string, string>; onPick: (id: string) => void }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -32,21 +33,22 @@ function VoiceMenu({ voices, value, families, onPick }: { voices: readonly Agenc
       </button>
       <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} className="rv-pop" role="menu" label="Voice" align="right">
         {voices.map((v) => (
-          <button
-            key={v.voice_id}
-            type="button"
-            role="menuitemradio"
-            aria-checked={v.voice_id === value}
-            className={`rv-row${v.voice_id === value ? " on" : ""}`}
-            onClick={() => {
-              onPick(v.voice_id);
-              setOpen(false);
-            }}
-          >
-            <span className="ck">{v.voice_id === value ? <Tick /> : null}</span>
-            <VoiceOrb seed={v.voice_id} family={families[v.voice_id]} size={16} />
-            <span className="nm">{v.voice_name}</span>
-          </button>
+          <div key={v.voice_id} className="rv-vrow" role="presentation">
+            <PreviewOrb voice={v} family={families[v.voice_id]} size={16} nativeTip />
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={v.voice_id === value}
+              className={`rv-row${v.voice_id === value ? " on" : ""}`}
+              onClick={() => {
+                onPick(v.voice_id);
+                setOpen(false);
+              }}
+            >
+              <span className="ck">{v.voice_id === value ? <Tick /> : null}</span>
+              <span className="nm">{v.voice_name}</span>
+            </button>
+          </div>
         ))}
       </AnchoredPop>
     </>
@@ -105,7 +107,7 @@ export default function RealVoicePanel({ characterId, name, voices, families, pl
     <div className="rv" data-rv="" data-rv-busy={busy ? "1" : undefined}>
       <div className="rv-say">
         <div className="rv-head">
-          <VoiceOrb seed={voice.voice_id} family={families[voice.voice_id]} size={40} active={busy} label={voice.voice_name} />
+          <PreviewOrb voice={voice} family={families[voice.voice_id]} size={40} active={busy} nativeTip />
           <div className="rv-title">
             <span className="t">Make her say</span>
             <span className="s">{busy ? "Making her line" : spoken ? "Rewritten the way she would say it out loud" : "Said as typed"}</span>

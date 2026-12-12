@@ -6,8 +6,9 @@
 // only when the model takes audio), and for Real voice the lip-sync engine (VEED · Sync v3, each one's price per second
 // from the catalog). Every setting explains itself on hover / keyboard focus (ui/HoverTips, mounted by StudioPlay in the
 // Video Studio; texts: lib/toolHints HER_VOICE_HINTS) — no native titles. Mounted only when useHerVoice says `visible`
-// (the RV gate, a video model, her picked, ≥ 1 voice of hers).
-import VoiceOrb from "@/components/voice/VoiceOrb";
+// (the RV gate, a video model, her picked, ≥ 1 voice of hers). VP1 (2026-12-12): a click on her orb plays her voice's free
+// sample (PreviewOrb), again = stop.
+import PreviewOrb from "@/components/voice/PreviewOrb";
 import { PlaceMenu } from "@/components/voice/PlaceMenu";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { HER_VOICE_HINTS as H, herVoiceEngineSay, usdOf } from "@/lib/toolHints";
@@ -27,7 +28,7 @@ export default function HerVoiceControl({ ui, onChange }: { ui: HerVoiceUi; onCh
   return (
     <section className="bp-sec hv" aria-label="Her voice" data-hv={v.on ? "on" : "off"}>
       <div className="hv-head">
-        <VoiceOrb seed={ui.voice.voice_id} family={ui.families[ui.voice.voice_id]} size={24} active={ui.busy} label={ui.voice.voice_name} />
+        <PreviewOrb voice={ui.voice} family={ui.families[ui.voice.voice_id]} size={24} active={ui.busy} />
         <span className="hv-t">
           <span className="t">Her voice</span>
           <span className="s">{ui.busy ? "Making her line" : v.on ? "Said by her real voice" : "The model's own audio"}</span>
