@@ -122,7 +122,6 @@ import { Krea2Block, Krea2Foot } from "./krea2/Krea2Bar";
 import { VOICE_ENGINE, VOICE_NAME, isVoiceEngine } from "@/lib/studio/voiceEngine";
 import { useVoiceEngine } from "./voice/useVoiceEngine";
 import { VOICE_PLACE, VoiceBlock, VoiceFoot } from "./voice/VoiceBar";
-import { VoiceStrip, VoiceTryView } from "./voice/VoiceOutput";
 import { useSwapViews } from "./swap/useSwapViews";
 // CSW4: Character swap in the Video Studio (swapVideo/)
 import { CHARACTER_SWAP_VIDEO, SWAP_VIDEO_NAME, handedReels, isCharacterSwapVideo, videoTryOf } from "@/lib/characterSwap/video";
@@ -626,7 +625,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const describe = useDescribePress({ on: describeOn, draft, setDraft, sizeOf, add: runs.add, drop: runs.drop, select: setSel });
   // K2: Krea 2 i2i on RunPod RTX 5090 with dynamic HF LoRAs
   // VE1: the Voice engine's bar, press and tries (its own list, not workflow runs)
-  const voice = useVoiceEngine({ on: voiceOn, draft, setDraft, character, seconds: (url) => sizes.get(url)?.seconds ?? null, onNoKey });
+  const voice = useVoiceEngine({ on: voiceOn, draft, setDraft, character, seconds: (url) => sizes.get(url)?.seconds ?? null, add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
   const krea2 = useKrea2Press({ on: krea2On, draft, character, setDraft, add: runs.add, drop: runs.drop, select: setSel });
   // CB2: the Carousel's bar and press
   const carousel = useCarousel({ on: carouselOn, draft, setDraft, character, add: runs.add, drop: runs.drop, select: setSel });
@@ -1707,12 +1706,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           </div>
           )}
         </aside>
-        <main className={`bp-main${(voiceOn ? voice.tries?.length : list.length) ? "" : " empty"}${sessFull ? " st-sessfull" : ""}`} data-studio={engineKind} hidden={side.on !== "output"}>
+        <main className={`bp-main${list.length ? "" : " empty"}${sessFull ? " st-sessfull" : ""}`} data-studio={engineKind} hidden={side.on !== "output"}>
           <MediaDrags pics={shownPics}>
           <div className="bp-out">
-            {voiceOn ? (
-              <VoiceTryView v={voice} herName={(id) => characters?.find((c) => c.id === id)?.name ?? null} />
-            ) : shown && shown.tool ? (
+            {shown && shown.tool ? (
               <ToolTry
                 key={shown.key}
                 no={shownNo}
@@ -1868,7 +1865,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         <div className="st-infosec">
                           <span className="k">{shownUsed.characterId ? "Engine · character" : "Engine"}</span>
                           <span className="v">
-                            {modelLabel(shownUsed.model)}
+                            {engineLabel(shownUsed.model)}
                             {shownUsed.characterId ? ` · ${characters?.find((c) => c.id === shownUsed.characterId)?.name ?? "her"}` : ""}
                           </span>
                         </div>
@@ -1912,8 +1909,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               </>
             )}
           </div>
-          {voiceOn ? <VoiceStrip v={voice} /> : null}
-          {!voiceOn && (list.length || sessions.list?.length) ? (
+          {list.length || sessions.list?.length ? (
             // SS3: one header row — the sessions (chips, +, ⋯), the template filter as one menu; on the right the count,
             // Select and All in History, or while picking the Feed's set bar
             <div className="bp-runs" aria-label="Your tries">

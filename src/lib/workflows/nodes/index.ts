@@ -19,8 +19,9 @@ import { modelNode } from "./model";
 import { runpodNode } from "./runpod";
 import { scriptNode } from "./script";
 import { templateNode } from "./template";
+import { lipsyncNode, voiceNode } from "./voice";
 
-const NODES: readonly NodeDef[] = [llmNode, templateNode, scriptNode, measureNode, mediaNode, characterNode, modelNode, runpodNode];
+const NODES: readonly NodeDef[] = [llmNode, templateNode, scriptNode, measureNode, mediaNode, characterNode, modelNode, runpodNode, voiceNode, lipsyncNode];
 
 export const registry: NodeRegistry = Object.freeze(Object.fromEntries(NODES.map((n) => [n.kind, n])));
 

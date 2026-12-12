@@ -286,11 +286,11 @@ export function VoiceDetail() {
       </div>
       <p className="vp-note cb-in">{VOICE_WORDS.pane}</p>
       <div className="bp-mgrp">1 · The voice</div>
-      {row(Icon.film(14), "A video: dubbed, the speaker's own voice", "ElevenLabs Dubbing", "agency plan")}
-      {row(Icon.spark(13), "A line: said in her CRM voice (or any)", "ElevenLabs", "agency plan")}
+      {row(Icon.film(14), "The reel: dubbed, the speaker's own voice", "ElevenLabs Dubbing", "agency plan")}
+      {row(Icon.spark(13), "Or your line: said in her CRM voice (or any)", "ElevenLabs", "agency plan")}
       <div className="bp-mgrp">2 · The lip-sync</div>
       {LIP_MODELS.map((m) => row(Icon.film(14), `${m.name} · ${m.via}${m.temporary ? " · temporary" : ""}`, m.temporary ? "Until it is on Atlas" : "On your Atlas key", `$${m.usdPerSecond}/s`))}
-      <p className="vp-note">Every step stays in the try. Listen to the voice first, then lip-sync, or redo either one alone.</p>
+      <p className="vp-note">One press = one try: the voice, then the lip-sync. It lands in your tries and sessions like any engine&apos;s.</p>
     </>
   );
 }

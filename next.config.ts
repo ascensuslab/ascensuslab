@@ -77,6 +77,8 @@ const nextConfig: NextConfig = {
     // RV1a (2026-12-05, docs/VOICE.md): RealVoice mixes the voice note with ffmpeg (src/lib/voice/mixer.ts) and measures
     // the MP3 — every route under /api/voice (say spawns it; the others share its module graph)
     "/api/voice": ["./node_modules/ffmpeg-static/ffmpeg"],
+    // VE1 (2026-12-12): a Voice run's step (the worker's signed call) says her line and takes a dub's audio out
+    "/api/webhooks/voice-step": ["./node_modules/ffmpeg-static/ffmpeg"],
   },
   // H1 lockdown (2026-10-24, security audit S6): the non-breaking header set, on every path. No frames (the app is
   // never framed: clickjacking of the spend buttons), no plugins, no <base> hijack, no MIME sniffing, the referrer cut to
