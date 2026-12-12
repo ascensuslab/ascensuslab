@@ -136,6 +136,7 @@ import { useLive } from "./live/useLive";
 import { ClaudeBadge } from "./live/ClaudeBadge";
 import { SessionsButton, useSessionView } from "./session/SessionView";
 import { SaveButton, useSaveTries } from "./session/SaveTries";
+import { leftOutWords } from "@/lib/downloadSet";
 import { SaveToLibraryButton } from "./session/SaveToLibrary";
 import { isOutfitExtraction } from "@/lib/studio/outfitExtraction";
 import { useSavedFiles } from "@/components/feed/useSavedMarks";
@@ -1176,6 +1177,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const isOutfitTry = (t: Tile, prompt?: string | null): boolean =>
     !t.tool && t.take === null && !isCarouselEngine(t.model) && !isCharacterSwapVideo(t.model) && isOutfitExtraction(prompt ?? t.prompt, tplNameOf(t));
   const pickedTiles = picked ? strip.filter((t) => picked.has(t.key)) : [];
+  // SV7 (2026-12-12, Bartolic: "yes fix"): Save counts only the picked tries that made something; the rest (still
+  // generating, or failed) are left out and the toast says how many
+  const pickedDone = pickedTiles.filter((t) => filesOf(t).length > 0).length;
+  const pickedNotDone = pickedTiles.length - pickedDone;
   const outfitPick = pickedTiles.length > 0 && pickedFiles.length > 0 && pickedTiles.every((t) => isOutfitTry(t)) && pickedFiles.every((f) => !VIDEO_URL_RE.test(f.url));
   // SV6 (Adam, 2026-12-06): outfits go to the Library only — a pick that mixes outfits with other tries greys Save out and
   // says why, with one click to untick the outfits (the rest then saves to Saved as usual)
@@ -1977,7 +1982,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     >
                       <SetDownloadButton n={picked.size} busy={zipping} onClick={() => void downloadPicked()} />
                       {outfitPick ? (
-                        <SaveToLibraryButton urls={pickedFiles.map((f) => f.url)} herId={outfitPickHer} characters={characters} n={picked.size} refs={pickedTiles.flatMap((t) => t.refs ?? [])} />
+                        <SaveToLibraryButton urls={pickedFiles.map((f) => f.url)} herId={outfitPickHer} characters={characters} n={pickedDone} refs={pickedTiles.flatMap((t) => t.refs ?? [])} />
                       ) : mixedPick ? (
                         <>
                           <span className="st-mixnote" role="status" {...tipAttrs(mixTip)}>
@@ -1996,9 +2001,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                           </button>
                         </>
                       ) : (
-                        <button type="button" className="tr-copyset" aria-disabled={!pickedFiles.length || saving.busy} title="Save the picked tries to a folder in Saved" onClick={!pickedFiles.length || saving.busy ? undefined : (e) => void saving.save(pickedFiles.map((f) => f.url), e.currentTarget.getBoundingClientRect())}>
+                        <button
+                          type="button"
+                          className="tr-copyset"
+                          aria-disabled={!pickedFiles.length || saving.busy}
+                          title={pickedFiles.length ? (pickedNotDone ? `Save the finished ones to a folder in Saved (${leftOutWords(pickedNotDone)})` : "Save the picked tries to a folder in Saved") : "Nothing finished to save yet"}
+                          onClick={!pickedFiles.length || saving.busy ? undefined : (e) => void saving.save(pickedFiles.map((f) => f.url), e.currentTarget.getBoundingClientRect(), pickedNotDone)}
+                        >
                           {Glyph.bookmark(13)}
-                          {`Save ${picked.size}`}
+                          {`Save ${pickedDone}`}
                         </button>
                       )}
                       <SetCompareButton n={pickedFiles.length} onClick={() => setComparing(true)} />

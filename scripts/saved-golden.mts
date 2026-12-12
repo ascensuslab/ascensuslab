@@ -1228,8 +1228,16 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const page = src("src/components/studio/play/StudioPlay.tsx");
   check("(o) the Studio: Save looks the files up, then the Feed's picker on their rows from her Generations folder (on <body>); the set bar's Save the same, from its button", [
     /const found = await findSavedOutputs\(urls\);/.test(tries), /<SavePicker mode=\{\{ kind: "save", ids: \[\], characterId: null, outputs: open\.found\.rows, home: open\.found\.home \}\}/.test(tries), /createPortal\(/.test(tries),
-    /saving\.save\(pickedFiles\.map\(\(f\) => f\.url\), e\.currentTarget\.getBoundingClientRect\(\)\)/.test(page), /\{saving\.picker\}/.test(page),
+    // REPIN SV7 (2026-12-12): the set bar's Save also hands over how many picked tries made nothing yet
+    /saving\.save\(pickedFiles\.map\(\(f\) => f\.url\), e\.currentTarget\.getBoundingClientRect\(\), pickedNotDone\)/.test(page), /\{saving\.picker\}/.test(page),
   ], [true, true, true, true, true]);
+  // SV7 (2026-12-12, Bartolic: "yes fix"): a picked try still generating (or failed) was counted in "Save N" and left out
+  // without a word — now "Save N" counts the tries that made something, and the toast names the rest (the Feed's words)
+  check("(o) SV7 the set bar's Save: N = the picked tries that made something; the rest left out, said in the toast", [
+    /const pickedDone = pickedTiles\.filter\(\(t\) => filesOf\(t\)\.length > 0\)\.length;/.test(page), /const pickedNotDone = pickedTiles\.length - pickedDone;/.test(page),
+    /\{`Save \$\{pickedDone\}`\}/.test(page), /\{`Save \$\{picked\.size\}`\}\s*<\/button>\s*\)\}/.test(page),
+    /const left = leftOutDetail\(open\?\.notDone \?\? 0, open\?\.found\.missing \?\? 0\);/.test(tries), /notDone \? leftOutWords\(notDone\) : ""/.test(tries),
+  ], [true, true, true, false, true, true]);
   check("(o) SP3 the picker: the start folder picked only when it is there; nothing is made from the picker (no New row, no New folder)", [
     /const sel = picked === undefined \? \(homeAt\?\.id \?\? null\) : picked;/.test(pick), /createSavedFolder|withHomeRow|HOME_ROW|data-new-folder|makeHome/.test(pick),
   ], [true, false]);

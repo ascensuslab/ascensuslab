@@ -14,27 +14,32 @@ import SavePicker, { Glyph, type PickerDone } from "@/components/saved/SavePicke
 import { savedHref } from "@/components/saved/SaveRows";
 import { findSavedOutputs, type OutputsFound } from "@/components/saved/useSaved";
 import { SAVED_COPY } from "@/lib/saved/model";
+import { leftOutWords } from "@/lib/downloadSet";
 import { toast } from "@/components/ui/feedback";
 import { useIsPhone } from "@/lib/useIsPhone";
 
 /** the files that are no output of the account's (a browser-only frame or drawing), in words */
 export const leftOutLine = (n: number): string =>
   !n ? "" : n === 1 ? "1 file isn’t a finished generation, so it stays out of Saved." : `${n} files aren’t finished generations, so they stay out of Saved.`;
+/** SV7 (2026-12-12): the toast's detail — the picked tries still generating (or failed: nothing made), then the files
+ *  that are no output; "" = none left out */
+export const leftOutDetail = (notDone: number, missing: number): string => [notDone ? leftOutWords(notDone) : "", leftOutLine(missing)].filter(Boolean).join(" · ");
 
 /** Save → the picker on these files' rows; `busy` while their rows are looked up (the button waits); `picker` = the open
- *  picker (render it anywhere: it is portalled) */
+ *  picker (render it anywhere: it is portalled). `notDone` = the picked tries with nothing made yet (Select's set bar:
+ *  still generating, or failed) — left out, and the toast says so */
 export function useSaveTries() {
   const router = useRouter();
   const phone = useIsPhone();
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<{ at: DOMRect | null; found: OutputsFound } | null>(null);
-  const save = async (urls: readonly string[], at: DOMRect | null) => {
+  const [open, setOpen] = useState<{ at: DOMRect | null; found: OutputsFound; notDone: number } | null>(null);
+  const save = async (urls: readonly string[], at: DOMRect | null, notDone = 0) => {
     if (busy || !urls.length) return;
     setBusy(true);
     try {
       const found = await findSavedOutputs(urls);
       if (!found.rows.length) toast({ kind: "err", title: "Nothing to save", detail: "Only finished generations go to Saved." });
-      else setOpen({ at, found });
+      else setOpen({ at, found, notDone });
     } catch (e) {
       toast({ kind: "err", title: "Not saved", detail: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -42,13 +47,13 @@ export function useSaveTries() {
     }
   };
   const done = (d: PickerDone) => {
-    const left = open?.found.missing ?? 0;
+    const left = leftOutDetail(open?.notDone ?? 0, open?.found.missing ?? 0);
     setOpen(null);
     const id = d.folder.id;
     toast({
       kind: "ok",
       title: d.n > 1 ? SAVED_COPY.savedN(d.n, d.folder.path) : SAVED_COPY.savedTo(d.folder.path),
-      ...(left ? { detail: leftOutLine(left) } : {}),
+      ...(left ? { detail: left } : {}),
       ...(id ? { action: { label: SAVED_COPY.open, run: () => router.push(savedHref(id)) } } : {}),
     });
   };
