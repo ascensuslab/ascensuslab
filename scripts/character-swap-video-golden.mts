@@ -456,8 +456,11 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   ok(!/Continue all/.test(studioSrc) && !/continueAll/.test(hook), "K Continue all is gone (12-02, the owner)");
   // US1 REPIN (2026-12-05): ?engine=character-swap with ?kind=video or ?reels= picks CHARACTER_SWAP_VIDEO in unified Studio
   ok(/const eng = q\.get\("engine"\);[\s\S]{0,200}engine = eng === "character-swap"/.test(studioSrc) && /void landAll\(items\);/.test(studioSrc), "K ?engine=character-swap picks it; ?reels= land in its place");
-  ok(/const bulkBar = \(\(swapOn \|\| describeOn\) && swap\.places\.length > 1\) \|\| \(videoSwapOn && vswap\.reels\.length > 1\);/.test(studioSrc) && /tapped\.current = t\.key;\n(?:\s*\/\/[^\n]*\n)?\s*if \(bulkBar(?: \|\| t\.set)?\) return;/.test(studioSrc),
-    "K while the bar holds several reels or pictures, a tap on a try only shows it (the bar keeps them)");
+  // REPIN (12-12): UA2 d9f63d03 (12-03, the owner: "we only want that if we want that by clicking use again") made EVERY tap
+  // on a try only show it — the several-in-the-bar case (bulkBar) is now the only case, so bulkBar is gone: the tap sets
+  // the try on show and nothing else (no draft write, no restore)
+  ok(/const backTo = \(t: Tile\) => \{\s*setSel\(t\.key\);\s*tapped\.current = t\.key;\s*\};/.test(studioSrc) && !/\bbulkBar\b/.test(studioSrc),
+    "K while the bar holds several reels or pictures, a tap on a try only shows it (the bar keeps them) — UA2: so does every tap");
   const bp = readFileSync("src/app/(app)/blueprints/page.tsx", "utf8");
   ok(/redirect\(studioHref\("video", to\)\)/.test(bp) /* OP8 D5: straight to /studio?…&kind=video */ && /engine: "character-swap"/.test(bp) && !/BlueprintsPage/.test(bp), "K /blueprints redirects to the Video Studio's Character swap (its ?reels= and ?for= along)");
 }

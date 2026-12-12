@@ -61,6 +61,9 @@
 //       block (the slot's red cleared, the slot held); (o) the UI1 phone block read up to the UI2 head and (p) the UI2 CSS up to
 //       Fable's phone glue of the 2026-11-11 walk (pinned beside it); NEW (l) the lightbox's handlers and held pictures
 //        npm run characters:ui-golden   (exit 0 = N/N OK)
+// the `.css` imports of the components (lightbox.css via LibraryPage → LibrarySelect → CompareLightbox, since CP1 c4a5adde,
+// 12-03) stubbed first, as library-ui does (RD5b): without it tsx stopped at lightbox.css and no check ran
+import "./fixtures/css-stub.mts";
 import { readFileSync, readdirSync } from "node:fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -102,6 +105,7 @@ import * as LibraryPageMod from "@/components/library/LibraryPage";
 import { characterPictures, type LibCharacter } from "@/components/library/libraryModel";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
+import { claimPlayback, releasePlayback } from "@/components/voice/onePlayer";
 import { VOICE_BARS, VOICE_BAR_H, VOICE_BAR_MIN, barHeights, canDecodeSample, peaksOf, seededBars, voiceClock } from "@/lib/voiceWave";
 import type { WardrobeItem } from "@/lib/wardrobe";
 import { SLOTS, SLOT_ROWS_PHONE, slotIsDefault, slotRole, slotTitle } from "@/lib/characterSlots";
@@ -514,7 +518,10 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     idle.includes('<div class="ch-more" data-testid="made-with-more"></div>'), busy.includes('<div class="ch-more" data-testid="made-with-more">Reading…</div>'), idle.indexOf("ch-madegrid") < idle.indexOf("ch-more"), idle.includes('<span class="t">Generations</span>') && !idle.includes("tnum"), CH_COPY.reading,
   ], [true, true, true, true, "Reading…"]);
   // CP2: only final generations — no failed row, no step on the way (final: false), no Clean outfit try (step first / retry)
-  const fj = (id: string, status: string, workflow?: Record<string, unknown>, prompt = "Elena at the beach") => ({ id, dbId: id, status, prompt, startedAt: 0, params: workflow ? { workflow } : {} }) as unknown as Job;
+  // REPIN (12-12): a workflow row's stamp carries its run and step, as every writer stamps it (params.workflow { runId,
+  // stepId, key, final }); the fixture had key + final alone, which feedRunOf (FG1 33d18d7d) reads as no stamp, so the
+  // step on the way stayed — this check was written in CP2 8568d33 while the golden could not run (lightbox.css)
+  const fj = (id: string, status: string, workflow?: Record<string, unknown>, prompt = "Elena at the beach") => ({ id, dbId: id, status, prompt, startedAt: 0, params: workflow ? { workflow: { runId: "11111111-2222-4333-8444-555555555555", stepId: `s-${id}`, ...workflow } } : {} }) as unknown as Job;
   check("(i) CP2 her grid keeps final generations only: a plain row and a final step stay; a step on the way, a failed row, a Clean outfit try and a Studio outfit extraction leave", [
     finalGenerationsOf([fj("a", "done"), fj("b", "done", { key: "swaps", final: true }), fj("c", "done", { key: "depth", final: false }), fj("d", "error"), fj("e", "done", { key: "first", final: true }), fj("f", "done", { key: "retry", final: true }), fj("g", "done", { key: "run", final: true }, "Extract the complete outfit worn by the person in this image and present it as a ghost mannequin product photo")]).map((j) => j.id),
   ], [["a", "b"]]);
@@ -541,12 +548,16 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   check("(j) mergeById: an answered row not held is not added; a held row not answered is kept; nothing answered → the same array", [mergeById(rows, [row("x9", T("900000"))]) === rows, mergeById(rows, [done]).length, mergeById(rows, []) === rows], [true, 6, true]);
   check("(j) mergeById: the jsonb compared by its text (a progress that moved → a new array)", [mergeById(rows, [{ ...copy(rows[0]), params: { seed: 1 } }]) === rows, mergeById(rows, [{ ...copy(rows[0]), params: { seed: 1, progress: { pct: 40 } } }]) !== rows], [true, true]);
   const data = readFileSync("src/components/characters/useCharacterData.ts", "utf8");
-  const tick = data.slice(data.indexOf("// LG1: the live tick"), data.indexOf("// the next older page (see the header)"));
-  check("(j) useMadeWith: `live` = an in-flight row; the 15 s tick reads only those by id with the same match and lays them over (committed only on a change); the interval never reads the first page", [
+  // REPIN (12-12): the tick's comment lost its "LG1: " in CLEANUP 040f55df (11-19) and gained "one read at a time" (a
+  // ticking guard) — the slice found nothing; now anchored on the comment as it reads, the guard pinned too
+  const tickAt = data.indexOf("// the live tick — the in-flight rows by id");
+  const tick = tickAt < 0 ? "" : data.slice(tickAt, data.indexOf("// the next older page (see the header)"));
+  check("(j) useMadeWith: `live` = an in-flight row; the 15 s tick reads only those by id with the same match and lays them over (committed only on a change), one read at a time; the interval never reads the first page", [
     /const live = \(rows \?\? \[\]\)\.some\(isInflightRow\);/.test(data), /setInterval\(\(\) => void tick\(\), MADE_WITH_LIVE_MS\)/.test(data), /MADE_WITH_LIVE_MS = 15_000;/.test(data),
     /const ids = inflightIds\(s\.rows\);[\s\S]*await readMadeWith\(id, \{ ids \}\);/.test(tick), /const rows = mergeById\(cur\.rows, data\);\s*if \(rows !== cur\.rows\) commit\(\{ \.\.\.cur, rows \}\);/.test(tick),
+    /\|\| ticking\.current\) return;[\s\S]*ticking\.current = true;[\s\S]*finally \{\s*ticking\.current = false;/.test(tick),
     /limit\(|mergePage|load\(/.test(tick), /setInterval\(\(\) => void load\(\)/.test(data),
-  ], [true, true, true, true, true, false, false]);
+  ], [true, true, true, true, true, true, false, false]);
   check("(j) the first page: on the mount and on the window's focus, ≤ once per 15 s since the last first-page read", [
     /lastFirst\.current = Date\.now\(\);\s*const \{ rows: data, error: e \} = await readMadeWith\(id\);/.test(data),
     /const onFocus = \(\) => \{\s*if \(Date\.now\(\) - lastFirst\.current >= MADE_WITH_LIVE_MS\) void load\(\);\s*\};\s*window\.addEventListener\("focus", onFocus\);/.test(data),
@@ -877,8 +888,24 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   const tileSrc = readFileSync("src/components/characters/VoiceTile.tsx", "utf8");
   check("(l) CH1 the tile's wiring: the peaks decoded once (fetch → OfflineAudioContext.decodeAudioData → peaksOf), only where the browser may read the file (canDecodeSample); one voice at a time; the app's one volume", [
     /decodeAudioData\(/.test(tileSrc) && /peaksOf\(/.test(tileSrc) && /const decoded = new Map/.test(tileSrc), /!canDecodeSample\(src\)/.test(tileSrc),
-    /if \(playingNow && playingNow !== a\) playingNow\.pause\(\);/.test(tileSrc), /followVolume\(/.test(tileSrc), /<audio[^>]*controls/.test(tileSrc.replace(/^\s*\/\/.*$/gm, "")),
+    // REPIN (12-12): the one-voice rule moved to src/components/voice/onePlayer.ts in RV1b bfb524da (12-05), shared with the
+    // RealVoice lines — the tile claims on play and lets go on pause and on unmount; the rule itself is run below
+    /onPlay=\{\(e\) => \{\s*claimPlayback\(e\.currentTarget\);/.test(tileSrc) && /onPause=\{\(e\) => \{[^}]*releasePlayback\(a\);/.test(tileSrc) && /return \(\) => releasePlayback\(el\);/.test(tileSrc),
+    /followVolume\(/.test(tileSrc), /<audio[^>]*controls/.test(tileSrc.replace(/^\s*\/\/.*$/gm, "")),
   ], [true, true, true, true, false]);
+  {
+    // the one-voice rule, run: b plays → a paused; a let go → a claim of c pauses only b; a paused one let go → no pause
+    const fake = () => { const f = { paused: 0, pause() { f.paused++; } }; return f; };
+    const [a, b, c] = [fake(), fake(), fake()];
+    const el = (x: ReturnType<typeof fake>) => x as unknown as HTMLAudioElement;
+    claimPlayback(el(a)); claimPlayback(el(a)); claimPlayback(el(b));
+    const one = [a.paused, b.paused];
+    releasePlayback(el(a)); claimPlayback(el(c));
+    const two = [a.paused, b.paused, c.paused];
+    releasePlayback(el(c)); claimPlayback(el(a));
+    check("(l) CH1 one voice at a time (onePlayer): a second voice pauses the first, its own replay does not; letting go of one that is not playing changes nothing; the last let go → the next claim pauses nobody",
+      [one, two, [a.paused, b.paused, c.paused]], [[1, 0], [1, 1, 0], [1, 1, 0]]);
+  }
 
   // ── voiceWave: the pure helpers ──
   const ramp = Array.from({ length: 96 }, (_, i) => (i % 2 ? -1 : 1) * (Math.floor(i / 2) + 1) / 48);
@@ -1007,11 +1034,14 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   ], [2, 0, 0, 0]);
   const on = draw({ startSel: [a.id, b.id] });
   const strip = (() => { const i = on.indexOf('<div class="chl-strip"'); return i < 0 ? "" : on.slice(i, on.indexOf('<div class="chl-body">', i)); })();
-  check("(n) LB6 in the mode: the bar at the strip's right end (after New folder) — \"2 selected\", Rename (off at 2) · Move 2 pictures to · Remove 2 pictures from Anna Lush · Done; no Tag as, no Add to…; her tiles toggle (both ticked)", [
+  check("(n) LB6 in the mode: the bar at the strip's right end (after New folder) — \"2 selected\", Compare 2 · Rename (off at 2) · Move 2 pictures to, then Remove from Anna Lush (2) in words · Done; no Tag as, no Add to…; her tiles toggle (both ticked)", [
     strip.indexOf("data-folder-new") < strip.indexOf('<div class="libp-selbar">') && strip.indexOf('<div class="libp-selbar">') > 0, /data-sel-line="true">2 selected</.test(strip),
     [...strip.matchAll(/<button type="button" class="ib" aria-label="([^"]+)" title="[^"]+" aria-disabled="(true|false)"/g)].map((m) => `${m[2] === "true" ? "-" : ""}${m[1]}`),
     count(on, "data-tag-as"), count(on, "data-add-to"), count(strip, ">Done<"), count(on, 'class="lib-tile manage on" aria-pressed="true"'), count(on, 'data-select="on"'),
-  ], [true, true, ["-Rename", "Move 2 pictures to", "Remove 2 pictures from Anna Lush"], 0, 0, 1, 2, 1]);
+    // REPIN (12-12): CP1 c4a5adde (12-03) put Compare first among the tools; DN2 8db92064 (12-12, Adam's agent) made Remove
+    // a button in words with her photo, after the tools (it was a trash icon read as Delete) — same label, same action
+    /<\/div><button type="button" class="lib-btn libp-unlink" aria-disabled="false" aria-label="Remove 2 pictures from Anna Lush" data-unlink=""[^>]*>(?:(?!<\/button>)[\s\S])*Remove from Anna Lush \(2\)<\/button><button type="button" class="tr-quiet" title="Leave Select mode" data-select-done="true">Done<\/button>/.test(strip),
+  ], [true, true, ["Compare 2", "-Rename", "Move 2 pictures to"], 0, 0, 1, 2, 1, true]);
   const phOn = draw({ phone: true, startSel: [a.id] });
   check("(n) LB6 the phone in the mode: the summary line (1 selected · Select all 2 · Done) in place of the strip; the bar is on document.body (not in the section's markup)", [
     /<div class="tr-count sel" data-sel-summary="true"><span class="l" data-sel-line="true">1 selected<\/span><button type="button" class="all" aria-disabled="false" data-select-all="true">Select all 2<\/button>/.test(phOn),
@@ -1452,12 +1482,17 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   // glue is pinned beside them.
   const glueAt = ccss.indexOf("/* the phone (Fable's glue, 2026-11-11 walk)");
   const ui2 = ccss.slice(ccss.indexOf("/* ── UI2 (2026-11-11"), glueAt < 0 ? undefined : glueAt);
-  const glue = glueAt < 0 ? "" : ccss.slice(glueAt);
+  // REPIN (12-12): K2 11414bb6 (12-06) put its section after the glue, so "the glue ends the file" no longer held: the glue
+  // ends at the next section's head, and nothing after it touches the sheet's wrap (the glue still has the last word)
+  const glueEnd = glueAt < 0 ? -1 : ccss.indexOf("/* ── ", glueAt);
+  const glue = glueAt < 0 ? "" : ccss.slice(glueAt, glueEnd < 0 ? undefined : glueEnd);
+  const afterGlue = glueEnd < 0 ? "" : ccss.slice(glueEnd);
   check("(p) UI2 its CSS (after UI1's block, no @media of its own — INT1 REPIN: then Fable's phone glue): a menu near the screen's right edge opens to the left (.end), an extra's menu 236; below 1440 the sheet goes under her turn and its families wrap; her turn's drag takes the sideways moves only (pan-y: a finger still scrolls the phone's page); at 390 her turn and the sheet never wrap (the glue)", [
     ui2.length > 0, [".ch-tmenu.end{left:auto;right:0}", ".ch-tmenu.is-extra{width:236px}", ".ch-sheetwrap{flex-wrap:wrap}", ".ch-srow{flex-wrap:wrap}", ".ch-stage .hit.drag{touch-action:pan-y}"].map((r) => ui2.includes(r)),
     ui2.includes("@media"), ccss.indexOf("/* ── UI2 (2026-11-11") > ccss.lastIndexOf("@media (max-width:700px){", glueAt < 0 ? undefined : glueAt),
     /@media \(max-width:700px\)\{\s*\.ch-sheetwrap\{flex-wrap:nowrap\}\s*\.ch-sheet\{flex:0 0 auto\}\s*\}\s*$/.test(glue),
-  ], [true, [true, true, true, true, true], false, true, true]);
+    /\.ch-sheetwrap[{ ,.:]|\.ch-sheet[{ ,:]/.test(afterGlue),
+  ], [true, [true, true, true, true, true], false, true, true, false]);
   // UI2 REPAIR NEW (2026-11-11, after review): an extra's Put in a slot knows the pictures going up. A swap into a slot being replaced
   // put the extra where the Replace landed (the server's replace deletes whoever holds the slot then); a move into an empty slot
   // uploading sent that upload to Extras. Here 02 (filled) is being replaced and 04 (empty) is uploading.
@@ -1488,7 +1523,10 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     refSrc.includes("moving={moving}") && refSrc.includes("const off = up || moving.has(p.n);") && refSrc.includes("aria-disabled={off ? true : undefined}"),
   ], [18, [["03", "pn", "03 · Right profile · swaps with the picture there", "Put in 03 Right profile"], ["05", "pn e", "05 · Face from below", "Put in 05 Face from below"]], true, true]);
   check("(p) UI2 the toast's onDismiss (feedback.tsx): runs once when it leaves — its ×, its action, an ok toast's 6 s — outside the state updater", [
-    fb.includes("onDismiss?: () => void;"), (fb.match(/item\.onDismiss\?\.\(\)/g) ?? []).length, fb.includes("setTimeout(() => dismissRef.current(item.id), OK_DISMISS_MS);"), fb.includes("onClick={() => dismiss(t.id)}"), /t\.action\?\.run\(\);\s*dismiss\(t\.id\);/.test(fb),
+    // REPIN (12-12): TR3 1539dfaa (11-27) let a toast set its own time on screen (`ms`, the Undo toast's) — the ok toast's
+    // default is still 6 s and still leaves through dismissRef (so its onDismiss runs once, outside the updater)
+    fb.includes("onDismiss?: () => void;"), (fb.match(/item\.onDismiss\?\.\(\)/g) ?? []).length,
+    fb.includes("setTimeout(() => dismissRef.current(item.id), item.ms ?? OK_DISMISS_MS);") && fb.includes("const OK_DISMISS_MS = 6000;"), fb.includes("onClick={() => dismiss(t.id)}"), /t\.action\?\.run\(\);\s*dismiss\(t\.id\);/.test(fb),
   ], [true, 1, true, true, true]);
 }
 

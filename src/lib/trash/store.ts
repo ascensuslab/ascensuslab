@@ -335,6 +335,33 @@ async function deletersFromLog(admin: SupabaseClient, accountId: string, legacy:
   for (const e of legacy) e.deleted_by = deleterFromEvents(e, events);
 }
 
+/** Put back a row a delete must not have taken (charactersServer replacedOut: trash_delete takes rows by id alone, so a
+ *  picture that left its slot between the caller's read and the delete was taken with it) → whether it came back.
+ *  `taken` = the row as trash_delete answered it in THIS request. Only the Trash row that delete wrote is put back: the
+ *  newest of `kind` whose first row is `taken`, holding that one row and nothing else, exactly as answered (an older
+ *  Trash row of the same picture — deleted, restored, changed, deleted again — holds another state; a row that took a
+ *  cascade holds more) — anything else → false, nothing restored. */
+export async function untrashOne(admin: SupabaseClient, userId: string, kind: TrashKind, taken: Record<string, unknown>): Promise<boolean> {
+  const row = await trashRowOf(admin, userId, kind, taken, true);
+  if (!row || !isTrashOf(row.payload, taken)) return false;
+  const r = await restoreTrash(admin, userId, [row.id]);
+  return r.restored > 0;
+}
+
+/** a Trash row's payload holds exactly `taken`: one table, one row, the same value (keys in any order — jsonb sorts them) */
+export function isTrashOf(payload: unknown, taken: Record<string, unknown>): boolean {
+  const tables = payload && typeof payload === "object" ? (payload as { tables?: unknown }).tables : null;
+  if (!Array.isArray(tables) || tables.length !== 1) return false;
+  const rows = tables[0] && typeof tables[0] === "object" ? (tables[0] as { rows?: unknown }).rows : null;
+  return Array.isArray(rows) && rows.length === 1 && sortedJson(rows[0]) === sortedJson(taken);
+}
+const sortedJson = (v: unknown): string =>
+  Array.isArray(v)
+    ? `[${v.map(sortedJson).join(",")}]`
+    : v && typeof v === "object"
+      ? `{${Object.keys(v as Record<string, unknown>).sort().map((k) => `${JSON.stringify(k)}:${sortedJson((v as Record<string, unknown>)[k])}`).join(",")}}`
+      : JSON.stringify(v ?? null);
+
 /** put these back (page ids: trash_items ids, `g:<generation>` for the Feed's) → how many came back, how many could not,
  *  how many rows stay in the Trash for a later restore (`left`, TR1b: what could not come back — its parent not there yet —
  *  is kept, never lost; 0 = every Trash row is gone), and the ids not found (not the account's, or already restored). */
