@@ -135,8 +135,8 @@ and a task already sleeping in a wait stays on its old version until a fresh wak
   ≈ 0.15 s on small-1x (≈ $0.02 a day at every 5 min).
 - Env on Trigger.dev for both (names only): `TRENDING_API_URL` + `CT_EXPORT_API_KEY` (falls back to `TRENDING_API_KEY`),
   the R2 names of the list above; ffmpeg / ffprobe / exiftool come from the image (`FFMPEG_PATH`, `FFPROBE_PATH`,
-  `EXIFTOOL_PATH`). On Vercel: `CT_EXPORT_ACCOUNT_IDS` (the accounts allowed to send; unset = the feature is off, `*` =
-  every non-client person — OP5b).
+  `EXIFTOOL_PATH`). Who may send (CT12): every person connected to the CRM in Settings › Trend Hub, on a deploy with the
+  agency's API (`CT_EXPORT_ACCOUNT_IDS` is no longer read).
 
 ## Known edges
 - A task that exits (paused, finished) and a new wake in the **same minute** share the idempotency key: the wake gets the
