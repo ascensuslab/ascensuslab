@@ -265,6 +265,7 @@ export const DUB_WORDS = {
   tooLong: "This video is too long for the ElevenLabs plan — dub a part of it (From / To) or a shorter video.",
   badLink: "ElevenLabs couldn't read this video — upload it again (MP4, MOV or WebM).",
   timeout: "ElevenLabs didn't answer in time — try again.",
+  gone: "ElevenLabs no longer has this dub (it was deleted there) — delete it here and dub it again.",
   failed: "The dub couldn't be made this time — try again.",
 } as const;
 

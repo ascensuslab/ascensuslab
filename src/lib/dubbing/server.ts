@@ -6,7 +6,8 @@
 //   refresh → GET the project and its language target; once "completed", the dubbed FLAC (a signed URL) is laid on the
 //             dubbed video (media.ts layDubbedTrack: the video stream copied, the FLAC as its sound) and the MP4 put in
 //             the voice store (`generations/<owner>/dubbing/<id>.mp4|mp3`) so the browser plays and downloads OUR copy.
-//             One refresh lays it (a claim on the history entry, wave 4 A4).
+//             One refresh lays it (a claim on the history entry, wave 4 A4); a dub ElevenLabs answers 404 for is failed
+//             in words (A8).
 //             A Dubbing v1 dub of the history (DB1, no `engine`) is still followed through the v1 endpoints.
 //   remove  → DELETE at ElevenLabs (the project, or the v1 dub), the entry out of the history, and the local copy deleted
 //             (the R2 copy is kept: the app never deletes from the buckets — originals are sacred, CLAUDE.md)
@@ -21,10 +22,11 @@ import { Upload } from "@aws-sdk/lib-storage";
 import type { FileStore } from "@/lib/voice-engine/ports";
 import { IMMUTABLE_CACHE, R2_BUCKET, r2Client, storableTypeOrThrow } from "@/lib/r2";
 import { voiceStoreMode } from "@/lib/voice/store";
-import { ElevenDubbing } from "@/lib/dubbing/eleven";
+import { ElevenDubbing, isElNotFound, type ElLanguage, type ElProject } from "@/lib/dubbing/eleven";
 import { cutPart, layDubbedTrack } from "@/lib/dubbing/media";
 import { dubPartSeconds, dubPriceOf } from "@/lib/dubbing/price";
 import {
+  DUB_WORDS,
   dubContentTypeOf,
   dubErrorWords,
   dubFailureOf,
@@ -175,11 +177,23 @@ async function releaseLay(store: FileStore, ownerId: string, id: string, token: 
   await store.updateJson<unknown>(dubIndexKey(ownerId), (cur) => (findDub(cur, id)?.lay?.token === token ? patchDub(cur, id, { lay: null }) : undefined)).catch(() => {});
 }
 
+/** ElevenLabs no longer has the dub (its 404 on the project, the language or a v1 dub — deleted there): failed in words,
+ *  never asked again (wave 4 A8, 12-12: it stayed "working", the page polling it every 5 s for good) */
+const goneOf = (now: string): Partial<DubItem> => ({ state: "failed", error: DUB_WORDS.gone, finished_at: now, lay: null });
+
 /** v2: ElevenLabs' project + language → the history's patch (the file laid and stored once completed). */
 async function refreshV2(el: ElevenDubbing, media: DubMedia, store: FileStore, ownerId: string, item: DubItem, now: string): Promise<Partial<DubItem>> {
-  const p = await el.getProject(item.id);
-  const languageId = item.languageId ?? p.language_ids[0] ?? null;
-  const l = languageId && p.status !== "failed" ? await el.getLanguage(item.id, languageId) : null;
+  let p: ElProject;
+  let languageId: string | null;
+  let l: ElLanguage | null;
+  try {
+    p = await el.getProject(item.id);
+    languageId = item.languageId ?? p.language_ids[0] ?? null;
+    l = languageId && p.status !== "failed" ? await el.getLanguage(item.id, languageId) : null;
+  } catch (e) {
+    if (isElNotFound(e)) return goneOf(now);
+    throw e;
+  }
   const state = dubV2StateOf(p.status, l?.status);
   const sec = p.media?.duration_s ?? item.durationSec;
   // auto-detect: the project answers source_language null (OpenAPI), the source transcript carries the language once
@@ -213,7 +227,13 @@ async function refreshV2(el: ElevenDubbing, media: DubMedia, store: FileStore, o
 
 /** v1: the DB1 path, unchanged. */
 async function refreshV1(el: ElevenDubbing, store: FileStore, ownerId: string, item: DubItem, now: string): Promise<Partial<DubItem>> {
-  const d = await el.get(item.id);
+  let d: Awaited<ReturnType<ElevenDubbing["get"]>>;
+  try {
+    d = await el.get(item.id);
+  } catch (e) {
+    if (isElNotFound(e)) return goneOf(now);
+    throw e;
+  }
   const state = dubStateOf(d.status, d.error);
   const patch: Partial<DubItem> = {
     status: d.status || item.status,
