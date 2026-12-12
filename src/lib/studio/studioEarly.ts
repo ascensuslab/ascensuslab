@@ -3,7 +3,8 @@
 //   - The hint: the Studio writes { who, kept } (the keeper, and the session it keeps open or null when none is kept yet:
 //     a browser that never picked a session tab gains too) to STUDIO_HINT_KEY whenever it reads or changes the kept
 //     session; it is removed on sign-out and when there is no keeper. Nothing else is in it.
-//   - STUDIO_EARLY_BOOT, an inline script in the root layout (beside the Library's): on /studio, with a hint, it writes
+//   - STUDIO_EARLY_BOOT, an async inline module, first in the root layout's body (12-12: a plain inline script waited for
+//     the page's 17 stylesheets, and so would any script after one): on /studio, with a hint, it writes
 //     the start time FIRST, then starts the same GET useSessions makes (openUrlOf — one builder for both), and keeps the
 //     promise on window. The promise never rejects: any failure, a non-2xx answer or bad JSON → null.
 //   - takeStudioEarly(): the Studio's first read takes it ONCE, only for the same keeper and the same kept id (null
