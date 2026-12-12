@@ -5,11 +5,14 @@
 // own storage is added as it is. What the drop carries is read by lib/mediaDrop.ts.
 // The area spreads `bind` on its element and renders <DropHint> inside it; `.bp-dropzone` (blueprints.css) draws the
 // outline while a drag is over it. `addFiles` is the same path for a "Choose files" button.
+// AU1 (2026-12-12): `onSounds` — while the area takes sounds (the Studio's bar on a model with an audio input) its
+// audio files are uploaded too (never filed in the Library) and handed over apart, as sounds; null = refused as before.
 
 import { useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import { toast } from "@/components/ui/feedback";
 import { REORDER_TYPE, canTakeDrag, labelOfFile, readDrop, sortFiles, type DropAccept } from "@/lib/mediaDrop";
 import type { StudioPic } from "@/lib/studio/play";
+import type { StudioSound } from "@/lib/studio/sounds";
 import { uploadFile } from "@/lib/uploadClient";
 
 export type MediaDrop = {
@@ -24,7 +27,7 @@ export type MediaDrop = {
   addFiles: (files: File[]) => void;
 };
 
-export function useMediaDrop(opts: { accept: DropAccept; onPics: (pics: StudioPic[]) => void; off?: boolean }): MediaDrop {
+export function useMediaDrop(opts: { accept: DropAccept; onPics: (pics: StudioPic[]) => void; off?: boolean; onSounds?: ((sounds: StudioSound[]) => void) | null }): MediaDrop {
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(0);
   // the uploads answer after later renders: they call the area's newest onPics
@@ -33,8 +36,14 @@ export function useMediaDrop(opts: { accept: DropAccept; onPics: (pics: StudioPi
     latest.current = opts;
   });
 
-  const send = (ready: StudioPic[], files: File[], refused: string[]) => {
+  const send = (ready: StudioPic[], files: File[], refused: string[], sounds: File[] = []) => {
     if (refused.length) toast({ kind: "err", title: "Not added", detail: refused.join(" · ") });
+    if (sounds.length) {
+      setBusy((n) => n + sounds.length);
+      void uploadSounds(sounds, () => setBusy((n) => n - 1)).then((up) => {
+        if (up.length) latest.current.onSounds?.(up);
+      });
+    }
     if (!files.length) {
       if (ready.length) latest.current.onPics(ready);
       return;
@@ -66,13 +75,13 @@ export function useMediaDrop(opts: { accept: DropAccept; onPics: (pics: StudioPi
       e.preventDefault();
       e.stopPropagation();
       setOver(false);
-      const r = readDrop(e.dataTransfer, latest.current.accept);
-      send(r.ready, r.files, r.refused);
+      const r = readDrop(e.dataTransfer, latest.current.accept, !!latest.current.onSounds);
+      send(r.ready, r.files, r.refused, r.sounds);
     },
   };
   const addFiles = (files: File[]) => {
-    const r = sortFiles(files, latest.current.accept);
-    send([], r.files, r.refused);
+    const r = sortFiles(files, latest.current.accept, !!latest.current.onSounds);
+    send([], r.files, r.refused, r.sounds);
   };
   return { over, busy, bind, addFiles };
 }
@@ -84,6 +93,21 @@ export async function uploadPics(files: File[], onEach?: () => void): Promise<St
     files.map((f) =>
       uploadFile(f)
         .then((url): StudioPic => ({ url, kind: f.type.startsWith("video/") ? "video" : "image", label: labelOfFile(f), from: "Upload" }))
+        .finally(() => onEach?.()),
+    ),
+  );
+  const failed = done.flatMap((d, i) => (d.status === "rejected" ? [`${files[i].name}: ${d.reason instanceof Error ? d.reason.message : String(d.reason)}`] : []));
+  if (failed.length) toast({ kind: "err", title: "Upload failed", detail: failed.join(" · ") });
+  return done.flatMap((d) => (d.status === "fulfilled" ? [d.value] : []));
+}
+
+/** AU1: the audio files uploaded (their types already the allowlist's — mediaDrop.soundFile) → sounds, in order; a failed
+ *  one is left out and named in one toast. Never filed in the Library. Never throws. */
+export async function uploadSounds(files: File[], onEach?: () => void): Promise<StudioSound[]> {
+  const done = await Promise.allSettled(
+    files.map((f) =>
+      uploadFile(f, { library: false })
+        .then((url): StudioSound => ({ url, label: labelOfFile(f), from: "Upload" }))
         .finally(() => onEach?.()),
     ),
   );

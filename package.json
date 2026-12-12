@@ -134,6 +134,7 @@
     "unified-studio:golden": "tsx scripts/unified-studio-golden.mts",
     "studio:template-prompts-golden": "tsx scripts/template-prompts-golden.mts",
     "studio:source-golden": "tsx scripts/studio-source-golden.mts",
+    "studio:sounds-golden": "tsx scripts/studio-sounds-golden.mts",
     "studio:keep-golden": "tsx scripts/studio-keep-golden.mts",
     "studio:legacy-golden": "tsx scripts/studio-legacy-golden.mts",
     "size:golden": "tsx scripts/size-class-golden.mts",

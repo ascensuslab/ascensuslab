@@ -144,7 +144,8 @@ const privateAddress = (a: string): boolean => (isIP(a) === 6 ? privateV6(a) : p
 
 /** GET the file, checking every hop: the literal (fetchable), then every address the host resolves to; a
  *  redirect is followed by hand (≤ MAX_HOPS). → the final non-redirect answer. */
-async function safeGet(url: string, n: number): Promise<Response> {
+/** a public file's GET, every hop checked (see the header); exported for the Studio's voice samples (AU1) */
+export async function safeGet(url: string, n: number): Promise<Response> {
   let at = url;
   for (let hop = 0; ; hop++) {
     if (!fetchable(at)) throw new TrendingSourceError(`The feed's link to file ${n + 1} isn't a public http(s) address — not fetched.`, 422);
@@ -172,7 +173,7 @@ async function safeGet(url: string, n: number): Promise<Response> {
 }
 
 /** Stream the answer's body to R2 under `key`, counted: past the cap it stops and nothing is stored. → bytes */
-async function streamToR2(res: Response, key: string, contentType: string, n: number): Promise<number> {
+export async function streamToR2(res: Response, key: string, contentType: string, n: number): Promise<number> {
   const cap = maxBytes();
   const len = Number(res.headers.get("content-length"));
   if (Number.isFinite(len) && len > cap) {

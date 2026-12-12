@@ -9,6 +9,7 @@ import { isOwnStorageUrl } from "@/lib/media";
 import { readOrigin, type Origin } from "@/lib/originals";
 import { stampCounts, templateGroupOf, templateStampOf, templateStanding, type PastPrompt, type TemplateTexts } from "@/lib/studio/templatePrompts";
 import { readHerVoiceDraft, type HerVoiceDraft } from "@/lib/voice/herVoice";
+import { isSoundUrl, readSounds, usedSounds, type StudioSound } from "@/lib/studio/sounds";
 
 /** a picture (or a reference video) as the model gets it, with where it came from. `off` (UR1, the page's pictures
  *  only): kept in the page's pictures but left out of the try — not sent, not numbered, not in a run's stamp. `her`
@@ -40,6 +41,8 @@ export type StudioDraft = {
   template: StudioTemplateRef | null;
   /** RV1c: "Use her voice" (lib/voice/herVoice.ts) — absent until the control is first touched */
   herVoice?: HerVoiceDraft;
+  /** AU1: the sounds in the bar (lib/studio/sounds.ts), apart from the pictures — absent = none */
+  sounds?: StudioSound[];
 };
 
 /** the run's stamp (params.studio): the page as it was for this try */
@@ -57,6 +60,8 @@ export type StudioStamp = {
   template: StudioTemplateRef | null;
   edited: boolean;
   basedOn?: StudioTemplateRef;
+  /** AU1: the sounds the try sent (absent = none) */
+  sounds?: StudioSound[];
 };
 
 export const DEFAULT_MODEL = "bytedance/seedream-v5.5/edit";
@@ -128,6 +133,7 @@ export function readDraft(v: unknown): StudioDraft {
   if (isObj(v.settings)) for (const [k, s] of Object.entries(v.settings)) settings[k] = readSettings(s);
   const tries = TRIES.includes(v.tries as (typeof TRIES)[number]) ? (v.tries as number) : 1;
   const hv = readHerVoiceDraft(v.herVoice);
+  const sounds = readSounds(v.sounds);
   return {
     v: 1,
     model: str(v.model) || DEFAULT_MODEL,
@@ -138,6 +144,7 @@ export function readDraft(v: unknown): StudioDraft {
     tries,
     template: readTemplateRef(v.template),
     ...(hv ? { herVoice: hv } : {}),
+    ...(sounds.length ? { sounds } : {}),
   };
 }
 
@@ -171,6 +178,7 @@ export function picNumbers(pics: readonly { kind: "image" | "video" }[]): string
  *  "image 1" is @img1 there; spaces folded); else the try is `basedOn` it (templatePrompts.ts templateStampOf). Pure. */
 export const stampOf = (d: StudioDraft, tpl?: Pick<TemplateTexts, "prompt" | "prompts"> | string | null): StudioStamp => {
   const t = templateStampOf(d.prompt, d.template, tpl);
+  const sounds = usedSounds(d.sounds ?? []);
   return {
     v: 1,
     model: d.model,
@@ -181,6 +189,7 @@ export const stampOf = (d: StudioDraft, tpl?: Pick<TemplateTexts, "prompt" | "pr
     template: t.template,
     edited: t.edited,
     ...(t.basedOn ? { basedOn: t.basedOn } : {}),
+    ...(sounds.length ? { sounds } : {}),
   };
 };
 
@@ -189,7 +198,8 @@ export function readStudioStamp(v: unknown): StudioStamp | null {
   if (!isObj(v) || v.v !== 1 || !str(v.model) || typeof v.prompt !== "string") return null;
   const template = readTemplateRef(v.template);
   const basedOn = readTemplateRef(v.basedOn);
-  return { v: 1, model: str(v.model), prompt: v.prompt, pictures: readPics(v.pictures), settings: readSettings(v.settings), characterId: str(v.characterId) || null, template, edited: !!(template || basedOn) && v.edited === true, ...(basedOn ? { basedOn } : {}) };
+  const sounds = readSounds(v.sounds);
+  return { v: 1, model: str(v.model), prompt: v.prompt, pictures: readPics(v.pictures), settings: readSettings(v.settings), characterId: str(v.characterId) || null, template, edited: !!(template || basedOn) && v.edited === true, ...(basedOn ? { basedOn } : {}), ...(sounds.length ? { sounds } : {}) };
 }
 
 const CHARACTER_PATH = /\/characters\/[0-9a-f-]{36}\/([0-9a-f-]{36})\//i;
@@ -219,7 +229,7 @@ export function openedDraft(view: { studio?: unknown; inputs?: unknown; model?: 
   if (s) {
     const tpl = s.template && templates ? (templates.find((t) => t.id === s.template!.id) ?? null) : undefined;
     const template = stampCounts(s, tpl) ? s.template : null;
-    return { ...base, model: s.model, prompt: s.prompt, pictures: s.pictures, settings: { ...base.settings, [s.model]: s.settings }, characterId: s.characterId ?? base.characterId, template };
+    return { ...base, model: s.model, prompt: s.prompt, pictures: s.pictures, sounds: s.sounds ?? [], settings: { ...base.settings, [s.model]: s.settings }, characterId: s.characterId ?? base.characterId, template };
   }
   const inputs = isObj(view.inputs) ? view.inputs : null;
   if (!inputs || !view.model) return null;
@@ -232,8 +242,9 @@ export function openedDraft(view: { studio?: unknown; inputs?: unknown; model?: 
     else if (typeof v === "string" && /^https?:\/\//.test(v)) urls.push(v);
     else if (isValue(v)) settings[k] = v;
   }
-  const pictures = readPics(urls.filter(Boolean).map((url) => ({ url, label: "From the run", from: "Run" })));
-  return { ...base, model: view.model, prompt, pictures, settings: { ...base.settings, [view.model]: settings }, characterId: view.characterId ?? base.characterId };
+  const pictures = readPics(urls.filter((u) => u && !isSoundUrl(u)).map((url) => ({ url, label: "From the run", from: "Run" })));
+  const sounds = readSounds(urls.filter((u) => u && isSoundUrl(u)).map((url) => ({ url, label: "From the run", from: "Run" })));
+  return { ...base, model: view.model, prompt, pictures, sounds, settings: { ...base.settings, [view.model]: settings }, characterId: view.characterId ?? base.characterId };
 }
 
 // ── the shape settings (2026-11-26, Bartolic: "the sizes should show rectangles and aspect ratio") ────────────────

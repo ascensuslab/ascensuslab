@@ -91,6 +91,9 @@ room echo (the mixer has no takes) — `GET /api/voice/places` says `ready: fals
 ## Her voice in the Studio (RV1c, 2026-12-05) — `docs/changes/2026-12-05-her-voice-rv1c.md`
 - **Where**: the Video Studio, under the engine and her — only with `AccountInfo.rv`, a video model, her picked and ≥ 1 agency
   voice of hers (`useHerVoice.ts`). Off: nothing renders, nothing is asked, Generate's request is unchanged.
+  AU1 (2026-12-12, Bartolic: "for now just hide this"): only for a login on `RV_PREVIEW_EMAILS` (`AccountInfo.herVoice`);
+  the agency's other owners don't see it. Her voices reach a model's audio input through the Studio's drop box instead
+  (`docs/changes/2026-12-12-studio-sounds.md`).
 - **What**: a switch (off) → "What she says" (400), Rewrite out loud, Place, Method **Real voice** (id `lipsync`, the lip-sync pass; any video model) ·
   **Imitation** (id `audioref`, the audio reference; a model whose schema has an audio input: Seedance `reference_audios`; the model hears her line and
   speaks it in its OWN imitation — not her real voice, paid test 2026-12-05), Lip-sync engine **VEED**
