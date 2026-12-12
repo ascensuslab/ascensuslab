@@ -558,7 +558,11 @@ const r1 = await mirror(run1.admin, {}, depsOf(ag1.get, clock1, sink1));
   check("c: libraries — p2 and p4 refreshed (the dirty ones), both clean after", [r1.libraries?.picked, r1.libraries?.refreshed, profiles.get("p2")?.library_dirty_at, profiles.get("p4")?.library_dirty_at], [["instagram:p2", "instagram:p4"], 2, null, null]);
   check("c/KP1: libraries — L2 (no longer in p2's reels) KEPT visible, its last sighting older; L1 kept; L3 + L4 new (lazy)", [items.get("L2")?.deleted_at, String(items.get("L2")?.seen_at) < T0, items.get("L1")?.deleted_at, run1.tables.trending_items.find((r) => r.id === "L3")?.copy_status, run1.tables.trending_items.find((r) => r.id === "L4")?.copy_status], [null, true, null, "lazy", "lazy"]);
   check("c/KP1: libraries — the highlights: H-old (no longer listed) KEPT visible, H-new stored, its copy queued", [run1.tables.trending_highlights.find((h) => h.id === "H-old")?.removed_at, run1.tables.trending_highlights.find((h) => h.id === "H-new")?.removed_at, sink1.queued.find((q) => q.kind === "highlights")?.ids], [null, null, ["H-new"]]);
-  check("c: libraries — the counts", r1.libraries && [r1.libraries.items_new, r1.libraries.items_unseen_kept, r1.libraries.highlights_unlisted_kept], [2, 1, 1]);
+  // OP6 (12-08) repin 1 → 2: the refresh counts by the ids it read. L2 and X2 are p2 reels its listing no longer holds;
+  // X2 was stamped by this run's trend recheck (the frozen test clock = the refresh's start), which the old stamp count
+  // skipped — on a real clock that stamp is older than the refresh's start and the old count held 2 as well
+  check("c: libraries — the counts", r1.libraries && [r1.libraries.items_new, r1.libraries.items_unseen_kept, r1.libraries.highlights_unlisted_kept], [2, 2, 1]);
+  check("c: libraries — the refresh stamps a listed, unchanged row only when stale: L1 (stamped at OLD, a day before) keeps its stamp", String(items.get("L1")?.seen_at) < T0, true);
   check("c: libraries — a whole library read to the end (reels, posts, highlights of each)", ag1.asked.filter((p) => p.startsWith("/api/v1/profiles/")).map((p) => p.split("?")[0]), [
     "/api/v1/profiles/p2/reels", "/api/v1/profiles/p2/posts", "/api/v1/profiles/p2/highlights", "/api/v1/profiles/p4/reels", "/api/v1/profiles/p4/posts", "/api/v1/profiles/p4/highlights",
   ]);

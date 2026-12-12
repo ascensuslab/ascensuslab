@@ -29,7 +29,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { agencyGet } from "@/lib/trending/agency";
 import { readHighlights, readItem, readProfile } from "@/lib/trending/shape";
-import { MAX_COPY_ATTEMPTS, VISIBLE_FILTER, dbError, enqueueCopies, upsertHighlights, upsertItems, upsertProfiles, type CopyKind, type ReadContext, type UpsertCounts } from "@/lib/trending/store";
+import { MAX_COPY_ATTEMPTS, VISIBLE_FILTER, dbError, enqueueCopies, upsertHighlights, upsertItems, upsertProfiles, type CopyKind, type ReadContext, type SeenStamp, type UpsertCounts } from "@/lib/trending/store";
 import { ringTrendingLive } from "@/lib/trending/live";
 import type { TrendingItem, TrendingProfile, TrendingProfileLibrary } from "@/lib/trending/types";
 
@@ -315,6 +315,12 @@ export type LibraryWalkOptions = {
   onNext?: () => Promise<void>;
   /** the stamp the items are written with (seen_at — the mirror's replacement compares against it); default now */
   nowIso?: () => string;
+  /** how an unchanged row's seen_at is written; default: full → "always" (the resumable full walk counts what it did
+   *  not see by the stamp: its ids do not survive a resume), else "stale". The mirror's refresh passes "stale" with
+   *  `read` and counts with countUnreadLibrary (OP6, 12-08). */
+  seen?: SeenStamp;
+  /** every id the walk read, added page by page */
+  read?: Set<string>;
 };
 
 /** One followed profile's library (/reels or /posts), newest first, every page read with readPage and written with
@@ -335,7 +341,8 @@ export async function walkLibrary(
     const data = await get(`/api/v1/profiles/${encodeURIComponent(p.handle)}/${lib}?${sp}`);
     if (data === null) return { complete: false, notFollowed: true }; // no longer followed (404)
     const page = readPage(data);
-    const c = await upsertItems(admin, page.entries, ctx, o.nowIso?.(), { seen: o.full ? "always" : "stale" });
+    const c = await upsertItems(admin, page.entries, ctx, o.nowIso?.(), { seen: o.seen ?? (o.full ? "always" : "stale") });
+    for (const e of page.entries) o.read?.add(e.item.id);
     at = page.next;
     o.onPage?.(c, page.unreadable, at);
     if (!at) return { complete: true, notFollowed: false };
@@ -376,6 +383,32 @@ export async function countUnseenLibrary(admin: SupabaseClient, p: Pick<Trending
     .eq("type", lib === "reels" ? "reel" : "carousel");
   if (error) throw dbError(error, "count unseen library");
   return c ?? 0;
+}
+
+/** a page of the id read below (PostgREST answers at most 1 000 rows a request) */
+export const UNREAD_PAGE = 1000;
+/** The mirror's refresh (OP6, 12-08: it stamps seen_at only when stale): a library's live rows its walk to the end did
+ *  not read — countUnseenLibrary's scope (source 'profile', handle, network, type, not deleted), by the ids in `read`
+ *  instead of the stamp. The two agree except for a row another writer (the webhook) stamped during the refresh: the
+ *  stamp count leaves it out, this one counts it. Only after a walk read to the end. → how many. */
+export async function countUnreadLibrary(admin: SupabaseClient, p: Pick<TrendingProfile, "handle" | "network">, lib: TrendingProfileLibrary, read: ReadonlySet<string>): Promise<number> {
+  let n = 0;
+  for (let from = 0; ; from += UNREAD_PAGE) {
+    const { data, error } = await admin
+      .from("trending_items")
+      .select("id")
+      .is("deleted_at", null)
+      .eq("source", "profile")
+      .eq("profile_handle", p.handle)
+      .eq("network", p.network)
+      .eq("type", lib === "reels" ? "reel" : "carousel")
+      .order("id")
+      .range(from, from + UNREAD_PAGE - 1);
+    if (error) throw dbError(error, "read library ids");
+    const rows = (data ?? []) as { id: string }[];
+    for (const r of rows) if (!read.has(r.id)) n++;
+    if (rows.length < UNREAD_PAGE) return n;
+  }
 }
 
 /** the due filter: pending, or failed with attempts left (PostgREST or()) */

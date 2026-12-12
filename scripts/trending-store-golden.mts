@@ -32,7 +32,9 @@ import {
   mergeStats,
   libraryCurrent, planItem,
   SEEN_RESTAMP_MS,
+  SEEN_SPREAD_MS,
   UPDATE_BATCH,
+  seenSpreadOf,
   seenWrites,
   planHighlight,
   setStoreDeps,
@@ -43,7 +45,7 @@ import {
 } from "@/lib/trending/store";
 import { VISIBLE_FILTER, chooseMedia, feedItemsOut, decodeCursor, encodeCursor, highlightOut, isUnrecoverable, itemOut, keysetFilter, type StoredItemRow } from "@/lib/trending/stored";
 import { handleWebhook, type WebhookWriter } from "@/lib/trending/webhook";
-import { DUE_FILTER, queueCopies } from "@/lib/trending/reconcile";
+import { DUE_FILTER, UNREAD_PAGE, countUnreadLibrary, countUnseenLibrary, queueCopies, walkLibrary } from "@/lib/trending/reconcile";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TrendingHighlight, TrendingItem, TrendingMedia } from "@/lib/trending/types";
 
@@ -389,7 +391,7 @@ section("(f) the webhook → the writer");
 section("(g) the writes against a fake admin; the queue");
 // a tiny in-memory PostgREST: select / insert / upsert / update with eq · neq · in · is · lte · lt · gt filters
 type Row = Record<string, unknown>;
-function fakeAdmin(tables: Record<string, Row[]>, pk: Record<string, string[]>, opts: { refuseLazy?: boolean } = {}) {
+function fakeAdmin(tables: Record<string, Row[]>, pk: Record<string, string[]>, opts: { refuseLazy?: boolean; maxRows?: number } = {}) {
   const ops: string[] = [];
   const from = (table: string) => {
     const filters: ((r: Row) => boolean)[] = [];
@@ -488,7 +490,11 @@ function fakeAdmin(tables: Record<string, Row[]>, pk: Record<string, string[]>, 
       then(resolve: (v: { data: unknown; error: null }) => void) {
         const match = rows().filter((r) => filters.every((f) => f(r)));
         if (op === "select" && counting) return resolve({ data: null, count: match.length, error: null } as never);
-        if (op === "select") return resolve({ data: (window ? match.slice(window[0], window[1] + 1) : match).map((r) => ({ ...r })), error: null });
+        if (op === "select") {
+          if (opts.maxRows) ops.push(`select ${table}${window ? ` ${window[0]}-${window[1]}` : ""}`); // only the paging pins count the reads
+          const w = window ? match.slice(window[0], window[1] + 1) : match;
+          return resolve({ data: (opts.maxRows ? w.slice(0, opts.maxRows) : w).map((r) => ({ ...r })), error: null });
+        }
         const carries = (Array.isArray(payload) ? payload : [payload as Row]).some((p) => p?.copy_status === "lazy");
         if (opts.refuseLazy && table === "trending_items" && carries) {
           ops.push(`refused ${op} (lazy)`);
@@ -1259,10 +1265,10 @@ section("(n) TR-7: the incremental walks stamp seen_at only when it is old; forc
   check("n: the daily walk's re-read of an unchanged row stamped 2 days ago → counted unchanged, NO write", [c1.unchanged, f.ops.filter((o) => !o.startsWith("select")), f.tables.trending_items[0].seen_at], [1, [], ago(2 * DAY)]);
   const c2 = await upsertItems(f.admin, [{ item: reel, raw: rawReel }], ctx, NOW);
   check("n: a read to the end (always, the default) stamps it as before", [c2.unchanged, f.ops.filter((o) => o.startsWith("update")).length, f.tables.trending_items[0].seen_at], [1, 1, NOW]);
-  f.tables.trending_items[0].seen_at = ago(8 * DAY);
+  f.tables.trending_items[0].seen_at = ago(SEEN_RESTAMP_MS + SEEN_SPREAD_MS); // OP6 12-08 repin: was 8 days (now due after 7 + the id's share of 7)
   f.ops.length = 0;
   await upsertItems(f.admin, [{ item: reel, raw: rawReel }], ctx, NOW, { seen: "stale" });
-  check("n: stale mode, a stamp 8 days old → re-stamped", f.tables.trending_items[0].seen_at, NOW);
+  check("n: stale mode, a stamp 14 days old → re-stamped", f.tables.trending_items[0].seen_at, NOW);
   f.tables.trending_items[0].deleted_at = ago(DAY);
   await upsertItems(f.admin, [{ item: reel, raw: rawReel }], ctx, NOW, { seen: "stale" });
   check("n: stale mode, a hidden row listed again → deleted_at cleared", f.tables.trending_items[0].deleted_at, null);
@@ -1290,6 +1296,60 @@ section("(n) TR-7: the incremental walks stamp seen_at only when it is old; forc
   const newerT = { ...rawTrend, updated_at: "2026-10-13T12:00:00.000Z", caption: "changed" };
   await upsertItems(fw.admin, [{ item: readItem(newerT)!, raw: newerT }], {}, NOW);
   check("n: an unforced update stays conditional, one row", fw.ops.filter((o) => !o.startsWith("select")).map((o) => o.replace(/\{.*\}/, "{…}")), [`update trending_items {…} where id=${trend.id} & agency_updated_at<=2026-10-13T12:00:00.000Z → 1`]);
+}
+
+section("(p) OP6 12-08: the mirror's library refresh stamps only when stale, counts by the ids it read; restamps spread");
+{
+  const DAY = 24 * 3600_000;
+  const ago = (ms: number) => new Date(Date.parse(NOW) - ms).toISOString();
+  // the spread: a fixed share of 7 more days from the id, whole minutes
+  const ids = Array.from({ length: 7000 }, (_, i) => `profile:instagram:spread${i}`);
+  const sp = ids.map(seenSpreadOf);
+  check("p: seenSpreadOf — the same id, the same share; within [0, 7 days); whole minutes", [seenSpreadOf(reel.id) === seenSpreadOf(reel.id), sp.every((x) => x >= 0 && x < SEEN_SPREAD_MS), sp.every((x) => x % 60_000 === 0)], [true, true, true]);
+  const perDay = Array.from({ length: 7 }, (_, d) => sp.filter((x) => Math.floor(x / DAY) === d).length);
+  check("p: seenSpreadOf — 7,000 ids: every one of the 7 days gets 800 to 1,200 (one day's stamps come due over a week)", perDay.every((n) => n >= 800 && n <= 1200), true);
+  const due = SEEN_RESTAMP_MS + seenSpreadOf(reel.id);
+  const st = (age: number) => seenWrites({ id: reel.id, deleted_at: null, seen_at: ago(age) }, NOW, "stale");
+  check("p: seenWrites — stale with an id: a minute before 7 days + its share → no write; at it → write; 14 days → always", [st(due - 60_000), st(due), st(SEEN_RESTAMP_MS + SEEN_SPREAD_MS)], [false, true, true]);
+  check("p: seenWrites — 'always' still writes whatever the id", seenWrites({ id: reel.id, deleted_at: null, seen_at: NOW }, NOW, "always"), true);
+
+  // walkLibrary: the full walk keeps "always" by default; the mirror's "stale" writes nothing for an unchanged row
+  const P = { handle: "ameliaaaa18xo", network: "instagram" as const };
+  const raws = Array.from({ length: 3 }, (_, i) => ({ ...rawReel, id: `profile:instagram:walk${i}`, etag: `w${i}` }));
+  const pages: Record<string, unknown> = { "": { items: raws.slice(0, 2), next_cursor: "c2" }, c2: { items: raws.slice(2), next_cursor: null } };
+  const get = async (path: string) => pages[new URL(path, "https://x").searchParams.get("cursor") ?? ""] ?? null;
+  const fw = fakeAdmin({ trending_items: [] }, {});
+  await upsertItems(fw.admin, raws.map((r) => ({ item: readItem(r)!, raw: r })), { source: "profile", handle: P.handle }, ago(DAY));
+  fw.ops.length = 0;
+  const readIds = new Set<string>();
+  const w1 = await walkLibrary(fw.admin, P, "reels", get, { full: true, seen: "stale", read: readIds, nowIso: () => NOW });
+  check("p: the mirror's walk (full, stale) — read to the end, every id collected, NO write for 3 unchanged rows", [w1.complete, [...readIds].sort(), fw.ops.filter((o) => !o.startsWith("select")), fw.tables.trending_items.map((r) => r.seen_at)], [true, raws.map((r) => r.id).sort(), [], [ago(DAY), ago(DAY), ago(DAY)]]);
+  const w2 = await walkLibrary(fw.admin, P, "reels", get, { full: true, nowIso: () => NOW });
+  check("p: the full walk (reconcile, no `seen`) — unchanged: every row stamped, as before", [w2.complete, fw.tables.trending_items.map((r) => r.seen_at)], [true, [NOW, NOW, NOW]]);
+  fw.tables.trending_items.forEach((r) => (r.seen_at = ago(DAY)));
+  await walkLibrary(fw.admin, P, "reels", get, { full: false, nowIso: () => NOW });
+  check("p: an incremental walk stays 'stale' (TR-7)", fw.tables.trending_items.map((r) => r.seen_at), [ago(DAY), ago(DAY), ago(DAY)]);
+
+  // countUnreadLibrary: past PostgREST's 1,000-row cap, the same scope as countUnseenLibrary, the same answer
+  const START = ago(3600_000);
+  const row = (i: number, over: Row = {}): Row => ({ id: `profile:instagram:big${String(i).padStart(5, "0")}`, source: "profile", profile_handle: P.handle, network: "instagram", type: "reel", deleted_at: null, seen_at: NOW, ...over });
+  const N = 1203;
+  const unread = new Set([3, 640, 1000, 1001, 1202]); // two past the first page
+  const big: Row[] = Array.from({ length: N }, (_, i) => row(i, unread.has(i) ? { seen_at: ago(DAY) } : {}));
+  big.push(row(5001, { deleted_at: ago(DAY), seen_at: ago(DAY) }), row(5002, { profile_handle: "someone", seen_at: ago(DAY) }), row(5003, { type: "carousel", seen_at: ago(DAY) }), row(5004, { source: "telegram", seen_at: ago(DAY) }), row(5005, { network: "tiktok", seen_at: ago(DAY) }));
+  const read = new Set(big.filter((r, i) => i < N && !unread.has(i)).map((r) => String(r.id)));
+  const fc = fakeAdmin({ trending_items: big }, {}, { maxRows: UNREAD_PAGE });
+  const nNew = await countUnreadLibrary(fc.admin, P, "reels", read);
+  const nOld = await countUnseenLibrary(fc.admin, P, "reels", START);
+  check(`p: countUnreadLibrary — ${N} rows (over ${UNREAD_PAGE}): the 5 unread counted, two pages read; deleted / another handle / carousel / telegram / another network out`, [nNew, fc.ops.filter((o) => o.startsWith("select")).length], [5, 2]);
+  check("p: the id count = the stamp count on the same library", nNew, nOld);
+  check("p: a library of exactly 1,000 → 2 requests (the second empty), the count right", await (async () => {
+    const f = fakeAdmin({ trending_items: Array.from({ length: 1000 }, (_, i) => row(i)) }, {}, { maxRows: UNREAD_PAGE });
+    return [await countUnreadLibrary(f.admin, P, "reels", new Set(["profile:instagram:big00000"])), f.ops.length];
+  })(), [999, 2]);
+  // the one case they differ: another writer (the webhook) stamped an unread row during the refresh
+  big[3].seen_at = NOW;
+  check("p: an unread row another writer stamped during the refresh → the id count counts it, the stamp count did not", [await countUnreadLibrary(fc.admin, P, "reels", read), await countUnseenLibrary(fc.admin, P, "reels", START)], [5, 4]);
 }
 
 console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);
