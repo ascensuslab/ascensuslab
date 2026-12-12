@@ -416,8 +416,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     let tool: ReturnType<typeof toolKeyOf> = null;
     // BK1: ?engine=character-swap picks Character swap (/blueprints comes here); ?reels=<Trending ids> or ?kind=video
     // picks video Character swap; ?for=<character> picks her
+    // HR1 (2026-12-12): while the video Character swap is off (NEON_VIDEO_OFF) the reels go to the Video Studio as it was
+    // left (fitKind), her picked, into its drop box as a drag would put them (`reelsIn`). Before, the page was moved off
+    // the engine (engineOn) and the reels waited for its place, which never came: nothing landed (12-03 → 12-12)
     let engine: string | null = null;
     let reels: string[] = [];
+    let reelsIn = false;
     let forId: string | null = null;
     // CB2: ?engine=carousel picks the Carousel (/studio/carousel comes here), its ?photo= (our own file)
     // her picture; ?engine=character-swap&carousel=<Trending id> puts that post's slides in Character swap's place
@@ -435,13 +439,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       const eng = q.get("engine");
       const rawReels = handedReels(q.get("reels"));
       const wantVideoSwap = kindParam === "video" || rawReels.length > 0;
-      engine = eng === "character-swap" ? (wantVideoSwap ? CHARACTER_SWAP_VIDEO : CHARACTER_SWAP) : eng === "carousel" ? CAROUSEL_ENGINE : eng === "describe" ? DESCRIBE_ENGINE : eng === "krea2" ? KREA2_ENGINE : eng === "voice" ? VOICE_ENGINE : eng === "seedance-creative" ? SC_ENGINE : eng === "happywan" ? HW_ENGINE : null;
-      reels = engine === CHARACTER_SWAP_VIDEO ? rawReels : [];
+      const swapVideo = eng === "character-swap" && wantVideoSwap;
+      reelsIn = swapVideo && !!NEON_VIDEO_OFF;
+      engine = eng === "character-swap" ? (wantVideoSwap ? (reelsIn ? null : CHARACTER_SWAP_VIDEO) : CHARACTER_SWAP) : eng === "carousel" ? CAROUSEL_ENGINE : eng === "describe" ? DESCRIBE_ENGINE : eng === "krea2" ? KREA2_ENGINE : eng === "voice" ? VOICE_ENGINE : eng === "seedance-creative" ? SC_ENGINE : eng === "happywan" ? HW_ENGINE : null;
+      reels = swapVideo ? rawReels : [];
       carouselId = engine === CHARACTER_SWAP ? handedCarousel(q.get("carousel")) : null;
       const ph = (q.get("photo") ?? "").trim();
       photo = engine === CAROUSEL_ENGINE && isOwnStorageUrl(ph) ? ph : null;
       const f = (q.get("for") ?? "").trim();
-      forId = engine && /^[0-9a-f-]{36}$/i.test(f) ? f.toLowerCase() : null;
+      forId = (engine || reelsIn) && /^[0-9a-f-]{36}$/i.test(f) ? f.toLowerCase() : null;
       const id = (q.get("open") ?? "").trim();
       open = /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null;
       const fr = (q.get("from") ?? "").trim();
@@ -464,16 +470,18 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       setDraftState(
         tool && !open
           ? { ...base, model: toolId(tool) }
-          : engine && !open
-            ? withPhoto({ ...base, model: engine, ...(forId ? { characterId: forId } : {}) })
-            : model && !open && !from && !tpl
-              ? { ...base, model }
-              : bareKind
-                ? fitKind(base, bareKind, vids)
-                : base,
+          : reelsIn && !open
+            ? { ...fitKind(base, "video", vids), ...(forId ? { characterId: forId } : {}) }
+            : engine && !open
+              ? withPhoto({ ...base, model: engine, ...(forId ? { characterId: forId } : {}) })
+              : model && !open && !from && !tpl
+                ? { ...base, model }
+                : bareKind
+                  ? fitKind(base, bareKind, vids)
+                  : base,
       ),
     );
-    if ((tool || engine) && !open) {
+    if ((tool || engine || reelsIn) && !open) {
       const want = reels;
       if (want.length) queueMicrotask(() => setWantReels(want));
       const post = carouselId;
@@ -960,14 +968,17 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   useBarPlace(hwOn ? { id: "hw-more", order: 1, accepts: pictureAccepts(), put: (p) => hw.put(p, null) } : null);
   const modelPlace: BarPlace | null = !voiceOn && !scOn && !hwOn && !swapOn && !describeOn && !krea2On && !videoSwapOn && !toolOn && !carouselOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S, many: true } : null;
   const modelReady = useBarPlace(modelPlace);
-  // BK1: the reels handed over (?reels=) land in the reel place once it is there (as a drag would: brought over, cut to 14 s)
+  // BK1: the reels handed over (?reels=) land once the bar's places are there, as a drag would (landAll: the first place
+  // that takes a reel — video Character swap's, an engine's own, a model's; brought over, cut to that place's length).
+  // HR1: a catalog model's place only once its fields are read (before that it would take a reel as a picture)
   const landAll = bar.landAll;
+  const placesReady = !!draft && (!modelId || !!model);
   useEffect(() => {
-    if (!wantReels || !videoSwapOn) return;
+    if (!wantReels || !placesReady) return;
     const items = wantReels.map((id): BarItem => ({ from: "trending", t: { id, slide: 0, kind: "video", handle: "", poster: null, seconds: null, slides: null } }));
     queueMicrotask(() => setWantReels(null));
     void landAll(items);
-  }, [wantReels, videoSwapOn, landAll]);
+  }, [wantReels, placesReady, landAll]);
   // CB2: a Trending carousel handed over (?engine=character-swap&carousel=): the whole post copied over (free; the
   // originals), its pictures put in Character swap's place in the post's order (they replace what was there), at most
   // SWAP_BULK_MAX — one swap each; a result then goes to the Carousel (dropped into its place)

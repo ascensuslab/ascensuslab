@@ -455,7 +455,13 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   ok(/if \(!have\.has\(item\.url\) && have\.size >= SWAP_BULK_MAX\)/.test(hook) && /\[\.\.\.d\.pictures\.filter\(\(p\) => p\.url !== item\.url\), picUsed\(item, true\)\]/.test(hook), "K a drop ADDS a reel after the others; over the cap it is refused with a toast");
   ok(!/Continue all/.test(studioSrc) && !/continueAll/.test(hook), "K Continue all is gone (12-02, the owner)");
   // US1 REPIN (2026-12-05): ?engine=character-swap with ?kind=video or ?reels= picks CHARACTER_SWAP_VIDEO in unified Studio
-  ok(/const eng = q\.get\("engine"\);[\s\S]{0,200}engine = eng === "character-swap"/.test(studioSrc) && /void landAll\(items\);/.test(studioSrc), "K ?engine=character-swap picks it; ?reels= land in its place");
+  // HR1 REPIN (2026-12-12): the reels land once the bar's places are there (any place that takes a reel), and while the
+  // engine is off (NEON_VIDEO_OFF) the hand-off goes to the Video Studio as it was left, her picked, the reels in its drop box
+  ok(/const eng = q\.get\("engine"\);[\s\S]{0,400}engine = eng === "character-swap" \? \(wantVideoSwap \? \(reelsIn \? null : CHARACTER_SWAP_VIDEO\) : CHARACTER_SWAP\)/.test(studioSrc) && /void landAll\(items\);/.test(studioSrc), "K ?engine=character-swap picks it; ?reels= land in its place");
+  ok(/reelsIn = swapVideo && !!NEON_VIDEO_OFF;/.test(studioSrc) && /reels = swapVideo \? rawReels : \[\];/.test(studioSrc) && /reelsIn && !open\s*\?\s*\{ \.\.\.fitKind\(base, "video", vids\), \.\.\.\(forId \? \{ characterId: forId \} : \{\}\) \}/.test(studioSrc) && /if \(\(tool \|\| engine \|\| reelsIn\) && !open\)/.test(studioSrc),
+    "HR1 engine off: ?reels= go to the Video Studio as left (fitKind), her picked, the reels kept for its drop box");
+  ok(/const placesReady = !!draft && \(!modelId \|\| !!model\);/.test(studioSrc) && /if \(!wantReels \|\| !placesReady\) return;/.test(studioSrc) && !/if \(!wantReels \|\| !videoSwapOn\) return;/.test(studioSrc),
+    "HR1 the handed reels land once the places are there (a model's once its fields are read), not only in the video swap's");
   // REPIN (12-12): UA2 d9f63d03 (12-03, the owner: "we only want that if we want that by clicking use again") made EVERY tap
   // on a try only show it — the several-in-the-bar case (bulkBar) is now the only case, so bulkBar is gone: the tap sets
   // the try on show and nothing else (no draft write, no restore)
