@@ -89,7 +89,7 @@ import TurnStageMod from "@/components/characters/TurnStage";
 import { thumbUrl } from "@/lib/thumb";
 import { emptyAssets, groupAssets, slotOfAsset, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { familyOfId, forUseName, prettyModelName, sharedWords, workerUseName } from "@/lib/charactersUses";
-import { readAgencyNames } from "@/lib/charactersServer";
+import { readAgencyNames, readTurnVideos } from "@/lib/charactersServer";
 import { INFLIGHT_READ_MAX, inflightIds, isInflightRow, mergeById, mergePage, newestFirst } from "@/components/characters/madeWithPages";
 import { characterRowsFilter } from "@/lib/characterRows";
 import MadeWithMod, { finalGenerationsOf } from "@/components/characters/MadeWith";
@@ -1100,9 +1100,21 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   check("(o) VID1 her 360° videos: turnOf keeps each with a URL and a label (poster when given), in order; none → no videos key; References draws the group under the sheet, before Extras — muted, loop, inline, controls, the poster; nothing without videos", [
     turnOf({ ...ember, turn: vidTurn }), turnOf({ ...ember, turn: { ...TURN, videos: [] } }), turnOf({ ...ember, turn: { ...TURN, base: "", videos: VIDS } }),
     rd.includes("ch-vgroup"), (vidRd.match(/<figure class="ch-vid"/g) ?? []).length, vidRd.indexOf('class="ch-sheetwrap"') < vidRd.indexOf("ch-vgroup") && vidRd.indexOf("ch-vgroup") < vidRd.indexOf("ch-xgroup"),
-    /<video src="[^"]+face-360-abcd1234\.mp4" poster="[^"]+face-360-abcd1234\.jpg" muted="" loop="" playsInline="" controls="" preload="metadata" aria-label="Face 360° · video"/.test(vidRd),
+    /<video poster="[^"]+face-360-abcd1234\.jpg" muted="" loop="" playsInline="" controls="" preload="metadata" aria-label="Face 360° · video"[^>]*><source src="[^"]+face-360-abcd1234\.mp4" type="video\/mp4"\/><\/video>/.test(vidRd),
     [...vidRd.matchAll(/<figcaption class="tag">([^<]+)<\/figcaption>/g)].map((m) => m[1]), SLOT_COPY.videos,
   ], [{ ...TURN, videos: VIDS }, TURN, null, false, 2, true, true, ["Face 360°", "Full body 360°"], "360° videos"]);
+  // VID2 (2026-12-12): the originals are 10-bit HEVC (no Firefox, many Windows browsers); an `h264` copy beside one is its
+  // FIRST <source>, the original second — without a copy the original is the only source, as before
+  const H264 = "https://storage.ascensuslab.com/characters/u/e1/turn-videos/face-360-abcd1234.h264.mp4";
+  const OWN = `${storageBase()}/characters/u/e1/turn-videos`;
+  const h264Turn = { ...TURN, videos: [{ ...VIDS[0], h264: H264 }, { ...VIDS[1], h264: " " }] };
+  const h264Rd = refs(false, { c: { ...isa, turn: h264Turn } as CharacterWithAssets });
+  check("(o) VID2 her 360° videos' H.264 copy: turnOf keeps `h264` (a blank one dropped); the server keeps it on our storage only; the player lists it first, the original second; a video without one has the original alone", [
+    turnOf({ ...ember, turn: h264Turn })?.videos,
+    readTurnVideos([{ url: `${OWN}/a.mp4`, label: "Face 360°", h264: `${OWN}/a.h264.mp4` }, { url: `${OWN}/b.mp4`, label: "Full body 360°", h264: "https://x/y.mp4" }]),
+    new RegExp(`<video poster="[^"]+face-360-abcd1234\\.jpg"[^>]*><source src="${H264.replace(/\./g, "\\.")}" type="video/mp4"/><source src="[^"]+face-360-abcd1234\\.mp4" type="video/mp4"/></video>`).test(h264Rd),
+    [...h264Rd.matchAll(/<source /g)].length, /<video [^>]*><source src="[^"]+body-360-ef567890\.mp4" type="video\/mp4"\/><\/video>/.test(h264Rd),
+  ], [[{ ...VIDS[0], h264: H264 }, VIDS[1]], [{ url: `${OWN}/a.mp4`, label: "Face 360°", h264: `${OWN}/a.h264.mp4` }, { url: `${OWN}/b.mp4`, label: "Full body 360°" }], true, 3, true]);
   const NOW11 = new Date(2026, 10, 11, 15, 0).getTime();
   check("(o) UI1 her page's meta: a new character (no video, never used) reads \"Not used yet\"; else as built", [
     pageMeta(0, null, NOW11), pageMeta(1, null, NOW11), pageMeta(196, new Date(2026, 10, 11, 9).toISOString(), NOW11),
