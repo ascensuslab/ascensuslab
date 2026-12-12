@@ -22,7 +22,8 @@ function readOp(raw: unknown): StepOp | null {
   if (!isStr(o.userId) || !UUID_RE.test(o.userId)) return null;
   switch (o.op) {
     case "say":
-      return isStr(o.characterId) && isStr(o.text, 1500) && isStr(o.place, 80) && isStr(o.preset, 20) ? (o as StepOp) : null;
+      // wave 4 A10: the person who pressed (the run's started_by) — the voice cap is theirs; absent = the account
+      return (o.actorId === undefined || (isStr(o.actorId) && UUID_RE.test(o.actorId))) && isStr(o.characterId) && isStr(o.text, 1500) && isStr(o.place, 80) && isStr(o.preset, 20) ? (o as StepOp) : null;
     case "dubStart":
       return isStr(o.video) && isOwnStorageUrl(o.video) && isStr(o.target, 12) && isStr(o.name, 200) && typeof o.similarity === "number" && Number.isInteger(o.similarity) && o.similarity >= SIMILARITY_MIN && o.similarity <= SIMILARITY_MAX ? (o as StepOp) : null;
     case "dubStatus":

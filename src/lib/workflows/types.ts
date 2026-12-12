@@ -336,6 +336,8 @@ export type WorkflowRunRow = {
   cost: RunCost;
   counts: RunCounts;
   params: RunParamsMeta;
+  /** TM1: the person who started it (workflow_runs.started_by; null / absent = the account itself, or a run made before) */
+  started_by?: string | null;
   /** the run pauses (status paused) once this step is done — "see the prompts first"; continue_run clears it */
   stop_after: string | null;
   lease_until: string | null;
@@ -423,6 +425,9 @@ export const isTaskStop = (e: unknown): boolean => !!e && typeof e === "object" 
 export type NodeCtx = {
   admin: SupabaseClient;
   userId: string;
+  /** wave 4 A10 (2026-12-12): the PERSON who started the run (workflow_runs.started_by — a teammate acting on the team
+   *  account), absent when the account itself started it. What counts per person reads it (the voice cap). */
+  actorId?: string;
   /** OF1 (2026-11-05): the ids whose files this run may read — the run's account + its former owners (runner.ctxFor fills
    *  it from RunnerDeps.ownerIds, read at most once per advance call — storageOwners.ts). Read it through
    *  storageOwners.ownerSetOf(ctx): absent = [userId] (a golden's ctx, a settle's ctx). */

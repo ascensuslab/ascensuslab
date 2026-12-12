@@ -30,7 +30,8 @@ export async function sayStep(d: Deps, o: Op<"say">): Promise<{ audioUrl: string
     admin: d.admin,
     store: d.store,
     ownerId: o.userId,
-    actorId: o.userId,
+    // wave 4 A10: the cap (VOICE_DAILY_LINES a day) and the history's `by` are the person's, not the team account's
+    actorId: o.actorId ?? o.userId,
     body: { characterId: o.characterId, voiceId: o.voiceId, text: o.text, preset: o.preset as "voice_note" | "video" | "dry", place: o.preset === "dry" ? null : o.place, engine: "auto", spoken: o.spoken, anyVoice: true },
   });
   const mode = voiceStoreMode();
