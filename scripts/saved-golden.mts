@@ -1187,6 +1187,17 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     ["Anna", "c-anna", []], ["Aria", "c-aria", []], ["Aria 2", "c-x", []], ["mia", null, [null]],
   ]);
 
+  const rowsMF = [cf("duo", null, "Duo scenario"), cf("fails", null, "Fails"), cf("v", null, "Valentine", "c-val"), cf("an", null, "Anna", "c-anna"), cf("gone", null, "Elena", "c-gone"),
+    cf("t", null, "test-folder"), cf("k", null, "Katzu", "c-katzu"), cf("sub", "an", "Best"), cf("sub2", "an", "Archive")];
+  check("(o) models first: the top folders linked to a character (a model added later among them) before the others, each group by name; a character gone → with the others; subfolders as before", [
+    M.buildTree(rowsMF, []).map((n) => n.name), M.buildTree(rowsMF, [], new Set(["c-val", "c-anna", "c-katzu"])).map((n) => n.name),
+    M.buildTree(rowsMF, []).find((n) => n.id === "an")!.children.map((c) => c.name),
+    M.buildTree([...rowsMF, cf("z", null, "Zara", "c-zara")], []).map((n) => n.name),
+  ], [
+    ["Anna", "Elena", "Katzu", "Valentine", "Duo scenario", "Fails", "test-folder"], ["Anna", "Katzu", "Valentine", "Duo scenario", "Elena", "Fails", "test-folder"],
+    ["Archive", "Best"],
+    ["Anna", "Elena", "Katzu", "Valentine", "Zara", "Duo scenario", "Fails", "test-folder"],
+  ]);
   check("(o) CF1 leadFirst: the start folder's top folder first (case aside); none / no path → as it is", [
     V.leadFirst(M.buildTree([cf("a", null, "Anna"), cf("z", null, "Zoe")], []), "zoe/Generations").map((n) => n.name), V.leadFirst(M.buildTree([cf("a", null, "Anna"), cf("z", null, "Zoe")], []), "Isa/Generations").map((n) => n.name), V.leadFirst(M.buildTree([cf("a", null, "Anna"), cf("z", null, "Zoe")], []), null).map((n) => n.name),
   ], [["Zoe", "Anna"], ["Anna", "Zoe"], ["Anna", "Zoe"]]);
