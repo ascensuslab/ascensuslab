@@ -627,12 +627,14 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
   const route = read("src/app/api/models/updates/route.ts");
   const post = route.slice(route.indexOf("export async function POST"));
   check("G POST /api/models/updates: gated on the person's agency owner seat (voice/ownerGate.ts agencyOwner), not on the session's role",
-    /if \(!\(await agencyOwner\(user\.actorId\)\)\) return NextResponse\.json\(\{ ok: false, error: UPDATES_WORDS\.ownerOnly \}, \{ status: 403/.test(post) && !/user\.role/.test(post),
+    // repinned wave 4 A13: the POST reads the seat fresh (agencyOwner keeps an answer a minute for the pages)
+    /if \(!\(await agencyOwner\(user\.actorId, \{ fresh: true \}\)\)\) return NextResponse\.json\(\{ ok: false, error: UPDATES_WORDS\.ownerOnly \}, \{ status: 403/.test(post) && !/user\.role/.test(post),
     post.slice(0, 400));
   const gate = read("src/lib/voice/ownerGate.ts");
   check("G agencyOwner: exported, a live owner seat on the agency's team account (or that account), failing closed",
-    /export async function agencyOwner\(personId: string\): Promise<boolean>/.test(gate) && /if \(id === AGENCY_TEAM_ACCOUNT_ID\) return true;/.test(gate) &&
-      /\.eq\("account_id", AGENCY_TEAM_ACCOUNT_ID\)\s*\.eq\("member_user_id", id\)/.test(gate) && /return isOwnerSeat\(/.test(gate) && /return false;\s*\}\s*\}/.test(gate));
+    // repinned wave 4 A13: the agency account from agencyAccountId(), the answer kept unless `fresh` (owner-gate-golden)
+    /export async function agencyOwner\(personId: string, o: \{ fresh\?: boolean \} = \{\}\): Promise<boolean>/.test(gate) && /if \(id === agency\) return true;/.test(gate) &&
+      /\.eq\("account_id", agency\)\s*\.eq\("member_user_id", id\)/.test(gate) && /const yes = isOwnerSeat\(/.test(gate) && /return false;\s*\}\s*\}/.test(gate));
   const page = read("src/app/(app)/playground/page.tsx");
   const catalog = read("src/components/playground/Catalog.tsx");
   const button = read("src/components/playground/NewModels.tsx");
