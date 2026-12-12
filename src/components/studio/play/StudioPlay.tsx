@@ -127,7 +127,7 @@ import { scPromptOf, scWriteLanding, scWriteUndo } from "@/lib/studio/scWriteHan
 import { useSeedanceCreative } from "./seedanceCreative/useSeedanceCreative";
 import { SC_CLIP_PLACE, SC_PICS_PLACE, ScBlock, ScFoot, scSpotOf } from "./seedanceCreative/SeedanceCreativeBar";
 import { HW_ENGINE, HW_NAME, isHwEngine } from "@/lib/studio/happywanEngine";
-import { HW_CLIP_MAX_S } from "@/lib/happywan/model";
+import { HW_REEL_MAX_S } from "@/lib/happywan/model";
 import { useHappyWan } from "./happywan/useHappyWan";
 import { HW_PICS_PLACE, HW_REEL_PLACE, HwBlock, HwFoot, hwSpotOf } from "./happywan/HappyWanBar";
 import { useSwapViews } from "./swap/useSwapViews";
@@ -619,7 +619,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const voiceOn = isVoiceEngine(draft?.model);
   // SC1: Seedance creative (Neon watches a clip and writes the prompt; Generate = a plain Seedance 2.5 try)
   const scOn = isScEngine(draft?.model);
-  // HW1: the HappyWan swap (the reel's skeleton over the room drives HappyWan from her pictures)
+  // HW1/HW2: Motion control (the reel's skeleton, depth map or the reel itself drives HappyWan from her pictures)
   const hwOn = isHwEngine(draft?.model);
   // CSW7: the view as left (the try on show, the right side and its feeds, the bar's scroll, …) put back once, then kept;
   // a try opened by its link (?open=) shows on Output instead
@@ -944,9 +944,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const incomingSc = useIncoming(scOn ? SC_CLIP_PLACE : null);
   useBarPlace(scOn ? { id: SC_PICS_PLACE, order: 1, aimed: true, accepts: pictureAccepts(), put: (p, at) => sc.put(p, scSpotOf(at)) } : null);
   useBarPlace(scOn ? { id: "sc-more", order: 1, accepts: pictureAccepts(), put: (p) => sc.put(p, null) } : null);
-  // HW1: the HappyWan swap's places — the reel (one; a longer trending reel lands as its first 10 s), her six (an aimed
+  // HW1: Motion control's places — the reel (one; a longer trending reel lands as its first 15 s), her six (an aimed
   // spot per tile), and any other picture (the place clicked for, else a Library picture = the outfit)
-  const hwReelReady = useBarPlace(hwOn ? { id: HW_REEL_PLACE, order: 0, accepts: reelAccepts(`The ${HW_NAME} follows a reel's movement`), put: (p) => hw.setReel(p), maxSeconds: HW_CLIP_MAX_S, showsIncoming: true } : null);
+  const hwReelReady = useBarPlace(hwOn ? { id: HW_REEL_PLACE, order: 0, accepts: reelAccepts(`${HW_NAME} follows a reel's movement`), put: (p) => hw.setReel(p), maxSeconds: HW_REEL_MAX_S, showsIncoming: true } : null);
   const incomingHw = useIncoming(hwOn ? HW_REEL_PLACE : null);
   useBarPlace(hwOn ? { id: HW_PICS_PLACE, order: 1, aimed: true, accepts: pictureAccepts(), put: (p, at) => hw.put(p, hwSpotOf(at)) } : null);
   useBarPlace(hwOn ? { id: "hw-more", order: 1, accepts: pictureAccepts(), put: (p) => hw.put(p, null) } : null);
@@ -1636,7 +1636,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 onOpen={openRef}
               />
             ) : hwOn ? (
-              /* HW1 · the HappyWan swap: the reel (its first 10 s drive the movement), her pictures and the outfit */
+              /* HW1 · Motion control: the reel (its first 10–15 s drive the movement), her pictures and the outfit */
               <HwBlock
                 c={hw}
                 herName={character?.name ?? null}

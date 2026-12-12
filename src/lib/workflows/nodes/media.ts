@@ -25,6 +25,8 @@
 //   driver  (HW1) the HappyWan swap's driver video: `video` (the clip) with her area of `mask` (SAM 3's mask video,
 //           white = her) darkened — grown `grow` px with a soft edge — and her pose skeleton drawn inside, the room as
 //           it is; H.264 CRF 18 with the clip's sound
+//   fit     (HW2) a video made from the clip (Motion control's depth map) brought back to it: scaled to `like`'s size,
+//           30 fps, `like`'s sound; H.264 CRF 18 (the HappyWan depth test's ffmpeg line)
 // trim's `fps` (HW1): at most this many frames a second (SAM 3 video tracks 300 frames: 10 s at 30 fps).
 // Outputs: url (the file on our storage), seconds / width / height (a trim's or an export's, measured after).
 // The temp folder is always removed. A file that is not ours, or not a video / picture, is refused in plain words.
@@ -48,7 +50,7 @@ import type { NodeDef, NodeInput, NodeStartResult } from "@/lib/workflows/types"
 const F = (name: string, kind: NodeInput["kind"], label: string, description: string, more: Partial<NodeInput> = {}): NodeInput =>
   ({ name, label, description, kind, required: false, ...more });
 
-export const MEDIA_OPS = ["trim", "frame", "export", "room", "clean", "split", "maskcut", "points", "driver"] as const;
+export const MEDIA_OPS = ["trim", "frame", "export", "room", "clean", "split", "maskcut", "points", "driver", "fit"] as const;
 export type MediaOp = (typeof MEDIA_OPS)[number];
 const FFMPEG_MS = 240_000;
 /** CB4: a 4K grid (3584×4800) as a PNG can pass the pictures' 32 MB — its own cap */
@@ -171,6 +173,7 @@ export const mediaNode: NodeDef = {
     F("clip", "upload", "Clip", "export: the clip as sent", { accept: "video", widget: "clip" }),
     F("depth", "upload", "Depth map", "export · room", { accept: "image", widget: "upload" }),
     F("mask", "upload", "Mask", "room · maskcut: the woman's mask (white = her) · driver: SAM 3's mask video of her", { widget: "upload" }),
+    F("like", "upload", "Like", "fit: the clip whose size and sound it takes", { widget: "upload", accept: "video" }),
     F("swap", "upload", "Swap", "export", { accept: "image", widget: "upload" }),
     F("image", "upload", "Picture", "clean: the transparent cut-out · maskcut: the picture to cut her out of", { accept: "image", widget: "upload" }),
     F("grids", "json", "Grids", "split: the 2×2 grids, a list of pictures (an empty place = a grid not made)", { nullable: true, widget: "json" }),
@@ -293,6 +296,21 @@ export const mediaNode: NodeDef = {
           ...DEC, "-f", DEMUXER[await clipKind(raw)], "-i", raw, ...DEC, "-f", DEMUXER[await clipKind(src)], "-i", src,
           "-map", "0:v", "-map", "1:a?", "-c:v", "libx264", "-crf", "18", ...X264, "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-movflags", "+faststart", out,
         ], "Encoding the driver");
+        const after = await probeClip(out);
+        const put = await putBytesToR2(key("mp4"), await readFile(out), "video/mp4");
+        return { ok: true, outputs: { url: put.url, seconds: after.seconds, width: after.width, height: after.height } };
+      }
+      if (op === "fit") {
+        const src = join(tmp, "video"), like = join(tmp, "like"), out = join(tmp, "fit.mp4");
+        await downloadOwnMedia(own(w.video, "The video"), src, MAX_CLIP_BYTES, "The video");
+        await downloadOwnMedia(own(w.like, "The clip"), like, MAX_CLIP_BYTES, "The clip");
+        const size = await probeClip(like);
+        if (!size.width || !size.height) throw new WanMediaError("The clip's size could not be read.");
+        await ff([
+          ...DEC, "-f", DEMUXER[await clipKind(src)], "-i", src, ...DEC, "-f", DEMUXER[await clipKind(like)], "-i", like,
+          "-map", "0:v", "-map", "1:a?", "-vf", `scale=${size.width}:${size.height},fps=30`,
+          "-c:v", "libx264", "-crf", "18", ...X264, "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-movflags", "+faststart", out,
+        ], "Fitting the video to the clip");
         const after = await probeClip(out);
         const put = await putBytesToR2(key("mp4"), await readFile(out), "video/mp4");
         return { ok: true, outputs: { url: put.url, seconds: after.seconds, width: after.width, height: after.height } };

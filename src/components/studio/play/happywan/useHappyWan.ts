@@ -48,8 +48,8 @@ export function useHappyWan(opts: {
   const reelReading = !!reelUrl && reelRead === undefined;
   const reelSeconds = reelRead?.seconds ?? null;
   const reel = useMemo(() => (reelUrl ? { url: reelUrl, seconds: reelSeconds } : null), [reelUrl, reelSeconds]);
-  /** the whole seconds the run keeps (≤ 10): the video's length */
-  const seconds = clipSecondsOf(reelSeconds);
+  /** the whole seconds the run keeps (≤ 10 with the skeleton, ≤ 15 otherwise): the video's length */
+  const seconds = clipSecondsOf(reelSeconds, settings.control);
   /** a new reel replaces the one in the bar (her pictures are kept in the engine's settings) */
   const setReel = useCallback((p: StudioPic | null) => setDraft((d) => ({ ...d, pictures: p ? [picUsed(p, true)] : [] })), [setDraft]);
 
@@ -107,7 +107,7 @@ export function useHappyWan(opts: {
   );
 
   // ── the price: HappyWan's quote for the video (on the account's key, free), billed twice (the driver's seconds and
-  //    the video's), + SAM 3 ──
+  //    the video's), + what drives her (SAM 3, the depth map, nothing) ──
   const res = typeof sent.settings.resolution === "string" ? sent.settings.resolution : HW_STARTS.resolution;
   const priceKey = on && model && seconds ? JSON.stringify({ model: HW_MODEL, inputs: { prompt: "-", resolution: res, duration: seconds } }) : "";
   const [quote, setQuote] = useState<{ key: string; usd: number | null } | null>(null);
@@ -126,7 +126,7 @@ export function useHappyWan(opts: {
     return () => clearTimeout(t);
   }, [priceKey]);
   const outUsd = quote && quote.key === priceKey ? quote.usd : null;
-  const usd = seconds && outUsd !== null ? hwUsdOf(seconds, outUsd) : null;
+  const usd = seconds && outUsd !== null ? hwUsdOf(seconds, outUsd, settings.control) : null;
 
   // ── Generate: one run, its try in the strip at once (a refusal takes it out again) ──
   const blocked = !model ? (info?.err ?? "Reading HappyWan.") : hwBlocked({ reel, reading: reelReading, characterId, refs });

@@ -15,7 +15,10 @@ export type StepOp =
   | { op: "dubStart"; userId: string; video: string; target: string; similarity: number; name: string }
   | { op: "dubStatus"; userId: string; projectId: string; languageId: string; runId: string }
   | { op: "lipStart"; userId: string; video: string; audio: string }
-  | { op: "lipStatus"; userId: string; job: string; runId: string };
+  | { op: "lipStatus"; userId: string; job: string; runId: string }
+  // HW2: Motion control's Depth map (Depth Anything V3 on WaveSpeed, the app's key)
+  | { op: "depthStart"; userId: string; video: string }
+  | { op: "depthStatus"; userId: string; job: string; runId: string };
 
 const keyOf = (env: Record<string, string | undefined>): Buffer => {
   const secret = env.ATLAS_KEY_SECRET?.trim();

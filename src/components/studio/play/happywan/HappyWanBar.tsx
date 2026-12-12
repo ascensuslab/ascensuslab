@@ -4,11 +4,11 @@
 // hers back), the foot as Seedance creative's (Settings folded = HappyWan's own rows from its Atlas schema, the reason
 // Generate is blocked, Generate with its price). Only the bar is the engine's: its tries are the Studio's own.
 
-import { Icon } from "@/components/blueprints/bits";
+import { Icon, Menu } from "@/components/blueprints/bits";
 import { SeedSetting, Setting } from "@/components/playground/InputsPanel";
 import { isShapeField } from "@/lib/studio/play";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
-import { HW_CLIP_MAX_S, HW_OPTIONAL, HW_REF_KEYS, HW_REF_NAMES, outfitWordsOf, type HwRefKey } from "@/lib/happywan/model";
+import { HW_CONTROLS, HW_OPTIONAL, HW_REF_KEYS, HW_REF_NAMES, hwControlOf, hwMaxSecondsOf, outfitWordsOf, type HwRefKey } from "@/lib/happywan/model";
 import { HW_WORDS } from "@/lib/studio/happywanEngine";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import ShapePicker from "../ShapePicker";
@@ -73,7 +73,7 @@ export function HwBlock({ c, herName, hasHer, reelReady, incoming, aim, onAdd, o
       }]
     : incoming
       ? [{ key: "reel:incoming", pic: null, tag: "", onClick: null, clickLabel: "Bringing the reel over", empty: "Bringing it over…", onRemove: null, onBack: null, busy: true }]
-      : [{ key: "reel:more", pic: null, tag: "", onClick: onAdd, clickLabel: SOURCE, empty: "Drop the reel", count: `first ${HW_CLIP_MAX_S} s`, onRemove: null, onBack: null, add: true, drop: true }];
+      : [{ key: "reel:more", pic: null, tag: "", onClick: onAdd, clickLabel: SOURCE, empty: "Drop the reel", count: `first ${hwMaxSecondsOf(c.settings.control)} s`, onRemove: null, onBack: null, add: true, drop: true }];
 
   // ── her six, in the order HappyWan gets them ──
   const hers = HW_REF_KEYS.map((k): PicSlot => {
@@ -104,15 +104,22 @@ export function HwBlock({ c, herName, hasHer, reelReady, incoming, aim, onAdd, o
   });
 
   const groups: SlotGroup[] = [
-    { key: "reel", title: "Reel", note: HW_WORDS.reelNote, place: HW_REEL_PLACE, slots: reelSlots },
+    { key: "reel", title: "Reel", note: HW_WORDS.reelNote(c.settings.control), place: HW_REEL_PLACE, slots: reelSlots },
     { key: "her", title: herName ? `${herName}'s pictures` : "Her pictures", note: hasHer ? (c.description ? "+ her description" : "no description on her page") : null, slots: hers },
   ];
   return <SlotsPanel label="The reel and her pictures" groups={groups} ready={reelReady} className="cp-sc hw-sc" />;
 }
 
+/** HW2: what drives her movement — the Studio's dropdown (a status = its tag), open to more options */
+const CONTROL_OPTIONS = HW_CONTROLS.map((x) => ({ value: x.key, label: x.label, note: x.tag, tip: { name: x.label, say: x.says } }));
+
 export function HwFoot({ c, phone, onGenerate }: { c: HwApi; phone: boolean; onGenerate: () => void }) {
   return (
     <div className="bp-foot st-foot st-s3 cs-foot dg-foot" aria-label="Settings and Generate">
+      <div className="cs-setr">
+        <span className="l">Control</span>
+        <Menu label="What drives her movement" value={c.settings.control} options={CONTROL_OPTIONS} onPick={(v) => c.setSettings((s) => ({ ...s, control: hwControlOf(v) }))} />
+      </div>
       <HwSets c={c} phone={phone} />
       {c.blocked ? <div className="dg-why" role="status">{c.blocked}</div> : null}
       <div className="st-gen">
@@ -125,7 +132,7 @@ export function HwFoot({ c, phone, onGenerate }: { c: HwApi; phone: boolean; onG
           className="bp-gen"
           onClick={onGenerate}
           disabled={!!c.blocked}
-          title={c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"} on your Atlas key: SAM 3 + HappyWan (it bills the driver's ${c.seconds ?? ""} s and the video's)`}
+          title={c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}: HappyWan on your Atlas key (it bills the ${c.seconds ?? ""} s it watches and the video's)${c.settings.control === "skeleton" ? " + SAM 3" : c.settings.control === "depth" ? " + the depth map (the app's WaveSpeed key)" : ""}`}
         >
           {Icon.spark(14)}
           Generate

@@ -65,7 +65,7 @@ const DETAIL_KREA2 = "custom:detail-krea2";
 const DETAIL_VOICE = "custom:detail-voice";
 /** SC1: Seedance creative's detail */
 const DETAIL_SC = "custom:detail-seedance-creative";
-/** HW1: the HappyWan swap's detail */
+/** HW1: Motion control's detail */
 const DETAIL_HW = "custom:detail-happywan";
 const DETAILS: readonly string[] = [DETAIL_SWAP, DETAIL_CAROUSEL, DETAIL_DESCRIBE, DETAIL_KREA2, DETAIL_VOICE, DETAIL_SC, DETAIL_HW];
 /** the detail pane of a custom engine */

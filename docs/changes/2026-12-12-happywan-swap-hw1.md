@@ -1,4 +1,4 @@
-# HW1 · HappyWan swap: the round 3 HappyWan method as a Video Studio engine (2026-12-12)
+# HW1/HW2 · Motion control: the round 3 HappyWan method as a Video Studio engine, with a choice of driver (2026-12-12)
 
 **Ask (Bartolic, 12-12 14:36Z):** "the happy one method is actually working, so we can implement it the same way, like
 just another custom engine in the video tab." Plus: her description (her page › Looks › "Her description",
@@ -34,7 +34,24 @@ wording ("Create a new video … use 视频1 only for the movement; do not refer
   hair sentence only (Aria, Elena, Isa).
 - Price: HappyWan 480p $0.045/s × (driver + output seconds) + SAM 3 $0.0055 / 16 frames.
 
-**Checks:** `tsc` 0, `lint` 0 errors, `wan:golden` 7/7, new `npm run happywan:golden` 12/12 (round 3's Elena / Isa
+**HW2 (his message 15:34Z):** the engine is named "Motion control", and what drives her is a pick, not a binary toggle
+("we might have multiple options later … or none, … use a Happy One directly"): the bar's **Control** dropdown (the
+Studio's `Menu`, a status = its tag) with three options, `HW_CONTROLS` in `lib/happywan/model.ts` (one row to add one):
+- **Skeleton** (default): the round 3 steps above, clip ≤ 10 s.
+- **Depth map** (tag "Testing"): the HappyWan test thread's depth-only recipe
+  (`/mnt/project-files/happywan-test/depth-only/notes.md`): Depth Anything V3 video on WaveSpeed (`{ video, colormap:
+  grayscale }`, $0.005/s, commercial-safe; Apple Depth Pro 2 is research-only) → media `fit` (the clip's size, 30 fps,
+  the clip's sound) → HappyWan with its 3 prompt lines (golden P4: the test's prompt byte for byte). No video depth model
+  on Atlas, so it runs like LatentSync: the worker asks the app (signed `/api/webhooks/voice-step`, ops `depthStart` /
+  `depthStatus`) and the app calls WaveSpeed on its own `WAVESPEED_API_KEY` (TEMPORARY, `lib/voiceEngine/wavespeed.ts`),
+  copying the result to our storage. New node `depth` (`nodes/voice.ts`: outputs only, no generations row; a stopped
+  task resumes the same job). Clip ≤ 15 s (only SAM 3 stops at 10 s).
+- **None**: the clip itself is 视频1; prompt says the woman in 视频1 is someone else and only her movement is used.
+  Clip ≤ 15 s.
+The reel's place keeps 15 s; the recipe cuts per control. Price per control: SAM 3, the depth map, or nothing on top of
+HappyWan × 2.
+
+**Checks:** `tsc` 0, `lint` 0 errors, `wan:golden` 7/7, new `npm run happywan:golden` 15/15 (round 3's Elena / Isa
 prompts as fixtures), seedance-creative, voice-engine, system-runs, reels goldens green; character-swap goldens' 3 ✗ are
 the same on main. `npm run build` clean. Walk = a temporary local preview page with the real hook and bar (no keys,
 nothing could spend; deleted before commit): 1440 light + dark, 390. No paid run yet.

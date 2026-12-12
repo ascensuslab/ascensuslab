@@ -35,7 +35,7 @@ import { LIP_MODELS } from "@/lib/voiceEngine/model";
 import { SC_ENGINE, SC_NAME, SC_WORDS } from "@/lib/studio/seedanceCreative";
 import { SC_NEON_PRICE } from "@/lib/seedanceCreative/model";
 import { HW_ENGINE, HW_NAME, HW_WORDS } from "@/lib/studio/happywanEngine";
-import { HW_480_USD_PER_S, HW_CLIP_MAX_S, hwMenuPrice, samUsdOf } from "@/lib/happywan/model";
+import { HW_480_USD_PER_S, HW_CLIP_MAX_S, depthUsdOf, hwMenuPrice, samUsdOf } from "@/lib/happywan/model";
 
 /** SC1: Seedance 2.5 Reference-to-video at 720p on Atlas (the catalog, 12-12) */
 const SC_VIDEO_PRICE = "720p ≈ $0.25/s";
@@ -342,7 +342,7 @@ export function ScDetail() {
 
 /** HW1: the HappyWan swap's detail in the right pane — what one press runs */
 export function HwDetail() {
-  const row = (icon: ReactNode, name: string, model: string, price: string) => (
+  const row = (icon: ReactNode, name: string, model: string, price: string, tag?: string) => (
     <div key={name} className="bp-mrow vp-ver cs-step">
       <ExtraMark row={{ custom: false, icon }} />
       <span className="tx">
@@ -350,10 +350,12 @@ export function HwDetail() {
         <span className="vp-chips">
           <span className="md">{model}</span>
           <span className="vp-chip price">{price}</span>
+          {tag ? <span className="vp-chip">{tag}</span> : null}
         </span>
       </span>
     </div>
   );
+  const per = `/ ${HW_CLIP_MAX_S} s`;
   return (
     <>
       <div className="vp-sidehd">
@@ -364,9 +366,10 @@ export function HwDetail() {
         </span>
       </div>
       <p className="vp-note cb-in">{HW_WORDS.pane}</p>
-      <div className="bp-mgrp">1 · The driver</div>
-      {row(ToolIcon.cutout(14), "Finds the person in the reel", "SAM 3 video · Atlas", `${usd(samUsdOf(HW_CLIP_MAX_S))} / ${HW_CLIP_MAX_S} s`)}
-      {row(Icon.film(14), "Her skeleton over the room", "On our worker", "Free")}
+      <div className="bp-mgrp">1 · Control: one of</div>
+      {row(ToolIcon.cutout(14), "Skeleton: her skeleton over the room", "SAM 3 video · Atlas", `${usd(samUsdOf(HW_CLIP_MAX_S))} ${per}`)}
+      {row(Icon.film(14), "Depth map of the reel", "Depth Anything V3 · WaveSpeed", `${usd(depthUsdOf(HW_CLIP_MAX_S))} ${per}`, "Testing")}
+      {row(Icon.film(14), "None: the reel itself", "No extra step", "Free")}
       <div className="bp-mgrp">2 · The video</div>
       {row(Icon.film(14), "Her, from her pictures + outfit", "HappyWan Reference-to-video", `480p ${usd(HW_480_USD_PER_S)}/s × 2`)}
       <p className="vp-note">One press = one try. It lands in your tries and sessions like any engine&apos;s.</p>

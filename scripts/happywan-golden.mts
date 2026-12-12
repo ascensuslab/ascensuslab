@@ -1,20 +1,22 @@
-// HW1 (2026-12-12, docs/changes/2026-12-12-happywan-swap-hw1.md): the HappyWan swap engine's rules.
+// HW1/HW2 (2026-12-12, docs/changes/2026-12-12-happywan-swap-hw1.md): the Motion control engine's rules.
 //   P  the prompt: round 3's (the owner's approved test, Elena's two reels — scripts/fixtures/happywan/) byte for byte
 //      with her six pictures and no description; her description as one "HER LOOK:" line between FACE and BODY and
-//      nothing else changed; the 图 numbers follow the pictures sent
+//      nothing else changed; the 图 numbers follow the pictures sent; the depth map's = the depth test's byte for byte;
+//      none = the reel itself, no skeleton or depth words
 //   W  the run: the system workflow valid against the real node registry, its recipe found for a new run, Atlas the only
 //      provider, the press read (and refused before anything is paid), the recipe on a fake runtime (clip → points →
-//      SAM 3 with her points → driver → prompt → ONE HappyWan call with the driver as 视频1, as long as the clip)
-//   M  the media node: the two new ops, the trim's frame-rate cap
+//      SAM 3 with her points → driver → prompt → ONE HappyWan call with the driver as 视频1, as long as the clip; the depth
+//      map: depth → fit, 15 s; none: the clip itself; the steps not taken skipped)
+//   M  the media node: the three new ops, the trim's frame-rate cap; the depth node
 //   S  the Studio side: the engine id, the bar's settings round-trip, her pictures by default (round 3's), picks follow
 //      her, the outfit's Library words, why Generate waits, the run's inputs (the engine's own fields never from the bar),
 //      her description switched off on her page for this engine
-//   $  the price: HappyWan bills the driver's seconds and the video's, + SAM 3 per 16 frames
+//   $  the price: HappyWan bills the driver's seconds and the video's, + SAM 3 per 16 frames / the depth map per second
 // `npm run happywan:golden`.
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import {
-  HW_CLIP_MAX_S, HW_MODEL, HW_SAM, HW_SLUG, HW_STEP, clipSecondsOf, hwDefinition, hwImagesOf, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
+  HW_CLIP_MAX_S, HW_CONTROLS, HW_MODEL, HW_REEL_MAX_S, HW_SAM, HW_SLUG, HW_STEP, clipSecondsOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
   type HwRefs,
 } from "@/lib/happywan/model";
 import { happywan, hwPromptOf } from "@/lib/recipes/happywan";
@@ -22,6 +24,8 @@ import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { systemWorkflow } from "@/lib/workflows/system";
 import { providersOfRun } from "@/lib/providers";
 import { MEDIA_OPS, blurFilter, fpsCapOf, mediaNode } from "@/lib/workflows/nodes/media";
+import { depthNode } from "@/lib/workflows/nodes/voice";
+import { registry as NODE_REGISTRY } from "@/lib/workflows/nodes";
 import { studioKindOf } from "@/lib/studio/play";
 import { LOOK_USES } from "@/lib/characterSwap/look";
 import { SWAP_BODY_LABEL, SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
@@ -74,6 +78,23 @@ await ok("P3 without the optional pictures the 图 numbers follow what is sent (
   assert.equal(hwPromptOf({ refs, description: "", outfitWords: "" }).images.join(), [six.face, six.bust, six.body, six.outfit].join());
 });
 
+await ok("P4 the depth map: the depth test's prompt byte for byte (Elena's 8 s reel, its 3 changed lines)", () => {
+  const want = fixture("depth-3-elena-prompt.txt");
+  assert.equal(hwPrompt({ refs: six, description: "", outfitWords: outfitOf(want), control: "depth" }), want);
+  // the skeleton is round 3's, the default
+  const r3 = fixture("round3-3-elena-prompt.txt");
+  assert.equal(hwPrompt({ refs: six, outfitWords: outfitOf(r3), control: "skeleton" }), r3);
+});
+await ok("P5 none: HappyWan watches the reel itself — no skeleton, no depth words; BODY / OUTFIT / SETTING as round 3", () => {
+  const r3 = fixture("round3-3-elena-prompt.txt").split("\n");
+  const got = hwPrompt({ refs: six, outfitWords: outfitOf(r3.join("\n")), control: "none" }).split("\n");
+  assert.ok(!/skeleton|depth|dark area|white face lines/i.test(got.join("\n")));
+  assert.match(got[0], /Use 视频1 only for the movement and the camera; do not reference the person in the video\. The woman in 视频1 is someone else: only her movement is used\.$/);
+  assert.match(got[1], /follow the woman in 视频1 at the same moments/);
+  assert.match(got[4], /^MOVEMENT: follow the woman in 视频1 frame by frame/);
+  assert.deepEqual([got[2], got[3], got[5], got[6]], [r3[2], r3[3], r3[5], r3[6]]);
+});
+
 // ── W · the run ──
 const ask = () => ({ reel: S("u/reel.mp4"), ...six, description: "Her hair is long and dark.", outfitWords: "white cami top · casual", samPrompt: "woman", resolution: "480p", params: { aspect_ratio: "9:16", generate_audio: true, prompt: "nope", duration: 45, reference_videos: ["x"], resolution: "1080p" } });
 await ok("W1 the system workflow is valid, its slug maps to the recipe, and only Atlas is billed", () => {
@@ -81,7 +102,7 @@ await ok("W1 the system workflow is valid, its slug maps to the recipe, and only
   assert.equal(wf.slug, HW_SLUG);
   assert.equal(recipeForNewRun({ id: null, slug: wf.slug, version: wf.version, definition: wf.definition })?.slug, HW_SLUG);
   assert.equal(RECIPES[HW_SLUG], happywan);
-  assert.deepEqual(wf.definition.steps.map((s) => s.key), [HW_STEP.clip, HW_STEP.points, HW_STEP.mask, HW_STEP.driver, HW_STEP.prompt, HW_STEP.video]);
+  assert.deepEqual(wf.definition.steps.map((s) => s.key), [HW_STEP.clip, HW_STEP.points, HW_STEP.mask, HW_STEP.driver, HW_STEP.depth, HW_STEP.fit, HW_STEP.prompt, HW_STEP.video]);
   assert.deepEqual(wf.definition.steps.filter((s) => s.kind === "model").map((s) => (s.with as Record<string, unknown>).model), [HW_SAM, HW_MODEL]);
   assert.deepEqual(providersOfRun(wf.definition.steps, ask()), ["atlas"]);
   assert.equal(happywan.machine, "medium-1x");
@@ -100,19 +121,24 @@ await ok("W2 the press read: foreign files and missing pictures refused; the eng
   assert.match((readHwAsk({ ...ask(), outfit: "https://evil.example/o.jpg" }, own) as { error: string }).error, /outfit picture must be one of your own/);
   assert.match((readHwAsk({ ...ask(), bust: "", outfit: "" }, own) as { error: string }).error, /^Add her bust, grey, outfit picture\.$/);
   assert.ok(!("error" in readHwAsk({ ...ask(), angle: "", expressions: "" }, own)), "the second angle and expressions are optional");
+  assert.equal(a.control, "skeleton", "no control = the skeleton");
+  assert.equal((readHwAsk({ ...ask(), control: "depth" }, own) as { control: string }).control, "depth");
+  assert.equal((readHwAsk({ ...ask(), control: "rm -rf" }, own) as { control: string }).control, "skeleton", "an unknown control = the skeleton");
 });
 await ok("W3 the recipe: clip → points → SAM 3 (her points) → driver → prompt → ONE HappyWan call, the driver as 视频1", async () => {
   const wf = systemWorkflow(hwDefinition);
-  const run = async (o: { points: unknown[]; cut: number }) => {
+  const run = async (o: { points: unknown[]; cut: number; control?: string }) => {
     const calls: { kind: string; key: string; fields?: Record<string, unknown> }[] = [];
     const answers: Record<string, Record<string, unknown>> = {
       clip: { url: S("u/clip.mp4"), cut: o.cut, seconds: o.cut },
       points: { points: o.points },
       mask: { video: S("g/mask.mp4") },
       driver: { url: S("u/driver.mp4"), seconds: o.cut },
+      depth: { url: S("u/depth-raw.mp4"), video: S("u/depth-raw.mp4") },
+      depthFit: { url: S("u/depth.mp4"), seconds: o.cut },
       video: { video: S("g/out.mp4") },
     };
-    const inputs: Record<string, unknown> = { ...ask(), characterId: "c1" };
+    const inputs: Record<string, unknown> = { ...ask(), characterId: "c1", ...(o.control ? { control: o.control } : {}) };
     const out = await happywan.run({
       runId: "r",
       outline: wf.definition,
@@ -126,7 +152,7 @@ await ok("W3 the recipe: clip → points → SAM 3 (her points) → driver → p
   };
   const pts = [{ x: 421, y: 711, label: 1 }, { x: 654, y: 980, label: 1 }];
   const a = await run({ points: pts, cut: 9 });
-  assert.equal(a.seq, "node:clip node:points node:mask node:driver code:prompt node:video");
+  assert.equal(a.seq, "node:clip node:points node:mask node:driver skip:depth skip:depthFit code:prompt node:video");
   assert.deepEqual(a.f("clip"), { op: "trim", video: S("u/reel.mp4"), seconds: HW_CLIP_MAX_S, fps: 30 });
   assert.deepEqual(a.f("mask"), { model: HW_SAM, video: S("u/clip.mp4"), prompt: "woman", point_prompts: pts, apply_mask: false, characterId: "c1" });
   assert.deepEqual(a.f("driver"), { op: "driver", video: S("u/clip.mp4"), mask: S("g/mask.mp4"), grow: 10 });
@@ -149,12 +175,49 @@ await ok("W3 the recipe: clip → points → SAM 3 (her points) → driver → p
   assert.equal(b.f("video").duration, 6);
   await assert.rejects(run({ points: pts, cut: 1 }), /shorter than 2 s/);
 });
+await ok("W4 the depth map: clip (15 s) → depth → fit to the clip → prompt → HappyWan with the fitted depth as 视频1; none: the clip itself", async () => {
+  const wf = systemWorkflow(hwDefinition);
+  const run = async (control: string, cut: number) => {
+    const calls: { kind: string; key: string; fields?: Record<string, unknown> }[] = [];
+    const answers: Record<string, Record<string, unknown>> = {
+      clip: { url: S("u/clip.mp4"), cut, seconds: cut },
+      depth: { url: S("u/depth-raw.mp4"), video: S("u/depth-raw.mp4") },
+      depthFit: { url: S("u/depth.mp4"), seconds: cut },
+      video: { video: S("g/out.mp4") },
+    };
+    const inputs: Record<string, unknown> = { ...ask(), characterId: "c1", control };
+    await happywan.run({
+      runId: "r", outline: wf.definition, input: (k) => inputs[k],
+      node: async (key, fields) => (calls.push({ kind: "node", key, fields }), answers[key] ?? {}),
+      code: async (key, fn, fields) => (calls.push({ kind: "code", key }), fn(fields)),
+      map: async () => ({}),
+      skip: async (key) => void calls.push({ kind: "skip", key }),
+    });
+    return { seq: calls.map((c) => `${c.kind}:${c.key}`).join(" "), f: (k: string) => calls.find((c) => c.key === k)!.fields! };
+  };
+  const d = await run("depth", 12);
+  assert.equal(d.seq, "node:clip skip:points skip:mask skip:driver node:depth node:depthFit code:prompt node:video");
+  assert.equal(d.f("clip").seconds, 15, "only SAM 3 stops at 10 s");
+  assert.deepEqual(d.f("depth"), { video: S("u/clip.mp4") });
+  assert.deepEqual(d.f("depthFit"), { op: "fit", video: S("u/depth-raw.mp4"), like: S("u/clip.mp4") });
+  assert.deepEqual(d.f("video").reference_videos, [S("u/depth.mp4")]);
+  assert.equal(d.f("video").duration, 12);
+  assert.match(String(d.f("video").prompt), /视频1 is a grayscale depth map/);
+  const z = await run("none", 14);
+  assert.equal(z.seq, "node:clip skip:points skip:mask skip:driver skip:depth skip:depthFit code:prompt node:video");
+  assert.deepEqual(z.f("video").reference_videos, [S("u/clip.mp4")]);
+  assert.match(String(z.f("video").prompt), /The woman in 视频1 is someone else/);
+});
 
 // ── M · the media node ──
-await ok("M1 the media node: points + driver ops, fps and grow inputs, the trim's frame-rate cap", () => {
-  assert.ok(MEDIA_OPS.includes("points") && MEDIA_OPS.includes("driver"));
+await ok("M1 the media node: points + driver + fit ops, fps / grow / like inputs, the trim's frame-rate cap; the depth node", () => {
+  assert.ok(MEDIA_OPS.includes("points") && MEDIA_OPS.includes("driver") && MEDIA_OPS.includes("fit"));
   const names = mediaNode.inputs.map((f) => f.name);
-  assert.ok(names.includes("fps") && names.includes("grow"));
+  assert.ok(names.includes("fps") && names.includes("grow") && names.includes("like"));
+  assert.equal(NODE_REGISTRY.depth, depthNode);
+  assert.equal(depthNode.paid, false, "the app's WaveSpeed key, no generations row");
+  assert.ok(depthNode.resume, "a stopped task looks at the same job");
+  assert.equal(hwDepthKey("u-1", "0123456789ab/..", "job/../x"), "uploads/u-1/reel-01234567-depth-jobx.mp4");
   assert.ok(mediaNode.outputs.some((o) => o.key === "points"));
   assert.equal(fpsCapOf(59.94, 30), 30);
   assert.equal(fpsCapOf(60, 30), 30);
@@ -198,6 +261,12 @@ await ok("S1 the engine: a Video Studio engine; her pictures by default as round
 });
 await ok("S2 the bar's settings round-trip; picks are hers only while she is picked; the outfit keeps its Library words", () => {
   assert.deepEqual(readHwSettings(undefined), HW_DEFAULTS);
+  assert.equal(HW_DEFAULTS.control, "skeleton");
+  assert.deepEqual(HW_CONTROLS.map((c) => c.key), ["skeleton", "depth", "none"]);
+  assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, control: "depth" })).control, "depth");
+  assert.ok(!("control" in hwSettingsValue(HW_DEFAULTS)), "the default is not stored");
+  assert.equal(readHwSettings({ control: "nope" }).control, "skeleton");
+  assert.equal(hwControlOf(undefined), "skeleton");
   let s = hwSetHer(HW_DEFAULTS, "c1", "outfit", S("w/o.jpeg"), "white cami top · casual");
   s = hwSetHer(s, "c1", "angle", null);
   s = { ...s, params: { aspect_ratio: "1:1" } };
@@ -230,9 +299,12 @@ await ok("S4 the run's inputs: her pictures, the outfit's words, her description
   const ins = hwRunInputs({ reel: S("u/r.mp4"), characterId: "c1", refs, s, description: "Long dark hair.", gender: "woman", sent });
   assert.deepEqual(ins, {
     reel: S("u/r.mp4"), characterId: "c1", face: refs.face, expressions: refs.expressions, bust: refs.bust, body: refs.body, outfit: refs.outfit,
-    outfitWords: "white cami top · casual", description: "Long dark hair.", samPrompt: "woman", resolution: "480p", params: { aspect_ratio: "9:16", generate_audio: true },
+    outfitWords: "white cami top · casual", description: "Long dark hair.", control: "skeleton", samPrompt: "woman", resolution: "480p", params: { aspect_ratio: "9:16", generate_audio: true },
   });
   assert.ok(!("error" in readHwAsk(ins, own)), "what the bar sends, the worker reads");
+  const dep = hwRunInputs({ reel: S("u/r.mp4"), characterId: "c1", refs, s: { ...s, control: "depth" }, description: "", gender: "woman", sent });
+  assert.equal(dep.control, "depth");
+  assert.ok(!("samPrompt" in dep), "SAM 3's word only with the skeleton");
   assert.ok(LOOK_USES.some((u) => u.key === "happywan"), "her page lists HappyWan under Used by");
   const desc = { description: "Long dark hair." };
   assert.equal(hwDescriptionOf(her([], {}, desc)), "Long dark hair.");
@@ -251,6 +323,16 @@ await ok("$1 the price: the video and the driver at HappyWan's rate, + SAM 3 per
   assert.equal(samUsdOf(10), 19 * 0.0055);
   assert.equal(hwUsdOf(10, 0.45), 1.0045);
   assert.equal(hwUsdOf(9, 0.405), Math.round((0.81 + 17 * 0.0055) * 10000) / 10000);
+  // HW2: depth / none clips up to 15 s; the depth map $0.005/s (3 s at least), none = HappyWan alone
+  assert.equal(HW_REEL_MAX_S, 15);
+  assert.equal(clipSecondsOf(12.4, "depth"), 12);
+  assert.equal(clipSecondsOf(20, "none"), 15);
+  assert.equal(clipSecondsOf(20, "skeleton"), HW_CLIP_MAX_S);
+  assert.equal(depthUsdOf(10), 0.05);
+  assert.equal(depthUsdOf(2), 0.015);
+  assert.equal(hwUsdOf(10, 0.45, "depth"), 0.95);
+  assert.equal(hwUsdOf(10, 0.45, "none"), 0.9);
+  assert.equal(hwUsdOf(10, 0.45, "skeleton"), hwUsdOf(10, 0.45));
   const m = hwMenuPrice((u) => `$${u.toFixed(2)}`);
   assert.equal(m.chip, "480p ≈ $0.10/s");
   assert.equal(m.full, 1.0045);
