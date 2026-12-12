@@ -17,8 +17,8 @@
 //     and its files stay).
 // Writes under races: an existing row is updated conditionally (`agency_updated_at <= mine`), a new one inserted with
 // ON CONFLICT DO NOTHING — two writers never put an older version over a newer one. A forced write (the agency's current
-// version) goes 100 rows a call (TR-7); the daily walk's incremental reads re-stamp an unchanged row's seen_at only when
-// it is a week old (SeenStamp) — a read to the end stamps every row it lists.
+// version) goes 100 rows a call (TR-7); the daily walk's incremental reads and the mirror's library refresh re-stamp an
+// unchanged row's seen_at only when it is 7 to 14 days old (SeenStamp) — the resumable full walk stamps every row it lists.
 // enqueueCopies → tasks.trigger("trending-copy", …) in chunks of 25 through workflows/worker.ts triggerTask,
 // idempotencyKey = a hash of the chunk + the hour: the same ids twice in an hour = one task. Never throws; with no
 // TRIGGER_SECRET_KEY (a dev box) it queues nothing and says so — the daily walk queues every pending trend copy anyway.
@@ -276,11 +276,11 @@ export type ItemPlan =
 *  order is not consulted, any etag difference — a first one included — is a new version) */
 export type PlanOptions = { force?: boolean };
 
-/** TR-7 (12-07): how an unchanged row's `seen_at` is written. "always" = every read stamps it (a read to the end — a
-*  full walk, the mirror's library refresh — counts what it did not see against its start, reconcile.countUnseenLibrary);
-*  "stale" = only when the stamp is older than SEEN_RESTAMP_MS (+ the id's spread) or the row is hidden (the daily
-*  walk's incremental reads, and since 12-08 the mirror's library refresh, which counts what it did not see by the ids it
-*  read instead: ≈ 100 000 seen-only row rewrites a day on the 1 GB database, read by nothing but those counts). */
+/** TR-7 (12-07): how an unchanged row's `seen_at` is written. "always" = every read stamps it (the resumable full walk,
+*  which counts what it did not see against its start, reconcile.countUnseenLibrary); "stale" = only when the stamp is
+*  older than SEEN_RESTAMP_MS (+ the id's spread) or the row is hidden (the daily walk's incremental reads, and since
+*  12-12 the mirror's library refresh, which counts what it did not see by the ids it read, reconcile.countUnreadLibrary:
+*  ≈ 100 000 seen-only row rewrites a day on the 1 GB database, read by nothing but those counts). */
 export type SeenStamp = "always" | "stale";
 export const SEEN_RESTAMP_MS = 7 * 24 * 3600_000;
 /** OP6 (12-08): a row's restamp waits SEEN_RESTAMP_MS plus a fixed share of this, taken from its id — the ≈ 100 000

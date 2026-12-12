@@ -24,7 +24,8 @@
 // RESUME_WINDOW_MS takes its cursor over (that row is closed "resumed by <id>") — so a re-run, or Trigger.dev's retry of a
 // task that died, starts where the last one stopped and still counts only what the WHOLE walk did not see.
 // `maxItems` (a bounded walk, for a dev check): stop reading once that many items were read.
-// walkLibrary, refreshHighlights and countUnseenLibrary are shared with the mirror's library refresh (mirror.ts).
+// walkLibrary and refreshHighlights are shared with the mirror's library refresh (mirror.ts), which passes seen "stale"
+// and counts what it did not see with countUnreadLibrary (the ids it read); countUnseenLibrary (the stamp) is the full walk's.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { agencyGet } from "@/lib/trending/agency";

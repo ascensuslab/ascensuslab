@@ -51,3 +51,15 @@ filter, "new" mark, cleanup or UI reads it (KP1: nothing is hidden for being uns
 Baseline (trending_sync, kind mirror): 24 runs a day, 240 libraries refreshed, "no longer seen (kept)" 21 / 0 / 29 on
 12-05 / 12-06 / 12-07. Every run since 12-05 carries one standing error that is not this change's:
 "trends: 1 refetches failed · -1004285810078:6383: not a readable item". The proof is "no error but that one".
+
+## Merged 12-12 (squash 0385610, deploy green on both jobs), and its follow-up
+- New baseline before the deploy, 12-12 13:11Z: n_tup_upd 6,956,727, n_tup_hot_upd 2,378,624, n_dead_tup 21,909,
+  n_live_tup 212,872; rows with `seen_at` in the last day 110,233. Mirror days 12-08 to 12-11: 24 runs, 230–240
+  libraries refreshed, "no longer seen (kept)" 12 / 12 / 11 / 0. One run on 12-12 also failed a seen-stamp write
+  (`@itsskaylinn library: trending store seen: <!doctype html>…`, an HTML error page from the database's gateway); the
+  library stayed dirty and was retried.
+- Follow-up (the audit thread's read): trending-mirror-golden section k, 103 → 107. One library answers 404 on /reels
+  and another answers 404 on /highlights after its reels and posts were read. Neither is counted or cleaned, both stay
+  dirty, and the words name each one. Section f's failure throws into the catch and never reached this path. Planted
+  fault: with the `failed` check skipped, the three k pins go red. Two comments updated: store.ts SeenStamp and the file
+  header, reconcile.ts header.
