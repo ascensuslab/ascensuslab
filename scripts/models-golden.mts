@@ -619,6 +619,62 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
   check("F every held media model's kind is one the check keeps", snapshot.models.every((m) => ["video", "image", "audio"].includes(m.kind)));
 }
 
+// ── G. wave 4 A2 (2026-12-12): who may start the models sync — the agency's owners only, and never blind ─────────────
+// Every solo account is its own "owner" (apiRoute: role owner when the account is the person's own), so `role` gated
+// nothing: any client account could start models-sync.yml (GitHub minutes; a bot commit + deploy when there is drift).
+{
+  const read = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), "utf8");
+  const route = read("src/app/api/models/updates/route.ts");
+  const post = route.slice(route.indexOf("export async function POST"));
+  check("G POST /api/models/updates: gated on the person's agency owner seat (voice/ownerGate.ts agencyOwner), not on the session's role",
+    /if \(!\(await agencyOwner\(user\.actorId\)\)\) return NextResponse\.json\(\{ ok: false, error: UPDATES_WORDS\.ownerOnly \}, \{ status: 403/.test(post) && !/user\.role/.test(post),
+    post.slice(0, 400));
+  const gate = read("src/lib/voice/ownerGate.ts");
+  check("G agencyOwner: exported, a live owner seat on the agency's team account (or that account), failing closed",
+    /export async function agencyOwner\(personId: string\): Promise<boolean>/.test(gate) && /if \(id === AGENCY_TEAM_ACCOUNT_ID\) return true;/.test(gate) &&
+      /\.eq\("account_id", AGENCY_TEAM_ACCOUNT_ID\)\s*\.eq\("member_user_id", id\)/.test(gate) && /return isOwnerSeat\(/.test(gate) && /return false;\s*\}\s*\}/.test(gate));
+  const page = read("src/app/(app)/playground/page.tsx");
+  const catalog = read("src/components/playground/Catalog.tsx");
+  const button = read("src/components/playground/NewModels.tsx");
+  check("G the New models button: only for the agency's owners — the page's seat read (not awaited) → Catalog → the button under Suspense; no team-role check",
+    /return sub \? await agencyOwner\(sub\) : false;/.test(page) && /<Catalog canSync=\{canSyncModels\(\)\} \/>/.test(page) &&
+      /<Suspense fallback=\{null\}>\s*<NewModelsButton phone=\{phone\} canSync=\{canSync\} \/>\s*<\/Suspense>/.test(catalog) &&
+      /const allowed = use\(canSync\);/.test(button) && /if \(!allowed\) return null;/.test(button) && !/team\.role/.test(button));
+
+  // startSync on a GitHub that cannot say whether a run is going: refused (it used to read last = null and dispatch)
+  const up = await import("@/lib/models/updates");
+  const was = { fetch: globalThis.fetch, token: process.env.GITHUB_SYNC_TOKEN };
+  const seen: string[] = [];
+  process.env.GITHUB_SYNC_TOKEN = "golden-token";
+  try {
+    for (const [label, answer] of [["HTTP 500", () => new Response("{}", { status: 500 })], ["unreachable", () => { throw new TypeError("fetch failed"); }]] as const) {
+      seen.length = 0;
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        seen.push(`${init?.method ?? "GET"} ${url}`);
+        if (url.endsWith("/dispatches")) return new Response(null, { status: 204 });
+        return answer();
+      }) as typeof fetch;
+      const r = await up.startSync();
+      check(`G startSync, the last run unreadable (${label}): refused 503 with GitHub's words, NOTHING dispatched`,
+        !r.ok && r.status === 503 && !seen.some((s) => s.startsWith("POST ")), JSON.stringify({ r, seen }));
+    }
+    seen.length = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      seen.push(`${init?.method ?? "GET"} ${url}`);
+      if (url.endsWith("/dispatches")) return new Response(null, { status: 204 });
+      return Response.json({ workflow_runs: [] });
+    }) as typeof fetch;
+    const fresh = await up.startSync();
+    check("G startSync, GitHub readable with no run yet: dispatched once (ok)", fresh.ok && seen.filter((s) => s.startsWith("POST ") && s.endsWith("/dispatches")).length === 1, JSON.stringify({ fresh, seen }));
+  } finally {
+    globalThis.fetch = was.fetch;
+    if (was.token === undefined) delete process.env.GITHUB_SYNC_TOKEN;
+    else process.env.GITHUB_SYNC_TOKEN = was.token;
+  }
+}
+
 console.log(`\n${fails.length ? `FAILED ${fails.length}` : "OK"} — ${pass}/${pass + fails.length} passed`);
 if (fails.length) {
   fails.forEach((f) => console.log(`  ✗ ${f}`));
