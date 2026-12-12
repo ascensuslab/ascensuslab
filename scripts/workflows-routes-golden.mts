@@ -4,7 +4,8 @@
 // cancel / continue, validate, estimate, presets, the registry, the built-ins) is a set of fakes injected through
 // setWorkflowRouteDeps (src/app/api/workflows/_lib/handlers.ts) over an in-memory state. The pure parts that shape an
 // answer are the real ones: store.ts runView, the MCP's `clean`.
-//   A  the route files: exactly their methods + the maxDuration where one is needed (run 300, runs/[id] 30, continue 30)
+//   A  the route files: exactly their methods + the maxDuration where one is needed (run 300, continue 30; runs/[id] none
+//      since SP-W5 1b: the default function, warm, limit 300 s)
 //   B  every route refuses without a session: 401 { error: "not signed in" }, nothing else touched
 //   C  GET /api/workflows: the built-ins as builtin:<slug> (read-only), no saved workflows, the presets; ?nodes=1;
 //      (follow-up) a card's inputs as declared (the whole InputSpec), createdBy (system for a built-in), the steps' literal
@@ -584,7 +585,7 @@ const enc = encodeURIComponent;
     one: ["GET"],
     run: ["POST", "maxDuration"],
     runs: ["GET"],
-    runOne: ["DELETE", "GET", "maxDuration"],
+    runOne: ["DELETE", "GET"], // SP-W5 1b REPIN: no maxDuration (the default function, which page reads keep warm)
     cont: ["POST", "maxDuration"],
     presets: ["GET", "POST"],
     presetOne: ["DELETE"],
@@ -595,7 +596,8 @@ const enc = encodeURIComponent;
     check(`A ${k}: exports exactly ${names.join(", ")}`, same(got, names), got);
   }
   check("A run: maxDuration 300 = the handlers' RUN_MAX_DURATION_S", (R.run as Any).maxDuration === 300 && H.RUN_MAX_DURATION_S === 300);
-  check("A runs/[id]: maxDuration 30 (the GET's 10 s look)", (R.runOne as Any).maxDuration === 30 && H.RUN_NUDGE_MS === 10_000);
+  // SP-W5 1b REPIN (2026-12-12): was maxDuration 30; the default limit (300 s) holds the GET's 10 s look
+  check("A runs/[id]: no maxDuration of its own (the default 300 s holds the GET's 10 s look)", (R.runOne as Any).maxDuration === undefined && H.RUN_NUDGE_MS === 10_000);
   check("A continue: maxDuration 30", (R.cont as Any).maxDuration === 30);
   check("A run-definition (PV1): maxDuration 300, and its segment is a reserved slug (no saved workflow is named like it)",
     (R.runDef as Any).maxDuration === 300 && T.RESERVED_SLUGS.includes("run-definition"));

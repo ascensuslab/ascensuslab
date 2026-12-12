@@ -8,6 +8,11 @@
 //      runs, All outfits' pairs
 //   B  the Library's panel reads that route, and the route's after-answer save keeps its own 50 s budget (under the default
 //      300 s limit)
+//   C  (SP-W5 1b) the other page reads that sat in the maxDuration 30 function, which only a few POSTs share: Trending's
+//      All content and Account types, the swap progress poll (Feed, History), one run (the Studio's open from a run,
+//      the run view, the Playground). Their 30 dates from the Hobby plan's 10 s default; the Pro project's default is
+//      300 s, so each one's own bound (the agency's 15 s timeout, RunPod's 10-15 s calls, the run's 10 s look) still
+//      fits. No after(), no stream in any of them.
 //                                                              npx tsx scripts/warm-routes-golden.mts   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 
@@ -46,6 +51,24 @@ check("A the Library's arrival GETs set no route config of their own (one shared
     /const CLEAN_URL = "\/api\/wardrobe\/clean-batch";/.test(panel) && /fetch\(`\$\{CLEAN_URL\}\/active`, \{ cache: "no-store" \}\)/.test(panel),
     /after\(\(\) => saveDueCleanRuns\(admin, \{ accountId: user\.id, minAgeMs: 0, limit: 8, budgetMs: 50_000 \}\)/.test(route),
   ], [true, true]);
+}
+
+// ── C ──
+{
+  const PAGE_READS = [
+    "src/app/api/trending/profiles/feed/route.ts",
+    "src/app/api/trending/account-types/route.ts",
+    "src/app/api/swap/status/route.ts",
+    "src/app/api/workflows/runs/[id]/route.ts",
+  ];
+  check("C the other page reads set no route config of their own", PAGE_READS.map((f) => [f, configOf(f)]), PAGE_READS.map((f) => [f, []]));
+  const src = (f: string) => readFileSync(f, "utf8");
+  check("C their own bounds stay under the default limit: the agency 15 s, RunPod's calls ≤ 30 s, the run's look 10 s", [
+    /const TIMEOUT_MS = 15_000;/.test(src("src/lib/trending/agency.ts")),
+    ((ms) => ms.length >= 3 && ms.every((m) => Number(m[1]) <= 30))([...src("src/lib/runpod.ts").matchAll(/AbortSignal\.timeout\((\d+)_000\)/g)]),
+    /export const RUN_NUDGE_MS = 10_000;/.test(src("src/app/api/workflows/_lib/handlers.ts")),
+    PAGE_READS.every((f) => !/\bafter\(|ReadableStream/.test(src(f))),
+  ], [true, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK${fail ? ` — ${fail} failed` : ""}`);

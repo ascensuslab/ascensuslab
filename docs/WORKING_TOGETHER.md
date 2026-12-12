@@ -113,3 +113,6 @@ the Playground too. What this means for you:
   a route with its own config sits in its own Vercel function, which went cold after a few quiet minutes (1.3–1.7 s vs
   0.4 s warm). Keep the GETs a page makes on arrival free of route config; `npm run warm-routes:golden` pins the
   Library's. `docs/changes/2026-12-12-library-clean-warm-spw5.md`.
+- 2026-12-12 · SP-W5 1b · `src/app/api/trending/profiles/feed/route.ts` (TH-AC1b) no longer sets `maxDuration = 30`
+  (the agency client's 15 s timeout bounds it under the default 300 s), for the same cold-function reason; with it the
+  swap poll, Account types and one run. `docs/changes/2026-12-12-page-reads-warm-spw5.md`.
