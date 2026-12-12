@@ -124,9 +124,11 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
     async (items: readonly BarItem[]) => {
       if (!items.length) return;
       const first = firstPlace([...places.current.values()], shapeOf(items[0]));
+      // HR1: reels where only pictures go are the frame picker's, which asks for one at a time: the first alone
+      const framed = "as" in first && first.as === "picture" && shapeOf(items[0]) === "reel";
       // BK1: a place with room for some more takes that many
-      const room = first.place?.many ? first.place.room?.() : undefined;
-      const list = first.place && !first.place.many ? items.slice(0, 1) : room ? items.slice(0, Math.max(0, room.left)) : items;
+      const room = first.place?.many && !framed ? first.place.room?.() : undefined;
+      const list = first.place && (!first.place.many || framed) ? items.slice(0, 1) : room ? items.slice(0, Math.max(0, room.left)) : items;
       if (room && !list.length) return void toast({ kind: "err", title: "Not put in the bar", detail: room.why });
       // TR1: the copies (and cuts) start together, a few at a time; the bar still lands them in order, each as its own
       // copy is ready (land → bringTrending's memo)
@@ -143,7 +145,11 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
       if (into) bump(into, list.length);
       for (const it of list) await land(it, null, into);
       if (list.length < items.length)
-        toast(room ? { kind: "ok", title: `The first ${list.length} went in`, detail: room.why } : { kind: "ok", title: "The first one went in", detail: "This bar takes one picture there." });
+        toast(
+          room
+            ? { kind: "ok", title: `The first ${list.length} went in`, detail: room.why }
+            : { kind: "ok", title: "The first one went in", detail: framed ? "Only pictures go there: pick a frame of this reel." : shapeOf(items[0]) === "reel" ? "This bar takes one reel there." : "This bar takes one picture there." },
+        );
     },
     [land, bump],
   );

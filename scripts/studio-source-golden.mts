@@ -114,6 +114,8 @@ eq("S the places are registered", play.includes("id: SWAP_PLACE") && play.includ
 // CSW8: a drag lands on the aimed tile under it; a reel where only pictures go opens the frame picker
 eq("S an aimed drop", bar.includes("data-bar-place") && /const at = aimAt\(ev\.clientX, ev\.clientY\);/.test(bar) && /placeAt\(places\.current, at\)\?\.aimed\) land\(item, at\)/.test(bar) /* DG4 REPIN: an aimed place lands anywhere */, true);
 eq("S a reel where only pictures go: the frame picker", /pick\.as === "picture" && shapeOf\(item\) === "reel"/.test(bar) && bar.includes("<FramePick"), true);
+// HR1 (2026-12-12): several reels where only pictures go — the frame picker asks for one, so the first alone goes in, said
+eq("S several reels where only pictures go: the first alone, then its frame", /const framed = "as" in first && first\.as === "picture" && shapeOf\(items\[0\]\) === "reel";/.test(bar) && /first\.place && \(!first\.place\.many \|\| framed\) \? items\.slice\(0, 1\)/.test(bar) && bar.includes("Only pictures go there: pick a frame of this reel."), true);
 eq("S a Frame tag opens the picker in place (not the Keyframe engine)", play.includes("bar.pickFrame(") && !play.includes("anotherFrame"), true);
 
 // ST1: the first query per Studio, the old kind read once; a slide as the bar takes it (its post's id, its index)
