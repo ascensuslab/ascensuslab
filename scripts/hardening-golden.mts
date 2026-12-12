@@ -136,8 +136,9 @@ const MT = await import("@/lib/mediaTypes");
 section("B where the allowlist applies");
 {
   const route = src("src/app/api/upload/presign/route.ts");
-  ok("B REST presign (source): the allowlist (pictures + videos), the type's extension, the signed Content-Type, no filename read",
-    /mediaTypeRefusal\(type, PRESIGN_FAMILIES\)/.test(route) && /PRESIGN_FAMILIES: readonly MediaFamily\[\] = \["image", "video"\]/.test(route) &&
+  // AU1 (2026-12-12): sounds joined the allowlist (the Studio's bar on a model with an audio input; unscoped only)
+  ok("B REST presign (source): the allowlist (pictures + videos + sounds), the type's extension, the signed Content-Type, no filename read",
+    /mediaTypeRefusal\(type, PRESIGN_FAMILIES\)/.test(route) && /PRESIGN_FAMILIES: readonly MediaFamily\[\] = \["image", "video", "audio"\]/.test(route) &&
     /\.\$\{mediaExt\(contentType\)\}/.test(route) && /presignSigning\(\)/.test(route) && !/filename\?\.match/.test(route));
 
   const { validateInputs } = await import("@/lib/models/validate");

@@ -177,7 +177,6 @@ function newestUpdate(items: readonly TrendingItem[]): string | null {
   return best;
 }
 
-/** the kind whole: the source's light index, else its pages (100 at a time, up to VIEW_PAGES_CAP) */
 /** SP-W5 4 (2026-12-12): where the view's time goes on the server, ms per part, sent as Server-Timing so a walk sees
  *  it: the gate (the route's session check) and the whole read; round 1, side by side: the kind's light index, the
  *  characters, the done marks, the other kind's count; the view computed; round 2, side by side: the first page's full
@@ -198,6 +197,7 @@ export async function timed<T>(t: ViewTimings | undefined, k: keyof ViewTimings,
   return v;
 }
 
+/** the kind whole: the source's light index, else its pages (100 at a time, up to VIEW_PAGES_CAP) */
 async function indexOf(source: TrendingFeed, type: TrendingType, sort: TrendingListSort): Promise<TrendingIndex> {
   if (hasIndex(source)) return source.index({ type, sort });
   const items: TrendingItem[] = [];

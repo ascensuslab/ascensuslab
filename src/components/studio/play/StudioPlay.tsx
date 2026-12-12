@@ -126,6 +126,10 @@ import { SC_ENGINE, SC_NAME, isScEngine } from "@/lib/studio/seedanceCreative";
 import { scPromptOf, scWriteLanding, scWriteUndo } from "@/lib/studio/scWriteHandoff";
 import { useSeedanceCreative } from "./seedanceCreative/useSeedanceCreative";
 import { SC_CLIP_PLACE, SC_PICS_PLACE, ScBlock, ScFoot, scSpotOf } from "./seedanceCreative/SeedanceCreativeBar";
+import { HW_ENGINE, HW_NAME, isHwEngine } from "@/lib/studio/happywanEngine";
+import { HW_REEL_MAX_S } from "@/lib/happywan/model";
+import { useHappyWan } from "./happywan/useHappyWan";
+import { HW_PICS_PLACE, HW_REEL_PLACE, HwBlock, HwFoot, hwSpotOf } from "./happywan/HappyWanBar";
 import { useSwapViews } from "./swap/useSwapViews";
 // CSW4: Character swap in the Video Studio (swapVideo/)
 import { CHARACTER_SWAP_VIDEO, SWAP_VIDEO_NAME, handedReels, isCharacterSwapVideo, videoTryOf } from "@/lib/characterSwap/video";
@@ -147,6 +151,7 @@ import { useSavedFiles } from "@/components/feed/useSavedMarks";
 import type { LiveState, LiveValue } from "@/lib/studio/live";
 import { IMAGE_TOOL_SPEC, TOOL_NAME as TOOL_NAMES, hundredthClock, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
 import PicsPanel from "./composer/PicsPanel";
+import { useSounds } from "./composer/useSounds";
 import TagPrompt from "./composer/TagPrompt";
 import { useTools } from "./tools/useTools";
 import { ToolBlock, ToolFoot } from "./tools/ToolBar";
@@ -185,7 +190,7 @@ const runEnded = (v: RunView | undefined) => v?.status === "done" || v?.status =
 /** a tile's label in the strip and on the try ("Character swap", "Carousel", else the model's) */
 // SB1b: the video Character swap too — without it the Video Studio's live state went out with custom "" and every PUT
 // was refused (400 "model or custom: the engine that is open.": a console error per change, Claude saw a stale Studio)
-const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : isCharacterSwapVideo(id) ? SWAP_VIDEO_NAME : isDescribeEngine(id) ? DESCRIBE_NAME : isKrea2Engine(id) ? KREA2_NAME : isVoiceEngine(id) ? VOICE_NAME : isScEngine(id) ? SC_NAME : isCarouselEngine(id) ? CAROUSEL_NAME : toolKeyOf(id) ? (TOOL_NAMES[toolKeyOf(id)!] ?? id) : modelLabel(id));
+const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : isCharacterSwapVideo(id) ? SWAP_VIDEO_NAME : isDescribeEngine(id) ? DESCRIBE_NAME : isKrea2Engine(id) ? KREA2_NAME : isVoiceEngine(id) ? VOICE_NAME : isScEngine(id) ? SC_NAME : isHwEngine(id) ? HW_NAME : isCarouselEngine(id) ? CAROUSEL_NAME : toolKeyOf(id) ? (TOOL_NAMES[toolKeyOf(id)!] ?? id) : modelLabel(id));
 
 // US1: one unified Studio draft between visits; falls back to whichever split Studio was used last before the merge
 // CSW7: per account too (keep/useKept.ts; a page kept before that is taken over once)
@@ -338,8 +343,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const [tplEdited, setTplEdited] = useState(false);
   // OP9 A2: the same ids the open read reads ahead (lib/studio/stripRead.ts plainTryIds)
   const tries = useTries(useMemo(() => plainTryIds(runs.tries), [runs.tries]));
-  // RV1c Part B: the lip-sync pass of the tries made with her voice (the RV gate; nothing read otherwise)
-  const passOn = useAccount().rv === true;
+  // RV1c Part B: the lip-sync pass of the tries made with her voice (nothing read otherwise). AU1 (2026-12-12, Bartolic:
+  // "for now just hide this"): the Her voice row and its pass only for a login on Adam's preview list (AccountInfo.herVoice)
+  const herVoiceShown = useAccount().herVoice === true;
+  const passOn = herVoiceShown;
   const passIds = useMemo(() => runs.tries.filter((t) => !t.tool && t.takes === undefined && !isCharacterSwap(t.model) && !isCharacterSwapVideo(t.model) && !isCarouselEngine(t.model) && studioKindOf(t.model, vids) === "video").map((t) => t.id), [runs.tries, vids]);
   const onNoKey = useCallback(() => openProviderKeyDialog("atlas"), []);
   const voicePass = useVoicePass({ on: passOn, ids: passIds, views: tries.byId, onNoKey });
@@ -425,7 +432,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       const eng = q.get("engine");
       const rawReels = handedReels(q.get("reels"));
       const wantVideoSwap = kindParam === "video" || rawReels.length > 0;
-      engine = eng === "character-swap" ? (wantVideoSwap ? CHARACTER_SWAP_VIDEO : CHARACTER_SWAP) : eng === "carousel" ? CAROUSEL_ENGINE : eng === "describe" ? DESCRIBE_ENGINE : eng === "krea2" ? KREA2_ENGINE : eng === "voice" ? VOICE_ENGINE : eng === "seedance-creative" ? SC_ENGINE : null;
+      engine = eng === "character-swap" ? (wantVideoSwap ? CHARACTER_SWAP_VIDEO : CHARACTER_SWAP) : eng === "carousel" ? CAROUSEL_ENGINE : eng === "describe" ? DESCRIBE_ENGINE : eng === "krea2" ? KREA2_ENGINE : eng === "voice" ? VOICE_ENGINE : eng === "seedance-creative" ? SC_ENGINE : eng === "happywan" ? HW_ENGINE : null;
       reels = engine === CHARACTER_SWAP_VIDEO ? rawReels : [];
       carouselId = engine === CHARACTER_SWAP ? handedCarousel(q.get("carousel")) : null;
       const ph = (q.get("photo") ?? "").trim();
@@ -615,6 +622,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const voiceOn = isVoiceEngine(draft?.model);
   // SC1: Seedance creative (Neon watches a clip and writes the prompt; Generate = a plain Seedance 2.5 try)
   const scOn = isScEngine(draft?.model);
+  // HW1/HW2: Motion control (the reel's skeleton, depth map or the reel itself drives HappyWan from her pictures)
+  const hwOn = isHwEngine(draft?.model);
   // CSW7: the view as left (the try on show, the right side and its feeds, the bar's scroll, …) put back once, then kept;
   // a try opened by its link (?open=) shows on Output instead
   const kv = useKeptView(VIEW_KEY, who, { sel, side: side.on, tplShow, her: herSwap, at: tools.at });
@@ -637,7 +646,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const kvView = kv.view;
   const srcKeep = useMemo<SourceKeep | undefined>(() => (kvView ? { places: kvView.places, onPlace: kv.place, start: kvView, set: kv.filter } : undefined), [kvView, kv.place, kv.filter]);
   // Character swap (picture or reel) and the tools are no catalog models: nothing to read for them
-  const modelId = draft && !swapOn && !videoSwapOn && !toolOn && !carouselOn && !describeOn && !krea2On && !voiceOn && !scOn ? draft.model : null;
+  const modelId = draft && !swapOn && !videoSwapOn && !toolOn && !carouselOn && !describeOn && !krea2On && !voiceOn && !scOn && !hwOn ? draft.model : null;
   useEffect(() => {
     if (!modelId) return;
     let live = true;
@@ -654,7 +663,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const model = useMemo(() => (model0 ? { ...model0, fields: studioFieldsOf(model0.id, model0.fields, model0.kind === "video" ? "video" : "image") } : null), [model0]);
   const infoErr = info && info.id === modelId ? info.err : null;
   // RV1c: "Use her voice" — shown only on the RV gate, a video model, her picked with ≥ 1 voice (otherwise nothing changes)
-  const herVoice = useHerVoice({ video: engineKind === "video" && model?.kind === "video" && !!modelId, characterId: draft?.characterId ?? null, agencyNames: characters?.find((c) => c.id === draft?.characterId)?.agency_names ?? null, fields: model?.fields ?? null, draft: draft?.herVoice });
+  const herVoice = useHerVoice({ video: herVoiceShown && engineKind === "video" && model?.kind === "video" && !!modelId, characterId: draft?.characterId ?? null, agencyNames: characters?.find((c) => c.id === draft?.characterId)?.agency_names ?? null, fields: model?.fields ?? null, draft: draft?.herVoice });
 
   const character = characters?.find((c) => c.id === draft?.characterId) ?? null;
   const tagChars = useMemo(() => (characters ?? []).map((c) => ({ id: c.id, name: c.name, avatar: characterAvatar(c) })), [characters]);
@@ -678,6 +687,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const used = useMemo(() => usedPictures(pics), [pics]);
   const media = useMemo(() => used.map((p) => ({ url: p.url, kind: p.kind })), [used]);
   const takes = model ? takesOf(model.fields, media) : { video: false, any: true, line: String(media.length) };
+  // AU1: the sounds (a plain video model with an audio input): dropped audio files, her voices; `sounds.sent` → its audio input
+  const sounds = useSounds({ on: !!modelId && kind === "video", fields: model?.fields ?? null, modelName: model?.name ?? "This model", draft, setDraft, characterId: draft?.characterId ?? null, agencyNames: character?.agency_names ?? null });
   // the model's own settings, as the Playground shows them (panelOf); a shape setting "Like picture 1" reads its shape
   const allMedia = useMemo(() => pics.map((p) => ({ url: p.url, kind: p.kind })), [pics]);
   const sizes = useMediaSize(allMedia);
@@ -698,6 +709,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const voiceSettled = runs.tries.filter((t) => isVoiceEngine(t.model) && tries.byId[t.id] && tries.byId[t.id].status !== "working").length;
   const voice = useVoiceEngine({ on: voiceOn, draft, setDraft, character, seconds: (url) => sizes.get(url)?.seconds ?? null, add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })), settled: voiceSettled });
   const sc = useSeedanceCreative({ on: scOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
+  const hw = useHappyWan({ on: hwOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
   const krea2 = useKrea2Press({ on: krea2On, draft, character, setDraft, add: runs.add, drop: runs.drop, select: setSel });
   // CB2: the Carousel's bar and press
   const carousel = useCarousel({ on: carouselOn, draft, setDraft, character, add: runs.add, drop: runs.drop, select: setSel });
@@ -734,17 +746,20 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const dCloth = describe.clothing;
   // SC1: Seedance creative's pictures (her references, the labelled ones) likewise
   const scLb = sc.lbExtra;
+  const hwLb = hw.lbExtra;
   const lbPics = useMemo<StudioPic[]>(() => {
-    if (!describeOn && !scOn) return pics;
+    if (!describeOn && !scOn && !hwOn) return pics;
     const extra: StudioPic[] = scOn
       ? scLb
-      : [
+      : hwOn
+        ? hwLb
+        : [
           ...dRefs.map((r) => ({ url: r.url, kind: "image" as const, label: r.label, from: "Reference" })),
           ...Object.values(dCloth).map((c) => ({ url: c.url, kind: "image" as const, label: c.label, from: "Clothing" })),
         ];
     const have = new Set(pics.map((p) => p.url));
     return [...pics, ...extra.filter((p) => !have.has(p.url) && (have.add(p.url), true))];
-  }, [describeOn, scOn, pics, dRefs, dCloth, scLb]);
+  }, [describeOn, scOn, hwOn, pics, dRefs, dCloth, scLb, hwLb]);
   const lbItems = useMemo<LbItem[]>(
     () =>
       lbPics.map((p, i) => {
@@ -783,7 +798,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const sent = model ? sentSettings(model.fields, dur.sent, firstSize, kind) : { settings: {}, waiting: false };
   // CSW3: the prompt's tags (@img1, @vid1) written the model's way at send time (lib/studio/tags.ts)
   const sentPrompt = model && draft ? toModelPrompt(draft.prompt, model.id, kind) : "";
-  const built = model && draft ? buildStudioInputs(model.fields, sentPrompt, sent.settings, media) : null;
+  const built = model && draft ? buildStudioInputs(model.fields, sentPrompt, sent.settings, media, sounds.sent) : null;
 
   // RV1c price fix (2026-12-05): her voice on → the price is read off the inputs Generate will send WITH her line
   // (withHerVoice: the longer video, the native audio off), plus the lip-sync pass (lib/voice/herVoice.ts herVoicePriceOf)
@@ -934,7 +949,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const incomingSc = useIncoming(scOn ? SC_CLIP_PLACE : null);
   useBarPlace(scOn ? { id: SC_PICS_PLACE, order: 1, aimed: true, accepts: pictureAccepts(), put: (p, at) => sc.put(p, scSpotOf(at)) } : null);
   useBarPlace(scOn ? { id: "sc-more", order: 1, accepts: pictureAccepts(), put: (p) => sc.put(p, null) } : null);
-  const modelPlace: BarPlace | null = !voiceOn && !scOn && !swapOn && !describeOn && !krea2On && !videoSwapOn && !toolOn && !carouselOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S, many: true } : null;
+  // HW1: Motion control's places — the reel (one; a longer trending reel lands as its first 15 s), her six (an aimed
+  // spot per tile), and any other picture (the place clicked for, else a Library picture = the outfit)
+  const hwReelReady = useBarPlace(hwOn ? { id: HW_REEL_PLACE, order: 0, accepts: reelAccepts(`${HW_NAME} follows a reel's movement`), put: (p) => hw.setReel(p), maxSeconds: HW_REEL_MAX_S, showsIncoming: true } : null);
+  const incomingHw = useIncoming(hwOn ? HW_REEL_PLACE : null);
+  useBarPlace(hwOn ? { id: HW_PICS_PLACE, order: 1, aimed: true, accepts: pictureAccepts(), put: (p, at) => hw.put(p, hwSpotOf(at)) } : null);
+  useBarPlace(hwOn ? { id: "hw-more", order: 1, accepts: pictureAccepts(), put: (p) => hw.put(p, null) } : null);
+  const modelPlace: BarPlace | null = !voiceOn && !scOn && !hwOn && !swapOn && !describeOn && !krea2On && !videoSwapOn && !toolOn && !carouselOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S, many: true } : null;
   const modelReady = useBarPlace(modelPlace);
   // BK1: the reels handed over (?reels=) land in the reel place once it is there (as a drag would: brought over, cut to 14 s)
   const landAll = bar.landAll;
@@ -1008,6 +1029,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     if (krea2On) return void (!krea2.blocked && side.showOutput(), krea2.generate());
     if (voiceOn) return void (!voice.blocked && side.showOutput(), voice.generate());
     if (scOn) return void (!sc.blocked && side.showOutput(), sc.generate());
+    if (hwOn) return void (!hw.blocked && side.showOutput(), hw.generate());
     // CB2: the Carousel's one run
     if (carouselOn) return void (!carousel.blocked && side.showOutput(), carousel.generate());
     if (videoSwapOn) return void (!vswap.blocked && side.showOutput(), vswap.generate());
@@ -1015,13 +1037,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     if (!model) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
     if (sent.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading picture 1's size. Try again in a moment." });
     if (dur.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading the video's length. Try again in a moment." });
-    const b = buildStudioInputs(model.fields, sentPrompt, sent.settings, media);
+    const b = buildStudioInputs(model.fields, sentPrompt, sent.settings, media, sounds.sent);
     if (!b.ok) return toast({ kind: "err", title: "Not sent", detail: b.error });
     // MT1 (2026-12-03): a tag the prompt names with no picture in that place (the red chip) asks before anything is sent
-    const missing = missingTags(draft.prompt, tagsOf(pics));
+    const missing = missingTags(draft.prompt, [...tagsOf(pics), ...(sounds.takes ? sounds.tags : [])]);
     if (missing.length && !(await confirm({
       title: "Generate anyway?",
-      body: `The prompt names ${missing.map((t) => `@${t}`).join(", ")}, but there is no reference picture for ${missing.length > 1 ? "them" : "it"}. The prompt doesn't match the references.`,
+      body: `The prompt names ${missing.map((t) => `@${t}`).join(", ")}, but there is no ${missing.every((t) => t.startsWith("aud")) ? "sound" : "reference picture"} for ${missing.length > 1 ? "them" : "it"}. The prompt doesn't match the references.`,
       confirmLabel: "Generate anyway",
       cancelLabel: "Go back",
       danger: false,
@@ -1532,7 +1554,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
 
   // CSW3: the prompt's tag chips — each ticked picture's tag (img1…, vid1…) and what is in that place now
   const tagList = tagsOf(pics);
-  const tagRefs = pics.flatMap((p, i) => (tagList[i] ? [{ tag: tagList[i], url: p.url, kind: p.kind, ...(p.poster ? { poster: p.poster } : {}) }] : []));
+  const tagRefs = [
+    ...pics.flatMap((p, i) => (tagList[i] ? [{ tag: tagList[i], url: p.url, kind: p.kind, ...(p.poster ? { poster: p.poster } : {}) }] : [])),
+    // AU1: the sounds' tags (aud1…) while the model takes them
+    ...(sounds.takes ? sounds.list.flatMap((x, i) => (sounds.tags[i] ? [{ tag: sounds.tags[i], url: x.url, kind: "audio" as const }] : [])) : []),
+  ];
   /** a kind the model never takes: greyed with the reason */
   const refusedPic = (p: StudioPic) => (p.kind === "video" && !takes.video ? `${model?.name ?? "This model"} takes no reels` : !takes.any ? `${model?.name ?? "This model"} takes no pictures` : null);
   // her voice: the video at the length Generate sends (never Smart) + the lip-sync pass; "≈" while her line is a guess
@@ -1618,6 +1644,21 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 onPickHer={() => charMenu.current?.open()}
                 onOpen={openRef}
               />
+            ) : hwOn ? (
+              /* HW1 · Motion control: the reel (its first 10–15 s drive the movement), her pictures and the outfit */
+              <HwBlock
+                c={hw}
+                herName={character?.name ?? null}
+                hasHer={!!character}
+                reelReady={hwReelReady}
+                incoming={incomingHw}
+                aim={barAim}
+                onAdd={side.showLast}
+                onHerPhotos={() => side.show("her")}
+                onLibrary={() => side.show("library")}
+                onPickHer={() => charMenu.current?.open()}
+                onOpen={openRef}
+              />
             ) : voiceOn ? (
               /* VE1 · the Voice engine: the video (optional), what she says (optional), the language or her voice */
               <VoiceBlock v={voice} ready={voiceReady} incoming={incomingVoice} onAdd={side.showLast} onOpen={openRef} />
@@ -1681,7 +1722,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 <PicsPanel
                   pics={pics}
                   label={takes.video ? "Pictures or a reel" : "Pictures"}
-                  place="Drop pictures here, or add"
+                  place={sounds.takes ? "Drop files here, or add" : "Drop pictures here, or add"}
                   count={takes.any ? takes.line : null}
                   refused={refusedPic}
                   seconds={(url) => sizes.get(url)?.seconds ?? null}
@@ -1693,9 +1734,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   onOpen={openRef}
                   onFrame={reFrame}
                   onClear={pics.length ? () => setDraft((d) => ({ ...d, pictures: [] })) : null}
+                  sounds={sounds.takes || sounds.list.length ? { list: sounds.list, tags: sounds.takes ? sounds.tags : [], refused: sounds.refused, line: sounds.line, onTick: sounds.toggle, onRemove: sounds.remove, hers: sounds.hers, onHer: (id) => void sounds.addHer(id), bringing: sounds.bringing } : undefined}
                 />
-                {!takes.any && model ? <div className="bp-note">{model.name} takes no pictures: the prompt only.</div> : null}
-                {built && !built.ok && pics.length && draft.prompt.trim() ? <div className="bp-err">{built.error}</div> : null}
+                {!takes.any && model ? <div className="bp-note">{model.name} takes no pictures: {sounds.takes ? "the prompt and sounds" : "the prompt only"}.</div> : null}
+                {built && !built.ok && (pics.length || sounds.sent.length) && draft.prompt.trim() ? <div className="bp-err">{built.error}</div> : null}
               </>
             )}
           </div>
@@ -1705,6 +1747,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             <VoiceFoot v={voice} phone={phone} onGenerate={press} />
           ) : scOn ? (
             <ScFoot c={sc} phone={phone} onGenerate={press} />
+          ) : hwOn ? (
+            <HwFoot c={hw} phone={phone} onGenerate={press} />
           ) : carouselOn ? (
             <CarouselFoot c={carousel} onGenerate={press} />
           ) : krea2On ? (
@@ -1987,6 +2031,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                                 </span>
                               ))}
                             </span>
+                          </div>
+                        ) : null}
+                        {/* AU1: the sounds it got (its audio input) */}
+                        {shownUsed.sounds?.length ? (
+                          <div className="st-infosec">
+                            <span className="k">Sounds</span>
+                            <span>{shownUsed.sounds.map((x) => x.label).join(" · ")}</span>
                           </div>
                         ) : null}
                         <div className="st-infosec st-infoprsec">

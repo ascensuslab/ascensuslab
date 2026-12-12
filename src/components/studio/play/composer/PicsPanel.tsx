@@ -10,14 +10,22 @@
 // CSW8: the same tile in fixed places — `SlotsPanel` (Character swap's bar: the picture or the reel to reproduce, her
 // face, bust, body): no reorder, no use box, no last row; an empty place a dashed tile named for what goes there; ↶ at
 // the bottom right puts hers back; a drop aimed at a tile (data-bar-place) lands in it.
+// AU1 (2026-12-12): a model with an audio input — its sounds (lib/studio/sounds.ts) are tiles in the same grid after the
+// pictures: a play button over the sound's bars and its name, its tag (aud1…) and length top left, Remove, the use box;
+// a click plays it (one sound on the page at a time). Under the grid: the sounds' count, and her voices one pick away
+// ("Add her voice").
 
-import { useMemo, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
 import type { StudioPic } from "@/lib/studio/play";
 import { tagsOf } from "@/lib/studio/tags";
 import { moved, useReorder } from "@/components/ui/useReorder";
 import { DropHere } from "../source/useBar";
 import { dragPicProps } from "@/lib/mediaDrop";
-import { Icon } from "@/components/blueprints/bits";
+import { Icon, Menu } from "@/components/blueprints/bits";
+import { claimPlayback, releasePlayback } from "@/components/voice/onePlayer";
+import type { StudioSound } from "@/lib/studio/sounds";
+import type { AgencyVoice } from "@/lib/trending/agencyVoices";
+import { barHeights, seededBars } from "@/lib/voiceWave";
 import { fmtClock } from "@/components/feed/feedItems";
 import { Media } from "../shared";
 import { ToolIcon } from "../toolIcons";
@@ -74,7 +82,84 @@ function Tile({ pic, className, title, tag, onOpen, openLabel, openTab = false, 
   );
 }
 
-export default function PicsPanel({ pics, label, place, count, refused, seconds, ready, onTick, onRemove, onMove, onAdd, onOpen, onFrame, onClear, numbering = tagsOf }: {
+/** AU1: the panel's sounds (a model with an audio input, or ones kept from one) and her voices to add */
+export type PanelSounds = {
+  list: readonly StudioSound[];
+  /** each sound's tag ("aud1"; "" left out) */
+  tags: readonly string[];
+  /** why every sound is greyed (the model takes none), else null */
+  refused: string | null;
+  /** the sounds' count under the grid ("Sounds 1 of 10"; "" = the model takes none) */
+  line: string;
+  onTick: (url: string) => void;
+  onRemove: (url: string) => void;
+  /** her agency voices not in the bar yet (none: no menu) */
+  hers: readonly AgencyVoice[];
+  onHer: (voiceId: string) => void;
+  /** the voice being copied over now */
+  bringing: string | null;
+};
+
+const SOUND_BARS = 18;
+
+/** AU1: one sound's tile — a click plays it (one sound at a time on the page), again pauses */
+function SoundTile({ s, tag, why, onTick, onRemove }: { s: StudioSound; tag: string; why: string | null; onTick: () => void; onRemove: () => void }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [len, setLen] = useState<number | null>(null);
+  const bars = useMemo(() => barHeights(seededBars(s.url, SOUND_BARS), 20, 3), [s.url]);
+  useEffect(() => {
+    const a = audio.current;
+    // its length when the file's head was read before this ran (a cached file)
+    if (a && a.readyState >= 1 && Number.isFinite(a.duration)) setLen(Math.max(1, Math.round(a.duration)));
+    return () => {
+      a?.pause();
+      releasePlayback(a);
+    };
+  }, []);
+  const toggle = () => {
+    const a = audio.current;
+    if (!a) return;
+    if (a.paused) {
+      claimPlayback(a);
+      void a.play().catch(() => setPlaying(false));
+    } else a.pause();
+  };
+  return (
+    <div className={`cp-cell cp-snd${s.off ? " off" : ""}${why ? " no" : ""}${playing ? " playing" : ""}`} title={why ?? `${s.label}${s.from ? ` · ${s.from}` : ""}${s.off ? " · left out" : ""}`}>
+      <button type="button" className="m" onClick={toggle} aria-label={playing ? `Pause ${s.label}` : `Play ${s.label}`}>
+        <span className="sp" aria-hidden>
+          {playing ? Icon.pause(12) : Icon.play(12)}
+        </span>
+        <span className="sb" aria-hidden>
+          {bars.map((h, i) => (
+            <i key={i} style={{ height: h }} />
+          ))}
+        </span>
+        <span className="sn">{s.label}</span>
+      </button>
+      {tag ? <span className="at">{tag}</span> : null}
+      {len ? <span className="sl">{fmtClock(len)}</span> : null}
+      <button type="button" className="rx" onClick={onRemove} aria-label={`Remove ${s.label}`} title="Remove">
+        {Icon.x(9)}
+      </button>
+      <button type="button" className={`ck${s.off ? "" : " on"}`} onClick={onTick} aria-pressed={!s.off} aria-label={s.off ? "Left out: tick to use it" : `${tag}: used, untick to leave it out`} title={why ?? (s.off ? "Use it" : "Leave it out")}>
+        {s.off ? null : Icon.check(10)}
+      </button>
+      <audio
+        ref={audio}
+        src={s.url}
+        preload="metadata"
+        onLoadedMetadata={(e) => setLen(Number.isFinite(e.currentTarget.duration) ? Math.max(1, Math.round(e.currentTarget.duration)) : null)}
+        onPlay={() => setPlaying(true)}
+        onPause={(e) => (setPlaying(false), releasePlayback(e.currentTarget))}
+        onEnded={(e) => (setPlaying(false), releasePlayback(e.currentTarget))}
+      />
+    </div>
+  );
+}
+
+export default function PicsPanel({ pics, label, place, count, refused, seconds, ready, onTick, onRemove, onMove, onAdd, onOpen, onFrame, onClear, numbering = tagsOf, sounds }: {
   pics: readonly StudioPic[];
   /** the block's name for screen readers ("Pictures", "Pictures or a reel") */
   label: string;
@@ -98,6 +183,8 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
   onFrame?: (p: StudioPic) => (() => void) | null;
   onClear: (() => void) | null;
   numbering?: (pics: readonly { kind: "image" | "video"; off?: boolean }[]) => string[];
+  /** AU1: the sounds (none: no sound tiles, no menu) */
+  sounds?: PanelSounds;
 }) {
   const reorder = useReorder(onMove);
   // the tags while a tile is dragged: as if it were dropped where it hovers
@@ -106,7 +193,8 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
     const t = numbering(order);
     return new Map(order.map((p, i) => [p.url, t[i]] as const));
   }, [order, numbering]);
-  const rest = pics.length % COLS;
+  const snd = sounds?.list ?? [];
+  const rest = (pics.length + snd.length) % COLS;
   // the place fills the last row's room, else it is a row of its own
   const inRow = rest !== 0;
   const style = (inRow ? { gridColumn: `span ${COLS - rest}` } : undefined) as CSSProperties | undefined;
@@ -157,6 +245,9 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
             </Tile>
           );
         })}
+        {snd.map((x, i) => (
+          <SoundTile key={x.url} s={x} tag={sounds?.tags[i] ?? ""} why={sounds?.refused ?? null} onTick={() => sounds?.onTick(x.url)} onRemove={() => sounds?.onRemove(x.url)} />
+        ))}
         <div className={`cp-last${inRow ? " in" : ""}`} style={style}>
           <button type="button" className="cp-place" onClick={onAdd} title="Trending, Saved, her photos and templates on the right: drag one in, or press + on it">
             <span className="w">
@@ -171,6 +262,20 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
           ) : null}
         </div>
       </div>
+      {sounds && (sounds.line || sounds.hers.length) ? (
+        <div className="cp-hers">
+          <span className="l">{sounds.line}</span>
+          {sounds.hers.length ? (
+            <Menu
+              label="Add her voice"
+              value={null}
+              placeholder={sounds.bringing ? "Adding…" : "Add her voice"}
+              options={sounds.hers.map((v) => ({ value: v.voice_id, label: v.voice_name, ...(v.note ? { note: v.note } : {}) }))}
+              onPick={(id) => sounds.onHer(id)}
+            />
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }

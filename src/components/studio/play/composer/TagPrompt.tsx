@@ -20,11 +20,12 @@ import { liveStill, markDeadStill, stillList, stillsOfPic } from "./stills";
 /** how long typing rests before the page gets the text */
 const PROMPT_PAUSE_MS = 150;
 
-/** a ticked picture's tag; `poster` = a reel's own still when it is not `<file>.poster.jpg` (StudioPic.poster) */
-export type TagRef = { tag: string; url: string; kind: "image" | "video"; poster?: string };
+/** a ticked picture's tag; `poster` = a reel's own still when it is not `<file>.poster.jpg` (StudioPic.poster). AU1: a
+ *  sound's ("aud1") has no still (its chip draws the sound's bars) */
+export type TagRef = { tag: string; url: string; kind: "image" | "video" | "audio"; poster?: string };
 
-/** VT1: a picture's or a reel's stills, best first (stills.ts); none = a reel off our storage (the video icon) */
-export const thumbOfPic = stillsOfPic;
+/** VT1: a picture's or a reel's stills, best first (stills.ts); none = a reel off our storage (the video icon), a sound */
+export const thumbOfPic = (r: Pick<TagRef, "url" | "kind" | "poster">): string[] => (r.kind === "audio" ? [] : stillsOfPic({ url: r.url, kind: r.kind, ...(r.poster ? { poster: r.poster } : {}) }));
 
 /** paint a chip: its still (the first that loads — never a broken picture; a reel with none shows the video icon), its
  *  words, its state */
@@ -72,7 +73,7 @@ export default function TagPrompt({ value, onChange, refs, placeholder, onAddPic
       paint: (c, token) => {
         const tag = token.slice(1);
         const r = refs.find((x) => x.tag === tag);
-        paintChip(c, tag, r ? thumbOfPic(r) : null, { none: !r, vid: r?.kind === "video" }, r ? `${tag}: the picture in that place now` : `${tag}: no ticked picture has this number`);
+        paintChip(c, tag, r ? thumbOfPic(r) : null, { none: !r, vid: r?.kind === "video", aud: r?.kind === "audio" }, r ? `${tag}: the ${r.kind === "audio" ? "sound" : "picture"} in that place now` : `${tag}: no ticked ${tag.startsWith("aud") ? "sound" : "picture"} has this number`);
       },
     }),
     [refs],
@@ -118,7 +119,7 @@ export default function TagPrompt({ value, onChange, refs, placeholder, onAddPic
       if (flushRef) flushRef.current = null;
     };
   }, [flushRef]);
-  const items = useMemo<ChipMenuItem[]>(() => refs.map((r) => ({ token: `@${r.tag}`, label: r.tag, words: tagWordsOf(r.tag), thumb: thumbOfPic(r), video: r.kind === "video" ? r.url : null })), [refs]);
+  const items = useMemo<ChipMenuItem[]>(() => refs.map((r) => ({ token: `@${r.tag}`, label: r.tag, words: tagWordsOf(r.tag), thumb: thumbOfPic(r), video: r.kind === "video" ? r.url : null, ...(r.kind === "audio" ? { audio: true } : {}) })), [refs]);
   return (
     <ChipText
       value={text}

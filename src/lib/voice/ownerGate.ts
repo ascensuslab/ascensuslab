@@ -67,6 +67,13 @@ async function readSeat(personId: string, fresh: boolean): Promise<boolean> {
   }
 }
 
+/** AU1 (2026-12-12, Bartolic on the Video Studio's "Her voice" row: "for now just hide this"): only a login named on
+ *  RV_PREVIEW_EMAILS (Adam's list) — an agency owner off the list passes the RV gate but not this. Pure over the env;
+ *  the caller has already asked rvAllowedFor (so "View as a manager" is off it too). */
+export function rvListed(email: string | null | undefined): boolean {
+  return rvAllowed(email, process.env.RV_PREVIEW_EMAILS, clientDomains(BRAND.clientEmailDomain));
+}
+
 /** The whole RV gate for a signed-in person: listed, or an agency owner — never a client account. */
 export async function rvAllowedFor(email: string | null | undefined, personId: string | null | undefined): Promise<boolean> {
   if (await viewingAsManager()) return false; // VA1: viewing as a manager — the listed emails too

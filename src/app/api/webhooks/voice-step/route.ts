@@ -1,12 +1,12 @@
 // VE1 (2026-12-12, docs/changes/2026-12-12-voice-engine-ve1.md): a Voice run's step, asked by the worker (signed —
 // lib/voiceEngine/stepCall.ts; nobody else can call it): her line, a dub (ElevenLabs Dubbing v2) started / looked at, LatentSync started /
-// looked at. The run is a normal Studio run (started by /api/studio/voice, behind the RealVoice gate).
+// looked at; HW2: Motion control's depth map (Depth Anything V3 on WaveSpeed) started / looked at. The run is a normal Studio run (started by /api/studio/voice, behind the RealVoice gate).
 //   POST StepOp → the step's answer, or { error } naming the step and the model
 import { NextResponse, type NextRequest } from "next/server";
 import { isOwnStorageUrl } from "@/lib/media";
 import { createAdminClient } from "@/lib/supabase/server";
 import { voiceStore } from "@/lib/voice/store";
-import { dubStartStep, dubStatusStep, lipStartStep, lipStatusStep, sayStep } from "@/lib/voiceEngine/server";
+import { depthStartStep, depthStatusStep, dubStartStep, dubStatusStep, lipStartStep, lipStatusStep, sayStep } from "@/lib/voiceEngine/server";
 import { verifyStep, type StepOp } from "@/lib/voiceEngine/stepCall";
 import { SIMILARITY_MAX, SIMILARITY_MIN } from "@/lib/voiceEngine/model";
 import { voiceEngineFailure } from "./_failure";
@@ -31,6 +31,10 @@ function readOp(raw: unknown): StepOp | null {
     case "lipStart":
       return isStr(o.video) && isOwnStorageUrl(o.video) && isStr(o.audio) && isOwnStorageUrl(o.audio) ? (o as StepOp) : null;
     case "lipStatus":
+      return isStr(o.job, 120) && isStr(o.runId, 80) ? (o as StepOp) : null;
+    case "depthStart":
+      return isStr(o.video) && isOwnStorageUrl(o.video) ? (o as StepOp) : null;
+    case "depthStatus":
       return isStr(o.job, 120) && isStr(o.runId, 80) ? (o as StepOp) : null;
     default:
       return null;
@@ -61,8 +65,12 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(await lipStartStep(op));
       case "lipStatus":
         return NextResponse.json(await lipStatusStep(op));
+      case "depthStart":
+        return NextResponse.json(await depthStartStep(op));
+      case "depthStatus":
+        return NextResponse.json(await depthStatusStep(op));
     }
   } catch (err) {
-    return voiceEngineFailure(err, op.op === "say" ? "line" : op.op.startsWith("dub") ? "dub" : "lip");
+    return voiceEngineFailure(err, op.op === "say" ? "line" : op.op.startsWith("dub") ? "dub" : op.op.startsWith("depth") ? "depth" : "lip");
   }
 }

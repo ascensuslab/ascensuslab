@@ -145,4 +145,4 @@ export const dubAudioKey = (ownerId: string, runId: string, dubId: string): stri
 export const lipFileKey = (ownerId: string, runId: string, job: string): string => `${voiceEnginePrefix(ownerId)}/${safe(runId)}/lipsync-${safe(job)}.mp4`;
 
 /** an error that names the step and the model */
-export const stepError = (step: "Dub" | "Her line" | "Lip-sync", model: string, why: string): string => `${step} (${model}): ${why.replace(/\s+/g, " ").trim().slice(0, 300) || "it failed"}`;
+export const stepError = (step: "Dub" | "Her line" | "Lip-sync" | "Depth map", model: string, why: string): string => `${step} (${model}): ${why.replace(/\s+/g, " ").trim().slice(0, 300) || "it failed"}`;

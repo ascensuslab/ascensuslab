@@ -312,4 +312,6 @@
   .rv-ta.sc-prompt{font-size:16px}
   /* a phone's tile is ~80 px: the @Image tag (what the prompt names) stays whole beside Remove */
   .cp-sc .cp-cell .at{max-width:calc(100% - 26px);padding:0 3px;gap:2px;font-size:10px}
+  /* HW1 · HappyWan swap's longest tags ("Expression", "Body, grey") stay whole beside Remove */
+  .hw-sc .cp-cell .at{padding:0 2px;letter-spacing:-.15px}
 }

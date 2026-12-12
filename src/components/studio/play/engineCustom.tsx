@@ -34,6 +34,8 @@ import { VOICE_ENGINE, VOICE_NAME, VOICE_WORDS, voiceMenuPrice } from "@/lib/stu
 import { LIP_MODELS } from "@/lib/voiceEngine/model";
 import { SC_ENGINE, SC_NAME, SC_WORDS } from "@/lib/studio/seedanceCreative";
 import { SC_NEON_PRICE } from "@/lib/seedanceCreative/model";
+import { HW_ENGINE, HW_NAME, HW_WORDS } from "@/lib/studio/happywanEngine";
+import { HW_480_USD_PER_S, HW_CLIP_MAX_S, depthUsdOf, hwMenuPrice, samUsdOf } from "@/lib/happywan/model";
 
 /** SC1: Seedance 2.5 Reference-to-video at 720p on Atlas (the catalog, 12-12) */
 const SC_VIDEO_PRICE = "720p ≈ $0.25/s";
@@ -81,6 +83,8 @@ export const customRows = (kind: EngineKindOf, o: { voice?: boolean } = {}): Ext
         },
         // SC1: Seedance creative (Neon watches a clip and writes the prompt; Seedance 2.5 makes an original video)
         { id: SC_ENGINE, name: SC_NAME, tag: SC_WORDS.tag, price: SC_VIDEO_PRICE, icon: null, custom: true, ready: true },
+        // HW1: the HappyWan swap (the reel's skeleton over the room → HappyWan from her pictures)
+        { id: HW_ENGINE, name: HW_NAME, tag: HW_WORDS.tag, price: hwMenuPrice(usd).chip, tip: hwMenuPrice(usd).tip, icon: null, custom: true, ready: true },
       ];
 /** Tools: picks of the Image Studio (CSW3); in the Video Studio listed, not pickable, with the chip "Image Studio" */
 export const toolRows = (kind: EngineKindOf = "image"): ExtraRow[] => {
@@ -332,6 +336,43 @@ export function ScDetail() {
       <div className="bp-mgrp">2 · Generate</div>
       {row(Icon.film(14), "Makes the video from her pictures", "Seedance 2.5 Reference-to-video", SC_VIDEO_PRICE)}
       <p className="vp-note">One Generate = one try. It lands in your tries and sessions like any engine&apos;s.</p>
+    </>
+  );
+}
+
+/** HW1: the HappyWan swap's detail in the right pane — what one press runs */
+export function HwDetail() {
+  const row = (icon: ReactNode, name: string, model: string, price: string, tag?: string) => (
+    <div key={name} className="bp-mrow vp-ver cs-step">
+      <ExtraMark row={{ custom: false, icon }} />
+      <span className="tx">
+        <span className="n">{name}</span>
+        <span className="vp-chips">
+          <span className="md">{model}</span>
+          <span className="vp-chip price">{price}</span>
+          {tag ? <span className="vp-chip">{tag}</span> : null}
+        </span>
+      </span>
+    </div>
+  );
+  const per = `/ ${HW_CLIP_MAX_S} s`;
+  return (
+    <>
+      <div className="vp-sidehd">
+        <CustomMark />
+        <span className="tx">
+          <span className="n">{HW_NAME}</span>
+          <span className="s">{HW_WORDS.tag}</span>
+        </span>
+      </div>
+      <p className="vp-note cb-in">{HW_WORDS.pane}</p>
+      <div className="bp-mgrp">1 · Control: one of</div>
+      {row(ToolIcon.cutout(14), "Skeleton: her skeleton over the room", "SAM 3 video · Atlas", `${usd(samUsdOf(HW_CLIP_MAX_S))} ${per}`)}
+      {row(Icon.film(14), "Depth map of the reel", "Depth Anything V3 · WaveSpeed", `${usd(depthUsdOf(HW_CLIP_MAX_S))} ${per}`, "Testing")}
+      {row(Icon.film(14), "None: the reel itself", "No extra step", "Free")}
+      <div className="bp-mgrp">2 · The video</div>
+      {row(Icon.film(14), "Her, from her pictures + outfit", "HappyWan Reference-to-video", `480p ${usd(HW_480_USD_PER_S)}/s × 2`)}
+      <p className="vp-note">One press = one try. It lands in your tries and sessions like any engine&apos;s.</p>
     </>
   );
 }

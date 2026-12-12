@@ -6,6 +6,7 @@ import { carousel } from "./carousel";
 import { characterSwap } from "./characterSwap";
 import { characterSwapVideo } from "./characterSwapVideo";
 import { describeGenerate } from "./describeGenerate";
+import { happywan } from "./happywan";
 import { image } from "./image";
 import { imageEdit } from "./imageEdit";
 import { krea2 } from "./krea2";
@@ -26,7 +27,7 @@ export const RECIPES: Readonly<Record<string, Recipe>> = {
   video, image, "image-edit": imageEdit, carousel, upscale, seedance, reel, "character-swap": characterSwap,
   "character-swap-video": characterSwapVideo, "sam-cutout": samCutout, "describe-generate": describeGenerate, "krea2-i2i": krea2,
   "outfit-clean": outfitClean, "raw-sort": rawSort, "voice-engine": voiceEngine,
-  "seedance-creative": seedanceCreative, one,
+  "seedance-creative": seedanceCreative, "happywan-swap": happywan, one,
 };
 
 /** an unsaved definition the `one` recipe runs: one step, keyed "run", with no `when` and no `map` */
