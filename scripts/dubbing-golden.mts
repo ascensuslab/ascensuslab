@@ -3,12 +3,14 @@
 // error words, the client's answers, the server's start / refresh / remove on a memory store with a fake ElevenLabs and
 // fake video work (no network, no ffmpeg, nothing paid) — a v1 dub of the history included —, and the routes' source
 // (the RV gate first, 404 off it).   npm run dubbing:golden
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryStore } from "@/lib/voice-engine/store/fs-store";
+import ffmpegPath from "ffmpeg-static";
+import { FsStore, MemoryStore } from "@/lib/voice-engine/store/fs-store";
 import { storageBase } from "@/lib/brand";
 import { DEFAULT_DUB_TARGET, DUB_LANGUAGES, DUB_SOURCE_LANGUAGES, DUB_TARGET_LANGUAGES, ELEVENLABS_DUB_ORDER, dubLanguageGroups, dubLanguageName, isDubLanguage, isDubSourceLanguage } from "@/lib/dubbing/languages";
 import {
@@ -42,7 +44,7 @@ import {
 import { DUB_CREDIT_USD, DUB_V2_CREDITS_PER_SEC, dubCredits, dubMoney, dubPartSeconds, dubPriceOf, dubPriceText, dubUsd } from "@/lib/dubbing/price";
 import { dubView } from "@/lib/dubbing/view";
 import { ElevenDubbing, elLanguageOf, elProjectOf, elRefusalText } from "@/lib/dubbing/eleven";
-import { dubDemuxerOf, dubPartKey } from "@/lib/dubbing/media";
+import { dubDemuxerOf, dubPartKey, layDubbedTrack } from "@/lib/dubbing/media";
 import { DubNotFound, listDubs, refreshDub, removeDub, startDub, type DubMedia } from "@/lib/dubbing/server";
 
 process.env.VOICE_STORE = "local"; // the server's copy goes through the store given (a MemoryStore here)
@@ -358,6 +360,116 @@ try {
 eq("no key: not_configured, nothing cut", [nokey, media.cuts.length - cutsBefore], ["not_configured", 0]);
 eq("media: the demuxer is forced from the extension", [dubDemuxerOf("https://s/a.mp4"), dubDemuxerOf("https://s/a.MOV?x=1"), dubDemuxerOf("https://s/a.webm"), dubDemuxerOf("https://s/a")], ["mov,mp4,m4a,3gp,3g2,mj2", "mov,mp4,m4a,3gp,3g2,mj2", "matroska,webm", "mov,mp4,m4a,3gp,3g2,mj2"]);
 eq("media: the part's key is the account's own upload folder", dubPartKey("u/1", "https://s/a.mp4", 3, null).startsWith("uploads/u_1/dubpart-"), true);
+
+// ── wave 4 (12-12, docs/changes/2026-12-12-wave4-dubbing.md): the audit's findings A4, A7, A8 on Adam's dubbing ──
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+{
+  // A4: a reload (or a second tab) while the dubbed track is laid — the first refresh still runs on the server, the
+  // page's new poll asks again. One lay, one upload; the second poll answers "working" at once. FsStore = the local
+  // store (updateJson serialized per key; R2's is If-Match), so the claim is the store's own atomic update.
+  const root = mkdtempSync(join(tmpdir(), "dub-claim-"));
+  const fs = new FsStore(root);
+  let lays = 0;
+  let open: () => void = () => {};
+  const gate = new Promise<void>((r) => (open = r));
+  const out4 = join(root, "laid.mp4");
+  const slow: DubMedia = {
+    cutPart: fakeMedia.cutPart,
+    layDubbedTrack: async () => {
+      lays++;
+      await gate;
+      writeFileSync(out4, Buffer.from([7]));
+      return { path: out4, ext: "mp4" };
+    },
+  };
+  projStatus = "preparing";
+  langStatus = "queued";
+  await startDub({ store: fs, ownerId: "owner-4", actorId: "a", req: okUp as DubRequest, el, media: slow, now: at });
+  projStatus = "ready";
+  langStatus = "completed";
+  const first = refreshDub({ store: fs, ownerId: "owner-4", id: "proj_TEST01", el, media: slow, now: at });
+  for (let i = 0; i < 400 && lays === 0; i++) await pause(5);
+  const second = refreshDub({ store: fs, ownerId: "owner-4", id: "proj_TEST01", el, media: slow, now: at });
+  const early = await Promise.race([second.then((d) => d.state), pause(400).then(() => "still laying")]);
+  open();
+  const [a, b] = await Promise.all([first, second]);
+  eq("A4 two polls while the track is laid: one lay; the second answers working at once; the first files it done", [lays, early, a.state, a.ext, b.state], [1, "working", "done", "mp4", "working"]);
+  const c = await refreshDub({ store: fs, ownerId: "owner-4", id: "proj_TEST01", el, media: slow, now: at });
+  eq("A4 the next poll: answered from the history, done, no lay", [c.state, c.ext, lays], ["done", "mp4", 1]);
+
+  // the claim never outlives a failed lay (the next poll lays again), and a claim left by a killed function expires
+  let tries = 0;
+  const failing: DubMedia = { cutPart: fakeMedia.cutPart, layDubbedTrack: async () => (tries++, Promise.reject(new Error("ffmpeg failed: boom"))) };
+  await startDub({ store: fs, ownerId: "owner-5", actorId: "a", req: okUp as DubRequest, el, media: failing, now: at });
+  const threw: string[] = [];
+  for (let i = 0; i < 2; i++) await refreshDub({ store: fs, ownerId: "owner-5", id: "proj_TEST01", el, media: failing, now: at }).catch((e) => threw.push(String((e as Error).message)));
+  eq("A4 a failed lay: thrown, and the next poll tries again (no stale claim)", [threw, tries], [["ffmpeg failed: boom", "ffmpeg failed: boom"], 2]);
+  const stale = { lay: { until: "2026-12-12T11:00:00.000Z", token: "dead" } }; // a function killed mid-lay an hour ago
+  await fs.updateJson<unknown>(dubIndexKey("owner-5"), (cur) => patchDub(cur, "proj_TEST01", stale as Partial<DubItem>));
+  const after = await refreshDub({ store: fs, ownerId: "owner-5", id: "proj_TEST01", el, media: fakeMedia, now: at });
+  eq("A4 an expired claim (the function died): the next poll lays it", [after.state, after.ext], ["done", "mp4"]);
+  rmSync(root, { recursive: true, force: true });
+}
+{
+  // A8: the dub deleted at ElevenLabs (its 404 on the project, the language, or a v1 dub) — was "working" for ever,
+  // the page polling it every 5 s; now failed in words, never asked again. A 5xx is still a passing refusal.
+  const gone = new MemoryStore();
+  const asked: string[] = [];
+  const goneFetch = async (url: string): Promise<Response> => {
+    const p = new URL(url).pathname;
+    asked.push(p);
+    if (p === "/v1/dubbing/project/proj_LANG01") return Response.json({ project_id: "proj_LANG01", status: "ready", source_language: "es", media: { duration_s: 5, has_video: true }, language_ids: ["lang_X"], error: null });
+    if (p.startsWith("/v1/dubbing/project/proj_GONE01") || p === "/v1/dubbing/project/proj_LANG01/language/lang_X" || p === "/v1/dubbing/dub_GONE01") return Response.json({ detail: { status: "dubbing_not_found", message: "Dubbing not found" } }, { status: 404 });
+    return Response.json({ detail: "busy" }, { status: 503 });
+  };
+  const elGone = new ElevenDubbing({ apiKey: "k", baseUrl: "https://el.test", fetch: goneFetch });
+  const v2 = (id: string) => item(id, "2026-12-12T11:00:00Z", { engine: "v2", languageId: id === "proj_LANG01" ? "lang_X" : "lang_A", partUrl: upUrl, status: "queued" });
+  for (const d of [v2("proj_GONE01"), v2("proj_LANG01"), v2("proj_BUSY01"), item("dub_GONE01", "2026-12-12T10:00:00Z")]) await gone.updateJson<unknown>(dubIndexKey("o8"), (cur) => withDub(cur, d));
+  const goneWords = "ElevenLabs no longer has this dub (it was deleted there) — delete it here and dub it again.";
+  const look = async (id: string) => {
+    try {
+      const d = await refreshDub({ store: gone, ownerId: "o8", id, el: elGone, now: at });
+      return [d.state, d.error, d.finished_at];
+    } catch (e) {
+      return ["thrown", String((e as Error).message).slice(0, 40), null];
+    }
+  };
+  const done8 = at().toISOString();
+  eq("A8 a v2 project ElevenLabs no longer has (404): failed in words", await look("proj_GONE01"), ["failed", goneWords, done8]);
+  eq("A8 its language target gone (404): failed in words", await look("proj_LANG01"), ["failed", goneWords, done8]);
+  eq("A8 a v1 dub gone (404): failed in words", await look("dub_GONE01"), ["failed", goneWords, done8]);
+  const n8 = asked.length;
+  eq("A8 then answered from the history (ElevenLabs not asked again)", [await look("proj_GONE01"), asked.length - n8], [["failed", goneWords, done8], 0]);
+  eq("A8 a 5xx is not a 404: still thrown (the page shows it and polls again)", (await look("proj_BUSY01"))[0], "thrown");
+}
+{
+  // A7: ffmpeg stopped mid-way (its 250 s timeout SIGKILLs it) — the partial output was left in the temp folder of a
+  // warm function; now removed before the error is thrown. A real ffmpeg on a 10-minute tone, killed once it writes.
+  const tdir = mkdtempSync(join(tmpdir(), "dubtmp-"));
+  const long = join(tdir, "long.flac");
+  spawnSync(ffmpegPath as unknown as string, ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=600", "-ac", "2", "-c:a", "flac", long]);
+  const tmpBefore = process.env.TMPDIR;
+  process.env.TMPDIR = tdir; // os.tmpdir() reads it at each call: media.ts's temp files land here
+  const run = layDubbedTrack({ videoUrl: "", trackPath: long, hasVideo: false }).then(
+    () => "finished",
+    (e) => String((e as Error).message).slice(0, 13),
+  );
+  const partial = () => readdirSync(tdir).filter((f) => f.startsWith("dub-"));
+  for (let i = 0; i < 800 && !partial().length; i++) await pause(5);
+  const seen = partial().length;
+  try {
+    execFileSync("pkill", ["-KILL", "-f", `${tdir}/dub-`]);
+  } catch {
+    /* nothing left to kill */
+  }
+  const res = await run;
+  process.env.TMPDIR = tmpBefore;
+  if (tmpBefore === undefined) delete process.env.TMPDIR;
+  eq("A7 an ffmpeg killed mid-way: thrown, and its partial output removed", [seen, res, partial()], [1, "ffmpeg failed", []]);
+  rmSync(tdir, { recursive: true, force: true });
+  const cutBody = src("src/lib/dubbing/media.ts").split("export async function cutPart")[1]?.split("\n}\n")[0] ?? "";
+  eq("A7 cutPart: its temp file removed before it answers (the unlink awaited)", [cutBody.length > 200, /\} finally \{\s*await unlink\(out\)\.catch\(\(\) => \{\}\);\s*\}\s*$/.test(cutBody)], [true, true]);
+}
 
 // ── the routes' source ──
 for (const r of ["dubbing/route.ts", "dubbing/[id]/route.ts", "dubbing/[id]/file/route.ts"]) {
