@@ -3,6 +3,8 @@
 -- (the character page's References tab › Candid photos; the Studio's Her photos › Candid photos). Bartolic, 2026-12-13:
 -- "we're also gonna add a new category, which is candid photos … good representations of the model that we can use for
 -- references … that needs to be implemented for all the models."
+-- APPLIED 2026-12-13 12:18Z on the Pro project (Management API, on Bartolic's "Apply and merge"; daily backup 2026-12-13 01:22Z
+-- COMPLETED checked first). After: the check lists 'candid'.
 -- ⚠️ FOR DANIEL TO REVIEW AND RUN in the Supabase SQL editor — or applied through the Management API on his word
 -- ("apply"). PITR is OFF on the project: confirm a daily backup in the dashboard first. ONE transaction. A second run
 -- changes nothing (the check is dropped if it exists and added again, the same).
