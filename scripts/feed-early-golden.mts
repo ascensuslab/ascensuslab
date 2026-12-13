@@ -126,7 +126,7 @@ function gap(w: World): void {
   g(4).trashed_at = at(62);
   g(5).archived_at = at(62);
   g(6).dismissed_at = at(62);
-  w.saved = w.saved.filter((s) => s.generation_id !== u(7));
+  w.saved = w.saved.filter((s) => s.generation_id !== u(7) && s.generation_id !== u(1)); // row 1 unsaved in the gap
   w.saved.push({ generation_id: u(7), folder_id: F(2), user_id: ACCT }, { generation_id: u(8), folder_id: F(3), user_id: ACCT });
 }
 /** the route's answer for `w` at this moment, as the browser gets it (JSON) */
@@ -309,13 +309,15 @@ type Held = { url: string; by: "boot" | "page"; answer: (body: unknown, status?:
 const held: Held[] = [];
 let gets: Record<string, number> = {};
 let sweepAnswer: unknown = { generations: { completed: 0, failed: 0 }, workflows: { woken: 0, ended: 0 } };
+/** the sweep held until answered by hand (the snapshot pin: the page is not live before it answers) */
+let holdSweep = false;
 const respond = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 const fakeFetch = (by: "boot" | "page") => (input: unknown, init?: { method?: string }) => {
   const url = String(input);
   const method = init?.method ?? "GET";
   const key = `${method} ${url.split("?")[0]}${url.includes("open=1") ? "?open=1" : ""}`;
   gets[key] = (gets[key] ?? 0) + 1;
-  if (url === "/api/reconcile") return Promise.resolve(respond(sweepAnswer));
+  if (url === "/api/reconcile") return holdSweep ? new Promise((resolve) => held.push({ url, by, answer: (body, status = 200) => resolve(respond(body, status)) })) : Promise.resolve(respond(sweepAnswer));
   if (url.startsWith("/api/workflows/runs")) return Promise.resolve(respond({ runs: [] }));
   if (url === FEED_FIRST_URL || url === CE.CHARACTERS_READ_PATH) return new Promise((resolve) => held.push({ url, by, answer: (body, status = 200) => resolve(respond(body, status)) }));
   return Promise.resolve(respond({ error: "not in the golden" }, 404));
@@ -446,7 +448,8 @@ const run = (n: number) => R(n).toLowerCase();
   });
   await settle();
   check("(d2) …until the active poll (every FALLBACK_MS while a card is active) reads it by id", [last().status[u(3)], genReads().byId, FALLBACK_MS], ["done", 1, 12_000]);
-  check("(d2) the marks: the first paint replaced by the own read (row 7 moved to folder 2; row 8 saved in folder 3)", last().marks, [[u(1), [F(1), F(2)]], [u(7), [F(2)]], [u(8), [F(3)]]]);
+  // owed pin (audit 13:50Z): row 1's own read answers NO folder — its first-paint mark goes (withFirstMarks honours `own`)
+  check("(d2) the marks: the first paint replaced by the own read (row 1 unsaved → no tag; row 7 moved to folder 2; row 8 saved in folder 3)", last().marks, [[u(7), [F(2)]], [u(8), [F(3)]]]);
   const firstWithRows = frames.find((f) => f.ids.length > 0)!;
   check("(d2) …while the first render with rows showed the document's marks", firstWithRows.marks, [[u(1), [F(1), F(2)]], [u(7), [F(1)]]]);
   await leave(r);
@@ -591,6 +594,48 @@ const run = (n: number) => R(n).toLowerCase();
   check("(d7) the sweep moved a row: the same newest-100 read again after the pass (as before)", genReads(), { newest: 1, newer: 1, check: 1, byId: 0 });
   await leave(r);
   sweepAnswer = { generations: { completed: 0, failed: 0 }, workflows: { woken: 0, ended: 0 } };
+}
+
+// 9. owed pins (audit 13:50Z)
+{
+  // (a) a pass cancelled while it waits for the answer (the page left) lays nothing
+  const w = world();
+  docLoad(w);
+  const A = await answerOf(w);
+  const r = await mount();
+  await leave(r);
+  await answerHeld(FEED_FIRST_URL, "boot", A);
+  check("(d9) a pass cancelled while it waited lays nothing (no runs into the store, no reads after it)", [feedRunsTest.state().known.size, genReads()], [0, { newest: 0, newer: 0, check: 0, byId: 0 }]);
+  held.length = 0;
+
+  // (b) a reload with the tab's snapshot: a row the gap check drops does not come back from the snapshot while the
+  //     page is not live yet (the sweep still out)
+  const { USER_KEY } = await import("@/lib/useUser");
+  const { cachedFetch } = await import("@/lib/clientCache");
+  const { saveFeedSnapshot } = await import("@/components/feed/useJobsFeed");
+  const { mergeRows } = await import("@/lib/jobs");
+  const mem = new Map<string, string>();
+  const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, String(v)), removeItem: (k: string) => void mem.delete(k), clear: () => mem.clear(), key: () => null, length: 0 };
+  g.sessionStorage = store;
+  const PERSON = "57ca70db-0fd8-4c77-aaf6-28ac44cef6bb";
+  await cachedFetch(USER_KEY, async () => ({ id: PERSON }));
+  const w2 = world();
+  docLoad(w2);
+  const A2 = await answerOf(w2);
+  saveFeedSnapshot(store, PERSON, mergeRows([], A2.rows), Date.now());
+  gap(w2);
+  holdSweep = true;
+  const r2 = await mount();
+  check("(d9) the reload paints the snapshot first (the trashed row among it)", frames[0]?.ids.includes(u(4)), true);
+  await answerHeld(FEED_FIRST_URL, "boot", A2);
+  await answerHeld(CE.CHARACTERS_READ_PATH, "page", LIST);
+  check("(d9) the gap check dropped the trashed / archived / cleared rows and the snapshot does not stand in for them (the sweep still out)", [held.some((x) => x.url === "/api/reconcile"), [u(4), u(5), u(6)].filter((id) => last().ids.includes(id))], [true, []]);
+  await answerHeld("/api/reconcile", "page", sweepAnswer);
+  check("(d9) …and once live, the world's Feed", last().ids, shownOf(w2));
+  holdSweep = false;
+  await leave(r2);
+  invalidate(USER_KEY);
+  delete g.sessionStorage;
 }
 
 // 8. a Realtime row that lands before the answer is not lost (the answer merges onto it)
