@@ -55,7 +55,7 @@ import {
 } from "./slotsModel";
 import Portal from "./Portal";
 import { fitStyle, sheetFits, type SlotFit } from "./sheetFit";
-import { useSubjectBoxes } from "./useSubjectBoxes";
+import { useSheetBoxes } from "./useSubjectBoxes";
 import { slotLightboxItems } from "./slotLightbox";
 import TurnVideos from "./TurnVideos";
 
@@ -188,13 +188,14 @@ export default function References({
 }: ReferencesProps) {
   const sa = useMemo(() => slotAssets(c), [c]);
   // SA1: her figures lined up whatever each picture's framing (sheetFit.ts) — the person's box in each tile's picture
-  const tileUrls = useMemo(() => Object.values(sa.bySlot).flatMap((a) => (a ? [slotPictureUrl(a)] : [])), [sa]);
-  const subjectBoxes = useSubjectBoxes(tileUrls);
-  const fits = useMemo(() => {
-    const boxes: Record<number, (typeof subjectBoxes)[string] | undefined> = {};
-    for (const [n, a] of Object.entries(sa.bySlot)) if (a) boxes[Number(n)] = subjectBoxes[slotPictureUrl(a)];
-    return sheetFits(boxes, phone ? "phone" : "desktop");
-  }, [sa, subjectBoxes, phone]);
+  // C3: each group of the sheet lines up once — when its boxes are all in, or at a cap (useSheetBoxes, sheetFit.ts)
+  const tileUrls = useMemo(() => {
+    const out: Record<number, string> = {};
+    for (const [n, a] of Object.entries(sa.bySlot)) if (a) out[Number(n)] = slotPictureUrl(a);
+    return out;
+  }, [sa]);
+  const boxes = useSheetBoxes(tileUrls);
+  const fits = useMemo(() => sheetFits(boxes, phone ? "phone" : "desktop"), [boxes, phone]);
   // her 360° videos — the panels left of the sheet (VID4); none → no panel, the sheet the full width
   const videos = useMemo(() => herVideos(c), [c]);
   const [view, setView] = useState<ReferencesView>(firstView);

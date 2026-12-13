@@ -79,3 +79,81 @@ export const fitStyle = (f: SlotFit): { left: string; top: string; width: string
   width: `${f.width}%`,
   height: `${f.height}%`,
 });
+
+// C3 (2026-12-13, the audit's GO on b-results/character-page-after.md): a group re-lines ONCE. Before, every box answer
+// re-lined its whole group (the shared height is the group's), so on www her pictures moved inside their tiles in 9-16
+// separate frames per load (38-63 moves for 16 lined-up pictures, each moved 2-3 times) from the sheet's draw to the
+// last box. Now a group keeps the plain fit until EVERY one of its tiles' boxes is settled (known, or failed: the box
+// read's own fallback decides what a failed box is, as before), then lines up once — or, at SHEET_FIT_CAP_MS after it
+// started waiting, with the boxes settled by then (a slow or hanging box never holds its group; that tile keeps the plain
+// fit, as a tile without its box did before). A group lined up at the cap lines up ONCE more, when the rest of its boxes
+// are settled — so the end is today's in every case: one move per group normally, two when it hit the cap (the audit's
+// read of PR 396, (a)). The pictures still show at once (the plain fit). For the same boxes the line-up is the one
+// sheetFits always gave.
+// A group whose tiles change (a picture added, replaced, removed) lines up once again for its new tiles; while it waits
+// it keeps its last line-up for the pictures still there.
+
+/** a group still waiting after this long lines up with the boxes settled so far */
+export const SHEET_FIT_CAP_MS = 3_000;
+/** one tile that lines up: its slot and its picture's URL */
+export type FitTile = { n: number; url: string };
+/** the tiles that line up, by group (FIT_SIZES), each in slot order */
+export type FitGroups = Partial<Record<SlotSize, readonly FitTile[]>>;
+/** a group's line-up: whose boxes it uses (`urls`), made for its tiles as they were (`key`) */
+export type LineUp = { key: string; urls: readonly string[] };
+export type LineUps = Partial<Record<SlotSize, LineUp>>;
+
+/** the tiles that line up (slot → its picture's URL), by group. Pure. */
+export function fitGroupsOf(tiles: Readonly<Record<number, string>>): FitGroups {
+  const out: FitGroups = {};
+  for (const size of FIT_SIZES) {
+    const g = Object.entries(tiles)
+      .flatMap(([n, url]) => (url && slotDef(Number(n))?.size === size ? [{ n: Number(n), url }] : []))
+      .sort((a, b) => a.n - b.n);
+    if (g.length) out[size] = g;
+  }
+  return out;
+}
+
+/** a group's tiles as one key (slot = URL, slot order) */
+export const groupKeyOf = (g: readonly FitTile[] | undefined): string => (g ?? []).map((t) => `${t.n}=${t.url}`).join("\n");
+
+/** the next line-ups (see the header): a group lines up once for its tiles — every box settled, or `capped` names it —
+ *  else it keeps its last line-up; one lined up at the cap lines up once more when every box is settled (never at a
+ *  second cap). The same object when nothing changed. Pure. */
+export function nextLineUps(prev: LineUps, groups: FitGroups, settled: (url: string) => boolean, capped: SlotSize | null = null): LineUps {
+  let next: LineUps | null = null;
+  for (const size of FIT_SIZES) {
+    const g = groups[size];
+    if (!g?.length) continue;
+    const key = groupKeyOf(g);
+    const urls = g.map((t) => t.url);
+    const all = urls.every((u) => settled(u));
+    const had = prev[size];
+    if (had?.key === key) {
+      // lined up for these tiles: with all their boxes → done; at the cap → once more, only when all are settled
+      if (had.urls.length === urls.length || !all) continue;
+    } else if (!all && capped !== size) continue;
+    next ??= { ...prev };
+    next[size] = { key, urls: all ? urls : urls.filter((u) => settled(u)) };
+  }
+  return next ?? prev;
+}
+
+/** the groups still waiting for their line-up (their tiles changed since it, or they never had one) */
+export const waitingGroups = (groups: FitGroups, lineUps: LineUps): SlotSize[] =>
+  FIT_SIZES.filter((s) => !!groups[s]?.length && lineUps[s]?.key !== groupKeyOf(groups[s]));
+
+/** the boxes the sheet uses now: slot → box, a tile's only when its group's line-up names its picture (and its box is
+ *  one: a failed box is none). Pure. */
+export function lineUpBoxes(groups: FitGroups, lineUps: LineUps, boxOf: (url: string) => SubjectBox | null | undefined): Record<number, SubjectBox> {
+  const out: Record<number, SubjectBox> = {};
+  for (const size of FIT_SIZES) {
+    const used = new Set(lineUps[size]?.urls ?? []);
+    for (const t of groups[size] ?? []) {
+      const b = used.has(t.url) ? boxOf(t.url) : null;
+      if (b) out[t.n] = b;
+    }
+  }
+  return out;
+}
