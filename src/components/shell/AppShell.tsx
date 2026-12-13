@@ -39,10 +39,7 @@ import RunTray from "@/components/runTray/RunTray";
 export type AccountInfo = { name: string; email: string | null; rv?: boolean; viewAs?: ViewAsState;
   /** AU1 (2026-12-12): the Video Studio's "Her voice" row (RV1c) — only a login on RV_PREVIEW_EMAILS (Adam's list); the
    *  agency's other owners pass the RV gate (Dubbing, Make her say, the Voice engine) but not this (Bartolic: "hide this") */
-  herVoice?: boolean;
-  /** SB1 (2026-12-13, owner only): the character page's Sheet builder — the server's gate (sheetBuilder/gate.ts: listed,
-   *  an owner seat on the agency account, not viewing as a manager), a boolean only; every route checks it again */
-  sheet?: boolean };
+  herVoice?: boolean };
 const AccountCtx = createContext<AccountInfo>({ name: "", email: null });
 export function AccountProvider({ account, children }: { account: AccountInfo; children: ReactNode }) {
   return <AccountCtx.Provider value={account}>{children}</AccountCtx.Provider>;

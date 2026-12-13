@@ -1088,7 +1088,6 @@ section("I the actor-site gate");
     "src/app/api/agency/oauth/callback/route.ts",
     "src/app/api/agency/oauth/disconnect/route.ts",
     "src/app/api/agency/oauth/start/route.ts",
-    "src/app/api/characters/sheet/route.ts", // SB1 REPIN (2026-12-13): the Sheet builder's owner gate (sheetAllowedFor on the PERSON's seat)
     "src/app/api/history/note/route.ts",
     "src/app/api/history/sent/route.ts",
     "src/app/api/studio/live/route.ts", // MC1: the Studio as Claude sees it is the PERSON's own (values.actor)

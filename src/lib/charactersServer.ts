@@ -557,16 +557,12 @@ export async function updateCharacter(
     const { data: cur, error: curErr } = await admin.from("characters").select("settings").eq("id", id).eq("user_id", userId).maybeSingle();
     if (curErr) throw charactersDbError(curErr);
     const stored = readSettings((cur as { settings?: unknown } | null)?.settings);
-    const rawSettings = (cur as { settings?: unknown } | null)?.settings;
-    const rawSheet = isObj(rawSettings) ? rawSettings.sheet : undefined;
     const keep = {
       ...(fields.settings.body === undefined && stored.body ? { body: stored.body } : {}),
       ...(fields.settings.look === undefined && stored.look ? { look: stored.look } : {}),
       ...(fields.settings.ct_model === undefined && stored.ct_model ? { ct_model: stored.ct_model } : {}),
       ...(fields.settings.krea2 === undefined && stored.krea2 ? { krea2: stored.krea2 } : {}),
       ...(fields.settings.card_cover === undefined && stored.card_cover ? { card_cover: stored.card_cover } : {}),
-      // SB1: the owner's Sheet builder state (sheetBuilder/server.ts is its only writer) — kept as stored, never read here
-      ...(rawSheet !== undefined ? { sheet: rawSheet } : {}),
     };
     if (Object.keys(keep).length) write = { ...fields, settings: { ...fields.settings, ...keep } };
   }

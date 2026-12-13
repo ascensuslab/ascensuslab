@@ -26,7 +26,6 @@ import { claimsOptions } from "@/lib/supabase/jwks";
 import { namedSeed, readShellOne, readShellProfile, readShellRest, shellRestOf, type ShellProfile, type ShellSeedRows } from "@/lib/shell/shellSeed";
 import { viewingAsManager } from "@/lib/viewAsServer";
 import { rvListed } from "@/lib/voice/ownerGate";
-import { sheetListed } from "@/lib/sheetBuilder/gate";
 import { seenRole } from "@/lib/viewAs";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -77,7 +76,7 @@ async function AppData({ userId, email, profile, rows, children }: { userId: str
   const viewAs = offered ? { on: viewing } : undefined;
 
   return (
-    <AppShell initialKeyStates={keyStates} account={{ name: name ?? email ?? "", email, rv, herVoice: rv && rvListed(email), viewAs, sheet: seat && !viewing && sheetListed(email) }} ambient={ambient} team={team}>
+    <AppShell initialKeyStates={keyStates} account={{ name: name ?? email ?? "", email, rv, herVoice: rv && rvListed(email), viewAs }} ambient={ambient} team={team}>
       {children}
     </AppShell>
   );

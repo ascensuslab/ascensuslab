@@ -46,8 +46,6 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "POST /api/characters/assets": "Added a picture to a character",
   "PATCH /api/characters/assets": "Changed a character's picture",
   "DELETE /api/characters/assets": "Removed a character's picture",
-  "POST /api/characters/sheet": "Changed a character",
-  "PATCH /api/characters/sheet": "Changed a character",
   "POST /api/studio/prepare": "Prepared a run",
   "POST /api/studio/clip": "Copied a reel into the Studio",
   "POST /api/studio/voice-sample": "Copied her voice into the Studio",
