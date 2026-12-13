@@ -1,26 +1,27 @@
-// Her photos / Templates in her character page's order (SO1, 2026-12-13 — the owner picked variant A, with her 360°
-// videos first). Pure: no React, no DOM. The order is the character page's own (components/characters/slotsModel.ts —
-// read, never copied):
-//   Her photos, in sections with small titles —
+// Her photos' three tabs in her character page's order (SO1, 2026-12-13 — the owner picked variant A, with her 360°
+// videos first; CA1, 2026-12-13: References · Templates · Candid photos). Pure: no React, no DOM. The order is the
+// character page's own (components/characters/slotsModel.ts — read, never copied):
+//   References, in sections with small titles —
 //     360° videos      her turn's videos in the page's panel order (slotsModel.videoPanels: the full-body one first)
 //     Character sheet  her filled slots in the order her page draws them, row by row (slotsModel.SHEET_ROWS_DESKTOP:
 //                      03 04 01 05 02 · 16 17 14 18 15 · 06 07 10 08 09 11 12 13), the slot number on each tile
 //     Extras           her extras in their row order (slotsModel.slotAssets), not the sheets
-//     References       her other pictures in no slot (an old face / body / expressions row): not on her page, but Her
-//                      photos always offered them, so they stay
+//     Other pictures   her other pictures in no slot (an old face / body / expressions row): not on her page, but Her
+//                      photos always offered them, so they stay (titled "References" before the tab took that name)
 //   Templates — her templates in the order the page draws them (slotsModel.templateViews: Bodies · Face · Faces, the made
 //   ones only), then her sheets (the extras labelled sheet / template) in their row order; no titles.
+//   Candid photos — her candid photos in the page's order (lib/characters.ts candidsOf), ref candid:<id>; no titles.
 // Each picture keeps the `ref` Her photos gave it before (slot:N, template:key, url:…), so the bar's switch of character
 // (lib/studio/herSwitch.ts) reads it as before. scripts/studio-source-golden.mts (SO) pins the order.
 
 import { slotDef } from "@/lib/characterSlots";
-import { allAssetsOf, isTemplateAsset, slotOfAsset, type CharacterAsset, type CharacterWithAssets } from "@/lib/characters";
+import { CANDID_LABEL, allAssetsOf, candidsOf, isTemplateAsset, slotOfAsset, type CharacterAsset, type CharacterWithAssets } from "@/lib/characters";
 import { SHEET_ROWS_DESKTOP, herVideos, slotAssets, templateViews, templatesOf, videoPanels } from "@/components/characters/slotsModel";
 
 /** her sheet's slots in the order her page draws them, row by row */
 export const SHEET_DRAWN_ORDER: readonly number[] = SHEET_ROWS_DESKTOP.flat(2);
 
-export type SheetSection = "videos" | "sheet" | "extras" | "references" | "templates" | "sheets";
+export type SheetSection = "videos" | "sheet" | "extras" | "references" | "templates" | "sheets" | "candids";
 export type SheetPic = {
   ref: string;
   url: string;
@@ -37,9 +38,10 @@ export const SHEET_TITLES: Readonly<Record<SheetSection, string>> = {
   videos: "360° videos",
   sheet: "Character sheet",
   extras: "Extras",
-  references: "References",
+  references: "Other pictures",
   templates: "Templates",
   sheets: "Her sheets",
+  candids: "Candid photos",
 };
 
 /** a tile's small label: its slot's number ("03"), else none */
@@ -91,6 +93,15 @@ export function herSheetGroups(c: Her | null): SheetGroup[] {
     { key: "references", title: SHEET_TITLES.references, pics: refs },
   ];
   return groups.filter((g) => g.pics.length);
+}
+
+/** CA1: her candid photos in her page's order, as one group (none = no group). Pure. */
+export function herCandidGroups(c: Pick<CharacterWithAssets, "candids"> | null): SheetGroup[] {
+  const pics = byUrl(
+    candidsOf(c).map((a) => ({ ref: `candid:${a.id}`, url: a.url, label: CANDID_LABEL, section: "candids" as const, slot: null })),
+    new Set(),
+  );
+  return pics.length ? [{ key: "candids", title: SHEET_TITLES.candids, pics }] : [];
 }
 
 /** Her templates in her page's order: the made ones (Bodies · Face · Faces), then her sheets. Pure. */

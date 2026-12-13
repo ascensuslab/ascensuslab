@@ -42,7 +42,7 @@ export type SlotLightboxTeam = { mode: boolean; people: Readonly<Record<string, 
 const NO_TEAM: SlotLightboxTeam = { mode: false, people: {} };
 
 /** the stored file's own name ("…/refs/01-3f2a.jpg" → "01-3f2a.jpg") */
-const fileNameOfUrl = (url: string): string => {
+export const fileNameOfUrl = (url: string): string => {
   const last = url.split("#")[0].split("?")[0].split("/").pop() ?? "";
   try {
     return decodeURIComponent(last);
@@ -51,7 +51,7 @@ const fileNameOfUrl = (url: string): string => {
   }
 };
 /** "JPG" from "01.jpg" (2 to 5 letters or digits); "" when none */
-const extOf = (name: string): string => (/\.([a-z0-9]{2,5})$/i.exec(name)?.[1] ?? "").toUpperCase();
+export const extOf = (name: string): string => (/\.([a-z0-9]{2,5})$/i.exec(name)?.[1] ?? "").toUpperCase();
 
 /** The lightbox's set for her references (see the header). `now` sets the year rule of the Added row (addedOn: the year
  *  only when it is not this year's). */

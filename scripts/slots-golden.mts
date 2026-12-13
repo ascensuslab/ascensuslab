@@ -866,16 +866,19 @@ section("S the SQL and the wiring");
   const route = readFileSync("src/app/api/characters/assets/route.ts", "utf8");
   // INT1 REPAIR REPIN (2026-11-11 — the INT1 review's finding 2): replace is handed on as read — true or the id of the picture the
   // person saw (P pins the reading); was `...(body.replace === true ? { replace: true } : {})`. The rest of the check unchanged.
+  // CA1 REPIN (2026-12-13): the role is an AssetRole (a reference kind or `candid`); the candid photos' migration words a 409
+  // too; the roles probe beside them (candids, candidsWords while false)
   check("S the assets route: POST reads slot / replace / nobgUrl (the role follows the slot when left out) and answers placed / replaced; PATCH slot (or null) / nobgUrl with the owner-set folder rule; 409 for the slots words",
-    /const role = \(slot !== null && body\.role === undefined \? slotRole\(slot\) : body\.role\) as CharacterRole;/.test(route) &&
+    /const role = \(slot !== null && body\.role === undefined \? slotRole\(slot\) : body\.role\) as AssetRole;/.test(route) &&
       /\.\.\.\(slot !== null \? \{ slot \} : \{\}\),/.test(route) && /\.\.\.\(replace \? \{ replace \} : \{\}\),/.test(route) &&
-      /\.\.\.\(copy\.url !== undefined \? \{ nobgUrl: copy\.url \} : \{\}\),/.test(route) && /out\.error === SLOTS_MIGRATION \? notYet\(out\.error\) : bad\(out\.error\)/.test(route) &&
+      /\.\.\.\(copy\.url !== undefined \? \{ nobgUrl: copy\.url \} : \{\}\),/.test(route) && /out\.error === SLOTS_MIGRATION \|\| out\.error === CANDIDS_MIGRATION \? notYet\(out\.error\) : bad\(out\.error\)/.test(route) &&
       /\.\.\.\(out\.placed \? \{ placed: out\.placed \} : \{\}\),/.test(route) && /\.\.\.\(body\.slot !== undefined \? \{ slot: body\.slot as number \| null \} : \{\}\),/.test(route) &&
       /\(cid\) => characterFolderUrlError\(user\.ownerIds, cid\)/.test(route) && /e\.status === 409 \? notYet\(e\.message\) : bad\(e\.message\)/.test(route) &&
       /characterFolderUrlError\(user\.ownerIds, characterId\)/.test(route));
   const roles = readFileSync("src/app/api/characters/roles/route.ts", "utf8");
   check("S GET /api/characters/roles: the probe beside the extras one — slots, and slotsWords while false",
-    /Promise\.all\(\[extrasApplied\(admin, user\.id\), slotsApplied\(admin, user\.id\)\]\)/.test(roles) && /\.\.\.\(slots \? \{\} : \{ slotsWords: SLOTS_MIGRATION \}\)/.test(roles));
+    /Promise\.all\(\[extrasApplied\(admin, user\.id\), slotsApplied\(admin, user\.id\), candidsApplied\(admin, user\.id\)\]\)/.test(roles) && /\.\.\.\(slots \? \{\} : \{ slotsWords: SLOTS_MIGRATION \}\)/.test(roles) &&
+      /\.\.\.\(candids \? \{\} : \{ candidsWords: CANDIDS_MIGRATION \}\)/.test(roles));
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

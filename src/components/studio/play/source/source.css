@@ -23,6 +23,12 @@
 .src-fbar>.sp{flex:1}
 .src-kind button{gap:6px}
 .src-kind .n{font-weight:500;color:var(--m-mute);font-variant-numeric:tabular-nums}
+/* CA1: Her photos' tabs — References · Templates · Candid photos */
+.src-hertabs{min-width:0;overflow-x:auto;scrollbar-width:none}
+.src-hertabs::-webkit-scrollbar{display:none}
+.src-hertabs button{padding:0 10px;font-size:12.5px}
+.src-hertabs button:not(.on){color:var(--m-mute)}
+.src-hertabs button:not(.on):hover{color:var(--m-ink)}
 .src-hint{font-size:12px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis}
 .src-hint.on{color:var(--m-ink);font-weight:500}
 .src-who{font-size:13px;font-weight:600}
@@ -132,6 +138,7 @@ body.src-grabbing,body.src-grabbing *{cursor:grabbing!important}
   .src-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .src-fbar{padding:0 10px;gap:8px}
   .src-hint{display:none}
+  .src-hertabs button{padding:0 8px}
   .src-fbar .st-libsearch{flex:1 1 auto;width:auto;min-width:80px}
   .src-fbar:has(.st-libsearch)>.sp{display:none}
   .src-tile{cursor:pointer}

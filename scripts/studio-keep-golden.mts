@@ -122,6 +122,20 @@ const refsR = switchHerRefs([{ url: url(ARIA, "s1.png"), label: "Face front" }, 
 eq("H refs field: face → Bella's, a frame stays, no expressions → out", [refsR.refs.map((r) => r.url), refsR.replaced, refsR.out.length], [[url(BELLA, "s1.png"), frame.url], 1, 1]);
 eq("H refs field: empty stays empty", switchHerRefs([], aria, elena).refs, []);
 
+// CA1 (2026-12-13): a candid photo of hers → the new character's next candid photo not in the bar (her page's order),
+// never one of her references; none left → out, said as "candid photo"; one of hers without the mark, found by its file
+const cand = (cid: string, file: string, sort: number) => ({ ...asset(cid, file, { sort }), role: "candid" as const });
+const ariaC = { ...aria, candids: [cand(ARIA, "c1.png", 1), cand(ARIA, "c2.png", 2)] };
+const elenaC = { ...elena, candids: [cand(ELENA, "e1.png", 1)] };
+const ariaCand = (file: string) => hers(ARIA, file, `candid:${ariaC.candids.find((x) => x.url.endsWith(file))?.id}`, "Candid photo");
+const rc = switchHerPictures([ariaCand("c1.png"), ariaCand("c2.png"), hers(ARIA, "beach.png", `url:${url(ARIA, "beach.png")}`, "Beach")], ariaC, elenaC);
+eq("H candid photos: the first → Elena's candid photo, the second out (she has no other), the extra as before", [
+  rc.pics.map((p) => [p.url.replace(`${S}/characters/${ACCT}/`, ""), p.her?.ref.startsWith("candid:"), p.label]), rc.out, herSwitchWords(rc, "Aria", "Elena")?.title,
+], [[[`${ELENA}/e1.png`, true, "Candid photo"], [`${ELENA}/beach.png`, false, "beach"]], [{ what: "candid photo", other: true }], "Elena has no other candid photo: it was taken out."]);
+eq("H a candid photo never becomes one of her references (Bella has none: out); without the mark, found by its file", [
+  switchHerPictures([ariaCand("c1.png")], ariaC, bella).out, switchHerPictures([{ url: url(ARIA, "c2.png"), kind: "image", label: "x", from: "Aria" }], ariaC, elenaC).pics[0]?.url === url(ELENA, "e1.png"),
+], [[{ what: "candid photo", other: false }], true]);
+
 // ── D ──
 const draft: StudioDraft = {
   v: 1,
@@ -158,6 +172,7 @@ eq("K unreadable → null", readAdopt(store({ "k@A": "{" }), "k@A"), null);
 const view = { v: 1, sel: "55555555-5555-4555-8555-555555555555#2", side: "trending", places: { trending: 2400, saved: 0, her: 310.6 }, trq: "view=profiles&network=instagram", folder: "66666666-6666-4666-8666-666666666666", bar: 120, tplShow: "none", her: { cid: ELENA, pics: { face: url(ELENA, "x.png") } }, at: 4.25 };
 eq("K the view read back", readKeptView(JSON.parse(JSON.stringify(view))), { ...view, places: { trending: 2400, her: 311 } });
 eq("K bad parts → their defaults", readKeptView({ v: 1, sel: "<b>", side: "elsewhere", places: { trending: -4, nope: 9 }, trq: "a b<script>", folder: "a b", bar: "9", tplShow: "x", her: { cid: "x", pics: { face: url(ELENA, "x.png") } }, at: -1 }), newKeptView());
+eq("K CA1: a view kept on the old Templates source opens Her photos (Templates is one of its tabs now)", readKeptView({ ...view, side: "templates" }).side, "her");
 eq("K junk → a fresh view", [readKeptView(null), readKeptView({ v: 2 })], [newKeptView(), newKeptView()]);
 // ST1: a view kept before (the old feed's "Which", no query) reads safely — the query is the Studio's first one
 eq("K an older view's Which → no query (the Studio's first)", [readKeptView({ ...view, trq: undefined, trending: "todo" }).trq, "trending" in readKeptView({ ...view, trending: "todo" })], ["", false]);

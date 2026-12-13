@@ -1,21 +1,21 @@
 "use client";
 
 // The title row's part over the right side (CSW2 — the handoff's README 1 "New" and 2): the switch Output · Trending ·
-// Saved · Library (SL1) · Her photos · Templates (segmented, 28 px, at the left edge of the right side; on the phone a row of tabs under
+// Saved · Library (SL1) · Her photos (CA1: Templates is a tab of Her photos now) (segmented, 28 px, at the left edge of the right side; on the phone a row of tabs under
 // the title), wide (12-01 14:23Z, the owner: "a lot more width"; Upload is gone, "useless": a file dropped on the bar
 // still lands). `useRightSide` is what the right side shows: a
 // source stays the last one used (per Studio) for a click on an empty place; Generate brings Output back.
 
 import { useCallback, useRef, useState } from "react";
-import { FIRST_SOURCE, SOURCES, isSourceKey, type SourceKey } from "@/lib/studio/source";
+import { FIRST_SOURCE, SOURCES, sourceKeyOf, type SourceKey } from "@/lib/studio/source";
 import type { StudioKind } from "@/lib/studio/play";
 import type { HerThree } from "@/lib/studio/characterSwap";
 
 const lastKey = (studio: StudioKind) => `studio-src:v1:${studio}:last`;
 const readLast = (studio: StudioKind): Exclude<SourceKey, "output"> => {
   try {
-    const v = window.localStorage.getItem(lastKey(studio));
-    return isSourceKey(v) && v !== "output" ? v : FIRST_SOURCE;
+    const v = sourceKeyOf(window.localStorage.getItem(lastKey(studio)));
+    return v && v !== "output" ? v : FIRST_SOURCE;
   } catch {
     return FIRST_SOURCE;
   }

@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
-import { CHARACTER_ROLES, SLOTS_MIGRATION, type CharacterRole } from "@/lib/characters";
+import { ASSET_ROLES, CANDIDS_MIGRATION, SLOTS_MIGRATION, type AssetRole } from "@/lib/characters";
 import { SLOT_COUNT, isSlot, slotRole } from "@/lib/characterSlots";
 import { isOwnStorageUrl } from "@/lib/media";
 import { checkLibraryPicture } from "@/lib/wardrobeServer";
-import { AssetRefusal, SLOT_NUMBER, addCharacterAsset, characterFolderUrlError, deleteCharacterAsset, readAssetUse, readUuid, updateCharacterAsset } from "@/lib/charactersServer";
+import { AssetRefusal, SLOT_NUMBER, addCharacterAsset, characterFolderUrlError, copyIntoHerFolder, deleteCharacterAsset, ownsCharacter, readAssetUse, readUuid, updateCharacterAsset } from "@/lib/charactersServer";
 import { knownForUse } from "@/lib/workflows/nodes/character";
 import { actorOf } from "@/lib/team";
 import { withTrashReceipt } from "@/lib/trash/receipt";
@@ -47,6 +47,11 @@ import { withTrashReceipt } from "@/lib/trash/receipt";
 //          words)
 //   409 { error: "the slots migration is not applied yet (supabase/phase-cf-character-asset-slots.sql)" } for a slot or a
 //   copy without that migration — nothing written.
+// CA1 (2026-12-13) her candid photos: POST { characterId, role: "candid", url | copyFrom, name? } → { asset } — no label
+//   needed, never a slot or the ★; `copyFrom` = one of the account's own pictures on our storage (a generation): checked
+//   as a picture first, then copied byte for byte into her folder (characters/{account}/{character}/candids/…, the
+//   source untouched) and the copy recorded; the same picture again → the candid photo she has. 409
+//   "the candid photos migration is not applied yet (…)" until supabase/2026-12-13-candid-photos.sql runs.
 
 const NO_CHARACTER = { error: "character not found" };
 const NO_ASSET = { error: "asset not found" };
@@ -90,8 +95,11 @@ export async function POST(req: NextRequest) {
   if (body.replace !== undefined && body.replace !== false && !replace) return bad("replace must be true, false or the id of the picture in that slot.");
   const copy = readCopyUrl(body.nobgUrl);
   if ("error" in copy) return bad(copy.error);
-  const role = (slot !== null && body.role === undefined ? slotRole(slot) : body.role) as CharacterRole;
-  if (!CHARACTER_ROLES.includes(role)) return bad(`The role must be one of ${CHARACTER_ROLES.join(", ")}.`);
+  const role = (slot !== null && body.role === undefined ? slotRole(slot) : body.role) as AssetRole;
+  if (!ASSET_ROLES.includes(role)) return bad(`The role must be one of ${ASSET_ROLES.join(", ")}.`);
+  // CA1: one of our pictures copied into her folder (instead of an uploaded url)
+  const copyFrom = body.copyFrom;
+  if (copyFrom !== undefined && (typeof copyFrom !== "string" || body.url !== undefined || slot !== null)) return bad("copyFrom is the address of one of your pictures, given instead of url, with no slot.");
   if (body.name !== undefined && body.name !== null && typeof body.name !== "string") return bad("The name must be text.");
   const name = typeof body.name === "string" ? body.name.trim().slice(0, MAX_NAME) || null : null;
   const width = readPx(body.width);
@@ -104,17 +112,27 @@ export async function POST(req: NextRequest) {
   if ("error" in use) return bad(use.error);
 
   // the reference's pre-flight: our storage only, then JPEG / PNG / WebP ≥ 240 × 240 read from the file itself — refused
-  // in words, nothing written; the size stored is the file's own
-  if (!isOwnStorageUrl(body.url)) return bad("The picture must be a file in your storage.");
-  const pic = await checkLibraryPicture(body.url);
+  // in words, nothing written; the size stored is the file's own (a copy: the source's, before anything is copied)
+  const from = typeof copyFrom === "string" ? copyFrom : body.url;
+  if (!isOwnStorageUrl(from)) return bad("The picture must be a file in your storage.");
+  const pic = await checkLibraryPicture(from);
   if (!pic.ok) return bad(pic.error);
   try {
+    // CA1: her own character first (nothing copied for another's), then the copy into her folder
+    let url: unknown = body.url;
+    if (typeof copyFrom === "string") {
+      const admin = createAdminClient();
+      if (!(await ownsCharacter(admin, user.id, characterId))) return NextResponse.json(NO_CHARACTER, { status: 404 });
+      const copy = await copyIntoHerFolder(user.id, user.ownerIds, characterId, copyFrom);
+      if ("error" in copy) return bad(copy.error);
+      url = copy.url;
+    }
     // not the user's character → 404 whatever the url says; then the file must be in its folder
     // the folder rule over the account's owner-id set (a moved character's existing pictures keep their former id)
     // who adds it — the signed-in person (team.ts actorOf)
     // the slot, replace and the copy (the copy under the same folder rule — the core's default)
     const out = await addCharacterAsset(createAdminClient(), user.id, {
-      characterId, role, url: body.url, name, width: pic.width, height: pic.height, makeDefault,
+      characterId, role, url, name, width: pic.width, height: pic.height, makeDefault,
       ...(use.label !== undefined ? { label: use.label } : {}),
       addedBy: actorOf(user),
       ...(slot !== null ? { slot } : {}),
@@ -123,7 +141,7 @@ export async function POST(req: NextRequest) {
     }, characterFolderUrlError(user.ownerIds, characterId));
     if (!out.ok) {
       if (out.status === 404) return NextResponse.json(NO_CHARACTER, { status: 404 });
-      return out.error === SLOTS_MIGRATION ? notYet(out.error) : bad(out.error); // the extras' words stay a 400
+      return out.error === SLOTS_MIGRATION || out.error === CANDIDS_MIGRATION ? notYet(out.error) : bad(out.error); // the extras' words stay a 400
     }
     return NextResponse.json({
       asset: out.asset,

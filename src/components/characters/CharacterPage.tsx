@@ -47,11 +47,14 @@ import { confirm as confirmDialog } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { DEFAULT_SIZE, type FeedShape } from "@/components/feed/feedItems";
 import {
+  CANDIDS_MIGRATION,
   EXTRAS_MIGRATION,
   EXTRA_ROLE,
   SLOTS_MIGRATION,
+  addCandidPhoto,
   addCharacterAsset,
   addSlotAsset,
+  candidsOf,
   characterAvatar,
   fetchCharacters,
   removeAsset,
@@ -59,6 +62,7 @@ import {
   setAssetUse,
   slotOfAsset,
   updateCharacter,
+  type CandidPhoto,
   type CharacterAsset,
   type CharacterWithAssets,
 } from "@/lib/characters";
@@ -73,8 +77,10 @@ import CharacterSettings from "./CharacterSettings";
 import HerLook from "./HerLook";
 import Krea2Loras from "./Krea2Loras";
 import { CharacterPic } from "./Characters";
-import MadeWith from "./MadeWith";
+import MadeWith, { finalGenerationsOf } from "./MadeWith";
 import References, { type LabelPending, type PendingUpload, type UseOption } from "./References";
+import CandidPhotos from "./CandidPhotos";
+import { CANDID_COPY, generationPicksOf, type GenerationPick } from "./candidsModel";
 import TemplatesView from "./TemplatesView";
 import { CHARACTER_TABS, CH_COPY, libraryHref, shortCharacterId, tagsOf, withName, withoutName, type CharacterTab, type UseNames } from "./characterModel";
 import { SLOT_COPY, ambientPicture, filledSlots, pageMeta, placeFiles, slotAssets } from "./slotsModel";
@@ -194,12 +200,12 @@ function useAgencyList(): string[] | null {
 
 /** can an extra be stored yet (GET /api/characters/roles — false until the extras migration is applied, with the words);
  *  a slot likewise; null = not known (an upload then goes, and the route answers in the same words). */
-type RolesReady = { extras: boolean | null; words: string; slots: boolean | null; slotsWords: string };
+type RolesReady = { extras: boolean | null; words: string; slots: boolean | null; slotsWords: string; candids: boolean | null; candidsWords: string };
 function useRolesReady(): RolesReady {
-  const [got, setGot] = useState<RolesReady>({ extras: null, words: EXTRAS_MIGRATION, slots: null, slotsWords: SLOTS_MIGRATION });
+  const [got, setGot] = useState<RolesReady>({ extras: null, words: EXTRAS_MIGRATION, slots: null, slotsWords: SLOTS_MIGRATION, candids: null, candidsWords: CANDIDS_MIGRATION });
   useEffect(() => {
     let on = true;
-    apiCall<{ extras?: boolean; words?: string; slots?: boolean; slotsWords?: string }>("GET", "/api/characters/roles", undefined, "characters")
+    apiCall<{ extras?: boolean; words?: string; slots?: boolean; slotsWords?: string; candids?: boolean; candidsWords?: string }>("GET", "/api/characters/roles", undefined, "characters")
       .then(
         (r) =>
           on &&
@@ -208,6 +214,8 @@ function useRolesReady(): RolesReady {
             words: r.words ?? EXTRAS_MIGRATION,
             slots: typeof r.slots === "boolean" ? r.slots : null,
             slotsWords: r.slotsWords ?? SLOTS_MIGRATION,
+            candids: typeof r.candids === "boolean" ? r.candids : null,
+            candidsWords: r.candidsWords ?? CANDIDS_MIGRATION,
           }),
       )
       .catch(() => {});
@@ -222,7 +230,11 @@ function useRolesReady(): RolesReady {
 const UPLOAD_PCT = 70;
 /** a picture to put up: to slot n (`replace` — the id of the picture the person saw there, which leaves; only it — null
  *  = a plain add), or to Extras under its label */
-type Upload = { file: File; preview?: string } & ({ slot: number; replace: string | null } | { label: string });
+/** a picture going up: a file for a slot, for Extras (its label) or for her candid photos (CA1); or one of our pictures
+ *  copied into her candid photos (`copyFrom`, no file — the server copies it) */
+type Upload =
+  | ({ file: File; preview?: string } & ({ slot: number; replace: string | null } | { label: string } | { candid: true }))
+  | { copyFrom: string; name: string; preview: string };
 const withoutSlots = (f: ReadonlyMap<number, number>, ns: readonly number[]): ReadonlyMap<number, number> => {
   if (!ns.some((n) => f.has(n))) return f;
   const next = new Map(f);
@@ -362,6 +374,12 @@ export default function CharacterPage({ id }: { id: string }) {
   const made = useMadeWith(cid);
   // SH1: her sheet builds, left out of her Generations grid (MadeWith; lib/sheetBuilds.ts)
   const sheet = useMemo(() => ({ hidden: made.sheetHidden, set: made.setSheet }), [made.sheetHidden, made.setSheet]);
+  // CA1: her generations' finished pictures for Candid photos' picker (her page's rule: finals, no sheet build)
+  const madeJobs = made.jobs;
+  const picks = useMemo(
+    () => (madeJobs ? generationPicksOf(finalGenerationsOf(madeJobs).filter((j) => !made.sheetHidden.has((j.dbId ?? j.id).toLowerCase()))) : null),
+    [madeJobs, made.sheetHidden],
+  );
 
   const avatar = c ? characterAvatar(c) : null;
   // the ambient: her avatar, else her first picture on the page (a slot by number, then an extra); none → off
@@ -478,12 +496,23 @@ export default function CharacterPage({ id }: { id: string }) {
    *  failed" · "{file}: {reason}"). ONE read for the batch, once every picture of it is recorded or failed (one per picture
    *  would read her 19 times for an 18-file drop); a recorded picture holds its full bar until then. */
   async function uploadMany(characterId: string, list: readonly Upload[]) {
-    const items = list.map((u) => ({ ...u, uid: ++uid.current, preview: u.preview ?? URL.createObjectURL(u.file) }));
+    const items = list.map((u) => ({ ...u, uid: ++uid.current, preview: u.preview ?? ("file" in u ? URL.createObjectURL(u.file) : "") }));
+    const nameOf = (it: Upload) => ("file" in it ? it.file.name : it.name);
     // the next try at a slot clears its red
     setFailed((f) => withoutSlots(f, items.flatMap((it) => ("slot" in it ? [it.slot] : []))));
     setPending((p) => [
       ...p,
-      ...items.map((it): PendingUpload => ({ uid: it.uid, slot: "slot" in it ? it.slot : null, ...("label" in it ? { label: it.label } : {}), preview: it.preview, name: it.file.name, pct: 0 })),
+      ...items.map(
+        (it): PendingUpload => ({
+          uid: it.uid,
+          slot: "slot" in it ? it.slot : null,
+          ...("label" in it ? { label: it.label } : {}),
+          ...("candid" in it || "copyFrom" in it ? { candid: true } : {}),
+          preview: it.preview,
+          name: nameOf(it),
+          pct: 0,
+        }),
+      ),
     ]);
     await parallel(items, 3, async (it) => {
       // a patch that changes nothing (the same rounded percent) hands the list back as it is: at most 70 renders for a file
@@ -494,6 +523,14 @@ export default function CharacterPage({ id }: { id: string }) {
           return p.map((y) => (y.uid === it.uid ? { ...y, ...patch } : y));
         });
       try {
+        // CA1: one of our pictures → her candid photos: no upload, the server copies it into her folder
+        if ("copyFrom" in it) {
+          set({ pct: UPLOAD_PCT });
+          await addCandidPhoto({ characterId, copyFrom: it.copyFrom, name: it.name });
+          recordedAt.current.set(it.uid, seq.current);
+          set({ pct: 100, done: true });
+          return;
+        }
         const sz = await imageSize(it.preview);
         const url = await uploadFile(it.file, { scope: { kind: "refs", characterId }, onProgress: (f) => set({ pct: Math.round(f * UPLOAD_PCT) }) });
         set({ pct: UPLOAD_PCT });
@@ -503,7 +540,8 @@ export default function CharacterPage({ id }: { id: string }) {
           // the slot changed before it landed (a Replace replaces only the picture the person saw; or it was filled in between)
           // — it went to Extras, and the page says so
           if (out.placed === "extras") toast({ kind: "ok", title: SLOT_COPY.placed(0, 1), detail: SLOT_COPY.changedInBetween(it.slot, it.file.name, out.asset.label ?? "") });
-        } else await addCharacterAsset({ ...pic, role: EXTRA_ROLE, label: it.label });
+        } else if ("candid" in it) await addCandidPhoto(pic);
+        else await addCharacterAsset({ ...pic, role: EXTRA_ROLE, label: it.label });
         recordedAt.current.set(it.uid, seq.current);
         set({ pct: 100, done: true });
       } catch (e) {
@@ -512,8 +550,8 @@ export default function CharacterPage({ id }: { id: string }) {
         const n = "slot" in it ? it.slot : null;
         if (n !== null) setFailed((f) => new Map(f).set(n, it.uid));
         toast({
-          title: SLOT_COPY.uploadFailed,
-          detail: SLOT_COPY.uploadFailedDetail(it.file.name, errText(e)),
+          title: "copyFrom" in it ? CANDID_COPY.addFailed : SLOT_COPY.uploadFailed,
+          detail: SLOT_COPY.uploadFailedDetail(nameOf(it), errText(e)),
           ...(n !== null ? { onDismiss: () => setFailed((f) => (f.get(n) === it.uid ? withoutSlots(f, [n]) : f)) } : {}),
         });
       }
@@ -545,7 +583,41 @@ export default function CharacterPage({ id }: { id: string }) {
     setLabelling((l) => l.filter((x) => x.uid !== u));
   }
 
-  async function changeAsset(a: CharacterAsset, run: () => Promise<unknown>, failTitle: string) {
+  // ── CA1: her candid photos ──
+  /** the candid photos migration not applied yet: said, and nothing is uploaded or copied */
+  function candidsNotYet(): boolean {
+    if (roles.candids !== false) return false;
+    toast({ title: CANDID_COPY.notYet, detail: roles.candidsWords });
+    return true;
+  }
+  /** files → her candid photos (each one, by no name): uploaded to her folder, then recorded */
+  function addCandidFiles(files: File[]) {
+    const cur = cRef.current;
+    if (!cur || candidsNotYet()) return;
+    const pics = files.filter((f) => f.type.startsWith("image/"));
+    if (pics.length < files.length) toast({ title: SLOT_COPY.picturesOnly, detail: SLOT_COPY.skipped(files.length - pics.length) });
+    if (pics.length) void uploadMany(cur.id, pics.map((file) => ({ file, candid: true as const })));
+  }
+  /** pictures of her generations → her candid photos: the server copies each into her folder, byte for byte */
+  function addCandidsFrom(picks: readonly GenerationPick[]) {
+    const cur = cRef.current;
+    if (!cur || candidsNotYet() || !picks.length) return;
+    void uploadMany(cur.id, picks.map((p) => ({ copyFrom: p.url, name: p.name, preview: thumbUrl(p.url, 400) })));
+  }
+  /** Remove photo · Keep — the row goes (into the Trash), the file stays in storage */
+  async function removeCandid(a: CandidPhoto) {
+    const ok = await confirmDialog({
+      title: CANDID_COPY.removeTitle,
+      body: CANDID_COPY.removeBody,
+      confirmLabel: CANDID_COPY.remove,
+      cancelLabel: CANDID_COPY.keep,
+      danger: true,
+    });
+    if (!ok) return;
+    await changeAsset(a, () => removeAsset(a.id), CANDID_COPY.removeFailed);
+  }
+
+  async function changeAsset(a: Pick<CharacterAsset, "id">, run: () => Promise<unknown>, failTitle: string) {
     if (working.has(a.id)) return;
     setWorking((w) => new Set(w).add(a.id));
     try {
@@ -792,6 +864,23 @@ export default function CharacterPage({ id }: { id: string }) {
           onLabelAdd={addLabelled}
           onLabelCancel={cancelLabelled}
           templatesView={<TemplatesView c={c} phone={phone} />}
+          candids={{
+            count: candidsOf(c).length,
+            onFiles: addCandidFiles,
+            view: (
+              <CandidPhotos
+                c={c}
+                photos={candidsOf(c)}
+                pending={pending.filter((p) => p.candid)}
+                working={working}
+                phone={phone}
+                generations={{ picks, hasMore: made.hasMore, loadingMore: made.loadingMore, loadMore: () => void made.loadMore() }}
+                onAddFiles={addCandidFiles}
+                onAddFrom={addCandidsFrom}
+                onRemove={(a) => void removeCandid(a)}
+              />
+            ),
+          }}
         />
       )}
 
