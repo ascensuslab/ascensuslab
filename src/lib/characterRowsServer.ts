@@ -12,7 +12,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { MADE_WITH_PAGE, NOT_AUDIO, characterRowsFilter } from "@/lib/characterRows";
 import { ROW_COLUMNS } from "@/lib/jobs";
 import { parallel } from "@/lib/parallel";
-import { RUN_COLS_BASE, RUN_COLS_BY, RUNS_READ_MAX, namedRunIdsOf, type FeedRunRow } from "@/lib/feedRunRows";
+import { RUN_COLS_BASE, RUN_COLS_BY, RUNS_READ_MAX, namedRunIdsOf, runColsWithOwnedParent, type FeedRunRow } from "@/lib/feedRunRows";
 import { missingColumn } from "@/lib/team";
 
 export type CharacterStats = { videos: number | null; last: string | null };
@@ -66,14 +66,23 @@ export async function accountCharacterIds(admin: SupabaseClient, accountId: stri
   return ((data ?? []) as { id: string }[]).map((r) => r.id.toLowerCase());
 }
 
-/** The workflow runs the rows name, and the batches those runs belong to (two rounds, as the browser's runs read in
+/** The workflow runs the rows name, and the batches those runs belong to (as the browser's runs read in
  *  components/feed/useFeedRuns.ts — same columns, lib/feedRunRows), the account's own only. `{ runs, asked }`: `asked` =
  *  the ids looked up in the first round. null when a read failed: the answer then carries no runs and the page reads them
- *  itself, as before. */
+ *  itself, as before.
+ *  C5 (2026-12-13): ONE round — each run comes with its batch embedded (runColsWithOwnedParent: PostgREST's many-to-one
+ *  through parent_run_id), kept only when it is the account's own (as the second round's user_id filter kept it; else
+ *  none, as an empty second round) and without its owner column. Measured on www: the two rounds were ~150 ms of the
+ *  route's ~250 (b-results/made-with-after.md). The answer holds the same runs (the rows' runs, then each batch named
+ *  for the first time, once); the store (useFeedRuns noteRuns) ends the same. A read with the embed that fails → that
+ *  part again without it, and its batches in a second round, as before. */
 export async function readRowRuns(admin: SupabaseClient, accountId: string, rows: readonly { params?: unknown }[]): Promise<{ runs: FeedRunRow[]; asked: string[] } | null> {
   const asked = namedRunIdsOf(rows);
   const seen = new Set(asked);
   const runs: FeedRunRow[] = [];
+  const batches: FeedRunRow[] = [];
+  const account = accountId.toLowerCase();
+  let embed = true;
   let todo = asked;
   try {
     for (let round = 0; round < 2 && todo.length; round++) {
@@ -81,15 +90,35 @@ export async function readRowRuns(admin: SupabaseClient, accountId: string, rows
       for (let i = 0; i < todo.length; i += RUNS_READ_MAX) {
         const part = todo.slice(i, i + RUNS_READ_MAX);
         const read = (cols: string) => admin.from("workflow_runs").select(cols).eq("user_id", accountId).in("id", part);
-        let { data, error } = await read(RUN_COLS_BY);
-        if (error && missingColumn(error, "started_by")) ({ data, error } = await read(RUN_COLS_BASE));
+        let by = true;
+        let withParent = embed && round === 0;
+        const colsOf = () => (withParent ? runColsWithOwnedParent(by ? RUN_COLS_BY : RUN_COLS_BASE) : by ? RUN_COLS_BY : RUN_COLS_BASE);
+        let { data, error } = await read(colsOf());
+        if (error && missingColumn(error, "started_by")) {
+          by = false;
+          ({ data, error } = await read(colsOf()));
+        }
+        if (error && withParent) {
+          embed = false; // the embed refused: this part again without it, its batches in a second round (as before)
+          withParent = false;
+          ({ data, error } = await read(colsOf()));
+        }
         if (error) return null;
-        for (const r of (data ?? []) as unknown as FeedRunRow[]) {
-          runs.push(r);
-          const parent = r.parent_run_id ? r.parent_run_id.toLowerCase() : null;
-          if (parent && !seen.has(parent)) {
-            seen.add(parent);
+        for (const r of (data ?? []) as unknown as (FeedRunRow & { parent?: (FeedRunRow & { user_id?: unknown }) | null })[]) {
+          const { parent: up, ...own } = r;
+          runs.push(own);
+          const parent = own.parent_run_id ? own.parent_run_id.toLowerCase() : null;
+          if (!parent || seen.has(parent)) continue;
+          seen.add(parent);
+          if (!withParent) {
             next.push(parent);
+            continue;
+          }
+          // the batch came with it: the account's own only, without its owner column
+          if (up && typeof up.id === "string" && up.id.toLowerCase() === parent && typeof up.user_id === "string" && up.user_id.toLowerCase() === account) {
+            const { user_id: _owner, ...batch } = up;
+            void _owner;
+            batches.push(batch);
           }
         }
       }
@@ -98,5 +127,5 @@ export async function readRowRuns(admin: SupabaseClient, accountId: string, rows
   } catch {
     return null;
   }
-  return { runs, asked };
+  return { runs: [...runs, ...batches], asked };
 }
