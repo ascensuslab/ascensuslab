@@ -12,23 +12,37 @@ import { useFocusRefresh } from "@/components/trending/useFocusRefresh";
 import type { TrendingProfile, TrendingProfilesAnswer, TrendingSourceKind } from "@/lib/trending/types";
 import { PlatformGlyph } from "@/components/trending/TrendingReels";
 import { regionTag, TR_COPY, type ProfileCard } from "@/components/trending/trendingModel";
+import { useKeeper } from "@/components/studio/play/keep/useKept";
+import { keepProfilesCopy, profilesCopyEpoch, profilesCopyOf } from "@/components/trending/profilesCopy";
 
 /** The followed profiles — fetched while `on`; again on a return to the tab only while `refreshOnFocus` (OP3 / TR-8: the
- *  views that list them — the other views use them for names and characters, which a minute-old copy serves). */
+ *  views that list them — the other views use them for names and characters, which a minute-old copy serves).
+ *  HK1b: a mount starts from this keeper's minute-old copy (profilesCopy.ts — memory only, another keeper's is never
+ *  shown); the fresh read is still made, replaces the list whole and becomes the copy; a failed one leaves what is shown. */
 export function useProfiles(on: boolean, refreshOnFocus = on) {
-  const [state, setState] = useState<{ profiles: TrendingProfile[]; at: number; source: TrendingSourceKind } | null>(null);
+  const who = useKeeper();
+  const [state, setState] = useState<{ profiles: TrendingProfile[]; at: number; source: TrendingSourceKind; who: string; copy: boolean } | null>(() => {
+    const c = on ? profilesCopyOf(who) : null;
+    return c ? { ...c, who, copy: true } : null;
+  });
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!on) return;
     let live = true;
+    const since = profilesCopyEpoch();
     fetch("/api/trending/profiles", { cache: "no-store" })
       .then(async (res) => {
         const d = (await res.json().catch(() => null)) as (TrendingProfilesAnswer & { error?: unknown }) | null;
         if (!res.ok || !d || !Array.isArray(d.profiles)) throw new Error(typeof d?.error === "string" ? d.error : `The profiles didn't load (HTTP ${res.status}).`);
+        keepProfilesCopy(who, d, { since }); // HK1b: the next view within the minute starts from it
         if (live) {
-          // (an unchanged answer keeps the list — the grid's rows key on it)
-          setState((was) => (was && was.source === d.source && JSON.stringify(was.profiles) === JSON.stringify(d.profiles) ? was : { profiles: d.profiles, at: Date.now(), source: d.source }));
+          setState((was) => {
+            const same = !!was && was.who === who && was.source === d.source && JSON.stringify(was.profiles) === JSON.stringify(d.profiles);
+            // (an unchanged answer keeps the list — the grid's rows key on it); a copy is always replaced by the fresh answer
+            if (was && same && !was.copy) return was;
+            return { profiles: was && same ? was.profiles : d.profiles, at: Date.now(), source: d.source, who, copy: false };
+          });
           setError(null);
         }
       })
@@ -38,9 +52,10 @@ export function useProfiles(on: boolean, refreshOnFocus = on) {
     return () => {
       live = false;
     };
-  }, [on, tick]);
+  }, [on, tick, who]);
   useFocusRefresh(() => setTick((t) => t + 1), on && refreshOnFocus);
-  return { profiles: state?.profiles ?? null, at: state?.at ?? null, source: state?.source ?? null, error, reload: () => setTick((t) => t + 1) };
+  const shown = state && state.who === who ? state : null; // another keeper's list is never shown
+  return { profiles: shown?.profiles ?? null, at: shown?.at ?? null, source: shown?.source ?? null, error, reload: () => setTick((t) => t + 1) };
 }
 
 function Av({ src, cls }: { src: string | null; cls: string }) {
