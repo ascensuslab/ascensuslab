@@ -506,7 +506,8 @@ button.pic{cursor:pointer}
 /* the figure in an empty slot — MQ1 (2026-12-13, Adam: the same idea, more polished): a matte white 3D mannequin in the
    slot's pose and framing (public/figures/mannequin/NN.webp, cut to its bounding box, transparent) on <i> — top 8 %,
    bottom-aligned, contained; --slot-fig dims it in dark mode; <b> (the old skin mask) is not drawn. 03 is 02 mirrored, 09
-   is 10, 14 is 01, 15–18 their own head turn (slotsModel.slotFigure); a man has none. Was: two flat masks (shape + skin). */
+   is 10, 14–18 their own expression (slotsModel.slotFigure); a man has none. Was: two flat masks (shape + skin). MQ2: the
+   mannequin is MakeHuman's CC0 human with hair, eyes, brows and lips, so each pose and gaze reads (scripts/mannequin). */
 .ch-fig{position:absolute;left:0;right:0;bottom:0;top:8%;display:block;pointer-events:none}
 .ch-fig i{position:absolute;inset:0;display:block;background:no-repeat 50% 100%/contain;opacity:var(--slot-fig)}
 .ch-fig b{display:none}
@@ -522,6 +523,7 @@ button.pic{cursor:pointer}
 .ch-fig.f11 i{background-image:url(/figures/mannequin/11.webp)}
 .ch-fig.f12 i{background-image:url(/figures/mannequin/12.webp)}
 .ch-fig.f13 i{background-image:url(/figures/mannequin/13.webp)}
+.ch-fig.f14 i{background-image:url(/figures/mannequin/14.webp)}
 .ch-fig.f15 i{background-image:url(/figures/mannequin/15.webp)}
 .ch-fig.f16 i{background-image:url(/figures/mannequin/16.webp)}
 .ch-fig.f17 i{background-image:url(/figures/mannequin/17.webp)}

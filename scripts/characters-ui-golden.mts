@@ -1268,7 +1268,7 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   ], [
     ["ch-slot sz-head", NB(16), "Open 16 Eyes to the right", "Options for 16 Eyes to the right", true, null],
     true, "ch-slot sz-head is-up",
-    ["ch-slot sz-bust empty", "ch-slot sz-half empty", "ch-slot sz-full empty", "ch-slot sz-full empty"], ["ch-fig f02 mir", "ch-fig f10 mir", "ch-fig f01", "ch-fig f18", null, null],
+    ["ch-slot sz-bust empty", "ch-slot sz-half empty", "ch-slot sz-full empty", "ch-slot sz-full empty"], ["ch-fig f02 mir", "ch-fig f10 mir", "ch-fig f14", "ch-fig f18", null, null],
   ]);
   check("(o) UI1 the marks: 14 smile · 15 ← · 16 → · 17 ↓ · 18 ↗ (the design's MARK paths), none on 01–13", [
     [14, 15, 16, 17, 18].map(slotMarkPath), SLOTS.filter((s) => s.n < 14).some((s) => slotMarkPath(s.n) !== null),
@@ -1338,13 +1338,14 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   const files = readdirSync("public/figures/mannequin").sort();
   // MQ1 REPIN (2026-12-13, Adam: the same idea, more polished): the two flat masks became one matte white 3D mannequin render
   // per drawing on <i> (public/figures/mannequin/NN.webp), <b> not drawn, dimmed by --slot-fig; 15–18 got their own head turn
-  check("(o) UI1 MQ1 REPIN the figure: the mannequin render on <i> (contained, bottom-aligned, --slot-fig), <b> not drawn, top 8 %, mirrored by .mir; one rule for each of the 15 renders, each file in public/figures/mannequin, the old masks gone; the turntable examples beside them", [
+  // MQ2 REPIN (2026-12-13, Adam: a real mannequin WITH hair and eyes, so each pose reads): 14 its own render (the smile)
+  check("(o) UI1 MQ1 REPIN the figure: the mannequin render on <i> (contained, bottom-aligned, --slot-fig), <b> not drawn, top 8 %, mirrored by .mir; one rule for each of the 16 renders (MQ2: 14 its own smile), each file in public/figures/mannequin, the old masks gone; the turntable examples beside them", [
     /\.ch-fig\{[^}]*top:8%;/.test(ui1), ui1.includes(".ch-fig i{position:absolute;inset:0;display:block;background:no-repeat 50% 100%/contain;opacity:var(--slot-fig)}"), ui1.includes(".ch-fig b{display:none}"),
     /mask-image:url\(\/figures\//.test(ccss), ui1.includes(".ch-fig.mir{transform:scaleX(-1)}"),
     FIGURE_NUMBERS, FIGURE_NUMBERS.filter((f) => !ui1.includes(`.ch-fig.f${String(f).padStart(2, "0")} i{background-image:url(/figures/mannequin/${String(f).padStart(2, "0")}.webp)}`)),
     files.filter((f) => f.endsWith(".webp")), readdirSync("public/figures"),
     ["face-360-example.jpg", "face-360-example.mp4", "full-body-360-example.jpg", "full-body-360-example.mp4", "SOURCE.txt"].filter((f) => !files.includes(f)),
-  ], [true, true, true, false, true, [1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 15, 16, 17, 18], [], FIGURE_NUMBERS.map((f) => `${String(f).padStart(2, "0")}.webp`), ["mannequin"], []]);
+  ], [true, true, true, false, true, [1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18], [], FIGURE_NUMBERS.map((f) => `${String(f).padStart(2, "0")}.webp`), ["mannequin"], []]);
   const pairs = [...ui1.matchAll(/(-webkit-)?backdrop-filter:[^;}]+[;}]\s*(-webkit-)?backdrop-filter/g)].map((m) => (m[1] ? "webkit-first" : "plain-first"));
   check("(o) UI1 characters.css: the sizes (head 87 × 116, bust 187 × 250, half 150 × 250, full 92 × 250) as slotsModel says; every backdrop pair -webkit- first; no token of its own; the block draws none of today's References classes", [
     Object.entries(SLOT_SIZE_PX).filter(([s, [w, ht]]) => !ui1.includes(`.ch-slot.sz-${s}{width:${w}px;height:${ht}px}`)), pairs.length > 0 && pairs.every((p) => p === "webkit-first"),

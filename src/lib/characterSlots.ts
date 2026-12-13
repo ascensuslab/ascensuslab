@@ -8,7 +8,7 @@
 
 export type SlotFamily = "face" | "body" | "expression";
 /** which empty-slot mannequin a slot shows (public/figures/mannequin/NN.webp — MQ1 2026-12-13, was the flat NN-shape /
- *  NN-tone drawings); 15 renders cover the 18 (03 = 02 mirrored, 09 = 10 mirrored, 14 = 01) */
+ *  NN-tone drawings); 16 renders cover the 18 (03 = 02 mirrored, 09 = 10 mirrored) — MQ2: 14 has its own (the smile) */
 export type SlotSize = "head" | "bust" | "half" | "full";
 /** the small stroke mark after an expression slot's number (all five share the face-front drawing) */
 export type SlotMark = "smile" | "left" | "right" | "down" | "upaway";
@@ -45,8 +45,8 @@ export const SLOTS: readonly SlotDef[] = [
   def(11, "Body back", "body", "full", 11),
   def(12, "Relaxed, hand on hip", "body", "full", 12),
   def(13, "Relaxed, looking aside", "body", "full", 13),
-  def(14, "Soft smile", "expression", "head", 1, false, "smile"),
-  // MQ1: 15–18 have their own mannequin (the head turned left / right, tilted down, up and away); 14 is 01's
+  // MQ1: 15–18 have their own mannequin (the head and eyes turned left / right, down, up and away); MQ2: 14 too (the smile)
+  def(14, "Soft smile", "expression", "head", 14, false, "smile"),
   def(15, "Eyes to the left", "expression", "head", 15, false, "left"),
   def(16, "Eyes to the right", "expression", "head", 16, false, "right"),
   def(17, "Eyes down", "expression", "head", 17, false, "down"),

@@ -1,7 +1,17 @@
-Mannequin placeholders (MQ1, 2026-12-13): the empty reference slots' stills (NN.webp, one per drawing: 03 = 02 mirrored,
-09 = 10 mirrored, 14 = 01) and the empty 360° panels' turntables (full-body-360-example.*, face-360-example.*).
+Mannequin placeholders (MQ1, 2026-12-13; MQ2 the same day: a real mannequin with hair, eyes, brows and lips): the empty
+reference slots' stills (NN.webp, one per drawing: 03 = 02 mirrored, 09 = 10 mirrored by the page's CSS) and the empty
+360° panels' turntables (full-body-360-example.*, face-360-example.*).
 
-Source: original procedural geometry made for Ascensus Lab (scripts/mannequin/mannequin.html — smooth-blended capsules
-and ellipsoids, raymarched in WebGL2, rendered headless with Chromium; encoded with ffmpeg, H.264). No third-party model,
-texture or generated image is used, so there is no outside licence: the files belong to the project like its code.
-Re-render: python3 scripts/mannequin/build.py <out>  ·  python3 scripts/mannequin/turn.py <out> full-body|face
+Source (MQ2): MakeHuman's base human, made in Blender 5.3 with the MPFB 2.0.18 extension (code GPL-3.0-or-later, used as
+a tool only — none of its code ships here), and MakeHuman's "makehuman_system_assets" pack
+(https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html):
+  - base mesh hm08, its targets (phenotype, body and face shape) and the "default" rig — CC0 (MakeHuman, released as CC0
+    in 2020 by Data Collection AB, Joel Palmius, Jonas Hauquier);
+  - eyes "high-poly" (brown_eye texture, recoloured), eyebrows "eyebrow001", eyelashes "eyelashes01", hair "long01" —
+    CC0, same release.
+A neutral made-up figure (not a real person), no logo, no text. Materials (matte porcelain body, soft rose lips, dark
+eyes, charcoal hair), lights, poses and cameras are ours (scripts/mannequin). Rendered with Cycles (denoised); the
+videos encoded with ffmpeg, H.264. CC0 needs no attribution; this note records it anyway.
+
+Re-render (needs Blender + MPFB + the system assets pack unzipped into MPFB's user data folder):
+  python3 scripts/mannequin/build.py <out>  ·  python3 scripts/mannequin/turn.py <out> full-body|face

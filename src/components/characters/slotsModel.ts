@@ -274,7 +274,7 @@ export function slotMarkPath(n: number): string | null {
   return m ? SLOT_MARK_PATHS[m] : null;
 }
 
-/** the fifteen mannequin renders in public/figures/mannequin/ (NN.webp — MQ1; 03 is 02 mirrored, 09 is 10, 14 is 01) */
+/** the sixteen mannequin renders in public/figures/mannequin/ (NN.webp — MQ1/MQ2; 03 is 02 mirrored, 09 is 10) */
 export const FIGURE_NUMBERS: readonly number[] = [...new Set(SLOTS.map((s) => s.figure))].sort((a, b) => a - b);
 /** an empty slot's figure as the classes of its `.ch-fig` element ("ch-fig f02 mir"); a man has none (the tile, its
  *  add mark and its number only) */
