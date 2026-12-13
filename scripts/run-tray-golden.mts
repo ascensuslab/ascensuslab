@@ -1,22 +1,19 @@
 // NT1 (2026-12-12, docs/changes/2026-12-12-run-tray-nt1.md): the running-jobs tray's rules.
-//   H  where a click goes: a Studio try → its show; Seedance creative's Write → the write hand-off on her; a carousel
+//   H  where a click goes: a Studio try → its show; Seedance creative's old Write → the engine on her; a carousel
 //      slide again / a voice pass → the try they belong to; a bar step with no try → the Studio; anything else → History
 //   T  the titles and what a run makes
 //   L  the lines ("Running · 12 s", "Done · 3 min ago", "Failed · why", "Waiting for you")
 //   R  what shows: moving + waiting first (newest first), then finished since `since`, the × honoured, stopped never
 //   K  what the browser keeps: read defensively, `since` never in the future, old × forgotten
 //   A  the route answer read defensively
-//   W  Seedance creative's write opened again (lib/studio/scWriteHandoff.ts): waits, lands with the text it replaced,
-//      leaves the box alone when it holds it, says why on a failure; Undo only while the box holds the landed prompt
+//   (W, the Write hand-off, went with Seedance creative's Write — ET2, 2026-12-13: an old write run opens the engine)
 // `npm run run-tray:golden`.
 import { strict as assert } from "node:assert";
 import {
   TRAY_COPY, makesOf, readTrayAnswer, readTrayKept, spanOf, trayHrefOf, trayLineOf, trayRowsOf, trayTitleOf, withGone,
   type TrayRun, type TrayRunFacts,
 } from "@/lib/runTray/model";
-import { scPromptOf, scWriteLanding, scWriteUndo } from "@/lib/studio/scWriteHandoff";
-import { SC_ENGINE, readScSettings, scSettingsValue, SC_DEFAULTS } from "@/lib/studio/seedanceCreative";
-import { newDraft, type StudioDraft } from "@/lib/studio/play";
+import { SC_ENGINE } from "@/lib/studio/seedanceCreative";
 
 let n = 0;
 const ok = (name: string, f: () => void) => {
@@ -39,9 +36,9 @@ console.log("H · where a click goes");
 ok("a picture try → the Studio, that try on show", () => assert.equal(href({}, "image"), `/studio?kind=image&show=${A}`));
 ok("a video try → the Studio's video side, on show", () => assert.equal(href({ model: "alibaba/wan-3.0-prime/reference-to-video" }, "video"), `/studio?kind=video&show=${A}`));
 ok("a custom engine's try → on show (Character swap video is a video)", () => assert.equal(href({ model: "custom:character-swap-video" }), `/studio?kind=video&show=${A}`));
-ok("Seedance creative's Write → the write hand-off on her", () =>
-  assert.equal(href({ page: "sc-step", model: SC_ENGINE, characterId: HER }), `/studio?kind=video&engine=seedance-creative&write=${A}&for=${HER}`));
-ok("… without her when the run names nobody", () => assert.equal(href({ page: "sc-step", model: SC_ENGINE }), `/studio?kind=video&engine=seedance-creative&write=${A}`));
+ok("Seedance creative's old Write (ET2: no Write any more) → the engine on her", () =>
+  assert.equal(href({ page: "sc-step", model: SC_ENGINE, characterId: HER }), `/studio?kind=video&engine=seedance-creative&for=${HER}`));
+ok("… without her when the run names nobody", () => assert.equal(href({ page: "sc-step", model: SC_ENGINE }), `/studio?kind=video&engine=seedance-creative`));
 ok("a carousel slide again → the carousel's try", () => assert.equal(href({ page: "carousel-step", model: "custom:carousel", of: B.toUpperCase() }), `/studio?kind=image&show=${B}`));
 ok("her voice on a video → the video's try", () => assert.equal(href({ page: "voice", model: "veed/lipsync", of: C }), `/studio?kind=video&show=${C}`));
 ok("a Cut-out tool's try → on show", () => assert.equal(href({ page: "helper", tool: "cutout", model: "meta/sam-3/image-segmentation" }), `/studio?kind=image&show=${A}`));
@@ -131,45 +128,6 @@ ok("only well-formed runs pass", () => {
   const a = readTrayAnswer({ runs: [run({}), { ...run({}), href: "https://evil.example/" }, { ...run({}), status: "weird" }, { id: "x" }, null] });
   assert.equal(a.runs.length, 1);
   assert.deepEqual(readTrayAnswer("<html>"), { runs: [] });
-});
-
-console.log("W · Seedance creative's write opened again");
-const sc = (p: Partial<typeof SC_DEFAULTS>): StudioDraft => ({ ...newDraft(), model: "bytedance/seedream-v5.5/edit", settings: { [SC_ENGINE]: scSettingsValue({ ...SC_DEFAULTS, ...p }) } });
-const view = (status: string, prompt?: string, error: string | null = null) => ({ id: A, status, outputs: prompt === undefined ? null : { prompt }, error, steps: [] });
-ok("still writing → the bar waits for it, on the engine", () => {
-  const l = scWriteLanding(sc({}), view("running"));
-  assert.equal(l.kind, "writing");
-  if (l.kind !== "writing") return;
-  assert.equal(l.draft.model, SC_ENGINE);
-  assert.equal(readScSettings(l.draft.settings[SC_ENGINE]).writing, A);
-});
-ok("still writing and already waited for here, or another write in flight → nothing changes", () => {
-  assert.equal(scWriteLanding(sc({ writing: A }), view("running")).kind, "same");
-  assert.equal(scWriteLanding(sc({ writing: B }), view("queued")).kind, "same");
-});
-ok("written → its prompt in the box, the old text given back, the flight mark cleared", () => {
-  const l = scWriteLanding(sc({ prompt: "my old words", writing: A, note: "keep me" }), view("done", "@Image1 dances"));
-  assert.equal(l.kind, "landed");
-  if (l.kind !== "landed") return;
-  assert.equal(l.was, "my old words");
-  const s = readScSettings(l.draft.settings[SC_ENGINE]);
-  assert.equal(s.prompt, "@Image1 dances");
-  assert.equal(s.writing, "");
-  assert.equal(s.note, "keep me");
-  assert.equal(scPromptOf(l.draft), "@Image1 dances");
-});
-ok("written and already in the box → nothing changes", () => assert.equal(scWriteLanding(sc({ prompt: "@Image1 dances" }), view("done", "@Image1 dances")).kind, "same"));
-ok("written but empty / failed / stopped → why", () => {
-  assert.deepEqual(scWriteLanding(sc({}), view("done", "  ")), { kind: "failed", why: "Neon gave no prompt." });
-  assert.deepEqual(scWriteLanding(sc({}), { ...view("failed", undefined, "run error"), steps: [{ error: null }, { error: "Neon refused" }] }), { kind: "failed", why: "Neon refused" });
-  assert.deepEqual(scWriteLanding(sc({}), view("failed", undefined, "run error")), { kind: "failed", why: "run error" });
-  assert.deepEqual(scWriteLanding(sc({}), view("cancelled")), { kind: "failed", why: "The write was stopped." });
-});
-ok("Undo puts the old text back only while the box holds the landed prompt", () => {
-  const d = sc({ prompt: "@Image1 dances" });
-  assert.equal(scPromptOf(scWriteUndo(d, "@Image1 dances", "my old words")), "my old words");
-  const typed = sc({ prompt: "typed since" });
-  assert.equal(scWriteUndo(typed, "@Image1 dances", "my old words"), typed);
 });
 
 console.log(`\nrun-tray golden: ${n}/${n} passed`);

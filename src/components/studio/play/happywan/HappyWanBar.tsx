@@ -7,16 +7,21 @@
 // EP1 (2026-12-13, docs/changes/2026-12-13-engine-prompt-ep1.md): every tile wears its prompt tag as a plain model's
 // (the reel vid1, her videos vid2 …, her pictures img1 …), the Control row sits under the references, and the foot IS
 // the plain model's (composer/PromptFoot): the Template button, the prompt with tag chips, Settings, Generate.
+// ET2 (2026-12-13, the owner: "control needs to be more visible … above the template", then "there should not be a need
+// to write the prompt in motion control … so then theres just no need to see the prompt"): the foot is Control on top
+// with the Scene description tick beside it for the grey drivers (his card pick 10:11Z), Settings, Generate — no
+// Template button, no prompt box (the Inputs popup beside Generate shows the prompt the run sends).
 
-import { Icon, Menu } from "@/components/blueprints/bits";
-import { familyOf } from "@/lib/models/videoPicker";
+import { Menu } from "@/components/blueprints/bits";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
 import { appTagOf } from "@/lib/studio/tags";
-import { HW_CONTROLS, HW_MODEL, HW_REF_KEYS, hwControlOf, hwIsDepth, hwMaxSecondsOf, outfitWordsOf } from "@/lib/happywan/model";
-import { HW_WORDS, hwControlPreview } from "@/lib/studio/happywanEngine";
+import { HelpTip } from "@/components/playground/SettingHelp";
+import { HW_CONTROLS, HW_REF_KEYS, hwControlOf, hwHasScene, hwIsDepth, hwMaxSecondsOf, outfitWordsOf } from "@/lib/happywan/model";
+import { HW_WORDS, hwControlPreview, hwSceneOn } from "@/lib/studio/happywanEngine";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import PromptFoot, { type FootShared } from "../composer/PromptFoot";
 import { money } from "../shared";
+import { TickBox } from "../swapVideo/SwapVideoBar";
 import type { HwApi, HwPickKey } from "./useHappyWan";
 
 /** the reel's bar place (its first 10 s drive the movement) */
@@ -159,41 +164,36 @@ export function HwBlock({ c, hasHer, reelReady, incoming, aim, onAdd, onHerPhoto
   return (
     <>
       <SlotsPanel label="The reel and her pictures" groups={groups} ready={reelReady} className="cp-sc hw-sc" />
-      {/* EP1 · the engine's own input under its references (the prompt, Settings and Generate are the Studio's foot) */}
-      <section className="bp-sec hv" aria-label="What drives her movement">
-        <div className="cs-sets sc-sets">
-          <div className="cs-setr">
-            <span className="l">Control</span>
-            <Menu label="What drives her movement" value={c.settings.control} options={CONTROL_OPTIONS} onPick={(v) => c.setSettings((s) => ({ ...s, control: hwControlOf(v) }))} />
-          </div>
-        </div>
-      </section>
     </>
   );
 }
 
-/** EP1: the foot — the plain model's (composer/PromptFoot): the Template button (Reset beside it while the box is not
- *  the engine's), the prompt with the references' tags, HappyWan's own Settings, Generate with its price */
+/** EP1: the foot — the plain model's (composer/PromptFoot). ET2: Control + Scene description on top, HappyWan's own
+ *  Settings, Generate with its price and the Inputs popup; no Template button, no prompt box */
 export function HwFoot({ c, shared }: { c: HwApi; shared: FootShared }) {
   return (
     <PromptFoot
       {...shared}
-      template={{ value: c.template, engine: familyOf({ id: HW_MODEL, family: c.model?.family ?? "", vendor: c.model?.vendor ?? "" }).key, onPick: c.pickTemplate }}
-      side={
-        c.ownPrompt ? (
-          <button type="button" className="bp-hbtn" onClick={c.resetPrompt} title="Put the engine's prompt back (written from the references in the bar)">
-            {Icon.undo(12)}
-            Reset
-          </button>
-        ) : null
+      top={
+        <div className="cp-top" role="group" aria-label="What drives her movement">
+          <span className="l">Control</span>
+          <Menu label="What drives her movement" value={c.settings.control} options={CONTROL_OPTIONS} onPick={(v) => c.setSettings((s) => ({ ...s, control: hwControlOf(v) }))} />
+          {hwHasScene(c.settings.control) ? (
+            <span className="cp-scene">
+              <TickBox on={!c.settings.noScene} onChange={(v) => c.setSettings((s) => ({ ...s, noScene: !v }))} label="Scene description" />
+              <HelpTip head="Scene description" text={HW_WORDS.sceneTip} className="cp-q" label="What the Scene description does" tipClass="cs-info-tip">
+                ?
+              </HelpTip>
+            </span>
+          ) : null}
+        </div>
       }
-      prompt={{ value: c.prompt, onChange: c.setPrompt, refs: c.tagRefs, placeholder: "Write the prompt. Type @ to tag a reference." }}
       settings={{ panel: c.panel, values: c.formValues, shapes: c.set, line: c.panel ? settingsLineOf(c.panel.settings, c.formValues, c.sent.settings) : "", first: null, noPicture: true, kind: "video", onValue: c.setParam, label: "HappyWan settings" }}
       blocked={c.blocked}
       left={<span className="l">HappyWan</span>}
       gen={{
         disabled: !!c.blocked,
-        title: c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}: HappyWan on your Atlas key (it bills the ${c.seconds ?? ""} s it watches and the video's${c.videos.length ? `, and her videos' ${c.videoSeconds !== null ? `${Math.round(c.videoSeconds)} s` : "seconds"}` : ""})${c.settings.control === "skeleton" ? " + SAM 3" : hwIsDepth(c.settings.control) ? " + the depth map (the app's WaveSpeed key) + the scene description (your OpenRouter key)" : c.settings.control === "clay" ? " + the 3D previs (Wan 3.0 480p on your Atlas key) + the scene description (your OpenRouter key)" : ""}`,
+        title: c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}: HappyWan on your Atlas key (it bills the ${c.seconds ?? ""} s it watches and the video's${c.videos.length ? `, and her videos' ${c.videoSeconds !== null ? `${Math.round(c.videoSeconds)} s` : "seconds"}` : ""})${c.settings.control === "skeleton" ? " + SAM 3" : hwIsDepth(c.settings.control) ? " + the depth map (the app's WaveSpeed key)" : c.settings.control === "clay" ? " + the 3D previs (Wan 3.0 480p on your Atlas key)" : ""}${hwSceneOn(c.settings) ? " + the scene description (your OpenRouter key)" : ""}`,
         price: c.usd !== null ? `≈ ${money(c.usd)}` : null,
       }}
       sent={c.sentView}

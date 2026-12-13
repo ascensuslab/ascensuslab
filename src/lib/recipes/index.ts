@@ -17,7 +17,7 @@ import { reel } from "./reel";
 import { samCutout } from "./samCutout";
 import type { Recipe } from "./runtime";
 import { seedance } from "./seedance";
-import { seedanceCreative } from "./seedanceCreative";
+import { seedanceCreative, seedanceCreativeVideo } from "./seedanceCreative";
 import { upscale } from "./upscale";
 import { video } from "./video";
 import { voiceEngine } from "./voiceEngine";
@@ -27,7 +27,7 @@ export const RECIPES: Readonly<Record<string, Recipe>> = {
   video, image, "image-edit": imageEdit, carousel, upscale, seedance, reel, "character-swap": characterSwap,
   "character-swap-video": characterSwapVideo, "sam-cutout": samCutout, "describe-generate": describeGenerate, "krea2-i2i": krea2,
   "outfit-clean": outfitClean, "raw-sort": rawSort, "voice-engine": voiceEngine,
-  "seedance-creative": seedanceCreative, "happywan-swap": happywan, one,
+  "seedance-creative": seedanceCreative, "seedance-creative-video": seedanceCreativeVideo, "happywan-swap": happywan, one,
 };
 
 /** an unsaved definition the `one` recipe runs: one step, keyed "run", with no `when` and no `map` */

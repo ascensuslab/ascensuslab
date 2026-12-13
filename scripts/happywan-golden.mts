@@ -41,7 +41,7 @@ import { LOOK_USES } from "@/lib/characterSwap/look";
 import { SWAP_BODY_LABEL, SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
 import type { CharacterWithAssets } from "@/lib/characters";
 import {
-  hwControlPreview, hwForHer, hwHerVideos, hwOwnOf, hwSetVids, hwVideoTagOf, hwVidsOf, hwBoxPrompt, hwSentPrompt, hwSentView, hwTagRefs,
+  hwControlPreview, hwForHer, hwHerVideos, hwOwnOf, hwSetVids, hwVideoTagOf, hwVidsOf, hwBoxPrompt, hwSentPrompt, hwSentView, hwSceneOn, hwTagRefs,
   HW_DEFAULTS, HW_ENGINE, hwBarPrompt, hwBlocked, hwDescriptionOf, hwExtrasOf, hwHerDefaults, hwHerOf, hwRunInputs, hwSetExtra, hwSetHer, hwSettingsValue, hwTagOf, isHwEngine, readHwSettings,
 } from "@/lib/studio/happywanEngine";
 
@@ -564,26 +564,23 @@ await ok("S5 HFD2: more of her (kept per character, once each, at most 6), the p
   let full = HW_DEFAULTS;
   for (let i = 0; i < HW_EXTRAS_MAX + 2; i++) full = hwSetExtra(full, "c1", S(`x${i}.png`), true);
   assert.equal(full.extras.length, HW_EXTRAS_MAX);
-  const typed = { ...s, prompt: "Her, dancing." };
-  assert.deepEqual(readHwSettings(hwSettingsValue(typed)), typed, "round-trips");
+  assert.deepEqual(readHwSettings(hwSettingsValue(s)), s, "round-trips");
   assert.ok(!("extras" in hwSettingsValue(HW_DEFAULTS)) && !("prompt" in hwSettingsValue(HW_DEFAULTS)));
-  // the box: the engine's prompt for what is in the bar ({scene} with a depth map)
+  // the engine's prompt for what is in the bar ({scene} with a depth map)
   const refs = { ...hwHerDefaults(elena), outfit: S("w/o.jpeg") };
   const box = hwBarPrompt({ refs, extras: [S("x1.png")], s: { outfitLabel: "white cami top · casual", control: "depth" }, description: "" });
   assert.equal(box, hwPrompt({ refs, extras: [S("x1.png")], outfitWords: "white cami top · casual", control: "depth", scene: HW_SCENE_TOKEN }));
   assert.ok(box.includes(HW_SCENE_TOKEN));
   assert.ok(!hwBarPrompt({ refs, extras: [], s: { outfitLabel: "", control: "skeleton" }, description: "" }).includes(HW_SCENE_TOKEN));
-  // a press: the extras, the typed prompt; with a typed prompt the scene only where it says {scene}
+  // a press: the extras; ET2: never a prompt (the worker writes the engine's), the Scene description's tick alone decides
   const sent = { resolution: "480p", aspect_ratio: "9:16" };
   const run = (o: Partial<typeof HW_DEFAULTS>) => hwRunInputs({ reel: S("u/r.mp4"), characterId: "c1", refs, extras: [S("x1.png")], s: { ...HW_DEFAULTS, ...o }, description: "", gender: "woman", sent });
   assert.deepEqual(run({}).extras, [S("x1.png")]);
   assert.ok(!("prompt" in run({})), "the engine's prompt: written on the worker");
-  assert.equal(run({ prompt: "  Mine  " }).prompt, "Mine");
   assert.equal(run({ control: "depth" }).scene, true);
-  assert.ok(!("scene" in run({ control: "depth", prompt: "Mine" })), "a typed prompt without {scene}: no scene, no OpenRouter key");
-  assert.equal(run({ control: "depthFace", prompt: `Mine ${HW_SCENE_TOKEN}` }).scene, true);
-  const back = readHwAsk(run({ control: "depthFace", prompt: `Mine ${HW_SCENE_TOKEN}` }), own) as { extras: string[]; prompt: string; scene: boolean };
-  assert.deepEqual([back.extras, back.prompt, back.scene], [[S("x1.png")], `Mine ${HW_SCENE_TOKEN}`, true], "what the bar sends, the worker reads");
+  assert.ok(!("scene" in run({ control: "depth", noScene: true })), "ticked off: no scene, no OpenRouter key");
+  const back = readHwAsk(run({ control: "depthFace" }), own) as { extras: string[]; prompt: string; scene: boolean };
+  assert.deepEqual([back.extras, back.prompt, back.scene], [[S("x1.png")], "", true], "what the bar sends, the worker reads");
   assert.equal(hwTagOf(refs, S("x1.png"), [S("x1.png")]), "@Image7");
 });
 
@@ -759,9 +756,9 @@ await ok("V8 HFD8: a character switch starts her from her own suggested pictures
   assert.deepEqual(hwHerOf(back, "aria", own), own, "switched away and back: hers again");
   const full = hwSetVids(hwSetExtra(hwSetHer(out, "aria", "outfit", S("o.png"), "pink top"), "aria", S("x.png"), true), "aria", [V2]);
   assert.deepEqual(hwForHer(full, "elena"), { ...full, her: {}, herFor: "", outfitLabel: "", extras: [], vids: null }, "her picks, extras, outfit and videos go");
-  const kept = { ...full, prompt: "@img1 dances", control: "depthFace" as const, params: { resolution: "480p" } };
+  const kept = { ...full, control: "depthFace" as const, noScene: true, params: { resolution: "480p" } };
   const moved = hwForHer(kept, null);
-  assert.deepEqual([moved.prompt, moved.control, moved.params], [kept.prompt, kept.control, kept.params], "the prompt, Control and HappyWan's settings stay");
+  assert.deepEqual([moved.control, moved.noScene, moved.params], [kept.control, kept.noScene, kept.params], "Control, the Scene description and HappyWan's settings stay");
   assert.equal(hwForHer(full, "aria"), full, "the same character: untouched");
   const none = { ...HW_DEFAULTS, control: "clay" as const };
   assert.equal(hwForHer(none, "elena"), none, "nothing picked: untouched");
@@ -802,8 +799,8 @@ await ok("H2 the wire: only HappyWan's prompt changes; any case, an optional spa
   assert.match(run, /const stampedParams = \{ \.\.\.params, run: \{ \.\.\.run, sent \} \};/);
 });
 
-// ── E · EP1: the Studio's own prompt box (composer/PromptFoot) — the app's tags in the box, HappyWan's at the press ──
-await ok("E1 EP1: the box shows the engine's prompt in the app's tags (@img1 / @vid1); the press gives the run every tested prompt back byte for byte", () => {
+// ── E · EP1: the Studio's own foot (composer/PromptFoot) — the app's tags in the Inputs popup, HappyWan's on the wire ──
+await ok("E1 EP1: the engine's prompt in the app's tags (@img1 / @vid1) reads back every tested prompt byte for byte", () => {
   for (const f of ["round3-3-elena-prompt.txt", "round3-4-elena-prompt.txt", "round3-5-isa-prompt.txt", "round3-6-isa-prompt.txt", "depth-3-elena-prompt.txt", "depth-face-3-elena-prompt.txt"]) {
     const box = normalizeTags(fixture(f));
     assert.ok(!/@Image\d|@Video\d/.test(box) && /@img1/.test(box) && /@vid1/.test(box), `${f}: the box's tags`);
@@ -819,14 +816,13 @@ await ok("E1 EP1: the box shows the engine's prompt in the app's tags (@img1 / @
       assert.equal(hwBoxPrompt(o), normalizeTags(hwBoxPrompt(o)), "idempotent");
     }
 });
-await ok("E2 EP1: the box's own prompt goes to the run in @Image / @Video (an older draft's @Image1 as it was); none = the engine's", () => {
+await ok("E2 ET2 (the owner 12-13 10:18Z: \"there should not be a need to write the prompt in motion control\"): no prompt is ever sent — the worker writes the engine's; an older draft's typed prompt or template is not read", () => {
   const base = { reel: S("r/reel.mp4"), characterId: "c1", refs: six, s: { ...HW_DEFAULTS }, description: "", gender: "female", sent: {} };
   assert.equal(hwRunInputs(base).prompt, undefined, "the engine's prompt: none sent, the worker writes it");
-  assert.equal(hwRunInputs({ ...base, s: { ...HW_DEFAULTS, prompt: "She is @img1 in @vid1, body @img5. {scene}" } }).prompt, "She is @Image1 in @Video1, body @Image5. {scene}");
-  assert.equal(hwRunInputs({ ...base, s: { ...HW_DEFAULTS, prompt: "Old @Image2 and @Video1" } }).prompt, "Old @Image2 and @Video1");
-  // {scene} still asks for the scene description with a depth map
-  assert.equal(hwRunInputs({ ...base, s: { ...HW_DEFAULTS, control: "depth", prompt: "@img1 here. {scene}" } }).scene, true);
-  assert.equal(hwRunInputs({ ...base, s: { ...HW_DEFAULTS, control: "depth", prompt: "@img1 here." } }).scene, undefined);
+  const old = readHwSettings({ prompt: "Mine @img1 {scene}", tpl: "t1", tplName: "Elena video swap", control: "depth" });
+  assert.deepEqual(old, { ...HW_DEFAULTS, control: "depth" }, "nothing unseen is sent");
+  assert.equal(hwRunInputs({ ...base, s: old }).prompt, undefined);
+  assert.ok(!("prompt" in hwSettingsValue(old)) && !("tpl" in hwSettingsValue(old)));
 });
 await ok("E3 EP1: every reference's tag as the tiles and the chips show it — the reel vid1, her videos vid2 …, her pictures img1 … in the order HappyWan gets them", () => {
   const vids = [{ url: S("c/face.mp4"), role: "face" as const }, { url: S("c/body.mp4"), role: "body" as const }];
@@ -843,27 +839,23 @@ await ok("E3 EP1: every reference's tag as the tiles and the chips show it — t
   assert.equal(appTagOf(""), "");
   assert.equal(appTagOf("Face"), "");
 });
-await ok("E4 EP1: the Template button's pick is the engine's own (its settings), kept with the bar and stamped into the try", () => {
-  const s = { ...HW_DEFAULTS, prompt: "Mine @img1", tpl: { id: "t1", name: "Elena video swap" } };
-  const v = hwSettingsValue(s);
-  assert.equal(v.tpl, "t1");
-  assert.equal(v.tplName, "Elena video swap");
-  assert.deepEqual(readHwSettings(v).tpl, { id: "t1", name: "Elena video swap" });
-  assert.equal(readHwSettings(hwSettingsValue(HW_DEFAULTS)).tpl, null);
-  assert.ok(!("tpl" in hwSettingsValue(HW_DEFAULTS)), "none = no key");
-  // a pick of her pictures keeps the template
-  assert.deepEqual(hwSetHer(s, "c1", "face", S("x.png")).tpl, s.tpl);
-  // the press: the engine's pick, never the page's; the hook stamps it as a plain try (templatePrompts.ts)
+await ok("E4 ET2: no template — the stamp carries none, the hook reads none", () => {
   const hook = readFileSync("src/components/studio/play/happywan/useHappyWan.ts", "utf8");
-  assert.match(hook, /templateStampOf\(prompt, settings\.tpl,/);
-  // a try opened again keeps the page's template (an engine's lives in its settings)
+  assert.ok(!/templateStampOf|pickTemplate|setPrompt|resetPrompt/.test(hook), "no template, no box to type in");
+  assert.match(hook, /settings: hwSettingsValue\(frozen\), template: null, edited: false \}/);
+  // a try opened again keeps the page's template (an engine's lived in its settings)
   const play = readFileSync("src/lib/studio/play.ts", "utf8");
   assert.match(play, /s\.model\.startsWith\("custom:"\) \? base\.template :/);
 });
-await ok("E5 EP1: the bar's foot is the Studio's own — PromptFoot, the same as a plain model's (Template, the tagged prompt, Settings, Generate)", () => {
+await ok("E5 EP1: the bar's foot is the Studio's own — PromptFoot, the same as a plain model's; ET2: Control on top, Settings, Generate, no Template button, no prompt box", () => {
   const bar = readFileSync("src/components/studio/play/happywan/HappyWanBar.tsx", "utf8");
   assert.match(bar, /<PromptFoot\n\s+\{\.\.\.shared\}/);
   assert.ok(!/<textarea/.test(bar), "no prompt box of its own");
+  const foot = bar.slice(bar.indexOf("export function HwFoot"));
+  assert.ok(!/template=\{|prompt=\{|side=\{/.test(foot), "no Template button, no box, no Reset");
+  const pf = readFileSync("src/components/studio/play/composer/PromptFoot.tsx", "utf8");
+  assert.match(pf, /\{template && prompt \? \(/, "the Template row only with a box");
+  assert.match(pf, /\{prompt \? \(\n\s+<TagPrompt/, "the box only when given");
   // the owner 12-13 07:37Z ("remove this redundant useless text"): no line under the prompt explaining the tags or {scene}
   assert.ok(!/cp-pnote|left to right|what Control makes of the reel/.test(bar), "no tag legend under the prompt");
   const play = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
@@ -908,5 +900,28 @@ await ok("E6 EP2: the Inputs popup shows what HappyWan gets — her pictures img
   assert.match(play, /sent=\{plainSent\}/);
   assert.match(readFileSync("src/components/studio/play/happywan/HappyWanBar.tsx", "utf8"), /sent=\{c\.sentView\}/);
 });
-
+await ok("E7 ET2: the Scene description tick — on by default for the grey drivers; off = no {scene}, no Gemini; hidden for Skeleton / None", () => {
+  for (const control of ["depth", "depthFace", "clay"] as const) {
+    assert.ok(hwSceneOn({ control }) && !hwSceneOn({ control, noScene: true }), control);
+    const o = { refs: six, extras: [], s: { outfitLabel: "red dress", control }, description: "" };
+    assert.ok(hwBarPrompt(o).includes("{scene}"), `${control}: on = the token`);
+    assert.ok(!hwBarPrompt({ ...o, s: { ...o.s, noScene: true } }).includes("{scene}"), `${control}: off = the plain SETTING`);
+    const base = { reel: S("r/reel.mp4"), characterId: "c1", refs: six, description: "", gender: "female", sent: {} };
+    assert.equal(hwRunInputs({ ...base, s: { ...HW_DEFAULTS, control } }).scene, true);
+    assert.equal(hwRunInputs({ ...base, s: { ...HW_DEFAULTS, control, noScene: true } }).scene, undefined, "off: Gemini never runs");
+    const v = hwSentView({ reel: S("r/reel.mp4"), videos: [], refs: six, extras: [], box: hwBoxPrompt(o), control, noScene: true, seconds: 8, sent: {} });
+    assert.equal(v.later.length, 0, "the popup marks nothing as written during the run");
+  }
+  for (const control of ["skeleton", "none"] as const) assert.ok(!hwSceneOn({ control }), control);
+  // kept with the bar: the default writes no key
+  assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, noScene: true })).noScene, true);
+  assert.ok(!("noScene" in hwSettingsValue(HW_DEFAULTS)));
+  // the foot: Control on top, the tick beside it only for the grey drivers
+  const bar = readFileSync("src/components/studio/play/happywan/HappyWanBar.tsx", "utf8");
+  assert.match(bar, /top=\{\s*<div className="cp-top"/);
+  assert.match(bar, /hwHasScene\(c\.settings\.control\) \? \(\s*<span className="cp-scene">/);
+  assert.ok(!/<section className="bp-sec hv"/.test(bar), "no Control section under the references");
+  const foot = readFileSync("src/components/studio/play/composer/PromptFoot.tsx", "utf8");
+  assert.ok(foot.indexOf("{top}") > 0 && foot.indexOf("{top}") < foot.indexOf("<TemplatePicker"), "top sits above the Template row (a plain model's)");
+});
 console.log(`happywan:golden ${n}/${n}`);

@@ -14,11 +14,11 @@ import { pressLook, readStoredLook } from "@/lib/characterSwap/look";
 import { samPromptFor } from "@/lib/characterSwap/templates";
 import { readKrea2Config } from "@/lib/krea2/loras";
 import {
-  HW_CLIP_MIN_S, HW_CONTROL_DEFAULT, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_OWN_FIELDS, HW_PROMPT_MAX, HW_REF_KEYS, HW_SCENE_TOKEN, HW_VIDEO_TOTAL_S, HW_VIDEOS_MAX,
+  HW_CLIP_MIN_S, HW_CONTROL_DEFAULT, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_OWN_FIELDS, HW_REF_KEYS, HW_SCENE_TOKEN, HW_VIDEO_TOTAL_S, HW_VIDEOS_MAX,
   HW_CONTROLS, hwControlOf, hwHasScene, hwImagesOf, hwMaxSecondsOf, hwNoHer, hwPrompt, hwVideoOrder, hwVideoRoleOf, hwVideosOf,
   type HwControl, type HwRefKey, type HwRefs, type HwVideo,
 } from "@/lib/happywan/model";
-import type { StudioTemplateRef, StudioValue } from "@/lib/studio/play";
+import type { StudioValue } from "@/lib/studio/play";
 import { appTagOf, normalizeTags, toModelPrompt } from "@/lib/studio/tags";
 import { fieldWords, sentValueOf, settingValueOf, type SentView } from "@/lib/studio/sentView";
 
@@ -31,6 +31,8 @@ export const HW_WORDS = {
   tag: "Her, moving like the reel: HappyWan from her pictures",
   pane: "HappyWan makes her from her pictures and the outfit, moving like the reel. Control = what it watches: her skeleton over the room, a depth map of the reel (alone or with her face marks for lip-sync), or the reel itself. Her description from her page goes into the prompt.",
   reelNote: (c: HwControl) => `its first ${hwMaxSecondsOf(c)} s drive the movement`,
+  /** ET2: the Scene description's ? (Depth map, Depth map + face, 3D previs) */
+  sceneTip: "These drivers are grey, so HappyWan can't see the room's colours or light. On: Gemini 3.8 Flash watches the reel during the run and writes one sentence about its place, colours and light into the prompt (a small call on your OpenRouter key). Off: no Gemini.",
 } as const;
 
 /** HFD5 (the owner 12-13 06:08Z: "it should show the previews … a small preview"): a control's clip in the Control
@@ -88,19 +90,20 @@ export type HwSettings = {
   outfitLabel: string;
   /** HFD2: more pictures of her, picked for `herFor` (after her six places) */
   extras: string[];
-  /** HFD2: the prompt box as typed ("" = the engine's, written from what is sent). EP1: in the app's tags, as the box
-   *  shows them (@img1 / @vid1; an older draft's @Image1 is read the same) — HappyWan's own only at the press */
-  prompt: string;
-  /** EP1: the template picked in the prompt's Template button (the box holds its text, maybe edited); null = none */
-  tpl: StudioTemplateRef | null;
+  // ET2 (the owner 12-13 10:18Z: "there should not be a need to write the prompt in motion control we already have our
+  // predefined structure"): no prompt box and no template any more — the prompt is always the engine's, written for the
+  // Control (an older draft's typed prompt / template is not read, so nothing unseen is sent)
   /** HFD4: her videos sent, picked for `herFor` (null = hers, her page's 360° videos; [] = none) */
   vids: string[] | null;
   /** HW2: what drives her movement (the bar's Control) */
   control: HwControl;
+  /** ET2 (the owner 12-13 10:11Z, his card pick "Add a Scene description tick"): the Scene description ticked off — a
+   *  control whose driver is grey (hwHasScene) then gets no Gemini sentence; false (default) = on */
+  noScene: boolean;
   /** HappyWan's own settings (its Atlas schema's: resolution, ratio, sound …) */
   params: Record<string, StudioValue>;
 };
-export const HW_DEFAULTS: HwSettings = { her: {}, herFor: "", outfitLabel: "", extras: [], prompt: "", tpl: null, vids: null, control: HW_CONTROL_DEFAULT, params: {} };
+export const HW_DEFAULTS: HwSettings = { her: {}, herFor: "", outfitLabel: "", extras: [], vids: null, control: HW_CONTROL_DEFAULT, noScene: false, params: {} };
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 export function readHwSettings(raw: Record<string, StudioValue> | undefined): HwSettings {
@@ -111,8 +114,7 @@ export function readHwSettings(raw: Record<string, StudioValue> | undefined): Hw
   for (const [k, v] of Object.entries(r)) if (k.startsWith("p.") && !HW_OWN_FIELDS.includes(k.slice(2))) params[k.slice(2)] = v;
   const extras = [...new Set(str(r.extras).split("\n").map((u) => u.trim()).filter(Boolean))].slice(0, HW_EXTRAS_MAX);
   const vids = typeof r.vids === "string" ? [...new Set(r.vids.split("\n").map((u) => u.trim()).filter(Boolean))].slice(0, HW_VIDEOS_MAX) : null;
-  const tpl = str(r.tpl) ? { id: str(r.tpl), name: str(r.tplName) } : null;
-  return { her, herFor: str(r.herFor), outfitLabel: str(r.outfitLabel), extras, prompt: str(r.prompt).slice(0, HW_PROMPT_MAX), tpl, vids, control: hwControlOf(r.control), params };
+  return { her, herFor: str(r.herFor), outfitLabel: str(r.outfitLabel), extras, vids, control: hwControlOf(r.control), noScene: r.noScene === true, params };
 }
 export function hwSettingsValue(s: HwSettings): Record<string, StudioValue> {
   const out: Record<string, StudioValue> = {};
@@ -120,13 +122,9 @@ export function hwSettingsValue(s: HwSettings): Record<string, StudioValue> {
   for (const k of HW_REF_KEYS) if (s.her[k] !== undefined) out[`her.${k}`] = s.her[k]!;
   if (s.outfitLabel) out.outfitLabel = s.outfitLabel;
   if (s.extras.length) out.extras = s.extras.join("\n");
-  if (s.prompt) out.prompt = s.prompt;
-  if (s.tpl) {
-    out.tpl = s.tpl.id;
-    out.tplName = s.tpl.name;
-  }
   if (s.vids) out.vids = s.vids.join("\n");
   if (s.control !== HW_CONTROL_DEFAULT) out.control = s.control;
+  if (s.noScene) out.noScene = true;
   for (const [k, v] of Object.entries(s.params)) out[`p.${k}`] = v;
   return out;
 }
@@ -201,9 +199,11 @@ export const hwSentPrompt = (box: string): string => toModelPrompt(box, HW_MODEL
 
 /** HFD2: the engine's prompt for what the bar sends, as the prompt box shows it (the depth maps: {scene} where Gemini's
  *  description goes). Pure. */
-export function hwBarPrompt(o: { refs: HwRefs; extras: readonly string[]; videos?: readonly HwVideo[]; s: Pick<HwSettings, "outfitLabel" | "control">; description: string }): string {
-  return hwPrompt({ refs: o.refs, extras: o.extras, videos: o.videos, description: o.description, outfitWords: o.refs.outfit ? o.s.outfitLabel : "", control: o.s.control, scene: hwHasScene(o.s.control) ? HW_SCENE_TOKEN : "" });
+export function hwBarPrompt(o: { refs: HwRefs; extras: readonly string[]; videos?: readonly HwVideo[]; s: Pick<HwSettings, "outfitLabel" | "control"> & { noScene?: boolean }; description: string }): string {
+  return hwPrompt({ refs: o.refs, extras: o.extras, videos: o.videos, description: o.description, outfitWords: o.refs.outfit ? o.s.outfitLabel : "", control: o.s.control, scene: hwSceneOn(o.s) ? HW_SCENE_TOKEN : "" });
 }
+/** ET2: the Scene description runs — a grey driver (the depth maps, the 3D previs) with its tick on. Pure. */
+export const hwSceneOn = (s: { control: HwControl; noScene?: boolean }): boolean => hwHasScene(s.control) && !s.noScene;
 
 // ── Generate ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export type HwReel = { url: string; seconds: number | null };
@@ -233,8 +233,6 @@ export function hwRunInputs(o: { reel: string; characterId: string | null; refs:
   for (const [k, v] of Object.entries(o.sent)) if (!HW_OWN_FIELDS.includes(k) && k !== "resolution" && v !== null && v !== undefined && v !== "") params[k] = v;
   const refs: Record<string, string> = {};
   for (const k of HW_REF_KEYS) if (o.refs[k]) refs[k] = o.refs[k]!;
-  // EP1: the box's tags (@img1 / @vid1) as HappyWan's run reads them (@Image1 / @Video1)
-  const prompt = hwSentPrompt(o.s.prompt.trim());
   return {
     reel: o.reel,
     ...(o.characterId ? { characterId: o.characterId } : {}),
@@ -242,13 +240,13 @@ export function hwRunInputs(o: { reel: string; characterId: string | null; refs:
     ...(o.extras?.length ? { extras: [...o.extras] } : {}),
     // HFD4: her videos after the reel (@Video2 …)
     ...(o.videos?.length ? { videos: o.videos.map((v) => ({ url: v.url, role: v.role })) } : {}),
-    ...(prompt ? { prompt } : {}),
+    // ET2: no prompt — the run writes the engine's (src/lib/recipes/happywan.ts hwPromptOf), the bar's very words
     ...(o.s.outfitLabel && o.refs.outfit ? { outfitWords: o.s.outfitLabel } : {}),
     ...(o.description ? { description: o.description } : {}),
     control: o.s.control,
-    // HFD1: a depth map carries no colour — Gemini describes the place (the account's OpenRouter key); HFD2: with the
-    // bar's own prompt, only when it says where ({scene})
-    ...(hwHasScene(o.s.control) && (!prompt || prompt.includes(HW_SCENE_TOKEN)) ? { scene: true } : {}),
+    // HFD1: a depth map carries no colour — Gemini describes the place (the account's OpenRouter key); ET2: whenever the
+    // Scene description is ticked
+    ...(hwSceneOn(o.s) ? { scene: true } : {}),
     ...(o.s.control === "skeleton" ? { samPrompt: samPromptFor(o.gender) } : {}),
     ...(typeof o.sent.resolution === "string" && o.sent.resolution ? { resolution: o.sent.resolution } : {}),
     params,
@@ -258,16 +256,18 @@ export function hwRunInputs(o: { reel: string; characterId: string | null; refs:
 // ── EP2: what Generate sends HappyWan, for the Studio's "Inputs" popup (lib/studio/sentView.ts) ───────────────────────
 /** what HappyWan gets for one press — as the run's recipe sends it (src/lib/recipes/happywan.ts): her pictures as
  *  reference_images (img1 …), the driver first in reference_videos (vid1 — made from the reel during the run, unless
- *  Control is None), her videos after it (vid2 …), the prompt (the box's, or the engine's for what is sent; {scene} =
+ *  Control is None), her videos after it (vid2 …), the prompt (ET2: always the engine's for what is sent; {scene} =
  *  Gemini's words, written during the run), as long as the clip, at the resolution picked, the rest of its settings. Pure. */
 export function hwSentView(o: {
   reel: string | null;
   videos: readonly HwVideo[];
   refs: HwRefs;
   extras: readonly string[];
-  /** the prompt box as it shows (app tags) */
+  /** the engine's prompt in the app's tags (hwBoxPrompt) */
   box: string;
   control: HwControl;
+  /** ET2: the Scene description ticked off */
+  noScene?: boolean;
   /** the clip's whole seconds (null: not read yet) */
   seconds: number | null;
   /** HappyWan's settings as the bar sends them (sentSettings) */
@@ -283,7 +283,8 @@ export function hwSentView(o: {
     ...hwVideosOf(o.videos).map((v) => ({ tag: appTagOf(v.token), url: v.url, kind: "video" as const })),
   ];
   const prompt = hwSentPrompt(o.box);
-  const scene = hwHasScene(o.control) && prompt.includes(HW_SCENE_TOKEN);
+  // ET2: the Scene description's tick decides (the engine's prompt then says {scene})
+  const scene = hwSceneOn({ control: o.control, noScene: o.noScene }) && prompt.includes(HW_SCENE_TOKEN);
   const label = (k: string) => o.fields?.find((f) => f.name === k)?.label?.trim() || fieldWords(k);
   const settings: SentView["settings"] = [
     { label: label("resolution"), value: sentValueOf(o.sent.resolution) || "480p" },

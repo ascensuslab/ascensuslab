@@ -2,33 +2,30 @@
 // SC1 (2026-12-12, docs/changes/2026-12-12-seedance-creative-sc1.md): Seedance creative's bar — its settings in the draft
 // (draft.settings[SC_ENGINE]), the clip (the bar's one video: Neon watches it, Seedance never gets it), her references
 // (hers, the bar's picks over them), the labelled products / props / scene, Seedance 2.5's own settings (its Atlas
-// schema, as a plain model's rows), and the two presses:
-//   Write     ONE run of the system workflow "Seedance creative · prompt" (/api/studio/seedance-creative; page
-//             "sc-step", so it is no try of the strip) — read back until it settles, its prompt into the bar
-//   Generate  ONE plain Seedance 2.5 Reference-to-video try (run-definition, as a plain model's Generate) with the
-//             prompt in the bar and @Image1..N in his manifest's order — a try of the strip like every engine's (the
-//             owner, 12-12: "you're just adding an engine"). The Output side is the Studio's own: nothing here reads tries.
+// schema, as a plain model's rows), and the press.
+// ET2 (2026-12-13, the owner: "seedance prompt is fully written with neon right so we just have to add stuff that neon
+// needs to take into consideration and the style"): ONE press — Generate = ONE run of the system workflow "Seedance
+// creative" (/api/studio/seedance-creative/video): Gemini 4 Neon watches the clip and writes the prompt, his checker
+// checks it (one repair), Seedance 2.5 Reference-to-video makes the video with @Image1..N in his manifest's order — a
+// try of the strip like every engine's (the owner, 12-12: "you're just adding an engine"). No prompt box, no Write, no
+// template. The Output side is the Studio's own: nothing here reads tries.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "@/components/ui/feedback";
-import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { initialValues, type FieldValue } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import { readModelInfo } from "@/lib/models/readInfo";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { buildStudioInputs } from "@/lib/studio/studioInputs";
-import { WorkflowsApiError, getRunViews, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
-import { modelDefinition } from "@/lib/workflows/oneStep";
-import { picUsed, sentSettings, stampOf, studioDefaults, studioStarts, type StudioDraft, type StudioPic, type StudioTemplate, type StudioValue } from "@/lib/studio/play";
-import { templateStampOf } from "@/lib/studio/templatePrompts";
+import { picUsed, sentSettings, stampOf, studioDefaults, studioStarts, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
 import { sentOfInputs, type SentView } from "@/lib/studio/sentView";
-import { appTagOf, normalizeTags } from "@/lib/studio/tags";
+import { appTagOf } from "@/lib/studio/tags";
 import { SEEDANCE_MIN_DURATION_S } from "@/lib/seedance/creativeEngine/manifest";
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { CatalogModel } from "@/lib/models/types";
-import { SC_CLIP_MAX_S, SC_NEON, SC_VIDEO_MODEL, scWriteUsd, type ScItemRole } from "@/lib/seedanceCreative/model";
+import { SC_CLIP_MAX_S, SC_NEON, SC_VIDEO_MODEL, SC_VIDEO_OWN, scWriteUsd, type ScItemRole } from "@/lib/seedanceCreative/model";
 import {
-  SC_ENGINE, SC_HER_KEYS, SC_HER_NAMES, SC_NAME, checkPrompt, scBindingOf, scBoxPrompt, scCondenseOf, scLengthOf, generateBlocked, herDefaults, herOf, itemsFor, lookOf, missingLine, readScSettings, scManifestOf, scRequestOf, scSentPrompt, scSettingsValue, scTagRefs, sentImages, setHerPick, tagOfUrl, writeBlocked,
+  APPEAL_NAMES, PHYSICS_NAMES, SC_ENGINE, SC_HER_KEYS, SC_HER_NAMES, SC_NAME, scBindingOf, scBlocked, scCondenseOf, scLengthOf, herDefaults, herOf, itemsFor, lookOf, readScSettings, scManifestOf, scRequestOf, scSettingsValue, scTagRefs, sentImages, setHerPick, tagOfUrl,
   type ScHerKey, type ScItem, type ScSettings,
 } from "@/lib/studio/seedanceCreative";
 import type { NewTry } from "../useStudioRuns";
@@ -36,8 +33,6 @@ import { startVideoSwap } from "../swapVideo/useSwapVideo";
 import { useLlms } from "../useMakerPick";
 
 const PRICE_PAUSE_MS = 400;
-const POLL_MS = 3_000;
-const POLL_LIMIT_MS = 8 * 60_000;
 /** what a click on an empty place picks for: one of her four, or a new labelled picture of that kind */
 export type ScPickFor = ScHerKey | ScItem["role"];
 
@@ -48,14 +43,13 @@ export function useSeedanceCreative(opts: {
   character: CharacterWithAssets | null;
   /** a file's size and length as the page read it (useMediaSize); undefined = still reading */
   sizeOf: (url: string) => { w: number; h: number; seconds: number | null } | null | undefined;
-  /** the strip's own: a try sent now, the one on show, a try that failed at once */
+  /** the strip's own: a try sent now, the one on show, a refused one taken out, a try that failed at once */
   add: (t: NewTry) => void;
   select: (id: string) => void;
+  drop: (id: string) => void;
   failed: (id: string, why: string) => void;
-  /** EP1: the prompt templates as read (the try's stamp: whether the box still holds the picked one's text) */
-  templates: readonly StudioTemplate[] | null;
 }) {
-  const { on, draft, setDraft, character, add, select, failed, templates } = opts;
+  const { on, draft, setDraft, character, add, select, drop, failed } = opts;
   const settings = useMemo(() => readScSettings(draft?.settings[SC_ENGINE]), [draft?.settings]);
   const setSettings = useCallback(
     (f: (s: ScSettings) => ScSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [SC_ENGINE]: scSettingsValue(f(readScSettings(d.settings[SC_ENGINE]))) } })),
@@ -121,7 +115,7 @@ export function useSeedanceCreative(opts: {
   const manifest = useMemo(() => scManifestOf(scBindingOf({ her, items, look })), [her, items, look]);
   const tagOf = useCallback((url: string | null | undefined) => tagOfUrl(manifest, url), [manifest]);
   const images = manifest?.images.length ?? 0;
-  /** EP1: the prompt's chips and @ menu — every picture Seedance gets, with the tag its tile wears (img1 …) */
+  /** EP1: every picture Seedance gets, with the tag its tile wears (img1 …) */
   const tagRefs = useMemo(() => scTagRefs(manifest), [manifest]);
 
   // ── Seedance 2.5's own settings: its Atlas schema's rows, as a plain model's ──
@@ -171,153 +165,82 @@ export function useSeedanceCreative(opts: {
   const seconds = typeof sent.settings.duration === "number" && sent.settings.duration > 0 ? sent.settings.duration : null;
   const ratio = typeof sent.settings.ratio === "string" ? sent.settings.ratio : null;
 
-  // ── Write: Neon watches the clip and writes the prompt ──
-  const writing = !!settings.writing;
-  const writeWhy = writeBlocked({ clip, reading: clipReading, her, images, writing, extras: items.filter((i) => i.role === "extra").length });
+  // ── ET2: Generate — one run: Neon watches the clip and writes the prompt, his checker, Seedance makes the video ──
   const llms = useLlms(on);
   const writeUsd = scWriteUsd({ seconds: clip?.seconds ?? null, images, pricing: llms?.find((m) => m.modelId === SC_NEON)?.pricing ?? null });
-  const write = async () => {
-    if (writeWhy) return toast({ kind: "err", title: "Not sent", detail: writeWhy });
-    const request = scRequestOf({ clip, her, items, s: settings, look, duration: seconds, ratio });
-    if (!request) return;
-    const id = crypto.randomUUID();
-    setSettings((s) => ({ ...s, writing: id }));
-    const no = await startVideoSwap(
-      {
-        id,
-        inputs: { request },
-        ...(characterId ? { characterId } : {}),
-        note: `Studio · ${SC_NAME} · the prompt`,
-        // its own page: the write run is a step of the bar, never a try of the strip
-        studio: { v: 1, page: "sc-step", model: SC_ENGINE },
-      },
-      "/api/studio/seedance-creative",
-    );
-    if (!no) return;
-    setSettings((s) => (s.writing === id ? { ...s, writing: "" } : s));
-    toast({ kind: "err", title: "Neon did not write", detail: no.why });
-  };
-  /** the write run read back until it settles (a page opened again picks up the one in flight) */
-  const runId = settings.writing;
-  const t0 = useRef<{ id: string; at: number } | null>(null);
-  useEffect(() => {
-    if (!on || !runId) return;
-    if (t0.current?.id !== runId) t0.current = { id: runId, at: Date.now() };
-    let live = true;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const done = (p: Partial<ScSettings>, bad?: string) => {
-      setSettings((s) => (s.writing === runId ? { ...s, ...p, writing: "" } : s));
-      if (bad) toast({ kind: "err", title: "Neon did not write", detail: bad });
-    };
-    const tick = async () => {
-      const v = (await getRunViews([runId]).catch(() => ({})) as Record<string, import("@/lib/workflows/types").RunView>)[runId];
-      if (!live) return;
-      if (v?.status === "done") {
-        const prompt = typeof v.outputs?.prompt === "string" ? v.outputs.prompt : "";
-        // EP1: Neon's words in the box's tags; they are not a template's
-        return prompt.trim() ? done({ prompt: scBoxPrompt(prompt), tpl: null }) : done({}, "Neon gave no prompt.");
-      }
-      if (v && (v.status === "failed" || v.status === "cancelled")) return done({}, v.steps.find((s) => s.error)?.error ?? v.error ?? "The run failed.");
-      if (Date.now() - (t0.current?.at ?? Date.now()) > POLL_LIMIT_MS) return done({}, "Neon took too long. Press Write again.");
-      timer = setTimeout(() => void tick(), POLL_MS);
-    };
-    timer = setTimeout(() => void tick(), POLL_MS);
-    return () => {
-      live = false;
-      if (timer) clearTimeout(timer);
-    };
-  }, [on, runId, setSettings]);
-
-  // ── EP1: the prompt box — the Studio's own (composer/PromptFoot): the app's tags (@img1 = the tiles'), its Template
-  //    button; his checker and Seedance read @Image1..N (scSentPrompt) ──
-  const prompt = scBoxPrompt(settings.prompt);
-  const wire = scSentPrompt(prompt);
-  const setPrompt = useCallback((v: string) => setSettings((s) => ({ ...s, prompt: v, tpl: v.trim() ? s.tpl : null })), [setSettings]);
-  /** a template picked (its text in the box), or none (the box kept); `keep` = a rename (the box kept) */
-  const pickTemplate = useCallback(
-    (t: StudioTemplate | null, keep?: boolean) => setSettings((s) => ({ ...s, tpl: t ? { id: t.id, name: t.name } : null, prompt: t && !keep ? normalizeTags(t.prompt) : s.prompt })),
-    [setSettings],
-  );
-
-  // ── Generate: one plain Seedance 2.5 try ──
-  const report = useMemo(() => checkPrompt(wire, manifest), [wire, manifest]);
-  // (his words name @Image3; the box and the tiles say img3)
-  const missing0 = missingLine(report, manifest);
-  const missing = missing0 ? normalizeTags(missing0) : null;
   const sentMedia = useMemo(() => (manifest ? sentImages(manifest).map((m) => ({ url: m.url, kind: "image" as const })) : []), [manifest]);
-  const blocked0 = !model ? (info?.err ?? "Reading Seedance 2.5.") : length?.waiting ? "Reading the clip's length." : generateBlocked({ prompt: wire, manifest, writing, report });
-  const blocked = blocked0 && report?.unknownSlots.length ? normalizeTags(blocked0) : blocked0;
-  // the price of the try, read a moment after its inputs change (free; Seedance bills by the second)
-  const priced = model && manifest ? buildStudioInputs(model.fields, wire.trim() || "-", sent.settings, sentMedia) : null;
-  // EP2: what Seedance gets from this press (the Inputs popup beside Generate): the prompt as it reads it, the pictures
-  // in @Image order with their labels — never the clip
+  // Seedance's inputs less what the run writes (the prompt, the pictures): the bar's settings as the schema takes them
+  const built = model && manifest ? buildStudioInputs(model.fields, "-", sent.settings, sentMedia) : null;
+  const params = built?.ok ? Object.fromEntries(Object.entries(built.inputs).filter(([k]) => !SC_VIDEO_OWN.includes(k))) : null;
+  const blocked = !model
+    ? (info?.err ?? "Reading Seedance 2.5.")
+    : length?.waiting
+      ? "Reading the clip's length."
+      : (scBlocked({ clip, reading: clipReading, her, images, extras: items.filter((i) => i.role === "extra").length }) ?? (built && !built.ok ? built.error : null));
+  // EP2: what Seedance gets from this press (the Inputs popup beside Generate): the pictures in @Image order with their
+  // labels, the settings — the prompt is Neon's, written during the run; never the clip
   const sentView: SentView | null =
-    model && manifest
-      ? (() => {
-        const b = buildStudioInputs(model.fields, wire.trim(), sent.settings, sentMedia);
-        return b.ok
-          ? sentOfInputs({
-            model: model.name,
-            inputs: b.inputs,
-            tags: new Map(tagRefs.map((r) => [r.url, r.tag])),
-            fields: model.fields,
-            labels: new Map(manifest.images.map((im) => [im.uri, im.label])),
-            notes: ["The clip goes to Neon only (for Write), never to Seedance."],
-          })
-          : null;
-      })()
+    model && manifest && built?.ok
+      ? sentOfInputs({
+        model: model.name,
+        inputs: { ...built.inputs, prompt: "" },
+        tags: new Map(tagRefs.map((r) => [r.url, r.tag])),
+        fields: model.fields,
+        labels: new Map(manifest.images.map((im) => [im.uri, im.label])),
+        later: [{ token: "", says: `Gemini 4 Neon watches the clip and writes it during the run, with every picture's tag (Appeal ${APPEAL_NAMES[settings.appeal]}, Physics ${PHYSICS_NAMES[settings.physics]}${settings.note.trim() ? ", your note" : ""}); his checker checks it before Seedance gets it. The finished try shows it.` }],
+        notes: ["The clip goes to Neon only, never to Seedance."],
+      })
       : null;
-  const priceKey = priced?.ok && !length?.waiting ? JSON.stringify({ model: SC_VIDEO_MODEL, inputs: { ...priced.inputs, prompt: "-" } }) : "";
-  const [usd, setUsd] = useState<number | null>(null);
+  // the price of the video, read a moment after its inputs change (free; Seedance bills by the second)
+  const priceKey = built?.ok && !length?.waiting ? JSON.stringify({ model: SC_VIDEO_MODEL, inputs: { ...built.inputs, prompt: "-" } }) : "";
+  const [quote, setQuote] = useState<{ key: string; usd: number | null } | null>(null);
   useEffect(() => {
-    if (!on || !priceKey) return void queueMicrotask(() => setUsd(null));
+    if (!on || !priceKey) return;
     const t = setTimeout(async () => {
       try {
         const res = await fetch("/api/models/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: priceKey });
         const b = (await res.json().catch(() => null)) as { estimate?: { usd?: number } | null } | null;
         const n = b?.estimate?.usd;
-        setUsd(typeof n === "number" && n > 0 ? n : null);
+        setQuote({ key: priceKey, usd: typeof n === "number" && n > 0 ? n : null });
       } catch {
-        setUsd(null);
+        setQuote({ key: priceKey, usd: null });
       }
     }, PRICE_PAUSE_MS);
     return () => clearTimeout(t);
   }, [on, priceKey]);
+  const videoUsd = quote && quote.key === priceKey ? quote.usd : null;
+  /** the press's price: Neon's write (≈) and Seedance's video */
+  const usd = videoUsd !== null ? videoUsd + writeUsd : null;
 
   const generate = async () => {
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
-    if (!draft || !model || !manifest) return;
-    // EP1: Seedance gets @Image1..N; the stamp and the try keep the box's words (@img1), as a plain model's
-    const text = wire.trim();
-    const box = prompt.trim();
-    const b = buildStudioInputs(model.fields, text, sent.settings, sentMedia);
-    if (!b.ok) return toast({ kind: "err", title: "Not sent", detail: b.error });
+    if (!draft || !params) return;
+    const request = scRequestOf({ clip, her, items, s: settings, look, duration: seconds, ratio });
+    if (!request) return;
     const id = crypto.randomUUID();
-    // the stamp keeps her pictures as sent (her ★ may change later) and the prompt as sent
-    const frozen: ScSettings = { ...settings, writing: "", herFor: characterId ?? "", her: Object.fromEntries(SC_HER_KEYS.map((k) => [k, her[k] ?? ""])), items };
-    // the page's pictures = the clip alone (it opens again with the try; Seedance never got it)
+    // the stamp keeps her pictures as sent (her ★ may change later)
+    const frozen: ScSettings = { ...settings, herFor: characterId ?? "", her: Object.fromEntries(SC_HER_KEYS.map((k) => [k, her[k] ?? ""])), items };
+    // the page's pictures = the clip alone (it opens again with the try; Seedance never got it); no prompt: Neon's is
+    // the run's (its outputs), no template
     const { basedOn: _was, ...base } = stampOf(draft);
     void _was;
-    // EP1: the template is the engine's own pick (the page's belongs to the plain models), stamped as a plain try's is
-    const t = templateStampOf(box, settings.tpl, settings.tpl ? (templates?.find((x) => x.id === settings.tpl!.id) ?? null) : null);
-    const stamp = { ...base, prompt: box, pictures: base.pictures.filter((p) => p.kind === "video"), settings: scSettingsValue(frozen), template: t.template, edited: t.edited, ...(t.basedOn ? { basedOn: t.basedOn } : {}) };
-    add({ id, at: Date.now(), model: SC_ENGINE, template: t.template, ...(t.basedOn ? { basedOn: t.basedOn } : {}), ...(t.edited ? { edited: true } : {}), original: null, prompt: box, characterId, refs: sentMedia.map((m) => m.url) });
+    const stamp = { ...base, prompt: "", pictures: base.pictures.filter((p) => p.kind === "video"), settings: scSettingsValue(frozen), template: null, edited: false };
+    add({ id, at: Date.now(), model: SC_ENGINE, template: null, original: null, prompt: "", characterId, refs: sentMedia.map((m) => m.url) });
     select(id);
-    try {
-      const out = (await runDefinition({
-        definition: modelDefinition(model, { advanced: true }),
-        inputs: b.inputs,
+    const no = await startVideoSwap(
+      {
         id,
+        inputs: { request, params },
         ...(characterId ? { characterId } : {}),
         note: `Studio · ${SC_NAME}`,
-        stamp: { model: model.id, provider: "atlas" },
         studio: stamp as unknown as Record<string, unknown>,
-      })) as RunStartAnswer;
-      if (out.status === "failed" || out.status === "cancelled") failed(id, (out.steps as { error?: string | null }[]).find((x) => typeof x.error === "string" && x.error)?.error ?? "The run failed.");
-    } catch (e) {
-      if (e instanceof WorkflowsApiError && e.status === 428) openProviderKeyDialog("atlas");
-      failed(id, e instanceof Error ? e.message : String(e));
-    }
+      },
+      "/api/studio/seedance-creative/video",
+    );
+    if (!no) return;
+    if (!no.made) drop(id);
+    else failed(id, no.why);
+    toast({ kind: "err", title: "Not sent", detail: no.why });
   };
 
   /** every picture of the bar for the Lightbox (the clip is the page's own) */
@@ -331,9 +254,8 @@ export function useSeedanceCreative(opts: {
 
   return {
     settings, setSettings, clip, setClip, clipMax: SC_CLIP_MAX_S, own, her, items, setHer, picked, removedOwn, restoreOwn, addItem, removeItem, nameItem, pickFor, setPickFor, put,
-    manifest, tagOf, tagRefs, images, model, panel, formValues, sent, set, setParam, length, lengthField, condensed,
-    prompt, setPrompt, pickTemplate, template: settings.tpl, sentView,
-    writing, writeWhy, writeUsd, write, report, missing, blocked, usd, generate, lbExtra,
+    manifest, tagOf, images, model, panel, formValues, sent, set, setParam, length, lengthField, condensed,
+    sentView, writeUsd, videoUsd, blocked, usd, generate, lbExtra,
   };
 }
 export type ScApi = ReturnType<typeof useSeedanceCreative>;

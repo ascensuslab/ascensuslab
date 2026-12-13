@@ -6,20 +6,21 @@
 // the system workflow "HappyWan swap" (/api/studio/happywan), a try of the strip like every engine's (the owner, 12-12:
 // "you're just adding an engine"). The Output side is the Studio's own: nothing here reads tries.
 // HFD4: her videos as references, their seconds in the price (HFD8: her suggested ones are her pictures, never videos).
+// ET2 (2026-12-13, the owner: "there should not be a need to write the prompt in motion control"): no prompt box, no
+// template — the engine's prompt for the Control, shown in the Inputs popup; the run writes the very same words.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "@/components/ui/feedback";
 import { initialValues, type FieldValue } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import { readModelInfo } from "@/lib/models/readInfo";
-import { picUsed, sentSettings, stampOf, studioStarts, type StudioDraft, type StudioPic, type StudioTemplate, type StudioValue } from "@/lib/studio/play";
-import { templateStampOf } from "@/lib/studio/templatePrompts";
-import { appTagOf, normalizeTags } from "@/lib/studio/tags";
+import { picUsed, sentSettings, stampOf, studioStarts, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
+import { appTagOf } from "@/lib/studio/tags";
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { CatalogModel } from "@/lib/models/types";
-import { HW_EXTRAS_MAX, HW_MODEL, HW_OWN_FIELDS, HW_PROMPT_MAX, HW_REF_KEYS, HW_REF_NAMES, HW_STARTS, clipSecondsOf, hwImagesOf, hwUsdOf, type HwRefKey } from "@/lib/happywan/model";
+import { HW_EXTRAS_MAX, HW_MODEL, HW_OWN_FIELDS, HW_REF_KEYS, HW_REF_NAMES, HW_STARTS, clipSecondsOf, hwImagesOf, hwUsdOf, type HwRefKey } from "@/lib/happywan/model";
 import {
-  HW_ENGINE, HW_NAME, hwBoxPrompt, hwControlPreview, hwSentView, hwBlocked, hwDescriptionOf, hwExtrasOf, hwHerOf, hwOwnOf, hwRunInputs, hwSetExtra, hwSetHer, hwSetVids, hwSettingsValue, hwTagOf, hwTagRefs, hwVideoTagOf, hwVidsOf,
+  HW_ENGINE, HW_NAME, hwBoxPrompt, hwControlPreview, hwSentView, hwBlocked, hwDescriptionOf, hwExtrasOf, hwHerOf, hwOwnOf, hwRunInputs, hwSetExtra, hwSetHer, hwSetVids, hwSettingsValue, hwTagOf, hwVideoTagOf, hwVidsOf,
   readHwSettings, type HwSettings,
 } from "@/lib/studio/happywanEngine";
 import type { NewTry } from "../useStudioRuns";
@@ -40,10 +41,8 @@ export function useHappyWan(opts: {
   select: (id: string) => void;
   drop: (id: string) => void;
   failed: (id: string, why: string) => void;
-  /** EP1: the prompt templates as read (the try's stamp: whether the box still holds the picked one's text) */
-  templates: readonly StudioTemplate[] | null;
 }) {
-  const { on, draft, setDraft, character, add, select, drop, failed, templates } = opts;
+  const { on, draft, setDraft, character, add, select, drop, failed } = opts;
   const settings = useMemo(() => readHwSettings(draft?.settings[HW_ENGINE]), [draft?.settings]);
   const setSettings = useCallback(
     (f: (s: HwSettings) => HwSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [HW_ENGINE]: hwSettingsValue(f(readHwSettings(d.settings[HW_ENGINE]))) } })),
@@ -111,25 +110,8 @@ export function useHappyWan(opts: {
   const tagOf = useCallback((url: string | null | undefined) => hwTagOf(refs, url, extras), [refs, extras]);
   const description = useMemo(() => hwDescriptionOf(character), [character]);
 
-  // ── HFD2: the prompt box — the engine's prompt for what is sent until it is typed over (Reset = the engine's again).
-  //    EP1: the Studio's own prompt box (composer/PromptFoot): the app's tags (@img1 / @vid1 = the tiles'), its
-  //    Template button — a template's text replaces the box (the engine's stops following), "No template" keeps it ──
-  const enginePrompt = useMemo(() => hwBoxPrompt({ refs, extras, videos, s: settings, description }), [refs, extras, videos, settings, description]);
-  const ownPrompt = settings.prompt.trim() !== "";
-  const prompt = ownPrompt ? normalizeTags(settings.prompt) : enginePrompt;
-  const setPrompt = useCallback(
-    (v: string) => setSettings((s) => ({ ...s, prompt: v.trim() === enginePrompt.trim() ? "" : v.slice(0, HW_PROMPT_MAX), tpl: v.trim() ? s.tpl : null })),
-    [setSettings, enginePrompt],
-  );
-  const resetPrompt = useCallback(() => setSettings((s) => ({ ...s, prompt: "", tpl: null })), [setSettings]);
-  /** a template picked (its text in the box), or none (the box kept); `keep` = a rename (the box kept) */
-  const pickTemplate = useCallback(
-    (t: StudioTemplate | null, keep?: boolean) =>
-      setSettings((s) => ({ ...s, tpl: t ? { id: t.id, name: t.name } : null, prompt: t && !keep ? normalizeTags(t.prompt).slice(0, HW_PROMPT_MAX) : s.prompt })),
-    [setSettings],
-  );
-  /** the prompt's chips and @ menu: every reference with its tag (the reel vid1, her videos vid2 …, her pictures img1 …) */
-  const tagRefs = useMemo(() => hwTagRefs({ reel: reel?.url ?? null, videos, refs, extras }), [reel?.url, videos, refs, extras]);
+  // ── ET2: the engine's prompt for what is sent (the app's tags) — no box: the Inputs popup shows it ──
+  const prompt = useMemo(() => hwBoxPrompt({ refs, extras, videos, s: settings, description }), [refs, extras, videos, settings, description]);
 
   // ── HappyWan's own settings: its Atlas schema's rows, as a plain model's (less what the engine fills) ──
   const [info, setInfo] = useState<{ model: CatalogModel | null; err: string | null } | null>(null);
@@ -187,7 +169,7 @@ export function useHappyWan(opts: {
 
   // EP2: what HappyWan gets from this press (the Inputs popup beside Generate) — the driver made during the run says so
   const sentView = model
-    ? hwSentView({ reel: reel?.url ?? null, videos, refs, extras, box: prompt, control: settings.control, seconds, sent: sent.settings, fields: model0?.fields, preview: hwControlPreview(settings.control) })
+    ? hwSentView({ reel: reel?.url ?? null, videos, refs, extras, box: prompt, control: settings.control, noScene: settings.noScene, seconds, sent: sent.settings, fields: model0?.fields, preview: hwControlPreview(settings.control) })
     : null;
 
   // ── Generate: one run, its try in the strip at once (a refusal takes it out again) ──
@@ -200,11 +182,9 @@ export function useHappyWan(opts: {
     const frozen: HwSettings = { ...settings, herFor: characterId ?? "", her: Object.fromEntries(HW_REF_KEYS.map((k) => [k, refs[k] ?? ""])), extras, vids: videos.map((v) => v.url) };
     const { basedOn: _was, ...base } = stampOf(draft);
     void _was;
-    // EP1: the template is the engine's own pick (the page's belongs to the plain models), stamped as a plain try's is:
-    // counted only while the box holds its text
-    const t = templateStampOf(prompt, settings.tpl, settings.tpl ? (templates?.find((x) => x.id === settings.tpl!.id) ?? null) : null);
-    const stamp = { ...base, prompt: "", pictures: base.pictures.filter((p) => p.kind === "video"), settings: hwSettingsValue(frozen), template: t.template, edited: t.edited, ...(t.basedOn ? { basedOn: t.basedOn } : {}) };
-    add({ id, at: Date.now(), model: HW_ENGINE, template: t.template, ...(t.basedOn ? { basedOn: t.basedOn } : {}), ...(t.edited ? { edited: true } : {}), original: null, prompt: "", characterId, refs: hwImagesOf(refs, extras).map((i) => i.url) });
+    // ET2: no template (the engine's prompt is its structure for the Control)
+    const stamp = { ...base, prompt: "", pictures: base.pictures.filter((p) => p.kind === "video"), settings: hwSettingsValue(frozen), template: null, edited: false };
+    add({ id, at: Date.now(), model: HW_ENGINE, template: null, original: null, prompt: "", characterId, refs: hwImagesOf(refs, extras).map((i) => i.url) });
     select(id);
     const no = await startVideoSwap(
       {
@@ -220,7 +200,7 @@ export function useHappyWan(opts: {
     if (!no.made) drop(id);
     else failed(id, no.why);
     toast({ kind: "err", title: "Not sent", detail: no.why });
-  }, [blocked, draft, reel, settings, characterId, refs, extras, videos, description, character?.gender, sent.settings, add, select, drop, failed, prompt, templates]);
+  }, [blocked, draft, reel, settings, characterId, refs, extras, videos, description, character?.gender, sent.settings, add, select, drop, failed]);
 
   /** her pictures and videos for the Lightbox (the reel is the page's own) */
   const lbExtra = useMemo<StudioPic[]>(
@@ -235,7 +215,7 @@ export function useHappyWan(opts: {
   return {
     settings, setSettings, reel, setReel, seconds, own, refs, setHer, picked, removedOwn, restoreOwn, extras, setExtra, extrasFull, pickFor, setPickFor, put, tagOf, description,
     videos, dropVideo, vtagOf, videoSeconds, videoSecondsOf,
-    prompt, ownPrompt, setPrompt, resetPrompt, pickTemplate, template: settings.tpl, tagRefs, sentView, model, panel, formValues, sent, set, setParam, usd, blocked, generate, lbExtra,
+    prompt, sentView, model, panel, formValues, sent, set, setParam, usd, blocked, generate, lbExtra,
   };
 }
 export type HwApi = ReturnType<typeof useHappyWan>;
