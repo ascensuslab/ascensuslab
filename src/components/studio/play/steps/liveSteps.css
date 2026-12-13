@@ -23,10 +23,22 @@
 .ls-step .th .pl{position:absolute;right:3px;bottom:3px;width:16px;height:16px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);color:#fff}
 .ls-media{display:flex;flex-wrap:wrap;gap:6px;margin-left:28px}
 .ls-copy{gap:5px}
-.ls-textwrap{display:flex;flex-direction:column;gap:4px;margin-left:28px}
-.ls-texthd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:600;color:var(--m-mute)}
-.ls-text{margin:0;max-height:7.6em;overflow:auto;font-size:12.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--m-ink);
-  padding:8px 10px;border-radius:var(--r-thumb);background:var(--m-glass-2)}
+/* LS3: a text = two lines (a click opens it), then Show · Copy; Show opens it big (.ls-big) */
+.ls-tx{display:flex;flex-direction:column;gap:6px;margin-left:28px;min-width:0}
+.ls-tx .pv{appearance:none;border:0;background:none;padding:0;margin:0;text-align:left;font:inherit;font-size:12.5px;line-height:1.45;color:var(--m-ink);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;cursor:pointer}
+.ls-tx .pv:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-ink);border-radius:2px}
+.ls-tx .act{display:flex;gap:6px;flex-wrap:wrap}
+.ls-step.main{background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge);margin-top:4px}
+.ls-open{margin-left:28px;justify-content:center;gap:6px}
+.rs-dialog.ls-big{width:min(760px,calc(100vw - 32px));max-height:min(86vh,900px);display:flex;flex-direction:column;gap:12px;padding:18px 20px}
+.ls-big .hd{display:flex;align-items:center;gap:10px}
+.ls-big .hd b{font-size:15px;font-weight:600}
+.ls-big .hd .n{font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.ls-big .hd .sp{flex:1}
+.ls-big .ls-x{width:var(--h-ctl);padding:0;justify-content:center}
+.rs-dialog.ls-big .ls-bigtext{margin:0;flex:1 1 auto;min-height:0;overflow:auto;font-size:15px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--m-ink);overscroll-behavior:contain}
+.rs-dialog.ls-big .ls-bigtext:focus-visible{outline:none}
 .ls-rows{margin:0 0 0 28px;display:flex;flex-direction:column;gap:2px;font-size:12.5px}
 .ls-rows .rw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .ls-rows dt{color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
