@@ -41,6 +41,8 @@
   --slot-hair:rgba(255,255,255,.46);--slot-skin:rgba(255,255,255,.24);--floor:rgba(0,0,0,.16);
   --slot-blur:blur(6px) saturate(1.5);
   --slot-edge:drop-shadow(0 -1px 0 rgba(255,255,255,.5)) drop-shadow(0 1px 0 rgba(0,0,0,.07)) drop-shadow(0 8px 14px rgba(0,0,0,.05));
+  /* MQ1 (2026-12-13): the empty slots' mannequin render, as drawn (dark mode dims it) */
+  --slot-fig:1;
 }
 html[data-theme="dark"]{
   --m-ink:#fff;--m-mute:rgba(255,255,255,.7);--m-faint:rgba(255,255,255,.5);--m-veil:rgba(10,10,14,.46);
@@ -59,6 +61,7 @@ html[data-theme="dark"]{
   --slot-hair:rgba(0,0,0,.38);--slot-skin:rgba(255,255,255,.045);--floor:rgba(0,0,0,.45);
   --slot-blur:none;
   --slot-edge:drop-shadow(0 -1px 0 rgba(255,255,255,.06));
+  --slot-fig:.55;
 }
 /* the system font (D4, README "Typography"): the Stone names, so every page reads it */
 :root{

@@ -73,13 +73,11 @@
 /* INT1 (2026-11-11 — the reference slots' CHANGES §8 "Her avatar (header, switcher, search) is 01's original, cropped
    object-position: 50% 30%. With no 01, the 01 figure on --m-tile"): the avatar crops at 50% 30% (a profile's square picture
    crops nothing); a character with none (a woman — a man has no figure) draws her 01 figure, as characters.css's .ch-avf /
-   .ch-fig.f01 do on her own pages (that sheet is loaded there only): the two masks — her shape (--slot-hair, the light-mode
-   blur) and her skin (--slot-skin) — top 14 %, bottom-aligned, contained, the edge drop-shadows on the pair */
+   .ch-fig.f01 do on her own pages (that sheet is loaded there only): the 01 mannequin (MQ1), top 14 %, bottom-aligned,
+   contained */
 .hl-pal .lead .av,.hl-psearch .lead .av{object-position:50% 30%}
 .lead .av.fig{position:relative;overflow:hidden}
-.lead .av.fig .f{position:absolute;left:0;right:0;bottom:0;top:14%;display:block;filter:var(--slot-edge);pointer-events:none}
-.lead .av.fig i,.lead .av.fig b{position:absolute;inset:0;display:block;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
-  -webkit-mask-position:50% 100%;mask-position:50% 100%;-webkit-mask-size:contain;mask-size:contain}
-.lead .av.fig i{background:var(--slot-hair);-webkit-backdrop-filter:var(--slot-blur);backdrop-filter:var(--slot-blur);
-  -webkit-mask-image:url(/figures/01-shape.webp);mask-image:url(/figures/01-shape.webp)}
-.lead .av.fig b{background:var(--slot-skin);-webkit-mask-image:url(/figures/01-tone.webp);mask-image:url(/figures/01-tone.webp)}
+.lead .av.fig .f{position:absolute;left:0;right:0;bottom:0;top:14%;display:block;pointer-events:none}
+/* MQ1 (2026-12-13): the 01 mannequin render (characters.css .ch-fig.f01) in place of the two flat masks */
+.lead .av.fig i{position:absolute;inset:0;display:block;background:url(/figures/mannequin/01.webp) no-repeat 50% 100%/contain;opacity:var(--slot-fig)}
+.lead .av.fig b{display:none}

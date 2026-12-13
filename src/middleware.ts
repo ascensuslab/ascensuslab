@@ -208,6 +208,7 @@ export const config = {
     // every API path (an /api path ending in an image extension must not skip the checks)
     "/api/:path*",
     // everything else except static assets
-    "/((?!api/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // (MQ1: .mp4 too — the empty 360° panels' example turntables, public/figures/mannequin)
+    "/((?!api/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|mp4)$).*)",
   ],
 };

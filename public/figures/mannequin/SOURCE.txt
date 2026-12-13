@@ -1,0 +1,7 @@
+Mannequin placeholders (MQ1, 2026-12-13): the empty reference slots' stills (NN.webp, one per drawing: 03 = 02 mirrored,
+09 = 10 mirrored, 14 = 01) and the empty 360° panels' turntables (full-body-360-example.*, face-360-example.*).
+
+Source: original procedural geometry made for Ascensus Lab (scripts/mannequin/mannequin.html — smooth-blended capsules
+and ellipsoids, raymarched in WebGL2, rendered headless with Chromium; encoded with ffmpeg, H.264). No third-party model,
+texture or generated image is used, so there is no outside licence: the files belong to the project like its code.
+Re-render: python3 scripts/mannequin/build.py <out>  ·  python3 scripts/mannequin/turn.py <out> full-body|face

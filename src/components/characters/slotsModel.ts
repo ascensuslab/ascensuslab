@@ -84,6 +84,9 @@ export const SLOT_COPY = {
   videoBody: "Full body 360°",
   videoFace: "Face 360°",
   videoEmpty: (label: string) => `${label} · no video yet`,
+  // MQ1: the hint on an empty panel's example, and its video's aria-label
+  videoExample: "Example",
+  videoExampleAria: (label: string) => `${label} · example video`,
   // the lightbox (its top bar's id is slotTitle)
   lbMeta: (character: string, i: number, total: number) => `${character} · ${i} / ${total}`,
   noBackground: "No background",
@@ -158,16 +161,22 @@ export function videoPanels(videos: readonly TurnVideo[]): TurnVideo[] {
   const i = videos.findIndex(isFullBody);
   return i <= 0 ? [...videos] : [videos[i], ...videos.slice(0, i), ...videos.slice(i + 1)];
 }
+/** MQ1 (2026-12-13, Adam): an empty panel plays an example — the same white mannequin as the empty slots, turning once
+ *  in 5 s (public/figures/mannequin/*-360-example.mp4, H.264, 3:4 like hers, its first frame the poster) */
+export const VIDEO_EXAMPLES = {
+  body: { url: "/figures/mannequin/full-body-360-example.mp4", poster: "/figures/mannequin/full-body-360-example.jpg", label: "Full body 360°" },
+  face: { url: "/figures/mannequin/face-360-example.mp4", poster: "/figures/mannequin/face-360-example.jpg", label: "Face 360°" },
+} as const satisfies Record<string, TurnVideo>;
 /** VE1 (2026-12-13, Adam): the References' two left panels are always there, the same size whether filled or not — every
- *  character's page is the same template. Each panel is her video or an empty slot under its label: none → both empty
- *  (full body, face); one → the full-body one first, else the full body empty then that one; two or more → videoPanels as
- *  before (no empty slot) */
-export type VideoSlot = { label: string; video: TurnVideo | null };
+ *  character's page is the same template. Each panel is her video or an empty slot under its label (MQ1: playing its
+ *  `example`): none → both empty (full body, face); one → the full-body one first, else the full body empty then that
+ *  one; two or more → videoPanels as before (no empty slot) */
+export type VideoSlot = { label: string; video: TurnVideo | null; example?: TurnVideo };
 export function videoSlots(videos: readonly TurnVideo[]): VideoSlot[] {
   const panels = videoPanels(videos);
   const filled = (v: TurnVideo): VideoSlot => ({ label: v.label, video: v });
-  const body: VideoSlot = { label: SLOT_COPY.videoBody, video: null };
-  const face: VideoSlot = { label: SLOT_COPY.videoFace, video: null };
+  const body: VideoSlot = { label: SLOT_COPY.videoBody, video: null, example: VIDEO_EXAMPLES.body };
+  const face: VideoSlot = { label: SLOT_COPY.videoFace, video: null, example: VIDEO_EXAMPLES.face };
   if (!panels.length) return [body, face];
   if (panels.length === 1) return isFullBody(panels[0]) ? [filled(panels[0]), face] : [body, filled(panels[0])];
   return panels.map(filled);
@@ -265,7 +274,7 @@ export function slotMarkPath(n: number): string | null {
   return m ? SLOT_MARK_PATHS[m] : null;
 }
 
-/** the eleven drawings in public/figures/ (NN-shape.webp + NN-tone.webp; 03 is 02 mirrored, 09 is 10, 14–18 are 01) */
+/** the fifteen mannequin renders in public/figures/mannequin/ (NN.webp — MQ1; 03 is 02 mirrored, 09 is 10, 14 is 01) */
 export const FIGURE_NUMBERS: readonly number[] = [...new Set(SLOTS.map((s) => s.figure))].sort((a, b) => a - b);
 /** an empty slot's figure as the classes of its `.ch-fig` element ("ch-fig f02 mir"); a man has none (the tile, its
  *  add mark and its number only) */

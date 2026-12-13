@@ -1,0 +1,188 @@
+<!doctype html><meta charset=utf-8><body style="margin:0;background:transparent">
+<canvas id=c></canvas><pre id=o></pre>
+<script>
+// A procedural, featureless matte mannequin (smooth-blended capsules and ellipsoids, raymarched). Original geometry
+// written for Ascensus Lab — no third-party model, so no licence beyond the repo's own.
+const job = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+const D = Math.PI / 180;
+// ── 3×3 rotations ──
+const mul = (a, b) => { const r = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) r[i*3+j] = a[i*3]*b[j] + a[i*3+1]*b[3+j] + a[i*3+2]*b[6+j]; return r; };
+const mv = (m, v) => [m[0]*v[0]+m[1]*v[1]+m[2]*v[2], m[3]*v[0]+m[4]*v[1]+m[5]*v[2], m[6]*v[0]+m[7]*v[1]+m[8]*v[2]];
+const rx = (a) => { const c = Math.cos(a*D), s = Math.sin(a*D); return [1,0,0, 0,c,-s, 0,s,c]; };
+const ry = (a) => { const c = Math.cos(a*D), s = Math.sin(a*D); return [c,0,s, 0,1,0, -s,0,c]; };
+const rz = (a) => { const c = Math.cos(a*D), s = Math.sin(a*D); return [c,-s,0, s,c,0, 0,0,1]; };
+const eul = (e = [0,0,0]) => mul(ry(e[1]), mul(rx(e[0]), rz(e[2])));
+const add = (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
+const T = (m) => [m[0],m[3],m[6], m[1],m[4],m[7], m[2],m[5],m[8]];
+// ── the skeleton: name, parent, offset in the parent's frame ──
+const SK = [
+  ["pelvis", null, [0, 0.96, 0]], ["spine", "pelvis", [0, 0.11, 0]], ["chest", "spine", [0, 0.16, 0]], ["neck", "chest", [0, 0.19, -0.012]], ["head", "neck", [0, 0.085, 0.006]],
+  ["shoulderL", "chest", [0.152, 0.15, -0.015]], ["elbowL", "shoulderL", [0, -0.27, 0]], ["wristL", "elbowL", [0, -0.235, 0]],
+  ["shoulderR", "chest", [-0.152, 0.15, -0.015]], ["elbowR", "shoulderR", [0, -0.27, 0]], ["wristR", "elbowR", [0, -0.235, 0]],
+  ["hipL", "pelvis", [0.088, -0.04, 0]], ["kneeL", "hipL", [0, -0.43, 0]], ["ankleL", "kneeL", [0, -0.415, 0]],
+  ["hipR", "pelvis", [-0.088, -0.04, 0]], ["kneeR", "hipR", [0, -0.43, 0]], ["ankleR", "kneeR", [0, -0.415, 0]],
+];
+function pose(p, lift) {
+  const J = {};
+  for (const [n, par, off] of SK) {
+    const R = eul(p[n]);
+    if (!par) { const W = mul(ry(p.yaw || 0), R); J[n] = { P: add(mv(ry(p.yaw || 0), off), [0, lift, 0]), W }; continue; }
+    const q = J[par]; J[n] = { P: add(q.P, mv(q.W, off)), W: mul(q.W, R) };
+  }
+  return J;
+}
+// ── the body: round cones (a, b, r1, r2) and ellipsoids (centre, radii, frame), each with its blend ──
+function body(J) {
+  const P = [];
+  const L = (j, v) => add(J[j].P, mv(J[j].W, v));
+  const cone = (a, b, r1, r2, k) => P.push({ t: 0, a, b, r1, r2, k });
+  const ell = (j, c, r, k) => P.push({ t: 1, a: L(j, c), b: r, k, R: T(J[j].W) });
+  // torso first (the big blends), then limbs, then the head
+  ell("pelvis", [0, -0.02, -0.005], [0.142, 0.108, 0.105], 0);
+  ell("pelvis", [0.068, -0.065, -0.045], [0.08, 0.086, 0.078], 0.05);
+  ell("pelvis", [-0.068, -0.065, -0.045], [0.08, 0.086, 0.078], 0.05);
+  ell("spine", [0, -0.035, 0.014], [0.116, 0.085, 0.09], 0.07);
+  ell("spine", [0, 0.03, 0], [0.1, 0.1, 0.082], 0.07);
+  ell("chest", [0, 0.06, -0.006], [0.118, 0.135, 0.098], 0.07);
+  ell("chest", [0, 0.118, -0.016], [0.15, 0.055, 0.072], 0.07);
+  ell("chest", [0.056, -0.005, 0.064], [0.06, 0.058, 0.05], 0.06);
+  ell("chest", [-0.056, -0.005, 0.064], [0.06, 0.058, 0.05], 0.06);
+  for (const s of ["L", "R"]) {
+    const sg = s === "L" ? 1 : -1;
+    // legs
+    cone(L("hip" + s, [0, 0.02, 0]), J["knee" + s].P, 0.09, 0.05, 0.06);
+    ell("knee" + s, [0, -0.125, -0.014], [0.05, 0.115, 0.052], 0.05);
+    cone(J["knee" + s].P, J["ankle" + s].P, 0.049, 0.027, 0.025);
+    cone(L("ankle" + s, [0, -0.035, -0.03]), L("ankle" + s, [0, -0.058, 0.15]), 0.034, 0.022, 0.025);
+    // arms
+    ell("shoulder" + s, [0, -0.028, 0], [0.04, 0.046, 0.041], 0.07);
+    cone(L("chest", [0.03 * sg, 0.16, -0.025]), L("shoulder" + s, [0, 0.005, -0.005]), 0.04, 0.036, 0.05);
+    cone(J["shoulder" + s].P, J["elbow" + s].P, 0.046, 0.034, 0.03);
+    cone(J["elbow" + s].P, J["wrist" + s].P, 0.035, 0.025, 0.02);
+    ell("wrist" + s, [0, -0.072, 0.004], [0.019, 0.08, 0.037], 0.02);
+    cone(L("wrist" + s, [-0.004 * sg, -0.02, 0.02]), L("wrist" + s, [-0.008 * sg, -0.062, 0.036]), 0.012, 0.0095, 0.012);
+  }
+  // neck and head (featureless: a cranium, the jaw, the chin)
+  cone(L("chest", [0, 0.15, -0.012]), L("head", [0, 0.05, -0.022]), 0.051, 0.045, 0.035);
+  ell("head", [0, 0.092, -0.008], [0.069, 0.088, 0.088], 0.035);
+  ell("head", [0, 0.038, 0.034], [0.052, 0.062, 0.058], 0.028);
+  ell("head", [0, -0.004, 0.068], [0.026, 0.022, 0.024], 0.022);
+  return P;
+}
+const POSES = {
+  stand: { shoulderL: [0, 0, 9], shoulderR: [0, 0, -9], elbowL: [-8, 0, 0], elbowR: [-8, 0, 0], wristL: [0, 0, -4], wristR: [0, 0, 4],
+           hipL: [0, 0, 2.5], hipR: [0, 0, -2.5], ankleL: [0, 0, -2.5], ankleR: [0, 0, 2.5] },
+};
+const P0 = POSES.stand;
+function merge(a, b) { const r = { ...a }; for (const k in b) r[k] = b[k]; return r; }
+// ── render ──
+const W = job.w, H = job.h, ss = job.ss || 2;
+const cv = document.getElementById("c"); cv.width = W * ss; cv.height = H * ss;
+const gl = cv.getContext("webgl2", { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false, alpha: true });
+const N = 40;
+const FS = `#version 300 es
+precision highp float;
+out vec4 o;
+uniform vec2 uRes; uniform vec3 uCp, uCf, uCr, uCu; uniform float uTan; uniform int uN, uBg;
+uniform vec4 uA[${N}], uB[${N}], uK[${N}]; uniform mat3 uR[${N}];
+uniform vec3 uKey, uFill; uniform vec4 uDisc; uniform vec3 uBgTop, uBgBot; uniform float uFloor;
+float smin(float a, float b, float k){ if(k<=0.0) return min(a,b); float h=max(k-abs(a-b),0.0)/k; return min(a,b)-h*h*k*0.25; }
+float sdRC(vec3 p, vec3 a, vec3 b, float r1, float r2){
+  vec3 ba=b-a; float l2=dot(ba,ba); float rr=r1-r2; float a2=l2-rr*rr; float il2=1.0/l2;
+  vec3 pa=p-a; float y=dot(pa,ba); float z=y-l2; vec3 xv=pa*l2-ba*y; float x2=dot(xv,xv); float y2=y*y*l2; float z2=z*z*l2;
+  float k=sign(rr)*rr*rr*x2;
+  if(sign(z)*a2*z2>k) return sqrt(x2+z2)*il2-r2;
+  if(sign(y)*a2*y2<k) return sqrt(x2+y2)*il2-r1;
+  return (sqrt(x2*a2*il2)+y*rr)*il2-r1;
+}
+float sdE(vec3 p, vec3 r){ float k0=length(p/r); float k1=length(p/(r*r)); return k0*(k0-1.0)/k1; }
+float body(vec3 p){
+  float d=1e9;
+  for(int i=0;i<${N};i++){ if(i>=uN) break;
+    float di = uK[i].x<0.5 ? sdRC(p,uA[i].xyz,uB[i].xyz,uA[i].w,uB[i].w) : sdE(uR[i]*(p-uA[i].xyz), uB[i].xyz);
+    d = i==0 ? di : smin(d,di,uK[i].y);
+  }
+  return d;
+}
+float sdCyl(vec3 p, float r, float h){ vec2 d=abs(vec2(length(p.xz),p.y))-vec2(r,h); return min(max(d.x,d.y),0.0)+length(max(d,0.0)); }
+float disc(vec3 p){ if(uDisc.z<=0.0) return 1e9; return sdCyl(p-vec3(uDisc.x,uDisc.w*0.5,uDisc.y), uDisc.z, uDisc.w*0.5)-0.004; }
+float scene(vec3 p){ return min(body(p), disc(p)); }
+vec3 nrm(vec3 p){ vec2 e=vec2(0.0007,0.0); return normalize(vec3(scene(p+e.xyy)-scene(p-e.xyy), scene(p+e.yxy)-scene(p-e.yxy), scene(p+e.yyx)-scene(p-e.yyx))); }
+float shadow(vec3 ro, vec3 rd){ float r=1.0, t=0.012; for(int i=0;i<48;i++){ float h=scene(ro+rd*t); r=min(r, 9.0*h/t); t+=clamp(h,0.006,0.08); if(r<0.002||t>2.5) break; } return clamp(r,0.0,1.0); }
+float ao(vec3 p, vec3 n){ float o=0.0, s=1.0; for(int i=1;i<=6;i++){ float h=0.012*float(i)*float(i)*0.5+0.004; o+=(h-scene(p+n*h))*s; s*=0.72; } return clamp(1.0-2.4*o,0.0,1.0); }
+vec3 bgCol(vec2 uv){ return mix(uBgBot, uBgTop, smoothstep(0.0,1.0,uv.y)); }
+void main(){
+  vec2 uv=gl_FragCoord.xy/uRes; vec2 q=(gl_FragCoord.xy*2.0-uRes)/uRes.y;
+  vec3 rd=normalize(uCf + uTan*(q.x*uCr + q.y*uCu)); vec3 ro=uCp;
+  float t=0.0, hit=-1.0; int what=0;
+  float tmax = 40.0;
+  for(int i=0;i<260;i++){ vec3 p=ro+rd*t; float db=body(p), dd=disc(p); float h=min(db,dd); if(h<0.0004*t){ hit=t; what= db<dd?1:2; break; } t+=h*0.85; if(t>tmax) break; }
+  float tf = (uBg==1 && rd.y<0.0) ? (uFloor-ro.y)/rd.y : -1.0;
+  vec3 kd=normalize(uKey), fd=normalize(uFill);
+  if(hit>0.0 && (tf<0.0 || hit<tf)){
+    vec3 p=ro+rd*hit; vec3 n=nrm(p);
+    vec3 alb = what==1 ? vec3(0.80,0.795,0.785) : vec3(0.035);
+    float sh=shadow(p+n*0.002,kd); float oc=ao(p,n);
+    float dif=clamp((dot(n,kd)+0.15)/1.15,0.0,1.0)*mix(0.2,1.0,sh);
+    float fil=clamp((dot(n,fd)+0.4)/1.4,0.0,1.0);
+    float sky=0.5+0.5*n.y; float bnc=clamp(0.5-0.5*n.y,0.0,1.0);
+    float fre=pow(1.0-clamp(dot(n,-rd),0.0,1.0),3.0);
+    vec3 col = alb*(1.0*dif*vec3(1.0,0.985,0.96) + 0.22*fil*vec3(0.95,0.97,1.0) + 0.16*sky*oc + 0.06*bnc*oc)*mix(0.45,1.0,oc);
+    col += what==1 ? 0.06*fre*oc : 0.12*pow(max(dot(reflect(rd,n),kd),0.0),24.0);
+    o=vec4(pow(col,vec3(1.0/2.2)),1.0);
+  } else if(uBg==1){
+    vec3 col=bgCol(uv);
+    if(tf>0.0){ vec3 p=ro+rd*tf; float sh=shadow(p+vec3(0,0.001,0),kd); float oc=ao(p,vec3(0,1,0));
+      float k=mix(0.80,1.0,sh)*mix(0.72,1.0,oc); col*=k; }
+    o=vec4(col,1.0);
+  } else { o=vec4(0.0); }
+}`;
+const VS = `#version 300 es
+in vec2 p; void main(){ gl_Position=vec4(p,0.0,1.0); }`;
+const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
+if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+gl.useProgram(pr);
+const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+const U = (n) => gl.getUniformLocation(pr, n);
+const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+function frame(f) {
+  const p = merge(P0, job.pose || {});
+  p.yaw = (job.yaw || 0) + (job.turn ? 360 * f / job.frames : 0);
+  const lift = job.disc ? job.disc[3] : 0;
+  const J = pose(p, lift);
+  const prims = body(J);
+  const A = [], B = [], K = [], R = [];
+  prims.forEach((q) => {
+    A.push(...q.a, q.t === 0 ? q.r1 : 0); B.push(...q.b, q.t === 0 ? q.r2 : 0); K.push(q.t, q.k, 0, 0);
+    R.push(...(q.R ? T(q.R) : [1,0,0,0,1,0,0,0,1])); // uniformMatrix3fv is column-major: pass the transpose of row-major
+  });
+  gl.uniform4fv(U("uA"), A); gl.uniform4fv(U("uB"), B); gl.uniform4fv(U("uK"), K); gl.uniformMatrix3fv(U("uR"), false, R);
+  gl.uniform1i(U("uN"), prims.length);
+  // camera: looks at target from yaw/pitch at dist; frame height `fh` metres at the target
+  const c = job.cam; const tg = c.target;
+  const cp = add(tg, [c.dist * Math.cos(c.pitch*D) * Math.sin(c.yaw*D), c.dist * Math.sin(c.pitch*D), c.dist * Math.cos(c.pitch*D) * Math.cos(c.yaw*D)]);
+  const cf = norm([tg[0]-cp[0], tg[1]-cp[1], tg[2]-cp[2]]); const cr = norm(cross(cf, [0,1,0])); const cu = cross(cr, cf);
+  gl.uniform3fv(U("uCp"), cp); gl.uniform3fv(U("uCf"), cf); gl.uniform3fv(U("uCr"), cr); gl.uniform3fv(U("uCu"), cu);
+  gl.uniform1f(U("uTan"), (c.fh / 2) / c.dist);
+  // lights in camera space: key from upper front left, fill from the right
+  const toW = (v) => norm(add(add(cr.map((x) => x * v[0]), cu.map((x) => x * v[1])), cf.map((x) => -x * v[2])));
+  gl.uniform3fv(U("uKey"), toW([-0.55, 0.75, 0.75])); gl.uniform3fv(U("uFill"), toW([0.8, 0.1, 0.55]));
+  gl.uniform1i(U("uBg"), job.bg ? 1 : 0);
+  gl.uniform3fv(U("uBgTop"), job.bg ? job.bg[0] : [0,0,0]); gl.uniform3fv(U("uBgBot"), job.bg ? job.bg[1] : [0,0,0]);
+  gl.uniform1f(U("uFloor"), 0);
+  gl.uniform4fv(U("uDisc"), job.disc || [0,0,0,0]);
+  gl.uniform2f(U("uRes"), cv.width, cv.height);
+  gl.viewport(0, 0, cv.width, cv.height); gl.enable(gl.SCISSOR_TEST);
+  gl.clearColor(0,0,0,0); gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST);
+  for (let y = 0; y < cv.height; y += 96) { gl.scissor(0, y, cv.width, 96); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.finish(); }
+  gl.disable(gl.SCISSOR_TEST);
+  return cv.toDataURL("image/png");
+}
+const out = [];
+const from = job.from || 0, to = job.to ?? (job.turn ? job.frames : 1);
+for (let f = from; f < to; f++) out.push(frame(f));
+document.getElementById("o").textContent = out.join("\n");
+</script>

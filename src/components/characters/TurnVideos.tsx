@@ -16,6 +16,9 @@
 //   page is the same template: a missing video is an empty slot (slotsModel.videoSlots) — the same frame, a dashed
 //   --m-faint outline inside it (the sheet's empty-slot outline), its label under it ("Full body 360°" / "Face 360°"),
 //   display only (nothing to click; no upload here). They fill in as her videos come; one alone leaves the other empty.
+//   MQ1 (2026-12-13, Adam): an empty panel plays an example instead of the dashed outline — the white mannequin turning
+//   (slotsModel.VIDEO_EXAMPLES), played like hers (muted, looped, inline, only on screen; reduce motion: on hover), an
+//   "Example" hint at its top left, no click.
 // VID2 (2026-12-12): the originals are 10-bit HEVC, which Firefox and many Windows browsers cannot decode. A video with an
 //   `h264` copy (8-bit 4:2:0, faststart, CRF 18 — derived, the original stays as stored) lists it as the FIRST <source>,
 //   the original second: a browser takes the first source it says it can play and does not fall back once a source it
@@ -42,8 +45,9 @@ function Sources({ v }: { v: TurnVideo }) {
   );
 }
 
-/** one panel: plays muted and looped while on screen, paused off it (reduce motion: while hovered) */
-function Panel({ v, onOpen }: { v: TurnVideo; onOpen: (ar: number | null) => void }) {
+/** one panel: plays muted and looped while on screen, paused off it (reduce motion: while hovered). MQ1: `example` = an
+ *  empty slot's example (its own label, the hint, nothing to open) */
+function Panel({ v, onOpen, example }: { v: TurnVideo; onOpen?: (ar: number | null) => void; example?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   const reduced = useReducedMotion();
   useEffect(() => {
@@ -64,8 +68,8 @@ function Panel({ v, onOpen }: { v: TurnVideo; onOpen: (ar: number | null) => voi
   }, [reduced]);
   return (
     <figure
-      className="ch-vpanel"
-      data-video={v.label}
+      className={example ? "ch-vpanel empty" : "ch-vpanel"}
+      {...(example ? { "data-video-empty": example, title: SLOT_COPY.videoEmpty(example) } : { "data-video": v.label })}
       onMouseEnter={reduced ? () => void ref.current?.play().catch(() => {}) : undefined}
       onMouseLeave={reduced ? () => ref.current?.pause() : undefined}
     >
@@ -76,20 +80,24 @@ function Panel({ v, onOpen }: { v: TurnVideo; onOpen: (ar: number | null) => voi
         loop
         playsInline
         preload="metadata"
-        aria-label={SLOT_COPY.videoAria(v.label)}
+        aria-label={example ? SLOT_COPY.videoExampleAria(example) : SLOT_COPY.videoAria(v.label)}
         disablePictureInPicture
         onVolumeChange={keepMuted}
       >
         <Sources v={v} />
       </video>
-      <button type="button" className="hit" title={SLOT_COPY.videoOpen(v.label)} aria-label={SLOT_COPY.videoOpen(v.label)} data-video-open=""
-        onClick={() => {
-          // its shape, when the panel has read it: the larger one opens at that ratio at once
-          const el = ref.current;
-          onOpen(el && el.videoWidth > 0 && el.videoHeight > 0 ? el.videoWidth / el.videoHeight : null);
-        }}
-      />
-      <figcaption className="tag">{v.label}</figcaption>
+      {example ? (
+        <span className="ex">{SLOT_COPY.videoExample}</span>
+      ) : (
+        <button type="button" className="hit" title={SLOT_COPY.videoOpen(v.label)} aria-label={SLOT_COPY.videoOpen(v.label)} data-video-open=""
+          onClick={() => {
+            // its shape, when the panel has read it: the larger one opens at that ratio at once
+            const el = ref.current;
+            onOpen?.(el && el.videoWidth > 0 && el.videoHeight > 0 ? el.videoWidth / el.videoHeight : null);
+          }}
+        />
+      )}
+      <figcaption className="tag">{example ?? v.label}</figcaption>
     </figure>
   );
 }
@@ -135,24 +143,18 @@ function Big({ v, ar, onClose }: { v: TurnVideo; ar: number | null; onClose: () 
   );
 }
 
-/** VE1: a panel with no video yet — the same frame, the empty-slot outline, its label; nothing to click */
-function EmptyPanel({ label }: { label: string }) {
-  return (
-    <figure className="ch-vpanel empty" data-video-empty={label} title={SLOT_COPY.videoEmpty(label)} aria-label={SLOT_COPY.videoEmpty(label)}>
-      <span className="void" aria-hidden="true" />
-      <figcaption className="tag">{label}</figcaption>
-    </figure>
-  );
-}
-
 export default function TurnVideos({ videos }: { videos: readonly TurnVideo[] }) {
   const [open, setOpen] = useState<{ url: string; ar: number | null } | null>(null);
   const slots = videoSlots(videos);
   const big = open === null ? null : (slots.find((s) => s.video?.url === open.url)?.video ?? null);
   return (
     <div className="ch-vpanels" data-role="videos">
-      {slots.map(({ label, video: v }) =>
-        v ? <Panel key={v.url} v={v} onOpen={(ar) => setOpen({ url: v.url, ar })} /> : <EmptyPanel key={`empty:${label}`} label={label} />,
+      {slots.map(({ label, video: v, example }) =>
+        v ? (
+          <Panel key={v.url} v={v} onOpen={(ar) => setOpen({ url: v.url, ar })} />
+        ) : example ? (
+          <Panel key={`empty:${label}`} v={example} example={label} />
+        ) : null,
       )}
       {big && <Big v={big} ar={open?.ar ?? null} onClose={() => setOpen(null)} />}
     </div>

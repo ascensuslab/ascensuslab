@@ -1122,33 +1122,35 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   // sheet any more): full body first, the face beside it, then the sheet; muted, looped, inline, no controls on the panel (a
   // click opens it larger), the poster; herVideos reads them even without a base (was turnOf: none without one)
   // VE1 REPIN (2026-12-13, Adam): without videos the panels are still there, as empty slots (was: nothing) — no <video>
-  check("(o) VID1 VID4 VE1 REPIN her 360° videos: herVideos keeps each with a URL and a label (poster when given), in order, with or without a base; References draws them as panels inside the sheet's wrapper, BEFORE the sheet — full body first — muted, loop, inline, preload metadata, the poster, no controls; no row under the sheet; without videos two empty panels and no video", [
+  check("(o) VID1 VID4 VE1 REPIN her 360° videos: herVideos keeps each with a URL and a label (poster when given), in order, with or without a base; References draws them as panels inside the sheet's wrapper, BEFORE the sheet — full body first — muted, loop, inline, preload metadata, the poster, no controls; no row under the sheet; without videos two empty panels, each playing its example (MQ1), none of hers", [
     herVideos({ ...ember, turn: vidTurn }), herVideos({ ...ember, turn: { ...TURN, base: "", videos: VIDS } }),
-    (rd.match(/<figure class="ch-vpanel empty"/g) ?? []).length === 2 && !rd.includes("<video"), (vidRd.match(/<figure class="ch-vpanel"/g) ?? []).length, vidRd.includes("ch-vgroup") || vidRd.includes("360° videos"),
+    (rd.match(/<figure class="ch-vpanel empty"/g) ?? []).length === 2 && count(rd, "<video") === 2 && count(rd, "-360-example.mp4") === 2, (vidRd.match(/<figure class="ch-vpanel"/g) ?? []).length, vidRd.includes("ch-vgroup") || vidRd.includes("360° videos"),
     vidRd.indexOf('class="ch-sheetwrap"') < vidRd.indexOf('class="ch-vpanels"') && vidRd.indexOf('class="ch-vpanels"') < vidRd.indexOf('data-sheet=""') && vidRd.indexOf('data-sheet=""') < vidRd.indexOf("ch-xgroup"),
     /<video poster="[^"]+face-360-abcd1234\.jpg" muted="" loop="" playsInline="" preload="metadata" aria-label="Face 360° · video" disablePictureInPicture=""><source src="[^"]+face-360-abcd1234\.mp4" type="video\/mp4"\/><\/video>/.test(vidRd),
     count(vidRd, 'controls=""'), count(vidRd, "autoPlay"),
     [...vidRd.matchAll(/<figcaption class="tag">([^<]+)<\/figcaption>/g)].map((m) => m[1]),
   ], [VIDS, VIDS, true, 2, false, true, true, 0, 0, ["Full body 360°", "Face 360°"]]);
   // VE1 (2026-12-13, Adam): the two panels are ALWAYS there — every character's page is the same template. A missing video
-  // is an empty slot (the same .ch-vpanel frame + .empty, its label, nothing to click, no <video>); one video → the other
-  // empty; two → both filled, no empty one; the CSS: the empty one's dashed --m-faint outline, the frame unchanged
+  // is an empty slot (the same .ch-vpanel frame + .empty, its label, nothing to click); one video → the other empty; two →
+  // both filled, no empty one. MQ1 REPIN (was a dashed outline, no <video>): an empty one plays its example — the white
+  // mannequin turning (slotsModel.VIDEO_EXAMPLES), muted, looped, inline, its poster — with the "Example" hint
   const oneRd = refs(false, { c: { ...isa, turn: { ...TURN, videos: [VIDS[0]] } } as CharacterWithAssets });
   const phoneRd0 = refs(true);
   check("(o) VE1 the 360° panels always there: empty slots without videos, one fills in, the other stays empty", [
     videoSlots([]).map((x) => [x.label, x.video]), videoSlots([VIDS[0]]).map((x) => [x.label, !!x.video]), videoSlots([VIDS[1]]).map((x) => [x.label, !!x.video]),
     videoSlots(VIDS).map((x) => [x.label, !!x.video]),
-    [...rd.matchAll(/<figure class="ch-vpanel empty" data-video-empty="([^"]+)" title="([^"]+)" aria-label="[^"]+"><span class="void" aria-hidden="true"><\/span><figcaption class="tag">([^<]+)<\/figcaption><\/figure>/g)].map((m) => [m[1], m[2], m[3]]),
+    [...rd.matchAll(/<figure class="ch-vpanel empty" data-video-empty="([^"]+)" title="([^"]+)"><video poster="([^"]+)" muted="" loop="" playsInline="" preload="metadata" aria-label="([^"]+)" disablePictureInPicture=""><source src="([^"]+)" type="video\/mp4"\/><\/video><span class="ex">Example<\/span><figcaption class="tag">([^<]+)<\/figcaption><\/figure>/g)].map((m) => m.slice(1)),
     rd.indexOf('class="ch-sheetwrap"') < rd.indexOf('class="ch-vpanels"') && rd.indexOf('class="ch-vpanels"') < rd.indexOf('data-sheet=""'), count(rd, 'data-video-open=""'),
     [(oneRd.match(/<figure class="ch-vpanel"/g) ?? []).length, (oneRd.match(/<figure class="ch-vpanel empty"/g) ?? []).length, oneRd.indexOf('data-video-empty="Full body 360°"') < oneRd.indexOf("face-360-abcd1234")],
     (vidRd.match(/ch-vpanel empty/g) ?? []).length,
     (phoneRd0.match(/<figure class="ch-vpanel empty"/g) ?? []).length, phoneRd0.indexOf('class="ch-vpanels"') > 0 && phoneRd0.indexOf('class="ch-vpanels"') < phoneRd0.indexOf('data-sheet=""'),
-    readFileSync("src/components/characters/characters.css", "utf8").includes(".ch-vpanel.empty .void{display:block;flex:1 1 0;min-height:0;margin:10px 10px 0;border:1px dashed var(--m-faint);"),
+    readFileSync("src/components/characters/characters.css", "utf8").includes(".ch-vpanel .ex{position:absolute;top:8px;left:8px;z-index:2;"),
     SLOT_COPY.videoEmpty("Face 360°"),
   ], [
     [["Full body 360°", null], ["Face 360°", null]], [["Full body 360°", false], ["Face 360°", true]], [["Full body 360°", true], ["Face 360°", false]],
     [["Full body 360°", true], ["Face 360°", true]],
-    [["Full body 360°", "Full body 360° · no video yet", "Full body 360°"], ["Face 360°", "Face 360° · no video yet", "Face 360°"]],
+    [["Full body 360°", "Full body 360° · no video yet", "/figures/mannequin/full-body-360-example.jpg", "Full body 360° · example video", "/figures/mannequin/full-body-360-example.mp4", "Full body 360°"],
+     ["Face 360°", "Face 360° · no video yet", "/figures/mannequin/face-360-example.jpg", "Face 360° · example video", "/figures/mannequin/face-360-example.mp4", "Face 360°"]],
     true, 0, [1, 1, true], 0, 2, true, true, "Face 360° · no video yet",
   ]);
   // VID2 (2026-12-12): the originals are 10-bit HEVC (no Firefox, many Windows browsers); an `h264` copy beside one is its
@@ -1266,7 +1268,7 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   ], [
     ["ch-slot sz-head", NB(16), "Open 16 Eyes to the right", "Options for 16 Eyes to the right", true, null],
     true, "ch-slot sz-head is-up",
-    ["ch-slot sz-bust empty", "ch-slot sz-half empty", "ch-slot sz-full empty", "ch-slot sz-full empty"], ["ch-fig f02 mir", "ch-fig f10 mir", "ch-fig f01", "ch-fig f01", null, null],
+    ["ch-slot sz-bust empty", "ch-slot sz-half empty", "ch-slot sz-full empty", "ch-slot sz-full empty"], ["ch-fig f02 mir", "ch-fig f10 mir", "ch-fig f01", "ch-fig f18", null, null],
   ]);
   check("(o) UI1 the marks: 14 smile · 15 ← · 16 → · 17 ↓ · 18 ↗ (the design's MARK paths), none on 01–13", [
     [14, 15, 16, 17, 18].map(slotMarkPath), SLOTS.filter((s) => s.n < 14).some((s) => slotMarkPath(s.n) !== null),
@@ -1333,16 +1335,16 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   ], [[true, true, true, true, true], [true, true, true, true, true], 2]);
   const ccss = readFileSync("src/components/characters/characters.css", "utf8");
   const ui1 = ccss.slice(ccss.indexOf("/* ── UI1 (2026-11-11)"));
-  const files = readdirSync("public/figures").sort();
-  check("(o) UI1 the figure: two masks (<i> --slot-hair with the blur, <b> --slot-skin), top 8 %, bottom-aligned, contained, the edge on the pair, mirrored by .mir; a shape + a tone rule for each of the 11 drawings, each file in public/figures (22, no -line)", [
-    /\.ch-fig\{[^}]*top:8%;[^}]*filter:var\(--slot-edge\)/.test(ui1), ui1.includes(".ch-fig i{background:var(--slot-hair);-webkit-backdrop-filter:var(--slot-blur);backdrop-filter:var(--slot-blur)}"), ui1.includes(".ch-fig b{background:var(--slot-skin)}"),
-    /\.ch-fig i,\.ch-fig b\{[^}]*mask-position:50% 100%;[^}]*mask-size:contain/.test(ui1), ui1.includes(".ch-fig.mir{transform:scaleX(-1)}"),
-    FIGURE_NUMBERS, FIGURE_NUMBERS.filter((f) => {
-      const nn = String(f).padStart(2, "0");
-      return !ui1.includes(`.ch-fig.f${nn} i{-webkit-mask-image:url(/figures/${nn}-shape.webp);mask-image:url(/figures/${nn}-shape.webp)}`) || !ui1.includes(`.ch-fig.f${nn} b{-webkit-mask-image:url(/figures/${nn}-tone.webp);mask-image:url(/figures/${nn}-tone.webp)}`);
-    }),
-    files, files.some((f) => f.includes("-line")),
-  ], [true, true, true, true, true, [1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13], [], FIGURE_NUMBERS.flatMap((f) => [`${String(f).padStart(2, "0")}-shape.webp`, `${String(f).padStart(2, "0")}-tone.webp`]), false]);
+  const files = readdirSync("public/figures/mannequin").sort();
+  // MQ1 REPIN (2026-12-13, Adam: the same idea, more polished): the two flat masks became one matte white 3D mannequin render
+  // per drawing on <i> (public/figures/mannequin/NN.webp), <b> not drawn, dimmed by --slot-fig; 15–18 got their own head turn
+  check("(o) UI1 MQ1 REPIN the figure: the mannequin render on <i> (contained, bottom-aligned, --slot-fig), <b> not drawn, top 8 %, mirrored by .mir; one rule for each of the 15 renders, each file in public/figures/mannequin, the old masks gone; the turntable examples beside them", [
+    /\.ch-fig\{[^}]*top:8%;/.test(ui1), ui1.includes(".ch-fig i{position:absolute;inset:0;display:block;background:no-repeat 50% 100%/contain;opacity:var(--slot-fig)}"), ui1.includes(".ch-fig b{display:none}"),
+    /mask-image:url\(\/figures\//.test(ccss), ui1.includes(".ch-fig.mir{transform:scaleX(-1)}"),
+    FIGURE_NUMBERS, FIGURE_NUMBERS.filter((f) => !ui1.includes(`.ch-fig.f${String(f).padStart(2, "0")} i{background-image:url(/figures/mannequin/${String(f).padStart(2, "0")}.webp)}`)),
+    files.filter((f) => f.endsWith(".webp")), readdirSync("public/figures"),
+    ["face-360-example.jpg", "face-360-example.mp4", "full-body-360-example.jpg", "full-body-360-example.mp4", "SOURCE.txt"].filter((f) => !files.includes(f)),
+  ], [true, true, true, false, true, [1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 15, 16, 17, 18], [], FIGURE_NUMBERS.map((f) => `${String(f).padStart(2, "0")}.webp`), ["mannequin"], []]);
   const pairs = [...ui1.matchAll(/(-webkit-)?backdrop-filter:[^;}]+[;}]\s*(-webkit-)?backdrop-filter/g)].map((m) => (m[1] ? "webkit-first" : "plain-first"));
   check("(o) UI1 characters.css: the sizes (head 87 × 116, bust 187 × 250, half 150 × 250, full 92 × 250) as slotsModel says; every backdrop pair -webkit- first; no token of its own; the block draws none of today's References classes", [
     Object.entries(SLOT_SIZE_PX).filter(([s, [w, ht]]) => !ui1.includes(`.ch-slot.sz-${s}{width:${w}px;height:${ht}px}`)), pairs.length > 0 && pairs.every((p) => p === "webkit-first"),
@@ -1403,12 +1405,12 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     posOf(rd), count(sd, '<div class="ch-srow">'), count(sd, '<div class="ch-srow floor">'), count(sd, '<div class="ch-sfam">'),
     JSON.stringify(tilesOf(rd)) === JSON.stringify(DESK.map((n) => [slotTile(n, isaSa.bySlot[n] ?? null).cls, slotTitle(n)])), tilesOf(rd).slice(0, 3), tilesOf(rd).slice(10, 12),
   ], [DESK, 1, 1, 5, true, [["ch-slot sz-head", "03 · Right profile"], ["ch-slot sz-head empty", "04 · Face from above"], ["ch-slot sz-head", "01 · Face front"]], [["ch-slot sz-bust", "06 · Bust-up"], ["ch-slot sz-half empty", "07 · Half body"]]]);
-  check("(p) UI2 every slot is a button: \"Open {nn} {name}\" filled, \"Add {nn} {name}\" empty; the 9 filled draw her no-background copy (a 400 thumb) whole, the 9 empty her figure (two masks: 03 / 09 mirrored, 14–18 the face-front drawing) and the add mark; today's ★ face (no slot) nowhere on the page", [
+  check("(p) UI2 every slot is a button: \"Open {nn} {name}\" filled, \"Add {nn} {name}\" empty; the 9 filled draw her no-background copy (a 400 thumb) whole, the 9 empty her figure (MQ1 REPIN: the mannequin — 03 / 09 mirrored, 14 the face-front one, 15–18 their own head turn) and the add mark; today's ★ face (no slot) nowhere on the page", [
     hitsOf(rd), [...sd.matchAll(/<img class="pic" alt="" src="([^"]*)"/g)].map((m) => m[1]),
     [...sd.matchAll(/<span class="(ch-fig[^"]*)" aria-hidden="true"><i><\/i><b><\/b><\/span>/g)].map((m) => m[1]), count(sd, '<span class="add" aria-hidden="true">'), count(rd, isaOld.url), count(rd, isaOld.id),
   ], [
     DESK.map((n) => (isaSa.bySlot[n] ? SLOT_COPY.openAria(n) : SLOT_COPY.addAria(n))), DESK.filter((n) => HALF9.includes(n)).map((n) => thumbUrl(NBF(n), 400)),
-    ["ch-fig f04", "ch-fig f05", "ch-fig f01", "ch-fig f01", "ch-fig f01", "ch-fig f07", "ch-fig f10", "ch-fig f12", "ch-fig f13"], 9, 0, 0,
+    ["ch-fig f04", "ch-fig f05", "ch-fig f17", "ch-fig f18", "ch-fig f15", "ch-fig f07", "ch-fig f10", "ch-fig f12", "ch-fig f13"], 9, 0, 0,
   ]);
   const dnos = [...sd.matchAll(/<span class="ch-dno" aria-hidden="true">(\d\d)(?:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="([^"]*)"><\/path><\/svg>)?<\/span>/g)];
   check("(p) UI2 the numbers under the tiles — the only words on the sheet — and 14–18's marks after theirs (smile · ← · → · ↓ · ↗); no name drawn", [
@@ -1423,7 +1425,7 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   check("(p) UI2 the phone (§11): the head (the title over the count, Upload at the right), the switch a full-width row UNDER it, (VID4 REPIN: no turn stage — her videos' panels over the sheet; VE1 REPIN: here two empty ones, no video); the sheet as 5 · 5 · 4 · 4 (03 04 01 05 02 / 16 17 14 18 15 / 10 08 09 11 / 06 07 12 13); no add mark, no Options; the slots still buttons", [
     /<span class="sp"><\/span><button type="button" class="ch-upload"[\s\S]*?Upload<\/button><\/div><div class="ch-viewseg" role="radiogroup" aria-label="Show">/.test(rp),
     /<span class="sp"><\/span><div class="ch-viewseg" role="radiogroup" aria-label="Show">[\s\S]*?<\/div><button type="button" class="ch-upload"/.test(rd),
-    rp.indexOf('class="ch-stage') < 0 && (rp.match(/<figure class="ch-vpanel empty"/g) ?? []).length === 2 && !rp.includes("<video"), [...sp.matchAll(/<div class="ch-sgrid (c\d)">/g)].map((m) => m[1]), posOf(rp), SLOT_ROWS_PHONE.flat(),
+    rp.indexOf('class="ch-stage') < 0 && (rp.match(/<figure class="ch-vpanel empty"/g) ?? []).length === 2 && count(rp, "<video") === count(rp, "-360-example.mp4"), [...sp.matchAll(/<div class="ch-sgrid (c\d)">/g)].map((m) => m[1]), posOf(rp), SLOT_ROWS_PHONE.flat(),
     count(sp, 'class="add"'), count(sp, 'class="opt"'), count(sp, "ch-srow"), hitsOf(rp).length,
   ], [true, true, true, ["c5", "c5", "c4", "c4"], SLOT_ROWS_PHONE.flat(), [3, 4, 1, 5, 2, 16, 17, 14, 18, 15, 10, 8, 9, 11, 6, 7, 12, 13], 0, 0, 0, 18]);
 
@@ -1484,7 +1486,7 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   const tpl = refs(false, { view: "templates" });
   // TS1 REPIN: under Templates the group is "Her sheets" (data-role sheet), no longer Extras
   check("(p) UI2 Templates (the switch on it): the sheet's place empty and nothing else until the next slice's view lands (templatesView — drawn in its place); Her sheets (TS1) stays (VID4 REPIN: no turn stage — her videos' panels stay beside it; VE1 REPIN: here two empty ones); the switch says so", [
-    count(tpl, 'data-sheet=""'), count(tpl, '<div class="ch-sheet" data-templates=""></div>'), count(tpl, 'aria-checked="true" data-view="templates"'), count(tpl, "ch-stage") + count(tpl, '<figure class="ch-vpanel"') + count(tpl, "<video"), count(tpl, 'data-role="sheet"'),
+    count(tpl, 'data-sheet=""'), count(tpl, '<div class="ch-sheet" data-templates=""></div>'), count(tpl, 'aria-checked="true" data-view="templates"'), count(tpl, "ch-stage") + count(tpl, '<figure class="ch-vpanel"') + count(tpl, 'data-video="'), count(tpl, 'data-role="sheet"'),
     count(refs(false, { view: "templates", templatesView: h("div", { className: "tplv" }) }), '<div class="tplv"></div>'), count(refs(false, { view: "templates", templatesView: h("div", { className: "tplv" }) }), "data-templates"),
   ], [0, 1, 1, 0, 1, 1, 0]);
   const xup = refs(false, { pending: [{ uid: 9, slot: null, label: "Face front 2", preview: "blob:9", name: "01.png", pct: 30 }] });

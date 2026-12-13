@@ -503,37 +503,29 @@ button.pic{cursor:pointer}
 .ch-slot.is-fail .add{color:var(--m-red);outline-color:var(--m-red)}
 .ch-dno.fail{color:var(--m-red)}
 
-/* the figure in an empty slot: two masks cut to their bounding box — <i> her whole shape (--slot-hair, with the light-mode
-   blur), <b> her skin (--slot-skin) — top 8 %, bottom-aligned, contained; the edge drop-shadows on the pair. 03 is 02
-   mirrored, 09 is 10, 14–18 use 01 (slotsModel.slotFigure); a man has none */
-.ch-fig{position:absolute;left:0;right:0;bottom:0;top:8%;display:block;filter:var(--slot-edge);pointer-events:none}
-.ch-fig i,.ch-fig b{position:absolute;inset:0;display:block;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:50% 100%;mask-position:50% 100%;
-  -webkit-mask-size:contain;mask-size:contain}
-.ch-fig i{background:var(--slot-hair);-webkit-backdrop-filter:var(--slot-blur);backdrop-filter:var(--slot-blur)}
-.ch-fig b{background:var(--slot-skin)}
+/* the figure in an empty slot — MQ1 (2026-12-13, Adam: the same idea, more polished): a matte white 3D mannequin in the
+   slot's pose and framing (public/figures/mannequin/NN.webp, cut to its bounding box, transparent) on <i> — top 8 %,
+   bottom-aligned, contained; --slot-fig dims it in dark mode; <b> (the old skin mask) is not drawn. 03 is 02 mirrored, 09
+   is 10, 14 is 01, 15–18 their own head turn (slotsModel.slotFigure); a man has none. Was: two flat masks (shape + skin). */
+.ch-fig{position:absolute;left:0;right:0;bottom:0;top:8%;display:block;pointer-events:none}
+.ch-fig i{position:absolute;inset:0;display:block;background:no-repeat 50% 100%/contain;opacity:var(--slot-fig)}
+.ch-fig b{display:none}
 .ch-fig.mir{transform:scaleX(-1)}
-.ch-fig.f01 i{-webkit-mask-image:url(/figures/01-shape.webp);mask-image:url(/figures/01-shape.webp)}
-.ch-fig.f01 b{-webkit-mask-image:url(/figures/01-tone.webp);mask-image:url(/figures/01-tone.webp)}
-.ch-fig.f02 i{-webkit-mask-image:url(/figures/02-shape.webp);mask-image:url(/figures/02-shape.webp)}
-.ch-fig.f02 b{-webkit-mask-image:url(/figures/02-tone.webp);mask-image:url(/figures/02-tone.webp)}
-.ch-fig.f04 i{-webkit-mask-image:url(/figures/04-shape.webp);mask-image:url(/figures/04-shape.webp)}
-.ch-fig.f04 b{-webkit-mask-image:url(/figures/04-tone.webp);mask-image:url(/figures/04-tone.webp)}
-.ch-fig.f05 i{-webkit-mask-image:url(/figures/05-shape.webp);mask-image:url(/figures/05-shape.webp)}
-.ch-fig.f05 b{-webkit-mask-image:url(/figures/05-tone.webp);mask-image:url(/figures/05-tone.webp)}
-.ch-fig.f06 i{-webkit-mask-image:url(/figures/06-shape.webp);mask-image:url(/figures/06-shape.webp)}
-.ch-fig.f06 b{-webkit-mask-image:url(/figures/06-tone.webp);mask-image:url(/figures/06-tone.webp)}
-.ch-fig.f07 i{-webkit-mask-image:url(/figures/07-shape.webp);mask-image:url(/figures/07-shape.webp)}
-.ch-fig.f07 b{-webkit-mask-image:url(/figures/07-tone.webp);mask-image:url(/figures/07-tone.webp)}
-.ch-fig.f08 i{-webkit-mask-image:url(/figures/08-shape.webp);mask-image:url(/figures/08-shape.webp)}
-.ch-fig.f08 b{-webkit-mask-image:url(/figures/08-tone.webp);mask-image:url(/figures/08-tone.webp)}
-.ch-fig.f10 i{-webkit-mask-image:url(/figures/10-shape.webp);mask-image:url(/figures/10-shape.webp)}
-.ch-fig.f10 b{-webkit-mask-image:url(/figures/10-tone.webp);mask-image:url(/figures/10-tone.webp)}
-.ch-fig.f11 i{-webkit-mask-image:url(/figures/11-shape.webp);mask-image:url(/figures/11-shape.webp)}
-.ch-fig.f11 b{-webkit-mask-image:url(/figures/11-tone.webp);mask-image:url(/figures/11-tone.webp)}
-.ch-fig.f12 i{-webkit-mask-image:url(/figures/12-shape.webp);mask-image:url(/figures/12-shape.webp)}
-.ch-fig.f12 b{-webkit-mask-image:url(/figures/12-tone.webp);mask-image:url(/figures/12-tone.webp)}
-.ch-fig.f13 i{-webkit-mask-image:url(/figures/13-shape.webp);mask-image:url(/figures/13-shape.webp)}
-.ch-fig.f13 b{-webkit-mask-image:url(/figures/13-tone.webp);mask-image:url(/figures/13-tone.webp)}
+.ch-fig.f01 i{background-image:url(/figures/mannequin/01.webp)}
+.ch-fig.f02 i{background-image:url(/figures/mannequin/02.webp)}
+.ch-fig.f04 i{background-image:url(/figures/mannequin/04.webp)}
+.ch-fig.f05 i{background-image:url(/figures/mannequin/05.webp)}
+.ch-fig.f06 i{background-image:url(/figures/mannequin/06.webp)}
+.ch-fig.f07 i{background-image:url(/figures/mannequin/07.webp)}
+.ch-fig.f08 i{background-image:url(/figures/mannequin/08.webp)}
+.ch-fig.f10 i{background-image:url(/figures/mannequin/10.webp)}
+.ch-fig.f11 i{background-image:url(/figures/mannequin/11.webp)}
+.ch-fig.f12 i{background-image:url(/figures/mannequin/12.webp)}
+.ch-fig.f13 i{background-image:url(/figures/mannequin/13.webp)}
+.ch-fig.f15 i{background-image:url(/figures/mannequin/15.webp)}
+.ch-fig.f16 i{background-image:url(/figures/mannequin/16.webp)}
+.ch-fig.f17 i{background-image:url(/figures/mannequin/17.webp)}
+.ch-fig.f18 i{background-image:url(/figures/mannequin/18.webp)}
 /* the 01 figure in place of a picture: her avatar with no 01 (top 14 %), a card with no 01 (top 10 %, CHANGES §9) */
 .ch-avf{position:relative;display:block;width:100%;height:100%}
 .ch-avf .ch-fig{top:14%}
@@ -676,8 +668,8 @@ button.pic{cursor:pointer}
    least 472 high and as high as the sheet beside it, on --m-tile with the hairline — the video contained, its label under
    it (Extras' tag). The sheet is about 1035 wide as drawn: from 1560 to about 1700 the panels narrow (never under 220) so
    the sheet stays beside them, a classic scrollbar included; under 1560 the sheet goes under them (its wrapper wraps), the panels back at 300. VE1
-   (2026-12-13): no video → the panel is still there, empty (.empty: the same frame and size, a dashed --m-faint outline 10
-   inside it — the sheet's empty-slot outline — its label under it, nothing to click). A click opens .ch-vbig (on document.body): the video as large as the screen
+   (2026-12-13): no video → the panel is still there, empty (.empty: the same frame and size, its label under it, nothing
+   to click) — MQ1: playing the white mannequin's example turn with an "Example" hint. A click opens .ch-vbig (on document.body): the video as large as the screen
    allows, the browser's controls, × top right. The phone: the panels side by side (one alone: the full width) × 380 over
    the sheet. ── */
 .ch-vpanels{display:flex;gap:16px;flex:0 0 auto;max-width:100%}
@@ -688,7 +680,9 @@ button.pic{cursor:pointer}
 .ch-vpanel .hit{position:absolute;inset:0;z-index:2;display:block;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:inherit;background:none;cursor:zoom-in}
 .ch-vpanel .hit:hover{box-shadow:inset 0 0 0 1px var(--m-edge-2)}
 .ch-vpanel .hit:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-ink)}
-.ch-vpanel.empty .void{display:block;flex:1 1 0;min-height:0;margin:10px 10px 0;border:1px dashed var(--m-faint);border-radius:2px;opacity:.7}
+/* MQ1: an empty panel's example (the mannequin turning) — the "Example" hint top left, 10.5 / 500 on --m-panel */
+.ch-vpanel .ex{position:absolute;top:8px;left:8px;z-index:2;padding:2px 7px;border-radius:4px;background:var(--m-panel);box-shadow:inset 0 0 0 1px var(--m-edge);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--m-mute);font-size:10.5px;font-weight:500;line-height:15px;pointer-events:none}
 @media (min-width:1560px){
   .ch-vpanel{width:clamp(220px,calc((100vw - 1140px) / 2),300px)}
 }

@@ -320,13 +320,14 @@ check("E the crops: the header's and the switcher's avatar 50% 30%, the card's 5
     [`<img class="av" src="${thumbUrl(`${REFS}/01.jpg`, 200)}" alt=""/>`, FIG, '<span class="av"></span>'],
   ]);
   const scss = readFileSync("src/components/search/search.css", "utf8");
-  check("I search.css: the avatar cropped 50% 30% (desktop and phone); the figure — the box clips, top 14 %, the edge on the pair, 01's shape on --slot-hair (with the light blur, -webkit- first) and its tone on --slot-skin, bottom-aligned and contained", [
+  // MQ1 REPIN (2026-12-13): the 01 figure is the 01 mannequin render on <i> (was 01's shape + tone masks), <b> not drawn
+  check("I MQ1 REPIN search.css: the avatar cropped 50% 30% (desktop and phone); the figure — the box clips, top 14 %, the 01 mannequin render on <i> (bottom-aligned, contained, --slot-fig), <b> not drawn, no mask left", [
     scss.includes(".hl-pal .lead .av,.hl-psearch .lead .av{object-position:50% 30%}"), scss.includes(".lead .av.fig{position:relative;overflow:hidden}"),
-    /\.lead \.av\.fig \.f\{[^}]*top:14%;[^}]*filter:var\(--slot-edge\)/.test(scss),
-    /\.lead \.av\.fig i\{background:var\(--slot-hair\);-webkit-backdrop-filter:var\(--slot-blur\);backdrop-filter:var\(--slot-blur\);\s*-webkit-mask-image:url\(\/figures\/01-shape\.webp\);mask-image:url\(\/figures\/01-shape\.webp\)\}/.test(scss),
-    scss.includes(".lead .av.fig b{background:var(--slot-skin);-webkit-mask-image:url(/figures/01-tone.webp);mask-image:url(/figures/01-tone.webp)}"),
-    /\.lead \.av\.fig i,\.lead \.av\.fig b\{[^}]*mask-position:50% 100%;[^}]*mask-size:contain\}/.test(scss),
-  ], [true, true, true, true, true, true]);
+    /\.lead \.av\.fig \.f\{[^}]*top:14%;/.test(scss),
+    scss.includes(".lead .av.fig i{position:absolute;inset:0;display:block;background:url(/figures/mannequin/01.webp) no-repeat 50% 100%/contain;opacity:var(--slot-fig)}"),
+    scss.includes(".lead .av.fig b{display:none}"),
+    /mask-image:url\(\/figures\//.test(scss),
+  ], [true, true, true, true, true, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);
