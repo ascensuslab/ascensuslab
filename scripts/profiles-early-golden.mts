@@ -11,6 +11,10 @@
 //       reload never takes); a return with a copy takes nothing and leaves the slot alone; a re-run before the first
 //       answer (StrictMode's double effect) waits on the same answer; sign-out's drop → the own read
 //   (e) the wiring (the layout, AccountMenu, no warmer row, the hook's one URL)
+//   (f) P1c (2026-12-13): the same boot starts the character list (charactersEarly's statement, behind the same path
+//       check, its own mark): the pages' first list read (useOurCharacters → fetchCharacters) takes it — exactly ONE
+//       /api/characters GET per document load on both pages; a failed take → the page's own GET; StrictMode one GET;
+//       a character write made on Trending or Saved drops it (at its start and its answer); sign-out drops it
 //                                                                    npm run profiles-early:golden   (exit 0 = N/N OK)
 import "./fixtures/css-stub.mts";
 import { readFileSync } from "node:fs";
@@ -37,6 +41,9 @@ if (!E) {
   process.exit(1);
 }
 const K = E.PROFILES_EARLY_KEYS;
+const CE = await import("@/lib/early/charactersEarly");
+const CK = CE.CHARACTERS_EARLY_KEYS;
+const LIST = { characters: [{ id: "c1", name: "Aria", agency_names: ["aria"], avatar_url: null, assets: { face: [], body: [], expressions: [], extra: [] } }] };
 const prof = (handle: string) => ({ handle, name: handle.toUpperCase(), avatar_url: null, network: "instagram", country: "", reel_count: 1, post_count: 0, last_check_at: null, status: "ready", expected_count: null });
 const profAnswer = (...hs: string[]) => ({ profiles: hs.map(prof), source: "agency" });
 const OK = profAnswer("p1", "p2");
@@ -56,7 +63,8 @@ async function boot(script: string, path: string, search: string, answer: Answer
         : (...a: unknown[]) => {
             calls.push(a);
             if (answer === "offline") return Promise.reject(new TypeError("Failed to fetch"));
-            return Promise.resolve({ ok: answer !== "401" && answer !== "503", json: () => (answer === "badjson" ? Promise.reject(new SyntaxError("bad")) : Promise.resolve(OK)) });
+            const body = a[0] === CE.CHARACTERS_READ_PATH ? LIST : OK;
+            return Promise.resolve({ ok: answer !== "401" && answer !== "503", json: () => (answer === "badjson" ? Promise.reject(new SyntaxError("bad")) : Promise.resolve(body)) });
           },
   };
   let threw = false;
@@ -69,7 +77,11 @@ async function boot(script: string, path: string, search: string, answer: Answer
   let rejected = false;
   const p = win[K.answer];
   if (p) await (p as Promise<unknown>).then((v) => (value = v), () => (rejected = true));
-  return { threw, calls, has: !!p, value, rejected, key: win[K.key], at: win[K.at] };
+  // P1c: the character list's slot
+  let list: unknown = "none";
+  const lp = win[CK.answer];
+  if (lp) await (lp as Promise<unknown>).then((v) => (list = v), () => (rejected = true));
+  return { threw, calls, has: !!p, value, rejected, key: win[K.key], at: win[K.at], hasList: !!lp, list, listAt: win[CK.at] };
 }
 const START = [["/trending", ""], ["/saved", ""], ["/saved", "?type=reel"], ["/saved", "?sort=oldest&q=red"]] as const;
 const NOTHING = [
@@ -92,25 +104,32 @@ const NOTHING = [
 ] as const;
 {
   const r = await boot(E.PROFILES_EARLY_BOOT, "/trending", "");
-  check("(a) /trending: ONE read, the hook's URL, no-store, same-origin", r.calls, [[E.PROFILES_URL, { cache: "no-store", credentials: "same-origin" }]]);
+  // P1c REPIN: two reads now — the profiles (the hook's URL), then the character list (fetchCharacters' URL)
+  check("(a) /trending: the profiles read (the hook's URL), then the character list (P1c), each once, no-store, same-origin", r.calls, [[E.PROFILES_URL, { cache: "no-store", credentials: "same-origin" }], ["/api/characters", { cache: "no-store", credentials: "same-origin" }]]);
+  check("(a) P1c: the list's answer and start time kept in charactersEarly's slot", [r.list, typeof r.listAt === "number" && Math.abs((r.listAt as number) - Date.now()) < 5000], [LIST, true]);
   check("(a) the URL is the profiles route", E.PROFILES_URL, "/api/trending/profiles");
   check("(a) keeps the answer, its key and its start time", [r.value, r.key, typeof r.at === "number" && Math.abs((r.at as number) - Date.now()) < 5000], [OK, E.PROFILES_URL, true]);
   for (const [p, q] of START) {
     const o = await boot(E.PROFILES_EARLY_BOOT, p, q);
-    check(`(a) ${p}${q} reads once`, o.calls.length, 1);
+    check(`(a) ${p}${q} reads once each (profiles, the list)`, o.calls.map((c) => c[0]), [E.PROFILES_URL, "/api/characters"]);
   }
   for (const [p, q] of NOTHING) {
     const o = await boot(E.PROFILES_EARLY_BOOT, p, q);
-    check(`(a) ${p}${q} reads nothing`, [o.calls.length, o.has, o.key, o.at], [0, false, undefined, undefined]);
+    check(`(a) ${p}${q} reads nothing (neither)`, [o.calls.length, o.has, o.key, o.at, o.hasList, o.listAt], [0, false, undefined, undefined, false, undefined]);
   }
   for (const a of ["401", "503", "offline", "badjson"] as const) {
     const o = await boot(E.PROFILES_EARLY_BOOT, "/trending", "", a);
-    check(`(a) ${a} → null, never a rejection or a throw`, [o.value, o.rejected, o.threw], [null, false, false]);
+    check(`(a) ${a} → null (both), never a rejection or a throw`, [o.value, o.list, o.rejected, o.threw], [null, null, false, false]);
   }
   const n = await boot(E.PROFILES_EARLY_BOOT, "/saved", "", "nofetch");
-  check("(a) no fetch → nothing, no throw", [n.has, n.threw], [false, false]);
+  check("(a) no fetch → nothing, no throw", [n.has, n.hasList, n.threw], [false, false, false]);
+  // P1c REPIN: each read has its own mark — the profiles' stops only the profiles read, the list's only the list
   const late = await boot(E.PROFILES_EARLY_BOOT, "/trending", "", "ok", { [K.taken]: true });
-  check("(a) after the take (its mark, or a drop) → nothing", [late.calls.length, late.has, late.key], [0, false, undefined]);
+  check("(a) after the profiles' take (its mark, or a drop) → no profiles read; the list still starts", [late.calls.map((c) => c[0]), late.has, late.key, late.hasList], [["/api/characters"], false, undefined, true]);
+  const lateList = await boot(E.PROFILES_EARLY_BOOT, "/saved", "", "ok", { [CK.taken]: true });
+  check("(a) P1c: after the list's take (its mark) → no list read; the profiles still start", [lateList.calls.map((c) => c[0]), lateList.has, lateList.hasList], [[E.PROFILES_URL], true, false]);
+  const both = await boot(E.PROFILES_EARLY_BOOT, "/trending", "", "ok", { [K.taken]: true, [CK.taken]: true });
+  check("(a) both marks → nothing", [both.calls.length, both.has, both.hasList], [0, false, false]);
   check("(a) no `this`, no sloppy-only code (strict module)", /\bthis\b/.test(E.PROFILES_EARLY_BOOT), false);
 }
 
@@ -171,17 +190,22 @@ const container = () => ({ nodeType: 1, tagName: "DIV", nodeName: "DIV", namespa
 type Asked = { url: string; by: "boot" | "page"; answer: (body: unknown, status?: number) => void };
 const asked: Asked[] = [];
 let gets = 0;
-const fakeFetch = (by: "boot" | "page") => (url: string) => {
-  gets++;
+// P1c: the character list's reads are counted and answered apart (the profiles checks below count the profiles only)
+const listAsked: Asked[] = [];
+let listGets = 0;
+const fakeFetch = (by: "boot" | "page") => (url: string, init?: { method?: string }) => {
+  const isList = String(url) === CE.CHARACTERS_READ_PATH && (!init?.method || init.method === "GET");
+  if (isList) listGets++;
+  else gets++;
   return new Promise((resolve) => {
-    asked.push({ url: String(url), by, answer: (body, status = 200) => resolve({ ok: status >= 200 && status < 300, status, json: async () => body }) });
+    (isList ? listAsked : asked).push({ url: String(url), by, answer: (body, status = 200) => resolve({ ok: status >= 200 && status < 300, status, json: async () => body }) });
   });
 };
 g.fetch = fakeFetch("page");
 const win = globalThis as unknown as Record<string, unknown>;
 /** a document load: a fresh window state (no mark, no slot), then the boot as the layout runs it, in this window */
 const docLoad = (path: string, search: string) => {
-  for (const k of Object.values(K)) delete win[k];
+  for (const k of [...Object.values(K), ...Object.values(CK)]) delete win[k];
   vm.runInNewContext(`"use strict";${E!.PROFILES_EARLY_BOOT}`, { window: win, location: { pathname: path, search }, URLSearchParams, fetch: fakeFetch("boot") });
 };
 {
@@ -333,10 +357,128 @@ const docLoad = (path: string, search: string) => {
   const so = menu.slice(menu.indexOf("async function signOut()"), menu.indexOf('router.push("/login")', menu.indexOf("async function signOut()")));
   check("(e) sign-out drops it, after the Supabase sign-out", [/await createClient\(\)\.auth\.signOut\(\);/.test(so), /\n\s*dropProfilesEarly\(\);/.test(so)], [true, true]);
   check("(e) document loads only: the shell's warmers have no profiles row", /profilesEarly|trending\/profiles|PROFILES_URL/.test(src("src/components/shell/warmers.ts")), false);
-  check("(e) profilesEarly.ts imports nothing (the root layout imports it)", /^import /m.test(src("src/lib/early/profilesEarly.ts")), false);
+  // P1c REPIN: it imports charactersEarly.ts (its statement), which imports nothing — the root layout imports both
+  const pe = src("src/lib/early/profilesEarly.ts");
+  check("(e) profilesEarly.ts imports only charactersEarly.ts, which imports nothing (the root layout imports it)", [pe.match(/^import .*$/gm), /^import /m.test(src("src/lib/early/charactersEarly.ts"))], [['import { CHARACTERS_EARLY_START } from "@/lib/early/charactersEarly";'], false]);
+  const bootText = E.PROFILES_EARLY_BOOT;
+  const pathCheck = bootText.indexOf('new URLSearchParams(s).has("folder"))))return;');
+  check("(e) P1c: the boot holds charactersEarly's statement once, behind the profiles boot's path check (the same two documents)", [bootText.split(CE.CHARACTERS_EARLY_START).length - 1, pathCheck > 0 && bootText.indexOf(CE.CHARACTERS_EARLY_START) > pathCheck], [1, true]);
   const tp = src("src/components/trending/TrendingProfiles.tsx");
   check("(e) the hook's one URL is PROFILES_URL (no literal of its own)", [tp.includes('"/api/trending/profiles"'), /fetch\(PROFILES_URL, \{ cache: "no-store" \}\)/.test(tp)], [false, true]);
   check("(e) the take is skipped when the mount started from a copy", /early\.current \?\?= \{ p: fromCopy\.current \? null : takeProfilesEarly\(PROFILES_URL\), done: false \};/.test(tp), true);
+}
+
+// ── (f) P1c: the character list, by behaviour (the boot and the pages' first list read together) ──
+{
+  const { act, createElement: h, StrictMode } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { useOurCharacters } = await import("@/components/trending/useTrendingContext");
+  const { invalidate } = await import("@/lib/clientCache");
+  const L = await import("@/lib/characters");
+  const CH = await import("@/lib/early/characterEarly");
+  let names: string[] = [];
+  function Chars() {
+    names = useOurCharacters().map((c) => c.name);
+    return null;
+  }
+  const mount = async (strict = false) => {
+    const root = createRoot(container() as unknown as Element);
+    await act(async () => {
+      root.render(strict ? h(StrictMode, null, h(Chars)) : h(Chars));
+    });
+    return root;
+  };
+  const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+  const answerList = async (by: "boot" | "page", body: unknown, status = 200) => {
+    const i = listAsked.findIndex((a) => a.by === by);
+    if (i < 0) throw new Error(`no ${by} list read asked`);
+    const [a] = listAsked.splice(i, 1);
+    await act(async () => a.answer(body, status));
+    await tick();
+  };
+  const leave = (root: ReturnType<typeof createRoot>) => act(async () => root.unmount());
+  const fresh = () => {
+    asked.length = 0;
+    listAsked.length = 0;
+    gets = 0;
+    listGets = 0;
+    names = [];
+    invalidate(L.CHARACTERS_KEY); // the client cache: a new document has none
+  };
+  const OTHER = { characters: [{ ...LIST.characters[0], id: "c2", name: "Elena", agency_names: ["elena"] }] };
+
+  // 1. a document load of /trending and of /saved: ONE /api/characters GET in all, the boot's, its list shown
+  for (const [path, search] of [["/trending", ""], ["/saved", ""], ["/saved", "?type=reel"]] as const) {
+    fresh();
+    docLoad(path, search);
+    const r = await mount();
+    await answerList("boot", LIST);
+    check(`(f1) ${path}${search}: exactly ONE /api/characters GET per document load (the boot's), none by the page; the names from it`, [listGets, listAsked.length, names], [1, 0, ["Aria"]]);
+    check(`(f1) ${path}${search}: the list's slot is taken (its mark set, its keys cleared)`, [win[CK.taken], win[CK.answer], win[CK.at]], [true, undefined, undefined]);
+    await leave(r);
+  }
+  // 2. no boot (a query / a folder): ONE GET, the page's own, as before
+  for (const [path, search] of [["/trending", "?view=profiles"], ["/saved", "?folder=trash"]] as const) {
+    fresh();
+    docLoad(path, search);
+    const r = await mount();
+    check(`(f2) ${path}${search}: no boot read, ONE list GET by the page`, [listGets, listAsked.map((a) => a.by)], [1, ["page"]]);
+    await answerList("page", OTHER);
+    check(`(f2) ${path}${search}: its names show`, names, ["Elena"]);
+    await leave(r);
+  }
+  // 3. a failed take (401, a bad shape, too old) → the page's own GET; its answer shows
+  for (const [label, body, status, age] of [["401", { error: "no" }, 401, 0], ["a bad shape", { characters: "x" }, 200, 0], ["too old", LIST, 200, 10_500]] as const) {
+    fresh();
+    docLoad("/trending", "");
+    if (age) win[CK.at] = Date.now() - age;
+    const r = await mount();
+    if (!age) await answerList("boot", body, status);
+    check(`(f3) the boot's list ${label} → the page's own GET`, listAsked.map((a) => a.by).filter((b) => b === "page"), ["page"]);
+    await answerList("page", OTHER);
+    check(`(f3) ${label}: the own answer's names show`, names, ["Elena"]);
+    listAsked.length = 0;
+    await leave(r);
+  }
+  // 4. StrictMode's double effect: still ONE GET (the client cache shares the first read, which takes the boot's)
+  fresh();
+  docLoad("/saved", "");
+  let r = await mount(true);
+  await answerList("boot", LIST);
+  check("(f4) StrictMode: ONE /api/characters GET (the boot's), the names from it", [listGets, listAsked.length, names], [1, 0, ["Aria"]]);
+  await leave(r);
+  // 5. a character write made on Trending or Saved drops the list's slot at its start and again at its answer
+  for (const path of ["/trending", "/saved"]) {
+    fresh();
+    docLoad(path, "");
+    const p = L.updateCharacter("c1", { name: "Aria 2" } as never).catch(() => null);
+    const atStart = [win[CK.answer], win[CK.taken]];
+    win[CK.answer] = Promise.resolve(LIST); // a list read that began while the write was in flight
+    win[CK.at] = Date.now();
+    const w = asked.find((a) => a.url === "/api/characters");
+    if (w) asked.splice(asked.indexOf(w), 1);
+    await act(async () => w?.answer({ character: { ...LIST.characters[0], name: "Aria 2" } }));
+    await p;
+    const atAnswer = [win[CK.answer], win[CK.taken]];
+    r = await mount();
+    check(`(f5) ${path}: a character write drops the list's slot at its start and at its answer; the page then reads itself`, [!!w, atStart, atAnswer, listAsked.map((a) => a.by)], [true, [undefined, true], [undefined, true], ["boot", "page"]]);
+    await answerList("page", OTHER);
+    check(`(f5) ${path}: the fresh list shows`, names, ["Elena"]);
+    listAsked.length = 0;
+    await leave(r);
+  }
+  // 6. sign-out's drop (AccountMenu: dropCharacterEarly) before the page mounts → the page reads itself
+  fresh();
+  docLoad("/trending", "");
+  CH.dropCharacterEarly();
+  r = await mount();
+  check("(f6) sign-out's drop → the page's own list GET (the boot's list is never shown)", listAsked.map((a) => a.by).sort(), ["boot", "page"]);
+  await answerList("page", OTHER);
+  check("(f6) the own list shows", names, ["Elena"]);
+  await leave(r);
+  const menu = src("src/components/shell/AccountMenu.tsx");
+  const so = menu.slice(menu.indexOf("async function signOut()"), menu.indexOf('router.push("/login")', menu.indexOf("async function signOut()")));
+  check("(f6) sign-out drops the list's slot (dropCharacterEarly), after the Supabase sign-out", /await createClient\(\)\.auth\.signOut\(\);[\s\S]*\n\s*dropCharacterEarly\(\);/.test(so), true);
 }
 
 console.log(`profiles-early golden: ${pass}/${pass + fail} OK`);
