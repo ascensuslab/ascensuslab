@@ -165,11 +165,22 @@ check("wiring: the middleware, the (app) layout and the API gate pass the keys; 
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "golden-anon";
   const active: Record<string, boolean> = {};
   const reads: { id: string; via: "client" | "plain"; bearer: string | null }[] = [];
+  const refreshSubs: Record<string, string> = {};
+  const refreshes: string[] = [];
   const was = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     const h = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
     if (u.pathname.endsWith("/.well-known/jwks.json")) return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { "content-type": "application/json" } });
+    // OP9 (v)'s pin: a session refresh (an expired access token + a refresh token the fake knows) → a new session
+    if (u.pathname === "/auth/v1/token") {
+      const rt = String((JSON.parse(String(init?.body ?? "{}")) as { refresh_token?: unknown }).refresh_token ?? "");
+      const sub = refreshSubs[rt];
+      if (!sub) return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400, headers: { "content-type": "application/json" } });
+      refreshes.push(rt);
+      const access_token = await signFor(sub);
+      return new Response(JSON.stringify({ access_token, token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: `${rt}-next`, user: { id: sub, aud: "authenticated", role: "authenticated", email: "golden@example.com" } }), { status: 200, headers: { "content-type": "application/json" } });
+    }
     if (u.pathname === "/rest/v1/profiles") {
       const id = (u.searchParams.get("id") ?? "").replace(/^eq\./, "");
       reads.push({ id, via: h.has("x-client-info") ? "client" : "plain", bearer: h.get("authorization") });
@@ -248,6 +259,34 @@ check("wiring: the middleware, the (app) layout and the API gate pass the keys; 
       [200, null, "1", null, true],
       [307, null, null, "/login", false],
     ]);
+    // the rewrite carries the request: a session the middleware just refreshed reaches the route (its cookie header, as
+    // NextResponse.next({ request }) passes it to a page), and the new cookies ride on the answer
+    {
+      const now = Math.floor(Date.now() / 1000);
+      const hd = b64u(JSON.stringify({ alg: "ES256", typ: "JWT", kid: "test-kid-1" }));
+      const pl = b64u(JSON.stringify({ sub: O, email: "golden@example.com", role: "authenticated", aud: "authenticated", exp: now - 60 }));
+      const sig = await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, Buffer.from(`${hd}.${pl}`));
+      const oldToken = `${hd}.${pl}.${b64u(sig)}`;
+      refreshSubs["golden-refresh-o"] = O;
+      const session = { access_token: oldToken, token_type: "bearer", expires_in: -60, expires_at: now - 60, refresh_token: "golden-refresh-o", user: { id: O, aud: "authenticated", role: "authenticated", email: "golden@example.com" } };
+      const res = await middleware(new NextRequest(`https://www.ascensuslab.com/o/${G}:0`, { method: "GET", headers: { ...DOC, cookie: `sb-mwhopsgoldenproject0-auth-token=base64-${b64u(JSON.stringify(session))}; rs_hub_auto=1` } }));
+      const tokenIn = (cookies: string): string | null => {
+        const m = /sb-mwhopsgoldenproject0-auth-token=base64-([A-Za-z0-9_-]+)/.exec(cookies);
+        if (!m) return null;
+        try {
+          return (JSON.parse(Buffer.from(m[1], "base64url").toString("utf8")) as { access_token?: string }).access_token ?? null;
+        } catch {
+          return null;
+        }
+      };
+      const fwd = tokenIn(res.headers.get("x-middleware-request-cookie") ?? "");
+      const set = tokenIn(res.headers.get("set-cookie") ?? "");
+      check("OP9 (v) a refreshed session: /o/<labId> is still rewritten; the route gets the NEW session in its cookie header (the request goes with the rewrite) and the answer sets it", [
+        res.headers.get("x-middleware-rewrite"), refreshes.includes("golden-refresh-o"),
+        (res.headers.get("x-middleware-override-headers") ?? "").split(",").includes("cookie"),
+        !!fwd && fwd !== oldToken, fwd === set,
+      ], [`https://www.ascensuslab.com/o/${G}:0/go`, true, true, true, true]);
+    }
   } finally {
     Date.now = realNow;
     globalThis.fetch = was;
