@@ -130,6 +130,12 @@ export function setHerPick(s: ScSettings, characterId: string | null, k: ScHerKe
   else her[k] = v ?? "";
   return { ...s, her, herFor: characterId ?? "" };
 }
+/** HFD8 (the owner 12-13 09:56Z: "the defaults dont get replaced"): the character switched in the bar (keep/followHer) —
+ *  her picks and extras made for another character go, so each character starts from her own suggested references, a
+ *  character picked again too; products, props and the scene stay. Pure. */
+export function scForHer(s: ScSettings, characterId: string | null): ScSettings {
+  return s.herFor === "" || s.herFor === (characterId ?? "") ? s : { ...s, her: {}, herFor: "", items: s.items.filter((i) => i.role !== "extra") };
+}
 /** her extras are hers: they stay only while she is the one picked. Pure. */
 export const itemsFor = (s: Pick<ScSettings, "items" | "herFor">, characterId: string | null): ScItem[] =>
   s.items.filter((i) => i.role !== "extra" || (!!characterId && s.herFor === characterId));

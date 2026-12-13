@@ -24,7 +24,7 @@ import { providersOfRun } from "@/lib/providers";
 import { studioKindOf } from "@/lib/studio/play";
 import { normalizeTags } from "@/lib/studio/tags";
 import {
-  SC_DEFAULTS, SC_ENGINE, checkPrompt, generateBlocked, herOf, isScEngine, itemsFor, missingLine, readScSettings, scBindingOf, scBoxPrompt, scCondenseOf, scLengthOf, scManifestOf, scRequestOf, scSentPrompt, scSettingsValue, scTagRefs, sentImages, setHerPick, tagOfUrl, writeBlocked,
+  SC_DEFAULTS, SC_ENGINE, checkPrompt, generateBlocked, herOf, isScEngine, itemsFor, missingLine, readScSettings, scBindingOf, scBoxPrompt, scCondenseOf, scLengthOf, scManifestOf, scRequestOf, scSentPrompt, scSettingsValue, scForHer, scTagRefs, sentImages, setHerPick, tagOfUrl, writeBlocked,
   type ScHer, type ScItem,
 } from "@/lib/studio/seedanceCreative";
 
@@ -291,6 +291,15 @@ await ok("S3 her references: hers by default, the bar's picks for HER only, ↶ 
   const withExtra = { ...s, items: [...items, { role: "extra" as const, url: S("c/tattoo.png"), label: "Tattoo" }] };
   assert.equal(itemsFor(withExtra, HER).length, 4);
   assert.equal(itemsFor(withExtra, OTHER).length, 3, "her extras leave with her");
+});
+await ok("S3b HFD8: a character switch starts her from her own references — her picks and extras for the character before go (picked again too); products, props, the scene stay", () => {
+  const s = { ...setHerPick(setHerPick(SC_DEFAULTS, HER, "face", null), HER, "body", null), items: [...items, { role: "extra" as const, url: S("c/tattoo.png"), label: "Tattoo" }] };
+  assert.deepEqual(herOf(s, HER, own4), { ...own4, face: null, body: null }, "taken out for her: gaps");
+  const back = scForHer(scForHer(s, OTHER), HER);
+  assert.deepEqual(herOf(back, HER, own4), own4, "switched away and back: hers again");
+  assert.deepEqual(back.items, items, "her extra goes; the rest stay");
+  assert.equal(scForHer(s, HER), s, "the same character: untouched");
+  assert.equal(scForHer(SC_DEFAULTS, OTHER), SC_DEFAULTS, "nothing picked: untouched");
 });
 await ok("S4 Generate's pictures: his manifest's order, tags on the tiles, and the clip never among them", () => {
   const her = { ...own4, outfit: S("o.png") };

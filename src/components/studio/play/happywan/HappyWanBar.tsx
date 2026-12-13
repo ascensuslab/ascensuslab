@@ -3,7 +3,7 @@
 // own pieces — the reel and her pictures in Character swap's panel (SlotsPanel: a tile per picture HappyWan gets, ↶ puts
 // hers back), the foot as Seedance creative's (Settings folded = HappyWan's own rows from its Atlas schema, the reason
 // Generate is blocked, Generate with its price). Only the bar is the engine's: its tries are the Studio's own.
-// HFD4: her 360° videos (her page's) lead her plain list when she has them — a video tile like the reel's.
+// HFD4: her videos lead her plain list — a video tile like the reel's (HFD8: no longer added by default; a draft's own).
 // EP1 (2026-12-13, docs/changes/2026-12-13-engine-prompt-ep1.md): every tile wears its prompt tag as a plain model's
 // (the reel vid1, her videos vid2 …, her pictures img1 …), the Control row sits under the references, and the foot IS
 // the plain model's (composer/PromptFoot): the Template button, the prompt with tag chips, Settings, Generate.

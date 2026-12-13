@@ -5,7 +5,7 @@
 // (its Atlas schema, as a plain model's rows, less what the engine fills), Generate's price, and the press: ONE run of
 // the system workflow "HappyWan swap" (/api/studio/happywan), a try of the strip like every engine's (the owner, 12-12:
 // "you're just adding an engine"). The Output side is the Studio's own: nothing here reads tries.
-// HFD4: her 360° videos (her page's) as her suggested references in place of her pictures, their seconds in the price.
+// HFD4: her videos as references, their seconds in the price (HFD8: her suggested ones are her pictures, never videos).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "@/components/ui/feedback";

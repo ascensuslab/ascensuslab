@@ -171,3 +171,24 @@ except for that dubbing model" · "remove character swap please".
 Gates: tsc 0 · lint 0 errors · happywan:golden 29/29 (W6 new; W1/S2/V7 repinned for the new control) ·
 character-swap-video 225/225 (two menu pins repinned) · studio:play 139/139 · character-swap 297/297 ·
 seedance-creative 22 · voice-engine 19/19 · system-runs 25/25 · models:run 133/133 · wan 7/7 · build clean.
+
+## HFD8 · her defaults are pictures; a character switch brings the new one's (12-13 ~10:00Z)
+
+The owner, 12-13 09:56Z, with a screen recording (Isa → Anna Lush → Elena → Aria in Motion control: Aria came up with
+no references, only ↶): "the defaults dont get replaced for aria?? also make sure the defaults that get added are
+always images not videos...".
+
+- **Cause**: the bar keeps its picks by the character they were made for (`herFor`) and kept them while other
+  characters were picked; Aria's pictures had been taken out earlier in that draft, so picking her again showed the
+  gaps (↶ was the only way back). Seedance creative kept its picks the same way.
+- **Fix**: the character menu's switch (`keep/followHer.ts`) drops what was picked or taken out for the character
+  before — `hwForHer` (her picks, outfit, extras, videos) and `scForHer` (her picks and extras; products, props and
+  the scene stay). Each character starts from her own suggested references, a character picked again too. The prompt
+  box, Control and the models' settings stay.
+- **Defaults**: `hwOwnOf` = her pictures, always; her 360° videos (HFD4) are no longer added by default. A draft that
+  kept some still sends them; nothing else adds a video to References today (a reel dropped there gives a frame).
+- A draft saved with her pictures taken out still shows them out until ↶ or a switch away and back.
+
+Gates: tsc 0 · lint 0 errors · happywan:golden 36/36 (V8 new; V1 repinned: her pictures by default) ·
+seedance-creative 26 (S3b new) · studio:keep 39/39 · studio:play 139/139 · character-swap 297/297 ·
+character-swap-video 225/225 · run-tray 31/31 · voice-engine 19/19 · wan 7/7 · build clean.
