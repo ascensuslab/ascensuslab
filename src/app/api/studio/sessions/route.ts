@@ -6,7 +6,8 @@ import { SessionRefusal, clearSession, createSession, deleteSession, listSession
 // The Studio's sessions (SS1; src/lib/studio/sessions.ts): a grouping of the tries, nothing more. Session auth; the
 // account's own (team mode: the data owner's); service-role writes scoped to it. Never cached.
 //   GET ?studio=image|video          → { sessions: [{ id, name, studio, earlier, at, by? }] } (oldest first; made: the first one)
-//   POST { studio, name?, id? }      → { session }  (a new one; name left out = the lowest free "Session N"; id = the page's;
+//   POST { studio, name?, id? }      → { session }  (a new one; name left out = the lowest free "<person> session N" (SN1),
+//                                    "Session N" when the person has no name; id = the page's;
 //                                    SM1: `by` = the signed-in person)
 //   PATCH { id, name }               → { session } | 404
 //   PATCH { id, clear: true }        → { session } | 404  (every try so far leaves the session, whatever its state; runs untouched)
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => null)) as { studio?: unknown; name?: unknown; id?: unknown } | null;
     const studio = readStudioScope(body?.studio);
     if (!studio) return bad('Send { studio: "all" | "image" | "video", name? }.');
-    return NextResponse.json({ session: await createSession(createAdminClient(), user.id, user.actorId, studio, body?.name, body?.id) }, { headers: NO_STORE });
+    return NextResponse.json({ session: await createSession(createAdminClient(), user.id, user.actorId, studio, body?.name, body?.id, user.actorName) }, { headers: NO_STORE });
   } catch (err) {
     if (err instanceof SessionRefusal) return bad(err.message, err.status);
     return failed(err);

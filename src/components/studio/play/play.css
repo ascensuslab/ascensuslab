@@ -531,6 +531,13 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
   .st-play .bp-main.st-sessfull .bp-try::before{content:"";display:block;padding-top:133.333%}
   .st-play .bp-main.st-sessfull[data-studio="video"] .bp-try::before{padding-top:177.778%}
   .st-play .bp-main.st-sessfull .st-sessempty{grid-column:1/-1;margin:24px 0}
+  /* SN1 (12-13, Bartolic: "when opening sessions make a bigger space to see all session like make it 3x height so all will
+     fit"): in the Sessions view the chips wrap onto lines instead of running off sideways — the header grows with them, up
+     to 3x its height (4 rows of chips); past that the chips scroll down. The other items stay on the top line. */
+  .st-play .bp-main.st-sessfull>.bp-runs>.hd{height:auto;min-height:48px;align-items:flex-start;padding-block:10px;box-sizing:border-box}
+  .st-play .bp-main.st-sessfull>.bp-runs>.hd .m,.st-play .bp-main.st-sessfull>.bp-runs>.hd .lnk{line-height:var(--h-ctl)}
+  .st-play .bp-main.st-sessfull .st-sessbar{align-items:flex-start}
+  .st-play .bp-main.st-sessfull .st-sess{flex-wrap:wrap;overflow:hidden auto;max-height:calc(var(--h-ctl) * 4 + 18px)}
 }
 @media (max-width:700px){
   .st-sessbtn{display:none}

@@ -14,6 +14,9 @@
 // person; the open one stays in view); a manager deletes only the sessions they made, an owner any (`mayDeleteSession`,
 // the server's rule too). A session with no maker recorded (made before SM1, or the Studio's first one) is nobody's: it
 // is not under "Only my sessions", and only an owner deletes it.
+// SN1 (2026-12-13, Bartolic: "from now on sessions i create are marked as my name session and number"): a new session is
+// named after the person who makes it — "Daniel session 3", the lowest number free among their own; a person with no
+// name kept → "Session N" as before. Sessions made before keep their names.
 
 import type { StudioKind } from "@/lib/studio/play";
 import type { TeamRole } from "@/lib/team";
@@ -44,6 +47,8 @@ export const SESSION_LIMITS = { count: 60, name: 40, out: 1000, removeAtOnce: 50
 export const SESSION_WORDS = {
   first: "Session 1",
   named: (n: number) => `Session ${n}`,
+  /** SN1: a new session's name, after its maker */
+  namedBy: (who: string, n: number) => `${who} session ${n}`,
   add: "New session",
   empty: "No tries in this session yet. What you make here lands here.",
   gone: "Session deleted",
@@ -157,12 +162,22 @@ export const readOut = (v: unknown): string[] | undefined => {
   return out.length ? out.slice(-SESSION_LIMITS.out) : undefined;
 };
 
-/** the next default name: the lowest "Session N" not in use (the owner, 12-02: "the least possible number"). Pure. */
-export function nextSessionName(list: readonly { name: string }[]): string {
-  const used = new Set(list.map((s) => Number(/^Session (\d+)$/.exec(s.name.trim())?.[1] ?? 0)));
+/** SN1: the person's name as a session name starts — one line, its first letter capital ("daniel" → "Daniel"), capped so
+ *  " session NN" still fits the name's cap; none → null. Pure. */
+export function sessionMakerWord(name: unknown): string | null {
+  const s = typeof name === "string" ? name.trim().replace(/\s+/g, " ").slice(0, SESSION_LIMITS.name - 12).trim() : "";
+  return s ? s[0].toUpperCase() + s.slice(1) : null;
+}
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** the next default name: the lowest number not in use (the owner, 12-02: "the least possible number") — SN1: after its
+ *  maker, "Daniel session N" among their own; no maker name → "Session N". Pure. */
+export function nextSessionName(list: readonly { name: string }[], maker?: string | null): string {
+  const who = sessionMakerWord(maker);
+  const re = who ? new RegExp(`^${escapeRe(who)} session (\\d+)$`, "i") : /^Session (\d+)$/;
+  const used = new Set(list.map((s) => Number(re.exec(s.name.trim())?.[1] ?? 0)));
   let n = 1;
   while (used.has(n)) n++;
-  return SESSION_WORDS.named(n);
+  return who ? SESSION_WORDS.namedBy(who, n) : SESSION_WORDS.named(n);
 }
 /** the tabs' order: "Session N" by its number, then the renamed ones as made (SS1g: with the lowest free number reused,
  *  the made order read "Session 2, Session 1, Session 4"). Pure. */

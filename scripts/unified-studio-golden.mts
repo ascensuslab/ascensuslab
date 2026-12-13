@@ -1,4 +1,4 @@
-// US1 · Unified Studio golden (2026-12-05): offline checks covering the Image + Video Studio merge.
+// US1 · Unified Studio golden (2026-12-05): offline checks covering the Image + Video Studio merge. H = SN1 (12-13).
 //   A  Navigation: Studio is a single plain tab → /studio; /studio, /studio/images, /studio/videos all light Studio
 //   B  Routes: /studio renders unified StudioPlay (with all CSS imports); /studio/images & /studio/videos redirect cleanly
 //   C  Sessions: mergeUnifiedSessions folds duplicate untouched earlier "Session 1" rows without losing renamed sessions,
@@ -13,7 +13,7 @@
 import { readFileSync } from "node:fs";
 import { destOf, groupOf, groupTitleOf, STRIP_GROUPS, STRIP_TABS } from "@/components/shell/dest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { SESSION_LIMITS, SESSION_WORDS, cleanTryKeys, inSession, isOut, mayDeleteSession, readOut, shownSessions, withOut, type StudioSession } from "@/lib/studio/session";
+import { SESSION_LIMITS, SESSION_WORDS, cleanTryKeys, inSession, isOut, mayDeleteSession, nextSessionName, readOut, shownSessions, withOut, type StudioSession } from "@/lib/studio/session";
 import { SessionRefusal, createSession, deleteSession, listSessions, mergeUnifiedSessions, readStudioScope } from "@/lib/studio/sessions";
 
 let pass = 0;
@@ -384,6 +384,24 @@ function check(name: string, got: unknown, want: unknown) {
     hook.includes("mayDeleteSession(x, { id: me, role: team.role })") && hook.includes("shownSessions(list, me, mineOn"),
     route.includes("createSession(createAdminClient(), user.id, user.actorId,") && route.includes("{ id: user.actorId, role: user.role }"),
   ], [true, true, true, true]);
+
+  // H · SN1 (12-13, Bartolic): a new session is named after the person who makes it — "Daniel session N", the lowest
+  // number free among their own; no name → "Session N" as before
+  check("H nextSessionName: after the maker (first letter capital, lowest free among their own; others' and old names don't count); no name → Session N", [
+    nextSessionName([], "daniel"),
+    nextSessionName([{ name: "Daniel session 1" }, { name: "daniel session 3" }, { name: "Adam session 2" }, { name: "Session 2" }], "daniel"),
+    nextSessionName([{ name: "Daniel session 1" }], "Adam"),
+    nextSessionName([{ name: "Session 1" }, { name: "Session 2" }], "  "),
+    nextSessionName([{ name: "Session 1" }]),
+    nextSessionName([{ name: "A.b session 1" }, { name: "Axb session 2" }], "a.b"),
+  ], ["Daniel session 1", "Daniel session 2", "Adam session 1", "Session 3", "Session 2", "A.b session 2"]);
+  const byName = await createSession(admin, ACC, ADAM, "all", undefined, "bbbbbbbb-0000-4000-8000-000000000011", "adam");
+  const noName = await createSession(admin, ACC, ME, "all", undefined, "bbbbbbbb-0000-4000-8000-000000000012", null);
+  check("H createSession with no name given: after the person's name; none → Session N", [byName.name, noName.name], ["Adam session 1", "Session 1"]);
+  check("H wiring: the page names a new session after the person; the route hands the server their name", [
+    hook.includes("nextSessionName(list, team.actor.name)"),
+    route.includes("body?.id, user.actorName)"),
+  ], [true, true]);
 }
 
 console.log(`unified-studio golden: ${pass}/${pass + fail}`);
