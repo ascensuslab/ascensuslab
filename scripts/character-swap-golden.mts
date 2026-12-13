@@ -472,7 +472,7 @@ ok(/<HerLook key=\{c\.id\} c=\{c\} phone=\{phone\} onSaved=\{settle\} \/>/.test(
 const pics = readFileSync("src/components/studio/play/swap/SwapPics.tsx", "utf8");
 ok(/<SwapPics\b/.test(page) && !/SwapBlock|SwapVideoBlock|cs-her/.test(page + readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8")) &&
   /<SlotsPanel label=/.test(pics) && /const HER_KEYS = \["face", "bust", "body"\] as const;/.test(pics) && /`Drop the \$\{what\} to reproduce`/.test(pics), "S the bar: the pictures panel in fixed places (the picture, her face, bust, body; BK1 repin: the empty place sits in the \"Drop more\" ternary)");
-ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => onHerSet\(k, null\)/.test(pics) && /aimed: true/.test(pics), "S her three: replaced or taken out for this bar (↶ puts hers back), a drop on her tile replaces it");
+ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSet\(k, null\)/.test(pics) && /aimed: true/.test(pics) && /key: "her:add"/.test(pics) && !/empty: name/.test(pics), "S her three: replaced or taken out for this bar (↶ puts hers back), a drop on her tile replaces it; HFD3: a plain list, one plain add place (no place named for what is expected)");
 
 // DT1 · the Draw tool
 {

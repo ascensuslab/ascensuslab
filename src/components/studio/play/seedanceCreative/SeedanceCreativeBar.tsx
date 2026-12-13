@@ -12,7 +12,7 @@ import { tipAttrs } from "@/components/ui/HoverTips";
 import { isShapeField } from "@/lib/studio/play";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
 import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_LIMITS, SC_MAX_IMAGES } from "@/lib/seedanceCreative/model";
-import { APPEAL_NAMES, PHYSICS_NAMES, SC_HER_KEYS, SC_HER_NAMES, SC_WORDS, type ScItem } from "@/lib/studio/seedanceCreative";
+import { APPEAL_NAMES, PHYSICS_NAMES, SC_HER_KEYS, SC_WORDS, type ScItem } from "@/lib/studio/seedanceCreative";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import ShapePicker from "../ShapePicker";
 import { useFold } from "../useFold";
@@ -81,32 +81,24 @@ export function ScBlock({ c, herName, hasHer, clipReady, incoming, aim, onAdd, o
       ? [{ key: "clip:incoming", pic: null, tag: "", onClick: null, clickLabel: "Bringing the clip over", empty: "Bringing it over…", onRemove: null, onBack: null, busy: true }]
       : [{ key: "clip:more", pic: null, tag: "", onClick: onAdd, clickLabel: SOURCE, empty: "Drop the clip", count: `at most ${c.clipMax} s`, onRemove: null, onBack: null, add: true, drop: true }];
 
-  // ── her four, then more of her ──
-  const hers = SC_HER_KEYS.map((k): PicSlot => {
+  // ── her references: ONE plain list (HFD3, the owner 12-13: "it should just be references … whats added by default is
+  //    recommended"): her suggested ones, the ones added, one plain place that adds — no place says what is expected ──
+  const hers = SC_HER_KEYS.flatMap((k): PicSlot[] => {
     const url = c.her[k];
-    const name = SC_HER_NAMES[k];
-    return {
+    if (!url) return [];
+    return [{
       key: `her:${k}`,
-      pic: url ? { url, kind: "image", label: name, from: "" } : null,
-      tag: url ? c.tagOf(url) : "",
-      // HFD2: a filled place opens the Lightbox (a drop on it replaces it); every place is a suggestion
-      onClick: url ? () => onOpen(url) : !hasHer ? onPickHer : () => pick(k),
-      clickLabel: url
-        ? `${name}${c.tagOf(url) ? ` · ${c.tagOf(url)}` : ""} — see it bigger. Drop another picture on it to replace it`
-        : !hasHer
-          ? "Pick her"
-          : picking(k)
-            ? "Press + on a picture on the right, or click here to stop"
-            : `Pick her ${name.toLowerCase()} for this bar on the right, or drop one here`,
-      empty: picking(k) ? "Pick on the right" : name,
-      onRemove: url ? () => c.setHer(k, null) : null,
-      onBack: c.picked(k) ? () => c.setHer(k, undefined) : null,
-      backLabel: `Put her own ${name.toLowerCase()} back`,
-      on: picking(k),
-      add: !url && hasHer && !picking(k),
-      place: hasHer ? scSpot(k) : undefined,
+      pic: { url, kind: "image", label: c.tagOf(url) || "Her", from: "" },
+      tag: c.tagOf(url),
+      onClick: () => onOpen(url),
+      clickLabel: `${c.tagOf(url) ? `${c.tagOf(url)} — ` : ""}see it bigger. Drop another picture on it to replace it`,
+      empty: "",
+      onRemove: () => c.setHer(k, null),
+      onBack: c.picked(k) && !!c.own[k] && c.own[k] !== url ? () => c.setHer(k, undefined) : null,
+      backLabel: "Put her suggested picture back",
+      place: scSpot(k),
       over: over === k,
-    };
+    }];
   });
   const itemSlot = (i: ScItem): PicSlot => ({
     key: `${i.role}:${i.url}`,
@@ -133,13 +125,17 @@ export function ScBlock({ c, herName, hasHer, clipReady, incoming, aim, onAdd, o
     place: scSpot(k),
     over: over === k,
   });
+  // HFD3: her one plain add place (no character: pick her; one of her suggested taken out: ↶ puts them back)
+  const herAdd: PicSlot = !hasHer
+    ? { key: "her:pick", pic: null, tag: "", onClick: onPickHer, clickLabel: "Pick her: her suggested pictures come in", empty: "Pick her", onRemove: null, onBack: null, add: true }
+    : { ...addSlot("extra"), empty: picking("extra") ? "Pick on the right" : "Drop more pictures", onBack: c.removedOwn ? c.restoreOwn : null, backLabel: "Put her suggested pictures back" };
   const extras = c.items.filter((i) => i.role === "extra");
   const things = c.items.filter((i) => i.role !== "extra");
   const full = c.images >= SC_MAX_IMAGES;
 
   const groups: SlotGroup[] = [
     { key: "clip", title: "Clip", note: SC_WORDS.clipNote, place: SC_CLIP_PLACE, slots: clipSlots },
-    { key: "her", title: herName ? `${herName}'s references` : "Her references", note: null, slots: [...hers, ...extras.map(itemSlot), ...(full ? [] : [addSlot("extra")])] },
+    { key: "her", title: herName ? `${herName}'s references` : "References", note: null, slots: [...hers, ...extras.map(itemSlot), ...(full ? [] : [herAdd])] },
     {
       key: "things",
       title: "Products, props, scene",

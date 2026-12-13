@@ -8,7 +8,7 @@ import { Icon, Menu } from "@/components/blueprints/bits";
 import { SeedSetting, Setting } from "@/components/playground/InputsPanel";
 import { isShapeField } from "@/lib/studio/play";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
-import { HW_CONTROLS, HW_MAX_PICS, HW_PROMPT_MAX, HW_REF_KEYS, HW_REF_NAMES, HW_SCENE_TOKEN, hwControlOf, hwIsDepth, hwMaxSecondsOf, outfitWordsOf } from "@/lib/happywan/model";
+import { HW_CONTROLS, HW_MAX_PICS, HW_PROMPT_MAX, HW_REF_KEYS, HW_SCENE_TOKEN, hwControlOf, hwIsDepth, hwMaxSecondsOf, outfitWordsOf } from "@/lib/happywan/model";
 import { HW_WORDS } from "@/lib/studio/happywanEngine";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import ShapePicker from "../ShapePicker";
@@ -75,40 +75,30 @@ export function HwBlock({ c, herName, hasHer, reelReady, incoming, aim, onAdd, o
       ? [{ key: "reel:incoming", pic: null, tag: "", onClick: null, clickLabel: "Bringing the reel over", empty: "Bringing it over…", onRemove: null, onBack: null, busy: true }]
       : [{ key: "reel:more", pic: null, tag: "", onClick: onAdd, clickLabel: SOURCE, empty: "Drop the reel", count: `first ${hwMaxSecondsOf(c.settings.control)} s`, onRemove: null, onBack: null, add: true, drop: true }];
 
-  // ── her six, in the order HappyWan gets them — HFD2: suggestions, every one optional; a filled one opens the Lightbox
-  //    (no name tag on it: the picture says what it is), a drop on it replaces it ──
-  const hers = HW_REF_KEYS.map((k): PicSlot => {
+  // ── her pictures: ONE plain list (HFD3, the owner 12-13: "it should just be references … whats added by default is
+  //    recommended"): her suggested ones as the engine added them, then the ones added, then one plain place that adds.
+  //    No place says what is expected; a filled one opens the Lightbox, a drop on it replaces it, × takes it out ──
+  const hers = HW_REF_KEYS.flatMap((k): PicSlot[] => {
     const url = c.refs[k];
-    const name = HW_REF_NAMES[k];
-    const token = c.tagOf(url);
-    const words = k === "outfit" && url ? outfitWordsOf(c.settings.outfitLabel) : "";
-    return {
+    if (!url) return [];
+    const words = k === "outfit" ? outfitWordsOf(c.settings.outfitLabel) : "";
+    return [{
       key: `her:${k}`,
-      pic: url ? { url, kind: "image", label: name, from: "" } : null,
+      pic: { url, kind: "image", label: c.tagOf(url) || "Her", from: "" },
       tag: "",
-      onClick: url ? () => onOpen(url) : !hasHer ? onPickHer : () => pick(k),
-      clickLabel: url
-        ? `${name} · ${token}${words ? ` · ${words}` : ""} — see it bigger. Drop another picture on it to replace it`
-        : !hasHer
-          ? "Pick her"
-          : c.pickFor === k
-            ? "Press + on a picture on the right, or click here to stop"
-            : `${k === "outfit" ? "Pick an outfit in the Library on the right" : `Pick her ${name.toLowerCase()} on the right`}, or drop one here`,
-      empty: c.pickFor === k ? "Pick on the right" : name,
-      onRemove: url ? () => c.setHer(k, null) : null,
-      onBack: c.picked(k) && (k !== "outfit" || !!c.own.outfit) ? () => c.setHer(k, undefined) : null,
-      backLabel: `Put her own ${name.toLowerCase()} back`,
-      on: c.pickFor === k,
-      add: !url && hasHer && c.pickFor !== k,
-      place: hasHer ? hwSpot(k) : undefined,
+      onClick: () => onOpen(url),
+      clickLabel: `${c.tagOf(url)}${words ? ` · ${words}` : ""} — see it bigger. Drop another picture on it to replace it`,
+      empty: "",
+      onRemove: () => c.setHer(k, null),
+      onBack: c.picked(k) && !!c.own[k] && c.own[k] !== url ? () => c.setHer(k, undefined) : null,
+      backLabel: "Put her suggested picture back",
+      place: hwSpot(k),
       over: over === k,
-    };
+    }];
   });
-
-  // ── HFD2: more pictures of her (after her six), then the place that adds one ──
   const more = c.extras.map((url): PicSlot => ({
     key: `extra:${url}`,
-    pic: { url, kind: "image", label: "Her", from: "" },
+    pic: { url, kind: "image", label: c.tagOf(url) || "Her", from: "" },
     tag: "",
     onClick: () => onOpen(url),
     clickLabel: `${c.tagOf(url)} — see it bigger`,
@@ -116,26 +106,31 @@ export function HwBlock({ c, herName, hasHer, reelReady, incoming, aim, onAdd, o
     onRemove: () => c.setExtra(url, false),
     onBack: null,
   }));
-  const addMore: PicSlot[] = hasHer && !c.extrasFull
-    ? [{
-        key: "extra:add",
-        pic: null,
-        tag: "",
-        onClick: () => pick("extra"),
-        clickLabel: c.pickFor === "extra" ? "Press + on a picture on the right, or click here to stop" : "Add another picture of her: drop one here, or click, then + on the right",
-        empty: c.pickFor === "extra" ? "Pick on the right" : "More of her",
-        onRemove: null,
-        onBack: null,
-        add: c.pickFor !== "extra",
-        on: c.pickFor === "extra",
-        place: hwSpot("extra"),
-        over: over === "extra",
-      }]
-    : [];
+  const picking = c.pickFor === "extra";
+  const addMore: PicSlot[] = !hasHer
+    ? [{ key: "her:pick", pic: null, tag: "", onClick: onPickHer, clickLabel: "Pick her: her suggested pictures come in", empty: "Pick her", onRemove: null, onBack: null, add: true }]
+    : c.extrasFull
+      ? []
+      : [{
+          key: "her:add",
+          pic: null,
+          tag: "",
+          onClick: () => pick("extra"),
+          clickLabel: picking ? "Press + on a picture on the right, or click here to stop" : "Add a picture: drop one here, or click, then + on the right (a Library picture is her outfit)",
+          empty: picking ? "Pick on the right" : "Drop more pictures",
+          onRemove: null,
+          // taken out one of her suggested pictures: ↶ puts them back
+          onBack: c.removedOwn ? c.restoreOwn : null,
+          backLabel: "Put her suggested pictures back",
+          add: !picking,
+          on: picking,
+          place: hwSpot("extra"),
+          over: over === "extra",
+        }];
 
   const groups: SlotGroup[] = [
     { key: "reel", title: "Reel", note: HW_WORDS.reelNote(c.settings.control), place: HW_REEL_PLACE, slots: reelSlots },
-    { key: "her", title: herName ? `${herName}'s pictures` : "Her pictures", note: hasHer ? (c.description ? "+ her description" : "no description on her page") : null, slots: [...hers, ...more, ...addMore] },
+    { key: "her", title: herName ? `${herName}'s references` : "References", note: hasHer ? (c.description ? "+ her description" : null) : null, slots: [...hers, ...more, ...addMore] },
   ];
   return (
     <>

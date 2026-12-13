@@ -67,17 +67,22 @@ export function useHappyWan(opts: {
   const extrasFull = extras.length >= HW_EXTRAS_MAX;
   /** the place a click on an empty tile asked for: the next + on the right lands there ("extra" = one more of her) */
   const [pickFor, setPickFor] = useState<HwPickKey | null>(null);
-  /** a picture let go over a place (`spot` = its tile's), else the clicked place's, else: a Library picture → the
-   *  outfit, one of hers → the first of her places still empty, else one more of her (else her face) */
-  const firstEmpty: HwPickKey = HW_REF_KEYS.find((k) => k !== "outfit" && !refs[k]) ?? (extrasFull ? "face" : "extra");
+  /** HFD3: one plain list — a picture let go over one of hers replaces it (`spot`); else a Library picture is her outfit
+   *  (its words go into the prompt), anything else one more picture of her */
   const put = useCallback(
     (pic: StudioPic, spot?: HwPickKey | null) => {
-      const to = spot || pickFor || (pic.from === "Library" ? "outfit" : firstEmpty);
+      const to: HwPickKey = spot && spot !== "extra" ? spot : pic.from === "Library" ? "outfit" : "extra";
       setPickFor(null);
       if (to === "extra") return void (extrasFull ? null : setExtra(pic.url, true));
       setHer(to, pic.url, to === "outfit" && pic.from === "Library" ? pic.label : "");
     },
-    [pickFor, firstEmpty, extrasFull, setHer, setExtra, setPickFor],
+    [extrasFull, setHer, setExtra, setPickFor],
+  );
+  /** HFD3: one of her suggested pictures taken out (↶ on the add place puts them back) */
+  const removedOwn = HW_REF_KEYS.some((k) => !!own[k] && !refs[k]);
+  const restoreOwn = useCallback(
+    () => setSettings((s) => ({ ...s, her: Object.fromEntries(Object.entries(s.her).filter(([, v]) => v !== "")) })),
+    [setSettings],
   );
   const tagOf = useCallback((url: string | null | undefined) => hwTagOf(refs, url, extras), [refs, extras]);
   const description = useMemo(() => hwDescriptionOf(character), [character]);
@@ -183,7 +188,7 @@ export function useHappyWan(opts: {
   );
 
   return {
-    settings, setSettings, reel, setReel, seconds, own, refs, setHer, picked, extras, setExtra, extrasFull, pickFor, setPickFor, put, tagOf, description,
+    settings, setSettings, reel, setReel, seconds, own, refs, setHer, picked, removedOwn, restoreOwn, extras, setExtra, extrasFull, pickFor, setPickFor, put, tagOf, description,
     prompt, ownPrompt, setPrompt, resetPrompt, model, panel, formValues, sent, set, setParam, usd, blocked, generate, lbExtra,
   };
 }

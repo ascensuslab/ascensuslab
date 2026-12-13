@@ -75,7 +75,7 @@ export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPick
     : { key: "place:empty", pic: null, tag: "", onClick: onAdd, clickLabel: CAROUSEL_WORDS.pictureTip, empty: CAROUSEL_WORDS.pictureEmpty, onRemove: null, onBack: null, add: true, drop: true };
   const thumbs = faceThumbsOf(c.faces, c.state.face);
   const faces: PicSlot[] = !hasHer
-    ? [{ key: "face:pick", pic: null, tag: "", onClick: onPickHer, clickLabel: "Pick her", empty: "Face", onRemove: null, onBack: null }]
+    ? [{ key: "face:pick", pic: null, tag: "", onClick: onPickHer, clickLabel: "Pick her", empty: "Pick her", onRemove: null, onBack: null }]
     : thumbs.length
       ? thumbs.map((t) => ({
           key: `face:${t.id}`,
@@ -107,7 +107,7 @@ export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPick
           ? { key: `bust:${b.id}`, pic: { url: b.url, kind: "image", label: BUST_WORDS.label, from: "" }, tag: "", onClick: () => onOpen(b.url), clickLabel: BUST_WORDS.open, empty: "", onRemove: null, onBack: null }
           : hasHer
             ? { key: "bust:none", pic: null, tag: "", onClick: null, clickLabel: CAROUSEL_WORDS.noBustBlock, empty: BUST_WORDS.none, onRemove: null, onBack: null }
-            : { key: "bust:pick", pic: null, tag: "", onClick: onPickHer, clickLabel: "Pick her", empty: "Bust", onRemove: null, onBack: null },
+            : { key: "bust:pick", pic: null, tag: "", onClick: onPickHer, clickLabel: "Pick her", empty: "Pick her", onRemove: null, onBack: null },
       ],
     });
   }
