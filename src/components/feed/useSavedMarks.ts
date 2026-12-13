@@ -17,6 +17,9 @@
 // SV3b (2026-12-05, docs/changes/2026-12-05-sv3-saved-minor-fixes.md): the tree these names come from is read FRESH on
 //   mount (useSavedTree({ fresh: true }) — de-duplicated by freshSavedTree), as the Saved page's; `savedFolderOf` = the
 //   folder an edit of a saved output is filed in (LE1's rule, the Feed's lightbox).
+// F2 (2026-12-13): `first` = the marks GET /api/feed/first read beside the Feed's first rows (useJobsFeed firstMarks) —
+//   a FIRST PAINT only: shown for a row until this hook's own read of it answered (or a save here marked it); the own
+//   reads (every row once, `refresh`, a save anywhere on the page) run exactly as before and replace it (withFirstMarks).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -40,13 +43,30 @@ export const SAVED_MARK_COPY = {
 } as const;
 
 const NONE: SavedMarks = new Map();
+const NO_IDS: ReadonlySet<string> = new Set();
+
+/** F2: the marks shown — this hook's own (`marks`: its reads and the saves here), plus the first paint's (`first`) for
+ *  each row the own reads have not answered yet (`own`) and that holds none of its own. Pure. */
+export function withFirstMarks(marks: SavedMarks, own: ReadonlySet<string>, first: SavedMarks | null): SavedMarks {
+  if (!first?.size) return marks;
+  let next: Map<string, readonly string[]> | null = null;
+  for (const [row, folders] of first) {
+    if (own.has(row) || marks.has(row) || !folders.length) continue;
+    next ??= new Map(marks);
+    next.set(row, folders);
+  }
+  return next ?? marks;
+}
 
 /** F1 (2026-12-13): lib/saved/marksRead.ts — the same reader GET /api/feed/first uses */
 const readMarks = (ids: readonly string[]): Promise<Map<string, string[]>> => readSavedMarks(createClient() as unknown as MarksReadClient, ids);
 
-/** the marks of `rowIds` (finished outputs' rows), each read once per page visit — see the header */
-export function useSavedMarks(rowIds: readonly string[]): { marks: SavedMarks; refresh: (rows: readonly string[]) => void; add: (rows: readonly string[], folderId: string) => void } {
+/** the marks of `rowIds` (finished outputs' rows), each read once per page visit — see the header; `first` (F2) = a
+ *  first paint until the own reads answer */
+export function useSavedMarks(rowIds: readonly string[], first: SavedMarks | null = null): { marks: SavedMarks; refresh: (rows: readonly string[]) => void; add: (rows: readonly string[], folderId: string) => void } {
   const [marks, setMarks] = useState<SavedMarks>(NONE);
+  // F2: the rows the own reads answered (their answer replaces the first paint's)
+  const [own, setOwn] = useState<ReadonlySet<string>>(NO_IDS);
   const asked = useRef<Set<string>>(new Set());
   const merge = useCallback((got: ReadonlyMap<string, readonly string[]>) => {
     setMarks((m) => {
@@ -57,6 +77,7 @@ export function useSavedMarks(rowIds: readonly string[]): { marks: SavedMarks; r
       }
       return next;
     });
+    setOwn((o) => new Set([...o, ...got.keys()]));
   }, []);
   const want = useMemo(() => [...new Set(rowIds.filter(isUuid))].sort().join(","), [rowIds]);
   useEffect(() => {
@@ -94,7 +115,8 @@ export function useSavedMarks(rowIds: readonly string[]): { marks: SavedMarks; r
   }, []);
   // SV2: a save / move / remove anywhere on the page (the Lightbox, the Studio's Save, the Feed's) reads its rows again
   useEffect(() => onOutputsChanged((rows) => refresh(rows.filter((r) => asked.current.has(r)))), [refresh]);
-  return { marks, refresh, add };
+  const shown = useMemo(() => withFirstMarks(marks, own, first), [marks, own, first]);
+  return { marks: shown, refresh, add };
 }
 
 // ── SV2 (2026-12-03): the Studio's tries — their outputs are known by their files, not their rows ──

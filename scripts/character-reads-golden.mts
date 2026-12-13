@@ -208,7 +208,8 @@ const serverAnswer = (db: Map<string, FeedRunRow & { user_id: string }>, o: { em
     /export function noteRuns\(rows: readonly FeedRunRow\[\], were: readonly string\[\]\): void \{\s*seed\(\);/.test(store),
     /asked\.add\(id\);\s*if \(info\.parent\) asked\.add\(info\.parent\);\s*\}\s*keep\(\);\s*changed\(\);/.test(store),
     // F1 (2026-12-13) REPIN: the store's own read moved unchanged to lib/feedRunsRead.ts (shared with GET /api/feed/first)
-    (store.match(/runInfoOf\(r\)/g) ?? []).length + (readFileSync("src/lib/feedRunsRead.ts", "utf8").match(/runInfoOf\(r\)/g) ?? []).length,
+    // F2 (2026-12-13) REPIN: + noteRunsRead (GET /api/feed/first's runs replayed as the store's own read leaves them)
+    (store.match(/runInfoOf\(r\)/g) ?? []).length + (readFileSync("src/lib/feedRunsRead.ts", "utf8").match(/runInfoOf\(r\)/g) ?? []).length - (/export function noteRunsRead\([^)]*\): void \{\s*seed\(\);[\s\S]{0,200}const \[id, info\] = runInfoOf\(r\);/.test(store) ? 1 : 0),
   ], [true, true, 2]);
   check("D the stats route: ?all=1 → { ids, stats } of the account's characters; ?ids= as before", [
     /if \(q\.get\("all"\) === "1"\) \{\s*const ids = await accountCharacterIds\(admin, user\.id\);\s*return NextResponse\.json\(\{ ids, stats: ids\.length \? await readCharacterStats\(admin, user\.id, ids\) : \{\} \}\);/.test(stats),
