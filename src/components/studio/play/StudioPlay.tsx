@@ -103,7 +103,7 @@ import { zipFiles, namePart } from "@/lib/zip";
 import { downloadUrl } from "@/lib/download";
 import { moved } from "@/components/ui/useReorder";
 import { useAreaPaint } from "@/lib/ui/useHold";
-import { Ago, Elapsed, Media, SentZoomProvider, ThumbWidthContext, buildStudioInputs, money, useSentZoom, zoomProps, type SentPic } from "./shared";
+import { Ago, Elapsed, Media, SentZoomProvider, ThumbWidthContext, buildStudioInputs, money, zoomProps, type SentPic } from "./shared";
 import { SwapFoot } from "./swap/SwapBar";
 import { SwapPics, useHerDrops } from "./swap/SwapPics";
 import SwapTry from "./swap/SwapTry";
@@ -742,7 +742,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       .map((p, i) => plainLbItem({ key: p.url, url: p.url, video: p.kind === "video", id: `Input ${i + 1}`, name: p.label || p.from || `Input ${i + 1}` }));
     setSentLb({ items, at: url });
   }, []);
-  const sentZoom = useSentZoom();
+  // LB3 (12-13, Bartolic: the try panel's "Sent with it" thumbs "cant be opened in lightbox"): this page renders the
+  // SentZoomProvider itself, so the useSentZoom hook here read the context above it (none) and spread nothing; call openSent
+  const sentZoom = useCallback((list: readonly SentPic[], url: string, label: string) => zoomProps(() => openSent(list, url), label), [openSent]);
   const openRef = useCallback((k: string | null) => {
     setLbOutAt(null);
     setSentLb(null);
