@@ -17,8 +17,11 @@
 //   · Select all reads every tile first (`loadAll`, 4 reads at a time).
 // A followed profile's library (OP6 PR 3) is the same contract: its query = the page's libSearch (profile=…), the same
 // routes answer it; `live: false` — a library has no poll, ring or refresh (as before). All content: useAllContent.
+// HK1 (2026-12-13, trendingKept.ts): the view as it stood when this page was last left in this tab paints at once on
+// the first reload, for the same keeper and query key, under 10 min, taken once; the fresh view replaces it. A failed
+// read or none in 10 s takes it down. Leaving keeps the held view (the live merge's updates included) for the next visit.
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { onTabReturn } from "@/components/trending/useFocusRefresh";
 import { createClient } from "@/lib/supabase/client";
 import { TRENDING_LIVE_EVENT, TRENDING_LIVE_TOPIC, isLivePayload } from "@/lib/trending/liveTopic";
@@ -26,6 +29,9 @@ import type { TrendingViewAnswer, TrendingViewSummary } from "@/lib/trending/vie
 import type { TrendingItem, TrendingListSort, TrendingSourceKind } from "@/lib/trending/types";
 import { VIEW_MORE, drawable, keptOrder, nextToLoad, summaryWhileRead, withFresh } from "@/components/trending/viewModel";
 import { earlyViewOr, takeTrendingEarly, trendingViewUrl } from "@/lib/early/trendingEarly";
+import { useKeeper } from "@/components/studio/play/keep/useKept";
+import { KEPT_FRESH_WAIT_MS, keeperOk } from "@/lib/keptList";
+import { keptOfHeld, trendingKept } from "@/components/trending/trendingKept";
 
 const POLL_MS = 3 * 60_000;
 const POLL_GAP_MS = 20_000;
@@ -87,6 +93,15 @@ export function useTrendingView(qs: string | null, active = true, { live: liveOn
   useEffect(() => {
     heldRef.current = held;
   }, [held]);
+  // HK1: the keeper (the kept view is this keeper's); the key whose kept view is on screen (no read has answered it yet)
+  const who = useKeeper();
+  const whoRef = useRef(who);
+  useLayoutEffect(() => {
+    whoRef.current = who;
+  });
+  const painted = useRef<string | null>(null);
+  /** the first reload of this page takes the kept view (later ones: a filter, Retry — none) */
+  const firstReload = useRef(true);
 
   const reload = useCallback(async (k: string) => {
     abort.current?.abort();
@@ -95,20 +110,60 @@ export function useTrendingView(qs: string | null, active = true, { live: liveOn
     asked.current = k;
     setBusy("reload");
     lastFetch.current = Date.now();
+    // HK1: the view kept when this page was last left (trendingKept.ts), taken once for this keeper and key, painted one
+    // task later unless the fresh view is in by then (a document load's boot read); a keeper of "me" takes nothing
+    const kept = firstReload.current && keeperOk(whoRef.current) ? ((firstReload.current = false), trendingKept.take(whoRef.current, k)) : null;
+    let answered = false;
+    let late: ReturnType<typeof setTimeout> | null = null;
+    const unpaint = () => {
+      if (late) clearTimeout(late);
+      if (painted.current !== k) return;
+      painted.current = null;
+      setHeld((h) => (h && h.key === k ? null : h));
+    };
+    if (kept)
+      setTimeout(() => {
+        if (answered || asked.current !== k || ctl.signal.aborted) return;
+        painted.current = k;
+        setHeld({ key: k, ids: kept.ids, byId: new Map(kept.items.map((i) => [i.id, i])), skipped: new Set(), summary: kept.summary, character: kept.character, asOf: kept.asOf, sorted: kept.sorted, source: kept.source, at: kept.at });
+        late = setTimeout(() => {
+          if (answered || asked.current !== k) return;
+          unpaint();
+          setError({ key: k, message: `The feed did not answer in ${KEPT_FRESH_WAIT_MS / 1000} s.` });
+        }, KEPT_FRESH_WAIT_MS);
+      }, 0);
     try {
       // SP-W5 6: a document load of /trending started this read with the document (lib/early/trendingEarly.ts) — taken
       // once, used only for this key, under 10 s, when it is a clean view; else the read as before
       const v = await earlyViewOr(takeTrendingEarly(k), () => fetchView(k, {}, ctl.signal));
+      answered = true;
       if (asked.current !== k || ctl.signal.aborted) return;
+      if (late) clearTimeout(late);
+      painted.current = null;
       setHeld({ key: k, ids: v.ids, byId: new Map(v.items.map((i) => [i.id, i])), skipped: new Set(), summary: v.summary, character: v.character ?? null, asOf: v.asOf, sorted: v.sorted ?? null, source: v.source, at: Date.now() });
       setError(null);
     } catch (e) {
+      answered = true;
       if (asked.current !== k || ctl.signal.aborted) return;
+      unpaint(); // HK1: a kept view never stands for a read that failed
       setError({ key: k, message: e instanceof Error ? e.message : String(e) });
     } finally {
       if (asked.current === k && !ctl.signal.aborted) setBusy(null);
     }
   }, []);
+
+  // HK1: leaving keeps the held view for the next visit in this tab — a read's answer (never a kept view nobody read
+  // again), for the keeper of this render; a cleanup that runs because the keeper changed keeps nothing, and neither does
+  // one after a sign-out (the store's epoch moved)
+  useEffect(() => {
+    const since = trendingKept.epoch();
+    return () => {
+      if (whoRef.current !== who) return;
+      const h = heldRef.current;
+      if (!h || painted.current === h.key) return;
+      trendingKept.keep(who, h.key, keptOfHeld(h), { since });
+    };
+  }, [who]);
 
   useEffect(() => {
     // a microtask, like the neighbours: reload sets its busy flag at once (no setState in the effect body)

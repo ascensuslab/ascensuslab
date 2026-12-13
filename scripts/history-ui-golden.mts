@@ -1104,8 +1104,11 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   check("EB7 the wiring: the mount asks the first pass when an early read waits, ahead of the channel; the channel's pass is live once, then full", [
     mountAt > 0 && chanAt > mountAt,
     /async \(\{ cancelled \}\) => \{\s*const mode = earlyFirst\.current \? "live" : "full";\s*earlyFirst\.current = false;\s*if \(!cancelled\(\)\) await load\(mode\);\s*\}\);/.test(hook),
+    // HK1 REPIN (2026-12-13): a second one — a kept list's paint starts the first pass at mount too, only when none
+    // started yet (historyKept.ts); the channel's pass is then live once, as after the boot's read
     (hook.match(/earlyFirst\.current = true/g) ?? []).length,
-  ], [true, true, 1]);
+    /if \(!earlyFirst\.current && !reading\(\)\) \{\s*earlyFirst\.current = true;\s*void load\(\);\s*\}/.test(hook),
+  ], [true, true, 2, true]);
 }
 
 // ── EB8 · the character list from the boot: fetchCharacters' read (readCharacterList) takes it once, under 10 s, a clean
