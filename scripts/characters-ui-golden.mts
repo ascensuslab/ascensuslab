@@ -900,7 +900,10 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     /decodeAudioData\(/.test(tileSrc) && /peaksOf\(/.test(tileSrc) && /const decoded = new Map/.test(tileSrc), /!canDecodeSample\(src\)/.test(tileSrc),
     // REPIN (12-12): the one-voice rule moved to src/components/voice/onePlayer.ts in RV1b bfb524da (12-05), shared with the
     // RealVoice lines — the tile claims on play and lets go on pause and on unmount; the rule itself is run below
-    /onPlay=\{\(e\) => \{\s*claimPlayback\(e\.currentTarget\);/.test(tileSrc) && /onPause=\{\(e\) => \{[^}]*releasePlayback\(a\);/.test(tileSrc) && /return \(\) => releasePlayback\(el\);/.test(tileSrc),
+    // REPIN (12-13, VP2): the tile's player state moved to src/components/voice/useSamplePlayer.ts (shared with the lines) —
+    // the tile tells it play / pause; the hook claims on the click and on play, lets go on pause / ended / error / unmount
+    /onPlay=\{\(e\) => player\.note\("play", e\.currentTarget\)\}/.test(tileSrc) && /player\.note\("pause", e\.currentTarget\)/.test(tileSrc) &&
+      ((h) => /if \(ev === "play"\) claimPlayback\(a\);/.test(h) && /releasePlayback\(a\);/.test(h) && /useEffect\(\(\) => \(\) => releasePlayback\(last\.current\), \[\]\);/.test(h))(readFileSync("src/components/voice/useSamplePlayer.ts", "utf8")),
     /followVolume\(/.test(tileSrc), /<audio[^>]*controls/.test(tileSrc.replace(/^\s*\/\/.*$/gm, "")),
   ], [true, true, true, true, false]);
   {
