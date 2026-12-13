@@ -26,6 +26,11 @@ export type LiveStep = {
   finishedAt?: string | null;
   /** why it did not work */
   error?: string | null;
+  /** LS3: the step whose model makes the output — it stands out ("what the model got") */
+  main?: boolean;
+  /** LS3: "Open in HappyWan": that model on its own in the Studio with exactly these inputs (the list's `onOpen(key)`;
+   *  nothing runs) */
+  open?: { label: string; title?: string };
 };
 
 /** "$0.054" · "$0.0055" · "$0.11" (a tenth of a cent below a dime; four places under a cent). Pure. */

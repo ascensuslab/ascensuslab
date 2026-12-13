@@ -9,11 +9,18 @@
 // how long it ran or is running, or why it failed), what it used or made (pictures and videos that open in the shared
 // Lightbox; a video shows its still with a play mark) and what it wrote (read in place in a small scrolling box, Copy).
 // Nothing here changes or runs a step. A PURE view, free of any engine: the engine maps its run to `LiveStep`s.
+// LS3 (12-13 12:47Z, the owner: "it's not very useful that you show prompts in a very small box … there should be a prompt
+// and then show prompt, and it should be expanded into a big version … the most important thing is the last generation,
+// the model that is actually used … a clear view of what's been inputted to that model … click a button from there and
+// it will take us to that model, standalone model with those inputs"): a text reads as two lines with Show and Copy —
+// Show opens it big (BigText); the model step (`main`) stands out and carries "Open in <model>" (`open` → `onOpen`).
 
 import { Icon } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
 import { Elapsed, Media } from "../shared";
 import { ToolIcon } from "../toolIcons";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { liveUsd, tookOf, type LiveMedia, type LiveStep, type LiveStepState } from "@/lib/studio/liveSteps";
 import "./liveSteps.css";
 
@@ -22,20 +29,58 @@ export { liveUsd, tookOf } from "@/lib/studio/liveSteps";
 
 const MARK_WORDS: Record<LiveStepState, string> = { done: "Done", reused: "Done", running: "Running", waiting: "Waiting", failed: "Didn't work" };
 
-/** one step: its mark, name and line, what it used or made, its text under it */
-export function LiveStepRow({ s, onZoom, all }: { s: LiveStep; onZoom?: (url: string, all: readonly LiveMedia[]) => void; all: readonly LiveMedia[] }) {
+/** copy a step's text whole (a toast says so) */
+async function copyText(text: string, name: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast({ kind: "ok", title: `${name} copied` });
+  } catch {
+    toast({ kind: "err", title: "Not copied", detail: "The browser did not allow it." });
+  }
+}
+const wordsIn = (t: string): number => (t.trim() ? t.trim().split(/\s+/).length : 0);
+/** "Full prompt" → "full prompt" (the first letter only: "Neon" stays) */
+const lowerFirst = (t: string): string => (t ? t[0].toLowerCase() + t.slice(1) : t);
+
+/** a step's text big enough to read: its name, its words, Copy, ×; Esc and the scrim close it. Read only. */
+export function BigText({ title, text, onClose }: { title: string; text: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return createPortal(
+    <div className="rs-modal-ov" onClick={onClose}>
+      <div className="rs-dialog ls-big" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div className="hd">
+          <b>{title}</b>
+          <span className="n">{wordsIn(text)} words</span>
+          <span className="sp" />
+          <button type="button" className="bp-hbtn ls-copy" onClick={() => void copyText(text, title)}>
+            {ToolIcon.copy(12)} Copy
+          </button>
+          <button type="button" className="bp-hbtn ls-x" onClick={onClose} aria-label="Close">
+            {Icon.x(11)}
+          </button>
+        </div>
+        <p className="ls-bigtext" tabIndex={0}>
+          {text}
+        </p>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** one step: its mark, name and line, what it used or made, its settings, its text (two lines, Show · Copy), and on the
+ *  model step "Open in <model>" */
+export function LiveStepRow({ s, onZoom, onOpen, all }: { s: LiveStep; onZoom?: (url: string, all: readonly LiveMedia[]) => void; onOpen?: (key: string) => void; all: readonly LiveMedia[] }) {
+  const [big, setBig] = useState(false);
   const done = s.state === "done" || s.state === "reused";
   const media = s.media ?? [];
   const textName = s.textLabel ?? s.name;
-  const copy = async () => {
-    if (!s.text) return;
-    try {
-      await navigator.clipboard.writeText(s.text);
-      toast({ kind: "ok", title: `${textName} copied` });
-    } catch {
-      toast({ kind: "err", title: "Not copied", detail: "The browser did not allow it." });
-    }
-  };
   const started = s.startedAt ? Date.parse(s.startedAt) : NaN;
   const took = done ? tookOf(s.startedAt, s.finishedAt) : null;
   const bits = [s.state === "failed" && s.error ? s.error : s.line, s.usd ? liveUsd(s.usd) : null, took].filter(Boolean) as string[];
@@ -46,7 +91,7 @@ export function LiveStepRow({ s, onZoom, all }: { s: LiveStep; onZoom?: (url: st
     </button>
   );
   return (
-    <div className={`ls-step${s.state === "waiting" ? " wait" : ""}${s.state === "failed" ? " bad" : ""}`}>
+    <div className={`ls-step${s.main ? " main" : ""}${s.state === "waiting" ? " wait" : ""}${s.state === "failed" ? " bad" : ""}`}>
       <div className="r">
         <span className={`mk${done ? " ok" : s.state === "running" ? " run" : s.state === "failed" ? " bad" : ""}`} role="img" aria-label={MARK_WORDS[s.state]}>
           {done ? Icon.check(11) : s.state === "failed" ? "!" : null}
@@ -63,13 +108,26 @@ export function LiveStepRow({ s, onZoom, all }: { s: LiveStep; onZoom?: (url: st
             ) : null}
           </span>
         </span>
-        {media.length === 1 ? thumb(media[0], 0) : s.text ? (
-          <button type="button" className="bp-hbtn ls-copy" onClick={() => void copy()} title={`Copy ${textName.toLowerCase()}`}>
-            {ToolIcon.copy(12)} Copy
-          </button>
-        ) : null}
+        {media.length === 1 ? thumb(media[0], 0) : null}
       </div>
       {media.length > 1 ? <div className="ls-media">{media.map(thumb)}</div> : null}
+      {s.text ? (
+        <div className="ls-tx">
+          {/* two lines of it; a click (or Show) opens it whole */}
+          <button type="button" className="pv" onClick={() => setBig(true)} title={`Show ${lowerFirst(textName)}`}>
+            {s.text}
+          </button>
+          <div className="act">
+            <button type="button" className="bp-hbtn" onClick={() => setBig(true)}>
+              Show {lowerFirst(textName)}
+            </button>
+            <button type="button" className="bp-hbtn ls-copy" onClick={() => void copyText(s.text!, textName)} title={`Copy ${lowerFirst(textName)}`}>
+              {ToolIcon.copy(12)} Copy
+            </button>
+          </div>
+          {big ? <BigText title={s.textLabel && !s.name.toLowerCase().includes(s.textLabel.toLowerCase()) ? `${s.name} · ${s.textLabel}` : s.name} text={s.text} onClose={() => setBig(false)} /> : null}
+        </div>
+      ) : null}
       {s.rows?.length ? (
         <dl className="ls-rows">
           {s.rows.map((r) => (
@@ -80,20 +138,10 @@ export function LiveStepRow({ s, onZoom, all }: { s: LiveStep; onZoom?: (url: st
           ))}
         </dl>
       ) : null}
-      {s.text ? (
-        <div className="ls-textwrap">
-          {media.length === 1 ? (
-            <div className="ls-texthd">
-              <span>{textName}</span>
-              <button type="button" className="bp-hbtn ls-copy" onClick={() => void copy()} title={`Copy ${textName.toLowerCase()}`}>
-                {ToolIcon.copy(12)} Copy
-              </button>
-            </div>
-          ) : null}
-          <p className="ls-text" tabIndex={0} aria-label={textName}>
-            {s.text}
-          </p>
-        </div>
+      {s.open && onOpen ? (
+        <button type="button" className="bp-hbtn ls-open" onClick={() => onOpen(s.key)} title={s.open.title ?? s.open.label}>
+          {Icon.open(12)} {s.open.label}
+        </button>
       ) : null}
     </div>
   );
@@ -101,7 +149,7 @@ export function LiveStepRow({ s, onZoom, all }: { s: LiveStep; onZoom?: (url: st
 
 /** the list: "Steps" and the cost so far, then every step in the order it runs. `onZoom` gets the media clicked and
  *  every step's media in order (the shared Lightbox walks through them) */
-export default function LiveSteps({ steps, total, onZoom }: { steps: readonly LiveStep[]; total?: string | null; onZoom?: (url: string, all: readonly LiveMedia[]) => void }) {
+export default function LiveSteps({ steps, total, onZoom, onOpen }: { steps: readonly LiveStep[]; total?: string | null; onZoom?: (url: string, all: readonly LiveMedia[]) => void; onOpen?: (key: string) => void }) {
   const all = steps.flatMap((s) => s.media ?? []);
   return (
     <div className="ls-steps" aria-label="Steps">
@@ -110,7 +158,7 @@ export default function LiveSteps({ steps, total, onZoom }: { steps: readonly Li
         {total ? <span className="v">{total}</span> : null}
       </div>
       {steps.map((s) => (
-        <LiveStepRow key={s.key} s={s} onZoom={onZoom} all={all} />
+        <LiveStepRow key={s.key} s={s} onZoom={onZoom} onOpen={onOpen} all={all} />
       ))}
     </div>
   );
