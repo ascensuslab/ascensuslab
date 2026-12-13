@@ -61,11 +61,13 @@ import {
   RAW_DONE_PATH,
   linkPathOf,
   linkWardrobeItems,
+  linkWardrobeItemsFull,
   moveWardrobeItem,
   normalizeFolder,
   readCharacterFolder,
   removeWardrobeItem,
   restoreLinkPaths,
+  undoAssignedOutfits,
   wardrobeScope,
   type WardrobeFolderRow,
   type WardrobeItem,
@@ -248,6 +250,7 @@ export async function uploadPictures<E extends UploadEntry>(
         into.characterId,
         true,
         into.path ?? undefined,
+        { noClean: true }, // AS2: a new upload has no clean outfit yet — no follow asked
       );
     } catch (err) {
       linkError = errText(err);
@@ -668,9 +671,12 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     if (!ids.length || !c.id) return null;
     setBusy(true);
     try {
-      lib.patchLinks(await linkWardrobeItems(ids, c.id, on, path));
+      // AS2: a write to her Done brings the pictures' clean outfit(s) to her Clean (the server's follow; the toast says so)
+      const r = await linkWardrobeItemsFull(ids, c.id, on, path);
+      lib.patchLinks(r.items);
       const where = on && path ? [c.name, ...linkPathWords(path)].join(" · ") : c.name;
-      toast({ kind: "ok", title: on ? LIB_COPY.linkedTo(ids.length, where) : LIB_COPY.unlinkedFrom(ids.length, c.name), detail: on ? undefined : LIB_COPY.unlinkedDetail });
+      const detail = !on ? LIB_COPY.unlinkedDetail : r.cleanFailed ? LIB_COPY.cleanAddFailed : r.cleanN ? LIB_COPY.cleanAdded(r.cleanN, c.name) : undefined;
+      toast({ kind: "ok", title: on ? LIB_COPY.linkedTo(ids.length, where) : LIB_COPY.unlinkedFrom(ids.length, c.name), detail });
       return ids;
     } catch (e) {
       toast({ title: LIB_COPY.linkFailed, detail: errText(e) });
@@ -704,16 +710,24 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     const moves = its.map((it) => ({ id: it.id, from: linkPathOf(it, { id: c.id }) ?? "raw" }));
     setBusy(true);
     try {
-      lib.patchLinks(await linkWardrobeItems(moves.map((m) => m.id), c.id, true, to));
+      // AS2: Mark as done brings the pictures' clean outfit(s) to her Clean; the Undo takes them back (compare-and-set)
+      const r = await linkWardrobeItemsFull(moves.map((m) => m.id), c.id, true, to);
+      lib.patchLinks(r.items);
       const undo = async () => {
         try {
           lib.patchLinks(await restoreLinkPaths(c.id, moves));
+          if (r.cleanAdded.length) lib.patchLinks((await undoAssignedOutfits(r.cleanAdded)).items);
           toast({ kind: "ok", title: LIB_COPY.doneUndone });
         } catch (e) {
           toast({ title: LIB_COPY.linkFailed, detail: errText(e) });
         }
       };
-      toast({ kind: "ok", title: to === RAW_DONE_PATH ? LIB_COPY.markedDone : LIB_COPY.movedBackToRaw, action: { label: LIB_COPY.doneUndo, run: () => void undo() } });
+      toast({
+        kind: "ok",
+        title: to === RAW_DONE_PATH ? LIB_COPY.markedDone : LIB_COPY.movedBackToRaw,
+        detail: r.cleanFailed ? LIB_COPY.cleanAddFailed : r.cleanN ? LIB_COPY.cleanAdded(r.cleanN, c.name) : undefined,
+        action: { label: LIB_COPY.doneUndo, run: () => void undo() },
+      });
     } catch (e) {
       toast({ title: LIB_COPY.linkFailed, detail: errText(e) });
     } finally {

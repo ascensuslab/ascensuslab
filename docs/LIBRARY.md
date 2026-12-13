@@ -207,7 +207,18 @@ Adam: one place with the outfits of ALL models. The tree's first row, **All outf
   with her. `assignPlanOf`: a **Clean** → her `clean` (or the folder picked); its raw(s), found through the pairs, follow to
   HER `raw/done` — only for a model RECEIVING the outfit, and only when she holds the raw nowhere or in Raw (a link
   added, or her raw link moved there; never pulled out of her Clean or Done); a **Raw** → her `raw`; a **Done** →
-  `raw/done`. **Every-model rule (RD1p: only at Save to Library)**: a raw whose outfit is saved from the Studio moves to
+  `raw/done`. **AS2 (2026-12-13, Adam): the reverse follower** — a pick that sits in HER `raw/done` (or a folder under
+  it) after the plan, written there or already held there, brings its clean outfit(s), found through the pairs, to her
+  Clean folder (`clean`, or the one picked for her) — only a clean outfit she holds in no folder (one she sorted stays
+  where it is); a pick's own path always wins over a follower (in any order); counted in the toast (`n.toClean`, « its
+  clean outfit added to Clean ») and in `changes` (Undo takes it back). A Raw picture with no pair and a Clean pick are
+  unchanged. The server reads the pairs whose raw OR clean is a pick. The Library's other writes to her Done — Add to /
+  Move to / a drag onto her Done row, Mark as done — run the same plan on the server: `POST /api/wardrobe/links` with
+  `with_clean: true` (sent by `wardrobe.ts linkWardrobeItemsFull` for a link at her Done; never by an Undo's
+  `restoreLinkPaths` nor an upload) → `wardrobeAssignServer.ts followCleansOnServer` (= `assignOnServer` with the pictures
+  already hers: only the clean outfits are written); the answer adds `clean_added`, `clean_changes` (Mark as done's Undo
+  reverts them through `/api/wardrobe/assign/undo`) or `clean_failed` (the link stands; the toast says so).
+  **Every-model rule (RD1p: only at Save to Library)**: a raw whose outfit is saved from the Studio moves to
   Done for EVERY model holding it in Raw (or a raw folder) (`wardrobeFromOutputs.ts rawDoneMovesEveryOf`, one link write
   per model; `rawDone.moved` names each move's `character`; `restoreLinkPaths` puts each back for its own model); an
   assign never moves another model's raw. Links only: assigning never copies a file. A link already at the asked path is

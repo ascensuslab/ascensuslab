@@ -253,10 +253,20 @@ export const LIB_COPY = {
   newModelTip: "Create a model (a name, Woman or Man) and check her for the assign",
   assigned: (n: number, names: readonly string[], already: number) =>
     `Assigned ${n} ${n === 1 ? "outfit" : "outfits"} to ${namesList(names)}${already ? ` · ${already} already there` : ""}`,
-  assignedDetail: (n: { clean: number; raw: number; done: number; toDone: number }) =>
-    [n.clean && `${n.clean} clean`, n.raw && `${n.raw} raw`, n.done && `${n.done} done`, n.toDone && `${n.toDone === 1 ? "1 raw photo" : `${n.toDone} raw photos`} moved to Done`]
+  assignedDetail: (n: { clean: number; raw: number; done: number; toDone: number; toClean?: number }) =>
+    [
+      n.clean && `${n.clean} clean`,
+      n.raw && `${n.raw} raw`,
+      n.done && `${n.done} done`,
+      n.toDone && `${n.toDone === 1 ? "1 raw photo" : `${n.toDone} raw photos`} moved to Done`,
+      // AS2: the clean outfits that came with a Done picture
+      n.toClean && `${n.toClean === 1 ? "its clean outfit" : `${n.toClean} clean outfits`} added to Clean`,
+    ]
       .filter(Boolean)
       .join(" · "),
+  /** AS2: a write to her Done brought the pictures' clean outfit(s) to her Clean (the link toasts' detail) */
+  cleanAdded: (n: number, name: string) => `${n === 1 ? "Its clean outfit" : `${n} clean outfits`} also added to ${name}'s Clean`,
+  cleanAddFailed: "Its clean outfit could not be added to her Clean: assign it from All outfits",
   assignNothing: "Already there",
   assignNothingDetail: "Every checked model already has every selected picture: nothing moved.",
   /** RD1r: the sticky toast shown the moment "Assign to N models" is clicked, until the server answers */
