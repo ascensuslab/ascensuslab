@@ -133,6 +133,7 @@
     "login:ui-golden": "tsx scripts/login-ui-golden.mts",
     "backup:golden": "tsx scripts/backup-golden.mts",
     "saved:golden": "tsx scripts/saved-golden.mts",
+    "save-guard:golden": "tsx scripts/save-guard-golden.mts",
     "saved:pin-backfill": "tsx scripts/saved-pin-backfill.mts",
     "ct:golden": "tsx scripts/ct-export-golden.mts",
     "native-export:golden": "tsx scripts/native-export-golden.mts",

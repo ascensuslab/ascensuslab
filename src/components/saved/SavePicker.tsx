@@ -13,14 +13,22 @@
 // opens, its branch open — only when it is there (SP3: a missing one is never offered nor made; its deepest existing
 // folder's branch opens, nothing picked).
 // CF1 (2026-12-03): the start folder's top folder (her folder) is shown first.
+// SG1 (2026-12-13, Adam): Save / Move here into a folder in a character's folder first checks the outputs against the
+// character each was made for (lib/saved/saveGuard.ts saveGuardOf — their rows read as the picker opens,
+// useSaveGuard.ts); one made for someone else → SaveGuardDialog asks ("This was made for Katzu. Save it to Elena's
+// folder anyway?" · Cancel = back to this list · Save to Elena anyway · Save to Katzu instead). Every output save and
+// move of the app goes through this picker, so this is the one place the guard sits.
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import Sheet from "@/components/shell/Sheet";
 import { Seg } from "@/components/trending/TrendingFilter";
-import { SAVED_COPY, pictureRef, type SavedFolderNode } from "@/lib/saved/model";
+import { SAVED_COPY, findNode, pictureRef, type SavedFolderNode } from "@/lib/saved/model";
 import { homeAtOf, homeOpenOf, leadFirst, pickerRowsOf } from "@/components/saved/savedView";
 import { moveSavedFolder, moveSavedItems, readHolding, saveOutputsToFolder, saveToFolder, useSavedTree } from "@/components/saved/useSaved";
+import SaveGuardDialog, { type GuardAnswer } from "@/components/saved/SaveGuardDialog";
+import { useGuardFacts } from "@/components/saved/useSaveGuard";
+import { saveGuardOf, type GuardItem, type SaveGuard } from "@/lib/saved/saveGuard";
 
 /** move: the reels grouped by the folder each leaves; `outputs` = the user's own generation rows (beside or instead of
 *  `ids`); `slide` = a save from a post's slide (post id + 0-based picture index) — the switch decides the ids (`ids` is
@@ -122,6 +130,9 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   const holding = held.key === idsKey ? held.h : {};
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // SG1: the outputs' characters, read as the picker opens; the question while it is asked
+  const guardFacts = useGuardFacts(outs);
+  const [guard, setGuard] = useState<SaveGuard | null>(null);
 
   useEffect(() => {
     if (idsKey === "|") return;
@@ -136,14 +147,15 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   }, [idsKey]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // SG1: while the guard asks, Esc is its Cancel (back to this list), not this picker's
+      if (e.key !== "Escape" || e.defaultPrevented || guard) return;
       e.preventDefault();
       e.stopPropagation();
       onClose();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  }, [onClose, guard]);
 
   // SS3: the start folder — `id` when it is there, else the deepest folder that is (`parent`) and the names below it.
   // CF1: her folder (the start folder's top) leads the tree
@@ -170,38 +182,73 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
       return n;
     });
 
-  const act = async () => {
-    if (!canAct || busy) return;
+  /** a folder's path (the answer's fallback) — SG1's "instead" folder may be off the shown rows */
+  const pathOf = (id: string): string => findNode(t.folders ?? [], id)?.path ?? "";
+  /** the write into `to` (the folder picked, or SG1's "instead" folder) */
+  const write = async (to: string) => {
     setBusy(true);
     setError(null);
     try {
       if (mode.kind === "save") {
-        const to = sel!;
         // the reels with the For character; the outputs with their own
         const a = ids.length ? await saveToFolder(to, ids, mode.characterId) : null;
         const b = outs.length ? await saveOutputsToFolder(to, outs) : null;
-        const folder = (a ?? b)?.folder ?? { id: to, path: selRow?.path ?? "" };
+        const folder = (a ?? b)?.folder ?? { id: to, path: pathOf(to) };
         onDone({ folder, n: (a ? a.saved + a.already : 0) + (b ? b.saved + b.already : 0), saved: (a?.saved ?? 0) + (b?.saved ?? 0) });
       } else if (mode.kind === "move") {
         let moved = 0;
         let already = 0;
         let folder: { id: string; path: string } | null = null;
         for (const g of mode.groups) {
-          if (g.from === sel || (!g.ids.length && !g.outputs?.length)) continue;
-          const r = await moveSavedItems(g.from, sel!, g.ids, g.outputs ?? []);
+          if (g.from === to || (!g.ids.length && !g.outputs?.length)) continue;
+          const r = await moveSavedItems(g.from, to, g.ids, g.outputs ?? []);
           moved += r.moved + r.already;
           already += r.already;
           folder = r.folder;
         }
-        onDone({ folder: folder ?? { id: sel!, path: selRow?.path ?? "" }, n: moved, already });
+        onDone({ folder: folder ?? { id: to, path: pathOf(to) }, n: moved, already });
       } else {
-        const r = await moveSavedFolder(mode.id, sel === TOP ? null : sel);
+        const r = await moveSavedFolder(mode.id, to === TOP ? null : to);
         onDone({ folder: { id: r.id, path: r.path }, n: 1 });
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
     }
+  };
+
+  /** SG1: the question to ask before writing into `to`, or null (no output made for another character goes there) */
+  const guardOf = async (to: string): Promise<SaveGuard | null> => {
+    if (mode.kind === "folder" || !outs.length) return null;
+    const facts = await guardFacts();
+    if (!facts) return null;
+    const origin = new Map(facts.items.map((i) => [i.id, i.origin]));
+    const items: GuardItem[] =
+      mode.kind === "move"
+        ? mode.groups.flatMap((g) => (g.outputs ?? []).map((id) => ({ id, origin: origin.get(id) ?? null, from: g.from })))
+        : outs.map((id) => ({ id, origin: origin.get(id) ?? null }));
+    return saveGuardOf({ op: mode.kind, folderId: to, tree: t.folders ?? [], items, others: ids.length, names: facts.names });
+  };
+
+  const act = async () => {
+    if (!canAct || busy || guard) return;
+    const to = sel!;
+    setBusy(true);
+    const g = await guardOf(to).catch(() => null);
+    if (g) {
+      setBusy(false);
+      setGuard(g);
+      return;
+    }
+    await write(to);
+  };
+
+  /** SG1: the guard's answer — Cancel = back to the list, nothing written */
+  const onGuard = (a: GuardAnswer) => {
+    const g = guard;
+    setGuard(null);
+    if (!g || !a) return;
+    void write(a === "instead" && g.instead ? g.instead.folderId : sel!);
   };
 
   const title = mode.kind === "save" ? SAVED_COPY.pickerTitle : SAVED_COPY.pickerMoveTitle;
@@ -277,9 +324,12 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
 
   if (phone)
     return (
-      <Sheet title={title} onClose={onClose} tall>
-        {body}
-      </Sheet>
+      <>
+        <Sheet title={title} onClose={onClose} tall>
+          {body}
+        </Sheet>
+        {guard && <SaveGuardDialog guard={guard} onAnswer={onGuard} />}
+      </>
     );
   if (typeof document === "undefined") return null;
   const W = 320;
@@ -293,6 +343,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
       <section className="svd-pop hl-pop" role="dialog" aria-label={title} style={{ left, top, width: W, height: H }} onClick={(e) => e.stopPropagation()}>
         {body}
       </section>
+      {guard && <SaveGuardDialog guard={guard} onAnswer={onGuard} />}
     </>,
     document.body,
   );

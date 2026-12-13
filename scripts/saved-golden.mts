@@ -2011,7 +2011,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const picker = readFileSync("src/components/saved/SavePicker.tsx", "utf8");
   const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   check("(v) A6 the wiring: the picker's move answers `already`; the page's two move toasts carry moveDetailOf", [
-    /already \+= r\.already;/.test(picker), /onDone\(\{ folder: folder \?\? \{ id: sel!, path: selRow\?\.path \?\? "" \}, n: moved, already \}\)/.test(picker),
+    /already \+= r\.already;/.test(picker), /onDone\(\{ folder: folder \?\? \{ id: to, path: pathOf\(to\) \}, n: moved, already \}\)/.test(picker),
     (page.match(/moveDetailOf\(/g) ?? []).length, /already \+= r\.already;/.test(page),
   ], [true, true, 2, true]);
 }

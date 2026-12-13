@@ -324,6 +324,19 @@ the new Aria, Elena, Isa, Katzu, Valentine) were confirmed by the owner: `supaba
 - The Studio's Save picker: `savedView.leadFirst` puts the start folder's top folder (hers) first.
 - Golden: `saved:golden` section (o), the CF1 checks.
 
+## The save guard (SG1, 2026-12-13 — another character's folder asks first)
+Adam: content made FOR one character saved straight into ANOTHER character's folder is "almost always a mistake". The
+Saved picker's Save / Move here (`SavePicker.tsx` — the one door of every output save and move) checks first: an
+output's character = its row's own (`rowCharacterOf`); a folder's = its top folder's link (CF1, any depth). One output
+made for a live character other than the folder's → `SaveGuardDialog` (the app's `.rs-dialog`): « This was made for
+Katzu. » « Save it to Elena’s folder anyway? » · [Save to Katzu instead] (only when every item is hers and her folder is
+there: her Generations, else her folder) · [Save to Elena anyway] · **[Cancel]** (main, focused; Esc / Enter / the scrim;
+back to the folder list). Several at once: one question, « 3 of 5 were made for Katzu. ». A move says « Move … »; a
+move inside her own folder never asks. No question: the same character, a free folder, an unknown / deleted character,
+anything that is no output (reels, a post's pictures, uploads). The rows' characters and the names are read in the
+browser as the picker opens (`useSaveGuard.ts`; a failed read = no question). Pure rule: `src/lib/saved/saveGuard.ts`;
+golden `npm run save-guard:golden`; `docs/changes/2026-12-13-sg1-save-guard.md`.
+
 ## Saved as a source
 - The Studio's clip picker: Trending · **Saved** · Library · History · Upload — the folder menu over the grid (a folder
   shows its subfolders' reels too); a pick = the reel's trending id (`takeReel`, the copy on demand runs).
