@@ -86,8 +86,10 @@ export const fitStyle = (f: SlotFit): { left: string; top: string; width: string
 // last box. Now a group keeps the plain fit until EVERY one of its tiles' boxes is settled (known, or failed: the box
 // read's own fallback decides what a failed box is, as before), then lines up once — or, at SHEET_FIT_CAP_MS after it
 // started waiting, with the boxes settled by then (a slow or hanging box never holds its group; that tile keeps the plain
-// fit, as a tile without its box did before, and a box that lands later does not re-line the group again). The pictures
-// still show at once (the plain fit). For the same boxes the line-up is the one sheetFits always gave.
+// fit, as a tile without its box did before). A group lined up at the cap lines up ONCE more, when the rest of its boxes
+// are settled — so the end is today's in every case: one move per group normally, two when it hit the cap (the audit's
+// read of PR 396, (a)). The pictures still show at once (the plain fit). For the same boxes the line-up is the one
+// sheetFits always gave.
 // A group whose tiles change (a picture added, replaced, removed) lines up once again for its new tiles; while it waits
 // it keeps its last line-up for the pictures still there.
 
@@ -117,17 +119,21 @@ export function fitGroupsOf(tiles: Readonly<Record<number, string>>): FitGroups 
 export const groupKeyOf = (g: readonly FitTile[] | undefined): string => (g ?? []).map((t) => `${t.n}=${t.url}`).join("\n");
 
 /** the next line-ups (see the header): a group lines up once for its tiles — every box settled, or `capped` names it —
- *  else it keeps its last line-up. The same object when nothing changed. Pure. */
+ *  else it keeps its last line-up; one lined up at the cap lines up once more when every box is settled (never at a
+ *  second cap). The same object when nothing changed. Pure. */
 export function nextLineUps(prev: LineUps, groups: FitGroups, settled: (url: string) => boolean, capped: SlotSize | null = null): LineUps {
   let next: LineUps | null = null;
   for (const size of FIT_SIZES) {
     const g = groups[size];
     if (!g?.length) continue;
     const key = groupKeyOf(g);
-    if (prev[size]?.key === key) continue;
     const urls = g.map((t) => t.url);
     const all = urls.every((u) => settled(u));
-    if (!all && capped !== size) continue;
+    const had = prev[size];
+    if (had?.key === key) {
+      // lined up for these tiles: with all their boxes → done; at the cap → once more, only when all are settled
+      if (had.urls.length === urls.length || !all) continue;
+    } else if (!all && capped !== size) continue;
     next ??= { ...prev };
     next[size] = { key, urls: all ? urls : urls.filter((u) => settled(u)) };
   }

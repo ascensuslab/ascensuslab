@@ -5,7 +5,8 @@
 // picture's own shape (its 400 px variant's size, already loaded by the tile): the whole picture as the person. Unknown
 // yet → absent (the tile keeps the plain fit until it is known).
 // C3 (2026-12-13): useSheetBoxes — a group of the sheet re-lines once (sheetFit.ts nextLineUps): when all its boxes are
-// settled, or at SHEET_FIT_CAP_MS; one state change per group, not one re-render per answer.
+// settled, or at SHEET_FIT_CAP_MS and then once more when the rest are; one state change per group, not one re-render per
+// answer.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readSubjectBox, wholeBox, type SubjectBox } from "@/lib/subjectBox";
 import { thumbUrl } from "@/lib/thumb";
@@ -45,10 +46,14 @@ const boxOf = (url: string): SubjectBox | null | undefined => known.get(url);
 
 /** C3: the boxes the sheet uses — slot → her box, for `tiles` (slot → its picture's URL). Each group lines up once
  *  (sheetFit.ts nextLineUps): at once when its boxes are already known (a repeat visit), else when the last of them is
- *  settled, or SHEET_FIT_CAP_MS after it started waiting. Until then its tiles keep the plain fit (or its last line-up). */
+ *  settled, or SHEET_FIT_CAP_MS after it started waiting (counted from its tiles' first wait, across re-renders) and once
+ *  more when the rest are in. Until then its tiles keep the plain fit (or its last line-up). */
 export function useSheetBoxes(tiles: Readonly<Record<number, string>>): Readonly<Record<number, SubjectBox>> {
   const groups = useMemo(() => fitGroupsOf(tiles), [tiles]);
-  const [lineUps, setLineUps] = useState<LineUps>(() => nextLineUps({}, groups, settled));
+  const [held, setLineUps] = useState<LineUps>({});
+  // a group whose boxes are all known lines up in this very render (a repeat visit's first render; its tiles just changed
+  // to known pictures: no plain frame in between); the effect's steps then hold the same line-up
+  const lineUps = useMemo(() => nextLineUps(held, groups, settled), [held, groups]);
   // when each group's tiles (its key) started waiting — the cap counts from there, not from the latest render
   const since = useRef(new Map<string, number>());
   useEffect(() => {
@@ -56,7 +61,7 @@ export function useSheetBoxes(tiles: Readonly<Record<number, string>>): Readonly
     const step = (capped: SlotSize | null) => {
       if (live) setLineUps((prev) => nextLineUps(prev, groups, settled, capped));
     };
-    // a group already settled now (its tiles changed to known pictures, or a box landed before this effect)
+    // a box that landed between the render and this effect: no ask and no timer would step its group
     queueMicrotask(() => step(null));
     const asked = new Set<string>();
     for (const size of FIT_SIZES) for (const t of groups[size] ?? []) if (!settled(t.url) && !asked.has(t.url)) {

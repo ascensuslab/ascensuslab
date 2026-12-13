@@ -95,6 +95,8 @@ const boxRnd = (): Box => {
   check("(1) the line-up's final layout = main's sheetFits, frozen (two fixed sets × desktop + phone)", viaLineUp, TODAY);
   // capped: = today's fit with the settled boxes only (the slow one absent, as today before it landed)
   let capSame = 0;
+  let endSame = 0;
+  let settledOnce = 0;
   for (let i = 0; i < 100; i++) {
     const tiles = allTiles(1000 + i);
     const known = new Map<string, Box | null>();
@@ -105,8 +107,15 @@ const boxRnd = (): Box => {
     const today: Record<number, Box | undefined> = {};
     for (const n of SLOTS) today[n] = known.get(tiles[n]) ?? undefined;
     if (JSON.stringify(F.sheetFits(today, "desktop")) === JSON.stringify(F.sheetFits(F.lineUpBoxes(groups, lu, (u) => known.get(u)), "desktop"))) capSame++;
+    // (a) the rest land later: once more, and the end = today's with every box (a failed one = none, as today)
+    for (const n of FIT) if (!known.has(tiles[n])) known.set(tiles[n], rnd() < 0.1 ? null : boxRnd());
+    const end = F.nextLineUps(lu, groups, (u) => known.has(u));
+    for (const n of SLOTS) today[n] = known.get(tiles[n]) ?? undefined;
+    for (const layout of ["desktop", "phone"] as const) if (JSON.stringify(F.sheetFits(today, layout)) === JSON.stringify(F.sheetFits(F.lineUpBoxes(groups, end, (u) => known.get(u)), layout))) endSame++;
+    if (F.nextLineUps(end, groups, (u) => known.has(u)) === end && F.nextLineUps(end, groups, (u) => known.has(u), "full") === end) settledOnce++;
   }
   check("(3) at the cap: the group fits as today without the missing boxes (100 seeded cases)", capSame, 100);
+  check("(1)/(3) capped, then the rest land: the end = today's with every box (100 × desktop + phone), and nothing after it", [endSame, settledOnce], [200, 100]);
 }
 
 // ── (2) + (3) the steps, pure
@@ -129,8 +138,15 @@ const boxRnd = (): Box => {
   // the cap: the bodies line up with the 4 settled; the 2 that land later change nothing
   lu = F.nextLineUps(once, groups, st, "full");
   check("(3) a slow body at the cap: the bodies line up with the 4 settled, the other 2 keep the plain fit", [lu.full?.urls.length, Object.keys(F.lineUpBoxes(groups, lu, (u) => known.get(u))).length, F.waitingGroups(groups, lu)], [4, 14, []]);
-  for (const n of FULL.slice(4)) known.set(tiles[n], boxRnd());
-  check("(2)/(3) a box that lands after the cap does not re-line the group (the same object, the same boxes)", [F.nextLineUps(lu, groups, st) === lu, F.nextLineUps(lu, groups, st, "full") === lu, Object.keys(F.lineUpBoxes(groups, lu, (u) => known.get(u))).length], [true, true, 14]);
+  known.set(tiles[FULL[4]], boxRnd());
+  check("(3) after the cap, 5 of the 6 in: no change (the same object), and never a second cap", [F.nextLineUps(lu, groups, st) === lu, F.nextLineUps(lu, groups, st, "full") === lu, Object.keys(F.lineUpBoxes(groups, lu, (u) => known.get(u))).length], [true, true, 14]);
+  known.set(tiles[FULL[5]], boxRnd());
+  const capped = lu;
+  lu = F.nextLineUps(lu, groups, st);
+  const todayAll: Record<number, Box | undefined> = {};
+  for (const n of SLOTS) todayAll[n] = known.get(tiles[n]) ?? undefined;
+  check("(a) the last body lands after the cap: the bodies line up ONCE more (all 6), = today's with every box; the heads untouched", [lu === capped, lu.full?.urls.length, lu.head === capped.head, JSON.stringify(F.sheetFits(F.lineUpBoxes(groups, lu, (u) => known.get(u)), "desktop")) === JSON.stringify(F.sheetFits(todayAll, "desktop"))], [false, 6, true, true]);
+  check("(a) …then nothing more (the same object, with or without a cap)", [F.nextLineUps(lu, groups, st) === lu, F.nextLineUps(lu, groups, st, "full") === lu], [true, true]);
   check("(3) a cap names one group: the other is untouched", F.nextLineUps({}, groups, () => false, "head").full, undefined);
   // a failed box (the read's fallback answered null): settled, so it never holds the group; its tile keeps the plain fit
   const k2 = new Map<string, Box | null>(FIT.map((n) => [tiles[n], n === 9 ? null : boxRnd()]));
@@ -229,17 +245,54 @@ const sb = (ar = 0.75): Box => ({ ar, box: [0.2, 0.05, 0.8, 0.98] });
   await act(async () => { await new Promise((r) => setTimeout(r, F.SHEET_FIT_CAP_MS + 150)); });
   await tick();
   check("(3) the 6th body is slow: at the cap the bodies line up with the 5 (once)", changes("full"), 1);
-  await answerFor(tiles[FULL[5]], sb(0.5));
-  check("(3) …the slow box landing after the cap re-lines nothing", [changes("full"), changes("head"), trail.length], [1, 1, 3]);
   const known: Record<number, Box> = {};
-  for (const n of FIT) known[n] = n === 3 ? { ar: 0.75, box: [0, 0, 1, 1] } : slotDef(n)!.size === "full" ? sb(0.5) : sb();
+  for (const n of FIT) known[n] = n === 3 ? { ar: 0.75, box: [0, 0, 1, 1] } : slotDef(n)!.size === "full" ? (n === FULL[5] ? sb(0.6) : sb(0.5)) : sb();
+  const fitOf = (ns: number[], k: Record<number, Box>) => JSON.stringify(F.sheetFits(Object.fromEntries(ns.filter((n) => k[n]).map((n) => [n, k[n]])), "desktop"));
+  await answerFor(tiles[FULL[5]], sb(0.6));
+  check("(a) the slow box landing after the cap: the bodies line up once more (2 moves in the capped case, the heads still 1), ending as today's", [changes("full"), changes("head"), trail.length, trail[trail.length - 1].full === fitOf(FULL, known), trail[trail.length - 1].head === fitOf(HEAD, known)], [2, 1, 4, true, true]);
+  await act(async () => { await new Promise((r) => setTimeout(r, F.SHEET_FIT_CAP_MS + 150)); });
+  check("(a) …and nothing after that (no second cap)", trail.length, 4);
   await act(async () => root.unmount());
 
   // a repeat visit (the page again in this page life): every box known → lined up in the first render, no plain frame
   root = await mount(tiles);
   const want = { head: JSON.stringify(F.sheetFits(Object.fromEntries(HEAD.map((n) => [n, known[n]])), "desktop")), full: JSON.stringify(F.sheetFits(Object.fromEntries(FULL.map((n) => [n, known[n]])), "desktop")) };
   check("a repeat visit: no read, lined up in the very first render (0 moves), the full line-up = today's for the same boxes", [asked.length, trail.length, trail[0].head === want.head, trail[0].full === want.full], [0, 1, true, true]);
+  // (b) a picture replaced by one whose box is already known (here: head 01's picture into body 10): no read, no timer —
+  // the group still lines up again, for its new tiles
+  const t4 = { ...tiles, 10: tiles[1] };
+  await act(async () => root.render(h(Probe, { tiles: t4 })));
+  await tick(20);
+  const k4 = { ...known, 10: known[1] };
+  check("(b) a picture replaced by one whose box is known: its group lines up again in that render (no read, no plain frame between), as today's for the new boxes", [asked.length, trail[trail.length - 1].full === fitOf(FULL, k4), trail[trail.length - 1].head === want.head, changes("full")], [0, true, true, 1]);
   await act(async () => root.unmount());
+
+  // (b) a box that lands between the render and its effect (seeded here during the render, after the hook read it):
+  // the effect asks nothing and sets no timer for it, and the group still lines up (once)
+  {
+    const t6 = allTiles(80);
+    const seeded: Record<string, Box> = Object.fromEntries(FIT.filter((n) => n !== 13).map((n) => [t6[n], slotDef(n)!.size === "full" ? sb(0.5) : sb()]));
+    B.seedSubjectBoxes(seeded);
+    let late = true;
+    trail = [];
+    function Late({ tiles: tt }: { tiles: Record<number, string> }) {
+      const boxes = B.useSheetBoxes(tt);
+      if (late) {
+        late = false;
+        B.seedSubjectBoxes({ [tt[13]]: sb(0.6) });
+      }
+      const full = JSON.stringify(F.sheetFits(Object.fromEntries(FULL.filter((n) => boxes[n]).map((n) => [n, boxes[n]])), "desktop"));
+      const last = trail[trail.length - 1];
+      if (!last || last.full !== full) trail.push({ head: "", full });
+      return null;
+    }
+    const r6 = createRoot(container() as unknown as Element);
+    await act(async () => r6.render(h(Late, { tiles: t6 })));
+    await tick(20);
+    const k6: Record<number, Box> = Object.fromEntries(FULL.map((n) => [n, n === 13 ? sb(0.6) : sb(0.5)]));
+    check("(b) a box landing between the render and its effect: no read, no timer, and the group still lines up (once)", [asked.length, trail.length, trail[trail.length - 1].full === fitOf(FULL, k6)], [0, 2, true]);
+    await act(async () => r6.unmount());
+  }
 
   // a failed read whose fallback picture fails too: null = settled → no box, never holds the group
   const t3: Record<number, string> = { ...allTiles(78), 8: "https://storage.ascensuslab.com/characters/c/broken.png" };
@@ -247,6 +300,23 @@ const sb = (ar = 0.75): Box => ({ ar, box: [0.2, 0.05, 0.8, 0.98] });
   for (const n of FULL) await answerFor(t3[n], n === 8 ? { error: "x" } : sb(0.5), n === 8 ? 404 : 200);
   check("(3) a box with no answer at all (the route and the picture both fail): the group lines up at once without it", [changes("full"), JSON.parse(trail[trail.length - 1].full)[8], Object.keys(JSON.parse(trail[trail.length - 1].full)).length], [1, undefined, 5]);
   for (const a of asked.splice(0)) a.answer(sb());
+  await tick(20);
+  await act(async () => root.unmount());
+
+  // (c) the cap counts from the group's first wait, across re-renders: a new `tiles` object with the same pictures at
+  // ~2 s (a focus refresh hands a new character) does not push the cap to ~5 s
+  const t5 = allTiles(79);
+  root = await mount(t5);
+  for (const n of HEAD) await answerFor(t5[n], sb());
+  for (const n of FULL.slice(0, 5)) await answerFor(t5[n], sb(0.5));
+  await act(async () => { await new Promise((r) => setTimeout(r, 2_000)); });
+  await act(async () => root.render(h(Probe, { tiles: { ...t5 } })));
+  await tick();
+  const atRerender = changes("full");
+  await act(async () => { await new Promise((r) => setTimeout(r, F.SHEET_FIT_CAP_MS - 2_000 + 250)); });
+  await tick();
+  check("(c) a re-render with the same pictures at ~2 s: the bodies still line up at ~3 s from their first wait (not ~5 s)", [atRerender, changes("full"), asked.length], [0, 1, 1]);
+  for (const a of asked.splice(0)) a.answer(sb(0.5));
   await tick(20);
   await act(async () => root.unmount());
 }
