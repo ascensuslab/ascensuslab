@@ -188,7 +188,8 @@ async function boot(path: string, answer: "ok" | "401" | "offline" | "badjson" |
   const w = warmOf({ type: "click", ...K }, { href: `${O}/x?a=1` }, here, t);
   w?.warm(w.url, "acc~me");
   check("click: the warmer gets the link's URL and who", got, ["?a=1", "acc~me"]);
-  check("table: exactly the Studio and the Library", Object.keys(WARMERS), ["/studio", "/library"]);
+  // REPIN W1 (2026-12-13): the Saved row joins (its pins: saved-early-golden "W1")
+  check("table: exactly the Studio, the Library and Saved", Object.keys(WARMERS), ["/studio", "/library", "/saved"]);
 }
 
 console.log(`library-early golden: ${ok} ok, ${bad} failing`);
