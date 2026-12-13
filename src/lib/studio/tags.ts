@@ -75,6 +75,20 @@ export function normalizeTags(text: string): string {
   });
 }
 
+/** LS3d (2026-12-13, the owner: "is it possible we also have like image tags in this?"): every place `normalizeTags`
+ *  reads as a tag, where it stands in `text` — `at`…`end` — the tag ("img1", "vid2", "aud1") and the brackets it keeps
+ *  around it ("(…)" stays, an unpaired "[" stays). Pure. */
+export function tagsIn(text: string): { at: number; end: number; tag: string; before: string; after: string }[] {
+  const out: { at: number; end: number; tag: string; before: string; after: string }[] = [];
+  for (const m of text.matchAll(ANY_TAG_RE)) {
+    const norm = normalizeTags(m[0]);
+    const t = /@(img|vid|aud)(\d+)/.exec(norm);
+    if (!t) continue;
+    out.push({ at: m.index ?? 0, end: (m.index ?? 0) + m[0].length, tag: `${t[1]}${t[2]}`, before: norm.slice(0, t.index), after: norm.slice(t.index + t[0].length) });
+  }
+  return out;
+}
+
 /** the words that find a tag in the @ menu besides its own ("img2" → "image2", "picture2"…) */
 export function tagWordsOf(tag: string): string[] {
   const m = /^(img|vid|aud)(\d+)$/.exec(tag);

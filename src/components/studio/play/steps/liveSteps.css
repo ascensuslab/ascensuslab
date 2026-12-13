@@ -49,6 +49,13 @@
 .ls-bigrefs .th img,.ls-bigrefs .th video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .ls-bigrefs .th .pl{position:absolute;right:4px;bottom:4px;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);color:#fff}
 .ls-bigrefs .nm{font-variant-numeric:tabular-nums}
+/* LS3d: a reference in the big view's words = the composer's tag chip (composer.css .cp-chip's look): its still, img1 */
+.ls-chip{appearance:none;border:0;font:inherit;display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 5px 0 2px;margin:0 1px;border-radius:var(--r-thumb);
+  background:color-mix(in srgb,var(--m-blue) 12%,transparent);color:var(--m-blue);font-size:12px;font-weight:600;line-height:1;vertical-align:-3px;white-space:nowrap;cursor:zoom-in}
+.ls-chip:disabled{cursor:default}
+.ls-chip:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-blue)}
+.ls-chip .st{position:relative;flex:none;width:16px;height:16px;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile)}
+.ls-chip .st img,.ls-chip .st video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .ls-rows{margin:0 0 0 28px;display:flex;flex-direction:column;gap:2px;font-size:12.5px}
 .ls-rows .rw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .ls-rows dt{color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

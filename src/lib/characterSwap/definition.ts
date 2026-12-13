@@ -54,6 +54,7 @@ export const definition: WorkflowDefinition = {
     { key: "match", type: "select", widget: "select", options: ["body", "pose"], default: "pose", label: "Match", required: false, note: "body = template B (room-only depth) · pose = template A" },
     { key: "look", type: "json", widget: "json", label: "Her look", required: false, note: "her words in the prompt (characterSwap/look.ts); none = no look words" },
     { key: "size", type: "text", widget: "text", label: "Size", required: true, note: "Seedream's W*H" },
+    { key: "params", type: "json", widget: "json", label: "Seedream's other settings", required: false, note: "CS3: its Atlas schema's rows as the bar set them (output format, background …)" },
     { key: "takes", type: "number", widget: "number", label: "Tries", min: 1, max: SWAP_MAX_TAKES, default: 1 },
     { key: "depth", type: "image", widget: "upload", label: "Depth map to reuse", required: false },
     { key: "mask", type: "image", widget: "upload", label: "Mask to reuse", required: false },

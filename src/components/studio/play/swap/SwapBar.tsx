@@ -9,13 +9,22 @@
 // MS1 (2026-12-02): Body and Pose are each on or off (one at least): both = a Body and a Pose picture per try.
 // SS1 (2026-12-02): "Stop before the swap" — each run pauses with its swap prompt written; the try opens on the Swap
 // step's pictures and prompt, editable, and Swap goes on from there.
+// CS2 (2026-12-13, the owner: "Instead of match body pose, do … the same thing we did with motion control where we show
+// the preview of how it looks"): the foot's first row is Control, Motion control's way — the Studio's dropdown, the open
+// list showing the hovered option's picture beside its map (Depth map · Room only; no Both, the owner 12-13: "just do
+// either not both option"); no ⓘ, no hint line.
+// CS3 (2026-12-13): the foot is the plain model's (PromptFoot), as Motion control's: Control on top, Seedream's own
+// Settings from its Atlas schema, Tries, the Inputs popup and Generate. "Stop before the swap" is gone.
 
 import { useFold } from "../useFold";
-import { Icon, Seg } from "@/components/blueprints/bits";
+import { Icon, Menu, Seg } from "@/components/blueprints/bits";
 import { TRIES } from "@/lib/studio/play";
-import { SWAP_MATCHES, SWAP_SHAPES, countOf, generateWords, swapSettingsLine, toggleMatch, usd, type SwapQuality, type SwapSettings, type SwapShape } from "@/lib/studio/characterSwap";
-import { HelpTip } from "@/components/playground/SettingHelp";
-import { TickBox } from "../swapVideo/SwapVideoBar";
+import { settingsLineOf } from "@/lib/studio/settingsLine";
+import { SWAP_CONTROLS, SWAP_SHAPES, countOf, generateWords, matchesOfControl, swapControlOf, swapLikeFrom, swapSettingsLine, swapWithParam, usd, type SwapQuality, type SwapSettings, type SwapShape } from "@/lib/studio/characterSwap";
+import PromptFoot, { type FootShared } from "../composer/PromptFoot";
+import type { useSwapPress } from "./useSwapPress";
+
+type SwapPressApi = ReturnType<typeof useSwapPress>;
 
 /** the ⓘ beside Match (the owner, 12-01 13:27Z: "an info element … on hover, it says exactly the issues with both, so why
  *  there is body, why there's pose"; 13:29Z: not "squeezed" — her body "can match" the other woman's; Body's point is
@@ -64,55 +73,55 @@ export function SizeSettings({ value, qualities, onChange }: { value: { quality:
   );
 }
 
-/** the foot: Match, Settings folded, Tries, Generate */
-export function SwapFoot({ settings, qualities, onSettings, tries, onTries, price, runs, blocked, onGenerate }: {
+/** the Control dropdown's options (each with its preview picture) */
+const CONTROL_OPTIONS = SWAP_CONTROLS.map((c) => ({ value: c.value, label: c.label, preview: c.preview }));
+
+/** CS3 (2026-12-13, the owner's card pick "Motion control's foot"): the foot IS the plain model's (composer/PromptFoot),
+ *  as Motion control's — Control on top, Seedream 5.5 Edit's own Settings from its Atlas schema (Shape: Like picture 1 =
+ *  each picture's own), Tries, the Inputs popup and Generate with its price. No prompt box (DeepSeek writes it). */
+export function SwapFoot({ s, settings, onSettings, tries, onTries, shared }: {
+  s: SwapPressApi;
   settings: SwapSettings;
-  qualities: readonly SwapQuality[];
   onSettings: (s: SwapSettings) => void;
   tries: number;
   onTries: (n: number) => void;
-  price: number;
-  /** BK1: the tries a press makes (pictures × tries): "Generate 8" */
-  runs: number;
-  blocked: string | null;
-  onGenerate: () => void;
+  shared: FootShared;
 }) {
+  const runs = s.tries;
   return (
-    <div className="bp-foot st-foot st-s3 cs-foot" aria-label="Match, settings, tries and Generate">
-      <div className="cs-match">
-        <span className="l">Match</span>
-        <div className="bp-seg" role="group" aria-label="Match: Body, Pose or both">
-          {SWAP_MATCHES.map((m) => {
-            const on = settings.matches.includes(m.value);
-            const last = on && settings.matches.length === 1;
-            return (
-              <button key={m.value} type="button" aria-pressed={on} className={on ? "on" : undefined} title={last ? `${m.hint} · one match stays on` : m.hint} onClick={() => onSettings({ ...settings, matches: toggleMatch(settings.matches, m.value) })}>
-                {m.label}
-              </button>
-            );
-          })}
+    <PromptFoot
+      {...shared}
+      top={
+        <div className="cp-top" role="group" aria-label="What Seedream follows">
+          <span className="l">Control</span>
+          <Menu label="What Seedream follows" value={swapControlOf(settings.matches)} options={CONTROL_OPTIONS} onPick={(v) => onSettings({ ...settings, matches: matchesOfControl(v) })} />
         </div>
-        <HelpTip head="Body or Pose?" text={matchInfo(true)} className="cs-info" label="What Body and Pose do" tipClass="cs-info-tip">
-          {Icon.info(15)}
-        </HelpTip>
-        <span className="h">{settings.matches.length > 1 ? "One Body and one Pose picture per try" : SWAP_MATCHES.find((m) => m.value === settings.matches[0])?.hint}</span>
-      </div>
-      <SizeSettings value={settings} qualities={qualities} onChange={(v) => onSettings({ ...settings, ...v })} />
-      {/* SS1 (the owner: "before the final swap happens i want it to stop there and look at the inputs and final prompt") */}
-      <TickBox on={settings.stop} onChange={(v) => onSettings({ ...settings, stop: v })} label="Stop before the swap" />
-      <div className="st-gen">
-        <span className="st-tries">
+      }
+      settings={{
+        panel: s.panel,
+        values: s.formValues,
+        shapes: { size: s.set.size },
+        line: s.panel ? settingsLineOf(s.panel.settings, s.formValues, s.firstSent) : "",
+        first: s.first,
+        kind: "image",
+        onValue: (name, v) => onSettings(swapWithParam(settings, name, v)),
+        label: "Seedream settings",
+        likeFrom: swapLikeFrom,
+      }}
+      blocked={s.blocked}
+      left={
+        <>
           <span className="l">Tries</span>
           <Seg label="Tries per press" value={String(tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => onTries(Number(x))} />
-        </span>
-        <span className="sp" />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!blocked} title={blocked ?? `≈ ${usd(price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}${settings.stop ? " — each stops before the swap for a look" : ""}`}>
-          {Icon.spark(14)}
-          {generateWords(runs)}
-          <span className="pr">≈ {usd(price)}</span>
-          <span className="k">⌘↵</span>
-        </button>
-      </div>
-    </div>
+        </>
+      }
+      gen={{
+        disabled: !!s.blocked,
+        title: s.blocked ?? `≈ ${usd(s.price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}`,
+        price: `≈ ${usd(s.price)}`,
+        label: generateWords(runs),
+      }}
+      sent={s.sentView}
+    />
   );
 }

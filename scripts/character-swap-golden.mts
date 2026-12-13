@@ -49,21 +49,24 @@ import { systemWorkflow } from "@/lib/workflows/system";
 import { registry } from "@/lib/workflows/nodes";
 import { MEDIA_OPS } from "@/lib/workflows/nodes/media";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
-import { characterSwap, paragraphOf, promptOf, swapCheck } from "@/lib/recipes/characterSwap";
+import { characterSwap, paragraphOf, promptOf, seedreamFormat, seedreamParams, swapCheck } from "@/lib/recipes/characterSwap";
 import { ARIA_LOOK, NEON_MOTION, swapPrompt } from "@/lib/reels/prompts";
 import { motionAgainDefinition } from "@/lib/characterSwap/video";
 import { definition as videoSwapDefinition } from "@/lib/characterSwap/videoDefinition";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
 import {
-  NO_LOOK_NOTE, CHARACTER_SWAP, herThree, markedRuns, readSwapSettings, readSwapStamp, swapBlocked, swapBody, swapChange, swapPressUsd, swapMatchesUsd, swapSettingsValue, toggleMatch,
+  NO_LOOK_NOTE, CHARACTER_SWAP, herThree, markedRuns, readSwapSettings, readSwapStamp, swapBlocked, swapBody, swapChange, swapPressUsd, swapMatchesUsd, swapSettingsValue, SWAP_CONTROLS, swapControlOf, matchesOfControl, controlNameOf,
   swapRetry, swapReuse, swapSettingsLine, swapSize, swapTryOf, usd, writeAgainAskedDefinition, writeAgainDefinition, swapPressBodies, SWAP_STOP_AFTER, SWAP_PRICES,
+  swapParamsOf, swapWithParam, swapLegacySize, swapSentView, SWAP_PHOTO_TOKEN, SWAP_OWN_FIELDS, swapLikeFrom, seedreamEditUsd, swapSizedUsd,
+  swapModelDraftOf, swapSettingRows, swapSentLabels,
 } from "@/lib/studio/characterSwap";
 import { moveItem } from "@/lib/studio/moveItem";
+import { tagsIn } from "@/lib/studio/tags";
 import { readCharacterFields } from "@/lib/charactersServer";
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
 import { newDraft, openedDraft } from "@/lib/studio/play";
 import { APP_WORDS } from "@/lib/activityWords";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
 import { fillTemplate, listedTemplates, migrateHelperDraft, newHelperDraft, readHelperTemplate, templateInputs } from "@/lib/studio/helper";
 import { FRAME_TRIES_MAX, TOOL_KEYS, TOOL_NAME, TOOL_PRICE, TOOL_VERB, isBrowserTool, readFrameTries, toolId, toolKeyOf } from "@/lib/studio/tools";
@@ -394,11 +397,110 @@ ok(swapSize(opts, { quality: "2K", shape: "picture" }, { w: 1080, h: 1920 }) ===
 ok(swapSize(opts, { quality: "4K", shape: "9:16" }) === null, "P a shape the quality does not offer");
 ok(swapSettingsLine(readSwapSettings(undefined)) === "2K · the picture's shape" && swapSettingsLine(readSwapSettings({ quality: "4K", shape: "1:1" })) === "4K · 1:1", "P the folded line");
 ok(JSON.stringify(readSwapSettings(undefined).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ match: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ match: "x" }).matches) === '["pose"]', "P Match: Pose unless Body was picked (MD1; a draft or stamp of one match)");
-ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["body","pose"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body", "pose"], stop: true }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body", "pose"], stop: true }), "P MS1 Match is a set: both read back in order; the draft's value round-trips");
-ok(JSON.stringify(toggleMatch(["body"], "pose")) === '["body","pose"]' && JSON.stringify(toggleMatch(["body", "pose"], "body")) === '["pose"]' && JSON.stringify(toggleMatch(["pose"], "pose")) === '["pose"]', "P MS1 a toggle adds or removes; the last one stays on");
+ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ matches: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body"], stop: true, params: {} }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body"], stop: true, params: {} }), "P CS2 one match (no Both): a draft kept with both opens on Pose, the default; the draft's value round-trips");
+// CS2 (12-13, the owner: "Instead of match body pose, do … the same thing we did with motion control where we show the
+// preview of how it looks"): the match is picked by ONE Control — Depth map = Pose, Room only = Body; no Both (the owner
+// 12-13: "just do either not both option")
+ok(JSON.stringify(SWAP_CONTROLS.map((c) => [c.value, c.label, c.preview.image])) === JSON.stringify([["pose", "Depth map", "/previews/character-swap/depth.jpg"], ["body", "Room only", "/previews/character-swap/room.jpg"]]) &&
+  SWAP_CONTROLS.every((c) => existsSync(`public${c.preview.image}`)) && !existsSync("public/previews/character-swap/both.jpg"), "P CS2 Control: Depth map · Room only (no Both), each with its preview picture in public/");
+ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["body"]) === "body" && swapControlOf(["body", "pose"]) === "pose" &&
+  JSON.stringify(matchesOfControl("pose")) === '["pose"]' && JSON.stringify(matchesOfControl("body")) === '["body"]' && JSON.stringify(matchesOfControl("both")) === '["pose"]' && JSON.stringify(matchesOfControl("x")) === '["pose"]' &&
+  controlNameOf("body") === "Room only" && controlNameOf("pose") === "Depth map", "P CS2 the Control is the match underneath (round trip; Both or an unknown pick = Depth map, the default)");
+{
+  const bar = readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8");
+  ok(/<Menu label="What Seedream follows" value=\{swapControlOf\(settings\.matches\)\} options=\{CONTROL_OPTIONS\} onPick=\{\(v\) => onSettings\(\{ \.\.\.settings, matches: matchesOfControl\(v\) \}\)\} \/>/.test(bar) &&
+    !/toggleMatch|matchInfo\(true\)|SWAP_MATCHES/.test(bar.slice(bar.indexOf("export function SwapFoot"))), "P CS2 the foot's first row: Control, the Studio's dropdown with previews (no Body · Pose buttons, no ⓘ, no hint line)");
+  const bits = readFileSync("src/components/blueprints/bits.tsx", "utf8");
+  ok(/"image" in shown \?/.test(bits) && /<img key=\{shown\.image\} src=\{shown\.image\} alt="" \/>/.test(bits), "P CS2 the Menu's preview takes a still picture as well as a clip");
+}
+// CS3 (12-13, the owner's card pick "Motion control's foot + one refs list", and "you can see them, you can copy them …
+// but you shouldn't be able to edit a specific step"): Seedream's own Settings from its Atlas schema, sent with each run;
+// the Inputs popup; the try view only
+{
+  const sv = swapSettingsValue({ ...readSwapSettings(undefined), params: { size: "match", output_format: "jpeg", background: "opaque" } });
+  ok(sv["p.size"] === "match" && sv["p.output_format"] === "jpeg" && JSON.stringify(readSwapSettings(sv).params) === JSON.stringify({ size: "match", output_format: "jpeg", background: "opaque" }) &&
+    JSON.stringify(readSwapSettings({ "p.prompt": "x", "p.reference_images": "y", "p.background": "" }).params) === "{}", "CS3 Seedream's rows kept as p.<name> (never the engine's own fields); the draft round-trips");
+  const w = swapWithParam(readSwapSettings(undefined), "output_format", "jpeg");
+  ok(w.params.output_format === "jpeg" && JSON.stringify(swapWithParam(w, "output_format", null).params) === "{}", "CS3 a row set by hand, and back to its start");
+  ok(JSON.stringify(swapParamsOf({ size: "2048*2048", output_format: "jpeg", background: "auto", prompt: "p", reference_images: "r", enable_sync_mode: false, seed: 3, x: "" })) === JSON.stringify({ output_format: "jpeg", background: "auto", seed: 3 }),
+    "CS3 the run's params: Seedream's rows as sent, less the size and what the engine fills");
+  ok(SWAP_OWN_FIELDS.includes("prompt") && SWAP_OWN_FIELDS.includes("reference_images"), "CS3 the prompt and the pictures are the engine's, never a Settings row");
+  const opts = [{ value: "1728*2304", label: "a" }, { value: "1536*2730", label: "b" }, { value: "2048*2048", label: "c" }];
+  ok(swapLegacySize(opts, { quality: "2K", shape: "picture", params: {} }) === null && swapLegacySize(opts, { quality: "2K", shape: "9:16", params: { size: "match" } }) === null &&
+    swapLegacySize(opts, { quality: "2K", shape: "1:1", params: {} }) === swapSize(opts, { quality: "2K", shape: "1:1" }), "CS3 a draft from before keeps the shape its old rows asked for; the picture's shape = Like picture 1");
+  const placeP = { url: "https://storage.ascensuslab.com/p.jpg", kind: "image" as const, label: "", from: "" };
+  const b3 = swapBody({ id: "r3", place: placeP, characterId: "c", her: { face: "F", bust: "B", body: "D" }, size: "1536*2730", sent: { output_format: "jpeg" }, tries: 1, settings: { quality: "2K", shape: "picture", match: "pose", params: { size: "match", output_format: "jpeg" } } });
+  ok(JSON.stringify(b3.inputs.params) === JSON.stringify({ output_format: "jpeg" }) && b3.inputs.size === "1536*2730" && b3.studio.settings["p.size"] === "match" && b3.studio.settings["p.output_format"] === "jpeg" &&
+    !("params" in swapBody({ id: "r4", place: placeP, characterId: "c", her: { face: "F", bust: null, body: null }, size: "2048*2048", tries: 1, settings: { quality: "2K", shape: "picture", match: "pose" } }).inputs),
+    "CS3 the run gets Seedream's rows as sent (params); the stamp keeps the bar's own (Like picture 1 stays so for Use again)");
+  ok(definition.inputs.some((i) => i.key === "params" && i.type === "json" && !i.required), "CS3 the workflow takes params (optional)");
+  ok(JSON.stringify(seedreamParams({ output_format: "jpeg", background: "opaque", prompt: "x", reference_images: ["y"], size: "1*1", "Bad Key": 1, seed: 7 })) === JSON.stringify({ background: "opaque", seed: 7 }) &&
+    seedreamFormat({ output_format: "jpeg" }) === "jpeg" && seedreamFormat({ output_format: "gif" }) === "png" && seedreamFormat(undefined) === "png", "CS3 the recipe passes the bar's rows to Seedream under what it fills; the output format png or jpeg, else png");
+  const recipeSrc = readFileSync("src/lib/recipes/characterSwap.ts", "utf8");
+  ok(/\.\.\.seedreamParams\(input\("params"\)\),\n\s+reference_images:/.test(recipeSrc) && /output_format: seedreamFormat\(input\("params"\)\),/.test(recipeSrc), "CS3 the swap step: the rows first, the engine's own fields over them");
+  const v = swapSentView({ place: placeP.url, her: { face: "F", bust: "B", body: null }, match: "body", look: null, sent: { size: "1536*2730", output_format: "jpeg", prompt: "x" }, count: 2 });
+  ok(v.model === "Seedream 5.5 Edit" && v.control?.label === "Room only" && v.control.preview !== null && "image" in v.control.preview &&
+    JSON.stringify(v.refs.map((r) => [r.tag, r.url, !!r.made])) === JSON.stringify([["img1", placeP.url, true], ["img2", "F", false], ["img3", "B", false]]) &&
+    v.prompt.includes(SWAP_PHOTO_TOKEN) && v.later[0]?.token === SWAP_PHOTO_TOKEN && v.settings.some((r) => r.value === "jpeg") && !v.settings.some((r) => r.value === "x") && v.notes.length === 1,
+    "CS3 the Inputs popup: Seedream, the Control's map made in the run, her pictures in Seedream's order, the template's prompt with DeepSeek's words to come, the settings");
+  const barS = readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8");
+  const footS = barS.slice(barS.indexOf("export function SwapFoot"));
+  ok(/<PromptFoot/.test(footS) && /sent=\{s\.sentView\}/.test(footS) && /onValue: \(name, v\) => onSettings\(swapWithParam\(settings, name, v\)\)/.test(footS) && !/TickBox|Stop before the swap|SizeSettings/.test(footS),
+    "CS3 the foot is the plain model's (PromptFoot): Control on top, Seedream's Settings, the Inputs popup; no Stop before the swap");
+  const tryS = readFileSync("src/components/studio/play/swap/SwapTry.tsx", "utf8");
+  const runS = tryS.slice(tryS.indexOf("function SwapRunTry"), tryS.indexOf("export default function SwapTry"));
+  ok(/if \(!described\) return <SwapRunTry p=\{p\} t=\{t\} \/>;/.test(tryS) && /name: "Full prompt"/.test(runS) && /"Description"/.test(runS) && /<LiveSteps/.test(runS) && !/<Words|MetaPromptStep|SwapPromptView|setEdit|depthAgain/.test(runS),
+    "CS3 a Character swap try: its steps as they happen in the shared LiveSteps, view and copy only (no step edited, no Write with this, no Again)");
+  const lsS = readFileSync("src/components/studio/play/steps/LiveSteps.tsx", "utf8");
+  ok(!/characterSwap|swap\//i.test(lsS.replace(/^\/\/.*$/gm, "")) && /export type \{[^}]*\bLiveStep\b[^}]*\} from "@\/lib\/studio\/liveSteps"/.test(lsS) && /export type LiveStep = \{/.test(readFileSync("src/lib/studio/liveSteps.ts", "utf8")) && /navigator\.clipboard\.writeText/.test(lsS) && !/<textarea|onChange=/.test(lsS),
+    "LS1 the shared list: no engine imports, Copy, nothing editable");
+  ok(/export function tookOf\(/.test(readFileSync("src/lib/studio/liveSteps.ts", "utf8")) && /<Elapsed since=\{started\} \/>/.test(lsS) && /m\.kind === "video" \? <span className="pl">/.test(lsS), "LS1 a running step's live time, a finished one's time taken; a video's play mark");
+  // Like picture 1 at Seedream's 2K tier; the press priced by each picture's size (Atlas readme 12-13: $0.02 / $0.035 / $0.079 + $0.008 a picture sent)
+  const sizesAll = [{ value: "1536*2730", label: "" }, { value: "2160*3840", label: "" }, { value: "1080*1920", label: "" }];
+  ok(JSON.stringify(swapLikeFrom(sizesAll).map((o) => o.value)) === JSON.stringify(["1536*2730", "1080*1920"]) && swapLikeFrom([{ value: "2160*3840" }]).length === 1,
+    "CS3 Like picture 1 picks among the 2K tier and below (the max tier only by hand)");
+  ok(Math.abs(seedreamEditUsd("1536*2730") - 0.067) < 1e-9 && Math.abs(seedreamEditUsd("2160*3840") - 0.111) < 1e-9 && Math.abs(seedreamEditUsd("1080*1920", 3) - 0.044) < 1e-9 && Math.abs(seedreamEditUsd(null) - 0.067) < 1e-9,
+    "CS3 Seedream's price by the size's tier and the pictures sent");
+  ok(Math.abs(swapSizedUsd(["1536*2730", "2160*3840"], 2, "body") - (2 * (SWAP_PRICES.neon + SWAP_PRICES.depth + SWAP_PRICES.sam) + 2 * 0.067 + 2 * 0.111)) < 1e-9, "CS3 a press's price: each picture at its own size, Tries each");
+}
+
+// LS3d · where a text names its references (lib/studio/tags.ts tagsIn: what normalizeTags reads as a tag, and where)
+{
+  const tx = "Image 1 is a depth map. Image 2 is her face, (image 3) her bust; @Image4 her body; image 1080p; [img2 dances like @Video1";
+  const got = tagsIn(tx).map((t) => [tx.slice(t.at, t.end), t.tag, t.before, t.after]);
+  ok(JSON.stringify(got) === JSON.stringify([["Image 1", "img1", "", ""], ["Image 2", "img2", "", ""], ["image 3", "img3", "", ""], ["@Image4", "img4", "", ""], ["[img2", "img2", "[", ""], ["@Video1", "vid1", "", ""]]), `LS3d tagsIn: ${JSON.stringify(got)}`);
+  ok(tagsIn("<IMAGE_0> and <image_1>").map((t) => t.tag).join() === "img1,img1" && tagsIn("Images 3 and 4").length === 0, "LS3d tagsIn reads Grok's count from 0 as normalizeTags does; plain prose stays");
+}
+
+// CS4 · the last step = the model with everything it got; Open in Seedream 5.5 Edit = the plain model's draft (nothing runs)
+{
+  const callIn = { model: SWAP_MODEL, reference_images: ["R", "F", "B1", "B2"], prompt: "PROMPT", size: "1536*2730", output_format: "jpeg", background: "opaque", characterId: "c1", enable_sync_mode: false };
+  const withCall = doneSteps.map((x) => (x.key === "swaps" && x.mapIndex === 0 ? { ...x, inputs: callIn } : x));
+  const tc = swapTryOf(run("done", withCall), 1, place);
+  ok(JSON.stringify(tc.makerSettings) === JSON.stringify({ size: "1536*2730", output_format: "jpeg", background: "opaque" }), `CS4 Seedream's settings as the call got them (no pictures, prompt, model, character, sync): ${JSON.stringify(tc.makerSettings)}`);
+  const before = swapTryOf(run("running", [sv({ key: "depth", status: "done", outputs: { url: "D" } })], { ...body.inputs, size: "1080*1920", params: { background: "auto", prompt: "x" } }), 1, place);
+  ok(JSON.stringify(before.makerSettings) === JSON.stringify({ size: "1080*1920", background: "auto" }), `CS4 before the call: the settings the run was asked for: ${JSON.stringify(before.makerSettings)}`);
+  ok(JSON.stringify(swapSettingRows(tc.makerSettings).map((r) => r.label)) === JSON.stringify(["Size", "Output format", "Background"]) && swapSettingRows({ prompt: "p", characterId: "c" }).length === 0, `CS4 the settings as rows: ${JSON.stringify(swapSettingRows(tc.makerSettings))}`);
+  const d = swapModelDraftOf(tc, { ...newDraft(), model: CHARACTER_SWAP, template: { id: "t", name: "T" } });
+  ok(!!d && d.model === SWAP_MODEL && d.prompt === "PROMPT" && JSON.stringify(d.pictures.map((x) => [x.url, x.label])) === JSON.stringify([["R", "The room-only depth map"], ["F", "Her face"], ["B1", "Her bust"], ["B2", "Her body"]]) && JSON.stringify(d.settings[SWAP_MODEL]) === JSON.stringify(tc.makerSettings) && d.template === null,
+    "CS4 Open in Seedream 5.5 Edit: the plain model, the full prompt, the four pictures in order, its settings, no template");
+  ok(swapModelDraftOf({ ...tc, prompt: "" }, newDraft()) === null && swapModelDraftOf({ ...tc, sent: ["", "", "", ""] }, newDraft()) === null, "CS4 nothing to open before the prompt is written");
+  ok(swapSentLabels(false)[0] === "The depth map" && /export const sentLabels = swapSentLabels;/.test(readFileSync("src/components/studio/play/swap/MetaPromptStep.tsx", "utf8")), "CS4 one list of the picture names");
+  const runS4 = readFileSync("src/components/studio/play/swap/SwapTry.tsx", "utf8");
+  ok(/text: swap\.state === "waiting" \? null : t\.prompt \|\| null,\s*textLabel: "Prompt",\s*rows: swap\.state === "waiting" \? undefined : swapSettingRows\(t\.makerSettings\)/.test(runS4) && /swap\.state === "waiting" \? \[\] : sentMedia/.test(runS4),
+    "CS4 the Seedream step shows its pictures, prompt and settings once it starts");
+  ok(/main: true,/.test(runS4) && /open: p\.onOpenModel && t\.prompt && sentMedia\.length \? \{ label: `Open in \$\{t\.maker\}`/.test(runS4) && /onOpen=\{\(key\) => \(key === "swap" \? p\.onOpenModel\?\.\(t\) : undefined\)\}/.test(runS4),
+    "CS4 the Seedream step stands out (main) with Open in Seedream 5.5 Edit once its prompt is written");
+  const ls3b = readFileSync("src/components/studio/play/steps/LiveSteps.tsx", "utf8");
+  ok(/<BigText [^>]*media=\{s\.refs \?\? media\}/.test(ls3b) && /className="ls-bigrefs"/.test(ls3b) && /\$\{m\.kind === "video" \? "vid" : "img"\}\$\{\+\+seen\[m\.kind\]\}/.test(ls3b),
+    "LS3b Show prompt shows the references the step used, numbered img1 … / vid1 … (the composer's tag form)");
+  ok(/<TaggedWords text=\{text\} refs=\{refs\}/.test(ls3b) && /className="ls-chip"/.test(ls3b), "LS3d the big view's words show each reference as a tag chip");
+  const playS4 = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  ok(/onOpenModel=\{\(t\) => swapOpenModel\(t, shownNo\)\}/.test(playS4) && /const d = swapModelDraftOf\(t, draft\);[\s\S]{0,400}setDraftState\(d\)/.test(playS4), "CS4 the page puts the call in its bar (setDraftState), nothing pressed");
+}
 // SS1 · Stop before the swap; the Swap step's pictures changed
 {
-  const stopped = swapPressBodies([{ place, size: "2048*2048" }], { characterId: "c", her: { face: "F", bust: "B", body: "D" }, tries: 1, settings: { quality: "2K", shape: "picture", matches: ["body"], stop: true } }, () => "s1")[0];
+  const stopped = swapPressBodies([{ place, size: "2048*2048" }], { characterId: "c", her: { face: "F", bust: "B", body: "D" }, tries: 1, settings: { quality: "2K", shape: "picture", matches: ["body"], stop: true, params: {} } }, () => "s1")[0];
   ok(stopped.stopAfter === SWAP_STOP_AFTER && SWAP_STOP_AFTER === "swapPrompt" && definition.steps.some((x) => x.key === SWAP_STOP_AFTER) && stopped.studio.settings.stop === true && readSwapSettings(undefined).stop === false, "SS1 Stop before the swap: the run pauses after the swap prompt (a step of the outline); off by default");
   const tv = { paragraph: "P", prompt: "Q", match: "body" as const, sent: ["R", "F", "B", "D"], mask: "M", steps: [{ key: "depth", url: "DM" }, { key: "room", url: "R" }] } as unknown as Parameters<typeof swapReuse>[1] & Parameters<typeof swapChange>[1];
   ok(swapChange({ refs: ["R", "F", "B", "D"] }, tv) === null && swapChange({ refs: ["R", "F", "D"] }, tv)?.line === "The pictures changed. Only the swap runs again." && swapChange({ refs: ["F", "R", "B", "D"], prompt: "Q2" }, tv)?.usd === SWAP_PRICES.swap,
@@ -518,7 +620,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   ok(JSON.stringify(bk.swapPlaces({ pictures: draftPics }).map((p) => p.url)) === JSON.stringify([p1.url, p2.url, p3.url, p4.url]), "K the pictures in the place: every picture in use, in order (a reel and a left-out one are not)");
   let n = 0;
   const sizes = ["1776*2368", "1536*2730", "2048*2048", "1776*2368"];
-  const settings = { quality: "2K" as const, shape: "picture" as const, matches: ["body" as const], stop: false };
+  const settings = { quality: "2K" as const, shape: "picture" as const, matches: ["body" as const], stop: false, params: {} };
   const bodies = bk.swapPressBodies([p1, p2, p3, p4].map((p, i) => ({ place: p, size: sizes[i] })), { characterId: "c", her, tries: 2, settings }, () => `id-${++n}`);
   ok(bodies.length === 4 && JSON.stringify(bodies.map((b) => b.inputs.place)) === JSON.stringify([p1.url, p2.url, p3.url, p4.url]), `K a bulk press: one run per picture, in order (4 carousel slides = 4 runs; ${bodies.length})`);
   ok(bodies.every((b) => b.inputs.takes === 2 && b.studio.swap.tries === 2) && new Set(bodies.map((b) => b.id)).size === 4, "K each run makes Tries takes (each take its own try in the strip), each its own run id");
@@ -533,7 +635,8 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   ok(bk.SWAP_BULK_MAX === 20 && bk.bulkFull("pictures") === "Character swap takes at most 20 pictures at once. Remove one first.", "K the cap: 20 pictures a press; over it the drop is refused with that sentence");
   ok(bk.countOf(4, "picture") === "4 pictures" && bk.generateWords(8) === "Generate 8", "K the count \"4 pictures\"; Generate 8 (4 pictures × 2 tries; GN1: never a Sending lock)");
   const pressSrc = readFileSync("src/components/studio/play/swap/useSwapPress.ts", "utf8");
-  ok(/swapSize\(options, settings, sizeOf\(place\.url\) \?\? null\)/.test(pressSrc) && /if \(!have\.has\(pic\.url\) && have\.size >= SWAP_BULK_MAX\)/.test(pressSrc), "K the press reads each picture's size; a drop over the cap is refused");
+  // CS3: each picture's size comes from Seedream's own Shape row (Like picture 1 = that picture's shape), as a plain model's
+  ok(/sentSettings\(model\.fields, set, sizeOf\(place\.url\), undefined, "image"\)/.test(pressSrc) && /if \(!have\.has\(pic\.url\) && have\.size >= SWAP_BULK_MAX\)/.test(pressSrc), "K the press reads each picture's size (CS3: Seedream's Shape row); a drop over the cap is refused");
   ok(/id: SWAP_PLACE, order: 0, accepts: pictureAccepts\(\), put: \(p\) => void swap\.receive\(p, setPlace\), many: true, room: swap\.room/.test(page) && /\[\.\.\.d\.pictures\.filter\(\(p\) => p\.url !== pic\.url\), picUsed\(pic, true\)\]/.test(page),
     "K the picture place takes several (ST1's Put N in the bar lands them all): a drop ADDS after the others");
   const bar = readFileSync("src/components/studio/play/source/useBar.tsx", "utf8");
@@ -770,7 +873,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
     /v\.workflow\.slug === "carousel" \|\| isCarouselRun\(v\.studio\)/.test(pageC),
     "CB the page: Generate runs the Carousel's press; no Next row on a picture try (the owner 12-02: \"nobody will use this\"); ?open= of a carousel run");
   const pressS = readFileSync("src/components/studio/play/swap/useSwapPress.ts", "utf8");
-  ok(!/carouselPressBodies|CAROUSEL_ENGINE/.test(pressS) && /const settings = readSwapSettings\(draft\?\.settings\[CHARACTER_SWAP\]\);/.test(pressS), "CB CB1's swap-per-slide press is gone from Character swap");
+  ok(!/carouselPressBodies|CAROUSEL_ENGINE/.test(pressS) && /const settings = \{ \.\.\.readSwapSettings\(draft\?\.settings\[CHARACTER_SWAP\]\), stop: false \};/.test(pressS), "CB CB1's swap-per-slide press is gone from Character swap");
   // the top bar, History / the lightbox
   ok(!STRIP_TABS.some((t) => t.href === "/studio/carousel") && JSON.stringify(STRIP_GROUPS.map((g) => g.label)) === JSON.stringify(["Trending Hub", "Studio", "Media", "Playground"]) && destOf("/studio/carousel") === "studio",
     "CB the top bar: Trending Hub · Studio · Media · Playground; /studio/carousel lights Studio");

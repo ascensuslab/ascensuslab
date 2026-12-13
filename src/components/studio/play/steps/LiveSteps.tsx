@@ -15,16 +15,19 @@
 // it will take us to that model, standalone model with those inputs"): a text reads as two lines with Show and Copy —
 // Show opens it big (BigText); the model step (`main`) stands out and carries "Open in <model>" (`open` → `onOpen`).
 // LS3b (13:29Z, the owner: "The show prompt, I think, should also show the references used there"): the big view shows
-// the step's pictures and videos above its words, numbered per kind as the prompt names them (Image 1 …, Video 1 …);
-// a tap opens it in the Lightbox.
+// the step's pictures and videos above its words, numbered per kind as the prompt names them (img1 …, vid1 …);
+// a tap opens it in the Lightbox. LS3d (13:40Z: "is it possible we also have like image tags in this?"): in the big view's
+// words each reference ("Image 1", "@Image1", "[img1]" — lib/studio/tags.ts) reads as the composer's tag chip: its still
+// and img1 / vid1; a tap opens that picture in the Lightbox. A place with no reference of that number stays as written.
 
 import { Icon } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
 import { Elapsed, Media } from "../shared";
 import { ToolIcon } from "../toolIcons";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { liveUsd, tookOf, type LiveMedia, type LiveStep, type LiveStepState } from "@/lib/studio/liveSteps";
+import { tagsIn } from "@/lib/studio/tags";
 import "./liveSteps.css";
 
 export type { LiveMedia, LiveRow, LiveStep, LiveStepState } from "@/lib/studio/liveSteps";
@@ -45,11 +48,40 @@ const wordsIn = (t: string): number => (t.trim() ? t.trim().split(/\s+/).length 
 /** "Full prompt" → "full prompt" (the first letter only: "Neon" stays) */
 const lowerFirst = (t: string): string => (t ? t[0].toLowerCase() + t.slice(1) : t);
 
-/** "Image 1", "Video 2": each picture or video numbered within its kind, in the order sent (the app's @Image1 / @Video1) */
+/** "img1", "vid2": each picture or video numbered within its kind, in the order sent — the composer's one tag form (LS3d:
+ *  the same words as the chips in the text) */
 const refNamesOf = (media: readonly LiveMedia[]): string[] => {
   const seen = { image: 0, video: 0 };
-  return media.map((m) => `${m.kind === "video" ? "Video" : "Image"} ${++seen[m.kind]}`);
+  return media.map((m) => `${m.kind === "video" ? "vid" : "img"}${++seen[m.kind]}`);
 };
+
+/** the words with every reference written as a tag chip (its still, "img1"), matched per kind to `refs` in order; a
+ *  place no reference answers stays as written */
+function TaggedWords({ text, refs, onRef }: { text: string; refs: readonly LiveMedia[]; onRef?: (url: string) => void }) {
+  const images = refs.filter((m) => m.kind === "image");
+  const videos = refs.filter((m) => m.kind === "video");
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const t of tagsIn(text)) {
+    const n = Number(t.tag.slice(3));
+    const m = t.tag.startsWith("img") ? images[n - 1] : t.tag.startsWith("vid") ? videos[n - 1] : undefined;
+    if (!m) continue;
+    if (t.at > last) out.push(text.slice(last, t.at));
+    if (t.before) out.push(t.before);
+    out.push(
+      <button key={t.at} type="button" className="ls-chip" onClick={onRef ? () => onRef(m.url) : undefined} disabled={!onRef} title={m.label ? `${t.tag} · ${m.label}` : t.tag} aria-label={`${t.tag}${m.label ? `, ${m.label.toLowerCase()}` : ""}: see it bigger`}>
+        <span className="st">
+          <Media url={m.url} kind={m.kind} controls={false} />
+        </span>
+        {t.tag}
+      </button>,
+    );
+    if (t.after) out.push(t.after);
+    last = t.end;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return <>{out}</>;
+}
 
 /** a step's text big enough to read: its name, its words, Copy, ×; Esc and the scrim close it. Read only. LS3b: `media` =
  *  the references that step used, above the words (a tap closes this and opens it in the Lightbox via `onZoom`) */
@@ -99,7 +131,7 @@ export function BigText({ title, text, onClose, media, onZoom }: { title: string
           </div>
         ) : null}
         <p className="ls-bigtext" tabIndex={0}>
-          {text}
+          <TaggedWords text={text} refs={refs} onRef={onZoom ? (url) => { onClose(); onZoom(url); } : undefined} />
         </p>
       </div>
     </div>,

@@ -28,6 +28,23 @@ export const SETTINGS = {
   swapFormat: "png",
 } as const;
 
+/** CS3: the bar's Seedream rows a run may carry (plain values; never what the engine fills). Pure. */
+const SEEDREAM_OWN = new Set(["model", "prompt", "reference_images", "images", "size", "output_format", "characterId", "enable_sync_mode", "enable_base64_output"]);
+export function seedreamParams(v: unknown): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    if (SEEDREAM_OWN.has(k) || !/^[a-z][a-z0-9_]{0,40}$/.test(k)) continue;
+    if (typeof x === "string" ? x.trim() !== "" && x.length <= 200 : typeof x === "number" ? Number.isFinite(x) : typeof x === "boolean") out[k] = x as string | number | boolean;
+  }
+  return out;
+}
+/** CS3: the output format the bar picked (png or jpeg), else the engine's own. Pure. */
+export const seedreamFormat = (v: unknown): string => {
+  const f = v && typeof v === "object" ? (v as Record<string, unknown>).output_format : null;
+  return f === "png" || f === "jpeg" ? f : SETTINGS.swapFormat;
+};
+
 type Obj = Record<string, unknown>;
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -117,10 +134,12 @@ export const characterSwap: Recipe = {
     const swaps = await map<number>("swaps", sp.takes, () => ({
       model: SETTINGS.swapModel,
       // SS1: the pictures changed on a try go as they are, in their order
+      // CS3: Seedream's other rows as the bar set them (its Atlas schema: output format, background …), under what the engine fills
+      ...seedreamParams(input("params")),
       reference_images: givenRefs.length ? givenRefs : [image1, input("face"), ...bodyRefs],
       prompt: sp.prompt,
       size: input("size"),
-      output_format: SETTINGS.swapFormat,
+      output_format: seedreamFormat(input("params")),
       characterId,
     }));
     const got = await code("swapCheck", swapCheck, { urls: swaps.url, errors: swaps.skippedErrors });

@@ -882,7 +882,7 @@ await ok("E6 EP2: the Inputs popup shows what HappyWan gets — her pictures img
   assert.deepEqual(promptParts("a {scene} b", v.later), [{ text: "a ", later: false }, { text: "{scene}", later: true }, { text: " b", later: false }]);
   assert.deepEqual(v.settings.map((r) => `${r.label}=${r.value}`), ["Resolution=480p", "Duration=8 s (the clip)", "Seed=Random", "Generate audio=On"]);
   assert.equal(v.control?.label, HW_CONTROLS.find((c) => c.key === "depthFace")!.label);
-  assert.ok(v.control?.preview?.src.endsWith(".mp4"));
+  assert.ok(v.control?.preview && "src" in v.control.preview && v.control.preview.src.endsWith(".mp4"));
   // None: the reel itself is the video, nothing made
   const none = hwSentView({ reel: S("r/reel.mp4"), videos: [], refs: six, extras: [], box: hwBoxPrompt({ ...o, videos: [], extras: [], s: { ...o.s, control: "none" } }), control: "none", seconds: 12, sent: {} });
   assert.ok(!none.refs.find((r) => r.tag === "vid1")?.made && /first 12 s/.test(none.refs.find((r) => r.tag === "vid1")?.label ?? ""));

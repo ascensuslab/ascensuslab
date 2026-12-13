@@ -24,12 +24,13 @@ import { KREA2_READER_DEFAULT, KREA2_READER_USD } from "@/lib/krea2/template";
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
 import { swapBodyRefs } from "@/lib/characterSwap/herBody";
-import type { StoredLook } from "@/lib/characterSwap/look";
-import { MATCHES, MATCH_DEFAULT, MATCH_WORDS, USER_MESSAGE, neonFields, neonSystem, readMatch, type SwapMatch } from "@/lib/characterSwap/templates";
+import { lookOf, type StoredLook } from "@/lib/characterSwap/look";
+import { MATCHES, MATCH_DEFAULT, MATCH_WORDS, USER_MESSAGE, neonFields, neonSystem, readMatch, swapPromptFor, type SwapMatch } from "@/lib/characterSwap/templates";
 import { PICTURE_READER_NAME, PICTURE_READER_USD, readerNameOf } from "@/lib/llm-models";
 import { imageClassOf } from "@/lib/models/sizeClass";
 import { nearestShape, ratioOf, shapeOf, usedPictures, type StudioDraft, type StudioPic, type StudioStamp, type StudioValue } from "@/lib/studio/play";
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
+import { fieldWords, settingValueOf, type SentView } from "@/lib/studio/sentView";
 
 /** the engine's id in the Studio's draft and stamps (no model of the catalog has a "custom:" id) */
 export const CHARACTER_SWAP = "custom:character-swap";
@@ -73,36 +74,71 @@ export const SWAP_SHAPES = [
   { value: "1:1", label: "1:1" },
 ] as const;
 export type SwapShape = (typeof SWAP_SHAPES)[number]["value"];
-/** the bar's settings: Match is a set (MS1) — Body, Pose or both, in MATCHES order, never empty */
-export type SwapSettings = { quality: SwapQuality; shape: SwapShape; matches: SwapMatch[]; stop: boolean };
-/** one run's settings: its one match (what a run is sent and stamped with) */
-export type SwapRunSettings = { quality: SwapQuality; shape: SwapShape; match: SwapMatch };
-export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT], stop: false };
+/** the bar's settings: `matches` holds ONE match since CS2 (MS1's set; no Both). CS3: `params` = Seedream 5.5 Edit's own
+ *  rows as set by hand (its Atlas schema: size, output format, background …; kept as "p.<name>"); `quality` / `shape`
+ *  are the old Quality · Shape rows, read only to size a draft or try from before (swapLegacySize) */
+export type SwapSettings = { quality: SwapQuality; shape: SwapShape; matches: SwapMatch[]; stop: boolean; params: Record<string, StudioValue> };
+/** one run's settings: its one match (what a run is sent and stamped with); CS3 `params` = the bar's hand-set Seedream
+ *  rows (stamped, so Use again puts them back; "Like picture 1" stays so) */
+export type SwapRunSettings = { quality: SwapQuality; shape: SwapShape; match: SwapMatch; params?: Record<string, StudioValue> };
+export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT], stop: false, params: {} };
+/** CS3: Seedream's fields the engine fills itself (never a row of the bar's Settings, never a hand-set param) */
+export const SWAP_OWN_FIELDS: readonly string[] = ["model", "prompt", "reference_images", "images", "enable_sync_mode", "enable_base64_output"];
+/** CS3: Seedream's rows as the run sends them beside its size (`params`): plain values of fields not the engine's. Pure. */
+export function swapParamsOf(sent: Readonly<Record<string, unknown>>, withSize = false): Record<string, StudioValue> {
+  const out: Record<string, StudioValue> = {};
+  for (const [k, v] of Object.entries(sent)) {
+    if ((k === "size" && !withSize) || k === "characterId" || SWAP_OWN_FIELDS.includes(k)) continue;
+    if (typeof v === "string" ? v.trim() !== "" : typeof v === "number" ? Number.isFinite(v) : typeof v === "boolean") out[k] = v as StudioValue;
+  }
+  return out;
+}
 /** SS1: "Stop before the swap" — the run pauses once the swap prompt is written (the Swap step's pictures and prompt to
  *  check and change), and goes on from there */
 export const SWAP_STOP_AFTER = "swapPrompt";
 /** the bar's Match row: Body · Pose */
 export const SWAP_MATCHES = MATCHES.map((m) => ({ value: m, label: MATCH_WORDS[m].seg, hint: MATCH_WORDS[m].hint }));
 
-/** the matches in a value: "body,pose" (the draft, MS1), else one `match` (a draft from before, a run's stamp), else
- *  Body. In MATCHES order, never empty. Pure. */
+/** CS2 (2026-12-13, the owner: "Instead of match body pose, do … the same thing we did with motion control where we show
+ *  the preview of how it looks"): the bar's Control — one pick in the Studio's dropdown, each option's picture beside its
+ *  map (public/previews/character-swap/: one reel frame, its depth map and its room-only map, from a Body match run of
+ *  12-11). It is Match underneath: Depth map = Pose, Room only = Body; the draft, the press, the stamp and the run are
+ *  unchanged. The owner, 12-13: "just do either not both option" — no Both: one Control, so one match per press (MS1's
+ *  set is now always one; a draft kept with both opens on Depth map, the default). */
+export type SwapControl = SwapMatch;
+export const SWAP_CONTROLS: readonly { value: SwapControl; label: string; preview: { image: string } }[] = [
+  { value: "pose", label: "Depth map", preview: { image: "/previews/character-swap/depth.jpg" } },
+  { value: "body", label: "Room only", preview: { image: "/previews/character-swap/room.jpg" } },
+];
+/** a run's match by the Control's name ("Room only", "Depth map") — the try's tag, the strip's tile. Pure. */
+export const controlNameOf = (m: SwapMatch): string => SWAP_CONTROLS.find((c) => c.value === m)?.label ?? m;
+/** the Control the bar's match shows. Pure. */
+export const swapControlOf = (matches: readonly SwapMatch[]): SwapControl => (matches.length === 1 && matches[0] === "body" ? "body" : MATCH_DEFAULT);
+/** the match a Control picks (an unknown pick = Depth map, the default). Pure. */
+export const matchesOfControl = (c: string): SwapMatch[] => [readMatch(c, MATCH_DEFAULT)];
+
+/** the bar's match in a value: the draft's `matches` (MS1 kept a set, "body,pose"), else one `match` (a draft from
+ *  before, a run's stamp), else Pose. Always ONE since CS2 (no Both): a set of two = the default. Pure. */
 export function readMatches(matches: unknown, match?: unknown): SwapMatch[] {
   const given = typeof matches === "string" ? matches.split(",") : [];
   const set = MATCHES.filter((m) => given.includes(m));
-  return set.length ? set : [readMatch(match, MATCH_DEFAULT)];
-}
-/** a match switched on or off in the set; the last one stays on. Pure. */
-export function toggleMatch(matches: readonly SwapMatch[], m: SwapMatch): SwapMatch[] {
-  const next = matches.includes(m) ? matches.filter((x) => x !== m) : [...matches, m];
-  return next.length ? MATCHES.filter((x) => next.includes(x)) : [...matches];
+  return set.length === 1 ? set : set.length > 1 ? [MATCH_DEFAULT] : [readMatch(match, MATCH_DEFAULT)];
 }
 /** the settings as the draft keeps them */
-export const swapSettingsValue = (s: SwapSettings): Record<string, StudioValue> => ({ quality: s.quality, shape: s.shape, matches: s.matches.join(","), stop: s.stop });
+export const swapSettingsValue = (s: SwapSettings): Record<string, StudioValue> => ({
+  quality: s.quality,
+  shape: s.shape,
+  matches: s.matches.join(","),
+  stop: s.stop,
+  ...Object.fromEntries(Object.entries(s.params).map(([k, v]) => [`p.${k}`, v])),
+});
 
 export function readSwapSettings(v: Record<string, StudioValue> | undefined): SwapSettings {
   const q = SWAP_QUALITIES.find((x) => x === v?.quality);
   const s = SWAP_SHAPES.find((x) => x.value === v?.shape)?.value;
-  return { quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape, matches: readMatches(v?.matches, v?.match), stop: v?.stop === true };
+  const params: Record<string, StudioValue> = {};
+  for (const [k, x] of Object.entries(v ?? {})) if (k.startsWith("p.") && !SWAP_OWN_FIELDS.includes(k.slice(2)) && x !== "") params[k.slice(2)] = x;
+  return { quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape, matches: readMatches(v?.matches, v?.match), stop: v?.stop === true, params };
 }
 /** the folded Settings row: "2K · the picture's shape" · "2K · 9:16" */
 export const swapSettingsLine = (s: Pick<SwapSettings, "quality" | "shape">): string => `${s.quality} · ${s.shape === "picture" ? "the picture's shape" : s.shape}`;
@@ -124,6 +160,103 @@ export function swapSize(options: readonly { value: string | number; label: stri
   }
   return best ? String(best.value) : null;
 }
+/** CS3: a draft or try from before CS3 (Quality · Shape, no hand-set size): the size its rows asked for, when a shape was
+ *  picked ("the picture's shape" = none: the bar's Like picture 1). Pure. */
+export function swapLegacySize(options: readonly { value: string | number; label: string }[], s: Pick<SwapSettings, "quality" | "shape" | "params">): string | null {
+  if (s.params.size !== undefined || s.shape === "picture") return null;
+  return swapSize(options, s);
+}
+/** CS3: Seedream 5.5 Edit's price tiers (Atlas readme, 2026-12-13: billed by the size's pixels — up to 2.61 MP $0.02,
+ *  up to 4.63 MP $0.035 (2K), above $0.079 (max) — plus $0.008 for every picture it gets) */
+export const SEEDREAM_EDIT_TIERS = { mp15: 2_610_000, mp2k: 4_630_000, low: 0.02, k2: 0.035, max: 0.079, perRef: 0.008 } as const;
+/** CS3: Like picture 1 stays at Seedream's 2K tier, as Character swap's default always was (a shape picked by hand offers
+ *  every size): the sizes it picks among. Pure. */
+export const swapLikeFrom = <O extends { value: string | number }>(opts: readonly O[]): O[] => {
+  const kept = opts.filter((o) => {
+    const sh = shapeOf(o.value);
+    return !!sh && sh.w * sh.h <= SEEDREAM_EDIT_TIERS.mp2k;
+  });
+  return kept.length ? kept : [...opts];
+};
+/** CS3: one Seedream picture at that size with that many pictures sent ("W*H"; unknown = the 2K tier). Pure. */
+export function seedreamEditUsd(size: string | null, refs = 4): number {
+  const sh = size ? shapeOf(size) : null;
+  const px = sh ? sh.w * sh.h : SEEDREAM_EDIT_TIERS.mp2k;
+  const t = SEEDREAM_EDIT_TIERS;
+  return (px <= t.mp15 ? t.low : px <= t.mp2k ? t.k2 : t.max) + refs * t.perRef;
+}
+/** CS3: a press's price, each picture at its own size: one run per picture (DeepSeek, the depth map, SAM 3 for Room
+ *  only), its tries at Seedream's price for that size. Pure. */
+export function swapSizedUsd(sizes: readonly (string | null)[], tries: number, match: SwapMatch, refs = 4): number {
+  return sizes.reduce((sum, size) => sum + SWAP_PRICES.neon + SWAP_PRICES.depth + (match === "body" ? SWAP_PRICES.sam : 0) + Math.max(1, tries) * seedreamEditUsd(size, refs), 0);
+}
+/** CS3: the settings with one of Seedream's rows set by hand (empty = back to its start). Pure. */
+export function swapWithParam(s: SwapSettings, name: string, v: unknown): SwapSettings {
+  const params = { ...s.params };
+  if (v === null || v === undefined || v === "" || Array.isArray(v) || typeof v === "object") delete params[name];
+  else params[name] = v as StudioValue;
+  return { ...s, params };
+}
+/** CS3 · the Inputs popup (EP2): what Seedream 5.5 Edit gets from this Generate — the Control's map made from the picture
+ *  during the run, her pictures in Seedream's order, the prompt as the template writes it with DeepSeek's words to come,
+ *  Seedream's settings as sent. Pure. */
+export const SWAP_PHOTO_TOKEN = "{the photo}";
+/** Seedream's settings as rows ("Output format · png"), its own fields left out — the Inputs popup's and a try's last
+ *  step's. Pure. */
+export function swapSettingRows(sent: Readonly<Record<string, unknown>>, fields?: readonly { name: string; label?: string }[]): { label: string; value: string }[] {
+  const label = (k: string) => fields?.find((f) => f.name === k)?.label?.trim() || fieldWords(k);
+  return Object.entries(sent).flatMap(([k, v]) => (SWAP_OWN_FIELDS.includes(k) || k === "characterId" || !settingValueOf(k, v) ? [] : [{ label: label(k), value: settingValueOf(k, v) }]));
+}
+
+/** what went to Seedream, by place: the map, her face, bust and body (the Inputs popup's img1–img4) */
+export const swapSentLabels = (body: boolean): string[] => [body ? "The room-only depth map" : "The depth map", "Her face", "Her bust", "Her body"];
+
+/** CS4 (2026-12-13, the owner: "the most important thing is the last generation, the model that is actually used … a
+ *  clear view of what's been inputted to that model … click a button from there and it will take us to that model,
+ *  like, standalone model with those inputs"): a Character swap try's Seedream call as the plain model's draft over
+ *  `base` — Seedream 5.5 Edit, the full prompt, the four pictures it got in order, its settings. Nothing runs. null =
+ *  the call is not known yet (no prompt or no picture). Pure. */
+export function swapModelDraftOf(t: Pick<SwapTryView, "prompt" | "sent" | "makerSettings" | "match">, base: StudioDraft): StudioDraft | null {
+  const labels = swapSentLabels(t.match === "body");
+  const pictures: StudioPic[] = t.sent.flatMap((url, i) => (url ? [{ url, kind: "image" as const, label: labels[i] ?? `Picture ${i + 1}`, from: "Character swap" }] : []));
+  if (!t.prompt.trim() || !pictures.length) return null;
+  return { ...base, model: SWAP_MODEL, prompt: t.prompt, pictures, sounds: [], settings: { ...base.settings, [SWAP_MODEL]: { ...t.makerSettings } }, template: null };
+}
+
+export function swapSentView(o: {
+  place: string | null;
+  her: HerThree;
+  match: SwapMatch;
+  look: StoredLook | null;
+  /** Seedream's settings as the bar sends them for the first picture (sentSettings) */
+  sent: Readonly<Record<string, unknown>>;
+  fields?: readonly { name: string; label?: string }[];
+  /** BK1: pictures in the place (one run each) */
+  count: number;
+}): SentView {
+  const ctl = SWAP_CONTROLS.find((c) => c.value === o.match) ?? SWAP_CONTROLS[0];
+  const made = o.match === "body" ? "The room-only depth map, made from this picture during the run" : "The depth map, made from this picture during the run";
+  const her = [o.her.face, o.her.bust, o.her.body].filter((u): u is string => !!u);
+  const refs: SentView["refs"] = [
+    ...(o.place ? [{ tag: "img1", url: o.place, kind: "image" as const, made }] : []),
+    ...her.map((url, i) => ({ tag: `img${i + 2}`, url, kind: "image" as const })),
+  ];
+  const settings = swapSettingRows(o.sent, o.fields);
+  return {
+    model: "Seedream 5.5 Edit",
+    control: {
+      label: ctl.label,
+      says: o.match === "body" ? "SAM 3 cuts the woman out and her place is filled from the room, so Seedream gets the room and her own body" : "Depth Anything V2 makes the picture's depth map: her pose and framing follow it exactly",
+      preview: ctl.preview,
+    },
+    refs,
+    prompt: swapPromptFor(o.match, lookOf(o.look), SWAP_PHOTO_TOKEN),
+    later: [{ token: SWAP_PHOTO_TOKEN, says: `${PICTURE_READER_NAME} reads the picture${o.match === "body" ? ", her bust and her body" : ""} and writes her pose, action, expression, clothes and the scene here during the run` }],
+    settings,
+    notes: o.count > 1 ? [`${o.count} pictures: one run each, the same references and settings`] : [],
+  };
+}
+
 /** which qualities Seedream offers at all (a quality with no size is not offered). Pure. */
 export const swapQualitiesOf = (options: readonly { value: string | number }[]): SwapQuality[] =>
   SWAP_QUALITIES.filter((q) => options.some((o) => {
@@ -178,13 +311,13 @@ export function generateWords(tries: number): string {
 /** a bulk press's bodies: one run per picture per match (its own size: "the picture's shape" is each picture's), in
  *  order — picture 1 Body, picture 1 Pose, picture 2 Body…; `id` gives each its run id. Pure. */
 export function swapPressBodies(
-  places: readonly { place: StudioPic; size: string }[],
+  places: readonly { place: StudioPic; size: string; params?: Record<string, StudioValue> }[],
   base: Omit<SwapRequest, "id" | "place" | "size" | "reuse" | "from" | "settings"> & { settings: SwapSettings },
   id: () => string,
 ): ReturnType<typeof swapBody>[] {
   const { settings, ...rest } = base;
   return places.flatMap((p) =>
-    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, settings: { quality: settings.quality, shape: settings.shape, match }, stop: settings.stop })),
+    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, sent: p.params, settings: { quality: settings.quality, shape: settings.shape, match, params: settings.params }, stop: settings.stop })),
   );
 }
 
@@ -200,6 +333,8 @@ export type SwapRequest = {
   characterId: string;
   her: HerThree;
   size: string;
+  /** CS3: Seedream's other rows as sent (swapParamsOf: output format, background …; no size) */
+  sent?: Record<string, StudioValue>;
   tries: number;
   settings: SwapRunSettings;
   /** her look (the character's settings.look) for the prompt; absent = no look words */
@@ -227,6 +362,8 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       bodyRefs: [r.her.bust, r.her.body].filter(Boolean),
       match: r.settings.match,
       size: r.size,
+      // CS3: Seedream's other rows as the bar set them (its Atlas schema)
+      ...(r.sent && Object.keys(r.sent).length ? { params: r.sent } : {}),
       takes: r.tries,
       ...(r.samPrompt?.trim() ? { samPrompt: r.samPrompt.trim().slice(0, 200) } : {}),
       ...(r.look ? { look: r.look } : {}),
@@ -237,7 +374,7 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       model: CHARACTER_SWAP,
       prompt: "",
       pictures: [{ url: r.place.url, kind: "image", label: r.place.label, from: r.place.from }],
-      settings: { quality: r.settings.quality, shape: r.settings.shape, match: r.settings.match, stop: !!r.stop },
+      settings: { quality: r.settings.quality, shape: r.settings.shape, match: r.settings.match, stop: !!r.stop, ...Object.fromEntries(Object.entries(r.settings.params ?? {}).map(([k, v]) => [`p.${k}`, v])) },
       characterId: r.characterId,
       template: null,
       edited: false,
@@ -294,6 +431,9 @@ export type SwapTryView = {
   result: string | null;
   /** what went to Seedream, in order: [depth map or room-only map, face, bust, body]; "" = not made yet (the others keep their numbers) */
   sent: string[];
+  /** CS4: Seedream's own settings as the call got them (size, output format, background …; not its pictures, prompt or
+   *  model) — before the call, as the run was asked */
+  makerSettings: Record<string, StudioValue>;
   /** Body match: SAM 3's mask of the woman (the room-only map's other input) */
   mask: string | null;
   prompt: string;
@@ -448,6 +588,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     failed: failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[steps.length - 1], reason: (view.error ?? "The run failed.").replace(/^Step "[^"]*":\s*/, "") } : null,
     result: status === "done" ? swapUrl : null,
     sent: sentRaw.map(s),
+    makerSettings: isObjV(child?.inputs) ? swapParamsOf({ ...child.inputs, characterId: "" }, true) : swapParamsOf({ ...(s(inputs.size) ? { size: s(inputs.size) } : {}), ...(isObjV(inputs.params) ? inputs.params : {}) }, true),
     mask: maskUrl,
     prompt,
     asked,

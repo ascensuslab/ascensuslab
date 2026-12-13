@@ -52,7 +52,11 @@ export default function SentPop({ view, price, onOpen }: { view: SentView | null
             </div>
             {v.control ? (
               <div className="sp-ctl">
-                {v.control.preview ? (
+                {/* CS3: an engine's Control shows a clip (Motion control) or a still picture (Character swap) */}
+                {v.control.preview && "image" in v.control.preview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img key={v.control.preview.image} src={v.control.preview.image} alt="" aria-hidden />
+                ) : v.control.preview ? (
                   <video key={v.control.preview.src} src={v.control.preview.src} poster={v.control.preview.poster} autoPlay muted loop playsInline preload="auto" aria-hidden />
                 ) : null}
                 <div className="w">

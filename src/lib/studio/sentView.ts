@@ -14,7 +14,7 @@ export type SentView = {
   /** the model's name ("HappyWan Reference-to-video") */
   model: string;
   /** an engine's Control (what drives the movement) and its preview clip */
-  control: { label: string; says: string; preview: { src: string; poster: string } | null } | null;
+  control: { label: string; says: string; preview: { src: string; poster: string } | { image: string } | null } | null;
   refs: SentRef[];
   /** the prompt as the model reads its tags (its own words only on the wire, lib/models/promptWire.ts) */
   prompt: string;

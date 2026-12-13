@@ -70,6 +70,8 @@ export type FootSettings = {
   onValue: (name: string, v: FieldValue) => void;
   /** the open rows' name for screen readers */
   label?: string;
+  /** CS3: the sizes Shape's Like picture 1 picks among (Character swap: Seedream's 2K tier) */
+  likeFrom?: <O extends { value: string | number }>(opts: readonly O[]) => O[];
 };
 
 export default function PromptFoot({ footRef, grown, growStyle, growHandle, templates, characters, characterId, kind, phone, flushRef, onAddPicture, onGenerate, onOpenRef, template, top, side, prompt, under, settings, blocked, left, gen, sent }: FootShared & {
@@ -89,7 +91,8 @@ export default function PromptFoot({ footRef, grown, growStyle, growHandle, temp
   blocked?: string | null;
   /** left of Generate: Tries, or the engine's model */
   left: ReactNode;
-  gen: { disabled: boolean; title: string; price: string | null };
+  /** CS3 `label`: Generate's words when a press makes several tries ("Generate 6"; default "Generate") */
+  gen: { disabled: boolean; title: string; price: string | null; label?: string };
   /** EP2: what this Generate sends the model (the Inputs popup beside it); null = not read yet */
   sent: SentView | null;
 }) {
@@ -151,7 +154,7 @@ export default function PromptFoot({ footRef, grown, growStyle, growHandle, temp
             isShapeField(row.field) ? (
               <div key={row.field.name} className="pg-row block" data-field={row.field.name}>
                 <span className="l">Shape</span>
-                <ShapePicker field={row.field} value={s.shapes[row.field.name]} first={s.first} noPicture={s.noPicture} kind={s.kind} start onPick={(v) => s.onValue(row.field.name, v)} />
+                <ShapePicker field={row.field} value={s.shapes[row.field.name]} first={s.first} noPicture={s.noPicture} kind={s.kind} start likeFrom={s.likeFrom} onPick={(v) => s.onValue(row.field.name, v)} />
               </div>
             ) : (
               <Setting key={row.field.name} row={row} value={s.values[row.field.name]} phone={phone} onValue={(v) => s.onValue(row.field.name, v)} />
@@ -168,7 +171,7 @@ export default function PromptFoot({ footRef, grown, growStyle, growHandle, temp
         <SentPop view={sent} price={gen.price} onOpen={onOpenRef} />
         <button type="button" className="bp-gen" onClick={onGenerate} disabled={gen.disabled} title={gen.title}>
           {Icon.spark(14)}
-          Generate
+          {gen.label ?? "Generate"}
           {gen.price !== null ? <span className="pr">{gen.price}</span> : null}
           <span className="k">⌘↵</span>
         </button>

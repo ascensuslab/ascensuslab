@@ -18,7 +18,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
-import { SWAP_PRICES, usd, type SwapStepState } from "@/lib/studio/characterSwap";
+import { SWAP_PRICES, swapSentLabels, usd, type SwapStepState } from "@/lib/studio/characterSwap";
 import type { SwapMatch } from "@/lib/characterSwap/templates";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 import { Media, zoomProps } from "../shared";
@@ -36,13 +36,14 @@ const keyOf = (m: MetaText): string => `${m.system.trim()}\u0000${m.ask.trim()}`
 
 /** the match in plain words, under the pictures */
 export const MATCH_LINES: Readonly<Record<SwapMatch, string>> = {
-  body: "Body match: writes the scene with her own body",
-  pose: "Pose match: writes the scene as the picture shows it",
+  // CS2: the Control's names (Room only = Body match, Depth map = Pose match)
+  body: "Room only: also sees her bust and body, and writes the scene with her own body",
+  pose: "Depth map: writes the scene as the picture shows it",
 };
 /** the labels of the pictures Neon is sent (the picture, then her bust and body for Body match) */
 export const LOOK_LABELS = ["The picture", "Her bust", "Her body"] as const;
 /** the labels of what Seedream is sent, in order (the first is the room-only map for Body match) */
-export const sentLabels = (body: boolean): string[] => [body ? "The room-only depth map" : "The depth map", "Her face", "Her bust", "Her body"];
+export const sentLabels = swapSentLabels;
 
 const wordCount = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;
 
