@@ -13,6 +13,7 @@ import { useEffect } from "react";
 import { keptSessionOf, startOpen } from "@/components/studio/play/openEarly";
 import { useKeeper } from "@/components/studio/play/keep/useKept";
 import { pressedPathOf } from "./warmRule";
+import { warmSavedEarly } from "@/lib/early/savedEarly";
 
 export type Warmer = (url: URL, who: string) => void;
 
@@ -23,6 +24,11 @@ export const WARMERS: Readonly<Record<string, Warmer>> = {
   // OP10: the Library's list read through the client cache (a read in flight is shared; libraryEarly.ts is the cold load's)
   "/library": () => {
     void import("@/lib/wardrobe").then((m) => m.fetchLibrary()).catch(() => {});
+  },
+  // W1: Saved's first list page and its folder tree, the document boot's two reads into its slots (lib/early/
+  // savedEarly.ts; none for a folder or Trash); the page's first pass takes them as on a document load
+  "/saved": (url) => {
+    warmSavedEarly(url.search);
   },
 };
 

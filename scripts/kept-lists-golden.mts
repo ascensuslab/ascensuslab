@@ -11,7 +11,8 @@
 //   (e) the wiring (useHistoryRuns, useTrendingView, AccountMenu)
 //   (f) HK1b: the followed profiles' minute-old copy (components/trending/profilesCopy.ts) — the store, useProfiles by
 //       behaviour (starts from it, the fresh read replaces it whole, another keeper / past 60 s / sign-out → nothing,
-//       a failed read leaves it), and Trending's kept paint with the profiles in the same render (the tiles' names)
+//       a failed read leaves it; an equal answer keeps the copy's array; a keeper change while mounted reads again), and
+//       Trending's kept paint with the profiles in the same render (the tiles' names)
 import "./fixtures/css-stub.mts";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -356,10 +357,14 @@ const profAnswer = (...hs: string[]) => ({ profiles: hs.map(prof), source: "agen
   type P = ReturnType<typeof useProfiles>;
   let seen: P | null = null;
   let firstRender: string[] | null | undefined;
+  let firstArr: unknown = undefined;
   const hs = (p: P | null) => (p?.profiles ? p.profiles.map((x) => x.handle) : null);
   function Probe() {
     const p = useProfiles(true);
-    if (firstRender === undefined) firstRender = hs(p);
+    if (firstRender === undefined) {
+      firstRender = hs(p);
+      firstArr = p.profiles;
+    }
     seen = p;
     return null;
   }
@@ -409,6 +414,13 @@ const profAnswer = (...hs: string[]) => ({ profiles: hs.map(prof), source: "agen
   check("(f7) an unchanged fresh answer after the first keeps the list (same array, the grid's rows key on it)", [hs(seen), seen!.profiles === list1], [["p3"], true]);
   await leave(r);
 
+  // 3b. (owed pin, the audit's read of 389) the copy → fresh swap with an EQUAL answer keeps the copy's array
+  r = await mount();
+  const copyArr = firstArr;
+  await answerOf(PROF, profAnswer("p3"));
+  check("(f7) a fresh answer equal to the copy keeps the copy's array (no row redraw), now a fresh list", [firstRender, seen!.profiles === copyArr, copyArr !== null], [["p3"], true, true]);
+  await leave(r);
+
   // 4. a failed fresh read leaves the copy shown (and says the error), and the copy stays
   r = await mount();
   check("(f8) painted from the copy", firstRender, ["p3"]);
@@ -421,6 +433,21 @@ const profAnswer = (...hs: string[]) => ({ profiles: hs.map(prof), source: "agen
   check("(f9) another keeper: nothing at first", firstRender, null);
   await answerOf(PROF, profAnswer("b1"));
   check("(f9) its own answer shows and becomes its copy; the first keeper's is gone", [hs(seen), copyHs(B), copyHs(A)], [["b1"], ["b1"], null]);
+  await leave(r);
+
+  // 5b. (owed pin) a keeper change while mounted: the other keeper's list goes at once and it reads again
+  r = await mount(B);
+  await answerOf(PROF, profAnswer("k1"));
+  await act(async () => {
+    r.render(h(TeamProvider, { team: soloSeed(A, "Me"), children: h(Probe) }));
+  });
+  check("(f9) a keeper change while mounted: B's list is not shown to A, and A's read is made", [hs(seen), asked.length, asked[0]?.url], [null, 1, "/api/trending/profiles"]);
+  await answerOf(PROF, profAnswer("k2"));
+  check("(f9) A's own answer then shows", hs(seen), ["k2"]);
+  await leave(r);
+  PC.clearProfilesCopy();
+  r = await mount(B);
+  await answerOf(PROF, profAnswer("b1"));
   await leave(r);
 
   // 6. past 60 s: nothing

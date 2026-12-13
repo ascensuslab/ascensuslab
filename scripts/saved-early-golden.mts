@@ -2,6 +2,10 @@
 // Pins: the boot (an async module on /saved with no folder; the same two GETs the page's first pass makes; never throws
 // or rejects; each read's taken mark), each take ONCE, the list only for its exact key, 10 s, the answers' shapes, the
 // fallback to the page's own read, the drops (any write, sign-out), and the wiring (the page's first URL = the boot's).
+// W1 (2026-12-13): the press warmer (warmSavedEarly + the shell's "/saved" row): one pair of GETs per press (pointerdown +
+// click), a folder / Trash link warms nothing, the page on screen never warms, a slot written fresh at the press (an old
+// or other-key answer never taken), taken as a document load's, ages out, dropped by a write (at its start and its answer)
+// and by sign-out.
 // Run: npm run saved-early:golden
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -157,6 +161,108 @@ async function boot(path: string, search: string, answer: "ok" | "401" | "503" |
   check("builder: the boot's first page is model.ts LIST_PAGE (the page's first read asks max(LIST_PAGE, 0))", [E.SAVED_EARLY_LIMIT, E.SAVED_EARLY_LIST_URL], [model.LIST_PAGE, E.savedListUrl(null, false, { limit: Math.min(model.LIST_MAX, Math.max(model.LIST_PAGE, 0)) })]);
 }
 
+// ── W1: the press warmer
+{
+  const LIST = E.SAVED_EARLY_LIST_URL;
+  const T0 = 1_800_000_000_000;
+  const ans: Record<string, unknown> = { [LIST]: LIST_OK, [E.SAVED_FOLDERS_URL]: TREE_OK };
+  const reader = () => {
+    const asked: string[] = [];
+    return { asked, read: (u: string) => (asked.push(u), Promise.resolve(ans[u] ?? null)) };
+  };
+  let host: Record<string, unknown> = {};
+  let r = reader();
+  check("W1 a press on /saved starts the boot's two reads into its slots (the press's time and key, taken marks cleared)", [
+    E.warmSavedEarly("", host, T0, r.read), r.asked, host[K.listAt], host[K.listKey], host[K.listTaken], host[K.treeAt], host[K.treeTaken],
+  ], [{ list: true, tree: true }, [LIST, E.SAVED_FOLDERS_URL], T0, LIST, false, T0, false]);
+  check("W1 the click after the pointerdown (or a double press) within 10 s: no second pair", [E.warmSavedEarly("", host, T0 + 100, r.read), E.warmSavedEarly("?sort=new", host, T0 + E.SAVED_EARLY_MAX_MS, r.read), r.asked.length], [{ list: false, tree: false }, { list: false, tree: false }, 2]);
+  const lp = E.takeSavedListEarly(LIST, host, T0 + 450);
+  const tp = E.takeSavedTreeEarly(host, T0 + 450);
+  check("W1 the page's first pass takes them as a document load's", [await lp, await tp], [LIST_OK, TREE_OK]);
+  check("W1 taken once", [E.takeSavedListEarly(LIST, host, T0 + 460), E.takeSavedTreeEarly(host, T0 + 460)], [null, null]);
+  check("W1 a later press (the page left, Saved pressed again) warms again", [E.warmSavedEarly("", host, T0 + 5_000, r.read), r.asked.length, host[K.listTaken], host[K.treeTaken]], [{ list: true, tree: true }, 4, false, false]);
+
+  host = {};
+  r = reader();
+  for (const q of ["?folder=0b6c1c8e-1111-4111-8111-111111111111", "?folder=trash", "?a=1&folder="]) check(`W1 a folder / Trash link warms nothing (${q})`, [E.warmSavedEarly(q, host, T0, r.read), r.asked, Object.keys(host)], [{ list: false, tree: false }, [], []]);
+  check("W1 no window: nothing", E.warmSavedEarly("", undefined, T0, r.read), { list: false, tree: false });
+
+  // an old answer never goes through: a stale slot, another key's, a taken one — each written fresh at the press
+  host = { [K.list]: Promise.resolve({ old: 1 }), [K.listAt]: T0 - E.SAVED_EARLY_MAX_MS - 1, [K.listKey]: LIST, [K.tree]: Promise.resolve({ old: 1 }), [K.treeAt]: T0 - E.SAVED_EARLY_MAX_MS - 1 };
+  r = reader();
+  check("W1 a stale slot (past 10 s) is dropped and written fresh", [E.warmSavedEarly("", host, T0, r.read), host[K.listAt], await E.takeSavedListEarly(LIST, host, T0 + 300), await E.takeSavedTreeEarly(host, T0 + 300)], [{ list: true, tree: true }, T0, LIST_OK, TREE_OK]);
+  host = { [K.list]: Promise.resolve({ old: 1 }), [K.listAt]: T0 - 50, [K.listKey]: "/api/saved/items?recursive=1&limit=60" };
+  r = reader();
+  check("W1 a young slot of ANOTHER key is dropped and written fresh", [E.warmSavedEarly("", host, T0, r.read).list, host[K.listKey], await E.takeSavedListEarly(LIST, host, T0 + 300)], [true, LIST, LIST_OK]);
+  host = { [K.listTaken]: true, [K.treeTaken]: true };
+  r = reader();
+  check("W1 after the document's take (marks set, slots empty) a press warms, its marks cleared", [E.warmSavedEarly("", host, T0, r.read), host[K.listTaken], host[K.treeTaken]], [{ list: true, tree: true }, false, false]);
+  check("W1 a press that never arrives: the reads age out (a take past 10 s gets nothing)", [E.takeSavedListEarly(LIST, host, T0 + E.SAVED_EARLY_MAX_MS + 1), E.takeSavedTreeEarly(host, T0 + E.SAVED_EARLY_MAX_MS + 1)], [null, null]);
+  host = {};
+  E.warmSavedEarly("", host, T0, reader().read);
+  check("W1 the page's first read for another key (subfolders on) does not take it", E.takeSavedListEarly("/api/saved/items?recursive=1&limit=60", host, T0 + 300), null);
+  host = {};
+  E.warmSavedEarly("", host, T0, reader().read);
+  E.dropSavedEarly(host);
+  check("W1 a write / sign-out after the press drops both", [E.takeSavedListEarly(LIST, host, T0 + 300), E.takeSavedTreeEarly(host, T0 + 300)], [null, null]);
+  host = {};
+  const boom = (u: string): Promise<unknown> => {
+    if (u === LIST) throw new Error("sync");
+    return Promise.reject(new Error("async"));
+  };
+  check("W1 never throws, never rejects: a failing read is null (the page then reads itself)", [E.warmSavedEarly("", host, T0, boom), await E.takeSavedListEarly(LIST, host, T0 + 1), await E.takeSavedTreeEarly(host, T0 + 1)], [{ list: true, tree: true }, null, null]);
+
+  // the shell's row: the warmer mechanism's press rule (warmOf) and the "/saved" row on a real (fake) window
+  const g = globalThis as Record<string, unknown>;
+  const hadWindow = "window" in g;
+  const oldWindow = g.window;
+  const oldFetch = g.fetch;
+  const win: Record<string, unknown> = {};
+  const got: string[] = [];
+  g.window = win;
+  g.fetch = (u: string) => (got.push(String(u)), Promise.resolve({ ok: true, json: async () => ans[String(u)] ?? null }));
+  try {
+    const { warmOf, WARMERS } = await import("@/components/shell/warmers");
+    const O = "https://www.ascensuslab.com";
+    const KEYS = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
+    const press = (href: string, pathname = "/library", type = "pointerdown") => warmOf({ type, pointerType: "mouse", ...KEYS }, { href: new URL(href, O).href }, { origin: O, pathname });
+    const hit = press("/saved");
+    check("W1 row: a mouse press on /saved from another page is the Saved row", [!!hit, hit?.warm === WARMERS["/saved"]], [true, true]);
+    check("W1 row: the page already on screen never warms", [press("/saved", "/saved"), press("/saved?folder=x", "/saved")], [null, null]);
+    check("W1 row: Trash is its own page (no warmer)", press("/trash"), null);
+    hit!.warm(hit!.url, "acc~me");
+    const click = warmOf({ type: "click", ...KEYS }, { href: `${O}/saved` }, { origin: O, pathname: "/library" });
+    click!.warm(click!.url, "acc~me");
+    check("W1 row: pointerdown + click = one pair of GETs, into the slots", [got, win[K.listKey], typeof win[K.listAt]], [[LIST, E.SAVED_FOLDERS_URL], LIST, "number"]);
+    check("W1 row: the page takes the warm answer", await E.takeSavedListEarly(LIST, win as never), LIST_OK);
+    const f = press("/saved?folder=0b6c1c8e-1111-4111-8111-111111111111");
+    const before = got.length;
+    f!.warm(f!.url, "acc~me");
+    check("W1 row: a folder link's press warms nothing", got.length - before, 0);
+
+    // a write in flight when the press warms: its answer drops what the press read (it started before the write landed)
+    const S = await import("@/components/saved/useSaved");
+    let land: (v: unknown) => void = () => {};
+    g.fetch = (u: string, init?: { method?: string }) => {
+      if (init?.method && init.method !== "GET") return new Promise((z) => (land = z));
+      got.push(String(u));
+      return Promise.resolve({ ok: true, json: async () => ans[String(u)] ?? null });
+    };
+    for (const k of Object.keys(win)) delete win[k];
+    const w = S.createSavedFolder("New", null).catch(() => null);
+    const atStart = [win[K.listTaken], win[K.list]];
+    E.warmSavedEarly("", win as never);
+    const warmed = typeof (win[K.list] as Promise<unknown> | undefined)?.then === "function";
+    land({ ok: true, status: 200, json: async () => ({ id: "f1", path: "New" }) });
+    await w;
+    check("W1 a write drops the slots at its start, and again when it answers (a press during it read too early)", [atStart, warmed, E.takeSavedListEarly(LIST, win as never), E.takeSavedTreeEarly(win as never)], [[true, null], true, null, null]);
+  } finally {
+    if (hadWindow) g.window = oldWindow;
+    else delete g.window;
+    g.fetch = oldFetch;
+  }
+}
+
 // ── the wiring
 {
   const hook = src("src/components/saved/useSaved.ts");
@@ -167,7 +273,11 @@ async function boot(path: string, search: string, answer: "ok" | "401" | "503" |
     hook.includes("`/api/saved/items?"),
   ], [true, true, false]);
   check("wiring: the tree's read takes the early tree once, else the same read", /inflight = savedEarlyOr\(takeSavedTreeEarly\(\), isSavedTreeAnswer, \(\) => call<TreeAnswer>\(SAVED_FOLDERS_URL\)\)/.test(hook), true);
-  check("wiring: every write through these routes drops the early reads first (call with a method other than GET)", /async function call<T>\(url: string, init\?: RequestInit\): Promise<T> \{\n\s*if \(init\?\.method && init\.method !== "GET"\) dropSavedEarly\(\);/.test(hook), true);
+  // REPIN W1: the write drops them at its start (as before) AND when it answers (a press may have warmed meanwhile)
+  check("wiring: every write through these routes drops the early reads first and again when it answers (call with a method other than GET)", [
+    /async function call<T>\(url: string, init\?: RequestInit\): Promise<T> \{\n(?:\s*\/\/[^\n]*\n)?\s*const write = !!init\?\.method && init\.method !== "GET";\s*if \(write\) dropSavedEarly\(\);\s*try \{/.test(hook),
+    /\} finally \{\s*if \(write\) dropSavedEarly\(\);\s*\}\s*\}/.test(hook),
+  ], [true, true]);
   const firstAt = page.indexOf("readSavedFirst(url.folder, sub, { limit: Math.min(LIST_MAX, Math.max(LIST_PAGE, keep)) })");
   check("wiring: the page's own window read is readSavedFirst; the next pages stay readSavedList (no early page there)", [
     firstAt > 0, (page.match(/readSavedFirst\(/g) ?? []).length, page.includes("readSavedList(url.folder, sub, { offset: data.offset + data.limit, limit })"),
@@ -183,6 +293,7 @@ async function boot(path: string, search: string, answer: "ok" | "401" | "503" |
   check("wiring: sign-out drops Saved's early reads, after the Supabase sign-out", [/await createClient\(\)\.auth\.signOut\(\);/.test(so), /\n\s*dropSavedEarly\(\);/.test(so)], [true, true]);
   const e = src("src/lib/early/savedEarly.ts");
   check("wiring: savedEarly.ts imports nothing (the root layout, a server component, imports it)", /^import /m.test(e), false);
+  check("wiring W1: the shell's \"/saved\" row warms through warmSavedEarly with the link's query", /^\s*"\/saved": \(url\) => \{\s*warmSavedEarly\(url\.search\);\s*\},/m.test(src("src/components/shell/warmers.ts")), true);
 }
 
 console.log(`saved-early golden: ${ok} ok, ${bad} failing`);
