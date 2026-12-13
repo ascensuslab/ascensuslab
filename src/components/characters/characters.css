@@ -693,3 +693,31 @@ button.pic{cursor:pointer}
   .ch-vbig{padding:56px 8px 16px}
   .ch-vbig video{max-width:calc(100vw - 16px)}
 }
+
+/* SB1 (2026-12-13, owner only) · the Sheet builder under her references: the identity card, then one row per step */
+.ch-sb{gap:12px}
+.ch-sb .faint{font-weight:400;color:var(--m-faint)}
+.ch-sb .ch-libadd.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
+.ch-sb .ch-libadd.on:hover:not(:disabled){background:var(--m-btn);opacity:.9}
+.ch-sbcard{max-width:1080px;display:flex;flex-direction:column;gap:6px}
+.ch-sbcard .l{font-size:11px;font-weight:600;color:var(--m-mute)}
+.ch-sbcard .ch-field.ta{font-size:13px;line-height:1.45}
+.ch-sbrow-actions{display:flex;align-items:center;gap:8px;min-height:28px;font-size:12px}
+.ch-sbrow-actions .sp{flex:1}
+.ch-sblist{list-style:none;margin:0;padding:0;max-width:1080px;display:flex;flex-direction:column}
+.ch-sbstep{display:flex;flex-direction:column;gap:8px;padding:10px 0;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.ch-sbhead{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 10px;font-size:13px}
+.ch-sbhead .faint{font-size:12px}
+.ch-sbchip{padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;color:var(--m-mute);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.ch-sbchip.validated{color:var(--m-ink)}
+.ch-sbchip.candidate{color:var(--m-on-btn);background:var(--m-btn);box-shadow:none}
+.ch-sbbody{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.ch-sbthumb{display:flex;flex-direction:column;gap:4px;width:84px;font-size:11px;color:var(--m-mute);text-decoration:none}
+.ch-sbthumb img{width:84px;height:112px;object-fit:cover;border-radius:4px;background:var(--m-glass-2)}
+.ch-sbacts{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:28px;font-size:12px}
+.ch-sbprice{font-size:12.5px;font-weight:600}
+.ch-sberr{font-size:12px;color:var(--m-err)}
+.ch-sbprompt{font-size:12px;color:var(--m-mute)}
+.ch-sbprompt summary{cursor:pointer}
+.ch-sbprompt p{margin:6px 0 0;line-height:1.5}
+.ch-sbnote{margin:0;font-size:12px}

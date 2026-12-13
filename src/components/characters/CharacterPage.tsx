@@ -83,12 +83,15 @@ import { useAgencyVoices } from "./useAgencyVoices";
 import VoiceTile from "./VoiceTile";
 import { orbFamiliesOf } from "@/components/voice/orbFamilies";
 import { useVoiceGate } from "@/components/voice/useRealVoice";
+import { useAccount } from "@/components/shell/AppShell";
 import CharacterFolder from "@/components/library/CharacterFolder";
 import type { LibraryPreload } from "@/components/library/LibraryBody";
 import { useCharacterStats, useMadeWith } from "./useCharacterData";
 
 // VE-7 (OP3): "Make her say" loads only for a login on the voice preview list
 const RealVoicePanel = dynamic(() => import("@/components/voice/RealVoicePanel"), { ssr: false });
+// SB1 (owner only): the Sheet builder — its code loads only for a login on its gate (AccountInfo.sheet); its route checks again
+const SheetBuilder = dynamic(() => import("./SheetBuilder"), { ssr: false });
 
 type Load = "loading" | "ok" | "missing" | "notfound" | "error";
 
@@ -249,6 +252,7 @@ function useUses(tags: readonly string[]): { names: UseNames; uses: UseOption[] 
 export default function CharacterPage({ id }: { id: string }) {
   const router = useRouter();
   const phone = useIsPhone();
+  const sheetOn = useAccount().sheet === true;
   const cid = id.toLowerCase();
   const [all, setAll] = useState<CharacterWithAssets[] | null>(null);
   const [load, setLoad] = useState<Load>("loading");
@@ -792,6 +796,7 @@ export default function CharacterPage({ id }: { id: string }) {
           templatesView={<TemplatesView c={c} phone={phone} />}
         />
       )}
+      {tab === "refs" && sheetOn && <SheetBuilder key={c.id} c={c} phone={phone} onChanged={() => void reload(true)} />}
 
       {tab === "clothing" && <LibrarySection c={c} phone={phone} onChange={() => void reload(true)} />}
 
