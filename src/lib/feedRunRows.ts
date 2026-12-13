@@ -11,6 +11,7 @@
 //                        Feed groups by (jobsView feedRunOf also wants the step's id and key): reading one more run is
 //                        harmless, missing one is not
 //   - runColsWithBatch   SP-W5 15: the browser's ONE read — the runs, their batch embedded, a Clean outfit's facts
+//   - runColsWithOwnedParent  C5: the server's ONE read — the runs, their batch embedded with its owner (checked)
 
 // ── the runs the Feed read (workflow_runs: the batch a child belongs to, the workflow's id / slug / name) ──
 export type FeedRunInfo = {
@@ -56,6 +57,10 @@ export const RUN_CLEAN_COLS = "status, kept:outputs->clean->kept";
  *  none, or one this account cannot see). NOT `workflow_runs!parent_run_id(…)`: on this self-reference that names the
  *  other direction, the children (an array; checked on the database 12-13). Pure. */
 export const runColsWithBatch = (cols: string): string => `${cols}, ${RUN_CLEAN_COLS}, parent:parent_run_id(${cols})`;
+/** C5 (2026-12-13), the SERVER's read (lib/characterRowsServer.ts readRowRuns — the service role, so no RLS): the columns
+ *  `cols` + the run's batch embedded the same way, with its owner (`user_id`), which the reader checks against the
+ *  account (as the second round's own user_id filter did) and leaves out of the answer. Pure. */
+export const runColsWithOwnedParent = (cols: string): string => `${cols}, parent:parent_run_id(${cols}, user_id)`;
 /** a row of that read: the row's own columns, its Clean outfit facts and its batch's row (null = none or not visible;
  *  absent = read without the embed) */
 export type FeedRunReadRow = FeedRunRow & { status?: string | null; kept?: unknown; parent?: FeedRunRow | null };

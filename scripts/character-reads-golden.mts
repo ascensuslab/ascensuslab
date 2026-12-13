@@ -5,9 +5,12 @@
 // wiring is read from the source. What it pins:
 //   A  namedRunIdsOf / runInfoOf (lib/feedRunRows.ts): the run ids rows name (lower case, once, in order); a row → its info
 //      as the browser's runs read made it
-//   B  readRowRuns (lib/characterRowsServer.ts): the rows' runs, then their batches (two rounds, ≤ 100 ids a read), every
-//      read scoped to the account; started_by missing → read again without it; any failed read → null (the page reads
-//      them itself); no named runs → no read
+//   B  readRowRuns (lib/characterRowsServer.ts): the rows' runs, then their batches (≤ 100 ids a read), every read scoped
+//      to the account; started_by missing → read again without it; any failed read → null (the page reads them itself);
+//      no named runs → no read. REPIN (C5, 12-13): ONE round, each run's batch embedded (F)
+//   F  C5 (2026-12-13): readRowRuns' one round = main's two rounds (the same runs in the same order, the same asked, the
+//      runs store ends the same through noteRuns), the batch kept only when it is the account's own and without its
+//      owner; the embed refused → main's two rounds; readSheetHidden's two reads side by side, the same answer as main's
 //   C  accountCharacterIds: the account's characters, newest first, capped
 //   D  the wiring: the character page asks made-with and the counts on arrival (not once its list is in); the counts ask
 //      ?all=1 first; a page's answer carries its runs (not the in-flight re-read), laid into the runs store before the
@@ -15,8 +18,11 @@
 //                                                              npx tsx scripts/character-reads-golden.mts   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { RUN_COLS_BASE, RUN_COLS_BY, namedRunIdsOf, runInfoOf, type FeedRunRow } from "@/lib/feedRunRows";
+import { RUN_COLS_BASE, RUN_COLS_BY, RUNS_READ_MAX, namedRunIdsOf, runColsWithOwnedParent, runInfoOf, type FeedRunRow } from "@/lib/feedRunRows";
 import { STATS_ALL_MAX, accountCharacterIds, readRowRuns } from "@/lib/characterRowsServer";
+import { readSheetHidden } from "@/lib/sheetBuildsServer";
+import { readSheetBuilds, sheetHiddenOf, type SheetBuilds } from "@/lib/sheetBuilds";
+import { missingColumn } from "@/lib/team";
 
 let pass = 0;
 let fail = 0;
@@ -32,13 +38,15 @@ function check(name: string, got: unknown, want: unknown) {
   }
 }
 
-// ── a recording fake of the service client: each read is { table, cols, eq, in, order, limit }, answered by `answer` ──
-type Read = { table: string; cols: string; eq: [string, unknown][]; in: [string, unknown[]][]; order: [string, boolean][]; limit: number | null };
-function fakeAdmin(answer: (r: Read) => { data: unknown[] | null; error: { code?: string; message: string } | null }) {
+// ── a recording fake of the service client: each read is { table, cols, eq, in, order, limit, not, single }, answered
+//    by `answer` (a value or a promise) ──
+type Read = { table: string; cols: string; eq: [string, unknown][]; in: [string, unknown[]][]; order: [string, boolean][]; limit: number | null; not: [string, string, unknown][]; single: boolean };
+type Answer = { data: unknown; error: { code?: string; message: string } | null };
+function fakeAdmin(answer: (r: Read) => Answer | Promise<Answer>) {
   const reads: Read[] = [];
   const admin = {
     from(table: string) {
-      const r: Read = { table, cols: "", eq: [], in: [], order: [], limit: null };
+      const r: Read = { table, cols: "", eq: [], in: [], order: [], limit: null, not: [], single: false };
       const q = {
         select(cols: string) {
           r.cols = cols;
@@ -58,6 +66,14 @@ function fakeAdmin(answer: (r: Read) => { data: unknown[] | null; error: { code?
         },
         limit(n: number) {
           r.limit = n;
+          return q;
+        },
+        not(c: string, op: string, v: unknown) {
+          r.not.push([c, op, v]);
+          return q;
+        },
+        maybeSingle() {
+          r.single = true;
           return q;
         },
         then(ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) {
@@ -93,15 +109,42 @@ check("A the columns: the inputs' place / photo / reel and the definition's name
 ]);
 
 // ── B ──
+// the server's view (service role): every run, each with its owner; a read with the batch embedded answers it (any owner)
+const ownedDb = (rows: (FeedRunRow & { user_id: string })[]) => new Map(rows.map((r) => [r.id, r]));
+const serverAnswer = (db: Map<string, FeedRunRow & { user_id: string }>, o: { embedRefused?: boolean; noStartedBy?: boolean; failIf?: (r: Read) => boolean } = {}) => (r: Read): Answer => {
+  if (o.failIf?.(r)) return { data: null, error: { message: "boom" } };
+  const embed = r.cols.includes("parent:parent_run_id(");
+  if (o.noStartedBy && r.cols.includes("started_by")) return { data: null, error: { code: "42703", message: "column workflow_runs.started_by does not exist" } };
+  if (embed && o.embedRefused) return { data: null, error: { code: "PGRST200", message: "Could not find a relationship between 'workflow_runs' and 'parent_run_id'" } };
+  const by = r.cols.includes("started_by");
+  const base = (x: FeedRunRow & { user_id: string }, owner: boolean) => {
+    const { user_id, ...b } = x as FeedRunRow & { user_id: string };
+    const out: Record<string, unknown> = { ...b };
+    if (!by) {
+      delete out.started_by;
+      delete out.created_at;
+    }
+    if (owner) out.user_id = user_id;
+    return out;
+  };
+  const acc = r.eq.find(([c]) => c === "user_id")?.[1];
+  const data = (r.in[0]?.[1] ?? []).map((id) => db.get(String(id))).filter((x): x is FeedRunRow & { user_id: string } => !!x && x.user_id === acc).map((x) => {
+    if (!embed) return base(x, false);
+    const p = x.parent_run_id ? db.get(x.parent_run_id.toLowerCase()) : undefined;
+    return { ...base(x, false), parent: p ? base(p, true) : null };
+  });
+  return { data, error: null };
+};
 {
-  const db: Record<string, FeedRunRow> = { [A]: run(A, P.toUpperCase()), [B]: run(B, null), [P]: run(P, null) };
-  const f = fakeAdmin((r) => ({ data: (r.in[0]?.[1] ?? []).map((id) => db[String(id)]).filter(Boolean), error: null }));
+  const db = ownedDb([{ ...run(A, P.toUpperCase()), user_id: ACC }, { ...run(B, null), user_id: ACC }, { ...run(P, null), user_id: ACC }]);
+  const f = fakeAdmin(serverAnswer(db));
   const got = await readRowRuns(f.admin, ACC, [rowOf(A), rowOf(B), rowOf(A), { params: {} }]);
-  check("B two rounds: the rows' runs, then the batch a child named (lower case), each read the account's own, with started_by", [
-    got?.asked, got?.runs.map((r) => r.id), f.reads.map((r) => [r.table, r.cols === RUN_COLS_BY, r.eq, r.in]),
+  check("B the rows' runs, then the batch a child named (lower case), the read the account's own, with started_by", [
+    // REPIN (C5, 12-13): ONE read, the batch embedded (was a second read of [P])
+    got?.asked, got?.runs.map((r) => r.id), f.reads.map((r) => [r.table, r.cols === runColsWithOwnedParent(RUN_COLS_BY), r.eq, r.in]),
   ], [
     [A, B], [A, B, P],
-    [["workflow_runs", true, [["user_id", ACC]], [["id", [A, B]]]], ["workflow_runs", true, [["user_id", ACC]], [["id", [P]]]]],
+    [["workflow_runs", true, [["user_id", ACC]], [["id", [A, B]]]]],
   ]);
 }
 {
@@ -112,20 +155,25 @@ check("A the columns: the inputs' place / photo / reel and the definition's name
 }
 {
   let n = 0;
-  const f = fakeAdmin((r) => (r.cols === RUN_COLS_BY ? (n++, { data: null, error: { code: "42703", message: 'column workflow_runs.started_by does not exist' } }) : { data: [run(A, null)], error: null }));
+  // REPIN (C5, 12-13): the read is the embedded one, with started_by → without it (the batch embedded the same way)
+  const f = fakeAdmin((r) => (r.cols.includes("started_by") ? (n++, { data: null, error: { code: "42703", message: 'column workflow_runs.started_by does not exist' } }) : { data: [run(A, null)], error: null }));
   const got = await readRowRuns(f.admin, ACC, [rowOf(A)]);
-  check("B a database without started_by: read again without it", [n, f.reads.map((r) => r.cols === RUN_COLS_BASE), got?.runs.map((r) => r.id)], [1, [false, true], [A]]);
+  check("B a database without started_by: read again without it", [n, f.reads.map((r) => r.cols === runColsWithOwnedParent(RUN_COLS_BASE)), got?.runs.map((r) => r.id)], [1, [false, true], [A]]);
 }
 {
-  const f = fakeAdmin((r) => (r.in[0][1].includes(P) ? { data: null, error: { message: "boom" } } : { data: [run(A, P)], error: null }));
+  // REPIN (C5, 12-13): the failing read is the one round's (with the embed, then without it) — or main's second round,
+  // once the embed was refused
+  const f = fakeAdmin(() => ({ data: null, error: { message: "boom" } }));
   const fails = await readRowRuns(f.admin, ACC, [rowOf(A)]);
+  const f2 = fakeAdmin(serverAnswer(ownedDb([{ ...run(A, P), user_id: ACC }, { ...run(P, null), user_id: ACC }]), { embedRefused: true, failIf: (r) => r.in[0][1].includes(P) }));
+  const fails2 = await readRowRuns(f2.admin, ACC, [rowOf(A)]);
   const g = fakeAdmin(() => {
     throw new Error("offline");
   });
   const throws = await readRowRuns(g.admin, ACC, [rowOf(A)]);
   const h = fakeAdmin(() => ({ data: [], error: null }));
   const none = await readRowRuns(h.admin, ACC, [{ params: {} }]);
-  check("B a failed read (either round) or a throw → null (the answer carries no runs); no runs named → no read, nothing asked", [fails, throws, none, h.reads.length], [null, null, { runs: [], asked: [] }, 0]);
+  check("B a failed read (either round) or a throw → null (the answer carries no runs); no runs named → no read, nothing asked", [fails, f.reads.length, fails2, f2.reads.length, throws, none, h.reads.length], [null, 2, null, 3, null, { runs: [], asked: [] }, 0]);
 }
 
 // ── C ──
@@ -183,6 +231,220 @@ check("A the columns: the inputs' place / photo / reel and the definition's name
     /return timedJson\(t, \{ rows, \.\.\.\(runs \? \{ runs: runs\.runs, runsAsked: runs\.asked \} : \{\}\), \.\.\.\(sheetHidden \? \{ sheetHidden \} : \{\}\) \}\);/.test(route),
   ], [true, 0, 3, true]);
   check("E the header value (lib/serverTiming): measured parts only, in order, 0.1 ms", timingOf(["gate", "rows", "runs", "sheet", "json", "bytes", "n"], { rows: 12.34, gate: 1, n: 150, bytes: 906000 }), "gate;dur=1, rows;dur=12.3, bytes;dur=906000, n;dur=150");
+}
+
+// a run's columns in one key order (PostgREST's embedded order differs; the values are what count)
+const canon = (rows: readonly unknown[] | undefined) => JSON.stringify((rows ?? []).map((r) => Object.fromEntries(Object.entries(r as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))));
+// ── F · C5 (2026-12-13): made-with's runs in ONE round, its sheet reads side by side — the same answers as main's ──
+{
+  // the reference: main's readRowRuns (0c6a33b6), verbatim — two rounds, plain reads
+  const mainReadRowRuns = async (admin: SupabaseClient, accountId: string, rows: readonly { params?: unknown }[]): Promise<{ runs: FeedRunRow[]; asked: string[] } | null> => {
+    const asked = namedRunIdsOf(rows);
+    const seen = new Set(asked);
+    const runs: FeedRunRow[] = [];
+    let todo = asked;
+    try {
+      for (let round = 0; round < 2 && todo.length; round++) {
+        const next: string[] = [];
+        for (let i = 0; i < todo.length; i += RUNS_READ_MAX) {
+          const part = todo.slice(i, i + RUNS_READ_MAX);
+          const read = (cols: string) => admin.from("workflow_runs").select(cols).eq("user_id", accountId).in("id", part);
+          let { data, error } = await read(RUN_COLS_BY);
+          if (error && missingColumn(error, "started_by")) ({ data, error } = await read(RUN_COLS_BASE));
+          if (error) return null;
+          for (const r of (data ?? []) as unknown as FeedRunRow[]) {
+            runs.push(r);
+            const parent = r.parent_run_id ? r.parent_run_id.toLowerCase() : null;
+            if (parent && !seen.has(parent)) {
+              seen.add(parent);
+              next.push(parent);
+            }
+          }
+        }
+        todo = next;
+      }
+    } catch {
+      return null;
+    }
+    return { runs, asked };
+  };
+  const OTHER = "0the0000-0000-4000-8000-000000000002";
+  const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const mine = (n: number, parent: number | null, extra: Partial<FeedRunRow> = {}) => ({ ...run(U(n), parent === null ? null : U(parent), { name: `Run ${n}`, place: n % 3 ? null : `https://storage.example/p${n}.jpg`, started_by: `user-${n % 2}`, ...extra }), user_id: ACC });
+  const theirs = (n: number, parent: number | null) => ({ ...mine(n, parent), user_id: OTHER });
+  // the world: 50 = another account's batch; 60 = a batch gone (deleted); 61 has its own batch 62 (two levels only);
+  // 8 = another account's run a row names; 20 and 30 = batches of many
+  const db = ownedDb([
+    mine(1, null), mine(2, 10), mine(3, 10), mine(4, 10), mine(10, null), mine(5, 50), theirs(50, null), mine(6, 60),
+    mine(7, 61), mine(61, 62), mine(62, null), theirs(8, null), mine(9, 10, { started_by: "", place: null, photo: "https://storage.example/q.png" }),
+    ...Array.from({ length: 30 }, (_, k) => mine(100 + k, 20)), mine(20, null),
+    ...Array.from({ length: 150 }, (_, k) => mine(300 + k, 30)), mine(30, null),
+  ]);
+  const cases: [string, string[]][] = [
+    ["a single run", [U(1)]],
+    ["children with their batch, the batch named by many", [U(2), U(3), U(4), U(9)]],
+    ["a batch of another account", [U(5)]],
+    ["a batch gone", [U(6)]],
+    ["a batch's own batch (two levels only)", [U(7)]],
+    ["a batch the rows also name", [U(10), U(2), U(3)]],
+    ["a run of another account + an unknown id", [U(8), U(1), U(999)]],
+    ["130 ids: a batch named in part 1 and listed in part 2", [...Array.from({ length: 30 }, (_, k) => U(100 + k)), ...Array.from({ length: 99 }, (_, k) => U(2000 + k)), U(20)]],
+    ["150 children of one batch over two parts: the batch once", Array.from({ length: 150 }, (_, k) => U(300 + k))],
+    ["all of it", [U(1), U(2), U(5), U(6), U(7), U(8), U(10), U(61), ...Array.from({ length: 150 }, (_, k) => U(300 + k))]],
+  ];
+  const FR = (await import("@/components/feed/useFeedRuns")) as unknown as {
+    noteRuns: (rows: readonly FeedRunRow[], were: readonly string[]) => void;
+    feedRunsTest: { reset: (c: unknown) => void; state: () => { known: Map<string, unknown>; asked: Set<string> } };
+  };
+  const storeOf = (a: { runs: FeedRunRow[]; asked: string[] } | null) => {
+    FR.feedRunsTest.reset(() => ({ from: () => { throw new Error("no read"); } }));
+    if (a) FR.noteRuns(a.runs, a.asked);
+    const st = FR.feedRunsTest.state();
+    return JSON.stringify([[...st.known].sort(([x], [y]) => x.localeCompare(y)), [...st.asked].sort()]);
+  };
+  const same: string[] = [];
+  const diff: unknown[] = [];
+  const reads: [number, number, number][] = [];
+  for (const [name, ids] of cases) {
+    const rows = ids.map(rowOf);
+    const m = fakeAdmin(serverAnswer(db));
+    const want = await mainReadRowRuns(m.admin, ACC, rows);
+    const o = fakeAdmin(serverAnswer(db));
+    const one = await readRowRuns(o.admin, ACC, rows);
+    const b = fakeAdmin(serverAnswer(db, { embedRefused: true }));
+    const back = await readRowRuns(b.admin, ACC, rows);
+    const ok = [one, back].every((g) => !!g && canon(g.runs) === canon(want?.runs) && JSON.stringify(g.asked) === JSON.stringify(want?.asked) && storeOf(g) === storeOf(want));
+    if (ok) same.push(name);
+    else diff.push({ name, want: want?.runs.map((r) => r.id.slice(-4)), one: one?.runs.map((r) => r.id.slice(-4)), back: back?.runs.map((r) => r.id.slice(-4)) });
+    reads.push([m.reads.length, o.reads.every((r) => r.cols === runColsWithOwnedParent(RUN_COLS_BY)) ? o.reads.length : -1, b.reads.length]);
+  }
+  check("F the one round = main's two rounds: the same runs (same order, same columns), the same asked, the runs store the same after noteRuns — and so is the fallback (10 cases)", [same.length, diff], [cases.length, []]);
+  check("F reads per case (main · one round, all embedded · embed refused): one read per ≤ 100 ids; refused = main's count + the refused one", reads, [[1, 1, 2], [2, 1, 3], [2, 1, 3], [2, 1, 3], [2, 1, 3], [1, 1, 2], [1, 1, 2], [2, 2, 3], [3, 2, 4], [3, 2, 4]]);
+}
+{
+  const db = ownedDb([{ ...run(A, P), user_id: ACC }, { ...run(B, "dddd0000-0000-4000-8000-00000000000d"), user_id: ACC }, { ...run(P, null), user_id: ACC }, { ...run("dddd0000-0000-4000-8000-00000000000d", null), user_id: "someone-else" }]);
+  const f = fakeAdmin(serverAnswer(db));
+  const got = await readRowRuns(f.admin, ACC, [rowOf(A), rowOf(B)]);
+  check("F the read: the account's runs with their batch embedded with its owner — `${RUN_COLS_BY}, parent:parent_run_id(${RUN_COLS_BY}, user_id)`", [
+    runColsWithOwnedParent(RUN_COLS_BY), f.reads.map((r) => [r.cols === runColsWithOwnedParent(RUN_COLS_BY), r.eq, r.in]),
+  ], [`${RUN_COLS_BY}, parent:parent_run_id(${RUN_COLS_BY}, user_id)`, [[true, [["user_id", ACC]], [["id", [A, B]]]]]]);
+  check("F the answer: no run carries `parent` or `user_id`; another account's batch stays out; a batch is the plain read's row", [
+    got?.runs.map((r) => r.id), got?.runs.some((r) => "parent" in r || "user_id" in r), canon(got?.runs.slice(-1)) === canon([run(P, null)]),
+  ], [[A, B, P], false, true]);
+  // a batch embedded under another id than the run names (never from PostgREST; the reader trusts only the one it named)
+  const odd = fakeAdmin(() => ({ data: [{ ...run(A, P), parent: { ...run(B, null), user_id: ACC } }], error: null }));
+  const g2 = await readRowRuns(odd.admin, ACC, [rowOf(A)]);
+  const caps = fakeAdmin(() => ({ data: [{ ...run(A, P), parent: { ...run(P.toUpperCase(), null), user_id: ACC.toUpperCase() } }], error: null }));
+  const g3 = await readRowRuns(caps.admin, ACC, [rowOf(A)]);
+  check("F a batch embedded under another id is left out; the owner and id compare in lower case", [g2?.runs.map((r) => r.id), g3?.runs.map((r) => r.id.toLowerCase())], [[A], [A, P]]);
+}
+{
+  // the embed refused on part 1 of 2: that part again without it, part 2 without it, the batches in a second round
+  const db = ownedDb([...Array.from({ length: 130 }, (_, k) => ({ ...run(`r${String(k).padStart(3, "0")}`, P), user_id: ACC })), { ...run(P, null), user_id: ACC }]);
+  const f = fakeAdmin(serverAnswer(db, { embedRefused: true }));
+  const got = await readRowRuns(f.admin, ACC, Array.from({ length: 130 }, (_, k) => rowOf(`r${String(k).padStart(3, "0")}`)));
+  const kind = (r: Read) => `${r.cols.includes("parent:") ? "embed" : "plain"}${r.cols.includes("started_by") ? "+by" : ""}:${r.in[0][1].length}`;
+  check("F the embed refused: that part again without it, the next part without it, the batch in a second round (main's reads)", [f.reads.map(kind), got?.runs.length], [["embed+by:100", "plain+by:100", "plain+by:30", "plain+by:1"], 131]);
+  const g = fakeAdmin(serverAnswer(ownedDb([{ ...run(A, P), user_id: ACC }, { ...run(P, null), user_id: ACC }]), { embedRefused: true, noStartedBy: true }));
+  const got2 = await readRowRuns(g.admin, ACC, [rowOf(A)]);
+  check("F no started_by AND the embed refused: embedded with it → embedded without it → plain without it, then the batch (plain, with it → without it)", [g.reads.map(kind), got2?.runs.map((r) => r.id)], [["embed+by:1", "embed:1", "plain:1", "plain+by:1", "plain:1"], [A, P]]);
+}
+{
+  // the reference: main's readSheetHidden (0c6a33b6), verbatim — her stored list, THEN the marked runs
+  const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+  const runIdOf = (params: unknown): string | null => {
+    const w = isObj(params) ? params.workflow : null;
+    const id = isObj(w) ? w.runId : null;
+    return typeof id === "string" && id ? id.toLowerCase() : null;
+  };
+  const storedOf = async (admin: SupabaseClient, accountId: string, characterId: string): Promise<{ settings: unknown; sb: SheetBuilds } | null> => {
+    const { data, error } = await admin.from("characters").select("settings").eq("id", characterId).eq("user_id", accountId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return null;
+    const settings = (data as { settings?: unknown }).settings;
+    return { settings, sb: readSheetBuilds(settings) };
+  };
+  const mainReadSheetHidden = async (admin: SupabaseClient, accountId: string, characterId: string, rows: readonly { id?: unknown; params?: unknown }[], all: boolean): Promise<string[] | null> => {
+    try {
+      const stored = await storedOf(admin, accountId, characterId);
+      if (!stored) return null;
+      const runIds = namedRunIdsOf(rows);
+      const marked = new Set<string>();
+      for (let i = 0; i < runIds.length; i += RUNS_READ_MAX) {
+        const { data, error } = await admin.from("workflow_runs").select("id, sb:params->studio->sheetBuild").eq("user_id", accountId).in("id", runIds.slice(i, i + RUNS_READ_MAX)).not(`params->studio->sheetBuild`, "is", null);
+        if (error) break;
+        for (const r of (data ?? []) as unknown as { id: string; sb: unknown }[]) if (r.sb === true) marked.add(r.id.toLowerCase());
+      }
+      const markedRows = rows.flatMap((r) => (typeof r.id === "string" && marked.has(runIdOf(r.params) ?? "") ? [r.id.toLowerCase()] : []));
+      const ids = new Set(rows.flatMap((r) => (typeof r.id === "string" ? [r.id.toLowerCase()] : [])));
+      const hidden = sheetHiddenOf(stored.sb, markedRows);
+      return all ? hidden : hidden.filter((x) => ids.has(x));
+    } catch {
+      return null;
+    }
+  };
+  const CH = "c0000000-0000-4000-8000-0000000000c1";
+  const G = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const R = (n: number) => `7a000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const gen = (g: number, r: number | null) => ({ id: G(g).toUpperCase(), params: r === null ? {} : { workflow: { runId: R(r) } } });
+  // runs 1 + 3 marked (sb true), 2 marked oddly ("yes"), 4 not marked; 150 more marked for two parts
+  const marks = new Map<string, unknown>([[R(1), true], [R(2), "yes"], [R(3), true], ...Array.from({ length: 150 }, (_, k) => [R(100 + k), true] as [string, unknown])]);
+  type W = { stored?: unknown; storedErr?: boolean; storedThrows?: boolean; markErr?: (part: unknown[]) => boolean; markThrows?: boolean };
+  const world = (w: W) => (r: Read): Answer => {
+    if (r.table === "characters") {
+      if (w.storedThrows) throw new Error("offline");
+      if (w.storedErr) return { data: null, error: { message: "boom" } };
+      return { data: w.stored === undefined ? null : { settings: w.stored }, error: null };
+    }
+    if (w.markThrows) throw new Error("offline");
+    const part = r.in[0]?.[1] ?? [];
+    if (w.markErr?.(part)) return { data: null, error: { message: "boom" } };
+    return { data: part.flatMap((id) => (marks.has(String(id)) ? [{ id: String(id).toUpperCase(), sb: marks.get(String(id)) }] : [])), error: null };
+  };
+  const settings = { sheet_builds: { hidden: [G(9), G(5)], shown: [G(3)] }, other: 1 };
+  const rows = [gen(1, 1), gen(2, 2), gen(3, 3), gen(4, 4), gen(5, null), gen(6, 1)];
+  const many = [...rows, ...Array.from({ length: 150 }, (_, k) => gen(100 + k, 100 + k))];
+  const cases: [string, W, typeof rows][] = [
+    ["her list + the marked rows, minus the shown", { stored: settings }, rows],
+    ["no stored list", { stored: {} }, rows],
+    ["no such character", {}, rows],
+    ["her list read fails", { storedErr: true }, rows],
+    ["her list read throws", { storedThrows: true }, rows],
+    ["the marker read fails", { stored: settings, markErr: () => true }, rows],
+    ["the marker read throws", { stored: settings, markThrows: true }, rows],
+    ["no runs named", { stored: settings }, [gen(5, null), gen(7, null)]],
+    ["two marker parts", { stored: settings }, many],
+    ["two marker parts, the second fails (the first's marks hold)", { stored: settings, markErr: (p) => p.length < 100 }, many],
+  ];
+  const got: unknown[] = [];
+  const want: unknown[] = [];
+  for (const [, w, rr] of cases) for (const all of [false, true]) {
+    got.push(await readSheetHidden(fakeAdmin(world(w)).admin, ACC, CH, rr, all));
+    want.push(await mainReadSheetHidden(fakeAdmin(world(w)).admin, ACC, CH, rr, all));
+  }
+  check("F readSheetHidden: the same answer as main's (10 cases × page / whole list)", got, want);
+  check("F …which is not trivial: the page hides 3 (all: 4), null when her character is missing or unread, her list alone when the marker read fails", [(got[0] as string[] | null)?.length, got[1] && (got[1] as string[]).length, got[4], got[6], got[8], (got[10] as string[] | null)?.length], [3, 4, null, null, null, 1]);
+  // side by side: both reads are out before either answers
+  const pending: (() => void)[] = [];
+  const f = fakeAdmin((r) => new Promise<Answer>((done) => pending.push(() => done(world({ stored: settings })(r)))));
+  const out = readSheetHidden(f.admin, ACC, CH, rows, false);
+  await new Promise((r) => setTimeout(r, 5));
+  const outBefore = f.reads.map((r) => r.table).sort();
+  // answer whatever is out, until it settles (one after the other would ask the second read only now)
+  let settledOut = false;
+  void out.then(() => (settledOut = true));
+  for (let i = 0; i < 10 && !settledOut; i++) {
+    for (const go of pending.splice(0)) go();
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const answer = await out;
+  check("F readSheetHidden: her list and the marked runs are both asked before either answers (side by side), the same reads as main's", [
+    outBefore, f.reads.map((r) => [r.table, r.cols, r.eq, r.in.length, r.not, r.single]), answer,
+  ], [
+    ["characters", "workflow_runs"],
+    [["characters", "settings", [["id", CH], ["user_id", ACC]], 0, [], true], ["workflow_runs", "id, sb:params->studio->sheetBuild", [["user_id", ACC]], 1, [["params->studio->sheetBuild", "is", null]], false]],
+    await mainReadSheetHidden(fakeAdmin(world({ stored: settings })).admin, ACC, CH, rows, false),
+  ]);
 }
 
 console.log(`${pass}/${pass + fail} OK${fail ? ` — ${fail} failed` : ""}`);
