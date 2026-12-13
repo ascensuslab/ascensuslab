@@ -30,9 +30,8 @@ const SOURCE = "Trending, Saved and your tries on the right: drag one in, or pre
 const NAME_HINT: Readonly<Record<ScItem["role"], string>> = { extra: "What it shows", product: "Product name", prop: "What it is", scene: "The place" };
 const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 
-export function ScBlock({ c, herName, hasHer, clipReady, incoming, aim, onAdd, onHerPhotos, onLibrary, onPickHer, onOpen }: {
+export function ScBlock({ c, hasHer, clipReady, incoming, aim, onAdd, onHerPhotos, onLibrary, onPickHer, onOpen }: {
   c: ScApi;
-  herName: string | null;
   hasHer: boolean;
   /** a drag the clip's place takes is on */
   clipReady: boolean;
@@ -135,7 +134,7 @@ export function ScBlock({ c, herName, hasHer, clipReady, incoming, aim, onAdd, o
 
   const groups: SlotGroup[] = [
     { key: "clip", title: "Clip", note: SC_WORDS.clipNote, place: SC_CLIP_PLACE, slots: clipSlots },
-    { key: "her", title: herName ? `${herName}'s references` : "References", note: null, slots: [...hers, ...extras.map(itemSlot), ...(full ? [] : [herAdd])] },
+    { key: "her", title: "References", note: null, slots: [...hers, ...extras.map(itemSlot), ...(full ? [] : [herAdd])] },
     {
       key: "things",
       title: "Products, props, scene",

@@ -21,7 +21,8 @@
 //      a character sets the `character_id` COLUMN and lives under the character's folder (RUN_CHARACTER_FOLDER).
 //      params.analysisUsd = the app-paid LLM step that wrote the prompt (0 < x < 5, Costs reads it there);
 //   7. every file uploaded to the provider (uploadMedia, within the deadline) — RUN_INPUTS_DIRECT sends our URLs instead;
-//   8. the submit (`model` first, webhook_url last when this deploy has one);
+//   8. the submit (`model` first, webhook_url last when this deploy has one; HFD6: the prompt's @ tags in the model's own
+//      words when its docs name them otherwise — lib/models/promptWire.ts; run.sent keeps the app's tags);
 //   9. the stamp — ONE update: provider_job_id "atlas:<prediction>" (the webhook's and reconcile's lookup), processing,
 //      params.run.sent (the body as sent, less our callback) — conditional on the row still pending, tried twice.
 // A failure after 6. marks the row failed and answers 502; when the submit went through and only the stamp failed, the
@@ -40,6 +41,7 @@ import { CHARACTERS_MIGRATION, characterPrefix, charactersDbError, isMissingRela
 import { claimForWorkflowStep, releaseSpend, withClaim } from "@/lib/mcp/guard";
 import { mediaExt } from "@/lib/mediaTypes";
 import { putBytesToR2 } from "@/lib/r2";
+import { wirePrompt } from "@/lib/models/promptWire";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import {
   MAX_CLIP_BYTES, MAX_PICTURE_BYTES, WanMediaError, downloadOwnMedia, dropTempDir, fetchOwnMedia, makeTempDir, probeClip,
@@ -515,7 +517,7 @@ export async function startModelRun(
     // ── 8. the submit ──
     if (left() < 15_000) throw new Error(RUN_WORDS.lateSubmit);
     const webhook = atlasWebhookUrl();
-    const wire = JSON.stringify(webhook ? { ...sent, webhook_url: webhook } : sent);
+    const wire = JSON.stringify(wirePrompt(model.id, webhook ? { ...sent, webhook_url: webhook } : sent));
     const sub: AtlasSubmit = await deps.postGenerate(key, model.endpoint, wire, Math.min(60_000, left()));
     if (!sub.ok) throw new Error(submitWords(sub, keyInfo.name));
 

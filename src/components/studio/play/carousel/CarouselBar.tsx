@@ -45,9 +45,8 @@ const BUST_WORDS = {
   none: "No grey bust picture — the Grid can't run",
 } as const;
 
-export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPickHer }: {
+export function CarouselBlock({ c, hasHer, ready, onAdd, onOpen, onPickHer }: {
   c: CarouselApi;
-  herName: string | null;
   hasHer: boolean;
   /** a drag the place takes is on */
   ready: boolean;
@@ -91,7 +90,7 @@ export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPick
       : [{ key: "face:none", pic: null, tag: "", onClick: null, clickLabel: CAROUSEL_WORDS.noFace, empty: "No face yet", onRemove: null, onBack: null }];
   const groups: SlotGroup[] = [
     { key: "picture", title: CAROUSEL_WORDS.picture, note: CAROUSEL_WORDS.pictureNote, slots: [place] },
-    { key: "face", title: herName ? `${herName}'s face` : CAROUSEL_WORDS.face, note: CAROUSEL_WORDS.faceNote, slots: faces },
+    { key: "face", title: "Face", note: CAROUSEL_WORDS.faceNote, slots: faces },
   ];
   // CB5a (the owner: "I think we don't even have the bust photo, or maybe we do, but it doesn't show on the left that it's
   // being used. For the grid, at least."): the Grid on → her grey bust picture, the Grid's third picture, shown here (a
