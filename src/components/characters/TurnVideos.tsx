@@ -12,7 +12,10 @@
 //   close it.
 //   SO1 (2026-12-13): with the person's "reduce motion" setting on (lib/ui/useReducedMotion.ts) nothing plays by itself —
 //   a panel plays while the pointer is over it, and pauses when it leaves.
-//   A character with no video draws nothing: References has no left panel then, the sheet takes the full width.
+//   VE1 (2026-12-13, Adam): the two panels are ALWAYS there, the same size and place as when filled, so every character's
+//   page is the same template: a missing video is an empty slot (slotsModel.videoSlots) — the same frame, a dashed
+//   --m-faint outline inside it (the sheet's empty-slot outline), its label under it ("Full body 360°" / "Face 360°"),
+//   display only (nothing to click; no upload here). They fill in as her videos come; one alone leaves the other empty.
 // VID2 (2026-12-12): the originals are 10-bit HEVC, which Firefox and many Windows browsers cannot decode. A video with an
 //   `h264` copy (8-bit 4:2:0, faststart, CRF 18 — derived, the original stays as stored) lists it as the FIRST <source>,
 //   the original second: a browser takes the first source it says it can play and does not fall back once a source it
@@ -22,7 +25,7 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { useReducedMotion } from "@/lib/ui/useReducedMotion";
 import Portal from "./Portal";
-import { SLOT_COPY, videoPanels, type TurnVideo } from "./slotsModel";
+import { SLOT_COPY, videoSlots, type TurnVideo } from "./slotsModel";
 
 /** sound is impossible: a volume change that unmutes (the controls' speaker) is turned back */
 const keepMuted = (e: SyntheticEvent<HTMLVideoElement>) => {
@@ -132,16 +135,25 @@ function Big({ v, ar, onClose }: { v: TurnVideo; ar: number | null; onClose: () 
   );
 }
 
+/** VE1: a panel with no video yet — the same frame, the empty-slot outline, its label; nothing to click */
+function EmptyPanel({ label }: { label: string }) {
+  return (
+    <figure className="ch-vpanel empty" data-video-empty={label} title={SLOT_COPY.videoEmpty(label)} aria-label={SLOT_COPY.videoEmpty(label)}>
+      <span className="void" aria-hidden="true" />
+      <figcaption className="tag">{label}</figcaption>
+    </figure>
+  );
+}
+
 export default function TurnVideos({ videos }: { videos: readonly TurnVideo[] }) {
   const [open, setOpen] = useState<{ url: string; ar: number | null } | null>(null);
-  if (!videos.length) return null;
-  const panels = videoPanels(videos);
-  const big = open === null ? null : (panels.find((v) => v.url === open.url) ?? null);
+  const slots = videoSlots(videos);
+  const big = open === null ? null : (slots.find((s) => s.video?.url === open.url)?.video ?? null);
   return (
     <div className="ch-vpanels" data-role="videos">
-      {panels.map((v) => (
-        <Panel key={v.url} v={v} onOpen={(ar) => setOpen({ url: v.url, ar })} />
-      ))}
+      {slots.map(({ label, video: v }) =>
+        v ? <Panel key={v.url} v={v} onOpen={(ar) => setOpen({ url: v.url, ar })} /> : <EmptyPanel key={`empty:${label}`} label={label} />,
+      )}
       {big && <Big v={big} ar={open?.ar ?? null} onClose={() => setOpen(null)} />}
     </div>
   );

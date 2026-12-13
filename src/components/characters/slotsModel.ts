@@ -80,6 +80,10 @@ export const SLOT_COPY = {
   videoAria: (label: string) => `${label} · video`,
   videoOpen: (label: string) => `Open ${label}`,
   videoClose: "Close",
+  // VE1: the two panels' labels when empty (an empty slot keeps its label), and an empty one's aria / title
+  videoBody: "Full body 360°",
+  videoFace: "Face 360°",
+  videoEmpty: (label: string) => `${label} · no video yet`,
   // the lightbox (its top bar's id is slotTitle)
   lbMeta: (character: string, i: number, total: number) => `${character} · ${i} / ${total}`,
   noBackground: "No background",
@@ -153,6 +157,20 @@ const isFullBody = (v: TurnVideo): boolean => /full[\s_-]*body|(^|[^a-z])body([^
 export function videoPanels(videos: readonly TurnVideo[]): TurnVideo[] {
   const i = videos.findIndex(isFullBody);
   return i <= 0 ? [...videos] : [videos[i], ...videos.slice(0, i), ...videos.slice(i + 1)];
+}
+/** VE1 (2026-12-13, Adam): the References' two left panels are always there, the same size whether filled or not — every
+ *  character's page is the same template. Each panel is her video or an empty slot under its label: none → both empty
+ *  (full body, face); one → the full-body one first, else the full body empty then that one; two or more → videoPanels as
+ *  before (no empty slot) */
+export type VideoSlot = { label: string; video: TurnVideo | null };
+export function videoSlots(videos: readonly TurnVideo[]): VideoSlot[] {
+  const panels = videoPanels(videos);
+  const filled = (v: TurnVideo): VideoSlot => ({ label: v.label, video: v });
+  const body: VideoSlot = { label: SLOT_COPY.videoBody, video: null };
+  const face: VideoSlot = { label: SLOT_COPY.videoFace, video: null };
+  if (!panels.length) return [body, face];
+  if (panels.length === 1) return isFullBody(panels[0]) ? [filled(panels[0]), face] : [body, filled(panels[0])];
+  return panels.map(filled);
 }
 /** her turn's 360° videos (characters.turn.videos — VID1), in their order; one without a URL or a label is left out */
 export function turnVideosOf(t: object | null | undefined): TurnVideo[] {

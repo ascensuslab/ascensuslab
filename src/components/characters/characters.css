@@ -675,8 +675,9 @@ button.pic{cursor:pointer}
    place (that turn is gone): full body, then face beside it, then the sheet. Each panel is the old stage — 300 wide, at
    least 472 high and as high as the sheet beside it, on --m-tile with the hairline — the video contained, its label under
    it (Extras' tag). The sheet is about 1035 wide as drawn: from 1560 to about 1700 the panels narrow (never under 220) so
-   the sheet stays beside them, a classic scrollbar included; under 1560 the sheet goes under them (its wrapper wraps), the panels back at 300. No
-   video: no panel, the sheet the full width. A click opens .ch-vbig (on document.body): the video as large as the screen
+   the sheet stays beside them, a classic scrollbar included; under 1560 the sheet goes under them (its wrapper wraps), the panels back at 300. VE1
+   (2026-12-13): no video → the panel is still there, empty (.empty: the same frame and size, a dashed --m-faint outline 10
+   inside it — the sheet's empty-slot outline — its label under it, nothing to click). A click opens .ch-vbig (on document.body): the video as large as the screen
    allows, the browser's controls, × top right. The phone: the panels side by side (one alone: the full width) × 380 over
    the sheet. ── */
 .ch-vpanels{display:flex;gap:16px;flex:0 0 auto;max-width:100%}
@@ -687,6 +688,7 @@ button.pic{cursor:pointer}
 .ch-vpanel .hit{position:absolute;inset:0;z-index:2;display:block;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:inherit;background:none;cursor:zoom-in}
 .ch-vpanel .hit:hover{box-shadow:inset 0 0 0 1px var(--m-edge-2)}
 .ch-vpanel .hit:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-ink)}
+.ch-vpanel.empty .void{display:block;flex:1 1 0;min-height:0;margin:10px 10px 0;border:1px dashed var(--m-faint);border-radius:2px;opacity:.7}
 @media (min-width:1560px){
   .ch-vpanel{width:clamp(220px,calc((100vw - 1140px) / 2),300px)}
 }

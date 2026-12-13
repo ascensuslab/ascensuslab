@@ -136,6 +136,7 @@ import {
   templatesFor,
   herVideos,
   videoPanels,
+  videoSlots,
 } from "@/components/characters/slotsModel";
 
 const comp = <T,>(m: T): T => (typeof m === "function" ? m : (m as unknown as { default: T }).default);
@@ -1120,14 +1121,36 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   // VID4 REPIN (2026-12-13, Adam): the videos are the References' left panels in the image turn's place (no group under the
   // sheet any more): full body first, the face beside it, then the sheet; muted, looped, inline, no controls on the panel (a
   // click opens it larger), the poster; herVideos reads them even without a base (was turnOf: none without one)
-  check("(o) VID1 VID4 REPIN her 360° videos: herVideos keeps each with a URL and a label (poster when given), in order, with or without a base; References draws them as panels inside the sheet's wrapper, BEFORE the sheet — full body first — muted, loop, inline, preload metadata, the poster, no controls; no row under the sheet; nothing without videos", [
+  // VE1 REPIN (2026-12-13, Adam): without videos the panels are still there, as empty slots (was: nothing) — no <video>
+  check("(o) VID1 VID4 VE1 REPIN her 360° videos: herVideos keeps each with a URL and a label (poster when given), in order, with or without a base; References draws them as panels inside the sheet's wrapper, BEFORE the sheet — full body first — muted, loop, inline, preload metadata, the poster, no controls; no row under the sheet; without videos two empty panels and no video", [
     herVideos({ ...ember, turn: vidTurn }), herVideos({ ...ember, turn: { ...TURN, base: "", videos: VIDS } }),
-    rd.includes("ch-vpanel"), (vidRd.match(/<figure class="ch-vpanel"/g) ?? []).length, vidRd.includes("ch-vgroup") || vidRd.includes("360° videos"),
+    (rd.match(/<figure class="ch-vpanel empty"/g) ?? []).length === 2 && !rd.includes("<video"), (vidRd.match(/<figure class="ch-vpanel"/g) ?? []).length, vidRd.includes("ch-vgroup") || vidRd.includes("360° videos"),
     vidRd.indexOf('class="ch-sheetwrap"') < vidRd.indexOf('class="ch-vpanels"') && vidRd.indexOf('class="ch-vpanels"') < vidRd.indexOf('data-sheet=""') && vidRd.indexOf('data-sheet=""') < vidRd.indexOf("ch-xgroup"),
     /<video poster="[^"]+face-360-abcd1234\.jpg" muted="" loop="" playsInline="" preload="metadata" aria-label="Face 360° · video" disablePictureInPicture=""><source src="[^"]+face-360-abcd1234\.mp4" type="video\/mp4"\/><\/video>/.test(vidRd),
     count(vidRd, 'controls=""'), count(vidRd, "autoPlay"),
     [...vidRd.matchAll(/<figcaption class="tag">([^<]+)<\/figcaption>/g)].map((m) => m[1]),
-  ], [VIDS, VIDS, false, 2, false, true, true, 0, 0, ["Full body 360°", "Face 360°"]]);
+  ], [VIDS, VIDS, true, 2, false, true, true, 0, 0, ["Full body 360°", "Face 360°"]]);
+  // VE1 (2026-12-13, Adam): the two panels are ALWAYS there — every character's page is the same template. A missing video
+  // is an empty slot (the same .ch-vpanel frame + .empty, its label, nothing to click, no <video>); one video → the other
+  // empty; two → both filled, no empty one; the CSS: the empty one's dashed --m-faint outline, the frame unchanged
+  const oneRd = refs(false, { c: { ...isa, turn: { ...TURN, videos: [VIDS[0]] } } as CharacterWithAssets });
+  const phoneRd0 = refs(true);
+  check("(o) VE1 the 360° panels always there: empty slots without videos, one fills in, the other stays empty", [
+    videoSlots([]).map((x) => [x.label, x.video]), videoSlots([VIDS[0]]).map((x) => [x.label, !!x.video]), videoSlots([VIDS[1]]).map((x) => [x.label, !!x.video]),
+    videoSlots(VIDS).map((x) => [x.label, !!x.video]),
+    [...rd.matchAll(/<figure class="ch-vpanel empty" data-video-empty="([^"]+)" title="([^"]+)" aria-label="[^"]+"><span class="void" aria-hidden="true"><\/span><figcaption class="tag">([^<]+)<\/figcaption><\/figure>/g)].map((m) => [m[1], m[2], m[3]]),
+    rd.indexOf('class="ch-sheetwrap"') < rd.indexOf('class="ch-vpanels"') && rd.indexOf('class="ch-vpanels"') < rd.indexOf('data-sheet=""'), count(rd, 'data-video-open=""'),
+    [(oneRd.match(/<figure class="ch-vpanel"/g) ?? []).length, (oneRd.match(/<figure class="ch-vpanel empty"/g) ?? []).length, oneRd.indexOf('data-video-empty="Full body 360°"') < oneRd.indexOf("face-360-abcd1234")],
+    (vidRd.match(/ch-vpanel empty/g) ?? []).length,
+    (phoneRd0.match(/<figure class="ch-vpanel empty"/g) ?? []).length, phoneRd0.indexOf('class="ch-vpanels"') > 0 && phoneRd0.indexOf('class="ch-vpanels"') < phoneRd0.indexOf('data-sheet=""'),
+    readFileSync("src/components/characters/characters.css", "utf8").includes(".ch-vpanel.empty .void{display:block;flex:1 1 0;min-height:0;margin:10px 10px 0;border:1px dashed var(--m-faint);"),
+    SLOT_COPY.videoEmpty("Face 360°"),
+  ], [
+    [["Full body 360°", null], ["Face 360°", null]], [["Full body 360°", false], ["Face 360°", true]], [["Full body 360°", true], ["Face 360°", false]],
+    [["Full body 360°", true], ["Face 360°", true]],
+    [["Full body 360°", "Full body 360° · no video yet", "Full body 360°"], ["Face 360°", "Face 360° · no video yet", "Face 360°"]],
+    true, 0, [1, 1, true], 0, 2, true, true, "Face 360° · no video yet",
+  ]);
   // VID2 (2026-12-12): the originals are 10-bit HEVC (no Firefox, many Windows browsers); an `h264` copy beside one is its
   // FIRST <source>, the original second — without a copy the original is the only source, as before
   const H264 = "https://storage.ascensuslab.com/characters/u/e1/turn-videos/face-360-abcd1234.h264.mp4";
@@ -1397,10 +1420,10 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     count(sheetOf(refs(false, { c: { ...isa, gender: "man" } })), "ch-fig"), count(sheetOf(refs(false, { c: { ...isa, gender: "man" } })), '<span class="add" aria-hidden="true">'),
   ], [1, 0, 9]);
   const sp = sheetOf(rp);
-  check("(p) UI2 the phone (§11): the head (the title over the count, Upload at the right), the switch a full-width row UNDER it, (VID4 REPIN: no turn stage — her videos' panels over the sheet, here none); the sheet as 5 · 5 · 4 · 4 (03 04 01 05 02 / 16 17 14 18 15 / 10 08 09 11 / 06 07 12 13); no add mark, no Options; the slots still buttons", [
+  check("(p) UI2 the phone (§11): the head (the title over the count, Upload at the right), the switch a full-width row UNDER it, (VID4 REPIN: no turn stage — her videos' panels over the sheet; VE1 REPIN: here two empty ones, no video); the sheet as 5 · 5 · 4 · 4 (03 04 01 05 02 / 16 17 14 18 15 / 10 08 09 11 / 06 07 12 13); no add mark, no Options; the slots still buttons", [
     /<span class="sp"><\/span><button type="button" class="ch-upload"[\s\S]*?Upload<\/button><\/div><div class="ch-viewseg" role="radiogroup" aria-label="Show">/.test(rp),
     /<span class="sp"><\/span><div class="ch-viewseg" role="radiogroup" aria-label="Show">[\s\S]*?<\/div><button type="button" class="ch-upload"/.test(rd),
-    rp.indexOf('class="ch-stage') < 0 && rp.indexOf('class="ch-vpanels"') < 0, [...sp.matchAll(/<div class="ch-sgrid (c\d)">/g)].map((m) => m[1]), posOf(rp), SLOT_ROWS_PHONE.flat(),
+    rp.indexOf('class="ch-stage') < 0 && (rp.match(/<figure class="ch-vpanel empty"/g) ?? []).length === 2 && !rp.includes("<video"), [...sp.matchAll(/<div class="ch-sgrid (c\d)">/g)].map((m) => m[1]), posOf(rp), SLOT_ROWS_PHONE.flat(),
     count(sp, 'class="add"'), count(sp, 'class="opt"'), count(sp, "ch-srow"), hitsOf(rp).length,
   ], [true, true, true, ["c5", "c5", "c4", "c4"], SLOT_ROWS_PHONE.flat(), [3, 4, 1, 5, 2, 16, 17, 14, 18, 15, 10, 8, 9, 11, 6, 7, 12, 13], 0, 0, 0, 18]);
 
@@ -1460,8 +1483,8 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   ], [1, 0, 0]);
   const tpl = refs(false, { view: "templates" });
   // TS1 REPIN: under Templates the group is "Her sheets" (data-role sheet), no longer Extras
-  check("(p) UI2 Templates (the switch on it): the sheet's place empty and nothing else until the next slice's view lands (templatesView — drawn in its place); Her sheets (TS1) stays (VID4 REPIN: no turn stage — her videos' panels stay beside it, here none); the switch says so", [
-    count(tpl, 'data-sheet=""'), count(tpl, '<div class="ch-sheet" data-templates=""></div>'), count(tpl, 'aria-checked="true" data-view="templates"'), count(tpl, "ch-stage") + count(tpl, "ch-vpanel"), count(tpl, 'data-role="sheet"'),
+  check("(p) UI2 Templates (the switch on it): the sheet's place empty and nothing else until the next slice's view lands (templatesView — drawn in its place); Her sheets (TS1) stays (VID4 REPIN: no turn stage — her videos' panels stay beside it; VE1 REPIN: here two empty ones); the switch says so", [
+    count(tpl, 'data-sheet=""'), count(tpl, '<div class="ch-sheet" data-templates=""></div>'), count(tpl, 'aria-checked="true" data-view="templates"'), count(tpl, "ch-stage") + count(tpl, '<figure class="ch-vpanel"') + count(tpl, "<video"), count(tpl, 'data-role="sheet"'),
     count(refs(false, { view: "templates", templatesView: h("div", { className: "tplv" }) }), '<div class="tplv"></div>'), count(refs(false, { view: "templates", templatesView: h("div", { className: "tplv" }) }), "data-templates"),
   ], [0, 1, 1, 0, 1, 1, 0]);
   const xup = refs(false, { pending: [{ uid: 9, slot: null, label: "Face front 2", preview: "blob:9", name: "01.png", pct: 30 }] });
@@ -1471,13 +1494,13 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   ], [true, true]);
 
   // VID4 (2026-12-13, Adam): the image turn — with one (her frames, the ring, Play) or without (the figure and the five chips) —
-  // is gone from the page (TurnStage.tsx removed); her videos' panels stand in its place, and none → no left panel at all
+  // is gone from the page (TurnStage.tsx removed); her videos' panels stand in its place (VE1: none → the two empty panels)
   const TURN = { base: "https://storage.realstagram.ai/characters/u/e1/turn/r1/", frames: 60, width: 390, height: 1244 };
   const withTurnRd = refs(false, { c: { ...isa, turn: TURN } as CharacterWithAssets });
-  check("(p) VID4 no turn stage, with a turn or without: no .ch-stage, no frames, no Play, no five chips; with a turn and no videos: no left panel — the sheet's wrapper holds the sheet alone; TurnStage.tsx is gone", [
+  check("(p) VID4 no turn stage, with a turn or without: no .ch-stage, no frames, no Play, no five chips; with a turn and no videos: (VE1 REPIN, was no left panel) the two empty panels then the sheet; TurnStage.tsx is gone", [
     count(rd, "ch-stage"), count(withTurnRd, "ch-stage"), count(withTurnRd, "data-turn"), count(withTurnRd, ".webp"), count(withTurnRd, "Play her turn"), count(rd, "Her turn"),
-    cut(withTurnRd, '<div class="ch-sheetwrap">', '<div class="ch-sheet"'), readdirSync("src/components/characters").includes("TurnStage.tsx"),
-  ], [0, 0, 0, 0, 0, 0, '<div class="ch-sheetwrap">', false]);
+    cut(withTurnRd, '<div class="ch-sheetwrap">', '<div class="ch-sheet"').match(/<figure class="ch-vpanel[^"]*"/g), readdirSync("src/components/characters").includes("TurnStage.tsx"),
+  ], [0, 0, 0, 0, 0, 0, ['<figure class="ch-vpanel empty"', '<figure class="ch-vpanel empty"'], false]);
 
   // the wiring (sources)
   const page = readFileSync("src/components/characters/CharacterPage.tsx", "utf8");
