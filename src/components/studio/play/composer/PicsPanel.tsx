@@ -14,12 +14,14 @@
 // pictures: a play button over the sound's bars and its name, its tag (aud1…) and length top left, Remove, the use box;
 // a click plays it (one sound on the page at a time). Under the grid: the sounds' count, and her voices one pick away
 // ("Add her voice").
+// DZ1 (2026-12-13): what is on its way in waits IN the panel — a waiting tile each ("Bringing it over…", the engines'
+// look), before the dashed place; a fixed place being brought into shows it on its own tile (<DropHere bringing>).
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
 import type { StudioPic } from "@/lib/studio/play";
 import { tagsOf } from "@/lib/studio/tags";
 import { moved, useReorder } from "@/components/ui/useReorder";
-import { DropHere } from "../source/useBar";
+import { DropHere, useBringing } from "../source/useBar";
 import { dragPicProps } from "@/lib/mediaDrop";
 import { Icon, Menu } from "@/components/blueprints/bits";
 import { claimPlayback, releasePlayback } from "@/components/voice/onePlayer";
@@ -159,7 +161,21 @@ function SoundTile({ s, tag, why, onTick, onRemove }: { s: StudioSound; tag: str
   );
 }
 
-export default function PicsPanel({ pics, label, place, count, refused, seconds, ready, onTick, onRemove, onMove, onAdd, onOpen, onFrame, onClear, numbering = tagsOf, sounds }: {
+/** TR2 · DZ1: a waiting tile — one on its way into the place (a Trending copy, a file uploading) */
+const waitSlot = (key: string): PicSlot => ({ key, pic: null, tag: "", onClick: null, clickLabel: "Bringing it over", empty: "Bringing it over…", onRemove: null, onBack: null, busy: true });
+
+/** a waiting tile in a plain panel (the same tile as a fixed panel's `waitSlot`) */
+function WaitTile() {
+  return (
+    <div className="cp-cell cp-slot busy" role="status" aria-busy>
+      <span className="w">
+        <span>Bringing it over…</span>
+      </span>
+    </div>
+  );
+}
+
+export default function PicsPanel({ pics, label, place, count, refused, seconds, ready, incoming = 0, onTick, onRemove, onMove, onAdd, onOpen, onFrame, onClear, numbering = tagsOf, sounds }: {
   pics: readonly StudioPic[];
   /** the block's name for screen readers ("Pictures", "Pictures or a reel") */
   label: string;
@@ -173,6 +189,8 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
   seconds: (url: string) => number | null;
   /** CSW2: a drag the bar's place takes is on ("Drop it here") */
   ready: boolean;
+  /** DZ1: how many are on their way in (a waiting tile each) */
+  incoming?: number;
   onTick: (url: string) => void;
   onRemove: (url: string) => void;
   onMove: (from: number, to: number) => void;
@@ -194,7 +212,7 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
     return new Map(order.map((p, i) => [p.url, t[i]] as const));
   }, [order, numbering]);
   const snd = sounds?.list ?? [];
-  const rest = (pics.length + snd.length) % COLS;
+  const rest = (pics.length + snd.length + incoming) % COLS;
   // the place fills the last row's room, else it is a row of its own
   const inRow = rest !== 0;
   const style = (inRow ? { gridColumn: `span ${COLS - rest}` } : undefined) as CSSProperties | undefined;
@@ -247,6 +265,9 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
         })}
         {snd.map((x, i) => (
           <SoundTile key={x.url} s={x} tag={sounds?.tags[i] ?? ""} why={sounds?.refused ?? null} onTick={() => sounds?.onTick(x.url)} onRemove={() => sounds?.onRemove(x.url)} />
+        ))}
+        {Array.from({ length: incoming }, (_, i) => (
+          <WaitTile key={`wait:${i}`} />
         ))}
         <div className={`cp-last${inRow ? " in" : ""}`} style={style}>
           <button type="button" className="cp-place" onClick={onAdd} title="Trending, Saved, her photos and templates on the right: drag one in, or press + on it">
@@ -329,6 +350,9 @@ export type PicSlot = {
   under?: PicSlot;
   /** TR2: a waiting tile — one on its way into the place ("Bringing it over…") */
   busy?: boolean;
+  /** DZ1: how many are on their way into this tile from a place of the block's own (the Carousel's picture, an engine's
+   *  "any other picture" place) — shown on it as "Bringing it over…" */
+  bringing?: number;
   /** SC1: a name typed under the tile (Seedance creative's products, props, scene: what Neon is told it is) */
   name?: { value: string; placeholder: string; label: string; max: number; onChange: (v: string) => void };
 };
@@ -339,9 +363,19 @@ export type PicSlot = {
 /** `place`: DG2 — a drag let go anywhere over the group lands in that bar place (an aimed place, or the bar's own) */
 export type SlotGroup = { key: string; title: string; note?: string | null; bulk?: boolean; place?: string; slots: readonly PicSlot[] };
 
-/** `className`: SC1 — an engine's own panel class (Seedance creative's tags must stay whole on a phone) */
+/** `className`: SC1 — an engine's own panel class (Seedance creative's tags must stay whole on a phone).
+ *  DZ1: an aimed tile (its `place`) or group shows what is on its way into it by itself (useBringing); a tile shows a
+ *  place of the block's own through `PicSlot.bringing` */
 export function SlotsPanel({ label, slots, groups, ready, className }: { label: string; slots?: readonly PicSlot[]; groups?: readonly SlotGroup[]; ready: boolean; className?: string }) {
-  const parts: readonly SlotGroup[] = groups ?? [{ key: "all", title: "", slots: slots ?? [] }];
+  const into = useBringing();
+  // DZ1: a group that is a drop place (DG2) gets a waiting tile per item on its way in, before its add tile
+  const parts: readonly SlotGroup[] = (groups ?? [{ key: "all", title: "", slots: slots ?? [] }]).map((g) => {
+    const n = into(g.place);
+    if (!n) return g;
+    const waits = Array.from({ length: n }, (_, i) => waitSlot(`${g.key}:wait:${i}`));
+    const last = g.slots[g.slots.length - 1];
+    return { ...g, slots: last && !last.pic && last.add ? [...g.slots.slice(0, -1), ...waits, last] : [...g.slots, ...waits] };
+  });
   const all = parts.flatMap((g) => g.slots);
   const over = ready || all.some((s) => s.over);
   const dropAt = Math.max(0, all.findIndex((s) => s.drop));
@@ -409,7 +443,7 @@ export function SlotsPanel({ label, slots, groups, ready, className }: { label: 
           <div className="cp-grid">
             {g.slots.map((s) => {
               const i = at++;
-              const main = cell(s, <DropHere on={i === dropAt ? ready : !!s.over} />, "");
+              const main = cell(s, <DropHere on={i === dropAt ? ready : !!s.over} bringing={s.busy ? 0 : (s.place === g.place ? 0 : into(s.place)) + (s.bringing ?? 0)} />, "");
               // SC1: a name under the tile (what the picture is), typed in the bar
               if (s.name) {
                 const n = s.name;
@@ -424,7 +458,7 @@ export function SlotsPanel({ label, slots, groups, ready, className }: { label: 
               return s.under ? (
                 <div key={s.key} className="cp-pair">
                   {main}
-                  {cell(s.under, <DropHere on={!!s.under.over} />, " cp-under")}
+                  {cell(s.under, <DropHere on={!!s.under.over} bringing={into(s.under.place)} />, " cp-under")}
                 </div>
               ) : main;
             })}

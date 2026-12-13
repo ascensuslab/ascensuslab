@@ -136,10 +136,6 @@
 .bp-sec{display:flex;flex-direction:column;gap:8px}
 /* DD1: an area that takes dropped pictures (components/ui/useMediaDrop.tsx) — outlined while a drag is over it */
 .bp-dropzone{position:relative;border-radius:var(--r-ctl)}
-.bp-dropzone.over{outline:2px solid var(--m-ink);outline-offset:6px;background:var(--m-sel)}
-.bp-sheet.bp-dropzone.over{outline-offset:-2px;background:var(--m-panel-2)}
-.bp-droptag{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);height:var(--h-ctl);padding:0 12px;border-radius:var(--r-ctl);display:flex;align-items:center;
-  background:var(--m-btn);color:var(--m-on-btn);font-size:12.5px;font-weight:600;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.2)}
 .bp-sec>.hd{display:flex;align-items:baseline;gap:6px}
 .bp-sec>.hd .l{font-size:12px;font-weight:600}
 .bp-sec>.hd .c{font-size:11.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}

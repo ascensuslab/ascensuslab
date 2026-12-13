@@ -10,7 +10,7 @@
 //                   text (her look a chip, "+ your note"); Writes with and the model; Write ≈ $0.05.
 //   Draw (DT1)      the picture's place; with a picture, the Edit page's drawing surface (../draw/DrawBlock.tsx). Save · Free.
 // CSW2 × CSW3: the tool's place is a bar place (useTools `place`): a drag it takes lights it ("Drop it here"); a click on
-// it empty shows the right side's last source.
+// it empty shows the right side's last source. DZ1: what is on its way into it is shown on it ("Bringing it over…").
 
 import { useCallback, useMemo, useState } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
@@ -20,7 +20,7 @@ import { IMAGE_TOOL_SPEC, TOOL_NAME, TOOL_VERB } from "@/lib/studio/tools";
 import { Media } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import PicsPanel from "../composer/PicsPanel";
-import { DropHere } from "../source/useBar";
+import { DropHere, useBringing } from "../source/useBar";
 import { KeyframePlayer } from "./KeyframePlayer";
 // DT1: Draw's bar (the Edit page's drawing surface)
 import { DrawBlock } from "../draw/DrawBlock";
@@ -46,10 +46,11 @@ function EmptyPlace({ title, line, icon, onAdd, over }: { title: string; line: s
 // ── Keyframe ──
 function KeyframeBlock({ t, onAdd }: { t: ToolsApi; onAdd: () => void }) {
   const reel = t.td.keyframe.reel;
+  const bringing = useBringing()(t.place?.id);
   if (!reel) {
     return (
       <section className="bp-sec st-step tl-one src-place" aria-label="The reel">
-        <DropHere on={t.ready} />
+        <DropHere on={t.ready} bringing={bringing} />
         <div className="tl-oneplace">
           <EmptyPlace title="Drop a reel here" line="from Trending, Saved or your tries" icon={Icon.film(22)} onAdd={onAdd} over={t.ready} />
         </div>
@@ -58,7 +59,7 @@ function KeyframeBlock({ t, onAdd }: { t: ToolsApi; onAdd: () => void }) {
   }
   return (
     <section className="bp-sec st-step tl-kf src-place" aria-label="The reel">
-      <DropHere on={t.ready} />
+      <DropHere on={t.ready} bringing={bringing} />
       <KeyframePlayer reel={reel} at={t.at} setAt={t.setAt} len={t.len} setLen={t.setLen} onRemove={() => t.setReel(null)} />
     </section>
   );
@@ -67,9 +68,10 @@ function KeyframeBlock({ t, onAdd }: { t: ToolsApi; onAdd: () => void }) {
 // ── Cut-out, Depth map ──
 function PictureBlock({ t, k, onAdd, onOpen }: { t: ToolsApi; k: "cutout" | "depth"; onAdd: () => void; onOpen: (url: string) => void }) {
   const input = t.td[k].input;
+  const bringing = useBringing()(t.place?.id);
   return (
     <section className="bp-sec st-step tl-one src-place" aria-label="The picture">
-      <DropHere on={t.ready} />
+      <DropHere on={t.ready} bringing={bringing} />
       <div className="tl-oneplace">
         {input ? (
           <div className="cs-in">
@@ -92,6 +94,7 @@ function PictureBlock({ t, k, onAdd, onOpen }: { t: ToolsApi; k: "cutout" | "dep
 function NeonBlock({ t, onAdd, onOpen, seconds }: { t: ToolsApi; onAdd: () => void; onOpen: (url: string) => void; seconds: (url: string) => number | null }) {
   const h = t.helper;
   const refused = useCallback(() => null, []);
+  const bringing = useBringing()(t.place?.id);
   if (!h.draft) return null;
   return (
     <PicsPanel
@@ -102,6 +105,7 @@ function NeonBlock({ t, onAdd, onOpen, seconds }: { t: ToolsApi; onAdd: () => vo
       refused={refused}
       seconds={seconds}
       ready={t.ready}
+      incoming={bringing}
       onTick={h.toggleUse}
       onRemove={h.removePic}
       onMove={h.movePic}

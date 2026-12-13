@@ -20,7 +20,8 @@ import LibrarySearch from "@/components/library/LibrarySearch";
 import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
 import { folderChoicesOf } from "@/components/saved/savedView";
 import { toast } from "@/components/ui/feedback";
-import { DropHint, useMediaDrop, type MediaDrop } from "@/components/ui/useMediaDrop";
+import { useMediaDrop, type MediaDrop } from "@/components/ui/useMediaDrop";
+import { DropHere } from "./source/useBar";
 import { CharacterChips } from "@/components/ui/CharacterChips";
 import { Icon, Menu } from "@/components/blueprints/bits";
 import FramePicker, { frameClock } from "@/components/blueprints/FramePicker";
@@ -116,8 +117,9 @@ export default function PickSheet({ start, reel, characters, characterId, agency
 
   return (
     <div className="bp-ov st-ov" onClick={onClose} role="dialog" aria-modal="true" aria-label={takesVideo ? "Add media" : "Add a picture"}>
-      <div className={`bp-sheet st-sheet bp-dropzone${drop.over ? " over" : ""}`} ref={box} onClick={(e) => e.stopPropagation()} {...drop.bind}>
-        {tab === "upload" ? null : <DropHint drop={drop} label="Drop to upload and add" />}
+      <div className="bp-sheet st-sheet bp-dropzone" ref={box} onClick={(e) => e.stopPropagation()} {...drop.bind}>
+        {/* DZ1: the Studio's one drop look, on the sheet */}
+        {tab === "upload" ? null : <DropHere on={drop.over} bringing={drop.busy} label="Drop to upload and add" />}
         <div className="hd">
           <span className="t">{takesVideo ? "Add media" : "Add a picture"}</span>
           <span className="sp" />

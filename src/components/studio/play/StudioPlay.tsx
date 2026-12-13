@@ -165,7 +165,7 @@ import { SWAP_PLACE, SWAP_VIDEO_REFUSAL, modelAccepts, pictureAccepts, reelAccep
 import { SWAP_VIDEO_MAX_SECONDS } from "@/lib/characterSwap/videoDefinition";
 import { herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { customUseAgainOf, herOverridesOf } from "@/lib/studio/customUseAgain";
-import { BarProvider, useBar, useBarAim, useBarPlace, useIncoming } from "./source/useBar";
+import { BarProvider, SOUNDS_SPOT, useBar, useBarAim, useBarPlace, useIncoming } from "./source/useBar";
 import { SourceSwitch, useRightSide } from "./source/SourceSwitch";
 import SourcePane, { DragTile, type SourceKeep } from "./source/SourcePane";
 import { MediaDrags } from "./source/dragMedia";
@@ -919,7 +919,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // BK1: the place takes several (Put N in the bar lands them all, up to SWAP_BULK_MAX)
   const swapReady = useBarPlace(swapPlaceOn ? { id: SWAP_PLACE, order: 0, accepts: pictureAccepts(), put: (p) => void swap.receive(p, setPlace), many: true, room: swap.room, showsIncoming: true } : null);
   // CSW4: the video swap's reel place (a picture is refused with its sentence; a longer reel lands as its first seconds)
-  const incomingSwap = useIncoming(videoSwapOn ? "swap-reel" : swapPlaceOn ? SWAP_PLACE : null);
+  // DZ1: a Trending carousel handed over (?carousel=) waits in the place too, as a tile
+  const incomingSwap = useIncoming(videoSwapOn ? "swap-reel" : swapPlaceOn ? SWAP_PLACE : null) + (handing ? 1 : 0);
   // DG2: Describe & generate's references field — a drag let go over it, or + on a Library picture or one of hers
   const refsOver = useBarPlace(
     describeOn
@@ -954,6 +955,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const reelReady = useBarPlace(videoSwapOn ? { id: "swap-reel", order: 0, accepts: reelAccepts(SWAP_VIDEO_REFUSAL), put: (p) => void vswap.receive(p), maxSeconds: SWAP_VIDEO_MAX_SECONDS, many: true, room: vswap.room, showsIncoming: true } : null);
   // CB2: the Carousel's ONE place (her picture: a drop or a + replaces it)
   const carouselReady = useBarPlace(carouselOn ? { id: "carousel-picture", order: 0, accepts: pictureAccepts(), put: (p) => carousel.setPicture(p) } : null);
+  const incomingCarousel = useIncoming(carouselOn ? "carousel-picture" : null);
   const voiceReady = useBarPlace(voiceOn ? { id: VOICE_PLACE, order: 0, accepts: reelAccepts(`The ${VOICE_NAME} engine takes a video`), put: (p) => voice.setVideo(p), showsIncoming: true } : null);
   const incomingVoice = useIncoming(voiceOn ? VOICE_PLACE : null);
   // SC1: Seedance creative's places — the clip (one, whole: LS1 — the Length condenses a long reel, so nothing is cut on
@@ -963,14 +965,18 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const incomingSc = useIncoming(scOn ? SC_CLIP_PLACE : null);
   useBarPlace(scOn ? { id: SC_PICS_PLACE, order: 1, aimed: true, accepts: pictureAccepts(), put: (p, at) => sc.put(p, scSpotOf(at)) } : null);
   useBarPlace(scOn ? { id: "sc-more", order: 1, accepts: pictureAccepts(), put: (p) => sc.put(p, null) } : null);
+  const incomingScMore = useIncoming(scOn ? "sc-more" : null);
   // HW1: Motion control's places — the reel (one; a longer trending reel lands as its first 15 s), her six (an aimed
   // spot per tile), and any other picture (the place clicked for, else a Library picture = the outfit)
   const hwReelReady = useBarPlace(hwOn ? { id: HW_REEL_PLACE, order: 0, accepts: reelAccepts(`${HW_NAME} follows a reel's movement`), put: (p) => hw.setReel(p), maxSeconds: HW_REEL_MAX_S, showsIncoming: true } : null);
   const incomingHw = useIncoming(hwOn ? HW_REEL_PLACE : null);
   useBarPlace(hwOn ? { id: HW_PICS_PLACE, order: 1, aimed: true, accepts: pictureAccepts(), put: (p, at) => hw.put(p, hwSpotOf(at)) } : null);
   useBarPlace(hwOn ? { id: "hw-more", order: 1, accepts: pictureAccepts(), put: (p) => hw.put(p, null) } : null);
-  const modelPlace: BarPlace | null = !voiceOn && !scOn && !hwOn && !swapOn && !describeOn && !krea2On && !videoSwapOn && !toolOn && !carouselOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S, many: true } : null;
+  const incomingHwMore = useIncoming(hwOn ? "hw-more" : null);
+  const modelPlace: BarPlace | null = !voiceOn && !scOn && !hwOn && !swapOn && !describeOn && !krea2On && !videoSwapOn && !toolOn && !carouselOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S, many: true, showsIncoming: true } : null;
   const modelReady = useBarPlace(modelPlace);
+  // DZ1: pictures, reels and sounds on their way in — waiting tiles in the panel
+  const incomingModel = useIncoming(modelPlace ? modelPlace.id : null) + useIncoming(modelPlace && sounds.takes ? SOUNDS_SPOT : null);
   // BK1: the reels handed over (?reels=) land once the bar's places are there, as a drag would (landAll: the first place
   // that takes a reel — video Character swap's, an engine's own, a model's; brought over, cut to that place's length).
   // HR1: a catalog model's place only once its fields are read (before that it would take a reel as a picture)
@@ -1676,7 +1682,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       <div className="bp-body">
         <aside className="bp-side" aria-label="What to make" {...bar.barProps}>
           <span className="bp-glass side" aria-hidden />
-          {bar.busy || handing ? <span className="src-busy">Bringing it over…</span> : null}
           <div className="bp-scroll" {...kv.bar}>
             {infoErr ? <div className="bp-err">{infoErr}</div> : null}
             {model?.unsupported ? <div className="bp-err">This model cannot run here: {model.unsupported}</div> : null}
@@ -1704,6 +1709,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 hasHer={!!character}
                 clipReady={scClipReady}
                 incoming={incomingSc}
+                incomingMore={incomingScMore}
                 aim={barAim}
                 onAdd={side.showLast}
                 onHerPhotos={() => side.show("her")}
@@ -1718,6 +1724,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 hasHer={!!character}
                 reelReady={hwReelReady}
                 incoming={incomingHw}
+                incomingMore={incomingHwMore}
                 aim={barAim}
                 onAdd={side.showLast}
                 onHerPhotos={() => side.show("her")}
@@ -1730,7 +1737,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               <VoiceBlock v={voice} ready={voiceReady} incoming={incomingVoice} onAdd={side.showLast} onOpen={openRef} />
             ) : carouselOn ? (
               /* CB2 · the Carousel: her picture (one place), her face, the positions */
-              <CarouselBlock c={carousel} hasHer={!!character} ready={carouselReady} onAdd={side.showLast} onOpen={openRef} onPickHer={() => charMenu.current?.open()} helper={tools.helper} />
+              <CarouselBlock c={carousel} hasHer={!!character} ready={carouselReady} incoming={incomingCarousel} onAdd={side.showLast} onOpen={openRef} onPickHer={() => charMenu.current?.open()} helper={tools.helper} />
             ) : krea2On ? (
               /* K2 · Krea 2 i2i: bulk photo drop zone + her predefined HF LoRA stack + optional manual prompt */
               <Krea2Block
@@ -1792,6 +1799,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   refused={refusedPic}
                   seconds={(url) => sizes.get(url)?.seconds ?? null}
                   ready={modelReady}
+                  incoming={incomingModel}
                   onTick={toggleUse}
                   onRemove={(url) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== url) }))}
                   onMove={movePic}
