@@ -43,6 +43,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 const { normalizeSchema, scrubProvider, scrubProviderName, namesProvider, humanize, exampleInputsFrom } = await import("@/lib/models/schema");
 const { validateInputs, estimateUsd, NOT_OWN_FILE, DATA_URI_MAX_BYTES } = await import("@/lib/models/validate");
 const cat = await import("@/lib/models/catalog");
+const { buildInputs } = await import("@/lib/blueprints/model");
 
 let pass = 0;
 const fails: string[] = [];
@@ -221,6 +222,14 @@ for (const [id, want] of Object.entries(EXPECT)) {
   check("A Seedance 2.5 reference: `disabled` input dropped", !sd.fields.some((f) => f.name === "omni_reference_task_type"));
   check("A Seedance 2.5 reference: arrays of strings → uploads by name (image / video / audio)",
     eq(sd.fields.filter((f) => f.kind === "uploads").map((f) => `${f.name}:${f.accept}`), ["reference_images:image", "reference_videos:video", "reference_audios:audio"]));
+  // HW-ACC: its pictures list names ".heif" too; that once made it "any", so a video went in with the pictures (refused)
+  const hw = modelOf("alibaba/happywan/reference-to-video");
+  check("A HappyWan: pictures take pictures, videos videos (an ending we don't know beside known ones doesn't make it any)",
+    eq(hw.fields.filter((f) => f.kind === "uploads").map((f) => `${f.name}:${f.accept}`), ["reference_images:image", "reference_videos:video", "reference_audios:audio"]));
+  check("A HappyWan: a video sent from the Studio goes to reference_videos", (() => {
+    const b = buildInputs(hw.fields, { prompt: "x", settings: {} }, [{ url: "https://a/b.png", kind: "image" }, { url: "https://a/c.mp4", kind: "video" }], null);
+    return b.ok && eq(b.inputs.reference_images, ["https://a/b.png"]) && eq(b.inputs.reference_videos, ["https://a/c.mp4"]);
+  })());
   check("A Seedance duration: the slider keeps the enum (-1 … 30)", (() => {
     const d = sd.fields.find((f) => f.name === "duration");
     return d?.kind === "slider" && d.min === -1 && d.max === 30 && d.options?.length === 28;
