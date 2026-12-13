@@ -84,6 +84,7 @@ export function HwBlock({ c, herName, hasHer, reelReady, incoming, aim, onAdd, o
     key: `vid:${v.url}`,
     pic: { url: v.url, kind: "video", label: c.vtagOf(v.url) || "Her", from: "" },
     tag: "",
+    seconds: c.videoSecondsOf(v.url),
     onClick: () => onOpen(v.url),
     clickLabel: `${c.vtagOf(v.url)} — see it bigger`,
     empty: "",

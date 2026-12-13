@@ -76,6 +76,8 @@ export function useHappyWan(opts: {
   // (the sizes map fills as each video is read and re-renders this hook: read on every render)
   const secondsEach = videos.map((v) => videoSizes.get(v.url)?.seconds);
   const videoSeconds = secondsEach.every((n): n is number => typeof n === "number") ? secondsEach.reduce((a, n) => a + n, 0) : null;
+  /** one video's length (its tile shows it like the reel's) */
+  const videoSecondsOf = (url: string): number | null => videoSizes.get(url)?.seconds ?? null;
   const setHer = useCallback((k: HwRefKey, v: string | null | undefined, label?: string) => setSettings((s) => hwSetHer(s, characterId, k, v, label)), [setSettings, characterId]);
   /** the bar replaced or took out this one of hers (↶ puts hers back) */
   const picked = useCallback((k: HwRefKey) => !!characterId && settings.herFor === characterId && settings.her[k] !== undefined, [characterId, settings.herFor, settings.her]);
@@ -209,7 +211,7 @@ export function useHappyWan(opts: {
 
   return {
     settings, setSettings, reel, setReel, seconds, own, refs, setHer, picked, removedOwn, restoreOwn, extras, setExtra, extrasFull, pickFor, setPickFor, put, tagOf, description,
-    videos, dropVideo, vtagOf, videoSeconds,
+    videos, dropVideo, vtagOf, videoSeconds, videoSecondsOf,
     prompt, ownPrompt, setPrompt, resetPrompt, model, panel, formValues, sent, set, setParam, usd, blocked, generate, lbExtra,
   };
 }
