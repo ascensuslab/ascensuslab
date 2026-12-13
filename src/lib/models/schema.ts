@@ -116,23 +116,30 @@ const KIND_WORDS: [Accept, RegExp][] = [
   ["image", /image|img|photo|picture|frame|face|portrait|\.jpe?g|\.png|\.webp/i],
 ];
 const EXT_KIND: Record<string, Accept> = {
-  jpg: "image", jpeg: "image", png: "image", webp: "image", gif: "image", bmp: "image", tiff: "image", avif: "image", heic: "image",
+  jpg: "image", jpeg: "image", png: "image", webp: "image", gif: "image", bmp: "image", tiff: "image", tif: "image", avif: "image", heic: "image",
+  heif: "image", jfif: "image",
   mp4: "video", mov: "video", webm: "video", m4v: "video", mkv: "video", avi: "video",
   mp3: "audio", wav: "audio", m4a: "audio", aac: "audio", ogg: "audio", flac: "audio",
 };
 
 /** x-accept "image/*" · ".docx,.pdf" · x-accepted-formats ["mp4", "mov"] · x-format "video" → the slot's kind */
+// HW-ACC (2026-12-13): an ending we don't know beside ones we do no longer makes the slot "any" — HappyWan's pictures list
+// (".jpeg … .heic,.heif,.tiff,.gif") read as "any" for ".heif", so the Studio put a video into reference_images and the
+// provider refused the request. Only a list of endings we know none of (".docx,.pdf") stays "any".
 function acceptFromHints(p: Obj): Accept | null {
   const kinds = new Set<Accept>();
+  let unknown = false;
   const add = (token: string) => {
     const t = token.trim().toLowerCase().replace(/^\./, "");
     if (!t) return;
     const mime = /^(image|video|audio)\//.exec(t);
-    if (mime) kinds.add(mime[1] as Accept);
-    else kinds.add(EXT_KIND[t] ?? "any");
+    const k = mime ? (mime[1] as Accept) : EXT_KIND[t];
+    if (k) kinds.add(k);
+    else unknown = true;
   };
   if (typeof p["x-accept"] === "string") p["x-accept"].split(",").forEach(add);
   if (Array.isArray(p["x-accepted-formats"])) p["x-accepted-formats"].forEach((t) => typeof t === "string" && add(t));
+  if (!kinds.size && unknown) return "any";
   if (!kinds.size && typeof p["x-format"] === "string" && ["image", "video", "audio"].includes(p["x-format"])) kinds.add(p["x-format"] as Accept);
   if (!kinds.size) return null;
   return kinds.size === 1 ? [...kinds][0] : "any";
