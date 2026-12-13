@@ -5,6 +5,7 @@
 // HFD4 (the owner 12-13: "instead of the image references, we're gonna use video references"): a character with 360°
 // videos on her page (characters.turn.videos) gets them as her suggested references in place of her pictures; × takes
 // one out, ↶ puts hers back, pictures can still be added; the prompt is the video one (lib/happywan/model.ts).
+// HFD8 (12-13 09:56Z): her defaults are her pictures again, never videos; a character switch starts her from hers.
 // A press = one run of the system workflow "Motion control" (lib/happywan/model.ts): the reel's first seconds, what
 // drives her, one HappyWan Reference-to-video call — a Studio try like any engine's.
 import { pickAsset, slotOfAsset, type CharacterWithAssets } from "@/lib/characters";
@@ -64,18 +65,17 @@ export function hwHerDefaults(c: CharacterWithAssets | null): HwRefs {
   };
 }
 
-const NO_REFS: HwRefs = { face: null, angle: null, expressions: null, bust: null, body: null, outfit: null };
 /** HFD4: her 360° videos (her page's, characters.turn.videos) as HappyWan gets them: the H.264 copy when there is one
  *  (the 12-13 test sent those), her face first, then her body; at most HW_VIDEOS_MAX. Pure. */
 export function hwHerVideos(c: Pick<CharacterWithAssets, "turn"> | null): HwVideo[] {
   const list = c?.turn?.videos ?? [];
   return hwVideoOrder(list.map((v) => ({ url: v.h264 || v.url, role: hwVideoRoleOf(v.label, v.url) }))).slice(0, HW_VIDEOS_MAX);
 }
-/** HFD4: what she starts with in the bar — her 360° videos in place of her pictures when her page has them (the outfit
- *  is the bar's pick either way), else her pictures as before. Pure. */
+/** what she starts with in the bar. HFD8 (the owner 12-13 09:56Z: "make sure the defaults that get added are always images
+ *  not videos"): always her pictures (the outfit is the bar's pick) — her 360° videos (HFD4, hwHerVideos) are no longer
+ *  added by default; a draft that kept some still sends them (hwVidsOf). Pure. */
 export function hwOwnOf(c: CharacterWithAssets | null): { refs: HwRefs; videos: HwVideo[] } {
-  const videos = hwHerVideos(c);
-  return { refs: videos.length ? NO_REFS : hwHerDefaults(c), videos };
+  return { refs: hwHerDefaults(c), videos: [] };
 }
 
 // ── the bar's settings ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -168,6 +168,12 @@ export function hwSetVids(s: HwSettings, characterId: string | null, vids: reado
   const mine = s.herFor === (characterId ?? "");
   const v = vids === null ? null : [...new Set(vids)].slice(0, HW_VIDEOS_MAX);
   return mine ? { ...s, vids: v } : { ...s, her: {}, herFor: characterId ?? "", outfitLabel: "", extras: [], vids: v };
+}
+/** HFD8 (the owner 12-13 09:56Z: "the defaults dont get replaced for aria??"): the character switched in the bar
+ *  (keep/followHer) — what was picked or taken out for another character goes, so each character starts from her own
+ *  suggested pictures, a character picked again too (her ones taken out earlier came back as gaps). Pure. */
+export function hwForHer(s: HwSettings, characterId: string | null): HwSettings {
+  return s.herFor === "" || s.herFor === (characterId ?? "") ? s : { ...s, her: {}, herFor: "", outfitLabel: "", extras: [], vids: null };
 }
 /** HFD4: a video's token (@Video2 …) in the order HappyWan gets them. Pure. */
 export const hwVideoTagOf = (videos: readonly HwVideo[], url: string | null | undefined): string => (url ? (hwVideosOf(videos).find((v) => v.url === url)?.token ?? "") : "");

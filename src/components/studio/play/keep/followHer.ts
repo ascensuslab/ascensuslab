@@ -4,10 +4,11 @@
 // plain model's bar; Character swap's picture to reproduce too, when it is one of hers), in Cut-out's and Depth map's
 // picture, in Neon's pictures and in Describe & generate's References (RS1). One toast, about the bar on show. Character
 // swap's her three and Carousel's face already follow the character (they are read from her) and are left alone.
+// HFD8: Motion control's and Seedance creative's picks made for the character before go (hwForHer, scForHer).
 
 import { isVoiceEngine } from "@/lib/studio/voiceEngine";
-import { isScEngine } from "@/lib/studio/seedanceCreative";
-import { isHwEngine } from "@/lib/studio/happywanEngine";
+import { SC_ENGINE, isScEngine, readScSettings, scForHer, scSettingsValue } from "@/lib/studio/seedanceCreative";
+import { HW_ENGINE, hwForHer, hwSettingsValue, isHwEngine, readHwSettings } from "@/lib/studio/happywanEngine";
 import { toast } from "@/components/ui/feedback";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { DESCRIBE_ENGINE, describeSettingsValue, isDescribeEngine, readDescribeSettings } from "@/lib/studio/describeEngine";
@@ -31,12 +32,17 @@ export function followHer(o: {
   const described = readDescribeSettings(draft.settings[DESCRIBE_ENGINE]);
   const refs = switchHerRefs(described.refs, prev, next);
   const refsMoved = refs.replaced > 0 || refs.out.length > 0;
-  o.setDraft((d) => ({
-    ...d,
-    characterId: o.id,
-    pictures: bar.pics,
-    ...(refsMoved ? { settings: { ...d.settings, [DESCRIBE_ENGINE]: describeSettingsValue({ ...readDescribeSettings(d.settings[DESCRIBE_ENGINE]), refs: refs.refs }) } } : {}),
-  }));
+  o.setDraft((d) => {
+    const settings = { ...d.settings };
+    if (refsMoved) settings[DESCRIBE_ENGINE] = describeSettingsValue({ ...readDescribeSettings(d.settings[DESCRIBE_ENGINE]), refs: refs.refs });
+    // HFD8 (the owner 12-13 09:56Z: "the defaults dont get replaced for aria??"): Motion control's and Seedance creative's
+    // picks were for the character before — she starts from her own suggested references
+    const hw = d.settings[HW_ENGINE] ? readHwSettings(d.settings[HW_ENGINE]) : null;
+    if (hw && hwForHer(hw, o.id) !== hw) settings[HW_ENGINE] = hwSettingsValue(hwForHer(hw, o.id));
+    const sc = d.settings[SC_ENGINE] ? readScSettings(d.settings[SC_ENGINE]) : null;
+    if (sc && scForHer(sc, o.id) !== sc) settings[SC_ENGINE] = scSettingsValue(scForHer(sc, o.id));
+    return { ...d, characterId: o.id, pictures: bar.pics, settings };
+  });
   if (!prev || !next) return;
   // the toast speaks of the bar on show: a plain model's or Character swap's pictures, Describe & generate's References,
   // else the tool's (Keyframe: none)

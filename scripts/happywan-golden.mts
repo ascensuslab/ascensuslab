@@ -23,7 +23,7 @@ import { strict as assert } from "node:assert";
 import { readFileSync, statSync } from "node:fs";
 import {
   HW_VIDEO_TOTAL_S, HW_VIDEOS_MAX, hwVideoRoleOf, hwVideosOf,
-  HW_CLAY_MODEL, HW_CLAY_USD_PER_S, clayUsdOf, hwClayPrompt, hwHasScene, HW_CLIP_MAX_S, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
+  HW_CLAY_MODEL, HW_CLAY_USD_PER_S, clayUsdOf, hwClayPrompt, hwHasScene, HW_CLIP_MAX_S, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_REF_KEYS, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
   type HwRefs,
 } from "@/lib/happywan/model";
 import { happywan, hwPromptOf } from "@/lib/recipes/happywan";
@@ -41,7 +41,7 @@ import { LOOK_USES } from "@/lib/characterSwap/look";
 import { SWAP_BODY_LABEL, SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
 import type { CharacterWithAssets } from "@/lib/characters";
 import {
-  hwControlPreview, hwHerVideos, hwOwnOf, hwSetVids, hwVideoTagOf, hwVidsOf, hwBoxPrompt, hwSentPrompt, hwSentView, hwTagRefs,
+  hwControlPreview, hwForHer, hwHerVideos, hwOwnOf, hwSetVids, hwVideoTagOf, hwVidsOf, hwBoxPrompt, hwSentPrompt, hwSentView, hwTagRefs,
   HW_DEFAULTS, HW_ENGINE, hwBarPrompt, hwBlocked, hwDescriptionOf, hwExtrasOf, hwHerDefaults, hwHerOf, hwRunInputs, hwSetExtra, hwSetHer, hwSettingsValue, hwTagOf, isHwEngine, readHwSettings,
 } from "@/lib/studio/happywanEngine";
 
@@ -625,7 +625,7 @@ const V2 = S("c/isa/turn-videos/face-360-6efd5278-h264.mp4");
 const V3 = S("c/isa/turn-videos/full-body-360-882ece6e-h264.mp4");
 const isaVids = [{ url: V2, role: "face" as const }, { url: V3, role: "body" as const }];
 const none6: HwRefs = { face: null, angle: null, expressions: null, bust: null, body: null, outfit: null };
-await ok("V1 her 360° videos: hers by default in place of her pictures — the H.264 copies, her face first", () => {
+await ok("V1 her 360° videos: the H.264 copies, her face first; HFD8: her pictures by default, not her videos", () => {
   assert.equal(hwVideoRoleOf("Face 360°", "x.mp4"), "face");
   assert.equal(hwVideoRoleOf("Full body 360°", "x.mp4"), "body");
   assert.equal(hwVideoRoleOf("", S("u/face-360-1.mp4")), "face");
@@ -635,7 +635,8 @@ await ok("V1 her 360° videos: hers by default in place of her pictures — the 
   assert.deepEqual(hwHerVideos({ turn: turnOf([{ url: S("x/face-360.mp4"), label: "Face 360°" }]) } as unknown as CharacterWithAssets), [{ url: S("x/face-360.mp4"), role: "face" }], "no H.264 copy = the original");
   assert.deepEqual(hwHerVideos(elena), []);
   assert.deepEqual(hwHerVideos(null), []);
-  assert.deepEqual(hwOwnOf(isa), { refs: none6, videos: isaVids }, "her videos in place of her pictures");
+  // HFD8 (the owner 12-13 09:56Z: "make sure the defaults that get added are always images not videos")
+  assert.deepEqual(hwOwnOf(isa), { refs: hwHerDefaults(isa), videos: [] }, "HFD8: her pictures by default, never her videos");
   assert.deepEqual(hwOwnOf(elena), { refs: hwHerDefaults(elena), videos: [] }, "no videos: her pictures as before");
   assert.ok(hwHerVideos({ turn: turnOf([1, 2, 3, 4].map((i) => ({ url: S(`x/v${i}.mp4`), label: `V${i}` }))) } as unknown as CharacterWithAssets).length === HW_VIDEOS_MAX);
   assert.deepEqual(hwVideosOf(isaVids).map((v) => v.token), ["@Video2", "@Video3"], "after the driver (@Video1)");
@@ -747,6 +748,26 @@ await ok("V7 HFD5: every Control has its preview clip and poster in public/ (the
     assert.ok(p, c.key);
     for (const u of [p.src, p.poster]) assert.ok(statSync(`public${u}`).size > 1000, `${c.key}: ${u}`);
   }
+});
+
+await ok("V8 HFD8: a character switch starts her from her own suggested pictures — what was picked or taken out for another character goes, a character picked again too", () => {
+  // the owner's 12-13 recording: Aria's pictures taken out earlier (herFor Aria, all ""), Isa → Anna → Elena → Aria = no references, only ↶
+  const own = hwOwnOf(elena).refs;
+  const out = HW_REF_KEYS.reduce((s, k) => hwSetHer(s, "aria", k, null), { ...HW_DEFAULTS });
+  assert.deepEqual(hwHerOf(out, "aria", own), none6, "taken out for her: gaps");
+  const back = hwForHer(hwForHer(out, "elena"), "aria");
+  assert.deepEqual(hwHerOf(back, "aria", own), own, "switched away and back: hers again");
+  const full = hwSetVids(hwSetExtra(hwSetHer(out, "aria", "outfit", S("o.png"), "pink top"), "aria", S("x.png"), true), "aria", [V2]);
+  assert.deepEqual(hwForHer(full, "elena"), { ...full, her: {}, herFor: "", outfitLabel: "", extras: [], vids: null }, "her picks, extras, outfit and videos go");
+  const kept = { ...full, prompt: "@img1 dances", control: "depthFace" as const, params: { resolution: "480p" } };
+  const moved = hwForHer(kept, null);
+  assert.deepEqual([moved.prompt, moved.control, moved.params], [kept.prompt, kept.control, kept.params], "the prompt, Control and HappyWan's settings stay");
+  assert.equal(hwForHer(full, "aria"), full, "the same character: untouched");
+  const none = { ...HW_DEFAULTS, control: "clay" as const };
+  assert.equal(hwForHer(none, "elena"), none, "nothing picked: untouched");
+  const follow = readFileSync("src/components/studio/play/keep/followHer.ts", "utf8");
+  assert.match(follow, /hwForHer\(hw, o\.id\)/, "the character menu's switch (followHer) runs it");
+  assert.match(follow, /scForHer\(sc, o\.id\)/, "Seedance creative's too");
 });
 
 await ok("H1 HFD6: the app writes @Image1 / @Video1; HappyWan gets its own words (图1 / 视频1) — every tested prompt byte for byte", () => {
