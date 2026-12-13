@@ -449,7 +449,7 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["body"]) === "body" && s
     "CS3 the foot is the plain model's (PromptFoot): Control on top, Seedream's Settings, the Inputs popup; no Stop before the swap");
   const tryS = readFileSync("src/components/studio/play/swap/SwapTry.tsx", "utf8");
   const runS = tryS.slice(tryS.indexOf("function SwapRunTry"), tryS.indexOf("export default function SwapTry"));
-  ok(/if \(!described\) return <SwapRunTry p=\{p\} t=\{t\} \/>;/.test(tryS) && /name: "Full prompt"/.test(runS) && /"Description"/.test(runS) && /<LiveSteps/.test(runS) && !/<Words|MetaPromptStep|SwapPromptView|setEdit|depthAgain/.test(runS),
+  ok(/if \(!krea2On\) return <SwapRunTry p=\{p\} t=\{t\} \/>;/.test(tryS) && /name: "Full prompt"/.test(runS) && /"Description"/.test(runS) && /<LiveSteps/.test(runS) && !/<Words|MetaPromptStep|SwapPromptView|setEdit|depthAgain/.test(runS),
     "CS3 a Character swap try: its steps as they happen in the shared LiveSteps, view and copy only (no step edited, no Write with this, no Again)");
   const lsS = readFileSync("src/components/studio/play/steps/LiveSteps.tsx", "utf8");
   ok(!/characterSwap|swap\//i.test(lsS.replace(/^\/\/.*$/gm, "")) && /export type \{[^}]*\bLiveStep\b[^}]*\} from "@\/lib\/studio\/liveSteps"/.test(lsS) && /export type LiveStep = \{/.test(readFileSync("src/lib/studio/liveSteps.ts", "utf8")) && /navigator\.clipboard\.writeText/.test(lsS) && !/<textarea|onChange=/.test(lsS),
@@ -485,6 +485,7 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["body"]) === "body" && s
   ok(!!d && d.model === SWAP_MODEL && d.prompt === "PROMPT" && JSON.stringify(d.pictures.map((x) => [x.url, x.label])) === JSON.stringify([["R", "The room-only depth map"], ["F", "Her face"], ["B1", "Her bust"], ["B2", "Her body"]]) && JSON.stringify(d.settings[SWAP_MODEL]) === JSON.stringify(tc.makerSettings) && d.template === null,
     "CS4 Open in Seedream 5.5 Edit: the plain model, the full prompt, the four pictures in order, its settings, no template");
   ok(swapModelDraftOf({ ...tc, prompt: "" }, newDraft()) === null && swapModelDraftOf({ ...tc, sent: ["", "", "", ""] }, newDraft()) === null, "CS4 nothing to open before the prompt is written");
+  ok(tc.metaName === `For ${controlNameOf(tc.match)}` && tc.metaName === "For Room only" && tc.sentNames[0] === "The room-only depth map", `DS1 the Meta prompt step names the Control it was written for, the pictures keep their names: ${tc.metaName} / ${tc.sentNames[0]}`);
   ok(swapSentLabels(false)[0] === "The depth map" && /export const sentLabels = swapSentLabels;/.test(readFileSync("src/components/studio/play/swap/MetaPromptStep.tsx", "utf8")), "CS4 one list of the picture names");
   const runS4 = readFileSync("src/components/studio/play/swap/SwapTry.tsx", "utf8");
   ok(/text: swap\.state === "waiting" \? null : t\.prompt \|\| null,\s*textLabel: "Prompt",\s*rows: swap\.state === "waiting" \? undefined : swapSettingRows\(t\.makerSettings\)/.test(runS4) && /swap\.state === "waiting" \? \[\] : sentMedia/.test(runS4),
