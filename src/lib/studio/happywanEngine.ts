@@ -9,7 +9,7 @@ import { SWAP_BODY_LABEL, SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
 import { pressLook, readStoredLook } from "@/lib/characterSwap/look";
 import { samPromptFor } from "@/lib/characterSwap/templates";
 import { readKrea2Config } from "@/lib/krea2/loras";
-import { HW_CLIP_MIN_S, HW_CONTROL_DEFAULT, HW_OPTIONAL, HW_OWN_FIELDS, HW_REF_KEYS, HW_REF_NAMES, hwControlOf, hwImagesOf, hwMaxSecondsOf, type HwControl, type HwRefKey, type HwRefs } from "@/lib/happywan/model";
+import { HW_CLIP_MIN_S, HW_CONTROL_DEFAULT, HW_OPTIONAL, HW_OWN_FIELDS, HW_REF_KEYS, HW_REF_NAMES, hwControlOf, hwImagesOf, hwIsDepth, hwMaxSecondsOf, type HwControl, type HwRefKey, type HwRefs } from "@/lib/happywan/model";
 import type { StudioValue } from "@/lib/studio/play";
 
 /** the "-video" ending makes it a Video Studio engine (lib/studio/play.ts studioKindOf) */
@@ -19,7 +19,7 @@ export const isHwEngine = (id: string | null | undefined): boolean => id === HW_
 
 export const HW_WORDS = {
   tag: "Her, moving like the reel: HappyWan from her pictures",
-  pane: "HappyWan makes her from her pictures and the outfit, moving like the reel. Control = what it watches: her skeleton over the room, a depth map of the reel, or the reel itself. Her description from her page goes into the prompt.",
+  pane: "HappyWan makes her from her pictures and the outfit, moving like the reel. Control = what it watches: her skeleton over the room, a depth map of the reel (alone or with her face marks for lip-sync), or the reel itself. Her description from her page goes into the prompt.",
   reelNote: (c: HwControl) => `its first ${hwMaxSecondsOf(c)} s drive the movement`,
 } as const;
 
@@ -133,6 +133,8 @@ export function hwRunInputs(o: { reel: string; characterId: string | null; refs:
     ...(o.s.outfitLabel && o.refs.outfit ? { outfitWords: o.s.outfitLabel } : {}),
     ...(o.description ? { description: o.description } : {}),
     control: o.s.control,
+    // HFD1: a depth map carries no colour — Gemini describes the place (the account's OpenRouter key)
+    ...(hwIsDepth(o.s.control) ? { scene: true } : {}),
     ...(o.s.control === "skeleton" ? { samPrompt: samPromptFor(o.gender) } : {}),
     ...(typeof o.sent.resolution === "string" && o.sent.resolution ? { resolution: o.sent.resolution } : {}),
     params,

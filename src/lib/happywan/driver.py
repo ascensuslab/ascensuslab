@@ -1,4 +1,4 @@
-# HW1 (2026-12-12): the HappyWan swap engine's two free steps on the worker — the round-3 recipe the owner approved
+# HW1 (2026-12-12): the HappyWan swap engine's free steps on the worker — the round-3 recipe the owner approved
 # (/mnt/project-files/happywan-test/scripts/: points.py + skel5.py, the same numbers), written out readably. MediaPipe
 # Tasks 1.3.0 (pose heavy · face · hands) + OpenCV, in the worker image's own venv (trigger.config.ts poseLayer).
 #
@@ -15,6 +15,16 @@
 #       eyes, brows, irises, nose, oval), the hands in orange; only the pose / face / hands that fall inside her mask
 #       (so the right person is drawn). Writes `out` (mp4v, the clip's size and fps, no sound: the worker re-encodes it
 #       with the clip's audio). Prints {"frames": n}.
+#
+#   python driver.py face <clip> <depth> <out>
+#       HFD1 (2026-12-13): Motion control's "Depth map + face" driver — the HappyWan test thread's depth + face recipe
+#       (/mnt/project-files/happywan-test/depth-face/scripts/facedrv.py, the owner's "pretty good" 12-12). `depth` is the
+#       depth video already fitted to the clip (its size, 30 fps). Per depth frame, the clip's frame at that moment goes
+#       through MediaPipe's face landmarker (VIDEO mode, the largest face) and only sparse marks are drawn on the depth
+#       frame: the lips' outer and inner lines in red, the inside of an open mouth filled black (a real mouth opening is
+#       "far" in depth), the eyelids and brows as green lines and the pupils as green dots — no face outline, no nose, no
+#       mesh, so the reel girl's face shape never carries over. A frame with no face stays plain depth. Line widths follow
+#       the mouth's width. Writes `out` (mp4v, the depth video's size and fps, no sound). Prints {"frames", "faces"}.
 #
 # Models: $POSE_MODELS (the image's /opt/pose/models), from storage.googleapis.com/mediapipe-models.
 import json
@@ -155,11 +165,77 @@ def driver(clip, mask, out, grow):
     print(json.dumps({"frames": i}))
 
 
+# the lips' rings (MediaPipe face mesh ids, in order around)
+LIPS_OUT = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185]
+LIPS_IN = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 13, 82, 81, 80, 191]
+IRIS = (468, 473)
+RED, GREEN, BLACK = (0, 0, 255), (0, 255, 0), (0, 0, 0)
+
+
+def face_marks(clip, depth, out):
+    face = V.FaceLandmarker.create_from_options(V.FaceLandmarkerOptions(base_options=opts("face_landmarker.task"), running_mode=V.RunningMode.VIDEO, num_faces=3))
+    FC = V.FaceLandmarksConnections
+    eyes = list(FC.FACE_LANDMARKS_LEFT_EYE) + list(FC.FACE_LANDMARKS_RIGHT_EYE) + list(FC.FACE_LANDMARKS_LEFT_EYEBROW) + list(FC.FACE_LANDMARKS_RIGHT_EYEBROW)
+    cap = cv2.VideoCapture(clip)
+    dep = cv2.VideoCapture(depth)
+    cfps = cap.get(cv2.CAP_PROP_FPS) or 30
+    dfps = dep.get(cv2.CAP_PROP_FPS) or 30
+    W = int(dep.get(cv2.CAP_PROP_FRAME_WIDTH))
+    H = int(dep.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    writer = cv2.VideoWriter(out, cv2.VideoWriter_fourcc(*"mp4v"), dfps, (W, H))
+    i = 0
+    faces = 0
+    j = -1  # the clip frame held (its index)
+    fr = None
+    while True:
+        ok, d = dep.read()
+        if not ok:
+            break
+        t = i / dfps
+        # the clip's frame at this moment: read on while the next clip frame starts at or before t
+        while fr is None or (j + 1) / cfps <= t + 1e-6:
+            okc, nxt = cap.read()
+            if not okc:
+                break
+            fr, j = nxt, j + 1
+        if fr is not None:
+            if fr.shape[:2] != (H, W):
+                fr = cv2.resize(fr, (W, H))
+            img = mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(fr, cv2.COLOR_BGR2RGB))
+            found = face.detect_for_video(img, int(i * 1000 / dfps)).face_landmarks
+            if found:
+                faces += 1
+                L = max(found, key=lambda F: max(q.x for q in F) - min(q.x for q in F))
+
+                def P(k):
+                    return (int(L[k].x * W), int(L[k].y * H))
+
+                xs = [L[k].x * W for k in LIPS_OUT]
+                th = max(2, int(round((max(xs) - min(xs)) / 22)))
+                inner = np.array([P(k) for k in LIPS_IN], np.int32)
+                cv2.fillPoly(d, [inner], BLACK, cv2.LINE_AA)
+                cv2.polylines(d, [np.array([P(k) for k in LIPS_OUT], np.int32)], True, RED, th, cv2.LINE_AA)
+                cv2.polylines(d, [inner], True, RED, max(1, th - 1), cv2.LINE_AA)
+                for e in eyes:
+                    cv2.line(d, P(e.start), P(e.end), GREEN, max(1, th - 1), cv2.LINE_AA)
+                if len(L) > max(IRIS):
+                    for k in IRIS:
+                        cv2.circle(d, P(k), max(2, th), GREEN, -1, cv2.LINE_AA)
+        writer.write(d)
+        i += 1
+    writer.release()
+    if not i:
+        raise SystemExit("The depth map has no frames.")
+    print(json.dumps({"frames": i, "faces": faces}))
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "points" and len(sys.argv) == 3:
         points(sys.argv[2])
     elif cmd == "driver" and len(sys.argv) in (5, 6):
         driver(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]) if len(sys.argv) == 6 else 10)
+    elif cmd == "face" and len(sys.argv) == 5:
+        face_marks(sys.argv[2], sys.argv[3], sys.argv[4])
     else:
-        raise SystemExit("usage: driver.py points <clip> | driver <clip> <mask> <out> [grow]")
+        raise SystemExit("usage: driver.py points <clip> | driver <clip> <mask> <out> [grow] | face <clip> <depth> <out>")

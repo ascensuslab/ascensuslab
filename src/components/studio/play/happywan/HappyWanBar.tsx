@@ -8,7 +8,7 @@ import { Icon, Menu } from "@/components/blueprints/bits";
 import { SeedSetting, Setting } from "@/components/playground/InputsPanel";
 import { isShapeField } from "@/lib/studio/play";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
-import { HW_CONTROLS, HW_OPTIONAL, HW_REF_KEYS, HW_REF_NAMES, hwControlOf, hwMaxSecondsOf, outfitWordsOf, type HwRefKey } from "@/lib/happywan/model";
+import { HW_CONTROLS, HW_OPTIONAL, HW_REF_KEYS, HW_REF_NAMES, hwControlOf, hwIsDepth, hwMaxSecondsOf, outfitWordsOf, type HwRefKey } from "@/lib/happywan/model";
 import { HW_WORDS } from "@/lib/studio/happywanEngine";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import ShapePicker from "../ShapePicker";
@@ -132,7 +132,7 @@ export function HwFoot({ c, phone, onGenerate }: { c: HwApi; phone: boolean; onG
           className="bp-gen"
           onClick={onGenerate}
           disabled={!!c.blocked}
-          title={c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}: HappyWan on your Atlas key (it bills the ${c.seconds ?? ""} s it watches and the video's)${c.settings.control === "skeleton" ? " + SAM 3" : c.settings.control === "depth" ? " + the depth map (the app's WaveSpeed key)" : ""}`}
+          title={c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}: HappyWan on your Atlas key (it bills the ${c.seconds ?? ""} s it watches and the video's)${c.settings.control === "skeleton" ? " + SAM 3" : hwIsDepth(c.settings.control) ? " + the depth map (the app's WaveSpeed key) + the scene description (your OpenRouter key)" : ""}`}
         >
           {Icon.spark(14)}
           Generate
