@@ -1,6 +1,7 @@
 // The right side's sources and the bar's places (CSW2, 2026-12-01 — the Character swap handoff, README 2). PURE.
 //
-// The right side shows Output or a source: Trending · Saved · Library · Her photos · Templates. Something from a source (or a tile
+// The right side shows Output or a source: Trending · Saved · Library · Her photos (CA1, 2026-12-13: its own tabs References ·
+// Templates · Candid photos — Templates is no longer a source of its own). Something from a source (or a tile
 // of Your tries, or a file) gets into the bar by a drag or by + on its tile; it lands in the FIRST place of the bar that
 // takes it. A place is what an engine's bar puts there (Character swap's picture, a plain model's pictures, a tool's
 // input, the video swap's reel): it says, from the item's shape, whether it takes it as it is, as the picture its tile
@@ -11,18 +12,28 @@
 import type { StudioKind, StudioPic } from "@/lib/studio/play";
 
 // ── the switch ──
-export type SourceKey = "output" | "trending" | "saved" | "library" | "her" | "templates";
+export type SourceKey = "output" | "trending" | "saved" | "library" | "her";
 export const SOURCES: readonly { key: SourceKey; label: string }[] = [
   { key: "output", label: "Output" },
   { key: "trending", label: "Trending" },
   { key: "saved", label: "Saved" },
   { key: "library", label: "Library" },
   { key: "her", label: "Her photos" },
-  { key: "templates", label: "Templates" },
 ];
+/** CA1: Her photos' tabs — her references (360° videos · Character sheet · Extras · Other pictures), her templates, her
+ *  candid photos */
+export type HerTab = "references" | "templates" | "candids";
+export const HER_TABS: readonly { key: HerTab; label: string }[] = [
+  { key: "references", label: "References" },
+  { key: "templates", label: "Templates" },
+  { key: "candids", label: "Candid photos" },
+];
+export const isHerTab = (v: unknown): v is HerTab => typeof v === "string" && HER_TABS.some((t) => t.key === v);
 /** the source a click on an empty place opens when none was used yet */
 export const FIRST_SOURCE: Exclude<SourceKey, "output"> = "trending";
 export const isSourceKey = (v: unknown): v is SourceKey => typeof v === "string" && SOURCES.some((s) => s.key === v);
+/** a kept source read back: a key of the switch; the old "templates" source (before CA1) → Her photos; else null */
+export const sourceKeyOf = (v: unknown): SourceKey | null => (isSourceKey(v) ? v : v === "templates" ? "her" : null);
 
 /** Trending's two kinds: it opens on Carousels in the Image Studio and on Reels in the Video Studio (then the last choice) */
 export type TrendingKind = "reel" | "carousel";

@@ -10,7 +10,7 @@
 // A key from before (no account in it) is taken over once by the first account that reads it, then removed (readAdopt).
 // Pure: the browser storage is passed in.
 
-import { isSourceKey, type SourceKey } from "@/lib/studio/source";
+import { sourceKeyOf, type SourceKey } from "@/lib/studio/source";
 import type { HerThree } from "@/lib/studio/characterSwap";
 
 /** whose work a key holds: the account (workspace) and the person in it — "me" outside the app's shell */
@@ -44,7 +44,7 @@ export function readAdopt(store: Store, key: string, legacy: readonly string[] =
 }
 
 export type Feed = Exclude<SourceKey, "output">;
-export const FEEDS: readonly Feed[] = ["trending", "saved", "her", "templates"];
+export const FEEDS: readonly Feed[] = ["trending", "saved", "her"];
 /** ST1: the Trending Hub's query in the Studio (its filters and view, as /trending puts them in its URL), at most this long */
 export const TRQ_MAX = 2000;
 /** a kept Hub query, checked: a query string's own characters only, no "?" in front ("" = the Studio's first one) */
@@ -102,7 +102,7 @@ export function readKeptView(v: unknown): KeptView {
   return {
     v: 1,
     sel: typeof v.sel === "string" && KEY_RE.test(v.sel) ? v.sel : null,
-    side: isSourceKey(v.side) ? v.side : d.side,
+    side: sourceKeyOf(v.side) ?? d.side,
     places,
     trq: readTrq(v.trq),
     folder: typeof v.folder === "string" && (v.folder === "" || KEY_RE.test(v.folder)) ? v.folder : d.folder,

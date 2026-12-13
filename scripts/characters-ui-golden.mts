@@ -70,6 +70,10 @@ import { renderToStaticMarkup as renderBare } from "react-dom/server";
 import type { ReactElement } from "react";
 import AgencyNamesMod from "@/components/characters/AgencyNames";
 import ReferencesMod from "@/components/characters/References";
+import CandidPhotosMod, { GenerationPicker as GenerationPickerMod, type CandidGenerations } from "@/components/characters/CandidPhotos";
+import { CANDID_COPY, candidLightboxItems, candidRatioOf, generationPicksOf } from "@/components/characters/candidsModel";
+import { CANDID_ROLE, candidRowsOf, candidsOf, type CandidPhoto } from "@/lib/characters";
+import { candidCopyKey } from "@/lib/charactersServer";
 import {
   CH_COPY,
   agencyRows,
@@ -142,6 +146,8 @@ import {
 const comp = <T,>(m: T): T => (typeof m === "function" ? m : (m as unknown as { default: T }).default);
 const AgencyNames = comp(AgencyNamesMod);
 const References = comp(ReferencesMod);
+const CandidPhotos = comp(CandidPhotosMod);
+const GenerationPicker = comp(GenerationPickerMod);
 const MadeWith = comp(MadeWithMod);
 // VO1: a named export of a "use client" module (tsx may hand it on the namespace or under `default`)
 const VoiceSection = ((CharacterPageMod as unknown as { VoiceSection?: unknown }).VoiceSection ??
@@ -345,9 +351,9 @@ const refProps: ReferencesProps = {
 const refs = (phone: boolean, more: Partial<ReferencesProps> = {}) => renderToStaticMarkup(h(References, { ...refProps, phone, ...more }));
 const rd = refs(false);
 const rp = refs(true);
-check("(f) UI2 REPIN the head (was \"the heading + sub\": the line \"Each one can have a second version…\" is gone): References · \"9 of 18\" (her filled slots, never the extras) · Pictures | Templates (radiogroup \"Show\", Pictures on) · Upload (\"Upload pictures\")", [
+check("(f) UI2 REPIN the head (was \"the heading + sub\": the line \"Each one can have a second version…\" is gone): References · \"9 of 18\" (her filled slots, never the extras) · References | Templates (radiogroup \"Show\", References on — CA1 REPIN: was Pictures) · Upload (\"Upload pictures\")", [
   count(rd, '<span class="t">References</span>'), count(rd, '<span class="s tnum">9 of 18</span>'), count(rd, "Each one can have a second version"),
-  count(rd, '<div class="ch-viewseg" role="radiogroup" aria-label="Show"><button type="button" role="radio" aria-checked="true" data-view="pictures">Pictures</button><button type="button" role="radio" aria-checked="false" data-view="templates">Templates</button></div>'),
+  count(rd, '<div class="ch-viewseg" role="radiogroup" aria-label="Show"><button type="button" role="radio" aria-checked="true" data-view="references">References</button><button type="button" role="radio" aria-checked="false" data-view="templates">Templates</button></div>'),
   /<button type="button" class="ch-upload" title="Upload pictures" data-ref-upload="">[\s\S]*?Upload<\/button>/.test(rd),
 ], [1, 1, 0, 1, true]);
 check("(f) UI2 REPIN the groups (was Face · Body · Expression sheet · Extras): no Face / Body / Expression sheet group, no Solo / Full sheet; the sheet, then Extras", [
@@ -1280,8 +1286,9 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     SHEET_ROWS_DESKTOP, [...flat(SHEET_ROWS_DESKTOP.flat())].sort((a, b) => a - b), SLOT_ROWS_PHONE.map((r) => r.length), [...flat(SLOT_ROWS_PHONE)].sort((a, b) => a - b),
   ], [[[[3, 4, 1, 5, 2], [16, 17, 14, 18, 15]], [[6, 7], [10, 8, 9, 11], [12, 13]]], SLOTS.map((s) => s.n), [5, 5, 4, 4], SLOTS.map((s) => s.n)]);
   check("(o) UI1 the head row's and the slot's words", [
-    [SLOT_COPY.show, SLOT_COPY.pictures, SLOT_COPY.templates, SLOT_COPY.upload, SLOT_COPY.uploadTip, SLOT_COPY.options, SLOT_COPY.putInSlot],
-  ], [["Show", "Pictures", "Templates", "Upload", "Upload pictures", "Options", "Put in a slot"]]);
+    // CA1 REPIN (12-13, Bartolic: "We're gonna rename "pictures" to "references""): was SLOT_COPY.pictures "Pictures"
+    [SLOT_COPY.show, SLOT_COPY.references, SLOT_COPY.templates, SLOT_COPY.upload, SLOT_COPY.uploadTip, SLOT_COPY.options, SLOT_COPY.putInSlot],
+  ], [["Show", "References", "Templates", "Upload", "Upload pictures", "Options", "Put in a slot"]]);
 
   // VID4 (2026-12-13): her turn's numbers, its words, its play-once and drag maths and its floor dot went with the image turn
   // (TurnStage.tsx removed); the panels' order in their place
@@ -1514,11 +1521,12 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   // INT1 REPAIR REPIN (2026-11-11 — the INT1 review's finding 2): a slot's upload names the picture it replaces (`replace: it.replace`
   // — the id the person saw on the tile; was `replace: true`, which the server read as whoever held the slot then), and an answer
   // that landed in Extras (the slot changed in between) is said in a toast; the Extras add unchanged
+  // CA1 REPIN (12-13): a candid photo's file → addCandidPhoto, between the slot's and the extra's
   check("(p) UI2 the page places by name (placeFiles over her filled slots + the slots going up, her extras' labels + the labels going up), one file on a tile → that tile; the toast says where they went; a slot's upload → addSlotAsset (INT1 REPAIR REPIN: replace = the picture seen on the tile, a landing in Extras said), an Extras one → its label", [
     /const \{ places, toast: said \} = placeFiles\(\s*pics\.map\(\(f\) => f\.name\),\s*filled,\s*labels,\s*tile !== undefined \? \{ tile \} : \{\},\s*\);/.test(page),
     /const filled = \[\.\.\.filledSlots\(sa\), \.\.\.going\.flatMap\(\(p\) => \(p\.slot !== null \? \[p\.slot\] : \[\]\)\)\];/.test(page),
     /if \(said\) toast\(\{ kind: "ok", title: said\.title, \.\.\.\(said\.detail \? \{ detail: said\.detail \} : \{\}\) \}\);/.test(page),
-    /if \("slot" in it\) \{\s*const out = await addSlotAsset\(\{ \.\.\.pic, slot: it\.slot, \.\.\.\(it\.replace \? \{ replace: it\.replace \} : \{\}\) \}\);\s*(?:\/\/[^\n]*\n\s*)*if \(out\.placed === "extras"\) toast\(\{ kind: "ok", title: SLOT_COPY\.placed\(0, 1\), detail: SLOT_COPY\.changedInBetween\(it\.slot, it\.file\.name, out\.asset\.label \?\? ""\) \}\);\s*\} else await addCharacterAsset\(\{ \.\.\.pic, role: EXTRA_ROLE, label: it\.label \}\);/.test(page),
+    /if \("slot" in it\) \{\s*const out = await addSlotAsset\(\{ \.\.\.pic, slot: it\.slot, \.\.\.\(it\.replace \? \{ replace: it\.replace \} : \{\}\) \}\);\s*(?:\/\/[^\n]*\n\s*)*if \(out\.placed === "extras"\) toast\(\{ kind: "ok", title: SLOT_COPY\.placed\(0, 1\), detail: SLOT_COPY\.changedInBetween\(it\.slot, it\.file\.name, out\.asset\.label \?\? ""\) \}\);\s*\} else if \("candid" in it\) await addCandidPhoto\(pic\);\s*else await addCharacterAsset\(\{ \.\.\.pic, role: EXTRA_ROLE, label: it\.label \}\);/.test(page),
     page.includes("async function addFiles(files: File[], tile?: number, seen?: string | null)") && page.includes("replace: p.replace ? (seen ?? null) : null") &&
       page.includes("onAddFiles={(files, tile, seen) => void addFiles(files, tile, seen)}"),
     SLOT_COPY.changedInBetween(5, "IMG_7.jpg", "Face from below 3"),
@@ -1560,12 +1568,14 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   // INT1 REPAIR REPIN (2026-11-11 — the INT1 review's findings 1 (a) and 2): the tile's drop and the picker hand on the picture seen
   // (`onAddFiles(files, n, seen)`, `onAddFiles([file], p.n, p.seen)`; were `(files, n)`, `([file], n)`), and a tile an extra is
   // moving into takes no file either (`up || held`; was `up`)
+  // CA1 REPIN (12-13): Upload and the section's drop go through sectionFiles — by their names, or to her candid photos when
+  // Candid photos is shown
   check("(p) UI2 References' files: one file over / dropped on a tile → that tile (several go on to the section, by their names); a slot's picker and Replace → onAddFiles([file], n, seen); Upload and the section's drop → by their names; the phone drags nothing; an uploading tile — or (INT1 REPAIR REPIN) one an extra is moving into — takes no file", [
     /if \(!fileDrag\(e\) \|\| fileCount\(e\) > 1\) return;/.test(refSrc), /if \(files\.length !== 1\) return; \/\/ several follow their names/.test(refSrc), /onAddFiles\(files, n, seen\);/.test(refSrc),
-    /if \(file && p\) onAddFiles\(\[file\], p\.n, p\.seen\);/.test(refSrc), (refSrc.match(/if \(files\.length\) onAddFiles\(files\);/g) ?? []).length, /const sectionDrop: Partial<DropHandlers> = phone\s*\?\s*\{\}/.test(refSrc), refSrc.includes("drop={phone || up || held ? null : tileDrop(n, asset?.id ?? null)}"),
+    /if \(file && p\) onAddFiles\(\[file\], p\.n, p\.seen\);/.test(refSrc), (refSrc.match(/if \(files\.length\) sectionFiles\(files\);/g) ?? []).length, refSrc.includes("const sectionFiles = (files: File[]) => (onCandids && candids ? candids.onFiles(files) : onAddFiles(files));"), /const sectionDrop: Partial<DropHandlers> = phone\s*\?\s*\{\}/.test(refSrc), refSrc.includes("drop={phone || up || held ? null : tileDrop(n, asset?.id ?? null)}"),
     // the lightbox is portalled from inside the section and React bubbles portal events: a file dropped on it is no drop on References
     (refSrc.match(/if \(!fileDrag\(e\) \|\| !inside\(e\)\) return;/g) ?? []).length, refSrc.includes("const inside = (e: DragEvent) => (e.currentTarget as Node).contains(e.target as Node | null);"),
-  ], [true, true, true, true, 2, true, true, 2, true]);
+  ], [true, true, true, true, 2, true, true, true, 2, true]);
   const ccss = readFileSync("src/components/characters/characters.css", "utf8");
   // INT1 REPIN (2026-11-11): the UI2 block's own rules end where Fable's glue of the walk begins — a phone @media after them (her turn
   // and the sheet one column that never wraps; a wrapping column let the sheet shrink under its rows and the body rows ran over
@@ -1636,6 +1646,67 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     crisp.includes("style={ready ? undefined : { opacity: 0 }}") && crisp.includes('style={ready ? { visibility: "hidden" } : undefined}'),
     crisp.includes('fetchPriority={eager ? "high" : "auto"}') && crisp.includes('loading={eager ? "eager" : "lazy"}'),
   ], [2, false, true, true, true, true, true, true]);
+}
+
+// CA1 (2026-12-13 — Bartolic: "add a new category, which is candid photos … implemented for all the models"): the References
+// tab's third choice Candid photos (References · Templates · Candid photos), its plain list (no slots, no tags, no ★), the
+// picker of her generations, the lightbox set; the stored kind `candid` stays out of her references (assets)
+{
+  const cand = (i: number, over: Partial<CandidPhoto> = {}): CandidPhoto =>
+    ({ ...asset("extra", { label: null, sort: 50 - i }), role: CANDID_ROLE, url: `https://storage.realstagram.ai/characters/u/c1/candids/c${i}.jpg`, name: `IMG_${i}.jpg`, ...over }) as CandidPhoto;
+  const c1 = cand(1, { width: 1080, height: 1920 });
+  const c2 = cand(2, { width: null, height: null });
+  const part = { count: 2, onFiles: noop, view: h("div", { className: "cview" }) };
+  const on = refs(false, { candids: part, view: "candids" });
+  const off = refs(false, { candids: part });
+  check("(r) CA1 the switch: References · Templates · Candid photos (with candids given; two without); Candid photos on → its list in the sheet's place, the head counts photos, Upload photos, the drop card's rule", [
+    [...off.matchAll(/data-view="([a-z]+)">([^<]+)<\/button>/g)].map((m) => `${m[1]}:${m[2]}`),
+    [...rd.matchAll(/data-view="([a-z]+)">/g)].map((m) => m[1]),
+    count(on, 'aria-checked="true" data-view="candids"'), count(on, '<div class="cview"></div>'), count(on, 'data-sheet=""'), count(off, '<div class="cview"></div>'),
+    count(on, '<span class="s tnum">2 photos</span>'), count(on, 'title="Upload photos"'),
+    count(refs(false, { candids: part, view: "candids", dropping: true }), "Every picture becomes one of her candid photos."),
+  ], [["references:References", "templates:Templates", "candids:Candid photos"], ["references", "templates"], 1, 1, 0, 0, 1, 1, 1]);
+  const gens: CandidGenerations = { picks: [], hasMore: false, loadingMore: false, loadMore: noop };
+  const cp = (more: Record<string, unknown> = {}) =>
+    renderToStaticMarkup(h(CandidPhotos, { c: { id: "c1", name: "Ember" }, photos: [c1, c2], pending: [], working: new Set<string>(), generations: gens, onAddFiles: noop, onAddFrom: noop, onRemove: noop, ...more }));
+  const list = cp();
+  check("(r) CA1 the list: a tile per photo in its own shape (the file's, else 3:4), the original drawn crisp, its ⋯; then Add photos (a file input, several at once) and From her generations; no slot number, no tag, no ★", [
+    count(list, 'data-candid="'), [...list.matchAll(/--r:([0-9.]+)/g)].map((m) => Number(m[1]).toFixed(4)), count(list, 'aria-label="Open candid photo 1"'), count(list, 'aria-label="Options for candid photo 2"'),
+    count(list, 'data-add="candid"'), count(list, 'data-add="candid-from"'), /<input type="file" accept="image\/\*" multiple="" hidden="" data-candid-input=""/.test(list),
+    count(list, 'class="tag"'), count(list, 'class="nn"'), count(list, "★"), count(cp({ phone: true }), 'class="ch-cands phone"'),
+  ], [2, ["0.5625", "0.7500"], 1, 1, 1, 1, true, 0, 0, 0, 1]);
+  const up = cp({ pending: [{ uid: 7, slot: null, candid: true, preview: "blob:7", name: "beach.jpg", pct: 40 }] });
+  check("(r) CA1 a photo going up: its tile after the photos, the preview faint with its bar", [count(up, 'data-pending="7"'), count(up, 'src="blob:7"'), up.indexOf('data-pending="7"') > up.lastIndexOf('data-candid="')], [1, 1, true]);
+  const pk = (g: Partial<CandidGenerations>) => renderToStaticMarkup(h(GenerationPicker, { generations: { ...gens, ...g }, onCancel: noop, onAdd: noop }));
+  const g3 = generationPicksOf([
+    { id: "j1", status: "done", images: ["https://storage.realstagram.ai/characters/u/c1/images/a.png", "https://storage.realstagram.ai/characters/u/c1/images/v.mp4"], width: 1080, height: 1350 },
+    { id: "j2", status: "failed", images: ["https://storage.realstagram.ai/characters/u/c1/images/x.png"], width: 0, height: 0 },
+    { id: "j3", status: "done", images: ["https://storage.realstagram.ai/characters/u/c1/images/a.png", "https://storage.realstagram.ai/characters/u/c1/images/b.webp"], width: 0, height: 0 },
+  ] as unknown as Job[]);
+  check("(r) CA1 her generations' pictures: finished ones only, no video, each once, in order, the job's size when known", [
+    g3.map((p) => [p.name, p.width, p.height]),
+  ], [[["a.png", 1080, 1350], ["b.webp", null, null]]]);
+  const pk3 = pk({ picks: g3, hasMore: true });
+  check("(r) CA1 the picker: \"From her generations\", Reading… / none yet, a thumb per picture (untick­ed), Add off until one is ticked, Show older while there are more", [
+    count(pk({ picks: null }), "Reading…"), count(pk({ picks: [] }), "No finished pictures of her yet."), count(pk3, 'class="pk"'), count(pk3, 'aria-label="Tick generation 2"'),
+    /<button[^>]*disabled=""[^>]*data-candid-add=""[^>]*>Add<\/button>/.test(pk3), count(pk3, "Show older"), count(pk({ picks: g3 }), "Show older"), count(pk3, 'aria-label="From her generations"'),
+  ], [1, 1, 2, 1, true, 1, 0, 1]);
+  const lb = candidLightboxItems({ name: "Ember" }, [c1, c2], { onRemove: noop, held: (a) => a.id === c2.id }, { mode: false, people: {} }, Date.parse("2026-12-13T12:00:00Z"));
+  check("(r) CA1 the lightbox set: the originals in order, the reference mode (Copy id = the row's id, card \"Ember · Candid photos\"), Remove unless a write is in flight, Size when known", [
+    lb.map((x) => [x.url === c1.url || x.url === c2.url, x.id, x.reference?.copyId === (x.key), x.reference?.card?.a, Object.keys(x.reference?.actions ?? {}), x.info.map((r) => r.label)[0]]),
+    candidRatioOf({ width: null, height: 10 }),
+  ], [[[true, "Candid photo 1", true, "Ember · Candid photos", ["remove"], lb[0].info[0].label], [true, "Candid photo 2", true, "Ember · Candid photos", [], lb[1].info[0].label]], 0.75]);
+  check("(r) CA1 Size first when the file's size is known, never when not", [lb[0].info.some((r) => r.value === "1080 × 1920" || /1080/.test(String(r.value))), lb[1].info.some((r) => /×/.test(String(r.value)))], [true, false]);
+  const mixed = [cand(3, { sort: 9 }), asset("extra", { label: "Beach" }), cand(4, { sort: 2 }), asset("face")] as unknown as CharacterAsset[];
+  check("(r) CA1 the stored kind: her references (groupAssets) never hold a candid photo; candidRowsOf takes them, by sort; candidsOf of none = []", [
+    Object.values(groupAssets(mixed)).flat().length, Object.values(groupAssets(mixed)).flat().some((a) => (a.role as string) === CANDID_ROLE),
+    candidRowsOf(mixed).map((a) => a.name), candidsOf(null), candidsOf(isa),
+  ], [2, false, ["IMG_4.jpg", "IMG_3.jpg"], [], []]);
+  const k1 = candidCopyKey("u1", "c1", "characters/u1/c1/images/a.png", "etag1", "png");
+  check("(r) CA1 a copied photo's key: in her folder's candids/, the same source + version → the same key, another version → another, the type's extension", [
+    /^characters\/u1\/c1\/candids\/[0-9a-f]{32}\.png$/.test(k1), candidCopyKey("u1", "c1", "characters/u1/c1/images/a.png", "etag1", "png") === k1,
+    candidCopyKey("u1", "c1", "characters/u1/c1/images/a.png", "etag2", "png") === k1, CANDID_COPY.count(1),
+  ], [true, true, false, "1 photo"]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);
