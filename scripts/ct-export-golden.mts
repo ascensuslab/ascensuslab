@@ -1144,5 +1144,24 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   eq("w5 useCtStatus has no timer of its own (it hands moving files to the watch and listens; a tab return hands them again)", [/setTimeout|setInterval/.test(hook), /watchQuiet\(/.test(hook), /onBack\(\(\) => hand\(true\)\)/.test(hook)], [false, true, true]);
 }
 
+// ── (x) CTM2: the lightbox's button wears the set bar's mark ──
+{
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { CtSendButton } = await import("@/components/ctExport/CtMark");
+  const { MARK_PATH } = await import("@/components/shell/BrandMark");
+  const draw = (p: Partial<Parameters<typeof CtSendButton>[0]>) => renderToStaticMarkup(h(CtSendButton, { onSend: () => {}, ...p }));
+  const markOf = (html: string) => [...html.matchAll(/<svg width="(\d+)"[^>]*>(?:(?!<\/svg>).)*<\/svg>/g)].map((m) => [Number(m[1]), m[0].includes(MARK_PATH)]);
+  const st = (state: "done" | "sending" | "failed") => ({ state, inCt: 1, total: 1, failed: state === "failed" ? 1 : 0 }) as unknown as Parameters<typeof CtSendButton>[0]["state"];
+  const bar = draw({ variant: "tool", pill: true });
+  const quiet = [draw({}), draw({ busy: true }), draw({ disabled: true }), draw({ state: st("done") }), draw({ state: st("sending") }), draw({ state: st("failed") })];
+  eq("x1 one svg, the Ascensus mark at the set bar's 16, in every state (send, busy, disabled, done, sending, failed)", quiet.map(markOf), quiet.map(() => markOf(bar)));
+  eq("x1 …and the bar's is the mark at 16", markOf(bar), [[16, true]]);
+  eq("x2 the same words; its own class in every state", [quiet[0].includes("Send to Content Tracker"), bar.includes("Send to Content Tracker"), quiet[3].includes("In Content Tracker"), quiet.every((q) => q.includes('class="ct-lbbtn ct-send'))], [true, true, true, true]);
+  const css = await fsU.readFile(new URL("../src/components/ctExport/ctExport.css", import.meta.url), "utf8");
+  const src = await fsU.readFile(new URL("../src/components/ctExport/CtMark.tsx", import.meta.url), "utf8");
+  eq("x3 the bar's 12.5 / 600 on it only: the popover's Try again and Open keep the quiet button's 500", [css.includes(".ct-lbbtn.ct-send{font-size:12.5px;font-weight:600}"), /\.ct-lbbtn\{[^}]*font-weight:500/.test(css), src.includes('className="ct-lbbtn ct-pop-retry"'), src.includes('className="ct-lbbtn ct-pop-open"')], [true, true, true, true]);
+}
+
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);

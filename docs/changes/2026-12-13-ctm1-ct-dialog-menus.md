@@ -15,3 +15,9 @@
 - `blueprints.css` is loaded by the three pages the dialog opens on (Feed, Saved, `/o/<labId>`).
 
 Checks: `npm run native-export:golden` (g).
+
+## CTM2 · The lightbox's Send to Content Tracker wears the Ascensus mark
+
+The lightbox's button showed a tray with an arrow; it now shows the set bars' mark (16, 12.5 / 600, gap 6) in every state,
+its outline and height unchanged. "In Content Tracker", "Sending…" and "Couldn't copy" wear the same bare mark (no dark tile).
+`CtGlyph` is gone. The details popover's own buttons are untouched. Check: `npm run ct:golden` (x).

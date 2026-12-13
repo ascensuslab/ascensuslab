@@ -3,6 +3,6 @@
 // is false (an account off the agency gate).
 export { useCtGate, useCtStatus, type CtStates } from "./useCtStatus";
 export { useCtSend, ctHomeFolderOf, type CtSend, type CtSendOpts } from "./useCtSend";
-export { CtMark, CtSendButton, CtGlyph, type CtTileMark } from "./CtMark";
+export { CtMark, CtSendButton, type CtTileMark } from "./CtMark";
 export { CtDialog, type CtDialogProps } from "./CtDialog";
 export { ctMarkOf, ctRowMarkOf, ctMarkInfoOf, ctCountOf, ctDetailsOf, ctDateOf, type CtMarkInfo, fileIndexOf, rowTargetsOf, labIdOfSend, type CtCharacter, type CtMarkState, type CtSendTarget } from "@/lib/ctExport/ui";

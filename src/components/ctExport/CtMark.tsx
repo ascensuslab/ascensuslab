@@ -9,8 +9,8 @@
 //                   the selection. `variant` "tile" (absolute, top-right) · "inline" · "button" (the lightbox's quiet row)
 //   CtSendButton    "Send to Content Tracker" — `variant` "tool" = the set bar's icon button (Saved's tools pill: .ib on
 //                   the desktop, .sec in the phone's bar), "quiet" = a quiet button (the lightbox's top row). When every
-//                   file is already in the CT it reads "In Content Tracker" and is inert. CT4: the "tool" wears the
-//                   Ascensus mark (not the tray, taken for "share"); every button carries its hover explanation
+//                   file is already in the CT it reads "In Content Tracker" and is inert. CT4 / CTM2: both wear the
+//                   Ascensus mark (never a tray, taken for "share"), the same size and weight; every button carries its hover explanation
 //                   (CT_HINTS, drawn by ui/HoverTips where the page mounts it).
 // Render neither when useCtGate().connected is false.
 
@@ -23,18 +23,11 @@ import { tipAttrs } from "@/components/ui/HoverTips";
 /** a mark as a page hands it to a tile / the lightbox: the files' state + the send again of the failed ones */
 export type CtTileMark = CtMarkInfo & { retry?: () => void };
 
+/** the mark on the lightbox's button: the set bar's size (Saved's pill) */
+const LB_MARK = 16;
+
 const stop = (e: SyntheticEvent) => e.stopPropagation();
 const titleOf = (m: CtMarkInfo): string => (m.state === "done" ? CT_UI_COPY.markDone : m.state === "sending" ? CT_UI_COPY.markSending : CT_UI_COPY.markFailed);
-
-/** the CT glyph: a tray with an arrow going up into it (send) or a tick in it (in the CT) */
-export function CtGlyph({ size = 14, done = false }: { size?: number; done?: boolean }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
-      {done ? <path d="M8 9.5l3 3 5-6" /> : <path d="M12 15V4M7.5 8.5L12 4l4.5 4.5" />}
-    </svg>
-  );
-}
 
 export function CtMark({ mark, inline = false, variant }: { mark: CtTileMark | null | undefined; inline?: boolean; variant?: "tile" | "inline" | "button" }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -62,14 +55,14 @@ export function CtMark({ mark, inline = false, variant }: { mark: CtTileMark | n
   };
   const glyph = (
     <span className="mk">
-      <BrandMark size={12} />
+      <BrandMark size={v === "button" ? LB_MARK : 12} />
       {mark.failed > 0 && <span className="dot" aria-hidden="true" />}
     </span>
   );
   return (
     <>
       {v === "button" ? (
-        <button {...common} className={`ct-lbbtn ct-mkbtn ${mark.state}`}>
+        <button {...common} className={`ct-lbbtn ct-send ct-mkbtn ${mark.state}`}>
           {glyph}
           {mark.state === "done" ? CT_UI_COPY.inCt : mark.state === "sending" ? CT_UI_COPY.sending : CT_UI_COPY.copyFailed}
           {count && <span className="n">{count}</span>}
@@ -171,8 +164,8 @@ export function CtSendButton({ onSend, state = null, busy = false, disabled = fa
     );
   }
   return (
-    <button type="button" className="ct-lbbtn" aria-disabled={off} aria-busy={busy || undefined} title={label} onClick={click} data-ct-send={done ? "done" : "send"} {...tipAttrs(done ? CT_HINTS.sendSetDone : CT_HINTS.sendOne)}>
-      <CtGlyph size={13} done={done} />
+    <button type="button" className="ct-lbbtn ct-send" aria-disabled={off} aria-busy={busy || undefined} title={label} onClick={click} data-ct-send={done ? "done" : "send"} {...tipAttrs(done ? CT_HINTS.sendSetDone : CT_HINTS.sendOne)}>
+      <BrandMark size={LB_MARK} />
       {label}
     </button>
   );

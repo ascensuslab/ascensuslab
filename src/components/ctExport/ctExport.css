@@ -50,15 +50,17 @@
 .ct-pop-why .x{display:block;margin-top:4px;color:var(--m-mute);font-size:11.5px;word-break:break-word}
 .ct-pop-retry{margin-top:10px}
 .ct-pop-open{margin-top:10px;text-decoration:none}
-/* the lightbox's mark button: the quiet button with the mark in its small dark tile */
-.ct-mkbtn .mk{width:18px;height:18px;border-radius:3px;background:#0f0f11;color:#fff;align-items:center;justify-content:center;
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+/* the lightbox's mark button (CTM2): the send button's look — the bare mark, its red dot clear of the page */
+.ct-mkbtn .dot{box-shadow:none}
 .ct-mkbtn.sending .mk svg{opacity:.5}
 .ct-mkbtn .n{opacity:.6;font-variant-numeric:tabular-nums}
 
 /* the lightbox's top-row button (a quiet button: 28, radius 6, the ring) */
 .ct-lbbtn{appearance:none;border:0;margin:0;height:28px;padding:0 10px;border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:12.5px;
   font-weight:500;display:inline-flex;align-items:center;gap:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);cursor:pointer;white-space:nowrap}
+/* CTM2 (2026-12-13): the send and its mark wear the set bars' mark and weight (.ct-tool); the popover's buttons don't */
+.ct-lbbtn.ct-send{font-size:12.5px;font-weight:600}
+.ct-lbbtn.ct-send svg{flex:none}
 .ct-lbbtn:hover{background:var(--m-glass-2)}
 .ct-lbbtn[aria-disabled="true"]{cursor:default;opacity:.6}
 .ct-lbbtn[aria-disabled="true"]:hover{background:transparent}
