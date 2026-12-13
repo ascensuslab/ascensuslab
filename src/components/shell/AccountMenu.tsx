@@ -39,6 +39,7 @@ import { dropCharacterEarly } from "@/lib/early/characterEarly";
 import { clearHistoryKept } from "@/components/history/historyKept";
 import { clearTrendingKept } from "@/components/trending/trendingKept";
 import { clearProfilesCopy } from "@/components/trending/profilesCopy";
+import { dropProfilesEarly } from "@/lib/early/profilesEarly";
 import { setViewAs } from "@/components/shell/ViewAsNotice";
 import { VIEW_AS_COPY, type ViewAsState } from "@/lib/viewAs";
 
@@ -289,6 +290,7 @@ export default function AccountMenu({ name, email, onClose, phone = false, dubbi
     clearHistoryKept(); // HK1: nor History's kept list (history/historyKept.ts)
     clearTrendingKept(); // HK1: nor Trending's kept view (trending/trendingKept.ts)
     clearProfilesCopy(); // HK1b: nor the followed profiles' minute-old copy (trending/profilesCopy.ts)
+    dropProfilesEarly(); // P1b: nor the document's early profiles read (lib/early/profilesEarly.ts)
     router.push("/login");
     router.refresh();
   }

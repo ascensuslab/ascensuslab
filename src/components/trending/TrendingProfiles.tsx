@@ -7,13 +7,14 @@
 // columns; phone 1-up. Data: useProfiles (GET /api/trending/profiles, again on window focus).
 
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFocusRefresh } from "@/components/trending/useFocusRefresh";
 import type { TrendingProfile, TrendingProfilesAnswer, TrendingSourceKind } from "@/lib/trending/types";
 import { PlatformGlyph } from "@/components/trending/TrendingReels";
 import { regionTag, TR_COPY, type ProfileCard } from "@/components/trending/trendingModel";
 import { useKeeper } from "@/components/studio/play/keep/useKept";
 import { keepProfilesCopy, profilesCopyEpoch, profilesCopyOf } from "@/components/trending/profilesCopy";
+import { PROFILES_URL, profilesEarlyOr, takeProfilesEarly } from "@/lib/early/profilesEarly";
 
 /** The followed profiles — fetched while `on`; again on a return to the tab only while `refreshOnFocus` (OP3 / TR-8: the
  *  views that list them — the other views use them for names and characters, which a minute-old copy serves).
@@ -27,14 +28,29 @@ export function useProfiles(on: boolean, refreshOnFocus = on) {
   });
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  // P1b (lib/early/profilesEarly.ts): the document's early read, for the FIRST read only — taken once, held until that
+  // read has answered (an effect that runs again before it, a keeper change or dev's double effect, waits on the same
+  // answer: no second GET), then never again (a focus refresh, a reload, a tick read themselves). A mount that started
+  // from HK1b's copy takes nothing and leaves the slot as it is: the copy stays the only paint on a return.
+  const fromCopy = useRef(state?.copy === true);
+  const early = useRef<{ p: Promise<unknown> | null; done: boolean } | null>(null);
   useEffect(() => {
     if (!on) return;
     let live = true;
     const since = profilesCopyEpoch();
-    fetch("/api/trending/profiles", { cache: "no-store" })
-      .then(async (res) => {
+    early.current ??= { p: fromCopy.current ? null : takeProfilesEarly(PROFILES_URL), done: false };
+    const first = early.current.done ? null : early.current;
+    const readOwn = () =>
+      fetch(PROFILES_URL, { cache: "no-store" }).then(async (res) => {
         const d = (await res.json().catch(() => null)) as (TrendingProfilesAnswer & { error?: unknown }) | null;
         if (!res.ok || !d || !Array.isArray(d.profiles)) throw new Error(typeof d?.error === "string" ? d.error : `The profiles didn't load (HTTP ${res.status}).`);
+        return d;
+      });
+    profilesEarlyOr<TrendingProfilesAnswer>(first?.p ?? null, readOwn)
+      .finally(() => {
+        if (first) first.done = true;
+      })
+      .then((d) => {
         keepProfilesCopy(who, d, { since }); // HK1b: the next view within the minute starts from it
         if (live) {
           setState((was) => {
