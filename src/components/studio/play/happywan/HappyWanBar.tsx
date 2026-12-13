@@ -3,6 +3,7 @@
 // own pieces — the reel and her pictures in Character swap's panel (SlotsPanel: a tile per picture HappyWan gets, ↶ puts
 // hers back), the foot as Seedance creative's (Settings folded = HappyWan's own rows from its Atlas schema, the reason
 // Generate is blocked, Generate with its price). Only the bar is the engine's: its tries are the Studio's own.
+// HFD4: her 360° videos (her page's) lead her plain list when she has them — a video tile like the reel's, no tag.
 
 import { Icon, Menu } from "@/components/blueprints/bits";
 import { SeedSetting, Setting } from "@/components/playground/InputsPanel";
@@ -78,6 +79,18 @@ export function HwBlock({ c, herName, hasHer, reelReady, incoming, aim, onAdd, o
   // ── her pictures: ONE plain list (HFD3, the owner 12-13: "it should just be references … whats added by default is
   //    recommended"): her suggested ones as the engine added them, then the ones added, then one plain place that adds.
   //    No place says what is expected; a filled one opens the Lightbox, a drop on it replaces it, × takes it out ──
+  // HFD4: her 360° videos first (视频2 …): a click opens the Lightbox, × takes one out (↶ on the add place puts them back)
+  const vids = c.videos.map((v): PicSlot => ({
+    key: `vid:${v.url}`,
+    pic: { url: v.url, kind: "video", label: c.vtagOf(v.url) || "Her", from: "" },
+    tag: "",
+    seconds: c.videoSecondsOf(v.url),
+    onClick: () => onOpen(v.url),
+    clickLabel: `${c.vtagOf(v.url)} — see it bigger`,
+    empty: "",
+    onRemove: () => c.dropVideo(v.url),
+    onBack: null,
+  }));
   const hers = HW_REF_KEYS.flatMap((k): PicSlot[] => {
     const url = c.refs[k];
     if (!url) return [];
@@ -130,7 +143,7 @@ export function HwBlock({ c, herName, hasHer, reelReady, incoming, aim, onAdd, o
 
   const groups: SlotGroup[] = [
     { key: "reel", title: "Reel", note: HW_WORDS.reelNote(c.settings.control), place: HW_REEL_PLACE, slots: reelSlots },
-    { key: "her", title: herName ? `${herName}'s references` : "References", note: hasHer ? (c.description ? "+ her description" : null) : null, slots: [...hers, ...more, ...addMore] },
+    { key: "her", title: herName ? `${herName}'s references` : "References", note: hasHer ? (c.description ? "+ her description" : null) : null, slots: [...vids, ...hers, ...more, ...addMore] },
   ];
   return (
     <>
@@ -143,7 +156,7 @@ export function HwBlock({ c, herName, hasHer, reelReady, incoming, aim, onAdd, o
 /** HFD2: the prompt HappyWan gets — the engine's for what is in the bar until it is typed over; Reset = the engine's */
 function HwPrompt({ c }: { c: HwApi }) {
   const depth = hwIsDepth(c.settings.control);
-  const status = c.ownPrompt ? "yours · edit it freely" : "written from her pictures · edit it freely";
+  const status = c.ownPrompt ? "yours · edit it freely" : `written from her ${c.videos.length ? "videos" : "pictures"} · edit it freely`;
   return (
     <section className="bp-sec hv" aria-label="The prompt">
       <div className="hv-head">
@@ -169,7 +182,7 @@ function HwPrompt({ c }: { c: HwApi }) {
         />
       </div>
       <div className="bp-note">
-        图1, 图2 … = her pictures above, left to right ({HW_MAX_PICS} at most); 视频1 = what Control makes of the reel.
+        图1, 图2 … = her pictures above, left to right ({HW_MAX_PICS} at most); 视频1 = what Control makes of the reel{c.videos.length ? `; 视频2${c.videos.length > 1 ? `–视频${c.videos.length + 1}` : ""} = her videos above` : ""}.
         {depth ? ` ${HW_SCENE_TOKEN} = where Gemini's description of the reel's place and light goes at Generate (take it out to skip it).` : ""}
       </div>
     </section>
@@ -198,7 +211,7 @@ export function HwFoot({ c, phone, onGenerate }: { c: HwApi; phone: boolean; onG
           className="bp-gen"
           onClick={onGenerate}
           disabled={!!c.blocked}
-          title={c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}: HappyWan on your Atlas key (it bills the ${c.seconds ?? ""} s it watches and the video's)${c.settings.control === "skeleton" ? " + SAM 3" : hwIsDepth(c.settings.control) ? " + the depth map (the app's WaveSpeed key) + the scene description (your OpenRouter key)" : ""}`}
+          title={c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}: HappyWan on your Atlas key (it bills the ${c.seconds ?? ""} s it watches and the video's${c.videos.length ? `, and her videos' ${c.videoSeconds !== null ? `${Math.round(c.videoSeconds)} s` : "seconds"}` : ""})${c.settings.control === "skeleton" ? " + SAM 3" : hwIsDepth(c.settings.control) ? " + the depth map (the app's WaveSpeed key) + the scene description (your OpenRouter key)" : ""}`}
         >
           {Icon.spark(14)}
           Generate

@@ -2,6 +2,9 @@
 // owner's name for it, 12-12 15:34Z) — its id, words, the bar's settings (kept in the draft as primitives,
 // draft.settings[HW_ENGINE]), what drives her (HW2: Skeleton · Depth map · None, a pick open to more), her pictures (hers
 // by default, the bar's picks over them), why Generate can't go, and the run's inputs. PURE.
+// HFD4 (the owner 12-13: "instead of the image references, we're gonna use video references"): a character with 360°
+// videos on her page (characters.turn.videos) gets them as her suggested references in place of her pictures; × takes
+// one out, ↶ puts hers back, pictures can still be added; the prompt is the video one (lib/happywan/model.ts).
 // A press = one run of the system workflow "Motion control" (lib/happywan/model.ts): the reel's first seconds, what
 // drives her, one HappyWan Reference-to-video call — a Studio try like any engine's.
 import { pickAsset, slotOfAsset, type CharacterWithAssets } from "@/lib/characters";
@@ -10,8 +13,9 @@ import { pressLook, readStoredLook } from "@/lib/characterSwap/look";
 import { samPromptFor } from "@/lib/characterSwap/templates";
 import { readKrea2Config } from "@/lib/krea2/loras";
 import {
-  HW_CLIP_MIN_S, HW_CONTROL_DEFAULT, HW_EXTRAS_MAX, HW_NO_HER, HW_OWN_FIELDS, HW_PROMPT_MAX, HW_REF_KEYS, HW_SCENE_TOKEN, hwControlOf, hwImagesOf, hwIsDepth, hwMaxSecondsOf, hwNoHer, hwPrompt,
-  type HwControl, type HwRefKey, type HwRefs,
+  HW_CLIP_MIN_S, HW_CONTROL_DEFAULT, HW_EXTRAS_MAX, HW_NO_HER, HW_OWN_FIELDS, HW_PROMPT_MAX, HW_REF_KEYS, HW_SCENE_TOKEN, HW_VIDEO_TOTAL_S, HW_VIDEOS_MAX,
+  hwControlOf, hwImagesOf, hwIsDepth, hwMaxSecondsOf, hwNoHer, hwPrompt, hwVideoOrder, hwVideoRoleOf, hwVideosOf,
+  type HwControl, type HwRefKey, type HwRefs, type HwVideo,
 } from "@/lib/happywan/model";
 import type { StudioValue } from "@/lib/studio/play";
 
@@ -48,6 +52,20 @@ export function hwHerDefaults(c: CharacterWithAssets | null): HwRefs {
   };
 }
 
+const NO_REFS: HwRefs = { face: null, angle: null, expressions: null, bust: null, body: null, outfit: null };
+/** HFD4: her 360° videos (her page's, characters.turn.videos) as HappyWan gets them: the H.264 copy when there is one
+ *  (the 12-13 test sent those), her face first, then her body; at most HW_VIDEOS_MAX. Pure. */
+export function hwHerVideos(c: Pick<CharacterWithAssets, "turn"> | null): HwVideo[] {
+  const list = c?.turn?.videos ?? [];
+  return hwVideoOrder(list.map((v) => ({ url: v.h264 || v.url, role: hwVideoRoleOf(v.label, v.url) }))).slice(0, HW_VIDEOS_MAX);
+}
+/** HFD4: what she starts with in the bar — her 360° videos in place of her pictures when her page has them (the outfit
+ *  is the bar's pick either way), else her pictures as before. Pure. */
+export function hwOwnOf(c: CharacterWithAssets | null): { refs: HwRefs; videos: HwVideo[] } {
+  const videos = hwHerVideos(c);
+  return { refs: videos.length ? NO_REFS : hwHerDefaults(c), videos };
+}
+
 // ── the bar's settings ─────────────────────────────────────────────────────────────────────────────────────────────
 export type HwSettings = {
   /** her pictures picked for this bar, by the character they were picked for (another character → hers again);
@@ -60,12 +78,14 @@ export type HwSettings = {
   extras: string[];
   /** HFD2: the prompt box as typed ("" = the engine's, written from what is sent) */
   prompt: string;
+  /** HFD4: her videos sent, picked for `herFor` (null = hers, her page's 360° videos; [] = none) */
+  vids: string[] | null;
   /** HW2: what drives her movement (the bar's Control) */
   control: HwControl;
   /** HappyWan's own settings (its Atlas schema's: resolution, ratio, sound …) */
   params: Record<string, StudioValue>;
 };
-export const HW_DEFAULTS: HwSettings = { her: {}, herFor: "", outfitLabel: "", extras: [], prompt: "", control: HW_CONTROL_DEFAULT, params: {} };
+export const HW_DEFAULTS: HwSettings = { her: {}, herFor: "", outfitLabel: "", extras: [], prompt: "", vids: null, control: HW_CONTROL_DEFAULT, params: {} };
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 export function readHwSettings(raw: Record<string, StudioValue> | undefined): HwSettings {
@@ -75,7 +95,8 @@ export function readHwSettings(raw: Record<string, StudioValue> | undefined): Hw
   const params: Record<string, StudioValue> = {};
   for (const [k, v] of Object.entries(r)) if (k.startsWith("p.") && !HW_OWN_FIELDS.includes(k.slice(2))) params[k.slice(2)] = v;
   const extras = [...new Set(str(r.extras).split("\n").map((u) => u.trim()).filter(Boolean))].slice(0, HW_EXTRAS_MAX);
-  return { her, herFor: str(r.herFor), outfitLabel: str(r.outfitLabel), extras, prompt: str(r.prompt).slice(0, HW_PROMPT_MAX), control: hwControlOf(r.control), params };
+  const vids = typeof r.vids === "string" ? [...new Set(r.vids.split("\n").map((u) => u.trim()).filter(Boolean))].slice(0, HW_VIDEOS_MAX) : null;
+  return { her, herFor: str(r.herFor), outfitLabel: str(r.outfitLabel), extras, prompt: str(r.prompt).slice(0, HW_PROMPT_MAX), vids, control: hwControlOf(r.control), params };
 }
 export function hwSettingsValue(s: HwSettings): Record<string, StudioValue> {
   const out: Record<string, StudioValue> = {};
@@ -84,6 +105,7 @@ export function hwSettingsValue(s: HwSettings): Record<string, StudioValue> {
   if (s.outfitLabel) out.outfitLabel = s.outfitLabel;
   if (s.extras.length) out.extras = s.extras.join("\n");
   if (s.prompt) out.prompt = s.prompt;
+  if (s.vids) out.vids = s.vids.join("\n");
   if (s.control !== HW_CONTROL_DEFAULT) out.control = s.control;
   for (const [k, v] of Object.entries(s.params)) out[`p.${k}`] = v;
   return out;
@@ -104,7 +126,7 @@ export function hwSetHer(s: HwSettings, characterId: string | null, k: HwRefKey,
   if (v === undefined) delete her[k];
   else her[k] = v ?? "";
   const outfitLabel = k === "outfit" ? (v ? label : "") : mine ? s.outfitLabel : "";
-  return { ...s, her, herFor: characterId ?? "", outfitLabel, extras: mine ? s.extras : [] };
+  return { ...s, her, herFor: characterId ?? "", outfitLabel, extras: mine ? s.extras : [], vids: mine ? s.vids : null };
 }
 /** HFD2: her other pictures for this bar (picked for another character = none). Pure. */
 export const hwExtrasOf = (s: Pick<HwSettings, "extras" | "herFor">, characterId: string | null): string[] => (!!characterId && s.herFor === characterId ? s.extras : []);
@@ -113,8 +135,22 @@ export function hwSetExtra(s: HwSettings, characterId: string | null, url: strin
   const mine = s.herFor === (characterId ?? "");
   const now = mine ? s.extras.filter((u) => u !== url) : [];
   const extras = on ? [...now, url].slice(0, HW_EXTRAS_MAX) : now;
-  return mine ? { ...s, extras } : { ...s, her: {}, herFor: characterId ?? "", outfitLabel: "", extras };
+  return mine ? { ...s, extras } : { ...s, her: {}, herFor: characterId ?? "", outfitLabel: "", extras, vids: null };
 }
+/** HFD4: her videos for this bar: the bar's pick for HER (a url it no longer knows keeps the role its file's name says),
+ *  else hers. Pure. */
+export function hwVidsOf(s: Pick<HwSettings, "vids" | "herFor">, characterId: string | null, own: readonly HwVideo[]): HwVideo[] {
+  if (!characterId || s.herFor !== characterId || s.vids === null) return [...own];
+  return s.vids.map((url) => own.find((v) => v.url === url) ?? { url, role: hwVideoRoleOf("", url) });
+}
+/** HFD4: her videos picked for this bar (null = hers again). Pure. */
+export function hwSetVids(s: HwSettings, characterId: string | null, vids: readonly string[] | null): HwSettings {
+  const mine = s.herFor === (characterId ?? "");
+  const v = vids === null ? null : [...new Set(vids)].slice(0, HW_VIDEOS_MAX);
+  return mine ? { ...s, vids: v } : { ...s, her: {}, herFor: characterId ?? "", outfitLabel: "", extras: [], vids: v };
+}
+/** HFD4: a video's token (视频2 …) in the order HappyWan gets them. Pure. */
+export const hwVideoTagOf = (videos: readonly HwVideo[], url: string | null | undefined): string => (url ? (hwVideosOf(videos).find((v) => v.url === url)?.token ?? "") : "");
 
 /** the tag each picture has (图1 …) in the order HappyWan gets them. Pure. */
 export function hwTagOf(refs: HwRefs, url: string | null | undefined, extras: readonly string[] = []): string {
@@ -123,21 +159,25 @@ export function hwTagOf(refs: HwRefs, url: string | null | undefined, extras: re
 
 /** HFD2: the engine's prompt for what the bar sends, as the prompt box shows it (the depth maps: {scene} where Gemini's
  *  description goes). Pure. */
-export function hwBarPrompt(o: { refs: HwRefs; extras: readonly string[]; s: Pick<HwSettings, "outfitLabel" | "control">; description: string }): string {
-  return hwPrompt({ refs: o.refs, extras: o.extras, description: o.description, outfitWords: o.refs.outfit ? o.s.outfitLabel : "", control: o.s.control, scene: hwIsDepth(o.s.control) ? HW_SCENE_TOKEN : "" });
+export function hwBarPrompt(o: { refs: HwRefs; extras: readonly string[]; videos?: readonly HwVideo[]; s: Pick<HwSettings, "outfitLabel" | "control">; description: string }): string {
+  return hwPrompt({ refs: o.refs, extras: o.extras, videos: o.videos, description: o.description, outfitWords: o.refs.outfit ? o.s.outfitLabel : "", control: o.s.control, scene: hwIsDepth(o.s.control) ? HW_SCENE_TOKEN : "" });
 }
 
 // ── Generate ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export type HwReel = { url: string; seconds: number | null };
 
 /** why Generate can't go (null: it can). Pure. */
-export function hwBlocked(o: { reel: HwReel | null; reading: boolean; characterId: string | null; refs: HwRefs; extras?: readonly string[] }): string | null {
+export function hwBlocked(o: { reel: HwReel | null; reading: boolean; characterId: string | null; refs: HwRefs; extras?: readonly string[]; videos?: readonly HwVideo[]; clipSeconds?: number | null; videoSeconds?: number | null }): string | null {
   if (!o.reel) return "Put the reel in the bar: its movement drives her.";
   if (o.reel.seconds === null) return o.reading ? "Reading the reel's length." : "The reel's length could not be read. Try another reel.";
   if (o.reel.seconds < HW_CLIP_MIN_S) return `The reel is shorter than ${HW_CLIP_MIN_S} s.`;
   if (!o.characterId) return "Pick her.";
   // HFD2: her places are suggestions — one picture of her is enough
-  if (hwNoHer(o.refs, o.extras)) return HW_NO_HER;
+  if (hwNoHer(o.refs, o.extras, o.videos)) return HW_NO_HER;
+  // HFD4: HappyWan takes 45 s of videos in all — the reel's clip and her videos together
+  const total = (o.clipSeconds ?? 0) + Math.ceil((o.videoSeconds ?? 0) - 1e-6);
+  if (o.videos?.length && o.clipSeconds && o.videoSeconds && total > HW_VIDEO_TOTAL_S)
+    return `HappyWan takes ${HW_VIDEO_TOTAL_S} s of videos in all: the reel's ${o.clipSeconds} s and her videos' ${Math.ceil(o.videoSeconds - 1e-6)} s are ${total} s. Take one of her videos out.`;
   return null;
 }
 
@@ -146,7 +186,7 @@ export const hwDescriptionOf = (c: Pick<CharacterWithAssets, "settings"> | null)
   c ? (pressLook(readStoredLook(c.settings?.look), "happywan", readKrea2Config(c.settings?.krea2)?.details)?.description ?? "") : "";
 
 /** the run's inputs (the system workflow "Motion control" — lib/happywan/model.ts hwDefinition). Pure. */
-export function hwRunInputs(o: { reel: string; characterId: string | null; refs: HwRefs; extras?: readonly string[]; s: HwSettings; description: string; gender: unknown; sent: Record<string, unknown> }): Record<string, unknown> {
+export function hwRunInputs(o: { reel: string; characterId: string | null; refs: HwRefs; extras?: readonly string[]; videos?: readonly HwVideo[]; s: HwSettings; description: string; gender: unknown; sent: Record<string, unknown> }): Record<string, unknown> {
   const params: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(o.sent)) if (!HW_OWN_FIELDS.includes(k) && k !== "resolution" && v !== null && v !== undefined && v !== "") params[k] = v;
   const refs: Record<string, string> = {};
@@ -157,6 +197,8 @@ export function hwRunInputs(o: { reel: string; characterId: string | null; refs:
     ...(o.characterId ? { characterId: o.characterId } : {}),
     ...refs,
     ...(o.extras?.length ? { extras: [...o.extras] } : {}),
+    // HFD4: her videos after the reel (视频2 …)
+    ...(o.videos?.length ? { videos: o.videos.map((v) => ({ url: v.url, role: v.role })) } : {}),
     ...(prompt ? { prompt } : {}),
     ...(o.s.outfitLabel && o.refs.outfit ? { outfitWords: o.s.outfitLabel } : {}),
     ...(o.description ? { description: o.description } : {}),
