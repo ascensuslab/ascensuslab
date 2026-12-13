@@ -274,10 +274,12 @@ async function boot(path: string, search: string, answer: "ok" | "401" | "503" |
   ], [true, true, false]);
   check("wiring: the tree's read takes the early tree once, else the same read", /inflight = savedEarlyOr\(takeSavedTreeEarly\(\), isSavedTreeAnswer, \(\) => call<TreeAnswer>\(SAVED_FOLDERS_URL\)\)/.test(hook), true);
   // REPIN W1: the write drops them at its start (as before) AND when it answers (a press may have warmed meanwhile)
+  // REPIN F2: through dropEarly — Saved's early reads AND All generations' early first screen (lib/early/feedEarly.ts)
   check("wiring: every write through these routes drops the early reads first and again when it answers (call with a method other than GET)", [
-    /async function call<T>\(url: string, init\?: RequestInit\): Promise<T> \{\n(?:\s*\/\/[^\n]*\n)?\s*const write = !!init\?\.method && init\.method !== "GET";\s*if \(write\) dropSavedEarly\(\);\s*try \{/.test(hook),
-    /\} finally \{\s*if \(write\) dropSavedEarly\(\);\s*\}\s*\}/.test(hook),
-  ], [true, true]);
+    /async function call<T>\(url: string, init\?: RequestInit\): Promise<T> \{\n(?:\s*\/\/[^\n]*\n)*\s*const write = !!init\?\.method && init\.method !== "GET";\s*if \(write\) dropEarly\(\);\s*try \{/.test(hook),
+    /\} finally \{\s*if \(write\) dropEarly\(\);\s*\}\s*\}/.test(hook),
+    /const dropEarly = \(\) => \{\s*dropSavedEarly\(\);\s*dropFeedEarly\(\);\s*\};/.test(hook),
+  ], [true, true, true]);
   const firstAt = page.indexOf("readSavedFirst(url.folder, sub, { limit: Math.min(LIST_MAX, Math.max(LIST_PAGE, keep)) })");
   check("wiring: the page's own window read is readSavedFirst; the next pages stay readSavedList (no early page there)", [
     firstAt > 0, (page.match(/readSavedFirst\(/g) ?? []).length, page.includes("readSavedList(url.folder, sub, { offset: data.offset + data.limit, limit })"),

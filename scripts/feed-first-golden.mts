@@ -322,8 +322,9 @@ section("(h) shared readers");
     /from\("workflow_runs"\)/.test(fr), /function readPart/.test(fr),
   ], [true, true, false, false]);
   check("(h) useSavedMarks reads through lib/saved/marksRead; no reader of its own", [/readSavedMarks\(createClient\(\) as unknown as MarksReadClient, ids\)/.test(sm), /from\("saved_items"\)/.test(sm)], [true, false]);
+  // F2 REPIN: + feedStillShownSelect (the gap check's builder)
   check("(h) useJobsFeed takes feedList's rules and re-exports them; none defined there any more", [
-    /import \{ feedFilter, feedNewestSelect, feedRead, isMissingLite \} from "@\/components\/feed\/feedList";/.test(jf), /export \{ feedFilter, feedRead, isMissingLite \};/.test(jf),
+    /import \{ feedFilter, feedNewestSelect, feedRead, feedStillShownSelect, isMissingLite \} from "@\/components\/feed\/feedList";/.test(jf), /export \{ feedFilter, feedRead, isMissingLite \};/.test(jf),
     /export async function feedRead|export function feedFilter|let noLiteAt|let noTrashColumnAt/.test(jf),
   ], [true, true, false]);
   const J = (await import("@/components/feed/useJobsFeed")) as Record<string, unknown>;

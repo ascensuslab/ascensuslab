@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import type { SavedFolderNode, SavedPageAnswer } from "@/lib/saved/model";
 import type { GenRow } from "@/lib/jobs";
 import { offerUndo } from "@/lib/trash/undo";
+import { dropFeedEarly } from "@/lib/early/feedEarly";
 import { SAVED_FOLDERS_URL, dropSavedEarly, isSavedListAnswer, isSavedTreeAnswer, savedEarlyOr, savedListUrl, takeSavedListEarly, takeSavedTreeEarly } from "@/lib/early/savedEarly";
 
 /** the Trash row (last in the tree): how many outputs are in Trash; ready false = the Trash migration is missing */
@@ -47,18 +48,23 @@ export class SavedApiError extends Error {
   }
 }
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  // SP-W5 16: a write drops the early reads; W1: also when it answers (a press warmed during the write read before it)
+  // SP-W5 16: a write drops the early reads; W1: also when it answers (a press warmed during the write read before it);
+  // F2: and All generations' early first screen (Move to Trash, a Save, a Restore change what it shows)
   const write = !!init?.method && init.method !== "GET";
-  if (write) dropSavedEarly();
+  if (write) dropEarly();
   try {
     const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
     const b = (await res.json().catch(() => null)) as (T & { error?: string; setup?: boolean }) | null;
     if (!res.ok || !b) throw new SavedApiError(b?.error ?? `HTTP ${res.status}`, !!b?.setup, res.status);
     return b;
   } finally {
-    if (write) dropSavedEarly();
+    if (write) dropEarly();
   }
 }
+const dropEarly = () => {
+  dropSavedEarly();
+  dropFeedEarly();
+};
 
 function readTree(): Promise<void> {
   type TreeAnswer = { folders: SavedFolderNode[]; reels: number; outputs?: number; folder_count: number; trash?: TrashState };

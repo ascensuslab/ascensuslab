@@ -11,7 +11,8 @@
 // The client is the server's SESSION client: row security decides (acting_account_id()), as in the browser's three
 // reads — never the service role (this file imports no client at all; the route hands it the session's).
 // Server-Timing: gate, rows (the Trash probe included), runs, marks, json, bytes (the body's size, in the dur field).
-// The page does not read it yet: F2 starts it with the document (lib/early) and the Feed takes it once.
+// F2 (2026-12-13): a document load of /feed (no query) starts it with the document (lib/early/feedEarly.ts) and the
+// Feed's first mount pass takes it once (useJobsFeed → components/feed/feedFirstPass.ts).
 
 import { feedNewestSelect, feedRead, type FeedListClient } from "@/components/feed/feedList";
 import { namedRunIdsOf, type FeedRunReadRow } from "@/lib/feedRunRows";
@@ -20,8 +21,8 @@ import { LITE_ROW_COLUMNS, type GenRow, type ListColumns } from "@/lib/jobs";
 import { readSavedMarks, type MarksReadClient } from "@/lib/saved/marksRead";
 import { timedPart, timingOf, type Timings } from "@/lib/serverTiming";
 
-/** the route (one builder: F2's boot asks exactly this) */
-export const FEED_FIRST_URL = "/api/feed/first";
+/** the route (one builder: F2's boot and take ask exactly this — lib/early/feedEarly.ts, which imports nothing) */
+export { FEED_FIRST_URL } from "@/lib/early/feedEarly";
 
 export const FEED_FIRST_TIMING_PARTS = ["gate", "rows", "runs", "marks", "json", "bytes"] as const;
 export type FeedFirstTimingPart = (typeof FEED_FIRST_TIMING_PARTS)[number];

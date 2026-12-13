@@ -44,6 +44,11 @@
 //   `reread` on refresh; the window's focus (≤ once per FALLBACK_MS) reads only rows newer than the server read mark —
 //   never on the tick. mergeRows answers the very same array when a read brought nothing new, so a no-op tick
 //   re-renders nothing and the snapshot writes nothing.
+// - F2 (2026-12-13): a document load of /feed with no query starts the first screen with the document (GET
+//   /api/feed/first — the hydrate's own select, the runs those rows name and their Saved marks, read on the server with
+//   the session's client: lib/feedFirst.ts, lib/early/feedEarly.ts). The FIRST mount pass takes it once and lays it as
+//   the hydrate's answer, then reads only the rows created after it and checks which of its rows are still shown
+//   (components/feed/feedFirstPass.ts has the gap's rules); no usable answer → the hydrate, as before.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -75,7 +80,10 @@ import {
 import { feedShowsRow } from "@/lib/saved/trashModel";
 import { characterRowsFilter } from "@/lib/characterRows";
 import { createReadMark, readFromMark, sweepMoved } from "@/components/feed/feedReads";
-import { feedFilter, feedNewestSelect, feedRead, isMissingLite } from "@/components/feed/feedList";
+import { feedFilter, feedNewestSelect, feedRead, feedStillShownSelect, isMissingLite } from "@/components/feed/feedList";
+import { createFirstTake, feedFirstPass, goneOf } from "@/components/feed/feedFirstPass";
+import { noteRunsRead } from "@/components/feed/useFeedRuns";
+import { takeFeedFirst } from "@/lib/early/feedEarly";
 import { noteOldest, olderCursor, olderKey, olderThanFilter, type OlderCursor, type OlderKind, type OlderState, type OlderTarget } from "@/components/feed/olderRows";
 
 const creditsChanged = () => window.dispatchEvent(new Event("credits-changed"));
@@ -284,6 +292,12 @@ export function useJobsFeed(trashReady = false) {
   const [seedOff, setSeedOff] = useState(false);
   const seed = useSyncExternalStore(subscribeUser, live || seedOff ? noSnapshot : storedSnapshot, noSnapshot);
   const shown = useMemo(() => withSnapshot(jobs, seed), [jobs, seed]);
+  // F2: the document's early first screen (lib/early/feedEarly.ts), taken by the FIRST mount pass only (feedFirstPass
+  // createFirstTake: every later pass reads itself; a re-run of that pass before it finished — StrictMode's double
+  // effect — waits on the same answer). `firstMarks` = its Saved marks: the saved tags' first paint (useSavedMarks' own
+  // read still runs and replaces them).
+  const [firstTake] = useState(() => createFirstTake(takeFeedFirst));
+  const [firstMarks, setFirstMarks] = useState<ReadonlyMap<string, readonly string[]> | null>(null);
 
   // Latest jobs, readable from the polling interval without stale closures.
   const jobsRef = useRef<Job[]>([]);
@@ -347,7 +361,31 @@ export function useJobsFeed(trashReady = false) {
       const swept = fetch("/api/reconcile", { method: "POST" })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null);
-      await hydrate();
+      // F2 (components/feed/feedFirstPass.ts): the document's early first screen when there is a usable one — laid as
+      // the hydrate's rows (+ the runs and marks it read beside them), then the newer read and the gap check right
+      // after the subscribe — else the hydrate, as before
+      const how = await feedFirstPass({
+        first: firstTake.take(trashReady),
+        cancelled,
+        hydrate,
+        lay: (a) => {
+          noteRows(olderKey(), a.rows);
+          readMark.note(a.rows, true);
+          if (a.runs) noteRunsRead(a.runs.rows, a.runs.asked); // before the rows land: the runs read asks for none of them
+          if (a.marks) setFirstMarks(new Map(a.marks));
+          setJobs((prev) => mergeRows(prev, a.rows));
+        },
+        newer: () => reread({ newer: true }),
+        stillShown: async (ids) => {
+          if (!ids.length) return;
+          const res = await feedRead((trash) => feedStillShownSelect(supabase, ids, trash), trashReady);
+          const gone = goneOf(ids, res);
+          if (cancelled() || !gone.size) return;
+          setSeedOff(true); // the snapshot's copies of those cards must not stand in for them
+          setJobs((prev) => (prev.some((j) => j.dbId && gone.has(j.dbId)) ? prev.filter((j) => !(j.dbId && gone.has(j.dbId))) : prev));
+        },
+      });
+      if (how !== "cancelled") firstTake.done(); // the first pass is over: a later one reads itself
       const answer: unknown = await swept;
       if (cancelled()) return;
       // OP2 (PF-11): the same select again only when the sweep moved something (a row settled, a run woken or ended).
@@ -384,10 +422,8 @@ export function useJobsFeed(trashReady = false) {
   const reread = useCallback(async ({ newer = false }: { newer?: boolean } = {}) => {
     const supabase = createClient();
     const since = newer ? readMark.since() : null;
-    const { data: rows } = await feedRead((trash, cols) => {
-      const q = feedFilter(supabase.from("generations").select(cols).is("archived_at", null).is("dismissed_at", null), trash);
-      return (since ? q.gt("created_at", readFromMark(since)) : q).order("created_at", { ascending: false }).limit(HYDRATE_LIMIT);
-    }, trashReady);
+    // feedList's ONE builder; `after` = the mark, 5 s under it (feedReads.readFromMark)
+    const { data: rows } = await feedRead((trash, cols) => feedNewestSelect(supabase, trash, cols, since ? readFromMark(since) : null), trashReady);
     if (!rows) return;
     // a newer-only read says nothing about where the Feed's oldest row is: it never moves the older cursors
     if (!since) noteRows(olderKey(), rows as GenRow[]);
@@ -606,5 +642,5 @@ export function useJobsFeed(trashReady = false) {
   }, []);
 
   // `jobs` = what the feed shows (the state, plus the snapshot until live); setJobs / patch act on the state
-  return { jobs: shown, setJobs, patch, clearFailed, dropRows, refresh, loadOlder, olderOf, floorOf, whole };
+  return { jobs: shown, setJobs, patch, clearFailed, dropRows, refresh, loadOlder, olderOf, floorOf, whole, firstMarks };
 }

@@ -7,7 +7,9 @@
 //                            TRASH_RECHECK_MS, per page in the browser, per instance on the server: a DATABASE fact,
 //                            never a person's)
 //   - feedNewestSelect       the mount's newest 100 (archived_at / dismissed_at null, the Feed's filters, newest first)
-//                            — ONE builder: useJobsFeed's hydrate and lib/feedFirst.ts call it
+//                            — ONE builder: useJobsFeed's hydrate and reread (with `after`: the newer read) and
+//                            lib/feedFirst.ts call it
+//   - feedStillShownSelect   F2: which of some ids the Feed still shows (the same filters, ids only) — the gap check
 
 import { HYDRATE_LIMIT, LITE_ROW_COLUMNS, ROW_COLUMNS, type ListColumns } from "@/lib/jobs";
 import { FEED_HIDDEN_IN, isMissingColumn } from "@/lib/saved/trashModel";
@@ -52,10 +54,25 @@ export async function feedRead<R extends { error: { code?: string | null; messag
 export type FeedListClient = { from: (table: "generations") => { select: (cols: string) => unknown } };
 /** a list read's answer, as feedRead's callers read it */
 export type FeedListAnswer = { data: unknown[] | null; error: { code?: string | null; message: string } | null };
-type FeedNewest = { is: (c: string, v: null) => FeedNewest; order: (c: string, o: { ascending: boolean }) => FeedNewest; limit: (n: number) => PromiseLike<FeedListAnswer> };
-/** The Feed's newest 100 (the mount's hydrate): not archived, not cleared, the Feed's filters (feedFilter), newest
- *  first. `trash` and `cols` as feedRead hands them. */
-export function feedNewestSelect(supabase: FeedListClient, trash: boolean, cols: ListColumns): PromiseLike<FeedListAnswer> {
-  const q = (supabase.from("generations").select(cols) as FeedNewest).is("archived_at", null).is("dismissed_at", null);
-  return feedFilter(q, trash).order("created_at", { ascending: false }).limit(HYDRATE_LIMIT);
+type FeedNewest = {
+  is: (c: string, v: null) => FeedNewest;
+  gt: (c: string, v: string) => FeedNewest;
+  order: (c: string, o: { ascending: boolean }) => FeedNewest;
+  limit: (n: number) => PromiseLike<FeedListAnswer>;
+};
+/** The Feed's newest 100 (the mount's hydrate; `reread`): not archived, not cleared, the Feed's filters (feedFilter),
+ *  newest first. `trash` and `cols` as feedRead hands them. `after` (the focus read, F2's newer read after the
+ *  subscribe): only rows created after it (`created_at > after` — the caller's feedReads.readFromMark). */
+export function feedNewestSelect(supabase: FeedListClient, trash: boolean, cols: ListColumns, after: string | null = null): PromiseLike<FeedListAnswer> {
+  const q = feedFilter((supabase.from("generations").select(cols) as FeedNewest).is("archived_at", null).is("dismissed_at", null), trash);
+  return (after ? q.gt("created_at", after) : q).order("created_at", { ascending: false }).limit(HYDRATE_LIMIT);
+}
+
+type FeedShown = { in: (c: string, v: string[]) => FeedShown; is: (c: string, v: null) => FeedShown } & PromiseLike<FeedListAnswer>;
+/** F2 (the gap check, 2026-12-13): which of `ids` the Feed still shows — the very filters of feedNewestSelect (not
+ *  archived, not cleared, the Feed's filters, `trash` as feedRead hands it), the ids only. The Feed's first mount pass
+ *  asks it for the rows the document's early read answered, right after the subscribe, and drops the rest. */
+export function feedStillShownSelect(supabase: FeedListClient, ids: readonly string[], trash: boolean): PromiseLike<FeedListAnswer> {
+  const q = (supabase.from("generations").select("id") as FeedShown).in("id", [...ids]).is("archived_at", null).is("dismissed_at", null);
+  return feedFilter(q, trash);
 }
