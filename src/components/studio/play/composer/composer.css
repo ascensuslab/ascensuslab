@@ -207,7 +207,8 @@
 .sp-hd b{flex:1;min-width:0;font-size:13.5px;font-weight:600}
 .sp-hd .pr{color:var(--m-mute);font-variant-numeric:tabular-nums}
 .sp-ctl{display:flex;align-items:flex-start;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--m-edge-2)}
-.sp-ctl video{flex:none;display:block;height:150px;width:auto;max-width:58%;border-radius:var(--r-thumb);background:var(--m-sel)}
+.sp-ctl video,.sp-ctl img{flex:none;display:block;height:150px;width:auto;max-width:58%;border-radius:var(--r-thumb);background:var(--m-sel)}
+.sp-ctl img{object-fit:contain}
 .sp-ctl .w{display:flex;flex-direction:column;gap:3px;min-width:0}
 .sp-ctl .w b{font-size:13px;font-weight:600}
 .sp-ctl .l,.sp-l{font-size:11.5px;font-weight:500;color:var(--m-mute)}

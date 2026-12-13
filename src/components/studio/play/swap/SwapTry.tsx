@@ -18,6 +18,15 @@
 // large and editable; Write with this after the meta prompt changed); the Swap step's prompt is on the stage behind
 // Picture | Prompt. "Sent to Neon", "It was asked", "Its instructions", the prompt's side box and the bare Write again
 // are gone: the side column holds the step rows.
+// CS3 (2026-12-13, the owner: "how motion tool works, you just have all your inputs in one place, you click generate and
+// it works … it important that you see the progress like when the depth map is generated … when the full prompt is
+// generated … once the final generation is done, we also have the option to see all the intermediate steps. But not
+// edit them … you can see them, you can copy them … the way it's done in the character swap, it's a bit too much"): a
+// Character swap try is SwapRunTry — the picture on the stage (running: the picture given at half opacity, the bar of
+// the steps done), and beside it the steps as they happen (Depth map · Room only · Description · Full prompt · Seedream:
+// each done, running or waiting), a picture opens big, a text reads in place with Copy. Nothing on it is edited or run
+// again by step (no Write with this, no Again, no Swap again from a change, no Stop before the swap); a failed try
+// still has Try again (only what did not finish runs). Describe & generate and Krea 2 keep the steps below as they were.
 
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DownloadButton, Icon } from "@/components/blueprints/bits";
@@ -35,6 +44,7 @@ import type { RunView } from "@/lib/workflows/types";
 import { Media, useSentZoom, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { useMediaSize } from "../useMediaSize";
+import LiveSteps, { type LiveMedia, type LiveStep } from "../steps/LiveSteps";
 import { LOOK_LABELS, MATCH_LINES, MetaPromptStep, StageSwitch, SwapPromptView, sentLabels, useMetaPrompt } from "./MetaPromptStep";
 
 export type SwapTryProps = {
@@ -120,6 +130,98 @@ export function StepRow({ s, on, onPick }: { s: SwapStep; on: boolean; onPick: (
   );
 }
 
+/** CS3: a try's step as the shared list shows it (its line already names the model and its price) */
+const liveOf = (s: SwapStep, name: string, media: LiveMedia[]): LiveStep => ({ key: s.key, name, line: s.line, state: s.state, media });
+
+/** CS3: a Character swap try, Motion control's way — the picture, its steps as they happen, view and copy only */
+function SwapRunTry({ p, t }: { p: SwapTryProps; t: NonNullable<ReturnType<typeof swapTryOf>> }) {
+  const [sending, setSending] = useState(false);
+  const running = t.status === "running";
+  const stopped = t.status === "stopped";
+  const place = t.steps[0].url;
+  const step = (k: SwapStepKey) => t.steps.find((x) => x.key === k) ?? null;
+  const depth = step("depth");
+  const room = step("room");
+  const para = step("paragraph");
+  const swap = step("swap");
+  const promptState: SwapStep["state"] = t.prompt ? "done" : para?.state === "done" || para?.state === "reused" ? (running ? "running" : "waiting") : "waiting";
+  const zoom = p.onZoom;
+  const stage = t.result ? (
+    <StagePic url={t.result} alt={`${p.characterName ?? "Her"}, remade from the picture`} progress={null} onZoom={zoom} />
+  ) : (
+    <StagePic url={place} alt="The picture to reproduce" progress={running ? t.progress : null} onZoom={zoom} />
+  );
+  const again = async (go: () => Promise<void>) => {
+    setSending(true);
+    try {
+      await go();
+    } finally {
+      setSending(false);
+    }
+  };
+  const retry = t.status === "failed" || t.status === "cancelled" ? swapRetry(t) : null;
+  return (
+    <>
+      <div className="hd">
+        <b>Try {p.no}</b>
+        <span className="st">
+          <b className="cs-matchtag">{controlNameOf(t.match)}</b> · {p.when}
+        </span>
+        <span className="sp" />
+        {running || stopped ? (
+          <button type="button" className="bp-hbtn" onClick={p.onCancel}>
+            {Icon.x(9)} Cancel
+          </button>
+        ) : t.result ? (
+          <>
+            <SaveButton urls={[t.result]} />
+            <DownloadButton url={t.result} />
+            <a className="bp-hbtn" href={t.result} target="_blank" rel="noreferrer">
+              {Icon.open(12)} Original
+            </a>
+          </>
+        ) : null}
+      </div>
+      <div className="st-view with-info">
+        <div className="stage">{stage}</div>
+        <aside className="st-info cs-side cs-run" aria-label={`Try ${p.no}: its steps`}>
+          {!running && !stopped ? (
+            <button type="button" className="bp-hbtn st-again" disabled={!place} onClick={p.onUseAgain} title="Put this try's picture, her, references and settings back in the bar. Nothing is spent until you press Generate.">
+              {Icon.undo(12)} Use again
+            </button>
+          ) : null}
+          <LiveSteps
+            total={t.total ? `≈ ${usd(t.total)}${running ? " so far" : ""}` : null}
+            steps={[
+              ...(depth ? [liveOf(depth, "Depth map", depth.url ? [{ url: depth.url, kind: "image" as const, label: "The depth map" }] : [])] : []),
+              ...(room ? [liveOf(room, "Room only", room.url ? [{ url: room.url, kind: "image" as const, label: "The room-only depth map" }] : [])] : []),
+              ...(para ? [{ ...liveOf(para, "Description", []), text: para.state === "done" || para.state === "reused" ? t.paragraph || null : null }] : []),
+              { key: "prompt", name: "Full prompt", line: t.prompt ? "The template with the description in it" : "The template and the description", state: promptState, text: t.prompt || null },
+              ...(swap ? [liveOf(swap, t.maker, t.result ? [{ url: t.result, kind: "image" as const, label: "The picture" }] : [])] : []),
+            ]}
+            onZoom={zoom ? (url) => zoom(url) : undefined}
+          />
+          {stopped ? (
+            <div className="st-infosec">
+              <span className="cs-how">This try stopped before the swap (a setting the bar no longer has). Swap goes on with it as it is.</span>
+              <button type="button" className="bp-gen cs-go" disabled={sending} onClick={() => void again(p.onContinue)}>
+                {ToolIcon.swap(14)} {sending ? "Sending…" : "Swap"} <span className="pr">{usd(SWAP_PRICES.swap)}</span>
+              </button>
+            </div>
+          ) : retry ? (
+            <div className="st-infosec">
+              <span className="cs-how">{t.status === "cancelled" ? cancelledLine(t) : t.failed ? `${t.failed.step.name} didn't work: ${t.failed.reason}` : "This try didn't work."}</span>
+              <button type="button" className="bp-gen cs-go" disabled={sending || !place} onClick={() => void again(() => p.onSwapAgain(retry.reuse))}>
+                {ToolIcon.again(13)} {sending ? "Sending…" : t.status === "cancelled" ? "Carry on" : "Try again"} <span className="pr">{retry.reuse.paragraph ? "" : "≈ "}{usd(retry.usd)}</span>
+              </button>
+            </div>
+          ) : null}
+        </aside>
+      </div>
+    </>
+  );
+}
+
 export default function SwapTry(p: SwapTryProps) {
   // DG1: a Describe & generate try is read and changed the same way; K2: Krea 2 too (plus live RunPod GPU progress)
   const stampedModel = readStudioStamp(p.view?.studio)?.model;
@@ -169,6 +271,9 @@ export default function SwapTry(p: SwapTryProps) {
       </>
     );
   }
+
+  // CS3: a Character swap try is Motion control's way (view and copy only); Describe & generate and Krea 2 as below
+  if (!described) return <SwapRunTry p={p} t={t} />;
 
   const place = t.steps[0].url;
   const refNames = (Array.isArray(p.view?.inputs.refLabels) ? p.view.inputs.refLabels : []).map((l) => (typeof l === "string" ? l : ""));

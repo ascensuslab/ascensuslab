@@ -1850,17 +1850,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               onGenerate={press}
             />
           ) : swapOn ? (
-            <SwapFoot
-              settings={swap.settings}
-              qualities={swap.qualities}
-              onSettings={setSwapSettings}
-              tries={draft.tries}
-              onTries={(n) => setDraft((d) => ({ ...d, tries: n }))}
-              price={swap.price}
-              runs={swap.tries}
-              blocked={swap.blocked}
-              onGenerate={press}
-            />
+            <SwapFoot s={swap} settings={swap.settings} onSettings={setSwapSettings} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} shared={foot} />
           ) : (
           /* SL1 · pinned: the prompt (its template menu), the settings folded, the tries and Generate — EP1: the one foot
              the engines that write a prompt share (composer/PromptFoot) */
