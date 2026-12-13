@@ -223,6 +223,31 @@ check("wiring: the middleware, the (app) layout and the API gate pass the keys; 
     at(21_000);
     const a4 = await view(A);
     check("20 s later, switched off: one more page (desc background), the re-check by a plain fetch with the person's token, then 307", [a3.status, a3.timing.includes('mw-active;dur=0;desc="background"'), bgRead?.via, bgRead?.bearer?.split(".").length === 3 && bgRead?.bearer?.startsWith("Bearer "), tokA.split(".").length, a4.status, a4.location && new URL(a4.location).search], [200, true, "plain", true, 3, 307, "?error=deactivated"]);
+    // OP9 (v): `/o/<labId>`'s open mode is rewritten to its route (a real 307 there); ?ne=1 and ?missing=1 go on to the page
+    at(0);
+    const O = "dddddddd-0000-4000-8000-00000000000d";
+    active[O] = true;
+    const { cookie: cookieO } = await cookieFor(O);
+    const seeO = async (path: string, withCookie = true) => {
+      const res = await middleware(new NextRequest(`https://www.ascensuslab.com${path}`, { method: "GET", headers: { ...DOC, ...(withCookie ? { cookie: cookieO } : {}) } }));
+      return [res.status, res.headers.get("x-middleware-rewrite"), res.headers.get("x-middleware-next"), res.headers.get("location") && new URL(res.headers.get("location")!).pathname, /mw-claims;dur=/.test(res.headers.get("server-timing") ?? "")];
+    };
+    const G = "eeeeeeee-0000-4000-8000-00000000000e";
+    check("OP9 (v) the real middleware: /o/<labId> → rewritten to /o/<labId>/go (the query kept, the timing on it); ?ne=1, ?missing=1 and /o/<labId>/go itself → the page/route as they are; signed out → /login first", [
+      await seeO(`/o/${G}:0`),
+      await seeO(`/o/${G}%3A0?y=1`),
+      await seeO(`/o/${G}:0?ne=1`),
+      await seeO(`/o/${G}:0?missing=1`),
+      await seeO(`/o/${G}:0/go`),
+      await seeO(`/o/${G}:0`, false),
+    ], [
+      [200, `https://www.ascensuslab.com/o/${G}:0/go`, null, null, true],
+      [200, `https://www.ascensuslab.com/o/${G}%3A0/go?y=1`, null, null, true],
+      [200, null, "1", null, true],
+      [200, null, "1", null, true],
+      [200, null, "1", null, true],
+      [307, null, null, "/login", false],
+    ]);
   } finally {
     Date.now = realNow;
     globalThis.fetch = was;

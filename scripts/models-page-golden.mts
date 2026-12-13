@@ -426,7 +426,9 @@ const sending = runJob(7, { status: "submitting", startedAt: NOW - 1000 });
   const mp = readFileSync("src/components/playground/ModelPage.tsx", "utf8") + readFileSync("src/components/playground/InputsPanel.tsx", "utf8");
   check("the Playground carries no Do manually layer any more (no useManual, no slot pickers, no Prepare)", [/useManual|manualView|SlotPicker|ManualParts|Prepare with/.test(mp)], [false]);
   const pgPage = readFileSync("src/app/(app)/playground/page.tsx", "utf8");
-  check("/playground?run=: the run's model read under RLS (mode model), then /playground/<model>?run=", [/\.eq\("mode", "model"\)/.test(pgPage), /redirect\(to\)/.test(pgPage), /modelHref\(entry\)\}\?run=/.test(pgPage)], [true, true, true]);
+  // OP9 (v) 2026-12-13: the read moved to src/lib/models/playgroundRunTarget.ts (the `/?reuse=` route asks it too)
+  const pgRun = readFileSync("src/lib/models/playgroundRunTarget.ts", "utf8");
+  check("/playground?run=: the run's model read under RLS (mode model), then /playground/<model>?run=", [/\.eq\("mode", "model"\)/.test(pgRun), /redirect\(to\)/.test(pgPage) && pgPage.includes("const to = await playgroundRunTargetOf(await createClient(), run);"), /modelHref\(entry\)\}\?run=/.test(pgRun)], [true, true, true]);
   const onePage = readFileSync("src/app/(app)/playground/[...id]/page.tsx", "utf8");
   check("/playground/<id>: the entry + its versions from the snapshot; unknown → the catalogue; a provider-named id → the shown one", [/entryOfDisplayId\(shown, all\)/.test(onePage), /redirect\("\/playground"\)/.test(onePage), /redirect\(modelHref\(entry\)\)/.test(onePage), /versionsOf\(entry, all\)/.test(onePage)], [true, true, true, true]);
   for (const f of ["src/app/(app)/playground/page.tsx", "src/app/(app)/playground/[...id]/page.tsx"]) check(`${f}: loads playground.css`, readFileSync(f, "utf8").includes('import "@/components/playground/playground.css";'), true);
