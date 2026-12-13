@@ -38,7 +38,7 @@ settings panel, the left of the Generate row and the price. The plain model, Mot
 (`composer/SentPop.tsx`; `lib/studio/sentView.ts` builds it, pure): the model and the price; an engine's Control with its
 preview clip (the Control list's); every reference with its tag in the order the model gets them (a click = the Lightbox over
 them); the prompt word for word as the model reads its tags (@Image1 …, never 图); the settings (a seed of -1 = Random).
-Nothing is sent from it; Generate stays one press.
+Nothing is sent from it; Generate stays one press. The prompt there is read-only text and looks it (07:51Z "rn it looks editable"): no box, no fill, a quote rule at its left; it scrolls in place and can be selected.
 - Plain model: `sentOfInputs` over the very inputs the price is read from (`built.inputs`, her voice's when on, with a line
   for the lip-sync pass).
 - Motion control: `hwSentView` — her pictures (reference_images), then vid1 = the reel, captioned "<Control>, made from the
