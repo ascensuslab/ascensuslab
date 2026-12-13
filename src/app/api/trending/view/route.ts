@@ -5,9 +5,10 @@ import { readView, timed, viewTimingOf, type ViewTimings } from "@/lib/trending/
 
 // Trending — the tab's view, computed on the server (OP6, lib/trending/view.ts).
 //   GET  ?<the page's own query: type country status network tag… character added_by sort window>&limit[&since]
-//        → { ids, truncated, items, summary, asOf, source, sorted? } — every tile the filters leave, in order; the first
-//        `limit` (default 60, ≤ 100) as full items; the header's and the filter row's numbers and choices; with `since`
-//        (the last asOf) also `changed`, the ids updated after it.
+//        → { ids, truncated, items, summary, asOf, source, sorted?, stills } — every tile the filters leave, in order;
+//        the first `limit` (default 60, ≤ 100) as full items; the header's and the filter row's numbers and choices; with
+//        `since` (the last asOf) also `changed`, the ids updated after it; `stills` = the first 12 tiles' first files
+//        (SP-W5 14: the early boot warms the first screenful of them).
 // A followed profile's library (OP6 PR 3): the page's library query (libSearch: profile network kind status character
 // sort window) → the same answer, `summary.other` null; not followed → 404.
 // The next tiles: GET /api/trending/view/items?ids=…[&<a library's query>] (a read, so a GET — the account's event log

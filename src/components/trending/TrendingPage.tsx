@@ -173,10 +173,11 @@ import { SWAP_DO, swapHandoffHref } from "@/lib/characterSwap/video";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
 import { DoneTag, UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
 import { runsFor, runsOf } from "@/lib/originals";
-import { TRENDING_CHAR_KEY } from "@/lib/early/trendingEarly";
+import { TRENDING_CHAR_KEY, TRENDING_COLS_KEY, TRENDING_SHAPE_KEY } from "@/lib/early/trendingEarly";
 
-const SHAPE_KEY = "rs.trending.shape";
-const COLS_KEY = "rs.trending.cols";
+// (SP-W5 14: the early boot reads the same two to count the first screen's tiles)
+const SHAPE_KEY = TRENDING_SHAPE_KEY;
+const COLS_KEY = TRENDING_COLS_KEY;
 /** ST1: Select mode's action in the Studio */
 const ST_PUT = (n: number) => `Put ${n} in the bar`;
 const CHAR_KEY = TRENDING_CHAR_KEY;

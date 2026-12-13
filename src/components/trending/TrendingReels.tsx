@@ -54,6 +54,8 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+// SP-W5 14: the width the Trending view's answer names the first tiles' files at (lib/tileStill.ts tileStillOf)
+import { TILE_THUMB_WIDTH } from "@/lib/tileStill";
 import TileTag from "@/components/ui/TileTag";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { STRIP_MARKS } from "@/components/shell/dest";
@@ -360,13 +362,13 @@ export const ReelTileView = memo(function ReelTileView({ t, id, media: first, sq
       >
         {media?.url && media.kind === "image" ? (
           // eslint-disable-next-line @next/next/no-img-element -- own-storage pictures use Cloudflare Image Transformations; external URLs pass through unchanged
-          <img className="tr-media" src={thumbUrl(media.url, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
+          <img className="tr-media" src={thumbUrl(media.url, TILE_THUMB_WIDTH)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
         ) : media?.url ? (
           <VideoStill
             key={media.url}
             src={media.url}
             poster={media.poster_url}
-            thumbWidth={400}
+            thumbWidth={TILE_THUMB_WIDTH}
             hoverPlay={!phone}
             playing={playing}
             onAudible={setAudible}

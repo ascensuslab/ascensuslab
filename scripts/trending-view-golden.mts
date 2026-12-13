@@ -698,6 +698,135 @@ section("(i) SP-W5 13: round 2 starts beside round 1 from the remembered first p
     const withOther = await pending;
     check("(i8) the other kind's count no longer holds round 1: round 2 starts while it is still being read; the summary unchanged (other 42)",
       [round2WhileOther, (withOther?.summary as Record<string, unknown>)?.other], [true, 42]);
+
+    // ── (j) SP-W5 14 (inside (i)'s block: it reuses the fake world for the answer's check) ──
+    section("(j) SP-W5 14: the answer names the first tiles' first files; the early boot warms the first screenful of them — the tiles' own requests");
+    {
+      const vm = await import("node:vm");
+      const { readFileSync } = await import("node:fs");
+      const { createElement: h } = await import("react");
+      const { renderToStaticMarkup } = await import("react-dom/server");
+      const TSm = await import("@/lib/tileStill").catch(() => null);
+      if (!TSm) check("(j) lib/tileStill.ts exists", false, true);
+      const TS = (TSm ?? { tileStillOf: () => "no lib", stillSteps: () => [{ kind: "probe" }], tileStillsOf: () => [], TILE_THUMB_WIDTH: 0, TILE_STILLS_MAX: 0 }) as unknown as typeof import("@/lib/tileStill");
+      const E = await import("@/lib/early/trendingEarly");
+      const { PHONE_QUERY } = await import("@/lib/useIsPhone");
+      const { BRAND } = await import("@/lib/brand");
+      const { thumbUrl } = await import("@/lib/thumb");
+      const RM = await import("@/components/trending/TrendingReels");
+      const TrendingReels = (typeof RM.default === "function" ? RM.default : (RM.default as unknown as { default: typeof RM.default }).default) ?? RM.default;
+      const S = BRAND.storageUrl;
+      const th = (u: string) => thumbUrl(u, 400);
+      // every kind of media a tile shows
+      const M = [
+        { kind: "image", url: `${S}/trends/media/p1.jpg` },
+        { kind: "video", url: `${S}/trends/media/v1.mp4`, poster_url: null },
+        { kind: "video", url: `${S}/trends/media/v2.mp4`, poster_url: `${S}/trends/media/v2-cover.jpg` },
+        { kind: "video", url: `${S}/generations/u1/g1/output_0.mp4`, poster_url: null },
+        { kind: "image", url: "https://cdn.example/a.jpg" },
+        { kind: "video", url: "https://cdn.example/b.mp4", poster_url: "https://cdn.example/b.jpg" },
+        { kind: "video", url: "https://cdn.example/c.mp4", poster_url: null },
+      ];
+      const want = [th(`${S}/trends/media/p1.jpg`), th(`${S}/trends/media/v1.jpg`), th(`${S}/trends/media/v2-cover.jpg`), th(`${S}/generations/u1/g1/output_0.mp4.poster.jpg`), "https://cdn.example/a.jpg", "https://cdn.example/b.jpg", null];
+      check("(j1) tileStillOf: a picture → its 400 thumb; a store video → the store still's thumb; a carried poster → its thumb; our video → our .poster.jpg thumb; theirs → the address as it is; a poster-less video of theirs (it probes) or no media → none",
+        [M.map((m) => TS.tileStillOf(m)), TS.tileStillOf(null), TS.tileStillOf({ kind: "video", url: "" }), TS.TILE_THUMB_WIDTH, TS.TILE_STILLS_MAX], [want, null, null, 400, 12]);
+      check("(j1) … a video's = its still chain's first step (stillSteps, the one VideoStill draws)",
+        M.filter((m) => m.kind === "video").map((m) => { const s = TS.stillSteps(m.url, m.poster_url, 400)[0]; return TS.tileStillOf(m) === (s.kind === "img" ? s.url : null); }), [true, true, true, true, true]);
+
+      // the tiles as the page builds them (TrendingPage builtTiles: the item's first media), drawn by the grid itself
+      const items = reels.slice(0, 15).map((it, k) => ({ ...it, media: k === 14 ? [] : [M[k % M.length]] })) as unknown as TrendingItem[];
+      const gridRows = TM.reelRowsOf(items, [], null, []).map((r) => ({ id: r.item.id, t: TM.tileOf(r, null, []), media: r.item.media[0] ? { kind: r.item.media[0].kind, url: r.item.media[0].url, poster_url: r.item.media[0].poster_url } : null }));
+      const noop = () => {};
+      const tileSrcs = (html: string) => html.split('class="tr-tile').slice(1).map((chunk) => {
+        const media = chunk.split('<span class="tr-shade t"')[0];
+        const m = media.match(/<img [^>]*src="([^"]+)"/);
+        return m ? m[1].replace(/&amp;/g, "&") : null;
+      });
+      const drawn = [false, true].map((phone) => tileSrcs(renderToStaticMarkup(h(TrendingReels as never, { rows: gridRows, cols: 6, shape: "rows", phone, openKey: null, onOpen: noop, onHold: noop } as never))));
+      check("(j2) the grid's own markup: each tile's first <img> is tileStillOf of its media, in the tiles' order (desktop and phone; a tile with no still draws none)",
+        [drawn[0], drawn[1], TS.tileStillsOf(items), TS.tileStillsOf(items).length], [items.map((i) => TS.tileStillOf(i.media[0])), items.map((i) => TS.tileStillOf(i.media[0])), items.slice(0, 12).map((i) => TS.tileStillOf(i.media[0])), 12]);
+      const pics = (html: string) => [...html.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
+      const tags = pics(renderToStaticMarkup(h(TrendingReels as never, { rows: gridRows.slice(0, 7), cols: 6, shape: "rows", phone: false, openKey: null, onOpen: noop } as never)));
+      check("(j2) … the tiles' pictures carry no srcset / sizes / crossorigin / referrerpolicy (the boot's new Image() asks the same request)",
+        [tags.length > 0, tags.filter((t) => /srcset|sizes=|crossorigin|referrerpolicy/i.test(t)).length], [true, 0]);
+
+      // the answer: readView's own (the fake world of (i), the first page's media made real)
+      w = world({ items: full.map((it, k) => ({ ...it, media: [M[k % M.length]] }) as unknown as TrendingItem) });
+      install();
+      const ans = await readView(ACC, Q());
+      const ansItems = (ans?.items ?? []) as TrendingItem[];
+      const ansStills = (Array.isArray(ans?.stills) ? ans.stills : []) as unknown[];
+      check("(j3) readView's answer carries `stills` = tileStillsOf(its items): the first 12 tiles' first files, one entry per tile (null = none)",
+        [JSON.stringify(ans?.stills) === JSON.stringify(TS.tileStillsOf(ansItems)), ansStills.length, ansItems.length > 12, ansStills.some((s) => s === null), ansStills.filter((s) => typeof s === "string").length > 6],
+        [true, 12, true, true, true]);
+
+      // the boot's warm
+      const K = E.TRENDING_EARLY_KEYS;
+      const U = (n: number) => Array.from({ length: n }, (_, k) => `${S}/cdn-cgi/image/width=400,quality=78,format=auto/trends/media/t${k}.jpg`);
+      type Boot = { w?: number; hh?: number; phone?: boolean; zoom?: string | null; shape?: string | null; storage?: "throws"; stills?: unknown; noStills?: boolean; answer?: "500"; image?: "none" | "throws" };
+      const boot = async (o: Boot) => {
+        const made: { src?: string; keys: string[] }[] = [];
+        const body: Record<string, unknown> = { ids: ["a"], truncated: false, items: [], summary: { todo: 0 }, asOf: null, source: "agency" };
+        if (!o.noStills) body.stills = "stills" in o ? o.stills : U(12);
+        let calls = 0;
+        const fetch = () => (calls++, o.answer === "500" ? Promise.resolve({ ok: false, json: () => Promise.resolve({ error: "x" }) }) : Promise.resolve({ ok: true, json: () => Promise.resolve(body) }));
+        class FakeImage {
+          rec: { src?: string; keys: string[] } = { keys: [] };
+          constructor() {
+            if (o.image === "throws") throw new Error("no images");
+            made.push(this.rec);
+            return new Proxy(this, { set: (t, k, v) => { if (k === "src") t.rec.src = v as string; else t.rec.keys.push(String(k)); return true; } });
+          }
+        }
+        const store: Record<string, string | null> = { [E.TRENDING_COLS_KEY]: o.zoom ?? null, [E.TRENDING_SHAPE_KEY]: o.shape ?? null };
+        const localStorage = { getItem: (k: string) => { if (o.storage === "throws") throw new Error("denied"); return store[k] ?? null; } };
+        const win: Record<string, unknown> = { innerWidth: o.w ?? 1440, innerHeight: o.hh ?? 900, matchMedia: (q: string) => ({ matches: q === E.TRENDING_PHONE_QUERY && !!o.phone }) };
+        const ctx: Record<string, unknown> = { location: { pathname: "/trending", search: "" }, window: win, localStorage, URLSearchParams, Date, fetch };
+        if (o.image !== "none") ctx.Image = FakeImage;
+        let threw = false;
+        try { vm.runInNewContext(`"use strict";${E.TRENDING_EARLY_BOOT}`, ctx); } catch { threw = true; }
+        const v = await (win[K.answer] as Promise<unknown>);
+        return { threw, same: o.answer === "500" ? v === null : v === body, calls, srcs: made.map((m) => m.src ?? null), other: made.flatMap((m) => m.keys), kept: (win[K.warm] as unknown[] | undefined)?.length ?? null };
+      };
+      const n = async (o: Boot) => (await boot(o)).srcs.length;
+      check("(j4) the first screenful: 1440×900 at the default zoom (6 columns, 2 rows start inside) → 12; the phone (390×664, 2 columns) → 4; 9 columns → 12 (the cap); 4 columns → 8",
+        [await n({}), await n({ w: 390, hh: 664, phone: true }), await n({ zoom: "0" }), await n({ zoom: "5" })], [12, 4, 12, 8]);
+      check("(j4) … the kept shape and zoom as the page reads them: 1440×500 rows → 6, squares → 12; a stored zoom out of range, not whole, empty (= 0, 9 columns) or storage refused; the phone ignores both",
+        [await n({ hh: 500 }), await n({ hh: 500, shape: "square" }), await n({ hh: 500, zoom: "7" }), await n({ hh: 500, zoom: "2.5" }), await n({ hh: 500, zoom: "" }), await n({ hh: 500, storage: "throws", shape: "square" }), await n({ w: 390, hh: 664, phone: true, zoom: "0", shape: "square" })],
+        [6, 12, 6, 6, 12, 6, 4]);
+      const one = await boot({});
+      check("(j4) … the answer's own first files, in order, each once; nothing but src set (no crossorigin, referrer policy, priority, loading); kept on window; one fetch; the answer the page takes is the same object",
+        [one.srcs, one.other, one.kept, one.calls, one.same, one.threw, (await boot({ stills: [U(1)[0], U(1)[0], U(2)[1]] })).srcs], [U(12), [], 12, 1, true, false, [U(1)[0], U(2)[1]]]);
+      const bad = await Promise.all([
+        boot({ noStills: true }), boot({ stills: "x" }), boot({ stills: { 0: "https://a" } }), boot({ stills: [1, null, "javascript:alert(1)", "http://plain.example/a.jpg", "https://ok.example/a.jpg"] }),
+        boot({ image: "none" }), boot({ image: "throws" }), boot({ answer: "500" }), boot({ w: 0 }), boot({ stills: U(30), zoom: "0" }),
+      ]);
+      check("(j5) never throws and never changes the answer: no `stills`, not an array, an entry that is not an https: address, no Image, an Image that throws, a refused read, no window size → nothing (or only the https: ones); 30 named at 9 columns (27 start inside) → 12",
+        bad.map((r) => [r.threw, r.same, r.srcs.length, r.calls]),
+        [[false, true, 0, 1], [false, true, 0, 1], [false, true, 0, 1], [false, true, 1, 1], [false, true, 0, 1], [false, true, 0, 1], [false, true, 0, 1], [false, true, 0, 1], [false, true, 12, 1]]);
+      const host: Record<string, unknown> = { [K.warm]: [1, 2] };
+      E.dropTrendingEarly(host);
+      check("(j5) sign-out drops the warmed pictures too", host[K.warm] ?? null, null);
+
+      // one source for each number the boot copies, and the wiring
+      const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+      const reelsSrc = readFileSync("src/components/trending/TrendingReels.tsx", "utf8");
+      const still = readFileSync("src/components/ui/VideoStill.tsx", "utf8");
+      const viewSrc = readFileSync("src/lib/trending/view.ts", "utf8");
+      check("(j6) the boot's numbers are the page's: TR_COLS / TR_COLS_DEFAULT, the phone query, the answer's length, the kept keys and how the page reads them",
+        [[...((E.TRENDING_COLS as readonly number[] | undefined) ?? [])], E.TRENDING_COLS_DEFAULT, E.TRENDING_PHONE_QUERY, E.TRENDING_WARM_MAX,
+          /const SHAPE_KEY = TRENDING_SHAPE_KEY;/.test(pg), /const COLS_KEY = TRENDING_COLS_KEY;/.test(pg),
+          /const z = Number\(localStorage\.getItem\(COLS_KEY\) \?\? NaN\);/.test(pg),
+          /shape: localStorage\.getItem\(SHAPE_KEY\) === "square" \? "square" : "rows",/.test(pg),
+          /zoom: Number\.isInteger\(z\) && z >= 0 && z < TR_COLS\.length \? z : TR_COLS_DEFAULT,/.test(pg)],
+        [[...TM.TR_COLS], TM.TR_COLS_DEFAULT, PHONE_QUERY, TS.TILE_STILLS_MAX, true, true, true, true, true]);
+      check("(j6) one function on both sides: the page's tile = the item's first media; the tile asks TILE_THUMB_WIDTH; VideoStill draws lib/tileStill's stillSteps (no copy of its own); the Trending view's answer carries tileStillsOf(items) once",
+        [/media: r\.item\.media\[0\] \? \{ kind: r\.item\.media\[0\]\.kind, url: r\.item\.media\[0\]\.url, poster_url: r\.item\.media\[0\]\.poster_url \} : null,/.test(pg),
+          (reelsSrc.match(/src=\{thumbUrl\(media\.url, TILE_THUMB_WIDTH\)\}/g) ?? []).length, (reelsSrc.match(/thumbWidth=\{TILE_THUMB_WIDTH\}/g) ?? []).length,
+          /import \{ stillSteps \} from "@\/lib\/tileStill";/.test(still), /function stillSteps/.test(still), /const steps = stillSteps\(src, poster, thumbWidth\);/.test(still),
+          (viewSrc.match(/stills: tileStillsOf\(items\),/g) ?? []).length],
+        [true, 1, 1, true, false, true, 1]);
+    }
     setViewDeps(null);
   }
 }
