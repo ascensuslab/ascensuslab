@@ -51,7 +51,7 @@ const id = (n: number) => `${String(n).padStart(8, "0")}-1111-4000-8000-${String
 const S = "https://storage.ascensuslab.com/u";
 const CAT = listCatalog()[0]!.id;
 const runParams = (model: string) => ({ run: { model, inputs: { prompt: "p" }, kind: "image", endpoint: "generateImage", estimate: { usd: 0.01 } } });
-const slide = (idx: number) => ({ carousel: { id: "CAR1", idx, style: CAROUSEL_STYLES[0] } });
+const slide = (idx: number, car = "CAR1") => ({ carousel: { id: car, idx, style: CAROUSEL_STYLES[0] } });
 
 const RS = "abcd1234-0000-4000-8000-000000000001"; // a single run (its outputs a picture set)
 const RS2 = "abcd5678-0000-4000-8000-000000000002"; // an older run with the same first four hex
@@ -60,7 +60,7 @@ const RC = id(11); // its fifth item
 const RI = id(12); // a run with items
 const RF = id(13); // another account's run
 const GM = id(20), GMX = id(21), GRP = id(22), GW = id(23), GWB = id(24), GWI = id(25), GB = id(26), GBAR = id(27);
-const GC1 = id(28), GC2 = id(29), GARCH = id(30), GF = id(31), GFW = id(32);
+const GC1 = id(28), GC2 = id(29), GARCH = id(30), GF = id(31), GFW = id(32), GC3 = id(33), GD1 = id(34), GD2 = id(35), GD3 = id(36);
 const gen = (g: string, user: string, mode: string, params: Record<string, unknown>, urls: string[], at: string, extra: Row = {}): Row => ({
   id: g, user_id: user, provider_job_id: null, status: "completed", prompt: "p", mode, model: mode === "model" ? CAT : mode, params, image_urls: urls,
   error: null, created_at: at, completed_at: at, character_id: null, endpoint: null, batch_id: null, archived_at: null, ...extra,
@@ -78,6 +78,12 @@ const ALL: Tables = {
     gen(GC1, A, "carousel", slide(1), [`${S}/c1.png`], "2026-12-10T10:00:08Z"),
     gen(GC2, A, "carousel", slide(2), [`${S}/c2.png`], "2026-12-10T10:00:09Z"),
     gen(GARCH, A, "model", runParams(CAT), [`${S}/arch.png`], "2026-12-10T10:00:10Z", { archived_at: "2026-12-11T00:00:00Z" }),
+    // a third slide of the same carousel, archived (in the Trash) and the newest: never one of the slides read
+    gen(GC3, A, "carousel", slide(3), [`${S}/c3.png`], "2026-12-10T10:00:20Z", { archived_at: "2026-12-11T00:00:00Z" }),
+    // another carousel whose FIRST slide is in the Trash: History's entry is then the second slide's
+    gen(GD1, A, "carousel", slide(1, "CAR2"), [`${S}/d1.png`], "2026-12-10T10:00:21Z", { archived_at: "2026-12-11T00:00:00Z" }),
+    gen(GD2, A, "carousel", slide(2, "CAR2"), [`${S}/d2.png`], "2026-12-10T10:00:22Z"),
+    gen(GD3, A, "carousel", slide(3, "CAR2"), [`${S}/d3.png`], "2026-12-10T10:00:23Z"),
     gen(GF, B, "model", runParams(CAT), [`${S}/gf.png`], "2026-12-10T10:00:11Z"),
     gen(GFW, B, "workflow", { workflow: { runId: RF, stepId: "s1", key: "k" } }, [`${S}/rf.png`], "2026-12-10T10:00:12Z"),
   ],
@@ -261,6 +267,7 @@ try {
     `/history/ab/p-002`, `/history/00/c-005`, `/history/00`, `/history?run=BATCH1`, `/history?run=00`, `/history?run=00&item=p-001`, `/history?run=00&item=p-002`, `/history?run=00`,
     `/history/ab/p-002`, `/history/ab/p-002`, NOT_FOUND, NOT_FOUND, NOT_FOUND, NOT_FOUND, NOT_FOUND, NOT_FOUND,
   ]);
+  check("(a) a carousel's slides are read without the archived ones (in the Trash): a later slide stays where it is, a carousel whose first slide is in the Trash opens on History's entry (its second slide's id), an archived slide itself is not found", [await openTargetOf(sbA, L(GC1)), await openTargetOf(sbA, L(GC2)), await openTargetOf(sbA, L(GC3)), await openTargetOf(sbA, L(GD3)), await openTargetOf(sbA, L(GD1))], [`/history?run=${GC1}&item=p-001`, `/history?run=${GC1}&item=p-002`, null, `/history?run=${GD2}&item=p-002`, null]);
   check("(a) not one answer names another account's id", [...rootGot, ...runGot, ...openGot].filter((u) => FOREIGN.some((f) => u.toLowerCase().includes(f.toLowerCase()))), []);
   check("(a) an unknown labId goes back to the page with the flag (the segment kept, colon encoded)", [await newOpen(L(id(97)), sbA), openMissingPathOf("x%3A0"), openMissingPathOf("%E0%A4%A")], [`/o/${encodeURIComponent(L(id(97)))}?missing=1`, "/o/x%3A0?missing=1", "/o/%25E0%25A4%25A?missing=1"]);
 
