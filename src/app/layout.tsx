@@ -12,6 +12,7 @@ import { HISTORY_EARLY_BOOT } from "@/lib/early/historyEarly";
 import { TRENDING_EARLY_BOOT } from "@/lib/early/trendingEarly";
 import { SAVED_EARLY_BOOT } from "@/lib/early/savedEarly";
 import { CHARACTER_EARLY_BOOT } from "@/lib/early/characterEarly";
+import { PROFILES_EARLY_BOOT } from "@/lib/early/profilesEarly";
 
 // Type: the system stack, no web fonts — hairline.css sets --font-ui / --font-num to the system UI and mono stacks.
 
@@ -66,6 +67,9 @@ export default function RootLayout({
         {/* C1: a document load of one character's page (/characters/<uuid>) starts her Made with page and the character
             list now (src/lib/early/characterEarly.ts); an async module beside the others, for the same reason */}
         <script type="module" async dangerouslySetInnerHTML={{ __html: CHARACTER_EARLY_BOOT }} />
+        {/* P1b: a document load of /trending (no query) or /saved (no folder) starts the followed profiles' read now, for the
+            tiles' character names (src/lib/early/profilesEarly.ts); an async module beside the others, for the same reason */}
+        <script type="module" async dangerouslySetInnerHTML={{ __html: PROFILES_EARLY_BOOT }} />
         {/* React hoists these to <head>: media host handshakes start before the first thumb/video request */}
         <link rel="preconnect" href={BRAND.storageUrl} />
         <link rel="preconnect" href="https://ascensus-storage.adam-mgmt-pro.workers.dev" />
