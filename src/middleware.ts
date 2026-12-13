@@ -108,7 +108,8 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
     pathname === "/api/mcp" || pathname.startsWith("/api/mcp/") || // the MCP server: a per-user token in the path, resolved by the route
     pathname === "/api/agency/raw-outfits" || // RI1: the agency's raw-outfit intake — an api_tokens bearer, resolved by the route
     pathname.startsWith("/api/cron") || // Vercel Cron authenticates by CRON_SECRET bearer, not session
-    pathname === "/api/workflows/tick"; // pg_cron's minute tick (docs/WORKFLOWS.md): WORKFLOWS_TICK_SECRET bearer
+    pathname === "/api/workflows/tick" || // pg_cron's minute tick (docs/WORKFLOWS.md): WORKFLOWS_TICK_SECRET bearer
+    (process.env.NODE_ENV !== "production" && pathname.startsWith("/dev/")); // MQ1: dev-only previews (app/dev — 404 in production)
   // (crossSite.isMachineApiPath is this list's /api part — scripts/hardening-golden.mts keeps the two in step)
 
   // a browser-navigation /api path (crossSite.isBrowserNavigationApiPath — the OAuth start and callback) goes on to its

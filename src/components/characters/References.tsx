@@ -54,6 +54,8 @@ import {
   type PickCell,
 } from "./slotsModel";
 import Portal from "./Portal";
+import { fitStyle, sheetFits, type SlotFit } from "./sheetFit";
+import { useSubjectBoxes } from "./useSubjectBoxes";
 import { slotLightboxItems } from "./slotLightbox";
 import TurnVideos from "./TurnVideos";
 
@@ -185,6 +187,14 @@ export default function References({
   dropping: firstDropping = false,
 }: ReferencesProps) {
   const sa = useMemo(() => slotAssets(c), [c]);
+  // SA1: her figures lined up whatever each picture's framing (sheetFit.ts) — the person's box in each tile's picture
+  const tileUrls = useMemo(() => Object.values(sa.bySlot).flatMap((a) => (a ? [slotPictureUrl(a)] : [])), [sa]);
+  const subjectBoxes = useSubjectBoxes(tileUrls);
+  const fits = useMemo(() => {
+    const boxes: Record<number, (typeof subjectBoxes)[string] | undefined> = {};
+    for (const [n, a] of Object.entries(sa.bySlot)) if (a) boxes[Number(n)] = subjectBoxes[slotPictureUrl(a)];
+    return sheetFits(boxes, phone ? "phone" : "desktop");
+  }, [sa, subjectBoxes, phone]);
   // her 360° videos — the panels left of the sheet (VID4); none → no panel, the sheet the full width
   const videos = useMemo(() => herVideos(c), [c]);
   const [view, setView] = useState<ReferencesView>(firstView);
@@ -324,6 +334,7 @@ export default function References({
         key={n}
         n={n}
         asset={asset}
+        fit={fits[n] ?? null}
         up={up}
         held={held}
         fail={failed.has(n)}
@@ -541,9 +552,11 @@ export default function References({
 
 /** One slot: the tile with its button, the picture or the figure and the add mark, Options (1440), the bar while a
  *  picture goes up; the number under it (14–18 with their marks); its menu (`children`). */
-function SlotPos({ n, asset, up, held, fail, over, menuOpen, busy, gender, phone, eager, drop, onHit, onOptions, children }: {
+function SlotPos({ n, asset, fit, up, held, fail, over, menuOpen, busy, gender, phone, eager, drop, onHit, onOptions, children }: {
   n: number;
   asset: CharacterAsset | null;
+  /** SA1: where its picture goes in the tile (lined up with its row), else null = the plain fit */
+  fit: SlotFit | null;
   up: PendingUpload | null;
   /** an extra is being put in it — its button is off (aria-disabled) as while a picture goes up */
   held: boolean;
@@ -578,7 +591,10 @@ function SlotPos({ n, asset, up, held, fail, over, menuOpen, busy, gender, phone
         ) : t.src ? (
           <>
             {/* IMG1: the 400 px thumb at once, then the same picture resized for the tile's real width × the screen's density */}
-            <CrispImg className="pic" url={t.src} {...fileSize(asset, t.src)} eager={eager} draggable={false} />
+            {/* SA1: lined up with its row, the picture sits in a box placed by the person in it (sheetFit.ts) */}
+            <FitBox fit={fit}>
+              <CrispImg className="pic" url={t.src} {...fileSize(asset, t.src)} eager={eager} draggable={false} />
+            </FitBox>
             {!phone && (
               <button
                 type="button"
@@ -621,6 +637,17 @@ function SlotPos({ n, asset, up, held, fail, over, menuOpen, busy, gender, phone
       </span>
       {children}
     </div>
+  );
+}
+
+/** SA1: the picture's box placed by the person in it (sheetFit.ts), or the picture as it is (the plain fit) */
+function FitBox({ fit, children }: { fit: SlotFit | null; children: ReactNode }) {
+  return fit ? (
+    <span className="fit" style={fitStyle(fit)}>
+      {children}
+    </span>
+  ) : (
+    <>{children}</>
   );
 }
 

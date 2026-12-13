@@ -70,6 +70,8 @@ const nextConfig: NextConfig = {
     // /api/models/estimate (models/validate → upscaleStart → wan/media) — sharp only (none spawns ffmpeg).
     "/api/trending/mark": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/characters": [...SHARP_LINUX],
+    // SA1: the sheet's line-up reads a picture's alpha with sharp (lib/subjectBoxServer.ts)
+    "/api/characters/subject-box": [...SHARP_LINUX],
     "/api/search": [...SHARP_LINUX],
     "/api/models/estimate": [...SHARP_LINUX],
     // RV1a (2026-12-05, docs/VOICE.md): RealVoice mixes the voice note with ffmpeg (src/lib/voice/mixer.ts) and measures
