@@ -100,7 +100,8 @@ const kindOf = (makes: TrayMakes, f: Pick<TrayRunFacts, "page">): "image" | "vid
 
 /** Where a click on a run goes (see the header):
  *  - a Studio try (no page; a Cut-out / Depth tool's try) → the Studio with it on show in its session (`show`: the bar
- *    stays as it was left);
+ *    stays as it was left); BS1: a try whose session was deleted joins the session open there, for good (holderOf →
+ *    the sessions route's adopt);
  *  - Seedance creative's Write (page "sc-step"; ET2: no new ones) → Seedance creative on her (`for`);
  *  - a carousel's slide again → that carousel's try; her voice laid on a video → that video's try (`show`);
  *  - a step of the bar with no try of its own (the Meta prompt again, the Prompt tool's answer) → the Studio;

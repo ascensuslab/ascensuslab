@@ -9,6 +9,8 @@
 // SR2: `removeTries` takes picked tries out of a session the same way (at once, saved behind, put back if the save fails).
 // SM1: "Only my sessions" (kept in this browser per person) leaves the chips of the sessions this person made, and the open
 // one (`shown`); Delete follows mayDeleteSession (a manager: only theirs) — the server refuses the same.
+// BS1: the ⋯ menu asks `running` before it offers Delete (a session with a try still queued or running stays; the
+// server refuses it too); `adopt` = a try whose session is gone, opened by its link, joins the session you are in.
 // OP9 (vi) (openKept.ts): the answer read when the Studio was last left in this tab paints at once, for the same keeper
 // and kept session; the fresh read is always made and replaces it (openPrimed.refreshOpen: the strip and the states read
 // again). While the kept answer shows, a change to the sessions (add, rename, clear, delete, take tries out, "Only my
@@ -55,6 +57,10 @@ export type Sessions = {
   remove: (id: string) => void;
   /** SR2: these tries (tile keys: a try's id, or `<run>#<take>`) leave the session; the runs stay in History */
   removeTries: (id: string, keys: readonly string[]) => void;
+  /** BS1: how many tries in the session are still queued or running (the server's count, read when asked) */
+  running: (id: string) => Promise<number>;
+  /** BS1: a try whose session is gone joins this session for good (its run's stamp is moved; organisation only) */
+  adopt: (id: string, runId: string) => void;
 };
 
 const MINE_KEY = "studio-sessmine:v1";
@@ -297,6 +303,26 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
     },
     [list, open?.id, pick, me, mineOn, setMine],
   );
+  const running = useCallback(
+    async (id: string): Promise<number> => {
+      const x = list?.find((s) => s.id === id);
+      if (!x || !(await saved(id))) return 0;
+      const merged = x.mergedIds?.length ? `&merged=${encodeURIComponent(x.mergedIds.join(","))}` : "";
+      return (await call<{ running: number }>(`/api/studio/sessions?busy=${encodeURIComponent(id)}${merged}`)).running;
+    },
+    [list],
+  );
+  const adopt = useCallback((id: string, runId: string) => {
+    void saved(id).then(async (on) => {
+      if (!on) return;
+      const res = await fetch("/api/studio/sessions", { method: "PATCH", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, adopt: runId }) }).catch(() => null);
+      // 409: a session holds it after all, or it is still running; 404: not a Studio try of the strip — either way it
+      // stays shown here for this visit, as it is
+      if (res && (res.ok || res.status === 409 || res.status === 404)) return;
+      const body = res ? ((await res.json().catch(() => null)) as { error?: string } | null) : null;
+      failed("Not moved to this session")(new Error(body?.error ?? "The sessions did not answer."));
+    });
+  }, []);
   // OP9 (vi): the changes, made at once, or — while a kept answer shows — once the fresh one is in (on the latest state)
   const acts = useRef<Acts | null>(null);
   useEffect(() => {
@@ -318,5 +344,5 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
   }, [hold]);
   const filter = useMemo<SessionFilter | null>(() => (open ? filterOfSession(open) : null), [open]);
   const mine = useMemo(() => ({ on: mineShown, any: anyMine, set: later.setMine }), [mineShown, anyMine, later]);
-  return { list, shown, mine, canDelete, open, filter, pick, add: later.add, rename: later.rename, clear: later.clear, remove: later.remove, removeTries: later.removeTries };
+  return { list, shown, mine, canDelete, open, filter, pick, add: later.add, rename: later.rename, clear: later.clear, remove: later.remove, removeTries: later.removeTries, running, adopt };
 }
