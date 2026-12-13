@@ -66,3 +66,16 @@ answer offered a prompt box, his reply opened with "Yeah".
 Gates: tsc 0 · lint 0 errors · happywan:golden 19/19 (P7, S5 new) · seedance-creative:golden 22 (repinned: no face →
 her other picture is @Image1; nothing of her → refused) · character-swap 297/297 · character-swap-video 225/225 ·
 describe 76/76 · voice-engine 19/19 · carousel:templates 77/77 · wan:golden 7/7 · build clean. Not walked logged in.
+
+## HFD3 · references are one plain list (12-13 ~04:00Z)
+
+**The owner, 12-13 03:58Z, with a screenshot of the empty "Body" / "Outfit" places:** "this should be removed like no
+need to have the name of whats expected … it should just be references … whats added by default is recommended."
+- Motion control and Seedance creative: her references = ONE plain list. Her suggested pictures come in when she is
+  picked; × takes one out (no empty place is left behind, no place names what is expected); one plain "Drop more
+  pictures" place adds (a Library picture = her outfit, anything else one more of her); ↶ on it puts her suggested
+  pictures back. A drop on a picture replaces it. No character: one "Pick her" place.
+- Character swap: her three the same way — taken out leaves no named place; one plain place fills what the swap
+  lacks. Carousel: "Pick her" instead of "Face" / "Bust".
+- Kept: Seedance creative's "Product / Prop / Scene" add places (each tells Neon what the picture is; nothing is
+  expected there).

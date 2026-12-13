@@ -129,31 +129,45 @@ export function SwapPics({ video, herName, items, incoming = 0, seconds, max, he
   onHerSet: (k: keyof HerThree, v: null | undefined) => void;
 }) {
   const what = video ? "reel" : "picture";
-  const hers = HER_KEYS.map((k): PicSlot => {
+  // HFD3 (the owner 12-13: "it should just be references", no place naming what is expected): her three as a plain list —
+  // the ones there, then (one taken out) ONE plain place: a pick or a drop there fills what the swap still lacks
+  const hers = HER_KEYS.flatMap((k): PicSlot[] => {
     const name = HER_LABELS[k].name;
     const url = her[k];
-    return {
+    if (!url) return [];
+    return [{
       key: k,
-      pic: url ? { url, kind: "image", label: HER_LABELS[k].alt, from: "" } : null,
-      // the owner, 12-01 13:27Z: "face, bust, body … Just remove this tag, it's kind of a useless tag" — the empty
-      // place still says which one is missing
+      pic: { url, kind: "image", label: HER_LABELS[k].alt, from: "" },
       tag: "",
-      // HFD2, the owner 12-13: a click on a reference opens the Lightbox; an empty place picks in Her photos
-      onClick: url ? () => onOpen(url) : (onPickHer ?? (() => onHer(k))),
-      clickLabel: url
-        ? `${name} — see it bigger. Drop another picture on it to replace it`
-        : onPickHer
-          ? "Pick her"
-          : `Pick her ${name.toLowerCase()} for this bar in Her photos, or drop one here`,
-      empty: name,
-      onRemove: url ? () => onHerSet(k, null) : null,
+      onClick: () => onOpen(url),
+      clickLabel: `${name} — see it bigger. Drop another picture on it to replace it`,
+      empty: "",
+      onRemove: () => onHerSet(k, null),
       onBack: swapped[k] !== undefined ? () => onHerSet(k, undefined) : null,
       backLabel: `Put her own ${name.toLowerCase()} back`,
-      on: herFor === k,
       place: onPickHer ? undefined : herPlace(k),
       over: herOver[k],
-    };
+    }];
   });
+  const lacks = HER_KEYS.find((k) => !her[k]);
+  if (lacks) {
+    const taken = HER_KEYS.filter((k) => !her[k] && swapped[k] !== undefined);
+    hers.push({
+      key: "her:add",
+      pic: null,
+      tag: "",
+      onClick: onPickHer ?? (() => onHer(lacks)),
+      clickLabel: onPickHer ? "Pick her" : "Add a picture of her: drop one here, or pick one in Her photos",
+      empty: onPickHer ? "Pick her" : herFor === lacks ? "Pick on the right" : "Drop a picture",
+      onRemove: null,
+      onBack: taken.length ? () => taken.forEach((k) => onHerSet(k, undefined)) : null,
+      backLabel: "Put her own pictures back",
+      on: herFor === lacks,
+      add: true,
+      place: onPickHer ? undefined : herPlace(lacks),
+      over: herOver[lacks],
+    });
+  }
   // 12-01, the owner: the pictures to swap and her three must not read as one generation's references — two labelled
   // groups; several pictures are marked Bulk, one run each
   const bulk = items.length > 1;

@@ -97,10 +97,18 @@ export function useSeedanceCreative(opts: {
     (pic: StudioPic, spot?: string | null) => {
       const to = (spot as ScPickFor | null | undefined) || pickFor || (pic.her ? "extra" : "product");
       setPickFor(null);
+      // HFD3: her list's plain place — a Library picture is her outfit (while she has none)
+      if (to === "extra" && pic.from === "Library" && !her.outfit) return setHer("outfit", pic.url);
       if ((SC_HER_KEYS as readonly string[]).includes(to)) setHer(to as ScHerKey, pic.url);
       else addItem(to as ScItem["role"], pic);
     },
-    [pickFor, setHer, addItem],
+    [pickFor, her.outfit, setHer, addItem],
+  );
+  /** HFD3: one of her suggested pictures taken out (↶ on her add place puts them back) */
+  const removedOwn = SC_HER_KEYS.some((k) => !!own[k] && !her[k]);
+  const restoreOwn = useCallback(
+    () => setSettings((s) => ({ ...s, her: Object.fromEntries(Object.entries(s.her).filter(([, v]) => v !== "")) })),
+    [setSettings],
   );
 
   // ── his manifest: the tags on the tiles, the order Seedance gets ──
@@ -278,7 +286,7 @@ export function useSeedanceCreative(opts: {
   );
 
   return {
-    settings, setSettings, clip, setClip, clipMax: SC_CLIP_MAX_S, own, her, items, setHer, picked, addItem, removeItem, nameItem, pickFor, setPickFor, put,
+    settings, setSettings, clip, setClip, clipMax: SC_CLIP_MAX_S, own, her, items, setHer, picked, removedOwn, restoreOwn, addItem, removeItem, nameItem, pickFor, setPickFor, put,
     manifest, tagOf, images, model, panel, formValues, sent, set, setParam, length, lengthField, condensed,
     writing, writeWhy, writeUsd, write, report, missing, blocked, usd, generate, lbExtra,
   };
