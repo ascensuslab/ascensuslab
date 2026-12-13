@@ -21,6 +21,7 @@ import { apiCall, type ApiMethod } from "@/lib/apiCall";
 import { cachedFetch, invalidate } from "@/lib/clientCache";
 import type { PresignScope } from "@/lib/uploadClient";
 import { offerUndo } from "@/lib/trash/undo";
+import { dropCharacterEarly } from "@/lib/early/characterEarly";
 
 export type WardrobeKind = "outfit" | "background" | "misc";
 /** Every kind, in the finder's tab order. */
@@ -353,12 +354,17 @@ const CHARACTERS_KEY = "characters";
 /** A write: whatever its answer (it may have landed although the answer was lost), every cached wardrobe list
  *  is dropped before the caller hears back — and with `characters`, the characters' list too: it embeds each
  *  character's default outfit, which a move / rename / removal changes (a removal clears it). */
-const write = <T>(method: ApiMethod, url: string, body: unknown, characters = true) =>
-  call<T>(method, url, body).finally(() => {
+const write = <T>(method: ApiMethod, url: string, body: unknown, characters = true) => {
+  if (characters) dropCharacterEarly(); // C1 / C2: nor the early character list (it embeds the outfit), at its start…
+  return call<T>(method, url, body).finally(() => {
     invalidate(WARDROBE_PREFIX);
     takeLibraryEarly(); // OP10: a write drops the document's early read too — the next read is a new one
-    if (characters) invalidate(CHARACTERS_KEY);
+    if (characters) {
+      dropCharacterEarly(); // …and when it answers
+      invalidate(CHARACTERS_KEY);
+    }
   });
+};
 
 export type NewWardrobeItem = {
   kind: WardrobeKind;

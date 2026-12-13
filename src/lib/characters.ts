@@ -28,7 +28,8 @@ import {
 } from "@/lib/wan/types";
 import { apiCall, type ApiMethod } from "@/lib/apiCall";
 import { cachedFetch, invalidate } from "@/lib/clientCache";
-import { isCharactersAnswer, takeCharactersEarly } from "@/lib/early/charactersEarly";
+import { CHARACTERS_READ_PATH, isCharactersAnswer, takeCharactersEarly } from "@/lib/early/charactersEarly";
+import { dropCharacterEarly } from "@/lib/early/characterEarly";
 import { wardrobePic, type WardrobeItem } from "@/lib/wardrobe";
 import type { BodyLook } from "@/lib/bodyLook";
 import type { StoredLook } from "@/lib/characterSwap/look";
@@ -377,10 +378,15 @@ const call = <T>(method: ApiMethod, url: string, body?: unknown) => apiCall<T>(m
 export const CHARACTERS_KEY = "characters";
 
 /** A write: the cached list is dropped whatever the answer (a write may have landed although its answer
- *  was lost), before the caller hears back — the read it does next is fresh. */
+ *  was lost), before the caller hears back — the read it does next is fresh. C1 / C2: the early reads (the list, her
+ *  Made with page — lib/early/characterEarly.ts) are dropped at its start and again when it answers (a press while it
+ *  was in flight read too early), the marks left. */
 const write = <T>(method: ApiMethod, url: string, body: unknown) => {
-  takeCharactersEarly(); // a list read before this write is never used after it (dropped, the mark left)
-  return call<T>(method, url, body).finally(() => invalidate(CHARACTERS_KEY));
+  dropCharacterEarly();
+  return call<T>(method, url, body).finally(() => {
+    dropCharacterEarly();
+    invalidate(CHARACTERS_KEY);
+  });
 };
 
 /** The user's characters, newest first, assets grouped by role, default outfit embedded. Through the client cache:
@@ -392,14 +398,15 @@ export async function fetchCharacters(): Promise<CharacterWithAssets[]> {
   return list.slice();
 }
 
-/** fetchCharacters' read: the document's early list when a document load of /history started one (taken once, under
- *  10 s, a clean answer only — lib/early/charactersEarly.ts), else the GET. With nothing early (every other page) it is
+/** fetchCharacters' read: the document's early list when a document load of /history or of one character's page
+ *  (C1, lib/early/characterEarly.ts) started one (taken once, under 10 s, a clean answer only — lib/early/
+ *  charactersEarly.ts), else the GET (CHARACTERS_READ_PATH, the boot's URL). With nothing early (every other page) it is
  *  the GET alone, as before. `host` is for the golden. */
 export async function readCharacterList(host?: Record<string, unknown>): Promise<CharacterWithAssets[]> {
   const early = host ? takeCharactersEarly(host) : takeCharactersEarly();
   const got = early ? await early.catch(() => null) : null;
   if (isCharactersAnswer(got)) return got.characters as CharacterWithAssets[];
-  return (await call<{ characters?: CharacterWithAssets[] }>("GET", "/api/characters")).characters ?? [];
+  return (await call<{ characters?: CharacterWithAssets[] }>("GET", CHARACTERS_READ_PATH)).characters ?? [];
 }
 
 export async function createCharacter(input: NewCharacter): Promise<CharacterWithAssets> {

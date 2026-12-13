@@ -7,13 +7,15 @@
 // origin, a plain left press, not a new tab / download, not the page already open; the path must match exactly).
 // A warmer is called with (the link's URL, who: the keeper's "account~actor", resolved once here) and must be cheap and
 // idempotent, since pointerdown + click both call it: each row goes through a read that shares one in flight.
-// To warm another page: one row in WARMERS.
+// To warm another page: one row in WARMERS. A page whose path holds an id (C2, 2026-12-13: one character's page) is a
+// row in WARMER_PATTERNS instead: a pinned test of the path → the page's key; the page on screen (the same key) never warms.
 
 import { useEffect } from "react";
 import { keptSessionOf, startOpen } from "@/components/studio/play/openEarly";
 import { useKeeper } from "@/components/studio/play/keep/useKept";
 import { pressedPathOf } from "./warmRule";
 import { warmSavedEarly } from "@/lib/early/savedEarly";
+import { characterPageIdOf, warmMadeWithEarly } from "@/lib/early/characterEarly";
 
 export type Warmer = (url: URL, who: string) => void;
 
@@ -32,19 +34,41 @@ export const WARMERS: Readonly<Record<string, Warmer>> = {
   },
 };
 
-/** the warmer this press starts, with the link's URL — or null. Pure: scripts/library-early-golden.mts pins it. */
+/** a row for pages whose path holds an id: `pageOf` (pure) → the page's key, or null when the path is not this page */
+export type WarmPattern = { pageOf: (path: string) => string | null; warm: Warmer };
+/** pattern rows, tried in order after the exact table */
+export const WARMER_PATTERNS: readonly WarmPattern[] = [
+  // C2: one character's page (/characters/<uuid> — characterEarly.ts's test, the boot's): her Made with page into the
+  // boot's slot (warmMadeWithEarly; one read per pointerdown + click). No list read: the list's client cache has her.
+  {
+    pageOf: characterPageIdOf,
+    warm: (url) => {
+      warmMadeWithEarly(url.pathname);
+    },
+  },
+];
+
+/** the warmer this press starts, with the link's URL — or null. Pure: scripts/library-early-golden.mts pins it
+ *  (the pattern rows: scripts/character-early-golden.mts). */
 export function warmOf(
   ev: { type: string; pointerType?: string; button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean },
   a: { href: string; target?: string; download?: boolean } | null,
   here: { origin: string; pathname: string },
   table: Readonly<Record<string, Warmer>> = WARMERS,
+  patterns: readonly WarmPattern[] = WARMER_PATTERNS,
 ): { warm: Warmer; url: URL } | null {
   if (!a) return null;
   if (ev.type === "pointerdown" && ev.pointerType !== "mouse") return null; // touch / pen: a scroll starts here too; their click comes
   if (ev.type !== "pointerdown" && ev.type !== "click") return null;
   const path = pressedPathOf(a, ev, here);
-  if (path === null || !Object.prototype.hasOwnProperty.call(table, path)) return null;
-  return { warm: table[path], url: new URL(a.href, here.origin) };
+  if (path === null) return null;
+  if (Object.prototype.hasOwnProperty.call(table, path)) return { warm: table[path], url: new URL(a.href, here.origin) };
+  for (const p of patterns) {
+    const page = p.pageOf(path);
+    // never the page on screen: the same page by its key (another spelling of its path included)
+    if (page !== null) return page === p.pageOf(here.pathname) ? null : { warm: p.warm, url: new URL(a.href, here.origin) };
+  }
+  return null;
 }
 
 /** the app shell's one pair of listeners */
