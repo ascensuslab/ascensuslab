@@ -7,13 +7,19 @@ const SHARP_LINUX = [
 ];
 
 const nextConfig: NextConfig = {
-  // OP2 (2026-12-07, audit PF-2): the client router keeps a page it rendered for 30 s (dynamic) / 3 min (static or a
-  // loading.tsx shell), so Back / a tab seen moments ago returns without a server round trip. Safe because no (app) page
-  // holds data that a write changes in its server render: every list (Feed, Library, Saved, Trending, History, the
-  // Studio) reads in the browser on mount, and a page is remounted on every visit, so its hooks read fresh anyway. The
-  // server passes only resolve redirects (o/[labId], playground, history/[run]) and stable flags (feed's trashReady).
-  // router.refresh() (account name, sign-in) still drops the cache.
-  experimental: { staleTimes: { dynamic: 30, static: 180 } },
+  // OP2 (2026-12-07, audit PF-2): the client router keeps a page it rendered, so Back / a tab seen moments ago returns
+  // without a server round trip. OP9 (vii) (2026-12-13, Daniel's yes 04:43Z on "Let pages you opened in the last 3
+  // minutes reopen without a server trip?"): 180 s for every page (dynamic was 30), so a return within 3 min skips the
+  // trip to the function in Frankfurt and the Studio paints its kept tries at once (studio/play/openKept.ts).
+  // Safe because no (app) page holds data that a write changes in its server render: every list (Feed, Library, Saved,
+  // Trending, History, the Studio) reads in the browser on mount, and a page is remounted on every visit, so its hooks
+  // read fresh anyway. The server passes that a page does are stable or a redirect: dubbing's gate, feed's trashReady,
+  // o/[labId] and playground (the audit's read of main, 12-13). router.refresh() (account name, sign-in, sign-out) still
+  // drops the cache.
+  // The lock window: a cached return makes no server request, so the middleware's account check (lib/mwLock.ts) runs at
+  // the next page the router has to fetch — a locked account may move between pages it saw in the last 3 min (was 30 s);
+  // every /api route still refuses it at once (requireActiveUser), so those pages read nothing new.
+  experimental: { staleTimes: { dynamic: 180, static: 180 } },
   // Every route that SPAWNS the ffmpeg-static binary lists it here — keep it out of the bundler but
   // inside the traced function files (Fluid Compute allows the ~80MB binary; first used by the Board's
   // trim, Phase Z7). Wan 3.0 (2026-09-24): both video routes spawn it — analyze measures the clip and
