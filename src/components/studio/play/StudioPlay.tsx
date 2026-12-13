@@ -66,7 +66,7 @@ import { useAccount } from "@/components/shell/AppShell";
 import { LIPSYNC_ENGINES, herVoicePriceOf, herVoicePriceText, type HerVoiceStamp } from "@/lib/voice/herVoice";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { InputsPickerProvider } from "./swap/InputsRow";
-import { UNDO_MS, toast } from "@/components/ui/feedback";
+import { toast } from "@/components/ui/feedback";
 import { lowResOk } from "@/components/ui/lowResConfirm";
 import { confirm } from "@/components/ui/Dialog";
 import HoverTips, { tipAttrs } from "@/components/ui/HoverTips"; // RV1c: Her voice's settings explain themselves on hover (Video Studio)
@@ -122,7 +122,6 @@ import { VOICE_ENGINE, VOICE_NAME, isVoiceEngine } from "@/lib/studio/voiceEngin
 import { useVoiceEngine } from "./voice/useVoiceEngine";
 import { VOICE_PLACE, VoiceBlock, VoiceFoot } from "./voice/VoiceBar";
 import { SC_ENGINE, SC_NAME, isScEngine } from "@/lib/studio/seedanceCreative";
-import { scPromptOf, scWriteLanding, scWriteUndo } from "@/lib/studio/scWriteHandoff";
 import { useSeedanceCreative } from "./seedanceCreative/useSeedanceCreative";
 import { SC_CLIP_PLACE, SC_PICS_PLACE, ScBlock, ScFoot, scSpotOf } from "./seedanceCreative/SeedanceCreativeBar";
 import { HW_ENGINE, HW_NAME, isHwEngine } from "@/lib/studio/happywanEngine";
@@ -372,11 +371,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // NT1: a hand-off that arrives while the Studio is open (a tray row clicked here) runs the effect below again; the
   // effect itself reads window.location and applies each query once (urlHanded)
   const urlQuery = useSearchParams()?.toString() ?? "";
-  // NT1: the draft as it is now (the Seedance creative write's hand-off lands after its read, over the bar as it is then)
-  const draftNow = useRef<StudioDraft | null>(null);
-  useEffect(() => {
-    draftNow.current = draft;
-  });
   // NT1: a try put on show lands on Output (not a source tab, not the session in full)
   const { showOutput } = side;
   const { set: setSessFull } = sessView;
@@ -424,10 +418,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     // her picture; ?engine=character-swap&carousel=<Trending id> puts that post's slides in Character swap's place
     let carouselId: string | null = null;
     let photo: string | null = null;
-    // NT1: ?show=<run> — that try on show in its own session, the bar untouched; ?write=<run> (with
-    // engine=seedance-creative) — that Write's prompt back in the bar
+    // NT1: ?show=<run> — that try on show in its own session, the bar untouched (ET2: an old Write's ?write=<run> opens
+    // Seedance creative alone — it has no prompt box any more)
     let show: string | null = null;
-    let write: string | null = null;
     try {
       const q = new URLSearchParams(window.location.search);
       const kp = q.get("kind");
@@ -454,8 +447,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       tpl = /^[0-9a-f-]{36}$/i.test(t) ? t.toLowerCase() : null;
       const sh = (q.get("show") ?? "").trim();
       show = !open && /^[0-9a-f-]{36}$/i.test(sh) ? sh.toLowerCase() : null;
-      const wr = (q.get("write") ?? "").trim();
-      write = engine === SC_ENGINE && /^[0-9a-f-]{36}$/i.test(wr) ? wr.toLowerCase() : null;
     } catch {
       open = null;
     }
@@ -483,27 +474,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       if (want.length) queueMicrotask(() => setWantReels(want));
       const post = carouselId;
       if (post) queueMicrotask(() => setWantCarousel(post));
-      if (write) {
-        const runId = write;
-        getRun(runId)
-          .then((v) => {
-            const d = draftNow.current;
-            if (!d) return;
-            const l = scWriteLanding(d, v);
-            if (l.kind === "failed") return toast({ kind: "err", title: "Neon did not write", detail: l.why });
-            if (l.kind === "same") return;
-            setDraftState(l.draft);
-            if (l.kind === "landed") {
-              const landed = scPromptOf(l.draft);
-              toast({
-                kind: "ok",
-                title: "Neon's prompt is in the box",
-                ...(l.was.trim() ? { action: { label: "Undo", run: () => setDraft((x) => scWriteUndo(x, landed, l.was)) }, ms: UNDO_MS } : {}),
-              });
-            }
-          })
-          .catch((e: unknown) => toast({ kind: "err", title: "Not opened", detail: e instanceof Error ? e.message : String(e) }));
-      }
       router.replace(BASE);
       return;
     }
@@ -716,8 +686,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // VE4: the Voice tries that have finished (the bar's ElevenLabs credits are read again when one does)
   const voiceSettled = runs.tries.filter((t) => isVoiceEngine(t.model) && tries.byId[t.id] && tries.byId[t.id].status !== "working").length;
   const voice = useVoiceEngine({ on: voiceOn, draft, setDraft, character, seconds: (url) => sizes.get(url)?.seconds ?? null, add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })), settled: voiceSettled });
-  const sc = useSeedanceCreative({ on: scOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })), templates: templates.list });
-  const hw = useHappyWan({ on: hwOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })), templates: templates.list });
+  const sc = useSeedanceCreative({ on: scOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
+  const hw = useHappyWan({ on: hwOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
   const krea2 = useKrea2Press({ on: krea2On, draft, character, setDraft, add: runs.add, drop: runs.drop, select: setSel });
   // CB2: the Carousel's bar and press
   const carousel = useCarousel({ on: carouselOn, draft, setDraft, character, add: runs.add, drop: runs.drop, select: setSel });
@@ -953,7 +923,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const voiceReady = useBarPlace(voiceOn ? { id: VOICE_PLACE, order: 0, accepts: reelAccepts(`The ${VOICE_NAME} engine takes a video`), put: (p) => voice.setVideo(p), showsIncoming: true } : null);
   const incomingVoice = useIncoming(voiceOn ? VOICE_PLACE : null);
   // SC1: Seedance creative's places — the clip (one, whole: LS1 — the Length condenses a long reel, so nothing is cut on
-  // the way in; one longer than Neon watches is refused by Write in words), her four / more of her / a product, prop or
+  // the way in; one longer than Neon watches is refused by Generate in words), her four / more of her / a product, prop or
   // scene (an aimed spot per tile), and any other picture (the place clicked for, else by kind)
   const scClipReady = useBarPlace(scOn ? { id: SC_CLIP_PLACE, order: 0, accepts: reelAccepts("The clip is a video: Neon watches it"), put: (p) => sc.setClip(p), showsIncoming: true } : null);
   const incomingSc = useIncoming(scOn ? SC_CLIP_PLACE : null);
@@ -1416,6 +1386,21 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     };
   }, [shownId, shownEnded, shownModel, shownRead]);
   const shownUsed = shownRead && shownRead !== "none" ? openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, newDraft()) : null;
+  // ET2: Seedance creative's prompt is Neon's, written during the run — its run's `prompt` output (in the app's tags),
+  // read once for a try whose stamp holds none
+  const [ranPrompt, setRanPrompt] = useState<Record<string, string>>({});
+  const ranId = shownId && shownEnded && shownModel === SC_ENGINE && !!shownUsed && !shownUsed.prompt.trim() && ranPrompt[shownId] === undefined ? shownId : null;
+  useEffect(() => {
+    if (!ranId) return;
+    let live = true;
+    getRun(ranId)
+      .then((rv) => live && setRanPrompt((m) => ({ ...m, [ranId]: typeof rv.outputs?.prompt === "string" ? normalizeTags(rv.outputs.prompt) : "" })))
+      .catch(() => live && setRanPrompt((m) => ({ ...m, [ranId]: "" })));
+    return () => {
+      live = false;
+    };
+  }, [ranId]);
+  const shownPrompt = shownUsed?.prompt.trim() ? shownUsed.prompt : ((shownId ? ranPrompt[shownId] : undefined) ?? shownUsed?.prompt ?? "");
   // DM1: the pictures the try on show was sent with — a step's picture dragged into the bar is that same picture (the
   // Trending original it is), so what is made from it is linked to that original (source/dragMedia.tsx)
   const shownPics: readonly StudioPic[] | null = !shown
@@ -2043,8 +2028,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         <div className="st-infosec st-infoprsec">
                           <span className="st-infohd">
                             <span className="k">Prompt</span>
-                            {shownUsed.prompt.trim() ? (
-                              <button type="button" className="bp-hbtn st-copy" onClick={() => copyPrompt(shown.id, shownUsed.prompt)} title="Copy this try's prompt">
+                            {shownPrompt.trim() ? (
+                              <button type="button" className="bp-hbtn st-copy" onClick={() => copyPrompt(shown.id, shownPrompt)} title="Copy this try's prompt">
                                 {copiedTry === shown.id ? (
                                   <>
                                     {Icon.check(11)} Copied
@@ -2056,7 +2041,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                             ) : null}
                           </span>
                           <p className="st-infoprompt" tabIndex={0}>
-                            {shownUsed.prompt.trim() ? promptParts(shownUsed.prompt) : <span className="none">No prompt</span>}
+                            {shownPrompt.trim() ? promptParts(shownPrompt) : <span className="none">No prompt</span>}
                           </p>
                         </div>
                       </>

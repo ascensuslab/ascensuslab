@@ -11,6 +11,10 @@ import { definition as describeDef } from "@/lib/describeGenerate/definition";
 import { definition as outfitCleanDef } from "@/lib/outfitClean/definition";
 import { definition as rawSortDef } from "@/lib/rawSort/definition";
 import { definition as krea2Def } from "@/lib/krea2/definition"; // K2 REPIN (2026-12-06 → 12-12): its outline beside its recipe
+// ET2 (2026-12-13): the Studio engines' outlines kept beside their recipes too (Voice, Motion control, Seedance creative)
+import { voiceDefinition } from "@/lib/voiceEngine/model";
+import { hwDefinition } from "@/lib/happywan/model";
+import { scDefinition, scVideoDefinition } from "@/lib/seedanceCreative/model";
 import { finalStepKeys, isFinalStep, isToolRun, makesRows } from "@/lib/workflows/finalSteps";
 import { readWorkflowParams, type WorkflowDefinition } from "@/lib/workflows/types";
 import { slideRemakeDefinition, gridRemakeDefinition } from "@/lib/studio/carouselSteps";
@@ -39,7 +43,10 @@ for (const [slug, r] of Object.entries(RECIPES)) {
     continue;
   }
   // the outlines kept beside their recipes (not in the built-ins' library)
-  const own: Record<string, WorkflowDefinition> = { reel: reelDef, "character-swap": swapDef, "character-swap-video": swapVideoDef, "describe-generate": describeDef, "outfit-clean": outfitCleanDef, "raw-sort": rawSortDef, "krea2-i2i": krea2Def };
+  const own: Record<string, WorkflowDefinition> = {
+    reel: reelDef, "character-swap": swapDef, "character-swap-video": swapVideoDef, "describe-generate": describeDef, "outfit-clean": outfitCleanDef, "raw-sort": rawSortDef, "krea2-i2i": krea2Def,
+    "voice-engine": voiceDefinition, "happywan-swap": hwDefinition, "seedance-creative": scDefinition, "seedance-creative-video": scVideoDefinition,
+  };
   const outline = own[slug] ?? getBuiltin(r.outline.slug);
   const makers = (outline?.steps ?? []).filter(makesRows).map((s) => s.key); // CM1: the media split writes rows too
   eq(`${slug}: a list`, Array.isArray(r.finals), true);
@@ -64,7 +71,8 @@ eq("makesRows: model · gpu · the media split — not another media op, not a s
   // OC1 (2026-12-07): Clean outfit came after the backfill — its rows are stamped `final` when they are made, none to backfill
   // RS1 (2026-12-08): Raw sort likewise (a reader: no final rows)
   // K2 (2026-12-06): Krea 2 i2i likewise — its rows are stamped from Recipe.finals when they are made
-  const after = new Set(["outfit-clean", "raw-sort", "krea2-i2i"]);
+  // ET2 (2026-12-13): the Studio engines of 12-12 / 12-13 likewise (Voice, Motion control, Seedance creative's two)
+  const after = new Set(["outfit-clean", "raw-sort", "krea2-i2i", "voice-engine", "happywan-swap", "seedance-creative", "seedance-creative-video"]);
   // CM1 (2026-12-12): the carousel's list changed after the backfill (its rows before CM1 keep the list of then: the
   // grid final; old runs are not backfilled) — the SQL names the list of then
   const then: Record<string, readonly string[]> = { carousel: ["edit", "grid"] };

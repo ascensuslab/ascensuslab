@@ -91,18 +91,19 @@ export default function SentPop({ view, price, onOpen }: { view: SentView | null
             </section>
             <section className="sp-sec" aria-label="Prompt">
               <div className="sp-l">
-                Prompt <span className="n">{wordsOf(v.prompt)} words</span>
+                Prompt {v.prompt.trim() ? <span className="n">{wordsOf(v.prompt)} words</span> : null}
               </div>
               {v.prompt.trim() ? (
                 <div className="sp-prompt">
                   {promptParts(v.prompt, v.later).map((p, i) => (p.later ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
                 </div>
-              ) : (
+              ) : !v.later.length ? (
                 <div className="sp-none">No prompt</div>
-              )}
+              ) : null}
+              {/* ET2: a word written in during the run ({scene}), or the whole prompt (Seedance creative: Neon's, no token) */}
               {v.later.map((l) => (
-                <div key={l.token} className="sp-n">
-                  <mark>{l.token}</mark> {l.says}
+                <div key={l.token || l.says} className="sp-n">
+                  {l.token ? <mark>{l.token}</mark> : null} {l.says}
                 </div>
               ))}
             </section>

@@ -24,7 +24,8 @@ export const NEON_VIDEO_OFF: string | null = "Unavailable for now: it needs Gemi
  *  system workflows Neon may still watch a clip in while NEON_VIDEO_OFF holds — the Video Studio's Seedance creative
  *  (its write run; one Neon call per prompt, pressed by hand). The llm node reads the run's slug (NodeCtx.workflowSlug);
  *  an unsaved definition has none, so nothing else gets through. */
-export const NEON_VIDEO_ALLOWED: ReadonlySet<string> = new Set(["seedance-creative"]);
+/*  ET2 (2026-12-13): and its one-press run (Neon writes, then Seedance) — "seedance-creative-video" */
+export const NEON_VIDEO_ALLOWED: ReadonlySet<string> = new Set(["seedance-creative", "seedance-creative-video"]);
 export const REEL_DEPTH = "depth-anything/depth-anything-v2/depth-estimation";
 export const REEL_SWAP = "bytedance/seedream-v5.5/edit";
 export const REEL_CUTOUT = "bria/rmbg-2.0/remove-background";

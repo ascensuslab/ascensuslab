@@ -72,12 +72,16 @@ export type FootSettings = {
   label?: string;
 };
 
-export default function PromptFoot({ footRef, grown, growStyle, growHandle, templates, characters, characterId, kind, phone, flushRef, onAddPicture, onGenerate, onOpenRef, template, side, prompt, under, settings, blocked, left, gen, sent }: FootShared & {
-  /** the Template button: the picked one, the family its templates are tagged for, a pick */
-  template: { value: StudioTemplateRef | null; engine: string; onPick: (t: StudioTemplate | null, keepPrompt?: boolean) => void };
+export default function PromptFoot({ footRef, grown, growStyle, growHandle, templates, characters, characterId, kind, phone, flushRef, onAddPicture, onGenerate, onOpenRef, template, top, side, prompt, under, settings, blocked, left, gen, sent }: FootShared & {
+  /** the Template button: the picked one, the family its templates are tagged for, a pick (ET2: none for an engine that
+   *  writes its own prompt — Motion control, Seedance creative) */
+  template?: { value: StudioTemplateRef | null; engine: string; onPick: (t: StudioTemplate | null, keepPrompt?: boolean) => void };
+  /** ET2: the engine's own rows on top (Motion control's Control + Scene description) */
+  top?: ReactNode;
   /** an engine's own button beside the Template button (Write, Reset) */
   side?: ReactNode;
-  prompt: { value: string; onChange: (v: string) => void; refs: readonly TagRef[]; placeholder: string; marked?: string | null; onUndo?: () => boolean; readOnly?: boolean };
+  /** the prompt box (ET2: none for an engine that writes its own prompt; the Inputs popup still shows what is sent) */
+  prompt?: { value: string; onChange: (v: string) => void; refs: readonly TagRef[]; placeholder: string; marked?: string | null; onUndo?: () => boolean; readOnly?: boolean };
   /** a line under the prompt (what it names that is missing, a note) */
   under?: ReactNode;
   settings: FootSettings;
@@ -92,40 +96,47 @@ export default function PromptFoot({ footRef, grown, growStyle, growHandle, temp
   const [open, toggle] = useFold("settings");
   const s = settings;
   const rows = !!s.panel && (s.panel.settings.length > 0 || !!s.panel.seed);
+  // ET2: no box, no height to drag (an engine's foot is as tall as its rows)
+  const grows = !!prompt && grown;
   return (
-    <div ref={footRef} className={`bp-foot st-foot st-s3${grown ? " grown" : ""}`} style={growStyle} aria-label="Prompt, settings and Generate">
-      {growHandle ? (
+    <div ref={footRef} className={`bp-foot st-foot st-s3${grows ? " grown" : ""}${prompt ? "" : " cp-nobox"}`} style={prompt ? growStyle : undefined} aria-label={prompt ? "Prompt, settings and Generate" : "Settings and Generate"}>
+      {prompt && growHandle ? (
         <div className="st-s3grip" role="separator" aria-orientation="horizontal" aria-label="Resize the prompt" title="Drag to resize the prompt · double-click for the default" tabIndex={0} {...growHandle}>
           <span aria-hidden />
         </div>
       ) : null}
+      {top}
       {/* CSW3 · the Template menu as wide as the bar (EP1: an engine's own button at its right end) */}
-      <div className={`st-sthd cp-tplrow${side ? " with-side" : ""}`}>
-        <TemplatePicker
-          list={templates.list}
-          value={template.value}
-          prompt={prompt.value}
-          characters={characters}
-          characterId={characterId}
-          kind={kind}
-          engine={template.engine}
-          onPick={template.onPick}
-          onSave={templates.save}
-          onRemove={templates.remove}
+      {template && prompt ? (
+        <div className={`st-sthd cp-tplrow${side ? " with-side" : ""}`}>
+          <TemplatePicker
+            list={templates.list}
+            value={template.value}
+            prompt={prompt.value}
+            characters={characters}
+            characterId={characterId}
+            kind={kind}
+            engine={template.engine}
+            onPick={template.onPick}
+            onSave={templates.save}
+            onRemove={templates.remove}
+          />
+          {side ? <span className="cp-tplside">{side}</span> : null}
+        </div>
+      ) : null}
+      {prompt ? (
+        <TagPrompt
+          value={prompt.value}
+          onChange={prompt.onChange}
+          refs={prompt.refs}
+          placeholder={prompt.placeholder}
+          onAddPicture={onAddPicture}
+          marked={prompt.marked}
+          onUndo={prompt.onUndo}
+          flushRef={flushRef}
+          readOnly={prompt.readOnly}
         />
-        {side ? <span className="cp-tplside">{side}</span> : null}
-      </div>
-      <TagPrompt
-        value={prompt.value}
-        onChange={prompt.onChange}
-        refs={prompt.refs}
-        placeholder={prompt.placeholder}
-        onAddPicture={onAddPicture}
-        marked={prompt.marked}
-        onUndo={prompt.onUndo}
-        flushRef={flushRef}
-        readOnly={prompt.readOnly}
-      />
+      ) : null}
       {under}
       {rows ? (
         <button type="button" className="st-setsbtn" aria-expanded={open} onClick={toggle} title={open ? "Hide the settings" : "Show the settings"}>

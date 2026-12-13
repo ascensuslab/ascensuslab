@@ -235,3 +235,14 @@
 .sp-sets dt{color:var(--m-mute)}
 .sp-sets dd{margin:0;font-weight:500;overflow-wrap:anywhere}
 .sp-none{color:var(--m-faint)}
+
+/* ── ET2 · an engine's own row on top of the foot (Motion control's Control + the Scene description tick and its ?); the
+   ? beside a setting (Seedance creative's Appeal / Physics) ── */
+.cp-top{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;min-width:0}
+.cp-top>.l{flex:none;font-size:12.5px;color:var(--m-mute)}
+.cp-top .bp-mbtn,.cp-top>.bp-menuw{min-width:0}
+.cp-scene{display:inline-flex;align-items:center;gap:2px;margin-left:auto}
+.cp-q{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-mute);font-size:10.5px;font-weight:600;line-height:1;cursor:help;margin-left:4px}
+.cp-q:hover,.cp-q[aria-expanded="true"]{color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-mute)}
+.cp-q:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}

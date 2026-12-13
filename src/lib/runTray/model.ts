@@ -101,15 +101,15 @@ const kindOf = (makes: TrayMakes, f: Pick<TrayRunFacts, "page">): "image" | "vid
 /** Where a click on a run goes (see the header):
  *  - a Studio try (no page; a Cut-out / Depth tool's try) → the Studio with it on show in its session (`show`: the bar
  *    stays as it was left);
- *  - Seedance creative's Write (page "sc-step") → Seedance creative on her, the prompt it wrote into the box (`write`,
- *    `for`);
+ *  - Seedance creative's Write (page "sc-step"; ET2: no new ones) → Seedance creative on her (`for`);
  *  - a carousel's slide again → that carousel's try; her voice laid on a video → that video's try (`show`);
  *  - a step of the bar with no try of its own (the Meta prompt again, the Prompt tool's answer) → the Studio;
  *  - anything else (a Playground run, a clean outfit, …) → its run page in History. */
 export function trayHrefOf(f: TrayRunFacts, makes: TrayMakes): string {
   if (f.source === "studio" && (f.model || f.page)) {
     const kind = kindOf(makes, f);
-    if (f.page === "sc-step") return studio({ kind: "video", engine: "seedance-creative", write: f.id, ...(isUuid(f.characterId) ? { for: f.characterId.toLowerCase() } : {}) });
+    // ET2: Seedance creative has no Write any more — an old write run opens the engine on her
+    if (f.page === "sc-step") return studio({ kind: "video", engine: "seedance-creative", ...(isUuid(f.characterId) ? { for: f.characterId.toLowerCase() } : {}) });
     if (f.page === "carousel-step" || f.page === "voice") return isUuid(f.of) ? studio({ kind, show: f.of.toLowerCase() }) : studio({ kind });
     if (f.page === "helper") return f.tool === "cutout" || f.tool === "depth" ? studio({ kind: "image", show: f.id }) : studio({ kind });
     if (f.page) return studio({ kind });

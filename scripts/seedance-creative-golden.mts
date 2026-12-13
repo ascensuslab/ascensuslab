@@ -8,6 +8,9 @@
 //      pictures in his manifest's order, and the clip NEVER among them
 //   L  LS1 (2026-12-12, docs/changes/2026-12-12-seedance-creative-ls1.md): the Length slider = Seedance's duration (Auto =
 //      the clip's length, at most 30 s), a shorter Length → Neon is told to condense, clips up to 120 s watched; LS2 its tag
+//   V  ET2 (2026-12-13, docs/changes/2026-12-13-engine-inputs-et2.md): ONE press — the system workflow "Seedance creative"
+//      (the write steps, then Seedance 2.5), its recipe on a fake runtime (stopped before Seedance on a bad prompt), the
+//      bar's settings read, and the bar with no prompt box, no Write, no Template button
 // `npm run seedance-creative:golden`.
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
@@ -15,8 +18,11 @@ import { buildAssetManifest, inferSeedanceRatio, resolveDurationSeconds } from "
 import { buildOutfitEditPayload, buildPreparedLlmRequest, buildSeedancePayload } from "@/lib/seedance/creativeEngine/prompt-builder";
 import { buildRepairUserMessage, normalizeSeedancePrompt, validateSeedancePrompt } from "@/lib/seedance/creativeEngine/validator";
 import type { EngineRequest } from "@/lib/seedance/creativeEngine/types";
-import { SC_CLIP_MAX_S, SC_MAX_IMAGES, SC_NEON, SC_SLUG, SC_STEP, SC_VIDEO_MODEL, neonFields, readScRequest, scCheckOf, scDefinition, scLengthLine, scPlanOf, scRepairOf, scWriteUsd, withLengthLine } from "@/lib/seedanceCreative/model";
-import { seedanceCreative } from "@/lib/recipes/seedanceCreative";
+import {
+  SC_CLIP_MAX_S, SC_MAX_IMAGES, SC_NEON, SC_SLUG, SC_STEP, SC_VIDEO_MODEL, SC_VIDEO_SLUG, neonFields, readScRequest, readScVideoParams, scCheckOf, scDefinition, scLengthLine, scPlanOf, scRepairOf,
+  scVideoDefinition, scVideoStop, scWriteUsd, withLengthLine,
+} from "@/lib/seedanceCreative/model";
+import { seedanceCreative, seedanceCreativeVideo } from "@/lib/recipes/seedanceCreative";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { NEON_VIDEO_ALLOWED, NEON_VIDEO_OFF } from "@/lib/reels/definition";
 import { systemWorkflow } from "@/lib/workflows/system";
@@ -24,7 +30,7 @@ import { providersOfRun } from "@/lib/providers";
 import { studioKindOf } from "@/lib/studio/play";
 import { normalizeTags } from "@/lib/studio/tags";
 import {
-  SC_DEFAULTS, SC_ENGINE, checkPrompt, generateBlocked, herOf, isScEngine, itemsFor, missingLine, readScSettings, scBindingOf, scBoxPrompt, scCondenseOf, scLengthOf, scManifestOf, scRequestOf, scSentPrompt, scSettingsValue, scForHer, scTagRefs, sentImages, setHerPick, tagOfUrl, writeBlocked,
+  SC_DEFAULTS, SC_ENGINE, herOf, isScEngine, itemsFor, readScSettings, scBindingOf, scBlocked, scCondenseOf, scLengthOf, scManifestOf, scRequestOf, scSettingsValue, scForHer, scTagRefs, sentImages, setHerPick, tagOfUrl,
   type ScHer, type ScItem,
 } from "@/lib/studio/seedanceCreative";
 
@@ -250,7 +256,8 @@ await ok("W4 the recipe: one Neon call when the check passes; one repair (his me
 });
 await ok("W5 Neon may watch a clip in THIS workflow only (the reels and Character swap stay off)", () => {
   assert.ok(NEON_VIDEO_ALLOWED.has(SC_SLUG));
-  assert.equal(NEON_VIDEO_ALLOWED.size, 1);
+  // ET2: and its one-press run
+  assert.deepEqual([...NEON_VIDEO_ALLOWED].sort(), [SC_SLUG, SC_VIDEO_SLUG].sort());
   assert.ok(NEON_VIDEO_OFF === null || typeof NEON_VIDEO_OFF === "string");
   const src = readFileSync("src/lib/workflows/nodes/llm.ts", "utf8");
   assert.ok(src.includes("!NEON_VIDEO_ALLOWED.has(ctx.workflowSlug ?? \"\")"), "the exemption reads the run's own workflow slug");
@@ -274,13 +281,17 @@ await ok("S1 the engine is a Video Studio engine", () => {
   assert.equal(studioKindOf(SC_ENGINE), "video");
   assert.ok(isScEngine(SC_ENGINE) && !isScEngine("custom:voice-video"));
 });
-await ok("S2 the bar's settings round-trip (presets, note, prompt, her picks, labelled pictures, Seedance's own)", () => {
-  const s = { ...SC_DEFAULTS, physics: "subtle" as const, appeal: "candid" as const, note: "Fun pasta reel", prompt: "@Image1 cooks", her: { outfit: S("o.png"), body: "" }, herFor: HER, items, params: { duration: 12, resolution: "720p", generate_audio: true } };
+await ok("S2 the bar's settings round-trip (presets, note, her picks, labelled pictures, Seedance's own)", () => {
+  const s = { ...SC_DEFAULTS, physics: "subtle" as const, appeal: "candid" as const, note: "Fun pasta reel", her: { outfit: S("o.png"), body: "" }, herFor: HER, items, params: { duration: 12, resolution: "720p", generate_audio: true } };
   const back = readScSettings(scSettingsValue(s));
   assert.deepEqual(back, { ...s, items: items.map((i) => ({ ...i })) });
   assert.deepEqual(readScSettings(undefined), SC_DEFAULTS);
   assert.equal(readScSettings({ physics: "wild", appeal: "x" }).physics, "pronounced");
   assert.equal(readScSettings({ physics: "wild", appeal: "x" }).appeal, "flirty");
+  // ET2: an older draft's prompt / template / write in flight is not read (nothing unseen is sent)
+  const old = readScSettings({ prompt: "@Image1 old words", tpl: "t9", tplName: "Creative pasta", writing: "r1" });
+  assert.deepEqual(old, SC_DEFAULTS);
+  assert.ok(!("prompt" in scSettingsValue(old)) && !("tpl" in scSettingsValue(old)) && !("writing" in scSettingsValue(old)));
 });
 await ok("S3 her references: hers by default, the bar's picks for HER only, ↶ puts hers back, a switch brings the new one's", () => {
   let s = setHerPick(SC_DEFAULTS, HER, "outfit", S("o.png"));
@@ -327,25 +338,19 @@ await ok("S4 Generate's pictures: his manifest's order, tags on the tiles, and t
   assert.equal(sentImages(scManifestOf(scBindingOf({ her: { face: null, expressions: null, body: her.body, outfit: null }, items }))!)[0].url, her.body);
   assert.equal(scManifestOf(scBindingOf({ her: { face: null, expressions: null, body: null, outfit: her.outfit }, items })), null, "nothing of her, no manifest");
 });
-await ok("S5 Write and Generate say why they can't go", () => {
+await ok("S5 Generate says why it can't go (ET2: the one press — the clip, a picture of her, Neon's 10 pictures)", () => {
   const her = own4;
-  const m = scManifestOf(scBindingOf({ her, items }))!;
   const clip = { url: S("c.mp4"), seconds: 12 };
-  assert.equal(writeBlocked({ clip, her, images: 6, writing: false }), null);
-  assert.match(writeBlocked({ clip: null, her, images: 6, writing: false })!, /clip/);
-  assert.match(writeBlocked({ clip: { url: S("c.mp4"), seconds: null }, reading: true, her, images: 6, writing: false })!, /Reading/);
-  assert.equal(writeBlocked({ clip: { url: S("c.mp4"), seconds: 90 }, her, images: 6, writing: false }), null, "LS1: a 90 s clip");
-  assert.match(writeBlocked({ clip: { url: S("c.mp4"), seconds: 130 }, her, images: 6, writing: false })!, /120 s/);
-  assert.equal(writeBlocked({ clip, her: { ...her, face: null }, images: 6, writing: false }), null, "HFD2: her face is a suggestion");
+  assert.equal(scBlocked({ clip, her, images: 6 }), null);
+  assert.match(scBlocked({ clip: null, her, images: 6 })!, /clip/);
+  assert.match(scBlocked({ clip: { url: S("c.mp4"), seconds: null }, reading: true, her, images: 6 })!, /Reading/);
+  assert.equal(scBlocked({ clip: { url: S("c.mp4"), seconds: 90 }, her, images: 6 }), null, "LS1: a 90 s clip");
+  assert.match(scBlocked({ clip: { url: S("c.mp4"), seconds: 130 }, her, images: 6 })!, /120 s/);
+  assert.equal(scBlocked({ clip, her: { ...her, face: null }, images: 6 }), null, "HFD2: her face is a suggestion");
   const none = { face: null, expressions: null, body: null, outfit: S("o.png") };
-  assert.match(writeBlocked({ clip, her: none, images: 6, writing: false })!, /Add a picture of her/);
-  assert.equal(writeBlocked({ clip, her: none, images: 6, writing: false, extras: 1 }), null, "one other picture of her is enough");
-  assert.match(writeBlocked({ clip, her, images: 11, writing: false })!, /at most 10/);
-  const good = "@Image1 @Image2 @Image3 @Image4 @Image5 @Image6 cooking";
-  assert.equal(generateBlocked({ prompt: good, manifest: m, writing: false, report: checkPrompt(good, m) }), null);
-  assert.match(generateBlocked({ prompt: "", manifest: m, writing: false, report: null })!, /Write the prompt/);
-  assert.match(generateBlocked({ prompt: `${good} @Image9`, manifest: m, writing: false, report: checkPrompt(`${good} @Image9`, m) })!, /@Image9/);
-  assert.equal(missingLine(checkPrompt("@Image1 only", m), m)?.startsWith("Not in the prompt: @Image2"), true);
+  assert.match(scBlocked({ clip, her: none, images: 6 })!, /Add a picture of her/);
+  assert.equal(scBlocked({ clip, her: none, images: 6, extras: 1 }), null, "one other picture of her is enough");
+  assert.match(scBlocked({ clip, her, images: 11 })!, /at most 10/);
 });
 
 // ── L · the Length (LS1) ──
@@ -397,8 +402,8 @@ await ok("L4 the tag under the Length (LS2): only while Neon condenses; below Au
   assert.equal(scCondenseOf(20, scLengthOf(10, 20, 5))?.text, "Neon summarizes 20 s → 10 s");
 });
 
-// ── E · EP1: the Studio's own prompt box (composer/PromptFoot) ──
-await ok("E1 EP1: the tiles and the chips wear the app's tags (img1 … in his manifest's order; the clip none); his checker and Seedance get @Image1..N", () => {
+// ── E · EP1: the Studio's own foot (composer/PromptFoot) ──
+await ok("E1 EP1: the tiles wear the app's tags (img1 … in his manifest's order; the clip none)", () => {
   const her = { ...own4, outfit: S("o.png") };
   const m = scManifestOf(scBindingOf({ her, items }))!;
   const refs = scTagRefs(m);
@@ -406,34 +411,116 @@ await ok("E1 EP1: the tiles and the chips wear the app's tags (img1 … in his m
   assert.deepEqual(refs.map((r) => r.url), sentImages(m).map((x) => x.url));
   assert.ok(!refs.some((r) => r.url.includes(".mp4")), "the clip has no tag");
   assert.deepEqual(scTagRefs(null), []);
-  // Neon's words → the box (app tags) → his checker / Seedance: the same words back
-  const neon = "@Image1 cooks with @Image5 on @Image6 in @Image7, her outfit @Image4, body @Image3, face @Image2.";
-  const box = scBoxPrompt(neon);
-  assert.equal(box, "@img1 cooks with @img5 on @img6 in @img7, her outfit @img4, body @img3, face @img2.");
-  assert.equal(scSentPrompt(box), neon);
-  assert.equal(scBoxPrompt(box), box, "idempotent: an older draft's @Image1 and today's @img1 read the same");
-  assert.deepEqual(checkPrompt(scSentPrompt(box), m), checkPrompt(neon, m), "his checker reads the box as Neon wrote it");
-  // the messages the box's words are shown in
-  assert.equal(normalizeTags(missingLine(checkPrompt(scSentPrompt("@img1 only"), m), m)!).startsWith("Not in the prompt: @img2"), true);
+  // Neon's words as the finished try shows them (the app's tags)
+  assert.equal(normalizeTags("@Image1 cooks with @Image5, face @Image2."), "@img1 cooks with @img5, face @img2.");
 });
-await ok("E2 EP1: the Template button's pick is the engine's own (its settings): kept with the bar, none = no key", () => {
-  const v = scSettingsValue({ ...SC_DEFAULTS, prompt: "@img1 dances", tpl: { id: "t9", name: "Creative pasta" } });
-  assert.equal(v.tpl, "t9");
-  assert.deepEqual(readScSettings(v).tpl, { id: "t9", name: "Creative pasta" });
-  assert.ok(!("tpl" in scSettingsValue(SC_DEFAULTS)));
-  const hook = readFileSync("src/components/studio/play/seedanceCreative/useSeedanceCreative.ts", "utf8");
-  assert.match(hook, /templateStampOf\(box, settings\.tpl,/);
-  assert.match(hook, /done\(\{ prompt: scBoxPrompt\(prompt\), tpl: null \}\)/, "Neon's words are no template's");
+await ok("E2 ET2 (the owner 12-13 10:19Z: \"theres just no need to see the prompt … same goes for seedance\"): the foot has no prompt box, no Template button, no Write", () => {
   const bar = readFileSync("src/components/studio/play/seedanceCreative/SeedanceCreativeBar.tsx", "utf8");
   assert.match(bar, /<PromptFoot\n\s+\{\.\.\.shared\}/);
+  const foot = bar.slice(bar.indexOf("export function ScFoot"));
+  assert.ok(!/template=\{|prompt=\{|side=\{|c\.write\b/.test(foot), "no Template button, no box, no Write");
   assert.ok(!/sc-prompt/.test(bar), "no prompt box of its own");
-});
-await ok("E3 EP2: the Inputs popup reads Seedance's own call — the prompt as it gets it (@Image1..N), the pictures in that order, never the clip", () => {
   const hook = readFileSync("src/components/studio/play/seedanceCreative/useSeedanceCreative.ts", "utf8");
-  assert.match(hook, /buildStudioInputs\(model\.fields, wire\.trim\(\), sent\.settings, sentMedia\)/, "the very inputs Generate sends");
-  assert.match(hook, /The clip goes to Neon only/);
+  assert.ok(!/templateStampOf|getRunViews|runDefinition|scBoxPrompt/.test(hook), "no template stamp, no write poll, no plain Seedance try");
+  assert.match(hook, /"\/api\/studio\/seedance-creative\/video"/, "Generate = the one-press run");
+  assert.match(hook, /const usd = videoUsd !== null \? videoUsd \+ writeUsd : null;/, "the price covers Neon and Seedance");
+  const foot2 = readFileSync("src/components/studio/play/composer/PromptFoot.tsx", "utf8");
+  assert.match(foot2, /template\?: \{/);
+  assert.match(foot2, /prompt\?: \{/);
+});
+await ok("E3 EP2: the Inputs popup reads Seedance's call — the pictures in @Image order with their labels, Neon's prompt written during the run, never the clip", () => {
+  const hook = readFileSync("src/components/studio/play/seedanceCreative/useSeedanceCreative.ts", "utf8");
+  assert.match(hook, /buildStudioInputs\(model\.fields, "-", sent\.settings, sentMedia\)/, "the very settings Generate sends");
+  assert.match(hook, /inputs: \{ \.\.\.built\.inputs, prompt: "" \}/);
+  assert.match(hook, /later: \[\{ token: "", says: `Gemini 4 Neon watches the clip and writes it during the run/);
+  assert.match(hook, /The clip goes to Neon only, never to Seedance\./);
   const bar = readFileSync("src/components/studio/play/seedanceCreative/SeedanceCreativeBar.tsx", "utf8");
   assert.match(bar, /sent=\{c\.sentView\}/);
+  const pop = readFileSync("src/components/studio/play/composer/SentPop.tsx", "utf8");
+  assert.match(pop, /: !v\.later\.length \? \(\n\s+<div className="sp-none">No prompt<\/div>/, "no \"No prompt\" while one is written in the run");
+  const page = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  assert.match(page, /shownModel === SC_ENGINE && !!shownUsed && !shownUsed\.prompt\.trim\(\)/, "the finished try shows Neon's prompt (its run's output)");
+});
+await ok("E4 ET2: the ? beside Appeal and Physics says what each option asks of Neon, a line for every option", async () => {
+  const { APPEAL_SAYS, PHYSICS_SAYS, APPEAL_NAMES, PHYSICS_NAMES } = await import("@/lib/studio/seedanceCreative");
+  assert.deepEqual(Object.keys(APPEAL_SAYS).sort(), Object.keys(APPEAL_NAMES).sort());
+  assert.deepEqual(Object.keys(PHYSICS_SAYS).sort(), Object.keys(PHYSICS_NAMES).sort());
+  for (const v of [...Object.values(APPEAL_SAYS), ...Object.values(PHYSICS_SAYS)]) assert.ok(v.length > 20 && v.length < 220);
+  const bar = readFileSync("src/components/studio/play/seedanceCreative/SeedanceCreativeBar.tsx", "utf8");
+  assert.match(bar, /<PresetsTip head="Appeal" names=\{APPEAL_NAMES\} says=\{APPEAL_SAYS\} \/>/);
+  assert.match(bar, /<PresetsTip head="Physics" names=\{PHYSICS_NAMES\} says=\{PHYSICS_SAYS\} \/>/);
+});
+
+// ── V · ET2: the one press ──
+await ok("V1 the one-press workflow is valid: the write steps, then Seedance 2.5 (never retried); Neon's clip exemption covers it; OpenRouter + Atlas", () => {
+  const wf = systemWorkflow(scVideoDefinition);
+  assert.equal(wf.slug, SC_VIDEO_SLUG);
+  assert.equal(recipeForNewRun({ id: null, slug: wf.slug, version: wf.version, definition: wf.definition })?.slug, SC_VIDEO_SLUG);
+  assert.equal(RECIPES[SC_VIDEO_SLUG], seedanceCreativeVideo);
+  assert.deepEqual(wf.definition.steps.map((s) => s.key), [SC_STEP.plan, SC_STEP.write, SC_STEP.check, SC_STEP.repair, SC_STEP.final, SC_STEP.video]);
+  const v = wf.definition.steps.find((s) => s.key === SC_STEP.video)!;
+  assert.equal(v.kind, "model");
+  assert.equal((v.with as Record<string, unknown>).model, SC_VIDEO_MODEL);
+  assert.equal(v.retry, undefined, "the paid step is not retried");
+  assert.deepEqual(seedanceCreativeVideo.finals, [SC_STEP.video]);
+  assert.ok(NEON_VIDEO_ALLOWED.has(SC_VIDEO_SLUG));
+  assert.deepEqual(providersOfRun(wf.definition.steps, { request: ours(), params: { duration: 12 } }).sort(), ["atlas", "openrouter"]);
+  assert.deepEqual(wf.definition.outputs.map((o) => o.key), ["video", "prompt"]);
+});
+await ok("V2 Seedance's settings from the bar: plain values only, never the prompt or a file", () => {
+  assert.deepEqual(readScVideoParams({ duration: 12, resolution: "720p", ratio: "9:16", generate_audio: true, seed: -1, prompt: "x", reference_images: [S("a.png")], model: "y", empty: "" }), { params: { duration: 12, resolution: "720p", ratio: "9:16", generate_audio: true, seed: -1 } });
+  assert.deepEqual(readScVideoParams(undefined), { params: {} });
+  assert.ok("error" in readScVideoParams([1]));
+  assert.ok("error" in readScVideoParams({ last_frame: S("a.png") }), "a file is not a setting");
+  assert.ok("error" in readScVideoParams({ x: { y: 1 } }));
+  assert.ok("error" in readScVideoParams({ "a b": 1 }));
+});
+await ok("V3 the recipe: Neon writes, the check (one repair), then ONE Seedance call with his prompt and @Image1..N in his order; a bad prompt stops before Seedance", async () => {
+  const wf = systemWorkflow(scVideoDefinition);
+  const manifest = buildAssetManifest(readScRequest(ours(), own) as EngineRequest);
+  const good = BROKEN.replace("Copy @Video1.", "Also bind @Image7 marinara sauce jar.").replace("and @Image6 with", ", @Image6, and @Image7 with").replace("with @Audio1 voice and sizzling foley", "with sizzling foley");
+  const run = async (answers: string[], params: unknown = { duration: 12, resolution: "480p", prompt: "ignored" }) => {
+    const calls: { kind: string; key: string; fields?: Record<string, unknown> }[] = [];
+    let i = 0;
+    const go = seedanceCreativeVideo.run({
+      runId: "r",
+      outline: wf.definition,
+      input: (k) => (k === "request" ? ours() : k === "params" ? params : undefined),
+      node: async (key, fields) => (calls.push({ kind: "node", key, fields }), key === SC_STEP.video ? { video: S("out.mp4") } : { text: answers[i++] ?? "" }),
+      code: async (key, fn, fields) => (calls.push({ kind: "code", key }), fn(fields)),
+      map: async () => ({}),
+      skip: async (key) => void calls.push({ kind: "skip", key }),
+    });
+    const out = await go.catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
+    return { calls, out, seq: calls.map((c) => `${c.kind}:${c.key}`).join(" ") };
+  };
+  const a = await run([good]);
+  assert.equal(a.seq, "code:plan node:write code:check skip:repair code:final node:video");
+  const sent = a.calls.find((c) => c.key === SC_STEP.video)!.fields!;
+  assert.equal(sent.model, SC_VIDEO_MODEL);
+  assert.equal(sent.prompt, scCheckOf({ text: good, manifest, wordRange: scPlanOf({ request: ours() }, own).wordRange }).prompt, "Neon's prompt as his checker left it");
+  assert.deepEqual(sent.reference_images, manifest.images.map((im) => im.uri), "his manifest's order");
+  assert.ok(!(sent.reference_images as string[]).some((u) => u.includes(".mp4")), "never the clip");
+  assert.equal(sent.duration, 12);
+  assert.equal(sent.resolution, "480p");
+  assert.deepEqual(a.out, { video: S("out.mp4"), prompt: sent.prompt });
+  // a prompt that names a picture the bar has not: Neon was paid, Seedance never called
+  const b = await run([`${good} @Image9`, `${good} @Image9`]);
+  assert.ok(!b.calls.some((c) => c.key === SC_STEP.video), "no Seedance call");
+  assert.match((b.out as { error: string }).error, /@Image9.*Nothing was sent to Seedance/);
+  // a bad setting: nothing runs at all
+  const c = await run([good], { cover: S("x.png") });
+  assert.equal(c.calls.length, 0);
+  assert.ok("error" in c.out);
+});
+await ok("V4 why Neon's prompt does not go on: empty, or a tag the bar has no picture for", () => {
+  assert.match(scVideoStop({ prompt: "  ", report: null })!, /no prompt/);
+  assert.equal(scVideoStop({ prompt: "@Image1 dances", report: { unknownSlots: [] } as never }), null);
+  assert.match(scVideoStop({ prompt: "@Image1 @Image9", report: { unknownSlots: ["@Image9"] } as never })!, /@Image9, which is not in the bar/);
+});
+await ok("V5 the route posts the one-press workflow on the engine's id", () => {
+  const route = readFileSync("src/app/api/studio/seedance-creative/video/route.ts", "utf8");
+  assert.match(route, /runSystemRoute\(req, systemWorkflow\(scVideoDefinition\), SC_ENGINE\)/);
 });
 
 console.log(`seedance-creative golden: ${n} passed`);

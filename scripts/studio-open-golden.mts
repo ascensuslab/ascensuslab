@@ -272,6 +272,12 @@ check("plainTryIds", plainTryIds(triesOfRows([
     /const inputsOf = \(id: string\): unknown => \{\s*const r = readOf\(id\);/.test(play),
     play.includes("if (view) m[t.id] = { view, model: t.model };"),
   ], [true, true, true, 2, true, true, true, true]);
+  // ET2 (2026-12-13): Seedance creative's prompt is Neon's, written during the run — read once, only for such a try
+  // whose stamp holds none (its run's `prompt` output)
+  check("Seedance creative's prompt: one read per try, only when its stamp has none", [
+    (play.match(/getRun\(ranId\)/g) ?? []).length,
+    play.includes("shownModel === SC_ENGINE && !!shownUsed && !shownUsed.prompt.trim() && ranPrompt[shownId] === undefined ? shownId : null"),
+  ], [1, true]);
 }
 
 // OP9 P: the open read started at the press of a Studio link

@@ -2,18 +2,20 @@
 // id, words, the bar's settings (kept in the draft as primitives, draft.settings[SC_ENGINE]), her references (hers by
 // default, the bar's picks over them), the labelled products / props / scene, the Creative Engine request the "Write the
 // prompt" run is sent, and the Generate try's pictures (his manifest's order). PURE.
-// Write = one run of the system workflow "Seedance creative · prompt" (Neon watches the clip; lib/seedanceCreative).
-// Generate = one plain Seedance 2.5 Reference-to-video try: the prompt in the bar, @Image1..N in his manifest's order.
+// ET2 (2026-12-13, the owner: "seedance prompt is fully written with neon right so we just have to add stuff that neon
+// needs to take into consideration and the style"): no prompt box, no Write press — Generate = ONE run of the system
+// workflow "Seedance creative" (lib/seedanceCreative/model.ts scVideoDefinition): Neon watches the clip and writes the
+// prompt, his checker checks it, Seedance 2.5 Reference-to-video makes the video with @Image1..N in his manifest's order.
+// What the bar gives Neon: her references, the labelled pictures, Appeal, Physics, the Length and the note.
 // The clip goes to Neon only, never to Seedance.
 
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { descriptionOf, readStoredLook } from "@/lib/characterSwap/look";
 import { buildAssetManifest, SEEDANCE_MAX_DURATION_S, SEEDANCE_MIN_DURATION_S } from "@/lib/seedance/creativeEngine/manifest";
-import { validateSeedancePrompt } from "@/lib/seedance/creativeEngine/validator";
-import type { AppealPreset, AssetManifest, BoundImageSlot, EngineRequest, PhysicsPreset, ValidationReport } from "@/lib/seedance/creativeEngine/types";
-import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_CLIP_MAX_S, SC_LIMITS, SC_MAX_IMAGES, SC_VIDEO_MODEL, isCondensed, type ScItemRole } from "@/lib/seedanceCreative/model";
-import type { RangeAuto, StudioTemplateRef, StudioValue } from "@/lib/studio/play";
-import { appTagOf, normalizeTags, toModelPrompt } from "@/lib/studio/tags";
+import type { AppealPreset, AssetManifest, BoundImageSlot, EngineRequest, PhysicsPreset } from "@/lib/seedance/creativeEngine/types";
+import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_CLIP_MAX_S, SC_LIMITS, SC_MAX_IMAGES, isCondensed, type ScItemRole } from "@/lib/seedanceCreative/model";
+import type { RangeAuto, StudioValue } from "@/lib/studio/play";
+import { appTagOf } from "@/lib/studio/tags";
 
 /** the "-video" ending makes it a Video Studio engine (lib/studio/play.ts studioKindOf) */
 export const SC_ENGINE = "custom:seedance-creative-video";
@@ -22,13 +24,27 @@ export const isScEngine = (id: string | null | undefined): boolean => id === SC_
 
 export const SC_WORDS = {
   tag: "An original video: Neon watches a clip, Seedance makes her",
-  pane: "Neon watches the clip and sees her references and your products, then writes the Seedance 2.5 prompt with every picture's tag. You read and edit it, then Generate makes an original video. The clip is never sent to Seedance.",
+  pane: "Neon watches the clip and sees her references and your products, then writes the Seedance 2.5 prompt with every picture's tag, and Seedance makes an original video, all in one Generate. The clip is never sent to Seedance.",
   clipNote: "Neon watches it · never sent to Seedance",
 } as const;
 
 /** his presets' names in the bar's menus (the defaults first: pronounced, flirty) */
 export const PHYSICS_NAMES: Readonly<Record<PhysicsPreset, string>> = { pronounced: "Pronounced", natural: "Natural", subtle: "Subtle" };
 export const APPEAL_NAMES: Readonly<Record<AppealPreset, string>> = { flirty: "Flirty", sultry: "Sultry", natural: "Natural", candid: "Candid" };
+// ET2 (the owner 12-13 10:09Z: "it should show the difference on hover … a small question mark near it"): each option in
+// a line, for the ? beside Appeal and Physics — in short what his block for it (creativeEngine/prompt-builder.ts
+// appealGuidance / physicsGuidance) tells Neon; Neon gets the whole block
+export const APPEAL_SAYS: Readonly<Record<AppealPreset, string>> = {
+  flirty: "Playful and teasing, a creator who knows she looks great: direct eye contact, warm smiles, smirks, lip bites, over-the-shoulder peeks, slight lean-ins, hand and hair touches.",
+  sultry: "Slow, confident allure: a lingering gaze into the lens, soft half-smiles, chin tilts, slow head turns, unhurried body language that shows her silhouette.",
+  natural: "Photogenic and lively, matching the clip's own mood and expressions: real eye contact, genuine smiles, relaxed confidence.",
+  candid: "Unposed and spontaneous, focused on the action; no extra posing for the camera.",
+};
+export const PHYSICS_SAYS: Readonly<Record<PhysicsPreset, string>> = {
+  pronounced: "Weight, gravity and soft-tissue movement on every step, lean and turn: bounce, sway and jiggle on her bust, hips, glutes and thighs, settling after she stops.",
+  natural: "Gentle bounce and sway, matched to how fast she really moves.",
+  subtle: "Understated, everyday movement: fabric tension and hair movement, little body bounce.",
+};
 
 // ── her references ─────────────────────────────────────────────────────────────────────────────────────────────────
 export type ScHerKey = "face" | "expressions" | "body" | "outfit";
@@ -56,23 +72,18 @@ export type ScSettings = {
   appeal: AppealPreset;
   /** what Neon is told besides the clip ("Fun, flirty pasta cooking reel…") */
   note: string;
-  /** the Seedance prompt: Neon's, as edited in the bar. EP1: in the app's tags, as the box shows them (@img1; an
-   *  older draft's @Image1 is read the same) — his @Image1..N only for his checker and Seedance */
-  prompt: string;
-  /** EP1: the template picked in the prompt's Template button (the box holds its text, maybe edited); null = none */
-  tpl: StudioTemplateRef | null;
+  // ET2: no prompt, no template, no write in flight any more — Neon writes the prompt in the Generate run (an older
+  // draft's prompt / template / write is not read)
   /** her pictures picked for this bar, by the character they were picked for (another character → hers again);
    *  "" = taken out */
   her: Partial<Record<ScHerKey, string>>;
   herFor: string;
   /** the labelled pictures in order: her extras, products, props, the scene */
   items: ScItem[];
-  /** the write run in flight (its id), "" = none */
-  writing: string;
   /** Seedance's own settings (its Atlas schema's: duration, resolution, ratio, sound …) */
   params: Record<string, StudioValue>;
 };
-export const SC_DEFAULTS: ScSettings = { physics: "pronounced", appeal: "flirty", note: "", prompt: "", tpl: null, her: {}, herFor: "", items: [], writing: "", params: {} };
+export const SC_DEFAULTS: ScSettings = { physics: "pronounced", appeal: "flirty", note: "", her: {}, herFor: "", items: [], params: {} };
 
 const str = (v: unknown, d = ""): string => (typeof v === "string" ? v : d);
 const ROLES: readonly ScItem["role"][] = ["extra", "product", "prop", "scene"];
@@ -92,27 +103,18 @@ export function readScSettings(raw: Record<string, StudioValue> | undefined): Sc
     physics: PHYSICS_PRESETS.includes(r.physics as PhysicsPreset) ? (r.physics as PhysicsPreset) : SC_DEFAULTS.physics,
     appeal: APPEAL_PRESETS.includes(r.appeal as AppealPreset) ? (r.appeal as AppealPreset) : SC_DEFAULTS.appeal,
     note: str(r.note),
-    prompt: str(r.prompt),
-    tpl: str(r.tpl) ? { id: str(r.tpl), name: str(r.tplName) } : null,
     her,
     herFor: str(r.herFor),
     items,
-    writing: str(r.writing),
     params,
   };
 }
 export function scSettingsValue(s: ScSettings): Record<string, StudioValue> {
   const out: Record<string, StudioValue> = { physics: s.physics, appeal: s.appeal };
   if (s.note) out.note = s.note;
-  if (s.prompt) out.prompt = s.prompt;
-  if (s.tpl) {
-    out.tpl = s.tpl.id;
-    out.tplName = s.tpl.name;
-  }
   if (s.herFor) out.herFor = s.herFor;
   for (const k of SC_HER_KEYS) if (s.her[k] !== undefined) out[`her.${k}`] = s.her[k]!;
   if (s.items.length) out.items = s.items.map((i) => `${i.role}\t${i.url}\t${clean(i.label, SC_LIMITS.label)}`).join("\n");
-  if (s.writing) out.writing = s.writing;
   for (const [k, v] of Object.entries(s.params)) out[`p.${k}`] = v;
   return out;
 }
@@ -204,15 +206,11 @@ export function scManifestOf(bound: Pick<EngineRequest, "model" | "assets"> | nu
 /** the tag a picture has in the manifest ("@Image3"), "" when it has none. Pure. */
 export const tagOfUrl = (m: AssetManifest | null, url: string | null | undefined): string => (url && m ? (m.images.find((i) => i.uri === url)?.tag ?? "") : "");
 
-// ── EP1 (2026-12-13): the prompt box is the Studio's own — the app's tags on the tiles and in the box ────────────────
-/** every picture Seedance gets with its tag as the tiles, the @ menu and the prompt's chips show it (img1 … in his
- *  manifest's order; the clip has none: Seedance never gets it). Pure. */
+// ── EP1 (2026-12-13): the app's tags on the tiles ───────────────────────────────────────────────────────────────────
+/** every picture Seedance gets with its tag as the tiles and the Inputs popup show it (img1 … in his manifest's order;
+ *  the clip has none: Seedance never gets it). Pure. */
 export const scTagRefs = (m: AssetManifest | null): { tag: string; url: string; kind: "image" }[] =>
   (m?.images ?? []).flatMap((i) => (appTagOf(i.tag) ? [{ tag: appTagOf(i.tag), url: i.uri, kind: "image" as const }] : []));
-/** a prompt as the box shows it (Neon's @Image1 → @img1; idempotent). Pure. */
-export const scBoxPrompt = (prompt: string): string => normalizeTags(prompt);
-/** the box's prompt as his checker and Seedance read it (@img1 → @Image1). Pure. */
-export const scSentPrompt = (box: string): string => toModelPrompt(box, SC_VIDEO_MODEL, "video");
 
 // ── LS1: the Length — Seedance's duration on the bar, Auto = the clip's length ────────────────────────────────────
 /** the Length slider: its span, its Auto (the button beside it; null = no clip to be as long as), and the seconds it
@@ -256,40 +254,15 @@ export function scCondenseOf(clipSeconds: number | null | undefined, l: Pick<ScL
 /** her description (her page's "Her description"), as his model.look. Pure. */
 export const lookOf = (c: Pick<CharacterWithAssets, "settings"> | null): string => (c ? descriptionOf(readStoredLook(c.settings?.look)) : "");
 
-/** why Write can't go (null: it can). Pure. */
+/** why Generate can't go (null: it can) — ET2: the one press (Neon writes, then Seedance). Pure. */
 export const SC_NO_HER = "Add a picture of her: her face, expressions, body or any other picture of her.";
-export function writeBlocked(o: { clip: ScClip | null; reading?: boolean; her: ScHer; images: number; writing: boolean; extras?: number }): string | null {
-  if (o.writing) return "Neon is writing the prompt.";
+export function scBlocked(o: { clip: ScClip | null; reading?: boolean; her: ScHer; images: number; extras?: number }): string | null {
   if (!o.clip) return "Put the clip in the bar: Neon watches it to write the prompt.";
   if (o.clip.seconds === null) return o.reading ? "Reading the clip's length." : "The clip's length could not be read. Try another clip.";
   if (o.clip.seconds > SC_CLIP_MAX_S + 0.5) return `The clip is ${Math.round(o.clip.seconds)} s: Neon watches at most ${SC_CLIP_MAX_S} s. Use a shorter clip.`;
   if (!o.her.face && !o.her.expressions && !o.her.body && !o.extras) return SC_NO_HER;
   if (o.images > SC_MAX_IMAGES) return `${o.images} pictures: Neon sees at most ${SC_MAX_IMAGES}. Take some out.`;
   return null;
-}
-
-/** his validator on the prompt in the bar (as Neon wrote it or as edited). Pure. */
-export const checkPrompt = (prompt: string, m: AssetManifest | null): ValidationReport | null => (m && prompt.trim() ? validateSeedancePrompt(prompt, m) : null);
-
-/** why Generate can't go (null: it can): the prompt, and tags Seedance has no picture for. Pure. */
-export function generateBlocked(o: { prompt: string; manifest: AssetManifest | null; writing: boolean; report: ValidationReport | null }): string | null {
-  if (o.writing) return "Neon is writing the prompt.";
-  if (!o.manifest) return SC_NO_HER;
-  if (!o.prompt.trim()) return "Write the prompt first: Neon writes it from the clip, or type your own.";
-  if (o.manifest.images.length > SC_MAX_IMAGES) return `At most ${SC_MAX_IMAGES} pictures.`;
-  const unknown = o.report?.unknownSlots ?? [];
-  if (unknown.length) return `The prompt names ${unknown.join(", ")}, which ${unknown.length > 1 ? "are" : "is"} not in the bar.`;
-  return null;
-}
-/** the check's line under the prompt: the pictures the prompt never names (a warning; his validator calls it an
- *  error, but the prompt is the owner's to send). Pure. */
-export function missingLine(report: ValidationReport | null, m: AssetManifest | null): string | null {
-  if (!report || !m || !report.missingSlots.length) return null;
-  const named = report.missingSlots.map((t) => {
-    const im = m.images.find((i) => i.tag === t);
-    return im ? `${t} (${im.label})` : t;
-  });
-  return `Not in the prompt: ${named.join(", ")}.`;
 }
 
 /** the pictures Seedance gets, in his manifest's order (Generate's media). Pure. */

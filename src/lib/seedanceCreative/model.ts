@@ -7,6 +7,9 @@
 // those pictures in that order. The clip is NEVER sent to Seedance (his rule: includeSourceVideoRef stays false).
 // This file: the write run's outline (the system workflow "Seedance creative · prompt"), its ask read from the run's
 // inputs (the worker trusts nothing it is handed), and the llm node's fields from his PreparedLlmRequest. Pure.
+// ET2 (2026-12-13, the owner: "seedance prompt is fully written with neon right so we just have to add stuff that neon
+// needs to take into consideration and the style"): Generate is ONE run of the system workflow "Seedance creative"
+// (scVideoDefinition): the same write steps, then Seedance 2.5 with Neon's prompt — no prompt box, no Write press.
 
 import { buildAssetManifest, resolveDurationSeconds, SEEDANCE_MAX_DURATION_S, SEEDANCE_MIN_DURATION_S } from "@/lib/seedance/creativeEngine/manifest";
 import { buildPreparedLlmRequest, DEFAULT_NEON_MODEL } from "@/lib/seedance/creativeEngine/prompt-builder";
@@ -27,7 +30,10 @@ export const SC_CLIP_MAX_S = 120;
 export const SC_MAX_IMAGES = 10;
 /** the pictures Neon reads at this long edge (labels on packaging legible; the carousel reader's 1536) */
 export const SC_EDGE = 1536;
-export const SC_STEP = { plan: "plan", write: "write", check: "check", repair: "repair", final: "final" } as const;
+export const SC_STEP = { plan: "plan", write: "write", check: "check", repair: "repair", final: "final", video: "video" } as const;
+/** ET2: the one-press run (write + Seedance) */
+export const SC_VIDEO_SLUG = "seedance-creative-video";
+export const SC_VIDEO_VERSION = 1;
 
 export const PHYSICS_PRESETS: readonly PhysicsPreset[] = ["pronounced", "natural", "subtle"];
 export const APPEAL_PRESETS: readonly AppealPreset[] = ["flirty", "sultry", "natural", "candid"];
@@ -48,27 +54,80 @@ const neonStep = (key: string, title: string): StepSpec => ({
   retry: RETRY, timeoutS: 300,
 });
 
+const REQUEST_INPUT = { key: "request", type: "json", widget: "json", label: "The Creative Engine request", required: true, note: "clip, her references, the labelled pictures, the presets (EngineRequest)" } as const;
+const WRITE_STEPS: StepSpec[] = [
+  script(SC_STEP.plan, "Slots and Neon's request", ["request"], ["manifest", "write", "wordRange"]),
+  neonStep(SC_STEP.write, "Gemini 4 Neon writes the prompt"),
+  script(SC_STEP.check, "Tags and sections checked", ["text", "manifest", "wordRange"], ["prompt", "ok", "report"]),
+  neonStep(SC_STEP.repair, "Gemini 4 Neon fixes what the check found"),
+  script(SC_STEP.final, "The prompt", ["first", "second", "manifest", "wordRange"], ["prompt", "ok", "report", "repaired"]),
+];
+
 /** the write run: plan (his manifest + Neon's request) → write (Neon) → check (his normalizer + validator) → repair
- *  (Neon once more, only when the check failed) → final (the check again) */
+ *  (Neon once more, only when the check failed) → final (the check again). ET2: no press starts it any more (the bar's
+ *  Generate is scVideoDefinition); kept so a run made before reads and continues as it was. */
 export const scDefinition: WorkflowDefinition = {
   name: "Seedance creative · prompt",
   slug: SC_SLUG,
   version: SC_VERSION,
   description: "A clip, her references and labelled products / props / a scene → Gemini 4 Neon watches the clip and writes the Seedance 2.5 prompt with @Image1..@ImageN (the Creative Engine's system prompt and presets), checked, repaired once if needed. The clip is never sent to Seedance.",
-  inputs: [{ key: "request", type: "json", widget: "json", label: "The Creative Engine request", required: true, note: "clip, her references, the labelled pictures, the presets (EngineRequest)" }],
-  steps: [
-    script(SC_STEP.plan, "Slots and Neon's request", ["request"], ["manifest", "write", "wordRange"]),
-    neonStep(SC_STEP.write, "Gemini 4 Neon writes the prompt"),
-    script(SC_STEP.check, "Tags and sections checked", ["text", "manifest", "wordRange"], ["prompt", "ok", "report"]),
-    neonStep(SC_STEP.repair, "Gemini 4 Neon fixes what the check found"),
-    script(SC_STEP.final, "The prompt", ["first", "second", "manifest", "wordRange"], ["prompt", "ok", "report", "repaired"]),
-  ],
+  inputs: [{ ...REQUEST_INPUT }],
+  steps: WRITE_STEPS,
   outputs: [
     { key: "prompt", from: `$steps.${SC_STEP.final}.outputs.prompt` },
     { key: "ok", from: `$steps.${SC_STEP.final}.outputs.ok` },
     { key: "report", from: `$steps.${SC_STEP.final}.outputs.report` },
   ],
 };
+
+/** ET2: the Generate press — the write steps, then ONE Seedance 2.5 Reference-to-video call with Neon's prompt and
+ *  @Image1..N in his manifest's order (the clip never goes). The paid step is not retried (a lost answer can still be a
+ *  billed job — the Seedance built-in's rule); the estimate prices it at the bar's settings (`params`). */
+export const scVideoDefinition: WorkflowDefinition = {
+  name: "Seedance creative",
+  slug: SC_VIDEO_SLUG,
+  version: SC_VIDEO_VERSION,
+  description: "One press: a clip, her references and labelled products / props / a scene → Gemini 4 Neon watches the clip and writes the Seedance 2.5 prompt with @Image1..@ImageN (the Creative Engine's system prompt and presets), checked, repaired once if needed → Seedance 2.5 Reference-to-video with those pictures in that order. The clip is never sent to Seedance.",
+  inputs: [
+    { ...REQUEST_INPUT },
+    { key: "params", type: "json", widget: "json", label: "Seedance 2.5's settings", required: false, note: "its Atlas schema's, as the bar set them (duration, resolution, ratio …); never the prompt or the pictures" },
+  ],
+  steps: [
+    ...WRITE_STEPS,
+    { key: SC_STEP.video, kind: "model", title: "Seedance 2.5 Reference-to-video", with: { model: SC_VIDEO_MODEL, inputs: "$inputs.params", budget: { duration: SEEDANCE_MAX_DURATION_S } }, timeoutS: 5400 },
+  ],
+  outputs: [
+    { key: "video", from: `$steps.${SC_STEP.video}.outputs.video` },
+    { key: "prompt", from: `$steps.${SC_STEP.final}.outputs.prompt` },
+  ],
+};
+
+/** Seedance's fields the run writes itself (never the bar's) */
+export const SC_VIDEO_OWN: readonly string[] = ["model", "prompt", "reference_images", "reference_videos", "reference_audios"];
+/** ET2: Seedance's settings as the bar sends them → the plain values the run passes on (its schema's names; no prompt,
+ *  no files: the pictures come from the manifest), or why not. Pure. */
+export function readScVideoParams(raw: unknown): { params: Obj } | { error: string } {
+  if (raw === undefined || raw === null) return { params: {} };
+  if (!isObj(raw)) return { error: "Seedance's settings must be an object." };
+  const out: Obj = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (SC_VIDEO_OWN.includes(k) || v === null || v === undefined || v === "") continue;
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,40}$/.test(k)) return { error: `"${k.slice(0, 40)}" is not one of Seedance's settings.` };
+    const plain = typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.length <= 200 && !/^(https?:|data:|asset:)/i.test(v.trim()));
+    if (!plain) return { error: `Seedance's ${k} must be a plain value.` };
+    out[k] = v;
+  }
+  if (Object.keys(out).length > 30) return { error: "Too many Seedance settings." };
+  return { params: out };
+}
+/** ET2: why Neon's prompt does not go to Seedance (null: it goes) — the Generate press's old rule, now checked in the
+ *  run: a prompt, and no tag the bar has no picture for. Pure. */
+export function scVideoStop(f: { prompt: string; report: ValidationReport | null }): string | null {
+  if (!f.prompt.trim()) return "Neon gave no prompt. Nothing was sent to Seedance.";
+  const unknown = f.report?.unknownSlots ?? [];
+  if (unknown.length) return `Neon's prompt names ${unknown.join(", ")}, which ${unknown.length > 1 ? "are" : "is"} not in the bar. Nothing was sent to Seedance; press Generate again.`;
+  return null;
+}
 
 // ── the request, read (the worker's and the golden's) ────────────────────────────────────────────────────────────
 type Obj = Record<string, unknown>;

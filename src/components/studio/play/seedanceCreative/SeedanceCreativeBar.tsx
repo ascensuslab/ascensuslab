@@ -7,16 +7,19 @@
 // price). Only the bar is the engine's: its tries are the Studio's own.
 // EP1 (2026-12-13, docs/changes/2026-12-13-engine-prompt-ep1.md): every picture's tile wears its prompt tag as a plain
 // model's (img1 …), Appeal / Physics / Length and the note to Neon sit under the pictures, and the foot IS the plain
-// model's (composer/PromptFoot): the Template button with Write beside it, the prompt with tag chips, Settings, Generate.
+// model's (composer/PromptFoot).
+// ET2 (2026-12-13, the owner: "seedance prompt is fully written with neon right so we just have to add stuff that neon
+// needs to take into consideration and the style"): a ? beside Appeal and Physics says what each option asks of Neon;
+// no Template button, no prompt box, no Write — Generate is one run (Neon writes, his checker, Seedance), its price both.
 
-import { Icon, Menu } from "@/components/blueprints/bits";
+import { Menu } from "@/components/blueprints/bits";
 import { RangeControl } from "@/components/playground/InputsPanel";
 import { tipAttrs } from "@/components/ui/HoverTips";
-import { familyOf } from "@/lib/models/videoPicker";
+import { HelpTip } from "@/components/playground/SettingHelp";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
 import { appTagOf } from "@/lib/studio/tags";
-import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_LIMITS, SC_MAX_IMAGES, SC_VIDEO_MODEL } from "@/lib/seedanceCreative/model";
-import { APPEAL_NAMES, PHYSICS_NAMES, SC_HER_KEYS, SC_WORDS, type ScItem } from "@/lib/studio/seedanceCreative";
+import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_LIMITS, SC_MAX_IMAGES } from "@/lib/seedanceCreative/model";
+import { APPEAL_NAMES, APPEAL_SAYS, PHYSICS_NAMES, PHYSICS_SAYS, SC_HER_KEYS, SC_WORDS, type ScItem } from "@/lib/studio/seedanceCreative";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import PromptFoot, { type FootShared } from "../composer/PromptFoot";
 import { money } from "../shared";
@@ -155,10 +158,12 @@ export function ScBlock({ c, hasHer, clipReady, incoming, aim, onAdd, onHerPhoto
           <div className="cs-setr">
             <span className="l">Appeal</span>
             <Menu label="Appeal" value={s.appeal} options={APPEAL_PRESETS.map((p) => ({ value: p, label: APPEAL_NAMES[p] }))} onPick={(p) => set({ appeal: p as typeof s.appeal })} />
+            <PresetsTip head="Appeal" names={APPEAL_NAMES} says={APPEAL_SAYS} />
           </div>
           <div className="cs-setr">
             <span className="l">Physics</span>
             <Menu label="Physics" value={s.physics} options={PHYSICS_PRESETS.map((p) => ({ value: p, label: PHYSICS_NAMES[p] }))} onPick={(p) => set({ physics: p as typeof s.physics })} />
+            <PresetsTip head="Physics" names={PHYSICS_NAMES} says={PHYSICS_SAYS} />
           </div>
           {c.length && c.lengthField ? (
             <div className="cs-setr sc-len">
@@ -189,35 +194,42 @@ export function ScBlock({ c, hasHer, clipReady, incoming, aim, onAdd, onHerPhoto
   );
 }
 
-/** EP1: the foot — the plain model's (composer/PromptFoot): the Template button with Write beside it (Neon watches the
- *  clip and writes the prompt into the box), the prompt with the pictures' tags, Seedance 2.5's own Settings, Generate */
+/** ET2: the ? beside Appeal / Physics — what each option asks of Neon, a line each (hover, focus or a tap) */
+function PresetsTip<K extends string>({ head, names, says }: { head: string; names: Readonly<Record<K, string>>; says: Readonly<Record<K, string>> }) {
+  return (
+    <HelpTip
+      head={head}
+      text={
+        <>
+          {(Object.keys(says) as K[]).map((k) => (
+            <span key={k}>
+              <b>{names[k]}</b> · {says[k]}
+            </span>
+          ))}
+        </>
+      }
+      className="cp-q"
+      label={`What each ${head} option does`}
+      tipClass="cs-info-tip"
+    >
+      ?
+    </HelpTip>
+  );
+}
+
+/** EP1: the foot — the plain model's (composer/PromptFoot). ET2: Seedance 2.5's own Settings and Generate (Neon writes
+ *  the prompt in the run, then Seedance makes the video); no Template button, no prompt box, no Write */
 export function ScFoot({ c, shared }: { c: ScApi; shared: FootShared }) {
-  const again = c.prompt.trim() ? "Write again" : "Write";
+  const parts = c.writeUsd !== null && c.videoUsd !== null ? ` (Gemini 4 Neon writes the prompt ≈ ${money(c.writeUsd)} on your OpenRouter key, then Seedance 2.5 ≈ ${money(c.videoUsd)} on your Atlas key)` : " (Gemini 4 Neon on your OpenRouter key, then Seedance 2.5 on your Atlas key)";
   return (
     <PromptFoot
       {...shared}
-      template={{ value: c.template, engine: familyOf({ id: SC_VIDEO_MODEL, family: c.model?.family ?? "", vendor: c.model?.vendor ?? "" }).key, onPick: c.pickTemplate }}
-      side={
-        <button type="button" className="bp-hbtn" onClick={() => void c.write()} disabled={!!c.writeWhy} title={c.writeWhy ?? `Gemini 4 Neon watches the clip and sees the pictures, then writes the prompt into the box · ≈ ${money(c.writeUsd)} on your OpenRouter key`}>
-          {Icon.spark(12)}
-          {c.writing ? "Writing" : again}
-          {!c.writing ? <span className="pr">≈ {money(c.writeUsd)}</span> : null}
-        </button>
-      }
-      prompt={{
-        value: c.prompt,
-        onChange: c.setPrompt,
-        refs: c.tagRefs,
-        placeholder: c.writing ? "Neon is watching the clip and writing…" : "Write: Neon watches the clip and writes the prompt here. Or type your own; @ tags a picture.",
-        readOnly: c.writing,
-      }}
-      under={c.missing ? <div className="cp-pnote" role="status">{c.missing}</div> : null}
       settings={{ panel: c.panel, values: c.formValues, shapes: c.set, line: c.panel ? settingsLineOf(c.panel.settings, c.formValues, c.sent.settings) : "", first: null, noPicture: true, kind: "video", onValue: c.setParam, label: "Seedance 2.5 settings" }}
       blocked={c.blocked}
       left={<span className="l">Seedance 2.5</span>}
       gen={{
         disabled: !!c.blocked,
-        title: c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"} on your Atlas key · img1–img${c.images} only, never the clip`,
+        title: c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}${parts} · img1–img${c.images} only, never the clip`,
         price: c.usd !== null ? `≈ ${money(c.usd)}` : null,
       }}
       sent={c.sentView}
