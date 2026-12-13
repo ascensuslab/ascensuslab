@@ -172,7 +172,7 @@ import { MediaDrags } from "./source/dragMedia";
 import { posterUrlOf } from "@/lib/poster";
 import LiveSteps from "./steps/LiveSteps";
 import { useRunSteps } from "./steps/useRunSteps";
-import { hasLiveSteps, liveStepsOf, liveTotalOf } from "@/lib/studio/runSteps";
+import { hasLiveSteps, liveStepsOf, liveTotalOf, standaloneOf } from "@/lib/studio/runSteps";
 import { liveUsd } from "@/lib/studio/liveSteps";
 // CSW7: her pictures follow her; the work kept per Studio and account (keep/)
 import { followHer } from "./keep/followHer";
@@ -1450,10 +1450,21 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const stepsRun = useRunSteps(stepsOn && shown ? shown.id : null, shownEnded);
   const liveSteps = stepsOn && stepsRun && shown ? liveStepsOf(shown.model, stepsRun) : null;
   const liveTotal = stepsRun ? liveTotalOf(stepsRun.steps) : null;
+  // LS3: "Open in <model>" — the model step's own call (its prompt, files and settings) as the bar's plain model, her kept;
+  // nothing runs
+  const openStep = (key: string) => {
+    const step = liveSteps?.find((x) => x.key === key);
+    const got = standaloneOf(stepsRun?.steps.find((r) => r.key === key)?.inputs ?? null);
+    const d = got && draft ? openedDraft({ inputs: got.inputs, model: got.model, characterId: shown?.characterId ?? null }, draft) : null;
+    if (!d) return toast({ kind: "err", title: "Its inputs were not read", detail: "That step does not hold what was sent." });
+    tapped.current = null;
+    setDraftState(d);
+    toast({ kind: "ok", title: `${step?.name ?? "The model"} is in the bar`, detail: "With exactly what this try sent it: the prompt, the pictures and videos, the settings. Nothing is spent until you press Generate." });
+  };
   const stepsList = (
     <div className="st-infosec">
       {liveSteps ? (
-        <LiveSteps steps={liveSteps} total={liveTotal ? liveUsd(liveTotal) : null} onZoom={(url, all) => openSent(all, url)} />
+        <LiveSteps steps={liveSteps} total={liveTotal ? liveUsd(liveTotal) : null} onZoom={(url, all) => openSent(all, url)} onOpen={openStep} />
       ) : (
         <div className="st-infoskel" aria-label="Reading its steps">
           <span className="rs-skel" />

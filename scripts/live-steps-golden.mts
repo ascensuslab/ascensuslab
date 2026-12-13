@@ -5,6 +5,9 @@
 //      model step's price from its outputs, the LLM's from its row, the total
 //   S  Seedance creative: the plan only when it failed, Neon's draft and the repair only when the checker sent it back,
 //      the checker's verdict and problems, the full prompt, Seedance's files and settings
+//   O  LS3: the model step stands out (main) with its prompt (Show · Copy) and "Open in <model>" once its inputs are
+//      known; its call as that model's own in the Studio (the app's tags, files by kind in order, plain settings only, never
+//      the run's fields) and the bar's draft it opens
 //   E  the engines that show steps
 // `npm run live-steps:golden`.
 import { strict as assert } from "node:assert";
@@ -12,7 +15,8 @@ import { HW_STEP } from "@/lib/happywan/model";
 import { SC_STEP } from "@/lib/seedanceCreative/model";
 import { HW_ENGINE } from "@/lib/studio/happywanEngine";
 import { SC_ENGINE } from "@/lib/studio/seedanceCreative";
-import { hasLiveSteps, hwLiveSteps, hwPlanOf, liveStepsOf, liveTotalOf, scLiveSteps, settingsRowsOf, usdOfRow, type StepRead } from "@/lib/studio/runSteps";
+import { hasLiveSteps, hwLiveSteps, hwPlanOf, liveStepsOf, liveTotalOf, scLiveSteps, settingsRowsOf, standaloneOf, usdOfRow, type StepRead } from "@/lib/studio/runSteps";
+import { newDraft, openedDraft } from "@/lib/studio/play";
 import { liveUsd, tookOf } from "@/lib/studio/liveSteps";
 
 let n = 0;
@@ -79,6 +83,10 @@ ok("HappyWan: the driver first, her pictures named in its order, its settings, i
     { label: "Duration", value: "10 s" }, { label: "Watermark", value: "Off" }, { label: "Seed", value: "Random" }, { label: "Resolution", value: "720p" }, { label: "Aspect ratio", value: "9:16" },
   ]);
   assert.equal(v.line, "Reference-to-video · 720p");
+  assert.equal(v.main, true);
+  assert.equal(v.text, "Create a new video. Use @Image1 …");
+  assert.equal(v.textLabel, "Prompt");
+  assert.equal(v.open?.label, "Open in HappyWan");
 });
 ok("costs: a model step's from its outputs, an LLM step's from its row; the total", () => {
   assert.equal(usdOfRow(0, { usd: 1.800392 }), 1.800392);
@@ -130,7 +138,7 @@ ok("the skeleton's steps; the 3D previs shows its own prompt; her 360° videos a
   assert.deepEqual(vid.media!.map((m) => m.label), ["@Video1 · the skeleton driver", "@Video2 · her face video"]);
   const clay = hwLiveSteps({ inputs: { control: "clay" }, steps: [row("clay", "done", { inputs: { prompt: "A grey clay dummy …", duration: 6 }, outputs: { video: U("clay.mp4") } })], ended: true })[0];
   assert.equal(clay.text, "A grey clay dummy …");
-  assert.equal(clay.textLabel, "Its prompt");
+  assert.equal(clay.textLabel, "Prompt");
   assert.equal(clay.line, "Wan 3.0 480p · 6 s");
 });
 
@@ -182,6 +190,38 @@ ok("settings rows: plain values only, no prompt / model / files / character / no
     { label: "Generate audio", value: "On" }, { label: "Ratio", value: "9:16" }, { label: "Seed", value: "42" },
   ]);
   assert.deepEqual(settingsRowsOf(null), []);
+});
+
+console.log("O · the model step");
+ok("the model step: main while it waits too, Open only once its inputs are known", () => {
+  const waiting = hwLiveSteps({ inputs: hwInputs, steps: [], ended: false }).find((s) => s.key === HW_STEP.video)!;
+  assert.equal(waiting.main, true);
+  assert.equal(waiting.open, undefined);
+  assert.equal(waiting.text, null);
+  const sc = scLiveSteps({ inputs: {}, steps: [row("video", "running", { inputs: { model: "bytedance/seedance-2.5/reference-to-video", prompt: "@Image1 smiles", reference_images: [U("f.png")] } })], ended: false }).find((s) => s.key === SC_STEP.video)!;
+  assert.equal(sc.open?.label, "Open in Seedance 2.5");
+  assert.equal(sc.text, "@Image1 smiles");
+  // only the model step is main
+  assert.equal(hwLiveSteps({ inputs: hwInputs, steps: hwDone, ended: true }).filter((s) => s.main).length, 1);
+});
+ok("its call as that model's own: the app's tags, pictures then videos, plain settings, no run fields", () => {
+  const got = standaloneOf(hwDone[hwDone.length - 1].inputs)!;
+  assert.equal(got.model, "alibaba/happywan/reference-to-video");
+  assert.equal(got.inputs.prompt, "Create a new video. Use @img1 …");
+  assert.deepEqual(Object.keys(got.inputs), ["prompt", "reference_images", "reference_videos", "duration", "watermark", "seed", "resolution", "aspect_ratio"]);
+  assert.equal(standaloneOf({ model: "custom:happywan-video" }), null);
+  assert.equal(standaloneOf(null), null);
+  assert.equal(standaloneOf({ prompt: "x" }), null);
+  assert.equal(standaloneOf({ model: "m", prompt: "Use @Video1 for the movement and @Image2 for her" })!.inputs.prompt, "Use @vid1 for the movement and @img2 for her");
+});
+ok("Open in: the bar's draft = that model, her, the prompt, every file in order, the settings", () => {
+  const got = standaloneOf(hwDone[hwDone.length - 1].inputs)!;
+  const d = openedDraft({ inputs: got.inputs, model: got.model, characterId: "c1" }, newDraft())!;
+  assert.equal(d.model, "alibaba/happywan/reference-to-video");
+  assert.equal(d.characterId, "c1");
+  assert.equal(d.prompt, "Create a new video. Use @img1 …");
+  assert.deepEqual(d.pictures.map((p) => `${p.kind}:${p.url.split("/").pop()}`), ["image:face.png", "image:angle.png", "image:expr.png", "image:bust.png", "image:body.png", "image:more.png", "video:marks.mp4"]);
+  assert.deepEqual(d.settings[d.model], { duration: 10, watermark: false, seed: -1, resolution: "720p", aspect_ratio: "9:16" });
 });
 
 console.log("E · the engines");

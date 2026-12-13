@@ -11,6 +11,7 @@ import { SC_STEP } from "@/lib/seedanceCreative/model";
 import { HW_ENGINE } from "@/lib/studio/happywanEngine";
 import { SC_ENGINE } from "@/lib/studio/seedanceCreative";
 import { fieldWords, settingValueOf } from "@/lib/studio/sentView";
+import { normalizeTags } from "@/lib/studio/tags";
 import type { LiveMedia, LiveRow, LiveStep, LiveStepState } from "@/lib/studio/liveSteps";
 
 type Obj = Record<string, unknown>;
@@ -96,10 +97,12 @@ function listOf(specs: readonly Spec[], run: RunRead, more: readonly Spec[] = []
   return list;
 }
 
+/** a model step's fields that are the run's, not the model's */
+const RUN_FIELDS: ReadonlySet<string> = new Set(["model", "characterId", "budget", "note"]);
 /** a model step's settings as the model got them (no prompt, files, model or character); seed -1 = Random. Pure. */
 export function settingsRowsOf(inputs: Obj | null): LiveRow[] {
   if (!inputs) return [];
-  const skip = new Set(["prompt", "model", "characterId", "budget", "note"]);
+  const skip = new Set(["prompt", ...RUN_FIELDS]);
   const rows: LiveRow[] = [];
   for (const [k, v] of Object.entries(inputs)) {
     if (skip.has(k) || isUrl(v) || Array.isArray(v) || isObj(v)) continue;
@@ -120,6 +123,37 @@ function sentMedia(inputs: Obj | null, names: { videos?: readonly string[]; imag
 
 const AT_ATLAS = "Generating at Atlas";
 const lineOf = (...bits: (string | null | undefined | false)[]): string => bits.filter(Boolean).join(" · ");
+
+/** LS3: the model step — what the model got (its prompt, its settings; its files are the engine's to name), and "Open in
+ *  <model>" once its inputs are known. Pure. */
+function modelStep(r: StepRead | undefined, name: string): Pick<LiveStep, "main" | "text" | "textLabel" | "rows" | "open"> {
+  const inputs = r?.inputs ?? null;
+  return {
+    main: true,
+    text: str(inputs?.prompt).trim() || null,
+    textLabel: "Prompt",
+    rows: settingsRowsOf(inputs),
+    ...(standaloneOf(inputs) ? { open: { label: `Open in ${name}`, title: `${name} on its own in the Studio with exactly these inputs. Nothing runs until you press Generate.` } } : {}),
+  };
+}
+
+/** LS3: a model step's inputs as that model's own call in the Studio: the model, its prompt in the app's tags (@Image1 →
+ *  @img1, @Video1 → @vid1: the bar's tags count each kind apart, as the model's do), its files (pictures, then videos,
+ *  each kind in the order sent) and its plain settings — never the run's own fields (character, note, budget). Null
+ *  without a model. Pure. */
+export function standaloneOf(inputs: Obj | null): { model: string; inputs: Obj } | null {
+  const model = str(inputs?.model);
+  if (!inputs || !model || model.startsWith("custom:")) return null;
+  const own: Obj = { prompt: normalizeTags(str(inputs.prompt)) };
+  const files = Object.entries(inputs).filter(([k, v]) => k !== "prompt" && (isUrl(v) || (Array.isArray(v) && v.length > 0 && v.every(isUrl))));
+  const rank = (k: string) => (/video/i.test(k) ? 1 : /audio|sound/i.test(k) ? 2 : 0);
+  for (const [k, v] of [...files].sort((a, b) => rank(a[0]) - rank(b[0]))) own[k] = v;
+  for (const [k, v] of Object.entries(inputs)) {
+    if (k === "prompt" || k in own || RUN_FIELDS.has(k) || isUrl(v) || Array.isArray(v) || isObj(v)) continue;
+    if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") own[k] = v;
+  }
+  return { model, inputs: own };
+}
 
 // ── Motion control (HappyWan) ──────────────────────────────────────────────────────────────────────────────────────
 const HW_DRIVER_WORDS: Record<HwControl, string> = { skeleton: "the skeleton driver", depth: "the depth map", depthFace: "the depth map with her face marks", clay: "the 3D previs", none: "the reel" };
@@ -188,7 +222,7 @@ function hwSpecs(run: RunRead): Record<string, Spec> {
           line: r?.status === "running" ? lineOf("Wan 3.0 480p", AT_ATLAS) : lineOf("Wan 3.0 480p", typeof secs === "number" && `${secs} s`),
           media: one(madeUrl(r), "The 3D previs"),
           text: str(inp(r, "prompt")) || null,
-          textLabel: "Its prompt",
+          textLabel: "Prompt",
         };
       },
     },
@@ -199,8 +233,8 @@ function hwSpecs(run: RunRead): Record<string, Spec> {
       key: HW_STEP.video, name: "HappyWan",
       build: (r) => ({
         line: r?.status === "running" ? lineOf(res, AT_ATLAS) : lineOf("Reference-to-video", res),
+        ...modelStep(r, "HappyWan"),
         media: sentMedia(r?.inputs ?? null, { videos: [HW_DRIVER_WORDS[c], ...herVideos], images: hwImageNames(promptRow) }),
-        rows: settingsRowsOf(r?.inputs ?? null),
       }),
     },
   };
@@ -247,18 +281,14 @@ const scSpecs = (run: RunRead): Spec[] => {
     {
       key: SC_STEP.write, name: "Prompt written",
       // Neon's own words show only when the checker sent them back (else the full prompt below is them, tidied)
-      build: (r) => ({ line: "Gemini 4 Neon", media: neonMedia(r), text: repaired ? str(out(r, "text")).trim() || null : null, textLabel: "Neon's first prompt" }),
+      build: (r) => ({ line: "Gemini 4 Neon", media: neonMedia(r), text: repaired ? str(out(r, "text")).trim() || null : null, textLabel: "First prompt" }),
     },
-    { key: SC_STEP.check, name: "Checked", build: (r) => ({ ...checkWords(r), textLabel: "What the checker found" }) },
+    { key: SC_STEP.check, name: "Checked", build: (r) => ({ ...checkWords(r), textLabel: "Problems" }) },
     { key: SC_STEP.repair, name: "Repaired", build: () => ({ line: "Gemini 4 Neon, with the checker's problems" }) },
     { key: SC_STEP.final, name: "Full prompt", build: (r) => ({ line: out(r, "repaired") === true ? "After the repair" : "As written", text: str(out(r, "prompt")).trim() || null }) },
     {
       key: SC_STEP.video, name: "Seedance 2.5",
-      build: (r) => ({
-        line: r?.status === "running" ? AT_ATLAS : "Reference-to-video",
-        media: sentMedia(r?.inputs ?? null),
-        rows: settingsRowsOf(r?.inputs ?? null),
-      }),
+      build: (r) => ({ line: r?.status === "running" ? AT_ATLAS : "Reference-to-video", ...modelStep(r, "Seedance 2.5"), media: sentMedia(r?.inputs ?? null) }),
     },
   ];
 };
