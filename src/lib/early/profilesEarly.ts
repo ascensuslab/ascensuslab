@@ -20,8 +20,18 @@
 //   - Sign-out drops it (AccountMenu, beside clearProfilesCopy). The app has no follow / unfollow write (the profiles
 //     routes are GET only; a follow happens in the agency's CRM and reaches the store by its webhook), so the 10 s age
 //     is what bounds a change.
-// scripts/profiles-early-golden.mts runs the boot and the hook's first read together (one GET per document load).
-// No dependencies: the root layout (a server component) imports this file.
+// P1c (2026-12-13, the audit's GO after P1b's A/B, b-results/profiles-boot-after.md): the tiles' name is OUR character's
+// chip (trendingModel tileOf `chip`), matched against the character list (useOurCharacters → fetchCharacters →
+// GET /api/characters), which started only after the page's code — so with P1b the names still came 151-447 ms after the
+// first tile, 16-117 ms after the list. The same boot now also starts the list, behind the same path check: the
+// statement History's and a character page's boots run (charactersEarly.ts CHARACTERS_EARLY_START — its own slot, its
+// own taken mark, its own rules: fetchCharacters' first read takes it once, under 10 s, a clean answer only; every
+// character write drops it at its start and its answer, sign-out drops it). Each read starts unless ITS mark is set.
+// scripts/profiles-early-golden.mts runs the boot and the pages' first reads together (one profiles GET and one
+// /api/characters GET per document load).
+// No dependencies but charactersEarly.ts (none either): the root layout (a server component) imports this file.
+
+import { CHARACTERS_EARLY_START } from "@/lib/early/charactersEarly";
 
 /** the followed profiles' read — useProfiles' URL and the boot's (the one builder) */
 export const PROFILES_URL = "/api/trending/profiles";
@@ -36,7 +46,8 @@ export const PROFILES_EARLY_MAX_MS = 10_000;
 const j = JSON.stringify;
 const K = PROFILES_EARLY_KEYS;
 const P = PROFILES_EARLY_PATHS;
-export const PROFILES_EARLY_BOOT = `(function(){try{var w=window,p=location.pathname,s=location.search;if(typeof fetch!=="function"||w[${j(K.taken)}])return;if(!((p===${j(P.trending)}&&s==="")||(p===${j(P.saved)}&&!new URLSearchParams(s).has("folder"))))return;w[${j(K.at)}]=Date.now();w[${j(K.key)}]=${j(PROFILES_URL)};w[${j(K.answer)}]=fetch(${j(PROFILES_URL)},{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}catch(e){}})()`;
+// the profiles read (unless taken), then P1c's list (charactersEarly's statement, `w` = window; unless ITS mark is set)
+export const PROFILES_EARLY_BOOT = `(function(){try{var w=window,p=location.pathname,s=location.search;if(typeof fetch!=="function")return;if(!((p===${j(P.trending)}&&s==="")||(p===${j(P.saved)}&&!new URLSearchParams(s).has("folder"))))return;if(!w[${j(K.taken)}]){w[${j(K.at)}]=Date.now();w[${j(K.key)}]=${j(PROFILES_URL)};w[${j(K.answer)}]=fetch(${j(PROFILES_URL)},{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}${CHARACTERS_EARLY_START}}catch(e){}})()`;
 
 type Host = Record<string, unknown>;
 const windowHost = (): Host | undefined => (typeof window === "undefined" ? undefined : (window as unknown as Host));
