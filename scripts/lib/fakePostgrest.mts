@@ -1,6 +1,6 @@
 // A small PostgREST for the goldens and the parity scripts (OP9 (i), 2026-12-12): it answers what supabase-js sends —
 // GET with select (aliases, JSON paths), filters (eq, gt, lt, gte, lte, is.null, not.is.null, in, and the or()/and()
-// trees, JSON paths with -> and ->>), order, limit; POST inserts (return=representation); rpc by a handler — from
+// trees, JSON paths with -> and ->>), order, limit, offset (range); POST inserts (return=representation); rpc by a handler — from
 // in-memory tables, with PostgreSQL's NULL rules for JSON paths: `a->b` of a JSON null is a JSON null (NOT NULL), `->>`
 // of it is NULL; a missing key is NULL. No order asked = the table's own order (as a heap scan would give).
 
@@ -124,11 +124,12 @@ export function readRows(tables: Tables, table: string, params: URLSearchParams)
   let rows = [...(tables[table] ?? [])];
   let order: string | null = null;
   let limit = Infinity;
+  let offset = 0;
   for (const [k, v] of params.entries()) {
     if (k === "select") continue;
     if (k === "order") order = v;
     else if (k === "limit") limit = Number(v);
-    else if (k === "offset") throw new Error("fakePostgrest: offset");
+    else if (k === "offset") offset = Number(v);
     else if (k === "or" || k === "and") rows = rows.filter((r) => test(r, `${k}${v}`));
     else rows = rows.filter((r) => filter(r, k, v));
   }
@@ -150,7 +151,7 @@ export function readRows(tables: Tables, table: string, params: URLSearchParams)
       return 0;
     });
   }
-  return rows.slice(0, limit).map((r) => project(r, columnsOf(params.get("select"))));
+  return rows.slice(offset, offset + limit).map((r) => project(r, columnsOf(params.get("select"))));
 }
 
 /** the fake fetch: GET / POST (insert) on /rest/v1/<table>, POST /rest/v1/rpc/<fn> through `rpc` */

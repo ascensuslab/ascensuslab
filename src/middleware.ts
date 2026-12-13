@@ -7,6 +7,7 @@ import { HUB_AUTO_COOKIE, autoLinkTarget } from "@/lib/trending/hubAuto";
 import { claimsOptions } from "@/lib/supabase/jwks";
 import { mwServerTiming, mwTimedPath } from "@/lib/mwTiming";
 import { lockStep, markActive, markLocked, newLockMemo, readActiveRest, recheck } from "@/lib/mwLock";
+import { openGoRewriteOf } from "@/lib/redirectRoutes";
 
 // Refreshes the Supabase session cookie on every request and gates the app: unauthenticated page loads redirect to
 // /login; API routes answer 401 JSON.
@@ -183,6 +184,18 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
     res.headers.set("Cache-Control", "no-store");
     for (const c of response.cookies.getAll()) res.cookies.set(c);
     return res;
+  }
+
+  // OP9 (v): `/o/<labId>`'s open mode goes to its route handler, a real 307 (src/lib/redirectRoutes.ts; `?ne=1` and the
+  // not-found stay the page's). The address stays; the request goes on as the page's would (its headers, the refreshed
+  // session's cookies), and the cookies the refresh set ride on the answer.
+  const openGo = openGoRewriteOf(pathname, request.nextUrl.searchParams);
+  if (openGo) {
+    const url = request.nextUrl.clone();
+    url.pathname = openGo;
+    const next = response;
+    response = NextResponse.rewrite(url, { request });
+    for (const c of next.cookies.getAll()) response.cookies.set(c);
   }
 
   if (mwTimedPath(pathname)) response.headers.set("Server-Timing", mwServerTiming({ claims: claimsMs, active: activeMs, region: process.env.VERCEL_REGION }));
