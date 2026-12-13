@@ -282,5 +282,14 @@ check("fresh empty: the empty strip leaves no ids to cover", answerOf([], []).vi
   check("wiring: no server, no write: the kept module never fetches", /\bfetch\(/.test(kept), false);
 }
 
+// ── 11. OP9 (vii): the router keeps a page 180 s (his yes 04:43Z) — the kept paint shows on a return only while the
+// router still has the Studio's page; the lock window is written beside the value ──
+{
+  const cfg = text("next.config.ts");
+  const m = /staleTimes: \{ dynamic: (\d+), static: (\d+) \}/.exec(cfg);
+  check("staleTimes: dynamic 180 and static 180, set once", [m ? [+m[1], +m[2]] : null, (cfg.match(/staleTimes/g) ?? []).length], [[180, 180], 1]);
+  check("staleTimes: the comment names the 180 s and the lock window", [cfg.includes("180 s for every page (dynamic was 30)"), cfg.includes("The lock window: a cached return makes no server request"), cfg.includes("every /api route still refuses it at once")], [true, true, true]);
+}
+
 console.log(`studio-open-kept golden: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
