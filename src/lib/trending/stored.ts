@@ -35,6 +35,8 @@ import { TrendingSourceError } from "@/lib/trending/errors";
 import { readItem, readProfile } from "@/lib/trending/shape";
 import { STORE_MIGRATION, VISIBLE_FILTER, askCopies, isUnrecoverable, copyDemand, enqueueCopies, upsertHighlights, type CopyStatus, type StoredFile } from "@/lib/trending/store";
 import { accountTypesFresh, profileTypesOf, storedAccountTypes } from "@/lib/trending/accountTypes";
+import { timedPart } from "@/lib/serverTiming";
+import type { ProfilesTimings } from "@/lib/trending/profilesTiming";
 import { libraryMultipliersRaw, roundViral, sampleOfRow, withLibraryViral } from "@/lib/trending/libraryViral";
 import { decodeOffset, encodeOffset, orderIds, type ListSort, type OrderRow } from "@/lib/trending/order";
 import { sharedItemIds } from "@/lib/trending/store";
@@ -43,6 +45,7 @@ import type { TrendingFeed, TrendingIndex, TrendingIndexSource, TrendingLibraryI
 import {
   TRENDING_MAX_LIMIT,
   TRENDING_PAGE_SIZE,
+  type AccountType,
   type TrendingHighlight,
   type TrendingHighlightMedia,
   type TrendingItem,
@@ -619,15 +622,23 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
       }
       return out;
     },
-    async profiles(): Promise<TrendingProfile[]> {
-      const { data, error } = await admin.from("trending_profiles").select(PROFILE_COLS).is("removed_at", null).order("position", { ascending: true });
+    async profiles(t?: ProfilesTimings): Promise<TrendingProfile[]> {
+      // the account-type tags from the account-types table (≤ 10 min old — a rename / delete shows here as fast as in
+      // the section), joined by network + handle, ∪ the ones /profiles named; the table missing / failing → /profiles' own.
+      // W7 P1a (2026-12-13): that read starts BESIDE the rows read (it never depended on them), so the two cost one
+      // round, not two. Its failure is caught here, before any await (→ /profiles' own tags, as before; never an
+      // unhandled rejection), and its answer is only used when the table has rows (an empty table answers the agency's
+      // list, as before). `t` = Server-Timing (lib/trending/profilesTiming.ts), measure only.
+      const typesRead: Promise<AccountType[]> = timedPart(t, "types", () => storedAccountTypes(admin)).then(
+        (x) => x.types,
+        () => [],
+      );
+      const { data, error } = await timedPart(t, "rows", async () => await admin.from("trending_profiles").select(PROFILE_COLS).is("removed_at", null).order("position", { ascending: true }));
       if (error) storeFail(error, "profiles read");
       const rows = (data ?? []) as ProfileRow[];
       const a = agency();
       if (!rows.length && a) return a.profiles();
-      // the account-type tags from the account-types table (≤ 10 min old — a rename / delete shows here as fast as in
-      // the section), joined by network + handle, ∪ the ones /profiles named; the table missing / failing → /profiles' own
-      const types = await storedAccountTypes(admin).then((x) => x.types).catch(() => []);
+      const types = await typesRead;
       return rows
         .map((r): TrendingProfile | null => {
           const p = readProfile({ ...r.raw, handle: r.handle, network: r.network });

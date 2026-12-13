@@ -106,6 +106,7 @@
     "display-ids:golden": "tsx scripts/display-ids-golden.mts",
     "trending:ui-golden": "tsx scripts/trending-ui-golden.mts",
     "trending:store-golden": "tsx scripts/trending-store-golden.mts",
+    "trending:profiles-golden": "tsx scripts/trending-profiles-golden.mts",
     "trending:view-golden": "tsx scripts/trending-view-golden.mts",
     "trending:copy-golden": "tsx scripts/trending-copy-golden.mts",
     "trending:backfill": "tsx scripts/trending-backfill.mts",
