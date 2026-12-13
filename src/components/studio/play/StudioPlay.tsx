@@ -172,7 +172,7 @@ import { readKept, useKeeper, useKeptView, writeKept } from "./keep/useKept";
 import { useSessions } from "./session/useSessions";
 import RemoveTries from "./session/RemoveTries";
 import SessionTabs from "./session/SessionTabs";
-import { SESSION_WORDS, outOfStrip, sessionOfOpened, sessionOfStamp, shownInSession, visitOf } from "@/lib/studio/session";
+import { SESSION_WORDS, holderOf, outOfStrip, sessionOfOpened, sessionOfStamp, shownInSession, visitOf } from "@/lib/studio/session";
 
 /** a try's file name in a download: "<base>.<the file's own extension>" (SS1f) */
 const fileNameOf = (url: string, base: string): string => `${base}.${(/\.([a-z0-9]{2,5})$/i.exec(decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() ?? ""))?.[1] ?? "jpg").toLowerCase()}`;
@@ -325,16 +325,20 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // whatever re-runs the effect.
   const [opened, setOpened] = useState<StudioTry | null>(null);
   const openedDone = useRef<StudioTry | null>(null);
-  const { list: sessList, pick: pickSession } = sessions;
+  // BS1 (12-13, his answer: "it's better if it appears in the current session we're in … the logic for that should be
+  // consistent"): a try no session holds any more (its session was deleted) joins the session you are in — for good, its
+  // stamp moved there (adopt), not only for this visit.
+  const { list: sessList, pick: pickSession, adopt: adoptTry } = sessions;
   const sessOpenId = sessions.open?.id ?? null;
   useEffect(() => {
     if (!opened || sessList === null || openedDone.current === opened) return;
     openedDone.current = opened;
     const to = sessionOfOpened(opened.session, sessList, sessOpenId);
     if (to && to !== sessOpenId) pickSession(to);
+    if (to && !holderOf(opened.session, sessList)) adoptTry(to, opened.id);
     addTryRef.current({ ...opened, session: to, visit: visitOf(opened.id, sessList.find((x) => x.id === to), Date.now()) });
     queueMicrotask(() => setOpened(null));
-  }, [opened, sessList, sessOpenId, pickSession]);
+  }, [opened, sessList, sessOpenId, pickSession, adoptTry]);
   const templates = useTemplates();
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
   const [tplShow, setTplShow] = useState<string | null>(null);
