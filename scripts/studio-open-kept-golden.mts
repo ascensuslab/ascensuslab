@@ -271,7 +271,7 @@ check("fresh empty: the empty strip leaves no ids to cover", answerOf([], []).vi
   check("wiring: freshIn moves after a painted fresh answer and after a failed one", [read.includes("if (painted) setFreshIn((n) => n + 1);"), /if \(painted\) \{\s*refreshOpen\(null\);\s*setFreshIn\(\(n\) => n \+ 1\);/.test(read)], [true, true]);
   check("wiring: the kept paint starts holding; a read that went away drops what it held; every change goes through the hold", [read.includes("hold.start();"), read.includes("if (painted && !answered) hold.drop();"), us.includes("const at = (run: () => void) => hold.at(run);")], [true, true, true]);
   check("wiring: only a session PICKED while the kept answer showed stays open over the fresh one", [us.includes("if (hold.holding()) picked.current = true;"), read.includes("const stay = painted && picked.current;")], [true, true]);
-  check("wiring: the hook hands out the waiting ones", us.includes("add: later.add, rename: later.rename, clear: later.clear, remove: later.remove, removeTries: later.removeTries };"), true);
+  check("wiring: the hook hands out the waiting ones", us.includes("add: later.add, rename: later.rename, clear: later.clear, remove: later.remove, removeTries: later.removeTries, running, adopt };"), true);
   const runs = text("src/components/studio/play/useStudioRuns.ts");
   check("wiring: the strip reads its first page again on a fresh answer", runs.includes("}, [key, page, sid, earlier, cleared, mergedIds, epoch]);") && runs.includes("const epoch = useOpenEpoch();"), true);
   const tries = text("src/components/blueprints/useTries.ts");

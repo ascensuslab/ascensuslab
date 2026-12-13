@@ -1,7 +1,7 @@
 // OP9 A1 (2026-12-08, his answer: "switch to the try's own session"): where a try opened by its link (?open=) is shown,
 // and that it shows there. `npm run studio-open-session:golden`.
 import { readFileSync } from "node:fs";
-import { inSession, isOut, outOfStrip, sessionOfOpened, shownInSession, unvisited, visitOf, withOut, type StudioSession } from "../src/lib/studio/session";
+import { holderOf, inSession, isOut, outOfStrip, sessionOfOpened, shownInSession, unvisited, visitOf, withOut, type StudioSession } from "../src/lib/studio/session";
 
 let pass = 0, fail = 0;
 const check = (name: string, got: unknown, want: unknown) => {
@@ -34,6 +34,14 @@ check("deleted session, nothing kept: the newest", sessionOfOpened(GONE, all, nu
 const imageOnly = all.filter((x) => x.studio === "image");
 check("image scope, a video session's try: the open one", sessionOfOpened(B, imageOnly, A), A);
 check("video scope list, its try: its session", sessionOfOpened(B, all.filter((x) => x.studio === "video"), null), B);
+// BS1 (12-13): which session holds a try — none = its session is gone: it joins the session you are in (adopt)
+const idOf = (x: StudioSession | null) => x?.id ?? null;
+check("holderOf: its stamp's; a folded id's; a deleted one's none", [idOf(holderOf(B, all)), idOf(holderOf(M, all)), idOf(holderOf(GONE, all))], [B, C, null]);
+check("holderOf: no stamp → a first session (the open one when it is one); none left → none", [
+  idOf(holderOf(null, all)),
+  idOf(holderOf(null, twoFirst, B)),
+  idOf(holderOf(undefined, [s(B), s(C)], B)),
+], [A, B, null]);
 // unread / empty: no switch (the strip shows every try)
 check("sessions unread: null", sessionOfOpened(B, null, null), null);
 check("sessions empty: null", sessionOfOpened(B, [], A), null);

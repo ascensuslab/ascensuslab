@@ -17,6 +17,13 @@
 // SN1 (2026-12-13, Bartolic: "from now on sessions i create are marked as my name session and number"): a new session is
 // named after the person who makes it — "Daniel session 3", the lowest number free among their own; a person with no
 // name kept → "Session N" as before. Sessions made before keep their names.
+// BS1 (2026-12-13, Bartolic: "if I queue a generation and then try to delete that session … we should just not be able to
+// delete the session"): a session with a try still queued or running in it (as the strip shows it: cleared or taken-out
+// tries don't count; a try waiting for you, paused, doesn't either) cannot be deleted, by anyone — the ⋯ menu's Delete is
+// off with "N running", the server refuses the same (409). And one rule for a try whose session is gone (deleted before
+// BS1, or a try with no stamp once no first session is left): opened by its link (the running-jobs tray, Open in Studio)
+// it joins the session you are in, for good — its stamp is moved there (`holderOf` null → PATCH adopt), not only for that
+// visit (his answer 12-13: "it's better if it appears in the current session we're in … consistent").
 
 import type { StudioKind } from "@/lib/studio/play";
 import type { TeamRole } from "@/lib/team";
@@ -69,8 +76,15 @@ export const SESSION_WORDS = {
   /** SM1: the ⋯ menu's filter, and why a manager's Delete is off */
   mine: "Only my sessions",
   noneMine: "You have not made a session yet",
+  /** BS1: the tag beside ⋯ while "Only my sessions" is on — its title */
+  mineOn: "Only the sessions you made are shown. Turn it off in ⋯",
   notYours: "Only an owner can delete a session someone else made",
+  /** BS1: why Delete is off while tries in it are still queued or running (the menu's tag, its title, the refusal) */
+  busyTag: (n: number) => `${n} running`,
+  busy: (n: number) => (n === 1 ? "A try in it is still running. Delete it once it finishes." : `${n} tries in it are still running. Delete it once they finish.`),
 } as const;
+/** BS1: the run states that keep a session from being deleted (paused waits for you: it does not) */
+export const SESSION_BUSY_STATES = ["queued", "running"] as const;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isSessionId = (v: unknown): v is string => typeof v === "string" && UUID_RE.test(v);
@@ -109,11 +123,24 @@ export const filterOfSession = (open: StudioSession): SessionFilter => ({
  *  or a try taken out of it still switches: the try shows there for this visit (`visit`, shownInSession). Pure. */
 export function sessionOfOpened(stamp: string | null | undefined, list: readonly StudioSession[] | null, openId: string | null): string | null {
   if (!list?.length) return null;
-  const id = stamp ? stamp.toLowerCase() : null;
   const open = list.find((s) => s.id === openId) ?? list.at(-1)!;
-  const holds = id ? list.find((s) => s.id.toLowerCase() === id || !!s.mergedIds?.some((m) => m.toLowerCase() === id)) : open.earlier ? open : list.find((s) => s.earlier);
-  return (holds ?? open).id;
+  return (holderOf(stamp, list, open.id) ?? open).id;
 }
+/** the session that holds a try: its stamp's (or the one that folded that id in, US1); no stamp (made before sessions) →
+ *  a first session (the open one when it is one). null = no session holds it (its session was deleted, or it is another
+ *  scope's) — BS1: opened by its link, such a try joins the session you are in (StudioPlay: PATCH adopt). Pure. */
+export function holderOf<S extends Pick<StudioSession, "id" | "earlier" | "mergedIds">>(stamp: string | null | undefined, list: readonly S[], openId?: string | null): S | null {
+  const id = stamp ? stamp.toLowerCase() : null;
+  if (id) return list.find((s) => s.id.toLowerCase() === id || !!s.mergedIds?.some((m) => m.toLowerCase() === id)) ?? null;
+  return list.find((s) => s.earlier && s.id === openId) ?? list.find((s) => s.earlier) ?? null;
+}
+/** BS1: a run as the busy check reads it (its stamp's session, made at, page) */
+export type BusyRun = { id: string; at: number; session: string | null; page: string | null };
+/** BS1: how many of these queued / running runs the sessions show (the strip's rule: their stamp's session or a folded
+ *  id, no stamp = a first session's when it is a Studio try of the strip — no page, or a tool's; made after a Clear; not
+ *  taken out by hand). Pure. */
+export const busyCount = (runs: readonly BusyRun[], sessions: readonly StudioSession[]): number =>
+  runs.filter((r) => (r.session || r.page === null || r.page === "helper") && sessions.some((s) => inSession({ id: r.id, session: r.session, at: r.at }, filterOfSession(s)))).length;
 /** OP9 A1: a try opened by its link (?open=) — when it was opened, and which of its tile keys (its id, `<run>#<take>`)
  *  were already taken out of the session it was opened into. Only what was cleared or taken out BEFORE the open is
  *  overlooked for it; a Clear or a Remove pressed after treats it like any other try. */

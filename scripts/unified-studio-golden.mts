@@ -9,12 +9,15 @@
 //      SR3b: Escape leaves Select like Done, unless a field, a menu / popover, a modal or a lightbox owns that Escape
 //   G  SM1 (2026-12-12): a session keeps its maker (values.by, the person); "Only my sessions" (shownSessions); a manager
 //      deletes only the sessions they made, an owner any (mayDeleteSession — the page's Delete and the server's refusal)
+//   I  BS1 (2026-12-13): a session with a try still queued or running in it cannot be deleted, by anyone (busyCount, the
+//      server's 409, the menu's "N running"); a try whose session is gone joins the session you are in (adoptTry);
+//      "Only my sessions" on = a tag beside ⋯
 
 import { readFileSync } from "node:fs";
 import { destOf, groupOf, groupTitleOf, STRIP_GROUPS, STRIP_TABS } from "@/components/shell/dest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { SESSION_LIMITS, SESSION_WORDS, cleanTryKeys, inSession, isOut, mayDeleteSession, nextSessionName, readOut, shownSessions, withOut, type StudioSession } from "@/lib/studio/session";
-import { SessionRefusal, createSession, deleteSession, listSessions, mergeUnifiedSessions, readStudioScope } from "@/lib/studio/sessions";
+import { SESSION_LIMITS, SESSION_WORDS, busyCount, cleanTryKeys, inSession, isOut, mayDeleteSession, nextSessionName, readOut, shownSessions, withOut, type StudioSession } from "@/lib/studio/session";
+import { SessionRefusal, adoptTry, createSession, deleteSession, listSessions, mergeUnifiedSessions, readStudioScope, runningInSession } from "@/lib/studio/sessions";
 
 let pass = 0;
 let fail = 0;
@@ -26,6 +29,43 @@ function check(name: string, got: unknown, want: unknown) {
     fail++;
     console.log(`FAIL ${name}\n  got  ${g}\n  want ${w}`);
   }
+}
+
+/** a fake workflow_runs for the session reads (BS1): eq / in / is filters on columns and the JSON paths the server reads;
+ *  `or` / `not` are the database's narrowing only (the server applies the strip's rule itself), so they pass through;
+ *  update writes the matched rows' params */
+type RunRow = { id: string; user_id: string; status: string; parent_run_id: string | null; created_at: string; params: Record<string, unknown> };
+function runsFake(rows: RunRow[]) {
+  const pathOf = (r: RunRow, col: string): unknown => {
+    const st = (r.params.studio ?? null) as Record<string, unknown> | null;
+    if (col === "params->>source") return r.params.source ?? null;
+    if (col === "params->studio->>session") return st?.session ?? null;
+    if (col === "params->studio->>page") return st?.page ?? null;
+    return (r as unknown as Record<string, unknown>)[col];
+  };
+  const filters: [string, string, unknown][] = [];
+  let patch: Record<string, unknown> | null = null;
+  const hit = (r: RunRow) => filters.every(([op, col, v]) => (op === "in" ? (v as unknown[]).includes(pathOf(r, col)) : op === "is" ? pathOf(r, col) === v : pathOf(r, col) === v));
+  const out = (r: RunRow) => ({ ...r, session: pathOf(r, "params->studio->>session"), page: pathOf(r, "params->studio->>page") });
+  const run = () => {
+    const got = rows.filter(hit);
+    if (patch) for (const r of got) Object.assign(r, patch);
+    return { data: got.map(out), error: null };
+  };
+  const b = {
+    select: () => b,
+    update: (p: Record<string, unknown>) => ((patch = p), b),
+    eq: (c: string, v: unknown) => (filters.push(["eq", c, v]), b),
+    in: (c: string, v: unknown[]) => (filters.push(["in", c, v]), b),
+    is: (c: string, v: unknown) => (filters.push(["is", c, v]), b),
+    or: () => b,
+    not: () => b,
+    order: () => b,
+    limit: () => b,
+    maybeSingle: async () => ({ data: run().data[0] ?? null, error: null }),
+    then: (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) => Promise.resolve(run()).then(ok, no),
+  };
+  return b;
 }
 
 // ── A · Navigation ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -346,7 +386,7 @@ function check(name: string, got: unknown, want: unknown) {
     };
     return b;
   };
-  const admin = { from: () => fake() } as unknown as SupabaseClient;
+  const admin = { from: (t: string) => (t === "workflow_runs" ? runsFake([]) : fake()) } as unknown as SupabaseClient;
   const made = await createSession(admin, ACC, ME, "all", "Mine", S_ME);
   const listed = await listSessions(admin, ACC, "all");
   check("G createSession keeps the person as values.by; the list reads it back (none on a session made before)", [
@@ -402,6 +442,133 @@ function check(name: string, got: unknown, want: unknown) {
     hook.includes("nextSessionName(list, team.actor.name)"),
     route.includes("body?.id, user.actorName)"),
   ], [true, true]);
+}
+
+// ── I · BS1 a session with a try still running stays; a try whose session is gone joins the one you are in ──────────
+{
+  const ACC = "aaaaaaaa-0000-4000-8000-0000000000ac";
+  const ME = "aaaaaaaa-0000-4000-8000-000000000001";
+  const S1 = "cccccccc-0000-4000-8000-000000000001"; // Session 1 (earlier)
+  const S2 = "cccccccc-0000-4000-8000-000000000002"; // mine, cleared at 100 s, one try taken out
+  const S3 = "cccccccc-0000-4000-8000-000000000003"; // mine, empty
+  const GONE = "cccccccc-0000-4000-8000-0000000000ff";
+  const t = (n: number) => new Date(Date.UTC(2026, 11, 13, 0, 0, n)).toISOString();
+  const ses = (id: string, more: Partial<StudioSession> = {}): StudioSession => ({ id, name: id.slice(-2), studio: "image", earlier: false, at: 1, ...more });
+  // pure: the strip's rule
+  const R = (id: string, session: string | null, at: number, page: string | null = null) => ({ id, session, at, page });
+  const s2 = ses(S2, { cleared: Date.parse(t(100)), out: ["r-out"] });
+  check("I busyCount: stamped there; after a Clear only what came after; taken out by hand not; no stamp = a first session's (a strip try only); a folded id", [
+    busyCount([R("a", S2, Date.parse(t(200)))], [s2]),
+    busyCount([R("a", S2, Date.parse(t(50)))], [s2]),
+    busyCount([R("r-out", S2, Date.parse(t(200)))], [s2]),
+    busyCount([R("a", null, 1), R("b", null, 1, "helper"), R("c", null, 1, "carousel-step")], [ses(S1, { earlier: true })]),
+    busyCount([R("a", null, 1)], [s2]),
+    busyCount([R("a", GONE, 1), R("b", S3, 1)], [ses(S1, { mergedIds: [GONE] })]),
+  ], [1, 0, 0, 2, 0, 1]);
+  check("I words: the tag and the why", [SESSION_WORDS.busyTag(2), SESSION_WORDS.busy(1), SESSION_WORDS.busy(3), SESSION_WORDS.mineOn], [
+    "2 running",
+    "A try in it is still running. Delete it once it finishes.",
+    "3 tries in it are still running. Delete it once they finish.",
+    "Only the sessions you made are shown. Turn it off in ⋯",
+  ]);
+
+  // the server, over fake sessions + runs
+  type P = { id: string; user_id: string; workflow_slug: string; name: string; values: Record<string, unknown>; created_at: string };
+  const presets: P[] = [
+    { id: S1, user_id: ACC, workflow_slug: "studio:session", name: "Session 1", values: { studio: "image", earlier: true }, created_at: t(1) },
+    { id: S2, user_id: ACC, workflow_slug: "studio:session", name: "Daniel session 1", values: { studio: "image", by: ME, cleared: Date.parse(t(100)), out: ["dddddddd-0000-4000-8000-0000000000a9"] }, created_at: t(2) },
+    { id: S3, user_id: ACC, workflow_slug: "studio:session", name: "Daniel session 2", values: { studio: "image", by: ME }, created_at: t(3) },
+  ];
+  const presetsFake = () => {
+    const f: [string, string, unknown][] = [];
+    let del = false;
+    const val = (r: P, c: string) => (c.startsWith("values->>") ? r.values[c.slice(9)] : (r as unknown as Record<string, unknown>)[c]);
+    const run = () => {
+      const got = presets.filter((r) => f.every(([op, c, v]) => (op === "in" ? (v as unknown[]).includes(val(r, c)) : val(r, c) === v)));
+      if (del) for (const r of got) presets.splice(presets.indexOf(r), 1);
+      return { data: got, error: null };
+    };
+    const b = {
+      select: () => b,
+      delete: () => ((del = true), b),
+      eq: (c: string, v: unknown) => (f.push(["eq", c, v]), b),
+      in: (c: string, v: unknown[]) => (f.push(["in", c, v]), b),
+      order: () => b,
+      limit: () => b,
+      then: (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) => Promise.resolve(run()).then(ok, no),
+    };
+    return b;
+  };
+  const run = (id: string, status: string, session: string | null, at: number, more: Record<string, unknown> = {}): RunRow => ({
+    id,
+    user_id: ACC,
+    status,
+    parent_run_id: null,
+    created_at: t(at),
+    params: { source: "studio", note: "Studio · x", studio: { model: "m", ...(session ? { session } : {}), ...more } },
+  });
+  const R1 = "dddddddd-0000-4000-8000-0000000000a1", R2 = "dddddddd-0000-4000-8000-0000000000a2", R3 = "dddddddd-0000-4000-8000-0000000000a3";
+  const R4 = "dddddddd-0000-4000-8000-0000000000a4", R5 = "dddddddd-0000-4000-8000-0000000000a5", ROUT = "dddddddd-0000-4000-8000-0000000000a9";
+  const runs: RunRow[] = [
+    run(R1, "running", S3, 300), // S3 busy
+    run(R2, "queued", S2, 50), // S2: made before its Clear → not in it
+    run(ROUT, "running", S2, 300), // S2: taken out by hand → not in it
+    run(R3, "done", GONE, 10), // its session was deleted
+    run(R4, "running", GONE, 20), // its session was deleted, still running (from before BS1)
+    run(R5, "done", S2, 200), // held by S2
+  ];
+  const admin = { from: (tb: string) => (tb === "workflow_runs" ? runsFake(runs) : presetsFake()) } as unknown as SupabaseClient;
+  const owner = { id: ME, role: "owner" as const };
+  const tryDel = async (id: string, who: { id: string; role: "owner" | "manager" } = owner) => {
+    try {
+      return await deleteSession(admin, ACC, who, id);
+    } catch (e) {
+      return e instanceof SessionRefusal ? [e.status, e.message] : String(e);
+    }
+  };
+  check("I runningInSession: S3 1 · S2 0 (before its Clear, taken out) · Session 1 0 · a gone one null", [
+    await runningInSession(admin, ACC, S3),
+    await runningInSession(admin, ACC, S2),
+    await runningInSession(admin, ACC, S1),
+    await runningInSession(admin, ACC, GONE),
+  ], [1, 0, 0, null]);
+  check("I deleteSession: refused while a try in it runs — the owner too, a manager too (409, it stays); once it finished it goes", [
+    await tryDel(S3),
+    await tryDel(S3, { id: ME, role: "manager" }),
+    presets.some((p) => p.id === S3),
+    (runs.find((r) => r.id === R1)!.status = "done") && (await tryDel(S3)),
+    presets.some((p) => p.id === S3),
+  ], [[409, SESSION_WORDS.busy(1)], [409, SESSION_WORDS.busy(1)], true, true, false]);
+  const adoptOf = async (id: string, runId: string) => {
+    try {
+      return (await adoptTry(admin, ACC, id, runId))?.id ?? null;
+    } catch (e) {
+      return e instanceof SessionRefusal ? e.status : String(e);
+    }
+  };
+  const stampOf = (id: string) => (runs.find((r) => r.id === id)!.params.studio as Record<string, unknown>).session;
+  check("I adoptTry: a try whose session is gone moves to this one (its stamp); one a session holds, or still running, stays (409); no such session → null", [
+    await adoptOf(S2, R3),
+    stampOf(R3),
+    (runs.find((r) => r.id === R3)!.params.studio as Record<string, unknown>).model,
+    await adoptOf(S1, R5),
+    stampOf(R5),
+    await adoptOf(S2, R4),
+    stampOf(R4),
+    await adoptOf(GONE, R3),
+    await adoptOf(S2, "dddddddd-0000-4000-8000-0000000000ee"),
+  ], [S2, S2, "m", 409, S2, 409, GONE, null, 404]);
+
+  // the page: the menu asks before it offers Delete; the tag beside ⋯; the opened try's rule; the route
+  const tabs = readFileSync("src/components/studio/play/session/SessionTabs.tsx", "utf8");
+  const play = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  const route = readFileSync("src/app/api/studio/sessions/route.ts", "utf8");
+  check("I wiring: Delete off while busy with its tag + why; the tag beside ⋯; a homeless opened try adopted; the route's busy + adopt", [
+    tabs.includes("const deletable = s.canDelete(of?.id ?? \"\") && !busyN;") && tabs.includes("SESSION_WORDS.busyTag(busyN)") && tabs.includes("SESSION_WORDS.busy(busyN)"),
+    tabs.includes('{s.mine.on ? (') && tabs.includes('className="st-sessmine"'),
+    play.includes("if (to && !holderOf(opened.session, sessList)) adoptTry(to, opened.id);"),
+    route.includes("runningInSession(createAdminClient(), user.id,") && route.includes("adoptTry(createAdminClient(), user.id, body.id, body.adopt)"),
+  ], [true, true, true, true]);
 }
 
 console.log(`unified-studio golden: ${pass}/${pass + fail}`);
