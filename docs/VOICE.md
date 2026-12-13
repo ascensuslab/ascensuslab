@@ -130,3 +130,21 @@ room echo (the mixer has no takes) — `GET /api/voice/places` says `ready: fals
   sample (`readVoices`), so every voice shown has one; a voice that somehow has none gets a still orb, the click does nothing,
   the tip says "No preview" and why. A file the browser could not play: the tip says so on the next hover.
 - Golden: `npm run voice:preview-golden`.
+
+## Playing a sample (VP2, 2026-12-13)
+- **The bug** (Adam: "clicking play sometimes does nothing"): a sample's first load that failed (a cold or slow storage worker,
+  a network blip) left the `<audio>` dead — `error` set, `networkState` NO_SOURCE, `paused` still false — so the next click
+  only "paused" it and every later play() rejected at once until the page was reloaded; the players swallowed the rejection.
+  Also, the app's one volume muted (or at 0) played the sample in silence.
+- **Now** (`src/lib/voice/playback.ts`, pure; `useSamplePlayer.ts` for the voice tiles and her lines; `useVoicePreview.ts`
+  for the orbs): a click plays from the gesture — `ensureAudible()` (volume.ts: muted / 0 → the sound back on, the Sound
+  control shows it), a dead element `load()`ed again, the one-at-a-time slot claimed, then play(). The state (idle · loading ·
+  playing · error) comes from the media events and play()'s promise, never from `paused` alone; an interrupted play()
+  (AbortError: a pause or another voice) is not an error. Loading: the ◯▶ breathes (the orb gets livelier), its tip says
+  "Loading the sample…". No sound after 15 s (`LOAD_TIMEOUT_MS`): it stops and says so. A failure shows its reason under the
+  player in red with **Retry** (tip: "Load the sample again and play it"); the orbs' previews keep their "could not be played"
+  tip and retry on the next click (the file is loaded again).
+- **The agency's storage worker** (`ascensus-storage…workers.dev/o/…`, another repo) answers GET 200 / Range 206 but HEAD 404 and
+  no `Access-Control-Allow-Origin`: nothing here HEADs or fetch()es its samples (a plain `<audio src>` only; the waveform
+  decode is for our own storage, `canDecodeSample`), so it needs no change for playing.
+- Golden: `npm run voice:play-golden` (the bug replayed on a spec-like fake `<audio>` with the old click, then fixed).

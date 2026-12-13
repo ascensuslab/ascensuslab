@@ -10,6 +10,8 @@
 //   (Enter / Space) opens it larger (.ch-vbig on document.body, through Portal): the same sources with the browser's
 //   controls, still muted — sound stays impossible (a volume change is turned back to muted), Escape, the backdrop or ×
 //   close it.
+//   SO1 (2026-12-13): with the person's "reduce motion" setting on (lib/ui/useReducedMotion.ts) nothing plays by itself —
+//   a panel plays while the pointer is over it, and pauses when it leaves.
 //   A character with no video draws nothing: References has no left panel then, the sheet takes the full width.
 // VID2 (2026-12-12): the originals are 10-bit HEVC, which Firefox and many Windows browsers cannot decode. A video with an
 //   `h264` copy (8-bit 4:2:0, faststart, CRF 18 — derived, the original stays as stored) lists it as the FIRST <source>,
@@ -18,6 +20,7 @@
 //   copy the original is the only source.
 
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { useReducedMotion } from "@/lib/ui/useReducedMotion";
 import Portal from "./Portal";
 import { SLOT_COPY, videoPanels, type TurnVideo } from "./slotsModel";
 
@@ -36,12 +39,13 @@ function Sources({ v }: { v: TurnVideo }) {
   );
 }
 
-/** one panel: plays muted and looped while on screen, paused off it */
+/** one panel: plays muted and looped while on screen, paused off it (reduce motion: while hovered) */
 function Panel({ v, onOpen }: { v: TurnVideo; onOpen: (ar: number | null) => void }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const reduced = useReducedMotion();
   useEffect(() => {
     const el = ref.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
+    if (!el || reduced || typeof IntersectionObserver === "undefined") return;
     const io = new IntersectionObserver(
       ([e]) => {
         if (e?.isIntersecting) void el.play().catch(() => {});
@@ -54,9 +58,14 @@ function Panel({ v, onOpen }: { v: TurnVideo; onOpen: (ar: number | null) => voi
       io.disconnect();
       el.pause();
     };
-  }, []);
+  }, [reduced]);
   return (
-    <figure className="ch-vpanel" data-video={v.label}>
+    <figure
+      className="ch-vpanel"
+      data-video={v.label}
+      onMouseEnter={reduced ? () => void ref.current?.play().catch(() => {}) : undefined}
+      onMouseLeave={reduced ? () => ref.current?.pause() : undefined}
+    >
       <video
         ref={ref}
         poster={v.poster}

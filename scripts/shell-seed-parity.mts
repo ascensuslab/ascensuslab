@@ -1,7 +1,8 @@
 // OP9 (ii) prod parity (2026-12-12), READ ONLY: for every person with a session, public.shell_seed's answer against today's
 // reads of the (app) layout (src/lib/shell/shellSeed.ts), row for row and after the shaping.
-//   npx tsx scripts/shell-seed-parity.mts            the function if it is applied, else its BODY from the SQL file inline
-//   npx tsx scripts/shell-seed-parity.mts --inline   the body from the file even when applied (and the applied one too)
+//   npx tsx scripts/shell-seed-parity.mts   the function's BODY from the SQL file, inline. When the function is applied,
+//   its stored body (pg_proc.prosrc) must equal the file's, or the run fails. Inline always: the read-only role the script
+//   runs as cannot EXECUTE the function (EXECUTE is service_role's only, on purpose: 42501).
 // Env: SUPABASE_ACCESS_TOKEN + SUPABASE_PROJECT_REF (the Management API; every statement is sent read_only). Prints counts
 // and short ids only — never a name, a key or a URL. Exit 1 on any difference.
 // "Today's reads" are the REST reads as PostgREST runs them: coalesce(json_agg(t), '[]') over the same select list, filters,
@@ -53,11 +54,10 @@ const body = file.slice(file.indexOf("as $$") + 5, file.indexOf("$$;"));
 const inlineOf = (person: string) => body.replace(/\bp_person\b/g, lit(person)).replace(/\bp_agency\b/g, lit(AG));
 
 const [{ present }] = await sql<{ present: boolean }>("select to_regprocedure('public.shell_seed(uuid,uuid)') is not null as present");
-const inline = !present || process.argv.includes("--inline");
 if (present) {
   const [{ src }] = await sql<{ src: string }>("select prosrc as src from pg_proc where oid = to_regprocedure('public.shell_seed(uuid,uuid)')");
   const same = src.replace(/\s+/g, " ").trim() === body.replace(/\s+/g, " ").trim();
-  console.log(`applied: yes; its body ${same ? "=" : "DIFFERS FROM"} the file's`);
+  console.log(`applied: yes; its body ${same ? "=" : "DIFFERS FROM"} the file's (run inline: the read-only role cannot execute it)`);
   if (!same) process.exitCode = 1;
 } else console.log("applied: no — running the file's body inline (read only)");
 
@@ -72,7 +72,7 @@ const tally = { rows: 0, shaped: 0, withTeam: 0, withKeys: 0, withStill: 0, with
 
 for (const person of persons) {
   const P = lit(person);
-  const fnCall = present && !inline ? `public.shell_seed(${P}, ${lit(AG)})` : `(${inlineOf(person)})`;
+  const fnCall = `(${inlineOf(person)})`;
   // the function (or its body), and today's step 1 (readProfile), in one statement
   const [a] = await sql<{ fn: ShellSeedRows; profile: Record<string, unknown>[] }>(
     `select ${fnCall} as fn, ${rest(`select username, is_active, account_id from public.profiles where id = ${P}`)} as profile`,

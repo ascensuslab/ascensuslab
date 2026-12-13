@@ -900,7 +900,10 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     /decodeAudioData\(/.test(tileSrc) && /peaksOf\(/.test(tileSrc) && /const decoded = new Map/.test(tileSrc), /!canDecodeSample\(src\)/.test(tileSrc),
     // REPIN (12-12): the one-voice rule moved to src/components/voice/onePlayer.ts in RV1b bfb524da (12-05), shared with the
     // RealVoice lines — the tile claims on play and lets go on pause and on unmount; the rule itself is run below
-    /onPlay=\{\(e\) => \{\s*claimPlayback\(e\.currentTarget\);/.test(tileSrc) && /onPause=\{\(e\) => \{[^}]*releasePlayback\(a\);/.test(tileSrc) && /return \(\) => releasePlayback\(el\);/.test(tileSrc),
+    // REPIN (12-13, VP2): the tile's player state moved to src/components/voice/useSamplePlayer.ts (shared with the lines) —
+    // the tile tells it play / pause; the hook claims on the click and on play, lets go on pause / ended / error / unmount
+    /onPlay=\{\(e\) => player\.note\("play", e\.currentTarget\)\}/.test(tileSrc) && /player\.note\("pause", e\.currentTarget\)/.test(tileSrc) &&
+      ((h) => /if \(ev === "play"\) claimPlayback\(a\);/.test(h) && /releasePlayback\(a\);/.test(h) && /useEffect\(\(\) => \(\) => releasePlayback\(last\.current\), \[\]\);/.test(h))(readFileSync("src/components/voice/useSamplePlayer.ts", "utf8")),
     /followVolume\(/.test(tileSrc), /<audio[^>]*controls/.test(tileSrc.replace(/^\s*\/\/.*$/gm, "")),
   ], [true, true, true, true, false]);
   {
@@ -1154,6 +1157,17 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     vBlock.includes(".ch-vpanels{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}") && vBlock.includes(".ch-vpanel{width:auto;height:380px;min-height:0}"),
     phoneRdV.indexOf('class="ch-vpanels"') > 0 && phoneRdV.indexOf('class="ch-vpanels"') < phoneRdV.indexOf('data-sheet=""'),
   ], [true, 2, true, true, true, true, true, 2, 1, true, true, true, true]);
+  // SO1 (2026-12-13, Adam: the 360° videos play by themselves): muted, looped, inline, only on screen (VID4's observer, above);
+  // with "reduce motion" on (lib/ui/useReducedMotion.ts) nothing plays by itself — the pointer over a panel plays it
+  check("(o) SO1 the panels play by themselves (muted, looped, inline); reduce motion → on hover only", [
+    /<video\s+ref=\{ref\}\s+poster=\{v\.poster\}\s+muted\s+loop\s+playsInline/.test(tvSrc),
+    /const reduced = useReducedMotion\(\);/.test(tvSrc),
+    /if \(!el \|\| reduced \|\| typeof IntersectionObserver === "undefined"\) return;/.test(tvSrc),
+    /\}, \[reduced\]\);/.test(tvSrc),
+    /onMouseEnter=\{reduced \? \(\) => void ref\.current\?\.play\(\)\.catch\(\(\) => \{\}\) : undefined\}/.test(tvSrc),
+    /onMouseLeave=\{reduced \? \(\) => ref\.current\?\.pause\(\) : undefined\}/.test(tvSrc),
+    /<video [^>]*\bmuted=""[^>]*\bloop=""[^>]*\bplaysinline=""/i.test(vidRd) || /<video [^>]*\bloop=""[^>]*\bplaysinline=""/i.test(vidRd),
+  ], [true, true, true, true, true, true, true]);
   const NOW11 = new Date(2026, 10, 11, 15, 0).getTime();
   check("(o) UI1 her page's meta: a new character (no video, never used) reads \"Not used yet\"; else as built", [
     pageMeta(0, null, NOW11), pageMeta(1, null, NOW11), pageMeta(196, new Date(2026, 10, 11, 9).toISOString(), NOW11),

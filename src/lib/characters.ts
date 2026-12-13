@@ -71,8 +71,10 @@ export const SLOT_HOLDS_STAR: Readonly<Record<"face" | "body", string>> = {
  *  (characterSwap/look.ts — hair, figure, …); absent = Aria's; a writer's null clears it. */
 /** `ct_model` (CT1, 2026-12-05): her exact Content Tracker model name, picked once when her agency names match none
  *  (POST /api/ct-export/model is its only writer; every other writer keeps it).
- *  `krea2` (K2, 2026-12-06): her Krea 2 trigger word and ordered Hugging Face LoRA chain (editable on the character page). */
-export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null; look?: StoredLook | null; ct_model?: string | null; krea2?: Krea2CharacterConfig | null };
+ *  `krea2` (K2, 2026-12-06): her Krea 2 trigger word and ordered Hugging Face LoRA chain (editable on the character page).
+ *  `card_cover` (2026-12-13): her card's picture on the /characters grid — display only, on our storage, written only by
+ *  scripts/character-covers.mts (characterCover.ts); every other settings writer keeps it. */
+export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null; look?: StoredLook | null; ct_model?: string | null; krea2?: Krea2CharacterConfig | null; card_cover?: string | null };
 export type Character = {
   id: string;
   user_id: string;

@@ -31,7 +31,8 @@ export const STRIP_LIMIT = 40;
 
 type Params = { model?: unknown; studio?: { model?: unknown; template?: unknown; basedOn?: unknown; edited?: unknown; session?: unknown; prompt?: unknown; characterId?: unknown } } | null;
 /** SS1e: `started_by` = the team's person who started it (absent: not recorded, or a database without the column) */
-type Row = { id: string; created_at: string; params: Params; started_by?: string | null; inputs?: unknown };
+export type StripRow = { id: string; created_at: string; params: Params; started_by?: string | null; inputs?: unknown };
+type Row = StripRow;
 
 /** OP9 (2026-12-08): what the Studio's "Used" panel and the Lightbox's Made from / Info read of a try — the run view's
  *  `studio` (= params.studio) and `inputs` — kept from the strip row, so the try on show needs no run-view request. A
@@ -138,9 +139,11 @@ export async function selectTries(db: SupabaseClient, page: TriesPage, before: s
     return selectTries(db, page, before, session, account);
   }
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as unknown as Row[];
-  return { tries: triesOfRows(rows), oldest: rows.at(-1)?.created_at ?? null, full: rows.length === STRIP_LIMIT };
+  return stripPageOfRows((data ?? []) as unknown as Row[]);
 }
+
+/** a strip read's rows (newest first, at most STRIP_LIMIT) → its page. Pure: selectTries and the open's one call (OP9 (i)). */
+export const stripPageOfRows = (rows: readonly Row[]): StripPage => ({ tries: triesOfRows(rows), oldest: rows.at(-1)?.created_at ?? null, full: rows.length === STRIP_LIMIT });
 
 /** the strip read's key: a page of one session's filter (its out list is applied after the read, so not in it). Pure. */
 export const stripKeyOf = (page: TriesPage, f: SessionFilter | null): string => `${page}:${f?.id ?? "all"}:${f?.mergedIds?.join(",") ?? ""}:${f?.cleared ?? ""}`;

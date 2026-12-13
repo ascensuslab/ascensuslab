@@ -5,7 +5,11 @@
 //     and the pairs (the account's outfit index) AS THEY STAND, then their raws' links, plans with the same pure
 //     wardrobeAllOutfits.ts assignPlanOf, writes it (one link write per (model, path)), and answers the toast's numbers,
 //     every touched picture's links (the page patches them) and the exact `changes` — each (picture, model) link with the
-//     path it had (`from`, null = none) and the one written (`to`) — for Undo.
+//     path it had (`from`, null = none) and the one written (`to`) — for Undo. AS2 (2026-12-13): the picks' clean
+//     outfits are read too (a picture landing in her Done brings them to her Clean — their links are in `changes`).
+//   AS2 · followCleansOnServer: the same plan after a plain link write to her Done (POST /api/wardrobe/links with
+//     `with_clean`: Add to / Move to / a drag onto her Done, Mark as done) — the pictures sit in her
+//     Done already (picks she holds: nothing moves), so only their clean outfit(s) are written.
 //   undo: the client sends the `changes` back → each link goes back to `from` (null: removed) ONLY where it still sits at
 //     `to` (the database's own compare-and-set: wardrobeLinks.ts casRevertLinks — no Trash row for a removed link); a
 //     link changed since is skipped and counted (the toast says so).
@@ -121,12 +125,14 @@ export async function assignOnServer(deps: AssignDeps, body: AssignBody): Promis
   if (body.targets.some((t) => !chars.has(t.character))) return { error: ASSIGN_ERR.character, status: 404 };
   const mine = new Set(picked.map((it) => it.id.toLowerCase()));
   if (body.picks.some((id) => !mine.has(id))) return { error: ASSIGN_ERR.item, status: 404 };
-  // the picks' raws (through the pairs), the account's pictures only
+  // the picks' raws AND (AS2) the picks' clean outfits, through the pairs — the account's pictures only. AS2: the pairs
+  // whose raw is a pick ride along too (an unassigned raw already cleaned is Done — RD5b — and a picture landing in her
+  // Done brings its clean outfit(s), assignPlanOf)
   const want = new Set(body.picks);
-  const used = pairs.filter((p) => want.has(p.clean.toLowerCase()));
-  const rawIds = [...new Set(used.map((p) => p.raw.toLowerCase()))].filter((id) => !want.has(id));
-  const raws = rawIds.length ? await deps.items(rawIds) : [];
-  const all = [...picked, ...raws];
+  const used = pairs.filter((p) => want.has(p.clean.toLowerCase()) || want.has(p.raw.toLowerCase()));
+  const otherIds = [...new Set(used.flatMap((p) => [p.raw.toLowerCase(), p.clean.toLowerCase()]))].filter((id) => !want.has(id));
+  const others = otherIds.length ? await deps.items(otherIds) : [];
+  const all = [...picked, ...others];
   const ids = [...new Set(all.map((it) => it.id.toLowerCase()))];
   const links = await deps.linksOf(ids);
   const judged = all.map((it) => {
@@ -157,4 +163,14 @@ export async function undoAssignOnServer(deps: AssignDeps, changes: readonly Ass
   for (const k of keys) if (done.has(k)) reverted++;
   const ids = [...new Set(changes.map((c) => c.id))];
   return { reverted, skipped: keys.size - reverted, items: await linksOfIds(deps, ids) };
+}
+
+/** AS2: after a link write that put `ids` in her Done (raw/done or a folder under it), their clean outfit(s) she holds in
+ *  no folder → her "clean" — the Assign's own plan (assignOnServer: the pictures are hers already, so only the followers
+ *  are written) → the clean links written (`changes`, for an Undo through undoAssignOnServer), their links now, and how
+ *  many clean outfits were added. */
+export async function followCleansOnServer(deps: AssignDeps, ids: readonly string[], character: string): Promise<{ changes: AssignChange[]; items: WardrobeItemLinks[]; added: number }> {
+  const r = await assignOnServer(deps, { picks: [...new Set(ids.map((x) => x.toLowerCase()))], targets: [{ character: character.toLowerCase(), cleanPath: "clean" }] });
+  if ("error" in r) return { changes: [], items: [], added: 0 };
+  return { changes: r.changes, items: r.items, added: r.n.toClean };
 }

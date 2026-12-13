@@ -7,6 +7,7 @@
 //   - useAppVolume()        the current { level, muted } (useSyncExternalStore; the server and the hydration pass draw the
 //                           default, the stored one follows at once)
 //   - setVolumeLevel / setVolumeMuted / toggleVolumeMuted / stepVolume   the writers (each persists and tells every follower)
+//   - ensureAudible()       VP2: a voice's play click turns the sound back on when muted / at 0 (the user asked to hear it)
 //   - applyVolume(video)    `video.volume = level; video.muted = muted || level === 0`
 //   - followVolume(video)   the video follows every change at once (→ the unfollow); a ref callback's job
 //   - audibleOf(v)          whether it plays with sound (not muted, level > 0)
@@ -122,6 +123,14 @@ export function toggleVolumeMuted(): void {
   const v = getVolume();
   if (v.muted || v.level === 0) set({ level: v.level > 0 ? v.level : DEFAULT_VOLUME.level, muted: false });
   else set({ ...v, muted: true });
+}
+/** VP2: a click that asks to HEAR something (a voice's play): muted or at 0 → the sound comes back (level 0 → the default
+ *  level), every follower and the Sound control with it. True when it changed anything. */
+export function ensureAudible(): boolean {
+  const v = getVolume();
+  if (audibleOf(v)) return false;
+  set({ level: v.level > 0 ? v.level : DEFAULT_VOLUME.level, muted: false });
+  return true;
 }
 /** the wheel / the arrow keys: ± one step (5 %) */
 export function stepVolume(dir: 1 | -1): void {

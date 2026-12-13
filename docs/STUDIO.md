@@ -595,6 +595,25 @@ marked "SR6". Left as they are (first-use or not in the list): `No clip yet` / t
 Gates: `studio:ui-golden` SR6 (8 checks) + the repins marked "SR6 REPIN"; the walk `design/showcase/sr-round12-walk.mjs`
 (steps `sr6-less-text`, `sr6-reel-dark`, `sr6-reel-390`, `sr6-single`, `sr6-single-390`; shots `out/sr-round12/sr6-*`).
 
+## Her photos and Templates (the right side's sources — SO1, 2026-12-13)
+Adam: the same order as her character sheet (Media › Characters › her), the full body ones included; he picked the
+sectioned version with the 360° videos first. Code: `source/herSheetOrder.ts` (pure — `herSheetGroups`,
+`herTemplateGroups`, `SHEET_DRAWN_ORDER`), `SourcePane.tsx` `HerFeed`; every order is read from
+`components/characters/slotsModel.ts`, never copied.
+- **Her photos**, in sections with small titles (`.src-sec`, with their counts): **360° videos** (her turn's videos,
+  `videoPanels`: full body first; the H.264 copy when there is one; they play by themselves, muted and looped, only while
+  the tile is on screen — VideoStill `silent`; with "reduce motion" on, on hover as any reel) · **Character sheet** (her
+  filled slots as the sheet draws them, `SHEET_ROWS_DESKTOP` row by row: 03 04 01 05 02 · 16 17 14 18 15 · 06 07 10 08 09
+  11 12 13; the slot number at each tile's top left) · **Extras** (her extras in their row order, not the sheets) ·
+  **References** (her pictures in no slot that are not extras — old face / body / expressions rows; not on her page, kept
+  because Her photos always offered them). While one of her three is being picked, the videos are left out.
+- **Templates**: her made templates as her page draws them (`templateViews`: Bodies · Face · Faces), then her sheets (the
+  extras labelled sheet / template), one grid, no titles.
+- Each tile keeps its `ref` (`slot:N`, `template:key`, `url:…`), so a switch of character (`lib/studio/herSwitch.ts`)
+  reads it as before. `characterPictureGroups` (lib/blueprints/model.ts) keeps its own order for the other pickers.
+- Gates: `studio:source-golden` SO (the drawn order from the page's rows, the sections with 360° first, nothing lost,
+  the looping tiles), `characters:ui-golden` SO1 (the page's panels: reduce motion = hover).
+
 ## Models (AR2, 2026-10-24)
 Daniel: "we should have Nano Banana, we should have Grok image, we should have ChatGPT image. All of them should be
 available." Brief, notes and patch: `opus5-changes/2026-10-24-adam-review/` (BRIEFS.md "AR2", `ar2/NOTES.md`). No designer

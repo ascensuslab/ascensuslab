@@ -6,13 +6,16 @@
 //   - what she says (the rewrite); a click on it shows what was typed (also its tooltip)
 //   - the chips: the output, the place ("· Auto" when Auto chose it), the engine (Auto's reason on hover when known)
 //   - the time, Download (the MP3, named after her), Use in Seedance (off: today's Video Studio has no voice input yet)
-import { useCallback, useEffect, useState } from "react";
+//   - VP2 (2026-12-13): the player's state is useSamplePlayer's (a failed load no longer leaves the orb dead; the error and
+//     a Retry show under the line)
+import { useCallback, useState } from "react";
 import { followVolume } from "@/lib/ui/volume";
 import type { VoicePlace } from "@/lib/voice/places";
 import { voiceClock } from "@/lib/voiceWave";
 import VoiceOrb from "./VoiceOrb";
-import { claimPlayback, releasePlayback } from "./onePlayer";
+import { PLAY_ERROR_TEXT, PLAY_RETRY, PLAY_RETRY_TIP } from "@/lib/voice/playback";
 import { useAudioLevel } from "./useAudioLevel";
+import { useSamplePlayer } from "./useSamplePlayer";
 import { engineLabel, presetLabel, type RvLine } from "./useRealVoice";
 
 const DOWN = "M12 4v11 M7 10l5 5 5-5 M5 20h14";
@@ -43,29 +46,24 @@ export default function VoiceLineRow({ line, name, family, places, reason }: {
   reason?: string;
 }) {
   const [el, setEl] = useState<HTMLAudioElement | null>(null);
-  const [playing, setPlaying] = useState(false);
   const [t, setT] = useState(0);
   const [dur, setDur] = useState(line.seconds || 0);
   const [open, setOpen] = useState(false);
+  const getEl = useCallback(() => el, [el]);
+  const player = useSamplePlayer(getEl);
+  const playing = player.status === "playing";
   const level = useAudioLevel(el, playing, line.url);
 
   const setRef = useCallback((a: HTMLAudioElement | null) => {
     setEl(a);
     if (a) return followVolume(a as unknown as HTMLVideoElement);
   }, []);
-  useEffect(() => () => releasePlayback(el), [el]);
-
-  const toggle = () => {
-    if (!el) return;
-    if (el.paused) void el.play().catch(() => {});
-    else el.pause();
-  };
 
   const placeName = line.place ? (places.find((p) => p.id === line.place)?.label ?? line.place) : null;
   const typed = line.text && line.text !== line.spoken ? line.text : null;
   return (
     <div className="rv-line" data-rv-line={line.id}>
-      <VoiceOrb seed={line.voiceId} family={family} size={32} playing={playing} level={level} label={`${name}: ${line.spoken}`} onPlay={toggle} />
+      <VoiceOrb seed={line.voiceId} family={family} size={32} playing={playing} active={player.status === "loading"} level={level} label={`${name}: ${line.spoken}`} onPlay={player.toggle} />
       <div className="rv-body">
         <button type="button" className={`rv-spoken${open ? " open" : ""}`} title={typed ? `Typed: ${typed}` : undefined} aria-expanded={typed ? open : undefined} onClick={() => typed && setOpen((o) => !o)}>
           {line.spoken}
@@ -79,6 +77,14 @@ export default function VoiceLineRow({ line, name, family, places, reason }: {
           </span>
           <span className="rv-tm tnum">{voiceClock(t, dur)}</span>
         </span>
+        {player.error && (
+          <span className="rv-err" role="alert" data-rv-error={player.error}>
+            {PLAY_ERROR_TEXT[player.error]}{" "}
+            <button type="button" className="rv-retry" title={PLAY_RETRY_TIP} onClick={player.play}>
+              {PLAY_RETRY}
+            </button>
+          </span>
+        )}
       </div>
       <span className="rv-acts">
         <button type="button" className="b" title="Download" aria-label="Download" onClick={() => void saveFile(line.url, fileName(name, line))} data-rv-download="">
@@ -94,19 +100,19 @@ export default function VoiceLineRow({ line, name, family, places, reason }: {
         ref={setRef}
         preload="none"
         src={line.url}
-        onPlay={(e) => {
-          claimPlayback(e.currentTarget);
-          setPlaying(true);
-        }}
+        onPlay={(e) => player.note("play", e.currentTarget)}
+        onPlaying={(e) => player.note("playing", e.currentTarget)}
+        onWaiting={(e) => player.note("waiting", e.currentTarget)}
         onPause={(e) => {
-          setPlaying(false);
           setT(e.currentTarget.currentTime);
-          releasePlayback(e.currentTarget);
+          player.note("pause", e.currentTarget);
         }}
         onEnded={(e) => {
           e.currentTarget.currentTime = 0;
           setT(0);
+          player.note("ended", e.currentTarget);
         }}
+        onError={(e) => player.note("error", e.currentTarget)}
         onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
         onDurationChange={(e) => {
           if (Number.isFinite(e.currentTarget.duration)) setDur(e.currentTarget.duration);

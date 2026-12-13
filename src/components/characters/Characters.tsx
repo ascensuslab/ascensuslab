@@ -13,12 +13,13 @@
 // useAgencyVoices (ONE read of the agency's voices for every card; a failed read = "No voice").
 // New character (a name + Woman / Man → created and opened) on the popup glass.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAmbient } from "@/components/shell/Ambient";
 import { CHARACTER_NAME_MAX, characterAvatar, createCharacter, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
+import { CARD_COVER_BG, cardCoverOf } from "@/lib/characterCover";
 import { useIsPhone } from "@/lib/useIsPhone";
 import type { WanGender } from "@/lib/wan/types";
 import type { AgencyVoice } from "@/lib/trending/agencyVoices";
@@ -111,10 +112,12 @@ export default function Characters() {
 /** one card of the grid (desktop and phone). Exported for scripts/slots-cards-golden.mts. */
 export function Card({ c, videos, last, voices, phone }: { c: CharacterWithAssets; videos: number | undefined; last: string; voices: readonly AgencyVoice[]; phone: boolean }) {
   const n = videos == null ? "" : CH_COPY.videos(videos);
+  // her card cover (characterCover.ts — the same framing and background for every card), else today's picture
+  const cover = cardCoverOf(c.settings);
   return (
     <Link href={`/characters/${c.id}`} className="ch-card" data-id={c.id} title={c.name}>
-      <span className="pic">
-        <CharacterPic src={characterAvatar(c)} gender={c.gender} px={400} lazy />
+      <span className="pic" style={cover ? { background: CARD_COVER_BG } : undefined}>
+        <CharacterPic src={cover ?? characterAvatar(c)} gender={c.gender} px={400} sizes={CARD_SIZES} cover={!!cover} lazy />
       </span>
       <span className="body">
         {phone ? (
@@ -141,14 +144,35 @@ export function Card({ c, videos, last, voices, phone }: { c: CharacterWithAsset
   );
 }
 
+/** a failed variant (the srcset's or the src's) → the original, once: the srcset goes too, or the browser keeps it */
+function picFallback(e: SyntheticEvent<HTMLImageElement>) {
+  if (e.currentTarget.srcset) e.currentTarget.removeAttribute("srcset");
+  thumbFallback(e);
+}
+
+/** the grid card's width: half the screen on a phone (2 columns), a fifth on a computer (5 columns, full width) */
+const CARD_SIZES = "(max-width: 700px) 50vw, 20vw";
+
 /** a character's picture where her own pages draw it — the Characters card (400, crop 50% 25%), her header (200) and the
- *  switcher's rows (64; crop 50% 30%) — `src` = characterAvatar(c) (slot 01's original, else her thumbnail). With none,
- *  the 01 figure fills the box (`.ch-avf`, on the box's --m-tile; top 10 % on a card, 14 % on an avatar); a man has no
- *  figure: the tile alone. */
-export function CharacterPic({ src, gender, px, lazy }: { src: string | null; gender: WanGender; px: ThumbWidth; lazy?: boolean }) {
+ *  switcher's rows (64; crop 50% 30%) — `src` = characterAvatar(c) (slot 01's original, else her thumbnail), or on a card
+ *  her card cover (`cover`: already framed 3:4, so centred, no crop of ours). `sizes` (the card): the 1200 variant joins
+ *  as a srcset, so a 2× screen gets a sharp picture instead of the 400 one enlarged. With none, the 01 figure fills the
+ *  box (`.ch-avf`, on the box's --m-tile; top 10 % on a card, 14 % on an avatar); a man has no figure: the tile alone. */
+export function CharacterPic({ src, gender, px, lazy, sizes, cover }: { src: string | null; gender: WanGender; px: ThumbWidth; lazy?: boolean; sizes?: string; cover?: boolean }) {
   if (src) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={thumbUrl(src, px)} alt="" loading={lazy ? "lazy" : undefined} onError={thumbFallback} />;
+    const big = sizes ? thumbUrl(src, 1200) : null;
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={thumbUrl(src, px)}
+        srcSet={big && big !== src ? `${thumbUrl(src, px)} ${px}w, ${big} 1200w` : undefined}
+        sizes={big && big !== src ? sizes : undefined}
+        alt=""
+        loading={lazy ? "lazy" : undefined}
+        style={cover ? { objectPosition: "50% 50%" } : undefined}
+        onError={picFallback}
+      />
+    );
   }
   const fig = slotFigure(FACE_SLOT, gender);
   return fig ? (

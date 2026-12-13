@@ -14,6 +14,10 @@
 //     (followVolume — the floating control's sound); one voice plays at a time (playing another pauses the first).
 //   - a sample the browser may not play (isPlayableSample false): the name + the note, the seeded bars, the play button off
 //     with the title "No sample from the agency", no actions.
+//   - VP2 (2026-12-13, docs/VOICE.md "Playing a sample"): the player's state is useSamplePlayer's (idle · loading ·
+//     playing · error, from the element's events and play()'s promise — a failed load used to leave the button dead until a
+//     reload). A click always plays from the gesture (the app's sound back on when muted, a dead <audio> loaded again);
+//     loading shows on the button / the orb; a failure says why under the bars with a Retry (its tooltip says what it does).
 // Phone: the same tile; the bars fill the width (space-between).
 // RV1b (2026-12-05, a login on the RV gate only — `orb` given): the voice's ORB (the Orb Kit, its family: orbFamilies.ts)
 //   stands at the tile's left and is the play button (the ◯▶ goes); it moves like speech while the sample plays (the
@@ -26,7 +30,8 @@ import { isOwnStorageUrl } from "@/lib/media";
 import { isPlayableSample, type AgencyVoice } from "@/lib/trending/agencyVoices";
 import { followVolume } from "@/lib/ui/volume";
 import { VOICE_BARS, barHeights, canDecodeSample, peaksOf, seededBars, voiceClock } from "@/lib/voiceWave";
-import { claimPlayback, releasePlayback } from "@/components/voice/onePlayer";
+import { useSamplePlayer } from "@/components/voice/useSamplePlayer";
+import { PLAY_ERROR_TEXT, PLAY_LOADING_TIP, PLAY_RETRY, PLAY_RETRY_TIP } from "@/lib/voice/playback";
 import { CH_COPY } from "./characterModel";
 
 // VE-7 (OP3): the orb is drawn only when the page gives one (the voice preview list) — loaded then
@@ -74,13 +79,17 @@ export default function VoiceTile({ voice, orb }: { voice: AgencyVoice; phone?: 
   const src = isPlayableSample(voice.sample_url) ? voice.sample_url : null;
   const seededPattern = useMemo(() => seededBars(voice.voice_id, VOICE_BARS), [voice.voice_id]);
   const [peaks, setPeaks] = useState<number[] | null>(null);
-  const [playing, setPlaying] = useState(false);
   const [t, setT] = useState(0);
   const [dur, setDur] = useState(0);
   const audio = useRef<HTMLAudioElement | null>(null);
   const seekTo = useRef<number | null>(null);
   const asked = useRef(false);
   const bars = barHeights(peaks ?? seededPattern);
+  const getAudio = useCallback(() => audio.current, []);
+  const player = useSamplePlayer(getAudio);
+  const playing = player.status === "playing";
+  // the button reads Pause while the sample loads or plays (a click stops it)
+  const busy = playing || player.status === "loading";
 
   // the app's one volume — followed while mounted
   const setRef = useCallback((a: HTMLAudioElement | null) => {
@@ -108,21 +117,14 @@ export default function VoiceTile({ voice, orb }: { voice: AgencyVoice; phone?: 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [playing]);
-  // leaving the page: the one-at-a-time slot is let go
-  useEffect(() => {
-    const el = audio.current;
-    return () => releasePlayback(el);
-  }, []);
 
-  const play = (a: HTMLAudioElement) => {
-    wave();
-    void a.play().catch(() => {});
-  };
   const toggle = () => {
-    const a = audio.current;
-    if (!a) return;
-    if (a.paused) play(a);
-    else a.pause();
+    wave();
+    player.toggle();
+  };
+  const retry = () => {
+    wave();
+    player.play();
   };
   /** a point of the sample (0…1): loaded → the time moves there (playing or not); not loaded yet → it plays from there */
   const seekFraction = (f: number) => {
@@ -134,7 +136,7 @@ export default function VoiceTile({ voice, orb }: { voice: AgencyVoice; phone?: 
       setT(a.currentTime);
     } else {
       seekTo.current = x;
-      play(a);
+      retry();
     }
   };
   const onBars = (e: MouseEvent<HTMLDivElement>) => {
@@ -162,7 +164,15 @@ export default function VoiceTile({ voice, orb }: { voice: AgencyVoice; phone?: 
   };
 
   const frac = dur > 0 ? Math.min(1, t / dur) : 0;
-  const words = !src ? CH_COPY.voiceNoSample : playing ? CH_COPY.voicePause : CH_COPY.voicePlay;
+  const words = !src
+    ? CH_COPY.voiceNoSample
+    : player.error
+      ? `${PLAY_RETRY} — ${PLAY_ERROR_TEXT[player.error]}`
+      : player.status === "loading"
+        ? PLAY_LOADING_TIP
+        : playing
+          ? CH_COPY.voicePause
+          : CH_COPY.voicePlay;
   const body = (
     <>
       <div className="vh">
@@ -181,8 +191,8 @@ export default function VoiceTile({ voice, orb }: { voice: AgencyVoice; phone?: 
       {voice.note && <span className="vs">{voice.note}</span>}
       <div className="vp">
         {!orb && (
-          <button type="button" className="pl" title={words} aria-label={words} disabled={!src} data-voice-play="" onClick={toggle}>
-            <Glyph d={playing ? PAUSE : PLAY} size={12} fill />
+          <button type="button" className={`pl${player.status === "loading" ? " ld" : ""}`} title={words} aria-label={words} aria-busy={player.status === "loading" || undefined} disabled={!src} data-voice-play="" onClick={toggle}>
+            <Glyph d={busy ? PAUSE : PLAY} size={12} fill />
           </button>
         )}
         <div
@@ -205,13 +215,21 @@ export default function VoiceTile({ voice, orb }: { voice: AgencyVoice; phone?: 
         </div>
         <span className="tm tnum">{voiceClock(t, dur)}</span>
       </div>
+      {player.error && (
+        <span className="ch-verr" role="alert" data-voice-error={player.error}>
+          <span className="w">{PLAY_ERROR_TEXT[player.error]}</span>
+          <button type="button" className="ch-vretry" title={PLAY_RETRY_TIP} onClick={retry} data-voice-retry="">
+            {PLAY_RETRY}
+          </button>
+        </span>
+      )}
     </>
   );
   return (
-    <div className={`ch-voicetile${orb ? " has-orb" : ""}`} data-voice={voice.voice_id} data-wave={peaks ? "peaks" : "seed"} onPointerEnter={src ? wave : undefined}>
+    <div className={`ch-voicetile${orb ? " has-orb" : ""}`} data-voice={voice.voice_id} data-wave={peaks ? "peaks" : "seed"} data-play={src ? player.status : undefined} onPointerEnter={src ? wave : undefined}>
       {orb ? (
         <>
-          <VoiceOrb seed={voice.voice_id} family={orb.family} size={48} playing={playing} label={voice.voice_name} onPlay={src ? toggle : undefined} className="vorb" />
+          <VoiceOrb seed={voice.voice_id} family={orb.family} size={48} playing={playing} active={player.status === "loading"} label={voice.voice_name} onPlay={src ? toggle : undefined} className="vorb" />
           <div className="vbody">{body}</div>
         </>
       ) : (
@@ -222,20 +240,19 @@ export default function VoiceTile({ voice, orb }: { voice: AgencyVoice; phone?: 
           ref={setRef}
           preload="none"
           src={src}
-          onPlay={(e) => {
-            claimPlayback(e.currentTarget);
-            setPlaying(true);
-          }}
+          onPlay={(e) => player.note("play", e.currentTarget)}
+          onPlaying={(e) => player.note("playing", e.currentTarget)}
+          onWaiting={(e) => player.note("waiting", e.currentTarget)}
           onPause={(e) => {
-            const a = e.currentTarget;
-            setPlaying(false);
-            setT(a.currentTime);
-            releasePlayback(a);
+            setT(e.currentTarget.currentTime);
+            player.note("pause", e.currentTarget);
           }}
           onEnded={(e) => {
             e.currentTarget.currentTime = 0;
             setT(0);
+            player.note("ended", e.currentTarget);
           }}
+          onError={(e) => player.note("error", e.currentTarget)}
           onLoadedMetadata={(e) => {
             const a = e.currentTarget;
             if (Number.isFinite(a.duration)) setDur(a.duration);

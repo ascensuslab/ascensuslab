@@ -36,6 +36,11 @@
 //     raw(s), found through the pairs, follow to HER raw/done only (a link added when she has none; her link in Raw or a
 //     raw folder moved there; one in her Clean or Done left as it is) — never another model's;
 //   · a Raw picture → her "raw"; a Done picture → "raw/done" (the status = the links);
+//   · AS2 (2026-12-13, Adam): the reverse follower — a picture that sits in HER Done after the assign (written there, or
+//     already held there) brings its clean outfit(s), found through the pairs, to her `cleanPath`: only one she holds in
+//     no folder (one she holds anywhere stays where it is); a pick's own path always wins. A Raw picture with no pair, and
+//     a Clean pick, are unchanged. The Library's other writes to her Done (POST /api/wardrobe/links with `with_clean`:
+//     Add to / Move to / a drag onto her Done, Mark as done) run this same plan on the server;
 //   · RD1p: the every-model Done move is Save to Library's alone (wardrobeFromOutputs.ts rawDoneMovesEveryOf), right after
 //     the extraction — an assign never moves another model's raw.
 //   Assigning never copies a file: links only. A link already at the asked path is not written again.
@@ -161,8 +166,9 @@ export type AssignPlan = {
   writes: LinkSet[];
   before: LinkBefore[];
   /** what the toast says: the pictures assigned (a new link for at least one model) by status, and how many; the raws
-   *  that went to Done (any model); the (picture, model) pairs left as they were because she already had it */
-  n: { clean: number; raw: number; done: number; toDone: number; assigned: number; already: number };
+   *  that went to Done (any model); AS2: the clean outfits that followed a Done picture to a model's Clean (any model); the
+   *  (picture, model) pairs left as they were because she already had it */
+  n: { clean: number; raw: number; done: number; toDone: number; toClean: number; assigned: number; already: number };
 };
 
 /** How many of `picks` (ids) each model already holds, in any folder — the menu's "has 2 of 5" / "Already has all of
@@ -234,9 +240,20 @@ export function assignPlanOf(
         }
       } else if (!held) set(id, her, status === "done" ? RAW_DONE_PATH : "raw", true);
     }
+  // AS2 (2026-12-13, Adam: a Done outfit assigned to her landed in her Done, its clean outfit never reached her Clean): a
+  // pick that sits in HER Done after the plan (written there, or she already held it there) → its clean outfit(s), found
+  // through the pairs, follow to her Clean folder — only one she holds in no folder (one she sorted stays where it is); a
+  // pick's own path always wins (`set`). After every pick is placed, so the order of the picks never matters.
+  for (const { her, cleanPath: herClean } of targets)
+    for (const id of ids) {
+      const at = want.get(key(id, her))?.path ?? cur(id, her);
+      if (at === null || !isRawDonePath(at)) continue;
+      for (const c of idx.outfitsOf.get(id) ?? []) if (byId.has(c) && cur(c, her) === null) set(c, her, herClean, false);
+    }
   const groups = new Map<string, LinkSet>();
   const before: LinkBefore[] = [];
   const toDone = new Set<string>();
+  const toClean = new Set<string>();
   const assigned = new Set<string>();
   for (const w of want.values()) {
     const was = cur(w.id, w.character);
@@ -244,11 +261,12 @@ export function assignPlanOf(
     before.push({ id: w.id, character: w.character, path: was });
     if (w.pick) assigned.add(w.id);
     if (w.path === RAW_DONE_PATH && (!w.pick || was !== null)) toDone.add(w.id);
+    if (!w.pick && linkRootOf(w.path) === "clean") toClean.add(w.id);
     const g = groups.get(`${w.character}|${w.path}`) ?? { character: w.character, path: w.path, ids: [] };
     g.ids.push(w.id);
     groups.set(`${w.character}|${w.path}`, g);
   }
-  const n = { clean: 0, raw: 0, done: 0, toDone: toDone.size, assigned: assigned.size, already };
+  const n = { clean: 0, raw: 0, done: 0, toDone: toDone.size, toClean: toClean.size, assigned: assigned.size, already };
   for (const id of assigned) n[statusOf.get(id)!]++;
   return { writes: [...groups.values()], before, n };
 }

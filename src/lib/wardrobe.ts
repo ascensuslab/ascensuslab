@@ -465,12 +465,24 @@ export type WardrobeItemLinks = { id: string; characters: string[]; paths?: Reco
 /** Link (`on` true) or unlink (false) pictures and one of the account's characters → every asked picture's links as they
  *  stand after the write. The pictures themselves never change (no path, no kind). `path` = the folder of hers ("raw"
  *  when absent) — a link already there MOVES to it. Drops the cached wardrobe lists; the characters' list stays. */
-export async function linkWardrobeItems(itemIds: readonly string[], characterId: string, on: boolean, path?: string, opts: { quiet?: boolean } = {}): Promise<WardrobeItemLinks[]> {
-  const body = { item_ids: [...itemIds], character_id: characterId, on, ...(on && path ? { path } : {}) };
-  const out = await write<{ items?: WardrobeItemLinks[]; trash?: string[] }>("POST", "/api/wardrobe/links", body, false);
+export async function linkWardrobeItems(itemIds: readonly string[], characterId: string, on: boolean, path?: string, opts: { quiet?: boolean; noClean?: boolean } = {}): Promise<WardrobeItemLinks[]> {
+  return (await linkWardrobeItemsFull(itemIds, characterId, on, path, opts)).items;
+}
+
+/** AS2: a link write's whole answer — the pictures' links (their clean outfits' among them), and when the write put them
+ *  in her Done: the clean outfits that came along (`cleanAdded`: their links, for an Undo through undoAssignedOutfits;
+ *  `cleanN`: how many) or `cleanFailed` (the follow failed; the link stands). */
+export type LinkedFull = { items: WardrobeItemLinks[]; cleanAdded: AssignedChange[]; cleanN: number; cleanFailed: boolean };
+/** linkWardrobeItems with its whole answer. AS2 (2026-12-13, Adam): a link written in her Done (raw/done or a folder
+ *  under it) asks the server to bring the pictures' clean outfit(s) to her Clean (`with_clean` — the Assign's rule);
+ *  `noClean` = an Undo's restore (restoreLinkPaths), which never adds anything. */
+export async function linkWardrobeItemsFull(itemIds: readonly string[], characterId: string, on: boolean, path?: string, opts: { quiet?: boolean; noClean?: boolean } = {}): Promise<LinkedFull> {
+  const withClean = on && !!path && isRawDonePath(path) && !opts.noClean;
+  const body = { item_ids: [...itemIds], character_id: characterId, on, ...(on && path ? { path } : {}), ...(withClean ? { with_clean: true } : {}) };
+  const out = await write<{ items?: WardrobeItemLinks[]; trash?: string[]; clean_added?: number; clean_changes?: AssignedChange[]; clean_failed?: boolean }>("POST", "/api/wardrobe/links", body, false);
   // an unlink went to the Trash: offer its Undo (RD1k: not when the unlink IS an Undo — `quiet`)
   if (!on && !opts.quiet) offerUndo(out);
-  return out.items ?? [];
+  return { items: out.items ?? [], cleanAdded: Array.isArray(out.clean_changes) ? out.clean_changes : [], cleanN: out.clean_added ?? 0, cleanFailed: out.clean_failed === true };
 }
 
 /** RD5a: the right-click menu's Remove from — the same unlink as linkWardrobeItems(…, false), without the shell's Undo toast
@@ -493,14 +505,15 @@ export async function restoreLinkPaths(characterId: string, moves: readonly { id
     byPath.set(k, g);
   }
   const out: WardrobeItemLinks[] = [];
-  for (const g of byPath.values()) out.push(...(await linkWardrobeItems(g.ids, g.character, true, g.path)));
+  // AS2: an Undo's restore never brings a clean outfit along (noClean)
+  for (const g of byPath.values()) out.push(...(await linkWardrobeItems(g.ids, g.character, true, g.path, { noClean: true })));
   return out;
 }
 
 /** RD1p: one (picture, model) link an assign changed — the path it had (`from`, null = none) and the one written (`to`). */
 export type AssignedChange = { id: string; character: string; from: string | null; to: string };
 export type AssignedOutfits = {
-  n: { clean: number; raw: number; done: number; toDone: number; assigned: number; already: number };
+  n: { clean: number; raw: number; done: number; toDone: number; toClean: number; assigned: number; already: number };
   changes: AssignedChange[];
   items: WardrobeItemLinks[];
 };

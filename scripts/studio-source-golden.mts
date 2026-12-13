@@ -8,6 +8,9 @@
 //      Carousels in the Image Studio and Reels in the Video Studio
 //   S  the page's seams: the switch's group name and its five words in order, "Drop it here", + named "Put it in the bar",
 //      the feed's hint; the old "Add pictures" tabs are gone from the bar; Generate brings Output back
+//   SO Her photos / Templates in her character page's order (SO1, 2026-12-13): 360° videos first (the full-body one
+//      first), then her sheet as the page draws it (slotsModel.SHEET_ROWS_DESKTOP), Extras, References; Templates as the
+//      page draws them, then her sheets; nothing Her photos offered before is lost
 //   npm run studio:source-golden        exit 0 = all passed; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import {
@@ -15,6 +18,9 @@ import {
   reelLength, shapeOf, slideTag, type BarItem, type BarPlace, type TrendingDrop,
 } from "@/lib/studio/source";
 import type { StudioPic } from "@/lib/studio/play";
+import { SHEET_DRAWN_ORDER, herSheetGroups, herTemplateGroups } from "@/components/studio/play/source/herSheetOrder";
+import { SHEET_ROWS_DESKTOP } from "@/components/characters/slotsModel";
+import { characterPictureGroups } from "@/lib/blueprints/model";
 
 let pass = 0;
 const fails: string[] = [];
@@ -169,6 +175,55 @@ eq("S a Frame tag opens the picker in place (not the Keyframe engine)", play.inc
     pane.includes("LIB_COPY.emptyFolder"),
     pane.includes('const ALL_CLEAN_LABEL = "All clean";'),
   ], [true, true, true, true, true, true]);
+}
+
+// SO
+{
+  const U = (k: string) => `https://storage.ascensuslab.com/so/${k}`;
+  const A = (id: string, role: string, slot: number | null, label: string | null, sort = 0) => ({ id, role, slot, label, name: `${id}.png`, url: U(`${id}.png`), sort, is_default: false });
+  const slots = Array.from({ length: 18 }, (_, i) => A(`s${i + 1}`, i === 0 ? "face" : i === 7 ? "body" : "extra", i + 1, null));
+  const her = {
+    id: "C1", name: "Test",
+    assets: {
+      face: [slots[0], A("oldface", "face", null, null)], body: [slots[7]], expressions: [],
+      extra: [...slots.filter((x) => x.slot !== 1 && x.slot !== 8), A("beach", "extra", null, "Beach", 1), A("bsheet", "extra", null, "Bodies sheet", 2)],
+    },
+    templates: { faces: U("t-faces.png"), bodies: U("t-bodies.png"), "face-front": U("t-face.png"), old: U("t-old.png") },
+    turn: { base: U("turn"), frames: 60, width: 1, height: 1, videos: [{ url: U("face-360.mp4"), label: "Face 360°" }, { url: U("body-360.mov"), label: "Full body 360°", h264: U("body-360-h264.mp4"), poster: U("body.jpg") }] },
+  } as unknown as Parameters<typeof herSheetGroups>[0];
+  const g = herSheetGroups(her);
+  const short = (u: string) => u.replace(U(""), "");
+  eq("SO the sheet's drawn order comes from the page's rows", [SHEET_DRAWN_ORDER, SHEET_DRAWN_ORDER.length, new Set(SHEET_DRAWN_ORDER).size], [SHEET_ROWS_DESKTOP.flat(2), 18, 18]);
+  eq("SO the drawn order", SHEET_DRAWN_ORDER, [3, 4, 1, 5, 2, 16, 17, 14, 18, 15, 6, 7, 10, 8, 9, 11, 12, 13]);
+  eq("SO the sections, 360° first", g.map((x) => x.title), ["360° videos", "Character sheet", "Extras", "References"]);
+  eq("SO the 360° videos: full body first, its H.264 copy, its poster", g[0].pics.map((p) => [short(p.url), p.poster ? short(p.poster) : null]), [["body-360-h264.mp4", "body.jpg"], ["face-360.mp4", null]]);
+  eq("SO the sheet as drawn, each a slot ref", g[1].pics.map((p) => p.ref), SHEET_DRAWN_ORDER.map((n) => `slot:${n}`));
+  eq("SO Extras without the sheets, References = her unslotted pictures", [g[2].pics.map((p) => short(p.url)), g[3].pics.map((p) => short(p.url))], [["beach.png"], ["oldface.png"]]);
+  eq("SO Templates as the page draws them, then her sheets; no unknown key", herTemplateGroups(her).flatMap((x) => x.pics.map((p) => p.ref.replace(U(""), ""))), ["template:bodies", "template:face-front", "template:faces", "url:bsheet.png"]);
+  const before = characterPictureGroups(her);
+  const now = new Set(g.flatMap((x) => x.pics.map((p) => p.url)));
+  eq("SO nothing Her photos / Templates offered before is lost", [before.pictures.every((p) => now.has(p.url)), herTemplateGroups(her).flatMap((x) => x.pics).length === before.templates.length], [true, true]);
+  eq("SO no character → nothing", [herSheetGroups(null), herTemplateGroups(null)], [[], []]);
+  eq("SO the feed: section titles on Her photos, the slot number on a tile, no video while one of her three is picked", [
+    /className="src-sec" role="heading"/.test(pane),
+    /const tag = sheetTag\(p\);/.test(pane),
+    /kindOfUrl\(p\.url\) !== "video"/.test(pane),
+    !/sheetOrder/.test(pane),
+  ], [true, true, true, true]);
+  // the 360° videos play by themselves: muted (VideoStill `silent`), looped, only while the tile is on screen (an
+  // IntersectionObserver), on the phone too; "reduce motion" → the hover, as any reel
+  const vs = read("src/components/ui/VideoStill.tsx");
+  const rm = read("src/lib/ui/useReducedMotion.ts");
+  eq("SO the 360° tiles loop on screen, muted; reduce motion = hover", [
+    /loop=\{p\.section === "videos"\}/.test(pane),
+    /const auto = !!loop && !!video && !reduced;/.test(pane),
+    /new IntersectionObserver\(\(\[e\]\) => setOnScreen\(!!e\?\.isIntersecting\)/.test(pane),
+    /playing=\{\(hover \|\| looping\) && !d\.lifted\}/.test(pane),
+    /\{\.\.\.\(auto \? \{ touchPlay: true, silent: true \} : \{\}\)\}/.test(pane),
+    /if \(silent\) v\.muted = true;\s*const unfollow = silent \? \(\) => \{\} : followVolume\(v\);/.test(vs),
+    /<video\s+key="hover"[^>]*?\bmuted\s+loop\s+playsInline/.test(vs),
+    rm.includes('"(prefers-reduced-motion: reduce)"') && /useSyncExternalStore\(subscribe, read, \(\) => false\)/.test(rm),
+  ], [true, true, true, true, true, true, true, true]);
 }
 
 console.log(`studio-source golden: ${pass}/${pass + fails.length}`);

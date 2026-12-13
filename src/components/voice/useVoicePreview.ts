@@ -5,8 +5,11 @@
 // click on another orb switches to it. It takes the page's one-at-a-time slot (onePlayer.ts): a voice tile or a line that
 // starts pauses the preview, and the preview pauses them. One <audio> made on the first click, at the app's one volume
 // (followVolume). The agency's host sends no CORS headers: no Web Audio here, the orb keeps the kit's speech motion.
+// VP2 (2026-12-13): the click goes through lib/voice/playback.ts playFromGesture (the app's sound back on when muted, a dead
+// element loaded again), and a sample still silent after LOAD_TIMEOUT_MS stops and is marked failed (the tip says so).
 import { useEffect, useSyncExternalStore } from "react";
-import { followVolume } from "@/lib/ui/volume";
+import { ensureAudible, followVolume } from "@/lib/ui/volume";
+import { LOAD_TIMEOUT_MS, playFromGesture } from "@/lib/voice/playback";
 import { nextPreview } from "@/lib/voice/preview";
 import { claimPlayback, releasePlayback } from "./onePlayer";
 
@@ -15,6 +18,10 @@ type State = { key: string | null; loading: boolean; failed: ReadonlySet<string>
 let state: State = { key: null, loading: false, failed: new Set() };
 let audio: HTMLAudioElement | null = null;
 const subs = new Set<() => void>();
+// VP2: each click's try (a late rejection or timer of an older one is ignored), the load timer, and "the last try timed out"
+let tries = 0;
+let loadTimer: ReturnType<typeof setTimeout> | null = null;
+let stale = false;
 
 function set(p: Partial<State>) {
   state = { ...state, ...p };
@@ -68,16 +75,35 @@ export function toggleVoicePreview(key: string, url: string): void {
   const failed = new Set(state.failed);
   failed.delete(key);
   set({ key, loading: true, failed });
-  if (a.src !== url) a.src = url;
-  a.currentTime = 0;
-  claimPlayback(a);
-  void a.play().catch((e: unknown) => {
-    // refused (autoplay rules) or the file failed: the orb goes still; a file the browser can't play is marked (the tip says so)
-    if (state.key !== key) return; // a later click took over (its own pause aborted this one)
-    releasePlayback(a);
-    const broken = e instanceof DOMException && e.name === "NotSupportedError";
-    set({ key: null, loading: false, ...(broken ? { failed: new Set(state.failed).add(key) } : {}) });
+  // VP2: a new file loads by itself (src); the same file again after a failure or a timeout is loaded again (reload /
+  // needsReload in playFromGesture) — a dead element used to reject every retry of that voice until the page reloaded
+  const fresh = a.src !== url;
+  if (fresh) a.src = url;
+  else a.currentTime = 0;
+  const reload = !fresh && stale;
+  stale = false;
+  const n = ++tries;
+  playFromGesture(a, {
+    claim: () => claimPlayback(a),
+    ensureAudible,
+    reload,
+    onFail: (kind) => {
+      // refused (autoplay rules) or the file failed: the orb goes still; a file that failed is marked (the tip says so)
+      if (tries !== n || state.key !== key) return; // a later click took over (its own pause aborted this one)
+      releasePlayback(a);
+      set({ key: null, loading: false, ...(kind === "failed" ? { failed: new Set(state.failed).add(key) } : {}) });
+    },
   });
+  // still no sound after LOAD_TIMEOUT_MS: stop and mark it (the next click on it loads the file again)
+  if (loadTimer) clearTimeout(loadTimer);
+  loadTimer = setTimeout(() => {
+    loadTimer = null;
+    if (tries !== n || state.key !== key || !state.loading) return;
+    stale = true;
+    releasePlayback(a);
+    set({ key: null, loading: false, failed: new Set(state.failed).add(key) });
+    a.pause();
+  }, LOAD_TIMEOUT_MS);
 }
 
 // the orbs on screen per voice: when the last orb of the voice playing goes (its menu closed after a pick keeps the head's

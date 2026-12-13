@@ -38,6 +38,9 @@
 //   Q  RD5b (2026-12-07): an UNASSIGNED raw (no link, not a Studio copy) with an outfit extracted from it is Done (it left
 //      Raw — never cleaned and paid for twice); without the pairs it stays Raw; every linked picture keeps RD1p's rule (its
 //      links only); allOutfitsOf and the assign plan read the pairs; the skip words
+//   R  AS2 (2026-12-13, Adam): a Done picture given to her (the Assign, or a link write to her Done) brings its clean
+//      outfit(s) to her Clean folder — one she holds stays put, a pick's own path wins, Undo reverts them, the toast counts
+//      them; a raw with no pair and a Clean pick are unchanged; the server reads the picks' clean outfits; the wiring
 //                                                                     npm run raw-done:golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -825,7 +828,7 @@ section("K RD1k: Library › All outfits — the status rule, the batch pairs, A
   check("K assign a raw whose outfit is extracted (RD1p): its status is its links (Raw) → her raw; no other model's link moves (the every-model Done is Save to Library's alone)", plan2.writes, [
     { character: third, path: "raw", ids: [id(10)] },
   ]);
-  check("K the toast's numbers; a link already there is not written again", [plan2.n, A.assignPlanOf([id(3)], lib as never, pairs, HER).writes], [{ clean: 0, raw: 1, done: 0, toDone: 0, assigned: 1, already: 0 }, []]);
+  check("K the toast's numbers; a link already there is not written again", [plan2.n, A.assignPlanOf([id(3)], lib as never, pairs, HER).writes], [{ clean: 0, raw: 1, done: 0, toDone: 0, toClean: 0, assigned: 1, already: 0 }, []]);
   check("K a raw that follows never pulls a Clean link of hers back to Raw", A.assignPlanOf([id(5)], [...lib.filter((x) => x.id !== id(10)), k(10, { paths: { [HER]: "clean" } })] as never, pairs, HER).writes, [{ character: HER, path: "clean", ids: [id(5)] }]);
 
   // Undo restores the previous links exactly
@@ -1228,7 +1231,7 @@ section("M RD1o: Assign to several models at once; a picture she already has sta
     "third raw 3",
     "third raw/done 2,6",
   ].sort());
-  check("M …its numbers: 3 pictures assigned (2 clean, 1 raw), 2 raw photos to Done, 2 (picture, model) already there (1 with her, 3 with OTHER)", many.n, { clean: 2, raw: 1, done: 0, toDone: 2, assigned: 3, already: 2 });
+  check("M …its numbers: 3 pictures assigned (2 clean, 1 raw), 2 raw photos to Done, 2 (picture, model) already there (1 with her, 3 with OTHER)", many.n, { clean: 2, raw: 1, done: 0, toDone: 2, toClean: 0, assigned: 3, already: 2 });
   check("M the toast's words (Adam's example) and the button's", [
     M.LIB_COPY.assigned(5, ["Isa", "Elena"], 2),
     M.LIB_COPY.assigned(1, ["Isa"], 0),
@@ -1270,7 +1273,7 @@ section("M RD1o: Assign to several models at once; a picture she already has sta
   check("M the follower (RD1p): an outfit assigned to OTHER → its raw to OTHER's Done only (HER Raw link stays — she is not a target); an extracted raw she holds in Raw stays where it is (already there, nothing moved — the user's Undo is respected)", [flat(pf.writes), flat(pr.writes), pr.n], [
     ["other clean 1", "other raw/done 2"],
     [],
-    { clean: 0, raw: 0, done: 0, toDone: 0, assigned: 0, already: 1 },
+    { clean: 0, raw: 0, done: 0, toDone: 0, toClean: 0, assigned: 0, already: 1 },
   ]);
   check("M …a raw she holds anywhere but Raw is never pulled by the follower (her Clean or Raw › Done kept)", [
     flat(A.assignPlanOf([id(5)], [...lib.filter((x) => x.id !== id(6)), k(6, { paths: { [HER]: "clean" } })] as never, pairs, HER).writes),
@@ -1401,7 +1404,7 @@ section("N RD1p: the audit — every raw stored (stored = derived), Done = raw/d
     const r = "ok" in body ? await AS.assignOnServer(deps, body.ok) : body;
     check("N 4 the server plans from ITS links: OTHER already holds the outfit now (already, not moved); THIRD gets it + its raw at her Done; the raw to both", [writes.sort(), "n" in r ? r.n : r], [
       ["other raw 3", "third clean/gym 1", "third raw 3", "third raw/done 2"].sort(),
-      { clean: 1, raw: 1, done: 0, toDone: 1, assigned: 2, already: 1 },
+      { clean: 1, raw: 1, done: 0, toDone: 1, toClean: 0, assigned: 2, already: 1 },
     ]);
     check("N 4 the answer's changes = the exact before-state (from) and what was written (to), each (picture, model) once", "changes" in r ? r.changes.map((c) => `${num(c.id)} ${c.character === THIRD ? "third" : "other"} ${c.from} → ${c.to}`).sort() : r, [
       "1 third null → clean/gym", "2 third null → raw/done", "3 other null → raw", "3 third null → raw",
@@ -1684,6 +1687,172 @@ section("Q RD5b: an unassigned raw already cleaned is Done");
   const plan = A.assignPlanOf([uid(1), uid(2)], [it(1), it(2)] as never, idx, "c9");
   check("Q 4 assign: the Done (cleaned) unassigned raw goes to her raw/done, the Raw one to her raw — as their tabs say", plan.writes.map((w) => `${w.path} ${w.ids.map((x) => Number(x.slice(-2))).join(",")}`).sort(), ["raw 2", "raw/done 1"]);
   check("Q 5 the Clean panel's skip words say why (already cleaned)", C.CLEAN_SKIP_WORDS.not_raw, "Already cleaned, or not a raw photo");
+}
+
+// ── R · AS2 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+section("R AS2: a Done picture given to her brings its clean outfit(s) to her Clean (the Assign, the server, the Library's writes to her Done)");
+{
+  const A = await import("@/lib/wardrobeAllOutfits");
+  const AS = await import("@/lib/wardrobeAssignServer");
+  const THIRD = "44444444-4444-4444-8444-444444444444";
+  const num = (x: string) => Number(x.slice(-2));
+  const who = (c: string) => (c === HER ? "her" : c === OTHER ? "other" : c === THIRD ? "third" : c);
+  const C = (n: number) => `${B}/wardrobe/${ME}/outfit/studio-${String(n).padStart(16, "0")}.png`;
+  const R = (n: number) => `${B}/wardrobe/${ME}/outfit/up-${n}.jpg`;
+  const I = (n: number) => `${B}/wardrobe/${ME}/outfit/raw-${String(n).padStart(16, "0")}.jpg`;
+  const k = (n: number, paths: Record<string, string>, url = R(n)) => ({ id: id(n), url, kind: "outfit" as const, tags: [], characters: Object.keys(paths), paths });
+  const flat = (p: { writes: { character: string; path: string; ids: string[] }[] }) => p.writes.map((w) => `${who(w.character)} ${w.path} ${w.ids.map(num).join(",")}`).sort();
+  // 1 = a raw OTHER holds in her Done, its clean outfit 11 (OTHER's Clean) · 2 = a raw with two clean outfits (12, 13) ·
+  // 3 = a raw with no pair (OTHER's Done) · 4 = an unassigned intake raw already cleaned (outfit 14) · 5 = a raw in OTHER's Raw
+  const pairs = [{ clean: id(11), raw: id(1) }, { clean: id(12), raw: id(2) }, { clean: id(13), raw: id(2) }, { clean: id(14), raw: id(4) }];
+  const lib = [
+    k(1, { [OTHER]: "raw/done" }),
+    k(11, { [OTHER]: "clean" }, C(11)),
+    k(2, { [OTHER]: "raw/done" }),
+    k(12, { [OTHER]: "clean" }, C(12)),
+    k(13, {}, C(13)),
+    k(3, { [OTHER]: "raw/done" }),
+    k(4, {}, I(4)),
+    k(14, {}, C(14)),
+    k(5, { [OTHER]: "raw" }),
+  ];
+  const p1 = A.assignPlanOf([id(1)], lib as never, pairs, HER);
+  check("R 1 the bug: a Done outfit assigned to her → her Done AND its clean outfit to her Clean; the toast counts the clean", [flat(p1), p1.n], [
+    ["her clean 11", "her raw/done 1"],
+    { clean: 0, raw: 0, done: 1, toDone: 0, toClean: 1, assigned: 1, already: 0 },
+  ]);
+  check("R 2 her Clean folder is the target's (clean/gym); two clean outfits both follow; several models at once (each her own folder)", [
+    flat(A.assignPlanOf([id(1)], lib as never, pairs, HER, "clean/gym")),
+    flat(A.assignPlanOf([id(2)], lib as never, pairs, HER)),
+    flat(A.assignPlanOf([id(1)], lib as never, pairs, [{ character: HER, cleanPath: "clean/gym" }, { character: THIRD }])),
+  ], [
+    ["her clean/gym 11", "her raw/done 1"],
+    ["her clean 12,13", "her raw/done 2"],
+    ["her clean/gym 11", "her raw/done 1", "third clean 11", "third raw/done 1"],
+  ]);
+  const lib3 = [...lib.filter((x) => x.id !== id(11)), k(11, { [OTHER]: "clean", [HER]: "clean/beach" }, C(11))];
+  check("R 3 a clean outfit she already holds stays where she sorted it (nothing moved; its Done still goes to her Done)", flat(A.assignPlanOf([id(1)], lib3 as never, pairs, HER)), ["her raw/done 1"]);
+  const lib4 = [...lib.filter((x) => x.id !== id(1)), k(1, { [OTHER]: "raw/done", [HER]: "raw/done/old" })];
+  const p4 = A.assignPlanOf([id(1)], lib4 as never, pairs, HER);
+  check("R 4 she already holds the Done picture in her Done (a folder under it too) → it stays, its missing clean outfit is added (counted)", [flat(p4), p4.n.already, p4.n.toClean], [["her clean 11"], 1, 1]);
+  const lib5 = [...lib.filter((x) => x.id !== id(1)), k(1, { [OTHER]: "raw/done", [HER]: "raw" })];
+  check("R 5 she holds it in her Raw (not her Done) → it stays there, no clean outfit follows", flat(A.assignPlanOf([id(1)], lib5 as never, pairs, HER)), []);
+  const p6 = A.assignPlanOf([id(3), id(5)], lib as never, pairs, HER);
+  check("R 6 unchanged: a Done / Raw picture with no pair → only itself; a Clean pick → itself + its raw to her Done (no clean added)", [flat(p6), p6.n.toClean, flat(A.assignPlanOf([id(12)], lib as never, pairs, HER))], [
+    ["her raw 5", "her raw/done 3"],
+    0,
+    ["her clean 12", "her raw/done 2"],
+  ]);
+  check("R 7 an unassigned intake raw already cleaned (Done, RD5b) → her Done + its clean outfit to her Clean", flat(A.assignPlanOf([id(4)], lib as never, pairs, HER)), ["her clean 14", "her raw/done 4"]);
+  // the clean outfit 11 is ITSELF a pick that goes to her Raw (OTHER holds it in Raw — its status is Raw): the pick's own
+  // path wins over the follower, in either order
+  const lib8 = [...lib.filter((x) => x.id !== id(11)), k(11, { [OTHER]: "raw" }, C(11))];
+  check("R 8 a pick's own path always wins over the follower, whatever the order of the picks", [
+    flat(A.assignPlanOf([id(1), id(11)], lib8 as never, pairs, HER)),
+    flat(A.assignPlanOf([id(11), id(1)], lib8 as never, pairs, HER)),
+  ], [
+    ["her raw 11", "her raw/done 1"],
+    ["her raw 11", "her raw/done 1"],
+  ]);
+  const ch = A.changesOfPlan(p1);
+  check("R 9 Undo's input: the clean link is in the changes (null → clean), beside the Done one", ch.map((c) => `${num(c.id)} ${who(c.character)} ${c.from} → ${c.to}`).sort(), ["1 her null → raw/done", "11 her null → clean"]);
+
+  // the server: assignOnServer reads the picks' clean outfits (the pairs whose RAW is a pick) and writes them; the Undo
+  // reverts them; followCleansOnServer (the links route's follow) writes only the clean outfit(s)
+  {
+    const urls: Record<string, string> = Object.fromEntries(lib.map((x) => [x.id, x.url]));
+    const links = new Map<string, Map<string, string>>(lib.map((x) => [x.id, new Map(Object.entries(x.paths))]));
+    const writes: string[] = [];
+    const reads: string[][] = [];
+    const deps = {
+      characters: async (ids: readonly string[]) => new Set(ids.filter((c) => [HER, OTHER, THIRD].includes(c))),
+      items: async (ids: readonly string[]) => {
+        reads.push(ids.map((x) => String(num(x))));
+        return ids.filter((x) => urls[x]).map((x) => ({ id: x, url: urls[x], kind: "outfit" }));
+      },
+      linksOf: async (ids: readonly string[]) => new Map(ids.map((x) => [x, [...(links.get(x) ?? new Map()).entries()].map(([character, path]) => ({ character, path }))])),
+      pairs: async () => pairs,
+      link: async (ids: readonly string[], c: string, path: string) => {
+        writes.push(`${who(c)} ${path} ${ids.map(num).join(",")}`);
+        for (const x of ids) links.set(x, new Map([...(links.get(x) ?? new Map()), [c, path]]));
+        return { items: [] };
+      },
+      revert: async (groups: { character: string; to: string; from: string | null; ids: string[] }[]) => {
+        const done = new Set<string>();
+        for (const g of groups)
+          for (const x of g.ids) {
+            const l = links.get(x);
+            if (l?.get(g.character) !== g.to) continue;
+            if (g.from === null) l.delete(g.character);
+            else l.set(g.character, g.from);
+            done.add(`${x}|${g.character}`);
+          }
+        return done;
+      },
+    };
+    const snap = () => [...links.entries()].filter(([x]) => [1, 11, 4, 14].includes(num(x))).map(([x, l]) => `${num(x)}: ${[...l.entries()].map(([c, p]) => `${who(c)}=${p}`).sort().join(" ")}`).sort();
+    const before = snap();
+    const r = await AS.assignOnServer(deps, { picks: [id(1), id(4)], targets: [{ character: HER, cleanPath: "clean/gym" }] });
+    check("R 10 the server's Assign: the Done pick's clean outfit is read and linked to her Clean folder; the unassigned Done one too; the toast's numbers", [
+      writes.slice().sort(),
+      "n" in r ? r.n : r,
+      "changes" in r ? r.changes.map((c) => `${num(c.id)} ${c.from} → ${c.to}`).sort() : r,
+      "items" in r ? r.items.map((it) => num(it.id)).sort((a, b) => a - b) : r,
+    ], [
+      ["her clean/gym 11,14", "her raw/done 1,4"],
+      { clean: 0, raw: 0, done: 2, toDone: 0, toClean: 2, assigned: 2, already: 0 },
+      ["1 null → raw/done", "11 null → clean/gym", "14 null → clean/gym", "4 null → raw/done"],
+      [1, 4, 11, 14],
+    ]);
+    const u = "changes" in r ? await AS.undoAssignOnServer(deps, r.changes) : null;
+    check("R 11 its Undo takes the clean links back too (every link as before the assign)", [u && { reverted: u.reverted, skipped: u.skipped }, snap()], [{ reverted: 4, skipped: 0 }, before]);
+    // a plain link write put 1 in HER Done (Add to / Move to / a drag onto her Done / Mark as done) → the follow
+    links.get(id(1))!.set(HER, "raw/done");
+    writes.length = 0;
+    const f = await AS.followCleansOnServer(deps, [id(1).toUpperCase()], HER);
+    const again = await AS.followCleansOnServer(deps, [id(1)], HER);
+    check("R 12 followCleansOnServer: only the clean outfit is written (her \"clean\"; the Done picture not touched again); a second time → nothing", [
+      writes,
+      f.added,
+      f.changes.map((c) => `${num(c.id)} ${who(c.character)} ${c.from} → ${c.to}`),
+      f.items.map((it) => num(it.id)),
+      again,
+    ], [["her clean 11"], 1, ["11 her null → clean"], [11], { changes: [], items: [], added: 0 }]);
+    writes.length = 0;
+    const none = await AS.followCleansOnServer(deps, [id(3)], OTHER);
+    check("R 13 a Done picture with no pair → nothing written", [writes, none.added], [[], 0]);
+  }
+
+  // the wiring: the links route asks for the follow only on a write to her Done with `with_clean`; the client sends it on
+  // a write to her Done, never on an Undo's restore nor an upload; the Library's link writes and Mark as done show the count,
+  // Mark as done's Undo reverts the clean links; the toast words
+  {
+    const route = src("src/app/api/wardrobe/links/route.ts");
+    const wd = src("src/lib/wardrobe.ts");
+    const body = src("src/components/library/LibraryBody.tsx");
+    const M2 = await import("@/components/library/libraryModel");
+    check("R 14 the links route: with_clean read, only for a link (on) at her Done, the follow through followCleansOnServer, the answer's clean_added / clean_changes / clean_failed", [
+      /read\.ok\.on && isRawDonePath\(read\.ok\.path\)[^;]*with_clean === true/.test(route),
+      /followCleansOnServer\(assignDeps\(/.test(route),
+      /clean_added: follow\.added, clean_changes: follow\.changes/.test(route) && /clean_failed: true/.test(route),
+    ], [true, true, true]);
+    check("R 15 the client: with_clean only for a link at her Done and not `noClean`; restoreLinkPaths (an Undo) and the upload pass noClean", [
+      /const withClean = on && !!path && isRawDonePath\(path\) && !opts\.noClean;/.test(wd),
+      /linkWardrobeItems\(g\.ids, g\.character, true, g\.path, \{ noClean: true \}\)/.test(wd),
+      /into\.path \?\? undefined,\s*\{ noClean: true \}/.test(body),
+    ], [true, true, true]);
+    check("R 16 the Library's writes: linkIds and Mark as done use linkWardrobeItemsFull (the count in the toast), Mark as done's Undo reverts the clean links", [
+      (body.match(/await linkWardrobeItemsFull\(/g) ?? []).length,
+      /if \(r\.cleanAdded\.length\) lib\.patchLinks\(\(await undoAssignedOutfits\(r\.cleanAdded\)\)\.items\);/.test(body),
+      (body.match(/LIB_COPY\.cleanAdded\(r\.cleanN, c\.name\)/g) ?? []).length,
+    ], [2, true, 2]);
+    check("R 17 the words (English): the Assign toast's detail counts the clean outfits; the link toasts' detail", [
+      M2.LIB_COPY.assignedDetail({ clean: 0, raw: 0, done: 1, toDone: 0, toClean: 1 }),
+      M2.LIB_COPY.assignedDetail({ clean: 0, raw: 0, done: 2, toDone: 0, toClean: 3 }),
+      M2.LIB_COPY.cleanAdded(1, "Anna"),
+      M2.LIB_COPY.cleanAdded(2, "Anna"),
+    ], ["1 done · its clean outfit added to Clean", "2 done · 3 clean outfits added to Clean", "Its clean outfit also added to Anna's Clean", "2 clean outfits also added to Anna's Clean"]);
+  }
 }
 
 console.log(`${pass}/${pass + fail} OK`);

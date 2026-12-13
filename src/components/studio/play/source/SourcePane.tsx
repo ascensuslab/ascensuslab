@@ -11,12 +11,12 @@
 //               (libraryModel.libraryTree): "All clean" (the SL3 view, the default), each character's folders (Raw, Clean,
 //               hers under them), Pictures — a folder shows its pictures as the page does, Raw included (so a raw outfit
 //               can be picked to clean it); on the phone the same folders are a Menu
-//   Her photos, Templates — the picked character's pictures and templates (characterPictureGroups, as the Add tabs had)
+//   Her photos, Templates — the picked character's pictures and templates in her character page's order (SO1,
+//               ./herSheetOrder.ts): 360° videos · Character sheet (as drawn) · Extras · References; her templates
 // A click on one of her three in Character swap's bar opens Her photos to pick the one that replaces it (`herFor`).
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
-import { characterPictureGroups } from "@/lib/blueprints/model";
 import { kindOfUrl, type StudioKind, type StudioPic } from "@/lib/studio/play";
 import { HER_LABELS, type HerThree } from "@/lib/studio/characterSwap";
 import { reelLength, type BarItem, type SourceKey, type TrendingDrop } from "@/lib/studio/source";
@@ -37,12 +37,14 @@ import { useBar, useDragItem } from "./useBar";
 import { DragsItself } from "./dragMedia";
 import type { KeptView } from "@/lib/studio/keep";
 import { useScrollBack } from "../keep/useScrollBack";
+import { useReducedMotion } from "@/lib/ui/useReducedMotion";
 import dynamic from "next/dynamic";
 import { dropOfEntry } from "./trending/model";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
 import { DoneTag, UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
 import { runsFor, runsOf } from "@/lib/originals";
 import type { TrendingItem } from "@/lib/trending/types";
+import { herSheetGroups, herTemplateGroups, sheetTag } from "./herSheetOrder";
 import "./source.css";
 
 /** OP3 / TR-9: the Trending Hub (and its stylesheets) loads when its tab is first opened, never with the Studio */
@@ -59,14 +61,19 @@ export type SourceKeep = {
 type FeedKeep = Pick<SourceKeep, "start" | "set">;
 
 /** one tile of a feed: its picture (a reel's still, its clip on hover), a word at its top right, + at its bottom right */
-function Tile({ k, item, still, video, top, label, contain, onPlus, plusLabel, badge }: {
+function Tile({ k, item, still, video, loop, top, tag, label, contain, onPlus, plusLabel, badge }: {
   k: string;
   item: BarItem;
   /** the picture shown (and lifted) */
   still: string | null;
   /** a reel: its file (the still is its poster) */
   video?: string | null;
+  /** SO1: the video plays by itself, muted and looped, while the tile is on screen (her 360° videos); with "reduce
+   *  motion" on, on hover as any reel */
+  loop?: boolean;
   top?: string | null;
+  /** SO1: a small word at its top left (her slot's number on Her photos' sheet tiles) */
+  tag?: string | null;
   label: string;
   contain?: boolean;
   /** + (null = puts it in the bar) */
@@ -80,8 +87,22 @@ function Tile({ k, item, still, video, top, label, contain, onPlus, plusLabel, b
   const plus = onPlus ?? (() => bar.land(item));
   // a reel plays while the tile is hovered (the tile's hover, so the badge / + over it never stop it; Trending's rule)
   const [hover, setHover] = useState(false);
+  // SO1: a looping tile plays while on screen (an IntersectionObserver), so a grid never decodes its videos all at once
+  const reduced = useReducedMotion();
+  const auto = !!loop && !!video && !reduced;
+  const box = useRef<HTMLDivElement | null>(null);
+  const [onScreen, setOnScreen] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!auto || !el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setOnScreen(!!e?.isIntersecting), { threshold: 0.15 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [auto]);
+  const looping = auto && onScreen;
   return (
     <div
+      ref={box}
       className={`src-tile${d.lifted ? " src" : ""}${contain ? " contain" : ""}`}
       role="group"
       aria-label={label}
@@ -91,12 +112,21 @@ function Tile({ k, item, still, video, top, label, contain, onPlus, plusLabel, b
       {...d.props}
     >
       {video ? (
-        <VideoStill src={video} poster={still} thumbWidth={400} hoverPlay={!bar.phone} playing={hover && !d.lifted} className="src-media" />
+        <VideoStill
+          src={video}
+          poster={still}
+          thumbWidth={400}
+          hoverPlay={!bar.phone || auto}
+          playing={(hover || looping) && !d.lifted}
+          {...(auto ? { touchPlay: true, silent: true } : {})}
+          className="src-media"
+        />
       ) : still ? (
         // eslint-disable-next-line @next/next/no-img-element -- a feed's picture, lazy; never re-encoded
         <img className="src-media" src={still} alt="" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
       ) : null}
       {top ? <span className="dur">{top}</span> : null}
+      {tag ? <span className="src-tag">{tag}</span> : null}
       {badge !== undefined ? badge : <button
         type="button"
         className="use"
@@ -340,6 +370,8 @@ function LibraryFeed({ characters, character }: { characters: CharacterWithAsset
 }
 
 // ── Her photos, Templates ──
+// SO1 (2026-12-13): in her character page's order (./herSheetOrder.ts) — Her photos in sections with small titles (360°
+// videos · Character sheet · Extras · References), her slot's number on each sheet tile; Templates in the page's order.
 function HerFeed({ which, character, onPickHer, herFor, onHer, onHerCancel }: {
   which: "her" | "templates";
   character: CharacterWithAssets | null;
@@ -348,15 +380,19 @@ function HerFeed({ which, character, onPickHer, herFor, onHer, onHerCancel }: {
   onHer: (k: keyof HerThree, url: string) => void;
   onHerCancel: () => void;
 }) {
-  const groups = useMemo(() => characterPictureGroups(character), [character]);
-  const list = which === "her" ? groups.pictures : groups.templates;
   const picking = which === "her" ? herFor : null;
+  // while one of her three is being picked, no video (not a picture of her face, bust or body)
+  const sections = useMemo(() => {
+    const g = which === "her" ? herSheetGroups(character) : herTemplateGroups(character);
+    return picking ? g.map((x) => ({ ...x, pics: x.pics.filter((p) => kindOfUrl(p.url) !== "video") })).filter((x) => x.pics.length) : g;
+  }, [which, character, picking]);
+  const count = sections.reduce((n, x) => n + x.pics.length, 0);
   const word = which === "her" ? "pictures" : "templates";
   return (
     <>
       <div className="src-fbar">
         {character ? <b className="src-who">{character.name}</b> : null}
-        {character ? <span className="src-count">{list.length}</span> : null}
+        {character ? <span className="src-count">{count}</span> : null}
         <span className="sp" />
         {picking ? (
           <>
@@ -376,26 +412,37 @@ function HerFeed({ which, character, onPickHer, herFor, onHer, onHerCancel }: {
             Pick her
           </button>
         </div>
-      ) : !list.length ? (
+      ) : !count ? (
         <div className="src-note">{character.name} has no {which === "her" ? "reference pictures" : "templates"} yet (Characters › {character.name}).</div>
       ) : (
         <Grid>
-          {list.map((p) => {
-            // CSW7: marked as hers (whose, which place) — a switch of character puts her successor's in its place
-            const pic: StudioPic = { url: p.url, kind: kindOfUrl(p.url), label: p.label, from: character.name, her: { id: character.id.toLowerCase(), ref: p.ref } };
-            return (
-              <Tile
-                key={p.url}
-                k={`${which}:${p.url}`}
-                item={{ from: "pic", pic }}
-                still={ownStill(p.url)}
-                video={pic.kind === "video" ? p.url : null}
-                label={p.label || `${character.name}'s picture`}
-                contain={which === "templates"}
-                {...(picking ? { onPlus: () => onHer(picking, p.url), plusLabel: `Use as her ${HER_LABELS[picking].name.toLowerCase()}` } : {})}
-              />
-            );
-          })}
+          {sections.map((g) => [
+            which === "her" ? (
+              <div key={`h:${g.key}`} className="src-sec" role="heading" aria-level={3}>
+                {g.title}
+                <span className="n">{g.pics.length}</span>
+              </div>
+            ) : null,
+            ...g.pics.map((p) => {
+              // CSW7: marked as hers (whose, which place) — a switch of character puts her successor's in its place
+              const pic: StudioPic = { url: p.url, kind: kindOfUrl(p.url), label: p.label, from: character.name, her: { id: character.id.toLowerCase(), ref: p.ref } };
+              const tag = sheetTag(p);
+              return (
+                <Tile
+                  key={p.url}
+                  k={`${which}:${p.url}`}
+                  item={{ from: "pic", pic }}
+                  still={p.poster ? thumbUrl(p.poster, 400) : ownStill(p.url)}
+                  video={pic.kind === "video" ? p.url : null}
+                  loop={p.section === "videos"}
+                  tag={tag}
+                  label={p.label || `${character.name}'s picture`}
+                  contain={which === "templates"}
+                  {...(picking ? { onPlus: () => onHer(picking, p.url), plusLabel: `Use as her ${HER_LABELS[picking].name.toLowerCase()}` } : {})}
+                />
+              );
+            }),
+          ])}
         </Grid>
       )}
     </>
