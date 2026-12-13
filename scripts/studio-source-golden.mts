@@ -9,16 +9,18 @@
 //   S  the page's seams: the switch's group name and its five words in order, "Drop it here", + named "Put it in the bar",
 //      the feed's hint; the old "Add pictures" tabs are gone from the bar; Generate brings Output back
 //   SO Her photos / Templates in her character page's order (SO1, 2026-12-13): 360° videos first (the full-body one
-//      first), then her sheet as the page draws it (slotsModel.SHEET_ROWS_DESKTOP), Extras, References; Templates as the
-//      page draws them, then her sheets; nothing Her photos offered before is lost
+//      first), then her sheet as the page draws it (slotsModel.SHEET_ROWS_DESKTOP), Extras, Other pictures (CA1 REPIN: was
+//      "References"); Templates as the page draws them, then her sheets; nothing Her photos offered before is lost
+//   CA Her photos' tabs (CA1, 2026-12-13): References · Templates · Candid photos — Templates no longer a source of its own
+//      (a kept "templates" reads as Her photos); her candid photos in her page's order, ref candid:<id>
 //   npm run studio:source-golden        exit 0 = all passed; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import {
-  AS_PICTURE, SOURCES, SWAP_VIDEO_REFUSAL, TAKES, defaultTrendingKind, firstPlace, frameTag, modelAccepts, pictureAccepts, placeTag, reelAccepts,
+  AS_PICTURE, HER_TABS, SOURCES, SWAP_VIDEO_REFUSAL, isHerTab, sourceKeyOf, TAKES, defaultTrendingKind, firstPlace, frameTag, modelAccepts, pictureAccepts, placeTag, reelAccepts,
   reelLength, shapeOf, slideTag, type BarItem, type BarPlace, type TrendingDrop,
 } from "@/lib/studio/source";
 import type { StudioPic } from "@/lib/studio/play";
-import { SHEET_DRAWN_ORDER, herSheetGroups, herTemplateGroups } from "@/components/studio/play/source/herSheetOrder";
+import { SHEET_DRAWN_ORDER, herCandidGroups, herSheetGroups, herTemplateGroups } from "@/components/studio/play/source/herSheetOrder";
 import { SHEET_ROWS_DESKTOP } from "@/components/characters/slotsModel";
 import { characterPictureGroups } from "@/lib/blueprints/model";
 
@@ -90,8 +92,13 @@ eq("W slide, count unknown", slideTag(2, null), "Slide 3");
 eq("W tag read back", [placeTag("Frame 0:04.00"), placeTag("Slide 1 of 7"), placeTag("Reel")], ["Frame 0:04.00", "Slide 1 of 7", null]);
 eq("W reel length", [reelLength(10), reelLength(9.6), reelLength(75), reelLength(null), reelLength(0)], ["0:10", "0:10", "1:15", null, null]);
 eq("W Trending opens per Studio", [defaultTrendingKind("image"), defaultTrendingKind("video")], ["carousel", "reel"]);
-// SL1 REPIN (2026-12-02 → 2026-12-12): a Library tab beside Saved
-eq("W the switch's words", SOURCES.map((s) => s.label), ["Output", "Trending", "Saved", "Library", "Her photos", "Templates"]);
+// SL1 REPIN (2026-12-02 → 2026-12-12): a Library tab beside Saved; CA1 REPIN (2026-12-13 — Bartolic: "when you go to her
+// photos. There should be tabs here to show templates, references, and her candid photos"): Templates is a tab of Her photos
+eq("W the switch's words", SOURCES.map((s) => s.label), ["Output", "Trending", "Saved", "Library", "Her photos"]);
+eq("CA Her photos' tabs", HER_TABS.map((t) => `${t.key}:${t.label}`), ["references:References", "templates:Templates", "candids:Candid photos"]);
+eq("CA a kept source read back: the switch's keys as they are, the old \"templates\" → Her photos, anything else none; a tab key", [
+  sourceKeyOf("her"), sourceKeyOf("library"), sourceKeyOf("templates"), sourceKeyOf("candids"), sourceKeyOf(null), isHerTab("candids"), isHerTab("her"),
+], ["her", "library", "her", null, null, true, false]);
 
 // S
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -195,7 +202,8 @@ eq("S a Frame tag opens the picker in place (not the Keyframe engine)", play.inc
   const short = (u: string) => u.replace(U(""), "");
   eq("SO the sheet's drawn order comes from the page's rows", [SHEET_DRAWN_ORDER, SHEET_DRAWN_ORDER.length, new Set(SHEET_DRAWN_ORDER).size], [SHEET_ROWS_DESKTOP.flat(2), 18, 18]);
   eq("SO the drawn order", SHEET_DRAWN_ORDER, [3, 4, 1, 5, 2, 16, 17, 14, 18, 15, 6, 7, 10, 8, 9, 11, 12, 13]);
-  eq("SO the sections, 360° first", g.map((x) => x.title), ["360° videos", "Character sheet", "Extras", "References"]);
+  // CA1 REPIN: the unslotted pictures' title "References" → "Other pictures" (the tab is References now)
+  eq("SO the sections, 360° first", g.map((x) => x.title), ["360° videos", "Character sheet", "Extras", "Other pictures"]);
   eq("SO the 360° videos: full body first, its H.264 copy, its poster", g[0].pics.map((p) => [short(p.url), p.poster ? short(p.poster) : null]), [["body-360-h264.mp4", "body.jpg"], ["face-360.mp4", null]]);
   eq("SO the sheet as drawn, each a slot ref", g[1].pics.map((p) => p.ref), SHEET_DRAWN_ORDER.map((n) => `slot:${n}`));
   eq("SO Extras without the sheets, References = her unslotted pictures", [g[2].pics.map((p) => short(p.url)), g[3].pics.map((p) => short(p.url))], [["beach.png"], ["oldface.png"]]);
@@ -203,7 +211,17 @@ eq("S a Frame tag opens the picker in place (not the Keyframe engine)", play.inc
   const before = characterPictureGroups(her);
   const now = new Set(g.flatMap((x) => x.pics.map((p) => p.url)));
   eq("SO nothing Her photos / Templates offered before is lost", [before.pictures.every((p) => now.has(p.url)), herTemplateGroups(her).flatMap((x) => x.pics).length === before.templates.length], [true, true]);
-  eq("SO no character → nothing", [herSheetGroups(null), herTemplateGroups(null)], [[], []]);
+  eq("SO no character → nothing", [herSheetGroups(null), herTemplateGroups(null), herCandidGroups(null)], [[], [], []]);
+  const withCandids = { ...her, candids: [A("cd2", "candid", null, null, 1), A("cd1", "candid", null, null, 0)] } as unknown as Parameters<typeof herCandidGroups>[0];
+  eq("CA her candid photos: one group in her page's order (as read), ref candid:<id>, labelled Candid photo; none in References or Templates", [
+    herCandidGroups(withCandids).map((x) => [x.title, x.pics.map((p) => [p.ref, short(p.url), p.label, p.slot])]),
+    herSheetGroups(withCandids as never).flatMap((x) => x.pics).some((p) => p.url.includes("cd")), herTemplateGroups(withCandids as never).flatMap((x) => x.pics).some((p) => p.url.includes("cd")), herCandidGroups(her as never),
+  ], [[["Candid photos", [["candid:cd2", "cd2.png", "Candid photo", null], ["candid:cd1", "cd1.png", "Candid photo", null]]]], false, false, []]);
+  eq("CA the feed: the tabs in its row (a group, each pressed or not), no titles off References, the tab kept, a click on one of her three leaves Templates", [
+    /<div className="bp-seg src-hertabs" role="group" aria-label="Her photos show">/.test(pane), /aria-pressed=\{t\.key === tab\}/.test(pane),
+    /tab === "references" \? \(\s*<div key=\{`h:\$\{g\.key\}`\} className="src-sec"/.test(pane), pane.includes('const HER_TAB_KEY = "studio-src:v1:her-tab";'),
+    pane.includes('if (herFor && tab === "templates") setTabState("references");'), !/which === "templates"/.test(pane),
+  ], [true, true, true, true, true, true]);
   eq("SO the feed: section titles on Her photos, the slot number on a tile, no video while one of her three is picked", [
     /className="src-sec" role="heading"/.test(pane),
     /const tag = sheetTag\(p\);/.test(pane),

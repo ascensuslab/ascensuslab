@@ -702,3 +702,31 @@ button.pic{cursor:pointer}
   .ch-vbig{padding:56px 8px 16px}
   .ch-vbig video{max-width:calc(100vw - 16px)}
 }
+
+/* ── CA1 (2026-12-13): her candid photos (CandidPhotos.tsx) — one plain list, each photo whole at its own shape (--r =
+   width / height) on a row 220 high (132 on the phone), 8 apart; the slot tile's look (.ch-slot: hairline, Options at the
+   top right, the 2 px bar while one goes up); then the two dashed add tiles at the row's height. The picker (From her
+   generations) is the app's dialog (.rs-dialog) with a scrolling grid of her pictures, a tick on each chosen one. ── */
+.ch-cands{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}
+.ch-cands.phone{gap:6px;padding:0 16px}
+.ch-cand{position:relative;flex:0 0 auto}
+.ch-cand .ch-slot{width:calc(var(--r, .75) * 220px);height:220px;max-width:396px}
+.ch-cands.phone .ch-cand .ch-slot{width:calc(var(--r, .75) * 132px);height:132px;max-width:238px}
+.ch-cand .ch-slot .pic{object-position:50% 50%}
+.ch-cand .ch-tmenu{top:calc(100% + 4px);width:200px}
+.ch-cands .ch-cadd{width:165px;height:220px}
+.ch-cands.phone .ch-cadd{width:99px;height:132px}
+.rs-dialog.ch-cpick{width:720px;max-width:calc(100vw - 32px)}
+.ch-cpick .grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;max-height:min(60vh,560px);overflow:auto;margin-top:8px}
+.ch-cpick .note{grid-column:1/-1;padding:24px 0;font-size:12.5px;color:var(--m-mute);text-align:center}
+.ch-cpick .pk{position:relative;aspect-ratio:3/4;padding:0;border:0;border-radius:3px;background:var(--m-tile);overflow:hidden;cursor:pointer}
+.ch-cpick .pk img{display:block;width:100%;height:100%;object-fit:cover}
+.ch-cpick .pk.on{box-shadow:inset 0 0 0 2px var(--m-ink)}
+.ch-cpick .pk.on img{opacity:.85}
+.ch-cpick .pk:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-edge-2)}
+.ch-cpick .tk{position:absolute;top:6px;right:6px;display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;
+  background:var(--m-btn);color:var(--m-on-btn)}
+.ch-cpick .older{margin-top:8px}
+@media (max-width:700px){
+  .ch-cpick .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}

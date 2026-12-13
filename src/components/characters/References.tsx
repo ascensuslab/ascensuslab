@@ -3,9 +3,13 @@
 // References — her sheet of 18. The model is slotsModel.ts (the 18, the tiles' words and classes, placeFiles, Put in a
 // slot, the lightbox's order, the turn's maths); the 18 themselves are src/lib/characterSlots.ts; the look is
 // characters.css. One row per slot — nothing is ever "held" in the data; a man has no figure.
-//   The head: "References" · "{n} of 18" (her filled slots, never the extras) · Pictures | Templates (radiogroup "Show")
-//   · the quiet Upload (several pictures, placed by their names). The phone: the title over the count, Upload at the
-//   right, the switch a full-width row under the head.
+//   The head: "References" · "{n} of 18" (her filled slots, never the extras) · References | Templates | Candid photos
+//   (radiogroup "Show"; CA1 2026-12-13: "Pictures" renamed References, Candid photos added) · the quiet Upload (several
+//   pictures, placed by their names). The phone: the title over the count, Upload at the right, the switch a full-width
+//   row under the head.
+//   Candid photos (CA1): `candids.view` (CandidPhotos.tsx — CharacterPage mounts it) in place of the sheet AND its group;
+//   the count is her photos' ("12 photos"), the head's Upload and a drop of files anywhere on References go to
+//   `candids.onFiles` (every file one of her candid photos, by no name), the drop card says so; no 360° videos beside it.
 //   The body: her 360° videos (TurnVideos.tsx — VID4: full body then face, beside the sheet when the screen has room, above
 //   it otherwise and at 390; none → no panel, the sheet the full width), then the sheet — 1440: the heads row
 //   (03 04 01 05 02 · 16 17 14 18 15) and the floor row (06 07 · 10 08 09 11 · 12 13); 390: 5 · 5 · 4 · 4 — then Extras.
@@ -32,7 +36,7 @@
 //   replaces only that one.
 //   In TEAM MODE the lightbox's last Info row is "Added by | daniel" (docs/TEAM.md). Nothing on a tile.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import Lightbox from "@/components/lightbox/Lightbox";
 import CrispImg from "@/components/ui/CrispImg";
 import { SLOT_ROWS_PHONE } from "@/lib/characterSlots";
@@ -54,6 +58,8 @@ import {
   type PickCell,
 } from "./slotsModel";
 import Portal from "./Portal";
+import { menuKeys, useMenu } from "./refMenu";
+import { CANDID_COPY } from "./candidsModel";
 import { fitStyle, sheetFits, type SlotFit } from "./sheetFit";
 import { useSheetBoxes } from "./useSubjectBoxes";
 import { slotLightboxItems } from "./slotLightbox";
@@ -64,8 +70,10 @@ export type UseOption = { tag: string; name: string };
 export type LabelPending = { uid: number; preview: string; name: string };
 /** a picture going up — to a slot (1–18), or to Extras (`slot` null) under its label; `pct` 0–100 (the upload fills 0–70,
  *  the record 100); `done` = recorded, it leaves when the page's next read shows it */
-export type PendingUpload = { uid: number; slot: number | null; label?: string; preview: string; name: string; pct: number; done?: boolean };
-export type ReferencesView = "pictures" | "templates";
+export type PendingUpload = { uid: number; slot: number | null; label?: string; preview: string; name: string; pct: number; done?: boolean; candid?: boolean };
+export type ReferencesView = "references" | "templates" | "candids";
+/** CA1: Candid photos as References draws it — the list (CandidPhotos), her count, where files go */
+export type CandidsPart = { view: ReactNode; count: number; onFiles: (files: File[]) => void };
 
 /** An extra's menu words: Use it for · Every model · Remove picture (below Put in a slot). */
 export const REF_MENU = {
@@ -132,6 +140,8 @@ export type ReferencesProps = {
   onLabelCancel?: (uid: number) => void;
   /** the Templates view, drawn in the sheet's place while the switch says Templates; absent = the place empty */
   templatesView?: ReactNode;
+  /** CA1: Candid photos (the switch's third choice); absent = no such choice */
+  candids?: CandidsPart;
   // the golden's first state (the page never sets them)
   view?: ReferencesView;
   /** the picture whose menu is open */
@@ -181,7 +191,8 @@ export default function References({
   onLabelAdd,
   onLabelCancel,
   templatesView,
-  view: firstView = "pictures",
+  candids,
+  view: firstView = "references",
   menu: firstMenu,
   over: firstOver,
   dropping: firstDropping = false,
@@ -198,9 +209,13 @@ export default function References({
   const fits = useMemo(() => sheetFits(boxes, phone ? "phone" : "desktop"), [boxes, phone]);
   // her 360° videos — the panels left of the sheet (VID4); none → no panel, the sheet the full width
   const videos = useMemo(() => herVideos(c), [c]);
-  const [view, setView] = useState<ReferencesView>(firstView);
-  // Pictures shows her single extras; Templates her extras labelled as sheets (the made templates sit above them)
+  const [pickedView, setView] = useState<ReferencesView>(firstView);
+  const view: ReferencesView = pickedView === "candids" && !candids ? "references" : pickedView;
+  const onCandids = view === "candids" && !!candids;
+  // References shows her single extras; Templates her extras labelled as sheets (the made templates sit above them)
   const shownExtras = useMemo(() => sa.extras.filter((a) => isTemplateAsset(a) === (view === "templates")), [sa, view]);
+  // files for the section (the head's Upload, a drop): her candid photos while that view is on, else placed by their names
+  const sectionFiles = (files: File[]) => (onCandids && candids ? candids.onFiles(files) : onAddFiles(files));
   // the picture whose menu is open, and whether it opens to the left (near the screen's right edge)
   const [menu, setMenu] = useState<{ id: string; end: boolean } | null>(firstMenu ? { id: firstMenu, end: false } : null);
   const [over, setOver] = useState<number | null>(firstOver ?? null);
@@ -236,7 +251,7 @@ export default function References({
 
   const ups = new Map<number, PendingUpload>();
   for (const p of pending) if (p.slot !== null) ups.set(p.slot, p);
-  const extrasUp = pending.filter((p) => p.slot === null);
+  const extrasUp = pending.filter((p) => p.slot === null && !p.candid);
   // the slots a picture is going up to take no Put in a slot (a swap there would put the extra where the Replace lands —
   // the server's replace deletes whoever holds the slot then; an empty one would send the upload to Extras)
   const upSlots: ReadonlySet<number> = new Set(ups.keys());
@@ -319,7 +334,7 @@ export default function References({
           setDropping(false);
           setOver(null);
           const files = Array.from(e.dataTransfer.files ?? []);
-          if (files.length) onAddFiles(files);
+          if (files.length) sectionFiles(files);
         },
       };
 
@@ -377,11 +392,12 @@ export default function References({
     );
   };
 
+  const views: readonly ReferencesView[] = candids ? ["references", "templates", "candids"] : ["references", "templates"];
   const seg = (
     <div className="ch-viewseg" role="radiogroup" aria-label={SLOT_COPY.show}>
-      {(["pictures", "templates"] as const).map((v) => (
+      {views.map((v) => (
         <button key={v} type="button" role="radio" aria-checked={view === v} data-view={v} onClick={() => setView(v)}>
-          {v === "pictures" ? SLOT_COPY.pictures : SLOT_COPY.templates}
+          {v === "references" ? SLOT_COPY.references : v === "templates" ? SLOT_COPY.templates : CANDID_COPY.title}
         </button>
       ))}
     </div>
@@ -392,11 +408,11 @@ export default function References({
       <div className="ch-sech">
         <div className="tt">
           <span className="t">{CH_COPY.references}</span>
-          <span className="s tnum">{SLOT_COPY.count(filledCount(sa))}</span>
+          <span className="s tnum">{onCandids && candids ? CANDID_COPY.count(candids.count) : SLOT_COPY.count(filledCount(sa))}</span>
         </div>
         <span className="sp" />
         {!phone && seg}
-        <button type="button" className="ch-upload" title={SLOT_COPY.uploadTip} data-ref-upload="" onClick={() => uploadInput.current?.click()}>
+        <button type="button" className="ch-upload" title={onCandids ? CANDID_COPY.uploadTip : SLOT_COPY.uploadTip} data-ref-upload="" onClick={() => uploadInput.current?.click()}>
           <svg width={phone ? 15 : 14} height={phone ? 15 : 14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 15V4 M7 9l5-5 5 5 M5 20h14" />
           </svg>
@@ -405,107 +421,113 @@ export default function References({
       </div>
       {phone && seg}
       <div className="ch-slotsbody">
-        <div className="ch-sheetwrap">
-          <TurnVideos videos={videos} />
-          {view === "pictures" ? (
-            <div className="ch-sheet" data-sheet="">
-              {phone
-                ? SLOT_ROWS_PHONE.map((row, r) => (
-                    <div key={r} className={`ch-sgrid c${row.length}`}>
-                      {row.map(slot)}
-                    </div>
-                  ))
-                : SHEET_ROWS_DESKTOP.map((families, r) => (
-                    <div key={r} className={r === SHEET_ROWS_DESKTOP.length - 1 ? "ch-srow floor" : "ch-srow"}>
-                      {families.map((fam, f) => (
-                        <div key={f} className="ch-sfam">
-                          {fam.map(slot)}
+        {onCandids && candids ? (
+          candids.view
+        ) : (
+          <>
+            <div className="ch-sheetwrap">
+              <TurnVideos videos={videos} />
+              {view === "references" ? (
+                <div className="ch-sheet" data-sheet="">
+                  {phone
+                    ? SLOT_ROWS_PHONE.map((row, r) => (
+                        <div key={r} className={`ch-sgrid c${row.length}`}>
+                          {row.map(slot)}
+                        </div>
+                      ))
+                    : SHEET_ROWS_DESKTOP.map((families, r) => (
+                        <div key={r} className={r === SHEET_ROWS_DESKTOP.length - 1 ? "ch-srow floor" : "ch-srow"}>
+                          {families.map((fam, f) => (
+                            <div key={f} className="ch-sfam">
+                              {fam.map(slot)}
+                            </div>
+                          ))}
                         </div>
                       ))}
-                    </div>
-                  ))}
-            </div>
-          ) : (
-            (templatesView ?? <div className="ch-sheet" data-templates="" />)
-          )}
-        </div>
-        <div className="ch-group ch-xgroup" data-role={view === "templates" ? "sheet" : "extra"}>
-          <span className="gl">{view === "templates" ? CH_COPY.sheets : CH_COPY.extras}</span>
-          <div className="tiles">
-            {shownExtras.map((a) => {
-              const open = !phone && menu?.id === a.id;
-              return (
-                <ExtraTile
-                  key={a.id}
-                  a={a}
-                  names={names}
-                  phone={phone}
-                  busy={working.has(a.id)}
-                  menuOpen={open}
-                  onOpen={() => openPicture(a.id)}
-                  onOptions={(el) => toggleMenu(a.id, el, EXTRA_MENU_W)}
-                  onSetLabel={(l) => onSetLabel(a, l)}
-                >
-                  {open && (
-                    <ExtraMenu
-                      a={a}
-                      grid={putInSlotGrid(sa, a.label)}
-                      uploading={upSlots}
-                      moving={moving}
-                      uses={uses}
-                      end={!!menu?.end}
-                      onClose={closeMenu}
-                      onPut={(n) => {
-                        setMenu(null);
-                        onPutInSlot(a, n);
-                      }}
-                      onSetUse={(tag) => {
-                        setMenu(null);
-                        onSetUse(a, tag);
-                      }}
-                      onRemove={() => {
-                        setMenu(null);
-                        onRemove(a);
-                      }}
-                    />
-                  )}
-                </ExtraTile>
-              );
-            })}
-            {extrasUp.map((u) => (
-              <div key={u.uid} className="ch-xref" data-pending={u.uid}>
-                <div className="ch-slot is-up" title={u.label ?? u.name}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img className="pic up" alt="" src={u.preview} />
-                  <span className="bar" aria-hidden="true">
-                    <i style={{ width: `${u.pct}%` }} />
-                  </span>
                 </div>
-                <span className="ch-xlbl t">{u.label ?? ""}</span>
-                <span className="tag">&nbsp;</span>
+              ) : (
+                (templatesView ?? <div className="ch-sheet" data-templates="" />)
+              )}
+            </div>
+            <div className="ch-group ch-xgroup" data-role={view === "templates" ? "sheet" : "extra"}>
+              <span className="gl">{view === "templates" ? CH_COPY.sheets : CH_COPY.extras}</span>
+              <div className="tiles">
+                {shownExtras.map((a) => {
+                  const open = !phone && menu?.id === a.id;
+                  return (
+                    <ExtraTile
+                      key={a.id}
+                      a={a}
+                      names={names}
+                      phone={phone}
+                      busy={working.has(a.id)}
+                      menuOpen={open}
+                      onOpen={() => openPicture(a.id)}
+                      onOptions={(el) => toggleMenu(a.id, el, EXTRA_MENU_W)}
+                      onSetLabel={(l) => onSetLabel(a, l)}
+                    >
+                      {open && (
+                        <ExtraMenu
+                          a={a}
+                          grid={putInSlotGrid(sa, a.label)}
+                          uploading={upSlots}
+                          moving={moving}
+                          uses={uses}
+                          end={!!menu?.end}
+                          onClose={closeMenu}
+                          onPut={(n) => {
+                            setMenu(null);
+                            onPutInSlot(a, n);
+                          }}
+                          onSetUse={(tag) => {
+                            setMenu(null);
+                            onSetUse(a, tag);
+                          }}
+                          onRemove={() => {
+                            setMenu(null);
+                            onRemove(a);
+                          }}
+                        />
+                      )}
+                    </ExtraTile>
+                  );
+                })}
+                {extrasUp.map((u) => (
+                  <div key={u.uid} className="ch-xref" data-pending={u.uid}>
+                    <div className="ch-slot is-up" title={u.label ?? u.name}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img className="pic up" alt="" src={u.preview} />
+                      <span className="bar" aria-hidden="true">
+                        <i style={{ width: `${u.pct}%` }} />
+                      </span>
+                    </div>
+                    <span className="ch-xlbl t">{u.label ?? ""}</span>
+                    <span className="tag">&nbsp;</span>
+                  </div>
+                ))}
+                {labelling.map((p, i) => (
+                  <LabelAsk key={p.uid} p={p} focus={i === 0} onAdd={(l) => onLabelAdd?.(p.uid, view === "templates" ? templateLabel(l) : l)} onCancel={() => onLabelCancel?.(p.uid)} />
+                ))}
+                <label htmlFor="ch-file-extra" className="ch-addref" title={view === "templates" ? CH_COPY.sheetsAdd : CH_COPY.extrasAdd} data-add="extra">
+                  <Plus size={phone ? 16 : 14} />
+                  {view === "templates" ? CH_COPY.sheetsAdd : CH_COPY.extrasAdd}
+                </label>
+                <input
+                  id="ch-file-extra"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files ?? []);
+                    e.target.value = "";
+                    if (files.length) onAddExtras(files);
+                  }}
+                />
               </div>
-            ))}
-            {labelling.map((p, i) => (
-              <LabelAsk key={p.uid} p={p} focus={i === 0} onAdd={(l) => onLabelAdd?.(p.uid, view === "templates" ? templateLabel(l) : l)} onCancel={() => onLabelCancel?.(p.uid)} />
-            ))}
-            <label htmlFor="ch-file-extra" className="ch-addref" title={view === "templates" ? CH_COPY.sheetsAdd : CH_COPY.extrasAdd} data-add="extra">
-              <Plus size={phone ? 16 : 14} />
-              {view === "templates" ? CH_COPY.sheetsAdd : CH_COPY.extrasAdd}
-            </label>
-            <input
-              id="ch-file-extra"
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
-              onChange={(e) => {
-                const files = Array.from(e.target.files ?? []);
-                e.target.value = "";
-                if (files.length) onAddExtras(files);
-              }}
-            />
-          </div>
-        </div>
+            </div>
+          </>
+        )}
       </div>
       {/* the head's Upload: several pictures, placed by their names */}
       <input
@@ -518,7 +540,7 @@ export default function References({
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
           e.target.value = "";
-          if (files.length) onAddFiles(files);
+          if (files.length) sectionFiles(files);
         }}
       />
       {/* a slot's picker: ONE picture, for that slot (photos, camera or files on a phone) */}
@@ -540,7 +562,7 @@ export default function References({
         <div className="ch-dropov" aria-hidden="true" data-drop="">
           <div className="dm hl-pop">
             <span className="t">{SLOT_COPY.dropTitle}</span>
-            <span className="d">{SLOT_COPY.dropRule}</span>
+            <span className="d">{onCandids ? CANDID_COPY.dropRule : SLOT_COPY.dropRule}</span>
           </div>
         </div>
       )}
@@ -651,41 +673,6 @@ function FitBox({ fit, children }: { fit: SlotFit | null; children: ReactNode })
     <>{children}</>
   );
 }
-
-/** A menu's Esc and click outside (both close it; Esc gives the focus back to its Options), its first row focused on open,
- *  ↑ ↓ between its rows. */
-function useMenu(ref: RefObject<HTMLDivElement | null>, onClose: () => void) {
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus({ preventScroll: true });
-  }, [ref]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      const opener = ref.current?.parentElement?.querySelector<HTMLElement>("[data-ref-menu]");
-      onClose();
-      opener?.focus({ preventScroll: true });
-    };
-    const onDown = (e: MouseEvent) => {
-      const host = ref.current?.parentElement;
-      if (host && !host.contains(e.target as Node)) onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("mousedown", onDown);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("mousedown", onDown);
-    };
-  }, [ref, onClose]);
-}
-const menuKeys = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-  const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)'));
-  if (!rows.length) return;
-  e.preventDefault();
-  const i = rows.indexOf(document.activeElement as HTMLElement);
-  rows[(i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length].focus();
-};
 
 /** A filled slot's menu (1440): Replace · Move to Extras · Download original · — · Remove picture, 4 below the tile
  *  (left-aligned; right-aligned near the screen's edge). Built on .ch-tmenu + the app's .hl-pop. */

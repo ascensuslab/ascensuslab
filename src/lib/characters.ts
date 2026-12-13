@@ -47,6 +47,23 @@ export type JobRole = "face" | "body" | "expressions";
 export const JOB_ROLES: readonly JobRole[] = ["face", "body", "expressions"];
 /** the kind every other picture of hers is */
 export const EXTRA_ROLE = "extra" as const;
+/** CA1 (2026-12-13): the stored kind of her CANDID PHOTOS — very good real-looking photos of her (our generations, or
+ *  imported pictures) kept as examples of her. Not a reference kind: a candid photo is never the ★, sits in no slot,
+ *  needs no label and is never a job's default; the readers keep them apart (`candids`, never in `assets`). */
+export const CANDID_ROLE = "candid" as const;
+/** what character_assets.role holds: her reference kinds, or a candid photo */
+export type AssetRole = CharacterRole | typeof CANDID_ROLE;
+/** every stored kind (the add route's check) */
+export const ASSET_ROLES: readonly AssetRole[] = [...CHARACTER_ROLES, CANDID_ROLE];
+export const isCandidRole = (role: unknown): boolean => role === CANDID_ROLE;
+/** one candid photo's name in the Studio (its tile, the bar) */
+export const CANDID_LABEL = "Candid photo";
+/** what an add to Candid photos answers until supabase/2026-12-13-candid-photos.sql is applied (GET
+ *  /api/characters/roles says it before anything is uploaded) */
+export const CANDIDS_MIGRATION = "the candid photos migration is not applied yet (supabase/2026-12-13-candid-photos.sql)";
+/** a candid photo never holds a ★ nor a slot (the writers refuse it) */
+export const CANDID_NO_DEFAULT = "A candid photo is never her main picture.";
+export const CANDID_NO_SLOT = "A candid photo stays among her candid photos.";
 /** what an upload to Extras answers until supabase/phase-bp-extras.sql is applied */
 export const EXTRAS_MIGRATION = "the extras migration is not applied yet";
 /** an extra without a label (the add / update writers refuse it) */
@@ -154,8 +171,13 @@ export const templateLabel = (label: string): string => {
  *  wardrobe item default_outfit_id names (the server embeds it; null = none) */
 export type CharacterWithAssets = Character & {
   assets: Record<CharacterRole, CharacterAsset[]>;
+  /** CA1: her candid photos in their order (sort, then the older) — kept apart from `assets`, so no reference reader
+   *  (a job's pictures, her slots, Her photos' References) ever takes one; absent = not read */
+  candids?: CandidPhoto[];
   default_outfit: WardrobeItem | null;
 };
+/** CA1: one of her candid photos — a character_assets row of the kind `candid` (never the ★, in no slot) */
+export type CandidPhoto = Omit<CharacterAsset, "role"> & { role: typeof CANDID_ROLE };
 /** What a job wears, as wardrobe items the CALLER resolved (resolveOutfit, the batch route):
  *  outfit absent = the character's default outfit, null = none (the clip's clothes stay);
  *  background absent / null = none (the clip's background stays). */
@@ -170,7 +192,7 @@ export type CharacterPick = {
 export const CHARACTER_NAME_MAX = 80;
 
 /** Asset order everywhere: sort, then the older first. */
-const byAssetSort = (a: CharacterAsset, b: CharacterAsset): number =>
+const byAssetSort = (a: Pick<CharacterAsset, "sort" | "created_at">, b: Pick<CharacterAsset, "sort" | "created_at">): number =>
   a.sort - b.sort || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
 
 /** An empty list for every kind. */
@@ -188,7 +210,7 @@ export function readAssetRow<T extends Pick<CharacterAsset, "role" | "label" | "
 }
 
 /** Asset rows (any order, any character) → per kind, sorted; a legacy sheet row reads as an extra (readAssetRow); rows
- *  with an unknown role are dropped. */
+ *  with an unknown role are dropped — a candid photo too (candidRowsOf takes those). */
 export function groupAssets(rows: readonly CharacterAsset[]): Record<CharacterRole, CharacterAsset[]> {
   const out = emptyAssets();
   for (const raw of rows) {
@@ -198,6 +220,13 @@ export function groupAssets(rows: readonly CharacterAsset[]): Record<CharacterRo
   for (const role of CHARACTER_ROLES) out[role].sort(byAssetSort);
   return out;
 }
+
+/** CA1: the candid photos among asset rows (any order), sorted (sort, then the older) */
+export function candidRowsOf(rows: readonly { role: string }[]): CandidPhoto[] {
+  return (rows.filter((r) => isCandidRole(r.role)) as unknown as CandidPhoto[]).sort(byAssetSort);
+}
+/** CA1: her candid photos (none read → []) */
+export const candidsOf = (c: Pick<CharacterWithAssets, "candids"> | null | undefined): CandidPhoto[] => c?.candids ?? [];
 
 /** every picture of hers, each kind in its order (sort, then the older) — face, body, expressions, extras */
 export function allAssetsOf(c: Pick<CharacterWithAssets, "assets">): CharacterAsset[] {
@@ -425,6 +454,14 @@ export async function deleteCharacter(id: string): Promise<void> {
 
 export async function addCharacterAsset(input: NewCharacterAsset): Promise<CharacterAsset> {
   return (await write<{ asset: CharacterAsset }>("POST", "/api/characters/assets", input)).asset;
+}
+
+/** CA1: one of her candid photos — a file uploaded to her folder (`url`, uploadFile's refs scope), or one of the account's
+ *  own pictures on our storage (`copyFrom`: a generation — the server copies it into her folder byte for byte and records
+ *  the copy; the same picture again answers the candid photo she has). */
+export type NewCandidPhoto = { characterId: string; name?: string | null; width?: number | null; height?: number | null } & ({ url: string } | { copyFrom: string });
+export async function addCandidPhoto(input: NewCandidPhoto): Promise<CandidPhoto> {
+  return (await write<{ asset: CandidPhoto }>("POST", "/api/characters/assets", { ...input, role: CANDID_ROLE })).asset;
 }
 
 /** Make an asset its role's default (the previous default is unset). */

@@ -1,6 +1,6 @@
 "use client";
 
-// The right side showing a source (CSW2 — the handoff's README 2, screen 01): Trending, Saved, Library, Her photos or Templates
+// The right side showing a source (CSW2 — the handoff's README 2, screen 01): Trending, Saved, Library or Her photos
 // as a feed in Output's place, edge to edge — a filter row (44 px), then flush 9:16 tiles, 6 across at 1440, 2 px apart.
 // A tile drags into the bar, or + (hover / keyboard focus; always on the phone, where a tap on the tile is + too) puts
 // it there (./useBar.tsx). Each feed mounts the first time it is shown and stays, so it keeps its scroll place.
@@ -11,15 +11,16 @@
 //               (libraryModel.libraryTree): "All clean" (the SL3 view, the default), each character's folders (Raw, Clean,
 //               hers under them), Pictures — a folder shows its pictures as the page does, Raw included (so a raw outfit
 //               can be picked to clean it); on the phone the same folders are a Menu
-//   Her photos, Templates — the picked character's pictures and templates in her character page's order (SO1,
-//               ./herSheetOrder.ts): 360° videos · Character sheet (as drawn) · Extras · References; her templates
+//   Her photos — the picked character's pictures in her character page's order (SO1, ./herSheetOrder.ts), as tabs
+//               (CA1): References (360° videos · Character sheet (as drawn) · Extras · Other pictures) · Templates ·
+//               Candid photos
 // A click on one of her three in Character swap's bar opens Her photos to pick the one that replaces it (`herFor`).
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { kindOfUrl, type StudioKind, type StudioPic } from "@/lib/studio/play";
 import { HER_LABELS, type HerThree } from "@/lib/studio/characterSwap";
-import { reelLength, type BarItem, type SourceKey, type TrendingDrop } from "@/lib/studio/source";
+import { HER_TABS, isHerTab, reelLength, type BarItem, type HerTab, type SourceKey, type TrendingDrop } from "@/lib/studio/source";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { WARDROBE_KINDS, type WardrobeKind } from "@/lib/wardrobe";
 import { LIBRARY_KIND_LABEL, libraryLabel, useLibraryFolders, useLibraryPicks } from "@/components/library/useLibraryPicks";
@@ -44,7 +45,7 @@ import { useOriginalUses } from "@/components/originals/useOriginalUses";
 import { DoneTag, UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
 import { runsFor, runsOf } from "@/lib/originals";
 import type { TrendingItem } from "@/lib/trending/types";
-import { herSheetGroups, herTemplateGroups, sheetTag } from "./herSheetOrder";
+import { herCandidGroups, herSheetGroups, herTemplateGroups, sheetTag } from "./herSheetOrder";
 import "./source.css";
 
 /** OP3 / TR-9: the Trending Hub (and its stylesheets) loads when its tab is first opened, never with the Studio */
@@ -369,34 +370,72 @@ function LibraryFeed({ characters, character }: { characters: CharacterWithAsset
   );
 }
 
-// ── Her photos, Templates ──
-// SO1 (2026-12-13): in her character page's order (./herSheetOrder.ts) — Her photos in sections with small titles (360°
-// videos · Character sheet · Extras · References), her slot's number on each sheet tile; Templates in the page's order.
-function HerFeed({ which, character, onPickHer, herFor, onHer, onHerCancel }: {
-  which: "her" | "templates";
+// ── Her photos: References · Templates · Candid photos ──
+// SO1 (2026-12-13): in her character page's order (./herSheetOrder.ts) — References in sections with small titles (360°
+// videos · Character sheet · Extras · Other pictures), her slot's number on each sheet tile; Templates in the page's
+// order. CA1 (2026-12-13 — Bartolic: "there should be tabs here to show templates, references, and her candid photos"):
+// the three are tabs of Her photos (Templates was a source of its own); the tab shown is kept for the next visit.
+const HER_TAB_KEY = "studio-src:v1:her-tab";
+const readHerTab = (): HerTab => {
+  try {
+    const v = window.localStorage.getItem(HER_TAB_KEY);
+    return isHerTab(v) ? v : "references";
+  } catch {
+    return "references";
+  }
+};
+const HER_WORDS: Readonly<Record<HerTab, { none: string; key: string }>> = {
+  references: { none: "reference pictures", key: "her" },
+  templates: { none: "templates", key: "templates" },
+  candids: { none: "candid photos", key: "candid" },
+};
+function HerFeed({ character, onPickHer, herFor, onHer, onHerCancel }: {
   character: CharacterWithAssets | null;
   onPickHer: () => void;
   herFor: keyof HerThree | null;
   onHer: (k: keyof HerThree, url: string) => void;
   onHerCancel: () => void;
 }) {
-  const picking = which === "her" ? herFor : null;
+  const [tab, setTabState] = useState<HerTab>(() => (typeof window === "undefined" ? "references" : readHerTab()));
+  const setTab = (t: HerTab) => {
+    setTabState(t);
+    try {
+      window.localStorage.setItem(HER_TAB_KEY, t);
+    } catch {
+      // a private window: this visit only
+    }
+  };
+  // a click on one of her three opens her references when Templates was shown (a template is no picture of her face, bust
+  // or body); her candid photos can give one too
+  const [openedFor, setOpenedFor] = useState(herFor);
+  if (openedFor !== herFor) {
+    setOpenedFor(herFor);
+    if (herFor && tab === "templates") setTabState("references");
+  }
+  const picking = tab === "templates" ? null : herFor;
   // while one of her three is being picked, no video (not a picture of her face, bust or body)
   const sections = useMemo(() => {
-    const g = which === "her" ? herSheetGroups(character) : herTemplateGroups(character);
+    const g = tab === "references" ? herSheetGroups(character) : tab === "templates" ? herTemplateGroups(character) : herCandidGroups(character);
     return picking ? g.map((x) => ({ ...x, pics: x.pics.filter((p) => kindOfUrl(p.url) !== "video") })).filter((x) => x.pics.length) : g;
-  }, [which, character, picking]);
+  }, [tab, character, picking]);
   const count = sections.reduce((n, x) => n + x.pics.length, 0);
-  const word = which === "her" ? "pictures" : "templates";
+  const words = HER_WORDS[tab];
   return (
     <>
       <div className="src-fbar">
         {character ? <b className="src-who">{character.name}</b> : null}
+        <div className="bp-seg src-hertabs" role="group" aria-label="Her photos show">
+          {HER_TABS.map((t) => (
+            <button key={t.key} type="button" aria-pressed={t.key === tab} className={t.key === tab ? "on" : undefined} onClick={() => setTab(t.key)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
         {character ? <span className="src-count">{count}</span> : null}
         <span className="sp" />
-        {picking ? (
+        {herFor ? (
           <>
-            <span className="src-hint on">Pick her {HER_LABELS[picking].name.toLowerCase()} for this bar</span>
+            <span className="src-hint on">Pick her {HER_LABELS[herFor].name.toLowerCase()} for this bar</span>
             <button type="button" className="bp-hbtn" onClick={onHerCancel}>
               Cancel
             </button>
@@ -407,17 +446,17 @@ function HerFeed({ which, character, onPickHer, herFor, onHer, onHerCancel }: {
       </div>
       {!character ? (
         <div className="src-note">
-          Pick her to see her {word}.{" "}
+          Pick her to see her {words.none}.{" "}
           <button type="button" className="lnk" onClick={onPickHer}>
             Pick her
           </button>
         </div>
       ) : !count ? (
-        <div className="src-note">{character.name} has no {which === "her" ? "reference pictures" : "templates"} yet (Characters › {character.name}).</div>
+        <div className="src-note">{character.name} has no {words.none} yet (Characters › {character.name}).</div>
       ) : (
         <Grid>
           {sections.map((g) => [
-            which === "her" ? (
+            tab === "references" ? (
               <div key={`h:${g.key}`} className="src-sec" role="heading" aria-level={3}>
                 {g.title}
                 <span className="n">{g.pics.length}</span>
@@ -430,14 +469,14 @@ function HerFeed({ which, character, onPickHer, herFor, onHer, onHerCancel }: {
               return (
                 <Tile
                   key={p.url}
-                  k={`${which}:${p.url}`}
+                  k={`${words.key}:${p.url}`}
                   item={{ from: "pic", pic }}
                   still={p.poster ? thumbUrl(p.poster, 400) : ownStill(p.url)}
                   video={pic.kind === "video" ? p.url : null}
                   loop={p.section === "videos"}
                   tag={tag}
                   label={p.label || `${character.name}'s picture`}
-                  contain={which === "templates"}
+                  contain={tab === "templates"}
                   {...(picking ? { onPlus: () => onHer(picking, p.url), plusLabel: `Use as her ${HER_LABELS[picking].name.toLowerCase()}` } : {})}
                 />
               );
@@ -494,7 +533,7 @@ export default function SourcePane({ on, studio, characters, character, onPickHe
     ) : k === "library" ? (
       <LibraryFeed characters={characters} character={character} />
     ) : (
-      <HerFeed which={k} character={character} onPickHer={onPickHer} herFor={herFor} onHer={onHer} onHerCancel={onHerCancel} />
+      <HerFeed character={character} onPickHer={onPickHer} herFor={herFor} onHer={onHer} onHerCancel={onHerCancel} />
     );
   return (
     <section

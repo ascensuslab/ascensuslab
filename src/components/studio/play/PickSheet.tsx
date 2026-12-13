@@ -6,7 +6,7 @@
 // sheet are uploaded and added, as from the Upload tab (DD1, components/ui/useMediaDrop.tsx).
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
+import { CANDID_LABEL, candidsOf, characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { characterPictureGroups } from "@/lib/blueprints/model";
 import { REF_VIDEO_MAX_S, kindOfUrl, type StudioPic } from "@/lib/studio/play";
 import { createClient } from "@/lib/supabase/client";
@@ -360,18 +360,26 @@ function CharactersTab({ characters, characterId, tile }: { characters: Characte
   const [cid, setCid] = useState<string | null>(characterId ?? characters?.[0]?.id ?? null);
   const c = characters?.find((x) => x.id === (cid ?? characters?.[0]?.id)) ?? null;
   const { pictures, templates } = characterPictureGroups(c);
+  // CA1: her candid photos, as her page lists them (never among her references)
+  const candids = candidsOf(c);
   const asPic = (p: { url: string; label: string }): StudioPic => ({ url: p.url, kind: kindOfUrl(p.url), label: p.label, from: c?.name ?? "" });
   if (characters === null) return <div className="bp-note">Loading…</div>;
   if (!characters.length) return <div className="bp-note">No characters yet.</div>;
   return (
     <>
       <CharacterChips characters={characters} selected={c?.id ?? null} onPick={setCid} tick={false} />
-      <div className="st-glabel">Pictures</div>
+      <div className="st-glabel">References</div>
       {pictures.length ? <div className="st-grid">{pictures.map((p) => tile(asPic(p)))}</div> : <div className="bp-note">{c?.name} has no reference pictures yet.</div>}
       {templates.length ? (
         <>
           <div className="st-glabel">Templates</div>
           <div className="st-grid tpl">{templates.map((p) => tile(asPic(p)))}</div>
+        </>
+      ) : null}
+      {candids.length ? (
+        <>
+          <div className="st-glabel">Candid photos</div>
+          <div className="st-grid">{candids.map((a) => tile(asPic({ url: a.url, label: CANDID_LABEL })))}</div>
         </>
       ) : null}
     </>

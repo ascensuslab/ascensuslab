@@ -35,9 +35,10 @@ const nameOf = (n: number): string => slotDef(n)?.name ?? "";
 export const SLOT_COPY = {
   // the head row
   count: (n: number) => `${n} of ${SLOT_COUNT}`,
-  /** the Pictures · Templates switch's aria-label (the lightbox's No background · Original switch says the same) */
+  /** the References · Templates · Candid photos switch's aria-label (the lightbox's No background · Original switch says
+   *  the same); CA1 (2026-12-13): "Pictures" renamed References */
   show: "Show",
-  pictures: "Pictures",
+  references: "References",
   templates: "Templates",
   upload: "Upload",
   uploadTip: "Upload pictures",
