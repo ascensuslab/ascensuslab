@@ -450,9 +450,9 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["body"]) === "body" && s
   ok(/if \(!described\) return <SwapRunTry p=\{p\} t=\{t\} \/>;/.test(tryS) && /name: "Full prompt"/.test(runS) && /"Description"/.test(runS) && /<LiveSteps/.test(runS) && !/<Words|MetaPromptStep|SwapPromptView|setEdit|depthAgain/.test(runS),
     "CS3 a Character swap try: its steps as they happen in the shared LiveSteps, view and copy only (no step edited, no Write with this, no Again)");
   const lsS = readFileSync("src/components/studio/play/steps/LiveSteps.tsx", "utf8");
-  ok(!/characterSwap|swap\//i.test(lsS.replace(/^\/\/.*$/gm, "")) && /export type LiveStep = \{/.test(lsS) && /navigator\.clipboard\.writeText/.test(lsS) && !/<textarea|onChange=/.test(lsS),
+  ok(!/characterSwap|swap\//i.test(lsS.replace(/^\/\/.*$/gm, "")) && /export type \{[^}]*\bLiveStep\b[^}]*\} from "@\/lib\/studio\/liveSteps"/.test(lsS) && /export type LiveStep = \{/.test(readFileSync("src/lib/studio/liveSteps.ts", "utf8")) && /navigator\.clipboard\.writeText/.test(lsS) && !/<textarea|onChange=/.test(lsS),
     "LS1 the shared list: no engine imports, Copy, nothing editable");
-  ok(/export function tookOf\(/.test(lsS) && /<Elapsed since=\{started\} \/>/.test(lsS) && /m\.kind === "video" \? <span className="pl">/.test(lsS), "LS1 a running step's live time, a finished one's time taken; a video's play mark");
+  ok(/export function tookOf\(/.test(readFileSync("src/lib/studio/liveSteps.ts", "utf8")) && /<Elapsed since=\{started\} \/>/.test(lsS) && /m\.kind === "video" \? <span className="pl">/.test(lsS), "LS1 a running step's live time, a finished one's time taken; a video's play mark");
   // Like picture 1 at Seedream's 2K tier; the press priced by each picture's size (Atlas readme 12-13: $0.02 / $0.035 / $0.079 + $0.008 a picture sent)
   const sizesAll = [{ value: "1536*2730", label: "" }, { value: "2160*3840", label: "" }, { value: "1080*1920", label: "" }];
   ok(JSON.stringify(swapLikeFrom(sizesAll).map((o) => o.value)) === JSON.stringify(["1536*2730", "1080*1920"]) && swapLikeFrom([{ value: "2160*3840" }]).length === 1,
