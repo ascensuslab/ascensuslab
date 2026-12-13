@@ -2062,7 +2062,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   // SP-W5 2 (2026-12-12) REPIN: RUN_COLS_BY lives in lib/feedRunRows.ts; the store reads with it
   const runCols = readFileSync("src/lib/feedRunRows.ts", "utf8");
   check("(wd) FeedNext: the runs read takes started_by + created_at (42703 → read again without, for the page's life); a stored entry without startedBy is read again; the rows read is team mode only and asks only rows that carry one; byOf only in team mode", [
-    /export const RUN_COLS_BY = `\$\{RUN_COLS_BASE\}, started_by, created_at`;/.test(runCols) && /read\(runsByCol \? RUN_COLS_BY : RUN_COLS_BASE\)/.test(runsRead), /if \(error && runsByCol && missingColumn\(error, "started_by"\)\) \{\s*runsByCol = false;/.test(runsRead),
+    // SP-W5 15 REPIN: the columns are chosen in readPart (with or without the batch embedded), the same rule
+    /export const RUN_COLS_BY = `\$\{RUN_COLS_BASE\}, started_by, created_at`;/.test(runCols) && /const cols = runsByCol \? RUN_COLS_BY : RUN_COLS_BASE;/.test(runsRead) && /read\(colsOf\(embed\)\)/.test(runsRead), /if \(error && runsByCol && missingColumn\(error, "started_by"\)\) \{\s*runsByCol = false;/.test(runsRead),
     /typeof o\.name === "string" && "startedBy" in o && "from" in o;/.test(runsRead), /const rowsBy = useFeedRowStarters\(jobs, team\.mode\);/.test(next),
     /\.from\("generations"\)\.select\("id, started_by"\)\.in\("id", [^)]*\)\)\.not\("started_by", "is", null\)/.test(next),
     /lightboxItemsOf\([^\n]*, all, team\.mode \? byOf : undefined\)/.test(next), /return s \? whoRowOf\(team\.mode, s\.by, people, s\.at\) : null;/.test(next),
@@ -2229,5 +2230,140 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     zOf(css, /\.fd-qsave\{[^}]*\}/) > 2, zOf(tcss, /\.tr-chk\{[^}]*\}/) > 2, zOf(tcss, /\.tr-sv\{[^}]*\}/) > 2, zOf(tcss, /\.tr-ring\{[^}]*\}/) > 2,
   ], [true, true, false, 2, true, true, true, true]);
 }
+
+// ── (sp15) SP-W5 15 (2026-12-13): the runs in ONE read — each run's batch embedded, a Clean outfit's facts with it ──
+{
+  const FR = (await import("@/components/feed/useFeedRuns").catch(() => null)) as Record<string, unknown> | null;
+  const CK = (await import("@/components/feed/useCleanKept").catch(() => null)) as Record<string, unknown> | null;
+  const RR = (await import("@/lib/feedRunRows")) as Record<string, unknown>;
+  type Row = { id: string; parent_run_id: string | null; workflow_id: string | null; workflow_slug: string | null; name: string | null; place?: string | null; photo?: string | null; reel?: string | null; started_by?: string | null; created_at?: string | null; status?: string; kept?: unknown };
+  type T = { reset: (c: unknown) => void; read: (ids: string[]) => Promise<void>; state: () => { known: Map<string, unknown>; asked: Set<string>; embed: boolean; byCol: boolean } };
+  const test = FR?.feedRunsTest as T | undefined;
+  const ckTest = CK?.cleanKeptTest as { facts: () => ReadonlyMap<string, unknown>; reset: () => void } | undefined;
+  if (!test || !ckTest || typeof RR.runColsWithBatch !== "function") {
+    check("(sp15) the store can be read with a fake client (feedRunsTest), the Kept store read back (cleanKeptTest), runColsWithBatch exists", false, true);
+  } else {
+    const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const run = (n: number, parent: number | null, extra: Partial<Row> = {}): Row => ({ id: U(n), parent_run_id: parent === null ? null : U(parent), workflow_id: `wf-${n}`, workflow_slug: n >= 900 ? "outfit-clean" : `slug-${n}`, name: `Run ${n}`, place: n % 3 ? null : `https://storage.example/p${n}.jpg`, photo: null, reel: null, started_by: `user-${n % 2}`, created_at: `2026-12-1${n % 3}T10:00:00Z`, status: "done", kept: null, ...extra });
+    // the world: what this account can see (RLS select-own); 50 = a parent it cannot see; 60 has its own parent 61
+    const rows: Row[] = [
+      run(1, null), run(2, 10), run(3, 10), run(4, 10), run(10, null), run(11, 50), run(12, 60), run(60, 61), run(61, null),
+      ...Array.from({ length: 30 }, (_, k) => run(100 + k, 20)), run(20, null),
+      run(901, null, { kept: 1 }), run(902, null, { kept: "2" }), run(903, null, { kept: null }), run(904, null, { status: "running", kept: null }), run(905, null, { status: "failed", kept: 1 }), run(906, null, { kept: 3 }),
+    ];
+    const visible = new Map(rows.map((r) => [r.id, r]));
+    type Opt = { embedFails?: boolean; noStartedBy?: boolean };
+    let reads: string[] = [];
+    const client = (o: Opt) => () => ({
+      from: (table: string) => ({
+        select: (cols: string) => ({
+          in: (_k: string, ids: string[]) => {
+            const embed = cols.includes("parent:parent_run_id(");
+            reads.push(`${embed ? "embed" : "plain"}:${ids.length}`);
+            const fail = (code: string, message: string) => Promise.resolve({ data: null, error: { code, message, details: null, hint: null } });
+            if (table !== "workflow_runs") return fail("x", "wrong table");
+            if (o.noStartedBy && cols.includes("started_by")) return fail("42703", "column workflow_runs.started_by does not exist");
+            if (embed && o.embedFails) return fail("PGRST200", "Could not find a relationship");
+            const base = (r: Row) => { const b: Partial<Row> = { ...r }; delete b.status; delete b.kept; if (!cols.includes("started_by")) { delete b.started_by; delete b.created_at; } return b; };
+            const data = ids.map((id) => visible.get(id)).filter((r): r is Row => !!r).map((r) => embed
+              ? { ...base(r), status: r.status, kept: r.kept, parent: r.parent_run_id ? (visible.get(r.parent_run_id) ? base(visible.get(r.parent_run_id)!) : null) : null }
+              : base(r));
+            return Promise.resolve({ data, error: null });
+          },
+        }),
+      }),
+    });
+    // the reference: main's two rounds, verbatim (plain reads only)
+    const runInfoOf = RR.runInfoOf as (r: Row) => [string, unknown];
+    const reference = (ids: string[], askedBefore: string[] = []) => {
+      const known = new Map<string, unknown>();
+      const asked = new Set(askedBefore);
+      let todo = ids.filter((id) => !asked.has(id));
+      for (let round = 0; round < 2 && todo.length; round++) {
+        todo.forEach((id) => asked.add(id));
+        const next: string[] = [];
+        for (let i = 0; i < todo.length; i += 100) {
+          for (const r of todo.slice(i, i + 100).map((id) => visible.get(id)).filter((r): r is Row => !!r)) {
+            const [id, info] = runInfoOf(r);
+            known.set(id, info);
+            const p = (info as { parent: string | null }).parent;
+            if (p && !asked.has(p)) next.push(p);
+          }
+        }
+        todo = [...new Set(next)];
+      }
+      return { known, asked };
+    };
+    const sortMap = (m: Map<string, unknown>) => JSON.stringify([...m].sort(([a], [b]) => a.localeCompare(b)));
+    const sortSet = (s: Set<string>) => JSON.stringify([...s].sort());
+    const go = async (ids: string[], o: Opt = {}, askedBefore: string[] = []) => {
+      test.reset(client(o));
+      ckTest.reset();
+      reads = [];
+      if (askedBefore.length) {
+        // a parent asked on an earlier page: the store already holds it (as its read left it)
+        test.reset(client({ ...o }));
+        await test.read(askedBefore);
+        reads = [];
+      }
+      await test.read(ids);
+      const st = test.state();
+      return { known: st.known, asked: st.asked, reads: reads.slice(), embed: st.embed };
+    };
+    const cases: [string, string[], string[]?][] = [
+      ["a single run", [U(1)]],
+      ["children with their batch, the batch named by many", [U(2), U(3), U(4)]],
+      ["a batch this account cannot see", [U(11)]],
+      ["a run with no batch + an unknown id", [U(1), U(999)]],
+      ["a batch's own batch (two levels only)", [U(12)]],
+      ["a batch the rows also name (same read)", [U(10), U(2), U(3)]],
+      ["a batch already asked on an earlier page", [U(2), U(3)], [U(10)]],
+      ["130 ids: two parts, a batch named in part 1 and listed in part 2", [...Array.from({ length: 30 }, (_, k) => U(100 + k)), ...Array.from({ length: 99 }, (_, k) => U(2000 + k)), U(20)]],
+    ];
+    const parity: unknown[] = [];
+    const want: unknown[] = [];
+    const oneRead: unknown[] = [];
+    for (const [name, ids, before] of cases) {
+      const ref = reference(ids, before ?? []);
+      const beforeRef = before ? reference(before) : null;
+      const refKnown = beforeRef ? new Map([...beforeRef.known, ...ref.known]) : ref.known;
+      const refAsked = beforeRef ? new Set([...beforeRef.asked, ...ref.asked]) : ref.asked;
+      const one = await go(ids, {}, before ?? []);
+      const two = await go(ids, { embedFails: true }, before ?? []);
+      parity.push([name, sortMap(one.known) === sortMap(refKnown), sortSet(one.asked) === sortSet(refAsked), sortMap(two.known) === sortMap(refKnown), sortSet(two.asked) === sortSet(refAsked)]);
+      want.push([name, true, true, true, true]);
+      oneRead.push([name, one.reads.every((r) => r.startsWith("embed")), one.reads.length, two.reads[0]?.startsWith("embed"), two.embed]);
+    }
+    check("(sp15) parity: the store (every run's info, every id asked) is exactly what main's two rounds leave — with the embed, and when the embed is refused (that part again plain, then round 2)", parity, want);
+    check("(sp15) one read per part with the embed (no second round); a refused embed: tried once, then plain for the page's life",
+      oneRead, cases.map(([name, ids, before]) => [name, true, Math.ceil(ids.filter((id, i, a) => a.indexOf(id) === i).length / 100), !before /* refused on the earlier page already: plain */, false]));
+    const nb = await go([U(2), U(3)], { noStartedBy: true });
+    const nbRef = reference([U(2), U(3)]);
+    const nbInfo = (nb.known.get(U(10)) as { startedBy?: unknown } | undefined);
+    check("(sp15) a database without started_by: 42703 → the same read without it (embed kept), the batch still named, one embed read after the refusal",
+      [nb.reads, nb.known.size === nbRef.known.size, nbInfo ? "startedBy" in nbInfo : "missing", nb.embed], [["embed:2", "embed:2"], true, true, true]);
+
+    // G2: the Clean outfit facts go to the Kept store — ended runs whose kept names a try only
+    const clean = await go([U(901), U(902), U(903), U(904), U(905), U(906)]);
+    void clean;
+    check("(sp15) the Kept store takes done runs whose kept is 1 / 2 from the runs read; a done run without kept (pre-OC2: its image), one going, a failed one, a kept it cannot use → left to its own read",
+      [...ckTest.facts()].sort(([a], [b]) => a.localeCompare(b)), [[U(901), { status: "done", kept: 1 }], [U(902), { status: "done", kept: "2" }]]);
+    const noteCleanFacts = CK!.noteCleanFacts as (rows: unknown[]) => void;
+    ckTest.reset();
+    let threw = false;
+    try { noteCleanFacts([null as unknown as object, { id: 5 }, { id: 5, status: "done", kept: 1 }, { id: U(1), status: 7, kept: 1 }, { id: U(1) }, { id: U(1), status: "done" }, { id: U(1), status: "done", kept: 0 }].filter(Boolean)); } catch { threw = true; }
+    check("(sp15) noteCleanFacts never throws and lays nothing it cannot use", [threw, ckTest.facts().size], [false, 0]);
+
+    const store = readFileSync("src/components/feed/useFeedRuns.ts", "utf8");
+    const ck = readFileSync("src/components/feed/useCleanKept.ts", "utf8");
+    check("(sp15) the wiring: the select is lib/feedRunRows runColsWithBatch (the FK column parent_run_id — never workflow_runs!parent_run_id, the children), the facts the tag reads; the Kept hook still reads and polls every run not ended",
+      [RR.runColsWithBatch("id"), RR.RUN_CLEAN_COLS, /return embed \? runColsWithBatch\(cols\) : cols;/.test(store), /noteCleanFacts\(rows\);/.test(store), store.includes("workflow_runs!"),
+        /const open = \[\.\.\.new Set\(rows\.map\(\(r\) => r\.runId\)\)\]\.filter\(\(id\) => !ENDED\.has\(facts\.get\(id\)\?\.status \?\? ""\)\)/.test(ck), /timer = setTimeout\(tick, ids\.some\(\(id\) => !known\.has\(id\)\) \? 0 : POLL_MS\);/.test(ck),
+        /export const CLEAN_RUN_COLS = "id, status, kept:outputs->clean->kept, image:outputs->>image";/.test(ck)],
+      ["id, status, kept:outputs->clean->kept, parent:parent_run_id(id)", "status, kept:outputs->clean->kept", true, true, false, true, true, true]);
+    test.reset(() => { throw new Error("the app's client is not used here"); });
+  }
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

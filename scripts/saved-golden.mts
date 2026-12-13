@@ -2258,5 +2258,51 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(y) CT-8 dbSaved's move filters on folder_id = from and counts the rows it changed", /\.update\(\{ folder_id: to \}\)\.eq\("user_id", userId\)\.eq\("folder_id", from\)[^\n]*\.select\("id"\)/.test(src), true);
 }
 
+// ── (sp15) SP-W5 15 (2026-12-13): the list read's Server-Timing — measure only ──
+{
+  const TMm = (await import("@/lib/saved/timing").catch(() => null)) as Record<string, unknown> | null;
+  const { readFileSync } = await import("node:fs");
+  if (!TMm || typeof TMm.timedSavedDb !== "function") check("(sp15) lib/saved/timing.ts timedSavedDb exists", false, true);
+  else {
+    type Db = Parameters<typeof S.listSaved>[0];
+    const timedSavedDb = TMm.timedSavedDb as (db: Db, t: Record<string, number>, now?: () => number) => Db;
+    const build = async () => {
+      const db = new MemSaved();
+      db.characters.set(ELENA, U);
+      const R1 = "profile:instagram:TT1";
+      const R2 = "profile:instagram:TT2";
+      db.store.set(R1, memItem(R1, { caption: "one", created_at: "2026-10-01T10:00:00.000Z" }));
+      db.store.set(R2, memItem(R2, { caption: "two", created_at: "2026-10-02T10:00:00.000Z" }));
+      const f = await S.createFolder(db, U, "Timing", null);
+      await S.saveItems(db, U, f.id, [R1, R2], ELENA);
+      return { db, f };
+    };
+    const a = await build();
+    const b = await build();
+    let clock = 0;
+    const t: Record<string, number> = {};
+    const timed = timedSavedDb(b.db as unknown as Db, t, () => (clock += 5));
+    const plain = await S.listSaved(a.db as unknown as Db, U, null);
+    const viaT = await S.listSaved(timed, U, null);
+    const strip = (x: unknown) => JSON.stringify(x).replace(/"[0-9a-f-]{36}"/g, '"id"').replace(/"created_at":"[^"]+"/g, "").replace(/"saved_at":"[^"]+"/g, "");
+    check("(sp15) timedSavedDb: the list's answer is the store's own (same reads); each read the list made timed under its part (a fake clock: 5 ms a call)",
+      [strip(viaT) === strip(plain), Object.keys(t).sort(), Object.values(t).every((v) => v > 0)], [true, Object.keys(t).sort().filter((k) => ["folders", "shown", "saves", "items", "own", "names"].includes(k)), true]);
+    check("(sp15) … at least the folders and the pointers' read are timed", [typeof t.folders, typeof (t.saves ?? t.shown)], ["number", "number"]);
+    // a read that throws: no time, the same error; a method the db does not have stays absent; others as they are
+    const boom = { folders: async () => { throw new Error("db down"); }, ask: function (this: unknown) { return this === boom; } } as unknown as Db;
+    const t2: Record<string, number> = {};
+    const tb = timedSavedDb(boom, t2);
+    let err = "";
+    try { await tb.folders(U); } catch (e) { err = (e as Error).message; }
+    check("(sp15) a read that throws keeps no time and throws as before; a missing method (shownTargets) stays missing; any other method is called on the store itself",
+      [err, t2.folders, tb.shownTargets, (tb.ask as unknown as () => boolean)()], ["db down", undefined, undefined, true]);
+    const route = readFileSync("src/app/api/saved/items/route.ts", "utf8");
+    check("(sp15) the route: Server-Timing in SAVED_LIST_TIMING_PARTS' order (gate first: the clock starts before the session), the same body NextResponse.json sent, the store timed",
+      [TMm.SAVED_LIST_TIMING_PARTS, /export async function GET\(req: NextRequest\) \{\s*const t0 = performance\.now\(\);\s*const \{ user, refusal \} = await requireActiveUser\(\);/.test(route),
+        /const body = JSON\.stringify\(\{ \.\.\.list, people \}\);/.test(route), /"Server-Timing": timingOf\(SAVED_LIST_TIMING_PARTS, t\)/.test(route), /listSaved\(timedSavedDb\(dbSaved\(admin, \{ columns: user\.actorColumns \}\), t\)/.test(route)],
+      [["gate", "folders", "shown", "saves", "items", "own", "names", "people", "list", "json", "bytes", "n"], true, true, true, true]);
+  }
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

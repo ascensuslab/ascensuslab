@@ -10,11 +10,20 @@
 // SP-W5 2 (2026-12-12): the columns and the row → info rule are lib/feedRunRows.ts (the server reads the same);
 // noteRuns(rows, asked) lays runs a server route already read (GET /api/characters/made-with hands its page's runs over)
 // into the store, so the hook asks the database for none of them.
+// SP-W5 15 (2026-12-13): ONE read instead of two in a row — each run comes with its batch embedded
+// (lib/feedRunRows runColsWithBatch: PostgREST's many-to-one through parent_run_id, under the same RLS) and with a Clean
+// outfit run's facts, which go to the Kept tag's store (useCleanKept noteCleanFacts) so its read waits for nothing. The
+// store ends exactly as the two rounds left it: a batch named for the first time is asked and kept from the embed (null =
+// one this account cannot see: asked, unnamed, as the empty second round left it); a batch already asked is not touched;
+// a batch's own batch is not read (as before: two levels). A read with the embed that fails → that part again without it
+// and the second round as before, for the page's life. Measured on www 12-13: the grid's names landed ~520 ms after its
+// pictures (two ~230 ms trips), the Kept tags ~780 ms (a third).
 
 import { useEffect, useSyncExternalStore } from "react";
 import { feedRunOf } from "@/components/feed/jobsView";
 import type { FeedRunInfo, FeedRuns } from "@/components/feed/feedItems";
-import { RUN_COLS_BASE, RUN_COLS_BY, RUNS_READ_MAX, runInfoOf, type FeedRunRow } from "@/lib/feedRunRows";
+import { RUN_COLS_BASE, RUN_COLS_BY, RUNS_READ_MAX, runColsWithBatch, runInfoOf, type FeedRunReadRow, type FeedRunRow } from "@/lib/feedRunRows";
+import { noteCleanFacts } from "@/components/feed/useCleanKept";
 import { createClient } from "@/lib/supabase/client";
 import type { Job } from "@/lib/jobs";
 import { missingColumn } from "@/lib/team";
@@ -71,26 +80,55 @@ function keep(): void {
 }
 /** false once the database answered that started_by is not there (the page's life) */
 let runsByCol = true;
+/** SP-W5 15: false once a read with the batch embedded failed (the page's life) → the two rounds as before */
+let runsEmbed = true;
+/** the database client (a golden hands a fake one: feedRunsTest) */
+let runsClient: () => Pick<ReturnType<typeof createClient>, "from"> = createClient;
+/** one part of a round: its rows, and whether they carry their batch (`embedded`) */
+async function readPart(part: readonly string[], withBatch: boolean): Promise<{ rows: FeedRunReadRow[]; embedded: boolean }> {
+  const read = (cols: string) => runsClient().from("workflow_runs").select(cols).in("id", part);
+  const colsOf = (embed: boolean) => {
+    const cols = runsByCol ? RUN_COLS_BY : RUN_COLS_BASE;
+    return embed ? runColsWithBatch(cols) : cols;
+  };
+  let embed = withBatch && runsEmbed;
+  let { data, error } = await read(colsOf(embed));
+  if (error && runsByCol && missingColumn(error, "started_by")) {
+    runsByCol = false; // no started_by on this database — the runs without it
+    ({ data, error } = await read(colsOf(embed)));
+  }
+  if (error && embed) {
+    runsEmbed = false; // the embed refused — this part again without it, the batches in a second round
+    embed = false;
+    ({ data, error } = await read(colsOf(false)));
+  }
+  return { rows: (data ?? []) as unknown as FeedRunReadRow[], embedded: embed && !error };
+}
 async function readRuns(ids: string[]): Promise<void> {
   let todo = ids.filter((id) => !asked.has(id));
-  // two rounds at most: the rows' runs, then the batches their children named
+  // two rounds at most: the rows' runs (with their batches embedded), then the batches a part without the embed named
   for (let round = 0; round < 2 && todo.length; round++) {
     todo.forEach((id) => asked.add(id));
     const next: string[] = [];
     try {
       for (let i = 0; i < todo.length; i += RUNS_READ_MAX) {
-        const part = todo.slice(i, i + RUNS_READ_MAX);
-        const read = (cols: string) => createClient().from("workflow_runs").select(cols).in("id", part);
-        let { data, error } = await read(runsByCol ? RUN_COLS_BY : RUN_COLS_BASE);
-        if (error && runsByCol && missingColumn(error, "started_by")) {
-          runsByCol = false; // no started_by on this database — the runs without it
-          ({ data, error } = await read(RUN_COLS_BASE));
-        }
-        for (const r of (data ?? []) as unknown as FeedRunRow[]) {
+        const { rows, embedded } = await readPart(todo.slice(i, i + RUNS_READ_MAX), round === 0);
+        for (const r of rows) {
           const [id, info] = runInfoOf(r);
           known.set(id, info);
-          if (info.parent && !asked.has(info.parent)) next.push(info.parent);
+          if (!info.parent || asked.has(info.parent)) continue;
+          if (!embedded) {
+            next.push(info.parent);
+            continue;
+          }
+          // the batch came with it: asked now, kept when visible (null = not visible: unnamed, as an empty round 2)
+          asked.add(info.parent);
+          if (r.parent && typeof r.parent.id === "string") {
+            const [pid, pinfo] = runInfoOf(r.parent);
+            if (pid === info.parent) known.set(pid, pinfo);
+          }
         }
+        noteCleanFacts(rows);
       }
     } catch {
       // a failed read: the rows stay their own runs, unnamed, until the next page
@@ -100,6 +138,19 @@ async function readRuns(ids: string[]): Promise<void> {
   keep();
   changed();
 }
+
+/** scripts/feed-ui-golden.mts (sp15) only: the store emptied and read with a fake client; never used by the app */
+export const feedRunsTest = {
+  reset(client: typeof runsClient): void {
+    known.clear();
+    asked.clear();
+    runsByCol = true;
+    runsEmbed = true;
+    runsClient = client;
+  },
+  read: readRuns,
+  state: () => ({ known: new Map(known), asked: new Set(asked), embed: runsEmbed, byCol: runsByCol }),
+};
 
 /** Runs a server route already read, both rounds, for rows it answered (see the header): kept as if this store had read
  *  them. `were` (the ids the route looked up: lib/feedRunRows namedRunIdsOf of its rows) and every batch the runs name
