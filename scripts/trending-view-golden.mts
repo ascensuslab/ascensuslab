@@ -319,7 +319,8 @@ section("(g) SP-W5 4: where the view's time goes on the server (Server-Timing), 
   const viewTimingOf = V.viewTimingOf as ((t: Record<string, number>) => string) | undefined;
   const timed = V.timed as (<T>(t: Record<string, number> | undefined, k: string, p: () => Promise<T>, now?: () => number) => Promise<T>) | undefined;
   check("viewTimingOf: each part measured, in the parts' order, ms to 0.1; nothing measured = empty", viewTimingOf ? [viewTimingOf({ saved: 4, gate: 12.34, index: 30.06, read: 50, other: Number.NaN }), viewTimingOf({})] : null, ["gate;dur=12.3, read;dur=50, index;dur=30.1, saved;dur=4", ""]);
-  check("the parts: the gate, the read, round 1 (index, chars, marks, other), the view, round 2 (rows, copies, saved), json, bytes", V.VIEW_TIMING_PARTS ?? null, ["gate", "read", "index", "chars", "marks", "other", "view", "rows", "copies", "saved", "json", "bytes"]);
+  // SP-W5 13 REPIN (2026-12-12): + kept (the first page's ids read early, a count) and again (the ids they missed, read after)
+  check("the parts: the gate, the read, round 1 (index, chars, marks, other), the view, round 2 (rows, copies, saved), kept, again, json, bytes", V.VIEW_TIMING_PARTS ?? null, ["gate", "read", "index", "chars", "marks", "other", "view", "rows", "copies", "saved", "kept", "again", "json", "bytes"]);
   if (timed) {
     let clock = 0;
     const t: Record<string, number> = {};
@@ -336,8 +337,13 @@ section("(g) SP-W5 4: where the view's time goes on the server (Server-Timing), 
   const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
   const view = src("src/lib/trending/view.ts");
   const route = src("src/app/api/trending/view/route.ts");
-  check("readView: round 1 still side by side, each part timed", /Promise\.all\(\[\s*timed\(t, "index", \(\) => indexOf\(source, f\.type, sort\)\),\s*timed\(t, "chars", \(\) => charactersOf\(accountId\)\),\s*timed\(t, "marks", \(\) => marksOf\(accountId\)\),\s*timed\(t, "other", \(\) =>/.test(view), true);
-  check("readView: the view computed is timed; round 2 gets the timings", [/const v0 = performance\.now\(\);\s*const v = viewOf\(list, f, chars, marks, Date\.now\(\)\);\s*if \(t\) t\.view = performance\.now\(\) - v0;/.test(view), view.includes("const items = await itemsOf(accountId, ids.slice(0, limit), source, t);")], [true, true]);
+  // SP-W5 13 REPIN: `other` is read beside both rounds (settled, met for the summary) — round 1 = the three the view needs
+  check("readView: round 1 still side by side, each part timed; the other kind's count timed beside it",
+    [/Promise\.all\(\[\s*timed\(t, "index", \(\) => indexOf\(source, f\.type, sort\)\),\s*timed\(t, "chars", \(\) => charactersOf\(accountId\)\),\s*timed\(t, "marks", \(\) => marksOf\(accountId\)\),\s*\]\)/.test(view),
+      /const otherTotal = settled\(\s*timed\(t, "other", \(\) =>/.test(view), view.includes("summary: { ...v.summary, other: valueOf(await otherTotal) },")], [true, true, true]);
+  // SP-W5 13 REPIN: round 2 = pagePartsOf (early for the remembered page, else after the view), timed either way
+  check("readView: the view computed is timed; round 2 gets the timings", [/const v0 = performance\.now\(\);\s*const v = viewOf\(list, f, chars, marks, Date\.now\(\)\);\s*if \(t\) t\.view = performance\.now\(\) - v0;/.test(view),
+    view.includes("settled(pagePartsOf(accountId, known, source, t))") && view.includes("[await pagePartsOf(accountId, page, source, t)]")], [true, true]);
   check("withAccount: rows, copies and saved still side by side, each timed", /Promise\.all\(\[timed\(t, "rows", read\), timed\(t, "copies", \(\) => withCopies\(accountId, keys\)\), timed\(t, "saved", \(\) => withSaved\(accountId, keys\)\)\]\)/.test(view), true);
   check("a library's view: its reads timed the same way", [/Promise\.all\(\[timed\(t, "index", \(\) => libraryIndexOf\(source, q\)\), timed\(t, "chars", \(\) => charactersOf\(accountId\)\), timed\(t, "marks", \(\) => marksOf\(accountId\)\)\]\)/.test(view), view.includes("readLibraryView(accountId, sp, t)")], [true, true]);
   check("the route: the gate and the read timed, the same JSON body, Server-Timing on the answer, no route config", [
@@ -427,6 +433,272 @@ section("(h) SP-W5 6: a document load of /trending starts its view read with the
       /useTrendingView\(view === "library" && prefsRead && profile && libKind !== "highlights" \?/.test(pg),
       /const CHAR_KEY = TRENDING_CHAR_KEY;/.test(pg), E.TRENDING_CHAR_KEY,
     ], [true, true, true, true, true, true, "rs.trending.character"]);
+  }
+}
+
+section("(i) SP-W5 13: round 2 starts beside round 1 from the remembered first page; the answer is the read's own rows");
+{
+  const V = (await import("@/lib/trending/view")) as Record<string, unknown>;
+  const setViewDeps = V.setViewDeps as ((d: unknown) => void) | undefined;
+  const readView = V.readView as (a: string, sp: URLSearchParams, t?: Record<string, number>) => Promise<Record<string, unknown> | null>;
+  const keyOf = V.firstPageKeyOf as ((a: string, sp: URLSearchParams) => string) | undefined;
+  if (!setViewDeps || !keyOf) check("(i) readView's deps can be faked (setViewDeps) and the first page has a key (firstPageKeyOf)", false, true);
+  else {
+    type Row = Record<string, unknown>;
+    const ACC = "aaaaaaaa-0000-4000-8000-000000000001";
+    const ACC2 = "bbbbbbbb-0000-4000-8000-000000000002";
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    const deferred = () => {
+      let open = () => {};
+      const p = new Promise<void>((r) => (open = r));
+      return { p, open };
+    };
+    // the world: the items (the fixture's, full), each account's copies and saved pointers; `ev` = each read's start and
+    // the index's answer, in order
+    const full = stored.map((s) => itemOut(s.row)).filter((i): i is TrendingItem => !!i);
+    type World = { items: TrendingItem[]; copies: Row[]; saved: Row[]; holdIndex?: () => Promise<void> | null; holdOther?: () => Promise<void> | null; failRows?: (ids: string[]) => boolean; failIndex?: boolean };
+    const ev: string[] = [];
+    let w: World;
+    const fakeDb = () => {
+      const from = (table: string) => {
+        const f: [string, string, unknown][] = [];
+        let lim: number | null = null;
+        const api: Record<string, unknown> = {};
+        const self = () => api;
+        for (const k of ["select", "order", "range", "not", "is", "neq", "gt", "or", "contains"]) api[k] = self;
+        api.eq = (k: string, v: unknown) => (f.push(["eq", k, v]), api);
+        api.in = (k: string, v: unknown) => (f.push(["in", k, v]), api);
+        api.limit = (n: number) => ((lim = n), api);
+        api.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => {
+          const user = f.find(([op, k]) => op === "eq" && k === "user_id")?.[2];
+          const ins = f.find(([op]) => op === "in");
+          if (table !== "saved_items" || ins) ev.push(`${table}${user ? `@${user === ACC ? "A" : user === ACC2 ? "B" : user}` : ""}${ins ? `:${(ins[2] as unknown[]).length}` : ""}`);
+          let rows: Row[] = table === "trending_copies" ? w.copies : table === "saved_items" ? w.saved : [];
+          for (const [op, k, v] of f) rows = rows.filter((r) => (op === "eq" ? r[k] === v : (v as unknown[]).includes(r[k])));
+          if (lim !== null) rows = rows.slice(0, lim);
+          return Promise.resolve({ data: rows, error: null }).then(res, rej);
+        };
+        return api;
+      };
+      return { from } as unknown;
+    };
+    const fakeSource = () => ({
+      kind: "agency",
+      async index(q: { type: string; sort: string }) {
+        ev.push("index");
+        await (w.holdIndex?.() ?? null);
+        if (w.failIndex) throw new Error("the index read failed");
+        ev.push("index answered");
+        return { items: w.items.filter((i) => i.type === q.type), sorted: q.sort };
+      },
+      async libraryIndex() {
+        return null;
+      },
+      async libraryItems() {
+        return null;
+      },
+      async getMany(ids: string[]) {
+        ev.push(`rows:${ids.length}`);
+        if (w.failRows?.(ids)) throw new Error("socket hang up");
+        const by = new Map(w.items.map((i) => [i.id, i]));
+        return new Map(ids.flatMap((id) => (by.has(id) ? [[id, by.get(id)!] as const] : [])));
+      },
+      async list() {
+        ev.push("other");
+        await (w.holdOther?.() ?? null);
+        return { items: [], total: 42, next_cursor: null };
+      },
+    });
+    const install = () => setViewDeps({ source: fakeSource, admin: fakeDb });
+    const reels = full.filter((i) => i.type === "reel");
+    const copyRow = (acc: string, id: string, status = "done"): Row => ({ user_id: acc, item_id: id, character_id: "c1", run_id: `run-${id}`, batch_id: null, status, created_at: "2026-12-12T10:00:00Z" });
+    const savedRow = (acc: string, id: string, folder: string): Row => ({ user_id: acc, item_id: id, folder_id: folder, generation_id: null, id: `${acc}-${id}-${folder}`, created_at: "2026-12-12T10:00:00Z", media_index: -1 });
+    const world = (over: Partial<World> = {}): World => ({
+      items: full,
+      copies: [copyRow(ACC, reels[0].id), copyRow(ACC, reels[3].id, "queued"), copyRow(ACC2, reels[1].id)],
+      saved: [savedRow(ACC, reels[0].id, "f1"), savedRow(ACC, reels[0].id, "f2"), savedRow(ACC, reels[2].id, "f1"), savedRow(ACC2, reels[1].id, "f9")],
+      ...over,
+    });
+    const Q = () => new URLSearchParams("character=all");
+    /** the same read on a fresh instance (nothing remembered) over the same world */
+    const coldOf = async (acc: string, sp: URLSearchParams) => {
+      install();
+      return readView(acc, sp);
+    };
+    const shape = (a: Record<string, unknown> | null) => JSON.stringify(a);
+
+    // 1 — the first read: nothing remembered, round 2 after the view (as before); then the repeat read
+    w = world();
+    install();
+    ev.length = 0;
+    const first = await readView(ACC, Q());
+    const firstEv = ev.slice();
+    let gate = deferred();
+    w = world({ holdIndex: () => gate.p });
+    ev.length = 0;
+    const t: Record<string, number> = {};
+    let pending = readView(ACC, Q(), t);
+    await tick();
+    await tick();
+    const beforeIndex = ev.slice();
+    gate.open();
+    const repeat = await pending;
+    const repeatRows = ev.filter((e) => e.startsWith("rows:")).length;
+    w = world();
+    const cold = await coldOf(ACC, Q());
+    const page = (first?.items as TrendingItem[]).map((i) => i.id);
+    check("(i1) a first read (nothing remembered): round 2 waits for the view — rows, copies and saved after the index answered",
+      [firstEv.indexOf("index answered") < firstEv.indexOf("rows:60"), firstEv.indexOf("index answered") < firstEv.indexOf("trending_copies@A:60"), page.length], [true, true, 60]);
+    check("(i2) the repeat read (same account, same query): the first page's rows, copies and saved reads START before the index answers; `other` too",
+      ["rows:60", "trending_copies@A:60", "saved_items@A:60", "other"].map((e) => beforeIndex.includes(e)).concat(beforeIndex.includes("index answered")), [true, true, true, true, false]);
+    check("(i2) … the answer is the one a cold read gives (every field: ids, items with their copies and saved counts, summary, other 42); kept 60, nothing read again",
+      [shape(repeat) === shape(cold), shape(repeat) === shape(first), (repeat?.summary as Record<string, unknown>)?.other, t.kept, t.again === undefined, repeatRows],
+      [true, true, 42, 60, true, 1]);
+
+    // 2 — a changed page: a new newest reel, a copy and a saved pointer written, an item's done list changed since the last read
+    const fresh: TrendingItem = { ...full.find((i) => i.id === page[0])!, id: "instagram:NEW1", original_url: "https://www.instagram.com/reel/NEW1/", author_handle: "@newauthor", created_at: new Date(Date.now() - 60_000).toISOString(), updated_at: new Date(Date.now() - 60_000).toISOString() };
+    const changedWorld = () =>
+      world({
+        items: [fresh, ...full.map((i) => (i.id === reels[5].id ? { ...i, models_done: ["Elena", "Aria"] } : i))],
+        copies: [...world().copies, copyRow(ACC, reels[4].id, "queued"), copyRow(ACC, fresh.id)],
+        saved: [...world().saved, savedRow(ACC, reels[6].id, "f3")],
+      });
+    w = world();
+    install();
+    await readView(ACC, Q());
+    w = changedWorld();
+    ev.length = 0;
+    const t2: Record<string, number> = {};
+    const moved = await readView(ACC, Q(), t2);
+    const movedEv = ev.slice();
+    const movedCold = await coldOf(ACC, Q());
+    const newPage = (movedCold?.items as TrendingItem[]).map((i) => i.id);
+    check("(i3) a changed page: the ids the early reads missed are read again (only those), and the answer equals a cold read's — the new reel, the copy and saved pointer written since, the changed row",
+      [shape(moved) === shape(movedCold), newPage.includes(fresh.id), movedEv.filter((e) => e.startsWith("rows:")), t2.kept, typeof t2.again === "number",
+        (moved?.items as TrendingItem[]).find((i) => i.id === fresh.id)?.copies?.length ?? 0, (moved?.items as TrendingItem[]).find((i) => i.id === reels[6].id)?.saved ?? null],
+      [true, true, ["rows:60", `rows:${newPage.filter((id) => !page.includes(id)).length}`], newPage.filter((id) => page.includes(id)).length, true, 1, newPage.includes(reels[6].id) ? 1 : null]);
+
+    // 3 — the key: the account and the exact query (but `since`)
+    w = world();
+    install();
+    await readView(ACC, Q());
+    ev.length = 0;
+    gate = deferred();
+    w = world({ holdIndex: () => gate.p });
+    pending = readView(ACC2, Q());
+    await tick();
+    await tick();
+    const otherAccEarly = ev.slice();
+    gate.open();
+    const b = await pending;
+    const bEv = ev.slice();
+    w = world();
+    const bCold = await coldOf(ACC2, Q());
+    check("(i4) another account, the same query: nothing started early (the first account's page never reads for it); every copies / saved read scoped to ITS account; its answer = its cold read (its own copy and saved, none of the first's)",
+      [otherAccEarly.some((e) => e.startsWith("rows:") || e.startsWith("trending_copies") || e.startsWith("saved_items")), bEv.filter((e) => /^(trending_copies|saved_items)/.test(e)).every((e) => e.includes("@B")),
+        shape(b) === shape(bCold), (b?.items as TrendingItem[]).filter((i) => i.copies?.length || i.saved).map((i) => i.id)],
+      [false, true, true, [reels[1].id]]);
+    check("(i5) the key: the account + the query as asked, `since` left out (it chooses `changed`, never the page); any other parameter, or another account, is another key",
+      [keyOf(ACC, new URLSearchParams("character=all&since=2026-12-12T00:00:00Z")) === keyOf(ACC, Q()), keyOf(ACC, new URLSearchParams("character=all&limit=30")) === keyOf(ACC, Q()),
+        keyOf(ACC, new URLSearchParams("character=c1")) === keyOf(ACC, Q()), keyOf(ACC2, Q()) === keyOf(ACC, Q())],
+      [true, false, false, false]);
+    w = world();
+    install();
+    await readView(ACC, Q());
+    ev.length = 0;
+    gate = deferred();
+    w = world({ holdIndex: () => gate.p });
+    pending = readView(ACC, new URLSearchParams("character=all&since=2026-12-12T11:00:00Z"));
+    await tick();
+    await tick();
+    const sinceEarly = ev.includes("rows:60");
+    gate.open();
+    await pending;
+    ev.length = 0;
+    gate = deferred();
+    pending = readView(ACC, new URLSearchParams("character=all&limit=30"));
+    await tick();
+    await tick();
+    const limitEarly = ev.some((e) => e.startsWith("rows:"));
+    gate.open();
+    await pending;
+    check("(i5) … a poll with `since` starts the same page early; another limit (another key) starts nothing", [sinceEarly, limitEarly], [true, false]);
+
+    // 4 — the memory capped: FIRST_PAGE_MAX keys (the oldest leaves), FIRST_PAGE_TTL_MS
+    const MAX = V.FIRST_PAGE_MAX as number;
+    const TTL = V.FIRST_PAGE_TTL_MS as number;
+    w = world();
+    install();
+    for (let k = 0; k <= MAX; k++) await readView(ACC, new URLSearchParams(`character=all&n=${k}`));
+    const startsEarly = async (sp: URLSearchParams) => {
+      ev.length = 0;
+      const g = deferred();
+      w = world({ holdIndex: () => g.p });
+      const p = readView(ACC, sp);
+      await tick();
+      await tick();
+      const yes = ev.some((e) => e.startsWith("rows:"));
+      g.open();
+      await p;
+      w = world();
+      return yes;
+    };
+    const oldestGone = !(await startsEarly(new URLSearchParams("character=all&n=0")));
+    const newestKept = await startsEarly(new URLSearchParams(`character=all&n=${MAX}`));
+    const realNow = Date.now;
+    install();
+    await readView(ACC, Q());
+    Date.now = () => realNow() + TTL - 60_000;
+    const youngKept = await startsEarly(Q());
+    Date.now = realNow;
+    install();
+    await readView(ACC, Q());
+    Date.now = () => realNow() + TTL;
+    const oldGone = !(await startsEarly(Q()));
+    Date.now = realNow;
+    check("(i6) the memory is capped: FIRST_PAGE_MAX keys (200) — past it the oldest key is forgotten, the newest kept; an entry FIRST_PAGE_TTL_MS old (10 min) starts nothing",
+      [MAX, TTL, oldestGone, newestKept, youngKept, oldGone], [200, 600_000, true, true, true, true]);
+
+    // 5 — early reads settled; `other` met last
+    let unhandled = 0;
+    const onUnhandled = () => void unhandled++;
+    process.on("unhandledRejection", onUnhandled);
+    w = world();
+    install();
+    await readView(ACC, Q());
+    w = world({ failRows: (ids) => ids.length === 60 && !ev.includes("index answered") });
+    ev.length = 0;
+    // a read that throws reads as its words here, never as the end of the golden
+    const afterFail = await readView(ACC, Q()).catch((e: unknown) => ({ threw: e instanceof Error ? e.message : String(e) }));
+    const failEv = ev.slice();
+    w = world();
+    const failCold = await coldOf(ACC, Q());
+    install();
+    await readView(ACC, Q());
+    w = world({ failIndex: true, failRows: () => true });
+    let threw = "";
+    try {
+      await readView(ACC, Q());
+    } catch (e) {
+      threw = e instanceof Error ? e.message : String(e);
+    }
+    for (let k = 0; k < 3; k++) await tick();
+    process.off("unhandledRejection", onUnhandled);
+    check("(i7) an early read that fails: the whole page read again (the answer = a cold read's); round 1 failing with early reads rejecting: the index's error, 0 unhandled rejections",
+      [shape(afterFail) === shape(failCold), failEv.filter((e) => e.startsWith("rows:")), threw, unhandled], [true, ["rows:60", "rows:60"], "the index read failed", 0]);
+    w = world();
+    install();
+    const og = deferred();
+    w = world({ holdOther: () => og.p });
+    ev.length = 0;
+    pending = readView(ACC, Q());
+    for (let k = 0; k < 4; k++) await tick();
+    const round2WhileOther = ev.includes("rows:60");
+    og.open();
+    const withOther = await pending;
+    check("(i8) the other kind's count no longer holds round 1: round 2 starts while it is still being read; the summary unchanged (other 42)",
+      [round2WhileOther, (withOther?.summary as Record<string, unknown>)?.other], [true, 42]);
+    setViewDeps(null);
   }
 }
 
