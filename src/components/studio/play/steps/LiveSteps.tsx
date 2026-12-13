@@ -158,7 +158,7 @@ export function LiveStepRow({ s, onZoom, onOpen, all }: { s: LiveStep; onZoom?: 
               {ToolIcon.copy(12)} Copy
             </button>
           </div>
-          {big ? <BigText title={s.textLabel && !s.name.toLowerCase().includes(s.textLabel.toLowerCase()) ? `${s.name} · ${s.textLabel}` : s.name} text={s.text} media={media} onZoom={onZoom ? (url) => onZoom(url, all) : undefined} onClose={() => setBig(false)} /> : null}
+          {big ? <BigText title={s.textLabel && !s.name.toLowerCase().includes(s.textLabel.toLowerCase()) ? `${s.name} · ${s.textLabel}` : s.name} text={s.text} media={s.refs ?? media} onZoom={onZoom ? (url) => onZoom(url, all) : undefined} onClose={() => setBig(false)} /> : null}
         </div>
       ) : null}
       {s.rows?.length ? (

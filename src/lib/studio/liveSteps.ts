@@ -16,6 +16,9 @@ export type LiveStep = {
   media?: readonly LiveMedia[];
   /** what the step wrote (read in place, copied whole) */
   text?: string | null;
+  /** LS3c: the references `text` names, when they are not `media` (the 3D previs shows what it made; its prompt names
+   *  the clip it was given). Show <text> lists these, else `media`. */
+  refs?: readonly LiveMedia[];
   /** the text's name where it differs from the step's ("Full prompt", "Scene") */
   textLabel?: string;
   /** what it was set to (a video step's settings: Resolution · 720p) */
