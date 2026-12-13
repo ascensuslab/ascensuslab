@@ -150,7 +150,10 @@
 .cp-tplside .pr{color:var(--m-mute);font-variant-numeric:tabular-nums}
 /* EP1 · a line under the prompt (a name the prompt misses, where {scene} goes) */
 .cp-pnote{font-size:12px;line-height:1.4;color:var(--m-mute)}
+/* the open Settings scroll (play.css .st-setsopen caps their height): every row keeps its own height — a flex item may
+   shrink to its min-height, which drew a wrapped Shape row and its Size row over the rows under them */
 .cp-sets{display:flex;flex-direction:column;gap:8px}
+.cp-sets>*{flex:none}
 .cp-sets .pg-row{min-height:28px;margin:0;padding:0;display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:8px;box-shadow:none}
 .cp-sets .pg-row>.l,.cp-sets .pg-row>.lb .l{font-size:12.5px;font-weight:400;line-height:1.25;color:var(--m-mute);white-space:normal;overflow-wrap:anywhere}
 /* AP2: the Seed = its label, the number box (empty = Random) and the dice on one line */
