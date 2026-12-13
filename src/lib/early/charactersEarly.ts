@@ -11,7 +11,10 @@
 // C1 (2026-12-13): a document load of one character's page (/characters/<uuid>) starts it too, with the same statement
 // (lib/early/characterEarly.ts, which also drops it — with her Made with read — on a write, at its start and its answer,
 // and at sign-out).
-// No dependencies: the root layout (a server component) imports this file through historyEarly.ts and characterEarly.ts.
+// P1c (2026-12-13): a document load of /trending (no query) or /saved (no `folder`) starts it too, with the same
+// statement, behind the profiles boot's path check (lib/early/profilesEarly.ts): the tiles' names are our characters'.
+// No dependencies: the root layout (a server component) imports this file through historyEarly.ts, characterEarly.ts and
+// profilesEarly.ts.
 
 /** the character list's read (src/lib/characters.ts fetchCharacters) */
 export const CHARACTERS_READ_PATH = "/api/characters";
