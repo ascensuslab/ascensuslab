@@ -9,6 +9,9 @@
 //       the fresh read runs, replaced by it; a fresh answer in hand first → never painted; another keeper or key → not;
 //       a failed read → taken down; sign-out before leaving → nothing kept; a kept paint left unread → not kept again
 //   (e) the wiring (useHistoryRuns, useTrendingView, AccountMenu)
+//   (f) HK1b: the followed profiles' minute-old copy (components/trending/profilesCopy.ts) — the store, useProfiles by
+//       behaviour (starts from it, the fresh read replaces it whole, another keeper / past 60 s / sign-out → nothing,
+//       a failed read leaves it), and Trending's kept paint with the profiles in the same render (the tiles' names)
 import "./fixtures/css-stub.mts";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -30,8 +33,9 @@ function check(name: string, got: unknown, want: unknown) {
 const L = await import("@/lib/keptList").catch(() => null);
 const HK = await import("@/components/history/historyKept").catch(() => null);
 const TK = await import("@/components/trending/trendingKept").catch(() => null);
-if (!L || !HK || !TK) {
-  check("lib/keptList.ts, history/historyKept.ts and trending/trendingKept.ts exist", [!!L, !!HK, !!TK], [true, true, true]);
+const PC = await import("@/components/trending/profilesCopy").catch(() => null);
+if (!L || !HK || !TK || !PC) {
+  check("lib/keptList.ts, history/historyKept.ts, trending/trendingKept.ts and trending/profilesCopy.ts exist", [!!L, !!HK, !!TK, !!PC], [true, true, true, true]);
   console.log(`kept-lists golden: ${pass}/${pass + fail}`);
   process.exit(1);
 }
@@ -167,6 +171,8 @@ const doc = { nodeType: 9, activeElement: null, body: null, visibilityState: "vi
 g.window ??= globalThis;
 g.document ??= doc;
 g.HTMLIFrameElement ??= class {};
+g.addEventListener ??= noop; // (useFocusRefresh wires window focus once)
+g.removeEventListener ??= noop;
 const tab = storeOf();
 g.sessionStorage = tab;
 const container = () => ({ nodeType: 1, tagName: "DIV", nodeName: "DIV", namespaceURI: "http://www.w3.org/1999/xhtml", ownerDocument: doc, addEventListener: noop, removeEventListener: noop });
@@ -303,6 +309,172 @@ const viewOf = (ids: string[], first = ids.length) => ({ ids, truncated: false, 
   asked.length = 0;
 }
 
+// ── (f) HK1b: the followed profiles' minute-old copy ──
+const prof = (handle: string) => ({ handle, name: handle.toUpperCase(), avatar_url: null, network: "instagram", country: "", reel_count: 1, post_count: 0, last_check_at: null, status: "ready", types: [], character: { id: "c1", name: "Anna Lush" } });
+const profAnswer = (...hs: string[]) => ({ profiles: hs.map(prof), source: "agency" });
+{
+  const handles = (c: { profiles: { handle: string }[] } | null) => (c ? c.profiles.map((x) => x.handle) : null);
+  PC.clearProfilesCopy();
+  let e = PC.profilesCopyEpoch();
+  check("(f1) kept for a real keeper; given within 60 s, and again (not taken once)", [
+    PC.keepProfilesCopy(A, profAnswer("p1", "p2"), { since: e, at: NOW }),
+    handles(PC.profilesCopyOf(A, NOW + PC.PROFILES_COPY_MAX_MS - 1)),
+    handles(PC.profilesCopyOf(A, NOW + 10)),
+    PC.PROFILES_COPY_MAX_MS,
+  ], [true, ["p1", "p2"], ["p1", "p2"], 60_000]);
+  check("(f2) past 60 s: nothing, and it is dropped", [handles(PC.profilesCopyOf(A, NOW + PC.PROFILES_COPY_MAX_MS + 1)), handles(PC.profilesCopyOf(A, NOW + 10))], [null, null]);
+  PC.keepProfilesCopy(A, profAnswer("p1"), { since: e, at: NOW });
+  check("(f2) a copy from the future: nothing", handles(PC.profilesCopyOf(A, NOW - 1)), null);
+  PC.keepProfilesCopy(A, profAnswer("p1"), { since: e, at: NOW });
+  check("(f3) another keeper gets nothing, and the keeper change drops it", [handles(PC.profilesCopyOf(B, NOW + 10)), handles(PC.profilesCopyOf(A, NOW + 10))], [null, null]);
+  PC.keepProfilesCopy(A, profAnswer("p1"), { since: e, at: NOW });
+  check("(f4) \"me\" / \"\" are never kept; a look as \"me\" gets nothing and drops nothing", [
+    PC.keepProfilesCopy("me", profAnswer("m"), { since: e, at: NOW }),
+    PC.keepProfilesCopy("", profAnswer("m"), { since: e, at: NOW }),
+    handles(PC.profilesCopyOf("me", NOW + 10)),
+    handles(PC.profilesCopyOf(A, NOW + 10)),
+  ], [false, false, null, ["p1"]]);
+  check("(f5) not a list: refused", PC.keepProfilesCopy(A, { profiles: "x", source: "agency" }, { since: e, at: NOW }), false);
+  PC.clearProfilesCopy();
+  check("(f5) sign-out: the copy goes; a read that started before keeps nothing; one after does", [
+    handles(PC.profilesCopyOf(A, NOW + 10)),
+    PC.keepProfilesCopy(A, profAnswer("old"), { since: e, at: NOW }),
+    handles(PC.profilesCopyOf(A, NOW + 10)),
+    PC.keepProfilesCopy(A, profAnswer("new"), { since: PC.profilesCopyEpoch(), at: NOW }),
+    handles(PC.profilesCopyOf(A, NOW + 10)),
+  ], [null, false, null, true, ["new"]]);
+  PC.clearProfilesCopy();
+  e = PC.profilesCopyEpoch();
+}
+{
+  const { act, createElement: h } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { useProfiles } = await import("@/components/trending/TrendingProfiles");
+  const { useTrendingView } = await import("@/components/trending/useTrendingView");
+  const { TeamProvider } = await import("@/lib/useTeam");
+  const { soloSeed } = await import("@/lib/team");
+  type P = ReturnType<typeof useProfiles>;
+  let seen: P | null = null;
+  let firstRender: string[] | null | undefined;
+  const hs = (p: P | null) => (p?.profiles ? p.profiles.map((x) => x.handle) : null);
+  function Probe() {
+    const p = useProfiles(true);
+    if (firstRender === undefined) firstRender = hs(p);
+    seen = p;
+    return null;
+  }
+  const mount = async (who = A, el: () => unknown = () => h(Probe)) => {
+    const root = createRoot(container() as unknown as Element);
+    firstRender = undefined;
+    await act(async () => {
+      root.render(h(TeamProvider, { team: soloSeed(who, "Me"), children: el() as never }));
+    });
+    return root;
+  };
+  const tick = (ms = 5) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  const answerOf = async (re: RegExp, body: unknown, ok = true) => {
+    const i = asked.findIndex((a) => re.test(a.url));
+    if (i < 0) throw new Error(`no read asked for ${re}`);
+    const [a] = asked.splice(i, 1);
+    await act(async () => a.answer(body, ok));
+    await tick();
+    return a.url;
+  };
+  const leave = (root: ReturnType<typeof createRoot>) => act(async () => root.unmount());
+  const PROF = /\/api\/trending\/profiles$/;
+  const copyHs = (who: string) => { const c = PC.profilesCopyOf(who); return c ? c.profiles.map((x) => x.handle) : null; };
+  asked.length = 0;
+  PC.clearProfilesCopy();
+
+  // 1. a first visit: no copy, one read, its answer becomes the copy
+  let r = await mount();
+  check("(f6) a first visit: nothing at first, one profiles read", [firstRender, asked.length, asked[0]?.url], [null, 1, "/api/trending/profiles"]);
+  await answerOf(PROF, profAnswer("p1", "p2"));
+  check("(f6) its answer shows and is kept as the copy", [hs(seen), copyHs(A)], [["p1", "p2"], ["p1", "p2"]]);
+  await leave(r);
+
+  // 2. a view mounting within the minute starts from the copy; its fresh read is made and replaces it whole
+  r = await mount();
+  check("(f7) the next mount's FIRST render has the copy; the fresh read is still made", [firstRender, asked.length], [["p1", "p2"], 1]);
+  await answerOf(PROF, profAnswer("p3"));
+  check("(f7) the fresh answer replaces the list whole (no merge) and becomes the copy", [hs(seen), copyHs(A)], [["p3"], ["p3"]]);
+  await leave(r);
+
+  // 3. the same answer again: shown, the copy flag gone (a later equal answer keeps the list as it is)
+  r = await mount();
+  await answerOf(PROF, profAnswer("p3"));
+  const list1 = seen!.profiles;
+  await act(async () => seen!.reload());
+  await answerOf(PROF, profAnswer("p3"));
+  check("(f7) an unchanged fresh answer after the first keeps the list (same array, the grid's rows key on it)", [hs(seen), seen!.profiles === list1], [["p3"], true]);
+  await leave(r);
+
+  // 4. a failed fresh read leaves the copy shown (and says the error), and the copy stays
+  r = await mount();
+  check("(f8) painted from the copy", firstRender, ["p3"]);
+  await answerOf(PROF, { error: "The agency is down" }, false);
+  check("(f8) its read fails → the copy stays shown, the error is kept, the copy is not dropped", [hs(seen), seen!.error, copyHs(A)], [["p3"], "The agency is down", ["p3"]]);
+  await leave(r);
+
+  // 5. another keeper gets nothing (and the copy goes)
+  r = await mount(B);
+  check("(f9) another keeper: nothing at first", firstRender, null);
+  await answerOf(PROF, profAnswer("b1"));
+  check("(f9) its own answer shows and becomes its copy; the first keeper's is gone", [hs(seen), copyHs(B), copyHs(A)], [["b1"], ["b1"], null]);
+  await leave(r);
+
+  // 6. past 60 s: nothing
+  const realNow = Date.now;
+  Date.now = () => realNow() + PC.PROFILES_COPY_MAX_MS + 1_000;
+  try {
+    r = await mount(B);
+    check("(f10) past 60 s: nothing at first", firstRender, null);
+    await answerOf(PROF, profAnswer("b2"));
+    await leave(r);
+  } finally {
+    Date.now = realNow;
+  }
+
+  // 7. sign-out: nothing after it, and a read in flight at it keeps nothing
+  PC.keepProfilesCopy(B, profAnswer("b3"), { since: PC.profilesCopyEpoch() });
+  PC.clearProfilesCopy();
+  r = await mount(B);
+  check("(f11) sign-out: the next mount starts with nothing", firstRender, null);
+  PC.clearProfilesCopy();
+  await answerOf(PROF, profAnswer("b4"));
+  check("(f11) a read that started before the sign-out keeps nothing", copyHs(B), null);
+  await leave(r);
+
+  // 8. Trending's kept paint carries the profiles in the same render (the tiles' character names)
+  TK.trendingKept.reset();
+  tab.m.clear();
+  type V = ReturnType<typeof useTrendingView>;
+  let both: { items: string | null; prof: string[] | null }[] = [];
+  function Page() {
+    const v: V = useTrendingView("kind=reels", true, { live: false });
+    const p = useProfiles(true);
+    const row = { items: v.items ? v.items.map((i) => i.id).join(",") : null, prof: hs(p) };
+    const last = both[both.length - 1];
+    if (!last || last.items !== row.items || JSON.stringify(last.prof) !== JSON.stringify(row.prof)) both.push(row);
+    return null;
+  }
+  r = await mount(A, () => h(Page));
+  await tick();
+  await answerOf(/\/api\/trending\/view\?/, viewOf(["t1", "t2"]));
+  await answerOf(PROF, profAnswer("n1"));
+  await leave(r);
+  both = [];
+  r = await mount(A, () => h(Page));
+  await tick();
+  const paint = both.find((x) => x.items === "t1,t2");
+  check("(f12) coming back to Trending: the kept tiles paint with the profiles already there (names), before either read answers", [paint, asked.length], [{ items: "t1,t2", prof: ["n1"] }, 2]);
+  await answerOf(/\/api\/trending\/view\?/, viewOf(["t3"]));
+  await answerOf(PROF, profAnswer("n2"));
+  check("(f12) both fresh answers replace them", both[both.length - 1], { items: "t3", prof: ["n2"] });
+  await leave(r);
+  asked.length = 0;
+}
+
 // ── (e) the wiring ──
 {
   const hr = src("src/components/history/useHistoryRuns.ts");
@@ -328,6 +500,14 @@ const viewOf = (ids: string[], first = ids.length) => ({ ids, truncated: false, 
   const menu = src("src/components/shell/AccountMenu.tsx");
   const so = menu.slice(menu.indexOf("async function signOut()"), menu.indexOf('router.push("/login")', menu.indexOf("async function signOut()")));
   check("(e) sign-out clears both kept lists, after the Supabase sign-out", [/await createClient\(\)\.auth\.signOut\(\);/.test(so), /\n\s*clearHistoryKept\(\);/.test(so), /\n\s*clearTrendingKept\(\);/.test(so)], [true, true, true]);
+  check("(f) sign-out also clears the profiles' copy", /\n\s*clearProfilesCopy\(\);/.test(so), true);
+  const tp = src("src/components/trending/TrendingProfiles.tsx");
+  check("(f) useProfiles: starts from this keeper's copy when on; keeps each clean answer since the epoch it started in; shows only this keeper's list", [
+    /const c = on \? profilesCopyOf\(who\) : null;\s*return c \? \{ \.\.\.c, who, copy: true \} : null;/.test(tp),
+    /const since = profilesCopyEpoch\(\);/.test(tp),
+    /keepProfilesCopy\(who, d, \{ since \}\);/.test(tp),
+    /const shown = state && state\.who === who \? state : null;/.test(tp),
+  ], [true, true, true, true]);
 }
 
 console.log(`kept-lists golden: ${pass}/${pass + fail}`);

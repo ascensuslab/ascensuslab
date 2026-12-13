@@ -37,6 +37,7 @@ import { dropLibraryEarly } from "@/lib/early/libraryEarly";
 import { dropSavedEarly } from "@/lib/early/savedEarly";
 import { clearHistoryKept } from "@/components/history/historyKept";
 import { clearTrendingKept } from "@/components/trending/trendingKept";
+import { clearProfilesCopy } from "@/components/trending/profilesCopy";
 import { setViewAs } from "@/components/shell/ViewAsNotice";
 import { VIEW_AS_COPY, type ViewAsState } from "@/lib/viewAs";
 
@@ -285,6 +286,7 @@ export default function AccountMenu({ name, email, onClose, phone = false, dubbi
     dropSavedEarly(); // SP-W5 16: nor Saved's first list page and tree (lib/early/savedEarly.ts)
     clearHistoryKept(); // HK1: nor History's kept list (history/historyKept.ts)
     clearTrendingKept(); // HK1: nor Trending's kept view (trending/trendingKept.ts)
+    clearProfilesCopy(); // HK1b: nor the followed profiles' minute-old copy (trending/profilesCopy.ts)
     router.push("/login");
     router.refresh();
   }
