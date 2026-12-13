@@ -1,0 +1,46 @@
+# LS2 · Engine tries show their steps as they happen (Motion control, Seedance creative) — 2026-12-13
+
+**Asked (Bartolic, 12-13 12:25Z, project thread, with a screenshot of a Motion control try showing only "Sent with it"
+and "Prompt: No prompt"):** "In Motion Roll [Motion control], we have too little information, whereas in Character
+Shrub [Character swap], we have too much agency … what's important is that we see all the steps, we see what was used,
+how, the kind of timeline of the event, what happened, what was used, and it should be in real time, so generations
+don't feel like they're just stagnating … we should be able to see all the prompts, everything that was used in the
+process." (His HappyWan run that morning: 17 min, 14 of them at Atlas; he had to ask whether it was stuck.)
+
+## What changed
+
+- **One shared list** of an engine try's steps: `components/studio/play/steps/LiveSteps.tsx` (built by the Character swap
+  thread, CS3, so both engines use the very same view) with its shape in `lib/studio/liveSteps.ts` (pure). A step: a mark
+  (done · pulsing amber running · grey waiting · failed), its name, one line (model · price · how long it took, or the
+  live time while it runs), what it used or made (thumbs open the shared Lightbox; a video wears a play mark; names only
+  on hover / in the Lightbox, no tags on tiles), what it wrote (read in place, Copy) and — new here — its settings rows.
+  View and copy only: nothing edits or re-runs a step.
+- **Motion control** (`custom:happywan-video`): Clip cut → (Skeleton: her pose found · her mask (SAM 3) · skeleton
+  driver | Depth map · depth map fitted · face marks | 3D previs (its own prompt) · fitted) → scene description (Gemini
+  3.8 Flash, its text) → **Full prompt** (exactly what HappyWan read — fixes "No prompt") → **HappyWan**: @Video1 (the
+  driver, named for the Control) and her videos, @Image1… named Face, Angle, Expression, Bust, Body, More of her; its
+  settings (seed -1 = Random); its price; "Generating at Atlas" with the live time while it waits there. The steps still
+  to come are listed, waiting, from the start (read from the run's Control and Scene tick: `hwPlanOf` = the recipe's own
+  order and readHwAsk's scene rule).
+- **Seedance creative** (`custom:seedance-creative-video`): Prompt written (Gemini 4 Neon, the clip and pictures it saw)
+  → Checked (passed / N problems, word count, the checker's words) → Repaired (only when the check failed; then Neon's
+  first prompt shows too) → **Full prompt** → **Seedance 2.5** (its pictures in @Image order, settings, price, at Atlas).
+  The plan step shows only when it fails.
+- **Where:** the try's side panel. While an engine try runs the panel is open (engine · her, then the steps live); once
+  it ends: Use again, engine · her, Sent with it, then the steps in place of the Prompt box. Plain models are unchanged.
+  The total so far sits beside "Steps" (a model step's price from its outputs, an LLM step's from its row).
+
+## How it reads (no extra paid call, no new route)
+
+`steps/useRunSteps.ts`: the run's `inputs` once, then `workflow_steps` by `run_id` (indexed; RLS select-own, as
+`calls.ts` / `useToolViews` read) every 3 s **only while the try runs and the tab shows**, and only the rows not settled
+yet (a done step never changes); one last read when it ends, then kept for the visit (going back to a try reads nothing).
+The ET2 `getRun` read of Seedance creative's prompt is gone (its prompt is its Full prompt step). The mapping is pure:
+`lib/studio/runSteps.ts` (`hwLiveSteps`, `scLiveSteps`, `liveStepsOf`, `hwPlanOf`, `settingsRowsOf`, `usdOfRow`).
+
+## Checked
+
+`npm run live-steps:golden` 13/13 (new); repinned: `seedance-creative:golden` E3 (the try shows its steps, not the
+getRun prompt), `studio-open:golden` (engine tries read their own rows, no run-view request). The mapper was run over the
+real 12-13 Motion control run (depth map + face, 720p): 7 steps, $1.80 + $0.0032, HappyWan "took 15 min 3 s". Screens
+`/mnt/project-files/live-steps-ls2/` (a temporary dev page rendering the real panel over that run's rows; deleted).
