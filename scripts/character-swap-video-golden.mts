@@ -387,18 +387,20 @@ ok(usd(generateUsd({ stop: false, seconds: 11, quality: "720p", tries: 1 , cutou
 ok(VIDEO_PRICES.wan["720p"] === 0.126 && VIDEO_PRICES.wan["480p"] === 0.061 && VIDEO_PRICES.cutout.bria === 0.02, "P the rates");
 ok(clock(0.5, true) === "0:00.50" && clock(8) === "0:08" && clock(63.2) === "1:03", "P the clock");
 const custom = readFileSync("src/components/studio/play/engineCustom.tsx", "utf8");
-ok(/tag: "Her, in your reel", price: "≈ \$1\.60 an 11 s reel", icon: null, custom: true,/.test(custom) && /a second at 720p/.test(custom) && /at 480p/.test(custom), "P the menu's row and pane");
+// HFD7 REPIN (2026-12-13, the owner: "remove character swap please"): the menu no longer lists the video Character swap
+ok(!/tag: "Her, in your reel"/.test(custom) && /remove character swap please/.test(custom) && /a second at 720p/.test(custom) && /at 480p/.test(custom), "P HFD7: no menu row for the video Character swap (its pane's words stay for old tries)");
 // PR1 (12-03): while NEON_VIDEO_OFF is set the row is listed, not pickable, chip "Unavailable"; the recipe and the reel
 // recipe say why they may not run; the route refuses a new run
 {
   const { customRows } = await import("@/components/studio/play/engineCustom");
   const { NEON_VIDEO_OFF } = await import("@/lib/reels/definition");
   const { reel } = await import("@/lib/recipes/reel");
-  const row = customRows("video")[0];
+  const listed = customRows("video").some((r) => r.id === CHARACTER_SWAP_VIDEO);
   const route = readFileSync("src/app/api/studio/swap/video/route.ts", "utf8");
-  ok(!!NEON_VIDEO_OFF && !row.ready && row.chip === "Unavailable" && row.why === NEON_VIDEO_OFF && characterSwapVideo.off?.() === NEON_VIDEO_OFF && reel.off?.() === NEON_VIDEO_OFF &&
+  // HFD7 REPIN (2026-12-13): not in the menu at all now (was: listed "Unavailable")
+  ok(!!NEON_VIDEO_OFF && !listed && characterSwapVideo.off?.() === NEON_VIDEO_OFF && reel.off?.() === NEON_VIDEO_OFF &&
     /if \(NEON_VIDEO_OFF\) return Response\.json\(\{ error: NEON_VIDEO_OFF \}, \{ status: 409 \}\)/.test(route),
-    "PR1 the engine is off: Unavailable in the menu, both recipes off, the route refuses");
+    "PR1 the engine is off: not in the menu (HFD7), both recipes off, the route refuses");
 }
 
 // ── S ──

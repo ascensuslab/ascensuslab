@@ -23,7 +23,7 @@ import { strict as assert } from "node:assert";
 import { readFileSync, statSync } from "node:fs";
 import {
   HW_VIDEO_TOTAL_S, HW_VIDEOS_MAX, hwVideoRoleOf, hwVideosOf,
-  HW_CLIP_MAX_S, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
+  HW_CLAY_MODEL, HW_CLAY_USD_PER_S, clayUsdOf, hwClayPrompt, hwHasScene, HW_CLIP_MAX_S, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
   type HwRefs,
 } from "@/lib/happywan/model";
 import { happywan, hwPromptOf } from "@/lib/recipes/happywan";
@@ -172,8 +172,8 @@ await ok("W1 the system workflow is valid, its slug maps to the recipe, and only
   assert.equal(wf.slug, HW_SLUG);
   assert.equal(recipeForNewRun({ id: null, slug: wf.slug, version: wf.version, definition: wf.definition })?.slug, HW_SLUG);
   assert.equal(RECIPES[HW_SLUG], happywan);
-  assert.deepEqual(wf.definition.steps.map((s) => s.key), [HW_STEP.clip, HW_STEP.points, HW_STEP.mask, HW_STEP.driver, HW_STEP.depth, HW_STEP.fit, HW_STEP.marks, HW_STEP.scene, HW_STEP.prompt, HW_STEP.video]);
-  assert.deepEqual(wf.definition.steps.filter((s) => s.kind === "model").map((s) => (s.with as Record<string, unknown>).model), [HW_SAM, HW_MODEL]);
+  assert.deepEqual(wf.definition.steps.map((s) => s.key), [HW_STEP.clip, HW_STEP.points, HW_STEP.mask, HW_STEP.driver, HW_STEP.depth, HW_STEP.fit, HW_STEP.marks, HW_STEP.clay, HW_STEP.clayFit, HW_STEP.scene, HW_STEP.prompt, HW_STEP.video]);
+  assert.deepEqual(wf.definition.steps.filter((s) => s.kind === "model").map((s) => (s.with as Record<string, unknown>).model), [HW_SAM, HW_CLAY_MODEL, HW_MODEL]);
   assert.deepEqual(providersOfRun(wf.definition.steps, ask()), ["atlas"]);
   // HFD1: the scene (an llm step) only when the press asks for it — then the account's OpenRouter key is asked for too
   assert.deepEqual(providersOfRun(wf.definition.steps, { ...ask(), control: "depthFace", scene: true }), ["atlas", "openrouter"]);
@@ -251,7 +251,7 @@ await ok("W3 the recipe: clip → points → SAM 3 (her points) → driver → p
   };
   const pts = [{ x: 421, y: 711, label: 1 }, { x: 654, y: 980, label: 1 }];
   const a = await run({ points: pts, cut: 9 });
-  assert.equal(a.seq, "node:clip node:points node:mask node:driver skip:depth skip:depthFit skip:faceMarks skip:scene code:prompt node:video");
+  assert.equal(a.seq, "node:clip node:points node:mask node:driver skip:depth skip:depthFit skip:faceMarks skip:clay skip:clayFit skip:scene code:prompt node:video");
   assert.deepEqual(a.f("clip"), { op: "trim", video: S("u/reel.mp4"), seconds: HW_CLIP_MAX_S, fps: 30 });
   assert.deepEqual(a.f("mask"), { model: HW_SAM, video: S("u/clip.mp4"), prompt: "woman", point_prompts: pts, apply_mask: false, characterId: "c1" });
   assert.deepEqual(a.f("driver"), { op: "driver", video: S("u/clip.mp4"), mask: S("g/mask.mp4"), grow: 10 });
@@ -295,7 +295,7 @@ await ok("W4 the depth map: clip (15 s) → depth → fit to the clip → prompt
     return { seq: calls.map((c) => `${c.kind}:${c.key}`).join(" "), f: (k: string) => calls.find((c) => c.key === k)!.fields! };
   };
   const d = await run("depth", 12);
-  assert.equal(d.seq, "node:clip skip:points skip:mask skip:driver node:depth node:depthFit skip:faceMarks skip:scene code:prompt node:video");
+  assert.equal(d.seq, "node:clip skip:points skip:mask skip:driver node:depth node:depthFit skip:faceMarks skip:clay skip:clayFit skip:scene code:prompt node:video");
   assert.equal(d.f("clip").seconds, 15, "only SAM 3 stops at 10 s");
   assert.deepEqual(d.f("depth"), { video: S("u/clip.mp4") });
   assert.deepEqual(d.f("depthFit"), { op: "fit", video: S("u/depth-raw.mp4"), like: S("u/clip.mp4") });
@@ -303,7 +303,7 @@ await ok("W4 the depth map: clip (15 s) → depth → fit to the clip → prompt
   assert.equal(d.f("video").duration, 12);
   assert.match(String(d.f("video").prompt), /@Video1 is a grayscale depth map/);
   const z = await run("none", 14);
-  assert.equal(z.seq, "node:clip skip:points skip:mask skip:driver skip:depth skip:depthFit skip:faceMarks skip:scene code:prompt node:video");
+  assert.equal(z.seq, "node:clip skip:points skip:mask skip:driver skip:depth skip:depthFit skip:faceMarks skip:clay skip:clayFit skip:scene code:prompt node:video");
   assert.deepEqual(z.f("video").reference_videos, [S("u/clip.mp4")]);
   assert.match(String(z.f("video").prompt), /The woman in @Video1 is someone else/);
 });
@@ -332,7 +332,7 @@ await ok("W5 the depth map + face: clip → depth → fit → her face marks on 
   };
   const setting = (r: { f: (k: string) => Record<string, unknown> }) => String(r.f("video").prompt).split("\n")[6];
   const a = await run({ control: "depthFace", scene: true });
-  assert.equal(a.seq, "node:clip skip:points skip:mask skip:driver node:depth node:depthFit node:faceMarks node:scene code:prompt node:video");
+  assert.equal(a.seq, "node:clip skip:points skip:mask skip:driver node:depth node:depthFit node:faceMarks skip:clay skip:clayFit node:scene code:prompt node:video");
   assert.equal(a.f("clip").seconds, 15);
   assert.deepEqual(a.f("faceMarks"), { op: "face", video: S("u/depth.mp4"), like: S("u/clip.mp4") }, "the marks from the clip, on the fitted depth map");
   assert.deepEqual(a.f("scene"), { model: HW_SCENE_MODEL, system: HW_SCENE_SYSTEM, user: HW_SCENE_ASK, video: S("u/clip.mp4"), maxSeconds: HW_REEL_MAX_S, max_tokens: 2000 }, "Gemini watches the clip, not the depth map");
@@ -342,18 +342,19 @@ await ok("W5 the depth map + face: clip → depth → fit → her face marks on 
   assert.equal(setting(a), "SETTING (the place, its colours and its light; @Video1 carries none of them): She sits on a bed in a white bedroom. Soft daylight. The sound of @Video1.");
   // no scene asked: the step skipped, the plain SETTING
   const b = await run({ control: "depthFace" });
-  assert.equal(b.seq, "node:clip skip:points skip:mask skip:driver node:depth node:depthFit node:faceMarks skip:scene code:prompt node:video");
+  assert.equal(b.seq, "node:clip skip:points skip:mask skip:driver node:depth node:depthFit node:faceMarks skip:clay skip:clayFit skip:scene code:prompt node:video");
   assert.equal(setting(b), "SETTING: the place, light and sound of @Video1 around her.");
   // the scene step skipped on a failure ({} — no key, a refusal) or an empty answer: the plain SETTING, the run goes on
   for (const ans of [{}, { text: "   " }]) assert.equal(setting(await run({ control: "depthFace", scene: true, sceneAnswer: ans })), "SETTING: the place, light and sound of @Video1 around her.");
   // the plain depth map with the scene: no marks
   const c = await run({ control: "depth", scene: true });
-  assert.equal(c.seq, "node:clip skip:points skip:mask skip:driver node:depth node:depthFit skip:faceMarks node:scene code:prompt node:video");
+  assert.equal(c.seq, "node:clip skip:points skip:mask skip:driver node:depth node:depthFit skip:faceMarks skip:clay skip:clayFit node:scene code:prompt node:video");
   assert.deepEqual(c.f("video").reference_videos, [S("u/depth.mp4")]);
   assert.match(setting(c), /^SETTING \(the place/);
   await assert.rejects(run({ control: "depthFace", marks: {} }), /face marks were not drawn/);
-  // a run started before HFD1 (its outline without the two steps): no skip asked for a step it has no row for
-  const old = { ...wf.definition, steps: wf.definition.steps.filter((x) => x.key !== HW_STEP.marks && x.key !== HW_STEP.scene) };
+  // a run started before HFD1 (its outline without the two steps; HFD7: nor the 3D previs's two): no skip asked for a step
+  // it has no row for
+  const old = { ...wf.definition, steps: wf.definition.steps.filter((x) => ![HW_STEP.marks, HW_STEP.scene, HW_STEP.clay, HW_STEP.clayFit].includes(x.key as never)) };
   const seen: string[] = [];
   const oldIns: Record<string, unknown> = { ...ask(), characterId: "c1", control: "depth" };
   const oldAns: Record<string, Record<string, unknown>> = { clip: { url: S("u/clip.mp4"), cut: 8, seconds: 8 }, depth: { url: S("u/d.mp4") }, depthFit: { url: S("u/df.mp4") }, video: { video: S("g/o.mp4") } };
@@ -365,6 +366,66 @@ await ok("W5 the depth map + face: clip → depth → fit → her face marks on 
     skip: async (key) => void seen.push(`skip:${key}`),
   });
   assert.equal(seen.join(" "), "node:clip skip:points skip:mask skip:driver node:depth node:depthFit code:prompt node:video");
+});
+
+await ok("W6 HFD7 the 3D previs: clip → Wan 3.0 480p on Atlas (the clip as @Video1, the mouth version) → fit → the scene → prompt → HappyWan with the clay as @Video1", async () => {
+  const wf = systemWorkflow(hwDefinition);
+  const run = async (o: { scene?: unknown; clay?: Record<string, unknown> }) => {
+    const calls: { kind: string; key: string; fields?: Record<string, unknown> }[] = [];
+    const answers: Record<string, Record<string, unknown>> = {
+      clip: { url: S("u/clip.mp4"), cut: 8, seconds: 8 },
+      clay: o.clay ?? { video: S("u/clay.mp4"), url: S("u/clay.mp4") },
+      clayFit: { url: S("u/clay-fit.mp4"), seconds: 8 },
+      scene: { text: "She sits on a bed in a white bedroom. Soft daylight." },
+      video: { video: S("g/out.mp4") },
+    };
+    const inputs: Record<string, unknown> = { ...ask(), characterId: "c1", control: "clay", ...(o.scene === undefined ? {} : { scene: o.scene }) };
+    await happywan.run({
+      runId: "r", outline: wf.definition, input: (k) => inputs[k],
+      node: async (key, fields) => (calls.push({ kind: "node", key, fields }), answers[key] ?? {}),
+      code: async (key, fn, fields) => (calls.push({ kind: "code", key }), fn(fields)),
+      map: async () => ({}),
+      skip: async (key) => void calls.push({ kind: "skip", key }),
+    });
+    return { seq: calls.map((c) => `${c.kind}:${c.key}`).join(" "), f: (k: string) => calls.find((c) => c.key === k)!.fields! };
+  };
+  const a = await run({ scene: true });
+  assert.equal(a.seq, "node:clip skip:points skip:mask skip:driver skip:depth skip:depthFit skip:faceMarks node:clay node:clayFit node:scene code:prompt node:video");
+  assert.equal(a.f("clip").seconds, 15);
+  assert.deepEqual(a.f("clay"), { model: HW_CLAY_MODEL, prompt: hwClayPrompt(8), refers: [{ url: S("u/clip.mp4"), type: "video" }], resolution: "480p", duration: 8, ratio: "adaptive", audio: false, characterId: "c1" });
+  assert.equal(HW_CLAY_MODEL, "alibaba/wan-3.0/reference-to-video", "Wan 3.0 on Atlas (the owner: \"use atlas\")");
+  assert.deepEqual(a.f("clayFit"), { op: "fit", video: S("u/clay.mp4"), like: S("u/clip.mp4") }, "the clip's size, 30 fps and its sound");
+  assert.deepEqual(a.f("video").reference_videos, [S("u/clay-fit.mp4")]);
+  const p = String(a.f("video").prompt);
+  assert.match(p, /@Video1 is a grey 3D clay previsualization/);
+  assert.match(p, /as the dummy's jaw in @Video1 does/);
+  assert.match(p, /^SETTING \(the place, its colours and its light; @Video1 carries none of them\): She sits on a bed/m);
+  // the mouth version: a blank egg head, ONLY the jaw opening; the clip is @Video1; the clip's seconds
+  const cp = hwClayPrompt(8);
+  assert.match(cp, /egg-shaped head with a flat unbroken front plane and completely blank surface keeping only minimal neutral lower-jaw opening strictly synced to speech timing, so the jaw opening is the only feature on the head/);
+  assert.ok(!/\beyes?\b|eyelid|brow/i.test(cp) && !/Video 1/.test(cp) && /the 8-second timing frame for frame from @Video1\./.test(cp));
+  assert.match(hwClayPrompt(40), /the 15-second timing/);
+  // no scene asked: skipped; no clay made: the run stops in words
+  assert.equal((await run({})).seq, "node:clip skip:points skip:mask skip:driver skip:depth skip:depthFit skip:faceMarks node:clay node:clayFit skip:scene code:prompt node:video");
+  await assert.rejects(run({ clay: {} }), /The 3D previs was not made\./);
+  // the press: only Atlas billed (+ OpenRouter for the scene); the scene flag kept for the clay
+  assert.deepEqual(providersOfRun(wf.definition.steps, { ...ask(), control: "clay", scene: false }), ["atlas"]);
+  assert.deepEqual(providersOfRun(wf.definition.steps, { ...ask(), control: "clay", scene: true }), ["atlas", "openrouter"]);
+  const r = readHwAsk({ ...ask(), control: "clay", scene: true }, own);
+  assert.ok(!("error" in r) && r.control === "clay" && r.scene === true);
+  assert.ok(hwHasScene("clay") && !hwIsDepth("clay"));
+  // the price (the owner: "when that is selected it should reflect in the cost"): Wan 3.0 480p $0.04/s of the video made
+  assert.equal(HW_CLAY_USD_PER_S, 0.04);
+  assert.equal(clayUsdOf(8), 0.32);
+  assert.equal(clayUsdOf(15), 0.6);
+  assert.equal(controlUsdOf(8, "clay"), 0.32);
+  assert.equal(hwUsdOf(8, 0.36, "clay"), 1.04, "HappyWan 8 s (+ the driver's 8 s) $0.72 + the 3D previs $0.32");
+  // nothing of WaveSpeed in it (the owner 12-13: "dont ever use wavespeed except for that dubbing model"): a model step on
+  // the account's Atlas key
+  const st = wf.definition.steps.find((x) => x.key === HW_STEP.clay)!;
+  assert.equal(st.kind, "model");
+  assert.equal((st.with as Record<string, unknown>).model, HW_CLAY_MODEL);
+  assert.ok(!/wavespeed/i.test(HW_CONTROLS.find((c) => c.key === "clay")!.says + st.title));
 });
 
 // ── M · the media node ──
@@ -421,9 +482,11 @@ await ok("S1 the engine: a Video Studio engine; her pictures by default as round
 await ok("S2 the bar's settings round-trip; picks are hers only while she is picked; the outfit keeps its Library words", () => {
   assert.deepEqual(readHwSettings(undefined), HW_DEFAULTS);
   assert.equal(HW_DEFAULTS.control, "skeleton");
-  assert.deepEqual(HW_CONTROLS.map((c) => c.key), ["skeleton", "depth", "depthFace", "none"]);
-  assert.deepEqual(HW_CONTROLS.map((c) => c.label), ["Skeleton", "Depth map", "Depth map + face", "None"]);
+  assert.deepEqual(HW_CONTROLS.map((c) => c.key), ["skeleton", "depth", "depthFace", "clay", "none"]);
+  assert.deepEqual(HW_CONTROLS.map((c) => c.label), ["Skeleton", "Depth map", "Depth map + face", "3D previs", "None"]);
   assert.equal(HW_CONTROLS.find((c) => c.key === "depthFace")!.tag, "Testing");
+  assert.equal(HW_CONTROLS.find((c) => c.key === "clay")!.tag, "Testing");
+  assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, control: "clay" })).control, "clay");
   assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, control: "depthFace" })).control, "depthFace");
   assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, control: "depth" })).control, "depth");
   assert.ok(!("control" in hwSettingsValue(HW_DEFAULTS)), "the default is not stored");
@@ -679,6 +742,7 @@ await ok("V6 Generate: a video of her is enough; 45 s of videos at most; their s
 await ok("V7 HFD5: every Control has its preview clip and poster in public/ (the reel beside what the control makes)", () => {
   for (const c of HW_CONTROLS) {
     const p = hwControlPreview(c.key);
+    assert.ok(p, c.key);
     for (const u of [p.src, p.poster]) assert.ok(statSync(`public${u}`).size > 1000, `${c.key}: ${u}`);
   }
 });

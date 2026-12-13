@@ -9,7 +9,7 @@ import { Icon, Menu } from "@/components/blueprints/bits";
 import { SeedSetting, Setting } from "@/components/playground/InputsPanel";
 import { isShapeField } from "@/lib/studio/play";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
-import { HW_CONTROLS, HW_MAX_PICS, HW_PROMPT_MAX, HW_REF_KEYS, HW_SCENE_TOKEN, hwControlOf, hwIsDepth, hwMaxSecondsOf, outfitWordsOf } from "@/lib/happywan/model";
+import { HW_CONTROLS, HW_MAX_PICS, HW_PROMPT_MAX, HW_REF_KEYS, HW_SCENE_TOKEN, hwControlOf, hwHasScene, hwIsDepth, hwMaxSecondsOf, outfitWordsOf } from "@/lib/happywan/model";
 import { HW_WORDS, hwControlPreview } from "@/lib/studio/happywanEngine";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import ShapePicker from "../ShapePicker";
@@ -154,7 +154,7 @@ export function HwBlock({ c, hasHer, reelReady, incoming, aim, onAdd, onHerPhoto
 
 /** HFD2: the prompt HappyWan gets — the engine's for what is in the bar until it is typed over; Reset = the engine's */
 function HwPrompt({ c }: { c: HwApi }) {
-  const depth = hwIsDepth(c.settings.control);
+  const depth = hwHasScene(c.settings.control);
   const status = c.ownPrompt ? "yours · edit it freely" : `written from her ${c.videos.length ? "videos" : "pictures"} · edit it freely`;
   return (
     <section className="bp-sec hv" aria-label="The prompt">
@@ -216,7 +216,7 @@ export function HwFoot({ c, phone, onGenerate }: { c: HwApi; phone: boolean; onG
           className="bp-gen"
           onClick={onGenerate}
           disabled={!!c.blocked}
-          title={c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}: HappyWan on your Atlas key (it bills the ${c.seconds ?? ""} s it watches and the video's${c.videos.length ? `, and her videos' ${c.videoSeconds !== null ? `${Math.round(c.videoSeconds)} s` : "seconds"}` : ""})${c.settings.control === "skeleton" ? " + SAM 3" : hwIsDepth(c.settings.control) ? " + the depth map (the app's WaveSpeed key) + the scene description (your OpenRouter key)" : ""}`}
+          title={c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}: HappyWan on your Atlas key (it bills the ${c.seconds ?? ""} s it watches and the video's${c.videos.length ? `, and her videos' ${c.videoSeconds !== null ? `${Math.round(c.videoSeconds)} s` : "seconds"}` : ""})${c.settings.control === "skeleton" ? " + SAM 3" : hwIsDepth(c.settings.control) ? " + the depth map (the app's WaveSpeed key) + the scene description (your OpenRouter key)" : c.settings.control === "clay" ? " + the 3D previs (Wan 3.0 480p, the app's WaveSpeed key) + the scene description (your OpenRouter key)" : ""}`}
         >
           {Icon.spark(14)}
           Generate

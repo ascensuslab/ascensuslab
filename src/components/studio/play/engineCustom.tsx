@@ -15,7 +15,6 @@
 // result or one of her pictures). CB1's Carousel (one swap per slide) is gone.
 
 import { PICTURE_READER_NAME } from "@/lib/llm-models";
-import { NEON_VIDEO_OFF } from "@/lib/reels/definition";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_NAME, SWAP_PRICES, swapPressUsd, usd } from "@/lib/studio/characterSwap";
@@ -28,7 +27,7 @@ import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/stud
 import { KREA2_READER_NAME, KREA2_READER_USD } from "@/lib/krea2/template";
 import { estKrea2Usd } from "@/lib/krea2/graph";
 import { TOOL_NAME, toolId } from "@/lib/studio/tools";
-import { CHARACTER_SWAP_VIDEO, VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
+import { VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { VOICE_ENGINE, VOICE_NAME, VOICE_WORDS, voiceMenuPrice } from "@/lib/studio/voiceEngine";
 import { LIP_MODELS } from "@/lib/voiceEngine/model";
@@ -70,11 +69,8 @@ export const customRows = (kind: EngineKindOf, o: { voice?: boolean } = {}): Ext
         { id: KREA2_ENGINE, name: KREA2_NAME, tag: KREA2_WORDS.tag, price: `≈ ${usd(krea2PressUsd(1))}`, icon: null, custom: true, ready: true },
       ]
     : [
-        {
-          id: CHARACTER_SWAP_VIDEO, name: SWAP_NAME, tag: "Her, in your reel", price: "≈ $1.60 an 11 s reel", icon: null, custom: true,
-          // PR1: off while Neon may not watch reels (the other video models stay)
-          ...(NEON_VIDEO_OFF ? { ready: false, why: NEON_VIDEO_OFF, chip: "Unavailable" } : { ready: true }),
-        },
+        // HFD7 (the owner 12-13 06:48Z: "remove character swap please"): the video Character swap (off since PR1, NEON_VIDEO_OFF)
+        // is no longer listed in the Video Studio; its old tries still open (StudioPlay: a page never stays on it)
         // VE1: the Dubbing + Lip-sync engine (VE5 name; dub + lip-sync, or her line + lip-sync) — on the RealVoice gate only.
         // VE6: the chip is the true per-second cost of a dub run (dub + lip-sync), its hover the split
         {

@@ -145,3 +145,29 @@ reference it … videos and images are different references … you can have aud
 Gates: tsc 0 · lint 0 errors (53 warnings, as main) · happywan:golden 28/28 (H1, H2 new) · models:run 133/133 ·
 hardening 126/126 · studio:play 139/139 · character-swap 297/297 · seedance-creative 22 · voice-engine 19/19 ·
 system-runs 25/25 · wan 7/7 · team 314/4 and workflows:nodes 4 FAIL = as main · build clean.
+
+## HFD7 · Control "3D previs" (Testing); the video Character swap out of the Engine menu (12-13 ~07:00Z)
+
+**The owner, 12-13 06:43–06:52Z:** "can we also add the 3d previs there" · "make sure its wan 3.0 480p" · "when that is
+selected it should reflect in the cost" · "it should be the mouth version" · "use atlas … dont ever use wavespeed
+except for that dubbing model" · "remove character swap please".
+- **3D previs** (`clay`, tag Testing, the reel's first 15 s): the clip → **Wan 3.0 Reference-to-video at 480p on Atlas**
+  (a `model` step on the account's key: the clip as `@Video1` in `refers`, the clip's whole seconds, `audio: false`,
+  `ratio: adaptive`) with `hwClayPrompt` = the 12-13 clay test's mouth-version wording (a blank genderless dummy, an
+  egg head whose ONLY feature is a small jaw opening synced to the speech, the place as grey clay blockout), made
+  general (the test named each reel's room and captions) → `fit` (the clip's size, 30 fps, its sound) → the scene
+  description (Gemini, as for the depth maps: the clay keeps no colours or light) → HappyWan with the clay as @Video1.
+  Prompt lines `VIDEO1.clay` (the depth + face lines' shape for a dummy with a jaw).
+- **Price**: `clayUsdOf` = $0.04 a second of the video made (Atlas's quote: 6 s $0.24, 8 s $0.32, 15 s $0.60; the
+  clip it watches is not billed) inside `controlUsdOf` → the bar's Generate price and its hover say it.
+- **Preview**: `public/previews/motion-control/clay.{mp4,jpg}` = the Isa sample reel (7450, its first 6 s) by Wan 3.0
+  480p on Atlas with the engine's own clay prompt ($0.24, TEAM3K, on his card tap), shown as the others (1–6 s).
+- **No WaveSpeed** in it (a first WaveSpeed version was dropped before it shipped). The depth maps still use Depth
+  Anything V3 on WaveSpeed (no video depth model on Atlas) — put to him.
+- **Not tested end to end** as a HappyWan driver yet (the 12-13 test rendered clay passes only).
+- **Video Studio Engine menu**: the video Character swap row (greyed "Unavailable" since PR1, NEON_VIDEO_OFF) is gone;
+  its old tries still open; the Image Studio's Character swap stays.
+
+Gates: tsc 0 · lint 0 errors · happywan:golden 29/29 (W6 new; W1/S2/V7 repinned for the new control) ·
+character-swap-video 225/225 (two menu pins repinned) · studio:play 139/139 · character-swap 297/297 ·
+seedance-creative 22 · voice-engine 19/19 · system-runs 25/25 · models:run 133/133 · wan 7/7 · build clean.

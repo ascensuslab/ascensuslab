@@ -7,10 +7,12 @@
 // Reference-to-video call with her pictures and that video. The video is the run's output, a Studio try like any
 // model's. The free steps run on this task's machine (MediaPipe + OpenCV: medium-1x). Steps not taken are skipped.
 // HFD4: her 360° videos go after the driver (@Video2 …) and the prompt is the video one (lib/happywan/model.ts).
+// HFD7: the 3D previs — Wan 3.0 Reference-to-video at 480p on Atlas (the clip as @Video1, no sound) → fitted to the clip
+// with its sound → the scene description → HappyWan with the clay as @Video1.
 import { isOwnStorageUrl } from "@/lib/media";
 import {
-  HW_GROW_PX, HW_MODEL, HW_SAM, HW_SCENE_ASK, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, HW_VERSION, HW_CLIP_MIN_S, HW_FPS_MAX, HW_REEL_MAX_S,
-  hwControlOf, hwFillScene, hwImagesOf, hwIsDepth, hwMaxSecondsOf, hwPrompt, readHwAsk, type HwRefs, type HwVideo,
+  HW_CLAY_MODEL, HW_GROW_PX, HW_MODEL, HW_SAM, HW_SCENE_ASK, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, HW_VERSION, HW_CLIP_MIN_S, HW_FPS_MAX, HW_REEL_MAX_S,
+  hwClayPrompt, hwClaySecondsOf, hwControlOf, hwFillScene, hwHasScene, hwImagesOf, hwIsDepth, hwMaxSecondsOf, hwPrompt, readHwAsk, type HwRefs, type HwVideo,
 } from "@/lib/happywan/model";
 import type { Recipe } from "./runtime";
 
@@ -25,7 +27,7 @@ export function hwPromptOf(i: { refs?: unknown; extras?: unknown; videos?: unkno
     (v): v is HwVideo => !!v && typeof v === "object" && typeof (v as HwVideo).url === "string" && ["face", "body", "her"].includes((v as HwVideo).role),
   );
   const control = hwControlOf(i.control);
-  const scene = hwIsDepth(control) ? str(i.scene) : "";
+  const scene = hwHasScene(control) ? str(i.scene) : "";
   // HFD2: the bar's own prompt as typed (the scene written in where it says {scene}), else the engine's
   const own = str(i.prompt).trim();
   return {
@@ -84,12 +86,26 @@ export const happywan: Recipe = {
         driverUrl = str(marks.url);
         if (!driverUrl) throw new Error("Her face marks were not drawn.");
       } else await skipOwn(HW_STEP.marks);
-      // HFD1: what the depth map can't carry (the place, its colours, the light); its outline skips it on a failure → {}
-      if (ask.scene) {
-        const sc = await node(HW_STEP.scene, { model: HW_SCENE_MODEL, system: HW_SCENE_SYSTEM, user: HW_SCENE_ASK, video: clipUrl, maxSeconds: HW_REEL_MAX_S, max_tokens: 2000 });
-        scene = str(sc.text);
-      } else await skipOwn(HW_STEP.scene);
-    } else for (const k of [HW_STEP.depth, HW_STEP.fit, HW_STEP.marks, HW_STEP.scene]) await skipOwn(k);
+    } else for (const k of [HW_STEP.depth, HW_STEP.fit, HW_STEP.marks]) await skipOwn(k);
+    if (ask.control === "clay") {
+      // HFD7: the 3D previs on the account's key (Wan 3.0, 480p, the clip's seconds, no sound made), then the clip's
+      // size, 30 fps and its sound
+      const clay = await node(HW_STEP.clay, {
+        model: HW_CLAY_MODEL, prompt: hwClayPrompt(seconds), refers: [{ url: clipUrl, type: "video" }],
+        resolution: "480p", duration: hwClaySecondsOf(seconds), ratio: "adaptive", audio: false, characterId,
+      });
+      const clayUrl = str(clay.url) || str(clay.video);
+      if (!clayUrl) throw new Error("The 3D previs was not made.");
+      const fit = await node(HW_STEP.clayFit, { op: "fit", video: clayUrl, like: clipUrl });
+      driverUrl = str(fit.url);
+      if (!driverUrl) throw new Error("The 3D previs could not be fitted to the clip.");
+    } else for (const k of [HW_STEP.clay, HW_STEP.clayFit]) await skipOwn(k);
+    // HFD1: what the depth map (HFD7: or the clay) can't carry — the place, its colours, the light; its outline skips it
+    // on a failure → {}
+    if (hwHasScene(ask.control) && ask.scene) {
+      const sc = await node(HW_STEP.scene, { model: HW_SCENE_MODEL, system: HW_SCENE_SYSTEM, user: HW_SCENE_ASK, video: clipUrl, maxSeconds: HW_REEL_MAX_S, max_tokens: 2000 });
+      scene = str(sc.text);
+    } else await skipOwn(HW_STEP.scene);
 
     const p = await code(HW_STEP.prompt, hwPromptOf, { refs: ask.refs, extras: ask.extras, videos: ask.videos, description: ask.description, outfitWords: ask.outfitWords, control: ask.control, scene, prompt: ask.prompt });
     const out = await node(HW_STEP.video, {

@@ -1,4 +1,5 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-12-13 — HFD7 · Motion control: new Control "3D previs" (Testing) — the reel as a grey clay dummy with only a jaw opening (Wan 3.0 480p on Atlas, about $0.04 a second, in the Generate price), then HappyWan. The Video Studio's Engine menu no longer lists the old video Character swap.
 ## 2026-12-13 — HFD6 · Motion control's prompt names its references the app's way (@Image1, @Video1), not in Chinese; HappyWan still gets its own words when the run is sent. The references groups say just "References" (no name, no "+ her description").
 ## 2026-12-13 — OP9 · A page you opened in the last 3 minutes reopens without asking the server again (was 30 s), so going back to the Studio, Library, History or Trending is quicker; the Studio then shows your recent tries at once. `docs/changes/2026-12-13-op9-router-keep.md`
 ## 2026-12-13 — OP9 · Opening the Studio again: more checks that a change to your sessions made in the first moment is really made; the Studio page's test runs again (139/139). No change to what you see. `docs/changes/2026-12-13-op9-kept-open-pins.md`
