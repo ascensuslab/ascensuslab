@@ -46,6 +46,11 @@ ok("the Prompt tool's answer / the Meta prompt again → the Studio", () => {
   assert.equal(href({ page: "helper", tool: "prompt", model: "x" }), "/studio?kind=image");
   assert.equal(href({ page: "swap-step", model: "custom:character-swap" }), "/studio?kind=image");
 });
+ok("EP3 an Enhance prompt → the Studio it was pressed in, a text step", () => {
+  assert.equal(href({ page: "enhance", tool: "video", model: "google/gemini-3.8-flash" }), "/studio?kind=video");
+  assert.equal(href({ page: "enhance", tool: "image", model: "deepseek/deepseek-v4.1-flash-1017" }), "/studio?kind=image");
+  assert.equal(makesOf({ page: "enhance", tool: "video", model: "google/gemini-3.8-flash" }), "text");
+});
 ok("a step without the try it belongs to → the Studio", () => assert.equal(href({ page: "voice", model: "veed/lipsync", of: "nope" }), "/studio?kind=video"));
 ok("not the Studio's (Playground, a clean outfit, raw sort) → History", () => {
   assert.equal(href({ source: "playground" }), `/history/${A}`);
