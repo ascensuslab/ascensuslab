@@ -7,6 +7,8 @@ import { bad, savedFail } from "@/lib/saved/route";
 import { actorOf } from "@/lib/team";
 import { readPeople } from "@/lib/teamStore";
 import { withTrashReceipt } from "@/lib/trash/receipt";
+import { timedPart, timingOf, type Timings } from "@/lib/serverTiming";
+import { SAVED_LIST_TIMING_PARTS, timedSavedDb, type SavedListPart } from "@/lib/saved/timing";
 
 // Saved · the pointers (docs/SAVED.md). A save is a POINTER to a trending_items row (or one of the user's own outputs);
 // removing one deletes the pointer only. Session auth; service-role writes scoped to the account.
@@ -22,18 +24,28 @@ import { withTrashReceipt } from "@/lib/trash/receipt";
 //   carry `slide` (0-based; null = the whole post).
 // A table / column missing → 503 { error, setup: true }. The saves are the ACCOUNT's (user.id); a new pointer carries
 // saved_by = the person; GET adds a `people` map (id → display name) for "Saved by X" in team mode.
+// GET answers a Server-Timing header (SP-W5 15, lib/saved/timing.ts: gate, the store's reads, people, list, json, bytes, n).
 
 export async function GET(req: NextRequest) {
+  const t0 = performance.now();
   const { user, refusal } = await requireActiveUser();
   if (!user) return refusal;
+  // SP-W5 15: Server-Timing (lib/saved/timing.ts) — measure only, the same reads and the same answer
+  const t: Timings<SavedListPart> = { gate: performance.now() - t0 };
   const q = readListQuery(req.nextUrl.searchParams);
   try {
     const admin = createAdminClient();
     const [list, people] = await Promise.all([
-      listSaved(dbSaved(admin, { columns: user.actorColumns }), user.id, q.folder, { recursive: q.recursive, filters: q.filters, offset: q.offset, limit: q.limit }),
-      user.actorColumns ? readPeople(admin, user.id) : Promise.resolve({}),
+      timedPart(t, "list", () => listSaved(timedSavedDb(dbSaved(admin, { columns: user.actorColumns }), t), user.id, q.folder, { recursive: q.recursive, filters: q.filters, offset: q.offset, limit: q.limit })),
+      user.actorColumns ? timedPart(t, "people", () => readPeople(admin, user.id)) : Promise.resolve({}),
     ]);
-    return NextResponse.json({ ...list, people });
+    // the same body NextResponse.json sent, its JSON timed and sized
+    const j0 = performance.now();
+    const body = JSON.stringify({ ...list, people });
+    t.json = performance.now() - j0;
+    t.bytes = Buffer.byteLength(body);
+    t.n = list.entries.length + list.outputs.length;
+    return new NextResponse(body, { headers: { "Content-Type": "application/json", "Server-Timing": timingOf(SAVED_LIST_TIMING_PARTS, t) } });
   } catch (err) {
     return savedFail(err);
   }

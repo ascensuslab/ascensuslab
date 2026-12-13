@@ -6,13 +6,16 @@
 // workflow_runs under RLS (≤ 100 ids a read): status, outputs->clean->kept, outputs->>image. A run that has ended (done,
 // failed, cancelled) is kept for the page's life; a run still going is read again every POLL_MS while the page shows
 // one of its rows (its verdict lands with no new generations row). No run of « Clean outfit » on the page → no read.
+// SP-W5 15 (2026-12-13): the Feed's runs read (useFeedRuns) carries status + outputs->clean->kept for every run it reads;
+// an ENDED run whose `kept` names its try is laid here (noteCleanFacts) — its tag needs no read of its own. A run still
+// going, or one without a usable `kept` (done before OC2: its tag reads outputs->>image), is read and polled as before.
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { feedRunOf } from "@/components/feed/jobsView";
 import type { FeedRuns } from "@/components/feed/feedItems";
 import { createClient } from "@/lib/supabase/client";
 import type { Job } from "@/lib/jobs";
-import { cleanTryStepOf, isCleanRunSlug, keptTagsOf, type CleanRunFacts, type CleanTryRow, type KeptTag } from "@/lib/outfitClean/keptTag";
+import { cleanTryStepOf, isCleanRunSlug, keptStepOf, keptTagsOf, type CleanRunFacts, type CleanTryRow, type KeptTag } from "@/lib/outfitClean/keptTag";
 
 const READ_MAX = 100;
 const POLL_MS = 15_000;
@@ -45,6 +48,32 @@ async function readCleanRuns(ids: readonly string[]): Promise<void> {
   snapshot = new Map(known);
   listeners.forEach((l) => l());
 }
+
+/** SP-W5 15: runs another read already holds (the Feed's runs read: id, status, kept) — each ENDED run whose `kept`
+ *  names a try is laid here as if this store had read it; the rest (going, failed without a pick, pre-OC2) are left to
+ *  this store's own read. Never throws. */
+export function noteCleanFacts(rows: readonly { id?: unknown; status?: unknown; kept?: unknown }[]): void {
+  let n = 0;
+  for (const r of rows) {
+    if (typeof r.id !== "string" || typeof r.status !== "string" || !ENDED.has(r.status) || r.kept === null || r.kept === undefined) continue;
+    const facts: CleanRunFacts = { status: r.status, kept: r.kept };
+    if (!keptStepOf(facts)) continue;
+    known.set(r.id.toLowerCase(), facts);
+    n++;
+  }
+  if (!n) return;
+  snapshot = new Map(known);
+  listeners.forEach((l) => l());
+}
+
+/** scripts/feed-ui-golden.mts (sp15) only: what the store holds, and empty it; never used by the app */
+export const cleanKeptTest = {
+  facts: (): ReadonlyMap<string, CleanRunFacts> => new Map(known),
+  reset(): void {
+    known.clear();
+    snapshot = EMPTY;
+  },
+};
 
 /** The try rows on the page: a finished row of a « Clean outfit » run's `first` / `retry` step. Pure. */
 export function cleanTryRowsOf(jobs: readonly Job[], runs: FeedRuns): CleanTryRow[] {

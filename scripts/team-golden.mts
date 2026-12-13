@@ -789,7 +789,8 @@ const SM = await import("@/lib/saved/model");
   check("D readPeople: the table missing → {} (no chip), never throws", eq(await TS.readPeople(memDb({}, { fail: () => ({ code: "42P01", message: "relation does not exist" }) }).db, OWNER), {}));
   const route = src("src/app/api/saved/items/route.ts");
   check("D GET /api/saved/items answers `people` (readPeople, once phase-by is there) beside the list; a save is stamped with actorOf(user)",
-    /readPeople\(admin, user\.id\)/.test(route) && /NextResponse\.json\(\{ \.\.\.list, people \}\)/.test(route) && /dbSaved\(createAdminClient\(\), \{ by: actorOf\(user\) \}\)/.test(route));
+    // SP-W5 15 REPIN: the same body, stringified once so its size goes in the Server-Timing header (lib/saved/timing.ts)
+    /readPeople\(admin, user\.id\)/.test(route) && /const body = JSON\.stringify\(\{ \.\.\.list, people \}\);/.test(route) && /dbSaved\(createAdminClient\(\), \{ by: actorOf\(user\) \}\)/.test(route));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════

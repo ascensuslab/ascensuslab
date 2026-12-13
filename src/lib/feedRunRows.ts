@@ -10,6 +10,7 @@
 //   - namedRunIdsOf(rows) the run ids generations rows name (params.workflow.runId, lower case) — a superset of what the
 //                        Feed groups by (jobsView feedRunOf also wants the step's id and key): reading one more run is
 //                        harmless, missing one is not
+//   - runColsWithBatch   SP-W5 15: the browser's ONE read — the runs, their batch embedded, a Clean outfit's facts
 
 // ── the runs the Feed read (workflow_runs: the batch a child belongs to, the workflow's id / slug / name) ──
 export type FeedRunInfo = {
@@ -46,6 +47,18 @@ export const RUN_COLS_BASE = "id, parent_run_id, workflow_id, workflow_slug, nam
 export const RUN_COLS_BY = `${RUN_COLS_BASE}, started_by, created_at`;
 /** the most run ids one read asks for */
 export const RUNS_READ_MAX = 100;
+
+/** SP-W5 15 (2026-12-13), the browser's read (useFeedRuns): a Clean outfit run's two facts the Kept tag needs
+ *  (useCleanKept; its own read adds outputs->>image for a run done before OC2) */
+export const RUN_CLEAN_COLS = "status, kept:outputs->clean->kept";
+/** SP-W5 15: the columns `cols` + the Clean outfit facts + the run's batch embedded in the same read: PostgREST's
+ *  many-to-one through the foreign key COLUMN parent_run_id (`parent:parent_run_id(…)` → the parent row, or null —
+ *  none, or one this account cannot see). NOT `workflow_runs!parent_run_id(…)`: on this self-reference that names the
+ *  other direction, the children (an array; checked on the database 12-13). Pure. */
+export const runColsWithBatch = (cols: string): string => `${cols}, ${RUN_CLEAN_COLS}, parent:parent_run_id(${cols})`;
+/** a row of that read: the row's own columns, its Clean outfit facts and its batch's row (null = none or not visible;
+ *  absent = read without the embed) */
+export type FeedRunReadRow = FeedRunRow & { status?: string | null; kept?: unknown; parent?: FeedRunRow | null };
 
 /** a row read → its id (lower case) and what it says (see FeedRunInfo) */
 export function runInfoOf(r: FeedRunRow): [string, FeedRunInfo] {
