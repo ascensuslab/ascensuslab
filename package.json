@@ -96,6 +96,7 @@
     "library-early:golden": "tsx scripts/library-early-golden.mts",
     "saved-early:golden": "tsx scripts/saved-early-golden.mts",
     "character-early:golden": "tsx scripts/character-early-golden.mts",
+    "sheet-lineup:golden": "tsx scripts/sheet-lineup-golden.mts",
     "kept-lists:golden": "tsx scripts/kept-lists-golden.mts",
     "library:grid-golden": "tsx scripts/library-grid-golden.mts",
     "clean-settle:golden": "tsx scripts/clean-settle-golden.mts",
