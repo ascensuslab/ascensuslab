@@ -1110,18 +1110,17 @@ section("I the actor-site gate");
     ["src/app/api/saved/items/route.ts", /dbSaved\(createAdminClient\(\), \{ by: actorOf\(user\) \}\)/],
     ["src/app/api/saved/folders/route.ts", /dbSaved\(createAdminClient\(\), \{ by: actorOf\(user\) \}\)/],
     ["src/app/api/trending/mark/route.ts", /dbMarks\(admin, \{ by: actorOf\(user\) \}\)/],
-    // SP-W5 2 REPIN (2026-12-12): the copy-run POST's body moved to its _lib/post.ts (the price route shares it)
-    ["src/app/api/trending/copy-run/_lib/post.ts", /copyRun\(createAdminClient\(\), user\.id, read\.req, actorOf\(user\)\)/],
+    // CR2 REPIN (2026-12-13): the copy-run POST (the Queue, trending_copies.queued_by) is gone with the Copy sheet
     ["src/app/api/wardrobe/route.ts", /uploaded_by: actorOf\(user\)/],
     ["src/app/api/characters/route.ts", /createCharacter\(createAdminClient\(\), user\.id, fields, actorOf\(user\)\)/],
     ["src/app/api/models/run/route.ts", /const startedBy = actorOf\(user\);/],
     ["src/app/api/workflows/_lib/handlers.ts", /const startedBy = actorOf\(who\);/],
   ];
   const missing = stamps.filter(([f, re]) => !re.test(src(f))).map(([f]) => f);
-  check("I every actor column is written through team.ts actorOf (null before phase-by): saved · folders · marks · copies · wardrobe · characters · model runs · runs", missing.length === 0, missing);
-  check("I the stores write the columns only when given: createRun (started_by on the run and its children), dbMarks, copyRun, createCharacter",
+  check("I every actor column is written through team.ts actorOf (null before phase-by): saved · folders · marks · wardrobe · characters · model runs · runs", missing.length === 0, missing);
+  check("I the stores write the columns only when given: createRun (started_by on the run and its children), dbMarks, createCharacter (CR2: copyRun is gone)",
     /const rows = by \? \[parent, \.\.\.children\]\.map\(\(r\) => \(\{ \.\.\.r, started_by: by \}\)\) : \[parent, \.\.\.children\];/.test(src("src/lib/workflows/store.ts")) &&
-      /const stamp = team\.by \? \{ marked_by: team\.by \} : \{\};/.test(src("src/lib/trending/marks.ts")) && /\.\.\.\(queuedBy \? \{ queued_by: queuedBy \} : \{\}\)/.test(src("src/lib/trending/copyRun.ts")) &&
+      /const stamp = team\.by \? \{ marked_by: team\.by \} : \{\};/.test(src("src/lib/trending/marks.ts")) &&
       /\.\.\.\(createdBy \? \{ created_by: createdBy \} : \{\}\)/.test(src("src/lib/charactersServer.ts")));
   const ch = src("src/lib/useUserRowsChannel.ts");
   check("I the browser's Realtime filters are the ACCOUNT's (accountIdOf), none still on user.id", (ch.match(/user_id=eq\.\$\{accountIdOf\(user\.id\)\}/g) ?? []).length === 1 && !/user_id=eq\.\$\{user\.id\}/.test(ch));

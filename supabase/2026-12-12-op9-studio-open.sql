@@ -1,5 +1,10 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable / a thread applies it on "apply". DO NOT RUN without
 -- that word, and only after confirming a daily backup (PITR is off).
+-- APPLIED 2026-12-12 17:21:37Z on the production project (ufjvirqpzggpmxshkssd) through the Management API, this file
+-- as on main (sha256 b53caace…), on Bartolic's card tap "Apply studio_open to production" 17:20:04Z (his word 15:56Z; the
+-- audit's clear 17:15Z, #371). Daily backup 2026-12-12 01:22:38Z COMPLETED confirmed first (PITR off). Checked after:
+-- EXECUTE anon false · authenticated false · service_role true; STABLE, SECURITY INVOKER, search_path = public, pg_temp;
+-- the stored body = this file's; scripts/studio-open-parity.mts on prod: 51/51 cases equal (626 strip tries).
 -- His word for this file: Bartolic 2026-12-12 15:56Z (relayed by the audit thread), "apply both functions after my
 -- read" — this one (studio_open) and shell_seed, read-only functions, nothing else in the schema.
 --

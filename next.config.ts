@@ -50,9 +50,7 @@ const nextConfig: NextConfig = {
     "/api/reconcile": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/cron/reconcile": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/trending/copy": ["./node_modules/ffmpeg-static/ffmpeg"],
-    // H2 (2026-10-14): Queue trims a long reel and reads its length (ffmpeg — trimServer, videoSeconds.ts) and runs the
-    // workflow route in-process (its module graph loads sharp). (The outfit pick's route went with AN1, 2026-10-29.)
-    "/api/trending/copy-run": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    // (H2's Queue route, POST /api/trending/copy-run, and its ffmpeg + sharp went with the Copy sheet: CR2, 2026-12-13)
     // Studio: trace ffmpeg + sharp only into routes that actually run workflows/media (keeps /api/studio/live,
     // /api/studio/sessions, /api/studio/templates, /api/studio/helper-templates, /api/studio/carousel-templates lean).
     "/api/studio/clip": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],

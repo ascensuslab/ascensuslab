@@ -1,5 +1,4 @@
-// A model's name in a run's words, for the Feed's queued cards (openRuns.ts) and a Trending copy's estimate
-// (lib/trending/copyRun.ts). Pure; never an id or a host.
+// A model's name in a run's words, for the Feed's queued cards (openRuns.ts). Pure; never an id or a host.
 
 const words = (s: string): string[] => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
 /** every word of the short name is in the model's own name: a step's title still names the step's model ("Wan 3.0"
