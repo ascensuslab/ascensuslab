@@ -14,7 +14,7 @@ import { toast } from "@/components/ui/feedback";
 import { uploadPics } from "@/components/ui/useMediaDrop";
 import { imageSize } from "@/lib/imageSize";
 import { readDrop } from "@/lib/mediaDrop";
-import { DropHere } from "../source/useBar";
+import { DropHere, useBringing } from "../source/useBar";
 import type { DrawApi } from "./useDraw";
 
 /** the stage took the drag (a picture over the picture): the bar's own drop does not take it too */
@@ -25,6 +25,8 @@ const kept = (e: DragEvent) => {
 export function DrawBlock({ draw, ready, empty }: { draw: DrawApi; ready: boolean; empty: ReactNode }) {
   const input = draw.dd.input;
   const [adding, setAdding] = useState(0);
+  // DZ1: a picture on its way into the place (a Trending copy, a file uploading), shown on it
+  const bringing = useBringing()(draw.place.id);
   const file = useRef<HTMLInputElement>(null);
   const putNext = useRef<((pic: Placed) => void) | null>(null);
 
@@ -71,14 +73,14 @@ export function DrawBlock({ draw, ready, empty }: { draw: DrawApi; ready: boolea
   if (!input) {
     return (
       <section className="bp-sec st-step tl-one src-place" aria-label="The picture">
-        <DropHere on={ready} />
+        <DropHere on={ready} bringing={bringing} />
         <div className="tl-oneplace">{empty}</div>
       </section>
     );
   }
   return (
     <section className="bp-sec st-step dr-block src-place" aria-label="The picture, to draw on">
-      <DropHere on={ready} />
+      <DropHere on={ready} bringing={bringing} />
       <div className="dr-box" onDragOver={kept} onDrop={kept}>
         <MarkCanvas
           url={input.url}

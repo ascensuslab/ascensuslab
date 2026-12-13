@@ -12,6 +12,8 @@
 // a click on the dashed tile opens the Add sheet (../PickSheet.tsx: her pictures and templates, the Library, your
 // results, Trending and Saved frames, Upload) — a pick is added; a tile's ↻ opens it to replace that one. The sheet
 // needs the page's characters: <InputsPickerProvider> (the Studio page) gives them.
+// DZ1 (2026-12-13): a tile's drop look is every Studio zone's (source/useBar.tsx DropHere) — "Drop to replace" / "Drop to
+// add" on the picture itself, then "Bringing it over…" there while it uploads or is copied over.
 
 import { createContext, useContext, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -19,12 +21,12 @@ import type { CharacterWithAssets } from "@/lib/characters";
 import PickSheet from "../PickSheet";
 import { ToolIcon } from "../toolIcons";
 import { Icon } from "@/components/blueprints/bits";
-import { DropHint, useMediaDrop } from "@/components/ui/useMediaDrop";
+import { useMediaDrop } from "@/components/ui/useMediaDrop";
 import { pictureAccepts } from "@/lib/studio/source";
 import { moveItem } from "@/lib/studio/moveItem";
 import type { StudioPic } from "@/lib/studio/play";
 import { Media, zoomProps } from "../shared";
-import { useBarPlace } from "../source/useBar";
+import { DropHere, useBarPlace, useBringing } from "../source/useBar";
 import { DragsItself } from "../source/dragMedia";
 
 export type InputItem = { url: string; label: string; kind?: "image" | "video" };
@@ -110,7 +112,9 @@ export function InputsRow({ id, items, onChange, onZoom, readOnly, max = 8, labe
 function useTileDrop(place: string | null, onPut: (pics: readonly StudioPic[]) => void) {
   const over = useBarPlace(place ? { id: place, order: 9, aimed: true, accepts: pictureAccepts(), put: (p) => onPut([p]) } : null);
   const drop = useMediaDrop({ accept: "image", onPics: (pics) => onPut(pics), off: !place });
-  return { over, drop };
+  // DZ1: on its way in — files dropped on the tile uploading, or a picture from the right side brought over
+  const bringing = drop.busy + useBringing()(place);
+  return { over: over || drop.over, drop, bringing };
 }
 
 function InputTile({ place, n, item, readOnly, onZoom, onPut, onRemove, onMove, onPick }: {
@@ -127,7 +131,7 @@ function InputTile({ place, n, item, readOnly, onZoom, onPut, onRemove, onMove, 
 }) {
   const video = item.kind === "video";
   // a clip (the video swap's reel) is kept as it is: no picture replaces it; it can still be removed or moved round
-  const { over, drop } = useTileDrop(readOnly || video ? null : place, onPut);
+  const { over, drop, bringing } = useTileDrop(readOnly || video ? null : place, onPut);
   const moving = useRef(false);
   const onDragOver = (e: DragEvent<HTMLElement>) => {
     if (e.dataTransfer.types.includes(MOVE_TYPE)) {
@@ -148,7 +152,7 @@ function InputTile({ place, n, item, readOnly, onZoom, onPut, onRemove, onMove, 
   };
   return (
     <figure
-      className={`cs-lk ir-tile${video ? " vid" : ""}${over || drop.over ? " over" : ""}`}
+      className={`cs-lk ir-tile${video ? " vid" : ""}${over ? " over" : ""}`}
       data-bar-place={readOnly ? undefined : place}
       draggable={!readOnly && !video}
       onDragStart={(e) => {
@@ -168,6 +172,7 @@ function InputTile({ place, n, item, readOnly, onZoom, onPut, onRemove, onMove, 
         ) : (
           <span className="pic" {...(onZoom ? zoomProps(() => onZoom(item.url), `Image ${n}: ${item.label}`) : {})}>
             <Media url={item.url} kind="image" />
+            <DropHere on={over} bringing={bringing} label="Drop to replace" />
           </span>
         )}
       </DragsItself>
@@ -182,28 +187,29 @@ function InputTile({ place, n, item, readOnly, onZoom, onPut, onRemove, onMove, 
           {ToolIcon.again(10)}
         </button>
       )}
-      {over || drop.over || drop.busy ? <span className="ir-drop">{drop.busy ? "Uploading…" : "Drop to replace"}</span> : null}
       <figcaption title={item.label}>{item.label}</figcaption>
     </figure>
   );
 }
 
 function AddTile({ place, onPut, onPick }: { place: string; onPut: (pics: readonly StudioPic[]) => void; onPick: (() => void) | null }) {
-  const { over, drop } = useTileDrop(place, onPut);
+  const { over, drop, bringing } = useTileDrop(place, onPut);
+  const here = <DropHere on={over} bringing={bringing} label="Drop to add" />;
   return (
-    <figure className={`cs-lk ir-tile ir-add${over || drop.over ? " over" : ""}`} data-bar-place={place} {...drop.bind}>
+    <figure className={`cs-lk ir-tile ir-add${over ? " over" : ""}`} data-bar-place={place} {...drop.bind}>
       {onPick ? (
         <button type="button" className="pic" onClick={onPick} title="Pick one: your characters, the Library, your results, Trending, Upload — or drop one here">
           {Icon.plus(14)}
           <span>Add a picture</span>
+          {here}
         </button>
       ) : (
         <span className="pic">
           {Icon.plus(14)}
           <span>Drop a picture</span>
+          {here}
         </span>
       )}
-      <DropHint drop={drop} label="Drop to add" />
       <figcaption>&nbsp;</figcaption>
     </figure>
   );

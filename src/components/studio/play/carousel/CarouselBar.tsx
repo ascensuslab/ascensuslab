@@ -45,11 +45,13 @@ const BUST_WORDS = {
   none: "No grey bust picture — the Grid can't run",
 } as const;
 
-export function CarouselBlock({ c, hasHer, ready, onAdd, onOpen, onPickHer }: {
+export function CarouselBlock({ c, hasHer, ready, incoming, onAdd, onOpen, onPickHer }: {
   c: CarouselApi;
   hasHer: boolean;
   /** a drag the place takes is on */
   ready: boolean;
+  /** DZ1: a picture on its way into the place (shown on it) */
+  incoming: number;
   /** a click on the empty place: the right side's last source */
   onAdd: () => void;
   /** the picture bigger */
@@ -70,8 +72,9 @@ export function CarouselBlock({ c, hasHer, ready, onAdd, onOpen, onPickHer }: {
         empty: "",
         onRemove: () => c.setPicture(null),
         onBack: null,
+        bringing: incoming,
       }
-    : { key: "place:empty", pic: null, tag: "", onClick: onAdd, clickLabel: CAROUSEL_WORDS.pictureTip, empty: CAROUSEL_WORDS.pictureEmpty, onRemove: null, onBack: null, add: true, drop: true };
+    : { key: "place:empty", pic: null, tag: "", onClick: onAdd, clickLabel: CAROUSEL_WORDS.pictureTip, empty: CAROUSEL_WORDS.pictureEmpty, onRemove: null, onBack: null, add: true, drop: true, bringing: incoming };
   const thumbs = faceThumbsOf(c.faces, c.state.face);
   const faces: PicSlot[] = !hasHer
     ? [{ key: "face:pick", pic: null, tag: "", onClick: onPickHer, clickLabel: "Pick her", empty: "Pick her", onRemove: null, onBack: null }]

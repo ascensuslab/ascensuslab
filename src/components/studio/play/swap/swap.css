@@ -154,8 +154,8 @@
 .ir-tile:hover .ir-x,.ir-x:focus-visible{opacity:1}
 .ir-add button.pic{font:inherit;cursor:pointer}
 .ir-add button.pic:hover{color:var(--m-ink)}
-.ir-tile.over .pic{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
-.ir-drop{position:absolute;left:6px;right:6px;top:calc(110px / 2 - 11px);padding:3px 6px;border-radius:999px;background:var(--m-ink);color:var(--m-on-btn);font-size:11px;text-align:center;pointer-events:none}
+/* DZ1: the drop look on the picture itself (source.css .src-here) */
+.ir-tile .pic{position:relative}
 .ir-add .pic{width:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:none;box-shadow:inset 0 0 0 1px var(--m-edge-2);border:1px dashed var(--m-edge-2);box-sizing:border-box;color:var(--m-mute);font-size:11.5px;text-align:center}
 @media (hover:none){.ir-x{opacity:1}}
 .cs-lk figcaption{font-size:12px;color:var(--m-mute);white-space:nowrap}

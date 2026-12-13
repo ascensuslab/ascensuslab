@@ -3,10 +3,13 @@
 // (lib/uploadClient — a picture is also filed in the Library's references, as from Upload) and the area gets the
 // pictures in the order they were dropped, once all of them are up. A picture dragged from the page or a link to our
 // own storage is added as it is. What the drop carries is read by lib/mediaDrop.ts.
-// The area spreads `bind` on its element and renders <DropHint> inside it; `.bp-dropzone` (blueprints.css) draws the
-// outline while a drag is over it. `addFiles` is the same path for a "Choose files" button.
+// The area spreads `bind` on its element and draws its drop look from `over` / `busy` (the Studio: source/useBar.tsx
+// DropHere, DZ1). `addFiles` is the same path for a "Choose files" button.
 // AU1 (2026-12-12): `onSounds` — while the area takes sounds (the Studio's bar on a model with an audio input) its
 // audio files are uploaded too (never filed in the Library) and handed over apart, as sounds; null = refused as before.
+// DZ1 (2026-12-13): `onUpload` — told as each batch of files starts uploading (pictures and reels, or sounds); the
+// function it returns is called once that batch was handed over (or failed): the Studio's bar shows the files in the
+// zone they will land in meanwhile.
 
 import { useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import { toast } from "@/components/ui/feedback";
@@ -27,7 +30,13 @@ export type MediaDrop = {
   addFiles: (files: File[]) => void;
 };
 
-export function useMediaDrop(opts: { accept: DropAccept; onPics: (pics: StudioPic[]) => void; off?: boolean; onSounds?: ((sounds: StudioSound[]) => void) | null }): MediaDrop {
+export function useMediaDrop(opts: {
+  accept: DropAccept;
+  onPics: (pics: StudioPic[]) => void;
+  off?: boolean;
+  onSounds?: ((sounds: StudioSound[]) => void) | null;
+  onUpload?: (files: readonly File[], as: "pics" | "sounds") => () => void;
+}): MediaDrop {
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(0);
   // the uploads answer after later renders: they call the area's newest onPics
@@ -40,18 +49,24 @@ export function useMediaDrop(opts: { accept: DropAccept; onPics: (pics: StudioPi
     if (refused.length) toast({ kind: "err", title: "Not added", detail: refused.join(" · ") });
     if (sounds.length) {
       setBusy((n) => n + sounds.length);
-      void uploadSounds(sounds, () => setBusy((n) => n - 1)).then((up) => {
-        if (up.length) latest.current.onSounds?.(up);
-      });
+      const done = latest.current.onUpload?.(sounds, "sounds");
+      void uploadSounds(sounds, () => setBusy((n) => n - 1))
+        .then((up) => {
+          if (up.length) latest.current.onSounds?.(up);
+        })
+        .finally(() => done?.());
     }
     if (!files.length) {
       if (ready.length) latest.current.onPics(ready);
       return;
     }
     setBusy((n) => n + files.length);
-    void uploadPics(files, () => setBusy((n) => n - 1)).then((up) => {
-      if (ready.length || up.length) latest.current.onPics([...ready, ...up]);
-    });
+    const done = latest.current.onUpload?.(files, "pics");
+    void uploadPics(files, () => setBusy((n) => n - 1))
+      .then((up) => {
+        if (ready.length || up.length) latest.current.onPics([...ready, ...up]);
+      })
+      .finally(() => done?.());
   };
 
   // a picture moved inside its own area (useReorder) is not a picture to add
@@ -114,10 +129,4 @@ export async function uploadSounds(files: File[], onEach?: () => void): Promise<
   const failed = done.flatMap((d, i) => (d.status === "rejected" ? [`${files[i].name}: ${d.reason instanceof Error ? d.reason.message : String(d.reason)}`] : []));
   if (failed.length) toast({ kind: "err", title: "Upload failed", detail: failed.join(" · ") });
   return done.flatMap((d) => (d.status === "fulfilled" ? [d.value] : []));
-}
-
-/** the label over a drop area while a drag is over it or its files upload */
-export function DropHint({ drop, label = "Drop to add" }: { drop: MediaDrop; label?: string }) {
-  if (!drop.over && !drop.busy) return null;
-  return <span className={`bp-droptag${drop.over ? "" : " busy"}`}>{drop.over ? label : `Uploading ${drop.busy}…`}</span>;
 }

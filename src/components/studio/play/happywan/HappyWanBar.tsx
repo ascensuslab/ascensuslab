@@ -45,13 +45,15 @@ const CONTROL_OPTIONS = HW_CONTROLS.map((x) => {
   return { value: x.key, label: x.label, note: x.tag, ...(preview ? { preview } : { tip: { name: x.label, say: x.says } }) };
 });
 
-export function HwBlock({ c, hasHer, reelReady, incoming, aim, onAdd, onHerPhotos, onLibrary, onPickHer, onOpen }: {
+export function HwBlock({ c, hasHer, reelReady, incoming, incomingMore, aim, onAdd, onHerPhotos, onLibrary, onPickHer, onOpen }: {
   c: HwApi;
   hasHer: boolean;
   /** a drag the reel's place takes is on */
   reelReady: boolean;
   /** a reel on its way into the place */
   incoming: number;
+  /** DZ1: pictures on their way into "any other picture" (one more of her): shown on her add place */
+  incomingMore: number;
   /** the aimed spot a drag is over ("hw-pics#face") */
   aim: string | null;
   /** a click on the empty reel: the right side's last source */
@@ -155,6 +157,7 @@ export function HwBlock({ c, hasHer, reelReady, incoming, aim, onAdd, onHerPhoto
           on: picking,
           place: hwSpot("extra"),
           over: over === "extra",
+          bringing: incomingMore,
         }];
 
   const groups: SlotGroup[] = [
