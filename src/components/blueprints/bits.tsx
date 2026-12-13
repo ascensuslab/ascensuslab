@@ -3,8 +3,9 @@
 // The blueprint page's small parts, in the Playground's look: the icons (inline, 1.8 stroke), a menu on a 28 px
 // outlined button (the list on the popup glass, portalled so no scroll box clips it) and a segmented switch.
 
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
+import { menuKeyTo, menuTypeTo } from "@/components/blueprints/menuKeys";
 import { tipAttrs, type HoverTip } from "@/components/ui/HoverTips";
 import { downloadUrl } from "@/lib/download";
 
@@ -41,8 +42,17 @@ export type MenuOption = { value: string; label: string; note?: string; indent?:
   /** Menu only (HFD5): a short looping clip of what the option does — the open list shows the hovered option's (else the
    *  picked one's) at its top */ preview?: { src: string; poster: string } };
 
+/** CTM1: the Menu as a form's field, in a dialog too (the place of a native <select>): named by its visible label, the list
+ *  over the dialog and as wide as the button, the focus in the open list (↑ ↓ Home End, typing finds, Enter / Space pick,
+ *  Tab moves on) and back on the button when it closes */
+export type MenuField = { id: string; labelledBy: string; /** the button's data-* hooks */ data?: Record<`data-${string}`, string> };
+/** as tall as .bp-menu lets the list be */
+const FIELD_TALLEST = 340;
+/** over .rs-modal-ov (90) */
+const FIELD_Z = 95;
+
 /** a choice on a 28 px outlined button; the list opens on the popup glass under it */
-export function Menu({ value, options, onPick, label, placeholder = "Choose…", wide, strong }: {
+export function Menu({ value, options, onPick, label, placeholder = "Choose…", wide, strong, field }: {
   value: string | null;
   options: MenuOption[];
   onPick: (v: string) => void;
@@ -50,6 +60,7 @@ export function Menu({ value, options, onPick, label, placeholder = "Choose…",
   placeholder?: string;
   wide?: boolean;
   strong?: boolean;
+  field?: MenuField;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -61,6 +72,45 @@ export function Menu({ value, options, onPick, label, placeholder = "Choose…",
   const close = () => {
     setOpen(false);
     setOver(null);
+    if (field) btn.current?.focus({ preventScroll: true });
+  };
+  // CTM1 (field): the open list takes the focus, on the picked option
+  const rows = useRef<(HTMLButtonElement | null)[]>([]);
+  const typed = useRef({ text: "", at: 0 });
+  const isField = !!field;
+  useLayoutEffect(() => {
+    if (!open || !isField) return;
+    typed.current = { text: "", at: 0 };
+    const row = rows.current.find((r) => r?.getAttribute("aria-selected") === "true") ?? rows.current.find(Boolean);
+    const list = row?.closest<HTMLElement>('[role="listbox"]');
+    if (!row || !list) return;
+    row.focus({ preventScroll: true });
+    list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+  }, [open, isField]);
+  const onOptionKey = (e: KeyboardEvent, at: number) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    // the focus goes back to the button first: the browser's own Tab moves on from there
+    if (e.key === "Tab") return close();
+    let to = menuKeyTo(e.key, at, options.length);
+    if (to === null && e.key.length === 1) {
+      const t = typed.current;
+      const going = e.timeStamp - t.at < 700 ? t.text : "";
+      // a space picks, unless it is part of a name being typed
+      if (e.key === " " && !going) return;
+      t.text = going + e.key;
+      t.at = e.timeStamp;
+      to = menuTypeTo(options.map((o) => o.label), t.text, at);
+    }
+    if (to === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    rows.current[to]?.focus();
+  };
+  const onButtonKey = (e: KeyboardEvent) => {
+    if (open || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setOpen(true);
   };
   return (
     <>
@@ -70,20 +120,21 @@ export function Menu({ value, options, onPick, label, placeholder = "Choose…",
         className={`bp-mbtn${wide ? " wide" : ""}${strong ? " strong" : ""}${cur ? "" : " empty"}`}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={label}
-        onClick={() => setOpen((o) => !o)}
+        aria-label={field ? undefined : label}
+        {...(field ? { id: field.id, "aria-labelledby": `${field.labelledBy} ${field.id}`, onKeyDown: onButtonKey, ...field.data } : {})}
+        onClick={() => (field && open ? close() : setOpen((o) => !o))}
       >
         <span className="v">{cur?.label ?? placeholder}</span>
         {cur?.note ? <span className="nt">{cur.note}</span> : null}
         {Icon.chevron(11)}
       </button>
-      <AnchoredPop anchor={btn} open={open} onClose={close} align={wide ? "left" : "right"} className={`bp-menu${shown ? " bp-hasprev" : ""}`} role="listbox" label={label}>
+      <AnchoredPop anchor={btn} open={open} onClose={close} align={wide ? "left" : "right"} className={`bp-menu${shown ? " bp-hasprev" : ""}${field ? " bp-field" : ""}`} role="listbox" label={label} {...(field ? { fit: FIELD_TALLEST, z: FIELD_Z } : {})}>
         {shown ? (
           <div className="bp-mprev" aria-hidden>
             <video key={shown.src} src={shown.src} poster={shown.poster} autoPlay muted loop playsInline preload="auto" />
           </div>
         ) : null}
-        {options.map((o) => {
+        {options.map((o, i) => {
           const pick = (
             <button
               key={o.value}
@@ -95,6 +146,19 @@ export function Menu({ value, options, onPick, label, placeholder = "Choose…",
               {...tipAttrs(o.tip)}
               onMouseEnter={o.preview ? () => setOver(o.value) : undefined}
               onFocus={o.preview ? () => setOver(o.value) : undefined}
+              {...(field
+                ? {
+                    ref: (el: HTMLButtonElement | null) => {
+                      rows.current[i] = el;
+                    },
+                    tabIndex: -1,
+                    onKeyDown: (e: KeyboardEvent) => onOptionKey(e, i),
+                    // one lit row: the pointer takes it along
+                    onMouseMove: (e: { currentTarget: HTMLElement }) => {
+                      if (document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
+                    },
+                  }
+                : {})}
               onClick={() => {
                 onPick(o.value);
                 close();

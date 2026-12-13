@@ -76,35 +76,45 @@
   .fd-row .tr-setbar .ln.ct-tool .t{display:none}
 }
 
-/* NE1 (2026-12-05) — Native Export settings inside the Send to Content Tracker dialog */
-.ct-ne{margin-top:12px;padding:10px 12px;border-radius:var(--r-ctl,6px);box-shadow:inset 0 0 0 1px var(--m-edge);
-  background:var(--m-glass-2,rgba(128,128,128,.06));display:flex;flex-direction:column;gap:10px}
-.ct-ne-head{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;user-select:none}
-.ct-ne-title{display:flex;flex-direction:column;gap:1px;min-width:0}
-.ct-ne-name{font-size:12.5px;font-weight:600;color:var(--m-ink)}
-.ct-ne-sub{font-size:11.5px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ct-ne-switch{appearance:none;-webkit-appearance:none;flex:none;width:32px;height:18px;border-radius:999px;margin:0;cursor:pointer;
-  background:var(--m-edge-2,rgba(128,128,128,.32));position:relative;transition:background .15s ease}
-.ct-ne-switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--m-solid,#fff);
+/* NE1 (2026-12-05) — Native Export settings inside the Send to Content Tracker dialog.
+   CTM1 (2026-12-13): the choices are the app's dropdown (blueprints.css .bp-mbtn, loaded by every page the dialog opens on),
+   full width in their column, one height; on / off rows end in the switch. */
+.ct-ne{margin-top:14px;padding:12px;border-radius:var(--r-ctl,6px);box-shadow:inset 0 0 0 1px var(--m-edge);color:var(--m-ink);
+  background:var(--m-glass);display:flex;flex-direction:column;gap:12px}
+/* the reset is :where(), as blueprints.css's own for .bp: every .bp-mbtn rule wins over it */
+:where(.ct-ne) button{appearance:none;border:0;margin:0;padding:0;font:inherit;color:inherit;background:transparent;cursor:pointer}
+.ct-ne button:focus-visible,.ct-ne-switch:focus-visible{outline:2px solid var(--m-blue);outline-offset:1px}
+.ct-ne-head{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;user-select:none}
+.ct-ne-title{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ct-ne-name{font-size:12.5px;font-weight:600;line-height:16px}
+.ct-ne-sub{font-size:11.5px;line-height:15px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct-ne-switch{appearance:none;-webkit-appearance:none;flex:none;width:32px;height:18px;border-radius:9px;margin:0;cursor:pointer;
+  background:var(--m-edge-2);position:relative;transition:background .15s ease}
+.ct-ne-switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--m-solid);
   box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s ease}
-.ct-ne-switch:checked{background:var(--m-ink,#111)}
-.ct-ne-switch:checked::after{transform:translateX(14px)}
-.ct-ne-body{display:flex;flex-direction:column;gap:8px;padding-top:8px;box-shadow:inset 0 1px 0 var(--m-edge)}
-.ct-ne-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.ct-ne-field{display:flex;flex-direction:column;gap:4px;min-width:0}
-.ct-ne-field>span{font-size:11px;font-weight:500;color:var(--m-mute)}
-.ct-ne-field select{height:30px;padding:0 8px;border:0;border-radius:var(--r-ctl,6px);background:var(--m-solid,#fff);color:var(--m-ink);
-  font:inherit;font-size:12.5px;box-shadow:inset 0 0 0 1px var(--m-edge-2);outline:none;min-width:0}
-.ct-ne-field select option{background:var(--m-solid,#fff);color:var(--m-ink)}
-.ct-ne-field select:focus-visible{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
-.ct-ne-more-btn{appearance:none;border:0;margin:2px 0 0;padding:2px 0;background:transparent;color:var(--m-mute);font:inherit;
-  font-size:11.5px;font-weight:500;display:inline-flex;align-items:center;gap:4px;cursor:pointer;align-self:flex-start}
-.ct-ne-more-btn:hover{color:var(--m-ink)}
-.ct-ne-caret{font-size:10px;line-height:1}
-.ct-ne-more{display:flex;flex-direction:column;gap:8px;padding-top:4px}
-.ct-ne-check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--m-ink);cursor:pointer;user-select:none}
-.ct-ne-check input{margin:0;accent-color:var(--m-ink)}
-.ct-ne-subcheck{padding-left:18px;color:var(--m-mute)}
-@media (max-width:440px){
-  .ct-ne-grid{grid-template-columns:1fr}
+.ct-ne-switch:checked{background:var(--m-btn)}
+.ct-ne-switch:checked::after{transform:translateX(14px);background:var(--m-on-btn)}
+.ct-ne-body{display:flex;flex-direction:column;gap:12px;padding-top:12px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.ct-ne-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.ct-ne-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ct-ne-field>span{font-size:11.5px;font-weight:500;line-height:14px;color:var(--m-mute)}
+.ct-ne-field>.bp-mbtn{color:var(--m-ink);font-weight:500}
+/* the disclosure: the panel's last row, edge to edge, under its hairline */
+.ct-ne .ct-ne-more-btn{display:flex;align-items:center;gap:8px;height:36px;margin:0 -12px -12px;padding:0 12px;border-radius:0 0 var(--r-ctl,6px) var(--r-ctl,6px);
+  box-shadow:inset 0 1px 0 var(--m-edge);font-size:12.5px;font-weight:500;text-align:left}
+.ct-ne .ct-ne-more-btn:hover{background:var(--m-tile)}
+.ct-ne .ct-ne-more-btn:focus-visible{outline-offset:-2px}
+.ct-ne-more-btn>span{flex:none}
+.ct-ne-more-btn>.sum{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font-size:11.5px;color:var(--m-mute)}
+.ct-ne-more-btn>svg{flex:none;margin-left:auto;color:var(--m-mute);transition:transform .15s ease}
+.ct-ne-more-btn[aria-expanded="true"]>svg{transform:rotate(180deg)}
+.ct-ne .ct-ne-more-btn[aria-expanded="true"]{margin-bottom:0;border-radius:0}
+.ct-ne-more{display:flex;flex-direction:column;gap:8px}
+.ct-ne-checks{display:flex;flex-direction:column;margin-bottom:-6px}
+.ct-ne-check{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px;font-size:12.5px;cursor:pointer;user-select:none}
+.ct-ne-check.sub{padding-left:12px;color:var(--m-mute)}
+@media (max-width:700px){
+  .ct-ne .ct-ne-more-btn{height:44px}
+  .ct-ne-check{min-height:40px}
 }
+@media (prefers-reduced-motion:reduce){.ct-ne-switch,.ct-ne-switch::after,.ct-ne-more-btn>svg{transition:none}}

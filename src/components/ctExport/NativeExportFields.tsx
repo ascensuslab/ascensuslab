@@ -3,8 +3,11 @@
 // NE1 (2026-12-05) — Native Export settings panel inside the "Send to the Content Tracker?" dialog.
 // Default ON with a toggle; Country, City, Device up front; Publish Target, Enhanced Video, Temporal Blend,
 // and Remove Audio under an expandable "More settings" section.
+// CTM1 (2026-12-13): every choice on the app's own dropdown (bits.tsx Menu as a form field), never a native select; the rest of
+// the settings behind one disclosure row that says what differs from the defaults while it is closed.
 
-import { useState } from "react";
+import { useId, useState } from "react";
+import { Icon, Menu, type MenuOption } from "@/components/blueprints/bits";
 import {
   NATIVE_EXPORT_COUNTRY_LIST,
   NATIVE_EXPORT_DEVICE_LIST,
@@ -14,6 +17,7 @@ import {
   type NativeExportDeviceKey,
   type NativeExportPlatformKey,
   type NativeExportRequest,
+  type PlatformProfile,
 } from "@/lib/nativeExport/profiles";
 
 export type NativeExportFieldsProps = {
@@ -23,11 +27,59 @@ export type NativeExportFieldsProps = {
   onChange: (next: NativeExportRequest) => void;
 };
 
+/** a publish target as the menu says it: its name, its size beside it ("Instagram Reel" · "1080×1920") */
+export function platformOption(p: PlatformProfile): MenuOption {
+  if (!p.size) return { value: p.key, label: p.label };
+  const size = p.size.join("×");
+  return { value: p.key, label: p.label.replace(` (${size})`, ""), note: size };
+}
+
+const COUNTRIES: MenuOption[] = NATIVE_EXPORT_COUNTRY_LIST.map((c) => ({ value: c.key, label: c.name }));
+const DEVICES: MenuOption[] = NATIVE_EXPORT_DEVICE_LIST.map((d) => ({ value: d.key, label: d.model }));
+const PLATFORMS: MenuOption[] = NATIVE_EXPORT_PLATFORM_LIST.map(platformOption);
+
+/** what More settings holds that is not a default, for its closed row ("" = nothing) */
+export function moreSummary(v: NativeExportRequest): string {
+  return [
+    v.platform !== "original" ? PLATFORMS.find((p) => p.value === v.platform)?.label : null,
+    v.advanced ? "Enhanced video" : null,
+    v.advanced && !v.selfOverlay ? "No blend" : null,
+    v.removeAudio ? "No audio" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** a label over the app's dropdown, as wide as its column */
+function Field({ label, hook, value, options, onPick }: { label: string; hook: string; value: string; options: MenuOption[]; onPick: (v: string) => void }) {
+  const id = useId();
+  return (
+    <div className="ct-ne-field">
+      <span id={`${id}-l`}>{label}</span>
+      <Menu label={label} value={value} options={options} onPick={onPick} wide field={{ id: `${id}-b`, labelledBy: `${id}-l`, data: { "data-ct-ne": hook } }} />
+    </div>
+  );
+}
+
+/** a setting that is on or off: its words, the switch at the row's end */
+function Tick({ label, hook, on, onChange, sub }: { label: string; hook: string; on: boolean; onChange: (on: boolean) => void; sub?: boolean }) {
+  return (
+    <label className={`ct-ne-check${sub ? " sub" : ""}`}>
+      <span>{label}</span>
+      <input type="checkbox" role="switch" className="ct-ne-switch" checked={on} onChange={(e) => onChange(e.target.checked)} data-ct-ne={hook} />
+    </label>
+  );
+}
+
 export function NativeExportFields({ value, hasVideo, rememberedFor, onChange }: NativeExportFieldsProps) {
   const [moreOpen, setMoreOpen] = useState(
     () => value.platform !== "original" || value.advanced || value.removeAudio,
   );
+  const moreId = useId();
   const cities = citiesForCountry(value.country);
+  const city = cities.some((c) => c.slug === value.city) ? (value.city ?? "") : "";
+  const summary = moreOpen ? "" : moreSummary(value);
+  const videosOnly = hasVideo ? "" : " (videos only)";
 
   const setCountry = (country: NativeExportCountryKey) => {
     const allowed = citiesForCountry(country);
@@ -50,6 +102,7 @@ export function NativeExportFields({ value, hasVideo, rememberedFor, onChange }:
         </span>
         <input
           type="checkbox"
+          role="switch"
           className="ct-ne-switch"
           checked={value.enabled}
           onChange={(e) => onChange({ ...value, enabled: e.target.checked })}
@@ -60,116 +113,31 @@ export function NativeExportFields({ value, hasVideo, rememberedFor, onChange }:
       {value.enabled && (
         <div className="ct-ne-body">
           <div className="ct-ne-grid">
-            <label className="ct-ne-field">
-              <span>Country</span>
-              <select
-                value={value.country}
-                onChange={(e) => setCountry(e.target.value as NativeExportCountryKey)}
-                data-ct-ne="country"
-              >
-                {NATIVE_EXPORT_COUNTRY_LIST.map((c) => (
-                  <option key={c.key} value={c.key}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="ct-ne-field">
-              <span>City</span>
-              <select
-                value={value.city ?? ""}
-                onChange={(e) => onChange({ ...value, city: e.target.value || null })}
-                data-ct-ne="city"
-              >
-                <option value="">Auto (random)</option>
-                {cities.map((c) => (
-                  <option key={c.slug} value={c.slug}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Field label="Country" hook="country" value={value.country} options={COUNTRIES} onPick={(v) => setCountry(v as NativeExportCountryKey)} />
+            <Field
+              label="City"
+              hook="city"
+              value={city}
+              options={[{ value: "", label: "Auto (random)" }, ...cities.map((c) => ({ value: c.slug, label: c.name }))]}
+              onPick={(v) => onChange({ ...value, city: v || null })}
+            />
           </div>
+          <Field label="Device" hook="device" value={value.device} options={DEVICES} onPick={(v) => onChange({ ...value, device: v as NativeExportDeviceKey })} />
 
-          <label className="ct-ne-field">
-            <span>Device</span>
-            <select
-              value={value.device}
-              onChange={(e) => onChange({ ...value, device: e.target.value as NativeExportDeviceKey })}
-              data-ct-ne="device"
-            >
-              {NATIVE_EXPORT_DEVICE_LIST.map((d) => (
-                <option key={d.key} value={d.key}>
-                  {d.model}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <button
-            type="button"
-            className="ct-ne-more-btn"
-            aria-expanded={moreOpen}
-            onClick={() => setMoreOpen((v) => !v)}
-            data-ct-ne="more"
-          >
-            <span className="ct-ne-caret" aria-hidden="true">
-              {moreOpen ? "▾" : "▸"}
-            </span>
+          <button type="button" className="ct-ne-more-btn" aria-expanded={moreOpen} aria-controls={moreOpen ? moreId : undefined} onClick={() => setMoreOpen((v) => !v)} data-ct-ne="more">
             <span>More settings</span>
+            {summary && <span className="sum">{summary}</span>}
+            {Icon.chevron(12)}
           </button>
 
           {moreOpen && (
-            <div className="ct-ne-more">
-              <label className="ct-ne-field">
-                <span>Publish target</span>
-                <select
-                  value={value.platform}
-                  onChange={(e) => onChange({ ...value, platform: e.target.value as NativeExportPlatformKey })}
-                  data-ct-ne="platform"
-                >
-                  {NATIVE_EXPORT_PLATFORM_LIST.map((p) => (
-                    <option key={p.key} value={p.key}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="ct-ne-check">
-                <input
-                  type="checkbox"
-                  checked={value.advanced}
-                  onChange={(e) => onChange({ ...value, advanced: e.target.checked })}
-                  data-ct-ne="advanced"
-                />
-                <span>
-                  Enhanced video export{hasVideo ? "" : " (videos only)"}
-                </span>
-              </label>
-
-              {value.advanced && (
-                <label className="ct-ne-check ct-ne-subcheck">
-                  <input
-                    type="checkbox"
-                    checked={value.selfOverlay}
-                    onChange={(e) => onChange({ ...value, selfOverlay: e.target.checked })}
-                    data-ct-ne="selfOverlay"
-                  />
-                  <span>Temporal blend pass</span>
-                </label>
-              )}
-
-              <label className="ct-ne-check">
-                <input
-                  type="checkbox"
-                  checked={value.removeAudio}
-                  onChange={(e) => onChange({ ...value, removeAudio: e.target.checked })}
-                  data-ct-ne="removeAudio"
-                />
-                <span>Remove audio{hasVideo ? "" : " (videos only)"}</span>
-              </label>
+            <div className="ct-ne-more" id={moreId}>
+              <Field label="Publish target" hook="platform" value={value.platform} options={PLATFORMS} onPick={(v) => onChange({ ...value, platform: v as NativeExportPlatformKey })} />
+              <div className="ct-ne-checks">
+                <Tick label={`Enhanced video export${videosOnly}`} hook="advanced" on={value.advanced} onChange={(advanced) => onChange({ ...value, advanced })} />
+                {value.advanced && <Tick sub label="Temporal blend pass" hook="selfOverlay" on={value.selfOverlay} onChange={(selfOverlay) => onChange({ ...value, selfOverlay })} />}
+                <Tick label={`Remove audio${videosOnly}`} hook="removeAudio" on={value.removeAudio} onChange={(removeAudio) => onChange({ ...value, removeAudio })} />
+              </div>
             </div>
           )}
         </div>

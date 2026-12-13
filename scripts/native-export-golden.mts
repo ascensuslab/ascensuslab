@@ -2,6 +2,7 @@
 // Run: `npm run native-export:golden`
 // Covers: profiles/validation, ISO 6709 unpadded formatting, IANA timezone & exposure synthesis,
 // Apple MakerNote binary patching, QuickTime stsd binary patching, FFmpeg command building,
+// the settings panel in the Send dialog (g: the app's dropdowns, what each key does, where the list goes),
 // and an end-to-end image + video smoke test when ffmpeg & exiftool are installed locally.
 
 import { execFile } from "node:child_process";
@@ -127,8 +128,6 @@ ok("resolveImageSize snaps 896x1200 -> 3024x4032, 1080x1920 -> 2268x4032, 1024x1
   return p.width === 3024 && p.height === 4032 && r.width === 2268 && r.height === 4032 && sq.width === 3024 && sq.height === 3024 && hi.width === 4284 && hi.height === 5712;
 })());
 ok("Display P3 ICC profile embedded (536 bytes, acsp signature)", DISPLAY_P3_ICC_BYTES.length === 536 && DISPLAY_P3_ICC_BYTES.subarray(36, 40).toString("ascii") === "acsp");
-const ctCss = await fs.readFile(new URL("../src/components/ctExport/ctExport.css", import.meta.url), "utf8");
-ok("ctExport.css uses --m-solid (not missing --m-bg) on Native Export selects for dark mode readability", !ctCss.includes("--m-bg") && ctCss.includes(".ct-ne-field select{") && ctCss.includes("background:var(--m-solid,#fff)") && ctCss.includes(".ct-ne-field select option{background:var(--m-solid,#fff);color:var(--m-ink)}"));
 const vidCmd = buildStandardVideoCommand("/in.mp4", "/out.mov", probe, id, { platform: "instagram-reel", osPlatform: "linux" }, seededRng(5));
 ok("standard video command sets QuickTime brand, metadata keys, libx264 on Linux", vidCmd.argv.includes("qt  ") && vidCmd.argv.includes("libx264") && vidCmd.argv.some((a) => a.startsWith("com.apple.quicktime.location.ISO6709=+48.")));
 const advCmd = buildAdvancedVideoCommand("/in.mp4", "/out.mov", probe, id, { platform: "original", removeAudio: true, osPlatform: "linux" }, seededRng(5));
@@ -323,6 +322,63 @@ if (hasFfmpeg && hasExiftool) {
   }
 } else {
   console.log("(f) live smoke test skipped (ffmpeg/exiftool not on PATH)");
+}
+
+// ── (g) CTM1: the settings panel — the app's dropdowns, the dialog's keys while one is open, the list's place ──
+console.log("(g) the panel in the Send dialog");
+{
+  const read = (f: string) => fs.readFile(new URL(`../src/${f}`, import.meta.url), "utf8");
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { NativeExportFields, moreSummary, platformOption } = await import("../src/components/ctExport/NativeExportFields");
+  const { NATIVE_EXPORT_PLATFORM_LIST } = await import("../src/lib/nativeExport/profiles");
+  const { ctDialogDoes } = await import("../src/components/ctExport/dialogKeys");
+  const { menuKeyTo, menuTypeTo } = await import("../src/components/blueprints/menuKeys");
+  const { popFitOf } = await import("../src/components/ui/popFit");
+  const on = { ...DEFAULT_NATIVE_EXPORT_SETTINGS, enabled: true };
+  const draw = (value: typeof on) => renderToStaticMarkup(h(NativeExportFields, { value, hasVideo: false, onChange: () => {} }));
+  const rest = draw(on);
+  const open = draw({ ...on, platform: "instagram-reel", advanced: true });
+
+  // (was: the native selects' --m-solid background, NE1b's dark-mode readability)
+  const src = await read("components/ctExport/NativeExportFields.tsx");
+  ok("no native <select> in the panel: source and render", !/<(select|option)\b/.test(src) && !/<(select|option)\b/.test(rest + open));
+  const css = await read("components/ctExport/ctExport.css");
+  const bp = await read("components/blueprints/blueprints.css");
+  const ne = css.slice(css.indexOf("/* NE1 (2026-12-05)"));
+  ok("dark-mode readability: theme tokens only in the panel (no --m-bg, no hex, no white fallback), no select rule left", ne.length > 500 && !css.includes("--m-bg") && !/#[0-9a-f]{3,8}\b/i.test(ne) && !/\bselect\b/.test(ne.replace(/user-select/g, "")));
+  ok("the open list: the theme's ink on its denser panel, the focused row lit", bp.includes(".bp-menu.bp-field{min-width:0;background:var(--m-panel-2);") && /\.bp-menu\{[^}]*color:var\(--m-ink\)/.test(bp) && bp.includes(".bp-menu.bp-field button:focus{outline:none;box-shadow:none;background:var(--m-sel)}"));
+  ok("every page the dialog opens on loads the dropdown's stylesheet, before the panel's", (await Promise.all(["feed", "saved", "o/[labId]"].map((d) => read(`app/(app)/${d}/page.tsx`)))).every((x) => x.includes('import "@/components/blueprints/blueprints.css"') && x.indexOf("blueprints.css") < x.indexOf('import "@/components/ctExport/ctExport.css"')));
+
+  const hooks = (html: string) => [...html.matchAll(/data-ct-ne="(\w+)"/g)].map((m) => m[1]).join();
+  ok("the hooks, in order", hooks(rest) === "country,city,device,more" && hooks(open) === "country,city,device,more,platform,advanced,selfOverlay,removeAudio");
+  ok("each dropdown is a button named by its label and its value, and no <label> wraps one", (() => {
+    const b = [...open.matchAll(/<button[^>]*aria-haspopup="listbox"[^>]*>/g)].map((m) => m[0]);
+    return b.length === 4 && b.every((x) => { const [l, own] = (/aria-labelledby="([^"]+)"/.exec(x)?.[1] ?? "").split(" "); return !!own && x.includes(`id="${own}"`) && open.includes(`<span id="${l}">`) && !x.includes("aria-label="); }) && ![...open.matchAll(/<label[\s\S]*?<\/label>/g)].some((m) => m[0].includes("<button"));
+  })());
+  ok("a publish target: its name, its size as the note", JSON.stringify(NATIVE_EXPORT_PLATFORM_LIST.map(platformOption).map((o) => [o.value, o.label, o.note ?? null])) === JSON.stringify([["original", "Original size", null], ["instagram-reel", "Instagram Reel", "1080×1920"], ["tiktok", "TikTok", "1080×1920"], ["facebook-reel", "Facebook Reel", "1080×1920"], ["snapchat", "Snapchat", "1080×1920"], ["youtube-1080p", "YouTube 1080p", "1920×1080"], ["x-twitter", "X / Twitter", "1920×1080"], ["youtube-4k", "YouTube 4K", "3840×2160"]]));
+  ok("More settings closed says what is not a default", moreSummary(on) === "" && moreSummary({ ...on, country: "fr" }) === "" && moreSummary({ ...on, platform: "tiktok", advanced: true, selfOverlay: false, removeAudio: true }) === "TikTok · Enhanced video · No blend · No audio");
+
+  // the dialog's keys
+  const does = (key: string, listOpen: boolean, where: "list" | "trigger" | "control" | "page", x: { repeat?: boolean; composing?: boolean } = {}) => ctDialogDoes({ key, listOpen, on: where, ...x });
+  ok("a list open: Enter picks (its option's own), Esc is the list's", does("Enter", true, "list") === "own" && does("Escape", true, "list") === "list" && does("Escape", true, "page") === "list");
+  ok("a list open: no key from anywhere sends or cancels", (["list", "trigger", "control", "page"] as const).every((w) => ["Enter", "Escape", " ", "Tab", "ArrowDown", "a"].every((k) => [false, true].every((repeat) => !["primary", "cancel"].includes(does(k, true, w, { repeat }))))) && does("Enter", true, "control") === "swallow");
+  ok("no list open: as before — Enter sends from the page, a control keeps its own, Esc cancels, the rest passes", does("Enter", false, "page") === "primary" && does("Enter", false, "control") === "own" && does("Enter", false, "trigger") === "own" && does("Escape", false, "control") === "cancel" && does("Enter", false, "page", { composing: true }) === "none" && does("a", false, "page") === "none");
+  ok("a held Enter on a dropdown does nothing more", does("Enter", false, "trigger", { repeat: true }) === "swallow" && does("Enter", true, "list", { repeat: true }) === "swallow");
+  const dlg = await read("components/ctExport/CtDialog.tsx");
+  ok("the dialog's listeners are registered once (before an open list's own, whatever the page re-renders), and a press that closed a list is not the scrim's Cancel", (() => {
+    const eff = dlg.slice(dlg.indexOf("const listOpen = () =>"), dlg.indexOf("// focus goes back to what opened"));
+    return eff.includes('window.addEventListener("keydown", onKey, true)') && eff.includes('window.addEventListener("pointerdown", onDown, true)') && eff.includes("}, [inline]);") && dlg.includes("if (!listWasOpen.current) return onAnswer(null);");
+  })());
+
+  // the open list's keys and place
+  ok("↑ ↓ Home End move and stop at the ends", [menuKeyTo("ArrowDown", 0, 4), menuKeyTo("ArrowDown", 3, 4), menuKeyTo("ArrowUp", 0, 4), menuKeyTo("Home", 2, 4), menuKeyTo("End", 0, 4), menuKeyTo("a", 0, 4)].join() === "1,3,0,0,3,");
+  const names = ["United States", "France", "United Kingdom", "Germany"];
+  ok("typing finds; the same letter goes on to the next", menuTypeTo(names, "united k", 0) === 2 && menuTypeTo(names, "u", 0) === 2 && menuTypeTo(names, "u", 2) === 0 && menuTypeTo(names, "z", 0) === -1);
+  const fit = (top: number, natural: number, viewport = 800) => JSON.stringify(popFitOf({ anchorTop: top, anchorBottom: top + 28, natural, tallest: 340, viewport }));
+  ok("the list: under its button when it fits, above when not, held to the room when neither fits", fit(300, 200) === '{"top":332,"maxHeight":340}' && fit(700, 200) === '{"top":496,"maxHeight":340}' && fit(160, 900, 330) === '{"top":8,"maxHeight":148}' && fit(100, 900, 330) === '{"top":132,"maxHeight":190}');
+  const bits = await read("components/blueprints/bits.tsx");
+  ok("the list's layer is over the dialog's scrim (95 > 90); every other Menu keeps 60", bits.includes("const FIELD_Z = 95;") && (await read("app/rs.css")).includes(".rs-modal-ov{position:fixed;inset:0;z-index:90;") && (await read("components/ui/AnchoredPop.tsx")).includes("z = 60,"));
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

@@ -86,6 +86,11 @@
 .bp-menu button .ck{width:12px;flex:none;display:flex}
 .bp-menu button:hover{background:var(--m-sel)}
 .bp-menu button.on{font-weight:600}
+/* CTM1 (2026-12-13): the Menu as a form's field (bits.tsx `field`): as wide as its button (AnchoredPop `fit`), the focused
+   row is the lit one (the pointer moves the focus); the denser panel, since it opens over a dialog's own words and buttons */
+.bp-menu.bp-field{min-width:0;background:var(--m-panel-2);overscroll-behavior:contain}
+.bp-menu.bp-field button:hover{background:transparent}
+.bp-menu.bp-field button:focus{outline:none;box-shadow:none;background:var(--m-sel)}
 /* VP1 (2026-12-12): an option with a lead (a voice's orb that plays her sample) — the lead, then the option's button */
 .bp-menu .bp-lrow{display:flex;align-items:center;gap:2px;flex:none;padding-left:8px}
 .bp-menu .bp-lrow>button:last-child{flex:1;min-width:0}

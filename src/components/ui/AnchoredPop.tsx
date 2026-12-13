@@ -6,6 +6,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { popFitOf } from "@/components/ui/popFit";
 
 export default function AnchoredPop({
   anchor,
@@ -16,6 +17,8 @@ export default function AnchoredPop({
   className = "",
   role = "menu",
   label,
+  fit,
+  z = 60,
   children,
 }: {
   anchor: RefObject<HTMLElement | null>;
@@ -26,6 +29,11 @@ export default function AnchoredPop({
   className?: string;
   role?: string;
   label?: string;
+  /** stands for a form control's list: at least as wide as its anchor, at most this tall, its height held to the room on
+   *  the side it opens (popFit.ts) */
+  fit?: number;
+  /** its layer (over a dialog's scrim, .rs-modal-ov 90, when its anchor sits in one) */
+  z?: number;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -35,6 +43,15 @@ export default function AnchoredPop({
     const place = () => {
       const r = anchor.current?.getBoundingClientRect();
       if (!r) return;
+      const el = ref.current;
+      if (fit && el) {
+        el.style.minWidth = `${r.width}px`;
+        const b = popFitOf({ anchorTop: r.top, anchorBottom: r.bottom, natural: el.scrollHeight, tallest: fit, viewport: window.innerHeight, gap });
+        el.style.maxHeight = `${b.maxHeight}px`;
+        const left = align === "right" ? r.right - el.offsetWidth : r.left;
+        setAt({ top: b.top, left: Math.max(8, Math.min(left, window.innerWidth - el.offsetWidth - 8)) });
+        return;
+      }
       const w = ref.current?.offsetWidth ?? 0;
       const h = ref.current?.offsetHeight ?? 0;
       let left = align === "right" ? r.right - w : r.left;
@@ -56,7 +73,7 @@ export default function AnchoredPop({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, anchor, align, gap]);
+  }, [open, anchor, align, gap, fit]);
   useEffect(() => {
     if (!open) return;
     const off = (e: PointerEvent) => {
@@ -87,7 +104,7 @@ export default function AnchoredPop({
       className={`hl-pop ${className}`}
       role={role}
       aria-label={label}
-      style={{ position: "fixed", top: at?.top ?? -9999, left: at?.left ?? -9999, zIndex: 60 }}
+      style={{ position: "fixed", top: at?.top ?? -9999, left: at?.left ?? -9999, zIndex: z }}
       onPointerDown={(e) => e.stopPropagation()}
     >
       {children}

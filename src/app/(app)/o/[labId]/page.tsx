@@ -12,6 +12,7 @@
 // src/lib/ctExport/openTarget.ts. This page keeps `?ne=1`, the not-found (`?missing=1`) and a fallback.
 
 import "@/components/saved/saved.css"; // CT10: CtApplyNative's send (useCtSend) can open the Saved picker
+import "@/components/blueprints/blueprints.css"; // CTM1: the Native Export panel's dropdowns (bits.tsx Menu)
 import "@/components/ctExport/ctExport.css"; // CT10: the send's dialogs (also imported by CtApplyNative)
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
