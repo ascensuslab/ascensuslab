@@ -483,7 +483,7 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["body"]) === "body" && s
   ok(/main: true,/.test(runS4) && /open: p\.onOpenModel && t\.prompt && sentMedia\.length \? \{ label: `Open in \$\{t\.maker\}`/.test(runS4) && /onOpen=\{\(key\) => \(key === "swap" \? p\.onOpenModel\?\.\(t\) : undefined\)\}/.test(runS4),
     "CS4 the Seedream step stands out (main) with Open in Seedream 5.5 Edit once its prompt is written");
   const ls3b = readFileSync("src/components/studio/play/steps/LiveSteps.tsx", "utf8");
-  ok(/<BigText [^>]*media=\{media\}/.test(ls3b) && /className="ls-bigrefs"/.test(ls3b) && /\$\{m\.kind === "video" \? "Video" : "Image"\} \$\{\+\+seen\[m\.kind\]\}/.test(ls3b),
+  ok(/<BigText [^>]*media=\{s\.refs \?\? media\}/.test(ls3b) && /className="ls-bigrefs"/.test(ls3b) && /\$\{m\.kind === "video" \? "Video" : "Image"\} \$\{\+\+seen\[m\.kind\]\}/.test(ls3b),
     "LS3b Show prompt shows the references the step used, numbered Image 1 … / Video 1 … as the prompt names them");
   const playS4 = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
   ok(/onOpenModel=\{\(t\) => swapOpenModel\(t, shownNo\)\}/.test(playS4) && /const d = swapModelDraftOf\(t, draft\);[\s\S]{0,400}setDraftState\(d\)/.test(playS4), "CS4 the page puts the call in its bar (setDraftState), nothing pressed");
