@@ -45,7 +45,7 @@ import {
 import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, cancelRun, continueRun, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
-import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, controlNameOf, countOf, isCarouselEngine, isCharacterSwap, swapSettingsValue, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
+import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, controlNameOf, countOf, isCarouselEngine, isCharacterSwap, swapModelDraftOf, swapSettingsValue, swapTryOf, usd, type SwapReuse, type SwapSettings, type SwapTryView } from "@/lib/studio/characterSwap";
 import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselZipFiles, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
 // LB1: the output's media in THE lightbox
 import { carouselItems, originalIndexOf, outSized, plainTryItems, stepItems, swapSteps, toolItems, videoSwapSteps } from "@/lib/studio/outputLightbox";
@@ -1403,6 +1403,17 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     toast({ kind: "ok", title: `Try ${no} is back in the bar`, detail: "Its picture, her, references and settings. Change what you like; nothing is spent until you press Generate." });
   };
 
+  // CS4 (the owner: "click a button from there and it will take us to that model, like, standalone model with those
+  // inputs"): a Character swap try's Seedream call → the plain model in this bar (its prompt, pictures, settings); nothing runs
+  const swapOpenModel = (t: Pick<SwapTryView, "prompt" | "sent" | "makerSettings" | "match">, no: number) => {
+    if (!draft) return;
+    const d = swapModelDraftOf(t, draft);
+    if (!d) return toast({ kind: "err", title: "Not written yet", detail: "Seedream's prompt is written during the run. Open it once the full prompt is there." });
+    tapped.current = null;
+    setDraftState(d);
+    toast({ kind: "ok", title: `Try ${no}'s Seedream call is in the bar`, detail: "Seedream 5.5 Edit with the same prompt, pictures and settings. Change what you like; nothing is spent until you press Generate." });
+  };
+
   // SL1 (layout A4): the try on show at its own shape — its size read once (as the "Like picture 1" setting reads one)
   const shownKind = v?.kind ?? "image";
   const shownMedia = useMemo(() => (shownUrl ? [{ url: shownUrl, kind: shownKind }] : []), [shownUrl, shownKind]);
@@ -1944,6 +1955,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 when={swapState === "done" ? <Ago at={shown.at} /> : swapState === "failed" || swapState === "cancelled" ? swapState : swapState === "stopped" ? (isKrea2Engine(shown.model) ? "stopped before Krea 2" : isDescribeEngine(shown.model) ? "stopped before Seedream" : "stopped before the swap") : <>generating · <Elapsed since={shown.at} /></>}
                 onSwapAgain={swapView ? swapAgain(swapView, shown.take, shownNo) : async () => {}}
                 onUseAgain={() => swapView && swapUseAgain(swapView, shownNo)}
+                onOpenModel={(t) => swapOpenModel(t, shownNo)}
                 onCancel={() => swapCancel(shown.id)}
                 onContinue={() => swapContinue(shown.id)}
                 onZoom={zoomOut}

@@ -85,10 +85,10 @@ export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", ma
 /** CS3: Seedream's fields the engine fills itself (never a row of the bar's Settings, never a hand-set param) */
 export const SWAP_OWN_FIELDS: readonly string[] = ["model", "prompt", "reference_images", "images", "enable_sync_mode", "enable_base64_output"];
 /** CS3: Seedream's rows as the run sends them beside its size (`params`): plain values of fields not the engine's. Pure. */
-export function swapParamsOf(sent: Readonly<Record<string, unknown>>): Record<string, StudioValue> {
+export function swapParamsOf(sent: Readonly<Record<string, unknown>>, withSize = false): Record<string, StudioValue> {
   const out: Record<string, StudioValue> = {};
   for (const [k, v] of Object.entries(sent)) {
-    if (k === "size" || SWAP_OWN_FIELDS.includes(k)) continue;
+    if ((k === "size" && !withSize) || k === "characterId" || SWAP_OWN_FIELDS.includes(k)) continue;
     if (typeof v === "string" ? v.trim() !== "" : typeof v === "number" ? Number.isFinite(v) : typeof v === "boolean") out[k] = v as StudioValue;
   }
   return out;
@@ -201,6 +201,28 @@ export function swapWithParam(s: SwapSettings, name: string, v: unknown): SwapSe
  *  during the run, her pictures in Seedream's order, the prompt as the template writes it with DeepSeek's words to come,
  *  Seedream's settings as sent. Pure. */
 export const SWAP_PHOTO_TOKEN = "{the photo}";
+/** Seedream's settings as rows ("Output format · png"), its own fields left out — the Inputs popup's and a try's last
+ *  step's. Pure. */
+export function swapSettingRows(sent: Readonly<Record<string, unknown>>, fields?: readonly { name: string; label?: string }[]): { label: string; value: string }[] {
+  const label = (k: string) => fields?.find((f) => f.name === k)?.label?.trim() || fieldWords(k);
+  return Object.entries(sent).flatMap(([k, v]) => (SWAP_OWN_FIELDS.includes(k) || k === "characterId" || !settingValueOf(k, v) ? [] : [{ label: label(k), value: settingValueOf(k, v) }]));
+}
+
+/** what went to Seedream, by place: the map, her face, bust and body (the Inputs popup's img1–img4) */
+export const swapSentLabels = (body: boolean): string[] => [body ? "The room-only depth map" : "The depth map", "Her face", "Her bust", "Her body"];
+
+/** CS4 (2026-12-13, the owner: "the most important thing is the last generation, the model that is actually used … a
+ *  clear view of what's been inputted to that model … click a button from there and it will take us to that model,
+ *  like, standalone model with those inputs"): a Character swap try's Seedream call as the plain model's draft over
+ *  `base` — Seedream 5.5 Edit, the full prompt, the four pictures it got in order, its settings. Nothing runs. null =
+ *  the call is not known yet (no prompt or no picture). Pure. */
+export function swapModelDraftOf(t: Pick<SwapTryView, "prompt" | "sent" | "makerSettings" | "match">, base: StudioDraft): StudioDraft | null {
+  const labels = swapSentLabels(t.match === "body");
+  const pictures: StudioPic[] = t.sent.flatMap((url, i) => (url ? [{ url, kind: "image" as const, label: labels[i] ?? `Picture ${i + 1}`, from: "Character swap" }] : []));
+  if (!t.prompt.trim() || !pictures.length) return null;
+  return { ...base, model: SWAP_MODEL, prompt: t.prompt, pictures, sounds: [], settings: { ...base.settings, [SWAP_MODEL]: { ...t.makerSettings } }, template: null };
+}
+
 export function swapSentView(o: {
   place: string | null;
   her: HerThree;
@@ -219,8 +241,7 @@ export function swapSentView(o: {
     ...(o.place ? [{ tag: "img1", url: o.place, kind: "image" as const, made }] : []),
     ...her.map((url, i) => ({ tag: `img${i + 2}`, url, kind: "image" as const })),
   ];
-  const label = (k: string) => o.fields?.find((f) => f.name === k)?.label?.trim() || fieldWords(k);
-  const settings: SentView["settings"] = Object.entries(o.sent).flatMap(([k, v]) => (SWAP_OWN_FIELDS.includes(k) || !settingValueOf(k, v) ? [] : [{ label: label(k), value: settingValueOf(k, v) }]));
+  const settings = swapSettingRows(o.sent, o.fields);
   return {
     model: "Seedream 5.5 Edit",
     control: {
@@ -410,6 +431,9 @@ export type SwapTryView = {
   result: string | null;
   /** what went to Seedream, in order: [depth map or room-only map, face, bust, body]; "" = not made yet (the others keep their numbers) */
   sent: string[];
+  /** CS4: Seedream's own settings as the call got them (size, output format, background …; not its pictures, prompt or
+   *  model) — before the call, as the run was asked */
+  makerSettings: Record<string, StudioValue>;
   /** Body match: SAM 3's mask of the woman (the room-only map's other input) */
   mask: string | null;
   prompt: string;
@@ -564,6 +588,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     failed: failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[steps.length - 1], reason: (view.error ?? "The run failed.").replace(/^Step "[^"]*":\s*/, "") } : null,
     result: status === "done" ? swapUrl : null,
     sent: sentRaw.map(s),
+    makerSettings: isObjV(child?.inputs) ? swapParamsOf({ ...child.inputs, characterId: "" }, true) : swapParamsOf({ ...(s(inputs.size) ? { size: s(inputs.size) } : {}), ...(isObjV(inputs.params) ? inputs.params : {}) }, true),
     mask: maskUrl,
     prompt,
     asked,

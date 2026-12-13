@@ -18,7 +18,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
-import { SWAP_PRICES, usd, type SwapStepState } from "@/lib/studio/characterSwap";
+import { SWAP_PRICES, swapSentLabels, usd, type SwapStepState } from "@/lib/studio/characterSwap";
 import type { SwapMatch } from "@/lib/characterSwap/templates";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 import { Media, zoomProps } from "../shared";
@@ -43,7 +43,7 @@ export const MATCH_LINES: Readonly<Record<SwapMatch, string>> = {
 /** the labels of the pictures Neon is sent (the picture, then her bust and body for Body match) */
 export const LOOK_LABELS = ["The picture", "Her bust", "Her body"] as const;
 /** the labels of what Seedream is sent, in order (the first is the room-only map for Body match) */
-export const sentLabels = (body: boolean): string[] => [body ? "The room-only depth map" : "The depth map", "Her face", "Her bust", "Her body"];
+export const sentLabels = swapSentLabels;
 
 const wordCount = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;
 

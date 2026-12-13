@@ -58,6 +58,7 @@ import {
   NO_LOOK_NOTE, CHARACTER_SWAP, herThree, markedRuns, readSwapSettings, readSwapStamp, swapBlocked, swapBody, swapChange, swapPressUsd, swapMatchesUsd, swapSettingsValue, SWAP_CONTROLS, swapControlOf, matchesOfControl, controlNameOf,
   swapRetry, swapReuse, swapSettingsLine, swapSize, swapTryOf, usd, writeAgainAskedDefinition, writeAgainDefinition, swapPressBodies, SWAP_STOP_AFTER, SWAP_PRICES,
   swapParamsOf, swapWithParam, swapLegacySize, swapSentView, SWAP_PHOTO_TOKEN, SWAP_OWN_FIELDS, swapLikeFrom, seedreamEditUsd, swapSizedUsd,
+  swapModelDraftOf, swapSettingRows, swapSentLabels,
 } from "@/lib/studio/characterSwap";
 import { moveItem } from "@/lib/studio/moveItem";
 import { readCharacterFields } from "@/lib/charactersServer";
@@ -460,6 +461,29 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["body"]) === "body" && s
   ok(Math.abs(seedreamEditUsd("1536*2730") - 0.067) < 1e-9 && Math.abs(seedreamEditUsd("2160*3840") - 0.111) < 1e-9 && Math.abs(seedreamEditUsd("1080*1920", 3) - 0.044) < 1e-9 && Math.abs(seedreamEditUsd(null) - 0.067) < 1e-9,
     "CS3 Seedream's price by the size's tier and the pictures sent");
   ok(Math.abs(swapSizedUsd(["1536*2730", "2160*3840"], 2, "body") - (2 * (SWAP_PRICES.neon + SWAP_PRICES.depth + SWAP_PRICES.sam) + 2 * 0.067 + 2 * 0.111)) < 1e-9, "CS3 a press's price: each picture at its own size, Tries each");
+}
+
+// CS4 · the last step = the model with everything it got; Open in Seedream 5.5 Edit = the plain model's draft (nothing runs)
+{
+  const callIn = { model: SWAP_MODEL, reference_images: ["R", "F", "B1", "B2"], prompt: "PROMPT", size: "1536*2730", output_format: "jpeg", background: "opaque", characterId: "c1", enable_sync_mode: false };
+  const withCall = doneSteps.map((x) => (x.key === "swaps" && x.mapIndex === 0 ? { ...x, inputs: callIn } : x));
+  const tc = swapTryOf(run("done", withCall), 1, place);
+  ok(JSON.stringify(tc.makerSettings) === JSON.stringify({ size: "1536*2730", output_format: "jpeg", background: "opaque" }), `CS4 Seedream's settings as the call got them (no pictures, prompt, model, character, sync): ${JSON.stringify(tc.makerSettings)}`);
+  const before = swapTryOf(run("running", [sv({ key: "depth", status: "done", outputs: { url: "D" } })], { ...body.inputs, size: "1080*1920", params: { background: "auto", prompt: "x" } }), 1, place);
+  ok(JSON.stringify(before.makerSettings) === JSON.stringify({ size: "1080*1920", background: "auto" }), `CS4 before the call: the settings the run was asked for: ${JSON.stringify(before.makerSettings)}`);
+  ok(JSON.stringify(swapSettingRows(tc.makerSettings).map((r) => r.label)) === JSON.stringify(["Size", "Output format", "Background"]) && swapSettingRows({ prompt: "p", characterId: "c" }).length === 0, `CS4 the settings as rows: ${JSON.stringify(swapSettingRows(tc.makerSettings))}`);
+  const d = swapModelDraftOf(tc, { ...newDraft(), model: CHARACTER_SWAP, template: { id: "t", name: "T" } });
+  ok(!!d && d.model === SWAP_MODEL && d.prompt === "PROMPT" && JSON.stringify(d.pictures.map((x) => [x.url, x.label])) === JSON.stringify([["R", "The room-only depth map"], ["F", "Her face"], ["B1", "Her bust"], ["B2", "Her body"]]) && JSON.stringify(d.settings[SWAP_MODEL]) === JSON.stringify(tc.makerSettings) && d.template === null,
+    "CS4 Open in Seedream 5.5 Edit: the plain model, the full prompt, the four pictures in order, its settings, no template");
+  ok(swapModelDraftOf({ ...tc, prompt: "" }, newDraft()) === null && swapModelDraftOf({ ...tc, sent: ["", "", "", ""] }, newDraft()) === null, "CS4 nothing to open before the prompt is written");
+  ok(swapSentLabels(false)[0] === "The depth map" && /export const sentLabels = swapSentLabels;/.test(readFileSync("src/components/studio/play/swap/MetaPromptStep.tsx", "utf8")), "CS4 one list of the picture names");
+  const runS4 = readFileSync("src/components/studio/play/swap/SwapTry.tsx", "utf8");
+  ok(/text: swap\.state === "waiting" \? null : t\.prompt \|\| null,\s*textLabel: "Prompt",\s*rows: swap\.state === "waiting" \? undefined : swapSettingRows\(t\.makerSettings\)/.test(runS4) && /swap\.state === "waiting" \? \[\] : sentMedia/.test(runS4),
+    "CS4 the Seedream step shows its pictures, prompt and settings once it starts");
+  ok(/main: true,/.test(runS4) && /open: p\.onOpenModel && t\.prompt && sentMedia\.length \? \{ label: `Open in \$\{t\.maker\}`/.test(runS4) && /onOpen=\{\(key\) => \(key === "swap" \? p\.onOpenModel\?\.\(t\) : undefined\)\}/.test(runS4),
+    "CS4 the Seedream step stands out (main) with Open in Seedream 5.5 Edit once its prompt is written");
+  const playS4 = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  ok(/onOpenModel=\{\(t\) => swapOpenModel\(t, shownNo\)\}/.test(playS4) && /const d = swapModelDraftOf\(t, draft\);[\s\S]{0,400}setDraftState\(d\)/.test(playS4), "CS4 the page puts the call in its bar (setDraftState), nothing pressed");
 }
 // SS1 · Stop before the swap; the Swap step's pictures changed
 {

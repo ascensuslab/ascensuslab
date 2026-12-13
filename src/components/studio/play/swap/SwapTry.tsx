@@ -33,8 +33,8 @@ import { DownloadButton, Icon } from "@/components/blueprints/bits";
 import { SaveButton } from "../session/SaveTries";
 import { readStudioStamp } from "@/lib/studio/play";
 import {
-  CHARACTER_SWAP, SWAP_PRICES, cancelledLine, controlNameOf, markedRuns, swapChange, swapRetry, swapReuse, swapTryOf, usd, writeAgainDefinition,
-  type SwapEdit, type SwapReuse, type SwapStep, type SwapStepKey,
+  CHARACTER_SWAP, SWAP_PRICES, cancelledLine, controlNameOf, markedRuns, swapChange, swapRetry, swapReuse, swapSentLabels, swapSettingRows, swapTryOf, usd, writeAgainDefinition,
+  type SwapEdit, type SwapReuse, type SwapStep, type SwapStepKey, type SwapTryView,
 } from "@/lib/studio/characterSwap";
 import { DESCRIBE_ENGINE, DESCRIBE_NAME, isDescribeEngine } from "@/lib/studio/describeEngine";
 import { KREA2_ENGINE, KREA2_NAME, isKrea2Engine } from "@/lib/studio/krea2Engine";
@@ -57,6 +57,8 @@ export type SwapTryProps = {
   onSwapAgain: (reuse: SwapReuse) => Promise<void>;
   /** UA1: the try's inputs back in the bar (nothing runs) */
   onUseAgain: () => void;
+  /** CS4: the try's Seedream call opened as the plain model, with its prompt, pictures and settings (nothing runs) */
+  onOpenModel?: (t: Pick<SwapTryView, "prompt" | "sent" | "makerSettings" | "match">) => void;
   /** SS1: a try stopped before the swap, nothing changed: its run goes on (the swap runs) */
   onContinue: () => Promise<void>;
   onCancel: () => void;
@@ -146,6 +148,8 @@ function SwapRunTry({ p, t }: { p: SwapTryProps; t: NonNullable<ReturnType<typeo
   const swap = step("swap");
   const promptState: SwapStep["state"] = t.prompt ? "done" : para?.state === "done" || para?.state === "reused" ? (running ? "running" : "waiting") : "waiting";
   const zoom = p.onZoom;
+  const labels = swapSentLabels(t.match === "body");
+  const sentMedia: LiveMedia[] = t.sent.flatMap((url, i) => (url ? [{ url, kind: "image" as const, label: labels[i] ?? `Picture ${i + 1}` }] : []));
   const stage = t.result ? (
     <StagePic url={t.result} alt={`${p.characterName ?? "Her"}, remade from the picture`} progress={null} onZoom={zoom} />
   ) : (
@@ -197,8 +201,17 @@ function SwapRunTry({ p, t }: { p: SwapTryProps; t: NonNullable<ReturnType<typeo
               ...(room ? [liveOf(room, "Room only", room.url ? [{ url: room.url, kind: "image" as const, label: "The room-only depth map" }] : [])] : []),
               ...(para ? [{ ...liveOf(para, "Description", []), text: para.state === "done" || para.state === "reused" ? t.paragraph || null : null }] : []),
               { key: "prompt", name: "Full prompt", line: t.prompt ? "The template with the description in it" : "The template and the description", state: promptState, text: t.prompt || null },
-              ...(swap ? [liveOf(swap, t.maker, t.result ? [{ url: t.result, kind: "image" as const, label: "The picture" }] : [])] : []),
+              // CS4: the model that made the picture, with everything it got — its four pictures, the prompt, its settings
+              ...(swap ? [{
+                ...liveOf(swap, t.maker, swap.state === "waiting" ? [] : sentMedia),
+                main: true,
+                text: swap.state === "waiting" ? null : t.prompt || null,
+                textLabel: "Prompt",
+                rows: swap.state === "waiting" ? undefined : swapSettingRows(t.makerSettings),
+                open: p.onOpenModel && t.prompt && sentMedia.length ? { label: `Open in ${t.maker}`, title: `${t.maker} on its own, with this prompt, these pictures and settings in the bar. Nothing is spent until you press Generate.` } : undefined,
+              }] : []),
             ]}
+            onOpen={(key) => (key === "swap" ? p.onOpenModel?.(t) : undefined)}
             onZoom={zoom ? (url) => zoom(url) : undefined}
           />
           {stopped ? (
