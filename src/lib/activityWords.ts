@@ -79,7 +79,7 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "POST /api/ct-export/model": "Picked a Content Tracker model",
   "POST /api/trending/mark": "Marked done",
   "POST /api/trending/copy": "Copied a reel",
-  "POST /api/trending/copy-run": "Started a copy",
+  "POST /api/trending/copy-run": "Started a copy", // CR2 (2026-12-13): the route is gone; kept for the rows written before
   "POST /api/trending/hub": "Changed Trend Hub",
   "POST /api/video/trim": "Trimmed a clip",
   "POST /api/video/clear-failed": "Cleared failed runs",

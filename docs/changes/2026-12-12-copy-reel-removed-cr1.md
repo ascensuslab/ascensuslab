@@ -21,7 +21,8 @@ the button, its `c` key and the sheet go; "Do manually in the Studio" stays as t
 ## Not changed (follow-up, flagged)
 - The server routes `POST /api/trending/copy-run` (the Queue) and `POST /api/trending/copy-run/price` stay as they were;
   they now have no caller in the app. `GET /api/trending/copy-run/context` is still read (the making part). The pure
-  sheet maths in `copyModel.ts` that only the routes use stay with them. Removing the routes is a separate slice.
+  sheet maths in `copyModel.ts` that only the routes use stay with them. Removing the routes is a separate slice
+  (done: CR2, `docs/changes/2026-12-13-copy-routes-removed-cr2.md`).
 - Recreate (its own sheet, `copySheet.css`'s `rc-*` look) and the Select bar's "Open in the Studio" are untouched.
 
 ## Goldens repinned

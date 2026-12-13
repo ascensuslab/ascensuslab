@@ -8,7 +8,9 @@ import { agencyNamesOf, dbMarks, doneForItems } from "@/lib/trending/marks";
 import { withCopies } from "@/lib/trending/copies";
 
 // The Trending Lightbox's making part for one reel (moved here unchanged from ../route.ts's GET, SP-W5 2): GET
-// /api/trending/copy-run/context?id= (the Lightbox, the default function) and GET /api/trending/copy-run?id= answer it.
+// /api/trending/copy-run/context?id= (the Lightbox, the default function) answers it. CR2 (2026-12-13): the Copy routes
+// (POST /api/trending/copy-run, the Queue, with its GET ?id= twin, and POST ./price) are gone with the Copy sheet; this
+// read is what stays (For, Done, the copies a queued copy left).
 //   ?id=<feed item id> → { item | null (not a reel / gone), for_character_id (by the agency's names — the reel's own,
 //   else its profile's), done_for, copies }. Session auth: the route opens with requireActiveUser and hands the user
 //   here (SP-W5 2b).

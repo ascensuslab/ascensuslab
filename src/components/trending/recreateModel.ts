@@ -27,7 +27,7 @@ export const RECREATE_CONCURRENCY = 3;
 /** at most this many posts per run (the copy route's batch cap — MAX_COPY_ITEMS) */
 export const RECREATE_MAX = 50;
 export const RECREATE_NOTE = "Recreated from Trending";
-/** the dry run's stand-in photo (on our storage, never fetched by a dry run — the Run popover's STAND_IN_CLIP idea) */
+/** the dry run's stand-in photo (on our storage, never fetched by a dry run — as the Copy run's stand-in clip was, until CR2) */
 export const STAND_IN_PHOTO = `${BRAND.storageUrl}/estimate/stand-in.jpg`;
 /** the model names the lines disclose (the golden pins the writer's against llmCatalog's name of MODELS.swapPrompt and
  *  the GPU step's against builtin:image's `swap` step) */
