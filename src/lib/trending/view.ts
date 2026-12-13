@@ -14,14 +14,18 @@
 // `items` = the first page's full items as GET /api/trending answers them (copies, saved counts), `summary` = what the
 // header and the filter row show, `asOf` = the newest updated_at seen; asked with `since` (the last asOf), `changed` =
 // the kind's ids updated after it (the page re-reads those it has loaded). Nothing is cached: one light
-// read of a few hundred rows is ~0.3 s and stays correct the moment a mark lands.
+// read of a few hundred rows is ~0.3 s and stays correct the moment a mark lands. SP-W5 13 (2026-12-12): the last first
+// page per account + query is remembered per instance ONLY to choose which rows round 2 starts beside round 1 (see
+// firstPages); every answer is still its own read's rows, for exactly the ids its fresh view keeps.
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/server";
 import { isRetired } from "@/lib/charactersServer";
 import { withCopies } from "@/lib/trending/copies";
 import { withSaved } from "@/lib/saved/store";
 import { getSource, hasIndex, type TrendingFeed, type TrendingIndex, type TrendingLibraryQuery } from "@/lib/trending/source";
 import { inLibrary } from "@/lib/trending/shape";
+import { settled, valueOf } from "@/lib/settled";
 import {
   DEFAULT_SORT,
   addedChoices,
@@ -180,8 +184,10 @@ function newestUpdate(items: readonly TrendingItem[]): string | null {
 /** SP-W5 4 (2026-12-12): where the view's time goes on the server, ms per part, sent as Server-Timing so a walk sees
  *  it: the gate (the route's session check) and the whole read; round 1, side by side: the kind's light index, the
  *  characters, the done marks, the other kind's count; the view computed; round 2, side by side: the first page's full
- *  rows, their copies, their saved counts; the body's JSON and its size (`bytes`, in the dur field, as History's read) */
-export const VIEW_TIMING_PARTS = ["gate", "read", "index", "chars", "marks", "other", "view", "rows", "copies", "saved", "json", "bytes"] as const;
+ *  rows, their copies, their saved counts; SP-W5 13: `kept` = the first page's ids read early (a count, in the dur field)
+ *  and `again` = the read of the ids the early reads missed; the body's JSON and its size (`bytes`, in the dur field, as
+ *  History's read) */
+export const VIEW_TIMING_PARTS = ["gate", "read", "index", "chars", "marks", "other", "view", "rows", "copies", "saved", "kept", "again", "json", "bytes"] as const;
 export type ViewTimings = Partial<Record<(typeof VIEW_TIMING_PARTS)[number], number>>;
 /** the Server-Timing header's value: `name;dur=ms` per part measured, in the parts' order. Pure. */
 export const viewTimingOf = (t: ViewTimings): string =>
@@ -219,7 +225,7 @@ async function indexOf(source: TrendingFeed, type: TrendingType, sort: TrendingL
 
 /** the account's characters as the page lists them (/api/characters: not retired, newest first) */
 async function charactersOf(accountId: string): Promise<OurCharacter[]> {
-  const { data, error } = await createAdminClient().from("characters").select("id, name, settings, agency_names").eq("user_id", accountId).order("created_at", { ascending: false });
+  const { data, error } = await viewAdmin().from("characters").select("id, name, settings, agency_names").eq("user_id", accountId).order("created_at", { ascending: false });
   if (error) throw new Error(`The characters didn't load (${error.message}).`);
   const rows = (data ?? []) as { id: string; name: string; settings: unknown; agency_names?: unknown }[];
   return ourCharactersOf(rows.filter((r) => !isRetired(r.settings)));
@@ -227,7 +233,7 @@ async function charactersOf(accountId: string): Promise<OurCharacter[]> {
 
 /** the account's done marks as the page read them (newest MARKS_LIMIT) */
 async function marksOf(accountId: string): Promise<MarkLite[]> {
-  const { data, error } = await createAdminClient()
+  const { data, error } = await viewAdmin()
     .from("source_marks")
     .select("source_key, character_id, run_id, marked_at, handle, network")
     .eq("user_id", accountId)
@@ -259,6 +265,71 @@ async function withAccount(accountId: string, ids: readonly string[], read: () =
   });
 }
 
+/** The view's source and service-role client — injectable (scripts/trending-view-golden.mts drives readView on a fake
+ *  source and database; null = getSource and createAdminClient). Forgets every remembered first page. */
+export type ViewDeps = { source?: (accountId: string) => TrendingFeed; admin?: () => SupabaseClient };
+let viewDeps: ViewDeps | null = null;
+export function setViewDeps(d: ViewDeps | null): void {
+  viewDeps = d;
+  firstPages.clear();
+}
+const viewAdmin = (): SupabaseClient => viewDeps?.admin?.() ?? createAdminClient();
+const viewSource = (accountId: string): TrendingFeed => viewDeps?.source?.(accountId) ?? getSource(accountId);
+
+/** SP-W5 13: the first page each account + query was last answered on this instance — the ids only, kept ONLY to choose
+ *  which rows round 2 starts beside round 1 (never an answer: the answer is the read's own rows for the ids its fresh
+ *  view keeps). Capped by count (the oldest leaves first) and by age. */
+export const FIRST_PAGE_MAX = 200;
+export const FIRST_PAGE_TTL_MS = 10 * 60_000;
+const firstPages = new Map<string, { at: number; ids: string[] }>();
+/** the key: the account and the query as asked, but `since` (it chooses `changed`, never the page). Pure. */
+export const firstPageKeyOf = (accountId: string, sp: URLSearchParams): string => {
+  const q = new URLSearchParams(sp);
+  q.delete("since");
+  return `${accountId}?${q.toString()}`;
+};
+function rememberedPage(key: string): string[] | null {
+  const hit = firstPages.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at >= FIRST_PAGE_TTL_MS) {
+    firstPages.delete(key);
+    return null;
+  }
+  return hit.ids;
+}
+function rememberPage(key: string, ids: readonly string[]): void {
+  firstPages.delete(key);
+  firstPages.set(key, { at: Date.now(), ids: [...ids] });
+  while (firstPages.size > FIRST_PAGE_MAX) firstPages.delete(firstPages.keys().next().value as string);
+}
+
+/** round 2's three reads for `ids`, side by side (each timed): the full rows, the account's copies, its saved counts */
+type PageParts = { got: Map<string, TrendingItem>; copies: Map<string, TrendingItem["copies"]>; saved: Map<string, number> };
+async function pagePartsOf(accountId: string, ids: readonly string[], source: TrendingFeed, t?: ViewTimings): Promise<PageParts> {
+  const keys = ids.map((id) => ({ id }));
+  const [got, copied, saved] = await Promise.all([
+    timed(t, "rows", () => source.getMany([...ids])),
+    timed(t, "copies", () => withCopies(accountId, keys, viewAdmin())),
+    timed(t, "saved", () => withSaved(accountId, keys, viewAdmin())),
+  ]);
+  return {
+    got,
+    copies: new Map(copied.flatMap((c) => (c.copies ? [[c.id, c.copies] as const] : []))),
+    saved: new Map(saved.flatMap((x) => (x.saved ? [[x.id, x.saved] as const] : []))),
+  };
+}
+/** the items of `ids`, in that order, from the parts that read them (an id no part found — gone — is left out) */
+function itemsFrom(ids: readonly string[], parts: readonly PageParts[]): TrendingItem[] {
+  return ids.flatMap((id) => {
+    const p = parts.find((x) => x.got.has(id));
+    if (!p) return [];
+    const it = p.got.get(id)!;
+    const copies = p.copies.get(id);
+    const n = p.saved.get(id);
+    return [copies || n ? { ...it, ...(copies ? { copies } : {}), ...(n ? { saved: n } : {}) } : it];
+  });
+}
+
 /** GET /api/trending/view — the page's query string (trSearch) + `limit` → the view (`t`: each part's time, SP-W5 4) */
 export async function readView(accountId: string, sp: URLSearchParams, t?: ViewTimings): Promise<TrendingViewAnswer | null> {
   // a library's query (libSearch: profile=…) is its view (PR 3)
@@ -267,30 +338,50 @@ export async function readView(accountId: string, sp: URLSearchParams, t?: ViewT
   const sort = trSortOf(f);
   const n = Number(sp.get("limit"));
   const limit = Number.isInteger(n) && n >= 1 ? Math.min(n, TRENDING_MAX_LIMIT) : VIEW_FIRST_PAGE;
-  const source = getSource(accountId);
+  const source = viewSource(accountId);
   const other: TrendingType = f.type === "reel" ? "carousel" : "reel";
-  const [list, chars, marks, otherTotal] = await Promise.all([
-    timed(t, "index", () => indexOf(source, f.type, sort)),
-    timed(t, "chars", () => charactersOf(accountId)),
-    timed(t, "marks", () => marksOf(accountId)),
+  // SP-W5 13: the first page this account + query was last answered here → its round 2 starts NOW, beside round 1
+  // (settled: an early read nobody uses never rejects unseen). Only the summary needs the other kind's count, so it is
+  // read beside both rounds and met at the end.
+  const key = firstPageKeyOf(accountId, sp);
+  const known = rememberedPage(key)?.slice(0, limit) ?? [];
+  const early = known.length ? settled(pagePartsOf(accountId, known, source, t)) : null;
+  const otherTotal = settled(
     timed(t, "other", () =>
       source
         .list({ type: other, status: "all", limit: 1 })
         .then((p) => p.total)
         .catch(() => null),
     ),
+  );
+  const [list, chars, marks] = await Promise.all([
+    timed(t, "index", () => indexOf(source, f.type, sort)),
+    timed(t, "chars", () => charactersOf(accountId)),
+    timed(t, "marks", () => marksOf(accountId)),
   ]);
   const v0 = performance.now();
   const v = viewOf(list, f, chars, marks, Date.now());
   if (t) t.view = performance.now() - v0;
   const ids = v.ids.slice(0, VIEW_ID_CAP);
-  const items = await itemsOf(accountId, ids.slice(0, limit), source, t);
+  const page = ids.slice(0, limit);
+  // the early reads serve the ids the fresh view keeps; the rest (a changed page) are read now. An early read that
+  // failed → the whole page read as before.
+  const ahead = early ? await early : null;
+  let items: TrendingItem[];
+  if (ahead?.ok) {
+    const have = new Set(known);
+    const missing = page.filter((id) => !have.has(id));
+    if (t) t.kept = page.length - missing.length;
+    const again = missing.length ? await timed(t, "again", () => pagePartsOf(accountId, missing, source)) : null;
+    items = itemsFrom(page, again ? [ahead.value, again] : [ahead.value]);
+  } else items = page.length ? itemsFrom(page, [await pagePartsOf(accountId, page, source, t)]) : [];
+  rememberPage(key, page);
   const changed = changedSince(list.items, sp.get("since"));
   return {
     ids,
     truncated: v.ids.length > ids.length,
     items,
-    summary: { ...v.summary, other: otherTotal },
+    summary: { ...v.summary, other: valueOf(await otherTotal) },
     asOf: newestUpdate(list.items),
     source: source.kind,
     ...(list.sorted ? { sorted: list.sorted } : {}),
