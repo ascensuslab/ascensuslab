@@ -3,7 +3,8 @@
 // A Studio's sessions (SS1; lib/studio/session.ts, /api/studio/sessions; OP9 A2: read through /api/studio/open): read once per visit, the open one kept in
 // this browser per account (a session that went → the newest). While the page is on screen the open session is the one
 // every Studio run and browser try is stamped with (`setOpenSession`). A write that fails toasts its words.
-// SS1d: every change shows at once and saves behind — + makes the tab here (its id, the lowest free name), a rename or
+// SS1d: every change shows at once and saves behind — + makes the tab here (its id, the lowest free name — SN1: after the
+// person, "Daniel session 3"), a rename or
 // delete of a tab still being saved waits for that save; a save that fails undoes the change on screen and says so.
 // SR2: `removeTries` takes picked tries out of a session the same way (at once, saved behind, put back if the save fails).
 // SM1: "Only my sessions" (kept in this browser per person) leaves the chips of the sessions this person made, and the open
@@ -196,7 +197,7 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
   const add = useCallback(() => {
     if (!list) return;
     const was = open?.id ?? null;
-    const made: StudioSession = { id: crypto.randomUUID(), name: nextSessionName(list), studio: studio === "video" ? "video" : "image", earlier: false, at: Date.now(), ...(me ? { by: me } : {}) };
+    const made: StudioSession = { id: crypto.randomUUID(), name: nextSessionName(list, team.actor.name), studio: studio === "video" ? "video" : "image", earlier: false, at: Date.now(), ...(me ? { by: me } : {}) };
     setList((l) => [...(l ?? []), made]);
     pick(made.id);
     const save = call<{ session: StudioSession }>("/api/studio/sessions", { method: "POST", body: JSON.stringify({ studio, id: made.id, name: made.name }) })
@@ -209,7 +210,7 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
       })
       .finally(() => saving.current.delete(made.id));
     saving.current.set(made.id, save);
-  }, [list, open?.id, studio, pick, me]);
+  }, [list, open?.id, studio, pick, me, team.actor.name]);
   // a rename and a delete show at once and save behind; a save that fails puts the session back as it was
   const rename = useCallback((id: string, name: string) => {
     const before = list?.find((s) => s.id === id);

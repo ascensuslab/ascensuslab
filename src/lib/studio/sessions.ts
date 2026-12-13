@@ -4,9 +4,9 @@
 // session yet gets its first one (`earlier`: it holds the tries from before sessions) on its first list. Deleting a
 // session deletes that row only — no run, no picture. SERVER ONLY (the route hands in the admin client).
 //   listSessions(admin, account, studio)            → the Studio's sessions, oldest first (made: its first one)
-//   createSession(admin, account, by, studio, name?, id?) → the new session (name left out = the lowest free "Session N";
-//       id = the page's own, so its tab shows at once and the save goes on behind it; SM1: `by` = the person who made it,
-//       kept as values.by)
+//   createSession(admin, account, by, studio, name?, id?, byName?) → the new session (name left out = the lowest free
+//       "Session N" — SN1: "<byName> session N" among the person's own; id = the page's own, so its tab shows at once and
+//       the save goes on behind it; SM1: `by` = the person who made it, kept as values.by)
 //   renameSession(admin, account, id, name)         → the session renamed, else null
 //   clearSession(admin, account, id)               → the session with every try made so far out of it (values.cleared = now), else null
 //   deleteSession(admin, account, who, id)          → whether one went (the page keeps one: the last has no ×); SM1: a
@@ -123,12 +123,12 @@ export async function listSessions(admin: SupabaseClient, account: string, studi
   return [await insert(admin, account, studio === "video" ? "video" : "image", SESSION_WORDS.first, true)];
 }
 
-export async function createSession(admin: SupabaseClient, account: string, by: string, studio: StudioScope, name?: unknown, id?: unknown): Promise<StudioSession> {
+export async function createSession(admin: SupabaseClient, account: string, by: string, studio: StudioScope, name?: unknown, id?: unknown, byName?: string | null): Promise<StudioSession> {
   const raw = await rowsOf(admin, account, studio);
   const list = studio === "all" ? mergeUnifiedSessions(raw) : raw;
   if (list.length >= SESSION_LIMITS.count) throw new SessionRefusal(`Up to ${SESSION_LIMITS.count} sessions — delete one first.`);
   if (id !== undefined && !isSessionId(id)) throw new SessionRefusal("id is a UUID.");
-  return insert(admin, account, studio === "video" ? "video" : "image", cleanSessionName(name) ?? nextSessionName(list), false, id, by);
+  return insert(admin, account, studio === "video" ? "video" : "image", cleanSessionName(name) ?? nextSessionName(list, byName), false, id, by);
 }
 
 export async function renameSession(admin: SupabaseClient, account: string, id: unknown, name: unknown): Promise<StudioSession | null> {
