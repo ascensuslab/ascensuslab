@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { OPEN_KEPT_KEY, OPEN_KEPT_MAX_MS, clearOpenKept, isKeptShape, keepOpen, leaveRead, resetOpenKept, takeOpenKept, visitBegan } from "../src/components/studio/play/openKept";
 import { onOpenEpoch, openEpoch, peekFresh, primeOpen, refreshOpen, resetPrimed, takeStrip, takeViews } from "../src/components/studio/play/openPrimed";
 import { freshOver } from "../src/components/studio/play/firstRead";
+import { newHold } from "../src/components/studio/play/session/holdQueue";
 import type { StudioOpen } from "../src/lib/studio/openRead";
 import type { TryView } from "../src/components/blueprints/triesView";
 
@@ -223,6 +224,35 @@ check("freshOver: never changes what it was given", (() => { const prev = { a: v
 // the empty strip, and nothing reads t1 any more (useTries' ids follow the strip)
 check("fresh empty: the empty strip leaves no ids to cover", answerOf([], []).viewIds, []);
 
+// ── 9b. the held session changes (holdQueue): made, in order, once the fresh answer is in ──
+{
+  const h = newHold();
+  const ran: string[] = [];
+  h.at(() => ran.push("now"));
+  check("hold: nothing held → made at once", [ran, h.holding()], [["now"], false]);
+  h.start();
+  h.at(() => ran.push("add"));
+  h.at(() => ran.push("rename"));
+  check("hold: while a kept answer shows → held, not made", [ran, h.holding()], [["now"], true]);
+  h.release();
+  check("hold: the fresh answer in → every held change made, in the order asked", [ran, h.holding()], [["now", "add", "rename"], false]);
+  h.release();
+  check("hold: a second release makes nothing twice", ran, ["now", "add", "rename"]);
+  h.at(() => ran.push("after"));
+  check("hold: after the release → made at once", ran, ["now", "add", "rename", "after"]);
+  h.start();
+  h.at(() => ran.push("dropped"));
+  h.drop();
+  h.release();
+  check("hold: dropped (the visit's read went away) → never made, nothing held", [ran.includes("dropped"), h.holding()], [false, false]);
+  const order: string[] = [];
+  h.start();
+  h.at(() => { order.push("a"); h.at(() => order.push("c")); });
+  h.at(() => order.push("b"));
+  h.release();
+  check("hold: a change made by a released one runs at once (nothing held any more)", order, ["a", "c", "b"]);
+}
+
 // ── 10. the wiring (text pins) ──
 {
   const us = text("src/components/studio/play/session/useSessions.ts");
@@ -237,12 +267,16 @@ check("fresh empty: the empty strip leaves no ids to cover", answerOf([], []).vi
   const leave = us.slice(us.indexOf("const end = visitBegan();"), us.indexOf("}, [studio, who]);"));
   check("wiring: the leave read runs in the cleanup, for the session open on leaving, not on a keeper change", [leave.includes("return () => {\n      end();\n      if (whoNow.current !== who) return;"), leave.includes("const keptNow = keptSessionOf(studio, who);"), leave.includes("leaveRead(who, keptNow,")], [true, true, true]);
   check("wiring: the session changes wait while a kept answer shows", ["add: () => at(", "rename: (id: string, name: string) => at(", "clear: (id: string) => at(", "remove: (id: string) => at(", "removeTries: (id: string, keys: readonly string[]) => at(", "setMine: (on: boolean) => at("].every((x) => us.includes(x)), true);
+  check("wiring: the held changes are made once the fresh answer is in (the effect on freshIn releases)", /useEffect\(\(\) => \{\s*if \(freshIn\) hold\.release\(\);\s*\}, \[freshIn, hold\]\);/.test(us), true);
+  check("wiring: freshIn moves after a painted fresh answer and after a failed one", [read.includes("if (painted) setFreshIn((n) => n + 1);"), /if \(painted\) \{\s*refreshOpen\(null\);\s*setFreshIn\(\(n\) => n \+ 1\);/.test(read)], [true, true]);
+  check("wiring: the kept paint starts holding; a read that went away drops what it held; every change goes through the hold", [read.includes("hold.start();"), read.includes("if (painted && !answered) hold.drop();"), us.includes("const at = (run: () => void) => hold.at(run);")], [true, true, true]);
+  check("wiring: only a session PICKED while the kept answer showed stays open over the fresh one", [us.includes("if (hold.holding()) picked.current = true;"), read.includes("const stay = painted && picked.current;")], [true, true]);
   check("wiring: the hook hands out the waiting ones", us.includes("add: later.add, rename: later.rename, clear: later.clear, remove: later.remove, removeTries: later.removeTries };"), true);
   const runs = text("src/components/studio/play/useStudioRuns.ts");
   check("wiring: the strip reads its first page again on a fresh answer", runs.includes("}, [key, page, sid, earlier, cleared, mergedIds, epoch]);") && runs.includes("const epoch = useOpenEpoch();"), true);
   const tries = text("src/components/blueprints/useTries.ts");
   check("wiring: the states put the fresh ones over the covered ids", [tries.includes("}, [key, tick, epoch]);"), tries.includes("const f = peekFresh(list, replaced);"), tries.includes("const covered = f.all ? list : f.covered;"), tries.includes("setById((prev) => freshOver(prev, covered, f.byId));")], [true, true, true, true]);
-  check("wiring: a covered id's settled mark comes from the fresh state only", /for \(const id of covered\) \{\s*settled\.current\.delete\(id\);/.test(tries), true);
+  check("wiring: a covered id's settled mark comes from the fresh state only (un-set, then set when it is done or failed)", /for \(const id of covered\) \{\s*settled\.current\.delete\(id\);\s*delete missing\.current\[id\];\s*const v = f\.byId\[id\];\s*if \(v && \(v\.status === "done" \|\| v\.status === "failed"\)\) settled\.current\.add\(id\);/.test(tries), true);
   const kept = text("src/components/studio/play/openKept.ts");
   check("wiring: sessionStorage, never localStorage", [kept.includes("window.sessionStorage"), kept.includes("localStorage")], [true, false]);
   check("wiring: no server, no write: the kept module never fetches", /\bfetch\(/.test(kept), false);

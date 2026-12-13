@@ -140,7 +140,7 @@
     "ct:golden": "tsx scripts/ct-export-golden.mts",
     "native-export:golden": "tsx scripts/native-export-golden.mts",
     "blueprints:golden": "tsx scripts/blueprints-golden.mts",
-    "studio:play-golden": "tsx scripts/studio-play-golden.mts",
+    "studio:play-golden": "tsx --require ./scripts/lib/css-stub.cjs scripts/studio-play-golden.mts",
     "unified-studio:golden": "tsx scripts/unified-studio-golden.mts",
     "studio:template-prompts-golden": "tsx scripts/template-prompts-golden.mts",
     "studio:source-golden": "tsx scripts/studio-source-golden.mts",
