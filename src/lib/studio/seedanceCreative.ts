@@ -11,8 +11,9 @@ import { descriptionOf, readStoredLook } from "@/lib/characterSwap/look";
 import { buildAssetManifest, SEEDANCE_MAX_DURATION_S, SEEDANCE_MIN_DURATION_S } from "@/lib/seedance/creativeEngine/manifest";
 import { validateSeedancePrompt } from "@/lib/seedance/creativeEngine/validator";
 import type { AppealPreset, AssetManifest, BoundImageSlot, EngineRequest, PhysicsPreset, ValidationReport } from "@/lib/seedance/creativeEngine/types";
-import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_CLIP_MAX_S, SC_LIMITS, SC_MAX_IMAGES, isCondensed, type ScItemRole } from "@/lib/seedanceCreative/model";
-import type { RangeAuto, StudioValue } from "@/lib/studio/play";
+import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_CLIP_MAX_S, SC_LIMITS, SC_MAX_IMAGES, SC_VIDEO_MODEL, isCondensed, type ScItemRole } from "@/lib/seedanceCreative/model";
+import type { RangeAuto, StudioTemplateRef, StudioValue } from "@/lib/studio/play";
+import { appTagOf, normalizeTags, toModelPrompt } from "@/lib/studio/tags";
 
 /** the "-video" ending makes it a Video Studio engine (lib/studio/play.ts studioKindOf) */
 export const SC_ENGINE = "custom:seedance-creative-video";
@@ -55,8 +56,11 @@ export type ScSettings = {
   appeal: AppealPreset;
   /** what Neon is told besides the clip ("Fun, flirty pasta cooking reel…") */
   note: string;
-  /** the Seedance prompt: Neon's, as edited in the bar */
+  /** the Seedance prompt: Neon's, as edited in the bar. EP1: in the app's tags, as the box shows them (@img1; an
+   *  older draft's @Image1 is read the same) — his @Image1..N only for his checker and Seedance */
   prompt: string;
+  /** EP1: the template picked in the prompt's Template button (the box holds its text, maybe edited); null = none */
+  tpl: StudioTemplateRef | null;
   /** her pictures picked for this bar, by the character they were picked for (another character → hers again);
    *  "" = taken out */
   her: Partial<Record<ScHerKey, string>>;
@@ -68,7 +72,7 @@ export type ScSettings = {
   /** Seedance's own settings (its Atlas schema's: duration, resolution, ratio, sound …) */
   params: Record<string, StudioValue>;
 };
-export const SC_DEFAULTS: ScSettings = { physics: "pronounced", appeal: "flirty", note: "", prompt: "", her: {}, herFor: "", items: [], writing: "", params: {} };
+export const SC_DEFAULTS: ScSettings = { physics: "pronounced", appeal: "flirty", note: "", prompt: "", tpl: null, her: {}, herFor: "", items: [], writing: "", params: {} };
 
 const str = (v: unknown, d = ""): string => (typeof v === "string" ? v : d);
 const ROLES: readonly ScItem["role"][] = ["extra", "product", "prop", "scene"];
@@ -89,6 +93,7 @@ export function readScSettings(raw: Record<string, StudioValue> | undefined): Sc
     appeal: APPEAL_PRESETS.includes(r.appeal as AppealPreset) ? (r.appeal as AppealPreset) : SC_DEFAULTS.appeal,
     note: str(r.note),
     prompt: str(r.prompt),
+    tpl: str(r.tpl) ? { id: str(r.tpl), name: str(r.tplName) } : null,
     her,
     herFor: str(r.herFor),
     items,
@@ -100,6 +105,10 @@ export function scSettingsValue(s: ScSettings): Record<string, StudioValue> {
   const out: Record<string, StudioValue> = { physics: s.physics, appeal: s.appeal };
   if (s.note) out.note = s.note;
   if (s.prompt) out.prompt = s.prompt;
+  if (s.tpl) {
+    out.tpl = s.tpl.id;
+    out.tplName = s.tpl.name;
+  }
   if (s.herFor) out.herFor = s.herFor;
   for (const k of SC_HER_KEYS) if (s.her[k] !== undefined) out[`her.${k}`] = s.her[k]!;
   if (s.items.length) out.items = s.items.map((i) => `${i.role}\t${i.url}\t${clean(i.label, SC_LIMITS.label)}`).join("\n");
@@ -188,6 +197,16 @@ export function scManifestOf(bound: Pick<EngineRequest, "model" | "assets"> | nu
 }
 /** the tag a picture has in the manifest ("@Image3"), "" when it has none. Pure. */
 export const tagOfUrl = (m: AssetManifest | null, url: string | null | undefined): string => (url && m ? (m.images.find((i) => i.uri === url)?.tag ?? "") : "");
+
+// ── EP1 (2026-12-13): the prompt box is the Studio's own — the app's tags on the tiles and in the box ────────────────
+/** every picture Seedance gets with its tag as the tiles, the @ menu and the prompt's chips show it (img1 … in his
+ *  manifest's order; the clip has none: Seedance never gets it). Pure. */
+export const scTagRefs = (m: AssetManifest | null): { tag: string; url: string; kind: "image" }[] =>
+  (m?.images ?? []).flatMap((i) => (appTagOf(i.tag) ? [{ tag: appTagOf(i.tag), url: i.uri, kind: "image" as const }] : []));
+/** a prompt as the box shows it (Neon's @Image1 → @img1; idempotent). Pure. */
+export const scBoxPrompt = (prompt: string): string => normalizeTags(prompt);
+/** the box's prompt as his checker and Seedance read it (@img1 → @Image1). Pure. */
+export const scSentPrompt = (box: string): string => toModelPrompt(box, SC_VIDEO_MODEL, "video");
 
 // ── LS1: the Length — Seedance's duration on the bar, Auto = the clip's length ────────────────────────────────────
 /** the Length slider: its span, its Auto (the button beside it; null = no clip to be as long as), and the seconds it

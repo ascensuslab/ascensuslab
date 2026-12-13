@@ -97,3 +97,10 @@ export function missingTags(prompt: string, tags: readonly string[]): string[] {
   }
   return out;
 }
+
+/** EP1 (2026-12-13): an engine's token for a reference ("@Image1", "@Video2", "@img1") as the tiles and the @ menu show
+ *  it ("img1", "vid2"); "" = none. Pure. */
+export const appTagOf = (token: string | null | undefined): string => {
+  const m = /^@(img|vid|aud)(\d{1,2})$/i.exec(normalizeTags((token ?? "").trim()));
+  return m ? `${m[1].toLowerCase()}${Number(m[2])}` : "";
+};

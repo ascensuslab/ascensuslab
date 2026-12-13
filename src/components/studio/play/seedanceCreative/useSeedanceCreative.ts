@@ -19,13 +19,16 @@ import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { buildStudioInputs } from "@/lib/studio/studioInputs";
 import { WorkflowsApiError, getRunViews, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { modelDefinition } from "@/lib/workflows/oneStep";
-import { picUsed, sentSettings, stampOf, studioDefaults, studioStarts, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
+import { picUsed, sentSettings, stampOf, studioDefaults, studioStarts, type StudioDraft, type StudioPic, type StudioTemplate, type StudioValue } from "@/lib/studio/play";
+import { templateStampOf } from "@/lib/studio/templatePrompts";
+import { sentOfInputs, type SentView } from "@/lib/studio/sentView";
+import { appTagOf, normalizeTags } from "@/lib/studio/tags";
 import { SEEDANCE_MIN_DURATION_S } from "@/lib/seedance/creativeEngine/manifest";
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { CatalogModel } from "@/lib/models/types";
 import { SC_CLIP_MAX_S, SC_NEON, SC_VIDEO_MODEL, scWriteUsd, type ScItemRole } from "@/lib/seedanceCreative/model";
 import {
-  SC_ENGINE, SC_HER_KEYS, SC_HER_NAMES, SC_NAME, checkPrompt, scBindingOf, scCondenseOf, scLengthOf, generateBlocked, herDefaults, herOf, itemsFor, lookOf, missingLine, readScSettings, scManifestOf, scRequestOf, scSettingsValue, sentImages, setHerPick, tagOfUrl, writeBlocked,
+  SC_ENGINE, SC_HER_KEYS, SC_HER_NAMES, SC_NAME, checkPrompt, scBindingOf, scBoxPrompt, scCondenseOf, scLengthOf, generateBlocked, herDefaults, herOf, itemsFor, lookOf, missingLine, readScSettings, scManifestOf, scRequestOf, scSentPrompt, scSettingsValue, scTagRefs, sentImages, setHerPick, tagOfUrl, writeBlocked,
   type ScHerKey, type ScItem, type ScSettings,
 } from "@/lib/studio/seedanceCreative";
 import type { NewTry } from "../useStudioRuns";
@@ -49,8 +52,10 @@ export function useSeedanceCreative(opts: {
   add: (t: NewTry) => void;
   select: (id: string) => void;
   failed: (id: string, why: string) => void;
+  /** EP1: the prompt templates as read (the try's stamp: whether the box still holds the picked one's text) */
+  templates: readonly StudioTemplate[] | null;
 }) {
-  const { on, draft, setDraft, character, add, select, failed } = opts;
+  const { on, draft, setDraft, character, add, select, failed, templates } = opts;
   const settings = useMemo(() => readScSettings(draft?.settings[SC_ENGINE]), [draft?.settings]);
   const setSettings = useCallback(
     (f: (s: ScSettings) => ScSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [SC_ENGINE]: scSettingsValue(f(readScSettings(d.settings[SC_ENGINE]))) } })),
@@ -116,6 +121,8 @@ export function useSeedanceCreative(opts: {
   const manifest = useMemo(() => scManifestOf(scBindingOf({ her, items, look })), [her, items, look]);
   const tagOf = useCallback((url: string | null | undefined) => tagOfUrl(manifest, url), [manifest]);
   const images = manifest?.images.length ?? 0;
+  /** EP1: the prompt's chips and @ menu — every picture Seedance gets, with the tag its tile wears (img1 …) */
+  const tagRefs = useMemo(() => scTagRefs(manifest), [manifest]);
 
   // ── Seedance 2.5's own settings: its Atlas schema's rows, as a plain model's ──
   const [info, setInfo] = useState<{ model: CatalogModel | null; err: string | null } | null>(null);
@@ -207,7 +214,8 @@ export function useSeedanceCreative(opts: {
       if (!live) return;
       if (v?.status === "done") {
         const prompt = typeof v.outputs?.prompt === "string" ? v.outputs.prompt : "";
-        return prompt.trim() ? done({ prompt }) : done({}, "Neon gave no prompt.");
+        // EP1: Neon's words in the box's tags; they are not a template's
+        return prompt.trim() ? done({ prompt: scBoxPrompt(prompt), tpl: null }) : done({}, "Neon gave no prompt.");
       }
       if (v && (v.status === "failed" || v.status === "cancelled")) return done({}, v.steps.find((s) => s.error)?.error ?? v.error ?? "The run failed.");
       if (Date.now() - (t0.current?.at ?? Date.now()) > POLL_LIMIT_MS) return done({}, "Neon took too long. Press Write again.");
@@ -220,14 +228,45 @@ export function useSeedanceCreative(opts: {
     };
   }, [on, runId, setSettings]);
 
+  // ── EP1: the prompt box — the Studio's own (composer/PromptFoot): the app's tags (@img1 = the tiles'), its Template
+  //    button; his checker and Seedance read @Image1..N (scSentPrompt) ──
+  const prompt = scBoxPrompt(settings.prompt);
+  const wire = scSentPrompt(prompt);
+  const setPrompt = useCallback((v: string) => setSettings((s) => ({ ...s, prompt: v, tpl: v.trim() ? s.tpl : null })), [setSettings]);
+  /** a template picked (its text in the box), or none (the box kept); `keep` = a rename (the box kept) */
+  const pickTemplate = useCallback(
+    (t: StudioTemplate | null, keep?: boolean) => setSettings((s) => ({ ...s, tpl: t ? { id: t.id, name: t.name } : null, prompt: t && !keep ? normalizeTags(t.prompt) : s.prompt })),
+    [setSettings],
+  );
+
   // ── Generate: one plain Seedance 2.5 try ──
-  const prompt = settings.prompt;
-  const report = useMemo(() => checkPrompt(prompt, manifest), [prompt, manifest]);
-  const missing = missingLine(report, manifest);
+  const report = useMemo(() => checkPrompt(wire, manifest), [wire, manifest]);
+  // (his words name @Image3; the box and the tiles say img3)
+  const missing0 = missingLine(report, manifest);
+  const missing = missing0 ? normalizeTags(missing0) : null;
   const sentMedia = useMemo(() => (manifest ? sentImages(manifest).map((m) => ({ url: m.url, kind: "image" as const })) : []), [manifest]);
-  const blocked = !model ? (info?.err ?? "Reading Seedance 2.5.") : length?.waiting ? "Reading the clip's length." : generateBlocked({ prompt, manifest, writing, report });
+  const blocked0 = !model ? (info?.err ?? "Reading Seedance 2.5.") : length?.waiting ? "Reading the clip's length." : generateBlocked({ prompt: wire, manifest, writing, report });
+  const blocked = blocked0 && report?.unknownSlots.length ? normalizeTags(blocked0) : blocked0;
   // the price of the try, read a moment after its inputs change (free; Seedance bills by the second)
-  const priced = model && manifest ? buildStudioInputs(model.fields, prompt.trim() || "-", sent.settings, sentMedia) : null;
+  const priced = model && manifest ? buildStudioInputs(model.fields, wire.trim() || "-", sent.settings, sentMedia) : null;
+  // EP2: what Seedance gets from this press (the Inputs popup beside Generate): the prompt as it reads it, the pictures
+  // in @Image order with their labels — never the clip
+  const sentView: SentView | null =
+    model && manifest
+      ? (() => {
+        const b = buildStudioInputs(model.fields, wire.trim(), sent.settings, sentMedia);
+        return b.ok
+          ? sentOfInputs({
+            model: model.name,
+            inputs: b.inputs,
+            tags: new Map(tagRefs.map((r) => [r.url, r.tag])),
+            fields: model.fields,
+            labels: new Map(manifest.images.map((im) => [im.uri, im.label])),
+            notes: ["The clip goes to Neon only (for Write), never to Seedance."],
+          })
+          : null;
+      })()
+      : null;
   const priceKey = priced?.ok && !length?.waiting ? JSON.stringify({ model: SC_VIDEO_MODEL, inputs: { ...priced.inputs, prompt: "-" } }) : "";
   const [usd, setUsd] = useState<number | null>(null);
   useEffect(() => {
@@ -248,16 +287,21 @@ export function useSeedanceCreative(opts: {
   const generate = async () => {
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     if (!draft || !model || !manifest) return;
-    const text = prompt.trim();
+    // EP1: Seedance gets @Image1..N; the stamp and the try keep the box's words (@img1), as a plain model's
+    const text = wire.trim();
+    const box = prompt.trim();
     const b = buildStudioInputs(model.fields, text, sent.settings, sentMedia);
     if (!b.ok) return toast({ kind: "err", title: "Not sent", detail: b.error });
     const id = crypto.randomUUID();
     // the stamp keeps her pictures as sent (her ★ may change later) and the prompt as sent
     const frozen: ScSettings = { ...settings, writing: "", herFor: characterId ?? "", her: Object.fromEntries(SC_HER_KEYS.map((k) => [k, her[k] ?? ""])), items };
     // the page's pictures = the clip alone (it opens again with the try; Seedance never got it)
-    const base = stampOf(draft);
-    const stamp = { ...base, prompt: text, pictures: base.pictures.filter((p) => p.kind === "video"), settings: scSettingsValue(frozen) };
-    add({ id, at: Date.now(), model: SC_ENGINE, template: null, original: null, prompt: text, characterId, refs: sentMedia.map((m) => m.url) });
+    const { basedOn: _was, ...base } = stampOf(draft);
+    void _was;
+    // EP1: the template is the engine's own pick (the page's belongs to the plain models), stamped as a plain try's is
+    const t = templateStampOf(box, settings.tpl, settings.tpl ? (templates?.find((x) => x.id === settings.tpl!.id) ?? null) : null);
+    const stamp = { ...base, prompt: box, pictures: base.pictures.filter((p) => p.kind === "video"), settings: scSettingsValue(frozen), template: t.template, edited: t.edited, ...(t.basedOn ? { basedOn: t.basedOn } : {}) };
+    add({ id, at: Date.now(), model: SC_ENGINE, template: t.template, ...(t.basedOn ? { basedOn: t.basedOn } : {}), ...(t.edited ? { edited: true } : {}), original: null, prompt: box, characterId, refs: sentMedia.map((m) => m.url) });
     select(id);
     try {
       const out = (await runDefinition({
@@ -279,15 +323,16 @@ export function useSeedanceCreative(opts: {
   /** every picture of the bar for the Lightbox (the clip is the page's own) */
   const lbExtra = useMemo<StudioPic[]>(
     () => [
-      ...SC_HER_KEYS.flatMap((k) => (her[k] ? [{ url: her[k]!, kind: "image" as const, label: SC_HER_NAMES[k], from: tagOf(her[k]) || "Her" }] : [])),
-      ...items.map((i) => ({ url: i.url, kind: "image" as const, label: i.label || ROLE_NAMES[i.role], from: tagOf(i.url) || ROLE_NAMES[i.role] })),
+      ...SC_HER_KEYS.flatMap((k) => (her[k] ? [{ url: her[k]!, kind: "image" as const, label: SC_HER_NAMES[k], from: appTagOf(tagOf(her[k])) || "Her" }] : [])),
+      ...items.map((i) => ({ url: i.url, kind: "image" as const, label: i.label || ROLE_NAMES[i.role], from: appTagOf(tagOf(i.url)) || ROLE_NAMES[i.role] })),
     ],
     [her, items, tagOf],
   );
 
   return {
     settings, setSettings, clip, setClip, clipMax: SC_CLIP_MAX_S, own, her, items, setHer, picked, removedOwn, restoreOwn, addItem, removeItem, nameItem, pickFor, setPickFor, put,
-    manifest, tagOf, images, model, panel, formValues, sent, set, setParam, length, lengthField, condensed,
+    manifest, tagOf, tagRefs, images, model, panel, formValues, sent, set, setParam, length, lengthField, condensed,
+    prompt, setPrompt, pickTemplate, template: settings.tpl, sentView,
     writing, writeWhy, writeUsd, write, report, missing, blocked, usd, generate, lbExtra,
   };
 }

@@ -5,17 +5,20 @@
 // block (the text box; Appeal and Physics as the Studio's Menu rows; Write = Neon), the foot as Describe & generate's
 // (Settings folded = Seedance 2.5's own rows from its Atlas schema, the reason Generate is blocked, Generate with its
 // price). Only the bar is the engine's: its tries are the Studio's own.
+// EP1 (2026-12-13, docs/changes/2026-12-13-engine-prompt-ep1.md): every picture's tile wears its prompt tag as a plain
+// model's (img1 …), Appeal / Physics / Length and the note to Neon sit under the pictures, and the foot IS the plain
+// model's (composer/PromptFoot): the Template button with Write beside it, the prompt with tag chips, Settings, Generate.
 
 import { Icon, Menu } from "@/components/blueprints/bits";
-import { RangeControl, SeedSetting, Setting } from "@/components/playground/InputsPanel";
+import { RangeControl } from "@/components/playground/InputsPanel";
 import { tipAttrs } from "@/components/ui/HoverTips";
-import { isShapeField } from "@/lib/studio/play";
+import { familyOf } from "@/lib/models/videoPicker";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
-import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_LIMITS, SC_MAX_IMAGES } from "@/lib/seedanceCreative/model";
+import { appTagOf } from "@/lib/studio/tags";
+import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_LIMITS, SC_MAX_IMAGES, SC_VIDEO_MODEL } from "@/lib/seedanceCreative/model";
 import { APPEAL_NAMES, PHYSICS_NAMES, SC_HER_KEYS, SC_WORDS, type ScItem } from "@/lib/studio/seedanceCreative";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
-import ShapePicker from "../ShapePicker";
-import { useFold } from "../useFold";
+import PromptFoot, { type FootShared } from "../composer/PromptFoot";
 import { money } from "../shared";
 import { ROLE_NAMES, type ScApi, type ScPickFor } from "./useSeedanceCreative";
 
@@ -28,7 +31,6 @@ export const scSpotOf = (at: string | null | undefined): ScPickFor | null => (at
 
 const SOURCE = "Trending, Saved and your tries on the right: drag one in, or press + on it";
 const NAME_HINT: Readonly<Record<ScItem["role"], string>> = { extra: "What it shows", product: "Product name", prop: "What it is", scene: "The place" };
-const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 
 export function ScBlock({ c, hasHer, clipReady, incoming, aim, onAdd, onHerPhotos, onLibrary, onPickHer, onOpen }: {
   c: ScApi;
@@ -88,9 +90,9 @@ export function ScBlock({ c, hasHer, clipReady, incoming, aim, onAdd, onHerPhoto
     return [{
       key: `her:${k}`,
       pic: { url, kind: "image", label: c.tagOf(url) || "Her", from: "" },
-      tag: c.tagOf(url),
+      tag: appTagOf(c.tagOf(url)),
       onClick: () => onOpen(url),
-      clickLabel: `${c.tagOf(url) ? `${c.tagOf(url)} — ` : ""}see it bigger. Drop another picture on it to replace it`,
+      clickLabel: `${c.tagOf(url) ? `${appTagOf(c.tagOf(url))} — ` : ""}see it bigger. Drop another picture on it to replace it`,
       empty: "",
       onRemove: () => c.setHer(k, null),
       onBack: c.picked(k) && !!c.own[k] && c.own[k] !== url ? () => c.setHer(k, undefined) : null,
@@ -102,7 +104,7 @@ export function ScBlock({ c, hasHer, clipReady, incoming, aim, onAdd, onHerPhoto
   const itemSlot = (i: ScItem): PicSlot => ({
     key: `${i.role}:${i.url}`,
     pic: { url: i.url, kind: "image", label: i.label || ROLE_NAMES[i.role], from: "" },
-    tag: c.tagOf(i.url),
+    tag: appTagOf(c.tagOf(i.url)),
     onClick: () => onOpen(i.url),
     clickLabel: `${i.label || ROLE_NAMES[i.role]} — see it bigger`,
     empty: "",
@@ -143,23 +145,12 @@ export function ScBlock({ c, hasHer, clipReady, incoming, aim, onAdd, onHerPhoto
     },
   ];
 
-  const writeLabel = s.prompt.trim() ? "Write again" : "Write";
-  const status = c.writing ? "Neon is watching the clip…" : s.prompt.trim() ? `${words(s.prompt)} words · edit it freely` : "Neon watches the clip and writes it";
   return (
     <>
       <SlotsPanel label="The clip Neon watches, her references and the labelled pictures" groups={groups} ready={clipReady} className="cp-sc" />
-      <section className="bp-sec hv" aria-label="The prompt">
-        <div className="hv-head">
-          <span className="hv-t">
-            <span className="t">The prompt</span>
-            <span className="s">{status}</span>
-          </span>
-          <button type="button" className="bp-hbtn" onClick={() => void c.write()} disabled={!!c.writeWhy} title={c.writeWhy ?? `Gemini 4 Neon watches the clip and sees the pictures · ≈ ${money(c.writeUsd)} on your OpenRouter key`}>
-            {Icon.spark(12)}
-            {c.writing ? "Writing" : writeLabel}
-            {!c.writing ? <span className="tnum">≈ {money(c.writeUsd)}</span> : null}
-          </button>
-        </div>
+      {/* EP1 · the engine's own inputs under its pictures: what Neon writes from (the prompt, Settings and Generate are the
+          Studio's foot) */}
+      <section className="bp-sec hv" aria-label="What Neon writes from">
         <div className="cs-sets sc-sets">
           <div className="cs-setr">
             <span className="l">Appeal</span>
@@ -193,70 +184,43 @@ export function ScBlock({ c, hasHer, clipReady, incoming, aim, onAdd, onHerPhoto
             onChange={(e) => set({ note: e.target.value.slice(0, SC_LIMITS.note) })}
           />
         </div>
-        <div className="rv-text">
-          <textarea
-            className="rv-ta sc-prompt"
-            value={s.prompt}
-            placeholder={c.writing ? "Neon is writing…" : "Neon writes the prompt here, or type your own"}
-            aria-label="The Seedance prompt"
-            readOnly={c.writing}
-            onChange={(e) => set({ prompt: e.target.value })}
-          />
-        </div>
-        {c.missing ? <div className="bp-note" role="status">{c.missing}</div> : null}
       </section>
     </>
   );
 }
 
-export function ScFoot({ c, phone, onGenerate }: { c: ScApi; phone: boolean; onGenerate: () => void }) {
+/** EP1: the foot — the plain model's (composer/PromptFoot): the Template button with Write beside it (Neon watches the
+ *  clip and writes the prompt into the box), the prompt with the pictures' tags, Seedance 2.5's own Settings, Generate */
+export function ScFoot({ c, shared }: { c: ScApi; shared: FootShared }) {
+  const again = c.prompt.trim() ? "Write again" : "Write";
   return (
-    <div className="bp-foot st-foot st-s3 cs-foot dg-foot" aria-label="Settings and Generate">
-      <ScSets c={c} phone={phone} />
-      {c.blocked ? <div className="dg-why" role="status">{c.blocked}</div> : null}
-      <div className="st-gen">
-        <span className="st-tries">
-          <span className="l">Seedance 2.5</span>
-        </span>
-        <span className="sp" />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!c.blocked} title={c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"} on your Atlas key · @Image1–${c.images} only, never the clip`}>
-          {Icon.spark(14)}
-          Generate
-          {c.usd !== null ? <span className="pr">≈ {money(c.usd)}</span> : null}
-          <span className="k">⌘↵</span>
+    <PromptFoot
+      {...shared}
+      template={{ value: c.template, engine: familyOf({ id: SC_VIDEO_MODEL, family: c.model?.family ?? "", vendor: c.model?.vendor ?? "" }).key, onPick: c.pickTemplate }}
+      side={
+        <button type="button" className="bp-hbtn" onClick={() => void c.write()} disabled={!!c.writeWhy} title={c.writeWhy ?? `Gemini 4 Neon watches the clip and sees the pictures, then writes the prompt into the box · ≈ ${money(c.writeUsd)} on your OpenRouter key`}>
+          {Icon.spark(12)}
+          {c.writing ? "Writing" : again}
+          {!c.writing ? <span className="pr">≈ {money(c.writeUsd)}</span> : null}
         </button>
-      </div>
-    </div>
-  );
-}
-
-/** Settings, folded: Seedance 2.5's own rows (its Atlas schema), as a plain video model shows them */
-function ScSets({ c, phone }: { c: ScApi; phone: boolean }) {
-  const [open, toggleOpen] = useFold("settings");
-  const panel = c.panel;
-  if (!panel || (!panel.settings.length && !panel.seed)) return null;
-  return (
-    <div className={`st-sets${open ? " open" : ""}`}>
-      <button type="button" className="st-setsbtn" aria-expanded={open} onClick={toggleOpen}>
-        <span className="l">Settings</span>
-        <span className="c">{settingsLineOf(panel.settings, c.formValues, c.sent.settings)}</span>
-        <span className="ch">{Icon.chevron(12)}</span>
-      </button>
-      {open ? (
-        <div className="pg-settings cp-sets st-setsopen" aria-label="Seedance 2.5 settings">
-          {panel.settings.map((row) =>
-            isShapeField(row.field) ? (
-              <div key={row.field.name} className="pg-row block" data-field={row.field.name}>
-                <span className="l">Shape</span>
-                <ShapePicker field={row.field} value={c.set[row.field.name]} first={null} noPicture kind="video" start onPick={(v) => c.setParam(row.field.name, v)} />
-              </div>
-            ) : (
-              <Setting key={row.field.name} row={row} value={c.formValues[row.field.name]} phone={phone} onValue={(v) => c.setParam(row.field.name, v)} />
-            ),
-          )}
-          {panel.seed ? <SeedSetting field={panel.seed} value={c.formValues[panel.seed.name]} phone={phone} onValue={(v) => c.setParam(panel.seed!.name, v)} /> : null}
-        </div>
-      ) : null}
-    </div>
+      }
+      prompt={{
+        value: c.prompt,
+        onChange: c.setPrompt,
+        refs: c.tagRefs,
+        placeholder: c.writing ? "Neon is watching the clip and writing…" : "Write: Neon watches the clip and writes the prompt here. Or type your own; @ tags a picture.",
+        readOnly: c.writing,
+      }}
+      under={c.missing ? <div className="cp-pnote" role="status">{c.missing}</div> : null}
+      settings={{ panel: c.panel, values: c.formValues, shapes: c.set, line: c.panel ? settingsLineOf(c.panel.settings, c.formValues, c.sent.settings) : "", first: null, noPicture: true, kind: "video", onValue: c.setParam, label: "Seedance 2.5 settings" }}
+      blocked={c.blocked}
+      left={<span className="l">Seedance 2.5</span>}
+      gen={{
+        disabled: !!c.blocked,
+        title: c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"} on your Atlas key · img1–img${c.images} only, never the clip`,
+        price: c.usd !== null ? `≈ ${money(c.usd)}` : null,
+      }}
+      sent={c.sentView}
+    />
   );
 }
