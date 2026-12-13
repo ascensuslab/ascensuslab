@@ -2353,6 +2353,18 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     let threw = false;
     try { noteCleanFacts([null as unknown as object, { id: 5 }, { id: 5, status: "done", kept: 1 }, { id: U(1), status: 7, kept: 1 }, { id: U(1) }, { id: U(1), status: "done" }, { id: U(1), status: "done", kept: 0 }].filter(Boolean)); } catch { threw = true; }
     check("(sp15) noteCleanFacts never throws and lays nothing it cannot use", [threw, ckTest.facts().size], [false, 0]);
+    // (sp15b) the audit's owed pin (PR 381 read): a run still going is never laid, so its poll stays (condition 4). With
+    // keptStepOf (it needs "done") the ENDED check is not seen; a step reader that takes anything shows it on its own.
+    ckTest.reset();
+    try {
+      (CK!.noteCleanFacts as (rows: unknown[], stepOf?: () => unknown) => void)(
+        [{ id: U(11), status: "running", kept: 1 }, { id: U(12), status: "queued", kept: 1 }, { id: U(13), status: "paused", kept: 2 }, { id: U(14), status: "done", kept: 1 }, { id: U(15), status: "failed", kept: 1 }, { id: U(16), status: "cancelled", kept: 2 }],
+        () => "first",
+      );
+    } catch { /* red below */ }
+    check("(sp15b) noteCleanFacts never lays a run still going (running, queued, paused), whatever the step reader says; ended ones (done, failed, cancelled) pass to it",
+      [...ckTest.facts().keys()].sort(), [U(14), U(15), U(16)].sort());
+    ckTest.reset();
 
     const store = readFileSync("src/components/feed/useFeedRuns.ts", "utf8");
     const ck = readFileSync("src/components/feed/useCleanKept.ts", "utf8");
