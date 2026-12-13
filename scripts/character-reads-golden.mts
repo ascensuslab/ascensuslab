@@ -151,7 +151,8 @@ check("A the columns: the inputs' place / photo / reel and the definition's name
   ], [true, true, true]);
   check("D a page's answer carries its runs (the in-flight re-read none); laid into the runs store before the rows are returned", [
     // REPIN (SH1, 12-13): the runs are read beside her sheet builds (readSheetHidden), and the answer spreads both
-    /if \(q\.has\("ids"\)\) return NextResponse\.json\(\{ rows \}\);\s*const \[runs, sheetHidden\] = await Promise\.all\(\[readRowRuns\(admin, user\.id, rows\), readSheetHidden\(/.test(route),
+    // REPIN (C4, 12-13): the same reads, each timed (timedPart), and the same body through timedJson
+    /if \(q\.has\("ids"\)\) return timedJson\(t, \{ rows \}\);\s*const \[runs, sheetHidden\] = await Promise\.all\(\[\s*timedPart\(t, "runs", \(\) => readRowRuns\(admin, user\.id, rows\)\),\s*timedPart\(t, "sheet", \(\) => readSheetHidden\(/.test(route),
     /\{ rows, \.\.\.\(runs \? \{ runs: runs\.runs, runsAsked: runs\.asked \} : \{\}\), \.\.\.\(sheetHidden \? \{ sheetHidden \} : \{\}\) \}/.test(route),
     /if \(Array\.isArray\(body\.runs\) && Array\.isArray\(body\.runsAsked\)\) noteRuns\(body\.runs, body\.runsAsked\);\s*const sheetHidden = [^\n]*\n\s*return \{ rows: body\.rows, error: null,/.test(data),
   ], [true, true, true]);
@@ -164,6 +165,24 @@ check("A the columns: the inputs' place / photo / reel and the definition's name
     /if \(q\.get\("all"\) === "1"\) \{\s*const ids = await accountCharacterIds\(admin, user\.id\);\s*return NextResponse\.json\(\{ ids, stats: ids\.length \? await readCharacterStats\(admin, user\.id, ids\) : \{\} \}\);/.test(stats),
     /\.slice\(0, STATS_MAX_IDS\);/.test(stats),
   ], [true, true]);
+}
+
+// ── E · C4 (2026-12-13): made-with's Server-Timing — measure only ──
+{
+  const route = readFileSync("src/app/api/characters/made-with/route.ts", "utf8");
+  const { timingOf } = await import("@/lib/serverTiming");
+  check("E the parts, in order", /const MADE_WITH_TIMING_PARTS = \["gate", "rows", "runs", "sheet", "json", "bytes", "n"\] as const;/.test(route), true);
+  check("E the clock starts before the session (gate = requireActiveUser), the rows read timed as the same query", [
+    /export async function GET\(req: NextRequest\) \{\s*const t0 = performance\.now\(\);\s*const \{ user, refusal \} = await requireActiveUser\(\);\s*if \(!user\) return refusal;\s*const t: Timings<MadeWithPart> = \{ gate: performance\.now\(\) - t0 \};/.test(route),
+    /await timedPart\(t, "rows", async \(\) => await read\.order\("created_at", \{ ascending: false \}\)\.order\("id", \{ ascending: false \}\)\.limit\(MADE_WITH_PAGE\)\);/.test(route),
+  ], [true, true]);
+  check("E every 200 goes through timedJson: the body = JSON.stringify of the same answer, application/json, the header in the parts' order", [
+    /const body = JSON\.stringify\(answer\);[\s\S]{0,200}t\.bytes = Buffer\.byteLength\(body\);\s*t\.n = answer\.rows\.length;\s*return new NextResponse\(body, \{ headers: \{ "Content-Type": "application\/json", "Server-Timing": timingOf\(MADE_WITH_TIMING_PARTS, t\) \} \}\);/.test(route),
+    (route.match(/NextResponse\.json\(\{ rows/g) ?? []).length,
+    (route.match(/return timedJson\(t, /g) ?? []).length,
+    /return timedJson\(t, \{ rows, \.\.\.\(runs \? \{ runs: runs\.runs, runsAsked: runs\.asked \} : \{\}\), \.\.\.\(sheetHidden \? \{ sheetHidden \} : \{\}\) \}\);/.test(route),
+  ], [true, 0, 3, true]);
+  check("E the header value (lib/serverTiming): measured parts only, in order, 0.1 ms", timingOf(["gate", "rows", "runs", "sheet", "json", "bytes", "n"], { rows: 12.34, gate: 1, n: 150, bytes: 906000 }), "gate;dur=1, rows;dur=12.3, bytes;dur=906000, n;dur=150");
 }
 
 console.log(`${pass}/${pass + fail} OK${fail ? ` — ${fail} failed` : ""}`);

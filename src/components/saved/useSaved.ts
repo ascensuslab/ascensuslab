@@ -47,11 +47,17 @@ export class SavedApiError extends Error {
   }
 }
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  if (init?.method && init.method !== "GET") dropSavedEarly(); // SP-W5 16: a write drops the document's early reads
-  const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
-  const b = (await res.json().catch(() => null)) as (T & { error?: string; setup?: boolean }) | null;
-  if (!res.ok || !b) throw new SavedApiError(b?.error ?? `HTTP ${res.status}`, !!b?.setup, res.status);
-  return b;
+  // SP-W5 16: a write drops the early reads; W1: also when it answers (a press warmed during the write read before it)
+  const write = !!init?.method && init.method !== "GET";
+  if (write) dropSavedEarly();
+  try {
+    const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
+    const b = (await res.json().catch(() => null)) as (T & { error?: string; setup?: boolean }) | null;
+    if (!res.ok || !b) throw new SavedApiError(b?.error ?? `HTTP ${res.status}`, !!b?.setup, res.status);
+    return b;
+  } finally {
+    if (write) dropSavedEarly();
+  }
 }
 
 function readTree(): Promise<void> {

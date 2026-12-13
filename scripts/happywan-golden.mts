@@ -35,11 +35,13 @@ import { MEDIA_OPS, blurFilter, fpsCapOf, mediaNode } from "@/lib/workflows/node
 import { depthNode } from "@/lib/workflows/nodes/voice";
 import { registry as NODE_REGISTRY } from "@/lib/workflows/nodes";
 import { studioKindOf } from "@/lib/studio/play";
+import { appTagOf, normalizeTags } from "@/lib/studio/tags";
+import { promptParts, sentOfInputs, settingValueOf } from "@/lib/studio/sentView";
 import { LOOK_USES } from "@/lib/characterSwap/look";
 import { SWAP_BODY_LABEL, SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
 import type { CharacterWithAssets } from "@/lib/characters";
 import {
-  hwControlPreview, hwHerVideos, hwOwnOf, hwSetVids, hwVideoTagOf, hwVidsOf,
+  hwControlPreview, hwHerVideos, hwOwnOf, hwSetVids, hwVideoTagOf, hwVidsOf, hwBoxPrompt, hwSentPrompt, hwSentView, hwTagRefs,
   HW_DEFAULTS, HW_ENGINE, hwBarPrompt, hwBlocked, hwDescriptionOf, hwExtrasOf, hwHerDefaults, hwHerOf, hwRunInputs, hwSetExtra, hwSetHer, hwSettingsValue, hwTagOf, isHwEngine, readHwSettings,
 } from "@/lib/studio/happywanEngine";
 
@@ -777,6 +779,113 @@ await ok("H2 the wire: only HappyWan's prompt changes; any case, an optional spa
   const run = readFileSync("src/lib/models/run.ts", "utf8");
   assert.match(run, /const wire = JSON\.stringify\(wirePrompt\(model\.id, webhook \? \{ \.\.\.sent, webhook_url: webhook \} : sent\)\);/);
   assert.match(run, /const stampedParams = \{ \.\.\.params, run: \{ \.\.\.run, sent \} \};/);
+});
+
+// ── E · EP1: the Studio's own prompt box (composer/PromptFoot) — the app's tags in the box, HappyWan's at the press ──
+await ok("E1 EP1: the box shows the engine's prompt in the app's tags (@img1 / @vid1); the press gives the run every tested prompt back byte for byte", () => {
+  for (const f of ["round3-3-elena-prompt.txt", "round3-4-elena-prompt.txt", "round3-5-isa-prompt.txt", "round3-6-isa-prompt.txt", "depth-3-elena-prompt.txt", "depth-face-3-elena-prompt.txt"]) {
+    const box = normalizeTags(fixture(f));
+    assert.ok(!/@Image\d|@Video\d/.test(box) && /@img1/.test(box) && /@vid1/.test(box), `${f}: the box's tags`);
+    assert.equal(hwSentPrompt(box), fixture(f), `${f}: box → run`);
+    assert.equal(wirePromptText(HW_MODEL, hwSentPrompt(box)), raw(f), `${f}: box → HappyWan`);
+  }
+  // the engine's own, for every control, with and without her videos
+  const vids = [{ url: S("c/face-360-h264.mp4"), role: "face" as const }, { url: S("c/full-body-360-h264.mp4"), role: "body" as const }];
+  for (const control of ["skeleton", "depth", "depthFace", "none"] as const)
+    for (const videos of [[], vids]) {
+      const o = { refs: six, extras: [S("e/x.png")], videos, s: { outfitLabel: "red dress", control }, description: "Long dark hair." };
+      assert.equal(hwSentPrompt(hwBoxPrompt(o)), hwBarPrompt(o), `${control} ${videos.length}`);
+      assert.equal(hwBoxPrompt(o), normalizeTags(hwBoxPrompt(o)), "idempotent");
+    }
+});
+await ok("E2 EP1: the box's own prompt goes to the run in @Image / @Video (an older draft's @Image1 as it was); none = the engine's", () => {
+  const base = { reel: S("r/reel.mp4"), characterId: "c1", refs: six, s: { ...HW_DEFAULTS }, description: "", gender: "female", sent: {} };
+  assert.equal(hwRunInputs(base).prompt, undefined, "the engine's prompt: none sent, the worker writes it");
+  assert.equal(hwRunInputs({ ...base, s: { ...HW_DEFAULTS, prompt: "She is @img1 in @vid1, body @img5. {scene}" } }).prompt, "She is @Image1 in @Video1, body @Image5. {scene}");
+  assert.equal(hwRunInputs({ ...base, s: { ...HW_DEFAULTS, prompt: "Old @Image2 and @Video1" } }).prompt, "Old @Image2 and @Video1");
+  // {scene} still asks for the scene description with a depth map
+  assert.equal(hwRunInputs({ ...base, s: { ...HW_DEFAULTS, control: "depth", prompt: "@img1 here. {scene}" } }).scene, true);
+  assert.equal(hwRunInputs({ ...base, s: { ...HW_DEFAULTS, control: "depth", prompt: "@img1 here." } }).scene, undefined);
+});
+await ok("E3 EP1: every reference's tag as the tiles and the chips show it — the reel vid1, her videos vid2 …, her pictures img1 … in the order HappyWan gets them", () => {
+  const vids = [{ url: S("c/face.mp4"), role: "face" as const }, { url: S("c/body.mp4"), role: "body" as const }];
+  const refs: HwRefs = { ...six, angle: null, bust: null };
+  const got = hwTagRefs({ reel: S("r/reel.mp4"), videos: vids, refs, extras: [S("e/x.png")] });
+  assert.deepEqual(got.map((r) => `${r.tag}=${r.url.split("/").pop()}`), ["vid1=reel.mp4", "vid2=face.mp4", "vid3=body.mp4", "img1=face.png", "img2=14.png", "img3=body.png", "img4=outfit.jpeg", "img5=x.png"]);
+  // the same tags the engine's prompt names (its tokens, in the app's form)
+  for (const i of hwImagesOf(refs, [S("e/x.png")])) assert.equal(got.find((r) => r.url === i.url)?.tag, appTagOf(i.token));
+  for (const v of hwVideosOf(vids)) assert.equal(got.find((r) => r.url === v.url)?.tag, appTagOf(v.token));
+  assert.deepEqual(hwTagRefs({ reel: null, videos: [], refs: { ...six, face: null, angle: null, expressions: null, bust: null, body: null, outfit: null }, extras: [] }), []);
+  assert.equal(appTagOf("@Image12"), "img12");
+  assert.equal(appTagOf("@Video2"), "vid2");
+  assert.equal(appTagOf("@aud1"), "aud1");
+  assert.equal(appTagOf(""), "");
+  assert.equal(appTagOf("Face"), "");
+});
+await ok("E4 EP1: the Template button's pick is the engine's own (its settings), kept with the bar and stamped into the try", () => {
+  const s = { ...HW_DEFAULTS, prompt: "Mine @img1", tpl: { id: "t1", name: "Elena video swap" } };
+  const v = hwSettingsValue(s);
+  assert.equal(v.tpl, "t1");
+  assert.equal(v.tplName, "Elena video swap");
+  assert.deepEqual(readHwSettings(v).tpl, { id: "t1", name: "Elena video swap" });
+  assert.equal(readHwSettings(hwSettingsValue(HW_DEFAULTS)).tpl, null);
+  assert.ok(!("tpl" in hwSettingsValue(HW_DEFAULTS)), "none = no key");
+  // a pick of her pictures keeps the template
+  assert.deepEqual(hwSetHer(s, "c1", "face", S("x.png")).tpl, s.tpl);
+  // the press: the engine's pick, never the page's; the hook stamps it as a plain try (templatePrompts.ts)
+  const hook = readFileSync("src/components/studio/play/happywan/useHappyWan.ts", "utf8");
+  assert.match(hook, /templateStampOf\(prompt, settings\.tpl,/);
+  // a try opened again keeps the page's template (an engine's lives in its settings)
+  const play = readFileSync("src/lib/studio/play.ts", "utf8");
+  assert.match(play, /s\.model\.startsWith\("custom:"\) \? base\.template :/);
+});
+await ok("E5 EP1: the bar's foot is the Studio's own — PromptFoot, the same as a plain model's (Template, the tagged prompt, Settings, Generate)", () => {
+  const bar = readFileSync("src/components/studio/play/happywan/HappyWanBar.tsx", "utf8");
+  assert.match(bar, /<PromptFoot\n\s+\{\.\.\.shared\}/);
+  assert.ok(!/<textarea/.test(bar), "no prompt box of its own");
+  // the owner 12-13 07:37Z ("remove this redundant useless text"): no line under the prompt explaining the tags or {scene}
+  assert.ok(!/cp-pnote|left to right|what Control makes of the reel/.test(bar), "no tag legend under the prompt");
+  const play = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  assert.match(play, /<PromptFoot\n\s+\{\.\.\.foot\}/, "the plain model's foot");
+  assert.match(play, /<HwFoot c=\{hw\} shared=\{foot\} \/>/);
+  assert.equal((play.match(/<TagPrompt\b/g) ?? []).length, 0, "the prompt box lives in PromptFoot only");
+});
+await ok("E6 EP2: the Inputs popup shows what HappyWan gets — her pictures img1 …, the driver vid1 made during the run, her videos, the prompt in @Image / @Video (never 图), {scene} marked", () => {
+  const vids = [{ url: S("c/face.mp4"), role: "face" as const }];
+  const o = { refs: six, extras: [S("e/x.png")], videos: vids, s: { outfitLabel: "red dress", control: "depthFace" as const }, description: "" };
+  const box = hwBoxPrompt(o);
+  const v = hwSentView({ reel: S("r/reel.mp4"), videos: vids, refs: six, extras: [S("e/x.png")], box, control: "depthFace", seconds: 8, sent: { resolution: "480p", seed: -1, generate_audio: true }, preview: hwControlPreview("depthFace") });
+  assert.equal(v.model, "HappyWan Reference-to-video");
+  // the order HappyWan gets them: reference_images, then reference_videos (the driver first)
+  assert.deepEqual(v.refs.map((r) => r.tag), [...hwImagesOf(six, [S("e/x.png")]).map((i) => appTagOf(i.token)), "vid1", "vid2"]);
+  const drv = v.refs.find((r) => r.tag === "vid1")!;
+  assert.equal(drv.url, S("r/reel.mp4"));
+  assert.match(drv.made ?? "", /made from the reel during the run/);
+  assert.ok(!v.refs.find((r) => r.tag === "vid2")?.made, "her video is sent as it is");
+  // the prompt: what the run sends, the app's English tags
+  assert.equal(v.prompt, hwBarPrompt(o));
+  assert.ok(!/[图视频音]/.test(v.prompt) && /@Image1/.test(v.prompt) && /@Video1/.test(v.prompt));
+  assert.ok(v.prompt.includes("{scene}") && v.later.length === 1 && v.later[0].token === "{scene}", "the scene written in during the run");
+  assert.deepEqual(promptParts("a {scene} b", v.later), [{ text: "a ", later: false }, { text: "{scene}", later: true }, { text: " b", later: false }]);
+  assert.deepEqual(v.settings.map((r) => `${r.label}=${r.value}`), ["Resolution=480p", "Duration=8 s (the clip)", "Seed=Random", "Generate audio=On"]);
+  assert.equal(v.control?.label, HW_CONTROLS.find((c) => c.key === "depthFace")!.label);
+  assert.ok(v.control?.preview?.src.endsWith(".mp4"));
+  // None: the reel itself is the video, nothing made
+  const none = hwSentView({ reel: S("r/reel.mp4"), videos: [], refs: six, extras: [], box: hwBoxPrompt({ ...o, videos: [], extras: [], s: { ...o.s, control: "none" } }), control: "none", seconds: 12, sent: {} });
+  assert.ok(!none.refs.find((r) => r.tag === "vid1")?.made && /first 12 s/.test(none.refs.find((r) => r.tag === "vid1")?.label ?? ""));
+  assert.equal(none.later.length, 0);
+  // a plain call read the same way (StudioPlay: the inputs the price is read from)
+  const p = sentOfInputs({ model: "Wan 3.0", inputs: { prompt: "@Image1 walks", images: [S("a.png"), S("b.png")], video: S("v.mp4"), seed: -1, duration: 5, enable: false, empty: "" }, tags: new Map([[S("a.png"), "img1"], [S("b.png"), "img2"], [S("v.mp4"), "vid1"]]), fields: [{ name: "duration", label: "Duration" }] });
+  assert.equal(p.prompt, "@Image1 walks");
+  assert.deepEqual(p.refs.map((r) => `${r.tag}:${r.kind}`), ["img1:image", "img2:image", "vid1:video"]);
+  assert.deepEqual(p.settings.map((r) => `${r.label}=${r.value}`), ["Seed=Random", "Duration=5", "Enable=Off"]);
+  assert.equal(settingValueOf("seed", 42), "42");
+  // the popup sits beside Generate in the one foot (plain models and engines alike)
+  const foot = readFileSync("src/components/studio/play/composer/PromptFoot.tsx", "utf8");
+  assert.match(foot, /<SentPop view=\{sent\} price=\{gen\.price\}/);
+  const play = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  assert.match(play, /sent=\{plainSent\}/);
+  assert.match(readFileSync("src/components/studio/play/happywan/HappyWanBar.tsx", "utf8"), /sent=\{c\.sentView\}/);
 });
 
 console.log(`happywan:golden ${n}/${n}`);

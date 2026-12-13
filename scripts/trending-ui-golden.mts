@@ -1608,13 +1608,15 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
 {
   const sp = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
   const tp = readFileSync("src/components/studio/play/composer/TagPrompt.tsx", "utf8");
+  // EP1 repin: the Generate button and the prompt box live in the shared foot (composer/PromptFoot), the page hands it press and the flush
+  const pf = readFileSync("src/components/studio/play/composer/PromptFoot.tsx", "utf8");
   const fr = readFileSync("src/components/trending/useFocusRefresh.ts", "utf8");
   check("OP3 Generate: one press = flush the prompt, then generate; every button, foot and ⌘↵ goes through it", [
     /const press = useCallback\(\(\) => \{\s*promptFlush\.current\?\.\(\);\s*void genRef\.current\(\);\s*\}, \[\]\);/.test(sp),
     /onGenerate=\{\(\) => void generate\(\)\}/.test(sp),
-    /className="bp-gen" onClick=\{press\}/.test(sp),
+    /onGenerate: press,/.test(sp) && /className="bp-gen" onClick=\{onGenerate\}/.test(pf),
     /if \(e\.repeat\) return e\.preventDefault\(\);\s*e\.preventDefault\(\);\s*press\(\);/.test(sp),
-    /flushRef=\{promptFlush\}/.test(sp),
+    /flushRef: promptFlush,/.test(sp) && /flushRef=\{flushRef\}/.test(pf),
     /flushRef\.current = flush;/.test(tp) && /flushRef\.current = null;/.test(tp),
   ], [true, false, true, true, true, true]);
   check("OP3 focus gap: a skipped return sets one timer for the gap's end", [

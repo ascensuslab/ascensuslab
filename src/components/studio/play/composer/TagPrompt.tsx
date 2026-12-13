@@ -51,7 +51,7 @@ export function paintChip(c: HTMLElement, words: string, thumb: string | readonl
   c.title = title;
 }
 
-export default function TagPrompt({ value, onChange, refs, placeholder, onAddPicture, marked, onUndo, flushRef }: {
+export default function TagPrompt({ value, onChange, refs, placeholder, onAddPicture, marked, onUndo, flushRef, readOnly }: {
   value: string;
   /** the page's handle on `flush` (its Generate calls it first): set while mounted, null after */
   flushRef?: RefObject<(() => void) | null>;
@@ -64,6 +64,8 @@ export default function TagPrompt({ value, onChange, refs, placeholder, onAddPic
   onUndo?: () => boolean;
   /** the @ menu's "+ Add a picture" */
   onAddPicture: () => void;
+  /** EP1: shown, not typed in (an engine writing it now) */
+  readOnly?: boolean;
 }) {
   const grammar = useMemo<ChipGrammar>(
     () => ({
@@ -133,6 +135,7 @@ export default function TagPrompt({ value, onChange, refs, placeholder, onAddPic
       label="Prompt"
       marked={marked}
       onUndo={onUndo}
+      readOnly={readOnly}
     />
   );
 }

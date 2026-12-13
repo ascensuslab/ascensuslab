@@ -17,6 +17,15 @@
 //     (a 401, the 503 "being set up", offline) → the page's own read, which says the error as before.
 //   - Any write through the Saved routes (useSaved `call` with a method other than GET) and sign-out (AccountMenu) drop
 //     both (dropSavedEarly): nothing read before a write is shown after it, nothing read for one session in another.
+//   - W1 (2026-12-13, the audit's GO on b-results/saved-click-plan.md): a PRESS on a link to /saved with no `folder`
+//     (the shell's warmers, components/shell/warmers.ts — the Library's and the Studio's mechanism and trigger; never the
+//     page already on screen, never Trash or a folder) starts the same two reads into the same slots (warmSavedEarly),
+//     so a click no longer waits for the RSC answer, the route's code and the mount (~0.42-0.62 s on www) before the
+//     list read starts. A slot is written fresh at the press — anything there before it is dropped, its start time and
+//     key are the press's, its taken mark is cleared — unless a young read of the same key is already waiting there
+//     (pointerdown + click, a double press: one pair of GETs). The page's first pass takes them exactly as a document
+//     load's (the same key, 10 s, the shape check, once); a press that never arrives leaves reads nobody takes, which
+//     age out. Writes (at their start AND when they answer) and sign-out drop them as before.
 // The page's first URL on the same inputs = the boot's: scripts/saved-early-golden.mts runs the boot and compares.
 // No dependencies: the root layout (a server component) imports this file. SAVED_EARLY_LIMIT = model.ts LIST_PAGE (pinned).
 
@@ -87,6 +96,54 @@ export function takeSavedTreeEarly(host: Host | undefined = windowHost(), now = 
   host[K.treeAt] = undefined;
   if (!isPromise(p) || !young(at, now)) return null;
   return p;
+}
+
+const getJson = (u: string): Promise<unknown> =>
+  fetch(u, { cache: "no-store", credentials: "same-origin" })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+/** never rejects: a failure is null (the page's take then makes its own read) */
+const settledOf = (read: (u: string) => Promise<unknown>, u: string): Promise<unknown> => {
+  try {
+    return Promise.resolve(read(u)).catch(() => null);
+  } catch {
+    return Promise.resolve(null);
+  }
+};
+
+/** W1: a press on a link to /saved (`search` = the link's query) starts the boot's two reads into the boot's slots —
+ *  none for a link with a `folder` (Trash included). Each slot is written fresh (the press's start time and key, the
+ *  taken mark cleared, whatever was there dropped) unless a young read of the same key is already waiting there.
+ *  Never throws. → which reads it started. */
+export function warmSavedEarly(
+  search: string,
+  host: Host | undefined = windowHost(),
+  now = Date.now(),
+  read: (u: string) => Promise<unknown> = getJson,
+): { list: boolean; tree: boolean } {
+  const none = { list: false, tree: false };
+  try {
+    if (!host || (read === getJson && typeof fetch !== "function")) return none;
+    if (new URLSearchParams(search).has("folder")) return none;
+    const list = !(isPromise(host[K.list]) && host[K.listKey] === SAVED_EARLY_LIST_URL && young(host[K.listAt], now));
+    if (list) {
+      host[K.list] = undefined;
+      host[K.listAt] = now;
+      host[K.listKey] = SAVED_EARLY_LIST_URL;
+      host[K.listTaken] = false;
+      host[K.list] = settledOf(read, SAVED_EARLY_LIST_URL);
+    }
+    const tree = !(isPromise(host[K.tree]) && young(host[K.treeAt], now));
+    if (tree) {
+      host[K.tree] = undefined;
+      host[K.treeAt] = now;
+      host[K.treeTaken] = false;
+      host[K.tree] = settledOf(read, SAVED_FOLDERS_URL);
+    }
+    return { list, tree };
+  } catch {
+    return none;
+  }
 }
 
 /** a write, or sign-out: whatever the boot read is dropped, and no later boot of this document reads */

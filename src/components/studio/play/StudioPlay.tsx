@@ -31,7 +31,6 @@ import { modelLabel } from "@/lib/blueprints";
 import { mediaFieldsOf, placeMedia } from "@/lib/blueprints/model";
 import { initialValues, type FieldValue } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
-import { SeedSetting, Setting } from "@/components/playground/InputsPanel";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
@@ -40,7 +39,7 @@ import { draftOfGeneration, genRunOf, genShapeOf } from "@/lib/studio/fromGenera
 import { loadFrom } from "@/components/studio/openFrom";
 import { OPEN_COPY } from "@/components/studio/fromRow";
 import {
-  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, newDraft, openedDraft, readDraft, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioStarts, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, studioKindOf,
+  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, newDraft, openedDraft, readDraft, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioStarts, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
@@ -88,7 +87,6 @@ import { stampRefsOf, tryOfRun, useStudioRuns } from "./useStudioRuns";
 import { plainTryIds, usedViewOf } from "@/lib/studio/stripRead";
 import { useTemplates } from "./useTemplates";
 import { handedDraft, readLibraryHandoff } from "@/lib/studio/libraryHandoff"; // RD1j: the Library → Studio hand-off
-import TemplatePicker from "./TemplatePicker";
 import { editedByTemplate, templateGroupOf, templateStanding } from "@/lib/studio/templatePrompts";
 import Lightbox from "@/components/lightbox/Lightbox";
 import CompareLightbox from "@/components/lightbox/CompareLightbox";
@@ -97,7 +95,6 @@ import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaSize } from "./useMediaSize";
 import { usePromptGrow } from "./usePromptGrow";
-import { useFold } from "./useFold";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
 import { useTeam } from "@/lib/useTeam";
 import { peopleNames, saverName } from "@/lib/team";
@@ -106,7 +103,6 @@ import { zipFiles, namePart } from "@/lib/zip";
 import { downloadUrl } from "@/lib/download";
 import { moved } from "@/components/ui/useReorder";
 import { useAreaPaint } from "@/lib/ui/useHold";
-import ShapePicker from "./ShapePicker";
 import { Ago, Elapsed, Media, SentZoomProvider, ThumbWidthContext, buildStudioInputs, money, useSentZoom, zoomProps, type SentPic } from "./shared";
 import { SwapFoot } from "./swap/SwapBar";
 import { SwapPics, useHerDrops } from "./swap/SwapPics";
@@ -142,6 +138,7 @@ import { KeyframeQueue } from "./swapVideo/KeyframeQueue";
 import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
 import type { StudioTry } from "./useStudioRuns";
 import { missingTags, normalizeTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
+import { sentOfInputs, type SentView } from "@/lib/studio/sentView";
 // MC1: the Studio as Claude sees it, and the badge beside the title
 import { useLive } from "./live/useLive";
 import { ClaudeBadge } from "./live/ClaudeBadge";
@@ -155,7 +152,7 @@ import type { LiveState, LiveValue } from "@/lib/studio/live";
 import { IMAGE_TOOL_SPEC, TOOL_NAME as TOOL_NAMES, hundredthClock, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
 import PicsPanel from "./composer/PicsPanel";
 import { useSounds } from "./composer/useSounds";
-import TagPrompt from "./composer/TagPrompt";
+import PromptFoot, { type FootShared } from "./composer/PromptFoot";
 import { useTools } from "./tools/useTools";
 import { ToolBlock, ToolFoot } from "./tools/ToolBar";
 import ToolTry, { ToolTile } from "./tools/ToolTry";
@@ -719,8 +716,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // VE4: the Voice tries that have finished (the bar's ElevenLabs credits are read again when one does)
   const voiceSettled = runs.tries.filter((t) => isVoiceEngine(t.model) && tries.byId[t.id] && tries.byId[t.id].status !== "working").length;
   const voice = useVoiceEngine({ on: voiceOn, draft, setDraft, character, seconds: (url) => sizes.get(url)?.seconds ?? null, add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })), settled: voiceSettled });
-  const sc = useSeedanceCreative({ on: scOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
-  const hw = useHappyWan({ on: hwOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
+  const sc = useSeedanceCreative({ on: scOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })), templates: templates.list });
+  const hw = useHappyWan({ on: hwOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })), templates: templates.list });
   const krea2 = useKrea2Press({ on: krea2On, draft, character, setDraft, add: runs.add, drop: runs.drop, select: setSel });
   // CB2: the Carousel's bar and press
   const carousel = useCarousel({ on: carouselOn, draft, setDraft, character, add: runs.add, drop: runs.drop, select: setSel });
@@ -1543,8 +1540,23 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const me = team.actor.id;
   const s3 = usePromptGrow({ on: !phone && !!draft, studio: VIEW_KEY, who: me });
   // SF1 (12-07, Bartolic: "I can't see the inputs"): the model's settings fold to one line, as left (shared by every engine)
-  const [setsOpen, toggleSets] = useFold("settings");
   const setsLine = panel ? settingsLineOf(panel.settings, formValues, sent.settings) : "";
+  // EP1: what every pinned foot gets alike — the plain model's and the engines' that write a prompt (composer/PromptFoot)
+  const foot: FootShared = {
+    footRef: s3.ref,
+    grown: s3.grown,
+    growStyle: s3.style,
+    growHandle: s3.handle,
+    templates,
+    characters: tagChars,
+    characterId: draft?.characterId ?? null,
+    kind: engineKind,
+    phone,
+    flushRef: promptFlush,
+    onAddPicture: side.showLast,
+    onGenerate: press,
+    onOpenRef: openSent,
+  };
   const useAgain = () => {
     if (!shown || !draft || !shownRead || shownRead === "none") return;
     const d = openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, draft, templates.list);
@@ -1582,6 +1594,18 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // Smart duration: the model picks the length, so the estimate is the most a try can cost
   const upTo = herText ? (herText.approx ? "≈ " : "") : Number(formValues.duration) === SMART_DURATION ? "≤ " : "";
   const twin = wanTwin(draft.model);
+  // EP2: what this Generate sends the model, word for word (the Inputs popup beside Generate): the inputs the price is
+  // read from — her voice's longer video with it — each file with its tile's tag
+  const plainSent: SentView | null =
+    model && built?.ok
+      ? sentOfInputs({
+        model: model.name,
+        inputs: herPrice ? herPrice.inputs : built.inputs,
+        tags: new Map(tagRefs.map((r) => [r.url, r.tag])),
+        fields: model.fields,
+        notes: herPrice?.method === "lipsync" ? ["Her voice: her line is laid on the video after this call (the lip-sync pass in the price)."] : [],
+      })
+      : null;
 
   return (
     // IR2: the tries' input rows open the Add sheet on the page's characters
@@ -1757,9 +1781,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           ) : voiceOn ? (
             <VoiceFoot v={voice} phone={phone} onGenerate={press} />
           ) : scOn ? (
-            <ScFoot c={sc} phone={phone} onGenerate={press} />
+            <ScFoot c={sc} shared={foot} />
           ) : hwOn ? (
-            <HwFoot c={hw} phone={phone} onGenerate={press} />
+            <HwFoot c={hw} shared={foot} />
           ) : carouselOn ? (
             <CarouselFoot c={carousel} onGenerate={press} />
           ) : krea2On ? (
@@ -1797,74 +1821,37 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               onGenerate={press}
             />
           ) : (
-          /* SL1 · pinned: the prompt (its template menu), the settings folded, the tries and Generate */
-          <div ref={s3.ref} className={`bp-foot st-foot st-s3${s3.grown ? " grown" : ""}`} style={s3.style} aria-label="Prompt, settings and Generate">
-            {s3.handle ? (
-              <div className="st-s3grip" role="separator" aria-orientation="horizontal" aria-label="Resize the prompt" title="Drag to resize the prompt · double-click for the default" tabIndex={0} {...s3.handle}>
-                <span aria-hidden />
-              </div>
-            ) : null}
-            {/* CSW3 · the Template menu as wide as the bar, the prompt with tag chips (Neon's words marked), the settings open */}
-            <div className="st-sthd cp-tplrow">
-              <TemplatePicker
-                list={templates.list}
-                value={draft.template}
-                prompt={draft.prompt}
-                characters={tagChars}
-                characterId={draft.characterId}
-                kind={engineKind}
-                engine={(engineKind === "video" ? familyOf : imageFamilyOf)({ id: draft.model, family: model?.family ?? "", vendor: model?.vendor ?? "" }).key}
-                onPick={(t, keep) => setDraft((d) => ({ ...d, template: t ? { id: t.id, name: t.name } : null, prompt: t && !keep ? normalizeTags(t.prompt) : d.prompt }))}
-                onSave={templates.save}
-                onRemove={templates.remove}
-              />
-            </div>
-            <TagPrompt
-              value={draft.prompt}
-              onChange={(x) => setDraft((d) => ({ ...d, prompt: x, template: x.trim() ? d.template : null }))}
-              refs={tagRefs}
-              placeholder="Write the prompt. Type @ to tag a picture."
-              onAddPicture={side.showLast}
-              marked={tools.marked}
-              onUndo={tools.undoPrompt}
-              flushRef={promptFlush}
-            />
-            {panel && (panel.settings.length || panel.seed) ? (
-              <button type="button" className="st-setsbtn" aria-expanded={setsOpen} onClick={toggleSets} title={setsOpen ? "Hide the settings" : "Show the settings"}>
-                <span className="l">Settings</span>
-                <span className="c">{setsLine}</span>
-                <span className="ch">{Icon.chevron(12)}</span>
-              </button>
-            ) : null}
-            {setsOpen && panel && (panel.settings.length || panel.seed) ? (
-              <div className="pg-settings cp-sets st-setsopen" aria-label="Settings">
-                {panel.settings.map((row) =>
-                  isShapeField(row.field) ? (
-                    <div key={row.field.name} className="pg-row block" data-field={row.field.name}>
-                      <span className="l">Shape</span>
-                      <ShapePicker field={row.field} value={settings[row.field.name]} first={firstSize} kind={kind} start onPick={(v) => setSetting(row.field.name, v)} />
-                    </div>
-                  ) : (
-                    <Setting key={row.field.name} row={row} value={formValues[row.field.name]} phone={phone} onValue={(v) => setSetting(row.field.name, v)} />
-                  ),
-                )}
-                {panel.seed ? <SeedSetting field={panel.seed} value={formValues[panel.seed.name]} phone={phone} onValue={(v) => setSetting(panel.seed!.name, v)} /> : null}
-              </div>
-            ) : null}
-            <div className="st-gen">
-              <span className="st-tries">
+          /* SL1 · pinned: the prompt (its template menu), the settings folded, the tries and Generate — EP1: the one foot
+             the engines that write a prompt share (composer/PromptFoot) */
+          <PromptFoot
+            {...foot}
+            template={{
+              value: draft.template,
+              engine: (engineKind === "video" ? familyOf : imageFamilyOf)({ id: draft.model, family: model?.family ?? "", vendor: model?.vendor ?? "" }).key,
+              onPick: (t, keep) => setDraft((d) => ({ ...d, template: t ? { id: t.id, name: t.name } : null, prompt: t && !keep ? normalizeTags(t.prompt) : d.prompt })),
+            }}
+            prompt={{
+              value: draft.prompt,
+              onChange: (x) => setDraft((d) => ({ ...d, prompt: x, template: x.trim() ? d.template : null })),
+              refs: tagRefs,
+              placeholder: "Write the prompt. Type @ to tag a picture.",
+              marked: tools.marked,
+              onUndo: tools.undoPrompt,
+            }}
+            settings={{ panel, values: formValues, shapes: settings, line: setsLine, first: firstSize, kind, onValue: setSetting }}
+            left={
+              <>
                 <span className="l">Tries</span>
                 <Seg label="Tries per press" value={String(draft.tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => setDraft((d) => ({ ...d, tries: Number(x) }))} />
-              </span>
-              <span className="sp" />
-              <button type="button" className="bp-gen" onClick={press} disabled={!model} title={herText ? herText.tip : perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key"}>
-                {Icon.spark(14)}
-                Generate
-                {total !== null ? <span className="pr">{upTo}{money(total)}</span> : null}
-                <span className="k">⌘↵</span>
-              </button>
-            </div>
-          </div>
+              </>
+            }
+            gen={{
+              disabled: !model,
+              title: herText ? herText.tip : perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key",
+              price: total !== null ? `${upTo}${money(total)}` : null,
+            }}
+            sent={plainSent}
+          />
           )}
         </aside>
         <main className={`bp-main${list.length ? "" : " empty"}${sessFull ? " st-sessfull" : ""}`} data-studio={engineKind} hidden={side.on !== "output"}>

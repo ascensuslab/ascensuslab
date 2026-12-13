@@ -22,8 +22,9 @@ import { NEON_VIDEO_ALLOWED, NEON_VIDEO_OFF } from "@/lib/reels/definition";
 import { systemWorkflow } from "@/lib/workflows/system";
 import { providersOfRun } from "@/lib/providers";
 import { studioKindOf } from "@/lib/studio/play";
+import { normalizeTags } from "@/lib/studio/tags";
 import {
-  SC_DEFAULTS, SC_ENGINE, checkPrompt, generateBlocked, herOf, isScEngine, itemsFor, missingLine, readScSettings, scBindingOf, scCondenseOf, scLengthOf, scManifestOf, scRequestOf, scSettingsValue, sentImages, setHerPick, tagOfUrl, writeBlocked,
+  SC_DEFAULTS, SC_ENGINE, checkPrompt, generateBlocked, herOf, isScEngine, itemsFor, missingLine, readScSettings, scBindingOf, scBoxPrompt, scCondenseOf, scLengthOf, scManifestOf, scRequestOf, scSentPrompt, scSettingsValue, scTagRefs, sentImages, setHerPick, tagOfUrl, writeBlocked,
   type ScHer, type ScItem,
 } from "@/lib/studio/seedanceCreative";
 
@@ -385,6 +386,45 @@ await ok("L4 the tag under the Length (LS2): only while Neon condenses; below Au
   assert.match(cap.say, /makes 30 s at most/);
   assert.ok(!cap.say.includes("cost"), "Auto on a long clip is Seedance's cap, not a cost pick");
   assert.equal(scCondenseOf(20, scLengthOf(10, 20, 5))?.text, "Neon summarizes 20 s → 10 s");
+});
+
+// ── E · EP1: the Studio's own prompt box (composer/PromptFoot) ──
+await ok("E1 EP1: the tiles and the chips wear the app's tags (img1 … in his manifest's order; the clip none); his checker and Seedance get @Image1..N", () => {
+  const her = { ...own4, outfit: S("o.png") };
+  const m = scManifestOf(scBindingOf({ her, items }))!;
+  const refs = scTagRefs(m);
+  assert.deepEqual(refs.map((r) => r.tag), ["img1", "img2", "img3", "img4", "img5", "img6", "img7"]);
+  assert.deepEqual(refs.map((r) => r.url), sentImages(m).map((x) => x.url));
+  assert.ok(!refs.some((r) => r.url.includes(".mp4")), "the clip has no tag");
+  assert.deepEqual(scTagRefs(null), []);
+  // Neon's words → the box (app tags) → his checker / Seedance: the same words back
+  const neon = "@Image1 cooks with @Image5 on @Image6 in @Image7, her outfit @Image4, body @Image3, face @Image2.";
+  const box = scBoxPrompt(neon);
+  assert.equal(box, "@img1 cooks with @img5 on @img6 in @img7, her outfit @img4, body @img3, face @img2.");
+  assert.equal(scSentPrompt(box), neon);
+  assert.equal(scBoxPrompt(box), box, "idempotent: an older draft's @Image1 and today's @img1 read the same");
+  assert.deepEqual(checkPrompt(scSentPrompt(box), m), checkPrompt(neon, m), "his checker reads the box as Neon wrote it");
+  // the messages the box's words are shown in
+  assert.equal(normalizeTags(missingLine(checkPrompt(scSentPrompt("@img1 only"), m), m)!).startsWith("Not in the prompt: @img2"), true);
+});
+await ok("E2 EP1: the Template button's pick is the engine's own (its settings): kept with the bar, none = no key", () => {
+  const v = scSettingsValue({ ...SC_DEFAULTS, prompt: "@img1 dances", tpl: { id: "t9", name: "Creative pasta" } });
+  assert.equal(v.tpl, "t9");
+  assert.deepEqual(readScSettings(v).tpl, { id: "t9", name: "Creative pasta" });
+  assert.ok(!("tpl" in scSettingsValue(SC_DEFAULTS)));
+  const hook = readFileSync("src/components/studio/play/seedanceCreative/useSeedanceCreative.ts", "utf8");
+  assert.match(hook, /templateStampOf\(box, settings\.tpl,/);
+  assert.match(hook, /done\(\{ prompt: scBoxPrompt\(prompt\), tpl: null \}\)/, "Neon's words are no template's");
+  const bar = readFileSync("src/components/studio/play/seedanceCreative/SeedanceCreativeBar.tsx", "utf8");
+  assert.match(bar, /<PromptFoot\n\s+\{\.\.\.shared\}/);
+  assert.ok(!/sc-prompt/.test(bar), "no prompt box of its own");
+});
+await ok("E3 EP2: the Inputs popup reads Seedance's own call — the prompt as it gets it (@Image1..N), the pictures in that order, never the clip", () => {
+  const hook = readFileSync("src/components/studio/play/seedanceCreative/useSeedanceCreative.ts", "utf8");
+  assert.match(hook, /buildStudioInputs\(model\.fields, wire\.trim\(\), sent\.settings, sentMedia\)/, "the very inputs Generate sends");
+  assert.match(hook, /The clip goes to Neon only/);
+  const bar = readFileSync("src/components/studio/play/seedanceCreative/SeedanceCreativeBar.tsx", "utf8");
+  assert.match(bar, /sent=\{c\.sentView\}/);
 });
 
 console.log(`seedance-creative golden: ${n} passed`);
