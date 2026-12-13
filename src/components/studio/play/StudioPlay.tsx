@@ -45,8 +45,7 @@ import {
 import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, cancelRun, continueRun, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
-import { MATCH_WORDS } from "@/lib/characterSwap/templates";
-import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, countOf, isCarouselEngine, isCharacterSwap, swapSettingsValue, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
+import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, controlNameOf, countOf, isCarouselEngine, isCharacterSwap, swapSettingsValue, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
 import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselZipFiles, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
 // LB1: the output's media in THE lightbox
 import { carouselItems, originalIndexOf, outSized, plainTryItems, stepItems, swapSteps, toolItems, videoSwapSteps } from "@/lib/studio/outputLightbox";
@@ -2298,7 +2297,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     const place = sw?.steps[0].url ?? null;
                     return (
                       <DragTile key={t.key} k={`try:${t.key}`} still={sw?.result ? thumbUrl(sw.result, 400) : null} item={state === "done" && sw?.result ? { from: "pic", pic: { url: sw.result, kind: "image", label: `Try ${no}`, from: SWAP_NAME } } : null}>
-                      <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={sw ? `${title} · ${MATCH_WORDS[sw.match].name}` : title}>
+                      <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={sw && isCharacterSwap(t.model) ? `${title} · ${controlNameOf(sw.match)}` : title}>
                         {state === "done" && sw?.result ? (
                           <Media url={sw.result} kind="image" />
                         ) : state === "failed" || state === "cancelled" ? (

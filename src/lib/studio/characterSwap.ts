@@ -84,17 +84,30 @@ export const SWAP_STOP_AFTER = "swapPrompt";
 /** the bar's Match row: Body · Pose */
 export const SWAP_MATCHES = MATCHES.map((m) => ({ value: m, label: MATCH_WORDS[m].seg, hint: MATCH_WORDS[m].hint }));
 
+/** CS2 (2026-12-13, the owner: "Instead of match body pose, do … the same thing we did with motion control where we show
+ *  the preview of how it looks"): the bar's Control — one pick in the Studio's dropdown, each option's picture beside its
+ *  map (public/previews/character-swap/: one reel frame, its depth map and its room-only map, from a Body match run of
+ *  12-11). It is Match underneath: Depth map = Pose, Room only = Body, Both = one of each per try (MS1's set); the draft,
+ *  the press, the stamp and the run are unchanged. */
+export type SwapControl = "pose" | "body" | "both";
+export const SWAP_CONTROLS: readonly { value: SwapControl; label: string; preview: { image: string } }[] = [
+  { value: "pose", label: "Depth map", preview: { image: "/previews/character-swap/depth.jpg" } },
+  { value: "body", label: "Room only", preview: { image: "/previews/character-swap/room.jpg" } },
+  { value: "both", label: "Both", preview: { image: "/previews/character-swap/both.jpg" } },
+];
+/** a run's match by the Control's name ("Room only", "Depth map") — the try's tag, the strip's tile. Pure. */
+export const controlNameOf = (m: SwapMatch): string => SWAP_CONTROLS.find((c) => c.value === m)?.label ?? m;
+/** the Control a set of matches shows: both on = Both. Pure. */
+export const swapControlOf = (matches: readonly SwapMatch[]): SwapControl => (matches.length > 1 ? "both" : matches[0] === "body" ? "body" : "pose");
+/** the matches a Control picks (MATCHES order). Pure. */
+export const matchesOfControl = (c: string): SwapMatch[] => (c === "both" ? MATCHES.filter((m) => m === "body" || m === "pose") : [readMatch(c, MATCH_DEFAULT)]);
+
 /** the matches in a value: "body,pose" (the draft, MS1), else one `match` (a draft from before, a run's stamp), else
  *  Body. In MATCHES order, never empty. Pure. */
 export function readMatches(matches: unknown, match?: unknown): SwapMatch[] {
   const given = typeof matches === "string" ? matches.split(",") : [];
   const set = MATCHES.filter((m) => given.includes(m));
   return set.length ? set : [readMatch(match, MATCH_DEFAULT)];
-}
-/** a match switched on or off in the set; the last one stays on. Pure. */
-export function toggleMatch(matches: readonly SwapMatch[], m: SwapMatch): SwapMatch[] {
-  const next = matches.includes(m) ? matches.filter((x) => x !== m) : [...matches, m];
-  return next.length ? MATCHES.filter((x) => next.includes(x)) : [...matches];
 }
 /** the settings as the draft keeps them */
 export const swapSettingsValue = (s: SwapSettings): Record<string, StudioValue> => ({ quality: s.quality, shape: s.shape, matches: s.matches.join(","), stop: s.stop });

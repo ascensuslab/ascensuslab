@@ -40,7 +40,9 @@ export const Icon = {
 export type MenuOption = { value: string; label: string; note?: string; indent?: number; /** the hover tip (Seg) */ title?: string; /** the site's hover tip (Menu; TPR1c) */ tip?: HoverTip;
   /** Menu only (VP1): a control before the option, beside its button (e.g. a voice's orb that plays her sample) */ lead?: ReactNode;
   /** Menu only (HFD5): a short looping clip of what the option does — the open list shows the hovered option's (else the
-   *  picked one's) at its top */ preview?: { src: string; poster: string } };
+   *  picked one's) at its top; CS2 (Character swap's Control): or a still picture */ preview?: MenuPreview };
+/** a Menu option's preview: a looping clip (its poster while it loads) or a still picture */
+export type MenuPreview = { src: string; poster: string } | { image: string };
 
 /** CTM1: the Menu as a form's field, in a dialog too (the place of a native <select>): named by its visible label, the list
  *  over the dialog and as wide as the button, the focus in the open list (↑ ↓ Home End, typing finds, Enter / Space pick,
@@ -131,7 +133,12 @@ export function Menu({ value, options, onPick, label, placeholder = "Choose…",
       <AnchoredPop anchor={btn} open={open} onClose={close} align={wide ? "left" : "right"} className={`bp-menu${shown ? " bp-hasprev" : ""}${field ? " bp-field" : ""}`} role="listbox" label={label} {...(field ? { fit: FIELD_TALLEST, z: FIELD_Z } : {})}>
         {shown ? (
           <div className="bp-mprev" aria-hidden>
-            <video key={shown.src} src={shown.src} poster={shown.poster} autoPlay muted loop playsInline preload="auto" />
+            {"image" in shown ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a small fixed preview from public/
+              <img key={shown.image} src={shown.image} alt="" />
+            ) : (
+              <video key={shown.src} src={shown.src} poster={shown.poster} autoPlay muted loop playsInline preload="auto" />
+            )}
           </div>
         ) : null}
         {options.map((o, i) => {

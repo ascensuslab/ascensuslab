@@ -24,10 +24,9 @@ import { DownloadButton, Icon } from "@/components/blueprints/bits";
 import { SaveButton } from "../session/SaveTries";
 import { readStudioStamp } from "@/lib/studio/play";
 import {
-  CHARACTER_SWAP, SWAP_PRICES, cancelledLine, markedRuns, swapChange, swapRetry, swapReuse, swapTryOf, usd, writeAgainDefinition,
+  CHARACTER_SWAP, SWAP_PRICES, cancelledLine, controlNameOf, markedRuns, swapChange, swapRetry, swapReuse, swapTryOf, usd, writeAgainDefinition,
   type SwapEdit, type SwapReuse, type SwapStep, type SwapStepKey,
 } from "@/lib/studio/characterSwap";
-import { MATCH_WORDS } from "@/lib/characterSwap/templates";
 import { DESCRIBE_ENGINE, DESCRIBE_NAME, isDescribeEngine } from "@/lib/studio/describeEngine";
 import { KREA2_ENGINE, KREA2_NAME, isKrea2Engine } from "@/lib/studio/krea2Engine";
 import { useSwapProgress } from "@/lib/useSwapProgress";
@@ -344,7 +343,7 @@ export default function SwapTry(p: SwapTryProps) {
       <div className="hd">
         <b>Try {p.no}</b>
         <span className="st">
-          <b className="cs-matchtag">{krea2On ? KREA2_NAME : described ? DESCRIBE_NAME : MATCH_WORDS[t.match].name}</b>
+          <b className="cs-matchtag">{krea2On ? KREA2_NAME : described ? DESCRIBE_NAME : controlNameOf(t.match)}</b>
           {gpuLiveLabel ? <span style={{ marginLeft: 8, color: "var(--m-ink-2)" }}>{gpuLiveLabel}</span> : null}
         </span>
         <span className="sp" />

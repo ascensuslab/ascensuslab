@@ -55,7 +55,7 @@ import { motionAgainDefinition } from "@/lib/characterSwap/video";
 import { definition as videoSwapDefinition } from "@/lib/characterSwap/videoDefinition";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
 import {
-  NO_LOOK_NOTE, CHARACTER_SWAP, herThree, markedRuns, readSwapSettings, readSwapStamp, swapBlocked, swapBody, swapChange, swapPressUsd, swapMatchesUsd, swapSettingsValue, toggleMatch,
+  NO_LOOK_NOTE, CHARACTER_SWAP, herThree, markedRuns, readSwapSettings, readSwapStamp, swapBlocked, swapBody, swapChange, swapPressUsd, swapMatchesUsd, swapSettingsValue, SWAP_CONTROLS, swapControlOf, matchesOfControl, controlNameOf,
   swapRetry, swapReuse, swapSettingsLine, swapSize, swapTryOf, usd, writeAgainAskedDefinition, writeAgainDefinition, swapPressBodies, SWAP_STOP_AFTER, SWAP_PRICES,
 } from "@/lib/studio/characterSwap";
 import { moveItem } from "@/lib/studio/moveItem";
@@ -63,7 +63,7 @@ import { readCharacterFields } from "@/lib/charactersServer";
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
 import { newDraft, openedDraft } from "@/lib/studio/play";
 import { APP_WORDS } from "@/lib/activityWords";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
 import { fillTemplate, listedTemplates, migrateHelperDraft, newHelperDraft, readHelperTemplate, templateInputs } from "@/lib/studio/helper";
 import { FRAME_TRIES_MAX, TOOL_KEYS, TOOL_NAME, TOOL_PRICE, TOOL_VERB, isBrowserTool, readFrameTries, toolId, toolKeyOf } from "@/lib/studio/tools";
@@ -395,7 +395,20 @@ ok(swapSize(opts, { quality: "4K", shape: "9:16" }) === null, "P a shape the qua
 ok(swapSettingsLine(readSwapSettings(undefined)) === "2K · the picture's shape" && swapSettingsLine(readSwapSettings({ quality: "4K", shape: "1:1" })) === "4K · 1:1", "P the folded line");
 ok(JSON.stringify(readSwapSettings(undefined).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ match: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ match: "x" }).matches) === '["pose"]', "P Match: Pose unless Body was picked (MD1; a draft or stamp of one match)");
 ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["body","pose"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body", "pose"], stop: true }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body", "pose"], stop: true }), "P MS1 Match is a set: both read back in order; the draft's value round-trips");
-ok(JSON.stringify(toggleMatch(["body"], "pose")) === '["body","pose"]' && JSON.stringify(toggleMatch(["body", "pose"], "body")) === '["pose"]' && JSON.stringify(toggleMatch(["pose"], "pose")) === '["pose"]', "P MS1 a toggle adds or removes; the last one stays on");
+// CS2 (12-13, the owner: "Instead of match body pose, do … the same thing we did with motion control where we show the
+// preview of how it looks"): the set is picked by ONE Control — Depth map = Pose, Room only = Body, Both = both
+ok(JSON.stringify(SWAP_CONTROLS.map((c) => [c.value, c.label, c.preview.image])) === JSON.stringify([["pose", "Depth map", "/previews/character-swap/depth.jpg"], ["body", "Room only", "/previews/character-swap/room.jpg"], ["both", "Both", "/previews/character-swap/both.jpg"]]) &&
+  SWAP_CONTROLS.every((c) => existsSync(`public${c.preview.image}`)), "P CS2 Control: Depth map · Room only · Both, each with its preview picture in public/");
+ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["body"]) === "body" && swapControlOf(["body", "pose"]) === "both" &&
+  JSON.stringify(matchesOfControl("pose")) === '["pose"]' && JSON.stringify(matchesOfControl("body")) === '["body"]' && JSON.stringify(matchesOfControl("both")) === '["body","pose"]' && JSON.stringify(matchesOfControl("x")) === '["pose"]' &&
+  controlNameOf("body") === "Room only" && controlNameOf("pose") === "Depth map", "P CS2 the Control is the match set underneath (round trip; an unknown pick = Depth map, the default)");
+{
+  const bar = readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8");
+  ok(/<Menu label="What Seedream follows" value=\{swapControlOf\(settings\.matches\)\} options=\{CONTROL_OPTIONS\} onPick=\{\(v\) => onSettings\(\{ \.\.\.settings, matches: matchesOfControl\(v\) \}\)\} \/>/.test(bar) &&
+    !/toggleMatch|matchInfo\(true\)|SWAP_MATCHES/.test(bar.slice(bar.indexOf("export function SwapFoot"))), "P CS2 the foot's first row: Control, the Studio's dropdown with previews (no Body · Pose buttons, no ⓘ, no hint line)");
+  const bits = readFileSync("src/components/blueprints/bits.tsx", "utf8");
+  ok(/"image" in shown \?/.test(bits) && /<img key=\{shown\.image\} src=\{shown\.image\} alt="" \/>/.test(bits), "P CS2 the Menu's preview takes a still picture as well as a clip");
+}
 // SS1 · Stop before the swap; the Swap step's pictures changed
 {
   const stopped = swapPressBodies([{ place, size: "2048*2048" }], { characterId: "c", her: { face: "F", bust: "B", body: "D" }, tries: 1, settings: { quality: "2K", shape: "picture", matches: ["body"], stop: true } }, () => "s1")[0];

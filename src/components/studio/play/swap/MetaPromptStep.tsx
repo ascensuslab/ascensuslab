@@ -36,8 +36,9 @@ const keyOf = (m: MetaText): string => `${m.system.trim()}\u0000${m.ask.trim()}`
 
 /** the match in plain words, under the pictures */
 export const MATCH_LINES: Readonly<Record<SwapMatch, string>> = {
-  body: "Body match: writes the scene with her own body",
-  pose: "Pose match: writes the scene as the picture shows it",
+  // CS2: the Control's names (Room only = Body match, Depth map = Pose match)
+  body: "Room only: also sees her bust and body, and writes the scene with her own body",
+  pose: "Depth map: writes the scene as the picture shows it",
 };
 /** the labels of the pictures Neon is sent (the picture, then her bust and body for Body match) */
 export const LOOK_LABELS = ["The picture", "Her bust", "Her body"] as const;

@@ -9,12 +9,14 @@
 // MS1 (2026-12-02): Body and Pose are each on or off (one at least): both = a Body and a Pose picture per try.
 // SS1 (2026-12-02): "Stop before the swap" — each run pauses with its swap prompt written; the try opens on the Swap
 // step's pictures and prompt, editable, and Swap goes on from there.
+// CS2 (2026-12-13, the owner: "Instead of match body pose, do … the same thing we did with motion control where we show
+// the preview of how it looks"): the foot's first row is Control, Motion control's way — the Studio's dropdown, the open
+// list showing the hovered option's picture beside its map (Depth map · Room only · Both); no ⓘ, no hint line.
 
 import { useFold } from "../useFold";
-import { Icon, Seg } from "@/components/blueprints/bits";
+import { Icon, Menu, Seg } from "@/components/blueprints/bits";
 import { TRIES } from "@/lib/studio/play";
-import { SWAP_MATCHES, SWAP_SHAPES, countOf, generateWords, swapSettingsLine, toggleMatch, usd, type SwapQuality, type SwapSettings, type SwapShape } from "@/lib/studio/characterSwap";
-import { HelpTip } from "@/components/playground/SettingHelp";
+import { SWAP_CONTROLS, SWAP_SHAPES, countOf, generateWords, matchesOfControl, swapControlOf, swapSettingsLine, usd, type SwapQuality, type SwapSettings, type SwapShape } from "@/lib/studio/characterSwap";
 import { TickBox } from "../swapVideo/SwapVideoBar";
 
 /** the ⓘ beside Match (the owner, 12-01 13:27Z: "an info element … on hover, it says exactly the issues with both, so why
@@ -64,7 +66,10 @@ export function SizeSettings({ value, qualities, onChange }: { value: { quality:
   );
 }
 
-/** the foot: Match, Settings folded, Tries, Generate */
+/** the Control dropdown's options (each with its preview picture) */
+const CONTROL_OPTIONS = SWAP_CONTROLS.map((c) => ({ value: c.value, label: c.label, preview: c.preview }));
+
+/** the foot: Control, Settings folded, Tries, Generate */
 export function SwapFoot({ settings, qualities, onSettings, tries, onTries, price, runs, blocked, onGenerate }: {
   settings: SwapSettings;
   qualities: readonly SwapQuality[];
@@ -78,24 +83,10 @@ export function SwapFoot({ settings, qualities, onSettings, tries, onTries, pric
   onGenerate: () => void;
 }) {
   return (
-    <div className="bp-foot st-foot st-s3 cs-foot" aria-label="Match, settings, tries and Generate">
-      <div className="cs-match">
-        <span className="l">Match</span>
-        <div className="bp-seg" role="group" aria-label="Match: Body, Pose or both">
-          {SWAP_MATCHES.map((m) => {
-            const on = settings.matches.includes(m.value);
-            const last = on && settings.matches.length === 1;
-            return (
-              <button key={m.value} type="button" aria-pressed={on} className={on ? "on" : undefined} title={last ? `${m.hint} · one match stays on` : m.hint} onClick={() => onSettings({ ...settings, matches: toggleMatch(settings.matches, m.value) })}>
-                {m.label}
-              </button>
-            );
-          })}
-        </div>
-        <HelpTip head="Body or Pose?" text={matchInfo(true)} className="cs-info" label="What Body and Pose do" tipClass="cs-info-tip">
-          {Icon.info(15)}
-        </HelpTip>
-        <span className="h">{settings.matches.length > 1 ? "One Body and one Pose picture per try" : SWAP_MATCHES.find((m) => m.value === settings.matches[0])?.hint}</span>
+    <div className="bp-foot st-foot st-s3 cs-foot" aria-label="Control, settings, tries and Generate">
+      <div className="cs-match cs-ctl" role="group" aria-label="What Seedream follows">
+        <span className="l">Control</span>
+        <Menu label="What Seedream follows" value={swapControlOf(settings.matches)} options={CONTROL_OPTIONS} onPick={(v) => onSettings({ ...settings, matches: matchesOfControl(v) })} />
       </div>
       <SizeSettings value={settings} qualities={qualities} onChange={(v) => onSettings({ ...settings, ...v })} />
       {/* SS1 (the owner: "before the final swap happens i want it to stop there and look at the inputs and final prompt") */}
