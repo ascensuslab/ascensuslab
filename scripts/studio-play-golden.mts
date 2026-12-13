@@ -70,6 +70,8 @@ check("a try with no stamp opens from what the model got (prompt, the files, the
     { url: `${S}/v.mp4`, kind: "video", label: "From the run", from: "Run" },
   ],
   settings: { "m/x": { size: "2K" } },
+  // AU1 (#356) repin: a draft carries its sounds (none here)
+  sounds: [],
 });
 check("no stamp and no model → not opened", openedDraft({ inputs: { prompt: "p" } }, newDraft()), null);
 
@@ -726,14 +728,16 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   const vidL = readFileSync("src/components/studio/play/swapVideo/SwapVideoTry.tsx", "utf8");
   const toolL = readFileSync("src/components/studio/play/tools/ToolTry.tsx", "utf8");
   check("LB1 the page: ONE <Lightbox>, given the output's items while lbOut is set, else the references'",
-    [(pageL.match(/<Lightbox\b/g) ?? []).length, /<Lightbox items=\{lbOut \? outItems : lbItems\} openKey=\{lbOut \?\? lb\} onOpen=\{lbOut \? setLbOut : setLb\} \/>/.test(pageL), (pageL.match(/onZoom=\{zoomOut\}/g) ?? []).length,
+    [(pageL.match(/<Lightbox\b/g) ?? []).length, // LB2 (#292) repin: the sent-with thumbs' items come first (sentLb), then the output's (lbOut), else the references'
+      /<Lightbox\s+items=\{sentLb \? sentLb\.items : lbOut \? outItems : lbItems\}\s+openKey=\{sentLb \? sentLb\.at : \(lbOut \?\? lb\)\}\s+onOpen=\{sentLb \? \(k\) => setSentLb\(k \? \{ \.\.\.sentLb, at: k \} : null\) : lbOut \? setLbOut : setLb\}/.test(pageL), (pageL.match(/onZoom=\{zoomOut\}/g) ?? []).length,
       // CB5a repin: the Carousel try hands its own items over (its slides in place, or a step's pictures), then zoomOut
       /setCarLb\(items \?\? null\);\s*zoomOut\(url\);/.test(pageL), /outItems = carLb \?\? carouselItems\(/.test(pageL)],
     [1, true, 3, true, true]);
   check("LB1 the plain try's stage: zoomProps → the lightbox; a video a muted preview there (no native controls)",
-    /\{\.\.\.zoomProps\(\(\) => zoomOut\(shownUrl\), `Try \$\{shownNo\}`\)\}>\s*<Media url=\{shownUrl\} kind=\{v\.kind\} big controls=\{false\} \/>/.test(pageL), true);
+    // RD4 (8be730e) repin: the stage shows `outUrl` (keyed, so a new output remounts the player)
+    /\{\.\.\.zoomProps\(\(\) => zoomOut\(outUrl\), `Try \$\{shownNo\}`\)\}>\s*<Media key=\{outUrl\} url=\{outUrl\} kind=\{v\.kind\} big controls=\{false\} \/>/.test(pageL), true);
   check("LB1 the swap / video swap / tool stages open it (StagePic onZoom; the video's click)",
-    [/onZoom \? zoomProps\(\(\) => onZoom\(url\), alt\)/.test(swapL), /<StagePic url=\{url\} alt=\{alt\} progress=\{wait \? t\.progress : null\} onZoom=\{p\.onZoom\} \/>/.test(swapL),
+    [/onZoom \? zoomProps\(\(\) => onZoom\(url\), alt\)/.test(swapL), /* RD4 (8be730e) repin: the live progress */ /<StagePic url=\{url\} alt=\{alt\} progress=\{wait \? liveProgress : null\} onZoom=\{p\.onZoom\} \/>/.test(swapL),
       /onZoom \? zoomProps\(\(\) => onZoom\(url\), "The video"\)/.test(vidL), /onZoom=\{p\.onZoom\} \/>/.test(vidL), /<StagePic url=\{result\} checker=\{tool === "cutout"\} onZoom=\{p\.onZoom\} \/>/.test(toolL)],
     [true, true, true, true, true]);
   check("SB1 the stage's pair: a click on the original opens THE lightbox on the new video (its pair), never on the reel's own URL (no item: nothing opened)",
@@ -796,12 +800,14 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   const reel = `${O}/trends/media/vt1-a.mp4`;
   const own = `${O}/trends/media/vt1-a.jpg`;
   const pic = `${O}/uploads/u-1/vt1.jpg`;
-  check("VT1 stillsOfPic: a picture → small, then the file; a reel → its <file>.poster.jpg small, then whole; brought over with its own still → that one; off our storage → none", [
+  check("VT1 stillsOfPic: a picture → small, then the file; a store reel → the store's own still beside it (OP12) small, then whole; brought over with its own still → that one; off our storage → none", [
     stillsOfPic({ url: pic, kind: "image" }),
     stillsOfPic({ url: reel, kind: "video" }),
     stillsOfPic({ url: reel, kind: "video", poster: own }),
     stillsOfPic({ url: "https://cdn.example.com/r.mp4", kind: "video" }),
-  ], [[V("uploads/u-1/vt1.jpg"), pic], [V("trends/media/vt1-a.mp4.poster.jpg"), `${reel}.poster.jpg`], [V("trends/media/vt1-a.jpg"), own], []]);
+    // OP12 (#282) repin: a store reel's still is the store's own picture beside it (displayStillOf: <name>.jpg), not a
+    // <file>.poster.jpg of ours
+  ], [[V("uploads/u-1/vt1.jpg"), pic], [V("trends/media/vt1-a.jpg"), own], [V("trends/media/vt1-a.jpg"), own], []]);
   {
     const list = [`${O}/vt1/x.jpg`, `${O}/vt1/y.jpg`];
     const a = liveStill(list);
@@ -859,7 +865,7 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   const css = readFileSync("src/components/studio/play/composer/composer.css", "utf8");
   const playSrc = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
   check("VT1 wiring: the @ menu draws MenuStill and never a <video> (no frame read for a tag); the icon in CSS (chip + menu); the tags carry a reel's own still", [
-    /<MenuStill thumb=\{r\.thumb\} video=\{r\.video \?\? null\} \/>/.test(chipSrc) && !/<video\b/.test(chipSrc),
+    /* AU1 (#356) repin: + audio */ /<MenuStill thumb=\{r\.thumb\} video=\{r\.video \?\? null\} audio=\{r\.audio === true\} \/>/.test(chipSrc) && !/<video\b/.test(chipSrc),
     /\.cp-chip\.vid:has\(img:not\(\[src\]\)\)::before\{content:"";/.test(css) && /\.cp-vicon\{/.test(css) && /--cp-play:url\(/.test(css),
     /\{ tag: tagList\[i\], url: p\.url, kind: p\.kind, \.\.\.\(p\.poster \? \{ poster: p\.poster \} : \{\}\) \}/.test(playSrc),
   ], [true, true, true]);
@@ -899,7 +905,8 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   check("OS2 an upscale → its upscaler with the source video; an old RunPod picture → the Image Studio's default with its picture (its stand-in prompt dropped); a Wan 2.2 video → Wan 3.0 Prime with the clip and picture", [
     [du.model, du.pictures.map((p) => p.kind), du.settings[du.model], studioTargetOf(upr)?.href], [dk.model, dk.pictures.length, dk.prompt, studioTargetOf(kre)?.href], [ds.model, ds.pictures.map((p) => p.kind), ds.prompt, studioTargetOf(sky)?.href],
   ], [
-    ["byteplus/video/upscaler", ["video"], { resolution: "1080p" }, `/studio/videos?from=${upr.id}`], ["bytedance/seedream-v5.5/edit", 1, "", `/studio/images?from=${kre.id}`], [G.WAN_PRIME, ["video", "image"], "she waves at @img1", `/studio/videos?from=${sky.id}`],
+    // OP8 D5 (#249) repin: links go straight to /studio with the kind (the split pages' addresses only redirect)
+    ["byteplus/video/upscaler", ["video"], { resolution: "1080p" }, `/studio?from=${upr.id}&kind=video`], ["bytedance/seedream-v5.5/edit", 1, "", `/studio?from=${kre.id}&kind=image`], [G.WAN_PRIME, ["video", "image"], "she waves at @img1", `/studio?from=${sky.id}&kind=video`],
   ]);
   const get = (q: string) => (k: string) => new URLSearchParams(q).get(k);
   const ID = "e3040213-de1e-4eeb-900f-f599672da154";
@@ -908,12 +915,14 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     G.legacyStudioTarget("wan", get(`from=${ID}`)), G.legacyStudioTarget("image", get(`from=${ID.toUpperCase()}`)), G.legacyStudioTarget("wan", get(`reels=-100:1,-100:2&for=${EL}&src=trending`)),
     G.legacyStudioTarget("seedance", get("reel=-100:3")), G.legacyStudioTarget("image", get(`photo=trending:-100:77&for=${EL}`)), G.legacyStudioTarget("image", get("")), G.legacyStudioTarget("wan", get("from=nope")),
   ], [
-    `/studio/videos?from=${ID}`, `/studio/images?from=${ID}`, `/studio/videos?engine=character-swap&reels=-100%3A1%2C-100%3A2&for=${EL}`,
-    "/studio/videos?engine=character-swap&reels=-100%3A3", `/studio/images?engine=character-swap&carousel=-100%3A77&for=${EL}`, "/studio/images", "/studio/videos",
+    // OP8 D5 (#249) repin: straight to /studio with the kind
+    `/studio?from=${ID}&kind=video`, `/studio?from=${ID}&kind=image`, `/studio?engine=character-swap&reels=-100%3A1%2C-100%3A2&for=${EL}&kind=video`,
+    "/studio?engine=character-swap&reels=-100%3A3&kind=video", `/studio?engine=character-swap&carousel=-100%3A77&for=${EL}&kind=image`, "/studio?kind=image", "/studio?kind=video",
   ]);
   const old = { id: "b5420746-0000-4000-8000-000000000004", mode: "carousel", character_id: EL, params: { carousel: { photoUrl: "https://storage.ascensuslab.com/u/p.jpg" } } };
   check("OS2 an old carousel slide (no run) → the Carousel engine with its picture of her; with a run → by its run", [studioTargetOf(old)?.href, studioTargetOf({ ...old, params: { ...old.params, workflow: { runId: ID } } })?.href], [
-    `/studio/images?engine=carousel&photo=${encodeURIComponent("https://storage.ascensuslab.com/u/p.jpg")}&for=${EL}`, `/studio/images?open=${ID}`,
+    // OP8 D5 (#249) repin: straight to /studio with the kind
+    `/studio?engine=carousel&photo=${encodeURIComponent("https://storage.ascensuslab.com/u/p.jpg")}&for=${EL}&kind=image`, `/studio?open=${ID}&kind=image`,
   ]);
 }
 

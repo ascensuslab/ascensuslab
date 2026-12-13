@@ -20,6 +20,7 @@ import { useTeam } from "@/lib/useTeam";
 import type { StudioOpen } from "@/lib/studio/openRead";
 import { primeOpen, refreshOpen } from "../openPrimed";
 import { leaveRead, takeOpenKept, visitBegan } from "../openKept";
+import { newHold } from "./holdQueue";
 import { keptSessionOf, openUrlOf, takeStarted } from "../openEarly";
 import { readKept, writeKept } from "../keep/useKept";
 import { writeStudioHint } from "@/lib/studio/studioEarly";
@@ -74,8 +75,8 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
   const saving = useRef(new Map<string, Promise<unknown>>());
   /** whether the tab is on the server (a tab whose save failed is gone already: nothing more to send) */
   const saved = (id: string): Promise<boolean> => saving.current.get(id)?.then(() => true, () => false) ?? Promise.resolve(true);
-  /** OP9 (vi): the changes asked while a kept answer shows (non-null only then), made once the fresh answer is in */
-  const waitFresh = useRef<(() => void)[] | null>(null);
+  /** OP9 (vi): the changes asked while a kept answer shows, made once the fresh answer is in (holdQueue.ts) */
+  const [hold] = useState(newHold);
   /** a session picked while the kept answer showed */
   const picked = useRef(false);
   /** moves on when a fresh answer replaced a kept one: the waiting changes are then made */
@@ -103,7 +104,7 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
           if (!live || answered) return;
           painted = true;
           picked.current = false;
-          waitFresh.current = [];
+          hold.start();
           const p = primedOf(prior);
           if (p) primeOpen(p);
           setList(prior.sessions);
@@ -151,9 +152,9 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
       if (paint) clearTimeout(paint);
       if (late) clearTimeout(late);
       // a kept paint whose fresh answer never came for this keeper: nothing waits on it any more
-      if (painted && !answered) waitFresh.current = null;
+      if (painted && !answered) hold.drop();
     };
-  }, [studio, who, key]);
+  }, [studio, who, key, hold]);
   // OP9 (vi): leaving the Studio reads the open answer as it now is, kept for the next visit in this tab (openKept.ts:
   // only a clean answer, no sign-out meanwhile, no visit begun meanwhile); the session kept is the one open on leaving
   // the keeper as of this render, set before the passive effects' cleanups: a cleanup that runs because the keeper changed
@@ -185,12 +186,12 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
   }, [open?.id]);
   const pick = useCallback(
     (id: string) => {
-      if (waitFresh.current) picked.current = true;
+      if (hold.holding()) picked.current = true;
       setOpenId(id);
       writeKept(key, who, id);
       if (studio === "all") writeStudioHint(who, id);
     },
-    [key, who, studio],
+    [key, who, studio, hold],
   );
   const add = useCallback(() => {
     if (!list) return;
@@ -301,16 +302,10 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
     acts.current = { add, rename, clear, remove, removeTries, setMine };
   });
   useEffect(() => {
-    if (!freshIn) return;
-    const q = waitFresh.current ?? [];
-    waitFresh.current = null;
-    for (const run of q) run();
-  }, [freshIn]);
+    if (freshIn) hold.release();
+  }, [freshIn, hold]);
   const later = useMemo(() => {
-    const at = (run: () => void) => {
-      if (waitFresh.current) waitFresh.current.push(run);
-      else run();
-    };
+    const at = (run: () => void) => hold.at(run);
     return {
       add: () => at(() => acts.current?.add()),
       rename: (id: string, name: string) => at(() => acts.current?.rename(id, name)),
@@ -319,7 +314,7 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
       removeTries: (id: string, keys: readonly string[]) => at(() => acts.current?.removeTries(id, keys)),
       setMine: (on: boolean) => at(() => acts.current?.setMine(on)),
     } satisfies Acts;
-  }, []);
+  }, [hold]);
   const filter = useMemo<SessionFilter | null>(() => (open ? filterOfSession(open) : null), [open]);
   const mine = useMemo(() => ({ on: mineShown, any: anyMine, set: later.setMine }), [mineShown, anyMine, later]);
   return { list, shown, mine, canDelete, open, filter, pick, add: later.add, rename: later.rename, clear: later.clear, remove: later.remove, removeTries: later.removeTries };
