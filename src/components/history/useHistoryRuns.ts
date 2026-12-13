@@ -25,14 +25,20 @@
 // Who started a run (started_by; RUN_COLS_BY / BAR_COLS_BY): a database without the column answers 42703 and the read
 // goes again without it (and stays without it for the page's life). HistoryPage shows it in the lightbox's last Info
 // row in team mode only (team.ts whoRowOf).
+// HK1 (2026-12-13, historyKept.ts): the list as it stood when History was last left in this tab (page scale 1) paints at
+// once, for the same keeper, under 10 min, taken once; the full read starts at mount then (as for the boot's read) and
+// replaces it. A failed read or none in 10 s takes it down. Leaving at page scale 1 keeps the state for the next visit.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { HISTORY_K_MAX, readBatchGens, readHistoryPage, type HistoryRead } from "@/lib/history/read";
 import { readHistoryFirst, readHistoryRoute } from "@/components/history/historyRoute";
 import { hasHistoryEarly } from "@/lib/early/historyEarly";
+import { useKeeper } from "@/components/studio/play/keep/useKept";
+import { KEPT_FRESH_WAIT_MS, keeperOk } from "@/lib/keptList";
+import { HISTORY_KEPT_READ, historyKept, keptOfRaw, rawOfKept } from "@/components/history/historyKept";
 import { passQueue, type PassQueue } from "@/components/history/passQueue";
 import { aggsOf, withAgg, type Agg } from "@/components/history/batchAggs";
 import { patchRows } from "@/components/history/historyLive";
@@ -136,12 +142,27 @@ export function useHistoryRuns(): HistoryData {
   /** the page scale of the rows History holds (a failed Show older puts scaleRef back to it) */
   const keptScale = useRef(0);
   const askedBatches = useRef<Set<string>>(new Set());
+  // HK1: a kept list is on screen (no read pass has answered yet); the time of the last pass that answered (what is kept
+  // on leaving is as old as it); the 10 s wait for the fresh answer
+  const painted = useRef(false);
+  const passAt = useRef(0);
+  const lateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // the last read (the live re-read keeps what it does not read again from it)
   const rawRef = useRef<Raw | null>(null);
   const keep = useCallback((next: Raw) => {
     rawRef.current = next;
     setRaw(next);
+  }, []);
+  /** HK1: take a kept list down (its fresh read failed, or is not in after KEPT_FRESH_WAIT_MS): the page shows what it
+   *  shows with nothing read — the skeleton, then the error or the late answer */
+  const unpaint = useCallback(() => {
+    if (!painted.current) return;
+    painted.current = false;
+    if (lateTimer.current) clearTimeout(lateTimer.current);
+    rawRef.current = null;
+    setRaw(null);
+    setAggs({});
   }, []);
   /** an old Bulk batch is running (the live re-read then reads the batches too) */
   const batchLive = useRef(false);
@@ -159,7 +180,8 @@ export function useHistoryRuns(): HistoryData {
   const runPass = useCallback(async () => {
     const sb = createClient();
     const k = scaleRef.current;
-    const prev = rawRef.current;
+    // HK1: a kept list on screen is not a read: the pass reads everything, as a first one (the boot's read included)
+    const prev = painted.current ? null : rawRef.current;
     const full = wantFull.current || !prev;
     const all = wantAll.current;
     const reread = rereadRuns.current;
@@ -201,6 +223,10 @@ export function useHistoryRuns(): HistoryData {
     const list = full || batchLive.current ? batches.list : null;
     keep({ wf, bar, batches, chars, trashed: got.trashed });
     keptScale.current = k;
+    passAt.current = Date.now();
+    // HK1: the fresh answer replaced a kept list
+    painted.current = false;
+    if (lateTimer.current) clearTimeout(lateTimer.current);
     setError(null);
     if (aggFailed.current) {
       aggFailed.current = false;
@@ -226,11 +252,13 @@ export function useHistoryRuns(): HistoryData {
       (queueRef.current ??= passQueue(
         () => runPass(),
         (e) => {
-          if (alive.current) setError(e instanceof Error ? e.message : String(e));
+          if (!alive.current) return;
+          unpaint(); // HK1: a kept list never stands for a read that failed
+          setError(e instanceof Error ? e.message : String(e));
         },
         () => alive.current,
       )),
-    [runPass],
+    [runPass, unpaint],
   );
   const reading = () => queueRef.current?.busy() ?? false;
 
@@ -290,6 +318,53 @@ export function useHistoryRuns(): HistoryData {
     earlyFirst.current = true;
     void load();
   }, [load]);
+  // HK1: the list kept when History was last left (historyKept.ts), taken once for this keeper (a keeper of "me" waits
+  // for the real one) and painted one task later unless a pass has answered by then; its full read starts now, as for
+  // the boot's read (the channel's own pass is then a live re-read)
+  const who = useKeeper();
+  const tookKept = useRef(false);
+  useEffect(() => {
+    if (tookKept.current || !keeperOk(who)) return;
+    tookKept.current = true;
+    const kept = historyKept.take(who, HISTORY_KEPT_READ);
+    if (!kept) return;
+    setTimeout(() => {
+      if (!alive.current || rawRef.current) return;
+      painted.current = true;
+      const r = rawOfKept(kept);
+      rawRef.current = r;
+      setRaw(r);
+      setAggs((prev) => ({ ...kept.aggs, ...prev }));
+      lateTimer.current = setTimeout(() => {
+        if (!painted.current || !alive.current) return;
+        unpaint();
+        setError(`History did not answer in ${KEPT_FRESH_WAIT_MS / 1000} s.`);
+      }, KEPT_FRESH_WAIT_MS);
+      if (!earlyFirst.current && !reading()) {
+        earlyFirst.current = true;
+        void load();
+      }
+    }, 0);
+  }, [who, load, unpaint]);
+  // HK1: leaving History keeps its list for the next visit in this tab — at page scale 1, a read's answer (never a kept
+  // list nobody read again), for the keeper of this render; a cleanup that runs because the keeper changed keeps nothing,
+  // and neither does one after a sign-out (the store's epoch moved)
+  const whoNow = useRef(who);
+  useLayoutEffect(() => {
+    whoNow.current = who;
+  });
+  useEffect(() => {
+    const since = historyKept.epoch();
+    return () => {
+      if (whoNow.current !== who) return;
+      const r = rawRef.current;
+      if (!r || painted.current || keptScale.current !== 1 || !passAt.current) return;
+      historyKept.keep(who, HISTORY_KEPT_READ, keptOfRaw(r, aggsRef.current), { since, at: passAt.current });
+    };
+  }, [who]);
+  useEffect(() => () => {
+    if (lateTimer.current) clearTimeout(lateTimer.current);
+  }, []);
   useUserRowsChannel<{ id: string }>("workflow_runs", "history-runs", () => soon(), async ({ cancelled }) => {
     const mode = earlyFirst.current ? "live" : "full";
     earlyFirst.current = false;
