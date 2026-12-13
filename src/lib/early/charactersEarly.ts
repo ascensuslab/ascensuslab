@@ -8,7 +8,10 @@
 //     first, both keys are cleared. Only a clean answer of the right shape is used (isCharactersAnswer); anything else →
 //     the normal GET. With nothing there (every page but a document load of /history) nothing changes.
 //   - A character write drops it (characters.ts `write`), so a list read before a write is never used after it.
-// No dependencies: the root layout (a server component) imports this file through historyEarly.ts.
+// C1 (2026-12-13): a document load of one character's page (/characters/<uuid>) starts it too, with the same statement
+// (lib/early/characterEarly.ts, which also drops it — with her Made with read — on a write, at its start and its answer,
+// and at sign-out).
+// No dependencies: the root layout (a server component) imports this file through historyEarly.ts and characterEarly.ts.
 
 /** the character list's read (src/lib/characters.ts fetchCharacters) */
 export const CHARACTERS_READ_PATH = "/api/characters";

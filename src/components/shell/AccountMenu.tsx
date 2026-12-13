@@ -35,6 +35,7 @@ import { clearOpenKept } from "@/components/studio/play/openKept";
 import { dropTrendingEarly } from "@/lib/early/trendingEarly";
 import { dropLibraryEarly } from "@/lib/early/libraryEarly";
 import { dropSavedEarly } from "@/lib/early/savedEarly";
+import { dropCharacterEarly } from "@/lib/early/characterEarly";
 import { clearHistoryKept } from "@/components/history/historyKept";
 import { clearTrendingKept } from "@/components/trending/trendingKept";
 import { clearProfilesCopy } from "@/components/trending/profilesCopy";
@@ -284,6 +285,7 @@ export default function AccountMenu({ name, email, onClose, phone = false, dubbi
     dropTrendingEarly(); // SP-W5 6: nor a Trending view read for this session (lib/early/trendingEarly.ts)
     dropLibraryEarly(); // SP-W5 7: nor a Library list read (lib/early/libraryEarly.ts)
     dropSavedEarly(); // SP-W5 16: nor Saved's first list page and tree (lib/early/savedEarly.ts)
+    dropCharacterEarly(); // C1 / C2: nor a character's Made with page or the character list (lib/early/characterEarly.ts)
     clearHistoryKept(); // HK1: nor History's kept list (history/historyKept.ts)
     clearTrendingKept(); // HK1: nor Trending's kept view (trending/trendingKept.ts)
     clearProfilesCopy(); // HK1b: nor the followed profiles' minute-old copy (trending/profilesCopy.ts)

@@ -558,7 +558,9 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   ], [true, true, true, true, true, true, false, false]);
   check("(j) the first page: on the mount and on the window's focus, ≤ once per 15 s since the last first-page read", [
     // REPIN (SH1, 12-13): the first page's answer also carries her sheet builds (`sheetHidden`)
-    /lastFirst\.current = Date\.now\(\);\s*const \{ rows: data, error: e, sheetHidden \} = await readMadeWith\(id\);/.test(data),
+    // REPIN (C1 / C2, 12-13): the page's first read takes the document's or a press's early read of its URL, once
+    // (lib/early/characterEarly.ts; behaviour pinned in character-early-golden) — every later first-page read is the GET
+    /lastFirst\.current = Date\.now\(\);\s*const early = firstRead\.current \? takeMadeWithEarly\(madeWithUrl\(id\)\) : null;\s*firstRead\.current = false;\s*const \{ rows: data, error: e, sheetHidden \} = await readMadeWith\(id, \{\}, early\);/.test(data),
     /const onFocus = \(\) => \{\s*if \(Date\.now\(\) - lastFirst\.current >= MADE_WITH_LIVE_MS\) void load\(\);\s*\};\s*window\.addEventListener\("focus", onFocus\);/.test(data),
   ], [true, true]);
 }

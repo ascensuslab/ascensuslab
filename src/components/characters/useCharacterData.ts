@@ -32,6 +32,7 @@ import { MADE_WITH_PAGE, characterRowsFilter } from "@/lib/characterRows";
 import { inflightIds, isInflightRow, mergeById, mergePage } from "./madeWithPages";
 import { noteRuns } from "@/components/feed/useFeedRuns";
 import type { FeedRunRow } from "@/lib/feedRunRows";
+import { dropCharacterEarly, isMadeWithAnswer, madeWithUrl, takeMadeWithEarly } from "@/lib/early/characterEarly";
 
 /** one page (the route's own number — src/lib/characterRows.ts) */
 export const MADE_WITH_LIMIT = MADE_WITH_PAGE;
@@ -114,20 +115,28 @@ async function getJson<T>(url: string): Promise<T | null> {
   }
 }
 
+type MadeWithBody = { rows: GenRow[]; error?: string; runs?: FeedRunRow[]; runsAsked?: string[]; sheetHidden?: unknown };
+/** a page's clean answer → its rows (its runs into the Feed's runs store first; her sheet builds) */
+function madeWithOf(body: MadeWithBody): { rows: GenRow[]; error: null; sheetHidden?: string[] } {
+  if (Array.isArray(body.runs) && Array.isArray(body.runsAsked)) noteRuns(body.runs, body.runsAsked);
+  const sheetHidden = Array.isArray(body.sheetHidden) ? body.sheetHidden.filter((x): x is string => typeof x === "string") : undefined;
+  return { rows: body.rows, error: null, ...(sheetHidden ? { sheetHidden } : {}) };
+}
+
 /** the character's rows (the match, no sound, nothing archived / cleared — GET /api/characters/made-with), newest first
- *  by created_at, then id: the first page, the page older than a cursor, or the rows by id */
-async function readMadeWith(id: string, more: { at?: string; atId?: string | null; ids?: readonly string[] } = {}): Promise<{ rows: GenRow[] | null; error: string | null; sheetHidden?: string[] }> {
-  const q = new URLSearchParams({ id });
-  if (more.ids) q.set("ids", more.ids.join(","));
-  if (more.at) q.set("at", more.at);
-  if (more.atId) q.set("atId", more.atId);
+ *  by created_at, then id: the first page, the page older than a cursor, or the rows by id. C1 / C2: `early` = the
+ *  document's or a press's read of the same URL (lib/early/characterEarly.ts), used only when it is a clean answer;
+ *  anything else → the read here, which says its error as before. */
+export async function readMadeWith(id: string, more: { at?: string; atId?: string | null; ids?: readonly string[] } = {}, early: Promise<unknown> | null = null): Promise<{ rows: GenRow[] | null; error: string | null; sheetHidden?: string[] }> {
+  if (early) {
+    const got = await early.catch(() => null);
+    if (isMadeWithAnswer(got)) return madeWithOf(got as MadeWithBody);
+  }
   try {
-    const res = await fetch(`/api/characters/made-with?${q}`, { cache: "no-store" });
-    const body = (await res.json().catch(() => null)) as { rows?: GenRow[]; error?: string; runs?: FeedRunRow[]; runsAsked?: string[]; sheetHidden?: unknown } | null;
+    const res = await fetch(madeWithUrl(id, more), { cache: "no-store" });
+    const body = (await res.json().catch(() => null)) as (Omit<MadeWithBody, "rows"> & { rows?: GenRow[] }) | null;
     if (!res.ok || !body?.rows) return { rows: null, error: body?.error ?? `The rows could not be read (${res.status}).` };
-    if (Array.isArray(body.runs) && Array.isArray(body.runsAsked)) noteRuns(body.runs, body.runsAsked);
-    const sheetHidden = Array.isArray(body.sheetHidden) ? body.sheetHidden.filter((x): x is string => typeof x === "string") : undefined;
-    return { rows: body.rows, error: null, ...(sheetHidden ? { sheetHidden } : {}) };
+    return madeWithOf(body as MadeWithBody);
   } catch (e) {
     return { rows: null, error: e instanceof Error ? e.message : String(e) };
   }
@@ -157,10 +166,14 @@ export function useMadeWith(id: string | null): MadeWith {
 
   // the first page (the mount, and the window's focus): merged by id — the older pages stay as they are
   const lastFirst = useRef(0);
+  // C1 / C2: the page's FIRST read takes the document's or a press's early read of its URL (once); later ones never do
+  const firstRead = useRef(true);
   const load = useCallback(async () => {
     if (!id) return;
     lastFirst.current = Date.now();
-    const { rows: data, error: e, sheetHidden } = await readMadeWith(id);
+    const early = firstRead.current ? takeMadeWithEarly(madeWithUrl(id)) : null;
+    firstRead.current = false;
+    const { rows: data, error: e, sheetHidden } = await readMadeWith(id, {}, early);
     noteSheet(id, sheetHidden);
     const prev = stateRef.current?.id === id ? stateRef.current : null;
     if (e) {
@@ -246,11 +259,15 @@ export function useMadeWith(id: string | null): MadeWith {
           return { id, ids };
         });
       flip(hide);
+      // C1 / C2: a write — no early Made with read from before it (or from a press during it) is used after it
+      dropCharacterEarly();
       try {
         const res = await fetch("/api/characters/sheet-builds", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, generation: gid, hide }) });
         if (res.ok) return true;
       } catch {
         // offline: put it back below
+      } finally {
+        dropCharacterEarly();
       }
       flip(!hide);
       return false;

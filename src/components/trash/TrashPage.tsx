@@ -27,6 +27,7 @@ import { WARDROBE_PREFIX } from "@/lib/wardrobe";
 import CompareLightbox from "@/components/lightbox/CompareLightbox";
 import { CMP_COPY, plainLbItem } from "@/components/lightbox/compareModel";
 import { CompareGlyph } from "@/components/saved/SetButtons";
+import { dropCharacterEarly } from "@/lib/early/characterEarly";
 
 type Load = { entries: TrashEntry[]; ready: boolean } | "loading" | "failed";
 
@@ -127,8 +128,11 @@ export default function TrashPage() {
   async function restore(list: string[]) {
     if (!list.length || busy) return;
     setBusy(true);
+    // C1 / C2: a restore may bring back a character, a reference or her generations — no early character read
+    // (lib/early/characterEarly.ts) from before it, or from a press during it, is used after it
+    dropCharacterEarly();
     try {
-      const r = await fetch("/api/trash/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: list }) });
+      const r = await fetch("/api/trash/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: list }) }).finally(() => dropCharacterEarly());
       const j = await r.json().catch(() => null);
       if (!r.ok || !j) throw new Error(j?.error ?? `HTTP ${r.status}`);
       const a = j as { restored: number; skipped: number; left?: number; kinds: TrashEntryKind[] };

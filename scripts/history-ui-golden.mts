@@ -1153,8 +1153,11 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   const src = readFileSync("src/lib/characters.ts", "utf8");
   check("EB8 the wiring: fetchCharacters reads through readCharacterList (the cache unchanged around it); a character write drops the early list before it is sent", [
     /cachedFetch\(CHARACTERS_KEY, \(\) => readCharacterList\(\), \{ focusFresh: true \}\)/.test(src),
-    /const write = <T>\(method: ApiMethod, url: string, body: unknown\) => \{\s*takeCharactersEarly\(\);[^\n]*\n\s*return call<T>\(method, url, body\)\.finally\(\(\) => invalidate\(CHARACTERS_KEY\)\);/.test(src),
-    (src.match(/"GET", "\/api\/characters"/g) ?? []).length, C.CHARACTERS_READ_PATH,
+    // REPIN (C1 / C2, 12-13): the write drops both early reads (the list, her Made with page — characterEarly.ts
+    // dropCharacterEarly, which leaves the list's mark as takeCharactersEarly did) at its start AND when it answers; the
+    // list's GET is CHARACTERS_READ_PATH (the boots' URL, the same "/api/characters" — asked[0] above)
+    /const write = <T>\(method: ApiMethod, url: string, body: unknown\) => \{\s*dropCharacterEarly\(\);\s*return call<T>\(method, url, body\)\.finally\(\(\) => \{\s*dropCharacterEarly\(\);\s*invalidate\(CHARACTERS_KEY\);\s*\}\);/.test(src),
+    (src.match(/"GET", CHARACTERS_READ_PATH\)/g) ?? []).length, C.CHARACTERS_READ_PATH,
   ], [true, true, 1, "/api/characters"]);
 }
 
