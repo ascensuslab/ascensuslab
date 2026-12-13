@@ -159,7 +159,7 @@ function MenuStill({ thumb, video, audio = false }: { thumb: string | readonly s
   return audio ? <span className="cp-aicon" aria-hidden="true" /> : video ? <span className="cp-vicon" aria-hidden="true" /> : null;
 }
 
-export default function ChipText({ value, onChange, grammar, paintKey, items, extra, placeholder, label, className, onChipClick, onFocus, onFlush, marked = null, onUndo }: {
+export default function ChipText({ value, onChange, grammar, paintKey, items, extra, placeholder, label, className, onChipClick, onFocus, onFlush, marked = null, onUndo, readOnly = false }: {
   value: string;
   onChange: (v: string) => void;
   grammar: ChipGrammar;
@@ -182,6 +182,8 @@ export default function ChipText({ value, onChange, grammar, paintKey, items, ex
   marked?: string | null;
   /** CSW3: ⌘Z first asks the page (Neon's words out, the old text back); true = it did */
   onUndo?: () => boolean;
+  /** EP1: shown, not typed in (Seedance creative while Neon writes the prompt) */
+  readOnly?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   /** the last string this box sent (a value that differs came from outside → rebuild) */
@@ -303,10 +305,11 @@ export default function ChipText({ value, onChange, grammar, paintKey, items, ex
       <div
         ref={box}
         className="cp-pbox"
-        contentEditable
+        contentEditable={!readOnly}
         suppressContentEditableWarning
         role="textbox"
         aria-multiline="true"
+        aria-readonly={readOnly || undefined}
         aria-label={label}
         data-empty={value ? undefined : ""}
         data-placeholder={placeholder}

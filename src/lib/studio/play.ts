@@ -228,7 +228,8 @@ export function openedDraft(view: { studio?: unknown; inputs?: unknown; model?: 
   const s = readStudioStamp(view.studio);
   if (s) {
     const tpl = s.template && templates ? (templates.find((t) => t.id === s.template!.id) ?? null) : undefined;
-    const template = stampCounts(s, tpl) ? s.template : null;
+    // EP1: an engine's template is its own (in its settings); the page's belongs to the plain models and stays
+    const template = s.model.startsWith("custom:") ? base.template : stampCounts(s, tpl) ? s.template : null;
     return { ...base, model: s.model, prompt: s.prompt, pictures: s.pictures, sounds: s.sounds ?? [], settings: { ...base.settings, [s.model]: s.settings }, characterId: s.characterId ?? base.characterId, template };
   }
   const inputs = isObj(view.inputs) ? view.inputs : null;
