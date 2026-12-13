@@ -5,7 +5,10 @@
 //   · a bar block declares its place with `useBarPlace(place)` (lib/studio/source.ts BarPlace: what it takes, how, and
 //     `put`); it gets back whether a drag it takes is on, and draws <DropHere on> in the place (1.5 px ink ring,
 //     --m-glass-2, "Drop it here"). Character swap's picture, a plain model's pictures, the tools and the video swap
-//     all plug in this way;
+//     all plug in this way. DZ1 (2026-12-13 — Bartolic: the drop mark "looks out of place", and bringing it in "should be
+//     shown on the drop zone not outside of this … every drop zone in studio"): <DropHere> is every zone's one overlay,
+//     drawn ON the zone and fitted to its size (source.css); what is on its way into a zone is shown in that zone —
+//     its waiting tiles (BarPlace.showsIncoming), else <DropHere bringing> — never in the middle of the bar;
 //   · a tile (a source's, a try's) spreads `useDragItem(item, key, still)` on itself: a press and a move lift it (a copy
 //     of the tile follows the pointer: 2 px ink ring, turned 4°, --m-float-sh; the tile stays at 30 %); let go over the
 //     bar and it lands. No drag on the phone (a tap on + there). `land(item)` is + on a tile, Upload, a file dropped;
@@ -14,6 +17,8 @@
 //     with an audio input): audio files dropped on the bar are uploaded and handed to it; with none, they are refused.
 // Landing: the first place that takes the item's shape (`firstPlace`), the item brought over to our storage as that
 // place asked (./land.ts), then `place.put`. A refusal changes nothing and says why in the toast, in one sentence.
+// DZ1: while it is brought over (a Trending copy, a cut, desktop files uploading) it is counted in `incoming` under the
+// spot it lands in — an aimed tile's own name ("sc-pics#face", "inputs:<try>:2"), else its place's id.
 // CSW8: an aimed place (BarPlace.aimed — one of her three in Character swap's bar) takes only a drag let go over its tile
 // (`data-bar-place`); while the drag is over it, it lights instead of the bar's first place. A reel landing where only
 // pictures go opens the frame picker on it (../frame/FramePick.tsx; Cancel = nothing lands), as `pickFrame` does for a
@@ -30,6 +35,9 @@ import { warmTrending } from "@/lib/trending/bringOver";
 import type { StudioPic } from "@/lib/studio/play";
 import type { StudioSound } from "@/lib/studio/sounds";
 import { FramePick, type FrameAsk } from "../frame/FramePick";
+
+/** DZ1: the spot the sounds dropped on the bar are counted under while they upload (the block that takes them shows it) */
+export const SOUNDS_SPOT = "sounds";
 
 /** what is being dragged: the tile's key (it dims), its shape (which places light up) */
 type Dragging = { key: string; shape: ItemShape } | null;
@@ -50,7 +58,7 @@ type BarApi = {
   drop: MediaDrop;
   /** the bar's element (where a drag lands) */
   setBar: (el: HTMLElement | null) => void;
-  /** TR2: items on their way, by the bar place they land in */
+  /** TR2: items on their way, by the spot they land in (DZ1: an aimed tile's name, else the place's id) */
   incoming: Readonly<Record<string, number>>;
   phone: boolean;
   /** AU1: the block that takes the sounds dropped on the bar (null = none takes them) */
@@ -89,25 +97,34 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
   const [framing, setFraming] = useState<FrameAsk | null>(null);
   const pickFrame = useCallback((reel: StudioPic, at: number, put: (frame: StudioPic) => void) => setFraming({ reel, at, again: true, put }), []);
 
-  // (ST1: settles once it is in the bar, refused or failed — Put N in the bar lands one after the other)
-  // `counted`: landAll counted this one in already, in that place (TR2)
-  const land = useCallback((item: BarItem, at?: string | null, counted?: string): Promise<void> => {
+  /** where an item lands: the aimed place under it when that takes it, else a place that prefers it (DG2: its accepts
+   *  still decides), else the first that takes its shape */
+  const pickPlace = useCallback((item: BarItem, at: string | null | undefined) => {
     const aimed = placeAt(places.current, at);
     const took = aimed?.accepts(shapeOf(item));
-    // DG2: not aimed at a place that takes it — a place that prefers the item (its accepts still decides), else the first
-    const preferred = aimed && took?.ok ? undefined : [...places.current.values()].find((p) => p.prefers?.(item) && p.accepts(shapeOf(item)).ok);
+    if (aimed && took?.ok) return { place: aimed, as: took.as, aimed: true } as const;
+    const preferred = [...places.current.values()].find((p) => p.prefers?.(item) && p.accepts(shapeOf(item)).ok);
     const took2 = preferred?.accepts(shapeOf(item));
-    const pick = aimed && took?.ok ? { place: aimed, as: took.as } : preferred && took2?.ok ? { place: preferred, as: took2.as } : firstPlace([...places.current.values()], shapeOf(item));
+    if (preferred && took2?.ok) return { place: preferred, as: took2.as, aimed: false } as const;
+    return { ...firstPlace([...places.current.values()], shapeOf(item)), aimed: false } as const;
+  }, []);
+
+  // (ST1: settles once it is in the bar, refused or failed — Put N in the bar lands one after the other)
+  // `counted`: landAll counted this one in already, under that spot (TR2)
+  const land = useCallback((item: BarItem, at?: string | null, counted?: string): Promise<void> => {
+    const pick = pickPlace(item, at);
     const settle = () => counted && bump(counted, -1);
     if (!pick.place) return (settle(), toast({ kind: "err", title: "Not put in the bar", detail: pick.why }), Promise.resolve());
     const place = pick.place;
+    const spot = pick.aimed ? at : null;
     // a picture already on our storage, taken as it is, lands at once; the rest is brought over first
-    if (item.from === "pic" && (pick.as === "as-is" || item.pic.kind === "image")) return (settle(), place.put(item.pic, aimed === place ? at : null), Promise.resolve());
-    const on = counted ?? place.id;
+    if (item.from === "pic" && (pick.as === "as-is" || item.pic.kind === "image")) return (settle(), place.put(item.pic, spot), Promise.resolve());
+    // DZ1: counted in the zone it lands in — the aimed tile, else the place
+    const on = counted ?? spot ?? place.id;
     if (!counted) bump(on, 1);
     const done = () => bump(on, -1);
     // CSW8: a reel where only pictures go — the frame picker on it
-    const put = (pic: StudioPic) => places.current.get(place.id)?.put(pic, aimed === place ? at : null);
+    const put = (pic: StudioPic) => places.current.get(place.id)?.put(pic, spot);
     if (pick.as === "picture" && shapeOf(item) === "reel")
       return reelOfItem(item)
         .then((reel) => setFraming({ reel, at: 0, again: false, put }))
@@ -117,7 +134,7 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
       .then(put)
       .catch((e: unknown) => toast({ kind: "err", title: "Not put in the bar", detail: e instanceof Error ? e.message : String(e) }))
       .finally(done);
-  }, [bump]);
+  }, [bump, pickPlace]);
   /** ST1: several at once (Trending's Select mode in the Studio), in their order, one after the other — all of them where
    *  the first lands in a place that takes several (`BarPlace.many`), else the first alone */
   const landAll = useCallback(
@@ -155,9 +172,23 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
   );
 
   // files from the desktop, anywhere on the bar (and Upload's picker): uploaded, then each lands; AU1: sounds, when a block
-  // takes them, go to it
+  // takes them, go to it. DZ1: while they upload, each is counted in the place it will land in (sounds: SOUNDS_SPOT) —
+  // the zone shows it, as it does a Trending copy
   const [sounds, setSounds] = useState<{ put: (s: StudioSound[]) => void } | null>(null);
-  const drop = useMediaDrop({ accept: "media", onPics: (ps) => ps.forEach((pic) => land({ from: "pic", pic })), onSounds: sounds?.put ?? null });
+  const onUpload = useCallback(
+    (files: readonly File[], as: "pics" | "sounds") => {
+      const spots = files.flatMap((f): string[] => {
+        if (as === "sounds") return [SOUNDS_SPOT];
+        const pic: StudioPic = { url: "", kind: f.type.startsWith("video/") ? "video" : "image", label: f.name, from: "Upload" };
+        const p = pickPlace({ from: "pic", pic }, null).place;
+        return p ? [p.id] : [];
+      });
+      spots.forEach((id) => bump(id, 1));
+      return () => spots.forEach((id) => bump(id, -1));
+    },
+    [bump, pickPlace],
+  );
+  const drop = useMediaDrop({ accept: "media", onPics: (ps) => ps.forEach((pic) => land({ from: "pic", pic })), onSounds: sounds?.put ?? null, onUpload });
 
   const begin = useCallback(
     (key: string, item: BarItem, still: string | null, e: RPointerEvent<HTMLElement>) => {
@@ -252,17 +283,22 @@ export function useBar() {
     barProps: { ref: api.setBar, ...api.drop.bind },
     /** Upload's picker: the files, uploaded, then each lands */
     addFiles: api.drop.addFiles,
-    /** something brought over that its place does not show (TR2: BarPlace.showsIncoming), or files uploading */
-    busy: api.drop.busy + Object.entries(api.incoming).reduce((n, [id, k]) => n + (api.places.current.get(id)?.showsIncoming ? 0 : k), 0),
     dragging: api.dragging !== null || api.filesOver,
     phone: api.phone,
   };
 }
 
-/** TR2: how many are on their way into this bar place (its waiting tiles) */
+/** TR2: how many are on their way into this bar place or spot (its waiting tiles) */
 export function useIncoming(id: string | null): number {
   const api = useApi();
   return id ? (api.incoming[id] ?? 0) : 0;
+}
+
+/** DZ1: how many are on their way into a spot (an aimed tile's name, or a place's id) that does not draw its own waiting
+ *  tiles (BarPlace.showsIncoming) — the zone shows it with <DropHere bringing>. Outside a <BarProvider>: none */
+export function useBringing(): (spot: string | null | undefined) => number {
+  const api = useContext(Ctx);
+  return (spot) => (api && spot && !placeAt(api.places.current, spot)?.showsIncoming ? (api.incoming[spot] ?? 0) : 0);
 }
 
 /** a bar block's place: registered while mounted (null = none now); true while a drag it takes is on */
@@ -331,13 +367,17 @@ export function useDragItem(item: BarItem | null, key: string, still: string | n
   };
 }
 
-/** a place's "Drop it here" while a drag it takes is on */
-export function DropHere({ on }: { on: boolean }) {
-  if (!on) return null;
+/** DZ1: every drop zone's one overlay, drawn on the zone and fitted to it (source.css: the picture mark over the words in
+ *  a tall zone, one line in a short one, the words alone in a tile): "Drop it here" while a drag it takes is on; else
+ *  "Bringing it over…" while `bringing` are on their way into it (files uploading, a Trending copy) */
+export function DropHere({ on, bringing = 0, label = "Drop it here" }: { on: boolean; bringing?: number; label?: string }) {
+  if (!on && !bringing) return null;
   return (
-    <span className="src-here" aria-hidden>
-      <span className="ic">{Icon.image(22)}</span>
-      <b>Drop it here</b>
+    <span className={`src-here${on ? "" : " busy"}`} role={on ? undefined : "status"} aria-hidden={on || undefined}>
+      <span className="in">
+        {on ? <span className="ic">{Icon.image(22)}</span> : null}
+        <b>{on ? label : "Bringing it over…"}</b>
+      </span>
     </span>
   );
 }
