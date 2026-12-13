@@ -73,7 +73,7 @@ export const SWAP_SHAPES = [
   { value: "1:1", label: "1:1" },
 ] as const;
 export type SwapShape = (typeof SWAP_SHAPES)[number]["value"];
-/** the bar's settings: Match is a set (MS1) — Body, Pose or both, in MATCHES order, never empty */
+/** the bar's settings: `matches` holds ONE match since CS2 (MS1's set; no Both) */
 export type SwapSettings = { quality: SwapQuality; shape: SwapShape; matches: SwapMatch[]; stop: boolean };
 /** one run's settings: its one match (what a run is sent and stamped with) */
 export type SwapRunSettings = { quality: SwapQuality; shape: SwapShape; match: SwapMatch };
@@ -87,27 +87,27 @@ export const SWAP_MATCHES = MATCHES.map((m) => ({ value: m, label: MATCH_WORDS[m
 /** CS2 (2026-12-13, the owner: "Instead of match body pose, do … the same thing we did with motion control where we show
  *  the preview of how it looks"): the bar's Control — one pick in the Studio's dropdown, each option's picture beside its
  *  map (public/previews/character-swap/: one reel frame, its depth map and its room-only map, from a Body match run of
- *  12-11). It is Match underneath: Depth map = Pose, Room only = Body, Both = one of each per try (MS1's set); the draft,
- *  the press, the stamp and the run are unchanged. */
-export type SwapControl = "pose" | "body" | "both";
+ *  12-11). It is Match underneath: Depth map = Pose, Room only = Body; the draft, the press, the stamp and the run are
+ *  unchanged. The owner, 12-13: "just do either not both option" — no Both: one Control, so one match per press (MS1's
+ *  set is now always one; a draft kept with both opens on Depth map, the default). */
+export type SwapControl = SwapMatch;
 export const SWAP_CONTROLS: readonly { value: SwapControl; label: string; preview: { image: string } }[] = [
   { value: "pose", label: "Depth map", preview: { image: "/previews/character-swap/depth.jpg" } },
   { value: "body", label: "Room only", preview: { image: "/previews/character-swap/room.jpg" } },
-  { value: "both", label: "Both", preview: { image: "/previews/character-swap/both.jpg" } },
 ];
 /** a run's match by the Control's name ("Room only", "Depth map") — the try's tag, the strip's tile. Pure. */
 export const controlNameOf = (m: SwapMatch): string => SWAP_CONTROLS.find((c) => c.value === m)?.label ?? m;
-/** the Control a set of matches shows: both on = Both. Pure. */
-export const swapControlOf = (matches: readonly SwapMatch[]): SwapControl => (matches.length > 1 ? "both" : matches[0] === "body" ? "body" : "pose");
-/** the matches a Control picks (MATCHES order). Pure. */
-export const matchesOfControl = (c: string): SwapMatch[] => (c === "both" ? MATCHES.filter((m) => m === "body" || m === "pose") : [readMatch(c, MATCH_DEFAULT)]);
+/** the Control the bar's match shows. Pure. */
+export const swapControlOf = (matches: readonly SwapMatch[]): SwapControl => (matches.length === 1 && matches[0] === "body" ? "body" : MATCH_DEFAULT);
+/** the match a Control picks (an unknown pick = Depth map, the default). Pure. */
+export const matchesOfControl = (c: string): SwapMatch[] => [readMatch(c, MATCH_DEFAULT)];
 
-/** the matches in a value: "body,pose" (the draft, MS1), else one `match` (a draft from before, a run's stamp), else
- *  Body. In MATCHES order, never empty. Pure. */
+/** the bar's match in a value: the draft's `matches` (MS1 kept a set, "body,pose"), else one `match` (a draft from
+ *  before, a run's stamp), else Pose. Always ONE since CS2 (no Both): a set of two = the default. Pure. */
 export function readMatches(matches: unknown, match?: unknown): SwapMatch[] {
   const given = typeof matches === "string" ? matches.split(",") : [];
   const set = MATCHES.filter((m) => given.includes(m));
-  return set.length ? set : [readMatch(match, MATCH_DEFAULT)];
+  return set.length === 1 ? set : set.length > 1 ? [MATCH_DEFAULT] : [readMatch(match, MATCH_DEFAULT)];
 }
 /** the settings as the draft keeps them */
 export const swapSettingsValue = (s: SwapSettings): Record<string, StudioValue> => ({ quality: s.quality, shape: s.shape, matches: s.matches.join(","), stop: s.stop });

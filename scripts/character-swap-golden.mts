@@ -394,14 +394,15 @@ ok(swapSize(opts, { quality: "2K", shape: "picture" }, { w: 1080, h: 1920 }) ===
 ok(swapSize(opts, { quality: "4K", shape: "9:16" }) === null, "P a shape the quality does not offer");
 ok(swapSettingsLine(readSwapSettings(undefined)) === "2K · the picture's shape" && swapSettingsLine(readSwapSettings({ quality: "4K", shape: "1:1" })) === "4K · 1:1", "P the folded line");
 ok(JSON.stringify(readSwapSettings(undefined).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ match: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ match: "x" }).matches) === '["pose"]', "P Match: Pose unless Body was picked (MD1; a draft or stamp of one match)");
-ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["body","pose"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body", "pose"], stop: true }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body", "pose"], stop: true }), "P MS1 Match is a set: both read back in order; the draft's value round-trips");
+ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ matches: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body"], stop: true }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body"], stop: true }), "P CS2 one match (no Both): a draft kept with both opens on Pose, the default; the draft's value round-trips");
 // CS2 (12-13, the owner: "Instead of match body pose, do … the same thing we did with motion control where we show the
-// preview of how it looks"): the set is picked by ONE Control — Depth map = Pose, Room only = Body, Both = both
-ok(JSON.stringify(SWAP_CONTROLS.map((c) => [c.value, c.label, c.preview.image])) === JSON.stringify([["pose", "Depth map", "/previews/character-swap/depth.jpg"], ["body", "Room only", "/previews/character-swap/room.jpg"], ["both", "Both", "/previews/character-swap/both.jpg"]]) &&
-  SWAP_CONTROLS.every((c) => existsSync(`public${c.preview.image}`)), "P CS2 Control: Depth map · Room only · Both, each with its preview picture in public/");
-ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["body"]) === "body" && swapControlOf(["body", "pose"]) === "both" &&
-  JSON.stringify(matchesOfControl("pose")) === '["pose"]' && JSON.stringify(matchesOfControl("body")) === '["body"]' && JSON.stringify(matchesOfControl("both")) === '["body","pose"]' && JSON.stringify(matchesOfControl("x")) === '["pose"]' &&
-  controlNameOf("body") === "Room only" && controlNameOf("pose") === "Depth map", "P CS2 the Control is the match set underneath (round trip; an unknown pick = Depth map, the default)");
+// preview of how it looks"): the match is picked by ONE Control — Depth map = Pose, Room only = Body; no Both (the owner
+// 12-13: "just do either not both option")
+ok(JSON.stringify(SWAP_CONTROLS.map((c) => [c.value, c.label, c.preview.image])) === JSON.stringify([["pose", "Depth map", "/previews/character-swap/depth.jpg"], ["body", "Room only", "/previews/character-swap/room.jpg"]]) &&
+  SWAP_CONTROLS.every((c) => existsSync(`public${c.preview.image}`)) && !existsSync("public/previews/character-swap/both.jpg"), "P CS2 Control: Depth map · Room only (no Both), each with its preview picture in public/");
+ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["body"]) === "body" && swapControlOf(["body", "pose"]) === "pose" &&
+  JSON.stringify(matchesOfControl("pose")) === '["pose"]' && JSON.stringify(matchesOfControl("body")) === '["body"]' && JSON.stringify(matchesOfControl("both")) === '["pose"]' && JSON.stringify(matchesOfControl("x")) === '["pose"]' &&
+  controlNameOf("body") === "Room only" && controlNameOf("pose") === "Depth map", "P CS2 the Control is the match underneath (round trip; Both or an unknown pick = Depth map, the default)");
 {
   const bar = readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8");
   ok(/<Menu label="What Seedream follows" value=\{swapControlOf\(settings\.matches\)\} options=\{CONTROL_OPTIONS\} onPick=\{\(v\) => onSettings\(\{ \.\.\.settings, matches: matchesOfControl\(v\) \}\)\} \/>/.test(bar) &&

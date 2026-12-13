@@ -11,7 +11,8 @@
 // step's pictures and prompt, editable, and Swap goes on from there.
 // CS2 (2026-12-13, the owner: "Instead of match body pose, do … the same thing we did with motion control where we show
 // the preview of how it looks"): the foot's first row is Control, Motion control's way — the Studio's dropdown, the open
-// list showing the hovered option's picture beside its map (Depth map · Room only · Both); no ⓘ, no hint line.
+// list showing the hovered option's picture beside its map (Depth map · Room only; no Both, the owner 12-13: "just do
+// either not both option"); no ⓘ, no hint line.
 
 import { useFold } from "../useFold";
 import { Icon, Menu, Seg } from "@/components/blueprints/bits";
