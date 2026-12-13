@@ -61,6 +61,7 @@ import {
   swapModelDraftOf, swapSettingRows, swapSentLabels,
 } from "@/lib/studio/characterSwap";
 import { moveItem } from "@/lib/studio/moveItem";
+import { tagsIn } from "@/lib/studio/tags";
 import { readCharacterFields } from "@/lib/charactersServer";
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
 import { newDraft, openedDraft } from "@/lib/studio/play";
@@ -463,6 +464,14 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["body"]) === "body" && s
   ok(Math.abs(swapSizedUsd(["1536*2730", "2160*3840"], 2, "body") - (2 * (SWAP_PRICES.neon + SWAP_PRICES.depth + SWAP_PRICES.sam) + 2 * 0.067 + 2 * 0.111)) < 1e-9, "CS3 a press's price: each picture at its own size, Tries each");
 }
 
+// LS3d · where a text names its references (lib/studio/tags.ts tagsIn: what normalizeTags reads as a tag, and where)
+{
+  const tx = "Image 1 is a depth map. Image 2 is her face, (image 3) her bust; @Image4 her body; image 1080p; [img2 dances like @Video1";
+  const got = tagsIn(tx).map((t) => [tx.slice(t.at, t.end), t.tag, t.before, t.after]);
+  ok(JSON.stringify(got) === JSON.stringify([["Image 1", "img1", "", ""], ["Image 2", "img2", "", ""], ["image 3", "img3", "", ""], ["@Image4", "img4", "", ""], ["[img2", "img2", "[", ""], ["@Video1", "vid1", "", ""]]), `LS3d tagsIn: ${JSON.stringify(got)}`);
+  ok(tagsIn("<IMAGE_0> and <image_1>").map((t) => t.tag).join() === "img1,img1" && tagsIn("Images 3 and 4").length === 0, "LS3d tagsIn reads Grok's count from 0 as normalizeTags does; plain prose stays");
+}
+
 // CS4 · the last step = the model with everything it got; Open in Seedream 5.5 Edit = the plain model's draft (nothing runs)
 {
   const callIn = { model: SWAP_MODEL, reference_images: ["R", "F", "B1", "B2"], prompt: "PROMPT", size: "1536*2730", output_format: "jpeg", background: "opaque", characterId: "c1", enable_sync_mode: false };
@@ -483,8 +492,9 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["body"]) === "body" && s
   ok(/main: true,/.test(runS4) && /open: p\.onOpenModel && t\.prompt && sentMedia\.length \? \{ label: `Open in \$\{t\.maker\}`/.test(runS4) && /onOpen=\{\(key\) => \(key === "swap" \? p\.onOpenModel\?\.\(t\) : undefined\)\}/.test(runS4),
     "CS4 the Seedream step stands out (main) with Open in Seedream 5.5 Edit once its prompt is written");
   const ls3b = readFileSync("src/components/studio/play/steps/LiveSteps.tsx", "utf8");
-  ok(/<BigText [^>]*media=\{s\.refs \?\? media\}/.test(ls3b) && /className="ls-bigrefs"/.test(ls3b) && /\$\{m\.kind === "video" \? "Video" : "Image"\} \$\{\+\+seen\[m\.kind\]\}/.test(ls3b),
-    "LS3b Show prompt shows the references the step used, numbered Image 1 … / Video 1 … as the prompt names them");
+  ok(/<BigText [^>]*media=\{s\.refs \?\? media\}/.test(ls3b) && /className="ls-bigrefs"/.test(ls3b) && /\$\{m\.kind === "video" \? "vid" : "img"\}\$\{\+\+seen\[m\.kind\]\}/.test(ls3b),
+    "LS3b Show prompt shows the references the step used, numbered img1 … / vid1 … (the composer's tag form)");
+  ok(/<TaggedWords text=\{text\} refs=\{refs\}/.test(ls3b) && /className="ls-chip"/.test(ls3b), "LS3d the big view's words show each reference as a tag chip");
   const playS4 = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
   ok(/onOpenModel=\{\(t\) => swapOpenModel\(t, shownNo\)\}/.test(playS4) && /const d = swapModelDraftOf\(t, draft\);[\s\S]{0,400}setDraftState\(d\)/.test(playS4), "CS4 the page puts the call in its bar (setDraftState), nothing pressed");
 }
