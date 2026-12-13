@@ -1,29 +1,21 @@
 "use client";
 
-// The Copy sheet's data. Reads only, except Queue itself (nothing else spends, nothing fires before Queue).
+// The Lightbox's making part and the set panel's data. Reads only, except the marks. CR1 (2026-12-12, Bartolic: "Remove
+// it from the Lightbox"): the Copy sheet is gone — its workflow choices, key balance, price (dry run) and Queue with it;
+// nothing here spends.
 //   useCopyCharacters   the user's characters (the characters list through the client cache), each with her ★ default
-//                       outfit (the sheet's default — copyModel.outfitNowOf)
-//   useWorkflowChoices  `Video · Wan 3.0` + the saved workflows that take a clip and a character, each with its presets
-//   useKeyBalance       what is left on the active Atlas key (the Workflows Run popover's read) — null = unknown
-//   usePrice            POST /api/trending/copy-run/price: the dry run of ONE run for a workflow / preset / character
-//                       (cached by that key; the first ask at once, a later one debounced 250 ms — SP-W5 5) — the
-//                       sheet folds it per reel (copyModel.priceOf)
+//                       outfit
 //   useReelContext      GET /api/trending/copy-run/context?id= — a reel's making part (For, done, copies, Added by …), cached
-//   inputs              a module store of the sheet's inputs (collapse, don't close — see the block)
-//   queueCopy / markReel  Queue · the For row's Done / Retire
+//   inputs              a module store of the set panel's picks (see the block)
+//   markReel            the For row's Done / Retire
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
-import { getLibrary, type LibraryCard, type PresetCard } from "@/lib/workflows/client";
-import { useKeyMeta } from "@/components/shell/KeyMeta";
-import { loadAtlasBalancesIfStale, useAtlasBalances } from "@/lib/useAtlasBalances";
 import type { TrendingCopy } from "@/lib/trending/types";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
-import { copyInputsOf, priceWaitOf, type DryPrice, type OutfitMode, type OutfitRef } from "@/components/trending/copy/copyModel";
+import type { OutfitMode, OutfitRef } from "@/components/trending/copy/copyModel";
 import { hubRefusalToast } from "@/components/trending/trendingModel";
 import { toast } from "@/components/ui/feedback";
-
-type Obj = Record<string, unknown>;
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
@@ -72,105 +64,6 @@ export function useCopyCharacters(): CopyCharacter[] | null {
     };
   }, []);
   return list;
-}
-
-// ── workflows ──
-export type WorkflowChoice = { key: string; ref: string; presetId: string | null; name: string; sub: string };
-export const DEFAULT_CHOICE: WorkflowChoice = { key: "builtin:video", ref: "builtin:video", presetId: null, name: "Video · Wan 3.0 Prime", sub: "480p · sound on" };
-
-const subOf = (inputs: LibraryCard["inputs"], values: Obj = {}): string => {
-  const v = (k: string) => (k in values ? values[k] : inputs.find((i) => i.key === k)?.default);
-  const parts: string[] = [];
-  const r = v("resolution");
-  if (typeof r === "string" && r) parts.push(r);
-  const a = v("audio");
-  if (typeof a === "boolean") parts.push(a ? "sound on" : "sound off");
-  return parts.join(" · ");
-};
-/** a card the sheet can run: it takes a clip and a character */
-const runnable = (c: LibraryCard) => {
-  const k = copyInputsOf(c.inputs);
-  return !!k && (!!k.people || !!k.character);
-};
-export function choicesOf(builtins: readonly LibraryCard[], workflows: readonly LibraryCard[], presets: readonly PresetCard[]): WorkflowChoice[] {
-  const out: WorkflowChoice[] = [];
-  // the system workflows that copy a reel — a clip and the people in it (a characters list), the Video first (the
-  // Upscale's clip + character is a finished video, not a reel to copy)
-  const video = builtins.find((b) => b.ref === "builtin:video");
-  const others = builtins.filter((b) => b.ref !== "builtin:video" && !!copyInputsOf(b.inputs)?.people);
-  const cards = [...(video ? [video] : []), ...others, ...workflows.filter(runnable)];
-  for (const c of cards) {
-    out.push({ key: c.ref, ref: c.ref, presetId: null, name: c.name, sub: subOf(c.inputs) });
-    for (const p of presets.filter((x) => x.workflow === c.ref)) out.push({ key: `${c.ref}#${p.id}`, ref: c.ref, presetId: p.id, name: `${c.name} · ${p.name}`, sub: subOf(c.inputs, p.values) });
-  }
-  return out.length ? out : [DEFAULT_CHOICE];
-}
-export function useWorkflowChoices(): WorkflowChoice[] {
-  const [list, setList] = useState<WorkflowChoice[]>([DEFAULT_CHOICE]);
-  useEffect(() => {
-    let on = true;
-    getLibrary()
-      .then((l) => on && setList(choicesOf(l.builtins, l.workflows, l.presets)))
-      .catch(() => {});
-    return () => {
-      on = false;
-    };
-  }, []);
-  return list;
-}
-
-// ── the key's balance (Editor.tsx useBalance) ──
-export function useKeyBalance(): { usd: number } | null {
-  const { meta } = useKeyMeta();
-  const bal = useAtlasBalances();
-  const active = meta?.active?.id;
-  useEffect(() => {
-    if (active) loadAtlasBalancesIfStale();
-  }, [active]);
-  const b = active ? bal.byId[active] : undefined;
-  return b && b.ok ? { usd: b.balance } : null;
-}
-
-// ── the price (the dry run) ──
-const PRICES = new Map<string, Promise<DryPrice & { settings?: string }>>();
-export function priceRequest(ref: string, presetId: string | null, characterId: string): Promise<DryPrice & { settings?: string }> {
-  const key = `${ref}|${presetId ?? ""}|${characterId}`;
-  let p = PRICES.get(key);
-  if (!p) {
-    // SP-W5 2: the config-free sibling (the default function, warm), not copy-run's maxDuration 300 one; not logged
-    p = call<DryPrice & { settings?: string }>("/api/trending/copy-run/price", {
-      method: "POST",
-      body: JSON.stringify({ workflow: { id: ref, ...(presetId ? { presetId } : {}) }, character: { id: characterId }, items: [], dryRun: true }),
-    });
-    p.catch(() => PRICES.delete(key));
-    PRICES.set(key, p);
-  }
-  return p;
-}
-export function usePrice(ref: string, presetId: string | null, characterId: string | null): { dry: (DryPrice & { settings?: string }) | null; error: string | null } {
-  const key = characterId ? `${ref}|${presetId ?? ""}|${characterId}` : "";
-  const [got, setGot] = useState<{ key: string; dry: (DryPrice & { settings?: string }) | null; error: string | null } | null>(null);
-  // SP-W5 5: this hook's first ask and a price already asked go at once; a new ask after that waits (copyModel priceWaitOf)
-  const asked = useRef(false);
-  useEffect(() => {
-    if (!characterId) return;
-    let on = true;
-    const ask = () => {
-      priceRequest(ref, presetId, characterId)
-        .then((d) => on && setGot({ key, dry: d, error: null }))
-        .catch((e: unknown) => on && setGot({ key, dry: null, error: e instanceof Error ? e.message : String(e) }));
-    };
-    const ms = priceWaitOf(!asked.current, PRICES.has(key));
-    asked.current = true;
-    let t: ReturnType<typeof setTimeout> | undefined;
-    if (!ms) ask();
-    else t = setTimeout(ask, ms);
-    return () => {
-      on = false;
-      clearTimeout(t);
-    };
-  }, [key, ref, presetId, characterId]);
-  return got && got.key === key ? { dry: got.dry, error: got.error } : { dry: null, error: null };
 }
 
 // ── a reel's making part ──
@@ -316,15 +209,7 @@ export function useInputsEpoch(mode: Scope): number {
   );
 }
 
-// ── Queue, the marks ──
-export type QueueItem = { reel_id: string; outfit: { mode: OutfitMode; outfit_id: string | null }; note: string };
-export type QueueAnswer = { run_id: string; items: { reel_id: string; run_id: string }[] };
-export function queueCopy(o: { ref: string; presetId: string | null; characterId: string; items: QueueItem[] }): Promise<QueueAnswer> {
-  return call<QueueAnswer>("/api/trending/copy-run", {
-    method: "POST",
-    body: JSON.stringify({ source: "trending", workflow: { id: o.ref, ...(o.presetId ? { presetId: o.presetId } : {}) }, character: { id: o.characterId }, items: o.items, id: crypto.randomUUID() }),
-  });
-}
+// ── the marks ──
 export function markReel(id: string, action: "done" | "undo" | "retire" | "unretire", characterId?: string): Promise<unknown> {
   // the route goes as the person when connected and takes the app key's path otherwise (never a 428) — the toast is
   // there should a 428 ever come back

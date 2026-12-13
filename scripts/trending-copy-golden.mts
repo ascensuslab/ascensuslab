@@ -77,7 +77,9 @@ check("A the footer and the queued words", [C.copies(3, "37 s"), C.copies(1, "14
   "3 copies · 37 s of video", "1 copy · 14 s of video", "Queue is the only step that spends. Each copy lands in History, then in the Feed.",
   "More than the $16.34 left on your key.", "Queue the first 2", "3 copies queued · run", "1 copy queued · follow them in History", "3 copies queued · follow them in History",
 ]);
-check("A the lightbox's making words (§5)", [C.copyReel, C.copyTip, C.forLabel, C.doneOn, C.retire, C.keys, C.keysOne], ["Copy this reel…", "Copy · c", "For", "Done ✓", "Retire", "← → · i · c · esc", "i · c · esc"]);
+// CR1 REPIN (2026-12-12, Bartolic's pick "Remove it from the Lightbox"): no Copy this reel…, no `c` key in the lightbox
+check("A the lightbox's making words (§5)", [C.forLabel, C.doneOn, C.retire], ["For", "Done ✓", "Retire"]);
+check("A CR1 no Copy this reel… / Copy · c / c key words left", ["copyReel", "copyTip", "keys", "keysOne"].filter((k) => k in C), []);
 check("A a row's mode cycles Picked → Own clothes → No outfit → Picked; no Auto / pick words left in the table", [M.nextMode("pick"), M.nextMode("own"), M.nextMode("none"), M.OUTFIT_MODES, /\bAuto\b|Try again|under \$0\.01|Waiting for/.test(JSON.stringify(C))], ["own", "none", "pick", ["pick", "own", "none"], false]);
 
 // ── B ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -304,7 +306,6 @@ section("M H4: the sheet's outfit name, the kept inputs, Collapse");
   const D = await import("@/components/trending/copy/useCopyData");
   const { createElement: h } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const { default: CopySheet } = await import("@/components/trending/copy/CopySheet");
   const WD = await import("@/lib/wardrobeDescribe");
   const w = (id: string, name: string) => ({ id, name, folder: "Elena", kind: "outfit", url: `https://storage.realstagram.ai/w/${id}.jpg` }) as unknown as WardrobeItem;
   const described = { ...w("d1", "_ (86).jpeg"), description: "white ribbed tee, light denim shorts, white sneakers" } as WardrobeItem;
@@ -337,27 +338,10 @@ section("M H4: the sheet's outfit name, the kept inputs, Collapse");
   D.clearInputs("one");
   check("M the lightbox closing clears every one key", D.loadInputs("one", [A]), null);
 
-  // Collapse, don't close: the phone's word; the lightbox keeps Back to details.
-  // SR3 repin (Studio round 11, 2026-10-31 — BRIEF decision 8): the SET sheet is gone (a set goes through the Studio panel,
-  // whose collapse glyph trending:ui-golden (r) pins) — these checks now render the one-reel sheet only, desktop and phone
-  const reels = [{ id: A, handle: "@a", seconds: 9, thumb: null }, { id: B, handle: "@b", seconds: 12, thumb: null }];
-  const oneHtml = renderToStaticMarkup(h(CopySheet, { mode: "one", reels: [reels[0]!], placement: "rail", onClose: () => {} }));
-  const phoneHtml = renderToStaticMarkup(h(CopySheet, { mode: "one", reels: [reels[0]!], placement: "rail", phone: true, onClose: () => {} }));
-  const head = (html: string) => html.match(/<button type="button" class="cs-x"[^>]*>.*?<\/button>/)?.[0] ?? "";
-  check("M SR3: the sheet is one reel only — data-copy-sheet one, the rail; no set rows, no Remove from the set, no Queue the first N, no collapse glyph", [
-    /data-copy-sheet="one"/.test(oneHtml), /class="cs-sheet rail"/.test(oneHtml), /class="cs-phone rail"/.test(phoneHtml), /cs-rows|cs-row\b|Remove from the set|data-first-n|M6 6l6 6-6 6 M12 6l6 6-6 6/.test(oneHtml + phoneHtml),
-  ], [true, true, true, false]);
-  check("M the lightbox's sheet keeps Back to details; the phone reads Collapse (was Cancel), its scrim too", [
-    /aria-label="Back to details"/.test(head(oneHtml)), /class="cancel"[^>]*>Collapse<\/button>/.test(phoneHtml), phoneHtml.includes(">Cancel<"), /class="cs-scrim" aria-label="Collapse"/.test(phoneHtml),
-  ], [true, true, false, true]);
-  D.saveInputs(D.inputsKey("one", [A]), inp({ notes: { [A]: "kept note" }, outfitMode: "own" }));
-  const reopened = renderToStaticMarkup(h(CopySheet, { mode: "one", reels: [reels[0]!], placement: "rail", onClose: () => {} }));
-  check("M a sheet mounting on a kept reel renders the kept note and mode (SR3 repin: was a kept set)", [reopened.includes('value="kept note"'), /data-mode="own"[^>]*>|aria-checked="true" class="on" data-mode="own"/.test(reopened)], [true, true]);
-  D.clearInputs("one");
-  const segOf = (html: string) => [...html.matchAll(/data-mode="([a-z]+)">([^<]+)</g)].map((m) => m[2]);
-  check("M AN1: every sheet (one reel, the phone) offers Pick… · Own clothes · None (the phone: Own) and no pick parts — no Try again, no frames, no cost, no waiting", [
-    segOf(oneHtml), segOf(phoneHtml), [oneHtml, phoneHtml, reopened].some((x) => /data-try-again|Try again|cs-frames|data-read|under \$0\.01|Waiting for|data-mode="auto"/.test(x)),
-  ], [["Pick…", "Own clothes", "None"], ["Pick…", "Own", "None"], false]);
+  // CR1 REPIN (2026-12-12): the Copy sheet itself is gone (no paid run starts from the Lightbox); the store above stays for
+  // the set panel's picks
+  const { existsSync } = await import("node:fs");
+  check("M CR1 the Copy sheet is gone (CopySheet.tsx)", existsSync("src/components/trending/copy/CopySheet.tsx"), false);
   D.clearInputs("set");
 }
 
@@ -377,7 +361,7 @@ section("N H4: the For row always renders (Daniel 23:48: \"I still don't see the
     { id: VALE, mapped: true }, { id: VALE, mapped: false }, { id: VALE, mapped: false }, { id: VALE, mapped: false }, { id: ELENA, mapped: false }, { id: ELENA, mapped: false }, { id: null, mapped: false },
   ]);
   const chs = [{ id: ELENA, name: "Elena/Valentine", avatar: null }, { id: VALE, name: "Isabelle", avatar: null }];
-  const mk = (o: Record<string, unknown>) => ({ ready: true, reel: null, caption: null, rows: [], forChar: chs[1], forMapped: false, forChoices: chs, onFor: () => {}, doneOn: false, retired: false, price: null, onDone: () => {}, onRetire: () => {}, ...o }) as never;
+  const mk = (o: Record<string, unknown>) => ({ ready: true, reelId: null, caption: null, rows: [], forChar: chs[1], forMapped: false, forChoices: chs, onFor: () => {}, doneOn: false, retired: false, onDone: () => {}, onRetire: () => {}, ...o }) as never;
   const pickHtml = renderToStaticMarkup(h(MakingFor, { m: mk({}) }));
   check("N no mapped character → the row renders with a select of ours (the chosen one selected), Done + Retire beside it", [
     /data-for="pick"/.test(pickHtml), /<select aria-label="For which character" title="Done marks this reel for the chosen character"[^>]*data-for-pick/.test(pickHtml),
@@ -397,13 +381,8 @@ section("S SD1: Video · Seedance 2.5 in the sheet's workflow menu, with its pri
   const { BUILTINS: BB } = await import("@/lib/workflows/builtins");
   const { estimateRun } = await import("@/lib/workflows/estimate");
   const { registry } = await import("@/lib/workflows/nodes/index");
-  const D = await import("@/components/trending/copy/useCopyData");
   const SD = BB.seedance;
-  const card = (ref: string, d: { name: string; inputs: unknown[] }) => ({ ref, id: null, slug: null, name: d.name, version: 1, readOnly: true, description: null, inputs: d.inputs, steps: [], outputs: [] }) as never;
-  const menu = D.choicesOf([card("builtin:video", BB.video), card("builtin:image", BB.image), card("builtin:upscale", BB.upscale), card("builtin:carousel", BB.carousel), card("builtin:seedance", SD)], [], []);
-  check("S the menu: Video · Wan 3.0 Prime first, then Video · Seedance 2.5 (a clip and a character) — Image / Upscale / Carousel not offered", menu.map((c) => [c.ref, c.name, c.sub]), [
-    ["builtin:video", "Video · Wan 3.0 Prime", "480p · sound on"], ["builtin:seedance", "Video · Seedance 2.5", "720p"],
-  ]);
+  // CR1 REPIN (2026-12-12): the sheet's workflow menu (useCopyData.choicesOf) left with the sheet
   const keys = M.copyInputsOf(SD.inputs as never);
   check("S its inputs as the sheet fills them: the clip, the one-character list, the note → extra; the clip cap 30 s", [keys, capOf(SD as never, "clip")], [{ clip: "clip", people: "characters", character: null, note: "extra" }, 30]);
   const names = lineStepsOf(SD as never);
@@ -468,16 +447,21 @@ section("DM slice ST1 (round 10 §8): Do manually in the Studio — the row, its
   ]);
   const ph = renderToStaticMarkup(h(DM.DoManuallyPhone, { target: { kind: "reel", id: REEL }, forChar: forEl } as never));
   check("DM the phone's row: the sheet's 48 px outline (ol big), the same words and address", [/<a class="ol big mk-man"/.test(ph), />Do manually in the Studio<\/a>/.test(ph), ph.includes("/studio/wan?reel=")], [true, true, true]);
-  // the rows' place: under Copy this reel…, above Download original (desktop rail); above Download original (phone sheet)
+  // the rows' place: above Download original (desktop rail); CR1: the phone's reel bar (in Copy this reel…'s place)
   const lb = readFileSync("src/components/lightbox/Lightbox.tsx", "utf8");
   const plb = readFileSync("src/components/lightbox/PhoneLightbox.tsx", "utf8");
   const at = (src: string, needle: string) => src.indexOf(needle);
   const rowTag = "<DoManuallyRow target={manualTarget} forChar={making.forChar} />";
-  check("DM the desktop rail: Copy this reel… → Do manually in the Studio → Download original", [at(lb, "<CopyButton m={making}") < at(lb, rowTag) && at(lb, rowTag) < at(lb, "{LB_COPY.download}")], [true]);
-  check("DM the phone's details sheet: the row above Download original (a reel), and in a carousel post's sheet", [
-    at(plb, "<DoManuallyPhone target={{ kind: \"reel\", id: mk.reel.id }}") > 0 && at(plb, "<DoManuallyPhone target={{ kind: \"reel\"") < at(plb, '<button type="button" className="dl ol" onClick={download}>'),
-    plb.includes("{photoTarget && <DoManuallyPhone target={photoTarget}"),
-  ], [true, true]);
+  // CR1 REPIN (2026-12-12, Bartolic: "Remove it from the Lightbox"): no Copy this reel… on the rail, no Copy sheet
+  check("DM the desktop rail: Do manually in the Studio → Download original; no Copy this reel… or its sheet", [
+    at(lb, rowTag) > 0 && at(lb, rowTag) < at(lb, "{LB_COPY.download}"), /CopyButton|MakingSheet|setSheet|sheetOn/.test(lb), /\(e\.key === "c" \|\| e\.key === "C"\) && making/.test(lb),
+  ], [true, false, false]);
+  const bar = plb.slice(plb.indexOf("data-making-bar"), plb.indexOf("{info && mk && ("));
+  check("DM the phone: the reel's bottom bar holds Do manually (its black button, in Copy's place); a carousel post's sheet keeps its row; no Copy button or sheet", [
+    bar.includes("<DoManuallyPhone target={{ kind: \"reel\", id: mk.reelId }} forChar={mk.forChar} bar />"),
+    plb.includes("{photoTarget && <DoManuallyPhone target={photoTarget}"), /CopyButton|MakingSheet|onSheet/.test(plb),
+    /<a class="mk-pcopy mk-man"[^>]*data-do-manually[^>]*>.*<span class="t">Do manually in the Studio<\/span><\/a>$/.test(renderToStaticMarkup(h(DM.DoManuallyPhone, { target: { kind: "reel", id: REEL }, forChar: forEl, bar: true } as never))),
+  ], [true, true, false, true]);
   const dm = readFileSync("src/components/trending/copy/DoManually.tsx", "utf8").replace(/\/\/.*$/gm, "");
   check("DM the popover and the sheet are gone (Do manually asks nothing); the lightbox keys no longer wait for it", [/createPortal|SheetView|ManualPickView|aria-haspopup/.test(dm), lb.includes("data-mk-manual")], [false, false]);
   check("DM no host name in the row's words", /atlas|openrouter|runpod/i.test(row + ph), false);
@@ -516,8 +500,9 @@ section("SV1 the lightbox's Save to… row (under Do manually), its line after a
     at(lb, "<DoManuallyRow target={manualTarget}") < at(lb, "<SaveToRow key={`sv:${item.key}`}") && at(lb, "<SaveToRow key={`sv:${item.key}`}") < at(lb, "<SavedInRows") && at(lb, "<SavedInRows") < at(lb, "{LB_COPY.download}"),
     lb.includes("{trend && saved && <SaveToRow"),
   ], [true, true]);
+  // CR1 REPIN: a reel's Do manually is its bottom bar's (drawn before the details sheet)
   check("SV the phone's details sheets: Save to… after Do manually, above Download original (a reel's and a post's)", [
-    at(plb, "<DoManuallyPhone target={{ kind: \"reel\", id: mk.reel.id }}") < at(plb, "{saved && <SaveToRow") && at(plb, "{saved && <SaveToRow") < at(plb, '<button type="button" className="dl ol" onClick={download}>'),
+    at(plb, "<DoManuallyPhone target={{ kind: \"reel\", id: mk.reelId }}") < at(plb, "{saved && <SaveToRow") && at(plb, "{saved && <SaveToRow") < at(plb, '<button type="button" className="dl ol" onClick={download}>'),
     (plb.match(/\{saved && <SaveToRow/g) ?? []).length,
   ], [true, 2]);
   check("SV the lightbox yields its keys to the open picker", lb.includes("[data-save-picker]"), true);
@@ -528,7 +513,7 @@ section("SV1 the lightbox's Save to… row (under Do manually), its line after a
 section("R10 §11.1 the Copy prices count at most 14 s a reel (a 0:15 reel ≈ $0.87, not ≈ $0.93)");
 {
   const TM = await import("@/components/trending/trendingModel");
-  const lightbox = M.priceOf(DRY, [15]).totalText; // TrendingMaking.useMaking: price = priceOf(dry, [seconds]).totalText
+  const lightbox = M.priceOf(DRY, [15]).totalText; // the one-reel sum (CR1: the Lightbox shows no Copy price any more)
   const setBar = M.approx(TM.setEstimateFallback([15])); // the set bar before its dry run answers
   const twoSheets = M.priceOf(DRY, [15, 15]).totalText;
   check("R10 the lightbox's Copy price, the set bar's fallback, the sheets (two 0:15 reels): min(length, 14) × $0.0612 + $0.01", [lightbox, setBar, twoSheets, TM.SET_PRICE_FALLBACK.cap], ["≈ $0.87", "≈ $0.87", "≈ $1.73", 14]);
@@ -537,19 +522,15 @@ section("R10 §11.1 the Copy prices count at most 14 s a reel (a 0:15 reel ≈ $
 // ── SP-W5 5: the price's first ask goes at once ──────────────────────────────────────────────────────────────────
 // (the audit's read of PR 343's numbers: the Lightbox's price left 250 ms after the making part, every time — the wait
 // only helps an ask that follows another while the choice is still moving; a price already asked is in hand)
-section("P5 (SP-W5 5) usePrice: the first ask and a price already asked go at once; a later new ask still waits 250 ms");
+section("P5 (SP-W5 5) priceWaitOf (pure); CR1: the Lightbox asks no price");
 {
   const wait = (M as Record<string, unknown>).priceWaitOf as ((first: boolean, cached: boolean) => number) | undefined;
   check("P5 priceWaitOf(first, cached): first → 0, cached → 0, a later new key → PRICE_WAIT_MS (250)", wait ? [wait(true, false), wait(true, true), wait(false, true), wait(false, false), (M as Record<string, unknown>).PRICE_WAIT_MS] : null, [0, 0, 0, 250, 250]);
+  // CR1 REPIN (2026-12-12): the Lightbox asks no price at all now (the Copy button and sheet are gone): no usePrice, no
+  // /api/trending/copy-run/price from the client
   const { readFileSync } = await import("node:fs");
-  const data = readFileSync("src/components/trending/copy/useCopyData.ts", "utf8");
-  const hook = data.slice(data.indexOf("export function usePrice("), data.indexOf("// ── a reel's making part ──"));
-  check("P5 usePrice: the wait from priceWaitOf(this hook's first ask, PRICES has the key); 0 → asked in the effect itself (no timer); else the timer, cleared on a change", [
-    /const ms = priceWaitOf\(!asked\.current, PRICES\.has\(key\)\);\n\s*asked\.current = true;/.test(hook),
-    /if \(!ms\) ask\(\);\n\s*else t = setTimeout\(ask, ms\);/.test(hook),
-    /clearTimeout\(t\)/.test(hook),
-    /\}, 250\);/.test(hook),
-  ], [true, true, true, false]);
+  const data = readFileSync("src/components/trending/copy/useCopyData.ts", "utf8") + readFileSync("src/components/trending/copy/TrendingMaking.tsx", "utf8");
+  check("P5 CR1 the Lightbox's making part asks no price (no usePrice, no copy-run/price, no Queue call)", /usePrice|copy-run\/price|queueCopy|"\/api\/trending\/copy-run"/.test(data), false);
 }
 
 // ── Z ────────────────────────────────────────────────────────────────────────────────────────────────────────────

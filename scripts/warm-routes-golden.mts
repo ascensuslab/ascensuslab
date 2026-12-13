@@ -85,11 +85,13 @@ check("A the Library's arrival GETs set no route config of their own (one shared
     SIB.map((f) => [f, has(f) ? configOf(f) : "missing"]), configOf("src/app/api/trending/copy-run/route.ts"),
   ], [SIB.map((f) => [f, []]), ["export const maxDuration = 300"]]);
   const data = src("src/components/trending/copy/useCopyData.ts");
-  check("D the Lightbox asks them: the price POST (dryRun: true) at …/price, the making part at …/context?id=; the Queue still POSTs copy-run", [
-    /call<DryPrice & \{ settings\?: string \}>\("\/api\/trending\/copy-run\/price", \{\s*method: "POST",[\s\S]{0,200}dryRun: true/.test(data),
+  // CR1 REPIN (2026-12-12, Bartolic: "Remove it from the Lightbox"): the Copy button and sheet are gone, so the client
+  // asks no price and queues nothing; the making part's read stays (the routes themselves are unchanged)
+  check("D the Lightbox asks the making part at …/context?id= only; no price POST, no Queue from the client (CR1)", [
+    /copy-run\/price/.test(data),
     /call<ReelContext>\(`\/api\/trending\/copy-run\/context\?id=\$\{encodeURIComponent\(id\)\}`\)/.test(data),
-    /call<QueueAnswer>\("\/api\/trending\/copy-run", \{/.test(data),
-  ], [true, true, true]);
+    /"\/api\/trending\/copy-run"/.test(data),
+  ], [false, true, false]);
   const price = has(SIB[1]) ? src(SIB[1]) : "";
   const post = has("src/app/api/trending/copy-run/_lib/post.ts") ? src("src/app/api/trending/copy-run/_lib/post.ts") : "";
   const ctx = has(SIB[0]) ? src(SIB[0]) : "";

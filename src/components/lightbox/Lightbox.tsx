@@ -5,11 +5,12 @@
 //   - Overlay over the whole app; a top strip (id, meta, keys, buttons), the media centred, arrows, a bottom strip of
 //     neighbours, and a Details panel. The ORIGINAL plays (never a re-encode), at the app's one volume (ui/volume.ts).
 //   - Keys (capture phase — an open overlay owns the keyboard): ← / → in the page's order, i toggles the panel, esc
-//     closes, space plays / pauses; c = Side by side (or Copy this reel on Trending), l = Raw.
+//     closes, space plays / pauses; c = Side by side, l = Raw.
 //   - Side by side: when the item has an original to compare with (compareSourceOf), ComparePair.tsx replaces the
 //     player. The viewer's choice is kept while the lightbox stays open; until there is one, the item decides — off,
 //     or on for an item the page shows as a pair (LbItem.pair, SB1: the Studio's video swap). A fresh open starts over.
-//   - Trending: the making rail (Copy this reel…, Do manually in the Studio, Save to…). The Copy sheet slides over the rail.
+//   - Trending: the making rail (Do manually in the Studio, Save to…). CR1 (2026-12-12, Bartolic): no Copy this reel… and
+//     no Copy sheet here — nothing paid starts from the Lightbox.
 //   - Raw (feed variant, an item with LbItem.raw — a swap picture before the LUT): toggles the raw file on the stage,
 //     Download and Details. Kept while open; a fresh open starts graded.
 //   - Save to… (`saved`): a pointer to the output's ROW (a swap ×4 is one save); the Saved tab adds In: · Move to… · Remove.
@@ -42,11 +43,9 @@ import { displayStillOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { CopyButton, MakingCaption, MakingFor, MakingSheet, useMaking } from "@/components/trending/copy/TrendingMaking";
+import { MakingCaption, MakingFor, useMaking } from "@/components/trending/copy/TrendingMaking";
 import { DoManuallyRow, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { OPEN_COPY } from "@/components/studio/fromRow";
-import { clearInputs } from "@/components/trending/copy/useCopyData";
-import { CS_COPY } from "@/components/trending/copy/copyModel";
 import { SaveToRow, SavedInRows, type LbSaved } from "@/components/saved/SaveRows";
 import { isUuid } from "@/lib/saved/model";
 import { SLOT_COPY } from "@/components/characters/slotsModel";
@@ -306,8 +305,6 @@ export default function Lightbox({
   // (React's "adjust state when a prop changes" pattern; no effect).
   const [compareWanted, setCompareWanted] = useState<boolean | null>(null);
   const [wasOpen, setWasOpen] = useState(drawn);
-  // the Copy sheet over the rail (Trending): kept across the arrows, closed with the lightbox
-  const [sheet, setSheet] = useState(false);
   // "Raw": kept while the lightbox stays open (drawn only on an item with a raw); reset on close
   const [rawWanted, setRawWanted] = useState(rawOpen);
   // a reference's Original (the switch), kept while open (drawn only on a reference with a copy); reset on close
@@ -323,7 +320,6 @@ export default function Lightbox({
     setWasOpen(drawn);
     if (!drawn) {
       setCompareWanted(null);
-      setSheet(false);
       setRawWanted(false);
       setOrigWanted(false);
     }
@@ -371,12 +367,7 @@ export default function Lightbox({
     if (copyTimer.current) clearTimeout(copyTimer.current);
   }, []);
 
-  // the Copy sheet's kept inputs (Back to Details and `c` reopen it as left) end when the lightbox closes
-  useEffect(() => {
-    if (openKey === null && variant === "trending") clearInputs("one");
-  }, [openKey, variant]);
   const making = useMaking(item, variant === "trending", characterHint);
-  const sheetOn = sheet && !!making.reel;
   const source = item && variant !== "trending" ? compareSourceOf(item) : null;
   const cmp = compareOnOf(compareWanted, item, !!source);
   // the feed variant's Raw toggle, on an item with a raw only; `view` = what the stage, Download and Details show
@@ -425,7 +416,7 @@ export default function Lightbox({
       if (retouching) return rt.onKey(e, own, onControl);
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (compare && !sheetOn) {
+      if (compare) {
         // Compare: esc = back to the grid (alone) / close (on the grid); g = the grid on / off; on the grid − + space Enter
         const k = e.key;
         if (k === "Escape") return own(), gridOn ? compare.onClose() : compare.onGrid(true);
@@ -435,11 +426,7 @@ export default function Lightbox({
         if (gridOn && k === " " && !onControl) return own(), setPlaying((p) => !p);
         if (gridOn && k === "Enter" && !onControl) return own(), compare.onGrid(false);
       }
-      if (e.key === "Escape" && sheetOn) {
-        // the sheet first: back to Details
-        own();
-        setSheet(false);
-      } else if (e.key === "Escape") {
+      if (e.key === "Escape") {
         own();
         onOpen(null);
       } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
@@ -456,10 +443,6 @@ export default function Lightbox({
         // l = Raw (the LUT off / on)
         own();
         if (!e.repeat) toggleRaw();
-      } else if ((e.key === "c" || e.key === "C") && making.ready) {
-        // Trending: c = Copy this reel…
-        own();
-        setSheet(true);
       } else if (e.key === "Enter" && !onControl) {
         // never the opener behind the dialog (a tile, a card: it would open its picture again)
         own();
@@ -486,7 +469,7 @@ export default function Lightbox({
     return () => window.removeEventListener("keydown", onKey, true);
     // toggleCompare reads only state listed here (item, source, cmp)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, index, items, onOpen, panel, source, cmp, making.ready, sheetOn, hasRaw, compare, gridOn, layout, retouching, rt.onKey]);
+  }, [item, index, items, onOpen, panel, source, cmp, hasRaw, compare, gridOn, layout, retouching, rt.onKey]);
 
   // The neighbours' pictures loaded ahead, so a step ← / → draws from the cache: exactly what their stage will ask for
   // (stageRequestOf — the screen-sized variant when an item carries one, never its original as well). Keyed by the URLs,
@@ -556,8 +539,6 @@ export default function Lightbox({
   const startEdit = () => {
     if (!editTarget) return;
     setEditNote(null);
-    // the Copy sheet gives the panel back
-    setSheet(false);
     rt.start(editTarget);
   };
   const carousel = carouselPhotoOf(item, variant);
@@ -576,8 +557,6 @@ export default function Lightbox({
           onRaw={hasRaw ? toggleRaw : undefined}
           startAt={startAt}
           making={variant === "trending" ? making : undefined}
-          sheet={sheetOn}
-          onSheet={setSheet}
           saved={saved}
           saveCharacter={making.forChar?.id ?? characterHint}
           original={origWanted}
@@ -598,7 +577,7 @@ export default function Lightbox({
   const stage = refStageOf(item, origWanted);
   // what the stage draws (the neighbours are loaded ahead by the same rule)
   const pic = stagePictureOf(item, { feed: feedLb, raw: rawWanted, original: origWanted });
-  const manualTarget = trend ? manualTargetOf(item, making.ready ? (making.reel?.id ?? null) : null) : null;
+  const manualTarget = trend ? manualTargetOf(item, making.ready ? making.reelId : null) : null;
   // the feed variant's Save to… — a finished output's ROW (the key's row id), only with the page's `saved`
   const outSave = variant === "feed" && saved ? saved : null;
   const outRow = outSave && item.url && isUuid(item.key.split("#")[0]) ? item.key.split("#")[0].toLowerCase() : null;
@@ -618,14 +597,13 @@ export default function Lightbox({
   // Download no background — the copy itself (a PNG on our storage), never re-encoded
   const downloadCut = () => void (rf?.cut ? downloadUrl(rf.cut) : undefined);
   const keys0 = source ? (many ? LB_COPY.keysCompare : LB_COPY.keysOneCompare)
-    : trend && making.ready ? (many ? CS_COPY.keys : CS_COPY.keysOne)
     : many ? LB_COPY.keys : LB_COPY.keysOne;
   const keys = hasRaw ? withLutKey(keys0) : keys0;
-  const showPanel = !retouching && panel && !sheetOn;
+  const showPanel = !retouching && panel;
 
   // retouching: the panel is Retouch's, and a click beside the picture never closes (Cancel does)
   return (
-    <div ref={setRoot} className={`lb-root${showPanel || retouching ? " panel" : ""}${sheetOn && !retouching ? " copying" : ""}${retouching ? " retouch" : ""}`} role="dialog" aria-modal="true" aria-label={item.id} tabIndex={-1} data-lightbox onClick={() => !retouching && onOpen(null)}>
+    <div ref={setRoot} className={`lb-root${showPanel || retouching ? " panel" : ""}${retouching ? " retouch" : ""}`} role="dialog" aria-modal="true" aria-label={item.id} tabIndex={-1} data-lightbox onClick={() => !retouching && onOpen(null)}>
       <div className="lb-stage">
         <div className="lb-top" onClick={(e) => e.stopPropagation()}>
           {gridOn ? (
@@ -707,7 +685,7 @@ export default function Lightbox({
             </button>
           )}
           {!gridOn && actions?.(item)}
-          <button type="button" className={`lb-btn${showPanel ? " on" : ""}${gridOn ? " lbc-ph-off" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={showPanel} disabled={sheetOn} onClick={() => setPanel(!panel)} {...tipAttrs({ name: LB_COPY.details, say: TOOL_HINTS.details })}>
+          <button type="button" className={`lb-btn${showPanel ? " on" : ""}${gridOn ? " lbc-ph-off" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={showPanel} onClick={() => setPanel(!panel)} {...tipAttrs({ name: LB_COPY.details, say: TOOL_HINTS.details })}>
             <Svg size={15} d={I_INFO} />
           </button>
           {/* a reference's buttons are named Download original · Close */}
@@ -775,7 +753,6 @@ export default function Lightbox({
         {editDone && <EditDone note={editDone} onOpen={() => onOpen(null)} />}
       </div>
 
-      {sheetOn && !retouching && <MakingSheet m={making} phone={false} onClose={() => setSheet(false)} />}
       {retouching && <RetouchPanel r={rt} />}
       {showPanel && (
         <aside className="lb-panel" onClick={(e) => e.stopPropagation()}>
@@ -840,14 +817,12 @@ export default function Lightbox({
           {trend && <MakingFor m={making} />}
           <span className="fill" />
           <span className="note">{rf ? SLOT_COPY.note : trend ? LB_COPY.noteTrending : LB_COPY.note}</span>
-          {/* the making part: the one black button; Download original turns outline beside it */}
-          {trend && making.ready && <CopyButton m={making} onClick={() => setSheet(true)} />}
           {/* Do manually in the Studio — the clip and the For character, nothing asked, nothing spent */}
           {trend && manualTarget && <DoManuallyRow target={manualTarget} forChar={making.forChar} />}
           {/* Save to… (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove from folder */}
           {trend && saved && <SaveToRow key={`sv:${item.key}`} itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={making.forChar?.id ?? characterHint} onSaved={saved.onSaved} />}
           {trend && saved?.inOf && <SavedInRows key={`in:${item.id}`} itemId={item.id} ctx={saved} />}
-          <button type="button" className={`dl${trend && making.ready ? " ol" : ""}`} onClick={download}>
+          <button type="button" className="dl" onClick={download}>
             <Svg size={12} d={I_DOWN} sw={2.2} />
             {LB_COPY.download}
             <span className="m">{fileMetaOf(view.file)}</span>

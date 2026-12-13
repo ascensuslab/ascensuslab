@@ -153,10 +153,11 @@ check("B the Lightbox's links are not prefetched (each step prefetched Open in S
   /<Link href=\{carouselEngineHref\(url\)\}[^>]*prefetch=\{false\}/.test(src("src/components/lightbox/OpenCarousel.tsx")),
   (src("src/components/lightbox/Lightbox.tsx").match(/<Link /g) ?? []).length, (src("src/components/lightbox/PhoneLightbox.tsx").match(/<Link /g) ?? []).length,
 ], [2, 2, true, 2, 2]);
+// CR1 REPIN (2026-12-12): + the phone's reel bar (Do manually in Copy this reel…'s place) — three links, none prefetched
 check("B Trending's Do manually row in the Lightbox is not prefetched (live: 2 Studio prefetches per reel step)", [
   (src("src/components/trending/copy/DoManually.tsx").match(/<Link href=\{r\.href\} prefetch=\{false\}/g) ?? []).length,
   (src("src/components/trending/copy/DoManually.tsx").match(/<Link /g) ?? []).length,
-], [2, 2]);
+], [3, 3]);
 {
   // OP12 store stills: a store file (trends/…) shows the store's own <name>.jpg; ours keeps .mp4.poster.jpg
   const P = await import("../src/lib/poster");
@@ -180,7 +181,7 @@ check("B Trending's Do manually row in the Lightbox is not prefetched (live: 2 S
   const V = await import("../src/components/ui/VideoStill");
   check("B stillSteps: a carried poster still wins over the store rule", V.stillSteps(`${S}/trends/media/-100_1819.mp4`, `${S}/trends/media/other.jpg`, 64).map((x) => (x.kind === "img" ? x.url : x.kind)), [`${S}/cdn-cgi/image/width=64,quality=78,format=auto/trends/media/other.jpg`, `${S}/trends/media/other.jpg`, "probe"]);
   check("B stillSteps: a store reel's whole chain — its .jpg resized, bare, then our own still (the 15 that have only it), then the probe", V.stillSteps(`${S}/trends/profiles/x/A_p.mp4`, null, 200).map((x) => (x.kind === "img" ? x.url : x.kind)), [`${S}/cdn-cgi/image/width=200,quality=78,format=auto/trends/profiles/x/A.jpg`, `${S}/trends/profiles/x/A.jpg`, `${S}/cdn-cgi/image/width=200,quality=78,format=auto/trends/profiles/x/A_p.mp4.poster.jpg`, "probe"]);
-  const disp = ["src/components/lightbox/Lightbox.tsx", "src/components/lightbox/PhoneLightbox.tsx", "src/components/lightbox/ComparePair.tsx", "src/components/lightbox/CompareGrid.tsx", "src/components/lightbox/LightboxEditors.tsx", "src/components/studio/play/tools/KeyframePlayer.tsx", "src/components/trending/copy/TrendingMaking.tsx", "src/components/studio/play/shared.tsx", "src/components/studio/play/composer/stills.ts", "src/components/studio/play/source/dragMedia.tsx", "src/lib/shell/shellSeed.ts"] /* the (app) layout's ambient still, moved there with OP9's early flush */;
+  const disp = ["src/components/lightbox/Lightbox.tsx", "src/components/lightbox/PhoneLightbox.tsx", "src/components/lightbox/ComparePair.tsx", "src/components/lightbox/CompareGrid.tsx", "src/components/lightbox/LightboxEditors.tsx", "src/components/studio/play/tools/KeyframePlayer.tsx", "src/components/studio/play/shared.tsx", "src/components/studio/play/composer/stills.ts", "src/components/studio/play/source/dragMedia.tsx", "src/lib/shell/shellSeed.ts"] /* the (app) layout's ambient still, moved there with OP9's early flush; CR1: TrendingMaking draws no still (the Copy sheet's reel thumb left with it) */;
   check("B the display places use displayStillOf, never posterUrlOf", disp.filter((f) => /\bposterUrlOf\b/.test(src(f)) || !/\bdisplayStillOf\(/.test(src(f))), []);
   check("B the writers keep posterUrlOf", ["src/lib/posterServer.ts", "src/lib/trending/copy.ts", "src/lib/faststart.ts"].filter((f) => /displayStillOf/.test(src(f))), []);
 }
