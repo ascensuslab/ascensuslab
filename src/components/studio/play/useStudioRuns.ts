@@ -22,6 +22,7 @@ import { createClient } from "@/lib/supabase/client";
 import { outOfStrip, shownInSession, unvisited, type SessionFilter } from "@/lib/studio/session";
 import { selectTries, stripKeyOf, type NewTry, type StudioTry, type TriesPage } from "@/lib/studio/stripRead";
 import { takeStrip } from "./openPrimed";
+import { useOpenEpoch } from "./useOpenEpoch";
 
 // OP9 A2: the strip's read lives in lib/studio/stripRead.ts (the server's open read runs the same one)
 export { stampRefsOf, triesOfRows, tryOfRun, type NewTry, type StudioTry, type TriesPage } from "@/lib/studio/stripRead";
@@ -56,6 +57,9 @@ export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "
   const mineGot = got && got.key === key ? got : null;
   const read = useMemo(() => mineGot?.tries ?? [], [mineGot]);
   const loaded = !!mineGot;
+  // OP9 (vi): a fresh open answer replacing a kept one moves the epoch: the first page is taken (or read) again and
+  // replaces what was shown — the kept page stays on screen until then
+  const epoch = useOpenEpoch();
   useEffect(() => {
     if (!key) return;
     let live = true;
@@ -67,7 +71,7 @@ export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "
     return () => {
       live = false;
     };
-  }, [key, page, sid, earlier, cleared, mergedIds]);
+  }, [key, page, sid, earlier, cleared, mergedIds, epoch]);
   const older = useCallback(() => {
     if (reading || !key || !mineGot?.full || !mineGot.oldest) return;
     const from = mineGot.oldest;

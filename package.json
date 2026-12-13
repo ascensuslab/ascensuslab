@@ -24,6 +24,7 @@
     "mw-hops:golden": "tsx scripts/mw-hops-golden.mts",
     "studio-open:golden": "tsx scripts/studio-open-golden.mts",
     "studio-open-one:golden": "tsx scripts/studio-open-one-golden.mts",
+    "studio-open-kept:golden": "tsx scripts/studio-open-kept-golden.mts",
     "redirect-routes:golden": "tsx scripts/redirect-routes-golden.mts",
     "shell-seed:golden": "tsx scripts/shell-seed-golden.mts",
     "shell-seed-one:golden": "tsx scripts/shell-seed-one-golden.mts",

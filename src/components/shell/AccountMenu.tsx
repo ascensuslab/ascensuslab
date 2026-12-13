@@ -31,6 +31,7 @@ import { TEAM_COPY, switchRowsOf, teamLineOf, type SwitchRow } from "@/lib/team"
 import { useTeam } from "@/lib/useTeam";
 import { HOME_HREF } from "@/components/shell/dest";
 import { clearStudioHint } from "@/lib/studio/studioEarly";
+import { clearOpenKept } from "@/components/studio/play/openKept";
 import { dropTrendingEarly } from "@/lib/early/trendingEarly";
 import { dropLibraryEarly } from "@/lib/early/libraryEarly";
 import { setViewAs } from "@/components/shell/ViewAsNotice";
@@ -275,6 +276,7 @@ export default function AccountMenu({ name, email, onClose, phone = false, dubbi
   async function signOut() {
     await createClient().auth.signOut();
     clearStudioHint(); // OP9: no Studio early-read hint left behind (lib/studio/studioEarly.ts)
+    clearOpenKept(); // OP9 (vi): nor the Studio's kept open answer (studio/play/openKept.ts)
     dropTrendingEarly(); // SP-W5 6: nor a Trending view read for this session (lib/early/trendingEarly.ts)
     dropLibraryEarly(); // SP-W5 7: nor a Library list read (lib/early/libraryEarly.ts)
     router.push("/login");
