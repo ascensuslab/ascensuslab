@@ -10,7 +10,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { readTryViews, type TryView } from "./triesView";
-import { firstRead } from "@/components/studio/play/firstRead";
+import { firstRead, freshOver } from "@/components/studio/play/firstRead";
+import { peekFresh } from "@/components/studio/play/openPrimed";
+import { useOpenEpoch } from "@/components/studio/play/useOpenEpoch";
 
 export type { TryView };
 
@@ -33,17 +35,31 @@ export function useTries(ids: readonly string[]): { byId: Record<string, TryView
     missing.current = {};
     setTick((t) => t + 1);
   }, []);
+  // OP9 (vi): the epoch moves when a fresh open answer replaces a kept one (studio/play/openKept.ts): its states go over
+  // the ids it covered (all of them when it failed) before anything else; 0 and never moving outside the Studio
+  const epoch = useOpenEpoch();
+  const seenEpoch = useRef(epoch);
 
   useEffect(() => {
     const list = key ? key.split(",") : [];
+    const replaced = seenEpoch.current !== epoch ? epoch : null;
+    seenEpoch.current = epoch;
     if (!list.length) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let first = true;
-    const round = async () => {
-      const want = list.filter((id) => !settled.current.has(id) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES);
-      if (!want.length) return;
+    const open = (id: string) => !settled.current.has(id) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES;
+    /** `skip`: ids not read in this round (the fresh answer has just given them) */
+    const round = async (skip?: ReadonlySet<string>) => {
+      const all = list.filter(open);
+      const want = skip ? all.filter((id) => !skip.has(id)) : all;
+      if (!all.length) return;
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (!want.length) {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(round, POLL_MS);
+        return;
+      }
       try {
         const got = await (first ? firstRead(want, readTries) : readTries(want));
         first = false;
@@ -58,7 +74,7 @@ export function useTries(ids: readonly string[]): { byId: Record<string, TryView
           }
         }
         if (Object.keys(got).length) setById((prev) => ({ ...prev, ...got }));
-        const working = want.some((id) => !settled.current.has(id) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES);
+        const working = list.some(open);
         if (working && Date.now() - lastReconcile.current > RECONCILE_MS) {
           lastReconcile.current = Date.now();
           void fetch("/api/reconcile", { method: "POST" }).catch(() => {});
@@ -78,13 +94,25 @@ export function useTries(ids: readonly string[]): { byId: Record<string, TryView
       if (document.visibilityState === "visible") void round();
     };
     document.addEventListener("visibilitychange", onVisible);
-    void round();
+    if (replaced === null) void round();
+    else {
+      const f = peekFresh(list, replaced);
+      const covered = f.all ? list : f.covered;
+      for (const id of covered) {
+        settled.current.delete(id);
+        delete missing.current[id];
+        const v = f.byId[id];
+        if (v && (v.status === "done" || v.status === "failed")) settled.current.add(id);
+      }
+      setById((prev) => freshOver(prev, covered, f.byId));
+      void round(f.all ? undefined : new Set(covered));
+    }
     return () => {
       live = false;
       document.removeEventListener("visibilitychange", onVisible);
       if (timer) clearTimeout(timer);
     };
-  }, [key, tick]);
+  }, [key, tick, epoch]);
 
   return { byId, refresh };
 }

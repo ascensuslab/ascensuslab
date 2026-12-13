@@ -40,8 +40,49 @@ export function takeViews(ids: readonly string[], now = Date.now()): { byId: Rec
   return { byId, got, rest };
 }
 
+// OP9 (vi) (openKept.ts): after the page painted a KEPT answer, the fresh one replaces it. `refreshOpen` primes the fresh
+// answer as above (for the reads to come) and moves the epoch on: useStudioRuns reads its first page again (takeStrip
+// gives the fresh one), and every useTries puts the fresh states over the ids the fresh read covered (peekFresh: not
+// taken, so each reader sees them). A failed fresh read (null) leaves nothing primed: the hooks read the database.
+let epoch = 0;
+let fresh: { epoch: number; ids: Set<string>; byId: Record<string, TryView>; all: boolean } | null = null;
+const subs = new Set<() => void>();
+
+/** the fresh open answer after a kept paint (null = the fresh read failed, or brought no strip: nothing kept stands) */
+export function refreshOpen(p: { stripKey: string; strip: StripPage; viewIds: readonly string[]; views: Record<string, TryView> } | null, now = Date.now()): void {
+  if (p) primeOpen(p, now);
+  else {
+    strip = null;
+    views = null;
+  }
+  epoch++;
+  fresh = { epoch, ids: new Set(p?.viewIds ?? []), byId: p?.views ?? {}, all: !p };
+  for (const f of [...subs]) f();
+}
+/** the epoch: 0 until a fresh answer replaced a kept one */
+export const openEpoch = (): number => epoch;
+export function onOpenEpoch(f: () => void): () => void {
+  subs.add(f);
+  return () => {
+    subs.delete(f);
+  };
+}
+/** the fresh answer's states for these ids (never taken): `covered` = the ids it read (absent from `byId` = no row yet),
+ *  `all` = the fresh read failed, so nothing kept stands. For an epoch other than the current one: nothing. */
+export function peekFresh(ids: readonly string[], at: number): { byId: Record<string, TryView>; covered: string[]; all: boolean } {
+  const f = fresh;
+  if (!f || f.epoch !== at) return { byId: {}, covered: [], all: false };
+  const covered = ids.filter((id) => f.ids.has(id));
+  const byId: Record<string, TryView> = {};
+  for (const id of covered) if (f.byId[id]) byId[id] = f.byId[id];
+  return { byId, covered, all: f.all };
+}
+
 /** for the golden: forget everything */
 export function resetPrimed(): void {
   strip = null;
   views = null;
+  fresh = null;
+  epoch = 0;
+  subs.clear();
 }

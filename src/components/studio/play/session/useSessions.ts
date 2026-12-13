@@ -8,13 +8,18 @@
 // SR2: `removeTries` takes picked tries out of a session the same way (at once, saved behind, put back if the save fails).
 // SM1: "Only my sessions" (kept in this browser per person) leaves the chips of the sessions this person made, and the open
 // one (`shown`); Delete follows mayDeleteSession (a manager: only theirs) — the server refuses the same.
+// OP9 (vi) (openKept.ts): the answer read when the Studio was last left in this tab paints at once, for the same keeper
+// and kept session; the fresh read is always made and replaces it (openPrimed.refreshOpen: the strip and the states read
+// again). While the kept answer shows, a change to the sessions (add, rename, clear, delete, take tries out, "Only my
+// sessions") waits for the fresh answer and is then made on it; a session picked meanwhile stays open if it is listed.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/feedback";
 import { SESSION_WORDS, filterOfSession, mayDeleteSession, nextSessionName, setOpenSession, shownSessions, withOut, type SessionFilter, type StudioScope, type StudioSession } from "@/lib/studio/session";
 import { useTeam } from "@/lib/useTeam";
 import type { StudioOpen } from "@/lib/studio/openRead";
-import { primeOpen } from "../openPrimed";
+import { primeOpen, refreshOpen } from "../openPrimed";
+import { leaveRead, takeOpenKept, visitBegan } from "../openKept";
 import { keptSessionOf, openUrlOf, takeStarted } from "../openEarly";
 import { readKept, writeKept } from "../keep/useKept";
 import { writeStudioHint } from "@/lib/studio/studioEarly";
@@ -51,6 +56,11 @@ export type Sessions = {
 };
 
 const MINE_KEY = "studio-sessmine:v1";
+/** OP9 (vi): after a kept paint, a fresh answer not in by then counts as failed (the changes held meanwhile must not
+ *  wait for ever; a later answer is ignored, as the early read's is) */
+export const FRESH_WAIT_MS = 10_000;
+/** the changes to the sessions (OP9 (vi): held while a kept answer shows) */
+type Acts = { add: () => void; rename: (id: string, name: string) => void; clear: (id: string) => void; remove: (id: string) => void; removeTries: (id: string, keys: readonly string[]) => void; setMine: (on: boolean) => void };
 
 export function useSessions(studio: StudioScope, who: string): Sessions {
   const key = `studio-session:v1:${studio}`;
@@ -64,6 +74,12 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
   const saving = useRef(new Map<string, Promise<unknown>>());
   /** whether the tab is on the server (a tab whose save failed is gone already: nothing more to send) */
   const saved = (id: string): Promise<boolean> => saving.current.get(id)?.then(() => true, () => false) ?? Promise.resolve(true);
+  /** OP9 (vi): the changes asked while a kept answer shows (non-null only then), made once the fresh answer is in */
+  const waitFresh = useRef<(() => void)[] | null>(null);
+  /** a session picked while the kept answer showed */
+  const picked = useRef(false);
+  /** moves on when a fresh answer replaced a kept one: the waiting changes are then made */
+  const [freshIn, setFreshIn] = useState(0);
   useEffect(() => {
     let live = true;
     const kept = keptSessionOf(studio, who);
@@ -75,25 +91,87 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
     // OP9 first load: the next document load of /studio starts this same read itself (studioEarly.ts)
     if (studio === "all") writeStudioHint(who, kept);
     const early = studio === "all" ? takeStarted(who, kept) : null;
+    // OP9 (vi): the answer kept when the Studio was last left (taken once, cleared whatever it holds)
+    const prior = studio === "all" ? takeOpenKept(who, kept) : null;
+    let painted = false;
+    let answered = false;
+    let late: ReturnType<typeof setTimeout> | null = null;
+    const primedOf = (b: StudioOpen) => (b.strip && b.stripKey ? { stripKey: b.stripKey, strip: b.strip, viewIds: b.viewIds ?? [], views: b.views ?? {} } : null);
+    // after what is already queued: a fresh answer already in hand (a document load's boot read) paints instead
+    const paint = prior
+      ? setTimeout(() => {
+          if (!live || answered) return;
+          painted = true;
+          picked.current = false;
+          waitFresh.current = [];
+          const p = primedOf(prior);
+          if (p) primeOpen(p);
+          setList(prior.sessions);
+          setMineOn(readKept(MINE_KEY, who, []) === true);
+          setOpenId(prior.sessions.find((s) => s.id === kept)?.id ?? null);
+          late = setTimeout(() => unread(new Error(`The sessions did not answer in ${FRESH_WAIT_MS / 1000} s.`)), FRESH_WAIT_MS);
+        }, 0)
+      : null;
+    const unread = (e: unknown) => {
+      if (answered) return;
+      answered = true;
+      if (late) clearTimeout(late);
+      if (!live) return;
+      // (vi) nothing kept stands: the strip and the states read the database themselves
+      if (painted) {
+        refreshOpen(null);
+        setFreshIn((n) => n + 1);
+      }
+      // unread: the strip shows every try, as before sessions
+      setList([]);
+      failed("Sessions were not read")(e);
+    };
     (early ? early.catch(() => call<StudioOpen>(url)) : call<StudioOpen>(url))
       .then((b) => {
+        if (answered) return;
+        answered = true;
+        if (late) clearTimeout(late);
         if (!live) return;
-        if (b.strip && b.stripKey) primeOpen({ stripKey: b.stripKey, strip: b.strip, viewIds: b.viewIds ?? [], views: b.views ?? {} });
+        const p = primedOf(b);
+        // after a kept paint the fresh answer replaces it (the strip and the states read again); else as before
+        if (painted) refreshOpen(p);
+        else if (p) primeOpen(p);
         setList(b.sessions);
         setMineOn(readKept(MINE_KEY, who, []) === true);
-        // the kept one when it is listed; else the newest (SM1: of the person's own, with "Only my sessions" on) — `open`
-        setOpenId(b.sessions.find((s) => s.id === kept)?.id ?? null);
+        // the kept one when it is listed; else the newest (SM1: of the person's own, with "Only my sessions" on) — `open`;
+        // (vi) a session picked while the kept answer showed stays open when the fresh answer lists it
+        const want = b.sessions.find((s) => s.id === kept)?.id ?? null;
+        const stay = painted && picked.current;
+        setOpenId((was) => (stay && was && b.sessions.some((s) => s.id === was) ? was : want));
+        if (painted) setFreshIn((n) => n + 1);
       })
-      .catch((e: unknown) => {
-        if (!live) return;
-        // unread: the strip shows every try, as before sessions
-        setList([]);
-        failed("Sessions were not read")(e);
-      });
+      .catch(unread);
     return () => {
       live = false;
+      if (paint) clearTimeout(paint);
+      if (late) clearTimeout(late);
+      // a kept paint whose fresh answer never came for this keeper: nothing waits on it any more
+      if (painted && !answered) waitFresh.current = null;
     };
   }, [studio, who, key]);
+  // OP9 (vi): leaving the Studio reads the open answer as it now is, kept for the next visit in this tab (openKept.ts:
+  // only a clean answer, no sign-out meanwhile, no visit begun meanwhile); the session kept is the one open on leaving
+  // the keeper as of this render, set before the passive effects' cleanups: a cleanup that runs because the keeper changed
+  // (not because the Studio was left) reads nothing — the cookie may already be another account's
+  const whoNow = useRef(who);
+  useLayoutEffect(() => {
+    whoNow.current = who;
+  });
+  useEffect(() => {
+    if (studio !== "all") return;
+    const end = visitBegan();
+    return () => {
+      end();
+      if (whoNow.current !== who) return;
+      const keptNow = keptSessionOf(studio, who);
+      void leaveRead(who, keptNow, () => call<StudioOpen>(openUrlOf(studio, keptNow)));
+    };
+  }, [studio, who]);
   const anyMine = !!list?.some((s) => s.by === me);
   const mineShown = mineOn && anyMine;
   const open = useMemo(
@@ -107,6 +185,7 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
   }, [open?.id]);
   const pick = useCallback(
     (id: string) => {
+      if (waitFresh.current) picked.current = true;
       setOpenId(id);
       writeKept(key, who, id);
       if (studio === "all") writeStudioHint(who, id);
@@ -216,7 +295,32 @@ export function useSessions(studio: StudioScope, who: string): Sessions {
     },
     [list, open?.id, pick, me, mineOn, setMine],
   );
+  // OP9 (vi): the changes, made at once, or — while a kept answer shows — once the fresh one is in (on the latest state)
+  const acts = useRef<Acts | null>(null);
+  useEffect(() => {
+    acts.current = { add, rename, clear, remove, removeTries, setMine };
+  });
+  useEffect(() => {
+    if (!freshIn) return;
+    const q = waitFresh.current ?? [];
+    waitFresh.current = null;
+    for (const run of q) run();
+  }, [freshIn]);
+  const later = useMemo(() => {
+    const at = (run: () => void) => {
+      if (waitFresh.current) waitFresh.current.push(run);
+      else run();
+    };
+    return {
+      add: () => at(() => acts.current?.add()),
+      rename: (id: string, name: string) => at(() => acts.current?.rename(id, name)),
+      clear: (id: string) => at(() => acts.current?.clear(id)),
+      remove: (id: string) => at(() => acts.current?.remove(id)),
+      removeTries: (id: string, keys: readonly string[]) => at(() => acts.current?.removeTries(id, keys)),
+      setMine: (on: boolean) => at(() => acts.current?.setMine(on)),
+    } satisfies Acts;
+  }, []);
   const filter = useMemo<SessionFilter | null>(() => (open ? filterOfSession(open) : null), [open]);
-  const mine = useMemo(() => ({ on: mineShown, any: anyMine, set: setMine }), [mineShown, anyMine, setMine]);
-  return { list, shown, mine, canDelete, open, filter, pick, add, rename, clear, remove, removeTries };
+  const mine = useMemo(() => ({ on: mineShown, any: anyMine, set: later.setMine }), [mineShown, anyMine, later]);
+  return { list, shown, mine, canDelete, open, filter, pick, add: later.add, rename: later.rename, clear: later.clear, remove: later.remove, removeTries: later.removeTries };
 }
