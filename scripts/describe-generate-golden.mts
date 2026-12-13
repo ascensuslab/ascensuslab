@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import {
   CLOTHING_LABEL, DESCRIBE_DEFAULTS, DESCRIBE_ENGINE, DESCRIBE_PRICES, addRefs, describeSystemOf, readerUsdOf, clothingOf, describeInstructions, describeBlocked, describeBody, describePressUsd, describeSettingsValue, isReferencePic, readDescribeSettings,
 } from "@/lib/studio/describeEngine";
-import { readSwapStamp, swapChange, swapRetry, swapTryOf } from "@/lib/studio/characterSwap";
+import { readSwapStamp, swapChange, swapModelDraftOf, swapRetry, swapTryOf } from "@/lib/studio/characterSwap";
 import { tryOfRun } from "@/components/studio/play/useStudioRuns";
 import { openedDraft, newDraft } from "@/lib/studio/play";
 import type { StepView } from "@/lib/workflows/types";
@@ -136,6 +136,24 @@ ok(t.kind === "describe" && JSON.stringify(t.steps.map((x) => x.name)) === JSON.
 ok(t.result === S("g1.png") && t.prompt === PARA && t.system === "SYS" && JSON.stringify(t.sent) === JSON.stringify(body.inputs.refs) && !/Starter|Instructions/.test(t.steps[1].line), "T the result, the prompt, the instructions, her references as sent");
 ok(swapChange({ prompt: "new" }, t)?.button === "Generate again" && /Only Seedream/.test(swapChange({ prompt: "new" }, t)!.line), "T a change: Generate again");
 ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ? { ...x, state: "failed" as const } : x)) }).usd - 0.057) < 1e-9, "T Try again: no depth map priced");
+
+// ── DS1 (12-13, the owner: "yes same view"): a Describe & generate try is Character swap's live view-only steps ──
+{
+  ok(t.makerId === DESCRIBE_MODEL && JSON.stringify(t.sentNames) === JSON.stringify((body.inputs.refLabels as string[]) ?? []) && t.metaName === (typeof body.inputs.templateName === "string" ? body.inputs.templateName : "Meta prompt"), `DS1 the try knows its model, its pictures' names and its meta prompt: ${t.makerId} / ${JSON.stringify(t.sentNames)} / ${t.metaName}`);
+  const nano = "google/nano-banana-pro/edit";
+  const nb = swapTryOf({ status: "done", steps: steps.map((x) => (x.key === "swaps" && x.mapIndex === 0 ? { ...x, inputs: { model: nano, images: body.inputs.refs, prompt: "Image 1 is her face.", aspect_ratio: "9:16", resolution: "2k", image: S("one.png"), characterId: "c", note: "Studio · Describe & generate" } } : x)), inputs: { ...body.inputs, maker: nano, templateName: "Mine" }, error: null }, 1, place, { describe: true });
+  ok(nb.makerId === nano && JSON.stringify(nb.makerSettings) === JSON.stringify({ aspect_ratio: "9:16", resolution: "2k" }) && nb.metaName === "Mine", `DS1 another generation model: its id, its settings (no file, prompt, model, character or the run's note): ${JSON.stringify(nb.makerSettings)}`);
+  const d = swapModelDraftOf(nb, newDraft());
+  ok(!!d && d.model === nano && d.prompt === "@img1 is her face." && d.pictures.length === (body.inputs.refs as string[]).length && d.pictures.every((x) => x.from === "Describe & generate") && JSON.stringify(d.settings[nano]) === JSON.stringify(nb.makerSettings),
+    "DS1 Open in <its model>: that plain model, the prompt with the composer's tags, her references in order, its settings; nothing runs");
+  const tryS = readFileSync("src/components/studio/play/swap/SwapTry.tsx", "utf8");
+  const runS = tryS.slice(tryS.indexOf("function SwapRunTry"), tryS.indexOf("export default function SwapTry"));
+  ok(/if \(!krea2On\) return <SwapRunTry p=\{p\} t=\{t\} \/>;/.test(tryS) && /desc \? \[\] : \[\{ key: "prompt", name: "Full prompt"/.test(runS) && /key: "meta", name: "Meta prompt", line: DESCRIBE_METAS\.find\(\(m\) => m\.value === t\.metaName\)\?\.label \?\? t\.metaName/.test(runS) && /desc \? DESCRIBE_NAME : controlNameOf/.test(runS),
+    "DS1 a Describe & generate try is the live list: Meta prompt · Description · its model (no Full prompt row: the description is the prompt); Krea 2 keeps the old view");
+  const barS = readFileSync("src/components/studio/play/describe/DescribeBar.tsx", "utf8");
+  const pressS = readFileSync("src/components/studio/play/describe/useDescribePress.ts", "utf8");
+  ok(!/Stop before generating" \/>/.test(barS) && /const settings = \{ \.\.\.readDescribeSettings\(draft\?\.settings\[DESCRIBE_ENGINE\]\), stop: false \};/.test(pressS), "DS1 no Stop before generating: the bar has no tick, a kept draft runs through");
+}
 
 // ── DG7: the Describe model and the Meta prompt in Settings ──
 {

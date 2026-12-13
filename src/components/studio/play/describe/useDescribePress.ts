@@ -49,7 +49,8 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   drop: (id: string) => void;
   select: (key: string) => void;
 }) {
-  const settings = readDescribeSettings(draft?.settings[DESCRIBE_ENGINE]);
+  // DS1 (12-13, the owner: "yes same view" — no step is changed by hand): Stop before generating is gone; a draft kept with it runs straight through
+  const settings = { ...readDescribeSettings(draft?.settings[DESCRIBE_ENGINE]), stop: false };
   // DG7: the picked picture maker; a "W*H" model's sizes come from its schema, a ratio model's from its table. DG7c: a
   // model outside the table (any favourite that takes her pictures) is read from its own schema
   const pickedId = settings.maker || MAKERS[0].id;

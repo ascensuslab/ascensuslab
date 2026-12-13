@@ -31,6 +31,7 @@ import { imageClassOf } from "@/lib/models/sizeClass";
 import { nearestShape, ratioOf, shapeOf, usedPictures, type StudioDraft, type StudioPic, type StudioStamp, type StudioValue } from "@/lib/studio/play";
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
 import { fieldWords, settingValueOf, type SentView } from "@/lib/studio/sentView";
+import { normalizeTags } from "@/lib/studio/tags";
 
 /** the engine's id in the Studio's draft and stamps (no model of the catalog has a "custom:" id) */
 export const CHARACTER_SWAP = "custom:character-swap";
@@ -84,11 +85,15 @@ export type SwapRunSettings = { quality: SwapQuality; shape: SwapShape; match: S
 export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT], stop: false, params: {} };
 /** CS3: Seedream's fields the engine fills itself (never a row of the bar's Settings, never a hand-set param) */
 export const SWAP_OWN_FIELDS: readonly string[] = ["model", "prompt", "reference_images", "images", "enable_sync_mode", "enable_base64_output"];
+/** DS1: what the run adds to a model call that is not the model's (lib/studio/runSteps RUN_FIELDS): never a setting */
+const SWAP_RUN_FIELDS: readonly string[] = ["characterId", "note", "budget"];
 /** CS3: Seedream's rows as the run sends them beside its size (`params`): plain values of fields not the engine's. Pure. */
 export function swapParamsOf(sent: Readonly<Record<string, unknown>>, withSize = false): Record<string, StudioValue> {
   const out: Record<string, StudioValue> = {};
   for (const [k, v] of Object.entries(sent)) {
-    if ((k === "size" && !withSize) || k === "characterId" || SWAP_OWN_FIELDS.includes(k)) continue;
+    if ((k === "size" && !withSize) || SWAP_RUN_FIELDS.includes(k) || SWAP_OWN_FIELDS.includes(k)) continue;
+    // DS1: a file is never a setting (another picture model's one-picture field: `image`, `image_url` …)
+    if (typeof v === "string" && /^https?:\/\//.test(v.trim())) continue;
     if (typeof v === "string" ? v.trim() !== "" : typeof v === "number" ? Number.isFinite(v) : typeof v === "boolean") out[k] = v as StudioValue;
   }
   return out;
@@ -205,7 +210,7 @@ export const SWAP_PHOTO_TOKEN = "{the photo}";
  *  step's. Pure. */
 export function swapSettingRows(sent: Readonly<Record<string, unknown>>, fields?: readonly { name: string; label?: string }[]): { label: string; value: string }[] {
   const label = (k: string) => fields?.find((f) => f.name === k)?.label?.trim() || fieldWords(k);
-  return Object.entries(sent).flatMap(([k, v]) => (SWAP_OWN_FIELDS.includes(k) || k === "characterId" || !settingValueOf(k, v) ? [] : [{ label: label(k), value: settingValueOf(k, v) }]));
+  return Object.entries(sent).flatMap(([k, v]) => (SWAP_OWN_FIELDS.includes(k) || SWAP_RUN_FIELDS.includes(k) || !settingValueOf(k, v) ? [] : [{ label: label(k), value: settingValueOf(k, v) }]));
 }
 
 /** what went to Seedream, by place: the map, her face, bust and body (the Inputs popup's img1–img4) */
@@ -215,12 +220,16 @@ export const swapSentLabels = (body: boolean): string[] => [body ? "The room-onl
  *  clear view of what's been inputted to that model … click a button from there and it will take us to that model,
  *  like, standalone model with those inputs"): a Character swap try's Seedream call as the plain model's draft over
  *  `base` — Seedream 5.5 Edit, the full prompt, the four pictures it got in order, its settings. Nothing runs. null =
- *  the call is not known yet (no prompt or no picture). Pure. */
-export function swapModelDraftOf(t: Pick<SwapTryView, "prompt" | "sent" | "makerSettings" | "match">, base: StudioDraft): StudioDraft | null {
-  const labels = swapSentLabels(t.match === "body");
-  const pictures: StudioPic[] = t.sent.flatMap((url, i) => (url ? [{ url, kind: "image" as const, label: labels[i] ?? `Picture ${i + 1}`, from: "Character swap" }] : []));
-  if (!t.prompt.trim() || !pictures.length) return null;
-  return { ...base, model: SWAP_MODEL, prompt: t.prompt, pictures, sounds: [], settings: { ...base.settings, [SWAP_MODEL]: { ...t.makerSettings } }, template: null };
+ *  the call is not known yet (no prompt or no picture). Pure.
+ *  DS1 (12-13, the owner: "yes same view" for Describe & generate): its generation model the same way — whichever model
+ *  it was (`makerId`), her references as sent (`sentNames`). The prompt goes in with the composer's tags (normalizeTags:
+ *  "Image 2" → @img2), which the Studio writes back the model's way when it sends (toModelPrompt: Seedream "Image 2"). */
+export type SwapOpenFrom = Pick<SwapTryView, "prompt" | "sent" | "sentNames" | "makerSettings" | "makerId" | "kind" | "maker">;
+export function swapModelDraftOf(t: SwapOpenFrom, base: StudioDraft): StudioDraft | null {
+  const from = t.kind === "describe" ? "Describe & generate" : "Character swap";
+  const pictures: StudioPic[] = t.sent.flatMap((url, i) => (url ? [{ url, kind: "image" as const, label: t.sentNames[i] || `Picture ${i + 1}`, from }] : []));
+  if (!t.prompt.trim() || !pictures.length || !t.makerId) return null;
+  return { ...base, model: t.makerId, prompt: normalizeTags(t.prompt), pictures, sounds: [], settings: { ...base.settings, [t.makerId]: { ...t.makerSettings } }, template: null };
 }
 
 export function swapSentView(o: {
@@ -434,6 +443,12 @@ export type SwapTryView = {
   /** CS4: Seedream's own settings as the call got them (size, output format, background …; not its pictures, prompt or
    *  model) — before the call, as the run was asked */
   makerSettings: Record<string, StudioValue>;
+  /** DS1: the generation model's id (Seedream 5.5 Edit for Character swap; Describe & generate's pick) */
+  makerId: string;
+  /** DS1: what each picture in `sent` is ("Her face", a reference's name), by place */
+  sentNames: string[];
+  /** DS1: the meta prompt's name (Describe & generate's template; Character swap's match) */
+  metaName: string;
   /** Body match: SAM 3's mask of the woman (the room-only map's other input) */
   mask: string | null;
   prompt: string;
@@ -589,6 +604,9 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     result: status === "done" ? swapUrl : null,
     sent: sentRaw.map(s),
     makerSettings: isObjV(child?.inputs) ? swapParamsOf({ ...child.inputs, characterId: "" }, true) : swapParamsOf({ ...(s(inputs.size) ? { size: s(inputs.size) } : {}), ...(isObjV(inputs.params) ? inputs.params : {}) }, true),
+    makerId: isKrea2 ? "" : s(isObjV(child?.inputs) ? child.inputs.model : "") || (described ? s(inputs.maker) || SWAP_MODEL : SWAP_MODEL),
+    sentNames: described ? sentRaw.map((_, i) => (Array.isArray(inputs.refLabels) ? s(inputs.refLabels[i]) : "")) : swapSentLabels(body),
+    metaName: described ? s(inputs.templateName) || "Meta prompt" : `For ${controlNameOf(match)}`,
     mask: maskUrl,
     prompt,
     asked,
