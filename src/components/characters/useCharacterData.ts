@@ -97,7 +97,12 @@ export type MadeWith = {
   loadingMore: boolean;
   /** read the next older page; resolves false only when the read failed (nothing to read / one in flight → true) */
   loadMore: () => Promise<boolean>;
+  /** SH1: the generation ids her grid hides as sheet builds (lib/sheetBuilds.ts; empty = none, or not read) */
+  sheetHidden: ReadonlySet<string>;
+  /** SH1: one generation hidden from her grid / shown again (POST /api/characters/sheet-builds); false = it failed */
+  setSheet: (generationId: string, hide: boolean) => Promise<boolean>;
 };
+const NO_SHEET: ReadonlySet<string> = new Set();
 
 /** a GET's JSON, or null on any failure (offline, a refusal) */
 async function getJson<T>(url: string): Promise<T | null> {
@@ -111,17 +116,18 @@ async function getJson<T>(url: string): Promise<T | null> {
 
 /** the character's rows (the match, no sound, nothing archived / cleared — GET /api/characters/made-with), newest first
  *  by created_at, then id: the first page, the page older than a cursor, or the rows by id */
-async function readMadeWith(id: string, more: { at?: string; atId?: string | null; ids?: readonly string[] } = {}): Promise<{ rows: GenRow[] | null; error: string | null }> {
+async function readMadeWith(id: string, more: { at?: string; atId?: string | null; ids?: readonly string[] } = {}): Promise<{ rows: GenRow[] | null; error: string | null; sheetHidden?: string[] }> {
   const q = new URLSearchParams({ id });
   if (more.ids) q.set("ids", more.ids.join(","));
   if (more.at) q.set("at", more.at);
   if (more.atId) q.set("atId", more.atId);
   try {
     const res = await fetch(`/api/characters/made-with?${q}`, { cache: "no-store" });
-    const body = (await res.json().catch(() => null)) as { rows?: GenRow[]; error?: string; runs?: FeedRunRow[]; runsAsked?: string[] } | null;
+    const body = (await res.json().catch(() => null)) as { rows?: GenRow[]; error?: string; runs?: FeedRunRow[]; runsAsked?: string[]; sheetHidden?: unknown } | null;
     if (!res.ok || !body?.rows) return { rows: null, error: body?.error ?? `The rows could not be read (${res.status}).` };
     if (Array.isArray(body.runs) && Array.isArray(body.runsAsked)) noteRuns(body.runs, body.runsAsked);
-    return { rows: body.rows, error: null };
+    const sheetHidden = Array.isArray(body.sheetHidden) ? body.sheetHidden.filter((x): x is string => typeof x === "string") : undefined;
+    return { rows: body.rows, error: null, ...(sheetHidden ? { sheetHidden } : {}) };
   } catch (e) {
     return { rows: null, error: e instanceof Error ? e.message : String(e) };
   }
@@ -138,13 +144,24 @@ export function useMadeWith(id: string | null): MadeWith {
     setState(next);
   }, []);
   const busy = useRef(false);
+  // SH1: her sheet builds — every page's answer joined (per character), changed in place by setSheet
+  const [sheet, setSheetState] = useState<{ id: string; ids: ReadonlySet<string> } | null>(null);
+  const noteSheet = useCallback((cid: string, ids: readonly string[] | undefined) => {
+    if (!ids?.length) return;
+    setSheetState((cur) => {
+      const base = cur?.id === cid ? cur.ids : NO_SHEET;
+      if (ids.every((x) => base.has(x))) return cur?.id === cid ? cur : { id: cid, ids: base };
+      return { id: cid, ids: new Set([...base, ...ids]) };
+    });
+  }, []);
 
   // the first page (the mount, and the window's focus): merged by id — the older pages stay as they are
   const lastFirst = useRef(0);
   const load = useCallback(async () => {
     if (!id) return;
     lastFirst.current = Date.now();
-    const { rows: data, error: e } = await readMadeWith(id);
+    const { rows: data, error: e, sheetHidden } = await readMadeWith(id);
+    noteSheet(id, sheetHidden);
     const prev = stateRef.current?.id === id ? stateRef.current : null;
     if (e) {
       setError(e);
@@ -155,7 +172,7 @@ export function useMadeWith(id: string | null): MadeWith {
     const m = mergePage(prev?.rows ?? [], data ?? [], MADE_WITH_LIMIT);
     // the first page decides `hasMore` until an older page was read; after that the older pages' answer stands
     commit({ id, ...m, hasMore: prev && prev.pages > 1 ? prev.hasMore : m.hasMore, pages: Math.max(1, prev?.pages ?? 0) });
-  }, [id, commit]);
+  }, [id, commit, noteSheet]);
   useEffect(() => {
     queueMicrotask(() => void load());
   }, [load]);
@@ -197,7 +214,8 @@ export function useMadeWith(id: string | null): MadeWith {
     busy.current = true;
     setLoadingMore(true);
     try {
-      const { rows: data, error: e } = await readMadeWith(id, { at: s.oldest, atId: s.oldestId });
+      const { rows: data, error: e, sheetHidden } = await readMadeWith(id, { at: s.oldest, atId: s.oldestId });
+      noteSheet(id, sheetHidden);
       if (e || !data) {
         setError(e);
         return false;
@@ -213,7 +231,32 @@ export function useMadeWith(id: string | null): MadeWith {
       busy.current = false;
       setLoadingMore(false);
     }
-  }, [id, commit]);
+  }, [id, commit, noteSheet]);
+
+  // SH1: one generation hidden / shown again — at once on the page, then written; put back if the write failed
+  const setSheet = useCallback(
+    async (generationId: string, hide: boolean): Promise<boolean> => {
+      if (!id) return false;
+      const gid = generationId.toLowerCase();
+      const flip = (on: boolean) =>
+        setSheetState((cur) => {
+          const ids = new Set(cur?.id === id ? cur.ids : NO_SHEET);
+          if (on) ids.add(gid);
+          else ids.delete(gid);
+          return { id, ids };
+        });
+      flip(hide);
+      try {
+        const res = await fetch("/api/characters/sheet-builds", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, generation: gid, hide }) });
+        if (res.ok) return true;
+      } catch {
+        // offline: put it back below
+      }
+      flip(!hide);
+      return false;
+    },
+    [id],
+  );
 
   const rows = state?.id === id ? state.rows : null;
   const live = (rows ?? []).some(isInflightRow);
@@ -223,5 +266,6 @@ export function useMadeWith(id: string | null): MadeWith {
     return () => clearInterval(t);
   }, [live, tick]);
   const jobs = useMemo(() => (rows ? rows.map(rowToJob) : null), [rows]);
-  return { jobs, error, hasMore: !!rows && !!state?.hasMore, loadingMore, loadMore };
+  const sheetHidden = sheet?.id === id ? sheet.ids : NO_SHEET;
+  return { jobs, error, hasMore: !!rows && !!state?.hasMore, loadingMore, loadMore, sheetHidden, setSheet };
 }

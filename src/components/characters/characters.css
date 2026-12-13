@@ -286,6 +286,12 @@ button.pic{cursor:pointer}
 .ch-madeh .s{font-size:12.5px;color:var(--m-mute)}
 .ch-feedlink{font-size:12.5px;font-weight:500;color:var(--m-ink);text-decoration:none}
 .ch-feedlink:hover{text-decoration:underline}
+/* SH1: Show / Hide sheet builds — as quiet as the Feed link beside it; a sheet build shown again is faded */
+.ch-sheettog{font:inherit;font-size:12.5px;font-weight:500;color:var(--m-mute);background:none;border:0;padding:0;cursor:pointer}
+.ch-sheettog:hover{color:var(--m-ink);text-decoration:underline}
+.ch-sheettog[aria-pressed="true"]{color:var(--m-ink)}
+.ch-made .fd-tile.dim{opacity:.45;transition:opacity .15s}
+.ch-made .fd-tile.dim:hover,.ch-made .fd-tile.dim.open{opacity:1}
 .ch-madegrid{padding:0 2px}
 /* MP1 (2026-10-27): the sentinel after the grid — "Reading…" while an older page is read, else empty and 0 px high (the
    column's 10 px gap taken back: nothing is shown when there is nothing more) */
@@ -371,6 +377,7 @@ button.pic{cursor:pointer}
   .ch-madeh{align-items:center;gap:8px;padding:0 16px 4px}
   .ch-madeh .s{font-size:13px}
   .ch-feedlink{height:44px;display:flex;align-items:center;font-size:13px;font-weight:600}
+  .ch-sheettog{height:44px;display:flex;align-items:center;font-size:13px}
   .ch-pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:0 0 2px}
   .ch-pgrid .fd-tile{aspect-ratio:9/16 !important}
   .ch-more{padding:10px 16px 0;font-size:13px}

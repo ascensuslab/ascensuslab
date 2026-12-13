@@ -150,9 +150,10 @@ check("A the columns: the inputs' place / photo / reel and the definition's name
     /`\/api\/characters\/stats\?ids=\$\{list\.slice\(i, i \+ STATS_CHUNK\)\.join\(","\)\}`/.test(data),
   ], [true, true, true]);
   check("D a page's answer carries its runs (the in-flight re-read none); laid into the runs store before the rows are returned", [
-    /if \(q\.has\("ids"\)\) return NextResponse\.json\(\{ rows \}\);\s*const runs = await readRowRuns\(admin, user\.id, rows\);/.test(route),
-    /runs \? \{ rows, runs: runs\.runs, runsAsked: runs\.asked \} : \{ rows \}/.test(route),
-    /if \(Array\.isArray\(body\.runs\) && Array\.isArray\(body\.runsAsked\)\) noteRuns\(body\.runs, body\.runsAsked\);\s*return \{ rows: body\.rows, error: null \};/.test(data),
+    // REPIN (SH1, 12-13): the runs are read beside her sheet builds (readSheetHidden), and the answer spreads both
+    /if \(q\.has\("ids"\)\) return NextResponse\.json\(\{ rows \}\);\s*const \[runs, sheetHidden\] = await Promise\.all\(\[readRowRuns\(admin, user\.id, rows\), readSheetHidden\(/.test(route),
+    /\{ rows, \.\.\.\(runs \? \{ runs: runs\.runs, runsAsked: runs\.asked \} : \{\}\), \.\.\.\(sheetHidden \? \{ sheetHidden \} : \{\}\) \}/.test(route),
+    /if \(Array\.isArray\(body\.runs\) && Array\.isArray\(body\.runsAsked\)\) noteRuns\(body\.runs, body\.runsAsked\);\s*const sheetHidden = [^\n]*\n\s*return \{ rows: body\.rows, error: null,/.test(data),
   ], [true, true, true]);
   check("D the store: noteRuns keeps them as read (both rounds asked) and tells the page; its own read uses the same rule", [
     /export function noteRuns\(rows: readonly FeedRunRow\[\], were: readonly string\[\]\): void \{\s*seed\(\);/.test(store),

@@ -556,7 +556,8 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     /limit\(|mergePage|load\(/.test(tick), /setInterval\(\(\) => void load\(\)/.test(data),
   ], [true, true, true, true, true, true, false, false]);
   check("(j) the first page: on the mount and on the window's focus, ≤ once per 15 s since the last first-page read", [
-    /lastFirst\.current = Date\.now\(\);\s*const \{ rows: data, error: e \} = await readMadeWith\(id\);/.test(data),
+    // REPIN (SH1, 12-13): the first page's answer also carries her sheet builds (`sheetHidden`)
+    /lastFirst\.current = Date\.now\(\);\s*const \{ rows: data, error: e, sheetHidden \} = await readMadeWith\(id\);/.test(data),
     /const onFocus = \(\) => \{\s*if \(Date\.now\(\) - lastFirst\.current >= MADE_WITH_LIVE_MS\) void load\(\);\s*\};\s*window\.addEventListener\("focus", onFocus\);/.test(data),
   ], [true, true]);
 }

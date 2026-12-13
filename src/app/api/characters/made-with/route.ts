@@ -4,6 +4,7 @@ import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { readUuid } from "@/lib/charactersServer";
 import { MADE_WITH_MAX_IDS, MADE_WITH_PAGE, madeWithRows, readRowRuns } from "@/lib/characterRowsServer";
 import { olderThanFilter } from "@/components/feed/olderRows";
+import { readSheetHidden } from "@/lib/sheetBuildsServer";
 
 // A character's "made with" rows (the character page's grid) — the Feed's row columns (lib/jobs ROW_COLUMNS).
 //   GET ?id=<character>                     → { rows } the newest page (200), newest first by created_at, then id
@@ -13,6 +14,9 @@ import { olderThanFilter } from "@/components/feed/olderRows";
 // rows name and their batches (characterRowsServer readRowRuns), which the page lays into the Feed's runs store
 // (useFeedRuns noteRuns) instead of reading them from the browser in two more trips. A failed runs read → no `runs`:
 // the page reads them itself, as before. The in-flight re-read carries none (its rows' runs came with their page).
+// SH1 (2026-12-13): a page also answers `sheetHidden` — the ids her grid hides as sheet builds (lib/sheetBuilds.ts): with
+// the newest page her whole stored list plus the page's rows of marked runs, with an older page those rows. A failed read
+// → no `sheetHidden`: the grid hides nothing, as before.
 // Service role, scoped to the account's rows (src/lib/characterRowsServer.ts says why the server reads them). Reads only.
 
 const AT_RE = /^\d{4}-\d{2}-\d{2}[T ][\d:.]+(Z|[+-]\d{2}(:?\d{2})?)?$/;
@@ -45,8 +49,8 @@ export async function GET(req: NextRequest) {
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as { params?: unknown }[];
     if (q.has("ids")) return NextResponse.json({ rows });
-    const runs = await readRowRuns(admin, user.id, rows);
-    return NextResponse.json(runs ? { rows, runs: runs.runs, runsAsked: runs.asked } : { rows });
+    const [runs, sheetHidden] = await Promise.all([readRowRuns(admin, user.id, rows), readSheetHidden(admin, user.id, id, rows as { id?: unknown; params?: unknown }[], !at)]);
+    return NextResponse.json({ rows, ...(runs ? { runs: runs.runs, runsAsked: runs.asked } : {}), ...(sheetHidden ? { sheetHidden } : {}) });
   } catch (e) {
     return failed(e);
   }

@@ -111,6 +111,8 @@ export type FeedTileProps = {
   ct?: CtTileMark;
   /** OC3: a Clean outfit's try — the one the system kept, or the other; absent = none */
   keep?: KeptTag;
+  /** SH1: drawn faded — a character page's sheet build shown again by "Show sheet builds" (lib/sheetBuilds.ts) */
+  dim?: boolean;
 };
 
 /** OC3: the Kept / Not kept tag's words (TileTag's value: no day) */
@@ -136,7 +138,7 @@ export function sameTileProps(a: FeedTileProps, b: FeedTileProps): boolean {
   return ka.length === Object.keys(b).length && ka.every((k) => (k === "it" ? sameItem(a.it, b.it) : k === "savedIn" ? sameEntry(a.savedIn, b.savedIn) : Object.is(a[k], b[k])));
 }
 
-export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, savedIn, onQuickSave, ct, keep }: FeedTileProps) {
+export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, savedIn, onQuickSave, ct, keep, dim = false }: FeedTileProps) {
   const [hover, setHover] = useState(false);
   // an old row carries no length: the file's own, once the hover video (or a poster-less probe) reads it
   const [metaLen, setMetaLen] = useState(0);
@@ -175,7 +177,7 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
   const quick = done && !select && !!onQuickSave && !!it.job.dbId ? (e: MouseEvent<HTMLElement>) => onQuickSave(it.key, e.currentTarget.getBoundingClientRect()) : undefined;
   return (
     <div
-      className={`fd-tile ${it.status}${q ? ` queued${src ? "" : " bare"}` : ""}${open && !select ? " open" : ""}${select && !pickable ? " off" : ""}${on ? " on" : ""}`}
+      className={`fd-tile ${it.status}${q ? ` queued${src ? "" : " bare"}` : ""}${open && !select ? " open" : ""}${select && !pickable ? " off" : ""}${on ? " on" : ""}${dim ? " dim" : ""}`}
       title={liveWords ?? q?.line}
       style={{ ...(square ? {} : { flex: tileFlex(it.ar, h) }), aspectRatio: square ? "1 / 1" : it.ar.toFixed(4) }}
       data-key={it.key}

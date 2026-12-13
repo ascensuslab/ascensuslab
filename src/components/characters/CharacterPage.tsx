@@ -360,6 +360,8 @@ export default function CharacterPage({ id }: { id: string }) {
   const { names: useNames, uses } = useUses(tags);
   const roles = useRolesReady();
   const made = useMadeWith(cid);
+  // SH1: her sheet builds, left out of her Generations grid (MadeWith; lib/sheetBuilds.ts)
+  const sheet = useMemo(() => ({ hidden: made.sheetHidden, set: made.setSheet }), [made.sheetHidden, made.setSheet]);
 
   const avatar = c ? characterAvatar(c) : null;
   // the ambient: her avatar, else her first picture on the page (a slot by number, then an extra); none → off
@@ -804,7 +806,7 @@ export default function CharacterPage({ id }: { id: string }) {
 
       {tab === "voice" && <VoiceSection voices={myVoices} phone={phone} rv={{ characterId: c.id, name: c.name, allVoiceIds: agencyVoices.voices.map((v) => v.voice_id) }} />}
 
-      <MadeWith c={c} characters={all ?? []} jobs={made.jobs} shape={shape} size={size} phone={phone} more={made} />
+      <MadeWith c={c} characters={all ?? []} jobs={made.jobs} shape={shape} size={size} phone={phone} more={made} sheet={sheet} />
     </div>
   );
 }

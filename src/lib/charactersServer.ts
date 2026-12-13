@@ -147,6 +147,9 @@ let addedByWarned = false;
  *  older characters). */
 export const characterPrefix = (userId: string, id: string): string => `characters/${userId}/${id}`;
 
+/** the settings keys the routes read and write (readSettings); any other stored key is kept by a write (SH1) */
+const SETTINGS_KEYS: ReadonlySet<string> = new Set(["resolution", "ratio", "describe", "body", "look", "ct_model", "krea2", "card_cover"]);
+
 /** A stored settings object → only the known keys (the routes validate before writing). */
 function readSettings(v: unknown): CharacterSettings {
   if (!v || typeof v !== "object" || Array.isArray(v)) return {};
@@ -564,7 +567,11 @@ export async function updateCharacter(
       ...(fields.settings.krea2 === undefined && stored.krea2 ? { krea2: stored.krea2 } : {}),
       ...(fields.settings.card_cover === undefined && stored.card_cover ? { card_cover: stored.card_cover } : {}),
     };
-    if (Object.keys(keep).length) write = { ...fields, settings: { ...fields.settings, ...keep } };
+    // SH1: every stored key this route does not write — sheet_builds (lib/sheetBuilds.ts), retired, native_export … —
+    // stays as stored (readSettings leaves them out, so the browser's settings never carry them)
+    const raw = (cur as { settings?: unknown } | null)?.settings;
+    const others = raw && typeof raw === "object" && !Array.isArray(raw) ? Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([k]) => !SETTINGS_KEYS.has(k))) : {};
+    if (Object.keys(keep).length || Object.keys(others).length) write = { ...fields, settings: { ...others, ...fields.settings, ...keep } as CharacterSettings };
   }
   const { data, error } = await admin
     .from("characters")
