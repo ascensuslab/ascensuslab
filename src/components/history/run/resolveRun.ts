@@ -3,6 +3,7 @@
 // the old run address's redirect: a child run (a batch's item) → its parent + "c-NNN"; a short id ("fde5", up to the
 // whole hex) → the newest of the user's runs that starts with it.
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { nounOf } from "@/components/runs/runModel";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
@@ -13,7 +14,11 @@ const asUuid = (hex32: string) => `${hex32.slice(0, 8)}-${hex32.slice(8, 12)}-${
 
 /** → the canonical path (`/history/<uuid>` or `/history/<parent uuid>/c-005`), or null when the user has no such run */
 export async function resolveRunPath(id: string, item: string | null = null): Promise<string | null> {
-  const sb = await createClient();
+  return resolveRunPathWith(await createClient(), id, item);
+}
+
+/** resolveRunPath with the client handed in (the cookie-bound one; OP9 (v): the redirect routes and their golden) */
+export async function resolveRunPathWith(sb: SupabaseClient, id: string, item: string | null = null): Promise<string | null> {
   let uuid: string | null = null;
   if (UUID_RE.test(id)) uuid = id.toLowerCase();
   else {
