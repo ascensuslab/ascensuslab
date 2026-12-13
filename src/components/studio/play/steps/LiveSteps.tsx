@@ -14,6 +14,9 @@
 // the model that is actually used … a clear view of what's been inputted to that model … click a button from there and
 // it will take us to that model, standalone model with those inputs"): a text reads as two lines with Show and Copy —
 // Show opens it big (BigText); the model step (`main`) stands out and carries "Open in <model>" (`open` → `onOpen`).
+// LS3b (13:29Z, the owner: "The show prompt, I think, should also show the references used there"): the big view shows
+// the step's pictures and videos above its words, numbered per kind as the prompt names them (Image 1 …, Video 1 …);
+// a tap opens it in the Lightbox.
 
 import { Icon } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
@@ -42,8 +45,17 @@ const wordsIn = (t: string): number => (t.trim() ? t.trim().split(/\s+/).length 
 /** "Full prompt" → "full prompt" (the first letter only: "Neon" stays) */
 const lowerFirst = (t: string): string => (t ? t[0].toLowerCase() + t.slice(1) : t);
 
-/** a step's text big enough to read: its name, its words, Copy, ×; Esc and the scrim close it. Read only. */
-export function BigText({ title, text, onClose }: { title: string; text: string; onClose: () => void }) {
+/** "Image 1", "Video 2": each picture or video numbered within its kind, in the order sent (the app's @Image1 / @Video1) */
+const refNamesOf = (media: readonly LiveMedia[]): string[] => {
+  const seen = { image: 0, video: 0 };
+  return media.map((m) => `${m.kind === "video" ? "Video" : "Image"} ${++seen[m.kind]}`);
+};
+
+/** a step's text big enough to read: its name, its words, Copy, ×; Esc and the scrim close it. Read only. LS3b: `media` =
+ *  the references that step used, above the words (a tap closes this and opens it in the Lightbox via `onZoom`) */
+export function BigText({ title, text, onClose, media, onZoom }: { title: string; text: string; onClose: () => void; media?: readonly LiveMedia[]; onZoom?: (url: string) => void }) {
+  const refs = media ?? [];
+  const names = refNamesOf(refs);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -65,6 +77,27 @@ export function BigText({ title, text, onClose }: { title: string; text: string;
             {Icon.x(11)}
           </button>
         </div>
+        {refs.length ? (
+          <div className="ls-bigrefs" aria-label="References">
+            {refs.map((m, i) => (
+              <button
+                key={`${m.url}-${i}`}
+                type="button"
+                className="rf"
+                onClick={onZoom ? () => { onClose(); onZoom(m.url); } : undefined}
+                disabled={!onZoom}
+                title={m.label ? `${names[i]} · ${m.label}` : names[i]}
+                aria-label={`${names[i]}${m.label ? `, ${m.label.toLowerCase()}` : ""}: see it bigger`}
+              >
+                <span className="th">
+                  <Media url={m.url} kind={m.kind} controls={false} />
+                  {m.kind === "video" ? <span className="pl">{Icon.play(10)}</span> : null}
+                </span>
+                <span className="nm">{names[i]}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
         <p className="ls-bigtext" tabIndex={0}>
           {text}
         </p>
@@ -125,7 +158,7 @@ export function LiveStepRow({ s, onZoom, onOpen, all }: { s: LiveStep; onZoom?: 
               {ToolIcon.copy(12)} Copy
             </button>
           </div>
-          {big ? <BigText title={s.textLabel && !s.name.toLowerCase().includes(s.textLabel.toLowerCase()) ? `${s.name} · ${s.textLabel}` : s.name} text={s.text} onClose={() => setBig(false)} /> : null}
+          {big ? <BigText title={s.textLabel && !s.name.toLowerCase().includes(s.textLabel.toLowerCase()) ? `${s.name} · ${s.textLabel}` : s.name} text={s.text} media={media} onZoom={onZoom ? (url) => onZoom(url, all) : undefined} onClose={() => setBig(false)} /> : null}
         </div>
       ) : null}
       {s.rows?.length ? (
