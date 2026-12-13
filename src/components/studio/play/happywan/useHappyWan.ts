@@ -5,6 +5,7 @@
 // (its Atlas schema, as a plain model's rows, less what the engine fills), Generate's price, and the press: ONE run of
 // the system workflow "HappyWan swap" (/api/studio/happywan), a try of the strip like every engine's (the owner, 12-12:
 // "you're just adding an engine"). The Output side is the Studio's own: nothing here reads tries.
+// HFD4: her 360° videos (her page's) as her suggested references in place of her pictures, their seconds in the price.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "@/components/ui/feedback";
@@ -16,10 +17,12 @@ import type { CharacterWithAssets } from "@/lib/characters";
 import type { CatalogModel } from "@/lib/models/types";
 import { HW_EXTRAS_MAX, HW_MODEL, HW_OWN_FIELDS, HW_PROMPT_MAX, HW_REF_KEYS, HW_REF_NAMES, HW_STARTS, clipSecondsOf, hwImagesOf, hwUsdOf, type HwRefKey } from "@/lib/happywan/model";
 import {
-  HW_ENGINE, HW_NAME, hwBarPrompt, hwBlocked, hwDescriptionOf, hwExtrasOf, hwHerDefaults, hwHerOf, hwRunInputs, hwSetExtra, hwSetHer, hwSettingsValue, hwTagOf, readHwSettings, type HwSettings,
+  HW_ENGINE, HW_NAME, hwBarPrompt, hwBlocked, hwDescriptionOf, hwExtrasOf, hwHerOf, hwOwnOf, hwRunInputs, hwSetExtra, hwSetHer, hwSetVids, hwSettingsValue, hwTagOf, hwVideoTagOf, hwVidsOf,
+  readHwSettings, type HwSettings,
 } from "@/lib/studio/happywanEngine";
 import type { NewTry } from "../useStudioRuns";
 import { startVideoSwap } from "../swapVideo/useSwapVideo";
+import { useMediaSize } from "../useMediaSize";
 
 const PRICE_PAUSE_MS = 400;
 
@@ -56,8 +59,23 @@ export function useHappyWan(opts: {
   const setReel = useCallback((p: StudioPic | null) => setDraft((d) => ({ ...d, pictures: p ? [picUsed(p, true)] : [] })), [setDraft]);
 
   // ── her pictures ──
-  const own = useMemo(() => hwHerDefaults(character), [character]);
+  // HFD4: her 360° videos in place of her pictures when her page has them
+  const ownOf = useMemo(() => hwOwnOf(character), [character]);
+  const own = ownOf.refs;
   const refs = useMemo(() => hwHerOf(settings, characterId, own), [settings, characterId, own]);
+  const videos = useMemo(() => hwVidsOf(settings, characterId, ownOf.videos), [settings, characterId, ownOf.videos]);
+  /** one of her videos taken out (↶ on the add place puts hers back) */
+  const dropVideo = useCallback(
+    (url: string) => setSettings((s) => hwSetVids(s, characterId, videos.filter((v) => v.url !== url).map((v) => v.url))),
+    [setSettings, characterId, videos],
+  );
+  const vtagOf = useCallback((url: string | null | undefined) => hwVideoTagOf(videos, url), [videos]);
+  /** her videos' seconds together (HappyWan bills them; 45 s of videos at most); null = still reading or not known */
+  const videoMedia = useMemo(() => videos.map((v) => ({ url: v.url, kind: "video" as const })), [videos]);
+  const videoSizes = useMediaSize(videoMedia);
+  // (the sizes map fills as each video is read and re-renders this hook: read on every render)
+  const secondsEach = videos.map((v) => videoSizes.get(v.url)?.seconds);
+  const videoSeconds = secondsEach.every((n): n is number => typeof n === "number") ? secondsEach.reduce((a, n) => a + n, 0) : null;
   const setHer = useCallback((k: HwRefKey, v: string | null | undefined, label?: string) => setSettings((s) => hwSetHer(s, characterId, k, v, label)), [setSettings, characterId]);
   /** the bar replaced or took out this one of hers (↶ puts hers back) */
   const picked = useCallback((k: HwRefKey) => !!characterId && settings.herFor === characterId && settings.her[k] !== undefined, [characterId, settings.herFor, settings.her]);
@@ -79,16 +97,16 @@ export function useHappyWan(opts: {
     [extrasFull, setHer, setExtra, setPickFor],
   );
   /** HFD3: one of her suggested pictures taken out (↶ on the add place puts them back) */
-  const removedOwn = HW_REF_KEYS.some((k) => !!own[k] && !refs[k]);
+  const removedOwn = HW_REF_KEYS.some((k) => !!own[k] && !refs[k]) || ownOf.videos.some((o) => !videos.some((v) => v.url === o.url));
   const restoreOwn = useCallback(
-    () => setSettings((s) => ({ ...s, her: Object.fromEntries(Object.entries(s.her).filter(([, v]) => v !== "")) })),
+    () => setSettings((s) => ({ ...s, her: Object.fromEntries(Object.entries(s.her).filter(([, v]) => v !== "")), vids: null })),
     [setSettings],
   );
   const tagOf = useCallback((url: string | null | undefined) => hwTagOf(refs, url, extras), [refs, extras]);
   const description = useMemo(() => hwDescriptionOf(character), [character]);
 
   // ── HFD2: the prompt box — the engine's prompt for what is sent until it is typed over (Reset = the engine's again) ──
-  const enginePrompt = useMemo(() => hwBarPrompt({ refs, extras, s: settings, description }), [refs, extras, settings, description]);
+  const enginePrompt = useMemo(() => hwBarPrompt({ refs, extras, videos, s: settings, description }), [refs, extras, videos, settings, description]);
   const ownPrompt = settings.prompt.trim() !== "";
   const prompt = ownPrompt ? settings.prompt : enginePrompt;
   const setPrompt = useCallback(
@@ -148,16 +166,17 @@ export function useHappyWan(opts: {
     return () => clearTimeout(t);
   }, [priceKey]);
   const outUsd = quote && quote.key === priceKey ? quote.usd : null;
-  const usd = seconds && outUsd !== null ? hwUsdOf(seconds, outUsd, settings.control) : null;
+  // HFD4: her videos' seconds billed at the same rate (not known yet = no price shown)
+  const usd = seconds && outUsd !== null && (!videos.length || videoSeconds !== null) ? hwUsdOf(seconds, outUsd, settings.control, videoSeconds ?? 0) : null;
 
   // ── Generate: one run, its try in the strip at once (a refusal takes it out again) ──
-  const blocked = !model ? (info?.err ?? "Reading HappyWan.") : hwBlocked({ reel, reading: reelReading, characterId, refs, extras });
+  const blocked = !model ? (info?.err ?? "Reading HappyWan.") : hwBlocked({ reel, reading: reelReading, characterId, refs, extras, videos, clipSeconds: seconds, videoSeconds });
   const generate = useCallback(async () => {
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     if (!draft || !reel) return;
     const id = crypto.randomUUID();
     // the stamp keeps her pictures as sent (her ★ may change later); the page's pictures = the reel alone
-    const frozen: HwSettings = { ...settings, herFor: characterId ?? "", her: Object.fromEntries(HW_REF_KEYS.map((k) => [k, refs[k] ?? ""])), extras };
+    const frozen: HwSettings = { ...settings, herFor: characterId ?? "", her: Object.fromEntries(HW_REF_KEYS.map((k) => [k, refs[k] ?? ""])), extras, vids: videos.map((v) => v.url) };
     const base = stampOf(draft);
     const stamp = { ...base, prompt: "", pictures: base.pictures.filter((p) => p.kind === "video"), settings: hwSettingsValue(frozen) };
     add({ id, at: Date.now(), model: HW_ENGINE, template: null, original: null, prompt: "", characterId, refs: hwImagesOf(refs, extras).map((i) => i.url) });
@@ -165,7 +184,7 @@ export function useHappyWan(opts: {
     const no = await startVideoSwap(
       {
         id,
-        inputs: hwRunInputs({ reel: reel.url, characterId, refs, extras, s: settings, description, gender: character?.gender, sent: sent.settings }),
+        inputs: hwRunInputs({ reel: reel.url, characterId, refs, extras, videos, s: settings, description, gender: character?.gender, sent: sent.settings }),
         ...(characterId ? { characterId } : {}),
         note: `Studio · ${HW_NAME}`,
         studio: stamp as unknown as Record<string, unknown>,
@@ -176,19 +195,21 @@ export function useHappyWan(opts: {
     if (!no.made) drop(id);
     else failed(id, no.why);
     toast({ kind: "err", title: "Not sent", detail: no.why });
-  }, [blocked, draft, reel, settings, characterId, refs, extras, description, character?.gender, sent.settings, add, select, drop, failed]);
+  }, [blocked, draft, reel, settings, characterId, refs, extras, videos, description, character?.gender, sent.settings, add, select, drop, failed]);
 
-  /** her pictures for the Lightbox (the reel is the page's own) */
+  /** her pictures and videos for the Lightbox (the reel is the page's own) */
   const lbExtra = useMemo<StudioPic[]>(
     () => [
+      ...videos.map((v) => ({ url: v.url, kind: "video" as const, label: "Her", from: vtagOf(v.url) || "Her" })),
       ...HW_REF_KEYS.flatMap((k) => (refs[k] ? [{ url: refs[k]!, kind: "image" as const, label: HW_REF_NAMES[k], from: tagOf(refs[k]) || "Her" }] : [])),
       ...extras.map((url) => ({ url, kind: "image" as const, label: "Her", from: tagOf(url) || "Her" })),
     ],
-    [refs, extras, tagOf],
+    [refs, extras, tagOf, videos, vtagOf],
   );
 
   return {
     settings, setSettings, reel, setReel, seconds, own, refs, setHer, picked, removedOwn, restoreOwn, extras, setExtra, extrasFull, pickFor, setPickFor, put, tagOf, description,
+    videos, dropVideo, vtagOf, videoSeconds,
     prompt, ownPrompt, setPrompt, resetPrompt, model, panel, formValues, sent, set, setParam, usd, blocked, generate, lbExtra,
   };
 }

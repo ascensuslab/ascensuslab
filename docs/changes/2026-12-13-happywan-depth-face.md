@@ -79,3 +79,35 @@ need to have the name of whats expected … it should just be references … wha
   lacks. Carousel: "Pick her" instead of "Face" / "Bust".
 - Kept: Seedance creative's "Product / Prop / Scene" add places (each tells Neon what the picture is; nothing is
   expected there).
+
+## HFD4 · her 360° videos as references (12-13 ~05:50Z)
+
+**The owner, 12-13 04:54Z:** "instead of the image references, we're gonna use video references" (the new "Full body
+360°" / "Face 360°" videos on the character pages). Tested in the thread 05:04–05:30Z on Isa and Katzu
+(/mnt/project-files/happywan-test/video-refs/): depth + face driver as 视频1, her Face 360 as 视频2, her Full body 360 as
+视频3, the outfit picture as 图1. The first try made up a new song for Isa (the 360s are silent; HappyWan remakes the sound
+from what it gets); with a SOUND line the music held (notes match to the original: Isa 0.41 → 0.93, Katzu 0.77 → 0.96).
+05:36Z: "this is super good … do we have all that ready to build?"
+- **Her suggested references:** a character whose page has 360° videos (`characters.turn.videos` — Elena, Isa, Katzu,
+  Valentine on 12-13; Valentine's are Elena's files) gets them as her suggested references IN PLACE of her pictures
+  (his words; the test sent no picture of her). The H.264 copy is sent (as the test), her face video first. One plain
+  list as HFD3: video tiles first, no tag, a click opens the Lightbox, × takes one out, ↶ on the add place puts hers back,
+  pictures can still be dropped in (the outfit as before). A character without videos: her pictures as before.
+- **Two prompts, picked by what is sent:** no video = the picture prompt, byte for byte as before (goldens P1–P7). Any
+  video = the video prompt (`hwVideoPrompt`): "视频2 and 视频3 show her turning around in a studio: use them only to see who
+  she is and her body from every angle; their turning, turntable, studio and light never appear in the video. Use 视频1
+  only for the movement, the camera, the layout of the place and the sound …", then the test's SOUND line ("the sound is
+  exactly the sound of 视频1, unchanged … 视频2 and 视频3 are silent and give no sound"), FACE from the face video, BODY from
+  the body video ("in every frame and from every angle"), OUTFIT "… nothing of the clothes in 视频2 and 视频3 remains". The
+  test's per-character hair and bust words were the test's own; the engine keeps its generic lines + her description.
+- **The run:** input `videos` ([{ url, role: face · body · her }], own storage, ≤ 3) → the prompt step's ports →
+  `reference_videos: [driver, …her videos]`.
+- **Billing:** HappyWan bills reference video seconds at the output rate — her two 360s (≈ 18–20 s) about double a
+  10 s reel's price (Elena's 8 s reel: $0.72 → $1.53, Atlas quote 12-13). The bar reads their length and adds it to the
+  price; HappyWan takes 45 s of videos in all, so Generate waits (with the reason) past that.
+- **Not built (flagged):** dropping any other video as a reference (the bar's reference place takes pictures; the reel
+  place takes the reel) — her page's 360° videos only.
+
+Gates: tsc 0 · lint 0 errors (53 warnings, as main) · happywan:golden 25/25 (V1–V6 new) · wan:golden 7/7 ·
+character-swap 297/297 · character-swap-video 225/225 · seedance-creative 22 · studio:play 139/139 · describe 76/76 ·
+voice-engine 19/19 · build clean. Not walked logged in.

@@ -35,6 +35,12 @@
 // but it shouldn't be like that"): her six places are suggestions, every one optional, + more pictures of her (extras,
 // after the six); a press needs one picture of her (a face, an angle, an expression, her bust or an extra). The prompt
 // follows what is sent; the bar's prompt box can replace it ({scene} = where the scene description goes).
+// HFD4 (the owner 12-13 04:54Z: "instead of the image references, we're gonna use video references"; his test of Isa and
+// Katzu 05:04–05:30Z, /mnt/project-files/happywan-test/video-refs/): her 360° videos (her page's "Face 360°" and "Full
+// body 360°", characters.turn.videos) as reference videos after the driver (视频2 …). With any of them the prompt is the
+// video one: 视频1 is the only video for the movement, the camera, the place and the SOUND; the others only show who she
+// is and her body, are silent, and their turning, studio and light never appear (05:24Z: without the SOUND lines HappyWan
+// made up a new song for Isa). HappyWan bills their seconds too.
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 
 export const HW_SLUG = "happywan-swap";
@@ -130,8 +136,28 @@ export function hwImagesOf(refs: HwRefs, extras: readonly string[] = []): { key:
   return list.map((x, i) => ({ ...x, token: `图${i + 1}` }));
 }
 /** HFD2: nothing of her to know her by — no face, angle, expression, bust or extra (the body's face is hidden). Pure. */
-export const hwNoHer = (refs: HwRefs, extras: readonly string[] = []): boolean => !refs.face && !refs.angle && !refs.expressions && !refs.bust && !extras.length;
+export const hwNoHer = (refs: HwRefs, extras: readonly string[] = [], videos: readonly HwVideo[] = []): boolean =>
+  !refs.face && !refs.angle && !refs.expressions && !refs.bust && !extras.length && !videos.length;
 export const HW_NO_HER = "Add a picture of her: her face, an angle, an expression, her bust or any other picture of her.";
+
+// ── HFD4: her reference videos (视频2 …, after the driver) ─────────────────────────────────────────────────────────
+/** what a video of her shows: her face (Face 360°), her body (Full body 360°), or her (anything else) */
+export type HwVideoRole = "face" | "body" | "her";
+export type HwVideo = { url: string; role: HwVideoRole };
+/** the most reference videos a press sends beside the driver (HappyWan takes 10 in all, 45 s together) */
+export const HW_VIDEOS_MAX = 3;
+/** HappyWan's longest reference videos together, the driver's seconds included (its schema: 45 s) */
+export const HW_VIDEO_TOTAL_S = 45;
+/** a video's role from its label, else its file's name ("Face 360°" / ".../face-360-….mp4" = face). Pure. */
+export function hwVideoRoleOf(label: string | null | undefined, url: string): HwVideoRole {
+  const t = `${label ?? ""} ${url.split("?")[0].split("/").pop() ?? ""}`;
+  return /face/i.test(t) ? "face" : /body/i.test(t) ? "body" : "her";
+}
+const ROLE_ORDER: Record<HwVideoRole, number> = { face: 0, her: 1, body: 2 };
+/** her videos in the order sent (her face first, then her, then her body — the 12-13 test's order). Pure. */
+export const hwVideoOrder = <T extends HwVideo>(videos: readonly T[]): T[] => [...videos].sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role]);
+/** the videos sent after the driver, each with its token (视频2 …). Pure. */
+export const hwVideosOf = (videos: readonly HwVideo[] = []): (HwVideo & { token: string })[] => videos.map((v, i) => ({ ...v, token: `视频${i + 2}` }));
 
 // ── the prompt (round 3's, /mnt/project-files/happywan-test/scripts/r3run.py prompt(), the generic body) ──────────────
 const and = (xs: readonly string[]): string => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -144,27 +170,31 @@ export const outfitWordsOf = (label: string | null | undefined): string => oneLi
 
 /** 视频1 as each control shows it: the first line's end, FACE's expressions, MOVEMENT (depth = the depth test's 3 lines;
  *  depthFace = the depth + face test's) */
-const VIDEO1: Record<HwControl, { use: string; looks: string; face: string; movement: string }> = {
+const VIDEO1: Record<HwControl, { use: string; useSound: string; looks: string; face: string; movement: string }> = {
   skeleton: {
     use: "Use 视频1 only for the movement and the camera; do not reference the person in the video.",
+    useSound: "Use 视频1 only for the movement, the camera and the sound; do not reference the person in the video.",
     looks: " In 视频1 she is marked by a dark area with a coloured pose skeleton inside it (body and arms as coloured lines, hands as small coloured lines, her face as thin white lines for the eyes, brows, nose and lips): she is where that dark area is, and the size and outline of the dark area say nothing about her body. The dark area and the skeleton lines never appear in the video.",
     face: "Her expressions, gaze, blinks and mouth movements follow the white face lines in 视频1 at the same moments.",
     movement: "MOVEMENT: follow the skeleton in 视频1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when 视频1 ends.",
   },
   depth: {
     use: "Use 视频1 only for the movement, the camera and the layout of the place; do not reference the person in the video.",
+    useSound: "Use 视频1 only for the movement, the camera, the layout of the place and the sound; do not reference the person in the video.",
     looks: " 视频1 is a grayscale depth map (near = white, far = black): it gives only positions, distances and movement, never her body shape, size or proportions, and its colours never appear in the video.",
     face: "Her expressions, gaze and mouth movements follow 视频1 at the same moments.",
     movement: "MOVEMENT: follow 视频1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and mouth movement at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when 视频1 ends.",
   },
   depthFace: {
     use: "Use 视频1 only for the movement, the camera and the layout of the place; do not reference the person in the video.",
+    useSound: "Use 视频1 only for the movement, the camera, the layout of the place and the sound; do not reference the person in the video.",
     looks: " 视频1 is a grayscale depth map (near = white, far = black): it gives only positions, distances and movement, never her body shape, size or proportions, and its colours never appear in the video. On her face in 视频1, thin red lines mark her lips (black inside the red lines = her mouth is open) and thin green lines and dots mark her eyelids, brows and pupils: they give only the movement of her mouth, eyes and brows, never the shape of her face, and the red and green marks never appear in the video.",
     face: "She is speaking: her lips follow the speech in the sound of 视频1, opening, closing and shaping the words exactly as the red lip lines in 视频1 do, at the same moments. Her blinks, gaze and brows follow the green lines in 视频1 at the same moments.",
     movement: "MOVEMENT: follow 视频1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when 视频1 ends.",
   },
   none: {
     use: "Use 视频1 only for the movement and the camera; do not reference the person in the video.",
+    useSound: "Use 视频1 only for the movement, the camera and the sound; do not reference the person in the video.",
     looks: " The woman in 视频1 is someone else: only her movement is used.",
     face: "Her expressions, gaze, blinks and mouth movements follow the woman in 视频1 at the same moments.",
     movement: "MOVEMENT: follow the woman in 视频1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when 视频1 ends.",
@@ -175,7 +205,8 @@ const VIDEO1: Record<HwControl, { use: string; looks: string; face: string; move
  *  words ("" = none), what drives her (HW2) and the scene description (HFD1, the depth maps only; "" = none). With all six
  *  pictures, no description and the skeleton it is round 3's prompt byte for byte; with the depth map, the depth test's;
  *  with the depth map + face and the scene, the depth + face test's. Pure. */
-export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; description?: string | null; outfitWords?: string | null; control?: HwControl; scene?: string | null }): string {
+export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; videos?: readonly HwVideo[]; description?: string | null; outfitWords?: string | null; control?: HwControl; scene?: string | null }): string {
+  if (o.videos?.length) return hwVideoPrompt({ ...o, videos: o.videos });
   const v = VIDEO1[o.control ?? HW_CONTROL_DEFAULT];
   const imgs = hwImagesOf(o.refs, o.extras);
   const tok = (keys: readonly HwImageKey[]) => imgs.filter((i) => keys.includes(i.key)).map((i) => i.token);
@@ -209,6 +240,46 @@ export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; descript
     "No captions, text, logos or writing anywhere. She is an adult woman in her early twenties. A real phone video.",
   ].join("\n");
 }
+/** HFD4: the prompt with her videos (视频2 …) — the 12-13 test's (Isa and Katzu, video-refs/N-who-prompt-sound.txt) in the
+ *  engine's words: 视频1 alone gives the movement, the camera, the place and the sound (the SOUND line); her videos only
+ *  show who she is and her body, are silent, and their turning, studio and light never appear; with an outfit nothing of
+ *  their clothes remains. Her pictures, when there are any too, keep their 图 tokens beside them. Pure. */
+function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; videos: readonly HwVideo[]; description?: string | null; outfitWords?: string | null; control?: HwControl; scene?: string | null }): string {
+  const v = VIDEO1[o.control ?? HW_CONTROL_DEFAULT];
+  const imgs = hwImagesOf(o.refs, o.extras);
+  const vids = hwVideosOf(o.videos);
+  const tok = (keys: readonly HwImageKey[]) => imgs.filter((i) => keys.includes(i.key)).map((i) => i.token);
+  const vtok = (roles: readonly HwVideoRole[]) => vids.filter((x) => roles.includes(x.role)).map((x) => x.token);
+  const all = vids.map((x) => x.token);
+  const many = all.length > 1;
+  // her face: her face / her videos and her face pictures; else her bust, else her body video (its face shows)
+  const faceOwn = [...vtok(["face", "her"]), ...tok(["face", "angle", "expressions", "extra"])];
+  const face = faceOwn.length ? faceOwn : tok(["bust"]).length ? tok(["bust"]) : vtok(["body"]);
+  const grey = tok(["bust", "body"]);
+  const body = [...vtok(["body"]), ...grey];
+  const circle = tok(["body"])[0] ?? "";
+  const outfit = tok(["outfit"])[0] ?? "";
+  const shape = body.length ? body : face;
+  const description = sentence(oneLine(o.description ?? "", HW_DESCRIPTION_MAX));
+  const words = outfit ? outfitWordsOf(o.outfitWords) : "";
+  const scene = o.scene?.trim() === HW_SCENE_TOKEN ? HW_SCENE_TOKEN : sentence(oneLine(o.scene ?? "", HW_SCENE_MAX));
+  const uses = [`${and(face)} for her face and identity`, ...(body.length ? [`${and(body)} for her body shape`] : []), ...(outfit ? [`${outfit} for her outfit`] : [])];
+  return [
+    `Create a new video. Use ${clauses(uses)}. ${and(all)} ${many ? "show" : "shows"} her turning around in a studio: use ${many ? "them" : "it"} only to see who she is and her body from every angle; ${many ? "their" : "its"} turning, turntable, studio and light never appear in the video. ${v.useSound}${v.looks}`,
+    `SOUND: the sound is exactly the sound of 视频1, unchanged: the same speech and music at the same moments. ${and(all)} ${many ? "are" : "is"} silent and ${many ? "give" : "gives"} no sound.`,
+    `FACE: she is the exact same person as in ${and(face)} in every frame, from every angle, in every expression. ${v.face} In every frame her hair is exactly as in ${face[0] ?? ""}: the same colour, length and style.`,
+    ...(description ? [`HER LOOK: ${description}`] : []),
+    body.length
+      ? `BODY (most important): her body is exactly the body in ${and(body)}, 1 to 1, in every frame and from every angle, NOT the body of the woman in 视频1: her bust, waist, hips, thighs and butt have the same size and proportions as in ${and(body)}. The clothes never make her smaller or flatter.${grey.length ? ` The grey clothes in ${and(grey)} are never worn and never appear${circle ? `; the white circle in ${circle} only hides a face` : ""}.` : ""} Her bust moves naturally with her movements.`
+      : `BODY (most important): her body is exactly her body in ${and(face)}, in every frame, NOT the body of the woman in 视频1: her bust, waist, hips, thighs and butt have the same size and proportions as hers. The clothes never make her smaller or flatter. Her bust moves naturally with her movements.`,
+    outfit
+      ? `OUTFIT: she wears exactly the outfit in ${outfit} in every frame${words ? `: ${words}` : ""}, fitted to HER body from ${and(shape)}, complete from every angle. Nothing of the clothes of the woman in 视频1 and nothing of the clothes in ${and(all)} remains. She has no tattoos.`
+      : "OUTFIT: she wears one outfit in every frame, fitted to HER body, complete from every angle. Nothing of the clothes of the woman in 视频1 remains. She has no tattoos.",
+    v.movement,
+    scene ? `SETTING (the place, its colours and its light; 视频1 carries none of them): ${scene} The sound of 视频1.` : "SETTING: the place, light and sound of 视频1 around her.",
+    "No captions, text, logos or writing anywhere. She is an adult woman in her early twenties. A real phone video.",
+  ].join("\n");
+}
 /** HFD2: the bar's own prompt with the scene description written in where it says {scene} (none: the plain words). Pure. */
 export function hwFillScene(prompt: string, scene: string | null | undefined): string {
   const said = sentence(oneLine(scene ?? "", HW_SCENE_MAX)) || "The place and light of 视频1 around her.";
@@ -229,9 +300,10 @@ export const samUsdOf = (seconds: number): number => Math.ceil((seconds * HW_FPS
 export const controlUsdOf = (seconds: number, control: HwControl): number =>
   control === "skeleton" ? samUsdOf(seconds) : hwIsDepth(control) ? depthUsdOf(seconds) : 0;
 /** a press's price: HappyWan bills the driver's seconds as well as the video's (both = the clip), at the output rate
- *  (`outUsd` = the catalog's / the quote's price of the output alone), + what drives her. Pure. */
-export const hwUsdOf = (seconds: number, outUsd: number, control: HwControl = HW_CONTROL_DEFAULT): number =>
-  Math.round((outUsd * 2 + controlUsdOf(seconds, control)) * 10000) / 10000;
+ *  (`outUsd` = the catalog's / the quote's price of the output alone), + what drives her. HFD4: her reference videos'
+ *  seconds (`videoSeconds`, as long as they are) at the same rate. Pure. */
+export const hwUsdOf = (seconds: number, outUsd: number, control: HwControl = HW_CONTROL_DEFAULT, videoSeconds = 0): number =>
+  Math.round((outUsd * 2 + (seconds > 0 ? (outUsd / seconds) * videoSeconds : 0) + controlUsdOf(seconds, control)) * 10000) / 10000;
 /** HappyWan Reference-to-video at 480p on Atlas, a second of video (the catalog, 12-12: $0.045, -10 %) — the Engine
  *  menu's chip; a press reads the real quote on the account's key */
 export const HW_480_USD_PER_S = 0.045;
@@ -264,6 +336,8 @@ export type HwAsk = {
   extras: string[];
   /** HFD2: the bar's own prompt ("" = the engine's, written from what is sent) */
   prompt: string;
+  /** HFD4: her reference videos, after the driver (our storage only) */
+  videos: HwVideo[];
   /** HappyWan's other settings (its schema's), never one of the engine's own fields */
   params: Obj;
 };
@@ -284,7 +358,17 @@ export function readHwAsk(raw: Obj, isOwnUrl: (u: unknown) => boolean): HwAsk | 
     if (!extras.includes(u)) extras.push(u);
   }
   if (extras.length > HW_EXTRAS_MAX) return { error: `At most ${HW_EXTRAS_MAX} more pictures of her (${HW_MAX_PICS} in all).` };
-  if (hwNoHer(refs, extras)) return { error: HW_NO_HER };
+  const videos: HwVideo[] = [];
+  for (const v of Array.isArray(raw.videos) ? raw.videos : []) {
+    const url = s(isObj(v) ? v.url : v);
+    if (!url) continue;
+    if (!isOwnUrl(url)) return { error: "Her videos must be your own files." };
+    if (videos.some((x) => x.url === url)) continue;
+    const role = isObj(v) ? s(v.role) : "";
+    videos.push({ url, role: role === "face" || role === "body" || role === "her" ? role : hwVideoRoleOf("", url) });
+  }
+  if (videos.length > HW_VIDEOS_MAX) return { error: `At most ${HW_VIDEOS_MAX} videos of her.` };
+  if (hwNoHer(refs, extras, videos)) return { error: HW_NO_HER };
   const prompt = typeof raw.prompt === "string" ? raw.prompt.trim().slice(0, HW_PROMPT_MAX) : "";
   const control = hwControlOf(s(raw.control));
   const params: Obj = {};
@@ -300,6 +384,7 @@ export function readHwAsk(raw: Obj, isOwnUrl: (u: unknown) => boolean): HwAsk | 
     scene: raw.scene === true && hwIsDepth(control) && (!prompt || prompt.includes(HW_SCENE_TOKEN)),
     extras,
     prompt,
+    videos,
     params,
   };
 }
@@ -315,7 +400,7 @@ export const hwDefinition: WorkflowDefinition = {
   name: "Motion control",
   slug: HW_SLUG,
   version: HW_VERSION,
-  description: "A reel and her pictures → her, moving like the reel. What drives her: the skeleton (the reel's first 10 s, SAM 3's mask of the person, her area darkened with her pose skeleton drawn in over the real room), a depth map of the reel (alone, or with her face marks drawn on it; with a scene description for the colours), or the reel itself. Then one HappyWan Reference-to-video call with her face, a second angle, expressions, grey bust, grey body and the outfit, the driver as 视频1, and Alibaba's motion-only wording with her description.",
+  description: "A reel and her pictures → her, moving like the reel. What drives her: the skeleton (the reel's first 10 s, SAM 3's mask of the person, her area darkened with her pose skeleton drawn in over the real room), a depth map of the reel (alone, or with her face marks drawn on it; with a scene description for the colours), or the reel itself. Then one HappyWan Reference-to-video call with her face, a second angle, expressions, grey bust, grey body and the outfit (or her 360° videos after the driver), the driver as 视频1, and Alibaba's motion-only wording with her description.",
   inputs: [
     { key: "reel", type: "video", widget: "clip", label: "The reel", required: true, note: "its first 10 s with the skeleton (SAM 3 tracks 300 frames), 15 s otherwise" },
     { key: "control", type: "text", widget: "text", label: "What drives her", required: false, maxLength: 20, note: "skeleton (default) · depth · depthFace · none" },
@@ -327,6 +412,7 @@ export const hwDefinition: WorkflowDefinition = {
     pic("body", false),
     pic("outfit", false),
     { key: "extras", type: "json", widget: "json", label: "More pictures of her", required: false, note: `after her places, at most ${HW_EXTRAS_MAX}; a press needs one picture of her in all` },
+    { key: "videos", type: "json", widget: "json", label: "Her videos", required: false, note: `her 360° videos ({ url, role: face · body · her }) after the reel (视频2 …), at most ${HW_VIDEOS_MAX}; HappyWan bills their seconds too` },
     { key: "outfitWords", type: "text", widget: "text", label: "The outfit, in words", required: false, maxLength: HW_OUTFIT_WORDS_MAX, note: "its Library description" },
     { key: "description", type: "text", widget: "textarea", label: "Her description", required: false, maxLength: HW_DESCRIPTION_MAX, note: "her page's description, as it was at the press" },
     { key: "prompt", type: "text", widget: "textarea", label: "The prompt", required: false, maxLength: HW_PROMPT_MAX, note: "the bar's own (none = the engine's, written from what is sent); {scene} = where the scene description goes" },
@@ -354,7 +440,7 @@ export const hwDefinition: WorkflowDefinition = {
       with: {
         code: "// runs in src/lib/recipes/happywan.ts (lib/happywan/model.ts hwPrompt)",
         ports: {
-          inputs: ["refs", "extras", "description", "outfitWords", "control", "scene", "prompt"].map((k) => ({ key: k, type: "any", optional: true })),
+          inputs: ["refs", "extras", "videos", "description", "outfitWords", "control", "scene", "prompt"].map((k) => ({ key: k, type: "any", optional: true })),
           outputs: ["prompt", "images"].map((k) => ({ key: k, type: "any" })),
         },
       },

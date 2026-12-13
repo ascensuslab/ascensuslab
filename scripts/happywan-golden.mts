@@ -15,10 +15,14 @@
 //      her, the outfit's Library words, why Generate waits, the run's inputs (the engine's own fields never from the bar),
 //      her description switched off on her page for this engine
 //   $  the price: HappyWan bills the driver's seconds and the video's, + SAM 3 per 16 frames / the depth map per second
+//   V  HFD4: her 360° videos — hers by default in place of her pictures (H.264 copies, face first), the video prompt (the
+//      12-13 test's SOUND line and video-references words; the picture prompt untouched), the press read, the recipe (her
+//      videos after the driver), the bar's picks, the 45 s cap, their seconds in the price
 // `npm run happywan:golden`.
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import {
+  HW_VIDEO_TOTAL_S, HW_VIDEOS_MAX, hwVideoRoleOf, hwVideosOf,
   HW_CLIP_MAX_S, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
   type HwRefs,
 } from "@/lib/happywan/model";
@@ -34,6 +38,7 @@ import { LOOK_USES } from "@/lib/characterSwap/look";
 import { SWAP_BODY_LABEL, SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
 import type { CharacterWithAssets } from "@/lib/characters";
 import {
+  hwHerVideos, hwOwnOf, hwSetVids, hwVideoTagOf, hwVidsOf,
   HW_DEFAULTS, HW_ENGINE, hwBarPrompt, hwBlocked, hwDescriptionOf, hwExtrasOf, hwHerDefaults, hwHerOf, hwRunInputs, hwSetExtra, hwSetHer, hwSettingsValue, hwTagOf, isHwEngine, readHwSettings,
 } from "@/lib/studio/happywanEngine";
 
@@ -538,6 +543,133 @@ await ok("$1 the price: the video and the driver at HappyWan's rate, + SAM 3 per
   const m = hwMenuPrice((u) => `$${u.toFixed(2)}`);
   assert.equal(m.chip, "480p ≈ $0.10/s");
   assert.equal(m.full, 1.0045);
+});
+
+// ── V · HFD4: her 360° videos ──
+const turnOf = (videos: { url: string; label: string; h264?: string }[]) => ({ base: S("t/base"), frames: 60, width: 600, height: 800, videos });
+const isaTurn = turnOf([
+  { url: S("c/isa/turn-videos/full-body-360-882ece6e.mp4"), label: "Full body 360°", h264: S("c/isa/turn-videos/full-body-360-882ece6e-h264.mp4") },
+  { url: S("c/isa/turn-videos/face-360-6efd5278.mp4"), label: "Face 360°", h264: S("c/isa/turn-videos/face-360-6efd5278-h264.mp4") },
+]);
+const isa = { ...elena, turn: isaTurn } as unknown as CharacterWithAssets;
+const V2 = S("c/isa/turn-videos/face-360-6efd5278-h264.mp4");
+const V3 = S("c/isa/turn-videos/full-body-360-882ece6e-h264.mp4");
+const isaVids = [{ url: V2, role: "face" as const }, { url: V3, role: "body" as const }];
+const none6: HwRefs = { face: null, angle: null, expressions: null, bust: null, body: null, outfit: null };
+await ok("V1 her 360° videos: hers by default in place of her pictures — the H.264 copies, her face first", () => {
+  assert.equal(hwVideoRoleOf("Face 360°", "x.mp4"), "face");
+  assert.equal(hwVideoRoleOf("Full body 360°", "x.mp4"), "body");
+  assert.equal(hwVideoRoleOf("", S("u/face-360-1.mp4")), "face");
+  assert.equal(hwVideoRoleOf("", S("u/full-body-360-1-h264.mp4")), "body");
+  assert.equal(hwVideoRoleOf("Her walk", S("u/walk.mp4")), "her");
+  assert.deepEqual(hwHerVideos(isa), isaVids, "face then body (the test's order), the H.264 copies");
+  assert.deepEqual(hwHerVideos({ turn: turnOf([{ url: S("x/face-360.mp4"), label: "Face 360°" }]) } as unknown as CharacterWithAssets), [{ url: S("x/face-360.mp4"), role: "face" }], "no H.264 copy = the original");
+  assert.deepEqual(hwHerVideos(elena), []);
+  assert.deepEqual(hwHerVideos(null), []);
+  assert.deepEqual(hwOwnOf(isa), { refs: none6, videos: isaVids }, "her videos in place of her pictures");
+  assert.deepEqual(hwOwnOf(elena), { refs: hwHerDefaults(elena), videos: [] }, "no videos: her pictures as before");
+  assert.ok(hwHerVideos({ turn: turnOf([1, 2, 3, 4].map((i) => ({ url: S(`x/v${i}.mp4`), label: `V${i}` }))) } as unknown as CharacterWithAssets).length === HW_VIDEOS_MAX);
+  assert.deepEqual(hwVideosOf(isaVids).map((v) => v.token), ["视频2", "视频3"], "after the driver (视频1)");
+});
+const SOUND_LINE = "SOUND: the sound is exactly the sound of 视频1, unchanged: the same speech and music at the same moments. 视频2 and 视频3 are silent and give no sound.";
+await ok("V2 the video prompt: 视频1 alone for the movement, the place and the sound; her videos only show her; the picture prompt untouched", () => {
+  const outfitOnly: HwRefs = { ...none6, outfit: S("w/outfit.jpeg") };
+  const p = hwPrompt({ refs: outfitOnly, videos: isaVids, outfitWords: "pink top · cute", control: "depthFace", scene: "A hotel room." });
+  const lines = p.split("\n");
+  assert.equal(lines[0], "Create a new video. Use 视频2 for her face and identity, 视频3 for her body shape, and 图1 for her outfit. 视频2 and 视频3 show her turning around in a studio: use them only to see who she is and her body from every angle; their turning, turntable, studio and light never appear in the video. Use 视频1 only for the movement, the camera, the layout of the place and the sound; do not reference the person in the video. 视频1 is a grayscale depth map (near = white, far = black): it gives only positions, distances and movement, never her body shape, size or proportions, and its colours never appear in the video. On her face in 视频1, thin red lines mark her lips (black inside the red lines = her mouth is open) and thin green lines and dots mark her eyelids, brows and pupils: they give only the movement of her mouth, eyes and brows, never the shape of her face, and the red and green marks never appear in the video.");
+  assert.equal(lines[1], SOUND_LINE, "the 12-13 test's SOUND line (video-refs/2-isa-prompt-sound.txt)");
+  assert.match(lines[2], /^FACE: she is the exact same person as in 视频2 in every frame.* In every frame her hair is exactly as in 视频2: the same colour, length and style\.$/);
+  assert.match(p, /^BODY \(most important\): her body is exactly the body in 视频3, 1 to 1, in every frame and from every angle, NOT the body of the woman in 视频1:/m);
+  assert.ok(!p.includes("grey clothes"), "no grey pictures: no grey words");
+  assert.match(p, /^OUTFIT: she wears exactly the outfit in 图1 in every frame: pink top, fitted to HER body from 视频3, complete from every angle\. Nothing of the clothes of the woman in 视频1 and nothing of the clothes in 视频2 and 视频3 remains\. She has no tattoos\.$/m);
+  assert.match(p, /^SETTING \(the place, its colours and its light; 视频1 carries none of them\): A hotel room\. The sound of 视频1\.$/m);
+  assert.ok(!/图2/.test(p));
+  // one video; the skeleton's own first line with the sound
+  const one = hwPrompt({ refs: none6, videos: [isaVids[0]], control: "skeleton" });
+  assert.match(one, /^Create a new video\. Use 视频2 for her face and identity\. 视频2 shows her turning around in a studio: use it only to see who she is and her body from every angle; its turning, turntable, studio and light never appear in the video\. Use 视频1 only for the movement, the camera and the sound;/);
+  assert.match(one, /\n视频2 is silent and gives no sound\.|SOUND: .* 视频2 is silent and gives no sound\./);
+  assert.match(one, /^BODY \(most important\): her body is exactly her body in 视频2,/m, "no body video: her body from her face video");
+  assert.match(one, /^OUTFIT: she wears one outfit in every frame/m);
+  // her body video alone: her face from it too
+  assert.match(hwPrompt({ refs: none6, videos: [isaVids[1]], control: "depth" }), /^Create a new video\. Use 视频2 for her face and identity, and 视频2 for her body shape\./);
+  // with her pictures too: their 图 tokens beside the videos, the grey words only for the grey pictures
+  const mixed = hwPrompt({ refs: six, videos: isaVids, control: "depth" });
+  assert.match(mixed, /^Create a new video\. Use 视频2, 图1, 图2 and 图3 for her face and identity, 视频3, 图4 and 图5 for her body shape, and 图6 for her outfit\./);
+  assert.match(mixed, /The grey clothes in 图4 and 图5 are never worn and never appear; the white circle in 图5 only hides a face\./);
+  // no videos: the picture prompt exactly as before (P1–P6 pin it to the tests)
+  for (const control of ["skeleton", "depth", "depthFace", "none"] as const) assert.equal(hwPrompt({ refs: six, videos: [], control, scene: "x" }), hwPrompt({ refs: six, control, scene: "x" }));
+  assert.ok(!hwPrompt({ refs: six, control: "depthFace", scene: "x" }).includes("SOUND:"), "the picture prompt has no SOUND line");
+  // the prompt step passes them through
+  assert.equal(hwPromptOf({ refs: outfitOnly, videos: isaVids, control: "depthFace", scene: "A hotel room.", outfitWords: "pink top" }).prompt, p);
+  assert.deepEqual(hwPromptOf({ refs: outfitOnly, videos: [{ url: 3 }, { url: V2, role: "x" }, "y"] }).prompt, hwPrompt({ refs: outfitOnly }), "malformed videos left out");
+  assert.deepEqual(hwPromptOf({ refs: outfitOnly, videos: isaVids }).images, [S("w/outfit.jpeg")]);
+});
+await ok("V3 the press read: her videos own files only, once each, roles kept or read from the name, at most 3; a video of her is enough", () => {
+  const bare = { ...ask(), face: "", angle: "", expressions: "", bust: "", body: "", outfit: S("w/o.jpg") };
+  const a = readHwAsk({ ...bare, videos: [isaVids[0], isaVids[0], { url: V3 }, " "] }, own) as { videos: unknown; error?: string };
+  assert.equal(a.error, undefined, "her videos alone are enough");
+  assert.deepEqual(a.videos, isaVids, "once each; a missing role read from the file's name");
+  assert.deepEqual((readHwAsk({ ...bare, videos: [V2] }, own) as { videos: unknown }).videos, [isaVids[0]], "a bare url too");
+  assert.match((readHwAsk({ ...bare, videos: ["https://evil.example/v.mp4"] }, own) as { error: string }).error, /your own files/);
+  assert.match((readHwAsk({ ...bare, videos: [1, 2, 3, 4].map((i) => S(`v${i}.mp4`)) }, own) as { error: string }).error, /At most 3 videos/);
+  assert.equal((readHwAsk({ ...bare, videos: [] }, own) as { error: string }).error, HW_NO_HER);
+  assert.deepEqual((readHwAsk(ask(), own) as { videos: unknown }).videos, [], "none = none (old presses)");
+  const wf = systemWorkflow(hwDefinition);
+  assert.ok(wf.definition.inputs.some((i) => i.key === "videos" && i.type === "json" && !i.required));
+  const ports = (wf.definition.steps.find((s) => s.key === HW_STEP.prompt)!.with as { ports: { inputs: { key: string }[] } }).ports.inputs.map((p) => p.key);
+  assert.ok(ports.includes("videos"), "the prompt step's ports let them in");
+});
+await ok("V4 the recipe: her videos after the driver (视频1 = the driver, 视频2 … hers), the video prompt", async () => {
+  const wf = systemWorkflow(hwDefinition);
+  const calls: { key: string; fields?: Record<string, unknown> }[] = [];
+  const inputs: Record<string, unknown> = { ...ask(), face: "", angle: "", expressions: "", bust: "", body: "", outfit: S("w/o.jpg"), control: "depthFace", videos: isaVids, characterId: "c1" };
+  const answers: Record<string, Record<string, unknown>> = { clip: { url: S("u/clip.mp4"), cut: 10 }, depth: { url: S("u/d.mp4") }, depthFit: { url: S("u/fit.mp4") }, faceMarks: { url: S("u/marks.mp4") }, video: { video: S("g/out.mp4") } };
+  await happywan.run({
+    runId: "r", outline: wf.definition, input: (k) => inputs[k],
+    node: async (key, fields) => (calls.push({ key, fields }), answers[key] ?? {}),
+    code: async (key, fn, fields) => (calls.push({ key, fields }), fn(fields)),
+    map: async () => ({}), skip: async () => undefined,
+  });
+  const v = calls.find((c) => c.key === HW_STEP.video)!.fields!;
+  assert.deepEqual(v.reference_videos, [S("u/marks.mp4"), V2, V3]);
+  assert.deepEqual(v.reference_images, [S("w/o.jpg")]);
+  assert.equal(v.duration, 10);
+  assert.ok(String(v.prompt).split("\n")[1] === SOUND_LINE);
+});
+await ok("V5 the bar: her videos follow her; × takes one out, ↶ (null) puts hers back; the picks round-trip; another character = hers", () => {
+  const s0 = { ...HW_DEFAULTS };
+  assert.deepEqual(hwVidsOf(s0, "c1", isaVids), isaVids);
+  const s1 = hwSetVids(s0, "c1", [V3]);
+  assert.deepEqual(hwVidsOf(s1, "c1", isaVids), [isaVids[1]]);
+  assert.deepEqual(hwVidsOf(readHwSettings(hwSettingsValue(s1)), "c1", isaVids), [isaVids[1]], "round-trip");
+  const s2 = hwSetVids(s1, "c1", []);
+  assert.deepEqual(hwVidsOf(s2, "c1", isaVids), [], "all taken out");
+  assert.deepEqual(readHwSettings(hwSettingsValue(s2)).vids, [], "all taken out stays so after a reload");
+  assert.equal(readHwSettings(hwSettingsValue(s0)).vids, null, "none picked = hers");
+  assert.deepEqual(hwVidsOf(hwSetVids(s1, "c1", null), "c1", isaVids), isaVids, "↶ = hers");
+  assert.deepEqual(hwVidsOf(s1, "c2", []), [], "another character: hers (none)");
+  assert.equal(hwSetHer(s1, "c2", "outfit", S("o.png")).vids, null, "a pick for another character drops the videos picked for her");
+  assert.deepEqual(hwSetHer(s1, "c1", "outfit", S("o.png")).vids, [V3], "a pick for her keeps them");
+  assert.equal(hwSetExtra(s1, "c2", S("x.png"), true).vids, null);
+  assert.deepEqual(hwVidsOf(hwSetVids(s0, "c1", [S("old/face-360-x-h264.mp4")]), "c1", isaVids), [{ url: S("old/face-360-x-h264.mp4"), role: "face" }], "a url her page no longer has keeps its name's role");
+  assert.equal(hwVideoTagOf(isaVids, V3), "视频3");
+  // the run's inputs carry them; the engine's prompt in the box is the video one
+  const run = hwRunInputs({ reel: S("u/r.mp4"), characterId: "c1", refs: { ...none6, outfit: S("w/o.jpg") }, videos: isaVids, s: { ...HW_DEFAULTS, control: "depthFace" }, description: "", gender: "woman", sent: {} });
+  assert.deepEqual(run.videos, isaVids);
+  assert.ok(!("videos" in hwRunInputs({ reel: S("u/r.mp4"), characterId: "c1", refs: six, s: HW_DEFAULTS, description: "", gender: "woman", sent: {} })));
+  assert.match(hwBarPrompt({ refs: none6, extras: [], videos: isaVids, s: { outfitLabel: "", control: "depthFace" }, description: "" }), /^SOUND: /m);
+});
+await ok("V6 Generate: a video of her is enough; 45 s of videos at most; their seconds billed at HappyWan's rate", () => {
+  const reel = { url: S("u/r.mp4"), seconds: 12 };
+  assert.equal(hwBlocked({ reel, reading: false, characterId: "c1", refs: none6, videos: isaVids, clipSeconds: 12, videoSeconds: 20.08 }), null);
+  assert.equal(hwBlocked({ reel, reading: false, characterId: "c1", refs: none6, videos: [], clipSeconds: 12, videoSeconds: 0 }), HW_NO_HER);
+  assert.match(hwBlocked({ reel, reading: false, characterId: "c1", refs: none6, videos: isaVids, clipSeconds: 15, videoSeconds: 30.5 })!, /45 s of videos in all: the reel's 15 s and her videos' 31 s are 46 s/);
+  assert.equal(hwBlocked({ reel, reading: false, characterId: "c1", refs: none6, videos: isaVids, clipSeconds: 15, videoSeconds: null }), null, "not read yet: not blocked");
+  assert.equal(HW_VIDEO_TOTAL_S, 45);
+  // the 12-13 quote: Elena's 8 s reel, her two 360s (8.04 + 10.04 s) — Atlas $1.534; the output alone $0.36
+  assert.equal(hwUsdOf(8, 0.36, "none", 18.08), Math.round((0.72 + 0.045 * 18.08) * 10000) / 10000);
+  assert.ok(Math.abs(hwUsdOf(8, 0.36, "none", 18.08) - 1.534) < 0.002);
+  assert.equal(hwUsdOf(10, 0.45, "depth", 0), hwUsdOf(10, 0.45, "depth"), "no videos: as before");
 });
 
 console.log(`happywan:golden ${n}/${n}`);
