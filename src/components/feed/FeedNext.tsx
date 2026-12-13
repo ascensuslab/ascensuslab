@@ -368,7 +368,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   // SV3b: read fresh on mount (a folder made or renamed elsewhere shows without a reload — freshSavedTree de-duplicates)
   const tree = useSavedTree({ fresh: true });
   const markRows = useMemo(() => all.filter(selectableItem).map(rowIdOf), [all]);
-  const { marks, refresh: refreshMarks, add: addMark } = useSavedMarks(markRows);
+  // F2: the marks the document's early first screen read paint first (useSavedMarks' own read replaces them)
+  const { marks, refresh: refreshMarks, add: addMark } = useSavedMarks(markRows, store.firstMarks);
   // folders this page just saved into → their paths (until the tree's re-read names them)
   const [fresh, setFresh] = useState<ReadonlyMap<string, string>>(() => new Map());
   const savedIn = useMemo(() => savedInOf(marks, tree.folders, fresh), [marks, tree.folders, fresh]);

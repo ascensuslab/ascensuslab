@@ -3,10 +3,12 @@
 // say), the selects the Feed asks, nothing else:
 //   generations   .select(cols).is(c, null).not("status", "in", "(a,b)").order(c, { ascending }).limit(n)
 //                 cols with `params:params_lite` → the row's lite params (its `params_lite`); a whole read → `params`
+//                 F2 (feed-early-golden): .in(c, values), .gt(c, v) (text order: the fixtures' times are one format),
+//                 .abortSignal(s) (ignored); select("id") → the ids only
 //   workflow_runs .select(cols).in("id", ids) — started_by / created_at only when asked, the Clean outfit facts and
 //                 the batch embedded (`parent:parent_run_id(…)` → the parent row or null when not visible)
 //   saved_items   .select("generation_id, folder_id").in("generation_id", ids)
-// Faults on demand (noLite, noTrash, noStartedBy, embedFails, failRuns, throwRuns, failMarks, failRows) and a log of
+// Faults on demand (noLite, noTrash, noStartedBy, embedFails, failRuns, throwRuns, failMarks, failRows, failIds) and a log of
 // every read (table, cols, filters, start, end) so a golden can see what ran, in what order, side by side.
 
 export type GenFixture = {
@@ -24,6 +26,8 @@ export type World = { account: string; generations: GenFixture[]; runs: RunFixtu
 export type Faults = {
   noLite?: boolean; noTrash?: boolean; noStartedBy?: boolean; embedFails?: boolean;
   failRuns?: boolean; throwRuns?: boolean; failMarks?: boolean; failRows?: boolean;
+  /** F2: a generations read of the ids only (the gap check) answers an error */
+  failIds?: boolean;
   /** ms each read takes (a timer) — 0 = answered on the next tick */
   delay?: Partial<Record<"generations" | "workflow_runs" | "saved_items", number>>;
 };
@@ -52,13 +56,23 @@ export function fakeDb(world: World, faults: Faults = {}, clock: () => number = 
     const filters: string[] = [];
     const isNull: string[] = [];
     const notIn: [string, string[]][] = [];
+    const inList: [string, string[]][] = [];
+    const greater: [string, string][] = [];
     let order: { col: string; asc: boolean } | null = null;
     let limit = Infinity;
     const answer = () => {
       if (faults.failRows) return err("57014", "canceling statement due to statement timeout");
+      if (faults.failIds && cols.trim() === "id") return err("57014", "canceling statement due to statement timeout");
       if (faults.noLite && cols.includes("params_lite")) return err("42883", "function params_lite(generations) does not exist");
       if (faults.noTrash && isNull.includes("trashed_at")) return err("42703", "column generations.trashed_at does not exist");
-      let rows = mine(world.generations).filter((g) => isNull.every((c) => (g as Record<string, unknown>)[c] == null) && notIn.every(([c, vs]) => !vs.includes(String((g as Record<string, unknown>)[c]))));
+      const at = (g: GenFixture, c: string) => (g as Record<string, unknown>)[c];
+      let rows = mine(world.generations).filter(
+        (g) =>
+          isNull.every((c) => at(g, c) == null) &&
+          notIn.every(([c, vs]) => !vs.includes(String(at(g, c)))) &&
+          inList.every(([c, vs]) => vs.includes(String(at(g, c)))) &&
+          greater.every(([c, v]) => at(g, c) != null && String(at(g, c)) > v),
+      );
       if (order) {
         const { col, asc } = order;
         rows = [...rows].sort((a, b) => {
@@ -68,6 +82,7 @@ export function fakeDb(world: World, faults: Faults = {}, clock: () => number = 
         });
       }
       const lite = cols.includes("params:params_lite");
+      if (cols.trim() === "id") return { data: rows.slice(0, limit).map((g) => ({ id: g.id })), error: null };
       const data = rows.slice(0, limit).map((g) => {
         const o: Record<string, unknown> = {};
         for (const c of GEN_COLS) o[c] = c === "params" ? (lite ? g.params_lite : g.params) : ((g as Record<string, unknown>)[c] ?? null);
@@ -84,6 +99,19 @@ export function fakeDb(world: World, faults: Faults = {}, clock: () => number = 
       not(c: string, op: string, v: string) {
         filters.push(`not(${c},${op},${v})`);
         notIn.push([c, v.replace(/^\(|\)$/g, "").split(",")]);
+        return q;
+      },
+      in(c: string, vs: string[]) {
+        filters.push(`in(${c},${vs.length})`);
+        inList.push([c, vs.map(String)]);
+        return q;
+      },
+      gt(c: string, v: string) {
+        filters.push(`gt(${c},${v})`);
+        greater.push([c, v]);
+        return q;
+      },
+      abortSignal() {
         return q;
       },
       order(c: string, o: { ascending: boolean }) {

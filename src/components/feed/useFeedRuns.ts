@@ -22,7 +22,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { feedRunOf } from "@/components/feed/jobsView";
 import type { FeedRunInfo, FeedRuns } from "@/components/feed/feedItems";
-import { RUNS_READ_MAX, runInfoOf, type FeedRunRow } from "@/lib/feedRunRows";
+import { RUNS_READ_MAX, runInfoOf, type FeedRunReadRow, type FeedRunRow } from "@/lib/feedRunRows";
 import { readRunRounds, type RunsReadClient, type RunsReadFlags } from "@/lib/feedRunsRead";
 import { noteCleanFacts } from "@/components/feed/useCleanKept";
 import { createClient } from "@/lib/supabase/client";
@@ -116,6 +116,27 @@ export function noteRuns(rows: readonly FeedRunRow[], were: readonly string[]): 
     asked.add(id);
     if (info.parent) asked.add(info.parent);
   }
+  keep();
+  changed();
+}
+
+/** F2 (2026-12-13): the runs GET /api/feed/first read with this store's own reader (lib/feedRunsRead readRunRounds —
+ *  every part's rows as read, both rounds, and the ids it asked), laid in exactly as that read leaves the store: each
+ *  row's info in the order read, its batch when it came embedded with it (a batch this account cannot see came as null:
+ *  asked, unnamed), every id asked — nothing more (noteRuns would also count a batch's own batch as asked) — and the
+ *  Clean outfit facts to the Kept tag's store. The page then asks the database for none of them. */
+export function noteRunsRead(rows: readonly FeedRunReadRow[], were: readonly string[]): void {
+  seed();
+  for (const id of were) asked.add(id);
+  for (const r of rows) {
+    const [id, info] = runInfoOf(r);
+    known.set(id, info);
+    if (info.parent && r.parent && typeof r.parent.id === "string") {
+      const [pid, pinfo] = runInfoOf(r.parent);
+      if (pid === info.parent) known.set(pid, pinfo);
+    }
+  }
+  noteCleanFacts(rows);
   keep();
   changed();
 }

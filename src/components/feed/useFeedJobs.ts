@@ -33,8 +33,10 @@ export function useFeedJobs(
   floorOf: (kind?: OlderKind, characterId?: string) => OlderCursor | null;
   /** OP8 (D1): read these rows whole (the lists read them lite) */
   whole: (ids: readonly string[]) => Promise<void>;
+  /** F2: the Saved marks the document's early first screen read (the saved tags' first paint; useSavedMarks `first`) */
+  firstMarks: ReadonlyMap<string, readonly string[]> | null;
 } {
-  const { jobs, dropRows, refresh, loadOlder, olderOf, floorOf, whole } = useJobsFeed(trashReady);
+  const { jobs, dropRows, refresh, loadOlder, olderOf, floorOf, whole, firstMarks } = useJobsFeed(trashReady);
   const [characters, setCharacters] = useState<CharacterWithAssets[]>([]);
   // the characters: on mount and whenever the window gets focus (fetchCharacters' cache answers a fresh read on focus)
   useEffect(() => {
@@ -85,5 +87,5 @@ export function useFeedJobs(
   }, [missing, refreshSoon]);
 
   // rows moved to Trash leave the Feed at once (useJobsFeed dropRows)
-  return { jobs, characters, dropRows, queued, loadOlder, olderOf, floorOf, whole };
+  return { jobs, characters, dropRows, queued, loadOlder, olderOf, floorOf, whole, firstMarks };
 }

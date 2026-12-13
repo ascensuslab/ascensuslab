@@ -8,12 +8,15 @@ import { useEffect } from "react";
 import { UNDO_MS, toast } from "@/components/ui/feedback";
 import { TRASH_PAGE_COPY as C, restoreDetail } from "@/lib/trash/model";
 import { UNDO_EVENT } from "@/lib/trash/undo";
+import { dropFeedEarly } from "@/lib/early/feedEarly";
 
 const GATHER_MS = 400;
 
 async function restore(ids: string[]): Promise<void> {
   try {
-    const r = await fetch("/api/trash/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) });
+    // F2: a restore drops All generations' early first screen at its start and its answer (lib/early/feedEarly.ts)
+    dropFeedEarly();
+    const r = await fetch("/api/trash/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) }).finally(() => dropFeedEarly());
     const j = await r.json().catch(() => null);
     if (!r.ok || !j) throw new Error(j?.error ?? `HTTP ${r.status}`);
     const a = j as { restored: number; skipped: number; left?: number };
