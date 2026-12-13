@@ -86,7 +86,8 @@ export type TrayRunFacts = {
 
 /** what the run makes (the model's catalog kind, when the server knows it) */
 export function makesOf(f: Pick<TrayRunFacts, "model" | "page" | "tool">, catalogKind?: string | null): TrayMakes {
-  if (f.page === "sc-step" || f.page === "swap-step" || (f.page === "helper" && f.tool === "prompt")) return "text";
+  // EP3: Enhance prompt (page "enhance") writes words too
+  if (f.page === "sc-step" || f.page === "swap-step" || f.page === "enhance" || (f.page === "helper" && f.tool === "prompt")) return "text";
   const m = f.model ?? "";
   if (VIDEO_ENGINES.has(m)) return "video";
   if (IMAGE_ENGINES.has(m) || m.startsWith("tool:")) return "image";
@@ -96,14 +97,17 @@ export function makesOf(f: Pick<TrayRunFacts, "model" | "page" | "tool">, catalo
 }
 
 const studio = (q: Record<string, string>): string => `/studio?${new URLSearchParams(q)}`;
-const kindOf = (makes: TrayMakes, f: Pick<TrayRunFacts, "page">): "image" | "video" => (f.page === "sc-step" || f.page === "voice" || makes === "video" ? "video" : "image");
+/** EP3: an Enhance run's Studio is its stamp's `tool` ("image" | "video") */
+const kindOf = (makes: TrayMakes, f: Pick<TrayRunFacts, "page" | "tool">): "image" | "video" =>
+  f.page === "enhance" ? (f.tool === "video" ? "video" : "image") : f.page === "sc-step" || f.page === "voice" || makes === "video" ? "video" : "image";
 
 /** Where a click on a run goes (see the header):
  *  - a Studio try (no page; a Cut-out / Depth tool's try) → the Studio with it on show in its session (`show`: the bar
  *    stays as it was left);
  *  - Seedance creative's Write (page "sc-step"; ET2: no new ones) → Seedance creative on her (`for`);
  *  - a carousel's slide again → that carousel's try; her voice laid on a video → that video's try (`show`);
- *  - a step of the bar with no try of its own (the Meta prompt again, the Prompt tool's answer) → the Studio;
+ *  - a step of the bar with no try of its own (the Meta prompt again, the Prompt tool's answer, EP3 an Enhance) → the
+ *    Studio (an Enhance: the Studio it was pressed in);
  *  - anything else (a Playground run, a clean outfit, …) → its run page in History. */
 export function trayHrefOf(f: TrayRunFacts, makes: TrayMakes): string {
   if (f.source === "studio" && (f.model || f.page)) {

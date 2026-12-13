@@ -137,7 +137,10 @@ import { KeyframeQueue } from "./swapVideo/KeyframeQueue";
 import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
 import type { StudioTry } from "./useStudioRuns";
 import { missingTags, normalizeTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
-import { sentOfInputs, type SentView } from "@/lib/studio/sentView";
+import { fieldWords, sentOfInputs, settingValueOf, type SentView } from "@/lib/studio/sentView";
+import type { EnhanceRef } from "@/lib/studio/enhance";
+import { descriptionOf, readStoredLook } from "@/lib/characterSwap/look";
+import { readKrea2Config } from "@/lib/krea2/loras";
 // MC1: the Studio as Claude sees it, and the badge beside the title
 import { useLive } from "./live/useLive";
 import { ClaudeBadge } from "./live/ClaudeBadge";
@@ -152,6 +155,8 @@ import { IMAGE_TOOL_SPEC, TOOL_NAME as TOOL_NAMES, hundredthClock, isBrowserTool
 import PicsPanel from "./composer/PicsPanel";
 import { useSounds } from "./composer/useSounds";
 import PromptFoot, { type FootShared } from "./composer/PromptFoot";
+import EnhanceRow from "./composer/EnhanceRow";
+import { useEnhance } from "./composer/useEnhance";
 import { useTools } from "./tools/useTools";
 import { ToolBlock, ToolFoot } from "./tools/ToolBar";
 import ToolTry, { ToolTile } from "./tools/ToolTry";
@@ -839,6 +844,35 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     return true;
   });
 
+  // EP3: Enhance prompt under a plain model's prompt (composer/useEnhance.ts) — what Claude's connector sees, read by the
+  // LLM picked: the model and its settings as Generate sends them, her description, the tagged references, the prompt
+  const enhanceRefs = useMemo<EnhanceRef[]>(() => {
+    const tags = tagsOf(pics);
+    return [
+      ...pics.flatMap((p, i) => (tags[i] ? [{ tag: tags[i], url: p.url, kind: p.kind, label: p.label, from: p.from, ...(p.poster ? { poster: p.poster } : {}) }] : [])),
+      ...(sounds.takes ? sounds.list.flatMap((x, i) => (sounds.tags[i] ? [{ tag: sounds.tags[i], url: x.url, kind: "audio" as const }] : [])) : []),
+    ];
+  }, [pics, sounds.takes, sounds.list, sounds.tags]);
+  const enhance = useEnhance(!!modelId && !!model, {
+    studio: engineKind,
+    model: model?.name ?? "",
+    settings: Object.entries(liveState?.settings ?? {}).flatMap(([k, v]) => {
+      const value = settingValueOf(k, v);
+      return value ? [{ label: model?.fields.find((f) => f.name === k)?.label?.trim() || fieldWords(k), value }] : [];
+    }),
+    her: character ? { name: character.name, description: descriptionOf(readStoredLook(character.settings?.look), readKrea2Config(character.settings?.krea2)?.details) } : null,
+    refs: enhanceRefs,
+    prompt: draft?.prompt ?? "",
+    characterId: draft?.characterId ?? null,
+    put: (prompt) => {
+      if (!modelId) return false;
+      // as Claude's: the enhanced prompt is not the template's (the pick goes); a tool's marked words are no longer there
+      setDraft((d) => ({ ...d, prompt: normalizeTags(prompt), template: null }));
+      tools.clearMark();
+      return true;
+    },
+  });
+
   // ── pictures ──
   const has = useCallback((url: string) => pics.some((p) => p.url === url), [pics]);
   /** why one more of this kind does not fit the model (null = it does) */
@@ -1092,6 +1126,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const press = useCallback(() => {
     promptFlush.current?.();
     void genRef.current();
+  }, []);
+  // EP3: Enhance reads the box's last keys too (the same flush; the layout effect holds the press that sees them)
+  const enhanceRef = useRef(enhance.press);
+  useLayoutEffect(() => {
+    enhanceRef.current = enhance.press;
+  });
+  const pressEnhance = useCallback(() => {
+    promptFlush.current?.();
+    void enhanceRef.current();
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1823,8 +1866,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               refs: tagRefs,
               placeholder: "Write the prompt. Type @ to tag a picture.",
               marked: tools.marked,
-              onUndo: tools.undoPrompt,
+              // EP3: ⌘Z first brings back the prompt from before Enhance (while the box still holds the enhanced one)
+              onUndo: () => enhance.undo() || tools.undoPrompt(),
+              readOnly: enhance.writing,
             }}
+            under={<EnhanceRow e={enhance} onPress={pressEnhance} onOpen={openSent} />}
             settings={{ panel, values: formValues, shapes: settings, line: setsLine, first: firstSize, kind, onValue: setSetting }}
             left={
               <>
