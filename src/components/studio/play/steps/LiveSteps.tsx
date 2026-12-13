@@ -14,41 +14,13 @@ import { Icon } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
 import { Elapsed, Media } from "../shared";
 import { ToolIcon } from "../toolIcons";
+import { liveUsd, tookOf, type LiveMedia, type LiveStep, type LiveStepState } from "@/lib/studio/liveSteps";
 import "./liveSteps.css";
 
-export type LiveStepState = "done" | "running" | "waiting" | "failed" | "reused";
-export type LiveMedia = { url: string; kind: "image" | "video"; label?: string };
-export type LiveStep = {
-  key: string;
-  name: string;
-  /** one line under the name: "Depth Anything V2", "DeepSeek V4.1 Flash · Room only" */
-  line?: string | null;
-  state: LiveStepState;
-  /** what the step used or made (several: a video step's driver and her pictures), in order; each opens big */
-  media?: readonly LiveMedia[];
-  /** what the step wrote (read in place, copied whole) */
-  text?: string | null;
-  /** the text's name where it differs from the step's ("Full prompt", "Scene") */
-  textLabel?: string;
-  usd?: number | null;
-  /** ISO times: running = the live time since it started; done = how long it took */
-  startedAt?: string | null;
-  finishedAt?: string | null;
-  /** why it did not work */
-  error?: string | null;
-};
+export type { LiveMedia, LiveRow, LiveStep, LiveStepState } from "@/lib/studio/liveSteps";
+export { liveUsd, tookOf } from "@/lib/studio/liveSteps";
 
 const MARK_WORDS: Record<LiveStepState, string> = { done: "Done", reused: "Done", running: "Running", waiting: "Waiting", failed: "Didn't work" };
-/** "$0.054" · "$0.0055" · "$0.11" (a tenth of a cent below a dime; four places under a cent). Pure. */
-export const liveUsd = (v: number): string => (v >= 0.1 ? `$${v.toFixed(2)}` : v > 0 && v < 0.01 ? `$${v.toFixed(4).replace(/0+$/, "")}` : `$${v.toFixed(3).replace(/0$/, "")}`);
-/** how long a finished step took: "took 4 s" · "took 1 min 12 s"; null when its times are not known. Pure. */
-export function tookOf(startedAt?: string | null, finishedAt?: string | null): string | null {
-  const a = startedAt ? Date.parse(startedAt) : NaN;
-  const b = finishedAt ? Date.parse(finishedAt) : NaN;
-  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return null;
-  const s = Math.round((b - a) / 1000);
-  return s < 60 ? `took ${s} s` : `took ${Math.floor(s / 60)} min ${s % 60} s`;
-}
 
 /** one step: its mark, name and line, what it used or made, its text under it */
 export function LiveStepRow({ s, onZoom, all }: { s: LiveStep; onZoom?: (url: string, all: readonly LiveMedia[]) => void; all: readonly LiveMedia[] }) {
@@ -98,6 +70,16 @@ export function LiveStepRow({ s, onZoom, all }: { s: LiveStep; onZoom?: (url: st
         ) : null}
       </div>
       {media.length > 1 ? <div className="ls-media">{media.map(thumb)}</div> : null}
+      {s.rows?.length ? (
+        <dl className="ls-rows">
+          {s.rows.map((r) => (
+            <div key={r.label} className="rw">
+              <dt>{r.label}</dt>
+              <dd>{r.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
       {s.text ? (
         <div className="ls-textwrap">
           {media.length === 1 ? (
