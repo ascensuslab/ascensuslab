@@ -24,11 +24,13 @@ function Takes({ m }: { m: LlmEntry }) {
   );
 }
 
-export default function LlmMenu({ llms, value, pics, onPick }: {
+export default function LlmMenu({ llms, value, pics, onPick, short: shortIds = HELPER_MODELS }: {
   llms: readonly LlmEntry[] | null;
   value: string;
   pics: readonly { kind: "image" | "video"; off?: boolean }[];
   onPick: (modelId: string) => void;
+  /** EP3: the menu's short list (the rest behind "All models"); default the Prompt tool's */
+  short?: readonly string[];
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -36,9 +38,9 @@ export default function LlmMenu({ llms, value, pics, onPick }: {
   const [q, setQ] = useState("");
   const cur = llms?.find((m) => m.modelId === value) ?? null;
   const short = useMemo(() => {
-    const ids = [...HELPER_MODELS, ...(HELPER_MODELS.includes(value) ? [] : [value])];
+    const ids = [...shortIds, ...(shortIds.includes(value) ? [] : [value])];
     return ids.flatMap((id) => llms?.find((m) => m.modelId === id) ?? []);
-  }, [llms, value]);
+  }, [llms, value, shortIds]);
   const found = useMemo(() => {
     const n = q.trim().toLowerCase();
     return (llms ?? []).filter((m) => !n || `${m.name} ${m.vendor} ${m.modelId}`.toLowerCase().includes(n)).slice(0, 80);

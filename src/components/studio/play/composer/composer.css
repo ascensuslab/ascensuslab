@@ -103,11 +103,11 @@
 /* VT1: a reel whose still is not there — a small dark video tile with a play mark, in the thumb's place (never a broken picture) */
 .cp-chip.vid:has(img:not([src]))::before{content:"";flex:none;width:16px;height:16px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6) var(--cp-play) center/100% no-repeat}
 .cp-vicon{display:block;width:100%;height:100%;background:rgba(0,0,0,.6) var(--cp-play) center/28px no-repeat}
-.cp-prompt,.cp-atmenu{--cp-play:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6.2 4.6v6.8l5.3-3.4z' fill='%23fff'/%3E%3C/svg%3E")}
+.cp-prompt,.cp-atmenu,.cp-enh{--cp-play:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6.2 4.6v6.8l5.3-3.4z' fill='%23fff'/%3E%3C/svg%3E")}
 /* AU1: a sound's chip and @ menu tile — its bars on the dark tile (a sound has no still) */
 .cp-chip.aud:has(img:not([src]))::before{content:"";flex:none;width:16px;height:16px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6) var(--cp-wave) center/100% no-repeat}
 .cp-aicon{display:block;width:100%;height:100%;background:rgba(0,0,0,.6) var(--cp-wave) center/28px no-repeat}
-.cp-prompt,.cp-atmenu{--cp-wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6.5v3M6.4 4.5v7M8.8 5.5v5M11.2 7v2' stroke='%23fff' stroke-width='1.4' stroke-linecap='round' fill='none'/%3E%3C/svg%3E")}
+.cp-prompt,.cp-atmenu,.cp-enh{--cp-wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6.5v3M6.4 4.5v7M8.8 5.5v5M11.2 7v2' stroke='%23fff' stroke-width='1.4' stroke-linecap='round' fill='none'/%3E%3C/svg%3E")}
 .cp-chip.num.aud::before{display:none}
 .cp-chip.none{background:var(--m-tile);color:var(--m-red)}
 /* the template's slots: a number (dark, small), her look (blue, her face), your note (yellow; dashed while empty) */
@@ -246,3 +246,20 @@
   box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-mute);font-size:10.5px;font-weight:600;line-height:1;cursor:help;margin-left:4px}
 .cp-q:hover,.cp-q[aria-expanded="true"]{color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-mute)}
 .cp-q:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+
+/* ── EP3 · Enhance prompt, under a plain model's prompt: "Enhance with" the LLM and Enhance with its price, then what it
+   reads (the prompt's chips; one it can't read greyed and struck through, the reason on hover) ── */
+.cp-enh{display:flex;flex-direction:column;gap:6px;min-width:0}
+.cp-enhl{display:flex;align-items:center;gap:8px;min-width:0}
+.cp-enhl>.l{flex:none;font-size:12.5px;color:var(--m-mute)}
+.cp-enhm{flex:0 1 auto;min-width:0;display:flex}
+.cp-enhm .hb-chip{min-width:0;max-width:240px;height:var(--h-ctl)}
+.cp-enhrefs{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
+.cp-enhrefs .cp-chip{margin:0;border:0;font-family:inherit;user-select:none}
+.cp-enhrefs button.cp-chip{appearance:none;cursor:zoom-in}
+.cp-enhrefs .cp-chip.off{background:var(--m-glass-2);color:var(--m-faint);text-decoration:line-through}
+.cp-enhrefs .cp-chip.off img{opacity:.4;filter:grayscale(1)}
+.cp-enhbtn{flex:none;margin-left:auto;gap:6px}
+.cp-enhbtn .pr{color:var(--m-mute);font-weight:400;font-variant-numeric:tabular-nums}
+.cp-enhbtn[aria-busy="true"]{opacity:1}
+@media (max-width:700px){.cp-enhl>.l{display:none}}
