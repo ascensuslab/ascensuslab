@@ -733,6 +733,13 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
       // CB5a repin: the Carousel try hands its own items over (its slides in place, or a step's pictures), then zoomOut
       /setCarLb\(items \?\? null\);\s*zoomOut\(url\);/.test(pageL), /outItems = carLb \?\? carouselItems\(/.test(pageL)],
     [1, true, 3, true, true]);
+  // LB3 (12-13, Bartolic: the try panel's "Sent with it" thumbs "cant be opened in lightbox"): the page renders the
+  // SentZoomProvider, so it never calls the useSentZoom hook (it reads the context ABOVE the page: none); its thumbs call openSent
+  check("LB3 the page's own Sent with it thumbs open the lightbox: no useSentZoom() on the provider's page; sentZoom → openSent",
+    [/useSentZoom\(/.test(pageL), /<SentZoomProvider value=\{openSent\}>/.test(pageL),
+      /const sentZoom = useCallback\(\(list: readonly SentPic\[\], url: string, label: string\) => zoomProps\(\(\) => openSent\(list, url\), label\), \[openSent\]\);/.test(pageL),
+      /<span key=\{p\.url\} className="th" \{\.\.\.sentZoom\(all, p\.url,/.test(pageL)],
+    [false, true, true, true]);
   check("LB1 the plain try's stage: zoomProps → the lightbox; a video a muted preview there (no native controls)",
     // RD4 (8be730e) repin: the stage shows `outUrl` (keyed, so a new output remounts the player)
     /\{\.\.\.zoomProps\(\(\) => zoomOut\(outUrl\), `Try \$\{shownNo\}`\)\}>\s*<Media key=\{outUrl\} url=\{outUrl\} kind=\{v\.kind\} big controls=\{false\} \/>/.test(pageL), true);

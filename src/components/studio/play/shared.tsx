@@ -64,7 +64,8 @@ const SentZoomCtx = createContext<((pics: readonly SentPic[], url: string) => vo
 /** LB2 (12-11, Bartolic: the "Sent with it" thumbs "can't be clicked, and no lightbox is displayed"): the page opens THE
  *  lightbox over the pictures a try was sent with, ← → through them */
 export const SentZoomProvider = SentZoomCtx.Provider;
-/** spread on a sent picture's thumb: a click (Enter) opens it big among `pics`; outside the provider, nothing */
+/** spread on a sent picture's thumb: a click (Enter) opens it big among `pics`; outside the provider, nothing — so only a
+ *  child of the page reads it; the page that renders the provider calls its own opener (StudioPlay, LB3) */
 export function useSentZoom() {
   const open = useContext(SentZoomCtx);
   return (pics: readonly SentPic[], url: string, label: string) => (open ? zoomProps(() => open(pics, url), label) : {});
