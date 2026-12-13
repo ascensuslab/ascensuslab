@@ -18,15 +18,13 @@
 // engine).
 
 import { getRunRoute, getWorkflowRoute, runWorkflowRoute } from "@/app/api/workflows/_lib/handlers";
-import { capOf } from "@/lib/trending/copyRun";
-import { isTrimmed } from "@/components/trending/copy/copyModel";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import { isOwnStorageUrl } from "@/lib/media";
 import { MAX_PROPS, PROP_LABEL_ERROR, propLabelOk } from "@/lib/wan/compose";
 import { EXTRAS_MAX, IMAGE_WORKFLOW, TASK_MAX, imagePreparedOf, imageWorkflowInputsOf, type ImagePrepareBody, type ImageWorkflow } from "@/components/studio/imageView";
 import { EDIT_MODELS, IMAGE_EDIT_WORKFLOW, editModelOf, editSettingsBody, isImageEditRef } from "@/lib/imageEdit/models";
 import {
-  preparedErrorOf, preparedInputsOf, preparedNotesOf, preparedOf, prepareStopOf, studioModelOfWorkflow,
+  capOf, isTrimmed, preparedErrorOf, preparedInputsOf, preparedNotesOf, preparedOf, prepareStopOf, studioModelOfWorkflow,
   type PrepareAnswer, type PrepareBody, type StudioModel,
 } from "@/components/studio/prepareView";
 
@@ -199,9 +197,9 @@ export async function prepareStudio(
   const def = await definitionOf(d, userId, m.workflow);
   const stopAfter = prepareStopOf(def);
   if (!stopAfter) throw new PrepareError(500, "This workflow has no model step to stop before.");
-  // the clip over the workflow's cap → its first `cap` seconds (copy-run's rule; never on a dry run — nothing is written)
+  // the clip over the workflow's cap → its first `cap` seconds (prepareView.capOf; never on a dry run — nothing is written)
   let clip = body.clip;
-  const cap = capOf(def as never, "clip");
+  const cap = capOf(def, "clip");
   if (!body.dry_run && cap) {
     const seconds = await d.seconds(clip).catch(() => 0);
     if (isTrimmed(seconds, cap)) {

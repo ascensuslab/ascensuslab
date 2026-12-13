@@ -480,6 +480,15 @@ amended); brief + notes + patch `opus5-changes/2026-11-01-one-storage-os1/`; log
   hosts, the URL choice, an old `trending/…` copy re-pointed.
 
 ## The hub (H2, 2026-10-14) — Copy this reel, Queue (the outfit pick retired 2026-10-29, AN1) — the Copy sheet: one reel, from the lightbox
+**RETIRED 2026-12-12/13 (CR1 + CR2; Bartolic's card pick "Remove it from the Lightbox": "you don't really have any
+control if you just click Copy this Reel"):** the Lightbox has no `Copy this reel…`, no `c` key and no Copy sheet
+(`CopySheet.tsx` deleted, CR1 #372); `Do manually in the Studio` is the one way out (desktop rail; the phone's bottom bar
+in Copy's place). CR2 removed the server side: `POST /api/trending/copy-run` (the Queue) with its `GET ?id=` twin,
+`POST /api/trending/copy-run/price`, `_lib/post.ts`, `src/lib/trending/copyRun.ts` (its `capOf` moved to
+`studio/prepareView.ts` for Prepare), and `copyModel.ts`'s price / run-item / sheet words. What STAYS: the making part's
+read `GET /api/trending/copy-run/context?id=` (For, Done, Retire, Details' Status), `trending_copies` (its rows, the
+settle on a run's end, the `copies` field) and the activity words of old "Started a copy" events. What follows is the
+history as built.
 **Since SR3 (Studio round 11, 2026-10-31): the Copy sheet is ONE REEL, FROM THE LIGHTBOX** (`Copy this reel… ≈ $x`, 360 in
 the rail, Queue → `POST /api/trending/copy-run` — all unchanged). A set on the Trending tab (and on Saved) goes through
 the Studio panel instead (below, "The set bar and the Studio panel"); `Queue` for a set is retired (BRIEF decision 8) — on
@@ -506,13 +515,13 @@ notes + patch `opus5-changes/2026-10-14-trending-hub/h2/`. Pure model: `src/comp
   `wardrobe_items.description` is now only the line derived from an outfit's labels (docs/CHARACTERS_BULK_WAN.md
   "Wardrobe descriptions"); `profiles.agent_daily_cap_usd` capped the picks only and is read by nothing (the column stays).
   History of the pick: git before AN1, `opus5-changes/2026-10-14-trending-hub/h2/`.
-- **`POST /api/trending/copy-run`** (`src/lib/trending/copyRun.ts`, copy-request.json's shape): `dryRun: true` = the
+- **`POST /api/trending/copy-run`** (REMOVED, CR2 2026-12-13; was `src/lib/trending/copyRun.ts`, copy-request.json's shape): `dryRun: true` = the
   price — the run route's own dry run of ONE run on the stand-in clip, folded per reel by the Run popover's maths
   (`estimateLines`; a reel over 14 s is priced on 14 s). Otherwise our copy of every reel, a reel over the clip cap
   trimmed to its first 14 s (`trimServer.trimClip`; the copy is kept), ONE `runWorkflowRoute` batch (`items` = one per
   reel, concurrency 8, note "Copied from Trending"), then one `trending_copies` row per reel (queued). The engine's
   refusals (spend guard, missing key, bad value) come back as they are. `GET ?id=` = a reel's making context (For,
-  done marks, copies, Added by).
+  done marks, copies, Added by) — since SP-W5 2 and CR2 only at `GET /api/trending/copy-run/context?id=`.
 - **The three outfit modes → the run item** `characters: [{ characterId, outfitId }]`: pick → the outfit's id (her ★
   default or the Library's); own clothes **and** none → `outfitId: null`. `character.ts` reads an ABSENT outfitId as the character's default outfit,
   so "None — no outfit reference" cannot be "no key"; the engine has no third state (Fable, H2).
@@ -526,7 +535,7 @@ notes + patch `opus5-changes/2026-10-14-trending-hub/h2/`. Pure model: `src/comp
   `[{ character_id, run_id, batch_id, status }]`, newest first; a failed read leaves it off.
 - **The lightbox (Trending only)**: Details rows Platform · Region · Length · Added by · Posted · Status (`not made yet
   for X` · `queued · run a41c` · `done for X` · `failed · run a41c`), For with Done / Retire, black `Copy this reel… ≈ $x`
-  (key `c`), Download original outline. The sheet opens over the rail (360 wide; the stage narrows, i off); Esc / the
+  (key `c`; both gone since CR1 2026-12-12 — Download original is the solid button again), Download original outline. The sheet opens over the rail (360 wide; the stage narrows, i off); Esc / the
   back chevron return to Details; the arrows keep it open and re-target it (the note is per reel; the default outfit
   follows the reel's For character). Phone: the bottom bar, the details sheet, the sheet at top 168; the strip stays (swiping is not drawn). The Feed
   lightbox is unchanged.

@@ -1,5 +1,5 @@
-// A video's length in seconds, read by ffmpeg from its URL — SERVER ONLY. A Copy-sheet run (src/lib/trending/copyRun.ts)
-// and the Studio's Prepare (src/lib/studio/prepare.ts) read a reel's length when the feed and the copy carry none.
+// A video's length in seconds, read by ffmpeg from its URL — SERVER ONLY. The Studio's Prepare (src/lib/studio/prepare.ts)
+// reads a reel's length when the feed and the copy carry none (the Copy sheet's run did too, until CR2 2026-12-13).
 //   - ffmpeg reads the video BY URL with range requests (a 500 MB clip is never downloaded); the demuxer is forced from the
 //     extension (never auto-probed — a playlist format would fetch other URLs) and only http(s) is allowed. No output
 //     file: `-i <url>` alone prints the Duration line on stderr and exits.

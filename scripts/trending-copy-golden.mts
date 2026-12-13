@@ -2,17 +2,14 @@
 // "The hub (H2)"): offline, pure — no network (fetch throws), no database (in-memory fakes), no model call, no Wan.
 // AN1 (2026-10-29, Daniel: "We don't need the guessing of the outfits"): the outfit pick is gone — its sections (J the
 // pick's pure parts, K the Costs line, M's request / retry / failure words) and the Auto words went with it.
-//   A  the copy table (CHANGES §4 / §5, verbatim — a sample of every group)
-//   B  the three outfit modes → the run item (copyModel.runItemOf over builtin:video's own inputs, copyInputsOf)
-//   C  builtin:video as the copy route reads it: the clip cap (14 s), the paid steps' names (lineStepsOf), the settings
-//   D  the price lines from a dry-run answer (priceOf = the Run popover's estimateLines; a trimmed reel priced on 14 s)
-//   E  over the balance: Queue the first N (the Run popover's firstThatFit over the key's part per reel)
-//   F  the states' words: the footer (queued / nothing / refused / ready), THE default rule (her ★ default outfit, else
-//      None — copyModel.outfitNowOf), the outfit block, Queue
-//   G  the copy-run body (readCopyReq): copy-request.json's shape, every refusal in words
+//   A  the making part's words (For, Done, Retire, Collapse); CR1/CR2: no Copy sheet words or maths left, the clip cap
+//   F  THE outfit default rule (her ★ default outfit, else None — copyModel.outfitNowOf, the Studio's); CR2: the Copy
+//      routes are gone, the making part's read stays
+//   (CR2, 2026-12-13: B the run item, C the route's reading of builtin:video, D/E the price, F's footer and outfit block,
+//   G the copy-run body, S SD1's sheet menu, R10's Copy prices and P5's price wait went with the Copy routes)
 //   H  the settle flip (settledStatusOf, settleTrendingCopy against a fake admin: the note guard, done / failed / cancelled)
 //   I  the copies field (copiesByItem, withCopies against a fake admin, copyStateOf, statusWords)
-//   L  Details' rows (Platform · Region · Length · Added by · Posted · Status) and the lengths
+//   L  Details' rows (Platform · Region · Length · Added by · Posted · Status) and the clock
 //   M  slice H4: the sheet's outfit name (displayNameOf), the kept inputs' save / restore / clear rules, the collapse
 //      glyph's aria + the phone's Collapse
 //   N  H4: the For row always renders — the default rule (mapped → picked → the Character filter → last used → first),
@@ -20,8 +17,8 @@
 //   DM slice ST1 (2026-10-17, round 10 §8 — it replaced M1's popover): the lightbox's `Do manually in the Studio` row
 //      (under Copy this reel…, above Download original — desktop rail and the phone's details sheet), its hover hint, its
 //      address /studio/wan?reel=<id>&for=<character> (a carousel post → /studio/carousel?photo=trending:<id> — round 11 SR1: the paths); no popover
-//   R10 §11.1: the 14 s cap in every Copy price (the lightbox, the sheets, the set bar's fallback): a 0:15 reel ≈ $0.87
-//   Z  no word of the sheet names a host (/atlas|openrouter|runpod/i) and none reads "$0.00"
+//   P5 CR1: the Lightbox's making part asks no price
+//   Z  no word of the making part names a host (/atlas|openrouter|runpod/i) and none reads "$0.00"
 //                                                                     npm run trending:copy-golden   (exit 0 = N/N OK)
 globalThis.fetch = (async (input: RequestInfo | URL) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -30,7 +27,8 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 
 const M = await import("@/components/trending/copy/copyModel");
 const { definition: VIDEO } = await import("@/lib/workflows/builtins/video");
-const { readCopyReq, workflowRefOf, capOf, lineStepsOf, settingsWords, COPY_CONCURRENCY } = await import("@/lib/trending/copyRun");
+const { capOf } = await import("@/components/studio/prepareView");
+const { existsSync } = await import("node:fs");
 const { settleTrendingCopy, withCopies } = await import("@/lib/trending/copies");
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WardrobeItem } from "@/lib/wardrobe";
@@ -59,92 +57,18 @@ const REEL = "-1004285810078:3095";
 const CLIP = "https://storage.realstagram.ai/trending/items/x/0.mp4";
 
 // ── A ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-section("A the copy table");
-check("A titles, the sub-lines", [C.titleOne, C.titleSet(3), C.titleSet(1), C.subOne("@lena.moves", "0:15 → 0:14"), C.subSet("37 s")], [
-  "Copy this reel", "Copy 3 reels", "Copy 1 reel", "@lena.moves · 0:15 → 0:14 · a paid run", "37 s of video · a paid run",
-]);
-check("A the outfit modes (desktop, phone, a row's) — AN1: Pick… · Own clothes · None, no Auto", [C.modes, C.modesPhone, C.rowModes, C.rowModeTip], [
-  { pick: "Pick…", own: "Own clothes", none: "None" },
-  { pick: "Pick…", own: "Own", none: "None" },
-  { pick: "Picked", own: "Own clothes", none: "No outfit" },
-  "Pick… · Own clothes · None, for this reel only",
-]);
-check("A the mode lines, the picked outfit's words (her ★ default · by hand)", [C.modeText.pick, C.modeText.own, C.modeText.none, C.modeHintPick, C.byHandHead("White tee + denim shorts"), C.defaultLine, C.byHandLine, C.openLibrary], [
-  "Pick from her wardrobe in the Library.", "She keeps the clothes from the reel.", "No outfit reference. Wan follows the prompt.", "One outfit from the Library for every reel.",
-  "Picked · White tee + denim shorts", "★ her default", "Chosen by hand in the Library.", "Open the Library",
-]);
-check("A the footer and the queued words", [C.copies(3, "37 s"), C.copies(1, "14 s"), C.hint, C.over("$16.34"), C.firstN(2), C.queuedSet(3), C.toast(1), C.toast(3)], [
-  "3 copies · 37 s of video", "1 copy · 14 s of video", "Queue is the only step that spends. Each copy lands in History, then in the Feed.",
-  "More than the $16.34 left on your key.", "Queue the first 2", "3 copies queued · run", "1 copy queued · follow them in History", "3 copies queued · follow them in History",
-]);
-// CR1 REPIN (2026-12-12, Bartolic's pick "Remove it from the Lightbox"): no Copy this reel…, no `c` key in the lightbox
-check("A the lightbox's making words (§5)", [C.forLabel, C.doneOn, C.retire], ["For", "Done ✓", "Retire"]);
+// CR1 REPIN (2026-12-12, Bartolic's pick "Remove it from the Lightbox"): no Copy this reel…, no `c` key in the lightbox.
+// CR2 REPIN (2026-12-13): the Copy routes are gone (the Queue, the price) and with them the sheet's words, its price
+// maths (D, E), the run items (B), the copy-run body (G) and the route's reading of builtin:video (C, but the cap: below).
+section("A the making part's words");
+check("A the lightbox's making words (§5)", [C.forLabel, C.doneOn, C.retire, C.collapse, C.collapseTip], ["For", "Done ✓", "Retire", "Collapse", "Collapse — your settings stay"]);
 check("A CR1 no Copy this reel… / Copy · c / c key words left", ["copyReel", "copyTip", "keys", "keysOne"].filter((k) => k in C), []);
-check("A a row's mode cycles Picked → Own clothes → No outfit → Picked; no Auto / pick words left in the table", [M.nextMode("pick"), M.nextMode("own"), M.nextMode("none"), M.OUTFIT_MODES, /\bAuto\b|Try again|under \$0\.01|Waiting for/.test(JSON.stringify(C))], ["own", "none", "pick", ["pick", "own", "none"], false]);
-
-// ── B ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-section("B the three modes → the run item");
-const KEYS = M.copyInputsOf(VIDEO.inputs as never)!;
-check("B builtin:video's inputs as the sheet fills them: the clip, the characters list, the extra instruction", KEYS, { clip: "clip", people: "characters", character: null, note: "extra" });
-const item = (mode: "pick" | "own" | "none", outfitId: string | null, note = "") => M.runItemOf(KEYS, { clip: CLIP, characterId: ELENA, mode, outfitId, note });
-check("B pick → the outfit's id (her ★ default or the Library's)", [item("pick", BLACK), item("pick", WHITE)], [
-  { clip: CLIP, characters: [{ characterId: ELENA, outfitId: BLACK }] }, { clip: CLIP, characters: [{ characterId: ELENA, outfitId: WHITE }] },
-]);
-check("B own clothes → outfitId null (keep_own_clothes)", item("own", WHITE), { clip: CLIP, characters: [{ characterId: ELENA, outfitId: null }] });
-check("B none → outfitId null too (an ABSENT outfitId is the character's default outfit — an outfit reference)", item("none", WHITE), { clip: CLIP, characters: [{ characterId: ELENA, outfitId: null }] });
-check("B the note → extra (trimmed); an empty note sends no key", [item("own", null, "  slower turn at the end "), Object.keys(item("own", null, "   "))], [
-  { clip: CLIP, characters: [{ characterId: ELENA, outfitId: null }], extra: "slower turn at the end" }, ["clip", "characters"],
-]);
-check("B a one-character workflow gets the id alone; a workflow without a clip input is not offered", [
-  M.runItemOf({ clip: "v", people: null, character: "who", note: "notes" }, { clip: CLIP, characterId: ELENA, mode: "pick", outfitId: WHITE, note: "x" }),
-  M.copyInputsOf([{ key: "who", type: "character" }]),
-  M.copyInputsOf([{ key: "v", type: "video" }, { key: "who", type: "character" }, { key: "notes", type: "text", widget: "notes" }]),
-], [{ v: CLIP, who: ELENA, notes: "x" }, null, { clip: "v", people: null, character: "who", note: "notes" }]);
-
-// ── C ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-section("C builtin:video as the copy route reads it");
-check("C the clip cap: 14 s (CLIP_MAX_SECONDS)", capOf(VIDEO as never, "clip"), 14);
-check("C the paid steps' names: Gemini 3.8 Flash ×1 (V1: one call), Wan 3.0 Prime billed by the clip's seconds", lineStepsOf(VIDEO as never), [
-  { key: "analysis", kind: "llm", name: "Gemini 3.8 Flash" }, { key: "video", kind: "model", name: "Wan 3.0 Prime", bySeconds: true },
-]);
-check("C the settings words, the batch's concurrency", [settingsWords({ resolution: "480p", audio: true }), settingsWords({ resolution: "720p", audio: false }), settingsWords({}), COPY_CONCURRENCY], ["480p · sound on", "720p · sound off", "", 8]);
-
-// ── D ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-section("D the price from a dry-run answer");
-// ONE run's estimate as the dry run words it (the stand-in 14 s clip, one Gemini call, the free script steps)
-const DRY: import("@/components/trending/copy/copyModel").DryPrice = {
-  steps: [
-    { key: "analysis", kind: "llm", usd: 0.01, paidBy: "app", text: "≈ $0.01" },
-    { key: "video", kind: "model", usd: 0.8568, paidBy: "key", text: "480P · $0.0612 /s × 14 s ≈ $0.86 · your key" },
-    { key: "prompt", kind: "script", usd: 0, paidBy: "none", text: "free" },
-  ],
-  names: [{ key: "analysis", kind: "llm", name: "Gemini 3.8 Flash" }, { key: "video", kind: "model", name: "Wan 3.0 Prime", bySeconds: true }],
-  capSeconds: 14,
-};
-const p3 = M.priceOf(DRY, [12, 15, 11]);
-check("D three reels (12 s, 15 s → 14 s, 11 s = 37 s): CHANGES §4's lines, each rounded, the total their sum", [p3.lines.map((l) => [l.label, l.amount, l.paidBy]), p3.totalText, p3.seconds, p3.secondsSum], [
-  [["Wan 3.0 Prime · 37 s × $0.0612", "$2.26", "key"], ["Gemini 3.8 Flash · 3 × prompt enhance", "$0.03", "app"]], "≈ $2.29", [12, 14, 11], 37,
-]);
-const p1 = M.priceOf(DRY, [15]);
-check("D one reel of 0:15 → priced on 14 s: \"Gemini 3.8 Flash · prompt enhance\", Queue · ≈ $0.87", [p1.lines.map((l) => [l.label, l.amount]), M.queueLabel(true, 1, p1.total)], [
-  [["Wan 3.0 Prime · 14 s × $0.0612", "$0.86"], ["Gemini 3.8 Flash · prompt enhance", "$0.01"]], "Queue · ≈ $0.87",
-]);
-check("D the phone's one line; Queue 3", [M.phoneLine(p3), M.queueLabel(false, 3, p3.total)], ["Wan 3.0 Prime $2.26 · Gemini 3.8 Flash $0.03", "Queue 3 · ≈ $2.29"]);
-check("D no dry run yet / no reel → no lines, no total (a zero price is never displayed); Queue alone", [M.priceOf(null, [12]).lines, M.priceOf(DRY, []).totalText, M.queueLabel(false, 0, 0), M.queueLabel(true, 1, 0)], [[], "", "Queue", "Queue"]);
-check("D money never reads $0.00", [M.money(0), M.money(-1), M.money(NaN), M.approx(0), M.money(0.004), M.money(2.286)], [null, null, null, null, null, "$2.29"]);
-
-// ── E ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-section("E over the balance: Queue the first N");
-check("E within the balance → not over, every reel fits", M.overOf(p3, 16.34), { over: false, fit: 3 });
-check("E the key's part ($2.26) over $1.50 → refused; $0.73 + $0.86 = $1.59 > $1.50 → the first 1 fits", M.overOf(p3, 1.5), { over: true, fit: 1 });
-check("E over $1.60 → the first 2 fit ($0.73 + $0.86 on the key; the app-billed Gemini is not on the key)", M.overOf(p3, 1.6), { over: true, fit: 2 });
-check("E no balance known → never refused", M.overOf(p3, null), { over: false, fit: 3 });
+check("A CR2 none of the sheet's words left (titles, Queue, the price, the outfit modes)", ["titleOne", "titleSet", "queue", "hint", "over", "firstN", "toast", "modes", "rowModes", "modeText", "openLibrary"].filter((k) => k in C), []);
+check("A CR2 none of the price / run-item / footer maths left", ["priceOf", "queueLabel", "overOf", "footerOf", "runItemOf", "copyInputsOf", "priceWaitOf", "outfitWords", "nextMode", "OUTFIT_MODES"].filter((k) => k in M), []);
+check("A CR2 the clip cap Prepare trims to (prepareView.capOf, from lib/trending/copyRun.ts): builtin:video's 14 s", capOf(VIDEO, "clip"), 14);
 
 // ── F ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-section("F the states");
-check("F the footer's state in order: queued > nothing > refused > ready (AN1: nothing to wait for)", [
-  M.footerOf({ queued: true, n: 3, over: true }), M.footerOf({ queued: false, n: 0, over: false }), M.footerOf({ queued: false, n: 3, over: true }), M.footerOf({ queued: false, n: 3, over: false }),
-], ["queued", "nothing", "refused", "ready"]);
+section("F THE outfit default rule (the Studio's)");
 const DEFAULT_OUTFIT = { id: WHITE, name: "White tee + denim shorts", url: "u" };
 const HAND = { id: BLACK, name: "Black slip dress", url: "b" };
 check("F THE default rule (AN1): nothing chosen → her ★ default outfit (Pick… with it); none of hers → None; a mode chosen stays; Pick… with no hand pick wears her ★ default; a hand pick wins", [
@@ -154,60 +78,7 @@ check("F THE default rule (AN1): nothing chosen → her ★ default outfit (Pick
   { mode: "pick", outfit: DEFAULT_OUTFIT, isDefault: true }, { mode: "none", outfit: null, isDefault: false }, "own", { mode: "none", outfit: null, isDefault: false },
   true, { mode: "pick", outfit: HAND, isDefault: false }, true,
 ]);
-check("F the outfit block: her ★ default, by hand, Pick… with nothing yet, own, none", [
-  M.outfitWords("pick", DEFAULT_OUTFIT, true), M.outfitWords("pick", HAND), M.outfitWords("pick", null), M.outfitWords("own", null).line, M.outfitWords("none", null).head,
-], [
-  { head: "Picked · White tee + denim shorts", line: "★ her default", muted: true },
-  { head: "Picked · Black slip dress", line: "Chosen by hand in the Library.", muted: true },
-  { head: "Picked", line: "Pick from her wardrobe in the Library.", muted: true },
-  "She keeps the clothes from the reel.", "No outfit",
-]);
-
-// ── G ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-section("G the copy-run body");
-const body = (over: Record<string, unknown> = {}) => ({
-  workflow: { id: "system/video-wan-3.0" },
-  character: { id: ELENA.toUpperCase() },
-  items: [
-    { reel_id: REEL, outfit: { mode: "pick", outfit_id: WHITE.toUpperCase() }, note: "  slower \n turn " },
-    { reel_id: "-1004285810078:3096", outfit: { mode: "own" } },
-  ],
-  ...over,
-});
-check("G copy-request.json's shape → the request (system/video-wan-3.0 = builtin:video, ids lowered, the note on one line)", readCopyReq(body()), {
-  ok: true,
-  req: {
-    workflow: "builtin:video", presetId: null, characterId: ELENA,
-    items: [
-      { reel_id: REEL, mode: "pick", outfit_id: WHITE, note: "slower turn" },
-      { reel_id: "-1004285810078:3096", mode: "own", outfit_id: null, note: "" },
-    ],
-    dryRun: false, id: null,
-  },
-});
-check("G the workflow refs", [workflowRefOf(undefined), workflowRefOf("builtin:video"), workflowRefOf(BATCH.toUpperCase()), workflowRefOf("../x"), workflowRefOf(3)], ["builtin:video", "builtin:video", BATCH, null, null]);
-check("G a dry run needs no items", readCopyReq({ character: { id: ELENA }, dryRun: true }).ok, true);
-const modesOf = (r: ReturnType<typeof readCopyReq>) => (r.ok ? r.req.items.map((x) => [x.mode, x.outfit_id]) : r.error);
-check("G AN1: a mode left out reads pick with an outfit_id, else none; no pick_id is read", modesOf(readCopyReq(body({ items: [{ reel_id: REEL, outfit: { outfit_id: BLACK } }, { reel_id: "-1:2" }, { reel_id: "-1:3", outfit: { mode: "none", pick_id: BLACK } }] }))), [
-  ["pick", BLACK], ["none", null], ["none", null],
-]);
-const err = (v: unknown) => {
-  const r = readCopyReq(v);
-  return r.ok ? null : r.error;
-};
-check("G every refusal in words", [
-  err(null), err(body({ workflow: { id: "nope!" } })), err(body({ character: { id: "elena" } })), err(body({ items: [] })),
-  err(body({ items: [{ reel_id: "x y" }] })), err(body({ items: [{ reel_id: REEL, outfit: { mode: "naked" } }] })),
-  err(body({ items: [{ reel_id: REEL, outfit: { mode: "auto", outfit_id: WHITE } }] })), err(body({ items: [{ reel_id: REEL, outfit: { mode: "pick" } }] })),
-  err(body({ items: [{ reel_id: REEL, outfit: { mode: "own" }, note: "x".repeat(1001) }] })),
-  err(body({ items: [{ reel_id: REEL, outfit: { mode: "own" } }, { reel_id: REEL, outfit: { mode: "none" } }] })),
-  err(body({ items: Array.from({ length: 51 }, (_, i) => ({ reel_id: `-1:${i}`, outfit: { mode: "own" } })) })),
-], [
-  "Send the copy as { workflow, character, items }.", "workflow.id is builtin:video or one of your workflows' ids.", "character.id is one of your characters' ids.",
-  "Nothing to queue: items is empty.", "items[0].reel_id is a feed item's id.", "items[0].outfit.mode is pick, own or none.",
-  "items[0].outfit.mode is pick, own or none.", "items[0]: no outfit picked — pick one first.", "items[0].note is at most 1000 characters.",
-  "A reel is listed twice.", "At most 50 reels per queue.",
-]);
+check("F CR2 the Copy routes are gone; the making part's read stays", ["route.ts", "price/route.ts", "_lib/post.ts", "context/route.ts", "_lib/making.ts"].map((f) => existsSync(`src/app/api/trending/copy-run/${f}`)).concat(existsSync("src/lib/trending/copyRun.ts")), [false, false, false, true, true, false]);
 
 // ── H ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("H the settle flip");
@@ -291,9 +162,8 @@ check("I the run's note (History; the settle's guard)", M.COPY_RUN_NOTE, "Copied
 
 // ── L ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("L Details' rows and the lengths");
-check("L clocks, the trimmed length, the words", [M.clock(15), M.clock(65), M.lengthOf(15, 14), M.lengthOf(14, 14), M.lengthOf(14.04, 14), M.lengthWords(37), M.lengthWords(64), M.sentSeconds(15.4, 14), M.sentSeconds(9.6, null)], [
-  "0:15", "1:05", "0:15 → 0:14", "0:14", "0:14", "37 s", "1 min 4 s", 14, 10,
-]);
+// CR2 REPIN (2026-12-13): the sheet's trimmed length / words / sent seconds went with the price maths; clock stays
+check("L clocks", [M.clock(15), M.clock(65), M.clock(0), M.clock(NaN)], ["0:15", "1:05", "0:00", "0:00"]);
 check("L Posted, the phone's short name", [M.postedOf("2026-10-12T08:00:00Z"), M.postedOf("nope"), M.shortName("Elena/Valentine"), M.shortName("Mara")], ["12 Oct", "", "Elena", "Mara"]);
 check("L the rows in §5's order (the page's own kept, the missing added, the page's others after; Status replaced)", M.detailRowsOf(
   [{ label: "Views", value: "1.2M" }, { label: "Platform", value: "Instagram" }, { label: "Region", value: "US" }, { label: "Status", value: "todo" }],
@@ -373,33 +243,6 @@ section("N H4: the For row always renders (Daniel 23:48: \"I still don't see the
   check("N the phone's details sheet: the picker too (For Name), no label", [/class="mk-pfor" data-for="pick"/.test(phoneHtml), />For Isabelle<\/option>/.test(phoneHtml), /class="lab"/.test(phoneHtml)], [true, true, false]);
   check("N no characters at all → no row (nothing to mark for)", renderToStaticMarkup(h(MakingFor, { m: mk({ forChar: null }) })), "");
   check("N the Status words follow the chosen character", [M.statusWords(M.copyStateOf([], [], VALE), "Isabelle"), M.statusWords(M.copyStateOf([], [VALE], VALE), "Isabelle")], ["not made yet for Isabelle", "done for Isabelle"]);
-}
-
-// ── S ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-section("S SD1: Video · Seedance 2.5 in the sheet's workflow menu, with its price line");
-{
-  const { BUILTINS: BB } = await import("@/lib/workflows/builtins");
-  const { estimateRun } = await import("@/lib/workflows/estimate");
-  const { registry } = await import("@/lib/workflows/nodes/index");
-  const SD = BB.seedance;
-  // CR1 REPIN (2026-12-12): the sheet's workflow menu (useCopyData.choicesOf) left with the sheet
-  const keys = M.copyInputsOf(SD.inputs as never);
-  check("S its inputs as the sheet fills them: the clip, the one-character list, the note → extra; the clip cap 30 s", [keys, capOf(SD as never, "clip")], [{ clip: "clip", people: "characters", character: null, note: "extra" }, 30]);
-  const names = lineStepsOf(SD as never);
-  check("S the paid steps' names: the nine Gemini calls by their models, Seedance 2.5 billed by the clip's seconds", names.map((n) => [n.key, n.name, !!n.bySeconds]), [
-    ["describe", "Gemini 3.5 Flash", false], ["transcribeA", "Gemini 3.5 Flash", false], ["transcribeB", "Gemini 3.1 Pro Preview", false], ["transcribeTiebreak", "Gemini 2.5 Pro", false],
-    ["observe", "Gemini 3.5 Flash", false], ["listen", "Gemini 3.5 Flash", false], ["brief", "Gemini 3.7 Flash", false], ["briefRepair", "Gemini 3.7 Flash", false],
-    ["write", "Gemini 3.7 Flash", false], ["video", names.find((n) => n.key === "video")?.name ?? "?", true],
-  ]);
-  // the engine's own estimate of one run (the run route's dry run answers it), folded on an 11 s reel by the sheet
-  const e = estimateRun(SD, { clip: "https://storage.realstagram.ai/estimate/stand-in.mp4", characters: [{ characterId: ELENA }], resolution: "720p" }, [], registry);
-  const dry = { steps: e.steps.map((x) => ({ key: x.key, kind: x.kind, usd: x.usd, paidBy: x.paidBy, text: x.text })), names, capSeconds: 30 } as never;
-  const p = M.priceOf(dry, [11]);
-  const sd = p.lines.find((l) => /Seedance/.test(l.label));
-  check("S an 11 s reel: the Seedance line is 11 s × $0.30 (≈ $3.31) on the key, the Gemini lines on the user's key too (PK1), the total ≈ their sum", [
-    sd?.label.replace(/^.* · /, ""), sd?.amount, sd?.paidBy, p.lines.filter((l) => l.paidBy === "app").length === 0 && p.lines.filter((l) => /Gemini/.test(l.label) && l.paidBy === "key").length > 0,
-    Math.abs(p.total - p.lines.reduce((x, l) => x + l.usd, 0)) < 0.011,
-  ], ["11 s × $0.30", "$3.31", "key", true, true]);
 }
 
 // ── DM ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -509,25 +352,12 @@ section("SV1 the lightbox's Save to… row (under Do manually), its line after a
   check("SV no host name, no price in the rows' words", /atlas|openrouter|runpod|\$\d/i.test(row + ph + inRows), false);
 }
 
-// ── R10 §11.1: the 14 s cap in every Copy price ───────────────────────────────────────────────────────────────────
-section("R10 §11.1 the Copy prices count at most 14 s a reel (a 0:15 reel ≈ $0.87, not ≈ $0.93)");
+// ── P5 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+// CR1 REPIN (2026-12-12): the Lightbox asks no price at all now (the Copy button and sheet are gone): no usePrice, no
+// /api/trending/copy-run/price from the client. CR2 REPIN (2026-12-13): the routes themselves are gone (F); R10's Copy
+// prices, P5's priceWaitOf and Z's sheet words went with the price maths.
+section("P5 CR1: the Lightbox asks no price");
 {
-  const TM = await import("@/components/trending/trendingModel");
-  const lightbox = M.priceOf(DRY, [15]).totalText; // the one-reel sum (CR1: the Lightbox shows no Copy price any more)
-  const setBar = M.approx(TM.setEstimateFallback([15])); // the set bar before its dry run answers
-  const twoSheets = M.priceOf(DRY, [15, 15]).totalText;
-  check("R10 the lightbox's Copy price, the set bar's fallback, the sheets (two 0:15 reels): min(length, 14) × $0.0612 + $0.01", [lightbox, setBar, twoSheets, TM.SET_PRICE_FALLBACK.cap], ["≈ $0.87", "≈ $0.87", "≈ $1.73", 14]);
-}
-
-// ── SP-W5 5: the price's first ask goes at once ──────────────────────────────────────────────────────────────────
-// (the audit's read of PR 343's numbers: the Lightbox's price left 250 ms after the making part, every time — the wait
-// only helps an ask that follows another while the choice is still moving; a price already asked is in hand)
-section("P5 (SP-W5 5) priceWaitOf (pure); CR1: the Lightbox asks no price");
-{
-  const wait = (M as Record<string, unknown>).priceWaitOf as ((first: boolean, cached: boolean) => number) | undefined;
-  check("P5 priceWaitOf(first, cached): first → 0, cached → 0, a later new key → PRICE_WAIT_MS (250)", wait ? [wait(true, false), wait(true, true), wait(false, true), wait(false, false), (M as Record<string, unknown>).PRICE_WAIT_MS] : null, [0, 0, 0, 250, 250]);
-  // CR1 REPIN (2026-12-12): the Lightbox asks no price at all now (the Copy button and sheet are gone): no usePrice, no
-  // /api/trending/copy-run/price from the client
   const { readFileSync } = await import("node:fs");
   const data = readFileSync("src/components/trending/copy/useCopyData.ts", "utf8") + readFileSync("src/components/trending/copy/TrendingMaking.tsx", "utf8");
   check("P5 CR1 the Lightbox's making part asks no price (no usePrice, no copy-run/price, no Queue call)", /usePrice|copy-run\/price|queueCopy|"\/api\/trending\/copy-run"/.test(data), false);
@@ -535,8 +365,8 @@ section("P5 (SP-W5 5) priceWaitOf (pure); CR1: the Lightbox asks no price");
 
 // ── Z ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("Z no host names, no $0.00");
-const words = JSON.stringify(C) + [C.titleSet(2), C.copies(2, "1 s"), C.over("$1.00"), C.toast(2)].join(" ") + JSON.stringify(p3) + JSON.stringify(p1);
-check("Z no host name in any word of the sheet", /atlas|openrouter|runpod/i.test(words), false);
+const words = JSON.stringify(C) + C.forPhone("Elena");
+check("Z no host name in any word of the making part", /atlas|openrouter|runpod/i.test(words), false);
 check("Z no \"$0.00\" anywhere", words.includes("$0.00"), false);
 
 // ── S ── the sheet's look travels with it (2026-12-03: the Studio's Trending tab opened the lightbox's Copy sheet bare —

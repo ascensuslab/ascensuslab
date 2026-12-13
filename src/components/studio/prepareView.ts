@@ -267,6 +267,21 @@ export function prepareStopOf(def: { steps: readonly { key: string; kind: string
   return best;
 }
 
+/** the clip input's max seconds: the Measure step's, else the input's own (Editor.tsx capOf). CR2 (2026-12-13): moved
+ *  here from lib/trending/copyRun.ts (the Copy routes are gone; Prepare is its one reader). */
+export function capOf(
+  def: { inputs: readonly { key: string; maxSeconds?: number }[]; steps: readonly { kind: string; with?: Record<string, unknown> }[] },
+  clipKey: string,
+): number | null {
+  const m = def.steps.find((s) => s.kind === "measure" && s.with?.video === `$inputs.${clipKey}`);
+  const v = m?.with?.maxSeconds;
+  if (typeof v === "number" && v > 0) return v;
+  const i = def.inputs.find((x) => x.key === clipKey)?.maxSeconds;
+  return typeof i === "number" && i > 0 ? i : null;
+}
+/** a clip over the cap is trimmed to its first `cap` seconds (CR2: moved here from copyModel.ts) */
+export const isTrimmed = (seconds: number, cap: number | null): boolean => !!cap && cap > 0 && seconds > cap + 0.05;
+
 // ── the answer ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export type PreparedStep = { key: string; title: string; cost: number };
 export type Prepared = { run_id: string; steps: PreparedStep[]; cost_usd: number };
