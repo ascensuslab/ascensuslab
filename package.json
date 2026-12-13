@@ -40,6 +40,7 @@
     "voice-engine:golden": "tsx scripts/voice-engine-golden.mts",
     "seedance-creative:golden": "tsx scripts/seedance-creative-golden.mts",
     "happywan:golden": "tsx scripts/happywan-golden.mts",
+    "live-steps:golden": "tsx scripts/live-steps-golden.mts",
     "voice:import-ambience": "tsx scripts/voice-import-ambience.mts",
     "voice:parity": "tsx scripts/voice-parity.mts",
     "reels:golden": "tsx scripts/reels-golden.mts",

@@ -170,6 +170,10 @@ import { SourceSwitch, useRightSide } from "./source/SourceSwitch";
 import SourcePane, { DragTile, type SourceKeep } from "./source/SourcePane";
 import { MediaDrags } from "./source/dragMedia";
 import { posterUrlOf } from "@/lib/poster";
+import LiveSteps from "./steps/LiveSteps";
+import { useRunSteps } from "./steps/useRunSteps";
+import { hasLiveSteps, liveStepsOf, liveTotalOf, standaloneOf } from "@/lib/studio/runSteps";
+import { liveUsd } from "@/lib/studio/liveSteps";
 // CSW7: her pictures follow her; the work kept per Studio and account (keep/)
 import { followHer } from "./keep/followHer";
 import { readKept, useKeeper, useKeptView, writeKept } from "./keep/useKept";
@@ -1439,21 +1443,38 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     };
   }, [shownId, shownEnded, shownModel, shownRead]);
   const shownUsed = shownRead && shownRead !== "none" ? openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, newDraft()) : null;
-  // ET2: Seedance creative's prompt is Neon's, written during the run — its run's `prompt` output (in the app's tags),
-  // read once for a try whose stamp holds none
-  const [ranPrompt, setRanPrompt] = useState<Record<string, string>>({});
-  const ranId = shownId && shownEnded && shownModel === SC_ENGINE && !!shownUsed && !shownUsed.prompt.trim() && ranPrompt[shownId] === undefined ? shownId : null;
-  useEffect(() => {
-    if (!ranId) return;
-    let live = true;
-    getRun(ranId)
-      .then((rv) => live && setRanPrompt((m) => ({ ...m, [ranId]: typeof rv.outputs?.prompt === "string" ? normalizeTags(rv.outputs.prompt) : "" })))
-      .catch(() => live && setRanPrompt((m) => ({ ...m, [ranId]: "" })));
-    return () => {
-      live = false;
-    };
-  }, [ranId]);
-  const shownPrompt = shownUsed?.prompt.trim() ? shownUsed.prompt : ((shownId ? ranPrompt[shownId] : undefined) ?? shownUsed?.prompt ?? "");
+  // LS2: an engine try (Motion control, Seedance creative) shows its steps as they happen — live while it runs, kept
+  // after (what each step used and made, the full prompt as sent, settings, model, time, cost); its side panel is open
+  // while it runs too
+  const stepsOn = !!shown && shown.take === null && !shown.tool && hasLiveSteps(shown.model);
+  const stepsRun = useRunSteps(stepsOn && shown ? shown.id : null, shownEnded);
+  const liveSteps = stepsOn && stepsRun && shown ? liveStepsOf(shown.model, stepsRun) : null;
+  const liveTotal = stepsRun ? liveTotalOf(stepsRun.steps) : null;
+  // LS3: "Open in <model>" — the model step's own call (its prompt, files and settings) as the bar's plain model, her kept;
+  // nothing runs
+  const openStep = (key: string) => {
+    const step = liveSteps?.find((x) => x.key === key);
+    const got = standaloneOf(stepsRun?.steps.find((r) => r.key === key)?.inputs ?? null);
+    const d = got && draft ? openedDraft({ inputs: got.inputs, model: got.model, characterId: shown?.characterId ?? null }, draft) : null;
+    if (!d) return toast({ kind: "err", title: "Its inputs were not read", detail: "That step does not hold what was sent." });
+    tapped.current = null;
+    setDraftState(d);
+    toast({ kind: "ok", title: `${step?.name ?? "The model"} is in the bar`, detail: "With exactly what this try sent it: the prompt, the pictures and videos, the settings. Nothing is spent until you press Generate." });
+  };
+  const stepsList = (
+    <div className="st-infosec">
+      {liveSteps ? (
+        <LiveSteps steps={liveSteps} total={liveTotal ? liveUsd(liveTotal) : null} onZoom={(url, all) => openSent(all, url)} onOpen={openStep} />
+      ) : (
+        <div className="st-infoskel" aria-label="Reading its steps">
+          <span className="rs-skel" />
+          <span className="rs-skel" />
+          <span className="rs-skel" />
+        </div>
+      )}
+    </div>
+  );
+  const shownPrompt = shownUsed?.prompt ?? "";
   // DM1: the pictures the try on show was sent with — a step's picture dragged into the bar is that same picture (the
   // Trending original it is), so what is made from it is linked to that original (source/dragMedia.tsx)
   const shownPics: readonly StudioPic[] | null = !shown
@@ -2004,7 +2025,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   </>
                 )}
               </div>
-              <div className={`st-view${shown && shownEnded ? " with-info" : ""}`}>
+              <div className={`st-view${shown && (shownEnded || stepsOn) ? " with-info" : ""}`}>
                 <div className="stage">
                   {!shown ? (
                     <div className="bp-emptyout">
@@ -2040,6 +2061,18 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     </div>
                   )}
                 </div>
+                {shown && !shownEnded && stepsOn ? (
+                  <aside className="st-info" aria-label={`Try ${shownNo}: its steps`}>
+                    <div className="st-infosec">
+                      <span className="k">{shown.characterId ? "Engine · character" : "Engine"}</span>
+                      <span className="v">
+                        {engineLabel(shown.model)}
+                        {shown.characterId ? ` · ${characters?.find((c) => c.id === shown.characterId)?.name ?? "her"}` : ""}
+                      </span>
+                    </div>
+                    {stepsList}
+                  </aside>
+                ) : null}
                 {shown && shownEnded ? (
                   <aside className="st-info" aria-label={`Try ${shownNo}: what was sent`}>
                     {shownRead === undefined ? (
@@ -2083,6 +2116,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                             <span>{shownUsed.sounds.map((x) => x.label).join(" · ")}</span>
                           </div>
                         ) : null}
+                        {/* LS2: an engine's try shows its steps instead (its full prompt as sent is one of them) */}
+                        {stepsOn ? stepsList : (
                         <div className="st-infosec st-infoprsec">
                           <span className="st-infohd">
                             <span className="k">Prompt</span>
@@ -2102,6 +2137,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                             {shownPrompt.trim() ? promptParts(shownPrompt) : <span className="none">No prompt</span>}
                           </p>
                         </div>
+                        )}
                       </>
                     )}
                   </aside>

@@ -438,8 +438,11 @@ await ok("E3 EP2: the Inputs popup reads Seedance's call — the pictures in @Im
   assert.match(bar, /sent=\{c\.sentView\}/);
   const pop = readFileSync("src/components/studio/play/composer/SentPop.tsx", "utf8");
   assert.match(pop, /: !v\.later\.length \? \(\n\s+<div className="sp-none">No prompt<\/div>/, "no \"No prompt\" while one is written in the run");
+  // LS2: the finished try shows Neon's prompt as its "Full prompt" step (lib/studio/runSteps.ts scLiveSteps)
   const page = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
-  assert.match(page, /shownModel === SC_ENGINE && !!shownUsed && !shownUsed\.prompt\.trim\(\)/, "the finished try shows Neon's prompt (its run's output)");
+  assert.match(page, /\{stepsOn \? stepsList : \(/, "an engine try shows its steps in place of the prompt");
+  const steps = readFileSync("src/lib/studio/runSteps.ts", "utf8");
+  assert.match(steps, /key: SC_STEP\.final, name: "Full prompt"/, "Neon's prompt (its final step's) is one of them");
 });
 await ok("E4 ET2: the ? beside Appeal and Physics says what each option asks of Neon, a line for every option", async () => {
   const { APPEAL_SAYS, PHYSICS_SAYS, APPEAL_NAMES, PHYSICS_NAMES } = await import("@/lib/studio/seedanceCreative");
