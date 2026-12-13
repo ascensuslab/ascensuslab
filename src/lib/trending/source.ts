@@ -23,6 +23,7 @@ import { agencyConfigured, agencySource } from "@/lib/trending/agency";
 import { mockSource } from "@/lib/trending/mock";
 import { storedSource } from "@/lib/trending/stored";
 import type { FeedQuery, TrendingFeedPage } from "@/lib/trending/feed";
+import type { ProfilesTimings } from "@/lib/trending/profilesTiming";
 
 export { TrendingSourceError } from "@/lib/trending/errors";
 
@@ -35,8 +36,9 @@ export interface TrendingSource {
   get(id: string): Promise<TrendingItem | null>;
   /** several at once (a multi-select Send): the ones found, by id — a missing id = gone */
   getMany(ids: string[]): Promise<Map<string, TrendingItem>>;
-  /** the profiles the agency follows */
-  profiles(): Promise<TrendingProfile[]>;
+  /** the profiles the agency follows. `t` = the route's Server-Timing (measure only; the stored source fills rows +
+   *  types, the others ignore it) */
+  profiles(t?: ProfilesTimings): Promise<TrendingProfile[]>;
   /** one followed profile's reels, newest first — null = not followed (the agency's 404) */
   profileReels(handle: string, q: { network?: string; cursor?: string; limit?: number; sort?: TrendingListSort }): Promise<TrendingProfileReels | null>;
   /** its feed posts: carousels only (a photo = a carousel of 1), newest first — null = not followed */
