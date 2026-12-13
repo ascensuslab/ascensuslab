@@ -16,7 +16,8 @@
 // the kind's ids updated after it (the page re-reads those it has loaded). Nothing is cached: one light
 // read of a few hundred rows is ~0.3 s and stays correct the moment a mark lands. SP-W5 13 (2026-12-12): the last first
 // page per account + query is remembered per instance ONLY to choose which rows round 2 starts beside round 1 (see
-// firstPages); every answer is still its own read's rows, for exactly the ids its fresh view keeps.
+// firstPages); every answer is still its own read's rows, for exactly the ids its fresh view keeps. SP-W5 14
+// (2026-12-13): the answer also names the first tiles' first files (`stills`, lib/tileStill.ts) for the early boot.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -26,6 +27,7 @@ import { withSaved } from "@/lib/saved/store";
 import { getSource, hasIndex, type TrendingFeed, type TrendingIndex, type TrendingLibraryQuery } from "@/lib/trending/source";
 import { inLibrary } from "@/lib/trending/shape";
 import { settled, valueOf } from "@/lib/settled";
+import { tileStillsOf } from "@/lib/tileStill";
 import {
   DEFAULT_SORT,
   addedChoices,
@@ -96,6 +98,10 @@ export type TrendingViewAnswer = {
   /** a library's view: the character its Status was read for (the URL's, else the profile's own, else `last`) — the
    *  page re-filters its held tiles for the same one */
   character?: string | null;
+  /** SP-W5 14, the Trending tab's view only: the first tiles' first files (lib/tileStill.ts tileStillsOf over `items`,
+   *  null = that tile loads none) — the early boot starts the first screenful of them as soon as the answer lands; the
+   *  page never reads them */
+  stills?: (string | null)[];
 };
 
 /** the changed ids answered at most (a refresh past this re-reads the tiles it shows) */
@@ -386,6 +392,7 @@ export async function readView(accountId: string, sp: URLSearchParams, t?: ViewT
     source: source.kind,
     ...(list.sorted ? { sorted: list.sorted } : {}),
     ...(changed !== undefined ? { changed } : {}),
+    stills: tileStillsOf(items),
   };
 }
 
