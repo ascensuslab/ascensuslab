@@ -26,6 +26,12 @@
 //     (pointerdown + click, a double press: one pair of GETs). The page's first pass takes them exactly as a document
 //     load's (the same key, 10 s, the shape check, once); a press that never arrives leaves reads nobody takes, which
 //     age out. Writes (at their start AND when they answer) and sign-out drop them as before.
+// F2b (2026-12-13, the audit's GO after F2's A/B, b-results/feed-boot-after.md): the tree's start is one statement,
+// SAVED_TREE_EARLY_START (with its helper SAVED_EARLY_GET), which this boot runs as before (its text is byte for byte
+// the same: scripts/feed-early-golden.mts pins it) and All generations' boot runs too (lib/early/feedEarly.ts, /feed
+// with an empty query): a Saved tag is its folder's PATH (useSavedMarks savedInOf through the tree), and the Feed's
+// first tree read (useSavedTree → refreshSavedTree / freshSavedTree → readTree) takes this same slot, under the same
+// rules (once, 10 s, the shape; every write through the Saved routes and sign-out drop it).
 // The page's first URL on the same inputs = the boot's: scripts/saved-early-golden.mts runs the boot and compares.
 // No dependencies: the root layout (a server component) imports this file. SAVED_EARLY_LIMIT = model.ts LIST_PAGE (pinned).
 
@@ -63,7 +69,13 @@ export const SAVED_EARLY_MAX_MS = 10_000;
 
 const K = SAVED_EARLY_KEYS;
 const j = JSON.stringify;
-export const SAVED_EARLY_BOOT = `(function(){try{var w=window;if(location.pathname!==${j(SAVED_EARLY_PATH)}||typeof fetch!=="function"||new URLSearchParams(location.search).has("folder"))return;var get=function(u){return fetch(u,{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})};if(!w[${j(K.listTaken)}]){w[${j(K.listAt)}]=Date.now();w[${j(K.listKey)}]=${j(SAVED_EARLY_LIST_URL)};w[${j(K.list)}]=get(${j(SAVED_EARLY_LIST_URL)})}if(!w[${j(K.treeTaken)}]){w[${j(K.treeAt)}]=Date.now();w[${j(K.tree)}]=get(${j(SAVED_FOLDERS_URL)})}}catch(e){}})()`;
+/** the boots' GET helper (`get(u)`: no-store, same-origin; a non-2xx answer, bad JSON or any failure → null) — a
+ *  statement for a boot's try block, before SAVED_TREE_EARLY_START */
+export const SAVED_EARLY_GET = `var get=function(u){return fetch(u,{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})};`;
+/** F2b: the folder tree's early read — a statement for a boot's try block (`w` = window, `get` = SAVED_EARLY_GET):
+ *  unless the tree's taken mark is set, its start time, then the GET into the tree's slot */
+export const SAVED_TREE_EARLY_START = `if(!w[${j(K.treeTaken)}]){w[${j(K.treeAt)}]=Date.now();w[${j(K.tree)}]=get(${j(SAVED_FOLDERS_URL)})}`;
+export const SAVED_EARLY_BOOT = `(function(){try{var w=window;if(location.pathname!==${j(SAVED_EARLY_PATH)}||typeof fetch!=="function"||new URLSearchParams(location.search).has("folder"))return;${SAVED_EARLY_GET}if(!w[${j(K.listTaken)}]){w[${j(K.listAt)}]=Date.now();w[${j(K.listKey)}]=${j(SAVED_EARLY_LIST_URL)};w[${j(K.list)}]=get(${j(SAVED_EARLY_LIST_URL)})}${SAVED_TREE_EARLY_START}}catch(e){}})()`;
 
 type Host = Record<string, unknown>;
 const windowHost = (): Host | undefined => (typeof window === "undefined" ? undefined : (window as unknown as Host));

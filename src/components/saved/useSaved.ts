@@ -6,7 +6,9 @@
 // outputs (`saveOutputsToFolder`, `generationIds`); the list reads a PAGE (offset / limit).
 // SP-W5 16 (2026-12-13): a document load of /saved starts the page's first list page and the tree with the document
 // (lib/early/savedEarly.ts); the first tree read and the page's first list read (readSavedFirst) take them once, and any
-// write through these routes drops them first.
+// write through these routes drops them first. F2b (2026-12-13): a document load of /feed (empty query) starts the same
+// tree (lib/early/feedEarly.ts); every path of a first tree read — useSavedTree's mount through refreshSavedTree OR
+// freshSavedTree — reaches readTree, which takes it.
 
 import { useEffect, useState } from "react";
 import type { SavedFolderNode, SavedPageAnswer } from "@/lib/saved/model";
@@ -104,6 +106,16 @@ export function freshSavedTree(): Promise<void> {
   if (Date.now() - readAt < FRESH_MS) return Promise.resolve();
   return readTree();
 }
+
+/** scripts/feed-early-golden.mts (F2b) only: the tree store emptied, as a new document finds it; never used by the app */
+export const savedTreeTest = {
+  reset(): void {
+    state = { folders: null, reels: 0, outputs: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
+    inflight = null;
+    queued = null;
+    readAt = 0;
+  },
+};
 
 /** the tree, read on first use; `fresh` = read again on mount (de-duplicated: freshSavedTree) */
 export function useSavedTree(opts: { fresh?: boolean } = {}): TreeState & { reload: () => void } {

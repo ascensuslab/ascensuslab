@@ -2,8 +2,10 @@
 // lib/early/feedEarly.ts (the boot, the take, the drops), taken by useJobsFeed's FIRST mount pass
 // (components/feed/feedFirstPass.ts).
 //   (a) the boot, run as the browser would (a fake window / location / fetch, strict as a module): on /feed with an EMPTY
-//       query only — GET /api/feed/first, nothing else (not the character list: the audit, 13:24Z); every other path or
-//       query starts nothing; no boot at all starts anything else on /feed; never throws or rejects; the mark
+//       query only — GET /api/feed/first and (F2b) the Saved tree, nothing else (not the character list: the audit,
+//       13:24Z); every other path or query starts nothing; no other boot starts anything on /feed; never throws or
+//       rejects; each read's own mark; F2b: SAVED_TREE_EARLY_START one statement in both boots, the /saved boot byte for
+//       byte as before
 //   (b) the take: once, the exact key, 10 s, the keys cleared; the Trash rule; a drop after the take; takeFeedFirst
 //   (c) the shape: the route's own answer (readFeedFirst on the fake world, through JSON) and the broken ones
 //   (d) the Feed's data layer BY BEHAVIOUR (FeedNext's hooks — useFeedJobs, useFeedRuns, useSavedMarks — under a real
@@ -16,6 +18,11 @@
 //       between the take and the answer; a later pass; the sweep
 //   (e) the wiring (the layout, the drops at sign-out and at every Feed write, the one URL, the imports)
 //   (f) the runs replay: noteRunsRead(answer.runs) leaves useFeedRuns' store exactly as its own read on the same world
+//   (d10) F2b, the Saved tree BY BEHAVIOUR: ONE folders GET per cold /feed load, the boot's, taken by the first tree read
+//       (useSavedTree's mount → refreshSavedTree, or freshSavedTree → readTree → takeSavedTreeEarly); the Saved tags
+//       (the folders' paths) in the first render with rows; a later read (a fresh look after FRESH_MS, a reload, a save)
+//       is the page's own; a Saved write or sign-out before the take → the boot's answer never used; /feed?character=…
+//       → no boot GET; the tree's mark set → the page's own read, the tags after it
 //                                                                       npm run feed-early:golden   (exit 0 = N/N OK)
 import "./fixtures/css-stub.mts";
 import * as nodeModule from "node:module";
@@ -62,6 +69,9 @@ if (!E) {
 const K = E.FEED_EARLY_KEYS;
 const CE = await import("@/lib/early/charactersEarly");
 const CK = CE.CHARACTERS_EARLY_KEYS;
+const SE = await import("@/lib/early/savedEarly");
+const SK = SE.SAVED_EARLY_KEYS;
+const TREE_URL = SE.SAVED_FOLDERS_URL;
 const { fakeDb } = await import("./feed-first-fake");
 type World = import("./feed-first-fake").World;
 type GenFixture = import("./feed-first-fake").GenFixture;
@@ -159,29 +169,42 @@ async function boot(script: string, path: string, search: string, answer: Answer
 }
 {
   const r = await boot(E.FEED_EARLY_BOOT, "/feed", "");
-  check("(a) /feed, no query: the first screen's GET only (0 early /api/characters reads), its start time, its key", [
-    r.calls, typeof r.win[K.at] === "number", r.win[K.key], r.win[CK.at], r.win[CK.answer], r.threw,
-  ], [[FEED_FIRST_URL], true, FEED_FIRST_URL, undefined, undefined, false]);
-  check("(a) the promise answers the JSON", await r.win[K.answer], { ok: 1 });
+  check("(a) /feed, no query: the first screen's GET and (F2b) the Saved tree's, nothing else (0 early /api/characters reads, not Saved's list), their start times, the first screen's key", [
+    r.calls, typeof r.win[K.at] === "number", r.win[K.key], typeof r.win[SK.treeAt] === "number", r.win[CK.at], r.win[CK.answer], r.win[SK.list], r.win[SK.listAt], r.threw,
+  ], [[FEED_FIRST_URL, TREE_URL], true, FEED_FIRST_URL, true, undefined, undefined, undefined, undefined, false]);
+  check("(a) the promises answer the JSON", [await r.win[K.answer], await r.win[SK.tree]], [{ ok: 1 }, { ok: 1 }]);
   for (const [path, search] of [["/feed", "?character=c1"], ["/feed", "?x=1"], ["/feed", "?"], ["/feed/", ""], ["/feeds", ""], ["/", ""], ["/trending", ""], ["/saved", ""], ["/history", ""]] as const) {
     const o = await boot(E.FEED_EARLY_BOOT, path, search);
-    check(`(a) ${path}${search}: the boot starts nothing`, [o.calls, o.win[K.answer], o.win[CK.answer]], [[], undefined, undefined]);
+    check(`(a) ${path}${search}: the boot starts nothing (no first screen, no tree)`, [o.calls, o.win[K.answer], o.win[SK.tree], o.win[SK.treeAt], o.win[CK.answer]], [[], undefined, undefined, undefined, undefined]);
   }
   const taken = await boot(E.FEED_EARLY_BOOT, "/feed", "", "ok", { [K.taken]: true });
-  check("(a) the mark set → nothing starts", [taken.calls, taken.win[K.answer], taken.win[K.at]], [[], undefined, undefined]);
+  check("(a) the first screen's mark set → only the tree starts (each read has its own mark)", [taken.calls, taken.win[K.answer], taken.win[K.at], typeof taken.win[SK.treeAt]], [[TREE_URL], undefined, undefined, "number"]);
+  const treeTaken = await boot(E.FEED_EARLY_BOOT, "/feed", "", "ok", { [SK.treeTaken]: true });
+  check("(a) the tree's mark set (taken, a Saved write, sign-out) → only the first screen starts", [treeTaken.calls, treeTaken.win[SK.tree], treeTaken.win[SK.treeAt]], [[FEED_FIRST_URL], undefined, undefined]);
+  const both = await boot(E.FEED_EARLY_BOOT, "/feed", "", "ok", { [K.taken]: true, [SK.treeTaken]: true });
+  check("(a) both marks set → nothing starts", both.calls, []);
   const nofetch = await boot(E.FEED_EARLY_BOOT, "/feed", "", "ok", {}, false);
-  check("(a) no fetch → nothing, no throw", [nofetch.threw, nofetch.win[K.answer]], [false, undefined]);
+  check("(a) no fetch → nothing, no throw", [nofetch.threw, nofetch.win[K.answer], nofetch.win[SK.tree]], [false, undefined, undefined]);
   for (const a of ["401", "offline", "badjson"] as const) {
     const o = await boot(E.FEED_EARLY_BOOT, "/feed", "", a);
-    check(`(a) ${a}: never throws, never rejects — null`, [o.threw, await (o.win[K.answer] as Promise<unknown>)], [false, null]);
+    check(`(a) ${a}: never throws, never rejects — null (both reads)`, [o.threw, await (o.win[K.answer] as Promise<unknown>), await (o.win[SK.tree] as Promise<unknown>)], [false, null, null]);
   }
+  // F2b (the audit's (1)): one statement used by both boots; the /saved boot's text byte for byte the one before F2b
+  const SAVED_BOOT_BEFORE_F2B = '(function(){try{var w=window;if(location.pathname!=="/saved"||typeof fetch!=="function"||new URLSearchParams(location.search).has("folder"))return;var get=function(u){return fetch(u,{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})};if(!w["__rsSavedEarlyTaken"]){w["__rsSavedEarlyAt"]=Date.now();w["__rsSavedEarlyKey"]="/api/saved/items?limit=60";w["__rsSavedEarly"]=get("/api/saved/items?limit=60")}if(!w["__rsSavedTreeEarlyTaken"]){w["__rsSavedTreeEarlyAt"]=Date.now();w["__rsSavedTreeEarly"]=get("/api/saved/folders")}}catch(e){}})()';
+  check("(a) F2b: the /saved boot is byte for byte the one before F2b", SE.SAVED_EARLY_BOOT === SAVED_BOOT_BEFORE_F2B, true);
+  check("(a) F2b: SAVED_TREE_EARLY_START is in both boots exactly once, after its helper (one statement, not a copy)", [
+    SE.SAVED_EARLY_BOOT.split(SE.SAVED_TREE_EARLY_START).length - 1, E.FEED_EARLY_BOOT.split(SE.SAVED_TREE_EARLY_START).length - 1, E.FEED_EARLY_BOOT.split(SE.SAVED_EARLY_GET).length - 1,
+    E.FEED_EARLY_BOOT.includes(SE.SAVED_EARLY_GET + SE.SAVED_TREE_EARLY_START), SE.SAVED_TREE_EARLY_START.includes(JSON.stringify(TREE_URL)),
+  ], [1, 1, 1, true, true]);
+  const sv = await boot(SE.SAVED_EARLY_BOOT, "/saved", "");
+  check("(a) F2b: the /saved boot still starts its two reads", [sv.calls, typeof sv.win[SK.listAt], typeof sv.win[SK.treeAt]], [[SE.SAVED_EARLY_LIST_URL, TREE_URL], "number", "number"]);
   // no other boot reads on /feed (so the list is started once, here)
   const others: Array<[string, string]> = [];
   const ST = await import("@/lib/studio/studioEarly");
   const HI = await import("@/lib/early/historyEarly");
   const TR = await import("@/lib/early/trendingEarly");
   const LI = await import("@/lib/early/libraryEarly");
-  const SA = await import("@/lib/early/savedEarly");
+  const SA = SE;
   const CH = await import("@/lib/early/characterEarly");
   const PR = await import("@/lib/early/profilesEarly");
   for (const [name, script] of [["studio", ST.STUDIO_EARLY_BOOT], ["history", HI.HISTORY_EARLY_BOOT], ["trending", TR.TRENDING_EARLY_BOOT], ["library", LI.LIBRARY_EARLY_BOOT], ["saved", SA.SAVED_EARLY_BOOT], ["character", CH.CHARACTER_EARLY_BOOT], ["profiles", PR.PROFILES_EARLY_BOOT]] as const) {
@@ -312,11 +335,29 @@ let sweepAnswer: unknown = { generations: { completed: 0, failed: 0 }, workflows
 /** the sweep held until answered by hand (the snapshot pin: the page is not live before it answers) */
 let holdSweep = false;
 const respond = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+// F2b: the Saved tree (the folders' paths: the Saved tags' words) — its GETs by who made them, what each answers, held
+// until answered by hand when holdTree
+type SavedFolderNode = import("@/lib/saved/model").SavedFolderNode;
+const folder = (n: number, name: string, path: string, parent: string | null, level: number, children: SavedFolderNode[] = []): SavedFolderNode => ({ id: F(n), parent_id: parent, name, sort: n, character_id: null, level, path, own: 1, total: 1, outputs: 1, children });
+const treeOf = (top: string) => ({ folders: [folder(1, top, top, null, 1, [folder(2, "Generations", `${top} / Generations`, F(1), 2)]), folder(3, "Picks", "Picks", null, 1)], reels: 0, outputs: 3, folder_count: 3, trash: { count: 0, ready: true } });
+const TREE = treeOf("Aria");
+/** an answer that must never be shown (the boot's, when a write or sign-out dropped it) */
+const TREE_STALE = treeOf("Stale");
+/** world()'s marks through TREE: row 1 in folders 1 + 2, row 7 in folder 1 */
+const TAGS = [[u(1), ["Aria", "Aria / Generations"]], [u(7), ["Aria"]]];
+let treeGets = { boot: 0, page: 0 };
+let treeAnswer: Record<"boot" | "page", unknown> = { boot: TREE, page: TREE };
+let holdTree = false;
 const fakeFetch = (by: "boot" | "page") => (input: unknown, init?: { method?: string }) => {
   const url = String(input);
   const method = init?.method ?? "GET";
   const key = `${method} ${url.split("?")[0]}${url.includes("open=1") ? "?open=1" : ""}`;
   gets[key] = (gets[key] ?? 0) + 1;
+  if (url === TREE_URL && method === "GET") {
+    treeGets[by]++;
+    return holdTree ? new Promise((resolve) => held.push({ url, by, answer: (body, status = 200) => resolve(respond(body, status)) })) : Promise.resolve(respond(treeAnswer[by]));
+  }
+  if (url === SE.SAVED_ITEMS_PATH && method === "POST") return Promise.resolve(respond({ folder: { id: F(3), path: "Picks" }, saved: 1, already: 0, missing: [] }));
   if (url === "/api/reconcile") return holdSweep ? new Promise((resolve) => held.push({ url, by, answer: (body, status = 200) => resolve(respond(body, status)) })) : Promise.resolve(respond(sweepAnswer));
   if (url.startsWith("/api/workflows/runs")) return Promise.resolve(respond({ runs: [] }));
   if (url === FEED_FIRST_URL || url === CE.CHARACTERS_READ_PATH) return new Promise((resolve) => held.push({ url, by, answer: (body, status = 200) => resolve(respond(body, status)) }));
@@ -329,22 +370,26 @@ const { act, createElement: h, StrictMode, useMemo } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { useFeedJobs } = await import("@/components/feed/useFeedJobs");
 const { useFeedRuns, feedRunsTest } = await import("@/components/feed/useFeedRuns");
-const { useSavedMarks } = await import("@/components/feed/useSavedMarks");
+const { useSavedMarks, savedInOf } = await import("@/components/feed/useSavedMarks");
+const { useSavedTree, savedTreeTest, refreshSavedTree, freshSavedTree, saveOutputsToFolder } = await import("@/components/saved/useSaved");
 const { cleanKeptTest } = await import("@/components/feed/useCleanKept");
 const { invalidate } = await import("@/lib/clientCache");
 const L = await import("@/lib/characters");
 
-type Frame = { ids: string[]; named: string[]; marks: Array<[string, string[]]>; chars: string[]; status: Record<string, string> };
+type Frame = { ids: string[]; named: string[]; marks: Array<[string, string[]]>; tags: Array<[string, string[]]>; chars: string[]; status: Record<string, string> };
 let frames: Frame[] = [];
 function Probe() {
   const store = useFeedJobs(true);
   const runs = useFeedRuns(store.jobs);
   const rowIds = useMemo(() => store.jobs.filter((j) => j.dbId && j.status === "done").map((j) => j.dbId as string), [store.jobs]);
   const { marks } = useSavedMarks(rowIds, store.firstMarks);
+  // F2b: the tree as FeedNext reads it (useSavedTree({ fresh: true })); the tags = savedInOf(marks, the tree's folders)
+  const tree = useSavedTree({ fresh: true });
   frames.push({
     ids: store.jobs.map((j) => j.dbId ?? "?"),
     named: [...runs.entries()].filter(([, i]) => !!i.name).map(([id]) => id).sort(),
     marks: [...marks].map(([k, v]) => [k, [...v].sort()] as [string, string[]]).sort((a, b) => a[0].localeCompare(b[0])),
+    tags: [...savedInOf(marks, tree.folders)].map(([k, v]) => [k, [...v]] as [string, string[]]).sort((a, b) => a[0].localeCompare(b[0])),
     chars: store.characters.map((c) => c.name),
     status: Object.fromEntries(store.jobs.map((j) => [j.dbId ?? "?", j.status])),
   });
@@ -363,9 +408,15 @@ const answerHeld = async (url: string, by: "boot" | "page", body: unknown, statu
   await settle();
 };
 let db: ReturnType<typeof fakeDb>;
-/** a new document: a fresh window state, the world, the stores emptied; the boot run as the layout runs it */
-const docLoad = (w: World, path = "/feed", search = "") => {
-  for (const k of [...Object.values(K), ...Object.values(CK)]) delete win[k];
+/** a new document: a fresh window state, the world, the stores emptied; the boot run as the layout runs it. `pre` = window
+ *  keys set before the boot runs (a mark); `hold` = the tree's GETs held until answered by hand */
+const docLoad = (w: World, path = "/feed", search = "", opts: { pre?: Record<string, unknown>; hold?: boolean } = {}) => {
+  for (const k of [...Object.values(K), ...Object.values(CK), ...Object.values(SK)]) delete win[k];
+  Object.assign(win, opts.pre ?? {});
+  savedTreeTest.reset();
+  treeGets = { boot: 0, page: 0 };
+  treeAnswer = { boot: TREE, page: TREE };
+  holdTree = !!opts.hold;
   db = fakeDb(w);
   g.__feedEarlyDb = { ...db.db, auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: noop } } }) } };
   feedRunsTest.reset(() => db.db as never);
@@ -428,6 +479,7 @@ const run = (n: number) => R(n).toLowerCase();
   check("(d1) the Kept tag's facts came with the runs (the Clean outfit run)", [...cleanKeptTest.facts().keys()], [run(2)]);
   check("(d1) the first screen's slot is taken (mark set, keys cleared); the list's slot was never written", [win[K.taken], win[K.answer], win[K.key], win[CK.at]], [true, undefined, undefined, undefined]);
   check("(d1) the mount pass ran once per channel", passes.filter((p) => p === "generations").length, 1);
+  check("(d1) F2b: ONE folders GET (the boot's), taken by the first tree read; the Saved tags in the first render with rows", [treeGets, win[SK.treeTaken], win[SK.tree], first.tags], [{ boot: 1, page: 0 }, true, undefined, TAGS]);
   await leave(r);
 }
 
@@ -515,6 +567,7 @@ const run = (n: number) => R(n).toLowerCase();
   check("(d4) StrictMode: ONE /api/feed/first GET, no newest-100 read, one newer read, one gap check, one list GET (the page's); the same page", [
     gets[`GET ${FEED_FIRST_URL}`], genReads(), gets[`GET ${CE.CHARACTERS_READ_PATH}`], last().ids,
   ], [1, { newest: 0, newer: 1, check: 1, byId: 0 }, 1, shownOf(w)]);
+  check("(d4) StrictMode: ONE folders GET (the boot's), none of the page's", treeGets, { boot: 1, page: 0 });
   await leave(r);
 }
 
@@ -525,6 +578,7 @@ const run = (n: number) => R(n).toLowerCase();
   const r = await mount();
   await settle();
   check("(d5) /feed?character=…: no early read; the page's own newest 100 and its own list GET", [gets[`GET ${FEED_FIRST_URL}`] ?? 0, genReads().newest, held.map((x) => `${x.by} ${x.url}`)], [0, 1, [`page ${CE.CHARACTERS_READ_PATH}`]]);
+  check("(d5) /feed?character=…: 0 folders GETs from the boot (the page's own tree read only)", treeGets, { boot: 0, page: 1 });
   held.length = 0;
   await leave(r);
   // a document load, then the page left and opened again (the slot is taken): the second mount reads itself
@@ -654,6 +708,107 @@ const run = (n: number) => R(n).toLowerCase();
   await leave(r);
 }
 
+// 10. F2b: the Saved tree with the document — taken by the Feed's first tree read; every later read is the page's own
+{
+  const shown = (fs: Frame[]) => [...new Set(fs.flatMap((f) => f.tags.flatMap(([, p]) => p)))].sort();
+  // (a) the tree held: the first tree read (useSavedTree's mount) takes the boot's — no GET of its own
+  const w = world();
+  docLoad(w, "/feed", "", { hold: true });
+  const A = await answerOf(w);
+  const r = await mount();
+  check("(d10) the first tree read takes the boot's: ONE folders GET, the boot's; the slot taken", [treeGets, win[SK.treeTaken], win[SK.tree], win[SK.treeAt]], [{ boot: 1, page: 0 }, true, undefined, undefined]);
+  await answerHeld(TREE_URL, "boot", TREE);
+  await answerHeld(FEED_FIRST_URL, "boot", A);
+  await answerHeld(CE.CHARACTERS_READ_PATH, "page", LIST);
+  check("(d10) the Saved tags (the folders' paths) in the first render with rows", frames.find((f) => f.ids.length > 0)!.tags, TAGS);
+  // (b) later reads: the page's own
+  holdTree = false;
+  await act(async () => {
+    await freshSavedTree();
+  });
+  await settle();
+  check("(d10) a fresh look within FRESH_MS (2 s) of the last read: no read", treeGets, { boot: 1, page: 0 });
+  const realNow = Date.now;
+  Date.now = () => realNow() + 2_100;
+  let later: Promise<void>;
+  try {
+    later = freshSavedTree();
+  } finally {
+    Date.now = realNow;
+  }
+  await act(async () => {
+    await later;
+  });
+  await settle();
+  check("(d10) a fresh look after 2 s: the page's own GET (the slot is never read twice)", treeGets, { boot: 1, page: 1 });
+  await act(async () => {
+    await refreshSavedTree();
+  });
+  await settle();
+  check("(d10) a reload of the tree: the page's own GET", treeGets, { boot: 1, page: 2 });
+  const drops0 = Number(win[K.drops] ?? 0);
+  w.saved.push({ generation_id: u(8), folder_id: F(3), user_id: ACCT }); // what the route writes
+  await act(async () => {
+    await saveOutputsToFolder(F(3), [u(8)]);
+  });
+  await settle();
+  check("(d10) a save on /feed: both slots dropped at its start and its answer; the tree re-read after it is the page's own GET", [treeGets, win[SK.treeTaken], win[SK.tree], Number(win[K.drops] ?? 0) - drops0, gets["POST /api/saved/items"]], [{ boot: 1, page: 3 }, true, undefined, 2, 1]);
+  check("(d10) …and the saved row's tag after it (its marks read again; the tree the page's)", last().tags, [...TAGS, [u(8), ["Picks"]]]);
+  await leave(r);
+
+  // (c) a Saved write or sign-out on /feed BEFORE the take: the boot's answer is never used — the page reads itself
+  const drops: Array<[string, () => Promise<unknown> | void]> = [
+    ["a Saved write (a save)", () => saveOutputsToFolder(F(3), [u(8)])],
+    ["sign-out (AccountMenu's dropSavedEarly)", () => SE.dropSavedEarly()],
+  ];
+  for (const [name, drop] of drops) {
+    const w2 = world();
+    docLoad(w2);
+    treeAnswer = { boot: TREE_STALE, page: TREE };
+    await act(async () => {
+      await drop();
+    });
+    const r2 = await mount();
+    await answerHeld(FEED_FIRST_URL, "boot", await answerOf(w2));
+    await answerHeld(CE.CHARACTERS_READ_PATH, "page", LIST);
+    check(`(d10) ${name} before the take: the slot dropped; the tree is the page's own GET, the boot's answer never shown`, [win[SK.treeTaken], win[SK.tree], treeGets, shown(frames).some((p) => p.startsWith("Stale")), last().tags], [true, undefined, { boot: 1, page: 1 }, false, TAGS]);
+    await leave(r2);
+  }
+
+  // (d) the fresh path as the document's FIRST tree read takes the boot's too (the audit's (2): freshSavedTree → readTree)
+  const w3 = world();
+  docLoad(w3, "/feed", "", { hold: true });
+  const fresh = freshSavedTree();
+  check("(d10) freshSavedTree as the document's first tree read: takes the boot's (no GET of its own)", [treeGets, win[SK.treeTaken]], [{ boot: 1, page: 0 }, true]);
+  await answerHeld(TREE_URL, "boot", TREE);
+  await fresh;
+
+  // (e) the boot's tree failed (a 401 → null): the page's own read, as on /saved
+  const w4 = world();
+  docLoad(w4, "/feed", "", { hold: true });
+  const r4 = await mount();
+  await answerHeld(TREE_URL, "boot", { error: "Unauthorized" }, 401);
+  check("(d10) the boot's tree answered a 401: the page's own GET", treeGets, { boot: 1, page: 1 });
+  await answerHeld(TREE_URL, "page", TREE);
+  await answerHeld(FEED_FIRST_URL, "boot", await answerOf(w4));
+  await answerHeld(CE.CHARACTERS_READ_PATH, "page", LIST);
+  check("(d10) …and the tags from it", last().tags, TAGS);
+  await leave(r4);
+
+  // (f) the off arm: the tree's mark set before the document → no boot GET; the page's own at its mount, the first
+  //     render with rows has no tags yet (they wait on that read)
+  const w5 = world();
+  docLoad(w5, "/feed", "", { pre: { [SK.treeTaken]: true }, hold: true });
+  const r5 = await mount();
+  check("(d10) the tree's mark set before the document: no boot GET; the page's own at its mount", treeGets, { boot: 0, page: 1 });
+  await answerHeld(FEED_FIRST_URL, "boot", await answerOf(w5));
+  check("(d10) …the first render with rows has no Saved tags (they wait on the page's read)", frames.find((f) => f.ids.length > 0)!.tags, []);
+  await answerHeld(TREE_URL, "page", TREE);
+  await answerHeld(CE.CHARACTERS_READ_PATH, "page", LIST);
+  check("(d10) …then the same tags", last().tags, TAGS);
+  await leave(r5);
+}
+
 // ── (e) the wiring ──
 {
   const layout = src("src/app/layout.tsx");
@@ -662,13 +817,21 @@ const run = (n: number) => R(n).toLowerCase();
     /<script type="module" async dangerouslySetInnerHTML=\{\{ __html: FEED_EARLY_BOOT \}\} \/>/.test(layout),
   ], [true, true]);
   const fe = src("src/lib/early/feedEarly.ts");
-  check("(e) feedEarly.ts imports only a type (the root layout imports it)", fe.match(/^import .*$/gm), ['import type { FeedFirstAnswer } from "@/lib/feedFirst";']);
-  check("(e) the boot reads the first screen only: no character list, no open runs, no folders in it", [
-    E.FEED_EARLY_BOOT.includes(CE.CHARACTERS_READ_PATH), E.FEED_EARLY_BOOT.includes(CE.CHARACTERS_EARLY_START), /workflows\/runs|saved\/folders/.test(E.FEED_EARLY_BOOT), (E.FEED_EARLY_BOOT.match(/fetch\(/g) ?? []).length,
-  ], [false, false, false, 1]);
+  const saved0 = src("src/components/saved/useSaved.ts");
+  check("(e) feedEarly.ts imports savedEarly's two boot pieces and a type (the root layout imports it); savedEarly imports nothing", [fe.match(/^import .*$/gm), src("src/lib/early/savedEarly.ts").match(/^import .*$/gm)], [['import { SAVED_EARLY_GET, SAVED_TREE_EARLY_START } from "@/lib/early/savedEarly";', 'import type { FeedFirstAnswer } from "@/lib/feedFirst";'], null]);
+  check("(e) the boot reads the first screen and the tree only: no character list, no open runs, no Saved list; the folders URL from savedEarly (not written here)", [
+    E.FEED_EARLY_BOOT.includes(CE.CHARACTERS_READ_PATH), E.FEED_EARLY_BOOT.includes(CE.CHARACTERS_EARLY_START), /workflows\/runs|saved\/items/.test(E.FEED_EARLY_BOOT), (E.FEED_EARLY_BOOT.match(/saved\/folders/g) ?? []).length, (E.FEED_EARLY_BOOT.match(/fetch\(/g) ?? []).length, fe.includes("/api/saved/folders"),
+  ], [false, false, false, 1, 2, false]);
+  check("(e) F2b, the audit's (2): the tree store's first read takes the slot — useSavedTree's mount → refreshSavedTree or freshSavedTree → readTree → takeSavedTreeEarly", [
+    /function readTree\(\): Promise<void> \{[\s\S]*?inflight = savedEarlyOr\(takeSavedTreeEarly\(\), isSavedTreeAnswer, \(\) => call<TreeAnswer>\(SAVED_FOLDERS_URL\)\)/.test(saved0),
+    /export function refreshSavedTree\(afterWrite = false\): Promise<void> \{\s*if \(!inflight\) return readTree\(\);/.test(saved0),
+    /export function freshSavedTree\(\): Promise<void> \{[^}]*\n\s*return readTree\(\);\s*\}/.test(saved0),
+    /if \(state\.folders === null && !state\.error\) void refreshSavedTree\(\);\s*else if \(fresh\) void freshSavedTree\(\);/.test(saved0),
+    (saved0.match(/takeSavedTreeEarly\(/g) ?? []).length,
+  ], [true, true, true, true, 1]);
   check("(e) one URL: lib/feedFirst re-exports the boot's; the route is there", [src("src/lib/feedFirst.ts").includes('export { FEED_FIRST_URL } from "@/lib/early/feedEarly";'), FEED_FIRST_URL, src("src/app/api/feed/first/route.ts").length > 0], [true, "/api/feed/first", true]);
   const menu = src("src/components/shell/AccountMenu.tsx");
-  check("(e) sign-out drops it", /async function signOut\(\) \{[\s\S]*?\n\s+dropFeedEarly\(\);[\s\S]*?router\.push\("\/login"\);/.test(menu), true);
+  check("(e) sign-out drops it, and (F2b) the tree's slot", [/async function signOut\(\) \{[\s\S]*?\n\s+dropFeedEarly\(\);[\s\S]*?router\.push\("\/login"\);/.test(menu), /async function signOut\(\) \{[\s\S]*?\n\s+dropSavedEarly\(\);[\s\S]*?router\.push\("\/login"\);/.test(menu)], [true, true]);
   const saved = src("src/components/saved/useSaved.ts");
   check("(e) every Saved write (Move to Trash, Save, Restore…) drops it at its start and its answer", [
     /const write = !!init\?\.method && init\.method !== "GET";\s*if \(write\) dropEarly\(\);\s*try \{/.test(saved), /\} finally \{\s*if \(write\) dropEarly\(\);\s*\}\s*\}/.test(saved), /const dropEarly = \(\) => \{\s*dropSavedEarly\(\);\s*dropFeedEarly\(\);\s*\};/.test(saved),

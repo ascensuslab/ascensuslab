@@ -71,7 +71,8 @@ export default function RootLayout({
         {/* P1b: a document load of /trending (no query) or /saved (no folder) starts the followed profiles' read now, for the
             tiles' character names (src/lib/early/profilesEarly.ts); an async module beside the others, for the same reason */}
         <script type="module" async dangerouslySetInnerHTML={{ __html: PROFILES_EARLY_BOOT }} />
-        {/* F2: a document load of /feed (no query) starts All generations' first screen (GET /api/feed/first) now
+        {/* F2: a document load of /feed (no query) starts All generations' first screen (GET /api/feed/first) now,
+            and F2b the Saved folder tree (its tags' paths; savedEarly's statement) beside it
             (src/lib/early/feedEarly.ts); an async module beside the others, for the same reason */}
         <script type="module" async dangerouslySetInnerHTML={{ __html: FEED_EARLY_BOOT }} />
         {/* React hoists these to <head>: media host handshakes start before the first thumb/video request */}
