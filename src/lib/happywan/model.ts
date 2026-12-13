@@ -41,6 +41,14 @@
 // video one: @Video1 is the only video for the movement, the camera, the place and the SOUND; the others only show who she
 // is and her body, are silent, and their turning, studio and light never appear (05:24Z: without the SOUND lines HappyWan
 // made up a new song for Isa). HappyWan bills their seconds too.
+// HFD7 (the owner 12-13 06:43–06:45Z: "add the 3d previs there … make sure its wan 3.0 480p … when that is selected it
+// should reflect in the cost … it should be the mouth version"; 06:52Z: "use atlas … dont ever use wavespeed except for
+// that dubbing model"): Control "3D previs" — the clip as a grey 3D clay previs by Wan 3.0 Reference-to-video at 480p on
+// Atlas (the account's key, the clip as @Video1, no sound made: a blank genderless dummy, an egg head with ONLY a jaw
+// opening synced to the speech, the place as grey clay blockout; the clay test's wording, /mnt/project-files/
+// happywan-test/clay-mouth/, made general: the test named each reel's room and captions), fitted to the clip with its
+// sound, then the scene description (the clay keeps no colours or light) → HappyWan. Its price is in the press's. NOT
+// yet tested end to end as a HappyWan driver (the 12-13 test rendered the clay pass only).
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 
 export const HW_SLUG = "happywan-swap";
@@ -61,20 +69,23 @@ export const HW_STARTS = { resolution: "480p", aspect_ratio: "9:16" } as const;
 /** HappyWan's fields the engine fills itself (never a setting row, never taken from the bar's settings) */
 export const HW_OWN_FIELDS: readonly string[] = ["prompt", "reference_images", "reference_videos", "reference_audios", "duration", "model"];
 
-export const HW_STEP = { clip: "clip", points: "points", mask: "mask", driver: "driver", depth: "depth", fit: "depthFit", marks: "faceMarks", scene: "scene", prompt: "prompt", video: "video" } as const;
+export const HW_STEP = { clip: "clip", points: "points", mask: "mask", driver: "driver", depth: "depth", fit: "depthFit", marks: "faceMarks", clay: "clay", clayFit: "clayFit", scene: "scene", prompt: "prompt", video: "video" } as const;
 
 // ── what drives her movement (HW2: a pick, open to more) ────────────────────────────────────────────────────────────
-export type HwControl = "skeleton" | "depth" | "depthFace" | "none";
+export type HwControl = "skeleton" | "depth" | "depthFace" | "clay" | "none";
 export const HW_CONTROLS: readonly { key: HwControl; label: string; tag?: string; maxSeconds: number; says: string }[] = [
   { key: "skeleton", label: "Skeleton", maxSeconds: HW_CLIP_MAX_S, says: "SAM 3 finds her in the reel; her area goes dark with her pose skeleton drawn in, the room stays." },
   { key: "depth", label: "Depth map", tag: "Testing", maxSeconds: 15, says: "The reel as a grey depth map (Depth Anything V3 on WaveSpeed): the room and her outline, no colours." },
   { key: "depthFace", label: "Depth map + face", tag: "Testing", maxSeconds: 15, says: "The depth map with only her face marks on it (lips, eyes, brows), so her mouth follows the speech. No face found = plain depth." },
+  { key: "clay", label: "3D previs", tag: "Testing", maxSeconds: 15, says: "The reel as a grey 3D clay previs (Wan 3.0 at 480p): a blank dummy with only a jaw opening, the place as grey clay." },
   { key: "none", label: "None", maxSeconds: 15, says: "HappyWan watches the reel itself." },
 ];
 export const HW_CONTROL_DEFAULT: HwControl = "skeleton";
 export const hwControlOf = (v: unknown): HwControl => HW_CONTROLS.find((c) => c.key === v)?.key ?? HW_CONTROL_DEFAULT;
 /** a control that drives her with the depth map (and gets the scene description) */
 export const hwIsDepth = (c: HwControl): boolean => c === "depth" || c === "depthFace";
+/** HFD7: a control whose driver keeps no colours or light (the depth maps, the 3D previs): it gets the scene description */
+export const hwHasScene = (c: HwControl): boolean => hwIsDepth(c) || c === "clay";
 /** the longest clip for a control (SAM 3: 10 s; the others: 15 s) */
 export const hwMaxSecondsOf = (c: HwControl): number => HW_CONTROLS.find((x) => x.key === c)?.maxSeconds ?? HW_CLIP_MAX_S;
 /** the longest clip any control takes (the bar's reel place keeps this much) */
@@ -82,6 +93,28 @@ export const HW_REEL_MAX_S = Math.max(...HW_CONTROLS.map((c) => c.maxSeconds));
 /** Depth Anything V3 video on WaveSpeed: $0.005 a second, whole seconds, 3 s at least (its page, 12-12) */
 export const HW_DEPTH_USD_PER_S = 0.005;
 export const depthUsdOf = (seconds: number): number => Math.max(3, Math.ceil(seconds - 1e-6)) * HW_DEPTH_USD_PER_S;
+/** HFD7: the 3D previs's model — Wan 3.0 Reference-to-video on Atlas (the account's key) */
+export const HW_CLAY_MODEL = "alibaba/wan-3.0/reference-to-video";
+/** Wan 3.0 Reference-to-video at 480p: $0.04 a second of the video it makes, the clip it watches not billed (Atlas's
+ *  quote, 12-13: 6 s $0.24, 8 s $0.32, 15 s $0.60), whole seconds, 2–15 here */
+export const HW_CLAY_USD_PER_S = 0.04;
+export const hwClaySecondsOf = (seconds: number): number => Math.min(15, Math.max(2, Math.round(seconds)));
+export const clayUsdOf = (seconds: number): number => Math.round(hwClaySecondsOf(seconds) * HW_CLAY_USD_PER_S * 10000) / 10000;
+/** HFD7: the 3D previs's prompt for a clip of `seconds` — the clay test's (12-13, clay-mouth/1-talk-prompt-happywan.txt:
+ *  "the mouth version": a blank egg head, only the jaw opening synced to the speech) with the reel's own room, captions
+ *  and camera words made general; the clip is @Video1 (Wan 3.0 on Atlas). Pure. */
+export function hwClayPrompt(seconds: number): string {
+  const s = hwClaySecondsOf(seconds);
+  return [
+    "Transform the entire video in @Video1 into a flat, monochrome matte-grey 3D clay previsualization render in pure grayscale.",
+    "Completely erase all on-screen text, captions, stickers, emoji, logos, and watermarks anywhere in frame so every frame is completely blank and clean, and flatten all printed graphics, patterns, and bright light flares into smooth blank unpatterned matte-grey surfaces.",
+    "Replace the person in @Video1 completely with a standardized, genderless matte light-grey 3D CGI rigging proxy dummy (like a smooth featureless crash-test or animation blockout figure): a completely solid smooth oval egg-shaped head with a flat unbroken front plane and completely blank surface keeping only minimal neutral lower-jaw opening strictly synced to speech timing, so the jaw opening is the only feature on the head, a uniform seamless high-neck flat-front cylindrical torso shell covering shoulders and chest evenly, and simple smooth ball-jointed limbs.",
+    "Strip away all hair, jewelry, and real fabrics completely while preserving only skeletal posture, head tilts, and exact hand and finger timing frame for frame.",
+    "Convert the place and every object and vehicle in it into simple low-poly untextured matte neutral-grey 3D clay blockout geometry with flat even ambient-occlusion lighting and smooth unpatterned surfaces.",
+    `Preserve the exact framing, every camera move, every hard cut, and the ${s}-second timing frame for frame from @Video1.`,
+    "Strictly flat monochrome grayscale matte clay aesthetic, flat neutral proxy dummy, pure grayscale.",
+  ].join(" ");
+}
 export const HW_DESCRIPTION_MAX = 1500;
 /** the scene description's longest length in the prompt (Gemini writes 80–140 words) */
 export const HW_SCENE_MAX = 1500;
@@ -192,6 +225,14 @@ const VIDEO1: Record<HwControl, { use: string; useSound: string; looks: string; 
     face: "She is speaking: her lips follow the speech in the sound of @Video1, opening, closing and shaping the words exactly as the red lip lines in @Video1 do, at the same moments. Her blinks, gaze and brows follow the green lines in @Video1 at the same moments.",
     movement: "MOVEMENT: follow @Video1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when @Video1 ends.",
   },
+  // HFD7: the 3D previs (not tested end to end yet): the depth + face lines' shape, for a clay dummy with a jaw
+  clay: {
+    use: "Use @Video1 only for the movement, the camera and the layout of the place; do not reference the figure in the video.",
+    useSound: "Use @Video1 only for the movement, the camera, the layout of the place and the sound; do not reference the figure in the video.",
+    looks: " @Video1 is a grey 3D clay previsualization: a blank grey dummy with a featureless egg-shaped head stands where she is, in a grey clay model of the place. It gives only positions, distances, her pose, her movement and the opening of her mouth, never her face, her body shape, size or proportions, and the dummy, its egg head and the grey clay never appear in the video.",
+    face: "She is speaking: her lips follow the speech in the sound of @Video1, opening and closing exactly as the dummy's jaw in @Video1 does, at the same moments. Her blinks, gaze and brows are natural for what she says.",
+    movement: "MOVEMENT: follow the dummy in @Video1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when @Video1 ends.",
+  },
   none: {
     use: "Use @Video1 only for the movement and the camera; do not reference the person in the video.",
     useSound: "Use @Video1 only for the movement, the camera and the sound; do not reference the person in the video.",
@@ -298,7 +339,7 @@ export function clipSecondsOf(reelSeconds: number | null | undefined, control: H
 export const samUsdOf = (seconds: number): number => Math.ceil((seconds * HW_FPS_MAX) / 16) * HW_SAM_USD_PER_16_FRAMES;
 /** what drives her, a clip of `seconds`: SAM 3 (the skeleton itself is free), the depth map, or nothing. Pure. */
 export const controlUsdOf = (seconds: number, control: HwControl): number =>
-  control === "skeleton" ? samUsdOf(seconds) : hwIsDepth(control) ? depthUsdOf(seconds) : 0;
+  control === "skeleton" ? samUsdOf(seconds) : hwIsDepth(control) ? depthUsdOf(seconds) : control === "clay" ? clayUsdOf(seconds) : 0;
 /** a press's price: HappyWan bills the driver's seconds as well as the video's (both = the clip), at the output rate
  *  (`outUsd` = the catalog's / the quote's price of the output alone), + what drives her. HFD4: her reference videos'
  *  seconds (`videoSeconds`, as long as they are) at the same rate. Pure. */
@@ -381,7 +422,7 @@ export function readHwAsk(raw: Obj, isOwnUrl: (u: unknown) => boolean): HwAsk | 
     samPrompt: s(raw.samPrompt).slice(0, 200) || "woman",
     resolution: s(raw.resolution) || HW_STARTS.resolution,
     control,
-    scene: raw.scene === true && hwIsDepth(control) && (!prompt || prompt.includes(HW_SCENE_TOKEN)),
+    scene: raw.scene === true && hwHasScene(control) && (!prompt || prompt.includes(HW_SCENE_TOKEN)),
     extras,
     prompt,
     videos,
@@ -395,15 +436,18 @@ const pic = (key: HwRefKey, required: boolean) => ({ key, type: "image" as const
 /** the depth video copied to our storage (WaveSpeed's link expires), beside the run's other files (media's uploads/) */
 export const hwDepthKey = (userId: string, runId: string, job: string): string =>
   `uploads/${userId}/reel-${runId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 8)}-depth-${job.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80) || "x"}.mp4`;
+/** HFD7: the 3D previs's copy on our storage, beside the run's clip */
+export const hwClayKey = (userId: string, runId: string, job: string): string =>
+  `uploads/${userId}/reel-${runId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 8)}-clay-${job.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80) || "x"}.mp4`;
 
 export const hwDefinition: WorkflowDefinition = {
   name: "Motion control",
   slug: HW_SLUG,
   version: HW_VERSION,
-  description: "A reel and her pictures → her, moving like the reel. What drives her: the skeleton (the reel's first 10 s, SAM 3's mask of the person, her area darkened with her pose skeleton drawn in over the real room), a depth map of the reel (alone, or with her face marks drawn on it; with a scene description for the colours), or the reel itself. Then one HappyWan Reference-to-video call with her face, a second angle, expressions, grey bust, grey body and the outfit (or her 360° videos after the driver), the driver as @Video1, and Alibaba's motion-only wording with her description.",
+  description: "A reel and her pictures → her, moving like the reel. What drives her: the skeleton (the reel's first 10 s, SAM 3's mask of her, her area darkened with her pose skeleton over the room), a depth map (alone or with her face marks; with a scene description), a grey 3D clay previs (Wan 3.0 480p, a blank dummy with only a jaw; with the scene description), or the reel itself. Then one HappyWan Reference-to-video call with her pictures and the outfit (or her 360° videos after the driver), the driver as @Video1, and Alibaba's motion-only wording with her description.",
   inputs: [
     { key: "reel", type: "video", widget: "clip", label: "The reel", required: true, note: "its first 10 s with the skeleton (SAM 3 tracks 300 frames), 15 s otherwise" },
-    { key: "control", type: "text", widget: "text", label: "What drives her", required: false, maxLength: 20, note: "skeleton (default) · depth · depthFace · none" },
+    { key: "control", type: "text", widget: "text", label: "What drives her", required: false, maxLength: 20, note: "skeleton (default) · depth · depthFace · clay · none" },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: false },
     pic("face", false),
     pic("angle", false),
@@ -416,7 +460,7 @@ export const hwDefinition: WorkflowDefinition = {
     { key: "outfitWords", type: "text", widget: "text", label: "The outfit, in words", required: false, maxLength: HW_OUTFIT_WORDS_MAX, note: "its Library description" },
     { key: "description", type: "text", widget: "textarea", label: "Her description", required: false, maxLength: HW_DESCRIPTION_MAX, note: "her page's description, as it was at the press" },
     { key: "prompt", type: "text", widget: "textarea", label: "The prompt", required: false, maxLength: HW_PROMPT_MAX, note: "the bar's own (none = the engine's, written from what is sent); {scene} = where the scene description goes" },
-    { key: "scene", type: "boolean", widget: "checkbox", label: "Describe the scene", required: false, note: "the depth maps: Gemini 3.8 Flash writes the place, its colours and light (the account's OpenRouter key)" },
+    { key: "scene", type: "boolean", widget: "checkbox", label: "Describe the scene", required: false, note: "the depth maps and the 3D previs: Gemini 3.8 Flash writes the place, its colours and light (OpenRouter)" },
     { key: "samPrompt", type: "text", widget: "text", label: "What SAM 3 tracks", required: false, maxLength: 200, note: "none = woman" },
     { key: "resolution", type: "text", widget: "text", label: "Resolution", required: false, maxLength: 40, note: "HappyWan's (480p by default)" },
     { key: "params", type: "json", widget: "json", label: "HappyWan's other settings", required: false, note: "its Atlas schema's, as the bar set them" },
@@ -429,6 +473,9 @@ export const hwDefinition: WorkflowDefinition = {
     { key: HW_STEP.depth, kind: "depth", title: "Depth map · Depth Anything V3", with: { video: `$steps.${HW_STEP.clip}.outputs.url` }, retry: RETRY, timeoutS: 1800 },
     { key: HW_STEP.fit, kind: "media", title: "The depth map at the clip's size, with its sound", with: { op: "fit", video: `$steps.${HW_STEP.depth}.outputs.video`, like: `$steps.${HW_STEP.clip}.outputs.url` }, retry: RETRY, timeoutS: 300 },
     { key: HW_STEP.marks, kind: "media", title: "Her face marks on the depth map", with: { op: "face", video: `$steps.${HW_STEP.fit}.outputs.url`, like: `$steps.${HW_STEP.clip}.outputs.url` }, retry: RETRY, timeoutS: 900 },
+    // HFD7: the 3D previs (Wan 3.0 at 480p on Atlas, the clip as @Video1), then fitted to the clip with its sound
+    { key: HW_STEP.clay, kind: "model", title: "3D previs · Wan 3.0 480p", with: { model: HW_CLAY_MODEL, resolution: "480p", budget: { duration: HW_REEL_MAX_S } }, retry: RETRY, timeoutS: 3600 },
+    { key: HW_STEP.clayFit, kind: "media", title: "The 3D previs at the clip's size, with its sound", with: { op: "fit", video: `$steps.${HW_STEP.clay}.outputs.video`, like: `$steps.${HW_STEP.clip}.outputs.url` }, retry: RETRY, timeoutS: 300 },
     {
       // HFD1: a failure (no OpenRouter key, a refusal) skips it — SETTING then stays the plain line
       key: HW_STEP.scene, kind: "llm", title: "The scene · Gemini 3.8 Flash",

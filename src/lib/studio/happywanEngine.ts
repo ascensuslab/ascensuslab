@@ -14,7 +14,7 @@ import { samPromptFor } from "@/lib/characterSwap/templates";
 import { readKrea2Config } from "@/lib/krea2/loras";
 import {
   HW_CLIP_MIN_S, HW_CONTROL_DEFAULT, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_OWN_FIELDS, HW_PROMPT_MAX, HW_REF_KEYS, HW_SCENE_TOKEN, HW_VIDEO_TOTAL_S, HW_VIDEOS_MAX,
-  HW_CONTROLS, hwControlOf, hwImagesOf, hwIsDepth, hwMaxSecondsOf, hwNoHer, hwPrompt, hwVideoOrder, hwVideoRoleOf, hwVideosOf,
+  HW_CONTROLS, hwControlOf, hwHasScene, hwImagesOf, hwMaxSecondsOf, hwNoHer, hwPrompt, hwVideoOrder, hwVideoRoleOf, hwVideosOf,
   type HwControl, type HwRefKey, type HwRefs, type HwVideo,
 } from "@/lib/happywan/model";
 import type { StudioTemplateRef, StudioValue } from "@/lib/studio/play";
@@ -35,7 +35,8 @@ export const HW_WORDS = {
 /** HFD5 (the owner 12-13 06:08Z: "it should show the previews … a small preview"): a control's clip in the Control
  *  dropdown — one Isa reel (the round-3 test's, Trending 7450) beside what the control makes of it (None = the reel);
  *  public/previews/motion-control/. Pure. */
-const PREVIEW_FILE: Record<HwControl, string> = { skeleton: "skeleton", depth: "depth", depthFace: "depth-face", none: "none" };
+// HFD7: the 3D previs's = the same Isa reel's first 6 s by Wan 3.0 480p on Atlas with the engine's clay prompt (12-13, $0.24)
+const PREVIEW_FILE: Record<HwControl, string> = { skeleton: "skeleton", depth: "depth", depthFace: "depth-face", clay: "clay", none: "none" };
 export const hwControlPreview = (key: HwControl): { src: string; poster: string } => ({
   src: `/previews/motion-control/${PREVIEW_FILE[key]}.mp4`,
   poster: `/previews/motion-control/${PREVIEW_FILE[key]}.jpg`,
@@ -195,7 +196,7 @@ export const hwSentPrompt = (box: string): string => toModelPrompt(box, HW_MODEL
 /** HFD2: the engine's prompt for what the bar sends, as the prompt box shows it (the depth maps: {scene} where Gemini's
  *  description goes). Pure. */
 export function hwBarPrompt(o: { refs: HwRefs; extras: readonly string[]; videos?: readonly HwVideo[]; s: Pick<HwSettings, "outfitLabel" | "control">; description: string }): string {
-  return hwPrompt({ refs: o.refs, extras: o.extras, videos: o.videos, description: o.description, outfitWords: o.refs.outfit ? o.s.outfitLabel : "", control: o.s.control, scene: hwIsDepth(o.s.control) ? HW_SCENE_TOKEN : "" });
+  return hwPrompt({ refs: o.refs, extras: o.extras, videos: o.videos, description: o.description, outfitWords: o.refs.outfit ? o.s.outfitLabel : "", control: o.s.control, scene: hwHasScene(o.s.control) ? HW_SCENE_TOKEN : "" });
 }
 
 // ── Generate ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -241,7 +242,7 @@ export function hwRunInputs(o: { reel: string; characterId: string | null; refs:
     control: o.s.control,
     // HFD1: a depth map carries no colour — Gemini describes the place (the account's OpenRouter key); HFD2: with the
     // bar's own prompt, only when it says where ({scene})
-    ...(hwIsDepth(o.s.control) && (!prompt || prompt.includes(HW_SCENE_TOKEN)) ? { scene: true } : {}),
+    ...(hwHasScene(o.s.control) && (!prompt || prompt.includes(HW_SCENE_TOKEN)) ? { scene: true } : {}),
     ...(o.s.control === "skeleton" ? { samPrompt: samPromptFor(o.gender) } : {}),
     ...(typeof o.sent.resolution === "string" && o.sent.resolution ? { resolution: o.sent.resolution } : {}),
     params,
@@ -276,7 +277,7 @@ export function hwSentView(o: {
     ...hwVideosOf(o.videos).map((v) => ({ tag: appTagOf(v.token), url: v.url, kind: "video" as const })),
   ];
   const prompt = hwSentPrompt(o.box);
-  const scene = hwIsDepth(o.control) && prompt.includes(HW_SCENE_TOKEN);
+  const scene = hwHasScene(o.control) && prompt.includes(HW_SCENE_TOKEN);
   const label = (k: string) => o.fields?.find((f) => f.name === k)?.label?.trim() || fieldWords(k);
   const settings: SentView["settings"] = [
     { label: label("resolution"), value: sentValueOf(o.sent.resolution) || "480p" },

@@ -193,7 +193,7 @@ export function HwFoot({ c, shared }: { c: HwApi; shared: FootShared }) {
       left={<span className="l">HappyWan</span>}
       gen={{
         disabled: !!c.blocked,
-        title: c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}: HappyWan on your Atlas key (it bills the ${c.seconds ?? ""} s it watches and the video's${c.videos.length ? `, and her videos' ${c.videoSeconds !== null ? `${Math.round(c.videoSeconds)} s` : "seconds"}` : ""})${c.settings.control === "skeleton" ? " + SAM 3" : hwIsDepth(c.settings.control) ? " + the depth map (the app's WaveSpeed key) + the scene description (your OpenRouter key)" : ""}`,
+        title: c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}: HappyWan on your Atlas key (it bills the ${c.seconds ?? ""} s it watches and the video's${c.videos.length ? `, and her videos' ${c.videoSeconds !== null ? `${Math.round(c.videoSeconds)} s` : "seconds"}` : ""})${c.settings.control === "skeleton" ? " + SAM 3" : hwIsDepth(c.settings.control) ? " + the depth map (the app's WaveSpeed key) + the scene description (your OpenRouter key)" : c.settings.control === "clay" ? " + the 3D previs (Wan 3.0 480p on your Atlas key) + the scene description (your OpenRouter key)" : ""}`,
         price: c.usd !== null ? `≈ ${money(c.usd)}` : null,
       }}
       sent={c.sentView}
