@@ -20,6 +20,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { readSavedMarks, type MarksReadClient } from "@/lib/saved/marksRead";
 import { folderNameOf, generationsPathOf, isUuid, rowCharacterOf, type SavedFolderNode } from "@/lib/saved/model";
 import type { TileTagValue } from "@/components/ui/TileTag";
 import type { Job } from "@/lib/jobs";
@@ -38,21 +39,10 @@ export const SAVED_MARK_COPY = {
   again: "Click to save it in another folder too",
 } as const;
 
-const READ_MAX = 100;
 const NONE: SavedMarks = new Map();
 
-async function readMarks(ids: readonly string[]): Promise<Map<string, string[]>> {
-  const out = new Map<string, string[]>(ids.map((id) => [id, []]));
-  for (let i = 0; i < ids.length; i += READ_MAX) {
-    const { data, error } = await createClient().from("saved_items").select("generation_id, folder_id").in("generation_id", ids.slice(i, i + READ_MAX));
-    if (error) throw error;
-    for (const r of (data ?? []) as { generation_id: string | null; folder_id: string }[]) {
-      const at = r.generation_id ? out.get(r.generation_id) : undefined;
-      if (at && !at.includes(r.folder_id)) at.push(r.folder_id);
-    }
-  }
-  return out;
-}
+/** F1 (2026-12-13): lib/saved/marksRead.ts — the same reader GET /api/feed/first uses */
+const readMarks = (ids: readonly string[]): Promise<Map<string, string[]>> => readSavedMarks(createClient() as unknown as MarksReadClient, ids);
 
 /** the marks of `rowIds` (finished outputs' rows), each read once per page visit — see the header */
 export function useSavedMarks(rowIds: readonly string[]): { marks: SavedMarks; refresh: (rows: readonly string[]) => void; add: (rows: readonly string[], folderId: string) => void } {

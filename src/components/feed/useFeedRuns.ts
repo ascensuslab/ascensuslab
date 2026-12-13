@@ -22,11 +22,11 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { feedRunOf } from "@/components/feed/jobsView";
 import type { FeedRunInfo, FeedRuns } from "@/components/feed/feedItems";
-import { RUN_COLS_BASE, RUN_COLS_BY, RUNS_READ_MAX, runColsWithBatch, runInfoOf, type FeedRunReadRow, type FeedRunRow } from "@/lib/feedRunRows";
+import { RUNS_READ_MAX, runInfoOf, type FeedRunRow } from "@/lib/feedRunRows";
+import { readRunRounds, type RunsReadClient, type RunsReadFlags } from "@/lib/feedRunsRead";
 import { noteCleanFacts } from "@/components/feed/useCleanKept";
 import { createClient } from "@/lib/supabase/client";
 import type { Job } from "@/lib/jobs";
-import { missingColumn } from "@/lib/team";
 
 const RUNS_KEY = "rs.feed.runs";
 const RUNS_KEEP = 500;
@@ -78,63 +78,15 @@ function keep(): void {
     // storage refused: kept for the page's life only
   }
 }
-/** false once the database answered that started_by is not there (the page's life) */
-let runsByCol = true;
-/** SP-W5 15: false once a read with the batch embedded failed (the page's life) → the two rounds as before */
-let runsEmbed = true;
+/** what the database told the runs read (the page's life): started_by is there; SP-W5 15: the batch embed works (once
+ *  a read with it failed → the two rounds as before) */
+const flags: RunsReadFlags = { byCol: true, embed: true };
 /** the database client (a golden hands a fake one: feedRunsTest) */
-let runsClient: () => Pick<ReturnType<typeof createClient>, "from"> = createClient;
-/** one part of a round: its rows, and whether they carry their batch (`embedded`) */
-async function readPart(part: readonly string[], withBatch: boolean): Promise<{ rows: FeedRunReadRow[]; embedded: boolean }> {
-  const read = (cols: string) => runsClient().from("workflow_runs").select(cols).in("id", part);
-  const colsOf = (embed: boolean) => {
-    const cols = runsByCol ? RUN_COLS_BY : RUN_COLS_BASE;
-    return embed ? runColsWithBatch(cols) : cols;
-  };
-  let embed = withBatch && runsEmbed;
-  let { data, error } = await read(colsOf(embed));
-  if (error && runsByCol && missingColumn(error, "started_by")) {
-    runsByCol = false; // no started_by on this database — the runs without it
-    ({ data, error } = await read(colsOf(embed)));
-  }
-  if (error && embed) {
-    runsEmbed = false; // the embed refused — this part again without it, the batches in a second round
-    embed = false;
-    ({ data, error } = await read(colsOf(false)));
-  }
-  return { rows: (data ?? []) as unknown as FeedRunReadRow[], embedded: embed && !error };
-}
+let runsClient: () => RunsReadClient = () => createClient() as unknown as RunsReadClient;
+/** the rows' runs, read once (lib/feedRunsRead.ts — F1: the same reader GET /api/feed/first uses), kept */
 async function readRuns(ids: string[]): Promise<void> {
-  let todo = ids.filter((id) => !asked.has(id));
-  // two rounds at most: the rows' runs (with their batches embedded), then the batches a part without the embed named
-  for (let round = 0; round < 2 && todo.length; round++) {
-    todo.forEach((id) => asked.add(id));
-    const next: string[] = [];
-    try {
-      for (let i = 0; i < todo.length; i += RUNS_READ_MAX) {
-        const { rows, embedded } = await readPart(todo.slice(i, i + RUNS_READ_MAX), round === 0);
-        for (const r of rows) {
-          const [id, info] = runInfoOf(r);
-          known.set(id, info);
-          if (!info.parent || asked.has(info.parent)) continue;
-          if (!embedded) {
-            next.push(info.parent);
-            continue;
-          }
-          // the batch came with it: asked now, kept when visible (null = not visible: unnamed, as an empty round 2)
-          asked.add(info.parent);
-          if (r.parent && typeof r.parent.id === "string") {
-            const [pid, pinfo] = runInfoOf(r.parent);
-            if (pid === info.parent) known.set(pid, pinfo);
-          }
-        }
-        noteCleanFacts(rows);
-      }
-    } catch {
-      // a failed read: the rows stay their own runs, unnamed, until the next page
-    }
-    todo = [...new Set(next)];
-  }
+  const got = await readRunRounds(runsClient(), ids, asked, flags, (rows) => noteCleanFacts(rows));
+  for (const [id, info] of got.known) known.set(id, info);
   keep();
   changed();
 }
@@ -144,12 +96,12 @@ export const feedRunsTest = {
   reset(client: typeof runsClient): void {
     known.clear();
     asked.clear();
-    runsByCol = true;
-    runsEmbed = true;
+    flags.byCol = true;
+    flags.embed = true;
     runsClient = client;
   },
   read: readRuns,
-  state: () => ({ known: new Map(known), asked: new Set(asked), embed: runsEmbed, byCol: runsByCol }),
+  state: () => ({ known: new Map(known), asked: new Set(asked), embed: flags.embed, byCol: flags.byCol }),
 };
 
 /** Runs a server route already read, both rounds, for rows it answered (see the header): kept as if this store had read

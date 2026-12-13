@@ -54,7 +54,6 @@ import {
   FALLBACK_MS,
   ACTIVE_READ_MAX,
   HYDRATE_LIMIT,
-  LITE_ROW_COLUMNS,
   type ListColumns,
   ROW_COLUMNS,
   SWAP_POLL_MS,
@@ -73,9 +72,10 @@ import {
   type SwapHealState,
   type SwapStatusRow,
 } from "@/components/feed/jobsView";
-import { FEED_HIDDEN_IN, feedShowsRow, isMissingColumn } from "@/lib/saved/trashModel";
+import { feedShowsRow } from "@/lib/saved/trashModel";
 import { characterRowsFilter } from "@/lib/characterRows";
 import { createReadMark, readFromMark, sweepMoved } from "@/components/feed/feedReads";
+import { feedFilter, feedNewestSelect, feedRead, isMissingLite } from "@/components/feed/feedList";
 import { noteOldest, olderCursor, olderKey, olderThanFilter, type OlderCursor, type OlderKind, type OlderState, type OlderTarget } from "@/components/feed/olderRows";
 
 const creditsChanged = () => window.dispatchEvent(new Event("credits-changed"));
@@ -88,42 +88,8 @@ const READ_ROWS_TIMEOUT_MS = 15_000;
 /** How often the self-heal looks for cards due (swapHealDue decides; SWAP_HEAL_MS apart per card). */
 const SWAP_HEAL_TICK_MS = 1_000;
 
-// ── the Feed's rule (see the header) ──
-/** a select's builder, as feedFilter calls it (the two PostgREST filters the Feed adds) */
-type FeedFilterable = { not: (col: string, op: string, v: string) => FeedFilterable; is: (col: string, v: null) => FeedFilterable };
-/** trashed_at was missing at this time (ms): the filter is left off for a while */
-let noTrashColumnAt = 0;
-const TRASH_RECHECK_MS = 5 * 60_000;
-/** The Feed's filters on a select: no failed / error / cancelled row; nothing in Trash (when the column is there). */
-export function feedFilter<Q>(q: Q, trash: boolean): Q {
-  const f = (q as unknown as FeedFilterable).not("status", "in", FEED_HIDDEN_IN);
-  return (trash ? f.is("trashed_at", null) : f) as unknown as Q;
-}
-/** OP8 (D1): params_lite was missing at this time (ms) — a database without the function: whole rows for a while */
-let noLiteAt = 0;
-/** the columns of a Feed LIST read: lite params (jobs.ts LITE_ROW_COLUMNS), whole ones while the function is missing */
-const listColumns = (): ListColumns => (Date.now() - noLiteAt > TRASH_RECHECK_MS ? LITE_ROW_COLUMNS : ROW_COLUMNS);
-/** the select named params_lite and the database has no such function / column */
-export const isMissingLite = (e: { code?: string | null; message?: string | null } | null | undefined): boolean => !!e && /params_lite/i.test(`${e.message ?? ""}`);
-/** A Feed select, asked with the Trash filter; when the column is not there, asked again without it (nothing is in
- *  Trash then). `run(trash, cols)` builds and runs the select with `cols` = the list columns (OP8: lite params; whole
- *  ones, asked again, when the database has no params_lite). A caller that names its own columns ignores `cols`. */
-export async function feedRead<R extends { error: { code?: string | null; message: string } | null }>(run: (trash: boolean, cols: ListColumns) => PromiseLike<R>, ready = true): Promise<R> {
-  const cols = listColumns();
-  const ask = async (trash: boolean): Promise<R> => {
-    const res = await run(trash, cols);
-    if (cols === ROW_COLUMNS || !isMissingLite(res.error)) return res;
-    noLiteAt = Date.now();
-    return run(trash, ROW_COLUMNS);
-  };
-  const trash = ready && Date.now() - noTrashColumnAt > TRASH_RECHECK_MS;
-  const res = await ask(trash);
-  if (trash && res.error && isMissingColumn(res.error)) {
-    noTrashColumnAt = Date.now();
-    return ask(false);
-  }
-  return res;
-}
+// ── the Feed's rule (see the header): feedList.ts (F1, 2026-12-13 — shared with GET /api/feed/first) ──
+export { feedFilter, feedRead, isMissingLite };
 type FeedRow = GenRow & { trashed_at?: string | null };
 
 /** Rows by id, whole (ROW_COLUMNS) — what the swap poll's refetch, the self-heal and the fallback poll merge. */
@@ -369,13 +335,8 @@ export function useJobsFeed(trashReady = false) {
     },
     afterReads(() => setLiveAs(peekUser()?.id ?? ""), async ({ supabase, cancelled }) => {
       const hydrate = async () => {
-        const { data: rows } = await feedRead(
-          (trash, cols) =>
-            feedFilter(supabase.from("generations").select(cols).is("archived_at", null).is("dismissed_at", null), trash)
-              .order("created_at", { ascending: false })
-              .limit(HYDRATE_LIMIT),
-          trashReady,
-        );
+        // the newest 100: feedList's ONE builder (GET /api/feed/first reads the same select on the server)
+        const { data: rows } = await feedRead((trash, cols) => feedNewestSelect(supabase, trash, cols), trashReady);
         if (!cancelled() && rows) {
           noteRows(olderKey(), rows as GenRow[]);
           readMark.note(rows as GenRow[], true);

@@ -2059,11 +2059,15 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   // SB2: the runs read lives in useFeedRuns.ts (Made with and Saved share it) — REPINNED from FeedNext.tsx; a stored
   // entry without `from` is read again too
   const runsRead = readFileSync("src/components/feed/useFeedRuns.ts", "utf8");
+  // F1 (2026-12-13) REPIN: the reader (columns, the 42703 retry) moved unchanged to lib/feedRunsRead.ts — the store and
+  // GET /api/feed/first share it; what the database said is the caller's `flags` (the store's: the page's life)
+  const sharedRead = readFileSync("src/lib/feedRunsRead.ts", "utf8");
   // SP-W5 2 (2026-12-12) REPIN: RUN_COLS_BY lives in lib/feedRunRows.ts; the store reads with it
   const runCols = readFileSync("src/lib/feedRunRows.ts", "utf8");
   check("(wd) FeedNext: the runs read takes started_by + created_at (42703 → read again without, for the page's life); a stored entry without startedBy is read again; the rows read is team mode only and asks only rows that carry one; byOf only in team mode", [
     // SP-W5 15 REPIN: the columns are chosen in readPart (with or without the batch embedded), the same rule
-    /export const RUN_COLS_BY = `\$\{RUN_COLS_BASE\}, started_by, created_at`;/.test(runCols) && /const cols = runsByCol \? RUN_COLS_BY : RUN_COLS_BASE;/.test(runsRead) && /read\(colsOf\(embed\)\)/.test(runsRead), /if \(error && runsByCol && missingColumn\(error, "started_by"\)\) \{\s*runsByCol = false;/.test(runsRead),
+    /export const RUN_COLS_BY = `\$\{RUN_COLS_BASE\}, started_by, created_at`;/.test(runCols) && /const cols = flags\.byCol \? RUN_COLS_BY : RUN_COLS_BASE;/.test(sharedRead) && /read\(colsOf\(embed\)\)/.test(sharedRead),
+    /if \(error && flags\.byCol && missingColumn\(error, "started_by"\)\) \{\s*flags\.byCol = false;/.test(sharedRead) && /const flags: RunsReadFlags = \{ byCol: true, embed: true \};/.test(runsRead) && /await readRunRounds\(runsClient\(\), ids, asked, flags, /.test(runsRead),
     /typeof o\.name === "string" && "startedBy" in o && "from" in o;/.test(runsRead), /const rowsBy = useFeedRowStarters\(jobs, team\.mode\);/.test(next),
     /\.from\("generations"\)\.select\("id, started_by"\)\.in\("id", [^)]*\)\)\.not\("started_by", "is", null\)/.test(next),
     /lightboxItemsOf\([^\n]*, all, team\.mode \? byOf : undefined\)/.test(next), /return s \? whoRowOf\(team\.mode, s\.by, people, s\.at\) : null;/.test(next),
@@ -2367,9 +2371,12 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     ckTest.reset();
 
     const store = readFileSync("src/components/feed/useFeedRuns.ts", "utf8");
+    // F1 (2026-12-13) REPIN: the reader moved unchanged to lib/feedRunsRead.ts (shared with GET /api/feed/first); the
+    // store hands each part's rows to the Kept store through its onPart
+    const shared = readFileSync("src/lib/feedRunsRead.ts", "utf8");
     const ck = readFileSync("src/components/feed/useCleanKept.ts", "utf8");
     check("(sp15) the wiring: the select is lib/feedRunRows runColsWithBatch (the FK column parent_run_id — never workflow_runs!parent_run_id, the children), the facts the tag reads; the Kept hook still reads and polls every run not ended",
-      [RR.runColsWithBatch("id"), RR.RUN_CLEAN_COLS, /return embed \? runColsWithBatch\(cols\) : cols;/.test(store), /noteCleanFacts\(rows\);/.test(store), store.includes("workflow_runs!"),
+      [RR.runColsWithBatch("id"), RR.RUN_CLEAN_COLS, /return embed \? runColsWithBatch\(cols\) : cols;/.test(shared), /\(rows\) => noteCleanFacts\(rows\)\);/.test(store) && /onPart\(rows\);/.test(shared), (store + shared).includes("workflow_runs!"),
         /const open = \[\.\.\.new Set\(rows\.map\(\(r\) => r\.runId\)\)\]\.filter\(\(id\) => !ENDED\.has\(facts\.get\(id\)\?\.status \?\? ""\)\)/.test(ck), /timer = setTimeout\(tick, ids\.some\(\(id\) => !known\.has\(id\)\) \? 0 : POLL_MS\);/.test(ck),
         /export const CLEAN_RUN_COLS = "id, status, kept:outputs->clean->kept, image:outputs->>image";/.test(ck)],
       ["id, status, kept:outputs->clean->kept, parent:parent_run_id(id)", "status, kept:outputs->clean->kept", true, true, false, true, true, true]);
