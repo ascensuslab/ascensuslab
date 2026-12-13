@@ -30,6 +30,15 @@ export const HW_WORDS = {
   reelNote: (c: HwControl) => `its first ${hwMaxSecondsOf(c)} s drive the movement`,
 } as const;
 
+/** HFD5 (the owner 12-13 06:08Z: "it should show the previews … a small preview"): a control's clip in the Control
+ *  dropdown — one Isa reel (the round-3 test's, Trending 7450) beside what the control makes of it (None = the reel);
+ *  public/previews/motion-control/. Pure. */
+const PREVIEW_FILE: Record<HwControl, string> = { skeleton: "skeleton", depth: "depth", depthFace: "depth-face", none: "none" };
+export const hwControlPreview = (key: HwControl): { src: string; poster: string } => ({
+  src: `/previews/motion-control/${PREVIEW_FILE[key]}.mp4`,
+  poster: `/previews/motion-control/${PREVIEW_FILE[key]}.jpg`,
+});
+
 // ── her pictures ───────────────────────────────────────────────────────────────────────────────────────────────────
 const same = (a: string | null | undefined, b: string) => (a ?? "").trim().toLowerCase() === b.toLowerCase();
 const THREE_QUARTER = /three[- ]?quarter/i;

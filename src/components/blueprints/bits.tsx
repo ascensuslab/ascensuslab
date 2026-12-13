@@ -37,7 +37,9 @@ export const Icon = {
 };
 
 export type MenuOption = { value: string; label: string; note?: string; indent?: number; /** the hover tip (Seg) */ title?: string; /** the site's hover tip (Menu; TPR1c) */ tip?: HoverTip;
-  /** Menu only (VP1): a control before the option, beside its button (e.g. a voice's orb that plays her sample) */ lead?: ReactNode };
+  /** Menu only (VP1): a control before the option, beside its button (e.g. a voice's orb that plays her sample) */ lead?: ReactNode;
+  /** Menu only (HFD5): a short looping clip of what the option does — the open list shows the hovered option's (else the
+   *  picked one's) at its top */ preview?: { src: string; poster: string } };
 
 /** a choice on a 28 px outlined button; the list opens on the popup glass under it */
 export function Menu({ value, options, onPick, label, placeholder = "Choose…", wide, strong }: {
@@ -52,6 +54,14 @@ export function Menu({ value, options, onPick, label, placeholder = "Choose…",
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const cur = options.find((o) => o.value === value);
+  // HFD5: the preview at the list's top — the hovered or focused option's, else the picked one's, else the first
+  const [over, setOver] = useState<string | null>(null);
+  const withPreview = options.filter((o) => o.preview);
+  const shown = (withPreview.find((o) => o.value === over) ?? withPreview.find((o) => o.value === value) ?? withPreview[0])?.preview ?? null;
+  const close = () => {
+    setOpen(false);
+    setOver(null);
+  };
   return (
     <>
       <button
@@ -67,7 +77,12 @@ export function Menu({ value, options, onPick, label, placeholder = "Choose…",
         {cur?.note ? <span className="nt">{cur.note}</span> : null}
         {Icon.chevron(11)}
       </button>
-      <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} align={wide ? "left" : "right"} className="bp-menu" role="listbox" label={label}>
+      <AnchoredPop anchor={btn} open={open} onClose={close} align={wide ? "left" : "right"} className={`bp-menu${shown ? " bp-hasprev" : ""}`} role="listbox" label={label}>
+        {shown ? (
+          <div className="bp-mprev" aria-hidden>
+            <video key={shown.src} src={shown.src} poster={shown.poster} autoPlay muted loop playsInline preload="auto" />
+          </div>
+        ) : null}
         {options.map((o) => {
           const pick = (
             <button
@@ -78,9 +93,11 @@ export function Menu({ value, options, onPick, label, placeholder = "Choose…",
               className={o.value === value ? "on" : undefined}
               style={o.indent ? { paddingLeft: 10 + o.indent * 14 } : undefined}
               {...tipAttrs(o.tip)}
+              onMouseEnter={o.preview ? () => setOver(o.value) : undefined}
+              onFocus={o.preview ? () => setOver(o.value) : undefined}
               onClick={() => {
                 onPick(o.value);
-                setOpen(false);
+                close();
               }}
             >
               <span className="v">{o.label}</span>

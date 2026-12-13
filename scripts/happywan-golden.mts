@@ -20,7 +20,7 @@
 //      videos after the driver), the bar's picks, the 45 s cap, their seconds in the price
 // `npm run happywan:golden`.
 import { strict as assert } from "node:assert";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import {
   HW_VIDEO_TOTAL_S, HW_VIDEOS_MAX, hwVideoRoleOf, hwVideosOf,
   HW_CLIP_MAX_S, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
@@ -38,7 +38,7 @@ import { LOOK_USES } from "@/lib/characterSwap/look";
 import { SWAP_BODY_LABEL, SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
 import type { CharacterWithAssets } from "@/lib/characters";
 import {
-  hwHerVideos, hwOwnOf, hwSetVids, hwVideoTagOf, hwVidsOf,
+  hwControlPreview, hwHerVideos, hwOwnOf, hwSetVids, hwVideoTagOf, hwVidsOf,
   HW_DEFAULTS, HW_ENGINE, hwBarPrompt, hwBlocked, hwDescriptionOf, hwExtrasOf, hwHerDefaults, hwHerOf, hwRunInputs, hwSetExtra, hwSetHer, hwSettingsValue, hwTagOf, isHwEngine, readHwSettings,
 } from "@/lib/studio/happywanEngine";
 
@@ -670,6 +670,13 @@ await ok("V6 Generate: a video of her is enough; 45 s of videos at most; their s
   assert.equal(hwUsdOf(8, 0.36, "none", 18.08), Math.round((0.72 + 0.045 * 18.08) * 10000) / 10000);
   assert.ok(Math.abs(hwUsdOf(8, 0.36, "none", 18.08) - 1.534) < 0.002);
   assert.equal(hwUsdOf(10, 0.45, "depth", 0), hwUsdOf(10, 0.45, "depth"), "no videos: as before");
+});
+
+await ok("V7 HFD5: every Control has its preview clip and poster in public/ (the reel beside what the control makes)", () => {
+  for (const c of HW_CONTROLS) {
+    const p = hwControlPreview(c.key);
+    for (const u of [p.src, p.poster]) assert.ok(statSync(`public${u}`).size > 1000, `${c.key}: ${u}`);
+  }
 });
 
 console.log(`happywan:golden ${n}/${n}`);
