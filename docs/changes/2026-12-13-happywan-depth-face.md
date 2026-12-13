@@ -1,0 +1,68 @@
+# HFD1 · Motion control: "Depth map + face" and a scene description for the depth maps (2026-12-13)
+
+**Ask (Bartolic, 12-12 16:23Z):** on talking reels the depth-only HappyWan runs lose the lip-sync — "can you add the
+depth map plus … maybe just face … disable the full body and just use that mouth?" The HappyWan test thread ran it on
+two Elena reels (his "pretty good" 16:41Z), then four more (Aria, Isa, Elena, Katzu — "this is amazing … it looks
+good", 12-12 17:2xZ). 12-13 02:41Z his card tap "Add it to Motion control": a new choice in the Control dropdown,
+the same recipe as the tests, as a PR for his look.
+
+**The method (the test thread's, /mnt/project-files/happywan-test/depth-face/):**
+- Driver = the depth map (Depth Anything V3, as the "Depth map" control) with only her face marks drawn on it, per
+  frame, from MediaPipe's face landmarker on the reel: the lips' outer and inner lines in red, the inside of an open
+  mouth filled black, eyelids and brows as green lines, the pupils as green dots. No face outline, no nose, no mesh —
+  the reel girl's face shape never carries over. A frame with no face stays plain depth (the biker reel with a helmet:
+  0 of 234 frames had a face → the driver = the plain depth map).
+- Prompt = the depth test's lines with the marks sentence in line 1, FACE "She is speaking: her lips follow the speech
+  … as the red lip lines in 视频1 do …", MOVEMENT "lip-sync with the speech" (golden P6 = the test's prompt byte for byte).
+- SETTING = a scene description: Gemini 3.8 Flash watches the reel and writes only what a depth map can't carry — the
+  place, its colours and materials, the light, what moves behind her — never her (the describe test's prompt, his pick
+  of Gemini 3.8 Flash 12-12 16:14Z). "SETTING (the place, its colours and its light; 视频1 carries none of them): <it>
+  The sound of 视频1."
+
+**What was built (the engine rule: the Control dropdown's row + the server run, nothing else):**
+- `HW_CONTROLS` row `depthFace` "Depth map + face", tag "Testing", ≤ 15 s (`lib/happywan/model.ts`); `hwIsDepth`.
+- Outline steps after `depthFit`: `faceMarks` (`media` op `face`: the fitted depth + the clip → `driver.py face` on the
+  worker → H.264 with the depth map's sound; output `faces` = frames with a face) and `scene` (`llm`, Gemini 3.8 Flash
+  on the clip, `when: "$inputs.scene"`, `onError: "skip"`). Free steps on the task's machine; the depth map's price
+  as "Depth map".
+- **Flag:** the scene description runs for BOTH depth controls (the plain "Depth map" too — his 12-12 verdict was on
+  depth + description). The bar sends `scene: true` for them; the run's key check then asks for the account's
+  OpenRouter key (≈ $0.003–0.005 a reel). A failure or refusal at run time skips the step and SETTING stays the plain
+  line. Skeleton / None: unchanged, no OpenRouter key asked.
+
+**Gates:** tsc 0 · lint 0 errors · wan:golden 7/7 · happywan:golden 17/17 (P6, W5 new; W1–W4, M1, S2, S4, $1 extended)
+· build clean. Reds the same on main before this change: workflows:nodes-golden 3, character-swap:golden 1,
+workflows:golden, studio:play-golden, workflows:parity-golden. No paid run from the app yet (the tests ran on Atlas
+directly).
+
+## HFD2 · freer references, the prompt box, the Lightbox, no name tags (same PR, 12-13 ~03:07Z)
+
+**Ask (Bartolic, 12-13 03:06Z, this thread):** "we need a lot more freedom with motion control references. Right now, it
+really expects body gray … better control on the references we want to use"; the name tags on references ("face,
+angle … nobody is reading this, you can already see what it is"). 03:07Z (project chat): "When I click on the
+references, it should probably open the lightbox"; Seedance creative "really expects these three image references …
+these are the recommended ones, but it shouldn't be like that." Before that he asked if the prompt is fixed; the
+answer offered a prompt box, his reply opened with "Yeah".
+
+- **Motion control:** her six places stay filled with her recommended pictures, but every one is optional (×
+  takes one out, ↶ puts hers back, a drop replaces). "More of her" adds up to 6 more pictures (12 in all; HappyWan takes
+  50), sent after the six. A press needs one picture of her: face, angle, expression, bust or an extra (the grey body
+  hides her face). The prompt follows what is sent (golden P7): the extras join her face pictures; no grey pictures →
+  BODY from her pictures, no grey / white-circle words; no outfit → "one outfit … nothing of the clothes of the woman
+  in 视频1 remains"; with all six it is round 3's byte for byte (P1–P6 unchanged).
+- **Prompt box (Motion control):** "The prompt" under the pictures shows the engine's prompt for what is in the bar,
+  live, until it is typed over; Reset puts the engine's back. Sent as typed (input `prompt`, ≤ 6000). With a depth map
+  the box shows `{scene}` where Gemini's description goes; the worker writes it in (none → "The place and light of 视频1
+  around her."). A typed prompt without `{scene}` asks for no scene (and no OpenRouter key). 图 numbers = her
+  pictures left to right (a note under the box, no tags on the tiles).
+- **Seedance creative:** the face is a suggestion too: the package's @Image1 (his manifest needs one) is her face, else
+  her first other picture, else her expressions, else her body. Write / Generate need one picture of her.
+- **Lightbox:** a click on a filled reference opens the Lightbox in Motion control, Seedance creative and Character swap
+  (an empty place still picks on the right).
+- **Name tags gone:** "Reel" / "Picture" / "Face" … no longer sit on reference tiles (Character swap, Describe,
+  Krea 2, Voice, Carousel, Motion control). Kept: a keyframe's Frame button (pick another frame), a reel's length, the
+  prompt tags a prompt names (img1, @Image1 …), her default face's ★.
+
+Gates: tsc 0 · lint 0 errors · happywan:golden 19/19 (P7, S5 new) · seedance-creative:golden 22 (repinned: no face →
+her other picture is @Image1; nothing of her → refused) · character-swap 297/297 · character-swap-video 225/225 ·
+describe 76/76 · voice-engine 19/19 · carousel:templates 77/77 · wan:golden 7/7 · build clean. Not walked logged in.

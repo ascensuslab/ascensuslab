@@ -14,8 +14,10 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import { picUsed, sentSettings, stampOf, studioStarts, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { CatalogModel } from "@/lib/models/types";
-import { HW_MODEL, HW_OWN_FIELDS, HW_REF_KEYS, HW_REF_NAMES, HW_STARTS, clipSecondsOf, hwImagesOf, hwUsdOf, type HwRefKey } from "@/lib/happywan/model";
-import { HW_ENGINE, HW_NAME, hwBlocked, hwDescriptionOf, hwHerDefaults, hwHerOf, hwRunInputs, hwSetHer, hwSettingsValue, hwTagOf, readHwSettings, type HwSettings } from "@/lib/studio/happywanEngine";
+import { HW_EXTRAS_MAX, HW_MODEL, HW_OWN_FIELDS, HW_PROMPT_MAX, HW_REF_KEYS, HW_REF_NAMES, HW_STARTS, clipSecondsOf, hwImagesOf, hwUsdOf, type HwRefKey } from "@/lib/happywan/model";
+import {
+  HW_ENGINE, HW_NAME, hwBarPrompt, hwBlocked, hwDescriptionOf, hwExtrasOf, hwHerDefaults, hwHerOf, hwRunInputs, hwSetExtra, hwSetHer, hwSettingsValue, hwTagOf, readHwSettings, type HwSettings,
+} from "@/lib/studio/happywanEngine";
 import type { NewTry } from "../useStudioRuns";
 import { startVideoSwap } from "../swapVideo/useSwapVideo";
 
@@ -59,21 +61,36 @@ export function useHappyWan(opts: {
   const setHer = useCallback((k: HwRefKey, v: string | null | undefined, label?: string) => setSettings((s) => hwSetHer(s, characterId, k, v, label)), [setSettings, characterId]);
   /** the bar replaced or took out this one of hers (↶ puts hers back) */
   const picked = useCallback((k: HwRefKey) => !!characterId && settings.herFor === characterId && settings.her[k] !== undefined, [characterId, settings.herFor, settings.her]);
-  /** the place a click on an empty tile asked for: the next + on the right lands there */
-  const [pickFor, setPickFor] = useState<HwRefKey | null>(null);
+    // HFD2: more pictures of her, after her places
+  const extras = useMemo(() => hwExtrasOf(settings, characterId), [settings, characterId]);
+  const setExtra = useCallback((url: string, v: boolean) => setSettings((s) => hwSetExtra(s, characterId, url, v)), [setSettings, characterId]);
+  const extrasFull = extras.length >= HW_EXTRAS_MAX;
+  /** the place a click on an empty tile asked for: the next + on the right lands there ("extra" = one more of her) */
+  const [pickFor, setPickFor] = useState<HwPickKey | null>(null);
   /** a picture let go over a place (`spot` = its tile's), else the clicked place's, else: a Library picture → the
-   *  outfit, one of hers → the first of her places still empty (else her face) */
-  const firstEmpty: HwRefKey = HW_REF_KEYS.find((k) => k !== "outfit" && !refs[k]) ?? "face";
+   *  outfit, one of hers → the first of her places still empty, else one more of her (else her face) */
+  const firstEmpty: HwPickKey = HW_REF_KEYS.find((k) => k !== "outfit" && !refs[k]) ?? (extrasFull ? "face" : "extra");
   const put = useCallback(
-    (pic: StudioPic, spot?: HwRefKey | null) => {
+    (pic: StudioPic, spot?: HwPickKey | null) => {
       const to = spot || pickFor || (pic.from === "Library" ? "outfit" : firstEmpty);
       setPickFor(null);
+      if (to === "extra") return void (extrasFull ? null : setExtra(pic.url, true));
       setHer(to, pic.url, to === "outfit" && pic.from === "Library" ? pic.label : "");
     },
-    [pickFor, firstEmpty, setHer, setPickFor],
+    [pickFor, firstEmpty, extrasFull, setHer, setExtra, setPickFor],
   );
-  const tagOf = useCallback((url: string | null | undefined) => hwTagOf(refs, url), [refs]);
+  const tagOf = useCallback((url: string | null | undefined) => hwTagOf(refs, url, extras), [refs, extras]);
   const description = useMemo(() => hwDescriptionOf(character), [character]);
+
+  // ── HFD2: the prompt box — the engine's prompt for what is sent until it is typed over (Reset = the engine's again) ──
+  const enginePrompt = useMemo(() => hwBarPrompt({ refs, extras, s: settings, description }), [refs, extras, settings, description]);
+  const ownPrompt = settings.prompt.trim() !== "";
+  const prompt = ownPrompt ? settings.prompt : enginePrompt;
+  const setPrompt = useCallback(
+    (v: string) => setSettings((s) => ({ ...s, prompt: v.trim() === enginePrompt.trim() ? "" : v.slice(0, HW_PROMPT_MAX) })),
+    [setSettings, enginePrompt],
+  );
+  const resetPrompt = useCallback(() => setSettings((s) => ({ ...s, prompt: "" })), [setSettings]);
 
   // ── HappyWan's own settings: its Atlas schema's rows, as a plain model's (less what the engine fills) ──
   const [info, setInfo] = useState<{ model: CatalogModel | null; err: string | null } | null>(null);
@@ -129,21 +146,21 @@ export function useHappyWan(opts: {
   const usd = seconds && outUsd !== null ? hwUsdOf(seconds, outUsd, settings.control) : null;
 
   // ── Generate: one run, its try in the strip at once (a refusal takes it out again) ──
-  const blocked = !model ? (info?.err ?? "Reading HappyWan.") : hwBlocked({ reel, reading: reelReading, characterId, refs });
+  const blocked = !model ? (info?.err ?? "Reading HappyWan.") : hwBlocked({ reel, reading: reelReading, characterId, refs, extras });
   const generate = useCallback(async () => {
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     if (!draft || !reel) return;
     const id = crypto.randomUUID();
     // the stamp keeps her pictures as sent (her ★ may change later); the page's pictures = the reel alone
-    const frozen: HwSettings = { ...settings, herFor: characterId ?? "", her: Object.fromEntries(HW_REF_KEYS.map((k) => [k, refs[k] ?? ""])) };
+    const frozen: HwSettings = { ...settings, herFor: characterId ?? "", her: Object.fromEntries(HW_REF_KEYS.map((k) => [k, refs[k] ?? ""])), extras };
     const base = stampOf(draft);
     const stamp = { ...base, prompt: "", pictures: base.pictures.filter((p) => p.kind === "video"), settings: hwSettingsValue(frozen) };
-    add({ id, at: Date.now(), model: HW_ENGINE, template: null, original: null, prompt: "", characterId, refs: hwImagesOf(refs).map((i) => i.url) });
+    add({ id, at: Date.now(), model: HW_ENGINE, template: null, original: null, prompt: "", characterId, refs: hwImagesOf(refs, extras).map((i) => i.url) });
     select(id);
     const no = await startVideoSwap(
       {
         id,
-        inputs: hwRunInputs({ reel: reel.url, characterId, refs, s: settings, description, gender: character?.gender, sent: sent.settings }),
+        inputs: hwRunInputs({ reel: reel.url, characterId, refs, extras, s: settings, description, gender: character?.gender, sent: sent.settings }),
         ...(characterId ? { characterId } : {}),
         note: `Studio · ${HW_NAME}`,
         studio: stamp as unknown as Record<string, unknown>,
@@ -154,14 +171,22 @@ export function useHappyWan(opts: {
     if (!no.made) drop(id);
     else failed(id, no.why);
     toast({ kind: "err", title: "Not sent", detail: no.why });
-  }, [blocked, draft, reel, settings, characterId, refs, description, character?.gender, sent.settings, add, select, drop, failed]);
+  }, [blocked, draft, reel, settings, characterId, refs, extras, description, character?.gender, sent.settings, add, select, drop, failed]);
 
   /** her pictures for the Lightbox (the reel is the page's own) */
   const lbExtra = useMemo<StudioPic[]>(
-    () => HW_REF_KEYS.flatMap((k) => (refs[k] ? [{ url: refs[k]!, kind: "image" as const, label: HW_REF_NAMES[k], from: tagOf(refs[k]) || "Her" }] : [])),
-    [refs, tagOf],
+    () => [
+      ...HW_REF_KEYS.flatMap((k) => (refs[k] ? [{ url: refs[k]!, kind: "image" as const, label: HW_REF_NAMES[k], from: tagOf(refs[k]) || "Her" }] : [])),
+      ...extras.map((url) => ({ url, kind: "image" as const, label: "Her", from: tagOf(url) || "Her" })),
+    ],
+    [refs, extras, tagOf],
   );
 
-  return { settings, setSettings, reel, setReel, seconds, own, refs, setHer, picked, pickFor, setPickFor, put, tagOf, description, model, panel, formValues, sent, set, setParam, usd, blocked, generate, lbExtra };
+  return {
+    settings, setSettings, reel, setReel, seconds, own, refs, setHer, picked, extras, setExtra, extrasFull, pickFor, setPickFor, put, tagOf, description,
+    prompt, ownPrompt, setPrompt, resetPrompt, model, panel, formValues, sent, set, setParam, usd, blocked, generate, lbExtra,
+  };
 }
 export type HwApi = ReturnType<typeof useHappyWan>;
+/** a place a picture can be put in: one of her six, or one more of her */
+export type HwPickKey = HwRefKey | "extra";

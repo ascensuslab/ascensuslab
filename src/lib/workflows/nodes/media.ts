@@ -27,6 +27,10 @@
 //           it is; H.264 CRF 18 with the clip's sound
 //   fit     (HW2) a video made from the clip (Motion control's depth map) brought back to it: scaled to `like`'s size,
 //           30 fps, `like`'s sound; H.264 CRF 18 (the HappyWan depth test's ffmpeg line)
+//   face    (HFD1, 2026-12-13) Motion control's "Depth map + face" driver: `video` (the fitted depth map) with her face
+//           marks from `like` (the clip) drawn on it — lib/happywan/driver.py face: red lips (an open mouth black),
+//           green eyelids, brows and pupils, nothing where no face is found; H.264 CRF 18 with the depth map's sound (the
+//           clip's). Outputs `faces`: the frames that had a face
 // trim's `fps` (HW1): at most this many frames a second (SAM 3 video tracks 300 frames: 10 s at 30 fps).
 // Outputs: url (the file on our storage), seconds / width / height (a trim's or an export's, measured after).
 // The temp folder is always removed. A file that is not ours, or not a video / picture, is refused in plain words.
@@ -40,7 +44,7 @@ import { ownStoragePathError } from "@/lib/upscaleStart";
 import { roomDepthPng } from "@/lib/characterSwap/roomDepthFile";
 import { gridCrops } from "@/lib/carousel/grid";
 import { gridCutRow } from "@/lib/carousel/cutRows";
-import { driverVideo, herPoints } from "@/lib/happywan/driverFile";
+import { driverVideo, faceMarksVideo, herPoints } from "@/lib/happywan/driverFile";
 import { cutGenerationId } from "@/lib/workflows/ids";
 import {
   DEMUXER, MAX_CLIP_BYTES, MAX_PICTURE_BYTES, WanMediaError, clipKind, downloadOwnMedia, dropTempDir, makeTempDir, probeClip, runFfmpeg,
@@ -50,7 +54,7 @@ import type { NodeDef, NodeInput, NodeStartResult } from "@/lib/workflows/types"
 const F = (name: string, kind: NodeInput["kind"], label: string, description: string, more: Partial<NodeInput> = {}): NodeInput =>
   ({ name, label, description, kind, required: false, ...more });
 
-export const MEDIA_OPS = ["trim", "frame", "export", "room", "clean", "split", "maskcut", "points", "driver", "fit"] as const;
+export const MEDIA_OPS = ["trim", "frame", "export", "room", "clean", "split", "maskcut", "points", "driver", "fit", "face"] as const;
 export type MediaOp = (typeof MEDIA_OPS)[number];
 const FFMPEG_MS = 240_000;
 /** CB4: a 4K grid (3584×4800) as a PNG can pass the pictures' 32 MB — its own cap */
@@ -163,7 +167,7 @@ export const mediaNode: NodeDef = {
   maxTimeoutS: 900,
   retryable: true,
   inputs: [
-    F("op", "select", "What", "trim · frame · export · room · clean · split · maskcut", { required: true, options: MEDIA_OPS.map((o) => ({ value: o, label: o })), widget: "select" }),
+    F("op", "select", "What", "trim · frame · export · room · clean · split · maskcut · points · driver · fit · face", { required: true, options: MEDIA_OPS.map((o) => ({ value: o, label: o })), widget: "select" }),
     F("video", "upload", "Video", "trim / frame: the reel · export: the finished video", { accept: "video", widget: "clip" }),
     F("seconds", "number", "Seconds", "trim: how much of the reel, from 0 s (whole seconds)", { nullable: true, min: 1, max: 30, widget: "number" }),
     F("fps", "number", "Frames a second", "trim: at most this many (a faster reel is brought down to it)", { nullable: true, min: 1, max: 120, widget: "number" }),
@@ -173,7 +177,7 @@ export const mediaNode: NodeDef = {
     F("clip", "upload", "Clip", "export: the clip as sent", { accept: "video", widget: "clip" }),
     F("depth", "upload", "Depth map", "export · room", { accept: "image", widget: "upload" }),
     F("mask", "upload", "Mask", "room · maskcut: the woman's mask (white = her) · driver: SAM 3's mask video of her", { widget: "upload" }),
-    F("like", "upload", "Like", "fit: the clip whose size and sound it takes", { widget: "upload", accept: "video" }),
+    F("like", "upload", "Like", "fit: the clip whose size and sound it takes · face: the clip her face marks come from", { widget: "upload", accept: "video" }),
     F("swap", "upload", "Swap", "export", { accept: "image", widget: "upload" }),
     F("image", "upload", "Picture", "clean: the transparent cut-out · maskcut: the picture to cut her out of", { accept: "image", widget: "upload" }),
     F("grids", "json", "Grids", "split: the 2×2 grids, a list of pictures (an empty place = a grid not made)", { nullable: true, widget: "json" }),
@@ -188,6 +192,7 @@ export const mediaNode: NodeDef = {
     { key: "box", type: "json", description: "trim: the area blurred, in pixels (null = none)" },
     { key: "urls", type: "files", description: "split: four panels per grid on our storage, in order (top-left, top-right, bottom-left, bottom-right; four nulls for a grid not made)" },
     { key: "points", type: "json", description: "points: SAM 3's click points on her, [{ x, y, label: 1 }] (pixels of the clip)" },
+    { key: "faces", type: "number", description: "face: the frames where her face was found (the others are plain depth)" },
   ],
   estimate: () => ({ usd: 0, estimated: false, text: "free", paidBy: "none" }),
   start: async (ctx, w): Promise<NodeStartResult> => {
@@ -314,6 +319,22 @@ export const mediaNode: NodeDef = {
         const after = await probeClip(out);
         const put = await putBytesToR2(key("mp4"), await readFile(out), "video/mp4");
         return { ok: true, outputs: { url: put.url, seconds: after.seconds, width: after.width, height: after.height } };
+      }
+      if (op === "face") {
+        const depth = join(tmp, "depth"), src = join(tmp, "clip"), raw = join(tmp, "face-raw.mp4"), out = join(tmp, "face.mp4");
+        await downloadOwnMedia(own(w.video, "The depth map"), depth, MAX_CLIP_BYTES, "The depth map");
+        await downloadOwnMedia(own(w.like, "The clip"), src, MAX_CLIP_BYTES, "The clip");
+        // both are read by OpenCV only after they pass as videos here (a named demuxer, never a guessed one)
+        await clipKind(depth);
+        await clipKind(src);
+        const marks = await faceMarksVideo(src, depth, raw);
+        await ff([
+          ...DEC, "-f", DEMUXER[await clipKind(raw)], "-i", raw, ...DEC, "-f", DEMUXER[await clipKind(depth)], "-i", depth,
+          "-map", "0:v", "-map", "1:a?", "-c:v", "libx264", "-crf", "18", ...X264, "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-movflags", "+faststart", out,
+        ], "Encoding her face marks");
+        const after = await probeClip(out);
+        const put = await putBytesToR2(key("mp4"), await readFile(out), "video/mp4");
+        return { ok: true, outputs: { url: put.url, faces: marks.faces, seconds: after.seconds, width: after.width, height: after.height } };
       }
       if (op === "trim") {
         const src = join(tmp, "in");

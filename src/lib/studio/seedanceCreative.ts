@@ -128,25 +128,36 @@ export const itemsFor = (s: Pick<ScSettings, "items" | "herFor">, characterId: s
 // ── what Neon is sent and what Seedance gets ───────────────────────────────────────────────────────────────────────
 export type ScClip = { url: string; seconds: number | null; width?: number; height?: number };
 
-/** her pictures and the labelled ones as his request names them (model + assets); null without her face. Pure. */
+/** HFD2 (the owner 12-13: "it really expects these three image references … these are the recommended ones, but it
+ *  shouldn't be like that"): her places are suggestions — the package's face (@Image1, always there) is her face, else
+ *  her first other picture, else her expressions, else her body, taken from where it was. Pure. */
+function faceFirst(her: ScHer, extras: readonly ScItem[]): { her: ScHer; extras: readonly ScItem[] } | null {
+  if (her.face) return { her, extras };
+  if (extras[0]) return { her: { ...her, face: extras[0].url }, extras: extras.slice(1) };
+  if (her.expressions) return { her: { ...her, face: her.expressions, expressions: null }, extras };
+  if (her.body) return { her: { ...her, face: her.body, body: null }, extras };
+  return null;
+}
+/** her pictures and the labelled ones as his request names them (model + assets); null without any picture of her. Pure. */
 export function scBindingOf(o: { her: ScHer; items: readonly ScItem[]; look?: string }): Pick<EngineRequest, "model" | "assets"> | null {
-  if (!o.her.face) return null;
+  const f = faceFirst(o.her, o.items.filter((i) => i.role === "extra"));
+  if (!f) return null;
   const label = (i: ScItem) => clean(i.label, SC_LIMITS.label);
   const look = (o.look ?? "").trim().slice(0, SC_LIMITS.look);
   return {
     model: {
-      face: o.her.face,
-      expressions: o.her.expressions,
-      body: o.her.body,
+      face: f.her.face!,
+      expressions: f.her.expressions,
+      body: f.her.body,
       outfit: o.her.outfit,
-      extras: o.items.filter((i) => i.role === "extra").map((i) => ({ uri: i.url, label: label(i), role: "character_extra" as const })),
+      extras: f.extras.map((i) => ({ uri: i.url, label: label(i), role: "character_extra" as const })),
       ...(look ? { look } : {}),
     },
     assets: o.items.filter((i) => i.role !== "extra").map((i) => ({ uri: i.url, label: label(i), role: i.role as ScItemRole })),
   };
 }
 
-/** the Creative Engine request (his EngineRequest) the write run is sent; null without the clip or her face. Pure. */
+/** the Creative Engine request (his EngineRequest) the write run is sent; null without the clip or a picture of her. Pure. */
 export function scRequestOf(o: { clip: ScClip | null; her: ScHer; items: readonly ScItem[]; s: ScSettings; look?: string; duration?: number | null; ratio?: string | null }): EngineRequest | null {
   const bound = scBindingOf(o);
   if (!o.clip || !bound) return null;
@@ -165,7 +176,7 @@ export function scRequestOf(o: { clip: ScClip | null; her: ScHer; items: readonl
   };
 }
 
-/** his manifest for the bar (the tags on the tiles, the order Seedance gets): null when there is no face yet. Pure. */
+/** his manifest for the bar (the tags on the tiles, the order Seedance gets): null when there is no picture of her yet. Pure. */
 export function scManifestOf(bound: Pick<EngineRequest, "model" | "assets"> | null): AssetManifest | null {
   if (!bound) return null;
   try {
@@ -221,12 +232,13 @@ export function scCondenseOf(clipSeconds: number | null | undefined, l: Pick<ScL
 export const lookOf = (c: Pick<CharacterWithAssets, "settings"> | null): string => (c ? descriptionOf(readStoredLook(c.settings?.look)) : "");
 
 /** why Write can't go (null: it can). Pure. */
-export function writeBlocked(o: { clip: ScClip | null; reading?: boolean; her: ScHer; images: number; writing: boolean }): string | null {
+export const SC_NO_HER = "Add a picture of her: her face, expressions, body or any other picture of her.";
+export function writeBlocked(o: { clip: ScClip | null; reading?: boolean; her: ScHer; images: number; writing: boolean; extras?: number }): string | null {
   if (o.writing) return "Neon is writing the prompt.";
   if (!o.clip) return "Put the clip in the bar: Neon watches it to write the prompt.";
   if (o.clip.seconds === null) return o.reading ? "Reading the clip's length." : "The clip's length could not be read. Try another clip.";
   if (o.clip.seconds > SC_CLIP_MAX_S + 0.5) return `The clip is ${Math.round(o.clip.seconds)} s: Neon watches at most ${SC_CLIP_MAX_S} s. Use a shorter clip.`;
-  if (!o.her.face) return "Add her face: a click on its place opens your pictures.";
+  if (!o.her.face && !o.her.expressions && !o.her.body && !o.extras) return SC_NO_HER;
   if (o.images > SC_MAX_IMAGES) return `${o.images} pictures: Neon sees at most ${SC_MAX_IMAGES}. Take some out.`;
   return null;
 }
@@ -237,7 +249,7 @@ export const checkPrompt = (prompt: string, m: AssetManifest | null): Validation
 /** why Generate can't go (null: it can): the prompt, and tags Seedance has no picture for. Pure. */
 export function generateBlocked(o: { prompt: string; manifest: AssetManifest | null; writing: boolean; report: ValidationReport | null }): string | null {
   if (o.writing) return "Neon is writing the prompt.";
-  if (!o.manifest) return "Add her face: a click on its place opens your pictures.";
+  if (!o.manifest) return SC_NO_HER;
   if (!o.prompt.trim()) return "Write the prompt first: Neon writes it from the clip, or type your own.";
   if (o.manifest.images.length > SC_MAX_IMAGES) return `At most ${SC_MAX_IMAGES} pictures.`;
   const unknown = o.report?.unknownSlots ?? [];

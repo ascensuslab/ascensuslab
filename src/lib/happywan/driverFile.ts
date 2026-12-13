@@ -1,5 +1,5 @@
-// HW1 (2026-12-12): the HappyWan swap's two free steps as files — the media node's `points` and `driver` ops on the
-// worker. lib/happywan/driver.py runs in the worker image's own Python (trigger.config.ts poseLayer: MediaPipe 1.3.0 +
+// HW1 (2026-12-12): the HappyWan swap's free steps as files — the media node's `points`, `driver` and (HFD1, 2026-12-13)
+// `face` ops on the worker. lib/happywan/driver.py runs in the worker image's own Python (trigger.config.ts poseLayer: MediaPipe 1.3.0 +
 // OpenCV + the three model files; POSE_PYTHON / POSE_MODELS point at them), on files this task downloaded itself. Its
 // last stdout line is its JSON answer; a failure gives its last useful stderr line. SERVER ONLY.
 import { spawn } from "node:child_process";
@@ -81,4 +81,14 @@ export async function driverVideo(clipPath: string, maskPath: string, outPath: s
   const n = typeof json.frames === "number" ? json.frames : 0;
   if (!(n > 0)) throw new Error("The driver video has no frames.");
   return n;
+}
+
+/** HFD1: Motion control's "Depth map + face" driver (no sound) at `outPath`: the fitted depth video with her face marks
+ *  from the clip drawn on it (red lips, the open mouth black, green eyelids, brows and pupils; a frame with no face
+ *  stays plain depth). Returns the frames written and how many had a face. */
+export async function faceMarksVideo(clipPath: string, depthPath: string, outPath: string): Promise<{ frames: number; faces: number }> {
+  const { json } = await runPy(["face", clipPath, depthPath, outPath], DRIVER_MS, "Drawing her face marks");
+  const frames = typeof json.frames === "number" ? json.frames : 0;
+  if (!(frames > 0)) throw new Error("The face-marks video has no frames.");
+  return { frames, faces: typeof json.faces === "number" ? json.faces : 0 };
 }

@@ -12,7 +12,7 @@ import { tipAttrs } from "@/components/ui/HoverTips";
 import { isShapeField } from "@/lib/studio/play";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
 import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_LIMITS, SC_MAX_IMAGES } from "@/lib/seedanceCreative/model";
-import { APPEAL_NAMES, PHYSICS_NAMES, SC_HER_KEYS, SC_HER_NAMES, SC_WORDS, type ScHerKey, type ScItem } from "@/lib/studio/seedanceCreative";
+import { APPEAL_NAMES, PHYSICS_NAMES, SC_HER_KEYS, SC_HER_NAMES, SC_WORDS, type ScItem } from "@/lib/studio/seedanceCreative";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import ShapePicker from "../ShapePicker";
 import { useFold } from "../useFold";
@@ -28,7 +28,6 @@ export const scSpotOf = (at: string | null | undefined): ScPickFor | null => (at
 
 const SOURCE = "Trending, Saved and your tries on the right: drag one in, or press + on it";
 const NAME_HINT: Readonly<Record<ScItem["role"], string>> = { extra: "What it shows", product: "Product name", prop: "What it is", scene: "The place" };
-const OPTIONAL: readonly ScHerKey[] = ["expressions", "outfit"];
 const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 
 export function ScBlock({ c, herName, hasHer, clipReady, incoming, aim, onAdd, onHerPhotos, onLibrary, onPickHer, onOpen }: {
@@ -90,10 +89,16 @@ export function ScBlock({ c, herName, hasHer, clipReady, incoming, aim, onAdd, o
       key: `her:${k}`,
       pic: url ? { url, kind: "image", label: name, from: "" } : null,
       tag: url ? c.tagOf(url) : "",
-      onClick: !hasHer ? onPickHer : () => pick(k),
-      clickLabel: !hasHer ? "Pick her" : picking(k) ? "Press + on a picture on the right, or click here to stop" : `Pick her ${name.toLowerCase()} for this bar on the right, or drop one here`,
+      // HFD2: a filled place opens the Lightbox (a drop on it replaces it); every place is a suggestion
+      onClick: url ? () => onOpen(url) : !hasHer ? onPickHer : () => pick(k),
+      clickLabel: url
+        ? `${name}${c.tagOf(url) ? ` · ${c.tagOf(url)}` : ""} — see it bigger. Drop another picture on it to replace it`
+        : !hasHer
+          ? "Pick her"
+          : picking(k)
+            ? "Press + on a picture on the right, or click here to stop"
+            : `Pick her ${name.toLowerCase()} for this bar on the right, or drop one here`,
       empty: picking(k) ? "Pick on the right" : name,
-      count: !url && OPTIONAL.includes(k) && !picking(k) ? "optional" : null,
       onRemove: url ? () => c.setHer(k, null) : null,
       onBack: c.picked(k) ? () => c.setHer(k, undefined) : null,
       backLabel: `Put her own ${name.toLowerCase()} back`,

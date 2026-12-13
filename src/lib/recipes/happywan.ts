@@ -1,21 +1,31 @@
 // Recipe · Motion control (HW1/HW2, 2026-12-12 — src/lib/happywan/model.ts): the owner's round-3 recipe on the worker.
 // The reel's first seconds → what drives her: the skeleton (her points on the first frame → SAM 3's mask video of her →
 // the driver: her area darkened, her skeleton inside, over the real room), the depth map (Depth Anything V3 → fitted to
-// the clip with its sound) or the clip itself → the prompt (Alibaba's wording + her description) → ONE HappyWan
+// the clip with its sound — HFD1: with her face marks drawn on it for "Depth map + face"; with either depth map, a scene
+// description by Gemini 3.8 Flash, skipped when it can't run) or the clip itself → the prompt (Alibaba's wording + her
+// description) → ONE HappyWan
 // Reference-to-video call with her pictures and that video. The video is the run's output, a Studio try like any
 // model's. The free steps run on this task's machine (MediaPipe + OpenCV: medium-1x). Steps not taken are skipped.
 import { isOwnStorageUrl } from "@/lib/media";
-import { HW_GROW_PX, HW_MODEL, HW_SAM, HW_SLUG, HW_STEP, HW_VERSION, HW_CLIP_MIN_S, HW_FPS_MAX, HW_REEL_MAX_S, hwControlOf, hwImagesOf, hwMaxSecondsOf, hwPrompt, readHwAsk, type HwRefs } from "@/lib/happywan/model";
+import {
+  HW_GROW_PX, HW_MODEL, HW_SAM, HW_SCENE_ASK, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, HW_VERSION, HW_CLIP_MIN_S, HW_FPS_MAX, HW_REEL_MAX_S,
+  hwControlOf, hwFillScene, hwImagesOf, hwIsDepth, hwMaxSecondsOf, hwPrompt, readHwAsk, type HwRefs,
+} from "@/lib/happywan/model";
 import type { Recipe } from "./runtime";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** the prompt step: the pictures in order (图1 …) and HappyWan's prompt for them. Pure. */
-export function hwPromptOf(i: { refs?: unknown; description?: unknown; outfitWords?: unknown; control?: unknown }): { prompt: string; images: string[] } {
+export function hwPromptOf(i: { refs?: unknown; extras?: unknown; description?: unknown; outfitWords?: unknown; control?: unknown; scene?: unknown; prompt?: unknown }): { prompt: string; images: string[] } {
   const refs = (i.refs ?? {}) as HwRefs;
+  const extras = Array.isArray(i.extras) ? i.extras.filter((u): u is string => typeof u === "string" && !!u) : [];
+  const control = hwControlOf(i.control);
+  const scene = hwIsDepth(control) ? str(i.scene) : "";
+  // HFD2: the bar's own prompt as typed (the scene written in where it says {scene}), else the engine's
+  const own = str(i.prompt).trim();
   return {
-    prompt: hwPrompt({ refs, description: str(i.description), outfitWords: str(i.outfitWords), control: hwControlOf(i.control) }),
-    images: hwImagesOf(refs).map((x) => x.url),
+    prompt: own ? hwFillScene(own, scene) : hwPrompt({ refs, extras, description: str(i.description), outfitWords: str(i.outfitWords), control, scene }),
+    images: hwImagesOf(refs, extras).map((x) => x.url),
   };
 }
 
@@ -26,9 +36,11 @@ export const happywan: Recipe = {
   outline: { slug: HW_SLUG, version: HW_VERSION },
   finals: [HW_STEP.video],
   machine: "medium-1x",
-  async run({ input, node, code, skip }) {
+  async run({ input, node, code, skip, outline }) {
+    // HFD1: a run started before the face marks / scene steps were added has no rows for them — skip only what it has
+    const skipOwn = async (key: string) => { if (outline.steps.some((s) => s.key === key)) await skip(key); };
     const raw: Record<string, unknown> = {};
-    for (const k of ["reel", "face", "angle", "expressions", "bust", "body", "outfit", "description", "outfitWords", "samPrompt", "resolution", "control", "params"]) raw[k] = input(k);
+    for (const k of ["reel", "face", "angle", "expressions", "bust", "body", "outfit", "extras", "prompt", "description", "outfitWords", "samPrompt", "resolution", "control", "scene", "params"]) raw[k] = input(k);
     const ask = readHwAsk(raw, isOwnStorageUrl);
     if ("error" in ask) throw new Error(ask.error);
     const characterId = input("characterId") ?? null;
@@ -52,7 +64,8 @@ export const happywan: Recipe = {
       driverUrl = str(driver.url);
       if (!driverUrl) throw new Error("The driver video was not made.");
     } else for (const k of [HW_STEP.points, HW_STEP.mask, HW_STEP.driver]) await skip(k);
-    if (ask.control === "depth") {
+    let scene = "";
+    if (hwIsDepth(ask.control)) {
       const depth = await node(HW_STEP.depth, { video: clipUrl });
       const depthUrl = str(depth.url) || str(depth.video);
       if (!depthUrl) throw new Error("The depth map was not made.");
@@ -60,9 +73,20 @@ export const happywan: Recipe = {
       const fit = await node(HW_STEP.fit, { op: "fit", video: depthUrl, like: clipUrl });
       driverUrl = str(fit.url);
       if (!driverUrl) throw new Error("The depth map could not be fitted to the clip.");
-    } else for (const k of [HW_STEP.depth, HW_STEP.fit]) await skip(k);
+      if (ask.control === "depthFace") {
+        // HFD1: her face marks from the clip, drawn on the fitted depth map (no face on a frame = plain depth there)
+        const marks = await node(HW_STEP.marks, { op: "face", video: driverUrl, like: clipUrl });
+        driverUrl = str(marks.url);
+        if (!driverUrl) throw new Error("Her face marks were not drawn.");
+      } else await skipOwn(HW_STEP.marks);
+      // HFD1: what the depth map can't carry (the place, its colours, the light); its outline skips it on a failure → {}
+      if (ask.scene) {
+        const sc = await node(HW_STEP.scene, { model: HW_SCENE_MODEL, system: HW_SCENE_SYSTEM, user: HW_SCENE_ASK, video: clipUrl, maxSeconds: HW_REEL_MAX_S, max_tokens: 2000 });
+        scene = str(sc.text);
+      } else await skipOwn(HW_STEP.scene);
+    } else for (const k of [HW_STEP.depth, HW_STEP.fit, HW_STEP.marks, HW_STEP.scene]) await skipOwn(k);
 
-    const p = await code(HW_STEP.prompt, hwPromptOf, { refs: ask.refs, description: ask.description, outfitWords: ask.outfitWords, control: ask.control });
+    const p = await code(HW_STEP.prompt, hwPromptOf, { refs: ask.refs, extras: ask.extras, description: ask.description, outfitWords: ask.outfitWords, control: ask.control, scene, prompt: ask.prompt });
     const out = await node(HW_STEP.video, {
       ...ask.params,
       model: HW_MODEL,

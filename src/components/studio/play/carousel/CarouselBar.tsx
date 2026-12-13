@@ -65,7 +65,7 @@ export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPick
     ? {
         key: `place:${pic.url}`,
         pic,
-        tag: "Picture",
+        tag: "",
         onClick: () => onOpen(pic.url),
         clickLabel: `Her picture${pic.from ? ` · ${pic.from}` : ""} — see it bigger. A drop replaces it.`,
         empty: "",
