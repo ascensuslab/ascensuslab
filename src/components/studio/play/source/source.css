@@ -40,13 +40,12 @@
 .src-tile.skel .rs-skel{position:absolute;inset:0}
 .src-tile.src{opacity:.3}
 .src-tile .dur{position:absolute;z-index:1;right:7px;top:6px;color:#fff;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px rgba(0,0,0,.55);pointer-events:none}
-/* SO1 (local only): Her photos in her page's order — a section's title across the grid, a tile's small label at its top left */
+/* SO1: Her photos in her page's order — a section's title across the grid, a sheet tile's slot number at its top left */
 .src-sec{grid-column:1/-1;display:flex;align-items:baseline;gap:6px;padding:12px 14px 6px;font-size:11.5px;font-weight:600;color:var(--m-ink)}
 .src-sec:first-child{padding-top:8px}
 .src-sec .n{font-weight:500;color:var(--m-mute);font-variant-numeric:tabular-nums}
 .src-tile .src-tag{position:absolute;z-index:1;left:7px;top:6px;color:#fff;font-size:10.5px;font-weight:500;font-variant-numeric:tabular-nums;
   text-shadow:0 1px 2px rgba(0,0,0,.55);opacity:.8;pointer-events:none}
-.src-tile .src-tag.chip{opacity:1;font-weight:600;padding:1px 5px;border-radius:4px;background:rgba(0,0,0,.45);text-shadow:none}
 .src-tile .use{appearance:none;position:absolute;z-index:1;right:6px;bottom:6px;width:26px;height:26px;padding:0;border:0;border-radius:var(--r-icon);background:var(--m-btn);
   color:var(--m-on-btn);display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .12s}
 .src-tile:hover .use,.src-tile:focus-within .use{opacity:1}

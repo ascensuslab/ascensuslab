@@ -22,6 +22,7 @@
 // (src/lib/ui/volume.ts — muted when the app is muted or at 0; it follows the floating control's slider while it
 // plays). A refused unmuted play (the autoplay rule: no gesture on the page yet) plays muted instead, quietly, and
 // `onAudible` says which; `onProgress` hands the clip's fraction to the tile (it draws its own 2 px line).
+// `silent` keeps the clip muted whatever the app's volume (SO1: her 360° videos, which play by themselves).
 // `touchPlay` lets the parent's `playing` play it on the phone too (a tap on the tile's ▶ — the phone has no hover);
 // `paused` holds that video at its frame (the second tap) instead of taking it away.
 // `onReady` fires once: the still is drawn, or the chain ended (GenCard / the Studio tile reveal on it).
@@ -188,6 +189,8 @@ export type VideoStillProps = {
   playing?: boolean;
   /** the phone too: the parent's `playing` plays it there (a tap-to-play tile; needs hoverPlay + playing) */
   touchPlay?: boolean;
+  /** the clip is never heard, whatever the app's volume (her 360° videos) */
+  silent?: boolean;
   /** whether the hover clip is heard (false when the app is muted, or the browser refused the unmuted play) */
   onAudible?: (audible: boolean) => void;
   /** the hover clip's place, 0–1 (the tile's progress line) */
@@ -218,6 +221,7 @@ export default function VideoStill({
   playing,
   touchPlay = false,
   paused = false,
+  silent = false,
   onAudible,
   onProgress,
   onReady,
@@ -341,7 +345,9 @@ export default function VideoStill({
     const v = hoverRef.current;
     if (!on || !v) return;
     let alive = true;
-    const unfollow = followVolume(v);
+    // `silent`: muted and kept so (no following the app's volume)
+    if (silent) v.muted = true;
+    const unfollow = silent ? () => {} : followVolume(v);
     if (paused) {
       v.pause();
       audible(!v.muted);
@@ -361,7 +367,7 @@ export default function VideoStill({
       alive = false;
       unfollow();
     };
-  }, [on, heard, paused]);
+  }, [on, heard, paused, silent]);
   useEffect(() => {
     if (!on) return;
     const v = hoverRef.current;
