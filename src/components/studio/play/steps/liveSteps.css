@@ -1,0 +1,28 @@
+/* CS3 · LiveSteps: an engine try's steps as they happen (view and copy only) — a mark (✓ done · pulsing amber running ·
+   grey ring waiting · failed), the name and its line, what it used or made (thumbs open the Lightbox; a video wears a
+   play mark), what it wrote in a small scrolling box with Copy */
+.ls-steps{display:flex;flex-direction:column;gap:2px;margin:0 -7px}
+.ls-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 7px 4px}
+.ls-hd .k{font-size:12px;font-weight:600;color:var(--m-mute)}
+.ls-hd .v{font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.ls-step{display:flex;flex-direction:column;gap:6px;padding:7px;border-radius:var(--r-row)}
+.ls-step .r{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;column-gap:10px;min-height:40px}
+.ls-step .mk{width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1.5px solid var(--m-edge-2);color:var(--m-on-btn);font-size:11px;font-weight:700}
+.ls-step .mk.ok{background:var(--m-ink);border-color:var(--m-ink)}
+.ls-step .mk.run{border-color:var(--m-amber);background:var(--m-amber);animation:ls-pulse 1.2s ease-in-out infinite}
+.ls-step .mk.bad{border-color:var(--m-mute);background:var(--m-mute)}
+@keyframes ls-pulse{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.ls-step .mk.run{animation:none}}
+.ls-step .w{min-width:0;display:flex;flex-direction:column;gap:2px}
+.ls-step .w b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ls-step .w span{font-size:12.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.ls-step.wait .w b{color:var(--m-mute);font-weight:500}
+.ls-step .th{appearance:none;border:0;padding:0;position:relative;flex:none;width:33px;height:44px;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);cursor:zoom-in}
+.ls-step .th img,.ls-step .th video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.ls-step .th .pl{position:absolute;right:3px;bottom:3px;width:16px;height:16px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);color:#fff}
+.ls-media{display:flex;flex-wrap:wrap;gap:6px;margin-left:28px}
+.ls-copy{gap:5px}
+.ls-textwrap{display:flex;flex-direction:column;gap:4px;margin-left:28px}
+.ls-texthd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:600;color:var(--m-mute)}
+.ls-text{margin:0;max-height:7.6em;overflow:auto;font-size:12.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--m-ink);
+  padding:8px 10px;border-radius:var(--r-thumb);background:var(--m-glass-2)}
