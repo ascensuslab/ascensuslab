@@ -5,7 +5,7 @@
 
 import { Suspense } from "react";
 import TrendingPage from "@/components/trending/TrendingPage";
-import "@/components/trending/copy/copySheet.css"; // the Copy sheet: the lightbox's making part + Select
+import "@/components/trending/copy/copySheet.css"; // Recreate's sheet (the Copy sheet's look; CR1: the Copy sheet itself left the Lightbox)
 import "@/components/saved/saved.css"; // SV1: Save to… / the Saved clip source
 
 // Suspense: TrendingPage reads its filters from the URL via useSearchParams (same pattern as History).

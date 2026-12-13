@@ -76,9 +76,7 @@ export const CS_COPY = {
   toastOpen: "Open History",
   toastPhone: (n: number) => `${n} ${n === 1 ? "copy" : "copies"} queued`,
   toastPhoneOpen: "History",
-  // the lightbox
-  copyReel: "Copy this reel…",
-  copyTip: "Copy · c",
+  // the lightbox (CR1, 2026-12-12: no Copy this reel… there, no `c` key)
   forLabel: "For",
   forPhone: (name: string) => `For ${name}`,
   /** a reel with no mapped character picks one in the For row */
@@ -95,8 +93,6 @@ export const CS_COPY = {
   status: "Status",
   platform: "Platform",
   region: "Region",
-  keys: "← → · i · c · esc",
-  keysOne: "i · c · esc",
 } as const;
 
 export type OutfitMode = "pick" | "own" | "none";

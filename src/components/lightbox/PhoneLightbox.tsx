@@ -1,13 +1,13 @@
 "use client";
 
 // The lightbox on the phone — Lightbox.tsx draws it below 700 px; Lightbox.tsx owns the shared state (Side by side, Raw,
-// Original, the Copy sheet — kept across items, reset on a fresh open). No keyboard on the phone.
+// Original — kept across items, reset on a fresh open). No keyboard on the phone.
 //   - A full-screen layer over the strip and the tab bar: a top bar (Close · the id · "22 / 58" · Details), the media
 //     (the ORIGINAL, contained; a video has a small play chip), a sideways strip of neighbours that keeps the open one
 //     in view, and a details sheet behind the info button (Download original, Copy id, Open workflow). The sheet is
 //     drawn here without the shell's Sheet (no scrim, no title row).
-//   - Trending: a caption block between the picture and the strip; the making part (a reel that can be copied) gets a
-//     bottom bar with Open original + Copy this reel…; the Copy sheet opens over the media.
+//   - Trending: a caption block between the picture and the strip; the making part (a reel) gets a bottom bar with Open
+//     original + Do manually in the Studio (CR1, 2026-12-12: Copy this reel… and its sheet left the Lightbox).
 //   - Side by side / Review: an action bar under the strip with Details and the mode's primary button.
 //   - Raw (feed variant): a top-bar toggle; the media and Download show the raw file (lbShownOf).
 //   - Save to… (`saved`): in the details sheet, a pointer to the output's ROW; trending post slides offer This picture ·
@@ -35,7 +35,7 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { SLOT_COPY } from "@/components/characters/slotsModel";
 import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, copyValueOf, fileMetaOf, lbShownOf, refStageOf, stagePictureOf, whoRowsOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
-import { CopyButton, MakingCaption, MakingFor, MakingSheet, type Making } from "@/components/trending/copy/TrendingMaking";
+import { MakingCaption, MakingFor, type Making } from "@/components/trending/copy/TrendingMaking";
 import { DoManuallyPhone, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { OPEN_COPY } from "@/components/studio/fromRow";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
@@ -136,7 +136,7 @@ function RefStage({ item, url, cut }: { item: LbItem; url: string; cut: boolean 
   );
 }
 
-export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, raw = false, onRaw, startAt = 0, making, sheet = false, onSheet, saved, saveCharacter = null, original = false, onOriginal, rootRef, edit, editDone = null, retouch = null, carousel = null, onCarousel }: {
+export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, raw = false, onRaw, startAt = 0, making, saved, saveCharacter = null, original = false, onOriginal, rootRef, edit, editDone = null, retouch = null, carousel = null, onCarousel }: {
   items: readonly LbItem[];
   index: number;
   onOpen: (key: string | null) => void;
@@ -155,11 +155,8 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   onRaw?: () => void;
   /** where the player that mounts starts (the time the other one was at when the mode was switched) */
   startAt?: number;
-  /** Trending's making part: the reel's context, its rows, For, the Copy button's price */
+  /** Trending's making part: the reel's context, its rows, For */
   making?: Making;
-  /** the Copy sheet is open (Lightbox.tsx owns it — kept across items) */
-  sheet?: boolean;
-  onSheet?: (open: boolean) => void;
   /** the Saved rows in the details sheet (Save to…; the Saved tab's In: / Move to… / Remove) */
   saved?: LbSaved;
   /** the For character a save carries */
@@ -349,7 +346,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
               <Svg size={18} d={I_EXT} />
             </a>
           )}
-          <CopyButton m={mk} phone onClick={() => onSheet?.(true)} />
+          {mk.reelId && <DoManuallyPhone target={{ kind: "reel", id: mk.reelId }} forChar={mk.forChar} bar />}
         </div>
       )}
       {info && mk && (
@@ -381,8 +378,6 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             <MakingFor m={mk} phone />
           </div>
           <span className="note">{LB_COPY.noteTrending}</span>
-          {/* Do manually in the Studio, above Download original */}
-          {mk.reel && <DoManuallyPhone target={{ kind: "reel", id: mk.reel.id }} forChar={mk.forChar} />}
           {saved && <SaveToRow key={`sv:${item.key}`} phone itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={saveCharacter} onSaved={saved.onSaved} />}
           {saved?.inOf && <SavedInRows key={`in:${item.id}`} phone itemId={item.id} ctx={saved} />}
           <button type="button" className="dl ol" onClick={download}>
@@ -395,7 +390,6 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           </button>
         </div>
       )}
-      {sheet && making?.reel && <MakingSheet m={making} phone onClose={() => onSheet?.(false)} />}
       {info && trend && !mk && (
         <div className="plb-sheet trend" aria-label={LB_COPY.details}>
           <span className="grab" aria-hidden="true" />

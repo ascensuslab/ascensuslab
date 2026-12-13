@@ -537,7 +537,8 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(/id: SWAP_PLACE, order: 0, accepts: pictureAccepts\(\), put: \(p\) => void swap\.receive\(p, setPlace\), many: true, room: swap\.room/.test(page) && /\[\.\.\.d\.pictures\.filter\(\(p\) => p\.url !== pic\.url\), picUsed\(pic, true\)\]/.test(page),
     "K the picture place takes several (ST1's Put N in the bar lands them all): a drop ADDS after the others");
   const bar = readFileSync("src/components/studio/play/source/useBar.tsx", "utf8");
-  ok(/const room = first\.place\?\.many \? first\.place\.room\?\.\(\) : undefined;/.test(bar) && /items\.slice\(0, Math\.max\(0, room\.left\)\)/.test(bar), "K Put N in the bar lands as many as the place has room for, and says the rest stayed out");
+  // HR1 REPIN (2026-12-12, PR 364): reels where only pictures go (`framed`) take the first alone (the frame picker asks for one)
+  ok(/const room = first\.place\?\.many && !framed \? first\.place\.room\?\.\(\) : undefined;/.test(bar) && /items\.slice\(0, Math\.max\(0, room\.left\)\)/.test(bar), "K Put N in the bar lands as many as the place has room for, and says the rest stayed out");
   ok(/key: `place:\$\{pic\.url\}`/.test(pics) && /Drop more \$\{what\}s/.test(pics) && /count: items\.length \? countOf\(items\.length, what\) : null/.test(pics) && /onTag: frame \? onFrame\(pic\) : null/.test(pics),
     "K the panel: a tile per picture (its Frame tag picks another frame), then \"Drop more pictures\" with the count, then her three");
   // the strip pages back (a bulk press fills the first page fast) and ?open= puts an older run in the strip

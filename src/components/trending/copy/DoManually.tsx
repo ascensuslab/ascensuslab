@@ -1,6 +1,7 @@
 "use client";
 
-// "Do manually in the Studio" — the lightbox's second making row, Trending only, under Copy this reel…. It opens
+// "Do manually in the Studio" — the lightbox's making row, Trending only (CR1, 2026-12-12: Copy this reel… is gone; on the
+// phone this is the reel's bottom bar's black button). It opens
 // /studio?mode=video&reel={id}&for={character} (no For character: the Studio opens with her picker open); a post opens
 // the Image Studio's Character swap with the post's slides in its place, in order (CB2, 2026-12-01 — the owner: "if you
 // don't have it, you first do a swap … after the swap, you put that picture in the carousel":
@@ -62,9 +63,17 @@ export function DoManuallyRow({ target, forChar }: { target: ManualTarget; forCh
   );
 }
 
-/** phone: the details sheet's row */
-export function DoManuallyPhone({ target, forChar }: { target: ManualTarget; forChar: { id: string; name: string } | null }) {
+/** phone: the details sheet's row; `bar` = the reel's bottom bar, its black button (CR1, 2026-12-12: in the place of
+ *  Copy this reel…, which left the Lightbox) */
+export function DoManuallyPhone({ target, forChar, bar = false }: { target: ManualTarget; forChar: { id: string; name: string } | null; bar?: boolean }) {
   const r = manualRowOf(target, forChar);
+  if (bar)
+    return (
+      <Link href={r.href} prefetch={false} className="mk-pcopy mk-man" title={r.hint} data-do-manually>
+        <SlidersGlyph size={16} />
+        <span className="t">{STUDIO_COPY.doManually}</span>
+      </Link>
+    );
   return (
     <Link href={r.href} prefetch={false} className="ol big mk-man" title={r.hint} data-do-manually>
       <SlidersGlyph size={16} />

@@ -3,23 +3,22 @@
 // The lightbox's making part, Trending only. The Lightbox reaches it by its own props (variant "trending"); the reel's
 // making context is read here by its id (GET /api/trending/copy-run/context?id=, SP-W5 2 — a highlight story, a carousel
 // or a gone item answers none, and the rail stays a looking rail).
-//   useMaking(item)            the context, the For character, Status, Details, the price of `Copy this reel… ≈ $x`
-//                              (the dry run — free), Done / Retire
+//   useMaking(item)            the context, the For character, Status, Details, Done / Retire
 //   MakingCaption · MakingFor  the caption; the For row
-//   CopyButton                 the black `Copy this reel… ≈ $0.93` (key c)
+// CR1 (2026-12-12 — Bartolic's pick on "Copy this reel": "Remove it from the Lightbox"): no Copy button, no `c` key, no
+// Copy sheet (no paid run starts from the Lightbox); Do manually in the Studio is the way out, Generate is the Studio's.
 
 import { useState } from "react";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { displayStillOf } from "@/lib/poster";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
-import CopySheet, { CopyGlyph, type CopyReel } from "@/components/trending/copy/CopySheet";
-import { CS_COPY, copyStateOf, detailRowsOf, forChoiceOf, postedOf, priceOf, statusWords } from "@/components/trending/copy/copyModel";
-import { lastUsed, markReel, refreshReelContext, useCopyCharacters, usePrice, useReelContext, type QueueAnswer } from "@/components/trending/copy/useCopyData";
+import { CS_COPY, copyStateOf, detailRowsOf, forChoiceOf, postedOf, statusWords } from "@/components/trending/copy/copyModel";
+import { lastUsed, markReel, refreshReelContext, useCopyCharacters, useReelContext } from "@/components/trending/copy/useCopyData";
 
 export type Making = {
-  /** the reel can be copied (a reel with a video, in the feed) */
+  /** the reel's making part is read (a reel with a video, in the feed) */
   ready: boolean;
-  reel: CopyReel | null;
+  /** the reel's id (Do manually's target), once the lightbox is on a reel */
+  reelId: string | null;
   caption: string | null;
   rows: LbRow[];
   /** the For row's character: the reel's mapped one, else the one chosen in the row — null = no characters */
@@ -31,12 +30,11 @@ export type Making = {
   onFor: (id: string) => void;
   doneOn: boolean;
   retired: boolean;
-  price: string | null;
   onDone: () => void;
   onRetire: () => void;
 };
 
-/** a carousel slide ("<id>#n") or a picture is never copied here */
+/** a carousel slide ("<id>#n") or a picture has no reel's making part */
 const reelIdOf = (item: LbItem | undefined): string | null => (item && item.video && !item.key.includes("#") ? item.key : null);
 
 /** `hint` = the page's Character filter (the For row's default when the reel has no mapped character) */
@@ -52,7 +50,6 @@ export function useMaking(item: LbItem | undefined, on: boolean, hint: string | 
   const choice = forChoiceOf({ mapped: ctx?.for_character_id ?? null, picked, hint, last: lastUsed.character(), ids: (chars ?? []).map((c) => c.id) });
   const forId = choice.id;
   const fc = forId ? (chars?.find((c) => c.id === forId) ?? null) : null;
-  const { dry } = usePrice("builtin:video", null, ready ? forId : null);
   const seconds = it?.seconds || item?.seconds || 0;
   const [busy, setBusy] = useState(false);
   const state = copyStateOf(ctx?.copies, ctx?.done_for ?? [], forId);
@@ -73,9 +70,7 @@ export function useMaking(item: LbItem | undefined, on: boolean, hint: string | 
   };
   return {
     ready,
-    // the reel from the lightbox's own item at once (the sheet never waits for, or unmounts on, a context read); its For =
-    // the row's character, so the Copy sheet's default agrees with it
-    reel: id && item ? { id, handle: it?.handle ?? item.name, seconds, thumb: item.poster ?? displayStillOf(item.url) ?? null, forCharacterId: ready ? forId : null } : null,
+    reelId: id && item ? id : null,
     caption: it?.caption ?? null,
     rows,
     forChar: fc,
@@ -87,7 +82,6 @@ export function useMaking(item: LbItem | undefined, on: boolean, hint: string | 
     },
     doneOn,
     retired,
-    price: ready ? priceOf(dry, [seconds]).totalText || null : null,
     // Done / Retire act on the row's character (Done is only ever set by hand, for a specific character)
     onDone: () => forId && act(() => markReel(id!, doneOn ? "undo" : "done", forId)),
     onRetire: () => act(() => markReel(id!, retired ? "unretire" : "retire")),
@@ -140,21 +134,4 @@ export function MakingFor({ m, phone = false }: { m: Making; phone?: boolean }) 
       </div>
     </>
   );
-}
-
-export function CopyButton({ m, onClick, phone = false }: { m: Making; onClick: () => void; phone?: boolean }) {
-  return (
-    <button type="button" className={phone ? "mk-pcopy" : "mk-copy"} title={phone ? undefined : CS_COPY.copyTip} onClick={onClick} data-copy-reel>
-      <CopyGlyph size={phone ? 16 : 14} />
-      <span className="t">{CS_COPY.copyReel}</span>
-      {m.price && <span className="p">{m.price}</span>}
-    </button>
-  );
-}
-
-/** the sheet over the rail (desktop) / the phone's sheet at top 168 — one reel, re-targeted by the lightbox */
-export function MakingSheet({ m, phone, onClose, onQueued }: { m: Making; phone: boolean; onClose: () => void; onQueued?: (a: QueueAnswer & { character_id: string }) => void }) {
-  if (!m.reel) return null;
-  // the reel's For character is known once its context is read (forCharacterId) — the sheet's default outfit follows it
-  return <CopySheet mode="one" reels={[m.reel]} placement="rail" phone={phone} onClose={onClose} onQueued={onQueued} />;
 }
