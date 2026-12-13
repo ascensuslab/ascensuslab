@@ -87,9 +87,6 @@
 .cp-slot.add .w svg{color:var(--m-mute)}
 .cp-slot .w .c{font-size:11.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
 .cp-slot.on .w{border-style:solid;border-color:var(--m-ink);color:var(--m-ink)}
-.cp-cell .src-here{border-radius:var(--r-thumb);gap:0;padding:4px;text-align:center}
-.cp-cell .src-here .ic,.cp-cell .src-here::after{display:none}
-.cp-cell .src-here b{font-size:12px}
 
 /* ── the prompt (and Prompt's template): text with chips; grows upward to about half the bar, then scrolls ── */
 .cp-prompt{position:relative}

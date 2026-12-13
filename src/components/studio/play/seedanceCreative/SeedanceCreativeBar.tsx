@@ -35,13 +35,15 @@ export const scSpotOf = (at: string | null | undefined): ScPickFor | null => (at
 const SOURCE = "Trending, Saved and your tries on the right: drag one in, or press + on it";
 const NAME_HINT: Readonly<Record<ScItem["role"], string>> = { extra: "What it shows", product: "Product name", prop: "What it is", scene: "The place" };
 
-export function ScBlock({ c, hasHer, clipReady, incoming, aim, onAdd, onHerPhotos, onLibrary, onPickHer, onOpen }: {
+export function ScBlock({ c, hasHer, clipReady, incoming, incomingMore, aim, onAdd, onHerPhotos, onLibrary, onPickHer, onOpen }: {
   c: ScApi;
   hasHer: boolean;
   /** a drag the clip's place takes is on */
   clipReady: boolean;
   /** a clip on its way into the place */
   incoming: number;
+  /** DZ1: pictures on their way into "any other picture": shown on the place they land in (the clicked one, else a product) */
+  incomingMore: number;
   /** the aimed spot a drag is over ("sc-pics#face") */
   aim: string | null;
   /** a click on the empty clip: the right side's last source */
@@ -148,9 +150,13 @@ export function ScBlock({ c, hasHer, clipReady, incoming, aim, onAdd, onHerPhoto
     },
   ];
 
+  // DZ1: "any other picture" on its way waits on the tile it lands on (useSeedanceCreative put: the clicked place, else a product)
+  const moreTo = scSpot(c.pickFor ?? "product");
+  const shown = incomingMore ? groups.map((g) => ({ ...g, slots: g.slots.map((x) => (x.place === moreTo ? { ...x, bringing: incomingMore } : x)) })) : groups;
+
   return (
     <>
-      <SlotsPanel label="The clip Neon watches, her references and the labelled pictures" groups={groups} ready={clipReady} className="cp-sc" />
+      <SlotsPanel label="The clip Neon watches, her references and the labelled pictures" groups={shown} ready={clipReady} className="cp-sc" />
       {/* EP1 · the engine's own inputs under its pictures: what Neon writes from (the prompt, Settings and Generate are the
           Studio's foot) */}
       <section className="bp-sec hv" aria-label="What Neon writes from">
