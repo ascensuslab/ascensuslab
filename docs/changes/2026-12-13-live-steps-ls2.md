@@ -45,6 +45,14 @@ standalone model with those inputs."
   the prompt in the app's tags, @Image1 → @img1, @Video1 → @vid1; pictures then videos; plain settings, never the run's
   character / note / budget; her kept) — nothing runs, the Inputs popup beside Generate then shows it all.
 
+## LS3b/LS3c: Show prompt shows its references (13:29Z)
+
+The owner: "The show prompt, I think, should also show the references used there." The big view (BigText) lists the
+step's pictures and videos above the words, numbered per kind as the prompt names them (Video 1, Image 1 …); a tap opens
+the Lightbox (LS3b, built by the Character swap thread, c77e657). LS3c: a step whose media is what it MADE names other
+files in its prompt, so `LiveStep.refs` (optional) overrides `media` there: the 3D previs lists the clip its @Video1 names
+(its `refers`), not the previs. The 13:32Z card pick "Add references, then merge" is the merge word.
+
 ## How it reads (no extra paid call, no new route)
 
 `steps/useRunSteps.ts`: the run's `inputs` once, then `workflow_steps` by `run_id` (indexed; RLS select-own, as

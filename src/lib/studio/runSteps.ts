@@ -52,6 +52,9 @@ const madeUrl = (r: StepRead | undefined): string | null => {
   return isUrl(v) ? v : null;
 };
 const one = (url: string | null, label: string): LiveMedia[] => (url ? [{ url, kind: kindOf(url), label }] : []);
+/** a model step's `refers` ([{ url, type }]) as the media its prompt names */
+const referred = (v: unknown): LiveMedia[] =>
+  (Array.isArray(v) ? v : []).flatMap((x) => (isObj(x) && isUrl(x.url) ? [{ url: x.url, kind: x.type === "video" ? ("video" as const) : kindOf(x.url), label: x.type === "video" ? "The clip" : "A picture" }] : []));
 
 /** a row's state; a row still running or waiting when the run has ended was stopped with it */
 function stateOf(r: StepRead, ended: boolean): LiveStepState | null {
@@ -223,6 +226,8 @@ function hwSpecs(run: RunRead): Record<string, Spec> {
           media: one(madeUrl(r), "The 3D previs"),
           text: str(inp(r, "prompt")) || null,
           textLabel: "Prompt",
+          // LS3c: its prompt's @Video1 is the clip it was given, not the previs it made
+          refs: referred(inp(r, "refers")),
         };
       },
     },

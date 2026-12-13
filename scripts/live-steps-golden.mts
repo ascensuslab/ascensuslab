@@ -136,8 +136,11 @@ ok("the skeleton's steps; the 3D previs shows its own prompt; her 360° videos a
   assert.deepEqual(sk[2].media, [{ url: U("mask.mp4"), kind: "video", label: "Her mask" }]);
   const vid = hwLiveSteps({ inputs: { control: "skeleton", videos: [{ url: U("v360.mp4"), role: "face" }] }, steps: [row("video", "done", { inputs: { reference_videos: [U("drv.mp4"), U("v360.mp4")], reference_images: [] } })], ended: true })[0];
   assert.deepEqual(vid.media!.map((m) => m.label), ["@Video1 · the skeleton driver", "@Video2 · her face video"]);
-  const clay = hwLiveSteps({ inputs: { control: "clay" }, steps: [row("clay", "done", { inputs: { prompt: "A grey clay dummy …", duration: 6 }, outputs: { video: U("clay.mp4") } })], ended: true })[0];
+  const clay = hwLiveSteps({ inputs: { control: "clay" }, steps: [row("clay", "done", { inputs: { prompt: "A grey clay dummy …", duration: 6, refers: [{ url: U("clip.mp4"), type: "video" }] }, outputs: { video: U("clay.mp4") } })], ended: true })[0];
   assert.equal(clay.text, "A grey clay dummy …");
+  // LS3c: Show prompt lists the clip its @Video1 names, not the previs it made
+  assert.deepEqual(clay.refs, [{ url: U("clip.mp4"), kind: "video", label: "The clip" }]);
+  assert.equal(clay.media?.[0].url, U("clay.mp4"));
   assert.equal(clay.textLabel, "Prompt");
   assert.equal(clay.line, "Wan 3.0 480p · 6 s");
 });
