@@ -1,6 +1,6 @@
 // Her photos / Templates in her character page's order (SO1 — three variants to choose from, LOCAL ONLY). Pure: no
 // React, no DOM. The order is the character page's own (components/characters/slotsModel.ts — read, never copied):
-//   Her photos — her sheet's filled slots 01–18 in number order (slotsModel.filledSlots, the page's lightbox order), then
+//   Her photos — her sheet's filled slots in the order her page draws them (slotsModel.SHEET_ROWS_DESKTOP), then
 //   her Extras in their row order (slotsModel.slotAssets), then her other reference pictures (a face / body / expressions
 //   row with no slot: not on her page, but offered today, so kept), then her 360° videos in the page's panel order
 //   (slotsModel.videoPanels — the full-body one first). Templates — her templates in the order the page draws them
@@ -9,13 +9,17 @@
 // The variants (?sheetOrder=a|b|c, read only in development — useSheetOrder; without it the Studio is as before):
 //   a — her page's sections with small titles, the slot number on each sheet tile
 //   b — one grid, no titles, a small label on each tile (01…18 · Extra · Ref · 360°)
-//   c — grouped by use: Faces (face + expressions, slot order) · Body · Extras · References · 360°, with titles
+//   c — grouped by use: Faces (face + expressions) · Body · Extras · References · 360°, each in the sheet's drawn order
 // Templates are the same in all three. Each picture keeps the `ref` Her photos gives it today (slot:N, template:key,
 // url:…), so the bar's switch of character (lib/studio/herSwitch.ts) reads it as before.
 
 import { slotDef } from "@/lib/characterSlots";
 import { allAssetsOf, isTemplateAsset, slotOfAsset, type CharacterAsset, type CharacterWithAssets } from "@/lib/characters";
-import { filledSlots, herVideos, slotAssets, templateViews, templatesOf, videoPanels } from "@/components/characters/slotsModel";
+import { SHEET_ROWS_DESKTOP, herVideos, slotAssets, templateViews, templatesOf, videoPanels } from "@/components/characters/slotsModel";
+
+/** her sheet's slots in the order her page draws them, row by row (slotsModel.SHEET_ROWS_DESKTOP): 03 04 01 05 02 ·
+ *  16 17 14 18 15 · 06 07 10 08 09 11 12 13 */
+const DRAWN: readonly number[] = SHEET_ROWS_DESKTOP.flat(2);
 
 export type SheetOrder = "a" | "b" | "c";
 export const SHEET_ORDERS: readonly SheetOrder[] = ["a", "b", "c"];
@@ -71,7 +75,7 @@ export function herSheetGroups(c: Her | null, order: SheetOrder): SheetGroup[] {
   const sa = slotAssets(c);
   const seen = new Set<string>();
   const slots = byUrl(
-    filledSlots(sa).map((n) => {
+    DRAWN.filter((n) => sa.bySlot[n]).map((n) => {
       const a = sa.bySlot[n] as CharacterAsset;
       return { ref: `slot:${n}`, url: a.url, label: slotDef(n)?.name ?? `Slot ${n}`, section: "sheet" as const, slot: n };
     }),
