@@ -272,12 +272,16 @@ check("plainTryIds", plainTryIds(triesOfRows([
     /const inputsOf = \(id: string\): unknown => \{\s*const r = readOf\(id\);/.test(play),
     play.includes("if (view) m[t.id] = { view, model: t.model };"),
   ], [true, true, true, 2, true, true, true, true]);
-  // ET2 (2026-12-13): Seedance creative's prompt is Neon's, written during the run — read once, only for such a try
-  // whose stamp holds none (its run's `prompt` output)
-  check("Seedance creative's prompt: one read per try, only when its stamp has none", [
+  // LS2 (2026-12-13; was ET2's one getRun for Seedance creative's prompt): an engine try's steps (its prompt among them)
+  // come from its own rows — read once after it ended (kept for the visit), every 3 s only while it runs, never getRun
+  const hook = readFileSync("src/components/studio/play/steps/useRunSteps.ts", "utf8");
+  check("engine tries: their steps from their own rows, no run-view request", [
     (play.match(/getRun\(ranId\)/g) ?? []).length,
-    play.includes("shownModel === SC_ENGINE && !!shownUsed && !shownUsed.prompt.trim() && ranPrompt[shownId] === undefined ? shownId : null"),
-  ], [1, true]);
+    play.includes("const stepsRun = useRunSteps(stepsOn && shown ? shown.id : null, shownEnded);"),
+    hook.includes("if (!runId || (ended && kept.has(runId))) return;"),
+    hook.includes('if (settled.length) q = q.not("key", "in", `(${settled.join(",")})`);'),
+    hook.includes("getRun"),
+  ], [0, true, true, true, false]);
 }
 
 // OP9 P: the open read started at the press of a Studio link
