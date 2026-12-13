@@ -1,0 +1,114 @@
+// SP-W5 16 (2026-12-13): on a document load of /saved the Saved page's first list read and its folder tree start with
+// the document instead of after the page's code. Measured on www (b-results/sv-before-*.out, 8 cold loads each, medians
+// after the document's end): both left 50-60 ms after the last JS file (+523-547 ms), the list waited 421-492 ms on
+// the server and ended at +1206-1282, and the first tile followed it by ~100 ms. The Library's early boot
+// (lib/early/libraryEarly.ts, SP-W5 7) is the shape copied here:
+//   - SAVED_EARLY_BOOT, an async inline MODULE in the root layout beside the others (a plain inline script waits for every
+//     stylesheet ahead of it and holds the parser): on /saved with no `folder` in the query (the strip's tab; a folder,
+//     Trash included, is the page's own read) it writes the start time, then starts the SAME two GETs the page's first
+//     pass makes — the first page of the whole list (savedListUrl, the page's one builder: SAVED_EARLY_LIST_URL) and the
+//     folder tree (SAVED_FOLDERS_URL) — and keeps each promise on window, the list's with its key (its URL). Each read
+//     has its own taken mark: a boot that runs after its take starts nothing for it. It never throws and never rejects:
+//     a non-2xx answer, bad JSON or any failure → null.
+//   - takeSavedListEarly(url) / takeSavedTreeEarly(): the page's first list read (SavedPage → readSavedFirst) and the
+//     tree store's first read (useSaved readTree) each take theirs ONCE (the taken mark is set first, the keys cleared,
+//     whatever was there); the list is used only when its key is the URL the page asks, each only when it started under
+//     SAVED_EARLY_MAX_MS ago and its answer has the right shape (isSavedListAnswer / isSavedTreeAnswer) — anything else
+//     (a 401, the 503 "being set up", offline) → the page's own read, which says the error as before.
+//   - Any write through the Saved routes (useSaved `call` with a method other than GET) and sign-out (AccountMenu) drop
+//     both (dropSavedEarly): nothing read before a write is shown after it, nothing read for one session in another.
+// The page's first URL on the same inputs = the boot's: scripts/saved-early-golden.mts runs the boot and compares.
+// No dependencies: the root layout (a server component) imports this file. SAVED_EARLY_LIMIT = model.ts LIST_PAGE (pinned).
+
+/** the Saved list read */
+export const SAVED_ITEMS_PATH = "/api/saved/items";
+/** the folder tree's read (useSaved readTree) */
+export const SAVED_FOLDERS_URL = "/api/saved/folders";
+/** the first page's size — lib/saved/model.ts LIST_PAGE (this file imports nothing; saved-early-golden pins them equal) */
+export const SAVED_EARLY_LIMIT = 60;
+/** a page of a folder's list (absent `offset` = 0, absent `limit` = the route's own page) — the one builder of the page's
+ *  reads (useSaved readSavedList) and the boot's. Pure. */
+export const savedListUrl = (folder: string | null, recursive: boolean, page: { offset?: number; limit?: number } = {}): string =>
+  `${SAVED_ITEMS_PATH}?${new URLSearchParams({
+    ...(folder ? { folder } : {}),
+    ...(recursive ? { recursive: "1" } : {}),
+    ...(page.offset ? { offset: String(page.offset) } : {}),
+    ...(page.limit ? { limit: String(page.limit) } : {}),
+  }).toString()}`;
+/** the page's first read on /saved with no folder: the whole list, not recursive, the first page */
+export const SAVED_EARLY_LIST_URL = savedListUrl(null, false, { limit: SAVED_EARLY_LIMIT });
+/** the page whose document load starts them (no `folder` in its query) */
+export const SAVED_EARLY_PATH = "/saved";
+/** where the boot keeps each promise, its start time (Date.now()), the list's key, and each take's mark */
+export const SAVED_EARLY_KEYS = {
+  list: "__rsSavedEarly",
+  listAt: "__rsSavedEarlyAt",
+  listKey: "__rsSavedEarlyKey",
+  listTaken: "__rsSavedEarlyTaken",
+  tree: "__rsSavedTreeEarly",
+  treeAt: "__rsSavedTreeEarlyAt",
+  treeTaken: "__rsSavedTreeEarlyTaken",
+} as const;
+/** an early read older than this is dropped (the Library's, History's, Trending's and the Studio's 10 s) */
+export const SAVED_EARLY_MAX_MS = 10_000;
+
+const K = SAVED_EARLY_KEYS;
+const j = JSON.stringify;
+export const SAVED_EARLY_BOOT = `(function(){try{var w=window;if(location.pathname!==${j(SAVED_EARLY_PATH)}||typeof fetch!=="function"||new URLSearchParams(location.search).has("folder"))return;var get=function(u){return fetch(u,{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})};if(!w[${j(K.listTaken)}]){w[${j(K.listAt)}]=Date.now();w[${j(K.listKey)}]=${j(SAVED_EARLY_LIST_URL)};w[${j(K.list)}]=get(${j(SAVED_EARLY_LIST_URL)})}if(!w[${j(K.treeTaken)}]){w[${j(K.treeAt)}]=Date.now();w[${j(K.tree)}]=get(${j(SAVED_FOLDERS_URL)})}}catch(e){}})()`;
+
+type Host = Record<string, unknown>;
+const windowHost = (): Host | undefined => (typeof window === "undefined" ? undefined : (window as unknown as Host));
+const young = (at: unknown, now: number) => typeof at === "number" && now - at >= 0 && now - at <= SAVED_EARLY_MAX_MS;
+const isPromise = (p: unknown): p is Promise<unknown> => !!p && typeof (p as Promise<unknown>).then === "function";
+
+/** the early list read, once: its promise (the answer or null), or null when there is none, it was taken, its key is not
+ *  `url`, or it started more than SAVED_EARLY_MAX_MS ago. The taken mark is set first and the keys are cleared, whatever
+ *  was there. */
+export function takeSavedListEarly(url: string, host: Host | undefined = windowHost(), now = Date.now()): Promise<unknown> | null {
+  if (!host) return null;
+  host[K.listTaken] = true;
+  const p = host[K.list];
+  const at = host[K.listAt];
+  const key = host[K.listKey];
+  host[K.list] = undefined;
+  host[K.listAt] = undefined;
+  host[K.listKey] = undefined;
+  if (!isPromise(p) || key !== url || !young(at, now)) return null;
+  return p;
+}
+
+/** the early folder tree, once (as takeSavedListEarly; the tree read has no parameters) */
+export function takeSavedTreeEarly(host: Host | undefined = windowHost(), now = Date.now()): Promise<unknown> | null {
+  if (!host) return null;
+  host[K.treeTaken] = true;
+  const p = host[K.tree];
+  const at = host[K.treeAt];
+  host[K.tree] = undefined;
+  host[K.treeAt] = undefined;
+  if (!isPromise(p) || !young(at, now)) return null;
+  return p;
+}
+
+/** a write, or sign-out: whatever the boot read is dropped, and no later boot of this document reads */
+export function dropSavedEarly(host: Host | undefined = windowHost()): void {
+  if (!host) return;
+  host[K.listTaken] = true;
+  host[K.treeTaken] = true;
+  for (const k of [K.list, K.listAt, K.listKey, K.tree, K.treeAt]) host[k] = undefined;
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+/** a clean list page (model.ts SavedPageAnswer): `entries` a list, `offset` / `limit` numbers, `outputs` a list when there */
+export const isSavedListAnswer = (v: unknown): boolean =>
+  isObj(v) && Array.isArray(v.entries) && typeof v.offset === "number" && typeof v.limit === "number" && (v.outputs === undefined || Array.isArray(v.outputs));
+/** a clean tree (the folders route): `folders` a list, `reels` and `folder_count` numbers */
+export const isSavedTreeAnswer = (v: unknown): boolean => isObj(v) && Array.isArray(v.folders) && typeof v.reels === "number" && typeof v.folder_count === "number";
+
+/** the early answer when it is a clean one (`ok`), else `read()` (also when the early promise somehow rejects) */
+export async function savedEarlyOr<T>(early: Promise<unknown> | null, ok: (v: unknown) => boolean, read: () => Promise<T>): Promise<T> {
+  if (early) {
+    const v = await early.catch(() => null);
+    if (ok(v)) return v as T;
+  }
+  return read();
+}

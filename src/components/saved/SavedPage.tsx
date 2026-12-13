@@ -69,6 +69,7 @@ import {
   deleteSavedFolder,
   moveSavedItems,
   onOutputsChanged,
+  readSavedFirst,
   readSavedList,
   renameSavedFolder,
   saveToFolder,
@@ -198,7 +199,8 @@ export default function SavedPage() {
     if (trashView) return; // Saved › Trash reads its own (TrashView)
     let on = true;
     const keep = loaded.current.key === listKey ? loaded.current.n : 0;
-    readSavedList(url.folder, sub, { limit: Math.min(LIST_MAX, Math.max(LIST_PAGE, keep)) })
+    // SP-W5 16: the document's early first page when it is this read (useSaved readSavedFirst, lib/early/savedEarly.ts)
+    readSavedFirst(url.folder, sub, { limit: Math.min(LIST_MAX, Math.max(LIST_PAGE, keep)) })
       .then((data) => on && setList({ key: listKey, data, error: null, setup: false }))
       .catch((e: unknown) => {
         if (!on) return;

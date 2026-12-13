@@ -1125,10 +1125,13 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const route = readFileSync("src/app/api/saved/items/route.ts", "utf8");
   const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   const hook = readFileSync("src/components/saved/useSaved.ts", "utf8");
+  const early = readFileSync("src/lib/early/savedEarly.ts", "utf8");
   check("(n) the wiring: the route passes offset; the hook asks offset / limit; the page re-reads its window, joins pages, watches a sentinel in the scroller, loads the rest for a filter / a sort / Select all", [
     route.includes("{ recursive: q.recursive, filters: q.filters, offset: q.offset, limit: q.limit }"),
-    /\.\.\.\(page\.offset \? \{ offset: String\(page\.offset\) \} : \{\}\)/.test(hook) && /\.\.\.\(page\.limit \? \{ limit: String\(page\.limit\) \} : \{\}\)/.test(hook),
-    page.includes("readSavedList(url.folder, sub, { limit: Math.min(LIST_MAX, Math.max(LIST_PAGE, keep)) })"),
+    // SP-W5 16 REPIN: the URL is built by lib/early/savedEarly.ts savedListUrl (the page's and the boot's one builder); the
+    // page's own window read is readSavedFirst (the document's early first page when it is that read)
+    /\.\.\.\(page\.offset \? \{ offset: String\(page\.offset\) \} : \{\}\)/.test(early) && /\.\.\.\(page\.limit \? \{ limit: String\(page\.limit\) \} : \{\}\)/.test(early) && /call<ListAnswer>\(savedListUrl\(folder, recursive, page\)\)/.test(hook),
+    page.includes("readSavedFirst(url.folder, sub, { limit: Math.min(LIST_MAX, Math.max(LIST_PAGE, keep)) })"),
     page.includes("readSavedList(url.folder, sub, { offset: data.offset + data.limit, limit })") && page.includes("appendSavedPage(l.data, page)"),
     /new IntersectionObserver\([\s\S]*?fetchPage\(LIST_PAGE\)[\s\S]*?\{ root: scroller\.current, rootMargin: "0px 0px 800px 0px" \}/.test(page),
     /if \(filtering \|\| allPending\) fetchPage\(LIST_MAX\);/.test(page),

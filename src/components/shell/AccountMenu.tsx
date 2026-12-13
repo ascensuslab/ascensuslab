@@ -34,6 +34,7 @@ import { clearStudioHint } from "@/lib/studio/studioEarly";
 import { clearOpenKept } from "@/components/studio/play/openKept";
 import { dropTrendingEarly } from "@/lib/early/trendingEarly";
 import { dropLibraryEarly } from "@/lib/early/libraryEarly";
+import { dropSavedEarly } from "@/lib/early/savedEarly";
 import { setViewAs } from "@/components/shell/ViewAsNotice";
 import { VIEW_AS_COPY, type ViewAsState } from "@/lib/viewAs";
 
@@ -279,6 +280,7 @@ export default function AccountMenu({ name, email, onClose, phone = false, dubbi
     clearOpenKept(); // OP9 (vi): nor the Studio's kept open answer (studio/play/openKept.ts)
     dropTrendingEarly(); // SP-W5 6: nor a Trending view read for this session (lib/early/trendingEarly.ts)
     dropLibraryEarly(); // SP-W5 7: nor a Library list read (lib/early/libraryEarly.ts)
+    dropSavedEarly(); // SP-W5 16: nor Saved's first list page and tree (lib/early/savedEarly.ts)
     router.push("/login");
     router.refresh();
   }

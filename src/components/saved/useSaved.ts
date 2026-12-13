@@ -4,11 +4,15 @@
 // the Save to… picker and the clip pickers: a change anywhere re-reads it once and every reader sees it. The writes are
 // the routes' (/api/saved/*); nothing here spends — a save is a pointer. A save may point at one of the user's own
 // outputs (`saveOutputsToFolder`, `generationIds`); the list reads a PAGE (offset / limit).
+// SP-W5 16 (2026-12-13): a document load of /saved starts the page's first list page and the tree with the document
+// (lib/early/savedEarly.ts); the first tree read and the page's first list read (readSavedFirst) take them once, and any
+// write through these routes drops them first.
 
 import { useEffect, useState } from "react";
 import type { SavedFolderNode, SavedPageAnswer } from "@/lib/saved/model";
 import type { GenRow } from "@/lib/jobs";
 import { offerUndo } from "@/lib/trash/undo";
+import { SAVED_FOLDERS_URL, dropSavedEarly, isSavedListAnswer, isSavedTreeAnswer, savedEarlyOr, savedListUrl, takeSavedListEarly, takeSavedTreeEarly } from "@/lib/early/savedEarly";
 
 /** the Trash row (last in the tree): how many outputs are in Trash; ready false = the Trash migration is missing */
 export type TrashState = { count: number; ready: boolean };
@@ -43,6 +47,7 @@ export class SavedApiError extends Error {
   }
 }
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  if (init?.method && init.method !== "GET") dropSavedEarly(); // SP-W5 16: a write drops the document's early reads
   const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
   const b = (await res.json().catch(() => null)) as (T & { error?: string; setup?: boolean }) | null;
   if (!res.ok || !b) throw new SavedApiError(b?.error ?? `HTTP ${res.status}`, !!b?.setup, res.status);
@@ -50,7 +55,9 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 function readTree(): Promise<void> {
-  inflight = call<{ folders: SavedFolderNode[]; reels: number; outputs?: number; folder_count: number; trash?: TrashState }>("/api/saved/folders")
+  type TreeAnswer = { folders: SavedFolderNode[]; reels: number; outputs?: number; folder_count: number; trash?: TrashState };
+  // SP-W5 16: the document's early tree once, when it answered a clean one (lib/early/savedEarly.ts); else the read
+  inflight = savedEarlyOr(takeSavedTreeEarly(), isSavedTreeAnswer, () => call<TreeAnswer>(SAVED_FOLDERS_URL))
     .then((b) => {
       state = { folders: b.folders, reels: b.reels, outputs: b.outputs ?? 0, folderCount: b.folder_count, setup: false, error: null, trash: b.trash ?? { count: 0, ready: false } };
     })
@@ -109,14 +116,13 @@ export type ListAnswer = SavedPageAnswer & { folder: { id: string; path: string 
 /** a page of a folder's list (absent `offset` = 0, absent `limit` = the route's LIST_PAGE); the filters and the sort
 *  stay the page's own (it reads in the default order and loads the rest when a filter needs it) */
 export const readSavedList = (folder: string | null, recursive: boolean, page: { offset?: number; limit?: number } = {}) =>
-  call<ListAnswer>(
-    `/api/saved/items?${new URLSearchParams({
-      ...(folder ? { folder } : {}),
-      ...(recursive ? { recursive: "1" } : {}),
-      ...(page.offset ? { offset: String(page.offset) } : {}),
-      ...(page.limit ? { limit: String(page.limit) } : {}),
-    }).toString()}`,
-  );
+  call<ListAnswer>(savedListUrl(folder, recursive, page));
+/** the Saved page's own read of its window (SP-W5 16): the document's early first page once, when its key is this URL
+ *  and it answered a clean page (lib/early/savedEarly.ts); else readSavedList's read */
+export function readSavedFirst(folder: string | null, recursive: boolean, page: { offset?: number; limit?: number } = {}): Promise<ListAnswer> {
+  const url = savedListUrl(folder, recursive, page);
+  return savedEarlyOr(takeSavedListEarly(url), isSavedListAnswer, () => call<ListAnswer>(url));
+}
 /** folder id → how many of `ids` (reels) and `generationIds` (outputs) it already holds (the picker's "Already
 *  here") — the holding alone (OP7: `only=holding`, no second tree: the picker reads the tree itself) */
 export const readHolding = (ids: readonly string[], generationIds: readonly string[] = []) => {

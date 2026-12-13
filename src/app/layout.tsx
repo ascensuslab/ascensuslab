@@ -10,6 +10,7 @@ import { LIBRARY_EARLY_BOOT } from "@/lib/early/libraryEarly";
 import { STUDIO_EARLY_BOOT } from "@/lib/studio/studioEarly";
 import { HISTORY_EARLY_BOOT } from "@/lib/early/historyEarly";
 import { TRENDING_EARLY_BOOT } from "@/lib/early/trendingEarly";
+import { SAVED_EARLY_BOOT } from "@/lib/early/savedEarly";
 
 // Type: the system stack, no web fonts — hairline.css sets --font-ui / --font-num to the system UI and mono stacks.
 
@@ -58,6 +59,9 @@ export default function RootLayout({
         {/* OP10: a document load of /library starts its list read now, not after the page's code (src/lib/early/libraryEarly.ts);
             SP-W5 7: an async module too, beside the other three (a plain inline script waited for the stylesheets) */}
         <script type="module" async dangerouslySetInnerHTML={{ __html: LIBRARY_EARLY_BOOT }} />
+        {/* SP-W5 16: a document load of /saved (no folder) starts its first list page and its folder tree now
+            (src/lib/early/savedEarly.ts); an async module beside the others, for the same reason */}
+        <script type="module" async dangerouslySetInnerHTML={{ __html: SAVED_EARLY_BOOT }} />
         {/* React hoists these to <head>: media host handshakes start before the first thumb/video request */}
         <link rel="preconnect" href={BRAND.storageUrl} />
         <link rel="preconnect" href="https://ascensus-storage.adam-mgmt-pro.workers.dev" />

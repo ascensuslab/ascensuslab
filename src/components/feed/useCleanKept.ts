@@ -52,12 +52,14 @@ async function readCleanRuns(ids: readonly string[]): Promise<void> {
 /** SP-W5 15: runs another read already holds (the Feed's runs read: id, status, kept) — each ENDED run whose `kept`
  *  names a try is laid here as if this store had read it; the rest (going, failed without a pick, pre-OC2) are left to
  *  this store's own read. Never throws. */
-export function noteCleanFacts(rows: readonly { id?: unknown; status?: unknown; kept?: unknown }[]): void {
+export function noteCleanFacts(rows: readonly { id?: unknown; status?: unknown; kept?: unknown }[], stepOf: (f: CleanRunFacts) => unknown = keptStepOf): void {
   let n = 0;
   for (const r of rows) {
+    // a run still going is never laid (its poll stays), whatever the step reader says — `stepOf` is keptStepOf; the
+    // golden (feed-ui sp15b) passes one that takes anything, so this check is pinned on its own
     if (typeof r.id !== "string" || typeof r.status !== "string" || !ENDED.has(r.status) || r.kept === null || r.kept === undefined) continue;
     const facts: CleanRunFacts = { status: r.status, kept: r.kept };
-    if (!keptStepOf(facts)) continue;
+    if (!stepOf(facts)) continue;
     known.set(r.id.toLowerCase(), facts);
     n++;
   }
