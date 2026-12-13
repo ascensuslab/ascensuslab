@@ -7,11 +7,11 @@
 //   mask     SAM 3 video segmentation of her (Atlas, white = her)
 //   driver   her area darkened (the mask grown ~10 px, a soft edge — the owner: 25 px made her bigger, no black box)
 //            with her pose skeleton drawn inside, over the real room; the clip's sound kept (free, the worker)
-//   prompt   Alibaba's own wording (use the pictures for her look and body, 视频1 only for the movement and the camera,
+//   prompt   Alibaba's own wording (use the pictures for her look and body, @Video1 only for the movement and the camera,
 //            never the person in it; no "replace"), byte for byte round 3's, + her description (HW1: "her description …
 //            added to the prompt naturally")
 //   video    ONE HappyWan Reference-to-video call: her pictures (face, a second angle, expressions, grey bust, grey body)
-//            + the outfit as 图1…, the driver as 视频1, as long as the clip; the rest of its settings from its Atlas schema
+//            + the outfit as @Image1…, the driver as @Video1, as long as the clip; the rest of its settings from its Atlas schema
 // A try like any engine's (the owner, 12-12: "you're just adding an engine"): Output, sessions, Lightbox and Save are the
 // Studio's own.
 // HW2 (the owner, 12-12 15:34Z): "Motion control", with a pick of what drives the movement — more later, or none:
@@ -37,8 +37,8 @@
 // follows what is sent; the bar's prompt box can replace it ({scene} = where the scene description goes).
 // HFD4 (the owner 12-13 04:54Z: "instead of the image references, we're gonna use video references"; his test of Isa and
 // Katzu 05:04–05:30Z, /mnt/project-files/happywan-test/video-refs/): her 360° videos (her page's "Face 360°" and "Full
-// body 360°", characters.turn.videos) as reference videos after the driver (视频2 …). With any of them the prompt is the
-// video one: 视频1 is the only video for the movement, the camera, the place and the SOUND; the others only show who she
+// body 360°", characters.turn.videos) as reference videos after the driver (@Video2 …). With any of them the prompt is the
+// video one: @Video1 is the only video for the movement, the camera, the place and the SOUND; the others only show who she
 // is and her body, are silent, and their turning, studio and light never appear (05:24Z: without the SOUND lines HappyWan
 // made up a new song for Isa). HappyWan bills their seconds too.
 import type { WorkflowDefinition } from "@/lib/workflows/types";
@@ -108,7 +108,7 @@ Rules: describe only what is actually visible and do not guess beyond it. Ignore
 export const HW_SCENE_ASK = "Describe the context of this video.";
 export const HW_OUTFIT_WORDS_MAX = 300;
 
-// ── her pictures, in the order HappyWan gets them (图1 …) ───────────────────────────────────────────────────────────
+// ── her pictures, in the order HappyWan gets them (@Image1 …) ───────────────────────────────────────────────────────────
 export type HwRefKey = "face" | "angle" | "expressions" | "bust" | "body" | "outfit";
 export const HW_REF_KEYS: readonly HwRefKey[] = ["face", "angle", "expressions", "bust", "body", "outfit"];
 export const HW_REF_NAMES: Readonly<Record<HwRefKey, string>> = {
@@ -130,17 +130,17 @@ export const HW_SCENE_TOKEN = "{scene}";
 /** a picture HappyWan gets: one of her six places, or one more of her */
 export type HwImageKey = HwRefKey | "extra";
 
-/** the pictures sent, in order (her places, then the extras), each with its token (图1 …). Pure. */
+/** the pictures sent, in order (her places, then the extras), each with its token (@Image1 …). Pure. */
 export function hwImagesOf(refs: HwRefs, extras: readonly string[] = []): { key: HwImageKey; url: string; token: string }[] {
   const list: { key: HwImageKey; url: string }[] = [...HW_REF_KEYS.filter((k) => !!refs[k]).map((k) => ({ key: k, url: refs[k]! })), ...extras.map((url) => ({ key: "extra" as const, url }))];
-  return list.map((x, i) => ({ ...x, token: `图${i + 1}` }));
+  return list.map((x, i) => ({ ...x, token: `@Image${i + 1}` }));
 }
 /** HFD2: nothing of her to know her by — no face, angle, expression, bust or extra (the body's face is hidden). Pure. */
 export const hwNoHer = (refs: HwRefs, extras: readonly string[] = [], videos: readonly HwVideo[] = []): boolean =>
   !refs.face && !refs.angle && !refs.expressions && !refs.bust && !extras.length && !videos.length;
 export const HW_NO_HER = "Add a picture of her: her face, an angle, an expression, her bust or any other picture of her.";
 
-// ── HFD4: her reference videos (视频2 …, after the driver) ─────────────────────────────────────────────────────────
+// ── HFD4: her reference videos (@Video2 …, after the driver) ─────────────────────────────────────────────────────────
 /** what a video of her shows: her face (Face 360°), her body (Full body 360°), or her (anything else) */
 export type HwVideoRole = "face" | "body" | "her";
 export type HwVideo = { url: string; role: HwVideoRole };
@@ -156,8 +156,8 @@ export function hwVideoRoleOf(label: string | null | undefined, url: string): Hw
 const ROLE_ORDER: Record<HwVideoRole, number> = { face: 0, her: 1, body: 2 };
 /** her videos in the order sent (her face first, then her, then her body — the 12-13 test's order). Pure. */
 export const hwVideoOrder = <T extends HwVideo>(videos: readonly T[]): T[] => [...videos].sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role]);
-/** the videos sent after the driver, each with its token (视频2 …). Pure. */
-export const hwVideosOf = (videos: readonly HwVideo[] = []): (HwVideo & { token: string })[] => videos.map((v, i) => ({ ...v, token: `视频${i + 2}` }));
+/** the videos sent after the driver, each with its token (@Video2 …). Pure. */
+export const hwVideosOf = (videos: readonly HwVideo[] = []): (HwVideo & { token: string })[] => videos.map((v, i) => ({ ...v, token: `@Video${i + 2}` }));
 
 // ── the prompt (round 3's, /mnt/project-files/happywan-test/scripts/r3run.py prompt(), the generic body) ──────────────
 const and = (xs: readonly string[]): string => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -168,36 +168,36 @@ const clauses = (xs: readonly string[]): string => (xs.length < 2 ? (xs[0] ?? ""
 /** a Library outfit's words: its description up to " · " (the vibe after it is not the clothes — round 3's split). Pure. */
 export const outfitWordsOf = (label: string | null | undefined): string => oneLine((label ?? "").split(" · ")[0] ?? "", HW_OUTFIT_WORDS_MAX).replace(/[.;,:]+$/, "");
 
-/** 视频1 as each control shows it: the first line's end, FACE's expressions, MOVEMENT (depth = the depth test's 3 lines;
+/** @Video1 as each control shows it: the first line's end, FACE's expressions, MOVEMENT (depth = the depth test's 3 lines;
  *  depthFace = the depth + face test's) */
 const VIDEO1: Record<HwControl, { use: string; useSound: string; looks: string; face: string; movement: string }> = {
   skeleton: {
-    use: "Use 视频1 only for the movement and the camera; do not reference the person in the video.",
-    useSound: "Use 视频1 only for the movement, the camera and the sound; do not reference the person in the video.",
-    looks: " In 视频1 she is marked by a dark area with a coloured pose skeleton inside it (body and arms as coloured lines, hands as small coloured lines, her face as thin white lines for the eyes, brows, nose and lips): she is where that dark area is, and the size and outline of the dark area say nothing about her body. The dark area and the skeleton lines never appear in the video.",
-    face: "Her expressions, gaze, blinks and mouth movements follow the white face lines in 视频1 at the same moments.",
-    movement: "MOVEMENT: follow the skeleton in 视频1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when 视频1 ends.",
+    use: "Use @Video1 only for the movement and the camera; do not reference the person in the video.",
+    useSound: "Use @Video1 only for the movement, the camera and the sound; do not reference the person in the video.",
+    looks: " In @Video1 she is marked by a dark area with a coloured pose skeleton inside it (body and arms as coloured lines, hands as small coloured lines, her face as thin white lines for the eyes, brows, nose and lips): she is where that dark area is, and the size and outline of the dark area say nothing about her body. The dark area and the skeleton lines never appear in the video.",
+    face: "Her expressions, gaze, blinks and mouth movements follow the white face lines in @Video1 at the same moments.",
+    movement: "MOVEMENT: follow the skeleton in @Video1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when @Video1 ends.",
   },
   depth: {
-    use: "Use 视频1 only for the movement, the camera and the layout of the place; do not reference the person in the video.",
-    useSound: "Use 视频1 only for the movement, the camera, the layout of the place and the sound; do not reference the person in the video.",
-    looks: " 视频1 is a grayscale depth map (near = white, far = black): it gives only positions, distances and movement, never her body shape, size or proportions, and its colours never appear in the video.",
-    face: "Her expressions, gaze and mouth movements follow 视频1 at the same moments.",
-    movement: "MOVEMENT: follow 视频1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and mouth movement at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when 视频1 ends.",
+    use: "Use @Video1 only for the movement, the camera and the layout of the place; do not reference the person in the video.",
+    useSound: "Use @Video1 only for the movement, the camera, the layout of the place and the sound; do not reference the person in the video.",
+    looks: " @Video1 is a grayscale depth map (near = white, far = black): it gives only positions, distances and movement, never her body shape, size or proportions, and its colours never appear in the video.",
+    face: "Her expressions, gaze and mouth movements follow @Video1 at the same moments.",
+    movement: "MOVEMENT: follow @Video1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and mouth movement at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when @Video1 ends.",
   },
   depthFace: {
-    use: "Use 视频1 only for the movement, the camera and the layout of the place; do not reference the person in the video.",
-    useSound: "Use 视频1 only for the movement, the camera, the layout of the place and the sound; do not reference the person in the video.",
-    looks: " 视频1 is a grayscale depth map (near = white, far = black): it gives only positions, distances and movement, never her body shape, size or proportions, and its colours never appear in the video. On her face in 视频1, thin red lines mark her lips (black inside the red lines = her mouth is open) and thin green lines and dots mark her eyelids, brows and pupils: they give only the movement of her mouth, eyes and brows, never the shape of her face, and the red and green marks never appear in the video.",
-    face: "She is speaking: her lips follow the speech in the sound of 视频1, opening, closing and shaping the words exactly as the red lip lines in 视频1 do, at the same moments. Her blinks, gaze and brows follow the green lines in 视频1 at the same moments.",
-    movement: "MOVEMENT: follow 视频1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when 视频1 ends.",
+    use: "Use @Video1 only for the movement, the camera and the layout of the place; do not reference the person in the video.",
+    useSound: "Use @Video1 only for the movement, the camera, the layout of the place and the sound; do not reference the person in the video.",
+    looks: " @Video1 is a grayscale depth map (near = white, far = black): it gives only positions, distances and movement, never her body shape, size or proportions, and its colours never appear in the video. On her face in @Video1, thin red lines mark her lips (black inside the red lines = her mouth is open) and thin green lines and dots mark her eyelids, brows and pupils: they give only the movement of her mouth, eyes and brows, never the shape of her face, and the red and green marks never appear in the video.",
+    face: "She is speaking: her lips follow the speech in the sound of @Video1, opening, closing and shaping the words exactly as the red lip lines in @Video1 do, at the same moments. Her blinks, gaze and brows follow the green lines in @Video1 at the same moments.",
+    movement: "MOVEMENT: follow @Video1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when @Video1 ends.",
   },
   none: {
-    use: "Use 视频1 only for the movement and the camera; do not reference the person in the video.",
-    useSound: "Use 视频1 only for the movement, the camera and the sound; do not reference the person in the video.",
-    looks: " The woman in 视频1 is someone else: only her movement is used.",
-    face: "Her expressions, gaze, blinks and mouth movements follow the woman in 视频1 at the same moments.",
-    movement: "MOVEMENT: follow the woman in 视频1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when 视频1 ends.",
+    use: "Use @Video1 only for the movement and the camera; do not reference the person in the video.",
+    useSound: "Use @Video1 only for the movement, the camera and the sound; do not reference the person in the video.",
+    looks: " The woman in @Video1 is someone else: only her movement is used.",
+    face: "Her expressions, gaze, blinks and mouth movements follow the woman in @Video1 at the same moments.",
+    movement: "MOVEMENT: follow the woman in @Video1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when @Video1 ends.",
   },
 };
 
@@ -229,21 +229,21 @@ export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; videos?:
     // HW1: her description, between her face and her body — the pictures stay the reference, the words fill in
     ...(description ? [`HER LOOK: ${description}`] : []),
     body.length
-      ? `BODY (most important): her body is exactly the body in ${and(body)}, 1 to 1, in every frame, NOT the body of the woman in 视频1: her bust, waist, hips, thighs and butt have the same size and proportions as in ${and(body)}. The clothes never make her smaller or flatter. The grey clothes in ${and(body)} are never worn and never appear${circle ? `; the white circle in ${circle} only hides a face` : ""}. Her bust moves naturally with her movements.`
-      : `BODY (most important): her body is exactly her body in ${and(face)}, in every frame, NOT the body of the woman in 视频1: her bust, waist, hips, thighs and butt have the same size and proportions as hers. The clothes never make her smaller or flatter. Her bust moves naturally with her movements.`,
+      ? `BODY (most important): her body is exactly the body in ${and(body)}, 1 to 1, in every frame, NOT the body of the woman in @Video1: her bust, waist, hips, thighs and butt have the same size and proportions as in ${and(body)}. The clothes never make her smaller or flatter. The grey clothes in ${and(body)} are never worn and never appear${circle ? `; the white circle in ${circle} only hides a face` : ""}. Her bust moves naturally with her movements.`
+      : `BODY (most important): her body is exactly her body in ${and(face)}, in every frame, NOT the body of the woman in @Video1: her bust, waist, hips, thighs and butt have the same size and proportions as hers. The clothes never make her smaller or flatter. Her bust moves naturally with her movements.`,
     outfit
-      ? `OUTFIT: she wears exactly the outfit in ${outfit} in every frame${words ? `: ${words}` : ""}, fitted to HER body from ${and(shape)}, complete from every angle. Nothing of the clothes of the woman in 视频1 remains. She has no tattoos.`
-      : "OUTFIT: she wears one outfit in every frame, fitted to HER body, complete from every angle. Nothing of the clothes of the woman in 视频1 remains. She has no tattoos.",
+      ? `OUTFIT: she wears exactly the outfit in ${outfit} in every frame${words ? `: ${words}` : ""}, fitted to HER body from ${and(shape)}, complete from every angle. Nothing of the clothes of the woman in @Video1 remains. She has no tattoos.`
+      : "OUTFIT: she wears one outfit in every frame, fitted to HER body, complete from every angle. Nothing of the clothes of the woman in @Video1 remains. She has no tattoos.",
     v.movement,
     // HFD1: the depth map carries no colour — the scene description, when there is one, says the place
-    scene ? `SETTING (the place, its colours and its light; 视频1 carries none of them): ${scene} The sound of 视频1.` : "SETTING: the place, light and sound of 视频1 around her.",
+    scene ? `SETTING (the place, its colours and its light; @Video1 carries none of them): ${scene} The sound of @Video1.` : "SETTING: the place, light and sound of @Video1 around her.",
     "No captions, text, logos or writing anywhere. She is an adult woman in her early twenties. A real phone video.",
   ].join("\n");
 }
-/** HFD4: the prompt with her videos (视频2 …) — the 12-13 test's (Isa and Katzu, video-refs/N-who-prompt-sound.txt) in the
- *  engine's words: 视频1 alone gives the movement, the camera, the place and the sound (the SOUND line); her videos only
+/** HFD4: the prompt with her videos (@Video2 …) — the 12-13 test's (Isa and Katzu, video-refs/N-who-prompt-sound.txt) in the
+ *  engine's words: @Video1 alone gives the movement, the camera, the place and the sound (the SOUND line); her videos only
  *  show who she is and her body, are silent, and their turning, studio and light never appear; with an outfit nothing of
- *  their clothes remains. Her pictures, when there are any too, keep their 图 tokens beside them. Pure. */
+ *  their clothes remains. Her pictures, when there are any too, keep their @Image tokens beside them. Pure. */
 function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; videos: readonly HwVideo[]; description?: string | null; outfitWords?: string | null; control?: HwControl; scene?: string | null }): string {
   const v = VIDEO1[o.control ?? HW_CONTROL_DEFAULT];
   const imgs = hwImagesOf(o.refs, o.extras);
@@ -266,23 +266,23 @@ function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; videos: re
   const uses = [`${and(face)} for her face and identity`, ...(body.length ? [`${and(body)} for her body shape`] : []), ...(outfit ? [`${outfit} for her outfit`] : [])];
   return [
     `Create a new video. Use ${clauses(uses)}. ${and(all)} ${many ? "show" : "shows"} her turning around in a studio: use ${many ? "them" : "it"} only to see who she is and her body from every angle; ${many ? "their" : "its"} turning, turntable, studio and light never appear in the video. ${v.useSound}${v.looks}`,
-    `SOUND: the sound is exactly the sound of 视频1, unchanged: the same speech and music at the same moments. ${and(all)} ${many ? "are" : "is"} silent and ${many ? "give" : "gives"} no sound.`,
+    `SOUND: the sound is exactly the sound of @Video1, unchanged: the same speech and music at the same moments. ${and(all)} ${many ? "are" : "is"} silent and ${many ? "give" : "gives"} no sound.`,
     `FACE: she is the exact same person as in ${and(face)} in every frame, from every angle, in every expression. ${v.face} In every frame her hair is exactly as in ${face[0] ?? ""}: the same colour, length and style.`,
     ...(description ? [`HER LOOK: ${description}`] : []),
     body.length
-      ? `BODY (most important): her body is exactly the body in ${and(body)}, 1 to 1, in every frame and from every angle, NOT the body of the woman in 视频1: her bust, waist, hips, thighs and butt have the same size and proportions as in ${and(body)}. The clothes never make her smaller or flatter.${grey.length ? ` The grey clothes in ${and(grey)} are never worn and never appear${circle ? `; the white circle in ${circle} only hides a face` : ""}.` : ""} Her bust moves naturally with her movements.`
-      : `BODY (most important): her body is exactly her body in ${and(face)}, in every frame, NOT the body of the woman in 视频1: her bust, waist, hips, thighs and butt have the same size and proportions as hers. The clothes never make her smaller or flatter. Her bust moves naturally with her movements.`,
+      ? `BODY (most important): her body is exactly the body in ${and(body)}, 1 to 1, in every frame and from every angle, NOT the body of the woman in @Video1: her bust, waist, hips, thighs and butt have the same size and proportions as in ${and(body)}. The clothes never make her smaller or flatter.${grey.length ? ` The grey clothes in ${and(grey)} are never worn and never appear${circle ? `; the white circle in ${circle} only hides a face` : ""}.` : ""} Her bust moves naturally with her movements.`
+      : `BODY (most important): her body is exactly her body in ${and(face)}, in every frame, NOT the body of the woman in @Video1: her bust, waist, hips, thighs and butt have the same size and proportions as hers. The clothes never make her smaller or flatter. Her bust moves naturally with her movements.`,
     outfit
-      ? `OUTFIT: she wears exactly the outfit in ${outfit} in every frame${words ? `: ${words}` : ""}, fitted to HER body from ${and(shape)}, complete from every angle. Nothing of the clothes of the woman in 视频1 and nothing of the clothes in ${and(all)} remains. She has no tattoos.`
-      : "OUTFIT: she wears one outfit in every frame, fitted to HER body, complete from every angle. Nothing of the clothes of the woman in 视频1 remains. She has no tattoos.",
+      ? `OUTFIT: she wears exactly the outfit in ${outfit} in every frame${words ? `: ${words}` : ""}, fitted to HER body from ${and(shape)}, complete from every angle. Nothing of the clothes of the woman in @Video1 and nothing of the clothes in ${and(all)} remains. She has no tattoos.`
+      : "OUTFIT: she wears one outfit in every frame, fitted to HER body, complete from every angle. Nothing of the clothes of the woman in @Video1 remains. She has no tattoos.",
     v.movement,
-    scene ? `SETTING (the place, its colours and its light; 视频1 carries none of them): ${scene} The sound of 视频1.` : "SETTING: the place, light and sound of 视频1 around her.",
+    scene ? `SETTING (the place, its colours and its light; @Video1 carries none of them): ${scene} The sound of @Video1.` : "SETTING: the place, light and sound of @Video1 around her.",
     "No captions, text, logos or writing anywhere. She is an adult woman in her early twenties. A real phone video.",
   ].join("\n");
 }
 /** HFD2: the bar's own prompt with the scene description written in where it says {scene} (none: the plain words). Pure. */
 export function hwFillScene(prompt: string, scene: string | null | undefined): string {
-  const said = sentence(oneLine(scene ?? "", HW_SCENE_MAX)) || "The place and light of 视频1 around her.";
+  const said = sentence(oneLine(scene ?? "", HW_SCENE_MAX)) || "The place and light of @Video1 around her.";
   return prompt.split(HW_SCENE_TOKEN).join(said);
 }
 
@@ -400,7 +400,7 @@ export const hwDefinition: WorkflowDefinition = {
   name: "Motion control",
   slug: HW_SLUG,
   version: HW_VERSION,
-  description: "A reel and her pictures → her, moving like the reel. What drives her: the skeleton (the reel's first 10 s, SAM 3's mask of the person, her area darkened with her pose skeleton drawn in over the real room), a depth map of the reel (alone, or with her face marks drawn on it; with a scene description for the colours), or the reel itself. Then one HappyWan Reference-to-video call with her face, a second angle, expressions, grey bust, grey body and the outfit (or her 360° videos after the driver), the driver as 视频1, and Alibaba's motion-only wording with her description.",
+  description: "A reel and her pictures → her, moving like the reel. What drives her: the skeleton (the reel's first 10 s, SAM 3's mask of the person, her area darkened with her pose skeleton drawn in over the real room), a depth map of the reel (alone, or with her face marks drawn on it; with a scene description for the colours), or the reel itself. Then one HappyWan Reference-to-video call with her face, a second angle, expressions, grey bust, grey body and the outfit (or her 360° videos after the driver), the driver as @Video1, and Alibaba's motion-only wording with her description.",
   inputs: [
     { key: "reel", type: "video", widget: "clip", label: "The reel", required: true, note: "its first 10 s with the skeleton (SAM 3 tracks 300 frames), 15 s otherwise" },
     { key: "control", type: "text", widget: "text", label: "What drives her", required: false, maxLength: 20, note: "skeleton (default) · depth · depthFace · none" },
@@ -412,7 +412,7 @@ export const hwDefinition: WorkflowDefinition = {
     pic("body", false),
     pic("outfit", false),
     { key: "extras", type: "json", widget: "json", label: "More pictures of her", required: false, note: `after her places, at most ${HW_EXTRAS_MAX}; a press needs one picture of her in all` },
-    { key: "videos", type: "json", widget: "json", label: "Her videos", required: false, note: `her 360° videos ({ url, role: face · body · her }) after the reel (视频2 …), at most ${HW_VIDEOS_MAX}; HappyWan bills their seconds too` },
+    { key: "videos", type: "json", widget: "json", label: "Her videos", required: false, note: `her 360° videos ({ url, role: face · body · her }) after the reel (@Video2 …), at most ${HW_VIDEOS_MAX}; their seconds billed` },
     { key: "outfitWords", type: "text", widget: "text", label: "The outfit, in words", required: false, maxLength: HW_OUTFIT_WORDS_MAX, note: "its Library description" },
     { key: "description", type: "text", widget: "textarea", label: "Her description", required: false, maxLength: HW_DESCRIPTION_MAX, note: "her page's description, as it was at the press" },
     { key: "prompt", type: "text", widget: "textarea", label: "The prompt", required: false, maxLength: HW_PROMPT_MAX, note: "the bar's own (none = the engine's, written from what is sent); {scene} = where the scene description goes" },

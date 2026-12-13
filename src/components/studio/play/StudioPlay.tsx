@@ -1647,7 +1647,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               /* SC1 · Seedance creative: the clip (Neon only), her references, products / props / scene, the prompt */
               <ScBlock
                 c={sc}
-                herName={character?.name ?? null}
                 hasHer={!!character}
                 clipReady={scClipReady}
                 incoming={incomingSc}
@@ -1662,7 +1661,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               /* HW1 · Motion control: the reel (its first 10–15 s drive the movement), her pictures and the outfit */
               <HwBlock
                 c={hw}
-                herName={character?.name ?? null}
                 hasHer={!!character}
                 reelReady={hwReelReady}
                 incoming={incomingHw}
@@ -1678,7 +1676,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               <VoiceBlock v={voice} ready={voiceReady} incoming={incomingVoice} onAdd={side.showLast} onOpen={openRef} />
             ) : carouselOn ? (
               /* CB2 · the Carousel: her picture (one place), her face, the positions */
-              <CarouselBlock c={carousel} herName={character?.name ?? null} hasHer={!!character} ready={carouselReady} onAdd={side.showLast} onOpen={openRef} onPickHer={() => charMenu.current?.open()} helper={tools.helper} />
+              <CarouselBlock c={carousel} hasHer={!!character} ready={carouselReady} onAdd={side.showLast} onOpen={openRef} onPickHer={() => charMenu.current?.open()} helper={tools.helper} />
             ) : krea2On ? (
               /* K2 · Krea 2 i2i: bulk photo drop zone + her predefined HF LoRA stack + optional manual prompt */
               <Krea2Block
@@ -1710,7 +1708,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               /* CSW8 · Character swap's pictures: the plain model's panel — the picture (or the reel) to reproduce, her face, bust, body */
               <SwapPics
                 video={videoSwapOn}
-                herName={character?.name ?? null}
                 items={videoSwapOn ? vswap.reels : swap.places}
                 seconds={(url) => (videoSwapOn ? (vswap.secondsOf(url) ?? null) : null)}
                 max={SWAP_BULK_MAX}

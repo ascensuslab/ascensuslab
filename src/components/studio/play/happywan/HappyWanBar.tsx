@@ -10,7 +10,7 @@ import { SeedSetting, Setting } from "@/components/playground/InputsPanel";
 import { isShapeField } from "@/lib/studio/play";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
 import { HW_CONTROLS, HW_MAX_PICS, HW_PROMPT_MAX, HW_REF_KEYS, HW_SCENE_TOKEN, hwControlOf, hwIsDepth, hwMaxSecondsOf, outfitWordsOf } from "@/lib/happywan/model";
-import { HW_WORDS } from "@/lib/studio/happywanEngine";
+import { HW_WORDS, hwControlPreview } from "@/lib/studio/happywanEngine";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import ShapePicker from "../ShapePicker";
 import { useFold } from "../useFold";
@@ -29,9 +29,8 @@ export const hwSpotOf = (at: string | null | undefined): HwPickKey | null => {
 
 const SOURCE = "Trending, Saved and your tries on the right: drag one in, or press + on it";
 
-export function HwBlock({ c, herName, hasHer, reelReady, incoming, aim, onAdd, onHerPhotos, onLibrary, onPickHer, onOpen }: {
+export function HwBlock({ c, hasHer, reelReady, incoming, aim, onAdd, onHerPhotos, onLibrary, onPickHer, onOpen }: {
   c: HwApi;
-  herName: string | null;
   hasHer: boolean;
   /** a drag the reel's place takes is on */
   reelReady: boolean;
@@ -79,7 +78,7 @@ export function HwBlock({ c, herName, hasHer, reelReady, incoming, aim, onAdd, o
   // ── her pictures: ONE plain list (HFD3, the owner 12-13: "it should just be references … whats added by default is
   //    recommended"): her suggested ones as the engine added them, then the ones added, then one plain place that adds.
   //    No place says what is expected; a filled one opens the Lightbox, a drop on it replaces it, × takes it out ──
-  // HFD4: her 360° videos first (视频2 …): a click opens the Lightbox, × takes one out (↶ on the add place puts them back)
+  // HFD4: her 360° videos first (@Video2 …): a click opens the Lightbox, × takes one out (↶ on the add place puts them back)
   const vids = c.videos.map((v): PicSlot => ({
     key: `vid:${v.url}`,
     pic: { url: v.url, kind: "video", label: c.vtagOf(v.url) || "Her", from: "" },
@@ -143,7 +142,7 @@ export function HwBlock({ c, herName, hasHer, reelReady, incoming, aim, onAdd, o
 
   const groups: SlotGroup[] = [
     { key: "reel", title: "Reel", note: HW_WORDS.reelNote(c.settings.control), place: HW_REEL_PLACE, slots: reelSlots },
-    { key: "her", title: herName ? `${herName}'s references` : "References", note: hasHer ? (c.description ? "+ her description" : null) : null, slots: [...vids, ...hers, ...more, ...addMore] },
+    { key: "her", title: "References", note: null, slots: [...vids, ...hers, ...more, ...addMore] },
   ];
   return (
     <>
@@ -182,15 +181,21 @@ function HwPrompt({ c }: { c: HwApi }) {
         />
       </div>
       <div className="bp-note">
-        图1, 图2 … = her pictures above, left to right ({HW_MAX_PICS} at most); 视频1 = what Control makes of the reel{c.videos.length ? `; 视频2${c.videos.length > 1 ? `–视频${c.videos.length + 1}` : ""} = her videos above` : ""}.
+        @Image1, @Image2 … = the pictures above, left to right ({HW_MAX_PICS} at most); @Video1 = what Control makes of the reel{c.videos.length ? `; @Video2${c.videos.length > 1 ? `–@Video${c.videos.length + 1}` : ""} = the videos above` : ""}.
         {depth ? ` ${HW_SCENE_TOKEN} = where Gemini's description of the reel's place and light goes at Generate (take it out to skip it).` : ""}
       </div>
     </section>
   );
 }
 
-/** HW2: what drives her movement — the Studio's dropdown (a status = its tag), open to more options */
-const CONTROL_OPTIONS = HW_CONTROLS.map((x) => ({ value: x.key, label: x.label, note: x.tag, tip: { name: x.label, say: x.says } }));
+/** HW2: what drives her movement — the Studio's dropdown (a status = its tag), open to more options. HFD5 (the owner 12-13
+ *  06:08Z: "it should show the previews … the original video and then the … method beside it … a small preview"): each
+ *  option's clip — one Isa reel (the round-3 test's, Trending 7450) beside what the control makes of it; None = the reel */
+// (with its clip the option's hover words would cover the list: the clip shows it, the words go)
+const CONTROL_OPTIONS = HW_CONTROLS.map((x) => {
+  const preview = hwControlPreview(x.key);
+  return { value: x.key, label: x.label, note: x.tag, ...(preview ? { preview } : { tip: { name: x.label, say: x.says } }) };
+});
 
 export function HwFoot({ c, phone, onGenerate }: { c: HwApi; phone: boolean; onGenerate: () => void }) {
   return (

@@ -6,7 +6,7 @@
 // description) → ONE HappyWan
 // Reference-to-video call with her pictures and that video. The video is the run's output, a Studio try like any
 // model's. The free steps run on this task's machine (MediaPipe + OpenCV: medium-1x). Steps not taken are skipped.
-// HFD4: her 360° videos go after the driver (视频2 …) and the prompt is the video one (lib/happywan/model.ts).
+// HFD4: her 360° videos go after the driver (@Video2 …) and the prompt is the video one (lib/happywan/model.ts).
 import { isOwnStorageUrl } from "@/lib/media";
 import {
   HW_GROW_PX, HW_MODEL, HW_SAM, HW_SCENE_ASK, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, HW_VERSION, HW_CLIP_MIN_S, HW_FPS_MAX, HW_REEL_MAX_S,
@@ -16,7 +16,7 @@ import type { Recipe } from "./runtime";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** the prompt step: the pictures in order (图1 …) and HappyWan's prompt for them. Pure. */
+/** the prompt step: the pictures in order (@Image1 …) and HappyWan's prompt for them. Pure. */
 export function hwPromptOf(i: { refs?: unknown; extras?: unknown; videos?: unknown; description?: unknown; outfitWords?: unknown; control?: unknown; scene?: unknown; prompt?: unknown }): { prompt: string; images: string[] } {
   const refs = (i.refs ?? {}) as HwRefs;
   const extras = Array.isArray(i.extras) ? i.extras.filter((u): u is string => typeof u === "string" && !!u) : [];
@@ -56,7 +56,7 @@ export const happywan: Recipe = {
     if (!clipUrl) throw new Error("The reel could not be cut.");
     if (seconds < HW_CLIP_MIN_S) throw new Error(`The reel is shorter than ${HW_CLIP_MIN_S} s; HappyWan needs at least ${HW_CLIP_MIN_S} s of movement.`);
 
-    // what HappyWan watches as 视频1
+    // what HappyWan watches as @Video1
     let driverUrl = clipUrl;
     if (ask.control === "skeleton") {
       const pts = await node(HW_STEP.points, { op: "points", video: clipUrl });
@@ -97,7 +97,7 @@ export const happywan: Recipe = {
       model: HW_MODEL,
       prompt: p.prompt,
       reference_images: p.images,
-      // HFD4: her videos after the driver (视频2 …)
+      // HFD4: her videos after the driver (@Video2 …)
       reference_videos: [driverUrl, ...ask.videos.map((v) => v.url)],
       duration: seconds,
       resolution: ask.resolution,

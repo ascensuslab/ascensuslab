@@ -30,6 +30,15 @@ export const HW_WORDS = {
   reelNote: (c: HwControl) => `its first ${hwMaxSecondsOf(c)} s drive the movement`,
 } as const;
 
+/** HFD5 (the owner 12-13 06:08Z: "it should show the previews … a small preview"): a control's clip in the Control
+ *  dropdown — one Isa reel (the round-3 test's, Trending 7450) beside what the control makes of it (None = the reel);
+ *  public/previews/motion-control/. Pure. */
+const PREVIEW_FILE: Record<HwControl, string> = { skeleton: "skeleton", depth: "depth", depthFace: "depth-face", none: "none" };
+export const hwControlPreview = (key: HwControl): { src: string; poster: string } => ({
+  src: `/previews/motion-control/${PREVIEW_FILE[key]}.mp4`,
+  poster: `/previews/motion-control/${PREVIEW_FILE[key]}.jpg`,
+});
+
 // ── her pictures ───────────────────────────────────────────────────────────────────────────────────────────────────
 const same = (a: string | null | undefined, b: string) => (a ?? "").trim().toLowerCase() === b.toLowerCase();
 const THREE_QUARTER = /three[- ]?quarter/i;
@@ -149,10 +158,10 @@ export function hwSetVids(s: HwSettings, characterId: string | null, vids: reado
   const v = vids === null ? null : [...new Set(vids)].slice(0, HW_VIDEOS_MAX);
   return mine ? { ...s, vids: v } : { ...s, her: {}, herFor: characterId ?? "", outfitLabel: "", extras: [], vids: v };
 }
-/** HFD4: a video's token (视频2 …) in the order HappyWan gets them. Pure. */
+/** HFD4: a video's token (@Video2 …) in the order HappyWan gets them. Pure. */
 export const hwVideoTagOf = (videos: readonly HwVideo[], url: string | null | undefined): string => (url ? (hwVideosOf(videos).find((v) => v.url === url)?.token ?? "") : "");
 
-/** the tag each picture has (图1 …) in the order HappyWan gets them. Pure. */
+/** the tag each picture has (@Image1 …) in the order HappyWan gets them. Pure. */
 export function hwTagOf(refs: HwRefs, url: string | null | undefined, extras: readonly string[] = []): string {
   return url ? (hwImagesOf(refs, extras).find((i) => i.url === url)?.token ?? "") : "";
 }
@@ -197,7 +206,7 @@ export function hwRunInputs(o: { reel: string; characterId: string | null; refs:
     ...(o.characterId ? { characterId: o.characterId } : {}),
     ...refs,
     ...(o.extras?.length ? { extras: [...o.extras] } : {}),
-    // HFD4: her videos after the reel (视频2 …)
+    // HFD4: her videos after the reel (@Video2 …)
     ...(o.videos?.length ? { videos: o.videos.map((v) => ({ url: v.url, role: v.role })) } : {}),
     ...(prompt ? { prompt } : {}),
     ...(o.s.outfitLabel && o.refs.outfit ? { outfitWords: o.s.outfitLabel } : {}),

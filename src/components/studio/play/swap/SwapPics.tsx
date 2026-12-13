@@ -91,11 +91,10 @@ export function placeSlots({ video, items, incoming = 0, seconds, max, what: wha
   return [...placed, ...waiting, more];
 }
 
-export function SwapPics({ video, herName, items, incoming = 0, seconds, max, her, swapped, herFor, ready, herOver, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
+export function SwapPics({ video, items, incoming = 0, seconds, max, her, swapped, herFor, ready, herOver, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
   /** the Video Studio's: reels in the place */
   video: boolean;
   /** the character's name, for her group's title */
-  herName?: string | null;
   /** BK1: the pictures (or reels) in the place, in order — one run each */
   items: readonly StudioPic[];
   /** TR2: how many are being brought over into the place now (a waiting tile each, after the ones in it) */
@@ -179,7 +178,7 @@ export function SwapPics({ video, herName, items, incoming = 0, seconds, max, he
       note: bulk ? "one run each" : null,
       slots: placeSlots({ video, items, incoming, seconds, max, onAdd, onOpen, onRemove, onFrame }),
     },
-    { key: "her", title: herName ? `${herName}'s references` : "Her references", note: bulk ? "used in every run" : null, slots: hers },
+    { key: "her", title: "References", note: bulk ? "used in every run" : null, slots: hers },
   ];
   return <SlotsPanel label={`The ${what}s to reproduce (${countOf(items.length, what)}), and her pictures`} groups={groups} ready={ready} />;
 }
