@@ -13,12 +13,17 @@
 //       manager's on a session they did not make → SessionRefusal 403 (mayDeleteSession)
 //   removeFromSession(admin, account, id, keys, mergedIds?) → SR2: the session with those tries out of it (values.out
 //       += keys, deduped, capped; the merged earlier rows too), else null — no run, no picture
+//   runningInSession(admin, account, id, mergedIds?) → BS1: how many tries in it are still queued or running, else null
+//       (no such session); deleteSession refuses (409) while there is one, whoever asks
+//   adoptTry(admin, account, id, runId)             → BS1: a try whose session is gone joins this one (its run's
+//       params.studio.session moved here), else null (no such session); a try a session still holds, or one still
+//       queued / running (the worker writes its params) → SessionRefusal 409
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { StudioKind } from "@/lib/studio/play";
 import type { TeamRole } from "@/lib/team";
-import { SESSION_LIMITS, SESSION_WORDS, cleanSessionName, cleanTryKeys, isSessionId, mayDeleteSession, nextSessionName, readOut, withOut, type StudioScope, type StudioSession } from "@/lib/studio/session";
+import { SESSION_BUSY_STATES, SESSION_LIMITS, SESSION_WORDS, busyCount, cleanSessionName, cleanTryKeys, holderOf, isSessionId, mayDeleteSession, nextSessionName, readOut, sessionOfStamp, withOut, type StudioScope, type StudioSession } from "@/lib/studio/session";
 
 export const SESSION_SLUG = "studio:session";
 const COLUMNS = "id, name, values, created_at";
@@ -210,20 +215,102 @@ export async function removeFromSession(admin: SupabaseClient, account: string, 
   return extras.length ? { ...done, mergedIds: extras } : done;
 }
 
+/** the session rows of these ids (the account's), as views */
+async function rowsOfIds(admin: SupabaseClient, account: string, ids: readonly string[], what: string): Promise<StudioSession[]> {
+  const { data, error } = await admin.from("workflow_presets").select(COLUMNS).in("id", ids).eq("user_id", account).eq("workflow_slug", SESSION_SLUG);
+  if (error) throw dbError(what, error);
+  return ((data ?? []) as Row[]).map(view);
+}
+const idsOf = (id: string, mergedIds?: unknown): string[] => [id.toLowerCase(), ...(Array.isArray(mergedIds) ? mergedIds.filter(isSessionId).map((x) => x.toLowerCase()) : [])];
+
+/** BS1: how many tries the sessions (the rows of one session as the page shows it: US1's folded rows too) hold that are
+ *  still queued or running. One narrow read of the account's live Studio runs stamped with them (+ the unstamped ones for
+ *  a first session; workflow_runs_user_open_idx), then the strip's rule (busyCount: Clear, Remove from session). */
+async function runningIn(admin: SupabaseClient, account: string, rows: readonly StudioSession[]): Promise<number> {
+  if (!rows.length) return 0;
+  const stamped = `params->studio->>session.in.(${rows.map((r) => r.id).join(",")})`;
+  const { data, error } = await admin
+    .from("workflow_runs")
+    .select("id, created_at, session:params->studio->>session, page:params->studio->>page")
+    .eq("user_id", account)
+    .in("status", [...SESSION_BUSY_STATES])
+    .is("parent_run_id", null)
+    .eq("params->>source", "studio")
+    .or(rows.some((r) => r.earlier) ? `${stamped},and(params->studio->>session.is.null,params->studio.not.is.null)` : stamped)
+    .limit(500);
+  if (error) throw dbError("studio session running", error);
+  const runs = ((data ?? []) as { id: string; created_at: string; session: string | null; page: string | null }[]).map((r) => ({
+    id: r.id.toLowerCase(),
+    at: Date.parse(r.created_at) || 0,
+    session: isSessionId(r.session) ? r.session.toLowerCase() : null,
+    page: typeof r.page === "string" ? r.page : null,
+  }));
+  return busyCount(runs, mergeUnifiedSessions(rows));
+}
+
+/** BS1: the ⋯ menu's question before Delete — how many tries in the session are still queued or running; null = no
+ *  such session. */
+export async function runningInSession(admin: SupabaseClient, account: string, id: unknown, mergedIds?: unknown): Promise<number | null> {
+  if (!isSessionId(id)) return null;
+  const ids = idsOf(id, mergedIds);
+  const rows = await rowsOfIds(admin, account, ids, "studio session running");
+  if (!rows.some((r) => r.id === ids[0])) return null;
+  return runningIn(admin, account, rows);
+}
+
 /** the grouping only: its tries stay (History, All generations); no Trash, there is nothing in it to restore. SM1: an
  *  owner deletes any; a manager only sessions they made — every row it would take (the US1 folded ones too, which have no
- *  maker), else nothing goes and it is refused (403). */
+ *  maker), else nothing goes and it is refused (403). BS1: while a try in it is still queued or running, nobody deletes
+ *  it (409, the words say how many). */
 export async function deleteSession(admin: SupabaseClient, account: string, who: { id: string; role: TeamRole }, id: unknown, mergedIds?: unknown): Promise<boolean> {
   if (!isSessionId(id)) return false;
-  const ids = [id.toLowerCase(), ...(Array.isArray(mergedIds) ? mergedIds.filter(isSessionId).map((x) => x.toLowerCase()) : [])];
-  if (who.role !== "owner") {
-    const { data: found, error: readError } = await admin.from("workflow_presets").select(COLUMNS).in("id", ids).eq("user_id", account).eq("workflow_slug", SESSION_SLUG);
-    if (readError) throw dbError("studio session delete", readError);
-    const rows = ((found ?? []) as Row[]).map(view);
-    if (!rows.some((r) => r.id === ids[0])) return false;
-    if (!rows.every((r) => mayDeleteSession(r, who))) throw new SessionRefusal(`${SESSION_WORDS.notYours}.`, 403);
-  }
+  const ids = idsOf(id, mergedIds);
+  const rows = await rowsOfIds(admin, account, ids, "studio session delete");
+  if (!rows.some((r) => r.id === ids[0])) return false;
+  if (who.role !== "owner" && !rows.every((r) => mayDeleteSession(r, who))) throw new SessionRefusal(`${SESSION_WORDS.notYours}.`, 403);
+  const running = await runningIn(admin, account, rows);
+  if (running) throw new SessionRefusal(SESSION_WORDS.busy(running), 409);
   const { data, error } = await admin.from("workflow_presets").delete().in("id", ids).eq("user_id", account).eq("workflow_slug", SESSION_SLUG).select("id");
   if (error) throw dbError("studio session delete", error);
   return Array.isArray(data) && data.length >= 1;
+}
+
+/** BS1: a try whose session is gone (no session holds its stamp — holderOf) joins this session for good: its run's
+ *  params.studio.session is moved here, guarded on the state and the stamp it was read with. Organisation only: nothing
+ *  else of the run changes. A try a session still holds, or one still queued / running (the worker writes its params
+ *  meanwhile; BS1 keeps its session from going, so only one from before BS1 can be) → 409; not the account's Studio try
+ *  → 404; no such session → null. */
+export async function adoptTry(admin: SupabaseClient, account: string, id: unknown, runId: unknown): Promise<StudioSession | null> {
+  if (!isSessionId(id)) return null;
+  if (!isSessionId(runId)) throw new SessionRefusal("adopt is a try's run id.");
+  const list = mergeUnifiedSessions(await rowsOf(admin, account, "all"));
+  const to = list.find((s) => s.id === id.toLowerCase());
+  if (!to) return null;
+  const { data: found, error: readError } = await admin
+    .from("workflow_runs")
+    .select("id, status, params")
+    .eq("id", runId.toLowerCase())
+    .eq("user_id", account)
+    .eq("params->>source", "studio")
+    .is("parent_run_id", null)
+    .maybeSingle();
+  if (readError) throw dbError("studio session adopt", readError);
+  const run = found as { id: string; status: string; params: Record<string, unknown> | null } | null;
+  const studio = run?.params?.studio;
+  if (!run || !studio || typeof studio !== "object" || Array.isArray(studio)) throw new SessionRefusal("No such Studio try.", 404);
+  const stamp = sessionOfStamp(studio);
+  if (holderOf(stamp, list)) throw new SessionRefusal("That try is in a session already.", 409);
+  if ((SESSION_BUSY_STATES as readonly string[]).includes(run.status)) throw new SessionRefusal("That try is still running.", 409);
+  let q = admin
+    .from("workflow_runs")
+    .update({ params: { ...run.params, studio: { ...(studio as Record<string, unknown>), session: to.id } } })
+    .eq("id", run.id)
+    .eq("user_id", account)
+    .eq("status", run.status);
+  const raw = (studio as { session?: unknown }).session;
+  q = typeof raw === "string" ? q.eq("params->studio->>session", raw) : q.is("params->studio->>session", null);
+  const { data, error } = await q.select("id");
+  if (error) throw dbError("studio session adopt", error);
+  if (!Array.isArray(data) || !data.length) throw new SessionRefusal("That try changed meanwhile.", 409);
+  return to;
 }

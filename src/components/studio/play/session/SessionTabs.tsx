@@ -9,6 +9,9 @@
 // the ones they made (an owner any), and the menu's "Only my sessions" leaves the person's own chips (and the open one),
 // kept in this browser. While picking (`only`) the open one stands alone — a switch would end the picking — so the set
 // bar has the room.
+// BS1 (2026-12-13, Bartolic): the menu asks the server how many tries in the session are still queued or running; while
+// there are any, Delete is off with a "N running" tag (its title says why — he asked to be told why something is off).
+// And with "Only my sessions" on, a tag beside ⋯ says so (he: "it should be displayed like a tag next to the three dots").
 
 import { useEffect, useRef, useState } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
@@ -25,6 +28,8 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
   const [target, setTarget] = useState<string | null>(null);
   const anchor = useRef<HTMLElement | null>(null);
   const [sure, setSure] = useState<"clear" | "delete" | null>(null);
+  /** BS1: the tries still queued or running in the session the menu is on (read when it opens) */
+  const [busy, setBusy] = useState<{ id: string; n: number } | null>(null);
   const row = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const openId = s.open?.id ?? null;
@@ -32,6 +37,18 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
   useEffect(() => {
     row.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [openId, s.list?.length]);
+  const menuOn = menu ? (target ?? openId) : null;
+  const { running } = s;
+  useEffect(() => {
+    if (!menuOn) return;
+    let live = true;
+    running(menuOn)
+      .then((n) => live && setBusy({ id: menuOn, n }))
+      .catch(() => live && setBusy(null));
+    return () => {
+      live = false;
+    };
+  }, [menuOn, running]);
   if (!s.list?.length) return null;
   const rename = (id: string, was: string) => {
     setName(was);
@@ -49,9 +66,13 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
     anchor.current = el;
     setTarget(id);
     setSure(null);
+    setBusy(null);
     setMenu(true);
   };
-  const deletable = s.canDelete(of?.id ?? "");
+  const busyN = of && busy?.id === of.id ? busy.n : 0;
+  const deletable = s.canDelete(of?.id ?? "") && !busyN;
+  // the ask, once Delete went off meanwhile (the busy answer came after the press): the menu again, with the why
+  const asking = sure === "delete" && !deletable ? null : sure;
   const shown = only && open ? [open] : sessionOrder(s.shown);
   return (
     <div className="st-sessbar">
@@ -119,11 +140,16 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
           >
             {Glyph.dots(14)}
           </button>
+          {s.mine.on ? (
+            <span className="st-sessmine" title={SESSION_WORDS.mineOn}>
+              {SESSION_WORDS.mine}
+            </span>
+          ) : null}
           <AnchoredPop key={of.id} anchor={anchor} open={menu} onClose={() => setMenu(false)} className="bp-menu st-sessmenu" label={of.name}>
-            {sure ? (
-              <div className="st-sesssure" role="alertdialog" aria-label={sure === "clear" ? SESSION_WORDS.clearAsk(of.name) : SESSION_WORDS.deleteAsk(of.name)}>
-                <span className="q">{sure === "clear" ? SESSION_WORDS.clearAsk(of.name) : SESSION_WORDS.deleteAsk(of.name)}</span>
-                <span className="w">{sure === "clear" ? SESSION_WORDS.clearLine : SESSION_WORDS.deleteLine}</span>
+            {asking ? (
+              <div className="st-sesssure" role="alertdialog" aria-label={asking === "clear" ? SESSION_WORDS.clearAsk(of.name) : SESSION_WORDS.deleteAsk(of.name)}>
+                <span className="q">{asking === "clear" ? SESSION_WORDS.clearAsk(of.name) : SESSION_WORDS.deleteAsk(of.name)}</span>
+                <span className="w">{asking === "clear" ? SESSION_WORDS.clearLine : SESSION_WORDS.deleteLine}</span>
                 <span className="b">
                   <button
                     type="button"
@@ -131,11 +157,11 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
                     autoFocus
                     onClick={() => {
                       setMenu(false);
-                      if (sure === "clear") s.clear(of.id);
+                      if (asking === "clear") s.clear(of.id);
                       else s.remove(of.id);
                     }}
                   >
-                    {sure === "clear" ? "Clear" : "Delete"}
+                    {asking === "clear" ? "Clear" : "Delete"}
                   </button>
                   <button type="button" onClick={() => setSure(null)}>
                     Cancel
@@ -162,9 +188,10 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
                   role="menuitem"
                   disabled={!deletable}
                   onClick={() => setSure("delete")}
-                  title={deletable ? undefined : s.list.length < 2 ? SESSION_WORDS.lastStays : SESSION_WORDS.notYours}
+                  title={deletable ? undefined : busyN ? SESSION_WORDS.busy(busyN) : s.list.length < 2 ? SESSION_WORDS.lastStays : SESSION_WORDS.notYours}
                 >
                   <span className="v">Delete</span>
+                  {busyN ? <span className="nt">{SESSION_WORDS.busyTag(busyN)}</span> : null}
                 </button>
                 <span className="sep" role="separator" />
                 <button
