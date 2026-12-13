@@ -306,7 +306,16 @@ await ok("S4 Generate's pictures: his manifest's order, tags on the tiles, and t
   assert.equal(req.options?.ratio, "9:16");
   assert.equal(scRequestOf({ clip, her, items, s: SC_DEFAULTS, duration: -1, ratio: "adaptive" })!.options?.duration, "auto");
   assert.ok(!("error" in readScRequest(req, own)), "what the bar sends, the worker reads");
-  assert.equal(scManifestOf(scBindingOf({ her: { ...her, face: null }, items })), null, "no face, no manifest");
+  // HFD2 (the owner 12-13: her places are suggestions): no face → her first other picture is @Image1, else her
+  // expressions, else her body; nothing of her → no manifest
+  const tattoo = { role: "extra" as const, url: S("c/tattoo.png"), label: "Tattoo" };
+  const noFace = scManifestOf(scBindingOf({ her: { ...her, face: null }, items: [...items, tattoo] }))!;
+  assert.deepEqual(sentImages(noFace).slice(0, 3).map((x) => x.url), [tattoo.url, her.expressions, her.body], "an extra stands for her face");
+  assert.ok(!sentImages(noFace).slice(1).some((x) => x.url === tattoo.url), "once");
+  const exprFace = scManifestOf(scBindingOf({ her: { ...her, face: null }, items }))!;
+  assert.deepEqual(sentImages(exprFace).slice(0, 2).map((x) => x.url), [her.expressions, her.body], "no extra: her expressions");
+  assert.equal(sentImages(scManifestOf(scBindingOf({ her: { face: null, expressions: null, body: her.body, outfit: null }, items }))!)[0].url, her.body);
+  assert.equal(scManifestOf(scBindingOf({ her: { face: null, expressions: null, body: null, outfit: her.outfit }, items })), null, "nothing of her, no manifest");
 });
 await ok("S5 Write and Generate say why they can't go", () => {
   const her = own4;
@@ -317,7 +326,10 @@ await ok("S5 Write and Generate say why they can't go", () => {
   assert.match(writeBlocked({ clip: { url: S("c.mp4"), seconds: null }, reading: true, her, images: 6, writing: false })!, /Reading/);
   assert.equal(writeBlocked({ clip: { url: S("c.mp4"), seconds: 90 }, her, images: 6, writing: false }), null, "LS1: a 90 s clip");
   assert.match(writeBlocked({ clip: { url: S("c.mp4"), seconds: 130 }, her, images: 6, writing: false })!, /120 s/);
-  assert.match(writeBlocked({ clip, her: { ...her, face: null }, images: 6, writing: false })!, /face/);
+  assert.equal(writeBlocked({ clip, her: { ...her, face: null }, images: 6, writing: false }), null, "HFD2: her face is a suggestion");
+  const none = { face: null, expressions: null, body: null, outfit: S("o.png") };
+  assert.match(writeBlocked({ clip, her: none, images: 6, writing: false })!, /Add a picture of her/);
+  assert.equal(writeBlocked({ clip, her: none, images: 6, writing: false, extras: 1 }), null, "one other picture of her is enough");
   assert.match(writeBlocked({ clip, her, images: 11, writing: false })!, /at most 10/);
   const good = "@Image1 @Image2 @Image3 @Image4 @Image5 @Image6 cooking";
   assert.equal(generateBlocked({ prompt: good, manifest: m, writing: false, report: checkPrompt(good, m) }), null);

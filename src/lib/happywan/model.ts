@@ -31,6 +31,10 @@
 // (the press's `scene` flag, which the bar sets for the depth maps: the run's key check asks for that key only then);
 // a failure at run time (a refusal, an empty answer) skips the step and SETTING stays the plain line.
 // Only SAM 3 stops at 10 s: with depth or none the clip is the reel's first 15 s (the Studio's reference-video cap).
+// HFD2 (the owner 12-13: "we need a lot more freedom with motion control references … these are the recommended ones,
+// but it shouldn't be like that"): her six places are suggestions, every one optional, + more pictures of her (extras,
+// after the six); a press needs one picture of her (a face, an angle, an expression, her bust or an extra). The prompt
+// follows what is sent; the bar's prompt box can replace it ({scene} = where the scene description goes).
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 
 export const HW_SLUG = "happywan-swap";
@@ -109,19 +113,32 @@ export const HW_REF_NAMES: Readonly<Record<HwRefKey, string>> = {
   body: "Body, grey",
   outfit: "Outfit",
 };
-/** a press goes without these (round 3 always had them, the prompt is written for what is there) */
-export const HW_OPTIONAL: readonly HwRefKey[] = ["angle", "expressions"];
 export type HwRefs = Record<HwRefKey, string | null>;
+/** HFD2: the most pictures a press sends (HappyWan takes up to 50; her six places + this many more of her) */
+export const HW_MAX_PICS = 12;
+export const HW_EXTRAS_MAX = HW_MAX_PICS - HW_REF_KEYS.length;
+/** HFD2: the bar's own prompt's longest length */
+export const HW_PROMPT_MAX = 6000;
+/** HFD2: where the scene description goes in the bar's prompt (the depth maps; the worker writes it in) */
+export const HW_SCENE_TOKEN = "{scene}";
+/** a picture HappyWan gets: one of her six places, or one more of her */
+export type HwImageKey = HwRefKey | "extra";
 
-/** the pictures sent, in order, each with its token (图1 …). Pure. */
-export function hwImagesOf(refs: HwRefs): { key: HwRefKey; url: string; token: string }[] {
-  return HW_REF_KEYS.filter((k) => !!refs[k]).map((k, i) => ({ key: k, url: refs[k]!, token: `图${i + 1}` }));
+/** the pictures sent, in order (her places, then the extras), each with its token (图1 …). Pure. */
+export function hwImagesOf(refs: HwRefs, extras: readonly string[] = []): { key: HwImageKey; url: string; token: string }[] {
+  const list: { key: HwImageKey; url: string }[] = [...HW_REF_KEYS.filter((k) => !!refs[k]).map((k) => ({ key: k, url: refs[k]! })), ...extras.map((url) => ({ key: "extra" as const, url }))];
+  return list.map((x, i) => ({ ...x, token: `图${i + 1}` }));
 }
+/** HFD2: nothing of her to know her by — no face, angle, expression, bust or extra (the body's face is hidden). Pure. */
+export const hwNoHer = (refs: HwRefs, extras: readonly string[] = []): boolean => !refs.face && !refs.angle && !refs.expressions && !refs.bust && !extras.length;
+export const HW_NO_HER = "Add a picture of her: her face, an angle, an expression, her bust or any other picture of her.";
 
 // ── the prompt (round 3's, /mnt/project-files/happywan-test/scripts/r3run.py prompt(), the generic body) ──────────────
 const and = (xs: readonly string[]): string => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 const oneLine = (s: string, max: number): string => s.replace(/\s+/g, " ").trim().slice(0, max).trim();
 const sentence = (s: string): string => (!s || /[.!?]$/.test(s) ? s : `${s}.`);
+/** "a", "a, and b", "a, b, and c" (round 3's first line) */
+const clauses = (xs: readonly string[]): string => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")}, and ${xs[xs.length - 1]}`);
 /** a Library outfit's words: its description up to " · " (the vibe after it is not the clothes — round 3's split). Pure. */
 export const outfitWordsOf = (label: string | null | undefined): string => oneLine((label ?? "").split(" · ")[0] ?? "", HW_OUTFIT_WORDS_MAX).replace(/[.;,:]+$/, "");
 
@@ -158,28 +175,44 @@ const VIDEO1: Record<HwControl, { use: string; looks: string; face: string; move
  *  words ("" = none), what drives her (HW2) and the scene description (HFD1, the depth maps only; "" = none). With all six
  *  pictures, no description and the skeleton it is round 3's prompt byte for byte; with the depth map, the depth test's;
  *  with the depth map + face and the scene, the depth + face test's. Pure. */
-export function hwPrompt(o: { refs: HwRefs; description?: string | null; outfitWords?: string | null; control?: HwControl; scene?: string | null }): string {
+export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; description?: string | null; outfitWords?: string | null; control?: HwControl; scene?: string | null }): string {
   const v = VIDEO1[o.control ?? HW_CONTROL_DEFAULT];
-  const imgs = hwImagesOf(o.refs);
-  const tok = (keys: readonly HwRefKey[]) => imgs.filter((i) => keys.includes(i.key)).map((i) => i.token);
-  const face = tok(["face", "angle", "expressions"]);
+  const imgs = hwImagesOf(o.refs, o.extras);
+  const tok = (keys: readonly HwImageKey[]) => imgs.filter((i) => keys.includes(i.key)).map((i) => i.token);
+  // HFD2: her face from what is there — her face places and the extras; else her bust (the body's face is hidden)
+  const faceOwn = tok(["face", "angle", "expressions", "extra"]);
+  const face = faceOwn.length ? faceOwn : tok(["bust"]);
   const body = tok(["bust", "body"]);
+  const circle = tok(["body"])[0] ?? "";
   const outfit = tok(["outfit"])[0] ?? "";
+  /** what her body is fitted to: the body pictures, else her pictures */
+  const shape = body.length ? body : face;
   const description = sentence(oneLine(o.description ?? "", HW_DESCRIPTION_MAX));
-  const words = outfitWordsOf(o.outfitWords);
-  const scene = sentence(oneLine(o.scene ?? "", HW_SCENE_MAX));
+  const words = outfit ? outfitWordsOf(o.outfitWords) : "";
+  // HFD2: the bar's prompt shows where the scene description will go ({scene}, never made a sentence)
+  const scene = o.scene?.trim() === HW_SCENE_TOKEN ? HW_SCENE_TOKEN : sentence(oneLine(o.scene ?? "", HW_SCENE_MAX));
+  const uses = [`${and(face)} for her face and identity`, ...(body.length ? [`${and(body)} for her body shape`] : []), ...(outfit ? [`${outfit} for her outfit`] : [])];
   return [
-    `Create a new video. Use ${and(face)} for her face and identity, ${and(body)} for her body shape, and ${outfit} for her outfit. ${v.use}${v.looks}`,
-    `FACE: she is the exact same person as in ${and(face)} in every frame, from every angle, in every expression. ${v.face} In every frame her hair is exactly as in ${face[0]}: the same colour, length and style.`,
+    `Create a new video. Use ${clauses(uses)}. ${v.use}${v.looks}`,
+    `FACE: she is the exact same person as in ${and(face)} in every frame, from every angle, in every expression. ${v.face} In every frame her hair is exactly as in ${face[0] ?? ""}: the same colour, length and style.`,
     // HW1: her description, between her face and her body — the pictures stay the reference, the words fill in
     ...(description ? [`HER LOOK: ${description}`] : []),
-    `BODY (most important): her body is exactly the body in ${and(body)}, 1 to 1, in every frame, NOT the body of the woman in 视频1: her bust, waist, hips, thighs and butt have the same size and proportions as in ${and(body)}. The clothes never make her smaller or flatter. The grey clothes in ${and(body)} are never worn and never appear; the white circle in ${body[body.length - 1]} only hides a face. Her bust moves naturally with her movements.`,
-    `OUTFIT: she wears exactly the outfit in ${outfit} in every frame${words ? `: ${words}` : ""}, fitted to HER body from ${and(body)}, complete from every angle. Nothing of the clothes of the woman in 视频1 remains. She has no tattoos.`,
+    body.length
+      ? `BODY (most important): her body is exactly the body in ${and(body)}, 1 to 1, in every frame, NOT the body of the woman in 视频1: her bust, waist, hips, thighs and butt have the same size and proportions as in ${and(body)}. The clothes never make her smaller or flatter. The grey clothes in ${and(body)} are never worn and never appear${circle ? `; the white circle in ${circle} only hides a face` : ""}. Her bust moves naturally with her movements.`
+      : `BODY (most important): her body is exactly her body in ${and(face)}, in every frame, NOT the body of the woman in 视频1: her bust, waist, hips, thighs and butt have the same size and proportions as hers. The clothes never make her smaller or flatter. Her bust moves naturally with her movements.`,
+    outfit
+      ? `OUTFIT: she wears exactly the outfit in ${outfit} in every frame${words ? `: ${words}` : ""}, fitted to HER body from ${and(shape)}, complete from every angle. Nothing of the clothes of the woman in 视频1 remains. She has no tattoos.`
+      : "OUTFIT: she wears one outfit in every frame, fitted to HER body, complete from every angle. Nothing of the clothes of the woman in 视频1 remains. She has no tattoos.",
     v.movement,
     // HFD1: the depth map carries no colour — the scene description, when there is one, says the place
     scene ? `SETTING (the place, its colours and its light; 视频1 carries none of them): ${scene} The sound of 视频1.` : "SETTING: the place, light and sound of 视频1 around her.",
     "No captions, text, logos or writing anywhere. She is an adult woman in her early twenties. A real phone video.",
   ].join("\n");
+}
+/** HFD2: the bar's own prompt with the scene description written in where it says {scene} (none: the plain words). Pure. */
+export function hwFillScene(prompt: string, scene: string | null | undefined): string {
+  const said = sentence(oneLine(scene ?? "", HW_SCENE_MAX)) || "The place and light of 视频1 around her.";
+  return prompt.split(HW_SCENE_TOKEN).join(said);
 }
 
 // ── the clip and the price ───────────────────────────────────────────────────────────────────────────────────────
@@ -225,8 +258,12 @@ export type HwAsk = {
   resolution: string;
   /** HW2: what drives her movement */
   control: HwControl;
-  /** HFD1: the scene description asked (only with a depth map) */
+  /** HFD1: the scene description asked (only with a depth map; with the bar's prompt, only where it says {scene}) */
   scene: boolean;
+  /** HFD2: more pictures of her, after her six places (our storage only) */
+  extras: string[];
+  /** HFD2: the bar's own prompt ("" = the engine's, written from what is sent) */
+  prompt: string;
   /** HappyWan's other settings (its schema's), never one of the engine's own fields */
   params: Obj;
 };
@@ -239,8 +276,17 @@ export function readHwAsk(raw: Obj, isOwnUrl: (u: unknown) => boolean): HwAsk | 
     if (u && !isOwnUrl(u)) return { error: `Her ${HW_REF_NAMES[k].toLowerCase()} picture must be one of your own files.` };
     refs[k] = u || null;
   }
-  const missing = HW_REF_KEYS.filter((k) => !HW_OPTIONAL.includes(k) && !refs[k]);
-  if (missing.length) return { error: `Add her ${missing.map((k) => HW_REF_NAMES[k].toLowerCase()).join(", ")} picture.` };
+  const extras: string[] = [];
+  for (const v of Array.isArray(raw.extras) ? raw.extras : []) {
+    const u = s(v);
+    if (!u) continue;
+    if (!isOwnUrl(u)) return { error: "Her other pictures must be your own files." };
+    if (!extras.includes(u)) extras.push(u);
+  }
+  if (extras.length > HW_EXTRAS_MAX) return { error: `At most ${HW_EXTRAS_MAX} more pictures of her (${HW_MAX_PICS} in all).` };
+  if (hwNoHer(refs, extras)) return { error: HW_NO_HER };
+  const prompt = typeof raw.prompt === "string" ? raw.prompt.trim().slice(0, HW_PROMPT_MAX) : "";
+  const control = hwControlOf(s(raw.control));
   const params: Obj = {};
   if (isObj(raw.params)) for (const [k, v] of Object.entries(raw.params)) if (!HW_OWN_FIELDS.includes(k) && k !== "resolution" && v !== null && v !== undefined && v !== "") params[k] = v;
   return {
@@ -250,8 +296,10 @@ export function readHwAsk(raw: Obj, isOwnUrl: (u: unknown) => boolean): HwAsk | 
     outfitWords: outfitWordsOf(s(raw.outfitWords)),
     samPrompt: s(raw.samPrompt).slice(0, 200) || "woman",
     resolution: s(raw.resolution) || HW_STARTS.resolution,
-    control: hwControlOf(s(raw.control)),
-    scene: raw.scene === true && hwIsDepth(hwControlOf(s(raw.control))),
+    control,
+    scene: raw.scene === true && hwIsDepth(control) && (!prompt || prompt.includes(HW_SCENE_TOKEN)),
+    extras,
+    prompt,
     params,
   };
 }
@@ -272,14 +320,16 @@ export const hwDefinition: WorkflowDefinition = {
     { key: "reel", type: "video", widget: "clip", label: "The reel", required: true, note: "its first 10 s with the skeleton (SAM 3 tracks 300 frames), 15 s otherwise" },
     { key: "control", type: "text", widget: "text", label: "What drives her", required: false, maxLength: 20, note: "skeleton (default) · depth · depthFace · none" },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: false },
-    pic("face", true),
+    pic("face", false),
     pic("angle", false),
     pic("expressions", false),
-    pic("bust", true),
-    pic("body", true),
-    pic("outfit", true),
+    pic("bust", false),
+    pic("body", false),
+    pic("outfit", false),
+    { key: "extras", type: "json", widget: "json", label: "More pictures of her", required: false, note: `after her places, at most ${HW_EXTRAS_MAX}; a press needs one picture of her in all` },
     { key: "outfitWords", type: "text", widget: "text", label: "The outfit, in words", required: false, maxLength: HW_OUTFIT_WORDS_MAX, note: "its Library description" },
     { key: "description", type: "text", widget: "textarea", label: "Her description", required: false, maxLength: HW_DESCRIPTION_MAX, note: "her page's description, as it was at the press" },
+    { key: "prompt", type: "text", widget: "textarea", label: "The prompt", required: false, maxLength: HW_PROMPT_MAX, note: "the bar's own (none = the engine's, written from what is sent); {scene} = where the scene description goes" },
     { key: "scene", type: "boolean", widget: "checkbox", label: "Describe the scene", required: false, note: "the depth maps: Gemini 3.8 Flash writes the place, its colours and light (the account's OpenRouter key)" },
     { key: "samPrompt", type: "text", widget: "text", label: "What SAM 3 tracks", required: false, maxLength: 200, note: "none = woman" },
     { key: "resolution", type: "text", widget: "text", label: "Resolution", required: false, maxLength: 40, note: "HappyWan's (480p by default)" },
@@ -304,7 +354,7 @@ export const hwDefinition: WorkflowDefinition = {
       with: {
         code: "// runs in src/lib/recipes/happywan.ts (lib/happywan/model.ts hwPrompt)",
         ports: {
-          inputs: ["refs", "description", "outfitWords", "control", "scene"].map((k) => ({ key: k, type: "any", optional: true })),
+          inputs: ["refs", "extras", "description", "outfitWords", "control", "scene", "prompt"].map((k) => ({ key: k, type: "any", optional: true })),
           outputs: ["prompt", "images"].map((k) => ({ key: k, type: "any" })),
         },
       },

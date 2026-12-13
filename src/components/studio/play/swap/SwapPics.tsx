@@ -51,7 +51,9 @@ export function placeSlots({ video, items, incoming = 0, seconds, max, what: wha
     return {
       key: `place:${pic.url}`,
       pic,
-      tag: video ? "Reel" : (frame ?? (what === "picture" ? "Picture" : what.charAt(0).toUpperCase() + what.slice(1))),
+      // HFD2, the owner 12-13: no name tag on a reference ("you can already see what it is"); a keyframe keeps its Frame
+      // button (pick another frame), a reel its length
+      tag: frame ?? "",
       seconds: video ? seconds(pic.url) : null,
       onTag: frame ? onFrame(pic) : null,
       onClick: () => onOpen(pic.url),
@@ -136,8 +138,13 @@ export function SwapPics({ video, herName, items, incoming = 0, seconds, max, he
       // the owner, 12-01 13:27Z: "face, bust, body … Just remove this tag, it's kind of a useless tag" — the empty
       // place still says which one is missing
       tag: "",
-      onClick: onPickHer ?? (() => onHer(k)),
-      clickLabel: onPickHer ? "Pick her" : `Pick her ${name.toLowerCase()} for this bar in Her photos, or drop one here`,
+      // HFD2, the owner 12-13: a click on a reference opens the Lightbox; an empty place picks in Her photos
+      onClick: url ? () => onOpen(url) : (onPickHer ?? (() => onHer(k))),
+      clickLabel: url
+        ? `${name} — see it bigger. Drop another picture on it to replace it`
+        : onPickHer
+          ? "Pick her"
+          : `Pick her ${name.toLowerCase()} for this bar in Her photos, or drop one here`,
       empty: name,
       onRemove: url ? () => onHerSet(k, null) : null,
       onBack: swapped[k] !== undefined ? () => onHerSet(k, undefined) : null,

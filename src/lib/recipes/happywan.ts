@@ -9,19 +9,23 @@
 import { isOwnStorageUrl } from "@/lib/media";
 import {
   HW_GROW_PX, HW_MODEL, HW_SAM, HW_SCENE_ASK, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, HW_VERSION, HW_CLIP_MIN_S, HW_FPS_MAX, HW_REEL_MAX_S,
-  hwControlOf, hwImagesOf, hwIsDepth, hwMaxSecondsOf, hwPrompt, readHwAsk, type HwRefs,
+  hwControlOf, hwFillScene, hwImagesOf, hwIsDepth, hwMaxSecondsOf, hwPrompt, readHwAsk, type HwRefs,
 } from "@/lib/happywan/model";
 import type { Recipe } from "./runtime";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** the prompt step: the pictures in order (图1 …) and HappyWan's prompt for them. Pure. */
-export function hwPromptOf(i: { refs?: unknown; description?: unknown; outfitWords?: unknown; control?: unknown; scene?: unknown }): { prompt: string; images: string[] } {
+export function hwPromptOf(i: { refs?: unknown; extras?: unknown; description?: unknown; outfitWords?: unknown; control?: unknown; scene?: unknown; prompt?: unknown }): { prompt: string; images: string[] } {
   const refs = (i.refs ?? {}) as HwRefs;
+  const extras = Array.isArray(i.extras) ? i.extras.filter((u): u is string => typeof u === "string" && !!u) : [];
   const control = hwControlOf(i.control);
+  const scene = hwIsDepth(control) ? str(i.scene) : "";
+  // HFD2: the bar's own prompt as typed (the scene written in where it says {scene}), else the engine's
+  const own = str(i.prompt).trim();
   return {
-    prompt: hwPrompt({ refs, description: str(i.description), outfitWords: str(i.outfitWords), control, scene: hwIsDepth(control) ? str(i.scene) : "" }),
-    images: hwImagesOf(refs).map((x) => x.url),
+    prompt: own ? hwFillScene(own, scene) : hwPrompt({ refs, extras, description: str(i.description), outfitWords: str(i.outfitWords), control, scene }),
+    images: hwImagesOf(refs, extras).map((x) => x.url),
   };
 }
 
@@ -36,7 +40,7 @@ export const happywan: Recipe = {
     // HFD1: a run started before the face marks / scene steps were added has no rows for them — skip only what it has
     const skipOwn = async (key: string) => { if (outline.steps.some((s) => s.key === key)) await skip(key); };
     const raw: Record<string, unknown> = {};
-    for (const k of ["reel", "face", "angle", "expressions", "bust", "body", "outfit", "description", "outfitWords", "samPrompt", "resolution", "control", "scene", "params"]) raw[k] = input(k);
+    for (const k of ["reel", "face", "angle", "expressions", "bust", "body", "outfit", "extras", "prompt", "description", "outfitWords", "samPrompt", "resolution", "control", "scene", "params"]) raw[k] = input(k);
     const ask = readHwAsk(raw, isOwnStorageUrl);
     if ("error" in ask) throw new Error(ask.error);
     const characterId = input("characterId") ?? null;
@@ -82,7 +86,7 @@ export const happywan: Recipe = {
       } else await skipOwn(HW_STEP.scene);
     } else for (const k of [HW_STEP.depth, HW_STEP.fit, HW_STEP.marks, HW_STEP.scene]) await skipOwn(k);
 
-    const p = await code(HW_STEP.prompt, hwPromptOf, { refs: ask.refs, description: ask.description, outfitWords: ask.outfitWords, control: ask.control, scene });
+    const p = await code(HW_STEP.prompt, hwPromptOf, { refs: ask.refs, extras: ask.extras, description: ask.description, outfitWords: ask.outfitWords, control: ask.control, scene, prompt: ask.prompt });
     const out = await node(HW_STEP.video, {
       ...ask.params,
       model: HW_MODEL,

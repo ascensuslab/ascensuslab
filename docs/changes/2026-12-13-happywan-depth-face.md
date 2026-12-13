@@ -34,3 +34,35 @@ the same recipe as the tests, as a PR for his look.
 · build clean. Reds the same on main before this change: workflows:nodes-golden 3, character-swap:golden 1,
 workflows:golden, studio:play-golden, workflows:parity-golden. No paid run from the app yet (the tests ran on Atlas
 directly).
+
+## HFD2 · freer references, the prompt box, the Lightbox, no name tags (same PR, 12-13 ~03:07Z)
+
+**Ask (Bartolic, 12-13 03:06Z, this thread):** "we need a lot more freedom with motion control references. Right now, it
+really expects body gray … better control on the references we want to use"; the name tags on references ("face,
+angle … nobody is reading this, you can already see what it is"). 03:07Z (project chat): "When I click on the
+references, it should probably open the lightbox"; Seedance creative "really expects these three image references …
+these are the recommended ones, but it shouldn't be like that." Before that he asked if the prompt is fixed; the
+answer offered a prompt box, his reply opened with "Yeah".
+
+- **Motion control:** her six places stay filled with her recommended pictures, but every one is optional (×
+  takes one out, ↶ puts hers back, a drop replaces). "More of her" adds up to 6 more pictures (12 in all; HappyWan takes
+  50), sent after the six. A press needs one picture of her: face, angle, expression, bust or an extra (the grey body
+  hides her face). The prompt follows what is sent (golden P7): the extras join her face pictures; no grey pictures →
+  BODY from her pictures, no grey / white-circle words; no outfit → "one outfit … nothing of the clothes of the woman
+  in 视频1 remains"; with all six it is round 3's byte for byte (P1–P6 unchanged).
+- **Prompt box (Motion control):** "The prompt" under the pictures shows the engine's prompt for what is in the bar,
+  live, until it is typed over; Reset puts the engine's back. Sent as typed (input `prompt`, ≤ 6000). With a depth map
+  the box shows `{scene}` where Gemini's description goes; the worker writes it in (none → "The place and light of 视频1
+  around her."). A typed prompt without `{scene}` asks for no scene (and no OpenRouter key). 图 numbers = her
+  pictures left to right (a note under the box, no tags on the tiles).
+- **Seedance creative:** the face is a suggestion too: the package's @Image1 (his manifest needs one) is her face, else
+  her first other picture, else her expressions, else her body. Write / Generate need one picture of her.
+- **Lightbox:** a click on a filled reference opens the Lightbox in Motion control, Seedance creative and Character swap
+  (an empty place still picks on the right).
+- **Name tags gone:** "Reel" / "Picture" / "Face" … no longer sit on reference tiles (Character swap, Describe,
+  Krea 2, Voice, Carousel, Motion control). Kept: a keyframe's Frame button (pick another frame), a reel's length, the
+  prompt tags a prompt names (img1, @Image1 …), her default face's ★.
+
+Gates: tsc 0 · lint 0 errors · happywan:golden 19/19 (P7, S5 new) · seedance-creative:golden 22 (repinned: no face →
+her other picture is @Image1; nothing of her → refused) · character-swap 297/297 · character-swap-video 225/225 ·
+describe 76/76 · voice-engine 19/19 · carousel:templates 77/77 · wan:golden 7/7 · build clean. Not walked logged in.

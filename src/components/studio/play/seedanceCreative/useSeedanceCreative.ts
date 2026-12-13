@@ -158,7 +158,7 @@ export function useSeedanceCreative(opts: {
 
   // ── Write: Neon watches the clip and writes the prompt ──
   const writing = !!settings.writing;
-  const writeWhy = writeBlocked({ clip, reading: clipReading, her, images, writing });
+  const writeWhy = writeBlocked({ clip, reading: clipReading, her, images, writing, extras: items.filter((i) => i.role === "extra").length });
   const llms = useLlms(on);
   const writeUsd = scWriteUsd({ seconds: clip?.seconds ?? null, images, pricing: llms?.find((m) => m.modelId === SC_NEON)?.pricing ?? null });
   const write = async () => {
