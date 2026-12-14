@@ -8,10 +8,11 @@ import { CAROUSEL_NAME, SWAP_NAME, isCarouselEngine, isCharacterSwap } from "./c
 import { DESCRIBE_NAME, isDescribeEngine } from "./describeEngine";
 import { HW_NAME, isHwEngine } from "./happywanEngine";
 import { KREA2_NAME, isKrea2Engine } from "./krea2Engine";
+import { QWEN21_NAME, isQwen21Engine } from "./qwen21Engine";
 import { SC_NAME, isScEngine } from "./seedanceCreative";
 import { TOOL_NAME, toolKeyOf } from "./tools";
 import { VOICE_NAME, isVoiceEngine } from "./voiceEngine";
 
 // SB1b: the video Character swap too — without it the Video Studio's live state went out with custom "" and every PUT
 // was refused (400 "model or custom: the engine that is open.": a console error per change, Claude saw a stale Studio)
-export const engineLabel = (id: string): string => (isCharacterSwap(id) ? SWAP_NAME : isCharacterSwapVideo(id) ? SWAP_VIDEO_NAME : isDescribeEngine(id) ? DESCRIBE_NAME : isKrea2Engine(id) ? KREA2_NAME : isVoiceEngine(id) ? VOICE_NAME : isScEngine(id) ? SC_NAME : isHwEngine(id) ? HW_NAME : isCarouselEngine(id) ? CAROUSEL_NAME : toolKeyOf(id) ? (TOOL_NAME[toolKeyOf(id)!] ?? id) : modelLabel(id));
+export const engineLabel = (id: string): string => (isCharacterSwap(id) ? SWAP_NAME : isCharacterSwapVideo(id) ? SWAP_VIDEO_NAME : isDescribeEngine(id) ? DESCRIBE_NAME : isKrea2Engine(id) ? KREA2_NAME : isQwen21Engine(id) ? QWEN21_NAME : isVoiceEngine(id) ? VOICE_NAME : isScEngine(id) ? SC_NAME : isHwEngine(id) ? HW_NAME : isCarouselEngine(id) ? CAROUSEL_NAME : toolKeyOf(id) ? (TOOL_NAME[toolKeyOf(id)!] ?? id) : modelLabel(id));

@@ -148,7 +148,8 @@ ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ?
     "DS1 Open in <its model>: that plain model, the prompt with the composer's tags, her references in order, its settings; nothing runs");
   const tryS = readFileSync("src/components/studio/play/swap/SwapTry.tsx", "utf8");
   const runS = tryS.slice(tryS.indexOf("function SwapRunTry"), tryS.indexOf("export default function SwapTry"));
-  ok(/if \(!krea2On\) return <SwapRunTry p=\{p\} t=\{t\} \/>;/.test(tryS) && /desc \? \[\] : \[\{ key: "prompt", name: "Full prompt"/.test(runS) && /key: "meta", name: "Meta prompt", line: DESCRIBE_METAS\.find\(\(m\) => m\.value === t\.metaName\)\?\.label \?\? t\.metaName/.test(runS) && /desc \? DESCRIBE_NAME : controlNameOf/.test(runS),
+  // Q21 REPIN (2026-12-14): Qwen 2.1's try shares the list (its own tag, its RunPod progress); Describe's rows unchanged
+  ok(/if \(!krea2On\) return <SwapRunTry p=\{p\} t=\{t\} gpuLine=\{qwen21On \? gpuLiveLabel : null\} \/>;/.test(tryS) && /desc \? \[\] : \[\{ key: "prompt", name: "Full prompt"/.test(runS) && /key: "meta", name: "Meta prompt", line: DESCRIBE_METAS\.find\(\(m\) => m\.value === t\.metaName\)\?\.label \?\? t\.metaName/.test(runS) && /desc \? DESCRIBE_NAME : controlNameOf/.test(runS),
     "DS1 a Describe & generate try is the live list: Meta prompt · Description · its model (no Full prompt row: the description is the prompt); Krea 2 keeps the old view");
   const barS = readFileSync("src/components/studio/play/describe/DescribeBar.tsx", "utf8");
   const pressS = readFileSync("src/components/studio/play/describe/useDescribePress.ts", "utf8");

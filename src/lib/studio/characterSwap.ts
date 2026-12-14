@@ -20,6 +20,8 @@
 
 import { makerNameOf } from "@/lib/describeGenerate/generators";
 import { estKrea2Usd } from "@/lib/krea2/constants";
+import { QWEN21_DEFAULT_STEPS, QWEN21_NAME, QWEN21_WRITER_NAME, QWEN21_WRITER_USD } from "@/lib/qwen21/constants";
+import { estSwapUsd } from "@/lib/pricing";
 import { KREA2_READER_DEFAULT, KREA2_READER_USD } from "@/lib/krea2/template";
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
@@ -423,8 +425,9 @@ export type SwapStep = {
 export type SwapTryView = {
   /** SS1 "stopped": paused before the swap (Stop before the swap), waiting for a look */
   status: "running" | "stopped" | "done" | "failed" | "cancelled";
-  /** DG1 / K2: "describe" = Describe & generate; "krea2" = Krea 2 i2i on RunPod RTX 5090 (neither uses depth map) */
-  kind: "swap" | "describe" | "krea2";
+  /** DG1 / K2: "describe" = Describe & generate; "krea2" = Krea 2 i2i on RunPod RTX 5090 (neither uses depth map);
+   *  Q21: "qwen21" = the Qwen 2.1 BFS head swap on RunPod (Gemini writes its prompt; no depth map) */
+  kind: "swap" | "describe" | "krea2" | "qwen21";
   match: SwapMatch;
   /** PR1: the name of the model that wrote (or will write) the meta prompt: DeepSeek V4.1 Flash, Gemini 4 Neon before */
   reader: string;
@@ -491,12 +494,42 @@ const stateOf = (st: StepView | undefined): SwapStepState =>
 /** a run's match: its input, else Pose (a run of version 1, before the templates, had none — its words were A's). Pure. */
 export const runMatch = (inputs: Record<string, unknown>): SwapMatch => readMatch(inputs.match, "pose");
 
+/** Q21: what went to Qwen 2.1 — the GPU step's own pictures (her face, body, expressions, then the extras) once it is
+ *  built, else the pictures the character step picked — with each one's name. Pure. */
+function qwen21SentOf(gpu: Record<string, unknown> | null, who: unknown): { urls: string[]; names: string[] } {
+  const her = isObjV(who) && isObjV(who.job) && Array.isArray(who.job.characters) && isObjV(who.job.characters[0]) ? who.job.characters[0] : null;
+  const urlOf = (role: "face" | "body" | "expressions"): string =>
+    gpu ? s(gpu[role === "face" ? "head" : role]) : her && isObjV(her[role]) ? s((her[role] as Record<string, unknown>).url) : "";
+  const urls: string[] = [];
+  const names: string[] = [];
+  for (const [role, name] of [["face", "Her face"], ["body", "Her body"], ["expressions", "Her expressions"]] as const) {
+    const u = urlOf(role);
+    if (!u) continue;
+    urls.push(u);
+    names.push(name);
+  }
+  const extras = gpu && Array.isArray(gpu.extras) ? gpu.extras.map(s).filter(Boolean) : [];
+  for (const u of extras) {
+    urls.push(u);
+    names.push("Extra");
+  }
+  return { urls, names };
+}
+/** Q21: Qwen 2.1's own settings as the job got them (steps, and the seed it drew once done). Pure. */
+function qwen21SettingsOf(sent: Record<string, unknown>, made: unknown): Record<string, StudioValue> {
+  const out: Record<string, StudioValue> = {};
+  if (typeof sent.steps === "number" && Number.isFinite(sent.steps)) out.steps = sent.steps;
+  const seed = isObjV(made) ? made.seed : undefined;
+  if (typeof seed === "number" && Number.isFinite(seed)) out.seed = seed;
+  return out;
+}
+
 /** a run of Character swap, at one take (1-based), as the try's steps. `source` = its picture's stamp. Pure. */
 /** `bothMaps` (VM1, the video swap): the run makes the depth map AND the room-only map whatever its match, so the Room
  *  only row shows in Pose match too (the map the swap used is the match's) */
 /** `describe` (DG1): a run of Describe & generate (lib/describeGenerate) — the same step keys without the depth map; its
  *  pictures are her references, its prompt Neon's words */
-export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "error">, take: number, source: Pick<StudioPic, "label" | "from"> | null, opts: { bothMaps?: boolean; describe?: boolean; krea2?: boolean } = {}): SwapTryView {
+export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "error">, take: number, source: Pick<StudioPic, "label" | "from"> | null, opts: { bothMaps?: boolean; describe?: boolean; krea2?: boolean; qwen21?: boolean } = {}): SwapTryView {
   const step = (key: string) => view.steps.find((x) => x.key === key && x.mapIndex === null);
   const child = view.steps.find((x) => x.key === "swaps" && x.mapIndex === take - 1);
   const inputs = isObjV(view.inputs) ? view.inputs : {};
@@ -546,17 +579,21 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   // a run without `match` (made before the templates, or the video swap — the reel's words): its row reads as before
   const templated = typeof inputs.match === "string";
   const isKrea2 = !!opts.krea2;
-  const described = !!opts.describe || isKrea2;
-  const names = isKrea2 ? { ...NAMES, source: "Original", swap: "Krea 2 i2i" } : described ? { ...NAMES, ...DESCRIBE_NAMES } : NAMES;
-  const reader = readerNameOf(isObjV(describe?.inputs) ? describe.inputs.model : isKrea2 ? (inputs.reader ?? KREA2_READER_DEFAULT) : null);
+  // Q21: Qwen 2.1 reads like Krea 2 — no depth map, a writer, then the GPU swap per try
+  const isQwen = !!opts.qwen21 && !isKrea2;
+  const described = !!opts.describe || isKrea2 || isQwen;
+  const names = isKrea2 ? { ...NAMES, source: "Original", swap: "Krea 2 i2i" } : isQwen ? { ...NAMES, source: "Original", swap: QWEN21_NAME } : described ? { ...NAMES, ...DESCRIBE_NAMES } : NAMES;
+  const calledModel = isObjV(describe?.inputs) ? describe.inputs.model : null;
+  const reader = isQwen && !calledModel ? QWEN21_WRITER_NAME : readerNameOf(calledModel ?? (isKrea2 ? (inputs.reader ?? KREA2_READER_DEFAULT) : null));
   const neonName = described ? reader : templated ? `${reader} · ${MATCH_WORDS[match].name}` : reader;
   const noLook = templated && !isObjV(inputs.look) && !promptGiven;
   const krea2Steps = typeof inputs.steps === "number" && Number.isFinite(inputs.steps) ? inputs.steps : 20;
   const krea2Cost = estKrea2Usd(krea2Steps);
-  const swapEst = isKrea2 ? krea2Cost : SWAP_PRICES.swap;
+  const qwenCost = estSwapUsd(typeof inputs.steps === "number" && Number.isFinite(inputs.steps) ? inputs.steps : QWEN21_DEFAULT_STEPS, 1);
+  const swapEst = isKrea2 ? krea2Cost : isQwen ? qwenCost : SWAP_PRICES.swap;
   // DG13: the picture model's own name (the run carries it since DG13; older runs: the table's, else from its id)
-  const makerName = described ? makerNameOf(inputs.maker, inputs.makerName) : "Seedream 5.5 Edit";
-  const neonEst = isKrea2 ? KREA2_READER_USD : SWAP_PRICES.neon;
+  const makerName = isQwen ? QWEN21_NAME : described ? makerNameOf(inputs.maker, inputs.makerName) : "Seedream 5.5 Edit";
+  const neonEst = isKrea2 ? KREA2_READER_USD : isQwen ? QWEN21_WRITER_USD : SWAP_PRICES.neon;
 
   const steps: SwapStep[] = [
     { key: "source", name: names.source, line: sourceLine(source), note: null, state: "done", url: s(inputs.place) || null, text: null, usd: 0 },
@@ -570,7 +607,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
       note: noLook ? NO_LOOK_NOTE : null,
       state: paraState, url: null, text: paragraph || null, usd: neonUsd,
     },
-    { key: "swap", name: names.swap, line: paused ? "Stopped here: check the prompt before generating" : line(swapState, `${isKrea2 ? "Krea 2 i2i · RTX 5090" : makerName} · ${usd(swapUsd || swapEst)}`, child ?? step("swaps"), "", isKrea2 ? "Krea 2 i2i" : makerName), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
+    { key: "swap", name: names.swap, line: paused ? "Stopped here: check the prompt before generating" : line(swapState, `${isKrea2 ? "Krea 2 i2i · RTX 5090" : isQwen ? `${QWEN21_NAME} · RunPod` : makerName} · ${usd(swapUsd || swapEst)}`, child ?? step("swaps"), "", isKrea2 ? "Krea 2 i2i" : makerName), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
   ];
   // KP2: a cancelled try is not a failure — the first step that did not finish says "Cancelled", the rest wait
   if (cancelled) {
@@ -581,7 +618,11 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const counted = steps.slice(1);
   const progress = counted.filter((x) => x.state === "done" || x.state === "reused").length / counted.length;
   // SS1: the pictures given (changed on a try) go as they are
-  const sentRaw = isObjV(child?.inputs) && Array.isArray(child.inputs.reference_images) ? child.inputs.reference_images
+  // Q21: Qwen 2.1's pictures are the GPU step's own (her face, body, expressions, then the extras), else what the
+  // character step picked — named by place
+  const qwenSent = isQwen ? qwen21SentOf(isObjV(child?.inputs) ? child.inputs : null, step("who")?.outputs) : null;
+  const sentRaw = qwenSent ? qwenSent.urls
+    : isObjV(child?.inputs) && Array.isArray(child.inputs.reference_images) ? child.inputs.reference_images
     : Array.isArray(inputs.refs) && inputs.refs.length ? inputs.refs : [body ? roomUrl : depthUrl, inputs.face, ...bodyRefs];
   // Neon's call as sent (a version-1 run's had no system prompt: the template's stands in for Write again)
   const neon = isObjV(describe?.inputs) && typeof describe.inputs.system === "string" ? describe.inputs
@@ -593,20 +634,21 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const status = cancelled ? "cancelled" : swapUrl && swapState === "done" ? "done" : failedStep || view.status === "failed" ? "failed" : paused ? "stopped" : "running";
   return {
     status,
-    kind: isKrea2 ? "krea2" : described ? "describe" : "swap",
+    kind: isKrea2 ? "krea2" : isQwen ? "qwen21" : described ? "describe" : "swap",
     match,
     reader,
     maker: isKrea2 ? "Krea 2 i2i" : makerName,
     steps,
-    total: depthUsd + maskUsd + neonUsd + (isKrea2 && child?.status === "done" ? swapUsd || krea2Cost : swapUsd),
+    total: depthUsd + maskUsd + neonUsd + (isKrea2 && child?.status === "done" ? swapUsd || krea2Cost : isQwen && child?.status === "done" ? swapUsd || qwenCost : swapUsd),
     progress,
     failed: failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[steps.length - 1], reason: (view.error ?? "The run failed.").replace(/^Step "[^"]*":\s*/, "") } : null,
     result: status === "done" ? swapUrl : null,
     sent: sentRaw.map(s),
-    makerSettings: isObjV(child?.inputs) ? swapParamsOf({ ...child.inputs, characterId: "" }, true) : swapParamsOf({ ...(s(inputs.size) ? { size: s(inputs.size) } : {}), ...(isObjV(inputs.params) ? inputs.params : {}) }, true),
-    makerId: isKrea2 ? "" : s(isObjV(child?.inputs) ? child.inputs.model : "") || (described ? s(inputs.maker) || SWAP_MODEL : SWAP_MODEL),
-    sentNames: described ? sentRaw.map((_, i) => (Array.isArray(inputs.refLabels) ? s(inputs.refLabels[i]) : "")) : swapSentLabels(body),
-    metaName: described ? s(inputs.templateName) || "Meta prompt" : `For ${controlNameOf(match)}`,
+    makerSettings: isQwen ? qwen21SettingsOf(isObjV(child?.inputs) ? child.inputs : inputs, child?.outputs)
+      : isObjV(child?.inputs) ? swapParamsOf({ ...child.inputs, characterId: "" }, true) : swapParamsOf({ ...(s(inputs.size) ? { size: s(inputs.size) } : {}), ...(isObjV(inputs.params) ? inputs.params : {}) }, true),
+    makerId: isKrea2 || isQwen ? "" : s(isObjV(child?.inputs) ? child.inputs.model : "") || (described ? s(inputs.maker) || SWAP_MODEL : SWAP_MODEL),
+    sentNames: qwenSent ? qwenSent.names : described ? sentRaw.map((_, i) => (Array.isArray(inputs.refLabels) ? s(inputs.refLabels[i]) : "")) : swapSentLabels(body),
+    metaName: isQwen ? "The Qwen 2.1 swap sheet" : described ? s(inputs.templateName) || "Meta prompt" : `For ${controlNameOf(match)}`,
     mask: maskUrl,
     prompt,
     asked,
@@ -644,10 +686,11 @@ export function swapChange(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "p
   const prompt = edit.prompt !== undefined && edit.prompt.trim() !== t.prompt.trim();
   // DG1 / K2: Describe & generate and Krea 2 name their last step Generate
   const krea2 = t.kind === "krea2";
-  const described = t.kind === "describe" || krea2;
-  const runs = krea2 ? "Only Krea 2 runs again." : described ? "Only Seedream runs again." : "Only the swap runs again.";
+  const qwen = t.kind === "qwen21";
+  const described = t.kind === "describe" || krea2 || qwen;
+  const runs = krea2 ? "Only Krea 2 runs again." : qwen ? `Only ${QWEN21_NAME} runs again.` : described ? "Only Seedream runs again." : "Only the swap runs again.";
   const button = described ? "Generate again" : "Swap again";
-  const stepUsd = krea2 ? estKrea2Usd() : SWAP_PRICES.swap;
+  const stepUsd = krea2 ? estKrea2Usd() : qwen ? estSwapUsd(QWEN21_DEFAULT_STEPS, 1) : SWAP_PRICES.swap;
   if (edit.depthAgain && !described) {
     const line = t.match === "body" ? "Depth map to make again. The depth map, the room-only map and the swap run again." : "Depth map to make again. The depth map and the swap run again.";
     return { line, usd: SWAP_PRICES.depth + SWAP_PRICES.swap, button };
@@ -697,12 +740,13 @@ export function swapRetry(t: Pick<SwapTryView, "steps" | "paragraph" | "mask" | 
   const paragraph = t.paragraph && stepOf(t, "paragraph")?.state !== "failed" ? t.paragraph : undefined;
   const reuse: SwapReuse = { ...(depth ? { depth } : {}), ...(t.mask ? { mask: t.mask } : {}), ...(room ? { room } : {}), ...(paragraph ? { paragraph } : {}) };
   const krea2 = t.kind === "krea2";
-  const noDepth = t.kind === "describe" || krea2;
+  const qwen = t.kind === "qwen21";
+  const noDepth = t.kind === "describe" || krea2 || qwen;
   const usdOf =
     (depth || noDepth ? 0 : SWAP_PRICES.depth) +
     (t.match === "body" && !t.mask && !noDepth ? SWAP_PRICES.sam : 0) +
-    (paragraph ? 0 : krea2 ? KREA2_READER_USD : SWAP_PRICES.neon) +
-    (krea2 ? estKrea2Usd() : SWAP_PRICES.swap);
+    (paragraph ? 0 : krea2 ? KREA2_READER_USD : qwen ? QWEN21_WRITER_USD : SWAP_PRICES.neon) +
+    (krea2 ? estKrea2Usd() : qwen ? estSwapUsd(QWEN21_DEFAULT_STEPS, 1) : SWAP_PRICES.swap);
   return { reuse, usd: usdOf };
 }
 /** the words that differ from the original, as [same, changed] runs — the marked words on the stage. Pure. */
