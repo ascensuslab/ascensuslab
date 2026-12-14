@@ -436,6 +436,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     // NT1: ?show=<run> — that try on show in its own session, the bar untouched (ET2: an old Write's ?write=<run> opens
     // Seedance creative alone — it has no prompt box any more)
     let show: string | null = null;
+    // TT1: + ?take=<n> — that take of a press of several (one run, its takes the strip's tiles `<run>#<n>`)
+    let showTake: number | null = null;
     try {
       const q = new URLSearchParams(window.location.search);
       const kp = q.get("kind");
@@ -462,6 +464,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       tpl = /^[0-9a-f-]{36}$/i.test(t) ? t.toLowerCase() : null;
       const sh = (q.get("show") ?? "").trim();
       show = !open && /^[0-9a-f-]{36}$/i.test(sh) ? sh.toLowerCase() : null;
+      const tk = (q.get("take") ?? "").trim();
+      showTake = show && /^[1-9]$/.test(tk) ? Number(tk) : null;
     } catch {
       open = null;
     }
@@ -531,6 +535,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     if (show) {
       // NT1: the try on show in its own session (the same put-in as ?open=), the bar as it was left
       const runId = show;
+      const take = showTake;
       getRun(runId)
         .then((v) => {
           if (v.workflow.slug === "carousel" || isCarouselRun(v.studio)) {
@@ -539,7 +544,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             const t = tryOfRun(runId, v.createdAt, { studio: v.studio as { model?: unknown; template?: unknown } });
             setOpened(t);
           }
-          setSel(runId);
+          setSel(take !== null ? `${runId}#${take}` : runId);
           showOutput();
           setSessFull(false);
         })
@@ -1357,8 +1362,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // in the outputs") or the open session in full; a tap on a try in the session puts it on show (the tile's own tap)
   // and goes to the output
   const sessFull = sessView.on && side.on === "output";
-  // a run opened by its id (?open=) shows its first take
-  const shown = list.find((t) => t.key === sel) ?? list.find((t) => t.key === `${sel}#1`) ?? list[0] ?? null;
+  // a run opened by its id (?open=) shows its first take (TT1: a take the strip doesn't hold → its run's first)
+  const shown = list.find((t) => t.key === sel) ?? list.find((t) => t.key === `${(sel ?? "").split("#")[0]}#1`) ?? list[0] ?? null;
   const v = shown && shown.take === null ? tries.byId[shown.id] : undefined;
   const swapView = shown && shown.take !== null ? swapRuns.byId[shown.id] : undefined;
   const shownErr = shown ? (errs[shown.id] ?? (v?.status === "failed" ? v.error : null)) : null;
@@ -2370,7 +2375,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       <DragTile key={t.key} k={`try:${t.key}`} still={out ? thumbUrl(out.url, 400) : null} item={out ? { from: "pic", pic: out } : null}>
                       <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => setSel(t.key)} title={title} aria-label={t.tool === "neon" ? `Try ${no}, words` : `Try ${no}`}>
                         <ToolTile id={t.id} tool={t.tool} t={tools} />
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -2398,7 +2403,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -2431,7 +2436,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -2445,7 +2450,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <DragTile key={t.key} k={`try:${t.key}`} still={done ? (done.kind === "image" ? thumbUrl(done.url, 400) : posterUrlOf(done.url)) : null} item={done ? { from: "pic", pic: { url: done.url, kind: done.kind, label: `Try ${no}`, from: engineLabel(t.model) } } : null}>
                     <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={title}>
                       {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                     </button>
                     </DragTile>
                   );
