@@ -72,3 +72,13 @@ models, workflows builtins / worker, voice-engine green. Red on main already, no
 (voice-engine lipsync), `workflows:nodes-golden` (3), `workflows:parity-golden`.
 **Migration?** No. The worker needs a deploy (new steps in the system workflow; the pose layer adds onnxruntime and the
 DWPose model, ≈ +200 MB to the image).
+
+## OF2 · ★ on the two Controls that work, the rest "Testing" (12-14 ~06:00Z)
+
+**The owner, 12-14 05:55Z:** "add a star to depth map plus face and skeleton … The other three, add testing, and put them
+on the top." `HW_CONTROLS` gains `star` and a new order: **Depth map + face ★** (the default, on top), **Skeleton ★**, then
+Depth map, 3D previs and None, each tagged "Testing". The Control dropdown shows the ★ after the name (as her ★ pictures
+do); the right pane's step list shows it in the tag's place. Skeleton's words now name DWPose (body, hands, face), and its
+pane row reads "SAM 3 video · Atlas + DWPose". `HW_CONTROLS[0]` (the Inputs popup's fallback for an unknown control) is now
+the default. No prompt or run change. Gates: tsc 0 · lint 0 errors · happywan 41/41 · studio-play 140/140 · live-steps
+17/17 · wan 7/7 · build.
