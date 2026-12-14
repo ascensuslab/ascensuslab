@@ -1,6 +1,7 @@
 // Recipe · Voice (VE1, 2026-12-12 — src/lib/voiceEngine/model.ts): the reel's voice (dubbed, or her line), then the
 // lip-sync — LatentSync on WaveSpeed (the default, temporary) or VEED on Atlas (the model node, the account's key). The
-// lip-synced reel is the run's output, a Studio try like any model's.
+// lip-synced reel is the run's output, a Studio try like any model's. VE8 (2026-12-14): a resumed run is given the voice
+// already made (`audio`, its snapshot = voiceResumeDefinition): the voice step hands it on, ElevenLabs is never called.
 import { VEED_MODEL, VOICE_SLUG, VOICE_STEP } from "@/lib/voiceEngine/model";
 import type { Recipe } from "./runtime";
 
@@ -12,10 +13,11 @@ export const voiceEngine: Recipe = {
   settings: { veed: VEED_MODEL },
   outline: { slug: VOICE_SLUG, version: 1 },
   finals: [VOICE_STEP.latentsync, VOICE_STEP.veed],
-  async run({ input, node, skip }) {
+  async run({ input, node, code, skip }) {
     const video = input("video");
     const characterId = input("characterId") ?? null;
-    const voice = await node(VOICE_STEP.voice, {
+    const kept = str(input("audio"));
+    const voice = kept ? await code(VOICE_STEP.voice, (i: { audio: string }) => ({ audio: i.audio }), { audio: kept }) : await node(VOICE_STEP.voice, {
       video,
       text: input("text") ?? null,
       characterId,

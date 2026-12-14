@@ -1048,6 +1048,110 @@ workerEnv(KEY);
         { run: runRow(db, run.id).status, lip, voice, ops: opsLine() });
       lipRefusal = "";
     }
+    // (o)–(r) VE8 (2026-12-14): a failed run resumed at its lip-sync, with the dub it kept. The body is the server's own
+    // (lib/voiceEngine/resume.ts) from the failed run's rows; the runs go through the real recipe
+    {
+      const { voiceResumeDefinition } = await import("@/lib/voiceEngine/model");
+      const { isRefusal, resumeBodyOf } = await import("@/lib/voiceEngine/resume");
+      const { scriptNode } = await import("@/lib/workflows/nodes/script");
+      const { RECIPES } = await import("@/lib/recipes");
+      const resumeWf: Wf = { ...voiceWf, definition: voiceResumeDefinition };
+      const veedAsks: Obj[] = [];
+      const model = mk("model", { inputs: [field("model"), field("video_url"), field("audio_url")], outputs: [{ key: "video", type: "video" }], start: async (_c, i) => (veedAsks.push(clone(i) as Obj), { ok: true, outputs: { video: `${base}/veed.mp4` } }) });
+      const full = { registry: { ...runner.registry, script: scriptNode, model } };
+      const go = (db: FakeDb, id: string, task: string) => runTask(id, UID, { ...taskDeps(db, task).deps, runner: full, wait: async (ms: number) => { clock.t += ms; } });
+      const resume = async (db: FakeDb, of: string, lip: "latentsync" | "veed") => {
+        const b = resumeBodyOf(runRow(db, of) as unknown as WorkflowRunRow, stepsOf(db, of) as never, { lip, id: undefined, session: undefined });
+        if (isRefusal(b)) throw new Error(b.error);
+        return mkRun(db, resumeWf, { inputs: b.inputs as Obj });
+      };
+      const elevenLabs = () => count("dubStart") + count("dubStatus") + count("say");
+      const failedRun = async (db: FakeDb) => {
+        lipRefusal = "Lip-sync (LatentSync · WaveSpeed): WaveSpeed 400: Insufficient credits. Please top up your account to continue.";
+        const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+        await go(db, run.id, "task_first");
+        lipRefusal = "";
+        ops.length = 0;
+        return run;
+      };
+      const isDub = (u: unknown) => /dub-lang-1\.mp3$/.test(String(u ?? ""));
+      {
+        const db = new FakeDb();
+        const first = await failedRun(db);
+        const before = clone(stepsOf(db, first.id));
+        const run = await resume(db, first.id, "latentsync");
+        const out = await go(db, run.id, "task_resume");
+        const lip = ops.find((o) => o.op === "lipStart");
+        check("(o) resumed on LatentSync: ElevenLabs is never called, one lip-sync on the ORIGINAL reel with the kept dub, the run done; the failed run untouched",
+          eq(out, DONE) && elevenLabs() === 0 && count("lipStart") === 1 && JSON.stringify(lip).includes(reel) && JSON.stringify(lip).includes("dub-lang-1.mp3")
+            && /lipsync-lip-1\.mp4$/.test(String(runRow(db, run.id).outputs?.video ?? "")) && isDub(stepOf(db, run.id, VOICE_STEP.voice)?.outputs?.audio)
+            && runRow(db, first.id).status === "failed" && eq(stepsOf(db, first.id), before),
+          { out, ops: opsLine(), lip, row: runRow(db, run.id) });
+      }
+      {
+        const db = new FakeDb();
+        const first = await failedRun(db);
+        const run = await resume(db, first.id, "veed");
+        const out = await go(db, run.id, "task_resume_veed");
+        check("(p) resumed on VEED: no ElevenLabs and no WaveSpeed call, one VEED ask with the reel and the kept dub, the run done",
+          eq(out, DONE) && ops.length === 0 && veedAsks.length === 1 && veedAsks[0].video_url === reel && isDub(veedAsks[0].audio_url) && /veed\.mp4$/.test(String(runRow(db, run.id).outputs?.video ?? "")),
+          { out, ops: opsLine(), veedAsks, row: runRow(db, run.id) });
+      }
+      {
+        const db = new FakeDb();
+        const first = await failedRun(db);
+        lipRefusal = "Lip-sync (LatentSync · WaveSpeed): WaveSpeed 500: the model crashed.";
+        const second = await resume(db, first.id, "latentsync");
+        await go(db, second.id, "task_again_1");
+        const failed = runRow(db, second.id).status;
+        lipRefusal = "";
+        const third = await resume(db, second.id, "latentsync");
+        const out = await go(db, third.id, "task_again_2");
+        check("(q) a resumed run that fails is resumed in its turn with the same dub: still no ElevenLabs call",
+          failed === "failed" && eq(out, DONE) && elevenLabs() === 0 && isDub(runRow(db, third.id).inputs?.audio), { failed, out, ops: opsLine() });
+      }
+      // (r) the app deployed before the worker: the recipe as it was before VE8 (its run, word for word) on a resumed run
+      {
+        const db = new FakeDb();
+        const first = await failedRun(db);
+        const now = RECIPES[VOICE_SLUG];
+        const all = RECIPES as Record<string, typeof now>;
+        all[VOICE_SLUG] = { ...now, async run({ input, node, skip }) {
+          const video = input("video");
+          const characterId = input("characterId") ?? null;
+          const voice = await node(VOICE_STEP.voice, {
+            video,
+            text: input("text") ?? null,
+            characterId,
+            target: input("target") ?? null,
+            similarity: input("similarity") ?? null,
+            voiceId: input("voiceId") ?? null,
+            spoken: input("spoken") ?? null,
+            place: input("place") ?? null,
+            preset: input("preset") ?? null,
+          });
+          const audio = typeof voice.audio === "string" ? voice.audio : "";
+          if (!audio) throw new Error("The voice step gave no audio.");
+          await skip(VOICE_STEP.veed);
+          const out = await node(VOICE_STEP.latentsync, { video, audio, characterId });
+          return { video: out.video ?? null };
+        } };
+        let run: WorkflowRunRow;
+        try {
+          run = await resume(db, first.id, "latentsync");
+          await go(db, run.id, "task_old_worker");
+        } finally {
+          all[VOICE_SLUG] = now;
+        }
+        const row = runRow(db, run.id);
+        check("(r) a worker from before VE8 stops a resumed run at its first step: nothing asked of anyone, never a second dub",
+          row.status === "failed" && ops.length === 0 && stepOf(db, run.id, VOICE_STEP.voice)?.status === "failed", { status: row.status, error: row.error, ops: opsLine() });
+        const next = await resume(db, run.id, "latentsync");
+        const out = await go(db, next.id, "task_new_worker");
+        check("(r) … and that run resumes once the worker is up to date, with the same dub",
+          eq(out, DONE) && elevenLabs() === 0 && count("lipStart") === 1, { out, ops: opsLine() });
+      }
+    }
     // (j) wave 4 A10: her line is said for the PERSON who pressed (the run's started_by), so the voice cap (50 a day) is
     // each person's — Daniel and Adam acting on the team account no longer share one; a run with no person = the account
     for (const [label, by, want] of [["a teammate's run", "22222222-2222-4222-8222-222222222222", "22222222-2222-4222-8222-222222222222"], ["a run with no person (older runs, the account's own)", null, UID]] as const) {

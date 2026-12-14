@@ -23,6 +23,24 @@ import { useElevenCredits } from "@/components/voice/useElevenCredits";
 import { elShortfallOf } from "@/lib/dubbing/credits";
 import { money } from "../shared";
 
+/** a press's runs sent a few at a time (VE7; a resume's too, VE8): a refused one is dropped (or shown failed, when its run
+ *  may exist) and stops nobody else's; one toast in all. Answers the ids dropped */
+export async function sendVoiceRuns(bodies: readonly ({ id: string } & Record<string, unknown>)[], o: { drop: (id: string) => void; failed: (id: string, why: string) => void }): Promise<string[]> {
+  const refused = await sendEach(
+    bodies,
+    async (b) => {
+      const no = await postStudioRun(b, "/api/studio/voice");
+      if (no?.made) o.failed(b.id, no.why);
+      else if (no) o.drop(b.id);
+      return no;
+    },
+    (e): RunRefusal => ({ why: e instanceof Error ? e.message : String(e), made: true }),
+  );
+  const words = notSentWords(bodies.length, refused.flatMap((no) => (no ? [no.why] : [])));
+  if (words) toast({ kind: "err", ...words });
+  return bodies.filter((_, i) => refused[i] && !refused[i].made).map((b) => b.id);
+}
+
 /** reels refused within this long of each other are one go (files dropped together land one after the other) */
 const OVER_GO_MS = 4_000;
 
@@ -82,18 +100,7 @@ export function useVoiceEngine(opts: {
         const at = Date.now();
         bodies.forEach((b, i) => add({ id: b.id, at: at + i, model: VOICE_ENGINE, template: null, original: null, prompt: settings.text.trim(), characterId: draft.characterId }));
         select(bodies[bodies.length - 1].id);
-        const refused = await sendEach(
-          bodies,
-          async (b) => {
-            const no = await postStudioRun(b, "/api/studio/voice");
-            if (no?.made) failed(b.id, no.why);
-            else if (no) drop(b.id);
-            return no;
-          },
-          (e): RunRefusal => ({ why: e instanceof Error ? e.message : String(e), made: true }),
-        );
-        const words = notSentWords(bodies.length, refused.flatMap((no) => (no ? [no.why] : [])));
-        if (words) toast({ kind: "err", ...words });
+        await sendVoiceRuns(bodies, { drop, failed });
       } finally {
         setSending(false);
       }

@@ -119,6 +119,8 @@ import { Krea2Block, Krea2Foot } from "./krea2/Krea2Bar";
 // VE1: the Voice engine (dub + lip-sync, Make her say)
 import { VOICE_ENGINE, VOICE_NAME, isVoiceEngine } from "@/lib/studio/voiceEngine";
 import { useVoiceEngine } from "./voice/useVoiceEngine";
+import { useVoiceResume } from "./voice/useVoiceResume";
+import { VoiceResume } from "./voice/VoiceResume";
 import { VOICE_PLACE, VoiceBlock, VoiceFoot } from "./voice/VoiceBar";
 import { SC_ENGINE, SC_NAME, isScEngine } from "@/lib/studio/seedanceCreative";
 import { useSeedanceCreative } from "./seedanceCreative/useSeedanceCreative";
@@ -698,6 +700,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // VE4: the Voice tries that have finished (the bar's ElevenLabs credits are read again when one does)
   const voiceSettled = runs.tries.filter((t) => isVoiceEngine(t.model) && tries.byId[t.id] && tries.byId[t.id].status !== "working").length;
   const voice = useVoiceEngine({ on: voiceOn, draft, setDraft, character, seconds: (url) => sizes.get(url)?.seconds ?? null, add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })), settled: voiceSettled });
+  // VE8: its failed tries whose dub is done go on from it
+  const voiceResume = useVoiceResume({ allowed: voice.allowed, tries: runs.tries, views: tries.byId, errs, add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
   const sc = useSeedanceCreative({ on: scOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
   const hw = useHappyWan({ on: hwOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
   const krea2 = useKrea2Press({ on: krea2On, draft, character, setDraft, add: runs.add, drop: runs.drop, select: setSel });
@@ -1359,6 +1363,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // PF-6 (OP3): the 1 Hz clock lives in the <Elapsed> leaf (it ticks only itself while it shows) — the page never takes
   // `now`, so a running try no longer redraws the whole Studio each second
   const shownNo = shown ? list.length - list.indexOf(shown) : 0;
+  const shownResume = shown && isVoiceEngine(shown.model) ? voiceResume.of(shown.id) : null;
   const shownUrl = v?.status === "done" ? v.url : null;
   // RV1c Part B: the try's voice — "Adding her voice…", then the voiced video on show (the silent original one click away)
   const shownPass = shown && shown.take === null && passOn ? voicePass.stateOf(shown.id) : ({ kind: "none" } as const);
@@ -2042,6 +2047,14 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         <Media key={outUrl} url={outUrl} kind={v.kind} big controls={false} />
                       </span>
                     </div>
+                  ) : shownResume && shown ? (
+                    <VoiceResume
+                      view={shownResume}
+                      api={voiceResume}
+                      line={!!shown.prompt?.trim()}
+                      noOf={(id) => { const i = list.findIndex((t) => t.id === id); return i < 0 ? null : list.length - i; }}
+                      onShow={setSel}
+                    />
                   ) : (
                     <div className={`bp-media wait${shownErr ? " bad" : ""}`}>
                       {shownErr ? (

@@ -1,0 +1,11 @@
+/* VE8 (2026-12-14): a failed Dubbing + Lip-sync try that can go on from its dub (VoiceResume.tsx), in the output's place.
+   Tokens only (docs/DESIGN.md). */
+.bp-media.vr{overflow-y:auto;aspect-ratio:auto;width:min(100%,320px)}
+.vr-in{box-sizing:border-box;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:18px;text-align:center}
+.vr-in>b{font-size:13px;font-weight:600;line-height:1.45;color:var(--m-ink);text-wrap:balance}
+.vr-why{font-size:12px;line-height:1.45;color:var(--m-mute);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.vr-lip{display:flex;align-items:center;gap:8px;max-width:100%}
+.vr-lip .l{font-size:12.5px;color:var(--m-mute)}
+.vr .bp-gen,.vr .bp-hbtn{flex:none;max-width:100%;white-space:nowrap}
+.vr-all .pr{opacity:.7}
+.vr-all:disabled{opacity:.45}

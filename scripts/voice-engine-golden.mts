@@ -23,6 +23,13 @@ import { DUB_V2_CREDITS_PER_SEC, dubPriceOf } from "@/lib/dubbing/price";
 import { elCreditsLeft, elCreditsLine, elCreditsOf, elCreditsOfRoute, elCreditsTip, elShortfallOf, elShortfallText } from "@/lib/dubbing/credits";
 import { forgetElCredits, readElCredits } from "@/lib/dubbing/subscription";
 import { DUB_LANGUAGES, DUB_TARGET_LANGUAGES } from "@/lib/dubbing/languages";
+import { storageBase } from "@/lib/brand";
+import { VOICE_STEP, voiceResumeDefinition } from "@/lib/voiceEngine/model";
+import { RESUME_WORDS, isRefusal, keptAudioOf, resumeBodyOf, resumeOfPress, type ResumeReads } from "@/lib/voiceEngine/resume";
+import { isSpent, lipWhy, resumableOf, resumeLipOf, resumeUsd, resumedBy, voiceResumeBodies, type ResumeRow } from "@/lib/studio/voiceResume";
+import { tryOfRun } from "@/lib/studio/stripRead";
+import { voicePress } from "@/app/api/studio/voice/_press";
+import type { WorkflowRunRow, WorkflowStepRow } from "@/lib/workflows/types";
 
 let n = 0;
 const ok = (name: string, f: () => void) => {
@@ -519,5 +526,167 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
     for (const k of Object.keys(process.env)) if (!(k in env0)) delete process.env[k];
     Object.assign(process.env, env0);
   }
+}
+// ═══ VE8 (2026-12-14): a try whose lip-sync failed, resumed with its dub (docs/changes/2026-12-14-dub-resume-ve8.md) ═══
+{
+  const RUN = "aaaaaaaa-1111-4111-8111-111111111111";
+  const NEXT = "bbbbbbbb-2222-4222-8222-222222222222";
+  const SESSION = "cccccccc-3333-4333-8333-333333333333";
+  const ME = "dddddddd-4444-4444-8444-444444444444";
+  const CHAR = "eeeeeeee-5555-4555-8555-555555555555";
+  const DUB = `${storageBase()}/generations/u/voice-engine/r/dub-1.mp3`;
+  // production's words, 2026-12-14
+  const SPENT = 'Step "lipsync": Lip-sync (LatentSync · WaveSpeed): WaveSpeed 400: Insufficient credits. Please top up your account to continue.';
+  const REEL = `${storageBase()}/uploads/a.mp4`;
+  type Row = Record<string, unknown>;
+  const runOf = (o: Row = {}) =>
+    ({
+      id: RUN, workflow_slug: VOICE_SLUG, status: "failed", items: null, error: SPENT, definition: voiceDefinition,
+      inputs: { video: REEL, target: "es", similarity: 10, characterId: CHAR, veed: false },
+      params: { characterId: CHAR, studio: { v: 1, model: VOICE_ENGINE, prompt: "", pictures: [{ url: REEL, kind: "video", label: "Reel" }], settings: { target: "es", lip: "latentsync" }, characterId: CHAR, session: SESSION } },
+      ...o,
+    }) as unknown as WorkflowRunRow;
+  const stepsOf = (voice: Row = {}, lip: Row = {}) =>
+    [
+      { key: VOICE_STEP.voice, status: "done", outputs: { audio: DUB }, error: null, ...voice },
+      { key: VOICE_STEP.latentsync, status: "failed", outputs: null, error: SPENT, ...lip },
+      { key: VOICE_STEP.veed, status: "skipped", outputs: null, error: null },
+    ] as unknown as WorkflowStepRow[];
+  const reads = (run: WorkflowRunRow | null, steps: WorkflowStepRow[] = stepsOf(), resumed = false): ResumeReads => ({
+    run: async (userId, id) => (run && userId === ME && id === run.id ? run : null),
+    steps: async () => steps,
+    resumed: async () => resumed,
+  });
+  const ask = { resume: RUN, lip: "veed", id: NEXT };
+
+  // ── the Studio's reading ──
+  const rowsOf = (voice: Partial<ResumeRow> = {}, lip: Partial<ResumeRow> = {}): ResumeRow[] => [
+    { run_id: RUN, key: VOICE_STEP.voice, status: "done", error: null, audio: DUB, ...voice },
+    { run_id: RUN, key: VOICE_STEP.latentsync, status: "failed", error: SPENT, audio: null, ...lip },
+    { run_id: RUN, key: VOICE_STEP.veed, status: "skipped", error: null, audio: null },
+  ];
+  const seen = { id: RUN, error: SPENT, given: null, reel: REEL };
+  ok("VE8 · a failed try reads as resumable only when its dub is kept and no lip-sync worked", () => {
+    const r = resumableOf(seen, rowsOf());
+    assert.deepEqual(r, { id: RUN, lip: "latentsync", meant: "latentsync", spent: true, why: "WaveSpeed has no credits left.", raw: SPENT, reel: REEL });
+    assert.equal(resumableOf(seen, rowsOf({ status: "failed", audio: null })), null, "the dub failed");
+    assert.equal(resumableOf(seen, rowsOf({ audio: null })), null, "a dub with no audio");
+    assert.equal(resumableOf(seen, []), null, "no step");
+    assert.equal(resumableOf(seen, rowsOf().map((x) => ({ ...x, run_id: NEXT }))), null, "another run's steps");
+    assert.equal(resumableOf(seen, rowsOf({}, { status: "done" })), null, "a lip-sync done");
+    assert.ok(resumableOf({ ...seen, given: DUB }, rowsOf({ status: "failed", audio: null }, { status: "pending", error: null })), "a resumed run an older worker stopped at its first step");
+    const stopped = resumableOf({ ...seen, error: null }, [rowsOf()[0], { ...rowsOf()[1], status: "skipped", error: null }, { ...rowsOf()[2], status: "cancelled" }]);
+    assert.deepEqual([stopped?.lip, stopped?.meant, stopped?.why], [null, "veed", ""], "cancelled before the lip-sync: no failure is claimed");
+  });
+  ok("VE8 · the model offered: the one that failed, the other one when its credits ran out", () => {
+    assert.equal(resumeLipOf({ meant: "latentsync", spent: false }), "latentsync");
+    assert.equal(resumeLipOf({ meant: "veed", spent: false }), "veed");
+    assert.equal(resumeLipOf({ meant: "latentsync", spent: true }), "veed");
+    assert.equal(resumeLipOf({ meant: "veed", spent: true }), "latentsync");
+    assert.ok(isSpent(SPENT) && !isSpent("WaveSpeed 500: the model crashed"));
+    assert.equal(lipWhy('Step "lipsync": Lip-sync (LatentSync · WaveSpeed): No face was found.', "latentsync"), "LatentSync: No face was found.");
+    assert.match(lipWhy("", "veed"), /gave no reason/);
+  });
+  ok("VE8 · the price is the lip-sync's alone; a length not known gives no figure", () => {
+    assert.equal(resumeUsd("latentsync", [20]), lipUsdOf("latentsync", 20));
+    assert.equal(resumeUsd("veed", [20, 30]), Math.round((lipUsdOf("veed", 20)! + lipUsdOf("veed", 30)!) * 10000) / 10000);
+    assert.equal(resumeUsd("veed", [20, null]), null);
+    assert.equal(resumeUsd("veed", []), null);
+  });
+  ok("VE8 · Resume all: one body per failed try, each its own run id, the same model, no file address", () => {
+    let i = 0;
+    const bodies = voiceResumeBodies([RUN, NEXT, RUN], "veed", SESSION, () => `new-${++i}`);
+    assert.deepEqual(bodies, [{ id: "new-1", resume: RUN, lip: "veed", session: SESSION }, { id: "new-2", resume: NEXT, lip: "veed", session: SESSION }]);
+    assert.ok(!JSON.stringify(bodies).includes("http"));
+  });
+  ok("VE8 · the strip knows what a try resumed, and a failed try its latest resume", () => {
+    const at = "2026-12-14T02:00:00Z";
+    const plain = tryOfRun(RUN, at, runOf().params as Parameters<typeof tryOfRun>[2]);
+    const stamped = { studio: { ...(runOf().params as { studio: Row }).studio, resumeOf: RUN } } as Parameters<typeof tryOfRun>[2];
+    assert.ok(!("resumeOf" in plain), "a try that resumes nothing is as before");
+    assert.equal(tryOfRun(NEXT, at, stamped).resumeOf, RUN);
+    const tries = [{ id: "a", at: 1 }, { id: "b", at: 2, resumeOf: "a" }, { id: "c", at: 3, resumeOf: "a" }];
+    assert.equal(resumedBy(tries).get("a"), "c");
+    assert.equal(resumedBy(tries, (id) => id === "c").get("a"), "b");
+    assert.equal(resumedBy(tries, () => true).size, 0);
+  });
+
+  // ── the server ──
+  ok("VE8 · the new run's body comes from the failed run's own rows: its reel, its dub, its stamp, the model picked", () => {
+    const b = resumeBodyOf(runOf(), stepsOf(), { lip: "veed", id: NEXT, session: undefined }) as Row & { studio: Row };
+    assert.deepEqual(b.inputs, { video: REEL, audio: DUB, characterId: CHAR, veed: true });
+    assert.equal(b.id, NEXT);
+    assert.equal(b.studio.resumeOf, RUN);
+    assert.equal(b.studio.session, SESSION);
+    assert.deepEqual(b.studio.settings, { target: "es", lip: "veed" });
+    assert.deepEqual(b.studio.pictures, [{ url: REEL, kind: "video", label: "Reel" }]);
+  });
+  ok("VE8 · a resumed run that fails is resumable too, even one an older worker stopped at its first step", () => {
+    const given = { definition: voiceResumeDefinition, inputs: { video: REEL, audio: DUB, veed: true } };
+    assert.equal(keptAudioOf(runOf(given), stepsOf()), DUB);
+    assert.equal(keptAudioOf(runOf(given), stepsOf({ status: "failed", outputs: null })), DUB);
+    assert.equal(keptAudioOf(runOf({ inputs: { video: REEL, audio: DUB } }), stepsOf({ status: "failed", outputs: null })), null, "an `audio` in a plain run's inputs is nothing");
+    assert.equal(keptAudioOf(runOf(), stepsOf({ outputs: { audio: "https://evil.example/a.mp3" } })), null, "not our storage");
+  });
+  ok("VE8 · the resumed run's outline: valid, the same recipe, the plain outline has no `audio`", () => {
+    const wf = systemWorkflow(voiceResumeDefinition);
+    assert.equal(recipeForNewRun({ id: null, slug: wf.slug, version: wf.version, definition: wf.definition })?.slug, VOICE_SLUG);
+    assert.deepEqual(providersOfRun(wf.definition.steps, { video: REEL, audio: DUB, veed: false }), []);
+    assert.deepEqual(providersOfRun(wf.definition.steps, { video: REEL, audio: DUB, veed: true }), ["atlas"]);
+    assert.ok(!voiceDefinition.inputs.some((i) => i.key === "audio"));
+    assert.deepEqual(voiceResumeDefinition.steps.map((x) => x.key), voiceDefinition.steps.map((x) => x.key));
+    assert.equal(voiceResumeDefinition.steps[0].kind, "script", "a worker that does not know `audio` refuses this step, free");
+    assert.deepEqual(voiceResumeDefinition.steps.slice(1), voiceDefinition.steps.slice(1));
+  });
+  await okA("VE8 · each refusal in its words, nothing made", async () => {
+    const no = async (r: ResumeReads, body: Row, user = ME) => {
+      const x = await resumeOfPress(r, user, body);
+      assert.ok(isRefusal(x), JSON.stringify(x));
+      return [x.status, x.error];
+    };
+    assert.deepEqual(await no(reads(runOf()), { ...ask, resume: "nope" }), [400, RESUME_WORDS.ask]);
+    assert.deepEqual(await no(reads(runOf()), { ...ask, lip: "sora" }), [400, RESUME_WORDS.ask]);
+    assert.deepEqual(await no(reads(null), ask), [404, RESUME_WORDS.none]);
+    assert.deepEqual(await no(reads(runOf()), ask, "99999999-9999-4999-8999-999999999999"), [404, RESUME_WORDS.none], "another account's run");
+    assert.deepEqual(await no(reads(runOf({ workflow_slug: "character-swap" })), ask), [400, RESUME_WORDS.other]);
+    for (const status of ["queued", "running", "paused"]) assert.deepEqual(await no(reads(runOf({ status })), ask), [409, RESUME_WORDS.going]);
+    assert.deepEqual(await no(reads(runOf({ status: "done" })), ask), [409, RESUME_WORDS.worked]);
+    assert.deepEqual(await no(reads(runOf(), stepsOf({ status: "failed", outputs: null })), ask), [400, RESUME_WORDS.noDub]);
+    assert.deepEqual(await no(reads(runOf(), stepsOf({ outputs: {} })), ask), [400, RESUME_WORDS.noDub]);
+    assert.deepEqual(await no(reads(runOf({ inputs: { target: "es" } })), ask), [400, RESUME_WORDS.noReel]);
+    assert.deepEqual(await no(reads(runOf(), stepsOf(), true), ask), [409, RESUME_WORDS.twice]);
+  });
+  await okA("VE8 · the route: file addresses sent by the client are never used, for a resume or a plain press", async () => {
+    const made: Row[] = [];
+    const given = {
+      requireUser: async () => ({ id: ME }), admin: () => ({}), quoteRun: async (_a: unknown, _u: unknown, e: unknown) => e, missingKeys: async () => [], actorOf: async (u: unknown) => u, memberCap: async () => null,
+      workerReady: () => true, originalsOfFiles: async () => [], savedLooks: async () => new Map(), ownsCharacter: async () => true, ownedIds: async () => [ME],
+      createRun: async (_a: unknown, input: Row) => { made.push(input); throw new Error("golden: stopped at createRun"); },
+    } as unknown as Parameters<typeof voicePress>[2];
+    const press = (body: Row, r?: ResumeReads) => voicePress(new Request("https://app.golden.test/api/studio/voice", { method: "POST", body: JSON.stringify(body) }), ME, given, r);
+    const EVIL = `${storageBase()}/uploads/someone-else.mp3`;
+    const log = console.error;
+    console.error = () => {}; // the fake createRun's stop is logged by the route
+    try {
+      await press({ ...ask, audio: EVIL, video: EVIL, inputs: { video: EVIL, audio: EVIL }, studio: { resumeOf: NEXT } }, reads(runOf()));
+      assert.equal(made.length, 1, "the resume reached createRun");
+      const r = made[0] as { inputs: Row; workflow: { definition: unknown; slug: string }; params: { studio: Row } };
+      assert.deepEqual([r.inputs.video, r.inputs.audio, r.inputs.veed], [REEL, DUB, true]);
+      assert.equal(r.workflow.slug, VOICE_SLUG);
+      assert.equal((r.workflow.definition as typeof voiceResumeDefinition).steps[0].kind, "script");
+      assert.equal(r.params.studio.resumeOf, RUN);
+      assert.ok(!JSON.stringify(r).includes("someone-else"));
+      const refused = await press({ ...ask }, reads(runOf({ status: "running" })));
+      assert.deepEqual([refused.status, ((await refused.json()) as Row).error], [409, RESUME_WORDS.going]);
+      assert.equal(made.length, 1);
+      await press({ inputs: { video: REEL, target: "es", audio: EVIL } });
+      assert.equal(made.length, 2, "the plain press runs, its audio dropped");
+      const p = made[1] as { inputs: Row; workflow: { definition: typeof voiceDefinition } };
+      assert.ok(!("audio" in p.inputs));
+      assert.equal(p.workflow.definition.steps[0].kind, voiceDefinition.steps[0].kind);
+    } finally {
+      console.error = log;
+    }
+  });
 }
 console.log(`voice-engine golden: ${n}/${n}`);

@@ -14,10 +14,12 @@ import { missingColumn } from "@/lib/team";
 import { remakeOf } from "@/lib/studio/carouselSteps";
 import { isDescribeEngine } from "@/lib/studio/describeEngine";
 import { isKrea2Engine } from "@/lib/studio/krea2Engine";
+import { resumeOfStamp } from "@/lib/studio/voiceResume";
 
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
  *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1); `session` = the Studio session it was made in (SS1; none = from before sessions) */
-export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null; refs?: string[]; visit?: Visit; used?: TryUsed };
+export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null; refs?: string[]; visit?: Visit; used?: TryUsed; resumeOf?: string };
+/* VE8: `resumeOf` = the failed Dubbing + Lip-sync try whose dub this one took (its stamp's, lib/studio/voiceResume.ts) */
 /* OP9 A1: `visit` = a try opened by its link (?open=), put in the session it was opened into (lib/studio/session.ts
  * sessionOfOpened) and shown there for this visit, made before a clear or taken out by hand BEFORE the open or not */
 /* RD1b: `refs` = the stamp's reference pictures (its picture urls, no video) — Save to Library's guess of whose Raw the
@@ -73,6 +75,7 @@ export function tryOfRun(id: string, createdAt: string, params: Params): StudioT
   const template = readTemplateRef(params?.studio?.template);
   const basedOn = readTemplateRef(params?.studio?.basedOn);
   const refs = stampRefsOf(readStudioStamp(params?.studio)?.pictures);
+  const resumeOf = resumeOfStamp(params?.studio);
   return {
     id,
     at,
@@ -86,6 +89,7 @@ export function tryOfRun(id: string, createdAt: string, params: Params): StudioT
     ...(typeof prompt === "string" && prompt ? { prompt } : {}),
     ...(typeof her === "string" && her ? { characterId: her } : {}),
     ...(refs.length ? { refs } : {}),
+    ...(resumeOf ? { resumeOf } : {}),
   };
 }
 
