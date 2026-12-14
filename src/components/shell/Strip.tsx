@@ -237,12 +237,10 @@ export function StripView({ active, name, running, group = null, groupEvents = {
   );
 }
 
-export default function Strip({ pathname, name, email, rv = false, viewAs }: {
+export default function Strip({ pathname, name, email, viewAs }: {
   pathname: string;
   name: string;
   email: string | null;
-  /** the RealVoice preview gate (AccountInfo.rv): the account menu offers Dubbing (DB1) */
-  rv?: boolean;
   /** VA1: "View as a manager" offered (AccountInfo.viewAs): the account menu's row */
   viewAs?: ViewAsState;
 }) {
@@ -330,7 +328,7 @@ export default function Strip({ pathname, name, email, rv = false, viewAs }: {
           onMenu={toggleMenu}
         />
       )}
-      {menuOpen && phone && <AccountMenu phone name={name} email={email} dubbing={rv} viewAs={viewAs} onClose={closeMenu} />}
+      {menuOpen && phone && <AccountMenu phone name={name} email={email} viewAs={viewAs} onClose={closeMenu} />}
       <StripView
         active={active}
         name={name}
@@ -338,7 +336,7 @@ export default function Strip({ pathname, name, email, rv = false, viewAs }: {
         group={phone ? null : group}
         groupEvents={groupEvents}
         menuOpen={menuOpen}
-        menu={menuOpen && !phone ? <AccountMenu name={name} email={email} dubbing={rv} viewAs={viewAs} onClose={closeMenu} /> : null}
+        menu={menuOpen && !phone ? <AccountMenu name={name} email={email} viewAs={viewAs} onClose={closeMenu} /> : null}
         onSearch={openSearch}
         onMenu={toggleMenu}
       />

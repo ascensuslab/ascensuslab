@@ -7,10 +7,9 @@
 //   GET  /v1/dubbing/project/{id}/language/{lang}  → status queued | processing | completed | stale | failed,
 //        outputs.lossless_audio = a signed FLAC (≥ 1 h) once completed
 // Speaker similarity = cloning_strength, 0–10 (ElevenLabs' default 7; ours 10, as he sets it). The project API answers
-// the dubbed AUDIO only (no video) — all the lip-sync needs. Adam's Dubbing page (lib/dubbing, the old /v1/dubbing
-// endpoints) is not touched and does not list these. The key (ELEVENLABS_API_KEY) never leaves the server. Refusals are
-// thrown as "ElevenLabs <http>[ [<code>]]: <message>" like lib/dubbing/eleven.ts, so dubFailureOf reads them. SERVER ONLY
-// (the pure parts are exported for the golden).
+// the dubbed AUDIO only (no video) — all the lip-sync needs. The key (ELEVENLABS_API_KEY) never leaves the server.
+// Refusals are thrown as "ElevenLabs <http>[ [<code>]]: <message>", so dubFailureOf (lib/dubbing/model.ts) reads them.
+// SERVER ONLY (the pure parts are exported for the golden).
 import { elProjectOf, elRefusalText } from "@/lib/dubbing/eleven";
 import { DUB_V2_MODEL, similarityOf } from "@/lib/voiceEngine/model";
 import { BusyError, isBusyRefusal } from "@/lib/voiceEngine/turn";

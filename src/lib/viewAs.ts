@@ -9,7 +9,7 @@
 //     by anyone, it can only take their own rights away.
 //   - The person stays signed in as themself: their own account, their own data. In a team an owner reads as a manager;
 //     in a personal account they stay its owner (a manager owns their personal account too) — only the agency's extras
-//     (RealVoice, Dubbing, the Voice engine, New models) go.
+//     (RealVoice, the Voice engine, New models) go.
 
 import type { TeamRole } from "@/lib/team";
 

@@ -38,7 +38,7 @@ import RunTray from "@/components/runTray/RunTray";
  *  this person (absent = not), and whether it is on — the account menu's row, the notice on top of every page. */
 export type AccountInfo = { name: string; email: string | null; rv?: boolean; viewAs?: ViewAsState;
   /** AU1 (2026-12-12): the Video Studio's "Her voice" row (RV1c) — only a login on RV_PREVIEW_EMAILS (Adam's list); the
-   *  agency's other owners pass the RV gate (Dubbing, Make her say, the Voice engine) but not this (Bartolic: "hide this") */
+   *  agency's other owners pass the RV gate (Make her say, the Voice engine) but not this (Bartolic: "hide this") */
   herVoice?: boolean };
 const AccountCtx = createContext<AccountInfo>({ name: "", email: null });
 export function AccountProvider({ account, children }: { account: AccountInfo; children: ReactNode }) {
@@ -94,7 +94,7 @@ function Frame({ account, children }: { account: AccountInfo; children: React.Re
     <>
       <div className="st-app" data-tabbar={slots.tabBarHidden ? "off" : undefined}>
         <Ambient />
-        <Strip pathname={pathname} name={account.name} email={account.email} rv={account.rv === true} viewAs={account.viewAs} />
+        <Strip pathname={pathname} name={account.name} email={account.email} viewAs={account.viewAs} />
         <main className="st-panel">{children}</main>
         {/* the page (`current`) ticks its row in the Create / Media sheets */}
         {!slots.tabBarHidden && <TabBar active={phoneTabOf(destOf(pathname), pushed)} current={destOf(pathname)} />}

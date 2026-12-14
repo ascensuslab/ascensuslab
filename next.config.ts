@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
   // trip to the function in Frankfurt and the Studio paints its kept tries at once (studio/play/openKept.ts).
   // Safe because no (app) page holds data that a write changes in its server render: every list (Feed, Library, Saved,
   // Trending, History, the Studio) reads in the browser on mount, and a page is remounted on every visit, so its hooks
-  // read fresh anyway. The server passes that a page does are stable or a redirect: dubbing's gate, feed's trashReady,
+  // read fresh anyway. The server passes that a page does are stable or a redirect: feed's trashReady,
   // o/[labId] and playground (the audit's read of main, 12-13). router.refresh() (account name, sign-in, sign-out) still
   // drops the cache.
   // The lock window: a cached return makes no server request, so the middleware's account check (lib/mwLock.ts) runs at
@@ -81,8 +81,7 @@ const nextConfig: NextConfig = {
     "/api/search": [...SHARP_LINUX],
     "/api/models/estimate": [...SHARP_LINUX],
     // RV1a (2026-12-05, docs/VOICE.md): RealVoice mixes the voice note with ffmpeg (src/lib/voice/mixer.ts) and measures
-    // the MP3 — every route under /api/voice (say spawns it; the others share its module graph). DB2 (2026-12-12): the
-    // dubbing routes spawn it too (src/lib/dubbing/media.ts: the From / To cut, the dubbed track laid on the video).
+    // the MP3 — every route under /api/voice (say spawns it; the others share its module graph).
     "/api/voice": ["./node_modules/ffmpeg-static/ffmpeg"],
     // VE1 (2026-12-12): a Voice run's step (the worker's signed call) says her line and takes a dub's audio out
     "/api/webhooks/voice-step": ["./node_modules/ffmpeg-static/ffmpeg"],
@@ -150,6 +149,8 @@ const nextConfig: NextConfig = {
       { source: "/agent/:path*", destination: "/history", permanent: false },
       { source: "/reviews", destination: "/history", permanent: false },
       { source: "/reviews/:path*", destination: "/history", permanent: false },
+      // DB4: the Dubbing page (removed 2026-12-14) → the Video Studio, whose Dubbing + Lip-sync engine replaces it.
+      { source: "/dubbing", destination: "/studio?kind=video", permanent: false },
       // The workflow editor is gone (content runs are recipes, docs/RECIPES.md): its addresses land on the Studio (308).
       { source: "/workflows", destination: "/studio", permanent: true },
       { source: "/workflows/:path*", destination: "/studio", permanent: true },
