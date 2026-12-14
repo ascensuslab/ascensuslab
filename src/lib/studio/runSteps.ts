@@ -6,7 +6,7 @@
 // prompt as sent, Neon's draft and the checker's problems), its settings, model, time and cost; the steps still to come
 // wait in order (read from the run's own inputs: the Control, the Scene tick). View only. PURE.
 
-import { HW_REF_NAMES, HW_STEP, hwControlOf, hwHasScene, hwImagesOf, hwIsDepth, type HwControl, type HwRefs } from "@/lib/happywan/model";
+import { HW_BODY_PARTS, HW_REF_NAMES, HW_STEP, hwBodyWordsOf, hwControlOf, hwHasScene, hwImagesOf, hwIsDepth, type HwBody, type HwControl, type HwOutfit, type HwRefs } from "@/lib/happywan/model";
 import { SC_STEP } from "@/lib/seedanceCreative/model";
 import { HW_ENGINE } from "@/lib/studio/happywanEngine";
 import { SC_ENGINE } from "@/lib/studio/seedanceCreative";
@@ -172,16 +172,43 @@ export function hwPlanOf(inputs: Obj): string[] {
   // readHwAsk's rule: the tick, a Control that has a scene, and no own prompt without {scene}
   const own = str(inputs.prompt).trim();
   if (inputs.scene === true && hwHasScene(c) && (!own || own.includes("{scene}"))) plan.push(HW_STEP.scene);
+  // OF1: Gemini reads her pictures (with one frame of the clip) unless her own prompt was typed into the API
+  if (inputs.sort === true && !own) plan.push(HW_STEP.frame, HW_STEP.sort);
   plan.push(HW_STEP.prompt, HW_STEP.video);
   return plan;
 }
 
-/** her pictures' names by url (Face, Angle … More of her), as the prompt step put them in order. Pure. */
+/** her pictures' names by url (Face, Angle … More of her, Outfit), as the prompt step put them in order (a run from
+ *  before OF1 kept its one outfit in refs.outfit). Pure. */
 function hwImageNames(r: StepRead | undefined): Map<string, string> {
   const refs = inp(r, "refs");
   if (!isObj(refs)) return new Map();
   const extras = urls(inp(r, "extras"));
-  return new Map(hwImagesOf(refs as HwRefs, extras).map((x) => [x.url, x.key === "extra" ? "More of her" : HW_REF_NAMES[x.key]]));
+  const listed = (Array.isArray(inp(r, "outfits")) ? (inp(r, "outfits") as unknown[]) : []).flatMap((o): HwOutfit[] => (isObj(o) && isUrl(o.url) ? [{ url: o.url, words: str(o.words) }] : []));
+  const outfits = listed.length ? listed : isUrl(refs.outfit) ? [{ url: refs.outfit, words: "" }] : [];
+  // her grey swap pictures as the prompt named them (a run from before OF1 named bust and body grey always)
+  const g = inp(r, "grey");
+  const grey = { bust: isObj(g) ? g.bust === true : true, body: isObj(g) ? g.body === true : true };
+  const nameOf = (k: keyof typeof HW_REF_NAMES) => (k === "bust" || k === "body") && grey[k] ? `${HW_REF_NAMES[k]}, grey` : HW_REF_NAMES[k];
+  return new Map(hwImagesOf(refs as HwRefs, extras, outfits).map((x) => [x.url, x.key === "extra" ? "More of her" : x.key === "outfit" ? "Outfit" : nameOf(x.key)]));
+}
+
+/** OF1: what Gemini read, in words — her body (its grades' words), how she wears the outfit, each added picture's job,
+ *  an outfit's words. Pure. */
+function hwReadText(r: StepRead | undefined): string | null {
+  const j = out(r, "json");
+  if (!isObj(j)) return str(out(r, "text")).trim() || null;
+  const lines: string[] = [];
+  if (isObj(j.body)) {
+    const b = j.body;
+    const g = Object.fromEntries(HW_BODY_PARTS.map((k) => [k, Number.isInteger(b[k]) ? Math.min(5, Math.max(0, b[k] as number)) : 0])) as HwBody;
+    const words = hwBodyWordsOf(g);
+    if (words) lines.push(`Body (${HW_BODY_PARTS.filter((k) => g[k]).map((k) => `${k} ${g[k]}`).join(", ")}): ${words}`);
+  }
+  if (str(j.wear).trim()) lines.push(`Outfit on her: ${str(j.wear).trim()}`);
+  for (const x of Array.isArray(j.her) ? j.her : []) if (isObj(x)) lines.push(`Picture ${x.picture}: ${str(x.shows)}${x.face_visible === true ? ", face in view" : ""} · ${str(x.what)}`);
+  for (const x of Array.isArray(j.outfits) ? j.outfits : []) if (isObj(x)) lines.push(`Outfit picture ${x.picture}: ${str(x.clothes)}`);
+  return lines.join("\n") || null;
 }
 
 function hwSpecs(run: RunRead): Record<string, Spec> {
@@ -233,6 +260,19 @@ function hwSpecs(run: RunRead): Record<string, Spec> {
     },
     [HW_STEP.clayFit]: { key: HW_STEP.clayFit, name: "3D previs fitted", build: (r) => ({ line: "Clip size · 30 fps", media: one(madeUrl(r), "The 3D previs, fitted") }) },
     [HW_STEP.scene]: { key: HW_STEP.scene, name: "Scene description", build: (r) => ({ line: "Gemini 3.8 Flash", text: str(out(r, "text")).trim() || null, textLabel: "Scene" }) },
+    [HW_STEP.frame]: { key: HW_STEP.frame, name: "Reel frame", build: (r) => ({ line: "For the read only", media: one(madeUrl(r), "One frame of the clip") }) },
+    [HW_STEP.sort]: {
+      key: HW_STEP.sort, name: "Her pictures read",
+      build: (r) => {
+        const frame = madeUrl(run.steps.find((x) => x.key === HW_STEP.frame));
+        return {
+          line: "Gemini 3.8 Flash",
+          text: hwReadText(r),
+          textLabel: "What it read",
+          media: urls(inp(r, "images")).map((u, i) => ({ url: u, kind: kindOf(u), label: u === frame ? "The reel frame (context only)" : `Picture ${i + 1}` })),
+        };
+      },
+    },
     [HW_STEP.prompt]: { key: HW_STEP.prompt, name: "Full prompt", build: (r) => ({ line: str(inputs.prompt).trim() ? "Your prompt" : "The engine's", text: str(out(r, "prompt")).trim() || null }) },
     [HW_STEP.video]: {
       key: HW_STEP.video, name: "HappyWan",

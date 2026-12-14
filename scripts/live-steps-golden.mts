@@ -8,6 +8,8 @@
 //   O  LS3: the model step stands out (main) with its prompt (Show · Copy) and "Open in <model>" once its inputs are
 //      known; its call as that model's own in the Studio (the app's tags, files by kind in order, plain settings only, never
 //      the run's fields) and the bar's draft it opens
+//   H  OF1 (docs/changes/2026-12-14-motion-picture-jobs-of1.md): the read (reel frame, Gemini) in the plan, what it read in
+//      words, her pictures named grey only as the prompt named them, the outfits last
 //   E  the engines that show steps
 // `npm run live-steps:golden`.
 import { strict as assert } from "node:assert";
@@ -125,6 +127,30 @@ ok("a run that ended: no step waits; a step still running was stopped; a failed 
   const stopped = hwLiveSteps({ inputs: { control: "skeleton" }, steps: [hwDone[0], row("points", "running")], ended: true });
   assert.equal(states(stopped), "clip:done,points:failed");
   assert.equal(stopped[1].error, "Stopped");
+});
+ok("OF1: the read (one reel frame, then Gemini) before the prompt; what it read in words; her pictures named as the prompt named them, the outfits last", () => {
+  assert.equal(hwPlanOf({ control: "depthFace", scene: false, sort: true }).join(","), "clip,depth,depthFit,faceMarks,frame,sort,prompt,video");
+  assert.equal(hwPlanOf({ control: "none", sort: true, prompt: "my words" }).join(","), "clip,prompt,video");
+  const outfits = [{ url: U("top.png"), words: "a white top" }, { url: U("skirt.png"), words: "" }];
+  const steps: StepRead[] = [
+    row("clip", "done", { outputs: { url: U("clip.mp4"), cut: 10 } }),
+    row("frame", "done", { outputs: { url: U("frame.png") } }),
+    row("sort", "done", {
+      usd: 0.005,
+      inputs: { images: [U("bust.png"), U("body.png"), U("top.png"), U("frame.png")] },
+      outputs: { json: { body: { bust: 5, waist: 2, hips: 4, thighs: 3, butt: 3 }, wear: "The top sits tight across her bust.", her: [], outfits: [{ picture: 3, clothes: "a white top" }] } },
+    }),
+    row("prompt", "done", { inputs: { refs: { ...refs, angle: null, expressions: null }, extras: [], outfits, grey: { bust: false, body: true } } }),
+    row("video", "done", { inputs: { reference_videos: [U("drv.mp4")], reference_images: [refs.face, refs.bust, refs.body, U("top.png"), U("skirt.png")] } }),
+  ];
+  const l = hwLiveSteps({ inputs: { control: "none", sort: true }, steps, ended: true });
+  assert.equal(keys(l), "clip,frame,sort,prompt,video");
+  const read = l.find((s) => s.key === HW_STEP.sort)!;
+  assert.equal(read.textLabel, "What it read");
+  assert.match(read.text!, /^Body \(bust 5, waist 2, hips 4, thighs 3, butt 3\): She has /);
+  assert.match(read.text!, /\nOutfit on her: The top sits tight across her bust\.\nOutfit picture 3: a white top$/);
+  assert.deepEqual(read.media!.map((m) => m.label), ["Picture 1", "Picture 2", "Picture 3", "The reel frame (context only)"]);
+  assert.deepEqual(l.find((s) => s.key === HW_STEP.video)!.media!.map((m) => m.label).slice(1), ["@Image1 · Face", "@Image2 · Bust", "@Image3 · Body, grey", "@Image4 · Outfit", "@Image5 · Outfit"]);
 });
 ok("the skeleton's steps; the 3D previs shows its own prompt; her 360° videos after the driver", () => {
   const sk = hwLiveSteps({

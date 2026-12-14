@@ -336,7 +336,7 @@ function LibraryFeed({ characters, character }: { characters: CharacterWithAsset
   ) : (
     <Grid>
       {list.map((it) => {
-        const pic: StudioPic = { url: it.url, kind: kindOfUrl(it.url), label: libraryLabel(it), from: "Library" };
+        const pic: StudioPic = { url: it.url, kind: kindOfUrl(it.url), label: libraryLabel(it), from: "Library", lib: it.kind };
         return <Tile key={it.id} k={`lib:${it.id}`} item={{ from: "pic", pic }} still={ownStill(it.url)} video={pic.kind === "video" ? it.url : null} label={pic.label} contain={it.kind !== "background"} />;
       })}
     </Grid>

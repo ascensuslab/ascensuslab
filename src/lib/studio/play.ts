@@ -7,6 +7,7 @@
 import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
 import { isOwnStorageUrl } from "@/lib/media";
 import { readOrigin, type Origin } from "@/lib/originals";
+import type { WardrobeKind } from "@/lib/wardrobe";
 import { stampCounts, templateGroupOf, templateStampOf, templateStanding, type PastPrompt, type TemplateTexts } from "@/lib/studio/templatePrompts";
 import { readHerVoiceDraft, type HerVoiceDraft } from "@/lib/voice/herVoice";
 import { isSoundUrl, readSounds, usedSounds, type StudioSound } from "@/lib/studio/sounds";
@@ -17,7 +18,8 @@ import { isSoundUrl, readSounds, usedSounds, type StudioSound } from "@/lib/stud
  *  (OG1): the Trending original it is, or was made from (a reel's frame, a cut) — lib/originals.ts. `poster` (VT1): a
  *  reel's still when it is not its file's own `<file>.poster.jpg` — a Trending reel's, as brought over (our storage only);
  *  the prompt's chip and the @ menu draw it. */
-export type StudioPic = { url: string; kind: "image" | "video"; label: string; from: string; off?: true; her?: HerOrigin; origin?: Origin; poster?: string };
+/** OF1: `lib` = a Library picture's kind (an outfit goes to Motion control's Outfits; not kept in the draft) */
+export type StudioPic = { url: string; kind: "image" | "video"; label: string; from: string; off?: true; her?: HerOrigin; origin?: Origin; poster?: string; lib?: WardrobeKind };
 /** CSW7: a picture that is one of her reference pictures — her id and its place among hers, as Her photos lists them
  *  (lib/blueprints/model.ts characterPictures' refs): "slot:4" (one of the 18 slots), "template:faces" (a made sheet),
  *  "url:<file>" (an extra). A picture without it is matched by its file against the previous character's pictures. */

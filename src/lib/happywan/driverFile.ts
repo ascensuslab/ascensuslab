@@ -1,6 +1,6 @@
 // HW1 (2026-12-12): the HappyWan swap's free steps as files — the media node's `points`, `driver` and (HFD1, 2026-12-13)
 // `face` ops on the worker. lib/happywan/driver.py runs in the worker image's own Python (trigger.config.ts poseLayer: MediaPipe 1.3.0 +
-// OpenCV + the three model files; POSE_PYTHON / POSE_MODELS point at them), on files this task downloaded itself. Its
+// OpenCV + the three model files, OF1: onnxruntime + DWPose's model for the skeleton; POSE_PYTHON / POSE_MODELS point at them), on files this task downloaded itself. Its
 // last stdout line is its JSON answer; a failure gives its last useful stderr line. SERVER ONLY.
 import { spawn } from "node:child_process";
 
