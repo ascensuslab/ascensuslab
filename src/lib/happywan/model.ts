@@ -152,10 +152,12 @@ Describe only what the depth map cannot carry:
 1. What is happening: the situation in one plain sentence (for example: she is filming herself in a gym mirror between sets; she waits by her motorcycle on a sunny street).
 2. The place: where it is, indoors or outdoors, and what it looks like: walls, floor, furniture, objects, plants, vehicles, with their colours and materials.
 3. The light: time of day, weather, where the light comes from, its colour and strength, shadows, any lamps, screens or neon.
-4. What happens in the background, in order: other people, animals, cars, water, trees, screens or lights that move or change, and when.
+4. What happens in the background, in order: other people, animals, cars, water, trees, screens or lights that move or change, scenery that passes by as she or the camera moves, and when.
 5. Objects she holds or uses (phone, cup, bag, bike, helmet): only what they are and their colours.
 
-Rules: describe only what is actually visible and do not guess beyond it. Ignore captions, stickers, usernames, watermarks and any on-screen text, and never mention them. Do not mention the video, the depth map, the pictures or the generator. Write one paragraph of plain English in the present tense, 80 to 140 words, ready to paste into a video prompt. No title, no list, no markdown.`;
+Places: most videos stay in one place, even when they cut between closer and wider shots of it. Then describe that one place once and never mention shots or cuts. Only when the video really moves to a different place, after a cut or a transition or as she travels (another room, from indoors to outdoors, a different street), describe each place in the order it appears, each with its own look and light, and say where it starts by the cut or the move, never in seconds (for example: after the first cut, ...; as she rides out onto the road, ...). Never split one place into several and never invent a change that is not in the video.
+
+Rules: describe only what is actually visible and do not guess beyond it. Ignore captions, stickers, usernames, watermarks and any on-screen text, and never mention them. Do not mention the video, the depth map, the pictures or the generator. Write one paragraph of plain English in the present tense, 80 to 140 words for one place and up to 200 for several, ready to paste into a video prompt. No title, no list, no markdown.`;
 export const HW_SCENE_ASK = "Describe the context of this video.";
 export const HW_OUTFIT_WORDS_MAX = 300;
 
