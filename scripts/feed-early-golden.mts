@@ -867,12 +867,14 @@ const run = (n: number) => R(n).toLowerCase();
 
 // ── (f) the runs replay = the store's own read, on the same world ──
 {
-  const { noteRunsRead } = await import("@/components/feed/useFeedRuns");
+  const { noteRunsRead, runUnread } = await import("@/components/feed/useFeedRuns");
   const { namedRunIdsOf } = await import("@/lib/feedRunRows");
   type Faults = import("./feed-first-fake").Faults;
+  const RUN_IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(run);
   const stateOf = () => {
     const s = feedRunsTest.state();
-    return { known: [...s.known].sort((a, b) => a[0].localeCompare(b[0])), asked: [...s.asked].sort(), facts: [...cleanKeptTest.facts()].sort((a, b) => a[0].localeCompare(b[0])) };
+    // FL1 (main, 12-14): `unread` too — a run asked and settled is not "unread" (runUnread), as after the own read
+    return { known: [...s.known].sort((a, b) => a[0].localeCompare(b[0])), asked: [...s.asked].sort(), facts: [...cleanKeptTest.facts()].sort((a, b) => a[0].localeCompare(b[0])), unread: RUN_IDS.filter(runUnread) };
   };
   for (const [name, faults] of [["the embed", {}], ["the embed refused (two rounds)", { embedFails: true }], ["no started_by", { noStartedBy: true }]] as Array<[string, Faults]>) {
     const w = world();
@@ -887,7 +889,7 @@ const run = (n: number) => R(n).toLowerCase();
     });
     cleanKeptTest.reset();
     noteRunsRead(A.runs!.rows, A.runs!.asked);
-    check(`(f) ${name}: noteRunsRead leaves the store as its own read does (known, asked, the Kept facts)`, stateOf(), byOwn);
+    check(`(f) ${name}: noteRunsRead leaves the store as its own read does (known, asked, the Kept facts, FL1's unread)`, stateOf(), byOwn);
     check(`(f) ${name}: two levels — the batch's own batch is neither asked nor known`, [byOwn.asked.includes(run(6)), byOwn.asked.includes(run(7)), stateOf().asked.includes(run(7)), stateOf().known.some(([id]) => id === run(7))], [true, false, false, false]);
   }
 }
