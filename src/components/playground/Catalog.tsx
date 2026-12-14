@@ -696,7 +696,7 @@ function readView(): CatView {
  *  read of their agency owner seat — the "New models" button waits for it, the catalogue does not) */
 export default function Catalog({ canSync }: { canSync: Promise<boolean> }) {
   const phone = useIsPhone();
-  const { all, curated } = useCatalogLists();
+  const { all, curatedIds } = useCatalogLists();
   const used = useUsedCounts();
   const known = useMemo(() => {
     if (!all) return null;
@@ -710,8 +710,8 @@ export default function Catalog({ canSync }: { canSync: Promise<boolean> }) {
     return m;
   }, [outputs]);
   const rows = useMemo(
-    () => (all ? catalogRows(all, { used: used ?? undefined, stills, curatedOrder: curated?.map((e) => e.id) }) : []),
-    [all, used, stills, curated],
+    () => (all ? catalogRows(all, { used: used ?? undefined, stills, curatedOrder: curatedIds ?? undefined }) : []),
+    [all, used, stills, curatedIds],
   );
   const fav = useModelFavourites();
   const counts = useMemo(() => filterCounts(rows), [rows]);

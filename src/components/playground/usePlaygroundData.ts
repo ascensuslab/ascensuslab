@@ -2,10 +2,12 @@
 
 // The Playground's reads. All through the client cache (a revisit paints the last answer at once and reads behind it —
 // docs/INSTANT.md):
-//   useCatalogLists — the ONE catalog over every provider (GET /api/models?providers=all&all=1 — the media models, every
-//     chat model, the GPU worker: AnyEntry rows, each with its `provider`) and the curated set of each (GET
-//     /api/models?providers=all — its order leads the grid); their own cache keys (the Workflows picker keeps reading
-//     the media lists — /api/models, ?all=1);
+//   useCatalogLists — the ONE catalog over every provider in the grid's shape and the curated set's order, ONE read
+//     (PG-G1: GET /api/models?providers=all&all=1&view=grid — the media models, every chat model, the GPU worker, with
+//     only the fields the grid reads (lib/models/gridShape.ts), + curatedIds; the document's early read on a /playground
+//     load, lib/early/playgroundEarly.ts). An answer that is not this build's grid shape → the full list (?all=1) and the
+//     curated set (GET /api/models?providers=all) as before, so a tile never draws from a field it lacks. Their own
+//     cache keys (the Workflows picker keeps reading the media lists — /api/models, ?all=1);
 //   useUsedCounts — the library (GET /api/workflows: the system workflows it lists + the account's own) → how many call
 //     each model (catalogView.usedCountsOf);
 //   useAccountOutputs — the account's newest finished outputs (one select under RLS: the row's mode, model, first file and
@@ -25,7 +27,9 @@ import { loadAtlasBalancesIfStale, useAtlasBalances } from "@/lib/useAtlasBalanc
 import { balanceText } from "@/lib/useAtlasBalances";
 import { mediaKindOf } from "@/components/models/modelsView";
 import { catalogIdOfRow, usedCountsOf } from "@/components/playground/catalogView";
-import type { AnyEntry, UnifiedListAnswer } from "@/lib/models/types";
+import type { UnifiedListAnswer } from "@/lib/models/types";
+import { isGridAnswer, type GridEntry } from "@/lib/models/gridShape";
+import { MODELS_GRID_URL, takePlaygroundEarly } from "@/lib/early/playgroundEarly";
 
 const LIST_TTL = 10 * 60_000;
 async function getJson<T>(url: string): Promise<T> {
@@ -56,10 +60,27 @@ function useCached<T>(key: string, load: () => Promise<T>): { value: T | null; e
   return { value, error };
 }
 
-export function useCatalogLists(): { all: AnyEntry[] | null; curated: AnyEntry[] | null; error: string | null } {
-  const a = useCached(listKey(true), () => readList(true));
-  const c = useCached(listKey(false), () => readList(false));
-  return { all: a.value?.models ?? null, curated: c.value?.models ?? null, error: a.error };
+/** the grid's lists: every entry (the grid's shape, or the full entries when the grid answer was not usable) + the
+ *  curated set's order */
+export type CatalogLists = { models: GridEntry[]; curatedIds: string[] };
+export const GRID_KEY = "models:unified:grid";
+/** the grid's read: the document's early read when it is this build's clean grid answer, else the GET; an answer that
+ *  is not (another build's shape, a refusal, a broken entry) → the full list + the curated set, read side by side as
+ *  before PG-G1 (their errors then say what failed). `host` is for the golden. */
+export async function readCatalogGrid(host?: Record<string, unknown>, get: (url: string) => Promise<unknown> = getJson): Promise<CatalogLists> {
+  const early = host ? takePlaygroundEarly("grid", host) : takePlaygroundEarly("grid");
+  const pre = early ? await early.catch(() => null) : null;
+  if (isGridAnswer(pre)) return { models: pre.models, curatedIds: pre.curatedIds };
+  const got = await get(MODELS_GRID_URL).catch(() => null);
+  if (isGridAnswer(got)) return { models: got.models, curatedIds: got.curatedIds };
+  const [all, curated] = await Promise.all([readList(true), readList(false)]);
+  return { models: all.models, curatedIds: curated.models.map((e) => e.id) };
+}
+export const readGrid = () => cachedFetch(GRID_KEY, () => readCatalogGrid(), { ttlMs: LIST_TTL });
+
+export function useCatalogLists(): { all: GridEntry[] | null; curatedIds: string[] | null; error: string | null } {
+  const g = useCached<CatalogLists>(GRID_KEY, () => readGrid());
+  return { all: g.value?.models ?? null, curatedIds: g.value?.curatedIds ?? null, error: g.error };
 }
 
 /** catalog id → how many of the account's workflows call it (null until the library is read) */

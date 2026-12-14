@@ -25,7 +25,8 @@
 //   a row's picture = the model's designed file, else its developer × family file, else its family's (pictureOf —
 //     /models/<slug>.webp, the manifest modelPictures.ts), else the account's still → the cover.
 
-import type { AnyEntry, CatalogEntry, GpuEntry, LlmEntry, PriceRow } from "@/lib/models/types";
+import type { CatalogEntry, GpuEntry, LlmEntry } from "@/lib/models/types";
+import type { GridEntry, GridGpu, GridLlm, GridMedia, GridPriceRow } from "@/lib/models/gridShape";
 import { BRAND, ownModelPrefix, ownModelRest } from "@/lib/brand";
 import { fmtRate, unitWord, vendorName } from "@/components/models/modelsView";
 import { PROVIDER_IDS, type ProviderId } from "@/lib/providers";
@@ -193,12 +194,14 @@ export function unitOf(unit: string): string {
   return w === "/ 1K chars" ? "/ 1K characters" : w;
 }
 export type TilePrice = { main: string; unit: string };
+/** what the tile's price reads: a full entry's price, or the grid's one tier (PG-G1, lib/models/gridShape.ts) */
+type TierSource = Pick<CatalogEntry, "price"> | { price: { rows: readonly GridPriceRow[] } };
 /** the cheapest priced tier (a tier priced $0 is never shown); none → "Price shown before it runs" in the unit's place */
-export function cheapestTier(e: Pick<CatalogEntry, "price">): PriceRow | null {
+export function cheapestTier(e: TierSource): GridPriceRow | null {
   const priced = e.price.rows.filter((r) => r.usd > 0);
   return priced.length ? priced.reduce((a, b) => (b.usd < a.usd ? b : a)) : null;
 }
-export function priceOf(e: Pick<CatalogEntry, "price">): TilePrice {
+export function priceOf(e: TierSource): TilePrice {
   const t = cheapestTier(e);
   if (!t) return { main: "", unit: CAT_COPY.noPrice };
   return { main: fmtRate(t.usd), unit: `${unitOf(t.unit)} · ${CAT_COPY.yourKey}` };
@@ -497,11 +500,11 @@ export type RowCtx = {
 /** a media model (Atlas Cloud) as a row: its designed / family picture; else the account's newest still, else its
  *  cover; an audio model without a file has none (a waveform) */
 /** the row's family and version (the twins' tag comes later: catalogRows) */
-const versionFields = (e: AnyEntry, name: string): Pick<CatRow, "version" | "vname"> => {
+const versionFields = (e: GridEntry, name: string): Pick<CatRow, "version" | "vname"> => {
   const version = versionOfEntry(e, name);
   return { version, vname: version.name };
 };
-export function mediaRowOf(e: CatalogEntry, ctx: RowCtx = {}): CatRow {
+export function mediaRowOf(e: GridMedia, ctx: RowCtx = {}): CatRow {
   const still = ctx.stills?.get(e.id) ?? null;
   const name = modelNameOf(e, (ctx.groupSize?.get(groupKeyOf(e.id)) ?? 0) > 1);
   const audio = e.kind === "audio";
@@ -536,7 +539,7 @@ export function mediaRowOf(e: CatalogEntry, ctx: RowCtx = {}): CatRow {
 }
 /** a chat model (OpenRouter) as a row — its page /playground/llm/<id>, the chat family's picture (none → the text
  *  glyph), the per-1M price, its curated note as the line under its name, its facts */
-export function llmRowOf(e: LlmEntry, ctx: RowCtx = {}): CatRow {
+export function llmRowOf(e: GridLlm, ctx: RowCtx = {}): CatRow {
   const cap = llmCapabilityOf(e);
   const developer = e.vendor || BRAND.name;
   const designed = pictureOf({ id: e.id, shownId: e.modelId, kind: "llm", cap, developer }, ctx.hasPicture);
@@ -567,7 +570,7 @@ export function llmRowOf(e: LlmEntry, ctx: RowCtx = {}): CatRow {
 const GPU_FOR: Readonly<Record<string, string>> = { "qwen21-bfs": "puts your character into a photo" };
 /** a GPU worker (RunPod) as a row — its tile opens where it runs (the Studio's Image), the face swap's picture (none →
  *  the account's newest swap as its still, else a glyph), one picture's estimate, the used badge by "worker:<id>" */
-export function gpuRowOf(e: GpuEntry, ctx: RowCtx = {}): CatRow {
+export function gpuRowOf(e: GridGpu, ctx: RowCtx = {}): CatRow {
   const still = ctx.stills?.get(e.id) ?? null;
   // "Face swap · Qwen 2.1" → "Qwen" (the model's maker)
   const developer = e.name.split(" · ").pop()?.split(" ")[0] || BRAND.name;
@@ -596,7 +599,7 @@ export function gpuRowOf(e: GpuEntry, ctx: RowCtx = {}): CatRow {
   };
 }
 /** any entry of the one catalog → its row (by its kind) */
-export function rowOf(e: AnyEntry, ctx: RowCtx = {}): CatRow {
+export function rowOf(e: GridEntry, ctx: RowCtx = {}): CatRow {
   if (e.kind === "llm") return llmRowOf(e, ctx);
   if (e.kind === "gpu") return gpuRowOf(e, ctx);
   return mediaRowOf(e, ctx);
@@ -608,7 +611,7 @@ export function rowOf(e: AnyEntry, ctx: RowCtx = {}): CatRow {
  *  the model (`stills` — the safety net for a family without a file), else its cover; an audio model then has none (its
  *  tile is a waveform), a chat model neither (its glyph). */
 export function catalogRows(
-  all: readonly AnyEntry[],
+  all: readonly GridEntry[],
   opts: {
     used?: ReadonlyMap<string, number>;
     stills?: ReadonlyMap<string, { url: string; video: boolean }>;
@@ -617,7 +620,7 @@ export function catalogRows(
   } = {},
 ): CatRow[] {
   const rank = new Map((opts.curatedOrder ?? []).map((id, i) => [id, i]));
-  const media = all.filter((e): e is CatalogEntry => e.kind === "video" || e.kind === "image" || e.kind === "audio");
+  const media = all.filter((e): e is GridMedia => e.kind === "video" || e.kind === "image" || e.kind === "audio");
   const groupSize = new Map<string, number>();
   for (const e of media) groupSize.set(groupKeyOf(e.id), (groupSize.get(groupKeyOf(e.id)) ?? 0) + 1);
   const ctx: RowCtx = { used: opts.used, stills: opts.stills, hasPicture: opts.hasPicture, groupSize, twins: twinCountsOf(media) };

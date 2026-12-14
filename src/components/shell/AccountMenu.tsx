@@ -33,6 +33,7 @@ import { clearStudioHint } from "@/lib/studio/studioEarly";
 import { clearOpenKept } from "@/components/studio/play/openKept";
 import { dropTrendingEarly } from "@/lib/early/trendingEarly";
 import { dropLibraryEarly } from "@/lib/early/libraryEarly";
+import { dropPlaygroundEarly } from "@/lib/early/playgroundEarly";
 import { dropSavedEarly } from "@/lib/early/savedEarly";
 import { dropCharacterEarly } from "@/lib/early/characterEarly";
 import { clearHistoryKept } from "@/components/history/historyKept";
@@ -282,6 +283,7 @@ export default function AccountMenu({ name, email, onClose, phone = false, viewA
     clearProfilesCopy(); // HK1b: nor the followed profiles' minute-old copy (trending/profilesCopy.ts)
     dropProfilesEarly(); // P1b: nor the document's early profiles read (lib/early/profilesEarly.ts)
     dropFeedEarly(); // F2: nor All generations' early first screen (lib/early/feedEarly.ts)
+    dropPlaygroundEarly(); // PG-G1: nor the Playground's early catalogue, library and favourites (lib/early/playgroundEarly.ts)
     router.push("/login");
     router.refresh();
   }

@@ -14,6 +14,7 @@ import { SAVED_EARLY_BOOT } from "@/lib/early/savedEarly";
 import { CHARACTER_EARLY_BOOT } from "@/lib/early/characterEarly";
 import { PROFILES_EARLY_BOOT } from "@/lib/early/profilesEarly";
 import { FEED_EARLY_BOOT } from "@/lib/early/feedEarly";
+import { PLAYGROUND_EARLY_BOOT } from "@/lib/early/playgroundEarly";
 
 // Type: the system stack, no web fonts — hairline.css sets --font-ui / --font-num to the system UI and mono stacks.
 
@@ -75,6 +76,9 @@ export default function RootLayout({
             and F2b the Saved folder tree (its tags' paths; savedEarly's statement) beside it
             (src/lib/early/feedEarly.ts); an async module beside the others, for the same reason */}
         <script type="module" async dangerouslySetInnerHTML={{ __html: FEED_EARLY_BOOT }} />
+        {/* PG-G1: a document load of /playground starts the catalogue's grid read, the library (its "used" counts) and the
+            favourites now (src/lib/early/playgroundEarly.ts); an async module beside the others, for the same reason */}
+        <script type="module" async dangerouslySetInnerHTML={{ __html: PLAYGROUND_EARLY_BOOT }} />
         {/* React hoists these to <head>: media host handshakes start before the first thumb/video request */}
         <link rel="preconnect" href={BRAND.storageUrl} />
         <link rel="preconnect" href="https://ascensus-storage.adam-mgmt-pro.workers.dev" />

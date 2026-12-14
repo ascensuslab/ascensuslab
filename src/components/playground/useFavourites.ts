@@ -11,11 +11,12 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/feedback";
 import { FAV_WORDS } from "@/lib/models/favourites";
+import { MODEL_FAVOURITES_URL, dropPlaygroundEarly, isFavouritesAnswer, takePlaygroundEarly } from "@/lib/early/playgroundEarly";
 
 export type FavState = { ids: readonly string[] | null; available: boolean | null };
 const NONE: FavState = { ids: null, available: null };
 const TTL_MS = 60_000;
-const FAV_URL = "/api/models/favourites";
+const FAV_URL = MODEL_FAVOURITES_URL;
 
 let state: FavState = NONE;
 let readAt = 0;
@@ -35,15 +36,21 @@ const subscribe = (cb: () => void) => {
 type Answer = { ok?: boolean; available?: boolean; ids?: unknown; error?: string; detail?: string };
 const idsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : []);
 
-/** read the list (once a minute at most; `force` = now). A failed read keeps what was there. */
+/** read the list (once a minute at most; `force` = now). A failed read keeps what was there. PG-G1: the first read
+ *  takes the Playground document's early read when there is a clean one (lib/early/playgroundEarly.ts) */
 export function loadFavourites(force = false): Promise<void> {
   if (!force && state.available !== null && Date.now() - readAt < TTL_MS) return Promise.resolve();
   if (reading) return reading;
   reading = (async () => {
     try {
-      const res = await fetch(FAV_URL, { cache: "no-store" });
-      const body = (await res.json().catch(() => null)) as Answer | null;
-      if (!res.ok || !body) return;
+      const early = takePlaygroundEarly("favourites");
+      const pre = early ? await early.catch(() => null) : null;
+      let body: Answer | null = isFavouritesAnswer(pre) ? (pre as Answer) : null;
+      if (!body) {
+        const res = await fetch(FAV_URL, { cache: "no-store" });
+        body = (await res.json().catch(() => null)) as Answer | null;
+        if (!res.ok || !body) return;
+      }
       readAt = Date.now();
       put(body.available === true ? { ids: idsOf(body.ids), available: true } : { ids: [], available: false });
     } catch {
@@ -59,6 +66,7 @@ const unavailable = () => toast({ kind: "ok", title: FAV_WORDS.unavailable, deta
 
 /** ★ / un-★ one model (a catalog id, or an app model's "worker:…" / "llm:…"). Optimistic; put back on a refusal. */
 export async function toggleFavourite(id: string): Promise<void> {
+  dropPlaygroundEarly(["favourites"]); // PG-G1: a star never meets the document's early list after it
   if (state.available === null) await loadFavourites(true);
   if (state.available !== true) return unavailable();
   const before = state.ids ?? [];

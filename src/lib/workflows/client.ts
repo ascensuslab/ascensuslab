@@ -9,6 +9,7 @@ import { cachedFetch, invalidate } from "@/lib/clientCache";
 import type { InputSpec, RunCost, RunCounts, RunStatus, RunView, WorkflowDefinition } from "@/lib/workflows/types";
 import type { ProviderId } from "@/lib/providers";
 import { offerUndo } from "@/lib/trash/undo";
+import { PLAYGROUND_LIBRARY_URL, dropPlaygroundEarly, isLibraryListAnswer, takePlaygroundEarly } from "@/lib/early/playgroundEarly";
 import { withSession } from "@/lib/studio/session";
 import { joinSavedSeeds, savedSeedOf, type SavedSeed } from "@/lib/saved/rowsOfFiles";
 
@@ -89,9 +90,16 @@ export type PresetCard = {
 /** `model.provider` (PV1): who serves the node's model — "atlas" · "openrouter" · "runpod" (src/lib/providers.ts) */
 export type NodeCard = { kind: string; title: string; description?: string; adaptive?: boolean; model?: { id: string; name: string; vendor?: string; provider?: ProviderId } | null; inputs: Obj[]; outputs: { key: string; type: string }[]; problems?: string[]; note?: string };
 
-/** the library (+ every step kind with `nodes`) */
+/** the library (+ every step kind with `nodes`). PG-G1: the first read without the nodes takes the Playground document's
+ *  early read when there is a clean one (lib/early/playgroundEarly.ts — only a /playground load starts it) */
 export const getLibrary = (opts: { nodes?: boolean } = {}) =>
-  cachedFetch<LibraryAnswer>(`${WF_KEYS.library}${opts.nodes ? ":nodes" : ""}`, () => call(`/api/workflows${opts.nodes ? "?nodes=1" : ""}`));
+  cachedFetch<LibraryAnswer>(`${WF_KEYS.library}${opts.nodes ? ":nodes" : ""}`, () => (opts.nodes ? call(`/api/workflows?nodes=1`) : libraryRead()));
+async function libraryRead(): Promise<LibraryAnswer> {
+  const early = takePlaygroundEarly("library");
+  const got = early ? await early.catch(() => null) : null;
+  if (isLibraryListAnswer(got)) return got as LibraryAnswer;
+  return call(PLAYGROUND_LIBRARY_URL);
+}
 /** a node's exact ports for a model / worker (the canvas redraws a node after a pick) */
 export const getNodeShapes = (sel: { model?: string; worker?: string }) => {
   const q = new URLSearchParams({ nodes: "1", ...(sel.model ? { model: sel.model } : {}), ...(sel.worker ? { worker: sel.worker } : {}) });
@@ -159,5 +167,5 @@ export async function continueRun(id: string) { const out = await call<Obj>(`/ap
 
 // ── presets ─────────────────────────────────────────────────────────────────────────────────────────────────
 export const listPresets = (workflow?: string) => cachedFetch<{ presets: PresetCard[]; count: number }>(`${WF_KEYS.presets}:${workflow ?? ""}`, () => call(`/api/workflows/presets${workflow ? `?workflow=${encodeURIComponent(workflow)}` : ""}`));
-export async function savePreset(body: { id?: string; workflow: string; name: string; values: Obj; characterId?: string | null }) { const out = await call<PresetCard>("/api/workflows/presets", { method: "POST", body: json(body) }); invalidate("wf:presets"); invalidate("wf:library"); return out; }
-export async function deletePreset(id: string) { const out = await call<Obj>(`/api/workflows/presets/${encodeURIComponent(id)}`, { method: "DELETE" }); invalidate("wf:presets"); invalidate("wf:library"); offerUndo(out); return out; }
+export async function savePreset(body: { id?: string; workflow: string; name: string; values: Obj; characterId?: string | null }) { const out = await call<PresetCard>("/api/workflows/presets", { method: "POST", body: json(body) }); invalidate("wf:presets"); invalidate("wf:library"); dropPlaygroundEarly(["library"]); return out; }
+export async function deletePreset(id: string) { const out = await call<Obj>(`/api/workflows/presets/${encodeURIComponent(id)}`, { method: "DELETE" }); invalidate("wf:presets"); invalidate("wf:library"); dropPlaygroundEarly(["library"]); offerUndo(out); return out; }
