@@ -152,6 +152,16 @@ ok("OF1: the read (one reel frame, then Gemini) before the prompt; what it read 
   assert.deepEqual(read.media!.map((m) => m.label), ["Picture 1", "Picture 2", "Picture 3", "The reel frame (context only)"]);
   assert.deepEqual(l.find((s) => s.key === HW_STEP.video)!.media!.map((m) => m.label).slice(1), ["@Image1 · Face", "@Image2 · Bust", "@Image3 · Body, grey", "@Image4 · Outfit", "@Image5 · Outfit"]);
 });
+ok("OF3: the props read in words (what each replaces) and named Prop after the outfits", () => {
+  const steps: StepRead[] = [
+    row("sort", "done", { outputs: { json: { body: {}, wear: "", her: [], outfits: [], props: [{ picture: 3, what: "a black motorcycle", replaces: "the white scooter" }, { picture: 4, what: "a pink cup", replaces: "" }] } } }),
+    row("prompt", "done", { inputs: { refs: { ...refs, angle: null, expressions: null, bust: null }, extras: [], outfits: [{ url: U("top.png"), words: "" }], props: [{ url: U("bike.png"), words: "" }], grey: { bust: false, body: false } } }),
+    row("video", "done", { inputs: { reference_videos: [U("drv.mp4")], reference_images: [refs.face, refs.body, U("top.png"), U("bike.png")] } }),
+  ];
+  const l = hwLiveSteps({ inputs: { control: "none", sort: true }, steps, ended: true });
+  assert.match(l.find((s) => s.key === HW_STEP.sort)!.text!, /Prop picture 3: a black motorcycle · replaces the white scooter\nProp picture 4: a pink cup · added to the scene$/);
+  assert.deepEqual(l.find((s) => s.key === HW_STEP.video)!.media!.map((m) => m.label).slice(1), ["@Image1 · Face", "@Image2 · Body", "@Image3 · Outfit", "@Image4 · Prop"]);
+});
 ok("the skeleton's steps; the 3D previs shows its own prompt; her 360° videos after the driver", () => {
   const sk = hwLiveSteps({
     inputs: { control: "skeleton", videos: [{ url: U("v360.mp4"), role: "face" }] },

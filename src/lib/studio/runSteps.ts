@@ -186,11 +186,13 @@ function hwImageNames(r: StepRead | undefined): Map<string, string> {
   const extras = urls(inp(r, "extras"));
   const listed = (Array.isArray(inp(r, "outfits")) ? (inp(r, "outfits") as unknown[]) : []).flatMap((o): HwOutfit[] => (isObj(o) && isUrl(o.url) ? [{ url: o.url, words: str(o.words) }] : []));
   const outfits = listed.length ? listed : isUrl(refs.outfit) ? [{ url: refs.outfit, words: "" }] : [];
+  // OF3: the props after the outfits
+  const props = (Array.isArray(inp(r, "props")) ? (inp(r, "props") as unknown[]) : []).flatMap((o): HwOutfit[] => (isObj(o) && isUrl(o.url) ? [{ url: o.url, words: str(o.words) }] : []));
   // her grey swap pictures as the prompt named them (a run from before OF1 named bust and body grey always)
   const g = inp(r, "grey");
   const grey = { bust: isObj(g) ? g.bust === true : true, body: isObj(g) ? g.body === true : true };
   const nameOf = (k: keyof typeof HW_REF_NAMES) => (k === "bust" || k === "body") && grey[k] ? `${HW_REF_NAMES[k]}, grey` : HW_REF_NAMES[k];
-  return new Map(hwImagesOf(refs as HwRefs, extras, outfits).map((x) => [x.url, x.key === "extra" ? "More of her" : x.key === "outfit" ? "Outfit" : nameOf(x.key)]));
+  return new Map(hwImagesOf(refs as HwRefs, extras, outfits, props).map((x) => [x.url, x.key === "extra" ? "More of her" : x.key === "outfit" ? "Outfit" : x.key === "prop" ? "Prop" : nameOf(x.key)]));
 }
 
 /** OF1: what Gemini read, in words — her body (its grades' words), how she wears the outfit, each added picture's job,
@@ -208,6 +210,8 @@ function hwReadText(r: StepRead | undefined): string | null {
   if (str(j.wear).trim()) lines.push(`Outfit on her: ${str(j.wear).trim()}`);
   for (const x of Array.isArray(j.her) ? j.her : []) if (isObj(x)) lines.push(`Picture ${x.picture}: ${str(x.shows)}${x.face_visible === true ? ", face in view" : ""} · ${str(x.what)}`);
   for (const x of Array.isArray(j.outfits) ? j.outfits : []) if (isObj(x)) lines.push(`Outfit picture ${x.picture}: ${str(x.clothes)}`);
+  // OF3: each prop and what it replaces in the reel
+  for (const x of Array.isArray(j.props) ? j.props : []) if (isObj(x)) lines.push(`Prop picture ${x.picture}: ${str(x.what)}${str(x.replaces) ? ` · replaces ${str(x.replaces)}` : " · added to the scene"}`);
   return lines.join("\n") || null;
 }
 

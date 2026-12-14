@@ -14,12 +14,15 @@
 // OF1 (2026-12-14, docs/changes/2026-12-14-motion-picture-jobs-of1.md, the owner: "her references and outfits … outfits
 // only come from the outfit reference"): an Outfits group after her references — up to 3 outfit pictures, a Library
 // outfit lands there by itself, anything else only when dropped there; her list never gives her clothes.
+// OF3 (2026-12-14, the owner: "add props like sometimes we will want to change the bike"; "something like in seedance
+// creative where we can add extras to the prompt as user notes"): a Props group after the outfits (up to 3, a Library Props
+// picture lands there by itself) and the Notes box under the pictures (Seedance creative's), said as written in the prompt.
 
 import { Menu } from "@/components/blueprints/bits";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
 import { appTagOf } from "@/lib/studio/tags";
 import { HelpTip } from "@/components/playground/SettingHelp";
-import { HW_CONTROLS, HW_OUTFITS_MAX, HW_REF_KEYS, hwControlOf, hwHasScene, hwIsDepth, hwMaxSecondsOf, outfitWordsOf } from "@/lib/happywan/model";
+import { HW_CONTROLS, HW_NOTES_MAX, HW_OUTFITS_MAX, HW_PROPS_MAX, HW_REF_KEYS, hwControlOf, hwHasScene, hwIsDepth, hwMaxSecondsOf, outfitWordsOf } from "@/lib/happywan/model";
 import { HW_WORDS, hwControlPreview, hwSceneOn } from "@/lib/studio/happywanEngine";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import PromptFoot, { type FootShared } from "../composer/PromptFoot";
@@ -30,12 +33,12 @@ import type { HwApi, HwPickKey } from "./useHappyWan";
 /** the reel's bar place (its first 10 s drive the movement) */
 export const HW_REEL_PLACE = "hw-reel";
 /** her pictures: one aimed place, a spot per tile ("hw-pics#face"; "hw-pics#extra" = one more of her; "hw-pics#outfit" =
- *  one more outfit) */
+ *  one more outfit; "hw-pics#prop" = one more prop) */
 export const HW_PICS_PLACE = "hw-pics";
 export const hwSpot = (k: HwPickKey) => `${HW_PICS_PLACE}#${k}`;
 export const hwSpotOf = (at: string | null | undefined): HwPickKey | null => {
   const k = at?.startsWith(`${HW_PICS_PLACE}#`) ? at.slice(HW_PICS_PLACE.length + 1) : "";
-  return k === "extra" || k === "outfit" || (HW_REF_KEYS as readonly string[]).includes(k) ? (k as HwPickKey) : null;
+  return k === "extra" || k === "outfit" || k === "prop" || (HW_REF_KEYS as readonly string[]).includes(k) ? (k as HwPickKey) : null;
 };
 
 const SOURCE = "Trending, Saved and your tries on the right: drag one in, or press + on it";
@@ -66,7 +69,7 @@ export function HwBlock({ c, hasHer, reelReady, incoming, incomingMore, aim, onA
   onAdd: () => void;
   /** Her photos on the right (her pictures) */
   onHerPhotos: () => void;
-  /** the Library on the right (the outfits) */
+  /** the Library on the right (the outfits, the props) */
   onLibrary: () => void;
   /** no character picked: a click on her places asks for her */
   onPickHer: () => void;
@@ -77,7 +80,7 @@ export function HwBlock({ c, hasHer, reelReady, incoming, incomingMore, aim, onA
   const pick = (k: HwPickKey) => {
     if (c.pickFor === k) return c.setPickFor(null);
     c.setPickFor(k);
-    if (k === "outfit") onLibrary();
+    if (k === "outfit" || k === "prop") onLibrary();
     else onHerPhotos();
   };
 
@@ -197,14 +200,60 @@ export function HwBlock({ c, hasHer, reelReady, incoming, incomingMore, aim, onA
         over: over === "outfit",
       }];
 
+  // ── OF3: the props — objects in the scene; Gemini says what each replaces in the reel (a click opens the Lightbox) ──
+  const props = c.propPicks.map((o): PicSlot => {
+    const words = outfitWordsOf(o.label);
+    return {
+      key: `prop:${o.url}`,
+      pic: { url: o.url, kind: "image", label: c.tagOf(o.url) || "Prop", from: "" },
+      tag: appTagOf(c.tagOf(o.url)),
+      onClick: () => onOpen(o.url),
+      clickLabel: `${appTagOf(c.tagOf(o.url))}${words ? ` · ${words}` : ""} — see it bigger`,
+      empty: "",
+      onRemove: () => c.setProp(o.url, false),
+      onBack: null,
+    };
+  });
+  const pickingProp = c.pickFor === "prop";
+  const addProp: PicSlot[] = !hasHer || c.propsFull
+    ? []
+    : [{
+        key: "prop:add",
+        pic: null,
+        tag: "",
+        onClick: () => pick("prop"),
+        clickLabel: pickingProp ? "Press + on a picture on the right, or click here to stop" : `Add a prop: drop one here, or click, then + on the right (up to ${HW_PROPS_MAX}; it takes the place of the same kind of object in the reel)`,
+        empty: pickingProp ? "Pick on the right" : "Drop props",
+        onRemove: null,
+        onBack: null,
+        add: !pickingProp,
+        on: pickingProp,
+        place: hwSpot("prop"),
+        over: over === "prop",
+      }];
+
   const groups: SlotGroup[] = [
     { key: "reel", title: "Reel", note: HW_WORDS.reelNote(c.settings.control), place: HW_REEL_PLACE, slots: reelSlots },
     { key: "her", title: "References", note: null, slots: [...vids, ...hers, ...more, ...addMore] },
     ...(hasHer ? [{ key: "outfits", title: "Outfits", note: null, slots: [...outfits, ...addOutfit] }] : []),
+    ...(hasHer ? [{ key: "props", title: "Props", note: null, slots: [...props, ...addProp] }] : []),
   ];
   return (
     <>
       <SlotsPanel label="The reel and her pictures" groups={groups} ready={reelReady} className="cp-sc hw-sc" />
+      {/* OF3: the Notes box (Seedance creative's): its words go into the prompt's NOTES line as written */}
+      <section className="bp-sec hv hw-notes" aria-label="Notes for the prompt">
+        <div className="rv-text">
+          <textarea
+            className="rv-ta hv-ta"
+            value={c.settings.note}
+            maxLength={HW_NOTES_MAX}
+            placeholder="Anything to add to the prompt (optional)"
+            aria-label="Anything to add to the prompt"
+            onChange={(e) => c.setSettings((s) => ({ ...s, note: e.target.value.slice(0, HW_NOTES_MAX) }))}
+          />
+        </div>
+      </section>
     </>
   );
 }

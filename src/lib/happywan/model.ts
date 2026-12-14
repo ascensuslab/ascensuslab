@@ -56,7 +56,12 @@
 // happywan-test/clay-mouth/, made general: the test named each reel's room and captions), fitted to the clip with its
 // sound, then the scene description (the clay keeps no colours or light) → HappyWan. Its price is in the press's. NOT
 // yet tested end to end as a HappyWan driver (the 12-13 test rendered the clay pass only).
+// OF3 (the owner 12-14 06:17Z: "is it possible we also add props like sometimes we will want to change the bike or some
+// elements"; 06:19Z: "something like in seedance creative where we can add extras to the prompt as user notes"): a Props
+// group (up to 3 pictures after the outfits; a Library Props picture goes there by itself) — Gemini's read says what each
+// one replaces in the reel frame, and the PROPS line swaps it in; the bar's Notes go into the prompt as they are (NOTES).
 import type { WorkflowDefinition } from "@/lib/workflows/types";
+import { TAG_RE, normalizeTags } from "@/lib/studio/tags";
 
 export const HW_SLUG = "happywan-swap";
 export const HW_VERSION = 1;
@@ -173,24 +178,31 @@ export type HwRefs = Record<HwRefKey, string | null>;
 export type HwOutfit = { url: string; words: string };
 /** OF1: the most outfit pictures a press sends (worn together, as one outfit) */
 export const HW_OUTFITS_MAX = 3;
+/** OF3: one picture of the Props group and its words (its Library name up to " · "; "" = the reader words it) */
+export type HwProp = { url: string; words: string };
+/** OF3: the most prop pictures a press sends */
+export const HW_PROPS_MAX = 3;
+/** OF3: the bar's Notes' longest length */
+export const HW_NOTES_MAX = 600;
 /** HFD2: the most pictures added to her list (after her five places; OF1: 5, so Gemini reads them all with her bust,
  *  body and 3 outfits — its llm step takes 10 pictures) */
 export const HW_EXTRAS_MAX = 5;
-/** the most pictures a press sends (HappyWan takes up to 50): her places, the added ones, the outfits */
-export const HW_MAX_PICS = HW_REF_KEYS.length + HW_EXTRAS_MAX + HW_OUTFITS_MAX;
+/** the most pictures a press sends (HappyWan takes up to 50): her places, the added ones, the outfits, the props */
+export const HW_MAX_PICS = HW_REF_KEYS.length + HW_EXTRAS_MAX + HW_OUTFITS_MAX + HW_PROPS_MAX;
 /** HFD2: the bar's own prompt's longest length */
 export const HW_PROMPT_MAX = 6000;
 /** HFD2: where the scene description goes in the bar's prompt (the depth maps; the worker writes it in) */
 export const HW_SCENE_TOKEN = "{scene}";
-/** a picture HappyWan gets: one of her five places, one more of her, or an outfit */
-export type HwImageKey = HwRefKey | "extra" | "outfit";
+/** a picture HappyWan gets: one of her five places, one more of her, an outfit or a prop (OF3) */
+export type HwImageKey = HwRefKey | "extra" | "outfit" | "prop";
 
-/** the pictures sent, in order (her places, the added ones, the outfits), each with its token (@Image1 …). Pure. */
-export function hwImagesOf(refs: HwRefs, extras: readonly string[] = [], outfits: readonly HwOutfit[] = []): { key: HwImageKey; url: string; token: string }[] {
+/** the pictures sent, in order (her places, the added ones, the outfits, the props), each with its token (@Image1 …). Pure. */
+export function hwImagesOf(refs: HwRefs, extras: readonly string[] = [], outfits: readonly HwOutfit[] = [], props: readonly HwProp[] = []): { key: HwImageKey; url: string; token: string }[] {
   const list: { key: HwImageKey; url: string }[] = [
     ...HW_REF_KEYS.filter((k) => !!refs[k]).map((k) => ({ key: k, url: refs[k]! })),
     ...extras.map((url) => ({ key: "extra" as const, url })),
     ...outfits.map((o) => ({ key: "outfit" as const, url: o.url })),
+    ...props.map((o) => ({ key: "prop" as const, url: o.url })),
   ];
   return list.map((x, i) => ({ ...x, token: `@Image${i + 1}` }));
 }
@@ -249,7 +261,10 @@ const HW_BODY_ARE: Readonly<Record<"bust" | "waist" | "hips" | "thighs", readonl
 /** the reader's answer: her body graded (null = not read) and in words, how she wears the outfit (the owner 12-14 04:14Z:
  *  "describe the clothing and how it should fit her, how much cleavage is shown"), the added pictures' jobs and the
  *  outfits' words (by URL) */
-export type HwSorted = { grades: HwBody | null; body: string; wear: string; her: Record<string, HwSeen>; outfits: Record<string, string> };
+export type HwSorted = { grades: HwBody | null; body: string; wear: string; her: Record<string, HwSeen>; outfits: Record<string, string>; props?: Record<string, HwPropSeen> };
+/** OF3: the reader's read of one prop: the object in words, and what it takes the place of in the reel frame ("" = nothing:
+ *  it is added to the scene) */
+export type HwPropSeen = { what: string; replaces: string };
 /** the reader's outfit-fit words' longest length in the prompt */
 export const HW_WEAR_MAX = 600;
 /** which of the bust / body places hold her grey swap pictures (the grey clothes; the white circle hides the body's face) */
@@ -257,7 +272,7 @@ export type HwGrey = { bust: boolean; body: boolean };
 export const HW_SORT_MODEL = "google/gemini-3.8-flash";
 /** the llm step's own cap on pictures in one message */
 export const HW_SORT_MAX_PICS = 10;
-export const HW_SORT_SYSTEM = `You read the reference pictures for a video generator that makes a video of one woman. The message says which pictures show her body, which are other pictures of her and which are outfits.
+export const HW_SORT_SYSTEM = `You read the reference pictures for a video generator that makes a video of one woman. The message says which pictures show her body, which are other pictures of her, which are outfits and which are props.
 
 "body": grade her body as her pictures show it, each part from 1 to 5 against an average adult woman, from the pictures only (0 when no picture shows that part):
 - "bust": 1 small, 2 medium, 3 full, 4 large, 5 very large
@@ -276,7 +291,9 @@ Grade each part on its own: a big bust or wide hips never make another part bigg
 
 "wear": how she wears the outfit (all outfit pictures together) on HER body, in one to three sentences, so her body from her pictures shows in it: how tight or loose it sits on her bust, waist, hips and butt, how deep the neckline is and how much cleavage shows, which buttons, zips or straps are open, and where it ends on her body. Fit it to her body: a large or very large bust shows clearly, and when the outfit as pictured would hide it (a shirt buttoned to the top, a high neck, a loose cut), say how it is worn to show it while it stays the same outfit, for example "the top three buttons are undone, showing deep cleavage, and the satin pulls tight across her bust"; a small or medium bust is not pushed. Any size word here matches your grade (a bust graded 4 is "large", 5 "very large"; thighs graded 3 are not "thick"). Plain clothing words, as a stylist would brief a shoot, never sexual or crude. Write "" when there is no outfit picture.
 
-The reel frame (when the message names one) is one frame of the video she will be put into. It is context only: it shows how the video is framed, how much of her body is in view (her face and chest, from the waist up, her whole body) and her pose. The woman in it is NOT her: never describe her, her body, her face, her hair or her clothes, never use her for the grades or the "her" list, and never take clothes from her. In "wear", describe the outfit as it will be seen in that framing: what is in view first and in the most detail (in a chest-up frame: the neckline, the cleavage, how it sits across her bust and shoulders), and what is out of view only in a few words or not at all. Never mention the frame, the framing, the camera or the video in "wear": only her and the outfit.
+"props": one entry for each prop picture, by its number: in "what" only the object, in one short phrase with its colours, material and details, for example "a matte black sport motorcycle with red rims"; in "replaces" the object in the reel frame that it takes the place of, in a few words as it looks there, for example "the white scooter she sits on", or "" when there is no reel frame or nothing in it is the same kind of object (then it is added to the scene). Never the person, her body or her clothes.
+
+The reel frame (when the message names one) is one frame of the video she will be put into. It is context only: it shows how the video is framed, how much of her body is in view (her face and chest, from the waist up, her whole body) and her pose. The woman in it is NOT her: never describe her, her body, her face, her hair or her clothes, never use her for the grades or the "her" list, and never take clothes from her; only the objects around her may be named in "replaces". In "wear", describe the outfit as it will be seen in that framing: what is in view first and in the most detail (in a chest-up frame: the neckline, the cleavage, how it sits across her bust and shoulders), and what is out of view only in a few words or not at all. Never mention the frame, the framing, the camera or the video in "wear": only her and the outfit.
 
 Answer only with the JSON.`;
 /** the reader's JSON (Gemini's structured output) */
@@ -288,7 +305,7 @@ export const HW_SORT_FORMAT = {
     schema: {
       type: "object",
       additionalProperties: false,
-      required: ["body", "her", "outfits", "wear"],
+      required: ["body", "her", "outfits", "wear", "props"],
       properties: {
         body: {
           type: "object",
@@ -310,6 +327,10 @@ export const HW_SORT_FORMAT = {
           items: { type: "object", additionalProperties: false, required: ["picture", "clothes"], properties: { picture: { type: "integer" }, clothes: { type: "string" } } },
         },
         wear: { type: "string" },
+        props: {
+          type: "array",
+          items: { type: "object", additionalProperties: false, required: ["picture", "what", "replaces"], properties: { picture: { type: "integer" }, what: { type: "string" }, replaces: { type: "string" } } },
+        },
       },
     },
   },
@@ -318,38 +339,44 @@ export const HW_SORT_FORMAT = {
  *  them: it says how she wears them), one frame of the reel (the owner 12-14 04:29Z: "just context of what is supposed
  *  to be visible in the video") — at most HW_SORT_MAX_PICS: her body, the frame and the outfits first, then as many
  *  added pictures as fit (one left out stays with her face pictures). Pure. */
-export type HwSortPics = { body: string[]; her: string[]; outfits: string[]; frame: string[] };
-export function hwSortPics(refs: HwRefs, extras: readonly string[], outfits: readonly HwOutfit[], frame?: string | null): HwSortPics {
+export type HwSortPics = { body: string[]; her: string[]; outfits: string[]; props: string[]; frame: string[] };
+// OF3: the props after the outfits (it says what each replaces in the frame); the added pictures get what room is left
+export function hwSortPics(refs: HwRefs, extras: readonly string[], outfits: readonly HwOutfit[], frame?: string | null, props: readonly HwProp[] = []): HwSortPics {
   const body = [refs.bust, refs.body].filter((u): u is string => !!u);
   const shot = frame ? [frame] : [];
   const room = HW_SORT_MAX_PICS - body.length - shot.length;
   const worn = outfits.map((o) => o.url).slice(0, Math.max(0, room));
-  const her = [...extras].slice(0, Math.max(0, room - worn.length));
-  return { body, her, outfits: worn, frame: shot };
+  const things = props.map((o) => o.url).slice(0, Math.max(0, room - worn.length));
+  const her = [...extras].slice(0, Math.max(0, room - worn.length - things.length));
+  return { body, her, outfits: worn, props: things, frame: shot };
 }
+type HwSortLists = Pick<HwSortPics, "body" | "her" | "outfits"> & { props?: readonly string[]; frame?: readonly string[] };
 /** every picture the reader gets, in its order. Pure. */
-export const hwSortList = (p: Pick<HwSortPics, "body" | "her" | "outfits"> & { frame?: readonly string[] }): string[] => [...p.body, ...p.her, ...p.outfits, ...(p.frame ?? [])];
-/** the reader runs when it has something to read: her bust or body, a picture added to her list, an outfit. Pure. */
-export const hwNeedsSort = (refs: HwRefs, extras: readonly string[], outfits: readonly HwOutfit[]): boolean => hwSortList(hwSortPics(refs, extras, outfits)).length > 0;
+export const hwSortList = (p: HwSortLists): string[] => [...p.body, ...p.her, ...p.outfits, ...(p.props ?? []), ...(p.frame ?? [])];
+/** the reader runs when it has something to read: her bust or body, a picture added to her list, an outfit, a prop. Pure. */
+export const hwNeedsSort = (refs: HwRefs, extras: readonly string[], outfits: readonly HwOutfit[], props: readonly HwProp[] = []): boolean =>
+  hwSortList(hwSortPics(refs, extras, outfits, null, props)).length > 0;
 const span = (from: number, n: number, one: string, many: string): string =>
   n === 1 ? `Picture ${from} ${one}` : `Pictures ${from} ${n === 2 ? "and" : "to"} ${from + n - 1} ${many}`;
 /** what the reader is asked for the pictures it gets (hwSortPics). Pure. */
-export function hwSortAsk(p: Pick<HwSortPics, "body" | "her" | "outfits"> & { frame?: readonly string[] }): string {
+export function hwSortAsk(p: HwSortLists): string {
   const b = p.body.length;
   const h = p.her.length;
   const o = p.outfits.length;
+  const t = p.props?.length ?? 0;
   const parts = [
     b ? `${span(1, b, "shows her body", "show her body")}.` : "No picture shows only her body.",
     h ? `${span(b + 1, h, "is another picture of her", "are other pictures of her")}.` : "There are no other pictures of her: \"her\" is an empty list.",
     o ? `${span(b + h + 1, o, "is an outfit", "are outfits")}.` : "There are no outfit pictures: \"outfits\" is an empty list.",
-    ...(p.frame?.length ? [`Picture ${b + h + o + 1} is the reel frame: context only, the woman in it is not her.`] : []),
+    t ? `${span(b + h + o + 1, t, "is a prop", "are props")}.` : "There are no prop pictures: \"props\" is an empty list.",
+    ...(p.frame?.length ? [`Picture ${b + h + o + t + 1} is the reel frame: context only, the woman in it is not her.`] : []),
   ];
   return `${parts.join(" ")} Answer with the JSON.`;
 }
 /** the reader's answer read back onto the pictures it saw (anything missing or wrong is left out: an added picture then
  *  stays one more picture of her face, an outfit stays without words, the body without its words). Pure. */
-export function hwSortedOf(json: unknown, p: { body: readonly string[]; her: readonly string[]; outfits: readonly string[] }): HwSorted {
-  const out: HwSorted = { grades: null, body: "", wear: "", her: {}, outfits: {} };
+export function hwSortedOf(json: unknown, p: { body: readonly string[]; her: readonly string[]; outfits: readonly string[]; props?: readonly string[] }): HwSorted {
+  const out: HwSorted = { grades: null, body: "", wear: "", her: {}, outfits: {}, props: {} };
   const o = isObj(json) ? json : {};
   if (isObj(o.body) && p.body.length + p.her.length > 0) {
     const g = Object.fromEntries(HW_BODY_PARTS.map((k) => [k, typeof o.body === "object" && Number.isInteger((o.body as Obj)[k]) ? Math.min(5, Math.max(0, (o.body as Obj)[k] as number)) : 0])) as HwBody;
@@ -375,6 +402,14 @@ export function hwSortedOf(json: unknown, p: { body: readonly string[]; her: rea
     const url = at(x.picture, i, p.body.length + p.her.length, p.outfits);
     const words = outfitWordsOf(s(x.clothes));
     if (url && words && !out.outfits[url]) out.outfits[url] = words;
+  });
+  const props = p.props ?? [];
+  (Array.isArray(o.props) ? o.props : []).forEach((x, i) => {
+    if (!isObj(x) || !out.props) return;
+    const url = at(x.picture, i, p.body.length + p.her.length + p.outfits.length, props);
+    const what = outfitWordsOf(s(x.what));
+    const replaces = oneLine(s(x.replaces), 120).replace(/[.;,:]+$/, "");
+    if (url && (what || replaces) && !out.props[url]) out.props[url] = { what, replaces };
   });
   return out;
 }
@@ -417,6 +452,9 @@ type HwVideo1 = { use: string; useSound: string; looks: (b: string) => string; f
 const wins = (b: string): string => (b.includes(" and ") ? `${b} win` : `${b} wins`);
 const notHer = (b: string): string => (b ? ` The outline of the body in @Video1 is NOT her body: her body always comes from ${b}, and where the two differ, ${wins(b)}.` : "");
 const withHer = (b: string): string => (b ? `, always with HER body from ${b}` : "");
+/** OF3 (the owner 12-14 06:35Z: "One continuous shot, no cuts this line can be wrong sometimes in the video there are cuts"):
+ *  the cuts follow @Video1's own — none where it is one shot, the same cuts at the same moments where it has some */
+export const HW_CUTS = "The same shots and cuts as @Video1: a cut only where @Video1 cuts, at the same moment, and never anywhere else.";
 const DEPTH_LOOKS = " @Video1 is a grayscale depth map (near = white, far = black): it gives only positions, distances and movement, never her body shape, size or proportions, and its colours never appear in the video.";
 const VIDEO1: Record<HwControl, HwVideo1> = {
   skeleton: {
@@ -426,7 +464,7 @@ const VIDEO1: Record<HwControl, HwVideo1> = {
       ` In @Video1 she is marked by a dark area with a coloured pose skeleton inside it (body and arms as coloured lines, hands as small coloured lines, her face as thin white lines for the eyes, brows, nose and lips): she is where that dark area is, and the size and outline of the dark area say nothing about her body${b ? `: her body always comes from ${b}` : ""}. The dark area and the skeleton lines never appear in the video.`,
     face: "Her expressions, gaze, blinks and mouth movements follow the white face lines in @Video1 at the same moments.",
     movement: (b) =>
-      `MOVEMENT: follow the movement of the skeleton in @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. One continuous shot, no cuts. The video ends when @Video1 ends.`,
+      `MOVEMENT: follow the movement of the skeleton in @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. ${HW_CUTS} The video ends when @Video1 ends.`,
   },
   depth: {
     use: "Use @Video1 only for the movement, the camera and the layout of the place; do not reference the person in the video.",
@@ -434,7 +472,7 @@ const VIDEO1: Record<HwControl, HwVideo1> = {
     looks: (b) => `${DEPTH_LOOKS}${notHer(b)}`,
     face: "Her expressions, gaze and mouth movements follow @Video1 at the same moments.",
     movement: (b) =>
-      `MOVEMENT: follow the movement of @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and mouth movement at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. One continuous shot, no cuts. The video ends when @Video1 ends.`,
+      `MOVEMENT: follow the movement of @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and mouth movement at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. ${HW_CUTS} The video ends when @Video1 ends.`,
   },
   depthFace: {
     use: "Use @Video1 only for the movement, the camera and the layout of the place; do not reference the person in the video.",
@@ -443,7 +481,7 @@ const VIDEO1: Record<HwControl, HwVideo1> = {
       `${DEPTH_LOOKS}${notHer(b)} On her face in @Video1, thin red lines mark her lips (black inside the red lines = her mouth is open) and thin green lines and dots mark her eyelids, brows and pupils: they give only the movement of her mouth, eyes and brows, never the shape of her face, and the red and green marks never appear in the video.`,
     face: "She is speaking: her lips follow the speech in the sound of @Video1, opening, closing and shaping the words exactly as the red lip lines in @Video1 do, at the same moments. Her blinks, gaze and brows follow the green lines in @Video1 at the same moments.",
     movement: (b) =>
-      `MOVEMENT: follow the movement of @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. One continuous shot, no cuts. The video ends when @Video1 ends.`,
+      `MOVEMENT: follow the movement of @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. ${HW_CUTS} The video ends when @Video1 ends.`,
   },
   // HFD7: the 3D previs (not tested end to end yet): the depth + face lines' shape, for a clay dummy with a jaw
   clay: {
@@ -453,7 +491,7 @@ const VIDEO1: Record<HwControl, HwVideo1> = {
       ` @Video1 is a grey 3D clay previsualization: a blank grey dummy with a featureless egg-shaped head stands where she is, in a grey clay model of the place. It gives only positions, distances, her pose, her movement and the opening of her mouth, never her face, her body shape, size or proportions, and the dummy, its egg head and the grey clay never appear in the video.${b ? ` The dummy's outline is NOT her body: her body always comes from ${b}.` : ""}`,
     face: "She is speaking: her lips follow the speech in the sound of @Video1, opening and closing exactly as the dummy's jaw in @Video1 does, at the same moments. Her blinks, gaze and brows are natural for what she says.",
     movement: (b) =>
-      `MOVEMENT: follow the movement of the dummy in @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. One continuous shot, no cuts. The video ends when @Video1 ends.`,
+      `MOVEMENT: follow the movement of the dummy in @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. ${HW_CUTS} The video ends when @Video1 ends.`,
   },
   none: {
     use: "Use @Video1 only for the movement and the camera; do not reference the person in the video.",
@@ -461,7 +499,7 @@ const VIDEO1: Record<HwControl, HwVideo1> = {
     looks: (b) => ` The woman in @Video1 is someone else: only her movement is used${b ? `; her body always comes from ${b}` : ""}.`,
     face: "Her expressions, gaze, blinks and mouth movements follow the woman in @Video1 at the same moments.",
     movement: (b) =>
-      `MOVEMENT: follow the movement of the woman in @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and lip-sync at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. One continuous shot, no cuts. The video ends when @Video1 ends.`,
+      `MOVEMENT: follow the movement of the woman in @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and lip-sync at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. ${HW_CUTS} The video ends when @Video1 ends.`,
   },
 };
 
@@ -473,14 +511,19 @@ export const HW_SOUND_LINE =
 /** OF1: what each picture is for — a place by its place (the bust / body places' grey words only for her grey swap
  *  pictures), an added picture by the reader (not read = one more picture of her face, as before OF1), an outfit only from
  *  the Outfits group; every picture of her (`her`) is never worn. Pure. */
-type HwJobs = { face: string[]; bust: string[]; body: string[]; outfit: string[]; other: { token: string; what: string }[]; her: string[]; extras: string[]; grey: string[]; circle: string };
+type HwJobs = { face: string[]; bust: string[]; body: string[]; outfit: string[]; prop: { token: string; url: string }[]; other: { token: string; what: string }[]; her: string[]; extras: string[]; grey: string[]; circle: string };
 function hwJobsOf(imgs: readonly { key: HwImageKey; url: string; token: string }[], sorted: HwSorted | null | undefined, grey: HwGrey | null | undefined): HwJobs {
-  const j: HwJobs = { face: [], bust: [], body: [], outfit: [], other: [], her: [], extras: [], grey: [], circle: "" };
+  const j: HwJobs = { face: [], bust: [], body: [], outfit: [], prop: [], other: [], her: [], extras: [], grey: [], circle: "" };
   // a press from before OF1 says nothing: its bust and body places were her grey swap pictures
   const g = grey ?? { bust: true, body: true };
   for (const i of imgs) {
     if (i.key === "outfit") {
       j.outfit.push(i.token);
+      continue;
+    }
+    // OF3: a prop is never her and never worn
+    if (i.key === "prop") {
+      j.prop.push({ token: i.token, url: i.url });
       continue;
     }
     j.her.push(i.token);
@@ -566,6 +609,36 @@ function outfitLine(o: { outfit: readonly string[]; words: string; wear: string;
 const bustWordOf = (sorted: HwSorted | null | undefined): string => (sorted?.grades?.bust === 5 ? "very large" : sorted?.grades?.bust === 4 ? "large" : "");
 /** HER LOOK: her description, then the reader's figure sentence ("" = neither) */
 const lookOf = (description: string, sorted: HwSorted | null | undefined): string => [description, sorted?.body ?? ""].filter(Boolean).join(" ");
+/** OF3: PROPS — each prop takes the place of what the reader said it replaces in the reel frame (not read, a press from before
+ *  the read or a failed one: the object like it in @Video1; read with nothing to replace: it is in the scene with her), its
+ *  look exactly as pictured, and the look of what it replaces never stays (the skeleton's room still shows it; SETTING may
+ *  describe it). Its words: its Library name, else the reader's. Pure. */
+function propsLine(props: readonly HwJobs["prop"][number][], all: readonly HwProp[], sorted: HwSorted | null | undefined): string {
+  const one = (p: HwJobs["prop"][number]): { said: string; swap: boolean } => {
+    const seen = sorted ? (sorted.props?.[p.url] ?? { what: "", replaces: "" }) : null;
+    const what = all.find((x) => x.url === p.url)?.words || seen?.what || "";
+    const named = what ? `${p.token} (${what})` : p.token;
+    const look = `with its shape, colours and details exactly as in ${p.token}`;
+    if (!seen) return { said: `${named} takes the place of the object like it in @Video1: the same place, size and movement, ${look}`, swap: true };
+    if (seen.replaces) return { said: `${named} replaces ${seen.replaces} in @Video1: the same place, size and movement, ${look}`, swap: true };
+    return { said: `${named} is in the scene with her, ${look}`, swap: false };
+  };
+  const said = props.map(one);
+  const swaps = said.filter((x) => x.swap).length;
+  const gone = swaps ? ` Nothing of the look of ${swaps > 1 ? "the objects they replace" : "the object it replaces"}, in @Video1 or in SETTING, remains.` : "";
+  return `PROPS: ${said.map((x) => x.said).join("; ")}.${gone} ${props.length > 1 ? "The props never change" : "It never changes"} her face, her body or her outfit.`;
+}
+/** OF3 (his 06:36Z note "she is wearing a jacket but underneath the jacket she is wearing black lingerie" against the
+ *  OUTFIT line's top): the user's notes win over the lines above where the two differ */
+export const HW_NOTES_HEAD = "NOTES (where they differ from anything above, the notes win):";
+/** OF3: the bar's Notes as the prompt says them — one line, its tags (@img3, "image 3") written HappyWan's way (@Image3);
+ *  "" = none. Pure. */
+export function hwNotesOf(notes: string | null | undefined): string {
+  const one = oneLine(notes ?? "", HW_NOTES_MAX);
+  if (!one) return "";
+  const kind = (k: string) => (k.toLowerCase() === "vid" ? "Video" : k.toLowerCase() === "aud" ? "Audio" : "Image");
+  return sentence(normalizeTags(one).replace(TAG_RE, (_m, k: string, n: string) => `@${kind(k)}${Number(n)}`));
+}
 /** OF1: what the reader said is neither her face nor her body (a prop, a place …): only an extra reference. Pure. */
 const otherLine = (other: HwJobs["other"]): string =>
   `OTHER: ${other.map((x) => (x.what ? `${x.token} shows ${x.what}` : x.token)).join("; ")}: ${other.length > 1 ? "these are only extra references and never change" : "it is only an extra reference and never changes"} her face, her body or her outfit.`;
@@ -574,11 +647,13 @@ const otherLine = (other: HwJobs["other"]): string =>
  *  none = an added picture is her face, an outfit has its Library words only, no body words), her description (her page's
  *  "Her description"; "" = none), what drives her (HW2) and the scene description (HFD1, the depth maps only; "" = none).
  *  Round 3's lines (round3-*-elena-prompt.txt) with OF1's SOUND, BODY and OUTFIT. Pure. */
-export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?: readonly HwOutfit[]; videos?: readonly HwVideo[]; sorted?: HwSorted | null; grey?: HwGrey | null; description?: string | null; control?: HwControl; scene?: string | null }): string {
+export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?: readonly HwOutfit[]; props?: readonly HwProp[]; videos?: readonly HwVideo[]; sorted?: HwSorted | null; grey?: HwGrey | null; description?: string | null; control?: HwControl; scene?: string | null; notes?: string | null }): string {
   if (o.videos?.length) return hwVideoPrompt({ ...o, videos: o.videos });
   const v = VIDEO1[o.control ?? HW_CONTROL_DEFAULT];
   const outfits = o.outfits ?? [];
-  const j = hwJobsOf(hwImagesOf(o.refs, o.extras, outfits), o.sorted, o.grey);
+  const props = o.props ?? [];
+  const j = hwJobsOf(hwImagesOf(o.refs, o.extras, outfits, props), o.sorted, o.grey);
+  const notes = hwNotesOf(o.notes);
   // HFD2: her face from what is there — her face places and the added pictures; else her bust (the body's face is hidden)
   const face = j.face.length ? j.face : j.bust.length ? j.bust : j.extras.length ? j.extras : j.her;
   const description = sentence(oneLine(o.description ?? "", HW_DESCRIPTION_MAX));
@@ -589,6 +664,7 @@ export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?
     `${and(face)} for her face and identity`,
     ...(j.body.length ? [`${and(j.body)} for her body shape`] : []),
     ...(j.outfit.length ? [`${and(j.outfit)} for her outfit`] : []),
+    ...(j.prop.length ? [`${and(j.prop.map((x) => x.token))} for ${j.prop.length > 1 ? "objects" : "an object"} in the scene`] : []),
     ...(others.length ? [`${and(others)} only as ${others.length > 1 ? "extra references" : "an extra reference"}`] : []),
   ];
   return [
@@ -600,10 +676,13 @@ export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?
     ...(lookOf(description, o.sorted) ? [`HER LOOK: ${lookOf(description, o.sorted)}`] : []),
     bodyLine({ body: j.body, bust: j.bust, face, grey: j.grey, circle: j.circle, grades: o.sorted?.grades ?? null, push: bigBust(o.sorted) }),
     outfitLine({ outfit: j.outfit, words: outfitWordsIn(outfits, o.sorted), wear: o.sorted?.wear ?? "", push: bigBust(o.sorted), bustWord: bustWordOf(o.sorted), body: j.body, bust: j.bust, her: j.her }),
+    ...(j.prop.length ? [propsLine(j.prop, props, o.sorted)] : []),
     ...(j.other.length ? [otherLine(j.other)] : []),
     v.movement(and(j.body)),
     // HFD1: the depth map carries no colour — the scene description, when there is one, says the place
     scene ? `SETTING (the place, its colours and its light; @Video1 carries none of them): ${scene} The sound of @Video1.` : "SETTING: the place, light and sound of @Video1 around her.",
+    // OF3: the bar's Notes, as written
+    ...(notes ? [`${HW_NOTES_HEAD} ${notes}`] : []),
     "No captions, text, logos or writing anywhere. She is an adult woman in her early twenties. A real phone video.",
   ].join("\n");
 }
@@ -611,10 +690,12 @@ export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?
  *  engine's words: @Video1 alone gives the movement, the camera, the place and the sound (the SOUND line); her videos only
  *  show who she is and her body, are silent, and their turning, studio and light never appear; their clothes are never worn
  *  (OF1: nor those of her pictures). Her pictures, when there are any too, keep their @Image tokens beside them. Pure. */
-function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?: readonly HwOutfit[]; videos: readonly HwVideo[]; sorted?: HwSorted | null; grey?: HwGrey | null; description?: string | null; control?: HwControl; scene?: string | null }): string {
+function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?: readonly HwOutfit[]; props?: readonly HwProp[]; videos: readonly HwVideo[]; sorted?: HwSorted | null; grey?: HwGrey | null; description?: string | null; control?: HwControl; scene?: string | null; notes?: string | null }): string {
   const v = VIDEO1[o.control ?? HW_CONTROL_DEFAULT];
   const outfits = o.outfits ?? [];
-  const j = hwJobsOf(hwImagesOf(o.refs, o.extras, outfits), o.sorted, o.grey);
+  const props = o.props ?? [];
+  const j = hwJobsOf(hwImagesOf(o.refs, o.extras, outfits, props), o.sorted, o.grey);
+  const notes = hwNotesOf(o.notes);
   const vids = hwVideosOf(o.videos);
   const vtok = (roles: readonly HwVideoRole[]) => vids.filter((x) => roles.includes(x.role)).map((x) => x.token);
   const all = vids.map((x) => x.token);
@@ -630,6 +711,7 @@ function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?: 
     `${and(face)} for her face and identity`,
     ...(body.length ? [`${and(body)} for her body shape`] : []),
     ...(j.outfit.length ? [`${and(j.outfit)} for her outfit`] : []),
+    ...(j.prop.length ? [`${and(j.prop.map((x) => x.token))} for ${j.prop.length > 1 ? "objects" : "an object"} in the scene`] : []),
     ...(others.length ? [`${and(others)} only as ${others.length > 1 ? "extra references" : "an extra reference"}`] : []),
   ];
   return [
@@ -639,9 +721,11 @@ function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?: 
     ...(lookOf(description, o.sorted) ? [`HER LOOK: ${lookOf(description, o.sorted)}`] : []),
     bodyLine({ body, bust: j.bust, face, grey: j.grey, circle: j.circle, grades: o.sorted?.grades ?? null, push: bigBust(o.sorted) }),
     outfitLine({ outfit: j.outfit, words: outfitWordsIn(outfits, o.sorted), wear: o.sorted?.wear ?? "", push: bigBust(o.sorted), bustWord: bustWordOf(o.sorted), body, bust: j.bust, her: [...all, ...j.her] }),
+    ...(j.prop.length ? [propsLine(j.prop, props, o.sorted)] : []),
     ...(j.other.length ? [otherLine(j.other)] : []),
     v.movement(and(body)),
     scene ? `SETTING (the place, its colours and its light; @Video1 carries none of them): ${scene} The sound of @Video1.` : "SETTING: the place, light and sound of @Video1 around her.",
+    ...(notes ? [`${HW_NOTES_HEAD} ${notes}`] : []),
     "No captions, text, logos or writing anywhere. She is an adult woman in her early twenties. A real phone video.",
   ].join("\n");
 }
@@ -693,6 +777,10 @@ export type HwAsk = {
   description: string;
   /** OF1: the Outfits group's pictures with their Library words (a press from before OF1: its one outfit) */
   outfits: HwOutfit[];
+  /** OF3: the Props group's pictures with their Library words */
+  props: HwProp[];
+  /** OF3: the bar's Notes ("" = none) */
+  notes: string;
   /** OF1: which of the bust / body places hold her grey swap pictures (null: a press from before OF1 — both did) */
   grey: HwGrey | null;
   /** OF1: Gemini reads her pictures (the press asks; only when there is something to read) */
@@ -740,6 +828,16 @@ export function readHwAsk(raw: Obj, isOwnUrl: (u: unknown) => boolean): HwAsk | 
     outfits.push({ url, words: outfitWordsOf(isObj(v) ? s(v.words) : "") });
   }
   if (outfits.length > HW_OUTFITS_MAX) return { error: `At most ${HW_OUTFITS_MAX} outfit pictures.` };
+  // OF3: the props, each with its Library words (a picture already sent as hers or as an outfit is not sent twice)
+  const props: HwProp[] = [];
+  for (const v of Array.isArray(raw.props) ? raw.props : []) {
+    const url = s(isObj(v) ? v.url : v);
+    if (!url) continue;
+    if (!isOwnUrl(url)) return { error: "The prop pictures must be your own files." };
+    if (props.some((o) => o.url === url) || outfits.some((o) => o.url === url) || extras.includes(url)) continue;
+    props.push({ url, words: outfitWordsOf(isObj(v) ? s(v.words) : "") });
+  }
+  if (props.length > HW_PROPS_MAX) return { error: `At most ${HW_PROPS_MAX} prop pictures.` };
   const grey: HwGrey | null = Array.isArray(raw.grey) ? { bust: raw.grey.includes("bust"), body: raw.grey.includes("body") } : null;
   const videos: HwVideo[] = [];
   for (const v of Array.isArray(raw.videos) ? raw.videos : []) {
@@ -761,8 +859,10 @@ export function readHwAsk(raw: Obj, isOwnUrl: (u: unknown) => boolean): HwAsk | 
     refs,
     description: oneLine(s(raw.description), HW_DESCRIPTION_MAX),
     outfits,
+    props,
+    notes: oneLine(s(raw.notes), HW_NOTES_MAX),
     grey,
-    sort: raw.sort === true && hwNeedsSort(refs, extras, outfits),
+    sort: raw.sort === true && hwNeedsSort(refs, extras, outfits, props),
     samPrompt: s(raw.samPrompt).slice(0, 200) || "woman",
     resolution: s(raw.resolution) || HW_STARTS.resolution,
     control,
@@ -800,12 +900,14 @@ export const hwDefinition: WorkflowDefinition = {
     pic("body", false),
     { key: "extras", type: "json", widget: "json", label: "More pictures of her", required: false, note: `after her places, at most ${HW_EXTRAS_MAX}; a press needs one picture of her in all` },
     { key: "outfits", type: "json", widget: "json", label: "Outfits", required: false, note: `the Outfits group ({ url, words }), worn together, at most ${HW_OUTFITS_MAX}; her clothes come only from these` },
+    { key: "props", type: "json", widget: "json", label: "Props", required: false, note: `the Props group ({ url, words }), at most ${HW_PROPS_MAX}; each replaces what the read finds in the reel` },
     { key: "grey", type: "json", widget: "json", label: "Her grey pictures", required: false, note: "which of bust · body hold her grey swap pictures (their grey clothes and white circle are named in the prompt)" },
     { key: "sort", type: "boolean", widget: "checkbox", label: "Read her pictures", required: false, note: "Gemini 3.8 Flash grades her body, sorts the added pictures, says how the outfits fit her (OpenRouter)" },
     { key: "outfit", type: "image", widget: "upload", label: "Outfit (before OF1)", required: false },
     { key: "videos", type: "json", widget: "json", label: "Her videos", required: false, note: `her 360° videos ({ url, role: face · body · her }) after the reel (@Video2 …), at most ${HW_VIDEOS_MAX}; their seconds billed` },
     { key: "outfitWords", type: "text", widget: "text", label: "The outfit, in words (before OF1)", required: false, maxLength: HW_OUTFIT_WORDS_MAX, note: "its Library description" },
     { key: "description", type: "text", widget: "textarea", label: "Her description", required: false, maxLength: HW_DESCRIPTION_MAX, note: "her page's description, as it was at the press" },
+    { key: "notes", type: "text", widget: "textarea", label: "Notes", required: false, maxLength: HW_NOTES_MAX, note: "the bar's Notes: the prompt's NOTES line, as written (@img tags as @Image)" },
     { key: "prompt", type: "text", widget: "textarea", label: "The prompt", required: false, maxLength: HW_PROMPT_MAX, note: "the bar's own (none = the engine's, written from what is sent); {scene} = where the scene description goes" },
     { key: "scene", type: "boolean", widget: "checkbox", label: "Describe the scene", required: false, note: "the depth maps and the 3D previs: Gemini 3.8 Flash writes the place, its colours and light (OpenRouter)" },
     { key: "samPrompt", type: "text", widget: "text", label: "What SAM 3 tracks", required: false, maxLength: 200, note: "none = woman" },
@@ -843,7 +945,7 @@ export const hwDefinition: WorkflowDefinition = {
       with: {
         code: "// runs in src/lib/recipes/happywan.ts (lib/happywan/model.ts hwPrompt)",
         ports: {
-          inputs: ["refs", "extras", "outfits", "videos", "sorted", "grey", "description", "control", "scene", "prompt"].map((k) => ({ key: k, type: "any", optional: true })),
+          inputs: ["refs", "extras", "outfits", "props", "videos", "sorted", "grey", "description", "control", "scene", "notes", "prompt"].map((k) => ({ key: k, type: "any", optional: true })),
           outputs: ["prompt", "images"].map((k) => ({ key: k, type: "any" })),
         },
       },
