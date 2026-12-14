@@ -47,7 +47,7 @@ import { ALL_OUTFITS_FOLDER, isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits
 import { displayUrl, thumbUrl } from "@/lib/thumb";
 import { dragStackOf as stackOf, type DragStack } from "@/components/ui/dragGhost";
 import { savedOnDate } from "@/lib/team";
-import { readLibraryFilters, writeLibraryFilters, type LibraryFilters } from "./libraryFilterModel";
+import { readPeopleIds } from "@/lib/filters/people";
 import { namesShort } from "./modelListModel";
 import { FOLDER_FIXED, LINKS_NOT_SET_UP, PATHS_NOT_SET_UP, type ExtractedOutfit, type WardrobeUse } from "@/lib/wardrobe";
 import { plainLbItem } from "@/components/lightbox/compareModel";
@@ -296,9 +296,9 @@ export const LIB_COPY = {
   assignUndone: "Assign undone",
   assignFailed: "The pictures could not be assigned",
   noPhoto: "No photo",
-  // ── FL2: the Filters button (its other words: ui/filters/Filters.tsx; "Added by" and "Added" above) ──
-  filterModel: "Model",
-  filterNoModel: "In no model’s folder",
+  // ── FL3: the Added by dropdown (its closed word: addedBy, above) ──
+  everyone: "Everyone",
+  addedByTip: "Show only the pictures one person added",
 } as const;
 
 /** RD1i: the file name when a picture's name is a meaningless leftover ("-7.jpg": only dashes, digits, underscores, dots,
@@ -508,8 +508,9 @@ export function openViewOf(want: string | null | undefined): LibView {
 
 /** The page's URL: /library?folder=<a character's folder>&kind=<outfit|background|misc>&q= (Saved's way — a folder pushes, the chip
  *  and the search rewrite in place). */
-/** FL2: `filters` = the Filters button's (who= · model= · when=), absent when none is on (libraryFilterModel.ts). */
-export type LibraryUrl = { folder: string | null; kind: WardrobeKind | null; q: string; filters?: LibraryFilters };
+/** FL3: `who` = the Added by dropdown's person, absent when none (the page writes one; an address of before may name several:
+ *  lib/filters/people pickedPerson). FL2's `model` and `when` are not read, and not written back. */
+export type LibraryUrl = { folder: string | null; kind: WardrobeKind | null; q: string; who?: readonly string[] };
 /** The URL → the page's state: a character's folder in its stored form (anything else → Pictures — a kind's top word, an
  *  old link's "?folder=outfits", opens Pictures with that chip), the kind (not one → All), the query (≤ 120). */
 export function readLibraryUrl(sp: URLSearchParams | null | undefined): LibraryUrl {
@@ -518,8 +519,8 @@ export function readLibraryUrl(sp: URLSearchParams | null | undefined): LibraryU
   const kind = isWardrobeKind(k) ? k : null;
   const q = (sp?.get("q") ?? "").slice(0, 120);
   const v = openViewOf(raw ?? "");
-  const filters = readLibraryFilters(sp, v.folder);
-  return { folder: v.folder, kind: v.folder ? null : (kind ?? v.kind), q, ...(filters ? { filters } : {}) };
+  const who = readPeopleIds(sp?.get("who"));
+  return { folder: v.folder, kind: v.folder ? null : (kind ?? v.kind), q, ...(who.length ? { who } : {}) };
 }
 /** RD1d: the Library page at a character's folder (`path` = her link path, "clean/gym girl") with this picture's detail open
  *  (`&open=<id>` — the page opens it, then drops the parameter). Pure. */
@@ -575,7 +576,7 @@ export function librarySearch(u: LibraryUrl): string {
   if (u.folder) sp.set("folder", u.folder);
   if (!u.folder && u.kind) sp.set("kind", u.kind);
   if (u.q.trim()) sp.set("q", u.q.trim());
-  writeLibraryFilters(sp, u.filters, u.folder);
+  if (u.who?.length) sp.set("who", u.who.join(","));
   return sp.toString();
 }
 

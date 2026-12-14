@@ -68,7 +68,7 @@ import { UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
 import { runsFor } from "@/lib/originals";
 import { ChipFilter, DateFilter, FiltersButton, InlinePick, NothingMatches, PersonFilter, FILTERS_COPY } from "@/components/ui/filters/Filters";
 import { useDayStart } from "@/components/ui/filters/useDayStart";
-import { peopleRowsOf, togglePerson } from "@/lib/filters/people";
+import { peopleRowsOf } from "@/lib/filters/people";
 import { lightboxItemsOf, makerOf, rowIdOf, savedItemsOf, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem } from "@/components/feed/feedItems";
 import { runUnread, useFeedRuns } from "@/components/feed/useFeedRuns";
 import { mergeRows } from "@/lib/jobs";
@@ -320,14 +320,20 @@ export default function SavedPage() {
   const ct = useCtTiles({ tiles: outAll, filesOf: ctFilesOf, characterOf: ctCharOf, characters: chars });
 
   // ── FL1: the Filters popover's filters, over what the page knows ──
-  const flt = useMemo(() => usableMore(url.more ?? MORE_NONE, { team: team.mode, ct: ct.connected }), [url.more, team.mode, ct.connected]);
-  const moreOn = moreCount(flt);
-  const today = useDayStart();
   /** who made each output (team mode): its run's person, else its own row's; undefined = its run is not read yet */
   const makers = useMemo(
     () => (team.mode ? new Map(outAll.map((it) => [rowIdOf(it), makerOf(it, outRuns, outByRow.get(rowIdOf(it))?.row.started_by, runUnread)])) : new Map<string, string | null | undefined>()),
     [team.mode, outAll, outRuns, outByRow],
   );
+  // FL3: the people to pick from (the address's person too, before an item names them)
+  const askedWho = url.more?.who;
+  const peopleRows = useMemo(
+    () => peopleRowsOf(team, people, [...[...(entries ?? []), ...(outputs ?? [])].flatMap((x) => x.saves.map((s) => s.saved_by)), ...makers.values(), ...(askedWho ?? [])]),
+    [team, people, entries, outputs, makers, askedWho],
+  );
+  const flt = useMemo(() => usableMore(url.more ?? MORE_NONE, { people: peopleRows, ct: ct.connected }), [url.more, peopleRows, ct.connected]);
+  const moreOn = moreCount(flt);
+  const today = useDayStart();
   // Remade: the tiles' own Done rule and ✦ numbers, for one of our characters or any (`withChar` null)
   // (a character we no longer have — or not read yet — is herself still, never "any")
   const withId = flt.with;
@@ -346,7 +352,6 @@ export default function SavedPage() {
       more: flt,
       facts: {
         now: today,
-        names: people,
         makerOf: (row) => makers.get(row),
         remadeOf: (id) => {
           const e = byId.get(id);
@@ -355,7 +360,7 @@ export default function SavedPage() {
         },
       },
     }),
-    [flt, today, people, makers, byId, rowById, withChar, marksRead, usesRead, madeOf, remadeRunsOf],
+    [flt, today, makers, byId, rowById, withChar, marksRead, usesRead, madeOf, remadeRunsOf],
   );
   const keptEntries = useMemo(() => {
     const list = entries ? sortEntries(filterEntries(entries, url), url.sort) : [];
@@ -653,7 +658,8 @@ export default function SavedPage() {
     setOpenKey(null);
     window.history.replaceState(null, "", to(savedSearch({ ...url, q, ...patch })));
   };
-  const setMore = (patch: Partial<SavedMore>) => setUrl({ more: { ...(url.more ?? MORE_NONE), ...patch } });
+  // (an address with several people keeps the one who filters)
+  const setMore = (patch: Partial<SavedMore>) => setUrl({ more: { ...(url.more ?? MORE_NONE), ...(flt.who.length ? { who: flt.who } : {}), ...patch } });
   /** the empty result's way out: every filter off (the folder and the sort stay) */
   const clearFilters = () => {
     setQDraft("");
@@ -1033,13 +1039,9 @@ export default function SavedPage() {
   // FL1: the popover's sections — the phone's sheet holds the same ones
   const [sideDraft, setSideDraft] = useState<SavedMore["by"]>("saved");
   const side = flt.who.length ? flt.by : sideDraft;
-  const peopleRows = useMemo(
-    () => (team.mode ? peopleRowsOf(team.people, people, [...(entries ?? []), ...(outputs ?? [])].flatMap((x) => x.saves.map((s) => s.saved_by)).concat([...makers.values()])) : []),
-    [team.mode, team.people, people, entries, outputs, makers],
-  );
   const moreSections = (
     <>
-      {team.mode && (
+      {peopleRows.length > 0 && (
         <PersonFilter
           sides={SAVED_COPY.filterPerson}
           side={side}
@@ -1048,10 +1050,10 @@ export default function SavedPage() {
             if (flt.who.length) setMore({ by });
           }}
           people={peopleRows}
-          picked={flt.who}
-          onToggle={(key) => {
+          value={flt.who[0] ?? null}
+          onPick={(id) => {
             setSideDraft(side);
-            setMore({ by: side, who: togglePerson(flt.who, key) });
+            setMore({ by: side, who: id ? [id] : [] });
           }}
         />
       )}

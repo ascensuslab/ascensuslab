@@ -38,8 +38,7 @@
 //   rule: a card of the selection → the whole selection; another card → that card, and it becomes the selection when one
 //   exists); the set bar (and the phone's bottom bar) carries « Remove from ▾ » (the models holding the selected pictures,
 //   multi-pick; they stay in the Library) and « Delete » (the Trash for every model; > 10 pictures → a second click).
-// FL2 (2026-12-14, Adam): the page's Filters button here too — Added by and Added (`filters`; the models keep their own
-//   chips). The tabs' counts follow it; a picture it hides leaves the selection, as with the model chips.
+// FL3 (2026-12-14, Adam): the page's Added by dropdown here too (`who`; the models keep their own chips). The tabs' counts follow it; a picture it hides leaves the selection, as with the model chips.
 // Speed: the pictures and their links are the page's one Library read (useLibraryData); the raw ↔ outfit pairs are ONE
 // batch read for the account (fetchOutfitPairs — the client cache, 5 min; dropped and read again after an assign, and by
 // every wardrobe write). RD1l: no bound (the server's per-account index, wardrobeExtractedFrom.ts buildOutfitIndex); the
@@ -72,7 +71,7 @@ import {
   type OutfitPair,
   type OutfitStatus,
 } from "@/lib/wardrobeAllOutfits";
-import { Ic, SkeletonCells, SkeletonCount, cls, errText, type LibraryBody, type LibraryData } from "./LibraryBody";
+import { Ic, SkeletonCells, SkeletonCount, cls, errText, type LibraryData } from "./LibraryBody";
 import { NothingMatches } from "@/components/ui/filters/Filters";
 import { CleanBadge, CleanButton } from "./cleanBatch";
 import { cleanButtonOf, cleanEligibleOf } from "./cleanBatchModel";
@@ -110,13 +109,15 @@ export type AllOutfitsOptions = {
   ops?: PictureOps;
   /** RD5a: a card's right-click → the page's picture menu — absent = the browser's own menu */
   onMenu?: (r: MenuRequest) => boolean;
-  /** FL2: the page's filters (LibraryBody `filters`) — absent = none */
-  filters?: LibraryBody["filters"];
-  /** …and their button on the phone, at the end of the tabs' line (the desktop's is in the page's header) */
-  phoneFilters?: ReactNode;
+  /** FL3: only what this person added (absent or null = everyone)… */
+  who?: string | null;
+  /** …the way back to everyone, from an empty result */
+  onEveryone?: () => void;
+  /** …and the page's dropdown, on the phone at the end of the tabs' line (the desktop's is in the page's header) */
+  phoneAddedBy?: ReactNode;
 };
 
-export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, onMenu, filters: outer, phoneFilters }: AllOutfitsOptions) {
+export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, onMenu, who = null, onEveryone, phoneAddedBy }: AllOutfitsOptions) {
   const items = useMemo(() => lib.data?.items ?? [], [lib.data]);
   const rows = useMemo(() => lib.data?.folders ?? [], [lib.data]);
   const roster = useMemo(() => lib.roster.filter((c) => !!c.id), [lib.roster]);
@@ -162,14 +163,13 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
   const idx = useMemo(() => pairIndexOf(pairs?.v ?? []), [pairs]);
   const unlinked = pairs?.unlinked;
   const entries = useMemo(() => allOutfitsOf(items, idx, unlinked), [items, idx, unlinked]);
-  const outerPasses = outer?.on ? outer.passes : null;
-  const kept = useMemo(() => (outerPasses ? entries.filter((e) => outerPasses(e.item)) : entries), [entries, outerPasses]);
+  const kept = useMemo(() => (who ? entries.filter((e) => e.item.uploaded_by === who) : entries), [entries, who]);
   const counts = useMemo(() => tabCountsOf(kept, filter), [kept, filter]);
   const shown = useMemo(() => tabEntriesOf(kept, tab, filter), [kept, tab, filter]);
-  // FL2: RD1p's rule for the Filters button (React's "adjust state when a prop changes")
-  const [outerKey, setOuterKey] = useState(outer?.key ?? "");
-  if ((outer?.key ?? "") !== outerKey) {
-    setOuterKey(outer?.key ?? "");
+  // FL3: RD1p's rule for Added by (React's "adjust state when a prop changes")
+  const [shownWho, setShownWho] = useState(who);
+  if (who !== shownWho) {
+    setShownWho(who);
     const on = new Set(shown.map((e) => e.item.id));
     if ([...sel].some((id) => !on.has(id))) setSel(new Set([...sel].filter((id) => on.has(id))));
   }
@@ -584,10 +584,10 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
   const grid = (
     <div className="lib-gridwrap libp-aowrap" data-testid="all-outfits">
       <div className="libp-aohead">
-        {phone && phoneFilters ? (
+        {phone && phoneAddedBy ? (
           <div className="libp-aotabline">
             {tabs}
-            {phoneFilters}
+            {phoneAddedBy}
           </div>
         ) : (
           tabs
@@ -598,15 +598,15 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
       <div className="lib-grid" {...paint}>
         {loading ? <SkeletonCells /> : cards}
       </div>
-      {!loading && !shown.length && !!outer?.on && (
+      {!loading && !shown.length && who && (
         <NothingMatches
           onClear={() => {
             setFilter(NO_FILTER);
-            outer.clear();
+            onEveryone?.();
           }}
         />
       )}
-      {!loading && !shown.length && !outer?.on && <div className="lib-empty">{LIB_COPY.outfitsEmpty}</div>}
+      {!loading && !shown.length && !who && <div className="lib-empty">{LIB_COPY.outfitsEmpty}</div>}
     </div>
   );
 

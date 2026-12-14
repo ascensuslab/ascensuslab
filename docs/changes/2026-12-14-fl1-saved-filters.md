@@ -1,5 +1,8 @@
 # FL1 · Saved: the Filters button (2026-12-14)
 
+**Changed the same day by FL3** (`2026-12-14-fl3-people-dropdown.md`): one person at a time, in a dropdown; no Unknown, no shared login; `RowFilter`,
+`personKeyOf`, `readPeopleKeys` and `togglePerson` are gone.
+
 **Ask (Adam, 12-14):** in Media · Saved, filter by who saved or made it, photo or video, sent to the Content Tracker or not,
 already remade or not, and the day it was saved. One button; the row's other controls stay.
 

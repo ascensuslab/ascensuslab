@@ -7,7 +7,7 @@
 // avatar chips; Tags, Added by and Sort as chips; the header shows the live count. Controls apply at once.
 
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import {
   PLATFORM_NAME,
@@ -41,7 +41,8 @@ function Glyph({ d, size, sw = 1.9 }: { d: string; size: number; sw?: number }) 
     </svg>
   );
 }
-function Av({ src, cls }: { src: string | null; cls?: string }) {
+function Av({ src, cls, letter }: { src: string | null; cls?: string; /** a person: her initial, round */ letter?: string }) {
+  if (letter) return <i className={`${cls ?? ""} who`} aria-hidden="true">{letter}</i>;
   // eslint-disable-next-line @next/next/no-img-element
   return src ? <img className={cls} src={thumbUrl(src, 64)} onError={thumbFallback} alt="" loading="lazy" /> : <i className={cls} />;
 }
@@ -73,10 +74,15 @@ export const networkOpts = (order: readonly Platform[]): SegOpt[] => [
 /** Region: All · the codes */
 export const regionOpts = (codes: readonly string[]): SegOpt[] => [{ key: "all", label: TR_COPY.all, aria: TR_COPY.allRegions }, ...codes.map((c) => ({ key: c, label: c, flag: regionFlag(c), aria: c }))];
 
-/** a dropdown button + its popover menu */
-export function Drop({ label, avatar, chosen, title, control, children }: {
+/** a dropdown button + its popover menu; the keyboard: ↓ ↑ open it, ↑ ↓ Home End step (AnchoredPop `keys`), Enter picks, Esc
+ *  closes it back on the button */
+export function Drop({ label, avatar, letter, chosen, title, control, phone, children }: {
   label: string;
   avatar?: string | null | false;
+  /** a person: her initial */
+  letter?: string;
+  /** the menu's rows at a finger's height */
+  phone?: boolean;
   chosen: boolean;
   title: string;
   control: string;
@@ -84,16 +90,22 @@ export function Drop({ label, avatar, chosen, title, control, children }: {
 }) {
   const ref = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
+  const onKey = (e: ReactKeyboardEvent) => {
+    if (open || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setOpen(true);
+  };
   return (
     <>
-      <button ref={ref} type="button" className={`tr-drop${chosen ? " on" : ""}`} title={title} aria-haspopup="menu" aria-expanded={open} data-control={control} onClick={() => setOpen((o) => !o)}>
-        {avatar !== undefined && avatar !== false && <Av src={avatar} cls="av" />}
+      <button ref={ref} type="button" className={`tr-drop${chosen ? " on" : ""}`} title={title} aria-haspopup="menu" aria-expanded={open} data-control={control} onClick={() => setOpen((o) => !o)} onKeyDown={onKey}>
+        {letter ? <Av src={null} cls="av" letter={letter} /> : avatar !== undefined && avatar !== false && <Av src={avatar} cls="av" />}
         <span className="l">{label}</span>
         <span className="cv">
           <Glyph d={CHEVRON} size={9} sw={2.6} />
         </span>
       </button>
-      <AnchoredPop anchor={ref} open={open} onClose={() => setOpen(false)} className="tr-menu" label={title}>
+      <AnchoredPop anchor={ref} open={open} onClose={() => setOpen(false)} className={`tr-menu${phone ? " ph" : ""}`} label={title} keys>
         {children(() => setOpen(false))}
       </AnchoredPop>
     </>
@@ -101,10 +113,10 @@ export function Drop({ label, avatar, chosen, title, control, children }: {
 }
 
 /** a menu row (30 high, the ✓ at the end when on) */
-export function MenuRow({ on, avatar, label, onPick, data, title }: { on: boolean; avatar?: string | null; label: string; onPick: () => void; data?: string; title?: string }) {
+export function MenuRow({ on, avatar, letter, label, onPick, data, title }: { on: boolean; avatar?: string | null; letter?: string; label: string; onPick: () => void; data?: string; title?: string }) {
   return (
     <button type="button" role="menuitemcheckbox" aria-checked={on} className={on ? "on" : undefined} data-row={data} title={title} onClick={onPick}>
-      {avatar !== undefined && <Av src={avatar} cls="av" />}
+      {letter ? <Av src={null} cls="av" letter={letter} /> : avatar !== undefined && <Av src={avatar} cls="av" />}
       <span className="l">{label}</span>
       <span className="ok">{on && <Glyph d={TICK} size={12} sw={2.6} />}</span>
     </button>

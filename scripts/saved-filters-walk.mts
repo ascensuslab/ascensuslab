@@ -1,6 +1,6 @@
 // FL1 (2026-12-14) — Saved's Filters popover in a real browser, on fake data: scripts/saved-drag-walk.mts' way (the app's
 // own SavedPage bundled by esbuild; every request answered here, anything else refused — no database, no network), as a
-// team account connected to the Content Tracker.
+// team account connected to the Content Tracker, whose own row is the shared login « admin ».
 //   PLAYWRIGHT_CORE=<…>/node_modules/playwright-core npx tsx scripts/saved-filters-walk.mts [a folder for the screenshots]
 
 import { createRequire } from "node:module";
@@ -21,7 +21,8 @@ const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0"
 const VAL = uid(9001), ELENA = uid(9002);
 const V = uid(8001), E = uid(8002);
 const ADAM = uid(7001), DAN = uid(7002), JOR = uid(7003);
-const PEOPLE = [{ id: ADAM, name: "Adam" }, { id: DAN, name: "Daniel" }, { id: JOR, name: "Joris" }];
+const ADMIN = uid(7000);
+const PEOPLE = [{ id: ADMIN, name: "admin" }, { id: ADAM, name: "Adam" }, { id: DAN, name: "Daniel" }, { id: JOR, name: "Joris" }];
 
 // ── the page ──
 const NAV = `
@@ -45,7 +46,8 @@ import { TeamProvider } from "@/lib/useTeam";
 import { soloSeed } from "@/lib/team";
 const people = ${JSON.stringify(PEOPLE)};
 const solo = new URL(location.href).searchParams.get("solo");
-const seed = solo ? soloSeed(people[0].id, "Adam") : { ...soloSeed(people[0].id, "Adam"), mode: true, people };
+const extra = Array.from({ length: Number(new URL(location.href).searchParams.get("extra") ?? 0) }, (_, i) => ({ id: "00000000-0000-4000-8000-0000000071" + String(i).padStart(2, "0"), name: "Person " + (i + 1) }));
+const seed = solo ? soloSeed(people[1].id, "Adam") : { ...soloSeed(people[0].id, "admin"), actor: people[1], mode: true, people: [...people, ...extra] };
 createRoot(document.getElementById("root")).render(<TeamProvider team={seed}><ViewToolsProvider><SavedPage /><ViewToolsLayer /></ViewToolsProvider><ToastHost /></TeamProvider>);
 `;
 const stubs: Plugin = {
@@ -180,6 +182,12 @@ const shown = async () => {
 const pop = page.locator(".flt-pop");
 const btn = page.locator('[data-control="filters"]');
 const key = (group: string, k: string) => page.locator(`.flt-pop [data-filter="${group}"] [data-key="${k}"]`);
+const who = page.locator('.flt-pop [data-filter="Person"] .flt-pick .cur');
+/** the Person dropdown: unfold, pick */
+const person = async (k: string) => {
+  await who.click();
+  await key("Person", k).click();
+};
 const doneN = () => page.locator(".tr-tile .tr-mark.done").count();
 const count = () => page.locator('[data-control="filters"] .n').allTextContents();
 const search = () => new URL(page.url()).search.replace(/&?theme=\w+/, "").replace(`?folder=${VAL}`, "").replace(/^&/, "");
@@ -190,17 +198,21 @@ check("0 no filter: the button has no number", await count(), []);
 await btn.click();
 await wait(250);
 check("1 the popover's sections, in order", await page.locator(".flt-pop [data-filter]").evaluateAll((e: Element[]) => e.map((x) => (x as HTMLElement).dataset.filter)), ["Person", "Outputs", "Content Tracker", "Remade", "Saved"]);
-check("1 the people: the team, then Unknown", await page.locator('.flt-pop [data-filter="Person"] .row .nm').allTextContents(), ["Adam", "Daniel", "Joris", "Unknown"]);
+const names = () => page.locator('.flt-pop [data-filter="Person"] .row .nm').allTextContents();
+check("1 Person: one closed dropdown, Everyone", [(await who.innerText()).trim(), await names()], ["Everyone", []]);
+await who.click();
+check("1 it unfolds in place: Everyone, then the people; no admin, no Unknown", [await names(), await page.locator(".tr-menu").count()], [["Everyone", "Adam", "Daniel", "Joris"], 0]);
+await shot("person-open-dark");
 await key("Person", DAN).click();
-check("2 Saved by Daniel: reels and outputs, every page read; the URL says so", [await shown(), await count(), search()], [["1 2", "1 2 7 8"], ["1"], `who=${DAN}`]);
-await key("Person", JOR).click();
-check("2 … or Joris", await shown(), ["1 2 3 6", "1 2 5 6 7 8"]);
+check("2 Saved by Daniel: reels and outputs, every page read; the URL says so; the list folded, the keyboard on the choice", [await shown(), await count(), search(), await names(), (await who.innerText()).trim().replace(/\s+/g, " "), await who.evaluate((e: HTMLElement) => e === document.activeElement)], [["1 2", "1 2 7 8"], ["1"], `who=${DAN}`, [], "D Daniel", true]);
+await person(JOR);
+check("2 Joris in his place: one person at a time", [await shown(), search()], [["3 6", "5 6"], `who=${JOR}`]);
 await key("Person", "made").click();
-check("2 Made by the same two: outputs only, by their run's person", [await shown(), await count()], [["", "1 2 3 7 8"], ["1"]]);
-await key("Person", DAN).click();
-await key("Person", JOR).click();
-await key("Person", "unknown").click();
-check("2 Made by Unknown: a run nobody signed, and no run at all (5 says Adam on its own row)", await shown(), ["", "4 6"]);
+check("2 Made by Joris: outputs only, by their run's person", [await shown(), await count()], [["", "1 2 3"], ["1"]]);
+await person("");
+check("2 Everyone: no filter left", [await count(), search()], [[], ""]);
+await person(DAN);
+check("2 … the side stays: Made by Daniel", [await shown(), search()], [["", "7 8"], `who=${DAN}&by=made`.split("&").reverse().join("&")]);
 await page.locator(".flt-pop [data-filters-clear]").click();
 check("3 Clear all: everything back, the popover still open, the URL bare", [(await shown())[0].length > 0, await count(), search(), await pop.count()], [true, [], "", 1]);
 await key("Outputs", "video").click();
@@ -213,7 +225,7 @@ check("4 Not sent yet: never sent, and the failed one", await shown(), ["", "3 4
 await page.locator(".flt-pop [data-filters-clear]").click();
 await key("Remade", "yes").click();
 check("5 Already remade, any character: the Done one and the one with two outputs; never an output", [await shown(), await doneN()], [["1 2", ""], 1]);
-await page.locator(".flt-pick .cur").click();
+await page.locator('[data-filter="Remade"] .flt-pick .cur').click();
 await wait(100);
 await shot("remade-with-open-dark");
 await page.locator(`.flt-pick [data-key="${V}"]`).click();
@@ -227,7 +239,7 @@ check("6 Today", await shown(), ["1 6", "1 4 6 7"]);
 await key("Saved", "7d").click();
 check("6 Last 7 days", await shown(), ["1 2 6", "1 2 4 5 6 7"]);
 await key("Saved", "30d").click();
-await key("Person", DAN).click();
+await person(DAN);
 check("6 Last 30 days and Daniel (Made by is remembered as the side)", [await count(), (await shown())[1]], [["2"], "7"]);
 await shot("popover-dark-1456");
 await page.keyboard.press("Escape");
@@ -277,9 +289,28 @@ await page.locator("[data-filters-none] button").click();
 check("9 Clear filters: everything back, the folder kept", [(await shown())[0].length > 0, search()], [true, ""]);
 runsDown = true;
 await page.evaluate(() => sessionStorage.clear());
-await open(`folder=${VAL}&by=made&who=unknown`);
-check("10 the runs cannot be read: they are not called Unknown, the line says how many", [await shown(), (await page.locator(".tr-h2").innerText()).includes("6 not checked yet")], [["", "6"], true]);
+await open(`folder=${VAL}&by=made&who=${ADAM}`);
+check("10 the runs cannot be read: nobody's yet, the line says how many", [await shown(), (await page.locator(".tr-h2").innerText()).includes("6 not checked yet")], [["", "5"], true]);
 runsDown = false;
+
+// addresses of before
+for (const [what, w] of [["Unknown", "unknown"], ["admin", ADMIN], ["an id nobody has", uid(7999)]]) {
+  await open(`folder=${VAL}&who=${w}`);
+  check(`10 an old address, ${what}: everyone`, [await count(), (await shown())[0].length > 0], [[], true]);
+}
+await open(`folder=${VAL}&who=unknown,${ADMIN},${JOR},${DAN}`);
+check("10 … several people: the first one in the list", [await count(), await shown()], [["1"], ["3 6", "5 6"]]);
+await page.setViewportSize({ width: 1456, height: 620 });
+await open(`folder=${VAL}&extra=30`);
+await btn.click();
+await who.click();
+await wait(250);
+check("10 a long list scrolls inside the popover, the popover inside the window", await page.evaluate(() => {
+  const r = document.querySelector(".flt-pop .rows") as HTMLElement, p = (document.querySelector(".flt-pop") as HTMLElement).getBoundingClientRect(), b = r.getBoundingClientRect();
+  return [r.children.length, r.scrollHeight > r.clientHeight, b.height <= 272, b.left >= p.left && b.right <= p.right, p.bottom <= innerHeight];
+}), [34, true, true, true, true]);
+await shot("person-long-dark");
+await page.setViewportSize({ width: 1456, height: 1000 });
 
 // solo, and off the Content Tracker
 ctOff = true;
@@ -292,7 +323,7 @@ ctOff = false;
 // row 2 on one line
 for (const w of [1280, 1366, 1456]) {
   await page.setViewportSize({ width: w, height: 900 });
-  await open(`folder=${VAL}&who=${DAN},${JOR}&when=30d`);
+  await open(`folder=${VAL}&who=${DAN}&when=30d`);
   const r = await page.evaluate(() => {
     const h = document.querySelector(".tr-h2") as HTMLElement;
     const kids = [...h.children].filter((c) => (c as HTMLElement).offsetHeight > 0).map((c) => c.getBoundingClientRect());
@@ -317,12 +348,14 @@ await ph.locator('[data-tool="filter"]').click();
 await ph.waitForTimeout(500);
 check("13 the phone's sheet holds the same sections", await ph.locator(".flt.ph [data-filter]").evaluateAll((e: Element[]) => e.map((x) => (x as HTMLElement).dataset.filter)), ["Person", "Outputs", "Content Tracker", "Remade", "Saved"]);
 await shot("phone-sheet-dark", ph);
+await ph.locator('.flt.ph [data-filter="Person"] .flt-pick .cur').click();
+await shot("phone-person-open-dark", ph);
 await ph.locator(`.flt.ph [data-filter="Person"] [data-key="${JOR}"]`).click();
 await ph.locator('.flt.ph [data-filter="Remade"] [data-key="yes"]').click();
 await ph.locator(".flt.ph .flt-clear").scrollIntoViewIfNeeded();
 await ph.waitForTimeout(300);
 await shot("phone-sheet-dark-2", ph);
-check("13 … and they filter", new URL(ph.url()).searchParams.get("who"), `${DAN},${JOR}`);
+check("13 … and they filter", new URL(ph.url()).searchParams.get("who"), JOR);
 await ph.locator(".flt.ph .flt-clear").click();
 await ph.waitForTimeout(300);
 check("13 Clear filters", new URL(ph.url()).search.replace("&theme=dark", "").replace("?theme=dark", ""), `?folder=${VAL}`);

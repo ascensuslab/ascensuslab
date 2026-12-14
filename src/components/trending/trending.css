@@ -67,6 +67,8 @@
 .tr-menu>button.on{font-weight:600}
 .tr-menu>button:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-edge-2)}
 .tr-menu .av{width:18px;height:18px;flex:none;border-radius:var(--r-thumb);object-fit:cover;background:var(--m-tile)}
+.tr-drop i.who,.tr-menu i.who{border-radius:50%;background:var(--m-sel);display:flex;align-items:center;justify-content:center;font-size:10px;font-style:normal;font-weight:600}
+.tr-menu.ph>button{min-height:44px;font-size:15px}
 .tr-menu .l{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tr-menu .ok{width:14px;flex:none;display:flex}
 

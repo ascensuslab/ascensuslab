@@ -31,7 +31,7 @@
 
 import type { TrendingItem, TrendingMedia } from "@/lib/trending/types";
 import { inWindow, readDateWindow, type DateWindow } from "@/lib/filters/dateWindow";
-import { personKeyOf, readPeopleKeys } from "@/lib/filters/people";
+import { pickedPerson, readPeopleIds, type PersonRow } from "@/lib/filters/people";
 import { isVideoJob, rowToJob, type GenRow } from "@/lib/jobs";
 import { lengthOf } from "@/components/feed/jobsView";
 import { isOwnStorageUrl } from "@/lib/media";
@@ -218,19 +218,20 @@ export const SAVED_DEFAULTS: SavedFilters = { type: null, character: null, sort:
 // ── FL1 (2026-12-14): the Filters popover ──
 export type OutputKind = "photo" | "video";
 /** the popover's filters; each combines (AND) with the others and with SavedFilters. `by` + `who`: whose saves, or whose
- *  generations (lib/filters/people keys; none = no filter). `with` = the character Remade is asked for (null = any) */
+ *  generations (none = no filter; one person at most once usableMore has read it, an old address may name several). `with` = the character Remade is asked for (null = any) */
 export type SavedMore = { by: "saved" | "made"; who: readonly string[]; kind: OutputKind | null; ct: "sent" | "unsent" | null; remade: "yes" | "no" | null; with: string | null; when: DateWindow | null };
 export const MORE_NONE: SavedMore = { by: "saved", who: [], kind: null, ct: null, remade: null, with: null, when: null };
 /** how many of the popover's filters are on (the button's count) */
 export const moreCount = (m: SavedMore | null | undefined): number => (m ? [m.who.length > 0, m.kind, m.ct, m.remade, m.when].filter(Boolean).length : 0);
-/** the filters this account can use: no person filter outside team mode, no Content Tracker one when it isn't connected —
- *  a URL that names one filters nothing (its section is not there to undo it) */
-export const usableMore = (m: SavedMore, on: { team: boolean; ct: boolean }): SavedMore => ({ ...m, who: on.team ? m.who : [], ct: on.ct ? m.ct : null });
+/** the filters this account can use: one person, with a row in the list (`people`, empty outside team mode), no Content
+ *  Tracker one when it isn't connected — the rest of a URL filters nothing (nothing on screen would undo it) */
+export function usableMore(m: SavedMore, on: { people: readonly PersonRow[]; ct: boolean }): SavedMore {
+  const who = pickedPerson(m.who, on.people);
+  return { ...m, who: who ? [who] : [], ct: on.ct ? m.ct : null };
+}
 /** what the page knows and the filters ask; undefined = not read yet (the item is left out, and counted: keepPassing) */
 export type SavedFacts = {
   now: number;
-  /** id → name (saver / maker); an id with none is "Unknown" */
-  names: Readonly<Record<string, string>>;
   /** an output row's maker (an actor id; null = not recorded) */
   makerOf: (rowId: string) => string | null | undefined;
   /** an entry remade for SavedMore.with — marked Done, or with a finished output (savedView remadeOf) */
@@ -240,7 +241,7 @@ export type SavedMoreCtx = { more: SavedMore; facts: SavedFacts };
 type SaveWho = Pick<SaveRef, "saved_by" | "saved_at">;
 /** one save that answers both the person (Saved by) and the date */
 const saveMatches = (s: SaveWho, { more, facts }: SavedMoreCtx): boolean =>
-  (more.by !== "saved" || !more.who.length || more.who.includes(personKeyOf(s.saved_by, facts.names))) && inWindow(s.saved_at, more.when, facts.now);
+  (more.by !== "saved" || !more.who.length || (!!s.saved_by && more.who.includes(s.saved_by))) && inWindow(s.saved_at, more.when, facts.now);
 /** the save a tile and its opened item sign ("Saved by X · 4 Nov"): the newest one the filters keep, else the newest */
 export const signedSaveOf = <S extends SaveWho>(saves: readonly S[], ctx: SavedMoreCtx | null): S | undefined => (ctx && saves.find((s) => saveMatches(s, ctx))) ?? saves[0];
 /** does a reel / post / picture pass? Made by, Outputs and Content Tracker keep outputs only */
@@ -261,7 +262,7 @@ export function outputPasses(o: SavedOutput, ctx: SavedMoreCtx): boolean | undef
   if (!o.saves.some((s) => saveMatches(s, ctx))) return false;
   if (m.by !== "made" || !m.who.length) return true;
   const by = ctx.facts.makerOf(o.row.id);
-  return by === undefined ? undefined : m.who.includes(personKeyOf(by, ctx.facts.names));
+  return by === undefined ? undefined : !!by && m.who.includes(by);
 }
 /** the Content Tracker filter on one tile, from its mark: there or on its way = sent; no mark or a failed send = not sent
  *  yet (it still has to go). `state` undefined = not read yet */
@@ -848,7 +849,7 @@ function readMore(sp: URLSearchParams): SavedMore | null {
   const c = sp.get("with");
   const m: SavedMore = {
     by: oneOf(sp.get("by"), "made") ?? "saved",
-    who: readPeopleKeys(sp.get("who")),
+    who: readPeopleIds(sp.get("who")),
     kind: oneOf(sp.get("kind"), "photo", "video"),
     ct: oneOf(sp.get("ct"), "sent", "unsent"),
     remade,

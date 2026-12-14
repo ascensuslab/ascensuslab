@@ -1,5 +1,8 @@
 # FL2 · Library: the Filters button (2026-12-14)
 
+**Replaced the same day by FL3** (`2026-12-14-fl3-people-dropdown.md`): Added by alone, as a dropdown. The Filters button, Model, Added date,
+`libraryFilterModel.ts` and `LibraryFilters.tsx` are gone.
+
 **Ask (Adam, 12-14):** in Media · Library, the same Filters button as Saved: who added a picture, whose model folder holds it,
 the day it was added.
 

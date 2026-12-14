@@ -2445,10 +2445,21 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     [new Date(2026, 10, 15, 0).toISOString(), new Date(2026, 10, 14, 23, 59).toISOString()].map((x) => D.inWindow(x, "30d", now)), [D.inWindow(null, null, now), D.inWindow(null, "today", now), D.inWindow("?", "30d", now)],
     D.dayStartOf(now) === new Date(2026, 11, 14).getTime(), ["today", "7d", "30d", "1y", null].map(D.readDateWindow),
   ], [[true, true, false], [true, false], [true, false], [true, false, false], true, ["today", "7d", "30d", null, null]]);
-  check("(fl1) the people: the live ones in order, then a removed one the items name, then Unknown (once); an id without a name is Unknown", [
-    P.peopleRowsOf([{ id: DAN, name: "Daniel" }, { id: JOR, name: "Joris" }], names, [JOR, GONE, null, NOBODY, GONE, undefined]).map((r) => r.label), [DAN, NOBODY, null].map((id) => P.personKeyOf(id, names)),
-    P.readPeopleKeys(`${DAN.toUpperCase()}, unknown,x,${DAN}`), P.togglePerson([DAN], JOR), P.togglePerson([DAN, JOR], DAN),
-  ], [["Daniel", "Joris", "Lena", "Unknown"], [DAN, "unknown", "unknown"], [DAN, "unknown"], [DAN, JOR], [JOR]]);
+  const ADMIN = "00000000-0000-4000-8000-0000000000da", SEAT = "00000000-0000-4000-8000-0000000000db";
+  const live = [{ id: DAN, name: "Daniel" }, { id: JOR, name: "Joris" }];
+  const teamOf = (name: string, mode = true) => ({ mode, account: { id: ADMIN, name }, people: [{ id: ADMIN, name }, ...live] });
+  check("(fl1) the people: the live ones in order, then a removed one the items name, once; nobody for an item with no person or no name; none outside team mode", [
+    P.peopleRowsOf(teamOf("Adam"), names, [JOR, GONE, null, NOBODY, GONE, undefined]).map((r) => r.label), P.peopleRowsOf(teamOf("Adam", false), names, [GONE]),
+  ], [["Adam", "Daniel", "Joris", "Lena"], []]);
+  check("(fl1) the shared login is not a person: whoever is named admin (any case, trimmed) — the account's own row, met in the items or not; a seat of its own; someone removed, met through the names; an owner with a real name and an « Administrator » are", [
+    ...["admin", " Admin "].map((n) => P.peopleRowsOf(teamOf(n), { ...names, [ADMIN]: n }, [ADMIN, GONE]).map((r) => r.label)), 
+    ...["admin", "Admin "].map((n) => P.peopleRowsOf({ ...teamOf("Adam"), people: [...teamOf("Adam").people, { id: SEAT, name: n }] }, { ...names, [SEAT]: n }, [SEAT, GONE]).map((r) => r.label)),
+    ...["admin", "Admin "].map((n) => P.peopleRowsOf(teamOf("Adam"), { ...names, [SEAT]: n }, [SEAT, GONE]).map((r) => r.label)), P.peopleRowsOf(teamOf("Administrator")).map((r) => r.label),
+  ], [...Array(2).fill(["Daniel", "Joris", "Lena"]), ...Array(4).fill(["Adam", "Daniel", "Joris", "Lena"]), ["Administrator", "Daniel", "Joris"]]);
+  const rowsIn = P.peopleRowsOf(teamOf("admin"), names);
+  check("(fl1) one person filters: the first of the URL's ids with a row; unknown, the shared login and an id nobody has are ignored", [
+    P.readPeopleIds(`${DAN.toUpperCase()}, unknown,x,${DAN}`), P.readPeopleIds(null), P.pickedPerson([ADMIN, NOBODY, JOR, DAN], rowsIn), P.pickedPerson([ADMIN], rowsIn), P.pickedPerson(undefined, rowsIn),
+  ], [[DAN], [], JOR, null, null]);
 
   // the URL
   const url = (q: string) => M.readSavedUrl(new URLSearchParams(q));
@@ -2458,12 +2469,13 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     u.more, JSON.stringify(url(M.savedSearch(u).replace(/^\?/, ""))) === JSON.stringify(u), M.moreCount(u.more),
     "more" in url("type=reel&q=rain"), "more" in url("by=x&who=zz&kind=gif&ct=maybe&remade=1&with=nope&when=1y"), "more" in url(`by=made&with=${ELENA}`), url("remade=no&with=nope").more?.with ?? null,
     M.savedSearch({ ...url("type=reel"), more: M.MORE_NONE }) === M.savedSearch(url("type=reel")),
-  ], [{ by: "made", who: [DAN, "unknown"], kind: "video", ct: "unsent", remade: "yes", with: ELENA, when: "7d" }, true, 5, false, false, false, null, true]);
+  ], [{ by: "made", who: [DAN], kind: "video", ct: "unsent", remade: "yes", with: ELENA, when: "7d" }, true, 5, false, false, false, null, true]);
   check("(fl1) any of them = not a windowed list (every page is read first); the route's own read (and the MCP's) knows none of them", [
     M.windowedList({ type: null, character: null, q: "", more: M.MORE_NONE }, "saved"), ...(["who", "kind", "ct", "remade", "when"] as const).map((k) => M.windowedList({ type: null, character: null, q: "", more: { ...M.MORE_NONE, [k]: u.more![k] } }, "saved")),
     JSON.stringify(M.readListQuery(new URLSearchParams(all))) === JSON.stringify(M.readListQuery(new URLSearchParams(""))),
   ], [true, false, false, false, false, false, true]);
-  check("(fl1) a solo account's link names people, an account off the Content Tracker its state: neither filters", [M.moreCount(M.usableMore(u.more!, { team: false, ct: false })), M.moreCount(M.usableMore(u.more!, { team: true, ct: true }))], [3, 5]);
+  const usable = (who: string[], people: ReturnType<typeof P.peopleRowsOf>, ct = true) => M.usableMore({ ...u.more!, who }, { people, ct });
+  check("(fl1) a solo account's link names people, an account off the Content Tracker its state: neither filters; several people = the first in the list", [M.moreCount(usable([DAN], [], false)), M.moreCount(usable([DAN], rowsIn)), usable([ADMIN, JOR, DAN], rowsIn).who, usable([ADMIN], rowsIn).who], [3, 5, [JOR], []]);
 
   // the rules
   const save = (by: string | null, saved_at: string) => ({ folder_id: "f", folder: "F", saved_at, character_id: null, note: null, saved_by: by }) as unknown as import("@/lib/saved/model").SaveRef;
@@ -2473,12 +2485,12 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const O1 = output("o1", [save(DAN, at(14, 9))]), O2 = output("o2", [save(JOR, at(14, 9))], true), O3 = output("o3", [save(null, at(14, 9))]);
   const made: Record<string, boolean | undefined> = { e1: true, e2: false, e3: undefined };
   const makers: Record<string, string | null | undefined> = { o1: JOR, o2: null, o3: undefined };
-  const ctx = (more: Partial<import("@/lib/saved/model").SavedMore>) => ({ more: { ...M.MORE_NONE, ...more }, facts: { now, names, makerOf: (id: string) => makers[id], remadeOf: (id: string) => made[id] } });
+  const ctx = (more: Partial<import("@/lib/saved/model").SavedMore>) => ({ more: { ...M.MORE_NONE, ...more }, facts: { now, makerOf: (id: string) => makers[id], remadeOf: (id: string) => made[id] } });
   const run = (more: Parameters<typeof ctx>[0]) => [[E1, E2, E3].map((e) => M.entryPasses(e, ctx(more)) ?? null), [O1, O2, O3].map((o) => M.outputPasses(o, ctx(more)) ?? null)];
   const T = true, N = false;
-  check("(fl1) Saved by: any of an item's saves; nobody recorded, or a person with no name = Unknown; several people = either", [run({ who: [JOR] }), run({ who: ["unknown"] }), run({ who: [DAN, JOR] })], [[[T, N, N], [N, T, N]], [[N, T, T], [N, N, T]], [[T, N, N], [T, T, N]]]);
+  check("(fl1) Saved by: any of an item's saves", [run({ who: [JOR] }), run({ who: [DAN] })], [[[T, N, N], [N, T, N]], [[T, N, N], [T, N, N]]]);
   check("(fl1) … and the date: one same save answers both (Joris saved e1 on the 2nd, not today)", [run({ who: [JOR], when: "today" }), run({ when: "7d" })], [[[N, N, N], [N, T, N]], [[T, T, N], [T, T, T]]]);
-  check("(fl1) Made by: outputs only, by their maker; not recorded = Unknown; a run not read yet is neither", [run({ by: "made", who: [JOR] }), run({ by: "made", who: ["unknown"] })], [[[N, N, N], [T, N, null]], [[N, N, N], [N, T, null]]]);
+  check("(fl1) Made by: outputs only, by their maker; not recorded = nobody's; a run not read yet is neither", [run({ by: "made", who: [JOR] }), run({ by: "made", who: [DAN] })], [[[N, N, N], [T, N, null]], [[N, N, N], [N, N, null]]]);
   check("(fl1) Outputs: Photos | Videos, outputs only; Content Tracker keeps outputs only", [run({ kind: "photo" }), run({ kind: "video" }), run({ ct: "sent" })[0]], [[[N, N, N], [T, N, T]], [[N, N, N], [N, T, N]], [N, N, N]]);
   check("(fl1) Remade hides outputs; an answer not read yet is neither; two filters that exclude each other = nothing", [run({ remade: "yes" }), run({ remade: "no" }), run({ remade: "yes", kind: "photo" })], [[[T, N, null], [N, N, N]], [[N, T, null], [N, N, N]], [[N, N, N], [N, N, N]]]);
   check("(fl1) the Content Tracker, per tile: there or on its way = sent; a failed send or none = not sent yet; not read = neither", [(["done", "sending", "failed", null, undefined] as const).map((s) => M.ctPasses("sent", s) ?? null), (["done", "sending", "failed", null, undefined] as const).map((s) => M.ctPasses("unsent", s) ?? null), M.ctPasses(null, undefined)], [[T, T, N, N, null], [N, N, T, T, null], T]);
@@ -2515,10 +2527,11 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const on = renderToStaticMarkup(h(F.FiltersButton, { count: 3, onClear: () => {}, children: null }));
   check("(fl1) the button: its word, a dialog behind it, closed; lit with its count only when filters are on", [/class="flt-btn"[^>]*aria-haspopup="dialog" aria-expanded="false"/.test(off) && !off.includes('class="n"'), /class="flt-btn on" aria-label="Filters · 3 on"/.test(on) && on.includes('<span class="n">3</span>')], [true, true]);
   const pressed = (html: string) => [...html.matchAll(/aria-pressed="(true|false)"[^>]*data-key="([^"]*)"/g)].map((m) => `${m[2]}${m[1] === "true" ? "*" : ""}`);
-  const person = renderToStaticMarkup(h(F.PersonFilter<"saved" | "made">, { sides: M.SAVED_COPY.filterPerson, side: "made", onSide: () => {}, people: [{ key: DAN, label: "Daniel" }, { key: "unknown", label: "Unknown" }], picked: ["unknown"], onToggle: () => {} }));
-  check("(fl1) Person: Saved by | Made by, then the people with their initials, the ticked ones pressed; one meaning = no segment", [
-    pressed(person), /<i class="who">D<\/i>/.test(person) && /<i class="who">\?<\/i>/.test(person), renderToStaticMarkup(h(F.PersonFilter, { people: [], picked: [], onToggle: () => {} })).includes('class="seg"'),
-  ], [["saved", "made*", DAN, "unknown*"], true, false]);
+  const person = (value: string | null) => renderToStaticMarkup(h(F.PersonFilter<"saved" | "made">, { sides: M.SAVED_COPY.filterPerson, side: "made", onSide: () => {}, people: rowsIn, value, onPick: () => {} }));
+  const cur = (html: string) => (html.match(/<button type="button" class="cur" aria-expanded="false">.*?<\/button>/) ?? [""])[0].replace(/<svg.*?<\/svg>/g, "").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  check("(fl1) Person: Saved by | Made by, then ONE closed dropdown (no list): Everyone, or the person with their initial", [
+    pressed(person(null)), cur(person(null)), cur(person(DAN)), /<i class="who">D<\/i>/.test(person(DAN)), person(DAN).includes('class="row'),
+  ], [["saved", "made*"], "|Everyone|", "|D|Daniel|", true, false]);
   check("(fl1) Saved: Any time lit when no window is on, else the window; the hint sits under Remade's title; the empty result has its way out", [
     pressed(renderToStaticMarkup(h(F.DateFilter, { label: "Saved", value: null, onPick: () => {} }))), pressed(renderToStaticMarkup(h(F.DateFilter, { label: "Saved", value: "7d", onPick: () => {} }))),
     renderToStaticMarkup(h(F.ChipFilter<"yes" | "no">, { label: "Remade", hint: M.SAVED_COPY.filterRemadeHint, opts: M.SAVED_COPY.filterRemadeOpts, value: null, onPick: () => {} })).includes(`<span class="hint">${M.SAVED_COPY.filterRemadeHint}</span>`),
@@ -2527,7 +2540,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
 
   // the page
   check("(fl1) the wiring: after the search in row 2 and in the phone's sheet, the same sections; names in team mode only, the Content Tracker only when connected; the output counts asked only while Remade is on", [
-    /\{search\(false\)\}\s*<FiltersButton count=\{moreOn\}[^\n]*>\s*\{moreSections\}/.test(page), /<div className="flt ph">\{moreSections\}<\/div>/.test(page), /\{team\.mode && \(\s*<PersonFilter/.test(page), /\{ct\.connected && <ChipFilter label=\{SAVED_COPY\.filterCt\}/.test(page),
+    /\{search\(false\)\}\s*<FiltersButton count=\{moreOn\}[^\n]*>\s*\{moreSections\}/.test(page), /<div className="flt ph">\{moreSections\}<\/div>/.test(page), /\{peopleRows\.length > 0 && \(\s*<PersonFilter/.test(page), /\{ct\.connected && <ChipFilter label=\{SAVED_COPY\.filterCt\}/.test(page),
     /useOutputCounts\(useMemo\(\(\) => \(flt\.remade && entries \?/.test(page), page.includes('import "@/components/ui/filters/filters.css";'),
   ], Array(6).fill(true));
 }

@@ -1,6 +1,6 @@
-// FL2 (2026-12-14) — the Library page's Filters button in a real browser, on fake data: scripts/saved-filters-walk.mts' way (the
+// FL3 (2026-12-14) — the Library page's Added by dropdown in a real browser, on fake data: scripts/saved-filters-walk.mts' way (the
 // app's own /library page bundled by esbuild; every request answered here, anything else refused — no database, no network),
-// as a team account.
+// as a team account whose own row is the shared login « admin ».
 //   PLAYWRIGHT_CORE=<…>/node_modules/playwright-core npx tsx scripts/library-filters-walk.mts [a folder for the screenshots]
 
 import { createRequire } from "node:module";
@@ -20,7 +20,8 @@ const SHOTS = process.argv[2] ?? null;
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const A = uid(8001), E = uid(8002);
 const ADAM = uid(7001), DAN = uid(7002), JOR = uid(7003), GONE = uid(7009);
-const PEOPLE = [{ id: ADAM, name: "Adam" }, { id: DAN, name: "Daniel" }, { id: JOR, name: "Joris" }];
+const ADMIN = uid(7000);
+const PEOPLE = [{ id: ADMIN, name: "admin" }, { id: ADAM, name: "Adam" }, { id: DAN, name: "Daniel" }, { id: JOR, name: "Joris" }];
 
 // ── the page ──
 const NAV = `
@@ -44,7 +45,7 @@ import { TeamProvider } from "@/lib/useTeam";
 import { soloSeed } from "@/lib/team";
 const people = ${JSON.stringify(PEOPLE)};
 const solo = new URL(location.href).searchParams.get("solo");
-const seed = solo ? soloSeed(people[0].id, "Adam") : { ...soloSeed(people[0].id, "Adam"), mode: true, people };
+const seed = solo ? soloSeed(people[1].id, "Adam") : { ...soloSeed(people[0].id, "admin"), actor: people[1], mode: true, people };
 createRoot(document.getElementById("root")).render(<TeamProvider team={seed}><Library /><ToastHost /></TeamProvider>);
 `;
 const stubs: Plugin = {
@@ -83,9 +84,8 @@ const FIRST: Pic[] = [
   { n: 8, by: DAN, days: 29, at: { [A]: "raw" } },
 ];
 let pics: Pic[] = [];
-let many = false;
 let calls: string[] = [];
-const CHARS = () => [{ id: A, name: "Anna" }, { id: E, name: "Elena" }, ...(many ? ["Amandine", "Harley", "Isa", "Jade", "Julia", "Katzu", "Lena", "Lola", "Maya", "Mia", "Sofia", "Valentine"].map((name, i) => ({ id: uid(8100 + i), name })) : [])];
+const CHARS = () => [{ id: A, name: "Anna" }, { id: E, name: "Elena" }];
 const itemOf = (p: Pic) => ({
   id: uid(p.n), user_id: "u", kind: p.kind ?? "outfit", folder: p.kind === "background" ? "backgrounds" : "outfits", url: `https://lab.test/o/${p.n}.png`, name: `look ${p.n}.png`, width: 90, height: 160, sort: p.n,
   created_at: day(p.days), tags: [], labels: {}, uploaded_by: p.by, characters: Object.keys(p.at), paths: p.at,
@@ -159,11 +159,16 @@ const shown = async (p = page) => {
   await p.waitForTimeout(250);
   return ((await p.locator(".lib-tile[data-id]").evaluateAll((ts: HTMLElement[]) => ts.map((t) => Number(t.dataset.id!.slice(-4))))) as number[]).sort((a, b) => a - b).join(" ");
 };
-const pop = page.locator(".flt-pop");
-const btn = page.locator('[data-control="filters"]');
-const sections = (root = ".flt-pop", p = page) => p.locator(`${root} [data-filter]`).evaluateAll((e: HTMLElement[]) => e.map((x) => x.dataset.filter));
-const key = (group: string, k: string) => page.locator(`.flt-pop [data-filter="${group}"] [data-key="${k}"]`);
-const count = () => page.locator('[data-control="filters"] .n').allTextContents();
+const menu = page.locator(".tr-menu");
+const btn = page.locator('[data-control="added-by"]');
+const row = (k: string, p = page) => p.locator(`.tr-menu [data-row="${k}"]`);
+const pick = async (k: string, p = page) => {
+  await p.locator('[data-control="added-by"]').click();
+  await row(k, p).click();
+};
+/** the closed button's words, and lit or not */
+const closed = async (p = page) => [(await p.locator('[data-control="added-by"] .l').innerText()).trim(), await p.locator('[data-control="added-by"]').evaluate((b: HTMLElement) => b.classList.contains("on"))];
+const focused = () => page.evaluate(() => { const a = document.activeElement as HTMLElement; return a?.dataset.row ?? a?.dataset.control ?? a?.tagName ?? null; });
 const head = () => page.locator(".libp-h2 .c").first().innerText();
 const search = (p = page) => decodeURIComponent(new URL(p.url()).search).replace(/[?&]?(theme=\w+|solo=1)/g, "").replace(/^[?&]/, "");
 const treeRow = (path: string) => page.locator(`.lib-frow[data-folder="${path}"]`);
@@ -173,53 +178,81 @@ const shot = async (n: string, p = page) => SHOTS && p.screenshot({ path: join(S
 
 await open();
 const tree = await treeCounts();
-check("0 no filter: everything, no number on the button", [await shown(), await count()], ["1 2 3 4 5 6 7 8", []]);
+const ALL = ["Added by", false];
+check("0 no filter: everything; one dropdown, no Filters button", [await shown(), await closed(), await page.locator('[data-control="filters"]').count()], ["1 2 3 4 5 6 7 8", ALL, 0]);
+check("0 as tall as Upload, on its line", await btn.evaluate((b: HTMLElement) => {
+  const [x, y] = [b, b.nextElementSibling!].map((e) => e.getBoundingClientRect());
+  return Math.round(x.top) === Math.round(y.top) && Math.round(x.height) === Math.round(y.height);
+}), true);
 await btn.click();
 await wait(250);
-check("1 Pictures: the three sections", await sections(), ["Added by", "Model", "Added"]);
-check("1 the models with their photos, the no-folder row last", await page.locator('.flt-pop [data-filter="Model"] .row').evaluateAll((r: HTMLElement[]) => r.map((x) => [x.innerText.trim(), !!x.querySelector("img")])), [["Anna", true], ["Elena", true], ["In no model’s folder", false]]);
-await key("Added by", DAN).click();
-check("2 added by Daniel; the heading's count, the number, the URL", [await shown(), await head(), await count(), search()], ["2 5 8", "3 pictures", ["1"], `who=${DAN}`]);
-await key("Added by", "unknown").click();
-check("2 … or Unknown: nobody recorded, and a person no longer in the team", await shown(), "2 4 5 6 8");
-await key("Model", A).click();
-check("3 AND in Anna's folders, at any path", [await shown(), await count()], ["2 8", ["2"]]);
-await key("Model", "none").click();
-check("3 … or in no model's folder", [await shown(), search()], ["2 4 5 8", `who=${DAN},unknown&model=${A},none`]);
-await key("Added", "7d").click();
-check("4 AND the last 7 days", [await shown(), await count(), await head()], ["2 5", ["3"], "2 pictures"]);
+check("1 the list: Everyone, then the people; no admin, no Unknown", await page.locator(".tr-menu [data-row] .l").allInnerTexts(), ["Everyone", "Adam", "Daniel", "Joris"]);
+check("1 one is ticked: Everyone", await page.locator('.tr-menu [aria-checked="true"] .l').allInnerTexts(), ["Everyone"]);
+await shot("menu-dark-1456");
+await row(DAN).click();
+check("2 Daniel: the list closes, the button says him; the heading's count, the URL", [await menu.count(), await closed(), await shown(), await head(), search()], [0, ["Daniel", true], "2 5 8", "3 pictures", `who=${DAN}`]);
+await shot("picked-dark-1456");
+await pick(JOR);
+check("2 Joris takes his place: one person at a time", [await closed(), await shown(), search()], [["Joris", true], "3", `who=${JOR}`]);
+await pick("all");
+check("2 Everyone: back, the URL bare", [await closed(), await shown(), search()], [ALL, "1 2 3 4 5 6 7 8", ""]);
+
+// the keyboard
+await btn.focus();
+await page.keyboard.press("ArrowDown");
+await wait(150);
+check("3 ↓ opens it on the ticked row", [await menu.count(), await focused()], [1, "all"]);
+await page.keyboard.press("ArrowDown");
+await page.keyboard.press("ArrowDown");
+check("3 ↓ ↓ steps", await focused(), DAN);
+await page.keyboard.press("End");
+const last = await focused();
+await page.keyboard.press("ArrowUp");
+check("3 End, ↑", [last, await focused()], [JOR, DAN]);
+await page.keyboard.press("Enter");
+await wait(150);
+check("3 Enter picks, the button has the keyboard", [await menu.count(), await closed(), await focused()], [0, ["Daniel", true], "added-by"]);
+await page.keyboard.press("Enter");
+await wait(150);
+const on = await focused();
+await page.keyboard.press("Escape");
+await wait(150);
+check("3 Enter opens it on Daniel, Esc closes it, nothing changed", [on, await menu.count(), await focused(), await closed()], [DAN, 0, "added-by", ["Daniel", true]]);
+await btn.click();
+await page.mouse.click(1200, 900);
+await wait(200);
+check("3 a click outside closes it", await menu.count(), 0);
+
 check("4 the tree's counts have not moved", await treeCounts(), tree);
-await shot("popover-dark-1456");
 await page.locator('.lib-chip[data-kind="background"]').click();
-check("5 the kind chip combines too", [await shown(), search()], ["5", `kind=background&who=${DAN},unknown&model=${A},none&when=7d`]);
+check("5 the kind chip combines", [await shown(), search()], ["5", `kind=background&who=${DAN}`]);
 await page.locator(".lib-search input").fill("look 2");
 check("5 … and the search: nothing matches, not « nothing here yet »", [await shown(), await none.innerText(), await page.locator(".lib-empty").count()], ["", "Nothing matches\nClear filters", 0]);
 await shot("nothing-dark");
 await none.locator("button").click();
-check("5 Clear filters: everything back", [await shown(), search(), await count()], ["1 2 3 4 5 6 7 8", "", []]);
+check("5 Clear filters: everything back", [await shown(), search(), await closed()], ["1 2 3 4 5 6 7 8", "", ALL]);
 
-// the folders: who and when follow, the models don't
-await open(`who=${DAN}&model=${A}&when=30d`);
-check("6 a link opens filtered", [await shown(), await count()], ["2 8", ["3"]]);
+// the folders: the person follows
+await open(`who=${DAN}`);
+check("6 a link opens filtered", [await shown(), await closed()], ["2 5 8", ["Daniel", true]]);
 await treeRow(`character:${E}`).click();
-check("6 in Elena's folder: the person and the date stay, the model is gone from the count and the URL", [await shown(), await count(), search()], ["2", ["2"], `folder=character:${E}&who=${DAN}&when=30d`]);
-await btn.click();
-await wait(200);
-check("6 no Model section there", await sections(), ["Added by", "Added"]);
-await page.keyboard.press("Escape");
-await wait(150);
-check("6 Esc closes the popover, the button has the keyboard", [await pop.count(), await page.evaluate(() => (document.activeElement as HTMLElement)?.dataset.control ?? null), await count()], [0, "filters", ["2"]]);
+check("6 in Elena's folder the person stays", [await shown(), await closed(), search()], ["2", ["Daniel", true], `folder=character:${E}&who=${DAN}`]);
 await treeRow("").or(page.locator(".lib-tree .lib-frow").last()).last().click();
-check("6 back to Pictures: still those two, no model back by itself", [await shown(), await count(), search()], ["2 5 8", ["2"], `who=${DAN}&when=30d`]);
+check("6 back to Pictures: still Daniel", [await shown(), search()], ["2 5 8", `who=${DAN}`]);
 await page.goBack();
-check("6 the browser's Back: Elena's folder, the same filters", [await shown(), await count()], ["2", ["2"]]);
-await open(`folder=${encodeURIComponent(`character:${A}`)}&model=${E}&when=soon&who=${uid(1234)}`);
-check("7 a link with a model in a folder, a date and a person nobody knows: nothing filters, nothing is counted", [await shown(), await count()], ["1 2", []]);
+check("6 the browser's Back: Elena's folder, still Daniel", [await shown(), await closed()], ["2", ["Daniel", true]]);
+
+// addresses of before
+for (const [what, q] of [["Unknown", "who=unknown"], ["admin", `who=${ADMIN}`], ["someone gone", `who=${GONE}`], ["a model and a date", `model=${A}&when=today`]]) {
+  await open(q);
+  check(`7 an old address, ${what}: everyone`, [await shown(), await closed()], ["1 2 3 4 5 6 7 8", ALL]);
+}
+await open(`who=unknown,${ADMIN},${DAN},${JOR}&model=${A}&when=7d`);
+check("7 … several people: the first one in the list", [await shown(), await closed()], ["2 5 8", ["Daniel", true]]);
+await page.locator(".lib-search input").fill("look");
+check("7 … and the address keeps only what filters", [await shown(), search()], ["2 5 8", `q=look&who=${DAN}`]);
 await open(`who=${DAN}&solo=1`);
-await btn.click();
-await wait(200);
-check("7 alone: no Added by section, a link's person does nothing", [await sections(), await count(), await shown()], [["Model", "Added"], [], "1 2 3 4 5 6 7 8"]);
-await page.keyboard.press("Escape");
+check("7 alone: no dropdown, a link's person does nothing", [await btn.count(), await shown()], [0, "1 2 3 4 5 6 7 8"]);
 
 // Select all and the drag, on what is shown; a selected picture a filter hides
 await open(`who=${DAN}`);
@@ -233,11 +266,11 @@ await wait(200);
 await page.mouse.click(p2.x, p2.y);
 await page.locator("[data-select-all]").click();
 check("8 Select all = what the filter shows", await page.locator("[data-sel-line]").innerText(), "3 selected");
-await btn.click();
-await key("Added", "today").click();
-await page.keyboard.press("Escape");
-await wait(200);
-check("8 a filter that hides two of them: still selected, and said (the search's rule); Esc took the popover only", [await page.locator("[data-sel-line]").innerText(), await shown()], ["3 selected · 2 hidden", "5"]);
+await page.locator(".lib-search input").fill("look 5");
+check("8 a search that hides two of them: still selected, and said", [await page.locator("[data-sel-line]").innerText(), await shown()], ["3 selected · 2 hidden", "5"]);
+await pick(JOR);
+check("8 … another person hides the three, said too", [await page.locator("[data-sel-line]").innerText(), await shown()], ["3 selected · 3 hidden", ""]);
+await pick(DAN);
 {
   const b = await page.locator(`.lib-tile[data-id="${uid(5)}"]`).boundingBox();
   const t = await treeRow(`character:${E}/raw`).boundingBox();
@@ -251,34 +284,34 @@ check("8 a filter that hides two of them: still selected, and said (the search's
 check("8 the drag carries the whole selection, as with a search", calls, ["link 3 Elena"]);
 
 // an upload while filters are on
-await open(`who=${DAN}&model=${A}&when=30d&q=look`);
+await open(`who=${DAN}&q=look`);
 await page.locator('input[type="file"]').first().setInputFiles({ name: "new.png", mimeType: "image/png", buffer: Buffer.from(svg(9)) });
 await wait(900);
-check("9 an upload clears the search and the filters: the new picture is on screen", [await shown(), await count(), search()], ["1 2 3 4 5 6 7 8 9", [], ""]);
+check("9 an upload clears the search and the person: the new picture is on screen", [await shown(), await closed(), search()], ["1 2 3 4 5 6 7 8 9", ALL, ""]);
 
-// All outfits: its own models, the button's two others
-await open(`folder=all-outfits&model=${E}`);
-const aoFolder = search();
-check("10 All outfits opens (a link's model does nothing there)", [aoFolder.startsWith("folder="), await count(), await shown()], [true, [], "1 2"]);
-await btn.click();
+// All outfits: its own model chips, the same dropdown
+await open("folder=all-outfits");
+check("10 All outfits", [await closed(), await shown()], [ALL, "1 2"]);
+await page.mouse.move((await boxOf(1)).x, (await boxOf(1)).y);
 await wait(200);
-check("10 no second model filter", await sections(), ["Added by", "Added"]);
-await key("Added by", DAN).click();
-check("10 Daniel's; the tabs' counts follow", [await shown(), await page.locator("[data-outfit-tab]").allInnerTexts(), await head()], ["2", ["Clean1", "Raw1", "Done0"].map((s) => s.replace(/(\d)/, "\n$1")), "1 picture"]);
+await page.mouse.click((await boxOf(1)).x, (await boxOf(1)).y);
+await wait(200);
+const selected = () => page.locator('.lib-tile[data-id][aria-pressed="true"]').count();
+const before = await selected();
+await pick(DAN);
+check("10 Daniel's; the tabs' counts follow; the picture it hides leaves the selection", [await shown(), await page.locator("[data-outfit-tab]").allInnerTexts(), [before, await selected()]], ["2", ["Clean1", "Raw1", "Done0"].map((s) => s.replace(/(\d)/, "\n$1")), [1, 0]]);
 await shot("all-outfits-dark-1456");
-await page.keyboard.press("Escape");
 await page.locator(`.libp-aochips [data-outfit-filter="${E}"]`).click();
 await page.locator('[data-outfit-tab="done"]').click();
 check("10 nothing there", await none.innerText(), "Nothing matches\nClear filters");
 await none.locator("button").click();
-check("10 Clear filters takes the model chips off too", [await shown(), await count(), await page.locator('[data-outfit-filter=""]').getAttribute("aria-pressed")], ["6", [], "true"]);
+check("10 Clear filters takes the model chips off too", [await shown(), await closed(), await page.locator('[data-outfit-filter=""]').getAttribute("aria-pressed")], ["6", ALL, "true"]);
 
 // the header's row on one line, the set bar there or not
-many = true;
 for (const w of [1280, 1366, 1456]) {
   await page.setViewportSize({ width: w, height: 900 });
   for (const [what, q] of [["Pictures", ""], ["a raw folder", `folder=${encodeURIComponent(`character:${A}/raw`)}&`]] as const) {
-    await open(`${q}who=${DAN},${JOR}&when=30d`);
+    await open(`${q}who=${DAN}`);
     for (const sel of [false, true]) {
       if (sel) {
         const b = await page.locator(".lib-tile[data-id]").first().boundingBox();
@@ -302,42 +335,29 @@ for (const w of [1280, 1366, 1456]) {
     }
   }
 }
-await page.setViewportSize({ width: 1280, height: 900 });
-await open(`who=${DAN}&model=${E}`);
-await btn.click();
-await wait(300);
-check("12 past 8 models: Search models, the ticked one first", [await page.locator(".flt-pop [data-model-search]").count(), await page.locator('.flt-pop [data-filter="Model"] .row .nm').first().innerText()], [1, "Elena"]);
-await shot("popover-many-models-dark-1280");
-await page.locator(".flt-pop [data-model-search]").fill("val");
-check("12 … it narrows the rows, the no-folder one stays", await page.locator('.flt-pop [data-filter="Model"] .row .nm').allInnerTexts(), ["Valentine", "In no model’s folder"]);
-await page.keyboard.press("Escape");
-await wait(150);
-check("12 Esc clears the field first", [await pop.count(), await page.locator(".flt-pop [data-model-search]").inputValue()], [1, ""]);
-many = false;
 await page.setViewportSize({ width: 1456, height: 1000 });
-await open(`who=${DAN}&model=${A},none&when=30d`, "light");
+await open(`who=${DAN}`, "light");
 await btn.click();
 await wait(300);
-await shot("popover-light-1456");
+await shot("menu-light-1456");
 
-// the phone: beside the search, the same sections in a sheet
+// the phone: beside the search, the same list
 const ph = await pageAt(390, 844, true);
-await open(`who=${DAN}`, "dark", ph);
+await open("", "dark", ph);
+const phBox = (sel: string) => ph.locator(sel).evaluate((e: HTMLElement) => [Math.round(e.getBoundingClientRect().height), e.getBoundingClientRect().right <= innerWidth]);
+check("13 the phone: as tall as the search, on screen", [await phBox('[data-control="added-by"]'), await phBox(".lib-searchrow .lib-search")], [[44, true], [44, true]]);
+await ph.locator('[data-control="added-by"]').click();
+await ph.waitForTimeout(300);
+check("13 the same list, on screen, its rows a finger high", [await ph.locator(".tr-menu [data-row] .l").allInnerTexts(), await phBox(`.tr-menu [data-row="${DAN}"]`)], [["Everyone", "Adam", "Daniel", "Joris"], [44, true]]);
+await shot("phone-menu-dark", ph);
+await row(DAN, ph).click();
+check("13 … and it filters", [await shown(ph), await closed(ph), search(ph), await ph.locator(".tr-menu").count()], ["2 5 8", ["Daniel", true], `who=${DAN}`, 0]);
 await shot("phone-dark", ph);
-await ph.locator('[data-control="filters"]').click();
-await ph.waitForTimeout(400);
-check("13 the phone's sheet holds the same sections", await sections(".flt.ph", ph), ["Added by", "Model", "Added"]);
-await ph.locator(`.flt.ph [data-filter="Model"] [data-key="${A}"]`).click();
-await ph.waitForTimeout(200);
-await shot("phone-sheet-dark", ph);
-check("13 … and they filter", [await shown(ph), search(ph)], ["2 8", `who=${DAN}&model=${A}`]);
-await ph.locator(".flt.ph [data-filters-clear]").click();
-await ph.locator(".hl-sheet .done").click();
-check("13 Clear all, Done", [await shown(ph), search(ph), await ph.locator(".hl-sheet").count()], ["1 2 3 4 5 6 7 8", "", 0]);
 await open(`folder=${encodeURIComponent(`character:${A}/raw`)}&who=${DAN}`, "light", ph);
 check("13 her Raw, filtered: the count is there", await ph.locator(".libp-psubl .c").allInnerTexts(), ["1 picture"]);
 await shot("phone-folder-light", ph);
-await open("folder=all-outfits", "dark", ph);
+await open(`folder=all-outfits&who=${DAN}`, "dark", ph);
+check("13 All outfits: at the end of the tabs' line, on screen", await phBox('[data-control="added-by"]'), [34, true]);
 await shot("phone-all-outfits-dark", ph);
 check("no error in the page", errors, []);
 await browser.close();

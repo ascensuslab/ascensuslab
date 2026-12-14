@@ -162,7 +162,7 @@
 :where(.libp-root) button{font:inherit;color:inherit}
 .libp-root .tnum{font-variant-numeric:tabular-nums}
 .libp-heads .sp{flex:1;min-width:0}
-/* FL2: short of room (a model's folder with the set bar, under about 1500 px): the total goes first, then the search narrows, the
+/* FL3: short of room (a model's folder with the set bar, under about 1500 px): the total goes first, then the search narrows, the
    crumb last */
 .libp-heads .tr-meta{flex:0 99999999 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .libp-heads .lib-search{flex:0 99999 240px;min-width:110px}
@@ -248,10 +248,10 @@
 .libp-psub .lib-fbtns{flex:1;min-width:0;padding:0 12px 0 0;box-shadow:none}
 .libp-root.phone .lib-searchrow{display:flex;gap:8px;padding:10px 16px 6px}
 .libp-root.phone .lib-searchrow .lib-search{flex:1;min-width:0}
-.flt.ph .ml-search{height:40px}
-.flt.ph .ml-search input{font-size:16px}
+.libp-root.phone .lib-searchrow .tr-drop{height:44px;max-width:150px;padding:0 11px 0 12px;font-size:15px}
 .libp-aotabline{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.libp-root.phone .libp-aotabline .flt-btn{height:34px;padding:0 10px;font-size:13.5px}
+.libp-aotabline .tr-drop{min-width:0;flex:0 1 auto}
+.libp-root.phone .libp-aotabline .tr-drop{height:34px;padding:0 10px;font-size:13.5px}
 .libp-root.phone .libp-psubl{padding:0 12px 0 16px;gap:6px}
 .libp-root.phone .libp-psubl .lib-btn{height:32px;padding:0 10px;font-size:13.5px}
 /* LB6: Manage's bottom bar (.libp-bar) is gone — Select mode's bar is Trending's (.hl-abar.tr-abar, below) */

@@ -20,8 +20,8 @@
 //   Remove from <name> — in her folder a link is removed, never the picture).
 // - An upload lands where the open view says (uploadTargetOf: Pictures → the chip's kind; her folder → "outfits" + ONE
 //   link POST at its path); the list is read once at the end.
-// - FL2 (the page only: a `nav` with `filters`): the Filters button — Added by · Model · Added (LibraryFilters.tsx, the rules:
-//   libraryFilterModel.ts). They work inside the open view, as the search does; an upload clears both.
+// - FL3 (the page only: a `nav` with `who`): only the pictures one person added (the page's Added by dropdown,
+//   AddedByDrop.tsx). It works inside the open view, as the search does; an upload clears both.
 // - A drag carrying more than one picture shows a small stack under the cursor (ui/dragGhost.ts, shared with Saved)
 //   through setDragImage — plain DOM built on dragstart and removed on the next frame, no state.
 
@@ -52,10 +52,6 @@ import { CleanBadge } from "./cleanBatch";
 import type { CleanItem } from "./cleanBatchModel";
 import { patchItemsOf } from "./libraryPatchModel";
 import { NothingMatches } from "@/components/ui/filters/Filters";
-import { useDayStart } from "@/components/ui/filters/useDayStart";
-import { peopleRowsOf } from "@/lib/filters/people";
-import { LibraryFiltersButton } from "./LibraryFilters";
-import { FILTERS_NONE, filtersIn, filtersKeyOf, filtersOn, passesFilters, usableFilters, type LibraryFilters } from "./libraryFilterModel";
 import { dragEffectOf, dropPlanOf, moveToastOf, runMove, runMoveUndo, type MovePlan, type MoveUndo } from "./libraryDropModel";
 import { GRID_AHEAD_PX, gridDrawnOf, gridKeptOf, gridKeyOf, gridMoreOf, type GridDrawn } from "./libraryGridModel";
 import {
@@ -368,9 +364,9 @@ export type LibraryNav = {
   folder: string | null;
   kind?: WardrobeKind | null;
   q: string;
-  /** FL2: the Filters button's (absent = no button) */
-  filters?: LibraryFilters;
-  go: (next: { folder?: string | null; kind?: WardrobeKind | null; q?: string; filters?: LibraryFilters }) => void;
+  /** FL3: only what this person added (absent or null = everyone) */
+  who?: string | null;
+  go: (next: { folder?: string | null; kind?: WardrobeKind | null; q?: string; who?: string | null }) => void;
 };
 
 export type LibraryData = ReturnType<typeof useLibraryData>;
@@ -481,16 +477,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   });
 
   const searching = q.trim().length > 0;
-  // FL2: the filters this view and this account can undo — the others of a URL filter nothing (usableFilters)
-  const asksFor = nav?.filters ?? FILTERS_NONE;
-  const flt = useMemo(
-    () => usableFilters(filtersIn(asksFor, asked.folder), { team: team.mode, names: people, models: rosterReady ? roster : null }),
-    [asksFor, asked.folder, team.mode, people, rosterReady, roster],
-  );
-  const filtering = filtersOn(flt) > 0;
-  const today = useDayStart();
-  const passes = useCallback((it: WardrobeItem) => passesFilters(it, flt, { names: people, now: today }), [flt, people, today]);
-  const setFilters = (filters: LibraryFilters) => nav?.go({ filters });
+  const who = nav?.who ?? null;
   // the open character's folder (her, the link path it shows), and one in the URL whose character is not read yet
   const open = openCharacterOf(folder, roster);
   const charFolder = open?.c ?? null;
@@ -499,9 +486,9 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     if (pendingChar) return [];
     const base = viewPictures(items, view, roster);
     const found = searchPictures(base, q) ?? base; // the search works inside the open view (a chip, her folder)
-    return filtering ? found.filter(passes) : found;
+    return who ? found.filter((it) => it.uploaded_by === who) : found;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, q, view.folder, view.kind, roster, pendingChar, filtering, passes]);
+  }, [items, q, view.folder, view.kind, roster, pendingChar, who]);
   const heading = headingOf(view, q, roster);
   const live = manageLive(sel.size);
   const selItems = items.filter((x) => sel.has(x.id));
@@ -558,7 +545,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   };
 
   const openFolder = (path: string | null) => {
-    // opening a folder clears the search (Pictures opens with All); FL2: the filters it has too stay (filtersIn)
+    // opening a folder clears the search (Pictures opens with All); FL3: the person stays
     if (nav) nav.go({ folder: path, kind: null, q: "" });
     else {
       setChosen({ folder: path, kind: null });
@@ -642,8 +629,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     if (pics.length < files.length) toast({ title: LIB_COPY.picturesOnly, detail: `${files.length - pics.length} skipped` });
     if (!pics.length) return;
     const into = uploadTargetOf(view);
-    // the new pictures land in the open view: only the search and the filters are cleared (the window keeps its view)
-    if (nav && filtering) nav.go({ q: "", filters: FILTERS_NONE });
+    // the new pictures land in the open view: only the search and the person are cleared (the window keeps its view)
+    if (nav && who) nav.go({ q: "", who: null });
     else if (searching) setQ("");
     if (!nav && chosen === undefined) setChosen(view);
     const batch = pics.map((file) => ({ file, uid: ++uid.current, preview: URL.createObjectURL(file) }));
@@ -1002,8 +989,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   // the phone page (its buttons have no menu — the sub-header carries the button): an EMPTY folder of hers open → Delete
   // folder; her Raw / Clean open (her row = her Clean) → New folder
   const openRow = folder ? tree.characters.find((f) => f.path === folder) : undefined;
-  const phoneDelete = page && phone && !searching && !filtering && !!openRow && openRow.role === "sub" && canDelete(openRow.path);
-  const phoneNew = page && phone && !searching && !filtering && !!openRow && openRow.role !== "sub";
+  const phoneDelete = page && phone && !searching && !who && !!openRow && openRow.role === "sub" && canDelete(openRow.path);
+  const phoneNew = page && phone && !searching && !who && !!openRow && openRow.role !== "sub";
 
   const onFiles = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -1019,12 +1006,6 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       <input type="text" aria-label={LIB_COPY.search} placeholder={LIB_COPY.search} value={q} onChange={(e) => setQ(e.target.value)} />
     </label>
   );
-
-  /** FL2: the page's Filters button; the Model section over Pictures only */
-  const peopleRows = useMemo(() => (team.mode ? peopleRowsOf(team.people, people) : null), [team.mode, team.people, people]);
-  const filtersButton = nav?.filters ? (
-    <LibraryFiltersButton value={flt} onChange={setFilters} people={peopleRows} models={asked.folder === null ? roster.filter((c) => !!c.id) : null} phone={phone} />
-  ) : null;
 
   const noneTile = showNone ? (
     <div className="lib-cell" key="none">
@@ -1045,7 +1026,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
 
   // ── OP10 (LIB-2): the page's grid draws only the tiles near the screen (libraryGridModel.ts) — the order, Select all, the
   // paint and the counts stay on the whole view (`shown`). The window (no `select`) draws every tile, as before. ──
-  const gridKey = gridKeyOf(view.folder, view.kind, q) + filtersKeyOf(flt);
+  const gridKey = gridKeyOf(view.folder, view.kind, q) + (who ?? "");
   const [drawnKept, setDrawnKept] = useState<GridDrawn | null>(null);
   // an upload running draws the view to its end: its previews, the Upload tile's "Uploading 2 of 5" and then the new pictures
   // (at the end of their block) are its only feedback — the kept count keeps them drawn after the re-read
@@ -1250,8 +1231,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
         {allDrawn && uploadTile}
       </div>
       {data && !pendingChar && !allDrawn && <DrawMore n={drawn} onMore={drawMore} />}
-      {data && empty && !pendingChar && filtering && <NothingMatches onClear={() => nav?.go({ kind: null, q: "", filters: FILTERS_NONE })} />}
-      {data && empty && !pendingChar && !filtering && (
+      {data && empty && !pendingChar && who && <NothingMatches onClear={() => nav?.go({ kind: null, q: "", who: null })} />}
+      {data && empty && !pendingChar && !who && (
         <div className="lib-empty">{searching ? LIB_COPY.emptySearch : charFolder ? (o.emptyLinked ?? LIB_COPY.nothingLinked) : LIB_COPY.emptyFolder}</div>
       )}
     </div>
@@ -1540,8 +1521,6 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     uploadWords: viewWords(uploadViewOf(view), roster),
     q,
     searching,
-    /** FL2: the page's filters — All outfits' view filters its own cards by them (`key` = one state, one text) */
-    filters: { on: filtering, passes, key: filtering ? `${filtersKeyOf(flt)}@${today}` : "", clear: () => setFilters(FILTERS_NONE) },
     shown,
     heading,
     manage,
@@ -1584,7 +1563,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     toggleFolderMenu,
     folderMenu,
     closeFolderMenu: () => setFolderMenu(null),
-    parts: { searchField, filtersButton, grid, moveMenu, actions, fileInput, treeNav, folderButtons, subButtons, subLine, manageLabel, phoneNewField, newFolderField },
+    parts: { searchField, grid, moveMenu, actions, fileInput, treeNav, folderButtons, subButtons, subLine, manageLabel, phoneNewField, newFolderField },
   };
 }
 
