@@ -421,7 +421,7 @@ function LibraryTab({ characters, characterId, tile }: { characters: CharacterWi
       ) : null}
       {!loaded ? <div className="bp-note">Loading…</div> : null}
       {loaded && !list.length ? <div className="bp-note">{q.trim() ? "Nothing matches. Try another word." : "No clean pictures here yet."}</div> : null}
-      <div className="st-grid">{list.map((it) => tile({ url: it.url, kind: "image", label: libraryLabel(it), from: "Library" }))}</div>
+      <div className="st-grid">{list.map((it) => tile({ url: it.url, kind: "image", label: libraryLabel(it), from: "Library", lib: it.kind }))}</div>
     </>
   );
 }
