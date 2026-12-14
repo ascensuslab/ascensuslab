@@ -6,11 +6,13 @@
 //   R  what shows: moving + waiting first (newest first), then finished since `since`, the × honoured, stopped never
 //   K  what the browser keeps: read defensively, `since` never in the future, old × forgotten
 //   A  the route answer read defensively
+//   P  TT1 (2026-12-14): a press of several Tries in one run (Character swap, Describe & generate, Krea 2) = one row
+//      per take, its own state, its own × and a click to that take
 //   (W, the Write hand-off, went with Seedance creative's Write — ET2, 2026-12-13: an old write run opens the engine)
 // `npm run run-tray:golden`.
 import { strict as assert } from "node:assert";
 import {
-  TRAY_COPY, makesOf, readTrayAnswer, readTrayKept, spanOf, trayHrefOf, trayLineOf, trayRowsOf, trayTitleOf, withGone,
+  TRAY_COPY, makesOf, readTrayAnswer, readTrayKept, spanOf, takeKeyOf, takeStateOf, takesOfRun, trayHrefOf, trayLineOf, trayRowsOf, trayTitleOf, withGone,
   type TrayRun, type TrayRunFacts,
 } from "@/lib/runTray/model";
 import { SC_ENGINE } from "@/lib/studio/seedanceCreative";
@@ -78,7 +80,7 @@ ok("what a run makes", () => {
 
 console.log("L · the lines");
 const T0 = Date.parse("2026-12-12T15:00:00Z");
-const run = (p: Partial<TrayRun>): TrayRun => ({ id: A, status: "running", title: "x", makes: "image", characterName: null, still: null, href: "/studio", createdAt: new Date(T0 - 60_000).toISOString(), startedAt: null, finishedAt: null, error: null, ...p });
+const run = (p: Partial<TrayRun>): TrayRun => ({ key: p.take ? takeKeyOf(p.id ?? A, p.take) : (p.id ?? A), take: null, id: A, status: "running", title: "x", makes: "image", characterName: null, still: null, href: "/studio", createdAt: new Date(T0 - 60_000).toISOString(), startedAt: null, finishedAt: null, error: null, ...p });
 ok("spans", () => {
   assert.equal(spanOf(12_400), "12 s");
   assert.equal(spanOf(4 * 60_000 + 5_000), "4 min");
@@ -133,6 +135,54 @@ ok("only well-formed runs pass", () => {
   const a = readTrayAnswer({ runs: [run({}), { ...run({}), href: "https://evil.example/" }, { ...run({}), status: "weird" }, { id: "x" }, null] });
   assert.equal(a.runs.length, 1);
   assert.deepEqual(readTrayAnswer("<html>"), { runs: [] });
+});
+ok("TT1: a row from an older build (no key) is its run's; a take's key is <run>#<take>", () => {
+  const { key: _k, take: _t, ...old } = run({ id: B });
+  void _k;
+  void _t;
+  assert.deepEqual(readTrayAnswer({ runs: [old] }).runs.map((r) => [r.key, r.take]), [[B, null]]);
+  assert.deepEqual(readTrayAnswer({ runs: [{ ...run({ id: B }), take: 2 }, { ...run({ id: C }), take: 12 }] }).runs.map((r) => [r.key, r.take]), [[`${B}#2`, 2], [C, null]]);
+});
+
+console.log("P · a press of several tries (TT1)");
+ok("the take engines' Studio tries are as many rows as their Tries; the rest one", () => {
+  assert.equal(takesOfRun({ source: "studio", model: "custom:describe", page: null }, "2"), 2);
+  assert.equal(takesOfRun({ source: "studio", model: "custom:character-swap", page: null }, 4), 4);
+  assert.equal(takesOfRun({ source: "studio", model: "custom:krea2", page: null }, "3"), 3);
+  assert.equal(takesOfRun({ source: "studio", model: "custom:carousel", page: null }, "2"), 2); // CB1: a carousel run with a swap stamp
+  assert.equal(takesOfRun({ source: "studio", model: "custom:describe", page: null }, null), 1);
+  assert.equal(takesOfRun({ source: "studio", model: "custom:describe", page: null }, "9"), 4);
+  assert.equal(takesOfRun({ source: "studio", model: "custom:happywan", page: null }, "2"), 1); // Motion control: a run per press
+  assert.equal(takesOfRun({ source: "studio", model: "bytedance/seedream-v5.5/edit", page: null }, "2"), 1); // a run per try
+  assert.equal(takesOfRun({ source: "studio", model: "custom:character-swap", page: "swap-step" }, "2"), 1); // a bar step
+  assert.equal(takesOfRun({ source: "playground", model: "custom:describe", page: null }, "2"), 1);
+});
+ok("a take's click → that take on show", () => {
+  const f = facts({ model: "custom:describe" });
+  assert.equal(trayHrefOf(f, "image", 2), `/studio?kind=image&show=${A}&take=2`);
+  assert.equal(trayHrefOf(f, "image"), `/studio?kind=image&show=${A}`);
+});
+ok("a take's state: its picture → done; its step failed / refused → failed; the run ended without it → failed; else the run's", () => {
+  const r = (status: TrayRun["status"], error: string | null = null) => ({ status, error, finishedAt: status === "done" || status === "failed" ? "2026-12-14T10:07:17Z" : null });
+  const url = "https://storage.ascensuslab.com/x.png";
+  assert.deepEqual(takeStateOf(r("running"), { status: "done", error: null, url, finishedAt: "2026-12-14T10:06:33Z" }), { status: "done", error: null, finishedAt: "2026-12-14T10:06:33Z", url });
+  assert.equal(takeStateOf(r("running"), { status: "running", error: null, url: null, finishedAt: null }).status, "running");
+  assert.equal(takeStateOf(r("running"), undefined).status, "running");
+  assert.equal(takeStateOf(r("queued"), undefined).status, "queued");
+  assert.equal(takeStateOf(r("paused"), undefined).status, "paused");
+  assert.deepEqual(takeStateOf(r("running"), { status: "skipped", error: 'Step "swaps": The model refused this picture', url: null, finishedAt: "2026-12-14T10:06:00Z" }), { status: "failed", error: "The model refused this picture", finishedAt: "2026-12-14T10:06:00Z", url: null });
+  assert.equal(takeStateOf(r("running"), { status: "skipped", error: null, url: null, finishedAt: null }).status, "running");
+  assert.equal(takeStateOf(r("failed", "No credit left"), undefined).error, "No credit left");
+  assert.equal(takeStateOf(r("done"), { status: "skipped", error: null, url: null, finishedAt: null }).error, "It did not run.");
+});
+ok("each take its own row and its own ×; a run's × (before TT1) takes all its takes", () => {
+  const t1 = run({ id: A, take: 1, createdAt: new Date(T0 - 60_000).toISOString() });
+  const t2 = run({ id: A, take: 2, createdAt: new Date(T0 - 60_000).toISOString() });
+  const b = run({ id: B, createdAt: new Date(T0 - 2 * 60_000).toISOString() });
+  assert.deepEqual(trayRowsOf([t2, t1, b], kept0).map((x) => x.key), [`${A}#2`, `${A}#1`, B]);
+  assert.deepEqual(trayRowsOf([t2, t1, b], withGone(kept0, [`${A}#2`], T0)).map((x) => x.key), [`${A}#1`, B]);
+  assert.deepEqual(trayRowsOf([t2, t1, b], withGone(kept0, [A], T0)).map((x) => x.key), [B]);
+  assert.deepEqual(Object.keys(readTrayKept(JSON.stringify({ since: T0, gone: { [`${A}#2`]: T0, [`${A}#x`]: T0 } }), T0).gone), [`${A}#2`]);
 });
 
 console.log(`\nrun-tray golden: ${n}/${n} passed`);
