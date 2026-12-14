@@ -8,7 +8,10 @@
 //                 creates the rest)
 //   the list      groupSaves → one entry per reel (its saves in scope, newest first); filterEntries / sortEntries;
 //                 the pages (windowedList, savedOrder / savedOutputOrder, leanMedia, appendSavedPage)
-//   the URL       /saved?folder=<id>&type=&character=&sort=&q= (readSavedUrl / savedSearch)
+//   the filters   FL1: the Filters popover's five (SavedMore: person, output kind, Content Tracker, remade, save date) —
+//                 read against what the page knows (SavedFacts), ANDed with Type / Character / search
+//   the URL       /saved?folder=<id>&type=&character=&sort=&q= + FL1's by, who, kind, ct, remade, with, when
+//                 (readSavedUrl / savedSearch)
 //   the bodies    the routes' validation (read*Body) — the words a refusal says
 // A save may also point at one of the user's OWN outputs (saved_items.generation_id; item_id null). The tree counts
 // distinct TARGETS (a reel or an output, two key spaces), the list answers the outputs beside the reels (groupOutputs /
@@ -27,6 +30,8 @@
 // `leanMedia` the media fields a list entry carries, `appendSavedPage` how the page joins the next page to the loaded ones.
 
 import type { TrendingItem, TrendingMedia } from "@/lib/trending/types";
+import { inWindow, readDateWindow, type DateWindow } from "@/lib/filters/dateWindow";
+import { personKeyOf, readPeopleKeys } from "@/lib/filters/people";
 import { isVideoJob, rowToJob, type GenRow } from "@/lib/jobs";
 import { lengthOf } from "@/components/feed/jobsView";
 import { isOwnStorageUrl } from "@/lib/media";
@@ -81,7 +86,21 @@ export const SAVED_COPY = {
   search: "Search",
   emptyAll: "Save reels from Trending Hub into folders of your own. Nothing is copied twice.",
   emptyFolder: "Nothing in this folder yet.",
+  // FL1: the Filters popover
+  filterPerson: [["saved", "Saved by"], ["made", "Made by"]] as const,
+  filterOutputs: [["photo", "Photos"], ["video", "Videos"]] as const,
+  filterCt: "Content Tracker",
+  filterCtOpts: [["sent", "Sent"], ["unsent", "Not sent yet"]] as const,
+  filterRemade: "Remade",
+  filterRemadeHint: "Reels and carousels we already made with one of our characters",
+  filterRemadeOpts: [["no", "Not remade yet"], ["yes", "Already remade"]] as const,
+  filterWith: "With",
+  filterAnyCharacter: "Any character",
+  filterDate: "Saved",
+  /** items a filter cannot answer yet (their runs, their Content Tracker state, what was made from them) */
+  notChecked: (n: number) => `${n.toLocaleString("en-US")} not checked yet`,
   emptyFilter: "Nothing matches",
+  checking: "Checking…",
   setup: "Saved is being set up",
   setupDetail: "The Saved tables are not on this server yet — try again in a little while.",
   // Save to… (Trending + Saved)
@@ -196,6 +215,74 @@ export type SavedType = "reel" | "carousel" | "output";
 export type SavedFilters = { type: SavedType | null; character: string | null; sort: SavedSort; q: string };
 export const SAVED_DEFAULTS: SavedFilters = { type: null, character: null, sort: "saved", q: "" };
 
+// ── FL1 (2026-12-14): the Filters popover ──
+export type OutputKind = "photo" | "video";
+/** the popover's filters; each combines (AND) with the others and with SavedFilters. `by` + `who`: whose saves, or whose
+ *  generations (lib/filters/people keys; none = no filter). `with` = the character Remade is asked for (null = any) */
+export type SavedMore = { by: "saved" | "made"; who: readonly string[]; kind: OutputKind | null; ct: "sent" | "unsent" | null; remade: "yes" | "no" | null; with: string | null; when: DateWindow | null };
+export const MORE_NONE: SavedMore = { by: "saved", who: [], kind: null, ct: null, remade: null, with: null, when: null };
+/** how many of the popover's filters are on (the button's count) */
+export const moreCount = (m: SavedMore | null | undefined): number => (m ? [m.who.length > 0, m.kind, m.ct, m.remade, m.when].filter(Boolean).length : 0);
+/** the filters this account can use: no person filter outside team mode, no Content Tracker one when it isn't connected —
+ *  a URL that names one filters nothing (its section is not there to undo it) */
+export const usableMore = (m: SavedMore, on: { team: boolean; ct: boolean }): SavedMore => ({ ...m, who: on.team ? m.who : [], ct: on.ct ? m.ct : null });
+/** what the page knows and the filters ask; undefined = not read yet (the item is left out, and counted: keepPassing) */
+export type SavedFacts = {
+  now: number;
+  /** id → name (saver / maker); an id with none is "Unknown" */
+  names: Readonly<Record<string, string>>;
+  /** an output row's maker (an actor id; null = not recorded) */
+  makerOf: (rowId: string) => string | null | undefined;
+  /** an entry remade for SavedMore.with — marked Done, or with a finished output (savedView remadeOf) */
+  remadeOf: (entryId: string) => boolean | undefined;
+};
+export type SavedMoreCtx = { more: SavedMore; facts: SavedFacts };
+type SaveWho = Pick<SaveRef, "saved_by" | "saved_at">;
+/** one save that answers both the person (Saved by) and the date */
+const saveMatches = (s: SaveWho, { more, facts }: SavedMoreCtx): boolean =>
+  (more.by !== "saved" || !more.who.length || more.who.includes(personKeyOf(s.saved_by, facts.names))) && inWindow(s.saved_at, more.when, facts.now);
+/** the save a tile and its opened item sign ("Saved by X · 4 Nov"): the newest one the filters keep, else the newest */
+export const signedSaveOf = <S extends SaveWho>(saves: readonly S[], ctx: SavedMoreCtx | null): S | undefined => (ctx && saves.find((s) => saveMatches(s, ctx))) ?? saves[0];
+/** does a reel / post / picture pass? Made by, Outputs and Content Tracker keep outputs only */
+export function entryPasses(e: SavedEntry, ctx: SavedMoreCtx): boolean | undefined {
+  const m = ctx.more;
+  if (m.kind || m.ct || (m.by === "made" && m.who.length)) return false;
+  if (!e.saves.some((s) => saveMatches(s, ctx))) return false;
+  if (!m.remade) return true;
+  const made = ctx.facts.remadeOf(entryIdOf(e));
+  return made === undefined ? undefined : made === (m.remade === "yes");
+}
+/** does an output pass? Remade is about what was saved from Trending. The Content Tracker is asked per TILE (ctPasses:
+ *  each picture of a swap ×4 has its own mark) */
+export function outputPasses(o: SavedOutput, ctx: SavedMoreCtx): boolean | undefined {
+  const m = ctx.more;
+  if (m.remade) return false;
+  if (m.kind && isVideoJob(rowToJob(o.row)) !== (m.kind === "video")) return false;
+  if (!o.saves.some((s) => saveMatches(s, ctx))) return false;
+  if (m.by !== "made" || !m.who.length) return true;
+  const by = ctx.facts.makerOf(o.row.id);
+  return by === undefined ? undefined : m.who.includes(personKeyOf(by, ctx.facts.names));
+}
+/** the Content Tracker filter on one tile, from its mark: there or on its way = sent; no mark or a failed send = not sent
+ *  yet (it still has to go). `state` undefined = not read yet */
+export function ctPasses(want: SavedMore["ct"], state: "done" | "sending" | "failed" | null | undefined): boolean | undefined {
+  if (!want) return true;
+  if (state === undefined) return undefined;
+  return (state === "done" || state === "sending") === (want === "sent");
+}
+
+/** the items a filter keeps, and how many could not be answered yet (never shown as if they passed or failed) */
+export function keepPassing<T>(xs: readonly T[], pass: (x: T) => boolean | undefined): { kept: T[]; unread: number } {
+  const kept: T[] = [];
+  let unread = 0;
+  for (const x of xs) {
+    const p = pass(x);
+    if (p) kept.push(x);
+    else if (p === undefined) unread++;
+  }
+  return { kept, unread };
+}
+
 /** one save of an entry, as the page and the tools read it. `saved_by` = the person who saved it (present only when it
 *  was read — the Saved route reads it; null = saved before team accounts) */
 export type SaveRef = { id: string; folder_id: string; folder: string; character_id: string | null; note: string | null; saved_at: string; saved_by?: string | null };
@@ -266,7 +353,7 @@ export function entryMedia(e: { item: Pick<TrendingItem, "media">; slide: number
 }
 /** one of the user's own outputs in a Saved list: its generations row (the Feed's columns) + its saves in scope,
  *  newest first */
-export type SavedOutput = { row: GenRow; saves: SaveRef[]; saved_at: string };
+export type SavedOutput = { row: GenRow & { started_by?: string | null }; saves: SaveRef[]; saved_at: string };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (s: unknown): s is string => typeof s === "string" && UUID_RE.test(s);
@@ -685,11 +772,12 @@ export function sortEntries(entries: readonly SavedEntry[], sort: SavedSort): Sa
 }
 
 // ── the pages ──
-/** a list read whose window the POINTERS alone decide — sort "saved", no Type / Character / search (the Saved tab's every
-*  read; the MCP's list_saved without a filter): its order is the saves' own, so store.listSaved takes the page from
-*  them and reads only that page's items / rows. Any other sort or filter needs the items' fields (posted, length, the
-*  type, the handle / caption) or the rows' (the outputs' character, prompt) — that read loads them all, then cuts. */
-export const windowedList = (f: Pick<SavedFilters, "type" | "character" | "q">, sort: SavedSort): boolean => sort === "saved" && !f.type && !f.character && !lower(f.q ?? "");
+/** a list read whose window the POINTERS alone decide — sort "saved", no Type / Character / search, none of the Filters
+ *  popover's (FL1: Saved's own) (the Saved tab's every read; the MCP's list_saved without a filter): its order is the
+ *  saves' own, so store.listSaved takes the page from them and reads only that page's items / rows. Any other sort or
+ *  filter needs the items' fields (posted, length, the type, the handle / caption) or the rows' (the outputs' character,
+ *  prompt) — that read loads them all, then cuts. */
+export const windowedList = (f: Pick<SavedFilters, "type" | "character" | "q"> & { more?: SavedMore }, sort: SavedSort): boolean => sort === "saved" && !f.type && !f.character && !lower(f.q ?? "") && !moreCount(f.more);
 
 /** the reels' targets of these pointers in the "saved" order (sortEntries' — the newest save first, then the entry's
  *  id), BEFORE any item is read: `key` = targetOf, `id` the post / reel, `slide` 0-based (null = the whole post). The
@@ -751,12 +839,30 @@ export function appendSavedPage<A extends SavedPageAnswer>(a: A, b: SavedPageAns
 
 // ── the URL ──
 /** `?folder=trash` = Saved › Trash (the system folder — its id is not in the URL; it may not exist yet) */
-export type SavedUrl = SavedFilters & { folder: string | null; trash?: boolean };
+/** `more` = the Filters popover's (absent when none is on) */
+export type SavedUrl = SavedFilters & { folder: string | null; trash?: boolean; more?: SavedMore };
+/** one of the values a param takes, else null */
+const oneOf = <T extends string>(v: string | null, ...of: readonly T[]): T | null => of.find((x) => x === v) ?? null;
+function readMore(sp: URLSearchParams): SavedMore | null {
+  const remade = oneOf(sp.get("remade"), "yes", "no");
+  const c = sp.get("with");
+  const m: SavedMore = {
+    by: oneOf(sp.get("by"), "made") ?? "saved",
+    who: readPeopleKeys(sp.get("who")),
+    kind: oneOf(sp.get("kind"), "photo", "video"),
+    ct: oneOf(sp.get("ct"), "sent", "unsent"),
+    remade,
+    with: remade && isUuid(c) ? c.toLowerCase() : null,
+    when: readDateWindow(sp.get("when")),
+  };
+  return moreCount(m) ? m : null;
+}
 export function readSavedUrl(sp: URLSearchParams): SavedUrl {
   const folder = sp.get("folder");
   const type = sp.get("type");
   const character = sp.get("character");
   const sort = sp.get("sort") as SavedSort | null;
+  const more = readMore(sp);
   return {
     ...(folder === "trash" ? { trash: true } : {}),
     folder: isUuid(folder) ? folder.toLowerCase() : null,
@@ -764,6 +870,7 @@ export function readSavedUrl(sp: URLSearchParams): SavedUrl {
     character: isUuid(character) ? character.toLowerCase() : null,
     sort: sort && SORTS.includes(sort) ? sort : "saved",
     q: (sp.get("q") ?? "").slice(0, 120),
+    ...(more ? { more } : {}),
   };
 }
 /** the query string (defaults left out) */
@@ -775,6 +882,16 @@ export function savedSearch(u: SavedUrl): string {
   if (u.character) sp.set("character", u.character);
   if (u.sort !== "saved") sp.set("sort", u.sort);
   if (u.q.trim()) sp.set("q", u.q.trim());
+  const m = u.more;
+  if (m) {
+    if (m.who.length && m.by === "made") sp.set("by", "made");
+    if (m.who.length) sp.set("who", m.who.join(","));
+    if (m.kind) sp.set("kind", m.kind);
+    if (m.ct) sp.set("ct", m.ct);
+    if (m.remade) sp.set("remade", m.remade);
+    if (m.remade && m.with) sp.set("with", m.with);
+    if (m.when) sp.set("when", m.when);
+  }
   return sp.toString();
 }
 

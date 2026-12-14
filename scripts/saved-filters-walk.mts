@@ -1,0 +1,332 @@
+// FL1 (2026-12-14) — Saved's Filters popover in a real browser, on fake data: scripts/saved-drag-walk.mts' way (the app's
+// own SavedPage bundled by esbuild; every request answered here, anything else refused — no database, no network), as a
+// team account connected to the Content Tracker.
+//   PLAYWRIGHT_CORE=<…>/node_modules/playwright-core npx tsx scripts/saved-filters-walk.mts [a folder for the screenshots]
+
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { build, type Plugin } from "esbuild";
+
+const at = process.env.PLAYWRIGHT_CORE;
+if (!at) {
+  console.log("skipped: set PLAYWRIGHT_CORE to an installed playwright-core");
+  process.exit(0);
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- not a package of the repo: no types here
+const { chromium } = createRequire(import.meta.url)(resolve(at)) as any;
+const SHOTS = process.argv[2] ?? null;
+
+const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const VAL = uid(9001), ELENA = uid(9002);
+const V = uid(8001), E = uid(8002);
+const ADAM = uid(7001), DAN = uid(7002), JOR = uid(7003);
+const PEOPLE = [{ id: ADAM, name: "Adam" }, { id: DAN, name: "Daniel" }, { id: JOR, name: "Joris" }];
+
+// ── the page ──
+const NAV = `
+import { useMemo, useSyncExternalStore } from "react";
+const subs = new Set();
+for (const k of ["pushState", "replaceState"]) { const f = history[k].bind(history); history[k] = (...a) => { f(...a); subs.forEach((s) => s()); }; }
+const useUrl = () => useSyncExternalStore((f) => (subs.add(f), () => subs.delete(f)), () => location.href);
+export const usePathname = () => (useUrl(), location.pathname);
+export const useSearchParams = () => { const u = useUrl(); return useMemo(() => new URL(u).searchParams, [u]); };
+const go = (u) => history.pushState(null, "", u);
+export const useRouter = () => ROUTER; const ROUTER = { push: go, replace: (u) => history.replaceState(null, "", u), prefetch() {}, back() {}, refresh() {} };
+export const useParams = () => ({}); export const redirect = go; export const notFound = () => {};
+`;
+const ENTRY = `
+import { createRoot } from "react-dom/client";
+import "@/app/rs.css"; import "@/app/stone.css"; import "@/app/hairline.css";
+import SavedPage from "@/components/saved/SavedPage";
+import { ToastHost } from "@/components/ui/feedback";
+import { ViewToolsLayer, ViewToolsProvider } from "@/components/shell/ViewTools";
+import { TeamProvider } from "@/lib/useTeam";
+import { soloSeed } from "@/lib/team";
+const people = ${JSON.stringify(PEOPLE)};
+const solo = new URL(location.href).searchParams.get("solo");
+const seed = solo ? soloSeed(people[0].id, "Adam") : { ...soloSeed(people[0].id, "Adam"), mode: true, people };
+createRoot(document.getElementById("root")).render(<TeamProvider team={seed}><ViewToolsProvider><SavedPage /><ViewToolsLayer /></ViewToolsProvider><ToastHost /></TeamProvider>);
+`;
+const stubs: Plugin = {
+  name: "stubs",
+  setup(b) {
+    b.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: "nav", namespace: "stub" }));
+    b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: NAV, loader: "js", resolveDir: process.cwd() }));
+    b.onResolve({ filter: /^(https?:|data:|\/)/ }, (a) => (a.kind === "url-token" ? { external: true } : undefined));
+  },
+};
+const env = { NODE_ENV: "development", NEXT_PUBLIC_SUPABASE_URL: "https://lab.test", NEXT_PUBLIC_SUPABASE_ANON_KEY: "test" };
+const out = await build({
+  stdin: { contents: ENTRY, resolveDir: process.cwd(), loader: "tsx" },
+  bundle: true, write: false, outdir: join(tmpdir(), "saved-filters-walk"), format: "iife", jsx: "automatic", target: "chrome120", logLevel: "error", logOverride: { "unsupported-css-nesting": "silent" },
+  define: { ...Object.fromEntries(Object.entries(env).map(([k, v]) => [`process.env.${k}`, JSON.stringify(v)])), "process.env": "{}", global: "window" },
+  plugins: [stubs],
+});
+const JS = out.outputFiles.find((f) => f.path.endsWith(".js"))!.text;
+const CSS = out.outputFiles.find((f) => f.path.endsWith(".css"))!.text;
+const HTML = (theme: string) => `<!doctype html><html class="${theme}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/a.css"><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column;background:var(--bg)}</style></head><body><div id="root"></div><script src="/a.js"></script></body></html>`;
+
+// ── the fake data: six reels and eight outputs in Valentine (one more output in Elena), read two pages of 5 ──
+const day = (n: number) => {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, d.getHours(), Math.min(d.getMinutes(), 1)).toISOString();
+};
+const reelId = (n: number) => `-100:${n}`;
+const runId = (n: number) => uid(6000 + n);
+type Row = { n: number; by: string | null; days: number; folder?: string };
+/** reel 1: marked done with Elena (by hand) · 2: two outputs made with Valentine · 3: a run, no output yet · 4-6: never used */
+const REELS: Row[] = [{ n: 1, by: DAN, days: 0 }, { n: 2, by: DAN, days: 3 }, { n: 3, by: JOR, days: 8 }, { n: 4, by: null, days: 8 }, { n: 5, by: ADAM, days: 40 }, { n: 6, by: JOR, days: 0 }];
+/** outputs 1-3: a run of Joris · 4: a run nobody signed · 5: its own row says Adam · 6: no run, nobody · 7-8: videos of Daniel */
+const OUTS: (Row & { run?: string; own?: string; video?: boolean })[] = [
+  { n: 1, by: DAN, days: 0, run: runId(1) }, { n: 2, by: DAN, days: 1, run: runId(1) }, { n: 3, by: ADAM, days: 9, run: runId(1) }, { n: 4, by: ADAM, days: 0, run: runId(2) },
+  { n: 5, by: JOR, days: 2, own: ADAM }, { n: 6, by: JOR, days: 0 }, { n: 7, by: DAN, days: 0, run: runId(3), video: true }, { n: 8, by: DAN, days: 35, run: runId(3), video: true }, { n: 9, by: DAN, days: 0, run: runId(1), folder: ELENA },
+];
+const RUN_BY: Record<string, string | null> = { [runId(1)]: JOR, [runId(2)]: null, [runId(3)]: DAN };
+const CT: Record<number, string> = { 1: "done", 2: "running", 3: "failed" };
+const asked: string[] = [];
+let moved: Record<string, unknown>[] = [];
+let runsDown = false;
+const folderOf = (r: Row) => r.folder ?? VAL;
+const node = (id: string, name: string, character_id: string) => {
+  const mine = (rs: Row[]) => rs.filter((r) => folderOf(r) === id).length;
+  return { id, parent_id: null, name, sort: 0, character_id, path: name, level: 1, count: mine(REELS) + mine(OUTS), total: mine(REELS) + mine(OUTS), outputs: mine(OUTS), children: [] };
+};
+const refs = (r: Row) => [{ folder_id: folderOf(r), folder: folderOf(r) === VAL ? "Valentine" : "Elena", saved_at: day(r.days), character_id: null, note: null, saved_by: r.by }];
+const listOf = (folder: string | null, offset: number, limit: number) => {
+  const newest = <T extends Row>(rs: T[]) => rs.filter((r) => !folder || folderOf(r) === folder).sort((a, b) => a.days - b.days || a.n - b.n);
+  const es = newest(REELS), os = newest(OUTS);
+  const n = Math.min(limit, 5);
+  return {
+    folder: folder ? { id: folder, path: "Valentine" } : null, recursive: false, entry_total: es.length, output_total: os.length, offset, limit: n, has_more: Math.max(es.length, os.length) > offset + n, people: Object.fromEntries(PEOPLE.map((p) => [p.id, p.name])),
+    entries: es.slice(offset, offset + n).map((r) => ({
+      item: { id: reelId(r.n), type: "reel", network: "instagram", country: "US", status: "todo", author_handle: "@a", original_url: "https://lab.test/x", caption: null, tags: [], model: null, models: [], models_done: [], added_by: { id: "x", name: "x" }, created_at: day(r.days), updated_at: day(r.days), media: [{ kind: "video", url: `https://lab.test/m/${r.n}.mp4`, poster_url: `https://lab.test/m/${r.n}.png`, width: 720, height: 1280, duration_seconds: 5 }], source: "telegram" },
+      slide: null, saves: refs(r), saved_at: day(r.days),
+    })),
+    outputs: os.slice(offset, offset + n).map((o) => ({
+      row: { id: uid(o.n), provider_job_id: null, status: "completed", prompt: "p", mode: null, model: o.video ? "seedance-2" : "seedream", params: { ...(o.video ? { kind: "video" } : {}), ...(o.run ? { workflow: { runId: o.run, stepId: "s", key: "k" } } : {}) }, image_urls: [`https://lab.test/o/${o.n}.${o.video ? "mp4" : "png"}`], error: null, created_at: day(o.days), completed_at: day(o.days), character_id: V, started_by: o.own ?? null },
+      saves: refs(o), saved_at: day(o.days),
+    })),
+  };
+};
+const png = (n: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="90" height="160"><rect width="90" height="160" fill="hsl(${(n * 47) % 360} 45% 50%)"/><text x="45" y="90" font-size="34" text-anchor="middle" fill="#fff">${n}</text></svg>`;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function answer(route: any) {
+  const req = route.request();
+  const u = new URL(req.url());
+  const json = (b: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, body: JSON.stringify(b) });
+  if (u.host !== "lab.test" || /\.mp4/.test(u.pathname)) return route.abort();
+  if (req.method() === "OPTIONS") return json({});
+  if (u.pathname === "/a.js") return route.fulfill({ contentType: "text/javascript", body: JS });
+  if (u.pathname === "/a.css") return route.fulfill({ contentType: "text/css", body: CSS });
+  if (/^\/[mo]\//.test(u.pathname)) return route.fulfill({ contentType: "image/svg+xml", body: png(parseInt(u.pathname.slice(3), 10)) });
+  if (u.pathname === "/saved") return route.fulfill({ contentType: "text/html", body: HTML(u.searchParams.get("theme") ?? "dark") });
+  asked.push(`${req.method()} ${u.pathname}`);
+  if (u.pathname === "/rest/v1/generations") return json((u.searchParams.get("id")?.match(/[0-9a-f-]{36}/g) ?? []).map((id) => ({ id, character_id: V, cids: null, rc: null })));
+  if (u.pathname === "/api/characters") return json({ characters: [{ id: V, name: "Valentine", agency_names: ["Valentine"] }, { id: E, name: "Elena", agency_names: ["Elena"] }] });
+  if (u.pathname === "/rest/v1/source_marks") return json([{ source_key: `trending:${reelId(1)}`, character_id: E, run_id: null, marked_at: day(0), handle: null, network: null }]);
+  if (u.pathname === "/rest/v1/workflow_runs") {
+    // the uses (useOriginalUses) ask by `originals`; the outputs' runs by id
+    if (/originals:/.test(u.searchParams.get("select") ?? "")) return json([{ id: runId(11), created_at: day(1), originals: [`${reelId(2)}#0`], character: V }, { id: runId(12), created_at: day(1), originals: [`${reelId(3)}#0`], character: V }]);
+    if (runsDown) return json({ message: "down" }, 500);
+    return json((u.searchParams.get("id")?.match(/[0-9a-f-]{36}/g) ?? []).filter((id) => id in RUN_BY).map((id) => ({ id, name: "Run", created_at: day(0), parent_run_id: null, started_by: RUN_BY[id], params: {} })));
+  }
+  if (u.pathname === "/api/originals") return json({ outputs: { [runId(11)]: 2 }, kids: {} });
+  if (u.pathname === "/api/ct-export/gate") return json({ connected: !u.searchParams.has("off") && !ctOff });
+  if (u.pathname === "/api/ct-export/status") return json({ items: (req.postDataJSON().items as { generation_id: string; media_index: number }[]).map((t) => ({ labId: `${t.generation_id}:${t.media_index}`, ok: true, ...(CT[Number(t.generation_id.slice(-4))] ? { state: CT[Number(t.generation_id.slice(-4))] } : {}) })) });
+  if (u.pathname === "/api/saved/folders") return json(u.searchParams.get("only") === "holding" ? { holding: {} } : { folders: [node(VAL, "Valentine", V), node(ELENA, "Elena", E)], reels: REELS.length, outputs: OUTS.length, folder_count: 2, trash: { count: 0, ready: true } });
+  if (u.pathname !== "/api/saved/items") return json({}, 404);
+  if (req.method() === "GET") return json(listOf(u.searchParams.get("folder"), Number(u.searchParams.get("offset") ?? 0), Number(u.searchParams.get("limit") ?? 60)));
+  const b = req.postDataJSON();
+  moved.push(b);
+  return json({ moved: (b.ids?.length ?? 0) + (b.generation_ids?.length ?? 0), already: 0, folder: { id: b.to, path: "Elena" } });
+}
+let ctOff = false;
+
+// ── the walk ──
+let pass = 0, fail = 0;
+const check = (name: string, got: unknown, want: unknown) => {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (ok) pass++;
+  else fail++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `\n     got  ${JSON.stringify(got)}\n     want ${JSON.stringify(want)}`}`);
+};
+const browser = await chromium.launch({ headless: true });
+const errors: string[] = [];
+const pageAt = async (width: number, height: number, phone = false) => {
+  const ctx = await browser.newContext({ viewport: { width, height }, ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
+  await ctx.route("**/*", answer);
+  const p = await ctx.newPage();
+  p.on("pageerror", (e: Error) => errors.push(e.message));
+  return p;
+};
+const page = await pageAt(1456, 1000);
+const wait = (ms: number) => page.waitForTimeout(ms);
+const open = async (q = `folder=${VAL}`, theme = "dark") => {
+  asked.length = 0;
+  moved = [];
+  await page.goto(`https://lab.test/saved?${q}&theme=${theme}`);
+  await page.waitForSelector(".fd-tile, .tr-tile, [data-filters-none]");
+  await wait(700);
+};
+/** what is on screen: the reels' and the outputs' numbers (their pictures') */
+const shown = async () => {
+  await wait(350);
+  const num = async (sel: string, dir: string) =>
+    ((await page.locator(sel).evaluateAll((ts: Element[]) => ts.map((t) => t.outerHTML.replace(/%2F/gi, "/")))) as string[]).map((t) => Number(new RegExp(`/${dir}/(\\d+)\\.`).exec(t)?.[1] ?? 0)).sort((x, y) => x - y).join(" ");
+  return [await num(".tr-tile", "m"), await num(".fd-tile", "o")];
+};
+const pop = page.locator(".flt-pop");
+const btn = page.locator('[data-control="filters"]');
+const key = (group: string, k: string) => page.locator(`.flt-pop [data-filter="${group}"] [data-key="${k}"]`);
+const doneN = () => page.locator(".tr-tile .tr-mark.done").count();
+const count = () => page.locator('[data-control="filters"] .n').allTextContents();
+const search = () => new URL(page.url()).search.replace(/&?theme=\w+/, "").replace(`?folder=${VAL}`, "").replace(/^&/, "");
+const shot = async (n: string, p = page) => SHOTS && p.screenshot({ path: join(SHOTS, `${n}.png`) });
+
+await open();
+check("0 no filter: the button has no number", await count(), []);
+await btn.click();
+await wait(250);
+check("1 the popover's sections, in order", await page.locator(".flt-pop [data-filter]").evaluateAll((e: Element[]) => e.map((x) => (x as HTMLElement).dataset.filter)), ["Person", "Outputs", "Content Tracker", "Remade", "Saved"]);
+check("1 the people: the team, then Unknown", await page.locator('.flt-pop [data-filter="Person"] .row .nm').allTextContents(), ["Adam", "Daniel", "Joris", "Unknown"]);
+await key("Person", DAN).click();
+check("2 Saved by Daniel: reels and outputs, every page read; the URL says so", [await shown(), await count(), search()], [["1 2", "1 2 7 8"], ["1"], `who=${DAN}`]);
+await key("Person", JOR).click();
+check("2 … or Joris", await shown(), ["1 2 3 6", "1 2 5 6 7 8"]);
+await key("Person", "made").click();
+check("2 Made by the same two: outputs only, by their run's person", [await shown(), await count()], [["", "1 2 3 7 8"], ["1"]]);
+await key("Person", DAN).click();
+await key("Person", JOR).click();
+await key("Person", "unknown").click();
+check("2 Made by Unknown: a run nobody signed, and no run at all (5 says Adam on its own row)", await shown(), ["", "4 6"]);
+await page.locator(".flt-pop [data-filters-clear]").click();
+check("3 Clear all: everything back, the popover still open, the URL bare", [(await shown())[0].length > 0, await count(), search(), await pop.count()], [true, [], "", 1]);
+await key("Outputs", "video").click();
+check("4 Videos", await shown(), ["", "7 8"]);
+await key("Outputs", "photo").click();
+await key("Content Tracker", "sent").click();
+check("4 Photos and Sent: there, or on its way", [await shown(), await count()], [["", "1 2"], ["2"]]);
+await key("Content Tracker", "unsent").click();
+check("4 Not sent yet: never sent, and the failed one", await shown(), ["", "3 4 5 6"]);
+await page.locator(".flt-pop [data-filters-clear]").click();
+await key("Remade", "yes").click();
+check("5 Already remade, any character: the Done one and the one with two outputs; never an output", [await shown(), await doneN()], [["1 2", ""], 1]);
+await page.locator(".flt-pick .cur").click();
+await wait(100);
+await shot("remade-with-open-dark");
+await page.locator(`.flt-pick [data-key="${V}"]`).click();
+check("5 … with Valentine: only hers (1 was done with Elena)", [await shown(), search()], [["2", ""], `remade=yes&with=${V}`]);
+await key("Remade", "no").click();
+check("5 Not remade yet with Valentine: the rest, a run without an output included", await shown(), ["1 3 4 5 6", ""]);
+check("5 no tile here wears a Done mark", await doneN(), 0);
+await page.locator(".flt-pop [data-filters-clear]").click();
+await key("Saved", "today").click();
+check("6 Today", await shown(), ["1 6", "1 4 6 7"]);
+await key("Saved", "7d").click();
+check("6 Last 7 days", await shown(), ["1 2 6", "1 2 4 5 6 7"]);
+await key("Saved", "30d").click();
+await key("Person", DAN).click();
+check("6 Last 30 days and Daniel (Made by is remembered as the side)", [await count(), (await shown())[1]], [["2"], "7"]);
+await shot("popover-dark-1456");
+await page.keyboard.press("Escape");
+await wait(200);
+check("7 Esc closes it, the button has the keyboard, the filters stay", [await pop.count(), await page.evaluate(() => (document.activeElement as HTMLElement)?.dataset.control ?? null), await count()], [0, "filters", ["2"]]);
+await page.keyboard.press("Enter");
+await wait(200);
+await page.keyboard.press("Tab");
+check("7 Enter opens it, Tab goes in", [await pop.count(), await page.evaluate(() => !!document.activeElement?.closest(".flt-pop"))], [1, true]);
+await page.mouse.click(1200, 900);
+await wait(200);
+check("7 a click outside closes it", await pop.count(), 0);
+
+// Select all, then the drag, on what the filter shows
+await open(`folder=${VAL}&who=${DAN}`);
+const boxes = page.locator(".fd-tile").first();
+{
+  const b = await boxes.boundingBox();
+  await page.mouse.move(b.x + 17, b.y + 17);
+  await wait(200);
+  await page.mouse.click(b.x + 17, b.y + 17);
+}
+await page.locator("[data-select-all]").first().click();
+await wait(200);
+check("8 Select all = what the filter shows", await page.evaluate(() => document.querySelectorAll(".fd-tile.on, .tr-tile.on").length), 6);
+await shot("selected-filtered-dark");
+{
+  const b = await boxes.boundingBox();
+  const t = await page.locator(`.svd-frow[data-folder="${ELENA}"]`).boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 12 });
+  await page.mouse.move(t.x + t.width / 2 + 1, t.y + t.height / 2);
+  await page.mouse.up();
+  await wait(500);
+  const guard = page.getByRole("button", { name: /^(Move|Save)\b/ });
+  if (!moved.length && (await guard.count())) await guard.last().click();
+  await wait(400);
+}
+check("8 dragged onto Elena: those six and no other", moved.map((m) => [(m.ids as string[]).length, (m.generation_ids as string[]).length]), [[2, 4]]);
+
+// nothing matches, its way out; an unread answer
+await open(`folder=${VAL}&remade=yes&kind=photo&q=zzz`);
+check("9 nothing matches", await page.locator("[data-filters-none]").innerText(), "Nothing matches\nClear filters");
+await shot("nothing-dark");
+await page.locator("[data-filters-none] button").click();
+check("9 Clear filters: everything back, the folder kept", [(await shown())[0].length > 0, search()], [true, ""]);
+runsDown = true;
+await page.evaluate(() => sessionStorage.clear());
+await open(`folder=${VAL}&by=made&who=unknown`);
+check("10 the runs cannot be read: they are not called Unknown, the line says how many", [await shown(), (await page.locator(".tr-h2").innerText()).includes("6 not checked yet")], [["", "6"], true]);
+runsDown = false;
+
+// solo, and off the Content Tracker
+ctOff = true;
+await open(`folder=${VAL}&solo=1&who=${DAN}&ct=sent`);
+await btn.click();
+await wait(200);
+check("11 alone and off the Content Tracker: neither section, and a link's filters of theirs do nothing", [await page.locator(".flt-pop [data-filter]").evaluateAll((e: Element[]) => e.map((x) => (x as HTMLElement).dataset.filter)), await count()], [["Outputs", "Remade", "Saved"], []]);
+ctOff = false;
+
+// row 2 on one line
+for (const w of [1280, 1366, 1456]) {
+  await page.setViewportSize({ width: w, height: 900 });
+  await open(`folder=${VAL}&who=${DAN},${JOR}&when=30d`);
+  const r = await page.evaluate(() => {
+    const h = document.querySelector(".tr-h2") as HTMLElement;
+    const kids = [...h.children].filter((c) => (c as HTMLElement).offsetHeight > 0).map((c) => c.getBoundingClientRect());
+    return { lines: new Set(kids.map((k) => Math.round((k.top + k.bottom) / 8))).size, over: h.scrollWidth > h.clientWidth + 1, free: Math.round((h.querySelector(".sp") as HTMLElement).getBoundingClientRect().width) };
+  });
+  console.log(`     row 2 at ${w}: ${r.free}px free`);
+  check(`12 row 2 at ${w}: one line, nothing cut`, [r.lines, r.over], [1, false]);
+  if (w !== 1366) await shot(`row-${w}-dark`);
+}
+await page.setViewportSize({ width: 1456, height: 1000 });
+await open(`folder=${VAL}&who=${DAN}&remade=yes&with=${V}`, "light");
+await btn.click();
+await wait(300);
+await shot("popover-light-1456");
+
+// the phone: the same sections in the filter sheet
+const ph = await pageAt(390, 844, true);
+await ph.goto(`https://lab.test/saved?folder=${VAL}&who=${DAN}&theme=dark`);
+await ph.waitForSelector(".tr-tile, .fd-tile");
+await ph.waitForTimeout(700);
+await ph.locator('[data-tool="filter"]').click();
+await ph.waitForTimeout(500);
+check("13 the phone's sheet holds the same sections", await ph.locator(".flt.ph [data-filter]").evaluateAll((e: Element[]) => e.map((x) => (x as HTMLElement).dataset.filter)), ["Person", "Outputs", "Content Tracker", "Remade", "Saved"]);
+await shot("phone-sheet-dark", ph);
+await ph.locator(`.flt.ph [data-filter="Person"] [data-key="${JOR}"]`).click();
+await ph.locator('.flt.ph [data-filter="Remade"] [data-key="yes"]').click();
+await ph.locator(".flt.ph .flt-clear").scrollIntoViewIfNeeded();
+await ph.waitForTimeout(300);
+await shot("phone-sheet-dark-2", ph);
+check("13 … and they filter", new URL(ph.url()).searchParams.get("who"), `${DAN},${JOR}`);
+await ph.locator(".flt.ph .flt-clear").click();
+await ph.waitForTimeout(300);
+check("13 Clear filters", new URL(ph.url()).search.replace("&theme=dark", "").replace("?theme=dark", ""), `?folder=${VAL}`);
+check("no error in the page", errors, []);
+await browser.close();
+console.log(`${pass}/${pass + fail} OK`);
+if (fail) process.exit(1);

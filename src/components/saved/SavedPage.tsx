@@ -7,6 +7,10 @@
 // selection, both kinds (useHold.ts dragAction decides drag or paint; savedView dropPlanOf what a drop does; the write,
 // the guard's question and the toasts = the set bar's Move to…).
 // The URL: /saved?folder=<id>&type=&character=&sort=&q= (a filter rewrites it in place; a folder pushes).
+// FL1 (2026-12-14): the row's Filters button (ui/filters/Filters.tsx) — Person, Outputs, Content Tracker, Remade, Saved; the
+// rules are model.ts entryPasses / outputPasses / ctPasses, what they ask is already on the page (the saves' saver, the
+// runs' starter, the tiles' Content Tracker marks, the done marks), but for Remade's output counts: one POST
+// /api/originals for the list while that filter is on. An item not answered yet is left out and counted ("3 not checked yet").
 // The tables missing → "Saved is being set up". `Trash` last in the pane → /saved?folder=trash (TrashView).
 // Select mode: a reel's hover box, a 450 ms hold (useHold) or an 8 px paint enters it; the empty set leaves it.
 // A folder lists its reels, then its OUTPUTS (the user's own generations saved there) as a second block in the Feed's
@@ -41,13 +45,13 @@ import { ActionSetBar, PhoneActionBar, PhoneSelSummary, ToolsSaved } from "@/com
 import { countWordsOf, setShapeOf } from "@/components/trending/panel/panelModel";
 import TrendingReels, { type GridRow } from "@/components/trending/TrendingReels";
 import { CharacterChips, CharacterDrop, Count, Drop, FilterSheetFrame, MenuRow, Seg, SheetGroup } from "@/components/trending/TrendingFilter";
-import { useDoneMarks, useOurCharacters } from "@/components/trending/useTrendingContext";
+import { useDoneMarksRead, useOurCharacters } from "@/components/trending/useTrendingContext";
 import { useProfiles } from "@/components/trending/TrendingProfiles";
-import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, savedAddedTagOf, savedTagOf, shortName, tileFlagOf, tileOf, toggleOf, withOfmTile, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
+import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, savedAddedTagOf, savedTagOf, isDoneFor, shortName, tileFlagOf, tileOf, toggleOf, withOfmTile, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
-import { LIST_MAX, LIST_PAGE, SAVED_COPY, appendSavedPage, entryIdOf, entryMedia, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedEntryFile, type SavedSort, type SavedUrl } from "@/lib/saved/model";
+import { LIST_MAX, LIST_PAGE, MORE_NONE, SAVED_COPY, appendSavedPage, ctPasses, entryIdOf, entryMedia, entryPasses, filterEntries, findNode, keepPassing, moreCount, outputPasses, readSavedUrl, savedSearch, signedSaveOf, sortEntries, usableMore, windowedList, type SavedEntry, type SavedEntryFile, type SavedMore, type SavedMoreCtx, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { pinnedOf } from "@/lib/saved/pinned";
-import { SAVED_DROP_COPY, SV_AUDIT_COPY, ancestorsOf, countTextOf, dragDataOf, dragItemsOf, dropPlanOf, moveDetailOf, moveGroupsOf, outSavesOf, readDragData, saveCharacterOf, selectAllMissingOf, type DragItems, type OutTile } from "@/components/saved/savedView";
+import { SAVED_DROP_COPY, SV_AUDIT_COPY, ancestorsOf, countTextOf, dragDataOf, dragItemsOf, dropPlanOf, moveDetailOf, moveGroupsOf, outSavesOf, readDragData, remadeOf, runsOfEntry, saveCharacterOf, selectAllMissingOf, type DragItems, type OutTile } from "@/components/saved/savedView";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
 import SaveGuardDialog from "@/components/saved/SaveGuardDialog";
@@ -58,11 +62,15 @@ import { useTrashView } from "@/components/saved/TrashView";
 import { useDownloadSet } from "@/components/feed/useDownloadSet";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import FeedGrid from "@/components/feed/FeedGrid";
-import { useOriginalUses } from "@/components/originals/useOriginalUses";
+import { originalUsesRead, useOriginalUses } from "@/components/originals/useOriginalUses";
+import { useOutputCounts } from "@/components/originals/outputCounts";
 import { UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
-import { runsOf } from "@/lib/originals";
-import { lightboxItemsOf, rowIdOf, savedItemsOf, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem } from "@/components/feed/feedItems";
-import { useFeedRuns } from "@/components/feed/useFeedRuns";
+import { runsFor } from "@/lib/originals";
+import { ChipFilter, DateFilter, FiltersButton, InlinePick, NothingMatches, PersonFilter, FILTERS_COPY } from "@/components/ui/filters/Filters";
+import { useDayStart } from "@/components/ui/filters/useDayStart";
+import { peopleRowsOf, togglePerson } from "@/lib/filters/people";
+import { lightboxItemsOf, makerOf, rowIdOf, savedItemsOf, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem } from "@/components/feed/feedItems";
+import { runUnread, useFeedRuns } from "@/components/feed/useFeedRuns";
 import { mergeRows } from "@/lib/jobs";
 import { saverName, saverRowOf, savedMetaOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
@@ -95,6 +103,7 @@ import "@/components/trending/trending.css";
 import "@/components/trending/panel/panel.css";
 import "@/components/library/library.css";
 import "@/components/ui/dragGhost.css"; // SD1: the stack under the cursor of a drag of several items
+import "@/components/ui/filters/filters.css"; // FL1: the Filters button and its sections
 import "@/components/saved/saved.css";
 import { SWAP_DO, swapHandoffHref } from "@/lib/characterSwap/video";
 
@@ -253,7 +262,7 @@ export default function SavedPage() {
   };
 
   const chars = useOurCharacters();
-  const marks = useDoneMarks();
+  const { marks, read: marksRead } = useDoneMarksRead();
   const prof = useProfiles(true);
   const charOf = useCallback((id: string | null): OurCharacter | null => (id ? (chars.find((c) => c.id === id) ?? null) : null), [chars]);
   const char = charOf(url.character);
@@ -269,8 +278,7 @@ export default function SavedPage() {
   const ogWrap = (id: string, media: ReactNode) => {
     const e = byId.get(id);
     if (!e) return media;
-    const n = e.slide !== null ? e.slide : e.item.type === "carousel" && e.item.media.length > 1 ? null : 0;
-    const runs = runsOf(uses, e.item.id, n);
+    const { n, runs } = runsOfEntry(uses, e);
     return (
       <div className="og-wrap">
         {media}
@@ -291,16 +299,10 @@ export default function SavedPage() {
     });
   }, [entries, items, chars, prof.profiles, marks]);
   const rowById = useMemo(() => new Map(rows.map((r) => [r.item.id, r])), [rows]);
-  const shownEntries = useMemo(() => (entries ? sortEntries(filterEntries(entries, url), url.sort) : []), [entries, url]);
-  const shown: EntryRow[] = shownEntries.map((e) => rowById.get(entryIdOf(e))).filter((r): r is EntryRow => !!r);
 
   // ── the outputs (the Feed's tiles, in the view's sort) ──
   const charNames = useMemo(() => new Map(chars.map((c) => [c.id, c.name])), [chars]);
   const outByRow = useMemo(() => new Map((outputs ?? []).map((o) => [o.row.id, o])), [outputs]);
-  const shownOutputs = useMemo(() => (outputs ? sortOutputs(filterOutputs(outputs, url, charNames), url.sort) : []), [outputs, url, charNames]);
-  const outItems = useMemo(() => tilesOf(shownOutputs), [shownOutputs]);
-  /** SV4: the output rows (saves) the grid shows — the Outputs heading's and the count line's number */
-  const outRowsShown = useMemo(() => new Set(outItems.map(rowIdOf)).size, [outItems]);
   const outAll = useMemo(() => tilesOf(outputs ?? []), [outputs]);
   // SB2: the outputs' runs (the Feed's read, shared) — what each was made from, for the lightbox's Side by side
   const outJobs = useMemo(() => outAll.map((it) => it.job), [outAll]);
@@ -316,6 +318,64 @@ export default function SavedPage() {
     [outByRow, charOf],
   );
   const ct = useCtTiles({ tiles: outAll, filesOf: ctFilesOf, characterOf: ctCharOf, characters: chars });
+
+  // ── FL1: the Filters popover's filters, over what the page knows ──
+  const flt = useMemo(() => usableMore(url.more ?? MORE_NONE, { team: team.mode, ct: ct.connected }), [url.more, team.mode, ct.connected]);
+  const moreOn = moreCount(flt);
+  const today = useDayStart();
+  /** who made each output (team mode): its run's person, else its own row's; undefined = its run is not read yet */
+  const makers = useMemo(
+    () => (team.mode ? new Map(outAll.map((it) => [rowIdOf(it), makerOf(it, outRuns, outByRow.get(rowIdOf(it))?.row.started_by, runUnread)])) : new Map<string, string | null | undefined>()),
+    [team.mode, outAll, outRuns, outByRow],
+  );
+  // Remade: the tiles' own Done rule and ✦ numbers, for one of our characters or any (`withChar` null)
+  // (a character we no longer have — or not read yet — is herself still, never "any")
+  const withId = flt.with;
+  const withChar = useMemo(() => (withId ? (charOf(withId) ?? { id: withId, name: "", avatar: null, agencyNames: [] }) : null), [withId, charOf]);
+  const remadeRunsOf = useCallback(
+    (e: SavedEntry) => {
+      const { runs } = runsOfEntry(uses, e);
+      return withId ? runsFor(uses, runs, withId) : runs;
+    },
+    [uses, withId],
+  );
+  const madeOf = useOutputCounts(useMemo(() => (flt.remade && entries ? [...new Set(entries.flatMap(remadeRunsOf))] : []), [flt.remade, entries, remadeRunsOf]));
+  const usesRead = originalUsesRead();
+  const moreCtx: SavedMoreCtx = useMemo(
+    () => ({
+      more: flt,
+      facts: {
+        now: today,
+        names: people,
+        makerOf: (row) => makers.get(row),
+        remadeOf: (id) => {
+          const e = byId.get(id);
+          const r = rowById.get(id);
+          return e && r ? remadeOf({ done: isDoneFor(r, withChar), marksRead, usesRead, made: madeOf(remadeRunsOf(e)) }) : undefined;
+        },
+      },
+    }),
+    [flt, today, people, makers, byId, rowById, withChar, marksRead, usesRead, madeOf, remadeRunsOf],
+  );
+  const keptEntries = useMemo(() => {
+    const list = entries ? sortEntries(filterEntries(entries, url), url.sort) : [];
+    return moreOn ? keepPassing(list, (e) => entryPasses(e, moreCtx)) : { kept: list, unread: 0 };
+  }, [entries, url, moreOn, moreCtx]);
+  const shown: EntryRow[] = keptEntries.kept.map((e) => rowById.get(entryIdOf(e))).filter((r): r is EntryRow => !!r);
+  const keptOutputs = useMemo(() => {
+    const list = outputs ? sortOutputs(filterOutputs(outputs, url, charNames), url.sort) : [];
+    const k = moreOn ? keepPassing(list, (o) => outputPasses(o, moreCtx)) : { kept: list, unread: 0 };
+    return { tiles: tilesOf(k.kept), unread: k.unread };
+  }, [outputs, url, charNames, moreOn, moreCtx]);
+  const ctStateOf = ct.stateOfTile;
+  const keptTiles = useMemo(() => (flt.ct ? keepPassing(keptOutputs.tiles, (it) => ctPasses(flt.ct, ctStateOf(it.key))) : { kept: keptOutputs.tiles, unread: 0 }), [keptOutputs, flt.ct, ctStateOf]);
+  const outItems = keptTiles.kept;
+  /** the items a filter could not answer yet: left out, and said beside the count */
+  const unread = keptEntries.unread + keptOutputs.unread + keptTiles.unread;
+  /** SV4: the output rows (saves) the grid shows — the Outputs heading's and the count line's number */
+  const outRowsShown = useMemo(() => new Set(outItems.map(rowIdOf)).size, [outItems]);
+  /** the save an item signs ("Saved by X · 4 Nov"): the one the filters found it by */
+  const signedOf = (saves: SavedEntry["saves"] | undefined) => (saves ? signedSaveOf(saves, moreOn ? moreCtx : null) : undefined);
 
   // ── Select mode (Trending's) ──
   const [picks, setPicks] = useState<ReadonlyMap<string, ReelRow> | null>(null);
@@ -477,7 +537,7 @@ export default function SavedPage() {
     },
     groupsOf: (id) => groupsOf([id]),
     byOf: (id) => {
-      const s = byId.get(id)?.saves[0];
+      const s = signedOf(byId.get(id)?.saves);
       return saverRowOf(saverOf(s), s?.saved_at);
     },
     onChanged: (id) => {
@@ -507,7 +567,7 @@ export default function SavedPage() {
     },
     groupsOf: (rowId) => groupsOf([], [rowId]),
     byOf: (rowId) => {
-      const s = outByRow.get(rowId)?.saves[0];
+      const s = signedOf(outByRow.get(rowId)?.saves);
       return saverRowOf(saverOf(s), s?.saved_at);
     },
     onChanged: (rowId) => {
@@ -592,6 +652,12 @@ export default function SavedPage() {
   const setUrl = (patch: Partial<SavedUrl>) => {
     setOpenKey(null);
     window.history.replaceState(null, "", to(savedSearch({ ...url, q, ...patch })));
+  };
+  const setMore = (patch: Partial<SavedMore>) => setUrl({ more: { ...(url.more ?? MORE_NONE), ...patch } });
+  /** the empty result's way out: every filter off (the folder and the sort stay) */
+  const clearFilters = () => {
+    setQDraft("");
+    setUrl({ type: null, character: null, q: "", more: undefined });
   };
   const setQ = (v: string) => {
     setQDraft(v);
@@ -758,18 +824,18 @@ export default function SavedPage() {
   // Select takes every entry (savedPick)
   const tiles: GridRow[] = shown.map((r) => {
     const m = entryMedia(r);
-    const s0 = byId.get(r.item.id)?.saves[0];
+    const s0 = signedOf(byId.get(r.item.id)?.saves);
     return {
       id: r.item.id,
       // the top tag = the person who added the trend to the app (name only, no followed profiles); the bookmark tag = who
       // saved it here and the day (team mode)
-      t: { ...tileOf(r, char, chars, { phone, slide: r.slide }), saved: 0, by: savedAddedTagOf(r.item), savedBy: savedTagOf(saverOf(s0), s0?.saved_at) },
+      t: { ...tileOf(r, flt.remade ? withChar : char, chars, { phone, slide: r.slide }), saved: 0, by: savedAddedTagOf(r.item), savedBy: savedTagOf(saverOf(s0), s0?.saved_at) },
       media: m ? { kind: m.kind, url: m.url, poster_url: m.poster_url } : null,
       pick: savedPick(r),
     };
   });
   const lbOfRow = (r: (typeof shown)[number]): LbItem[] => {
-    const s0 = byId.get(r.item.id)?.saves[0];
+    const s0 = signedOf(byId.get(r.item.id)?.saves);
     const where = s0?.folder ?? null;
     const n = r.item.type === "carousel" ? r.item.media.length : 1;
     // the items carry the post's own id (`post`, Do manually, Save to…); a picture's id = its address (lbItemsOfEntry)
@@ -791,7 +857,7 @@ export default function SavedPage() {
   const lbHint = openEntry?.saves[0]?.character_id ?? char?.id ?? null;
   // the outputs' walk (the finished ones, in the block's order), each with its folder as the second line
   const outLb = lightboxItemsOf(withRunFrom(outItems.filter((it) => it.status === "done" && it.url), outRuns), outItems).map((x) => {
-    const s0 = outByRow.get(x.key.split("#")[0])?.saves[0];
+    const s0 = signedOf(outByRow.get(x.key.split("#")[0])?.saves);
     // the folder + " · Saved by Daniel · 4 Nov" in team mode (metaOf)
     const sub = metaOf(s0?.folder ?? null, s0);
     return sub ? { ...x, sub } : x;
@@ -887,7 +953,7 @@ export default function SavedPage() {
     return () => io.disconnect();
   }, [sentinel, fetchPage, pagesIn]);
   // a filter, a sort or Select all works on every entry: the rest loads first, a page after the other
-  const filtering = !!url.type || !!url.character || url.sort !== "saved" || !!q.trim();
+  const filtering = !windowedList({ type: url.type, character: url.character, q, more: flt }, url.sort);
   // SV1 audit: `Select all {n}` counts what is not read yet too (Select all takes every entry and output)
   const notLoaded = selectAllMissingOf(data && hasMore ? { filtering, entryTotal: data.entry_total, entriesLoaded: data.entries.length, outputTotal: data.output_total, outputsLoaded: (data.outputs ?? []).length } : null);
   const more: SetMore = { ...outMore, allN: outMore.allN + notLoaded };
@@ -905,7 +971,7 @@ export default function SavedPage() {
   const sentinelEl = <div ref={setSentinel} className="svd-more" aria-hidden="true" data-saved-more />;
 
   // ── the strip's tools: desktop shape · − · +; the phone the Filter ──
-  const badge = (url.type ? 1 : 0) + (url.character ? 1 : 0) + (url.sort !== "saved" ? 1 : 0) + (q.trim() ? 1 : 0);
+  const badge = (url.type ? 1 : 0) + (url.character ? 1 : 0) + (url.sort !== "saved" ? 1 : 0) + (q.trim() ? 1 : 0) + moreOn;
   const zoomBy = (d: number) => {
     const z = Math.max(0, Math.min(TR_COLS.length - 1, prefs.zoom + d));
     setPref("zoom", z, [COLS_KEY, String(z)]);
@@ -935,9 +1001,10 @@ export default function SavedPage() {
   // ── the controls ──
   // while pages are missing (and nothing filters) the whole set's counts; else what the view shows
   // SV4: outputs in saves (rows), the files they show beside when they differ (savedView.countTextOf)
-  const countText = !entries
+  const countShown = !entries
     ? ""
     : countTextOf({ paged: hasMore && !filtering && !!data, entriesShown: shown.length, rowsShown: outRowsShown, tilesShown: outItems.length, entryTotal: data?.entry_total ?? 0, outputTotal: data?.output_total ?? 0, outputsLoaded: (outputs ?? []).length });
+  const countText = unread > 0 ? `${countShown} · ${SAVED_COPY.notChecked(unread)}` : countShown;
   const meta = tree.folders ? SAVED_COPY.meta(tree.reels, tree.folderCount, tree.outputs) : "";
   const sortDrop = (
     <Drop label={SORT_LABEL[url.sort]} chosen={url.sort !== "saved"} title={SAVED_COPY.sort} control="sort">
@@ -963,6 +1030,39 @@ export default function SavedPage() {
         {SAVED_COPY.includeSub}
       </button>
     ) : null;
+  // FL1: the popover's sections — the phone's sheet holds the same ones
+  const [sideDraft, setSideDraft] = useState<SavedMore["by"]>("saved");
+  const side = flt.who.length ? flt.by : sideDraft;
+  const peopleRows = useMemo(
+    () => (team.mode ? peopleRowsOf(team.people, people, [...(entries ?? []), ...(outputs ?? [])].flatMap((x) => x.saves.map((s) => s.saved_by)).concat([...makers.values()])) : []),
+    [team.mode, team.people, people, entries, outputs, makers],
+  );
+  const moreSections = (
+    <>
+      {team.mode && (
+        <PersonFilter
+          sides={SAVED_COPY.filterPerson}
+          side={side}
+          onSide={(by) => {
+            setSideDraft(by);
+            if (flt.who.length) setMore({ by });
+          }}
+          people={peopleRows}
+          picked={flt.who}
+          onToggle={(key) => {
+            setSideDraft(side);
+            setMore({ by: side, who: togglePerson(flt.who, key) });
+          }}
+        />
+      )}
+      <ChipFilter label={SAVED_COPY.outputsHead} opts={SAVED_COPY.filterOutputs} value={flt.kind} onPick={(kind) => setMore({ kind })} />
+      {ct.connected && <ChipFilter label={SAVED_COPY.filterCt} opts={SAVED_COPY.filterCtOpts} value={flt.ct} onPick={(v) => setMore({ ct: v })} />}
+      <ChipFilter label={SAVED_COPY.filterRemade} hint={SAVED_COPY.filterRemadeHint} opts={SAVED_COPY.filterRemadeOpts} value={flt.remade} onPick={(remade) => setMore({ remade })}>
+        {flt.remade && <InlinePick label={SAVED_COPY.filterWith} any={SAVED_COPY.filterAnyCharacter} rows={chars.map((c) => ({ key: c.id, label: c.name, avatar: c.avatar }))} value={withId} onPick={(id) => setMore({ with: id })} />}
+      </ChipFilter>
+      <DateFilter label={SAVED_COPY.filterDate} value={flt.when} onPick={(when) => setMore({ when })} />
+    </>
+  );
   // the set bar per the rule — Saved's verbs are icon buttons in the tools pill (their tooltips: panelModel PANEL_COPY); Remove is in words
   // RS1: Remove says so in words, and its hover where the selected items stay (only the save goes)
   const setRemoveSay = removeSayOf(allView, bar.rows.length, outSet.n);
@@ -1019,6 +1119,9 @@ export default function SavedPage() {
       <CharacterDrop chars={chars} value={url.character} onPick={(id) => setUrl({ character: id })} />
       {sortDrop}
       {search(false)}
+      <FiltersButton count={moreOn} onClear={() => setUrl({ more: undefined })}>
+        {moreSections}
+      </FiltersButton>
       <span className="sp" />
       {subToggle(false)}
       <Count text={countText} />
@@ -1063,9 +1166,7 @@ export default function SavedPage() {
       <span>{url.folder ? SAVED_COPY.emptyFolder : SAVED_COPY.emptyAll}</span>
     </div>
   ) : entries && !hasMore && shown.length === 0 && outItems.length === 0 ? (
-    <div className="tr-empty">
-      <span>{SAVED_COPY.emptyFilter}</span>
-    </div>
+    <NothingMatches text={unread > 0 ? SAVED_COPY.checking : undefined} onClear={clearFilters} />
   ) : entries ? (
     <>
       {shown.length > 0 && (
@@ -1187,11 +1288,19 @@ export default function SavedPage() {
           <SheetGroup label="Character">
             <CharacterChips chars={chars} value={url.character} onPick={(id) => setUrl({ character: id })} short={shortName} />
           </SheetGroup>
+          <div className="flt ph">{moreSections}</div>
           <SheetGroup label={SAVED_COPY.sort}>
             <Seg phone label={SAVED_COPY.sort} opts={(["saved", "posted", "length"] as SavedSort[]).map((k) => ({ key: k, label: SORT_LABEL[k] }))} value={url.sort} onPick={(k) => setUrl({ sort: k as SavedSort })} />
           </SheetGroup>
           <SheetGroup label={SAVED_COPY.search}>{search(true)}</SheetGroup>
           {url.folder && <SheetGroup label={SAVED_COPY.includeSub}>{subToggle(true)}</SheetGroup>}
+          {(!!url.type || !!url.character || !!q.trim() || moreOn > 0) && (
+            <div className="flt ph">
+              <button type="button" className="flt-clear" onClick={clearFilters}>
+                {FILTERS_COPY.clear}
+              </button>
+            </div>
+          )}
         </FilterSheetFrame>
       )}
       {phone && trashView && trash.phoneBar}

@@ -972,8 +972,8 @@ function soon(work: () => Promise<unknown>): void {
 }
 
 /** `team.by` = the person saving (saved_items.saved_by, saved_folders.created_by on every new row — team.ts actorOf;
-*  null = nothing stamped); `team.columns` = the team columns are there (the pointers' reads carry saved_by — the Saved
-*  page's "Saved by X" in team mode). Absent = neither (the MCP, the goldens). See docs/TEAM.md. */
+*  null = nothing stamped); `team.columns` = the team columns are there (the pointers' reads carry saved_by, the outputs'
+*  rows started_by — the Saved page's "Saved by X" and its Person filter in team mode). Absent = neither (the MCP, the goldens). See docs/TEAM.md. */
 /** OP7: saved_shown_targets is not there (supabase/2026-12-07-op7-saved-shown-targets.sql not applied) or failed: asked again
  *  after a while, the old reads meanwhile */
 let noShownFnAt = 0;
@@ -1002,6 +1002,8 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
   const by = team.by ? { saved_by: team.by } : {};
   const madeBy = team.by ? { created_by: team.by } : {};
   const byCol = team.columns ? ", saved_by" : "";
+  // FL1: who made an output no workflow run stands for (a Studio carousel's slides) — the page's "Made by" filter
+  const starterCol = team.columns ? ", started_by" : "";
   return {
     async folders(userId) {
       const out: SavedFolderRow[] = [];
@@ -1176,7 +1178,7 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
       const pages = await eachChunk(chunks(ids, 100), async (part) => {
         const { data, error } = await admin
           .from("generations")
-          .select(lean ? "id, trashed_at" : `${ROW_COLUMNS}, trashed_at`)
+          .select(lean ? "id, trashed_at" : `${ROW_COLUMNS}, trashed_at${starterCol}`)
           .eq("user_id", userId)
           .is("archived_at", null)
           .in("id", part as string[]);

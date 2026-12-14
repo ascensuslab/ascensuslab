@@ -205,6 +205,24 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   says so. **Undo** (10 s, a drop's toast and Move to…'s): only when every item moved and none was already there — the
   route answers counts, not which. Golden: `saved:golden` and `feed:ui-golden` (sd1); the gesture in a browser on fake data:
   `scripts/saved-drag-walk.mts`.
+- **Filters** (FL1, 2026-12-14): one button after the search, its number = how many are on; a popover (Feed filter's look),
+  on the phone the same sections in the filter sheet. ANDed with each other and with Type · Character · search:
+  | Section | Keeps | URL |
+  | --- | --- | --- |
+  | Person (team mode) | `Saved by`: an item one of the ticked people saved · `Made by`: an output one of them generated; `Unknown` = nobody recorded | `who=<id>,<id>,unknown`, `by=made` |
+  | Outputs | Photos · Videos (outputs only) | `kind=photo` `video` |
+  | Content Tracker (when connected) | Sent = there or on its way · Not sent yet = never sent or failed (outputs only, per file: the tile's mark) | `ct=sent` `unsent` |
+  | Remade | Already remade = marked Done OR the ✦ number > 0 · Not remade yet; With: any character or one (saves from Trending only) | `remade=yes` `no`, `with=<character>` |
+  | Saved | Any time · Today · Last 7 days · Last 30 days, the viewer's local days | `when=today` `7d` `30d` |
+  The rules: `model.ts` `entryPasses` / `outputPasses` / `ctPasses` (pure). `Saved by` and the date must be answered by the
+  SAME save, and the tile and its opened item sign that save. While Remade is on, a tile's Done mark speaks for the `With`
+  character. An item whose answer is not read yet (or whose read failed) is left out and counted: "3 not checked yet". A link
+  naming a section the account doesn't have (solo, no Content Tracker) filters nothing there. Any of them = every page read
+  first (`windowedList`). The folder pane's counts don't move. The route and the MCP's `list_saved` know none of them.
+  Data: `started_by` beside `saved_by` on the list's output rows (team accounts); the runs, marks and Content Tracker states
+  the page already reads; only Remade adds a request (POST `/api/originals`, the list's runs at once, while it is on).
+  Shared parts (the Library next): `components/ui/filters/`, `lib/filters/`. Golden: `saved:golden` (fl1); in a browser on
+  fake data: `scripts/saved-filters-walk.mts`.
 - Empty: "Save reels from Trending Hub into folders of your own. Nothing is copied twice." + New folder; an empty folder
   "Nothing in this folder yet." (LT1, 2026-11-04: the page is named "Trending Hub" wherever a user reads it.)
 - **Pages (LT1, 2026-11-04):** the tab reads the list in pages of 120 in the default order (the server reads only that
@@ -411,7 +429,7 @@ counts as the tree does. Before phase-bq a picture is refused in the pictures' w
   made or renamed elsewhere shows on the next visit without a reload.
 
 ## Goldens
-`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations; SV3a 288 — section (v): loops, moves onto duplicates, a gone character's folder; SV3b 295 — section (w): what a number counts, an edit's folder, the Feed's fresh folder list; SV4 299 — section (x): every count says its unit; RS1 + 3 in (x)) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
+`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations; SV3a 288 — section (v): loops, moves onto duplicates, a gone character's folder; SV3b 295 — section (w): what a number counts, an edit's folder, the Feed's fresh folder list; SV4 299 — section (x): every count says its unit; RS1 + 3 in (x); FL1 354 — section (fl1): the Filters) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
 `studio:ui-golden` SV1 · `shell:golden` (the eight tabs, the phone switch).
 
 ## Not done / open

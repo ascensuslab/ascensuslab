@@ -64,6 +64,9 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 const snapshot = () => uses;
+/** FL1: the account's uses were read (until then "never used" says nothing). Read beside useOriginalUses' answer, which
+ *  changes when the read ends. */
+export const originalUsesRead = (): boolean => readAt > 0;
 const serverSnapshot = () => NO_USES;
 
 type RunEvent = { id: string; status?: string; created_at?: string; parent_run_id?: string | null; params?: { originals?: unknown; characterId?: unknown } | null };

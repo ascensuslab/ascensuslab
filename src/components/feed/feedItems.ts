@@ -770,6 +770,14 @@ export function starterOf(it: Pick<FeedItem, "job" | "run">, runs: FeedRuns, row
   return by ? { by, at: Number.isFinite(it.job.startedAt) && it.job.startedAt > 0 ? new Date(it.job.startedAt).toISOString() : null } : null;
 }
 
+/** FL1 (Saved's "Made by" filter): the person starterOf names, with the run's read told apart — `rowBy` = the row's own
+ *  started_by, `unread` = useFeedRuns' runUnread. null = not recorded; undefined = its run is not read yet */
+export function makerOf(it: Pick<FeedItem, "job" | "run">, runs: FeedRuns, rowBy: string | null | undefined, unread: (runId: string) => boolean): string | null | undefined {
+  const by = starterOf(it, runs)?.by;
+  if (by) return by;
+  return [feedRunOf(it.job)?.runId, it.run?.id].some((id) => !!id && unread(id)) ? undefined : (rowBy ?? null);
+}
+
 /** FT1: the tile's "who · when" tag — the same name and day as the opened output's "By" row (whoRowOf: `name` = the
  *  seed's name for the starter, null = no tag), the tooltip its words ("By daniel · 5 Nov") */
 export function byTagOf(name: string | null, at: string | null | undefined): TileTagValue | null {

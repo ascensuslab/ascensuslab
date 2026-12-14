@@ -34,6 +34,8 @@ export { RUNS_READ_MAX };
 const known = new Map<string, FeedRunInfo>();
 /** runs already asked about (answered or not — a run the read did not return stays unnamed) */
 const asked = new Set<string>();
+/** asked, the answer not in (or the read failed): nothing is known of them yet (runUnread) */
+const unread = new Set<string>();
 const EMPTY: FeedRuns = new Map();
 let snapshot: FeedRuns = EMPTY;
 let seeded = false;
@@ -85,8 +87,11 @@ const flags: RunsReadFlags = { byCol: true, embed: true };
 let runsClient: () => RunsReadClient = () => createClient() as unknown as RunsReadClient;
 /** the rows' runs, read once (lib/feedRunsRead.ts — F1: the same reader GET /api/feed/first uses), kept */
 async function readRuns(ids: string[]): Promise<void> {
+  for (const id of ids) if (!asked.has(id)) unread.add(id);
   const got = await readRunRounds(runsClient(), ids, asked, flags, (rows) => noteCleanFacts(rows));
   for (const [id, info] of got.known) known.set(id, info);
+  // a run the answer left out is settled (unnamed); one whose read failed stays unread
+  if (!got.failed) for (const id of ids) unread.delete(id);
   keep();
   changed();
 }
@@ -96,6 +101,7 @@ export const feedRunsTest = {
   reset(client: typeof runsClient): void {
     known.clear();
     asked.clear();
+    unread.clear();
     flags.byCol = true;
     flags.embed = true;
     runsClient = client;
@@ -140,6 +146,10 @@ export function noteRunsRead(rows: readonly FeedRunReadRow[], were: readonly str
   keep();
   changed();
 }
+
+/** FL1: has this run not been read yet (or did its read fail)? Saved's "Made by" filter never calls it "Unknown" then.
+ *  Read beside useFeedRuns' answer, which changes when a read ends. */
+export const runUnread = (id: string): boolean => !known.has(id) && (!asked.has(id) || unread.has(id));
 
 /** Every workflow run the rows name, read once (see the header). */
 export function useFeedRuns(jobs: readonly Job[]): FeedRuns {

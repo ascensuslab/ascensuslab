@@ -10,7 +10,7 @@
 //     generations, an output that finishes, goes to Trash or comes back (noteGeneration, the Feed's own channel).
 //   - the page itself is the last word: what it read is written back (noteOutputs), so a badge never says otherwise.
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { COUNT_MAX_RUNS, MAX_SHOWN } from "@/lib/madeOutputs";
 
 /** a grid's badges come on screen together: asked once they are all there */
@@ -28,7 +28,10 @@ const toAsk = new Set<string>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let asking = false;
 const listeners = new Set<() => void>();
+/** moves with every change of `counts` (useOutputCounts' snapshot) */
+let version = 0;
 const emit = () => {
+  version++;
   for (const l of listeners) l();
 };
 
@@ -76,9 +79,8 @@ const isStale = (r: string) => Date.now() - (counts.get(r)?.at ?? 0) > FRESH_MS;
 /** a return to the tab (useOriginalUses): the runs on screen whose count is old */
 export const refreshCounts = (): void => ask([...wanted.keys()].filter(isStale));
 
-/** the outputs of these runs, kept right while the badge is on screen */
-export function useOutputCount(runs: readonly string[]): number | null | "failed" {
-  const key = runs.join(",");
+/** these runs (joined with ",") are looked at: asked when old or never read, and again on a return to the tab */
+function useWanted(key: string): void {
   useEffect(() => {
     if (!key) return;
     const ids = key.split(",");
@@ -92,7 +94,19 @@ export function useOutputCount(runs: readonly string[]): number | null | "failed
       }
     };
   }, [key]);
+}
+/** the outputs of these runs, kept right while the badge is on screen */
+export function useOutputCount(runs: readonly string[]): number | null | "failed" {
+  useWanted(runs.join(","));
   return useSyncExternalStore(subscribe, () => countOf(counts, runs), () => null);
+}
+/** FL1 (Saved's Remade filter): the same numbers for a whole list at once, whatever is on screen — `runs` = every run the
+ *  list asks about (one request, ≤ COUNT_MAX_RUNS runs each; [] = nothing asked). → a tile's runs → its badge's number */
+export function useOutputCounts(runs: readonly string[]): (of: readonly string[]) => number | null | "failed" {
+  useWanted(runs.join(","));
+  const v = useSyncExternalStore(subscribe, () => version, () => 0);
+  // a new function with every change of the counts (the list's filter is memoized on it)
+  return useMemo(() => (of: readonly string[]) => (v >= 0 ? countOf(counts, of) : null), [v]);
 }
 const subscribe = (l: () => void) => {
   listeners.add(l);

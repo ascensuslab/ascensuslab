@@ -1002,7 +1002,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(m) the Saved page: one row per ENTRY (item.id = the entry's id), savedPick for the set / the hold / the paint / Select all, the set's shape (SR3) → Open in Character swap (BK1; it was Blueprints, BP9), a picture's tile = media[slide] + its corner, the lightbox items per entry, the keys through entryOfLbKey / lbKeyOfEntry", [
     /type EntryRow = ReelRow & \{ post: string; slide: number \| null; file: SavedEntryFile \| null \};/.test(page) /* SV2b repin: + the picture's own file */, /item: id === r\.item\.id \? r\.item : \{ \.\.\.r\.item, id \}, post: r\.item\.id, slide: e\.slide/.test(page),
     /setBarOf\(selected, [^\n]*, shown, savedPick\)/.test(page), /const shape = setShapeOf\(bar\.rows as EntryRow\[\], outSet\.n\);/.test(page), /onDo=\{openSwap\}/.test(page) && !/<StudioPanel\b/.test(page) /* BK1 repin: Open in Character swap (BP9: not the Studio panel) */,
-    /tileOf\(r, char, chars, \{ phone, slide: r\.slide \}\)/.test(page), /const m = entryMedia\(r\);/.test(page) /* SV2b repin: the pinned file first */, /pick: savedPick\(r\),/.test(page),
+    /tileOf\(r, flt\.remade \? withChar : char, chars, \{ phone, slide: r\.slide \}\)/.test(page), /const m = entryMedia\(r\);/.test(page) /* SV2b repin: the pinned file first */, /pick: savedPick\(r\),/.test(page),
     /lbItemsOfEntry\(real, r\.slide, undefined, r\.file\)/.test(page) /* SV2b repin */, /onOpen=\{\(id\) => setOpenKey\(lbKeyOfEntry\(id\)\)\}/.test(page), /openKey=\{openKey \? entryOfLbKey\(openKey\) : null\}/.test(page),
     /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);/.test(page), /download\(it\.post\?\.id \?\? entryOfLbKey\(it\.key\), it\.post\?\.index \?\? 0, pinnedUrlOfLb\(it\)\)/.test(page) /* SV2b repin */,
   ], Array(13).fill(true));
@@ -2423,6 +2423,113 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /\} catch \(err\) \{(?:(?!setPicks|setOutSel)[\s\S])*SAVED_DROP_COPY\.kept[\s\S]*\} finally \{\s*removing\.current = false;/.test(drop), page.includes('import "@/components/ui/dragGhost.css";'),
   ], [true, true, true, true, true]);
   check("(sd1) the tree: a closed folder under a held drag opens after 600 ms; All saved and Trash take no drop", [/const SPRING_MS = 600;/.test(tree), /data-folder="">/.test(tree) && !/onDrop=[^>]*data-folder=""/.test(tree), !/onDrop=[^>]*data-folder="trash"/.test(tree)], [true, true, true]);
+}
+
+// ── (fl1) FL1 (2026-12-14 — docs/changes/2026-12-14-fl1-saved-filters.md): the Filters popover — the rules, the URL, the
+// markup of the shared parts (components/ui/filters), the page's wiring (in a browser: scripts/saved-filters-walk.mts) ──
+{
+  const D = await import("@/lib/filters/dateWindow");
+  const P = await import("@/lib/filters/people");
+  const F = await import("@/components/ui/filters/Filters");
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const page = (await import("node:fs")).readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const DAN = "00000000-0000-4000-8000-0000000000d1", JOR = "00000000-0000-4000-8000-0000000000d2", GONE = "00000000-0000-4000-8000-0000000000d3", NOBODY = "00000000-0000-4000-8000-0000000000d9";
+  const names = { [DAN]: "Daniel", [JOR]: "Joris", [GONE]: "Lena" };
+
+  // the dates, in this machine's own calendar (local times on purpose)
+  const at = (day: number, hour: number, min = 0) => new Date(2026, 11, day, hour, min).toISOString();
+  const now = new Date(2026, 11, 14, 15, 30).getTime();
+  check("(fl1) the date windows start at a local midnight: today · today and the 6 days before · and the 29 before; no window = everything", [
+    [at(14, 0), at(14, 23), at(13, 23, 59)].map((x) => D.inWindow(x, "today", now)), [at(8, 0), at(7, 23, 59)].map((x) => D.inWindow(x, "7d", now)),
+    [new Date(2026, 10, 15, 0).toISOString(), new Date(2026, 10, 14, 23, 59).toISOString()].map((x) => D.inWindow(x, "30d", now)), [D.inWindow(null, null, now), D.inWindow(null, "today", now), D.inWindow("?", "30d", now)],
+    D.dayStartOf(now) === new Date(2026, 11, 14).getTime(), ["today", "7d", "30d", "1y", null].map(D.readDateWindow),
+  ], [[true, true, false], [true, false], [true, false], [true, false, false], true, ["today", "7d", "30d", null, null]]);
+  check("(fl1) the people: the live ones in order, then a removed one the items name, then Unknown (once); an id without a name is Unknown", [
+    P.peopleRowsOf([{ id: DAN, name: "Daniel" }, { id: JOR, name: "Joris" }], names, [JOR, GONE, null, NOBODY, GONE, undefined]).map((r) => r.label), [DAN, NOBODY, null].map((id) => P.personKeyOf(id, names)),
+    P.readPeopleKeys(`${DAN.toUpperCase()}, unknown,x,${DAN}`), P.togglePerson([DAN], JOR), P.togglePerson([DAN, JOR], DAN),
+  ], [["Daniel", "Joris", "Lena", "Unknown"], [DAN, "unknown", "unknown"], [DAN, "unknown"], [DAN, JOR], [JOR]]);
+
+  // the URL
+  const url = (q: string) => M.readSavedUrl(new URLSearchParams(q));
+  const all = `by=made&who=${DAN},unknown&kind=video&ct=unsent&remade=yes&with=${ELENA}&when=7d`;
+  const u = url(all);
+  check("(fl1) the URL: every filter read and written back as it was; a URL without them reads and writes as before; unknown values ignored", [
+    u.more, JSON.stringify(url(M.savedSearch(u).replace(/^\?/, ""))) === JSON.stringify(u), M.moreCount(u.more),
+    "more" in url("type=reel&q=rain"), "more" in url("by=x&who=zz&kind=gif&ct=maybe&remade=1&with=nope&when=1y"), "more" in url(`by=made&with=${ELENA}`), url("remade=no&with=nope").more?.with ?? null,
+    M.savedSearch({ ...url("type=reel"), more: M.MORE_NONE }) === M.savedSearch(url("type=reel")),
+  ], [{ by: "made", who: [DAN, "unknown"], kind: "video", ct: "unsent", remade: "yes", with: ELENA, when: "7d" }, true, 5, false, false, false, null, true]);
+  check("(fl1) any of them = not a windowed list (every page is read first); the route's own read (and the MCP's) knows none of them", [
+    M.windowedList({ type: null, character: null, q: "", more: M.MORE_NONE }, "saved"), ...(["who", "kind", "ct", "remade", "when"] as const).map((k) => M.windowedList({ type: null, character: null, q: "", more: { ...M.MORE_NONE, [k]: u.more![k] } }, "saved")),
+    JSON.stringify(M.readListQuery(new URLSearchParams(all))) === JSON.stringify(M.readListQuery(new URLSearchParams(""))),
+  ], [true, false, false, false, false, false, true]);
+  check("(fl1) a solo account's link names people, an account off the Content Tracker its state: neither filters", [M.moreCount(M.usableMore(u.more!, { team: false, ct: false })), M.moreCount(M.usableMore(u.more!, { team: true, ct: true }))], [3, 5]);
+
+  // the rules
+  const save = (by: string | null, saved_at: string) => ({ folder_id: "f", folder: "F", saved_at, character_id: null, note: null, saved_by: by }) as unknown as import("@/lib/saved/model").SaveRef;
+  const entry = (id: string, saves: ReturnType<typeof save>[]) => ({ item: { id, type: "reel", media: [] }, slide: null, saves, saved_at: saves[0].saved_at }) as unknown as import("@/lib/saved/model").SavedEntry;
+  const output = (id: string, saves: ReturnType<typeof save>[], video = false) => ({ row: { id, status: "completed", params: video ? { kind: "video" } : {}, model: video ? "seedance-2" : "seedream", image_urls: [video ? "https://x/a.mp4" : "https://x/a.png"], created_at: at(1, 1) }, saves, saved_at: saves[0].saved_at }) as unknown as import("@/lib/saved/model").SavedOutput;
+  const E1 = entry("e1", [save(DAN, at(14, 9)), save(JOR, at(2, 9))]), E2 = entry("e2", [save(null, at(10, 9))]), E3 = entry("e3", [save(NOBODY, at(1, 9))]);
+  const O1 = output("o1", [save(DAN, at(14, 9))]), O2 = output("o2", [save(JOR, at(14, 9))], true), O3 = output("o3", [save(null, at(14, 9))]);
+  const made: Record<string, boolean | undefined> = { e1: true, e2: false, e3: undefined };
+  const makers: Record<string, string | null | undefined> = { o1: JOR, o2: null, o3: undefined };
+  const ctx = (more: Partial<import("@/lib/saved/model").SavedMore>) => ({ more: { ...M.MORE_NONE, ...more }, facts: { now, names, makerOf: (id: string) => makers[id], remadeOf: (id: string) => made[id] } });
+  const run = (more: Parameters<typeof ctx>[0]) => [[E1, E2, E3].map((e) => M.entryPasses(e, ctx(more)) ?? null), [O1, O2, O3].map((o) => M.outputPasses(o, ctx(more)) ?? null)];
+  const T = true, N = false;
+  check("(fl1) Saved by: any of an item's saves; nobody recorded, or a person with no name = Unknown; several people = either", [run({ who: [JOR] }), run({ who: ["unknown"] }), run({ who: [DAN, JOR] })], [[[T, N, N], [N, T, N]], [[N, T, T], [N, N, T]], [[T, N, N], [T, T, N]]]);
+  check("(fl1) … and the date: one same save answers both (Joris saved e1 on the 2nd, not today)", [run({ who: [JOR], when: "today" }), run({ when: "7d" })], [[[N, N, N], [N, T, N]], [[T, T, N], [T, T, T]]]);
+  check("(fl1) Made by: outputs only, by their maker; not recorded = Unknown; a run not read yet is neither", [run({ by: "made", who: [JOR] }), run({ by: "made", who: ["unknown"] })], [[[N, N, N], [T, N, null]], [[N, N, N], [N, T, null]]]);
+  check("(fl1) Outputs: Photos | Videos, outputs only; Content Tracker keeps outputs only", [run({ kind: "photo" }), run({ kind: "video" }), run({ ct: "sent" })[0]], [[[N, N, N], [T, N, T]], [[N, N, N], [N, T, N]], [N, N, N]]);
+  check("(fl1) Remade hides outputs; an answer not read yet is neither; two filters that exclude each other = nothing", [run({ remade: "yes" }), run({ remade: "no" }), run({ remade: "yes", kind: "photo" })], [[[T, N, null], [N, N, N]], [[N, T, null], [N, N, N]], [[N, N, N], [N, N, N]]]);
+  check("(fl1) the Content Tracker, per tile: there or on its way = sent; a failed send or none = not sent yet; not read = neither", [(["done", "sending", "failed", null, undefined] as const).map((s) => M.ctPasses("sent", s) ?? null), (["done", "sending", "failed", null, undefined] as const).map((s) => M.ctPasses("unsent", s) ?? null), M.ctPasses(null, undefined)], [[T, T, N, N, null], [N, N, T, T, null], T]);
+  check("(fl1) keepPassing counts what has no answer; the save a tile signs = the one the filter found it by", [
+    M.keepPassing([1, 2, 3, 4], (n) => (n === 4 ? undefined : n > 1)), M.signedSaveOf(E1.saves, ctx({ who: [JOR] }))?.saved_by === JOR, M.signedSaveOf(E1.saves, null)?.saved_by === DAN, M.signedSaveOf(E1.saves, ctx({ by: "made", who: [JOR] }))?.saved_by === DAN,
+  ], [{ kept: [2, 3], unread: 1 }, true, true, true]);
+  const rem = (done: boolean, madeN: number | null | "failed", read = true) => V.remadeOf({ done, marksRead: read, usesRead: read, made: madeN }) ?? null;
+  check("(fl1) remade = the Done mark OR the ✦ number, never against either; 0 counts only once everything is read", [rem(true, null, false), rem(false, 2), rem(false, 0), rem(false, 0, false), rem(false, null), rem(false, "failed")], [true, true, false, null, null, null]);
+  const { usesOf } = await import("@/lib/originals");
+  const uses = usesOf([]);
+  check("(fl1) a tile's runs, as its badge asks them: a picture's own, a lone reel's, a whole carousel's", [
+    V.runsOfEntry(uses, { slide: 3, item: { id: "-1:1", type: "carousel", media: [1, 2] } } as never).n, V.runsOfEntry(uses, { slide: null, item: { id: "-1:1", type: "reel", media: [1] } } as never).n, V.runsOfEntry(uses, { slide: null, item: { id: "-1:1", type: "carousel", media: [1, 2] } } as never).n,
+  ], [3, 0, null]);
+  const { makerOf } = await import("@/components/feed/feedItems");
+  const R = "00000000-0000-4000-8000-00000000aaaa";
+  const job = { params: { workflow: { runId: R, stepId: "s", key: "k" } } };
+  check("(fl1) makerOf: the run's person, else the row's, else not recorded; undefined while its run is unread", [
+    makerOf({ job, run: null } as never, new Map([[R, { startedBy: DAN }]]) as never, JOR, () => false), makerOf({ job, run: null } as never, new Map(), JOR, () => false), makerOf({ job: { params: {} }, run: null } as never, new Map(), null, () => true), makerOf({ job, run: null } as never, new Map(), JOR, () => true) ?? "unread",
+  ], [DAN, JOR, null, "unread"]);
+
+  // what the outputs' read asks
+  const asked: string[] = [];
+  const q: Record<string, unknown> = {};
+  for (const k of ["eq", "in", "is", "not", "order", "range", "limit"]) q[k] = () => q;
+  q.select = (c: string) => (asked.push(c), q);
+  (q as { then: unknown }).then = (res: (v: unknown) => void) => res({ data: [], error: null });
+  const admin = { from: () => q } as unknown as import("@supabase/supabase-js").SupabaseClient;
+  for (const t of [{ columns: true }, {}]) await S.dbSaved(admin, t).ownRows("u", ["o1"]);
+  await S.dbSaved(admin, { columns: true }).ownRows("u", ["o1"], true);
+  check("(fl1) the list's outputs carry started_by where the team columns are read — not the MCP's, not the lean read", asked.map((c) => /\bstarted_by\b/.test(c)), [true, false, false]);
+
+  // the shared parts
+  const off = renderToStaticMarkup(h(F.FiltersButton, { count: 0, onClear: () => {}, children: null }));
+  const on = renderToStaticMarkup(h(F.FiltersButton, { count: 3, onClear: () => {}, children: null }));
+  check("(fl1) the button: its word, a dialog behind it, closed; lit with its count only when filters are on", [/class="flt-btn"[^>]*aria-haspopup="dialog" aria-expanded="false"/.test(off) && !off.includes('class="n"'), /class="flt-btn on" aria-label="Filters · 3 on"/.test(on) && on.includes('<span class="n">3</span>')], [true, true]);
+  const pressed = (html: string) => [...html.matchAll(/aria-pressed="(true|false)"[^>]*data-key="([^"]*)"/g)].map((m) => `${m[2]}${m[1] === "true" ? "*" : ""}`);
+  const person = renderToStaticMarkup(h(F.PersonFilter<"saved" | "made">, { sides: M.SAVED_COPY.filterPerson, side: "made", onSide: () => {}, people: [{ key: DAN, label: "Daniel" }, { key: "unknown", label: "Unknown" }], picked: ["unknown"], onToggle: () => {} }));
+  check("(fl1) Person: Saved by | Made by, then the people with their initials, the ticked ones pressed; one meaning = no segment", [
+    pressed(person), /<i class="who">D<\/i>/.test(person) && /<i class="who">\?<\/i>/.test(person), renderToStaticMarkup(h(F.PersonFilter, { people: [], picked: [], onToggle: () => {} })).includes('class="seg"'),
+  ], [["saved", "made*", DAN, "unknown*"], true, false]);
+  check("(fl1) Saved: Any time lit when no window is on, else the window; the hint sits under Remade's title; the empty result has its way out", [
+    pressed(renderToStaticMarkup(h(F.DateFilter, { label: "Saved", value: null, onPick: () => {} }))), pressed(renderToStaticMarkup(h(F.DateFilter, { label: "Saved", value: "7d", onPick: () => {} }))),
+    renderToStaticMarkup(h(F.ChipFilter<"yes" | "no">, { label: "Remade", hint: M.SAVED_COPY.filterRemadeHint, opts: M.SAVED_COPY.filterRemadeOpts, value: null, onPick: () => {} })).includes(`<span class="hint">${M.SAVED_COPY.filterRemadeHint}</span>`),
+    /Nothing matches<\/span><button type="button">Clear filters<\/button>/.test(renderToStaticMarkup(h(F.NothingMatches, { onClear: () => {} }))),
+  ], [["any*", "today", "7d", "30d"], ["any", "today", "7d*", "30d"], true, true]);
+
+  // the page
+  check("(fl1) the wiring: after the search in row 2 and in the phone's sheet, the same sections; names in team mode only, the Content Tracker only when connected; the output counts asked only while Remade is on", [
+    /\{search\(false\)\}\s*<FiltersButton count=\{moreOn\}[^\n]*>\s*\{moreSections\}/.test(page), /<div className="flt ph">\{moreSections\}<\/div>/.test(page), /\{team\.mode && \(\s*<PersonFilter/.test(page), /\{ct\.connected && <ChipFilter label=\{SAVED_COPY\.filterCt\}/.test(page),
+    /useOutputCounts\(useMemo\(\(\) => \(flt\.remade && entries \?/.test(page), page.includes('import "@/components/ui/filters/filters.css";'),
+  ], Array(6).fill(true));
 }
 
 console.log(`${pass}/${pass + fail} OK`);

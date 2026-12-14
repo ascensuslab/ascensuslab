@@ -1,6 +1,7 @@
 // Saved — the views' pure parts (docs/SAVED.md). Client-safe; the goldens render from them.
 
-import { MAX_DEPTH, PATH_SHOWN, SAVED_COPY, findByPath, flatTree, searchTree, splitPath, subtreeIds, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
+import { runsOf, type OriginalUses } from "@/lib/originals";
+import { MAX_DEPTH, PATH_SHOWN, SAVED_COPY, findByPath, flatTree, searchTree, splitPath, subtreeIds, type SavedEntry, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
 
 /** `her` (CF1) = a character's folder (drawn with the person glyph, as the Library's) */
 export type PickerRow = { id: string; name: string; path: string; level: number; count: number; kids: boolean; open: boolean; already: boolean; disabled: boolean; her?: boolean };
@@ -246,4 +247,18 @@ export function dropPlanOf(
   }
   const groups = m.groups.filter((g) => g.from !== to);
   return groups.length ? { kind: "move", groups, skipped } : { kind: "here", skipped };
+}
+
+// ── FL1: what the Remade filter asks of a tile ──
+/** the runs made from an entry, as its tile's ✦ badge counts them: a picture's own, a lone reel's / post's, or a whole
+ *  carousel's (`n` null = every slide's) */
+export function runsOfEntry(uses: OriginalUses, e: Pick<SavedEntry, "slide" | "item">): { n: number | null; runs: readonly string[] } {
+  const n = e.slide !== null ? e.slide : e.item.type === "carousel" && e.item.media.length > 1 ? null : 0;
+  return { n, runs: runsOf(uses, e.item.id, n) };
+}
+/** remade = the tile is marked Done (trendingModel isDoneFor) OR its ✦ badge counts a finished output (`made`, null = not
+ *  read, "failed" = could not be read). undefined = the page can't say yet */
+export function remadeOf(t: { done: boolean; marksRead: boolean; usesRead: boolean; made: number | null | "failed" }): boolean | undefined {
+  if (t.done || (typeof t.made === "number" && t.made > 0)) return true;
+  return t.marksRead && t.usesRead && t.made === 0 ? false : undefined;
 }

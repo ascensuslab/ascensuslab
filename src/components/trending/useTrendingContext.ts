@@ -27,8 +27,11 @@ export function useOurCharacters(): OurCharacter[] {
 }
 
 /** Our done marks (every one of the user's; RLS keeps it to them). Re-read on a return to the tab (useFocusRefresh). */
-export function useDoneMarks(): MarkLite[] {
+export const useDoneMarks = (): MarkLite[] => useDoneMarksRead().marks;
+/** FL1: the marks, and whether they were read (until then no mark says nothing: Saved's Remade filter waits) */
+export function useDoneMarksRead(): { marks: MarkLite[]; read: boolean } {
   const [rows, setRows] = useState<MarkLite[]>([]);
+  const [read, setRead] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let on = true;
@@ -40,7 +43,9 @@ export function useDoneMarks(): MarkLite[] {
           .order("marked_at", { ascending: false })
           .limit(5000);
         // (unchanged marks keep the array — the grid's rows key on it)
-        if (on && !error && Array.isArray(data)) setRows((was) => (JSON.stringify(was) === JSON.stringify(data) ? was : (data as MarkLite[])));
+        if (!on || error || !Array.isArray(data)) return;
+        setRows((was) => (JSON.stringify(was) === JSON.stringify(data) ? was : (data as MarkLite[])));
+        setRead(true);
       } catch {
         // no marks to show
       }
@@ -50,5 +55,5 @@ export function useDoneMarks(): MarkLite[] {
     };
   }, [tick]);
   useFocusRefresh(() => setTick((t) => t + 1));
-  return rows;
+  return { marks: rows, read };
 }
