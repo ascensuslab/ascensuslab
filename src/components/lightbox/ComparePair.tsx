@@ -31,6 +31,7 @@ import { audibleOf, clampLevel, toggleVolumeMuted, useAppVolume } from "@/lib/ui
 import { releaseWhenGone, stageVideo } from "@/components/lightbox/stageVideo";
 import ZoomBox from "@/components/lightbox/ZoomBox";
 import { ZOOM_WHOLE, type Zoom } from "@/components/lightbox/zoomModel";
+import { knownIdOf, useMediaIdsVersion } from "@/components/lightbox/mediaIdStore";
 import { LB_COPY, clockOf, compareLayoutOf, followOf, linkWordOf, shortNameOf, togetherStartOf, type LbItem, type LbSource } from "@/components/lightbox/lightboxModel";
 
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
@@ -136,6 +137,9 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
   startAt?: number;
 }) {
   const room = phone ? ROOM.phone : ROOM.desk;
+  // MI1: the output's tag names its id (the row that stores it), read with the Lightbox's
+  useMediaIdsVersion();
+  const outId = knownIdOf(item) ?? LB_COPY.idReading;
   const box = useRef<HTMLDivElement | null>(null);
   const outRef = useRef<HTMLVideoElement | null>(null);
   const srcRef = useRef<HTMLVideoElement | null>(null);
@@ -404,7 +408,7 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
           <Still url={item.url} display={item.display} className="lb-img" />
         </ZoomBox>
       )}
-      {tag(layout.outputTag, item.id)}
+      {tag(layout.outputTag, outId)}
     </div>
   );
   const total = out.len > 0 ? out.len : item.seconds;

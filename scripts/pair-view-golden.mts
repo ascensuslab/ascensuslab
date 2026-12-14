@@ -142,7 +142,7 @@ section("F RD5c: raw photo left, clean outfit right, in every Library side by si
   check("F 7 ComparePair reads the layout: the tags and the flip from compareLayoutOf(item, flip), no fixed Original / Output tag", [
     /const layout = compareLayoutOf\(item, flip\);/.test(cp),
     /\{tag\(layout\.originalTag, shortNameOf\(url\)\)\}/.test(cp),
-    /\{tag\(layout\.outputTag, item\.id\)\}/.test(cp),
+    /\{tag\(layout\.outputTag, outId\)\}/.test(cp) /* MI1 REPIN: the output's stored id (knownIdOf), was item.id */,
     /lb-two\$\{layout\.flip \? " flip" : ""\}/.test(cp),
     /tag\(LB_COPY\.(original|output)/.test(cp),
   ], [true, true, true, true, false]);

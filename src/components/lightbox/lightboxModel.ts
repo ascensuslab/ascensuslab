@@ -57,8 +57,14 @@ export type LbItem = {
   ar: number;
   /** its shape in words ("9:16") */
   ratio: string;
-  /** the output id, mono ("fde5/c-008") */
+  /** the page's own words for it ("Try 4", "Depth map", "fde5/c-008", "01 · Face front") — the details' second line when
+   *  it has no `sub`. NOT what the top bar shows or Copy id copies: that is the id of the row that stores its file (MI1,
+   *  lib/mediaIds.ts — `dbId` when the page knows it, else read by its file: mediaIdStore.ts) */
   id: string;
+  /** MI1: the id of the database row that stores this file, when the page already knows it exactly (a Trending post or
+   *  picture — trendingMediaId; a highlight's story); absent = read by its file (POST /api/media/ids). Never a page's
+   *  own numbering: the same file has the same id on every page. */
+  dbId?: string;
   /** the workflow's or the model's name ("Wan 3.0 · one call"); Trending: the profile */
   name: string;
   /** the current row's second line (default: the id); Trending: "On Trending" */
@@ -130,7 +136,7 @@ export type LbReference = {
   /** the no-background copy (a PNG on our storage): the stage opens on it, standing on the floor on --m-tile, and the top
    *  bar offers No background · Original; Download no background saves it. null = no copy yet: the original, no switch. */
   cut: string | null;
-  /** what Copy id copies: the asset's uuid (the top bar's "{nn} · {name}" is not an id) */
+  /** what Copy id copies and the top bar shows: the asset's uuid ("{nn} · {name}" is the item's words, not an id) */
   copyId: string;
   /** the Details panel's current row: "{Character} · {nn}" over "{name}" (an extra: "{Character} · Extras" over its label) */
   card: { a: string; b: string };
@@ -149,8 +155,9 @@ export function refStageOf(item: Pick<LbItem, "url" | "reference">, original: bo
   return original ? { url: item.url, cut: false, canSwitch: true } : { url: cut, cut: true, canSwitch: true };
 }
 
-/** what Copy id copies — a reference's asset uuid, else the item's id */
-export const copyValueOf = (item: Pick<LbItem, "id" | "reference">): string => item.reference?.copyId || item.id;
+/** MI1: the id an item's page already knows — its row (dbId), a reference's asset uuid; null = its file's id is read
+ *  (mediaIdStore.ts knownIdOf / mediaIdFor: what the top bar shows and Copy id copies) */
+export const pageIdOf = (item: Pick<LbItem, "dbId" | "reference">): string | null => item.dbId || item.reference?.copyId || null;
 
 /** Tab inside the dialog — `stops` = its Tab stops, `at` = the focused one's index among them (−1: the dialog itself, or
  *  outside it). → the index of the stop to focus when Tab would leave the dialog (Tab on the last or from outside → the
@@ -204,6 +211,10 @@ export const LB_COPY = {
   openOriginal: "Open original",
   copy: "Copy id",
   copied: "Copied",
+  // MI1: the browser refused the clipboard (or the id could not be read) — never "Copied" when nothing was copied
+  copyFailed: "Not copied",
+  // the top bar while the id is read (a blink)
+  idReading: "…",
   // the page's name ("Trending Hub · 9:16 · 3 / 40", the second line "On Trending Hub")
   trending: "Trending Hub",
   onTrending: "On Trending Hub",
