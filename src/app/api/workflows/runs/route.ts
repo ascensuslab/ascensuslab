@@ -11,7 +11,8 @@ import { listRunsRoute } from "@/app/api/workflows/_lib/handlers";
 //       status); src/lib/workflows/openRuns.ts · 400 more than 100 ids
 //   GET ?views=1&ids=<run id>,… → { views: { <id>: RunView } } (the Studio's tries; a live run gets one look first) ·
 //       &saved=1 (SV-seed, 2026-12-14: a views hook's FIRST read only) → + saved: { rows: {file → row}, marks: {row →
-//       folders} } — the Saved tags of the done runs' files, read with the session client (lib/saved/rowsOfFiles.ts) ·
+//       folders} } — the Saved tags of the rows the done runs wrote, one read by run id with the session client
+//       (lib/saved/rowsOfFiles.ts) beside the runs read ·
 //       Server-Timing: gate, runs, steps, saved, tick, view, json, bytes
 
 export async function GET(req: NextRequest) {

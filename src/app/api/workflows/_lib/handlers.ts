@@ -101,7 +101,7 @@ import { GPU_DEFAULT_WORKER } from "@/lib/workflows/runpodWorkerList";
 import { actorOf, type TeamRole } from "@/lib/team";
 import type { CapRefusal } from "@/lib/memberCap";
 import { MAX_ORIGINALS, agencyFilesOf, originalsOf, studioOfUse } from "@/lib/originals";
-import { seedFilesOf, type SavedSeed } from "@/lib/saved/rowsOfFiles";
+import { seedOfRows, type SavedSeed, type SeedRow } from "@/lib/saved/rowsOfFiles";
 import { timedPart, timingOf, type Timings } from "@/lib/serverTiming";
 
 type Obj = Record<string, unknown>;
@@ -178,9 +178,9 @@ export type WorkflowRouteDeps = {
   openRuns: typeof OpenRuns.readOpenRuns;
   getRunsByIds: typeof Store.getRunsByIds;
   getStepsByRunIds: typeof Store.getStepsByRunIds;
-  /** SV-seed (2026-12-14): the Saved seed of these files (lib/saved/rowsOfFiles.ts readSavedSeed: rows → marks) read with
-   *  the server's SESSION client — row security decides, as in the browser; never the service role */
-  savedSeed: (files: readonly string[]) => Promise<SavedSeed>;
+  /** SV-seed (2026-12-14; b): the rows these runs wrote with their folders, ONE read by run id (lib/saved/rowsOfFiles.ts
+   *  readSeedRows), with the server's SESSION client — row security decides, as in the browser; never the service role */
+  savedSeed: (runIds: readonly string[]) => Promise<SeedRow[]>;
   /** TM1: who starts the run — the user as given when it names its actor, else the session's person when the session is
    *  this account's (apiRoute.currentActor), else the user as given (an owner) */
   actorOf: (user: RouteUser) => Promise<RouteUser>;
@@ -239,9 +239,9 @@ const DEFAULTS: WorkflowRouteDeps = {
   openRuns: async (...a) => (await import("@/lib/workflows/openRuns")).readOpenRuns(...a),
   getRunsByIds: async (...a) => (await store()).getRunsByIds(...a),
   getStepsByRunIds: async (...a) => (await store()).getStepsByRunIds(...a),
-  savedSeed: async (files) => {
-    const [{ createClient }, { readSavedSeed }] = await Promise.all([import("@/lib/supabase/server"), import("@/lib/saved/rowsOfFiles")]);
-    return readSavedSeed((await createClient()) as unknown as Parameters<typeof readSavedSeed>[0], files);
+  savedSeed: async (runIds) => {
+    const [{ createClient }, { readSeedRows }] = await Promise.all([import("@/lib/supabase/server"), import("@/lib/saved/rowsOfFiles")]);
+    return readSeedRows((await createClient()) as unknown as Parameters<typeof readSeedRows>[0], runIds);
   },
   actorOf: async (user) => {
     if (user.actorId) return user;
@@ -1078,18 +1078,19 @@ export function listRunsRoute(req: Request, given?: Given): Promise<Response> {
     if (viewsMode && ids.length) {
       if (ids.length > OPEN_IDS_MAX) return refuse(400, `ids: at most ${OPEN_IDS_MAX} run ids.`);
       const t: Timings<ViewsTimingPart> = { gate: performance.now() - start };
-      // SV-seed (2026-12-14): `saved=1` = a Studio views hook's FIRST read (never a poll): the steps read starts beside
-      // the runs read, and the Saved seed of the done runs' files (rows → marks, the SESSION client) beside the steps read
+      // SV-seed (2026-12-14): `saved=1` = a Studio views hook's FIRST read (never a poll): the steps read and the Saved
+      // seed (b: ONE read of the asked runs' rows with their folders, by run id, the SESSION client) start beside the
+      // runs read — the answer waits for the longest of the three, not their sum
       const seeded = ["1", "true", "yes"].includes((sp.get("saved") ?? "").toLowerCase());
       const early = seeded ? timedPart(t, "steps", () => d.getStepsByRunIds(admin, ids)) : null;
       early?.catch(() => undefined); // met where it is awaited
-      const runs = await timedPart(t, "runs", () => d.getRunsByIds(admin, user.id, ids));
       const seed = seeded
-        ? timedPart(t, "saved", () => d.savedSeed(seedFilesOf(runs))).catch((e) => {
+        ? timedPart(t, "saved", () => d.savedSeed(ids)).catch((e) => {
             console.error(`workflows views: the Saved seed read failed: ${clean(e instanceof Error ? e.message : String(e))}`);
             return null;
           })
         : null;
+      const runs = await timedPart(t, "runs", () => d.getRunsByIds(admin, user.id, ids));
       // Nudge any live runs once (bounded to at most 4 in parallel so a poll stays fast)
       const liveIds = runs.filter((r) => !isTerminalRun(r.status) && r.status !== "paused").map((r) => r.id);
       if (liveIds.length) {
@@ -1124,7 +1125,9 @@ export function listRunsRoute(req: Request, given?: Given): Promise<Response> {
           }),
         ),
       );
-      const saved = seed ? await seed : null;
+      // the seed keeps only the rows of runs this account's runs read returned DONE (a live run's partial rows never seed)
+      const seedRows = seed ? await seed : null;
+      const saved: SavedSeed | null = seedRows ? seedOfRows(seedRows, new Set(runs.filter((r) => r.status === "done").map((r) => r.id.toLowerCase()))) : null;
       const j0 = performance.now();
       const body = JSON.stringify(saved ? { views: out, saved } : { views: out });
       t.json = performance.now() - j0;
