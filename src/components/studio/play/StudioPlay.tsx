@@ -52,6 +52,7 @@ import { carouselItems, originalIndexOf, outSized, plainTryItems, stepItems, swa
 import { VIDEO_URL_RE, isOwnStorageUrl } from "@/lib/media";
 // CB2: the Carousel engine (the Nano Banana carousel)
 import { carouselDraftOf, useCarousel } from "./carousel/useCarousel";
+import { carouselCallOpen } from "@/lib/studio/carouselSteps";
 import { CarouselBlock, CarouselFoot } from "./carousel/CarouselBar";
 import CarouselTry, { carouselTileOf } from "./carousel/CarouselTry";
 import type { RunView } from "@/lib/workflows/types";
@@ -1646,6 +1647,18 @@ function StudioPage({ studio, videoModels }: StudioProps) {
 
   if (!draft) return <div className="bp st st-play" />;
 
+  // CB6: a Carousel try's slide or grid step → that call as the plain model in this bar (its prompt, pictures, settings);
+  // nothing runs (Motion control's openStep, LS3)
+  const carouselOpenStep = (runId: string, key: string, no: number) => {
+    const v = carouselRuns.byId[runId];
+    const got = carouselCallOpen(v as unknown as Record<string, unknown> | undefined, key);
+    const her = v?.inputs.characterId;
+    const d = got ? openedDraft({ inputs: got.inputs, model: got.model, characterId: typeof her === "string" ? her : null }, draft) : null;
+    if (!d) return toast({ kind: "err", title: "Its inputs were not read", detail: "That step does not hold what was sent yet." });
+    tapped.current = null;
+    setDraftState(d);
+    toast({ kind: "ok", title: `Try ${no}'s ${modelLabel(got!.model)} call is in the bar`, detail: "With exactly what that slide got: the prompt, the pictures, the settings. Change what you like; nothing is spent until you press Generate." });
+  };
   // CB2: a Carousel try's Again — her picture, her face and the positions back in the bar (nothing is spent)
   const carouselAgain = (runId: string, no: number) => {
     const v = carouselRuns.byId[runId];
@@ -1779,7 +1792,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               <VoiceBlock v={voice} ready={voiceReady} incoming={incomingVoice} onAdd={side.showLast} onOpen={openRef} />
             ) : carouselOn ? (
               /* CB2 · the Carousel: her picture (one place), her face, the positions */
-              <CarouselBlock c={carousel} hasHer={!!character} ready={carouselReady} incoming={incomingCarousel} onAdd={side.showLast} onOpen={openRef} onPickHer={() => charMenu.current?.open()} helper={tools.helper} />
+              <CarouselBlock c={carousel} hasHer={!!character} ready={carouselReady} incoming={incomingCarousel} onAdd={side.showLast} onOpen={openRef} onPickHer={() => charMenu.current?.open()} />
             ) : krea2On ? (
               /* K2 · Krea 2 i2i: bulk photo drop zone + her predefined HF LoRA stack + optional manual prompt */
               <Krea2Block
@@ -1865,7 +1878,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           ) : hwOn ? (
             <HwFoot c={hw} shared={foot} />
           ) : carouselOn ? (
-            <CarouselFoot c={carousel} onGenerate={press} />
+            <CarouselFoot c={carousel} shared={foot} />
           ) : krea2On ? (
             <Krea2Foot k={krea2} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={press} />
           ) : describeOn ? (
@@ -1970,8 +1983,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   setCarLb(items ?? null);
                   zoomOut(url);
                 }}
+                onOpenStep={(key) => carouselOpenStep(shown.id, key, shownNo)}
                 zoomed={lbOut}
-                calls={carousel.calls}
               />
             ) : shown && shown.take !== null ? (
               <SwapTry

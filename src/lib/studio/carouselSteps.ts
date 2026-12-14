@@ -1,7 +1,7 @@
 // A Carousel try's steps (CB5a, 2026-12-02 — the owner, after trying it live: "I can't see the process, can't know what
 // the reference was even used, if it was used correctly"; earlier: "it should show the steps … the same way they show
 // with the template, with the other engine … It shows the method"; "I don't like how we name the steps … it should just
-// be prompt, or meta prompt"). PURE: no React, no network — play/carousel/CarouselTry.tsx and CarouselSteps.tsx read it,
+// be prompt, or meta prompt"). PURE: no React, no network — play/carousel/CarouselTry.tsx reads it,
 // scripts/character-swap-golden.mts pins it.
 //
 // The steps, in run order, named in plain words: To reproduce (her picture) · Meta prompt (Gemini's reading) · Prompts
@@ -11,28 +11,23 @@
 // pictures) and `outputs` — never rebuilt from today's code; before a call is claimed, the script step that built it (its
 // outputs: the reading's parts, the plan's prompts) stands in. Each picture sent is named by matching it to the run's own
 // pictures: "Her picture", "Her face", "Her bust · grey".
-//
-// The manual step: a slide's prompt (or a grid's) changed → ONE remake, a small run of its own (run-definition, one
-// Nano Banana 2 call — 1K 3:4 for a slide; 4K 3:4 + the free cut for a grid — with the pictures that call was sent),
-// stamped params.studio { page: "carousel-step", model: "custom:carousel", carousel: { of: <run>, slide | grid } }. The
-// try reads its run's remakes back: the newest made one is in the slide's place (or the take picked, kept per try in the
-// browser); a remake being made shows as being made in place. Remakes are never tries of their own (the strip and
-// isCarouselRun leave them out).
 // CM1 (2026-12-12): every model word is the run's (carouselEngine carouselModelsOf: its readerName / makerName /
-// gridMakerName inputs, else the defaults'); a remake goes with the models picked in the bar now (RemakeModel →
-// lib/carousel/makers.ts carouselCallFields) — none / the defaults = today's exact call.
+// gridMakerName inputs, else the defaults').
+// CB6 (2026-12-14 — the owner: "the carousel mode must have the same ui thing as the motion control and character swap
+// where we have checkboxes instead not like full control"): a try shows its steps as Motion control's and Character
+// swap's do — the shared live list (lib/studio/liveSteps.ts), view and copy only: carouselLiveSteps. Each slide and each
+// grid is its own model step (what it got, its prompt, Open in <model> = that call as the plain model). The remakes (a
+// prompt changed on the try, made again) are gone; none was ever made.
 
 import { CAROUSEL_READ_USD, CAROUSEL_USD_PER_SLIDE, readPlan } from "@/lib/carousel/types";
 import { ownKeysOf, ownNameOf } from "@/lib/carousel/templates";
-import { CAROUSEL_GRID_USD, GRID_ASPECT, GRID_MODEL, GRID_READ_USD, GRID_RESOLUTION, GRID_SLIDES } from "@/lib/carousel/grid";
-import { CAROUSEL_ENGINE, CAROUSEL_NAME } from "@/lib/studio/characterSwap";
-import {
-  CAROUSEL_SLIDE_MODEL, ENGINE_STYLES, STYLE_COPY, carouselRunOf, modelAt, slideTag, type CarouselModelNames, type CarouselRunView, type CarouselSlide,
-} from "@/lib/studio/carouselEngine";
-import { CAROUSEL_MAKER, carouselCallFields, carouselMakerOf, type CarouselCall } from "@/lib/carousel/makers";
+import { CAROUSEL_GRID_USD, GRID_READ_USD, GRID_SLIDES } from "@/lib/carousel/grid";
+import { ENGINE_STYLES, STYLE_COPY, carouselRunOf, modelAt, slideTag, type CarouselModelNames } from "@/lib/studio/carouselEngine";
+import { CAROUSEL_MAKER, carouselMakerOf } from "@/lib/carousel/makers";
 import { makerUsd } from "@/lib/describeGenerate/generators";
 import type { SwapQuality } from "@/lib/studio/characterSwap";
-import type { WorkflowDefinition } from "@/lib/workflows/types";
+import type { LiveMedia, LiveStep, LiveStepState } from "@/lib/studio/liveSteps";
+import { standaloneOf } from "@/lib/studio/runSteps";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -69,11 +64,16 @@ export type CbStep = {
   estimated: boolean;
   /** a picture step's picture (the row's thumb) */
   url: string | null;
+  /** CB6: when it ran (the cut's: its live line) */
+  startedAt?: string | null;
+  finishedAt?: string | null;
 };
+/** when a step ran (ISO; null = not yet) */
+type CbTimes = { startedAt: string | null; finishedAt: string | null };
 /** one Gemini call: the pictures and the words it was sent, and its answer */
-export type CbAsk = { state: CbState; error: string | null; pics: CbPic[]; asked: string; answer: Obj | null; raw: string | null; usd: number };
+export type CbAsk = CbTimes & { state: CbState; error: string | null; pics: CbPic[]; asked: string; answer: Obj | null; raw: string | null; usd: number };
 /** one Nano Banana call: a slide's edit, or a grid's */
-export type CbCall = {
+export type CbCall = CbTimes & {
   /** a slide: its place among the slides (0-based, plan order); a grid: its number − 1 */
   i: number;
   /** "Pro 2", "Grid 1" */
@@ -86,6 +86,8 @@ export type CbCall = {
   url: string | null;
   usd: number;
   error: string | null;
+  /** CB6: the call's own inputs as its step row claimed them (null before the claim) — Open in <model> */
+  sent: Obj | null;
 };
 export type CarouselSteps = {
   steps: CbStep[];
@@ -160,6 +162,14 @@ export function carouselStepsOf(view: Obj | null | undefined): CarouselSteps {
   const ins = (s: Obj | null): Obj => (s && isObj(s.inputs) ? s.inputs : {});
   const outs = (s: Obj | null): Obj => (s && isObj(s.outputs) ? s.outputs : {});
   const errOf = (s: Obj | null): string | null => (s && typeof s.error === "string" && s.error ? s.error : null);
+  const timesOf = (s: Obj | null): CbTimes => ({ startedAt: str(s?.startedAt) || null, finishedAt: str(s?.finishedAt) || null });
+  // a model step settles its price in its outputs (its row's usd stays 0); an LLM step on its row
+  const paidOf = (s: Obj | null): number => num(s?.usd) || num(outs(s).usd);
+  /** the pictures a call was sent: its file list as the model takes it (images, reference_images, image_urls …) */
+  const filesOf = (call: Obj): unknown[] | null => {
+    for (const v of Object.values(call)) if (Array.isArray(v) && v.length && v.every((u) => typeof u === "string" && /^https?:\/\//.test(u))) return v;
+    return null;
+  };
 
   // the run's own pictures: her picture (the run's input), her face (the character step's answer, or what a script was
   // given), her bust (the grid's pictures, or the extras the grid's character step answered)
@@ -209,6 +219,7 @@ export function carouselStepsOf(view: Obj | null | undefined): CarouselSteps {
       answer,
       raw: answer ? JSON.stringify(answer, null, 2) : str(ro.text) || null,
       usd: usd || CAROUSEL_READ_USD,
+      ...timesOf(rs),
     };
     out.push({
       key: "read", name: STEP_NAMES.read, state: st, usd: usd || CAROUSEL_READ_USD, estimated: !usd, url: null,
@@ -224,10 +235,11 @@ export function carouselStepsOf(view: Obj | null | undefined): CarouselSteps {
       const p = planned[s.i] ?? {};
       const call = ins(it);
       const prompt = str(call.prompt) || str(p.prompt);
-      const images = Array.isArray(call.images) ? call.images : Array.isArray(p.images) ? p.images : [];
+      const images = filesOf(call) ?? (Array.isArray(p.images) ? p.images : []);
       slides.push({
         i: s.i, tag: s.tag, state: s.state === "made" ? "done" : s.state === "making" ? "running" : s.state === "waiting" ? "waiting" : "failed",
-        prompt, pics: labelPics(images, known, [PIC_LABELS.photo, PIC_LABELS.face]), url: s.url, usd: num(it?.usd), error: s.error ?? (typeof p.error === "string" ? p.error : null),
+        prompt, pics: labelPics(images, known, [PIC_LABELS.photo, PIC_LABELS.face]), url: s.url, usd: paidOf(it), error: s.error ?? (typeof p.error === "string" ? p.error : null),
+        sent: it && isObj(it.inputs) ? it.inputs : null, ...timesOf(it),
       });
     }
     const pst = stateOf(plan?.status, ended);
@@ -272,6 +284,7 @@ export function carouselStepsOf(view: Obj | null | undefined): CarouselSteps {
       answer,
       raw: answer ? JSON.stringify(answer, null, 2) : str(go.text) || null,
       usd: usd || GRID_READ_USD,
+      ...timesOf(gr),
     };
     out.push({
       key: "gridRead", name: STEP_NAMES.gridRead, state: st, usd: usd || GRID_READ_USD, estimated: !usd, url: null,
@@ -286,14 +299,14 @@ export function carouselStepsOf(view: Obj | null | undefined): CarouselSteps {
       const p = plannedGrids[g] ?? {};
       const call = ins(it);
       const prompt = str(call.prompt) || str(p.prompt) || str(outs(gp).prompt);
-      const images = Array.isArray(call.images) ? call.images : Array.isArray(p.images) ? p.images : gridImages;
+      const images = filesOf(call) ?? (Array.isArray(p.images) ? p.images : gridImages);
       const url = str(outs(it).image) || null;
       let gs = stateOf(it?.status, ended);
       if (gs === "done" && !url) gs = "failed";
       if (!it && st === "failed") gs = "failed";
       grids.push({
-        i: g, tag: `${STEP_NAMES.grid} ${g + 1}`, state: gs, prompt, pics: labelPics(images, known, [PIC_LABELS.photo, PIC_LABELS.face, PIC_LABELS.bust]), url, usd: num(it?.usd),
-        error: errOf(it) ?? (gs === "failed" ? gridRead.error : null),
+        i: g, tag: `${STEP_NAMES.grid} ${g + 1}`, state: gs, prompt, pics: labelPics(images, known, [PIC_LABELS.photo, PIC_LABELS.face, PIC_LABELS.bust]), url, usd: paidOf(it),
+        error: errOf(it) ?? (gs === "failed" ? gridRead.error : null), sent: it && isObj(it.inputs) ? it.inputs : null, ...timesOf(it),
       });
     }
     const gridUsd = grids.reduce((a, x) => a + x.usd, 0);
@@ -317,6 +330,7 @@ export function carouselStepsOf(view: Obj | null | undefined): CarouselSteps {
     out.push({
       key: "split", name: STEP_NAMES.split, state: cst === "skipped" && gst === "failed" ? "skipped" : cst, usd: 0, estimated: false, url: cut.find(Boolean) ?? null,
       line: cst === "failed" ? oneLine(errOf(split) ?? "Not cut") : cst === "skipped" ? "Not cut" : `${r.grids * GRID_SLIDES} slides · free`,
+      ...timesOf(split),
     });
   }
   const paid = out.filter((s) => s.usd > 0);
@@ -382,183 +396,76 @@ export const planStylesOf = (view: Obj | null | undefined): string[] => {
   return (readPlan(inputs.plan, ownKeysOf(inputs.templates))?.styles ?? []).slice();
 };
 
-// ── the manual step: one prompt changed, made again ─────────────────────────────────────────────────────────────────
-export const REMAKE_PAGE = "carousel-step";
-/** what a remake is of: a run's slide (0-based, plan order) or grid (0-based) */
-export type RemakeTarget = { of: string; slide: number } | { of: string; grid: number };
-export const REMAKE_PRICE = { slide: CAROUSEL_USD_PER_SLIDE, grid: CAROUSEL_GRID_USD } as const;
-/** a run's params.studio → what it remakes; null = not a remake. Pure. */
-export function remakeOf(studio: unknown): RemakeTarget | null {
-  if (!isObj(studio) || !isObj(studio.carousel)) return null;
-  const c = studio.carousel;
-  const of = str(c.of).trim();
-  if (!of) return null;
-  if (typeof c.slide === "number" && Number.isInteger(c.slide) && c.slide >= 0) return { of, slide: c.slide };
-  if (typeof c.grid === "number" && Number.isInteger(c.grid) && c.grid >= 0) return { of, grid: c.grid };
-  return null;
-}
-/** a remake's place: "s3" (slide 3, 0-based), "g0" (grid 1) */
-export const slotOf = (t: { slide: number } | { grid: number }): string => ("slide" in t ? `s${t.slide}` : `g${t.grid}`);
-
-/** CM1: the model a remake goes with — the one picked in the bar now (its id, spec when it is not one of the table's,
- *  its size as makerFields reads it, its name for the step's title); null / Nano Banana 2 at the default size = today's */
-export type RemakeModel = { maker: string; spec?: string | null; size: string; name: string; quality: SwapQuality | null };
-/** the one call, as the run's `edit` / `grid` step sends it (the same keys in the same order; the prompt as changed, the
- *  pictures that call was sent) */
-function callWith(model: string, resolution: string, prompt: string, images: readonly string[], characterId: string | null, aspect: string = GRID_ASPECT): Obj {
-  return {
-    model,
-    prompt,
-    images: [...images],
-    resolution,
-    aspect_ratio: aspect,
-    seed: -1,
-    top_p: 0.95,
-    temperature: 1,
-    thinking_level: "default",
-    enable_web_search: false,
-    ...(characterId ? { characterId } : {}),
-  };
-}
-/** a remake's call: Nano Banana 2 → the run's own keys (only its ratio / resolution read from the size); another model →
- *  its fields (carouselCallFields, no reading cost on it). Pure. */
-function remakeWith(call: CarouselCall, dflt: { model: string; resolution: string }, prompt: string, images: readonly string[], characterId: string | null, m?: RemakeModel | null): Obj {
-  if (!m || m.maker === CAROUSEL_MAKER) {
-    if (!m) return callWith(dflt.model, dflt.resolution, prompt, images, characterId);
-    const f = carouselCallFields(call, { maker: CAROUSEL_MAKER, size: m.size, prompt, images, characterId, analysisUsd: 0 });
-    return callWith(dflt.model, str(f.resolution) || dflt.resolution, prompt, images, characterId, str(f.aspect_ratio) || GRID_ASPECT);
-  }
-  const { analysisUsd: _a, ...f } = carouselCallFields(call, { maker: m.maker, makerSpec: m.spec ?? undefined, size: m.size, prompt, images: [...images], characterId, analysisUsd: 0 });
+// ── CB6: the try's steps as the shared live list shows them (Motion control's, Character swap's) ─────────────────────
+/** a call's inputs without the run's own figure (the reading's share of the price rides on each call) */
+const ownOf = (sent: Obj | null): Obj | null => {
+  if (!sent) return null;
+  const { analysisUsd: _a, ...own } = sent;
   void _a;
-  return f;
-}
-const isPicked = (m?: RemakeModel | null): m is RemakeModel => !!m && m.maker !== CAROUSEL_MAKER;
-/** a slide made again: ONE edit — Nano Banana 2 at 1K 3:4 (CM1: or the model picked in the bar) — the definition
- *  run-definition takes. Pure. */
-export function slideRemakeDefinition(prompt: string, images: readonly string[], characterId: string | null, m?: RemakeModel | null): WorkflowDefinition {
-  return {
-    name: `${CAROUSEL_NAME} · Slide again`,
-    version: 1,
-    inputs: [],
-    steps: [{ key: "slide", kind: "model", title: isPicked(m) ? m.name : CAROUSEL_SLIDE_MODEL, with: remakeWith("slide", { model: SLIDE_MODEL_ID, resolution: "1k" }, prompt, images, characterId, m), retry: { on: ["declined", "transient"], times: 1 }, timeoutS: 5400 }],
-    outputs: [{ key: "image", from: "$steps.slide.outputs.image" }],
-  } as WorkflowDefinition;
-}
-/** a grid made again: ONE call — Nano Banana 2 at 4K 3:4 (CM1: or the model picked in the bar) — then the free cut into
- *  its four slides (the split writes their rows: the grid is a step on the way, the cut slides the finals). Pure. */
-export function gridRemakeDefinition(prompt: string, images: readonly string[], characterId: string | null, m?: RemakeModel | null): WorkflowDefinition {
-  return {
-    name: `${CAROUSEL_NAME} · Grid again`,
-    version: 1,
-    inputs: [],
-    steps: [
-      { key: "grid", kind: "model", title: m ? `${modelAt(isPicked(m) ? m.name : CAROUSEL_SLIDE_MODEL, m.quality)} grid` : `${CAROUSEL_SLIDE_MODEL} · 4K grid`, with: remakeWith("grid", { model: GRID_MODEL, resolution: GRID_RESOLUTION }, prompt, images, characterId, m), retry: { on: ["declined", "transient"], times: 1 }, timeoutS: 5400 },
-      { key: "split", kind: "media", title: STEP_NAMES.split, when: "$steps.grid.outputs.image", with: { op: "split", grids: ["$steps.grid.outputs.image"] } },
-    ],
-    outputs: [
-      { key: "grid", from: "$steps.grid.outputs.image" },
-      { key: "slides", from: "$steps.split.outputs.urls" },
-    ],
-  } as WorkflowDefinition;
-}
-/** the remake's press: POST /api/workflows/run-definition { id, definition, inputs: {}, note, characterId, studio } —
- *  the stamp says what it remakes (page "carousel-step": never a try of its own). CM1: `m` = the bar's model now. Pure. */
-export function remakeBody(t: RemakeTarget, call: { prompt: string; images: readonly string[] }, characterId: string | null, id: string, m?: RemakeModel | null): {
-  id: string; definition: WorkflowDefinition; inputs: Record<string, never>; note: string; characterId?: string; studio: Obj;
-} {
-  const grid = "grid" in t;
-  return {
-    id,
-    definition: grid ? gridRemakeDefinition(call.prompt, call.images, characterId, m) : slideRemakeDefinition(call.prompt, call.images, characterId, m),
-    inputs: {},
-    note: `Studio · ${CAROUSEL_NAME} · ${grid ? "Grid" : "Slide"} again`,
-    ...(characterId ? { characterId } : {}),
-    studio: { v: 1, page: REMAKE_PAGE, model: CAROUSEL_ENGINE, prompt: "", carousel: grid ? { of: t.of, grid: t.grid } : { of: t.of, slide: t.slide } },
-  };
-}
-
-// ── the remakes read back: the takes of each place ──────────────────────────────────────────────────────────────────
-/** one take of a place: the run's own (`id` "original") or a remake's */
-export type Take = {
-  id: string;
-  /** 1 = the run's own; 2… = the remakes in the order made */
-  n: number;
-  at: number;
-  state: "made" | "making" | "failed";
-  /** a slide: its picture; a grid: the 4K grid */
-  url: string | null;
-  /** a grid: its four cut slides */
-  cut: (string | null)[];
-  prompt: string;
-  error: string | null;
+  return own;
 };
-export type RemakeRow = { id: string; createdAt: string; studio: unknown; view?: Obj | null };
-/** a remake run's view → its take (a grid's: made once cut) */
-function takeOfView(row: RemakeRow, grid: boolean, n: number): Take {
-  const v = row.view ?? null;
-  const steps = v && Array.isArray(v.steps) ? (v.steps as Obj[]) : [];
-  const first = steps.find((s) => s.key === (grid ? "grid" : "slide")) ?? null;
-  const split = grid ? (steps.find((s) => s.key === "split") ?? null) : null;
-  const status = str(v?.status);
-  const f = first && isObj(first.outputs) ? first.outputs : {};
-  const url = str(f.image) || null;
-  const urls = split && isObj(split.outputs) && Array.isArray(split.outputs.urls) ? (split.outputs.urls as unknown[]).map((u) => str(u) || null) : [];
-  const made = grid ? !!url && urls.some(Boolean) : !!url;
-  const ended = status === "done" || status === "failed" || status === "cancelled";
-  const err = (first && typeof first.error === "string" && first.error) || (split && typeof split.error === "string" && split.error) || str(v?.error) || null;
-  const prompt = first && isObj(first.inputs) ? str(first.inputs.prompt) : "";
-  return {
-    id: row.id, n, at: Date.parse(row.createdAt) || 0,
-    state: made && (status === "done" || !grid || str(split?.status) === "done") ? "made" : !v || !ended ? "making" : "failed",
-    url, cut: grid ? Array.from({ length: GRID_SLIDES }, (_, k) => urls[k] ?? null) : [], prompt, error: made ? null : err,
+/** "Open in <model>": a slide's or a grid's call ("s0", "g0") as that model's own call in the Studio — its model, its
+ *  prompt, its pictures, its settings (lib/studio/runSteps standaloneOf); null before the call is claimed. Pure. */
+export function carouselCallOpen(view: Obj | null | undefined, key: string): { model: string; inputs: Obj } | null {
+  const st = carouselStepsOf(view);
+  const n = Number(key.slice(1));
+  const c = key.startsWith("s") ? st.slides.find((x) => x.i === n) : key.startsWith("g") ? st.grids.find((x) => x.i === n) : undefined;
+  return c ? standaloneOf(ownOf(c.sent)) : null;
+}
+const LIVE_STATE: Record<CbState, LiveStepState> = { done: "done", running: "running", waiting: "waiting", failed: "failed", skipped: "failed" };
+/** a reading in plain words as one text: its lines first (the two-line preview shows them), then what it saw and what
+ *  must stay. Pure. */
+export function readingText(r: PlainReading | null): string | null {
+  if (!r) return null;
+  const parts: string[] = [];
+  // the step's own name says what they are ("Her positions" / "The four shots"): the lines alone, one a line
+  if (r.lines.length) parts.push(r.lines.map((l) => `${l.tag}: ${l.text}`).join("\n"));
+  if (r.facts.length) parts.push(r.facts.map((f) => `${f.k}: ${f.v}`).join("\n"));
+  if (r.keep.length) parts.push(`Keep: ${r.keep.join("; ")}`);
+  return parts.join("\n\n") || null;
+}
+export type CarouselLive = {
+  steps: LiveStep[];
+  /** what it cost so far (the rows'; the estimates where a call has no cost yet) */
+  total: number;
+  estimated: boolean;
+  /** the pictures Lab made (the slides, the grids, the cut): the Lightbox's Edit (LE4) */
+  made: ReadonlySet<string>;
+};
+/** a run view → its steps in run order, each as it stands now: the meta prompt Gemini was given and its reading, then
+ *  every slide (its model with what it got — her picture, her face —, its prompt, what it made), and on a run with
+ *  grids the grid's meta prompt and reading, each grid and the cut. A slide's or grid's step opens as its model on its
+ *  own (`open`, its key "s0" / "g0") once its call is claimed. Pure. */
+export function carouselLiveSteps(view: Obj | null | undefined): CarouselLive {
+  const st = carouselStepsOf(view);
+  const m = st.models;
+  const steps: LiveStep[] = [];
+  const pics = (list: readonly CbPic[]): LiveMedia[] => list.map((p) => ({ url: p.url, kind: "image", label: p.label }));
+  const reading = (key: "read" | "gridRead", a: CbAsk, words: PlainReading | null) => {
+    const grid = key === "gridRead";
+    // the meta prompt it was given (DS1's "Meta prompt" step: the words, written before the call), then its reading
+    if (a.asked) steps.push({ key: `${key}Ask`, name: grid ? STEP_NAMES.gridRead : STEP_NAMES.read, line: `What ${m.reader} is asked`, state: "done", text: a.asked, textLabel: "Meta prompt" });
+    steps.push({
+      key, name: grid ? "The four shots" : "Her positions", line: m.reader, state: LIVE_STATE[a.state], usd: a.state === "done" ? a.usd : null,
+      startedAt: a.startedAt, finishedAt: a.finishedAt, error: a.error, media: pics(a.pics), text: readingText(words), textLabel: grid ? "The four shots" : "Her positions",
+    });
   };
-}
-/** the remakes of one run → the takes of each place ("s3", "g0"), oldest first, the run's own first. Pure. */
-export function takesOf(runId: string, steps: Pick<CarouselSteps, "slides" | "grids" | "cut">, remakes: readonly RemakeRow[]): Map<string, Take[]> {
-  const out = new Map<string, Take[]>();
-  const mine = remakes
-    .map((row) => ({ row, t: remakeOf(row.studio) }))
-    .filter((x): x is { row: RemakeRow; t: RemakeTarget } => !!x.t && x.t.of.toLowerCase() === runId.toLowerCase())
-    .sort((a, b) => (Date.parse(a.row.createdAt) || 0) - (Date.parse(b.row.createdAt) || 0));
-  for (const { row, t } of mine) {
-    const key = slotOf(t);
-    let list = out.get(key);
-    if (!list) {
-      const grid = "grid" in t;
-      const own = grid ? steps.grids[t.grid] : steps.slides.find((s) => s.i === t.slide);
-      if (!own) continue;
-      const cut = grid ? steps.cut.slice(t.grid * GRID_SLIDES, t.grid * GRID_SLIDES + GRID_SLIDES) : [];
-      list = [{
-        id: "original", n: 1, at: 0, state: own.state === "done" && own.url && (!grid || cut.some(Boolean)) ? "made" : own.state === "failed" || own.state === "skipped" ? "failed" : "making",
-        url: own.url, cut, prompt: own.prompt, error: own.error,
-      }];
-      out.set(key, list);
-    }
-    list.push(takeOfView(row, "grid" in t, list.length + 1));
-  }
-  return out;
-}
-/** the take in a place: the one picked (when it is made), else a remake still being made when it is the newest, else the
- *  newest made, else the run's own. Pure. */
-export function takeInPlace(takes: readonly Take[], picked: string | null | undefined): Take | null {
-  if (!takes.length) return null;
-  const pick = picked ? takes.find((t) => t.id === picked && t.state === "made") : undefined;
-  if (pick) return pick;
-  const newest = takes[takes.length - 1];
-  if (newest.id !== "original" && newest.state === "making") return newest;
-  return [...takes].reverse().find((t) => t.state === "made") ?? takes[0];
-}
-/** the slides as the carousel has them now: each place's take in place (a slide's picture; a grid's four cut slides),
- *  a remake being made shows as being made. `picks` = the take picked per place (kept in the browser). Pure. */
-export function slidesInPlace(r: Pick<CarouselRunView, "slides">, takes: ReadonlyMap<string, readonly Take[]>, picks: Readonly<Record<string, string>>): CarouselSlide[] {
-  return r.slides.map((s) => {
-    const key = s.grid ? `g${s.grid.n - 1}` : `s${s.i}`;
-    const list = takes.get(key);
-    if (!list || list.length < 2) return s;
-    const t = takeInPlace(list, picks[key]);
-    if (!t || t.id === "original") return s;
-    if (t.state === "making") return { ...s, state: "making", url: null, error: null };
-    const url = s.grid ? (t.cut[s.grid.panel - 1] ?? null) : t.url;
-    return url ? { ...s, state: "made", url, error: null } : s;
+  const call = (key: string, c: CbCall, model: string, at: string, made: readonly LiveMedia[]): LiveStep => ({
+    key, name: c.tag, line: `${at} · 3:4`, state: LIVE_STATE[c.state], usd: c.usd || null, startedAt: c.startedAt, finishedAt: c.finishedAt, error: c.error,
+    // what it got (her picture, her face …) and what it made; its prompt names the pictures it got (img1, img2 …)
+    media: [...pics(c.pics), ...made], refs: pics(c.pics), text: c.prompt || null, textLabel: "Prompt", main: true,
+    ...(standaloneOf(ownOf(c.sent)) ? { open: { label: `Open in ${model}`, title: `${model} on its own in the Studio with exactly what this ${c.tag.startsWith(STEP_NAMES.grid) ? "grid" : "slide"} got: the prompt, the pictures, the settings. Nothing runs until you press Generate.` } } : {}),
   });
+  const inputs = view && isObj(view.inputs) ? view.inputs : {};
+  if (st.read) reading("read", st.read, slidesReadingWords(st.read.answer, planStylesOf(view), inputs.templates));
+  for (const c of st.slides) steps.push(call(`s${c.i}`, c, m.slides, modelAt(m.slides, m.slideQuality), c.url ? [{ url: c.url, kind: "image", label: `Made · ${c.tag}` }] : []));
+  if (st.gridRead) reading("gridRead", st.gridRead, gridReadingWords(st.gridRead.answer));
+  for (const c of st.grids) steps.push(call(`g${c.i}`, c, m.grid, modelAt(m.grid, m.gridQuality), c.url ? [{ url: c.url, kind: "image", label: `Made · ${c.tag}` }] : []));
+  const split = st.steps.find((x) => x.key === "split");
+  if (split) {
+    const cut: LiveMedia[] = st.cut.flatMap((url, k) => (url ? [{ url, kind: "image" as const, label: `${STEP_NAMES.grid} ${Math.floor(k / GRID_SLIDES) + 1} · ${(k % GRID_SLIDES) + 1}/${GRID_SLIDES}` }] : []));
+    steps.push({ key: "split", name: STEP_NAMES.split, line: split.state === "failed" || split.state === "skipped" ? split.line : "A plain crop · lossless PNG · free", state: LIVE_STATE[split.state], startedAt: split.startedAt, finishedAt: split.finishedAt, media: cut });
+  }
+  const made = new Set([...st.slides.map((c) => c.url), ...st.grids.map((c) => c.url), ...st.cut].filter((u): u is string => !!u));
+  return { steps, total: st.total, estimated: st.estimated, made };
 }

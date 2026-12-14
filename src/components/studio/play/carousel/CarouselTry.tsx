@@ -27,6 +27,12 @@
 // models and qualities it was sent); a remake goes with the models picked in the bar now (`calls`, its price and why it
 // can't go). The Grid's stage shows the 4K grid, then its four cut slides (each opens THE lightbox) and what is saved:
 // the cut slides are generations of their own (All generations), the 4K grid stays with the try.
+// CB6 (2026-12-14 — the owner: "the carousel mode must have the same ui thing as the motion control and character swap
+// where we have checkboxes instead not like full control"): a Carousel try is laid out as a Character swap try
+// (SwapRunTry): the grid of her picture and the slides on the stage, and beside it Use again and the shared live step
+// list (steps/LiveSteps — ✓ done, running, waiting; view and copy only): Meta prompt · Her positions · each slide (its
+// model, what it got, its prompt, Open in <model>) · Grid meta prompt · The four shots · each grid · Cut into 4. The
+// steps column with its stages, the editable prompts and Make this slide / grid again are gone (none was ever made).
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "@/components/blueprints/bits";
@@ -36,18 +42,13 @@ import { toast } from "@/components/ui/feedback";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { zipFiles } from "@/lib/zip";
 import { CAROUSEL_NAME, usd } from "@/lib/studio/characterSwap";
-import { CAROUSEL_WORDS, carouselRunOf, carouselZipFiles, modelAt, slideWords, type CarouselModelNames, type CarouselRunView, type CarouselSlide } from "@/lib/studio/carouselEngine";
-import {
-  PIC_LABELS, REMAKE_PRICE, STEP_NAMES, type RemakeModel, carouselStepsOf, gridReadingWords, planStylesOf, slidesReadingWords, slidesInPlace, takeInPlace, takesOf,
-  type CbCall, type CbPic, type CbStepKey, type RemakeTarget, type Take,
-} from "@/lib/studio/carouselSteps";
+import { carouselRunOf, carouselZipFiles, modelAt, slideWords, type CarouselModelNames, type CarouselRunView, type CarouselSlide } from "@/lib/studio/carouselEngine";
+import { carouselLiveSteps } from "@/lib/studio/carouselSteps";
 import { carouselItems, carouselStepItems } from "@/lib/studio/outputLightbox";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import type { RunView } from "@/lib/workflows/types";
 import { Media } from "../shared";
-import { StagePic } from "../swap/SwapTry";
-import { AskStage, EditText, Pic, PromptRow, SentPics, StepsColumn, TakesMark } from "./CarouselSteps";
-import { useRemakes } from "./useRemakes";
+import LiveSteps from "../steps/LiveSteps";
 import { useMediaDrag } from "../source/dragMedia";
 
 type Obj = Record<string, unknown>;
@@ -58,11 +59,7 @@ const AR = { "--ar": String(3 / 4) } as CSSProperties;
 /** a slide tile's words, kept off the tile: "Pro 2 — <sentence>", and why when it is not made */
 const titleOf = (s: CarouselSlide, read: CarouselRunView["read"], m: CarouselModelNames): string =>
   `${s.tag}${s.sentence ? ` — ${s.sentence}` : ""}${s.state === "made" ? "" : ` · ${slideWords(s, read, m)}`}`;
-/** CM1: the models a remake goes with now (the bar's: useCarousel's `calls`); null model = the default's exact call */
-export type RemakeCalls = Record<"slide" | "grid", { model: RemakeModel | null; usd: number | null; name: string; why: string | null }>;
 const kindOf = (s: CarouselSlide): "done" | "working" | "failed" => (s.state === "made" ? "done" : s.state === "making" || s.state === "waiting" ? "working" : "failed");
-/** a slide's place among the remakes ("s3", "g0") */
-const slotOfSlide = (s: CarouselSlide): string => (s.grid ? `g${s.grid.n - 1}` : `s${s.i}`);
 
 /** a grid tile's picture: a preview (the original stays for the big view, the download and the hand-offs) */
 function Thumb({ url }: { url: string }) {
@@ -70,13 +67,7 @@ function Thumb({ url }: { url: string }) {
   return <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" draggable={false} {...useMediaDrag(url, "image").props} />;
 }
 
-/** the 4K grid as it came (the original file, never a preview) — DM1: it drags into the bar too */
-function Full({ url }: { url: string }) {
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={url} alt="" draggable={false} {...useMediaDrag(url, "image").props} />;
-}
-
-export default function CarouselTry({ no, view, characterName, when, onAgain, onCancel, onZoom, zoomed = null, calls = null }: {
+export default function CarouselTry({ no, view, characterName, when, onAgain, onCancel, onZoom, onOpenStep, zoomed = null }: {
   no: number;
   view: RunView | undefined;
   characterName: string | null;
@@ -84,26 +75,19 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
   /** her picture and the positions back in the bar */
   onAgain: () => void;
   onCancel: () => void;
-  /** LB1: a tile tapped → THE lightbox (the page's) at that picture; CB5a: with the items it walks (the slides as they
-   *  are in place, or one step's pictures) */
+  /** LB1: a tile tapped → THE lightbox (the page's) at that picture, with the items it walks (the slides, or the steps'
+   *  pictures) */
   onZoom?: (url: string, items?: LbItem[]) => void;
+  /** CB6: a slide's or a grid's step opened as its model on its own ("s0", "g0"; nothing runs) */
+  onOpenStep?: (key: string) => void;
   /** the picture THE lightbox shows now (its URL), null = closed — the ring follows it */
   zoomed?: string | null;
-  /** CM1: the models a remake goes with now (the bar's); absent = the defaults */
-  calls?: RemakeCalls | null;
 }) {
-  const base = carouselRunOf(view as unknown as Obj | undefined);
-  const st = useMemo(() => carouselStepsOf(view as unknown as Obj | undefined), [view]);
-  const rm = useRemakes(view?.id ?? null);
-  const takes = useMemo(() => (view ? takesOf(view.id, st, rm.remakes) : new Map<string, Take[]>()), [view, st, rm.remakes]);
-  const slidesNow = slidesInPlace(base, takes, rm.picks);
-  const r: CarouselRunView = { ...base, slides: slidesNow, made: slidesNow.filter((s) => s.state === "made").length };
+  const r = carouselRunOf(view as unknown as Obj | undefined);
+  const live = useMemo(() => carouselLiveSteps(view as unknown as Obj | undefined), [view]);
   /** the tile last looked at: ringed in the grid */
   const [last, setLast] = useState<number | null>(null);
   const [zipping, setZipping] = useState(false);
-  const [pick, setPick] = useState<CbStepKey>("slides");
-  /** the prompts as changed, per place ("s3", "g0") */
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const stageRef = useRef<HTMLDivElement>(null);
 
   const running = r.status === "running";
@@ -112,15 +96,8 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
   const made = r.slides.filter((s) => s.state === "made");
   // CM1: the run's own models, in words
   const m = r.models;
-  const slideAt = `${modelAt(m.slides, m.slideQuality)} · 3:4`;
-  const gridAt = `${modelAt(m.grid, m.gridQuality)} · 3:4`;
-  const madeWith = `Made with ${slideAt}${r.grids ? ` · the grid by ${modelAt(m.grid, m.gridQuality)}, cut in four` : ""}${characterName ? ` · ${characterName}'s face` : ""}`;
+  const madeWith = `Made with ${modelAt(m.slides, m.slideQuality)} · 3:4${r.grids ? ` · the grid by ${modelAt(m.grid, m.gridQuality)}, cut in four` : ""}${characterName ? ` · ${characterName}'s face` : ""}`;
   const head = { no, engine: CAROUSEL_NAME, model: m.slides, character: characterName };
-  /** the remake's model now, its price, why it can't go (the defaults: today's call and price) */
-  const again = (grid: boolean) => {
-    const c = calls?.[grid ? "grid" : "slide"];
-    return { name: c?.name ?? (grid ? modelAt(m.grid, m.gridQuality) : modelAt(m.slides, m.slideQuality)), usd: c?.usd ?? (grid ? REMAKE_PRICE.grid : REMAKE_PRICE.slide), why: c?.why ?? null, model: c?.model ?? null };
-  };
 
   // the lightbox's picture as a tile (← → in it move the ring; React's "adjust state when a prop changes", no effect)
   const zoomAt = !zoomed ? null : zoomed === r.photo ? PICTURE : (r.slides.find((s) => s.url === zoomed)?.i ?? null);
@@ -130,17 +107,15 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
     setLast(i);
     onZoom(url, carouselItems(r, head));
   };
-  /** a step's picture → the lightbox over that block's pictures (`made`: the 4K grid and its cut — LE4: Edit) */
-  const zoomPics = (step: string, madeWithWords: string | null) => (url: string, pics: readonly (CbPic & { made?: boolean })[]) => onZoom?.(url, carouselStepItems(pics, { no, engine: CAROUSEL_NAME, step, madeWith: madeWithWords }));
   const focused = !!zoomed;
   // the lightbox closed: the tile last looked at in view, and focused
   useEffect(() => {
-    if (focused || last === null || pick !== "slides") return;
+    if (focused || last === null) return;
     const el = stageRef.current?.querySelector<HTMLElement>(`.cb-tile[data-at="${last}"]`);
     if (!el) return;
     el.focus({ preventScroll: true });
     el.scrollIntoView({ block: "nearest" });
-  }, [focused, last, pick]);
+  }, [focused, last]);
 
   const download = async () => {
     const files = carouselZipFiles(r.photo, r.slides);
@@ -154,43 +129,6 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
     } finally {
       setZipping(false);
     }
-  };
-
-  // ── the manual step: a prompt changed, made again ──
-  /** the take in a place now (null = never made again) and its prompt (the one to change) */
-  const inPlace = (slot: string): Take | null => takeInPlace(takes.get(slot) ?? [], rm.picks[slot]);
-  const basePrompt = (slot: string, call: CbCall): string => {
-    const t = inPlace(slot);
-    return t && t.id !== "original" && t.prompt ? t.prompt : call.prompt;
-  };
-  const draftOf = (slot: string, call: CbCall) => drafts[slot] ?? basePrompt(slot, call);
-  const setDraft = (slot: string) => (v: string) => setDrafts((d) => ({ ...d, [slot]: v }));
-  const makeAgain = async (target: RemakeTarget, slot: string, call: CbCall) => {
-    const prompt = draftOf(slot, call).trim();
-    if (!prompt || !call.pics.length) return;
-    const ok = await rm.make(target, { prompt, images: call.pics.map((p) => p.url) }, typeof view?.inputs.characterId === "string" ? view.inputs.characterId : null, again("grid" in target).model);
-    if (ok) {
-      setDrafts((d) => {
-        const n = { ...d };
-        delete n[slot];
-        return n;
-      });
-      toast({ kind: "ok", title: `${call.tag} is being made again`, detail: "It goes in the carousel's place once made." });
-    }
-  };
-  const canMake = (call: CbCall) => !!call.pics.length && call.state !== "waiting" && call.state !== "running";
-  const markOf = (slot: string) => {
-    const list = takes.get(slot) ?? [];
-    const on = inPlace(slot)?.id ?? "original";
-    return list.length > 1 ? <TakesMark takes={list} on={on} onPick={(id) => rm.pick(slot, id)} /> : null;
-  };
-  const gridPics = (g: number): (string | null)[] => {
-    const t = inPlace(`g${g}`);
-    return t && t.id !== "original" && t.state === "made" ? t.cut : st.cut.slice(g * 4, g * 4 + 4);
-  };
-  const gridUrl = (g: number, call: CbCall): string | null => {
-    const t = inPlace(`g${g}`);
-    return t && t.id !== "original" && t.state === "made" ? t.url : call.url;
   };
 
   /** one picture big in the stage (3:4): the run before its slides */
@@ -221,226 +159,9 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
     </>
   );
 
-  const flow = (key: string, children: ReactNode) => (
-    <div className="stage cb-wstage" ref={stageRef}>
-      <div className="cb-flow" data-stage={key}>
-        <div className="cb-flowin">{children}</div>
-      </div>
-    </div>
-  );
-
   let body: ReactNode;
   if (!view) body = big(ghost("Sending", false), true);
-  else if (pick === "source") {
-    body = (
-      <div className="stage" ref={stageRef}>
-        <StagePic url={r.photo} alt="Her picture: the one the slides are made from" progress={null} onZoom={(u) => zoomPics(STEP_NAMES.source, null)(u, [{ url: u, label: PIC_LABELS.photo }])} />
-      </div>
-    );
-  } else if ((pick === "read" && st.read) || (pick === "gridRead" && st.gridRead)) {
-    const grid = pick === "gridRead";
-    const ask = grid ? st.gridRead! : st.read!;
-    body = (
-      <div className="stage cb-wstage" ref={stageRef}>
-        <AskStage
-          ask={ask}
-          grid={grid}
-          reading={grid ? gridReadingWords(ask.answer) : slidesReadingWords(ask.answer, planStylesOf(view as unknown as Obj), view.inputs.templates)}
-          onZoom={zoomPics(grid ? STEP_NAMES.gridRead : STEP_NAMES.read, m.reader)}
-          model={m.reader}
-        />
-      </div>
-    );
-  } else if (pick === "prompts") {
-    body = flow(
-      "prompts",
-      <>
-        <div className="cb-bhd top">
-          <b>Prompts</b>
-          <span className="m">Each slide&apos;s whole prompt as it was sent, and the pictures with it. Change one to make that slide again.</span>
-        </div>
-        {st.slides.map((c) => {
-          const slot = `s${c.i}`;
-          const s = r.slides[c.i];
-          const k = s ? kindOf(s) : "failed";
-          return (
-            <PromptRow
-              key={slot}
-              call={c}
-              grid={false}
-              base={basePrompt(slot, c)}
-              value={draftOf(slot, c)}
-              onChange={setDraft(slot)}
-              onZoom={zoomPics(`${STEP_NAMES.prompts} · ${c.tag}`, slideAt)}
-              model={modelAt(m.slides, m.slideQuality)}
-              again={again(false)}
-              sentence={s?.sentence ?? null}
-              tile={
-                <button type="button" className={`cb-tile ${k}`} {...(k === "done" && s?.url ? { "data-zoom": "" } : { "aria-disabled": true })} onClick={() => s && zoom(s.i, k === "done" ? s.url : null)} title={s ? titleOf(s, r.read, m) : c.tag} aria-label={c.tag}>
-                  {k === "done" && s?.url ? <Thumb url={s.url} /> : k === "working" ? <><span className="rs-skel" />{s?.state === "making" ? <span className="cb-tbar"><ProgressBar pct={null} sweep /></span> : null}</> : <span className="cb-x">{Icon.x(18)}</span>}
-                </button>
-              }
-              mark={markOf(slot)}
-              sending={rm.sending === slot}
-              canMake={canMake(c)}
-              onMake={() => void makeAgain({ of: view.id, slide: c.i }, slot, c)}
-            />
-          );
-        })}
-        {st.grids.map((c) => {
-          const slot = `g${c.i}`;
-          const url = gridUrl(c.i, c);
-          const t = inPlace(slot);
-          const makingAgain = t?.id !== "original" && t?.state === "making";
-          return (
-            <PromptRow
-              key={slot}
-              call={c}
-              grid
-              base={basePrompt(slot, c)}
-              value={draftOf(slot, c)}
-              onChange={setDraft(slot)}
-              onZoom={zoomPics(`${STEP_NAMES.prompts} · ${c.tag}`, gridAt)}
-              model={modelAt(m.grid, m.gridQuality)}
-              again={again(true)}
-              tile={
-                <button type="button" className={`cb-tile ${url && !makingAgain ? "done" : c.state === "failed" ? "failed" : "working"}`} {...(url && !makingAgain ? { "data-zoom": "" } : { "aria-disabled": true })} onClick={() => url && !makingAgain && zoomPics(STEP_NAMES.grid, gridAt)(url, [{ url, label: `${c.tag} · ${m.gridQuality ?? "grid"}`, made: true }])} title={`${c.tag}: one picture, cut into four slides`} aria-label={c.tag}>
-                  {url && !makingAgain ? <Thumb url={url} /> : c.state === "failed" ? <span className="cb-x">{Icon.x(18)}</span> : <><span className="rs-skel" /><span className="cb-tbar"><ProgressBar pct={null} sweep /></span></>}
-                </button>
-              }
-              mark={markOf(slot)}
-              sending={rm.sending === slot}
-              canMake={canMake(c)}
-              onMake={() => void makeAgain({ of: view.id, grid: c.i }, slot, c)}
-            />
-          );
-        })}
-        {!st.slides.length && !st.grids.length ? <p className="cb-bnote">No prompts yet: they are written after the reading.</p> : null}
-      </>,
-    );
-  } else if (pick === "grid" && st.grids.length) {
-    body = flow(
-      "grid",
-      st.grids.map((c) => {
-        const slot = `g${c.i}`;
-        const url = gridUrl(c.i, c);
-        const value = draftOf(slot, c);
-        const b = basePrompt(slot, c);
-        const changed = value.trim() !== b.trim() && !!value.trim();
-        const zp = zoomPics(c.tag, gridAt);
-        const ag = again(true);
-        const cut = gridPics(c.i);
-        const cutPics = cut.flatMap((u, k) => (u ? [{ url: u, label: `${c.tag} · ${k + 1}/4`, made: true }] : []));
-        const big = `${c.tag} · ${m.gridQuality ?? "grid"}`;
-        return (
-          <div key={slot} className="cb-gridset" data-grid={c.i + 1}>
-            <section className="cb-blk" aria-label="Sent">
-              <div className="cb-bhd">
-                <span className="cb-bno">1</span>
-                <b>Sent{st.grids.length > 1 ? ` · ${c.tag}` : ""}</b>
-                <span className="m">The pictures {m.grid} was sent, in this order</span>
-                {markOf(slot) ? <span className="ctl">{markOf(slot)}</span> : null}
-              </div>
-              <SentPics pics={c.pics} onZoom={zp} />
-            </section>
-            <section className="cb-blk" aria-label="Prompt">
-              <div className="cb-bhd">
-                <span className="cb-bno">2</span>
-                <b>Prompt</b>
-                <span className="m">What {m.grid} was told, as sent · {gridAt.replace(`${m.grid} · `, "")}</span>
-              </div>
-              {b || value ? <EditText base={b} value={value} onChange={setDraft(slot)} label={`${c.tag}: its prompt`} /> : <p className={`cb-bnote${c.state === "failed" ? " bad" : ""}`}>{c.error ?? "Written after the grid's reading."}</p>}
-              {changed ? (
-                <div className="cb-pft">
-                  {ag.why ? <span className="m">{ag.why}</span> : null}
-                  <span className="sp" />
-                  <button type="button" className="bp-hbtn" onClick={() => setDraft(slot)(b)}>
-                    Put it back
-                  </button>
-                  <button type="button" className="bp-gen cb-make" disabled={!canMake(c) || rm.sending === slot || !!ag.why} title={ag.why ?? `One call to ${ag.name}, cut into its four slides`} onClick={() => void makeAgain({ of: view.id, grid: c.i }, slot, c)} data-make>
-                    {rm.sending === slot ? "Sending…" : "Make this grid again"} <span className="pr">≈ {usd(ag.usd)}</span>
-                  </button>
-                </div>
-              ) : null}
-            </section>
-            <section className="cb-blk" aria-label="The grid">
-              <div className="cb-bhd">
-                <span className="cb-bno">3</span>
-                <b>The {m.gridQuality ?? ""}{m.gridQuality ? " " : ""}grid</b>
-                <span className="m">As it came: the original, cut into the four slides</span>
-              </div>
-              {url ? (
-                <button type="button" className="cb-grid4k" data-zoom="" onClick={() => zp(url, [{ url, label: big, made: true }, ...cutPics])} aria-label={`${c.tag}, the picture as it came — open it big`}>
-                  {/* the original file, never a preview: the grid as it came */}
-                  <Full url={url} />
-                </button>
-              ) : (
-                <p className={`cb-bnote${c.state === "failed" ? " bad" : ""}`}>{c.state === "failed" ? (c.error ?? "Not made") : `${m.grid} is making it`}</p>
-              )}
-            </section>
-            <section className="cb-blk" aria-label="Its four slides" data-grid-cut>
-              <div className="cb-bhd">
-                <span className="cb-bno">4</span>
-                <b>Its four slides</b>
-                <span className="m">Top left · top right · bottom left · bottom right</span>
-              </div>
-              <div className="cb-cut">
-                {cut.map((u, k) =>
-                  u ? (
-                    <button key={k} type="button" className="cb-tile done" data-zoom="" onClick={() => zp(u, [{ url, label: big, made: true }, ...cutPics].filter((p): p is { url: string; label: string; made: boolean } => !!p.url))} aria-label={`${c.tag}, slide ${k + 1} of 4`}>
-                      <Pic url={u} />
-                    </button>
-                  ) : (
-                    <span key={k} className={`cb-tile ${c.state === "failed" ? "failed" : "working"}`} aria-label="Not cut yet">
-                      {c.state === "failed" ? <span className="cb-x">{Icon.x(18)}</span> : <span className="rs-skel" />}
-                    </span>
-                  ),
-                )}
-              </div>
-              <p className="cb-bnote" data-grid-saved>
-                {CAROUSEL_WORDS.cutSaved}
-              </p>
-            </section>
-          </div>
-        );
-      }),
-    );
-  } else if (pick === "split" && st.grids.length) {
-    body = flow(
-      "split",
-      <>
-        <div className="cb-bhd top">
-          <b>Cut into 4</b>
-          <span className="m">A plain crop into four equal panels, each saved as a lossless PNG; nothing resized. Free.</span>
-        </div>
-        {st.grids.map((c) => {
-          const cut = gridPics(c.i);
-          const pics = cut.flatMap((u, k) => (u ? [{ url: u, label: `${c.tag} · ${k + 1}/4`, made: true }] : []));
-          return (
-            <section key={c.i} className="cb-blk" aria-label={c.tag}>
-              <div className="cb-bhd">
-                <b>{c.tag}</b>
-                <span className="m">Top left · top right · bottom left · bottom right</span>
-              </div>
-              <div className="cb-cut">
-                {cut.map((u, k) =>
-                  u ? (
-                    <button key={k} type="button" className="cb-tile done" data-zoom="" onClick={() => zoomPics(STEP_NAMES.split, "A plain crop, lossless PNG")(u, pics)} aria-label={`${c.tag}, slide ${k + 1} of 4`}>
-                      <Pic url={u} />
-                    </button>
-                  ) : (
-                    <span key={k} className="cb-tile failed" aria-label="Not cut">
-                      <span className="cb-x">{Icon.x(18)}</span>
-                    </span>
-                  ),
-                )}
-              </div>
-            </section>
-          );
-        })}
-      </>,
-    );
-  } else if (wholeFailed)
+  else if (wholeFailed)
     body = big(
       <span className="fail">
         <b>This try didn’t work</b>
@@ -464,34 +185,33 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
           {r.slides.map((s) => {
             const k = kindOf(s);
             const t = titleOf(s, r.read, m);
-            const slot = slotOfSlide(s);
-            const mark = !s.grid || s.grid.panel === 1 ? markOf(slot) : null;
             return (
-              <div key={s.i} className="cb-cell">
-                <button type="button" data-at={s.i} {...(k === "done" && s.url ? { "data-zoom": "" } : { "aria-disabled": true })} className={`cb-tile ${k}${last === s.i ? " on" : ""}`} onClick={() => zoom(s.i, k === "done" ? s.url : null)} title={t} aria-label={t}>
-                  {k === "done" && s.url ? (
-                    <Thumb url={s.url} />
-                  ) : k === "working" ? (
-                    <>
-                      <span className="rs-skel" />
-                      {r.photo ? <Thumb url={r.photo} /> : null}
-                      {s.state === "making" ? (
-                        <span className="cb-tbar">
-                          <ProgressBar pct={null} sweep />
-                        </span>
-                      ) : null}
-                    </>
-                  ) : (
-                    <span className="cb-x">{Icon.x(18)}</span>
-                  )}
-                </button>
-                {mark}
-              </div>
+              <button key={s.i} type="button" data-at={s.i} {...(k === "done" && s.url ? { "data-zoom": "" } : { "aria-disabled": true })} className={`cb-tile ${k}${last === s.i ? " on" : ""}`} onClick={() => zoom(s.i, k === "done" ? s.url : null)} title={t} aria-label={t}>
+                {k === "done" && s.url ? (
+                  <Thumb url={s.url} />
+                ) : k === "working" ? (
+                  <>
+                    <span className="rs-skel" />
+                    {r.photo ? <Thumb url={r.photo} /> : null}
+                    {s.state === "making" ? (
+                      <span className="cb-tbar">
+                        <ProgressBar pct={null} sweep />
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="cb-x">{Icon.x(18)}</span>
+                )}
+              </button>
             );
           })}
         </div>
       </div>
     );
+
+  /** a step's picture → THE lightbox over every step's pictures, at that one (Lab's own: Edit) */
+  const zoomStep = (url: string, all: readonly { url: string; label?: string }[]) =>
+    onZoom?.(url, carouselStepItems(all.map((x) => ({ url: x.url, label: x.label ?? "", made: live.made.has(x.url) })), { no, engine: CAROUSEL_NAME, step: "Steps", madeWith }));
 
   return (
     <>
@@ -512,13 +232,24 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
         <button type="button" className="bp-hbtn cb-ic" onClick={() => void download()} disabled={!made.length || zipping} title="Her picture and the slides as they are in the carousel, in order, as one zip" aria-label="Download">
           {Icon.download(12)} <span className="w">{zipping ? "Zipping" : "Download"}</span>
         </button>
-        <button type="button" className="bp-hbtn" onClick={onAgain} disabled={!view} title="Her picture and these positions back in the bar. Nothing is spent until you press Generate.">
-          {Icon.undo(12)} Use again
-        </button>
       </div>
       <div className={`st-view${view ? " with-info cb-view" : ""}`}>
         {body}
-        {view ? <StepsColumn steps={st.steps} pick={pick} onPick={setPick} total={st.total} estimated={st.estimated} running={running} label={`Try ${no}: its steps`} /> : null}
+        {view ? (
+          <aside className="st-info cs-side cs-run" aria-label={`Try ${no}: its steps`}>
+            {!running ? (
+              <button type="button" className="bp-hbtn st-again" onClick={onAgain} title="Her picture, her face and these positions back in the bar. Nothing is spent until you press Generate.">
+                {Icon.undo(12)} Use again
+              </button>
+            ) : null}
+            <LiveSteps
+              steps={live.steps}
+              total={live.total ? `${live.estimated ? "≈ " : ""}${usd(live.total)}${running ? " so far" : ""}` : null}
+              onZoom={onZoom ? zoomStep : undefined}
+              onOpen={onOpenStep}
+            />
+          </aside>
+        ) : null}
       </div>
     </>
   );

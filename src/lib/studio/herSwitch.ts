@@ -134,12 +134,64 @@ export function switchHerPictures(pics: readonly StudioPic[], prev: Her | null, 
   return { pics: kept, replaced, out };
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** the character whose folder a file is in (characters/<account>/<character>/…, on our storage under either of its
+ *  hosts), lower-case; null = not one of a character's files. Only a matcher's hint, never an access check. Pure. */
+export function folderHerOf(url: string): string | null {
+  let s: string[];
+  try {
+    s = new URL(url).pathname.split("/").filter(Boolean);
+  } catch {
+    return null;
+  }
+  return s.length >= 4 && s[0] === "characters" && UUID.test(s[1]) && UUID.test(s[2]) ? s[2].toLowerCase() : null;
+}
+
 /** a references field kept as { url, label } (Describe & generate's References, RS1 2026-12-03 — Bartolic: "when we
  *  switch models, the references that are there should switch automatically … if a reference is for one model and the
- *  other one is missing, then just don't use that"): the same matching as the bar's pictures, by file. Pure. */
-export function switchHerRefs<R extends { url: string; label: string }>(refs: readonly R[], prev: Her | null, next: Her | null): { refs: { url: string; label: string }[] } & Omit<HerSwitch, "pics"> {
-  const r = switchHerPictures(refs.map((x) => ({ url: x.url, kind: "image" as const, label: x.label, from: "" })), prev, next);
-  return { refs: r.pics.map((p) => ({ url: p.url, label: p.label })), replaced: r.replaced, out: r.out };
+ *  other one is missing, then just don't use that"): the same matching as the bar's pictures. The field keeps no mark,
+ *  so each reference's place is found first (RS2 2026-12-14 — Bartolic: "with describe and generate we should have the
+ *  references correctly change when switching the model rn they dont change"; before, only the previous character's
+ *  pictures of today were found, by file, and every other one stayed for good):
+ *   - one of the pictures of any character in `all` (the previous one or another): its place there;
+ *   - else a file in a character's folder that is no longer one of her pictures (replaced since — Adam's new sets
+ *     12-12, the face fix 12-13 — or a character not listed): the place of the same name among that character's
+ *     pictures (the previous character's when she is not listed), else it is taken out;
+ *   - the new character's own pictures and anything that is no character's (Library, uploads, tries) stay.
+ *  Then each place takes the new character's picture, as in the bar. Pure. */
+export function switchHerRefs<R extends { url: string; label: string }>(refs: readonly R[], prev: Her | null, next: Her | null, all: readonly Her[] = []): { refs: { url: string; label: string }[] } & Omit<HerSwitch, "pics"> {
+  const plain = refs.map((x) => ({ url: x.url, label: x.label }));
+  if (!prev || !next || prev.id.toLowerCase() === next.id.toLowerCase()) return { refs: plain, replaced: 0, out: [] };
+  const prevId = prev.id.toLowerCase();
+  const nextId = next.id.toLowerCase();
+  const known = new Map<string, Place[]>();
+  const placesOf = (c: Her) => {
+    const id = c.id.toLowerCase();
+    if (!known.has(id)) known.set(id, herPlaces(c));
+    return known.get(id)!;
+  };
+  const others = [prev, ...all.filter((c) => c.id.toLowerCase() !== nextId)];
+  const out: HerSwitch["out"] = [];
+  const pics: StudioPic[] = [];
+  for (const x of plain) {
+    const pic: StudioPic = { url: x.url, kind: "image", label: x.label, from: "" };
+    const folder = folderHerOf(x.url);
+    const today = placesOf(next).some((p) => p.url === x.url) ? undefined : others.map((c) => placesOf(c).find((p) => p.url === x.url)).find(Boolean);
+    if (!today && (!folder || folder === nextId)) {
+      pics.push(pic);
+      continue;
+    }
+    const owner = others.find((c) => c.id.toLowerCase() === folder) ?? prev;
+    const place = today ?? (x.label.trim() ? placesOf(owner).find((p) => norm(p.label) === norm(x.label)) : undefined);
+    if (!place) {
+      out.push({ what: `“${x.label.trim() || "Her picture"}” picture`, other: false });
+      continue;
+    }
+    // marked as the previous character's picture of that place: the bar's matching takes it from here
+    pics.push({ ...pic, her: { id: prevId, ref: place.ref } });
+  }
+  const r = switchHerPictures(pics, prev, next);
+  return { refs: r.pics.map((p) => ({ url: p.url, label: p.label })), replaced: r.replaced, out: [...out, ...r.out] };
 }
 
 /** the toast after a switch: the pictures taken out ("Elena has no Expressions picture: it was taken out."), else the

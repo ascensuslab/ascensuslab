@@ -4,12 +4,17 @@
 // the rows not settled yet: a done step never changes), from the person's own rows (RLS select-own, as calls.ts and
 // useToolViews read them), and once more when it ends. A run read after its end is kept for the visit (it never changes),
 // so going back to a try reads nothing. A hidden tab reads nothing until it shows again.
+// RI1 (2026-12-14): the try is shown the moment Generate is pressed, before its request has saved the run — that first
+// read finds no run; it looks again every second until the run is there (it used to stop there: grey bars until the
+// try ended), then lists the planned steps at once, each filling in as its row moves.
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { usdOfRow, type RunRead, type StepRead } from "@/lib/studio/runSteps";
 
 const POLL_MS = 3_000;
+/** the run not saved yet (Generate's request still on its way): look again this soon */
+const UNSAVED_MS = 1_000;
 const COLS = "key, status, usd, error, started_at, finished_at, inputs, outputs";
 const SETTLED = new Set(["done", "skipped", "failed"]);
 type Row = { key: string; status: string; usd: number | string | null; error: string | null; started_at: string | null; finished_at: string | null; inputs: unknown; outputs: unknown };
@@ -52,24 +57,28 @@ export function useRunSteps(runId: string | null, ended: boolean): RunRead | nul
     const round = async () => {
       if (!live || (ended && kept.has(runId))) return;
       if (document.visibilityState === "hidden") return;
+      let next = POLL_MS;
       try {
         if (!mine.inputs) mine.inputs = await readInputs(runId);
-        if (!live || !mine.inputs) return;
-        const settled = [...mine.rows.values()].filter((s) => SETTLED.has(s.status)).map((s) => s.key);
-        for (const s of await readSteps(runId, settled)) mine.rows.set(s.key, s);
         if (!live) return;
-        const run: RunRead = { inputs: mine.inputs, steps: [...mine.rows.values()], ended };
-        if (ended) {
-          kept.set(runId, run);
-          going.delete(runId);
+        if (!mine.inputs) next = UNSAVED_MS;
+        else {
+          const settled = [...mine.rows.values()].filter((s) => SETTLED.has(s.status)).map((s) => s.key);
+          for (const s of await readSteps(runId, settled)) mine.rows.set(s.key, s);
+          if (!live) return;
+          const run: RunRead = { inputs: mine.inputs, steps: [...mine.rows.values()], ended };
+          if (ended) {
+            kept.set(runId, run);
+            going.delete(runId);
+          }
+          setGot({ id: runId, run });
         }
-        setGot({ id: runId, run });
       } catch {
         // a failed read is tried again at the next round (or shows nothing new)
       }
       if (live && !ended) {
         if (timer) clearTimeout(timer);
-        timer = setTimeout(() => void round(), POLL_MS);
+        timer = setTimeout(() => void round(), next);
       }
     };
     const onVisible = () => {
