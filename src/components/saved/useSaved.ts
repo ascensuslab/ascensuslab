@@ -9,7 +9,7 @@
 // write through these routes drops them first.
 
 import { useEffect, useState } from "react";
-import type { SavedFolderNode, SavedPageAnswer } from "@/lib/saved/model";
+import { LIST_MAX, appendSavedPage, type SavedFolderNode, type SavedPageAnswer } from "@/lib/saved/model";
 import type { GenRow } from "@/lib/jobs";
 import { offerUndo } from "@/lib/trash/undo";
 import { dropFeedEarly } from "@/lib/early/feedEarly";
@@ -134,6 +134,20 @@ export const readSavedList = (folder: string | null, recursive: boolean, page: {
 export function readSavedFirst(folder: string | null, recursive: boolean, page: { offset?: number; limit?: number } = {}): Promise<ListAnswer> {
   const url = savedListUrl(folder, recursive, page);
   return savedEarlyOr(takeSavedListEarly(url), isSavedListAnswer, () => call<ListAnswer>(url));
+}
+/** SV1: a window longer than one read (LIST_MAX) — `first` = its first page; the others are read at once and joined
+ *  where they end. One that fails, or no longer follows, ends the window there (the page reads on from it) */
+export async function readSavedWindow(first: ListAnswer, folder: string | null, recursive: boolean, upTo: number): Promise<ListAnswer> {
+  if (!first.has_more || first.limit >= upTo) return first;
+  const offsets = Array.from({ length: Math.ceil((upTo - first.limit) / LIST_MAX) }, (_, i) => first.limit + i * LIST_MAX);
+  const pages = await Promise.all(offsets.map((offset) => readSavedList(folder, recursive, { offset, limit: LIST_MAX }).catch(() => null)));
+  let out = first;
+  for (const p of pages) {
+    const joined = p && appendSavedPage(out, p);
+    if (!joined) break;
+    out = joined;
+  }
+  return out;
 }
 /** folder id → how many of `ids` (reels) and `generationIds` (outputs) it already holds (the picker's "Already
 *  here") — the holding alone (OP7: `only=holding`, no second tree: the picker reads the tree itself) */

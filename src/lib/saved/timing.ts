@@ -2,7 +2,7 @@
 // Server-Timing header — measure only (the same reads, the same answer). Measured on www 12-13: the page's
 // /api/saved/items?limit=60 is its last read and waits 450-600 ms on the server for 34 kB; this says which part.
 //   gate     the session + the account's lock check (requireActiveUser)
-//   folders  · shown · saves · items · own · names   the store's own reads (SavedDb), each part = the time its calls
+//   folders  · shown · saves · items · viral · own · names   the store's own reads (SavedDb), each part = the time its calls
 //            took, summed when a part is called twice (they overlap: several go out together)
 //   people   the team's names (a team account only)
 //   list     listSaved as a whole (its reads + the shaping between them)
@@ -12,7 +12,7 @@
 import type { SavedDb } from "@/lib/saved/store";
 import type { Timings } from "@/lib/serverTiming";
 
-export const SAVED_LIST_TIMING_PARTS = ["gate", "folders", "shown", "saves", "items", "own", "names", "people", "list", "json", "bytes", "n"] as const;
+export const SAVED_LIST_TIMING_PARTS = ["gate", "folders", "shown", "saves", "items", "viral", "own", "names", "people", "list", "json", "bytes", "n"] as const;
 export type SavedListPart = (typeof SAVED_LIST_TIMING_PARTS)[number];
 
 /** the store's reads the list makes, each timed under its part */
@@ -21,6 +21,7 @@ const TIMED = new Map<PropertyKey, SavedListPart>([
   ["shownTargets", "shown"],
   ["saves", "saves"],
   ["items", "items"],
+  ["viral", "viral"],
   ["ownRows", "own"],
   ["characterNames", "names"],
 ]);

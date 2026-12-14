@@ -9,7 +9,8 @@
 //                   then askCopies for the reels (a library reel lands on our storage on demand) — after the answer
 //   unsave · moveItems (a reel already in the target loses only its old pointer)
 //   listSaved       the entries as TrendingItems from the store (stored.ts itemOut) + each save's character, note,
-//                   saved_at, folder; a page (offset / limit) — see the function
+//                   saved_at, folder; a page (offset / limit) — see the function. SV2: a followed profile's reel carries the
+//                   ↗ multiplier the Trending Hub computes for it (db.viral → lib/trending/libraryHistory.ts)
 //   resolveFolderRef  a folder id, or a path "Anna/walking reels" (created when missing, on request — the MCP)
 //   savedCounts     per item, how many of the user's folders hold it (Trending's bookmark mark — one in(...) a page)
 // A missing table → SavedMissingError; the routes answer 503 { setup: true } and the tab says "Saved is being set up".
@@ -92,6 +93,7 @@ import type { TrendingItem } from "@/lib/trending/types";
 import { isMissingColumn } from "@/lib/saved/trashModel";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
 import { trashDelete } from "@/lib/trash/store";
+import { withLibraryViral } from "@/lib/trending/libraryViral";
 
 /** one of the user's generations rows as the Saved store reads it (the Feed's columns + trashed_at) */
 export type OwnRow = GenRow & { trashed_at: string | null };
@@ -138,6 +140,10 @@ export interface SavedDb {
   storedIds(ids: readonly string[]): Promise<Set<string>>;
   /** the items as the store answers them (deleted ones too — a saved reel stays visible), + the user's `copies` */
   items(userId: string, ids: readonly string[]): Promise<Map<string, TrendingItem>>;
+  /** SV2: the multiplier the Trending Hub computes for those of these reels that belong to a followed profile and carry
+   *  none (lib/trending/libraryHistory.ts), rounded as its badge. A reel whose number can't be read is absent; a db
+   *  without it (a memory one) = none */
+  viral?(ids: readonly string[]): Promise<ReadonlyMap<string, number | null>>;
   /** is this one of the user's characters */
   ownsCharacter(userId: string, id: string): Promise<boolean>;
   /** the user's generations rows among the ids (archived ones left out), with their trashed_at; `lean` = the id
@@ -291,6 +297,23 @@ export type ListAnswer = {
   output_total: number;
 };
 
+/** SV2: the multipliers of these reels — never an error: the list is answered without them */
+const NO_VIRAL: ReadonlyMap<string, number | null> = new Map();
+async function viralOf(db: SavedDb, ids: readonly string[]): Promise<ReadonlyMap<string, number | null>> {
+  if (!db.viral || !ids.length) return NO_VIRAL;
+  try {
+    return await db.viral(ids);
+  } catch (e) {
+    console.warn(`saved: the multipliers were not read: ${e instanceof Error ? e.message : String(e)}`);
+    return NO_VIRAL;
+  }
+}
+/** …put on the entries (a multiplier the mirror sent is kept — libraryViral.withLibraryViral) */
+const entriesWithViral = (entries: readonly SavedEntry[], mult: ReadonlyMap<string, number | null>): SavedEntry[] => {
+  const items = withLibraryViral(entries.map((e) => e.item), mult);
+  return entries.map((e, i) => (items[i] === e.item ? e : { ...e, item: items[i] }));
+};
+
 /** a folder's reels and outputs (`recursive` = with its subfolders'); no folder = every save of the user's.
 *  A PAGE — `offset` (default 0) and `limit` (absent = every one) cut BOTH lists `[offset, offset + limit)` after the
 *  filter and the sort (their order is stable: the sort, then the id). What is read:
@@ -299,6 +322,8 @@ export type ListAnswer = {
 *           (db.ownRows; the outputs' visibility through the lean read first) are read — ≤ limit of each.
 *    full   (any other sort, any filter — they need the items' / rows' own fields) every item and row is read, then
 *           filtered, sorted and cut.
+*  SV2: the followed profiles' reels get their multiplier (viralOf): the page's, read beside its items; before the order
+*  under the two Trending sorts, which rank on it.
 *  The answer's entries carry lean media (model.leanMedia). */
 export async function listSaved(
   db: SavedDb,
@@ -337,12 +362,12 @@ export async function listSaved(
     const page = cut(order);
     const keys = new Set(page.map((t) => t.key));
     const ids = [...new Set(page.map((t) => t.id))];
-    const [items, live] = await Promise.all([ids.length ? db.items(userId, ids) : Promise.resolve(new Map<string, TrendingItem>()), visibleOutputs(db, userId, saves)]);
+    const [items, live, mult] = await Promise.all([ids.length ? db.items(userId, ids) : Promise.resolve(new Map<string, TrendingItem>()), visibleOutputs(db, userId, saves), viralOf(db, ids)]);
     const outOrder = savedOutputOrder(saves, live);
     const outPage = cut(outOrder);
     const outKeys = new Set(outPage);
     const own = outPage.length ? await db.ownRows(userId, outPage) : [];
-    entries = sortEntries(groupSaves(saves.filter((s) => keys.has(targetOf(s) ?? "")), items, rows), sort);
+    entries = entriesWithViral(sortEntries(groupSaves(saves.filter((s) => keys.has(targetOf(s) ?? "")), items, rows), sort), mult);
     outputs = sortOutputs(groupOutputs(saves.filter((s) => !s.item_id && !!s.generation_id && outKeys.has(s.generation_id)), new Map(own.map((r) => [r.id, r])), rows), sort);
     entryTotal = order.length;
     outputTotal = outOrder.length;
@@ -353,11 +378,14 @@ export async function listSaved(
       ids.length ? db.items(userId, ids) : Promise.resolve(new Map<string, TrendingItem>()),
       genIds.length ? db.ownRows(userId, genIds) : Promise.resolve([] as OwnRow[]),
     ]);
-    const all = sortEntries(filterEntries(groupSaves(saves, items, rows), f), sort);
+    const fill = async (es: readonly SavedEntry[]) => entriesWithViral(es, await viralOf(db, [...new Set(es.map((e) => e.item.id))]));
+    const byViral = sort === "trending" || sort === "trending_now";
+    const passing = filterEntries(groupSaves(saves, items, rows), f);
+    const all = sortEntries(byViral ? await fill(passing) : passing, sort);
     const grouped = groupOutputs(saves, new Map(own.map((r) => [r.id, r])), rows);
     const names = f.q.trim() && grouped.length ? await db.characterNames(userId) : new Map<string, string>();
     const allOut = sortOutputs(filterOutputs(grouped, f, names), sort);
-    entries = cut(all);
+    entries = byViral ? cut(all) : await fill(cut(all));
     outputs = cut(allOut);
     entryTotal = all.length;
     outputTotal = allOut.length;
@@ -402,13 +430,14 @@ async function windowFromTargets(
   const keys = new Set(page.map((t) => t.key));
   const outKeys = new Set(outPage);
   const ids = [...new Set(page.map((t) => t.id))];
-  const [items, pointers, own] = await Promise.all([
+  const [items, pointers, own, mult] = await Promise.all([
     ids.length ? db.items(userId, ids) : Promise.resolve(new Map<string, TrendingItem>()),
     ids.length || outPage.length ? db.saves(userId, { ...(scope ? { folderIds: scope } : {}), itemIds: ids, generationIds: outPage }) : Promise.resolve([] as SaveRow[]),
     outPage.length ? db.ownRows(userId, outPage) : Promise.resolve([] as OwnRow[]),
+    viralOf(db, ids),
   ]);
   const saves = inOwn(pointers, rows);
-  const entries = sortEntries(groupSaves(saves.filter((s) => keys.has(targetOf(s) ?? "")), items, rows), o.sort);
+  const entries = entriesWithViral(sortEntries(groupSaves(saves.filter((s) => keys.has(targetOf(s) ?? "")), items, rows), o.sort), mult);
   const outputs = sortOutputs(groupOutputs(saves.filter((s) => !s.item_id && !!s.generation_id && outKeys.has(s.generation_id)), new Map(own.map((r) => [r.id, r])), rows), o.sort);
   const most = Math.max(order.length, outOrder.length);
   db.ask([...new Set(entries.map((e) => e.item.id))]);
@@ -1154,6 +1183,10 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
       }
       const withC = await withCopies(userId, got, admin);
       return new Map(withC.map((i) => [i.id, i]));
+    },
+    async viral(ids) {
+      const { libraryViralOf } = await import("@/lib/trending/libraryHistory");
+      return libraryViralOf(admin, ids);
     },
     async ownsCharacter(userId, id) {
       const { data, error } = await admin.from("characters").select("id").eq("user_id", userId).eq("id", id).limit(1);

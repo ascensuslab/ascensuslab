@@ -7,6 +7,20 @@
 -- read policy (user_id = (select acting_account_id())), and is published to supabase_realtime with no column list.
 -- A second run changes nothing.
 --
+-- APPLIED 2026-12-14 on production (ufjvirqpzggpmxshkssd) through the Management API, on Bartolic's card tap "Merge and
+-- apply the SQL" (14:22:40Z). Backup confirmed first: newest daily backup 2026-12-14 01:22Z COMPLETED (PITR off); 0
+-- generations in flight.
+--   PART 1 at 14:23:04Z, one transaction. Check 0a right after (one transaction, never committed — 0 rows kept): a row
+--     naming a run of the account → started_by = the run's (9834611f…); a non-uuid run id → null, inserted; a given
+--     started_by → kept; the same run id under another account → null; no run → null.
+--   PART 2 at 14:23:31Z, alone: indisvalid = true, indisready = true.
+--   PART 3 14:24–14:25Z: 1,959 ids (5 more than at writing: rows made before the trigger), 20 calls of ≤ 100, 2 s apart;
+--     0 live postgres_changes subscriptions on generations at every call: 1,959 filled, 0 skipped. 3a → 0 ids.
+--     ANALYZE public.generations. 2,123 of 6,525 rows now carry started_by (the rest: made before 2026-11-05, or no run).
+--   Check 2: 0 rows where started_by differs from its run's. Check 3 as `authenticated` (admin claims), one person's
+--     older page: Index Scan using generations_user_started_by_idx, Index Cond (user_id, started_by, created_at), 1.1 ms /
+--     200 buffers (before: 8.6 ms / 5,733 buffers, the account's rows walked).
+--
 -- Why: who made an output lives on its RUN (workflow_runs.started_by, stamped since 2026-11-05 — team accounts); the
 -- generations a workflow step writes never got it (generations.started_by is stamped only by /api/models/run, e.g. a
 -- Studio carousel's slides, a Playground run). 14-12: 164 of 6,518 rows carry it; 1,954 more have a run that names its

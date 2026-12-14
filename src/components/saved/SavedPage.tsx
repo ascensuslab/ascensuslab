@@ -26,6 +26,8 @@
 // at a time; a page joins only where the loaded ones end — appendSavedPage). A filter, a sort or Select all needs every
 // entry: the rest loads first (pages of LIST_MAX). A write's re-read keeps the loaded window (up to LIST_MAX) so the grid
 // does not shrink under the reader.
+// SV1 (2026-12-14): Sort also ranks as the Trending Hub does (model isRankSort). The grid keeps Saved newest until every
+// reel is in, then takes its order once; a write's re-read brings the whole loaded window back before it shows.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -44,14 +46,15 @@ import { clearInputs } from "@/components/trending/copy/useCopyData";
 import { ActionSetBar, PhoneActionBar, PhoneSelSummary, ToolsSaved } from "@/components/trending/TrendingSelect";
 import { countWordsOf, setShapeOf } from "@/components/trending/panel/panelModel";
 import TrendingReels, { type GridRow } from "@/components/trending/TrendingReels";
-import { CharacterChips, CharacterDrop, Count, Drop, FilterSheetFrame, MenuRow, Seg, SheetGroup } from "@/components/trending/TrendingFilter";
+import { CharacterChips, CharacterDrop, Chips, Count, Drop, FilterSheetFrame, MenuRow, Seg, SheetGroup } from "@/components/trending/TrendingFilter";
 import { useDoneMarksRead, useOurCharacters } from "@/components/trending/useTrendingContext";
 import { useProfiles } from "@/components/trending/TrendingProfiles";
 import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, savedAddedTagOf, savedTagOf, isDoneFor, shortName, tileFlagOf, tileOf, toggleOf, withOfmTile, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
-import { LIST_MAX, LIST_PAGE, MORE_NONE, SAVED_COPY, appendSavedPage, ctPasses, entryIdOf, entryMedia, entryPasses, filterEntries, findNode, keepPassing, moreCount, outputPasses, readSavedUrl, savedSearch, signedSaveOf, sortEntries, usableMore, windowedList, type SavedEntry, type SavedEntryFile, type SavedMore, type SavedMoreCtx, type SavedSort, type SavedUrl } from "@/lib/saved/model";
+import { LIST_MAX, LIST_PAGE, MORE_NONE, SAVED_COPY, SORTS, appendSavedPage, ctPasses, entryIdOf, entryMedia, entryPasses, filterEntries, findNode, isRankSort, keepPassing, moreCount, outputPasses, readSavedUrl, savedSearch, signedSaveOf, sortEntries, usableMore, windowedList, type SavedEntry, type SavedEntryFile, type SavedMore, type SavedMoreCtx, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { pinnedOf } from "@/lib/saved/pinned";
 import { SAVED_DROP_COPY, SV_AUDIT_COPY, ancestorsOf, countTextOf, dragDataOf, dragItemsOf, dropPlanOf, moveDetailOf, moveGroupsOf, outSavesOf, readDragData, remadeOf, runsOfEntry, saveCharacterOf, selectAllMissingOf, type DragItems, type OutTile } from "@/components/saved/savedView";
+import { SAVED_SORT_TIP, SAVED_SORT_WORD } from "@/components/saved/savedSort";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
 import SaveGuardDialog from "@/components/saved/SaveGuardDialog";
@@ -87,6 +90,7 @@ import {
   onOutputsChanged,
   readSavedFirst,
   readSavedList,
+  readSavedWindow,
   renameSavedFolder,
   saveOutputsToFolder,
   saveToFolder,
@@ -134,7 +138,6 @@ const TYPE_OPTS = [
   { key: "output", label: SAVED_COPY.typeOutputs },
 ];
 type TypeKey = "reel" | "carousel" | "output";
-const SORT_LABEL: Record<SavedSort, string> = { saved: SAVED_COPY.sortSaved, posted: SAVED_COPY.sortPosted, length: SAVED_COPY.sortLength };
 
 type ListState = { key: string; data: ListAnswer | null; error: string | null; setup: boolean };
 /** one Saved entry as a row — `item.id` = the ENTRY's id (a picture `<id>#<n>`; every set verb and route takes it),
@@ -218,12 +221,19 @@ export default function SavedPage() {
   useEffect(() => {
     loaded.current = { key: list.key, n: list.data ? list.data.offset + list.data.limit : 0 };
   }, [list]);
+  // SV1: under a Trending Hub sort the re-read brings back every page that was loaded (the order would jump otherwise)
+  const ranked = isRankSort(url.sort);
+  const rankedNow = useRef(ranked);
+  useEffect(() => {
+    rankedNow.current = ranked;
+  }, [ranked]);
   useEffect(() => {
     if (trashView) return; // Saved › Trash reads its own (TrashView)
     let on = true;
     const keep = loaded.current.key === listKey ? loaded.current.n : 0;
     // SP-W5 16: the document's early first page when it is this read (useSaved readSavedFirst, lib/early/savedEarly.ts)
     readSavedFirst(url.folder, sub, { limit: Math.min(LIST_MAX, Math.max(LIST_PAGE, keep)) })
+      .then((first) => (rankedNow.current ? readSavedWindow(first, url.folder, sub, keep) : first))
       .then((data) => on && setList({ key: listKey, data, error: null, setup: false }))
       .catch((e: unknown) => {
         if (!on) return;
@@ -247,6 +257,9 @@ export default function SavedPage() {
   // more pages to read (either list); `reelsMore` = the reels' own list goes on (the sentinel sits under the reels)
   const hasMore = !!data?.has_more;
   const reelsMore = !!data && data.offset + data.limit < data.entry_total;
+  // SV1: a Trending Hub sort ranks the whole list once — Saved newest until every reel is in (a page that fails: what is in)
+  const [pageFailed, setPageFailed] = useState<string | null>(null);
+  const gridSort: SavedSort = ranked && reelsMore && pageFailed !== listKey ? "saved" : url.sort;
   // the folder's own outputs (none in Trash — the server leaves them out)
   const outputs: SavedOutput[] | null = useMemo(() => (list.key === listKey && list.data ? (list.data.outputs ?? []) : null), [list, listKey]);
   const setup = tree.setup || list.setup;
@@ -363,9 +376,9 @@ export default function SavedPage() {
     [flt, today, makers, byId, rowById, withChar, marksRead, usesRead, madeOf, remadeRunsOf],
   );
   const keptEntries = useMemo(() => {
-    const list = entries ? sortEntries(filterEntries(entries, url), url.sort) : [];
+    const list = entries ? sortEntries(filterEntries(entries, url), gridSort, now) : [];
     return moreOn ? keepPassing(list, (e) => entryPasses(e, moreCtx)) : { kept: list, unread: 0 };
-  }, [entries, url, moreOn, moreCtx]);
+  }, [entries, url, gridSort, now, moreOn, moreCtx]);
   const shown: EntryRow[] = keptEntries.kept.map((e) => rowById.get(entryIdOf(e))).filter((r): r is EntryRow => !!r);
   const keptOutputs = useMemo(() => {
     const list = outputs ? sortOutputs(filterOutputs(outputs, url, charNames), url.sort) : [];
@@ -940,6 +953,7 @@ export default function SavedPage() {
         .catch(() => {
           // a page that did not come: the sentinel asks again when it next comes into view (Select all: a second press)
           paging.current = false;
+          setPageFailed(key);
         });
     },
     [data, listKey, url.folder, sub],
@@ -1013,11 +1027,11 @@ export default function SavedPage() {
   const countText = unread > 0 ? `${countShown} · ${SAVED_COPY.notChecked(unread)}` : countShown;
   const meta = tree.folders ? SAVED_COPY.meta(tree.reels, tree.folderCount, tree.outputs) : "";
   const sortDrop = (
-    <Drop label={SORT_LABEL[url.sort]} chosen={url.sort !== "saved"} title={SAVED_COPY.sort} control="sort">
+    <Drop label={SAVED_SORT_WORD[url.sort]} chosen={url.sort !== "saved"} title={SAVED_SORT_TIP[url.sort]} control="sort">
       {(close) => (
         <>
-          {(["saved", "posted", "length"] as SavedSort[]).map((k) => (
-            <MenuRow key={k} on={url.sort === k} label={SORT_LABEL[k]} data={k} onPick={() => (setUrl({ sort: k }), close())} />
+          {SORTS.map((k) => (
+            <MenuRow key={k} on={url.sort === k} label={SAVED_SORT_WORD[k]} title={SAVED_SORT_TIP[k]} data={k} onPick={() => (setUrl({ sort: k }), close())} />
           ))}
         </>
       )}
@@ -1292,7 +1306,7 @@ export default function SavedPage() {
           </SheetGroup>
           <div className="flt ph">{moreSections}</div>
           <SheetGroup label={SAVED_COPY.sort}>
-            <Seg phone label={SAVED_COPY.sort} opts={(["saved", "posted", "length"] as SavedSort[]).map((k) => ({ key: k, label: SORT_LABEL[k] }))} value={url.sort} onPick={(k) => setUrl({ sort: k as SavedSort })} />
+            <Chips filled data="sort" opts={SORTS.map((k) => ({ key: k, label: SAVED_SORT_WORD[k] }))} on={(k) => k === url.sort} onPick={(k) => setUrl({ sort: k as SavedSort })} />
           </SheetGroup>
           <SheetGroup label={SAVED_COPY.search}>{search(true)}</SheetGroup>
           {url.folder && <SheetGroup label={SAVED_COPY.includeSub}>{subToggle(true)}</SheetGroup>}

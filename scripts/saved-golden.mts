@@ -2352,7 +2352,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     check("(sp15) the route: Server-Timing in SAVED_LIST_TIMING_PARTS' order (gate first: the clock starts before the session), the same body NextResponse.json sent, the store timed",
       [TMm.SAVED_LIST_TIMING_PARTS, /export async function GET\(req: NextRequest\) \{\s*const t0 = performance\.now\(\);\s*const \{ user, refusal \} = await requireActiveUser\(\);/.test(route),
         /const body = JSON\.stringify\(\{ \.\.\.list, people \}\);/.test(route), /"Server-Timing": timingOf\(SAVED_LIST_TIMING_PARTS, t\)/.test(route), /listSaved\(timedSavedDb\(dbSaved\(admin, \{ columns: user\.actorColumns \}\), t\)/.test(route)],
-      [["gate", "folders", "shown", "saves", "items", "own", "names", "people", "list", "json", "bytes", "n"], true, true, true, true]);
+      [["gate", "folders", "shown", "saves", "items", "viral", "own", "names", "people", "list", "json", "bytes", "n"], true, true, true, true]);
   }
 }
 
@@ -2543,6 +2543,254 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /\{search\(false\)\}\s*<FiltersButton count=\{moreOn\}[^\n]*>\s*\{moreSections\}/.test(page), /<div className="flt ph">\{moreSections\}<\/div>/.test(page), /\{peopleRows\.length > 0 && \(\s*<PersonFilter/.test(page), /\{ct\.connected && <ChipFilter label=\{SAVED_COPY\.filterCt\}/.test(page),
     /useOutputCounts\(useMemo\(\(\) => \(flt\.remade && entries \?/.test(page), page.includes('import "@/components/ui/filters/filters.css";'),
   ], Array(6).fill(true));
+}
+
+// ── (sv1) 2026-12-14: the Trending Hub's sorts among the saves ──
+{
+  const { MemTrash } = await import("./saved-memdb");
+  const { SAVED_SORT_TIP, SAVED_SORT_WORD } = await import("@/components/saved/savedSort");
+  const T = await import("@/components/trending/trendingModel");
+  type Entry = import("@/lib/saved/model").SavedEntry;
+  type Stats = NonNullable<ReturnType<typeof memItem>["stats"]>;
+  const NOW = Date.parse("2026-12-14T12:00:00.000Z");
+  const ago = (d: number) => new Date(NOW - d * 86_400_000).toISOString();
+  const st = (o: Partial<Stats>): Stats => ({ views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null, ...o });
+  const entry = (id: string, saved: number, o: Parameters<typeof memItem>[1] = {}, slide: number | null = null): Entry => ({ item: memItem(id, { created_at: ago(5), ...o }), slide, saves: [], saved_at: ago(saved) });
+  const ids = (es: readonly Entry[]) => es.map(M.entryIdOf);
+  const by = (es: readonly Entry[], s: import("@/lib/saved/model").SavedSort) => ids(M.sortEntries(es, s, NOW));
+  // old: 132x a year ago · hot: 76x yesterday · low: 0.4x · none: no multiplier, the most views · bare / bare2: no number at all
+  const eng = { likes: 100, comments: 0, shares: 0, saves: 0 };
+  const list = [
+    entry("bare2", 9), entry("low", 1, { stats: st({ ...eng, views: 1000, likes: 900, viral_multiplier: 0.4, posted_at: ago(2) }) }),
+    entry("hot", 7, { stats: st({ ...eng, views: 2000, likes: 200, viral_multiplier: 76, posted_at: ago(1) }) }),
+    entry("old", 8, { stats: st({ ...eng, views: 3000, likes: 300, viral_multiplier: 132, posted_at: ago(365) }) }),
+    entry("bare", 2), entry("none", 6, { stats: st({ views: 9000, likes: null, posted_at: ago(3) }) }),
+  ];
+  check("(sv1) Trending (all time): 132x before 76x before 0.4x; Trending now: the age wears it; without a multiplier last, saved newest first", [by(list, "trending"), by(list, "trending_now")], [
+    ["old", "hot", "low", "bare", "none", "bare2"], ["hot", "low", "old", "bare", "none", "bare2"],
+  ]);
+  check("(sv1) Most viewed · Most liked: high to low, an unknown number (hidden likes) last, saved newest first", [by(list, "views"), by(list, "likes")], [["none", "old", "hot", "low", "bare", "bare2"], ["low", "old", "hot", "bare", "none", "bare2"]]);
+  const same = [entry("a", 3, { stats: st({ views: 5, viral_multiplier: 2 }) }), entry("b", 1, { stats: st({ views: 5, viral_multiplier: 2 }) }), entry("z", 1, { stats: st({ views: 5, viral_multiplier: 2 }) })];
+  check("(sv1) ties: the last saved first, then the id (never the Hub's added date)", (["trending", "views"] as const).map((s) => by([...same].reverse(), s)), [["b", "z", "a"], ["b", "z", "a"]]);
+  check("(sv1) no multiplier in the list: views per hour since posting, as in the Hub", by([entry("slow", 1, { stats: st({ views: 1000, posted_at: ago(10) }) }), entry("fast", 2, { stats: st({ views: 500, posted_at: ago(1) }) })], "trending"), ["fast", "slow"]);
+  const post = { type: "carousel" as const, stats: st({ views: null, likes: 250 }), media: [0, 1].map(() => ({ ...memItem("x").media[0], kind: "image" as const })) };
+  check("(sv1) a carousel and one of its pictures: the post's own numbers; no views → last under Most viewed", [by([...list, entry("post", 4, post), entry("post", 5, post, 1)], "likes").slice(0, 5), by([...list, entry("post", 4, post)], "views").slice(-3)], [["low", "old", "post", "post#2", "hot"], ["bare", "post", "bare2"]]);
+  const rows = T.reelRowsOf(list.filter((e) => e.item.stats?.viral_multiplier).map((e) => e.item), [], null, []);
+  const opts = { median: T.medianEngagement(rows), now: NOW };
+  check("(sv1) the same order as the Trending Hub's own comparator on the same reels; nothing dropped, the list given untouched", [
+    ...(["trending_now", "trending", "views", "likes"] as const).map((s) => JSON.stringify([...rows].sort(T.sortRows(s, opts)).map((r) => r.item.id)) === JSON.stringify(by(list.filter((e) => e.item.stats?.viral_multiplier), s))), by(list, "trending").length, list[0].item.id,
+  ], [true, true, true, true, 6, "bare2"]);
+
+  // the store: over the whole list, whatever the page
+  const mem = new MemSaved();
+  mem.gens = new Map();
+  const tr = new MemTrash(mem);
+  const O = (n: number) => `00000000-0000-4000-8000-0000000007${String(n).padStart(2, "0")}`;
+  const f = await S.createFolder(mem, U, "sorts", null);
+  for (let i = 0; i < 7; i++) {
+    const id = `profile:instagram:S${i}`;
+    mem.store.set(id, memItem(id, { stats: st({ views: [10, 70, 30, 60, 20, 50, 40][i], viral_multiplier: i + 1 }) }));
+    await S.saveItems(mem, U, f.id, [id]);
+  }
+  for (const n of [1, 2, 3]) {
+    tr.add(U, O(n), { created_at: `2026-10-2${4 - n}T08:00:00.000Z` });
+    await S.saveOutputs(mem, U, f.id, [O(n)]);
+  }
+  const page = async (sort: import("@/lib/saved/model").SavedSort, offset = 0) => S.listSaved(mem, U, f.id, { filters: { sort }, offset, limit: 3 });
+  check("(sv1) listSaved: Most viewed over the whole list, cut page by page", [(await page("views")).entries, (await page("views", 3)).entries, (await page("views", 6)).entries].map((es) => es.map((e) => e.item.stats!.views)), [[70, 60, 50], [40, 30, 20], [10]]);
+  const outs = await Promise.all(M.SORTS.map(async (s) => (await page(s)).outputs.map((o) => Number(o.row.id.slice(-2)))));
+  check("(sv1) the outputs keep Saved newest under the four; posted as before", M.SORTS.slice(0, 6).map((s, i) => [s, JSON.stringify(outs[i]) === JSON.stringify(outs[0])]), [["saved", true], ["trending_now", true], ["trending", true], ["views", true], ["likes", true], ["posted", false]]);
+
+  // the URL and the menu
+  const url = (q: string) => M.readSavedUrl(new URLSearchParams(q));
+  check("(sv1) the URL: every sort round trips, the default never written; unknown (and the Hub's own latest / newest) → the default; none of the new ones is a windowed read", [
+    M.SORTS.map((s) => M.savedSearch(url(`sort=${s}`))), M.SORTS.every((s) => url(M.savedSearch(url(`sort=${s}`))).sort === s), ["best", "latest", "newest", "TRENDING", ""].map((s) => url(`sort=${s}`).sort),
+    M.SORTS.filter((s) => M.windowedList({ type: null, character: null, q: "" }, s)), M.readListQuery(new URLSearchParams("sort=likes")).filters.sort,
+  ], [["", "sort=trending_now", "sort=trending", "sort=views", "sort=likes", "sort=posted", "sort=length"], true, Array(5).fill("saved"), ["saved"], "likes"]);
+  check("(sv1) the menu: its order, the Hub's words and tips, a tip on every row", [
+    M.SORTS.map((s) => SAVED_SORT_WORD[s]), M.SORTS.filter(M.isRankSort).every((s) => SAVED_SORT_WORD[s] === T.SORT_WORD[s] && SAVED_SORT_TIP[s] === T.SORT_TIP[s]), M.SORTS.every((s) => SAVED_SORT_TIP[s].length > 0),
+  ], [["Saved newest", "Trending now", "Trending (all time)", "Most viewed", "Most liked", "Posted newest", "Length"], true, true]);
+  // ~2,600 saves
+  const many = Array.from({ length: 2600 }, (_, i) => entry(`m${i}`, i / 100, { stats: st({ views: (i * 7919) % 100_003, likes: i, comments: 0, shares: 0, saves: 0, viral_multiplier: ((i * 31) % 997) / 10, posted_at: ago(i % 400) }) }));
+  const t0 = performance.now();
+  const n = M.sortEntries(many, "trending_now", NOW).length;
+  const ms = performance.now() - t0;
+  check("(sv1) 2,600 saves ranked well under 250 ms", [n, ms < 250], [2600, true]);
+}
+
+// ── (sv2) 2026-12-14: the ↗ of the followed profiles' reels, as in the Trending Hub; Posted newest by the posting day ──
+{
+  const { storedSource } = await import("@/lib/trending/stored");
+  const H = await import("@/lib/trending/libraryHistory");
+  const { SHARED_ITEMS_KEY } = await import("@/lib/trending/store");
+  type Row = Record<string, unknown>;
+  type Item = ReturnType<typeof memItem>;
+  type Admin = Parameters<typeof H.libraryViralOf>[0];
+  const ago = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+  const st = (o: Row) => ({ views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null, ...o }) as unknown as NonNullable<Item["stats"]>;
+  /** PostgREST as these reads use it: the filters, `alias:raw->a->b`, the order, ≤ 1 000 rows an answer; every request is
+   *  noted, `broken` refuses or hangs one */
+  const fake = (tables: Record<string, Row[]>, broken: (ask: string) => "error" | "hang" | null = () => null) => {
+    const asks: string[] = [];
+    let open = 0;
+    const most = { open: 0 };
+    const from = (table: string) => {
+      const keep: ((r: Row) => boolean)[] = [];
+      const told: string[] = [];
+      const orders: [string, boolean][] = [];
+      let cols = "", a = 0, z = 999;
+      const at = (r: Row, path: string) => path.split("->").reduce<unknown>((v, k) => (v && typeof v === "object" ? (v as Row)[k] : undefined), r) ?? null;
+      const q = {
+        select: (c: string) => ((cols = c), q),
+        eq: (c: string, v: unknown) => (told.push(`${c}=${String(v)}`), keep.push((r) => r[c] === v), q),
+        is: (c: string) => (keep.push((r) => r[c] == null), q),
+        gt: (c: string, v: number) => (keep.push((r) => (r[c] as number) > v), q),
+        or: () => (keep.push((r) => r.copy_status !== "failed"), q),
+        in: (c: string, v: readonly unknown[]) => (told.push(`${c} in ${v.length}`), keep.push((r) => v.includes(r[c])), q),
+        order: (c: string, o: { ascending: boolean }) => (orders.push([c, o.ascending]), q),
+        limit: (n: number) => ((z = n - 1), q),
+        range: (x: number, y: number) => ((a = x), (z = y), q),
+        then: (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) => {
+          const ask = `${table} ${told.join(" ")}${a ? ` from ${a}` : ""}`;
+          asks.push(ask);
+          most.open = Math.max(most.open, ++open);
+          const how = broken(ask);
+          const answer = () => {
+            open--;
+            if (how === "error") return { data: null, error: { message: "canceling statement due to statement timeout", code: "57014" } };
+            const rows = tables[table].filter((r) => keep.every((f) => f(r)));
+            rows.sort((x, y) => orders.reduce((d, [c, up]) => d || String(x[c]).localeCompare(String(y[c])) * (up ? 1 : -1), 0));
+            return { data: rows.slice(a, Math.min(z + 1, a + 1000)).map((r) => Object.fromEntries(cols.split(",").map((c) => c.trim()).map((c) => [c.split(":")[0], at(r, c.split(":")[1] ?? c)]))), error: null };
+          };
+          return (how === "hang" ? new Promise(() => {}) : new Promise((go) => setTimeout(go, 1)).then(answer)).then(ok, no);
+        },
+      };
+      return q;
+    };
+    return { admin: { from } as unknown as Admin, asks, most };
+  };
+  const rowOf = (id: string, handle: string | null, stats: Row | null, o: Row = {}): Row => {
+    const raw = { ...memItem(id, { source: handle ? "profile" : "telegram" }), ...(stats ? { stats: st(stats) } : {}), created_at: ago(1) };
+    return { id, raw, files: null, status: "todo", models_done: [], source: raw.source, network: "instagram", type: "reel", media_count: 1, profile_handle: handle, profile_models: null, agency_created_at: raw.created_at, copy_status: "done", copy_attempts: 0, deleted_at: null, ...o };
+  };
+  const prof = (handle: string, o: Row = {}): Row => ({ handle, network: "instagram", country: "US", raw: { handle }, avatar_url: null, avatar_key: null, models: null, stored_reels: 0, stored_posts: 0, position: 0, removed_at: null, ...o });
+  const P = (h: string, n: number) => `profile:instagram:${h}${n}`;
+
+  // ana: 1,205 reels, the strongest among the OLDEST (past the first 1,000 rows read), one the mirror sent a number for,
+  // one without views, one deleted from the Hub but still saved; bea: 5 reels + one of ana's shared; zed: not followed
+  const items: Row[] = Array.from({ length: 1205 }, (_, i) => rowOf(P("ana", i), "ana", { views: i === 1200 ? 90_000 : 100 + ((i * 37) % 400), posted_at: ago(2 + i) }, { agency_created_at: ago(1 + i / 1000) }));
+  (items[3].raw as { stats: Row }).stats.viral_multiplier = 52.7;
+  (items[4].raw as { stats: Row }).stats.views = null;
+  items.push(rowOf(P("ana", 9000), "ana", { views: 3000, posted_at: ago(6.5) }, { deleted_at: ago(0) }));
+  for (let i = 0; i < 5; i++) items.push(rowOf(P("bea", i), "bea", { views: [900, 100, 120, 140, 5000][i], posted_at: ago(3 + i * 3) }));
+  for (let i = 0; i < 6; i++) items.push(rowOf(P("zed", i), "zed", { views: 100 * (i + 1), posted_at: ago(3 + i) }));
+  items.push(rowOf("-100:77", null, { views: 9, viral_multiplier: 7.7, posted_at: ago(3) }), rowOf("-100:78", null, { views: 9, posted_at: ago(3) }));
+  const tables = { trending_items: items, trending_profiles: [prof("ana"), prof("bea", { raw: { handle: "bea", [SHARED_ITEMS_KEY]: [P("ana", 10)] } }), prof("zed", { removed_at: ago(9) })] };
+
+  // what the Hub shows on those reels (stored.ts profileReels, every page)
+  const hub = new Map<string, number | null>();
+  const hubSrc = storedSource(fake(tables).admin, { ask: () => {} });
+  for (const h of ["bea", "ana"]) {
+    let cursor: string | undefined;
+    do {
+      const p: Awaited<ReturnType<typeof hubSrc.profileReels>> = await hubSrc.profileReels(h, { limit: 100, ...(cursor ? { cursor } : {}) });
+      for (const it of p!.items) if (it.profile?.handle === h) hub.set(it.id, it.stats?.viral_multiplier ?? null);
+      cursor = p!.next_cursor ?? undefined;
+    } while (cursor);
+  }
+  H.resetLibraryHistory();
+  const db = fake(tables);
+  const everyId = items.map((r) => String(r.id));
+  const got = await H.libraryViralOf(db.admin, everyId);
+  const listed = [...hub.keys()].filter((id) => id !== P("ana", 3));
+  check("(sv2) every reel of two followed profiles (1,205 and 5, one shared): the Hub's own number, to the decimal", [listed.length, listed.filter((id) => (got.get(id) ?? null) !== hub.get(id)), hub.get(P("ana", 1200))! > 1], [1209, [], true]);
+  check("(sv2) a number the mirror sent is not computed; no views → none; a trend's reel (no profile) is not asked; a profile no longer followed → none; a reel deleted from the Hub, still saved → the same rule", [
+    got.has(P("ana", 3)), got.get(P("ana", 4)) ?? null, got.has("-100:78"), got.get(P("zed", 0)) ?? null, (got.get(P("ana", 9000)) ?? 0) > 1,
+  ], [false, null, false, null, true]);
+  const libs = db.asks.filter((a) => a.includes("profile_handle="));
+  check("(sv2) over 1,000 rows: a second read of that library; one read of the profiles", [libs.filter((a) => a.includes("=ana")).length, libs.filter((a) => a.includes("=ana from 1000")).length, db.asks.filter((a) => a.startsWith("trending_profiles")).length], [2, 1, 1]);
+  db.asks.length = 0;
+  const again = await H.libraryViralOf(db.admin, [P("ana", 7), P("bea", 0)]);
+  check("(sv2) the next page: the reels' own light read alone, the libraries kept", [db.asks, again.get(P("ana", 7)) === hub.get(P("ana", 7))], [["trending_items id in 2 source=profile type=reel"], true]);
+  await H.libraryViralOf(db.admin, [P("ana", 7)], Date.now() + H.HISTORY_TTL_MS);
+  check("(sv2) … until HISTORY_TTL_MS", db.asks.filter((a) => a.includes("profile_handle=ana")).length, 2);
+
+  // many profiles: pages asked together share the reads, ≤ HISTORY_PARALLEL open
+  const wide = Array.from({ length: 90 }, (_, p) => Array.from({ length: 30 }, (_, i) => rowOf(P(`w${p}x`, i), `w${p}x`, { views: 100 + i, posted_at: ago(2 + i) }))).flat();
+  const w = fake({ trending_items: wide, trending_profiles: Array.from({ length: 90 }, (_, p) => prof(`w${p}x`)) });
+  H.resetLibraryHistory();
+  const wids = wide.map((r) => String(r.id)).slice(0, 2600);
+  const threes = await Promise.all([wids.slice(0, 1000), wids.slice(1000, 2000), wids.slice(2000)].map((x) => H.libraryViralOf(w.admin, x)));
+  check("(sv2) 2,600 saves over their profiles, three pages at once: 26 light reads + one read a library, every reel with its number", [
+    w.asks.filter((a) => a.includes("id in")).length, w.asks.filter((a) => a.includes("profile_handle=")).length, threes.reduce((n, m) => n + [...m.values()].filter((v) => v !== null).length, 0), w.most.open <= H.HISTORY_PARALLEL + 3,
+  ], [26, 87, 2600, true]);
+
+  // a failed read: that profile's reels alone go without, asked again the next time; everything down → the list still answered
+  const warn = console.warn;
+  const said: string[] = [];
+  console.warn = (...x: unknown[]) => void said.push(x.join(" "));
+  try {
+    let down = true;
+    const half = fake(tables, (a) => (down && a.includes("profile_handle=ana") ? "error" : null));
+    H.resetLibraryHistory();
+    const one = await H.libraryViralOf(half.admin, [P("ana", 7), P("bea", 0)]);
+    down = false;
+    const two = await H.libraryViralOf(half.admin, [P("ana", 7)]);
+    check("(sv2) a library that can't be read: its reels alone without a number, said once, read again the next time", [one.has(P("ana", 7)), one.get(P("bea", 0)) === hub.get(P("bea", 0)), two.get(P("ana", 7)) === hub.get(P("ana", 7)), said.length], [false, true, true, 1]);
+
+    const stuck = fake(tables, (a) => (a.includes("profile_handle=ana") ? "hang" : null));
+    H.resetLibraryHistory();
+    const clock = globalThis.setTimeout;
+    globalThis.setTimeout = ((f: () => void, ms?: number) => clock(f, ms === H.HISTORY_WAIT_MS ? 50 : ms)) as typeof setTimeout;
+    const late = await H.libraryViralOf(stuck.admin, [P("ana", 7), P("bea", 0)]).finally(() => (globalThis.setTimeout = clock));
+    check("(sv2) a library read that never answers is given up after HISTORY_WAIT_MS (8 s)", [late.has(P("ana", 7)), late.get(P("bea", 0)) === hub.get(P("bea", 0)), H.HISTORY_WAIT_MS], [false, true, 8000]);
+
+    // listSaved over the same store
+    const mem = new MemSaved() as InstanceType<typeof MemSaved> & { viral?: (ids: readonly string[]) => Promise<ReadonlyMap<string, number | null>> };
+    const f = await S.createFolder(mem, U, "viral", null);
+    const picks = [P("ana", 1200), P("ana", 3), P("ana", 4), P("bea", 0), P("ana", 600)];
+    for (const id of picks) {
+      mem.store.set(id, items.find((r) => r.id === id)!.raw as Item);
+      await S.saveItems(mem, U, f.id, [id]);
+    }
+    const numbers = async (filters: Partial<import("@/lib/saved/model").SavedFilters> = {}, limit?: number) => (await S.listSaved(mem, U, f.id, { filters, limit })).entries.map((e) => [e.item.id, e.item.stats?.viral_multiplier ?? null]);
+    const want = (id: string) => [id, id === P("ana", 3) ? 52.7 : hub.get(id)];
+    const plain = await numbers();
+    const good = fake(tables);
+    const asked: number[] = [];
+    mem.viral = (x) => (asked.push(x.length), H.libraryViralOf(good.admin, x));
+    for (const fn of [true, false]) {
+      mem.shownFn = fn;
+      const saved = await numbers();
+      check(`(sv2) listSaved, its first page${fn ? "" : " (without the shown targets' function)"}: the same entries in the same order, each with the Hub's number (the mirror's kept, none without views)`, [saved.map((x) => x[0]), saved], [plain.map((x) => x[0]), plain.map((x) => want(x[0] as string))]);
+    }
+    const ranked = (await numbers({ sort: "trending" }, 2)).map((x) => x[0]);
+    check("(sv2) Trending (all time) ranks on it: the computed numbers beside the mirror's", [ranked, hub.get(P("ana", 1200))! > 52.7], [[P("ana", 1200), P("ana", 3)], true]);
+    asked.length = 0;
+    await numbers({ sort: "likes" }, 2);
+    await numbers({ q: "rain" }, 3);
+    await numbers({ sort: "trending_now" }, 2);
+    check("(sv2) the numbers asked for: the page's reels only; every one under a Trending sort", asked, [2, 3, 5]);
+    check("(sv2) the store's items are never rewritten", (mem.store.get(P("ana", 1200)) as Item).stats?.viral_multiplier ?? null, null);
+    said.length = 0;
+    mem.viral = async () => { throw new Error("db down"); };
+    check("(sv2) every read down: the list as it was, no error, one line in the log", [await numbers(), said.length], [plain, 1]);
+  } finally {
+    console.warn = warn;
+  }
+  check("(sv2) the wiring: dbSaved reads them from lib/trending/libraryHistory.ts", /async viral\(ids\) \{[\s\S]{0,160}libraryViralOf\(admin, ids\)/.test(await (await import("node:fs/promises")).readFile("src/lib/saved/store.ts", "utf8")), true);
+
+  // Posted newest: the day the reel went up, not the day it was added
+  const e = (id: string, added: number, posted: number | null, saved = 1): import("@/lib/saved/model").SavedEntry => ({ item: memItem(id, { created_at: ago(added), stats: posted === null ? null : st({ posted_at: ago(posted) }) } as Partial<Item>), slide: null, saves: [], saved_at: ago(saved) });
+  const posted = (es: import("@/lib/saved/model").SavedEntry[]) => M.sortEntries(es, "posted").map((x) => x.item.id);
+  const { SORT_TIP } = await import("@/components/trending/trendingModel");
+  const { SAVED_SORT_TIP } = await import("@/components/saved/savedSort");
+  check("(sv2) Posted newest: by stats.posted_at, else the day it was added; ties saved newest; its line on hover is the Hub's Latest", [
+    posted([e("added-last", 1, 300), e("fresh", 20, 2), e("unknown", 10, null), e("old", 5, 40)]), SAVED_SORT_TIP.posted === SORT_TIP.latest, SAVED_SORT_TIP.posted,
+  ], [["fresh", "unknown", "old", "added-last"], true, "Newest posted on the network first"]);
+  const same = ago(4);
+  const tie = (id: string, saved: number) => { const x = e(id, 1, null, saved); return { ...x, item: { ...x.item, stats: st({ posted_at: same }) } }; };
+  check("(sv2) … two posted at the same time: the last saved first", posted([tie("a", 5), tie("z", 1), tie("m", 3)]), ["z", "m", "a"]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

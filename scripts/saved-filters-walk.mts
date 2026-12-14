@@ -1,6 +1,7 @@
 // FL1 (2026-12-14) — Saved's Filters popover in a real browser, on fake data: scripts/saved-drag-walk.mts' way (the app's
 // own SavedPage bundled by esbuild; every request answered here, anything else refused — no database, no network), as a
 // team account connected to the Content Tracker, whose own row is the shared login « admin ».
+// SV1: then the Sort — its menu, the order against the numbers on the tiles, 2,600 reels in real pages, the phone's chips.
 //   PLAYWRIGHT_CORE=<…>/node_modules/playwright-core npx tsx scripts/saved-filters-walk.mts [a folder for the screenshots]
 
 import { createRequire } from "node:module";
@@ -41,6 +42,7 @@ import { createRoot } from "react-dom/client";
 import "@/app/rs.css"; import "@/app/stone.css"; import "@/app/hairline.css";
 import SavedPage from "@/components/saved/SavedPage";
 import { ToastHost } from "@/components/ui/feedback";
+import * as writes from "@/components/saved/useSaved";
 import { ViewToolsLayer, ViewToolsProvider } from "@/components/shell/ViewTools";
 import { TeamProvider } from "@/lib/useTeam";
 import { soloSeed } from "@/lib/team";
@@ -48,6 +50,7 @@ const people = ${JSON.stringify(PEOPLE)};
 const solo = new URL(location.href).searchParams.get("solo");
 const extra = Array.from({ length: Number(new URL(location.href).searchParams.get("extra") ?? 0) }, (_, i) => ({ id: "00000000-0000-4000-8000-0000000071" + String(i).padStart(2, "0"), name: "Person " + (i + 1) }));
 const seed = solo ? soloSeed(people[1].id, "Adam") : { ...soloSeed(people[0].id, "admin"), actor: people[1], mode: true, people: [...people, ...extra] };
+window.writes = writes;
 createRoot(document.getElementById("root")).render(<TeamProvider team={seed}><ViewToolsProvider><SavedPage /><ViewToolsLayer /></ViewToolsProvider><ToastHost /></TeamProvider>);
 `;
 const stubs: Plugin = {
@@ -95,6 +98,23 @@ const node = (id: string, name: string, character_id: string) => {
   return { id, parent_id: null, name, sort: 0, character_id, path: name, level: 1, count: mine(REELS) + mine(OUTS), total: mine(REELS) + mine(OUTS), outputs: mine(OUTS), children: [] };
 };
 const refs = (r: Row) => [{ folder_id: folderOf(r), folder: folderOf(r) === VAL ? "Valentine" : "Elena", saved_at: day(r.days), character_id: null, note: null, saved_by: r.by }];
+/** SV1: what the Trending Hub measured of each reel — 4 has no multiplier, 6 nothing at all */
+const ago = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+const stats = (o: Record<string, unknown>) => ({ views: null, likes: null, comments: 0, shares: 0, saves: 0, followers: null, posted_at: null, engagement_rate: null, measured_at: null, ...o });
+const STATS: Record<number, unknown> = {
+  1: stats({ views: 20_000, likes: 2000, viral_multiplier: 0.4, posted_at: ago(2) }), 2: stats({ views: 500_000, likes: 50_000, viral_multiplier: 76, posted_at: ago(1) }),
+  3: stats({ views: 900_000, likes: 90_000, viral_multiplier: 132, posted_at: ago(300) }), 4: stats({ views: 3_000_000, likes: null, posted_at: ago(9) }), 5: stats({ views: 100_000, likes: 10_000, viral_multiplier: 3.2, posted_at: ago(6) }),
+};
+/** SV1: > 0 = All saved holds that many reels, read in pages of the size asked, each after `slow` ms */
+let big = 0, slow = 0, failNext = false;
+const bigViews = (n: number) => ((n * 7919) % 100_003) * 10;
+const bigList = (offset: number, limit: number) => ({
+  folder: null, recursive: false, entry_total: big, output_total: 0, offset, limit, has_more: big > offset + limit, people: {}, outputs: [],
+  entries: Array.from({ length: Math.max(0, Math.min(limit, big - offset)) }, (_, i) => {
+    const n = offset + i + 1, e = listOf(null, 0, 5).entries[0];
+    return { ...e, item: { ...e.item, id: reelId(n), stats: stats({ views: bigViews(n), likes: n, viral_multiplier: (n % 900) / 10 + 1, posted_at: ago(n % 300) }) }, saved_at: new Date(Date.now() - n * 60_000).toISOString() };
+  }),
+});
 const listOf = (folder: string | null, offset: number, limit: number) => {
   const newest = <T extends Row>(rs: T[]) => rs.filter((r) => !folder || folderOf(r) === folder).sort((a, b) => a.days - b.days || a.n - b.n);
   const es = newest(REELS), os = newest(OUTS);
@@ -102,7 +122,7 @@ const listOf = (folder: string | null, offset: number, limit: number) => {
   return {
     folder: folder ? { id: folder, path: "Valentine" } : null, recursive: false, entry_total: es.length, output_total: os.length, offset, limit: n, has_more: Math.max(es.length, os.length) > offset + n, people: Object.fromEntries(PEOPLE.map((p) => [p.id, p.name])),
     entries: es.slice(offset, offset + n).map((r) => ({
-      item: { id: reelId(r.n), type: "reel", network: "instagram", country: "US", status: "todo", author_handle: "@a", original_url: "https://lab.test/x", caption: null, tags: [], model: null, models: [], models_done: [], added_by: { id: "x", name: "x" }, created_at: day(r.days), updated_at: day(r.days), media: [{ kind: "video", url: `https://lab.test/m/${r.n}.mp4`, poster_url: `https://lab.test/m/${r.n}.png`, width: 720, height: 1280, duration_seconds: 5 }], source: "telegram" },
+      item: { id: reelId(r.n), type: "reel", network: "instagram", country: "US", status: "todo", author_handle: "@a", original_url: "https://lab.test/x", stats: STATS[r.n], caption: null, tags: [], model: null, models: [], models_done: [], added_by: { id: "x", name: "x" }, created_at: day(r.days), updated_at: day(r.days), media: [{ kind: "video", url: `https://lab.test/m/${r.n}.mp4`, poster_url: `https://lab.test/m/${r.n}.png`, width: 720, height: 1280, duration_seconds: 5 }], source: "telegram" },
       slide: null, saves: refs(r), saved_at: day(r.days),
     })),
     outputs: os.slice(offset, offset + n).map((o) => ({
@@ -139,6 +159,9 @@ async function answer(route: any) {
   if (u.pathname === "/api/ct-export/status") return json({ items: (req.postDataJSON().items as { generation_id: string; media_index: number }[]).map((t) => ({ labId: `${t.generation_id}:${t.media_index}`, ok: true, ...(CT[Number(t.generation_id.slice(-4))] ? { state: CT[Number(t.generation_id.slice(-4))] } : {}) })) });
   if (u.pathname === "/api/saved/folders") return json(u.searchParams.get("only") === "holding" ? { holding: {} } : { folders: [node(VAL, "Valentine", V), node(ELENA, "Elena", E)], reels: REELS.length, outputs: OUTS.length, folder_count: 2, trash: { count: 0, ready: true } });
   if (u.pathname !== "/api/saved/items") return json({}, 404);
+  if (req.method() === "GET" && slow) await new Promise((f) => setTimeout(f, slow));
+  if (req.method() === "GET" && failNext && Number(u.searchParams.get("offset") ?? 0) > 0) return json({ error: "down" }, 500);
+  if (req.method() === "GET" && big) return json(bigList(Number(u.searchParams.get("offset") ?? 0), Number(u.searchParams.get("limit") ?? 60)));
   if (req.method() === "GET") return json(listOf(u.searchParams.get("folder"), Number(u.searchParams.get("offset") ?? 0), Number(u.searchParams.get("limit") ?? 60)));
   const b = req.postDataJSON();
   moved.push(b);
@@ -359,6 +382,97 @@ check("13 … and they filter", new URL(ph.url()).searchParams.get("who"), JOR);
 await ph.locator(".flt.ph .flt-clear").click();
 await ph.waitForTimeout(300);
 check("13 Clear filters", new URL(ph.url()).search.replace("&theme=dark", "").replace("?theme=dark", ""), `?folder=${VAL}`);
+// SV1: the Sort
+const sortBtn = page.locator('[data-control="sort"]');
+/** the reels in the grid's order (their pictures' numbers), and the ↗ each shows */
+const order = async () => {
+  await wait(350);
+  return ((await page.locator(".tr-tile").evaluateAll((ts: Element[]) => ts.map((t) => (t as HTMLElement).dataset.id))) as string[]).map((id) => Number(id.split(":")[1]));
+};
+const shownMult = () => page.locator(".tr-tile").evaluateAll((ts: Element[]) => ts.map((t) => /(\d[\d.]*)x/.exec((t as HTMLElement).innerText)?.[1] ?? null));
+const pickSort = async (k: string) => {
+  await sortBtn.click();
+  await page.locator(`.tr-menu [data-row="${k}"]`).click();
+};
+await open();
+check("14 Sort: Saved newest by default", [(await sortBtn.innerText()).trim(), search(), await order()], ["Saved newest", "", [1, 6, 2, 3, 4, 5]]);
+const outsBefore = (await page.locator(".fd-tile").evaluateAll((ts: Element[]) => ts.map((t) => (t as HTMLElement).dataset.key))) as string[];
+await sortBtn.click();
+await wait(200);
+check("14 the menu: seven rows, a line on hover for each", await page.locator(".tr-menu [data-row]").evaluateAll((e: Element[]) => e.map((x) => [(x as HTMLElement).innerText.trim(), (x as HTMLElement).title.length > 0])), ["Saved newest", "Trending now", "Trending (all time)", "Most viewed", "Most liked", "Posted newest", "Length"].map((w) => [w, true]));
+await shot("sort-menu-dark");
+await page.keyboard.press("Escape");
+await pickSort("trending");
+check("14 Trending (all time): the ↗ on the tiles goes down; without one last", [await order(), await shownMult(), search(), (await sortBtn.innerText()).trim()], [[3, 2, 5, 1, 6, 4], ["132", "76", "3.2", "0.4", null, null], "sort=trending", "Trending (all time)"]);
+check("14 the outputs: after the reels, saved newest as before", await page.locator(".fd-tile").evaluateAll((ts: Element[]) => ts.map((t) => (t as HTMLElement).dataset.key)), outsBefore);
+await shot("sort-trending-dark");
+await pickSort("trending_now");
+check("14 Trending now: yesterday's 76x before last year's 132x", [await order(), search()], [[2, 5, 1, 3, 6, 4], "sort=trending_now"]);
+await pickSort("views");
+check("14 Most viewed", [await order(), search()], [[4, 3, 2, 5, 1, 6], "sort=views"]);
+await pickSort("likes");
+check("14 Most liked: hidden likes last", [await order(), search()], [[3, 2, 5, 1, 6, 4], "sort=likes"]);
+await pickSort("posted");
+check("14 SV2 Posted newest: the day each went up (6, unknown: the day it was added, today)", [await order(), search()], [[6, 2, 1, 5, 4, 3], "sort=posted"]);
+await open(`folder=${VAL}&sort=views&who=${JOR}`);
+check("14 from the address, with a person: both hold", [await order(), (await shown())[1]], [[3, 6], "5 6"]);
+await open(`folder=${VAL}&sort=best`);
+check("14 an unknown sort: Saved newest", [(await sortBtn.innerText()).trim(), await order()], ["Saved newest", [1, 6, 2, 3, 4, 5]]);
+
+// 2,600 reels, every page 250 ms late
+big = 2600;
+slow = 250;
+/** every first row the grid showed since `watch()` */
+const watch = () => page.evaluate(() => {
+  const w = window as unknown as { seen: string[]; t?: number };
+  w.seen = [];
+  clearInterval(w.t);
+  w.t = window.setInterval(() => {
+    const k = [...document.querySelectorAll<HTMLElement>(".tr-tile")].slice(0, 6).map((t) => t.dataset.id!.split(":")[1]).join(" ");
+    if (k && w.seen.at(-1) !== k) w.seen.push(k);
+  }, 15);
+});
+const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen) as Promise<string[]>;
+const topViews = Array.from({ length: big }, (_, i) => i + 1).sort((a, b) => bigViews(b) - bigViews(a)).slice(0, 6).join(" ");
+await open("");
+await watch();
+const t0 = Date.now();
+await pickSort("views");
+await page.waitForFunction((want: string) => (window as unknown as { seen: string[] }).seen.at(-1) === want, topViews, { timeout: 30_000 });
+console.log(`     2,600 reels ranked ${Date.now() - t0} ms after the click (the pages themselves: ${asked.filter((a) => a === "GET /api/saved/items").length} reads, 250 ms each)`);
+await wait(600);
+check("15 2,600 reels: Saved newest until the last page, then the whole list's order, once", await seen(), ["1 2 3 4 5 6", topViews]);
+await watch();
+const t1 = Date.now();
+await pickSort("likes");
+await page.waitForFunction(() => (window as unknown as { seen: string[] }).seen.at(-1)?.startsWith("2600 "), null, { timeout: 30_000 });
+console.log(`     the next sort: ${Date.now() - t1} ms after the click`);
+await watch();
+asked.length = 0;
+await page.evaluate((a: [string, string]) => void (window as unknown as { writes: { saveOutputsToFolder: (f: string, rows: string[]) => unknown } }).writes.saveOutputsToFolder(a[0], [a[1]]), [VAL, uid(1)]);
+await wait(1500);
+check("15 a write's re-read: the window comes back whole, the order never moves", [asked.filter((a) => a === "GET /api/saved/items").length, await seen()], [4, ["2600 2599 2598 2597 2596 2595"]]);
+failNext = true;
+await open("sort=views");
+check("15 a page that fails: what is in is ranked", await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".tr-tile")].slice(0, 2).map((t) => Number(t.dataset.id!.split(":")[1]))), Array.from({ length: 60 }, (_, i) => i + 1).sort((a, b) => bigViews(b) - bigViews(a)).slice(0, 2));
+failNext = false;
+big = slow = 0;
+
+// the phone: one chip each
+await ph.goto(`https://lab.test/saved?folder=${VAL}&sort=trending&theme=dark`);
+await ph.waitForSelector(".tr-tile");
+await ph.waitForTimeout(700);
+await ph.locator('[data-tool="filter"]').click();
+await ph.waitForTimeout(500);
+const chips = ph.locator('[data-chips="sort"] button');
+check("16 the phone's sheet: seven chips, the chosen one lit", await chips.evaluateAll((e: Element[]) => e.map((x) => `${(x as HTMLElement).innerText.trim()}${x.classList.contains("on") ? "*" : ""}`)), ["Saved newest", "Trending now", "Trending (all time)*", "Most viewed", "Most liked", "Posted newest", "Length"]);
+await ph.locator('[data-chips="sort"]').scrollIntoViewIfNeeded();
+await ph.waitForTimeout(300);
+check("16 … none cut", await ph.evaluate(() => [...document.querySelectorAll('[data-chips="sort"] button')].every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && b.scrollWidth <= b.clientWidth + 1; })), true);
+await shot("phone-sort-dark", ph);
+await chips.nth(3).click();
+await ph.waitForTimeout(300);
+check("16 … and it sorts", new URL(ph.url()).searchParams.get("sort"), "views");
 check("no error in the page", errors, []);
 await browser.close();
 console.log(`${pass}/${pass + fail} OK`);
