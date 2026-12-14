@@ -596,9 +596,9 @@ export const HW_SOUND_LINE =
 /** OF1: what each picture is for — a place by its place (the bust / body places' grey words only for her grey swap
  *  pictures), an added picture by the reader (not read = one more picture of her face, as before OF1), an outfit only from
  *  the Outfits group; every picture of her (`her`) is never worn. Pure. */
-type HwJobs = { face: string[]; bust: string[]; body: string[]; outfit: string[]; prop: { token: string; url: string }[]; other: { token: string; what: string }[]; her: string[]; extras: string[]; grey: string[]; circle: string };
+type HwJobs = { face: string[]; bust: string[]; body: string[]; outfit: string[]; prop: { token: string; url: string }[]; other: { token: string; what: string }[]; her: string[]; extras: string[]; grey: string[]; plain: string[]; circle: string };
 function hwJobsOf(imgs: readonly { key: HwImageKey; url: string; token: string }[], sorted: HwSorted | null | undefined, grey: HwGrey | null | undefined): HwJobs {
-  const j: HwJobs = { face: [], bust: [], body: [], outfit: [], prop: [], other: [], her: [], extras: [], grey: [], circle: "" };
+  const j: HwJobs = { face: [], bust: [], body: [], outfit: [], prop: [], other: [], her: [], extras: [], grey: [], plain: [], circle: "" };
   // a press from before OF1 says nothing: its bust and body places were her grey swap pictures
   const g = grey ?? { bust: true, body: true };
   for (const i of imgs) {
@@ -617,12 +617,13 @@ function hwJobsOf(imgs: readonly { key: HwImageKey; url: string; token: string }
       j.bust.push(i.token);
       j.body.push(i.token);
       if (g.bust) j.grey.push(i.token);
+      else j.plain.push(i.token);
     } else if (i.key === "body") {
       j.body.push(i.token);
       if (g.body) {
         j.grey.push(i.token);
         j.circle = i.token;
-      }
+      } else j.plain.push(i.token);
     } else {
       const seen = sorted?.her[i.url];
       if (seen?.shows !== "other") j.extras.push(i.token);
@@ -651,7 +652,7 @@ const outfitWordsIn = (outfits: readonly HwOutfit[], sorted: HwSorted | null | u
  *  prompt should not focus on the depth map pose but on the body from the reference more"), with round 4's bust push for a
  *  big bust; the grey words only for the grey pictures. The Isa try D's line (final-isa/D-isa-pictures-skeleton-prompt.txt)
  *  made general. No body pictures: her body from her pictures. Pure. */
-function bodyLine(o: { body: readonly string[]; bust: readonly string[]; face: readonly string[]; grey: readonly string[]; circle: string; grades: HwBody | null; push: boolean }): string {
+function bodyLine(o: { body: readonly string[]; bust: readonly string[]; face: readonly string[]; grey: readonly string[]; plain?: readonly string[]; circle: string; grades: HwBody | null; push: boolean }): string {
   if (!o.body.length)
     return `BODY (most important): her body is exactly her body in ${and(o.face)}, in every frame, NOT the body of the woman in @Video1: her bust, waist, hips, thighs and butt have the same size and proportions as hers. The clothes never make her smaller or flatter. Her bust moves naturally with her movements.`;
   const b = and(o.body);
@@ -671,7 +672,9 @@ function bodyLine(o: { body: readonly string[]; bust: readonly string[]; face: r
     ? ` @Video1 gives only where her body is and how it moves, never its shape or size: wherever @Video1 shows a smaller chest, a wider waist or narrower hips, hers are still the bust, waist and hips from ${b}.`
     : ` @Video1 gives only where her body is and how it moves, never its shape or size: hers are always the bust, waist and hips from ${b}.`;
   const greyWords = o.grey.length ? ` The grey clothes in ${and(o.grey)} are never worn and never appear${o.circle ? `; the white circle in ${o.circle} only hides a face` : ""}.` : "";
-  return `BODY (most important): her body is exactly the body in ${b}, 1 to 1, in every frame and from every angle, NOT the body of the woman in @Video1${g ? "." : `: her bust, waist, hips, thighs and butt have the same size and proportions as in ${b}.`}${sizes}${shape}${video1} The clothes never make her smaller or flatter.${greyWords} ${o.push ? "Her breasts have real weight and move naturally with her movements." : "Her bust moves naturally with her movements."}`;
+  // OF9: her References pictures in the bust / body places (06 · 08, in white underwear): their clothes only show her shape
+  const plainWords = o.plain?.length ? ` The clothes in ${and(o.plain)} only show her shape: they are never worn and never appear.` : "";
+  return `BODY (most important): her body is exactly the body in ${b}, 1 to 1, in every frame and from every angle, NOT the body of the woman in @Video1${g ? "." : `: her bust, waist, hips, thighs and butt have the same size and proportions as in ${b}.`}${sizes}${shape}${video1} The clothes never make her smaller or flatter.${greyWords}${plainWords} ${o.push ? "Her breasts have real weight and move naturally with her movements." : "Her bust moves naturally with her movements."}`;
 }
 /** the first sentence of the reader's fit words (the Isa try D kept OUTFIT short: "a short outfit line worked better") */
 const firstSentence = (x: string): string => (x.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? x).trim();
@@ -767,7 +770,7 @@ export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?
     // HW1: her description, between her face and her body — the pictures stay the reference, the words fill in; OF1: then
     // the reader's figure sentence (the Isa try D said her figure here and again in BODY)
     ...(lookOf(description, o.sorted) ? [`HER LOOK: ${lookOf(description, o.sorted)}`] : []),
-    bodyLine({ body: j.body, bust: j.bust, face, grey: j.grey, circle: j.circle, grades: o.sorted?.grades ?? null, push: bigBust(o.sorted) }),
+    bodyLine({ body: j.body, bust: j.bust, face, grey: j.grey, plain: j.plain, circle: j.circle, grades: o.sorted?.grades ?? null, push: bigBust(o.sorted) }),
     outfitLine({ outfit: j.outfit, words: outfitWordsIn(outfits, o.sorted), wear: o.sorted?.wear ?? "", push: bigBust(o.sorted), bustWord: bustWordOf(o.sorted), body: j.body, bust: j.bust, her: j.her }),
     ...(j.prop.length ? [propsLine(j.prop, props, o.sorted)] : []),
     ...(j.other.length ? [otherLine(j.other)] : []),
@@ -812,7 +815,7 @@ function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?: 
     `SOUND: the sound is exactly the sound of @Video1, unchanged: the same speech and music at the same moments. ${and(all)} ${many ? "are" : "is"} silent and ${many ? "give" : "gives"} no sound.`,
     `FACE: she is the exact same person as in ${and(face)} in every frame, from every angle, in every expression. ${v.face} In every frame her hair is exactly as in ${face[0] ?? ""}: the same colour, length and style.`,
     ...(lookOf(description, o.sorted) ? [`HER LOOK: ${lookOf(description, o.sorted)}`] : []),
-    bodyLine({ body, bust: j.bust, face, grey: j.grey, circle: j.circle, grades: o.sorted?.grades ?? null, push: bigBust(o.sorted) }),
+    bodyLine({ body, bust: j.bust, face, grey: j.grey, plain: j.plain, circle: j.circle, grades: o.sorted?.grades ?? null, push: bigBust(o.sorted) }),
     outfitLine({ outfit: j.outfit, words: outfitWordsIn(outfits, o.sorted), wear: o.sorted?.wear ?? "", push: bigBust(o.sorted), bustWord: bustWordOf(o.sorted), body, bust: j.bust, her: [...all, ...j.her] }),
     ...(j.prop.length ? [propsLine(j.prop, props, o.sorted)] : []),
     ...(j.other.length ? [otherLine(j.other)] : []),

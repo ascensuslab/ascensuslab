@@ -68,6 +68,8 @@ export const TURN_SLOTS: readonly number[] = [1, 8, 9, 10, 11];
 /** the slot that is her face ★ (and her avatar) · the slot that is her body ★ */
 export const FACE_SLOT = 1;
 export const BODY_SLOT = 8;
+/** the slot that is her bust-up (Motion control's default bust, OF9) */
+export const BUST_UP_SLOT = 6;
 
 export function isSlot(n: unknown): n is number {
   return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= SLOT_COUNT;

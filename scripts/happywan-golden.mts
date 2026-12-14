@@ -708,6 +708,7 @@ const elena = her([
   asset({ url: S("e/02.png"), role: "extra", slot: 2, label: "Left profile" }),
   asset({ url: S("e/34.png"), role: "extra", label: "Three quarter left" }),
   asset({ url: S("e/14.png"), role: "extra", slot: 14, label: "Soft smile" }),
+  asset({ url: S("e/06.png"), role: "extra", slot: 6, label: "Bust-up" }),
   asset({ url: S("e/bust.png"), role: "extra", label: SWAP_BUST_LABEL }),
   asset({ url: S("e/body.png"), role: "extra", label: SWAP_BODY_LABEL }),
 ]);
@@ -716,18 +717,31 @@ await ok("S1 the engine: a Video Studio engine; her pictures by default as round
   assert.ok(isHwEngine(HW_ENGINE));
   assert.equal(studioKindOf(HW_ENGINE), "video");
   // OF6 (the owner 12-14 07:27Z: "by default append img1, img4 (the front bust up) and img 5 (the circled out knee up)"):
-  // her face ★, grey bust and grey body only — the angle and expressions places start empty, whatever she has
-  assert.deepEqual(hwHerDefaults(elena), { face: S("e/face.png"), angle: null, expressions: null, bust: S("e/bust.png"), body: S("e/body.png") }, "OF6: three places by default");
-  // Aria: no grey body → her body ★; her three-quarter and her Expressions ★ are not picked
+  // three places only — the angle and expressions places start empty, whatever she has. OF9 (08:48Z "i rather have the
+  // references from the references page be used"): her face 01, her bust-up 06 and her body front 08, not the grey swap pair
+  assert.deepEqual(hwHerDefaults(elena), { face: S("e/face.png"), angle: null, expressions: null, bust: S("e/06.png"), body: S("e/b8.png") }, "OF9: 01 · 06 · 08 by default");
+  // an empty 06 / 08: her grey swap picture; no grey body either: her body ★
+  const noSlots = her(elena.assets!.extra!.filter((a) => a.slot !== 6) as unknown as Asset[], { body: [asset({ url: S("e/b-star.png"), role: "body", is_default: true })] });
+  assert.deepEqual(hwHerDefaults(noSlots), { face: S("e/face.png"), angle: null, expressions: null, bust: S("e/bust.png"), body: S("e/body.png") }, "the grey pair when 06 / 08 are empty");
+  // Aria: no 06, no grey pair → no bust; her 08; her three-quarter and her Expressions ★ are not picked
   const aria = her([asset({ url: S("a/13.png"), role: "extra", label: "Face three-quarter" }), asset({ url: S("a/14.png"), role: "extra", slot: 14, label: "Soft smile" })], { expressions: [asset({ url: S("a/x.png"), role: "expressions", is_default: true })] });
   assert.deepEqual(hwHerDefaults(aria), { face: S("e/face.png"), angle: null, expressions: null, bust: null, body: S("e/b8.png") });
+  assert.equal(hwHerDefaults(her([], { body: [asset({ url: S("e/b-star.png"), role: "body", is_default: true })] })).body, S("e/b-star.png"), "no 08, no grey body: her body ★");
   assert.equal(hwHerDefaults(her([asset({ url: S("p/03.png"), role: "extra", slot: 3 }), asset({ url: S("p/02.png"), role: "extra", slot: 2 })])).angle, null);
   // the prompt of the three: @Image1 her face, @Image2 + @Image3 her body
   assert.match(hwPrompt({ control: "depthFace", refs: hwHerDefaults(elena), outfits: [{ url: S("w/o.jpg"), words: "pink top" }], grey: GREY }), /^Create a new video\. Use @Image1 for her face and identity, @Image2 and @Image3 for her body shape, and @Image4 for her outfit\./);
   assert.deepEqual(hwHerDefaults(null), { face: null, angle: null, expressions: null, bust: null, body: null });
   // OF1: her grey words only for her grey swap pictures (her "Bust, clothes grey" / "Body, no face, clothes grey")
-  assert.deepEqual(hwGreyOf(elena, hwHerDefaults(elena)), GREY);
+  assert.deepEqual(hwGreyOf(elena, hwHerDefaults(elena)), { bust: false, body: false }, "OF9: her 06 and 08 are not grey");
+  assert.deepEqual(hwGreyOf(elena, hwHerDefaults(noSlots)), GREY);
   assert.deepEqual(hwGreyOf(elena, { bust: S("x.png"), body: S("e/body.png") }), { bust: false, body: true });
+  // OF9: her References pictures there: no grey words; BODY says their clothes only show her shape, OUTFIT never wears them
+  const refsPrompt = hwPrompt({ control: "depthFace", refs: hwHerDefaults(elena), outfits: [{ url: S("w/o.jpg"), words: "pink top" }], grey: { bust: false, body: false } }).split("\n");
+  assert.ok(!/grey|white circle/.test(refsPrompt.join("\n")));
+  assert.ok(refsPrompt.find((l) => l.startsWith("BODY"))!.endsWith(" The clothes never make her smaller or flatter. The clothes in @Image2 and @Image3 only show her shape: they are never worn and never appear. Her breasts have real weight and move naturally with her movements."), refsPrompt.join("\n"));
+  assert.match(refsPrompt.find((l) => l.startsWith("OUTFIT"))!, /Her clothes come only from @Image4: the clothes in @Image1, @Image2 and @Image3 are never worn and never appear\./);
+  // the grey pair: the grey words as before, no "only show her shape"
+  assert.ok(!/only show her shape/.test(hwPrompt({ control: "depthFace", refs: hwHerDefaults(noSlots), grey: GREY })));
   assert.deepEqual(hwGreyOf(aria, hwHerDefaults(aria)), { bust: false, body: false }, "her body ★ is not grey");
   assert.deepEqual(hwGreyOf(null, hwHerDefaults(elena)), { bust: false, body: false });
 });
@@ -802,8 +816,8 @@ await ok("S3 why Generate waits, in plain words", () => {
   assert.match(hwBlocked({ reel, reading: false, characterId: "c1", refs, extras: [1, 2, 3, 4, 5, 6].map((i) => S(`x${i}.png`)) })!, /Her list takes 5 more pictures/, "OF1: 5 more (a draft from before kept 6)");
 });
 await ok("S4 the run's inputs: her pictures, the outfits with their words, her grey places, Gemini's read, her description (unless switched off for HappyWan), her SAM word", () => {
-  // OF6: expressions picked by hand (the defaults leave it empty)
-  const refs = { ...hwHerDefaults(elena), expressions: S("e/14.png") };
+  // OF6: expressions picked by hand (the defaults leave it empty); OF9: her grey pair picked by hand (the defaults are 06 · 08)
+  const refs = { ...hwHerDefaults(elena), expressions: S("e/14.png"), bust: S("e/bust.png"), body: S("e/body.png") };
   const outfits = hwOutfitsOf([{ url: S("w/o.jpeg"), label: "white cami top · casual" }]);
   const grey = hwGreyOf(elena, refs);
   const s = { ...HW_DEFAULTS, control: "skeleton" as const };
