@@ -120,3 +120,12 @@ order, each with its own look and light, placed by the cut or the move and never
 place, up to 200 for several. Tested (Gemini only, ≈ $0.05, `/mnt/project-files/motion-picture-jobs-1214/scene-cuts/`): reel 14
 (courtyard → road) and a kitchen → gym join get both places in order; Aria's beach (a wide → close cut) and Isa's one-shot
 bedroom stay one place. Fixture `describer-prompt.txt` repinned. Gates: tsc 0 · happywan 42/42 · build.
+
+## OF6 · By default only her face, grey bust and grey body (12-14 ~07:35Z)
+
+**The owner, 12-14 07:27Z:** "by default we also add img2 and img3 in the prompt, lets just by default append img1, img4 (the
+front bust up) and img 5 (the circled out knee up)". `hwHerDefaults` now leaves the second angle and the expressions places
+empty: a fresh bar sends her face ★ (@Image1), her grey bust (@Image2) and her grey body (@Image3), then the extras, outfits
+and props. More of her still goes in through the bar's + (listed with her face pictures); a draft that picked an angle or an
+expressions picture keeps it. Gates: tsc 0 · lint 0 errors · happywan 42/42 (S1/S2/S4/S5 repinned to three places) ·
+studio-play 140/140 · live-steps 18/18 · build.
