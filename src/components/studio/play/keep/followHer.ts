@@ -28,9 +28,10 @@ export function followHer(o: {
   const prev = o.characters?.find((c) => c.id === draft.characterId) ?? null;
   const next = o.characters?.find((c) => c.id === o.id) ?? null;
   const bar = switchHerPictures(draft.pictures, prev, next);
-  // Describe & generate's References (kept in its settings, by file): hers become the new character's, the rest stay
+  // Describe & generate's References (kept in its settings, by file): any character's pictures there — the one before,
+  // another, or one replaced since (RS2) — become the new character's, the rest stay
   const described = readDescribeSettings(draft.settings[DESCRIBE_ENGINE]);
-  const refs = switchHerRefs(described.refs, prev, next);
+  const refs = switchHerRefs(described.refs, prev, next, o.characters ?? []);
   const refsMoved = refs.replaced > 0 || refs.out.length > 0;
   o.setDraft((d) => {
     const settings = { ...d.settings };

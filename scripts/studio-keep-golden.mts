@@ -121,6 +121,23 @@ eq("H no change of character, or none → as they are", [switchHerPictures(bar, 
 const refsR = switchHerRefs([{ url: url(ARIA, "s1.png"), label: "Face front" }, { url: frame.url, label: "Frame" }, { url: url(ARIA, "s14.png"), label: "Soft smile" }], aria, bella);
 eq("H refs field: face → Bella's, a frame stays, no expressions → out", [refsR.refs.map((r) => r.url), refsR.replaced, refsR.out.length], [[url(BELLA, "s1.png"), frame.url], 1, 1]);
 eq("H refs field: empty stays empty", switchHerRefs([], aria, elena).refs, []);
+// RS2 (2026-12-14): the field keeps no mark — a picture of hers replaced since, another character's, or one of a character
+// not listed is still found (by her folder, then by name); hers of today and the rest as before
+const S2 = switchHerRefs([
+  { url: url(ARIA, "old-body-front.png"), label: "Body front" }, // Aria's, replaced since: by name → Elena's body front
+  { url: url(ARIA, "old-thing.png"), label: "Old thing" }, // Aria's, replaced, no such place → out
+  { url: url(BELLA, "s1.png"), label: "Face front" }, // Bella's face (listed) → Elena's face
+  { url: url(ELENA, "s7.png"), label: "Half body" }, // Elena's own → stays
+  { url: `${S}/uploads/${ACCT}/me.png`, label: "Upload" }, // nobody's → stays
+], aria, elena, [aria, elena, bella]);
+eq("H RS2 refs field: replaced → by name, unknown → out, another's → hers, her own and an upload stay", [S2.refs.map((r) => r.url.replace(S, "")), S2.replaced, S2.out], [
+  [`/characters/${ACCT}/${ELENA}/s8.png`, `/characters/${ACCT}/${ELENA}/s1.png`, `/characters/${ACCT}/${ELENA}/s7.png`, `/uploads/${ACCT}/me.png`],
+  2,
+  [{ what: "“Old thing” picture", other: false }],
+]);
+const S3 = switchHerRefs([{ url: url(BELLA, "s1.png"), label: "Face front" }], aria, elena);
+eq("H RS2 refs field: a character not listed → the place of that name among the one before's", S3.refs.map((r) => r.url.replace(S, "")), [`/characters/${ACCT}/${ELENA}/s1.png`]);
+eq("H RS2 refs field: the same character → as they are", switchHerRefs([{ url: url(ARIA, "old.png"), label: "Body front" }], aria, aria, [aria]).refs, [{ url: url(ARIA, "old.png"), label: "Body front" }]);
 
 // CA1 (2026-12-13): a candid photo of hers → the new character's next candid photo not in the bar (her page's order),
 // never one of her references; none left → out, said as "candid photo"; one of hers without the mark, found by its file
