@@ -11,13 +11,16 @@
 //   H  OF1 (docs/changes/2026-12-14-motion-picture-jobs-of1.md): the read (reel frame, Gemini) in the plan, what it read in
 //      words, her pictures named grey only as the prompt named them, the outfits last
 //   E  the engines that show steps
+//   Q  RI2 (docs/changes/2026-12-14-run-info-queue-ri2.md): the wait for the worker as the list's first row — "Waiting in
+//      line" with the account's runs ahead / going and its time while queued; "Waited in line" after a wait of 30 s or
+//      more; none for a quick start, a run read without its times, or a run that ended without starting
 // `npm run live-steps:golden`.
 import { strict as assert } from "node:assert";
 import { HW_STEP } from "@/lib/happywan/model";
 import { SC_STEP } from "@/lib/seedanceCreative/model";
 import { HW_ENGINE } from "@/lib/studio/happywanEngine";
 import { SC_ENGINE } from "@/lib/studio/seedanceCreative";
-import { hasLiveSteps, hwLiveSteps, hwPlanOf, liveStepsOf, liveTotalOf, scLiveSteps, settingsRowsOf, standaloneOf, usdOfRow, type StepRead } from "@/lib/studio/runSteps";
+import { ACCOUNT_RUNS_AT_ONCE, hasLiveSteps, hwLiveSteps, hwPlanOf, liveStepsOf, liveTotalOf, queueStepOf, queueWords, scLiveSteps, settingsRowsOf, standaloneOf, usdOfRow, type StepRead } from "@/lib/studio/runSteps";
 import { newDraft, openedDraft } from "@/lib/studio/play";
 import { liveUsd, tookOf } from "@/lib/studio/liveSteps";
 
@@ -291,6 +294,39 @@ ok("Motion control and Seedance creative show steps; plain models don't", () => 
   assert.equal(hasLiveSteps("bytedance/seedance-2.5/reference-to-video"), false);
   assert.equal(liveStepsOf("google/nano-banana", { inputs: {}, steps: [], ended: true }), null);
   assert.equal(keys(liveStepsOf(SC_ENGINE, { inputs: {}, steps: [], ended: false })!), [SC_STEP.write, SC_STEP.check, SC_STEP.final, SC_STEP.video].join(","));
+});
+
+console.log("Q · the wait for the worker");
+// Try 44 (run 70a7c098, 12-14): pressed 10:39:48Z, the worker took it 10:43:36Z (66 Krea 2 runs of the account ahead);
+// at 10:41:24Z 9 were going and 11 were ahead of it
+const Q0 = "2026-12-14T10:39:48.653Z";
+ok("while it waits: the first row runs from the press, with the runs ahead and going; the planned steps wait under it", () => {
+  const run = { inputs: { control: "depthFace", scene: true, sort: true }, steps: [], ended: false, queue: { createdAt: Q0, startedAt: null, going: 9, ahead: 11 } };
+  const l = liveStepsOf(HW_ENGINE, run)!;
+  assert.equal(l[0].key, "queue");
+  assert.equal(l[0].name, "Waiting in line");
+  assert.equal(l[0].state, "running");
+  assert.equal(l[0].startedAt, Q0);
+  assert.equal(l[0].line, `11 of your runs ahead of it · 9 going, ${ACCOUNT_RUNS_AT_ONCE} at a time`);
+  assert.ok(l.slice(1).every((s) => s.state === "waiting"));
+  assert.equal(keys(l.slice(1)), hwPlanOf(run.inputs).join(","));
+});
+ok("the words: runs ahead · the places full · the worker starting it", () => {
+  assert.equal(queueWords(10, 3), `3 of your runs ahead of it · 10 going, ${ACCOUNT_RUNS_AT_ONCE} at a time`);
+  assert.equal(queueWords(10, 0), `10 of your runs going, ${ACCOUNT_RUNS_AT_ONCE} at a time`);
+  assert.equal(queueWords(2, 0), "The worker is starting it");
+});
+ok("after: a wait of 30 s or more stays as a done row with its time; a quick start leaves none", () => {
+  const long = queueStepOf({ inputs: {}, steps: [], ended: false, queue: { createdAt: Q0, startedAt: "2026-12-14T10:43:36.266Z", going: 0, ahead: 0 } })!;
+  assert.equal(long.name, "Waited in line");
+  assert.equal(long.state, "done");
+  assert.equal(tookOf(long.startedAt, long.finishedAt), "took 3 min 48 s");
+  assert.equal(queueStepOf({ inputs: {}, steps: [], ended: true, queue: { createdAt: Q0, startedAt: "2026-12-14T10:40:05.000Z", going: 0, ahead: 0 } }), null);
+});
+ok("none for a run read without its times, or one that ended before the worker took it", () => {
+  assert.equal(queueStepOf({ inputs: {}, steps: [], ended: false }), null);
+  assert.equal(queueStepOf({ inputs: {}, steps: [], ended: true, queue: { createdAt: Q0, startedAt: null, going: 0, ahead: 0 } }), null);
+  assert.equal(liveStepsOf(SC_ENGINE, { inputs: {}, steps: [], ended: false, queue: null })![0].key, SC_STEP.write);
 });
 
 console.log(`live-steps golden: ${n}/${n}`);
