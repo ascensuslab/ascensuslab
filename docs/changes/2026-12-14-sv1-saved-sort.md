@@ -17,7 +17,8 @@ ones have the Hub's words, tips and rules: `lib/trending/order.ts` `orderIds`, c
 | A write (move, remove) with over 1,000 loaded | the whole window is read again before it shows; the order doesn't jump |
 | `?sort=` unknown | Saved newest |
 
-**Not changed.** "Posted newest" sorts by the day the reel was added to the Trending Hub, not the day it was posted: its hover says so.
+**Not changed here.** "Posted newest" sorted by the day the reel was added to the Trending Hub: fixed by SV2 (`2026-12-14-sv2-saved-viral.md`), with the
+missing ↗ of the followed profiles' reels.
 
 **Files.** `lib/trending/order.ts`, `lib/saved/model.ts`, `components/saved/` `savedSort.ts` (new: words and tips) `SavedPage.tsx` `useSaved.ts`.
 **Gates.** `saved:golden` (sv1); in a browser on fake data, 2,600 reels included: `scripts/saved-filters-walk.mts` (14 to 16). **Migration?** No.

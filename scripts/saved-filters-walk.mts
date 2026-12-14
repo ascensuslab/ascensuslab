@@ -412,6 +412,8 @@ await pickSort("views");
 check("14 Most viewed", [await order(), search()], [[4, 3, 2, 5, 1, 6], "sort=views"]);
 await pickSort("likes");
 check("14 Most liked: hidden likes last", [await order(), search()], [[3, 2, 5, 1, 6, 4], "sort=likes"]);
+await pickSort("posted");
+check("14 SV2 Posted newest: the day each went up (6, unknown: the day it was added, today)", [await order(), search()], [[6, 2, 1, 5, 4, 3], "sort=posted"]);
 await open(`folder=${VAL}&sort=views&who=${JOR}`);
 check("14 from the address, with a person: both hold", [await order(), (await shown())[1]], [[3, 6], "5 6"]);
 await open(`folder=${VAL}&sort=best`);

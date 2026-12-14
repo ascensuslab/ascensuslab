@@ -84,7 +84,7 @@ export const SAVED_COPY = {
   sortPosted: "Posted newest",
   sortLength: "Length",
   sortSavedTip: "Last saved first",
-  sortPostedTip: "Last added to the Trending Hub first, outputs by the day they were made",
+  sortPostedTip: "Newest posted on the network first",
   sortLengthTip: "Longest videos first",
   searchPlaceholder: "Handle, caption or note",
   search: "Search",
@@ -760,31 +760,27 @@ export function filterOutputs(outputs: readonly SavedOutput[], f: Pick<SavedFilt
     return true;
   });
 }
-/** saved newest (default) · posted newest (the row's created_at) · length (a video's seconds, a picture 0); ties by
- *  the row's id. An output has no views nor likes: under the Trending Hub's sorts (isRankSort) it stays saved newest */
+/** saved newest (default) · posted newest (the day it was made: the row's created_at) · length (a video's
+ *  seconds, a picture 0); ties by the row's id. An output has no views nor likes: under the Trending Hub's sorts (isRankSort) it stays saved newest */
 export function sortOutputs(outputs: readonly SavedOutput[], sort: SavedSort): SavedOutput[] {
   if (sort === "saved" || isRankSort(sort)) return [...outputs].sort((a, b) => savedCmp(a.saved_at, a.row.id, b.saved_at, b.row.id));
   const key = (o: SavedOutput): number => (sort === "posted" ? -Date.parse(o.row.created_at) || 0 : -outputSecondsOf(o.row));
   return [...outputs].sort((a, b) => key(a) - key(b) || a.row.id.localeCompare(b.row.id));
 }
 
-/** saved newest (default) · posted newest · length (longest first); ties by the entry's id (a post before its
+/** saved newest (default) · posted newest (SV2: the Hub's Latest — the day the reel went up, `stats.posted_at`, else the
+ *  day it was added; ties: saved newest) · length (longest first); ties by the entry's id (a post before its
 *  pictures). SV1: Trending now · Trending (all time) · Most viewed · Most liked = the Trending Hub's own order
 *  (lib/trending/order.ts orderIds, its median and its views-per-hour fallback read over `entries`) on the stats the tile
 *  shows (`item.stats`; a picture = its post's); without the number → last; ties: saved newest. `now` = Trending now's clock */
 export function sortEntries(entries: readonly SavedEntry[], sort: SavedSort, now?: number): SavedEntry[] {
   if (sort === "saved") return [...entries].sort((a, b) => savedCmp(a.saved_at, entryIdOf(a), b.saved_at, entryIdOf(b)));
-  if (isRankSort(sort)) {
+  if (isRankSort(sort) || sort === "posted") {
     const newest = sortEntries(entries, "saved");
     const by = new Map(newest.map((e) => [entryIdOf(e), e]));
-    return orderIds(newest.map((e) => ({ id: entryIdOf(e), agency_created_at: e.item.created_at, stats: e.item.stats })), sort, { now, ties: "given" }).map((id) => by.get(id)!);
+    return orderIds(newest.map((e) => ({ id: entryIdOf(e), agency_created_at: e.item.created_at, stats: e.item.stats })), sort === "posted" ? "latest" : sort, { now, ties: "given" }).map((id) => by.get(id)!);
   }
-  const key = (e: SavedEntry): [number, string] => (sort === "posted" ? [-Date.parse(e.item.created_at) || 0, entryIdOf(e)] : [-secondsOf(e), entryIdOf(e)]);
-  return [...entries].sort((a, b) => {
-    const [x, i] = key(a);
-    const [y, j] = key(b);
-    return x - y || i.localeCompare(j);
-  });
+  return [...entries].sort((a, b) => secondsOf(b) - secondsOf(a) || entryIdOf(a).localeCompare(entryIdOf(b)));
 }
 
 // ── the pages ──
