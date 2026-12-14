@@ -290,7 +290,7 @@ const HW_BODY_ARE: Readonly<Record<"bust" | "waist" | "hips" | "thighs", readonl
 /** the reader's answer: her body graded (null = not read) and in words, how she wears the outfit (the owner 12-14 04:14Z:
  *  "describe the clothing and how it should fit her, how much cleavage is shown"), the added pictures' jobs and the
  *  outfits' words (by URL) */
-export type HwSorted = { grades: HwBody | null; body: string; wear: string; her: Record<string, HwSeen>; outfits: Record<string, string>; props?: Record<string, HwPropSeen>; additions?: HwAddition[] };
+export type HwSorted = { grades: HwBody | null; body: string; wear: string; her: Record<string, HwSeen>; outfits: Record<string, string>; props?: Record<string, HwPropSeen>; additions?: HwAddition[]; outfitLine?: string };
 /** OF8 (the owner 12-14 07:29Z: "the reference gemini should have more context, it reads also the scene description and has
  *  control over the full prompt where it think its natural to add stuff"; 07:29Z "but it must usually not change the parts
  *  that work"; 07:41Z "yes looks good lets do this" on the test /mnt/project-files/motion-picture-jobs-1214/finisher-test/):
@@ -301,6 +301,8 @@ export type HwAddLine = (typeof HW_ADD_LINES)[number];
 export type HwAddition = { line: HwAddLine; text: string };
 export const HW_ADD_MAX = 300;
 export const HW_ADD_PER_LINE = 2;
+/** OF11: the longest OUTFIT rewrite the read may give (its words before the line's fixed end) */
+export const HW_OUTFIT_LINE_MAX = 700;
 const HW_ADD_BAN = /\b(says?|said|words?|voice|music|songs?|sings?|singing|sounds?|smaller|slim|slimmer|thin|petite|flat)\b/i;
 /** OF3: the reader's read of one prop: the object in words, and what it takes the place of in the reel frame ("" = nothing:
  *  it is added to the scene) */
@@ -337,6 +339,8 @@ The reel frame (when the message names one) is one frame of the video she will b
 
 "additions": the message also gives the scene of the reel and the prompt the generator gets, line by line (its BODY words, the "wear" sentence and where each prop goes are filled in from your answer). Add only what makes this prompt fit this reel and her better, at most two short sentences for each of these lines: "OUTFIT" (how her outfit sits and moves in what she does in this reel, for example the jacket hanging open as she leans on the handlebars), "PROPS" (how she holds, sits on or uses each prop in this reel), "MOVEMENT" (what she does in this reel, in order, in plain words, for example she sits on the bike, then rides off down the road; never what she says), "SETTING" (how she fits in the place: where she stands or sits and what the light does on her skin and her outfit). Use only the @Image and @Video tags the prompt already has. Never repeat, soften or contradict a line of the prompt: her face, hair, body and size come only from her pictures, her clothes only from the outfit pictures and the notes, the sound only from @Video1 (never add speech, words, a voice, music or sounds). Never describe the woman in the reel. An empty list when nothing would help.
 
+"outfit_line": "" unless the prompt has a NOTES line that changes what its OUTFIT line says (for example which outfit she wears when, or only part of an outfit). Then rewrite what she wears so the OUTFIT line follows the notes: which outfit picture she wears and when, saying when only as the notes say it (never a time or a moment of your own), with each outfit's clothes in plain words and how it fits her. Name every outfit picture by its @Image tag and no other picture. Leave out what the line always ends with (her clothes come only from the outfit pictures, nothing of the clothes of the woman in the reel, no tattoos): it is added after your words. Add nothing the notes do not ask for, never change her body or her size, and never mention sound. An empty string when there is no NOTES line or it does not change what she wears.
+
 Answer only with the JSON.`;
 /** the reader's JSON (Gemini's structured output) */
 export const HW_SORT_FORMAT = {
@@ -347,7 +351,7 @@ export const HW_SORT_FORMAT = {
     schema: {
       type: "object",
       additionalProperties: false,
-      required: ["body", "her", "outfits", "wear", "props", "additions"],
+      required: ["body", "her", "outfits", "wear", "props", "additions", "outfit_line"],
       properties: {
         body: {
           type: "object",
@@ -377,6 +381,9 @@ export const HW_SORT_FORMAT = {
         additions: {
           type: "array",
           items: { type: "object", additionalProperties: false, required: ["line", "text"], properties: { line: { type: "string", enum: [...HW_ADD_LINES] }, text: { type: "string" } } },
+        },
+        outfit_line: {
+          type: "string",
         },
       },
     },
@@ -469,6 +476,10 @@ export function hwSortedOf(json: unknown, p: { body: readonly string[]; her: rea
     adds.push({ line, text: sentence(text) });
   }
   if (adds.length) out.additions = adds;
+  // OF11 (the owner 12-14 09:24Z: "make sure if i add the note it has the power to do so"): the OUTFIT rewrite the notes
+  // ask for — kept as words only here; hwPrompt uses it only beside a note, with every outfit tag and no other picture's
+  const rw = oneLine(s(o.outfit_line), HW_OUTFIT_LINE_MAX + 1).replace(/^OUTFIT\s*:\s*/i, "").replace(/[\s,;:\u2013\u2014-]+$/, "");
+  if (rw && rw.length <= HW_OUTFIT_LINE_MAX && !HW_ADD_BAN.test(rw)) out.outfitLine = sentence(rw);
   return out;
 }
 /** OF8: the read's additions put into the prompt — each at the end of its line's own words (OUTFIT before "Her clothes
@@ -681,8 +692,24 @@ const firstSentence = (x: string): string => (x.match(/^.*?[.!?](?=\s|$)/)?.[0] 
 /** OF1: OUTFIT — only the Outfits group's pictures (several = worn together), how she wears it on her bust (the reader's
  *  first sentence, else round 4's tight fit for a big bust); the clothes in her own pictures never worn (the owner: "it
  *  should never take outfits from her references"). Pure. */
-function outfitLine(o: { outfit: readonly string[]; words: string; wear: string; push: boolean; bustWord: string; body: readonly string[]; bust: readonly string[]; her: readonly string[] }): string {
+/** OF11: the read's OUTFIT rewrite as the prompt may use it — only beside a note, naming every outfit picture and no other
+ *  (@Video1 may be named); else "" (the line as built). Pure. */
+function outfitRewriteOf(text: string | null | undefined, outfit: readonly string[], notes: string): string {
+  const t = (text ?? "").trim();
+  if (!notes || !t || HW_ADD_BAN.test(t)) return "";
+  const tags: string[] = t.match(/@(?:Image|Video|Audio)\d+/g) ?? [];
+  if (tags.some((x) => x !== "@Video1" && !outfit.includes(x))) return "";
+  return outfit.every((x) => tags.includes(x)) ? t : "";
+}
+function outfitLine(o: { outfit: readonly string[]; words: string; wear: string; push: boolean; bustWord: string; body: readonly string[]; bust: readonly string[]; her: readonly string[]; rewrite?: string }): string {
   const never = o.her.length ? ` The clothes in ${and(o.her)} are never worn and never appear.` : "";
+  // OF11: the notes' rewrite of what she wears, then the line's fixed end (the bust push, where her clothes come from)
+  if (o.rewrite) {
+    const bustTags = o.bust.length ? o.bust : o.body;
+    const push = o.push && bustTags.length ? ` The full size and shape of her breasts from ${and(bustTags)} stays clearly visible in the outfit from every angle.` : "";
+    const from = !o.outfit.length ? never : o.her.length ? ` Her clothes come only from ${and(o.outfit)}: the clothes in ${and(o.her)} are never worn and never appear.` : "";
+    return `OUTFIT: ${o.rewrite}${push}${from} Nothing of the clothes of the woman in @Video1 remains. She has no tattoos.`;
+  }
   if (!o.outfit.length) return `OUTFIT: she wears one outfit in every frame, fitted to HER body, complete from every angle.${never} Nothing of the clothes of the woman in @Video1 remains. She has no tattoos.`;
   const bust = o.bust.length ? o.bust : o.body;
   const what = o.outfit.length > 1 ? `exactly the clothes in ${and(o.outfit)} together, as one outfit,` : `exactly the outfit in ${o.outfit[0]}`;
@@ -750,6 +777,7 @@ export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?
   const props = o.props ?? [];
   const j = hwJobsOf(hwImagesOf(o.refs, o.extras, outfits, props), o.sorted, o.grey);
   const notes = hwNotesOf(o.notes);
+  const rewrite = outfitRewriteOf(o.sorted?.outfitLine, j.outfit, notes);
   // HFD2: her face from what is there — her face places and the added pictures; else her bust (the body's face is hidden)
   const face = j.face.length ? j.face : j.bust.length ? j.bust : j.extras.length ? j.extras : j.her;
   const description = sentence(oneLine(o.description ?? "", HW_DESCRIPTION_MAX));
@@ -759,7 +787,7 @@ export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?
   const uses = [
     `${and(face)} for her face and identity`,
     ...(j.body.length ? [`${and(j.body)} for her body shape`] : []),
-    ...(j.outfit.length ? [`${and(j.outfit)} for her outfit`] : []),
+    ...(j.outfit.length ? [`${and(j.outfit)} for her ${rewrite && j.outfit.length > 1 ? "outfits" : "outfit"}`] : []),
     ...(j.prop.length ? [`${and(j.prop.map((x) => x.token))} for ${j.prop.length > 1 ? "objects" : "an object"} in the scene`] : []),
     ...(others.length ? [`${and(others)} only as ${others.length > 1 ? "extra references" : "an extra reference"}`] : []),
   ];
@@ -771,7 +799,7 @@ export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?
     // the reader's figure sentence (the Isa try D said her figure here and again in BODY)
     ...(lookOf(description, o.sorted) ? [`HER LOOK: ${lookOf(description, o.sorted)}`] : []),
     bodyLine({ body: j.body, bust: j.bust, face, grey: j.grey, plain: j.plain, circle: j.circle, grades: o.sorted?.grades ?? null, push: bigBust(o.sorted) }),
-    outfitLine({ outfit: j.outfit, words: outfitWordsIn(outfits, o.sorted), wear: o.sorted?.wear ?? "", push: bigBust(o.sorted), bustWord: bustWordOf(o.sorted), body: j.body, bust: j.bust, her: j.her }),
+    outfitLine({ outfit: j.outfit, words: outfitWordsIn(outfits, o.sorted), wear: o.sorted?.wear ?? "", push: bigBust(o.sorted), bustWord: bustWordOf(o.sorted), body: j.body, bust: j.bust, her: j.her, rewrite }),
     ...(j.prop.length ? [propsLine(j.prop, props, o.sorted)] : []),
     ...(j.other.length ? [otherLine(j.other)] : []),
     v.movement(and(j.body)),
@@ -780,7 +808,7 @@ export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?
     // OF3: the bar's Notes, as written
     ...(notes ? [`${HW_NOTES_HEAD} ${notes}`] : []),
     "No captions, text, logos or writing anywhere. She is an adult woman in her early twenties. A real phone video.",
-  ].join("\n"), o.sorted?.additions);
+  ].join("\n"), rewrite ? o.sorted?.additions?.filter((a) => a.line !== "OUTFIT") : o.sorted?.additions);
 }
 /** HFD4: the prompt with her videos (@Video2 …) — the 12-13 test's (Isa and Katzu, video-refs/N-who-prompt-sound.txt) in the
  *  engine's words: @Video1 alone gives the movement, the camera, the place and the sound (the SOUND line); her videos only
@@ -792,6 +820,7 @@ function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?: 
   const props = o.props ?? [];
   const j = hwJobsOf(hwImagesOf(o.refs, o.extras, outfits, props), o.sorted, o.grey);
   const notes = hwNotesOf(o.notes);
+  const rewrite = outfitRewriteOf(o.sorted?.outfitLine, j.outfit, notes);
   const vids = hwVideosOf(o.videos);
   const vtok = (roles: readonly HwVideoRole[]) => vids.filter((x) => roles.includes(x.role)).map((x) => x.token);
   const all = vids.map((x) => x.token);
@@ -806,7 +835,7 @@ function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?: 
   const uses = [
     `${and(face)} for her face and identity`,
     ...(body.length ? [`${and(body)} for her body shape`] : []),
-    ...(j.outfit.length ? [`${and(j.outfit)} for her outfit`] : []),
+    ...(j.outfit.length ? [`${and(j.outfit)} for her ${rewrite && j.outfit.length > 1 ? "outfits" : "outfit"}`] : []),
     ...(j.prop.length ? [`${and(j.prop.map((x) => x.token))} for ${j.prop.length > 1 ? "objects" : "an object"} in the scene`] : []),
     ...(others.length ? [`${and(others)} only as ${others.length > 1 ? "extra references" : "an extra reference"}`] : []),
   ];
@@ -816,14 +845,14 @@ function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?: 
     `FACE: she is the exact same person as in ${and(face)} in every frame, from every angle, in every expression. ${v.face} In every frame her hair is exactly as in ${face[0] ?? ""}: the same colour, length and style.`,
     ...(lookOf(description, o.sorted) ? [`HER LOOK: ${lookOf(description, o.sorted)}`] : []),
     bodyLine({ body, bust: j.bust, face, grey: j.grey, plain: j.plain, circle: j.circle, grades: o.sorted?.grades ?? null, push: bigBust(o.sorted) }),
-    outfitLine({ outfit: j.outfit, words: outfitWordsIn(outfits, o.sorted), wear: o.sorted?.wear ?? "", push: bigBust(o.sorted), bustWord: bustWordOf(o.sorted), body, bust: j.bust, her: [...all, ...j.her] }),
+    outfitLine({ outfit: j.outfit, words: outfitWordsIn(outfits, o.sorted), wear: o.sorted?.wear ?? "", push: bigBust(o.sorted), bustWord: bustWordOf(o.sorted), body, bust: j.bust, her: [...all, ...j.her], rewrite }),
     ...(j.prop.length ? [propsLine(j.prop, props, o.sorted)] : []),
     ...(j.other.length ? [otherLine(j.other)] : []),
     v.movement(and(body)),
     settingLine(o.control, scene),
     ...(notes ? [`${HW_NOTES_HEAD} ${notes}`] : []),
     "No captions, text, logos or writing anywhere. She is an adult woman in her early twenties. A real phone video.",
-  ].join("\n"), o.sorted?.additions);
+  ].join("\n"), rewrite ? o.sorted?.additions?.filter((a) => a.line !== "OUTFIT") : o.sorted?.additions);
 }
 /** HFD2: the bar's own prompt with the scene description written in where it says {scene} (none: the plain words). Pure. */
 export function hwFillScene(prompt: string, scene: string | null | undefined): string {

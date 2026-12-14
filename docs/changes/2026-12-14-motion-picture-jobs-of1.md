@@ -171,3 +171,20 @@ character (Anna Lush, Aria, Elena, Isa, Katzu, Valentine) has 01, 06 and 08. Dat
 her "Bust, pro 1" picture; the old Bust-up went to Extras as "Bust-up 2" (the app's own slot-swap behaviour). Gates: tsc 0 ·
 happywan 44/44 (S1 the References defaults + fallbacks + BODY words; S4 picks the grey pair by hand) · studio-play 140/140 ·
 live-steps 19/19 · build.
+
+## OF11 · A note can rewrite what she wears in OUTFIT (12-14 ~10:00Z)
+
+**The owner, 12-14 09:23–09:24Z:** "so notes work? like if the video shows 2 outfits, i put 2 outfits and add a note to gemini
+it will understand what i want?" … "make sure gemini has the power to rewrite that line if my note approves it … dont add
+uneccessary stuff like mentioning transtiion just make sure if i add the note it has the power to do so". The read answers
+`outfit_line` ("" unless the prompt's NOTES line changes what OUTFIT says; when only as the notes say it, never a moment of
+its own). `hwSortedOf` keeps it as words (≤ 700, no sound / body-shrinking word, "OUTFIT:" and a dangling comma off);
+`hwPrompt` uses it only beside a note, and only when it names every outfit picture and no other (@Video1 allowed): then
+OUTFIT = the rewrite + the bust push + "Her clothes come only from …" + "Nothing of the clothes of the woman in @Video1 remains.
+She has no tattoos.", the opening says "for her outfits" (2+), and the read's OUTFIT additions are dropped (written for the
+old line). No note, a wrong tag or an outfit left out = the line as built, byte for byte. The live steps show "OUTFIT
+rewritten for your notes: …". Tested Gemini-only (results `/mnt/project-files/motion-picture-jobs-1214/outfit-note-rewrite/`):
+Katzu 2 outfits + note = "she first wears @Image5 … and then … @Image6 …"; no note = ""; Aria 1 outfit + a note naming
+@Image5/@Image6 (never sent) = rewrite refused by the tag check. Atlas's chat gateway answered a random 400 "bad request" for
+some exact request bodies (a trivial change passed; deterministic per body) — test-harness noise, production reads go through
+OpenRouter. Gates: tsc 0 · lint 0 errors · happywan 45/45 (R5) · live-steps 20/20 · studio-play 140/140 · build.

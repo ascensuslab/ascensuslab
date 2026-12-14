@@ -30,7 +30,7 @@ import {
   HW_CLAY_MODEL, HW_CLAY_USD_PER_S, clayUsdOf, hwClayPrompt, hwHasScene, HW_CLIP_MAX_S, HW_CONTROL_DEFAULT, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_REF_KEYS, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
   HW_NOTES_MAX, HW_PROPS_MAX, hwNotesOf,
   HW_BODY_PARTS, HW_BODY_WORDS, HW_OUTFITS_MAX, HW_SORT_FORMAT, HW_SORT_MAX_PICS, HW_SORT_MODEL, HW_SORT_SYSTEM, HW_SOUND_LINE, hwBodyWordsOf, hwHourglassOf, hwNeedsSort, hwSortAsk, hwSortList, hwSortPics, hwSortedOf,
-  HW_ADD_MAX, hwAddTo, hwReadAsk,
+  HW_ADD_MAX, hwAddTo, hwReadAsk, HW_OUTFIT_LINE_MAX,
   HW_MODELS, HW_PRIME_MODEL, hwInRateOf, hwModelName, hwModelOf, hwModelTip,
   type HwAsk, type HwOutfit, type HwRefs,
 } from "@/lib/happywan/model";
@@ -243,7 +243,7 @@ await ok("R2 what the reader sees: her bust and body, the pictures added (as man
   assert.match(HW_SORT_SYSTEM, /The woman in it is NOT her: never describe her/);
   assert.match(HW_SORT_SYSTEM, /Never mention the frame, the framing, the camera or the video in "wear"/);
   assert.equal(HW_SORT_MODEL, "google/gemini-3.8-flash");
-  assert.deepEqual((HW_SORT_FORMAT.json_schema.schema as unknown as { required: string[] }).required, ["body", "her", "outfits", "wear", "props", "additions"]);
+  assert.deepEqual((HW_SORT_FORMAT.json_schema.schema as unknown as { required: string[] }).required, ["body", "her", "outfits", "wear", "props", "additions", "outfit_line"]);
 });
 await ok("R3 the answer read back: by picture number (else by order), anything wrong left out; the push only for a large bust; the fit sentence; the added pictures' jobs; an OTHER line", () => {
   const pics = hwSortPics(six, [S("x1.png"), S("x2.png"), S("x3.png")], fit(), S("f.png"));
@@ -334,6 +334,39 @@ await ok("R4 OF8 the finisher: the read also sees the scene and the draft; its a
   // the reader is told what it may and may not add
   assert.match(HW_SORT_SYSTEM, /"additions": .*at most two short sentences for each of these lines: "OUTFIT".*"PROPS".*"MOVEMENT".*"SETTING".*Never repeat, soften or contradict a line of the prompt.*never add speech, words, a voice, music or sounds/);
   assert.deepEqual((HW_SORT_FORMAT as { json_schema: { schema: { properties: { additions: { items: { properties: { line: { enum: readonly string[] } } } } } } } }).json_schema.schema.properties.additions.items.properties.line.enum, ["OUTFIT", "PROPS", "MOVEMENT", "SETTING"]);
+});
+
+await ok("R5 OF11: with a note, the read may rewrite what she wears in OUTFIT — every outfit picture named and no other picture, the line's fixed end kept, its OUTFIT additions dropped; no note (or a wrong tag) = the line as built", () => {
+  const two = [{ url: S("w/o1.jpg"), words: "black t-shirt, grey sweat shorts" }, { url: S("w/o2.jpg"), words: "cream cardigan, cropped jeans" }];
+  const pics = hwSortPics(six, [], two, S("f.png"));
+  const read = (outfit_line: unknown) => hwSortedOf({ body: { bust: 5, waist: 2, hips: 4, thighs: 4, butt: 0 }, her: [], outfits: [], wear: "The top pulls tight.", props: [], additions: [{ line: "OUTFIT", text: "The fabric stretches." }, { line: "SETTING", text: "Soft light on her skin." }], outfit_line }, pics);
+  // read back: "OUTFIT:" and a dangling comma off, a sentence; too long, a sound or body-shrinking word, not a string = none
+  assert.equal(read("OUTFIT: she first wears the outfit in @Image6 and then the outfit in @Image7,").outfitLine, "she first wears the outfit in @Image6 and then the outfit in @Image7.");
+  for (const bad of ["x".repeat(HW_OUTFIT_LINE_MAX + 1), "she sings in @Image6 and @Image7", "she looks slimmer in @Image6 and @Image7", 4, ""]) assert.ok(!("outfitLine" in read(bad)), String(bad).slice(0, 30));
+  const sorted = read("she first wears the outfit in @Image6, the t-shirt tight across her very large bust, and then the outfit in @Image7");
+  const o = { refs: six, outfits: two, grey: GREY, control: "depthFace" as const, scene: "A bedroom.", sorted };
+  const note = "she first wears the outfit in img6 and then the outfit in img7";
+  const p = hwPrompt({ ...o, notes: note }).split("\n");
+  assert.match(p[0], /, and @Image6 and @Image7 for her outfits\. /);
+  assert.equal(p.find((l) => l.startsWith("OUTFIT")), "OUTFIT: she first wears the outfit in @Image6, the t-shirt tight across her very large bust, and then the outfit in @Image7. The full size and shape of her breasts from @Image4 stays clearly visible in the outfit from every angle. Her clothes come only from @Image6 and @Image7: the clothes in @Image1, @Image2, @Image3, @Image4 and @Image5 are never worn and never appear. Nothing of the clothes of the woman in @Video1 remains. She has no tattoos.");
+  assert.ok(!p.join("\n").includes("The fabric stretches."), "its OUTFIT additions were written for the old line: dropped");
+  assert.ok(p.find((l) => l.startsWith("SETTING"))!.includes("Soft light on her skin."), "the other additions stay");
+  // no note: the rewrite is never used — the prompt as without it, byte for byte
+  const plain = hwPrompt({ ...o, sorted: { ...sorted, outfitLine: undefined } });
+  assert.equal(hwPrompt(o), plain);
+  assert.equal(hwPrompt({ ...o, notes: "   " }), plain);
+  assert.match(plain, /exactly the clothes in @Image6 and @Image7 together, as one outfit, in every frame/);
+  // a rewrite naming another picture, or leaving an outfit out: the line as built (the note still goes in)
+  const asBuilt = (outfitLine: string) => hwPrompt({ ...o, notes: note, sorted: { ...sorted, outfitLine } }).split("\n").find((l) => l.startsWith("OUTFIT"))!;
+  const built = hwPrompt({ ...o, notes: note, sorted: { ...sorted, outfitLine: undefined } }).split("\n").find((l) => l.startsWith("OUTFIT"))!;
+  assert.match(built, /together, as one outfit/);
+  assert.equal(asBuilt("She wears the outfit in @Image6, then the clothes in @Image3."), built, "her own picture's clothes are never worn");
+  assert.equal(asBuilt("She first wears the outfit in @Image8 and then the outfit in @Image9."), built, "pictures that are not sent");
+  assert.equal(asBuilt("She wears only the outfit in @Image6."), built, "every outfit picture is named");
+  assert.ok(asBuilt("She wears @Image6 until @Video1 cuts, then @Image7.").startsWith("OUTFIT: She wears @Image6 until @Video1 cuts, then @Image7. "), "@Video1 may be named");
+  // the reader is told when it may and may not
+  assert.match(HW_SORT_SYSTEM, /"outfit_line": "" unless the prompt has a NOTES line that changes what its OUTFIT line says/);
+  assert.match(HW_SORT_SYSTEM, /saying when only as the notes say it \(never a time or a moment of your own\)/);
 });
 
 // ── W · the run ──

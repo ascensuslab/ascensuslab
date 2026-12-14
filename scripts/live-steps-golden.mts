@@ -170,6 +170,10 @@ ok("OF8: what the read adds to the prompt's lines, after the props", () => {
   const l = hwLiveSteps({ inputs: { control: "none", sort: true }, steps, ended: true });
   assert.match(l.find((s) => s.key === HW_STEP.sort)!.text!, /^Added to MOVEMENT: She sits on the bike, then rides off\.$/);
 });
+ok("OF11: the read's OUTFIT rewrite for the notes, last", () => {
+  const steps: StepRead[] = [row("sort", "done", { outputs: { json: { body: {}, wear: "", her: [], outfits: [], props: [], additions: [], outfit_line: "she first wears @Image4, then @Image5" } } })];
+  assert.equal(hwLiveSteps({ inputs: { control: "none", sort: true }, steps, ended: true }).find((s) => s.key === HW_STEP.sort)!.text, "OUTFIT rewritten for your notes: she first wears @Image4, then @Image5");
+});
 ok("the skeleton's steps; the 3D previs shows its own prompt; her 360° videos after the driver", () => {
   const sk = hwLiveSteps({
     inputs: { control: "skeleton", videos: [{ url: U("v360.mp4"), role: "face" }] },
