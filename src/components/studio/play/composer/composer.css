@@ -259,8 +259,10 @@
 .cp-enh{display:flex;flex-direction:column;gap:6px;min-width:0}
 .cp-enhl{display:flex;align-items:center;gap:8px;min-width:0}
 .cp-enhl>.l{flex:none;font-size:12.5px;color:var(--m-mute)}
+/* EN1b: the picker is the one that gives way (its name ends in "…"): the shared chip is flex:none, which let it run under
+   Note on a narrow bar */
 .cp-enhm{flex:0 1 auto;min-width:0;display:flex}
-.cp-enhm .hb-chip{min-width:0;max-width:240px;height:var(--h-ctl)}
+.cp-enhm .hb-chip{flex:0 1 auto;min-width:0;max-width:240px;height:var(--h-ctl)}
 .cp-enhrefs{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
 .cp-enhrefs .cp-chip{margin:0;border:0;font-family:inherit;user-select:none}
 .cp-enhrefs button.cp-chip{appearance:none;cursor:zoom-in}
