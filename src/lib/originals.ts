@@ -110,6 +110,50 @@ export function agencyFilesOf(...values: unknown[]): string[] {
 /** a file's path on our storage (the host left out — the bucket is served on two hosts) */
 export const storagePathOf = (url: string): string => url.replace(/^https?:\/\/[^/]+\//, "");
 
+// ── OL1 (2026-12-14): the item ids behind an agency file or a stored id, read by the primary key ──
+// The run route's look-up (lib/originalsServer.ts originalsOfFiles) used to scan every item's media for the file's URL
+// (`media @>`: a full scan, ~5.5 s a file on 218,760 items, files in parallel), and GET /api/originals matched a stored id
+// with LIKE (~32 s an id). Both now derive the few ids a file or a stored id can be and read those rows by id; the checks
+// that decide (the file's path in the item's media; segId) are unchanged. Every item id is `profile:<network>:<post>` or a
+// Telegram `<chat>:<message>`, of A–Z a–z 0–9 _ : - only (the live table, 2026-12-14): a storage key cannot hold the
+// colon, so it writes "_".
+
+const AGENCY_MEDIA_RE = /^trends\/media\/([^/]+?)(?:_s\d+)?\.[A-Za-z0-9]+$/;
+const AGENCY_PROFILE_RE = /^trends\/profiles\/([a-z0-9]+)_[^/]+\/(?:posts\/)?([^/]+?)\.[A-Za-z0-9]+$/;
+const uniqueIds = (ids: string[]): string[] => [...new Set(ids)].filter((id) => ID_RE.test(id));
+
+/** the item ids an agency file can belong to, from its path (storagePathOf), in the agency's two layouts
+ *  (docs/TRENDING.md "The key rule"):
+ *   - `trends/media/<base>[_s<k>].<ext>`: a Telegram post's file → `<base>` with every "_" a ":", and with the last one;
+ *   - `trends/profiles/<network>_<handle>/[posts/]<name>.<ext>`: a profile's reel, or a post's picture (`<post>_<k>`) →
+ *     `profile:<network>:<name>`, and the name without a trailing `_<digits>` (a post id may itself end in one, so both).
+ *  null = a path of neither layout (the caller looks it up by its URL, as before OL1). Pure. */
+export function candidateIdsOfPath(path: string): string[] | null {
+  const media = AGENCY_MEDIA_RE.exec(path);
+  if (media) return uniqueIds([media[1].replace(/_/g, ":"), media[1].replace(/_([^_]*)$/, ":$1")]);
+  const profile = AGENCY_PROFILE_RE.exec(path);
+  if (profile) return uniqueIds([`profile:${profile[1]}:${profile[2]}`, `profile:${profile[1]}:${profile[2].replace(/_\d+$/, "")}`]);
+  return null;
+}
+/** the layout of a path neither rule knows, for a log line: the folders kept, every name a "*" (no account, no id) */
+export const pathShapeOf = (path: string): string =>
+  path.split("/").map((seg, i, all) => (i < 2 && i < all.length - 1 ? seg : i === all.length - 1 ? `*${/\.[A-Za-z0-9]{1,6}$/.exec(seg)?.[0] ?? ""}` : "*")).join("/");
+
+/** the real item ids a stored id (segId: every ":" written "_") can be: every "_" a ":"; `profile_<network>_<post>` →
+ *  `profile:<network>:<post>` (the post's own underscores kept); the last "_" a ":". On 2026-12-14 one of the three is the
+ *  id for every one of the 218,760 items, and no two items share a stored id. The stored id itself is not among them
+ *  (the caller read it as it is first). Pure. */
+export function idCandidatesOfStored(stored: string): string[] {
+  const profile = /^profile_([a-z0-9]+)_(.+)$/.exec(stored);
+  return uniqueIds([stored.replace(/_/g, ":"), ...(profile ? [`profile:${profile[1]}:${profile[2]}`] : []), stored.replace(/_([^_]*)$/, ":$1")]).filter((id) => id !== stored);
+}
+/** a list cut in parts of `size` (the by-id reads: ID_CHUNK ids a request) */
+export function chunksOf<T>(list: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
 // ── the counts (the browser: every run of the account that names an original) ──
 
 /** `character` = the run's character (params.characterId), null = none */
