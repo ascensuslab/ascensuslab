@@ -121,9 +121,11 @@ const PC_REFS = (l: CharacterLook): string =>
 /** PC1: Depth map's opening (Pose control). Pure. */
 export const pcDepthHeader = (l: CharacterLook): string =>
   `Image 1 is a depth map of the photo to make (brighter = closer). It gives only her pose, head angle, arm, hand and finger positions, framing, camera angle and the room's shapes; it never gives her body shape or size. ${PC_REFS(l)}`;
-/** PC1: Skeleton's opening. Pure. */
+/** PC1: Skeleton's opening. PC4 (the owner, 12-14: "instead of skeleton we will use depthmap blurr + skeleton"): image 1
+ *  is now the blurred depth map (Room only's: her place filled with a blur of the room) with her skeleton drawn on it.
+ *  Pure. */
 export const skeletonHeader = (l: CharacterLook): string =>
-  `Image 1 is the photo to make with her place in it dark and her pose drawn in as a skeleton (the body as coloured lines, the face as thin white lines, the hands as orange lines). It gives only her pose, head angle, arm, hand and finger positions, framing and camera angle; the room around the dark area stays exactly as it is in image 1, and the dark area and the lines never appear. ${PC_REFS(l)}`;
+  `Image 1 is a depth map of the photo to make (brighter = closer) with her place blurred out and her pose drawn in as a skeleton (the body as coloured lines, the face as thin white lines, the hands as orange lines). It gives only her pose, head angle, arm, hand and finger positions, framing, camera angle and the room's shapes; the blurred area never gives her body shape or size, and the lines never appear. ${PC_REFS(l)}`;
 /** PC1: Previs's opening. Pure. */
 export const previsHeader = (l: CharacterLook): string =>
   `Image 1 is a grey clay render of the photo to make. It gives only her pose, head angle, arm, hand and finger positions, framing, camera angle and the room's shapes; it never gives her body shape or size, and its grey clay and blank face never appear. ${PC_REFS(l)}`;
