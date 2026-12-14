@@ -106,3 +106,17 @@ as the prop, `/mnt/project-files/motion-picture-jobs-1214/props-test/` (the read
 ≈ $0.01 + 30 s per read as before). **Gates:** tsc 0 · lint 0 errors · happywan 42/42 (new O3; P1 fixtures repinned for
 the cuts line) · live-steps 18/18 · studio-play 140/140 · wan 7/7 · build. **Migration?** No. Worker deploy: yes (the
 system workflow's inputs and the read).
+
+## OF5 · The scene description follows cuts and place changes (12-14 ~07:20Z)
+
+**The owner, 12-14 07:07–07:08Z:** "The scene description must be aware of the scene change if there are transitions, if the
+background is moving … if there are cuts and different environments, then yeah, the scene description must catch that";
+"don't force different scene descriptions. If there's one scene description, that's it".
+
+`HW_SCENE_SYSTEM` gains a **Places** rule: one place (even with cuts between closer and wider shots) = one description, no
+mention of shots or cuts; only a real move to a different place (after a cut, a transition, or as she travels) = each place in
+order, each with its own look and light, placed by the cut or the move and never in seconds (Gemini put the test's 4 s cut at
+"about 3 seconds"; the depth map carries the moment). Background now names scenery passing by; length 80–140 words for one
+place, up to 200 for several. Tested (Gemini only, ≈ $0.05, `/mnt/project-files/motion-picture-jobs-1214/scene-cuts/`): reel 14
+(courtyard → road) and a kitchen → gym join get both places in order; Aria's beach (a wide → close cut) and Isa's one-shot
+bedroom stay one place. Fixture `describer-prompt.txt` repinned. Gates: tsc 0 · happywan 42/42 · build.
