@@ -1,7 +1,8 @@
 // VE1 (2026-12-12, docs/changes/2026-12-12-voice-engine-ve1.md): a Voice run's step, asked by the worker (signed —
 // lib/voiceEngine/stepCall.ts; nobody else can call it): her line, a dub (ElevenLabs Dubbing v2) started / looked at, LatentSync started /
 // looked at; HW2: Motion control's depth map (Depth Anything V3 on WaveSpeed) started / looked at. The run is a normal Studio run (started by /api/studio/voice, behind the RealVoice gate).
-//   POST StepOp → the step's answer, or { error } naming the step and the model
+//   POST StepOp → the step's answer, or { error } naming the step and the model; VE7: 429 { code: "busy", projectId? } = no
+//   slot free at the provider, nothing started (the worker waits its turn and asks again)
 import { NextResponse, type NextRequest } from "next/server";
 import { isOwnStorageUrl } from "@/lib/media";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -25,7 +26,7 @@ function readOp(raw: unknown): StepOp | null {
       // wave 4 A10: the person who pressed (the run's started_by) — the voice cap is theirs; absent = the account
       return (o.actorId === undefined || (isStr(o.actorId) && UUID_RE.test(o.actorId))) && isStr(o.characterId) && isStr(o.text, 1500) && isStr(o.place, 80) && isStr(o.preset, 20) ? (o as StepOp) : null;
     case "dubStart":
-      return isStr(o.video) && isOwnStorageUrl(o.video) && isStr(o.target, 12) && isStr(o.name, 200) && typeof o.similarity === "number" && Number.isInteger(o.similarity) && o.similarity >= SIMILARITY_MIN && o.similarity <= SIMILARITY_MAX ? (o as StepOp) : null;
+      return isStr(o.video) && isOwnStorageUrl(o.video) && isStr(o.target, 12) && isStr(o.name, 200) && typeof o.similarity === "number" && Number.isInteger(o.similarity) && o.similarity >= SIMILARITY_MIN && o.similarity <= SIMILARITY_MAX && (o.projectId === undefined || isStr(o.projectId, 120)) ? (o as StepOp) : null;
     case "dubStatus":
       return isStr(o.projectId, 120) && isStr(o.languageId, 120) && isStr(o.runId, 80) ? (o as StepOp) : null;
     case "lipStart":

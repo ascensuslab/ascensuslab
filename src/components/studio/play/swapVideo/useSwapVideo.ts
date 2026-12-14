@@ -122,9 +122,13 @@ export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string
 
 /** POST /api/studio/swap/video (or another system route of the Studio: `path`) → null when the run is on its way, else why not (a missing key opens its dialog); `made` false = the
  *  route refused it (a 4xx answer: every refusal comes before the run's row), so no run has that id */
-export async function startVideoSwap(body: Record<string, unknown>, path = "/api/studio/swap/video"): Promise<{ why: string; made: boolean } | null> {
+export const startVideoSwap = (body: Record<string, unknown>, path = "/api/studio/swap/video"): Promise<RunRefusal | null> => postStudioRun(withSession(body), path);
+export type RunRefusal = { why: string; made: boolean };
+/** VE7: the same for a body whose session is in its stamp already (a press that sends many keeps the session it was
+ *  pressed in, even when another is opened before the last one leaves) */
+export async function postStudioRun(body: Record<string, unknown>, path: string): Promise<RunRefusal | null> {
   try {
-    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(withSession(body)) });
+    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const b = (await res.json().catch(() => null)) as { error?: string; missing?: unknown; status?: string; steps?: { error?: string | null }[] } | null;
     if (!res.ok) {
       const missing = Array.isArray(b?.missing) ? (b.missing.filter((x) => typeof x === "string") as ProviderId[]) : [];

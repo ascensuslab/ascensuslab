@@ -736,12 +736,16 @@ workerEnv(KEY);
   process.env.ATLAS_KEY_SECRET = "golden-voice-step-secret-0123456789";
   const ops: Obj[] = [];
   let dubWorking = 0; // this many dub looks answer "working" first
+  let lipRefusal = ""; // VE7: the lip-sync start refused with these words
+  let busyDubs = 0; // VE7: this many dub starts answer "no slot free" first (its project made already from the second on)
   const fetch0 = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url !== "https://app.golden.test/api/webhooks/voice-step") return fetch0(input, init);
     const op = JSON.parse(String(init?.body ?? "{}")) as Obj;
     ops.push(op);
+    if (op.op === "dubStart" && busyDubs > 0) return (busyDubs--, Response.json({ error: "Dub: busy", code: "busy", ...(busyDubs ? {} : { projectId: "proj-1" }) }, { status: 429 }));
+    if (op.op === "lipStart" && lipRefusal) return Response.json({ error: lipRefusal, code: "wavespeed" }, { status: 502 });
     const answer: Obj =
       op.op === "dubStart" ? { projectId: "proj-1", languageId: "lang-1" }
         : op.op === "dubStatus" ? (dubWorking > 0 ? (dubWorking--, { state: "working" }) : { state: "done", audioUrl: `${base}/generations/${UID}/voice-engine/r/dub-lang-1.mp3` })
@@ -1007,6 +1011,42 @@ workerEnv(KEY);
           eq(out2, DONE) && count("dubStart") === 1 && count("lipStart") === 1 && stepOf(db, run.id, VOICE_STEP.voice)?.attempt === 1,
         { out1, out2, looks, voice1, ops: opsLine() });
       dubWorking = 0;
+    }
+    // (m) VE7: no dubbing slot free — the run waits its turn on the task's own waits; a task that stops there is followed by
+    // one that goes on from the mark on the row: the project ElevenLabs made is handed back, one dub, the run done
+    {
+      ops.length = 0;
+      busyDubs = 2;
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      let pauses = 0;
+      void runTask(run.id, UID, { ...taskDeps(db, "task_dies").deps, runner, wait: async (ms: number) => {
+        if (++pauses === 2) return new Promise<void>(() => {});
+        clock.t += ms;
+      } }).catch(() => undefined);
+      for (let i = 0; i < 400 && pauses < 2; i++) await tick();
+      const kept = clone(stepOf(db, run.id, VOICE_STEP.voice)?.outputs?.job ?? null) as Obj | null;
+      clock.t += 60_000;
+      const out = await runTask(run.id, UID, { ...taskDeps(db, "task_next").deps, runner, wait: async (ms: number) => { clock.t += ms; } });
+      const starts = ops.filter((o) => o.op === "dubStart").map((o) => o.projectId ?? null);
+      check("(m) no slot free: the step waits with its mark (the project kept) and stays running; the next task goes on from it — the language asked on that project, one dub, one lip-sync, done",
+        kept?.turn === "waiting" && kept?.projectId === "proj-1" && eq(starts, [null, null, "proj-1"]) && eq(out, DONE) && count("lipStart") === 1 && stepOf(db, run.id, VOICE_STEP.voice)?.attempt === 1,
+        { kept, starts, out, ops: opsLine() });
+      busyDubs = 0;
+    }
+    // (n) VE7: WaveSpeed out of credits (production, 12-14): the run fails at once, the paid dub stays on its own step
+    {
+      ops.length = 0;
+      lipRefusal = "Lip-sync (LatentSync · WaveSpeed): WaveSpeed 400: Insufficient credits. Please top up your account to continue.";
+      const db = new FakeDb();
+      const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+      await runTask(run.id, UID, { ...taskDeps(db, "task_spent").deps, runner, wait: async (ms: number) => { clock.t += ms; } });
+      const voice = stepOf(db, run.id, VOICE_STEP.voice);
+      const lip = stepOf(db, run.id, VOICE_STEP.latentsync);
+      check("(n) the lip-sync refused for credits: asked once, the run failed with its words, the dub's audio kept on the voice step (done)",
+        count("lipStart") === 1 && runRow(db, run.id).status === "failed" && lip?.status === "failed" && /Insufficient credits/.test(String(lip?.error)) && voice?.status === "done" && /dub-lang-1\.mp3$/.test(String(voice?.outputs?.audio ?? "")),
+        { run: runRow(db, run.id).status, lip, voice, ops: opsLine() });
+      lipRefusal = "";
     }
     // (j) wave 4 A10: her line is said for the PERSON who pressed (the run's started_by), so the voice cap (50 a day) is
     // each person's — Daniel and Adam acting on the team account no longer share one; a run with no person = the account

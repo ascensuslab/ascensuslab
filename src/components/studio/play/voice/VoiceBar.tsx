@@ -1,4 +1,6 @@
 "use client";
+// VE7 (2026-12-14): up to VOICE_BULK_MAX reels, a tile each; the settings and the line go for all of them, Generate says
+// how many and the total.
 // VE1 (2026-12-12, docs/changes/2026-12-12-voice-engine-ve1.md): the Voice engine's inputs in the bar, in the Studio's
 // own pieces — the reel in Character swap's panel (SlotsPanel), what she says in Her voice's block (the orb, the voice,
 // the text, Rewrite out loud, Place), the foot as Character swap's (cs-foot: setting rows, Generate) plus the Studio's own
@@ -14,7 +16,8 @@ import { DUB_TARGET_LANGUAGES } from "@/lib/dubbing/languages";
 import { DUB_V2_NAME, LIP_MODELS, MODE_WORDS, SIMILARITY_DEFAULT, SIMILARITY_MAX, SIMILARITY_MIN, VOICE_TEXT_MAX, similarityOf, type LipModel } from "@/lib/voiceEngine/model";
 import { Setting } from "@/components/playground/InputsPanel";
 import type { SettingRow } from "@/components/playground/modelPageView";
-import type { StudioPic } from "@/lib/studio/play";
+import { generateWords } from "@/lib/studio/characterSwap";
+import { VOICE_BULK_MAX } from "@/lib/studio/voiceEngine";
 import { SlotsPanel, type SlotGroup } from "../composer/PicsPanel";
 import { placeSlots } from "../swap/SwapPics";
 import { money } from "../shared";
@@ -49,12 +52,13 @@ export function VoiceBlock({ v, ready, incoming, onAdd, onOpen }: {
 }) {
   const s = v.settings;
   const set = (p: Partial<typeof s>) => v.setSettings((x) => ({ ...x, ...p }));
-  const items: StudioPic[] = v.video ? [v.video] : [];
-  // one reel at a time: the empty tile only while there is none (a new drop replaces it)
-  const slots = placeSlots({ video: true, items, incoming, seconds: () => v.videoSeconds, max: 1, what: "reel", onAdd, onOpen, onRemove: () => v.setVideo(null), onFrame: () => null })
-    .filter((x) => !v.video || x.pic);
+  const n = v.reels.length;
+  const speaks = !!s.text.trim();
+  // VE7: several reels, a tile each; the empty tile takes the next ones until the place is full
+  const slots = placeSlots({ video: true, items: v.reels, incoming, seconds: v.seconds, max: VOICE_BULK_MAX, what: "reel", onAdd, onOpen, onRemove: v.removeReel, onFrame: () => null }).filter((x) => !x.add || n < VOICE_BULK_MAX);
+  const note = !n ? "the video to dub" : n > 1 ? (speaks ? "the same line goes on each reel" : "each dubbed, then lip-synced") : speaks ? "her line goes on it" : "dubbed, then lip-synced";
   const groups: SlotGroup[] = [
-    { key: "video", title: "Reel", note: v.video ? (s.text.trim() ? "her line goes on it" : "dubbed, then lip-synced") : "the video to dub", place: VOICE_PLACE, slots },
+    { key: "video", title: n > 1 ? "Reels" : "Reel", note, place: VOICE_PLACE, slots },
   ];
   // VP1 (2026-12-12): each voice's orb in the menu plays its free sample (PreviewOrb), the name picks it
   const lead = (x: (typeof v.hers)[number]) => <PreviewOrb voice={x} family={v.families[x.voice_id]} size={16} />;
@@ -62,17 +66,16 @@ export function VoiceBlock({ v, ready, incoming, onAdd, onOpen }: {
     ...v.hers.map((x) => ({ value: x.voice_id, label: x.voice_name, note: "Hers", lead: lead(x) })),
     ...v.others.map((x) => ({ value: x.voice_id, label: x.voice_name, note: x.model, lead: lead(x) })),
   ];
-  const speaks = !!s.text.trim();
   return (
     <>
       <ElCreditsLine credits={v.credits} short={v.short} />
-      <SlotsPanel label="The reel to dub or lip-sync" groups={groups} ready={ready} />
+      <SlotsPanel label={n > 1 ? "The reels to dub or lip-sync" : "The reel to dub or lip-sync"} groups={groups} ready={ready} />
       <section className="bp-sec hv" aria-label="What she says" data-hv="on">
         <div className="hv-head">
           {v.voice ? <PreviewOrb voice={v.voice} family={v.families[v.voice.voice_id]} size={24} /> : null}
           <span className="hv-t">
             <span className="t">What she says</span>
-            <span className="s">{speaks ? `In ${v.voice?.voice_name ?? "her voice"}` : "Empty: the reel's own speech is dubbed"}</span>
+            <span className="s">{speaks ? `In ${v.voice?.voice_name ?? "her voice"}` : n > 1 ? "Empty: each reel's own speech is dubbed" : "Empty: the reel's own speech is dubbed"}</span>
           </span>
           {speaks ? <Menu label="The voice" value={v.voice?.voice_id ?? null} placeholder="Pick a voice" options={voiceOpts} onPick={(id) => set({ voiceId: v.hers[0]?.voice_id === id ? "" : id })} /> : null}
         </div>
@@ -108,6 +111,7 @@ export function VoiceBlock({ v, ready, incoming, onAdd, onOpen }: {
 
 export function VoiceFoot({ v, phone, onGenerate }: { v: VoiceEngineApi; phone: boolean; onGenerate: () => void }) {
   const s = v.settings;
+  const n = v.reels.length;
   const set = (p: Partial<typeof s>) => v.setSettings((x) => ({ ...x, ...p }));
   return (
     <div className="bp-foot st-foot st-s3 cs-foot csv-foot" aria-label="Settings and Generate">
@@ -129,9 +133,9 @@ export function VoiceFoot({ v, phone, onGenerate }: { v: VoiceEngineApi; phone: 
           {v.price.credits !== null ? <span className={`vc-need tnum${v.short ? " short" : ""}`}>≈ {dubCreditsText(v.price.credits)} credits</span> : null}
         </span>
         <span className="sp" />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!v.blocked} title={v.blocked ?? (v.mode ? `${MODE_WORDS[v.mode].out}. ${v.price.tip}${v.short ? ` Not enough ElevenLabs credits: ${elShortfallText(v.short)} (a warning; the estimate runs ≈ 10 % high).` : ""}` : undefined)}>
+        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!v.blocked || v.sending} title={v.blocked ?? (v.mode ? `${MODE_WORDS[v.mode].out}. ${v.price.tip}${v.short ? ` Not enough ElevenLabs credits: ${elShortfallText(v.short)} (a warning; the estimate runs ≈ 10 % high).` : ""}` : undefined)}>
           {Icon.spark(14)}
-          Generate
+          {v.sending && n > 1 ? "Sending…" : generateWords(n)}
           {v.price.usd !== null ? <span className="pr">≈ {money(v.price.usd)}</span> : null}
           <span className="k">⌘↵</span>
         </button>

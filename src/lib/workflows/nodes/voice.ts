@@ -5,6 +5,9 @@
 // timer it used counted as compute, and a long dub + lip-sync passed the task's 60-minute maxDuration, the paid result
 // lost). Each node keeps the job it submitted on its step's row before its first wait (ctx.saveJob); a task that stops
 // mid-wait is followed by one that looks at that same job (`resume`) — never a second submit.
+// VE7 (2026-12-14, several reels at once): a start the provider refuses only for now (no slot free, nothing started —
+// lib/voiceEngine/turn.ts) waits its turn the same way instead of failing (inTurn); the mark it keeps on the row says
+// whether a paid start was being asked, so a task that stops there never asks for a second one.
 //   voice    the reel's speech dubbed (ElevenLabs Dubbing v2, the speaker's own voice, at the bar's Speaker similarity)
 //            or her line said (her CRM voice) → audio (an MP3 on our storage). Instant, free here (the agency's plan).
 //   lipsync  LatentSync on WaveSpeed (TEMPORARY, until it is on Atlas): the audio onto the reel → the video, copied to our
@@ -15,8 +18,9 @@
 import { isOwnStorageUrl } from "@/lib/media";
 import { RUN_MODE } from "@/lib/models/types";
 import { dubLanguageName } from "@/lib/dubbing/languages";
-import { DUB_V2_NAME, LATENTSYNC_MODEL, lipInfo, readVoiceAsk, stepError } from "@/lib/voiceEngine/model";
+import { DUB_V2_NAME, LATENTSYNC_MODEL, lipInfo, readVoiceAsk, stepError, type VoiceAsk } from "@/lib/voiceEngine/model";
 import { StepCallError, callStep } from "@/lib/voiceEngine/stepCall";
+import { SETTLED_MS, TURN_MAX_MS, turnDelayMs, turnOf, turnValue, type Turn } from "@/lib/voiceEngine/turn";
 import { DEPTH_NAME } from "@/lib/voiceEngine/wavespeed";
 import { isTaskStop, type NodeCtx, type NodeDef, type NodeInput, type NodeStartResult } from "@/lib/workflows/types";
 
@@ -37,8 +41,9 @@ const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** look at a job until it is done: `look` answers { state }; a look that throws counts as a miss. Each pause is the
  *  task's checkpointed wait (ctx.wait — not compute); a timer only where there is none (a golden, an in-process call). */
-async function until<T extends { state: string; error?: string | null }>(ctx: NodeCtx, look: () => Promise<T>, every: number, max: number): Promise<T> {
-  const end = Date.now() + max;
+async function until<T extends Look>(ctx: NodeCtx, look: () => Promise<T>, every: number, max: number): Promise<T> {
+  const start = Date.now();
+  let end = start + max;
   const wait = ctx.wait ?? sleep;
   let misses = 0;
   for (;;) {
@@ -47,15 +52,19 @@ async function until<T extends { state: string; error?: string | null }>(ctx: No
       const r = await look();
       misses = 0;
       if (r.state !== "working") return r;
+      // VE7: still in the provider's own line: the time it may take counts from when it begins (a paid job is not given up
+      // while it waits), the wait in line itself at most TURN_MAX_MS
+      if (r.queued) end = Math.min(Date.now(), start + TURN_MAX_MS) + max;
     } catch (e) {
       if (e instanceof StepCallError && !e.transient) throw e;
-      if (++misses >= MISSES_MAX) throw e;
+      // VE7: the provider too busy to answer a look is not a miss: the job goes on there
+      if (!(e instanceof StepCallError && e.busy) && ++misses >= MISSES_MAX) throw e;
     }
     if (Date.now() > end) throw new Error("it took too long");
   }
 }
 
-type Look = { state: string; error?: string | null };
+type Look = { state: string; error?: string | null; queued?: boolean };
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** the job kept on the step's row → its ids (null = none usable) */
@@ -68,6 +77,34 @@ const lipJobOf = (v: Record<string, unknown>): string | null => str(v.job) || nu
 async function keep(ctx: NodeCtx, job: Record<string, unknown>): Promise<void> {
   if (ctx.saveJob && !(await ctx.saveJob(job))) console.error(`voice step ${ctx.stepId}: the submitted job could not be kept on its row`);
 }
+
+/** VE7: a paid start that waits its turn: only a refusal that proves nothing was started (StepCallError.busy) is asked
+ *  again, after longer and longer waits, up to TURN_MAX_MS in all; anything else is thrown at once, as before. Each wait
+ *  is the task's (a run stopped or taken over ends there). The mark on the row: `waiting` before each wait, `asking` before
+ *  each ask after it — when that one cannot be written, nothing is asked. `ask` gets the project kept so far. */
+async function inTurn<T>(ctx: NodeCtx, ask: (projectId: string | null) => Promise<T>, kept: Turn | null = null): Promise<T> {
+  const wait = ctx.wait ?? sleep;
+  let t = kept;
+  let words = "";
+  for (;;) {
+    const mark: Turn | null = t && { ...t, state: "asking" };
+    if (!mark || !ctx.saveJob || (await ctx.saveJob(turnValue(mark)))) {
+      try {
+        return await ask(t?.projectId ?? null);
+      } catch (e) {
+        if (!(e instanceof StepCallError && e.busy)) throw e;
+        words = e.message;
+        t = { state: "waiting", since: t?.since ?? ctx.now(), n: t?.n ?? 0, projectId: e.projectId ?? t?.projectId ?? null };
+        await keep(ctx, turnValue(t));
+      }
+    }
+    if (!t) throw new Error("no turn to wait for");
+    if (ctx.now() - t.since >= TURN_MAX_MS) throw new StepCallError(`${words || "The provider is busy."} It waited ${Math.round(TURN_MAX_MS / 3600_000)} hours for a free slot. Press Generate again later.`, false);
+    await wait(turnDelayMs(t.n));
+    t = { ...t, n: t.n + 1 };
+  }
+}
+const MAYBE_STARTED = "the server stopped while it was being started, so it was not started a second time (it may have been paid). Press Generate again";
 
 /** the dub looked at until ElevenLabs is done → the step's answer */
 async function followDub(ctx: NodeCtx, job: DubJob): Promise<NodeStartResult> {
@@ -108,29 +145,48 @@ export const voiceNode: NodeDef = {
   start: async (ctx, w): Promise<NodeStartResult> => {
     const ask = readVoiceAsk(w, isOwnStorageUrl);
     if ("error" in ask) return failed(ask.error);
-    if (ask.mode === "sayOn" && ask.characterId && ask.text) {
-      try {
-        const r = await callStep<{ audioUrl: string }>({ op: "say", userId: ctx.userId, actorId: ctx.actorId ?? ctx.userId, characterId: ask.characterId, text: ask.text, voiceId: ask.voiceId, spoken: ask.spoken, place: ask.place, preset: ask.preset });
-        return { ok: true, outputs: { audio: r.audioUrl, dubbedVideo: null } };
-      } catch (e) {
-        return failed(e instanceof StepCallError ? e.message : stepError("Her line", "ElevenLabs", why(e)), e instanceof StepCallError && e.transient);
-      }
-    }
-    let job: DubJob;
-    try {
-      job = await callStep<DubJob>({ op: "dubStart", userId: ctx.userId, video: ask.video, target: ask.target, similarity: ask.similarity, name: `Dubbing + Lip-sync · ${dubLanguageName(ask.target)} · run ${ctx.runId}` });
-    } catch (e) {
-      return failed(e instanceof StepCallError ? e.message : stepError("Dub", DUB_V2_NAME, why(e)), e instanceof StepCallError && e.transient);
-    }
-    await keep(ctx, { projectId: job.projectId, languageId: job.languageId });
-    return followDub(ctx, job);
+    return startVoice(ctx, ask, null);
   },
-  // a task that stopped while the dub ran: the same project looked at again (her line is instant: never kept)
-  resume: async (ctx, _w, saved): Promise<NodeStartResult> => {
+  // a task that stopped while the dub ran: the same project looked at again. VE7: one that stopped while it waited its
+  // turn (nothing started) waits on; one that stopped while asking never asks for a second project or line, only for the
+  // language of a project that has none
+  resume: async (ctx, w, saved): Promise<NodeStartResult> => {
     const job = dubJobOf(saved);
-    return job ? followDub(ctx, job) : failed(stepError("Dub", DUB_V2_NAME, "the dub it started could not be found again"));
+    if (job) return followDub(ctx, job);
+    const turn = turnOf(saved);
+    if (!turn) return failed(stepError("Dub", DUB_V2_NAME, "the dub it started could not be found again"));
+    const ask = readVoiceAsk(w, isOwnStorageUrl);
+    if ("error" in ask) return failed(ask.error);
+    if (turn.state === "asking") {
+      if (!turn.projectId) return failed(ask.mode === "sayOn" ? stepError("Her line", "ElevenLabs", MAYBE_STARTED) : stepError("Dub", DUB_V2_NAME, MAYBE_STARTED));
+      await (ctx.wait ?? sleep)(SETTLED_MS);
+    }
+    return startVoice(ctx, ask, turn);
   },
 };
+
+/** her line said, or the dub started and followed; `turn` (VE7) = what an earlier task kept while it waited */
+async function startVoice(ctx: NodeCtx, ask: VoiceAsk, turn: Turn | null): Promise<NodeStartResult> {
+  if (ask.mode === "sayOn" && ask.characterId && ask.text) {
+    const line = { characterId: ask.characterId, text: ask.text };
+    try {
+      const r = await inTurn(ctx, () => callStep<{ audioUrl: string }>({ op: "say", userId: ctx.userId, actorId: ctx.actorId ?? ctx.userId, characterId: line.characterId, text: line.text, voiceId: ask.voiceId, spoken: ask.spoken, place: ask.place, preset: ask.preset }), turn);
+      return { ok: true, outputs: { audio: r.audioUrl, dubbedVideo: null } };
+    } catch (e) {
+      if (isTaskStop(e)) throw e;
+      return failed(e instanceof StepCallError ? e.message : stepError("Her line", "ElevenLabs", why(e)), e instanceof StepCallError && e.transient);
+    }
+  }
+  let job: DubJob;
+  try {
+    job = await inTurn(ctx, (projectId) => callStep<DubJob>({ op: "dubStart", userId: ctx.userId, video: ask.video, target: ask.target, similarity: ask.similarity, name: `Dubbing + Lip-sync · ${dubLanguageName(ask.target)} · run ${ctx.runId}`, ...(projectId ? { projectId } : {}) }), turn);
+  } catch (e) {
+    if (isTaskStop(e)) throw e;
+    return failed(e instanceof StepCallError ? e.message : stepError("Dub", DUB_V2_NAME, why(e)), e instanceof StepCallError && e.transient);
+  }
+  await keep(ctx, { projectId: job.projectId, languageId: job.languageId });
+  return followDub(ctx, job);
+}
 
 const LIP = lipInfo("latentsync");
 const LIP_NAME = `${LIP.name} · ${LIP.via}`;
@@ -157,18 +213,15 @@ export const lipsyncNode: NodeDef = {
     const video = typeof w.video === "string" ? w.video : "";
     const audio = typeof w.audio === "string" ? w.audio : "";
     if (!isOwnStorageUrl(video) || !isOwnStorageUrl(audio)) return failed(stepError("Lip-sync", LIP_NAME, "the reel and the voice must be on our storage"));
-    let job: string;
-    try {
-      job = (await callStep<{ job: string }>({ op: "lipStart", userId: ctx.userId, video, audio })).job;
-    } catch (e) {
-      return failed(e instanceof StepCallError ? e.message : stepError("Lip-sync", LIP_NAME, why(e)), e instanceof StepCallError && e.transient);
-    }
-    await keep(ctx, { job });
-    return followLip(ctx, w, video, audio, job);
+    return startLip(ctx, w, video, audio, null);
   },
-  // a task that stopped while LatentSync ran: the same job looked at again (paid once)
+  // a task that stopped while LatentSync ran: the same job looked at again (paid once); VE7: while it waited its turn:
+  // it waits on (nothing was started); while it was asking: never a second one
   resume: async (ctx, w, saved): Promise<NodeStartResult> => {
     const job = lipJobOf(saved);
+    const turn = job ? null : turnOf(saved);
+    if (turn?.state === "waiting") return startLip(ctx, w, str(w.video), str(w.audio), turn);
+    if (turn) return failed(stepError("Lip-sync", LIP_NAME, MAYBE_STARTED));
     if (!job) return failed(stepError("Lip-sync", LIP_NAME, "the job it started could not be found again"));
     return followLip(ctx, w, typeof w.video === "string" ? w.video : "", typeof w.audio === "string" ? w.audio : "", job);
   },
@@ -179,6 +232,19 @@ export const lipsyncNode: NodeDef = {
     return { ok: false, error: r?.error ?? stepError("Lip-sync", LIP_NAME, "it gave no video") };
   },
 };
+
+/** LatentSync started (VE7: in its turn), then followed */
+async function startLip(ctx: NodeCtx, w: Record<string, unknown>, video: string, audio: string, turn: Turn | null): Promise<NodeStartResult> {
+  let job: string;
+  try {
+    job = (await inTurn(ctx, () => callStep<{ job: string }>({ op: "lipStart", userId: ctx.userId, video, audio }), turn)).job;
+  } catch (e) {
+    if (isTaskStop(e)) throw e;
+    return failed(e instanceof StepCallError ? e.message : stepError("Lip-sync", LIP_NAME, why(e)), e instanceof StepCallError && e.transient);
+  }
+  await keep(ctx, { job });
+  return followLip(ctx, w, video, audio, job);
+}
 
 /** LatentSync looked at until it is done, then the step's row (the lip-synced reel, completed) → its id */
 async function followLip(ctx: NodeCtx, w: Record<string, unknown>, video: string, audio: string, job: string): Promise<NodeStartResult> {

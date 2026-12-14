@@ -9,8 +9,13 @@ import { DEFAULT_LIP, DUB_V2_MODEL, LIP_MODELS, SIMILARITY_DEFAULT, VOICE_SLUG, 
 import { languageBodyOf, languageLookOf, projectFormOf } from "@/lib/voiceEngine/dubV2";
 import { jobOf } from "@/lib/voiceEngine/wavespeed";
 import { signStep, verifyStep } from "@/lib/voiceEngine/stepCall";
-import { VOICE_ENGINE, isVoiceEngine, readVoiceSettings, voiceBlocked, voiceMenuPrice, voicePriceOf, voiceRunInputs } from "@/lib/studio/voiceEngine";
-import { studioKindOf } from "@/lib/studio/play";
+import { VOICE_BULK_MAX, VOICE_ENGINE, isVoiceEngine, launchLock, notSentWords, readVoiceSettings, sendEach, voiceBlocked, voiceBulkPrice, voiceMenuPrice, voicePressBodies, voicePriceOf, voiceReels, voiceRunInputs, withReel, withoutReel } from "@/lib/studio/voiceEngine";
+import { studioKindOf, type StudioDraft, type StudioPic } from "@/lib/studio/play";
+import { TURN_MAX_MS, isBusyRefusal, turnDelayMs } from "@/lib/voiceEngine/turn";
+import { lipsyncNode, voiceNode } from "@/lib/workflows/nodes/voice";
+import { POST as voiceStepRoute } from "@/app/api/webhooks/voice-step/route";
+import type { NodeCtx } from "@/lib/workflows/types";
+import { NextRequest } from "next/server";
 import { systemWorkflow } from "@/lib/workflows/system";
 import { recipeForNewRun } from "@/lib/recipes";
 import { providersOfRun } from "@/lib/providers";
@@ -244,4 +249,275 @@ ok("wave 4 A10 · the app's say step counts the cap for the person the worker na
   assert.match(sayFn, /actorId: o\.actorId \?\? o\.userId,/);
   assert.match(route, /case "say":\s*(?:\/\/[^\n]*\n\s*)?return \(o\.actorId === undefined \|\| \(isStr\(o\.actorId\) && UUID_RE\.test\(o\.actorId\)\)\) &&/);
 });
+// ── VE7 (2026-12-14): several reels, one Generate ──
+const okA = async (name: string, f: () => Promise<void>) => {
+  await f();
+  n++;
+  console.log(`  ✓ ${name}`);
+};
+const pic = (i: number, kind: "video" | "image" = "video", off = false): StudioPic => ({ url: `https://storage.ascensuslab.com/uploads/r${i}.${kind === "video" ? "mp4" : "jpg"}`, kind, label: "", from: "Upload", ...(off ? { off: true } : {}) }) as StudioPic;
+const draftOf = (pictures: StudioPic[], settings: Record<string, string | number | boolean> = {}): StudioDraft => ({ model: VOICE_ENGINE, prompt: "", pictures, settings: { [VOICE_ENGINE]: settings }, characterId: null, template: null, tries: 1 }) as unknown as StudioDraft;
+
+ok("VE7 · the bar's reels: a reel adds after the others, once; × takes out its own; one reel reads as before", () => {
+  assert.equal(VOICE_BULK_MAX, 20);
+  let pics: StudioPic[] = [];
+  for (const i of [1, 2, 1, 3]) pics = withReel(pics, pic(i));
+  assert.deepEqual(pics.map((p) => p.url), [pic(1).url, pic(2).url, pic(3).url]);
+  assert.deepEqual(withoutReel(pics, pic(2).url).map((p) => p.url), [pic(1).url, pic(3).url]);
+  assert.deepEqual(voiceReels([pic(9, "image"), pic(1), pic(2, "video", true)]).map((p) => p.url), [pic(1).url], "a left-out video and a picture are not reels of the press");
+  assert.deepEqual(voiceReels([pic(9, "image"), pic(2, "video", true)]), [pic(2)], "none in use: the first video, as before");
+  assert.deepEqual(voiceReels([pic(9, "image")]), []);
+  assert.match(voiceBlocked({ mode: "dub", characterId: null, hasVoice: false, reels: 23 }) ?? "", /At most 20 reels at once\. Remove 3\./);
+  assert.equal(voiceBlocked({ mode: "dub", characterId: null, hasVoice: false, reels: 20 }), null);
+});
+ok("VE7 · n reels → n runs: their own ids, each stamp holds its own reel alone; the settings and the line are every one's", () => {
+  const reels = [pic(1), pic(2), pic(3)];
+  let id = 0;
+  const bodies = voicePressBodies({ draft: draftOf([...reels, pic(9, "image")], { target: "es-MX" }), reels, s: readVoiceSettings({ target: "es-MX", similarity: 8 }), herVoiceId: null }, () => `run-${++id}`);
+  assert.deepEqual(bodies.map((b) => b.id), ["run-1", "run-2", "run-3"]);
+  bodies.forEach((b, i) => {
+    assert.deepEqual(b.inputs, { video: reels[i].url, target: "es-MX", similarity: 8, veed: false });
+    assert.deepEqual((b.studio.pictures as StudioPic[]).map((p) => p.url), [reels[i].url]);
+    assert.equal(b.studio.model, VOICE_ENGINE);
+    assert.ok(!("characterId" in b));
+  });
+  const said = voicePressBodies({ draft: { ...draftOf(reels), characterId: HER }, reels, s: readVoiceSettings({ text: " hola " }), herVoiceId: "v1" }, () => "x");
+  assert.ok(said.every((b) => b.inputs.text === "hola" && b.inputs.voiceId === "v1" && b.characterId === HER && b.studio.prompt === "hola"));
+});
+await okA("VE7 · every run is sent, 4 at most on their way; one refused or thrown stops nobody; one toast for all", async () => {
+  let on = 0;
+  let most = 0;
+  const sent: number[] = [];
+  const got = await sendEach([1, 2, 3, 4, 5, 6, 7, 8], async (i) => {
+    most = Math.max(most, ++on);
+    await new Promise((r) => setTimeout(r, 2));
+    on--;
+    sent.push(i);
+    if (i === 2) throw new Error("network");
+    return i === 5 || i === 6 ? "No key" : null;
+  }, (e) => (e as Error).message);
+  assert.equal(sent.length, 8);
+  assert.equal(most, 4);
+  assert.deepEqual(got, [null, "network", null, null, "No key", "No key", null, null]);
+  assert.deepEqual(notSentWords(8, got.flatMap((x) => (x ? [x] : []))), { title: "3 of 8 not sent", detail: "network · No key" });
+  assert.deepEqual(notSentWords(1, ["No key"]), { title: "Not sent", detail: "No key" }, "one reel: today's words");
+  assert.equal(notSentWords(8, []), null);
+});
+await okA("VE7 · a second press while the launch is on its way sends nothing; the next one after it goes", async () => {
+  const launch = launchLock();
+  let runs = 0;
+  let release = () => {};
+  const first = launch(async () => {
+    runs++;
+    await new Promise<void>((r) => {
+      release = r;
+    });
+  });
+  assert.equal(await launch(async () => void runs++), false);
+  release();
+  assert.equal(await first, true);
+  await launch(async () => {
+    runs++;
+    throw new Error("x");
+  }).catch(() => undefined);
+  assert.equal(await launch(async () => void runs++), true, "a launch that threw leaves no lock behind");
+  assert.equal(runs, 3);
+});
+ok("VE7 · the price: one reel = its own words; several = the total, split in the hover; one unknown length = no total", () => {
+  assert.deepEqual(voiceBulkPrice("dub", "latentsync", [17.5]), voicePriceOf("dub", "latentsync", 17.5));
+  assert.deepEqual(voiceBulkPrice("dub", "latentsync", [null]), voicePriceOf("dub", "latentsync", null));
+  assert.deepEqual(voiceBulkPrice(null, "latentsync", []), { usd: null, credits: null, tip: "" });
+  const a = voicePriceOf("dub", "latentsync", 17.5);
+  const b = voicePriceOf("dub", "latentsync", 30);
+  const all = voiceBulkPrice("dub", "latentsync", [17.5, 30, 30]);
+  assert.equal(all.credits, a.credits! + 2 * b.credits!);
+  assert.ok(Math.abs(all.usd! - (a.usd! + 2 * b.usd!)) < 1e-3);
+  assert.match(all.tip, /^3 reels: dubs ≈ [\d,]+ credits \(\$[\d.]+\) \+ lip-syncs \$[\d.]+ \(LatentSync\) = ≈ \$[\d.]+\.$/);
+  const some = voiceBulkPrice("dub", "latentsync", [17.5, null, 30]);
+  assert.equal(some.usd, null);
+  assert.equal(some.credits, null);
+  assert.match(some.tip, /a second.*The length of 1 of the 3 reels is not known yet, so no total\.$/);
+  const line = voiceBulkPrice("sayOn", "latentsync", [10, 20]);
+  assert.equal(line.credits, null);
+  assert.ok(Math.abs(line.usd! - lipUsdOf("latentsync", 10)! - lipUsdOf("latentsync", 20)!) < 1e-3);
+});
+ok("VE7 · only a refusal that started nothing is a wait: the providers' codes first, then a bare 429; never credits, never a 5xx", () => {
+  const busy = (http: number, code: string | null, text = "") => isBusyRefusal({ http, codes: [code], text });
+  assert.ok(busy(429, "too_many_concurrent_requests", "Your subscription's limit reached: 3 concurrent"));
+  assert.ok(busy(400, "too_many_concurrent_requests") && busy(429, "concurrent_limit_exceeded") && busy(429, "system_busy") && busy(429, "rate_limit_exceeded"));
+  assert.ok(busy(429, "429", "Rate limit exceeded") && busy(429, null, "Too many concurrent requests. Your current subscription exceeds your limit"));
+  assert.ok(!busy(429, "quota_exceeded") && !busy(402, "insufficient_credits") && !busy(429, "daily_generation_limit_reached") && !busy(429, "1407"));
+  assert.ok(!busy(429, null, "This request exceeds your quota of 1000 credits"));
+  // WaveSpeed's real answer on a lip-sync start (production, 12-14), with or without a code, and were it ever a 429
+  for (const http of [400, 402, 429]) for (const code of [null, String(http), "1407"]) assert.ok(!busy(http, code, "Insufficient credits. Please top up your account to continue…"), `${http} ${code}`);
+  assert.ok(!busy(500, "system_busy") && !busy(503, null) && !busy(401, "quota_exceeded") && !busy(400, null, "bad url"));
+  for (let k = 0; k < 8; k++) {
+    assert.ok(turnDelayMs(k, () => 0) < turnDelayMs(k, () => 1));
+    assert.ok(turnDelayMs(k + 1, () => 0.5) >= turnDelayMs(k, () => 0.5));
+    if (k >= 3) assert.ok(turnDelayMs(k, () => 0) > 60_000, "long waits give the task's place to another run");
+  }
+});
+
+// the worker's nodes, the app's signed route and the two clients are the REAL ones; only the providers are faked
+{
+  const env0 = { ...process.env };
+  const fetch0 = globalThis.fetch;
+  Object.assign(process.env, { ATLAS_WEBHOOK_BASE_URL: "https://app.golden.test", ATLAS_KEY_SECRET: "golden-voice-step-secret-0123456789", ELEVENLABS_API_KEY: "k", ELEVENLABS_BASE_URL: "https://el.golden.test", WAVESPEED_API_KEY: "k", NEXT_PUBLIC_SUPABASE_URL: "https://db.golden.test", SUPABASE_SERVICE_ROLE_KEY: "k" });
+  type Ans = [status: number, body: unknown] | "cut";
+  const BUSY: Ans = [429, { detail: { type: "rate_limit_error", code: "concurrent_limit_exceeded", status: "too_many_concurrent_requests", message: "Too many concurrent dubbing jobs." } }];
+  const SPENT: Ans = [401, { detail: { status: "quota_exceeded", message: "This request exceeds your quota. You have 12 credits remaining." } }];
+  let script: Record<string, Ans[]> = {};
+  let calls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.startsWith("https://app.golden.test/")) return voiceStepRoute(new NextRequest(url, { method: "POST", headers: init?.headers, body: String(init?.body) }));
+    const name = /\/project$/.test(url) ? "project" : /\/language$/.test(url) ? "language" : /\/language\/[^/]+$/.test(url) ? "look" : /\/project\/[^/]+$/.test(url) ? "read" : /latentsync$/.test(url) ? "lip" : /\/result$/.test(url) ? "lipLook" : `? ${url}`;
+    calls.push(name === "language" ? `language:${url.split("/").at(-2)}` : name);
+    const a = script[name]?.shift() ?? [400, { detail: "unscripted" }];
+    if (a === "cut") throw new TypeError("fetch failed");
+    return new Response(JSON.stringify(a[1]), { status: a[0], headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  const PROJECT: Ans = [200, { project_id: "proj-1" }];
+  const LANG: Ans = [200, { language_id: "lang-1" }];
+  const EMPTY: Ans = [200, { project_id: "proj-1", status: "ready", language_ids: [] }];
+  // the dub ends "failed" at its first look: its start is what is checked here (its audio needs our storage)
+  const LOOK: Ans = [200, { status: "failed", error: { message: "golden end" } }];
+  const reel = `${(await import("@/lib/brand")).storageBase()}/uploads/u/reel.mp4`;
+  const dubIn = { video: reel, target: "es", similarity: 10 };
+  const lipIn = { video: reel, audio: reel };
+  let clock = 1_000_000;
+  let waits: number[] = [];
+  let saved: Record<string, unknown>[] = [];
+  let stopAt = Infinity;
+  let saveOk = true;
+  const STOP = () => Object.assign(new Error("stop"), { taskStop: true });
+  const isStop = (e: unknown) => (e as { taskStop?: boolean }).taskStop === true;
+  const ctxOf = () => ({
+    userId: HER, runId: "run-1", stepId: "step-1", now: () => clock,
+    wait: async (ms: number) => {
+      waits.push(ms);
+      clock += ms;
+      if (waits.length >= stopAt) throw STOP();
+    },
+    saveJob: async (j: Record<string, unknown>) => (saveOk ? (saved.push(structuredClone(j)), true) : false),
+  }) as unknown as NodeCtx;
+  const given = (s: Record<string, Ans[]>, stop = Infinity) => {
+    script = s;
+    calls = [];
+    waits = [];
+    saved = [];
+    stopAt = stop;
+    saveOk = true;
+  };
+  const errOf = (r: unknown) => String((r as { error?: string }).error ?? "");
+  const refused = (r: unknown) => (r as { ok: boolean }).ok === false;
+  const count = (c: string) => calls.filter((x) => x === c).length;
+  try {
+    await okA("VE7 · 429 then a free slot: the dub waits (marked on its row) and starts once", async () => {
+      given({ project: [BUSY, BUSY, PROJECT], language: [LANG], look: [LOOK] });
+      assert.match(errOf(await voiceNode.start(ctxOf(), dubIn)), /golden end/);
+      assert.deepEqual(calls, ["project", "project", "project", "language:proj-1", "look"]);
+      assert.equal(waits.length, 3, "two turns, then the dub's own pause");
+      assert.ok(waits[0] >= 18_000 && waits[0] <= 30_000 && waits[1] > waits[0], String(waits));
+      assert.deepEqual(saved.map((j) => j.turn ?? "job"), ["waiting", "asking", "waiting", "asking", "job"]);
+      assert.deepEqual(saved.at(-1), { projectId: "proj-1", languageId: "lang-1" });
+    });
+    await okA("VE7 · nothing busy: no wait, no mark (as before)", async () => {
+      given({ project: [PROJECT], language: [LANG], look: [LOOK] });
+      await voiceNode.start(ctxOf(), dubIn);
+      assert.deepEqual(saved, [{ projectId: "proj-1", languageId: "lang-1" }]);
+      assert.deepEqual(waits, [10_000]);
+    });
+    await okA("VE7 · 429 on the language: the SAME project is kept, only its language is asked again", async () => {
+      // (the look at the kept project answers 503 twice in between: a read, so it waits and looks again)
+      given({ project: [PROJECT], language: [BUSY, BUSY, LANG], read: [EMPTY, [503, {}], [503, {}], EMPTY], look: [LOOK] });
+      await voiceNode.start(ctxOf(), dubIn);
+      assert.equal(count("project"), 1);
+      assert.equal(count("language:proj-1"), 3);
+      assert.equal(saved[0].projectId, "proj-1");
+      assert.deepEqual(saved.at(-1), { projectId: "proj-1", languageId: "lang-1" });
+    });
+    await okA("VE7 · credits used up fail at once, in words; an unclear failure (5xx, a cut line) is never asked again", async () => {
+      given({ project: [SPENT, PROJECT] });
+      assert.match(errOf(await voiceNode.start(ctxOf(), dubIn)), /credit|quota/i);
+      assert.deepEqual([calls, waits], [["project"], []]);
+      for (const bad of [[500, {}], [503, { detail: { status: "system_busy" } }], "cut"] as Ans[]) {
+        given({ project: [bad, PROJECT], language: [LANG] });
+        assert.ok(refused(await voiceNode.start(ctxOf(), dubIn)));
+        assert.deepEqual([calls, waits], [["project"], []]);
+        given({ project: [PROJECT], language: [bad, LANG] });
+        assert.ok(refused(await voiceNode.start(ctxOf(), dubIn)));
+        assert.deepEqual([calls, waits], [["project", "language:proj-1"], []]);
+      }
+    });
+    await okA("VE7 · never a free slot: it gives up after the limit, in words", async () => {
+      given({ project: Array.from({ length: 400 }, () => BUSY) });
+      const t0 = clock;
+      assert.match(errOf(await voiceNode.start(ctxOf(), dubIn)), /busy.*waited 2 hours for a free slot/i);
+      assert.ok(clock - t0 >= TURN_MAX_MS && clock - t0 < TURN_MAX_MS + 200_000);
+      assert.equal(count("language:proj-1"), 0);
+    });
+    await okA("VE7 · a run stopped while it waits stops there; the next task goes on from the mark, the project kept", async () => {
+      given({ project: [PROJECT], language: [BUSY] }, 1);
+      await assert.rejects(async () => voiceNode.start(ctxOf(), dubIn), isStop);
+      assert.equal(count("language:proj-1"), 1);
+      const mark = saved.at(-1)!;
+      assert.equal(mark.turn, "waiting");
+      given({ read: [EMPTY], language: [LANG], look: [LOOK], project: [PROJECT] });
+      await voiceNode.resume!(ctxOf(), dubIn, mark);
+      assert.deepEqual(calls, ["read", "language:proj-1", "look"]);
+    });
+    await okA("VE7 · a task that stopped while ASKING never pays twice: no second project; a kept project's language is looked for first", async () => {
+      given({ project: [PROJECT] });
+      assert.match(errOf(await voiceNode.resume!(ctxOf(), dubIn, { turn: "asking", since: clock, n: 1 })), /not started a second time/);
+      assert.deepEqual(calls, []);
+      given({ read: [[200, { project_id: "proj-1", status: "ready", language_ids: ["lang-9"] }]], look: [LOOK] });
+      await voiceNode.resume!(ctxOf(), dubIn, { turn: "asking", since: clock, n: 1, projectId: "proj-1" });
+      assert.deepEqual(calls, ["read", "look"]);
+      assert.deepEqual(saved.at(-1), { projectId: "proj-1", languageId: "lang-9" });
+      given({ lip: [[200, { data: { id: "lip-12345" } }]] });
+      assert.match(errOf(await lipsyncNode.resume!(ctxOf(), lipIn, { turn: "asking", since: clock, n: 0 })), /not started a second time/);
+      assert.deepEqual(calls, []);
+    });
+    await okA("VE7 · the mark can't be written: nothing is asked", async () => {
+      given({ project: [BUSY, PROJECT] }, 4);
+      const c = ctxOf();
+      const wait0 = c.wait!;
+      c.wait = (ms) => ((saveOk = false), wait0(ms));
+      await assert.rejects(async () => voiceNode.start(c, dubIn), isStop);
+      assert.equal(count("project"), 1);
+    });
+    await okA("VE7 · the lip-sync: WaveSpeed's 429 waits and starts once; its credits and 5xx fail at once", async () => {
+      const LIP_BUSY: Ans = [429, { code: 429, message: "Rate limit exceeded" }];
+      given({ lip: [LIP_BUSY, [200, { data: { id: "lip-12345" } }]], lipLook: [[200, { data: { status: "created" } }], [200, { data: { status: "failed", error: "golden end" } }]] });
+      assert.match(errOf(await lipsyncNode.start(ctxOf(), lipIn)), /golden end/);
+      assert.equal(count("lip"), 2);
+      assert.deepEqual(saved.at(-1), { job: "lip-12345" });
+      // a look it is too busy to answer is not a miss, however many
+      given({ lip: [[200, { data: { id: "lip-12345" } }]], lipLook: [...Array.from({ length: 12 }, () => LIP_BUSY), [200, { data: { status: "failed", error: "golden end" } }]] });
+      assert.match(errOf(await lipsyncNode.start(ctxOf(), lipIn)), /golden end/);
+      given({ lip: [[400, { code: 400, message: "Insufficient credits. Please top up your account to continue." }], [200, { data: { id: "lip-12345" } }]] });
+      assert.match(errOf(await lipsyncNode.start(ctxOf(), lipIn)), /Lip-sync.*Insufficient credits/);
+      assert.deepEqual([calls, waits, saved], [["lip"], [], []], "asked once, no wait, nothing kept: nothing was started");
+      for (const bad of [[400, { code: 1407, message: "Insufficient credits" }], [429, { code: 1407, message: "Insufficient credits" }], [502, {}], "cut"] as Ans[]) {
+        given({ lip: [bad, [200, { data: { id: "lip-12345" } }]] });
+        assert.ok(refused(await lipsyncNode.start(ctxOf(), lipIn)));
+        assert.deepEqual([calls, waits], [["lip"], []]);
+      }
+    });
+    await okA("VE7 · her line: ElevenLabs' busy 429 is a wait, its quota and the person's daily cap are not", async () => {
+      const { voiceEngineFailure } = await import("@/app/api/webhooks/voice-step/_failure");
+      const { VoiceRequestError } = await import("@/lib/voice/sayServer");
+      const codeOf = async (e: unknown, step: "line" | "dub" | "lip") => ((await voiceEngineFailure(e, step).json()) as { code?: string }).code;
+      assert.equal(await codeOf(new Error("ElevenLabs 429: Too many concurrent requests."), "line"), "busy");
+      assert.notEqual(await codeOf(new Error("ElevenLabs 429: This request exceeds your quota."), "line"), "busy");
+      assert.notEqual(await codeOf(new VoiceRequestError("50 lines today", 429, "voice_cap"), "line"), "busy");
+      assert.notEqual(await codeOf(new Error("ElevenLabs 500: oops"), "line"), "busy");
+    });
+  } finally {
+    globalThis.fetch = fetch0;
+    for (const k of Object.keys(process.env)) if (!(k in env0)) delete process.env[k];
+    Object.assign(process.env, env0);
+  }
+}
 console.log(`voice-engine golden: ${n}/${n}`);

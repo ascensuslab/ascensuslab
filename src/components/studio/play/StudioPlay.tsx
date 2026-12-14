@@ -963,7 +963,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // CB2: the Carousel's ONE place (her picture: a drop or a + replaces it)
   const carouselReady = useBarPlace(carouselOn ? { id: "carousel-picture", order: 0, accepts: pictureAccepts(), put: (p) => carousel.setPicture(p) } : null);
   const incomingCarousel = useIncoming(carouselOn ? "carousel-picture" : null);
-  const voiceReady = useBarPlace(voiceOn ? { id: VOICE_PLACE, order: 0, accepts: reelAccepts(`The ${VOICE_NAME} engine takes a video`), put: (p) => voice.setVideo(p), showsIncoming: true } : null);
+  const voiceReady = useBarPlace(voiceOn ? { id: VOICE_PLACE, order: 0, accepts: reelAccepts(`The ${VOICE_NAME} engine takes a video`), put: (p) => voice.addReel(p), many: true, room: voice.room, showsIncoming: true } : null);
   const incomingVoice = useIncoming(voiceOn ? VOICE_PLACE : null);
   // SC1: Seedance creative's places — the clip (one, whole: LS1 — the Length condenses a long reel, so nothing is cut on
   // the way in; one longer than Neon watches is refused by Generate in words), her four / more of her / a product, prop or

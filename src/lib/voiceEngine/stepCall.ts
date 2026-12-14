@@ -5,6 +5,7 @@
 // from ATLAS_KEY_SECRET (set on both sides), five minutes of skew. The base = ATLAS_WEBHOOK_BASE_URL (the Vercel domain
 // the providers' webhooks already land on). SERVER ONLY.
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { BUSY_CODE } from "@/lib/voiceEngine/turn";
 
 export const STEP_PATH = "/api/webhooks/voice-step";
 const SKEW_MS = 5 * 60_000;
@@ -12,7 +13,7 @@ const TIMEOUT_MS = 280_000;
 
 export type StepOp =
   | { op: "say"; userId: string; actorId?: string; characterId: string; text: string; voiceId: string | null; spoken: boolean; place: string; preset: string }
-  | { op: "dubStart"; userId: string; video: string; target: string; similarity: number; name: string }
+  | { op: "dubStart"; userId: string; video: string; target: string; similarity: number; name: string; /** VE7: its project is there already: the language only */ projectId?: string }
   | { op: "dubStatus"; userId: string; projectId: string; languageId: string; runId: string }
   | { op: "lipStart"; userId: string; video: string; audio: string }
   | { op: "lipStatus"; userId: string; job: string; runId: string }
@@ -38,7 +39,9 @@ export function verifyStep(ts: string | null, sig: string | null, body: string, 
 }
 
 export class StepCallError extends Error {
-  constructor(message: string, readonly transient: boolean) {
+  /** `busy` (VE7, voiceEngine/turn.ts): the provider has no slot free, nothing was started (`projectId` = the ElevenLabs
+   *  project that exists already) — the one refusal a paid start may be asked again after */
+  constructor(message: string, readonly transient: boolean, readonly busy = false, readonly projectId: string | null = null) {
     super(message);
   }
 }
@@ -61,7 +64,8 @@ export async function callStep<T>(op: StepOp, env: Record<string, string | undef
   } catch (e) {
     throw new StepCallError(`the app could not be reached (${e instanceof Error ? e.message : String(e)})`, true);
   }
-  const j = (await res.json().catch(() => null)) as (T & { error?: unknown }) | null;
+  const j = (await res.json().catch(() => null)) as (T & { error?: unknown; code?: unknown; projectId?: unknown }) | null;
+  if (res.status === 429 && j?.code === BUSY_CODE) throw new StepCallError(typeof j.error === "string" && j.error ? j.error : "the provider is busy", true, true, typeof j.projectId === "string" && j.projectId ? j.projectId : null);
   if (!res.ok || !j) throw new StepCallError(typeof j?.error === "string" && j.error ? j.error : `the app answered ${res.status}`, res.status >= 500 || res.status === 429);
   return j;
 }
