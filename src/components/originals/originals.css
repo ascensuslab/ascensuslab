@@ -73,7 +73,7 @@
 .mf-om:focus-visible .m{box-shadow:0 0 0 2px var(--m-ink)}
 .mf-who{padding-top:10px;font-size:12.5px;color:var(--m-mute);text-align:center}
 .mf-made{display:flex;flex-direction:column;min-height:0;padding:0 16px 0 24px}
-.mf-grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px;align-content:start;
+.mf-grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px;align-content:start;grid-auto-rows:max-content;
   padding-bottom:24px}
 .mf-tile{position:relative;display:block;width:100%;aspect-ratio:9/16;padding:0;border:0;border-radius:var(--r-thumb);overflow:hidden;
   background:var(--m-tile);cursor:pointer}

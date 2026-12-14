@@ -40,3 +40,7 @@ The line itself has the selected tint and the ink colour, at the same height. Ge
 
 Goldens: `npm run originals:golden`, `npm run already-made:golden` (82). Repinned: AM1's E10 (a row's two files are one tile
 unless it is a swap), OP11 and SB1b (code moved). No table, no migration, no new index.
+
+**RS2 (the same day).** With more rows than the window's height, « Made from it »'s rows shrank while the tiles kept 9:16, so
+each row covered the bottom of the one above. `.mf-grid` now has `grid-auto-rows:max-content` (`originals.css`): the rows keep
+their tiles' height and the grid scrolls, the loading tiles too. Golden: `originals:golden` RS2.

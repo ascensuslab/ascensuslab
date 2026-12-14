@@ -118,6 +118,10 @@ eq("AM2 … without a Studio stamp its own name; nobody named: the engine takes 
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
 const css = src("components/originals/originals.css");
 eq("AM2 the engine wraps to two lines, the day stays on a phone", [/\.mf-tile \.cap \.e\{[^}]*-webkit-line-clamp:2/.test(css), css.includes(".cap .d{display:none}")], [true, false]);
+eq("RS2 the made grid's rows keep their tiles' height (it scrolls, never squeezes them over each other), the skeleton's too", [
+  /\.mf-grid\{[^}]*overflow:auto;[^}]*grid-auto-rows:max-content/.test(css), /\.mf-tile\{[^}]*aspect-ratio:9\/16/.test(css), /\.mf-tile\.sk\{[^}]*(?:height|aspect-ratio)/.test(css),
+  (src("components/originals/OriginalFamily.tsx").match(/className="mf-grid"/g) ?? []).length,
+], [true, true, false, 2]);
 eq("AM2 a badge never paints over the rows its grid scrolls under: each tile that holds one (Hub, Studio Trending, Saved; By original; the Studio's Saved) is its own layer", [
   /^\.og-wrap,\.og-tile,\.src-tile\{isolation:isolate\}$/m.test(css), ...["components/trending/TrendingPage.tsx", "components/saved/SavedPage.tsx"].map((p) => src(p).includes('<div className="og-wrap">')),
   src("components/originals/OriginalsView.tsx").includes("className={`og-tile"), src("components/studio/play/source/SourcePane.tsx").includes("`src-tile"),
