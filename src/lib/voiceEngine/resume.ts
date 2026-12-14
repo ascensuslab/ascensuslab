@@ -2,11 +2,12 @@
 // with the dub already paid for. The press names the failed run and the lip-sync model, nothing else: the reel, the
 // character, the stamp and the kept audio are read here from that run's own rows, never from the request. The failed
 // run is not changed; the resumed one is a new run (voiceResumeDefinition) with the audio as an input. SERVER ONLY.
+// VE9 (docs/changes/2026-12-14-lip-sync-again-ve9.md): a FINISHED try too, same path, its video left as it is.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isOwnStorageUrl } from "@/lib/media";
 import { VOICE_ENGINE, VOICE_NAME } from "@/lib/studio/voiceEngine";
 import { isSessionId } from "@/lib/studio/session";
-import { VOICE_SLUG, VOICE_STEP, isLipModel, type LipModel } from "@/lib/voiceEngine/model";
+import { VOICE_SLUG, VOICE_STEP, isLipModel, lipInfo, type LipModel } from "@/lib/voiceEngine/model";
 import { isTerminalRun, type WorkflowRunRow, type WorkflowStepRow } from "@/lib/workflows/types";
 
 type Obj = Record<string, unknown>;
@@ -14,14 +15,14 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 export const RESUME_WORDS = {
-  ask: "Send { resume: <the failed try's id>, lip: \"latentsync\" or \"veed\" }. Nothing was run.",
+  ask: "Send { resume: <the try's id>, lip: \"latentsync\" or \"veed\" }. Nothing was run.",
   none: "No such try. Nothing was run.",
   other: "This is not a Dubbing + Lip-sync try. Nothing was run.",
   going: "This try is still going. Nothing was run.",
-  worked: "This try has its video already. Nothing was run.",
   noDub: "This try has no finished dub to reuse. Press Use again, then Generate. Nothing was run.",
   noReel: "This try's reel can't be read any more. Nothing was run.",
-  twice: "This try was already resumed. Nothing was run.",
+  onItsWay: (lip: LipModel) => `This try's lip-sync with ${lipInfo(lip).name} is already on its way. Nothing was run.`,
+  twice: (lip: LipModel) => `This try was already resumed with ${lipInfo(lip).name}, and that video is done. Nothing was run.`,
 } as const;
 export type ResumeRefusal = { status: 400 | 404 | 409; error: string };
 
@@ -36,11 +37,10 @@ export function keptAudioOf(run: Pick<WorkflowRunRow, "inputs" | "definition">, 
   return isOwnStorageUrl(given) ? given : null;
 }
 
-/** the new run's body, written by the server from the failed run's own rows; or why not. Pure. */
+/** the new run's body, written by the server from the ended run's own rows (failed or finished); or why not. Pure. */
 export function resumeBodyOf(run: WorkflowRunRow, steps: readonly WorkflowStepRow[], o: { lip: LipModel; id: unknown; session: unknown }): Obj | ResumeRefusal {
   if (run.workflow_slug !== VOICE_SLUG || run.items) return { status: 400, error: RESUME_WORDS.other };
   if (!isTerminalRun(run.status)) return { status: 409, error: RESUME_WORDS.going };
-  if (run.status === "done") return { status: 409, error: RESUME_WORDS.worked };
   const audio = keptAudioOf(run, steps);
   if (!audio) return { status: 400, error: RESUME_WORDS.noDub };
   const video = run.inputs?.video;
@@ -59,12 +59,22 @@ export function resumeBodyOf(run: WorkflowRunRow, steps: readonly WorkflowStepRo
 }
 export const isRefusal = (v: Obj | ResumeRefusal): v is ResumeRefusal => typeof v.status === "number" && typeof v.error === "string";
 
+/** a run that resumes another, whatever its state: its lip-sync model is its stamp's (resumeBodyOf writes it) */
+export type ResumeRunOf = { status: WorkflowRunRow["status"]; lip: string | null };
+/** VE9: why this try cannot go again with this model, or null. One on its way with the same model: never a second. One
+ *  done with it: a failed try has its video there; a finished try may be made again. The other model is always free. Pure. */
+export function clashOf(status: WorkflowRunRow["status"], lip: LipModel, made: readonly ResumeRunOf[]): string | null {
+  const same = made.filter((r) => r.lip === lip);
+  if (same.some((r) => !isTerminalRun(r.status))) return RESUME_WORDS.onItsWay(lip);
+  return status !== "done" && same.some((r) => r.status === "done") ? RESUME_WORDS.twice(lip) : null;
+}
+
 export type ResumeReads = {
   /** the caller's own run (store.getRun, scoped to the account as GET /api/workflows/runs/[id]) */
   run: (userId: string, id: string) => Promise<WorkflowRunRow | null>;
   steps: (runId: string) => Promise<WorkflowStepRow[]>;
-  /** a resume of this run that is on its way or done (another tab's, another person's press) */
-  resumed: (userId: string, runId: string) => Promise<boolean>;
+  /** the runs that resume this one (another tab's, another person's press) */
+  resumes: (userId: string, runId: string) => Promise<ResumeRunOf[]>;
 };
 /** the press read and answered: the body to run, or the refusal */
 export async function resumeOfPress(reads: ResumeReads, userId: string, body: Obj): Promise<Obj | ResumeRefusal> {
@@ -74,20 +84,19 @@ export async function resumeOfPress(reads: ResumeReads, userId: string, body: Ob
   if (!run) return { status: 404, error: RESUME_WORDS.none };
   const made = resumeBodyOf(run, await reads.steps(run.id), { lip: body.lip, id: body.id, session: body.session });
   if (isRefusal(made)) return made;
-  if (await reads.resumed(userId, run.id)) return { status: 409, error: RESUME_WORDS.twice };
+  const clash = clashOf(run.status, body.lip, await reads.resumes(userId, run.id));
+  if (clash) return { status: 409, error: clash };
   return { ...made, ...(body.dryRun === true ? { dryRun: true } : {}) };
 }
 
-/** is a resume of this run on its way or done? A failed one is not: that one, or this again, may be resumed */
-export async function alreadyResumed(admin: SupabaseClient, userId: string, runId: string): Promise<boolean> {
+/** the runs that resume this one, with their lip-sync model */
+export async function resumesOf(admin: SupabaseClient, userId: string, runId: string): Promise<ResumeRunOf[]> {
   const { data, error } = await admin
     .from("workflow_runs")
-    .select("id")
+    .select("status, lip:params->studio->settings->>lip")
     .eq("user_id", userId)
     .eq("workflow_slug", VOICE_SLUG)
-    .eq("params->studio->>resumeOf", runId)
-    .in("status", ["queued", "running", "paused", "done"])
-    .limit(1);
+    .eq("params->studio->>resumeOf", runId);
   if (error) throw new Error(`the try's resumes could not be read: ${error.message}`);
-  return (data ?? []).length > 0;
+  return (data ?? []) as unknown as ResumeRunOf[];
 }

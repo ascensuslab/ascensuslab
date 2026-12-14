@@ -120,7 +120,7 @@ import { Krea2Block, Krea2Foot } from "./krea2/Krea2Bar";
 import { VOICE_ENGINE, VOICE_NAME, isVoiceEngine } from "@/lib/studio/voiceEngine";
 import { useVoiceEngine } from "./voice/useVoiceEngine";
 import { useVoiceResume } from "./voice/useVoiceResume";
-import { VoiceResume } from "./voice/VoiceResume";
+import { VoiceRelip, VoiceResume } from "./voice/VoiceResume";
 import { VOICE_PLACE, VoiceBlock, VoiceFoot } from "./voice/VoiceBar";
 import { SC_ENGINE, SC_NAME, isScEngine } from "@/lib/studio/seedanceCreative";
 import { useSeedanceCreative } from "./seedanceCreative/useSeedanceCreative";
@@ -2112,6 +2112,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                             {shownUsed.characterId ? ` · ${characters?.find((c) => c.id === shownUsed.characterId)?.name ?? "her"}` : ""}
                           </span>
                         </div>
+                        {/* VE9: the lip-sync model that made it, and its lip-sync again with one picked */}
+                        {voice.allowed && isVoiceEngine(shown.model) && v?.status === "done" ? <VoiceRelip key={shown.id} id={shown.id} api={voiceResume} line={!!shown.prompt?.trim()} /> : null}
                         {usedPictures(shownUsed.pictures).length ? (
                           <div className="st-infosec">
                             <span className="k">Sent with it</span>

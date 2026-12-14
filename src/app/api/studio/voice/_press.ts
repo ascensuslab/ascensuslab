@@ -1,10 +1,10 @@
-// VE8 (2026-12-14): the Voice route's press, past its gate (route.ts) — Generate's as before, or a failed try resumed at
-// the lip-sync with its own dub (lib/voiceEngine/resume.ts). `given` = the goldens' fakes.
+// VE8 (2026-12-14): the Voice route's press, past its gate (route.ts) — Generate's as before, or an ended try run
+// again from the lip-sync with its own dub (lib/voiceEngine/resume.ts). `given` = the goldens' fakes.
 import { NextResponse } from "next/server";
 import { runSystemFor, runSystemRoute } from "@/app/api/workflows/_lib/handlers";
 import { VOICE_ENGINE } from "@/lib/studio/voiceEngine";
 import { voiceDefinition, voiceResumeDefinition } from "@/lib/voiceEngine/model";
-import { alreadyResumed, isRefusal, resumeOfPress, type ResumeReads } from "@/lib/voiceEngine/resume";
+import { isRefusal, resumeOfPress, resumesOf, type ResumeReads } from "@/lib/voiceEngine/resume";
 import { getRun, getSteps } from "@/lib/workflows/store";
 import { createAdminClient } from "@/lib/supabase/server";
 import { systemWorkflow } from "@/lib/workflows/system";
@@ -15,7 +15,7 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 
 async function dbReads(): Promise<ResumeReads> {
   const admin = createAdminClient();
-  return { run: (userId, id) => getRun(admin, userId, id), steps: (id) => getSteps(admin, id), resumed: (userId, id) => alreadyResumed(admin, userId, id) };
+  return { run: (userId, id) => getRun(admin, userId, id), steps: (id) => getSteps(admin, id), resumes: (userId, id) => resumesOf(admin, userId, id) };
 }
 
 export async function voicePress(req: Request, userId: string, given: Given, reads?: ResumeReads): Promise<Response> {

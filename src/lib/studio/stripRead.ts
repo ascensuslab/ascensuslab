@@ -19,7 +19,7 @@ import { resumeOfStamp } from "@/lib/studio/voiceResume";
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
  *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1); `session` = the Studio session it was made in (SS1; none = from before sessions) */
 export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null; refs?: string[]; visit?: Visit; used?: TryUsed; resumeOf?: string };
-/* VE8: `resumeOf` = the failed Dubbing + Lip-sync try whose dub this one took (its stamp's, lib/studio/voiceResume.ts) */
+/* VE8: `resumeOf` = the Dubbing + Lip-sync try whose dub this one took (its stamp's, lib/studio/voiceResume.ts) */
 /* OP9 A1: `visit` = a try opened by its link (?open=), put in the session it was opened into (lib/studio/session.ts
  * sessionOfOpened) and shown there for this visit, made before a clear or taken out by hand BEFORE the open or not */
 /* RD1b: `refs` = the stamp's reference pictures (its picture urls, no video) — Save to Library's guess of whose Raw the

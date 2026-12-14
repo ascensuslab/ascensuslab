@@ -1,9 +1,10 @@
 // VE8 (2026-12-14, docs/changes/2026-12-14-dub-resume-ve8.md): the Studio's side of resuming a Dubbing + Lip-sync try
 // whose lip-sync failed: what its step rows say (the dub kept, why the lip-sync failed), the model offered, the price,
 // the press's body. The server reads the run again and decides (lib/voiceEngine/resume.ts). PURE.
+// VE9 (docs/changes/2026-12-14-lip-sync-again-ve9.md): a finished try lip-synced again too, with the model picked.
 import { DEFAULT_LIP, LIP_MODELS, VOICE_STEP, lipInfo, lipUsdOf, type LipModel } from "@/lib/voiceEngine/model";
 
-/** a failed try's run and steps, as the Studio reads them (components/studio/play/voice/useVoiceResume.ts). `given` = the
+/** an ended try's run and steps, as the Studio reads them (components/studio/play/voice/useVoiceResume.ts). `given` = the
  *  audio a resumed run was made with */
 export type ResumeRun = { id: string; error: string | null; given: string | null; reel: string | null };
 export type ResumeRow = { run_id: string; key: string; status: string; error: string | null; audio: string | null };
@@ -22,12 +23,16 @@ export function lipWhy(raw: string, lip: LipModel): string {
   return said ? `${info.name}: ${said}` : `${info.name} gave no reason.`;
 }
 
+/** the voice made by this run, or given to it (a resumed run that an older worker stopped at its first step) */
+const hasDub = (run: ResumeRun, mine: readonly ResumeRow[]): boolean => {
+  const voice = mine.find((r) => r.key === VOICE_STEP.voice);
+  return (voice?.status === "done" && !!voice.audio) || !!run.given;
+};
+
 /** what a failed try's rows say: resumable when its voice is made and kept, else null (the Studio's usual failure) */
 export function resumableOf(run: ResumeRun, rows: readonly ResumeRow[]): Resumable | null {
   const mine = rows.filter((r) => r.run_id === run.id);
-  const voice = mine.find((r) => r.key === VOICE_STEP.voice);
-  // made by this run, or given to it (a resumed run that an older worker stopped at its first step)
-  if (!(voice?.status === "done" && voice.audio) && !run.given) return null;
+  if (!hasDub(run, mine)) return null;
   const at = (lip: LipModel) => mine.find((r) => r.key === VOICE_STEP[lip]);
   if (LIP_MODELS.some((m) => at(m.id)?.status === "done")) return null;
   const lip = LIP_MODELS.find((m) => at(m.id)?.status === "failed")?.id ?? null;
@@ -36,10 +41,21 @@ export function resumableOf(run: ResumeRun, rows: readonly ResumeRow[]): Resumab
   return { id: run.id, lip, meant, spent: !!lip && isSpent(raw), why: lip ? lipWhy(raw, lip) : "", raw, reel: run.reel };
 }
 
-/** the model offered: the one that failed; out of credits: the other one */
-export function resumeLipOf(r: Pick<Resumable, "meant" | "spent">): LipModel {
-  return r.spent ? (LIP_MODELS.find((m) => m.id !== r.meant)?.id ?? r.meant) : r.meant;
+/** VE9 · a finished try: the model that made its video; `again` = its dub and reel are kept, so it can be lip-synced again */
+export type Relipable = { id: string; made: LipModel; again: boolean; reel: string | null };
+export function relipOf(run: ResumeRun, rows: readonly ResumeRow[]): Relipable | null {
+  const mine = rows.filter((r) => r.run_id === run.id);
+  const made = LIP_MODELS.find((m) => mine.some((r) => r.key === VOICE_STEP[m.id] && r.status === "done"))?.id;
+  return made ? { id: run.id, made, again: hasDub(run, mine) && !!run.reel, reel: run.reel } : null;
 }
+
+export const otherLip = (lip: LipModel): LipModel => LIP_MODELS.find((m) => m.id !== lip)?.id ?? lip;
+/** the model offered: the one the try was meant for, ALWAYS, its credits used up or not (VE9: a switch he did not see
+ *  made two VEED videos); the panel says what to do (spentHint) */
+export const resumeLipOf = (r: Pick<Resumable, "meant" | "spent">): LipModel => r.meant;
+/** beside the menu while it is on the model that has no credits; null = nothing to say */
+export const spentHint = (r: Pick<Resumable, "meant" | "spent">, lip: LipModel): string | null =>
+  r.spent && lip === r.meant ? `Top it up, or pick ${lipInfo(otherLip(lip)).name}.` : null;
 
 /** the lip-syncs' price, nothing else (the dubs are paid); a length not known: no figure */
 export function resumeUsd(lip: LipModel, seconds: readonly (number | null)[]): number | null {
@@ -59,7 +75,7 @@ export function resumedBy(tries: readonly { id: string; at: number; resumeOf?: s
   return new Map([...last].map(([of, t]) => [of, t.id]));
 }
 
-/** the POSTs' bodies: the failed try named, the model, the new run's id, the session it was pressed in. No file address
+/** the POSTs' bodies: the try named, the model, the new run's id, the session it was pressed in. No file address
  *  goes: the server finds the reel and the dub itself */
 export type VoiceResumeBody = { id: string; resume: string; lip: LipModel; session?: string };
 export const voiceResumeBodies = (ids: readonly string[], lip: LipModel, session: string | null, newId: () => string): VoiceResumeBody[] =>
