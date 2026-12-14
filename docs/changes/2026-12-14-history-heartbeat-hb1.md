@@ -45,16 +45,18 @@
   events skipped.
 
 **Checks.**
-- `npm run history-run-event:golden` 23/23:
-  - A: the rule, the image, `errors`, the held rows, the DELETE, key order, equal copies, the cap.
+- `npm run history-run-event:golden` 25/25:
+  - A: the rule, the image, `errors`, the held rows, the DELETE, key order, equal copies, the cap; a same-length
+    array with one element changed, and a number that becomes the same digits as a string, both re-read.
   - B: the tie to the selects. RUN_COLS_BY and KID_COLS are parsed; every column they read is a table column; none
     is quiet (filters included). Each one moved alone re-reads, for a run and for a child, and so does every other
     non-quiet column. A new column re-reads when it first comes. A new column in a select breaks B1's count until it
     is looked at.
   - C: the pg_stat replay.
   - D: the wiring, and that the generations channel and the poll are unchanged.
-- `history:ui-golden` 158/158. HB1 REPIN in EB7: the channel's call takes a fifth argument; the pass is unchanged.
-- Plants: `/mnt/project-files/audit-1207/wave4-1212/plants/plants-hb1.py`, 26/26 red.
+- `history:ui-golden` 158/158, as main (159/159 right after a fresh `npm run build`, when EB6's built-page check
+  runs). HB1 REPIN in EB7: the channel's call takes a fifth argument; the pass is unchanged.
+- Plants: `/mnt/project-files/audit-1207/wave4-1212/plants/plants-hb1.py`, 28/28 red.
 
 **After deploy** (held for a shared deploy, like CH4 and PG-G1). The helper's `history-click.cjs` logs Realtime
 frames and each read. With a team run live during the walk, check that:

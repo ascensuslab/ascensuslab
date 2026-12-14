@@ -120,6 +120,19 @@ const beat = (row: Obj, n = 1) => upd(row, { next_wake_at: `2026-12-14T19:46:${S
 
   check("A11 an INSERT always re-reads, even one equal to an image the row already has", runEventMovesNothing(raw, ins(r), new Map([[RUN, { ...r }]])), false);
 
+  // the audit's owed pins (19:51Z): a same-length array with one element changed, and a number that becomes the same
+  // digits as a string, both re-read
+  const listed = { ...r, inputs: { ...(r.inputs as Obj), characters: [{ characterId: "c-aria" }, { characterId: "c-elena" }] }, params: { ...(r.params as Obj), tags: ["a", "b"] }, cost: { usd: 1 }, item_index: 0 };
+  const moves = (set: Obj) => runEventMovesNothing(raw, upd(listed, { next_wake_at: "p1", ...set }, ["inputs", "params", "cost"]), new Map([[RUN, { ...listed }]]));
+  check("A12 a same-length array with one element changed re-reads (a list of strings, a list of objects); the same arrays move nothing", [
+    moves({ params: { ...(listed.params as Obj), tags: ["a", "c"] } }),
+    moves({ inputs: { ...(listed.inputs as Obj), characters: [{ characterId: "c-aria" }, { characterId: "c-katzu" }] } }),
+    moves({}),
+  ], [false, false, true]);
+  check("A13 a number that becomes the same digits as a string re-reads (cost 1 → \"1\", item_index 0 → \"0\"); null → \"null\" too", [
+    moves({ cost: { usd: "1" } }), moves({ item_index: "0" }), moves({ error: "null" }),
+  ], [false, false, false]);
+
   const im6: RunImages = new Map();
   for (let i = 0; i < RUN_IMAGES_MAX + 10; i++) runEventMovesNothing(raw, ins({ ...r, id: `row-${i}` }), im6);
   runEventMovesNothing(raw, beat(r), im6);
