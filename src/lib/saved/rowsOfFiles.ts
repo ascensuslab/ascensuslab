@@ -4,12 +4,10 @@
 // (GET /api/workflows/runs?views=1&saved=1) with the server's SESSION client (row security decides, as in the browser;
 // never the service role). No client import here.
 //
-// SV-seed: the views answer's `saved` — the rows of the DONE runs' output files and their folders, read beside the
-// steps read on a hook's FIRST views read only; the Studio shows it as a first paint until useSavedFiles' and
-// useSavedMarks' own reads answer (withFirstMarks).
+// SV-seed: the views answer's `saved` — the rows the DONE runs wrote and their folders (b, 2026-12-14: ONE read by run
+// id, started with the views read beside its runs and steps reads), on a hook's FIRST views read only; the Studio shows
+// it as a first paint until useSavedFiles' and useSavedMarks' own reads answer (withFirstMarks).
 
-import { readSavedMarks, type MarksReadClient } from "@/lib/saved/marksRead";
-import { readInLanes } from "@/lib/parallel";
 
 /** the most files one read asks for */
 export const ROWS_OF_FILES_MAX = 50;
@@ -35,47 +33,48 @@ export async function readRowsOfFiles(client: RowsOfFilesClient, urls: readonly 
   return out;
 }
 
-// ── SV-seed (2026-12-14) ─────────────────────────────────────────────────────────────────────────────────────────
+// ── SV-seed (2026-12-14; b: one read by run id) ───────────────────────────────────────────────────────────────
 /** the views answer's first paint of the Saved tags: file → its row, row → the folders that hold it (only rows in a
  *  folder are listed; a row found with no folder is in `rows` alone) */
 export type SavedSeed = { rows: Record<string, string>; marks: Record<string, string[]> };
-/** the most files one seed reads (4 reads of ROWS_OF_FILES_MAX); the rest are read by the browser as before */
-export const SAVED_SEED_FILES_MAX = 200;
-/** the reads of one seed side by side */
-export const SAVED_SEED_LANES = 4;
-const HTTP_RE = /^https?:\/\//;
-
-/** the files the seed reads: every http(s) string in the outputs of the runs that are `done` (a live run's outputs are
- *  not written yet; failed / cancelled / paused runs show no file), in the runs' order, once each, at most
- *  SAVED_SEED_FILES_MAX. Pure. */
-export function seedFilesOf(runs: readonly { status: string; outputs: unknown }[]): string[] {
-  const out = new Set<string>();
-  const walk = (v: unknown): void => {
-    if (out.size >= SAVED_SEED_FILES_MAX) return;
-    if (typeof v === "string") {
-      if (HTTP_RE.test(v)) out.add(v);
-    } else if (Array.isArray(v)) {
-      for (const x of v) walk(x);
-    } else if (v && typeof v === "object") {
-      for (const x of Object.values(v as Record<string, unknown>)) walk(x);
-    }
+/** the most run ids one seed read asks for (the views read's own cap) */
+export const SAVED_SEED_RUNS_MAX = 100;
+/** what the seed read selects: the row, its run, its files, and its folders embedded (saved_items → generations) */
+export const SAVED_SEED_COLS = "id, run_id, image_urls, saved_items(folder_id)";
+/** a row as the seed read answers it */
+export type SeedRow = { id: string; run_id: string | null; image_urls: string[] | null; saved_items: { folder_id: string }[] | null };
+/** a client as the seed read calls it (the server's session client, a golden's fake) */
+export type SeedClient = {
+  from: (table: "generations") => {
+    select: (cols: string) => { in: (col: "run_id", ids: string[]) => { is: (col: "archived_at", v: null) => PromiseLike<{ data: unknown; error: { message: string } | null }> } };
   };
-  for (const r of runs) if (r.status === "done") walk(r.outputs);
-  return [...out];
+};
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** SV-seed b: the rows the asked runs wrote, with their folders, in ONE read by run id (generations.run_id — OP11's
+ *  `generations_user_run_id_idx`, used under row security): not archived; row security answers the account's rows and
+ *  its own folders only. Asked as the views read starts, beside its runs read. A failed read throws. */
+export async function readSeedRows(client: SeedClient, runIds: readonly string[]): Promise<SeedRow[]> {
+  const ids = [...new Set(runIds.map((s) => s.trim().toLowerCase()).filter((s) => UUID_RE.test(s)))].slice(0, SAVED_SEED_RUNS_MAX);
+  if (!ids.length) return [];
+  const { data, error } = await client.from("generations").select(SAVED_SEED_COLS).in("run_id", ids).is("archived_at", null);
+  if (error) throw error;
+  return (data ?? []) as SeedRow[];
 }
 
-/** the seed of `files`: their rows (ROWS_OF_FILES_MAX a read, SAVED_SEED_LANES side by side, joined in the files' order
- *  — the same answer as one read after the other), then those rows' marks (readSavedMarks). A failed read throws. */
-export async function readSavedSeed(client: RowsOfFilesClient & MarksReadClient, files: readonly string[]): Promise<SavedSeed> {
-  const parts: string[][] = [];
-  for (let i = 0; i < files.length; i += ROWS_OF_FILES_MAX) parts.push(files.slice(i, i + ROWS_OF_FILES_MAX));
-  const answers = await readInLanes(parts, SAVED_SEED_LANES, async (part) => [await readRowsOfFiles(client, part)]);
-  const rows: Record<string, string> = {};
-  for (const a of answers) for (const [f, r] of a) if (!(f in rows)) rows[f] = r;
-  const ids = [...new Set(Object.values(rows))];
-  const marks: Record<string, string[]> = {};
-  if (ids.length) for (const [r, folders] of await readSavedMarks(client, ids)) if (folders.length) marks[r] = folders;
-  return { rows, marks };
+/** the seed of the rows of the runs kept (`keep` = the runs this account's runs read returned that are DONE — a live
+ *  run's partial rows never seed): each file → the first row read that holds it (as readRowsOfFiles builds it), each
+ *  row in a folder → its folders, once each, in the read's order. Pure. */
+export function seedOfRows(rows: readonly SeedRow[], keep: ReadonlySet<string>): SavedSeed {
+  const out: SavedSeed = { rows: {}, marks: {} };
+  for (const r of rows) {
+    if (!r.run_id || !keep.has(r.run_id.toLowerCase())) continue;
+    for (const u of r.image_urls ?? []) if (typeof u === "string" && !(u in out.rows)) out.rows[u] = r.id;
+    const folders: string[] = [];
+    for (const m of r.saved_items ?? []) if (m && typeof m.folder_id === "string" && !folders.includes(m.folder_id)) folders.push(m.folder_id);
+    if (folders.length) out.marks[r.id] = folders;
+  }
+  return out;
 }
 
 /** a views answer's `saved`, checked: a clean seed, or null. Pure. */
