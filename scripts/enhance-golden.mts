@@ -54,6 +54,7 @@ const ask = (o: Partial<EnhanceAsk> = {}): EnhanceAsk => ({
   her: { name: "Aria", description: "Long dark hair." },
   refs: enhanceRefsOf([pic(1), vid(1)], DEEPSEEK),
   prompt: "her on a balcony",
+  note: "",
   ...o,
 });
 
@@ -66,7 +67,25 @@ ok("the facts, the tags, the prompt", () => {
   assert.match(t, /Character: Aria\. Her description: Long dark hair\./);
   assert.match(t, /@img1 — picture, Her photos · Picture 1 — attached below/);
   assert.match(t, /@vid1 — video — not attached \(DeepSeek V4\.1 Flash can't watch videos\); the model still gets it/);
-  assert.match(t, /<<<\nher on a balcony\n>>>/);
+  assert.match(t, /The owner's draft prompt:\n<<<\nher on a balcony\n>>>/);
+  assert.match(t, /\nNo note\.$/);
+});
+ok("EN1: a note and no draft: written from the note", () => {
+  const t = enhanceText(ask({ prompt: "", note: "  make her sit on the bed " }));
+  assert.match(t, /draft prompt is empty: write it from the note and the references/);
+  assert.match(t, /The owner's note to you \(do what it asks; it wins over the draft\):\n<<<\nmake her sit on the bed\n>>>$/);
+});
+ok("EN1: a draft and a note: both, the draft first", () => {
+  const t = enhanceText(ask({ note: "night instead" }));
+  assert.ok(t.indexOf("her on a balcony") < t.indexOf("night instead"));
+  assert.doesNotMatch(t, /No note/);
+});
+ok("EN1: the instructions know the three cases and that the note wins", () => {
+  const s = enhanceInstructions("image");
+  assert.match(s, /The note is the owner telling you what to do: it is never prompt text\./);
+  assert.match(s, /A note and no draft: write the prompt from the note/);
+  assert.match(s, /Where the note and the draft differ, the note wins\./);
+  assert.match(s, /A draft and no note: improve the draft\./);
 });
 ok("an empty prompt asks for one from the references; no her, no line", () => {
   const t = enhanceText(ask({ prompt: "  ", her: null, settings: [] }));
@@ -115,6 +134,7 @@ ok("no model, loading, nothing to read", () => {
   assert.equal(enhanceBlocked({ reader: null, loading: false, prompt: "x", refs: [] }), "Pick a model.");
   assert.match(enhanceBlocked({ reader: DEEPSEEK, loading: false, prompt: " ", refs: enhanceRefsOf([vid(1)], DEEPSEEK) }) ?? "", /Write a few words/);
   assert.equal(enhanceBlocked({ reader: DEEPSEEK, loading: false, prompt: "", refs: enhanceRefsOf([pic(1)], DEEPSEEK) }), null);
+  assert.equal(enhanceBlocked({ reader: DEEPSEEK, loading: false, prompt: "", note: "her on a beach", refs: [] }), null);
 });
 
 console.log(`\nenhance golden: ${n}/${n} ✓`);

@@ -267,6 +267,11 @@
 .cp-enhrefs .cp-chip.off{background:var(--m-glass-2);color:var(--m-faint);text-decoration:line-through}
 .cp-enhrefs .cp-chip.off img{opacity:.4;filter:grayscale(1)}
 .cp-enhbtn{flex:none;margin-left:auto;gap:6px}
+.cp-enhnote{flex:none;margin-left:auto;gap:6px}
+.cp-enhnote+.cp-enhbtn{margin-left:0}
+.cp-enhnote.set{color:var(--m-ink);font-weight:500}
+.cp-enhnote .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.cp-enhnote[aria-expanded="true"]{background:var(--m-glass-2)}
 .cp-enhbtn .pr{color:var(--m-mute);font-weight:400;font-variant-numeric:tabular-nums}
 .cp-enhbtn[aria-busy="true"]{opacity:1}
 @media (max-width:700px){.cp-enhl>.l{display:none}}
