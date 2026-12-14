@@ -2545,5 +2545,78 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   ], Array(6).fill(true));
 }
 
+// ── (sv1) 2026-12-14: the Trending Hub's sorts among the saves ──
+{
+  const { MemTrash } = await import("./saved-memdb");
+  const { SAVED_SORT_TIP, SAVED_SORT_WORD } = await import("@/components/saved/savedSort");
+  const T = await import("@/components/trending/trendingModel");
+  type Entry = import("@/lib/saved/model").SavedEntry;
+  type Stats = NonNullable<ReturnType<typeof memItem>["stats"]>;
+  const NOW = Date.parse("2026-12-14T12:00:00.000Z");
+  const ago = (d: number) => new Date(NOW - d * 86_400_000).toISOString();
+  const st = (o: Partial<Stats>): Stats => ({ views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null, ...o });
+  const entry = (id: string, saved: number, o: Parameters<typeof memItem>[1] = {}, slide: number | null = null): Entry => ({ item: memItem(id, { created_at: ago(5), ...o }), slide, saves: [], saved_at: ago(saved) });
+  const ids = (es: readonly Entry[]) => es.map(M.entryIdOf);
+  const by = (es: readonly Entry[], s: import("@/lib/saved/model").SavedSort) => ids(M.sortEntries(es, s, NOW));
+  // old: 132x a year ago · hot: 76x yesterday · low: 0.4x · none: no multiplier, the most views · bare / bare2: no number at all
+  const eng = { likes: 100, comments: 0, shares: 0, saves: 0 };
+  const list = [
+    entry("bare2", 9), entry("low", 1, { stats: st({ ...eng, views: 1000, likes: 900, viral_multiplier: 0.4, posted_at: ago(2) }) }),
+    entry("hot", 7, { stats: st({ ...eng, views: 2000, likes: 200, viral_multiplier: 76, posted_at: ago(1) }) }),
+    entry("old", 8, { stats: st({ ...eng, views: 3000, likes: 300, viral_multiplier: 132, posted_at: ago(365) }) }),
+    entry("bare", 2), entry("none", 6, { stats: st({ views: 9000, likes: null, posted_at: ago(3) }) }),
+  ];
+  check("(sv1) Trending (all time): 132x before 76x before 0.4x; Trending now: the age wears it; without a multiplier last, saved newest first", [by(list, "trending"), by(list, "trending_now")], [
+    ["old", "hot", "low", "bare", "none", "bare2"], ["hot", "low", "old", "bare", "none", "bare2"],
+  ]);
+  check("(sv1) Most viewed · Most liked: high to low, an unknown number (hidden likes) last, saved newest first", [by(list, "views"), by(list, "likes")], [["none", "old", "hot", "low", "bare", "bare2"], ["low", "old", "hot", "bare", "none", "bare2"]]);
+  const same = [entry("a", 3, { stats: st({ views: 5, viral_multiplier: 2 }) }), entry("b", 1, { stats: st({ views: 5, viral_multiplier: 2 }) }), entry("z", 1, { stats: st({ views: 5, viral_multiplier: 2 }) })];
+  check("(sv1) ties: the last saved first, then the id (never the Hub's added date)", (["trending", "views"] as const).map((s) => by([...same].reverse(), s)), [["b", "z", "a"], ["b", "z", "a"]]);
+  check("(sv1) no multiplier in the list: views per hour since posting, as in the Hub", by([entry("slow", 1, { stats: st({ views: 1000, posted_at: ago(10) }) }), entry("fast", 2, { stats: st({ views: 500, posted_at: ago(1) }) })], "trending"), ["fast", "slow"]);
+  const post = { type: "carousel" as const, stats: st({ views: null, likes: 250 }), media: [0, 1].map(() => ({ ...memItem("x").media[0], kind: "image" as const })) };
+  check("(sv1) a carousel and one of its pictures: the post's own numbers; no views → last under Most viewed", [by([...list, entry("post", 4, post), entry("post", 5, post, 1)], "likes").slice(0, 5), by([...list, entry("post", 4, post)], "views").slice(-3)], [["low", "old", "post", "post#2", "hot"], ["bare", "post", "bare2"]]);
+  const rows = T.reelRowsOf(list.filter((e) => e.item.stats?.viral_multiplier).map((e) => e.item), [], null, []);
+  const opts = { median: T.medianEngagement(rows), now: NOW };
+  check("(sv1) the same order as the Trending Hub's own comparator on the same reels; nothing dropped, the list given untouched", [
+    ...(["trending_now", "trending", "views", "likes"] as const).map((s) => JSON.stringify([...rows].sort(T.sortRows(s, opts)).map((r) => r.item.id)) === JSON.stringify(by(list.filter((e) => e.item.stats?.viral_multiplier), s))), by(list, "trending").length, list[0].item.id,
+  ], [true, true, true, true, 6, "bare2"]);
+
+  // the store: over the whole list, whatever the page
+  const mem = new MemSaved();
+  mem.gens = new Map();
+  const tr = new MemTrash(mem);
+  const O = (n: number) => `00000000-0000-4000-8000-0000000007${String(n).padStart(2, "0")}`;
+  const f = await S.createFolder(mem, U, "sorts", null);
+  for (let i = 0; i < 7; i++) {
+    const id = `profile:instagram:S${i}`;
+    mem.store.set(id, memItem(id, { stats: st({ views: [10, 70, 30, 60, 20, 50, 40][i], viral_multiplier: i + 1 }) }));
+    await S.saveItems(mem, U, f.id, [id]);
+  }
+  for (const n of [1, 2, 3]) {
+    tr.add(U, O(n), { created_at: `2026-10-2${4 - n}T08:00:00.000Z` });
+    await S.saveOutputs(mem, U, f.id, [O(n)]);
+  }
+  const page = async (sort: import("@/lib/saved/model").SavedSort, offset = 0) => S.listSaved(mem, U, f.id, { filters: { sort }, offset, limit: 3 });
+  check("(sv1) listSaved: Most viewed over the whole list, cut page by page", [(await page("views")).entries, (await page("views", 3)).entries, (await page("views", 6)).entries].map((es) => es.map((e) => e.item.stats!.views)), [[70, 60, 50], [40, 30, 20], [10]]);
+  const outs = await Promise.all(M.SORTS.map(async (s) => (await page(s)).outputs.map((o) => Number(o.row.id.slice(-2)))));
+  check("(sv1) the outputs keep Saved newest under the four; posted as before", M.SORTS.slice(0, 6).map((s, i) => [s, JSON.stringify(outs[i]) === JSON.stringify(outs[0])]), [["saved", true], ["trending_now", true], ["trending", true], ["views", true], ["likes", true], ["posted", false]]);
+
+  // the URL and the menu
+  const url = (q: string) => M.readSavedUrl(new URLSearchParams(q));
+  check("(sv1) the URL: every sort round trips, the default never written; unknown (and the Hub's own latest / newest) → the default; none of the new ones is a windowed read", [
+    M.SORTS.map((s) => M.savedSearch(url(`sort=${s}`))), M.SORTS.every((s) => url(M.savedSearch(url(`sort=${s}`))).sort === s), ["best", "latest", "newest", "TRENDING", ""].map((s) => url(`sort=${s}`).sort),
+    M.SORTS.filter((s) => M.windowedList({ type: null, character: null, q: "" }, s)), M.readListQuery(new URLSearchParams("sort=likes")).filters.sort,
+  ], [["", "sort=trending_now", "sort=trending", "sort=views", "sort=likes", "sort=posted", "sort=length"], true, Array(5).fill("saved"), ["saved"], "likes"]);
+  check("(sv1) the menu: its order, the Hub's words and tips, a tip on every row", [
+    M.SORTS.map((s) => SAVED_SORT_WORD[s]), M.SORTS.filter(M.isRankSort).every((s) => SAVED_SORT_WORD[s] === T.SORT_WORD[s] && SAVED_SORT_TIP[s] === T.SORT_TIP[s]), M.SORTS.every((s) => SAVED_SORT_TIP[s].length > 0),
+  ], [["Saved newest", "Trending now", "Trending (all time)", "Most viewed", "Most liked", "Posted newest", "Length"], true, true]);
+  // ~2,600 saves
+  const many = Array.from({ length: 2600 }, (_, i) => entry(`m${i}`, i / 100, { stats: st({ views: (i * 7919) % 100_003, likes: i, comments: 0, shares: 0, saves: 0, viral_multiplier: ((i * 31) % 997) / 10, posted_at: ago(i % 400) }) }));
+  const t0 = performance.now();
+  const n = M.sortEntries(many, "trending_now", NOW).length;
+  const ms = performance.now() - t0;
+  check("(sv1) 2,600 saves ranked well under 250 ms", [n, ms < 250], [2600, true]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

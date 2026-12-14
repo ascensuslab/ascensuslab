@@ -110,7 +110,7 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   total counts, a reel in a folder and its subfolder counted once), the rules (`createRule`, `renameRule`,
   `moveFolderRule` — the depth cap counts the moved subtree's height), paths (`splitPath`, `findByPath`), the list
   (`groupSaves` → one entry per reel, its saves newest first; `filterEntries` Type · Character (the save's) · search
-  (handle, caption, note); `sortEntries` saved newest · posted newest · length), the URL, the routes' body readers.
+  (handle, caption, note); `sortEntries` saved newest · the Trending Hub's four (SV1) · posted newest · length), the URL, the routes' body readers.
 - `src/lib/saved/store.ts` (server): `tree`, `holding` (the picker's "Already here"), `savedCounts` / `withSaved`
   (Trending's bookmark — one `in(...)` per page on GET /api/trending and a profile's reels / posts), `listSaved` (the items
   through `stored.ts itemOut` + `withCopies` — Done per character, our copies and the chips come as on Trending; deleted
@@ -224,6 +224,15 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   the page already reads; only Remade adds a request (POST `/api/originals`, the list's runs at once, while it is on).
   Parts: `components/ui/filters/`, `lib/filters/` (`people.ts` is the Library's too). Golden: `saved:golden` (fl1); in a browser on
   fake data: `scripts/saved-filters-walk.mts`.
+- **Sort (SV1, 2026-12-14; `docs/changes/2026-12-14-sv1-saved-sort.md`):** Saved newest (default, never in the URL) · Trending now
+  (`sort=trending_now`) · Trending (all time) (`trending`) · Most viewed (`views`) · Most liked (`likes`) · Posted newest (`posted`) ·
+  Length (`length`); each row has its line on hover (`components/saved/savedSort.ts`), the phone's sheet one chip each. The four middle
+  ones are the Trending Hub's: `model.sortEntries` calls `lib/trending/order.ts` `orderIds` (multiplier × engagement nudge, worn by age
+  for Trending now; views per hour when no save in the list has a multiplier) on `item.stats`, the numbers the tile shows: the stored
+  Hub row's, read with the list. A picture = its post's. Without the number: last; ties: saved newest. Outputs have no numbers: they
+  stay in their own block, saved newest. The grid keeps Saved newest until every reel is in, then takes its order ONCE (a page that fails: what is
+  in is ranked); a write's re-read brings back the whole loaded window first (`useSaved.readSavedWindow`). A reel saved from a followed
+  profile's library has no stored multiplier: no ↗ on its Saved tile, last under both Trending sorts.
 - Empty: "Save reels from Trending Hub into folders of your own. Nothing is copied twice." + New folder; an empty folder
   "Nothing in this folder yet." (LT1, 2026-11-04: the page is named "Trending Hub" wherever a user reads it.)
 - **Pages (LT1, 2026-11-04):** the tab reads the list in pages of 120 in the default order (the server reads only that
