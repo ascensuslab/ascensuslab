@@ -353,6 +353,10 @@
    menus sit above it. No new colours, no new fonts. ── */
 .libp-root .lib-tile .box{left:7px;top:7px;z-index:3;width:20px;height:20px;box-sizing:border-box;border-radius:4px;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 1.5px #fff;pointer-events:none}
 .libp-root .lib-tile.manage.on .box{background:var(--m-btn);box-shadow:none}
+/* SD2: on a tile that also drags onto a folder the checkbox is its own hit target (Saved's): a press on it paints, a press on
+   the picture drags; the same look, 28 × 28 to press */
+.libp-root .lib-tile .box[data-selbox]{pointer-events:auto;cursor:pointer}
+.libp-root .lib-tile .box[data-selbox]::after{content:"";position:absolute;inset:-4px}
 .libp-root .lib-tile .box.hov{opacity:0;pointer-events:auto;cursor:pointer;transition:opacity 120ms ease-out}
 @media (hover:hover){.libp-root .lib-tile:hover .box.hov{opacity:1}}
 .libp-root .lib-tile:focus-visible .box.hov{opacity:1}

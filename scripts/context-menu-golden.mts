@@ -198,7 +198,8 @@ section("I the wiring");
   check("I 5 the operations: ≤ 6 at once, quiet helpers (one toast, its own Undo), Undo restores exactly those rows, Open Trash", [
     /parallel\(jobs, OPS_CONCURRENCY,/.test(menu) && /parallel\(list, OPS_CONCURRENCY,/.test(menu),
     /unlinkWardrobeItems\(j\.ids, j\.model\)/.test(menu) && /trashWardrobeItem\(id\)/.test(menu),
-    /"\/api\/trash\/restore"/.test(menu) && /body: JSON\.stringify\(\{ ids \}\)/.test(menu),
+    // SD2 repin: the restore call moved to lib/trash/undo.ts (the Library's drag shares it)
+    /await restoreTrashRows\(trash\)/.test(menu) && /"\/api\/trash\/restore"/.test(src("src/lib/trash/undo.ts")) && /body: JSON\.stringify\(\{ ids \}\)/.test(src("src/lib/trash/undo.ts")),
     /link: \{ label: W\.openTrash, href: TRASH_HREF \}/.test(menu) && /const TRASH_HREF = "\/trash";/.test(menu),
     /invalidate\(OUTFIT_PAIRS_KEY\);\s*void lib\.refresh\(true\);/.test(menu),
   ], [true, true, true, true, true]);

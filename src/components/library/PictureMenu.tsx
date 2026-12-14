@@ -20,6 +20,7 @@ import { tipAttrs } from "@/components/ui/HoverTips";
 import { invalidate } from "@/lib/clientCache";
 import { parallel } from "@/lib/parallel";
 import { restoreDetail } from "@/lib/trash/model";
+import { restoreTrashRows } from "@/lib/trash/undo";
 import { LINK_IDS_MAX, OUTFIT_PAIRS_KEY, librarySlug, trashWardrobeItem, unlinkWardrobeItems, type WardrobeItem, type WardrobeItemLinks } from "@/lib/wardrobe";
 import { ModelPhoto, ModelSearchField, NoModelMatch, useMenuModels } from "./ModelList";
 import { askDelete } from "./deleteAsk";
@@ -53,14 +54,6 @@ const chunks = <T,>(xs: readonly T[], n: number): T[][] => {
   return out;
 };
 
-/** POST /api/trash/restore — exactly these Trash rows */
-async function restoreTrash(ids: readonly string[]): Promise<{ restored: number; skipped: number; left?: number }> {
-  const r = await fetch("/api/trash/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) });
-  const j = (await r.json().catch(() => null)) as { restored: number; skipped: number; left?: number; error?: string } | null;
-  if (!r.ok || !j) throw new Error(j?.error ?? `HTTP ${r.status}`);
-  return j;
-}
-
 export type PictureOps = ReturnType<typeof usePictureOps>;
 
 /** The two operations (and their toasts). `onGone`: pictures that left the Library (the page closes their detail). */
@@ -74,7 +67,7 @@ export function usePictureOps({ lib, onGone }: { lib: LibraryData; onGone?: (ids
   async function undo(trash: readonly string[], key: string) {
     toast({ key, kind: "ok", sticky: true, title: W.undoing });
     try {
-      const a = await restoreTrash(trash);
+      const a = await restoreTrashRows(trash);
       toast({ key, kind: "ok", title: W.undone, detail: restoreDetail(a) });
     } catch (e) {
       toast({ key, kind: "err", title: W.undoFailed, detail: errText(e), link: { label: W.openTrash, href: TRASH_HREF } });

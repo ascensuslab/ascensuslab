@@ -122,6 +122,24 @@ export const LIB_COPY = {
   picturesOnly: "Pictures only.",
   linksNotSetUp: LINKS_NOT_SET_UP,
   linkedTo: (n: number, name: string) => (n === 1 ? `Added to ${name}` : `${n} pictures added to ${name}`),
+  // ── SD2: a drop out of a character's folder moves (libraryDropModel.ts) ──
+  movedTo: (n: number, name: string) => (n === 1 ? `Moved to ${name}` : `${n} pictures moved to ${name}`),
+  moving: (n: number, name: string) => `Moving ${n === 1 ? "1 picture" : `${n} pictures`} to ${name}…`,
+  /** a drop where everything already is: nothing sent */
+  alreadyIn: (name: string) => `Already in ${name}`,
+  /** a drop while the last one is still being written */
+  dropBusy: "Still moving the last pictures",
+  dropBusyDetail: "Nothing was sent. Drop them again in a moment.",
+  onlyAdded: (n: number, name: string) => `${n === 1 ? "1 picture" : `${n} pictures`} only added: not linked to ${name}, so nothing to take out`,
+  inBoth: (n: number, from: string, to: string) => (n === 1 ? `Now in both ${from} and ${to}` : `${n} pictures are in both ${from} and ${to}`),
+  notLeft: (from: string, why: string) => `They could not be taken out of ${from}: ${why}`,
+  notMoved: (n: number, why: string) => `${n === 1 ? "1 picture" : `${n} pictures`} could not be moved: ${why}`,
+  linkUnconfirmed: (n: number) => `${n === 1 ? "1 picture was" : `${n} pictures were`} not linked`,
+  movedBack: (name: string) => `Moved back to ${name}`,
+  notMovedBack: "Could not be moved back",
+  undoSkipped: (n: number) => `${n === 1 ? "1 link" : `${n} links`} changed since, left as ${n === 1 ? "it is" : "they are"}`,
+  undoGone: "Their place is no longer in the Trash: nothing was changed.",
+  undoMissing: (n: number) => `${n === 1 ? "1 picture" : `${n} pictures`} did not come back`,
   unlinkedFrom: (n: number, name: string) => (n === 1 ? `Removed from ${name}` : `${n} pictures removed from ${name}`),
   /** TR2: a removal from her folder goes to the Trash too (the pictures stay in the Library) */
   unlinkedDetail: "Undo it from Media › Trash any time. The pictures stay in the Library.",

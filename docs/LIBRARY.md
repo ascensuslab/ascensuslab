@@ -389,7 +389,7 @@ tree parts of LB1 / LB3 / LB4 above (they stay as history); the data underneath 
   only) lists every
   character's folders flat — "Anna Lush · Clean", "Anna Lush · Clean · gym girl", "Anna Lush · Raw" … (Clean's first) — a tick on the one
   the picture sits in; another MOVES it there, the ticked one unlinks; her ★ default's Clean row is shown, not a toggle. **Drag** a tile (or
-  the selection) onto ANY of her folder rows → linked / moved there. In her folder: **Move to** (the detail and Manage) lists HER folders
+  the selection) onto ANY of her folder rows → linked / moved there (SD2 below: out of a character's folder it moves). In her folder: **Move to** (the detail and Manage) lists HER folders
   (one POST); **Remove from <name>** unlinks. The detail's **Where** row: "Pictures", or where the picture sits in hers ("Anna Lush /
   Clean / gym girl"). Drop / Upload: Pictures → the chip's kind's top ("outfits" for All), her folder → "outfits" + ONE link POST at its
   path; the overlay "Drop to upload to Anna Lush / Clean / gym girl". The empty line of her folder: "Nothing here yet."
@@ -449,13 +449,33 @@ to… / Default for… / ★ / Manage parts above (they stay as history).
     all · Done) in place of the sub-header line, `PhoneSelBarFrame` at the bottom (Clear · Rename · Tag as / Move to · **Add to…** ·
     Remove / Remove from), its menu above it; the tab bar hides. Tag as, Rename and Add to… keep the mode; Move to and a drop leave it
     (the set went somewhere).
-  - **The drag**: a selected tile dragged onto any of her folder rows carries the whole selection (one link POST at the row's path);
-    the drop leaves the mode and toasts "2 pictures added to Anna Lush · Clean". LB6b: a drag that carries more than one picture shows
+  - **The drag**: a selected tile dragged onto any of her folder rows carries the whole selection; the drop leaves the mode and its
+    toast says where they went (what a drop does: SD2, below). LB6b: a drag that carries more than one picture shows
     a small stack under the cursor — the dragged tile's thumbnail in front, up to two more of the selection behind it, the count of the
     whole selection on a badge (`libraryModel.dragStackOf` → `ui/dragGhost.ts showDragStack`, shared with Saved since SD1); one picture keeps the
     browser's own ghost.
   - Manage is gone from the page and her section (the button, the sub-header's `{n} selected` line, the phone's bottom bar).
   `trending.css` styles the bar; her character page loads it with the section (the page does not import it).
+
+## The drag moves (SD2, 2026-12-14)
+Adam: select pictures, press on the selection, drag it onto a folder: they move there. Until then a drop on another character's
+folder only added a link. `docs/changes/2026-12-14-sd2-library-drag-moves.md`; the rules are pure, `libraryDropModel.ts`.
+- **What a drop does depends on the open view**: a folder of A → a folder of B = **move** (linked at B's path first, then unlinked
+  from A, only the pictures whose link the answer confirms) · a folder of A → another folder of A = her link's path changes · Pictures
+  → any folder = **added**, nothing removed. A picture with no link to A (her ★ default, one picked in another folder) is only added
+  and the toast says so. Everything there already, with nothing to leave: "Already in Elena · Clean", nothing sent. The cursor says
+  move or copy.
+- **The toast**: "24 pictures moved to Elena · Clean", or "… added to …". A refused unlink: "24 pictures are in both Anna and Elena".
+  A failed write keeps the pictures that did not move selected; dropping them again sends only what is missing.
+- **Undo** (10 s) is the exact reverse: A's links come back from the Trash rows the unlink wrote (`POST /api/trash/restore`: path, who,
+  when), then B's go back to what they were, by compare-and-set (`POST /api/wardrobe/assign/undo`), with the clean outfits a Done
+  brought. **Not offered** when a write failed, the unlink wrote no Trash row, the clean outfits' follow failed, or the drop in her
+  Raw starts the Raw sort (a raw never sorted: it may be filed in Clean a minute later).
+- **The gesture** is Saved's (`useHold.ts` `dragAction`): a selected tile's picture drags the whole selection, at once or held; its
+  checkbox paints; an unselected tile paints before 450 ms and drags alone after. Touch, the phone, her character page: unchanged.
+- **The server's rules are unchanged.** A move to B's Raw › Done brings the clean outfit to B's Clean; A keeps hers. A moved raw or
+  outfit does not bring its pair otherwise. A Clean outfits batch still running files its result with whoever holds the raw when it ends.
+- The tree has no closed rows, so nothing opens under a held drag. All outfits has no drag.
 
 ## Drag-and-drop upload (LB3)
 "There should be an easy way to upload images … it should be like drag and drop … the whole thing should just be a big drag and drop."

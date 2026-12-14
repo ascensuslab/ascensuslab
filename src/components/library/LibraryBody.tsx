@@ -10,7 +10,8 @@
 //   her raw folders · Clean · her style folders), then Pictures — the whole Library flat, with the kind chips All ·
 //   Clothing · Backgrounds · Misc over its grid.
 // - `page` (the Library page) adds: tiles drag onto any of her folder rows ("text/x-wardrobe-items" — never "Files", so
-//   the page's file overlay stays away); her Raw / Clean rows' "…" → New folder; a folder under them "…" → Delete folder
+//   the page's file overlay stays away) — out of a character's folder they MOVE there, out of Pictures they are added (SD2:
+//   libraryDropModel.ts); her Raw / Clean rows' "…" → New folder; a folder under them "…" → Delete folder
 //   (empty only — canDeleteFolder); Add to… in Manage; the phone's New folder / Delete folder buttons.
 // - `select` (the page, her section — never the pick window, which keeps one click = pick): Trending's Select mode — the
 //   hover box / Space / the hold (450 ms) enter it; in the mode a click toggles; a mouse drag paints the selection (useHold.ts
@@ -27,7 +28,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ChangeEve
 import { confirm } from "@/components/ui/Dialog";
 import { showDragStack } from "@/components/ui/dragGhost";
 import { askDelete } from "./deleteAsk";
-import { toast } from "@/components/ui/feedback";
+import { UNDO_MS, toast } from "@/components/ui/feedback";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { ModelSearchField, NoModelMatch, escClearsField } from "./ModelList";
@@ -42,15 +43,18 @@ import { parallel } from "@/lib/parallel";
 import type { MenuHost, MenuRequest } from "./PictureMenu";
 import { menuTargets } from "./pictureMenuModel";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { restoreTrashRows } from "@/lib/trash/undo";
 import { uploadFile } from "@/lib/uploadClient";
-import { HOLD_MS, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
+import { dragAction, dragPressOf, holdOnDragTile, paintAction, usePaint, useHold, type DragPress, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { CleanBadge } from "./cleanBatch";
 import type { CleanItem } from "./cleanBatchModel";
 import { patchItemsOf } from "./libraryPatchModel";
+import { dragEffectOf, dropPlanOf, moveToastOf, runMove, runMoveUndo, type MovePlan, type MoveUndo } from "./libraryDropModel";
 import { GRID_AHEAD_PX, gridDrawnOf, gridKeptOf, gridKeyOf, gridMoreOf, type GridDrawn } from "./libraryGridModel";
 import {
   LIBRARY_KEY,
   LIBRARY_TOP,
+  OUTFIT_PAIRS_KEY,
   WARDROBE_KINDS,
   addWardrobeItem,
   canDeleteFolder,
@@ -69,6 +73,7 @@ import {
   removeWardrobeItem,
   restoreLinkPaths,
   undoAssignedOutfits,
+  unlinkWardrobeItems,
   wardrobeScope,
   type WardrobeFolderRow,
   type WardrobeItem,
@@ -445,6 +450,9 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   // the folder row whose "…" menu is open (the page), and where it sits (fixed, at the "…"; absent = not measured)
   const [folderMenu, setFolderMenu] = useState<{ path: string; at?: MenuAt } | null>(() => (o.start?.folderMenu ? { path: o.start.folderMenu } : null));
   const dragIds = useRef<string[]>([]);
+  // SD2: one drop written at a time (the next one is planned on what the last one left)
+  const dropping = useRef(false);
+  const moveKey = useRef(0);
   // the New folder field's draft, synchronously — Enter saves, and the blur that follows (the field unmounting) must not save
   // it again
   const newFolderNow = useRef<{ parent: string; draft: string } | null>(o.start?.newFolder ? { parent: o.start.newFolder, draft: "" } : null);
@@ -634,8 +642,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   /** link (`on`) or unlink pictures and a character — POST /api/wardrobe/links; the answer patches the pictures' links (no
    *  read again). `path` = the folder of hers (a link elsewhere of hers MOVES there; absent = her Raw — the route's default).
    *  Unlinking sends only the pictures linked to her. → the ids written, or null (nothing to write, or the write failed — a
-   *  toast in words: the 503s' "not set up yet" among them). */
-  async function linkIds(pick: readonly string[], c: LibCharacter, on: boolean, path?: string): Promise<string[] | null> {
+   *  toast in words: the 503s' "not set up yet" among them). `note` = a line more in the toast. */
+  async function linkIds(pick: readonly string[], c: LibCharacter, on: boolean, path?: string, note?: string): Promise<string[] | null> {
     const ids = [...new Set(pick)].filter((id) => {
       const it = items.find((x) => x.id === id);
       return !!it && (on || isLinked(it, c));
@@ -647,7 +655,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       const r = await linkWardrobeItemsFull(ids, c.id, on, path);
       lib.patchLinks(r.items);
       const where = on && path ? [c.name, ...linkPathWords(path)].join(" · ") : c.name;
-      const detail = !on ? LIB_COPY.unlinkedDetail : r.cleanFailed ? LIB_COPY.cleanAddFailed : r.cleanN ? LIB_COPY.cleanAdded(r.cleanN, c.name) : undefined;
+      const detail = [note, !on ? LIB_COPY.unlinkedDetail : r.cleanFailed ? LIB_COPY.cleanAddFailed : r.cleanN ? LIB_COPY.cleanAdded(r.cleanN, c.name) : ""].filter(Boolean).join(" · ") || undefined;
       toast({ kind: "ok", title: on ? LIB_COPY.linkedTo(ids.length, where) : LIB_COPY.unlinkedFrom(ids.length, c.name), detail });
       return ids;
     } catch (e) {
@@ -707,13 +715,65 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     }
   }
 
+  /** SD2: a move out of the open character's folder — linked there, then unlinked here; one toast, with an Undo when it is
+   *  exact (libraryDropModel.ts). → the pictures still to move (a failed write), or [] */
+  async function moveIn(p: MovePlan): Promise<string[]> {
+    const key = `lib-move-${++moveKey.current}`;
+    toast({ key, kind: "ok", sticky: true, title: LIB_COPY.moving(p.moves, [p.to.name, ...linkPathWords(p.path)].join(" · ")) });
+    setBusy(true);
+    const d = await runMove(p, { link: (ids, c, path) => linkWardrobeItemsFull(ids, c, true, path), unlink: unlinkWardrobeItems, patch: lib.patchLinks });
+    setBusy(false);
+    // a write that failed may have been written in part: the Library as it stands
+    if (d.failed) void refresh(true);
+    const { undo } = d;
+    toast({ key, ...moveToastOf(p, d), ...(undo ? { ms: UNDO_MS, action: { label: LIB_COPY.doneUndo, run: () => void undoMoveIn(undo, key) } } : {}) });
+    if (!d.failed) return [];
+    const done = new Set(p.leave.length ? d.left : d.there);
+    return [...new Set([...p.link, ...p.leave])].filter((id) => !done.has(id));
+  }
+  async function undoMoveIn(u: MoveUndo, key: string) {
+    toast({ key, kind: "ok", sticky: true, title: LIB_COPY.undoing });
+    setBusy(true);
+    try {
+      const r = await runMoveUndo(u, { restore: restoreTrashRows, revert: undoAssignedOutfits, patch: lib.patchLinks });
+      const detail = [r.missing > 0 && LIB_COPY.undoMissing(r.missing), r.skipped > 0 && LIB_COPY.undoSkipped(r.skipped)].filter(Boolean).join(" · ") || undefined;
+      toast({ key, kind: "ok", title: LIB_COPY.movedBack(u.from.name), detail });
+    } catch (e) {
+      toast({ key, kind: "err", title: LIB_COPY.notMovedBack, detail: errText(e) });
+    } finally {
+      setBusy(false);
+      invalidate(OUTFIT_PAIRS_KEY); // it names the unlinked pictures (the picture menu's Undo does the same)
+      void refresh(true);
+    }
+  }
+  /** SD2: pictures dropped on a folder of hers (`fromSel` = the whole selection) */
+  async function dropIn(ids: readonly string[], c: LibCharacter, path: string, fromSel: boolean) {
+    if (dropping.current) return toast({ title: LIB_COPY.dropBusy, detail: LIB_COPY.dropBusyDetail });
+    const plan = dropPlanOf({ ids, items, open: charFolder, to: c, path });
+    if (plan.kind === "here") return toast({ kind: "ok", title: LIB_COPY.alreadyIn([c.name, ...linkPathWords(path)].join(" · ")) });
+    dropping.current = true;
+    try {
+      if (plan.kind === "add") {
+        const done = await linkIds(plan.ids, c, true, path, plan.stays ? LIB_COPY.onlyAdded(plan.ids.length, plan.stays) : undefined);
+        if (done && fromSel) endSelect(); // the mode left (the toast says where they went)
+        return;
+      }
+      const rest = await moveIn(plan);
+      if (!fromSel) return;
+      if (rest.length) setSel(new Set(rest));
+      else endSelect();
+    } finally {
+      dropping.current = false;
+    }
+  }
+
   /** a tile's drag (the page, desktop): the picture — or the whole selection when it is part of it — onto one of her folder
-   *  rows links (or moves) them there. */
+   *  rows moves (or adds) them there. */
   const dragTile = (id: string, e: DragEvent<HTMLElement>) => {
     const ids = selecting && sel.has(id) ? [...sel] : [id];
     dragIds.current = ids;
     e.dataTransfer.setData(LIB_DRAG_TYPE, ids.join("\n"));
-    e.dataTransfer.effectAllowed = "copy";
+    e.dataTransfer.effectAllowed = dragEffectOf(charFolder);
     // more than one picture → the stack under the cursor (the grab point near its centre); one keeps the browser's own ghost
     if (ids.length > 1) showDragStack(e.dataTransfer, dragStackOf(ids, items, id));
   };
@@ -747,21 +807,21 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       onDragOver: (e) => {
         if (!ours(e)) return;
         e.preventDefault();
-        e.dataTransfer.dropEffect = "copy";
+        e.dataTransfer.dropEffect = dragEffectOf(charFolder);
         setOver(f.path);
       },
-      onDragLeave: () => setOver((x) => (x === f.path ? null : x)),
+      onDragLeave: (e) => {
+        // onto another part of the same row (its icon, its name): still over it
+        if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+        setOver((x) => (x === f.path ? null : x));
+      },
       onDrop: (e) => {
         if (!ours(e)) return;
         e.preventDefault();
         setOver(null);
         const raw = e.dataTransfer.getData(LIB_DRAG_TYPE);
         const ids = raw ? raw.split("\n").filter(Boolean) : dragIds.current;
-        // the selection dropped (Select mode) → linked there, and the mode left (the toast says where they went)
-        const fromSel = select && selecting && ids.length > 0 && ids.every((x) => sel.has(x));
-        void linkIds(ids, c, true, f.link ?? "clean").then((done) => {
-          if (done && fromSel) endSelect();
-        });
+        void dropIn(ids, c, f.link ?? "clean", select && selecting && ids.length > 0 && ids.every((x) => sel.has(x)));
       },
     };
   };
@@ -1508,9 +1568,10 @@ const tileIdOf = (el: Element): string | null => el.closest(".lib-tile[data-id]"
  *  keyboard focus, library.css), Space or a hold (450 ms) enter it with this picture picked. In the mode a click / a tap / a
  *  hold toggles (the detail stays shut). A MOUSE press that moves past 8 px paints: this picture first (its hold's action),
  *  then every picture the pointer enters takes the same value (usePaint, in the grid). Touch never paints (a drag scrolls).
- *  `onDrag` (the desktop page): the picture — or the selection it is part of — onto her rows; a press that moves before the
- *  hold's 450 ms is a paint, so only a press held still first drags (Saved's rule). On the desktop a hold in the mode does
- *  nothing, so a held drag of the selection keeps it whole. One element in both modes: a paint that enters the mode keeps
+ *  `onDrag` (the desktop page): the picture — or the selection it is part of — onto her rows. Which a mouse press is, a drag
+ *  or a paint: useHold.ts dragAction, Saved's rule (SD2) — a selected tile's picture drags the whole selection, its checkbox
+ *  paints, an unselected tile paints before the hold's 450 ms and drags alone after it. On the desktop a hold in the mode
+ *  does nothing by itself, so a held drag of the selection keeps it whole. One element in both modes: a paint that enters the mode keeps
  *  the pointer on the pressed tile. */
 function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing, paint, badge, onDrag, onOpen, onEnter, onToggle, onMenu }: {
   id: string;
@@ -1543,14 +1604,16 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
           paint.start(id, value, p);
         }
       : null;
+  const drags = !!onDrag && !phone;
+  // SD2: the mouse press on a tile that drags, for dragAction (null = none, or touch / pen)
+  const press = useRef<DragPress | null>(null);
   // the desktop's hold in the mode is armed (a paint needs it) but does nothing: the release clicks as usual
-  const held = act && !phone && selecting ? () => false : act;
-  const hold = useHold(held, { paint: startPaint });
-  // when a mouse press began — a dragstart before the hold's 450 ms is a paint, not a drag onto a folder
-  const pressAt = useRef<number | null>(null);
+  const held = act && !phone && selecting ? () => holdOnDragTile(press.current, () => false) : act;
+  const hold = useHold(held, {
+    paint: startPaint && drags ? (p) => (dragAction(press.current, performance.now()) === "drag" ? false : startPaint(p)) : startPaint,
+  });
   // RD5a: the last press's pointer — a touch hold's contextmenu stays the hold's (useHold), never the picture menu
   const lastPointer = useRef<string>("mouse");
-  const drags = !!onDrag && !phone;
   const keys = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (editing) return;
     if (selecting && (e.key === " " || e.key === "Enter")) {
@@ -1578,8 +1641,9 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
         onDragStart={
           drags && !editing
             ? (e) => {
-                // the clock read here: Chrome builds dragstart from the mousedown, so its timeStamp is the press's own
-                if (pressAt.current !== null && performance.now() - pressAt.current < HOLD_MS) {
+                // a paint, not a drag onto a folder (the clock read here: Chrome builds dragstart from the mousedown, so its
+                // timeStamp is the press's own)
+                if (dragAction(press.current, performance.now()) === "paint") {
                   e.preventDefault();
                   return;
                 }
@@ -1597,7 +1661,7 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
         onKeyUp={(e) => e.key === " " && e.preventDefault()}
         {...hold}
         onPointerDown={(e) => {
-          pressAt.current = drags && e.pointerType === "mouse" ? performance.now() : null;
+          press.current = drags && !editing ? dragPressOf(e, selecting && on, performance.now()) : null;
           lastPointer.current = e.pointerType;
           hold.onPointerDown(e);
         }}
@@ -1611,7 +1675,7 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
       >
         <span className="pic">
           {img}
-          {selecting ? <span className="box">{on && Ic.tick(phone ? 13 : 12)}</span> : !phone && <span className="box hov" aria-hidden="true" data-pickbox="" title={LIB_COPY.select} />}
+          {selecting ? <span className="box" data-selbox={drags ? "" : undefined}>{on && Ic.tick(phone ? 13 : 12)}</span> : !phone && <span className="box hov" aria-hidden="true" data-pickbox="" title={LIB_COPY.select} />}
           {badge}
         </span>
         {caption}
@@ -1723,8 +1787,8 @@ function DrawMore({ n, onMore }: { n: number; onMore: () => void }) {
   return <div ref={end} className="lib-more" aria-hidden="true" data-drawn={n} />;
 }
 
-/** a tree row as a drop target (one of her folder rows on the page — dragged tiles link to her there) */
-export type TreeRowDrop = { onDragOver: (e: DragEvent) => void; onDragLeave: () => void; onDrop: (e: DragEvent) => void };
+/** a tree row as a drop target (one of her folder rows on the page — dragged tiles move or are added there) */
+export type TreeRowDrop = { onDragOver: (e: DragEvent) => void; onDragLeave: (e: DragEvent) => void; onDrop: (e: DragEvent) => void };
 
 /** RD1b: `title` = its hover tip; `tail` = what ends the row (the Studio's Save to Library picker: the ✓ of the pick) */
 export function TreeRow({ f, on, over = false, drop, onClick, title, tail }: { f: LibFolder; on: boolean; over?: boolean; drop?: TreeRowDrop; onClick: () => void; title?: string; tail?: ReactNode }) {
