@@ -22,7 +22,7 @@
 // Previs (Room only stays readable for its old tries); Gemini 3.8 Flash writes the prompt, told the bar's Note; an outfit
 // from her Library goes to Seedream after her body picture.
 
-import { makerNameOf } from "@/lib/describeGenerate/generators";
+import { makerNameOf, makerUsd, type Maker } from "@/lib/describeGenerate/generators";
 import { estKrea2Usd } from "@/lib/krea2/constants";
 import { QWEN21_DEFAULT_STEPS, QWEN21_NAME, QWEN21_WRITER_NAME, QWEN21_WRITER_USD } from "@/lib/qwen21/constants";
 import { estSwapUsd } from "@/lib/pricing";
@@ -108,13 +108,21 @@ export type SwapSettings = {
    *  picture's url — its row's box (its thumbnail on the left). A picture without one follows `note` (the one box), so
    *  a picture added keeps the note typed so far; "" = no note for that picture. */
   notes: Record<string, string>;
+  /** PM1 (2026-12-14, the owner: "make the pose control be able to take more models … GPT, Nano, Grok … a selection of
+   *  models, the favorites"): the picture model that makes her ("" = Seedream 5.5 Edit, the default) — any model that
+   *  takes reference pictures, picked in the Studio's Engine picker (Describe & generate's "Generate with"); absent = "" */
+  maker?: string;
 };
 /** PC1: the outfit picked — its picture and its Library label ("<words> · …") */
 export type SwapOutfit = { url: string; label: string };
 /** one run's settings: its one match (what a run is sent and stamped with); CS3 `params` = the bar's hand-set Seedream
  *  rows (stamped, so Use again puts them back; "Like picture 1" stays so) */
 export type SwapRunSettings = { quality: SwapQuality; shape: SwapShape; match: SwapMatch; params?: Record<string, StudioValue>; note?: string; outfit?: SwapOutfit | null };
-export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT], stop: false, params: {}, note: "", outfits: {}, notes: {} };
+export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT], stop: false, params: {}, note: "", outfits: {}, notes: {}, maker: "" };
+/** PM1: a picked model's id as kept ("" = the default, Seedream 5.5 Edit). Pure. */
+export const swapMakerOf = (v: unknown): string => (typeof v === "string" && v !== SWAP_MODEL && /^[\w.-]+\/[\w./-]+$/.test(v) && v.length <= 160 ? v : "");
+/** PM1: the model a run was made with, as the run carries it (none = Seedream 5.5 Edit) */
+export type SwapMaker = { id: string; name: string; spec: string };
 /** PC1: the Note's longest length (Motion control's Notes') */
 export const SWAP_NOTE_MAX = PC_NOTE_MAX;
 /** CS3: Seedream's fields the engine fills itself (never a row of the bar's Settings, never a hand-set param) */
@@ -184,6 +192,7 @@ export const swapSettingsValue = (s: SwapSettings): Record<string, StudioValue> 
   ...(s.note ? { note: s.note } : {}),
   ...(Object.keys(s.outfits).length ? { outfits: outfitsValue(s.outfits) } : {}),
   ...(Object.keys(s.notes).length ? { notes: JSON.stringify(s.notes) } : {}),
+  ...(s.maker ? { maker: s.maker } : {}),
   ...Object.fromEntries(Object.entries(s.params).map(([k, v]) => [`p.${k}`, v])),
 });
 /** PC1: the Note as kept (cut to its length; spaces kept while it is typed). Pure. */
@@ -235,7 +244,7 @@ export function readSwapSettings(v: Record<string, StudioValue> | undefined): Sw
   for (const [k, x] of Object.entries(v ?? {})) if (k.startsWith("p.") && !SWAP_OWN_FIELDS.includes(k.slice(2)) && x !== "") params[k.slice(2)] = x;
   return {
     quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape, matches: readMatches(v?.matches, v?.match), stop: v?.stop === true, params,
-    note: swapNoteOf(v?.note), outfits: readOutfits(v?.outfits), notes: readNotes(v?.notes),
+    note: swapNoteOf(v?.note), outfits: readOutfits(v?.outfits), notes: readNotes(v?.notes), maker: swapMakerOf(v?.maker),
   };
 }
 /** the folded Settings row: "2K · the picture's shape" · "2K · 9:16" */
@@ -283,10 +292,20 @@ export function seedreamEditUsd(size: string | null, refs = 4): number {
   const t = SEEDREAM_EDIT_TIERS;
   return (px <= t.mp15 ? t.low : px <= t.mp2k ? t.k2 : t.max) + refs * t.perRef;
 }
+/** PM1: one picture of the picked model at that size (Seedream 5.5 Edit or none: seedreamEditUsd); another model ≈ its
+ *  price at the quality its size or resolution says (makerUsd: Describe & generate's table, else its catalog's lowest
+ *  row). Pure. */
+export function swapTakeUsd(maker: Maker | null, size: string | null, refs = 4, params: Readonly<Record<string, unknown>> = {}): number {
+  if (!maker || maker.id === SWAP_MODEL) return seedreamEditUsd(size, refs);
+  // a "W*H" size says its quality; an aspect ratio ("3:4") does not: the resolution row does
+  const sh = size && /^\d+\s*[*x×]\s*\d+$/.test(size.trim()) ? shapeOf(size) : null;
+  const res = [params.resolution, maker.resField ? params[maker.resField] : null].find((v) => typeof v === "string" && /^[124]k$/i.test(v)) as string | undefined;
+  return makerUsd(maker, res ? res.toUpperCase() : sh ? imageClassOf(sh.w, sh.h) : "2K");
+}
 /** CS3: a press's price, each picture at its own size: one run per picture (DeepSeek, the depth map, SAM 3 for Room
- *  only), its tries at Seedream's price for that size. Pure. */
-export function swapSizedUsd(sizes: readonly (string | null)[], tries: number, match: SwapMatch, refs = 4): number {
-  return sizes.reduce((sum, size) => sum + SWAP_PRICES.writer + mapUsd(match) + Math.max(1, tries) * seedreamEditUsd(size, refs), 0);
+ *  only), its tries at Seedream's price for that size; PM1: at the picked model's (`take`). Pure. */
+export function swapSizedUsd(sizes: readonly (string | null)[], tries: number, match: SwapMatch, refs = 4, take: (size: string | null) => number = (size) => seedreamEditUsd(size, refs)): number {
+  return sizes.reduce((sum, size) => sum + SWAP_PRICES.writer + mapUsd(match) + Math.max(1, tries) * take(size), 0);
 }
 /** CS3: the settings with one of Seedream's rows set by hand (empty = back to its start). Pure. */
 export function swapWithParam(s: SwapSettings, name: string, v: unknown): SwapSettings {
@@ -294,6 +313,12 @@ export function swapWithParam(s: SwapSettings, name: string, v: unknown): SwapSe
   if (v === null || v === undefined || v === "" || Array.isArray(v) || typeof v === "object") delete params[name];
   else params[name] = v as StudioValue;
   return { ...s, params };
+}
+/** PM1: the settings with another model picked — its hand-set rows were the old model's, so they go (the new model's
+ *  rows start as the Studio starts them). Pure. */
+export function swapWithMaker(s: SwapSettings, id: string): SwapSettings {
+  const maker = swapMakerOf(id);
+  return maker === (s.maker ?? "") ? s : { ...s, maker, params: {} };
 }
 /** CS3 · the Inputs popup (EP2): what Seedream 5.5 Edit gets from this Generate — the Control's map made from the picture
  *  during the run, her pictures in Seedream's order, the prompt as the template writes it with DeepSeek's words to come,
@@ -348,6 +373,8 @@ export function swapSentView(o: {
   fields?: readonly { name: string; label?: string }[];
   /** BK1: pictures in the place (one run each) */
   count: number;
+  /** PM1: the picked model's name (none = Seedream 5.5 Edit) */
+  modelName?: string;
 }): SentView {
   const ctl = SWAP_CONTROLS.find((c) => c.value === o.match) ?? SWAP_CONTROLS[0];
   const made = `${mapLabelOf(o.match)}, made from this picture during the run`;
@@ -361,7 +388,7 @@ export function swapSentView(o: {
   const outfit = o.outfit ? { words: outfitWordsOf(o.outfit.label), n: her.length + 2 } : null;
   const note = pcNoteOf(o.note);
   return {
-    model: "Seedream 5.5 Edit",
+    model: o.modelName || "Seedream 5.5 Edit",
     control: {
       label: ctl.label,
       says: MAP_SAYS[o.match],
@@ -463,6 +490,8 @@ export type SwapRequest = {
   from?: SwapStampPart["from"];
   /** SS1: pause before the swap (stop_after the swap prompt) */
   stop?: boolean;
+  /** PM1: the picked model (none = Seedream 5.5 Edit) */
+  maker?: SwapMaker | null;
 };
 /** the POST /api/studio/swap body: the inputs, her, the note, the Studio's stamp. Pure. */
 export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, unknown>; characterId: string; note: string; stopAfter?: string; studio: StudioStamp & { swap: SwapStampPart } } {
@@ -488,6 +517,8 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       ...(pcNoteOf(r.settings.note) ? { note: pcNoteOf(r.settings.note) } : {}),
       ...(r.samPrompt?.trim() ? { samPrompt: r.samPrompt.trim().slice(0, 200) } : {}),
       ...(r.look ? { look: r.look } : {}),
+      // PM1: the picked model, its name for the try's lines and its fields as read from its schema (Describe & generate's)
+      ...(r.maker && swapMakerOf(r.maker.id) ? { maker: r.maker.id, makerName: r.maker.name.slice(0, 120), ...(r.maker.spec ? { makerSpec: r.maker.spec.slice(0, 80) } : {}) } : {}),
       ...Object.fromEntries(reused.map((k) => [k, reuse[k]])),
     },
     studio: {
@@ -498,6 +529,7 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       settings: {
         quality: r.settings.quality, shape: r.settings.shape, match: r.settings.match, stop: !!r.stop,
         ...(pcNoteOf(r.settings.note) ? { note: pcNoteOf(r.settings.note) } : {}),
+        ...(r.maker && swapMakerOf(r.maker.id) ? { maker: r.maker.id } : {}),
         // PC2: kept under its picture, so Use again puts it back there
         ...(r.settings.outfit ? { outfits: outfitsValue({ [r.place.url]: r.settings.outfit }) } : {}),
         ...Object.fromEntries(Object.entries(r.settings.params ?? {}).map(([k, v]) => [`p.${k}`, v])),
@@ -724,7 +756,8 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const qwenCost = estSwapUsd(typeof inputs.steps === "number" && Number.isFinite(inputs.steps) ? inputs.steps : QWEN21_DEFAULT_STEPS, 1);
   const swapEst = isKrea2 ? krea2Cost : isQwen ? qwenCost : SWAP_PRICES.swap;
   // DG13: the picture model's own name (the run carries it since DG13; older runs: the table's, else from its id)
-  const makerName = isQwen ? QWEN21_NAME : described ? makerNameOf(inputs.maker, inputs.makerName) : "Seedream 5.5 Edit";
+  // PM1: Pose control's picked model too (none = Seedream 5.5 Edit)
+  const makerName = isQwen ? QWEN21_NAME : makerNameOf(inputs.maker, inputs.makerName);
   const neonEst = isKrea2 ? KREA2_READER_USD : isQwen ? QWEN21_WRITER_USD : writerOf(readerId);
 
   const steps: SwapStep[] = [
@@ -790,7 +823,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     sent: sentRaw.map(s),
     makerSettings: isQwen ? qwen21SettingsOf(isObjV(child?.inputs) ? child.inputs : inputs, child?.outputs)
       : isObjV(child?.inputs) ? swapParamsOf({ ...child.inputs, characterId: "" }, true) : swapParamsOf({ ...(s(inputs.size) ? { size: s(inputs.size) } : {}), ...(isObjV(inputs.params) ? inputs.params : {}) }, true),
-    makerId: isKrea2 || isQwen ? "" : s(isObjV(child?.inputs) ? child.inputs.model : "") || (described ? s(inputs.maker) || SWAP_MODEL : SWAP_MODEL),
+    makerId: isKrea2 || isQwen ? "" : s(isObjV(child?.inputs) ? child.inputs.model : "") || s(inputs.maker) || SWAP_MODEL,
     sentNames: qwenSent ? qwenSent.names : described ? sentRaw.map((_, i) => (Array.isArray(inputs.refLabels) ? s(inputs.refLabels[i]) : "")) : outfitSent ? [...swapSentLabels(match).slice(0, sentRaw.length - 1), "Her outfit"] : swapSentLabels(match),
     metaName: isQwen ? "The Qwen 2.1 swap sheet" : described ? s(inputs.templateName) || "Meta prompt" : `For ${controlNameOf(match)}`,
     mask: maskUrl,

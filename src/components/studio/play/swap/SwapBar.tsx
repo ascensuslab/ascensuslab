@@ -21,13 +21,19 @@
 // PC3 (2026-12-14, the owner: "on the left is the thumbnail of the image that you want to input the specific note for, so
 // this way each note goes for a specific image, even in the bulk"): with several pictures, one Note box per picture, its
 // thumbnail on the left, in a list that scrolls; each run is told only its own picture's note. One picture = the one box.
+// PM1 (2026-12-14, the owner: "make the pose control be able to take more models … GPT, Nano, Grok … a selection of
+// models, the favorites"): under Control, "Generate with" — Describe & generate's picker (the Studio's Engine picker,
+// models only, the team's ★ favourites first, "Show all models", only models that take her pictures); the Settings are
+// the picked model's own.
 
 import { useFold } from "../useFold";
+import EnginePicker from "../EnginePicker";
+import { SWAP_MODEL } from "@/lib/characterSwap/definition";
 import { Media } from "../shared";
 import { Icon, Menu, Seg } from "@/components/blueprints/bits";
 import { TRIES } from "@/lib/studio/play";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
-import { SWAP_CONTROLS, SWAP_NOTE_MAX, SWAP_SHAPES, countOf, generateWords, matchesOfControl, swapControlOf, swapLikeFrom, swapNoteFor, swapNoteSet, swapSettingsLine, swapWithParam, usd, type SwapQuality, type SwapSettings, type SwapShape } from "@/lib/studio/characterSwap";
+import { SWAP_CONTROLS, SWAP_NOTE_MAX, SWAP_SHAPES, countOf, generateWords, matchesOfControl, swapControlOf, swapLikeFrom, swapNoteFor, swapNoteSet, swapSettingsLine, swapWithMaker, swapWithParam, usd, type SwapQuality, type SwapSettings, type SwapShape } from "@/lib/studio/characterSwap";
 import type { StudioPic } from "@/lib/studio/play";
 import PromptFoot, { type FootShared } from "../composer/PromptFoot";
 import type { useSwapPress } from "./useSwapPress";
@@ -146,21 +152,28 @@ export function SwapFoot({ s, settings, onSettings, tries, onTries, shared }: {
     <PromptFoot
       {...shared}
       top={
-        <div className="cp-top" role="group" aria-label="What Seedream follows">
-          <span className="l">Control</span>
-          <Menu wide label="What Seedream follows" value={swapControlOf(settings.matches)} options={CONTROL_OPTIONS} onPick={(v) => onSettings({ ...settings, matches: matchesOfControl(v) })} />
-        </div>
+        <>
+          <div className="cp-top" role="group" aria-label="What the model follows">
+            <span className="l">Control</span>
+            <Menu wide label="What the model follows" value={swapControlOf(settings.matches)} options={CONTROL_OPTIONS} onPick={(v) => onSettings({ ...settings, matches: matchesOfControl(v) })} />
+          </div>
+          {/* PM1: the model that makes her (Describe & generate's Generate with) */}
+          <div className="dg-engine pc-maker">
+            <EnginePicker kind="image" modelsOnly task="image-to-image" label="Generate with" value={s.makerId || SWAP_MODEL} onPick={(id) => onSettings(swapWithMaker(settings, id))} />
+          </div>
+        </>
       }
       settings={{
         panel: s.panel,
         values: s.formValues,
-        shapes: { size: s.set.size },
+        // PM1: another model's shape rows too (an aspect ratio follows picture 1 when unset)
+        shapes: s.makerId ? s.set : { size: s.set.size },
         line: s.panel ? settingsLineOf(s.panel.settings, s.formValues, s.firstSent) : "",
         first: s.first,
         kind: "image",
         onValue: (name, v) => onSettings(swapWithParam(settings, name, v)),
-        label: "Seedream settings",
-        likeFrom: swapLikeFrom,
+        label: `${s.makerName} settings`,
+        likeFrom: s.makerId ? undefined : swapLikeFrom,
       }}
       blocked={s.blocked}
       left={

@@ -18,6 +18,10 @@
 // Generate shows what Seedream gets (swapSentView). "Stop before the swap" is gone (no step is edited any more).
 // PC1 (2026-12-14, Pose control): the bar's Control is Depth map · Skeleton · Previs (a draft kept on Room only opens on
 // Depth map); the Note and the Library outfit go with each run; the outfit is one more picture in Seedream's price.
+// PM1 (2026-12-14, the owner: "make the pose control be able to take more models … GPT, Nano, Grok … the favorites"): the
+// swap's model is picked (settings.maker; none = Seedream 5.5 Edit): its Settings are its own Atlas schema's rows (less
+// its pictures and a count), its size follows the picture (a "W*H" model: its size; an aspect-ratio model: its ratio),
+// its price is Describe & generate's (makerUsd), and a model that takes too few pictures (or none) blocks Generate.
 
 import { samPromptFor } from "@/lib/characterSwap/templates";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -28,7 +32,7 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import { SWAP_MODEL } from "@/lib/characterSwap/definition";
 import {
   CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_OWN_FIELDS, bulkFull, herThree, swapLikeFrom, swapSizedUsd, readSwapSettings, swapBlocked, swapBody, swapLegacySize, swapParamsOf, swapPlaces, swapPressBodies,
-  swapControlOf, swapNoteFor, swapOutfitOf, swapOutfitsIn, swapQualitiesOf, swapSentView, type HerThree, type SwapQuality, type SwapReuse,
+  swapControlOf, swapMakerOf, swapNoteFor, swapOutfitOf, swapOutfitsIn, swapQualitiesOf, swapSentView, swapTakeUsd, type HerThree, type SwapMaker, type SwapQuality, type SwapReuse,
 } from "@/lib/studio/characterSwap";
 import { LIKE_PICTURE, isShapeField, nearestShape, readStudioStamp, sentSettings, studioStarts, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
 import { offeredSizeField } from "@/lib/models/sizeClass";
@@ -41,8 +45,12 @@ import { toast } from "@/components/ui/feedback";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
 import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "./useSwapViews";
+import { useMakerPick } from "../useMakerPick";
+import { makerRefused, makerSpecOf } from "@/lib/describeGenerate/generators";
 
 type Opt = { value: string | number; label: string };
+/** PM1: how many pictures a call makes — never a row of the bar (Tries is) */
+const COUNT_FIELDS: readonly string[] = ["n", "num_images", "num_outputs", "batch_size", "number_of_images"];
 
 /** Seedream 5.5 Edit's own size options (its schema, read once the engine is on): null = still reading. Character swap
  *  and Describe & generate (DG1) pick their size from them. */
@@ -77,29 +85,37 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   drop: (id: string) => void;
   select: (key: string) => void;
 }) {
-  // ── CS3: Seedream 5.5 Edit's own rows (its Atlas schema, as the Image Studio offers them), less what the engine fills ──
-  const [info, setInfo] = useState<{ model: CatalogModel | null; err: string | null } | null>(null);
-  useEffect(() => {
-    if (!on || info?.model) return;
-    let live = true;
-    readModelInfo(SWAP_MODEL)
-      .then((a) => live && setInfo({ model: a.model, err: a.model ? null : "Seedream 5.5 Edit is not in the catalog" }))
-      .catch((e: unknown) => live && setInfo({ model: null, err: e instanceof Error ? e.message : String(e) }));
-    return () => {
-      live = false;
-    };
-  }, [on, info?.model]);
-  const model0 = info?.model ?? null;
-  const model = useMemo(
-    () => (model0 ? { ...model0, fields: studioFieldsOf(SWAP_MODEL, model0.fields, "image").filter((f) => !SWAP_OWN_FIELDS.includes(f.name)) } : null),
-    [model0],
-  );
-  const fields = useMemo(() => model?.fields ?? [], [model]);
-  const options = useMemo(() => (model ? ((fields.find((f) => f.name === "size")?.options ?? []) as Opt[]) : null), [model, fields]);
-
   const kept = readSwapSettings(draft?.settings[CHARACTER_SWAP]);
   // PC1: one of the bar's three Controls (a draft kept on Room only, no longer offered, presses Depth map)
   const settings = { ...kept, matches: [swapControlOf(kept.matches)], stop: false };
+  // PM1: the picked model (none = Seedream 5.5 Edit) and its fields as Describe & generate reads them
+  const makerId = swapMakerOf(draft?.settings[CHARACTER_SWAP]?.maker) || SWAP_MODEL;
+  const seedream = makerId === SWAP_MODEL;
+  const pick = useMakerPick(on, makerId);
+  // ── CS3: the model's own rows (its Atlas schema, as the Image Studio offers them), less what the engine fills; PM1: and
+  //    less its pictures and a count ──
+  const [info, setInfo] = useState<{ id: string; model: CatalogModel | null; err: string | null } | null>(null);
+  useEffect(() => {
+    if (!on || (info?.id === makerId && info.model)) return;
+    let live = true;
+    readModelInfo(makerId)
+      .then((a) => live && setInfo({ id: makerId, model: a.model, err: a.model ? null : `${seedream ? "Seedream 5.5 Edit" : makerId} is not in the catalog` }))
+      .catch((e: unknown) => live && setInfo({ id: makerId, model: null, err: e instanceof Error ? e.message : String(e) }));
+    return () => {
+      live = false;
+    };
+  }, [on, info?.id, info?.model, makerId, seedream]);
+  const model0 = info?.id === makerId ? info.model : null;
+  const pics0 = pick.maker.images;
+  const lead0 = pick.maker.lead ?? "";
+  const model = useMemo(() => {
+    if (!model0) return null;
+    const skip = new Set([...SWAP_OWN_FIELDS, pics0, ...(lead0 ? [lead0] : []), ...(seedream ? [] : COUNT_FIELDS)]);
+    return { ...model0, fields: studioFieldsOf(model0.id, model0.fields, "image").filter((f) => !skip.has(f.name) && (seedream || (f.kind !== "upload" && f.kind !== "uploads"))) };
+  }, [model0, pics0, lead0, seedream]);
+  const fields = useMemo(() => model?.fields ?? [], [model]);
+  const options = useMemo(() => (model ? ((fields.find((f) => f.name === "size")?.options ?? []) as Opt[]) : null), [model, fields]);
+
   const qualities: SwapQuality[] = useMemo(() => (options?.length ? swapQualitiesOf(options) : ["1K", "2K", "4K"]), [options]);
   // BK1: the pictures in the place (every picture in use, in order) — one run per picture, its takes = Tries
   const pics = draft?.pictures;
@@ -110,10 +126,11 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   // the rows as set: the Studio's starts, the size "Like picture 1" (each picture's own; a draft from before keeps the
   // shape its rows asked for), the bar's own picks over them
   const params = settings.params;
-  const legacy = options ? swapLegacySize(options, settings) : null;
+  const legacy = seedream && options ? swapLegacySize(options, settings) : null;
   const starts = studioStarts(fields, "image");
   for (const f of fields) if (isShapeField(f)) delete starts[f.name];
-  const set: Record<string, StudioValue> = { ...starts, size: legacy ?? LIKE_PICTURE, ...params };
+  // PM1: another model's shape rows follow the picture the Studio's way (sentSettings: Like picture 1 when unset)
+  const set: Record<string, StudioValue> = seedream ? { ...starts, size: legacy ?? LIKE_PICTURE, ...params } : { ...starts, ...params };
   const formValues: Record<string, FieldValue> = model ? { ...initialValues(model.fields), ...set } : {};
   const panel = model ? panelOf(model, formValues) : null;
   // each picture's size and rows for Seedream (Like picture 1 = that picture's own shape)
@@ -125,22 +142,37 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   const sized = places.map((place) => {
     const got = model ? sentSettings(model.fields, set, sizeOf(place.url), undefined, "image") : null;
     const dims = sizeOf(place.url);
-    const like = set.size === LIKE_PICTURE && dims ? nearestShape(likeOpts, dims.w, dims.h) : null;
-    const raw = like ? like.value : got?.settings.size;
-    const size = typeof raw === "string" ? raw : typeof raw === "number" ? String(raw) : null;
+    const like = seedream && set.size === LIKE_PICTURE && dims ? nearestShape(likeOpts, dims.w, dims.h) : null;
+    // PM1: another model's run size — its "W*H", else its aspect ratio, else (it picks its own) the picture's own shape;
+    // the Previs map is made at 1K in that shape
+    const raw = like ? like.value
+      : seedream || pick.maker.size === "wh" ? got?.settings.size
+      : got?.settings.aspect_ratio ?? (dims ? `${dims.w}*${dims.h}` : null);
+    const size = typeof raw === "string" && raw !== LIKE_PICTURE ? raw : typeof raw === "number" ? String(raw) : null;
     return { place, size, params: got ? swapParamsOf(got.settings) : {}, waiting: got?.waiting ?? true };
   });
   const firstSent: Record<string, StudioValue> = model ? { ...sentSettings(model.fields, set, places[0] ? sizeOf(places[0].url) : null, undefined, "image").settings, ...(sized[0]?.size ? { size: sized[0].size } : {}) } : {};
   const tries = draft?.tries ?? 1;
   const reading = !model || sized.some((x) => x.waiting);
   const unsized = sized.findIndex((x) => !x.size);
+  // PM1: the picked model's name (the catalog's) and what it gets: the Control's map, her pictures, an outfit
+  const makerName = model0?.name ?? (seedream ? "Seedream 5.5 Edit" : pick.maker.name);
+  const herCount = [her.face, her.bust, her.body].filter(Boolean).length;
+  const mostPictures = 1 + herCount + (places.some((p) => outfits[p.url]) ? 1 : 0);
+  const makerBlock = seedream ? null
+    : pick.state === "reading" ? `Reading ${makerName}…`
+    : pick.state === "none" ? `${makerName} takes no reference pictures: pick another model`
+    : makerRefused({ ...pick.maker, name: makerName }, mostPictures);
   const blocked =
     swapBlocked(places[0] ?? null, draft?.characterId ?? null, her, character?.name ?? null) ??
-    (!model ? (info?.err ?? "Reading Seedream…") : reading ? "Reading the sizes…" : unsized >= 0 ? `Seedream has no size in that shape${places.length > 1 ? ` (picture ${unsized + 1})` : ""}` : null);
+    makerBlock ??
+    (!model ? (info?.err ?? `Reading ${makerName}…`) : reading ? "Reading the sizes…" : unsized >= 0 ? `${makerName} has no size in that shape${places.length > 1 ? ` (picture ${unsized + 1})` : ""}` : null);
+  /** PM1: the model a press sends (none = Seedream 5.5 Edit): its id, name and fields as read from its schema */
+  const maker: SwapMaker | null = seedream ? null : { id: makerId, name: makerName, spec: pick.tabled ? "" : makerSpecOf(pick.maker) };
   // HD1: her description alone (or none: switched off on her page) — the press's and the Inputs popup's
   const look = pressLook(readStoredLook(character?.settings?.look), "swap", readKrea2Config(character?.settings?.krea2)?.details);
   // EP2 · CS3: what Seedream gets from this press (the Inputs popup beside Generate)
-  const sentView = model ? swapSentView({ place: places[0]?.url ?? null, her, match: settings.matches[0], look, outfit: (places[0] && outfits[places[0].url]) ?? null, note: swapNoteFor(settings, places[0]?.url), sent: firstSent, fields: model0?.fields, count: places.length }) : null;
+  const sentView = model ? swapSentView({ place: places[0]?.url ?? null, her, match: settings.matches[0], look, outfit: (places[0] && outfits[places[0].url]) ?? null, note: swapNoteFor(settings, places[0]?.url), sent: firstSent, fields: model0?.fields, count: places.length, modelName: makerName }) : null;
   // the place's count, read by a drop before the page draws again (several land one after the other)
   const inPlace = useRef<Set<string>>(new Set());
   useLayoutEffect(() => {
@@ -162,7 +194,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     if (!draft) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     const given = sized.map((x) => ({ place: x.place, size: x.size!, params: x.params }));
-    const base = { characterId: draft.characterId!, her, tries, settings: { ...settings, outfits }, look, samPrompt: samPromptFor(character?.gender) };
+    const base = { characterId: draft.characterId!, her, tries, settings: { ...settings, outfits }, look, samPrompt: samPromptFor(character?.gender), maker };
     const bodies = swapPressBodies(given, base, () => crypto.randomUUID());
     // GN1: never a lock — each press sends in the background (its tries show at once); the next press can follow straight away
     for (const body of bodies) if (!(await send(body, tries))) break;
@@ -207,6 +239,8 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
         settings: (({ quality, shape, params: p }) => ({ quality, shape, match: runMatch(i), params: p, note: typeof i.note === "string" ? i.note : "", outfit: swapOutfitOf(i.outfit, i.outfitWords) }))(readSwapSettings(st?.settings)),
         look: readStoredLook(i.look),
         ...(typeof i.samPrompt === "string" ? { samPrompt: i.samPrompt } : {}),
+        // PM1: the run's own model
+        maker: swapMakerOf(i.maker) ? { id: String(i.maker), name: typeof i.makerName === "string" ? i.makerName : "", spec: typeof i.makerSpec === "string" ? i.makerSpec : "" } : null,
         reuse,
         from: { runId: view.id, take, no },
       }),
@@ -216,12 +250,18 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
 
   return {
     settings, qualities, places, her, model, panel, formValues, set, sentView, firstSent,
+    /** PM1: the picked model's id ("" = Seedream 5.5 Edit) and name */
+    makerId: seedream ? "" : makerId, makerName,
     /** picture 1's size for Shape's Like picture 1 (undefined = still reading, null = none) */
     first: places[0] ? sizeOf(places[0].url) : null,
     // CS3: each picture at Seedream's price for its size (face, bust, body and the map = 4 pictures sent; PC2: + its outfit)
+    // PM1: at the picked model's price
     price: places.length
-      ? sized.reduce((sum, x) => sum + swapSizedUsd([x.size], tries, settings.matches[0], 1 + [her.face, her.bust, her.body].filter(Boolean).length + (outfits[x.place.url] ? 1 : 0)), 0)
-      : swapSizedUsd([null], tries, settings.matches[0], 1 + [her.face, her.bust, her.body].filter(Boolean).length),
+      ? sized.reduce((sum, x) => {
+        const refs = 1 + herCount + (outfits[x.place.url] ? 1 : 0);
+        return sum + swapSizedUsd([x.size], tries, settings.matches[0], refs, (size) => swapTakeUsd(seedream ? null : pick.maker, size, refs, x.params));
+      }, 0)
+      : swapSizedUsd([null], tries, settings.matches[0], 1 + herCount, (size) => swapTakeUsd(seedream ? null : pick.maker, size, 1 + herCount)),
     outfits,
     tries: places.length * settings.matches.length * Math.max(1, tries),
     blocked, generate, swapAgain, receive, room,
