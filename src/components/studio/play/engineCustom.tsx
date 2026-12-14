@@ -26,9 +26,6 @@ import { DESCRIBE_ENGINE, DESCRIBE_NAME, DESCRIBE_PRICES, DESCRIBE_READER_NAME, 
 import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
 import { KREA2_READER_NAME, KREA2_READER_USD } from "@/lib/krea2/template";
 import { estKrea2Usd } from "@/lib/krea2/graph";
-import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, QWEN21_WRITER_NAME, QWEN21_WRITER_USD, qwen21PressUsd } from "@/lib/studio/qwen21Engine";
-import { QWEN21_DEFAULT_STEPS } from "@/lib/qwen21/constants";
-import { estSwapUsd } from "@/lib/pricing";
 import { TOOL_NAME, toolId } from "@/lib/studio/tools";
 import { VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -70,8 +67,6 @@ export const customRows = (kind: EngineKindOf, o: { voice?: boolean } = {}): Ext
         { id: DESCRIBE_ENGINE, name: DESCRIBE_NAME, tag: DESCRIBE_WORDS.tag, price: `≈ ${usd(describePressUsd(1))}`, icon: null, custom: true, ready: true },
         // K2: Self-hosted Krea 2 i2i on RunPod RTX 5090 with dynamic HF LoRAs
         { id: KREA2_ENGINE, name: KREA2_NAME, tag: KREA2_WORDS.tag, price: `≈ ${usd(krea2PressUsd(1))}`, icon: null, custom: true, ready: true },
-        // Q21: the Qwen 2.1 BFS head swap on the account's RunPod, after Krea 2
-        { id: QWEN21_ENGINE, name: QWEN21_NAME, tag: QWEN21_WORDS.tag, price: `≈ ${usd(qwen21PressUsd(1))}`, icon: null, custom: true, ready: true },
       ]
     : [
         // HFD7 (the owner 12-13 06:48Z: "remove character swap please"): the video Character swap (off since PR1, NEON_VIDEO_OFF)
@@ -417,37 +412,6 @@ export function Krea2Detail() {
       {row(Icon.spark(13), "Meta prompt · off-GPU", KREA2_READER_NAME, `≈ ${usd(KREA2_READER_USD)}`)}
       {row(Icon.image(14), "Krea 2 i2i · dynamic HF LoRAs", "RunPod RTX 5090 · 20 steps · denoise 0.67", `≈ ${usd(estKrea2Usd(20))} a try`)}
       <p className="vp-note">Predefined LoRAs come from each Character page. Chain extra Hugging Face LoRAs or switch to manual prompt in Settings.</p>
-    </>
-  );
-}
-
-/** Q21: Qwen 2.1's detail in the right pane */
-export function Qwen21Detail() {
-  const row = (icon: ReactNode, name: string, model: string, price: string) => (
-    <div className="bp-mrow vp-ver cs-step">
-      <ExtraMark row={{ custom: false, icon }} />
-      <span className="tx">
-        <span className="n">{name}</span>
-        <span className="vp-chips">
-          <span className="md">{model}</span>
-          <span className="vp-chip price">{price}</span>
-        </span>
-      </span>
-    </div>
-  );
-  return (
-    <>
-      <div className="vp-sidehd">
-        <CustomMark />
-        <span className="tx">
-          <span className="n">{QWEN21_NAME}</span>
-          <span className="s">≈ {usd(qwen21PressUsd(1))} a picture</span>
-        </span>
-      </div>
-      <p className="vp-note cb-in">{QWEN21_WORDS.pane}</p>
-      <div className="bp-mgrp">One press runs</div>
-      {row(Icon.spark(13), "The swap prompt", QWEN21_WRITER_NAME, `≈ ${usd(QWEN21_WRITER_USD)}`)}
-      {row(Icon.image(14), "Qwen 2.1 · BFS head swap", `RunPod · ${QWEN21_DEFAULT_STEPS} steps`, `≈ ${usd(estSwapUsd(QWEN21_DEFAULT_STEPS, 1))} a try`)}
     </>
   );
 }
