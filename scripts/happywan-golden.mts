@@ -69,27 +69,27 @@ await ok("P1 six pictures, no description: round 3's prompt byte for byte (Elena
   for (const f of ["round3-3-elena-prompt.txt", "round3-4-elena-prompt.txt"]) {
     const want = fixture(f);
     // the Library label as the Studio has it (description · vibe): only the clothes go in
-    assert.equal(hwPrompt({ refs: six, description: "", outfitWords: `${outfitOf(want)} · casual going-out` }), want, f);
+    assert.equal(hwPrompt({ control: "skeleton", refs: six, description: "", outfitWords: `${outfitOf(want)} · casual going-out` }), want, f);
   }
 });
 await ok("P2 her description = one HER LOOK line between FACE and BODY; every other line as round 3", () => {
   const want = fixture("round3-3-elena-prompt.txt");
-  const got = hwPrompt({ refs: six, description: "  Long, straight auburn copper-brown hair;\n very large full natural bust, narrow waist  ", outfitWords: outfitOf(want) });
+  const got = hwPrompt({ control: "skeleton", refs: six, description: "  Long, straight auburn copper-brown hair;\n very large full natural bust, narrow waist  ", outfitWords: outfitOf(want) });
   const lines = got.split("\n");
   assert.equal(lines[2], "HER LOOK: Long, straight auburn copper-brown hair; very large full natural bust, narrow waist.");
   assert.ok(lines[1].startsWith("FACE:") && lines[3].startsWith("BODY (most important):"));
   assert.equal(lines.filter((_, i) => i !== 2).join("\n"), want);
-  assert.equal(hwPrompt({ refs: six, description: "x".repeat(4000), outfitWords: "" }).split("\n")[2].length, "HER LOOK: ".length + 1500 + 1);
+  assert.equal(hwPrompt({ control: "skeleton", refs: six, description: "x".repeat(4000), outfitWords: "" }).split("\n")[2].length, "HER LOOK: ".length + 1500 + 1);
 });
 await ok("P3 without the optional pictures the @Image numbers follow what is sent (face @Image1, bust @Image2, body @Image3, outfit @Image4)", () => {
   const refs: HwRefs = { ...six, angle: null, expressions: null };
   assert.deepEqual(hwImagesOf(refs).map((i) => `${i.token}:${i.key}`), ["@Image1:face", "@Image2:bust", "@Image3:body", "@Image4:outfit"]);
-  const p = hwPrompt({ refs, outfitWords: "" });
+  const p = hwPrompt({ control: "skeleton", refs, outfitWords: "" });
   assert.ok(p.startsWith("Create a new video. Use @Image1 for her face and identity, @Image2 and @Image3 for her body shape, and @Image4 for her outfit."));
   assert.match(p, /the white circle in @Image3 only hides a face/);
   assert.match(p, /OUTFIT: she wears exactly the outfit in @Image4 in every frame, fitted to HER body from @Image2 and @Image3,/);
   assert.ok(!/@Image5|@Image6/.test(p));
-  assert.equal(hwPromptOf({ refs, description: "", outfitWords: "" }).images.join(), [six.face, six.bust, six.body, six.outfit].join());
+  assert.equal(hwPromptOf({ control: "skeleton", refs, description: "", outfitWords: "" }).images.join(), [six.face, six.bust, six.body, six.outfit].join());
 });
 
 await ok("P4 the depth map: the depth test's prompt byte for byte (Elena's 8 s reel, its 3 changed lines)", () => {
@@ -135,26 +135,26 @@ await ok("P7 HFD2: the prompt follows the pictures sent — extras after her six
   const r3 = fixture("round3-3-elena-prompt.txt");
   const words = outfitOf(r3);
   // extras: after the outfit (the six keep their numbers), with her face pictures
-  const ex = hwPrompt({ refs: six, extras: [S("x1.png"), S("x2.png")], outfitWords: words }).split("\n");
+  const ex = hwPrompt({ control: "skeleton", refs: six, extras: [S("x1.png"), S("x2.png")], outfitWords: words }).split("\n");
   assert.ok(ex[0].startsWith("Create a new video. Use @Image1, @Image2, @Image3, @Image7 and @Image8 for her face and identity, @Image4 and @Image5 for her body shape, and @Image6 for her outfit."));
   assert.match(ex[1], /same person as in @Image1, @Image2, @Image3, @Image7 and @Image8 in every frame/);
   assert.deepEqual([ex[2], ex[3]], [r3.split("\n")[2], r3.split("\n")[3]], "BODY / OUTFIT as round 3");
   assert.deepEqual(hwImagesOf(six, [S("x1.png")]).map((i) => `${i.token}:${i.key}`).slice(-2), ["@Image6:outfit", "@Image7:extra"]);
   // no grey bust / body: her body from her pictures; no grey or white-circle words
-  const noGrey = hwPrompt({ refs: { ...six, bust: null, body: null }, outfitWords: words }).split("\n");
+  const noGrey = hwPrompt({ control: "skeleton", refs: { ...six, bust: null, body: null }, outfitWords: words }).split("\n");
   assert.ok(noGrey[0].startsWith("Create a new video. Use @Image1, @Image2 and @Image3 for her face and identity, and @Image4 for her outfit."));
   assert.equal(noGrey[2], "BODY (most important): her body is exactly her body in @Image1, @Image2 and @Image3, in every frame, NOT the body of the woman in @Video1: her bust, waist, hips, thighs and butt have the same size and proportions as hers. The clothes never make her smaller or flatter. Her bust moves naturally with her movements.");
   assert.match(noGrey[3], /^OUTFIT: she wears exactly the outfit in @Image4 in every frame: .*, fitted to HER body from @Image1, @Image2 and @Image3,/);
   // the grey bust alone: no white circle; the grey body alone: the circle in it
-  assert.ok(!/white circle/.test(hwPrompt({ refs: { ...six, body: null } })));
-  assert.match(hwPrompt({ refs: { ...six, bust: null } }), /The grey clothes in @Image4 are never worn and never appear; the white circle in @Image4 only hides a face\./);
+  assert.ok(!/white circle/.test(hwPrompt({ control: "skeleton", refs: { ...six, body: null } })));
+  assert.match(hwPrompt({ control: "skeleton", refs: { ...six, bust: null } }), /The grey clothes in @Image4 are never worn and never appear; the white circle in @Image4 only hides a face\./);
   // no outfit: one outfit, the reel's clothes gone; the outfit's words never without its picture
-  const noOutfit = hwPrompt({ refs: { ...six, outfit: null }, outfitWords: "red dress" }).split("\n");
+  const noOutfit = hwPrompt({ control: "skeleton", refs: { ...six, outfit: null }, outfitWords: "red dress" }).split("\n");
   assert.ok(noOutfit[0].startsWith("Create a new video. Use @Image1, @Image2 and @Image3 for her face and identity, and @Image4 and @Image5 for her body shape."));
   assert.equal(noOutfit[3], "OUTFIT: she wears one outfit in every frame, fitted to HER body, complete from every angle. Nothing of the clothes of the woman in @Video1 remains. She has no tattoos.");
   // no face places: her extras are her face; nothing but the bust: the bust is
-  assert.match(hwPrompt({ refs: { ...six, face: null, angle: null, expressions: null }, extras: [S("x.png")] }), /^Create a new video\. Use @Image4 for her face and identity, @Image1 and @Image2 for her body shape, and @Image3 for her outfit\./);
-  assert.match(hwPrompt({ refs: { face: null, angle: null, expressions: null, bust: S("b.png"), body: null, outfit: null } }), /^Create a new video\. Use @Image1 for her face and identity, and @Image1 for her body shape\./);
+  assert.match(hwPrompt({ control: "skeleton", refs: { ...six, face: null, angle: null, expressions: null }, extras: [S("x.png")] }), /^Create a new video\. Use @Image4 for her face and identity, @Image1 and @Image2 for her body shape, and @Image3 for her outfit\./);
+  assert.match(hwPrompt({ control: "skeleton", refs: { face: null, angle: null, expressions: null, bust: S("b.png"), body: null, outfit: null } }), /^Create a new video\. Use @Image1 for her face and identity, and @Image1 for her body shape\./);
   // the bar's prompt box: {scene} as is (never a sentence), filled in at the run (none = the plain words)
   const bar = hwPrompt({ refs: six, outfitWords: words, control: "depthFace", scene: HW_SCENE_TOKEN });
   assert.equal(bar.split("\n")[5], `SETTING (the place, its colours and its light; @Video1 carries none of them): ${HW_SCENE_TOKEN} The sound of @Video1.`);
@@ -215,9 +215,9 @@ await ok("W2 the press read: foreign files and missing pictures refused; the eng
   assert.deepEqual([typed.prompt, typed.scene], ["Her, dancing.", false]);
   assert.equal((readHwAsk({ ...ask(), control: "depth", scene: true, prompt: `x ${HW_SCENE_TOKEN} y` }, own) as { scene: boolean }).scene, true);
   assert.equal((readHwAsk({ ...ask(), prompt: "x".repeat(HW_PROMPT_MAX + 50) }, own) as { prompt: string }).prompt.length, HW_PROMPT_MAX);
-  assert.equal(a.control, "skeleton", "no control = the skeleton");
+  assert.equal(a.control, "depthFace", "HFD9: no control = the depth map + face (the default)");
   assert.equal((readHwAsk({ ...ask(), control: "depth" }, own) as { control: string }).control, "depth");
-  assert.equal((readHwAsk({ ...ask(), control: "rm -rf" }, own) as { control: string }).control, "skeleton", "an unknown control = the skeleton");
+  assert.equal((readHwAsk({ ...ask(), control: "rm -rf" }, own) as { control: string }).control, "depthFace", "an unknown control = the default");
   const sceneAsk = (o: Record<string, unknown>) => (readHwAsk({ ...ask(), ...o }, own) as { scene: boolean }).scene;
   assert.equal(sceneAsk({ control: "depthFace", scene: true }), true);
   assert.equal(sceneAsk({ control: "depth", scene: true }), true);
@@ -239,7 +239,7 @@ await ok("W3 the recipe: clip → points → SAM 3 (her points) → driver → p
       depthFit: { url: S("u/depth.mp4"), seconds: o.cut },
       video: { video: S("g/out.mp4") },
     };
-    const inputs: Record<string, unknown> = { ...ask(), characterId: "c1", ...(o.control ? { control: o.control } : {}) };
+    const inputs: Record<string, unknown> = { ...ask(), characterId: "c1", control: o.control ?? "skeleton" };
     const out = await happywan.run({
       runId: "r",
       outline: wf.definition,
@@ -483,17 +483,18 @@ await ok("S1 the engine: a Video Studio engine; her pictures by default as round
 });
 await ok("S2 the bar's settings round-trip; picks are hers only while she is picked; the outfit keeps its Library words", () => {
   assert.deepEqual(readHwSettings(undefined), HW_DEFAULTS);
-  assert.equal(HW_DEFAULTS.control, "skeleton");
+  assert.equal(HW_DEFAULTS.control, "depthFace", "HFD9: the depth map + face is the default");
   assert.deepEqual(HW_CONTROLS.map((c) => c.key), ["skeleton", "depth", "depthFace", "clay", "none"]);
   assert.deepEqual(HW_CONTROLS.map((c) => c.label), ["Skeleton", "Depth map", "Depth map + face", "3D previs", "None"]);
-  assert.equal(HW_CONTROLS.find((c) => c.key === "depthFace")!.tag, "Testing");
-  assert.equal(HW_CONTROLS.find((c) => c.key === "clay")!.tag, "Testing");
+  // HFD9: every Control but the default wears "Testing"
+  assert.deepEqual(HW_CONTROLS.map((c) => c.tag ?? ""), ["Testing", "Testing", "", "Testing", "Testing"]);
   assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, control: "clay" })).control, "clay");
   assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, control: "depthFace" })).control, "depthFace");
   assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, control: "depth" })).control, "depth");
   assert.ok(!("control" in hwSettingsValue(HW_DEFAULTS)), "the default is not stored");
-  assert.equal(readHwSettings({ control: "nope" }).control, "skeleton");
-  assert.equal(hwControlOf(undefined), "skeleton");
+  assert.equal(readHwSettings({ control: "nope" }).control, "depthFace");
+  assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, control: "skeleton" })).control, "skeleton", "the skeleton is stored now");
+  assert.equal(hwControlOf(undefined), "depthFace");
   let s = hwSetHer(HW_DEFAULTS, "c1", "outfit", S("w/o.jpeg"), "white cami top · casual");
   s = hwSetHer(s, "c1", "angle", null);
   s = { ...s, params: { aspect_ratio: "1:1" } };
@@ -525,8 +526,11 @@ await ok("S3 why Generate waits, in plain words", () => {
 });
 await ok("S4 the run's inputs: her pictures, the outfit's words, her description (unless switched off for HappyWan), her SAM word", () => {
   const refs = { ...hwHerDefaults(elena), angle: null, outfit: S("w/o.jpeg") };
-  const s = { ...HW_DEFAULTS, outfitLabel: "white cami top · casual" };
+  const s = { ...HW_DEFAULTS, control: "skeleton" as const, outfitLabel: "white cami top · casual" };
   const sent = { resolution: "480p", aspect_ratio: "9:16", generate_audio: true, prompt: "x", duration: 45 };
+  // HFD9: a new bar (its defaults) sends the depth map + face with the scene description
+  const fresh = hwRunInputs({ reel: S("u/r.mp4"), characterId: "c1", refs, s: HW_DEFAULTS, description: "", gender: "woman", sent });
+  assert.deepEqual([fresh.control, fresh.scene, "samPrompt" in fresh], ["depthFace", true, false]);
   const ins = hwRunInputs({ reel: S("u/r.mp4"), characterId: "c1", refs, s, description: "Long dark hair.", gender: "woman", sent });
   assert.deepEqual(ins, {
     reel: S("u/r.mp4"), characterId: "c1", face: refs.face, expressions: refs.expressions, bust: refs.bust, body: refs.body, outfit: refs.outfit,
@@ -586,13 +590,16 @@ await ok("S5 HFD2: more of her (kept per character, once each, at most 6), the p
 
 // ── $ · the price ──
 await ok("$1 the price: the video and the driver at HappyWan's rate, + SAM 3 per 16 frames (30 fps)", () => {
-  assert.equal(clipSecondsOf(12.4), 10);
-  assert.equal(clipSecondsOf(9.87), 9);
+  assert.equal(clipSecondsOf(12.4, "skeleton"), 10);
+  assert.equal(clipSecondsOf(9.87, "skeleton"), 9);
   assert.equal(clipSecondsOf(1.9), null);
   assert.equal(clipSecondsOf(null), null);
   assert.equal(samUsdOf(10), 19 * 0.0055);
-  assert.equal(hwUsdOf(10, 0.45), 1.0045);
-  assert.equal(hwUsdOf(9, 0.405), Math.round((0.81 + 17 * 0.0055) * 10000) / 10000);
+  assert.equal(hwUsdOf(10, 0.45, "skeleton"), 1.0045);
+  assert.equal(hwUsdOf(9, 0.405, "skeleton"), Math.round((0.81 + 17 * 0.0055) * 10000) / 10000);
+  // HFD9: no control = the default, the depth map + face (15 s, the depth map's price)
+  assert.equal(clipSecondsOf(12.4), 12);
+  assert.equal(hwUsdOf(10, 0.45), hwUsdOf(10, 0.45, "depthFace"));
   // HW2: depth / none clips up to 15 s; the depth map $0.005/s (3 s at least), none = HappyWan alone
   assert.equal(HW_REEL_MAX_S, 15);
   assert.equal(clipSecondsOf(12.4, "depth"), 12);
@@ -602,13 +609,14 @@ await ok("$1 the price: the video and the driver at HappyWan's rate, + SAM 3 per
   assert.equal(depthUsdOf(2), 0.015);
   assert.equal(hwUsdOf(10, 0.45, "depth"), 0.95);
   assert.equal(hwUsdOf(10, 0.45, "none"), 0.9);
-  assert.equal(hwUsdOf(10, 0.45, "skeleton"), hwUsdOf(10, 0.45));
   assert.equal(hwUsdOf(10, 0.45, "depthFace"), 0.95, "the face marks are free (this task's machine)");
   assert.equal(controlUsdOf(12, "depthFace"), depthUsdOf(12));
   assert.equal(clipSecondsOf(20, "depthFace"), 15);
+  // HFD9: the Engine menu's chip and hover price the default, the depth map + face
   const m = hwMenuPrice((u) => `$${u.toFixed(2)}`);
+  assert.equal(m.full, 0.95);
   assert.equal(m.chip, "480p ≈ $0.10/s");
-  assert.equal(m.full, 1.0045);
+  assert.match(m.tip, /^A 10 s reel at 480p with the depth map \+ face ≈ \$0\.95: .* \+ the depth map \$0\.05 .* Skeleton: \+ SAM 3 \$0\.10 instead; 3D previs: \+ \$0\.40; None: HappyWan alone\.$/);
 });
 
 // ── V · HFD4: her 360° videos ──
@@ -774,7 +782,7 @@ await ok("H1 HFD6: the app writes @Image1 / @Video1; HappyWan gets its own words
   }
   // round 3's prompt as the engine writes it → as HappyWan got it
   const want = raw("round3-3-elena-prompt.txt");
-  assert.equal(wirePromptText(HW_MODEL, hwPrompt({ refs: six, description: "", outfitWords: `${outfitOf(fixture("round3-3-elena-prompt.txt"))} · casual going-out` })), want);
+  assert.equal(wirePromptText(HW_MODEL, hwPrompt({ control: "skeleton", refs: six, description: "", outfitWords: `${outfitOf(fixture("round3-3-elena-prompt.txt"))} · casual going-out` })), want);
   // the engine, the bar and the recipe's prompt step write the app's tags only
   for (const control of ["skeleton", "depth", "depthFace", "none"] as const) {
     const p = hwPromptOf({ refs: six, control, scene: "A room." }).prompt;
