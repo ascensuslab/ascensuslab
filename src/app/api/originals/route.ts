@@ -1,7 +1,8 @@
 // GET /api/originals?ids=<item id>,<item id>… (OG1, 2026-12-03) — the Trending items behind the originals the account used
 // (All generations · By original reads its tiles here; the uses themselves are read in the browser, lib/originals.ts).
 // The ids may be the stored form (lib/originals.ts segId: "-100…:7712" read from a copy's key is "-100…_7712"): one not
-// found as it is is looked up with LIKE, where "_" stands for any one character — the real id.
+// found as it is is looked up through its candidates (OL1, 2026-12-14: lib/originalsServer.ts realIdsOfStored — the ids it
+// can be, read by the primary key in one request, the one whose segId it is; LIKE took ~32 s an id).
 // → { items: TrendingItem[] }; an id gone from the feed is left out. At most MAX_IDS ids.
 // POST /api/originals { runs: [run id] } (AM2, 2026-12-14) — how many finished outputs each run has, as the page it opens
 // shows them (lib/madeOutputs.ts): the ✦ badges' numbers, asked for a whole grid at once (components/originals/
@@ -14,7 +15,7 @@ import { getSource } from "@/lib/trending/source";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { createAdminClient } from "@/lib/supabase/server";
-import { segId } from "@/lib/originals";
+import { realIdsOfStored } from "@/lib/originalsServer";
 import { readCountBody } from "@/lib/madeOutputs";
 import { countOutputs } from "@/lib/madeOutputsServer";
 
@@ -32,13 +33,7 @@ export async function GET(req: NextRequest) {
     const got = await source.getMany(ids);
     const missing = ids.filter((id) => !got.has(id) && id.includes("_") && !id.includes("%"));
     if (missing.length) {
-      const admin = createAdminClient();
-      const real = await Promise.all(
-        missing.map(async (id) => {
-          const { data } = await admin.from("trending_items").select("id").like("id", id).limit(5);
-          return ((data ?? []) as { id: string }[]).map((r) => r.id).find((x) => segId(x) === id) ?? null;
-        }),
-      );
+      const real = await realIdsOfStored(createAdminClient(), missing);
       const more = await source.getMany(real.filter((x): x is string => !!x));
       for (const [id, it] of more) got.set(id, it);
     }
