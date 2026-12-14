@@ -72,6 +72,7 @@ import AgencyNamesMod from "@/components/characters/AgencyNames";
 import ReferencesMod from "@/components/characters/References";
 import CandidPhotosMod, { GenerationPicker as GenerationPickerMod, type CandidGenerations } from "@/components/characters/CandidPhotos";
 import { CANDID_COPY, candidLightboxItems, candidRatioOf, generationPicksOf } from "@/components/characters/candidsModel";
+import { ROW_FILLER } from "@/components/feed/feedItems";
 import { CANDID_ROLE, candidRowsOf, candidsOf, type CandidPhoto } from "@/lib/characters";
 import { candidCopyKey } from "@/lib/charactersServer";
 import {
@@ -1675,6 +1676,12 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     count(list, 'data-add="candid"'), count(list, 'data-add="candid-from"'), /<input type="file" accept="image\/\*" multiple="" hidden="" data-candid-input=""/.test(list),
     count(list, 'class="tag"'), count(list, 'class="nn"'), count(list, "★"), count(cp({ phone: true }), 'class="ch-cands phone"'),
   ], [2, ["0.5625", "0.7500"], 1, 1, 1, 1, true, 0, 0, 0, 1]);
+  // CP1 (12-14): justified rows — drawn and measured in a real browser by scripts/candid-rows-walk.mts
+  const rowsCss = readFileSync("src/components/characters/characters.css", "utf8");
+  check("(r) CP1 the rows: a photo and a dashed tile ask for ratio × the base height (210, the phone 115) and grow by their ratio; the trailing filler keeps the last row at it; no fixed width left", [
+    rowsCss.includes(".ch-cand,.ch-cands .ch-cadd{flex:var(--r,.75) 1 calc(var(--r,.75)*210px);"), rowsCss.includes(".ch-cands.phone .ch-cand,.ch-cands.phone .ch-cadd{flex-basis:calc(var(--r,.75)*115px);"),
+    rowsCss.includes(`.ch-cands::after{content:"";flex:${ROW_FILLER.replace("0px", "0")};margin-left:-8px}`), rowsCss.includes(".ch-cand .ch-slot{width:100%;aspect-ratio:var(--r,.75)}"), /\.ch-cand[^{]*\{[^}]*[^-]width:\d+px;height/.test(rowsCss),
+  ], [true, true, true, true, false]);
   const up = cp({ pending: [{ uid: 7, slot: null, candid: true, preview: "blob:7", name: "beach.jpg", pct: 40 }] });
   check("(r) CA1 a photo going up: its tile after the photos, the preview faint with its bar", [count(up, 'data-pending="7"'), count(up, 'src="blob:7"'), up.indexOf('data-pending="7"') > up.lastIndexOf('data-candid="')], [1, 1, true]);
   const pk = (g: Partial<CandidGenerations>) => renderToStaticMarkup(h(GenerationPicker, { generations: { ...gens, ...g }, onCancel: noop, onAdd: noop }));

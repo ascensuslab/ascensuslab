@@ -1,13 +1,15 @@
 "use client";
 
-// Her candid photos (CA1, 2026-12-13): the References tab's third view (References · Templates · Candid photos). One plain
-// list — no slots, no labels, no tags on a tile: each photo whole on its tile at its own shape (rows 220 high at 1440, 132
-// on the phone), in her order; a click / tap opens the shared Lightbox on the set; Options (1440 — hover and keyboard
-// focus) → Download original · Remove photo. After them the dashed tiles: Add photos (several files), From her
-// generations (her finished pictures, ticked and added — the server copies each into her folder, byte for byte) and, for a
-// person connected in Settings › Trend Hub, From Content Tracker (CA2: it opens there, lib/ctExport/photoPick.ts). A photo
-// going up shows at 50 % with the 2 px bar, as a slot's. The head's Upload and a drop of files anywhere on References add
-// photos too while this view is on (References.tsx). The words and the lightbox's set: candidsModel.ts.
+// Her candid photos (CA1, 2026-12-13): the References tab's third view (References · Templates · Candid photos). One
+// plain list — no slots, no labels, no tags on a tile: each photo whole on its tile at its own shape, in her order, in
+// rows that go edge to edge (CP1, 2026-12-14: characters.css .ch-cands — about 220 high at 1440, 132 on the phone; the
+// last row keeps the base height, the dashed tiles after its photos); a click / tap opens the shared Lightbox on the set;
+// Options (1440 — hover and keyboard focus) → Download original · Remove photo. After them the dashed tiles: Add photos
+// (several files), From her generations (her finished pictures, ticked and added — the server copies each into her
+// folder, byte for byte) and, for a person connected in Settings › Trend Hub, From Content Tracker (CA2: it opens there,
+// lib/ctExport/photoPick.ts). A photo going up shows at 50 % with the 2 px bar, as a slot's, at its own shape once its
+// preview is read (3:4 until then). The head's Upload and a drop of files anywhere on References add photos too while
+// this view is on (References.tsx). The words and the lightbox's set: candidsModel.ts.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Lightbox from "@/components/lightbox/Lightbox";
@@ -29,6 +31,11 @@ import type { PendingUpload } from "./References";
 export type CandidGenerations = { picks: readonly GenerationPick[] | null; hasMore: boolean; loadingMore: boolean; loadMore: () => void };
 
 const MENU_W = 200;
+/** a photo going up: its tile takes the preview's shape (a 1 × 1 picture = no preview: the tile stays 3:4) */
+const shapeOf = (img: HTMLImageElement) => {
+  const { naturalWidth: w, naturalHeight: h } = img;
+  if (w > 1 && h > 1) img.closest<HTMLElement>(".ch-cand")?.style.setProperty("--r", String(w / h));
+};
 const Plus = ({ size }: { size: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
     <path d="M12 5v14 M5 12h14" />
@@ -99,8 +106,10 @@ export default function CandidPhotos({ c, photos, pending, working, phone = fals
                   disabled={working.has(a.id)}
                   data-ref-menu=""
                   onClick={(e) => {
-                    const box = e.currentTarget.closest(".ch-cand")?.getBoundingClientRect();
-                    const end = !!box && box.left + MENU_W > window.innerWidth - 8;
+                    const tile = e.currentTarget.closest(".ch-cand");
+                    const list = tile?.parentElement;
+                    // the rows reach the list's right edge: a menu that would pass it opens from the tile's right
+                    const end = !!tile && !!list && tile.getBoundingClientRect().left + MENU_W > list.getBoundingClientRect().right;
                     setMenu((m) => (m?.id === a.id ? null : { id: a.id, end }));
                   }}
                 >
@@ -130,7 +139,7 @@ export default function CandidPhotos({ c, photos, pending, working, phone = fals
         <div key={u.uid} className="ch-cand" data-pending={u.uid}>
           <div className="ch-slot is-up" title={u.name}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="pic full up" alt="" src={u.preview} />
+            <img className="pic full up" alt="" src={u.preview} onLoad={(e) => shapeOf(e.currentTarget)} />
             <span className="bar" aria-hidden="true">
               <i style={{ width: `${u.pct}%` }} />
             </span>
