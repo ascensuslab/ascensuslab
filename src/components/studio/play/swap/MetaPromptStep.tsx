@@ -39,6 +39,8 @@ export const MATCH_LINES: Readonly<Record<SwapMatch, string>> = {
   // CS2: the Control's names (Room only = Body match, Depth map = Pose match)
   body: "Room only: also sees her bust and body, and writes the scene with her own body",
   pose: "Depth map: writes the scene as the picture shows it",
+  skeleton: "Skeleton: writes the scene as the picture shows it",
+  previs: "Previs: writes the scene as the picture shows it",
 };
 /** the labels of the pictures Neon is sent (the picture, then her bust and body for Body match) */
 export const LOOK_LABELS = ["The picture", "Her bust", "Her body"] as const;

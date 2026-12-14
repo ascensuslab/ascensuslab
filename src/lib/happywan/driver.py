@@ -27,6 +27,12 @@
 #       mesh, so the reel girl's face shape never carries over. A frame with no face stays plain depth. Line widths follow
 #       the mouth's width. Writes `out` (mp4v, the depth video's size and fps, no sound). Prints {"frames", "faces"}.
 #
+#   python driver.py still <picture> <mask> <out.png> [grow]
+#       Pose control's Skeleton (2026-12-14, the owner: Character swap "like motion control" with Skeleton · Previs · Depth
+#       map): the driver's look on one picture. SAM 3's image mask of her, cleaned the same way, DWPose on her box, her
+#       area dark (grown `grow` px, feathered), her skeleton inside (body, face lines, hands), the room around it. Writes
+#       a PNG at the picture's size. Prints {"width", "height", "found", "face", "hands"} (points seen per part).
+#
 # Models: $POSE_MODELS (the image's /opt/pose/models): MediaPipe's from storage.googleapis.com/mediapipe-models, DWPose's
 # from huggingface.co/yzd-v/DWPose (onnxruntime runs it).
 import json
@@ -175,12 +181,7 @@ def driver(clip, mask, out, grow):
                 last = M
             else:
                 M = last if last is not None else np.ones((H, W), bool)
-            m8 = M.astype(np.uint8)
-            n, lab, st, _ = cv2.connectedComponentsWithStats(m8, 8)
-            if n > 1:
-                keep = [k for k in range(1, n) if st[k, 4] >= 0.05 * st[1:, 4].max()]
-                m8 = np.isin(lab, keep).astype(np.uint8)
-            yield fr, cv2.morphologyEx(m8, cv2.MORPH_CLOSE, close)
+            yield fr, clean_mask(M, close)
 
     # 1 · her points on every frame, from her box in the mask
     cap = cv2.VideoCapture(clip)
@@ -207,34 +208,70 @@ def driver(clip, mask, out, grow):
 
     # 3 · drawn: her area dark over the real room, her skeleton inside it (round 3's colours and widths)
     writer = cv2.VideoWriter(out, cv2.VideoWriter_fourcc(*"mp4v"), fps, (W, H))
-    th = max(2, W // 180)
     for t, (fr, m8) in enumerate(frames()):
-        alpha = np.clip(cv2.GaussianBlur(cv2.dilate(m8, widen).astype(np.float32), (0, 0), sigma) * 1.6, 0, 1)[..., None]
-        c = (fr.astype(np.float32) * (1 - alpha)).astype(np.uint8)
-        q, ok = Q[t], seen[t]
-        B = {mp_id: (q[dw][0], q[dw][1], ok[dw]) for mp_id, dw in DW_BODY.items()}
-        B["n"] = ((q[5][0] + q[6][0]) / 2, (q[5][1] + q[6][1]) / 2, ok[5] and ok[6])
-        B["h"] = ((q[11][0] + q[12][0]) / 2, (q[11][1] + q[12][1]) / 2, ok[11] and ok[12])
-        for (a, b), col in zip(LIMBS, COLOURS):
-            if B[a][2] and B[b][2]:
-                cv2.line(c, (int(B[a][0]), int(B[a][1])), (int(B[b][0]), int(B[b][1])), col[::-1], th * 2, cv2.LINE_AA)
-        for k, v in B.items():
-            if v[2] and k not in NO_DOT:
-                cv2.circle(c, (int(v[0]), int(v[1])), th * 2, (0, 0, 255), -1, cv2.LINE_AA)
-        for line in FACE_LINES:
-            for a, b in zip(line, line[1:]):
-                if ok[23 + a] and ok[23 + b]:
-                    cv2.line(c, (int(q[23 + a][0]), int(q[23 + a][1])), (int(q[23 + b][0]), int(q[23 + b][1])), (255, 255, 255), max(1, th // 2), cv2.LINE_AA)
-        for base in DW_HANDS:
-            for a, b in HAND_LINES:
-                if ok[base + a] and ok[base + b]:
-                    cv2.line(c, (int(q[base + a][0]), int(q[base + a][1])), (int(q[base + b][0]), int(q[base + b][1])), (0, 200, 255), th, cv2.LINE_AA)
-            for k in range(21):
-                if ok[base + k]:
-                    cv2.circle(c, (int(q[base + k][0]), int(q[base + k][1])), th, (255, 80, 0), -1)
-        writer.write(c)
+        writer.write(draw_her(fr, m8, Q[t], seen[t], widen, sigma, max(2, W // 180)))
     writer.release()
     print(json.dumps({"frames": len(P), "found": int((S[:, :17].max(1) > DW_MIN).sum())}))
+
+
+def clean_mask(M, close):
+    """SAM 3's mask of her (bool) cleaned: components ≥ 5 % of the largest kept, closed with `close` (uint8 0/1)"""
+    m8 = M.astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m8, 8)
+    if n > 1:
+        keep = [k for k in range(1, n) if st[k, 4] >= 0.05 * st[1:, 4].max()]
+        m8 = np.isin(lab, keep).astype(np.uint8)
+    return cv2.morphologyEx(m8, cv2.MORPH_CLOSE, close)
+
+
+def draw_her(fr, m8, q, ok, widen, sigma, th):
+    """her area dark over the real room (grown, feathered), her skeleton inside it (round 3's colours and widths): the body
+    in OpenPose colours, the face as thin white lines, the hands in orange"""
+    alpha = np.clip(cv2.GaussianBlur(cv2.dilate(m8, widen).astype(np.float32), (0, 0), sigma) * 1.6, 0, 1)[..., None]
+    c = (fr.astype(np.float32) * (1 - alpha)).astype(np.uint8)
+    B = {mp_id: (q[dw][0], q[dw][1], ok[dw]) for mp_id, dw in DW_BODY.items()}
+    B["n"] = ((q[5][0] + q[6][0]) / 2, (q[5][1] + q[6][1]) / 2, ok[5] and ok[6])
+    B["h"] = ((q[11][0] + q[12][0]) / 2, (q[11][1] + q[12][1]) / 2, ok[11] and ok[12])
+    for (a, b), col in zip(LIMBS, COLOURS):
+        if B[a][2] and B[b][2]:
+            cv2.line(c, (int(B[a][0]), int(B[a][1])), (int(B[b][0]), int(B[b][1])), col[::-1], th * 2, cv2.LINE_AA)
+    for k, v in B.items():
+        if v[2] and k not in NO_DOT:
+            cv2.circle(c, (int(v[0]), int(v[1])), th * 2, (0, 0, 255), -1, cv2.LINE_AA)
+    for line in FACE_LINES:
+        for a, b in zip(line, line[1:]):
+            if ok[23 + a] and ok[23 + b]:
+                cv2.line(c, (int(q[23 + a][0]), int(q[23 + a][1])), (int(q[23 + b][0]), int(q[23 + b][1])), (255, 255, 255), max(1, th // 2), cv2.LINE_AA)
+    for base in DW_HANDS:
+        for a, b in HAND_LINES:
+            if ok[base + a] and ok[base + b]:
+                cv2.line(c, (int(q[base + a][0]), int(q[base + a][1])), (int(q[base + b][0]), int(q[base + b][1])), (0, 200, 255), th, cv2.LINE_AA)
+        for k in range(21):
+            if ok[base + k]:
+                cv2.circle(c, (int(q[base + k][0]), int(q[base + k][1])), th, (255, 80, 0), -1)
+    return c
+
+
+def still(picture, mask, out, grow):
+    """Pose control's Skeleton (2026-12-14): the video driver's look on one picture — SAM 3's mask of her cleaned, DWPose
+    on her box in it, her area dark (grown `grow` px, feathered), her skeleton inside, the room around it. PNG at the
+    picture's size."""
+    fr = cv2.imread(picture, cv2.IMREAD_COLOR)
+    if fr is None:
+        raise SystemExit("The picture could not be read.")
+    H, W = fr.shape[:2]
+    mk = cv2.imread(mask, cv2.IMREAD_GRAYSCALE)
+    M = np.ones((H, W), bool) if mk is None else (cv2.resize(mk, (W, H)) if mk.shape != (H, W) else mk) > 127
+    m8 = clean_mask(M, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 31)))
+    box = cv2.boundingRect(m8)
+    if box[2] > 4 and box[3] > 4:
+        q, sc = dw_pose(dw_session(), cv2.cvtColor(fr, cv2.COLOR_BGR2RGB), box)
+    else:
+        q, sc = np.zeros((133, 2), np.float32), np.zeros(133, np.float32)
+    widen = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1, 2 * grow + 1))
+    if not cv2.imwrite(out, draw_her(fr, m8, q, sc > DW_MIN, widen, max(2, grow * 0.6), max(2, W // 180))):
+        raise SystemExit("The skeleton picture could not be written.")
+    print(json.dumps({"width": W, "height": H, "found": int((sc[:17] > DW_MIN).sum()), "face": int((sc[23:91] > DW_MIN).sum()), "hands": int((sc[91:133] > DW_MIN).sum())}))
 
 
 # the lips' rings (MediaPipe face mesh ids, in order around)
@@ -309,5 +346,7 @@ if __name__ == "__main__":
         driver(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]) if len(sys.argv) == 6 else 10)
     elif cmd == "face" and len(sys.argv) == 5:
         face_marks(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif cmd == "still" and len(sys.argv) in (5, 6):
+        still(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]) if len(sys.argv) == 6 else 10)
     else:
-        raise SystemExit("usage: driver.py points <clip> | driver <clip> <mask> <out> [grow] | face <clip> <depth> <out>")
+        raise SystemExit("usage: driver.py points <clip> | driver <clip> <mask> <out> [grow] | face <clip> <depth> <out> | still <picture> <mask> <out.png> [grow]")

@@ -35,7 +35,7 @@ import { DownloadButton, Icon } from "@/components/blueprints/bits";
 import { SaveButton } from "../session/SaveTries";
 import { readStudioStamp } from "@/lib/studio/play";
 import {
-  CHARACTER_SWAP, SWAP_PRICES, cancelledLine, controlNameOf, markedRuns, swapChange, swapRetry, swapReuse, swapSettingRows, swapTryOf, usd, writeAgainDefinition,
+  CHARACTER_SWAP, SWAP_NAME, SWAP_PRICES, cancelledLine, controlNameOf, mapLabelOf, markedRuns, swapChange, swapRetry, swapReuse, swapSettingRows, swapTryOf, usd, writeAgainDefinition,
   type SwapEdit, type SwapOpenFrom, type SwapReuse, type SwapStep, type SwapStepKey,
 } from "@/lib/studio/characterSwap";
 import { DESCRIBE_ENGINE, DESCRIBE_METAS, DESCRIBE_NAME, isDescribeEngine } from "@/lib/studio/describeEngine";
@@ -205,7 +205,8 @@ function SwapRunTry({ p, t }: { p: SwapTryProps; t: NonNullable<ReturnType<typeo
           <LiveSteps
             total={t.total ? `≈ ${usd(t.total)}${running ? " so far" : ""}` : null}
             steps={[
-              ...(depth ? [liveOf(depth, "Depth map", depth.url ? [{ url: depth.url, kind: "image" as const, label: "The depth map" }] : [])] : []),
+              // PC1: the Control's map — the depth map, Skeleton's or Previs's (Previs shows its prompt too)
+              ...(depth ? [{ ...liveOf(depth, depth.name, depth.url ? [{ url: depth.url, kind: "image" as const, label: mapLabelOf(t.match) }] : []), ...(depth.text ? { text: depth.text, textLabel: "Prompt" } : {}) }] : []),
               ...(room ? [liveOf(room, "Room only", room.url ? [{ url: room.url, kind: "image" as const, label: "The room-only depth map" }] : [])] : []),
               // DS1: the meta prompt the reader was given (its template's words), then what it saw and wrote
               ...(para && t.system ? [{ key: "meta", name: "Meta prompt", line: DESCRIBE_METAS.find((m) => m.value === t.metaName)?.label ?? t.metaName, state: para.state === "reused" ? ("reused" as const) : ("done" as const), text: t.system }] : []),
@@ -283,7 +284,7 @@ export default function SwapTry(p: SwapTryProps) {
       <>
         <div className="hd">
           <b>Try {p.no}</b>
-          <span className="st">{krea2On ? KREA2_NAME : described ? DESCRIBE_NAME : "Character swap"} · {p.when}</span>
+          <span className="st">{krea2On ? KREA2_NAME : described ? DESCRIBE_NAME : SWAP_NAME} · {p.when}</span>
         </div>
         <div className="st-view">
           <div className="stage">
@@ -373,7 +374,7 @@ export default function SwapTry(p: SwapTryProps) {
       />
     );
   } else if (pick === "swap" && promptOnStage && t.prompt) {
-    const names = described ? refNames : sentLabels(t.match === "body");
+    const names = described ? refNames : sentLabels(t.match);
     const own = new Map(t.sent.flatMap((url, i) => (url ? [[url, names[i] ?? ""] as const] : [])));
     const sentItems = (edit.refs ?? t.sent.filter(Boolean)).map((url) => ({ url, label: own.get(url) ?? labels.get(url) ?? "Added", kind: "image" as const }));
     stage = (

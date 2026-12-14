@@ -39,7 +39,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
 import { CAROUSEL_NAME, SWAP_NAME, isCarouselEngine, isCharacterSwap } from "@/lib/studio/characterSwap";
-import { isCharacterSwapVideo } from "@/lib/characterSwap/video";
+import { SWAP_VIDEO_NAME, isCharacterSwapVideo } from "@/lib/characterSwap/video";
 import { CarouselDetail, CustomMark, DescribeDetail, ExtraMark, ExtraRowView, HwDetail, Krea2Detail, ScDetail, SwapDetail, VoiceDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
 import { VOICE_NAME, isVoiceEngine } from "@/lib/studio/voiceEngine";
 import { SC_NAME, isScEngine } from "@/lib/studio/seedanceCreative";
@@ -213,7 +213,7 @@ export default function EnginePicker({ kind, value, onPick, allowSwitch = false,
   const byId = useMemo(() => (menuKind === kind ? activeById : new Map(versions.map((v) => [v.id, v] as const))), [menuKind, kind, activeById, versions]);
   const cur = activeById.get(value) ?? null;
   const curInMenu = byId.get(value) ?? null;
-  const curName = custom ? (isCarouselEngine(value) ? CAROUSEL_NAME : isDescribeEngine(value) ? DESCRIBE_NAME : isKrea2Engine(value) ? KREA2_NAME : isVoiceEngine(value) ? VOICE_NAME : isScEngine(value) ? SC_NAME : isHwEngine(value) ? HW_NAME : SWAP_NAME) : toolInUse ? toolInUse.name : (cur?.name ?? activeKit.dailyLabel(value) ?? modelLabel(value));
+  const curName = custom ? (isCarouselEngine(value) ? CAROUSEL_NAME : isDescribeEngine(value) ? DESCRIBE_NAME : isKrea2Engine(value) ? KREA2_NAME : isVoiceEngine(value) ? VOICE_NAME : isScEngine(value) ? SC_NAME : isHwEngine(value) ? HW_NAME : isCharacterSwapVideo(value) ? SWAP_VIDEO_NAME : SWAP_NAME) : toolInUse ? toolInUse.name : (cur?.name ?? activeKit.dailyLabel(value) ?? modelLabel(value));
   const { featured, rest } = useMemo(() => kit.split(groups), [kit, groups]);
   const needle = q.trim();
   const found = needle ? versions.filter((v) => versionMatches(v, needle)) : [];
@@ -530,7 +530,7 @@ export default function EnginePicker({ kind, value, onPick, allowSwitch = false,
           {all !== null && !groups.length ? <div className="bp-mnone">{kit.empty}</div> : null}
         </div>
         {!phone && swapPane ? (
-          <div className="vp-col vp-side" aria-label={`${pane === DETAIL_CAROUSEL ? CAROUSEL_NAME : pane === DETAIL_DESCRIBE ? DESCRIBE_NAME : pane === DETAIL_KREA2 ? KREA2_NAME : pane === DETAIL_VOICE ? VOICE_NAME : pane === DETAIL_SC ? SC_NAME : pane === DETAIL_HW ? HW_NAME : SWAP_NAME}: what one press runs`}>
+          <div className="vp-col vp-side" aria-label={`${pane === DETAIL_CAROUSEL ? CAROUSEL_NAME : pane === DETAIL_DESCRIBE ? DESCRIBE_NAME : pane === DETAIL_KREA2 ? KREA2_NAME : pane === DETAIL_VOICE ? VOICE_NAME : pane === DETAIL_SC ? SC_NAME : pane === DETAIL_HW ? HW_NAME : menuKind === "video" ? SWAP_VIDEO_NAME : SWAP_NAME}: what one press runs`}>
             {pane === DETAIL_CAROUSEL ? <CarouselDetail /> : pane === DETAIL_DESCRIBE ? <DescribeDetail /> : pane === DETAIL_KREA2 ? <Krea2Detail /> : pane === DETAIL_VOICE ? <VoiceDetail /> : pane === DETAIL_SC ? <ScDetail /> : pane === DETAIL_HW ? <HwDetail /> : <SwapDetail kind={menuKind} />}
           </div>
         ) : !phone && side ? (

@@ -104,8 +104,8 @@ import { downloadUrl } from "@/lib/download";
 import { moved } from "@/components/ui/useReorder";
 import { useAreaPaint } from "@/lib/ui/useHold";
 import { Ago, Elapsed, Media, SentZoomProvider, ThumbWidthContext, buildStudioInputs, money, zoomProps, type SentPic } from "./shared";
-import { SwapFoot } from "./swap/SwapBar";
-import { SwapPics, useHerDrops } from "./swap/SwapPics";
+import { SwapFoot, SwapNote } from "./swap/SwapBar";
+import { SWAP_OUTFIT_PLACE, SwapPics, useHerDrops } from "./swap/SwapPics";
 import SwapTry from "./swap/SwapTry";
 import { useSwapPress } from "./swap/useSwapPress";
 // DG1: Describe & generate (an original described by Neon, a new picture of her from her picked references)
@@ -126,7 +126,7 @@ import { VOICE_PLACE, VoiceBlock, VoiceFoot } from "./voice/VoiceBar";
 import { SC_ENGINE, isScEngine } from "@/lib/studio/seedanceCreative";
 import { useSeedanceCreative } from "./seedanceCreative/useSeedanceCreative";
 import { SC_CLIP_PLACE, SC_PICS_PLACE, ScBlock, ScFoot, scSpotOf } from "./seedanceCreative/SeedanceCreativeBar";
-import { HW_ENGINE, HW_NAME, isHwEngine } from "@/lib/studio/happywanEngine";
+import { HW_ENGINE, HW_NAME, hwIsOutfitPic, isHwEngine } from "@/lib/studio/happywanEngine";
 import { HW_REEL_MAX_S } from "@/lib/happywan/model";
 import { useHappyWan } from "./happywan/useHappyWan";
 import { HW_PICS_PLACE, HW_REEL_PLACE, HwBlock, HwFoot, hwSpotOf } from "./happywan/HappyWanBar";
@@ -1053,6 +1053,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // CSW8: a drag let go on one of her three in Character swap's bar replaces it
   const herReady = useHerDrops((swapOn || videoSwapOn) && !!character, (k, url) => setHer(k, url));
   const setSwapSettings = (x: SwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP]: swapSettingsValue(x) } }));
+  // PC1: Pose control's Outfit — one; a Library outfit lands there by itself (+ on it), any picture let go over its tile too
+  const setSwapOutfit = (o: SwapSettings["outfit"]) => setSwapSettings({ ...swap.settings, outfit: o });
+  const outfitOver = useBarPlace(
+    swapOn && !!character
+      ? { id: SWAP_OUTFIT_PLACE, order: 1, aimed: true, accepts: pictureAccepts(), put: (p) => setSwapOutfit({ url: p.url, label: p.from === "Library" ? p.label : "" }), prefers: (it) => it.from === "pic" && hwIsOutfitPic(it.pic) }
+      : null,
+  );
   const movePic = (from: number, to: number) => setDraft((d) => ({ ...d, pictures: moved(d.pictures, from, to) }));
   // CSW8: a Frame tag in the bar — the frame picker on its reel; the frame picked replaces the picture where it is (its tick kept)
   const reFrame = (pic: StudioPic): (() => void) | null => {
@@ -1842,6 +1849,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               />
             ) : videoSwapOn || swapOn ? (
               /* CSW8 · Character swap's pictures: the plain model's panel — the picture (or the reel) to reproduce, her face, bust, body */
+              <>
               <SwapPics
                 video={videoSwapOn}
                 items={videoSwapOn ? vswap.reels : swap.places}
@@ -1860,7 +1868,17 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 onPickHer={character ? null : () => charMenu.current?.open()}
                 onHer={side.pickHer}
                 onHerSet={setHer}
+                outfit={swapOn && character ? {
+                  pic: swap.settings.outfit ? { url: swap.settings.outfit.url, kind: "image", label: swap.settings.outfit.label || "Her outfit", from: "Library" } : null,
+                  over: outfitOver,
+                  onAdd: () => side.show("library"),
+                  onOpen: openRef,
+                  onRemove: () => setSwapOutfit(null),
+                } : null}
               />
+              {/* PC1 · Pose control's Note to the writer (Motion control's Notes box) */}
+              {swapOn ? <SwapNote value={swap.settings.note} onChange={(note) => setSwapSettings({ ...swap.settings, note })} /> : null}
+              </>
             ) : toolOn ? (
               <ToolBlock t={tools} onAdd={side.showLast} onOpen={openRef} seconds={(url) => sizes.get(url)?.seconds ?? null} />
             ) : (
