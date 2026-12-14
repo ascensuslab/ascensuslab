@@ -467,6 +467,16 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     ["Elena/Valentine", 5],
     ["Aria", 3],
   ]);
+  // UF1 (2026-12-14): Made by — who made an output (FeedNext: starterOf's person); not recorded = Everyone only
+  const madeById: Record<string, string> = { "c1e4/c-001": "p-dan", "c1e4/c-002": "p-dan", "41d2/p-001": "p-adam", "5f13": "p-adam" };
+  const whoMade = (it: (typeof ITEMS)[number]) => madeById[it.id] ?? null;
+  check("(j) UF1 Made by: one person / with a character / one with none here; an output with no recorded maker never matches a person; Everyone (null) = everything", [
+    filterItems(ITEMS, new Set(), new Set(), new Set(), "p-dan", whoMade).map((x) => x.id),
+    filterItems(ITEMS, new Set(["aria"]), new Set(), new Set(), "p-adam", whoMade).map((x) => x.id),
+    filterItems(ITEMS, new Set(), new Set(), new Set(), "p-simon", whoMade).length,
+    filterItems(ITEMS, new Set(), new Set(), new Set(), "p-dan").length,
+    filterItems(ITEMS, new Set(), new Set(), new Set(), null, whoMade).length,
+  ], [["c1e4/c-001", "c1e4/c-002"], ["41d2/p-001", "5f13"], 0, 0, 8]);
   check("(j) the ambient: the newest finished output's still (a video's poster)", ambientOf(ITEMS), `${mp4("0c41d000-0000-4000-8000-000000000001")}.poster.jpg`);
   check("(j) no finished output → none", ambientOf(ITEMS.filter((x) => x.status !== "done")), null);
 }
@@ -537,7 +547,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(k) VT3 the popover above the corner control (its rect at 1440 × 900: right 1424, top 848): right-aligned to it, 8 px over its top, its height the room under the header; another place; no anchor → the CSS fallback", [
     filterPopStyle({ right: 1424, top: 848 }, 1440, 900), filterPopStyle({ right: 1360, top: 700 }, 1440, 900), filterPopStyle({ right: 1424, top: 150 }, 1440, 900), filterPopStyle(null, 1440, 900),
   ], [{ right: 16, bottom: 60, maxHeight: 784 }, { right: 80, bottom: 208, maxHeight: 636 }, { right: 16, bottom: 758, maxHeight: 160 }, {}]);
-  check("(k) VT2 the corner Filter's badge: the filters that differ from the defaults (Show · Character · Status)", [feedFilterCount("all", new Set(), new Set()), feedFilterCount("run", new Set(["aria"]), new Set()), feedFilterCount("day", new Set(["aria", "elena"]), new Set<FeedStatus>(["done"]))], [0, 2, 3]);
+  check("(k) VT2 the corner Filter's badge: the filters that differ from the defaults (Show · Character · Status; UF1 Made by)", [feedFilterCount("all", new Set(), new Set()), feedFilterCount("run", new Set(["aria"]), new Set()), feedFilterCount("day", new Set(["aria", "elena"]), new Set<FeedStatus>(["done"])), feedFilterCount("all", new Set(), new Set(), new Set(), "p-dan")], [0, 2, 3, 1]);
   check("(k) VT2 the row's words: `28 outputs` / `1 output`; Done", [FILTER_COPY.outputs(28), FILTER_COPY.outputs(1), FILTER_COPY.done], ["28 outputs", "1 output", "Done"]);
   const sheetOf = (picked: Set<string>, st: Set<FeedStatus>) =>
     renderToStaticMarkup(
@@ -571,6 +581,24 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     [...phoneToggle(new Set(["b"]), "b", ["a", "b", "c"])],
   ], [["b", "c"], [], []]);
   check("(k) FILTER_COPY: the statuses (AR5: Finished · Running)", FILTER_COPY.statuses.map(([, l]) => l), ["Finished", "Running"]);
+  // UF1: Made by — Saved's people dropdown (ui/filters InlinePick: Everyone, then one person), under Character, before
+  // Status; none handed (not team mode) = no group
+  const ppl = [{ key: "p-adam", label: "adam" }, { key: "p-dan", label: "daniel" }];
+  const madeBy = (comp: typeof FeedFilter | typeof FeedFilterSheet, maker: string | null) =>
+    renderToStaticMarkup(
+      h(comp as typeof FeedFilter, {
+        order: "all", characters: filterCharactersOf(ITEMS, []), picked: new Set<string>(), statuses: new Set<FeedStatus>(), kinds: new Set<FeedKind>(),
+        people: ppl, maker, onOrder: () => {}, onKind: () => {}, onCharacter: () => {}, onMaker: () => {}, onStatus: () => {}, onClose: () => {},
+      }),
+    );
+  const words = (html: string) => text(html.replace(/></g, ">|<")).split("|").filter((x) => x.trim());
+  const ms = madeBy(FeedFilterSheet, null);
+  const mp = madeBy(FeedFilter, "p-dan");
+  check("(k) UF1 Made by: after Character, before Status (phone and desktop); Everyone shown with none picked, the person's name (and initial) once picked; the dropdown in the .flt box (.flt.ph on the phone), folded; no people → no group", [
+    words(ms).slice(15, 18), words(mp).filter((x) => ["Character", "Made by", "Status", "Everyone", "daniel", "D"].includes(x)),
+    [count(ms, 'class="flt ph"'), count(mp, 'class="flt"'), count(mp, 'class="flt-pick"'), count(mp, 'aria-expanded="false"'), count(mp, "data-feed-made-by")],
+    [count(sheet, "data-feed-made-by"), count(sheetOf(new Set(), new Set()), ">Made by<")],
+  ], [["Made by", "Everyone", "Status"], ["Character", "Made by", "D", "daniel", "Status"], [1, 1, 1, 1, 1], [0, 0]]);
 }
 
 // ── (l) the lightbox's item ────────────────────────────────────────────────────────────────────────────────────
@@ -1763,8 +1791,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const { feedKindShape, FEED_BACKFILL } = await import("@/components/feed/useJobsFeed");
   const ANNA = "bb767d08-7ecf-48e6-995b-06ff2ac7f056";
   const ELENA = "b990f6fe-fa50-4ce7-a401-861e0102e6e4";
-  check("(w) olderKey: `${kind ?? \"all\"}|${characterId ?? \"\"}`", [O.olderKey(), O.olderKey("video"), O.olderKey(undefined, ANNA), O.olderKey("swap", ANNA), O.olderKey(null, null)], [
-    "all|", "video|", `all|${ANNA}`, `swap|${ANNA}`, "all|",
+  check("(w) olderKey: `${kind ?? \"all\"}|${characterId ?? \"\"}` (UF1: `|by:<person>` after it for one maker's pages)", [O.olderKey(), O.olderKey("video"), O.olderKey(undefined, ANNA), O.olderKey("swap", ANNA), O.olderKey(null, null), O.olderKey(undefined, undefined, "p1"), O.olderKey(undefined, ANNA, "p1"), O.olderKey(null, null, null)], [
+    "all|", "video|", `all|${ANNA}`, `swap|${ANNA}`, "all|", "all||by:p1", `all|${ANNA}|by:p1`, "all|",
   ]);
   const T = (d: string) => `2026-10-${d}T10:00:00.123456+00:00`;
   const C = (at: string, id: string | null = null) => ({ at, id });
@@ -1790,6 +1818,10 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(w) olderCursor: its own key → its kind's → everything's; none → null", [
     O.olderCursor(cur, undefined, ANNA), O.olderCursor(cur, "video", ELENA), O.olderCursor(cur, "swap", ELENA), O.olderCursor(cur, undefined, ELENA), O.olderCursor(cur, "video"), O.olderCursor(cur), O.olderCursor(new Map()), O.olderCursor(new Map([["video|", C(T("05"))]]), undefined, ANNA),
   ], [C(T("01"), "z"), C(T("05")), C(T("20")), C(T("20")), C(T("05")), C(T("20")), null, null]);
+  const curBy = new Map([...cur, [`all|${ANNA}|by:p1`, C(T("02"), "y")], ["all||by:p2", C(T("03"), "x")]]);
+  check("(w) UF1 olderCursor with a maker: its own key → the same key without the maker → its kind's → everything's", [
+    O.olderCursor(curBy, undefined, ANNA, "p1"), O.olderCursor(curBy, undefined, undefined, "p2"), O.olderCursor(curBy, undefined, ANNA, "p2"), O.olderCursor(curBy, undefined, ELENA, "p1"), O.olderCursor(curBy, undefined, undefined, "p3"), O.olderCursor(curBy, "video", undefined, "p3"),
+  ], [C(T("02"), "y"), C(T("03"), "x"), C(T("01"), "z"), C(T("20")), C(T("20")), C(T("05"))]);
   check("(w) the kind from the filter's picks: exactly one of video · swap · upscale · carousel; several / none / another → none", [
     O.olderKindOf(["video"]), O.olderKindOf(["carousel", "carousel"]), O.olderKindOf(["video", "swap"]), O.olderKindOf([]), O.olderKindOf(["images"]),
   ], ["video", "carousel", undefined, undefined, undefined]);
@@ -1798,6 +1830,9 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     O.olderTargetOf(new Set(["anna lush"]), chars), O.olderTargetOf(new Set([ANNA]), chars), O.olderTargetOf(new Set([ANNA.toUpperCase()]), []), O.olderTargetOf(new Set(["anna lush", "elena/valentine"]), chars),
     O.olderTargetOf(new Set(), chars), O.olderTargetOf(new Set(["twin"]), chars), O.olderTargetOf(new Set(["isa"]), chars), O.olderTargetOf(new Set(["anna lush"]), chars, ["swap"]), O.olderTargetOf(new Set(), chars, ["upscale", "video"]),
   ], [{ characterId: ANNA }, { characterId: ANNA }, { characterId: ANNA }, {}, {}, {}, {}, { kind: "swap", characterId: ANNA }, {}]);
+  check("(w) UF1 olderTargetOf: the person picked under Made by → by (with her too); Everyone → no maker", [
+    O.olderTargetOf(new Set(), chars, [], "p1"), O.olderTargetOf(new Set(["anna lush"]), chars, [], "p1"), O.olderTargetOf(new Set(), chars, [], null), O.olderTargetOf(new Set(), chars),
+  ], [{ by: "p1" }, { characterId: ANNA, by: "p1" }, {}, {}]);
   const pickedA = new Set(["aria"]);
   check("(w) pickedNamesOf: /feed?character=<id> → that saved character's lower-case name (filterItems matches names); names stay; nothing to change → the same set", [
     [...O.pickedNamesOf(new Set([ANNA]), chars)], [...O.pickedNamesOf(new Set([ANNA, "aria"]), chars)], O.pickedNamesOf(pickedA, chars) === pickedA, [...O.pickedNamesOf(new Set([ANNA]), [])],
@@ -1831,13 +1866,19 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ], [true, true, true, true]);
   check("(w) every read notes its cursor: the hydrate and reread → all|, an older page → its key; FG1: no kind backfill, the floor = the target's cursor", [
     (hook.match(/noteRows\(olderKey\(\), rows as GenRow\[\]\);/g) ?? []).length, /noteRows\(key, rows, true\);/.test(hook), /hydrateFilter/.test(hook),
-    /const floorOf = useCallback\(\(kind\?: OlderKind, characterId\?: string\): OlderCursor \| null => olderCursor\(cursors, kind, characterId\), \[cursors\]\);/.test(hook),
+    // UF1 repin (2026-12-14): the floor takes the whole target (the maker too)
+    /const floorOf = useCallback\(\(\{ kind, characterId, by \}: OlderTarget = \{\}\): OlderCursor \| null => olderCursor\(cursors, kind, characterId, by\), \[cursors\]\);/.test(hook),
   ], [2, true, false, true]);
+  check("(w) UF1 loadOlder: one maker's pages read `started_by = by` (the person's rows), under their own key and cursor", [
+    /const q = by \? shaped\.eq\("started_by", by\) : shaped;/.test(hook), /const key = olderKey\(kind, characterId, by\);/.test(hook), /const cursor = olderCursor\(cursors, kind, characterId, by\);/.test(hook),
+    /const target = useMemo\(\(\) => olderTargetOf\(picked, store\.characters, \[\], maker\), \[picked, store\.characters, maker\]\);/.test(next), /store\.floorOf\(target\)/.test(next), /store\.olderOf\(target\)/.test(next),
+  ], [true, true, true, true, true, true]);
   const scroll = next.slice(next.indexOf('<div className="fd-scroll"'), next.indexOf("{selOn && phone && ("));
   check("(w) FeedNext: the sentinel inside .fd-scroll after the grid, rooted at .fd-scroll, asking only on \"more\" (Running alone: never); \"Reading…\" while loading (History's word); filterItems on the resolved names", [
     /<FeedGrid [^\n]*\/>\s*\)\}\s*\{all\.length > 0 && !byOriginal && \(\s*<div className="fd-more" data-testid="feed-more" ref=\{sentinel\}>/.test(scroll),
     /useMoreSentinel\("\.fd-scroll", !runningOnly && olderState === "more", readOlder\)/.test(next), /olderState === "loading" && !runningOnly \? ACT_COPY\.loadingOlder : null/.test(next),
-    /filterItems\(all, pickedNames, statuses, kinds\)/.test(next), /\.fd-more:empty\{height:0;padding:0;margin-top:-2px\}/.test(css),
+    // UF1 repin (2026-12-14): the person picked under Made by, matched by their By tag's person
+    /filterItems\(all, pickedNames, statuses, kinds, maker, whoMade\)/.test(next), /\.fd-more:empty\{height:0;padding:0;margin-top:-2px\}/.test(css),
   ], [true, true, true, true, true]);
 }
 

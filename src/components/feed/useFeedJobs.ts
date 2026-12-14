@@ -15,7 +15,7 @@ import { useQueuedRuns } from "@/components/feed/useQueuedRuns";
 import { feedRunOf } from "@/components/feed/jobsView";
 import { isOpenRun, type EndedRun, type QueuedState } from "@/components/feed/queuedRuns";
 import { createDeferredRefresh } from "@/components/feed/feedReads";
-import type { OlderCursor, OlderKind, OlderState, OlderTarget } from "@/components/feed/olderRows";
+import type { OlderCursor, OlderState, OlderTarget } from "@/components/feed/olderRows";
 
 const hasRowOf = (jobs: readonly Job[], runId: string): boolean => jobs.some((j) => feedRunOf(j)?.runId === runId);
 
@@ -29,8 +29,8 @@ export function useFeedJobs(
   dropRows: (ids: readonly string[]) => void;
   queued: QueuedState;
   loadOlder: (t?: OlderTarget) => Promise<boolean>;
-  olderOf: (kind?: OlderKind, characterId?: string) => OlderState;
-  floorOf: (kind?: OlderKind, characterId?: string) => OlderCursor | null;
+  olderOf: (t?: OlderTarget) => OlderState;
+  floorOf: (t?: OlderTarget) => OlderCursor | null;
   /** OP8 (D1): read these rows whole (the lists read them lite) */
   whole: (ids: readonly string[]) => Promise<void>;
   /** F2: the Saved marks the document's early first screen read (the saved tags' first paint; useSavedMarks `first`) */
