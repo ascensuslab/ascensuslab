@@ -24,7 +24,7 @@
 // mask / room step in its snapshot) carries on with the reel's words.
 import { NEON_MOTION, NEON_SCENE } from "@/lib/reels/prompts";
 import { SWAP_NEON, SWAP_SAM } from "./definition";
-import { MATCH_DEFAULT, NEON_MAX_TOKENS, type SwapMatch } from "./templates";
+import { MATCH_DEFAULT, NEON_MAX_TOKENS, type VideoMatch } from "./templates";
 import { REEL_CUTOUT, REEL_DEPTH, REEL_MAX_SECONDS, REEL_NEON, REEL_SWAP, REEL_VIDEO } from "@/lib/reels/definition";
 import type { StepSpec, WorkflowDefinition } from "@/lib/workflows/types";
 
@@ -52,7 +52,7 @@ export const SWAP_VIDEO_SIZE = "1152*2048";
 export const SWAP_VIDEO_MAX_SECONDS = REEL_MAX_SECONDS;
 export const SWAP_VIDEO_VERSION = 2;
 /** VM1: the video swap's match when none is picked: the picture swap's default (MD1: Pose) */
-export const VIDEO_MATCH_DEFAULT: SwapMatch = MATCH_DEFAULT;
+export const VIDEO_MATCH_DEFAULT: VideoMatch = MATCH_DEFAULT;
 
 const RETRY = { on: "transient", times: 1 } as const;
 const code = "// runs in src/lib/recipes/characterSwapVideo.ts";

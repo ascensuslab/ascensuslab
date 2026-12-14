@@ -12,6 +12,9 @@
 // BK1 (2026-12-01, the owner: "remove blueprint entirely and just use that engine but in like bulk mode"): the place
 // takes several — every picture (or reel) in use is a tile of its own (its tag, ×, a reel's ▶ and length, a frame's Frame
 // tag), in order, then the dashed "Drop more pictures" / "Drop more reels" with the count ("3 reels"), then her three.
+// PC1 (2026-12-14, Pose control — the owner: "can we try even with custom clothes"): the Image Studio's bar has an Outfit
+// group after her pictures, as Motion control's Outfits: one outfit, a Library outfit lands there by itself (+ on it),
+// any picture let go over it too; a click on the empty place opens the Library.
 
 import type { StudioPic } from "@/lib/studio/play";
 import { HER_LABELS, countOf, type HerThree } from "@/lib/studio/characterSwap";
@@ -22,6 +25,19 @@ import { useBarPlace } from "../source/useBar";
 const HER_KEYS = ["face", "bust", "body"] as const;
 /** her tile's bar place */
 const herPlace = (k: keyof HerThree) => `swap-her-${k}`;
+/** PC1: the Outfit tile's bar place */
+export const SWAP_OUTFIT_PLACE = "swap-outfit";
+
+/** PC1: the Outfit group as the bar draws it */
+export type SwapOutfitSlot = {
+  pic: StudioPic | null;
+  /** a drag is over its tile */
+  over: boolean;
+  /** the empty place clicked: the Library on the right */
+  onAdd: () => void;
+  onOpen: (url: string) => void;
+  onRemove: () => void;
+};
 
 /** her three as aimed bar places (a drag let go on her tile lands in it): whether a drag is over each */
 export function useHerDrops(on: boolean, put: (k: keyof HerThree, url: string) => void): Record<keyof HerThree, boolean> {
@@ -91,7 +107,7 @@ export function placeSlots({ video, items, incoming = 0, seconds, max, what: wha
   return [...placed, ...waiting, more];
 }
 
-export function SwapPics({ video, items, incoming = 0, seconds, max, her, swapped, herFor, ready, herOver, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
+export function SwapPics({ video, items, incoming = 0, seconds, max, her, swapped, herFor, ready, herOver, outfit = null, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
   /** the Video Studio's: reels in the place */
   video: boolean;
   /** the character's name, for her group's title */
@@ -113,6 +129,8 @@ export function SwapPics({ video, items, incoming = 0, seconds, max, her, swappe
   ready: boolean;
   /** a drag is over one of her tiles */
   herOver: Record<keyof HerThree, boolean>;
+  /** PC1: Pose control's Outfit group (none = no group: the video swap) */
+  outfit?: SwapOutfitSlot | null;
   /** a click on the empty place: the right side's last source */
   onAdd: () => void;
   /** the picture or the reel bigger */
@@ -179,6 +197,39 @@ export function SwapPics({ video, items, incoming = 0, seconds, max, her, swappe
       slots: placeSlots({ video, items, incoming, seconds, max, onAdd, onOpen, onRemove, onFrame }),
     },
     { key: "her", title: "References", note: bulk ? "used in every run" : null, slots: hers },
+    ...(outfit ? [{ key: "outfit", title: "Outfit", note: null, slots: [outfitSlot(outfit)] }] : []),
   ];
   return <SlotsPanel label={`The ${what}s to reproduce (${countOf(items.length, what)}), and her pictures`} groups={groups} ready={ready} />;
+}
+
+/** PC1: the Outfit group's one tile — the outfit (a click shows it bigger, × takes it out), else the dashed place */
+function outfitSlot(o: SwapOutfitSlot): PicSlot {
+  if (o.pic) {
+    const pic = o.pic;
+    return {
+      key: `outfit:${pic.url}`,
+      pic,
+      tag: "",
+      onClick: () => o.onOpen(pic.url),
+      clickLabel: `Her outfit${pic.label ? ` · ${pic.label.split(" · ")[0]}` : ""} — see it bigger. Drop another outfit on it to replace it`,
+      empty: "",
+      onRemove: o.onRemove,
+      onBack: null,
+      place: SWAP_OUTFIT_PLACE,
+      over: o.over,
+    };
+  }
+  return {
+    key: "outfit:add",
+    pic: null,
+    tag: "",
+    onClick: o.onAdd,
+    clickLabel: "Add an outfit from the Library: she wears it instead of the clothes in the picture (optional)",
+    empty: "Drop an outfit",
+    onRemove: null,
+    onBack: null,
+    add: true,
+    place: SWAP_OUTFIT_PLACE,
+    over: o.over,
+  };
 }

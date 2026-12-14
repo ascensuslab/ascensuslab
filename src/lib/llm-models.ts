@@ -23,6 +23,9 @@ export const MODELS = {
   /** DG12 (2026-12-14, the owner: "make the gemini 3.8 the default describer … also in the prompt enhance"): the default
    *  of Describe & generate's Describe with and of Enhance prompt (both Studios). Any other model he picks stays his */
   describer: "google/gemini-3.8-flash",
+  /** PC1 (2026-12-14, the owner: "the writer is Gemini 3.8, right?"): Pose control's prompt writer (the Image Studio's
+   *  Character swap engine, renamed) — Motion control's model. The video swap keeps the picture reader */
+  poseWriter: "google/gemini-3.8-flash",
   /** OC1 (2026-12-07, Adam): Clean outfits' reader — picks the template (Front / Front + back) from the photo and does
    *  the general check of each extraction (src/lib/recipes/outfitClean.ts). Tested 07/12 on 23 raws: the template 23/23,
    *  the check as good as Gemini 3.8 Flash and GPT-6.1 Sol for a third of the price; slow (up to ≈ 2 min) */

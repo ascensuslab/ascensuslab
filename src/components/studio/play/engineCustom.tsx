@@ -14,10 +14,9 @@
 // runs (the read, ≈ $0.004, then one Nano Banana 2 edit per slide) and what goes in (a picture of her: a Character swap
 // result or one of her pictures). CB1's Carousel (one swap per slide) is gone.
 
-import { PICTURE_READER_NAME } from "@/lib/llm-models";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
-import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_NAME, SWAP_PRICES, swapPressUsd, usd } from "@/lib/studio/characterSwap";
+import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, POSE_WRITER_NAME, SWAP_NAME, SWAP_PRICES, swapPressUsd, usd } from "@/lib/studio/characterSwap";
 import { CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, ENGINE_STYLES, GRID_COPY, STYLE_COPY } from "@/lib/studio/carouselEngine";
 import { CAROUSEL_READ_USD, CAROUSEL_USD_PER_SLIDE } from "@/lib/carousel/types";
 import { CAROUSEL_GRID_USD } from "@/lib/carousel/grid";
@@ -27,7 +26,7 @@ import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/stud
 import { KREA2_READER_NAME, KREA2_READER_USD } from "@/lib/krea2/template";
 import { estKrea2Usd } from "@/lib/krea2/graph";
 import { TOOL_NAME, toolId } from "@/lib/studio/tools";
-import { VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
+import { SWAP_VIDEO_NAME, VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { VOICE_ENGINE, VOICE_NAME, VOICE_WORDS, voiceMenuPrice } from "@/lib/studio/voiceEngine";
 import { LIP_MODELS } from "@/lib/voiceEngine/model";
@@ -124,15 +123,16 @@ export function ExtraRowView({ row, on, onPick }: { row: ExtraRow; on: boolean; 
 
 const STEPS: Record<EngineKindOf, { icon: ReactNode; name: string; model: string; price: string }[]> = {
   image: [
-    { icon: ToolIcon.depth(14), name: "Depth map", model: "Depth Anything V2", price: usd(SWAP_PRICES.depth) },
-    // CSW6: Body match adds the room-only depth map (CS2: the Control "Room only")
-    { icon: ToolIcon.depth(14), name: "Room only (its Control)", model: "SAM 3", price: usd(SWAP_PRICES.sam) },
-    { icon: Icon.spark(13), name: "Meta prompt", model: PICTURE_READER_NAME, price: `≈ ${usd(SWAP_PRICES.neon)}` },
+    // PC1 (2026-12-14, Pose control): one of the three Controls' maps, then Gemini 3.8 Flash writes the prompt
+    { icon: ToolIcon.depth(14), name: "Depth map (a Control)", model: "Depth Anything V2", price: usd(SWAP_PRICES.depth) },
+    { icon: ToolIcon.depth(14), name: "Skeleton (a Control)", model: "SAM 3 + DWPose", price: usd(SWAP_PRICES.sam) },
+    { icon: ToolIcon.depth(14), name: "Previs (a Control)", model: "Seedream 5.5 Edit", price: usd(SWAP_PRICES.previs) },
+    { icon: Icon.spark(13), name: "Meta prompt", model: POSE_WRITER_NAME, price: `≈ ${usd(SWAP_PRICES.writer)}` },
     { icon: ToolIcon.swap(14), name: "Swap", model: "Seedream 5.5 Edit", price: usd(SWAP_PRICES.swap) },
   ],
   video: [
     { icon: ToolIcon.keyframe(14), name: "Keyframe", model: "Gemini 4 Neon", price: `≈ ${usd(VIDEO_PRICES.neon)}` },
-    { icon: ToolIcon.swap(14), name: "Swap", model: SWAP_NAME, price: `≈ ${usd(swapPartUsd())}` },
+    { icon: ToolIcon.swap(14), name: "Swap", model: "Seedream 5.5 Edit", price: `≈ ${usd(swapPartUsd())}` },
     { icon: ToolIcon.cutout(14), name: "Cut-out", model: "Bria RMBG 2.0", price: usd(VIDEO_PRICES.cutout.bria) },
     { icon: Icon.spark(13), name: "Motion prompt", model: "Gemini 4 Neon", price: `≈ ${usd(VIDEO_PRICES.neon)}` },
     { icon: Icon.film(14), name: "Video", model: "Wan 3.0 Prime", price: `$${VIDEO_PRICES.wan["720p"]} a second at 720p, $${VIDEO_PRICES.wan["480p"]} at 480p` },
@@ -153,7 +153,7 @@ export function SwapDetail({ kind }: { kind: EngineKindOf }) {
       <div className="vp-sidehd">
         <CustomMark />
         <span className="tx">
-          <span className="n">{SWAP_NAME}</span>
+          <span className="n">{kind === "image" ? SWAP_NAME : SWAP_VIDEO_NAME}</span>
           <span className="s">{kind === "image" ? `≈ ${usd(swapPressUsd(1))} a picture` : "≈ $1.60 an 11 s reel"}</span>
         </span>
       </div>
@@ -178,7 +178,7 @@ export function SwapDetail({ kind }: { kind: EngineKindOf }) {
         </div>
       ))}
       <p className="vp-note">
-        {kind === "image" ? "Every step stays in the try. Open one, change it, swap again." : "Every step stays in the try. Stop before the video to check its prompt, or run straight through."}
+        {kind === "image" ? "Every step shows in the try as it runs: the Control's map, the prompt and what Seedream got." : "Every step stays in the try. Stop before the video to check its prompt, or run straight through."}
       </p>
     </>
   );

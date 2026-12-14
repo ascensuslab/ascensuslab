@@ -92,3 +92,15 @@ export async function faceMarksVideo(clipPath: string, depthPath: string, outPat
   if (!(frames > 0)) throw new Error("The face-marks video has no frames.");
   return { frames, faces: typeof json.faces === "number" ? json.faces : 0 };
 }
+
+/** PC1 (2026-12-14): Pose control's Skeleton map at `outPath` (PNG, the picture's size): her area of `maskPath` (SAM 3's
+ *  mask, white = her) dark, grown by `grow` px with a soft edge, her DWPose skeleton inside, the room as it is — the
+ *  driver's look on one picture. Both files are PNGs this task wrote itself (sharp decoded them first). Returns the
+ *  body points DWPose saw (0 = none: the dark area alone). */
+export async function skeletonPicture(picturePath: string, maskPath: string, outPath: string, grow: number): Promise<{ found: number; width: number; height: number }> {
+  const g = Math.max(0, Math.min(60, Math.round(grow)));
+  const { json } = await runPy(["still", picturePath, maskPath, outPath, String(g)], POINTS_MS, "Drawing her skeleton");
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  return { found: n(json.found), width: n(json.width), height: n(json.height) };
+}
+

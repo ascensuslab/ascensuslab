@@ -23,7 +23,7 @@ import {
 } from "@/lib/characterSwap/videoDefinition";
 import { SWAP_DEPTH, SWAP_MODEL, SWAP_SAM } from "@/lib/characterSwap/definition";
 import { NEON_VIDEO_OFF } from "@/lib/reels/definition";
-import { neonFields, readMatch, samFields } from "@/lib/characterSwap/templates";
+import { neonFields, readVideoMatch, samFields } from "@/lib/characterSwap/templates";
 import { paragraphOf, promptOf, swapCheck } from "./characterSwap";
 import { motionCheck, sceneCheck } from "./reel";
 import type { Obj } from "./fields";
@@ -83,7 +83,7 @@ export const characterSwapVideo: Recipe = {
     const look = readLook(input("look"));
     // VM1: version 2 makes both maps and runs the picture swap's templates; version 1 (no mask / room step) the reel's words
     const v2 = outline.steps.some((s) => s.key === "mask") && outline.steps.some((s) => s.key === "room");
-    const match = readMatch(input("match"), VIDEO_MATCH_DEFAULT);
+    const match = readVideoMatch(input("match"), VIDEO_MATCH_DEFAULT);
     const bodyRefs = strs(input("bodyRefs"));
     const characterId = input("characterId") ?? null;
     const reel = input("reel");

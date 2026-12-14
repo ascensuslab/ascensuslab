@@ -307,7 +307,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
       stage = (
         <SwapPromptView
           onZoom={p.onZoom}
-          sent={t.inner.sent.flatMap((url, i) => (url ? [{ url, label: sentLabels(t.match === "body")[i] ?? "" }] : []))}
+          sent={t.inner.sent.flatMap((url, i) => (url ? [{ url, label: sentLabels(t.match)[i] ?? "" }] : []))}
           base={t.inner.prompt}
           value={prompt}
           onChange={(v) => setEdit((e) => ({ ...e, prompt: v }))}

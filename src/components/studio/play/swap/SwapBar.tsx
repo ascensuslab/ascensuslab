@@ -15,12 +15,15 @@
 // either not both option"); no ⓘ, no hint line.
 // CS3 (2026-12-13): the foot is the plain model's (PromptFoot), as Motion control's: Control on top, Seedream's own
 // Settings from its Atlas schema, Tries, the Inputs popup and Generate. "Stop before the swap" is gone.
+// PC1 (2026-12-14, Pose control): Control = Depth map · Skeleton · Previs, each previewing the owner's three benchmark
+// pictures over their maps; the Note to the writer under the pictures (Motion control's Notes box), told to Gemini 3.8
+// Flash as it writes the prompt.
 
 import { useFold } from "../useFold";
 import { Icon, Menu, Seg } from "@/components/blueprints/bits";
 import { TRIES } from "@/lib/studio/play";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
-import { SWAP_CONTROLS, SWAP_SHAPES, countOf, generateWords, matchesOfControl, swapControlOf, swapLikeFrom, swapSettingsLine, swapWithParam, usd, type SwapQuality, type SwapSettings, type SwapShape } from "@/lib/studio/characterSwap";
+import { SWAP_CONTROLS, SWAP_NOTE_MAX, SWAP_SHAPES, countOf, generateWords, matchesOfControl, swapControlOf, swapLikeFrom, swapSettingsLine, swapWithParam, usd, type SwapQuality, type SwapSettings, type SwapShape } from "@/lib/studio/characterSwap";
 import PromptFoot, { type FootShared } from "../composer/PromptFoot";
 import type { useSwapPress } from "./useSwapPress";
 
@@ -73,6 +76,24 @@ export function SizeSettings({ value, qualities, onChange }: { value: { quality:
   );
 }
 
+/** PC1: the Note to the writer (Motion control's Notes box): Gemini 3.8 Flash is told it as it writes the prompt */
+export function SwapNote({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <section className="bp-sec hv hw-notes pc-note" aria-label="Note to the prompt writer">
+      <div className="rv-text">
+        <textarea
+          className="rv-ta hv-ta"
+          value={value}
+          maxLength={SWAP_NOTE_MAX}
+          placeholder="Note to the prompt writer (optional)"
+          aria-label="Note to the prompt writer"
+          onChange={(e) => onChange(e.target.value.slice(0, SWAP_NOTE_MAX))}
+        />
+      </div>
+    </section>
+  );
+}
+
 /** the Control dropdown's options (each with its preview picture) */
 const CONTROL_OPTIONS = SWAP_CONTROLS.map((c) => ({ value: c.value, label: c.label, preview: c.preview }));
 
@@ -94,7 +115,7 @@ export function SwapFoot({ s, settings, onSettings, tries, onTries, shared }: {
       top={
         <div className="cp-top" role="group" aria-label="What Seedream follows">
           <span className="l">Control</span>
-          <Menu label="What Seedream follows" value={swapControlOf(settings.matches)} options={CONTROL_OPTIONS} onPick={(v) => onSettings({ ...settings, matches: matchesOfControl(v) })} />
+          <Menu wide label="What Seedream follows" value={swapControlOf(settings.matches)} options={CONTROL_OPTIONS} onPick={(v) => onSettings({ ...settings, matches: matchesOfControl(v) })} />
         </div>
       }
       settings={{
