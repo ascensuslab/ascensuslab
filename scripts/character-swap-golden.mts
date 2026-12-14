@@ -56,7 +56,7 @@ import { definition as videoSwapDefinition } from "@/lib/characterSwap/videoDefi
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
 import {
   NO_LOOK_NOTE, CHARACTER_SWAP, herThree, markedRuns, readSwapSettings, readSwapStamp, swapBlocked, swapBody, swapChange, swapPressUsd, swapMatchesUsd, swapSettingsValue, SWAP_CONTROLS, swapControlOf, matchesOfControl, controlNameOf,
-  swapOutfitsIn, swapRetry, swapReuse, swapSettingsLine, swapSize, swapTryOf, usd, writeAgainAskedDefinition, writeAgainDefinition, swapPressBodies, SWAP_STOP_AFTER, SWAP_PRICES,
+  swapOutfitsIn, swapNoteFor, swapNoteSet, SWAP_NOTE_MAX, swapRetry, swapReuse, swapSettingsLine, swapSize, swapTryOf, usd, writeAgainAskedDefinition, writeAgainDefinition, swapPressBodies, SWAP_STOP_AFTER, SWAP_PRICES,
   swapParamsOf, swapWithParam, swapLegacySize, swapSentView, SWAP_PHOTO_TOKEN, SWAP_OWN_FIELDS, swapLikeFrom, seedreamEditUsd, swapSizedUsd,
   swapModelDraftOf, swapSettingRows, swapSentLabels,
 } from "@/lib/studio/characterSwap";
@@ -341,10 +341,26 @@ const pc = swapBody({ id: "1", place, characterId: "c", her, size: "s", tries: 1
     "B PC1 the stamp reads back the Control, the Note and (PC2) the outfit under its picture");
   ok(JSON.stringify(readSwapSettings({ outfits: `${place.url}\tjavascript:x\tX` }).outfits) === "{}" && readSwapSettings({ note: 5 as unknown as string }).note === "", "B PC1 a kept outfit is a web picture; a Note is words");
   // PC2: the outfit per picture (Describe & generate's clothing): kept by the picture's url, each run sends its picture's own
-  const two = { quality: "2K" as const, shape: "picture" as const, matches: ["pose" as const], stop: false, params: {}, note: "n", outfits: { [S("a.jpg")]: { url: S("oa.png"), label: "A · Outfit" } } };
+  const two = { quality: "2K" as const, shape: "picture" as const, matches: ["pose" as const], stop: false, params: {}, note: "n", outfits: { [S("a.jpg")]: { url: S("oa.png"), label: "A · Outfit" } }, notes: {} };
   ok(JSON.stringify(readSwapSettings(swapSettingsValue(two)).outfits) === JSON.stringify(two.outfits) && JSON.stringify(swapOutfitsIn(two, [{ url: S("b.jpg") }])) === "{}", "B PC2 the outfits round-trip; only the pictures still in the bar keep theirs");
   const pb = swapPressBodies([{ place: { url: S("a.jpg"), kind: "image", label: "", from: "" }, size: "s" }, { place: { url: S("b.jpg"), kind: "image", label: "", from: "" }, size: "s" }], { characterId: "c", her, tries: 1, settings: two }, () => "x");
   ok(pb[0].inputs.outfit === S("oa.png") && pb[0].inputs.outfitWords === "A" && pb[1].inputs.outfit === undefined && pb.every((b) => b.inputs.note === "n"), "B PC2 bulk: each picture its own outfit (none = its own clothes), the one Note to every run");
+  // PC3 (the owner: "each note goes for a specific image, even in the bulk"): in bulk a Note per picture, by its url
+  const A = S("a.jpg"), Bp = S("b.jpg"), C = S("c.jpg");
+  const pics = [{ url: A }, { url: Bp }];
+  const own = swapNoteSet(two, pics, Bp, "smile at the camera");
+  ok(swapNoteFor(own, A) === "n" && swapNoteFor(own, Bp) === "smile at the camera" && own.note === "n", "B PC3 bulk: a row's note is its picture's own; the others keep the one box's");
+  const blank = swapNoteSet(own, pics, A, "");
+  ok(swapNoteFor(blank, A) === "" && swapNoteFor(blank, Bp) === "smile at the camera", "B PC3 bulk: a row emptied = no note for that picture (not the one box's)");
+  ok(JSON.stringify(readSwapSettings(swapSettingsValue(blank)).notes) === JSON.stringify(blank.notes) && readSwapSettings(swapSettingsValue(two)).notes && Object.keys(readSwapSettings(swapSettingsValue(two)).notes).length === 0, "B PC3 the pictures' notes round-trip (none kept = none)");
+  ok(JSON.stringify(readSwapSettings({ notes: JSON.stringify({ "javascript:x": "a", [A]: 5 }) }).notes) === "{}" && JSON.stringify(readSwapSettings({ notes: "{not json" }).notes) === "{}" && readSwapSettings({ notes: JSON.stringify({ [A]: "x".repeat(900) }) }).notes[A].length === SWAP_NOTE_MAX, "B PC3 a kept note is words under a web picture, cut to the Note's length; a bad value = none");
+  const nb = swapPressBodies([{ place: { url: A, kind: "image", label: "", from: "" }, size: "s" }, { place: { url: Bp, kind: "image", label: "", from: "" }, size: "s" }], { characterId: "c", her, tries: 1, settings: blank }, () => "x");
+  ok(nb[0].inputs.note === undefined && nb[1].inputs.note === "smile at the camera" && nb[1].studio.settings.note === "smile at the camera", "B PC3 bulk: each run is told only its own picture's note (and stamps it)");
+  const one = swapNoteSet(own, [{ url: Bp }], Bp, "look away");
+  ok(one.note === "look away" && !(Bp in one.notes) && !(A in one.notes) && swapNoteFor(one, Bp) === "look away", "B PC3 one picture: the one box (that picture follows it again; pictures gone drop their notes)");
+  const added = swapNoteSet(one, [{ url: Bp }, { url: C }], C, "sitting");
+  ok(swapNoteFor(added, Bp) === "look away" && swapNoteFor(added, C) === "sitting", "B PC3 a picture added: the first keeps the note typed so far");
+  ok(swapNoteSet(two, [], null, "early").note === "early", "B PC3 no picture yet: the one box");
 }
 const withLook = swapBody({ id: "2", place, characterId: "c", her, size: "s", tries: 1, settings: { quality: "2K", shape: "picture", match: "pose" }, look: SEED_LOOKS.isa });
 ok(withLook.inputs.match === "pose" && JSON.stringify(withLook.inputs.look) === JSON.stringify(SEED_LOOKS.isa), "B her look and Pose go with the press");
@@ -463,7 +479,7 @@ ok(swapSize(opts, { quality: "2K", shape: "picture" }, { w: 1080, h: 1920 }) ===
 ok(swapSize(opts, { quality: "4K", shape: "9:16" }) === null, "P a shape the quality does not offer");
 ok(swapSettingsLine(readSwapSettings(undefined)) === "2K · the picture's shape" && swapSettingsLine(readSwapSettings({ quality: "4K", shape: "1:1" })) === "4K · 1:1", "P the folded line");
 ok(JSON.stringify(readSwapSettings(undefined).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ match: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ match: "x" }).matches) === '["pose"]', "P Match: Pose unless Body was picked (MD1; a draft or stamp of one match)");
-ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ matches: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body"], stop: true, params: {}, note: "", outfits: {} }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body"], stop: true, params: {}, note: "", outfits: {} }), "P CS2 one match (no Both): a draft kept with both opens on Pose, the default; the draft's value round-trips");
+ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ matches: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body"], stop: true, params: {}, note: "", outfits: {}, notes: {} }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body"], stop: true, params: {}, note: "", outfits: {}, notes: {} }), "P CS2 one match (no Both): a draft kept with both opens on Pose, the default; the draft's value round-trips");
 // CS2 (12-13, the owner: "Instead of match body pose, do … the same thing we did with motion control where we show the
 // preview of how it looks"): the match is picked by ONE Control — Depth map = Pose, Room only = Body; no Both (the owner
 // 12-13: "just do either not both option")
@@ -574,7 +590,7 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["skeleton"]) === "skelet
 }
 // SS1 · Stop before the swap; the Swap step's pictures changed
 {
-  const stopped = swapPressBodies([{ place, size: "2048*2048" }], { characterId: "c", her: { face: "F", bust: "B", body: "D" }, tries: 1, settings: { quality: "2K", shape: "picture", matches: ["body"], stop: true, params: {}, note: "", outfits: {} } }, () => "s1")[0];
+  const stopped = swapPressBodies([{ place, size: "2048*2048" }], { characterId: "c", her: { face: "F", bust: "B", body: "D" }, tries: 1, settings: { quality: "2K", shape: "picture", matches: ["body"], stop: true, params: {}, note: "", outfits: {}, notes: {} } }, () => "s1")[0];
   ok(stopped.stopAfter === SWAP_STOP_AFTER && SWAP_STOP_AFTER === "swapPrompt" && definition.steps.some((x) => x.key === SWAP_STOP_AFTER) && stopped.studio.settings.stop === true && readSwapSettings(undefined).stop === false, "SS1 Stop before the swap: the run pauses after the swap prompt (a step of the outline); off by default");
   const tv = { paragraph: "P", prompt: "Q", match: "body" as const, sent: ["R", "F", "B", "D"], mask: "M", steps: [{ key: "depth", url: "DM" }, { key: "room", url: "R" }] } as unknown as Parameters<typeof swapReuse>[1] & Parameters<typeof swapChange>[1];
   ok(swapChange({ refs: ["R", "F", "B", "D"] }, tv) === null && swapChange({ refs: ["R", "F", "D"] }, tv)?.line === "The pictures changed. Only the swap runs again." && swapChange({ refs: ["F", "R", "B", "D"], prompt: "Q2" }, tv)?.usd === SWAP_PRICES.swap,
@@ -694,7 +710,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   ok(JSON.stringify(bk.swapPlaces({ pictures: draftPics }).map((p) => p.url)) === JSON.stringify([p1.url, p2.url, p3.url, p4.url]), "K the pictures in the place: every picture in use, in order (a reel and a left-out one are not)");
   let n = 0;
   const sizes = ["1776*2368", "1536*2730", "2048*2048", "1776*2368"];
-  const settings = { quality: "2K" as const, shape: "picture" as const, matches: ["body" as const], stop: false, params: {}, note: "", outfits: {} };
+  const settings = { quality: "2K" as const, shape: "picture" as const, matches: ["body" as const], stop: false, params: {}, note: "", outfits: {}, notes: {} };
   const bodies = bk.swapPressBodies([p1, p2, p3, p4].map((p, i) => ({ place: p, size: sizes[i] })), { characterId: "c", her, tries: 2, settings }, () => `id-${++n}`);
   ok(bodies.length === 4 && JSON.stringify(bodies.map((b) => b.inputs.place)) === JSON.stringify([p1.url, p2.url, p3.url, p4.url]), `K a bulk press: one run per picture, in order (4 carousel slides = 4 runs; ${bodies.length})`);
   ok(bodies.every((b) => b.inputs.takes === 2 && b.studio.swap.tries === 2) && new Set(bodies.map((b) => b.id)).size === 4, "K each run makes Tries takes (each take its own try in the strip), each its own run id");

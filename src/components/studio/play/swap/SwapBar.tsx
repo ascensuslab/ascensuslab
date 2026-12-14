@@ -18,12 +18,17 @@
 // PC1 (2026-12-14, Pose control): Control = Depth map · Skeleton · Previs, each previewing the owner's three benchmark
 // pictures over their maps; the Note to the writer under the pictures (Motion control's Notes box), told to Gemini 3.8
 // Flash as it writes the prompt.
+// PC3 (2026-12-14, the owner: "on the left is the thumbnail of the image that you want to input the specific note for, so
+// this way each note goes for a specific image, even in the bulk"): with several pictures, one Note box per picture, its
+// thumbnail on the left, in a list that scrolls; each run is told only its own picture's note. One picture = the one box.
 
 import { useFold } from "../useFold";
+import { Media } from "../shared";
 import { Icon, Menu, Seg } from "@/components/blueprints/bits";
 import { TRIES } from "@/lib/studio/play";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
-import { SWAP_CONTROLS, SWAP_NOTE_MAX, SWAP_SHAPES, countOf, generateWords, matchesOfControl, swapControlOf, swapLikeFrom, swapSettingsLine, swapWithParam, usd, type SwapQuality, type SwapSettings, type SwapShape } from "@/lib/studio/characterSwap";
+import { SWAP_CONTROLS, SWAP_NOTE_MAX, SWAP_SHAPES, countOf, generateWords, matchesOfControl, swapControlOf, swapLikeFrom, swapNoteFor, swapNoteSet, swapSettingsLine, swapWithParam, usd, type SwapQuality, type SwapSettings, type SwapShape } from "@/lib/studio/characterSwap";
+import type { StudioPic } from "@/lib/studio/play";
 import PromptFoot, { type FootShared } from "../composer/PromptFoot";
 import type { useSwapPress } from "./useSwapPress";
 
@@ -90,6 +95,34 @@ export function SwapNote({ value, onChange }: { value: string; onChange: (v: str
           onChange={(e) => onChange(e.target.value.slice(0, SWAP_NOTE_MAX))}
         />
       </div>
+    </section>
+  );
+}
+
+/** PC3: the Notes under the pictures — one picture (or none): the one box; several: a box per picture, its thumbnail on
+ *  the left, the list scrolling past three */
+export function SwapNotes({ places, settings, onSettings }: { places: readonly StudioPic[]; settings: SwapSettings; onSettings: (s: SwapSettings) => void }) {
+  const set = (of: string | null, v: string) => onSettings(swapNoteSet(settings, places, of, v));
+  if (places.length <= 1) return <SwapNote value={swapNoteFor(settings, places[0]?.url)} onChange={(v) => set(places[0]?.url ?? null, v)} />;
+  return (
+    <section className="bp-sec hv hw-notes pc-note pc-notes" aria-label="Notes to the prompt writer, one per picture">
+      <ol className="pc-notes-list">
+        {places.map((p, i) => (
+          <li key={p.url} className="pc-notes-row">
+            <span className="pc-notes-pic" title={`Picture ${i + 1}`}><Media url={p.url} kind="image" controls={false} /></span>
+            <div className="rv-text">
+              <textarea
+                className="rv-ta hv-ta"
+                value={swapNoteFor(settings, p.url)}
+                maxLength={SWAP_NOTE_MAX}
+                placeholder={`Note for picture ${i + 1} (optional)`}
+                aria-label={`Note to the prompt writer for picture ${i + 1}`}
+                onChange={(e) => set(p.url, e.target.value)}
+              />
+            </div>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

@@ -28,7 +28,7 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import { SWAP_MODEL } from "@/lib/characterSwap/definition";
 import {
   CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_OWN_FIELDS, bulkFull, herThree, swapLikeFrom, swapSizedUsd, readSwapSettings, swapBlocked, swapBody, swapLegacySize, swapParamsOf, swapPlaces, swapPressBodies,
-  swapControlOf, swapOutfitOf, swapOutfitsIn, swapQualitiesOf, swapSentView, type HerThree, type SwapQuality, type SwapReuse,
+  swapControlOf, swapNoteFor, swapOutfitOf, swapOutfitsIn, swapQualitiesOf, swapSentView, type HerThree, type SwapQuality, type SwapReuse,
 } from "@/lib/studio/characterSwap";
 import { LIKE_PICTURE, isShapeField, nearestShape, readStudioStamp, sentSettings, studioStarts, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
 import { offeredSizeField } from "@/lib/models/sizeClass";
@@ -140,7 +140,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   // HD1: her description alone (or none: switched off on her page) — the press's and the Inputs popup's
   const look = pressLook(readStoredLook(character?.settings?.look), "swap", readKrea2Config(character?.settings?.krea2)?.details);
   // EP2 · CS3: what Seedream gets from this press (the Inputs popup beside Generate)
-  const sentView = model ? swapSentView({ place: places[0]?.url ?? null, her, match: settings.matches[0], look, outfit: (places[0] && outfits[places[0].url]) ?? null, note: settings.note, sent: firstSent, fields: model0?.fields, count: places.length }) : null;
+  const sentView = model ? swapSentView({ place: places[0]?.url ?? null, her, match: settings.matches[0], look, outfit: (places[0] && outfits[places[0].url]) ?? null, note: swapNoteFor(settings, places[0]?.url), sent: firstSent, fields: model0?.fields, count: places.length }) : null;
   // the place's count, read by a drop before the page draws again (several land one after the other)
   const inPlace = useRef<Set<string>>(new Set());
   useLayoutEffect(() => {
