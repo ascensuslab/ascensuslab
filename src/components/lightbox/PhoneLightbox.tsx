@@ -35,6 +35,7 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { SLOT_COPY } from "@/components/characters/slotsModel";
 import { useLightboxId } from "@/components/lightbox/mediaIdStore";
+import { usePlaySrc, wantPlayCopies } from "@/components/lightbox/playCopyStore";
 import { LB_COPY, clockOf, compareSourceOf, fileMetaOf, lbShownOf, refStageOf, stagePictureOf, whoRowsOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
 import { MakingCaption, MakingFor, type Making } from "@/components/trending/copy/TrendingMaking";
 import { DoManuallyPhone, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
@@ -74,6 +75,8 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
     ref.current = v;
     if (v) return stageVideo(v); // volume while mounted, the download released on unmount
   }, []);
+  // VL1: a heavy original's light playback copy when there is one (playCopyStore); asked for videos only
+  const play = usePlaySrc(item.video ? item.url : "");
   const [t, setT] = useState(0);
   const [len, setLen] = useState(item.seconds);
   const [paused, setPaused] = useState(true);
@@ -104,12 +107,14 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
       <video
         ref={setRef}
         className="plb-vid"
-        src={item.url}
+        src={play.src}
         poster={item.poster ?? displayStillOf(item.url) ?? undefined}
         autoPlay
         loop
         playsInline
         onClick={toggle}
+        onLoadedData={play.drawn}
+        onError={play.onError}
         onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
@@ -192,6 +197,11 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   const [infoOn, setInfo] = useState(infoOpen);
   // MI1: the item's id (the row that stores its file) — the top bar, Copy id
   const lid = useLightboxId(items, index);
+  // VL1: the videos on show and beside it — whether each has a playback copy, asked together (Lightbox.tsx's rule)
+  const videosNear = item ? [items[index], items[index + 1], items[index - 1]].flatMap((x) => (x?.video ? [x.url] : [])).join("\n") : "";
+  useEffect(() => {
+    if (videosNear) wantPlayCopies(videosNear.split("\n"));
+  }, [videosNear]);
   const strip = useRef<HTMLDivElement | null>(null);
   // a reference's Replace — the picker for one picture (outside the sheet, so it outlives the sheet's close)
   const replaceInput = useRef<HTMLInputElement | null>(null);

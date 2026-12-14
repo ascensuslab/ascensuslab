@@ -18,7 +18,8 @@
 //     params.resubmittedAt. A retry rewrites params while the row is in flight, so a slide's terminal writes are ALSO
 //     conditional on the provider_job_id this settle read (ownWrite).
 //   - video: its still (<key>.poster.jpg, posterServer.ensurePoster) is made AFTER the mirror and BEFORE the flip, so
-//     the card's first paint finds it; a null never holds the flip.
+//     the card's first paint finds it; a null never holds the flip. VL1: a heavy one's light playback copy
+//     (<key>.play.mp4, playCopyServer) is made AFTER the answer — the original plays until it is there.
 //   - model run (readWholeRun): the model's own result path; EVERY output mirrored to <r2_prefix>/output_<i>.<ext>, then
 //     ONE terminal write (image_urls + params.run.outputs); any output that cannot be saved holds the row (past 2 h it
 //     fails); the words never name the provider (runWords).
@@ -31,6 +32,7 @@ import { readUpscaleParams } from "@/lib/jobs";
 import { readWholeRun, type RunParams } from "@/lib/models/types";
 import { mirrorVideoToR2, warmSettledThumbs } from "@/lib/faststart";
 import { ensurePoster } from "@/lib/posterServer";
+import { makePlayCopiesLater } from "@/lib/playCopyServer";
 import { mirrorUrlToR2, streamUrlToR2 } from "@/lib/r2";
 import { readWorkflowParams } from "@/lib/workflows/types";
 
@@ -51,6 +53,9 @@ export type WanSettleSource = "webhook" | "reconcile";
 /** `mirrorBudgetMs`: how long a video's copy to our storage may take in this call — what the caller's function leaves
  *  (the webhook ≈ 105 s; absent → mirrorVideoToR2's smallest default). Past it the copy stops and the row stays in flight. */
 export type WanSettleOpts = { source: WanSettleSource; mirrorBudgetMs?: number };
+
+/** VL1: what a playback copy may use when the caller gave no budget (the reconcile's 60 s function) */
+const PLAY_COPY_DEFAULT_MS = 45_000;
 
 /** the limit on a prediction (upscale rows too — the 60 s source cap keeps them well inside) */
 export const ATLAS_TIMEOUT_MS = 45 * 60 * 1000;
@@ -192,6 +197,7 @@ async function settleWanRow(
 
   switch (pred.state) {
     case "done": {
+      const t0 = Date.now();
       const mirrorKey = atlasMirrorKey(row);
       let mirrored: string;
       try {
@@ -221,6 +227,8 @@ async function settleWanRow(
       );
       if (error) throw new Error(`wan settle update: ${error.message}`);
       warmSettledThumbs([mirrored]);
+      // VL1: a heavy video's light playback copy, after the answer (never holds the flip)
+      if (/\.(mp4|webm)$/i.test(mirrorKey)) makePlayCopiesLater([mirrored], t0 + (opts.mirrorBudgetMs ?? PLAY_COPY_DEFAULT_MS));
       return "completed";
     }
     case "failed": {
@@ -267,6 +275,7 @@ async function settleRun(
   const { source, age, id } = ctx;
   switch (pred.state) {
     case "done": {
+      const t0 = Date.now();
       const urls = pred.urls ?? [pred.url];
       const flags = pred.nsfwEach ?? [pred.nsfw];
       const prefix = row.r2_prefix || `generations/${row.user_id}/${row.id}`;
@@ -308,6 +317,8 @@ async function settleRun(
       );
       if (error) throw new Error(`wan settle update: ${error.message}`);
       warmSettledThumbs(outputs.map((o) => o.url));
+      // VL1: each heavy video's light playback copy, after the answer (never holds the flip)
+      if (run.kind === "video") makePlayCopiesLater(outputs.map((o) => o.url), t0 + (ctx.mirrorBudgetMs ?? PLAY_COPY_DEFAULT_MS));
       return "completed";
     }
     case "failed":
