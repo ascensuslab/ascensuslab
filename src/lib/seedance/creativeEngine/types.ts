@@ -61,6 +61,7 @@ export type AssetRole =
   | "product"
   | "prop"
   | "scene"
+  | "reference"
   | "voice";
 
 export interface ModelReferencesInput {
@@ -85,8 +86,12 @@ export interface NamedAssetInput {
   uri: string;
   /** Short human label used in slot binding, e.g. "De Cecco Pasta Box", "Parmesan Cheese", "Marinara Sauce". */
   label: string;
-  /** Asset category. Defaults to "product". */
-  role?: "product" | "prop" | "scene" | "character_extra";
+  /** Asset category. Defaults to "product". "reference" (SC-1L, 2026-12-14): an added file whose use Neon works out by
+   *  itself from the file and the user's note. */
+  role?: "product" | "prop" | "scene" | "character_extra" | "reference";
+  /** SC-1L: what the file is. Default "image"; a "video" or "audio" reference is sent to Seedance as @VideoN / @AudioN
+   *  (only with role "reference"). */
+  kind?: "image" | "video" | "audio";
   /** Optional usage note, e.g. "pour cheese generously over the hot pasta in the pan". */
   usage?: string;
 }
@@ -173,17 +178,28 @@ export interface BoundImageSlot {
 export interface BoundAudioSlot {
   index: number;
   tag: string;
-  role: "voice";
+  role: "voice" | "reference";
   label: string;
   uri: string;
   bindingRule: string;
 }
 
+export interface BoundVideoSlot {
+  index: number;
+  tag: string;
+  label: string;
+  uri: string;
+  /** SC-1L: "source" = the source video (includeSourceVideoRef), "reference" = an added reference video. Absent = source. */
+  role?: "source" | "reference";
+  /** SC-1L: an added reference video's binding instruction for Neon. */
+  bindingRule?: string;
+}
+
 export interface AssetManifest {
   images: BoundImageSlot[];
   audios: BoundAudioSlot[];
-  /** Always empty unless options.includeSourceVideoRef === true. */
-  videos: { index: number; tag: string; label: string; uri: string }[];
+  /** The source video (only when options.includeSourceVideoRef === true), then the added reference videos (SC-1L). */
+  videos: BoundVideoSlot[];
   /** Human-readable upload checklist for UI / manual Seedance use. */
   uploadChecklist: string[];
   /** Non-fatal warnings computed before calling Neon (e.g. >8 images stability caution). */

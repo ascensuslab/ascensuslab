@@ -119,6 +119,8 @@ export function firstPlace(places: readonly BarPlace[], shape: ItemShape): { pla
 export const SWAP_PLACE = "swap-picture";
 /** one picture (Character swap · picture, Cut-out, Depth map): a reel or a carousel gives the picture its tile shows */
 export const pictureAccepts = (): ((shape: ItemShape) => PlaceAnswer) => (shape) => (shape === "picture" ? TAKES : AS_PICTURE);
+/** SC-1L: a reference that is a picture or a video as it is (Seedance creative's References); a carousel gives its slide */
+export const mediaAccepts = (): ((shape: ItemShape) => PlaceAnswer) => (shape) => (shape === "carousel" ? AS_PICTURE : TAKES);
 /** one reel (Character swap · video, Keyframe): a picture is refused with `why` */
 export const reelAccepts = (why: string): ((shape: ItemShape) => PlaceAnswer) => (shape) => (shape === "reel" ? TAKES : refuse(why));
 export const SWAP_VIDEO_REFUSAL = "Character swap makes a video from a reel";

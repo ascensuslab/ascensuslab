@@ -12,19 +12,39 @@
  *   5. Character extras (0..N)
  *   6. Products & props (0..N, e.g. pasta, parmesan, sauce)
  *   7. Custom scene/location override (optional)
- *   - Voice sample (@Audio1, optional)
+ *   8. Added references (SC-1L, 0..N): files whose use Neon works out by itself
+ *   - Voice sample (@Audio1, optional), then added reference audios (@Audio2 …)
+ *   - Source video (@Video1, only with includeSourceVideoRef), then added reference videos
  */
 
 import type {
   AssetManifest,
   BoundAudioSlot,
   BoundImageSlot,
+  BoundVideoSlot,
   EngineRequest,
   SeedanceRatio,
   SourceVideoMetadata,
 } from "./types";
 
 export const SEEDANCE_MAX_IMAGES = 30;
+/** SC-1L: Seedance 2.5 takes up to 10 reference videos and 10 reference audios, each 2–30 s, 30 s in all per kind */
+export const SEEDANCE_MAX_VIDEOS = 10;
+export const SEEDANCE_MAX_AUDIOS = 10;
+export const SEEDANCE_REF_MIN_S = 2;
+export const SEEDANCE_REF_MAX_S = 30;
+export const SEEDANCE_REF_TOTAL_S = 30;
+
+/** SC-1L (the owner 2026-12-14: "neon is smart enough to know whats up … and we just have a note for neon"): an added
+ *  reference — a file with no category; Neon works out what it is and how it belongs, guided by the user's note */
+const REFERENCE_RULE = {
+  image:
+    "Added reference picture: inspect it and work out by yourself what it shows and how it belongs in this video, guided by the user's creative direction — another picture of the SAME woman (a detail of her to preserve), an outfit for her (then the ONLY source of her wardrobe, transcribed with tailor-level precision), a real product or object (reproduce its exact shape, packaging and label graphics, colors, material and contents at true real-world scale, in place of the same kind of object in the source video or added where it fits), or a place (the location replacing the source video's setting). Completely ignore any white/studio cutout background.",
+  video:
+    "Added reference video, sent to Seedance with this tag: watch it and work out by yourself what it is for, guided by the user's creative direction — a movement or dance to follow, a camera move, a place, an object, or more of the SAME woman. Bind exactly that and nothing else from it; never take another person's face, body or identity from it into the woman.",
+  audio:
+    "Added reference audio, sent to Seedance with this tag: listen and work out by yourself what it is, guided by the user's creative direction — her voice sample (her vocal timbre and delivery for any spoken lines, never its words unless the user asks), a music track (the video's music and beat; this overrides any no-music rule), or a sound effect — and bind it to exactly that.",
+} as const;
 export const SEEDANCE_STABLE_IMAGE_SOFT_CAP = 8;
 export const SEEDANCE_MIN_DURATION_S = 4;
 export const SEEDANCE_MAX_DURATION_S = 30;
@@ -170,9 +190,16 @@ export function buildAssetManifest(req: EngineRequest): AssetManifest {
   // 6. Dynamic products, props, and optional scene overrides
   const sceneAssets: NonNullable<EngineRequest["assets"]> = [];
   const itemAssets: NonNullable<EngineRequest["assets"]> = [];
+  // SC-1L: the added references, by kind (a video or a sound is only ever an added reference)
+  const refImages: NonNullable<EngineRequest["assets"]> = [];
+  const refVideos: NonNullable<EngineRequest["assets"]> = [];
+  const refAudios: NonNullable<EngineRequest["assets"]> = [];
   for (const asset of req.assets ?? []) {
     if (!asset?.uri?.trim()) continue;
-    if (asset.role === "scene") sceneAssets.push(asset);
+    if (asset.kind === "video") refVideos.push(asset);
+    else if (asset.kind === "audio") refAudios.push(asset);
+    else if (asset.role === "reference") refImages.push(asset);
+    else if (asset.role === "scene") sceneAssets.push(asset);
     else itemAssets.push(asset);
   }
 
@@ -202,6 +229,17 @@ export function buildAssetManifest(req: EngineRequest): AssetManifest {
     });
   }
 
+  // 8. SC-1L: added reference pictures (Neon works out what each is)
+  for (const [i, ref] of refImages.entries()) {
+    pushImage({
+      role: "reference",
+      label: cleanLabel(ref.label, `Added Reference ${i + 1}`),
+      uri: ref.uri.trim(),
+      usage: ref.usage?.trim() || undefined,
+      bindingRule: `${REFERENCE_RULE.image}${ref.usage ? ` Note: ${ref.usage.trim()}` : ""}`,
+    });
+  }
+
   if (images.length > SEEDANCE_MAX_IMAGES) {
     throw new Error(
       `Too many reference images (${images.length}). Seedance 2.5 accepts at most ${SEEDANCE_MAX_IMAGES} images.`,
@@ -226,6 +264,22 @@ export function buildAssetManifest(req: EngineRequest): AssetManifest {
     });
   }
 
+  // SC-1L: added reference audios (after the voice)
+  for (const [i, ref] of refAudios.entries()) {
+    const index = audios.length + 1;
+    audios.push({
+      index,
+      tag: `@Audio${index}`,
+      role: "reference",
+      label: cleanLabel(ref.label, `Added Reference Audio ${i + 1}`),
+      uri: ref.uri.trim(),
+      bindingRule: `${REFERENCE_RULE.audio}${ref.usage ? ` Note: ${ref.usage.trim()}` : ""}`,
+    });
+  }
+  if (audios.length > SEEDANCE_MAX_AUDIOS) {
+    throw new Error(`Too many reference audios (${audios.length}). Seedance 2.5 accepts at most ${SEEDANCE_MAX_AUDIOS}.`);
+  }
+
   // Optional source video as @Video1 (OFF by default — Original Creative Engine keeps source video out of Seedance)
   if (req.options?.includeSourceVideoRef) {
     videos.push({
@@ -233,17 +287,34 @@ export function buildAssetManifest(req: EngineRequest): AssetManifest {
       tag: "@Video1",
       label: "Motion & Camera Reference Video",
       uri: assertNonEmptyUri(req.sourceVideo, "sourceVideo"),
+      role: "source",
     });
     preflightWarnings.push(
       "includeSourceVideoRef=true: sourceVideo will be passed to Seedance as @Video1. Leave false for 100% original video generation without source likeness bleed.",
     );
   }
+  // SC-1L: added reference videos (after the source video, when it goes)
+  for (const [i, ref] of refVideos.entries()) {
+    const index = videos.length + 1;
+    const slot: BoundVideoSlot = {
+      index,
+      tag: `@Video${index}`,
+      label: cleanLabel(ref.label, `Added Reference Video ${i + 1}`),
+      uri: ref.uri.trim(),
+      role: "reference",
+      bindingRule: `${REFERENCE_RULE.video}${ref.usage ? ` Note: ${ref.usage.trim()}` : ""}`,
+    };
+    videos.push(slot);
+  }
+  if (videos.length > SEEDANCE_MAX_VIDEOS) {
+    throw new Error(`Too many reference videos (${videos.length}). Seedance 2.5 accepts at most ${SEEDANCE_MAX_VIDEOS}.`);
+  }
 
   // Human-readable upload checklist
   const uploadChecklist: string[] = [
     ...images.map((im) => `${im.tag} — [${im.role.toUpperCase()}] ${im.label} (${im.uri})`),
-    ...audios.map((au) => `${au.tag} — [VOICE] ${au.label} (${au.uri})`),
-    ...videos.map((vd) => `${vd.tag} — [VIDEO] ${vd.label} (${vd.uri})`),
+    ...audios.map((au) => `${au.tag} — [${au.role === "voice" ? "VOICE" : "REFERENCE AUDIO"}] ${au.label} (${au.uri})`),
+    ...videos.map((vd) => `${vd.tag} — [${vd.role === "reference" ? "REFERENCE VIDEO" : "VIDEO"}] ${vd.label} (${vd.uri})`),
   ];
 
   return {

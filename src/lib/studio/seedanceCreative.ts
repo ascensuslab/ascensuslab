@@ -8,12 +8,19 @@
 // prompt, his checker checks it, Seedance 2.5 Reference-to-video makes the video with @Image1..N in his manifest's order.
 // What the bar gives Neon: her references, the labelled pictures, Appeal, Physics, the Length and the note.
 // The clip goes to Neon only, never to Seedance.
+// SC-1L (2026-12-14, the owner: "in seedance because we use neon we dont have to have all those special extra stuff cause
+// neon is smart enough to know whats up right and we just have a note for neon" · "yes please add also audio and video
+// references"): no products / props / scene and no names — every file added besides hers is a plain reference (a
+// picture, a video or a sound) in her References list; Neon works out what each is, and the note says anything more.
+// Seedance gets the pictures, videos and sounds as @Image / @Video / @Audio. The clip stays Neon's alone.
 
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { descriptionOf, readStoredLook } from "@/lib/characterSwap/look";
-import { buildAssetManifest, SEEDANCE_MAX_DURATION_S, SEEDANCE_MIN_DURATION_S } from "@/lib/seedance/creativeEngine/manifest";
+import {
+  buildAssetManifest, SEEDANCE_MAX_AUDIOS, SEEDANCE_MAX_DURATION_S, SEEDANCE_MAX_VIDEOS, SEEDANCE_MIN_DURATION_S, SEEDANCE_REF_MAX_S, SEEDANCE_REF_MIN_S, SEEDANCE_REF_TOTAL_S,
+} from "@/lib/seedance/creativeEngine/manifest";
 import type { AppealPreset, AssetManifest, BoundImageSlot, EngineRequest, PhysicsPreset } from "@/lib/seedance/creativeEngine/types";
-import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_CLIP_MAX_S, SC_LIMITS, SC_MAX_IMAGES, isCondensed, type ScItemRole } from "@/lib/seedanceCreative/model";
+import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_CLIP_MAX_S, SC_LIMITS, SC_MAX_IMAGES, isCondensed, scSoundOk } from "@/lib/seedanceCreative/model";
 import type { RangeAuto, StudioValue } from "@/lib/studio/play";
 import { appTagOf } from "@/lib/studio/tags";
 
@@ -24,7 +31,7 @@ export const isScEngine = (id: string | null | undefined): boolean => id === SC_
 
 export const SC_WORDS = {
   tag: "An original video: Neon watches a clip, Seedance makes her",
-  pane: "Neon watches the clip and sees her references and your products, then writes the Seedance 2.5 prompt with every picture's tag, and Seedance makes an original video, all in one Generate. The clip is never sent to Seedance.",
+  pane: "Neon watches the clip and sees every reference, then writes the Seedance 2.5 prompt with every reference's tag, and Seedance makes an original video, all in one Generate. The clip is never sent to Seedance.",
   clipNote: "Neon watches it · never sent to Seedance",
 } as const;
 
@@ -66,7 +73,9 @@ export function herDefaults(c: CharacterWithAssets | null): ScHer {
 }
 
 // ── the bar's settings ─────────────────────────────────────────────────────────────────────────────────────────────
-export type ScItem = { url: string; label: string; role: ScItemRole | "extra" };
+/** an added file: "extra" = another picture of her (from her photos), "reference" = any other picture or a video (SC-1L:
+ *  Neon works out what it is). The sounds are the draft's own (draft.sounds, the Studio's sound tiles). */
+export type ScItem = { url: string; role: "extra" | "reference"; kind: "image" | "video" };
 export type ScSettings = {
   physics: PhysicsPreset;
   appeal: AppealPreset;
@@ -78,7 +87,7 @@ export type ScSettings = {
    *  "" = taken out */
   her: Partial<Record<ScHerKey, string>>;
   herFor: string;
-  /** the labelled pictures in order: her extras, products, props, the scene */
+  /** the added files in order: her extras, then the references */
   items: ScItem[];
   /** Seedance's own settings (its Atlas schema's: duration, resolution, ratio, sound …) */
   params: Record<string, StudioValue>;
@@ -86,17 +95,21 @@ export type ScSettings = {
 export const SC_DEFAULTS: ScSettings = { physics: "pronounced", appeal: "flirty", note: "", her: {}, herFor: "", items: [], params: {} };
 
 const str = (v: unknown, d = ""): string => (typeof v === "string" ? v : d);
-const ROLES: readonly ScItem["role"][] = ["extra", "product", "prop", "scene"];
-const clean = (s: string, max: number) => s.replace(/[\t\n\r]+/g, " ").trim().slice(0, max);
+/** a stored item's role: SC-1L — an older draft's product / prop / scene is a plain reference now */
+const roleOf = (r: string | undefined): ScItem["role"] | null => (r === "extra" ? "extra" : r === "reference" || r === "product" || r === "prop" || r === "scene" ? "reference" : null);
 
 export function readScSettings(raw: Record<string, StudioValue> | undefined): ScSettings {
   const r = raw ?? {};
   const her: ScSettings["her"] = {};
   for (const k of SC_HER_KEYS) if (typeof r[`her.${k}`] === "string") her[k] = r[`her.${k}`] as string;
-  const items = str(r.items)
-    .split("\n")
-    .map((l) => l.split("\t"))
-    .flatMap(([role, url, label]) => (ROLES.includes(role as ScItem["role"]) && /^https?:\/\//.test(url ?? "") ? [{ role: role as ScItem["role"], url, label: label ?? "" }] : []));
+  // "role \t url \t kind" (an older draft's third field was a name: a picture)
+  const items: ScItem[] = [];
+  for (const [r0, url, k] of str(r.items).split("\n").map((l) => l.split("\t"))) {
+    const role = roleOf(r0);
+    if (!role || !/^https?:\/\//.test(url ?? "")) continue;
+    const kind = k === "video" && role === "reference" ? "video" : "image";
+    if (!items.some((i) => i.url === url && i.role === role)) items.push({ role, url, kind });
+  }
   const params: Record<string, StudioValue> = {};
   for (const [k, v] of Object.entries(r)) if (k.startsWith("p.")) params[k.slice(2)] = v;
   return {
@@ -114,7 +127,7 @@ export function scSettingsValue(s: ScSettings): Record<string, StudioValue> {
   if (s.note) out.note = s.note;
   if (s.herFor) out.herFor = s.herFor;
   for (const k of SC_HER_KEYS) if (s.her[k] !== undefined) out[`her.${k}`] = s.her[k]!;
-  if (s.items.length) out.items = s.items.map((i) => `${i.role}\t${i.url}\t${clean(i.label, SC_LIMITS.label)}`).join("\n");
+  if (s.items.length) out.items = s.items.map((i) => `${i.role}\t${i.url}\t${i.kind}`).join("\n");
   for (const [k, v] of Object.entries(s.params)) out[`p.${k}`] = v;
   return out;
 }
@@ -134,7 +147,7 @@ export function setHerPick(s: ScSettings, characterId: string | null, k: ScHerKe
 }
 /** HFD8 (the owner 12-13 09:56Z: "the defaults dont get replaced"): the character switched in the bar (keep/followHer) —
  *  her picks and extras made for another character go, so each character starts from her own suggested references, a
- *  character picked again too; products, props and the scene stay. Pure. */
+ *  character picked again too; the other references stay. Pure. */
 export function scForHer(s: ScSettings, characterId: string | null): ScSettings {
   return s.herFor === "" || s.herFor === (characterId ?? "") ? s : { ...s, her: {}, herFor: "", items: s.items.filter((i) => i.role !== "extra") };
 }
@@ -155,11 +168,11 @@ function faceFirst(her: ScHer, extras: readonly ScItem[]): { her: ScHer; extras:
   if (her.body) return { her: { ...her, face: her.body, body: null }, extras };
   return null;
 }
-/** her pictures and the labelled ones as his request names them (model + assets); null without any picture of her. Pure. */
-export function scBindingOf(o: { her: ScHer; items: readonly ScItem[]; look?: string }): Pick<EngineRequest, "model" | "assets"> | null {
+/** her pictures and the other references as his request names them (model + assets: the pictures and videos, then the
+ *  sounds); null without any picture of her. Pure. */
+export function scBindingOf(o: { her: ScHer; items: readonly ScItem[]; sounds?: readonly { url: string }[]; look?: string }): Pick<EngineRequest, "model" | "assets"> | null {
   const f = faceFirst(o.her, o.items.filter((i) => i.role === "extra"));
   if (!f) return null;
-  const label = (i: ScItem) => clean(i.label, SC_LIMITS.label);
   const look = (o.look ?? "").trim().slice(0, SC_LIMITS.look);
   return {
     model: {
@@ -167,15 +180,18 @@ export function scBindingOf(o: { her: ScHer; items: readonly ScItem[]; look?: st
       expressions: f.her.expressions,
       body: f.her.body,
       outfit: o.her.outfit,
-      extras: f.extras.map((i) => ({ uri: i.url, label: label(i), role: "character_extra" as const })),
+      extras: f.extras.map((i) => ({ uri: i.url, label: "", role: "character_extra" as const })),
       ...(look ? { look } : {}),
     },
-    assets: o.items.filter((i) => i.role !== "extra").map((i) => ({ uri: i.url, label: label(i), role: i.role as ScItemRole })),
+    assets: [
+      ...o.items.filter((i) => i.role === "reference").map((i) => ({ uri: i.url, label: "", role: "reference" as const, ...(i.kind === "video" ? { kind: "video" as const } : {}) })),
+      ...(o.sounds ?? []).map((x) => ({ uri: x.url, label: "", role: "reference" as const, kind: "audio" as const })),
+    ],
   };
 }
 
 /** the Creative Engine request (his EngineRequest) the write run is sent; null without the clip or a picture of her. Pure. */
-export function scRequestOf(o: { clip: ScClip | null; her: ScHer; items: readonly ScItem[]; s: ScSettings; look?: string; duration?: number | null; ratio?: string | null }): EngineRequest | null {
+export function scRequestOf(o: { clip: ScClip | null; her: ScHer; items: readonly ScItem[]; sounds?: readonly { url: string }[]; s: ScSettings; look?: string; duration?: number | null; ratio?: string | null }): EngineRequest | null {
   const bound = scBindingOf(o);
   if (!o.clip || !bound) return null;
   const note = o.s.note.trim().slice(0, SC_LIMITS.note);
@@ -203,14 +219,15 @@ export function scManifestOf(bound: Pick<EngineRequest, "model" | "assets"> | nu
     return null;
   }
 }
-/** the tag a picture has in the manifest ("@Image3"), "" when it has none. Pure. */
-export const tagOfUrl = (m: AssetManifest | null, url: string | null | undefined): string => (url && m ? (m.images.find((i) => i.uri === url)?.tag ?? "") : "");
+/** the tag a file has in the manifest ("@Image3", "@Video1", "@Audio2"), "" when it has none. Pure. */
+export const tagOfUrl = (m: AssetManifest | null, url: string | null | undefined): string =>
+  url && m ? ([...m.images, ...m.videos, ...m.audios].find((i) => i.uri === url)?.tag ?? "") : "";
 
 // ── EP1 (2026-12-13): the app's tags on the tiles ───────────────────────────────────────────────────────────────────
 /** every picture Seedance gets with its tag as the tiles and the Inputs popup show it (img1 … in his manifest's order;
  *  the clip has none: Seedance never gets it). Pure. */
-export const scTagRefs = (m: AssetManifest | null): { tag: string; url: string; kind: "image" }[] =>
-  (m?.images ?? []).flatMap((i) => (appTagOf(i.tag) ? [{ tag: appTagOf(i.tag), url: i.uri, kind: "image" as const }] : []));
+export const scTagRefs = (m: AssetManifest | null): { tag: string; url: string; kind: "image" | "video" | "audio" }[] =>
+  m ? sentMedia(m).flatMap((x) => (appTagOf(x.tag) ? [{ tag: appTagOf(x.tag), url: x.url, kind: x.kind }] : [])) : [];
 
 // ── LS1: the Length — Seedance's duration on the bar, Auto = the clip's length ────────────────────────────────────
 /** the Length slider: its span, its Auto (the button beside it; null = no clip to be as long as), and the seconds it
@@ -256,15 +273,37 @@ export const lookOf = (c: Pick<CharacterWithAssets, "settings"> | null): string 
 
 /** why Generate can't go (null: it can) — ET2: the one press (Neon writes, then Seedance). Pure. */
 export const SC_NO_HER = "Add a picture of her: her face, expressions, body or any other picture of her.";
-export function scBlocked(o: { clip: ScClip | null; reading?: boolean; her: ScHer; images: number; extras?: number }): string | null {
+/** SC-1L: a reference video's or sound's length (undefined while read, null when it could not be read) */
+export type ScTimed = { url: string; seconds: number | null | undefined };
+export function scBlocked(o: { clip: ScClip | null; reading?: boolean; her: ScHer; images: number; extras?: number; videos?: readonly ScTimed[]; sounds?: readonly ScTimed[] }): string | null {
   if (!o.clip) return "Put the clip in the bar: Neon watches it to write the prompt.";
   if (o.clip.seconds === null) return o.reading ? "Reading the clip's length." : "The clip's length could not be read. Try another clip.";
   if (o.clip.seconds > SC_CLIP_MAX_S + 0.5) return `The clip is ${Math.round(o.clip.seconds)} s: Neon watches at most ${SC_CLIP_MAX_S} s. Use a shorter clip.`;
   if (!o.her.face && !o.her.expressions && !o.her.body && !o.extras) return SC_NO_HER;
   if (o.images > SC_MAX_IMAGES) return `${o.images} pictures: Neon sees at most ${SC_MAX_IMAGES}. Take some out.`;
+  return timedBlocked(o.videos ?? [], "video", SEEDANCE_MAX_VIDEOS) ?? timedBlocked(o.sounds ?? [], "sound", SEEDANCE_MAX_AUDIOS);
+}
+/** SC-1L: Seedance 2.5's rule for reference videos and sounds — at most 10 of a kind, each 2–30 s, 30 s in all; a
+ *  sound WAV or MP3. Pure. */
+function timedBlocked(list: readonly ScTimed[], what: "video" | "sound", max: number): string | null {
+  if (!list.length) return null;
+  if (list.length > max) return `${list.length} reference ${what}s: Seedance takes at most ${max}. Take some out.`;
+  if (what === "sound" && list.some((x) => !scSoundOk(x.url))) return "Seedance takes WAV or MP3 sounds only. Take the other sound out, or convert it first.";
+  if (list.some((x) => x.seconds === undefined)) return `Reading the reference ${what}s' lengths.`;
+  if (list.some((x) => x.seconds === null)) return `A reference ${what}'s length could not be read. Take it out, or try another.`;
+  const secs = list.map((x) => x.seconds as number);
+  const short = secs.find((s) => s < SEEDANCE_REF_MIN_S - 0.05);
+  if (short !== undefined) return `A reference ${what} is ${short.toFixed(1)} s: Seedance takes ${SEEDANCE_REF_MIN_S}–${SEEDANCE_REF_MAX_S} s each.`;
+  const long = secs.find((s) => s > SEEDANCE_REF_MAX_S + 0.05);
+  if (long !== undefined) return `A reference ${what} is ${Math.round(long)} s: Seedance takes ${SEEDANCE_REF_MIN_S}–${SEEDANCE_REF_MAX_S} s each.`;
+  const all = secs.reduce((a, b) => a + b, 0);
+  if (all > SEEDANCE_REF_TOTAL_S + 0.05) return `The reference ${what}s run ${Math.round(all)} s together: Seedance takes ${SEEDANCE_REF_TOTAL_S} s in all. Take one out.`;
   return null;
 }
 
-/** the pictures Seedance gets, in his manifest's order (Generate's media). Pure. */
-export const sentImages = (m: AssetManifest): { url: string; kind: "image"; label: string }[] =>
-  m.images.map((im: BoundImageSlot) => ({ url: im.uri, kind: "image" as const, label: `${im.tag} · ${im.label}` }));
+/** everything Seedance gets, in his manifest's order — the pictures, the videos, the sounds (Generate's media). Pure. */
+export const sentMedia = (m: AssetManifest): { url: string; kind: "image" | "video" | "audio"; tag: string; label: string }[] => [
+  ...m.images.map((im: BoundImageSlot) => ({ url: im.uri, kind: "image" as const, tag: im.tag, label: `${im.tag} · ${im.label}` })),
+  ...m.videos.map((v) => ({ url: v.uri, kind: "video" as const, tag: v.tag, label: `${v.tag} · ${v.label}` })),
+  ...m.audios.map((a) => ({ url: a.uri, kind: "audio" as const, tag: a.tag, label: `${a.tag} · ${a.label}` })),
+];

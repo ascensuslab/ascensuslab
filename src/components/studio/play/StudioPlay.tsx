@@ -138,7 +138,7 @@ import { SwapVideoFoot } from "./swapVideo/SwapVideoBar";
 import { KeyframeQueue } from "./swapVideo/KeyframeQueue";
 import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
 import type { StudioTry } from "./useStudioRuns";
-import { missingTags, normalizeTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
+import { appTagOf, missingTags, normalizeTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
 import { fieldWords, sentOfInputs, settingValueOf, type SentView } from "@/lib/studio/sentView";
 import type { EnhanceRef } from "@/lib/studio/enhance";
 import { descriptionOf, readStoredLook } from "@/lib/characterSwap/look";
@@ -163,7 +163,8 @@ import { useTools } from "./tools/useTools";
 import { ToolBlock, ToolFoot } from "./tools/ToolBar";
 import ToolTry, { ToolTile } from "./tools/ToolTry";
 // CSW2: the right side's sources, the bar's places (source/)
-import { SWAP_PLACE, SWAP_VIDEO_REFUSAL, modelAccepts, pictureAccepts, reelAccepts, refuse, type BarItem, type BarPlace } from "@/lib/studio/source";
+import { SWAP_PLACE, SWAP_VIDEO_REFUSAL, mediaAccepts, modelAccepts, pictureAccepts, reelAccepts, refuse, type BarItem, type BarPlace } from "@/lib/studio/source";
+import { SEEDANCE_REF_MAX_S } from "@/lib/seedance/creativeEngine/manifest";
 import { SWAP_VIDEO_MAX_SECONDS } from "@/lib/characterSwap/videoDefinition";
 import { herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { customUseAgainOf, herOverridesOf } from "@/lib/studio/customUseAgain";
@@ -685,8 +686,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const used = useMemo(() => usedPictures(pics), [pics]);
   const media = useMemo(() => used.map((p) => ({ url: p.url, kind: p.kind })), [used]);
   const takes = model ? takesOf(model.fields, media) : { video: false, any: true, line: String(media.length) };
-  // AU1: the sounds (a plain video model with an audio input): dropped audio files, her voices; `sounds.sent` → its audio input
-  const sounds = useSounds({ on: !!modelId && kind === "video", fields: model?.fields ?? null, modelName: model?.name ?? "This model", draft, setDraft, characterId: draft?.characterId ?? null, agencyNames: character?.agency_names ?? null });
   // the model's own settings, as the Playground shows them (panelOf); a shape setting "Like picture 1" reads its shape
   const allMedia = useMemo(() => pics.map((p) => ({ url: p.url, kind: p.kind })), [pics]);
   const sizes = useMediaSize(allMedia);
@@ -709,6 +708,17 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // VE8: its failed tries whose dub is done go on from it
   const voiceResume = useVoiceResume({ allowed: voice.allowed, tries: runs.tries, views: tries.byId, errs, add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
   const sc = useSeedanceCreative({ on: scOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
+  // AU1: the sounds (a plain video model with an audio input): dropped audio files, her voices; `sounds.sent` → its audio input.
+  // SC-1L: Seedance creative takes them too (Seedance 2.5's own audio input: its references, @Audio1 …)
+  const sounds = useSounds({
+    on: (!!modelId && kind === "video") || scOn,
+    fields: scOn ? (sc.model?.fields ?? null) : (model?.fields ?? null),
+    modelName: scOn ? (sc.model?.name ?? "Seedance 2.5") : (model?.name ?? "This model"),
+    draft,
+    setDraft,
+    characterId: draft?.characterId ?? null,
+    agencyNames: character?.agency_names ?? null,
+  });
   const hw = useHappyWan({ on: hwOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
   const krea2 = useKrea2Press({ on: krea2On, draft, character, setDraft, add: runs.add, drop: runs.drop, select: setSel });
   // CB2: the Carousel's bar and press
@@ -981,9 +991,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // scene (an aimed spot per tile), and any other picture (the place clicked for, else by kind)
   const scClipReady = useBarPlace(scOn ? { id: SC_CLIP_PLACE, order: 0, accepts: reelAccepts("The clip is a video: Neon watches it"), put: (p) => sc.setClip(p), showsIncoming: true } : null);
   const incomingSc = useIncoming(scOn ? SC_CLIP_PLACE : null);
-  useBarPlace(scOn ? { id: SC_PICS_PLACE, order: 1, aimed: true, accepts: pictureAccepts(), put: (p, at) => sc.put(p, scSpotOf(at)) } : null);
-  useBarPlace(scOn ? { id: "sc-more", order: 1, accepts: pictureAccepts(), put: (p) => sc.put(p, null) } : null);
-  const incomingScMore = useIncoming(scOn ? "sc-more" : null);
+  // SC-1L: her references take a picture or a video as it is (a reel longer than Seedance's 30 s lands as its first 30 s);
+  // a reel let go elsewhere is the clip, unless the list's add place was clicked for it
+  useBarPlace(scOn ? { id: SC_PICS_PLACE, order: 1, aimed: true, accepts: mediaAccepts(), put: (p, at) => sc.put(p, scSpotOf(at)), maxSeconds: SEEDANCE_REF_MAX_S } : null);
+  useBarPlace(scOn ? { id: "sc-more", order: 1, accepts: mediaAccepts(), put: (p) => sc.put(p, null), maxSeconds: SEEDANCE_REF_MAX_S, prefers: () => sc.pickFor === "extra" } : null);
+  const incomingScMore = useIncoming(scOn ? "sc-more" : null) + useIncoming(scOn ? SOUNDS_SPOT : null);
   // HW1: Motion control's places — the reel (one; a longer trending reel lands as its first 15 s), her six (an aimed
   // spot per tile), and any other picture (the place clicked for, else a Library picture = the outfit)
   const hwReelReady = useBarPlace(hwOn ? { id: HW_REEL_PLACE, order: 0, accepts: reelAccepts(`${HW_NAME} follows a reel's movement`), put: (p) => hw.setReel(p), maxSeconds: HW_REEL_MAX_S, showsIncoming: true } : null);
@@ -1763,7 +1775,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             </section>
             {herVoice.ui.visible ? <HerVoiceControl ui={herVoice.ui} onChange={(x) => setDraft((d) => ({ ...d, herVoice: x }))} /> : null}
             {scOn ? (
-              /* SC1 · Seedance creative: the clip (Neon only), her references, products / props / scene, the prompt */
+              /* SC1 · Seedance creative: the clip (Neon only), her references (SC-1L: pictures, videos, sounds), Neon's inputs */
               <ScBlock
                 c={sc}
                 hasHer={!!character}
@@ -1771,9 +1783,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 incoming={incomingSc}
                 incomingMore={incomingScMore}
                 aim={barAim}
+                sounds={{ list: sounds.list, tags: sounds.list.map((x) => (x.off ? "" : appTagOf(sc.tagOf(x.url)))), refused: sounds.refused, line: sounds.line, onTick: sounds.toggle, onRemove: sounds.remove, hers: sounds.hers, onHer: (id) => void sounds.addHer(id), bringing: sounds.bringing }}
                 onAdd={side.showLast}
-                onHerPhotos={() => side.show("her")}
-                onLibrary={() => side.show("library")}
                 onPickHer={() => charMenu.current?.open()}
                 onOpen={openRef}
               />
