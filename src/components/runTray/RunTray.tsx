@@ -5,6 +5,9 @@
 // « Clear finished »); a click on a row goes back to it (the row's href: the Studio with that try on show, Seedance
 // creative with the prompt in the box, else the run in History). The rules: src/lib/runTray/model.ts; the data:
 // ./useRunTray.ts; the look: ./runTray.css, loaded by (app)/layout.tsx like search.css (the popup glass of the kit, radius 8; the status dots are its colours).
+// DP1 (2026-12-14): the downloads of this tab are its rows too, on top (./DownloadRow.tsx; src/lib/downloads/ — every
+// zip the app builds reports there): "N downloading" leads the head, a folded tray shows the download's own line and bar
+// in its head, Clear finished takes ended downloads too; on the phone a download shows above the Select bar.
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -14,6 +17,11 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { posterUrlOf } from "@/lib/poster";
 import { TRAY_COPY, TRAY_ROWS, isMoving, trayLineOf, type TrayRun } from "@/lib/runTray/model";
 import { useRunTray } from "./useRunTray";
+import { DownloadRow } from "./DownloadRow";
+import { ProgressBar } from "@/components/ui/ProgressBar";
+import { dismissDownloads } from "@/lib/downloads/store";
+import { useDownloads } from "./useDownloads";
+import { DL_COPY, dlFractionOf, dlLineOf, dlStatusOf, isEnded, type DlJob } from "@/lib/downloads/model";
 
 const VIDEO_RE = /\.(mp4|webm|mov)(\?|#|$)/i;
 
@@ -96,6 +104,7 @@ export default function RunTray() {
   const actorId = useTeam().actor.id;
   const t = useRunTray(actorId);
   const { rows, now, dismiss, fold } = t;
+  const downloads = useDownloads();
   // the phone starts folded (the tray would cover the bar), the desktop open; a fold pressed is kept either way
   const phone = useIsPhone();
   const folded = t.folded ?? phone;
@@ -103,7 +112,7 @@ export default function RunTray() {
   const box = useRef<HTMLElement | null>(null);
 
   // the toasts stand above the tray (they share its corner): its height as a CSS variable
-  const shown = rows.length > 0;
+  const shown = rows.length > 0 || downloads.length > 0;
   useEffect(() => {
     const el = box.current;
     const root = document.documentElement;
@@ -124,12 +133,18 @@ export default function RunTray() {
   const waiting = rows.filter((r) => r.status === "paused").length;
   const ended = rows.filter((r) => r.status === "done" || r.status === "failed");
   const failedN = ended.filter((r) => r.status === "failed").length;
-  const head = TRAY_COPY.head(moving, waiting, ended.length);
-  const state = moving ? "running" : failedN ? "failed" : waiting ? "paused" : "done";
-  const list = all ? rows : rows.slice(0, TRAY_ROWS);
+  const dlMoving = downloads.filter((j) => !isEnded(j));
+  const dlEnded = downloads.filter(isEnded);
+  const dlFailedN = dlEnded.filter((j) => dlStatusOf(j) === "failed").length;
+  // folded, the head shows the download under way (its line and bar); else the counts, downloads first
+  const dlHead = folded && dlMoving.length === 1 ? dlMoving[0] : null;
+  const head = dlHead ? dlLineOf(dlHead) : [DL_COPY.head(dlMoving.length), TRAY_COPY.head(moving, waiting, ended.length + dlEnded.length)].filter(Boolean).join(" · ");
+  const state = moving || dlMoving.length ? "running" : failedN || dlFailedN ? "failed" : waiting ? "paused" : "done";
+  const items: { dl: DlJob | null; run: TrayRun | null }[] = [...downloads.map((dl) => ({ dl, run: null })), ...rows.map((run) => ({ dl: null, run }))];
+  const list = all ? items : items.slice(0, Math.max(TRAY_ROWS, dlMoving.length));
 
   return (
-    <aside className="rt-tray" ref={box} aria-label="Running and finished" data-folded={folded ? "" : undefined}>
+    <aside className="rt-tray" ref={box} aria-label="Running and finished" data-folded={folded ? "" : undefined} data-dl={dlMoving.length ? "" : undefined}>
       <div className="rt-head">
         <button type="button" className="rt-fold" onClick={() => fold(!folded)} aria-expanded={!folded} title={folded ? TRAY_COPY.unfold : TRAY_COPY.fold}>
           <i className="rt-dot" data-status={state} aria-hidden="true" />
@@ -138,8 +153,20 @@ export default function RunTray() {
             <path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
-        {!folded && ended.length > 0 && (
-          <button type="button" className="rt-clear" onClick={() => dismiss(ended.map((r) => r.key))}>
+        {dlHead && (
+          <span className="rt-hbar">
+            <ProgressBar pct={dlHead.phase === "prepare" ? null : dlFractionOf(dlHead) * 100} sweep={dlHead.phase === "prepare"} label={head} />
+          </span>
+        )}
+        {!folded && ended.length + dlEnded.length > 0 && (
+          <button
+            type="button"
+            className="rt-clear"
+            onClick={() => {
+              dismiss(ended.map((r) => r.key));
+              dismissDownloads(dlEnded.map((j) => j.id));
+            }}
+          >
             {TRAY_COPY.clear}
           </button>
         )}
@@ -147,13 +174,13 @@ export default function RunTray() {
       {!folded && (
         <>
           <ul className="rt-list" data-all={all ? "" : undefined}>
-            {list.map((r) => (
-              <Row key={r.key} r={r} now={now} onGone={() => dismiss([r.key])} />
-            ))}
+            {list.map(({ dl, run }) =>
+              dl ? <DownloadRow key={dl.id} j={dl} onGone={() => dismissDownloads([dl.id])} /> : run ? <Row key={run.key} r={run} now={now} onGone={() => dismiss([run.key])} /> : null,
+            )}
           </ul>
-          {rows.length > TRAY_ROWS && (
+          {(all || items.length > list.length) && (
             <button type="button" className="rt-more" onClick={() => setAll((v) => !v)}>
-              {all ? TRAY_COPY.less : TRAY_COPY.all(rows.length)}
+              {all ? TRAY_COPY.less : TRAY_COPY.all(items.length)}
             </button>
           )}
         </>

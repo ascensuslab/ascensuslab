@@ -457,7 +457,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const set = useMemo(() => feedSelOf(sel ?? NO_ROWS, all, shown), [sel, all, shown]);
   const [moving, setMoving] = useState(false);
   // Download {n} — the set's rows as a zip of the originals (one file: directly); Select mode stays on
-  const dl = useDownloadSet();
+  const dl = useDownloadSet("rows", "All generations");
   const downloadSet = () => void dl.download(set.rows);
   // the mode's way out — Done (the row's right end / the phone's page bar), Esc, Clear on the desktop
   const endSelect = useCallback(() => setSel(null), []);

@@ -944,7 +944,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
     JSON.stringify([{ url: "https://s/x/her.JPG", name: "00-original.jpg" }, { url: "https://s/x/a.jpg", name: "slide-01.jpg" }, { url: "https://s/x/c.PNG?v=1", name: "slide-02.png" }]),
     "CB Download carousel: 00-original, slide-01.jpg, slide-02.png — in plan order, each file's own extension (never re-encoded)");
   const tryC = readFileSync("src/components/studio/play/carousel/CarouselTry.tsx", "utf8");
-  ok(/const files = carouselZipFiles\(r\.photo, r\.slides\);/.test(tryC) && /await zipFiles\(files, `carousel-try-\$\{no\}`\)/.test(tryC), "CB the zip goes through lib/zip's zipFiles (the files as stored)");
+  ok(/const files = carouselZipFiles\(r\.photo, r\.slides\);/.test(tryC) && /await zipFiles\(files, `carousel-try-\$\{no\}`, \{ from: `Carousel try \$\{no\}` \}\)/.test(tryC), "CB the zip goes through lib/zip's zipFiles (the files as stored; DP1: its tray row says \"Carousel try N\")");
   // the hand-offs: a Trending carousel → Character swap (swap first); /studio/carousel → 307
   const own = (u: string) => u.startsWith("https://storage.ascensuslab.com/");
   ok(ce.swapCarouselHref("-100:77", "c-elena") === "/studio?engine=character-swap&carousel=-100%3A77&for=c-elena&kind=image" && ce.swapCarouselHref("-100:77#3") === "/studio?engine=character-swap&carousel=-100%3A77&kind=image" &&

@@ -57,15 +57,27 @@
 @keyframes rt-pulse{0%,100%{opacity:1}50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.rt-dot{animation:none!important}}
 
+/* DP1 · a download's row (DownloadRow.tsx): the kit's live bar (PG1) under its line, the files not in the zip in red;
+   folded, the head carries the download's line and its bar */
+.rt-dl .rt-go{cursor:default}
+.rt-dl:not(:has(.rt-x)) .rt-go{padding-right:10px}
+.rt-dl .pg-bar{margin-top:4px}
+.rt-fail,.rt-note{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt-fail{color:var(--m-red)}
+.rt-note{color:var(--m-mute)}
+.rt-head{position:relative}
+.rt-hbar{position:absolute;left:14px;right:14px;bottom:3px;pointer-events:none}
+
 /* « Show all N » */
 .rt-more{appearance:none;flex:none;height:var(--h-ctl-sm,26px);margin:0 4px 4px;border:0;border-radius:var(--r-row,5px);background:transparent;
   color:var(--m-mute);font:inherit;font-size:11.5px;font-weight:500;cursor:pointer}
 .rt-more:hover{background:var(--m-sel);color:var(--m-ink)}
 
-/* under a layer (the lightbox, a sheet, a dialog): not drawn, as the view control */
+/* under a layer (the lightbox, a sheet, a dialog): not drawn, as the view control (!important: over DP1's phone
+   exception for a download, below) */
 .st-app:has(.lb-root) .rt-tray,.st-app:has(.plb-root) .rt-tray,.st-app:has(.hl-sheet) .rt-tray,.st-app:has(.cs-sheet) .rt-tray,
 .st-app:has(.cs-phone) .rt-tray,.st-app:has(.lib-root) .rt-tray,.st-app:has(.hl-psearch) .rt-tray,.st-app:has(.hl-pal) .rt-tray,
-.st-app:has(.ch-dlg-ov) .rt-tray,.st-app:has(.rs-modal-ov) .rt-tray{display:none}
+.st-app:has(.ch-dlg-ov) .rt-tray,.st-app:has(.rs-modal-ov) .rt-tray{display:none!important}
 
 /* the phone: above the tab bar (and above the view control), touch-sized */
 @media (max-width:700px){
@@ -73,6 +85,9 @@
   .st-app:has(.vt-float) .rt-tray{bottom:calc(128px + env(safe-area-inset-bottom))}
   .st-app[data-tabbar="off"] .rt-tray{bottom:calc(12px + env(safe-area-inset-bottom))}
   .st-app:has([data-select]) .rt-tray,.st-app:has(.hl-abar) .rt-tray{display:none}
+  /* DP1: a download under way shows above the Select bar it was started from (80 px; Trending's with its line 136) */
+  .st-app:has([data-select]) .rt-tray[data-dl],.st-app:has(.hl-abar) .rt-tray[data-dl]{display:flex;bottom:calc(92px + env(safe-area-inset-bottom))}
+  .st-app:has(.tr-abar .tx) .rt-tray[data-dl]{bottom:calc(148px + env(safe-area-inset-bottom))}
   .rt-head{height:48px}
   .rt-fold,.rt-clear{height:36px}
   .rt-x{width:36px;height:36px}

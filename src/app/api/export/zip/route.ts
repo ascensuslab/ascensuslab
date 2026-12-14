@@ -17,6 +17,11 @@ import { ZIP_MAX_FILES, exportNames } from "@/lib/zip";
 //        → { files: [{ id, url, name, bytes | null }], skipped, pattern }   FREE, writes nothing (sizes from HEAD, 8 at a time)
 //   POST { ids | saved (≤ 50 files), first?, of?, pattern? }
 //        → { url, files: n, skipped }   one zip (a later zip of the same download continues the plan's numbering)
+//   … progress: true → the same zip, its answer NDJSON (application/x-ndjson, one src/lib/downloads/model.ts ZipLine a
+//        line): { t: "p", done, bytes } as it goes (each file written, and its bytes at most every 250 ms), { t: "skip",
+//        name, why } for a file not read, { t: "fin" } once the files are in (the zip's end is written), then { t: "end",
+//        url, files } or { t: "err", error } (DP1, the tray's row).
+//        The refusals before the zip starts (400 · 403 · 413 · 422) answer as JSON with their status, as without it.
 // ids are generation rows (a trashed row still has its files); saved are reels in Saved (the store's copies on our
 // storage — one still at the agency is skipped). 400 body · 403 an id not the user's (nothing written) · 413 > 50 files ·
 // 422 nothing to download · 502 the zip failed. Keys and storage internals are never logged.
@@ -58,10 +63,12 @@ export async function POST(req: NextRequest) {
     }
     if (named.entries.length > ZIP_MAX_FILES) return bad(DOWNLOAD_ERR.tooMany, 413);
     const names = exportNames(named.entries, named.pattern, { first: body.first, of: body.of ?? undefined });
+    const files = named.entries.map((e, i) => ({ url: e.url, name: names[i] }));
+    if (body.progress) return zipStream(user.id, files);
     let z: Awaited<ReturnType<typeof import("@/lib/zipServer").zipToStorage>>;
     try {
       const { zipToStorage } = await import("@/lib/zipServer");
-      z = await zipToStorage(user.id, named.entries.map((e, i) => ({ url: e.url, name: names[i] })));
+      z = await zipToStorage(user.id, files);
     } catch (e) {
       return bad(`The zip failed: ${errorMessage(e)}`, 502);
     }
@@ -70,6 +77,14 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     return failed(err);
   }
+}
+
+/** DP1: the zip with its steps streamed (NDJSON — src/lib/zipServer.ts zipProgressStream). The status is 200 once the
+ *  stream starts: a failure is its last line. */
+async function zipStream(userId: string, files: { url: string; name: string }[]): Promise<Response> {
+  const { zipProgressStream, zipToStorage } = await import("@/lib/zipServer");
+  const body = zipProgressStream((on) => zipToStorage(userId, files, new Date(), on), (e) => `The zip failed: ${errorMessage(e)}`);
+  return new Response(body, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
 }
 
 /** The rows asked, the user's: → the entries, or null when one id is not the user's row */

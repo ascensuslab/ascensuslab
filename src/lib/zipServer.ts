@@ -12,6 +12,7 @@ import * as zlib from "node:zlib";
 import { isOwnStorageUrl } from "@/lib/media";
 import { IMMUTABLE_CACHE, R2_BUCKET, R2_PUBLIC, r2Client } from "@/lib/r2";
 import { ZIP_MAX_FILES } from "@/lib/zip";
+import type { ZipLine } from "@/lib/downloads/model";
 
 /** the whole zip at most (well under zip's 32-bit limits) */
 export const ZIP_MAX_BYTES = 3 * 1024 * 1024 * 1024;
@@ -43,16 +44,20 @@ function dosTime(d: Date): { time: number; date: number } {
 }
 
 export type ZipSource = { name: string; read: () => Promise<AsyncIterable<Uint8Array>> };
+/** DP1: what the writer tells as it goes (POST /api/export/zip streams it to the tray): a file's bytes as they arrive,
+ *  a file written whole, a file skipped */
+export type ZipEvent = { t: "bytes"; n: number } | { t: "file"; name: string; size: number } | { t: "skip"; name: string; why: string };
 type Written = { name: Buffer; crc: number; size: number; offset: number };
 
 /** Write a STORE zip of `files` into `out` (a sink taking Buffers); a file that cannot be read is SKIPPED (its name
- *  returned) — one dead object must not sink the rest. → the names written and skipped, and the bytes. Pure over its
- *  inputs (the golden reads the result back with a real unzip). */
+ *  returned) — one dead object must not sink the rest. → the names written and skipped, and the bytes. `on` hears each
+ *  step (DP1). Pure over its inputs (the golden reads the result back with a real unzip). */
 export async function writeStoreZip(
   files: readonly ZipSource[],
   write: (b: Buffer) => Promise<void>,
   now = new Date(),
   maxBytes = ZIP_MAX_BYTES,
+  on: (e: ZipEvent) => void = () => {},
 ): Promise<{ written: string[]; skipped: { name: string; why: string }[]; bytes: number }> {
   const { time, date } = dosTime(now);
   const done: Written[] = [];
@@ -69,6 +74,7 @@ export async function writeStoreZip(
       body = await f.read();
     } catch (e) {
       skipped.push({ name: f.name, why: e instanceof Error ? e.message : String(e) });
+      on({ t: "skip", ...skipped[skipped.length - 1] });
       continue;
     }
     const name = Buffer.from(f.name, "utf8");
@@ -92,6 +98,7 @@ export async function writeStoreZip(
       crc = crc32(b, crc);
       size += b.length;
       await put(b);
+      on({ t: "bytes", n: b.length });
     }
     const desc = Buffer.alloc(16);
     desc.writeUInt32LE(0x08074b50, 0);
@@ -100,6 +107,7 @@ export async function writeStoreZip(
     desc.writeUInt32LE(size, 12);
     await put(desc);
     done.push({ name, crc, size, offset: start });
+    on({ t: "file", name: f.name, size });
   }
   const cdStart = offset;
   for (const w of done) {
@@ -141,11 +149,13 @@ async function readOwn(url: string): Promise<AsyncIterable<Uint8Array>> {
 const SAFE = (s: string) => s.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 80);
 
 /** Zip these files (≤ ZIP_MAX_FILES, already named) of the user's into one object on our storage. → its URL, what went
- *  in, what was skipped, the size. Throws when nothing could be read or the storage refused. */
+ *  in, what was skipped, the size. Throws when nothing could be read or the storage refused. `on` hears each step, and
+ *  "finish" once the files are in and the upload's end is awaited (DP1). */
 export async function zipToStorage(
   userId: string,
   files: readonly { url: string; name: string }[],
   now = new Date(),
+  on: (e: ZipEvent | { t: "finish" }) => void = () => {},
 ): Promise<{ url: string; key: string; written: string[]; skipped: { name: string; why: string }[]; bytes: number }> {
   if (!/^[0-9a-f-]{36}$/i.test(userId)) throw new Error("unexpected user id");
   const list = files.slice(0, ZIP_MAX_FILES);
@@ -165,7 +175,7 @@ export async function zipToStorage(
     });
   let res: Awaited<ReturnType<typeof writeStoreZip>>;
   try {
-    res = await writeStoreZip(list.map((f) => ({ name: f.name, read: () => readOwn(f.url) })), write, now);
+    res = await writeStoreZip(list.map((f) => ({ name: f.name, read: () => readOwn(f.url) })), write, now, ZIP_MAX_BYTES, on);
     if (!res.written.length) throw new Error("none of the files could be read");
   } catch (e) {
     // nothing is left behind: the upload is aborted before its body ends (no object, no part kept)
@@ -175,6 +185,45 @@ export async function zipToStorage(
     throw e;
   }
   pass.end();
+  on({ t: "finish" });
   await uploaded;
   return { url: `${R2_PUBLIC()}/${key}`, key, ...res };
+}
+
+/** how often the bytes of a file on its way are told (a file written, a skip and the end are told at once) */
+export const ZIP_TELL_MS = 250;
+
+/** DP1: a zip's steps as NDJSON (POST /api/export/zip { …, progress: true }; src/lib/downloads/model.ts ZipLine, read
+ *  by useDownloadSet): `make` builds the zip hearing each step (zipToStorage) — { t: "p", done, bytes } for each file
+ *  written and its bytes at most every ZIP_TELL_MS, { t: "skip" } for a file not read, { t: "fin" } once the files are
+ *  in, then { t: "end", url, files } or { t: "err", error: words(e) }. */
+export function zipProgressStream(
+  make: (on: (e: ZipEvent | { t: "finish" }) => void) => Promise<{ url: string; written: readonly string[] }>,
+  words: (e: unknown) => string = (e) => (e instanceof Error ? e.message : String(e)),
+): ReadableStream<Uint8Array> {
+  const enc = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    async start(c) {
+      const line = (o: ZipLine) => c.enqueue(enc.encode(`${JSON.stringify(o)}\n`));
+      let done = 0;
+      let bytes = 0;
+      let told = 0;
+      try {
+        const z = await make((e) => {
+          if (e.t === "skip") return line({ t: "skip", name: e.name, why: e.why });
+          if (e.t === "finish") return line({ t: "fin" });
+          if (e.t === "bytes") {
+            bytes += e.n;
+            if (Date.now() - told < ZIP_TELL_MS) return;
+          } else done++;
+          told = Date.now();
+          line({ t: "p", done, bytes });
+        });
+        line({ t: "end", url: z.url, files: z.written.length });
+      } catch (e) {
+        line({ t: "err", error: words(e) });
+      }
+      c.close();
+    },
+  });
 }
