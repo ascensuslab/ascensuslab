@@ -19,6 +19,7 @@ import { isCarouselEngine, isCharacterSwap } from "./characterSwap";
 import { isDescribeEngine } from "./describeEngine";
 import { isHwEngine } from "./happywanEngine";
 import { isKrea2Engine } from "./krea2Engine";
+import { isQwen21Engine } from "./qwen21Engine";
 import { usedPictures, type StudioPic } from "./play";
 import { isScEngine } from "./seedanceCreative";
 import { isToolEngine } from "./tools";
@@ -46,7 +47,7 @@ export const MAX_SOURCES = 40;
 
 /** an engine with a place: what its place takes; null = a plain model (a list of pictures) */
 export function placeOf(engine: string): "image" | "video" | null {
-  if (isCharacterSwap(engine) || isKrea2Engine(engine) || isDescribeEngine(engine) || isCarouselEngine(engine)) return "image";
+  if (isCharacterSwap(engine) || isKrea2Engine(engine) || isQwen21Engine(engine) || isDescribeEngine(engine) || isCarouselEngine(engine)) return "image";
   if (isCharacterSwapVideo(engine) || isHwEngine(engine) || isScEngine(engine) || isVoiceEngine(engine)) return "video";
   return null;
 }
