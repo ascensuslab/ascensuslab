@@ -41,7 +41,7 @@
 import { definition, POSE_WRITER, SWAP_DEPTH, SWAP_MODEL, SWAP_NEON, SWAP_SAM } from "@/lib/characterSwap/definition";
 import { ARIA_SWAP_LOOK, NO_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, descriptionOf, lookOf, pressLook, readStoredLook } from "@/lib/characterSwap/look";
 import {
-  BODY_BLOCK, PREVIS_PROMPT, SAM_FIELDS, SYSTEM_POSE, USER_MESSAGE, bodyFooter, bodyHeader, neonFields, neonSystem, pcPromptFor, poseFooter, poseHeader, swapPromptFor,
+  BODY_BLOCK, PC_POSE_BLOCK, PREVIS_PROMPT, SAM_FIELDS, SYSTEM_POSE, USER_MESSAGE, bodyFooter, bodyHeader, neonFields, neonSystem, pcPromptFor, pcWriterSystem, poseFooter, poseHeader, swapPromptFor,
   MATCH_DEFAULT,
 } from "@/lib/characterSwap/templates";
 import { ROOM, distanceSquared, roomDepth } from "@/lib/characterSwap/roomDepth";
@@ -143,6 +143,11 @@ ok(swapPromptFor("pose", ARIA_SWAP_LOOK, tutPara) === swapPrompt(ARIA_LOOK, tutP
   const np = neonFields("pose", "P", ["B1", "B2"]);
   ok(JSON.stringify(np.parts) === JSON.stringify([{ file: "P", kind: "image", image: { edge: 4096 } }, { text: USER_MESSAGE }]) && np.system === SYSTEM_POSE, "T Neon (Pose) sees the picture alone");
   ok(JSON.stringify(SAM_FIELDS) === JSON.stringify({ prompt: "woman", max_masks: 1, apply_mask: false, output_format: "png" }), "T SAM 3's fields = sam.py's");
+  // PC6: Pose control's writer (a model given) gets the pose block after its instructions; the video swap's has none
+  const pw = neonFields("skeleton", "P", [], { model: POSE_WRITER });
+  ok(pw.system === `${SYSTEM_POSE}\n\n${PC_POSE_BLOCK}` && pcWriterSystem("previs") === pw.system && neonFields("pose", "P", [], { model: POSE_WRITER }).system === pw.system, "T PC6 Pose control's writer: its instructions, then the pose block (every Control)");
+  ok(np.system === SYSTEM_POSE && !String(nb.system).includes(PC_POSE_BLOCK), "T PC6 the video swap's writer has no pose block");
+  ok(/^POSE\. /.test(PC_POSE_BLOCK) && /hips/.test(PC_POSE_BLOCK) && /butt/.test(PC_POSE_BLOCK) && /never its size or shape/.test(PC_POSE_BLOCK) && /real camera capture/.test(PC_POSE_BLOCK) && !/\$\{|`/.test(PC_POSE_BLOCK), "T PC6 the block: the pose part by part, never her size, the real camera kept");
 }
 
 // ── L: her look ──

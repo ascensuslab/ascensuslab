@@ -73,16 +73,35 @@ export const writerNoteLine = (note: string): string =>
 export const writerOutfitLine = (n: number): string =>
   `\n\nThe last picture you are shown is the outfit she must wear instead of the outfit in the photo (the image model gets it as Image ${n}). Describe this outfit in full detail where you describe her clothes, fitted to her pose, and never describe the clothes from the photo. Everything else (the pose, the action, the expression, the place, the light, the camera) still comes from the photo.`;
 
+/** PC6 (2026-12-14, the owner: "really focus on the pose description … this is a attractive sexy pose … usually its
+ *  trying to show off the butt more and you know feminine not just like a robot", then on the first test: "a little
+ *  better but we lost some realism so bring back that", then "yeah its pretty good"): Pose control's writer is told
+ *  to write her pose part by part (hips, back and butt, legs, torso, head, hands) as the sexy, feminine pose it is, in
+ *  plain physical words (no glamour words, which stage the look), and to keep the real-camera capture as full as
+ *  without it (project files pose-control-bench/six-elena-aria/pose-realism/). The video swap's writer has none. */
+export const PC_POSE_BLOCK = `POSE. This is an attractive, feminine social-media photo, and her pose is a big part of it: she is posing to look sexy for her own phone, and the new photo must copy that pose exactly and read just as sexy. Describe the pose in full, part by part, the way she arranges her body for the camera:
+- her hips: which way they turn, how far they are pushed out or popped to one side, the angle of her pelvis to the camera;
+- her lower back and butt: how much her back arches, how her butt is pushed back or turned toward the camera, how it shows past her waist from this angle;
+- her legs: which leg carries her weight, how the other knee bends, crosses, lifts or points its toe, how her thighs sit and touch;
+- her torso: the twist of her waist, the curve from shoulders to hips, chest pushed forward or turned, shoulders dropped, rolled back or angled;
+- her head: tilt, chin up or down, the angle to the camera, where her eyes look and the mood of her face;
+- her arms and hands: exactly where each one is and what it touches (her hip, waist, thigh, hair, phone, the wall), elbows, wrists and relaxed fingers.
+Say what each part does for the look (to show her curves, her waist, her butt, her legs) in plain physical words such as arched, popped, pushed back, angled, curved and relaxed. It is a real girl's candid pose, natural and a little imperfect, never a model's studio pose, and never stiff, square, symmetrical or robotic; never flatten it into "standing", "sitting" or "posing". Do not use glamour words such as alluring, seductive, sultry, striking, stunning or elegant: they make the picture look staged. Keep the pose the photo really has; do not invent another one. Describe how she holds her body, never its size or shape, and keep it non-explicit.
+The pose never takes words from the real camera capture: write the device and how it was held, the lens look, the light and its faults, the white balance, the grain, the phone sharpening and compression and real skin just as fully as you would without this paragraph, so the photo stays an unpolished real phone photo.`;
+/** PC6: Pose control's writer instructions — the swap's (neonSystem), then PC_POSE_BLOCK. Pure. */
+export const pcWriterSystem = (m: SwapMatch): string => `${neonSystem(m)}\n\n${PC_POSE_BLOCK}`;
+
 /** Neon's call as the llm node takes it: the picture (and, for Body match, her bust and her body), then the user
  *  message. PC1: Pose control's writer (`o.model`, Gemini 3.8 Flash) and the bar's Note after the user message; PC2: the
- *  outfit as the last picture with Describe & generate's clothing line (`o.outfit`: its url and Image number); none =
- *  the call as the video swap sends it. Pure. */
+ *  outfit as the last picture with Describe & generate's clothing line (`o.outfit`: its url and Image number); PC6:
+ *  Pose control's writer (`o.model`) gets PC_POSE_BLOCK after its instructions; none = the call as the video swap sends
+ *  it. Pure. */
 export function neonFields(m: SwapMatch, place: unknown, bodyRefs: readonly string[], o: { model?: string; note?: string; outfit?: { url: string; n: number } | null } = {}): Record<string, unknown> {
   const pic = (file: unknown) => ({ file, kind: "image", image: { edge: NEON_EDGE } });
   const outfit = o.outfit?.url ? o.outfit : null;
   return {
     model: o.model ?? SWAP_NEON,
-    system: neonSystem(m),
+    system: o.model ? pcWriterSystem(m) : neonSystem(m),
     parts: [
       pic(place), ...(m === "body" ? bodyRefs.slice(0, 2).map(pic) : []), ...(outfit ? [pic(outfit.url)] : []),
       { text: `${USER_MESSAGE}${outfit ? writerOutfitLine(outfit.n) : ""}${writerNoteLine(pcNoteOf(o.note))}` },
