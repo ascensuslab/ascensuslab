@@ -417,6 +417,21 @@ const itemFor = (id: string) => ({ id, author_handle: `h_${id}`, media: [] }) as
   } as unknown as SupabaseClient;
   await S.realIdsOfStored(slowAdmin, Array.from({ length: 200 }, (_, i) => `profile_instagram_P${i}_x`));
   check("(g) realIdsOfStored: 200 stored ids (6 reads) never more than 4 at once", [lanes.calls.length, peak], [6, 4]);
+  // OWED pin (audit 16:35Z): a read that THROWS (not an error answer) leaves its ids null; the call does not throw
+  const throwing = {
+    from() {
+      const b = { select: () => b, in: () => b, then: (_res: unknown, rej: (e: unknown) => unknown) => Promise.reject(new Error("socket hang up")).then(null, rej) };
+      return b;
+    },
+  } as unknown as SupabaseClient;
+  let threw2 = false;
+  let got4: unknown = null;
+  try {
+    got4 = await S.realIdsOfStored(throwing, ["-1004285810078_3930", "profile_tiktok_77"]);
+  } catch {
+    threw2 = true;
+  }
+  check("(g) realIdsOfStored: a read that throws → null for its ids, the call does not throw", [threw2, got4], [false, [null, null]]);
 }
 
 // ── (h) the store's getMany ──
@@ -483,6 +498,18 @@ const itemFor = (id: string) => ({ id, author_handle: `h_${id}`, media: [] }) as
   check("(h) a failed chunk (the 2nd) throws the store's error when the loop reaches it: the 1st chunk asked, the 3rd not", [await run2, asks2.length, asks2[0]?.every((id) => fb.reads[0].in.includes(id))], [
     "The trending store's items read failed (boom · code XX000).", 1, true,
   ]);
+
+  // OWED pin (audit 16:35Z): a chunk whose read THROWS (not an error answer) still throws when the loop reaches it
+  const fe = storeAdmin();
+  const asks3: string[][] = [];
+  const runT = ST.storedSource(fe.admin, { ask: (x) => asks3.push(x) }).getMany(ids).then(() => "answered", (e: unknown) => (e instanceof Error ? e.message : String(e)));
+  for (const k of fe.reads.length === 3 ? [2, 1, 0] : [0, 1, 2]) {
+    for (let w = 0; fe.reads.length <= k && w < 50; w++) await tick();
+    if (k === 1) fe.reads[k]?.g.fail(new Error("fetch failed"));
+    else fe.reads[k]?.g.open({ data: rowsOf(fe.reads[k].in), error: null });
+    await tick();
+  }
+  check("(h) a chunk whose read throws (the 2nd) → getMany throws that error when the loop reaches it: the 1st chunk asked, the 3rd not", [await runT, asks3.length, asks3[0]?.every((id) => fe.reads[0].in.includes(id))], ["fetch failed", 1, true]);
 
   const many = Array.from({ length: 650 }, (_, i) => `profile:instagram:Q${i}`);
   const fc = storeAdmin();

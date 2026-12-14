@@ -25,7 +25,7 @@ import {
   videoPressBodies, videoSwapBody, videoTryOf, waitingPicksOf,
   type VideoNext, type VideoQuality, type VideoSwapSettings,
 } from "@/lib/characterSwap/video";
-import { getRunViews, continueRun, WorkflowsApiError } from "@/lib/workflows/client";
+import { continueRun, WorkflowsApiError } from "@/lib/workflows/client";
 import { invalidate } from "@/lib/clientCache";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { toast } from "@/components/ui/feedback";
@@ -37,6 +37,8 @@ import { toolRows } from "../engineCustom";
 import { useTeam } from "@/lib/useTeam";
 import { withSession } from "@/lib/studio/session";
 import { finishedOf, forgetFinished, keepFinished } from "../swap/finishedViews";
+import { readViews } from "../swap/useSwapViews";
+import type { SavedSeed } from "@/lib/saved/rowsOfFiles";
 
 const POLL_MS = 4_000;
 const MAX_MISSING_TRIES = 2;
@@ -44,11 +46,14 @@ const MAX_MISSING_TRIES = 2;
 const resting = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled" || v?.status === "paused";
 
 /** the runs of Character swap · video, read back */
-export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string, RunView>; refresh: (id?: string) => void; set: (v: RunView) => void } {
+export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string, RunView>; refresh: (id?: string) => void; set: (v: RunView) => void; saved: SavedSeed | null } {
   // ST-3 (OP3): what this tab already read finished comes from finishedViews, never asked again
   const [byId, setById] = useState<Record<string, RunView>>(() => finishedOf(ids));
   const seen = useRef<Record<string, RunView>>(byId);
   const missing = useRef<Record<string, number>>({});
+  // SV-seed (2026-12-14): the first read's Saved seed (useSwapViews' readViews — the hook's first read only)
+  const [saved, setSaved] = useState<SavedSeed | null>(null);
+  const firstAsked = useRef(false);
   const [tick, setTick] = useState(0);
   /** read again (a run continued: its old view is forgotten so it is polled) */
   const refresh = useCallback((id?: string) => {
@@ -82,7 +87,7 @@ export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string
       const want = list.filter((id) => !resting(seen.current[id]) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES);
       if (!want.length) return;
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      const got = await getRunViews(want).catch(() => null);
+      const got = await readViews(want, firstAsked, setSaved);
       if (!live) return;
       if (got) {
         const next: Record<string, RunView> = {};
@@ -117,7 +122,7 @@ export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string
       if (timer) clearTimeout(timer);
     };
   }, [key, tick]);
-  return { byId, refresh, set };
+  return { byId, refresh, set, saved };
 }
 
 /** POST /api/studio/swap/video (or another system route of the Studio: `path`) → null when the run is on its way, else why not (a missing key opens its dialog); `made` false = the

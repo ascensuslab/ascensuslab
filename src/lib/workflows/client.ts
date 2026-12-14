@@ -10,6 +10,7 @@ import type { InputSpec, RunCost, RunCounts, RunStatus, RunView, WorkflowDefinit
 import type { ProviderId } from "@/lib/providers";
 import { offerUndo } from "@/lib/trash/undo";
 import { withSession } from "@/lib/studio/session";
+import { joinSavedSeeds, savedSeedOf, type SavedSeed } from "@/lib/saved/rowsOfFiles";
 
 type Obj = Record<string, unknown>;
 
@@ -132,15 +133,26 @@ export const listRuns = (opts: { status?: string; limit?: number } = {}) => {
 export const getRun = (id: string) => cachedFetch<RunView>(WF_KEYS.run(id), () => call(`/api/workflows/runs/${encodeURIComponent(id)}`), { ttlMs: 3_000 });
 /** Batch-fetch up to 60 RunViews in a single HTTP request (replaces N-request Promise.all(ids.map(getRun)) bursts). */
 export async function getRunViews(ids: readonly string[]): Promise<Record<string, RunView>> {
+  return (await readRunViews(ids, false)).views;
+}
+/** SV-seed (2026-12-14): a views hook's FIRST read only — getRunViews with `&saved=1`: the views, and the Saved tags'
+ *  first paint of the done runs' files (lib/saved/rowsOfFiles.ts; null = the server read none). Polls and later reads
+ *  are getRunViews. */
+export function getRunViewsFirst(ids: readonly string[]): Promise<{ views: Record<string, RunView>; saved: SavedSeed | null }> {
+  return readRunViews(ids, true);
+}
+async function readRunViews(ids: readonly string[], saved: boolean): Promise<{ views: Record<string, RunView>; saved: SavedSeed | null }> {
   const uniq = [...new Set(ids.filter(Boolean))];
-  if (!uniq.length) return {};
+  if (!uniq.length) return { views: {}, saved: null };
   const out: Record<string, RunView> = {};
+  const seeds: (SavedSeed | null)[] = [];
   for (let i = 0; i < uniq.length; i += 50) {
     const chunk = uniq.slice(i, i + 50);
-    const res = await call<{ views?: Record<string, RunView> }>(`/api/workflows/runs?views=1&ids=${encodeURIComponent(chunk.join(","))}`);
+    const res = await call<{ views?: Record<string, RunView>; saved?: unknown }>(`/api/workflows/runs?views=1${saved ? "&saved=1" : ""}&ids=${encodeURIComponent(chunk.join(","))}`);
     if (res.views) Object.assign(out, res.views);
+    if (saved) seeds.push(savedSeedOf(res.saved));
   }
-  return out;
+  return { views: out, saved: joinSavedSeeds(...seeds) };
 }
 export async function cancelRun(id: string) { const out = await call<Obj>(`/api/workflows/runs/${encodeURIComponent(id)}`, { method: "DELETE" }); invalidate("wf:run"); return out; }
 export async function continueRun(id: string) { const out = await call<Obj>(`/api/workflows/runs/${encodeURIComponent(id)}/continue`, { method: "POST", body: "{}" }); invalidate("wf:run"); return out; }

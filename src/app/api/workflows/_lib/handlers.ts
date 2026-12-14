@@ -101,6 +101,8 @@ import { GPU_DEFAULT_WORKER } from "@/lib/workflows/runpodWorkerList";
 import { actorOf, type TeamRole } from "@/lib/team";
 import type { CapRefusal } from "@/lib/memberCap";
 import { MAX_ORIGINALS, agencyFilesOf, originalsOf, studioOfUse } from "@/lib/originals";
+import { seedFilesOf, type SavedSeed } from "@/lib/saved/rowsOfFiles";
+import { timedPart, timingOf, type Timings } from "@/lib/serverTiming";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -114,6 +116,9 @@ export const RUN_MAX_DURATION_S = 300;
 export const RUN_NUDGE_MS = 10_000;
 export const RUNS_LIST_DEFAULT = 20;
 export const RUNS_LIST_MAX = 100;
+/** SV-seed (2026-12-14): the views answer's Server-Timing parts, in this order (ms; `bytes` = the body's size) */
+export const VIEWS_TIMING_PARTS = ["gate", "runs", "steps", "saved", "tick", "view", "json", "bytes"] as const;
+type ViewsTimingPart = (typeof VIEWS_TIMING_PARTS)[number];
 
 // ── the engine, injectable ─────────────────────────────────────────────────────────────────────────────────────
 /** a function of another module, loaded on first use: its answer, or a promise of it */
@@ -173,6 +178,9 @@ export type WorkflowRouteDeps = {
   openRuns: typeof OpenRuns.readOpenRuns;
   getRunsByIds: typeof Store.getRunsByIds;
   getStepsByRunIds: typeof Store.getStepsByRunIds;
+  /** SV-seed (2026-12-14): the Saved seed of these files (lib/saved/rowsOfFiles.ts readSavedSeed: rows → marks) read with
+   *  the server's SESSION client — row security decides, as in the browser; never the service role */
+  savedSeed: (files: readonly string[]) => Promise<SavedSeed>;
   /** TM1: who starts the run — the user as given when it names its actor, else the session's person when the session is
    *  this account's (apiRoute.currentActor), else the user as given (an owner) */
   actorOf: (user: RouteUser) => Promise<RouteUser>;
@@ -231,6 +239,10 @@ const DEFAULTS: WorkflowRouteDeps = {
   openRuns: async (...a) => (await import("@/lib/workflows/openRuns")).readOpenRuns(...a),
   getRunsByIds: async (...a) => (await store()).getRunsByIds(...a),
   getStepsByRunIds: async (...a) => (await store()).getStepsByRunIds(...a),
+  savedSeed: async (files) => {
+    const [{ createClient }, { readSavedSeed }] = await Promise.all([import("@/lib/supabase/server"), import("@/lib/saved/rowsOfFiles")]);
+    return readSavedSeed((await createClient()) as unknown as Parameters<typeof readSavedSeed>[0], files);
+  },
   actorOf: async (user) => {
     if (user.actorId) return user;
     const me = await (await import("@/lib/apiRoute")).currentActor();
@@ -1054,6 +1066,7 @@ async function startRun(
 // ── /api/workflows/runs ────────────────────────────────────────────────────────────────────────────────────────
 /** GET ?status=running,queued &limit=20: the user's runs, newest first (a batch once — its children are in its view) */
 export function listRunsRoute(req: Request, given?: Given): Promise<Response> {
+  const start = performance.now();
   return session(given, async (d, user, admin) => {
     const sp = new URL(req.url).searchParams;
     // FQ1: the Feed's open runs (the user's queued · running · paused runs a card stands for, + `ids` whatever their
@@ -1064,28 +1077,59 @@ export function listRunsRoute(req: Request, given?: Given): Promise<Response> {
     // Batch RunView read (Studio swap/carousel/krea2 views): 1 HTTP + 2 DB queries instead of 40× GET /runs/[id]
     if (viewsMode && ids.length) {
       if (ids.length > OPEN_IDS_MAX) return refuse(400, `ids: at most ${OPEN_IDS_MAX} run ids.`);
-      const runs = await d.getRunsByIds(admin, user.id, ids);
+      const t: Timings<ViewsTimingPart> = { gate: performance.now() - start };
+      // SV-seed (2026-12-14): `saved=1` = a Studio views hook's FIRST read (never a poll): the steps read starts beside
+      // the runs read, and the Saved seed of the done runs' files (rows → marks, the SESSION client) beside the steps read
+      const seeded = ["1", "true", "yes"].includes((sp.get("saved") ?? "").toLowerCase());
+      const early = seeded ? timedPart(t, "steps", () => d.getStepsByRunIds(admin, ids)) : null;
+      early?.catch(() => undefined); // met where it is awaited
+      const runs = await timedPart(t, "runs", () => d.getRunsByIds(admin, user.id, ids));
+      const seed = seeded
+        ? timedPart(t, "saved", () => d.savedSeed(seedFilesOf(runs))).catch((e) => {
+            console.error(`workflows views: the Saved seed read failed: ${clean(e instanceof Error ? e.message : String(e))}`);
+            return null;
+          })
+        : null;
       // Nudge any live runs once (bounded to at most 4 in parallel so a poll stays fast)
       const liveIds = runs.filter((r) => !isTerminalRun(r.status) && r.status !== "paused").map((r) => r.id);
       if (liveIds.length) {
-        await Promise.all(
-          liveIds.slice(0, 4).map((runId) =>
-            d.tickRuns(admin, { userId: user.id, runId, budgetMs: RUN_NUDGE_MS }).catch((e) => {
-              console.error(`workflows run ${runId}: the look failed: ${clean(e instanceof Error ? e.message : String(e))}`);
-            }),
+        await timedPart(t, "tick", () =>
+          Promise.all(
+            liveIds.slice(0, 4).map((runId) =>
+              d.tickRuns(admin, { userId: user.id, runId, budgetMs: RUN_NUDGE_MS }).catch((e) => {
+                console.error(`workflows run ${runId}: the look failed: ${clean(e instanceof Error ? e.message : String(e))}`);
+              }),
+            ),
           ),
         );
       }
       const freshRuns = liveIds.length ? await d.getRunsByIds(admin, user.id, runs.map((r) => r.id)) : runs;
-      const stepsByRun = await d.getStepsByRunIds(admin, freshRuns.map((r) => r.id));
+      let stepsByRun: Awaited<ReturnType<typeof Store.getStepsByRunIds>>;
+      if (early) {
+        // only the steps of runs the runs read returned for THIS account stay (an asked id of another account's run
+        // never leaves the server); a live run's steps are read again after its tick, as before
+        const own = new Set(runs.map((r) => r.id));
+        const live = new Set(liveIds);
+        stepsByRun = new Map([...(await early)].filter(([id]) => own.has(id) && !live.has(id)));
+        if (liveIds.length) for (const [id, list] of await d.getStepsByRunIds(admin, liveIds)) if (own.has(id)) stepsByRun.set(id, list);
+      } else {
+        stepsByRun = await timedPart(t, "steps", () => d.getStepsByRunIds(admin, freshRuns.map((r) => r.id)));
+      }
       const out: Record<string, RunView> = {};
-      await Promise.all(
-        freshRuns.map(async (r) => {
-          const children = r.items ? await d.listChildren(admin, r.id) : undefined;
-          out[r.id] = cleanView(await d.runView(r, stepsByRun.get(r.id) ?? [], children));
-        }),
+      await timedPart(t, "view", () =>
+        Promise.all(
+          freshRuns.map(async (r) => {
+            const children = r.items ? await d.listChildren(admin, r.id) : undefined;
+            out[r.id] = cleanView(await d.runView(r, stepsByRun.get(r.id) ?? [], children));
+          }),
+        ),
       );
-      return json({ views: out });
+      const saved = seed ? await seed : null;
+      const j0 = performance.now();
+      const body = JSON.stringify(saved ? { views: out, saved } : { views: out });
+      t.json = performance.now() - j0;
+      t.bytes = Buffer.byteLength(body);
+      return new NextResponse(body, { headers: { "Content-Type": "application/json", ...NO_STORE, "Server-Timing": timingOf(VIEWS_TIMING_PARTS, t) } });
     }
     if (open || ids.length) {
       if (ids.length > OPEN_IDS_MAX) return refuse(400, `ids: at most ${OPEN_IDS_MAX} run ids.`);

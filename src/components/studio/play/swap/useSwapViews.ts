@@ -5,7 +5,8 @@
 // 4 s; a finished one once. `start` sends a press or a Swap again (POST /api/studio/swap); a missing key opens its dialog.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getRunViews, WorkflowsApiError } from "@/lib/workflows/client";
+import { getRunViews, getRunViewsFirst, WorkflowsApiError } from "@/lib/workflows/client";
+import type { SavedSeed } from "@/lib/saved/rowsOfFiles";
 import { invalidate } from "@/lib/clientCache";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import type { RunView } from "@/lib/workflows/types";
@@ -17,10 +18,14 @@ const POLL_MS = 4_000;
 const MAX_MISSING_TRIES = 6;
 // SS1: a run paused before the swap rests too (no reading while it waits); refresh(id) reads it again once it goes on
 const ended = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled" || v?.status === "paused";
-export function useSwapViews(ids: readonly string[]): { byId: Record<string, RunView>; refresh: (id?: string) => void } {
+/** SV-seed (2026-12-14): `saved` = the Saved tags' first paint the hook's FIRST views read brought (getRunViewsFirst —
+ *  the only read that asks for it; polls and later reads never do), for useSavedFiles; null until then / when none */
+export function useSwapViews(ids: readonly string[]): { byId: Record<string, RunView>; refresh: (id?: string) => void; saved: SavedSeed | null } {
   const [byId, setById] = useState<Record<string, RunView>>(() => finishedOf(ids));
   const seen = useRef<Record<string, RunView>>(byId);
   const missing = useRef<Record<string, number>>({});
+  const [saved, setSaved] = useState<SavedSeed | null>(null);
+  const firstAsked = useRef(false);
   const [tick, setTick] = useState(0);
   const refresh = useCallback((id?: string) => {
     if (id) {
@@ -51,7 +56,7 @@ export function useSwapViews(ids: readonly string[]): { byId: Record<string, Run
       const want = list.filter((id) => !ended(seen.current[id]) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES);
       if (!want.length) return;
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      const got = await getRunViews(want).catch(() => null);
+      const got = await readViews(want, firstAsked, setSaved);
       if (!live) return;
       if (got) {
         const next: Record<string, RunView> = {};
@@ -85,7 +90,18 @@ export function useSwapViews(ids: readonly string[]): { byId: Record<string, Run
       if (timer) clearTimeout(timer);
     };
   }, [key, tick]);
-  return { byId, refresh };
+  return { byId, refresh, saved };
+}
+
+/** SV-seed: a views read — the hook's FIRST one (`firstAsked` not set yet; set as it starts) asks for the Saved seed
+ *  and keeps it (also when the effect that asked has ended, as under StrictMode: the seed is the hook's, not the
+ *  round's); every other read is getRunViews as before. null = the read failed. */
+export async function readViews(want: readonly string[], firstAsked: { current: boolean }, keep: (seed: SavedSeed) => void): Promise<Record<string, RunView> | null> {
+  if (firstAsked.current) return getRunViews(want).catch(() => null);
+  firstAsked.current = true;
+  const got = await getRunViewsFirst(want).catch(() => null);
+  if (got?.saved) keep(got.saved);
+  return got ? got.views : null;
 }
 
 /** POST /api/studio/swap (DG1: or Describe & generate's /api/studio/describe) → null when the run is on its way, else why
