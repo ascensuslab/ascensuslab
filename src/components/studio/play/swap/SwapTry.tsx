@@ -40,6 +40,9 @@ import {
 } from "@/lib/studio/characterSwap";
 import { DESCRIBE_ENGINE, DESCRIBE_METAS, DESCRIBE_NAME, isDescribeEngine } from "@/lib/studio/describeEngine";
 import { KREA2_ENGINE, KREA2_NAME, isKrea2Engine } from "@/lib/studio/krea2Engine";
+import { QWEN21_DEFAULT_STEPS, QWEN21_NAME } from "@/lib/qwen21/constants";
+import { isQwen21Engine } from "@/lib/studio/qwen21Engine";
+import { estSwapUsd } from "@/lib/pricing";
 import { useSwapProgress } from "@/lib/useSwapProgress";
 import { estKrea2Usd } from "@/lib/krea2/constants";
 import type { RunView } from "@/lib/workflows/types";
@@ -138,7 +141,7 @@ export function StepRow({ s, on, onPick }: { s: SwapStep; on: boolean; onPick: (
 const liveOf = (s: SwapStep, name: string, media: LiveMedia[]): LiveStep => ({ key: s.key, name, line: s.line, state: s.state, media });
 
 /** CS3: a Character swap try, Motion control's way — the picture, its steps as they happen, view and copy only */
-function SwapRunTry({ p, t }: { p: SwapTryProps; t: NonNullable<ReturnType<typeof swapTryOf>> }) {
+function SwapRunTry({ p, t, gpuLine = null }: { p: SwapTryProps; t: NonNullable<ReturnType<typeof swapTryOf>>; gpuLine?: string | null }) {
   const [sending, setSending] = useState(false);
   const running = t.status === "running";
   const stopped = t.status === "stopped";
@@ -147,15 +150,21 @@ function SwapRunTry({ p, t }: { p: SwapTryProps; t: NonNullable<ReturnType<typeo
   const depth = step("depth");
   const room = step("room");
   const para = step("paragraph");
-  const swap = step("swap");
+  const swapStep = step("swap");
+  // Q21: a Qwen 2.1 job's live progress on the RunPod worker (sampling 31/80 · 38%) on its running step
+  const swap = swapStep && gpuLine && swapStep.state === "running" ? { ...swapStep, line: gpuLine } : swapStep;
   const promptState: SwapStep["state"] = t.prompt ? "done" : para?.state === "done" || para?.state === "reused" ? (running ? "running" : "waiting") : "waiting";
   const zoom = p.onZoom;
   const desc = t.kind === "describe";
+  // Q21: Qwen 2.1 reads like Describe & generate (an original, no depth map, Generate) but keeps its full prompt (the
+  // realism lines and the swap opening around the description)
+  const qwen = t.kind === "qwen21";
+  const descLike = desc || qwen;
   const sentMedia: LiveMedia[] = t.sent.flatMap((url, i) => (url ? [{ url, kind: "image" as const, label: t.sentNames[i] || `Picture ${i + 1}` }] : []));
   // DS1: what the reader saw — the picture first, then her pictures by their names where Seedream got them
   const sawMedia: LiveMedia[] = t.neonSaw.map((url, i) => {
     const k = t.sent.indexOf(url);
-    return { url, kind: "image" as const, label: i === 0 ? (desc ? "The original" : "The picture to reproduce") : (k >= 0 && t.sentNames[k]) || "Her picture" };
+    return { url, kind: "image" as const, label: i === 0 ? (descLike ? "The original" : "The picture to reproduce") : (k >= 0 && t.sentNames[k]) || "Her picture" };
   });
   const paraDone = para?.state === "done" || para?.state === "reused";
   const stage = t.result ? (
@@ -177,7 +186,7 @@ function SwapRunTry({ p, t }: { p: SwapTryProps; t: NonNullable<ReturnType<typeo
       <div className="hd">
         <b>Try {p.no}</b>
         <span className="st">
-          <b className="cs-matchtag">{desc ? DESCRIBE_NAME : controlNameOf(t.match)}</b> · {p.when}
+          <b className="cs-matchtag">{qwen ? QWEN21_NAME : desc ? DESCRIBE_NAME : controlNameOf(t.match)}</b> · {p.when}
         </span>
         <span className="sp" />
         {running || stopped ? (
@@ -212,7 +221,7 @@ function SwapRunTry({ p, t }: { p: SwapTryProps; t: NonNullable<ReturnType<typeo
               ...(para && t.system ? [{ key: "meta", name: "Meta prompt", line: DESCRIBE_METAS.find((m) => m.value === t.metaName)?.label ?? t.metaName, state: para.state === "reused" ? ("reused" as const) : ("done" as const), text: t.system }] : []),
               ...(para ? [{ ...liveOf(para, "Description", para.state === "waiting" ? [] : sawMedia), text: paraDone ? t.paragraph || null : null }] : []),
               // Describe & generate: the description IS the prompt (shown on the model's step); Character swap puts it in the template
-              ...(desc ? [] : [{ key: "prompt", name: "Full prompt", line: t.prompt ? "The template with the description in it" : "The template and the description", state: promptState, text: t.prompt || null }]),
+              ...(desc ? [] : [{ key: "prompt", name: "Full prompt", line: qwen ? (t.prompt ? "The realism lines and the swap opening, then the description" : "The realism lines, the swap opening and the description") : t.prompt ? "The template with the description in it" : "The template and the description", state: promptState, text: t.prompt || null }]),
               // CS4: the model that made the picture, with everything it got — its four pictures, the prompt, its settings
               ...(swap ? [{
                 ...liveOf(swap, t.maker, swap.state === "waiting" ? [] : sentMedia),
@@ -220,17 +229,17 @@ function SwapRunTry({ p, t }: { p: SwapTryProps; t: NonNullable<ReturnType<typeo
                 text: swap.state === "waiting" ? null : t.prompt || null,
                 textLabel: "Prompt",
                 rows: swap.state === "waiting" ? undefined : swapSettingRows(t.makerSettings),
-                open: p.onOpenModel && t.prompt && sentMedia.length ? { label: `Open in ${t.maker}`, title: `${t.maker} on its own, with this prompt, these pictures and settings in the bar. Nothing is spent until you press Generate.` } : undefined,
+                open: p.onOpenModel && !qwen && t.prompt && sentMedia.length ? { label: `Open in ${t.maker}`, title: `${t.maker} on its own, with this prompt, these pictures and settings in the bar. Nothing is spent until you press Generate.` } : undefined,
               }] : []),
             ]}
-            onOpen={(key) => (key === "swap" ? p.onOpenModel?.(t) : undefined)}
+            onOpen={(key) => (key === "swap" && !qwen ? p.onOpenModel?.(t) : undefined)}
             onZoom={zoom ? (url) => zoom(url) : undefined}
           />
           {stopped ? (
             <div className="st-infosec">
-              <span className="cs-how">{desc ? `This try stopped before ${t.maker} (a setting the bar no longer has). Generate goes on with it as it is.` : "This try stopped before the swap (a setting the bar no longer has). Swap goes on with it as it is."}</span>
+              <span className="cs-how">{qwen ? `This try stopped before ${QWEN21_NAME} for a look at its prompt. Generate goes on with it as it is.` : desc ? `This try stopped before ${t.maker} (a setting the bar no longer has). Generate goes on with it as it is.` : "This try stopped before the swap (a setting the bar no longer has). Swap goes on with it as it is."}</span>
               <button type="button" className="bp-gen cs-go" disabled={sending} onClick={() => void again(p.onContinue)}>
-                {ToolIcon.swap(14)} {sending ? "Sending…" : desc ? "Generate" : "Swap"} <span className="pr">{desc ? "" : usd(SWAP_PRICES.swap)}</span>
+                {ToolIcon.swap(14)} {sending ? "Sending…" : descLike ? "Generate" : "Swap"} <span className="pr">{qwen ? usd(estSwapUsd(typeof t.makerSettings.steps === "number" ? t.makerSettings.steps : QWEN21_DEFAULT_STEPS, 1)) : desc ? "" : usd(SWAP_PRICES.swap)}</span>
               </button>
             </div>
           ) : retry ? (
@@ -251,9 +260,10 @@ export default function SwapTry(p: SwapTryProps) {
   // DG1: a Describe & generate try is read and changed the same way; K2: Krea 2 too (plus live RunPod GPU progress)
   const stampedModel = readStudioStamp(p.view?.studio)?.model;
   const krea2On = isKrea2Engine(stampedModel);
+  const qwen21On = isQwen21Engine(stampedModel);
   const described = isDescribeEngine(stampedModel) || krea2On;
-  const t = useMemo(() => (p.view ? swapTryOf(p.view, p.take, readStudioStamp(p.view.studio)?.pictures[0] ?? null, { describe: isDescribeEngine(stampedModel), krea2: krea2On }) : null), [p.view, p.take, stampedModel, krea2On]);
-  const gpuIds = useMemo(() => (krea2On && t?.status === "running" && t.gpuGenId ? [t.gpuGenId] : []), [krea2On, t]);
+  const t = useMemo(() => (p.view ? swapTryOf(p.view, p.take, readStudioStamp(p.view.studio)?.pictures[0] ?? null, { describe: isDescribeEngine(stampedModel), krea2: krea2On, qwen21: qwen21On }) : null), [p.view, p.take, stampedModel, krea2On, qwen21On]);
+  const gpuIds = useMemo(() => ((krea2On || qwen21On) && t?.status === "running" && t.gpuGenId ? [t.gpuGenId] : []), [krea2On, qwen21On, t]);
   const gpuProgressMap = useSwapProgress(gpuIds);
   const gpuProg = t?.gpuGenId ? (gpuProgressMap[t.gpuGenId.toLowerCase()] ?? null) : null;
   const gpuLiveLabel = gpuProg
@@ -284,7 +294,7 @@ export default function SwapTry(p: SwapTryProps) {
       <>
         <div className="hd">
           <b>Try {p.no}</b>
-          <span className="st">{krea2On ? KREA2_NAME : described ? DESCRIBE_NAME : SWAP_NAME} · {p.when}</span>
+          <span className="st">{krea2On ? KREA2_NAME : qwen21On ? QWEN21_NAME : described ? DESCRIBE_NAME : SWAP_NAME} · {p.when}</span>
         </div>
         <div className="st-view">
           <div className="stage">
@@ -298,7 +308,7 @@ export default function SwapTry(p: SwapTryProps) {
   }
 
   // CS3: a Character swap try is Motion control's way (view and copy only); DS1: Describe & generate too; Krea 2 as below
-  if (!krea2On) return <SwapRunTry p={p} t={t} />;
+  if (!krea2On) return <SwapRunTry p={p} t={t} gpuLine={qwen21On ? gpuLiveLabel : null} />;
 
   const place = t.steps[0].url;
   const refNames = (Array.isArray(p.view?.inputs.refLabels) ? p.view.inputs.refLabels : []).map((l) => (typeof l === "string" ? l : ""));
