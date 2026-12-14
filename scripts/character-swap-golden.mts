@@ -49,7 +49,7 @@ import { systemWorkflow } from "@/lib/workflows/system";
 import { registry } from "@/lib/workflows/nodes";
 import { MEDIA_OPS } from "@/lib/workflows/nodes/media";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
-import { characterSwap, paragraphOf, previsFields, promptOf, seedreamFormat, seedreamParams, swapCheck } from "@/lib/recipes/characterSwap";
+import { characterSwap, paragraphOf, previsFields, previsSizeOf, promptOf, seedreamFormat, seedreamParams, swapCheck } from "@/lib/recipes/characterSwap";
 import { ARIA_LOOK, NEON_MOTION, swapPrompt } from "@/lib/reels/prompts";
 import { motionAgainDefinition } from "@/lib/characterSwap/video";
 import { definition as videoSwapDefinition } from "@/lib/characterSwap/videoDefinition";
@@ -247,15 +247,19 @@ const base = { place: S("p.jpg"), face: "F", bodyRefs: ["B1", "B2"], size: "1776
 // Note to the writer; an outline without the Control's step carries on as Depth map
 {
   const { calls, out } = await press({ ...base, match: "skeleton" });
-  ok(seq(calls) === "skip:depth node:mask skip:room node:skeleton skip:previs node:describe code:paragraph code:swapPrompt map:swaps code:swapCheck", `R PC1 Skeleton: ${seq(calls)}`);
-  ok(JSON.stringify(calls.find((c) => c.key === "skeleton")!.fields) === JSON.stringify({ op: "still", image: base.place, mask: S("m.png"), grow: 10 }), "R PC1 Skeleton: the still op on the picture and SAM 3's mask, grown 10 px");
+  // PC4 repin (the owner: "blurred depthmap just as before + skeleton"): depth → mask → Room only's blurred map → the skeleton drawn on it
+  ok(seq(calls) === "node:depth node:mask node:room node:skeleton skip:previs node:describe code:paragraph code:swapPrompt map:swaps code:swapCheck", `R PC4 Blurred depth map + skeleton: ${seq(calls)}`);
+  ok(JSON.stringify(calls.find((c) => c.key === "room")!.fields) === JSON.stringify({ op: "room", depth: S("d.png"), mask: S("m.png") }) && JSON.stringify(calls.find((c) => c.key === "skeleton")!.fields) === JSON.stringify({ op: "still", image: base.place, mask: S("m.png"), base: S("room.png"), grow: 10 }), "R PC4 the room op on the depth map and SAM 3's mask, then the still op draws her skeleton on that blurred map (DWPose on the picture), grown 10 px");
   const m = calls.find((c) => c.key === "swaps")!;
-  ok((m.fields?.reference_images as string[])[0] === S("sk.png") && m.fields?.prompt === pcPromptFor("skeleton", NO_SWAP_LOOK, tutPara) && String(m.fields?.prompt).startsWith("Image 1 is the photo to make with her place in it dark"), "R PC1 Skeleton: Seedream gets the skeleton first and Skeleton's opening");
+  ok((m.fields?.reference_images as string[])[0] === S("sk.png") && m.fields?.prompt === pcPromptFor("skeleton", NO_SWAP_LOOK, tutPara) && String(m.fields?.prompt).startsWith("Image 1 is a depth map of the photo to make (brighter = closer) with her place blurred out and her pose drawn in as a skeleton"), "R PC4 Seedream gets the blurred depth map + skeleton first and its opening");
   ok(out.depth === S("sk.png") && out.mask === S("m.png") && out.room === null, "R PC1 Skeleton: the map and the mask kept for Swap again");
 }
 {
   const { calls, out } = await press({ ...base, match: "previs", look: SEED_LOOKS.isa });
   ok(seq(calls) === "skip:depth skip:mask skip:room skip:skeleton node:previs node:describe code:paragraph code:swapPrompt map:swaps code:swapCheck", `R PC1 Previs: ${seq(calls)}`);
+  // PC4 (the owner: "1k"): the Previs at Seedream's 1K preset nearest the swap's shape
+  ok(previsFields("P", "1776*2368", null).size === "864*1152" && previsSizeOf("1584*2816") === "800*1424" && previsSizeOf("2048*2048") === "1024*1024" && previsSizeOf("2496*1664") === "1248*832" && previsSizeOf("3136*1344") === "1568*672" && previsSizeOf("x") === "1024*1024" && previsSizeOf(undefined) === "1024*1024",
+    "R PC4 the Previs at 1K in the swap's shape (3:4 → 864*1152, 9:16 → 800*1424, 1:1, 3:2, 21:9; unread = square)");
   ok(JSON.stringify(calls.find((c) => c.key === "previs")!.fields) === JSON.stringify(previsFields(base.place, base.size, "c")) && previsFields(1, 2, 3).prompt === PREVIS_PROMPT && JSON.stringify(previsFields("P", "s", null).reference_images) === '["P"]',
     "R PC1 Previs: Seedream 5.5 Edit with the picture alone, the previs prompt, the swap's size");
   const m = calls.find((c) => c.key === "swaps")!;
@@ -381,7 +385,7 @@ const run = (status: RunView["status"], steps: StepView[], inputs: Record<string
 const sentNeon = neonFields("body", place.url, ["B1", "B2"]);
 {
   const t = swapTryOf(run("running", [sv({ key: "mask", status: "done", outputs: { url: "M" } }), sv({ key: "skeleton", status: "running" })], { ...pc.inputs, bodyRefs: ["B1", "B2"] }), 1, place);
-  ok(t.match === "skeleton" && t.steps[1].name === "Skeleton" && t.steps[1].state === "running" && /^Running$/.test(t.steps[1].line) && JSON.stringify(t.sentNames) === JSON.stringify(["The skeleton", "Her face", "Her bust", "Her body", "Her outfit"]) && t.sent[4] === "https://storage.ascensuslab.com/o.png",
+  ok(t.match === "skeleton" && t.steps[1].name === "Blurred depth map + skeleton" && t.steps[1].state === "running" && /^Running$/.test(t.steps[1].line) && JSON.stringify(t.sentNames) === JSON.stringify(["The skeleton", "Her face", "Her bust", "Her body", "Her outfit"]) && t.sent[4] === "https://storage.ascensuslab.com/o.png",
     "V PC1 a Skeleton try: its map's step named for the Control, running from SAM 3's mask on; the outfit is Seedream's fifth picture, named");
   ok(t.steps[2].line.startsWith("Gemini 3.8 Flash · Skeleton match") || t.steps[2].line === "Waiting", `V PC1 the writer's row names Gemini (${t.steps[2].line})`);
 }
@@ -467,10 +471,11 @@ ok(JSON.stringify(markedRuns("she wears a loose grey hoodie today", "she wears a
 // ── P ──
 // PR1 (12-03): the meta prompt on DeepSeek V4.1 Flash ≈ $0.003 (Neon's was ≈ $0.05); PC1 (12-14): Pose control's writer is
 // Gemini 3.8 Flash ≈ $0.009; Skeleton = SAM 3 (the drawing is free), Previs = one Seedream call ≈ $0.043
-ok(SWAP_PRICES.writer === 0.009 && SWAP_PRICES.previs === 0.043, "P PC1 the writer's and Previs's prices");
+// PC4 repin (the owner: "1k"): Previs at 1K = $0.028 (Atlas's quote); Blurred depth map + skeleton = depth + SAM 3
+ok(SWAP_PRICES.writer === 0.009 && SWAP_PRICES.previs === 0.028, "P PC1 the writer's and (PC4: 1K) Previs's prices");
 ok(usd(swapPressUsd(1, "body")) === "$0.071" && usd(swapPressUsd(2, "body")) === "$0.12" && usd(swapPressUsd(4, "body")) === "$0.23", "P Body ≈ $0.071 · $0.12 · $0.23");
 ok(usd(swapPressUsd(1, "pose")) === "$0.065" && usd(swapPressUsd(2, "pose")) === "$0.12" && usd(swapPressUsd(4, "pose")) === "$0.23", "P Depth map ≈ $0.065 · $0.12 · $0.23");
-ok(usd(swapPressUsd(1, "skeleton")) === "$0.069" && usd(swapPressUsd(1, "previs")) === "$0.11" && usd(swapPressUsd(4, "previs")) === "$0.27", "P PC1 Skeleton ≈ $0.069, Previs ≈ $0.11 · $0.27");
+ok(usd(swapPressUsd(1, "skeleton")) === "$0.071" && Math.abs(swapPressUsd(1, "skeleton") - swapPressUsd(1, "body")) < 1e-9 && usd(swapPressUsd(1, "previs")) === "$0.091" && usd(swapPressUsd(4, "previs")) === "$0.25", "P PC4 Blurred depth map + skeleton ≈ $0.071 (as Room only: depth + SAM 3), Previs at 1K ≈ $0.091 · $0.25");
 ok(Math.abs(swapPressUsd(1, "body") - swapPressUsd(1, "pose") - 0.0055) < 1e-9, "P Body = Pose + SAM 3's $0.0055");
 ok(usd(0.054) === "$0.054" && usd(0.002) === "$0.002" && usd(0.05) === "$0.05" && usd(0.0055) === "$0.0055", "P the step prices");
 const opts = ["2048*2048", "1776*2368", "1584*2816", "1024*1024", "896*1184", "4096*4096", "3552*4736"].map((v) => ({ value: v, label: v }));
@@ -485,11 +490,11 @@ ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["pos
 // 12-13: "just do either not both option")
 // PC1 (12-14, the owner: "we will have these 3 modes"; "for image, you can show all of the three examples"): Depth map ·
 // Skeleton · Previs, each previewing his three benchmark pictures over their maps; Room only is no longer offered
-ok(JSON.stringify(SWAP_CONTROLS.map((c) => [c.value, c.label, c.preview.image])) === JSON.stringify([["pose", "Depth map", "/previews/character-swap/depth.jpg"], ["skeleton", "Skeleton", "/previews/character-swap/skeleton.jpg"], ["previs", "Previs", "/previews/character-swap/previs.jpg"]]) &&
-  SWAP_CONTROLS.every((c) => existsSync(`public${c.preview.image}`)) && !existsSync("public/previews/character-swap/both.jpg") && !existsSync("public/previews/character-swap/room.jpg"), "P PC1 Control: Depth map · Skeleton · Previs (no Room only), each with its preview picture in public/");
+ok(JSON.stringify(SWAP_CONTROLS.map((c) => [c.value, c.label, c.preview.image])) === JSON.stringify([["pose", "Depth map", "/previews/character-swap/depth.jpg"], ["skeleton", "Blurred depth map + skeleton", "/previews/character-swap/skeleton.jpg"], ["previs", "Previs", "/previews/character-swap/previs.jpg"]]) &&
+  SWAP_CONTROLS.every((c) => existsSync(`public${c.preview.image}`)) && !existsSync("public/previews/character-swap/both.jpg") && !existsSync("public/previews/character-swap/room.jpg") && !existsSync("public/previews/character-swap/blurred.jpg"), "P PC1+PC4 Control: Depth map · Blurred depth map + skeleton · Previs (no Room only), each with its preview picture in public/");
 ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["skeleton"]) === "skeleton" && swapControlOf(["previs"]) === "previs" && swapControlOf(["body"]) === "pose" && swapControlOf(["body", "pose"]) === "pose" &&
   JSON.stringify(matchesOfControl("pose")) === '["pose"]' && JSON.stringify(matchesOfControl("skeleton")) === '["skeleton"]' && JSON.stringify(matchesOfControl("previs")) === '["previs"]' && JSON.stringify(matchesOfControl("body")) === '["pose"]' && JSON.stringify(matchesOfControl("both")) === '["pose"]' && JSON.stringify(matchesOfControl("x")) === '["pose"]' &&
-  controlNameOf("body") === "Room only" && controlNameOf("pose") === "Depth map" && controlNameOf("skeleton") === "Skeleton" && controlNameOf("previs") === "Previs", "P CS2 the Control is the match underneath (round trip; Both, Room only (PC1: no longer offered; its old tries keep the name) or an unknown pick = Depth map, the default)");
+  controlNameOf("body") === "Room only" && controlNameOf("pose") === "Depth map" && controlNameOf("skeleton") === "Blurred depth map + skeleton" && controlNameOf("previs") === "Previs", "P CS2 the Control is the match underneath (round trip; Both, Room only (PC1: no longer offered; its old tries keep the name) or an unknown pick = Depth map, the default)");
 {
   const bar = readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8");
   ok(/<Menu wide label="What Seedream follows" value=\{swapControlOf\(settings\.matches\)\} options=\{CONTROL_OPTIONS\} onPick=\{\(v\) => onSettings\(\{ \.\.\.settings, matches: matchesOfControl\(v\) \}\)\} \/>/.test(bar) &&
@@ -523,9 +528,9 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["skeleton"]) === "skelet
   const recipeSrc = readFileSync("src/lib/recipes/characterSwap.ts", "utf8");
   ok(/\.\.\.seedreamParams\(input\("params"\)\),\n\s+reference_images:/.test(recipeSrc) && /output_format: seedreamFormat\(input\("params"\)\),/.test(recipeSrc), "CS3 the swap step: the rows first, the engine's own fields over them");
   const v = swapSentView({ place: placeP.url, her: { face: "F", bust: "B", body: null }, match: "skeleton", look: null, sent: { size: "1536*2730", output_format: "jpeg", prompt: "x" }, count: 2 });
-  ok(v.model === "Seedream 5.5 Edit" && v.control?.label === "Skeleton" && v.control.preview !== null && "image" in v.control.preview &&
+  ok(v.model === "Seedream 5.5 Edit" && v.control?.label === "Blurred depth map + skeleton" && v.control.preview !== null && "image" in v.control.preview &&
     JSON.stringify(v.refs.map((r) => [r.tag, r.url, !!r.made])) === JSON.stringify([["img1", placeP.url, true], ["img2", "F", false], ["img3", "B", false]]) &&
-    v.prompt.includes(SWAP_PHOTO_TOKEN) && v.prompt.startsWith("Image 1 is the photo to make with her place in it dark") && v.later[0]?.token === SWAP_PHOTO_TOKEN && /^Gemini 3\.8 Flash reads the picture and writes/.test(v.later[0].says) && v.settings.some((r) => r.value === "jpeg") && !v.settings.some((r) => r.value === "x") && v.notes.length === 1,
+    v.prompt.includes(SWAP_PHOTO_TOKEN) && v.prompt.startsWith("Image 1 is a depth map of the photo to make (brighter = closer) with her place blurred out and her pose drawn in as a skeleton") && v.later[0]?.token === SWAP_PHOTO_TOKEN && /^Gemini 3\.8 Flash reads the picture and writes/.test(v.later[0].says) && v.settings.some((r) => r.value === "jpeg") && !v.settings.some((r) => r.value === "x") && v.notes.length === 1,
     "CS3 the Inputs popup: Seedream, the Control's map made in the run, her pictures in Seedream's order, Pose control's prompt with Gemini's words to come, the settings");
   // PC1: the outfit from her Library is the last picture, the prompt names it; the Note is said to the writer
   const vo = swapSentView({ place: placeP.url, her: { face: "F", bust: "B", body: "B2" }, match: "previs", look: null, outfit: { url: "O", label: "Red ruched mini dress · Outfit" }, note: "she smiles", sent: {}, count: 1 });

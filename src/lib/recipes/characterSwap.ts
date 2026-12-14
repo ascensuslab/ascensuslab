@@ -37,12 +37,23 @@ export const SETTINGS = {
   skeletonGrow: 10,
 } as const;
 
-/** PC1 Previs: Seedream 5.5 Edit's call for the map — the picture alone, PREVIS_PROMPT, the swap's size, PNG. Pure. */
+/** PC4 (the owner, 12-14: "previs needs to use lowest possible setting to save on cost right? 1k", then "1k"): Seedream
+ *  5.5 Edit's 1K presets (its Atlas schema; $0.028 a picture against 2K's $0.043) */
+export const PREVIS_SIZES = ["1024*1024", "1152*864", "864*1152", "1424*800", "800*1424", "1248*832", "832*1248", "1568*672"] as const;
+/** the 1K preset nearest the swap's shape ("1776*2368" → "864*1152"); a size that does not read = square. Pure. */
+export function previsSizeOf(size: unknown): string {
+  const m = typeof size === "string" ? /^(\d+)\s*[*x×]\s*(\d+)$/.exec(size.trim()) : null;
+  const want = m && +m[1] > 0 && +m[2] > 0 ? Math.log(+m[1] / +m[2]) : 0;
+  const ratio = (s: string) => { const [w, h] = s.split("*").map(Number); return Math.log(w / h); };
+  return PREVIS_SIZES.reduce((best, s) => (Math.abs(ratio(s) - want) < Math.abs(ratio(best) - want) ? s : best), PREVIS_SIZES[0] as string);
+}
+/** PC1 Previs: Seedream 5.5 Edit's call for the map — the picture alone, PREVIS_PROMPT, PNG; PC4: at 1K in the swap's
+ *  shape (previsSizeOf). Pure. */
 export const previsFields = (place: unknown, size: unknown, characterId: unknown): Record<string, unknown> => ({
   model: SETTINGS.swapModel,
   prompt: PREVIS_PROMPT,
   reference_images: [place],
-  size,
+  size: previsSizeOf(size),
   output_format: "png",
   characterId: characterId ?? null,
 });
@@ -151,16 +162,19 @@ export const characterSwap: Recipe = {
     let image1 = "";
     let maskUrl = "";
     if (match === "skeleton" || match === "previs") {
-      await skipAll("depth");
       if (match === "skeleton") {
-        if (givenDepth) await skipAll("mask", "room", "skeleton");
+        // PC4 (the owner: "blurred depthmap just as before + skeleton"): the depth map, SAM 3's mask, Room only's blurred
+        // depth map (her place filled from the room), then her DWPose skeleton drawn on that map
+        if (givenDepth) await skipAll("depth", "mask", "room", "skeleton");
         else {
+          const depth = str((await node("depth", { model: SETTINGS.depthModel, image: place })).url);
           maskUrl = await mask();
-          await skipAll("room");
-          image1 = str((await node("skeleton", { op: "still", image: place, mask: maskUrl, grow: SETTINGS.skeletonGrow })).url);
+          const blurred = str((await node("room", { op: "room", depth, mask: maskUrl })).url);
+          image1 = str((await node("skeleton", { op: "still", image: place, mask: maskUrl, base: blurred, grow: SETTINGS.skeletonGrow })).url);
         }
         await skipAll("previs");
       } else {
+        await skipAll("depth");
         await skipAll("mask", "room", "skeleton");
         if (givenDepth) await skip("previs");
         else image1 = str((await node("previs", previsFields(place, input("size"), characterId))).url);
