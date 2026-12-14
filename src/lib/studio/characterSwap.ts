@@ -112,13 +112,21 @@ export type SwapSettings = {
    *  models, the favorites"): the picture model that makes her ("" = Seedream 5.5 Edit, the default) — any model that
    *  takes reference pictures, picked in the Studio's Engine picker (Describe & generate's "Generate with"); absent = "" */
   maker?: string;
+  /** PL1 (2026-12-14, the owner on the 2K / 1.5K / 1K test: "should be choosable like picture should also abide by 1.5k
+   *  or 1k"): the size Like picture 1 takes on Seedream 5.5 Edit, in each picture's own shape (absent = "2K") */
+  likeSize?: SwapLikeSize;
 };
+/** PL1: Like picture 1's sizes on Seedream 5.5 Edit (its 2K, 1.5K and 1K presets), the default first */
+export const SWAP_LIKE_SIZES = ["2K", "1.5K", "1K"] as const;
+export type SwapLikeSize = (typeof SWAP_LIKE_SIZES)[number];
+/** PL1: a Like picture 1 size as kept (anything else = "2K"). Pure. */
+export const swapLikeSizeOf = (v: unknown): SwapLikeSize => SWAP_LIKE_SIZES.find((x) => x === v) ?? "2K";
 /** PC1: the outfit picked — its picture and its Library label ("<words> · …") */
 export type SwapOutfit = { url: string; label: string };
 /** one run's settings: its one match (what a run is sent and stamped with); CS3 `params` = the bar's hand-set Seedream
  *  rows (stamped, so Use again puts them back; "Like picture 1" stays so) */
-export type SwapRunSettings = { quality: SwapQuality; shape: SwapShape; match: SwapMatch; params?: Record<string, StudioValue>; note?: string; outfit?: SwapOutfit | null };
-export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT], stop: false, params: {}, note: "", outfits: {}, notes: {}, maker: "" };
+export type SwapRunSettings = { quality: SwapQuality; shape: SwapShape; match: SwapMatch; params?: Record<string, StudioValue>; note?: string; outfit?: SwapOutfit | null; likeSize?: SwapLikeSize };
+export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT], stop: false, params: {}, note: "", outfits: {}, notes: {}, maker: "", likeSize: "2K" };
 /** PM1: a picked model's id as kept ("" = the default, Seedream 5.5 Edit). Pure. */
 export const swapMakerOf = (v: unknown): string => (typeof v === "string" && v !== SWAP_MODEL && /^[\w.-]+\/[\w./-]+$/.test(v) && v.length <= 160 ? v : "");
 /** PM1: the model a run was made with, as the run carries it (none = Seedream 5.5 Edit) */
@@ -193,6 +201,7 @@ export const swapSettingsValue = (s: SwapSettings): Record<string, StudioValue> 
   ...(Object.keys(s.outfits).length ? { outfits: outfitsValue(s.outfits) } : {}),
   ...(Object.keys(s.notes).length ? { notes: JSON.stringify(s.notes) } : {}),
   ...(s.maker ? { maker: s.maker } : {}),
+  ...(s.likeSize && s.likeSize !== "2K" ? { likeSize: s.likeSize } : {}),
   ...Object.fromEntries(Object.entries(s.params).map(([k, v]) => [`p.${k}`, v])),
 });
 /** PC1: the Note as kept (cut to its length; spaces kept while it is typed). Pure. */
@@ -245,6 +254,7 @@ export function readSwapSettings(v: Record<string, StudioValue> | undefined): Sw
   return {
     quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape, matches: readMatches(v?.matches, v?.match), stop: v?.stop === true, params,
     note: swapNoteOf(v?.note), outfits: readOutfits(v?.outfits), notes: readNotes(v?.notes), maker: swapMakerOf(v?.maker),
+    likeSize: swapLikeSizeOf(v?.likeSize),
   };
 }
 /** the folded Settings row: "2K · the picture's shape" · "2K · 9:16" */
@@ -276,15 +286,23 @@ export function swapLegacySize(options: readonly { value: string | number; label
 /** CS3: Seedream 5.5 Edit's price tiers (Atlas readme, 2026-12-13: billed by the size's pixels — up to 2.61 MP $0.02,
  *  up to 4.63 MP $0.035 (2K), above $0.079 (max) — plus $0.008 for every picture it gets) */
 export const SEEDREAM_EDIT_TIERS = { mp15: 2_610_000, mp2k: 4_630_000, low: 0.02, k2: 0.035, max: 0.079, perRef: 0.008 } as const;
+/** PL1: the most pixels each Like picture 1 size takes (Seedream 5.5 Edit's presets: 1K ≈ 1.0–1.15 MP, 1.5K ≈ 2.4 MP,
+ *  2K ≈ 4.2–4.5 MP); the largest preset under it in the picture's shape is the one sent */
+export const SWAP_LIKE_MP: Readonly<Record<SwapLikeSize, number>> = { "2K": SEEDREAM_EDIT_TIERS.mp2k, "1.5K": SEEDREAM_EDIT_TIERS.mp15, "1K": 1_500_000 };
 /** CS3: Like picture 1 stays at Seedream's 2K tier, as Character swap's default always was (a shape picked by hand offers
- *  every size): the sizes it picks among. Pure. */
-export const swapLikeFrom = <O extends { value: string | number }>(opts: readonly O[]): O[] => {
+ *  every size): the sizes it picks among. PL1: or at the 1.5K or 1K tier picked — from the model's own sizes, so the
+ *  Studio's one-size-per-class rule (SZ1b, which hides 1.5K) does not apply here. Pure. */
+export const swapLikeFrom = <O extends { value: string | number }>(opts: readonly O[], size: SwapLikeSize = "2K"): O[] => {
   const kept = opts.filter((o) => {
     const sh = shapeOf(o.value);
-    return !!sh && sh.w * sh.h <= SEEDREAM_EDIT_TIERS.mp2k;
+    return !!sh && sh.w * sh.h <= SWAP_LIKE_MP[size];
   });
   return kept.length ? kept : [...opts];
 };
+/** PL1: swapLikeFrom at one size, as the Shape row takes it. Pure. */
+export const swapLikeFromOf = (size: SwapLikeSize) => <O extends { value: string | number }>(opts: readonly O[]): O[] => swapLikeFrom(opts, size);
+/** PL1: the folded Settings line with Like picture 1's size ("Picture 1" → "Picture 1 · 1.5K"); none = as it is. Pure. */
+export const swapLikeLine = (line: string, size: SwapLikeSize | null): string => (size ? line.replace(/(^|· )Picture 1(?= ·|$)/, `$1Picture 1 · ${size}`) : line);
 /** CS3: one Seedream picture at that size with that many pictures sent ("W*H"; unknown = the 2K tier). Pure. */
 export function seedreamEditUsd(size: string | null, refs = 4): number {
   const sh = size ? shapeOf(size) : null;
@@ -462,7 +480,7 @@ export function swapPressBodies(
 ): ReturnType<typeof swapBody>[] {
   const { settings, ...rest } = base;
   return places.flatMap((p) =>
-    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, sent: p.params, settings: { quality: settings.quality, shape: settings.shape, match, params: settings.params, note: swapNoteFor(settings, p.place.url), outfit: settings.outfits[p.place.url] ?? null }, stop: settings.stop })),
+    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, sent: p.params, settings: { quality: settings.quality, shape: settings.shape, match, params: settings.params, note: swapNoteFor(settings, p.place.url), outfit: settings.outfits[p.place.url] ?? null, likeSize: swapLikeSizeOf(settings.likeSize) }, stop: settings.stop })),
   );
 }
 
@@ -530,6 +548,8 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
         quality: r.settings.quality, shape: r.settings.shape, match: r.settings.match, stop: !!r.stop,
         ...(pcNoteOf(r.settings.note) ? { note: pcNoteOf(r.settings.note) } : {}),
         ...(r.maker && swapMakerOf(r.maker.id) ? { maker: r.maker.id } : {}),
+        // PL1: Like picture 1's size (Use again puts it back; absent = 2K)
+        ...(r.settings.likeSize && r.settings.likeSize !== "2K" ? { likeSize: r.settings.likeSize } : {}),
         // PC2: kept under its picture, so Use again puts it back there
         ...(r.settings.outfit ? { outfits: outfitsValue({ [r.place.url]: r.settings.outfit }) } : {}),
         ...Object.fromEntries(Object.entries(r.settings.params ?? {}).map(([k, v]) => [`p.${k}`, v])),

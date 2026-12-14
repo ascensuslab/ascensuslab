@@ -72,6 +72,8 @@ export type FootSettings = {
   label?: string;
   /** CS3: the sizes Shape's Like picture 1 picks among (Character swap: Seedream's 2K tier) */
   likeFrom?: <O extends { value: string | number }>(opts: readonly O[]) => O[];
+  /** PL1: Like picture 1's size picked under it (Pose control on Seedream: 2K · 1.5K · 1K) */
+  likeSize?: { value: string; options: readonly string[]; onPick: (v: string) => void };
 };
 
 export default function PromptFoot({ footRef, grown, growStyle, growHandle, templates, characters, characterId, kind, phone, flushRef, onAddPicture, onGenerate, onOpenRef, template, top, side, prompt, under, settings, blocked, left, gen, sent }: FootShared & {
@@ -154,7 +156,7 @@ export default function PromptFoot({ footRef, grown, growStyle, growHandle, temp
             isShapeField(row.field) ? (
               <div key={row.field.name} className="pg-row block" data-field={row.field.name}>
                 <span className="l">Shape</span>
-                <ShapePicker field={row.field} value={s.shapes[row.field.name]} first={s.first} noPicture={s.noPicture} kind={s.kind} start likeFrom={s.likeFrom} onPick={(v) => s.onValue(row.field.name, v)} />
+                <ShapePicker field={row.field} value={s.shapes[row.field.name]} first={s.first} noPicture={s.noPicture} kind={s.kind} start likeFrom={s.likeFrom} likeSize={s.likeSize} onPick={(v) => s.onValue(row.field.name, v)} />
               </div>
             ) : (
               <Setting key={row.field.name} row={row} value={s.values[row.field.name]} phone={phone} onValue={(v) => s.onValue(row.field.name, v)} />

@@ -59,13 +59,14 @@ import {
   swapOutfitsIn, swapNoteFor, swapNoteSet, SWAP_NOTE_MAX, swapRetry, swapReuse, swapSettingsLine, swapSize, swapTryOf, usd, writeAgainAskedDefinition, writeAgainDefinition, swapPressBodies, SWAP_STOP_AFTER, SWAP_PRICES,
   swapParamsOf, swapWithParam, swapLegacySize, swapSentView, SWAP_PHOTO_TOKEN, SWAP_OWN_FIELDS, swapLikeFrom, seedreamEditUsd, swapSizedUsd,
   swapModelDraftOf, swapSettingRows, swapSentLabels, swapMakerOf, swapWithMaker, swapTakeUsd,
+  SWAP_LIKE_SIZES, swapLikeSizeOf, swapLikeFromOf, swapLikeLine,
 } from "@/lib/studio/characterSwap";
 import { MAKERS, makerForRun, makerOf } from "@/lib/describeGenerate/generators";
 import { moveItem } from "@/lib/studio/moveItem";
 import { tagsIn } from "@/lib/studio/tags";
 import { readCharacterFields } from "@/lib/charactersServer";
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
-import { newDraft, openedDraft } from "@/lib/studio/play";
+import { LIKE_PICTURE, nearestShape, newDraft, openedDraft } from "@/lib/studio/play";
 import { APP_WORDS } from "@/lib/activityWords";
 import { existsSync, readFileSync } from "node:fs";
 import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
@@ -493,7 +494,7 @@ ok(swapSize(opts, { quality: "2K", shape: "picture" }, { w: 1080, h: 1920 }) ===
 ok(swapSize(opts, { quality: "4K", shape: "9:16" }) === null, "P a shape the quality does not offer");
 ok(swapSettingsLine(readSwapSettings(undefined)) === "2K · the picture's shape" && swapSettingsLine(readSwapSettings({ quality: "4K", shape: "1:1" })) === "4K · 1:1", "P the folded line");
 ok(JSON.stringify(readSwapSettings(undefined).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ match: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ match: "x" }).matches) === '["pose"]', "P Match: Pose unless Body was picked (MD1; a draft or stamp of one match)");
-ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ matches: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body"], stop: true, params: {}, note: "", outfits: {}, notes: {} }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body"], stop: true, params: {}, note: "", outfits: {}, notes: {}, maker: "" }), "P CS2 one match (no Both): a draft kept with both opens on Pose, the default; the draft's value round-trips");
+ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ matches: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body"], stop: true, params: {}, note: "", outfits: {}, notes: {} }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body"], stop: true, params: {}, note: "", outfits: {}, notes: {}, maker: "", likeSize: "2K" }), "P CS2 one match (no Both): a draft kept with both opens on Pose, the default; the draft's value round-trips");
 // CS2 (12-13, the owner: "Instead of match body pose, do … the same thing we did with motion control where we show the
 // preview of how it looks"): the match is picked by ONE Control — Depth map = Pose, Room only = Body; no Both (the owner
 // 12-13: "just do either not both option")
@@ -1182,6 +1183,31 @@ function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
   ok(m.fields?.model === "google/nano-banana-2/edit-developer" && JSON.stringify(m.fields?.images) === JSON.stringify([S("d.png"), "F", "B1", "B2"]) && m.fields?.aspect_ratio === "3:4" && m.fields?.resolution === "2k" && !("size" in (m.fields ?? {})) && !("reference_images" in (m.fields ?? {})), `PM1 the run calls the picked model with its own fields: ${JSON.stringify(m.fields)}`);
   const bar = readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8");
   ok(/<EnginePicker kind="image" modelsOnly task="image-to-image" label="Generate with" value=\{s\.makerId \|\| SWAP_MODEL\} onPick=\{\(id\) => onSettings\(swapWithMaker\(settings, id\)\)\} \/>/.test(bar) && /label: `\$\{s\.makerName\} settings`/.test(bar), "PM1 the bar: Generate with under Control (Describe & generate's picker: ★ favourites first), the picked model's Settings");
+}
+// ── PL1 (2026-12-14, the owner on the 2K / 1.5K / 1K test: "should be choosable like picture should also abide by 1.5k
+//    or 1k"): Like picture 1 at 2K (as before), 1.5K or 1K, in each picture's own shape ──
+{
+  ok(JSON.stringify(SWAP_LIKE_SIZES) === '["2K","1.5K","1K"]' && swapLikeSizeOf("1.5K") === "1.5K" && swapLikeSizeOf("3K") === "2K" && swapLikeSizeOf(undefined) === "2K", "PL1 the sizes: 2K (the default) · 1.5K · 1K; anything else = 2K");
+  const k = readSwapSettings({ likeSize: "1.5K" });
+  ok(k.likeSize === "1.5K" && readSwapSettings(swapSettingsValue(k)).likeSize === "1.5K" && !("likeSize" in swapSettingsValue(readSwapSettings({}))) && readSwapSettings({}).likeSize === "2K", "PL1 the pick round-trips in the draft (2K = not written)");
+  // Seedream 5.5 Edit's own sizes (its Atlas schema, 2026-12-14): 1.5K is among them though the Studio's rows hide it (SZ1b)
+  const seed = ["2880*2880", "3264*2448", "2448*3264", "3840*2160", "2160*3840", "3504*2336", "2336*3504", "4368*1872", "2048*2048", "2368*1776", "1776*2368", "2816*1584", "1584*2816", "2496*1664", "1664*2496", "3136*1344", "1536*1536", "1792*1344", "1344*1792", "2048*1152", "1152*2048", "1872*1248", "1248*1872", "2352*1008", "1024*1024", "1152*864", "864*1152", "1424*800", "800*1424", "1248*832", "832*1248", "1568*672"].map((v) => ({ value: v, label: v }));
+  const at = (size: "2K" | "1.5K" | "1K", w: number, h: number) => nearestShape(swapLikeFromOf(size)(seed), w, h)?.value;
+  ok(at("2K", 1080, 1440) === "1776*2368" && at("1.5K", 1080, 1440) === "1344*1792" && at("1K", 1080, 1440) === "864*1152", "PL1 a 3:4 picture: 2K 1776×2368 · 1.5K 1344×1792 · 1K 864×1152");
+  ok(at("2K", 1080, 1920) === "1584*2816" && at("1.5K", 1080, 1920) === "1152*2048" && at("1K", 1080, 1920) === "800*1424" && at("1.5K", 1000, 1000) === "1536*1536" && at("1K", 1600, 1067) === "1248*832", "PL1 each picture's own shape at the size picked (9:16, 1:1, 3:2)");
+  ok(Math.abs(seedreamEditUsd("1344*1792", 4) - 0.052) < 1e-9 && Math.abs(seedreamEditUsd("864*1152", 4) - 0.052) < 1e-9 && Math.abs(seedreamEditUsd("1776*2368", 4) - 0.067) < 1e-9, "PL1 the price follows the size (4 pictures: 1.5K and 1K $0.052 list, 2K $0.067: Atlas's own quote)");
+  const req = { id: "r", place: { url: S("p.jpg"), kind: "image" as const, label: "", from: "" }, characterId: "c", her: { face: "F", bust: "B1", body: "B2" }, size: "1344*1792", tries: 1, settings: { quality: "2K" as const, shape: "picture" as const, match: "skeleton" as const, likeSize: "1.5K" as const } };
+  const b = swapBody(req);
+  ok(b.inputs.size === "1344*1792" && b.studio.settings.likeSize === "1.5K" && readSwapSettings(b.studio.settings as Record<string, string>).likeSize === "1.5K" && !("likeSize" in swapBody({ ...req, settings: { ...req.settings, likeSize: "2K" as const } }).studio.settings), "PL1 a run is sent at that size and stamped with it (Use again puts it back; 2K = not stamped)");
+  const press = swapPressBodies([{ place: req.place, size: "864*1152" }], { characterId: "c", her: req.her, tries: 1, settings: { ...readSwapSettings({}), likeSize: "1K" } }, () => "x");
+  ok(press[0].studio.settings.likeSize === "1K" && press[0].inputs.size === "864*1152", "PL1 the press carries the pick to each run");
+  ok(swapLikeLine("Picture 1 · PNG", "1.5K") === "Picture 1 · 1.5K · PNG" && swapLikeLine("Picture 1", "1K") === "Picture 1 · 1K" && swapLikeLine("Picture 1 · PNG", null) === "Picture 1 · PNG" && swapLikeLine("3:4 · PNG", "2K") === "3:4 · PNG", "PL1 the folded line says Like picture 1's size");
+  const bar = readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8");
+  const pressS = readFileSync("src/components/studio/play/swap/useSwapPress.ts", "utf8");
+  const pick = readFileSync("src/components/studio/play/ShapePicker.tsx", "utf8");
+  ok(/likeSize: s\.makerId \? undefined : \{ value: swapLikeSizeOf\(settings\.likeSize\), options: SWAP_LIKE_SIZES/.test(bar) && /likeFrom: s\.makerId \? undefined : swapLikeFromOf\(swapLikeSizeOf\(settings\.likeSize\)\)/.test(bar), "PL1 the bar: the Size row under Like picture 1 on Seedream only (another model's resolution row says its own)");
+  ok(/swapLikeFrom\(\(\(f\?\.options \?\? \[\]\) as Opt\[\]\), likeSize\)/.test(pressS) && !/offeredSizeField/.test(pressS) && /likeFrom\(\(field\.options \?\? opts\) as Opt\[\]\)/.test(pick), "PL1 Like picture 1 picks among the model's own sizes (1.5K included), in the press and in the Shape row alike");
+  ok(LIKE_PICTURE === "match" && /\{like && likeSize \? \(/.test(pick), "PL1 the Size row shows only while Like picture 1 is on");
 }
 if (fails.length) {
   console.error(`character-swap golden: ${fails.length} failed, ${pass} passed`);
