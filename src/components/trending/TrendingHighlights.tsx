@@ -26,6 +26,7 @@ import { zipFiles } from "@/lib/zip";
 import { fmtClock, relTime } from "@/lib/trending/format";
 import type { TrendingCopiedItemFile, TrendingHighlight, TrendingHighlightMedia, TrendingMedia, TrendingProfileHighlightsAnswer } from "@/lib/trending/types";
 import { MediaStill } from "@/components/trending/TrendingGrid";
+import { trendingMediaId } from "@/lib/mediaIds";
 
 /** "Download all": files per copy request (the Selbar's chunk — the bar's progress steps) */
 const CHUNK_FILES = 8;
@@ -302,6 +303,8 @@ export function TrendingHighlights({
         ar: 9 / 16,
         ratio: "9:16",
         id: `${n + 1} / ${openHl.media.length}`,
+        // MI1: the stored id — the highlight's, "<id>#<n>" for one of its stories
+        dbId: trendingMediaId(openHl.id, n, openHl.media.length),
         name: `@${handle}`,
         sub: openHl.title || "Highlight",
         seconds: m.duration_seconds ?? 0,

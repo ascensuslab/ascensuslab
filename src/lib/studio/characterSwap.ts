@@ -63,13 +63,13 @@ export const isCharacterSwap = (id: string | null | undefined): boolean => id ==
 // 12-14: the 2K tier + one picture); the Skeleton map is SAM 3's mask + DWPose on the worker (free).
 // PC1: Pose control's writer is Gemini 3.8 Flash (≈ $0.009 a picture, PICTURE_READERS); `neon` stays the picture
 // reader's (the tools, the video swap)
-export const SWAP_PRICES = { neon: PICTURE_READER_USD, writer: pictureReaderOf(POSE_WRITER).usd, depth: 0.002, sam: 0.0055, swap: 0.054, previs: 0.043 } as const;
+export const SWAP_PRICES = { neon: PICTURE_READER_USD, writer: pictureReaderOf(POSE_WRITER).usd, depth: 0.002, sam: 0.0055, swap: 0.054, previs: 0.028 } as const;
 /** PC1: the writer's name, as the Inputs popup says it */
 export const POSE_WRITER_NAME = pictureReaderOf(POSE_WRITER).name;
-/** PC1: what the Control's map costs once per run — Depth map: Depth Anything V2; Room only: + SAM 3; Skeleton: SAM 3;
- *  Previs: one Seedream call. Pure. */
+/** PC1: what the Control's map costs once per run — Depth map: Depth Anything V2; Room only and (PC4) Blurred depth map +
+ *  skeleton: + SAM 3; Previs: one Seedream call (PC4: at 1K). Pure. */
 export const mapUsd = (match: SwapMatch): number =>
-  match === "skeleton" ? SWAP_PRICES.sam : match === "previs" ? SWAP_PRICES.previs : SWAP_PRICES.depth + (match === "body" ? SWAP_PRICES.sam : 0);
+  match === "previs" ? SWAP_PRICES.previs : SWAP_PRICES.depth + (match === "body" || match === "skeleton" ? SWAP_PRICES.sam : 0);
 /** one run: the writer and the Control's map once, the swap per try. Pure. */
 export const swapPressUsd = (tries: number, match: SwapMatch = MATCH_DEFAULT): number =>
   SWAP_PRICES.writer + mapUsd(match) + Math.max(1, tries) * SWAP_PRICES.swap;
@@ -149,11 +149,13 @@ export const SWAP_MATCHES = VIDEO_MATCHES.map((m) => ({ value: m, label: MATCH_W
  *  it is — Motion control's driver on one picture) · Previs (Seedream 5.5 Edit: the picture as grey clay, true to it,
  *  her face's identity stripped). Room only is no longer offered (its old tries still read as "Room only"). Each
  *  preview shows the owner's three benchmark pictures over their maps (his 12-14 ask: "for image, you can show all of
- *  the three examples"; project files pose-control-bench/). */
+ *  the three examples"; project files pose-control-bench/). PC4 (the owner, 12-14: "instead of skeleton we will use depthmap
+ *  blurr + skeleton", "blurred depthmap just as before + skeleton"): Skeleton is now "Blurred depth map + skeleton" —
+ *  Room only's blurred depth map (her place filled from the room) with her DWPose skeleton drawn on it. */
 export type SwapControl = SwapMatch;
 export const SWAP_CONTROLS: readonly { value: SwapControl; label: string; preview: { image: string } }[] = [
   { value: "pose", label: "Depth map", preview: { image: "/previews/character-swap/depth.jpg" } },
-  { value: "skeleton", label: "Skeleton", preview: { image: "/previews/character-swap/skeleton.jpg" } },
+  { value: "skeleton", label: "Blurred depth map + skeleton", preview: { image: "/previews/character-swap/skeleton.jpg" } },
   { value: "previs", label: "Previs", preview: { image: "/previews/character-swap/previs.jpg" } },
 ];
 /** a run's match by the Control's name ("Depth map", "Skeleton"; an old try's "Room only") — the try's tag, the strip's
@@ -312,7 +314,7 @@ export const swapSentLabels = (m: SwapMatch, outfit = false): string[] => [mapLa
 const MAP_SAYS: Readonly<Record<SwapMatch, string>> = {
   body: "SAM 3 cuts the woman out and her place is filled from the room, so Seedream gets the room and her own body",
   pose: "Depth Anything V2 makes the picture's depth map: her pose and framing follow it exactly",
-  skeleton: "SAM 3 finds the woman, her place goes dark with her DWPose skeleton drawn in (body, face, hands), the room stays as it is",
+  skeleton: "Depth Anything V2 makes the depth map, SAM 3 finds the woman and her place is blurred out from the room around her, then her DWPose skeleton (body, face, hands) is drawn on it",
   previs: "Seedream 5.5 Edit turns the picture into grey clay, true to it, with no face identity: her pose, framing and the room follow it",
 };
 
@@ -674,10 +676,11 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const waitingAfterEnd = (st: SwapStepState): SwapStepState => (ended && (st === "waiting" || st === "running") ? "failed" : cancelled && st === "running" ? "waiting" : st);
   // Room only = SAM 3's mask, then the fill: failed when either did, done with the map, running from the mask on
   const m = stateOf(maskStep), r = stateOf(roomStep);
-  // PC1: Skeleton = SAM 3's mask, then the drawing, the same way
+  // PC1: Skeleton = SAM 3's mask, then the drawing, the same way; PC4: the depth map, the mask and the blurred map first
   const k = stateOf(depthStep);
+  const sk = match === "skeleton" ? [stateOf(step("depth")), m, r] : [];
   const depthState: SwapStepState = depthGiven && depthStep?.status !== "done" ? "reused"
-    : match === "skeleton" ? waitingAfterEnd(m === "failed" || k === "failed" ? "failed" : k === "done" ? "done" : m === "running" || k === "running" || m === "done" || m === "reused" ? "running" : "waiting")
+    : match === "skeleton" ? waitingAfterEnd(sk.includes("failed") || k === "failed" ? "failed" : k === "done" ? "done" : k === "running" || sk.some((x) => x === "running" || x === "done") || m === "reused" ? "running" : "waiting")
     : waitingAfterEnd(k);
   const roomState: SwapStepState = roomGiven && roomStep?.status !== "done" ? "reused"
     : waitingAfterEnd(m === "failed" || r === "failed" ? "failed" : r === "done" ? "done" : m === "running" || r === "running" || m === "done" || m === "reused" ? "running" : "waiting");
@@ -693,6 +696,9 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     state === "failed" ? (who ? `${who} failed: ${reason(st)}` : reason(st)) : state === "reused" ? reused : state === "running" ? "Running" : state === "waiting" ? "Waiting" : ok;
   // PC1: a model step's price is its outputs' usd (the row's is 0): Previs's Seedream call; Skeleton's drawing is free
   const mapPrice = match === "previs" ? SWAP_PRICES.previs : match === "skeleton" ? 0 : SWAP_PRICES.depth;
+  // PC4: Blurred depth map + skeleton pays the depth map and SAM 3 (a try from before it: SAM 3 alone)
+  const realDepth = match === "skeleton" ? step("depth") : undefined;
+  const realDepthUsd = realDepth?.status === "done" ? realDepth.usd || (typeof realDepth.outputs?.usd === "number" ? realDepth.outputs.usd : 0) || SWAP_PRICES.depth : 0;
   const depthUsd = depthStep?.status === "done" ? depthStep.usd || (typeof depthStep.outputs?.usd === "number" ? depthStep.outputs.usd : 0) || mapPrice : 0;
   const maskUsd = maskStep?.status === "done" ? maskStep.usd || SWAP_PRICES.sam : 0;
   // PC1: the writer as called (Pose control's: Gemini 3.8 Flash; an older try's: DeepSeek), at its price
@@ -725,7 +731,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     ...(described ? [] : [{
       key: "depth" as const,
       name: ownMap ? controlNameOf(match) : names.depth,
-      line: match === "skeleton" ? line(depthState, `SAM 3 + DWPose · ${usd(maskUsd || SWAP_PRICES.sam)}`, m === "failed" ? maskStep : depthStep, "SAM 3 + DWPose · reused")
+      line: match === "skeleton" ? line(depthState, `${realDepthUsd ? "Depth Anything V2 + " : ""}SAM 3 + DWPose · ${usd(realDepthUsd + (maskUsd || SWAP_PRICES.sam))}`, stateOf(realDepth) === "failed" ? realDepth : m === "failed" ? maskStep : r === "failed" ? roomStep : depthStep, "SAM 3 + DWPose · reused")
         : match === "previs" ? line(depthState, `Seedream 5.5 Edit · ${usd(depthUsd || SWAP_PRICES.previs)}`, depthStep, "Seedream 5.5 Edit · reused", "Seedream 5.5 Edit")
         : line(depthState, `Depth Anything V2 · ${usd(depthUsd || SWAP_PRICES.depth)}`, depthStep, "Depth Anything V2 · reused"),
       note: null, state: depthState, url: depthUrl,

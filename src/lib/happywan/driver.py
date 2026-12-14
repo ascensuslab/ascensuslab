@@ -27,11 +27,14 @@
 #       mesh, so the reel girl's face shape never carries over. A frame with no face stays plain depth. Line widths follow
 #       the mouth's width. Writes `out` (mp4v, the depth video's size and fps, no sound). Prints {"frames", "faces"}.
 #
-#   python driver.py still <picture> <mask> <out.png> [grow]
+#   python driver.py still <picture> <mask> <out.png> [grow] [base]
 #       Pose control's Skeleton (2026-12-14, the owner: Character swap "like motion control" with Skeleton · Previs · Depth
 #       map): the driver's look on one picture. SAM 3's image mask of her, cleaned the same way, DWPose on her box, her
 #       area dark (grown `grow` px, feathered), her skeleton inside (body, face lines, hands), the room around it. Writes
 #       a PNG at the picture's size. Prints {"width", "height", "found", "face", "hands"} (points seen per part).
+#       PC4 (the owner, 12-14: "instead of skeleton we will use depthmap blurr + skeleton", "blurred depthmap just as
+#       before + skeleton"): with `base` (the room-only depth map: her place filled with a blur of the room), the skeleton
+#       is drawn on that map, stretched to the picture's size, and nothing is darkened; DWPose still reads the picture.
 #
 # Models: $POSE_MODELS (the image's /opt/pose/models): MediaPipe's from storage.googleapis.com/mediapipe-models, DWPose's
 # from huggingface.co/yzd-v/DWPose (onnxruntime runs it).
@@ -224,11 +227,15 @@ def clean_mask(M, close):
     return cv2.morphologyEx(m8, cv2.MORPH_CLOSE, close)
 
 
-def draw_her(fr, m8, q, ok, widen, sigma, th):
+def draw_her(fr, m8, q, ok, widen, sigma, th, dark=True):
     """her area dark over the real room (grown, feathered), her skeleton inside it (round 3's colours and widths): the body
-    in OpenPose colours, the face as thin white lines, the hands in orange"""
-    alpha = np.clip(cv2.GaussianBlur(cv2.dilate(m8, widen).astype(np.float32), (0, 0), sigma) * 1.6, 0, 1)[..., None]
-    c = (fr.astype(np.float32) * (1 - alpha)).astype(np.uint8)
+    in OpenPose colours, the face as thin white lines, the hands in orange. `dark` False (PC4): the skeleton on `fr` as
+    it is (the blurred depth map)"""
+    if dark:
+        alpha = np.clip(cv2.GaussianBlur(cv2.dilate(m8, widen).astype(np.float32), (0, 0), sigma) * 1.6, 0, 1)[..., None]
+        c = (fr.astype(np.float32) * (1 - alpha)).astype(np.uint8)
+    else:
+        c = fr.copy()
     B = {mp_id: (q[dw][0], q[dw][1], ok[dw]) for mp_id, dw in DW_BODY.items()}
     B["n"] = ((q[5][0] + q[6][0]) / 2, (q[5][1] + q[6][1]) / 2, ok[5] and ok[6])
     B["h"] = ((q[11][0] + q[12][0]) / 2, (q[11][1] + q[12][1]) / 2, ok[11] and ok[12])
@@ -252,10 +259,10 @@ def draw_her(fr, m8, q, ok, widen, sigma, th):
     return c
 
 
-def still(picture, mask, out, grow):
+def still(picture, mask, out, grow, base=None):
     """Pose control's Skeleton (2026-12-14): the video driver's look on one picture — SAM 3's mask of her cleaned, DWPose
     on her box in it, her area dark (grown `grow` px, feathered), her skeleton inside, the room around it. PNG at the
-    picture's size."""
+    picture's size. PC4: with `base` (the blurred depth map), the skeleton is drawn on it instead, nothing darkened."""
     fr = cv2.imread(picture, cv2.IMREAD_COLOR)
     if fr is None:
         raise SystemExit("The picture could not be read.")
@@ -269,7 +276,13 @@ def still(picture, mask, out, grow):
     else:
         q, sc = np.zeros((133, 2), np.float32), np.zeros(133, np.float32)
     widen = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1, 2 * grow + 1))
-    if not cv2.imwrite(out, draw_her(fr, m8, q, sc > DW_MIN, widen, max(2, grow * 0.6), max(2, W // 180))):
+    canvas = fr
+    if base:
+        b = cv2.imread(base, cv2.IMREAD_COLOR)
+        if b is None:
+            raise SystemExit("The blurred depth map could not be read.")
+        canvas = cv2.resize(b, (W, H), interpolation=cv2.INTER_LINEAR) if b.shape[:2] != (H, W) else b
+    if not cv2.imwrite(out, draw_her(canvas, m8, q, sc > DW_MIN, widen, max(2, grow * 0.6), max(2, W // 180), dark=not base)):
         raise SystemExit("The skeleton picture could not be written.")
     print(json.dumps({"width": W, "height": H, "found": int((sc[:17] > DW_MIN).sum()), "face": int((sc[23:91] > DW_MIN).sum()), "hands": int((sc[91:133] > DW_MIN).sum())}))
 
@@ -346,7 +359,7 @@ if __name__ == "__main__":
         driver(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]) if len(sys.argv) == 6 else 10)
     elif cmd == "face" and len(sys.argv) == 5:
         face_marks(sys.argv[2], sys.argv[3], sys.argv[4])
-    elif cmd == "still" and len(sys.argv) in (5, 6):
-        still(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]) if len(sys.argv) == 6 else 10)
+    elif cmd == "still" and len(sys.argv) in (5, 6, 7):
+        still(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]) if len(sys.argv) >= 6 else 10, sys.argv[6] if len(sys.argv) == 7 else None)
     else:
-        raise SystemExit("usage: driver.py points <clip> | driver <clip> <mask> <out> [grow] | face <clip> <depth> <out> | still <picture> <mask> <out.png> [grow]")
+        raise SystemExit("usage: driver.py points <clip> | driver <clip> <mask> <out> [grow] | face <clip> <depth> <out> | still <picture> <mask> <out.png> [grow] [base]")

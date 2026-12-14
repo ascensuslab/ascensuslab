@@ -10,9 +10,9 @@
 //     (Seedream 5.5 Edit, [room-only depth, face, bust, body], one per try) → swapCheck
 //   Pose (template A): the same without mask and room (skipped): Neon sees the picture alone, Seedream the depth map.
 // Version 3 (PC1, 2026-12-14 — the engine is named "Pose control" in the Studio): two more Controls as `match`:
-//   Skeleton: mask (SAM 3, "woman") → skeleton (the media node's still op: lib/happywan/driver.py still — her place dark,
-//     her DWPose skeleton drawn in, the room as it is) → describe (A's Neon, the picture alone) → … → swaps with
-//     [skeleton, face, bust, body] and skeletonHeader.
+//   Skeleton (PC4: "Blurred depth map + skeleton"): depth → mask (SAM 3, "woman") → room (Room only's blurred depth map)
+//     → skeleton (the media node's still op: lib/happywan/driver.py still — her DWPose skeleton drawn on the blurred
+//     depth map) → describe (the picture alone) → … → swaps with [skeleton, face, bust, body] and skeletonHeader.
 //   Previs: previs (Seedream 5.5 Edit with the picture alone and PREVIS_PROMPT: grey clay, true to it, no face
 //     identity) → describe (A's) → … → swaps with [previs, face, bust, body] and previsHeader.
 //   The steps a Control does not use are skipped. `depth` given = the Control's map to reuse (Skeleton's, Previs's too).
@@ -56,14 +56,14 @@ export const definition: WorkflowDefinition = {
   name: "Pose control",
   slug: SWAP_SLUG,
   version: SWAP_VERSION,
-  description: "Pose control (was Character swap): one picture and her three pictures → her in that picture, by the Control picked: Depth map (Depth Anything V2), Skeleton (SAM 3 + DWPose over the room) or Previs (Seedream 5.5 Edit's grey clay render of the picture); Room only (template B) stays for its old tries. Gemini 3.8 Flash writes the prompt, told the Note; an outfit from her Library is Seedream's last picture. Swap again reuses the steps it is given.",
+  description: "Pose control (was Character swap): one picture and her three pictures → her in that picture, by the Control picked: Depth map (Depth Anything V2), Blurred depth map + skeleton (Room only's blurred depth map with her DWPose skeleton drawn on it) or Previs (Seedream 5.5 Edit's grey clay render of the picture); Room only (template B) stays for its old tries. Gemini 3.8 Flash writes the prompt, told the Note; an outfit from her Library is Seedream's last picture. Swap again reuses the steps it is given.",
   inputs: [
     { key: "place", type: "image", widget: "upload", label: "The picture to reproduce", required: true },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: false },
     { key: "face", type: "image", widget: "upload", label: "Face", required: true, note: "her face, the only face picture" },
     { key: "bodyRefs", type: "list", item: "image", widget: "refs-grid", maxItems: 2, label: "Bust and body", required: true, note: "clothes greyed, the body's face covered" },
     { key: "samPrompt", type: "text", widget: "text", label: "What SAM 3 cuts out", required: false, maxLength: 200, note: "Body match's mask; none = woman" },
-    { key: "match", type: "select", widget: "select", options: ["body", "pose", "skeleton", "previs"], default: "pose", label: "Control", required: false, note: "pose = Depth map (template A) · skeleton = Skeleton · previs = Previs · body = Room only (template B)" },
+    { key: "match", type: "select", widget: "select", options: ["body", "pose", "skeleton", "previs"], default: "pose", label: "Control", required: false, note: "pose = Depth map · skeleton = Blurred depth map + skeleton · previs = Previs (1K) · body = Room only (template B)" },
     { key: "look", type: "json", widget: "json", label: "Her look", required: false, note: "her words in the prompt (characterSwap/look.ts); none = no look words" },
     { key: "size", type: "text", widget: "text", label: "Size", required: true, note: "Seedream's W*H" },
     { key: "params", type: "json", widget: "json", label: "Seedream's other settings", required: false, note: "CS3: its Atlas schema's rows as the bar set them (output format, background …)" },
@@ -82,7 +82,7 @@ export const definition: WorkflowDefinition = {
     { key: "depth", kind: "model", title: "Depth Anything V2", with: { model: SWAP_DEPTH }, retry: RETRY, timeoutS: 1800 },
     { key: "mask", kind: "model", title: "SAM 3 · the woman", with: { model: SWAP_SAM }, retry: RETRY, timeoutS: 1800 },
     { key: "room", kind: "media", title: "Room only", with: { op: "room" }, retry: RETRY, timeoutS: 300 },
-    { key: "skeleton", kind: "media", title: "Skeleton · DWPose", with: { op: "still" }, retry: RETRY, timeoutS: 600 },
+    { key: "skeleton", kind: "media", title: "Skeleton · DWPose on the blurred depth map", with: { op: "still" }, retry: RETRY, timeoutS: 600 },
     { key: "previs", kind: "model", title: "Previs · Seedream 5.5 Edit", with: { model: SWAP_MODEL }, retry: RETRY, timeoutS: 1800 },
     {
       key: "describe", kind: "llm", title: "Gemini writes the prompt",

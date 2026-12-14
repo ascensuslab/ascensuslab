@@ -130,8 +130,9 @@ const STEPS: Record<EngineKindOf, { icon: ReactNode; name: string; model: string
   image: [
     // PC1 (2026-12-14, Pose control): one of the three Controls' maps, then Gemini 3.8 Flash writes the prompt
     { icon: ToolIcon.depth(14), name: "Depth map (a Control)", model: "Depth Anything V2", price: usd(SWAP_PRICES.depth) },
-    { icon: ToolIcon.depth(14), name: "Skeleton (a Control)", model: "SAM 3 + DWPose", price: usd(SWAP_PRICES.sam) },
-    { icon: ToolIcon.depth(14), name: "Previs (a Control)", model: "Seedream 5.5 Edit", price: usd(SWAP_PRICES.previs) },
+    // PC4: Skeleton = the blurred depth map (depth + SAM 3) with her skeleton on it; Previs at 1K
+    { icon: ToolIcon.depth(14), name: "Blurred depth map + skeleton (a Control)", model: "Depth Anything V2 + SAM 3 + DWPose", price: usd(SWAP_PRICES.depth + SWAP_PRICES.sam) },
+    { icon: ToolIcon.depth(14), name: "Previs (a Control)", model: "Seedream 5.5 Edit · 1K", price: usd(SWAP_PRICES.previs) },
     { icon: Icon.spark(13), name: "Meta prompt", model: POSE_WRITER_NAME, price: `≈ ${usd(SWAP_PRICES.writer)}` },
     { icon: ToolIcon.swap(14), name: "Swap", model: "Seedream 5.5 Edit", price: usd(SWAP_PRICES.swap) },
   ],
