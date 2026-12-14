@@ -1,8 +1,9 @@
 // SERVER ONLY — VL1 the playback copy maker (the convention and the rule: src/lib/playCopy.ts).
 // ensurePlayCopy(videoUrl): the copy already there → its URL; else the original's facts (its first 64 KB from the
 // bucket for the box order, ffmpeg's own report for codec, size and rate) → playCopyReason says it plays well as it is →
-// null, nothing written; else ffmpeg encodes the copy BY URL (range requests) into a temp file (+faststart needs a
-// seekable output), and the copy is put beside the original — immutable, If-None-Match so a second writer (the webhook
+// null, nothing written; else the copy is made the way playCopyWay says — "move": the original's bytes with the index
+// moved first (faststart.moveMoovFirst, no re-encode) when the late index is its only fault; "encode": ffmpeg encodes it
+// BY URL (range requests) into a temp file (+faststart needs a seekable output) — and the copy is put beside the original — immutable, If-None-Match so a second writer (the webhook
 // and a reconcile racing) never rewrites a key the edge may already hold. The ORIGINAL is only ever read.
 // It NEVER throws: every failure logs one line and answers null — a missing copy only means the original plays.
 // ffmpeg never auto-probes (posterServer's rule): the demuxer is forced from the extension, only http(s) is allowed.
@@ -14,7 +15,8 @@ import { join } from "node:path";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import ffmpegPath from "ffmpeg-static";
 import { after } from "next/server";
-import { PLAY_MAX_MBPS, PLAY_SCALE, indexIsLate, playCopyCandidate, playCopyKeyOf, playCopyReason, type VideoFacts } from "@/lib/playCopy";
+import { moveMoovFirst } from "@/lib/faststart";
+import { PLAY_MAX_MBPS, PLAY_SCALE, indexIsLate, playCopyCandidate, playCopyKeyOf, playCopyReason, playCopyWay, type VideoFacts } from "@/lib/playCopy";
 import { ownVideoKey } from "@/lib/posterServer";
 import { IMMUTABLE_CACHE, R2_BUCKET, R2_PUBLIC, headR2, r2Client } from "@/lib/r2";
 
@@ -136,7 +138,7 @@ export async function ensurePlayCopy(videoUrl: string, opts: { budgetMs?: number
   const { key, copyKey } = plan;
   const url = `${R2_PUBLIC()}/${copyKey}`;
   if (plan.has) return { url, made: false };
-  if (!plan.reason) return null;
+  if (!plan.reason || !plan.facts) return null;
   let dir: string | null = null;
   try {
     const left = budget - (Date.now() - started);
@@ -144,19 +146,35 @@ export async function ensurePlayCopy(videoUrl: string, opts: { budgetMs?: number
       console.warn(`play copy ${key}: too little time left (${Math.round(left / 1000)} s) — no copy made`);
       return null;
     }
-    dir = await mkdtemp(join(tmpdir(), "play-"));
-    const out = join(dir, "play.mp4");
-    const enc = await runFfmpeg(playCopyArgs(`${R2_PUBLIC()}/${key}`, plan.demuxer, out), left);
-    if (enc.error || enc.timedOut || enc.code !== 0) {
-      console.error(`play copy ${key}: ${enc.error ?? (enc.timedOut ? `the encode took over ${Math.round(left / 1000)} s` : `ffmpeg failed: ${enc.stderr.trim().split("\n").pop() || `exit ${enc.code}`}`)}`);
-      return null;
+    let bytes: Buffer | null = null;
+    let way: "moved" | "encoded" = "encoded";
+    // the late index its only fault: its own bytes with the index first (no re-encode); refused → the encode below
+    if (playCopyWay(plan.facts, plan.bytes) === "move") {
+      const got = await r2Client().send(new GetObjectCommand({ Bucket: R2_BUCKET(), Key: key }), { abortSignal: AbortSignal.timeout(Math.min(left, 60_000)) });
+      const whole = got.Body ? Buffer.from(await got.Body.transformToByteArray()) : null;
+      const moved = whole && whole.length === plan.bytes ? moveMoovFirst(whole) : { why: "the read came back short" };
+      if (moved.buffer) {
+        bytes = moved.buffer;
+        way = "moved";
+      } else console.warn(`play copy ${key}: the index could not be moved (${moved.why}) — encoding instead`);
     }
-    // `out` is a temp-folder join, never a project file: without turbopackIgnore, Turbopack's NFT trace takes the whole
-    // project into every function that imports this (wan/media.ts's rule)
-    const bytes = await readFile(/*turbopackIgnore: true*/ out);
-    if (bytes.length < 1024 || bytes.length >= plan.bytes) {
-      console.warn(`play copy ${key}: the copy (${bytes.length} B) is no lighter than the original (${plan.bytes} B) — not stored`);
-      return null;
+    if (!bytes) {
+      const rest = budget - (Date.now() - started);
+      if (rest < 5_000) return null;
+      dir = await mkdtemp(join(tmpdir(), "play-"));
+      const out = join(dir, "play.mp4");
+      const enc = await runFfmpeg(playCopyArgs(`${R2_PUBLIC()}/${key}`, plan.demuxer, out), rest);
+      if (enc.error || enc.timedOut || enc.code !== 0) {
+        console.error(`play copy ${key}: ${enc.error ?? (enc.timedOut ? `the encode took over ${Math.round(rest / 1000)} s` : `ffmpeg failed: ${enc.stderr.trim().split("\n").pop() || `exit ${enc.code}`}`)}`);
+        return null;
+      }
+      // `out` is a temp-folder join, never a project file: without turbopackIgnore, Turbopack's NFT trace takes the whole
+      // project into every function that imports this (wan/media.ts's rule)
+      bytes = await readFile(/*turbopackIgnore: true*/ out);
+      if (bytes.length < 1024 || bytes.length >= plan.bytes) {
+        console.warn(`play copy ${key}: the copy (${bytes.length} B) is no lighter than the original (${plan.bytes} B) — not stored`);
+        return null;
+      }
     }
     try {
       await r2Client().send(
@@ -168,7 +186,7 @@ export async function ensurePlayCopy(videoUrl: string, opts: { budgetMs?: number
       if (s?.$metadata?.httpStatusCode === 412) return { url, made: false }; // another writer was first: its copy stands
       throw e;
     }
-    console.log(`play copy ${key}: made (${plan.reason}; ${(plan.bytes / 1048576).toFixed(1)} → ${(bytes.length / 1048576).toFixed(1)} MB in ${((Date.now() - started) / 1000).toFixed(1)} s)`);
+    console.log(`play copy ${key}: ${way} (${plan.reason}; ${(plan.bytes / 1048576).toFixed(1)} → ${(bytes.length / 1048576).toFixed(1)} MB in ${((Date.now() - started) / 1000).toFixed(1)} s)`);
     return { url, made: true };
   } catch (e) {
     console.error(`play copy ${key}: ${why(e)}`);

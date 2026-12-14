@@ -7,6 +7,7 @@
 // PLAY_COPY_FFMPEG (a system ffmpeg, where the network needs a proxy the static build cannot use).
 //   npx tsx scripts/ops/play-copies.mts [--write] < urls.txt
 
+import { playCopyWay } from "@/lib/playCopy";
 import { ensurePlayCopy, playCopyPlan } from "@/lib/playCopyServer";
 
 const write = process.argv.includes("--write");
@@ -39,7 +40,7 @@ for (const u of urls) {
     console.log(`fine   ${name} ${words}`);
   } else if (!write) {
     need++;
-    console.log(`would  ${name} ${words} — ${plan.reason}`);
+    console.log(`would  ${name} ${words} — ${plan.reason} → ${playCopyWay(f, plan.bytes)}`);
   } else {
     const r = await ensurePlayCopy(u);
     if (r?.made) made++;

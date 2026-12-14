@@ -5,6 +5,9 @@
 // signed provenance box (C2PA) is kept as sent, OP12 D2 — and runs at 7–23 Mbit/s, most of it H.265 at 1248×1664, so
 // its first frame took 1.0–2.1 s at 40 Mbit/s (others 0.1–0.6 s) and a 23 Mbit/s clip did not play at all at 8 Mbit/s.
 // The copy (720 px short edge, ≤ 4 Mbit/s, index first) of that 32 MB clip is 4.8 MB; its first frame 3–4× sooner.
+// Videos stored before OP12 D2 (12-08) mostly have their index at the end too (236 of the 288 made 11-14 → 12-14, most
+// of them Wan 3.0 Prime reels): one whose only fault that is gets a copy that is its own bytes with the index moved first
+// (playCopyWay "move": no re-encode), the rest the light encode.
 // Pure and client-safe; the maker is src/lib/playCopyServer.ts, the browser's lookup src/lib/playCopyClient.ts.
 
 import { isOwnStorageUrl } from "@/lib/media";
@@ -64,6 +67,16 @@ export function playCopyReason(f: VideoFacts): string | null {
   if (f.mbps !== null && f.mbps > PLAY_HEAVY_MBPS) return `${f.mbps.toFixed(1)} Mbit/s`;
   if (f.codec && f.codec !== "h264") return `${f.codec}, not H.264`;
   return null;
+}
+
+/** How the copy is made, once playCopyReason says one is needed: "move" = the original's own bytes with the index moved
+ *  first (faststart.moveMoovFirst — no re-encode, the same picture and sound, the same size) when the late index is its
+ *  only fault (H.264 at ≤ PLAY_HEAVY_MBPS, ≤ PLAY_MOVE_MAX_BYTES); "encode" = the light H.264 file otherwise. A move the
+ *  file refuses (a provenance box, a layout it cannot read) falls back to the encode. Pure. */
+export const PLAY_MOVE_MAX_BYTES = 60 * 1024 * 1024;
+export function playCopyWay(f: VideoFacts, bytes: number): "move" | "encode" {
+  const lateOnly = f.lateIndex && f.codec === "h264" && f.mbps !== null && f.mbps <= PLAY_HEAVY_MBPS;
+  return lateOnly && bytes <= PLAY_MOVE_MAX_BYTES ? "move" : "encode";
 }
 
 /** the copy's ffmpeg filter: the shorter side down to PLAY_SHORT_EDGE (never up), both sides even */

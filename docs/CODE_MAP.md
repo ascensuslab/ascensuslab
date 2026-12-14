@@ -69,9 +69,9 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
   the id of the row that stores its file (`lib/mediaIds.ts` the rule, pure — `npm run media-ids:golden`; `lib/mediaIdsServer.ts`
   the reads; `POST /api/media/ids`; `components/lightbox/mediaIdStore.ts` the browser's store + `useLightboxId`; `lib/clipboard.ts`
   `writeClipboard`). A page that knows the row sets `LbItem.dbId` (Trending: `trendingMediaId`); `LbItem.id` is only its words.
-- **Playback copies** (VL1 2026-12-14, `docs/changes/2026-12-14-vl1-video-playback-copy.md`): a heavy video (index at the
-  end, > 10 Mbit/s or not H.264 — Seedance 2.5) plays from `<video key>.play.mp4` (H.264 ≤ 720 px short edge, ≤ 4 Mbit/s,
-  index first); the original is only read. `lib/playCopy.ts` the rule, pure — `npm run play-copy:golden`; `lib/playCopyServer.ts`
+- **Playback copies** (VL1 2026-12-14, `docs/changes/2026-12-14-vl1-video-playback-copy.md`): a slow video (index at the
+  end — Seedance 2.5, most stored before 12-08 —, > 10 Mbit/s or not H.264) plays from `<video key>.play.mp4`: its own bytes
+  with the index moved first when that is its only fault, else H.264 ≤ 720 px short edge, ≤ 4 Mbit/s; the original is only read. `lib/playCopy.ts` the rule, pure — `npm run play-copy:golden`; `lib/playCopyServer.ts`
   the maker (`ensurePlayCopy`, after the settle's answer: `wanSettle` → `makePlayCopiesLater`) + `playCopiesOf`;
   `POST /api/media/play`; `components/lightbox/playCopyStore.ts` `usePlaySrc` (the Lightbox's Player, the phone Stage, the
   Studio's big video); backfill `scripts/ops/play-copies.mts` (dry run by default).

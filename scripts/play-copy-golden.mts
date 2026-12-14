@@ -1,7 +1,8 @@
 // Playback copy golden (VL1, 2026-12-14 — Bartolic: "same issues with videos they are slow to load"): offline, pure.
 //   A  the convention (lib/playCopy.ts): which videos may have a copy (our own folders only — never a Trending reel or
 //      a copy), its key and URL, the body POST /api/media/play reads
-//   B  the rule: which originals get one (index at the end, over PLAY_HEAVY_MBPS, not H.264) — the 12-14 measured files
+//   B  the rule: which originals get one (index at the end, over PLAY_HEAVY_MBPS, not H.264) — the 12-14 measured files —
+//      and how (the late index its only fault → its own bytes with the index moved; else the light encode)
 //   C  the box order read off a file's first bytes (indexIsLate), ffmpeg's report read back (reportFacts), the encode's
 //      arguments (playCopyArgs: index first, the ceiling, the shorter side, the first video + sound tracks only)
 //   D  the players (source): the Lightbox (desktop + phone) and the Studio's big video play usePlaySrc's src and steer
@@ -19,6 +20,8 @@ import {
   playCopyKeyOf,
   playCopyReason,
   playCopyUrlOf,
+  playCopyWay,
+  PLAY_MOVE_MAX_BYTES,
   readPlayCopiesBody,
   type VideoFacts,
 } from "@/lib/playCopy";
@@ -71,6 +74,15 @@ check("B5 HappyWan 480p 3.8 Mbit/s plays as it is", playCopyReason(f({ mbps: 3.8
 check("B6 Wan 3.0 720p 9.6 Mbit/s plays as it is", playCopyReason(f({ mbps: 9.6 })), null);
 check("B7 lip-sync 2.2 Mbit/s plays as it is", playCopyReason(f({ mbps: 2.2 })), null);
 check("B8 an unread rate alone never asks for one", playCopyReason(f({ mbps: null })), null);
+// the way: the late index its only fault → its own bytes moved (no re-encode); anything heavier → the light encode
+const MB = 1024 * 1024;
+check("B9 Wan 3.0 Prime before D2: late, 8 Mbit/s H.264 → moved", playCopyWay(f({ lateIndex: true, mbps: 8 }), 9 * MB), "move");
+check("B10 late at exactly the line → moved", playCopyWay(f({ lateIndex: true, mbps: 10 }), 12 * MB), "move");
+check("B11 late and 16.8 Mbit/s → encoded", playCopyWay(f({ lateIndex: true, mbps: 16.8 }), 20 * MB), "encode");
+check("B12 late H.265 → encoded", playCopyWay(f({ lateIndex: true, codec: "hevc", mbps: 6.7 }), 8 * MB), "encode");
+check("B13 late but past the move's size → encoded", playCopyWay(f({ lateIndex: true, mbps: 9 }), PLAY_MOVE_MAX_BYTES + 1), "encode");
+check("B14 heavy with the index first → encoded", playCopyWay(f({ mbps: 13.9 }), 17 * MB), "encode");
+check("B15 an unread rate → encoded (never a blind move)", playCopyWay(f({ lateIndex: true, mbps: null }), 5 * MB), "encode");
 
 // ── C the bytes, the report, the encode ──
 const box = (type: string, size: number) => {
@@ -146,6 +158,9 @@ check("D7 no player plays item.url directly any more", [/className="lb-vid"\s+sr
 check("D8 the settle hands its videos over after the flip (both branches)", (settle.match(/makePlayCopiesLater\(/g) ?? []).length, 2);
 check("D9 … after the row's write, never before", /warmSettledThumbs\(\[mirrored\]\);\s+\/\/ VL1[^\n]*\n\s+if \([^\n]*\) makePlayCopiesLater\(\[mirrored\]/.test(settle) && /warmSettledThumbs\(outputs\.map\(\(o\) => o\.url\)\);\s+\/\/ VL1[^\n]*\n\s+if \(run\.kind === "video"\) makePlayCopiesLater/.test(settle), true);
 check("D10 the lookup is not logged", NOT_LOGGED.includes("/api/media/play"), true);
+const maker = src("src/lib/playCopyServer.ts");
+check("D11 the maker moves first, encodes when the move is refused or not the way", /playCopyWay\(plan\.facts, plan\.bytes\) === "move"[\s\S]*?moveMoovFirst\(whole\)[\s\S]*?if \(!bytes\) \{[\s\S]*?runFfmpeg\(playCopyArgs\(/.test(maker), true);
+check("D12 the maker never writes the original's key (only the copy's, If-None-Match)", [/Key: copyKey, Body: bytes[^\n]*IfNoneMatch: "\*"/.test(maker), (maker.match(/new PutObjectCommand\(/g) ?? []).length], [true, 1]);
 
 console.log(`\nplay-copy golden: ${pass}/${pass + fail} OK`);
 process.exit(fail ? 1 : 0);
