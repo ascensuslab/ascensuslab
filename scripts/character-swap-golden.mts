@@ -59,14 +59,14 @@ import {
   swapOutfitsIn, swapNoteFor, swapNoteSet, SWAP_NOTE_MAX, swapRetry, swapReuse, swapSettingsLine, swapSize, swapTryOf, usd, writeAgainAskedDefinition, writeAgainDefinition, swapPressBodies, SWAP_STOP_AFTER, SWAP_PRICES,
   swapParamsOf, swapWithParam, swapLegacySize, swapSentView, SWAP_PHOTO_TOKEN, SWAP_OWN_FIELDS, swapLikeFrom, seedreamEditUsd, swapSizedUsd,
   swapModelDraftOf, swapSettingRows, swapSentLabels, swapMakerOf, swapWithMaker, swapTakeUsd,
-  SWAP_LIKE_SIZES, swapLikeSizeOf, swapLikeFromOf, swapLikeLine,
+  SWAP_LIKE_SIZES, swapLikeSizeOf, swapLikeFromOf, swapLikeLine, seedreamSizeName, swapHandLine,
 } from "@/lib/studio/characterSwap";
 import { MAKERS, makerForRun, makerOf } from "@/lib/describeGenerate/generators";
 import { moveItem } from "@/lib/studio/moveItem";
 import { tagsIn } from "@/lib/studio/tags";
 import { readCharacterFields } from "@/lib/charactersServer";
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
-import { LIKE_PICTURE, nearestShape, newDraft, openedDraft } from "@/lib/studio/play";
+import { LIKE_PICTURE, nearestShape, newDraft, openedDraft, ratioOf } from "@/lib/studio/play";
 import { APP_WORDS } from "@/lib/activityWords";
 import { existsSync, readFileSync } from "node:fs";
 import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
@@ -1187,12 +1187,12 @@ function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
 // ── PL1 (2026-12-14, the owner on the 2K / 1.5K / 1K test: "should be choosable like picture should also abide by 1.5k
 //    or 1k"): Like picture 1 at 2K (as before), 1.5K or 1K, in each picture's own shape ──
 {
-  ok(JSON.stringify(SWAP_LIKE_SIZES) === '["2K","1.5K","1K"]' && swapLikeSizeOf("1.5K") === "1.5K" && swapLikeSizeOf("3K") === "2K" && swapLikeSizeOf(undefined) === "2K", "PL1 the sizes: 2K (the default) · 1.5K · 1K; anything else = 2K");
+  ok(JSON.stringify(SWAP_LIKE_SIZES) === '["4K","2K","1.5K","1K"]' && swapLikeSizeOf("1.5K") === "1.5K" && swapLikeSizeOf("4K") === "4K" && swapLikeSizeOf("3K") === "2K" && swapLikeSizeOf(undefined) === "2K", "PL1 · PL2 the sizes: 4K · 2K (the default) · 1.5K · 1K; anything else = 2K");
   const k = readSwapSettings({ likeSize: "1.5K" });
   ok(k.likeSize === "1.5K" && readSwapSettings(swapSettingsValue(k)).likeSize === "1.5K" && !("likeSize" in swapSettingsValue(readSwapSettings({}))) && readSwapSettings({}).likeSize === "2K", "PL1 the pick round-trips in the draft (2K = not written)");
   // Seedream 5.5 Edit's own sizes (its Atlas schema, 2026-12-14): 1.5K is among them though the Studio's rows hide it (SZ1b)
   const seed = ["2880*2880", "3264*2448", "2448*3264", "3840*2160", "2160*3840", "3504*2336", "2336*3504", "4368*1872", "2048*2048", "2368*1776", "1776*2368", "2816*1584", "1584*2816", "2496*1664", "1664*2496", "3136*1344", "1536*1536", "1792*1344", "1344*1792", "2048*1152", "1152*2048", "1872*1248", "1248*1872", "2352*1008", "1024*1024", "1152*864", "864*1152", "1424*800", "800*1424", "1248*832", "832*1248", "1568*672"].map((v) => ({ value: v, label: v }));
-  const at = (size: "2K" | "1.5K" | "1K", w: number, h: number) => nearestShape(swapLikeFromOf(size)(seed), w, h)?.value;
+  const at = (size: "4K" | "2K" | "1.5K" | "1K", w: number, h: number) => nearestShape(swapLikeFromOf(size)(seed), w, h)?.value;
   ok(at("2K", 1080, 1440) === "1776*2368" && at("1.5K", 1080, 1440) === "1344*1792" && at("1K", 1080, 1440) === "864*1152", "PL1 a 3:4 picture: 2K 1776×2368 · 1.5K 1344×1792 · 1K 864×1152");
   ok(at("2K", 1080, 1920) === "1584*2816" && at("1.5K", 1080, 1920) === "1152*2048" && at("1K", 1080, 1920) === "800*1424" && at("1.5K", 1000, 1000) === "1536*1536" && at("1K", 1600, 1067) === "1248*832", "PL1 each picture's own shape at the size picked (9:16, 1:1, 3:2)");
   ok(Math.abs(seedreamEditUsd("1344*1792", 4) - 0.052) < 1e-9 && Math.abs(seedreamEditUsd("864*1152", 4) - 0.052) < 1e-9 && Math.abs(seedreamEditUsd("1776*2368", 4) - 0.067) < 1e-9, "PL1 the price follows the size (4 pictures: 1.5K and 1K $0.052 list, 2K $0.067: Atlas's own quote)");
@@ -1208,6 +1208,15 @@ function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
   ok(/likeSize: s\.makerId \? undefined : \{ value: swapLikeSizeOf\(settings\.likeSize\), options: SWAP_LIKE_SIZES/.test(bar) && /likeFrom: s\.makerId \? undefined : swapLikeFromOf\(swapLikeSizeOf\(settings\.likeSize\)\)/.test(bar), "PL1 the bar: the Size row under Like picture 1 on Seedream only (another model's resolution row says its own)");
   ok(/swapLikeFrom\(\(\(f\?\.options \?\? \[\]\) as Opt\[\]\), likeSize\)/.test(pressS) && !/offeredSizeField/.test(pressS) && /likeFrom\(\(field\.options \?\? opts\) as Opt\[\]\)/.test(pick), "PL1 Like picture 1 picks among the model's own sizes (1.5K included), in the press and in the Shape row alike");
   ok(LIKE_PICTURE === "match" && /\{like && likeSize \? \(/.test(pick), "PL1 the Size row shows only while Like picture 1 is on");
+  // ── PL2 (the owner: "doesnt show 1.5k" on a 3:4 picked by hand, then "why does picture not have 4k then?") ──
+  ok(seedreamSizeName("2448*3264") === "4K" && seedreamSizeName("1776*2368") === "2K" && seedreamSizeName("1344*1792") === "1.5K" && seedreamSizeName("864*1152") === "1K" && seedreamSizeName("2880*2880") === "4K" && seedreamSizeName("auto") === "", "PL2 Seedream's sizes by their own tier: 4K · 2K · 1.5K · 1K");
+  const byShape = new Map<string, Set<string>>();
+  for (const o of seed) { const [w, h] = o.value.split("*").map(Number); const r = ratioOf(w, h); byShape.set(r, (byShape.get(r) ?? new Set()).add(seedreamSizeName(o.value))); }
+  ok(byShape.size === 8 && [...byShape.values()].every((n) => n.size === 4), "PL2 every one of Seedream's 8 shapes offers 4K · 2K · 1.5K · 1K, each name once");
+  ok(at("4K", 1080, 1440) === "2448*3264" && at("4K", 1080, 1920) === "2160*3840" && Math.abs(seedreamEditUsd("2448*3264", 4) - 0.111) < 1e-9, "PL2 Like picture 1 at 4K: Seedream's largest in the picture's shape ($0.111 list with 4 pictures)");
+  ok(swapHandLine("3:4 · png · auto", "1344*1792") === "1.5K · 3:4 · png · auto" && swapHandLine("3:4", "1344*1792") === "1.5K · 3:4" && swapHandLine("4K · 3:4 · png", "2448*3264") === "4K · 3:4 · png" && swapHandLine("3:4 · png", null) === "3:4 · png", "PL2 the folded line names a 1.5K picked by hand");
+  ok(/ownSizes: s\.makerId \|\| !s\.sizeOptions \? undefined : \{ options: s\.sizeOptions, nameOf: seedreamSizeName \}/.test(bar) && /: handSize \? handSize/.test(pressS) && /sizeOptions: seedream \? options : null/.test(pressS), "PL2 the bar offers Seedream's own sizes in a shape picked by hand, and the press sends the one picked as it is");
+  ok(/const opts: Opt\[\] = ownSizes \? \[\.\.\.ownSizes\.options\] : \(offered\.options \?\? \[\]\);/.test(pick) && /const cur = own \?\? offeredSizeValue\(/.test(pick), "PL2 the Shape row: the model's own sizes, a picked one stands as picked");
 }
 if (fails.length) {
   console.error(`character-swap golden: ${fails.length} failed, ${pass} passed`);
