@@ -39,7 +39,7 @@ import { draftOfGeneration, genRunOf, genShapeOf } from "@/lib/studio/fromGenera
 import { loadFrom } from "@/components/studio/openFrom";
 import { OPEN_COPY } from "@/components/studio/fromRow";
 import {
-  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, newDraft, openedDraft, readDraft, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioStarts, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, studioKindOf,
+  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, newDraft, openedDraft, readDraft, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioStarts, fittingSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
@@ -681,7 +681,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const pics = useMemo(() => draft?.pictures ?? [], [draft?.pictures]);
   const kind: "image" | "video" = model?.kind === "video" ? "video" : "image";
   // AP1: every setting of the model's schema, from the Studio's starting values (studioStarts) with what was set over them
-  const settings = useMemo(() => (draft && model ? { ...studioStarts(model.fields, kind), ...(draft.settings[model.id] ?? {}) } : {}), [draft, model, kind]);
+  // OW1: a carried choice the model does not offer (an old try's, a list the provider changed) falls back to the start
+  const settings = useMemo(() => (draft && model ? { ...studioStarts(model.fields, kind), ...fittingSettings(model.fields, draft.settings[model.id] ?? {}) } : {}), [draft, model, kind]);
   // the pictures the try sends: the page keeps the ones left out (UR1), the model never gets them
   const used = useMemo(() => usedPictures(pics), [pics]);
   const media = useMemo(() => used.map((p) => ({ url: p.url, kind: p.kind })), [used]);

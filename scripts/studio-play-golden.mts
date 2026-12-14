@@ -431,7 +431,10 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     const r = studioOf(id);
     const panel = panelOf({ fields, kind }, initialValues(fields));
     const media = new Set(panel.media.map((g) => g.field.name));
-    for (const f of fields) if (!f.hidden && f !== panel.prompt && !media.has(f.name) && f.options?.length !== 1 && !r.shown.includes(f.name)) bad.push(`${id} ${f.name}`);
+    // OW1 (2026-12-14): a setting that only matters with another's value (frame_count with a gif) is shown only then
+    const shownWith = (f: FieldSpec) => r.shown.includes(f.name) || (!!f.onlyWith && studioOf(id, { [f.onlyWith.field]: f.onlyWith.value }).shown.includes(f.name));
+    for (const f of fields) if (!f.hidden && f !== panel.prompt && !media.has(f.name) && f.options?.length !== 1 && !shownWith(f)) bad.push(`${id} ${f.name}`);
+    for (const f of fields) if (f.onlyWith && (r.shown.includes(f.name) || f.name in r.body)) bad.push(`${id} ${f.name}: shown or sent without ${f.onlyWith.field} ${f.onlyWith.value}`);
     if ("error" in r.body) { ruleBad.push(`${id}: ${String(r.body.error)}`); continue; }
     for (const f of fields.filter((x) => !x.hidden)) {
       const v = r.body[f.name];
@@ -447,6 +450,47 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     const b = studioOf(id, saved).body;
     return Object.fromEntries(keys.map((k) => [k, b[k] ?? null]));
   };
+  // ── OW1 (2026-12-14): GPT Image 2.6 Flare Edit's try refused ("inputs[6].default: the default must be one of: …") — its
+  // schema's size default 1024x1024 is not in its own list; a carried choice a model does not offer never reaches the run;
+  // frame_count / frame_duration_ms only with a gif ──
+  {
+    const { modelDefinition } = await import("@/lib/workflows/oneStep");
+    const { fittingSettings } = await import("@/lib/studio/play");
+    const { validateInputs } = await import("@/lib/models/validate");
+    const defBad: string[] = [];
+    for (const [id, { kind, fields }] of studio) {
+      for (const i of modelDefinition({ id, name: id, kind, fields }, { advanced: true }).inputs) {
+        if (i.type === "select" && i.default !== undefined && !(i.options ?? []).some((o) => o === i.default)) defBad.push(`${id} ${i.key}=${String(i.default)}`);
+      }
+    }
+    check(`OW1 every Studio model's one-step definition (${studio.size}): no default outside its options`, defBad, []);
+    const flare = "openai/gpt-image-2.6-flare/edit";
+    const size = studio.get(flare)!.fields.find((f) => f.name === "size")!;
+    const flareFields = studio.get(flare)!.fields;
+    check("OW1 Flare Edit: the schema's size 1024x1024 (not in its list) is no default; his 1K · 4:3 goes as 1024x768; an old 1024x1024 is never sent — the page (fittingSettings) starts it on the start shape, the form alone (inputsOf) leaves it out", [
+      size.default ?? null, size.options!.some((o) => o.value === "1024x1024"),
+      pick(flare, ["size"], { size: "1024x768" }), pick(flare, ["size"], { size: "1024x1024" }),
+      fittingSettings(flareFields, { size: "1024x1024", quality: "high", output_format: "tiff" }),
+      sentSettings(flareFields, { ...studioStarts(flareFields, "image"), ...fittingSettings(flareFields, { size: "1024x1024" }) }, null, "image").settings.size,
+    ], [null, false, { size: "1024x768" }, { size: null }, { quality: "high" }, "2160x2880"]);
+    const frames = (saved: Record<string, string>) => {
+      const r = studioOf(flare, saved);
+      return [r.shown.filter((n) => n.startsWith("frame_")), r.body.frame_count ?? null, r.body.frame_duration_ms ?? null];
+    };
+    const body = (inputs: Record<string, unknown>) => {
+      const r = validateInputs({ id: flare, fields: studio.get(flare)!.fields.filter((f) => f.name !== "images") } as unknown as CatalogModel, inputs, { userId: "u" });
+      return r.ok ? [r.body.frame_count ?? null, r.body.frame_duration_ms ?? null] : r.errors;
+    };
+    check("OW1 GPT Image 2.6 Frame count / Frame duration: rows and sent only with a gif; the provider's body leaves a filled one out otherwise", [
+      frames({}), frames({ output_format: "webp" }), frames({ output_format: "gif" }),
+      body({ prompt: "x", frame_count: 9, frame_duration_ms: 200 }), body({ prompt: "x", output_format: "gif", frame_count: 17, frame_duration_ms: 100 }),
+      ["openai/gpt-image-2.6-flare/text-to-image", "openai/gpt-image-2.6-sunburst/edit", "openai/gpt-image-2.6-sunburst/text-to-image"].map((id) => studio.get(id)!.fields.filter((f) => f.onlyWith).map((f) => f.name)),
+    ], [
+      [[], null, null], [[], null, null], [["frame_count", "frame_duration_ms"], 9, 200],
+      [null, null], [17, 100],
+      [["frame_count", "frame_duration_ms"], ["frame_count", "frame_duration_ms"], ["frame_count", "frame_duration_ms"]],
+    ]);
+  }
   check("AP1 Wan 2.7 Pro image: the fold = every setting; n 1, thinking on, seed random", [studioOf("alibaba/wan-2.7-pro/image-edit").shown.includes("thinking_mode"), pick("alibaba/wan-2.7-pro/image-edit", ["n", "thinking_mode", "seed"])], [true, { n: 1, thinking_mode: true, seed: -1 }]);
   check("ST1 GPT Image 2: quality high, PNG; GPT Image 2.6: quality max", [pick("openai/gpt-image-2-developer/edit", ["quality", "output_format"]), pick("openai/gpt-image-2.6-sunburst/edit", ["quality", "n"])], [{ quality: "high", output_format: "png" }, { quality: "max", n: 1 }]);
   check("ST1 Nano Banana 2.1: thinking high, its pictures read in high detail, web search as before (off)", pick("google/nano-banana-2.1-developer/edit", ["thinking_level", "media_resolution", "enable_web_search"]), { thinking_level: "high", media_resolution: "high", enable_web_search: false });
@@ -539,11 +583,14 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
       "alibaba/wan-2.7/image-edit": ["2K 1776*2352", "1K 880*1184"],
       "alibaba/wan-2.7-pro/image-edit": ["2K 1776*2352", "1K 880*1184"],
     }]);
-    check("FM2 Wan 2.7 / 2.7 Pro image-edit in the Studio: unset 3:4 2K, a picked W*H as picked, an old saved 1K / 2K sent as saved (Atlas's own enum: picture 1's format at that class); which models", [
+    // OW1 (2026-12-14) repin: an old saved 1K / 2K was sent as saved, but the Studio's run definition offers only the W*H
+    // sizes, so that run was refused ("Size (size) is one of 1776*2352, … — not "1K""); now a choice the field does not
+    // offer goes as its default (the start: 3:4 2K)
+    check("FM2 Wan 2.7 / 2.7 Pro image-edit in the Studio: unset 3:4 2K, a picked W*H as picked, an old saved 1K / 2K (not offered: the run refused it) as the default 3:4 2K; which models", [
       pick("alibaba/wan-2.7/image-edit", ["size"]), pick("alibaba/wan-2.7-pro/image-edit", ["size"], { size: "1536*2720" }),
       pick("alibaba/wan-2.7-pro/image-edit", ["size"], { size: "1K" }), pick("alibaba/wan-2.7-pro/image-edit", ["size"], { size: "2K" }),
       [isWan27ImageEdit("alibaba/wan-2.7/image-edit"), isWan27ImageEdit("alibaba/wan-2.7-pro/image-edit"), isWan27ImageEdit("alibaba/wan-2.7/text-to-image"), isWan27ImageEdit("qwen-image-3.0/edit")],
-    ], [{ size: "1776*2352" }, { size: "1536*2720" }, { size: "1K" }, { size: "2K" }, [true, true, false, false]]);
+    ], [{ size: "1776*2352" }, { size: "1536*2720" }, { size: "1776*2352" }, { size: "1776*2352" }, [true, true, false, false]]);
     // FM2: the Lab's own input check lets Wan 2.7 / 2.7 Pro image-edit's "W*H" through to Atlas
     const { validateInputs } = await import("@/lib/models/validate");
     const sizeErrs = (id: string, fields: FieldSpec[], size: string) => {

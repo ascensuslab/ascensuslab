@@ -28,6 +28,10 @@
 // A third result path, an unknown submit endpoint, or no paths → `unsupported: "<why>"` (listed, never run); the
 // fields are still normalised. The provider's own name never reaches a description, a default or a readme
 // (scrubProvider).
+// A default the field cannot hold is dropped (MU2 for numbers; OW1 for any value outside a field's options — GPT Image 2.6
+// Flare Edit's schema says size "1024x1024" while its own list leaves it out, so every run was refused before it started).
+// OW1: a setting that only matters with another's value (ONLY_WITH) carries `onlyWith` when the model has that other
+// setting with that value among its options.
 // `x-hidden` is NOT hidden here: the provider's form hides e.g. flux's `size`, but the agent gets full access and
 // nothing forces a value. Input-level allOf / oneOf / not (conditional requirements) are left to the provider's own
 // validation.
@@ -254,6 +258,8 @@ function toField(entryId: string, name: string, raw: Obj, required: boolean): Fi
   // a number default the field cannot hold (outside its range, not one of its values) is dropped: the form starts on its
   // own fallback and a run that leaves the field out gets the provider's default — never a default the workflow refuses
   if (numeric && typeof f.default === "number" && !defaultFits(f.default, p, options)) delete f.default;
+  // OW1 (2026-12-14): the same for any default outside the field's options (GPT Image 2.6 Flare Edit's size "1024x1024")
+  if (f.default !== undefined && options?.length && !options.some((o) => o.value === f.default)) delete f.default;
   const isArray = type === "array";
   const items = isObj(p.items) ? p.items : undefined;
   const asUpload = (accept: Accept): FieldSpec => {
@@ -432,7 +438,26 @@ export function normalizeSchema(entry: Pick<CatalogEntry, "id" | "kind">, json: 
     const f = toField(entry.id, name, raw, required.has(name));
     if (f) fields.push(f);
   }
+  markOnlyWith(fields);
   return { endpoint: paths.endpoint, resultPath: paths.resultPath, fields, ...(paths.unsupported ? { unsupported: paths.unsupported } : {}) };
+}
+
+/** OW1 (2026-12-14, Bartolic: "remove it then when gif is not selected"): settings that do something only while another
+ *  holds one value — the schema's own words for GPT Image 2.6: "Only with output_format gif … Ignored for any other output
+ *  format". By name, so every model with the pair behaves the same. */
+const ONLY_WITH: Readonly<Record<string, { field: string; value: string }>> = {
+  frame_count: { field: "output_format", value: "gif" },
+  frame_duration_ms: { field: "output_format", value: "gif" },
+};
+
+/** OW1: `onlyWith` on each ONLY_WITH setting whose other setting is there and offers that value */
+function markOnlyWith(fields: FieldSpec[]): void {
+  for (const f of fields) {
+    const rule = ONLY_WITH[f.name];
+    if (!rule) continue;
+    const other = fields.find((x) => x.name === rule.field);
+    if (other?.options?.some((o) => o.value === rule.value)) f.onlyWith = { field: rule.field, value: rule.value };
+  }
 }
 
 /** every x-ui-component value the schema uses that KNOWN_UI does not map (the sync's drift report) */
