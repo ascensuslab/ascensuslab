@@ -33,3 +33,15 @@ no run has `audio`, so nothing changes.
 **Gates:** tsc, eslint, `voice-engine:golden`, `workflows:worker:golden` VW (o)–(r) (the real recipe, (r) with the recipe from
 before VE8), the Studio, dubbing and voice goldens, build. Nothing real was generated.
 **Migration?** No. The recipe changed: the worker deploys with the app.
+
+## VE8b · Reel lengths are read when the Studio opened in a background tab
+
+**Bug.** Opened in a background tab, the Studio never got its reels' lengths, so Generate had no price for the whole
+visit: Chrome puts off media loading in a tab not shown yet, and the detached `<video>` elements never answered.
+
+**Now** (`lib/studio/mediaRead.ts`, pure; `useMediaSize.ts`): a video's read starts once the tab is visible, its element
+is held until it answers and let go after. Nothing in 10 s of visible time → opened again, 3 times at most, then null.
+6 videos at once. A null video is read again on a later mount or when the tab is shown again, 30 s apart at least, and
+stays null meanwhile (no "Reading…" again). Pictures are read as before.
+
+**Gates:** `voice-engine:golden` VE8b. **Migration?** No.

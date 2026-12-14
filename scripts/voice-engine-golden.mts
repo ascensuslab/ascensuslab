@@ -30,6 +30,7 @@ import { isSpent, lipWhy, resumableOf, resumeLipOf, resumeUsd, resumedBy, voiceR
 import { tryOfRun } from "@/lib/studio/stripRead";
 import { voicePress } from "@/app/api/studio/voice/_press";
 import type { WorkflowRunRow, WorkflowStepRow } from "@/lib/workflows/types";
+import { READ_AGAIN_MS, READ_WAIT_MS, keptReads, readPatiently, slots, type OpenFile, type ReadEnv } from "@/lib/studio/mediaRead";
 
 let n = 0;
 const ok = (name: string, f: () => void) => {
@@ -687,6 +688,143 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
     } finally {
       console.error = log;
     }
+  });
+}
+// ── VE8b: the reels' lengths are read when the Studio opened in a background tab (lib/studio/mediaRead.ts) ──
+{
+  const okLater = async (name: string, f: () => Promise<void>) => {
+    await f();
+    n++;
+    console.log(`  ✓ ${name}`);
+  };
+  const flush = async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  };
+  /** a tab and its clock, moved by hand */
+  const tab = (shown: boolean) => {
+    let at = 0;
+    const timers = new Set<{ at: number; f: () => void }>();
+    const subs = new Set<() => void>();
+    const env: ReadEnv = {
+      visible: () => shown,
+      onVisibility: (f) => (subs.add(f), () => void subs.delete(f)),
+      now: () => at,
+      later: (f, ms) => {
+        const t = { at: at + ms, f };
+        timers.add(t);
+        return () => void timers.delete(t);
+      },
+    };
+    const go = async (ms: number) => {
+      at += ms;
+      for (const t of [...timers]) if (t.at <= at && timers.delete(t)) t.f();
+      await flush();
+    };
+    const show = async (v: boolean) => {
+      shown = v;
+      for (const f of [...subs]) f();
+      await flush();
+    };
+    return { env, go, show, left: () => timers.size + subs.size };
+  };
+  /** a file that answers at its `at`-th opening (0 = never) */
+  const file = (answerAt: number, v: number | null = 12) => {
+    const s = { opened: 0, released: 0 };
+    const open: OpenFile<number> = (answer) => {
+      s.opened++;
+      if (s.opened === answerAt) void Promise.resolve().then(() => answer(v));
+      return () => void s.released++;
+    };
+    return { s, open };
+  };
+  const result = <T,>(p: Promise<T>) => {
+    const r: { v?: T } = {};
+    void p.then((v) => (r.v = v));
+    return r;
+  };
+
+  await okLater("VE8b: a hidden tab opens nothing; shown, the file is read and let go", async () => {
+    const t = tab(false);
+    const f = file(1);
+    const r = result(readPatiently(f.open, t.env));
+    await t.go(10 * READ_WAIT_MS);
+    assert.deepEqual([f.s.opened, r.v], [0, undefined]);
+    await t.show(true);
+    assert.deepEqual([f.s.opened, f.s.released, r.v], [1, 1, 12]);
+    assert.equal(t.left(), 0, "no timer and no listener left");
+  });
+  await okLater("VE8b: nothing comes → opened again, the second one answers; hidden time is not counted", async () => {
+    const t = tab(true);
+    const f = file(2);
+    const r = result(readPatiently(f.open, t.env));
+    await t.go(READ_WAIT_MS - 1000);
+    await t.show(false);
+    await t.go(5 * READ_WAIT_MS);
+    await t.show(true);
+    await t.go(999);
+    assert.deepEqual([f.s.opened, r.v], [1, undefined]);
+    await t.go(1);
+    assert.deepEqual([f.s.opened, f.s.released, r.v], [2, 2, 12]);
+    assert.equal(t.left(), 0);
+  });
+  await okLater("VE8b: gives up after 3 openings (null); a failure is an answer at once; an opening that answers or throws at once", async () => {
+    const t = tab(true);
+    const f = file(0);
+    const r = result(readPatiently(f.open, t.env));
+    await flush();
+    await t.go(READ_WAIT_MS);
+    await t.go(READ_WAIT_MS);
+    assert.deepEqual([f.s.opened, r.v], [3, undefined]);
+    await t.go(READ_WAIT_MS);
+    assert.deepEqual([f.s.opened, f.s.released, r.v], [3, 3, null]);
+    const bad = file(1, null);
+    assert.equal(await readPatiently(bad.open, t.env), null);
+    assert.deepEqual([bad.s.opened, bad.s.released], [1, 1]);
+    let gone = 0;
+    assert.equal(await readPatiently<number>((answer) => (answer(7), () => void gone++), t.env), 7);
+    assert.equal(gone, 1);
+    assert.equal(await readPatiently<number>(() => { throw new Error("no element"); }, t.env), null);
+    assert.equal(t.left(), 0);
+  });
+  await okLater("VE8b: 6 files at once; silent ones go behind the others", async () => {
+    const t = tab(true);
+    const slot = slots(6);
+    const silent = Array.from({ length: 6 }, () => file(0));
+    const good = Array.from({ length: 14 }, () => file(1));
+    const rs = [...silent, ...good].map((f) => result(readPatiently(f.open, t.env, { slot })));
+    await flush();
+    assert.deepEqual([silent.every((f) => f.s.opened === 1), good.some((f) => f.s.opened)], [true, false]);
+    for (let i = 0; i < 20; i++) await flush();
+    await t.go(READ_WAIT_MS);
+    for (let i = 0; i < 20; i++) await flush();
+    assert.ok(rs.slice(6).every((r) => r.v === 12), "the 14 good ones are read in the next round");
+    await t.go(READ_WAIT_MS);
+    await t.go(READ_WAIT_MS);
+    assert.ok(rs.slice(0, 6).every((r) => r.v === null));
+  });
+  await okLater("VE8b: a null is read again later, not at once, and stays null until it works; a size and a picture are kept", async () => {
+    let at = 0;
+    let asked = 0;
+    let told = 0;
+    let next: number | null = null;
+    const k = keptReads<number, "image" | "video">({ ask: async () => (asked++, next), again: (kind) => kind === "video", now: () => at });
+    const off = k.onRead(() => told++);
+    assert.ok(!k.seen.has("a"), "missing = still reading");
+    const both = [k.read("a", "video"), k.read("a", "video")];
+    assert.deepEqual([await Promise.all(both), asked, k.seen.get("a")], [[null, null], 1, null]);
+    assert.deepEqual([await k.read("a", "video"), asked], [null, 1], "not hammered");
+    at += READ_AGAIN_MS;
+    next = 9;
+    const p = k.read("a", "video");
+    assert.equal(k.seen.get("a"), null, "still null while it is read again");
+    assert.deepEqual([await p, asked, k.seen.get("a"), k.seen.size, k.count(), told], [9, 2, 9, 1, 2, 2]);
+    at += READ_AGAIN_MS;
+    assert.deepEqual([await k.read("a", "video"), asked], [9, 2]);
+    next = null;
+    await k.read("p", "image");
+    at += READ_AGAIN_MS;
+    assert.deepEqual([await k.read("p", "image"), asked], [null, 3], "a picture is read once per visit, as before");
+    off();
   });
 }
 console.log(`voice-engine golden: ${n}/${n}`);

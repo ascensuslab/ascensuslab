@@ -92,7 +92,7 @@ import CompareLightbox from "@/components/lightbox/CompareLightbox";
 import { plainLbItem } from "@/components/lightbox/compareModel";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { useMediaSize } from "./useMediaSize";
+import { mediaReads, useMediaSize } from "./useMediaSize";
 import { usePromptGrow } from "./usePromptGrow";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
 import { useTeam } from "@/lib/useTeam";
@@ -756,6 +756,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     const have = new Set(pics.map((p) => p.url));
     return [...pics, ...extra.filter((p) => !have.has(p.url) && (have.add(p.url), true))];
   }, [describeOn, scOn, hwOn, pics, dRefs, dCloth, scLb, hwLb]);
+  const sizesRead = mediaReads();
   const lbItems = useMemo<LbItem[]>(
     () =>
       lbPics.map((p, i) => {
@@ -780,7 +781,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       }),
     // sizes: the shared map, read again on each render the reads cause
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lbPics, sizes, sizes.size],
+    [lbPics, sizes, sizesRead],
   );
   // DU1: the Duration's "Auto" = the reference video's length (@Video1, read from the file's metadata in the browser)
   const refVideo = used.find((p) => p.kind === "video");
