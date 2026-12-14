@@ -41,6 +41,11 @@ export const CANDID_COPY = {
   pickReading: "Reading…",
   pickOlder: "Show older",
   pickTile: (i: number, on: boolean) => `${on ? "Untick" : "Tick"} generation ${i}`,
+  // CA2: her Content Tracker photos, picked there
+  fromCt: "From Content Tracker",
+  ctBlocked: "Your browser blocked the Content Tracker window",
+  ctBlockedDetail: "Allow pop-ups for this site, then try again.",
+  ctFailed: (n: number) => (n === 1 ? "A photo could not be added" : `${n} photos could not be added`),
   // after an add
   added: (n: number) => `${n} added to her candid photos`,
   addFailed: "The photo could not be added",
@@ -122,4 +127,12 @@ export function candidLightboxItems(
       },
     };
   });
+}
+
+/** the photos that could not be added, in one line: "{name}: {why}" — a reason they share is said once. Pure. */
+export function ctFailedDetail(failed: readonly { name: string; error: string }[]): string {
+  const why = [...new Set(failed.map((f) => f.error))];
+  if (failed.length > 1 && why.length === 1) return why[0];
+  const said = failed.slice(0, 3).map((f) => `${f.name}: ${f.error}`);
+  return [...said, ...(failed.length > 3 ? [`and ${failed.length - 3} more`] : [])].join(" · ");
 }

@@ -417,6 +417,8 @@ const write = <T>(method: ApiMethod, url: string, body: unknown) => {
     invalidate(CHARACTERS_KEY);
   });
 };
+/** the same for a character write whose words live elsewhere (CA2: lib/ctExport/photosClient.ts) */
+export { write as characterWrite };
 
 /** The user's characters, newest first, assets grouped by role, default outfit embedded. Through the client cache:
  *  callers at the same moment share one GET; a list read in the last 15 s answers at once, an older one answers at once

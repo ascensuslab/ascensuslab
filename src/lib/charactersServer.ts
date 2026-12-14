@@ -52,7 +52,7 @@ import { checkBodyLook, readBodyLook, type BodyLook } from "@/lib/bodyLook";
 import { checkLook, readStoredLook } from "@/lib/characterSwap/look";
 import { checkKrea2Config, readKrea2Config } from "@/lib/krea2/loras";
 import { isOwnStorageUrl } from "@/lib/media";
-import { probePicture, type PictureFacts } from "@/lib/picturePreflight";
+import { probePicture, sniffPicture, type PictureFacts } from "@/lib/picturePreflight";
 import { OWN_STORAGE_ROOTS, isOwnStorageFile, isUnderStoragePrefix, storageKeySegments } from "@/lib/storagePath";
 import { createHash } from "node:crypto";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
@@ -746,6 +746,25 @@ export async function copyIntoHerFolder(userId: string, ownerIds: readonly strin
   const key = candidCopyKey(userId, characterId, srcKey, version, ext);
   if (key === srcKey || (await headR2(key))) return { url: `${R2_PUBLIC()}/${key}` };
   return copyInR2(srcKey, key, { contentType: type, ifMatch: head.etag });
+}
+
+const hash20 = (v: string | Buffer): string => createHash("sha256").update(v).digest("hex").slice(0, 20);
+/** CA2: where a Content Tracker photo goes: …/candids/ct-<hash of its id>-<hash of its bytes>.<ext> — the same photo twice → the
+ *  same key; its file changed over there → another. Pure. */
+export const candidCtKey = (userId: string, characterId: string, ctId: string, bytes: Buffer, ext: string): string =>
+  `${characterPrefix(userId, characterId)}/candids/ct-${hash20(ctId)}-${hash20(bytes)}.${ext}`;
+
+/** CA2: a Content Tracker photo's original, as read, into her folder byte for byte (there already → not written again) →
+ *  its URL, or why not in words. The type is the bytes' own, never the name's or the sender's. The caller has checked she
+ *  is the account's. */
+export async function putIntoHerFolder(userId: string, characterId: string, ctId: string, bytes: Buffer): Promise<{ url: string } | { error: string }> {
+  const type = `image/${sniffPicture(bytes).format}`;
+  const ext = CANDID_TYPES[type];
+  if (!ext) return { error: COPY_FROM_NOT_PICTURE };
+  const { R2_PUBLIC, headR2, putBytesToR2 } = await import("@/lib/r2");
+  const key = candidCtKey(userId, characterId, ctId, bytes, ext);
+  if (await headR2(key)) return { url: `${R2_PUBLIC()}/${key}` };
+  return { url: (await putBytesToR2(key, bytes, type)).url };
 }
 
 /** What addCharacterAsset takes (already read by the caller). */

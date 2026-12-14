@@ -37,7 +37,7 @@
 //   waveform, ◯▶, the time, Download · Open); none (or the listing not read) → the empty tile.
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAmbient } from "@/components/shell/Ambient";
@@ -67,6 +67,9 @@ import {
   type CharacterWithAssets,
 } from "@/lib/characters";
 import { apiCall } from "@/lib/apiCall";
+import { onCtPick, openCtPick, type CtPick } from "@/lib/ctExport/photoPick";
+import { ctNamesOf } from "@/lib/ctExport/photos";
+import { addCtPhotos } from "@/lib/ctExport/photosClient";
 import { parallel } from "@/lib/parallel";
 import { thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
@@ -80,7 +83,7 @@ import { CharacterPic } from "./Characters";
 import MadeWith, { finalGenerationsOf } from "./MadeWith";
 import References, { type LabelPending, type PendingUpload, type UseOption } from "./References";
 import CandidPhotos from "./CandidPhotos";
-import { CANDID_COPY, generationPicksOf, type GenerationPick } from "./candidsModel";
+import { CANDID_COPY, ctFailedDetail, generationPicksOf, type GenerationPick } from "./candidsModel";
 import TemplatesView from "./TemplatesView";
 import { CHARACTER_TABS, CH_COPY, libraryHref, shortCharacterId, tagsOf, withName, withoutName, type CharacterTab, type UseNames } from "./characterModel";
 import { SLOT_COPY, ambientPicture, filledSlots, pageMeta, placeFiles, slotAssets } from "./slotsModel";
@@ -234,7 +237,11 @@ const UPLOAD_PCT = 70;
  *  copied into her candid photos (`copyFrom`, no file — the server copies it) */
 type Upload =
   | ({ file: File; preview?: string } & ({ slot: number; replace: string | null } | { label: string } | { candid: true }))
-  | { copyFrom: string; name: string; preview: string };
+  | { copyFrom: string; name: string; preview: string }
+  // CA2: a Content Tracker photo the server brings in (`ct` = its answer: null = added, else why not — said by the caller)
+  | { ct: Promise<string | null>; name: string; preview: string };
+/** a picture going up with no preview of its own */
+const NO_PREVIEW = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 const withoutSlots = (f: ReadonlyMap<number, number>, ns: readonly number[]): ReadonlyMap<number, number> => {
   if (!ns.some((n) => f.has(n))) return f;
   const next = new Map(f);
@@ -507,7 +514,7 @@ export default function CharacterPage({ id }: { id: string }) {
           uid: it.uid,
           slot: "slot" in it ? it.slot : null,
           ...("label" in it ? { label: it.label } : {}),
-          ...("candid" in it || "copyFrom" in it ? { candid: true } : {}),
+          ...("candid" in it || "copyFrom" in it || "ct" in it ? { candid: true } : {}),
           preview: it.preview,
           name: nameOf(it),
           pct: 0,
@@ -531,6 +538,14 @@ export default function CharacterPage({ id }: { id: string }) {
           set({ pct: 100, done: true });
           return;
         }
+        if ("ct" in it) {
+          set({ pct: UPLOAD_PCT });
+          const why = await it.ct;
+          if (why !== null) throw new Error(why);
+          recordedAt.current.set(it.uid, seq.current);
+          set({ pct: 100, done: true });
+          return;
+        }
         const sz = await imageSize(it.preview);
         const url = await uploadFile(it.file, { scope: { kind: "refs", characterId }, onProgress: (f) => set({ pct: Math.round(f * UPLOAD_PCT) }) });
         set({ pct: UPLOAD_PCT });
@@ -547,6 +562,7 @@ export default function CharacterPage({ id }: { id: string }) {
       } catch (e) {
         setPending((p) => p.filter((x) => x.uid !== it.uid));
         URL.revokeObjectURL(it.preview);
+        if ("ct" in it) return;
         const n = "slot" in it ? it.slot : null;
         if (n !== null) setFailed((f) => new Map(f).set(n, it.uid));
         toast({
@@ -604,6 +620,28 @@ export default function CharacterPage({ id }: { id: string }) {
     if (!cur || candidsNotYet() || !picks.length) return;
     void uploadMany(cur.id, picks.map((p) => ({ copyFrom: p.url, name: p.name, preview: thumbUrl(p.url, 400) })));
   }
+  /** CA2: From Content Tracker — it opens in its own window; the photos picked there come back to addCandidsFromCt */
+  function pickFromCt() {
+    const cur = cRef.current;
+    if (!cur || candidsNotYet()) return;
+    if (!openCtPick({ id: cid, name: cur.name, names: ctNamesOf(cur) }, phone)) toast({ title: CANDID_COPY.ctBlocked, detail: CANDID_COPY.ctBlockedDetail });
+  }
+  /** her Content Tracker photos → her candid photos: the server brings each original in, byte for byte; the ones that could
+   *  not be added are said together. false = not taken (the Content Tracker keeps the selection) */
+  function addCandidsFromCt(picks: readonly CtPick[]): boolean {
+    if (candidsNotYet()) return false;
+    const sent = addCtPhotos(cid, picks.map((p) => p.id));
+    const answerOf = (p: CtPick) => sent.get(p.id) ?? Promise.resolve(null);
+    void uploadMany(cid, picks.map((p) => ({ ct: answerOf(p), name: p.name, preview: p.thumb ?? NO_PREVIEW })));
+    void Promise.all(picks.map(async (p) => ({ name: p.name, error: await answerOf(p) }))).then((answers) => {
+      const failed = answers.flatMap((a) => (a.error === null ? [] : [{ name: a.name, error: a.error }]));
+      if (failed.length) toast({ title: CANDID_COPY.ctFailed(failed.length), detail: ctFailedDetail(failed) });
+    });
+    return true;
+  }
+  // here, not in Candid photos: the photos are taken whatever tab of her page is open
+  const takeCtPicks = useEffectEvent(addCandidsFromCt);
+  useEffect(() => onCtPick(cid, (picks) => takeCtPicks(picks)), [cid]);
   /** Remove photo · Keep — the row goes (into the Trash), the file stays in storage */
   async function removeCandid(a: CandidPhoto) {
     const ok = await confirmDialog({
@@ -877,6 +915,7 @@ export default function CharacterPage({ id }: { id: string }) {
                 generations={{ picks, hasMore: made.hasMore, loadingMore: made.loadingMore, loadMore: () => void made.loadMore() }}
                 onAddFiles={addCandidFiles}
                 onAddFrom={addCandidsFrom}
+                onPickCt={pickFromCt}
                 onRemove={(a) => void removeCandid(a)}
               />
             ),

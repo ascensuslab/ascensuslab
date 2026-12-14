@@ -148,6 +148,7 @@
     "save-guard:golden": "tsx scripts/save-guard-golden.mts",
     "saved:pin-backfill": "tsx scripts/saved-pin-backfill.mts",
     "ct:golden": "tsx scripts/ct-export-golden.mts",
+    "candid-ct:golden": "tsx scripts/candid-ct-golden.mts",
     "native-export:golden": "tsx scripts/native-export-golden.mts",
     "blueprints:golden": "tsx scripts/blueprints-golden.mts",
     "studio:play-golden": "tsx --require ./scripts/lib/css-stub.cjs scripts/studio-play-golden.mts",

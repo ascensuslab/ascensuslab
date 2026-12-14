@@ -3,8 +3,9 @@
 // Her candid photos (CA1, 2026-12-13): the References tab's third view (References · Templates · Candid photos). One plain
 // list — no slots, no labels, no tags on a tile: each photo whole on its tile at its own shape (rows 220 high at 1440, 132
 // on the phone), in her order; a click / tap opens the shared Lightbox on the set; Options (1440 — hover and keyboard
-// focus) → Download original · Remove photo. After them two dashed tiles: Add photos (several files) and From her
-// generations (her finished pictures, ticked and added — the server copies each into her folder, byte for byte). A photo
+// focus) → Download original · Remove photo. After them the dashed tiles: Add photos (several files), From her
+// generations (her finished pictures, ticked and added — the server copies each into her folder, byte for byte) and, for a
+// person connected in Settings › Trend Hub, From Content Tracker (CA2: it opens there, lib/ctExport/photoPick.ts). A photo
 // going up shows at 50 % with the 2 px bar, as a slot's. The head's Upload and a drop of files anywhere on References add
 // photos too while this view is on (References.tsx). The words and the lightbox's set: candidsModel.ts.
 
@@ -17,6 +18,7 @@ import { peopleNames } from "@/lib/team";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useTeam } from "@/lib/useTeam";
 import type { CandidPhoto, CharacterWithAssets } from "@/lib/characters";
+import { useCtGate } from "@/components/ctExport/useCtStatus";
 import Portal from "./Portal";
 import { menuKeys, useMenu } from "./refMenu";
 import { CANDID_COPY, candidLightboxItems, candidRatioOf, type GenerationPick } from "./candidsModel";
@@ -45,7 +47,7 @@ const Tick = () => (
   </svg>
 );
 
-export default function CandidPhotos({ c, photos, pending, working, phone = false, generations, onAddFiles, onAddFrom, onRemove }: {
+export default function CandidPhotos({ c, photos, pending, working, phone = false, generations, ctOn, onAddFiles, onAddFrom, onPickCt, onRemove }: {
   c: Pick<CharacterWithAssets, "id" | "name">;
   photos: readonly CandidPhoto[];
   /** the photos going up / being copied in (PendingUpload with `candid`) */
@@ -54,13 +56,19 @@ export default function CandidPhotos({ c, photos, pending, working, phone = fals
   working: ReadonlySet<string>;
   phone?: boolean;
   generations: CandidGenerations;
+  /** the golden's: the Content Tracker tile on (the app reads the person's gate) */
+  ctOn?: boolean;
   onAddFiles: (files: File[]) => void;
   onAddFrom: (picks: GenerationPick[]) => void;
+  /** CA2: open the Content Tracker to pick from; absent = no such tile */
+  onPickCt?: () => void;
   onRemove: (a: CandidPhoto) => void;
 }) {
   const [menu, setMenu] = useState<{ id: string; end: boolean } | null>(null);
   const [lb, setLb] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  // the export's gate: the person connected in Settings › Trend Hub, else no tile
+  const gate = useCtGate();
   const fileInput = useRef<HTMLInputElement>(null);
   const team = useTeam();
   const people = useMemo(() => peopleNames(team.people), [team.people]);
@@ -137,6 +145,12 @@ export default function CandidPhotos({ c, photos, pending, working, phone = fals
         <Plus size={phone ? 16 : 14} />
         {CANDID_COPY.fromGenerations}
       </button>
+      {onPickCt && (ctOn ?? gate.connected) && (
+        <button type="button" className="ch-addref ch-cadd" data-add="candid-ct" onClick={onPickCt}>
+          <Plus size={phone ? 16 : 14} />
+          {CANDID_COPY.fromCt}
+        </button>
+      )}
       <input
         ref={fileInput}
         type="file"
