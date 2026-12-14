@@ -10,6 +10,7 @@ import "@/components/saved/saved.css"; // SO1: Save to… — the lightbox's row
 import "@/components/blueprints/blueprints.css"; // CTM1: the Native Export panel's dropdowns (bits.tsx Menu)
 import "@/components/ctExport/ctExport.css"; // CT2b: Send to Content Tracker (the dialogs, a tile's mark, the lightbox's button)
 import "@/components/ui/hoverTip.css"; // CT4: every tool explains itself on hover (ui/HoverTips)
+import "@/components/ui/filters/filters.css"; // UF1: the Filter's Made by (Saved's people dropdown)
 import FeedNext from "@/components/feed/FeedNext";
 import { createAdminClient } from "@/lib/supabase/server";
 import { trashReadyServer } from "@/lib/saved/trash";

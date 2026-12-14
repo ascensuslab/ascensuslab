@@ -434,17 +434,26 @@ export function feedItemsOf(
 }
 
 // ── the filter (empty = everything) ──
+/** UF1: who made an output — the person's id (FeedNext: starterOf's `by`); null = not recorded (an output made before
+ *  the team's own logins, 2026-11-05) */
+export type WhoMade = (it: FeedItem) => string | null;
+const nobody: WhoMade = () => null;
+/** The filter: each set empty = everything. `maker` (UF1) = the person picked under Made by (their id; null = everyone):
+ *  an output whose maker is not recorded never matches a person. */
 export function filterItems(
   items: readonly FeedItem[],
   characters: ReadonlySet<string>,
   statuses: ReadonlySet<FeedStatus>,
   kinds: ReadonlySet<FeedKind> = new Set(),
+  maker: string | null = null,
+  whoMade: WhoMade = nobody,
 ): FeedItem[] {
   return items.filter(
     (it) =>
       (statuses.size === 0 || statuses.has(it.status)) &&
       (kinds.size === 0 || kinds.has(it.video ? "video" : "image")) &&
-      (characters.size === 0 || it.names.some((n) => characters.has(n.toLowerCase()))),
+      (characters.size === 0 || it.names.some((n) => characters.has(n.toLowerCase()))) &&
+      (maker === null || whoMade(it) === maker),
   );
 }
 

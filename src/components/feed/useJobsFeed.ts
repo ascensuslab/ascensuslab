@@ -25,8 +25,10 @@
 //   once (Move to Trash).
 // - `refresh` = the hydrate's select once more — useFeedJobs calls it (≤ once per FALLBACK_MS) when a queued card's run
 //   made its row and no row of it is here. Queued cards are never in this state (useQueuedRuns).
-// - `loadOlder({ kind?, characterId? })` reads the next 100 OLDER rows of that kind (feedKindShape) and / or character
-//   (characterRowsFilter), through the Feed's filters, merged like every read. The cursors are the RAW created_at strings
+// - `loadOlder({ kind?, characterId?, by? })` reads the next 100 OLDER rows of that kind (feedKindShape) and / or
+//   character (characterRowsFilter) and / or, UF1 (2026-12-14), maker (`started_by = by`: the person's rows — the column
+//   is stamped on every row from its run, supabase/2026-12-14-uf1-generations-maker.sql), through the Feed's filters,
+//   merged like every read. The cursors are the RAW created_at strings
 //   (Postgres keeps microseconds; Job's ms would lose them) + the row's id (twins share a created_at: olderThanFilter; an
 //   older page is ordered by created_at, then id). Every read notes its oldest under its key (olderKey: hydrate/reread →
 //   `all|` — ordered by created_at alone, so the next page starts AT that time); a key's
@@ -85,7 +87,7 @@ import { createFirstTake, feedFirstPass, goneOf } from "@/components/feed/feedFi
 import { noteRunsRead } from "@/components/feed/useFeedRuns";
 import { noteGeneration } from "@/components/originals/outputCounts";
 import { takeFeedFirst } from "@/lib/early/feedEarly";
-import { noteOldest, olderCursor, olderKey, olderThanFilter, type OlderCursor, type OlderKind, type OlderState, type OlderTarget } from "@/components/feed/olderRows";
+import { noteOldest, olderCursor, olderKey, olderThanFilter, type OlderCursor, type OlderState, type OlderTarget } from "@/components/feed/olderRows";
 
 const creditsChanged = () => window.dispatchEvent(new Event("credits-changed"));
 
@@ -433,20 +435,21 @@ export function useJobsFeed(trashReady = false) {
     if (rows.length) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
   }, [trashReady, noteRows, readMark]);
 
-  // the next older page of a kind and / or a character (see the header); false only when the read failed
+  // the next older page of a kind and / or a character and / or a maker (see the header); false only when the read failed
   const inFlight = useRef<Set<string>>(new Set());
   const loadOlder = useCallback(
-    async ({ kind, characterId }: OlderTarget = {}): Promise<boolean> => {
-      const key = olderKey(kind, characterId);
+    async ({ kind, characterId, by }: OlderTarget = {}): Promise<boolean> => {
+      const key = olderKey(kind, characterId, by);
       if (inFlight.current.has(key) || older[key] === "done") return true;
-      const cursor = olderCursor(cursors, kind, characterId);
+      const cursor = olderCursor(cursors, kind, characterId, by);
       if (!cursor) return true; // the first hydrate has not answered: nothing to read below yet
       inFlight.current.add(key);
       setOlderOf(key, "loading");
       try {
         const supabase = createClient();
         const page = (trash: boolean, old: boolean, cols: ListColumns) => {
-          const q = feedKindShape(feedFilter(supabase.from("generations").select(cols).is("archived_at", null).is("dismissed_at", null), trash), kind, old);
+          const shaped = feedKindShape(feedFilter(supabase.from("generations").select(cols).is("archived_at", null).is("dismissed_at", null), trash), kind, old);
+          const q = by ? shaped.eq("started_by", by) : shaped;
           return (characterId ? q.or(characterRowsFilter(characterId)) : q)
             .or(olderThanFilter(cursor))
             // OP8 (PF-8): the same bound as a plain filter beside the .or(…), so the planner can start the created_at
@@ -477,15 +480,15 @@ export function useJobsFeed(trashReady = false) {
     },
     [trashReady, noteRows, setOlderOf, older, cursors],
   );
-  /** where the older pages of (kind, character) stand — "done" too while there is no cursor yet */
+  /** where the older pages of (kind, character, maker) stand — "done" too while there is no cursor yet */
   const olderOf = useCallback(
-    (kind?: OlderKind, characterId?: string): OlderState => older[olderKey(kind, characterId)] ?? (olderCursor(cursors, kind, characterId) ? "more" : "done"),
+    ({ kind, characterId, by }: OlderTarget = {}): OlderState => older[olderKey(kind, characterId, by)] ?? (olderCursor(cursors, kind, characterId, by) ? "more" : "done"),
     [older, cursors],
   );
-  /** FG1: the oldest row the reads of (kind, character) reached without a gap — the Feed shows nothing below it, so a
-   *  row another read brought (a Realtime update of an old row, another filter's older page) never lands in the middle
-   *  of what is shown; the next older page lowers it. null = no read has answered yet. */
-  const floorOf = useCallback((kind?: OlderKind, characterId?: string): OlderCursor | null => olderCursor(cursors, kind, characterId), [cursors]);
+  /** FG1: the oldest row the reads of (kind, character, maker) reached without a gap — the Feed shows nothing below it,
+   *  so a row another read brought (a Realtime update of an old row, another filter's older page) never lands in the
+   *  middle of what is shown; the next older page lowers it. null = no read has answered yet. */
+  const floorOf = useCallback(({ kind, characterId, by }: OlderTarget = {}): OlderCursor | null => olderCursor(cursors, kind, characterId, by), [cursors]);
 
   // Slow fallback while anything is active — covers local dev (no reachable webhook) and dropped Realtime connections:
   // the active rows by id every tick; the reconcile every RECONCILE_MS; one tick at a time.
