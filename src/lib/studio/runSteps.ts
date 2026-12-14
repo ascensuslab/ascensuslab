@@ -214,6 +214,8 @@ function hwReadText(r: StepRead | undefined): string | null {
   for (const x of Array.isArray(j.props) ? j.props : []) if (isObj(x)) lines.push(`Prop picture ${x.picture}: ${str(x.what)}${str(x.replaces) ? ` · replaces ${str(x.replaces)}` : " · added to the scene"}`);
   // OF8: what it adds to the prompt's lines
   for (const x of Array.isArray(j.additions) ? j.additions : []) if (isObj(x) && str(x.text).trim()) lines.push(`Added to ${str(x.line)}: ${str(x.text).trim()}`);
+  // OF11: its OUTFIT rewrite for the notes (the prompt step shows whether it went in)
+  if (str(j.outfit_line).trim()) lines.push(`OUTFIT rewritten for your notes: ${str(j.outfit_line).trim()}`);
   return lines.join("\n") || null;
 }
 
