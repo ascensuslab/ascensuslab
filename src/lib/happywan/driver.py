@@ -33,8 +33,12 @@
 #       area dark (grown `grow` px, feathered), her skeleton inside (body, face lines, hands), the room around it. Writes
 #       a PNG at the picture's size. Prints {"width", "height", "found", "face", "hands"} (points seen per part).
 #       PC4 (the owner, 12-14: "instead of skeleton we will use depthmap blurr + skeleton", "blurred depthmap just as
-#       before + skeleton"): with `base` (the room-only depth map: her place filled with a blur of the room), the skeleton
-#       is drawn on that map, stretched to the picture's size, and nothing is darkened; DWPose still reads the picture.
+#       before + skeleton"): with `base` (the picture's depth map), her area of the depth map is blurred (SAM 3's mask
+#       grown BLUR_GROW of the long side, a Gaussian blur of BLUR_SIGMA, feathered BLUR_FEATHER) and the skeleton is
+#       drawn on that, at the picture's size; nothing is darkened; DWPose still reads the picture. PC5 (the owner, 12-14:
+#       "why is it so dark? It's supposed to be just a depth map and blurred … remove the black thing"): the map was Room
+#       only's (her place FILLED from the room, near-black where the room behind her is far); now her own depth stays,
+#       only blurred.
 #
 # Models: $POSE_MODELS (the image's /opt/pose/models): MediaPipe's from storage.googleapis.com/mediapipe-models, DWPose's
 # from huggingface.co/yzd-v/DWPose (onnxruntime runs it).
@@ -259,10 +263,28 @@ def draw_her(fr, m8, q, ok, widen, sigma, th, dark=True):
     return c
 
 
+# PC5: her area on the depth map — grown, blurred, feathered — as shares of the long side
+BLUR_GROW, BLUR_SIGMA, BLUR_FEATHER = 0.025, 0.03, 0.01
+
+
+def blur_her(d, m8):
+    """PC5: the depth map `d` (BGR) with her area (`m8`, 0/1) blurred: grown BLUR_GROW, a Gaussian of BLUR_SIGMA (done at a
+    quarter size), blended in over a BLUR_FEATHER edge; the rest of the map as it is"""
+    H, W = d.shape[:2]
+    L, s = max(W, H), 4
+    w, h = max(1, W // s), max(1, H // s)
+    g = max(1, int(BLUR_GROW * L))
+    grown = cv2.dilate(m8.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * g + 1, 2 * g + 1)))
+    blurred = cv2.resize(cv2.GaussianBlur(cv2.resize(d, (w, h), interpolation=cv2.INTER_AREA), (0, 0), BLUR_SIGMA * L / s), (W, H), interpolation=cv2.INTER_LINEAR)
+    a = np.clip(cv2.resize(cv2.GaussianBlur(cv2.resize(grown.astype(np.float32), (w, h), interpolation=cv2.INTER_AREA), (0, 0), BLUR_FEATHER * L / s), (W, H), interpolation=cv2.INTER_LINEAR), 0, 1)[..., None]
+    return (d.astype(np.float32) * (1 - a) + blurred.astype(np.float32) * a).astype(np.uint8)
+
+
 def still(picture, mask, out, grow, base=None):
     """Pose control's Skeleton (2026-12-14): the video driver's look on one picture — SAM 3's mask of her cleaned, DWPose
     on her box in it, her area dark (grown `grow` px, feathered), her skeleton inside, the room around it. PNG at the
-    picture's size. PC4: with `base` (the blurred depth map), the skeleton is drawn on it instead, nothing darkened."""
+    picture's size. PC4/PC5: with `base` (the depth map), her area of it blurred and the skeleton drawn on that, nothing
+    darkened."""
     fr = cv2.imread(picture, cv2.IMREAD_COLOR)
     if fr is None:
         raise SystemExit("The picture could not be read.")
@@ -280,8 +302,8 @@ def still(picture, mask, out, grow, base=None):
     if base:
         b = cv2.imread(base, cv2.IMREAD_COLOR)
         if b is None:
-            raise SystemExit("The blurred depth map could not be read.")
-        canvas = cv2.resize(b, (W, H), interpolation=cv2.INTER_LINEAR) if b.shape[:2] != (H, W) else b
+            raise SystemExit("The depth map could not be read.")
+        canvas = blur_her(cv2.resize(b, (W, H), interpolation=cv2.INTER_LINEAR) if b.shape[:2] != (H, W) else b, m8)
     if not cv2.imwrite(out, draw_her(canvas, m8, q, sc > DW_MIN, widen, max(2, grow * 0.6), max(2, W // 180), dark=not base)):
         raise SystemExit("The skeleton picture could not be written.")
     print(json.dumps({"width": W, "height": H, "found": int((sc[:17] > DW_MIN).sum()), "face": int((sc[23:91] > DW_MIN).sum()), "hands": int((sc[91:133] > DW_MIN).sum())}))

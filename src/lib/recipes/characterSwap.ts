@@ -173,14 +173,16 @@ export const characterSwap: Recipe = {
     let maskUrl = "";
     if (match === "skeleton" || match === "previs") {
       if (match === "skeleton") {
-        // PC4 (the owner: "blurred depthmap just as before + skeleton"): the depth map, SAM 3's mask, Room only's blurred
-        // depth map (her place filled from the room), then her DWPose skeleton drawn on that map
+        // PC4 (the owner: "blurred depthmap just as before + skeleton"): the depth map, SAM 3's mask, then her DWPose
+        // skeleton drawn on the depth map; PC5 ("It's supposed to be just a depth map and blurred … remove the black
+        // thing"): the still op blurs her area of the depth map itself (Room only's fill went near-black where the room
+        // behind her is far), so the room step is skipped
         if (givenDepth) await skipAll("depth", "mask", "room", "skeleton");
         else {
           const depth = str((await node("depth", { model: SETTINGS.depthModel, image: place })).url);
           maskUrl = await mask();
-          const blurred = str((await node("room", { op: "room", depth, mask: maskUrl })).url);
-          image1 = str((await node("skeleton", { op: "still", image: place, mask: maskUrl, base: blurred, grow: SETTINGS.skeletonGrow })).url);
+          await skipAll("room");
+          image1 = str((await node("skeleton", { op: "still", image: place, mask: maskUrl, base: depth, grow: SETTINGS.skeletonGrow })).url);
         }
         await skipAll("previs");
       } else {
