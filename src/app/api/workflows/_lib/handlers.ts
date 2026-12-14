@@ -100,7 +100,7 @@ import { PROVIDERS, gpuWorkersOfRun, noKeysText, providerOf, providersOf, provid
 import { GPU_DEFAULT_WORKER } from "@/lib/workflows/runpodWorkerList";
 import { actorOf, type TeamRole } from "@/lib/team";
 import type { CapRefusal } from "@/lib/memberCap";
-import { MAX_ORIGINALS, agencyFilesOf, originalsOf } from "@/lib/originals";
+import { MAX_ORIGINALS, agencyFilesOf, originalsOf, studioOfUse } from "@/lib/originals";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -1007,7 +1007,9 @@ async function startRun(
 
   // ── 2. the run (its row is the first write) ──
   // OG1: the Trending originals it was given (its inputs' copies, its Studio page's pictures) — the tiles' use counts
-  const originals = [...new Set([...originalsOf(values, itemValues, meta.studio), ...(await d.originalsOfFiles(admin, agencyFilesOf(values, itemValues, meta.studio)))])].slice(0, MAX_ORIGINALS);
+  // (TB1: an Enhance's bar as pressed is not counted: studioOfUse)
+  const usedPage = studioOfUse(meta.studio);
+  const originals = [...new Set([...originalsOf(values, itemValues, usedPage), ...(await d.originalsOfFiles(admin, agencyFilesOf(values, itemValues, usedPage)))])].slice(0, MAX_ORIGINALS);
   const run = await d.createRun(admin, {
     ...(isUuid(body.id) ? { id: body.id.toLowerCase() } : {}),
     ...(startedBy ? { startedBy } : {}),

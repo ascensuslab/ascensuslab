@@ -50,6 +50,15 @@ export function originOfUrl(url: string): Origin | null {
   return m ? { id: m[1], n: Number(m[2]) } : null;
 }
 
+/** TB1: the part of a run's Studio page that counts for the originals — all of it but an Enhance's `bar` (the bar it was
+ *  pressed from, kept to go back to: a prompt written is no use of the pictures in it; its Generate counts them) */
+export function studioOfUse(studio: unknown): unknown {
+  if (!studio || typeof studio !== "object" || Array.isArray(studio) || !("bar" in studio)) return studio;
+  const { bar: _bar, ...rest } = studio as Record<string, unknown>;
+  void _bar;
+  return rest;
+}
+
 /** every original a run's values name (its inputs, its Studio page — any depth): copies by their key, pictures by their
  *  `origin`; each once, in the order met, at most MAX_ORIGINALS */
 export function originalsOf(...values: unknown[]): string[] {

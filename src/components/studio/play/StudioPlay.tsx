@@ -140,7 +140,10 @@ import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
 import type { StudioTry } from "./useStudioRuns";
 import { appTagOf, missingTags, normalizeTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
 import { fieldWords, sentOfInputs, settingValueOf, type SentView } from "@/lib/studio/sentView";
-import type { EnhanceRef } from "@/lib/studio/enhance";
+import { enhanceBarKey, enhanceBarOf, enhancedDraftOf, enhancedPrompt, isEnhanceStamp, type EnhanceRef } from "@/lib/studio/enhance";
+import { readToolStamp } from "@/lib/studio/helperTools";
+import { readHelperStamp } from "@/lib/studio/helper";
+import { studioHref } from "@/lib/studio/studioHref";
 import { descriptionOf, readStoredLook } from "@/lib/characterSwap/look";
 import { readKrea2Config } from "@/lib/krea2/loras";
 // MC1: the Studio as Claude sees it, and the badge beside the title
@@ -351,6 +354,14 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     addTryRef.current({ ...opened, session: to, visit: visitOf(opened.id, sessList.find((x) => x.id === to), Date.now()) });
     queueMicrotask(() => setOpened(null));
   }, [opened, sessList, sessOpenId, pickSession, adoptTry]);
+  // TB1: an Enhance opened from the running-jobs tray (no try): the session it was pressed in, while it is there
+  const [wantSession, setWantSession] = useState<string | null>(null);
+  useEffect(() => {
+    if (!wantSession || sessList === null) return;
+    const to = holderOf(wantSession, sessList)?.id ?? null;
+    queueMicrotask(() => setWantSession(null));
+    if (to && to !== sessOpenId) pickSession(to);
+  }, [wantSession, sessList, sessOpenId, pickSession]);
   const templates = useTemplates();
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
   const [tplShow, setTplShow] = useState<string | null>(null);
@@ -387,6 +398,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // NT1: a hand-off that arrives while the Studio is open (a tray row clicked here) runs the effect below again; the
   // effect itself reads window.location and applies each query once (urlHanded)
   const urlQuery = useSearchParams()?.toString() ?? "";
+  // TB1: a tray row's run, opened by ?show= below: what it was started with, back in the bar (set further down, once the
+  // tools and Enhance are there)
+  const backRef = useRef<(runId: string, v: RunView, base: StudioDraft) => void>(() => {});
   // NT1: a try put on show lands on Output (not a source tab, not the session in full)
   const { showOutput } = side;
   const { set: setSessFull } = sessView;
@@ -534,20 +548,24 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       return;
     }
     if (show) {
-      // NT1: the try on show in its own session (the same put-in as ?open=), the bar as it was left
+      // NT1: the try on show in its own session (the same put-in as ?open=); TB1: and what it was started with back in the
+      // bar (backRef). An Enhance is no try: the bar it was pressed from, the enhanced prompt in the box
       const runId = show;
       const take = showTake;
       getRun(runId)
         .then((v) => {
-          if (v.workflow.slug === "carousel" || isCarouselRun(v.studio)) {
-            setOpened({ id: runId, at: Date.parse(v.createdAt) || Date.now(), model: CAROUSEL_ENGINE, template: null, original: null, session: sessionOfStamp(v.studio) });
-          } else {
-            const t = tryOfRun(runId, v.createdAt, { studio: v.studio as { model?: unknown; template?: unknown } });
-            setOpened(t);
+          if (!isEnhanceStamp(v.studio)) {
+            if (v.workflow.slug === "carousel" || isCarouselRun(v.studio)) {
+              setOpened({ id: runId, at: Date.parse(v.createdAt) || Date.now(), model: CAROUSEL_ENGINE, template: null, original: null, session: sessionOfStamp(v.studio) });
+            } else {
+              const t = tryOfRun(runId, v.createdAt, { studio: v.studio as { model?: unknown; template?: unknown } });
+              setOpened(t);
+            }
+            setSel(take !== null ? `${runId}#${take}` : runId);
+            showOutput();
+            setSessFull(false);
           }
-          setSel(take !== null ? `${runId}#${take}` : runId);
-          showOutput();
-          setSessFull(false);
+          backRef.current(runId, v, base);
         })
         .catch((e: unknown) => toast({ kind: "err", title: "Not shown", detail: e instanceof Error ? e.message : String(e) }))
         .finally(() => router.replace(BASE));
@@ -608,6 +626,16 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       .then(setCharacters)
       .catch(() => setCharacters([]));
   }, []);
+  // TB1: her three pictures as a Character swap try got them, once the characters are read (its Use again's overrides)
+  const [wantHer, setWantHer] = useState<{ cid: string | null; her: HerThree } | null>(null);
+  useEffect(() => {
+    if (!wantHer || characters === null) return;
+    const own = herThree(characters.find((c) => c.id === wantHer.cid) ?? null);
+    queueMicrotask(() => {
+      setWantHer(null);
+      setHerSwap({ cid: wantHer.cid, pics: herOverridesOf(wantHer.her, own) });
+    });
+  }, [wantHer, characters]);
 
   const swapOn = isCharacterSwap(draft?.model);
   // CB2: the Carousel (the Nano Banana carousel: one picture of her → her positions)
@@ -885,6 +913,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       ...(sounds.takes ? sounds.list.flatMap((x, i) => (sounds.tags[i] ? [{ tag: sounds.tags[i], url: x.url, kind: "audio" as const }] : [])) : []),
     ];
   }, [pics, sounds.takes, sounds.list, sounds.tags]);
+  // TB1: the bar as a try's stamp holds it, every picture (the left-out ones too) — kept with an Enhance, so its row in the
+  // running-jobs tray opens this setup again
+  const barTpl = draft?.template ? (templates.list?.find((t) => t.id === draft.template!.id) ?? null) : null;
+  const enhanceBar = useMemo(() => (draft && modelId ? { ...stampOf(draft, barTpl), pictures: draft.pictures } : null), [draft, modelId, barTpl]);
   const enhance = useEnhance(!!modelId && !!model, {
     studio: engineKind,
     model: model?.name ?? "",
@@ -903,6 +935,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       tools.clearMark();
       return true;
     },
+    bar: enhanceBar,
+    open: (runId) => router.push(studioHref(engineKind, new URLSearchParams({ show: runId }))),
   });
 
   // ── pictures ──
@@ -1200,6 +1234,66 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     promptFlush.current?.();
     void enhanceRef.current();
   }, []);
+
+  // TB1 (2026-12-14, the owner: "whenever there's an item [in the] queue, it should take me to whatever the inputs were
+  // there"): a row of the running-jobs tray opens what it was started with. A try: on show in its session (the hand-off
+  // above) and its inputs back in the bar as its own Use again puts them (a plain model's or an engine's stamp, Character
+  // swap's / Describe & generate's / Krea 2's, the Carousel's, a tool's). An Enhance: the bar it was pressed from with the
+  // enhanced prompt in the box (still writing: it lands there). The toast's Undo puts the bar from before back; nothing runs.
+  useLayoutEffect(() => {
+    backRef.current = (runId, v, base) => {
+      const st = v.studio;
+      const herBefore = herSwap;
+      const undo = {
+        label: "Undo",
+        run: () => {
+          setDraftState(base);
+          setHerSwap(herBefore);
+        },
+      };
+      if (isEnhanceStamp(st)) {
+        const bar = enhanceBarOf(st);
+        const answer = v.status === "done" ? enhancedPrompt(v.outputs?.text) : "";
+        if (!bar) {
+          const copy = answer ? { action: { label: "Copy the prompt", run: () => void navigator.clipboard?.writeText(answer).catch(() => {}) } } : {};
+          return toast({ kind: "err", title: "Its inputs were not kept", detail: "This Enhance was pressed before its inputs were kept with it.", ...copy });
+        }
+        const d = enhancedDraftOf(bar, answer, base);
+        setDraftState(d);
+        tools.clearMark();
+        setWantSession(sessionOfStamp(st));
+        if (answer) {
+          enhance.reopened(bar.prompt, d.prompt);
+          return toast({ kind: "ok", title: "Your Enhance, with its inputs", detail: "The model, pictures and settings you pressed it with, the enhanced prompt in the box. Nothing is spent until you press Generate.", action: undo });
+        }
+        if (v.status === "queued" || v.status === "running") {
+          enhance.resume(runId, { from: bar.prompt, key: enhanceBarKey(bar), llm: typeof st?.model === "string" ? st.model : "" });
+          return toast({ kind: "ok", title: "Back to its inputs", detail: "The enhanced prompt goes in the box once it is written.", action: undo });
+        }
+        return toast({ kind: "err", title: "Not enhanced", detail: `${v.error ?? "The call failed."} Its inputs are back in the bar.`, action: undo });
+      }
+      // a Cut-out / Depth map / Prompt try: its tool's bar
+      const helper = readHelperStamp((st as { helper?: unknown } | undefined)?.helper);
+      const toolBack = { input: readToolStamp(st), helper: st?.page === "helper" ? helper : null };
+      if (toolBack.input || toolBack.helper) {
+        if (!tools.againOf(toolBack, "Its try", toolBack.helper ? runId : undefined)) return;
+        return toast({ kind: "ok", title: "Its inputs are back in the bar", detail: "What it was made from. Nothing is spent until you press the button.", action: undo });
+      }
+      let d: StudioDraft | null;
+      let her: HerThree | null = null;
+      if (v.workflow.slug === "carousel" || isCarouselRun(st)) d = carouselDraftOf(base, v);
+      else {
+        const got = customUseAgainOf(v, base);
+        const t = tryOfRun(runId, v.createdAt, { studio: st as { model?: unknown } | undefined });
+        d = got?.draft ?? openedDraft({ studio: st, inputs: v.inputs, model: t.model || null, characterId: null }, base, templates.list);
+        her = got?.her ?? null;
+      }
+      if (!d) return toast({ kind: "err", title: "Its inputs were not read", detail: "It is on show; the bar stays as it was." });
+      setDraftState(d);
+      if (her) setWantHer({ cid: d.characterId, her });
+      toast({ kind: "ok", title: "Its inputs are back in the bar", detail: "What it was started with: the engine, her, the pictures, the prompt and the settings. Nothing is spent until you press Generate.", action: undo });
+    };
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // GN1: a held ⌘↵ is one press (no auto-repeat runs)

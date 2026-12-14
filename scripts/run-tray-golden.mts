@@ -44,13 +44,13 @@ ok("… without her when the run names nobody", () => assert.equal(href({ page: 
 ok("a carousel slide again → the carousel's try", () => assert.equal(href({ page: "carousel-step", model: "custom:carousel", of: B.toUpperCase() }), `/studio?kind=image&show=${B}`));
 ok("her voice on a video → the video's try", () => assert.equal(href({ page: "voice", model: "veed/lipsync", of: C }), `/studio?kind=video&show=${C}`));
 ok("a Cut-out tool's try → on show", () => assert.equal(href({ page: "helper", tool: "cutout", model: "meta/sam-3/image-segmentation" }), `/studio?kind=image&show=${A}`));
-ok("the Prompt tool's answer / the Meta prompt again → the Studio", () => {
-  assert.equal(href({ page: "helper", tool: "prompt", model: "x" }), "/studio?kind=image");
+ok("TB1 the Prompt tool's try → on show (its inputs back in its bar); the Meta prompt again → the Studio", () => {
+  assert.equal(href({ page: "helper", tool: "prompt", model: "x" }), `/studio?kind=image&show=${A}`);
   assert.equal(href({ page: "swap-step", model: "custom:character-swap" }), "/studio?kind=image");
 });
-ok("EP3 an Enhance prompt → the Studio it was pressed in, a text step", () => {
-  assert.equal(href({ page: "enhance", tool: "video", model: "google/gemini-3.8-flash" }), "/studio?kind=video");
-  assert.equal(href({ page: "enhance", tool: "image", model: "deepseek/deepseek-v4.1-flash-1017" }), "/studio?kind=image");
+ok("TB1 an Enhance prompt → the Studio it was pressed in, its bar back with the enhanced prompt (`show`), a text step", () => {
+  assert.equal(href({ page: "enhance", tool: "video", model: "google/gemini-3.8-flash" }), `/studio?kind=video&show=${A}`);
+  assert.equal(href({ page: "enhance", tool: "image", model: "deepseek/deepseek-v4.1-flash-1017" }), `/studio?kind=image&show=${A}`);
   assert.equal(makesOf({ page: "enhance", tool: "video", model: "google/gemini-3.8-flash" }), "text");
 });
 ok("a step without the try it belongs to → the Studio", () => assert.equal(href({ page: "voice", model: "veed/lipsync", of: "nope" }), "/studio?kind=video"));

@@ -38,6 +38,7 @@ const RUN_COLUMNS = [
   "carousel_of:params->studio->carousel->>of",
   "voice_of:params->studio->>voiceOf",
   "pic:params->studio->pictures->0->>url",
+  "barpic:params->studio->bar->pictures->0->>url",
   "takes:params->studio->swap->>tries",
 ].join(", ");
 
@@ -58,6 +59,8 @@ type RunRow = {
   carousel_of: string | null;
   voice_of: string | null;
   pic: string | null;
+  /** TB1: an Enhance's first picture of the bar it was pressed from */
+  barpic: string | null;
   takes: string | null;
 };
 
@@ -148,7 +151,7 @@ export async function readRunTray(admin: SupabaseClient, accountId: string, acto
     const f = factsOf(r);
     const makes = makesOf(f, catalogKindOf(r.model));
     const h = r.character ? her.get(r.character.toLowerCase()) : undefined;
-    const pic = isOwnStorageUrl(r.pic) ? r.pic : null;
+    const pic = isOwnStorageUrl(r.pic) ? r.pic : isOwnStorageUrl(r.barpic) ? r.barpic : null;
     const status = r.status as TrayStatus;
     const row: TrayRun = {
       key: f.id,
