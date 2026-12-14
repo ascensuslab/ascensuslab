@@ -11,7 +11,6 @@ import { isCharacterSwapVideo } from "@/lib/characterSwap/video";
 import { toolId, toolOfStamp, type ToolKey } from "@/lib/studio/tools";
 import { sessionOfStamp, type SessionFilter, type Visit } from "@/lib/studio/session";
 import { missingColumn } from "@/lib/team";
-import { remakeOf } from "@/lib/studio/carouselSteps";
 import { isDescribeEngine } from "@/lib/studio/describeEngine";
 import { isKrea2Engine } from "@/lib/studio/krea2Engine";
 import { resumeOfStamp } from "@/lib/studio/voiceResume";
@@ -96,11 +95,9 @@ export function tryOfRun(id: string, createdAt: string, params: Params): StudioT
 /** RD1b: a stamp's reference pictures — its pictures' urls, videos left out, deduped in order. Pure. */
 export const stampRefsOf = (pics: readonly { url: string; kind: string }[] | null | undefined): string[] => [...new Set((pics ?? []).filter((p) => p.kind === "image").map((p) => p.url))];
 
-/** the rows read as the strip's tries — CB5a: a Carousel slide or grid made again (its stamp's `carousel.of`) is part of
- *  its run's try, never a try of its own (its page stamp keeps it out of the read; left out here too). Pure. */
+/** the rows read as the strip's tries. Pure. */
 export const triesOfRows = (rows: readonly Row[]): StudioTry[] =>
   rows
-    .filter((r) => !remakeOf(r.params?.studio))
     .map((r) => {
       const t = tryOfRun(r.id, r.created_at, r.params);
       // OP9: the row's stamp + inputs (only when the read selected inputs: a row without the key is an older read's)

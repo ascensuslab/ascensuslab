@@ -17,7 +17,6 @@ import { hwDefinition } from "@/lib/happywan/model";
 import { scDefinition, scVideoDefinition } from "@/lib/seedanceCreative/model";
 import { finalStepKeys, isFinalStep, isToolRun, makesRows } from "@/lib/workflows/finalSteps";
 import { readWorkflowParams, type WorkflowDefinition } from "@/lib/workflows/types";
-import { slideRemakeDefinition, gridRemakeDefinition } from "@/lib/studio/carouselSteps";
 import { feedRunOf, isStepRow } from "@/components/feed/jobsView";
 import { feedJobsOf } from "@/components/feed/feedItems";
 import type { Job } from "@/lib/jobs";
@@ -85,9 +84,9 @@ eq("makesRows: model · gpu · the media split — not another media op, not a s
   }
 }
 
-// ── the definition's rule (runs no recipe names: the carousel's remakes, the one-step runs) ──
-eq("a slide made again: its one model step", sorted(finalStepKeys(slideRemakeDefinition("p", ["https://x/a.png"], null))), ["slide"]);
-eq("a grid made again: its cut slides (CM1: the split writes their rows; the grid is on the way)", sorted(finalStepKeys(gridRemakeDefinition("p", ["https://x/a.png"], null))), ["split"]);
+// ── the definition's rule (runs no recipe names: the one-step runs) ──
+const oneStep = { name: "t", version: 1, inputs: [], steps: [{ key: "slide", kind: "model", with: { model: "m", prompt: "p" } }], outputs: [{ key: "image", from: "$steps.slide.outputs.image" }] } as unknown as WorkflowDefinition;
+eq("a one-step run: its one model step", sorted(finalStepKeys(oneStep)), ["slide"]);
 const chain = {
   name: "t", version: 1, inputs: [],
   steps: [
@@ -108,7 +107,7 @@ eq("a key that is a prefix of another is its own ($steps.swap vs $steps.swaps)",
   steps: [{ key: "swap", kind: "model", with: {} }, { key: "swaps", kind: "model", with: { a: "$steps.swap.outputs.url" } }],
   outputs: [{ key: "o", from: "$steps.swaps.outputs.url" }],
 } as unknown as WorkflowDefinition)), ["swaps"]);
-const tool = { definition: slideRemakeDefinition("p", [], null), params: { studio: { v: 1, page: "helper", tool: "depth" } } };
+const tool = { definition: oneStep, params: { studio: { v: 1, page: "helper", tool: "depth" } } };
 eq("a Studio tool's try (Cut-out / Depth on its own): never final", [isToolRun(tool.params), isFinalStep(tool, "slide"), isFinalStep(tool, "slide", ["slide"])], [true, false, false]);
 eq("a recipe's list wins over the definition", isFinalStep({ definition: chain }, "depth", ["depth"]), true);
 

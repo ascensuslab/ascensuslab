@@ -43,6 +43,7 @@ import { CAROUSEL_GRID_SIZE, CAROUSEL_MAKER, CAROUSEL_READER, CAROUSEL_SLIDE_SIZ
 import { makerNameOf, ratioSize, type Maker } from "@/lib/describeGenerate/generators";
 import { imageClassOf } from "@/lib/models/sizeClass";
 import { studioHref } from "@/lib/studio/studioHref";
+import type { SentView } from "@/lib/studio/sentView";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -122,7 +123,6 @@ export const CAROUSEL_WORDS = {
   noFaceBlock: "She has no face picture: add one on her page",
   noStyle: "Pick at least one position",
   noBustBlock: `The Grid needs her “${SWAP_BUST_LABEL}” picture: add it on her page, or turn the Grid off`,
-  foot: (n: number, model: string = CAROUSEL_SLIDE_MODEL) => `${n === 1 ? "1 slide" : `${n} slides`} · ${model}`,
   /** CM1: a picked model is named after the rate ("× $0.042 (Nano Banana 2 Dev · 2K)"); the defaults' words as before */
   breakdown: (n: number, rate: string, m?: { read?: string; reader?: string; slides?: string | null }) =>
     `${n} ${n === 1 ? "slide" : "slides"} × ${rate}${m?.slides ? ` (${m.slides})` : ""} on your Atlas key, plus the read ≈ ${m?.read ?? `$${CAROUSEL_READ_USD}`} (${m?.reader ?? CAROUSEL_READ_MODEL})`,
@@ -144,8 +144,6 @@ export const CAROUSEL_WORDS = {
   noSize: (name: string, q: string) => `${name} has no ${q} size in 3:4: pick another quality or model`,
   /** a quality the model does not have: the nearest it has, said in plain view (never a silent block) */
   otherQuality: (name: string, asked: string, got: string, grid: boolean) => `${name} has no ${asked}: the ${grid ? "grid goes" : "slides go"} at ${got}`,
-  /** CM1: what the Grid's cut slides become */
-  cutSaved: "The 4 slides are in All generations · the 4K grid stays with this try",
   /** the empty Output */
   emptyOut: "Pick her, put her picture in the bar, choose the positions, then Generate.",
 } as const;
@@ -419,6 +417,32 @@ export function carouselModelsOf(inputs: unknown): CarouselModelNames {
 }
 /** "Nano Banana 2 · 1K" (a model with its own size: the name alone) */
 export const modelAt = (name: string, q: SwapQuality | null): string => (q ? `${name} · ${q}` : name);
+
+/** CB6: what one Generate sends, for the foot's Inputs popup (lib/studio/sentView's shape): her picture (img1) and her
+ *  face (img2) with every slide, her grey bust (img3) with every grid; no prompt of the bar's — the reader writes each
+ *  slide's prompt from its position's template during the run; the models and qualities as the settings. Pure. */
+export function carouselSentView(o: { photo: string | null; face: string | null; bust: string | null; slides: number; grids: number; names: CarouselModelNames }): SentView {
+  const m = o.names;
+  const refs: SentView["refs"] = [
+    ...(o.photo ? [{ tag: "img1", url: o.photo, kind: "image" as const, label: "Her picture" }] : []),
+    ...(o.face ? [{ tag: "img2", url: o.face, kind: "image" as const, label: "Her face" }] : []),
+    ...(o.grids > 0 && o.bust ? [{ tag: "img3", url: o.bust, kind: "image" as const, label: "Her bust · the Grid only" }] : []),
+  ];
+  const settings: SentView["settings"] = [
+    { label: CAROUSEL_WORDS.readerRow, value: m.reader },
+    ...(o.slides > 0 ? [{ label: "Slides", value: `${o.slides} × ${modelAt(m.slides, m.slideQuality)} · 3:4` }] : []),
+    ...(o.grids > 0 ? [{ label: "Grid", value: `${o.grids} × ${modelAt(m.grid, m.gridQuality)} · 3:4, cut into 4` }] : []),
+  ];
+  return {
+    model: o.grids > 0 && o.slides > 0 && m.grid !== m.slides ? `${m.slides} · ${m.grid}` : o.slides > 0 ? m.slides : m.grid,
+    control: null,
+    refs,
+    prompt: "",
+    later: [{ token: "", says: `${m.reader} reads her picture and writes each slide's prompt from its position's template during the run${o.grids > 0 ? "; once more for the Grid's four shots" : ""}` }],
+    settings,
+    notes: [],
+  };
+}
 
 // ── her face (CR1's: her face pictures only, ★ first) ─────────────────────────────────────────────────────────────────
 export type FaceAsset = { id: string; url: string; is_default: boolean; name?: string | null; label?: string | null; sort?: number; created_at?: string };

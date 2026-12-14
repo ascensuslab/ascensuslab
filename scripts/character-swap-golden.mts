@@ -949,47 +949,27 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   const noBust = cs.carouselStepsOf({ ...gridView, steps: [...poseView.steps, st("gridRefs", "done"), st("gridReading", "skipped", { error: "The grid needs her “Bust, clothes grey” picture: add it to her extras on her page." })] });
   ok(noBust.steps[4].state === "failed" && /Bust, clothes grey/.test(noBust.steps[4].line), "CB5a no bust picture: Grid meta prompt says why");
 
-  // the remake: one call, the same pictures, 1K / 4K, 3:4, the edit's keys in order
-  const body = cs.remakeBody({ of: RUN, slide: 2 }, { prompt: "CHANGED", images: [PHOTO, FACE] }, "c1", "id-1");
-  const call = body.definition.steps[0].with as Record<string, unknown>;
-  ok(body.definition.steps.length === 1 && body.definition.steps[0].kind === "model"
-    && JSON.stringify(Object.keys(call)) === JSON.stringify(["model", "prompt", "images", "resolution", "aspect_ratio", "seed", "top_p", "temperature", "thinking_level", "enable_web_search", "characterId"])
-    && call.model === "google/nano-banana-2/edit-developer" && call.resolution === "1k" && call.aspect_ratio === "3:4" && call.prompt === "CHANGED" && JSON.stringify(call.images) === JSON.stringify([PHOTO, FACE]),
-    "CB5a Make this slide again: ONE Nano Banana 2 edit, the prompt as changed, the same pictures, 1k, 3:4, the edit step's keys in order");
-  ok(JSON.stringify(body.studio) === JSON.stringify({ v: 1, page: "carousel-step", model: "custom:carousel", prompt: "", carousel: { of: RUN, slide: 2 } }) && body.inputs && Object.keys(body.inputs).length === 0,
-    "CB5a the remake's stamp: page carousel-step, custom:carousel, carousel { of, slide }");
-  const gb = cs.remakeBody({ of: RUN, grid: 0 }, { prompt: "G2", images: [PHOTO, FACE, BUST] }, "c1", "id-2");
-  ok(gb.definition.steps.length === 2 && (gb.definition.steps[0].with as Record<string, unknown>).resolution === "4k" && gb.definition.steps[1].kind === "media"
-    && JSON.stringify(gb.definition.steps[1].with) === JSON.stringify({ op: "split", grids: ["$steps.grid.outputs.image"] }) && JSON.stringify((gb.studio as { carousel: unknown }).carousel) === JSON.stringify({ of: RUN, grid: 0 }),
-    "CB5a Make this grid again: one 4K call + the free cut");
-  ok(cs.remakeOf(body.studio)?.of === RUN && JSON.stringify(cs.remakeOf({ carousel: { of: RUN, grid: 1 } })) === JSON.stringify({ of: RUN, grid: 1 }) && cs.remakeOf({ model: "custom:carousel" }) === null && cs.remakeOf({ carousel: { of: "" , slide: 1 } }) === null,
-    "CB5a the stamp reader");
-
-  // the newest made remake wins; a remake being made shows as being made; a pick wins over the newest
-  const rview = (id: string, status: string, url: string | null) => ({ id, status, steps: [{ key: "slide", status, inputs: { prompt: `P-${id}` }, outputs: url ? { image: url } : null, error: null }] });
-  const rows = [
-    { id: "r1", createdAt: "2026-12-02T03:00:00Z", studio: body.studio, view: rview("r1", "done", "https://x/r1.jpg") },
-    { id: "r2", createdAt: "2026-12-02T03:05:00Z", studio: body.studio, view: rview("r2", "done", "https://x/r2.jpg") },
-    { id: "rx", createdAt: "2026-12-02T03:06:00Z", studio: { ...body.studio, carousel: { of: "another-run", slide: 2 } }, view: rview("rx", "done", "https://x/rx.jpg") },
-  ];
-  const takes = cs.takesOf(RUN, v, rows);
-  const t2 = takes.get("s2") ?? [];
-  ok(t2.length === 3 && t2[0].id === "original" && cs.takeInPlace(t2, null)?.id === "r2" && cs.takeInPlace(t2, "r1")?.id === "r1" && cs.takeInPlace(t2, "original")?.id === "original",
-    "CB5a the takes: the first, then the remakes in order (another run's left out); the newest made wins, a pick wins over it");
-  const r = carouselRunOf(poseView);
-  const inPlace = cs.slidesInPlace(r, takes, {});
-  ok(inPlace[2].url === "https://x/r2.jpg" && inPlace[0].url === r.slides[0].url, "CB5a the slide in place: the newest made remake (the zip and the lightbox take it)");
-  const making = cs.takesOf(RUN, v, [...rows, { id: "r3", createdAt: "2026-12-02T03:09:00Z", studio: body.studio, view: rview("r3", "running", null) }]);
-  ok(cs.slidesInPlace(r, making, {})[2].state === "making" && cs.slidesInPlace(r, making, { s2: "r1" })[2].url === "https://x/r1.jpg", "CB5a a remake being made shows as being made in place (unless a take is picked)");
-  const failedNewest = cs.takesOf(RUN, v, [...rows, { id: "r4", createdAt: "2026-12-02T03:10:00Z", studio: body.studio, view: rview("r4", "failed", null) }]);
-  ok(cs.slidesInPlace(r, failedNewest, {})[2].url === "https://x/r2.jpg", "CB5a a remake that failed: the newest made one stays in place");
-
-  // remakes are never tries of their own
-  const strip = triesOfRows([
-    { id: "t1", created_at: "2026-12-02T03:00:00Z", params: { studio: { model: "custom:carousel" } } },
-    { id: "t2", created_at: "2026-12-02T03:01:00Z", params: { studio: body.studio as never } },
-  ]);
-  ok(strip.length === 1 && strip[0].id === "t1" && isCarouselRun({ model: "custom:carousel" }) && !isCarouselRun(body.studio), "CB5a remakes hidden from Your tries (and not a carousel run of their own)");
+  // CB6 (2026-12-14): the try shows these as Motion control's live step list: each step's ✓, what it got, its words
+  const live = cs.carouselLiveSteps(poseView);
+  ok(JSON.stringify(live.steps.map((s) => s.key)) === JSON.stringify(["readAsk", "read", "s0", "s1", "s2", "s3"])
+    && live.steps[0].text === ASKED && live.steps[0].textLabel === "Meta prompt" && live.steps[1].name === "Her positions" && live.steps[1].state === "done",
+    "CB6 the live steps: the meta prompt as sent, her positions as read, one step per slide");
+  const s0 = live.steps[2], s3 = live.steps[5];
+  ok(s0.main === true && s0.text === "PROMPT 0" && s0.textLabel === "Prompt" && JSON.stringify(s0.refs?.map((m) => m.url)) === JSON.stringify([PHOTO, FACE])
+    && s0.media?.at(-1)?.url === "https://storage.ascensuslab.com/u/s0.jpg" && /^Open in /.test(s0.open?.label ?? "") && s0.usd === 0.028,
+    "CB6 a slide: the main step, its prompt as sent, the pictures it got then what it made, its price, Open in its model");
+  ok(s3.state === "failed" && s3.error === "content policy: declined" && !s3.open && live.made.has("https://storage.ascensuslab.com/u/s0.jpg") && !live.made.has(PHOTO),
+    "CB6 a failed slide says why and has no Open in; made = the slides it made (not her picture)");
+  const opened = cs.carouselCallOpen(poseView, "s1");
+  ok(opened?.model === "google/nano-banana-2/edit-developer" && !cs.carouselCallOpen(poseView, "s3") && !cs.carouselCallOpen(poseView, "x9"),
+    "CB6 Open in: the slide's own call (its model, prompt, pictures), none for a slide that never went out");
+  const gl = cs.carouselLiveSteps(gridView);
+  ok(JSON.stringify(gl.steps.map((s) => s.key).slice(6)) === JSON.stringify(["gridReadAsk", "gridRead", "g0", "split"]) && gl.steps.at(-1)?.media?.length === 4
+    && gl.made.has("https://storage.ascensuslab.com/u/cut-1.png") && gl.steps[8].refs?.length === 3,
+    "CB6 a grid run: + the grid's meta prompt, its four shots, the Grid (her picture, face, bust), the cut's four slides");
+  ok(!Object.keys(cs).some((k) => /remake|takes|InPlace/i.test(k)), "CB6 Make this slide again / grid again are gone (none was ever made)");
+  ok(triesOfRows([{ id: "t1", created_at: "2026-12-02T03:00:00Z", params: { studio: { model: "custom:carousel" } } }]).length === 1 && isCarouselRun({ model: "custom:carousel" }) && !!carouselRunOf,
+    "CB6 a carousel run is a try of its own");
 }
 function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
   let p = ce.DEFAULT_PLAN_STATE;
