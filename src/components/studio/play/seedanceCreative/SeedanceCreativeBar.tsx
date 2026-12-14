@@ -11,6 +11,10 @@
 // ET2 (2026-12-13, the owner: "seedance prompt is fully written with neon right so we just have to add stuff that neon
 // needs to take into consideration and the style"): a ? beside Appeal and Physics says what each option asks of Neon;
 // no Template button, no prompt box, no Write — Generate is one run (Neon writes, his checker, Seedance), its price both.
+// SC-1L (2026-12-14, docs/changes/2026-12-14-seedance-creative-one-list.md, the owner: "neon is smart enough to know whats
+// up … we just have a note for neon" · "add also audio and video references"): no Products, props, scene group and no
+// names — her References list takes any picture, video or sound (Seedance gets them as img / vid / aud); the Clip above
+// stays Neon's alone.
 
 import { Menu } from "@/components/blueprints/bits";
 import { RangeControl } from "@/components/playground/InputsPanel";
@@ -20,22 +24,21 @@ import { settingsLineOf } from "@/lib/studio/settingsLine";
 import { appTagOf } from "@/lib/studio/tags";
 import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_LIMITS, SC_MAX_IMAGES } from "@/lib/seedanceCreative/model";
 import { APPEAL_NAMES, APPEAL_SAYS, PHYSICS_NAMES, PHYSICS_SAYS, SC_HER_KEYS, SC_WORDS, type ScItem } from "@/lib/studio/seedanceCreative";
-import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
+import { SlotsPanel, type GroupSounds, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import PromptFoot, { type FootShared } from "../composer/PromptFoot";
 import { money } from "../shared";
 import { ROLE_NAMES, type ScApi, type ScPickFor } from "./useSeedanceCreative";
 
 /** the clip's bar place (a reel: Neon watches it) */
 export const SC_CLIP_PLACE = "sc-clip";
-/** her four, her extras and the labelled pictures: one aimed place, a spot per tile ("sc-pics#face", "sc-pics#product") */
+/** her four and the references: one aimed place, a spot per tile ("sc-pics#face"; "sc-pics#extra" = the list's add place) */
 export const SC_PICS_PLACE = "sc-pics";
 export const scSpot = (k: ScPickFor) => `${SC_PICS_PLACE}#${k}`;
 export const scSpotOf = (at: string | null | undefined): ScPickFor | null => (at?.startsWith(`${SC_PICS_PLACE}#`) ? (at.slice(SC_PICS_PLACE.length + 1) as ScPickFor) : null);
 
 const SOURCE = "Trending, Saved and your tries on the right: drag one in, or press + on it";
-const NAME_HINT: Readonly<Record<ScItem["role"], string>> = { extra: "What it shows", product: "Product name", prop: "What it is", scene: "The place" };
 
-export function ScBlock({ c, hasHer, clipReady, incoming, incomingMore, aim, onAdd, onHerPhotos, onLibrary, onPickHer, onOpen }: {
+export function ScBlock({ c, hasHer, clipReady, incoming, incomingMore, aim, sounds, onAdd, onPickHer, onOpen }: {
   c: ScApi;
   hasHer: boolean;
   /** a drag the clip's place takes is on */
@@ -46,12 +49,10 @@ export function ScBlock({ c, hasHer, clipReady, incoming, incomingMore, aim, onA
   incomingMore: number;
   /** the aimed spot a drag is over ("sc-pics#face") */
   aim: string | null;
-  /** a click on the empty clip: the right side's last source */
+  /** SC-1L: the draft's sounds (the Studio's sound tiles), in her References list */
+  sounds: GroupSounds;
+  /** a click on an empty place (the clip, one more reference): the right side's last source */
   onAdd: () => void;
-  /** Her photos on the right (her four, more of her) */
-  onHerPhotos: () => void;
-  /** the Library on the right (an outfit, a product, a prop, a scene) */
-  onLibrary: () => void;
   /** no character picked: a click on her places asks for her */
   onPickHer: () => void;
   onOpen: (url: string) => void;
@@ -59,12 +60,11 @@ export function ScBlock({ c, hasHer, clipReady, incoming, incomingMore, aim, onA
   const s = c.settings;
   const set = (p: Partial<typeof s>) => c.setSettings((x) => ({ ...x, ...p }));
   const over = scSpotOf(aim);
-  /** a click on an empty place (or one of her four): the next + on the right lands there; a second click stops */
+  /** a click on the list's add place: the next + on the right lands there; a second click stops */
   const pick = (k: ScPickFor) => {
     if (c.pickFor === k) return c.setPickFor(null);
     c.setPickFor(k);
-    if (k === "outfit" || k === "product" || k === "prop" || k === "scene") onLibrary();
-    else onHerPhotos();
+    onAdd();
   };
   const picking = (k: ScPickFor) => c.pickFor === k;
 
@@ -106,57 +106,54 @@ export function ScBlock({ c, hasHer, clipReady, incoming, incomingMore, aim, onA
       over: over === k,
     }];
   });
+  // SC-1L: every other picture or video is a plain reference (its tag only: Neon works out what it is)
+  const seconds = new Map(c.videosTimed.map((v) => [v.url, v.seconds ?? null]));
   const itemSlot = (i: ScItem): PicSlot => ({
     key: `${i.role}:${i.url}`,
-    pic: { url: i.url, kind: "image", label: i.label || ROLE_NAMES[i.role], from: "" },
+    pic: { url: i.url, kind: i.kind, label: c.tagOf(i.url) || ROLE_NAMES[i.role], from: "" },
     tag: appTagOf(c.tagOf(i.url)),
+    ...(i.kind === "video" ? { seconds: seconds.get(i.url) ?? null } : {}),
     onClick: () => onOpen(i.url),
-    clickLabel: `${i.label || ROLE_NAMES[i.role]} — see it bigger`,
+    clickLabel: `${appTagOf(c.tagOf(i.url)) || ROLE_NAMES[i.role]} — see it bigger`,
     empty: "",
     onRemove: () => c.removeItem(i.url, i.role),
     onBack: null,
-    name: { value: i.label, placeholder: NAME_HINT[i.role], label: `${ROLE_NAMES[i.role]}: what Neon is told it is`, max: SC_LIMITS.label, onChange: (v) => c.nameItem(i.url, i.role, v) },
-  });
-  const addSlot = (k: ScItem["role"]): PicSlot => ({
-    key: `add:${k}`,
-    pic: null,
-    tag: "",
-    onClick: k === "extra" && !hasHer ? onPickHer : () => pick(k),
-    clickLabel: picking(k) ? "Press + on a picture on the right, or click here to stop" : `Add ${k === "extra" ? "a picture of her" : `a ${ROLE_NAMES[k].toLowerCase()}`}: drop one here, or click, then + on the right`,
-    empty: picking(k) ? "Pick on the right" : ROLE_NAMES[k],
-    onRemove: null,
-    onBack: null,
-    add: !picking(k),
-    on: picking(k),
-    place: scSpot(k),
-    over: over === k,
   });
   // HFD3: her one plain add place (no character: pick her; one of her suggested taken out: ↶ puts them back)
+  const full = c.images >= SC_MAX_IMAGES;
   const herAdd: PicSlot = !hasHer
     ? { key: "her:pick", pic: null, tag: "", onClick: onPickHer, clickLabel: "Pick her: her suggested pictures come in", empty: "Pick her", onRemove: null, onBack: null, add: true }
-    : { ...addSlot("extra"), empty: picking("extra") ? "Pick on the right" : "Drop more pictures", onBack: c.removedOwn ? c.restoreOwn : null, backLabel: "Put her suggested pictures back" };
+    : {
+        key: "add:extra",
+        pic: null,
+        tag: "",
+        onClick: () => pick("extra"),
+        clickLabel: picking("extra") ? "Press + on a file on the right, or click here to stop" : "Add a picture, a video or a sound: drop it here, or click, then + on the right",
+        empty: picking("extra") ? "Pick on the right" : "Drop more",
+        ...(full ? { count: `${c.images} of ${SC_MAX_IMAGES} pictures` } : {}),
+        onRemove: null,
+        onBack: c.removedOwn ? c.restoreOwn : null,
+        backLabel: "Put her suggested pictures back",
+        add: !picking("extra"),
+        on: picking("extra"),
+        place: scSpot("extra"),
+        over: over === "extra",
+      };
   const extras = c.items.filter((i) => i.role === "extra");
-  const things = c.items.filter((i) => i.role !== "extra");
-  const full = c.images >= SC_MAX_IMAGES;
+  const refs = c.items.filter((i) => i.role === "reference");
 
   const groups: SlotGroup[] = [
     { key: "clip", title: "Clip", note: SC_WORDS.clipNote, place: SC_CLIP_PLACE, slots: clipSlots },
-    { key: "her", title: "References", note: null, slots: [...hers, ...extras.map(itemSlot), ...(full ? [] : [herAdd])] },
-    {
-      key: "things",
-      title: "Products, props, scene",
-      note: `${c.images} of ${SC_MAX_IMAGES} pictures in all`,
-      slots: [...things.map(itemSlot), ...(full ? [] : (["product", "prop", "scene"] as const).map(addSlot))],
-    },
+    { key: "her", title: "References", note: null, slots: [...hers, ...extras.map(itemSlot), ...refs.map(itemSlot), herAdd], sounds },
   ];
 
-  // DZ1: "any other picture" on its way waits on the tile it lands on (useSeedanceCreative put: the clicked place, else a product)
-  const moreTo = scSpot(c.pickFor ?? "product");
+  // DZ1: "any other file" on its way waits on the tile it lands on (useSeedanceCreative put: the clicked place, else the list's add place)
+  const moreTo = scSpot(c.pickFor ?? "extra");
   const shown = incomingMore ? groups.map((g) => ({ ...g, slots: g.slots.map((x) => (x.place === moreTo ? { ...x, bringing: incomingMore } : x)) })) : groups;
 
   return (
     <>
-      <SlotsPanel label="The clip Neon watches, her references and the labelled pictures" groups={shown} ready={clipReady} className="cp-sc" />
+      <SlotsPanel label="The clip Neon watches and the references" groups={shown} ready={clipReady} className="cp-sc" />
       {/* EP1 · the engine's own inputs under its pictures: what Neon writes from (the prompt, Settings and Generate are the
           Studio's foot) */}
       <section className="bp-sec hv" aria-label="What Neon writes from">
@@ -226,7 +223,7 @@ function PresetsTip<K extends string>({ head, names, says }: { head: string; nam
 /** EP1: the foot — the plain model's (composer/PromptFoot). ET2: Seedance 2.5's own Settings and Generate (Neon writes
  *  the prompt in the run, then Seedance makes the video); no Template button, no prompt box, no Write */
 export function ScFoot({ c, shared }: { c: ScApi; shared: FootShared }) {
-  const parts = c.writeUsd !== null && c.videoUsd !== null ? ` (Gemini 4 Neon writes the prompt ≈ ${money(c.writeUsd)} on your OpenRouter key, then Seedance 2.5 ≈ ${money(c.videoUsd)} on your Atlas key)` : " (Gemini 4 Neon on your OpenRouter key, then Seedance 2.5 on your Atlas key)";
+  const parts = c.writeUsd !== null && c.videoUsd !== null ? ` (Gemini 4 Neon writes the prompt ≈ ${money(c.writeUsd)} on your OpenRouter key, then Seedance 2.5 ≈ ${money(c.videoUsd)} on your Atlas key${c.videosTimed.length ? ", a reference video billed too" : ""})` : " (Gemini 4 Neon on your OpenRouter key, then Seedance 2.5 on your Atlas key)";
   return (
     <PromptFoot
       {...shared}
@@ -235,7 +232,7 @@ export function ScFoot({ c, shared }: { c: ScApi; shared: FootShared }) {
       left={<span className="l">Seedance 2.5</span>}
       gen={{
         disabled: !!c.blocked,
-        title: c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}${parts} · img1–img${c.images} only, never the clip`,
+        title: c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}${parts} · the references only, never the clip`,
         price: c.usd !== null ? `≈ ${money(c.usd)}` : null,
       }}
       sent={c.sentView}

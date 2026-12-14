@@ -38,8 +38,12 @@ export const SC_VIDEO_VERSION = 1;
 export const PHYSICS_PRESETS: readonly PhysicsPreset[] = ["pronounced", "natural", "subtle"];
 export const APPEAL_PRESETS: readonly AppealPreset[] = ["flirty", "sultry", "natural", "candid"];
 export const SC_RATIOS: readonly SeedanceRatio[] = ["9:16", "16:9", "4:3", "1:1", "3:4", "21:9", "adaptive"];
-/** the kinds of labelled pictures besides hers (his NamedAssetInput roles) */
-export type ScItemRole = "product" | "prop" | "scene";
+/** the kinds of added files besides hers (his NamedAssetInput roles). SC-1L (2026-12-14): the bar sends only
+ *  "reference" (Neon works out what each is); product / prop / scene are still read for a request made before */
+export type ScItemRole = "reference" | "product" | "prop" | "scene";
+/** SC-1L: the sounds Seedance 2.5 takes (it refuses M4A and the rest; nothing is converted) */
+export const SC_SOUND_EXT: readonly string[] = ["wav", "mp3"];
+export const scSoundOk = (url: string): boolean => SC_SOUND_EXT.includes((/\.([a-z0-9]+)(?:[?#]|$)/i.exec(url)?.[1] ?? "").toLowerCase());
 export const SC_LIMITS = { label: 80, usage: 300, note: 2000, look: 2000 } as const;
 
 const RETRY = { on: "transient", times: 1 } as const;
@@ -166,16 +170,19 @@ export function readScRequest(raw: unknown, isOwnUrl: (u: unknown) => boolean): 
     const out: NamedAssetInput[] = [];
     for (const x of Array.isArray(list) ? list : []) {
       if (!isObj(x)) continue;
-      if (typeof x.uri !== "string" || !isOwnUrl(x.uri)) return { error: `${what} must be your own pictures.` };
+      if (typeof x.uri !== "string" || !isOwnUrl(x.uri)) return { error: `${what} must be your own files.` };
       const role = roles.includes(x.role as NonNullable<NamedAssetInput["role"]>) ? (x.role as NamedAssetInput["role"]) : roles[0];
+      // SC-1L: a video or a sound is only ever an added reference (Seedance gets it as @VideoN / @AudioN)
+      const kind = (x.kind === "video" || x.kind === "audio") && role === "reference" ? x.kind : undefined;
+      if (kind === "audio" && !scSoundOk(x.uri)) return { error: "Seedance 2.5 takes WAV or MP3 sounds only. Convert the sound first." };
       const usage = text(x.usage, SC_LIMITS.usage);
-      out.push({ uri: x.uri, label: text(x.label, SC_LIMITS.label), role, ...(usage ? { usage } : {}) });
+      out.push({ uri: x.uri, label: text(x.label, SC_LIMITS.label), role, ...(kind ? { kind } : {}), ...(usage ? { usage } : {}) });
     }
     return out;
   };
   const extras = named(m.extras, ["character_extra"], "Her extra pictures");
   if (!Array.isArray(extras)) return extras;
-  const assets = named(raw.assets, ["product", "prop", "scene"], "The products, props and scene");
+  const assets = named(raw.assets, ["reference", "product", "prop", "scene"], "The references");
   if (!Array.isArray(assets)) return assets;
   const o = isObj(raw.options) ? raw.options : {};
   const physics = PHYSICS_PRESETS.includes(o.physics as PhysicsPreset) ? (o.physics as PhysicsPreset) : "pronounced";
@@ -276,10 +283,16 @@ export function scRepairOf(write: Obj, check: { prompt: string; report: Validati
 export const SC_NEON_PRICE = { prompt: 3, completion: 15 } as const;
 /** ≈ tokens: his system prompt + the manifest, a second of clip (frames + sound), a picture at 1536, what Neon writes
  *  (thinking at effort medium + the prompt) */
-const SC_TOKENS = { base: 7_000, perSecond: 300, perImage: 1_100, out: 4_000 } as const;
-/** ≈ one Write: one Neon call (a repair, only when the check fails, is a second). Pure. */
-export function scWriteUsd(o: { seconds: number | null; images: number; pricing?: { prompt: number; completion: number } | null }): number {
+const SC_TOKENS = { base: 7_000, perSecond: 300, perImage: 1_100, perSoundSecond: 32, out: 4_000 } as const;
+/** ≈ one Write: one Neon call (a repair, only when the check fails, is a second). SC-1L: Neon also watches the
+ *  reference videos and hears the reference sounds (`videoSeconds`, `soundSeconds`: theirs in all). Pure. */
+export function scWriteUsd(o: { seconds: number | null; images: number; videoSeconds?: number; soundSeconds?: number; pricing?: { prompt: number; completion: number } | null }): number {
   const p = o.pricing ?? SC_NEON_PRICE;
-  const tin = SC_TOKENS.base + Math.max(0, Math.min(SC_CLIP_MAX_S, o.seconds ?? SC_CLIP_MAX_S)) * SC_TOKENS.perSecond + Math.max(0, o.images) * SC_TOKENS.perImage;
+  const tin =
+    SC_TOKENS.base +
+    Math.max(0, Math.min(SC_CLIP_MAX_S, o.seconds ?? SC_CLIP_MAX_S)) * SC_TOKENS.perSecond +
+    Math.max(0, o.images) * SC_TOKENS.perImage +
+    Math.max(0, o.videoSeconds ?? 0) * SC_TOKENS.perSecond +
+    Math.max(0, o.soundSeconds ?? 0) * SC_TOKENS.perSoundSecond;
   return (tin * p.prompt + SC_TOKENS.out * p.completion) / 1e6;
 }

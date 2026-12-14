@@ -74,6 +74,9 @@ export const seedanceCreativeVideo: Recipe = {
       model: SC_VIDEO_MODEL,
       prompt: out.prompt,
       reference_images: out.manifest.images.map((im) => im.uri),
+      // SC-1L: the added reference videos and sounds, in his manifest's order (the clip is never among them)
+      ...(out.manifest.videos.length ? { reference_videos: out.manifest.videos.map((v) => v.uri) } : {}),
+      ...(out.manifest.audios.length ? { reference_audios: out.manifest.audios.map((a) => a.uri) } : {}),
     });
     return { video: video.video ?? video.url ?? null, prompt: out.prompt };
   },
