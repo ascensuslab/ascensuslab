@@ -32,6 +32,7 @@ import { crmFeedSearch, encodeFeedCursor, feedProfileOf, labSortOf, profileKey, 
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { inLibrary, inTrendingTab, querySearch, readHighlights, readItem, readMeta, readProfile, type SkipReason } from "@/lib/trending/shape";
 import { parallel } from "@/lib/parallel";
+import { heldMeta, type MetaHoldTimings } from "@/lib/trending/metaHold";
 import { readAccountTypes, sortAccountTypes } from "@/lib/trending/accountTypes";
 import type {
   TrendingItem,
@@ -312,10 +313,17 @@ export function agencySource(): TrendingFeed {
   return {
     kind: "agency",
     list,
-    async meta() {
-      const a = await call("GET", "/api/v1/trending/meta");
-      if (a.status !== 200 || !a.data) fail(a, "meta");
-      return readMeta(a.data);
+    // MH1: held 10 min per instance, one read in flight shared, a failure never held (lib/trending/metaHold.ts)
+    async meta(t?: MetaHoldTimings) {
+      return heldMeta(
+        "agency",
+        async () => {
+          const a = await call("GET", "/api/v1/trending/meta");
+          if (a.status !== 200 || !a.data) fail(a, "meta");
+          return readMeta(a.data);
+        },
+        t,
+      );
     },
     get,
     async getMany(ids) {

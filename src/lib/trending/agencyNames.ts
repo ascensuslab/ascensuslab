@@ -30,6 +30,8 @@ export async function agencyNames(source: Pick<TrendingSource, "kind" | "meta"> 
   const key = source.kind;
   const h = held.get(key);
   if (h && now - h.at < AGENCY_NAMES_TTL_MS) return { ...h.value, cached: true };
+  // MH1: the agency's /meta through the same 10-min hold as GET /api/trending/meta (agency.ts → metaHold.ts); this names
+  // hold and the profiles union below are unchanged
   const meta = await source.meta();
   let onProfiles: { id: string; name: string }[] = [];
   if (source.profiles) {

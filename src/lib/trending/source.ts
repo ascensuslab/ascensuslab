@@ -24,6 +24,7 @@ import { mockSource } from "@/lib/trending/mock";
 import { storedSource } from "@/lib/trending/stored";
 import type { FeedQuery, TrendingFeedPage } from "@/lib/trending/feed";
 import type { ProfilesTimings } from "@/lib/trending/profilesTiming";
+import type { MetaHoldTimings } from "@/lib/trending/metaHold";
 
 export { TrendingSourceError } from "@/lib/trending/errors";
 
@@ -31,7 +32,9 @@ export interface TrendingSource {
   kind: TrendingSourceKind;
   /** the Trending tab's page — never a `source: "profile"` item (shape.inTrendingTab) */
   list(q: TrendingQuery): Promise<TrendingPage>;
-  meta(): Promise<TrendingMeta>;
+  /** the filter lists. `t` = the route's Server-Timing (MH1; measure only: the agency source's hold fills held + agency,
+   *  the mock ignores it) */
+  meta(t?: MetaHoldTimings): Promise<TrendingMeta>;
   /** the item as the source has it NOW — null = gone (deleted, or no longer listed) */
   get(id: string): Promise<TrendingItem | null>;
   /** several at once (a multi-select Send): the ones found, by id — a missing id = gone */

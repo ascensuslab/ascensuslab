@@ -236,7 +236,9 @@ change** in this slice. Brief + notes + patch: `opus5-changes/2026-10-14-trendin
   - Its `kind` stays `"agency"`.
   - List: the same whitelist as `readQuery`, a keyset cursor `k1.<base64url [created_at, id]>` in the agency's order
     (created desc, id asc), `total` = the count under the filters.
-  - meta = the agency's when it answers, else the table's distinct values.
+  - meta = the agency's when it answers, else the table's distinct values. The agency's answer is held 10 min per
+    instance, and a read in flight is shared (MH1, `lib/trending/metaHold.ts`). A failure and the table fallback are never
+    held. GET /api/trending/meta sends Server-Timing auth / held / agency / json.
   - Libraries answer as the library answers (source profile, the profile's current models).
   - Highlights come from the agency first (they are stored and their copies queued); the table when it fails.
   - Every media URL is **our copy when `files[n]` was copied from the item's current URL, else the agency's**.
