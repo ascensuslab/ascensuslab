@@ -695,7 +695,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   }, [sizes]);
   const swap = useSwapPress({ on: swapOn, draft, character, herSwap: herOver, sizeOf, add: runs.add, drop: runs.drop, select: setSel });
   // DG1: Describe & generate's bar and presses (its place is Character swap's: swap.receive / swap.room)
-  const describe = useDescribePress({ on: describeOn, draft, setDraft, sizeOf, add: runs.add, drop: runs.drop, select: setSel });
+  const describe = useDescribePress({ on: describeOn, draft, character, setDraft, sizeOf, add: runs.add, drop: runs.drop, select: setSel });
   // K2: Krea 2 i2i on RunPod RTX 5090 with dynamic HF LoRAs
   // VE1: the Voice engine's bar, press and tries (its own list, not workflow runs)
   // VE4: the Voice tries that have finished (the bar's ElevenLabs credits are read again when one does)
