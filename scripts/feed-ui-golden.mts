@@ -118,6 +118,11 @@
 //       the tooltip "By adam · 8 Oct"); withByTags puts it on the FINISHED outputs only (a running / failed / queued one
 //       and an item whose tagOf answers null stay the same object); the tile draws Saved's tag (TileTag, `tr-sv fd-by`,
 //       `d` beside a video's length) only for an item that carries one — the grid without tags is byte for byte as before
+//   (sd1) SD1 (2026-12-14 — docs/changes/2026-12-14-sd1-drag-selection.md): a mouse press where tiles are dragged onto folders
+//       (Saved) — dragPressOf / dragAction (a selected tile's picture drags at once, its checkbox paints however long it is
+//       held, an unselected one paints before 450 ms and drags after; touch = as before), holdOnDragTile and the machine's
+//       "wait" (the hold of a selected tile changes nothing: its release is a click; a held checkbox still paints); the
+//       tile draggable and its checkbox a target only with `onDragStart`; the Feed and the Trash never pass it
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -2383,6 +2388,60 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
       ["id, status, kept:outputs->clean->kept, parent:parent_run_id(id)", "status, kept:outputs->clean->kept", true, true, false, true, true, true]);
     test.reset(() => { throw new Error("the app's client is not used here"); });
   }
+}
+
+// ── (sd1) SD1: a press where tiles are dragged onto folders — a drag or a paint ─────────────────────────────────────
+{
+  const HM = await import("@/lib/ui/useHold");
+  const FI = await import("@/components/feed/feedItems");
+  const on = (box: boolean) => ({ closest: (s: string) => (box && s === HM.SELECT_BOX ? {} : null) });
+  const ev = (pointerType: string, box = false) => ({ pointerType, target: on(box) }) as unknown as Parameters<typeof HM.dragPressOf>[0];
+  check("(sd1) dragPressOf: a mouse press = when, selected or not, on a SELECTED tile's checkbox or not; touch / pen = none", [HM.dragPressOf(ev("mouse"), true, 5), HM.dragPressOf(ev("mouse", true), true, 6), HM.dragPressOf(ev("mouse", true), false, 7), HM.dragPressOf(ev("touch"), true, 5), HM.dragPressOf(ev("pen"), true, 5)], [
+    { at: 5, picked: true, box: false }, { at: 6, picked: true, box: true }, { at: 7, picked: false, box: false }, null, null,
+  ]);
+  const act = (picked: boolean, box: boolean, after: number) => HM.dragAction({ at: 1000, picked, box }, 1000 + after);
+  check("(sd1) dragAction: a selected picture drags (at once, held); its checkbox paints (at once, held); an unselected one paints before 450 ms, drags from it; no mouse press = the browser's drag", [
+    act(true, false, 0), act(true, false, 900), act(true, true, 0), act(true, true, 900), act(false, false, HM.HOLD_MS - 1), act(false, false, HM.HOLD_MS), HM.dragAction(null, 0),
+  ], ["drag", "drag", "paint", "paint", "paint", "drag", "drag"]);
+  let toggled = 0;
+  const toggle = () => void toggled++;
+  check("(sd1) holdOnDragTile: a mouse held on the picture = nothing (its release is the click); on the checkbox = wait (it may still paint); touch = the hold's own action, as before", [
+    HM.holdOnDragTile({ at: 0, picked: true, box: false }, toggle), HM.holdOnDragTile({ at: 0, picked: true, box: true }, toggle), toggled, HM.holdOnDragTile(null, toggle) ?? null, toggled,
+  ], [false, "wait", 0, null, 1]);
+
+  // the machine: the hold's answers, then a move or the release
+  const run = (answer: boolean | "wait") => {
+    let fire: (() => void) | null = null;
+    let paints = 0;
+    const m = HM.holdMachine({ set: (fn: () => void) => ((fire = fn), 1), clear: () => void (fire = null) }, { onHold: () => answer, onPaint: () => void paints++ });
+    const P = (x: number) => ({ pointerId: 1, isPrimary: true, button: 0, clientX: x, clientY: 0, pointerType: "mouse" });
+    const held = () => { m.down(P(0)); (fire as (() => void) | null)?.(); };
+    const click = () => { const e = { prevented: false, preventDefault: () => void (e.prevented = true), stopPropagation: () => {} }; m.click(e); return e.prevented; };
+    held();
+    m.end(P(0));
+    const still = click();
+    held();
+    m.move(P(40));
+    m.end(P(40));
+    return { still, paints, moved: click() };
+  };
+  check("(sd1) the machine: a hold answered false or \"wait\", then released = a plain click (one toggle); \"wait\" then moved = a paint (its click swallowed); false then moved = none", [run(false), run("wait")], [
+    { still: false, paints: 0, moved: false }, { still: false, paints: 1, moved: true },
+  ]);
+
+  const g = (o: Record<string, unknown>) => renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(ITEMS, "all", NOW), shape: "rows", size: 2, onPaint: () => {}, onHold: () => {}, ...o }));
+  const mode = { select: true, selectedRows: new Set<string>(), onToggle: () => {} };
+  const n = (s: string, w: string) => s.split(w).length - 1;
+  const pickable = ITEMS.filter((x) => FI.selectableItem(x)).length;
+  const drag = { onDragStart: () => {} };
+  check("(sd1) the grid: without onDragStart nothing is draggable (the Feed, the Trash: the markup as it was); with it every pickable output is, its checkbox a target in Select mode; never on the phone; but for those attributes the same markup", [
+    n(g({}) + g(mode), "draggable=\"true\"") + n(g(mode), "data-selbox"), n(g(drag), 'draggable="true"') === pickable, n(g(drag), "data-selbox"), n(g({ ...drag, ...mode }), "data-selbox") === pickable, g({ ...drag, ...mode, phone: true }) === g({ ...mode, phone: true }),
+    g({ ...drag, ...mode }).replaceAll(' draggable="true"', "").replaceAll(' data-selbox=""', "") === g(mode),
+  ], [0, true, 0, true, true, true]);
+  const uses = ["src/components/feed/FeedNext.tsx", "src/components/saved/TrashView.tsx", "src/components/saved/SavedPage.tsx"].map((f) => (readFileSync(f, "utf8").match(/<FeedGrid\b[\s\S]*?\/>/g) ?? []).map((x) => x.includes("onDragStart=")));
+  check("(sd1) only Saved hands its grid the drag (one stable handler, none on the phone)", [uses.slice(0, 2).flat().includes(true), uses[2], /onDragStart=\{phone \? undefined : onOutDrag\}/.test(readFileSync("src/components/saved/SavedPage.tsx", "utf8")), /const onOutDrag = useCallback\([\s\S]*?\}, \[\]\);/.test(readFileSync("src/components/saved/SavedPage.tsx", "utf8"))], [false, [true], true, true]);
+  const css = readFileSync("src/components/trending/trending.css", "utf8");
+  check("(sd1) trending.css: the 20 px checkbox's hit zone grows 4 px each side (28), its look untouched", [/\.tr-chk\[data-selbox\]\{pointer-events:auto;cursor:pointer\}/.test(css), /\.tr-chk\[data-selbox\]::after\{content:"";position:absolute;inset:-4px\}/.test(css)], [true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

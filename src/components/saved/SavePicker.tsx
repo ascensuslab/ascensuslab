@@ -17,7 +17,7 @@
 // character each was made for (lib/saved/saveGuard.ts saveGuardOf — their rows read as the picker opens,
 // useSaveGuard.ts); one made for someone else → SaveGuardDialog asks ("This was made for Katzu. Save it to Elena's
 // folder anyway?" · Cancel = back to this list · Save to Elena anyway · Save to Katzu instead). Every output save and
-// move of the app goes through this picker, so this is the one place the guard sits.
+// move of the app goes through this picker — but SD1's drop on a folder of the Saved pane, which asks the same (SavedPage).
 // SG2 (2026-12-14, Adam): outputs of several models → one row above the folders, "Each model's folder": each output goes
 // to the default folder of the model it was made for (lib/saved/saveSplit.ts), no question asked; picked from the start
 // when it is there, until the user picks another row.
@@ -28,10 +28,10 @@ import Sheet from "@/components/shell/Sheet";
 import { Seg } from "@/components/trending/TrendingFilter";
 import { SAVED_COPY, findNode, pictureRef, type SavedFolderNode } from "@/lib/saved/model";
 import { homeAtOf, homeOpenOf, leadFirst, pickerRowsOf } from "@/components/saved/savedView";
-import { moveSavedFolder, moveSavedItems, readHolding, saveOutputsToFolder, saveToFolder, useSavedTree } from "@/components/saved/useSaved";
+import { moveSavedFolder, moveSavedGroups, readHolding, saveOutputsToFolder, saveToFolder, useSavedTree, type MoveGroup } from "@/components/saved/useSaved";
 import SaveGuardDialog, { type GuardAnswer } from "@/components/saved/SaveGuardDialog";
 import { useGuardFacts, type GuardFacts } from "@/components/saved/useSaveGuard";
-import { saveGuardOf, type GuardItem, type SaveGuard } from "@/lib/saved/saveGuard";
+import { moveGuardItems, saveGuardOf, type GuardItem, type SaveGuard } from "@/lib/saved/saveGuard";
 import { SAVE_SPLIT_COPY, saveSplitOf, splitNamed, type SaveSplit, type SplitDone } from "@/lib/saved/saveSplit";
 
 /** move: the reels grouped by the folder each leaves; `outputs` = the user's own generation rows (beside or instead of
@@ -40,12 +40,13 @@ import { SAVE_SPLIT_COPY, saveSplitOf, splitNamed, type SaveSplit, type SplitDon
 *  (SG2) = the caller goes on as if every output was saved: "Each model's folder" only when it leaves none out */
 export type PickerMode =
   | { kind: "save"; ids: string[]; characterId: string | null; outputs?: string[]; slide?: { post: string; index: number }; home?: string; needAll?: boolean }
-  | { kind: "move"; groups: { from: string; ids: string[]; outputs?: string[] }[] }
+  | { kind: "move"; groups: MoveGroup[] }
   | { kind: "folder"; id: string };
 /** `saved` (a save): the new saves the route answered (the rest were already there); `already` (a move, SV3a): the
  *  items the target already held — kept there once; `split` (SG2, "Each model's folder"): what went where, most outputs
- *  first — `folder` is then no one folder (id null, "3 models’ folders") — and `leftOut` = the outputs that stayed out */
-export type PickerDone = { folder: { id: string | null; path: string }; n: number; saved?: number; already?: number; split?: SplitDone[]; leftOut?: number };
+ *  first — `folder` is then no one folder (id null, "3 models’ folders") — and `leftOut` = the outputs that stayed out;
+ *  `back` (a move, SD1): what an Undo sends back (useSaved moveSavedGroups; null = it could not be exact) */
+export type PickerDone = { folder: { id: string | null; path: string }; n: number; saved?: number; already?: number; split?: SplitDone[]; leftOut?: number; back?: MoveGroup[] | null };
 
 const TOP = "__top__";
 /** SG2: "Each model's folder" */
@@ -225,17 +226,8 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
         const folder = (a ?? b)?.folder ?? { id: to, path: pathOf(to) };
         onDone({ folder, n: (a ? a.saved + a.already : 0) + (b ? b.saved + b.already : 0), saved: (a?.saved ?? 0) + (b?.saved ?? 0) });
       } else if (mode.kind === "move") {
-        let moved = 0;
-        let already = 0;
-        let folder: { id: string; path: string } | null = null;
-        for (const g of mode.groups) {
-          if (g.from === to || (!g.ids.length && !g.outputs?.length)) continue;
-          const r = await moveSavedItems(g.from, to, g.ids, g.outputs ?? []);
-          moved += r.moved + r.already;
-          already += r.already;
-          folder = r.folder;
-        }
-        onDone({ folder: folder ?? { id: to, path: pathOf(to) }, n: moved, already });
+        const r = await moveSavedGroups(mode.groups, to);
+        onDone({ folder: r.folder ?? { id: to, path: pathOf(to) }, n: r.moved + r.already, already: r.already, back: r.back });
       } else {
         const r = await moveSavedFolder(mode.id, to === TOP ? null : to);
         onDone({ folder: { id: r.id, path: r.path }, n: 1 });
@@ -273,11 +265,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
     if (mode.kind === "folder" || !outs.length) return null;
     const facts = await guardFacts();
     if (!facts) return null;
-    const origin = new Map(facts.items.map((i) => [i.id, i.origin]));
-    const items: GuardItem[] =
-      mode.kind === "move"
-        ? mode.groups.flatMap((g) => (g.outputs ?? []).map((id) => ({ id, origin: origin.get(id) ?? null, from: g.from })))
-        : outs.map((id) => ({ id, origin: origin.get(id) ?? null }));
+    const items: GuardItem[] = mode.kind === "move" ? moveGuardItems(mode.groups, facts.items) : facts.items;
     return saveGuardOf({ op: mode.kind, folderId: to, tree: t.folders ?? [], items, others: ids.length, names: facts.names });
   };
 

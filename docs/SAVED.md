@@ -188,12 +188,23 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   hover-to-select"; `src/lib/ui/useHold.ts` `usePaint`): a mouse press on a reel's picture (or its box) that moves past
   8 px PAINTS — the first reel takes the opposite of its state (out of the mode: the mode on with it), every reel the
   pointer enters takes the same (never toggled back, each once), the release ends it, its click swallowed (no lightbox);
-  a carousel is skipped. The cell's drag onto a folder is kept: a press that moves before the hold's 450 ms is a paint
-  (the browser's drag refused at its start); held first, the drag carries the reel / the set as before; the line under
-  the picture drags as before. Touch: unchanged (a drag scrolls, the hold enters). The mode is on only while something is
+  a carousel is skipped. Where a tile is also dragged onto a folder, which of the two a press does: SD1, the next point. Touch: unchanged (a drag scrolls, the hold enters). The mode is on only while something is
   picked: unpicking the last reel (a click, a paint, Clear — the phone's too — Remove, Move to…, the Copy sheet's last ×)
   ends it at once — the set bar goes, the hover boxes are back. Saved › Trash paints too (any row) and keeps an empty set
   (the hint; nothing to leave). Walk: `design/showcase/sp1-walk.mjs`.
+- **Drag the selection onto a folder** (SD1, 2026-12-14 — Adam: select 24 outputs, press on one, drag them onto another
+  folder; desktop, mouse). One rule for reels and outputs (`src/lib/ui/useHold.ts` `dragAction`): a SELECTED tile's picture,
+  moved at once or after a hold → drags the whole selection, reels and outputs together; its **checkbox** (a 28 px target)
+  → paints (unselects); an UNSELECTED tile moved before 450 ms → paints (selects), held first → drags alone (the rest stays
+  picked); the line under a reel drags. A mouse held still on a selected tile changes nothing: its release is a click. More
+  than one item shows the Library's stack with its count (`components/ui/dragGhost.ts`; a video = its still).
+  The tree: the folder under the drag is lit, a closed one held over for 600 ms opens; All saved and Trash are no targets.
+  The drop (`savedView.dropPlanOf`) = the set bar's Move to…: the same groups (Include subfolders: each out of its own
+  folder), the save guard's question, toasts and counts; from All saved it saves there too. Everything already there:
+  "Already in Elena", nothing sent. Done → the dropped items leave the selection; failed → the selection is kept, the toast
+  says so. **Undo** (10 s, a drop's toast and Move to…'s): only when every item moved and none was already there — the
+  route answers counts, not which. Golden: `saved:golden` and `feed:ui-golden` (sd1); the gesture in a browser on fake data:
+  `scripts/saved-drag-walk.mts`.
 - Empty: "Save reels from Trending Hub into folders of your own. Nothing is copied twice." + New folder; an empty folder
   "Nothing in this folder yet." (LT1, 2026-11-04: the page is named "Trending Hub" wherever a user reads it.)
 - **Pages (LT1, 2026-11-04):** the tab reads the list in pages of 120 in the default order (the server reads only that
@@ -215,7 +226,7 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   state. The outputs open in a second lightbox (the Feed's variant; `In:` · Move to… · Remove, Save to… above them).
   Counts: the pane and the header's meta take both kinds (`{n} saved in {m} folders`; one kind alone → that one); the
   grid's line `{r} reels · {o} outputs` (SV4: `(n files)` added when they differ); Type gains **Outputs**. The phone: the same block under the reels.
-  Drag an output tile onto a folder: not built (Move to… does it).
+  Drag an output tile onto a folder: SD1 (above).
 - Phone: a 44 px bar (the folder button → a sheet with the pane), 2-up tiles (Squares crops them 1:1), the filter sheet
   behind the corner control's Filter (VT2 — Sound and Select left the bar).
 - **A picture saved alone (PI1, 2026-10-28):** one tile showing THAT picture (`media[slide]`; SV2b: its own stored file
@@ -335,7 +346,8 @@ there: her Generations, else her folder) · [Save to Elena anyway] · **[Cancel]
 back to the folder list). Several at once: one question, « 3 of 5 were made for Katzu. ». A move says « Move … »; a
 move inside her own folder never asks. No question: the same character, a free folder, an unknown / deleted character,
 anything that is no output (reels, a post's pictures, uploads). The rows' characters and the names are read in the
-browser as the picker opens (`useSaveGuard.ts`; a failed read = no question). Pure rule: `src/lib/saved/saveGuard.ts`;
+browser as the picker opens (`useSaveGuard.ts`; a failed read = no question). SD1 (2026-12-14): outputs DROPPED on a
+folder of the pane have no picker, so the page asks the same question itself (Cancel = nothing moves, the selection kept). Pure rule: `src/lib/saved/saveGuard.ts`;
 golden `npm run save-guard:golden`; `docs/changes/2026-12-13-sg1-save-guard.md`.
 
 ## Each model's folder (SG2, 2026-12-14 — one save, several models)
@@ -414,7 +426,7 @@ counts as the tree does. Before phase-bq a picture is refused in the pictures' w
   120, more on scroll. Open: `withCopies` (src/lib/trending/copies.ts — not LT1's) still reads `trending_copies` in chunks
   one after the other (2 for a page; 17 when a filter loads everything).
 - SO1 not built: a saved mark on the Feed's tiles and an `In:` row in the Feed's lightbox (only the Saved tab shows where an
-  output sits); drag an output tile onto a folder (Move to… does it); History's lightbox (it shows failed rows too); a
+  output sits); ~~drag an output tile onto a folder~~ (SD1, 2026-12-14); History's lightbox (it shows failed rows too); a
   folder's outputs on Trending's profile pages; the Studio as a source of saved outputs. The outputs' tiles read no
   workflow runs (`NO_RUNS`, as the Trash): their names and ids are the row's own ("Wan-3.0-Prime …", `bfb8`), not the
   Feed's run grouping ("Video · Wan 3.0", `135e/c-002`), and the lightbox has no Open workflow row — `useFeedRuns` would
@@ -479,7 +491,7 @@ its Failed pill as before); a running row stays until it settles — when it fai
   for every tile, mouse and touch alike): 450 ms held still on a finished output enters Select mode with its row picked
   (no lightbox; the click after the hold is swallowed); in the mode a hold is a click (a toggle — Saved › Trash, always
   selecting, the same); a short press opens as before; a touch press that moves more than 8 px (a scroll) does nothing —
-  a mouse one paints (SP1, above); a running output: nothing. No long-press menu / text selection / image drag on the tiles (feed.css). Walk:
+  a mouse one paints (SP1, above; in Saved it may drag: SD1); a running output: nothing. No long-press menu / text selection / image drag on the tiles (feed.css). Walk:
   `design/showcase/hs1-walk.mjs`.
 - The filter's Status is Finished · Running (Failed went — a failed row is never in the Feed).
 

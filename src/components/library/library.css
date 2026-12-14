@@ -365,21 +365,6 @@
 .libp-root.phone .tr-abar .lib-menu{left:16px;right:16px;top:auto;bottom:88px;width:auto;max-height:50vh}
 .libp-root.phone .tr-count.sel{padding:6px 12px 6px 16px}
 
-/* ── LB6b (2026-11-06): the drag image of a drag carrying MORE than one picture (the page's desktop tiles in Select mode — LibraryBody
-   dragGhostOf, built on dragstart, handed to setDragImage, removed on the next frame; one picture keeps the browser's own ghost). Up to
-   three thumbnails stacked — the dragged one in front (--i 0), each behind 6 px right and 6 px up — 96 × 171 (9:16 — the desktop tiles' shape; Fable's call over the brief's 3:4), radius 6, the whole
-   picture on white like the tiles, the hairline edge, the tiles' lift; the count of the whole selection on a 20 px round badge over the
-   stack's top-right corner (--k = the top thumb's place; a longer count grows leftwards over the stack). Off-screen, never display:none
-   (the browser must paint it to snapshot it); the box holds the stack, the badge and the lift (the snapshot is clipped to it). Ink on
-   --m-solid for the badge: the snapshot is a bitmap (no backdrop) and dark's --m-glass-3 would leave white ink on white. ── */
-.lib-drag-ghost{position:fixed;left:0;top:-1000px;width:128px;height:211px;pointer-events:none;font-family:var(--font-ui);color:var(--m-ink);-webkit-font-smoothing:antialiased}
-.lib-drag-ghost .t{position:absolute;left:calc(8px + var(--i) * 6px);top:calc(22px - var(--i) * 6px);width:96px;height:171px;box-sizing:border-box;border-radius:6px;overflow:hidden;background:#fff;
-  box-shadow:0 0 0 1px var(--m-edge-2),var(--m-lift)}
-.lib-drag-ghost .t img{display:block;width:100%;height:100%;object-fit:contain}
-.lib-drag-ghost .n{position:absolute;right:calc(14px - var(--k) * 6px);top:calc(12px - var(--k) * 6px);min-width:20px;height:20px;box-sizing:border-box;padding:0 6px;border-radius:var(--r-icon);
-  display:flex;align-items:center;justify-content:center;background:var(--m-solid);color:var(--m-ink);box-shadow:0 0 0 1px var(--m-solid-edge),var(--m-lift);
-  font-size:11px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
-
 /* ── RD1i (2026-12-06): the detail in sections — Adam's pick of design/rd1-detail-panel-variants.html: A "Sections" with
    B's raw / outfit pair on top (the values are the mockup's, from hairline.css) ── */
 .libp-hfile{margin-left:6px;font-size:12.5px;font-weight:400;color:var(--m-faint)}

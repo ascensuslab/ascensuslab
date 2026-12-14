@@ -2,7 +2,10 @@
 
 // The Saved tab (docs/SAVED.md), built on Trending's patterns: the bands, the reels grid, the lightbox, Select mode.
 // Desktop: the page never scrolls — the grid and the folder pane (SavedTree) scroll inside. The grid is TrendingReels
-// plus the Saved rows in the lightbox (In: · Move to… · Remove from folder); a tile dragged onto a folder row moves it.
+// plus the Saved rows in the lightbox (In: · Move to… · Remove from folder). SD1 (2026-12-14): a tile — reel, picture or
+// output — dragged onto a folder row moves there (All saved: is saved there too); a selected one carries the whole
+// selection, both kinds (useHold.ts dragAction decides drag or paint; savedView dropPlanOf what a drop does; the write,
+// the guard's question and the toasts = the set bar's Move to…).
 // The URL: /saved?folder=<id>&type=&character=&sort=&q= (a filter rewrites it in place; a folder pushes).
 // The tables missing → "Saved is being set up". `Trash` last in the pane → /saved?folder=trash (TrashView).
 // Select mode: a reel's hover box, a 450 ms hold (useHold) or an 8 px paint enters it; the empty set leaves it.
@@ -24,7 +27,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import CompareLightbox, { type CompareKind } from "@/components/lightbox/CompareLightbox";
-import { toast } from "@/components/ui/feedback";
+import { UNDO_MS, toast } from "@/components/ui/feedback";
+import { dragStackOf, showDragStack } from "@/components/ui/dragGhost";
+import { tileStillOf } from "@/lib/tileStill";
 import { downloadUrl } from "@/lib/download";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
@@ -42,9 +47,12 @@ import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, r
 import { selectModeOn } from "@/lib/ui/useHold";
 import { LIST_MAX, LIST_PAGE, SAVED_COPY, appendSavedPage, entryIdOf, entryMedia, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedEntryFile, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { pinnedOf } from "@/lib/saved/pinned";
-import { SV_AUDIT_COPY, ancestorsOf, countTextOf, moveDetailOf, moveGroupsOf, outSavesOf, saveCharacterOf, selectAllMissingOf, type OutTile } from "@/components/saved/savedView";
+import { SAVED_DROP_COPY, SV_AUDIT_COPY, ancestorsOf, countTextOf, dragDataOf, dragItemsOf, dropPlanOf, moveDetailOf, moveGroupsOf, outSavesOf, readDragData, saveCharacterOf, selectAllMissingOf, type DragItems, type OutTile } from "@/components/saved/savedView";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
+import SaveGuardDialog from "@/components/saved/SaveGuardDialog";
+import { readGuardFacts } from "@/components/saved/useSaveGuard";
+import { SAVE_GUARD_COPY, moveGuardItems, saveGuardOf, type SaveGuard } from "@/lib/saved/saveGuard";
 import type { LbSaved } from "@/components/saved/SaveRows";
 import { useTrashView } from "@/components/saved/TrashView";
 import { useDownloadSet } from "@/components/feed/useDownloadSet";
@@ -67,15 +75,18 @@ import type { SetMore } from "@/components/trending/TrendingSelect";
 import {
   createSavedFolder,
   deleteSavedFolder,
-  moveSavedItems,
+  moveSavedGroups,
   onOutputsChanged,
   readSavedFirst,
   readSavedList,
   renameSavedFolder,
+  saveOutputsToFolder,
   saveToFolder,
+  undoSavedMove,
   unsaveItems,
   useSavedTree,
   type ListAnswer,
+  type MoveGroup,
 } from "@/components/saved/useSaved";
 import "@/components/feed/feed.css";
 import "@/components/lightbox/lightbox.css";
@@ -83,6 +94,7 @@ import "@/components/videoEditor/retouch.css"; // the lightbox's video retouch (
 import "@/components/trending/trending.css";
 import "@/components/trending/panel/panel.css";
 import "@/components/library/library.css";
+import "@/components/ui/dragGhost.css"; // SD1: the stack under the cursor of a drag of several items
 import "@/components/saved/saved.css";
 import { SWAP_DO, swapHandoffHref } from "@/lib/characterSwap/video";
 
@@ -127,6 +139,9 @@ const savedPick = (r: ReelRow): boolean => {
   if (slide !== null) return !!entryMedia({ item: r.item, slide, file })?.url;
   return selectable(r) || (r.item.type === "carousel" && r.item.media.some((m) => !!m.url));
 };
+
+/** SD1: the picture an output's tile shows at rest (a video's still, never the mp4) */
+const stillOfOut = (it: FeedItem | undefined): string | null => (it?.url ? tileStillOf({ kind: it.video ? "video" : "image", url: it.url }) : null);
 
 /** SV4: an output tile as the set counts it (savedView.outSavesOf) */
 const outTile = (it: FeedItem): OutTile => ({ key: it.key, row: rowIdOf(it), can: selectableItem(it) });
@@ -629,50 +644,113 @@ export default function SavedPage() {
       return e instanceof Error ? e.message : String(e);
     }
   };
-  // a tile dropped on a folder row: moved there from where it sits here (All saved: saved there too)
-  const dragIds = useRef<string[]>([]);
-  const onDragStart = (id: string, e: React.DragEvent<HTMLDivElement>) => {
-    const ids = selOn && selected.has(id) ? [...selected] : [id];
-    dragIds.current = ids;
-    e.dataTransfer.setData(DRAG_TYPE, ids.join("\n"));
-    e.dataTransfer.setData("text/plain", ids.join("\n"));
+  // ── the drag onto a folder of the pane (SD1) ──
+  /** the set a drag may carry — the set bar's own: the picked reels' entries and output rows */
+  const dragSet: DragItems = { ids: bar.rows.map((r) => r.item.id), outputs: outSet.rows };
+  const beginDrag = (tile: { id: string } | { row: string }, front: string | null, e: React.DragEvent<HTMLDivElement>) => {
+    const d = dragItemsOf(tile, dragSet);
+    e.dataTransfer.setData(DRAG_TYPE, dragDataOf(d));
+    e.dataTransfer.setData("text/plain", [...d.ids, ...d.outputs].join("\n"));
     e.dataTransfer.effectAllowed = "move";
+    // more than one → the stack under the cursor, each tile's own picture (a video's still, never its file)
+    if (d.ids.length + d.outputs.length < 2) return;
+    const pressed = "id" in tile ? tile.id : tile.row;
+    const thumbOf = (id: string): string | null => {
+      if (id === pressed && front) return front;
+      const r = rowById.get(id) ?? picks?.get(id);
+      if (r) return tileStillOf(entryMedia({ item: r.item, slide: null, file: null, ...(r as Partial<EntryRow>) }));
+      return stillOfOut(outAll.find((x) => rowIdOf(x) === id));
+    };
+    showDragStack(e.dataTransfer, dragStackOf([...d.ids, ...d.outputs], thumbOf, pressed));
   };
-  const onDrop = async (folderId: string, e: React.DragEvent) => {
-    const raw = e.dataTransfer.getData(DRAG_TYPE);
-    const ids = raw ? raw.split("\n").filter(Boolean) : dragIds.current;
-    if (!ids.length) return;
-    // SV1 audit: the dragged set leaves Select mode as the set bar's Move does (a later Remove never counts them again);
-    // every save in this view moves (not only the newest); the list is read again whatever the answer
-    if (selOn) {
-      setPicks((p) => (p ? new Map() : p));
-      setOutSel(NO_ROWS);
-    }
+  // stable for the grids' memoized tiles: the page's latest state is read as the drag starts
+  const dragNow = useRef({ beginDrag, outOf });
+  useEffect(() => {
+    dragNow.current = { beginDrag, outOf };
+  });
+  const onReelDrag = useCallback((id: string, e: React.DragEvent<HTMLDivElement>) => dragNow.current.beginDrag({ id }, null, e), []);
+  const onOutDrag = useCallback((key: string, e: React.DragEvent<HTMLDivElement>) => {
+    const it = dragNow.current.outOf(key);
+    if (it) dragNow.current.beginDrag({ row: rowIdOf(it) }, stillOfOut(it), e);
+    else e.preventDefault();
+  }, []);
+  /** a move's toast (the set bar's Move to… and a drop): what was already there, what is gone from this view, and Undo when
+   *  the answers prove it exact (useSaved moveSavedGroups) */
+  const moveToast = (r: { n: number; already: number; folder: { id: string | null; path: string }; back?: MoveGroup[] | null }, notSent: number) => {
+    if (r.n <= 0) return toast({ kind: "err", title: SV_AUDIT_COPY.nothingMoved, detail: SV_AUDIT_COPY.notHere(notSent) });
+    const detail = moveDetailOf(r.already, notSent);
+    const { back } = r;
+    const at = r.folder.id;
+    toast({
+      kind: "ok",
+      title: SAVED_COPY.movedTo(r.folder.path),
+      ...(detail ? { detail } : {}),
+      ...(back && at ? { ms: UNDO_MS, action: { label: SAVED_DROP_COPY.undo, run: () => void undoMove(back, at) } } : {}),
+    });
+  };
+  const undoMove = async (back: MoveGroup[], movedTo: string) => {
     try {
-      let path = findNode(folders, folderId)?.path ?? "";
-      if (allView) {
-        const r = await saveToFolder(folderId, ids, byId.get(ids[0])?.saves[0]?.character_id ?? null);
-        path = r.folder.path;
-        toast({ kind: "ok", title: SAVED_COPY.savedTo(path) });
-      } else {
-        const { groups, skipped } = movesOf(ids);
-        const moving = groups.filter((g) => g.from !== folderId);
-        let already = 0;
-        for (const g of moving) {
-          const r = await moveSavedItems(g.from, folderId, g.ids);
-          path = r.folder.path;
-          already += r.already;
-        }
-        const sent = new Set(groups.flatMap((g) => g.ids)).size;
-        const detail = moveDetailOf(already, skipped.ids.length);
-        if (sent > 0) toast({ kind: "ok", title: SAVED_COPY.movedTo(path), ...(detail ? { detail } : {}) });
-        else toast({ kind: "err", title: SV_AUDIT_COPY.nothingMoved, detail: SV_AUDIT_COPY.notHere(skipped.ids.length) });
-      }
-    } catch (err) {
-      toast({ kind: "err", title: SAVED_COPY.moveTo, detail: err instanceof Error ? err.message : String(err) });
+      const { n, of } = await undoSavedMove(back, movedTo);
+      const paths = back.map((g) => findNode(folders, g.from)?.path ?? "");
+      if (n > 0) toast({ kind: "ok", title: SAVED_DROP_COPY.movedBack(paths), ...(n < of ? { detail: SV_AUDIT_COPY.notHere(of - n) } : {}) });
+      else toast({ kind: "err", title: SAVED_DROP_COPY.notMovedBack, detail: SV_AUDIT_COPY.notHere(of) });
+    } catch (e) {
+      toast({ kind: "err", title: SAVED_DROP_COPY.notMovedBack, detail: e instanceof Error ? e.message : String(e) });
     } finally {
       reload();
     }
+  };
+  /** SG1's question about a drop of outputs made for another character (the picker's own, asked here: a drop has no
+   *  picker) */
+  const [dropAsk, setDropAsk] = useState<{ guard: SaveGuard; items: DragItems; to: string } | null>(null);
+  // what the drag carried, dropped on a folder: the set bar's Move to… (from a folder), or saved there too (from All saved)
+  const dropOn = async (to: string, items: DragItems, asked = false) => {
+    // one write at a time (a Remove still running)
+    if (removing.current) return;
+    const plan = dropPlanOf(items, to, allView, (id) => byId.get(id)?.saves, (r) => outByRow.get(r)?.saves);
+    const path = findNode(folders, to)?.path ?? "";
+    if (plan.kind === "here") return toast({ kind: "ok", title: SAVED_DROP_COPY.here(path) });
+    if (plan.kind === "gone") {
+      toast({ kind: "err", title: SV_AUDIT_COPY.nothingMoved, detail: SV_AUDIT_COPY.notHere(plan.skipped) });
+      return reload();
+    }
+    removing.current = true;
+    try {
+      const outs = plan.kind === "move" ? plan.groups.flatMap((g) => g.outputs) : plan.outputs;
+      const facts = !asked && outs.length ? await readGuardFacts(outs).catch(() => null) : null;
+      if (facts) {
+        const others = new Set(plan.kind === "move" ? plan.groups.flatMap((g) => g.ids) : plan.ids).size;
+        const guard = saveGuardOf({ op: plan.kind, folderId: to, tree: folders, items: plan.kind === "move" ? moveGuardItems(plan.groups, facts.items) : facts.items, others, names: facts.names });
+        if (guard) return setDropAsk({ guard, items, to });
+      }
+      if (plan.kind === "move") {
+        const r = await moveSavedGroups(plan.groups, to);
+        moveToast({ n: r.moved + r.already, already: r.already, folder: r.folder ?? { id: to, path }, back: r.back }, plan.skipped);
+      } else {
+        const a = plan.ids.length ? await saveToFolder(to, plan.ids, byId.get(plan.ids[0])?.saves[0]?.character_id ?? null) : null;
+        const b = plan.outputs.length ? await saveOutputsToFolder(to, plan.outputs) : null;
+        const left = plan.skipped + (a?.missing.length ?? 0) + (b?.missing.length ?? 0);
+        toast({ kind: "ok", title: SAVED_COPY.savedTo((a ?? b)?.folder.path ?? path), ...(left ? { detail: SV_AUDIT_COPY.notHere(left) } : {}) });
+      }
+      // SV1 audit: what was dropped leaves the selection (a later Remove never counts it again) — the whole set dropped =
+      // Select mode left; a tile dragged alone leaves the others picked
+      const ids = new Set(items.ids);
+      const rowsOut = new Set(items.outputs);
+      setPicks((p) => (p ? new Map([...p].filter(([id]) => !ids.has(id))) : p));
+      setOutSel((s) => new Set([...s].filter((r) => !rowsOut.has(r))));
+      reload();
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      const picked = items.ids.some((id) => selected.has(id)) || items.outputs.some((r) => outSel.has(r));
+      toast({ kind: "err", title: SAVED_COPY.moveTo, detail: picked ? `${why} ${SAVED_DROP_COPY.kept}` : why });
+      reload();
+    } finally {
+      removing.current = false;
+    }
+  };
+  const onDrop = (folderId: string, e: React.DragEvent) => {
+    const items = readDragData(e.dataTransfer.getData(DRAG_TYPE));
+    if (items.ids.length || items.outputs.length) void dropOn(folderId, items);
   };
 
   // ── the tiles and the lightbox ──
@@ -1007,7 +1085,7 @@ export default function SavedPage() {
             const r = rowById.get(id);
             void download(r?.post ?? id, r?.slide ?? 0, r ? (pinnedOf(r)?.url ?? null) : null);
           }}
-          onDragStart={phone ? undefined : onDragStart}
+          onDragStart={phone ? undefined : onReelDrag}
           // OP3: tiles skip a redraw when only wrapMedia changes (sameTile) — the badges stay right only because `tiles`
           // is rebuilt each render (a new row object); memoize `tiles` here and the og badges freeze
           wrapMedia={ogWrap}
@@ -1038,6 +1116,7 @@ export default function SavedPage() {
             onHold={onOutHold}
             canPick={selectableItem}
             onPaint={onOutPaint}
+            onDragStart={phone ? undefined : onOutDrag}
             ctMarks={ct.connected ? ct.marks : undefined}
           />
         </div>
@@ -1058,7 +1137,7 @@ export default function SavedPage() {
       onRename={onRename}
       onMoveFolder={(id, anchor) => setPicker({ mode: { kind: "folder", id }, anchor })}
       onDelete={onDelete}
-      onDrop={(id, e) => void onDrop(id, e)}
+      onDrop={onDrop}
       trash={tree.folders ? tree.trash : null}
       trashOn={trashView}
       onTrash={goTrash}
@@ -1137,14 +1216,22 @@ export default function SavedPage() {
             setPicker(null);
             if (picker.mode.kind === "folder") toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path) });
             else {
-              const notSent = picker.notSent ?? 0;
-              const detail = moveDetailOf(d.already ?? 0, notSent);
-              if (d.n > 0) toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path), ...(detail ? { detail } : {}) });
-              else toast({ kind: "err", title: SV_AUDIT_COPY.nothingMoved, detail: SV_AUDIT_COPY.notHere(notSent) });
+              moveToast({ n: d.n, already: d.already ?? 0, folder: d.folder, back: d.back }, picker.notSent ?? 0);
               setPicks((p) => (p ? new Map() : p));
               setOutSel(NO_ROWS);
             }
             reload();
+          }}
+        />
+      )}
+      {dropAsk && (
+        <SaveGuardDialog
+          guard={dropAsk.guard}
+          cancelTip={SAVE_GUARD_COPY.tipCancelDrop}
+          onAnswer={(a) => {
+            const { guard, items, to } = dropAsk;
+            setDropAsk(null);
+            if (a) void dropOn(a === "instead" && guard.instead ? guard.instead.folderId : to, items, true);
           }}
         />
       )}

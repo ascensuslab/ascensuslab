@@ -19,12 +19,13 @@
 //   Remove from <name> — in her folder a link is removed, never the picture).
 // - An upload lands where the open view says (uploadTargetOf: Pictures → the chip's kind; her folder → "outfits" + ONE
 //   link POST at its path); the list is read once at the end.
-// - A drag carrying more than one picture shows a small stack under the cursor (dragGhostOf) through setDragImage — plain
-//   DOM built on dragstart and removed on the next frame, no state.
+// - A drag carrying more than one picture shows a small stack under the cursor (ui/dragGhost.ts, shared with Saved)
+//   through setDragImage — plain DOM built on dragstart and removed on the next frame, no state.
 
 import { layerAboveDetail } from "./escLayers";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
+import { showDragStack } from "@/components/ui/dragGhost";
 import { askDelete } from "./deleteAsk";
 import { toast } from "@/components/ui/feedback";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
@@ -103,7 +104,6 @@ import {
   uploadTargetOf,
   viewPictures,
   viewWords,
-  type DragStack,
   type FolderChoice,
   type LibCharacter,
   type LibFolder,
@@ -186,34 +186,6 @@ export const Ic = {
 /** what a tile dragged onto a character's row carries (the picture ids, one a line). Never "Files": the page's file
  *  overlay reacts to files only. */
 export const LIB_DRAG_TYPE = "text/x-wardrobe-items";
-
-/** the drag image of a drag carrying more than one picture — library.css .lib-drag-ghost: the thumbnails stacked (`--i` = a
- *  thumb's place, 0 = the front; appended back to front so the front paints on top; `--k` = the top one's place, where the badge
- *  sits) and the count of the whole selection on the badge. The caller appends it to the body (off-screen, painted — the browser
- *  snapshots it in setDragImage's wake) and removes it on the next frame. */
-export function dragGhostOf(stack: DragStack): HTMLDivElement {
-  const ghost = document.createElement("div");
-  ghost.className = "lib-drag-ghost";
-  ghost.setAttribute("aria-hidden", "true");
-  ghost.style.setProperty("--k", String(Math.max(0, stack.thumbs.length - 1)));
-  for (let i = stack.thumbs.length - 1; i >= 0; i--) {
-    const t = document.createElement("div");
-    t.className = "t";
-    t.style.setProperty("--i", String(i));
-    const img = document.createElement("img");
-    img.alt = "";
-    img.decoding = "sync";
-    img.draggable = false;
-    img.src = stack.thumbs[i];
-    t.appendChild(img);
-    ghost.appendChild(t);
-  }
-  const n = document.createElement("span");
-  n.className = "n";
-  n.textContent = stack.count.toLocaleString("en-US");
-  ghost.appendChild(n);
-  return ghost;
-}
 
 /** one picture of an upload — the file and its object URL (the tile's preview; its size is read from it). */
 export type UploadEntry = { file: File; preview: string };
@@ -743,12 +715,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     e.dataTransfer.setData(LIB_DRAG_TYPE, ids.join("\n"));
     e.dataTransfer.effectAllowed = "copy";
     // more than one picture → the stack under the cursor (the grab point near its centre); one keeps the browser's own ghost
-    if (ids.length > 1) {
-      const ghost = dragGhostOf(dragStackOf(ids, items, id));
-      document.body.appendChild(ghost);
-      e.dataTransfer.setDragImage(ghost, 48, 85);
-      requestAnimationFrame(() => ghost.remove());
-    }
+    if (ids.length > 1) showDragStack(e.dataTransfer, dragStackOf(ids, items, id));
   };
   const dragTiles = page && !phone;
   /** RD5a: what the picture menu may do to this grid's selection (Move to: her folders, the set bar's menu) */

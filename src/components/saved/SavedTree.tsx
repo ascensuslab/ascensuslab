@@ -4,17 +4,22 @@
 // count of its subtree's saves (SV3b: its tooltip says so — SAVED_COPY.countTip), the ⋯ menu: Rename · New subfolder ·
 // Move to… · Delete), `+ New folder` at the bottom.
 // Rename and a new folder are an inline field (Enter keeps, Esc drops). Delete asks first and names what leaves Saved
-// (the reels stay on Trending). A row takes a dropped reel (desktop drag). `Trash` last: no chevron, no menu, no drop —
+// (the reels stay on Trending). A row takes what the grid drags (desktop: reels, pictures and outputs, SD1 — the row under
+// the drag is lit; a closed folder held over for SPRING_MS opens, so its subfolders can be reached); All saved and Trash
+// take nothing. `Trash` last: no chevron, no menu, no drop —
 // never renamed, moved, nested or deleted; a click opens Saved › Trash.
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { MAX_DEPTH, SAVED_COPY, type SavedFolderNode } from "@/lib/saved/model";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { paneRowsOf, type PaneRow } from "@/components/saved/savedView";
 import { Glyph } from "@/components/saved/SavePicker";
 
+/** the drag's payload (savedView dragDataOf) */
 export const DRAG_TYPE = "application/x-rs-saved";
+/** a drag held this long over a closed folder opens it */
+export const SPRING_MS = 600;
 
 type Edit = { kind: "rename"; id: string } | { kind: "new"; parent: string | null } | null;
 
@@ -42,6 +47,27 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
   const [edit, setEdit] = useState<Edit>(null);
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  // SD1: the closed folder a drag is held over, and the latest onToggle / open for when its time is up
+  const spring = useRef<{ id: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const latest = useRef({ open, onToggle });
+  useEffect(() => {
+    latest.current = { open, onToggle };
+  });
+  const unspring = () => {
+    if (spring.current) clearTimeout(spring.current.timer);
+    spring.current = null;
+  };
+  const springOpen = (id: string) => {
+    if (spring.current?.id === id) return;
+    unspring();
+    spring.current = {
+      id,
+      timer: setTimeout(() => {
+        if (!latest.current.open.has(id)) latest.current.onToggle(id);
+      }, SPRING_MS),
+    };
+  };
+  useEffect(() => unspring, []);
 
   const field = (initial: string, keep: (name: string) => Promise<string | null>, indent: number) => (
     <InlineField
@@ -88,15 +114,22 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
                         e.preventDefault();
                         e.dataTransfer.dropEffect = "move";
                         if (over !== r.id) setOver(r.id);
+                        if (r.kids && !r.open) springOpen(r.id);
                       }
                     : undefined
                 }
-                onDragLeave={() => setOver((o) => (o === r.id ? null : o))}
+                onDragLeave={(e) => {
+                  // onto another part of the same row (its chevron, its name): still over it
+                  if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+                  setOver((o) => (o === r.id ? null : o));
+                  if (spring.current?.id === r.id) unspring();
+                }}
                 onDrop={
                   onDrop
                     ? (e) => {
                         e.preventDefault();
                         setOver(null);
+                        unspring();
                         onDrop(r.id, e);
                       }
                     : undefined
@@ -152,7 +185,7 @@ function Row({ r, on, over, onToggle, onSelect, onDragOver, onDragLeave, onDrop,
   onToggle: () => void;
   onSelect: () => void;
   onDragOver?: (e: React.DragEvent) => void;
-  onDragLeave?: () => void;
+  onDragLeave?: (e: React.DragEvent) => void;
   onDrop?: (e: React.DragEvent) => void;
   menu: (close: () => void) => ReactNode;
 }) {

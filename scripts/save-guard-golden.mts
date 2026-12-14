@@ -6,12 +6,12 @@
 //   E  SG2 (2026-12-14, docs/changes/2026-12-14-sg2-each-model-folder.md): "Each model's folder" (lib/saved/saveSplit.ts):
 //      the groups, what stays out, the words
 //   S  the sources: every output save / move goes through the Saved picker, and the picker asks through the guard; no
-//      native dialog
+//      native dialog; SD1 (2026-12-14): a drop of outputs on a folder of the Saved pane asks too
 // `npm run save-guard:golden`.
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import {
-  SAVE_GUARD_COPY as W, folderCharacterOf, herSaveFolderOf, namesLine, originOfGuardRow, saveGuardOf, saveGuardText,
+  SAVE_GUARD_COPY as W, folderCharacterOf, herSaveFolderOf, moveGuardItems, namesLine, originOfGuardRow, saveGuardOf, saveGuardText,
   type GuardFolder, type GuardItem,
 } from "@/lib/saved/saveGuard";
 import { SAVE_SPLIT_COPY as E, saveSplitOf, splitDetailOf, splitNamed } from "@/lib/saved/saveSplit";
@@ -215,10 +215,22 @@ ok("no other output write into a chosen folder: the direct calls are the picker,
     "lib/editedMedia.ts": /saveOutputsToFolder\(from\.folder\.id, \[row\]\)/,
   };
   for (const [f, re] of Object.entries(callers)) assert.match(src(f), re, f);
-  // Saved's drag onto a folder moves / saves reels only (Trending ids — no output rows)
+});
+ok("SD1: a drop on a folder of the Saved pane (outputs too) asks the same question before it writes, on the same facts; its answers: instead / anyway go on, Cancel sends nothing", () => {
   const page = src("components/saved/SavedPage.tsx");
-  assert.match(page, /await moveSavedItems\(g\.from, folderId, g\.ids\);/);
-  assert.match(page, /await saveToFolder\(folderId, ids, /);
+  const drop = page.slice(page.indexOf("const dropOn = async"), page.indexOf("// ── the tiles and the lightbox ──"));
+  const at = (w: string) => { const i = drop.indexOf(w); assert.ok(i >= 0, w); return i; };
+  assert.ok(at("await readGuardFacts(outs)") < at("saveGuardOf({ op: plan.kind"));
+  assert.ok(at("if (guard) return setDropAsk({ guard, items, to });") < at("await moveSavedGroups(plan.groups, to)"));
+  assert.ok(at("return setDropAsk(") < at("await saveOutputsToFolder(to, plan.outputs)"));
+  assert.match(page, /cancelTip=\{SAVE_GUARD_COPY\.tipCancelDrop\}/);
+  assert.match(page, /if \(a\) void dropOn\(a === "instead" && guard\.instead \? guard\.instead\.folderId : to, items, true\);/);
+});
+ok("SD1: moveGuardItems — each group's outputs with the origin read and the folder they leave; an output the facts do not name = unknown (never asks)", () => {
+  assert.deepEqual(
+    moveGuardItems([{ from: "f1", outputs: ["a", "b"] }, { from: "f2", outputs: ["a"] }, { from: "f3" }], [{ id: "a", origin: "V" }] as unknown as GuardItem[]),
+    [{ id: "a", origin: "V", from: "f1" }, { id: "b", origin: null, from: "f1" }, { id: "a", origin: "V", from: "f2" }],
+  );
 });
 ok("the dialog: the app's own, Cancel the main button with focus, Esc / Enter cancel, a tip on every button, no native dialog", () => {
   const d = src("components/saved/SaveGuardDialog.tsx");

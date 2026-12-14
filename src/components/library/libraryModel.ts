@@ -45,6 +45,7 @@ import {
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { ALL_OUTFITS_FOLDER, isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
 import { displayUrl, thumbUrl } from "@/lib/thumb";
+import { dragStackOf as stackOf, type DragStack } from "@/components/ui/dragGhost";
 import { savedOnDate } from "@/lib/team";
 import { namesShort } from "./modelListModel";
 import { FOLDER_FIXED, LINKS_NOT_SET_UP, PATHS_NOT_SET_UP, type ExtractedOutfit, type WardrobeUse } from "@/lib/wardrobe";
@@ -822,23 +823,21 @@ export function selectSetOf(selected: ReadonlySet<string>, shown: readonly Pick<
 /** Select all: the view's pictures join the set (the hidden ones stay picked — Trending's selectAllOf). */
 export const selectAllOf = (selected: ReadonlySet<string>, shown: readonly Pick<WardrobeItem, "id">[]): Set<string> => new Set([...selected, ...shown.map((it) => it.id)]);
 
-// ── the drag image of a drag that carries more than one picture (LibraryBody dragGhostOf draws it) ────────────────────────
+// ── the drag image of a drag that carries more than one picture (ui/dragGhost.ts draws it) ────────────────────────
 
 /** What the stack under the cursor shows: `thumbs` — up to three of the dragged pictures' thumbnails (the tiles' own
  *  thumbUrl(url, 200): the grid has them loaded), the dragged tile's (`frontId`) first, then the selection's in its order (the
  *  order picked) — ids the Library does not hold are skipped; `count` — the whole selection the drag carries (7 even though
  *  three thumbnails show). One picture → the browser's own ghost (the caller asks only when it carries more). */
-export type DragStack = { thumbs: string[]; count: number };
 export function dragStackOf(ids: readonly string[], items: readonly Pick<WardrobeItem, "id" | "url">[], frontId: string): DragStack {
-  const carried = [...new Set(ids)];
-  const order = carried.includes(frontId) ? [frontId, ...carried.filter((x) => x !== frontId)] : carried;
-  const thumbs: string[] = [];
-  for (const id of order) {
-    const it = items.find((x) => x.id === id);
-    if (it) thumbs.push(thumbUrl(it.url, 200));
-    if (thumbs.length === 3) break;
-  }
-  return { thumbs, count: carried.length };
+  return stackOf(
+    ids,
+    (id) => {
+      const it = items.find((x) => x.id === id);
+      return it ? thumbUrl(it.url, 200) : null;
+    },
+    frontId,
+  );
 }
 
 // ── "Used in" ─────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -1505,10 +1505,10 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     const rows = readFileSync("src/components/saved/SaveRows.tsx", "utf8");
     const tree = readFileSync("src/components/saved/SavedTree.tsx", "utf8");
     const trending = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
-    const drop = page.slice(page.indexOf("const onDrop = async"), page.indexOf("// ── the tiles and the lightbox ──"));
+    const drop = page.slice(page.indexOf("const dropOn = async"), page.indexOf("// ── the tiles and the lightbox ──"));
     check("(p) the wiring: the page and the picker read the tree fresh; the page re-reads on outputs changed; the drop clears the set and moves every save; Remove has a busy guard and re-reads in finally; the lightbox's Move to… takes every save; Delete has a busy guard; Select all counts the unread; Trending adds a folder on a new save", [
       page.includes("useSavedTree({ fresh: true })"), readFileSync("src/components/saved/SavePicker.tsx", "utf8").includes("useSavedTree({ fresh: true })"),
-      page.includes("onOutputsChanged(() => reload())"), drop.includes("setOutSel(NO_ROWS)") && drop.includes("movesOf(ids)") && !drop.includes("saves[0]?.folder_id"),
+      page.includes("onOutputsChanged(() => reload())"), /setOutSel\(\(s\) => new Set\(\[\.\.\.s\]\.filter\(\(r\) => !rowsOut\.has\(r\)\)\)\);/.test(drop) && drop.includes("dropPlanOf(items, to, allView,") && !drop.includes("saves[0]?.folder_id"), // SD1 REPIN (2026-12-14): what was dropped leaves the set; every save moves (dropPlanOf → moveGroupsOf, the (sd1) checks)
       /if \(removing\.current\) return;[\s\S]*finally \{\s*removing\.current = false;\s*reload\(\);/.test(page), rows.includes("ctx.groupsOf?.(itemId) ??"), page.includes("groupsOf: (id) => groupsOf([id])"),
       /if \(busy\) return;\s*setBusy\(true\);/.test(tree), page.includes("const more: SetMore = { ...outMore, allN: outMore.allN + notLoaded };") && page.includes("allN={bar.allN + more.allN}"), trending.includes("n[id] = added ? was + 1 : Math.max(1, was);"),
     ], [true, true, true, true, true, true, true, true, true, true]);
@@ -2039,9 +2039,10 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const picker = readFileSync("src/components/saved/SavePicker.tsx", "utf8");
   const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   check("(v) A6 the wiring: the picker's move answers `already`; the page's two move toasts carry moveDetailOf", [
-    /already \+= r\.already;/.test(picker), /onDone\(\{ folder: folder \?\? \{ id: to, path: pathOf\(to\) \}, n: moved, already \}\)/.test(picker),
-    (page.match(/moveDetailOf\(/g) ?? []).length, /already \+= r\.already;/.test(page),
-  ], [true, true, 2, true]);
+    /const r = await moveSavedGroups\(mode\.groups, to\);/.test(picker), /onDone\(\{ folder: r\.folder \?\? \{ id: to, path: pathOf\(to\) \}, n: r\.moved \+ r\.already, already: r\.already, back: r\.back \}\)/.test(picker),
+    // SD1 REPIN (2026-12-14): one moveToast for both, over the one write (useSaved moveSavedGroups)
+    (page.match(/moveDetailOf\(/g) ?? []).length, (page.match(/ moveToast\(/g) ?? []).length,
+  ], [true, true, 1, 2]);
 }
 {
   // A8: a deleted character's folder — her saves stay; it is drawn and moved as a plain folder; a save for her is refused
@@ -2353,6 +2354,75 @@ const ISA = "33333333-3333-4333-8333-333333333333";
         /const body = JSON\.stringify\(\{ \.\.\.list, people \}\);/.test(route), /"Server-Timing": timingOf\(SAVED_LIST_TIMING_PARTS, t\)/.test(route), /listSaved\(timedSavedDb\(dbSaved\(admin, \{ columns: user\.actorColumns \}\), t\)/.test(route)],
       [["gate", "folders", "shown", "saves", "items", "own", "names", "people", "list", "json", "bytes", "n"], true, true, true, true]);
   }
+}
+
+// ── (sd1) SD1 (2026-12-14 — docs/changes/2026-12-14-sd1-drag-selection.md): a drag onto a folder carries the whole selection,
+// reels and outputs; a drop = the set bar's Move to… (the press itself: feed:ui-golden (sd1); the gesture in a browser:
+// scripts/saved-drag-walk.mts) ──
+{
+  const set = { ids: ["e1", "e2"], outputs: ["o1", "o2"] };
+  check("(sd1) dragItemsOf: a selected reel or output carries the whole set, both kinds; one outside it goes alone", [
+    V.dragItemsOf({ id: "e2" }, set), V.dragItemsOf({ row: "o1" }, set), V.dragItemsOf({ id: "e9" }, set), V.dragItemsOf({ row: "e1" }, set),
+  ], [set, set, { ids: ["e9"], outputs: [] }, { ids: [], outputs: ["e1"] }]);
+  check("(sd1) the payload comes back as it went; anything else (empty, text, the old id list, wrong types) = nothing", [
+    V.readDragData(V.dragDataOf(set)), V.readDragData(""), V.readDragData("-100:1\n-100:2"), V.readDragData("null"), V.readDragData('{"ids":"x","outputs":[1,"o"]}'),
+  ], [set, { ids: [], outputs: [] }, { ids: [], outputs: [] }, { ids: [], outputs: [] }, { ids: [], outputs: ["o"] }]);
+  const at = (o: Record<string, string[]>) => (id: string) => o[id]?.map((folder_id) => ({ folder_id }));
+  const E1 = at({ e1: ["A"], e2: ["A", "B"] });
+  const O1 = at({ o1: ["A"], o2: ["B"] });
+  const plan = (to: string, all = false, d = set) => V.dropPlanOf(d, to, all, E1, O1);
+  check("(sd1) dropPlanOf in a folder: the same groups as the set bar's Move to… (each subfolder its own), less the target's", [plan("C"), plan("B")], [
+    { kind: "move", ...(({ groups, skipped }) => ({ groups, skipped: skipped.ids.length + skipped.outputs.length }))(V.moveGroupsOf(set.ids, set.outputs, E1, O1)) },
+    { kind: "move", groups: [{ from: "A", ids: ["e1", "e2"], outputs: ["o1"] }], skipped: 0 },
+  ]);
+  check("(sd1) … everything already in the target → here (nothing sent); none with a save here any more → gone; some gone → skipped, counted", [
+    plan("A", false, { ids: ["e1"], outputs: ["o1"] }), plan("C", false, { ids: ["x"], outputs: ["y"] }), plan("C", false, { ids: ["e1", "x"], outputs: ["y"] }),
+  ], [{ kind: "here", skipped: 0 }, { kind: "gone", skipped: 2 }, { kind: "move", groups: [{ from: "A", ids: ["e1"], outputs: [] }], skipped: 2 }]);
+  check("(sd1) … from All saved → saved there too (never moved), the ones gone left out; all of them there → here", [plan("C", true, { ids: ["e1", "x"], outputs: ["o1"] }), plan("B", true), plan("B", true, { ids: ["e2"], outputs: ["o2"] })], [
+    { kind: "save", ids: ["e1"], outputs: ["o1"], skipped: 1 }, { kind: "save", ids: set.ids, outputs: set.outputs, skipped: 0 }, { kind: "here", skipped: 0 },
+  ]);
+  check("(sd1) the words", [V.SAVED_DROP_COPY.here("Elena"), V.SAVED_DROP_COPY.movedBack(["Valentine"]), V.SAVED_DROP_COPY.movedBack(["A", "B"])], ["Already in Elena", "Moved back to Valentine", "Moved back to their 2 folders"]);
+
+  // the one write and its Undo, over a fake route
+  const W = await import("@/components/saved/useSaved");
+  const real = globalThis.fetch;
+  let answers: { moved: number; already: number }[] = [];
+  const sent: unknown[] = [];
+  globalThis.fetch = (async (_u: unknown, init?: RequestInit) => {
+    if (init?.method !== "PATCH") return new Response(JSON.stringify({ folders: [], reels: 0, outputs: 0, folder_count: 0, trash: { count: 0, ready: true } }), { status: 200 });
+    const b = JSON.parse(String(init.body));
+    sent.push([b.from, b.to, b.ids ?? [], b.generation_ids ?? []]);
+    const a = answers.shift();
+    return new Response(JSON.stringify(a ? { ...a, folder: { id: b.to, path: "T" } } : { error: "no" }), { status: a ? 200 : 500 });
+  }) as typeof fetch;
+  try {
+    const groups = [{ from: "A", ids: ["e1", "e2"], outputs: ["o1"] }, { from: "T", ids: ["e7"] }, { from: "B", ids: [], outputs: ["o2"] }, { from: "C", ids: [] }];
+    answers = [{ moved: 3, already: 0 }, { moved: 1, already: 0 }];
+    const all = await W.moveSavedGroups(groups, "T");
+    check("(sd1) moveSavedGroups: one write per group (the target's own and an empty one never sent), the counts added up; all moved, none already there → back = the groups sent", [sent.splice(0), all], [
+      [["A", "T", ["e1", "e2"], ["o1"]], ["B", "T", [], ["o2"]]], { moved: 4, already: 0, folder: { id: "T", path: "T" }, back: [groups[0], { from: "B", ids: [], outputs: ["o2"] }] },
+    ]);
+    answers = [{ moved: 2, already: 1 }, { moved: 1, already: 0 }];
+    const some = await W.moveSavedGroups(groups, "T");
+    answers = [{ moved: 2, already: 0 }, { moved: 1, already: 0 }];
+    const gone = await W.moveSavedGroups(groups, "T");
+    check("(sd1) … one already there (the route does not say which), or one that did not move → no Undo", [some.back, some.already, gone.back], [null, 1, null]);
+    sent.splice(0);
+    answers = [{ moved: 3, already: 0 }, { moved: 0, already: 0 }];
+    check("(sd1) undoSavedMove: each group back to its own folder; how many came back, of how many", [await W.undoSavedMove(all.back!, "T"), sent.splice(0)], [{ n: 3, of: 4 }, [["T", "A", ["e1", "e2"], ["o1"]], ["T", "B", [], ["o2"]]]]);
+  } finally {
+    globalThis.fetch = real;
+  }
+
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const tree = readFileSync("src/components/saved/SavedTree.tsx", "utf8");
+  const drop = page.slice(page.indexOf("const dropOn = async"), page.indexOf("// ── the tiles and the lightbox ──"));
+  check("(sd1) the wiring: the reels' grid and the outputs' both drag (never the phone); more than one = the shared stack; a failed write empties no set and says so; the lock let go whatever happens", [
+    /onDragStart=\{phone \? undefined : onReelDrag\}/.test(page), /onDragStart=\{phone \? undefined : onOutDrag\}/.test(page), /if \(d\.ids\.length \+ d\.outputs\.length < 2\) return;[\s\S]*showDragStack\(e\.dataTransfer, dragStackOf\(/.test(page),
+    /\} catch \(err\) \{(?:(?!setPicks|setOutSel)[\s\S])*SAVED_DROP_COPY\.kept[\s\S]*\} finally \{\s*removing\.current = false;/.test(drop), page.includes('import "@/components/ui/dragGhost.css";'),
+  ], [true, true, true, true, true]);
+  check("(sd1) the tree: a closed folder under a held drag opens after 600 ms; All saved and Trash take no drop", [/const SPRING_MS = 600;/.test(tree), /data-folder="">/.test(tree) && !/onDrop=[^>]*data-folder=""/.test(tree), !/onDrop=[^>]*data-folder="trash"/.test(tree)], [true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

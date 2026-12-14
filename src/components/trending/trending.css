@@ -161,6 +161,10 @@
 .tr-chk{position:absolute;z-index:3;left:7px;top:7px;width:20px;height:20px;box-sizing:border-box;border-radius:4px;background:rgba(0,0,0,.25);
   box-shadow:inset 0 0 0 1.5px #fff;color:var(--m-on-btn);display:flex;align-items:center;justify-content:center;pointer-events:none}
 .tr-chk.on{background:var(--m-btn);box-shadow:none}
+/* SD1: on a tile that also drags onto a folder (Saved) the checkbox is its own hit target — a press on it paints, a press on
+   the picture drags; the same look, 28 × 28 to press */
+.tr-chk[data-selbox]{pointer-events:auto;cursor:pointer}
+.tr-chk[data-selbox]::after{content:"";position:absolute;inset:-4px}
 .tr-cell.sel .tr-rg{left:34px}
 /* VT2 (Daniel's change A): the hover box — the same checkbox outside the mode, on a tile the view could pick; it fades in
    over 120 ms on hover / keyboard focus (the region code moves over as in the mode) and takes the click */

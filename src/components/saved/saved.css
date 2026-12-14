@@ -40,6 +40,8 @@ span.svd-cv{cursor:default}
 /* SO1: a folder's own outputs under its reels — a 28 px heading in the Feed's day-heading look (feed.css .fd-head), then
    the Feed's tiles */
 .svd-outs{display:flex;flex-direction:column}
+/* SD1: an output that drags onto a folder — a press on it never selects text */
+.svd-outs .fd-tile[draggable="true"]{-webkit-user-select:none;user-select:none}
 .fd-head.svd-outh{height:28px;box-sizing:border-box;flex-direction:row;align-items:center;gap:5px;padding:0 14px}
 /* LT1: the next page's sentinel (1 px, under the reels or the outputs — SavedPage's IntersectionObserver watches it) */
 .svd-more{height:1px;flex:none}

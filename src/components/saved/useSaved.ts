@@ -269,6 +269,42 @@ export const moveSavedItems = (from: string, to: string, ids: readonly string[],
     done: (_a, gens) => tell(gens),
     reread: rereadTree,
   });
+/** what leaves one folder in a move */
+export type MoveGroup = { from: string; ids: string[]; outputs?: string[] };
+/** SD1: a move's answer over its groups. `back` = the groups an Undo may send back, only when the answers prove that exact:
+ *  every item asked for moved, none was already in the target (the route counts those, it does not name them — sending
+ *  everything back would also take what was there before); else null: no Undo */
+export type GroupsMoved = { moved: number; already: number; folder: { id: string; path: string } | null; back: MoveGroup[] | null };
+/** the one move of several folders' items into `to` — the Saved picker's Move here and a drop on the pane: one folder
+ *  after the other; one that fails stops there (what was moved before it stays moved) */
+export async function moveSavedGroups(groups: readonly MoveGroup[], to: string): Promise<GroupsMoved> {
+  const out: GroupsMoved = { moved: 0, already: 0, folder: null, back: null };
+  const sent: MoveGroup[] = [];
+  let exact = true;
+  for (const g of groups) {
+    const outputs = g.outputs ?? [];
+    if (g.from === to || (!g.ids.length && !outputs.length)) continue;
+    const r = await moveSavedItems(g.from, to, g.ids, outputs);
+    out.moved += r.moved;
+    out.already += r.already;
+    out.folder = r.folder;
+    exact &&= r.already === 0 && r.moved === uniq(g.ids).length + uniq(outputs).length;
+    sent.push(g);
+  }
+  return { ...out, back: exact && sent.length ? sent : null };
+}
+/** SD1: the Undo of such a move — each group back to its folder → how many came back, of how many */
+export async function undoSavedMove(back: readonly MoveGroup[], movedTo: string): Promise<{ n: number; of: number }> {
+  let n = 0;
+  let of = 0;
+  for (const g of back) {
+    const outputs = g.outputs ?? [];
+    of += uniq(g.ids).length + uniq(outputs).length;
+    const r = await moveSavedItems(movedTo, g.from, g.ids, outputs);
+    n += r.moved + r.already;
+  }
+  return { n, of };
+}
 /** the pointers only; one Undo for every batch answered */
 export const unsaveItems = (folderId: string | null, ids: readonly string[], generationIds: readonly string[] = []) =>
   inBatches(ids, generationIds, (a, b) => call<{ removed: number; trash?: string[] }>("/api/saved/items", { method: "DELETE", body: JSON.stringify({ folder_id: folderId, ...targets(a, b) }) }), {

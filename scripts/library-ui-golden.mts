@@ -73,6 +73,7 @@
 //       one picture — dragStackOf (1 / 3 / 7 pictures: the front first, ≤ 3 thumbnails = the tiles' own thumbUrl(url, 200), the count of
 //       the whole selection), the wiring (only past one picture; setDragImage(ghost, 48, 85); removed on the next frame) and library.css'
 //       .lib-drag-ghost (off-screen, never display:none). Nothing else repinned. The DOM builder (dragGhostOf) is the harness's.
+//       SD1 (2026-12-14): all of it moved to components/ui/dragGhost.ts + .css (.ui-drag-ghost), shared with Saved; the same pins.
 //        npm run library:ui-golden   (exit 0 = N/N OK)
 // RD5b: the `.css` imports of the components (lightbox.css via LibrarySelect → CompareLightbox) stubbed first
 import "./fixtures/css-stub.mts";
@@ -1174,27 +1175,30 @@ const actsOf = (x: string) => [...between(x, '<div class="acts libp-acts">', '</
     dragStackOf([own.id, P[0].id], [own, ...all], own.id).thumbs[0], count(pg, `src="${t(P[0])}"`) === 1, count(pg, `src="${t(P[3])}"`) === 1,
   ], [`${BRAND.storageUrl}/cdn-cgi/image/width=200,quality=78,format=auto/wardrobe/u/outfit/a.jpg`, true, true]);
   const bodySrc = readFileSync(new URL("../src/components/library/LibraryBody.tsx", import.meta.url), "utf8");
-  const ghostSrc = bodySrc.split("export function dragGhostOf")[1]?.split("\n}\n")[0] ?? "";
+  const ghostSrc = readFileSync(new URL("../src/components/ui/dragGhost.ts", import.meta.url), "utf8").split("export function dragGhostOf")[1] ?? ""; // SD1 REPIN (2026-12-14): the ghost lives in ui/dragGhost (Saved's drag shares it), same element, same rules
   const dragSrc = bodySrc.split("const dragTile = ")[1]?.split("\n  };\n")[0] ?? "";
   check("(I) the wiring: the drag still carries the selection (LB6); past one picture the ghost is built, appended, handed to setDragImage(ghost, 48, 85) and removed on the next frame; no state", [
     /const ids = selecting && sel\.has\(id\) \? \[\.\.\.sel\] : \[id\];/.test(dragSrc),
-    /if \(ids\.length > 1\) \{\s*const ghost = dragGhostOf\(dragStackOf\(ids, items, id\)\);\s*document\.body\.appendChild\(ghost\);\s*e\.dataTransfer\.setDragImage\(ghost, 48, 85\);\s*requestAnimationFrame\(\(\) => ghost\.remove\(\)\);\s*\}/.test(dragSrc),
+    /if \(ids\.length > 1\) showDragStack\(e\.dataTransfer, dragStackOf\(ids, items, id\)\);/.test(dragSrc) && /const ghost = dragGhostOf\(stack\);\s*document\.body\.appendChild\(ghost\);\s*dt\.setDragImage\(ghost, 48, 85\);\s*requestAnimationFrame\(\(\) => ghost\.remove\(\)\);/.test(ghostSrc),
     /\bset[A-Z]\w*\(/.test(dragSrc.replace(/setData|setDragImage/g, "")), /use(State|Effect|Ref)\b/.test(ghostSrc),
   ], [true, true, false, false]);
-  check("(I) the builder: the ghost .lib-drag-ghost (aria-hidden), one .t per thumbnail (--i its place, back to front) with the picture, the .n badge = the count", [
-    /ghost\.className = "lib-drag-ghost";/.test(ghostSrc), /ghost\.setAttribute\("aria-hidden", "true"\);/.test(ghostSrc), /for \(let i = stack\.thumbs\.length - 1; i >= 0; i--\)/.test(ghostSrc),
+  check("(I) the builder: the ghost .ui-drag-ghost (aria-hidden), one .t per thumbnail (--i its place, back to front) with the picture, the .n badge = the count", [
+    /ghost\.className = "ui-drag-ghost";/.test(ghostSrc), /ghost\.setAttribute\("aria-hidden", "true"\);/.test(ghostSrc), /for \(let i = stack\.thumbs\.length - 1; i >= 0; i--\)/.test(ghostSrc),
     /t\.className = "t";\s*t\.style\.setProperty\("--i", String\(i\)\);/.test(ghostSrc), /img\.src = stack\.thumbs\[i\];/.test(ghostSrc), /n\.className = "n";\s*n\.textContent = stack\.count\.toLocaleString\("en-US"\);/.test(ghostSrc),
   ], [true, true, true, true, true, true]);
-  const css = cssOf("src/components/library/library.css");
+  const css = cssOf("src/components/ui/dragGhost.css");
   // RD1k REPIN (12-12): the ghost's own rules only (the file's later rules — All outfits' cards, .box.hov{opacity:0} — are not the ghost)
-  const ghostCss = (css.match(/\.lib-drag-ghost[^{]*\{[^}]*\}/g) ?? []).join("\n");
+  const ghostCss = (css.match(/\.ui-drag-ghost[^{]*\{[^}]*\}/g) ?? []).join("\n");
   // DS1 (2026-11-27) repin: the count badge is a tag, radius 4 (var(--r-icon)) — no circles but switches
-  check("(I) library.css: off-screen and painted (fixed at top:-1000px, never display:none); 96 × 171 thumbs (9:16 — the desktop tiles' shape), radius 6, the hairline edge + the tiles' lift, 6 px right / up a place; the badge 20 px, radius 4, 11/600 tabular, ink on --m-solid", [
-    /\.lib-drag-ghost\{position:fixed;left:0;top:-1000px;width:128px;height:211px;pointer-events:none;/.test(css), /display:\s*none|visibility:\s*hidden|opacity:\s*0/.test(ghostCss),
-    /\.lib-drag-ghost \.t\{position:absolute;left:calc\(8px \+ var\(--i\) \* 6px\);top:calc\(22px - var\(--i\) \* 6px\);width:96px;height:171px;box-sizing:border-box;border-radius:6px;overflow:hidden;background:#fff;\s*box-shadow:0 0 0 1px var\(--m-edge-2\),var\(--m-lift\)\}/.test(css),
-    /\.lib-drag-ghost \.t img\{display:block;width:100%;height:100%;object-fit:contain\}/.test(css),
-    /\.lib-drag-ghost \.n\{[^}]*min-width:20px;height:20px;[^}]*border-radius:var\(--r-icon\);[^}]*background:var\(--m-solid\);color:var\(--m-ink\);[^}]*font-size:11px;font-weight:600;[^}]*font-variant-numeric:tabular-nums/.test(css),
+  check("(I) dragGhost.css: off-screen and painted (fixed at top:-1000px, never display:none); 96 × 171 thumbs (9:16 — the desktop tiles' shape), radius 6, the hairline edge + the tiles' lift, 6 px right / up a place; the badge 20 px, radius 4, 11/600 tabular, ink on --m-solid", [
+    /\.ui-drag-ghost\{position:fixed;left:0;top:-1000px;width:128px;height:211px;pointer-events:none;/.test(css), /display:\s*none|visibility:\s*hidden|opacity:\s*0/.test(ghostCss),
+    /\.ui-drag-ghost \.t\{position:absolute;left:calc\(8px \+ var\(--i\) \* 6px\);top:calc\(22px - var\(--i\) \* 6px\);width:96px;height:171px;box-sizing:border-box;border-radius:6px;overflow:hidden;background:#fff;\s*box-shadow:0 0 0 1px var\(--m-edge-2\),var\(--m-lift\)\}/.test(css),
+    /\.ui-drag-ghost \.t img\{display:block;width:100%;height:100%;object-fit:contain\}/.test(css),
+    /\.ui-drag-ghost \.n\{[^}]*min-width:20px;height:20px;[^}]*border-radius:var\(--r-icon\);[^}]*background:var\(--m-solid\);color:var\(--m-ink\);[^}]*font-size:11px;font-weight:600;[^}]*font-variant-numeric:tabular-nums/.test(css),
   ], [true, false, true, true, true]);
+  check("(I) SD1: the Library's page loads the ghost's stylesheet; library.css keeps no copy of it", [
+    readFileSync("src/app/(app)/library/page.tsx", "utf8").includes('import "@/components/ui/dragGhost.css";'), cssOf("src/components/library/library.css").includes("drag-ghost"),
+  ], [true, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

@@ -15,7 +15,7 @@ import { SAVE_GUARD_COPY as W, type SaveGuard } from "@/lib/saved/saveGuard";
 
 export type GuardAnswer = "anyway" | "instead" | null;
 
-export default function SaveGuardDialog({ guard, onAnswer }: { guard: SaveGuard; onAnswer: (a: GuardAnswer) => void }) {
+export default function SaveGuardDialog({ guard, onAnswer, cancelTip = W.tipCancel }: { guard: SaveGuard; onAnswer: (a: GuardAnswer) => void; /** SD1: a drop's own words */ cancelTip?: string }) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   const answer = useRef(onAnswer);
@@ -53,7 +53,7 @@ export default function SaveGuardDialog({ guard, onAnswer }: { guard: SaveGuard;
           <Button variant="ghost" size="sm" data-guard="anyway" onClick={() => onAnswer("anyway")} {...tip(W.anyway(guard), W.tipAnyway(guard))}>
             {W.anyway(guard)}
           </Button>
-          <Button variant="solid" size="sm" data-guard="cancel" onClick={() => onAnswer(null)} {...tip(W.cancel, W.tipCancel)}>
+          <Button variant="solid" size="sm" data-guard="cancel" onClick={() => onAnswer(null)} {...tip(W.cancel, cancelTip)}>
             {W.cancel}
           </Button>
         </div>
