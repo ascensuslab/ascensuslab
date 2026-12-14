@@ -14,6 +14,7 @@
 // pictures: a play button over the sound's bars and its name, its tag (aud1…) and length top left, Remove, the use box;
 // a click plays it (one sound on the page at a time). Under the grid: the sounds' count, and her voices one pick away
 // ("Add her voice").
+// AM2 (2026-12-14): a picture already made for her, when the bar holds several, has its mark bottom left (made/MadeMark.tsx).
 // DZ1 (2026-12-13): what is on its way in waits IN the panel — a waiting tile each ("Bringing it over…", the engines'
 // look), before the dashed place; a fixed place being brought into shows it on its own tile (<DropHere bringing>).
 
@@ -29,6 +30,7 @@ import type { StudioSound } from "@/lib/studio/sounds";
 import type { AgencyVoice } from "@/lib/trending/agencyVoices";
 import { barHeights, seededBars } from "@/lib/voiceWave";
 import { fmtClock } from "@/components/feed/feedItems";
+import MadeMark from "../made/MadeMark";
 import { Media } from "../shared";
 import { ToolIcon } from "../toolIcons";
 
@@ -79,6 +81,8 @@ function Tile({ pic, className, title, tag, onOpen, openLabel, openTab = false, 
           {Icon.x(9)}
         </button>
       ) : null}
+      {/* AM2 · several photos: this one was already made for her */}
+      <MadeMark pic={pic} />
       {children}
     </div>
   );

@@ -681,8 +681,9 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     const live = await import("@/lib/studio/live");
     const playSrc = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
     const base = { studio: "video", model: null, settings: {}, characterId: null, pics: [], leftOut: 0, prompt: "", template: null, tries: [] };
+    // AM2 repin: engineLabel moved to lib/studio/engineLabel.ts ("Made from this" names the engines by it too)
     check("SB1b the live state: the video Character swap is named (StudioPlay engineLabel), so its PUT is taken; an empty custom is still refused",
-      [/isCharacterSwap\(id\) \? SWAP_NAME : isCharacterSwapVideo\(id\) \? SWAP_VIDEO_NAME :/.test(playSrc), live.readLiveState({ ...base, custom: "Character swap" }, Date.now()).ok, live.readLiveState({ ...base, custom: "" }, Date.now()).ok],
+      [/import \{ engineLabel \} from "@\/lib\/studio\/engineLabel"/.test(playSrc) && (await import("@/lib/studio/engineLabel")).engineLabel("custom:character-swap-video") === "Character swap", live.readLiveState({ ...base, custom: "Character swap" }, Date.now()).ok, live.readLiveState({ ...base, custom: "" }, Date.now()).ok],
       [true, true, false]);
   }
   check("SB1 an old try without its reel: the Video alone (no Made from, no pair) — as before",

@@ -8,7 +8,9 @@
 //   fileKeyOf      how a stored file is recognised: its content hash when its key carries one (AM1's uploads), else its
 //                  path on our storage (host and query left out). The same file uploaded twice before AM1: two paths.
 //   readMadeBody   the route's body, checked
-//   madeNoticeOf   the line and its hover text, from the runs found. Nothing certain = null = no line.
+//   madeNoticeOf   the line and its hover text, from the runs found. Nothing certain = null = no line. With several photos
+//                  (AM2): each one's own mark too, shown on its tile (components/studio/play/made/MadeMark.tsx)
+//   sourceKeyOf    a picture's key: how a tile of the bar finds its mark
 
 import { originOfUrl, storagePathOf, type Origin } from "@/lib/originals";
 import { hashOfPath } from "@/lib/uploadHash";
@@ -49,6 +51,17 @@ export function placeOf(engine: string): "image" | "video" | null {
   return null;
 }
 
+/** a picture's original, its file's key (a Trending copy's own key already says its original; a frame or a cut of one is
+ *  also looked for by its file: the swaps' tries before AM1 stamped no origin) and the one it goes by; null = neither */
+function idsOf(p: StudioPic): { key: string; origin: Origin | null; file: string | null } | null {
+  const origin = p.origin ?? originOfUrl(p.url) ?? null;
+  const file = originOfUrl(p.url) ? null : fileKeyOf(p.url);
+  const key = origin ? `o:${origin.id}#${origin.n}` : file;
+  return key ? { key, origin, file } : null;
+}
+/** the key a picture of the bar goes by among the sources */
+export const sourceKeyOf = (p: StudioPic): string | null => (p.url ? (idsOf(p)?.key ?? null) : null);
+
 const CHARACTER_FILE_RE = /^characters\//;
 /** `candids` = the picked character's candid photos (a kept draft loses the picture's `her.ref`) */
 export function sourcesOf(engine: string, pictures: readonly StudioPic[], candids: readonly string[] = []): MadeSource[] {
@@ -63,14 +76,9 @@ export function sourcesOf(engine: string, pictures: readonly StudioPic[], candid
     // her sheet, references and templates: never a source, in a place neither
     if (!candid && (p.her || CHARACTER_FILE_RE.test(storagePathOf(p.url)))) continue;
     const library = !!p.lib || p.from === "Library";
-    const origin = p.origin ?? originOfUrl(p.url);
-    if (!place && (library || !(origin || candid || p.from === "Upload"))) continue;
-    // a Trending copy's own key says its original; a frame or a cut of one is also looked for by its file (the swaps' tries
-    // before AM1 stamped no origin)
-    const file = originOfUrl(p.url) ? null : fileKeyOf(p.url);
-    if (!origin && !file) continue;
-    const key = origin ? `o:${origin.id}#${origin.n}` : file!;
-    if (!out.has(key)) out.set(key, { key, url: p.url, video: p.kind === "video", label: p.label, origin: origin ?? null, file });
+    const ids = idsOf(p);
+    if (!ids || (!place && (library || !(ids.origin || candid || p.from === "Upload")))) continue;
+    if (!out.has(ids.key)) out.set(ids.key, { ...ids, url: p.url, video: p.kind === "video", label: p.label });
   }
   return [...out.values()];
 }
@@ -98,7 +106,9 @@ export function readMadeBody(v: unknown): MadeAsk | null {
 export type MadeRun = { id: string; at: string; by: string | null; engine: string | null; name: string; live: boolean; outputs: number; saved: number; files: string[] };
 
 // ── the line ──
-export type MadeNotice = { text: string; title: string; /** the runs View opens */ runs: string[]; /** the sources they were made from */ sources: MadeSource[] };
+/** one photo's own mark: its finished outputs and the runs that made them (what a click opens) */
+export type MadePhoto = { source: MadeSource; runs: string[]; outputs: number; title: string };
+export type MadeNotice = { text: string; title: string; /** the runs View opens */ runs: string[]; /** the sources they were made from */ sources: MadeSource[]; /** several photos in the bar: each one already made */ photos: MadePhoto[] };
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const madeWords = (outputs: number, saved: number) => `${count(outputs, "output")}${saved ? `, ${saved} saved` : ""}`;
 
@@ -126,18 +136,21 @@ export function madeNoticeOf(p: {
   const all = [...new Map(hit.flatMap((h) => h.runs).map((r) => [r.id, r])).values()].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   const labelOf = (r: MadeRun) => (r.engine ? p.labelOf(r.engine) : r.name);
   type Group = { label: string; same: boolean; runs: MadeRun[]; outputs: number; saved: number; live: boolean };
-  const groups = new Map<string, Group>();
-  for (const r of all) {
-    const k = r.engine ?? `name:${r.name}`;
-    const g = groups.get(k) ?? { label: labelOf(r), same: r.engine === p.engine, runs: [], outputs: 0, saved: 0, live: false };
-    g.runs.push(r);
-    g.outputs += r.outputs;
-    g.saved += r.saved;
-    g.live ||= r.live;
-    groups.set(k, g);
-  }
-  // the engine in the bar first, then what is made, then the newest
-  const order = [...groups.values()].sort((a, b) => Number(b.same) - Number(a.same) || Number(b.outputs > 0) - Number(a.outputs > 0));
+  /** by engine: the bar's first, then what is made, then the newest */
+  const groupsOf = (runs: readonly MadeRun[]): Group[] => {
+    const groups = new Map<string, Group>();
+    for (const r of runs) {
+      const k = r.engine ?? `name:${r.name}`;
+      const g = groups.get(k) ?? { label: labelOf(r), same: r.engine === p.engine, runs: [], outputs: 0, saved: 0, live: false };
+      g.runs.push(r);
+      g.outputs += r.outputs;
+      g.saved += r.saved;
+      g.live ||= r.live;
+      groups.set(k, g);
+    }
+    return [...groups.values()].sort((a, b) => Number(b.same) - Number(a.same) || Number(b.outputs > 0) - Number(a.outputs > 0));
+  };
+  const order = groupsOf(all);
   const lineOf = (g: Group) => {
     const last = g.runs[0];
     const who = p.whoOf(last.by);
@@ -150,16 +163,21 @@ export function madeNoticeOf(p: {
   const runs = made.map((r) => r.id);
   const sources = hit.filter((h) => h.runs.some((r) => r.outputs > 0)).map((h) => h.s);
   if (p.sources.length > 1) {
+    const photos = hit.flatMap(({ s, runs: own }): MadePhoto[] => {
+      const done = all.filter((r) => r.outputs > 0 && own.includes(r));
+      if (!done.length) return [];
+      return [{ source: s, runs: done.map((r) => r.id), outputs: done.reduce((a, r) => a + r.outputs, 0), title: [`Already made for ${p.her}`, ...groupsOf(done).map(lineOf), "Click to see it"].join("\n") }];
+    });
     const noun = p.sources.every((s) => !s.video) ? "photos" : p.sources.every((s) => s.video) ? "reels" : "files";
     const n = made.length ? sources.length : hit.length;
     const head = `${n} of ${p.sources.length} ${noun}`;
-    if (!made.length) return { text: `${head} being made for ${p.her} now`, title, runs, sources };
+    if (!made.length) return { text: `${head} being made for ${p.her} now`, title, runs, sources, photos };
     const sum = (f: (r: MadeRun) => number) => made.reduce((a, r) => a + f(r), 0);
-    return { text: `${head} already made for ${p.her} · ${madeWords(sum((r) => r.outputs), sum((r) => r.saved))}`, title, runs, sources };
+    return { text: `${head} already made for ${p.her} · ${madeWords(sum((r) => r.outputs), sum((r) => r.saved))}`, title, runs, sources, photos };
   }
   const g = order[0];
   const text = g.outputs
     ? `Already made for ${p.her} with ${g.label} · ${madeWords(g.outputs, g.saved)}${g.live ? " · more being made" : ""}`
     : `Being made for ${p.her} with ${g.label} now`;
-  return { text, title, runs, sources };
+  return { text, title, runs, sources, photos: [] };
 }

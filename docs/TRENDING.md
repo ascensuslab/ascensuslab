@@ -899,6 +899,7 @@ likes · comments bottom-right on the media (Done / Queued under them) and OF1's
 **MX1b (2026-12-05, validated by Adam): the mix tile is the default** (Trending, a profile's Reels / Posts, Saved; not the
 Studio's right side) — `?tile=ofm` stays a preview, `?tile=mix` a no-op alias. OG1's ✦ use badge: on the mix tile the corner
 under the numbers column (the column moves up), on the OFM tile top-right under the icons — never over a number.
+AM2 (2026-12-14): its number = the finished generations the click shows (`docs/changes/2026-12-14-am2-made-outputs.md`).
 
 ## All content — the feed route (TH-AC1, 2026-12-06; the CRM's order since TH-AC1b, 2026-12-06)
 Followed profiles › All content: every Reels (or every post) of the followed profiles of a market, ONE list in one order,

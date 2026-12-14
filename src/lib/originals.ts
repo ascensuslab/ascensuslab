@@ -10,7 +10,8 @@
 //     shared store, or `uploads/<user>/trending/<id>/<n>.<ext>`, a per-user copy) — what the Studio's bring-over lands;
 //   - any picture carrying `origin: { id, n }` (StudioPic.origin) — a file made from one on the way (a reel's frame, a
 //     reel cut to its first seconds), whose own key says nothing.
-// Pure (the server's stamp, the browser's counts, the goldens: scripts/originals-golden.mts).
+// Pure (the server's stamp, the browser's uses, the goldens: scripts/originals-golden.mts). This file says which runs used an
+// original; how many outputs they made: lib/madeOutputs.ts (AM2).
 
 export type Origin = { id: string; n: number };
 
@@ -157,5 +158,9 @@ export const usedOriginals = (u: OriginalUses): { key: string; origin: Origin; r
     .filter((x) => x.origin)
     .sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0));
 
-/** the badge's words: "Used 3 times as a reference" */
-export const usedTip = (n: number): string => `Used ${n === 1 ? "once" : `${n} times`} as a reference · show what was made from it`;
+/** the badge's words: "3 generations made from it · show them" (AM2: the outputs the click shows, not the runs); n null =
+ *  they could not be counted */
+export const madeCount = (n: number): string => `${n.toLocaleString("en-US")} ${n === 1 ? "generation" : "generations"}`;
+export const usedTip = (n: number | null): string => (n === null ? "Show what was made from it" : `${madeCount(n)} made from it · show ${n === 1 ? "it" : "them"}`);
+/** "Done by <her>"'s words: "Done by Aria · 2 generations · show them" */
+export const doneTip = (name: string, n: number): string => `Done by ${name} · ${madeCount(n)} · show ${n === 1 ? "it" : "them"}`;

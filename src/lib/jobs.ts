@@ -459,6 +459,7 @@ export function adoptRunRows(jobs: readonly Job[]): Job[] {
 
 /** a file the feed's tiles draw: a picture or a video, by its extension */
 const FEED_MEDIA_RE = /\.(png|jpe?g|webp|gif|avif|mp4|webm|mov)(?:[?#]|$)/i;
+export const isMediaFile = (url: string): boolean => FEED_MEDIA_RE.test(url);
 
 /** The workflow run a row was made by (params.workflow.runId — the runner's stamp, read like workflows/types.ts
  *  readWorkflowParams), its short form (the first 8) and its History path (/history/<run id>); null = not a workflow's

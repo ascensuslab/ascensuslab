@@ -236,8 +236,8 @@ function SavedFeed({ keep, her }: { keep?: FeedKeep; her: { id: string; name: st
             const hers = her ? runsFor(uses, runs, her.id) : [];
             const badge = (
               <>
-                {her && <DoneTag name={her.name} n={hers.length} onOpen={() => ogBox.open({ item: x.item, n: x.n, runs: hers })} />}
-                <UsesBadge n={runs.length} onOpen={() => ogBox.open({ item: x.item, n: x.n, runs })} />
+                {her && <DoneTag name={her.name} runs={hers} onOpen={() => ogBox.open({ item: x.item, n: x.n, runs: hers })} />}
+                <UsesBadge runs={runs} onOpen={() => ogBox.open({ item: x.item, n: x.n, runs })} />
               </>
             );
             return <Tile key={x.key} k={`sv:${x.key}`} item={{ from: "trending", t: x.t }} still={x.still} video={x.video} top={top} label={x.t.kind === "video" ? `A saved reel${len ? `, ${len}` : ""}` : "A saved picture"} badge={badge} />;

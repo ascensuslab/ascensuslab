@@ -3,10 +3,14 @@
 //   A  a file's key: the path, the content hash, the query and the host left out   B  which pictures of the bar are sources
 //   C  the words   D  the route's body   E  the reads: what counts, her folders only, a batch's children, a failure
 //   F  the wiring: the upload's hash, the one place in the bar, Generate untouched
+//   G  AM2: the badge's count, AM1's line and the page say the same number   H  AM2: each photo's own mark in a bulk
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { fileKeyOf, isFileKey, madeNoticeOf, needleOf, placeOf, readMadeBody, sourcesOf, type MadeRun, type MadeSource } from "@/lib/studio/alreadyMade";
-import { engineOfRun, herFolders, outputsOfRow, readAlreadyMade } from "@/lib/studio/alreadyMadeServer";
+import { fileKeyOf, isFileKey, madeNoticeOf, needleOf, placeOf, readMadeBody, sourceKeyOf, sourcesOf, type MadeRun, type MadeSource } from "@/lib/studio/alreadyMade";
+import { engineOfRun, readAlreadyMade } from "@/lib/studio/alreadyMadeServer";
+import { herFolders, outputsOfGeneration, outputsOfRow, shownRows } from "@/lib/madeOutputs";
+import { countOutputs } from "@/lib/madeOutputsServer";
+import type { GenRow } from "@/lib/jobs";
 import { HASH_MAX_BYTES, UPLOAD_HASH_RE, hashOfPath, hashOfPicture, uploadHashPart } from "@/lib/uploadHash";
 import { swapBody } from "@/lib/studio/characterSwap";
 import type { StudioPic } from "@/lib/studio/play";
@@ -87,7 +91,7 @@ eq("C2 nothing saved is not said", say([a], [run("1", on(a))])?.text, "Already m
 eq("C3 only another engine", say([a], [run("1", { ...on(a), engine: "custom:character-swap" })])?.text, "Already made for Katzu with Character swap · 1 output");
 const both = say([a], [run("1", { ...on(a), engine: "custom:character-swap", at: "2026-12-13T10:00:00Z" }), run("2", { ...on(a), outputs: 3 })]);
 eq("C4 both: the bar's engine first, the other in the hover", [both?.text, both?.title], ["Already made for Katzu with Krea 2 · 3 outputs", "Krea 2 · 3 outputs · by Daniel, 12 Dec\nCharacter swap · 1 output · by Daniel, 13 Dec"]);
-eq("C5 running now", say([a], [run("1", { ...on(a), outputs: 0, live: true })]), { text: "Being made for Katzu with Krea 2 now", title: "Krea 2 · being made now · by Daniel, 12 Dec", runs: [], sources: [] });
+eq("C5 running now", say([a], [run("1", { ...on(a), outputs: 0, live: true })]), { text: "Being made for Katzu with Krea 2 now", title: "Krea 2 · being made now · by Daniel, 12 Dec", runs: [], sources: [], photos: [] });
 eq("C6 made, and being made again", say([a], [run("1", { ...on(a), outputs: 2 }), run("2", { ...on(a), outputs: 0, live: true })])?.text, "Already made for Katzu with Krea 2 · 2 outputs · more being made");
 const five = [a, b, src("uploads/a/3.jpg"), src("uploads/a/4.jpg"), src("uploads/a/5.jpg")];
 const many = say(five, [run("1", { ...on(a), outputs: 2, saved: 1 }), run("2", { ...on(b), outputs: 1 }), run("3", { ...on(five[2]), outputs: 1, saved: 1, engine: "custom:character-swap" })]);
@@ -129,7 +133,8 @@ function fake(tables: Record<string, Obj[]>, broken = "") {
           const alts = f.split(",").map((x) => x.split(".like."));
           return keep((r) => alts.some(([c, like]) => JSON.stringify(at(r, c) ?? "").includes(like.replace(/^\*|\*$/g, ""))));
         },
-        order: () => ((rows = [...rows].sort((x, y) => (String(x.created_at) < String(y.created_at) ? 1 : -1))), q),
+        order: (c: string) => ((rows = [...rows].sort((x, y) => (c === "id" ? (String(x.id) > String(y.id) ? 1 : -1) : String(x.created_at) < String(y.created_at) ? 1 : -1))), q),
+        range: (from: number, to: number) => ((rows = rows.slice(from, to + 1)), q),
         limit: (k: number) => ((rows = rows.slice(0, k)), q),
         then: (ok: (a: unknown) => unknown, no?: (e: unknown) => unknown) => {
           reads.push(table);
@@ -194,7 +199,9 @@ reads.length = 0;
 eq("E7 nothing found: one read, nothing more", [await readAlreadyMade(fake(tables), ACC, ask({ files: ["uploads/a/never-used.jpg"] }), {}, NOW), reads], [[], ["workflow_runs"]]);
 eq("E8 a read that fails throws (the route's 500, the bar's silence)", await readAlreadyMade(fake(tables, "saved_items"), ACC, ask(), {}, NOW).then(() => "answered", () => "threw"), "threw");
 eq("E9 her folders are her tree", [...herFolders(folders as unknown as Parameters<typeof herFolders>[0], HER)].sort(), ["gens", "top"]);
-eq("E10 a sound is no output; two pictures are two", [outputsOfRow({ mode: "model", image_urls: ["a"], workflow: null, kind: "audio", swap: null, swapOutputs: null }), outputsOfRow({ mode: "model", image_urls: ["a", "b"], workflow: null, kind: "image", swap: null, swapOutputs: null })], [0, 2]);
+// AM2 repin: two pictures are two for a swap's row (each has its tile) and one for any other (the tile shows the first),
+// so the line says what "Made from this" shows
+eq("E10 a sound is no output; a row's two pictures are two outputs for a swap alone", [outputsOfRow({ mode: "model", image_urls: ["a.mp3"], workflow: null, kind: "audio", swap: null, swapOutputs: null }), outputsOfRow({ mode: "model", image_urls: ["a.png", "b.png"], workflow: null, kind: "image", swap: null, swapOutputs: null }), outputsOfRow({ mode: "swap", image_urls: ["a.png", "b.png"], workflow: null, kind: null, swap: null, swapOutputs: null })], [0, 1, 2]);
 eq("E11 a run without a stamp has no engine", engineOfRun({ id: "x", created_at: "2026-12-12T10:00:00Z", model: null, studio: null }), { engine: null });
 
 // ── F ──
@@ -209,6 +216,57 @@ eq("F3 no dialog, no confirm", /confirm\(|Dialog/.test(line), false);
 eq("F4 an answer is shown only for its own question", line.includes("got?.base === base ?"), true);
 eq("F5 the route: the gate, the account, the measure", [route.includes("requireActiveUser()"), route.includes("user.id, ask, t"), route.includes('"Server-Timing": timingOf(')], [true, true, true]);
 eq("F6 presign: the hash is checked whole, the key stays new", [presign.includes("!UPLOAD_HASH_RE.test(hash)"), presign.includes("${Date.now()}-${crypto.randomUUID().slice(0, 8)}${same}.")], [true, true]);
+
+// ── G ── (AM2) one rule for three numbers
+const all = ["same", "failed", "live", "batch", "old"];
+const counted = await countOutputs(fake(tables), ACC, all);
+eq("G1 the badge: finished, not a step, not in Trash, a batch's children included; a failed run is 0", counted.outputs, { same: 2, failed: 0, live: 0, batch: 2, old: 1 });
+eq("G2 it says whose children it met", counted.kids, { "kid-1": "batch", "kid-2": "batch" });
+const line1 = await readAlreadyMade(fake(tables), ACC, ask({ runs: all, files: [] }), {}, NOW);
+eq("G3 AM1's line counts the same for the same runs", line1.filter((x) => x.outputs).map((x) => [x.id, x.outputs, counted.outputs[x.id]]).filter(([, a1, b1]) => a1 !== b1), []);
+const { outputItemsOf } = await import("@/components/originals/OriginalBox");
+const pageOf = async (t: typeof tables, runs: string[]) => {
+  const ids = [...runs, ...t.workflow_runs.filter((x) => runs.includes(String(x.parent_run_id))).map((x) => String(x.id))];
+  const q = shownRows((fake(t) as unknown as { from: (x: string) => { select: (c: string) => { in: (c: string, v: string[]) => unknown } } }).from("generations").select("id, mode, status, image_urls, params, created_at").in("run_id", ids), true);
+  const { data } = (await (q as PromiseLike<{ data: unknown }>)) as { data: GenRow[] };
+  return outputItemsOf(data.filter((x) => outputsOfGeneration(x) > 0));
+};
+const sum = (o: Record<string, number>) => Object.values(o).reduce((x, y) => x + y, 0);
+eq("G4 the page shows as many tiles as the badge says", (await pageOf(tables, all)).length, sum(counted.outputs));
+const odd = {
+  ...tables,
+  generations: [
+    gen("w2", "same", { mode: "swap", image_urls: [`${S}/a.png`, `${S}/b.png`], params: {} }), gen("two-files", "same", { image_urls: [`${S}/c.png`, `${S}/d.png`] }),
+    gen("archived", "same", { archived_at: "2026-12-13T00:00:00Z" }), gen("cleared", "same", { dismissed_at: "2026-12-13T00:00:00Z" }), gen("sound", "same", { image_urls: [`${S}/a.mp3`], params: { run: { kind: "audio" } } }),
+    gen("running", "same", { status: "running", image_urls: null }), gen("kid-out", "kid-1", {}, null), gen("kid-step", "kid-2", {}, false), gen("vid", "failed", { image_urls: [`${S}/v.mp4`], params: { run: { kind: "video" } } }),
+  ],
+};
+const oddCount = await countOutputs(fake(odd), ACC, all);
+eq("G5 the odd rows: a swap's two pictures, one tile for another row's two files; archived, cleared, running, a sound, a child's step: none", oddCount.outputs, { same: 3, failed: 1, live: 0, batch: 1, old: 0 });
+eq("G6 … the page and AM1 agree", [(await pageOf(odd, all)).length, sum(Object.fromEntries((await readAlreadyMade(fake(odd), ACC, ask({ runs: all, files: [] }), {}, NOW)).map((x) => [x.id, x.outputs])))], [5, 5]);
+reads.length = 0;
+await countOutputs(fake(tables), ACC, ["same", "failed"]);
+eq("G7 the reads of 100 runs: their rows, their batches' children", [...reads].sort(), ["generations", "workflow_runs"]);
+eq("G8 another account's outputs are never counted", (await countOutputs(fake(tables), "someone", ["same"])).outputs, { same: 0 });
+eq("G9 a read that fails throws", await countOutputs(fake(tables, "generations"), ACC, ["same"]).then(() => "answered", () => "threw"), "threw");
+const full = { ...tables, generations: Array.from({ length: 1203 }, (_, i) => gen(`n${String(i).padStart(4, "0")}`, "same")) };
+eq("G10 a read's page is read on", (await countOutputs(fake(full), ACC, ["same"])).outputs, { same: 1203 });
+
+// ── H ── (AM2) a bulk: each photo's own mark
+eq("H1 one photo: no mark", say([a], [run("1", on(a))])?.photos, []);
+eq("H2 several: each one already made, its own runs and number", many?.photos.map((x) => [x.source.key, x.runs, x.outputs]), [[a.key, ["1"], 2], [b.key, ["2"], 1], [five[2].key, ["3"], 1]]);
+eq("H3 its hover: every engine's line", say([a, b], [run("1", on(a)), run("2", { ...on(a), engine: "custom:character-swap", saved: 1 })])?.photos[0].title, "Already made for Katzu\nKrea 2 · 1 output · by Daniel, 12 Dec\nCharacter swap · 1 output, 1 saved · by Daniel, 12 Dec\nClick to see it");
+eq("H4 a run still going, or that made nothing, marks nothing", say([a, b], [run("1", { ...on(a), outputs: 0, live: true }), run("2", { ...on(b), outputs: 0 })])?.photos, []);
+eq("H5 a run given two of them: both marked, each opens it", say([a, b], [run("1", { ...on(a, b), outputs: 2 })])?.photos.map((x) => [x.runs, x.outputs]), [[["1"], 2], [["1"], 2]]);
+eq("H6 a tile finds its photo: the source's own key (a Trending copy, a frame of one, an upload, a candid photo)", [trend, pic(`${S}/uploads/${ACC}/frame-1765700000000-0a1b2c3d.png`, { origin: { id: "-100:7", n: 0 }, from: "Trending" }), upload, candid].map((x) => sourceKeyOf(x) === sourcesOf(PLAIN, [x])[0]?.key), [true, true, true, true]);
+eq("H7 no address, no key", sourceKeyOf(pic("")), null);
+const panel = read("src/components/studio/play/composer/PicsPanel.tsx");
+const mark = read("src/components/studio/play/made/MadeMark.tsx");
+eq("H8 one touch point: the tile every engine's panel draws", [panel.split("<MadeMark ").length - 1, /function Tile\([\s\S]*?<MadeMark pic=\{pic\} \/>[\s\S]*?\n\}/.test(panel)], [1, true]);
+eq("H9 a click opens it and is not the tile's; a drag never starts from it; left out = no mark", [/onClick=\{\(e\) => \{\s*e\.stopPropagation\(\);\s*mark\.open\(\);/.test(mark), /draggable\s+onDragStart=\{\(e\) => \{\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);/.test(mark), mark.includes("pic.off ? null : sourceKeyOf(pic)")], [true, true, true]);
+eq("H10 the marks go with the line, and open that photo alone", [line.includes("return putMarks("), line.includes("setView({ sources: [x.source], runs: x.runs })")], [true, true]);
+const madeCss = read("src/components/studio/play/made/made.css");
+eq("H11 the line: the design's own tint and ink, the same height", /\.am-line\{[^}]*min-height:32px[^}]*background:var\(--m-sel\)[^}]*color:var\(--m-ink\)\}/.test(madeCss), true);
 
 console.log(`already-made: ${n - fail}/${n} passed`);
 process.exit(fail ? 1 : 0);

@@ -123,7 +123,7 @@ import { useVoiceEngine } from "./voice/useVoiceEngine";
 import { useVoiceResume } from "./voice/useVoiceResume";
 import { VoiceRelip, VoiceResume } from "./voice/VoiceResume";
 import { VOICE_PLACE, VoiceBlock, VoiceFoot } from "./voice/VoiceBar";
-import { SC_ENGINE, SC_NAME, isScEngine } from "@/lib/studio/seedanceCreative";
+import { SC_ENGINE, isScEngine } from "@/lib/studio/seedanceCreative";
 import { useSeedanceCreative } from "./seedanceCreative/useSeedanceCreative";
 import { SC_CLIP_PLACE, SC_PICS_PLACE, ScBlock, ScFoot, scSpotOf } from "./seedanceCreative/SeedanceCreativeBar";
 import { HW_ENGINE, HW_NAME, isHwEngine } from "@/lib/studio/happywanEngine";
@@ -162,6 +162,7 @@ import { useEnhance } from "./composer/useEnhance";
 // AM1: "Already made for Katzu with Krea 2" — the one line above every engine's foot
 import AlreadyMade from "./made/AlreadyMade";
 import { sourcesOf } from "@/lib/studio/alreadyMade";
+import { engineLabel } from "@/lib/studio/engineLabel";
 import { useTools } from "./tools/useTools";
 import { ToolBlock, ToolFoot } from "./tools/ToolBar";
 import ToolTry, { ToolTile } from "./tools/ToolTry";
@@ -201,10 +202,6 @@ const tilesOf = (list: readonly StudioTry[]): Tile[] =>
       : [{ ...t, key: t.id, take: null }],
   );
 const runEnded = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled";
-/** a tile's label in the strip and on the try ("Character swap", "Carousel", else the model's) */
-// SB1b: the video Character swap too — without it the Video Studio's live state went out with custom "" and every PUT
-// was refused (400 "model or custom: the engine that is open.": a console error per change, Claude saw a stale Studio)
-const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : isCharacterSwapVideo(id) ? SWAP_VIDEO_NAME : isDescribeEngine(id) ? DESCRIBE_NAME : isKrea2Engine(id) ? KREA2_NAME : isVoiceEngine(id) ? VOICE_NAME : isScEngine(id) ? SC_NAME : isHwEngine(id) ? HW_NAME : isCarouselEngine(id) ? CAROUSEL_NAME : toolKeyOf(id) ? (TOOL_NAMES[toolKeyOf(id)!] ?? id) : modelLabel(id));
 
 // US1: one unified Studio draft between visits; falls back to whichever split Studio was used last before the merge
 // CSW7: per account too (keep/useKept.ts; a page kept before that is taken over once)

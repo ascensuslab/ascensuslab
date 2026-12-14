@@ -83,6 +83,7 @@ import { createReadMark, readFromMark, sweepMoved } from "@/components/feed/feed
 import { feedFilter, feedNewestSelect, feedRead, feedStillShownSelect, isMissingLite } from "@/components/feed/feedList";
 import { createFirstTake, feedFirstPass, goneOf } from "@/components/feed/feedFirstPass";
 import { noteRunsRead } from "@/components/feed/useFeedRuns";
+import { noteGeneration } from "@/components/originals/outputCounts";
 import { takeFeedFirst } from "@/lib/early/feedEarly";
 import { noteOldest, olderCursor, olderKey, olderThanFilter, type OlderCursor, type OlderKind, type OlderState, type OlderTarget } from "@/components/feed/olderRows";
 
@@ -98,7 +99,7 @@ const SWAP_HEAL_TICK_MS = 1_000;
 
 // ── the Feed's rule (see the header): feedList.ts (F1, 2026-12-13 — shared with GET /api/feed/first) ──
 export { feedFilter, feedRead, isMissingLite };
-type FeedRow = GenRow & { trashed_at?: string | null };
+type FeedRow = GenRow & { trashed_at?: string | null; run_id?: string | null };
 
 /** Rows by id, whole (ROW_COLUMNS) — what the swap poll's refetch, the self-heal and the fallback poll merge. */
 const readRows = (ids: string[]) =>
@@ -338,6 +339,7 @@ export function useJobsFeed(trashReady = false) {
     "generations",
     "generations-feed",
     (row) => {
+      noteGeneration(row); // AM2: the originals' badges (By original)
       if (row.archived_at) return;
       if (row.status === "failed") creditsChanged(); // refund landed server-side
       // a failed / cancelled row, one moved to Trash, or a cleared one leaves the Feed

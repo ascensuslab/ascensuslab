@@ -2,19 +2,18 @@
 
 // AM1 (2026-12-14): what the bar's "Already made" line opens — the originals' own view (MF1, OriginalFamily): the photo
 // in the bar apart, what was made from it beside it, any one in THE Lightbox. On the page's body: the bar is its own
-// stacking context. Loaded on the first View.
+// stacking context. Loaded on the first View. A photo's own mark (AM2) opens the same view with that photo alone.
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import OriginalFamily from "@/components/originals/OriginalFamily";
-import { outputsOfRuns } from "@/components/originals/OriginalBox";
-import type { FeedItem } from "@/components/feed/feedItems";
+import { outputsOfRuns, type MadeItem } from "@/components/originals/OriginalBox";
 import { plainLbItem } from "@/components/lightbox/compareModel";
 import { toast } from "@/components/ui/feedback";
 import type { MadeSource } from "@/lib/studio/alreadyMade";
 
 export default function MadeView({ sources, runs, onClose }: { sources: readonly MadeSource[]; runs: readonly string[]; onClose: () => void }) {
-  const [outs, setOuts] = useState<FeedItem[] | null>(null);
+  const [outs, setOuts] = useState<MadeItem[] | null>(null);
   // as it was when opened: the line behind may change while a run ends
   const [opened] = useState({ sources, runs });
   const original = useMemo(() => opened.sources.map((s) => plainLbItem({ key: `am:${s.key}`, url: s.url, video: s.video, name: s.label || "Original" })), [opened]);

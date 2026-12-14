@@ -3,18 +3,15 @@
 //   runs    the runs named (by id) and, when asked, the files' runs: the account's Studio runs of the last FIND_DAYS days
 //           whose stamp names one of the files (workflow_runs_studio_top_idx walks them newest first; only the matches
 //           come back, ≤ FIND_MAX a read)
-//   outputs their finished final rows (generations_user_run_id_idx) beside the batches' children and the folders
+//   outputs their finished final rows beside the batches' children (lib/madeOutputsServer.ts) and the folders
 //   saved   which of those rows sit in a folder of HER tree (saved_items_generation_idx): a save in a free folder, or in
 //           another character's, does not count
-// What counts as an output is what the originals' view shows (OriginalBox outputsOfRuns): finished, not a step on the way,
-// not in Trash, archived or cleared.
+// What counts as an output: lib/madeOutputs.ts, the one rule the ✦ badge and the originals' view read too (AM2).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { feedFilter } from "@/components/feed/feedList";
-import { isStepRow } from "@/components/feed/jobsView";
 import { workflowRunName } from "@/lib/imageEdit/models";
-import { gradedSwapImages } from "@/lib/jobs";
-import { subtreeIds, type SavedFolderRow } from "@/lib/saved/model";
+import { IDS_PER_READ, allRowsOf, herFolders, rowsOf, type FolderLite } from "@/lib/madeOutputs";
+import { chunks, readOutputs } from "@/lib/madeOutputsServer";
 import { timedPart, type Timings } from "@/lib/serverTiming";
 import { fileKeyOf, needleOf, type MadeAsk, type MadeRun } from "./alreadyMade";
 import { isOutfitExtraction } from "./outfitExtraction";
@@ -29,21 +26,9 @@ export const FIND_DAYS = 60;
 const FIND_MAX = 60;
 /** files a read (their paths go in the query string) */
 const FILES_PER_READ = 20;
-const IDS_PER_READ = 100;
-const MAX_CHILDREN = 300;
-const MAX_OUTPUTS = 600;
 
 const RUN_COLS = "id, created_at, status, started_by, workflow_slug, name:definition->>name, input_model:inputs->>model, model:params->>model, studio:params->studio";
 type RunRow = { id: string; created_at: string; status: string; started_by: string | null; workflow_slug: string | null; name: string | null; input_model: string | null; model: string | null; studio: unknown };
-type OutRow = { id: string; run_id: string; mode: string | null; image_urls: string[] | null; workflow: unknown; kind: string | null; swap: unknown; swapOutputs: unknown };
-
-const chunks = <T,>(xs: readonly T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
-/** a read's rows; an error throws (the route answers 500, the bar then shows nothing) */
-async function rowsOf<T>(read: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
-  const { data, error } = await read;
-  if (error) throw new Error(error.message);
-  return (data ?? []) as T[];
-}
 
 /** a run as the line reads it: its engine as the Studio's strip names it; null = it made nothing of her (a tool's run, an
  *  outfit taken out of the photo). Pure. */
@@ -53,16 +38,6 @@ export function engineOfRun(r: Pick<RunRow, "id" | "created_at" | "model" | "stu
   const stamp = readStudioStamp(r.studio);
   if (t.tool || isOutfitExtraction(stamp?.prompt, (stamp?.template ?? stamp?.basedOn)?.name)) return null;
   return { engine: t.model || null };
-}
-/** how many finished pictures or videos a generations row stands for (a sound, a 3D file, a step on the way: none). Pure. */
-export function outputsOfRow(r: Omit<OutRow, "id" | "run_id">): number {
-  if (isStepRow({ params: { workflow: r.workflow } }) || (r.kind && r.kind !== "image" && r.kind !== "video")) return 0;
-  const urls = r.mode === "swap" || r.mode === "krea2" ? gradedSwapImages(r.image_urls, { swap: r.swap, swapOutputs: r.swapOutputs }) : (r.image_urls ?? []);
-  return urls.filter((u) => typeof u === "string" && !!u).length;
-}
-/** her folders: the trees whose top folder is hers. Pure. */
-export function herFolders(rows: readonly SavedFolderRow[], characterId: string): Set<string> {
-  return new Set(rows.filter((f) => !f.parent_id && f.character_id?.toLowerCase() === characterId).flatMap((f) => subtreeIds(rows, f.id)));
 }
 
 export async function readAlreadyMade(admin: SupabaseClient, accountId: string, ask: MadeAsk, t: Timings<MadePart> = {}, now = Date.now()): Promise<MadeRun[]> {
@@ -107,49 +82,28 @@ export async function readAlreadyMade(admin: SupabaseClient, accountId: string, 
   t.n = runs.size;
   if (!runs.size) return [];
 
-  const ids = [...runs.keys()];
-  const outputsRead = async (of: readonly string[]): Promise<OutRow[]> =>
-    (
-      await Promise.all(
-        chunks(of, IDS_PER_READ).map((part) =>
-          rowsOf<OutRow>(
-            feedFilter(admin.from("generations").select("id, run_id, mode, image_urls, workflow:params->workflow, kind:params->run->>kind, swap:params->swap, swapOutputs:params->swapOutputs"), true)
-              .eq("user_id", accountId)
-              .in("run_id", part)
-              .eq("status", "completed")
-              .is("archived_at", null)
-              .is("dismissed_at", null)
-              .order("created_at", { ascending: false })
-              .limit(MAX_OUTPUTS),
-          ),
-        ),
-      )
-    ).flat();
-  const { outs, parentOf, folders } = await timedPart(t, "outputs", async () => {
-    const [own, kids, folders] = await Promise.all([
-      outputsRead(ids),
-      Promise.all(chunks(ids, IDS_PER_READ).map((part) => rowsOf<{ id: string; parent_run_id: string }>(admin.from("workflow_runs").select("id, parent_run_id").eq("user_id", accountId).in("parent_run_id", part).limit(MAX_CHILDREN)))).then((x) => x.flat()),
-      rowsOf<SavedFolderRow>(admin.from("saved_folders").select("id, parent_id, character_id").eq("user_id", accountId)),
-    ]);
-    // a batch's outputs are its children's
-    return { outs: kids.length ? [...own, ...(await outputsRead(kids.map((k) => k.id)))] : own, parentOf: new Map(kids.map((k) => [k.id, k.parent_run_id])), folders };
-  });
-  const finals = new Map<string, MadeRun>();
+  const [{ rows: outs, parentOf }, folders] = await timedPart(t, "outputs", () =>
+    Promise.all([
+      readOutputs(admin, accountId, [...runs.keys()]),
+      allRowsOf<FolderLite>((from, to) => admin.from("saved_folders").select("id, parent_id, character_id").eq("user_id", accountId).order("id").range(from, to)),
+    ]),
+  );
+  const finals = new Map<string, { run: MadeRun; n: number }>();
   for (const o of outs) {
-    const run = runs.get(parentOf.get(o.run_id) ?? o.run_id);
-    const n = outputsOfRow(o);
-    if (!run || !n || finals.has(o.id)) continue;
-    run.outputs += n;
-    finals.set(o.id, run);
+    const run = runs.get(parentOf.get(o.run) ?? o.run);
+    if (!run || finals.has(o.id)) continue;
+    run.outputs += o.n;
+    finals.set(o.id, { run, n: o.n });
   }
   const hers = herFolders(folders, ask.characterId);
   if (finals.size && hers.size) {
     const saves = await timedPart(t, "saved", async () =>
       (await Promise.all(chunks([...finals.keys()], IDS_PER_READ).map((part) => rowsOf<{ generation_id: string; folder_id: string }>(admin.from("saved_items").select("generation_id, folder_id").eq("user_id", accountId).in("generation_id", part))))).flat(),
     );
+    // a save holds the whole row: every output of it is saved, as the view's marks say
     for (const id of new Set(saves.filter((s) => hers.has(s.folder_id)).map((s) => s.generation_id))) {
-      const run = finals.get(id);
-      if (run) run.saved += 1;
+      const f = finals.get(id);
+      if (f) f.run.saved += f.n;
     }
   }
   // a run that made nothing and is over does not count

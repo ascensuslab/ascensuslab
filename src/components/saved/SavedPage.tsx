@@ -259,7 +259,7 @@ export default function SavedPage() {
     return (
       <div className="og-wrap">
         {media}
-        <UsesBadge n={runs.length} onOpen={() => ogBox.open({ item: e.item, n, runs })} />
+        <UsesBadge runs={runs} onOpen={() => ogBox.open({ item: e.item, n, runs })} />
       </div>
     );
   };

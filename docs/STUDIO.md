@@ -619,6 +619,8 @@ sectioned version with the 360° videos first. Code: `source/herSheetOrder.ts` (
 One quiet line between the bar's pictures and its foot says when the photo was already made for the picked character (or is
 being made now), with View. Mounted once in `StudioPlay` for every engine; it only informs, Generate never reads it. Which
 pictures count, how the same photo is recognised and the reads: `docs/changes/2026-12-14-am1-already-made.md`.
+With several photos, each one already made has its ✦ mark on its tile (AM2, `docs/changes/2026-12-14-am2-made-outputs.md`): it
+comes with `PicsPanel`'s `Tile`, a new engine that uses `PicsPanel` / `SlotsPanel` has it with nothing to do.
 A new engine with a place of its own: add it to `placeOf` in `lib/studio/alreadyMade.ts`, and keep `origin` on its stamp's
 picture.
 

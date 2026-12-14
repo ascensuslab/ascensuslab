@@ -6,6 +6,8 @@
 // The reads: a Trending original's runs come from the browser's own store (useOriginalUses, live); the other photos' are
 // looked for once per set of photos (POST /api/studio/already-made). After that a run's start or end, heard on Realtime,
 // asks again for the runs already known by their ids alone. A change of engine asks nothing: every engine's runs are here.
+// AM2: with several photos in the bar, each one already made has its mark on its tile (marks.ts → MadeMark.tsx): the same
+// runs, the same answer, nothing more is read; a mark opens that photo's own view, View opens them all.
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -15,6 +17,7 @@ import { MADE_MAX_RUNS, fileKeyOf, madeNoticeOf, type MadeRun, type MadeSource }
 import { peopleNames, savedOnDate, saverName } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
+import { putMarks, type TileMark } from "./marks";
 import "./made.css";
 
 const MadeView = dynamic(() => import("./MadeView"), { ssr: false });
@@ -45,7 +48,7 @@ const filesOfEvent = (r: RunEvent): string[] => {
 function Line({ engine, sources, characterId, her, labelOf, uses }: LineProps & { uses: OriginalUses }) {
   const team = useTeam();
   const people = useMemo(() => peopleNames(team.people), [team.people]);
-  const [view, setView] = useState(false);
+  const [view, setView] = useState<{ sources: readonly MadeSource[]; runs: readonly string[] } | null>(null);
 
   // the question: her + these photos. An answer is shown only for the question it was asked for
   const base = `${characterId}|${sources.map((s) => s.key).join("|")}`;
@@ -115,16 +118,20 @@ function Line({ engine, sources, characterId, her, labelOf, uses }: LineProps & 
     () => (got?.base === base ? madeNoticeOf({ engine, sources, runs: got.runs, runsOfSource, her, labelOf, whoOf: (by) => saverName(team.mode, by, people), dayOf: savedOnDate }) : null),
     [got, base, engine, sources, runsOfSource, her, labelOf, team.mode, people],
   );
+  const photos = notice?.photos;
+  useEffect(() => {
+    if (photos?.length) return putMarks(new Map(photos.map((x): [string, TileMark] => [x.source.key, { outputs: x.outputs, title: x.title, open: () => setView({ sources: [x.source], runs: x.runs }) }])));
+  }, [photos]);
   if (!notice) return null;
   return (
     <div className="am-line" role="status" title={notice.title} data-already-made="">
       <span className="t">{notice.text}</span>
       {notice.runs.length ? (
-        <button type="button" onClick={() => setView(true)} title="Show what was made">
+        <button type="button" onClick={() => setView({ sources: notice.sources, runs: notice.runs })} title="Show what was made">
           View
         </button>
       ) : null}
-      {view ? <MadeView sources={notice.sources} runs={notice.runs} onClose={() => setView(false)} /> : null}
+      {view ? <MadeView {...view} onClose={() => setView(null)} /> : null}
     </div>
   );
 }
