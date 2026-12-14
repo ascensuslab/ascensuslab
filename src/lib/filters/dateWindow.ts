@@ -1,4 +1,4 @@
-// The date filter of Media's pages (FL1, 2026-12-14: Saved; the Library next): Any time · Today · Last 7 days · Last 30
+// The date filter of Media's pages (FL1, 2026-12-14: Saved, the Library): Any time · Today · Last 7 days · Last 30
 // days, in the viewer's own calendar — a window starts at a local midnight ("Last 7 days" = today and the six days
 // before). PURE (scripts/saved-golden.mts (fl1)); the live day: components/ui/filters/useDayStart.ts.
 

@@ -76,6 +76,8 @@
 //   SD2 (2026-12-14): NEW (J) a drop's plan, writes, toast and Undo (libraryDropModel.ts). REPINNED: (p) / (H) the drop's wiring,
 //       (H) the tile's gesture (useHold.ts dragAction, as Saved's), (C) the checkbox's data-selbox.
 //       SD1 (2026-12-14): all of it moved to components/ui/dragGhost.ts + .css (.ui-drag-ghost), shared with Saved; the same pins.
+//   FL2 (2026-12-14): NEW (K) the Filters button (libraryFilterModel.ts, LibraryFilters.tsx): the three filters, the URL, the page's
+//       markup. Nothing repinned. What a static render cannot click: scripts/library-filters-walk.mts.
 //        npm run library:ui-golden   (exit 0 = N/N OK)
 // RD5b: the `.css` imports of the components (lightbox.css via LibrarySelect → CompareLightbox) stubbed first
 import "./fixtures/css-stub.mts";
@@ -157,6 +159,8 @@ import {
   type WardrobeUse,
 } from "@/lib/wardrobe";
 import { soloSeed, type TeamSeed } from "@/lib/team";
+import { FILTERS_NONE, NO_MODEL, filtersIn, filtersOn, passesFilters, usableFilters, type LibraryFilters } from "@/components/library/libraryFilterModel";
+import { UNKNOWN_PERSON } from "@/lib/filters/people";
 import { thumbUrl } from "@/lib/thumb";
 import { BRAND } from "@/lib/brand";
 import { TeamProvider } from "@/lib/useTeam";
@@ -1278,6 +1282,66 @@ const actsOf = (x: string) => [...between(x, '<div class="acts libp-acts">', '</
   check("(I) SD1: the Library's page loads the ghost's stylesheet; library.css keeps no copy of it", [
     readFileSync("src/app/(app)/library/page.tsx", "utf8").includes('import "@/components/ui/dragGhost.css";'), cssOf("src/components/library/library.css").includes("drag-ghost"),
   ], [true, false]);
+}
+
+// (K) NEW (FL2, 2026-12-14) — the Filters button: Added by · Model · Added, combined with each other, the chips and the search
+{
+  const ADAM_P = TEAM.people[1].id;
+  const GONE = "f0000000-0000-4000-8000-0000000000f3"; // someone the team no longer has
+  const names = { [ADAM_P]: "Adam", [DANIEL_P]: "Daniel" };
+  const now = new Date(2026, 11, 14, 15).getTime();
+  const at = (d: number, h = 12) => new Date(2026, 11, 14 - d, h).toISOString();
+  const P = [
+    { k: 1, uploaded_by: ADAM_P, characters: [ELENA], created_at: at(0, 0) },
+    { k: 2, uploaded_by: DANIEL_P, characters: [ELENA, ARIA], created_at: at(1, 23) },
+    { k: 3, uploaded_by: GONE, characters: [], created_at: at(6) },
+    { k: 4, uploaded_by: null, characters: undefined, created_at: at(7) },
+    { k: 5, uploaded_by: ADAM_P, characters: [ARIA], created_at: at(40) },
+  ] as unknown as (WardrobeItem & { k: number })[];
+  const by = (f: Partial<LibraryFilters>) => P.filter((x) => passesFilters(x, { ...FILTERS_NONE, ...f }, { names, now })).map((x) => x.k);
+  check("(K) Added by: none ticked = everyone; several = any of them; Unknown = nobody recorded, or someone with no name any more", [
+    by({}), by({ who: [ADAM_P] }), by({ who: [ADAM_P, DANIEL_P] }), by({ who: [UNKNOWN_PERSON] }),
+  ], [[1, 2, 3, 4, 5], [1, 5], [1, 2, 5], [3, 4]]);
+  check("(K) Model: in the folder of at least one of the ticked (a link), or in no model's folder", [by({ models: [ELENA] }), by({ models: [ELENA, ARIA] }), by({ models: [NO_MODEL] }), by({ models: [ARIA, NO_MODEL] })], [[1, 2], [1, 2, 5], [3, 4], [2, 3, 4, 5]]);
+  check("(K) a ★ default without a link is not in her folder, as in the tree (LB6)", passesFilters({ ...P[2], default_for: [ELENA] } as never, { ...FILTERS_NONE, models: [ELENA] }, { names, now }), false);
+  check("(K) Added: the viewer's own days — today from midnight; 7 and 30 days with today in them", [by({ when: "today" }), by({ when: "7d" }), by({ when: "30d" })], [[1], [1, 2, 3], [1, 2, 3, 4]]);
+  check("(K) the sections combine: all must hold", [by({ who: [ADAM_P], models: [ARIA] }), by({ who: [ADAM_P], models: [ARIA], when: "30d" }), by({ who: [UNKNOWN_PERSON], models: [NO_MODEL], when: "7d" })], [[5], [], [3]]);
+  const full: LibraryFilters = { who: [ADAM_P, UNKNOWN_PERSON], models: [ELENA, NO_MODEL], when: "7d" };
+  check("(K) the button's number = the sections on; her folder has no Model section, so its part is dropped there", [filtersOn(FILTERS_NONE), filtersOn(full), filtersOn(filtersIn(full, E)), filtersIn(full, null) === full], [0, 3, 2, true]);
+  check("(K) what nobody could untick filters nothing: a person without a row, any person outside team mode, a model the Library does not have", [
+    usableFilters({ who: [ADAM_P, GONE], models: [ELENA, GONE, NO_MODEL], when: "7d" }, { team: true, names, models: roster }),
+    usableFilters(full, { team: false, names, models: roster }).who,
+    usableFilters({ ...FILTERS_NONE, models: [GONE] }, { team: true, names, models: null }).models,
+  ], [{ who: [ADAM_P], models: [ELENA, NO_MODEL], when: "7d" }, [], [GONE]]);
+
+  // the URL
+  const read = (qs: string) => readLibraryUrl(new URLSearchParams(qs));
+  const url = { folder: null, kind: "outfit" as const, q: "tee", filters: full };
+  check("(K) the URL there and back; in her folder the models are left out", [read(librarySearch(url)), read(librarySearch({ ...url, folder: E, kind: null })).filters], [url, { ...full, models: [] }]);
+  const OLD = ["", "kind=outfit&q=tee", `folder=${encodeURIComponent(E)}&q=tee`];
+  check("(K) an address of before: read without a `filters` key, written back the same", OLD.map((qs) => ["filters" in read(qs), librarySearch(read(qs)) === new URLSearchParams(qs).toString()]), OLD.map(() => [false, true]));
+  check("(K) unknown values are ignored", ["filters" in read("who=bob&model=elena,all&when=yesterday"), read(`who=bob,${ADAM_P}&model=${ELENA},x,${ELENA}&when=never`).filters], [false, { who: [ADAM_P], models: [ELENA], when: null }]);
+
+  // the page
+  const btn = (html: string) => (html.match(/<button[^>]*data-control="filters">.*?<\/button>/) ?? [""])[0];
+  check("(K) the page: one button, between the search and Upload, no number while nothing filters", [
+    count(pg, 'data-control="filters"'), pg.indexOf('placeholder="Search the library"') < pg.indexOf('data-control="filters"') && pg.indexOf('data-control="filters"') < pg.indexOf(">Upload<"), text(btn(pg)), btn(pg).includes('class="flt-btn"'),
+  ], [1, true, "Filters", true]);
+  const two = page(`model=${ELENA}&who=${DANIEL_P}`, {}, TEAM);
+  const heads = (html: string) => [...html.matchAll(/(\d+) pictures?</g)].map((m) => m[1]);
+  check("(K) Elena's pictures Daniel added: the button says 2, the heading counts what is shown, the tree still counts everything", [text(btn(two)), heads(two).includes("1"), text(between(two, '<nav class="lib-tree libp-tree" aria-label="Folders">', "</nav>")) === text(nav)], ["Filters2", true, true]);
+  check("(K) without a team `who` filters nothing; in her folder `model` does not either", [text(btn(page(`who=${DANIEL_P}`))), text(btn(page(qsOf(E, `&model=${ARIA}`))))], ["Filters", "Filters"]);
+  const nothing = page("when=today"); // the fixtures are of October
+  check("(K) nothing left: « Nothing matches » with Clear filters, never the folder's empty line", [count(nothing, "data-filters-none"), text(between(nothing, '<div class="flt-none"', "</div>")), count(nothing, LIB_COPY.nothingLinked)], [1, "Nothing matchesClear filters", 0]);
+  check("(K) All outfits has it (who and when: its model chips stay its own), the phone's page has it, the pick window does not", [
+    [count(page("folder=all-outfits"), 'data-control="filters"'), text(btn(page(`folder=all-outfits&model=${ELENA}`)))],
+    [count(page("", { phone: true }), 'data-control="filters"'), btn(page("", { phone: true })).includes("flt-btn ph")],
+    count(html + none + winPhone, 'data-control="filters"'),
+  ], [[1, "Filters"], [1, true], 0]);
+  const body = readFileSync("src/components/library/LibraryBody.tsx", "utf8");
+  check("(K) an upload clears the search and the filters, so the new pictures are in view", /async function addFiles\([\s\S]{0,700}?if \(nav && filtering\) nav\.go\(\{ q: "", filters: FILTERS_NONE \}\);/.test(body), true);
+  check("(K) the words", [LIB_COPY.addedBy, LIB_COPY.filterModel, LIB_COPY.filterNoModel, LIB_COPY.added], ["Added by", "Model", "In no model’s folder", "Added"]);
+  check("(K) the page loads the button's stylesheet", readFileSync("src/app/(app)/library/page.tsx", "utf8").includes('import "@/components/ui/filters/filters.css";'), true);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

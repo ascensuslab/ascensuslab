@@ -1,4 +1,4 @@
-// The people of a page's Person filter (FL1, 2026-12-14: Saved; the Library next): the team's live people in their own
+// The people of a page's Person filter (FL1, 2026-12-14: Saved, the Library): the team's live people in their own
 // order, then the removed ones the page's items name, then "Unknown" — an item with no recorded person, or one whose
 // person has no name here. PURE (scripts/saved-golden.mts (fl1)).
 

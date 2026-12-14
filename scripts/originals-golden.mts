@@ -110,7 +110,7 @@ const { outputItemsOf } = await import("@/components/originals/OriginalBox");
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 eq("AM2 its header", [MF_COPY.made(null), MF_COPY.made(0), MF_COPY.made(4), MF_COPY.made(4, 1)], ["Made from it", "Made from it · 0", "Made from it · 4", "Made from it · 4 · 1 saved"]);
-eq("AM2 the Studio's names", [engineLabel("custom:krea2"), engineLabel("custom:character-swap")], ["Krea 2", "Character swap"]);
+eq("AM2 the Studio's names", [engineLabel("custom:krea2"), engineLabel("custom:character-swap")], ["Krea 2", "Pose control"]); // PC1 repin: the engine's new name
 const [made] = outputItemsOf([{ id: ID, mode: "model", status: "completed", created_at: "2026-12-12T10:00:00Z", image_urls: ["https://storage.ascensuslab.com/g/a.png"], params: { run: { kind: "image" } } } as unknown as Parameters<typeof outputItemsOf>[0][number]]);
 const html = (x: object) => renderToStaticMarkup(createElement(OriginalFamily, { original: [{ key: "o", url: "https://storage.ascensuslab.com/o.png" }] as never, outs: [{ ...made, ...x }] as never, where: "@a", onClose: () => {} }));
 eq("AM2 a tile: who and the day on one line, the engine whole on its own; the Studio's engine before the model's name", /<span class="cap"><span class="a">Aria<\/span><span class="d">12 Dec<\/span><span class="e">Krea 2<\/span><\/span>/.test(html({ names: ["Aria"], name: "Image · Qwen Image Edit Plus", engine: "Krea 2" })), true);

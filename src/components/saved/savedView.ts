@@ -1,7 +1,7 @@
 // Saved — the views' pure parts (docs/SAVED.md). Client-safe; the goldens render from them.
 
 import { runsOf, type OriginalUses } from "@/lib/originals";
-import { MAX_DEPTH, PATH_SHOWN, SAVED_COPY, findByPath, flatTree, searchTree, splitPath, subtreeIds, type SavedEntry, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
+import { MAX_DEPTH, SAVED_COPY, findByPath, flatTree, searchTree, splitPath, subtreeIds, type SavedEntry, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
 
 /** `her` (CF1) = a character's folder (drawn with the person glyph, as the Library's) */
 export type PickerRow = { id: string; name: string; path: string; level: number; count: number; kids: boolean; open: boolean; already: boolean; disabled: boolean; her?: boolean };

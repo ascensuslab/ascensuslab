@@ -477,6 +477,23 @@ folder only added a link. `docs/changes/2026-12-14-sd2-library-drag-moves.md`; t
   outfit does not bring its pair otherwise. A Clean outfits batch still running files its result with whoever holds the raw when it ends.
 - The tree has no closed rows, so nothing opens under a held drag. All outfits has no drag.
 
+## The Filters button (FL2, 2026-12-14)
+Saved's button (`ui/filters/Filters.tsx`, `docs/SAVED.md`) after the search, its number = how many sections are on.
+`docs/changes/2026-12-14-fl2-library-filters.md`; the rules are pure, `libraryFilterModel.ts`; the sections, `LibraryFilters.tsx`.
+- **Added by** (team mode only): `uploaded_by`, several; Unknown = nobody recorded, or a person with no name any more. **Model**: several
+  (in the folder of at least one: a link, as the tree counts) and "In no model's folder". **Added**: Today · Last 7 days · Last 30 days on
+  `created_at`, the viewer's own days. All must hold, with the kind chip and the search.
+- **Where**: the page only, desktop and phone (there, the shell's sheet). Not in the pick window nor on her character page. In a model's
+  folder the Model section is not there and its part of the state is dropped; Added by and Added stay from folder to folder. **All
+  outfits** keeps its own model chips and gets Added by and Added; its tabs' counts follow.
+- **The URL**: `who=` · `model=` · `when=` (ids, `unknown`, `none`; `today`, `7d`, `30d`). An unknown value filters nothing. The state has
+  no other home, so the browser's Back brings a filtered view back.
+- **The counts**: the heading counts what is shown; the tree and the page's total count everything. Nothing left: "Nothing matches" ·
+  Clear filters (the kind chip and the search too).
+- **Select mode** as under a search: Select all takes what is shown; a selected picture the filters hide stays selected and the bar says
+  how many are hidden. In All outfits a hidden picture leaves the selection (its rule since RD1p).
+- **An upload** clears the search and the filters.
+
 ## Drag-and-drop upload (LB3)
 "There should be an easy way to upload images … it should be like drag and drop … the whole thing should just be a big drag and drop."
 - The WHOLE page is a drop zone for files: window listeners while `/library` is open (desktop and phone), reacting only to a drag
@@ -563,6 +580,8 @@ LB6: `library:ui-golden` (A)–(H) — the cuts (no Add to… on the desktop det
 the hover box, Select mode in Pictures and in her folder (the bar, the verbs, hidden counts, the menus), the phone's summary + bar + Add
 to…, `selectSetOf` / `selectAllOf`, the wiring; the window's (v) sha-256 unchanged; `characters:ui-golden` (m) the settings sheet without
 its Default outfit row, (n) Select mode on her section.
+FL2: `library:ui-golden` (K) — the three filters, the URL there and back, the page's button; in a real browser on fake data, no server:
+`scripts/library-filters-walk.mts`.
 
 ## The scrollbars (LB2)
 The tree and the detail scroll with the app's hairline bar (`src/app/hairline.css`: 6 px, no track). An element rule with

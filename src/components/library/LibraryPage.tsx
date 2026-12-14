@@ -42,6 +42,7 @@ import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { isRawTodoPath, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
 import { Ic, cls, useLibraryBody, useLibraryData, type LibraryBodyOptions, type LibraryNav, type LibraryPreload } from "./LibraryBody";
+import { FILTERS_NONE } from "./libraryFilterModel";
 import { DetailPanel, useLibraryDetail, type AllOutfitsContext, type DetailMenu } from "./LibraryDetail";
 import { LibPhoneBar, LibPhoneSummary, LibSetBar } from "./LibrarySelect";
 import { LIB_COPY, detailTitleOf, doneActionOf, isCleanPhoto, librarySearch, openCharacterOf, pagePathLabels, readLibraryUrl, readOpenParam, type LibCharacter, type LibraryUrl } from "./libraryModel";
@@ -89,14 +90,17 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   // the Pictures chip, kept for the view it was chosen in (the chip rewrites the URL in place, as the search does)
   const [kindDraft, setKindDraft] = useState<{ folder: string | null; v: LibraryUrl["kind"] } | null>(null);
   const kind = kindDraft && kindDraft.folder === url.folder ? kindDraft.v : url.kind;
+  const filters = url.filters ?? FILTERS_NONE;
   const nav: LibraryNav = {
     folder: url.folder,
     kind,
     q,
+    // FL2: the URL's own (Next follows replaceState); a folder keeps the ones it has (librarySearch)
+    filters,
     go: (next) => {
       const folder = next.folder !== undefined ? next.folder : url.folder;
       const k = next.kind !== undefined ? next.kind : folder !== url.folder ? null : kind;
-      const u = { folder, kind: k, q: next.q !== undefined ? next.q : q };
+      const u = { folder, kind: k, q: next.q !== undefined ? next.q : q, filters: next.filters ?? filters };
       if (next.q !== undefined) setQDraft({ folder, v: next.q });
       if (next.kind !== undefined || folder !== url.folder) setKindDraft({ folder, v: k });
       if (folder !== url.folder) router.push(to(librarySearch(u)), { scroll: false });
@@ -176,10 +180,10 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     onPictureMenu: (r) => pictureMenu.open(r),
   });
   const { data, items, folder, selecting, browse } = body;
-  const { searchField, grid, fileInput, treeNav, folderButtons, subButtons, subLine, phoneNewField } = body.parts;
+  const { searchField, filtersButton, grid, fileInput, treeNav, folderButtons, subButtons, subLine, phoneNewField } = body.parts;
   // RD1k: Library › All outfits (AllOutfits.tsx) — its own grid, tabs, filters, selection and Assign to
   const allView = isAllOutfitsFolder(folder);
-  const ao = useAllOutfits({ lib, phone, active: allView, openId: detail.openId, onOpen: detail.open, clean: cleaning, ops: pictureOps, onMenu: (r) => pictureMenu.open(r) });
+  const ao = useAllOutfits({ lib, phone, active: allView, openId: detail.openId, onOpen: detail.open, clean: cleaning, ops: pictureOps, onMenu: (r) => pictureMenu.open(r), filters: body.filters, phoneFilters: filtersButton });
   // RD2b: « Clean outfits (N) » in her Raw or a raw folder of hers (never Done, never Clean): the selected photos still to do
   const herOpen = openCharacterOf(folder, lib.roster);
   const byId = useMemo(() => new Map(items.map((x) => [x.id, x])), [items]);
@@ -351,7 +355,12 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
         <div className="tr-sub libp-psub">{folderButtons()}</div>
         <div className="tr-scroll libp-scroll">
           {!allView && subButtons("libp-psub2")}
-          {!allView && <div className="lib-searchrow">{searchField}</div>}
+          {!allView && (
+            <div className="lib-searchrow">
+              {searchField}
+              {filtersButton}
+            </div>
+          )}
           {allView ? (
             <div className="lib-sub libp-psubl">{ao.heading}</div>
           ) : selecting ? (
@@ -424,6 +433,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
           <CleanProgress text={progressText} />
           <span className="sp" />
           {!allView && searchField}
+          {filtersButton}
           <button type="button" className="lib-btn" onClick={browse}>
             {Ic.upload()}
             {LIB_COPY.upload}

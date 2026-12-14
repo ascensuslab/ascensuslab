@@ -1,21 +1,24 @@
 "use client";
 
-// The "Filters" button, its popover and its sections (FL1, 2026-12-14) — shared by Media's pages (Saved; the Library), in
+// The "Filters" button, its popover and its sections (FL1, 2026-12-14) — shared by Media's pages (Saved, the Library), in
 // the Feed filter's look (feed/FeedFilter.tsx): one button with the count of the filters that are on, a popover on the
 // app's popup glass under it (ui/AnchoredPop: a click outside and Esc close it), each section a title and its choices.
-//   FiltersButton    the button + the popover (its sections = children), "Clear all" at its top while a filter is on
+//   FiltersButton    the button + the popover (its sections = children), "Clear all" at its top while a filter is on; `phone`
+//                    = the same button and sections, in the shell's bottom sheet
 //   ChipFilter       one of a few choices; a press on the lit one takes it off (`any` = a first chip for "no filter")
 //   DateFilter       ChipFilter over lib/filters/dateWindow (Any time · Today · Last 7 days · Last 30 days)
 //   PersonFilter     the people, several at once (lib/filters/people), with a segment over them when a page has two
 //                    meanings ("Saved by" | "Made by")
-//   RowFilter        rows with a picture, several or one (a Model section)
+//   RowFilter        rows with a picture, several or one (a Model section); a long list: its search on top, its rows scroll
 //   InlinePick       one of many behind a row that unfolds in place (never a popup in the popup)
 //   NothingMatches   the empty result with its way out
 // The phone's sheet holds the same sections inside <div className="flt ph"> (bigger targets). The page's styles:
 // "@/components/ui/filters/filters.css" (imported by the page, as dragGhost.css).
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import AnchoredPop from "@/components/ui/AnchoredPop";
+import Sheet from "@/components/shell/Sheet";
 import { VT_ICON } from "@/components/shell/ViewTools";
 import { ANY_TIME, DATE_WINDOWS, type DateWindow } from "@/lib/filters/dateWindow";
 import { UNKNOWN_PERSON } from "@/lib/filters/people";
@@ -73,23 +76,40 @@ function Panel({ count, onClear, back, children }: { count: number; onClear: () 
   );
 }
 
-export function FiltersButton({ count, onClear, children }: { count: number; onClear: () => void; children: ReactNode }) {
+export function FiltersButton({ count, onClear, phone = false, children }: { count: number; onClear: () => void; phone?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const back = useCallback(() => ref.current?.focus({ preventScroll: true }), []);
   return (
     <>
-      <button ref={ref} type="button" className={`flt-btn${count ? " on" : ""}`} aria-label={FILTERS_COPY.tip(count)} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-control="filters">
-        <Svg d={VT_ICON.filter} size={14} sw={1.9} />
+      <button ref={ref} type="button" className={`flt-btn${count ? " on" : ""}${phone ? " ph" : ""}`} aria-label={FILTERS_COPY.tip(count)} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-control="filters">
+        <Svg d={VT_ICON.filter} size={phone ? 17 : 14} sw={1.9} />
         <span>{FILTERS_COPY.filters}</span>
         {count > 0 && <span className="n">{count}</span>}
       </button>
-      <AnchoredPop anchor={ref} open={open} onClose={close} role="dialog" label={FILTERS_COPY.filters} className="flt-pop" fit={TALLEST}>
-        <Panel count={count} onClear={onClear} back={back}>
-          {children}
-        </Panel>
-      </AnchoredPop>
+      {phone ? (
+        open &&
+        createPortal(
+          <Sheet title={FILTERS_COPY.filters} onClose={close} tall>
+            <div className="flt ph" data-filters-panel>
+              {children}
+              {count > 0 && (
+                <button type="button" className="flt-clear" onClick={onClear} data-filters-clear>
+                  {FILTERS_COPY.clearAll}
+                </button>
+              )}
+            </div>
+          </Sheet>,
+          document.body,
+        )
+      ) : (
+        <AnchoredPop anchor={ref} open={open} onClose={close} role="dialog" label={FILTERS_COPY.filters} className="flt-pop" fit={TALLEST}>
+          <Panel count={count} onClear={onClear} back={back}>
+            {children}
+          </Panel>
+        </AnchoredPop>
+      )}
     </>
   );
 }
@@ -131,15 +151,15 @@ export function ChipFilter<T extends string>({ label, hint, opts, value, onPick,
 export const DateFilter = ({ label, value, onPick }: { label: string; value: DateWindow | null; onPick: (v: DateWindow | null) => void }) => <ChipFilter label={label} any={ANY_TIME} opts={DATE_WINDOWS} value={value} onPick={onPick} />;
 
 /** a row's picture: hers, a person's initial, or nothing for "Unknown" / "Any" */
-export type FilterRow = { key: string; label: string; avatar?: string | null };
+export type FilterRow = { key: string; label: string; avatar?: string | null; /** with no picture: what stands for it (a model's initial) */ letter?: string };
 function Face({ row, round }: { row: FilterRow; round?: boolean }) {
   // eslint-disable-next-line @next/next/no-img-element
   if (row.avatar) return <img src={thumbUrl(row.avatar, 64)} alt="" onError={thumbFallback} />;
-  return <i className={round ? "who" : undefined}>{round ? (row.key === UNKNOWN_PERSON ? "?" : (row.label.trim()[0] ?? "").toUpperCase()) : ""}</i>;
+  return <i className={round ? "who" : undefined}>{round ? (row.key === UNKNOWN_PERSON ? "?" : (row.label.trim()[0] ?? "").toUpperCase()) : row.letter}</i>;
 }
-function Rows({ rows, picked, onPick, round }: { rows: readonly FilterRow[]; picked: readonly string[]; onPick: (key: string) => void; round?: boolean }) {
+function Rows({ rows, picked, onPick, round, long }: { rows: readonly FilterRow[]; picked: readonly string[]; onPick: (key: string) => void; round?: boolean; long?: boolean }) {
   return (
-    <div className="rows">
+    <div className={long ? "rows long" : "rows"}>
       {rows.map((r) => {
         const on = picked.includes(r.key);
         return (
@@ -153,13 +173,17 @@ function Rows({ rows, picked, onPick, round }: { rows: readonly FilterRow[]; pic
     </div>
   );
 }
-export const RowFilter = ({ label, hint, rows, picked, onPick }: { label: string; hint?: string; rows: readonly FilterRow[]; picked: readonly string[]; onPick: (key: string) => void }) => (
+export const RowFilter = ({ label, hint, rows, picked, onPick, top, last }: { label: string; hint?: string; rows: readonly FilterRow[]; picked: readonly string[]; onPick: (key: string) => void; /** a long list's search: the rows under it scroll */ top?: ReactNode; /** a row that stays under them ("In no model's folder") */ last?: FilterRow }) => (
   <FilterGroup label={label} hint={hint}>
-    <Rows rows={rows} picked={picked} onPick={onPick} />
+    {top}
+    <Rows rows={rows} picked={picked} onPick={onPick} long={!!top} />
+    {last && <Rows rows={[last]} picked={picked} onPick={onPick} />}
   </FilterGroup>
 );
 
-export function PersonFilter<S extends string>({ sides, side, onSide, people, picked, onToggle }: {
+export function PersonFilter<S extends string>({ label = FILTERS_COPY.person, sides, side, onSide, people, picked, onToggle }: {
+  /** the section's title where the page has one meaning ("Added by") */
+  label?: string;
   /** the meanings to pick from; none or one = no segment */
   sides?: readonly ChipOpt<S>[];
   side?: S;
@@ -170,7 +194,7 @@ export function PersonFilter<S extends string>({ sides, side, onSide, people, pi
   onToggle: (key: string) => void;
 }) {
   return (
-    <FilterGroup label={FILTERS_COPY.person}>
+    <FilterGroup label={label}>
       {sides && sides.length > 1 && (
         <div className="seg">
           {sides.map(([key, word]) => (

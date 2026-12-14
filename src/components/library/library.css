@@ -162,6 +162,11 @@
 :where(.libp-root) button{font:inherit;color:inherit}
 .libp-root .tnum{font-variant-numeric:tabular-nums}
 .libp-heads .sp{flex:1;min-width:0}
+/* FL2: short of room (a model's folder with the set bar, under about 1500 px): the total goes first, then the search narrows, the
+   crumb last */
+.libp-heads .tr-meta{flex:0 99999999 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.libp-heads .lib-search{flex:0 99999 240px;min-width:110px}
+.libp-heads .libp-crumb{overflow:hidden}
 /* row 1: Library / Clothing / street · the meta (Saved's crumb) */
 .libp-crumb{display:flex;align-items:center;gap:8px;min-width:0;font-size:20px;font-weight:600;letter-spacing:-0.015em;white-space:nowrap}
 .libp-crumb .t{appearance:none;border:0;padding:0;background:transparent;font:inherit;font-size:20px;font-weight:600;letter-spacing:inherit;color:var(--m-ink);cursor:default}
@@ -241,7 +246,12 @@
 /* two classes: trending.css's .tr-sub may load after this file (another route's chunk) */
 .tr-sub.libp-psub{padding:0 0 0 12px}
 .libp-psub .lib-fbtns{flex:1;min-width:0;padding:0 12px 0 0;box-shadow:none}
-.libp-root.phone .lib-searchrow{padding:10px 16px 6px}
+.libp-root.phone .lib-searchrow{display:flex;gap:8px;padding:10px 16px 6px}
+.libp-root.phone .lib-searchrow .lib-search{flex:1;min-width:0}
+.flt.ph .ml-search{height:40px}
+.flt.ph .ml-search input{font-size:16px}
+.libp-aotabline{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.libp-root.phone .libp-aotabline .flt-btn{height:34px;padding:0 10px;font-size:13.5px}
 .libp-root.phone .libp-psubl{padding:0 12px 0 16px;gap:6px}
 .libp-root.phone .libp-psubl .lib-btn{height:32px;padding:0 10px;font-size:13.5px}
 /* LB6: Manage's bottom bar (.libp-bar) is gone — Select mode's bar is Trending's (.hl-abar.tr-abar, below) */
