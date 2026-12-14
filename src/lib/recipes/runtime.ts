@@ -117,8 +117,10 @@ export type Recipe = {
    *  (a depth map, a mask, a cut-out), left out of the Feed (workflows/finalSteps.ts). Absent = read from the run's
    *  definition (the `one` recipe: its one step, when the outputs read it). */
   finals?: readonly string[];
-  /** RL1: the Trigger.dev machine its task needs (worker.ts RUN_MACHINES); absent = the task's default (small-1x) */
-  machine?: RunMachine;
+  /** RL1: the Trigger.dev machine its task needs (worker.ts RUN_MACHINES); absent = the task's default (small-1x).
+   *  OM1 (2026-12-14): or chosen from the run's inputs at createRun (a batch's item from its own) — Pose control asks for
+   *  medium-1x only when its Control runs DWPose on the worker; undefined = the default */
+  machine?: RunMachine | ((inputs: Readonly<Obj>) => RunMachine | undefined);
   /** PR1 (2026-12-03): why it may not run right now (null = it may) — the run then fails with these words before any
    *  step, whether it is new, continued, retried or woken from a pause */
   off?: () => string | null;

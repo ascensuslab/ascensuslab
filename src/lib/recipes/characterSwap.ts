@@ -21,6 +21,7 @@ import { lookOf } from "@/lib/characterSwap/look";
 import { PREVIS_PROMPT, pcNoteOf, pcPromptFor, samFields, neonFields, readMatch, swapPromptFor } from "@/lib/characterSwap/templates";
 import { readLook, swapPrompt } from "@/lib/reels/prompts";
 import { descCheck } from "./reel";
+import type { RunMachine } from "@/lib/workflows/worker";
 import type { Recipe } from "./runtime";
 
 /** what you change most */
@@ -36,6 +37,14 @@ export const SETTINGS = {
   /** PC1 Skeleton: her dark area grown by this many px with a soft edge (Motion control's HW_GROW_PX, the owner's "~10 px") */
   skeletonGrow: 10,
 } as const;
+
+/** OM1 (2026-12-14): the Controls that run DWPose on the worker (the media node's `still`: driver.py, onnxruntime +
+ *  OpenCV on the full picture). It outgrows the task's default small-1x (0.5 GB): every Skeleton step on it was killed
+ *  for memory and sat out its 600 s claim before a retry ran on medium-1x in ≈ 5 s, so these runs ask for medium-1x
+ *  from the start; the other Controls only wait on Atlas and keep the default. */
+export const POSE_STILL_CONTROLS: readonly string[] = ["skeleton"];
+export const poseMachineOf = (inputs: Readonly<Record<string, unknown>>): RunMachine | undefined =>
+  POSE_STILL_CONTROLS.includes(readMatch(inputs.match)) ? "medium-1x" : undefined;
 
 /** PC4 (the owner, 12-14: "previs needs to use lowest possible setting to save on cost right? 1k", then "1k"): Seedream
  *  5.5 Edit's 1K presets (its Atlas schema; $0.028 a picture against 2K's $0.043) */
@@ -124,6 +133,7 @@ export const characterSwap: Recipe = {
   settings: SETTINGS,
   outline: { slug: SWAP_SLUG, version: SWAP_VERSION },
   finals: ["swaps"],
+  machine: poseMachineOf,
   async run({ input, node, code, map, skip, outline }) {
     const has = (k: string) => outline.steps.some((s) => s.key === k);
     // version 1's outline has no mask / room step: it carries on as Pose match; PC1: an outline without a Control's
