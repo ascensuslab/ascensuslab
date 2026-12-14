@@ -91,7 +91,7 @@ import {
   withoutName,
 } from "@/components/characters/characterModel";
 import type { ReferencesProps } from "@/components/characters/References";
-import { thumbUrl } from "@/lib/thumb";
+import { displayUrl, thumbUrl } from "@/lib/thumb";
 import { emptyAssets, groupAssets, slotOfAsset, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { familyOfId, forUseName, prettyModelName, sharedWords, workerUseName } from "@/lib/charactersUses";
 import { readAgencyNames, readTurnVideos } from "@/lib/charactersServer";
@@ -975,7 +975,8 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   }
   const lbHtml = renderToStaticMarkup(h(Lightbox, { items: set, openKey: set[1].key, onOpen: noop }));
   check("(l) CH1 §1b the lightbox on a reference (INT1 REPIN: it opens on the no-background copy, the meta without the shape; was the original on the stage and \"Ember · 3:4 · 2 / 11\"): the copy full size on the stage (.lb-media.cut, never a thumb), \"Ember · 2 / 11\", the arrows and the strip, Download original, Open original ↗ (the ORIGINAL file), Copy id", [
-    count(lbHtml, `<img src="${NBF(2)}" alt="" class="lb-img" draggable="false"/>`), count(lbHtml, '<div class="lb-media cut"'), count(lbHtml, '<span class="meta">Ember · 2 / 11</span>'), count(lbHtml, 'class="lb-arrow"'), count(lbHtml, 'class="lb-th') > 1,
+    // LS1 REPIN (2026-12-14): the copy's screen-sized picture first (displayUrl), the copy itself over it in the browser
+    count(lbHtml, `<img src="${displayUrl(NBF(2))}" alt="" class="lb-img lb-light" draggable="false" decoding="async" data-light="true"/>`), count(lbHtml, '<div class="lb-media cut"'), count(lbHtml, '<span class="meta">Ember · 2 / 11</span>'), count(lbHtml, 'class="lb-arrow"'), count(lbHtml, 'class="lb-th') > 1,
     count(lbHtml, ">Download original<"), count(lbHtml, `<a class="row" href="${set[1].url}" target="_blank" rel="noopener noreferrer">`), count(lbHtml, ">Copy id<"), count(lbHtml, ">Made from<"),
   ], [1, 1, 1, 2, true, 1, 1, 1, 0]);
   const refSrc = readFileSync("src/components/characters/References.tsx", "utf8");

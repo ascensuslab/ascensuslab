@@ -169,8 +169,12 @@
 img.lb-disp{opacity:0}
 img.lb-disp.on{opacity:1;transition:opacity .15s ease-out}
 img.lb-ph.off{opacity:0;transition:opacity .15s ease-out}
-/* OP12: the light picture (the tile's preview) first, the original over it once decoded; the light one goes only after the
-   fade, so nothing flashes (a cut-out's transparent original must not show it through) */
+/* LS1: over the page's tile preview (already cached), the screen-sized light picture stays invisible until decoded, then
+   fades in; the tile goes after that fade (.lb-light.off). Before .lb-light.off, so the light one still leaves under the original */
+img.lb-mid{opacity:0}
+img.lb-mid.in{opacity:1;transition:opacity .12s ease-out}
+/* OP12: the light picture (LS1: the 1200 px screen picture) first, the original over it once decoded; the light one goes
+   only after the fade, so nothing flashes (a cut-out's transparent original must not show it through) */
 img.lb-orig{opacity:0}
 img.lb-orig.on{opacity:1;transition:opacity .12s ease-out}
 img.lb-light.off{opacity:0;transition:opacity 0s linear .12s}

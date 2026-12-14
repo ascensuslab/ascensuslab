@@ -36,6 +36,7 @@ import { uploadFile } from "@/lib/uploadClient";
 import LightboxMod from "@/components/lightbox/Lightbox";
 import PhoneLightboxMod from "@/components/lightbox/PhoneLightbox";
 import { lbMetaOf, mediaHeightOf, stripWindowOf, fileMetaOf, type LbItem } from "@/components/lightbox/lightboxModel";
+import { displayUrl } from "@/lib/thumb";
 
 // tsx loads the .tsx components as CommonJS: an ESM default import is then the whole module — take its `default`
 const comp = <T,>(m: T): T => (typeof m === "function" ? m : (m as unknown as { default: T }).default);
@@ -225,7 +226,9 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
   check("(g) Open workflow → the workflow", count(panel, 'href="/workflows/abc"'), 1);
   check("(g) the file's words: the type alone, or with its size", [fileMetaOf({ type: "MP4" }), fileMetaOf({ type: "MP4", bytes: 13_400_000 }), fileMetaOf({ type: "PNG", bytes: 412_000 })], ["MP4", "MP4 · 13.4 MB", "PNG · 412 KB"]);
   const pic = renderToStaticMarkup(h(Lightbox, { items, openKey: "k3", onOpen: () => {} }));
-  check("(g) a picture: its own file on the stage (never a thumb), no player", [count(pic, `<img src="${items[2].url}"`), count(pic, "<video"), count(pic, "height:min(620px, 100%)")], [1, 0, 1]);
+  // LS1 REPIN (2026-12-14): the first paint is the file's screen-sized picture (displayUrl, never a 400 px thumb); the original
+  // goes over it in the browser once that one is in (StagePicture), so the server's markup names it not yet
+  check("(g) a picture: its screen-sized picture on the stage first (never a thumb), the original after it, no player", [count(pic, `<img src="${displayUrl(items[2].url)}"`), count(pic, `<img src="${items[2].url}"`), count(pic, "<video"), count(pic, "height:min(620px, 100%)")], [1, 0, 0, 1]);
   const one = renderToStaticMarkup(h(Lightbox, { items: [items[0]], openKey: "k1", onOpen: () => {} }));
   check("(g) one item: \"i · esc\", no count, no arrows, no strip", [count(one, ">i · esc<"), lbMetaOf(items[0], 0, 1), count(one, "lb-arrow"), count(one, "lb-bottom")], [1, "Wan 3.0 · one call · 9:16", 0, 0]);
   check("(g) closed: nothing", renderToStaticMarkup(h(Lightbox, { items, openKey: null, onOpen: () => {} })), "");
@@ -302,7 +305,8 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
   ]);
   check("(h) phone: Details lit while open; Open workflow → the workflow; the two side by side", [count(open, 'class="plb-44 on"'), count(sheet, 'href="/workflows/abc"'), count(sheet, 'class="two"')], [1, 1, 1]);
   const pic = renderToStaticMarkup(h(PhoneLightbox, { items: [v(9, { video: false, url: `${S}/generations/${USER}/r9/output_0.png`, link: null })], index: 0, onOpen: () => {}, infoOpen: true }));
-  check("(h) phone: a picture — its own file, no chip, no position, Copy id alone", [count(pic, `<img src="${S}/generations/${USER}/r9/output_0.png"`), count(pic, "plb-chip"), count(pic, 'class="pos"'), count(pic, 'class="two one"'), count(pic, "Open workflow")], [1, 0, 0, 1, 0]);
+  // LS1 REPIN (2026-12-14): its screen-sized picture first (the original over it in the browser)
+  check("(h) phone: a picture — its screen-sized picture first, no chip, no position, Copy id alone", [count(pic, `<img src="${displayUrl(`${S}/generations/${USER}/r9/output_0.png`)}"`), count(pic, "plb-chip"), count(pic, 'class="pos"'), count(pic, 'class="two one"'), count(pic, "Open workflow")], [1, 0, 0, 1, 0]);
   // U6 (2026-10-12 — the phone package's CHANGES §6 "Lightbox"): the Trending variant's caption block + Reel rows
   const IG = "M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z";
   const preel: LbItem = {
