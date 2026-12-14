@@ -144,6 +144,11 @@ export function sampleOfRow(row: { id: string; agency_created_at?: string | null
   return { id: row.id, views: views !== null && Number.isFinite(views) ? views : null, postedAt: posted };
 }
 
+/** does the Hub compute this stored row's multiplier from its profile's library: a followed profile's reel with its views,
+ *  and no number of the mirror's own */
+export const needsLibrary = (r: { id: string; type?: string; source?: string; profile_handle?: string | null; agency_created_at?: string | null; stats?: unknown }): boolean =>
+  r.type === "reel" && r.source === "profile" && !!r.profile_handle && typeof (r.stats as { viral_multiplier?: unknown } | null | undefined)?.viral_multiplier !== "number" && sampleOfRow(r).views !== null;
+
 /** an item's sample (its stats; `created_at` when the post's date is unknown) */
 export const sampleOfItem = (it: Pick<TrendingItem, "id" | "stats" | "created_at">): ReelSample => ({
   id: it.id,

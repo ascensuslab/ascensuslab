@@ -2646,6 +2646,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
         is: (c: string) => (keep.push((r) => r[c] == null), q),
         gt: (c: string, v: number) => (keep.push((r) => (r[c] as number) > v), q),
         or: () => (keep.push((r) => r.copy_status !== "failed"), q),
+        lte: (c: string, v: string) => (told.push(`${c}<=`), keep.push((r) => String(r[c]) <= v), q),
         in: (c: string, v: readonly unknown[]) => (told.push(`${c} in ${v.length}`), keep.push((r) => v.includes(r[c])), q),
         order: (c: string, o: { ascending: boolean }) => (orders.push([c, o.ascending]), q),
         limit: (n: number) => ((z = n - 1), q),
@@ -2708,7 +2709,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     got.has(P("ana", 3)), got.get(P("ana", 4)) ?? null, got.has("-100:78"), got.get(P("zed", 0)) ?? null, (got.get(P("ana", 9000)) ?? 0) > 1,
   ], [false, null, false, null, true]);
   const libs = db.asks.filter((a) => a.includes("profile_handle="));
-  check("(sv2) over 1,000 rows: a second read of that library; one read of the profiles", [libs.filter((a) => a.includes("=ana")).length, libs.filter((a) => a.includes("=ana from 1000")).length, db.asks.filter((a) => a.startsWith("trending_profiles")).length], [2, 1, 1]);
+  check("(sv2) over 1,000 rows: a second read of that library, from its last date on (SV4: never skipping 1,000 rows the database opens); one read of the profiles", [libs.filter((a) => a.includes("=ana")).length, libs.filter((a) => a.includes("=ana agency_created_at<= from 1")).length, db.asks.filter((a) => a.startsWith("trending_profiles")).length], [2, 1, 1]);
   db.asks.length = 0;
   const again = await H.libraryViralOf(db.admin, [P("ana", 7), P("bea", 0)]);
   check("(sv2) the next page: the reels' own light read alone, the libraries kept", [db.asks, again.get(P("ana", 7)) === hub.get(P("ana", 7))], [["trending_items id in 2 source=profile type=reel"], true]);

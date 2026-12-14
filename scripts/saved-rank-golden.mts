@@ -8,11 +8,16 @@
 //       one instance serves the next; the next page reads no library; before / after counted and timed on a list like the real one
 //   (c) the view: nothing but the skeleton until the order is in, then the server's order as it came; the pure rules
 //       (savedRank.ts) and the page's wiring. The walk in a browser: scripts/saved-filters-walk.mts (15)
+//   (d) SV4: the libraries read ahead when Saved opens (after the answer, once per 10 min, cheap when fresh, few at once,
+//       shared with a click at the same moment); an old copy served while it is read again (Next's own unstable_cache over a
+//       fake data cache); an order some multipliers are missing from says so, and the page asks again once
 //                                                                       npm run saved-rank:golden
 globalThis.fetch = (async (input: unknown) => {
   throw new Error(`the golden tried the network: ${String(input).slice(0, 80)}`);
 }) as typeof fetch;
 process.env.TRENDING_FEED_URL = "";
+// (as the server has it: (d4) runs Next's own unstable_cache in a request)
+(globalThis as Record<string, unknown>).AsyncLocalStorage = (await import("node:async_hooks")).AsyncLocalStorage;
 
 const { readFileSync } = await import("node:fs");
 const M = await import("@/lib/saved/model");
@@ -40,7 +45,8 @@ const stats = (o: Row) => ({ views: null, likes: null, comments: null, shares: n
 const uid = (n: number, p = "0") => `${p.repeat(8)}-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 
 /** PostgREST as these reads use it. `unpacked` = the `raw` values the database opens (each `raw->…` of a select, each row) */
-const fake = (tables: Record<string, Row[]>, cost: { trip: number; unpack: number } | null = null) => {
+const fake = (tables: Record<string, Row[]>, cost: { trip: number; unpack: number } | null = null, broken: (ask: string) => boolean = () => false) => {
+  const open = { now: 0, most: 0 }; // libraries read at the same time
   const n = { reads: 0, rows: 0, bytes: 0, unpacked: 0, asks: [] as string[] };
   const at = (r: Row, path: string) => path.split("->").reduce<unknown>((v, k) => (v && typeof v === "object" ? (v as Row)[k] : undefined), r) ?? null;
   const answer = async (ask: string, rows: Row[], raws: number) => {
@@ -49,7 +55,11 @@ const fake = (tables: Record<string, Row[]>, cost: { trip: number; unpack: numbe
     n.bytes += JSON.stringify(rows).length;
     n.unpacked += raws * rows.length;
     n.asks.push(ask);
+    const lib = ask.includes("profile_handle=");
+    if (lib) open.most = Math.max(open.most, ++open.now);
     if (cost) await new Promise((go) => setTimeout(go, cost.trip + raws * rows.length * cost.unpack));
+    if (lib) open.now--;
+    if (broken(ask)) return { data: null, error: { message: "canceling statement due to statement timeout", code: "57014" } };
     return { data: rows, error: null };
   };
   const from = (table: string) => {
@@ -63,6 +73,7 @@ const fake = (tables: Record<string, Row[]>, cost: { trip: number; unpack: numbe
       is: (c: string) => (keep.push((r) => r[c] == null), q),
       gt: (c: string, v: number) => (keep.push((r) => (r[c] as number) > v), q),
       or: () => q,
+      lte: (c: string, v: string) => (told.push(`${c}<=`), keep.push((r) => String(r[c]) <= v), q),
       in: (c: string, v: readonly unknown[]) => (told.push(`${c} in ${v.length}`), keep.push((r) => v.includes(r[c])), q),
       order: (c: string, o: { ascending: boolean }) => (orders.push([c, o.ascending]), q),
       limit: (x: number) => ((z = x - 1), q),
@@ -90,7 +101,7 @@ const fake = (tables: Record<string, Row[]>, cost: { trip: number; unpack: numbe
     for (const t of by.values()) (out[String(t.folder_id)] ??= []).push([t.item_id, t.generation_id, t.media_index, t.created_at]);
     return answer(`rpc ${fn}`, [...by.values()], 0).then(() => ({ data: out, error: null }));
   };
-  return { admin: { from, rpc } as unknown as Admin, n, reset: () => Object.assign(n, { reads: 0, rows: 0, bytes: 0, unpacked: 0, asks: [] }) };
+  return { admin: { from, rpc } as unknown as Admin, n, open, reset: () => Object.assign(n, { reads: 0, rows: 0, bytes: 0, unpacked: 0, asks: [] }) };
 };
 const itemRow = (id: string, o: { handle?: string; type?: "reel" | "carousel"; stats?: Row | null; media?: number; caption?: string; author?: string; added?: number }): Row => {
   const one = memItem(id).media[0];
@@ -282,6 +293,164 @@ const SORTS: Sort[] = ["trending_now", "trending", "views", "likes"];
   ], [true, true, true, true, false]);
   check("(c) the hook: the next pages by ids; a page joins only the order it was asked for", [/readSavedPage\(folder, recursive, ids\)/.test(hook), hook.includes("v.key === key && v.data?.order === d.order")], [true, true]);
   check("(c) Saved › Trash: what was read before it is read again on the way out (a restored output shows)", /if \(trashView\) queueMicrotask\(reload\);/.test(page), true);
+}
+
+// ── (d) SV4: the libraries read ahead; an old copy; an order not whole ──
+{
+  const F = uid(1, "a"), U2 = "22222222-2222-4222-8222-222222222222";
+  const items: Row[] = [];
+  for (let p = 0; p < 40; p++) for (let i = 0; i < 20; i++) items.push(itemRow(P(`w${p}x`, i), { handle: `w${p}x`, stats: { views: 100 + ((i * 37 + p * 11) % 900), likes: i, posted_at: ago(2 + i) } }));
+  items.push(itemRow("-100:1", { stats: { views: 5, posted_at: ago(3) } }));
+  const tables = {
+    saved_folders: [folderRow(F, "All")], saved_items: [...Array.from({ length: 200 }, (_, i) => saveRow(F, P(`w${i % 40}x`, Math.floor(i / 40)), ago(1 + i / 100))), saveRow(F, "-100:1", ago(1))],
+    trending_items: items, generations: [], characters: [], trending_profiles: Array.from({ length: 40 }, (_, p) => profile(`w${p}x`)), trending_copies: [],
+  };
+  type Db = import("@/lib/saved/store").SavedDb;
+  type Kept = import("@/lib/trending/libraryHistory").KeptLibrary;
+  type Shared = import("@/lib/trending/libraryHistory").SharedStore;
+  const instance = (f: ReturnType<typeof fake>, shared: Shared): Db => ({ ...S.dbSaved(f.admin), viral: (ids, rows) => H.libraryViralOf(f.admin, ids, { rows, shared }), warmViral: (ids) => H.warmLibraries(f.admin, ids, { shared }) });
+  const libs = (f: ReturnType<typeof fake>) => f.n.asks.filter((a) => a.includes("profile_handle=")).length;
+  const trending = (db: Db) => S.listSaved(db, U, null, { filters: { sort: "trending" }, limit: 60, order: true, now: NOW });
+  const soonest = (ms: number) => new Promise((go) => setTimeout(go, ms));
+  const common = () => {
+    const at = new Map<string, Kept>();
+    return (async (k, read) => at.get(k) ?? (at.set(k, await read()), at.get(k)!)) as Shared;
+  };
+
+  // 1 · the warm-up: what it reads, when, how often
+  const shared = common();
+  H.resetLibraryHistory();
+  const a = fake(tables, { trip: 5, unpack: 0 });
+  const jobs: (() => Promise<unknown>)[] = [];
+  const later = (w: () => Promise<unknown>) => void jobs.push(w);
+  const db = instance(a, shared);
+  S.warmTrending(db, U, { now: NOW, later });
+  S.warmTrending(db, U, { now: NOW + S.WARM_EVERY_MS - 1, later });
+  check("(d1) opening Saved schedules it once per 10 min and account, and reads nothing before the answer", [jobs.length, a.n.reads, S.WARM_EVERY_MS], [1, 0, 600_000]);
+  await jobs[0]();
+  check("(d1) it reads every library the account's reels need, once, at most 5 at the same time", [libs(a), new Set(a.n.asks.filter((x) => x.includes("profile_handle="))).size, a.open.most], [40, 40, H.WARM_PARALLEL]);
+  S.warmTrending(db, U2, { now: NOW, later });
+  S.warmTrending(db, U, { now: NOW + S.WARM_EVERY_MS, later });
+  check("(d1) another account, and this one 10 min later: again", jobs.length, 3);
+  a.reset();
+  const warm = await trending(db);
+  check("(d1) Trending then reads no library", [libs(a), warm.order!.entries.length, warm.order!.partial], [0, 201, undefined]);
+  H.resetLibraryHistory(); // another instance, the shared copies fresh
+  const b = fake(tables);
+  await instance(b, shared).warmViral!(tables.saved_items.map((s) => String(s.item_id)));
+  check("(d1) the shared copies fresh: only the owners' light read (150 reels each, nothing out of `raw`)", [b.n.asks, b.n.unpacked], [["trending_items id in 150 source=profile type=reel", "trending_items id in 51 source=profile type=reel"], 0]);
+  const down = { ...db, shownTargets: async () => { throw new Error("db down"); } } as Db;
+  const warn = console.warn;
+  const said: string[] = [];
+  console.warn = (...x: unknown[]) => void said.push(x.join(" "));
+  try {
+    S.warmTrending(down, "33333333-3333-4333-8333-333333333333", {});
+    S.warmTrending({ ...db, warmViral: undefined } as Db, "44444444-4444-4444-8444-444444444444", {});
+    await soonest(5);
+    check("(d1) the database down: one line in the log, nothing thrown", said.length, 1);
+
+    // 2 · a click while the warm-up reads
+    H.resetLibraryHistory();
+    const c = fake(tables, { trip: 25, unpack: 0 });
+    const dc = instance(c, common());
+    const going = dc.warmViral!(tables.saved_items.map((s) => String(s.item_id)));
+    await soonest(60); // (the owners, then the first libraries)
+    const before = c.open.most;
+    const clicked = await trending(dc);
+    await going;
+    check("(d2) a click during the warm-up: each library still read once, the click's wait lifts the 5 at once to 16, its order whole", [libs(c), before, c.open.most, JSON.stringify(clicked.order) === JSON.stringify(warm.order)], [40, H.WARM_PARALLEL, H.HISTORY_PARALLEL, true]);
+    H.resetLibraryHistory();
+    const two = fake(tables, { trip: 5, unpack: 0 });
+    const d2 = instance(two, common());
+    await Promise.all([trending(d2), trending(d2), d2.warmViral!(tables.saved_items.map((s) => String(s.item_id)))]);
+    check("(d2) two visitors and the warm-up together: each library once", libs(two), 40);
+
+    // 4 · the age of a copy: Next's own unstable_cache in a request, over a fake data cache
+    const { workAsyncStorage } = await import("next/dist/server/app-render/work-async-storage.external.js");
+    const cache = new Map<string, { body: string; at: number }>();
+    const incrementalCache = {
+      isOnDemandRevalidate: false,
+      generateCacheKey: async (k: string) => k,
+      get: async (k: string, o: { revalidate: number }) => {
+        const v = cache.get(k);
+        return v ? { value: { kind: "FETCH", data: { body: v.body } }, isStale: Date.now() - v.at > o.revalidate * 1000 } : null;
+      },
+      set: async (k: string, v: { data: { body: string } }) => void cache.set(k, { body: v.data.body, at: Date.now() }),
+    };
+    const request = async <T,>(work: () => Promise<T>): Promise<{ out: T; after: () => Promise<unknown> }> => {
+      const store = { incrementalCache, route: "/api/saved/items" } as Record<string, unknown>;
+      const out = await (workAsyncStorage as unknown as { run<R>(s: unknown, f: () => R): R }).run(store, work);
+      return { out, after: () => Promise.all(Object.values((store.pendingRevalidates ?? {}) as Record<string, Promise<unknown>>)) };
+    };
+    const real = (f: ReturnType<typeof fake>) => instance(f, H.sharedLibraries);
+    const older = (ms: number) => {
+      for (const [k, v] of cache) cache.set(k, { body: JSON.stringify({ ...(JSON.parse(v.body) as Kept), at: Date.now() - ms }), at: Date.now() - ms });
+      H.resetLibraryHistory();
+    };
+    H.resetLibraryHistory();
+    const e = fake(tables);
+    await (await request(() => trending(real(e)))).after();
+    check("(d4) nothing in the data cache: read once, kept there", [libs(e), cache.size], [40, 40]);
+    older(60 * 60_000);
+    const fresh = fake(tables);
+    await (await request(() => trending(real(fresh)))).after();
+    check("(d4) an hour old: no read at all", libs(fresh), 0);
+    older(6 * 24 * 60 * 60_000);
+    // meanwhile every reel of one library but the saved ones doubled its views
+    const grown = { ...tables, trending_items: items.map((r) => (r.profile_handle === "w0x" && Number(String(r.id).slice(String(r.id).lastIndexOf("x") + 1)) >= 5 ? { ...r, raw: { ...(r.raw as Row), stats: { ...((r.raw as Row).stats as Row), views: 2 * (((r.raw as Row).stats as Row).views as number) } } } : r)) };
+    const six = fake(grown, { trip: 20, unpack: 0 });
+    const old = await request(() => trending(real(six)));
+    const during = six.n.asks.length && six.open.now > 0;
+    await old.after();
+    const next = await request(() => trending(real(six)));
+    const number = (x: typeof warm) => x.order!.viral![x.order!.entries.indexOf(P("w0x", 4))]!;
+    check("(d4) six days old: answered at once from the copies, read again after the answer; the next answer of the same instance has the new numbers", [
+      during, JSON.stringify(old.out.order) === JSON.stringify(warm.order), libs(six), Math.abs(number(next.out) - number(warm) / 2) <= 0.11,
+    ], [true, true, 40, true]);
+    older(8 * 24 * 60 * 60_000);
+    const eight = fake(grown, { trip: 5, unpack: 0 });
+    const gone = await request(() => trending(real(eight)));
+    check("(d4) over seven days: read first, once", [H.SHARED_MAX_MS, eight.open.now, libs(eight), number(gone.out) === number(next.out)], [7 * 86_400_000, 0, 40, true]);
+    await gone.after();
+
+    // 5 · a library that can't be read
+    H.resetLibraryHistory();
+    let broken = true;
+    const f = fake(tables, null, (ask) => broken && ask.includes("profile_handle=w7x"));
+    const df = instance(f, common());
+    const short = (await trending(df)) as Answer;
+    const likes = await S.listSaved(df, U, null, { filters: { sort: "likes" }, limit: 60, order: true });
+    broken = false;
+    f.reset();
+    const full = (await trending(df)) as Answer;
+    check("(d5) its order says it is partial; asked again, that library alone is read and the order is whole; a sort without multipliers never says it", [short.order!.partial, libs(f), full.order!.partial, JSON.stringify(full.order) === JSON.stringify(warm.order), likes.order!.partial], [true, 1, undefined, true, undefined]);
+    const none = await trending({ ...df, viral: async () => { throw new Error("db down"); } });
+    check("(d5) no multiplier read at all: partial too; a store that computes none: not", [none.order!.partial, (await trending({ ...df, viral: undefined })).order!.partial], [true, undefined]);
+
+    // the page: the same order → the numbers; another one → only while the grid is as first shown
+    const same = { ...full, order: { ...full.order!, entries: short.order!.entries, viral: short.order!.entries.map((id) => full.order!.viral![full.order!.entries.indexOf(id)]) } } as Answer;
+    const bare = (x: Answer) => x.entries.filter((y) => typeof y.item.stats?.viral_multiplier !== "number" && y.item.id.includes("w7x")).length;
+    const seven = { ...short, entries: [...short.entries.slice(0, 59), (await S.savedPage(df, U, null, { ids: [P("w7x", 0)], generationIds: [] })).entries[0]] } as Answer;
+    const settled = R.settleRank(seven, same, false);
+    check("(d5) the same order: the tiles stay where they are and get their number, scrolled or not", [bare(seven), bare(settled), idsOf(settled)], [1, 0, idsOf(seven)]);
+    const longer = { ...short, limit: 120 } as Answer;
+    check("(d5) another order: taken on an untouched grid; left when scrolled, or when more is loaded than it has", [R.settleRank(short, full, true) === full, R.settleRank(short, full, false) === short, R.settleRank(longer, full, true) === longer], [true, true, true]);
+  } finally {
+    console.warn = warn;
+  }
+  const hook = readFileSync("src/components/saved/useSavedRank.ts", "utf8");
+  check("(d5) the hook: a partial view asked again once, joined to the order it was asked for, never handed over as the whole list", [
+    hook.includes("view && !view.reasked && view.data?.order?.partial ? view.data.order : null"), hook.includes("v.data?.order === partial ? { ...v, reasked: true"), hook.includes("!data.order.partial ? data : null"),
+  ], [true, true, true]);
+  check("(d1) the route: the first page alone, once its answer is made", /const \[list, people\][\s\S]+if \(!q\.offset\) warmTrending\(dbSaved\(admin\), user\.id\);/.test(readFileSync("src/app/api/saved/items/route.ts", "utf8")), true);
+
+  // a library over 1,000 reels: its pages by date, two thousand of them sharing three dates
+  const big = Array.from({ length: 2300 }, (_, i) => itemRow(P("big", i), { handle: "big", stats: { views: i, posted_at: ago(2 + i) }, added: 1 + Math.floor(i / 700) }));
+  const g = fake({ ...tables, trending_items: big, trending_profiles: [profile("big")] });
+  const { readLibraryRows } = await import("@/lib/trending/stored");
+  const rows = await readLibraryRows<{ id: string }>(g.admin as never, { handle: "big", network: "instagram", raw: {} }, "reel", "id, agency_created_at, stats:raw->stats");
+  check("(d) a library of 2,300 reels read by date: each one once, in three reads", [rows.length, new Set(rows.map((r) => r.id)).size, libs(g)], [2300, 2300, 3]);
+  H.resetLibraryHistory();
 }
 
 // ── the bodies and the address ──

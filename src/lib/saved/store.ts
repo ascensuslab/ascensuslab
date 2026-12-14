@@ -100,6 +100,7 @@ import { isMissingColumn } from "@/lib/saved/trashModel";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
 import { trashDelete } from "@/lib/trash/store";
 import { entriesWithViral } from "@/lib/saved/viral";
+import { needsLibrary } from "@/lib/trending/libraryViral";
 import { readStats } from "@/lib/trending/shape";
 
 /** one of the user's generations rows as the Saved store reads it (the Feed's columns + trashed_at) */
@@ -151,6 +152,8 @@ export interface SavedDb {
    *  none (lib/trending/libraryHistory.ts), rounded as its badge. A reel whose number can't be read is absent; a db
    *  without it (a memory one) = none */
   viral?(ids: readonly string[], rows?: readonly RankRow[]): Promise<ReadonlyMap<string, number | null>>;
+  /** SV4: the libraries those multipliers come from, read ahead for these reels (libraryHistory.warmLibraries); absent = none */
+  warmViral?(ids: readonly string[]): Promise<unknown>;
   /** SV3: what a Trending Hub sort ranks these reels / posts by, and nothing else of them (`text` = with the author and
    *  the caption, for a search); `rows` above = these same rows, not read a second time. Absent (a memory db) = the whole
    *  items are read to rank them, as before SV3 */
@@ -475,13 +478,14 @@ const leanEntries = (es: readonly SavedEntry[]): SavedEntry[] => es.map((e) => (
  *  outputs as ids, and the multiplier of each reel ranked on (`mult`; only the two Trending sorts read it). The rules are
  *  the model's own (groupSaves, filterEntries, sortEntries…) over light items, so the order is the one the browser gives
  *  the same list. What is read: the targets the folders show (one call), then each reel's RankRow; a Character or a
- *  search needs the saves' characters and notes and the outputs' rows too. */
+ *  search needs the saves' characters and notes and the outputs' rows too. `partial` (SV4) = a reel ranked without the
+ *  number it should have (its library, or all of them, not read). */
 async function rankSaved(
   db: SavedDb,
   userId: string,
   folderId: string | null,
   o: { recursive: boolean; filters: Pick<SavedFilters, "type" | "character" | "q"> & { sort: SavedRankSort }; now?: number },
-): Promise<{ rows: SavedFolderRow[]; scope: string[] | undefined; entries: SavedEntry[]; outputs: string[]; mult: ReadonlyMap<string, number | null> }> {
+): Promise<{ rows: SavedFolderRow[]; scope: string[] | undefined; entries: SavedEntry[]; outputs: string[]; mult: ReadonlyMap<string, number | null>; partial: boolean }> {
   const f = o.filters;
   const sub = !!folderId && o.recursive;
   const text = !!f.q.trim();
@@ -497,9 +501,9 @@ async function rankSaved(
   const light = "shown" in got;
   let saves = light ? inOwnTargets(got.shown, rows) : inOwn(got.saves, rows);
 
-  const reels = async (): Promise<{ entries: SavedEntry[]; mult: ReadonlyMap<string, number | null> }> => {
+  const reels = async (): Promise<{ entries: SavedEntry[]; mult: ReadonlyMap<string, number | null>; partial: boolean }> => {
     const ids = f.type === "output" ? [] : [...new Set(saves.map((s) => s.item_id).filter((x): x is string => !!x))];
-    if (!ids.length) return { entries: [], mult: NO_VIRAL };
+    if (!ids.length) return { entries: [], mult: NO_VIRAL, partial: false };
     const rank = await db.rankRows!(ids, text);
     const items = new Map(rank.map((r) => [r.id, rankItem(r)]));
     // a picture its post has no more stays only with its own stored file: those few pointers are read
@@ -511,8 +515,10 @@ async function rankSaved(
     const passing = filterEntries(groupSaves(saves, items, rows), f);
     const byViral = f.sort === "trending" || f.sort === "trending_now";
     const asked = new Set(passing.map((e) => e.item.id));
-    const mult = byViral ? await viralOf(db, [...asked], rank.filter((r) => asked.has(r.id))) : NO_VIRAL;
-    return { entries: sortEntries(entriesWithViral(passing, mult), f.sort, o.now), mult };
+    const ranked = rank.filter((r) => asked.has(r.id));
+    const mult = byViral ? await viralOf(db, [...asked], ranked) : NO_VIRAL;
+    const partial = byViral && !!db.viral && ranked.some((r) => needsLibrary(r) && !mult.has(r.id));
+    return { entries: sortEntries(entriesWithViral(passing, mult), f.sort, o.now), mult, partial };
   };
   const outs = async (): Promise<string[]> => {
     if (f.type && f.type !== "output") return [];
@@ -522,8 +528,8 @@ async function rankSaved(
     const [own, names] = await Promise.all([db.ownRows(userId, [...new Set(gens.map((s) => s.generation_id!))]), text ? db.characterNames(userId) : new Map<string, string>()]);
     return sortOutputs(filterOutputs(groupOutputs(gens, new Map(own.map((r) => [r.id, r])), rows), f, names), f.sort).map((x) => x.row.id);
   };
-  const [{ entries, mult }, outputs] = await Promise.all([reels(), outs()]);
-  return { rows, scope, entries, outputs, mult };
+  const [{ entries, mult, partial }, outputs] = await Promise.all([reels(), outs()]);
+  return { rows, scope, entries, outputs, mult, partial };
 }
 
 /** listSaved under one of the Hub's four sorts: rankSaved's order, then its page read whole */
@@ -555,7 +561,7 @@ async function listRanked(
     has_more: offset + lim < most,
     entry_total: r.entries.length,
     output_total: r.outputs.length,
-    ...(o.order ? { order: { entries: r.entries.map(entryIdOf), outputs: r.outputs, ...(ranked ? { viral: r.entries.map((e) => e.item.stats?.viral_multiplier ?? null) } : {}) } } : {}),
+    ...(o.order ? { order: { entries: r.entries.map(entryIdOf), outputs: r.outputs, ...(ranked ? { viral: r.entries.map((e) => e.item.stats?.viral_multiplier ?? null) } : {}), ...(r.partial ? { partial: true as const } : {}) } } : {}),
   };
 }
 
@@ -581,6 +587,22 @@ export async function savedPage(
  *  ones without left out */
 export async function viralNumbers(db: SavedDb, ids: readonly string[]): Promise<Record<string, number>> {
   return Object.fromEntries([...(await viralOf(db, [...new Set(ids)]))].filter((x): x is [string, number] => x[1] !== null));
+}
+
+/** SV4: an account's libraries are prepared at most once in this time, per server instance */
+export const WARM_EVERY_MS = 10 * 60_000;
+const warmedAt = new Map<string, number>();
+/** SV4: Saved was opened: the libraries its Trending sorts need are read ahead, after the answer (`soon`), so the click on one
+ *  finds them in the shared store. Never throws, nothing waits for it */
+export function warmTrending(db: SavedDb, userId: string, o: { now?: number; later?: (work: () => Promise<unknown>) => void } = {}): void {
+  const now = o.now ?? Date.now();
+  if (!db.warmViral || now - (warmedAt.get(userId) ?? -Infinity) < WARM_EVERY_MS) return;
+  warmedAt.set(userId, now);
+  (o.later ?? soon)(async () => {
+    const shown = (await db.shownTargets?.(userId)) ?? (await db.saves(userId));
+    const ids = [...new Set(shown.map((s) => s.item_id).filter((x): x is string => !!x))];
+    if (ids.length) await db.warmViral!(ids);
+  });
 }
 
 /** OP7: listSaved's windowed page from the shown targets (`shown` — the scope's, kept to `rows`): the order and the totals
@@ -1356,6 +1378,10 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
     async viral(ids, rows) {
       const { libraryViralOf, sharedLibraries } = await import("@/lib/trending/libraryHistory");
       return libraryViralOf(admin, ids, { rows, shared: sharedLibraries });
+    },
+    async warmViral(ids) {
+      const { warmLibraries, sharedLibraries } = await import("@/lib/trending/libraryHistory");
+      return warmLibraries(admin, ids, { shared: sharedLibraries });
     },
     async rankRows(ids, text) {
       const cols = `id, type, source, network, profile_handle, agency_created_at, media_count, stats:raw->stats${text ? ", author_handle, caption" : ""}`;

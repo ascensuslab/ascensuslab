@@ -351,18 +351,26 @@ export function lightItemRow(r: LightRow): StoredItemRow {
   return { id: r.id, raw, files: null, status: r.status, models_done: r.models_done, source: r.source, profile_handle: r.profile_handle, profile_models: r.profile_models, agency_created_at: r.agency_created_at };
 }
 
-/** every row a filtered query holds, its light columns (ORDER_COLS, LIGHT_COLS), 1 000 at a time in a stable order */
-async function readAllLight<R = OrderRow>(make: () => unknown, what: string): Promise<R[]> {
+/** every row a filtered query holds, its light columns (ORDER_COLS, LIGHT_COLS), 1 000 at a time in a stable order.
+ *  `seek` (a library's read, SV4) = the next page starts at the last row's date instead of skipping what was read: the
+ *  database unpacks `raw` for the rows it skips too, so page 3 cost three pages */
+async function readAllLight<R = OrderRow>(make: () => unknown, what: string, seek = false): Promise<R[]> {
   const out: R[] = [];
-  for (let from = 0; ; from += 1000) {
+  let last: string | null = null;
+  for (let from = 0; ; ) {
     type Ranged = {
+      lte(c: string, v: string): Ranged;
       order(c: string, o: { ascending: boolean }): Ranged;
       range(a: number, b: number): PromiseLike<{ data: R[] | null; error: { message: string; code?: string } | null }>;
     };
-    const { data, error } = await (make() as Ranged).order("agency_created_at", { ascending: false }).order("id", { ascending: true }).range(from, from + 999);
+    const rows = make() as Ranged;
+    const { data, error } = await (last ? rows.lte("agency_created_at", last) : rows).order("agency_created_at", { ascending: false }).order("id", { ascending: true }).range(from, from + 999);
     if (error) storeFail(error, what);
     out.push(...(data ?? []));
     if (!data || data.length < 1000) return out;
+    last = seek ? ((out[out.length - 1] as { agency_created_at?: string | null }).agency_created_at ?? null) : null;
+    // (the rows of that very date already read: the only ones to skip)
+    from = last ? out.filter((r) => (r as { agency_created_at?: string | null }).agency_created_at === last).length : out.length;
   }
 }
 
@@ -377,7 +385,7 @@ export async function readLibraryRows<R extends { id: string }>(
   cols: string,
 ): Promise<R[]> {
   const live = <Q,>(b: Q) => (b as Filtered<Q>).eq("network", p.network).eq("type", type).is("deleted_at", null).gt("media_count", 0).or(VISIBLE_FILTER);
-  const own = await readAllLight<R>(() => live(admin.from("trending_items").select(cols)).eq("profile_handle", p.handle), "library read");
+  const own = await readAllLight<R>(() => live(admin.from("trending_items").select(cols)).eq("profile_handle", p.handle), "library read", true);
   const raw = typeof p.raw === "function" ? await (p.raw as () => Promise<unknown>)() : p.raw;
   const ownIds = new Set(own.map((r) => r.id));
   const shared = sharedItemIds(raw).filter((id) => !ownIds.has(id));

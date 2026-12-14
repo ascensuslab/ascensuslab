@@ -16,31 +16,37 @@
 // one instance is shared with the others (`sharedLibraries`: the platform's data cache, as models/pickerSpecs.ts): read
 // again after SHARED_FRESH_S, meanwhile the last one answers (never one older than SHARED_MAX_MS). It holds the numbers the
 // medians come from (a reel's own views are always the row's, read now).
-// `npm run saved:golden` (sv2).
+// SV4 (2026-12-14): opening Saved prepares every library its reels need (`warmLibraries`), after the answer: at most
+// WARM_PARALLEL at once, behind any request someone waits for. A read asked for by both is one read (`kept`), and the wait of
+// a visitor brings it to the front. `npm run saved:golden` (sv2), `npm run saved-rank:golden` (d).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { unstable_cache } from "next/cache";
 import { profileKey } from "@/lib/trending/feed";
-import { libraryMultipliersRaw, roundViral, sampleOfRow, type ReelSample } from "@/lib/trending/libraryViral";
+import { libraryMultipliersRaw, needsLibrary, roundViral, sampleOfRow, type ReelSample } from "@/lib/trending/libraryViral";
 import { SHARED_ITEMS_KEY } from "@/lib/trending/store";
 import { readLibraryRows } from "@/lib/trending/stored";
 
 export const HISTORY_TTL_MS = 10 * 60_000;
 export const HISTORY_PARALLEL = 16;
+/** …and what nobody waits for (the warm-up, a copy read again) starts only while fewer than this run */
+export const WARM_PARALLEL = 5;
 /** a library read that has not answered by then counts as failed: the list never hangs on it */
 export const HISTORY_WAIT_MS = 8_000;
 const HISTORY_MAX = 600;
-/** the copy the instances share: read again (after the answer) once older than this… */
-export const SHARED_FRESH_S = 30 * 60;
-/** …and never answered past this age: the library is then read first */
-export const SHARED_MAX_MS = 24 * 60 * 60_000;
+/** the copy the instances share: read again (after the answer) once older than this. SV4: 2 h, was 30 min: every opening of
+ *  Saved now asks for every library, and a median counts only reels over 24 h old, which hardly move in 2 h… */
+export const SHARED_FRESH_S = 2 * 60 * 60;
+/** …and never answered past this age: the library is then read first. SV4: 7 days, was 24 h (the first Trending of a quiet
+ *  day waited for everything): a reel's median is the 12 reels posted BEFORE it, so a week changes only the newest ones', and
+ *  the opening that finds an old copy has it read again at once */
+export const SHARED_MAX_MS = 7 * 24 * 60 * 60_000;
 
 /** a reel as the median reads it (one value out of `raw`, never `raw` whole) */
 const SAMPLE_COLS = "id, agency_created_at, stats:raw->stats";
 type SampleRow = { id: string; agency_created_at: string | null; stats?: unknown };
 /** a reel asked for, as its owner is found and its number computed */
 export type OwnerRow = SampleRow & { type?: string; source?: string; network: string; profile_handle: string | null };
-const ownViral = (r: OwnerRow): unknown => (r.stats as { viral_multiplier?: unknown } | null | undefined)?.viral_multiplier;
 
 /** a library as it is kept and shared: each reel's views and date (a reel without views counts in no median), and when it
  *  was read */
@@ -60,22 +66,35 @@ export const sharedLibraries: SharedStore = async (key, read) => {
   }
 };
 
-const kept = new Map<string, { at: number; library: Promise<ReelSample[]> }>();
+/** a read's place in the line: `urgent` = someone waits for it; `answered` = its library is here (what still runs is a copy
+ *  read again) */
+type Job = { urgent: boolean; answered?: boolean };
+const kept = new Map<string, { at: number; library: Promise<ReelSample[]>; job: Job }>();
 /** for the goldens */
 export const resetLibraryHistory = (): void => kept.clear();
 
 let running = 0;
-const waiting: (() => void)[] = [];
-/** at most HISTORY_PARALLEL at once, the whole instance over; a slot passes straight to the next in line */
-async function inTurn<T>(work: () => Promise<T>): Promise<T> {
-  if (running >= HISTORY_PARALLEL) await new Promise<void>((go) => waiting.push(go));
-  else running++;
+const waiting: { job: Job; go: () => void }[] = [];
+/** the free slots to the next in line: what someone waits for first; the rest only while under WARM_PARALLEL run */
+function pump(): void {
+  while (waiting.length && running < HISTORY_PARALLEL) {
+    const first = waiting.findIndex((w) => w.job.urgent);
+    if (first < 0 && running >= WARM_PARALLEL) return;
+    running++;
+    waiting.splice(Math.max(first, 0), 1)[0].go();
+  }
+}
+/** at most HISTORY_PARALLEL at once, the whole instance over */
+async function inTurn<T>(job: Job, work: () => Promise<T>): Promise<T> {
+  await new Promise<void>((go) => {
+    waiting.push({ job, go });
+    pump();
+  });
   try {
     return await work();
   } finally {
-    const next = waiting.shift();
-    if (next) next();
-    else running--;
+    running--;
+    pump();
   }
 }
 
@@ -102,8 +121,71 @@ async function followedOf(admin: SupabaseClient, handles: readonly string[]): Pr
   return new Map(pages.flat().map((p) => [profileKey(p.network, p.handle), { [SHARED_ITEMS_KEY]: p.shared }]));
 }
 
+type Owner = { handle: string; network: string };
+/** the libraries of these owners (by profileKey) in `kept`, the ones not there yet asked for. `urgent` = the caller waits:
+ *  a read already in line for the warm-up comes to the front */
+function keepLibraries(admin: SupabaseClient, owners: ReadonlyMap<string, Owner>, o: { now: number; shared?: SharedStore; urgent: boolean }): void {
+  const missing: [string, Owner][] = [];
+  for (const [k, owner] of owners) {
+    const entry = kept.get(k);
+    if (!entry || o.now - entry.at >= HISTORY_TTL_MS) missing.push([k, owner]);
+    else if (o.urgent && !entry.job.answered) entry.job.urgent = true;
+  }
+  pump();
+  if (!missing.length) return;
+  // asked once, by the first library that is really read
+  let profiles: ReturnType<typeof followedOf> | null = null;
+  const followed = () => (profiles ??= followedOf(admin, [...new Set(missing.map(([, x]) => x.handle))]));
+  if (kept.size + missing.length > HISTORY_MAX) for (const k of [...kept.keys()].slice(0, HISTORY_MAX / 2)) kept.delete(k);
+  for (const [k, owner] of missing) {
+    const read = async (): Promise<KeptLibrary> => {
+      const who = followed();
+      who.catch(() => {}); // awaited below, which says so
+      const lib = await readLibraryRows<SampleRow>(admin, { ...owner, raw: async () => (await who).get(k) }, "reel", SAMPLE_COLS);
+      const reels = (await who).has(k) ? lib.map(sampleOfRow) : [];
+      return { at: Date.now(), reels: reels.flatMap((r): KeptLibrary["reels"] => (r.views === null ? [] : [[r.views, r.postedAt]])) };
+    };
+    const job: Job = { urgent: o.urgent };
+    const turn = async () => {
+      const lib = await inTurn(job, () => within(read()));
+      entry.library = Promise.resolve(samplesOf(lib)); // (an old copy was answered meanwhile: the new one from now on)
+      return lib;
+    };
+    const library = (o.shared ? o.shared(k, turn) : turn()).then((lib) => {
+      Object.assign(job, { urgent: false, answered: true });
+      return samplesOf(lib);
+    });
+    const entry = { at: o.now, library, job };
+    kept.set(k, entry);
+    // a failed read is never kept
+    library.catch(() => {
+      if (kept.get(k) === entry) kept.delete(k);
+    });
+  }
+}
+
+/** SV4: the libraries of every followed profile among these reels, prepared for the next one who asks (the Trending sorts):
+ *  nobody waits for it. Owners from plain columns (nothing out of `raw`); a library kept here or fresh in the shared store
+ *  costs no database read. → how many, and how many were not read (asked again by the next one) */
+export async function warmLibraries(admin: SupabaseClient, ids: readonly string[], opts: { now?: number; shared?: SharedStore } = {}): Promise<{ libraries: number; failed: number }> {
+  const owners = new Map<string, Owner>();
+  await Promise.all(
+    parts([...new Set(ids)], 150).map((part) =>
+      inTurn({ urgent: false }, async () => {
+        const { data, error } = await admin.from("trending_items").select("network, profile_handle").in("id", part).eq("source", "profile").eq("type", "reel");
+        if (error) throw new Error(error.message);
+        for (const r of (data ?? []) as { network: string; profile_handle: string | null }[]) if (r.profile_handle) owners.set(profileKey(r.network, r.profile_handle), { handle: r.profile_handle, network: r.network });
+      }),
+    ),
+  );
+  keepLibraries(admin, owners, { now: opts.now ?? Date.now(), shared: opts.shared, urgent: false });
+  const ends = await Promise.allSettled([...owners.keys()].map((k) => kept.get(k)?.library));
+  return { libraries: owners.size, failed: ends.filter((e) => e.status === "rejected").length };
+}
+
 /** id → its multiplier (rounded; null = the Hub shows none) for the reels of `ids` whose number the Hub computes. `rows` =
- *  those reels' own rows when the caller holds them (nothing read for them here); `shared` = the instances' common store */
+ *  those reels' own rows when the caller holds them (nothing read for them here); `shared` = the instances' common store.
+ *  A reel that needs its library (needsLibrary) and is absent from the answer = that library could not be read */
 export async function libraryViralOf(
   admin: SupabaseClient,
   ids: readonly string[],
@@ -113,12 +195,12 @@ export async function libraryViralOf(
   const out = new Map<string, number | null>();
   const asked = new Set(ids);
   const rows =
-    opts.rows?.filter((r) => asked.has(r.id) && r.source === "profile" && r.type === "reel") ??
+    opts.rows?.filter((r) => asked.has(r.id)) ??
     (
       await Promise.all(
         parts([...asked], 100).map((part) =>
-          inTurn(async () => {
-            const { data, error } = await admin.from("trending_items").select(`${SAMPLE_COLS}, network, profile_handle`).in("id", part).eq("source", "profile").eq("type", "reel");
+          inTurn({ urgent: true }, async () => {
+            const { data, error } = await admin.from("trending_items").select(`${SAMPLE_COLS}, type, source, network, profile_handle`).in("id", part).eq("source", "profile").eq("type", "reel");
             if (error) throw new Error(error.message);
             return (data ?? []) as unknown as OwnerRow[];
           }),
@@ -127,37 +209,14 @@ export async function libraryViralOf(
     ).flat();
   const byOwner = new Map<string, { handle: string; network: string; reels: ReelSample[] }>();
   for (const r of rows) {
-    const reel = sampleOfRow(r);
-    if (!r.profile_handle || typeof ownViral(r) === "number" || reel.views === null) continue;
+    if (!r.profile_handle || !needsLibrary(r)) continue;
     const k = profileKey(r.network, r.profile_handle);
     const o = byOwner.get(k) ?? { handle: r.profile_handle, network: r.network, reels: [] };
-    o.reels.push(reel);
+    o.reels.push(sampleOfRow(r));
     byOwner.set(k, o);
   }
 
-  const missing = [...byOwner].filter(([k]) => !(kept.has(k) && now - kept.get(k)!.at < HISTORY_TTL_MS));
-  if (missing.length) {
-    // asked once, by the first library that is really read
-    let profiles: ReturnType<typeof followedOf> | null = null;
-    const followed = () => (profiles ??= followedOf(admin, [...new Set(missing.map(([, o]) => o.handle))]));
-    if (kept.size + missing.length > HISTORY_MAX) for (const k of [...kept.keys()].slice(0, HISTORY_MAX / 2)) kept.delete(k);
-    for (const [k, o] of missing) {
-      const read = async (): Promise<KeptLibrary> => {
-        const who = followed();
-        who.catch(() => {}); // awaited below, which says so
-        const lib = await readLibraryRows<SampleRow>(admin, { handle: o.handle, network: o.network, raw: async () => (await who).get(k) }, "reel", SAMPLE_COLS);
-        const reels = (await who).has(k) ? lib.map(sampleOfRow) : [];
-        return { at: Date.now(), reels: reels.flatMap((r): KeptLibrary["reels"] => (r.views === null ? [] : [[r.views, r.postedAt]])) };
-      };
-      const turn = () => inTurn(() => within(read()));
-      const library = (opts.shared ? opts.shared(k, turn) : turn()).then(samplesOf);
-      kept.set(k, { at: now, library });
-      // a failed read is never kept
-      library.catch(() => {
-        if (kept.get(k)?.library === library) kept.delete(k);
-      });
-    }
-  }
+  keepLibraries(admin, byOwner, { now, shared: opts.shared, urgent: true });
 
   let failed = 0;
   let why = "";

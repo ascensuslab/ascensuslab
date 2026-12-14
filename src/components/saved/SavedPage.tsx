@@ -245,7 +245,11 @@ export default function SavedPage() {
     [listKey, tick],
   );
   const listWhole = list.key === listKey && !!list.data && !list.data.has_more;
-  const rank = useSavedRank({ url, recursive: sub, listKey, tick, off: trashView, listWhole, now, onFresh, onPage });
+  /** the grid's scroller; SV4: while it is at its top and nothing is opened or selected, an order read again may replace this one */
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const busy = useRef(false);
+  const still = useCallback(() => !busy.current && (scroller.current?.scrollTop ?? 0) < 2, []);
+  const rank = useSavedRank({ url, recursive: sub, listKey, tick, off: trashView, listWhole, now, onFresh, onPage, still });
   const fromList = rank.source === "list";
   const rankedNow = useRef(ranked);
   useEffect(() => {
@@ -469,6 +473,9 @@ export default function SavedPage() {
     if (!selOn) clearInputs("set");
   }, [selOn]);
   const [openKey, setOpenKey] = useState<string | null>(null);
+  useEffect(() => {
+    busy.current = selOn || openKey !== null;
+  }, [selOn, openKey]);
   const [sheet, setSheet] = useState(false);
   const [folderSheet, setFolderSheet] = useState(false);
   const onToggle = (id: string) => {
@@ -955,7 +962,6 @@ export default function SavedPage() {
       toast({ title: "Not downloaded", detail: e instanceof Error ? e.message : String(e) });
     }
   }, []);
-  const scroller = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!openKey) return;
     // a reel's tile by its entry's id (a picture's `<id>#<n>`); an output's by its key

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { readListQuery, readMoveBody, readSaveBody, readUnsaveBody } from "@/lib/saved/model";
-import { dbSaved, listSaved, mergeSaves, moveItems, saveItems, saveOutputs, unsave } from "@/lib/saved/store";
+import { dbSaved, listSaved, mergeSaves, moveItems, saveItems, saveOutputs, unsave, warmTrending } from "@/lib/saved/store";
 import { bad, savedFail } from "@/lib/saved/route";
 import { actorOf } from "@/lib/team";
 import { readPeople } from "@/lib/teamStore";
@@ -18,7 +18,8 @@ import { SAVED_LIST_TIMING_PARTS, timedSavedDb, type SavedListPart } from "@/lib
 //            type=output keeps only them). A PAGE: offset ≥ 0, limit 1–1000 (default 120), cut after filter + sort.
 //            SV3: under a Trending Hub sort `&order=1` answers the whole order beside the page (model SavedRank), the next
 //            pages are read by their ids (../page) and Most viewed / Most liked leave the multipliers to ../viral; `&now=` (ms)
-//            = Trending now's clock.
+//            = Trending now's clock. SV4: `order.partial` = some multipliers could not be read; the first page also has the
+//            libraries of the Trending sorts read ahead, after the answer (store.warmTrending).
 //   POST   { folder_id, ids?, generation_ids?, character_id?, note? } → { folder, saved, already, missing }  (a repeat
 //          save in the same folder is a no-op — `already`; a generation id not the user's is `missing`)
 //   PATCH  { from, to, ids?, generation_ids? }        → { moved, already, folder }
@@ -42,6 +43,7 @@ export async function GET(req: NextRequest) {
       timedPart(t, "list", () => listSaved(timedSavedDb(dbSaved(admin, { columns: user.actorColumns }), t), user.id, q.folder, { recursive: q.recursive, filters: q.filters, offset: q.offset, limit: q.limit, order: q.order, now: q.now })),
       user.actorColumns ? timedPart(t, "people", () => readPeople(admin, user.id)) : Promise.resolve({}),
     ]);
+    if (!q.offset) warmTrending(dbSaved(admin), user.id);
     // the same body NextResponse.json sent, its JSON timed and sized
     const j0 = performance.now();
     const body = JSON.stringify({ ...list, people });
