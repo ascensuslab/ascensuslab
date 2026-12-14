@@ -33,7 +33,7 @@ import Sheet from "@/components/shell/Sheet";
 import type { TrendingCopiedFile } from "@/lib/trending/types";
 import { clearInputs } from "@/components/trending/copy/useCopyData";
 import { ActionSetBar, PhoneActionBar, PhoneSelSummary, ToolsSaved } from "@/components/trending/TrendingSelect";
-import { PANEL_COPY, countWordsOf, setShapeOf } from "@/components/trending/panel/panelModel";
+import { countWordsOf, setShapeOf } from "@/components/trending/panel/panelModel";
 import TrendingReels, { type GridRow } from "@/components/trending/TrendingReels";
 import { CharacterChips, CharacterDrop, Count, Drop, FilterSheetFrame, MenuRow, Seg, SheetGroup } from "@/components/trending/TrendingFilter";
 import { useDoneMarks, useOurCharacters } from "@/components/trending/useTrendingContext";
@@ -62,7 +62,7 @@ import { filterOutputs, rowCharacterOf, sortOutputs, type SavedOutput } from "@/
 import { useCtTiles } from "@/components/ctExport/useCtTiles";
 import { CtSendButton } from "@/components/ctExport/CtMark";
 import HoverTips from "@/components/ui/HoverTips";
-import { TOOL_HINTS } from "@/lib/toolHints";
+import { removeSayOf } from "@/lib/toolHints";
 import type { SetMore } from "@/components/trending/TrendingSelect";
 import {
   createSavedFolder,
@@ -885,8 +885,9 @@ export default function SavedPage() {
         {SAVED_COPY.includeSub}
       </button>
     ) : null;
-  // the set bar per the rule — Saved's verbs are icon buttons in the tools pill (their tooltips: panelModel PANEL_COPY)
-  const setRemoveLabel = allView ? PANEL_COPY.removeSaved(total) : PANEL_COPY.removeHere(total);
+  // the set bar per the rule — Saved's verbs are icon buttons in the tools pill (their tooltips: panelModel PANEL_COPY); Remove is in words
+  // RS1: Remove says so in words, and its hover where the selected items stay (only the save goes)
+  const setRemoveSay = removeSayOf(allView, bar.rows.length, outSet.n);
   // CT2a: the selected outputs → Send to Content Tracker (each row = every file it shows; off with no output picked)
   const ctSet = ct.connected ? ct.targetsOfRows(outSel) : [];
   const ctTool = (ph: boolean) =>
@@ -900,7 +901,7 @@ export default function SavedPage() {
       onSelectAll={selectAll}
       onClear={clearSel}
       tools={
-        <ToolsSaved n={total} files={files} downloadSay={SAVED_COPY.downloadTip} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} removeSay={allView ? TOOL_HINTS.removeSaved : TOOL_HINTS.removeHere} compare={compareTool} ct={ctTool(false)} />
+        <ToolsSaved n={total} files={files} downloadSay={SAVED_COPY.downloadTip} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={removeLabel} removeSay={setRemoveSay} compare={compareTool} ct={ctTool(false)} />
       }
       canDo={reelIds.length > 0}
       onDo={openSwap}
@@ -1118,7 +1119,7 @@ export default function SavedPage() {
       {phone && selOn && (
         <PhoneActionBar
           tools={
-            <ToolsSaved phone n={total} files={files} downloadSay={SAVED_COPY.downloadTip} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} compare={compareTool} ct={ctTool(true)} />
+            <ToolsSaved phone n={total} files={files} downloadSay={SAVED_COPY.downloadTip} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={removeLabel} removeSay={setRemoveSay} compare={compareTool} ct={ctTool(true)} />
           }
           canDo={reelIds.length > 0}
           onDo={openSwap}

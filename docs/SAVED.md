@@ -241,12 +241,13 @@ panel") with Saved's own verbs; no designer drawing of Saved (§9) — the same 
 - **Desktop** (`TrendingSelect` `ActionSetBar` + `ToolsSaved`): the selection pill (Select all {n} · `{n} selected` — its
   title the set in words, `5 reels and 2 outputs` — · ×) · the tools pill, icon buttons with full-word tooltips and the
   count: **Move to a collection** (the picker under it) · **Download {n} originals** (DL1's two runs, off and aria-busy
-  while one runs) · **Copy {n} ids** (the entries' ids) · **Remove {n} from this collection** (All saved: **Remove {n} from
-  Saved**; the trash glyph) · the black **Do in the Studio** (no price; off at .4 when the set holds nothing the Studio
+  while one runs) · **Copy {n} ids** (the entries' ids) · **Remove from folder** (All saved: **Remove from
+  Saved**; RS1, 2026-12-14: in words, a bookmark with a minus — never the trash glyph, which means delete; its hover says
+  where the selection stays, `removeSayOf`: All generations, the Trending Hub; under 1320 px the icon alone) · the black **Do in the Studio** (no price; off at .4 when the set holds nothing the Studio
   takes — outputs only) · Done. The underlined Move to… / Remove / Download, the black `Copy n reels… ≈ $x` and its
   price are gone.
-- **The phone** (`PhoneActionBar`): Move · Download · Remove as 44 × 48 icon buttons + the black Do in the Studio (Copy ids
-  stays off at 390, as SV1 had it); the summary line keeps `{n} selected` · Select all · Done.
+- **The phone** (`PhoneActionBar`): Move · Download as icon buttons 48 high on a first line, then Remove in words beside the
+  black Do in the Studio (RS1: two lines, 136 high; Copy ids stays off at 390, as SV1 had it); the summary line keeps `{n} selected` · Select all · Done.
 - **Do in the Studio** opens the Studio panel (`trending/panel/StudioPanel`, src `saved`): a reel goes to Wan 3.0 (several →
   `/studio/wan?reels=…&for=&src=saved`, the bulk; one → `/studio/wan?reel=…&for=`), a picture saved alone to Image
   (`/studio/image?photo=trending:<id>#<n>`), a whole post to Carousel (`/studio/carousel?photo=trending:<id>`) — Image and
@@ -398,7 +399,7 @@ counts as the tree does. Before phase-bq a picture is refused in the pictures' w
   made or renamed elsewhere shows on the next visit without a reload.
 
 ## Goldens
-`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations; SV3a 288 — section (v): loops, moves onto duplicates, a gone character's folder; SV3b 295 — section (w): what a number counts, an edit's folder, the Feed's fresh folder list; SV4 299 — section (x): every count says its unit) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
+`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations; SV3a 288 — section (v): loops, moves onto duplicates, a gone character's folder; SV3b 295 — section (w): what a number counts, an edit's folder, the Feed's fresh folder list; SV4 299 — section (x): every count says its unit; RS1 + 3 in (x)) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
 `studio:ui-golden` SV1 · `shell:golden` (the eight tabs, the phone switch).
 
 ## Not done / open

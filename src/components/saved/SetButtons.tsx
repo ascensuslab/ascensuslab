@@ -83,7 +83,7 @@ export function SetMoveButtons({ n, onMove, onRemove, removeLabel = SAVED_COPY.r
         {SAVED_COPY.moveTo}
       </button>
       <button type="button" className="ln" aria-disabled={n === 0} onClick={n ? onRemove : undefined} data-set-remove>
-        <RuleGlyph name="remove" size={14} />
+        <RuleGlyph name="unsave" size={14} />
         {removeLabel}
       </button>
       {onDownload && (

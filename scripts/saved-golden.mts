@@ -2162,20 +2162,43 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   ]);
   // Saved's tools for 1 reel + a swap ×4: 2 saves, 5 files — Download says files (its hover says why), Remove saves
   const TS = await import("@/components/trending/TrendingSelect");
-  const PM = await import("@/components/trending/panel/panelModel");
+  const TH = await import("@/lib/toolHints");
   const noop = () => {};
   const tools = renderToStaticMarkup(h(TS.ActionSetBar, {
     n: 2, hidden: 0, allN: 2, title: M.SAVED_COPY.setTitle("1 reel and 1 output", 2, 5), onSelectAll: noop, onClear: noop, canDo: true, onDo: noop, onDone: noop,
-    tools: h(TS.ToolsSaved, { n: 2, files: 5, downloadSay: M.SAVED_COPY.downloadTip, ids: "r1", idsN: 1, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: PM.PANEL_COPY.removeHere(2), removeSay: "Takes the selected items out of this folder. The originals are kept." }),
+    tools: h(TS.ToolsSaved, { n: 2, files: 5, downloadSay: M.SAVED_COPY.downloadTip, ids: "r1", idsN: 1, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: M.SAVED_COPY.removeFromFolder, removeSay: TH.removeSayOf(false, 1, 1) }),
   }));
   const buttons = tools.match(/<button\b[^>]*>/g) ?? [];
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
-  check("(x) SV4 Saved's set bar: Download 5 originals (files, its hover saying so) · Remove 2 (saves) · the selection's hover names both · every button has a hover (title or data-tip)", [
-    tools.includes('data-tip="Download 5 originals"'), tools.includes(`data-tip-say="${esc(M.SAVED_COPY.downloadTip)}"`), tools.includes('data-tip="Remove 2 from this collection"'),
+  check("(x) SV4 Saved's set bar: Download 5 originals (files, its hover saying so) · Remove from folder (RS1) · the selection's hover names both · every button has a hover (title or data-tip)", [
+    tools.includes('data-tip="Download 5 originals"'), tools.includes(`data-tip-say="${esc(M.SAVED_COPY.downloadTip)}"`), tools.includes('data-tip="Remove from folder"'),
     tools.includes('title="1 reel and 1 output · 5 files"'), buttons.length >= 6, buttons.every((b) => /\btitle="[^"]+"/.test(b) || /\bdata-tip="[^"]+"/.test(b)),
   ], [true, true, true, true, true, true]);
   const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   const trash = readFileSync("src/components/saved/TrashView.tsx", "utf8");
+  // RS1 (2026-12-14 — docs/changes/2026-12-14-rs1-remove-from-saved.md): Remove in words, a bookmark with a minus, never
+  // the trash; its hover says where the selected items stay
+  const rmOf = (phone: boolean, n = 2) => renderToStaticMarkup(h(TS.ToolsSaved, { n, ids: "r1", idsN: 1, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: M.SAVED_COPY.removeFromSaved, removeSay: TH.removeSayOf(true, 0, n), phone }))
+    .match(/<button\b(?:(?!<button)[\s\S])*data-set-remove[\s\S]*?<\/button>/)?.[0] ?? "";
+  const MINUS = 'd="M6.5 3.5h11v17l-5.5-4-5.5 4z M9.5 10h5"';
+  const TRASH = /M4 7h16|M4\.5 7h15/;
+  check("(x) RS1 Remove from Saved, desktop and phone: the words beside a bookmark with a minus, no trash, its hover sentence; off with nothing selected", [
+    ...[rmOf(false), rmOf(true)].flatMap((b) => [/class="([^"]+)"/.exec(b)?.[1], b.includes('<span class="t">Remove from Saved</span>'), b.includes(MINUS), TRASH.test(b), b.includes('data-tip-say="Takes them out of Saved. They stay in All generations."'), b.includes('aria-disabled="false"')]),
+    rmOf(false, 0).includes('aria-disabled="true"'), TRASH.test(readFileSync("src/components/trending/TrendingSelect.tsx", "utf8")),
+  ], ["ib tx", true, true, false, true, true, "sec tx", true, true, false, true, true, true, false]);
+  check("(x) RS1 removeSayOf: one generation, a folder, reels / carousels (the Trending Hub), both", [
+    TH.removeSayOf(true, 0, 1), TH.removeSayOf(false, 0, 1), TH.removeSayOf(false, 3, 0), TH.removeSayOf(true, 1, 0), TH.removeSayOf(true, 1, 2),
+  ], [
+    "Takes it out of Saved. It stays in All generations.", "Takes it out of this folder. It stays in All generations.", "Takes them out of this folder. They stay in the Trending Hub.",
+    "Takes it out of Saved. It stays in the Trending Hub.", "Takes them out of Saved. Generations stay in All generations, reels and carousels in the Trending Hub.",
+  ]);
+  const trCss = readFileSync("src/components/trending/trending.css", "utf8");
+  check("(x) RS1 the wiring: both bars take the view's words and the selection's sentence; narrow desktops shed the words, the phone's bar takes two lines", [
+    (page.match(/<ToolsSaved [^\n]*onRemove=\{\(\) => void setRemove\(\)\} removeLabel=\{removeLabel\} removeSay=\{setRemoveSay\}/g) ?? []).length,
+    page.includes("const setRemoveSay = removeSayOf(allView, bar.rows.length, outSet.n);"),
+    /@media \(max-width:1319px\)\{\s*\.tr-root \.tr-pill \.ib\.tx\{width:30px;padding:0\}\s*\.tr-pill \.ib\.tx \.t\{display:none\}/.test(trCss),
+    trCss.includes(".tr-abar:has(.tx){flex-wrap:wrap;"),
+  ], [2, true, true, true]);
   check("(x) SV4 the wiring: the page's set counts rows (outSavesOf), Download files, the toasts' not-sent in rows; the heading says outputs then files; the Trash counts rows, downloads files", [
     page.includes("const outSet = outSavesOf(outSel, outTilesAll, outTilesShown);"), page.includes("const files = bar.rows.length + outSet.files;"),
     (page.match(/<ToolsSaved [^\n]*files=\{files\} downloadSay=\{SAVED_COPY\.downloadTip\}/g) ?? []).length, page.includes("title={SAVED_COPY.setTitle(countWordsOf(shape), total, files)}"),

@@ -1046,16 +1046,16 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(r) Download's calls: 10 reels → 8 + 2; 7 posts of 20 files → 3 + 3 + 1 (≤ 60 files); 2 posts of 30 + a reel (one file whatever it says) → 2 + 1 (the 61st file waits)", [
     downloadChunksOf(dl(10)).map((c) => c.length), downloadChunksOf(dl(7, true, 20)).map((c) => c.length), downloadChunksOf([...dl(2, true, 30), ...dl(1, false, 99)]).map((c) => c.length), downloadChunksOf([]).length,
   ], [[8, 2], [3, 3, 1], [2, 1], 0]);
-  const sv = strip(renderToStaticMarkup(h(TS.ToolsSaved, { n: 9, ids: "a", idsN: 7, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: PM.PANEL_COPY.removeHere(9) })));
-  check("(r) Saved's tools (SR3's words): Move to a collection · Download 9 originals · Copy 7 ids (the entries) · Remove 9 from this collection (All saved: from Saved)", [
-    [...sv.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), PM.PANEL_COPY.removeSaved(9),
-  ], [["Move to a collection", "Download 9 originals", "Copy 7 ids", "Remove 9 from this collection"], "Remove 9 from Saved"]);
+  const sv = strip(renderToStaticMarkup(h(TS.ToolsSaved, { n: 9, ids: "a", idsN: 7, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: "Remove from folder", removeSay: "Says where they stay." })));
+  check("(r) Saved's tools (SR3's words): Move to a collection · Download 9 originals · Copy 7 ids (the entries) · RS1: Remove from folder, the one in words", [
+    [...sv.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), [...sv.matchAll(/<span class="t">([^<]+)</g)].map((m) => m[1]),
+  ], [["Move to a collection", "Download 9 originals", "Copy 7 ids", "Remove from folder"], ["Remove from folder"]]);
   const pb = noTips(strip(renderToStaticMarkup(h(TS.PhoneActionBar, { tools: h(TS.ToolsTrending, { phone: true, n: 3, ids: "a", onSave: noop, onDownload: noop, busy: false }), canDo: true, onDo: noop }))));
   check("(r) the phone's bar (390): the tools as 44 × 48 icon buttons (.sec) + the black Do in the Studio (no price); Saved's leaves Copy ids out", [
-    pb, [...strip(renderToStaticMarkup(h(TS.ToolsSaved, { phone: true, n: 2, ids: "a", idsN: 2, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: "Remove 2 from Saved" }))).matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]),
+    pb, [...strip(renderToStaticMarkup(h(TS.ToolsSaved, { phone: true, n: 2, ids: "a", idsN: 2, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: "Remove from Saved", removeSay: "Says where they stay." }))).matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]),
   ], [
     '<div class="hl-abar tr-abar" role="toolbar" aria-label="Select" data-sel-bar="true"><span class="hl-glass up" aria-hidden="true"></span><button type="button" class="sec" aria-label="Save to a collection" title="Save to a collection" aria-disabled="false" data-set-save="true"></button><button type="button" class="sec" aria-label="Download 3 originals" title="Download 3 originals" aria-disabled="false" data-set-download="true"></button><button type="button" class="sec" aria-label="Copy 3 ids" title="Copy 3 ids" aria-disabled="false" data-copy-ids="true"></button><button type="button" class="pri do" aria-disabled="false" title="Pick where they go: Wan 3.0 Prime, Seedance 2.5, Image or Carousel" data-do-studio="true"><span class="t">Do in the Studio</span></button></div>',
-    ["Move to a collection", "Download 2 originals", "Remove 2 from Saved"],
+    ["Move to a collection", "Download 2 originals", "Remove from Saved"],
   ]);
 
   // the panel rendered

@@ -207,6 +207,14 @@
   align-items:center;justify-content:center;color:var(--m-ink);cursor:pointer}
 .tr-root .tr-pill .ib.sq{width:26px}
 .tr-root .tr-pill .ib.x{color:var(--m-mute)}
+/* RS1: a tool with its words (Saved's Remove from Saved / Remove from folder), the pill's other words' look (ctExport.css
+   .ct-tool); under 1320 px it sheds them (the icon, its aria-label and hover tip stay), so the folder's path keeps its room */
+.tr-root .tr-pill .ib.tx{width:auto;padding:0 8px 0 7px;gap:6px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.tr-pill .ib.tx svg{flex:none}
+@media (max-width:1319px){
+  .tr-root .tr-pill .ib.tx{width:30px;padding:0}
+  .tr-pill .ib.tx .t{display:none}
+}
 .tr-pill .ib:hover{background:var(--m-glass-3)}
 .tr-root .tr-pill .ib.x:hover{color:var(--m-ink)}
 .tr-pill .ib[aria-disabled="true"]{opacity:.4;cursor:default}
@@ -400,6 +408,16 @@
   .tr-abar .pri.do>svg{display:block;flex:none}
   .tr-abar .pri.do .t{flex:none}
   .tr-abar .sec[aria-busy="true"]{cursor:progress}
+  /* RS1: Saved's bar, whose Remove is in words — two lines: the icon tools sharing the first, then Remove beside the black
+     button (the ::before is the line break); the grid ends above it */
+  .tr-abar:has(.tx){flex-wrap:wrap;align-content:flex-start;row-gap:0;height:calc(136px + env(safe-area-inset-bottom))}
+  .tr-abar:has(.tx)::before{content:"";order:1;flex:0 0 100%;height:8px}
+  .tr-abar:has(.tx) .sec{flex:1 1 44px}
+  .tr-abar .sec.tx{order:2;flex:1 1 0;width:auto;min-width:max-content;padding:0 10px;gap:6px;font:inherit;font-size:14px;font-weight:600;white-space:nowrap}
+  .tr-abar .sec.tx svg{flex:none}
+  .tr-abar:has(.tx) .pri.do{order:3;padding:0 10px;gap:6px;font-size:14px}
+  .tr-root[data-select]:has(.tr-abar .tx) .tr-scroll{bottom:calc(136px + env(safe-area-inset-bottom))}
+  @media (max-width:374px){.tr-abar .sec.tx>svg,.tr-abar:has(.tx) .pri.do>svg{display:none}} /* the two words whole on a small phone */
   .tr-grid.phone .tr-under .hd{font-size:13px}
   .tr-grid.phone .tr-under .og{min-height:24px;font-size:12.5px}
   .tr-grid.phone .tr-under .cap{font-size:13px;line-height:1.35;padding-top:0}
