@@ -215,7 +215,7 @@ export function videoSwapBody(r: VideoSwapRequest): { id: string; inputs: Record
       v: 1,
       model: CHARACTER_SWAP_VIDEO,
       prompt: "",
-      pictures: [{ url: r.reel.url, kind: "video", label: r.reel.label, from: r.reel.from }],
+      pictures: [{ url: r.reel.url, kind: "video", label: r.reel.label, from: r.reel.from, ...(r.reel.origin ? { origin: r.reel.origin } : {}) }], // AM1
       settings: { quality: r.quality, match: r.match ?? VIDEO_MATCH_DEFAULT },
       characterId: r.characterId,
       template: null,

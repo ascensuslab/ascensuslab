@@ -382,7 +382,7 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       v: 1,
       model: CHARACTER_SWAP,
       prompt: "",
-      pictures: [{ url: r.place.url, kind: "image", label: r.place.label, from: r.place.from }],
+      pictures: [{ url: r.place.url, kind: "image", label: r.place.label, from: r.place.from, ...(r.place.origin ? { origin: r.place.origin } : {}) }], // AM1: + its Trending original (a reel's frame says it nowhere else)
       settings: { quality: r.settings.quality, shape: r.settings.shape, match: r.settings.match, stop: !!r.stop, ...Object.fromEntries(Object.entries(r.settings.params ?? {}).map(([k, v]) => [`p.${k}`, v])) },
       characterId: r.characterId,
       template: null,

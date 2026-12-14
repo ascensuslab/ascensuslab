@@ -614,6 +614,14 @@ sectioned version with the 360° videos first. Code: `source/herSheetOrder.ts` (
 - Gates: `studio:source-golden` SO (the drawn order from the page's rows, the sections with 360° first, nothing lost,
   the looping tiles), `characters:ui-golden` SO1 (the page's panels: reduce motion = hover).
 
+## Already made (AM1, 2026-12-14)
+
+One quiet line between the bar's pictures and its foot says when the photo was already made for the picked character (or is
+being made now), with View. Mounted once in `StudioPlay` for every engine; it only informs, Generate never reads it. Which
+pictures count, how the same photo is recognised and the reads: `docs/changes/2026-12-14-am1-already-made.md`.
+A new engine with a place of its own: add it to `placeOf` in `lib/studio/alreadyMade.ts`, and keep `origin` on its stamp's
+picture.
+
 ## Models (AR2, 2026-10-24)
 Daniel: "we should have Nano Banana, we should have Grok image, we should have ChatGPT image. All of them should be
 available." Brief, notes and patch: `opus5-changes/2026-10-24-adam-review/` (BRIEFS.md "AR2", `ar2/NOTES.md`). No designer

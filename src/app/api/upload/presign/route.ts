@@ -9,6 +9,7 @@ import { characterPrefix, ownsCharacter, readUuid } from "@/lib/charactersServer
 import { readPosterFor } from "@/lib/posterServer";
 import { PRESIGN_SCOPE_KINDS, type PresignScope } from "@/lib/uploadClient";
 import { wardrobePrefix } from "@/lib/wardrobeServer";
+import { UPLOAD_HASH_RE, uploadHashPart } from "@/lib/uploadHash";
 
 // Presigned direct-to-R2 upload — THE upload path for every client file (images, videos, sounds; see lib/uploadClient).
 // Vercel functions cap request bodies at ~4.5 MB, so the browser PUTs straight to R2 with a short-lived signed URL (the
@@ -23,6 +24,9 @@ import { wardrobePrefix } from "@/lib/wardrobeServer";
 // upload (uploadClient). The video must be on our storage, in the caller's folder (posterServer.readPosterFor: the
 // key's second segment is the user id); no filename / type / scope with it. Presigned PUTs carry no Cache-Control (it
 // would become a signed header the browser must send — r2.ts).
+// `hash` (AM1, 2026-12-14): the sha256 of an unscoped PICTURE, 64 hex characters (anything else → 400). Its first 32 go at
+// the end of the key (`…/<ms>-<8 hex>-h<32 hex>.<ext>`), so the Studio recognises the same file uploaded twice
+// (lib/studio/alreadyMade.ts fileKeyOf). The key stays new on every upload: no object is shared or written over.
 // Security: the type must be on the media allowlist (lib/mediaTypes: raster pictures, videos and sounds here — no SVG, HTML,
 // XML, octet-stream; refused in words), the key's extension is the TYPE's (never the filename's — `filename` is not
 // read), and the Content-Type is a SIGNED header (r2.presignSigning): the PUT must send exactly the type signed, so a
@@ -47,11 +51,12 @@ export async function POST(req: NextRequest) {
     const { user, refusal } = await requireActiveUser();
     if (!user) return refusal;
 
-    const { type, size, scope, posterFor } = (await req.json()) as {
+    const { type, size, scope, posterFor, hash } = (await req.json()) as {
       type?: string;
       size?: number;
       scope?: unknown;
       posterFor?: unknown;
+      hash?: unknown;
     };
     if (posterFor !== undefined) {
       // a video's still (see the header) — nothing else of the body is read
@@ -73,6 +78,9 @@ export async function POST(req: NextRequest) {
         { error: `file must be 1 byte – ${Math.round(cap / 1024 / 1024)} MB` },
         { status: 400 },
       );
+    }
+    if (hash !== undefined && hash !== null && (typeof hash !== "string" || !UPLOAD_HASH_RE.test(hash))) {
+      return NextResponse.json({ error: "bad file hash" }, { status: 400 });
     }
     let folder = `uploads/${user.id}`;
     if (scope !== undefined && scope !== null) {
@@ -97,7 +105,9 @@ export async function POST(req: NextRequest) {
         folder = `${wardrobePrefix(user.id)}/${WARDROBE_FOLDER[s.kind as keyof typeof WARDROBE_FOLDER]}`;
       }
     }
-    const key = `${folder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${mediaExt(contentType)}`;
+    // AM1: an unscoped picture's key says its content (a scoped one's does not: the Library and her pages name their own)
+    const same = typeof hash === "string" && isImage && (scope === undefined || scope === null) ? `-${uploadHashPart(hash)}` : "";
+    const key = `${folder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}${same}.${mediaExt(contentType)}`;
     return NextResponse.json(await signedPut(key, contentType, bytes));
   } catch (err) {
     return failed(err);

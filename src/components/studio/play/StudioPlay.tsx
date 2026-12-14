@@ -31,7 +31,7 @@ import { modelLabel } from "@/lib/blueprints";
 import { mediaFieldsOf, placeMedia } from "@/lib/blueprints/model";
 import { initialValues, type FieldValue } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
-import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
+import { candidsOf, characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
@@ -159,6 +159,9 @@ import { useSounds } from "./composer/useSounds";
 import PromptFoot, { type FootShared } from "./composer/PromptFoot";
 import EnhanceRow from "./composer/EnhanceRow";
 import { useEnhance } from "./composer/useEnhance";
+// AM1: "Already made for Katzu with Krea 2" — the one line above every engine's foot
+import AlreadyMade from "./made/AlreadyMade";
+import { sourcesOf } from "@/lib/studio/alreadyMade";
 import { useTools } from "./tools/useTools";
 import { ToolBlock, ToolFoot } from "./tools/ToolBar";
 import ToolTry, { ToolTile } from "./tools/ToolTry";
@@ -724,6 +727,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const krea2 = useKrea2Press({ on: krea2On, draft, character, setDraft, add: runs.add, drop: runs.drop, select: setSel });
   // CB2: the Carousel's bar and press
   const carousel = useCarousel({ on: carouselOn, draft, setDraft, character, add: runs.add, drop: runs.drop, select: setSel });
+  // AM1: the photos the bar would reproduce (lib/studio/alreadyMade.ts sourcesOf) — the Carousel keeps its picture apart
+  const carouselPic = carouselOn ? carousel.state.picture : null;
+  const madeSources = useMemo(() => sourcesOf(draft?.model ?? "", carouselOn ? (carouselPic ? [carouselPic] : []) : pics, candidsOf(character).map((a) => a.url)), [draft?.model, carouselOn, carouselPic, pics, character]);
   // CSW4: Character swap in the Video Studio — its bar, its presses and its tries (one run each)
   const vswap = useSwapVideo({ on: videoSwapOn, draft, setDraft, character, herSwap: herOver, add: runs.add, drop: runs.drop, select: setSel, tries: useMemo(() => runs.tries.filter((t) => isCharacterSwapVideo(t.model)).map((t) => t.id), [runs.tries]) });
   // a reference opened big (Bartolic: "when we click on reference it should display bigger") — THE lightbox, ← → through
@@ -1886,6 +1892,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               </>
             )}
           </div>
+          {/* AM1 · this photo was already made for her (it informs, Generate never waits for it) */}
+          <AlreadyMade engine={draft.model} sources={madeSources} characterId={draft.characterId} her={character?.name ?? null} labelOf={engineLabel} />
           {toolOn ? (
             <ToolFoot t={tools} onAdd={side.showLast} />
           ) : voiceOn ? (

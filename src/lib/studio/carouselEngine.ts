@@ -555,7 +555,7 @@ export function carouselRunBody(p: CarouselPress, id: string): {
         v: 1,
         model: CAROUSEL_ENGINE,
         prompt: "",
-        pictures: [{ url: p.picture.url, kind: "image", label: p.picture.label, from: p.picture.from }],
+        pictures: [{ url: p.picture.url, kind: "image", label: p.picture.label, from: p.picture.from, ...(p.picture.origin ? { origin: p.picture.origin } : {}) }], // AM1
         settings: { plan: p.plan ?? NO_STYLES, ...(grids ? { grid: grids } : {}) },
         characterId: p.characterId,
         template: null,
