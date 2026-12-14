@@ -157,3 +157,17 @@ prompt doesn't have: every locked line (SOUND, FACE, BODY, the opening) is never
 the prompt back word for word (golden R4). The live steps show them as "Added to MOVEMENT: …". The read's max_tokens 3000 →
 4000 (it now writes a few more sentences). Gates: tsc 0 · lint 0 errors · happywan 43/43 (W7: the read's text has the draft; R4
 the finisher) · live-steps 19/19 · studio-play 140/140 · models 188/188 · system-runs 25/25 · wan 7/7 · build.
+
+## OF9 · Her default body pictures come from her References page (12-14 ~09:05Z)
+
+**The owner, 12-14 08:46–08:48Z:** "also why are we using the grey clothing as defaults?" … "yes i rather have the references
+from the references page be used, arent the gray clothes always in extras?". `hwHerDefaults` now starts a bar with her slot
+01 (face ★, @Image1), slot 06 Bust-up (@Image2) and slot 08 Body front (@Image3). An empty 06 falls back to her "Bust, clothes
+grey" extra, an empty 08 to her "Body, no face, clothes grey" extra, then her body ★. With her References pictures there,
+`hwGreyOf` finds no grey picture, so BODY drops the grey-clothes / white-circle words and says instead "The clothes in @Image2
+and @Image3 only show her shape: they are never worn and never appear." (only for non-grey pictures in the bust / body places;
+a grey pair keeps its words byte for byte). OUTFIT already says her clothes come only from the outfit pictures. Every live
+character (Anna Lush, Aria, Elena, Isa, Katzu, Valentine) has 01, 06 and 08. Data (08:50Z, his card pick): Aria's slot 06 =
+her "Bust, pro 1" picture; the old Bust-up went to Extras as "Bust-up 2" (the app's own slot-swap behaviour). Gates: tsc 0 ·
+happywan 44/44 (S1 the References defaults + fallbacks + BODY words; S4 picks the grey pair by hand) · studio-play 140/140 ·
+live-steps 19/19 · build.
