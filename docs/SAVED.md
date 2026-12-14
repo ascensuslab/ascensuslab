@@ -337,6 +337,19 @@ anything that is no output (reels, a post's pictures, uploads). The rows' charac
 browser as the picker opens (`useSaveGuard.ts`; a failed read = no question). Pure rule: `src/lib/saved/saveGuard.ts`;
 golden `npm run save-guard:golden`; `docs/changes/2026-12-13-sg1-save-guard.md`.
 
+## Each model's folder (SG2, 2026-12-14 — one save, several models)
+Adam: a selection of several models' outputs had to go into ONE folder. In the Saved picker, a save of outputs made for
+two live characters or more (with a folder each) shows one row above the folders: « Each model’s folder », with the split
+under it (« Aria 20 · Katzu 14 · Anna 12 »). Each output goes to the default folder of the model it was made for
+(`saveGuard.herSaveFolderOf`: her Generations, else her folder). Outputs with no known character, or whose character has
+no folder, stay out, and the row says so (« 3 without a model folder stay out »). Picked from the start until the user
+picks another row; hidden while « Find a folder » is in use. No SG1 question. One save per model, in sequence: one that
+fails shows its error and the picker stays open; Save again never saves an output twice. The toast: « Saved 46 to 3 models’
+folders », the split and what stayed out, Open → Saved. The Content Tracker's « Choose a folder » offers it only when
+nothing stays out (its send goes on as if every file was saved). One model, a move, reels, a post's pictures: the picker
+as before. Pure rule: `src/lib/saved/saveSplit.ts`; golden `npm run save-guard:golden` (section E);
+`docs/changes/2026-12-14-sg2-each-model-folder.md`.
+
 ## Saved as a source
 - The Studio's clip picker: Trending · **Saved** · Library · History · Upload — the folder menu over the grid (a folder
   shows its subfolders' reels too); a pick = the reel's trending id (`takeReel`, the copy on demand runs).

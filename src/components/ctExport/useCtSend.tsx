@@ -368,9 +368,10 @@ export function useCtSend({ characters, states }: { characters: readonly CtChara
           onAnswer={answer}
         />
       )}
+      {/* SG2: the send goes on as if every file was saved — "Each model's folder" only when it leaves none out */}
       {picking &&
         createPortal(
-          <SavePicker mode={{ kind: "save", ids: [], characterId: null, outputs: picking.rows, ...(picking.home ? { home: picking.home } : {}) }} anchor={null} phone={phone} onClose={close} onDone={done} />,
+          <SavePicker mode={{ kind: "save", ids: [], characterId: null, outputs: picking.rows, needAll: true, ...(picking.home ? { home: picking.home } : {}) }} anchor={null} phone={phone} onClose={close} onDone={done} />,
           document.body,
         )}
     </>

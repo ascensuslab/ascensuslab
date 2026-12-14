@@ -88,10 +88,11 @@ import { PhoneSelBarFrame, SetBarFrame } from "@/components/trending/TrendingSel
 import { TR_COPY } from "@/components/trending/trendingModel";
 import { moveToTrash, useSavedTree } from "@/components/saved/useSaved";
 import { quickSaveHomeOf, savedFolderOf, savedInOf, useSavedMarks } from "@/components/feed/useSavedMarks";
-import SavePicker, { Glyph } from "@/components/saved/SavePicker";
+import SavePicker, { Glyph, type PickerDone } from "@/components/saved/SavePicker";
 import { PhoneSetCompareButton, PhoneSetDownloadButton, PhoneSetSaveButton, SetCompareButton, SetDownloadButton, SetSaveButton } from "@/components/saved/SetButtons";
 import { savedHref, type LbSaved } from "@/components/saved/SaveRows";
 import { SAVED_COPY } from "@/lib/saved/model";
+import { splitDetailOf } from "@/lib/saved/saveSplit";
 import { leftOutWords } from "@/lib/downloadSet";
 import { useDownloadSet } from "@/components/feed/useDownloadSet";
 import { toast } from "@/components/ui/feedback";
@@ -501,15 +502,19 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     const done = new Set(all.filter((it) => selectableItem(it)).map(rowIdOf));
     return { rows: set.rows.filter((r) => done.has(r)), left: set.rows.filter((r) => !done.has(r)).length };
   }, [all, set.rows]);
-  const onSetSaved = (d: { folder: { id: string | null; path: string } }) => {
+  // SG2: a save into each model's folder marks every tile with its own; what stayed out is not marked
+  const onSetSaved = (d: PickerDone) => {
     setSaveAt(undefined);
     const id = d.folder.id;
-    savedNow(saveRows.rows, d.folder);
+    if (d.split) d.split.forEach((g) => savedNow(g.ids, g.folder));
+    else savedNow(saveRows.rows, d.folder);
+    const left = saveRows.left ? leftOutWords(saveRows.left) : "";
+    const detail = [splitDetailOf(d), left].filter(Boolean).join(" · ");
     toast({
       kind: "ok",
-      title: SAVED_COPY.savedN(set.n, d.folder.path),
-      ...(saveRows.left ? { detail: leftOutWords(saveRows.left) } : {}),
-      ...(id ? { action: { label: SAVED_COPY.open, run: () => router.push(savedHref(id)) } } : {}),
+      title: d.split ? SAVED_COPY.savedN(d.n, d.folder.path) : SAVED_COPY.savedN(set.n, d.folder.path),
+      ...(detail ? { detail } : {}),
+      ...(id || d.split ? { action: { label: SAVED_COPY.open, run: () => router.push(savedHref(id)) } } : {}),
     });
   };
   // the lightbox's Save to… (the rail's own line says where; a toast besides — nothing else moves)

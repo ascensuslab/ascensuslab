@@ -18,6 +18,9 @@
 // useSaveGuard.ts); one made for someone else → SaveGuardDialog asks ("This was made for Katzu. Save it to Elena's
 // folder anyway?" · Cancel = back to this list · Save to Elena anyway · Save to Katzu instead). Every output save and
 // move of the app goes through this picker, so this is the one place the guard sits.
+// SG2 (2026-12-14, Adam): outputs of several models → one row above the folders, "Each model's folder": each output goes
+// to the default folder of the model it was made for (lib/saved/saveSplit.ts), no question asked; picked from the start
+// when it is there, until the user picks another row.
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -27,21 +30,26 @@ import { SAVED_COPY, findNode, pictureRef, type SavedFolderNode } from "@/lib/sa
 import { homeAtOf, homeOpenOf, leadFirst, pickerRowsOf } from "@/components/saved/savedView";
 import { moveSavedFolder, moveSavedItems, readHolding, saveOutputsToFolder, saveToFolder, useSavedTree } from "@/components/saved/useSaved";
 import SaveGuardDialog, { type GuardAnswer } from "@/components/saved/SaveGuardDialog";
-import { useGuardFacts } from "@/components/saved/useSaveGuard";
+import { useGuardFacts, type GuardFacts } from "@/components/saved/useSaveGuard";
 import { saveGuardOf, type GuardItem, type SaveGuard } from "@/lib/saved/saveGuard";
+import { SAVE_SPLIT_COPY, saveSplitOf, splitNamed, type SaveSplit, type SplitDone } from "@/lib/saved/saveSplit";
 
 /** move: the reels grouped by the folder each leaves; `outputs` = the user's own generation rows (beside or instead of
 *  `ids`); `slide` = a save from a post's slide (post id + 0-based picture index) — the switch decides the ids (`ids` is
-*  then ignored); `home` = the folder a save starts on, as a path (picked when it is there — SP3: never made) */
+*  then ignored); `home` = the folder a save starts on, as a path (picked when it is there — SP3: never made); `needAll`
+*  (SG2) = the caller goes on as if every output was saved: "Each model's folder" only when it leaves none out */
 export type PickerMode =
-  | { kind: "save"; ids: string[]; characterId: string | null; outputs?: string[]; slide?: { post: string; index: number }; home?: string }
+  | { kind: "save"; ids: string[]; characterId: string | null; outputs?: string[]; slide?: { post: string; index: number }; home?: string; needAll?: boolean }
   | { kind: "move"; groups: { from: string; ids: string[]; outputs?: string[] }[] }
   | { kind: "folder"; id: string };
 /** `saved` (a save): the new saves the route answered (the rest were already there); `already` (a move, SV3a): the
- *  items the target already held — kept there once */
-export type PickerDone = { folder: { id: string | null; path: string }; n: number; saved?: number; already?: number };
+ *  items the target already held — kept there once; `split` (SG2, "Each model's folder"): what went where, most outputs
+ *  first — `folder` is then no one folder (id null, "3 models’ folders") — and `leftOut` = the outputs that stayed out */
+export type PickerDone = { folder: { id: string | null; path: string }; n: number; saved?: number; already?: number; split?: SplitDone[]; leftOut?: number };
 
 const TOP = "__top__";
+/** SG2: "Each model's folder" */
+const EACH = "__each__";
 
 export const Glyph = {
   chevron: (open: boolean) => (
@@ -133,7 +141,20 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   // SG1: the outputs' characters, read as the picker opens; the question while it is asked
   const guardFacts = useGuardFacts(outs);
   const [guard, setGuard] = useState<SaveGuard | null>(null);
+  // the folder that question is about (SG2: the row picked by default may change while the facts are awaited)
+  const [guardTo, setGuardTo] = useState("");
+  // SG2: the same facts, for "Each model's folder" (kept with the ids they were read for, as `held`)
+  const several = mode.kind === "save" && !ids.length && outs.length > 1;
+  const [facts, setFacts] = useState<{ key: string; f: GuardFacts | null }>({ key: "", f: null });
 
+  useEffect(() => {
+    if (!several) return;
+    let on = true;
+    void guardFacts().then((f) => on && setFacts({ key: idsKey, f }));
+    return () => {
+      on = false;
+    };
+  }, [several, guardFacts, idsKey]);
   useEffect(() => {
     if (idsKey === "|") return;
     let on = true;
@@ -160,19 +181,27 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   // SS3: the start folder — `id` when it is there, else the deepest folder that is (`parent`) and the names below it.
   // CF1: her folder (the start folder's top) leads the tree
   const home = mode.kind === "save" ? (mode.home ?? null) : null;
+  const needAll = mode.kind === "save" && !!mode.needAll;
   const tree: SavedFolderNode[] = useMemo(() => leadFirst(t.folders ?? [], home), [t.folders, home]);
   const homeAt = useMemo(() => (t.folders ? homeAtOf(tree, home) : null), [t.folders, tree, home]);
   const homeOpen = useMemo<ReadonlySet<string>>(() => new Set(homeOpenOf(tree, homeAt)), [tree, homeAt]);
   const open = opened ?? homeOpen;
   // SP3 (2026-12-03 — the owner: "when we want to save, just display the folders we already have"): the start folder is
   // picked only when it is there; a missing one is never offered (no New row, no folder made on Save)
-  const sel = picked === undefined ? (homeAt?.id ?? null) : picked;
+  // SG2: the outputs by model (null = not several models, or not read yet) — its row is picked first
+  const split = useMemo<SaveSplit | null>(() => {
+    const f = several && facts.key === idsKey ? facts.f : null;
+    const s = f && t.folders ? saveSplitOf({ tree: t.folders, items: f.items, names: f.names }) : null;
+    return s && needAll && s.left.length ? null : s;
+  }, [several, facts, idsKey, t.folders, needAll]);
+  const each = split && !q.trim() ? split : null;
+  const sel = picked === undefined ? (split ? EACH : (homeAt?.id ?? null)) : picked;
   // the moved items' own folder is "already here" for a move
   const one = mode.kind === "move" && mode.groups.length === 1 ? mode.groups[0].from : null;
   const hold = one ? { ...holding, [one]: Math.max(holding[one] ?? 0, n) } : holding;
   const rows = pickerRowsOf(tree, { q, open, holding: hold, n, exclude: mode.kind === "folder" ? mode.id : null });
   const selRow = rows.find((r) => r.id === sel);
-  const canAct = mode.kind === "folder" ? sel === TOP || (!!selRow && !selRow.disabled) : !!selRow && !selRow.already;
+  const canAct = sel === EACH ? !!each : mode.kind === "folder" ? sel === TOP || (!!selRow && !selRow.disabled) : !!selRow && !selRow.already;
 
   const toggle = (id: string) =>
     setOpen((o) => {
@@ -217,6 +246,28 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
     }
   };
 
+  /** SG2: each model's outputs into her folder, one after the other; one that fails stops there, the picker stays open
+   *  (Save again is safe: an output already in its folder is not saved twice) */
+  const writeEach = async (s: SaveSplit) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const done: SplitDone[] = [];
+      let saved = 0;
+      for (const g of s.groups) {
+        const r = await saveOutputsToFolder(g.folderId, g.ids);
+        saved += r.saved;
+        const missing = new Set(r.missing);
+        const ids = g.ids.filter((id) => !missing.has(id));
+        if (ids.length) done.push({ folder: r.folder, name: g.character.name, ids });
+      }
+      onDone({ folder: { id: null, path: SAVE_SPLIT_COPY.path(done.length) }, n: done.reduce((k, d) => k + d.ids.length, 0), saved, split: done, leftOut: s.left.length });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  };
+
   /** SG1: the question to ask before writing into `to`, or null (no output made for another character goes there) */
   const guardOf = async (to: string): Promise<SaveGuard | null> => {
     if (mode.kind === "folder" || !outs.length) return null;
@@ -232,12 +283,14 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
 
   const act = async () => {
     if (!canAct || busy || guard) return;
+    if (sel === EACH) return writeEach(each!);
     const to = sel!;
     setBusy(true);
     const g = await guardOf(to).catch(() => null);
     if (g) {
       setBusy(false);
       setGuard(g);
+      setGuardTo(to);
       return;
     }
     await write(to);
@@ -248,7 +301,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
     const g = guard;
     setGuard(null);
     if (!g || !a) return;
-    void write(a === "instead" && g.instead ? g.instead.folderId : sel!);
+    void write(a === "instead" && g.instead ? g.instead.folderId : guardTo);
   };
 
   const title = mode.kind === "save" ? SAVED_COPY.pickerTitle : SAVED_COPY.pickerMoveTitle;
@@ -284,6 +337,18 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
             {Glyph.folder(phone ? 17 : 15)}
             <span className="nm">{SAVED_COPY.topLevel}</span>
           </button>
+        )}
+        {each && (
+          <div className={`rw each${sel === EACH ? " on" : ""}`} data-folder-row="each">
+            <button type="button" role="option" aria-selected={sel === EACH} className="pk" title={`${SAVE_SPLIT_COPY.tip}\n${SAVE_SPLIT_COPY.line(splitNamed(each))}`} onClick={() => setSel(EACH)}>
+              {Glyph.person(phone ? 17 : 15)}
+              <span className="tx">
+                <span className="nm">{SAVE_SPLIT_COPY.name}</span>
+                <span className="sp">{SAVE_SPLIT_COPY.line(splitNamed(each))}</span>
+                {each.left.length > 0 && <span className="sp">{SAVE_SPLIT_COPY.left(each.left.length)}</span>}
+              </span>
+            </button>
+          </div>
         )}
         {rows.map((r) => (
           <div key={r.id} className={`rw${sel === r.id ? " on" : ""}${r.already || r.disabled ? " off" : ""}`} style={{ paddingLeft: 4 + (r.level - 1) * 16 }} data-folder-row={r.id}>

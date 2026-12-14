@@ -1253,8 +1253,9 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /\{`Save \$\{pickedDone\}`\}/.test(page), /\{`Save \$\{picked\.size\}`\}\s*<\/button>\s*\)\}/.test(page),
     /const left = leftOutDetail\(open\?\.notDone \?\? 0, open\?\.found\.missing \?\? 0\);/.test(tries), /notDone \? leftOutWords\(notDone\) : ""/.test(tries),
   ], [true, true, true, false, true, true]);
+  // REPIN SG2 (2026-12-14): several models' outputs → "Each model's folder" is picked first; else the start folder as before
   check("(o) SP3 the picker: the start folder picked only when it is there; nothing is made from the picker (no New row, no New folder)", [
-    /const sel = picked === undefined \? \(homeAt\?\.id \?\? null\) : picked;/.test(pick), /createSavedFolder|withHomeRow|HOME_ROW|data-new-folder|makeHome/.test(pick),
+    /const sel = picked === undefined \? \(split \? EACH : \(homeAt\?\.id \?\? null\)\) : picked;/.test(pick), /createSavedFolder|withHomeRow|HOME_ROW|data-new-folder|makeHome/.test(pick),
   ], [true, false]);
   // SC1 (2026-12-03, the owner: Select on a try in Sessions "crashes the website"): the picked tries' files are read while
   // the page draws (pickedFiles → filesOf), and a Character swap / Describe & generate try reads swapTiles — declared
