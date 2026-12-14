@@ -675,7 +675,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   ok(cs.CAROUSEL_ENGINE === "custom:carousel" && cs.isCarouselEngine(cs.CAROUSEL_ENGINE) && !cs.isCharacterSwap(cs.CAROUSEL_ENGINE) && cs.isCharacterSwap(CHARACTER_SWAP) && !cs.isCarouselEngine(CHARACTER_SWAP),
     "CB the engine: custom:carousel is the Carousel, isCharacterSwap(custom:carousel) is false again");
   const rows = customRows("image");
-  ok(JSON.stringify(rows.map((r) => [r.id, r.name, r.tag, r.price])) === JSON.stringify([[CHARACTER_SWAP, "Character swap", "Her, in your picture", `≈ ${usd(swapPressUsd(1))}`], ["custom:carousel", "Carousel", "Her positions from one picture", "≈ $0.028 a slide"], ["custom:describe", "Describe & generate", "A new picture of her from yours", `≈ ${usd(0.003 + 0.054)}`],
+  ok(JSON.stringify(rows.map((r) => [r.id, r.name, r.tag, r.price])) === JSON.stringify([[CHARACTER_SWAP, "Character swap", "Her, in your picture", `≈ ${usd(swapPressUsd(1))}`], ["custom:carousel", "Carousel", "Her positions from one picture", "≈ $0.028 a slide"], ["custom:describe", "Describe & generate", "A new picture of her from yours", `≈ ${usd(0.009 + 0.054)}`],
     // REPIN (12-12): K2 11414bb6 (12-06) put Krea 2 at the end of the Image Studio's Custom (its own name, tag and price)
     [KREA2_ENGINE, KREA2_NAME, KREA2_WORDS.tag, `≈ ${usd(krea2PressUsd(1))}`]]) &&
     customRows("image")[3]?.id === "custom:krea2" && customRows("video").every((r) => r.id !== "custom:carousel"),

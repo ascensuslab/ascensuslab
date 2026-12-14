@@ -7,7 +7,7 @@ import { describeFields, describeGenerate, describePromptOf } from "@/lib/recipe
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { systemWorkflow } from "@/lib/workflows/system";
 import { getLlmModel } from "@/lib/workflows/llmCatalog";
-import { PICTURE_READERS, readerNameOf } from "@/lib/llm-models";
+import { MODELS, PICTURE_READERS, readerNameOf } from "@/lib/llm-models";
 import { MAKERS, MAKER_DEFAULT, makerFields, makerForRun, makerFromModel, makerNameOf, makerOf, makerRefused, makerSpecOf, makerUsd, ratioSize } from "@/lib/describeGenerate/generators";
 import { readFileSync } from "node:fs";
 import {
@@ -120,7 +120,7 @@ const opened = openedDraft({ studio: body.studio }, newDraft());
 ok(opened?.model === DESCRIBE_ENGINE && readDescribeSettings(opened.settings[DESCRIBE_ENGINE]).refs.length === 2, "B a tap puts the engine, the original and her references back");
 const again = describeBody({ id: "22222222-2222-4222-8222-222222222222", place, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }], system: "SYS", size: "1", tries: 1, settings: { quality: "2K", shape: "picture", stop: false, neonRefs: false }, reuse: { prompt: "P" }, from: { runId: "r", take: 1, no: 3 } });
 ok(again.inputs.prompt === "P" && /again from try 3/.test(again.note) && JSON.stringify(readSwapStamp(again.studio)?.reused) === '["prompt"]', "B Generate again reuses the prompt");
-ok(Math.abs(describePressUsd(2) - (0.003 + 2 * 0.054)) < 1e-9, "B the price: Neon once, Seedream per try");
+ok(Math.abs(describePressUsd(2) - (0.009 + 2 * 0.054)) < 1e-9, "B the price: the reader once (DG12: Gemini 3.8 Flash), Seedream per try");
 
 // ── a try read back ──
 const sv = (o: Partial<StepView> & Pick<StepView, "key" | "status">): StepView => ({ kind: "model", title: "", attempt: 1, mapIndex: null, generationId: null, generationIds: null, usd: 0, error: null, startedAt: null, finishedAt: null, outputs: null, ...o });
@@ -161,7 +161,7 @@ ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ?
   ok(S0.reader === "" && S0.meta === "A" && !("reader" in describeSettingsValue(S0)) && !("meta" in describeSettingsValue(S0)), "M the defaults: the default reader, A (nothing kept)");
   const kept = readDescribeSettings(describeSettingsValue({ ...S0, reader: "x-ai/grok-4.7", meta: "own:abc-1" }));
   ok(kept.reader === "x-ai/grok-4.7" && kept.meta === "own:abc-1", "M the reader and the meta prompt round-trip");
-  ok(readDescribeSettings({ reader: "not a model", meta: "Z" }).reader === "" && readDescribeSettings({ reader: PICTURE_READERS[0].id }).reader === "" && readDescribeSettings({ reader: "qwen/qwen3-vl-8b" }).reader === "qwen/qwen3-vl-8b" && readDescribeSettings({ meta: "Z" }).meta === "A", "M DG7c: any model id is kept (the recipe checks it); a bad meta prompt = A");
+  ok(readDescribeSettings({ reader: "not a model", meta: "Z" }).reader === "" && readDescribeSettings({ reader: DESCRIBE_NEON }).reader === "" && readDescribeSettings({ reader: MODELS.pictureReader }).reader === MODELS.pictureReader && readDescribeSettings({ reader: "qwen/qwen3-vl-8b" }).reader === "qwen/qwen3-vl-8b" && readDescribeSettings({ meta: "Z" }).meta === "A", "M DG7c: any model id is kept (the recipe checks it); a bad meta prompt = A");
   const own = [{ id: "abc-1", name: "Mine", text: "MY SYS" }];
   ok(describeSystemOf({ meta: "", neonRefs: false }, own).system === DESCRIBE_INSTRUCTIONS && describeSystemOf({ meta: "", neonRefs: true }, own).system === DESCRIBE_REFS_INSTRUCTIONS && describeSystemOf({ meta: "", neonRefs: true }, own).name === "C", "M an older draft without a meta prompt: A, or C when it saw the references");
   ok(describeSystemOf({ meta: "C", neonRefs: false }, own).system === DESCRIBE_REFS_INSTRUCTIONS && describeSystemOf({ meta: "A", neonRefs: true }, own).system === DESCRIBE_INSTRUCTIONS, "M A or C picked = that one, whatever the tick");
@@ -171,7 +171,8 @@ ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ?
   ok(!("reader" in dflt.inputs) && !("templateName" in dflt.inputs), "M the default press sends what it sent before (no reader, no name)");
   const picked = describeBody({ ...base, metaName: "Mine", settings: { quality: "2K", shape: "picture", stop: false, neonRefs: false, reader: "google/gemini-4-neon" } });
   ok(picked.inputs.reader === "google/gemini-4-neon" && picked.inputs.templateName === "Mine", "M a picked reader and meta prompt go with the run");
-  ok(describeFields("O", "SYS", "ASK", [], "x-ai/grok-4.7").model === "x-ai/grok-4.7" && describeFields("O", "SYS", "ASK", [], "evil/model").model === PICTURE_READERS[0].id && describeFields("O", "SYS", "ASK", [], "qwen/qwen3-vl-235b-a22b-instruct").model === "qwen/qwen3-vl-235b-a22b-instruct" && describeFields("O", "SYS", "ASK", [], "deepseek/deepseek-chat").model === PICTURE_READERS[0].id && describeFields("O", "SYS", "ASK").model === DESCRIBE_NEON, "M DG7c: the recipe calls any catalog model that sees pictures, else the default");
+  ok(describeFields("O", "SYS", "ASK", [], "x-ai/grok-4.7").model === "x-ai/grok-4.7" && describeFields("O", "SYS", "ASK", [], "evil/model").model === DESCRIBE_NEON && describeFields("O", "SYS", "ASK", [], "qwen/qwen3-vl-235b-a22b-instruct").model === "qwen/qwen3-vl-235b-a22b-instruct" && describeFields("O", "SYS", "ASK", [], "deepseek/deepseek-chat").model === DESCRIBE_NEON && describeFields("O", "SYS", "ASK").model === DESCRIBE_NEON && DESCRIBE_NEON === "google/gemini-3.8-flash", "M DG12: Gemini 3.8 Flash describes by default");
+  ok(describeFields("O", "SYS", "ASK", [], MODELS.pictureReader).model === MODELS.pictureReader, "M DG7c: the recipe calls any catalog model that sees pictures, else the default");
   ok(PICTURE_READERS.every((r) => getLlmModel(r.id)?.vision === true), "M every reader of the list reads pictures (the catalog)");
   ok(Math.abs(describePressUsd(1, readerUsdOf("google/gemini-4-neon")) - (0.035 + DESCRIBE_PRICES.make)) < 1e-9 && describePressUsd(1) === describePressUsd(1, readerUsdOf("")) && Math.abs(readerUsdOf("some/vision", { prompt: 1, completion: 2 }) - (4200 + 3000) / 1e6) < 1e-12, "M the price follows the reader (any reader: its own prices)");
   ok(readerNameOf("x-ai/grok-4.7") === "Grok 4.7" && readerNameOf(null) === PICTURE_READERS[0].name && readerNameOf("google/gemini-4-neon") === "Gemini 4 Neon" && readerNameOf("qwen/qwen3-vl-8b") === "qwen3-vl-8b", "M the try names the reader it called");

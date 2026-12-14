@@ -7,12 +7,14 @@
 // The step keys are Character swap's (describe · paragraph · swapPrompt · swaps · swapCheck) on purpose: the Studio
 // reads a try of either with the same reader (lib/studio/characterSwap.ts swapTryOf), and "Generate again" reuses the
 // same inputs (`paragraph`, `prompt`, `refs`) the same way — the steps they stand for are skipped, nothing paid runs twice.
-import { SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
+import { SWAP_MODEL } from "@/lib/characterSwap/definition";
+import { MODELS } from "@/lib/llm-models";
 import type { StepSpec, WorkflowDefinition } from "@/lib/workflows/types";
 
 export const DESCRIBE_SLUG = "describe-generate";
 export const DESCRIBE_VERSION = 1;
-export const DESCRIBE_NEON = SWAP_NEON;
+/** the describe step's default reader (DG12: Gemini 3.8 Flash; Character swap's stays the picture reader) */
+export const DESCRIBE_NEON = MODELS.describer;
 export const DESCRIBE_MODEL = SWAP_MODEL;
 /** tries per press (Seedream once per try; Neon once) */
 export const DESCRIBE_MAX_TAKES = 4;

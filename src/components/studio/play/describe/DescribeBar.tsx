@@ -17,7 +17,8 @@ import AnchoredPop from "@/components/ui/AnchoredPop";
 import EnginePicker from "../EnginePicker";
 import LlmMenu from "../tools/LlmMenu";
 import { Icon, Seg } from "@/components/blueprints/bits";
-import { PICTURE_READERS, readerNameOf } from "@/lib/llm-models";
+import { readerNameOf } from "@/lib/llm-models";
+import { DESCRIBE_NEON } from "@/lib/describeGenerate/definition";
 import { DESCRIBE_METAS, META_TEXT_MAX, ownMeta, type DescribeSettings } from "@/lib/studio/describeEngine";
 import { DESCRIBE_INSTRUCTIONS, DESCRIBE_REFS_INSTRUCTIONS } from "@/lib/describeGenerate/template";
 import { MAKER_DEFAULT } from "@/lib/describeGenerate/generators";
@@ -121,7 +122,7 @@ export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAd
       key: "originals",
       title: bulk ? `To describe · ${countOf(items.length, "picture")}` : "To describe",
       bulk,
-      note: bulk ? "one run each · clothing optional per picture" : `${readerNameOf(d.settings.reader || null)} describes it · ${d.maker.name} never sees it · clothing optional`,
+      note: bulk ? "one run each · clothing optional per picture" : `${readerNameOf(d.settings.reader || DESCRIBE_NEON)} describes it · ${d.maker.name} never sees it · clothing optional`,
       place: SWAP_PLACE,
       slots: originals,
     },
@@ -211,13 +212,13 @@ function DescribePicks({ d }: { d: DescribeApi }) {
   const s = d.settings;
   const [editing, setEditing] = useState(false);
   const set = (v: Partial<DescribeSettings>) => d.setSettings((x) => ({ ...x, ...v }));
-  const readerId = s.reader || PICTURE_READERS[0].id;
+  const readerId = s.reader || DESCRIBE_NEON;
   return (
     <div className="cs-sets dg-picks" aria-label="Models and meta prompt">
       <div className="cs-setr dg-setr">
         <span className="l">Describe with</span>
         <span className="dg-ctl">
-          <LlmMenu llms={d.llms} value={readerId} pics={[{ kind: "image" }]} onPick={(id) => set({ reader: id === PICTURE_READERS[0].id ? "" : id })} />
+          <LlmMenu llms={d.llms} value={readerId} pics={[{ kind: "image" }]} onPick={(id) => set({ reader: id === DESCRIBE_NEON ? "" : id })} />
           <span className="dg-usd">≈ {usd(d.readerUsd)}</span>
         </span>
       </div>

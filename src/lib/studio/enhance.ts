@@ -21,9 +21,10 @@ export type EnhanceReader = { modelId: string; name: string; vision: boolean; vi
 /** a reference as the row shows it: sent to the LLM, or left out and why */
 export type EnhanceRefView = EnhanceRef & { sent: boolean; why: string | null };
 
-/** the reader's default per Studio: pictures → the picture reader (DeepSeek V4.1 Flash, PR1's cost rule); the Video
- *  Studio's references are often reels → Gemini 3.8 Flash, which watches them (≈ $0.01 a call) */
-export const ENHANCE_DEFAULT: Record<"image" | "video", string> = { image: MODELS.pictureReader, video: "google/gemini-3.8-flash" };
+/** the reader's default per Studio: Gemini 3.8 Flash in both (DG12, 2026-12-14 — the owner: "make the gemini 3.8 the
+ *  default describer … also in the prompt enhance"; the Image Studio's was DeepSeek V4.1 Flash, PR1's cost rule). A model
+ *  he picked stays his (kept per Studio, useEnhance) */
+export const ENHANCE_DEFAULT: Record<"image" | "video", string> = { image: MODELS.describer, video: MODELS.describer };
 /** the model menu's short list (the rest behind "All models"), in order */
 export const ENHANCE_MODELS: readonly string[] = [MODELS.pictureReader, "google/gemini-3.8-flash", "x-ai/grok-4.7", "anthropic/claude-sonnet-5.5"];
 /** what one call takes (the llm node: ≤ 10 pictures, ≤ 1 clip up to 120 s, ≤ 1 sound) */

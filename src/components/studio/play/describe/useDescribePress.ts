@@ -12,7 +12,6 @@ import {
   type DescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { MAKERS, makerRefused, makerSpecOf, makerUsd, ratioSize } from "@/lib/describeGenerate/generators";
-import { PICTURE_READERS } from "@/lib/llm-models";
 import { readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import type { RunView } from "@/lib/workflows/types";
 import type { CharacterWithAssets } from "@/lib/characters";
@@ -20,7 +19,7 @@ import { toast } from "@/components/ui/feedback";
 import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "../swap/useSwapViews";
 import { useLlms, useMakerPick } from "../useMakerPick";
-import { DESCRIBE_MAX_REFS } from "@/lib/describeGenerate/definition";
+import { DESCRIBE_MAX_REFS, DESCRIBE_NEON } from "@/lib/describeGenerate/definition";
 
 /** DG7: his own templates (the Meta prompt menu lists them by name), read once a visit */
 export type OwnMeta = { id: string; name: string; text: string };
@@ -61,7 +60,7 @@ export function useDescribePress({ on, draft, character, setDraft, sizeOf, add, 
   const { maker, tabled } = pick;
   const makerWhy = pick.state === "reading" ? "Reading the model…" : pick.state === "none" ? "That model takes no reference pictures: pick another in Generate with" : null;
   const llms = useLlms(on);
-  const readerId = settings.reader || PICTURE_READERS[0].id;
+  const readerId = settings.reader || DESCRIBE_NEON;
   const readerUsd = readerUsdOf(readerId, llms?.find((m) => m.modelId === readerId)?.pricing ?? null);
   const wh = maker.size === "wh";
   const options = pick.options;
