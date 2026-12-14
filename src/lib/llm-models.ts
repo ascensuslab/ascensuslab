@@ -20,6 +20,9 @@ export const MODELS = {
    *  Write with this, the Prompt tool's default). DeepSeek V4.1 Flash, its 17 Oct 2026 snapshot (pinned, so an alias
    *  update never changes it unseen): pictures in, no video. It was Gemini 4 Neon (PICTURE_READER_BEFORE). */
   pictureReader: "deepseek/deepseek-v4.1-flash-1017",
+  /** DG12 (2026-12-14, the owner: "make the gemini 3.8 the default describer … also in the prompt enhance"): the default
+   *  of Describe & generate's Describe with and of Enhance prompt (both Studios). Any other model he picks stays his */
+  describer: "google/gemini-3.8-flash",
   /** OC1 (2026-12-07, Adam): Clean outfits' reader — picks the template (Front / Front + back) from the photo and does
    *  the general check of each extraction (src/lib/recipes/outfitClean.ts). Tested 07/12 on 23 raws: the template 23/23,
    *  the check as good as Gemini 3.8 Flash and GPT-6.1 Sol for a third of the price; slow (up to ≈ 2 min) */
@@ -37,7 +40,8 @@ export const PICTURE_READER_USD = 0.003;
 /** the reader before PR1 — a kept Prompt-tool draft on it moves to the picture reader (src/lib/studio/helper.ts) */
 export const PICTURE_READER_BEFORE = "google/gemini-4-neon";
 /** DG7 (2026-12-03, the owner: "instead of locking us into one model, in the settings, have which model to use … so we
- *  can quickly test different models"): the picture readers Describe & generate may call, the default first. Each reads
+ *  can quickly test different models"): the picture readers Describe & generate may call (its default since DG12 = MODELS.describer, Gemini 3.8 Flash; the first
+ *  stays the picture reader, the name of a step that has not called yet). Each reads
  *  pictures (the catalog's snapshot); `usd` ≈ one describe (≈ 4,800 characters of instructions + 3 pictures + 1,500
  *  words' tokens back, the snapshot's prices, rounded up). The recipe calls only these (anything else = the default). */
 export const PICTURE_READERS = [

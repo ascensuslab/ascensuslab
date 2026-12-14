@@ -22,7 +22,7 @@ import { CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, ENGINE_STYLE
 import { CAROUSEL_READ_USD, CAROUSEL_USD_PER_SLIDE } from "@/lib/carousel/types";
 import { CAROUSEL_GRID_USD } from "@/lib/carousel/grid";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
-import { DESCRIBE_ENGINE, DESCRIBE_NAME, DESCRIBE_PRICES, DESCRIBE_WORDS, describePressUsd } from "@/lib/studio/describeEngine";
+import { DESCRIBE_ENGINE, DESCRIBE_NAME, DESCRIBE_PRICES, DESCRIBE_READER_NAME, DESCRIBE_WORDS, describePressUsd } from "@/lib/studio/describeEngine";
 import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
 import { KREA2_READER_NAME, KREA2_READER_USD } from "@/lib/krea2/template";
 import { estKrea2Usd } from "@/lib/krea2/graph";
@@ -262,7 +262,7 @@ export function DescribeDetail() {
       </div>
       <p className="vp-note cb-in">{DESCRIBE_WORDS.pane}</p>
       <div className="bp-mgrp">One press runs</div>
-      {row(Icon.spark(13), "Meta prompt · describes the original", PICTURE_READER_NAME, `≈ ${usd(DESCRIBE_PRICES.neon)}`)}
+      {row(Icon.spark(13), "Meta prompt · describes the original", DESCRIBE_READER_NAME, `≈ ${usd(DESCRIBE_PRICES.neon)}`)}
       {row(Icon.image(14), "Generate · her references and that prompt", "Seedream 5.5 Edit", `${usd(DESCRIBE_PRICES.make)} a try`)}
       <p className="vp-note">Every step stays in the try. Change the instructions, the prompt or her references there, and generate again.</p>
     </>

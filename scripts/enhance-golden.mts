@@ -42,8 +42,8 @@ ok("past the call's limits: left out, the first ones kept", () => {
   assert.deepEqual(v.filter((r) => r.kind === "video").map((r) => r.sent), [true, false]);
 });
 ok("no reader yet: all shown as sent", () => assert.ok(enhanceRefsOf([pic(1), vid(1)], null).every((r) => r.sent)));
-ok("the defaults: pictures → the picture reader, videos → a reader that watches them", () => {
-  assert.equal(ENHANCE_DEFAULT.image, MODELS.pictureReader);
+ok("the defaults: Gemini 3.8 Flash in both Studios (DG12)", () => {
+  assert.equal(ENHANCE_DEFAULT.image, "google/gemini-3.8-flash");
   assert.equal(ENHANCE_DEFAULT.video, "google/gemini-3.8-flash");
 });
 

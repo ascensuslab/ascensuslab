@@ -17,17 +17,17 @@
 // describe test, A, or C when Neon also sees her references (lib/describeGenerate/template.ts). No template menu.
 // DG7 (2026-12-03 — the owner: "instead of locking us into one model, in the settings, have which model to use and also
 // which meta prompt to use, so we can quickly test different models"): Settings holds the Describe model (the picture
-// readers of llm-models.ts PICTURE_READERS; DeepSeek V4.1 Flash by default) and the Meta prompt (Auto = A, or C when the
-// reader sees her references, as before; or A, C, or one of his own templates' instructions by name), and (the owner:
-// "we also want the actual generation model to be on different models") the Generation model (describeGenerate/
-// generators.ts MAKERS; Seedream 5.5 Edit by default). All kept with the draft; left at the defaults, a press sends
+// readers of llm-models.ts PICTURE_READERS; Gemini 3.8 Flash by default since DG12, DeepSeek V4.1 Flash before) and the
+// Meta prompt (Auto = A, or C when the reader sees her references, as before; or A, C, or one of his own templates'
+// instructions by name), and (the owner: "we also want the actual generation model to be on different models") the
+// Generation model (describeGenerate/generators.ts MAKERS; Seedream 5.5 Edit by default). All kept with the draft; left at the defaults, a press sends
 // exactly what it sent before.
 
-import { DESCRIBE_MAX_REFS, DESCRIBE_MAX_TAKES } from "@/lib/describeGenerate/definition";
+import { DESCRIBE_MAX_REFS, DESCRIBE_MAX_TAKES, DESCRIBE_NEON } from "@/lib/describeGenerate/definition";
 import { DESCRIBE_INSTRUCTIONS, DESCRIBE_REFS_INSTRUCTIONS, describeAsk } from "@/lib/describeGenerate/template";
 import { SWAP_PRICES, SWAP_QUALITIES, SWAP_SHAPES, SWAP_STOP_AFTER, type SwapQuality, type SwapReuse, type SwapShape, type SwapStampPart } from "@/lib/studio/characterSwap";
 import type { StudioPic, StudioStamp, StudioValue } from "@/lib/studio/play";
-import { PICTURE_READERS } from "@/lib/llm-models";
+import { PICTURE_READERS, pictureReaderOf } from "@/lib/llm-models";
 import { MAKER_DEFAULT } from "@/lib/describeGenerate/generators";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { hwHerDefaults } from "@/lib/studio/happywanEngine";
@@ -39,19 +39,21 @@ export const DESCRIBE_NAME = "Describe & generate";
 export const isDescribeEngine = (id: string | null | undefined): boolean => id === DESCRIBE_ENGINE;
 export const DESCRIBE_WORDS = {
   tag: "A new picture of her from yours",
-  pane: "Two fields in the bar. To describe: a picture from Trending or Saved (or a whole carousel: one run per picture). References: drop in the ones you want from the Library or Her photos, in the order Seedream should get them. DeepSeek V4.1 Flash describes the original as the prompt; Seedream 5.5 Edit makes a new picture from her references and that prompt. The original itself is never sent to Seedream. Settings changes the describe model, the meta prompt and the generation model.",
+  pane: "Two fields in the bar. To describe: a picture from Trending or Saved (or a whole carousel: one run per picture). References: drop in the ones you want from the Library or Her photos, in the order Seedream should get them. Gemini 3.8 Flash describes the original as the prompt; Seedream 5.5 Edit makes a new picture from her references and that prompt. The original itself is never sent to Seedream. Settings changes the describe model, the meta prompt and the generation model.",
   empty: "Pick her, put an original in the bar, then Generate.",
 } as const;
 
 // ── prices: one Neon call and one Seedream 5.5 Edit per try (Character swap's figures) ──
-export const DESCRIBE_PRICES = { neon: SWAP_PRICES.neon, make: SWAP_PRICES.swap } as const;
+/** the default reader's name (DG12: Gemini 3.8 Flash) */
+export const DESCRIBE_READER_NAME: string = pictureReaderOf(DESCRIBE_NEON).name;
+export const DESCRIBE_PRICES = { neon: pictureReaderOf(DESCRIBE_NEON).usd, make: SWAP_PRICES.swap } as const;
 /** one run: the reader once (DG7: the chosen one's estimate), Seedream per try. Pure. */
 export const describePressUsd = (tries: number, readerUsd: number = DESCRIBE_PRICES.neon, makeUsd: number = DESCRIBE_PRICES.make): number =>
   readerUsd + Math.max(1, Math.min(DESCRIBE_MAX_TAKES, tries)) * makeUsd;
 /** DG7c: ≈ one describe on a reader's per-million prices (≈ 4,200 tokens in with the pictures, 1,500 out); a reader of
  *  PICTURE_READERS keeps its own figure. Pure. */
 export function readerUsdOf(id: string, pricing?: { prompt: number; completion: number } | null): number {
-  const known = PICTURE_READERS.find((r) => r.id === (id || PICTURE_READERS[0].id));
+  const known = PICTURE_READERS.find((r) => r.id === (id || DESCRIBE_NEON));
   if (known) return known.usd;
   return pricing ? Math.max(0.001, (4200 * pricing.prompt + 1500 * pricing.completion) / 1e6) : DESCRIBE_PRICES.neon;
 }
@@ -109,7 +111,7 @@ export type DescribeSettings = {
   refsFor: string;
   /** DG4: the clothing per picture to describe, by the picture's url (none = that picture runs as it is) */
   clothing: Record<string, HerRef>;
-  /** DG7: the picture reader's model id ("" = the default, PICTURE_READERS[0]) */
+  /** DG7: the picture reader's model id ("" = the default, DESCRIBE_NEON = Gemini 3.8 Flash since DG12) */
   reader: string;
   /** DG7c: the meta prompt, the ONE control for whether the reader sees her references: "A" (the photo only), "C" (sees
    *  her references) or "own:<template id>" (his template; the reader sees her references) */
@@ -135,7 +137,7 @@ export const seesRefsOf = (meta: string): boolean => meta !== "A";
 export const ownMeta = (id: string): string => `own:${id}`;
 /** a model id kept only when it is one of the readers, not the default ("" = the default). Pure. */
 const MODEL_ID = /^[\w.~-]+\/[\w.:/~-]{1,150}$/;
-const readerValue = (v: unknown): string => (typeof v === "string" && v !== PICTURE_READERS[0].id && MODEL_ID.test(v) ? v : "");
+const readerValue = (v: unknown): string => (typeof v === "string" && v !== DESCRIBE_NEON && MODEL_ID.test(v) ? v : "");
 const makerValue = (v: unknown): string => (typeof v === "string" && v !== MAKER_DEFAULT.id && MODEL_ID.test(v) ? v : "");
 /** DG7c: an older draft's Auto ("" ) reads as its tick said: C when the reader saw her references, else A */
 const metaValue = (v: unknown, sawRefs: boolean): string => (v === "A" || v === "C" || (typeof v === "string" && /^own:[\w-]{1,64}$/.test(v)) ? v : sawRefs ? "C" : "A");
