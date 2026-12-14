@@ -13,7 +13,7 @@
 // switch — they are the scene's, not hers) and a Notes box whose words the prompt's NOTES line says as written.
 // A press = one run of the system workflow "Motion control" (lib/happywan/model.ts): the reel's first seconds, what
 // drives her, one HappyWan Reference-to-video call — a Studio try like any engine's.
-import { pickAsset, slotOfAsset, type CharacterWithAssets } from "@/lib/characters";
+import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { SWAP_BODY_LABEL, SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
 import { pressLook, readStoredLook } from "@/lib/characterSwap/look";
 import { samPromptFor } from "@/lib/characterSwap/templates";
@@ -54,20 +54,17 @@ export const hwControlPreview = (key: HwControl): { src: string; poster: string 
 
 // ── her pictures ───────────────────────────────────────────────────────────────────────────────────────────────────
 const same = (a: string | null | undefined, b: string) => (a ?? "").trim().toLowerCase() === b.toLowerCase();
-const THREE_QUARTER = /three[- ]?quarter/i;
-
-/** her own, as round 3 sent them (Aria, Elena, Isa 12-12): her face ★; a second angle (an extra named three-quarter,
- *  else slot 02 / 03, the profiles); her Expressions picture, else slot 14 (Soft smile); her grey bust and grey body
- *  (the swap extras; the body falls back to her body ★); the outfits are the Outfits group's (OF1). Pure. */
+/** her own: her face ★, her grey bust and her grey body (the swap extras; the body falls back to her body ★); the outfits
+ *  are the Outfits group's (OF1). OF6 (the owner 12-14 07:27Z: "lets just by default append img1, img4 (the front bust up)
+ *  and img 5 (the circled out knee up)"): the second angle and the expressions places start empty — a picture picked or
+ *  dropped there still goes in, after her face. Pure. */
 export function hwHerDefaults(c: CharacterWithAssets | null): HwRefs {
   if (!c) return { face: null, angle: null, expressions: null, bust: null, body: null };
   const extras = c.assets?.extra ?? [];
-  const slot = (n: number) => extras.find((a) => slotOfAsset(a) === n)?.url ?? null;
-  const angle = extras.find((a) => slotOfAsset(a) === null && THREE_QUARTER.test(a.label?.trim() || a.name || ""))?.url ?? slot(2) ?? slot(3);
   return {
     face: pickAsset(c, "face")?.asset.url ?? null,
-    angle,
-    expressions: pickAsset(c, "expressions")?.asset.url ?? slot(14),
+    angle: null,
+    expressions: null,
     bust: extras.find((a) => same(a.label, SWAP_BUST_LABEL))?.url ?? null,
     body: extras.find((a) => same(a.label, SWAP_BODY_LABEL))?.url ?? pickAsset(c, "body")?.asset.url ?? null,
   };

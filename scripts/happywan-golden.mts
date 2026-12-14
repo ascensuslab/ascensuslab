@@ -647,13 +647,15 @@ await ok("S1 the engine: a Video Studio engine; her pictures by default as round
   assert.equal(HW_ENGINE, "custom:happywan-video");
   assert.ok(isHwEngine(HW_ENGINE));
   assert.equal(studioKindOf(HW_ENGINE), "video");
-  assert.deepEqual(hwHerDefaults(elena), { face: S("e/face.png"), angle: S("e/34.png"), expressions: S("e/14.png"), bust: S("e/bust.png"), body: S("e/body.png") }, "OF1: five places — the outfits are their own group");
-  // Aria: her Expressions ★ over slot 14; a three-quarter extra named so; no grey body → her body ★
+  // OF6 (the owner 12-14 07:27Z: "by default append img1, img4 (the front bust up) and img 5 (the circled out knee up)"):
+  // her face ★, grey bust and grey body only — the angle and expressions places start empty, whatever she has
+  assert.deepEqual(hwHerDefaults(elena), { face: S("e/face.png"), angle: null, expressions: null, bust: S("e/bust.png"), body: S("e/body.png") }, "OF6: three places by default");
+  // Aria: no grey body → her body ★; her three-quarter and her Expressions ★ are not picked
   const aria = her([asset({ url: S("a/13.png"), role: "extra", label: "Face three-quarter" }), asset({ url: S("a/14.png"), role: "extra", slot: 14, label: "Soft smile" })], { expressions: [asset({ url: S("a/x.png"), role: "expressions", is_default: true })] });
-  assert.deepEqual(hwHerDefaults(aria), { face: S("e/face.png"), angle: S("a/13.png"), expressions: S("a/x.png"), bust: null, body: S("e/b8.png") });
-  // no three-quarter: the left profile (slot 02), else the right (03)
-  assert.equal(hwHerDefaults(her([asset({ url: S("p/03.png"), role: "extra", slot: 3 }), asset({ url: S("p/02.png"), role: "extra", slot: 2 })])).angle, S("p/02.png"));
-  assert.equal(hwHerDefaults(her([asset({ url: S("p/03.png"), role: "extra", slot: 3 })])).angle, S("p/03.png"));
+  assert.deepEqual(hwHerDefaults(aria), { face: S("e/face.png"), angle: null, expressions: null, bust: null, body: S("e/b8.png") });
+  assert.equal(hwHerDefaults(her([asset({ url: S("p/03.png"), role: "extra", slot: 3 }), asset({ url: S("p/02.png"), role: "extra", slot: 2 })])).angle, null);
+  // the prompt of the three: @Image1 her face, @Image2 + @Image3 her body
+  assert.match(hwPrompt({ control: "depthFace", refs: hwHerDefaults(elena), outfits: [{ url: S("w/o.jpg"), words: "pink top" }], grey: GREY }), /^Create a new video\. Use @Image1 for her face and identity, @Image2 and @Image3 for her body shape, and @Image4 for her outfit\./);
   assert.deepEqual(hwHerDefaults(null), { face: null, angle: null, expressions: null, bust: null, body: null });
   // OF1: her grey words only for her grey swap pictures (her "Bust, clothes grey" / "Body, no face, clothes grey")
   assert.deepEqual(hwGreyOf(elena, hwHerDefaults(elena)), GREY);
@@ -693,8 +695,13 @@ await ok("S2 the bar's settings round-trip; picks are hers only while she is pic
   assert.deepEqual(hwOutfitPicksOf(back, "c2"), [], "another character: none");
   const refs = hwHerOf(back, "c1", hwHerDefaults(elena));
   assert.equal(refs.angle, null, "taken out");
-  assert.equal(hwTagOf(refs, refs.bust), "@Image3", "the @Image numbers skip what is taken out");
-  assert.equal(hwTagOf(refs, S("w/o.jpeg"), [], hwOutfitsOf(hwOutfitPicksOf(back, "c1"))), "@Image5", "the outfit after her pictures");
+  // OF6: by default only her face, grey bust and grey body: @Image1-3, the outfit @Image4
+  assert.equal(hwTagOf(refs, refs.bust), "@Image2", "the @Image numbers skip what is taken out");
+  assert.equal(hwTagOf(refs, S("w/o.jpeg"), [], hwOutfitsOf(hwOutfitPicksOf(back, "c1"))), "@Image4", "the outfit after her pictures");
+  // a second angle picked again goes in after her face
+  const picked = hwHerOf(hwSetHer(back, "c1", "angle", S("e/34.png")), "c1", hwHerDefaults(elena));
+  assert.equal(hwTagOf(picked, S("e/34.png")), "@Image2");
+  assert.equal(hwTagOf(picked, picked.bust), "@Image3");
   assert.deepEqual(hwHerOf(back, "c2", hwHerDefaults(elena)), hwHerDefaults(elena), "another character: hers again");
   assert.deepEqual(hwSetOutfit(s, "c1", S("w/o.jpeg"), false).outfits, [], "taken out");
   assert.deepEqual(hwSetHer(s, "c1", "bust", S("x.png")).outfits, s.outfits, "another pick keeps the outfits");
@@ -727,7 +734,8 @@ await ok("S3 why Generate waits, in plain words", () => {
   assert.match(hwBlocked({ reel, reading: false, characterId: "c1", refs, extras: [1, 2, 3, 4, 5, 6].map((i) => S(`x${i}.png`)) })!, /Her list takes 5 more pictures/, "OF1: 5 more (a draft from before kept 6)");
 });
 await ok("S4 the run's inputs: her pictures, the outfits with their words, her grey places, Gemini's read, her description (unless switched off for HappyWan), her SAM word", () => {
-  const refs = { ...hwHerDefaults(elena), angle: null };
+  // OF6: expressions picked by hand (the defaults leave it empty)
+  const refs = { ...hwHerDefaults(elena), expressions: S("e/14.png") };
   const outfits = hwOutfitsOf([{ url: S("w/o.jpeg"), label: "white cami top · casual" }]);
   const grey = hwGreyOf(elena, refs);
   const s = { ...HW_DEFAULTS, control: "skeleton" as const };
@@ -795,8 +803,9 @@ await ok("S5 HFD2: more of her (kept per character, once each, at most 5 since O
   assert.ok(!("scene" in run({ control: "depth", noScene: true })), "ticked off: no scene, no OpenRouter key");
   const back = readHwAsk(run({ control: "depthFace" }), own) as { extras: string[]; prompt: string; scene: boolean };
   assert.deepEqual([back.extras, back.prompt, back.scene], [[S("x1.png")], "", true], "what the bar sends, the worker reads");
-  assert.equal(hwTagOf(refs, S("x1.png"), [S("x1.png")]), "@Image6");
-  assert.equal(hwTagOf(refs, OUTFIT, [S("x1.png")], outfits), "@Image7", "OF1: the outfits after the added pictures");
+  // OF6: her three default places (@Image1-3), then the added picture, then the outfit
+  assert.equal(hwTagOf(refs, S("x1.png"), [S("x1.png")]), "@Image4");
+  assert.equal(hwTagOf(refs, OUTFIT, [S("x1.png")], outfits), "@Image5", "OF1: the outfits after the added pictures");
 });
 
 // ── $ · the price ──
