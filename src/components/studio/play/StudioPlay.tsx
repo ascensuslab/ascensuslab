@@ -158,6 +158,7 @@ import { leftOutWords } from "@/lib/downloadSet";
 import { SaveToLibraryButton } from "./session/SaveToLibrary";
 import { isOutfitExtraction } from "@/lib/studio/outfitExtraction";
 import { useSavedFiles } from "@/components/feed/useSavedMarks";
+import { joinSavedSeeds } from "@/lib/saved/rowsOfFiles";
 import type { LiveState, LiveValue } from "@/lib/studio/live";
 import { IMAGE_TOOL_SPEC, TOOL_NAME as TOOL_NAMES, hundredthClock, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
 import PicsPanel from "./composer/PicsPanel";
@@ -1497,7 +1498,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const compareItems = comparing ? pickedFiles.map((f) => plainLbItem({ key: f.url, url: f.url, video: VIDEO_URL_RE.test(f.url), name: f.name })) : [];
   // SV2: the tiles' saved tags (All generations' — the folders holding each try's files; shown right after a Save)
   const stripFiles = useMemo(() => strip.flatMap((t) => filesOf(t).map((f) => f.url)), [strip, tileNoByKey, tools, carouselRuns.byId, vswap.views.byId, swapTiles, tries.byId]);
-  const savedOfFiles = useSavedFiles(stripFiles);
+  // SV-seed (2026-12-14): the views hooks' first reads bring the done runs' Saved tags — a first paint (useSavedFiles)
+  const savedSeed = useMemo(() => joinSavedSeeds(swapRuns.saved, carouselRuns.saved, vswap.views.saved), [swapRuns.saved, carouselRuns.saved, vswap.views.saved]);
+  const savedOfFiles = useSavedFiles(stripFiles, savedSeed);
   const savedOf = (t: Tile) => savedOfFiles(filesOf(t).map((f) => f.url));
   // SS3: the right side shows either the output (SS4: with the strip under it again — "put back the mini sessions view
   // in the outputs") or the open session in full; a tap on a try in the session puts it on show (the tile's own tap)

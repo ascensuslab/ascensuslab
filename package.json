@@ -21,6 +21,7 @@
     "already-made:golden": "tsx --require ./scripts/lib/css-stub.cjs scripts/already-made-golden.mts",
     "originals:golden": "tsx --require ./scripts/lib/css-stub.cjs scripts/originals-golden.mts",
     "originals-lookup:golden": "tsx scripts/originals-lookup-golden.mts",
+    "studio-saved-seed:golden": "tsx scripts/studio-saved-seed-golden.mts",
     "feed:lite-golden": "tsx scripts/feed-lite-golden.mts",
     "op8:golden": "tsx scripts/op8-golden.mts",
     "page-all:golden": "tsx scripts/page-all-golden.mts",

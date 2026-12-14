@@ -20,10 +20,13 @@
 // F2 (2026-12-13): `first` = the marks GET /api/feed/first read beside the Feed's first rows (useJobsFeed firstMarks) —
 //   a FIRST PAINT only: shown for a row until this hook's own read of it answered (or a save here marked it); the own
 //   reads (every row once, `refresh`, a save anywhere on the page) run exactly as before and replace it (withFirstMarks).
+// SV-seed (2026-12-14): useSavedFiles' `seed` = the Studio's views answer's Saved seed (lib/saved/rowsOfFiles.ts — the rows
+//   reader moved there): the same first paint, for outputs known by their files.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { readSavedMarks, type MarksReadClient } from "@/lib/saved/marksRead";
+import { readRowsOfFiles, type RowsOfFilesClient, type SavedSeed } from "@/lib/saved/rowsOfFiles";
 import { folderNameOf, generationsPathOf, isUuid, rowCharacterOf, type SavedFolderNode } from "@/lib/saved/model";
 import type { TileTagValue } from "@/components/ui/TileTag";
 import type { Job } from "@/lib/jobs";
@@ -120,24 +123,20 @@ export function useSavedMarks(rowIds: readonly string[], first: SavedMarks | nul
 }
 
 // ── SV2 (2026-12-03): the Studio's tries — their outputs are known by their files, not their rows ──
-/** files as a Postgres array literal, each quoted (a URL may hold a comma) — the store's rowIdsOfUrls does the same */
-const arrayLiteral = (files: readonly string[]) => `{${files.map((u) => `"${u.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",")}}`;
-async function readRowsOfFiles(urls: readonly string[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
-  const want = new Set(urls);
-  for (let i = 0; i < urls.length; i += 50) {
-    const { data, error } = await createClient().from("generations").select("id, image_urls").is("archived_at", null).filter("image_urls", "ov", arrayLiteral(urls.slice(i, i + 50)));
-    if (error) throw error;
-    for (const r of (data ?? []) as { id: string; image_urls: string[] | null }[]) for (const u of r.image_urls ?? []) if (want.has(u) && !out.has(u)) out.set(u, r.id);
-  }
-  return out;
-}
+/** lib/saved/rowsOfFiles.ts (SV-seed: moved there unchanged) — the same reader the Studio's views read uses */
+const readRows = (urls: readonly string[]): Promise<Map<string, string>> => readRowsOfFiles(createClient() as unknown as RowsOfFilesClient, urls);
+const NO_FILES: ReadonlySet<string> = new Set();
 
 /** the saved paths of outputs named by their FILES (the Studio's tries — the Feed's tag, SV1): each file's row is read
  *  once it is found (a file not found yet — its row not written — is asked again when the files change or a save
- *  happens), then its marks as useSavedMarks reads them. Returns files → their folders' paths (sorted; [] = not saved). */
-export function useSavedFiles(urls: readonly string[]): (files: readonly string[]) => readonly string[] {
+ *  happens), then its marks as useSavedMarks reads them. Returns files → their folders' paths (sorted; [] = not saved).
+ *  SV-seed (2026-12-14): `seed` = the Studio's views answer's `saved` (lib/saved/rowsOfFiles.ts) — a FIRST PAINT only:
+ *  a file's seeded row is shown until this hook's own read of that file answered (found or not), the seed's marks go to
+ *  useSavedMarks as its F2 `first` (withFirstMarks); the own reads run exactly as before and replace it. */
+export function useSavedFiles(urls: readonly string[], seed: SavedSeed | null = null): (files: readonly string[]) => readonly string[] {
   const [rowOf, setRowOf] = useState<ReadonlyMap<string, string>>(() => new Map());
+  // SV-seed: the files the own reads answered (a row found or not) — the seed's row is shown only for the others
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(NO_FILES);
   const known = useRef(rowOf);
   const checked = useRef<Set<string>>(new Set());
   useLayoutEffect(() => {
@@ -148,9 +147,10 @@ export function useSavedFiles(urls: readonly string[]): (files: readonly string[
     const todo = files.filter((u) => !known.current.has(u) && (force || !checked.current.has(u)));
     if (!todo.length) return;
     for (const u of todo) checked.current.add(u);
-    readRowsOfFiles(todo)
+    readRows(todo)
       .then((got) => {
         if (got.size) setRowOf((m) => new Map([...m, ...got]));
+        setAnswered((a) => (todo.every((u) => a.has(u)) ? a : new Set([...a, ...todo])));
       })
       .catch(() => {
         for (const u of todo) checked.current.delete(u);
@@ -161,17 +161,30 @@ export function useSavedFiles(urls: readonly string[]): (files: readonly string[
   }, [want, look]);
   // a save of a file whose row was not found yet (a try that just finished): look for it again
   useEffect(() => onOutputsChanged(() => want && look(want.split("\n"), true)), [want, look]);
-  const rows = useMemo(() => [...new Set(rowOf.values())], [rowOf]);
-  const { marks } = useSavedMarks(rows);
+  // SV-seed: the rows shown — the own reads', plus the seed's for a file of `urls` the own reads have not answered
+  const shownRowOf = useMemo(() => {
+    if (!seed || !want) return rowOf;
+    let next: Map<string, string> | null = null;
+    for (const f of want.split("\n")) {
+      const r = seed.rows[f];
+      if (!r || rowOf.has(f) || answered.has(f)) continue;
+      next ??= new Map(rowOf);
+      next.set(f, r);
+    }
+    return next ?? rowOf;
+  }, [rowOf, answered, seed, want]);
+  const firstMarks = useMemo<SavedMarks | null>(() => (seed ? new Map(Object.entries(seed.marks)) : null), [seed]);
+  const rows = useMemo(() => [...new Set(shownRowOf.values())], [shownRowOf]);
+  const { marks } = useSavedMarks(rows, firstMarks);
   const tree = useSavedTree({ fresh: true });
   const savedIn = useMemo(() => savedInOf(marks, tree.folders), [marks, tree.folders]);
   return useCallback(
     (files: readonly string[]) => {
       const paths = new Set<string>();
-      for (const f of files) for (const p of savedIn.get(rowOf.get(f) ?? "") ?? []) paths.add(p);
+      for (const f of files) for (const p of savedIn.get(shownRowOf.get(f) ?? "") ?? []) paths.add(p);
       return [...paths].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
     },
-    [savedIn, rowOf],
+    [savedIn, shownRowOf],
   );
 }
 
