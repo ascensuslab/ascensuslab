@@ -707,15 +707,17 @@ export default function Lightbox({
                 <Player key={item.key} item={item} startAt={startAt} />
               ) : (
                 // the original picture (never a thumb — originals are sacred; the raw one when Raw is on; a reference's no-background
-                // copy until Original is asked for); RD1f: an item's `display` variant when it carries one — Download keeps the original)
+                // copy until Original is asked for); RD1f: an item's `display` variant when it carries one — Download keeps the original;
+                // LS1: a file with no screen-sized picture (not on our storage) is drawn as it is
                 // RD1h: a `display` variant is shown only once fully decoded, over its blurred thumb (ComparePair Still)
                 // PZ1: a pinch over it zooms the picture alone
                 <ZoomBox key={item.key}>
                   {pic.display ? (
                     <Still url={pic.url} display={pic.display} className="lb-img" />
                   ) : pic.light ? (
-                    // OP12: the tile's own preview at once, the original over it once the step rests and it is decoded
-                    <StagePicture url={pic.url} light={pic.light} className="lb-img" rest={item.key !== openedOn} />
+                    // OP12 / LS1: the screen-sized picture at once (over the page's tile preview while it loads), the original
+                    // over it once the step rests and it is decoded; keyed by the file (the Raw / Original switch is another one)
+                    <StagePicture key={pic.url} url={pic.url} light={pic.light} tile={pic.tile} className="lb-img" rest={item.key !== openedOn} />
                   ) : (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={pic.url} alt="" className="lb-img" draggable={false} />

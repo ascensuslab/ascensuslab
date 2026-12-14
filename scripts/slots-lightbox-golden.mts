@@ -25,6 +25,9 @@
 //      the roots take the focus (tabIndex −1), the opener gets it back, Tab
 //      cycles inside, Enter / Space on the stage stay the lightbox's, the confirm dialog over it owns its keys
 //   G  the CSS (lightbox.css) and the words (SLOT_COPY, never a literal)
+//   LS1 REPIN (2026-12-14, his "images take longer time to load when in lightbox"): every stage — the copy, Original, no copy,
+//      a plain picture, desktop and phone — first draws its file's screen-sized picture (displayUrl, lb-light), the file over
+//      it in the browser (StagePicture), so the server's markup names that screen picture (feed-light-golden D pins the rule)
 //   npx tsx scripts/slots-lightbox-golden.mts        exit 0 = N/N OK; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
@@ -38,7 +41,9 @@ import { SLOT_COPY, lightboxOrder, slotAssets, templatesFor } from "@/components
 import { SLOTS, SLOT_TEMPLATES, slotIsDefault, slotRole } from "@/lib/characterSlots";
 import { emptyAssets, type CharacterAsset, type CharacterWithAssets } from "@/lib/characters";
 import { BRAND } from "@/lib/brand";
-import { thumbUrl } from "@/lib/thumb";
+import { displayUrl, thumbUrl } from "@/lib/thumb";
+/** LS1: the stage's first paint — the file's screen-sized picture (the file itself follows in the browser) */
+const lit = (u: string, cls: string, alt = "") => `<img src="${displayUrl(u)}" alt="${alt}" class="${cls} lb-light" draggable="false" decoding="async" data-light="true"/>`;
 
 globalThis.fetch = (async (input: unknown) => {
   throw new Error(`the golden tried the network: ${String(input).slice(0, 80)}`);
@@ -262,9 +267,9 @@ const SEG = (cutOn: boolean) =>
   `<div class="lb-seg" role="radiogroup" aria-label="Show" data-ref-show=""><button type="button" role="radio" aria-checked="${cutOn}" data-show="cut">No background</button><button type="button" role="radio" aria-checked="${!cutOn}" data-show="original">Original</button></div>`;
 check("C 1440 the stage opens on the no-background copy, standing on the floor on --m-tile (.lb-media.cut — the copy whole, never a thumb)", [
   stageOf(d), count(d, 'class="lb-media"'),
-], [`<div class="lb-media cut" style="height:min(620px, 100%);aspect-ratio:0.75"><div class="lb-zoom"><div class="lb-zoom-in"><img src="${copyOf(1)}" alt="" class="lb-img" draggable="false"/>`, 0]);
+], [`<div class="lb-media cut" style="height:min(620px, 100%);aspect-ratio:0.75"><div class="lb-zoom"><div class="lb-zoom-in">${lit(copyOf(1), "lb-img")}`, 0]); // LS1 REPIN
 check("C 1440 Original: the file as it came, contained on #000 as every picture (.lb-media, no .cut); the switch says so", [stageOf(dOrig), count(topOf(dOrig), SEG(false))], [
-  `<div class="lb-media" style="height:min(620px, 100%);aspect-ratio:0.75"><div class="lb-zoom"><div class="lb-zoom-in"><img src="${orig(1)}" alt="" class="lb-img" draggable="false"/>`, 1,
+  `<div class="lb-media" style="height:min(620px, 100%);aspect-ratio:0.75"><div class="lb-zoom"><div class="lb-zoom-in">${lit(orig(1), "lb-img")}`, 1, // LS1 REPIN
 ]);
 // MI1 REPIN (2026-12-14): the top bar's mono id is the asset's uuid (the row that stores it — one id per picture, every
 // page); "01 · Face front" stays the panel card's words
@@ -306,12 +311,12 @@ check("C 1440 the dialog: named by its id (MI1 REPIN: the asset's uuid, was \"{n
   check("C 1440 a picture with no copy (06): the original on #000 and no switch (Original asked or not), no Download no background; the rest as any reference", [
     stageOf(noCopy), stageOf(noCopyOrig) === stageOf(noCopy), count(noCopy, "lb-seg"), count(noCopy, "data-download-cut"), count(noCopy, "Download no background"),
     between(topOf(noCopy), '<span class="sp"></span>', "<button"), count(panelOf(noCopy), '<span class="a">Ember · 06</span><span class="b">Bust-up</span>'),
-  ], [`<div class="lb-media" style="height:min(620px, 100%);aspect-ratio:0.75"><div class="lb-zoom"><div class="lb-zoom-in"><img src="${orig(6)}" alt="" class="lb-img" draggable="false"/>`, true, 0, 0, 0, '<span class="sp"></span><span class="keys">← → · i · esc</span>', 1]);
+  ], [`<div class="lb-media" style="height:min(620px, 100%);aspect-ratio:0.75"><div class="lb-zoom"><div class="lb-zoom-in">${lit(orig(6), "lb-img")}`, true, 0, 0, 0, /* LS1 REPIN */ '<span class="sp"></span><span class="keys">← → · i · esc</span>', 1]);
 }
 {
   const ex = desk(set, X1.id);
   check("C 1440 an extra: its asset's uuid in the bar (MI1 REPIN, was \"Tattoo\"), \"Ember · 6 / 7\", its copy on the floor, the switch; the card \"Ember · Extras\" over \"Tattoo\", Label in Slot's place", [
-    count(topOf(ex), `<span class="id" title="${X1.id}" data-media-id="${X1.id}">${X1.id}</span><span class="meta">Ember · 6 / 7</span>`), stageOf(ex).includes(`<img src="${X1.nobg_url}"`) && stageOf(ex).startsWith('<div class="lb-media cut"'), count(topOf(ex), SEG(true)),
+    count(topOf(ex), `<span class="id" title="${X1.id}" data-media-id="${X1.id}">${X1.id}</span><span class="meta">Ember · 6 / 7</span>`), stageOf(ex).includes(`<img src="${displayUrl(X1.nobg_url as string)}"`) /* LS1 REPIN: its copy's screen picture first */ && stageOf(ex).startsWith('<div class="lb-media cut"'), count(topOf(ex), SEG(true)),
     count(panelOf(ex), '<span class="a">Ember · Extras</span><span class="b">Tattoo</span>'), all(panelOf(ex), /<div class="kv"><span class="l">([^<]*)<\/span>/g),
   ], [1, true, 1, 1, ["Label", "Size", "File", "Added"]]);
 }
@@ -345,13 +350,14 @@ check("D 390 the switch centred in its own row under the bar (before the picture
 check("D 390 the picture: a box at its shape — the copy standing on the floor on --m-tile (.plb-box.cut); Original → the original on #000 (.plb-box)", [
   between(p0, '<div class="plb-media', "</div></div>"), between(ph(set, 0, { original: true }), '<div class="plb-media', "</div></div>"), count(ph(set, 0, { original: true }), SEG(false)),
 ], [
-  `<div class="plb-media ref"><div class="plb-box cut" style="--ar:0.75"><img src="${copyOf(1)}" alt="01 · Face front" class="plb-img" draggable="false"/>`,
-  `<div class="plb-media ref"><div class="plb-box" style="--ar:0.75"><img src="${orig(1)}" alt="01 · Face front" class="plb-img" draggable="false"/>`, 1,
+  // LS1 REPIN: the box's first paint = the file's screen picture (the phone's RefStage draws StagePicture too)
+  `<div class="plb-media ref"><div class="plb-box cut" style="--ar:0.75">${lit(copyOf(1), "plb-img", "01 · Face front")}`,
+  `<div class="plb-media ref"><div class="plb-box" style="--ar:0.75">${lit(orig(1), "plb-img", "01 · Face front")}`, 1,
 ]);
 check("D 390 no copy (06): the original in the box, no switch row; the strip: all seven, whole on the floor, the extras on --m-sel", [
   between(ph(set, 2), '<div class="plb-media', "</div></div>"), count(ph(set, 2), "plb-segrow"), all(p0, /<button type="button" class="(plb-th[^"]*)"/g),
 ], [
-  `<div class="plb-media ref"><div class="plb-box" style="--ar:0.75"><img src="${orig(6)}" alt="06 · Bust-up" class="plb-img" draggable="false"/>`, 0,
+  `<div class="plb-media ref"><div class="plb-box" style="--ar:0.75">${lit(orig(6), "plb-img", "06 · Bust-up")}`, 0, // LS1 REPIN
   ["plb-th on ref", "plb-th ref", "plb-th ref", "plb-th ref", "plb-th ref", "plb-th ref x", "plb-th ref x"],
 ]);
 check("D 390 (i) closed: no sheet; open: (i) lit, the sheet after the strip — the Info rows (Slot · Size · File · Added), a separator, then the actions", [
@@ -396,12 +402,13 @@ check("D 390 team mode: Added by in the sheet's rows, the name alone (data-who);
     stageOf(pd), count(pd, "lb-seg"), all(topOf(pd), /<button type="button" class="lb-btn[^"]*" title="([^"]*)" aria-label="([^"]*)"/g), count(pd, `<span class="note">${LB_COPY.note}</span>`),
     count(pd, 'class="th fit"'), all(pd, /<button type="button" class="(lb-th[^"]*)"/g), count(pd, "data-download-cut"), count(pd, '<span class="a">Qwen 2.1 swap</span><span class="b">…</span>') /* MI1 REPIN: the stored id (being read here), never the page's "fde5/c-001" */,
   ], [
-    `<div class="lb-media" style="height:min(680px, 100%);aspect-ratio:0.5625"><div class="lb-zoom"><div class="lb-zoom-in"><img src="${plain.url}" alt="" class="lb-img" draggable="false"/>`, 0,
+    `<div class="lb-media" style="height:min(680px, 100%);aspect-ratio:0.5625"><div class="lb-zoom"><div class="lb-zoom-in">${lit(plain.url, "lb-img")}`, 0, // LS1 REPIN
     [["Details · i", "Details"], ["Download", "Download"], ["Close · esc", "Close · esc"]], 1, 0, ["lb-th on", "lb-th"], 0, 1,
   ]);
   const pp = renderToStaticMarkup(h(PhoneLightbox as never, { items, index: 0, onOpen: noop, infoOpen: true } as never));
   check("E 390 a picture with no reference: no switch row, the picture as before (.plb-media > .plb-img), the outputs' sheet (its name, Download, Copy id · Open workflow), no reference sheet", [
-    count(pp, "plb-segrow"), count(pp, `<div class="plb-media"><img src="${plain.url}" alt="fde5/c-001" class="plb-img" draggable="false"/></div>`), count(pp, '<div class="plb-sheet"'), count(pp, "data-ref-sheet"),
+    // LS1 REPIN: the picture in its .plb-lit box, its screen picture first
+    count(pp, "plb-segrow"), count(pp, `<div class="plb-media"><div class="plb-lit">${lit(plain.url, "plb-img", "fde5/c-001")}</div></div>`), count(pp, '<div class="plb-sheet"'), count(pp, "data-ref-sheet"),
     count(pp, '<div class="two"><button type="button" class="ol" data-copy="true">Copy id</button>'), all(pp, /<button type="button" class="(plb-th[^"]*)"/g),
   ], [0, 1, 1, 0, 1, ["plb-th on", "plb-th"]]);
 }

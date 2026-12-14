@@ -537,9 +537,10 @@ function xdeps(o: { raw?: { id: string; url: string } | null; runs: { id: string
       L.stageRequestOf(plain, off), L.stageRequestOf(graded, { ...off, feed: true, raw: true }), L.stageRequestOf(graded, { ...off, feed: true }), L.stageRequestOf(graded, { ...off, raw: true }),
       L.stageRequestOf(ref, off), L.stageRequestOf(ref, { ...off, original: true }), L.stageRequestOf({ ...plain, video: true }, off),
     ], [
-      true, { url: `${S}/wardrobe/u/outfit/studio-h.png`, display: `${S}/cdn-cgi/image/width=1200,quality=85,format=webp/wardrobe/u/outfit/studio-h.png`, light: null }, // OP12 repin: stagePictureOf now names `light` too (null here: the item carries a display)
-      plain.url, graded.raw, plain.url, plain.url,
-      `${S}/characters/u/c/cut.png`, plain.url, null,
+      // OP12 repin: stagePictureOf now names `light` too (null here: the item carries a display); LS1 REPIN (2026-12-14): and `tile`
+      true, { url: `${S}/wardrobe/u/outfit/studio-h.png`, display: `${S}/cdn-cgi/image/width=1200,quality=85,format=webp/wardrobe/u/outfit/studio-h.png`, light: null, tile: null },
+      // LS1 REPIN: the same files, each asked as its screen-sized picture (displayUrl) — never the original (feed-light-golden D)
+      ...[plain.url, graded.raw, plain.url, plain.url, `${S}/characters/u/c/cut.png`, plain.url].map((u) => `${S}/cdn-cgi/image/width=1200,quality=85,format=webp${u.slice(S.length)}`), null,
     ]);
     check("I OP1 the Lightbox: the stage and the preload read the one rule; the preload never names a neighbour's original, is keyed by its URLs and stands down when the browser saves data", [
       /const pic = stagePictureOf\(item, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\);/.test(lbSrc), /preloadRequestOf\(stagePictureOf\(adj, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\), isOriginalLoaded\)/.test(lbSrc), // OP12 REPIN: the preload's rule is stagePictureOf + preloadRequestOf (a neighbour's original only when this page already loaded it)

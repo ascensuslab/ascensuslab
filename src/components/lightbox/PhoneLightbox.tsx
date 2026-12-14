@@ -84,13 +84,14 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
     else v.pause();
   };
   if (!item.video) {
-    // OP12: the tile's preview first, the original over it once decoded (the desktop's StagePicture, the one rule
-    // stagePictureOf — `item` is already the file on show, the raw while Raw is on)
+    // OP12 / LS1: the screen-sized picture first (over the tile's preview while it loads), the original over it once decoded
+    // (the desktop's StagePicture, the one rule stagePictureOf — `item` is already the file on show, the raw while Raw is
+    // on; keyed by the file, so the Raw switch starts afresh)
     const pic = stagePictureOf(item, { feed: false, raw: false, original: false });
     if (pic?.light) {
       return (
         <div className="plb-lit">
-          <StagePicture url={pic.url} light={pic.light} className="plb-img" alt={item.id} />
+          <StagePicture key={pic.url} url={pic.url} light={pic.light} tile={pic.tile} className="plb-img" alt={item.id} />
         </div>
       );
     }
@@ -129,10 +130,17 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
 /** a reference's picture in a box at its shape (as large as the media area allows — container units): its
  *  no-background copy standing on the floor on --m-tile, or the original contained on #000 */
 function RefStage({ item, url, cut }: { item: LbItem; url: string; cut: boolean }) {
+  // LS1: its screen-sized picture first, the file over it once decoded (the desktop's rule: stagePictureOf on a reference —
+  // `url` is refStageOf's, the copy while `cut`, else the original)
+  const light = stagePictureOf(item, { feed: false, raw: false, original: !cut })?.light ?? null;
   return (
     <div className={`plb-box${cut ? " cut" : ""}`} style={{ "--ar": String(item.ar > 0 ? item.ar : 3 / 4) } as CSSProperties}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt={item.id} className="plb-img" draggable={false} />
+      {light ? (
+        <StagePicture key={url} url={url} light={light} className="plb-img" alt={item.id} />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt={item.id} className="plb-img" draggable={false} />
+      )}
     </div>
   );
 }

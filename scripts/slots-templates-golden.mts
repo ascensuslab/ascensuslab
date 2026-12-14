@@ -40,7 +40,7 @@ import { SLOT_COPY, templateRatioOf, templatesFor } from "@/components/character
 import { SLOTS, SLOT_TEMPLATES, isSlot, slotIsDefault, slotRole } from "@/lib/characterSlots";
 import { emptyAssets, type CharacterAsset, type CharacterWithAssets } from "@/lib/characters";
 import { BRAND } from "@/lib/brand";
-import { crispSrcSet, crispUrl, thumbUrl } from "@/lib/thumb";
+import { crispSrcSet, crispUrl, displayUrl, thumbUrl } from "@/lib/thumb";
 
 globalThis.fetch = (async (input: unknown) => {
   throw new Error(`the golden tried the network: ${String(input).slice(0, 80)}`);
@@ -305,7 +305,8 @@ const render = (c: CharacterWithAssets, phone: boolean) => renderToStaticMarkup(
   const noop = () => {};
   const lb = renderToStaticMarkup(h(Lightbox, { items, openKey: "face-front", onOpen: noop }));
   check("C6 TP1 REPIN (was Angles, \"16:9 · 2 / 8\", a strip of eight) the lightbox open on the second: the stored file on the stage (never the preview), \"Face · 01\", \"Ember · Templates · 3:4 · 2 / 3\", the arrows and the strip of three, Download original, Open original ↗ (the file)", [
-    lb.includes(`<img src="${esc(tplUrl("face-front"))}" alt="" class="lb-img" draggable="false"/>`), lb.includes('aria-label="Face · 01"'), lb.includes('<span class="meta">Ember · Templates · 3:4 · 2 / 3</span>'),
+    // LS1 REPIN (2026-12-14): the stored file's screen-sized picture first (never the 400 px preview), the file over it in the browser
+    lb.includes(`<img src="${esc(displayUrl(tplUrl("face-front")))}" alt="" class="lb-img lb-light" draggable="false" decoding="async" data-light="true"/>`), lb.includes('aria-label="Face · 01"'), lb.includes('<span class="meta">Ember · Templates · 3:4 · 2 / 3</span>'),
     count(lb, 'class="lb-arrow"'), count(lb, 'class="lb-th'), lb.includes("Download original"), lb.includes(`href="${esc(tplUrl("face-front"))}" target="_blank"`),
   ], [true, true, true, 2, 3, true, true]);
 }
