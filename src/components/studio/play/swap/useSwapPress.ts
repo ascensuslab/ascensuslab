@@ -32,10 +32,9 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import { SWAP_MODEL } from "@/lib/characterSwap/definition";
 import {
   CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_OWN_FIELDS, bulkFull, herThree, swapLikeFrom, swapSizedUsd, readSwapSettings, swapBlocked, swapBody, swapLegacySize, swapParamsOf, swapPlaces, swapPressBodies,
-  swapControlOf, swapMakerOf, swapNoteFor, swapOutfitOf, swapOutfitsIn, swapQualitiesOf, swapSentView, swapTakeUsd, type HerThree, type SwapMaker, type SwapQuality, type SwapReuse,
+  swapControlOf, swapLikeSizeOf, swapMakerOf, swapNoteFor, swapOutfitOf, swapOutfitsIn, swapQualitiesOf, swapSentView, swapTakeUsd, type HerThree, type SwapMaker, type SwapQuality, type SwapReuse,
 } from "@/lib/studio/characterSwap";
 import { LIKE_PICTURE, isShapeField, nearestShape, readStudioStamp, sentSettings, studioStarts, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
-import { offeredSizeField } from "@/lib/models/sizeClass";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { pressLook, readStoredLook } from "@/lib/characterSwap/look";
 import { readKrea2Config } from "@/lib/krea2/loras";
@@ -134,11 +133,13 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   const formValues: Record<string, FieldValue> = model ? { ...initialValues(model.fields), ...set } : {};
   const panel = model ? panelOf(model, formValues) : null;
   // each picture's size and rows for Seedream (Like picture 1 = that picture's own shape)
-  // CS3: Like picture 1 picks among Seedream's 2K tier (swapLikeFrom), as the Shape row's note says
+  // CS3: Like picture 1 picks among Seedream's 2K tier (swapLikeFrom), as the Shape row's note says; PL1: or the 1.5K / 1K
+  // tier picked under it, among the model's own sizes (the Studio's rows hide 1.5K)
+  const likeSize = swapLikeSizeOf(draft?.settings[CHARACTER_SWAP]?.likeSize);
   const likeOpts = useMemo(() => {
     const f = fields.find((x) => x.name === "size");
-    return swapLikeFrom(((f ? offeredSizeField(f, "image").options : null) ?? []) as Opt[]);
-  }, [fields]);
+    return swapLikeFrom(((f?.options ?? []) as Opt[]), likeSize);
+  }, [fields, likeSize]);
   const sized = places.map((place) => {
     const got = model ? sentSettings(model.fields, set, sizeOf(place.url), undefined, "image") : null;
     const dims = sizeOf(place.url);
@@ -252,6 +253,8 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     settings, qualities, places, her, model, panel, formValues, set, sentView, firstSent,
     /** PM1: the picked model's id ("" = Seedream 5.5 Edit) and name */
     makerId: seedream ? "" : makerId, makerName,
+    /** PL1: Like picture 1's size while Seedream follows the picture (null = a shape picked by hand, or another model) */
+    likeSize: seedream && set.size === LIKE_PICTURE ? likeSize : null,
     /** picture 1's size for Shape's Like picture 1 (undefined = still reading, null = none) */
     first: places[0] ? sizeOf(places[0].url) : null,
     // CS3: each picture at Seedream's price for its size (face, bust, body and the map = 4 pictures sent; PC2: + its outfit)

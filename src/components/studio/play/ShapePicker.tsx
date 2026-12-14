@@ -78,7 +78,7 @@ const tipSizes = (opts: readonly Opt[], shown: Map<Opt, Shown>) =>
     return x.title ? `${plain(x)} (${x.title.replace(/ px$/, "")})` : plain(x);
   }).join(" · ");
 
-export default function ShapePicker({ field, value, first, onPick, noPicture, kind, start, mode = "studio", likeFrom }: {
+export default function ShapePicker({ field, value, first, onPick, noPicture, kind, start, mode = "studio", likeFrom, likeSize }: {
   field: FieldSpec;
   /** pictures or videos: the most-used shapes of that kind first (none = the model's own order) */
   kind?: ShapeKind;
@@ -96,6 +96,8 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   onPick: (v: StudioValue) => void;
   /** CS3: the sizes Like picture 1 picks among (default: every size offered) */
   likeFrom?: <O extends { value: string | number }>(opts: readonly O[]) => O[];
+  /** PL1: Like picture 1's size, picked under it (Pose control on Seedream: 2K · 1.5K · 1K); none = no Size row there */
+  likeSize?: { value: string; options: readonly string[]; onPick: (v: string) => void };
 }) {
   const offered = offeredSizeField(field, kind, mode);
   const opts: Opt[] = offered.options ?? [];
@@ -126,8 +128,9 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   const begin = start && value === undefined ? startShapeOf(offered, kind) : undefined;
   const cur = offeredSizeValue(field, value ?? begin ?? (follows ? LIKE_PICTURE : (field.default as StudioValue | undefined)), kind, mode);
   const like = cur === LIKE_PICTURE;
-  // CS3: an engine may keep Like picture 1 to some of the sizes (Character swap: Seedream's 2K tier)
-  const resolved = like && first ? nearestShape(likeFrom ? likeFrom(opts) : opts, first.w, first.h) : null;
+  // CS3: an engine may keep Like picture 1 to some of the sizes (Character swap: Seedream's 2K tier); PL1: it picks among
+  // the model's own sizes (its 1.5K tier is one the Studio's rows do not offer)
+  const resolved = like && first ? nearestShape(likeFrom ? likeFrom((field.options ?? opts) as Opt[]) : opts, first.w, first.h) : null;
   const curOpt = like ? resolved : (opts.find((o) => String(o.value) === String(cur)) ?? null);
   const curGroup = curOpt ? groups.find((g) => g.opts.includes(curOpt)) : undefined;
   const firstR = first ? first.w / first.h : null;
@@ -202,8 +205,14 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
       </div>
       {tip ? <TipPop key={tip.id} tip={tip} /> : null}
       {like && resolved ? (
-        <div className="st-shapenote" title={shown.get(resolved)?.title ?? undefined}>
-          Like picture 1: {sizeLabel(resolved)}
+        <div className="st-shapenote" title={shown.get(resolved)?.title ?? `${String(resolved.value).replace(/[*x]/, "×")} px`}>
+          Like picture 1: {likeSize ? likeSize.value : sizeLabel(resolved)}
+        </div>
+      ) : null}
+      {like && likeSize ? (
+        <div className="st-shapesize">
+          <span className="l">Size</span>
+          <Seg label={`${field.label} size`} value={likeSize.value} options={likeSize.options.map((v) => ({ value: v, label: v }))} onPick={likeSize.onPick} />
         </div>
       ) : null}
       {!like && curGroup && curGroup.opts.length > 1 ? (
