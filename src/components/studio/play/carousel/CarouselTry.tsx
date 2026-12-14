@@ -38,7 +38,6 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { Icon } from "@/components/blueprints/bits";
 import { SaveButton } from "../session/SaveTries";
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import { toast } from "@/components/ui/feedback";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { zipFiles } from "@/lib/zip";
 import { CAROUSEL_NAME, usd } from "@/lib/studio/characterSwap";
@@ -122,10 +121,10 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
     if (!made.length || zipping) return;
     setZipping(true);
     try {
-      const res = await zipFiles(files, `carousel-try-${no}`);
-      if (res.skipped) toast({ kind: "err", title: `${res.skipped} of ${files.length} could not be fetched` });
-    } catch (e) {
-      toast({ kind: "err", title: "The carousel was not zipped", detail: e instanceof Error ? e.message : String(e) });
+      // DP1: the zip's progress, its end and any file not fetched are the running-jobs tray's row
+      await zipFiles(files, `carousel-try-${no}`, { from: `Carousel try ${no}` });
+    } catch {
+      // said on the tray's row
     } finally {
       setZipping(false);
     }

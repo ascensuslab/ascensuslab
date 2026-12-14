@@ -662,8 +662,8 @@ export default function SavedPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [selOn, panelOpen, picker]);
   // Download — the picked reels' files; then the picked outputs' rows (a second run — one busy state over both)
-  const dlReels = useDownloadSet("saved");
-  const dlOut = useDownloadSet("rows");
+  const dlReels = useDownloadSet("saved", "Saved");
+  const dlOut = useDownloadSet("rows", "Saved");
   const dl = { busy: dlReels.busy || dlOut.busy, download: dlReels.download };
   const setDownload = () =>
     void (async () => {

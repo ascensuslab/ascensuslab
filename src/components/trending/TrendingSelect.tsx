@@ -17,9 +17,9 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { TR_COPY, type SetBar as SetBarModel } from "@/components/trending/trendingModel";
 import { PANEL_COPY, selLineOf } from "@/components/trending/panel/panelModel";
-import { toast } from "@/components/ui/feedback";
 import { downloadUrl } from "@/lib/download";
-import { TRASH_COPY } from "@/lib/saved/trashModel";
+import { dlTitleOf } from "@/lib/downloads/model";
+import { startDownload } from "@/lib/downloads/store";
 import type { TrendingCopiedItemFile } from "@/lib/trending/types";
 import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
 import { tipAttrs } from "@/components/ui/HoverTips";
@@ -362,7 +362,8 @@ export function downloadChunksOf(items: readonly DownloadItem[]): DownloadItem[]
 *  items / 60 files a call; free, reused when already there, byte for byte), then ONE file directly (the lightbox's
 *  Download original) or a zip made in the browser (zip.ts zipFiles; in memory, ~1.2 GB at most). Saved's set
 *  downloads through the server zip (useDownloadSet("saved")); a Trending reel is not saved, so that route refuses it.
-*  Select mode stays on. */
+*  DP1: the whole download is a row of the running-jobs tray — the copy ("Copying 8 of 20 to our storage"), then the
+*  zip's steps, the end, or what failed (the row says it: no toast). Select mode stays on. */
 export function useTrendingDownload(): { download: (items: readonly DownloadItem[]) => Promise<void>; busy: boolean } {
   const [busy, setBusy] = useState(false);
   const live = useRef(false);
@@ -370,22 +371,30 @@ export function useTrendingDownload(): { download: (items: readonly DownloadItem
     if (!items.length || live.current) return;
     live.current = true;
     setBusy(true);
+    const copying = (n: number) => `Copying ${n} of ${items.length} to our storage`;
+    const job = startDownload({ title: `Trending · ${items.length} ${items.length === 1 ? "post" : "posts"}`, total: items.length, where: "browser", prepare: copying(0) });
     try {
       const files: TrendingCopiedItemFile[] = [];
+      let copied = 0;
       for (const part of downloadChunksOf(items)) {
         const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: part.map((it) => ({ id: it.id, media: it.slide !== undefined ? [it.slide] : it.post ? "all" : [0] })) }) });
         const d = (await res.json().catch(() => null)) as { files?: TrendingCopiedItemFile[]; error?: unknown } | null;
         if (!res.ok || !Array.isArray(d?.files)) throw new Error(typeof d?.error === "string" ? d.error : `the copy failed (HTTP ${res.status})`);
         files.push(...d.files);
+        copied += part.length;
+        job.set({ prepare: copying(copied) });
       }
-      if (files.length === 1) await downloadUrl(files[0]!.url);
-      else if (files.length > 1) {
+      if (files.length === 1) {
+        job.drop();
+        await downloadUrl(files[0]!.url);
+      } else if (files.length > 1) {
         const { zipFiles } = await import("@/lib/zip");
-        const { skipped } = await zipFiles(files.map((f) => ({ url: f.url, name: fileNameOf(f) })), "trending-originals");
-        if (skipped) toast({ title: `${skipped} of ${files.length} files couldn't be fetched`, detail: "skipped — the rest are in the zip" });
-      }
+        const list = files.map((f) => ({ url: f.url, name: fileNameOf(f) }));
+        job.set({ title: dlTitleOf("Trending", list.map((f) => f.name)) });
+        await zipFiles(list, "trending-originals", { job });
+      } else job.fail("none of the files could be copied");
     } catch (e) {
-      toast({ kind: "err", title: TRASH_COPY.notDownloaded, detail: e instanceof Error ? e.message : String(e) });
+      job.fail(e instanceof Error ? e.message : String(e));
     } finally {
       live.current = false;
       setBusy(false);

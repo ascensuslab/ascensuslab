@@ -69,7 +69,7 @@ export function useTrashView({ on, phone, shape }: { on: boolean; phone: boolean
   const compareItems = useMemo(() => (sel.size ? lightboxItemsOf(items.filter((it) => it.status === "done" && it.url && sel.has(rowIdOf(it))), items) : []), [sel, items]);
   const [busy, setBusy] = useState(false);
   const off = set.n === 0 || busy;
-  const dl = useDownloadSet();
+  const dl = useDownloadSet("rows", "Trash");
   const download = () => void dl.download(set.rows);
 
   const restore = async () => {

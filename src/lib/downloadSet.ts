@@ -4,8 +4,8 @@
 //   zipBatches     the plan's files cut into zips IN ORDER: at most 50 files and 500 MB a zip (a file over the byte cap
 //                  goes alone in its own zip — a zip is never refused for one big video)
 //   isSingle       exactly one file → it downloads directly (the original, as the lightbox's Download does), no zip
-//   downloadWords  the toast's line for several zips ("Downloading 120 files in 3 zips"); one zip → none
-//   readDownloadBody  the route's body: { ids | saved, plan?, first?, of?, pattern? } → what it asks, or the words refusing it
+//   readDownloadBody  the route's body: { ids | saved, plan?, first?, of?, pattern?, progress? } → what it asks, or the
+//                  words refusing it (DP1 `progress: true`: the zip's answer streams its steps as NDJSON — downloads/model.ts ZipLine)
 import { ZIP_MAX_FILES } from "@/lib/zip";
 
 /** one file of the plan: "<row id>#<n>" (or "<saved reel id>#<n>"), our storage URL, its name in the zip, its size */
@@ -47,11 +47,6 @@ export function zipBatches<F extends { bytes: number | null }>(files: readonly F
 export const isSingle = (plan: Pick<DownloadPlan, "files">): boolean => plan.files.length === 1;
 
 const count = (n: number) => n.toLocaleString("en-US");
-/** the toast's line for a download of several zips; one zip (or none) → null */
-export function downloadWords(n: number, zips: number): string | null {
-  if (zips <= 1) return null;
-  return `Downloading ${count(n)} ${n === 1 ? "file" : "files"} in ${count(zips)} zips`;
-}
 /** the line for the set's rows that are not done (running / failed — left out of the zip) */
 export const leftOutWords = (n: number): string => `${count(n)} not finished, left out`;
 
@@ -77,6 +72,8 @@ export type DownloadBody = {
   first: number;
   of: number | null;
   pattern: string | null;
+  /** DP1: the zip's answer as NDJSON lines, one per step (the tray's progress), the URL in the last */
+  progress: boolean;
 };
 const posInt = (v: unknown, max: number): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= max ? v : null);
 
@@ -95,10 +92,11 @@ export function readDownloadBody(raw: unknown): DownloadBody | { error: string }
     wants.push({ id: rows ? m[1].toLowerCase() : m[1], output: m[2] ? Number(m[2]) : null });
   }
   if (b.plan !== undefined && b.plan !== true) return { error: DOWNLOAD_ERR.body };
+  if (b.progress !== undefined && b.progress !== true) return { error: DOWNLOAD_ERR.body };
   const first = b.first === undefined ? 1 : posInt(b.first, 100_000);
   const of = b.of === undefined ? null : posInt(b.of, 100_000);
   if (first === null || (b.of !== undefined && of === null)) return { error: DOWNLOAD_ERR.body };
   const pattern = b.pattern === undefined ? null : (PATTERNS as readonly unknown[]).includes(b.pattern) ? (b.pattern as string) : undefined;
   if (pattern === undefined) return { error: DOWNLOAD_ERR.body };
-  return { kind: rows ? "rows" : "saved", wants, plan: b.plan === true, first, of, pattern };
+  return { kind: rows ? "rows" : "saved", wants, plan: b.plan === true, first, of, pattern, progress: b.progress === true };
 }

@@ -95,7 +95,7 @@
 //       name filterItems matches); feedKindShape on a recording builder (the kind backfill's shapes, the refused-path
 //       fallback); the wiring (loadOlder's query, hydrateFilter on feedKindShape, the sentinel inside .fd-scroll)
 //   (x) DL1 (2026-10-27 — opus5-changes/2026-10-27-download-set/BRIEF.md §D): Download a selection — zipBatches (the count
-//       cap, the byte cap, a file over it alone, the order), downloadWords, isSingle, readDownloadBody, exportNames' `at`
+//       cap, the byte cap, a file over it alone, the order), leftOutWords, isSingle, readDownloadBody, exportNames' `at`
 //       (a later zip counts on), downloadEntries (the pattern, a job's short id as its tag), savedEntries (the stored
 //       copies only), the MCP tool on the moved rules; the verbs' markup (Download {n} / Zipping… / off; the phone's icon;
 //       Saved's third verb) and where the Feed, the Trash and Saved place them; the flow (plan → one file direct / zips in
@@ -1890,7 +1890,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
 }
 
 // ── (x) DL1 (2026-10-27 — opus5-changes/2026-10-27-download-set/BRIEF.md §D): Download a selection — the pure rules
-//    (src/lib/downloadSet.ts zipBatches · downloadWords · isSingle · readDownloadBody; src/lib/exportEntries.ts
+//    (src/lib/downloadSet.ts zipBatches · leftOutWords · isSingle · readDownloadBody; src/lib/exportEntries.ts
 //    downloadEntries · savedEntries; zip.ts exportNames' `at`), the verbs' markup (SetButtons) and where the bars place them
 {
   const DS = await import("@/lib/downloadSet");
@@ -1907,7 +1907,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(x) zipBatches: a file over the cap goes alone, the order kept around it", ids(DS.zipBatches([f(1), f(2, 700 * MB), f(3), f(4)])), [["r1"], ["r2"], ["r3", "r4"]]);
   check("(x) zipBatches: bytes null counts 0; nothing → no zip; the caps given", [ids(DS.zipBatches([f(1, null), f(2, null)])), DS.zipBatches([]).length, ids(DS.zipBatches([f(1), f(2), f(3)], { maxFiles: 2, maxBytes: 10 * MB }))], [[["r1", "r2"]], 0, [["r1", "r2"], ["r3"]]]);
   check("(x) the defaults: 50 files, 500 MB", [ZP.ZIP_MAX_FILES, DS.DOWNLOAD_MAX_BYTES], [50, 500 * MB]);
-  check("(x) downloadWords: several zips → the line, one zip → none", [DS.downloadWords(120, 3), DS.downloadWords(1200, 24), DS.downloadWords(30, 1), DS.leftOutWords(2)], ["Downloading 120 files in 3 zips", "Downloading 1,200 files in 24 zips", null, "2 not finished, left out"]);
+  check("(x) leftOutWords (DP1: several zips are said on the tray's row, \"Zip 2 of 3\" — downloadWords' toast is gone)", [DS.leftOutWords(2), "downloadWords" in DS], ["2 not finished, left out", false]);
   check("(x) isSingle: exactly one file → the direct download", [DS.isSingle({ files: [f(1)] }), DS.isSingle({ files: [f(1), f(2)] }), DS.isSingle({ files: [] })], [true, false, false]);
   const U = "a0000000-0000-4000-8000-000000000001";
   const rb = DS.readDownloadBody({ ids: [U.toUpperCase(), `${U}#2`], plan: true });
@@ -1978,11 +1978,12 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     /<PhoneSetSaveButton [^\n]*\/>\s*\{ctTool\(true\)\}\s*<PhoneSetCompareButton [^\n]*\/>\s*<PhoneSetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} label=\{TRASH_COPY\.download\(set\.n\)\} onClick=\{downloadSet\} \/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
     /const downloadSet = \(\) => void dl\.download\(set\.rows\);/.test(next),
     /\{verb\("tr-copyset", 14\)\}\s*<SetCompareButton [^\n]*\/>\s*<SetDownloadButton n=\{set\.files\} busy=\{dl\.busy\} onClick=\{download\} \/>/.test(trash) /* SV4: the Trash's Download counts files */, /\{verb\("pri", 16\)\}\s*<PhoneSetCompareButton [^\n]*\/>\s*<PhoneSetDownloadButton [^\n]*\/>/.test(trash),
-    count(saved, "onDownload={setDownload} busy={dl.busy}"), /useDownloadSet\("saved"\)/.test(saved), /dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\)/.test(saved),
+    count(saved, "onDownload={setDownload} busy={dl.busy}"), /useDownloadSet\("saved", "Saved"\)/.test(saved), /dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\)/.test(saved),
   ], [true, true, true, true, true, 2, true, true]);
   const hook = readFileSync("src/components/feed/useDownloadSet.ts", "utf8");
-  check("(x) the flow: the plan first, one file → downloadUrl, else the zips one after another (await each), an anchor to the URL — never a blob of the zip", [
-    /plan: true/.test(hook), /if \(isSingle\(plan\)\) \{\s*await downloadUrl\(plan\.files\[0\]\.url\);/.test(hook), /for \(const b of batches\) \{\s*const z = await post/.test(hook), /openDownload\(z\.url\)/.test(hook), /blob|createObjectURL/i.test(hook.replace(/\/\/[^\n]*/g, "")),
+  // DP1 repin: one file drops the tray row first; each zip goes through zipWithSteps (its steps on the row)
+  check("(x) the flow: the plan first, one file → downloadUrl, else the zips one after another (await each, its steps on the tray row), an anchor to the URL — never a blob of the zip", [
+    /plan: true/.test(hook), /if \(isSingle\(plan\)\) \{\s*job\.drop\(\);\s*await downloadUrl\(plan\.files\[0\]\.url\);/.test(hook), /for \(const \[k, b\] of batches\.entries\(\)\) \{\s*job\.set\([^\n]*\);\s*const z = await zipWithSteps\(/.test(hook), /openDownload\(z\.url\)/.test(hook), /blob|createObjectURL/i.test(hook.replace(/\/\/[^\n]*/g, "")),
   ], [true, true, true, true, false]);
 }
 

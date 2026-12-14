@@ -23,6 +23,7 @@ import { useEffect, useState } from "react";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import { toast } from "@/components/ui/feedback";
 import { zipFiles } from "@/lib/zip";
+import { startDownload } from "@/lib/downloads/store";
 import { fmtClock, relTime } from "@/lib/trending/format";
 import type { TrendingCopiedItemFile, TrendingHighlight, TrendingHighlightMedia, TrendingMedia, TrendingProfileHighlightsAnswer } from "@/lib/trending/types";
 import { MediaStill } from "@/components/trending/TrendingGrid";
@@ -209,6 +210,9 @@ export function TrendingHighlights({
     const got: { n: number; f: TrendingCopiedItemFile }[] = [];
     let dead = 0;
     setB(hl.id, `Copying 0 of ${total}…`);
+    // DP1: the whole download is a row of the running-jobs tray (the copy, the zip, a dead story by name)
+    const copying = (n: number) => `Copying ${n} of ${total} from the agency`;
+    const job = startDownload({ title: `@${handle} · ${hl.title || "highlight"} · ${total} ${total === 1 ? "story" : "stories"}`, total, where: "browser", prepare: copying(0) });
     try {
       for (let i = 0; i < total; i += CHUNK_FILES) {
         const chunk = hl.media.slice(i, i + CHUNK_FILES).map((_, k) => i + k);
@@ -225,10 +229,12 @@ export function TrendingHighlights({
             } catch (e2) {
               if (e2 instanceof CopyFail && [401, 404, 409].includes(e2.status)) throw e2;
               dead++;
+              job.fileFailed(`${handle}-highlight-${slugOf(hl.title)}-${n + 1}`, "could not be copied from the agency");
             }
           }
         }
         setB(hl.id, `Copying ${got.length + dead} of ${total}…`);
+        job.set({ prepare: copying(got.length + dead) });
       }
       if (got.length === 0) throw new Error("none of its files could be fetched from the agency");
       setB(hl.id, "Zipping…");
@@ -238,13 +244,11 @@ export function TrendingHighlights({
         highlight: { id: hl.id, title: hl.title, original_url: hl.original_url || null, scraped_at: hl.scraped_at || null, scraped_by: hl.scraped_by || null },
         files: got.map(({ n }, k) => ({ file: list[k].name, story: n + 1, kind: hl.media[n].kind, taken_at: hl.media[n].taken_at, duration_seconds: hl.media[n].duration_seconds })),
       };
-      const { skipped } = await zipFiles(list, `${handle}-highlight-${slugOf(hl.title)}`, manifest);
-      const miss = dead + skipped;
-      if (miss) toast({ title: `${miss} of ${total} files couldn't be fetched`, detail: "skipped — the rest are in the zip" });
+      await zipFiles(list, `${handle}-highlight-${slugOf(hl.title)}`, { manifest, job });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      if (/exceed|1\.2 ?GB/i.test(msg)) toast({ title: "Too big for one zip", detail: msg });
-      else failed(e, "Nothing was downloaded");
+      // the row says why (a gone highlight also reloads the list, as a single story's download does)
+      job.fail(e instanceof Error ? e.message : String(e));
+      if (e instanceof CopyFail && (e.status === 409 || e.status === 404)) state.reload();
     } finally {
       setB(hl.id, null);
     }

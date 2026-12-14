@@ -1429,11 +1429,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     try {
       if (files.length === 1) await downloadUrl(files[0].url);
       else {
-        const { skipped } = await zipFiles(files, `${namePart(sessions.open?.name ?? "tries") || "tries"}.zip`);
-        if (skipped) toast({ kind: "err", title: `${skipped} could not be fetched`, detail: "The rest are in the zip." });
+        // DP1: the zip's progress, its end and any file not fetched are the running-jobs tray's row
+        await zipFiles(files, namePart(sessions.open?.name ?? "tries") || "tries", { from: sessions.open?.name || "Studio" });
       }
-    } catch (e) {
-      toast({ kind: "err", title: "Not downloaded", detail: e instanceof Error ? e.message : String(e) });
+    } catch {
+      // said on the tray's row
     } finally {
       setZipping(false);
     }

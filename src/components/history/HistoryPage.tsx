@@ -258,10 +258,10 @@ export default function HistoryPage() {
     if (of > files.length) toast({ kind: "ok", ...zipCapToast(of) });
     zipping.current = true;
     try {
-      const res = await zipFiles(files, `${r.workflow.replace(/[^\w.-]+/g, "-").replace(/^-|-$/g, "") || "run"}-${r.short}`);
-      if (res.skipped) toast({ kind: "err", title: `${res.skipped} of ${files.length} could not be fetched` });
-    } catch (e) {
-      toast({ kind: "err", title: "Could not zip the run", detail: e instanceof Error ? e.message : String(e) });
+      // DP1: the zip's progress, its end and any file not fetched are the running-jobs tray's row
+      await zipFiles(files, `${r.workflow.replace(/[^\w.-]+/g, "-").replace(/^-|-$/g, "") || "run"}-${r.short}`, { from: `History · ${r.short}` });
+    } catch {
+      // said on the tray's row
     } finally {
       zipping.current = false;
     }

@@ -2,7 +2,8 @@
 // src/lib/zipServer.ts the STORE zip, src/lib/exportEntries.ts the entries). Offline: the zip is written into memory and
 // read back with jszip (a real reader: CRCs, sizes, names).
 //   A  readExportPattern + exportNames (the default pattern, empty words dropping out, padding, repeats, extensions)
-//   B  writeStoreZip: the files byte for byte (STORE), UTF-8 names, an unreadable file skipped, the size cap
+//   B  writeStoreZip: the files byte for byte (STORE), UTF-8 names, an unreadable file skipped, the size cap; DP1 the
+//      steps it tells as it goes (each file's bytes, the file written, the skip)
 //   C  exportEntries + sourceNameOf (jobs, a carousel in slide order, "<id>#n", jobs not done skipped)
 //   npm run export:golden
 const zip = await import("@/lib/zip");
@@ -76,6 +77,29 @@ const UID = "11111111-1111-4111-8111-111111111111";
   check("B a real reader opens it: every file byte for byte (CRC-32 checked), the UTF-8 name kept", files.every((f, i) => got[i].equals(f.data)) && Object.keys(z.files).length === 3, Object.keys(z.files));
   check("B STORE, no compression (originals are never re-encoded): the zip is the files + headers", out.length === files.reduce((t, f) => t + f.data.length, 0) + files.reduce((t, f) => t + 30 + 16 + 46 + 2 * Buffer.byteLength(f.name), 0) + 22);
   check("B crc32 = the reference value", zs.crc32(Buffer.from("123456789")) === 0xcbf43926);
+  // DP1: what the writer tells as it goes (the route streams it to the tray): each file's bytes, the file written, a skip
+  const heard: string[] = [];
+  let heardBytes = 0;
+  await zs.writeStoreZip(
+    [...files.map((f) => ({ name: f.name, read: async () => chunked(f.data) })), { name: "04_dead.png", read: async () => { throw new Error("HTTP 404"); } }],
+    async () => {},
+    new Date("2026-10-12T10:20:30Z"),
+    zs.ZIP_MAX_BYTES,
+    (e) => (e.t === "bytes" ? void (heardBytes += e.n) : void heard.push(e.t === "file" ? `file ${e.name} ${e.size}` : `skip ${e.name} ${e.why}`)),
+  );
+  check("B DP1 the steps heard: each file once written (its size), the skip with its reason, every byte", eq(heard, [...files.map((f) => `file ${f.name} ${f.data.length}`), "skip 04_dead.png HTTP 404"]) && heardBytes === files.reduce((t, f) => t + f.data.length, 0), { heard, heardBytes });
+  // DP1: the route's NDJSON — the real writer's steps through zipProgressStream, read back line by line
+  const readAll = async (st: ReadableStream<Uint8Array>) => (await new Response(st).text()).split("\n").filter(Boolean).map((l) => JSON.parse(l) as { t: string; [k: string]: unknown });
+  const lines = await readAll(zs.zipProgressStream(async (on) => {
+    const r = await zs.writeStoreZip([...files.map((f) => ({ name: f.name, read: async () => chunked(f.data) })), { name: "04_dead.png", read: async () => { throw new Error("HTTP 404"); } }], async () => {}, new Date(), zs.ZIP_MAX_BYTES, on);
+    on({ t: "finish" });
+    return { url: "https://storage.ascensuslab.com/exports/u/x.zip", written: r.written };
+  }));
+  const ps = lines.filter((l) => l.t === "p");
+  const kinds = lines.map((l) => l.t).filter((t, i, a) => t !== "p" || a[i - 1] !== "p"); // a run of p lines as one
+  check("B DP1 zipProgressStream: p lines as the files are written (done up to 3, the bytes summed), the skip, fin, then end with the URL and the count", eq(kinds, ["p", "skip", "fin", "end"]) && eq(ps[ps.length - 1], { t: "p", done: 3, bytes: files.reduce((t, f) => t + f.data.length, 0) }) && eq(lines[lines.length - 1], { t: "end", url: "https://storage.ascensuslab.com/exports/u/x.zip", files: 3 }), lines.map((l) => JSON.stringify(l)));
+  const bad = await readAll(zs.zipProgressStream(async () => { throw new Error("storage refused"); }, (e) => `The zip failed: ${(e as Error).message}`));
+  check("B DP1 zipProgressStream: a failure is the last line (the route's words)", eq(bad, [{ t: "err", error: "The zip failed: storage refused" }]), bad);
   let threw = "";
   await zs.writeStoreZip([{ name: "big.bin", read: async () => chunked(bytes(5000, 3)) }], async () => {}, new Date(), 1000).catch((e: Error) => { threw = e.message; });
   check("B past the size cap → stops with the words (export fewer at a time)", /export fewer files at a time/.test(threw), threw);
