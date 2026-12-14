@@ -33,8 +33,11 @@ export function usdOfRow(rowUsd: unknown, outputs: Obj | null): number {
   const b = Number(outputs?.usd);
   return Number.isFinite(b) && b > 0 ? b : 0;
 }
-/** the run as the list reads it: its inputs (what the press asked), its step rows, and whether it has ended */
-export type RunRead = { inputs: Obj; steps: readonly StepRead[]; ended: boolean };
+/** RI2 (2026-12-14): the run's wait for the worker — when it was made, when the worker took it (null: not yet), and,
+ *  while it waits, the account's runs going and the ones made before it still waiting (the browser's read, RLS) */
+export type RunQueue = { createdAt: string | null; startedAt: string | null; going: number; ahead: number };
+/** the run as the list reads it: its inputs (what the press asked), its step rows, whether it has ended, its wait */
+export type RunRead = { inputs: Obj; steps: readonly StepRead[]; ended: boolean; queue?: RunQueue | null };
 
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -363,13 +366,37 @@ export function scLiveSteps(run: RunRead): LiveStep[] {
   return listOf(keep, run);
 }
 
+// ── RI2: the wait for the worker ─────────────────────────────────────────────────────────────────────────────────
+/** how many of one account's runs the worker runs at once (src/trigger/workflowRun.ts concurrency.perKey) */
+export const ACCOUNT_RUNS_AT_ONCE = 10;
+/** a wait shorter than this is not kept as a row once the run has started (the worker's usual start) */
+export const QUEUE_KEPT_MS = 30_000;
+/** what the run is waiting behind, in words. Pure. */
+export function queueWords(going: number, ahead: number): string {
+  const at = `${ACCOUNT_RUNS_AT_ONCE} at a time`;
+  if (ahead > 0) return `${ahead} of your runs ahead of it · ${going} going, ${at}`;
+  if (going >= ACCOUNT_RUNS_AT_ONCE) return `${going} of your runs going, ${at}`;
+  return "The worker is starting it";
+}
+/** The wait as the list's first row: running ("Waiting in line", its live time from the press) until the worker takes
+ *  the run; after, a wait of QUEUE_KEPT_MS or more stays as a done row ("Waited in line", how long). A run that ended
+ *  without starting, or a run not read with its times, has none. Pure. */
+export function queueStepOf(run: RunRead): LiveStep | null {
+  const q = run.queue;
+  if (!q?.createdAt) return null;
+  if (!q.startedAt) return run.ended ? null : { key: "queue", name: "Waiting in line", line: queueWords(q.going, q.ahead), state: "running", startedAt: q.createdAt };
+  const waited = Date.parse(q.startedAt) - Date.parse(q.createdAt);
+  return Number.isFinite(waited) && waited >= QUEUE_KEPT_MS ? { key: "queue", name: "Waited in line", state: "done", startedAt: q.createdAt, finishedAt: q.startedAt } : null;
+}
+
 /** the engines whose tries show their steps */
 export const hasLiveSteps = (model: string | null | undefined): boolean => model === HW_ENGINE || model === SC_ENGINE;
-/** an engine try's run as the step list (null: an engine that shows none). Pure. */
+/** an engine try's run as the step list, its wait first (null: an engine that shows none). Pure. */
 export function liveStepsOf(model: string | null | undefined, run: RunRead): LiveStep[] | null {
-  if (model === HW_ENGINE) return hwLiveSteps(run);
-  if (model === SC_ENGINE) return scLiveSteps(run);
-  return null;
+  const list = model === HW_ENGINE ? hwLiveSteps(run) : model === SC_ENGINE ? scLiveSteps(run) : null;
+  if (!list) return null;
+  const q = queueStepOf(run);
+  return q ? [q, ...list] : list;
 }
 /** what the steps have cost so far (null: nothing billed yet). Pure. */
 export function liveTotalOf(steps: readonly StepRead[]): number | null {
