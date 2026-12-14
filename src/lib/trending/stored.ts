@@ -36,6 +36,7 @@ import { readItem, readProfile } from "@/lib/trending/shape";
 import { STORE_MIGRATION, VISIBLE_FILTER, askCopies, isUnrecoverable, copyDemand, enqueueCopies, upsertHighlights, type CopyStatus, type StoredFile } from "@/lib/trending/store";
 import { accountTypesFresh, profileTypesOf, storedAccountTypes } from "@/lib/trending/accountTypes";
 import { timedPart } from "@/lib/serverTiming";
+import { parallel } from "@/lib/parallel";
 import type { ProfilesTimings } from "@/lib/trending/profilesTiming";
 import { libraryMultipliersRaw, roundViral, sampleOfRow, withLibraryViral } from "@/lib/trending/libraryViral";
 import { decodeOffset, encodeOffset, orderIds, type ListSort, type OrderRow } from "@/lib/trending/order";
@@ -94,6 +95,9 @@ export type StoredItemRow = {
   copy_status?: CopyStatus;
   copy_attempts?: number;
 };
+/** OL2: ids in one getMany read (a PostgREST `in` list rides in the URL), and how many of those reads run at once */
+export const GET_MANY_CHUNK = 100;
+export const GET_MANY_LANES = 4;
 export const ITEM_READ_COLS = "id, raw, files, status, models_done, source, profile_handle, profile_models, agency_created_at, copy_status, copy_attempts";
 
 /** the ids of these rows whose copy a view / a read asks for (pure) */
@@ -623,14 +627,30 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
       if (row) askFor([row]);
       return row ? itemOut(row) : null;
     },
+    // OL2 (2026-12-14): the chunks of GET_MANY_CHUNK side by side, GET_MANY_LANES at a time (one after the other before:
+    // GET /api/originals' 200 ids were two reads in a row, twice). The answers are then taken in CHUNK order, as the
+    // one-after-the-other loop took them: the same Map in the same order, the same asks (askFor per chunk, in order), and
+    // a failed chunk throws when the loop reaches it (the chunks before it asked for, those after it not; they were read).
     async getMany(ids) {
       const out = new Map<string, TrendingItem>();
       const list = [...new Set(ids)];
-      for (let i = 0; i < list.length; i += 100) {
-        const { data, error } = await admin.from("trending_items").select(ITEM_READ_COLS).in("id", list.slice(i, i + 100)).is("deleted_at", null).gt("media_count", 0);
-        if (error) storeFail(error, "items read");
-        askFor((data ?? []) as StoredItemRow[]);
-        for (const r of (data ?? []) as StoredItemRow[]) {
+      const parts: string[][] = [];
+      for (let i = 0; i < list.length; i += GET_MANY_CHUNK) parts.push(list.slice(i, i + GET_MANY_CHUNK));
+      type Answer = { rows: StoredItemRow[] } | { error: Parameters<typeof storeFail>[0] } | { thrown: unknown };
+      const answers: Answer[] = parts.map(() => ({ rows: [] }));
+      await parallel(parts, GET_MANY_LANES, async (part, i) => {
+        try {
+          const { data, error } = await admin.from("trending_items").select(ITEM_READ_COLS).in("id", part).is("deleted_at", null).gt("media_count", 0);
+          answers[i] = error ? { error } : { rows: (data ?? []) as StoredItemRow[] };
+        } catch (e) {
+          answers[i] = { thrown: e };
+        }
+      });
+      for (const a of answers) {
+        if ("thrown" in a) throw a.thrown;
+        if ("error" in a) storeFail(a.error, "items read");
+        askFor(a.rows);
+        for (const r of a.rows) {
           const it = itemOut(r);
           if (it) out.set(it.id, it);
         }

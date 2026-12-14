@@ -8,13 +8,25 @@
 // still looked up by its URL in the items' media, alone, with one warning naming the layout.
 // `realIdsOfStored` (GET /api/originals): the ids behind stored ids (segId), the same way — the candidates by id, then
 // segId; no LIKE (~32 s an id).
+// OL2 (2026-12-14, docs/changes/2026-12-14-originals-lookup-ol2.md): `originalItems` is GET /api/originals' read. The
+// stored ids' candidates are read BESIDE the items of the ids as sent (they waited for that read before), and only for
+// the ids without a colon: every real id has one (all 218,760 on 2026-12-14) and segId writes none, so the candidates of
+// an id with a colon never matched (`segId(candidate) === id` can't hold). The ids without one are still read as they
+// are too (in the same round: the mock source's ids, `m-<hash>`, have none), and a candidate only answers for an id that
+// read did not find — today's answer, in 2 rounds instead of up to 4 + the store's chunks one after the other.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MAX_ORIGINALS, candidateIdsOfPath, chunksOf, idCandidatesOfStored, originKey, pathShapeOf, segId, storagePathOf } from "@/lib/originals";
+import { parallel } from "@/lib/parallel";
+import { timedPart, type Timings } from "@/lib/serverTiming";
+import type { TrendingSource } from "@/lib/trending/source";
+import type { TrendingItem } from "@/lib/trending/types";
 
 const HOSTS = ["https://storage.ascensuslab.com/", "https://storage.realstagram.ai/"];
 /** ids in one by-id read (a PostgREST `in` list rides in the URL) */
 export const ID_CHUNK = 100;
+/** OL2: how many of realIdsOfStored's reads run at once (GET /api/originals' 200 ids ≈ 4 reads: one round) */
+export const ID_LANES = 4;
 
 type MediaRow = { id: string; media: { url?: string }[] | null };
 
@@ -72,11 +84,42 @@ export async function realIdsOfStored(admin: SupabaseClient, stored: readonly st
   const cands = stored.map(idCandidatesOfStored);
   const all = [...new Set(cands.flat())];
   const there = new Set<string>();
-  await Promise.all(
-    chunksOf(all, ID_CHUNK).map(async (part) => {
+  await parallel(chunksOf(all, ID_CHUNK), ID_LANES, async (part) => {
+    try {
       const { data } = await admin.from("trending_items").select("id").in("id", part);
       for (const r of (data ?? []) as { id: string }[]) there.add(r.id);
-    }),
-  );
+    } catch {
+      // a read that throws: null for its ids, as a failed one
+    }
+  });
   return stored.map((s, i) => cands[i].find((id) => there.has(id) && segId(id) === s) ?? null);
+}
+
+/** GET /api/originals' Server-Timing (measure only): gate (the session + the lock check) · direct (the items of the ids
+ *  as sent) · cands (the stored ids' candidates, beside it) · more (the items behind the stored ids found) · json · bytes
+ *  (the body's size, in the dur field) · n (the items answered) · rounds (DB rounds in a row after the gate: 1 or 2) */
+export const ORIGINALS_TIMING_PARTS = ["gate", "direct", "cands", "more", "json", "bytes", "n", "rounds"] as const;
+export type OriginalsPart = (typeof ORIGINALS_TIMING_PARTS)[number];
+
+/** the stored ids worth a candidate read: no colon (a real id has one), an underscore (segId's mark), no `%` */
+export const storedFormOf = (id: string): boolean => !id.includes(":") && id.includes("_") && !id.includes("%");
+
+/** The items behind `ids` (GET /api/originals): the ids as sent (source.getMany) and, BESIDE that read, the real ids of
+ *  the stored ones (storedFormOf → realIdsOfStored); then the items of the real ids whose stored id the first read did
+ *  not find. The answer of OL1's route (the ids as sent, then the not-found stored ids' candidates, then their items),
+ *  the same Map in the same order; a failed items read throws as before. */
+export async function originalItems(source: Pick<TrendingSource, "getMany">, admin: SupabaseClient, ids: readonly string[], t?: Timings<OriginalsPart>): Promise<TrendingItem[]> {
+  const stored = ids.filter(storedFormOf);
+  const [got, real] = await Promise.all([
+    timedPart(t, "direct", () => source.getMany([...ids])),
+    stored.length ? timedPart(t, "cands", () => realIdsOfStored(admin, stored)) : Promise.resolve([] as (string | null)[]),
+  ]);
+  if (t) t.rounds = 1;
+  const want = real.filter((r, i): r is string => !!r && !got.has(stored[i]));
+  if (want.length) {
+    const more = await timedPart(t, "more", () => source.getMany(want));
+    for (const [id, it] of more) got.set(id, it);
+    if (t) t.rounds = 2;
+  }
+  return [...got.values()];
 }
