@@ -26,7 +26,7 @@ import { strict as assert } from "node:assert";
 import { readFileSync, statSync } from "node:fs";
 import {
   HW_VIDEO_TOTAL_S, HW_VIDEOS_MAX, hwVideoRoleOf, hwVideosOf,
-  HW_CLAY_MODEL, HW_CLAY_USD_PER_S, clayUsdOf, hwClayPrompt, hwHasScene, HW_CLIP_MAX_S, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_REF_KEYS, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
+  HW_CLAY_MODEL, HW_CLAY_USD_PER_S, clayUsdOf, hwClayPrompt, hwHasScene, HW_CLIP_MAX_S, HW_CONTROL_DEFAULT, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_REF_KEYS, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
   HW_BODY_PARTS, HW_BODY_WORDS, HW_OUTFITS_MAX, HW_SORT_FORMAT, HW_SORT_MAX_PICS, HW_SORT_MODEL, HW_SORT_SYSTEM, HW_SOUND_LINE, hwBodyWordsOf, hwHourglassOf, hwNeedsSort, hwSortAsk, hwSortList, hwSortPics, hwSortedOf,
   type HwAsk, type HwOutfit, type HwRefs,
 } from "@/lib/happywan/model";
@@ -662,13 +662,17 @@ await ok("S1 the engine: a Video Studio engine; her pictures by default as round
 await ok("S2 the bar's settings round-trip; picks are hers only while she is picked; the outfit keeps its Library words", () => {
   assert.deepEqual(readHwSettings(undefined), HW_DEFAULTS);
   assert.equal(HW_DEFAULTS.control, "depthFace", "HFD9: the depth map + face is the default");
-  assert.deepEqual(HW_CONTROLS.map((c) => c.key), ["skeleton", "depth", "depthFace", "clay", "none"]);
-  assert.deepEqual(HW_CONTROLS.map((c) => c.label), ["Skeleton", "Depth map", "Depth map + face", "3D previs", "None"]);
+  // OF2 (12-14 05:55Z "add a star to depth map plus face and skeleton … put them on the top"): the two ★ first
+  assert.deepEqual(HW_CONTROLS.map((c) => c.key), ["depthFace", "skeleton", "depth", "clay", "none"]);
+  assert.deepEqual(HW_CONTROLS.map((c) => c.label), ["Depth map + face", "Skeleton", "Depth map", "3D previs", "None"]);
+  assert.deepEqual(HW_CONTROLS.map((c) => !!c.star), [true, true, false, false, false]);
   // HFD9: Depth map + face is the default; OF1 (05:25Z "I think both are useful"): Skeleton loses "Testing" too, and both
-  // say when each is the better one
-  assert.deepEqual(HW_CONTROLS.map((c) => c.tag ?? ""), ["", "Testing", "", "Testing", "Testing"]);
-  assert.match(HW_CONTROLS[0].says, /Best when her body is very different from the reel girl's/);
-  assert.match(HW_CONTROLS[2].says, /Best when her body is close to the reel girl's: the movement follows the reel more exactly\./);
+  // say when each is the better one; OF2: the other three keep "Testing"
+  assert.deepEqual(HW_CONTROLS.map((c) => c.tag ?? ""), ["", "", "Testing", "Testing", "Testing"]);
+  assert.equal(HW_CONTROLS[0].key, HW_CONTROL_DEFAULT, "the default on top");
+  assert.match(HW_CONTROLS[1].says, /DWPose skeleton/);
+  assert.match(HW_CONTROLS[1].says, /Best when her body is very different from the reel girl's/);
+  assert.match(HW_CONTROLS[0].says, /Best when her body is close to the reel girl's: the movement follows the reel more exactly\./);
   assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, control: "clay" })).control, "clay");
   assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, control: "depthFace" })).control, "depthFace");
   assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, control: "depth" })).control, "depth");

@@ -80,17 +80,19 @@ export const HW_STEP = { clip: "clip", points: "points", mask: "mask", driver: "
 
 // ── what drives her movement (HW2: a pick, open to more) ────────────────────────────────────────────────────────────
 export type HwControl = "skeleton" | "depth" | "depthFace" | "clay" | "none";
-export const HW_CONTROLS: readonly { key: HwControl; label: string; tag?: string; maxSeconds: number; says: string }[] = [
-  { key: "skeleton", label: "Skeleton", maxSeconds: HW_CLIP_MAX_S, says: "SAM 3 finds her in the reel; her area goes dark with her pose skeleton drawn in, the room stays. Best when her body is very different from the reel girl's: only the skeleton shows, so her body comes from her pictures." },
+export const HW_CONTROLS: readonly { key: HwControl; label: string; star?: true; tag?: string; maxSeconds: number; says: string }[] = [
+  { key: "depthFace", label: "Depth map + face", star: true, maxSeconds: 15, says: "The depth map with only her face marks on it (lips, eyes, brows), so her mouth follows the speech. No face found = plain depth. Best when her body is close to the reel girl's: the movement follows the reel more exactly." },
+  { key: "skeleton", label: "Skeleton", star: true, maxSeconds: HW_CLIP_MAX_S, says: "SAM 3 finds her in the reel; her area goes dark with her DWPose skeleton drawn in (body, hands, face), the room stays. Best when her body is very different from the reel girl's: only the skeleton shows, so her body comes from her pictures." },
   { key: "depth", label: "Depth map", tag: "Testing", maxSeconds: 15, says: "The reel as a grey depth map (Depth Anything V3 on WaveSpeed): the room and her outline, no colours." },
-  { key: "depthFace", label: "Depth map + face", maxSeconds: 15, says: "The depth map with only her face marks on it (lips, eyes, brows), so her mouth follows the speech. No face found = plain depth. Best when her body is close to the reel girl's: the movement follows the reel more exactly." },
   { key: "clay", label: "3D previs", tag: "Testing", maxSeconds: 15, says: "The reel as a grey 3D clay previs (Wan 3.0 at 480p): a blank dummy with only a jaw opening, the place as grey clay." },
   { key: "none", label: "None", tag: "Testing", maxSeconds: 15, says: "HappyWan watches the reel itself." },
 ];
 /** HFD9 (the owner 12-14 03:31Z: "ad testing tag to all except the depthmap + face which should be added as default and is
  *  like good and working"): Depth map + face is the default. OF1 (05:25Z: "I think both are useful … Skeleton is useful if
  *  the body doesn't match at all, but depth map plus face is useful if it almost matches the body because the movement is
- *  going to be more accurate"): Skeleton loses its "Testing" tag; each says when it is the better one */
+ *  going to be more accurate"): Skeleton loses its "Testing" tag; each says when it is the better one. OF2 (05:55Z: "add a
+ *  star to depth map plus face and skeleton … The other three, add testing, and put them on the top"): the two carry the
+ *  ★ and come first, Depth map + face (the default) on top; the other three keep "Testing" */
 export const HW_CONTROL_DEFAULT: HwControl = "depthFace";
 export const hwControlOf = (v: unknown): HwControl => HW_CONTROLS.find((c) => c.key === v)?.key ?? HW_CONTROL_DEFAULT;
 /** a control that drives her with the depth map (and gets the scene description) */

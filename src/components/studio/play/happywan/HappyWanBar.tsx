@@ -43,10 +43,12 @@ const SOURCE = "Trending, Saved and your tries on the right: drag one in, or pre
 /** HW2: what drives her movement — the Studio's dropdown (a status = its tag), open to more options. HFD5 (the owner 12-13
  *  06:08Z: "it should show the previews … the original video and then the … method beside it … a small preview"): each
  *  option's clip — one Isa reel (the round-3 test's, Trending 7450) beside what the control makes of it; None = the reel */
-// (with its clip the option's hover words would cover the list: the clip shows it, the words go)
+// (with its clip the option's hover words would cover the list: the clip shows it, the words go). OF2 (the owner 12-14
+// 05:55Z: "add a star to depth map plus face and skeleton"): a starred one carries ★ after its name, as her ★ pictures do
 const CONTROL_OPTIONS = HW_CONTROLS.map((x) => {
   const preview = hwControlPreview(x.key);
-  return { value: x.key, label: x.label, note: x.tag, ...(preview ? { preview } : { tip: { name: x.label, say: x.says } }) };
+  const label = x.star ? `${x.label} ★` : x.label;
+  return { value: x.key, label, note: x.tag, ...(preview ? { preview } : { tip: { name: label, say: x.says } }) };
 });
 
 export function HwBlock({ c, hasHer, reelReady, incoming, incomingMore, aim, onAdd, onHerPhotos, onLibrary, onPickHer, onOpen }: {

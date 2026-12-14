@@ -336,9 +336,9 @@ export function ScDetail() {
   );
 }
 
-/** HW1: what each Control runs, in the right pane (HFD9: its label, order and tag come from HW_CONTROLS) */
+/** HW1: what each Control runs, in the right pane (HFD9: its label, order and tag come from HW_CONTROLS; OF2: its ★ too) */
 const HW_CONTROL_ROWS: Record<HwControl, { icon: ReactNode; name: string; model: string }> = {
-  skeleton: { icon: ToolIcon.cutout(14), name: "Skeleton: her skeleton over the room", model: "SAM 3 video · Atlas" },
+  skeleton: { icon: ToolIcon.cutout(14), name: "Skeleton: her skeleton over the room", model: "SAM 3 video · Atlas + DWPose" },
   depth: { icon: Icon.film(14), name: "Depth map of the reel", model: "Depth Anything V3 · WaveSpeed" },
   depthFace: { icon: Icon.film(14), name: "Depth map + face: her lip, eye and brow marks on it", model: "Depth Anything V3 · WaveSpeed" },
   clay: { icon: Icon.film(14), name: "3D previs: a grey clay dummy", model: "Wan 3.0 480p · Atlas" },
@@ -375,7 +375,7 @@ export function HwDetail() {
       {HW_CONTROLS.map((c) => {
         const r = HW_CONTROL_ROWS[c.key];
         const price = controlUsdOf(HW_CLIP_MAX_S, c.key);
-        return row(r.icon, r.name, r.model, price ? `${usd(price)} ${per}` : "Free", c.tag);
+        return row(r.icon, r.name, r.model, price ? `${usd(price)} ${per}` : "Free", c.tag ?? (c.star ? "★" : undefined));
       })}
       <div className="bp-mgrp">2 · The video</div>
       {row(Icon.film(14), "Her, from her pictures + outfit", "HappyWan Reference-to-video", `480p ${usd(HW_480_USD_PER_S)}/s × 2`)}
