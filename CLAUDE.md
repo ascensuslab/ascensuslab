@@ -69,6 +69,11 @@ RunPod account). Each has a Claude Code agent on his own machine; this folder is
   `npm run trigger:deploy` by hand (Fable did, once, during the switch). Deploy verify: the `/login` etag flips on
   www.ascensuslab.com, then `node design/showcase/prod-api-session-check.mjs` (sharp + ffmpeg routes 200, a storage-Origin
   POST 403) — `design/` is untracked, copy it from a machine that has it.
+- **Landing on the half hour (DB2 — Daniel, 2026-12-14: "Batch every 30 minutes").** Approved changes reach `main` only at
+  **:00 and :30** (by :05 / :35), all together: one push from a machine, pull requests merged back to back. Ships at once
+  instead: Daniel's "now", a fix for something broken live, the revert of a red run. A push that starts no deploy (only
+  `docs/**`, a top-level `*.md`, `supabase/**`, `scripts/ops/**`) may land any time. Why and how:
+  `docs/WORKING_TOGETHER.md` "Landing on the half hour".
 - **No paid generation by agents or by Fable**: Daniel runs the paid gates in the UI; Fable verifies via the DB (service
   key / Management API), R2 HEAD and ffmpeg. One ≈ $0.01 LLM call is allowed in a walk when the brief says so.
 - `src/lib/wan/**` prompt wording is Daniel's: `npm run wan:golden` stays byte-identical (7/7); wording changes only
