@@ -134,7 +134,8 @@ const STEPS: Record<EngineKindOf, { icon: ReactNode; name: string; model: string
     { icon: ToolIcon.depth(14), name: "Blurred depth map + skeleton (a Control)", model: "Depth Anything V2 + SAM 3 + DWPose", price: usd(SWAP_PRICES.depth + SWAP_PRICES.sam) },
     { icon: ToolIcon.depth(14), name: "Previs (a Control)", model: "Seedream 5.5 Edit · 1K", price: usd(SWAP_PRICES.previs) },
     { icon: Icon.spark(13), name: "Meta prompt", model: POSE_WRITER_NAME, price: `≈ ${usd(SWAP_PRICES.writer)}` },
-    { icon: ToolIcon.swap(14), name: "Swap", model: "Seedream 5.5 Edit", price: usd(SWAP_PRICES.swap) },
+    // PM1: the model picked under Control ("Generate with"; Seedream 5.5 Edit unless another is picked)
+    { icon: ToolIcon.swap(14), name: "Swap", model: "Seedream 5.5 Edit, or the model picked", price: `from ${usd(SWAP_PRICES.swap)}` },
   ],
   video: [
     { icon: ToolIcon.keyframe(14), name: "Keyframe", model: "Gemini 4 Neon", price: `≈ ${usd(VIDEO_PRICES.neon)}` },
@@ -184,7 +185,7 @@ export function SwapDetail({ kind }: { kind: EngineKindOf }) {
         </div>
       ))}
       <p className="vp-note">
-        {kind === "image" ? "Every step shows in the try as it runs: the Control's map, the prompt and what Seedream got." : "Every step stays in the try. Stop before the video to check its prompt, or run straight through."}
+        {kind === "image" ? "Every step shows in the try as it runs: the Control's map, the prompt and what the model got." : "Every step stays in the try. Stop before the video to check its prompt, or run straight through."}
       </p>
     </>
   );

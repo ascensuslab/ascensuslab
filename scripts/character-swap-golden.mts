@@ -49,7 +49,7 @@ import { systemWorkflow } from "@/lib/workflows/system";
 import { registry } from "@/lib/workflows/nodes";
 import { MEDIA_OPS } from "@/lib/workflows/nodes/media";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
-import { characterSwap, paragraphOf, previsFields, previsSizeOf, promptOf, seedreamFormat, seedreamParams, swapCheck } from "@/lib/recipes/characterSwap";
+import { characterSwap, paragraphOf, previsFields, previsSizeOf, promptOf, seedreamFormat, seedreamParams, swapCallFields, swapCheck } from "@/lib/recipes/characterSwap";
 import { ARIA_LOOK, NEON_MOTION, swapPrompt } from "@/lib/reels/prompts";
 import { motionAgainDefinition } from "@/lib/characterSwap/video";
 import { definition as videoSwapDefinition } from "@/lib/characterSwap/videoDefinition";
@@ -58,8 +58,9 @@ import {
   NO_LOOK_NOTE, CHARACTER_SWAP, herThree, markedRuns, readSwapSettings, readSwapStamp, swapBlocked, swapBody, swapChange, swapPressUsd, swapMatchesUsd, swapSettingsValue, SWAP_CONTROLS, swapControlOf, matchesOfControl, controlNameOf,
   swapOutfitsIn, swapNoteFor, swapNoteSet, SWAP_NOTE_MAX, swapRetry, swapReuse, swapSettingsLine, swapSize, swapTryOf, usd, writeAgainAskedDefinition, writeAgainDefinition, swapPressBodies, SWAP_STOP_AFTER, SWAP_PRICES,
   swapParamsOf, swapWithParam, swapLegacySize, swapSentView, SWAP_PHOTO_TOKEN, SWAP_OWN_FIELDS, swapLikeFrom, seedreamEditUsd, swapSizedUsd,
-  swapModelDraftOf, swapSettingRows, swapSentLabels,
+  swapModelDraftOf, swapSettingRows, swapSentLabels, swapMakerOf, swapWithMaker, swapTakeUsd,
 } from "@/lib/studio/characterSwap";
+import { MAKERS, makerForRun, makerOf } from "@/lib/describeGenerate/generators";
 import { moveItem } from "@/lib/studio/moveItem";
 import { tagsIn } from "@/lib/studio/tags";
 import { readCharacterFields } from "@/lib/charactersServer";
@@ -492,7 +493,7 @@ ok(swapSize(opts, { quality: "2K", shape: "picture" }, { w: 1080, h: 1920 }) ===
 ok(swapSize(opts, { quality: "4K", shape: "9:16" }) === null, "P a shape the quality does not offer");
 ok(swapSettingsLine(readSwapSettings(undefined)) === "2K · the picture's shape" && swapSettingsLine(readSwapSettings({ quality: "4K", shape: "1:1" })) === "4K · 1:1", "P the folded line");
 ok(JSON.stringify(readSwapSettings(undefined).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ match: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ match: "x" }).matches) === '["pose"]', "P Match: Pose unless Body was picked (MD1; a draft or stamp of one match)");
-ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ matches: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body"], stop: true, params: {}, note: "", outfits: {}, notes: {} }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body"], stop: true, params: {}, note: "", outfits: {}, notes: {} }), "P CS2 one match (no Both): a draft kept with both opens on Pose, the default; the draft's value round-trips");
+ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ matches: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body"], stop: true, params: {}, note: "", outfits: {}, notes: {} }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body"], stop: true, params: {}, note: "", outfits: {}, notes: {}, maker: "" }), "P CS2 one match (no Both): a draft kept with both opens on Pose, the default; the draft's value round-trips");
 // CS2 (12-13, the owner: "Instead of match body pose, do … the same thing we did with motion control where we show the
 // preview of how it looks"): the match is picked by ONE Control — Depth map = Pose, Room only = Body; no Both (the owner
 // 12-13: "just do either not both option")
@@ -505,7 +506,7 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["skeleton"]) === "skelet
   controlNameOf("body") === "Room only" && controlNameOf("pose") === "Depth map" && controlNameOf("skeleton") === "Blurred depth map + skeleton" && controlNameOf("previs") === "Previs", "P CS2 the Control is the match underneath (round trip; Both, Room only (PC1: no longer offered; its old tries keep the name) or an unknown pick = Depth map, the default)");
 {
   const bar = readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8");
-  ok(/<Menu wide label="What Seedream follows" value=\{swapControlOf\(settings\.matches\)\} options=\{CONTROL_OPTIONS\} onPick=\{\(v\) => onSettings\(\{ \.\.\.settings, matches: matchesOfControl\(v\) \}\)\} \/>/.test(bar) &&
+  ok(/<Menu wide label="What the model follows" value=\{swapControlOf\(settings\.matches\)\} options=\{CONTROL_OPTIONS\} onPick=\{\(v\) => onSettings\(\{ \.\.\.settings, matches: matchesOfControl\(v\) \}\)\} \/>/.test(bar) &&
     !/toggleMatch|matchInfo\(true\)|SWAP_MATCHES/.test(bar.slice(bar.indexOf("export function SwapFoot"))), "P CS2 the foot's first row: Control, the Studio's dropdown with previews (no Body · Pose buttons, no ⓘ, no hint line)");
   const bits = readFileSync("src/components/blueprints/bits.tsx", "utf8");
   ok(/"image" in shown \?/.test(bits) && /<img key=\{shown\.image\} src=\{shown\.image\} alt="" \/>/.test(bits), "P CS2 the Menu's preview takes a still picture as well as a clip");
@@ -534,7 +535,7 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["skeleton"]) === "skelet
   ok(JSON.stringify(seedreamParams({ output_format: "jpeg", background: "opaque", prompt: "x", reference_images: ["y"], size: "1*1", "Bad Key": 1, seed: 7 })) === JSON.stringify({ background: "opaque", seed: 7 }) &&
     seedreamFormat({ output_format: "jpeg" }) === "jpeg" && seedreamFormat({ output_format: "gif" }) === "png" && seedreamFormat(undefined) === "png", "CS3 the recipe passes the bar's rows to Seedream under what it fills; the output format png or jpeg, else png");
   const recipeSrc = readFileSync("src/lib/recipes/characterSwap.ts", "utf8");
-  ok(/\.\.\.seedreamParams\(input\("params"\)\),\n\s+reference_images:/.test(recipeSrc) && /output_format: seedreamFormat\(input\("params"\)\),/.test(recipeSrc), "CS3 the swap step: the rows first, the engine's own fields over them");
+  ok(/\.\.\.seedreamParams\(r\.params\), reference_images: r\.refs,/.test(recipeSrc) && /output_format: seedreamFormat\(r\.params\),/.test(recipeSrc), "CS3 the swap step: the rows first, the engine's own fields over them (PM1: swapCallFields, Seedream 5.5 Edit's branch)");
   const v = swapSentView({ place: placeP.url, her: { face: "F", bust: "B", body: null }, match: "skeleton", look: null, sent: { size: "1536*2730", output_format: "jpeg", prompt: "x" }, count: 2 });
   ok(v.model === "Seedream 5.5 Edit" && v.control?.label === "Blurred depth map + skeleton" && v.control.preview !== null && "image" in v.control.preview &&
     JSON.stringify(v.refs.map((r) => [r.tag, r.url, !!r.made])) === JSON.stringify([["img1", placeP.url, true], ["img2", "F", false], ["img3", "B", false]]) &&
@@ -1145,6 +1146,42 @@ function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
   const qr = swapTryOf(run("running", qSteps.slice(0, 1), q.inputs), 1, place, { qwen21: true });
   ok(qr.status === "running" && JSON.stringify(qr.sent) === JSON.stringify(["F", "B", "E"]) && qr.reader === "Gemini 3.8 Flash", "Q21 before the GPU step: her pictures as the character step picked them, the writer named");
   ok(swapRetry({ ...qt, steps: qt.steps.map((x) => (x.key === "swap" ? { ...x, state: "failed" as const } : x)) }).reuse.paragraph === "WORDS", "Q21 Try again after a failed GPU job reuses Gemini's words (only Qwen 2.1 runs again)");
+}
+// ── PM1 (2026-12-14, the owner: "make the pose control be able to take more models … GPT, Nano, Grok … the favorites"):
+//    the swap's model is picked; Seedream 5.5 Edit (none picked) keeps exactly its fields ──
+{
+  ok(swapMakerOf("") === "" && swapMakerOf(SWAP_MODEL) === "" && swapMakerOf("openai/gpt-image-2.6-flare/edit") === "openai/gpt-image-2.6-flare/edit" && swapMakerOf("bad id") === "" && swapMakerOf(3) === "", "PM1 the picked model as kept: Seedream or none = \"\", an Atlas id kept, anything else dropped");
+  const s0 = readSwapSettings({ "p.background": "auto" });
+  const s1 = swapWithMaker(s0, "google/nano-banana-2/edit-developer");
+  ok(s1.maker === "google/nano-banana-2/edit-developer" && JSON.stringify(s1.params) === "{}" && swapWithMaker(s1, "google/nano-banana-2/edit-developer") === s1 && swapWithMaker(s1, SWAP_MODEL).maker === "", "PM1 another model picked: the old model's hand-set rows go; the same pick changes nothing; Seedream = none");
+  ok(readSwapSettings(swapSettingsValue(s1)).maker === s1.maker && !("maker" in swapSettingsValue(s0)) && readSwapSettings({}).maker === "", "PM1 the pick round-trips in the draft (none = not written)");
+  const req = { id: "r", place: { url: S("p.jpg"), kind: "image" as const, label: "", from: "" }, characterId: "c", her: { face: "F", bust: "B1", body: "B2" }, size: "3:4", tries: 1, settings: { quality: "2K" as const, shape: "picture" as const, match: "skeleton" as const } };
+  const b1 = swapBody({ ...req, maker: { id: "google/nano-banana-2/edit-developer", name: "Nano Banana 2 Dev", spec: "" } });
+  ok(b1.inputs.maker === "google/nano-banana-2/edit-developer" && b1.inputs.makerName === "Nano Banana 2 Dev" && !("makerSpec" in b1.inputs) && b1.studio.settings.maker === "google/nano-banana-2/edit-developer", "PM1 the run carries the model, its name (and its fields when read from its schema); the stamp keeps the pick");
+  const b0 = swapBody(req);
+  ok(!("maker" in b0.inputs) && !("makerName" in b0.inputs) && !("maker" in b0.studio.settings), "PM1 Seedream 5.5 Edit (none picked): the run's inputs as before");
+  ok(["maker", "makerName", "makerSpec"].every((k) => definition.inputs.some((i) => i.key === k && !i.required)), "PM1 the outline takes maker · makerName · makerSpec (optional)");
+  // the call
+  const r = { refs: ["MAP", "F", "B1", "B2"], prompt: "P", size: "1776*2368", params: { background: "auto", output_format: "jpeg" }, characterId: "c" };
+  ok(JSON.stringify(swapCallFields(makerOf(SWAP_MODEL), r)) === JSON.stringify({ model: SWAP_MODEL, background: "auto", reference_images: ["MAP", "F", "B1", "B2"], prompt: "P", size: "1776*2368", output_format: "jpeg", characterId: "c" }), "PM1 Seedream 5.5 Edit's call: exactly its fields of before (rows, pictures, prompt, size, format, her)");
+  const gpt = swapCallFields(makerOf("openai/gpt-image-2.6-flare/edit"), { ...r, size: "1024x1536", params: { quality: "high", n: 4, images: "x" } });
+  ok(JSON.stringify(gpt) === JSON.stringify({ model: "openai/gpt-image-2.6-flare/edit", images: ["MAP", "F", "B1", "B2"], prompt: "P", size: "1024x1536", quality: "high", moderation: "low", output_format: "png", characterId: "c" }), `PM1 GPT Image: its pictures field, its W*H size, its fixed fields under the bar's rows, never a count: ${JSON.stringify(gpt)}`);
+  const nano = swapCallFields(makerOf("google/nano-banana-2/edit-developer"), { ...r, size: "3:4", params: { aspect_ratio: "3:4", resolution: "2k" } });
+  ok(JSON.stringify(nano) === JSON.stringify({ model: "google/nano-banana-2/edit-developer", images: ["MAP", "F", "B1", "B2"], prompt: "P", aspect_ratio: "3:4", resolution: "2k", characterId: "c" }), `PM1 Nano Banana: no size field, its ratio and resolution from its rows: ${JSON.stringify(nano)}`);
+  const read = makerForRun("acme/new-model/edit", "image_urls|6|ratio");
+  const other = swapCallFields(read, { ...r, size: "3:4", params: { aspect_ratio: "3:4", image_urls: "x", num_images: 2 } });
+  ok(JSON.stringify(other) === JSON.stringify({ model: "acme/new-model/edit", image_urls: ["MAP", "F", "B1", "B2"], prompt: "P", aspect_ratio: "3:4", characterId: "c" }), `PM1 a model read from its schema (makerSpec): its own pictures field; no count: ${JSON.stringify(other)}`);
+  ok(previsSizeOf("3:4") === "864*1152" && previsSizeOf("16:9") === "1424*800" && previsSizeOf("1024x1536") === "832*1248", "PM1 the Previs map follows another model's ratio or W*H at 1K");
+  // the price
+  ok(swapTakeUsd(null, "1776*2368", 4) === seedreamEditUsd("1776*2368", 4) && swapTakeUsd(makerOf(SWAP_MODEL), "1776*2368", 4) === seedreamEditUsd("1776*2368", 4), "PM1 Seedream's take: its own price as before");
+  ok(swapTakeUsd(makerOf("google/nano-banana-2/edit-developer"), "3:4", 4, { resolution: "2k" }) === 0.042 && swapTakeUsd(makerOf("google/nano-banana-2/edit-developer"), "3:4", 4, { resolution: "4k" }) === 0.056 && swapTakeUsd(makerOf("openai/gpt-image-2.6-flare/edit"), "1024x1536", 4) > 0, "PM1 another model's take: its price at its resolution (Describe & generate's table)");
+  ok(MAKERS.some((m) => m.id.startsWith("xai/grok")) && makerOf("xai/grok-imagine-image-2.0-developer/edit").max === 3, "PM1 Grok Image 2.0 Dev takes 3 pictures: Pose control (map + face + bust + body) is refused with it (makerRefused)");
+  // the recipe
+  const { calls } = await press({ ...base, match: "pose", maker: "google/nano-banana-2/edit-developer", makerName: "Nano Banana 2 Dev", size: "3:4", params: { aspect_ratio: "3:4", resolution: "2k" } });
+  const m = calls.find((c) => c.key === "swaps")!;
+  ok(m.fields?.model === "google/nano-banana-2/edit-developer" && JSON.stringify(m.fields?.images) === JSON.stringify([S("d.png"), "F", "B1", "B2"]) && m.fields?.aspect_ratio === "3:4" && m.fields?.resolution === "2k" && !("size" in (m.fields ?? {})) && !("reference_images" in (m.fields ?? {})), `PM1 the run calls the picked model with its own fields: ${JSON.stringify(m.fields)}`);
+  const bar = readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8");
+  ok(/<EnginePicker kind="image" modelsOnly task="image-to-image" label="Generate with" value=\{s\.makerId \|\| SWAP_MODEL\} onPick=\{\(id\) => onSettings\(swapWithMaker\(settings, id\)\)\} \/>/.test(bar) && /label: `\$\{s\.makerName\} settings`/.test(bar), "PM1 the bar: Generate with under Control (Describe & generate's picker: ★ favourites first), the picked model's Settings");
 }
 if (fails.length) {
   console.error(`character-swap golden: ${fails.length} failed, ${pass} passed`);

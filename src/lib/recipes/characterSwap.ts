@@ -16,6 +16,11 @@
 // writer is Gemini 3.8 Flash (POSE_WRITER) with the bar's Note after its user message; an outfit from her Library goes
 // to Seedream after her body picture, the prompt naming its image and its Library words. PC2: the writer sees the outfit
 // as its last picture and writes it in full instead of the photo's clothes (Describe & generate's clothing).
+// PM1 (2026-12-14, the owner: "make the pose control be able to take more models … the favorites"): the swap is made by
+// the picked model (`maker`, its fields `makerSpec` as the Studio read them: Describe & generate's makers); Seedream 5.5
+// Edit (none picked) keeps exactly its fields; another model gets its own pictures field, the prompt, its size when it
+// takes a "W*H" and its own rows as the bar set them (`params`: aspect ratio, resolution, quality …).
+import { makerFields, makerForRun, type Maker } from "@/lib/describeGenerate/generators";
 import { POSE_WRITER, SWAP_DEPTH, SWAP_MAX_TAKES, SWAP_MODEL, SWAP_NEON, SWAP_SAM, SWAP_SLUG, SWAP_VERSION } from "@/lib/characterSwap/definition";
 import { lookOf } from "@/lib/characterSwap/look";
 import { PREVIS_PROMPT, pcNoteOf, pcPromptFor, samFields, neonFields, readMatch, swapPromptFor } from "@/lib/characterSwap/templates";
@@ -49,9 +54,10 @@ export const poseMachineOf = (inputs: Readonly<Record<string, unknown>>): RunMac
 /** PC4 (the owner, 12-14: "previs needs to use lowest possible setting to save on cost right? 1k", then "1k"): Seedream
  *  5.5 Edit's 1K presets (its Atlas schema; $0.028 a picture against 2K's $0.043) */
 export const PREVIS_SIZES = ["1024*1024", "1152*864", "864*1152", "1424*800", "800*1424", "1248*832", "832*1248", "1568*672"] as const;
-/** the 1K preset nearest the swap's shape ("1776*2368" → "864*1152"); a size that does not read = square. Pure. */
+/** the 1K preset nearest the swap's shape ("1776*2368" → "864*1152"; PM1: another model's "3:4" too); a size that does
+ *  not read = square. Pure. */
 export function previsSizeOf(size: unknown): string {
-  const m = typeof size === "string" ? /^(\d+)\s*[*x×]\s*(\d+)$/.exec(size.trim()) : null;
+  const m = typeof size === "string" ? /^(\d+(?:\.\d+)?)\s*[*x×:]\s*(\d+(?:\.\d+)?)(?:@\w+)?$/.exec(size.trim()) : null;
   const want = m && +m[1] > 0 && +m[2] > 0 ? Math.log(+m[1] / +m[2]) : 0;
   const ratio = (s: string) => { const [w, h] = s.split("*").map(Number); return Math.log(w / h); };
   return PREVIS_SIZES.reduce((best, s) => (Math.abs(ratio(s) - want) < Math.abs(ratio(best) - want) ? s : best), PREVIS_SIZES[0] as string);
@@ -79,6 +85,21 @@ export function seedreamParams(v: unknown): Record<string, string | number | boo
   return out;
 }
 /** CS3: the output format the bar picked (png or jpeg), else the engine's own. Pure. */
+/** PM1: how many pictures a call makes — never a row a run sends (each try is its own call) */
+const COUNT_FIELDS = new Set(["n", "num_images", "num_outputs", "batch_size", "number_of_images"]);
+/** PM1: the picked model's call for one take: Seedream 5.5 Edit's fields exactly as before when it is the model; another
+ *  model's pictures field (at most what it takes), the prompt, its "W*H" size when it takes one, its fixed fields
+ *  (Describe & generate's table), then its own rows as the bar set them (never its pictures, never a count). Pure. */
+export function swapCallFields(maker: Maker, r: { refs: readonly unknown[]; prompt: unknown; size: unknown; params: unknown; characterId: unknown }): Record<string, unknown> {
+  if (maker.id === SETTINGS.swapModel) {
+    return { model: SETTINGS.swapModel, ...seedreamParams(r.params), reference_images: r.refs, prompt: r.prompt, size: r.size, output_format: seedreamFormat(r.params), characterId: r.characterId ?? null };
+  }
+  const own = Object.fromEntries(Object.entries(seedreamParams(r.params)).filter(([k]) => k !== maker.images && k !== maker.lead && !COUNT_FIELDS.has(k)));
+  const base = makerFields(maker, { refs: r.refs as readonly string[], prompt: r.prompt, size: maker.size === "wh" ? r.size : "", characterId: r.characterId });
+  const { characterId, ...call } = base;
+  return { ...call, ...own, characterId };
+}
+
 export const seedreamFormat = (v: unknown): string => {
   const f = v && typeof v === "object" ? (v as Record<string, unknown>).output_format : null;
   return f === "png" || f === "jpeg" ? f : SETTINGS.swapFormat;
@@ -225,17 +246,11 @@ export const characterSwap: Recipe = {
     const para = await code("paragraph", paragraphOf, { text: neonText, given: givenParagraph, prompt: givenPrompt });
     const sp = await code("swapPrompt", promptOf, { match, look, paragraph: para.paragraph, prompt: givenPrompt, takes: input("takes"), pc: true, outfit: outfitWords, outfitAt });
 
-    const swaps = await map<number>("swaps", sp.takes, () => ({
-      model: SETTINGS.swapModel,
-      // SS1: the pictures changed on a try go as they are, in their order
-      // CS3: Seedream's other rows as the bar set them (its Atlas schema: output format, background …), under what the engine fills
-      ...seedreamParams(input("params")),
-      reference_images: refs,
-      prompt: sp.prompt,
-      size: input("size"),
-      output_format: seedreamFormat(input("params")),
-      characterId,
-    }));
+    // SS1: the pictures changed on a try go as they are, in their order
+    // CS3: Seedream's other rows as the bar set them (its Atlas schema: output format, background …), under what the engine fills
+    // PM1: the picked model (none = Seedream 5.5 Edit), its own fields
+    const maker = makerForRun(input("maker") ?? SETTINGS.swapModel, input("makerSpec"));
+    const swaps = await map<number>("swaps", sp.takes, () => swapCallFields(maker, { refs, prompt: sp.prompt, size: input("size"), params: input("params"), characterId }));
     const got = await code("swapCheck", swapCheck, { urls: swaps.url, errors: swaps.skippedErrors });
     return {
       swaps: got.urls ?? [], depth: depthUrl || null, mask: maskUrl || null, room: match === "body" && image1 !== depthUrl ? image1 : null,
