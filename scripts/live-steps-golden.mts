@@ -44,7 +44,8 @@ ok("the plan per Control, the scene only with the tick and a Control that has on
   assert.equal(hwPlanOf({ control: "depthFace", scene: false }).join(","), "clip,depth,depthFit,faceMarks,prompt,video");
   assert.equal(hwPlanOf({ control: "clay", scene: true }).join(","), "clip,clay,clayFit,scene,prompt,video");
   assert.equal(hwPlanOf({ control: "none", scene: true }).join(","), "clip,prompt,video");
-  assert.equal(hwPlanOf({ control: "skeleton", scene: true }).join(","), "clip,points,mask,driver,prompt,video");
+  // OF7 (the owner 12-14 07:34Z): the Skeleton gets the scene description too
+  assert.equal(hwPlanOf({ control: "skeleton", scene: true }).join(","), "clip,points,mask,driver,scene,prompt,video");
   // an own prompt without {scene} asks no scene (readHwAsk)
   assert.equal(hwPlanOf({ control: "depth", scene: true, prompt: "my words" }).join(","), "clip,depth,depthFit,prompt,video");
   assert.equal(hwPlanOf({ control: "depth", scene: true, prompt: "my words {scene}" }).join(","), "clip,depth,depthFit,scene,prompt,video");
@@ -161,6 +162,13 @@ ok("OF3: the props read in words (what each replaces) and named Prop after the o
   const l = hwLiveSteps({ inputs: { control: "none", sort: true }, steps, ended: true });
   assert.match(l.find((s) => s.key === HW_STEP.sort)!.text!, /Prop picture 3: a black motorcycle · replaces the white scooter\nProp picture 4: a pink cup · added to the scene$/);
   assert.deepEqual(l.find((s) => s.key === HW_STEP.video)!.media!.map((m) => m.label).slice(1), ["@Image1 · Face", "@Image2 · Body", "@Image3 · Outfit", "@Image4 · Prop"]);
+});
+ok("OF8: what the read adds to the prompt's lines, after the props", () => {
+  const steps: StepRead[] = [
+    row("sort", "done", { outputs: { json: { body: {}, wear: "", her: [], outfits: [], props: [], additions: [{ line: "MOVEMENT", text: "She sits on the bike, then rides off." }, { line: "SETTING", text: "  " }, "x"] } } }),
+  ];
+  const l = hwLiveSteps({ inputs: { control: "none", sort: true }, steps, ended: true });
+  assert.match(l.find((s) => s.key === HW_STEP.sort)!.text!, /^Added to MOVEMENT: She sits on the bike, then rides off\.$/);
 });
 ok("the skeleton's steps; the 3D previs shows its own prompt; her 360° videos after the driver", () => {
   const sk = hwLiveSteps({

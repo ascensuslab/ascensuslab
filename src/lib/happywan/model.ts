@@ -102,8 +102,10 @@ export const HW_CONTROL_DEFAULT: HwControl = "depthFace";
 export const hwControlOf = (v: unknown): HwControl => HW_CONTROLS.find((c) => c.key === v)?.key ?? HW_CONTROL_DEFAULT;
 /** a control that drives her with the depth map (and gets the scene description) */
 export const hwIsDepth = (c: HwControl): boolean => c === "depth" || c === "depthFace";
-/** HFD7: a control whose driver keeps no colours or light (the depth maps, the 3D previs): it gets the scene description */
-export const hwHasScene = (c: HwControl): boolean => hwIsDepth(c) || c === "clay";
+/** HFD7: a control whose driver keeps no colours or light (the depth maps, the 3D previs): it gets the scene description.
+ *  OF7 (the owner 12-14 07:34Z: "i think setting text should also be in the skeleton so add that too"): the Skeleton too
+ *  (its driver shows the room, but not what it is or how it changes); None stays without it */
+export const hwHasScene = (c: HwControl): boolean => hwIsDepth(c) || c === "clay" || c === "skeleton";
 /** the longest clip for a control (SAM 3: 10 s; the others: 15 s) */
 export const hwMaxSecondsOf = (c: HwControl): number => HW_CONTROLS.find((x) => x.key === c)?.maxSeconds ?? HW_CLIP_MAX_S;
 /** the longest clip any control takes (the bar's reel place keeps this much) */
@@ -263,7 +265,18 @@ const HW_BODY_ARE: Readonly<Record<"bust" | "waist" | "hips" | "thighs", readonl
 /** the reader's answer: her body graded (null = not read) and in words, how she wears the outfit (the owner 12-14 04:14Z:
  *  "describe the clothing and how it should fit her, how much cleavage is shown"), the added pictures' jobs and the
  *  outfits' words (by URL) */
-export type HwSorted = { grades: HwBody | null; body: string; wear: string; her: Record<string, HwSeen>; outfits: Record<string, string>; props?: Record<string, HwPropSeen> };
+export type HwSorted = { grades: HwBody | null; body: string; wear: string; her: Record<string, HwSeen>; outfits: Record<string, string>; props?: Record<string, HwPropSeen>; additions?: HwAddition[] };
+/** OF8 (the owner 12-14 07:29Z: "the reference gemini should have more context, it reads also the scene description and has
+ *  control over the full prompt where it think its natural to add stuff"; 07:29Z "but it must usually not change the parts
+ *  that work"; 07:41Z "yes looks good lets do this" on the test /mnt/project-files/motion-picture-jobs-1214/finisher-test/):
+ *  the read also sees the scene and the prompt, and may add short sentences to these lines only — the code appends them
+ *  (never a word of the prompt changes) and drops one with a tag the prompt lacks, a sound or body-shrinking word */
+export const HW_ADD_LINES = ["OUTFIT", "PROPS", "MOVEMENT", "SETTING"] as const;
+export type HwAddLine = (typeof HW_ADD_LINES)[number];
+export type HwAddition = { line: HwAddLine; text: string };
+export const HW_ADD_MAX = 300;
+export const HW_ADD_PER_LINE = 2;
+const HW_ADD_BAN = /\b(says?|said|words?|voice|music|songs?|sings?|singing|sounds?|smaller|slim|slimmer|thin|petite|flat)\b/i;
 /** OF3: the reader's read of one prop: the object in words, and what it takes the place of in the reel frame ("" = nothing:
  *  it is added to the scene) */
 export type HwPropSeen = { what: string; replaces: string };
@@ -297,6 +310,8 @@ Grade each part on its own: a big bust or wide hips never make another part bigg
 
 The reel frame (when the message names one) is one frame of the video she will be put into. It is context only: it shows how the video is framed, how much of her body is in view (her face and chest, from the waist up, her whole body) and her pose. The woman in it is NOT her: never describe her, her body, her face, her hair or her clothes, never use her for the grades or the "her" list, and never take clothes from her; only the objects around her may be named in "replaces". In "wear", describe the outfit as it will be seen in that framing: what is in view first and in the most detail (in a chest-up frame: the neckline, the cleavage, how it sits across her bust and shoulders), and what is out of view only in a few words or not at all. Never mention the frame, the framing, the camera or the video in "wear": only her and the outfit.
 
+"additions": the message also gives the scene of the reel and the prompt the generator gets, line by line (its BODY words, the "wear" sentence and where each prop goes are filled in from your answer). Add only what makes this prompt fit this reel and her better, at most two short sentences for each of these lines: "OUTFIT" (how her outfit sits and moves in what she does in this reel, for example the jacket hanging open as she leans on the handlebars), "PROPS" (how she holds, sits on or uses each prop in this reel), "MOVEMENT" (what she does in this reel, in order, in plain words, for example she sits on the bike, then rides off down the road; never what she says), "SETTING" (how she fits in the place: where she stands or sits and what the light does on her skin and her outfit). Use only the @Image and @Video tags the prompt already has. Never repeat, soften or contradict a line of the prompt: her face, hair, body and size come only from her pictures, her clothes only from the outfit pictures and the notes, the sound only from @Video1 (never add speech, words, a voice, music or sounds). Never describe the woman in the reel. An empty list when nothing would help.
+
 Answer only with the JSON.`;
 /** the reader's JSON (Gemini's structured output) */
 export const HW_SORT_FORMAT = {
@@ -307,7 +322,7 @@ export const HW_SORT_FORMAT = {
     schema: {
       type: "object",
       additionalProperties: false,
-      required: ["body", "her", "outfits", "wear", "props"],
+      required: ["body", "her", "outfits", "wear", "props", "additions"],
       properties: {
         body: {
           type: "object",
@@ -332,6 +347,11 @@ export const HW_SORT_FORMAT = {
         props: {
           type: "array",
           items: { type: "object", additionalProperties: false, required: ["picture", "what", "replaces"], properties: { picture: { type: "integer" }, what: { type: "string" }, replaces: { type: "string" } } },
+        },
+        // OF8: a few reel-specific sentences for the lines the code allows (appended, never replacing a word)
+        additions: {
+          type: "array",
+          items: { type: "object", additionalProperties: false, required: ["line", "text"], properties: { line: { type: "string", enum: [...HW_ADD_LINES] }, text: { type: "string" } } },
         },
       },
     },
@@ -413,7 +433,45 @@ export function hwSortedOf(json: unknown, p: { body: readonly string[]; her: rea
     const replaces = oneLine(s(x.replaces), 120).replace(/[.;,:]+$/, "");
     if (url && (what || replaces) && !out.props[url]) out.props[url] = { what, replaces };
   });
+  // OF8: at most two per line, each one sentence-shaped; the tags are checked when the prompt is built (hwAddTo)
+  const adds: HwAddition[] = [];
+  for (const x of Array.isArray(o.additions) ? o.additions : []) {
+    if (!isObj(x)) continue;
+    const line = HW_ADD_LINES.find((l) => l === x.line);
+    const text = oneLine(s(x.text), HW_ADD_MAX + 1);
+    if (!line || !text || text.length > HW_ADD_MAX || HW_ADD_BAN.test(text)) continue;
+    if (adds.filter((a) => a.line === line).length >= HW_ADD_PER_LINE) continue;
+    adds.push({ line, text: sentence(text) });
+  }
+  if (adds.length) out.additions = adds;
   return out;
+}
+/** OF8: the read's additions put into the prompt — each at the end of its line's own words (OUTFIT before "Her clothes
+ *  come only from", MOVEMENT before the cuts sentence, SETTING before "The sound of @Video1."), never replacing one; one
+ *  naming a tag the prompt lacks, or a line it lacks, is left out. Pure. */
+export function hwAddTo(prompt: string, additions: readonly HwAddition[] | null | undefined): string {
+  if (!additions?.length) return prompt;
+  const tags = new Set(prompt.match(/@(?:Image|Video|Audio)\d+/g) ?? []);
+  const lines = prompt.split("\n");
+  for (const a of additions) {
+    if (HW_ADD_BAN.test(a.text) || (a.text.match(/@(?:Image|Video|Audio)\d+/g) ?? []).some((t) => !tags.has(t))) continue;
+    const i = lines.findIndex((l) => l.startsWith(a.line === "SETTING" ? "SETTING" : `${a.line}:`));
+    if (i < 0) continue;
+    const at = a.line === "OUTFIT" ? " Her clothes come only from" : a.line === "MOVEMENT" ? ` ${HW_CUTS}` : a.line === "SETTING" ? " The sound of @Video1." : "";
+    const l = lines[i];
+    const j = at ? l.lastIndexOf(at) : -1;
+    lines[i] = j >= 0 ? `${l.slice(0, j)} ${a.text}${l.slice(j)}` : `${l} ${a.text}`;
+  }
+  return lines.join("\n");
+}
+/** OF8: what the reader is told beside its pictures — the scene and the prompt as built before its read, with the
+ *  pictures it sees named by their @Image tags (its picture numbers are not the prompt's). Pure. */
+export function hwReadAsk(p: HwSortLists, o: { images: readonly { url: string; token: string; key: HwImageKey }[]; scene?: string | null; draft: string }): string {
+  const list = hwSortList(p);
+  const named = list.map((u, i) => { const x = o.images.find((m) => m.url === u); return x ? `picture ${i + 1} is ${x.token}` : `picture ${i + 1} (the reel frame) is not in the prompt`; });
+  const unseen = o.images.filter((m) => !list.includes(m.url)).map((m) => `${m.token} is her ${m.key === "face" ? "face" : m.key === "angle" ? "second angle" : m.key === "expressions" ? "expressions" : "picture"}, not sent to you`);
+  const scene = oneLine(o.scene ?? "", HW_SCENE_MAX);
+  return [hwSortAsk(p), ...(scene && scene !== HW_SCENE_TOKEN ? [`The scene of the reel: ${scene}`] : []), `The prompt the generator gets (in it, ${[...named, ...unseen].join(", ")}):\n${o.draft}`].join("\n\n");
 }
 
 // ── HFD4: her reference videos (@Video2 …, after the driver) ─────────────────────────────────────────────────────────
@@ -630,6 +688,14 @@ function propsLine(props: readonly HwJobs["prop"][number][], all: readonly HwPro
   const gone = swaps ? ` Nothing of the look of ${swaps > 1 ? "the objects they replace" : "the object it replaces"}, in @Video1 or in SETTING, remains.` : "";
   return `PROPS: ${said.map((x) => x.said).join("; ")}.${gone} ${props.length > 1 ? "The props never change" : "It never changes"} her face, her body or her outfit.`;
 }
+/** the SETTING line: the scene description when there is one (HFD1: the grey drivers carry no colour or light; OF7: the
+ *  Skeleton's driver shows the room itself, so the words go with it), else the plain line. Pure. */
+function settingLine(control: HwControl | undefined, scene: string): string {
+  if (!scene) return "SETTING: the place, light and sound of @Video1 around her.";
+  return control === "skeleton"
+    ? `SETTING (the place around her, as @Video1 shows it): ${scene} The sound of @Video1.`
+    : `SETTING (the place, its colours and its light; @Video1 carries none of them): ${scene} The sound of @Video1.`;
+}
 /** OF3 (his 06:36Z note "she is wearing a jacket but underneath the jacket she is wearing black lingerie" against the
  *  OUTFIT line's top): the user's notes win over the lines above where the two differ */
 export const HW_NOTES_HEAD = "NOTES (where they differ from anything above, the notes win):";
@@ -669,7 +735,7 @@ export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?
     ...(j.prop.length ? [`${and(j.prop.map((x) => x.token))} for ${j.prop.length > 1 ? "objects" : "an object"} in the scene`] : []),
     ...(others.length ? [`${and(others)} only as ${others.length > 1 ? "extra references" : "an extra reference"}`] : []),
   ];
-  return [
+  return hwAddTo([
     `Create a new video. Use ${clauses(uses)}. ${v.use}${v.looks(and(j.body))}`,
     HW_SOUND_LINE,
     `FACE: she is the exact same person as in ${and(face)} in every frame, from every angle, in every expression. ${v.face} In every frame her hair is exactly as in ${face[0] ?? ""}: the same colour, length and style.`,
@@ -682,11 +748,11 @@ export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?
     ...(j.other.length ? [otherLine(j.other)] : []),
     v.movement(and(j.body)),
     // HFD1: the depth map carries no colour — the scene description, when there is one, says the place
-    scene ? `SETTING (the place, its colours and its light; @Video1 carries none of them): ${scene} The sound of @Video1.` : "SETTING: the place, light and sound of @Video1 around her.",
+    settingLine(o.control, scene),
     // OF3: the bar's Notes, as written
     ...(notes ? [`${HW_NOTES_HEAD} ${notes}`] : []),
     "No captions, text, logos or writing anywhere. She is an adult woman in her early twenties. A real phone video.",
-  ].join("\n");
+  ].join("\n"), o.sorted?.additions);
 }
 /** HFD4: the prompt with her videos (@Video2 …) — the 12-13 test's (Isa and Katzu, video-refs/N-who-prompt-sound.txt) in the
  *  engine's words: @Video1 alone gives the movement, the camera, the place and the sound (the SOUND line); her videos only
@@ -716,7 +782,7 @@ function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?: 
     ...(j.prop.length ? [`${and(j.prop.map((x) => x.token))} for ${j.prop.length > 1 ? "objects" : "an object"} in the scene`] : []),
     ...(others.length ? [`${and(others)} only as ${others.length > 1 ? "extra references" : "an extra reference"}`] : []),
   ];
-  return [
+  return hwAddTo([
     `Create a new video. Use ${clauses(uses)}. ${and(all)} ${many ? "show" : "shows"} her turning around in a studio: use ${many ? "them" : "it"} only to see who she is and her body from every angle; ${many ? "their" : "its"} turning, turntable, studio and light never appear in the video. ${v.useSound}${v.looks(and(body))}`,
     `SOUND: the sound is exactly the sound of @Video1, unchanged: the same speech and music at the same moments. ${and(all)} ${many ? "are" : "is"} silent and ${many ? "give" : "gives"} no sound.`,
     `FACE: she is the exact same person as in ${and(face)} in every frame, from every angle, in every expression. ${v.face} In every frame her hair is exactly as in ${face[0] ?? ""}: the same colour, length and style.`,
@@ -726,10 +792,10 @@ function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?: 
     ...(j.prop.length ? [propsLine(j.prop, props, o.sorted)] : []),
     ...(j.other.length ? [otherLine(j.other)] : []),
     v.movement(and(body)),
-    scene ? `SETTING (the place, its colours and its light; @Video1 carries none of them): ${scene} The sound of @Video1.` : "SETTING: the place, light and sound of @Video1 around her.",
+    settingLine(o.control, scene),
     ...(notes ? [`${HW_NOTES_HEAD} ${notes}`] : []),
     "No captions, text, logos or writing anywhere. She is an adult woman in her early twenties. A real phone video.",
-  ].join("\n");
+  ].join("\n"), o.sorted?.additions);
 }
 /** HFD2: the bar's own prompt with the scene description written in where it says {scene} (none: the plain words). Pure. */
 export function hwFillScene(prompt: string, scene: string | null | undefined): string {
@@ -939,7 +1005,7 @@ export const hwDefinition: WorkflowDefinition = {
       // OF1: Gemini reads her pictures (her body graded, the added pictures sorted, outfits without words worded); a
       // failure skips it — the prompt then has no body words, an added picture is her face, an outfit has its Library words
       key: HW_STEP.sort, kind: "llm", title: "Her pictures read · Gemini 3.8 Flash",
-      with: { model: HW_SORT_MODEL, system: HW_SORT_SYSTEM, user: "Pictures 1 and 2 show her body. Answer with the JSON.", response_format: HW_SORT_FORMAT, temperature: 0, max_tokens: 3000 },
+      with: { model: HW_SORT_MODEL, system: HW_SORT_SYSTEM, user: "Pictures 1 and 2 show her body. Answer with the JSON.", response_format: HW_SORT_FORMAT, temperature: 0, max_tokens: 4000 },
       when: "$inputs.sort", retry: RETRY, timeoutS: 300, onError: "skip",
     },
     {

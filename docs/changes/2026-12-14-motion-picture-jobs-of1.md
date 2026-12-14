@@ -129,3 +129,31 @@ empty: a fresh bar sends her face ★ (@Image1), her grey bust (@Image2) and her
 and props. More of her still goes in through the bar's + (listed with her face pictures); a draft that picked an angle or an
 expressions picture keeps it. Gates: tsc 0 · lint 0 errors · happywan 42/42 (S1/S2/S4/S5 repinned to three places) ·
 studio-play 140/140 · live-steps 18/18 · build.
+
+## OF7 · The Skeleton gets the scene description too (12-14 ~07:45Z)
+
+**The owner, 12-14 07:34Z:** "i think setting text should also be in the skeleton so add that too". `hwHasScene` now includes
+the Skeleton: the same Scene description tick (on by default), the same Gemini 3.8 Flash call on the clip, one more call per
+Skeleton press on the account's OpenRouter key. Its SETTING line reads "SETTING (the place around her, as @Video1 shows it):
+… The sound of @Video1." (the skeleton's driver shows the room itself; the grey drivers keep "@Video1 carries none of them").
+None stays without it (not asked). The tick's tip no longer says only grey drivers. Gates: tsc 0 · lint 0 errors · happywan
+42/42 (P6/P7/R/S4/S5/E7 for the Skeleton's scene) · live-steps 18/18 (the Skeleton's plan has the scene step) · studio-play
+140/140 · build.
+
+## OF8 · The read finishes the prompt: a few reel-specific sentences, no word changed (12-14 ~08:05Z)
+
+**The owner, 12-14 07:29Z:** "the reference gemini should have more context, it reads also the scene description and has
+control over the full prompt where it think its natural to add stuff so its not generalized … but it must usually not change
+the parts that work"; 07:41Z, after the Gemini-only test (4 reels, $0.042, page
+https://claude.ai/artifact/Waprw1KyDFgFZPmrxbnMyP): "yes looks good lets do this". Still ONE read call (no new paid step): the
+recipe builds the prompt first without the read's answer (the draft), and `hwReadAsk` tells the reader its usual ask, then
+"The scene of the reel: …" (when there is one), then the draft, with the pictures it sees named by their @Image tags. The read
+answers `additions` beside its grades (HW_SORT_FORMAT: line ∈ OUTFIT · PROPS · MOVEMENT · SETTING, text), at most two short
+sentences a line. `hwSortedOf` keeps them only when the line is one of those four, the text is ≤ 300 characters and has no sound
+or body-shrinking word (says, words, voice, music, sound(s), smaller, slim, thin, petite, flat …), two a line at most.
+`hwAddTo` then appends each to its line's own words (OUTFIT before "Her clothes come only from", MOVEMENT before the cuts
+sentence, SETTING before "The sound of @Video1.", PROPS at its end) and drops one naming a tag the prompt lacks or a line the
+prompt doesn't have: every locked line (SOUND, FACE, BODY, the opening) is never touched, and taking the additions out gives
+the prompt back word for word (golden R4). The live steps show them as "Added to MOVEMENT: …". The read's max_tokens 3000 →
+4000 (it now writes a few more sentences). Gates: tsc 0 · lint 0 errors · happywan 43/43 (W7: the read's text has the draft; R4
+the finisher) · live-steps 19/19 · studio-play 140/140 · models 188/188 · system-runs 25/25 · wan 7/7 · build.

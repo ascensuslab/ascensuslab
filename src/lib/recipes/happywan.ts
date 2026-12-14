@@ -16,7 +16,7 @@
 import { isOwnStorageUrl } from "@/lib/media";
 import {
   HW_CLAY_MODEL, HW_GROW_PX, HW_MODEL, HW_SAM, HW_SCENE_ASK, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_SORT_FORMAT, HW_SORT_MODEL, HW_SORT_SYSTEM, HW_STEP, HW_VERSION, HW_CLIP_MIN_S, HW_FPS_MAX, HW_REEL_MAX_S,
-  hwClayPrompt, hwClaySecondsOf, hwControlOf, hwFillScene, hwHasScene, hwImagesOf, hwIsDepth, hwMaxSecondsOf, hwPrompt, hwSortAsk, hwSortList, hwSortPics, hwSortedOf, readHwAsk,
+  hwClayPrompt, hwClaySecondsOf, hwControlOf, hwFillScene, hwHasScene, hwImagesOf, hwIsDepth, hwMaxSecondsOf, hwPrompt, hwReadAsk, hwSortList, hwSortPics, hwSortedOf, readHwAsk,
   type HwGrey, type HwOutfit, type HwProp, type HwRefs, type HwSorted, type HwVideo,
 } from "@/lib/happywan/model";
 import type { Recipe } from "./runtime";
@@ -132,7 +132,11 @@ export const happywan: Recipe = {
       const hasFrame = outline.steps.some((s) => s.key === HW_STEP.frame);
       const shot = hasFrame ? await node(HW_STEP.frame, { op: "frame", video: clipUrl, at: Math.max(0, seconds / 2) }) : null;
       const pics = hwSortPics(ask.refs, ask.extras, ask.outfits, str(shot?.url) || null, ask.props);
-      const read = await node(HW_STEP.sort, { model: HW_SORT_MODEL, system: HW_SORT_SYSTEM, user: hwSortAsk(pics), images: hwSortList(pics), response_format: HW_SORT_FORMAT, temperature: 0, max_tokens: 3000 });
+      // OF8 (the owner 12-14 07:41Z "yes looks good lets do this"): the reader also sees the scene and the prompt as built
+      // before its read, and may add a few reel-specific sentences (hwAddTo appends them; no word of the prompt changes)
+      const draft = hwPrompt({ refs: ask.refs, extras: ask.extras, outfits: ask.outfits, props: ask.props, videos: ask.videos, grey: ask.grey, description: ask.description, control: ask.control, scene, notes: ask.notes });
+      const user = hwReadAsk(pics, { images: hwImagesOf(ask.refs, ask.extras, ask.outfits, ask.props), scene, draft });
+      const read = await node(HW_STEP.sort, { model: HW_SORT_MODEL, system: HW_SORT_SYSTEM, user, images: hwSortList(pics), response_format: HW_SORT_FORMAT, temperature: 0, max_tokens: 4000 });
       sorted = read.json ? hwSortedOf(read.json, pics) : null;
     } else for (const k of [HW_STEP.frame, HW_STEP.sort]) await skipOwn(k);
 
