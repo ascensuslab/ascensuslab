@@ -416,6 +416,21 @@ export function sentSettings(
   return { settings: out, waiting };
 }
 
+// ── OW1 (2026-12-14, Bartolic: "there were issues before with this when trying to input from a previous generation in a
+// standalone model, make sure this doesn't happen") ──
+/** the settings a model can take: a choice it does not offer (an old try's, a template's, a list the provider changed
+ *  since) is dropped, so its row shows — and Generate sends — the model's own; "Like picture 1" and "Auto" stay. Pure. */
+export function fittingSettings(fields: readonly Field[], set: Readonly<Record<string, StudioValue>>): Record<string, StudioValue> {
+  const out: Record<string, StudioValue> = { ...set };
+  for (const f of fields) {
+    const v = out[f.name];
+    const opts = f.options ?? [];
+    if (v === undefined || v === LIKE_PICTURE || v === LIKE_VIDEO || !opts.length) continue;
+    if (!opts.some((o) => String(o.value) === String(v))) delete out[f.name];
+  }
+  return out;
+}
+
 // ── the Studio's own starting values (2026-11-26, Bartolic: "by default the duration should be set as auto/smart") ──
 /** a duration's Smart option: the model picks the length (billed for what it makes; the estimate is the most it can be) */
 export const SMART_DURATION = -1;

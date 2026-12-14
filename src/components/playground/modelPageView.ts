@@ -20,6 +20,7 @@ import type { CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "@/lib/mod
 import { readRunParams } from "@/lib/models/types";
 import { workflowRunOf, type Job } from "@/lib/jobs";
 import { offeredSizeField, offeredSizeValue, type SizeMode } from "@/lib/models/sizeClass";
+import { offByOther } from "@/lib/models/onlyWith";
 import { SEG_MAX, fmtCost, fmtRate, mediaKindOf, optionDetail, optionLabel, optionTitle, visibleFields, controlOf, type FieldValue, type FormValues } from "@/components/models/modelsView";
 import { runShortId } from "@/lib/displayIds";
 
@@ -221,7 +222,9 @@ export function panelOf(model: Pick<CatalogModel, "fields"> & { kind?: string | 
     const full = many ? f.maxItems !== undefined && urls.length >= f.maxItems : urls.length >= 1;
     media.push({ key: f.name, field: f, label: groupLabel(f.label), kind, many, items, count, full, accept: ACCEPT[kind] });
   }
-  const rest = vis.filter((f) => f !== prompt && f !== seed && !isMedia(f));
+  // OW1 (2026-12-14): a setting that only matters with another's value (GPT Image 2.6's Frame count with a gif) is not
+  // a row while that other setting holds anything else
+  const rest = vis.filter((f) => f !== prompt && f !== seed && !isMedia(f) && !offByOther(f, model.fields, values));
   const fixed = rest.filter(isFixed);
   const ordered = [...rest.filter((f) => !f.advanced), ...rest.filter((f) => f.advanced)].filter((f) => !isFixed(f)).map(asChoice);
   const settings: SettingRow[] = ordered.map((f) => {

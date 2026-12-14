@@ -136,6 +136,10 @@ export type FieldSpec = {
   hidden?: true;
   /** sent as this value whatever the caller says */
   forced?: unknown;
+  /** OW1 (2026-12-14): the setting does something only while another setting holds this value (GPT Image 2.6's
+   *  frame_count / frame_duration_ms: "Only with output_format gif") — not shown and never sent otherwise
+   *  (lib/models/onlyWith.ts) */
+  onlyWith?: { field: string; value: string | number };
 };
 
 /** A catalog entry with its schema normalised: what `model_info` answers and the form renders. */

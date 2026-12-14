@@ -21,6 +21,10 @@ import type { InputSpec, StepSpec, WorkflowDefinition } from "@/lib/workflows/ty
 const fileType = (accept: FieldSpec["accept"]): "image" | "video" | "audio" | "file" =>
   accept === "video" ? "video" : accept === "audio" ? "audio" : accept === "image" ? "image" : "file";
 
+/** OW1 (2026-12-14): a select's default only when it is one of its options — a default the field cannot hold (GPT Image
+ *  2.6 Flare Edit's size "1024x1024", left out of its own list) made the definition invalid, so every run was refused */
+const offered = (f: FieldSpec, def: unknown): boolean => def !== undefined && (f.options ?? []).some((o) => o.value === def);
+
 /** a model field → the input the Run sheet asks for (a one-step workflow from a model); null = none */
 export function inputFromField(f: FieldSpec): InputSpec | null {
   const base = {
@@ -46,12 +50,12 @@ export function inputFromField(f: FieldSpec): InputSpec | null {
     case "integer":
     case "number":
     case "slider":
-      if (f.options?.length) return { ...base, type: "select", options: f.options.map((o) => o.value), ...(def !== undefined ? { default: def } : {}) };
+      if (f.options?.length) return { ...base, type: "select", options: f.options.map((o) => o.value), ...(offered(f, def) ? { default: def } : {}) };
       return { ...base, type: "number", ...(f.min !== undefined ? { min: f.min } : {}), ...(f.max !== undefined ? { max: f.max } : {}), ...(typeof def === "number" ? { default: def } : {}) };
     case "boolean":
       return { ...base, type: "boolean", ...(typeof def === "boolean" ? { default: def } : {}) };
     case "select":
-      return { ...base, type: "select", options: (f.options ?? []).map((o) => o.value), ...(def !== undefined ? { default: def } : {}) };
+      return { ...base, type: "select", options: (f.options ?? []).map((o) => o.value), ...(offered(f, def) ? { default: def } : {}) };
     default:
       return { ...base, type: "json" };
   }
