@@ -140,6 +140,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     const f = fields.find((x) => x.name === "size");
     return swapLikeFrom(((f?.options ?? []) as Opt[]), likeSize);
   }, [fields, likeSize]);
+  const handSize = seedream && typeof set.size === "string" && set.size !== LIKE_PICTURE && (options ?? []).some((o) => String(o.value) === set.size) ? set.size : null;
   const sized = places.map((place) => {
     const got = model ? sentSettings(model.fields, set, sizeOf(place.url), undefined, "image") : null;
     const dims = sizeOf(place.url);
@@ -147,6 +148,8 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     // PM1: another model's run size — its "W*H", else its aspect ratio, else (it picks its own) the picture's own shape;
     // the Previs map is made at 1K in that shape
     const raw = like ? like.value
+      // PL2: a Seedream size picked by hand is sent as picked (its 1.5K is one the Studio's rule would read as 2K)
+      : handSize ? handSize
       : seedream || pick.maker.size === "wh" ? got?.settings.size
       : got?.settings.aspect_ratio ?? (dims ? `${dims.w}*${dims.h}` : null);
     const size = typeof raw === "string" && raw !== LIKE_PICTURE ? raw : typeof raw === "number" ? String(raw) : null;
@@ -255,6 +258,8 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     makerId: seedream ? "" : makerId, makerName,
     /** PL1: Like picture 1's size while Seedream follows the picture (null = a shape picked by hand, or another model) */
     likeSize: seedream && set.size === LIKE_PICTURE ? likeSize : null,
+    /** PL2: Seedream's own sizes (the Shape row offers them all, 1.5K included); null = another model */
+    sizeOptions: seedream ? options : null,
     /** picture 1's size for Shape's Like picture 1 (undefined = still reading, null = none) */
     first: places[0] ? sizeOf(places[0].url) : null,
     // CS3: each picture at Seedream's price for its size (face, bust, body and the map = 4 pictures sent; PC2: + its outfit)

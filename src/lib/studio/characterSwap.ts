@@ -116,8 +116,9 @@ export type SwapSettings = {
    *  or 1k"): the size Like picture 1 takes on Seedream 5.5 Edit, in each picture's own shape (absent = "2K") */
   likeSize?: SwapLikeSize;
 };
-/** PL1: Like picture 1's sizes on Seedream 5.5 Edit (its 2K, 1.5K and 1K presets), the default first */
-export const SWAP_LIKE_SIZES = ["2K", "1.5K", "1K"] as const;
+/** PL1: Like picture 1's sizes on Seedream 5.5 Edit (its presets, largest first; 2K the default). PL2 (the owner: "why
+ *  does picture not have 4k then?"): 4K too */
+export const SWAP_LIKE_SIZES = ["4K", "2K", "1.5K", "1K"] as const;
 export type SwapLikeSize = (typeof SWAP_LIKE_SIZES)[number];
 /** PL1: a Like picture 1 size as kept (anything else = "2K"). Pure. */
 export const swapLikeSizeOf = (v: unknown): SwapLikeSize => SWAP_LIKE_SIZES.find((x) => x === v) ?? "2K";
@@ -287,8 +288,25 @@ export function swapLegacySize(options: readonly { value: string | number; label
  *  up to 4.63 MP $0.035 (2K), above $0.079 (max) — plus $0.008 for every picture it gets) */
 export const SEEDREAM_EDIT_TIERS = { mp15: 2_610_000, mp2k: 4_630_000, low: 0.02, k2: 0.035, max: 0.079, perRef: 0.008 } as const;
 /** PL1: the most pixels each Like picture 1 size takes (Seedream 5.5 Edit's presets: 1K ≈ 1.0–1.15 MP, 1.5K ≈ 2.4 MP,
- *  2K ≈ 4.2–4.5 MP); the largest preset under it in the picture's shape is the one sent */
-export const SWAP_LIKE_MP: Readonly<Record<SwapLikeSize, number>> = { "2K": SEEDREAM_EDIT_TIERS.mp2k, "1.5K": SEEDREAM_EDIT_TIERS.mp15, "1K": 1_500_000 };
+ *  2K ≈ 4.2–4.5 MP, PL2 4K = its largest, ≈ 8–8.3 MP); the largest preset under it in the picture's shape is the one sent */
+export const SWAP_LIKE_MP: Readonly<Record<SwapLikeSize, number>> = { "4K": Infinity, "2K": SEEDREAM_EDIT_TIERS.mp2k, "1.5K": SEEDREAM_EDIT_TIERS.mp15, "1K": 1_500_000 };
+/** PL2 (the owner, on Pose control's 3:4 Size row of 4K · 2K · 1K: "doesnt show 1.5k"): a Seedream 5.5 Edit size by its
+ *  own tier — "4K" · "2K" · "1.5K" · "1K" (the Studio's rows name 1344×1792 "2K" and hide it, SZ1b); not a size = "". Pure. */
+export function seedreamSizeName(v: unknown): string {
+  const sh = shapeOf(v);
+  if (!sh) return "";
+  const px = sh.w * sh.h;
+  return SWAP_LIKE_SIZES.slice().reverse().find((k) => px <= SWAP_LIKE_MP[k]) ?? "4K";
+}
+/** PL2: the folded line with a size picked by hand that the Studio's rows do not name (a 1.5K one reads only its
+ *  ratio there: "3:4 · png" → "1.5K · 3:4 · png"); a line that names it already, or no size = as it is. Pure. */
+export function swapHandLine(line: string, size: unknown): string {
+  const sh = shapeOf(size);
+  const name = seedreamSizeName(size);
+  if (!sh || !name) return line;
+  const ratio = ratioOf(sh.w, sh.h);
+  return line === ratio || line.startsWith(`${ratio} · `) ? `${name} · ${line}` : line;
+}
 /** CS3: Like picture 1 stays at Seedream's 2K tier, as Character swap's default always was (a shape picked by hand offers
  *  every size): the sizes it picks among. PL1: or at the 1.5K or 1K tier picked — from the model's own sizes, so the
  *  Studio's one-size-per-class rule (SZ1b, which hides 1.5K) does not apply here. Pure. */

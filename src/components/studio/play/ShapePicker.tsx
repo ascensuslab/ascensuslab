@@ -78,7 +78,7 @@ const tipSizes = (opts: readonly Opt[], shown: Map<Opt, Shown>) =>
     return x.title ? `${plain(x)} (${x.title.replace(/ px$/, "")})` : plain(x);
   }).join(" · ");
 
-export default function ShapePicker({ field, value, first, onPick, noPicture, kind, start, mode = "studio", likeFrom, likeSize }: {
+export default function ShapePicker({ field, value, first, onPick, noPicture, kind, start, mode = "studio", likeFrom, likeSize, ownSizes }: {
   field: FieldSpec;
   /** pictures or videos: the most-used shapes of that kind first (none = the model's own order) */
   kind?: ShapeKind;
@@ -98,9 +98,12 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   likeFrom?: <O extends { value: string | number }>(opts: readonly O[]) => O[];
   /** PL1: Like picture 1's size, picked under it (Pose control on Seedream: 2K · 1.5K · 1K); none = no Size row there */
   likeSize?: { value: string; options: readonly string[]; onPick: (v: string) => void };
+  /** PL2: the model's own sizes and their names in place of the Studio's one-per-class rows (Pose control on Seedream
+   *  5.5 Edit: 4K · 2K · 1.5K · 1K in every shape; SZ1b hides its 1.5K) */
+  ownSizes?: { options: readonly Opt[]; nameOf: (value: string | number) => string };
 }) {
   const offered = offeredSizeField(field, kind, mode);
-  const opts: Opt[] = offered.options ?? [];
+  const opts: Opt[] = ownSizes ? [...ownSizes.options] : (offered.options ?? []);
   const groups: Group[] = [];
   for (const o of opts) {
     const s = shapeOf(o.value);
@@ -119,6 +122,12 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   for (const g of groups) if (g.r !== null) for (const [o, x] of shownOf(g.opts, sizeKind, field.name, mode)) shown.set(o, x);
   const loose = groups.filter((g) => g.r === null).flatMap((g) => g.opts);
   for (const [o, x] of shownOf(loose, sizeKind, field.name, mode)) shown.set(o, x);
+  // PL2: the model's own names, the pixels in the tip
+  if (ownSizes)
+    for (const o of opts) {
+      const sh = shapeOf(o.value);
+      shown.set(o, { label: ownSizes.nameOf(o.value) || o.label, title: sh ? `${sh.w}×${sh.h} px` : null });
+    }
   for (const g of groups) if (g.r === null) g.label = plain(shown.get(g.opts[0])!);
   const sizeLabel = (o: Opt) => {
     const x = shown.get(o);
@@ -126,7 +135,9 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   };
   const follows = !noPicture && followsPicture(field);
   const begin = start && value === undefined ? startShapeOf(offered, kind) : undefined;
-  const cur = offeredSizeValue(field, value ?? begin ?? (follows ? LIKE_PICTURE : (field.default as StudioValue | undefined)), kind, mode);
+  // PL2: a size of the model's own list stands as picked (the Studio's rule would read a hidden one as its class's)
+  const own = ownSizes && value !== undefined && opts.some((o) => String(o.value) === String(value)) ? value : undefined;
+  const cur = own ?? offeredSizeValue(field, value ?? begin ?? (follows ? LIKE_PICTURE : (field.default as StudioValue | undefined)), kind, mode);
   const like = cur === LIKE_PICTURE;
   // CS3: an engine may keep Like picture 1 to some of the sizes (Character swap: Seedream's 2K tier); PL1: it picks among
   // the model's own sizes (its 1.5K tier is one the Studio's rows do not offer)
