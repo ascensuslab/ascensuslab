@@ -26,12 +26,12 @@ const CHUNK = 120;
 
 // `item_count` is a computed field (a batch's item count; null = a single run) — never select `items` itself: the whole
 // array is ~96 % of the list's bytes and only its length is needed
-const RUN_COLS =
+export const RUN_COLS =
   "id, status, workflow_id, workflow_slug, name:definition->>name, item_count, error, cost, characterId:inputs->>characterId, model:inputs->>model, characters:inputs->characters, clip:inputs->>clip, params, created_at, started_at";
 /** + who started it — RUN_COLS itself stays the one literal the goldens read */
-const RUN_COLS_BY = `${RUN_COLS}, started_by`;
+export const RUN_COLS_BY = `${RUN_COLS}, started_by`;
 // OC3: + a Clean outfit child's kept try (its tile shows that one — historyModel runFromWorkflow)
-const KID_COLS = "id, parent_run_id, item_index, status, error, kept:outputs->clean->kept";
+export const KID_COLS = "id, parent_run_id, item_index, status, error, kept:outputs->clean->kept";
 // + endpoint (the provider that served the row — the lightbox's "Provider"); OC3: + step (the step that made it)
 const WF_GEN_COLS =
   "id, status, image_urls, error, created_at, endpoint, run_id, w:params->width, h:params->height, kind:params->run->>kind, ratio:params->run->inputs->>ratio, step:params->workflow->>key";

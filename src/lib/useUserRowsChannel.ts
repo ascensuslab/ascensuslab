@@ -7,12 +7,18 @@
 // The user is cachedUser() (src/lib/useUser.ts): one answer per page, from the session's checked token (no request).
 // The filter is the ACCOUNT's id (accountIdOf — a member's rows are the owner's account's; docs/TEAM.md); RLS lets the
 // person see them.
+// HB1 (2026-12-14): `onRow` also gets the event's type and Realtime's errors (a caller may ignore them), and `onStatus`
+// (optional) each subscribe status: SUBSCRIBED on every (re)join, CHANNEL_ERROR, TIMED_OUT, CLOSED.
 
 import { useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { accountIdOf, cachedUser } from "@/lib/useUser";
 
 type Supabase = ReturnType<typeof createClient>;
+
+/** the event around a row: INSERT / UPDATE, and Realtime's errors ([] = the record came whole; "Error 413: Payload Too
+ *  Large" = every value over 64 bytes was left out) */
+export type RowEvent = { eventType: string; errors: readonly string[] };
 
 export type AfterSubscribe = (ctx: {
   supabase: Supabase;
@@ -31,15 +37,19 @@ export type AfterSubscribe = (ctx: {
 export function useUserRowsChannel<Row extends { id: string }>(
   table: string,
   name: string,
-  onRow: (row: Row) => void,
+  onRow: (row: Row, ev: RowEvent) => void,
   afterSubscribe: AfterSubscribe,
+  onStatus?: (status: string) => void,
 ): void {
-  // onRow is read at event time (the latest render's handler); afterSubscribe is taken once per subscription.
+  // onRow and onStatus are read at event time (the latest render's handlers); afterSubscribe is taken once per
+  // subscription.
   const onRowRef = useRef(onRow);
   const afterRef = useRef(afterSubscribe);
+  const statusRef = useRef(onStatus);
   useEffect(() => {
     onRowRef.current = onRow;
     afterRef.current = afterSubscribe;
+    statusRef.current = onStatus;
   });
 
   useEffect(() => {
@@ -60,10 +70,10 @@ export function useUserRowsChannel<Row extends { id: string }>(
           (payload) => {
             const row = payload.new as Row | undefined;
             if (!row?.id) return;
-            onRowRef.current(row);
+            onRowRef.current(row, { eventType: payload.eventType, errors: Array.isArray(payload.errors) ? payload.errors : [] });
           },
         )
-        .subscribe();
+        .subscribe((status) => statusRef.current?.(status));
 
       await after({ supabase, cancelled: () => cancelled });
     })();

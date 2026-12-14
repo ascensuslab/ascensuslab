@@ -6,6 +6,21 @@
 //   - settledRunIds(prev, runs): the runs whose status is the same as last read and no longer live, with no held child
 //     or output still live — their children and outputs are kept from the last read instead of read again (the live
 //     re-read reads only the runs still moving).
+//   - runEventMovesNothing(raw, ev, images) (HB1, 2026-12-14): a workflow_runs Realtime event that moves nothing History
+//     reads starts no live re-read. 78 % of the table's UPDATEs are the worker's heartbeat (next_wake_at only,
+//     recipes/runtime.ts live() and a paid step's wait) and each started a re-read 1.5 s later. The event is compared
+//     with the SAME ROW'S LAST EVENT (`images`), not with the held projection: History keeps derived fields (a reel's
+//     handle, the character from inputs or params), so a held row cannot prove an inputs or params value unchanged. A
+//     column the event leaves out is unchanged: with replica identity default, Realtime omits only an unchanged large
+//     (TOAST) value (realtime.apply_rls; realtime-js keeps an absent key absent). Skipped only when ALL hold: an UPDATE;
+//     no `errors` (Error 413: Realtime cut every value over 64 bytes); a run or batch child History holds; an image of
+//     the row; and every column the event carries, except the background's bookkeeping (RUN_EVENT_QUIET), is in the
+//     image and equal to it. Anything else re-reads, as before: an INSERT, a first event of a row, a column the image
+//     lacks (a new one too), any status, outputs, params, cost, error, counts or started_at move. Every event updates
+//     the image (an INSERT seeds it whole); `errors` drops it. The caller forgets the images on a (re)join of the
+//     channel, since events may have been missed. Each skipped event equals the row version before it, and each event
+//     that moved something asked for a re-read that starts after it, so what History shows converges as before.
+//     The generations rows and the 10 s poll while a shown run is live are unchanged.
 
 import { isLiveStatus, type BarGen, type KidLite, type WfGenLite, type WfRunLite } from "@/components/history/historyModel";
 
@@ -69,4 +84,58 @@ export function settledRunIds(prev: WfRaw | null, runs: readonly Pick<WfRunLite,
   for (const g of prev.gens) if (moves(g.status)) moving.add(ownerOf.get(g.run_id) ?? g.run_id);
   for (const r of runs) if (before.get(r.id) === r.status && !moves(r.status) && !moving.has(r.id)) out.add(r.id);
   return out;
+}
+
+// ── HB1: the workflow_runs events that move nothing History reads ──
+
+/** the workflow_runs columns only the background's bookkeeping writes and History never reads: the heartbeat
+ *  (next_wake_at), the lease (lease_until, lease_token, lease_by) and updated_at. history-run-event golden C2: none of
+ *  them may be in History's selects (RUN_COLS_BY, KID_COLS) */
+export const RUN_EVENT_QUIET = ["next_wake_at", "lease_until", "lease_token", "lease_by", "updated_at"] as const;
+const QUIET = new Set<string>(RUN_EVENT_QUIET);
+/** the rows whose last event is kept (the oldest goes first); a row past it re-reads on its next event */
+export const RUN_IMAGES_MAX = 200;
+
+/** a Realtime postgres_changes event as History reads it: the type, the new record, Realtime's errors */
+export type RunEvent = { eventType?: string; new: Obj; errors?: readonly unknown[] | null };
+/** row id → the row as its events showed it (the columns that came; a later event's are laid over) */
+export type RunImages = Map<string, Obj>;
+
+/** JSON equality, key order aside (pure) */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((x, i) => same(x, b[i]));
+  }
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  return ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && same((a as Obj)[k], (b as Obj)[k]));
+}
+
+const holds = (raw: HeldRows | null, id: string): boolean => !!raw && (raw.wf.runs.some((r) => r.id === id) || raw.wf.kids.some((k) => k.id === id));
+
+/** true = this workflow_runs event cannot move anything History shows, so no live re-read (see the header). Updates
+ *  `images` (the row's last event) whatever it answers. */
+export function runEventMovesNothing(raw: HeldRows | null, ev: RunEvent, images: RunImages): boolean {
+  const row = ev.new;
+  const id = row && typeof row.id === "string" ? row.id : null;
+  if (!id) return false;
+  const prev = images.get(id);
+  images.delete(id); // set again below: the newest last, so the cap drops the oldest
+  if ((ev.errors && ev.errors.length > 0) || (ev.eventType !== "INSERT" && ev.eventType !== "UPDATE")) return false;
+  let moved = ev.eventType !== "UPDATE" || !prev;
+  if (prev && !moved) {
+    for (const k of Object.keys(row)) {
+      if (QUIET.has(k)) continue;
+      if (!Object.prototype.hasOwnProperty.call(prev, k) || !same(prev[k], row[k])) {
+        moved = true;
+        break;
+      }
+    }
+  }
+  images.set(id, ev.eventType === "UPDATE" && prev ? { ...prev, ...row } : { ...row });
+  while (images.size > RUN_IMAGES_MAX) images.delete(images.keys().next().value as string);
+  return !moved && holds(raw, id);
 }
