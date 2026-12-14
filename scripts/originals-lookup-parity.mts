@@ -4,13 +4,19 @@
 //     URL on either storage host in an item's media, then every media[n] of that item on the file's path — one scan here);
 //   - every stored id in any run's params.originals (segId form, not found as it is): realIdsOfStored vs the old LIKE +
 //     segId answer (one scan here: the items whose segId is the stored id).
+//   - OL2 (2026-12-14): every id the By original view sends (each distinct original id in any run's params.originals), in
+//     its pages of 200: GET /api/originals' read (originalItems: the stored ids' candidates beside the read of the ids as
+//     sent) vs OL1's (the ids as sent, then the not-found ones' candidates, then their items) — both over the REAL store
+//     source (lib/trending/stored.ts storedSource, its copy asks switched off: nothing is written), the items answered
+//     compared id by id and in order.
 //   - `--time`: EXPLAIN ANALYZE of both forms for every agency file named by a run started today (UTC): OG1c's media
 //     query and the read by id, one after the other (each old query is a full scan of trending_items — a few seconds).
 // Reads through the Supabase Management API (SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF from the environment; nothing is
 // printed of them). Every statement is a SELECT / WITH / EXPLAIN (checked before it is sent).
 //     npx tsx scripts/originals-lookup-parity.mts [--time]          (exit 0 = no difference)
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { originalsOfFiles, realIdsOfStored } from "@/lib/originalsServer";
+import { originalItems, originalsOfFiles, realIdsOfStored } from "@/lib/originalsServer";
+import { storedSource } from "@/lib/trending/stored";
 import { candidateIdsOfPath, storagePathOf } from "@/lib/originals";
 
 const TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
@@ -44,7 +50,10 @@ function readOnlyClient(): SupabaseClient {
       let ids: string[] | null = null;
       let or: string | null = null;
       let limit: number | null = null;
+      const also: string[] = [];
       const b = {
+        is(col: string, v: null) { if (v !== null || !/^[a-z_]+$/.test(col)) throw new Error("is null only"); also.push(`${col} is null`); return b; },
+        gt(col: string, v: number) { if (!Number.isFinite(v) || !/^[a-z_]+$/.test(col)) throw new Error("gt on a number only"); also.push(`${col} > ${v}`); return b; },
         select(c: string) { cols = c; return b; },
         in(col: string, vals: string[]) { if (col !== "id") throw new Error("in on id only"); ids = vals; return b; },
         or(expr: string) { or = expr; return b; },
@@ -53,7 +62,7 @@ function readOnlyClient(): SupabaseClient {
           const where = ids
             ? `id = any(array[${ids.map(lit).join(",")}]::text[])`
             : [...(or ?? "").matchAll(/media\.cs\.(\[\{.*?\}\])/g)].map((m) => `media @> ${lit(m[1])}::jsonb`).join(" or ");
-          return sql(`select ${cols} from trending_items where ${where}${limit ? ` limit ${limit}` : ""}`)
+          return sql(`select ${cols} from trending_items where (${where})${also.map((a) => ` and ${a}`).join("")}${limit ? ` limit ${limit}` : ""}`)
             .then((data) => ({ data, error: null }), (e: unknown) => ({ data: null, error: { message: String(e) } }))
             .then(res, rej);
         },
@@ -124,6 +133,39 @@ stored.forEach((s, i) => {
   }
 });
 console.log(`stored ids: ${stored.length} · found new ${real.filter(Boolean).length} / old (LIKE + segId) ${[...truth.values()].filter(Boolean).length}`);
+
+// ── OL2: GET /api/originals' answer, every id the view sends ──
+{
+  const sent = (await sql<{ s: string }>(`select distinct split_part(o, '#', 1) as s
+    from workflow_runs, jsonb_array_elements_text(case when jsonb_typeof(params->'originals') = 'array' then params->'originals' else '[]'::jsonb end) o
+    order by 1`)).map((r) => r.s).filter((s) => /^(?=.*[A-Za-z0-9])[A-Za-z0-9._:-]{1,200}$/.test(s));
+  const source = storedSource(client, { ask: () => {} }); // no copy asks: read only
+  /** OL1's route, as it was */
+  const before = async (ids: string[]) => {
+    const got = await source.getMany(ids);
+    const missing = ids.filter((id) => !got.has(id) && id.includes("_") && !id.includes("%"));
+    if (missing.length) {
+      const real = await realIdsOfStored(client, missing);
+      const more = await source.getMany(real.filter((x): x is string => !!x));
+      for (const [id, it] of more) got.set(id, it);
+    }
+    return [...got.values()];
+  };
+  let answered = 0;
+  for (let i = 0; i < sent.length; i += 200) {
+    const page = sent.slice(i, i + 200);
+    const want = (await before(page)).map((it) => it.id);
+    const got = (await originalItems(source, client, page)).map((it) => it.id);
+    answered += got.length;
+    if (JSON.stringify(got) !== JSON.stringify(want)) {
+      diffs++;
+      const w = new Set(want);
+      const g = new Set(got);
+      console.log(`DIFF page ${i / 200}: new ${got.length} old ${want.length}; new only ${got.filter((x) => !w.has(x)).slice(0, 5)} · old only ${want.filter((x) => !g.has(x)).slice(0, 5)}${got.length === want.length && got.every((x) => w.has(x)) ? " · same ids, another order" : ""}`);
+    }
+  }
+  console.log(`By original: ${sent.length} ids sent (${sent.filter((s) => !s.includes(":")).length} without a colon) in ${Math.ceil(sent.length / 200)} pages · items answered ${answered}`);
+}
 
 // ── --time: today's files, both forms ──
 if (process.argv.includes("--time")) {

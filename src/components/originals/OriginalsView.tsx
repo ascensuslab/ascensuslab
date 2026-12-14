@@ -5,6 +5,9 @@
 // filter "By original" draws this in place of its grid: every original the account used as a reference (newest use
 // first, a badge with how many finished outputs it has, AM2 — none, no badge); a click shows that original and every output made from it — any one opens THE
 // Lightbox, walking the original then its outputs.
+// OL2 (2026-12-14): the items are read side by side (./readItems.ts readItems), and a tile is a plain tile (no picture,
+// no words) until they are in — it said "Gone from Trending" while the read ran; "Gone" only for an id the answer left
+// out (originalShownOf).
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Lightbox from "@/components/lightbox/Lightbox";
@@ -14,9 +17,10 @@ import { toast } from "@/components/ui/feedback";
 import VideoStill from "@/components/ui/VideoStill";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { stillOf } from "@/components/studio/play/source/trending/model";
-import { NO_USES, segId, usedOriginals, type Origin } from "@/lib/originals";
+import { NO_USES, usedOriginals, type Origin } from "@/lib/originals";
 import type { TrendingItem } from "@/lib/trending/types";
 import { useOriginalUses } from "./useOriginalUses";
+import { originalShownOf, readItems, type ItemsRead } from "./readItems";
 import { useOutputCount } from "./outputCounts";
 import { UsesBadge, madeFrom, originalFromOf, originalLbItems, outputsOfRuns } from "./OriginalBox";
 import "./originals.css";
@@ -29,22 +33,12 @@ const COPY = {
   made: (n: number | null) => (n === null ? "Reading what was made…" : `${n.toLocaleString("en-US")} ${n === 1 ? "output" : "outputs"} made from it`),
   gone: "Gone from Trending",
 };
-const ITEMS_PAGE = 200;
 const NONE: readonly string[] = [];
 
-/** the items, keyed by their stored form (segId — the uses' ids) */
-async function readItems(ids: readonly string[]): Promise<Map<string, TrendingItem>> {
-  const out = new Map<string, TrendingItem>();
-  for (let i = 0; i < ids.length; i += ITEMS_PAGE) {
-    const res = await fetch(`/api/originals?ids=${encodeURIComponent(ids.slice(i, i + ITEMS_PAGE).join(","))}`, { cache: "no-store" });
-    const b = (await res.json().catch(() => null)) as { items?: TrendingItem[]; error?: string } | null;
-    if (!res.ok || !b?.items) throw new Error(b?.error ?? `HTTP ${res.status}`);
-    for (const it of b.items) out.set(segId(it.id), it);
-  }
-  return out;
-}
-
-function OriginalTile({ item, origin, runs, ring = false, onOpen }: { item: TrendingItem | undefined; origin: Origin; runs: readonly string[]; ring?: boolean; onOpen: () => void }) {
+/** `shown`: originalShownOf — "reading" = a plain tile (the read has not answered), "gone" = the answer left it out */
+function OriginalTile({ shown, origin, runs, ring = false, onOpen }: { shown: TrendingItem | "reading" | "gone"; origin: Origin; runs: readonly string[]; ring?: boolean; onOpen: () => void }) {
+  const item = typeof shown === "object" ? shown : undefined;
+  const label = item ? null : shown === "gone" ? COPY.gone : "";
   const m = item?.media[origin.n] ?? item?.media[0];
   const still = item ? stillOf(item, item.media[origin.n] ? origin.n : 0) : null;
   const slides = item && item.media.length > 1 ? ` · ${origin.n + 1}/${item.media.length}` : "";
@@ -52,14 +46,14 @@ function OriginalTile({ item, origin, runs, ring = false, onOpen }: { item: Tren
     // one box, two sibling controls: the tile's open button and the "used" badge (a button inside a button is invalid
     // HTML and a hydration warning)
     <div className={`og-tile${ring ? " orig" : ""}`} data-og-original={`${origin.id}#${origin.n}`}>
-      <button type="button" className="og-open" onClick={onOpen} title={item ? `${item.author_handle}${slides}` : COPY.gone}>
+      <button type="button" className="og-open" onClick={onOpen} title={item ? `${item.author_handle}${slides}` : label || undefined}>
         {m?.kind === "video" && m.url ? (
           <VideoStill src={m.url} poster={still} thumbWidth={400} hoverPlay={false} className="m" />
         ) : still ? (
           // eslint-disable-next-line @next/next/no-img-element -- own-storage pictures use Cloudflare Image Transformations
           <img className="m" src={thumbUrl(still, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
         ) : null}
-        <span className="h">{item ? `${item.author_handle}${slides}` : COPY.gone}</span>
+        {item ? <span className="h">{`${item.author_handle}${slides}`}</span> : label ? <span className="h">{label}</span> : null}
       </button>
       <UsesBadge runs={runs} onOpen={onOpen} />
     </div>
@@ -71,17 +65,16 @@ export default function OriginalsView({ shape, size, phone }: { shape: FeedShape
   const list = useMemo(() => usedOriginals(uses), [uses]);
   const ids = useMemo(() => [...new Set(list.map((x) => x.origin.id))], [list]);
   const idsKey = ids.join(",");
-  const [items, setItems] = useState<Map<string, TrendingItem> | null>(null);
+  const [items, setItems] = useState<ItemsRead | null>(null);
   useEffect(() => {
     if (!idsKey) return;
     let live = true;
-    readItems(idsKey.split(","))
-      .then((m) => live && setItems(m))
-      .catch((e: unknown) => {
-        if (!live) return;
-        setItems(new Map());
-        toast({ kind: "err", title: "The originals could not be read", detail: e instanceof Error ? e.message : String(e) });
-      });
+    const asked = idsKey.split(",");
+    void readItems(asked).then(({ items: m, error }) => {
+      if (!live) return;
+      setItems({ asked: new Set(asked), items: m });
+      if (error) toast({ kind: "err", title: "The originals could not be read", detail: error });
+    });
     return () => {
       live = false;
     };
@@ -121,7 +114,8 @@ export default function OriginalsView({ shape, size, phone }: { shape: FeedShape
   const made = outs && outs.key === picked ? outs.items : null;
 
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const item = one ? items?.get(one.origin.id) : undefined;
+  const oneShown = one ? originalShownOf(items, one.origin.id) : "reading";
+  const item = typeof oneShown === "object" ? oneShown : undefined;
   const head = useMemo(() => (item && one ? originalLbItems(item, item.media[one.origin.n] ? one.origin.n : 0) : []), [item, one]);
   // SB2: what was made from it is Made from it (Side by side with it)
   const from = useMemo(() => (item && one ? originalFromOf(item, item.media[one.origin.n] ? one.origin.n : 0) : null), [item, one]);
@@ -138,11 +132,12 @@ export default function OriginalsView({ shape, size, phone }: { shape: FeedShape
             ← {COPY.back}
           </button>
           <span>
-            <b>{item?.author_handle ?? COPY.gone}</b> · {COPY.made(made ? made.length : null)}
+            {item ? <><b>{item.author_handle}</b> · </> : oneShown === "gone" ? <><b>{COPY.gone}</b> · </> : null}
+            {COPY.made(made ? made.length : null)}
           </span>
         </div>
         <div className="og-grid" style={{ marginBottom: 16 }}>
-          <OriginalTile item={item} origin={one.origin} runs={runs ?? NONE} ring onOpen={() => head[0] && setOpenKey(head[0].key)} />
+          <OriginalTile shown={oneShown} origin={one.origin} runs={runs ?? NONE} ring onOpen={() => head[0] && setOpenKey(head[0].key)} />
         </div>
         {sections.length > 0 && <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={setOpenKey} />}
         <Lightbox items={walk} openKey={openKey} onOpen={setOpenKey} />
@@ -154,7 +149,7 @@ export default function OriginalsView({ shape, size, phone }: { shape: FeedShape
       <div className="og-head">{COPY.count(list.length)}</div>
       <div className="og-grid">
         {list.map((x) => (
-          <OriginalTile key={x.key} item={items?.get(x.origin.id)} origin={x.origin} runs={uses.byKey.get(x.key) ?? NONE} onOpen={() => setPicked(x.key)} />
+          <OriginalTile key={x.key} shown={originalShownOf(items, x.origin.id)} origin={x.origin} runs={uses.byKey.get(x.key) ?? NONE} onOpen={() => setPicked(x.key)} />
         ))}
       </div>
     </div>
