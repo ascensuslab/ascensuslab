@@ -98,11 +98,21 @@ export function isGridEntry(v: unknown): v is GridEntry {
   );
 }
 
+/** why `v` is not a grid answer of THIS build: the first part that fails — the first broken entry by its id — or null
+ *  when it is one (pure; the client's one warning names it, so a walk sees a fallback) */
+export function gridAnswerFault(v: unknown): string | null {
+  if (!isObj(v)) return v === null ? "no answer" : "not an object";
+  if (v.view !== GRID_VIEW) return "view";
+  if (v.shape !== GRID_SHAPE) return "shape";
+  if (!Array.isArray(v.models)) return "models";
+  const bad = v.models.find((e) => !isGridEntry(e));
+  if (bad !== undefined) return `entry ${isObj(bad) && str(bad.id) ? bad.id : "(no id)"}`;
+  if (!Array.isArray(v.curatedIds) || !v.curatedIds.every(str)) return "curatedIds";
+  return null;
+}
+
 /** a grid answer of THIS build's shape, every entry whole, the curated ids strings (pure) — anything else: the caller
  *  reads the full list */
 export function isGridAnswer(v: unknown): v is GridListAnswer {
-  return (
-    isObj(v) && v.view === GRID_VIEW && v.shape === GRID_SHAPE && Array.isArray(v.models) && v.models.every(isGridEntry) &&
-    Array.isArray(v.curatedIds) && v.curatedIds.every(str)
-  );
+  return gridAnswerFault(v) === null;
 }

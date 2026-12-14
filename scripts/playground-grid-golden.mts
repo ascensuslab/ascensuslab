@@ -271,6 +271,13 @@ check("C5 every row's price line from the grid = the full entry's (the cheapest 
   ];
   check("E1 the real grid answer passes", GS.isGridAnswer(good), true);
   check("E2 anything else → no (the full list is read)", cases.filter(([, v]) => GS.isGridAnswer(v)).map(([n]) => n), []);
+  {
+    const second = good.models[1] as Obj;
+    const broken = { ...good, models: good.models.map((e, i) => (i === 1 || i === 5 ? { ...e, name: 7 } : e)) };
+    check("E4 the fault names the first broken entry by its id; a clean answer has none; the other parts by name", [
+      GS.gridAnswerFault(broken), GS.gridAnswerFault(good), GS.gridAnswerFault(null), GS.gridAnswerFault({ ...good, shape: "grid0" }), GS.gridAnswerFault({ ...good, curatedIds: [1] }),
+    ], [`entry ${second.id}`, null, "no answer", "shape", "curatedIds"]);
+  }
   check("E3 a missing optional (added, released, curated, coverUrl null) still passes", GS.isGridAnswer({ ...good, models: good.models.map((e) => { const o = { ...e } as Obj; delete o.added; delete o.released; delete o.curated; if ("coverUrl" in o) o.coverUrl = null; return o; }) }), true);
 }
 
@@ -283,12 +290,17 @@ check("C5 every row's price line from the grid = the full entry's (the cheapest 
     asked.push(u);
     return JSON.parse(JSON.stringify(good));
   };
+  const warned: string[] = [];
+  const realWarn = console.warn;
+  console.warn = (...a: unknown[]) => void warned.push(a.map(String).join(" "));
   const h1: Obj = { [S.answer]: Promise.resolve(JSON.parse(JSON.stringify(good))), [S.at]: Date.now() };
   const r1 = await PD.readCatalogGrid(h1, get);
+  const warnedClean = warned.splice(0);
   check("F1 a clean early grid answer is taken: no GET; its entries and curated ids", [asked.length, r1.models.length, r1.curatedIds.length, h1[S.taken]], [0, FULL.length, CURATED.length, true]);
   const h2: Obj = { [S.answer]: Promise.resolve({ error: "Unauthorized" }), [S.at]: Date.now() };
   const r2 = await PD.readCatalogGrid(h2, get);
   check("F2 a broken early answer → the GET of the grid (exactly MODELS_GRID_URL)", [asked, r2.models.length], [[PE.MODELS_GRID_URL], FULL.length]);
+  const warnedEarly = warned.splice(0);
   // the GET answers another build's shape → the full list and the curated set (the page's two old reads)
   const seen: string[] = [];
   const realFetch = g.fetch;
@@ -299,7 +311,17 @@ check("C5 every row's price line from the grid = the full entry's (the cheapest 
     return new Response(body, { status: 200, headers: { "Content-Type": "application/json" } });
   };
   const r3 = await PD.readCatalogGrid({}, async () => ({ ...good, shape: "grid0" }));
+  const warnedShape = warned.splice(0);
+  const badId = String((good.models[3] as Obj).id);
+  await PD.readCatalogGrid({}, async () => ({ ...good, models: good.models.map((e, i) => (i === 3 ? { ...e, price: { rows: [{ unit: "per_second", usd: "0.1" }] } } : e)) }));
+  const warnedEntry = warned.splice(0);
   g.fetch = realFetch;
+  console.warn = realWarn;
+  check("F6 one warning (not an error) per grid answer not used, naming what failed — none for a clean answer", [warnedClean, warnedEarly, warnedShape, warnedEntry], [
+    [], ["[playground] the early read's grid answer was not used (view) — reading the full list"],
+    ["[playground] the GET's grid answer was not used (shape) — reading the full list"],
+    [`[playground] the GET's grid answer was not used (entry ${badId}) — reading the full list`],
+  ]);
   check("F3 an answer of another shape → the full list (?all=1) + the curated set, side by side", [seen.sort(), r3.models.length, r3.curatedIds], [["/api/models?providers=all", "/api/models?providers=all&all=1"], FULL.length, CURATED.map((e) => e.id)]);
   check("F4 …and their rows are the grid's rows (no field missing either way)", JSON.stringify(CV.catalogRows(r3.models, CTXS[1][1])) === JSON.stringify(CV.catalogRows(r1.models, CTXS[1][1])), true);
   const MG = new URL(PE.MODELS_GRID_URL, "https://x.test");
@@ -412,6 +434,17 @@ function boot(path: string, w: Obj = {}, fetchImpl?: (u: string, o: unknown) => 
   HOST[SL.favourites.taken] = undefined;
   await FV.toggleFavourite("early-fav").catch(() => {});
   check("H7 a favourites write drops the favourites slot first (taken, cleared); the early list was the state (an un-star)", [HOST[SL.favourites.taken], HOST[SL.favourites.answer], asked.filter((u) => u.startsWith("DELETE ") || u.startsWith("PUT "))], [true, undefined, ["DELETE /api/models/favourites?model=early-fav"]]);
+  // a bad early favourites answer (an error object) is not the list: ONE favourites GET, and its list is the state (a
+  // star then un-stars the GET's model — never "Favourites aren't available")
+  HOST[SL.favourites.answer] = Promise.resolve({ error: "Unauthorized" });
+  HOST[SL.favourites.at] = Date.now();
+  HOST[SL.favourites.taken] = undefined;
+  const before = asked.length;
+  await FV.loadFavourites(true);
+  const gets = asked.slice(before).filter((u) => u === "/api/models/favourites").length;
+  HOST[SL.favourites.taken] = true;
+  await FV.toggleFavourite("from-get").catch(() => {});
+  check("H9 a bad early favourites answer → one favourites GET, whose list is the state (not available: false)", [gets, asked.slice(before).filter((u) => u.startsWith("DELETE ") || u.startsWith("PUT "))], [1, ["DELETE /api/models/favourites?model=from-get"]]);
   g.fetch = realFetch;
 }
 {

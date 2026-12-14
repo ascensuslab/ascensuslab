@@ -33,6 +33,9 @@ Plan: `b-results/playground-models-plan.md`. The audit gave GO for options 1 + 2
   `curatedIds` as the curated order.
   - If the answer fails `isGridAnswer` (another build's shape during a deploy, a refusal, a broken entry), the page
     reads the full list and the curated set side by side, as before. A tile never draws from a field it lacks.
+  - Each answer that is not used logs ONE `console.warn` naming what failed (`gridAnswerFault`: the first broken
+    entry's id, or the part), so a walk sees a fallback. The check is all or nothing, so one odd row would slow every
+    load; the live prices pass it (below).
 - The row builders' types (`catalogView` `rowOf` / `mediaRowOf` / `llmRowOf` / `gpuRowOf` / `catalogRows` /
   `priceOf` / `cheapestTier`, `families` `versionOfEntry`) now take the grid's entry types. A full entry still fits.
   A new field read in them fails tsc.
@@ -50,12 +53,17 @@ Plan: `b-results/playground-models-plan.md`. The audit gave GO for options 1 + 2
 - Not changed: the model page (its entry comes from the server page), the Studio's pickers, Settings › Models, the
   MCP, the stills read and the key balances.
 
+**Live prices (read only, 2026-12-14 19:4xZ).** The 576 `model_prices` rows (select only) went through
+`refreshPrices({ force, read })`. 536 rows are newer than the snapshot (12-12 04:14Z) and apply; prices as of 12-14
+04:00Z. `gridAnswerOf` for all=1 then gives 897 entries and 109 curated ids, and `isGridAnswer` is true with no fault
+(313 kB raw).
+
 **Measured here (snapshot, the real code).**
 - The grid answer is 305 kB raw, 28 kB gzip, 28 kB br at quality 4 (full: 1,202 / 116 / 105 kB).
 - The rows from the grid's 897 entries equal the full rows under every context the golden gives.
 
 **Checks.**
-- `npm run playground-grid:golden` 49/49:
+- `npm run playground-grid:golden` 52/52:
   - A: the default answers are byte for byte the old route's (10 queries, both forms); headers; Server-Timing order
     and bytes; 400s; 401.
   - B: the grid answer; the one tier = `cheapestTier`; at most one tier.
@@ -63,12 +71,12 @@ Plan: `b-results/playground-models-plan.md`. The audit gave GO for options 1 + 2
     combination), 16 search words and the sections are equal, under 4 contexts (used counts + stills + curated order,
     pictures off, pictures on).
   - D: a recording Proxy over the full entries, run through every reader, reads only the grid's fields.
-  - E: `isGridAnswer` refusals.
-  - F: `readCatalogGrid`: early, GET, and the full-list fallback.
+  - E: `isGridAnswer` refusals; `gridAnswerFault` names the first broken entry.
+  - F: `readCatalogGrid`: early, GET, and the full-list fallback; one warning per unused answer, none for a clean one.
   - G: the boot under vm.
   - H: the take, the 10 s rule, the drops, the shape checks, the takers live (library, favourites, a ★'s drop) and
-    the wiring.
-- Plants: `/mnt/project-files/audit-1207/wave4-1212/plants/plants-pg-g1.py`, 53/53 red.
+    the wiring; a bad early favourites answer (an error object) → one favourites GET, whose list is the state.
+- Plants: `/mnt/project-files/audit-1207/wave4-1212/plants/plants-pg-g1.py`, 58/58 red.
 - Unchanged and green: models 188, models-page 312, workflows-catalog 55, hardening 126, warm-routes 8, library-early
   69, feed-early 118, saved-early 106, character-early 105, profiles-early 105, history-ui 158, shell 147, shell-seed
   13, shell-seed-one 64, studio-open 80, trending-view 2435, mw-hops 24. team-golden has the same 1 red as main.

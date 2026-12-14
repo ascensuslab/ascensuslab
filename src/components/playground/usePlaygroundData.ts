@@ -28,7 +28,7 @@ import { balanceText } from "@/lib/useAtlasBalances";
 import { mediaKindOf } from "@/components/models/modelsView";
 import { catalogIdOfRow, usedCountsOf } from "@/components/playground/catalogView";
 import type { UnifiedListAnswer } from "@/lib/models/types";
-import { isGridAnswer, type GridEntry } from "@/lib/models/gridShape";
+import { gridAnswerFault, isGridAnswer, type GridEntry } from "@/lib/models/gridShape";
 import { MODELS_GRID_URL, takePlaygroundEarly } from "@/lib/early/playgroundEarly";
 
 const LIST_TTL = 10 * 60_000;
@@ -71,10 +71,17 @@ export async function readCatalogGrid(host?: Record<string, unknown>, get: (url:
   const early = host ? takePlaygroundEarly("grid", host) : takePlaygroundEarly("grid");
   const pre = early ? await early.catch(() => null) : null;
   if (isGridAnswer(pre)) return { models: pre.models, curatedIds: pre.curatedIds };
+  if (pre !== null) warnGrid("the early read", pre);
   const got = await get(MODELS_GRID_URL).catch(() => null);
   if (isGridAnswer(got)) return { models: got.models, curatedIds: got.curatedIds };
+  warnGrid("the GET", got);
   const [all, curated] = await Promise.all([readList(true), readList(false)]);
   return { models: all.models, curatedIds: curated.models.map((e) => e.id) };
+}
+/** one warning (not an error) per grid answer that was not used, naming what failed (gridAnswerFault: the first broken
+ *  entry's id), so a walk sees the fallback */
+function warnGrid(where: string, v: unknown): void {
+  console.warn(`[playground] ${where}'s grid answer was not used (${gridAnswerFault(v)}) — reading the full list`);
 }
 export const readGrid = () => cachedFetch(GRID_KEY, () => readCatalogGrid(), { ttlMs: LIST_TTL });
 
