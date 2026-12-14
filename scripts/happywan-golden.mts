@@ -31,6 +31,7 @@ import {
   HW_NOTES_MAX, HW_PROPS_MAX, hwNotesOf,
   HW_BODY_PARTS, HW_BODY_WORDS, HW_OUTFITS_MAX, HW_SORT_FORMAT, HW_SORT_MAX_PICS, HW_SORT_MODEL, HW_SORT_SYSTEM, HW_SOUND_LINE, hwBodyWordsOf, hwHourglassOf, hwNeedsSort, hwSortAsk, hwSortList, hwSortPics, hwSortedOf,
   HW_ADD_MAX, hwAddTo, hwReadAsk,
+  HW_MODELS, HW_PRIME_MODEL, hwInRateOf, hwModelName, hwModelOf, hwModelTip,
   type HwAsk, type HwOutfit, type HwRefs,
 } from "@/lib/happywan/model";
 import { happywan, hwPromptOf } from "@/lib/recipes/happywan";
@@ -38,6 +39,7 @@ import { wirePrompt, wirePromptText } from "@/lib/models/promptWire";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { systemWorkflow } from "@/lib/workflows/system";
 import { providersOfRun } from "@/lib/providers";
+import { estimateRun } from "@/lib/workflows/estimate";
 import { MEDIA_OPS, blurFilter, fpsCapOf, mediaNode } from "@/lib/workflows/nodes/media";
 import { depthNode } from "@/lib/workflows/nodes/voice";
 import { registry as NODE_REGISTRY } from "@/lib/workflows/nodes";
@@ -342,7 +344,10 @@ await ok("W1 the system workflow is valid, its slug maps to the recipe, and only
   assert.equal(recipeForNewRun({ id: null, slug: wf.slug, version: wf.version, definition: wf.definition })?.slug, HW_SLUG);
   assert.equal(RECIPES[HW_SLUG], happywan);
   assert.deepEqual(wf.definition.steps.map((s) => s.key), [HW_STEP.clip, HW_STEP.points, HW_STEP.mask, HW_STEP.driver, HW_STEP.depth, HW_STEP.fit, HW_STEP.marks, HW_STEP.clay, HW_STEP.clayFit, HW_STEP.scene, HW_STEP.frame, HW_STEP.sort, HW_STEP.prompt, HW_STEP.video]);
-  assert.deepEqual(wf.definition.steps.filter((s) => s.kind === "model").map((s) => (s.with as Record<string, unknown>).model), [HW_SAM, HW_CLAY_MODEL, HW_MODEL]);
+  // MP1: the video step calls the press's Model pick (HappyWan by default)
+  assert.deepEqual(wf.definition.steps.filter((s) => s.kind === "model").map((s) => (s.with as Record<string, unknown>).model), [HW_SAM, HW_CLAY_MODEL, "$inputs.model"]);
+  const mi = wf.definition.inputs.find((i) => i.key === "model")!;
+  assert.deepEqual([mi.type, mi.required, mi.default, mi.options], ["select", false, HW_MODEL, [HW_MODEL, HW_PRIME_MODEL]]);
   assert.deepEqual(providersOfRun(wf.definition.steps, ask()), ["atlas"]);
   // HFD1: the scene (an llm step) only when the press asks for it — then the account's OpenRouter key is asked for too
   assert.deepEqual(providersOfRun(wf.definition.steps, { ...ask(), control: "depthFace", scene: true }), ["atlas", "openrouter"]);
@@ -810,7 +815,7 @@ await ok("S4 the run's inputs: her pictures, the outfits with their words, her g
   assert.deepEqual(ins, {
     reel: S("u/r.mp4"), characterId: "c1", face: refs.face, expressions: refs.expressions, bust: refs.bust, body: refs.body,
     outfits: [{ url: S("w/o.jpeg"), words: "white cami top" }], grey: ["bust", "body"], sort: true,
-    description: "Long dark hair.", control: "skeleton", scene: true, samPrompt: "woman", resolution: "480p", params: { aspect_ratio: "9:16", generate_audio: true },
+    description: "Long dark hair.", control: "skeleton", scene: true, samPrompt: "woman", resolution: "480p", model: HW_MODEL, params: { aspect_ratio: "9:16", generate_audio: true },
   });
   const back = readHwAsk(ins, own) as HwAsk;
   assert.ok(!("error" in back), "what the bar sends, the worker reads");
@@ -1217,7 +1222,8 @@ await ok("E7 ET2: the Scene description tick — on by default for the grey driv
   assert.ok(!("noScene" in hwSettingsValue(HW_DEFAULTS)));
   // the foot: Control on top, the tick beside it only for the grey drivers
   const bar = readFileSync("src/components/studio/play/happywan/HappyWanBar.tsx", "utf8");
-  assert.match(bar, /top=\{\s*<div className="cp-top hw-ctl"/);
+  // (MP1: the Model row after it, the two in one fragment)
+  assert.match(bar, /top=\{\s*<>\s*<div className="cp-top hw-ctl" role="group" aria-label="What drives her movement">/);
   // OF4 (the owner 12-14 06:50Z "make the control a little bigger like settings"): the picker fills the row as Settings does
   assert.match(bar, /<Menu wide label="What drives her movement"/);
   assert.match(readFileSync("src/components/studio/play/composer/composer.css", "utf8"), /\.cp-top\.hw-ctl>\.bp-mbtn\{flex:1 1 220px;width:auto;max-width:none;font-weight:500\}/);
@@ -1288,5 +1294,72 @@ await ok("O3 OF3 (12-14 06:17–06:19Z): Props — after the outfits, read with 
   assert.equal(ins.sort, true);
   const bar = readFileSync("src/components/studio/play/happywan/HappyWanBar.tsx", "utf8");
   assert.match(bar, /\{ key: "props", title: "Props"/);
+});
+// ── MP · the Model pick (MP1, 2026-12-14: "make sure i can select which one i want in motion control") ──
+await ok("MP1 the Model pick: HappyWan by default, HappyWan Prime when picked — the same body, its own price", async () => {
+  // the two editions, the standard first (the default); anything else = the default
+  assert.deepEqual(HW_MODELS.map((m) => [m.id, m.name, m.tag ?? null, m.inRate]), [[HW_MODEL, "HappyWan", null, 1], [HW_PRIME_MODEL, "HappyWan Prime", "Faster", 0.6]]);
+  assert.equal(HW_PRIME_MODEL, "alibaba/happywan-prime/reference-to-video");
+  assert.deepEqual([hwModelOf(undefined), hwModelOf(""), hwModelOf("openai/sora"), hwModelOf(HW_PRIME_MODEL)], [HW_MODEL, HW_MODEL, HW_MODEL, HW_PRIME_MODEL]);
+  assert.deepEqual([hwModelName(null), hwModelName(HW_PRIME_MODEL), hwInRateOf(undefined), hwInRateOf(HW_PRIME_MODEL)], ["HappyWan", "HappyWan Prime", 1, 0.6]);
+  // the bar: a new draft = HappyWan, kept only when another is picked; the run always says which
+  assert.equal(HW_DEFAULTS.model, HW_MODEL);
+  assert.equal(readHwSettings({}).model, HW_MODEL);
+  assert.ok(!("model" in hwSettingsValue(HW_DEFAULTS)), "the default is not written into the draft");
+  const prime = { ...HW_DEFAULTS, model: HW_PRIME_MODEL };
+  assert.deepEqual(readHwSettings(hwSettingsValue(prime)), prime, "Prime round-trips");
+  assert.equal(readHwSettings({ model: "x/y" }).model, HW_MODEL, "an unknown id = HappyWan");
+  assert.equal(readHwSettings({ "p.model": HW_PRIME_MODEL }).params.model, undefined, "never from HappyWan's own settings rows");
+  const base = { reel: S("u/r.mp4"), characterId: "c1", refs: six, grey: GREY, description: "", gender: "woman", sent: { resolution: "480p", model: HW_PRIME_MODEL } };
+  assert.equal(hwRunInputs({ ...base, s: HW_DEFAULTS }).model, HW_MODEL);
+  const ins = hwRunInputs({ ...base, s: prime });
+  assert.equal(ins.model, HW_PRIME_MODEL);
+  assert.ok(!("model" in (ins.params as Record<string, unknown>)));
+  // the worker reads it (a press from before MP1 = HappyWan; an id it doesn't know = HappyWan)
+  assert.equal((readHwAsk(ins, own) as HwAsk).model, HW_PRIME_MODEL);
+  assert.equal((readHwAsk({ ...ins, model: undefined }, own) as HwAsk).model, HW_MODEL);
+  assert.equal((readHwAsk({ ...ins, model: "bytedance/seedance-2.5/reference-to-video" }, own) as HwAsk).model, HW_MODEL);
+  // the recipe calls the picked one with the very same body
+  const wf = systemWorkflow(hwDefinition);
+  const call = async (model: string | undefined) => {
+    const got: Record<string, Record<string, unknown>> = {};
+    const answers: Record<string, Record<string, unknown>> = { clip: { url: S("u/clip.mp4"), cut: 8, seconds: 8 }, video: { video: S("g/out.mp4") } };
+    const inputs: Record<string, unknown> = { ...ask(), characterId: "c1", control: "none", ...(model ? { model } : {}) };
+    await happywan.run({
+      runId: "r", outline: wf.definition, input: (k) => inputs[k],
+      node: async (key, fields) => ((got[key] = fields), answers[key] ?? {}),
+      code: async (_key, fn, fields) => fn(fields), map: async () => ({}), skip: async () => {},
+    });
+    return got.video;
+  };
+  const std = await call(undefined);
+  const pri = await call(HW_PRIME_MODEL);
+  assert.equal(std.model, HW_MODEL);
+  assert.equal(pri.model, HW_PRIME_MODEL);
+  assert.deepEqual({ ...pri, model: HW_MODEL }, std, "only the model differs");
+  // its prompt words on the wire are HappyWan's (its schema: 图1 / 视频1)
+  assert.equal(wirePromptText(HW_PRIME_MODEL, "@Video1 moves like @Image1."), wirePromptText(HW_MODEL, "@Video1 moves like @Image1."));
+  assert.equal(wirePromptText(HW_PRIME_MODEL, "@Image2"), "\u56fe2");
+  assert.equal(hwSentPrompt("@vid1 and @img1", HW_PRIME_MODEL), hwSentPrompt("@vid1 and @img1"));
+  // the price: Prime bills the video it watches at 60 % of its output rate (10 s at 480p: $0.646 + $0.3876)
+  assert.equal(hwUsdOf(10, 0.45, "none"), 0.9, "HappyWan 480p, 10 s: the video + the reel it watches");
+  assert.equal(hwUsdOf(10, 0.646, "none", 0, 0.6), 1.0336);
+  assert.equal(hwUsdOf(10, 1.33, "none", 0, 0.6), 2.128, "Prime 720p, 10 s");
+  assert.equal(hwUsdOf(10, 0.646, "depthFace", 5, 0.6), Math.round((0.646 + 0.3876 + 0.0646 * 5 * 0.6 + depthUsdOf(10)) * 10000) / 10000, "her videos at the input rate too, + the depth map");
+  assert.equal(hwUsdOf(10, 0.45, "depthFace", 5), Math.round((0.9 + 0.225 + depthUsdOf(10)) * 10000) / 10000, "HappyWan unchanged");
+  const fmt = (u: number) => `$${u.toFixed(2)}`;
+  assert.equal(hwModelTip(HW_MODEL, fmt).say, "The standard edition. 10 s at 480p ≈ $0.90.");
+  assert.equal(hwModelTip(HW_PRIME_MODEL, fmt).say, "Faster, the same inputs and prompt. The reel it watches is billed at 60 %. 10 s at 480p ≈ $1.03.");
+  assert.equal(hwMenuPrice(fmt).full, hwUsdOf(HW_CLIP_MAX_S, 0.45, "depthFace"), "the Engine menu's chip stays HappyWan's");
+  // the run's estimate prices the picked model (the definition's video step reads $inputs.model)
+  const est = (model?: string) => estimateRun(wf.definition, { ...ask(), control: "none", ...(model ? { model } : {}) }, [], NODE_REGISTRY).steps.find((x) => x.key === HW_STEP.video)!;
+  assert.ok(est().usd > 0 && est(HW_PRIME_MODEL).usd > est().usd, `${est().usd} < ${est(HW_PRIME_MODEL).usd}`);
+  // the Inputs popup names it
+  const view = (model?: string) => hwSentView({ reel: S("r.mp4"), videos: [], refs: six, extras: [], box: "x", control: "none", model, seconds: 8, sent: { resolution: "480p" } });
+  assert.deepEqual([view().model, view(HW_PRIME_MODEL).model], ["HappyWan Reference-to-video", "HappyWan Prime Reference-to-video"]);
+  // the foot: the Studio's dropdown on a Model row like Control's, the tag on Prime
+  const bar = readFileSync("src/components/studio/play/happywan/HappyWanBar.tsx", "utf8");
+  assert.match(bar, /<span className="l">Model<\/span>\s*<Menu wide label="Which HappyWan makes the video" value=\{c\.settings\.model\} options=\{MODEL_OPTIONS\}/);
+  assert.match(bar, /const MODEL_OPTIONS = HW_MODELS\.map\(\(m\) => \(\{ value: m\.id, label: m\.name, note: m\.tag, tip: hwModelTip\(m\.id, money\) \}\)\);/);
 });
 console.log(`happywan:golden ${n}/${n}`);

@@ -13,6 +13,7 @@
 // OF1: before the prompt, Gemini 3.8 Flash reads her pictures (her bust / body places, the pictures added to her list, the
 // outfits without words) — her body graded, the added pictures sorted, the outfits worded; the prompt follows its read.
 // OF3: the props go to the read too (what each replaces in the frame) and into the PROPS line; the bar's Notes into NOTES.
+// MP1: the video call is HappyWan or HappyWan Prime, as the press picked (the same body).
 import { isOwnStorageUrl } from "@/lib/media";
 import {
   HW_CLAY_MODEL, HW_GROW_PX, HW_MODEL, HW_SAM, HW_SCENE_ASK, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_SORT_FORMAT, HW_SORT_MODEL, HW_SORT_SYSTEM, HW_STEP, HW_VERSION, HW_CLIP_MIN_S, HW_FPS_MAX, HW_REEL_MAX_S,
@@ -64,7 +65,7 @@ export const happywan: Recipe = {
     // HFD1: a run started before the face marks / scene steps were added has no rows for them — skip only what it has
     const skipOwn = async (key: string) => { if (outline.steps.some((s) => s.key === key)) await skip(key); };
     const raw: Record<string, unknown> = {};
-    for (const k of ["reel", "face", "angle", "expressions", "bust", "body", "outfit", "outfits", "props", "grey", "sort", "extras", "videos", "prompt", "description", "notes", "outfitWords", "samPrompt", "resolution", "control", "scene", "params"]) raw[k] = input(k);
+    for (const k of ["reel", "face", "angle", "expressions", "bust", "body", "outfit", "outfits", "props", "grey", "sort", "extras", "videos", "prompt", "description", "notes", "outfitWords", "samPrompt", "resolution", "model", "control", "scene", "params"]) raw[k] = input(k);
     const ask = readHwAsk(raw, isOwnStorageUrl);
     if ("error" in ask) throw new Error(ask.error);
     const characterId = input("characterId") ?? null;
@@ -143,7 +144,8 @@ export const happywan: Recipe = {
     const p = await code(HW_STEP.prompt, hwPromptOf, { refs: ask.refs, extras: ask.extras, outfits: ask.outfits, props: ask.props, videos: ask.videos, sorted, grey: ask.grey, description: ask.description, control: ask.control, scene, notes: ask.notes, prompt: ask.prompt });
     const out = await node(HW_STEP.video, {
       ...ask.params,
-      model: HW_MODEL,
+      // MP1: HappyWan or HappyWan Prime (the same body; a press from before MP1 = HappyWan)
+      model: ask.model,
       prompt: p.prompt,
       reference_images: p.images,
       // HFD4: her videos after the driver (@Video2 …)

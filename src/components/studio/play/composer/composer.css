@@ -246,6 +246,8 @@
    the row like the Settings fold below it, its words at the fold's weight (the Scene description tick drops under it
    when the pane is too narrow for both) */
 .cp-top.hw-ctl>.bp-mbtn{flex:1 1 220px;width:auto;max-width:none;font-weight:500}
+/* MP1: Motion control's Model row under Control — the two labels one width, so the two pickers start in line */
+.cp-top.hw-ctl>.l{min-width:3.9em}
 .cp-scene{display:inline-flex;align-items:center;gap:2px;margin-left:auto}
 .cp-q{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;
   box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-mute);font-size:10.5px;font-weight:600;line-height:1;cursor:help;margin-left:4px}

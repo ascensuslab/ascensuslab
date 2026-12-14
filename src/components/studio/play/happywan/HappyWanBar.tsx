@@ -17,12 +17,15 @@
 // OF3 (2026-12-14, the owner: "add props like sometimes we will want to change the bike"; "something like in seedance
 // creative where we can add extras to the prompt as user notes"): a Props group after the outfits (up to 3, a Library Props
 // picture lands there by itself) and the Notes box under the pictures (Seedance creative's), said as written in the prompt.
+// MP1 (2026-12-14, the owner: "make sure i can select which one i want in motion control"): the foot's model is a pick —
+// HappyWan (the default) or HappyWan Prime ("Faster"), the Studio's dropdown on a Model row under Control (the foot's
+// "HappyWan" beside Generate goes: the row names it).
 
 import { Menu } from "@/components/blueprints/bits";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
 import { appTagOf } from "@/lib/studio/tags";
 import { HelpTip } from "@/components/playground/SettingHelp";
-import { HW_CONTROLS, HW_NOTES_MAX, HW_OUTFITS_MAX, HW_PROPS_MAX, HW_REF_KEYS, hwControlOf, hwHasScene, hwIsDepth, hwMaxSecondsOf, outfitWordsOf } from "@/lib/happywan/model";
+import { HW_CONTROLS, HW_MODELS, HW_NOTES_MAX, HW_OUTFITS_MAX, HW_PROPS_MAX, HW_REF_KEYS, hwControlOf, hwHasScene, hwInRateOf, hwIsDepth, hwMaxSecondsOf, hwModelName, hwModelOf, hwModelTip, outfitWordsOf } from "@/lib/happywan/model";
 import { HW_WORDS, hwControlPreview, hwSceneOn } from "@/lib/studio/happywanEngine";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import PromptFoot, { type FootShared } from "../composer/PromptFoot";
@@ -53,6 +56,10 @@ const CONTROL_OPTIONS = HW_CONTROLS.map((x) => {
   const label = x.star ? `${x.label} ★` : x.label;
   return { value: x.key, label, note: x.tag, ...(preview ? { preview } : { tip: { name: label, say: x.says } }) };
 });
+
+/** MP1: which HappyWan the press calls — the Studio's dropdown, a tag on the faster one, what each is (and HappyWan's part
+ *  of a 10 s reel at 480p) on hover */
+const MODEL_OPTIONS = HW_MODELS.map((m) => ({ value: m.id, label: m.name, note: m.tag, tip: hwModelTip(m.id, money) }));
 
 export function HwBlock({ c, hasHer, reelReady, incoming, incomingMore, aim, onAdd, onHerPhotos, onLibrary, onPickHer, onOpen }: {
   c: HwApi;
@@ -265,6 +272,7 @@ export function HwFoot({ c, shared }: { c: HwApi; shared: FootShared }) {
     <PromptFoot
       {...shared}
       top={
+        <>
         <div className="cp-top hw-ctl" role="group" aria-label="What drives her movement">
           <span className="l">Control</span>
           <Menu wide label="What drives her movement" value={c.settings.control} options={CONTROL_OPTIONS} onPick={(v) => c.setSettings((s) => ({ ...s, control: hwControlOf(v) }))} />
@@ -277,13 +285,19 @@ export function HwFoot({ c, shared }: { c: HwApi; shared: FootShared }) {
             </span>
           ) : null}
         </div>
+        {/* MP1: which HappyWan makes the video — a row like Control's (beside Generate it pushed Generate out of a 480 px bar) */}
+        <div className="cp-top hw-ctl" role="group" aria-label="Which HappyWan makes the video">
+          <span className="l">Model</span>
+          <Menu wide label="Which HappyWan makes the video" value={c.settings.model} options={MODEL_OPTIONS} onPick={(v) => c.setSettings((s) => ({ ...s, model: hwModelOf(v) }))} />
+        </div>
+        </>
       }
-      settings={{ panel: c.panel, values: c.formValues, shapes: c.set, line: c.panel ? settingsLineOf(c.panel.settings, c.formValues, c.sent.settings) : "", first: null, noPicture: true, kind: "video", onValue: c.setParam, label: "HappyWan settings" }}
+      settings={{ panel: c.panel, values: c.formValues, shapes: c.set, line: c.panel ? settingsLineOf(c.panel.settings, c.formValues, c.sent.settings) : "", first: null, noPicture: true, kind: "video", onValue: c.setParam, label: `${hwModelName(c.settings.model)} settings` }}
       blocked={c.blocked}
-      left={<span className="l">HappyWan</span>}
+      left={null}
       gen={{
         disabled: !!c.blocked,
-        title: c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}: HappyWan on your Atlas key (it bills the ${c.seconds ?? ""} s it watches and the video's${c.videos.length ? `, and her videos' ${c.videoSeconds !== null ? `${Math.round(c.videoSeconds)} s` : "seconds"}` : ""})${c.settings.control === "skeleton" ? " + SAM 3" : hwIsDepth(c.settings.control) ? " + the depth map (the app's WaveSpeed key)" : c.settings.control === "clay" ? " + the 3D previs (Wan 3.0 480p on your Atlas key)" : ""}${hwSceneOn(c.settings) ? " + the scene description (your OpenRouter key)" : ""}`,
+        title: c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}: ${hwModelName(c.settings.model)} on your Atlas key (it bills the ${c.seconds ?? ""} s it watches${hwInRateOf(c.settings.model) < 1 ? ` at ${Math.round(hwInRateOf(c.settings.model) * 100)} %` : ""} and the video's${c.videos.length ? `, and her videos' ${c.videoSeconds !== null ? `${Math.round(c.videoSeconds)} s` : "seconds"}` : ""})${c.settings.control === "skeleton" ? " + SAM 3" : hwIsDepth(c.settings.control) ? " + the depth map (the app's WaveSpeed key)" : c.settings.control === "clay" ? " + the 3D previs (Wan 3.0 480p on your Atlas key)" : ""}${hwSceneOn(c.settings) ? " + the scene description (your OpenRouter key)" : ""}`,
         price: c.usd !== null ? `≈ ${money(c.usd)}` : null,
       }}
       sent={c.sentView}

@@ -65,7 +65,32 @@ import { TAG_RE, normalizeTags } from "@/lib/studio/tags";
 
 export const HW_SLUG = "happywan-swap";
 export const HW_VERSION = 1;
+/** HappyWan Reference-to-video, the standard edition — the engine's default (what every press sent before MP1) */
 export const HW_MODEL = "alibaba/happywan/reference-to-video";
+/** MP1 (the owner 12-14 08:17Z: "make sure i can select which one i want in motion control"): HappyWan Prime
+ *  Reference-to-video — Atlas: the speed-optimized edition, the same request body (its schema: the same fields, the same
+ *  图1 / 视频1 prompt words), output ≈ 1.4× the standard's, the reference videos' seconds at 60 % of its output rate
+ *  (the standard bills them at 100 %) */
+export const HW_PRIME_MODEL = "alibaba/happywan-prime/reference-to-video";
+/** MP1: the HappyWan the press calls — the bar's Model pick, the standard edition first (the default). `inRate` = what a
+ *  second of the video it watches costs, as a share of a second of the video it makes (its Atlas readme, 12-14) */
+export const HW_MODELS: readonly { id: string; name: string; tag?: string; inRate: number; usd480: number; says: string }[] = [
+  { id: HW_MODEL, name: "HappyWan", inRate: 1, usd480: 0.045, says: "The standard edition." },
+  { id: HW_PRIME_MODEL, name: "HappyWan Prime", tag: "Faster", inRate: 0.6, usd480: 0.0646, says: "Faster, the same inputs and prompt. The reel it watches is billed at 60 %." },
+];
+/** MP1: a model id the engine takes, else the default (an old press, an unknown id). Pure. */
+export const hwModelOf = (v: unknown): string => HW_MODELS.find((m) => m.id === v)?.id ?? HW_MODEL;
+/** MP1: its name in the bar and the steps ("HappyWan", "HappyWan Prime"). Pure. */
+export const hwModelName = (v: unknown): string => HW_MODELS.find((m) => m.id === hwModelOf(v))?.name ?? "HappyWan";
+/** MP1: what a second of the video it watches costs, as a share of a second of its output. Pure. */
+export const hwInRateOf = (v: unknown): number => HW_MODELS.find((m) => m.id === hwModelOf(v))?.inRate ?? 1;
+/** MP1: the Model pick's hover for one model — what it is, and HappyWan's part of a full 10 s reel at 480p (the video and
+ *  the reel it watches; what drives her comes on top, the press's price reads the real quote). Pure. */
+export function hwModelTip(id: string, fmt: (usd: number) => string): { name: string; say: string } {
+  const m = HW_MODELS.find((x) => x.id === id) ?? HW_MODELS[0];
+  const usd = hwUsdOf(HW_CLIP_MAX_S, m.usd480 * HW_CLIP_MAX_S, "none", 0, m.inRate);
+  return { name: m.name, say: `${m.says} ${HW_CLIP_MAX_S} s at 480p ≈ ${fmt(usd)}.` };
+}
 export const HW_SAM = "meta/sam-3/video-segmentation";
 /** SAM 3 video tracks the first 300 frames: the clip is at most 10 whole seconds at 30 fps */
 export const HW_CLIP_MAX_S = 10;
@@ -816,14 +841,15 @@ export const samUsdOf = (seconds: number): number => Math.ceil((seconds * HW_FPS
 /** what drives her, a clip of `seconds`: SAM 3 (the skeleton itself is free), the depth map, or nothing. Pure. */
 export const controlUsdOf = (seconds: number, control: HwControl): number =>
   control === "skeleton" ? samUsdOf(seconds) : hwIsDepth(control) ? depthUsdOf(seconds) : control === "clay" ? clayUsdOf(seconds) : 0;
-/** a press's price: HappyWan bills the driver's seconds as well as the video's (both = the clip), at the output rate
- *  (`outUsd` = the catalog's / the quote's price of the output alone), + what drives her. HFD4: her reference videos'
- *  seconds (`videoSeconds`, as long as they are) at the same rate. Pure. */
-export const hwUsdOf = (seconds: number, outUsd: number, control: HwControl = HW_CONTROL_DEFAULT, videoSeconds = 0): number =>
-  Math.round((outUsd * 2 + (seconds > 0 ? (outUsd / seconds) * videoSeconds : 0) + controlUsdOf(seconds, control)) * 10000) / 10000;
+/** a press's price: HappyWan bills the driver's seconds as well as the video's (both = the clip), the driver at `inRate`
+ *  of the output rate (MP1: 1 for HappyWan, 0.6 for HappyWan Prime — hwInRateOf; `outUsd` = the catalog's / the quote's
+ *  price of the output alone), + what drives her. HFD4: her reference videos' seconds (`videoSeconds`, as long as they
+ *  are) at that same input rate. Pure. */
+export const hwUsdOf = (seconds: number, outUsd: number, control: HwControl = HW_CONTROL_DEFAULT, videoSeconds = 0, inRate = 1): number =>
+  Math.round((outUsd + outUsd * inRate + (seconds > 0 ? (outUsd / seconds) * videoSeconds * inRate : 0) + controlUsdOf(seconds, control)) * 10000) / 10000;
 /** HappyWan Reference-to-video at 480p on Atlas, a second of video (the catalog, 12-12: $0.045, -10 %) — the Engine
  *  menu's chip; a press reads the real quote on the account's key */
-export const HW_480_USD_PER_S = 0.045;
+export const HW_480_USD_PER_S = HW_MODELS[0].usd480;
 /** the Engine menu row's chip and hover: a full 10 s reel at 480p with the default Control (HFD9: Depth map + face), per
  *  second and in all (computed, never typed). Pure. */
 export function hwMenuPrice(fmt: (usd: number) => string): { chip: string; tip: string; full: number } {
@@ -855,6 +881,8 @@ export type HwAsk = {
   sort: boolean;
   samPrompt: string;
   resolution: string;
+  /** MP1: the HappyWan the press calls (hwModelOf: the standard edition unless Prime was picked) */
+  model: string;
   /** HW2: what drives her movement */
   control: HwControl;
   /** HFD1: the scene description asked (only with a depth map; with the bar's prompt, only where it says {scene}) */
@@ -933,6 +961,7 @@ export function readHwAsk(raw: Obj, isOwnUrl: (u: unknown) => boolean): HwAsk | 
     sort: raw.sort === true && hwNeedsSort(refs, extras, outfits, props),
     samPrompt: s(raw.samPrompt).slice(0, 200) || "woman",
     resolution: s(raw.resolution) || HW_STARTS.resolution,
+    model: hwModelOf(s(raw.model)),
     control,
     scene: raw.scene === true && hwHasScene(control) && (!prompt || prompt.includes(HW_SCENE_TOKEN)),
     extras,
@@ -956,7 +985,7 @@ export const hwDefinition: WorkflowDefinition = {
   name: "Motion control",
   slug: HW_SLUG,
   version: HW_VERSION,
-  description: "A reel and her pictures → her, moving like the reel. What drives her: the skeleton (the reel's first 10 s, SAM 3's mask of her, her pose skeleton over the room), a depth map (alone or with her face marks), a grey 3D clay previs (Wan 3.0 480p), or the reel itself. Gemini 3.8 Flash reads her pictures and one reel frame (her body graded, the added pictures sorted, how the outfits fit her). Then one HappyWan Reference-to-video call with her pictures and the outfits (or her 360° videos), the driver as @Video1, and Alibaba's motion-only wording with her description and her body.",
+  description: "A reel and her pictures → her, moving like the reel. What drives her: the skeleton (the reel's first 10 s, SAM 3's mask of her, her pose skeleton over the room), a depth map (alone or with her face marks), a grey 3D clay previs (Wan 3.0 480p), or the reel itself. Gemini 3.8 Flash reads her pictures and one reel frame (her body graded, the added pictures sorted, how the outfits fit her). Then one HappyWan (or HappyWan Prime) Reference-to-video call with her pictures and the outfits (or her 360° videos), the driver as @Video1, and Alibaba's motion-only wording with her description and her body.",
   inputs: [
     { key: "reel", type: "video", widget: "clip", label: "The reel", required: true, note: "its first 10 s with the skeleton (SAM 3 tracks 300 frames), 15 s otherwise" },
     { key: "control", type: "text", widget: "text", label: "What drives her", required: false, maxLength: 20, note: "depthFace (default) · skeleton · depth · clay · none" },
@@ -980,6 +1009,7 @@ export const hwDefinition: WorkflowDefinition = {
     { key: "scene", type: "boolean", widget: "checkbox", label: "Describe the scene", required: false, note: "the depth maps and the 3D previs: Gemini 3.8 Flash writes the place, its colours and light (OpenRouter)" },
     { key: "samPrompt", type: "text", widget: "text", label: "What SAM 3 tracks", required: false, maxLength: 200, note: "none = woman" },
     { key: "resolution", type: "text", widget: "text", label: "Resolution", required: false, maxLength: 40, note: "HappyWan's (480p by default)" },
+    { key: "model", type: "select", widget: "select", label: "Model", required: false, default: HW_MODEL, options: HW_MODELS.map((m) => m.id), note: `${HW_MODELS.map((m, i) => (i ? m.name : `${m.name} (default)`)).join(" · ")}: the HappyWan the press calls` },
     { key: "params", type: "json", widget: "json", label: "HappyWan's other settings", required: false, note: "its Atlas schema's, as the bar set them" },
   ],
   steps: [
@@ -1020,8 +1050,9 @@ export const hwDefinition: WorkflowDefinition = {
     },
     {
       key: HW_STEP.video, kind: "model", title: "HappyWan Reference-to-video",
-      // the estimate: the resolution asked, at the longest clip — billed twice (the driver's seconds and the video's)
-      with: { model: HW_MODEL, resolution: "$inputs.resolution", budget: { duration: HW_REEL_MAX_S * 2 } },
+      // the estimate: the model (MP1: HappyWan or HappyWan Prime) and the resolution asked, at the longest clip — billed
+      // twice (the driver's seconds and the video's)
+      with: { model: "$inputs.model", resolution: "$inputs.resolution", budget: { duration: HW_REEL_MAX_S * 2 } },
       retry: RETRY, timeoutS: 5400,
     },
   ],

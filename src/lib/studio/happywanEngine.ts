@@ -11,6 +11,8 @@
 // reads her pictures on every press (the run's "sort" step) — the bar sends what it should read.
 // OF3 (12-14 06:17–06:19Z): a Props group (up to 3; a Library Props picture lands there by itself; kept across a character
 // switch — they are the scene's, not hers) and a Notes box whose words the prompt's NOTES line says as written.
+// MP1 (12-14 08:17Z: "make sure i can select which one i want in motion control"): the Model pick — HappyWan (the
+// default, what every press called before) or HappyWan Prime; the bar reads the picked one's Atlas schema and quote.
 // A press = one run of the system workflow "Motion control" (lib/happywan/model.ts): the reel's first seconds, what
 // drives her, one HappyWan Reference-to-video call — a Studio try like any engine's.
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
@@ -20,7 +22,7 @@ import { samPromptFor } from "@/lib/characterSwap/templates";
 import { readKrea2Config } from "@/lib/krea2/loras";
 import {
   HW_CLIP_MIN_S, HW_CONTROL_DEFAULT, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_NOTES_MAX, HW_OUTFITS_MAX, HW_OWN_FIELDS, HW_PROPS_MAX, HW_REF_KEYS, HW_SCENE_TOKEN, HW_VIDEO_TOTAL_S, HW_VIDEOS_MAX,
-  HW_CONTROLS, hwControlOf, hwHasScene, hwImagesOf, hwMaxSecondsOf, hwNeedsSort, hwNoHer, hwPrompt, hwVideoOrder, hwVideoRoleOf, hwVideosOf, outfitWordsOf,
+  HW_CONTROLS, hwControlOf, hwHasScene, hwImagesOf, hwMaxSecondsOf, hwModelName, hwModelOf, hwNeedsSort, hwNoHer, hwPrompt, hwVideoOrder, hwVideoRoleOf, hwVideosOf, outfitWordsOf,
   type HwControl, type HwGrey, type HwOutfit, type HwProp, type HwRefKey, type HwRefs, type HwVideo,
 } from "@/lib/happywan/model";
 import type { StudioValue } from "@/lib/studio/play";
@@ -116,12 +118,14 @@ export type HwSettings = {
   /** ET2 (the owner 12-13 10:11Z, his card pick "Add a Scene description tick"): the Scene description ticked off — a
    *  control whose driver is grey (hwHasScene) then gets no Gemini sentence; false (default) = on */
   noScene: boolean;
+  /** MP1: the HappyWan the press calls (hwModelOf: HappyWan unless HappyWan Prime was picked) */
+  model: string;
   /** HappyWan's own settings (its Atlas schema's: resolution, ratio, sound …) */
   params: Record<string, StudioValue>;
 };
 /** OF1: one picture of the Outfits group and its Library description ("" = not from the Library) */
 export type HwOutfitPick = { url: string; label: string };
-export const HW_DEFAULTS: HwSettings = { her: {}, herFor: "", outfits: [], extras: [], props: [], note: "", vids: null, control: HW_CONTROL_DEFAULT, noScene: false, params: {} };
+export const HW_DEFAULTS: HwSettings = { her: {}, herFor: "", outfits: [], extras: [], props: [], note: "", vids: null, control: HW_CONTROL_DEFAULT, noScene: false, model: HW_MODEL, params: {} };
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 /** OF1: the Outfits group as the draft keeps it (JSON of { url, label }); a draft from before OF1 kept one outfit as
@@ -150,7 +154,7 @@ export function readHwSettings(raw: Record<string, StudioValue> | undefined): Hw
   for (const [k, v] of Object.entries(r)) if (k.startsWith("p.") && !HW_OWN_FIELDS.includes(k.slice(2))) params[k.slice(2)] = v;
   const extras = [...new Set(str(r.extras).split("\n").map((u) => u.trim()).filter(Boolean))].slice(0, HW_EXTRAS_MAX);
   const vids = typeof r.vids === "string" ? [...new Set(r.vids.split("\n").map((u) => u.trim()).filter(Boolean))].slice(0, HW_VIDEOS_MAX) : null;
-  return { her, herFor: str(r.herFor), outfits: outfitsOf(r), extras, props: picksOf(r, "props", HW_PROPS_MAX), note: str(r.note).slice(0, HW_NOTES_MAX), vids, control: hwControlOf(r.control), noScene: r.noScene === true, params };
+  return { her, herFor: str(r.herFor), outfits: outfitsOf(r), extras, props: picksOf(r, "props", HW_PROPS_MAX), note: str(r.note).slice(0, HW_NOTES_MAX), vids, control: hwControlOf(r.control), noScene: r.noScene === true, model: hwModelOf(r.model), params };
 }
 export function hwSettingsValue(s: HwSettings): Record<string, StudioValue> {
   const out: Record<string, StudioValue> = {};
@@ -163,6 +167,8 @@ export function hwSettingsValue(s: HwSettings): Record<string, StudioValue> {
   if (s.vids) out.vids = s.vids.join("\n");
   if (s.control !== HW_CONTROL_DEFAULT) out.control = s.control;
   if (s.noScene) out.noScene = true;
+  // MP1: kept only when another than the default (a draft without it = HappyWan)
+  if (s.model !== HW_MODEL) out.model = s.model;
   for (const [k, v] of Object.entries(s.params)) out[`p.${k}`] = v;
   return out;
 }
@@ -257,8 +263,8 @@ export function hwTagRefs(o: { reel: string | null; videos: readonly HwVideo[]; 
 /** EP1: the engine's prompt as the box shows it — the app's tags (@img1 / @vid1), the same words. Pure. */
 export const hwBoxPrompt = (o: Parameters<typeof hwBarPrompt>[0]): string => normalizeTags(hwBarPrompt(o));
 /** EP1: the box's prompt as the run gets it — the video models' @Image1 / @Video1 (HappyWan's 图1 / 视频1 only on the
- *  wire, lib/models/promptWire.ts). Pure. */
-export const hwSentPrompt = (box: string): string => toModelPrompt(box, HW_MODEL, "video");
+ *  wire, lib/models/promptWire.ts; MP1: HappyWan Prime's the same). Pure. */
+export const hwSentPrompt = (box: string, model: string = HW_MODEL): string => toModelPrompt(box, hwModelOf(model), "video");
 
 /** HFD2: the engine's prompt for what the bar sends, as the Inputs popup shows it before the run (the depth maps: {scene}
  *  where Gemini's description goes; OF1: before Gemini's read — no body words, an added picture with her face pictures,
@@ -321,6 +327,8 @@ export function hwRunInputs(o: { reel: string; characterId: string | null; refs:
     ...(hwSceneOn(o.s) ? { scene: true } : {}),
     ...(o.s.control === "skeleton" ? { samPrompt: samPromptFor(o.gender) } : {}),
     ...(typeof o.sent.resolution === "string" && o.sent.resolution ? { resolution: o.sent.resolution } : {}),
+    // MP1: the HappyWan it calls (always said, so the run's record names it)
+    model: hwModelOf(o.s.model),
     params,
   };
 }
@@ -342,6 +350,8 @@ export function hwSentView(o: {
   control: HwControl;
   /** ET2: the Scene description ticked off */
   noScene?: boolean;
+  /** MP1: the HappyWan it calls (none = HappyWan) */
+  model?: string;
   /** the clip's whole seconds (null: not read yet) */
   seconds: number | null;
   /** HappyWan's settings as the bar sends them (sentSettings) */
@@ -356,7 +366,7 @@ export function hwSentView(o: {
     ...(o.reel ? [{ tag: "vid1", url: o.reel, kind: "video" as const, ...(made ? { made } : { label: `The reel's first ${o.seconds ?? hwMaxSecondsOf(o.control)} s` }) }] : []),
     ...hwVideosOf(o.videos).map((v) => ({ tag: appTagOf(v.token), url: v.url, kind: "video" as const })),
   ];
-  const prompt = hwSentPrompt(o.box);
+  const prompt = hwSentPrompt(o.box, o.model);
   // ET2: the Scene description's tick decides (the engine's prompt then says {scene})
   const scene = hwSceneOn({ control: o.control, noScene: o.noScene }) && prompt.includes(HW_SCENE_TOKEN);
   const label = (k: string) => o.fields?.find((f) => f.name === k)?.label?.trim() || fieldWords(k);
@@ -366,7 +376,7 @@ export function hwSentView(o: {
     ...Object.entries(o.sent).flatMap(([k, v]) => (HW_OWN_FIELDS.includes(k) || k === "resolution" || !settingValueOf(k, v) ? [] : [{ label: label(k), value: settingValueOf(k, v) }])),
   ];
   return {
-    model: "HappyWan Reference-to-video",
+    model: `${hwModelName(o.model)} Reference-to-video`,
     control: { label: c.label, says: c.says, preview: o.preview ?? null },
     refs,
     prompt,

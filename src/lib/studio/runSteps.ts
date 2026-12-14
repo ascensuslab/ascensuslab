@@ -6,7 +6,7 @@
 // prompt as sent, Neon's draft and the checker's problems), its settings, model, time and cost; the steps still to come
 // wait in order (read from the run's own inputs: the Control, the Scene tick). View only. PURE.
 
-import { HW_BODY_PARTS, HW_REF_NAMES, HW_STEP, hwBodyWordsOf, hwControlOf, hwHasScene, hwImagesOf, hwIsDepth, type HwBody, type HwControl, type HwOutfit, type HwRefs } from "@/lib/happywan/model";
+import { HW_BODY_PARTS, HW_REF_NAMES, HW_STEP, hwBodyWordsOf, hwControlOf, hwHasScene, hwImagesOf, hwIsDepth, hwModelName, type HwBody, type HwControl, type HwOutfit, type HwRefs } from "@/lib/happywan/model";
 import { SC_STEP } from "@/lib/seedanceCreative/model";
 import { HW_ENGINE } from "@/lib/studio/happywanEngine";
 import { SC_ENGINE } from "@/lib/studio/seedanceCreative";
@@ -221,6 +221,8 @@ function hwSpecs(run: RunRead): Record<string, Spec> {
   const inputs = run.inputs;
   const c = hwControlOf(str(inputs.control));
   const res = str(inputs.resolution) || "480p";
+  // MP1: HappyWan or HappyWan Prime (a run from before MP1 = HappyWan)
+  const hw = hwModelName(inputs.model);
   const promptRow = run.steps.find((r) => r.key === HW_STEP.prompt);
   // her 360° videos after the driver (@Video2 …): their role
   const herVideos = (Array.isArray(inputs.videos) ? inputs.videos : []).map((v) => (isObj(v) && typeof v.role === "string" ? `her ${v.role === "her" ? "video" : `${v.role} video`}` : "her video"));
@@ -281,10 +283,10 @@ function hwSpecs(run: RunRead): Record<string, Spec> {
     },
     [HW_STEP.prompt]: { key: HW_STEP.prompt, name: "Full prompt", build: (r) => ({ line: str(inputs.prompt).trim() ? "Your prompt" : "The engine's", text: str(out(r, "prompt")).trim() || null }) },
     [HW_STEP.video]: {
-      key: HW_STEP.video, name: "HappyWan",
+      key: HW_STEP.video, name: hw,
       build: (r) => ({
         line: r?.status === "running" ? lineOf(res, AT_ATLAS) : lineOf("Reference-to-video", res),
-        ...modelStep(r, "HappyWan"),
+        ...modelStep(r, hw),
         media: sentMedia(r?.inputs ?? null, { videos: [HW_DRIVER_WORDS[c], ...herVideos], images: hwImageNames(promptRow) }),
       }),
     },

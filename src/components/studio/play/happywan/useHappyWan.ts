@@ -12,6 +12,8 @@
 // reference"): the Outfits group (up to 3) — a Library outfit goes there by itself, anything else only when dropped there;
 // OF3: the Props group the same way (a Library Props picture goes there by itself);
 // her grey places say so; Gemini reads her pictures during the run (hwRunInputs `sort`).
+// MP1 (12-14): the Model pick — the picked HappyWan's Atlas schema (its settings rows), its quote and its input rate (Prime
+// bills the video it watches at 60 %) for the price, its name in the Inputs popup.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "@/components/ui/feedback";
@@ -22,7 +24,7 @@ import { picUsed, sentSettings, stampOf, studioStarts, type StudioDraft, type St
 import { appTagOf } from "@/lib/studio/tags";
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { CatalogModel } from "@/lib/models/types";
-import { HW_EXTRAS_MAX, HW_MODEL, HW_OUTFITS_MAX, HW_OWN_FIELDS, HW_PROPS_MAX, HW_REF_KEYS, HW_REF_NAMES, HW_STARTS, clipSecondsOf, hwImagesOf, hwUsdOf, type HwRefKey } from "@/lib/happywan/model";
+import { HW_EXTRAS_MAX, HW_OUTFITS_MAX, HW_OWN_FIELDS, HW_PROPS_MAX, HW_REF_KEYS, HW_REF_NAMES, HW_STARTS, clipSecondsOf, hwImagesOf, hwInRateOf, hwModelName, hwUsdOf, type HwRefKey } from "@/lib/happywan/model";
 import {
   HW_ENGINE, HW_NAME, hwBoxPrompt, hwControlPreview, hwSentView, hwBlocked, hwDescriptionOf, hwExtrasOf, hwGreyOf, hwHerOf, hwIsOutfitPic, hwIsPropPic, hwOutfitPicksOf, hwOutfitsOf, hwOwnOf, hwPropsOf, hwRunInputs, hwSetExtra, hwSetHer,
   hwSetOutfit, hwSetProp, hwSetVids, hwSettingsValue, hwTagOf, hwVideoTagOf, hwVidsOf, readHwSettings, type HwSettings,
@@ -140,18 +142,21 @@ export function useHappyWan(opts: {
   // ── ET2: the engine's prompt for what is sent (the app's tags) — no box: the Inputs popup shows it ──
   const prompt = useMemo(() => hwBoxPrompt({ refs, extras, outfits, props, videos, grey, s: settings, description }), [refs, extras, outfits, props, videos, grey, settings, description]);
 
-  // ── HappyWan's own settings: its Atlas schema's rows, as a plain model's (less what the engine fills) ──
-  const [info, setInfo] = useState<{ model: CatalogModel | null; err: string | null } | null>(null);
+  // ── HappyWan's own settings: its Atlas schema's rows, as a plain model's (less what the engine fills) — MP1: the
+  //    picked one's (HappyWan or HappyWan Prime), each read once ──
+  const modelId = settings.model;
+  const [infos, setInfos] = useState<Record<string, { model: CatalogModel | null; err: string | null }>>({});
+  const info = infos[modelId] ?? null;
   useEffect(() => {
     if (!on || info?.model) return;
     let live = true;
-    readModelInfo(HW_MODEL)
-      .then((a) => live && setInfo({ model: a.model, err: null }))
-      .catch((e: unknown) => live && setInfo({ model: null, err: e instanceof Error ? e.message : String(e) }));
+    readModelInfo(modelId)
+      .then((a) => live && setInfos((m) => ({ ...m, [modelId]: { model: a.model, err: null } })))
+      .catch((e: unknown) => live && setInfos((m) => ({ ...m, [modelId]: { model: null, err: e instanceof Error ? e.message : String(e) } })));
     return () => {
       live = false;
     };
-  }, [on, info?.model]);
+  }, [on, modelId, info?.model]);
   const model0 = info?.model ?? null;
   const model = useMemo(() => (model0 ? { ...model0, fields: model0.fields.filter((f) => !HW_OWN_FIELDS.includes(f.name)) } : null), [model0]);
   const fields = useMemo(() => model?.fields ?? [], [model]);
@@ -174,7 +179,7 @@ export function useHappyWan(opts: {
   // ── the price: HappyWan's quote for the video (on the account's key, free), billed twice (the driver's seconds and
   //    the video's), + what drives her (SAM 3, the depth map, nothing) ──
   const res = typeof sent.settings.resolution === "string" ? sent.settings.resolution : HW_STARTS.resolution;
-  const priceKey = on && model && seconds ? JSON.stringify({ model: HW_MODEL, inputs: { prompt: "-", resolution: res, duration: seconds } }) : "";
+  const priceKey = on && model && seconds ? JSON.stringify({ model: modelId, inputs: { prompt: "-", resolution: res, duration: seconds } }) : "";
   const [quote, setQuote] = useState<{ key: string; usd: number | null } | null>(null);
   useEffect(() => {
     if (!priceKey) return;
@@ -191,16 +196,17 @@ export function useHappyWan(opts: {
     return () => clearTimeout(t);
   }, [priceKey]);
   const outUsd = quote && quote.key === priceKey ? quote.usd : null;
-  // HFD4: her videos' seconds billed at the same rate (not known yet = no price shown)
-  const usd = seconds && outUsd !== null && (!videos.length || videoSeconds !== null) ? hwUsdOf(seconds, outUsd, settings.control, videoSeconds ?? 0) : null;
+  // HFD4: her videos' seconds billed at the input rate (not known yet = no price shown); MP1: HappyWan bills what it
+  // watches at its output rate, HappyWan Prime at 60 % of it
+  const usd = seconds && outUsd !== null && (!videos.length || videoSeconds !== null) ? hwUsdOf(seconds, outUsd, settings.control, videoSeconds ?? 0, hwInRateOf(modelId)) : null;
 
   // EP2: what HappyWan gets from this press (the Inputs popup beside Generate) — the driver made during the run says so
   const sentView = model
-    ? hwSentView({ reel: reel?.url ?? null, videos, refs, extras, outfits, props, box: prompt, control: settings.control, noScene: settings.noScene, seconds, sent: sent.settings, fields: model0?.fields, preview: hwControlPreview(settings.control) })
+    ? hwSentView({ reel: reel?.url ?? null, videos, refs, extras, outfits, props, box: prompt, control: settings.control, noScene: settings.noScene, model: modelId, seconds, sent: sent.settings, fields: model0?.fields, preview: hwControlPreview(settings.control) })
     : null;
 
   // ── Generate: one run, its try in the strip at once (a refusal takes it out again) ──
-  const blocked = !model ? (info?.err ?? "Reading HappyWan.") : hwBlocked({ reel, reading: reelReading, characterId, refs, extras, videos, clipSeconds: seconds, videoSeconds });
+  const blocked = !model ? (info?.err ?? `Reading ${hwModelName(modelId)}.`) : hwBlocked({ reel, reading: reelReading, characterId, refs, extras, videos, clipSeconds: seconds, videoSeconds });
   const generate = useCallback(async () => {
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     if (!draft || !reel) return;
