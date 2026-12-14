@@ -11,7 +11,6 @@ import { definition as describeDef } from "@/lib/describeGenerate/definition";
 import { definition as outfitCleanDef } from "@/lib/outfitClean/definition";
 import { definition as rawSortDef } from "@/lib/rawSort/definition";
 import { definition as krea2Def } from "@/lib/krea2/definition"; // K2 REPIN (2026-12-06 → 12-12): its outline beside its recipe
-import { definition as qwen21Def } from "@/lib/qwen21/definition"; // Q21 (2026-12-14): the Qwen 2.1 engine's outline beside its recipe
 // ET2 (2026-12-13): the Studio engines' outlines kept beside their recipes too (Voice, Motion control, Seedance creative)
 import { voiceDefinition } from "@/lib/voiceEngine/model";
 import { hwDefinition } from "@/lib/happywan/model";
@@ -44,7 +43,7 @@ for (const [slug, r] of Object.entries(RECIPES)) {
   }
   // the outlines kept beside their recipes (not in the built-ins' library)
   const own: Record<string, WorkflowDefinition> = {
-    reel: reelDef, "character-swap": swapDef, "character-swap-video": swapVideoDef, "describe-generate": describeDef, "outfit-clean": outfitCleanDef, "raw-sort": rawSortDef, "krea2-i2i": krea2Def, "qwen21-swap": qwen21Def,
+    reel: reelDef, "character-swap": swapDef, "character-swap-video": swapVideoDef, "describe-generate": describeDef, "outfit-clean": outfitCleanDef, "raw-sort": rawSortDef, "krea2-i2i": krea2Def,
     "voice-engine": voiceDefinition, "happywan-swap": hwDefinition, "seedance-creative": scDefinition, "seedance-creative-video": scVideoDefinition,
   };
   const outline = own[slug] ?? getBuiltin(r.outline.slug);
@@ -72,8 +71,7 @@ eq("makesRows: model · gpu · the media split — not another media op, not a s
   // RS1 (2026-12-08): Raw sort likewise (a reader: no final rows)
   // K2 (2026-12-06): Krea 2 i2i likewise — its rows are stamped from Recipe.finals when they are made
   // ET2 (2026-12-13): the Studio engines of 12-12 / 12-13 likewise (Voice, Motion control, Seedance creative's two)
-  // Q21 (2026-12-14): the Qwen 2.1 engine likewise
-  const after = new Set(["outfit-clean", "raw-sort", "krea2-i2i", "qwen21-swap", "voice-engine", "happywan-swap", "seedance-creative", "seedance-creative-video"]);
+  const after = new Set(["outfit-clean", "raw-sort", "krea2-i2i", "voice-engine", "happywan-swap", "seedance-creative", "seedance-creative-video"]);
   // CM1 (2026-12-12): the carousel's list changed after the backfill (its rows before CM1 keep the list of then: the
   // grid final; old runs are not backfilled) — the SQL names the list of then
   const then: Record<string, readonly string[]> = { carousel: ["edit", "grid"] };

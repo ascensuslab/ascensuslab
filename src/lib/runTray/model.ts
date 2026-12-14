@@ -83,7 +83,7 @@ export function readTrayAnswer(body: unknown): TrayAnswer {
 // ── where a run goes back to ──────────────────────────────────────────────────────────────────────────────────────
 /** the Studio's engines that make a video (the catalog knows the plain models) */
 const VIDEO_ENGINES = new Set(["custom:character-swap-video", "custom:seedance-creative-video", "custom:voice-video"]);
-const IMAGE_ENGINES = new Set(["custom:character-swap", "custom:carousel", "custom:describe", "custom:krea2", "custom:qwen21"]);
+const IMAGE_ENGINES = new Set(["custom:character-swap", "custom:carousel", "custom:describe", "custom:krea2"]);
 const VIDEO_MODEL_RE = /(?:^|[/-])(?:[a-z]+-to-video|video|i2v|t2v|v2v|r2v|lipsync)(?:$|[/-])/i;
 
 /** The facts of a run the tray needs (the server's narrow select). */
@@ -151,7 +151,7 @@ export function trayHrefOf(f: TrayRunFacts, makes: TrayMakes, take: number | nul
 // state, picture and click.
 /** the engines whose press makes its Tries as takes of one run (StudioPlay tilesOf's; CB1: a carousel run with a swap
  *  stamp is a Character swap try) */
-const TAKE_ENGINES = new Set(["custom:character-swap", "custom:describe", "custom:krea2", "custom:qwen21", "custom:carousel"]);
+const TAKE_ENGINES = new Set(["custom:character-swap", "custom:describe", "custom:krea2", "custom:carousel"]);
 /** the most takes a run has (readSwapStamp's clamp) */
 export const TRAY_MAX_TAKES = 4;
 /** How many rows a run is: its stamp's Tries on a take engine (a Studio try, not a bar step), else 1. Pure. */

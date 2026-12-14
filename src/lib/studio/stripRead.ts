@@ -13,7 +13,6 @@ import { sessionOfStamp, type SessionFilter, type Visit } from "@/lib/studio/ses
 import { missingColumn } from "@/lib/team";
 import { isDescribeEngine } from "@/lib/studio/describeEngine";
 import { isKrea2Engine } from "@/lib/studio/krea2Engine";
-import { isQwen21Engine } from "@/lib/studio/qwen21Engine";
 import { resumeOfStamp } from "@/lib/studio/voiceResume";
 
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
@@ -153,4 +152,4 @@ export const stripKeyOf = (page: TriesPage, f: SessionFilter | null): string => 
 /** the tries whose picture or video useTries reads from their run's row: every model try — not the custom engines'
  *  (read from their run's steps) nor the tools'. Pure. */
 export const plainTryIds = (tries: readonly StudioTry[]): string[] =>
-  tries.filter((t) => !isCharacterSwap(t.model) && !isDescribeEngine(t.model) && !isKrea2Engine(t.model) && !isQwen21Engine(t.model) && !isCharacterSwapVideo(t.model) && !isCarouselEngine(t.model) && !t.tool).map((t) => t.id);
+  tries.filter((t) => !isCharacterSwap(t.model) && !isDescribeEngine(t.model) && !isKrea2Engine(t.model) && !isCharacterSwapVideo(t.model) && !isCarouselEngine(t.model) && !t.tool).map((t) => t.id);
