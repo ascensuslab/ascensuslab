@@ -40,13 +40,14 @@ import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
 import { CAROUSEL_NAME, SWAP_NAME, isCarouselEngine, isCharacterSwap } from "@/lib/studio/characterSwap";
 import { SWAP_VIDEO_NAME, isCharacterSwapVideo } from "@/lib/characterSwap/video";
-import { CarouselDetail, CustomMark, DescribeDetail, ExtraMark, ExtraRowView, HwDetail, Krea2Detail, ScDetail, SwapDetail, VoiceDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
+import { CarouselDetail, CustomMark, DescribeDetail, ExtraMark, ExtraRowView, HwDetail, Krea2Detail, Qwen21Detail, ScDetail, SwapDetail, VoiceDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
 import { VOICE_NAME, isVoiceEngine } from "@/lib/studio/voiceEngine";
 import { SC_NAME, isScEngine } from "@/lib/studio/seedanceCreative";
 import { HW_NAME, isHwEngine } from "@/lib/studio/happywanEngine";
 import { useAccount } from "@/components/shell/AppShell";
 import { DESCRIBE_NAME, isDescribeEngine } from "@/lib/studio/describeEngine";
 import { KREA2_NAME, isKrea2Engine } from "@/lib/studio/krea2Engine";
+import { QWEN21_NAME, isQwen21Engine } from "@/lib/studio/qwen21Engine";
 
 const LIST_TTL = 10 * 60_000;
 const SPECS_TTL = 60 * 60_000;
@@ -61,16 +62,18 @@ const DETAIL_CAROUSEL = "custom:detail-carousel";
 const DETAIL_DESCRIBE = "custom:detail-describe";
 /** K2: Krea 2's detail */
 const DETAIL_KREA2 = "custom:detail-krea2";
+/** Q21: Qwen 2.1's detail */
+const DETAIL_QWEN21 = "custom:detail-qwen21";
 /** VE1: the Voice engine's detail */
 const DETAIL_VOICE = "custom:detail-voice";
 /** SC1: Seedance creative's detail */
 const DETAIL_SC = "custom:detail-seedance-creative";
 /** HW1: Motion control's detail */
 const DETAIL_HW = "custom:detail-happywan";
-const DETAILS: readonly string[] = [DETAIL_SWAP, DETAIL_CAROUSEL, DETAIL_DESCRIBE, DETAIL_KREA2, DETAIL_VOICE, DETAIL_SC, DETAIL_HW];
+const DETAILS: readonly string[] = [DETAIL_SWAP, DETAIL_CAROUSEL, DETAIL_DESCRIBE, DETAIL_KREA2, DETAIL_QWEN21, DETAIL_VOICE, DETAIL_SC, DETAIL_HW];
 /** the detail pane of a custom engine */
 const detailOf = (id: string): string =>
-  isCarouselEngine(id) ? DETAIL_CAROUSEL : isDescribeEngine(id) ? DETAIL_DESCRIBE : isKrea2Engine(id) ? DETAIL_KREA2 : isVoiceEngine(id) ? DETAIL_VOICE : isScEngine(id) ? DETAIL_SC : isHwEngine(id) ? DETAIL_HW : DETAIL_SWAP;
+  isCarouselEngine(id) ? DETAIL_CAROUSEL : isDescribeEngine(id) ? DETAIL_DESCRIBE : isKrea2Engine(id) ? DETAIL_KREA2 : isQwen21Engine(id) ? DETAIL_QWEN21 : isVoiceEngine(id) ? DETAIL_VOICE : isScEngine(id) ? DETAIL_SC : isHwEngine(id) ? DETAIL_HW : DETAIL_SWAP;
 
 const readList = (kit: EngineKit) =>
   cachedFetch(
@@ -208,12 +211,12 @@ export default function EnginePicker({ kind, value, onPick, allowSwitch = false,
   const activeTools = useMemo(() => (modelsOnly ? [] : canSwitch || menuKind === kind ? tools : toolRows(kind)), [kind, menuKind, modelsOnly, canSwitch, tools]);
   // CSW3: a tool in use (the trigger shows its mark and name)
   const toolInUse = activeTools.find((r) => r.id === value) ?? null;
-  const custom = isCharacterSwap(value) || isCharacterSwapVideo(value) || isCarouselEngine(value) || isDescribeEngine(value) || isKrea2Engine(value) || isVoiceEngine(value) || isScEngine(value) || isHwEngine(value);
+  const custom = isCharacterSwap(value) || isCharacterSwapVideo(value) || isCarouselEngine(value) || isDescribeEngine(value) || isKrea2Engine(value) || isQwen21Engine(value) || isVoiceEngine(value) || isScEngine(value) || isHwEngine(value);
   const activeById = useMemo(() => new Map(activeBuilt.versions.map((v) => [v.id, v] as const)), [activeBuilt.versions]);
   const byId = useMemo(() => (menuKind === kind ? activeById : new Map(versions.map((v) => [v.id, v] as const))), [menuKind, kind, activeById, versions]);
   const cur = activeById.get(value) ?? null;
   const curInMenu = byId.get(value) ?? null;
-  const curName = custom ? (isCarouselEngine(value) ? CAROUSEL_NAME : isDescribeEngine(value) ? DESCRIBE_NAME : isKrea2Engine(value) ? KREA2_NAME : isVoiceEngine(value) ? VOICE_NAME : isScEngine(value) ? SC_NAME : isHwEngine(value) ? HW_NAME : isCharacterSwapVideo(value) ? SWAP_VIDEO_NAME : SWAP_NAME) : toolInUse ? toolInUse.name : (cur?.name ?? activeKit.dailyLabel(value) ?? modelLabel(value));
+  const curName = custom ? (isCarouselEngine(value) ? CAROUSEL_NAME : isDescribeEngine(value) ? DESCRIBE_NAME : isKrea2Engine(value) ? KREA2_NAME : isQwen21Engine(value) ? QWEN21_NAME : isVoiceEngine(value) ? VOICE_NAME : isScEngine(value) ? SC_NAME : isHwEngine(value) ? HW_NAME : isCharacterSwapVideo(value) ? SWAP_VIDEO_NAME : SWAP_NAME) : toolInUse ? toolInUse.name : (cur?.name ?? activeKit.dailyLabel(value) ?? modelLabel(value));
   const { featured, rest } = useMemo(() => kit.split(groups), [kit, groups]);
   const needle = q.trim();
   const found = needle ? versions.filter((v) => versionMatches(v, needle)) : [];
@@ -530,8 +533,8 @@ export default function EnginePicker({ kind, value, onPick, allowSwitch = false,
           {all !== null && !groups.length ? <div className="bp-mnone">{kit.empty}</div> : null}
         </div>
         {!phone && swapPane ? (
-          <div className="vp-col vp-side" aria-label={`${pane === DETAIL_CAROUSEL ? CAROUSEL_NAME : pane === DETAIL_DESCRIBE ? DESCRIBE_NAME : pane === DETAIL_KREA2 ? KREA2_NAME : pane === DETAIL_VOICE ? VOICE_NAME : pane === DETAIL_SC ? SC_NAME : pane === DETAIL_HW ? HW_NAME : menuKind === "video" ? SWAP_VIDEO_NAME : SWAP_NAME}: what one press runs`}>
-            {pane === DETAIL_CAROUSEL ? <CarouselDetail /> : pane === DETAIL_DESCRIBE ? <DescribeDetail /> : pane === DETAIL_KREA2 ? <Krea2Detail /> : pane === DETAIL_VOICE ? <VoiceDetail /> : pane === DETAIL_SC ? <ScDetail /> : pane === DETAIL_HW ? <HwDetail /> : <SwapDetail kind={menuKind} />}
+          <div className="vp-col vp-side" aria-label={`${pane === DETAIL_CAROUSEL ? CAROUSEL_NAME : pane === DETAIL_DESCRIBE ? DESCRIBE_NAME : pane === DETAIL_KREA2 ? KREA2_NAME : pane === DETAIL_QWEN21 ? QWEN21_NAME : pane === DETAIL_VOICE ? VOICE_NAME : pane === DETAIL_SC ? SC_NAME : pane === DETAIL_HW ? HW_NAME : menuKind === "video" ? SWAP_VIDEO_NAME : SWAP_NAME}: what one press runs`}>
+            {pane === DETAIL_CAROUSEL ? <CarouselDetail /> : pane === DETAIL_DESCRIBE ? <DescribeDetail /> : pane === DETAIL_KREA2 ? <Krea2Detail /> : pane === DETAIL_QWEN21 ? <Qwen21Detail /> : pane === DETAIL_VOICE ? <VoiceDetail /> : pane === DETAIL_SC ? <ScDetail /> : pane === DETAIL_HW ? <HwDetail /> : <SwapDetail kind={menuKind} />}
           </div>
         ) : !phone && side ? (
           <div className="vp-col vp-side" role="listbox" aria-label={side.family.name}>

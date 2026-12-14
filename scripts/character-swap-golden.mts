@@ -68,6 +68,8 @@ import { newDraft, openedDraft } from "@/lib/studio/play";
 import { APP_WORDS } from "@/lib/activityWords";
 import { existsSync, readFileSync } from "node:fs";
 import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
+import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, qwen21Body, qwen21MissingKey, qwen21PressUsd } from "@/lib/studio/qwen21Engine";
+import { definition as qwen21Def } from "@/lib/qwen21/definition";
 import { fillTemplate, listedTemplates, migrateHelperDraft, newHelperDraft, readHelperTemplate, templateInputs } from "@/lib/studio/helper";
 import { FRAME_TRIES_MAX, TOOL_KEYS, TOOL_NAME, TOOL_PRICE, TOOL_VERB, isBrowserTool, readFrameTries, toolId, toolKeyOf } from "@/lib/studio/tools";
 import { DRAW_TRIES_MAX, NEW_DRAW, drawOn, drawPic, isDrawTry, marksWord, readDrawDraft, readDrawTries } from "@/lib/studio/draw";
@@ -543,7 +545,8 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["skeleton"]) === "skelet
     "CS3 the foot is the plain model's (PromptFoot): Control on top, Seedream's Settings, the Inputs popup; no Stop before the swap");
   const tryS = readFileSync("src/components/studio/play/swap/SwapTry.tsx", "utf8");
   const runS = tryS.slice(tryS.indexOf("function SwapRunTry"), tryS.indexOf("export default function SwapTry"));
-  ok(/if \(!krea2On\) return <SwapRunTry p=\{p\} t=\{t\} \/>;/.test(tryS) && /name: "Full prompt"/.test(runS) && /"Description"/.test(runS) && /<LiveSteps/.test(runS) && !/<Words|MetaPromptStep|SwapPromptView|setEdit|depthAgain/.test(runS),
+  // Q21 REPIN (2026-12-14): Qwen 2.1's try is the same live list, with its RunPod progress on the running step
+  ok(/if \(!krea2On\) return <SwapRunTry p=\{p\} t=\{t\} gpuLine=\{qwen21On \? gpuLiveLabel : null\} \/>;/.test(tryS) && /name: "Full prompt"/.test(runS) && /"Description"/.test(runS) && /<LiveSteps/.test(runS) && !/<Words|MetaPromptStep|SwapPromptView|setEdit|depthAgain/.test(runS),
     "CS3 a Character swap try: its steps as they happen in the shared LiveSteps, view and copy only (no step edited, no Write with this, no Again)");
   const lsS = readFileSync("src/components/studio/play/steps/LiveSteps.tsx", "utf8");
   ok(!/characterSwap|swap\//i.test(lsS.replace(/^\/\/.*$/gm, "")) && /export type \{[^}]*\bLiveStep\b[^}]*\} from "@\/lib\/studio\/liveSteps"/.test(lsS) && /export type LiveStep = \{/.test(readFileSync("src/lib/studio/liveSteps.ts", "utf8")) && /navigator\.clipboard\.writeText/.test(lsS) && !/<textarea|onChange=/.test(lsS),
@@ -584,7 +587,8 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["skeleton"]) === "skelet
   const runS4 = readFileSync("src/components/studio/play/swap/SwapTry.tsx", "utf8");
   ok(/text: swap\.state === "waiting" \? null : t\.prompt \|\| null,\s*textLabel: "Prompt",\s*rows: swap\.state === "waiting" \? undefined : swapSettingRows\(t\.makerSettings\)/.test(runS4) && /swap\.state === "waiting" \? \[\] : sentMedia/.test(runS4),
     "CS4 the Seedream step shows its pictures, prompt and settings once it starts");
-  ok(/main: true,/.test(runS4) && /open: p\.onOpenModel && t\.prompt && sentMedia\.length \? \{ label: `Open in \$\{t\.maker\}`/.test(runS4) && /onOpen=\{\(key\) => \(key === "swap" \? p\.onOpenModel\?\.\(t\) : undefined\)\}/.test(runS4),
+  // Q21 REPIN (2026-12-14): no Open in for a Qwen 2.1 try (Qwen 2.1 is not a plain model of the catalog)
+  ok(/main: true,/.test(runS4) && /open: p\.onOpenModel && !qwen && t\.prompt && sentMedia\.length \? \{ label: `Open in \$\{t\.maker\}`/.test(runS4) && /onOpen=\{\(key\) => \(key === "swap" && !qwen \? p\.onOpenModel\?\.\(t\) : undefined\)\}/.test(runS4),
     "CS4 the Seedream step stands out (main) with Open in Seedream 5.5 Edit once its prompt is written");
   const ls3b = readFileSync("src/components/studio/play/steps/LiveSteps.tsx", "utf8");
   ok(/<BigText [^>]*media=\{s\.refs \?\? media\}/.test(ls3b) && /className="ls-bigrefs"/.test(ls3b) && /\$\{m\.kind === "video" \? "vid" : "img"\}\$\{\+\+seen\[m\.kind\]\}/.test(ls3b),
@@ -771,7 +775,9 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   const rows = customRows("image");
   ok(JSON.stringify(rows.map((r) => [r.id, r.name, r.tag, r.price])) === JSON.stringify([[CHARACTER_SWAP, "Pose control", "Her, in your picture", `≈ ${usd(swapPressUsd(1))}`], ["custom:carousel", "Carousel", "Her positions from one picture", "≈ $0.028 a slide"], ["custom:describe", "Describe & generate", "A new picture of her from yours", `≈ ${usd(0.009 + 0.054)}`],
     // REPIN (12-12): K2 11414bb6 (12-06) put Krea 2 at the end of the Image Studio's Custom (its own name, tag and price)
-    [KREA2_ENGINE, KREA2_NAME, KREA2_WORDS.tag, `≈ ${usd(krea2PressUsd(1))}`]]) &&
+    [KREA2_ENGINE, KREA2_NAME, KREA2_WORDS.tag, `≈ ${usd(krea2PressUsd(1))}`],
+    // Q21 REPIN (2026-12-14): Qwen 2.1 right after Krea 2 (its name, tag and price: the writer + one 80-step try)
+    [QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS.tag, `≈ ${usd(qwen21PressUsd(1))}`]]) &&
     customRows("image")[3]?.id === "custom:krea2" && customRows("video").every((r) => r.id !== "custom:carousel"),
     "CB the Engine menu's Custom: Carousel right after Character swap, \"Her positions from one picture\", ≈ $0.028 a slide; the Image Studio's only");
   const pane = readFileSync("src/components/studio/play/engineCustom.tsx", "utf8");
@@ -1103,6 +1109,36 @@ function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
   ok(descriptionOf(readStoredLook(old), "huge bust") === "Her hair is long and black. huge bust.", "A6 a character never saved since HD1 (no description at all) is still seeded by the old words");
   const herLook = readFileSync("src/components/characters/HerLook.tsx", "utf8");
   ok(/description: draft\.description\.trim\(\),/.test(herLook) && !/description: draft\.description\.trim\(\) \|\| undefined/.test(herLook), "A6 HerLook's Save sends the emptied description as \"\" (not left out)");
+}
+// Q21 (2026-12-14) · Qwen 2.1 in the Image Studio: the request (her pictures by id, Steps, Tries as takes, Stop before
+// generating), the key check (OpenRouter + a RunPod key with a qwen21-bfs endpoint), a try read back (no depth map)
+{
+  const q = qwen21Body({ id: "q1", place, characterId: "c", pics: [{ role: "face", asset: { id: "A1", url: "F" } }, { role: "expressions", asset: { id: "A3", url: "E" } }], tries: 2, settings: { stop: true, steps: 40 } });
+  ok(JSON.stringify(q.inputs) === JSON.stringify({ place: place.url, characterId: "c", refAssets: { face: "A1", expressions: "A3" }, steps: 40, takes: 2 }) && q.stopAfter === "swapPrompt" && q.studio.model === QWEN21_ENGINE && q.studio.swap.tries === 2 && q.note === "Studio · Qwen 2.1 · Frame 0:04.00",
+    `Q21 the request: her pictures by id, the steps, the tries as takes, a stop after the prompt: ${JSON.stringify(q.inputs)}`);
+  const qa = qwen21Body({ id: "q2", place, characterId: "c", pics: [], tries: 1, settings: { stop: true, steps: 80 }, reuse: { prompt: "P" }, from: { runId: "r", take: 1, no: 3 } });
+  ok(qa.inputs.prompt === "P" && !("paragraph" in qa.inputs) && qa.stopAfter === undefined && JSON.stringify(qa.studio.swap.reused) === JSON.stringify(["prompt"]), "Q21 Again with the finished prompt: it goes as it is, no stop");
+  const keys = (open: boolean, rp: boolean, ep: boolean) => ({ openrouter: { keys: open ? [{ active: true }] : [] }, runpod: { keys: rp ? [{ active: true, extra: { endpoints: ep ? { "qwen21-bfs": "e" } : { krea2: "k" } } }] : [] } }) as never;
+  ok(qwen21MissingKey(keys(false, true, true))?.provider === "openrouter" && qwen21MissingKey(keys(true, false, false))?.provider === "runpod" && /no Qwen 2\.1 endpoint/.test(qwen21MissingKey(keys(true, true, false))?.words ?? "") && qwen21MissingKey(keys(true, true, true)) === null && qwen21MissingKey(null) === null,
+    "Q21 the key check: OpenRouter, a RunPod key, its qwen21-bfs endpoint (a Krea 2 endpoint alone is not enough)");
+  ok(qwen21Def.steps.some((x) => x.kind === "gpu" && (x.with as Record<string, unknown>)?.worker === "qwen21-bfs") && qwen21Def.steps.map((x) => x.key).join() === "who,message,describe,paragraph,swapPrompt,swaps,swapCheck",
+    "Q21 the outline: who · message · describe · paragraph · swapPrompt · swaps (qwen21-bfs) · swapCheck");
+  const gpuIn = { worker: "qwen21-bfs", canvas: place.url, head: "F", body: "B", expressions: "E", extras: ["X"], prompt: "FULL", steps: 40, batch: 1 };
+  const qSteps = [
+    sv({ key: "who", status: "done", outputs: { job: { characters: [{ face: { url: "F" }, body: { url: "B" }, expressions: { url: "E" } }] } } }),
+    sv({ key: "describe", status: "done", usd: 0.0087, inputs: { model: "google/gemini-3.8-flash", system: "SHEET", parts: [{ file: place.url, kind: "image" }, { text: "ASK" }] }, outputs: { text: "WORDS" } }),
+    sv({ key: "paragraph", status: "done", outputs: { paragraph: "WORDS" } }),
+    sv({ key: "swapPrompt", status: "done", outputs: { prompt: "FULL" } }),
+    sv({ key: "swaps", status: "done", kind: "gpu", mapIndex: 0, usd: 0.032, inputs: gpuIn, outputs: { image: "OUT", seed: 7 } }),
+  ];
+  const qt = swapTryOf(run("done", qSteps, q.inputs), 1, place, { qwen21: true });
+  ok(qt.kind === "qwen21" && qt.status === "done" && qt.result === "OUT" && !qt.steps.some((x) => x.key === "depth" || x.key === "room") && qt.steps[0].name === "Original" && qt.steps[qt.steps.length - 1].name === QWEN21_NAME && qt.maker === QWEN21_NAME && qt.makerId === "",
+    `Q21 a try read back: Original · Meta prompt · Qwen 2.1, no depth map, no Open in (${qt.steps.map((x) => x.name).join(" · ")})`);
+  ok(JSON.stringify(qt.sent) === JSON.stringify(["F", "B", "E", "X"]) && JSON.stringify(qt.sentNames) === JSON.stringify(["Her face", "Her body", "Her expressions", "Extra"]) && qt.reader === "Gemini 3.8 Flash" && qt.prompt === "FULL" && JSON.stringify(qt.makerSettings) === JSON.stringify({ steps: 40, seed: 7 }) && Math.abs(qt.total - (0.0087 + 0.032)) < 1e-9,
+    `Q21 what went to Qwen 2.1 (her pictures by name), the writer, the full prompt, steps + seed, the cost: ${JSON.stringify([qt.sent, qt.makerSettings, qt.total])}`);
+  const qr = swapTryOf(run("running", qSteps.slice(0, 1), q.inputs), 1, place, { qwen21: true });
+  ok(qr.status === "running" && JSON.stringify(qr.sent) === JSON.stringify(["F", "B", "E"]) && qr.reader === "Gemini 3.8 Flash", "Q21 before the GPU step: her pictures as the character step picked them, the writer named");
+  ok(swapRetry({ ...qt, steps: qt.steps.map((x) => (x.key === "swap" ? { ...x, state: "failed" as const } : x)) }).reuse.paragraph === "WORDS", "Q21 Try again after a failed GPU job reuses Gemini's words (only Qwen 2.1 runs again)");
 }
 if (fails.length) {
   console.error(`character-swap golden: ${fails.length} failed, ${pass} passed`);
