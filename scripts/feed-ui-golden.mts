@@ -714,7 +714,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ], [2, [clipUrl, outUrl(1)], [`${clipUrl}.poster.jpg`, `${outUrl(1)}.poster.jpg`], [true, false]]);
   const words = (html: string) => html.replace(/<[^>]+>/g, "|").split("|").filter((x) => x.trim());
   check("(m) the pair's words: Swap · each player's own time + its tag · the shared bar (the output's time, \"Together\")", words(pair), [
-    "⇄ Swap sides", "0:00 / 0:00", "Original", "1790457200795-e3b258df", "0:00 / 0:14", "Output", "3251", "0:00 / 0:14", "Together",
+    // MI1 REPIN (2026-12-14): the output's tag names its stored id (read by its file — "…" here), not the Feed's "3251"
+    "⇄ Swap sides", "0:00 / 0:00", "Original", "1790457200795-e3b258df", "0:00 / 0:14", "Output", "…", "0:00 / 0:14", "Together",
   ]);
   check("(m) the pair: the same height (601), each its shape (338 wide); each player's own controls (play · sound · track); one shared bar, linked, \"Play both\"", [
     [...pair.matchAll(/style="width:(\d+)px;height:(\d+)px"/g)].map((m) => `${m[1]}×${m[2]}`), count(pair, 'class="lb-ctl"'), [count(pair, 'data-own="play"'), count(pair, 'data-own="sound"'), count(pair, 'data-own="track"')],
@@ -723,7 +724,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(m) the sound: the original's own control starts muted (\"Sound on\"), the output's with the sound (\"Sound off\")", [...pair.matchAll(/aria-label="(Sound (?:on|off))"/g)].map((m) => m[1]), ["Sound on", "Sound off"]);
   const ppair = renderToStaticMarkup(h(ComparePair, { item: pic(2), source: compareSourceOf(pic(2))!, maxH: compareHeightOf(3 / 4) }));
   check("(m) pictures: the two files (never thumbs), no player, no bar", [count(ppair, "<video"), [...ppair.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]), count(ppair, "lb-shared"), words(ppair)], [
-    0, [photo, outUrl(2, "png")], 0, ["⇄ Swap sides", "Original", "canvas", "Output", "3252"],
+    0, [photo, outUrl(2, "png")], 0, ["⇄ Swap sides", "Original", "canvas", "Output", "…" /* MI1 REPIN: was "3252" */],
   ]);
   const abar = (html: string) => (html.includes('<div class="plb-abar"') ? words(html.slice(html.indexOf('<div class="plb-abar"'))).slice(0, 2) : null);
   const pOff = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {} }));

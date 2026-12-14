@@ -65,6 +65,10 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
 ## Shared pieces
 - **The design kit** (DS1): `docs/DESIGN.md` — the corners, heights, title row and colours every page uses, as tokens at
   the top of `src/app/hairline.css` (`--r-*`, `--h-*`, `--m-green/blue/amber/red`). A page's CSS uses the tokens, never its own numbers.
+- **The Lightbox's ids** (MI1 2026-12-14, `docs/changes/2026-12-14-lightbox-ids-mi1.md`): every item's top-bar id and Copy id =
+  the id of the row that stores its file (`lib/mediaIds.ts` the rule, pure — `npm run media-ids:golden`; `lib/mediaIdsServer.ts`
+  the reads; `POST /api/media/ids`; `components/lightbox/mediaIdStore.ts` the browser's store + `useLightboxId`; `lib/clipboard.ts`
+  `writeClipboard`). A page that knows the row sets `LbItem.dbId` (Trending: `trendingMediaId`); `LbItem.id` is only its words.
 - **Edit in the lightbox** (LE1 → LE2 the retouch mode, `docs/changes/2026-12-05-lightbox-editors-le1.md`):
   `components/lightbox/LightboxEditors.tsx` (the Edit target, `useLightboxRetouch` — the mode's state and keys —, the
   frame's pieces `RetouchStrip` · `RetouchStage` · `RetouchPanel` · `PhoneRetouch`, the line after a save) +

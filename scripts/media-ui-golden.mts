@@ -192,7 +192,7 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
   const lb = renderToStaticMarkup(h(Lightbox, { items, openKey: "k2", onOpen: () => {} }));
   const txt = (html: string) => html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|").replace(/&amp;/g, "&");
   const top = lb.slice(lb.indexOf('<div class="lb-top"'), lb.indexOf('<div class="lb-mid"'));
-  check("(g) top strip: the id · the meta · the keys", txt(top).split("|").filter((x) => x.trim() && !x.includes("=")), ["fde5/c-002", "Wan 3.0 · one call · 9:16 · 2 / 3", "← → · i · esc", "Edit"]); // LE1 REPIN: Edit (a video on our storage)
+  check("(g) top strip: the id · the meta · the keys", txt(top).split("|").filter((x) => x.trim() && !x.includes("=")), ["…", "Wan 3.0 · one call · 9:16 · 2 / 3", "← → · i · esc", "Edit"]); // LE1 REPIN: Edit (a video on our storage); MI1 REPIN (2026-12-14): the id is the stored one, read by its file ("…" while read), never the page's "fde5/c-002"
   check("(g) top strip: Details (on) · Download · Close", [...top.matchAll(/title="([^"]+)"/g)].map((m) => m[1]).concat(String(count(top, "lb-btn on"))), ["Edit this video — the original stays as it is", "Details · i", "Download", "Close · esc", "1"]); // LE1 REPIN: Edit first
   check("(g) the stage plays the ORIGINAL (its poster), the one unmuted <video>", [count(lb, "<video"), count(lb, `src="${items[1].url}"`), count(lb, `poster="${items[1].url}.poster.jpg"`), count(lb, "muted")], [1, 1, 1, 0]);
   check("(g) the media's height by shape (9:16 → 680, 3:4 → 620, 16:9 → 500), clamped to the room", [count(lb, "height:min(680px, 100%)"), [9 / 16, 3 / 4, 16 / 9, 1].map(mediaHeightOf)], [1, [680, 620, 500, 620]]);
@@ -218,7 +218,7 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
   check("(g) the strip window: centred, bounded by the budget", [stripWindowOf([0.5625, 0.5625, 0.5625, 0.5625, 0.5625], 2, 80), stripWindowOf([0.5625, 0.5625], 0, 1000)], [[0, 4], [0, 1]]);
   const panel = lb.slice(lb.indexOf("<aside"));
   check("(g) the panel's words, in order", txt(panel).split("|").filter((x) => x.trim()), [
-    "Details", "Hide", "Wan 3.0 · one call", "fde5/c-002", "Made from", "Clip", "clip01.mp4 · 0:12", "Face", "Elena/Valentine", "Info",
+    "Details", "Hide", "Wan 3.0 · one call", "…" /* MI1 REPIN: the stored id (being read), was "fde5/c-002" */, "Made from", "Clip", "clip01.mp4 · 0:12", "Face", "Elena/Valentine", "Info",
     "Run", "fde5", "Date", "7 Oct", "Output", "720 × 1280 · 9:16", "Length", "0:12", "Cost", "≈ $0.78 · your key", "File", "output_0.mp4",
     "Plays the original file; the download is that file, never re-encoded.", "Download original", "MP4", "Open workflow", "Copy id",
   ]);
@@ -288,7 +288,7 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
     txt(closed.slice(closed.indexOf('<div class="plb-top"'), closed.indexOf('<div class="plb-media"'))),
     [...closed.slice(0, closed.indexOf('<div class="plb-media"')).matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]).slice(1),
     count(closed, 'class="plb-44 on"'),
-  ], [["fde5/c-002", "2 / 3"], ["Close", "Details"], 0]);
+  ], [["…" /* MI1 REPIN: the stored id (being read), was "fde5/c-002" */, "2 / 3"], ["Close", "Details"], 0]);
   check("(h) phone: the original on the stage (its poster), the play chip", [count(closed, "<video"), count(closed, `src="${items[1].url}"`), count(closed, `poster="${items[1].url}.poster.jpg"`), txt(closed.slice(closed.indexOf('<button type="button" class="plb-chip"'), closed.indexOf("</button>", closed.indexOf("plb-chip")) + 9)).join("")], [1, 1, 1, "0:00 / 0:12"]);
   const strip = closed.slice(closed.indexOf('<div class="plb-strip"'));
   check("(h) phone: the strip — every neighbour at its shape, stills only, the open one outlined, \"Open <id>\"", [count(strip, 'class="plb-th'), count(strip, 'class="plb-th on"'), count(strip, "<video"), [...strip.matchAll(/aspect-ratio:([0-9.]+)/g)].map((m) => m[1]), [...strip.matchAll(/aria-label="(Open [^"]+)"/g)].map((m) => m[1])], [
