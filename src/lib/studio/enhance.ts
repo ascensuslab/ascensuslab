@@ -7,6 +7,10 @@
 // OpenRouter key, a one-step run (History shows the request and the answer word for word), stamped params.studio
 // { page: "enhance" } so it is never a try. The custom engines (Character swap, Carousel, Motion control, Seedance
 // creative, Voice, Describe & generate, Krea 2) write their own prompts and never show it.
+// EN1 (2026-12-14, the owner: "enhance should have like a button where you type in the note and the note can even go
+// without any prompt there or it could already have a prompt and we want it to enhance it … this way the prompt box stays
+// true to it, but the enhance note is hidden unless clicked on"): a note to the model beside the prompt. The box is always
+// the prompt itself; the note is what to do with it (or what to write from nothing). The note wins where they differ.
 // PURE: no React, no network — useEnhance.ts and scripts/enhance-golden.mts read it.
 
 import { MODELS } from "@/lib/llm-models";
@@ -28,7 +32,7 @@ export const ENHANCE_DEFAULT: Record<"image" | "video", string> = { image: MODEL
 /** the model menu's short list (the rest behind "All models"), in order */
 export const ENHANCE_MODELS: readonly string[] = [MODELS.pictureReader, "google/gemini-3.8-flash", "x-ai/grok-4.7", "anthropic/claude-sonnet-5.5"];
 /** what one call takes (the llm node: ≤ 10 pictures, ≤ 1 clip up to 120 s, ≤ 1 sound) */
-export const ENHANCE_LIMITS = { pictures: 10, videos: 1, sounds: 1, clipSeconds: 120, prompt: 8000 } as const;
+export const ENHANCE_LIMITS = { pictures: 10, videos: 1, sounds: 1, clipSeconds: 120, prompt: 8000, note: 2000 } as const;
 /** a clip's seconds the price is read for (its real length is measured on the worker) */
 export const ENHANCE_CLIP_EST_SECONDS = 20;
 
@@ -60,17 +64,23 @@ export function enhanceInstructions(studio: "image" | "video"): string {
   return [
     `You write prompts for an AI ${made} model in Ascensus Lab's Studio, an agency app that makes Instagram-style pictures and videos of AI characters.`,
     "",
-    "You get the model and its settings, the character (her name and description) when one is picked, the references the model gets with their tags (@img1, @img2 … pictures, @vid1 … videos, @aud1 … sounds), and the prompt the owner typed: it may be rough, a few words, or empty. The references you can read are attached, each after its tag.",
+    "You get the model and its settings, the character (her name and description) when one is picked, the references the model gets with their tags (@img1, @img2 … pictures, @vid1 … videos, @aud1 … sounds), the owner's draft prompt and the owner's note to you. Either may be empty. The references you can read are attached, each after its tag.",
     "",
-    `Write ONE improved prompt for that ${made} model:`,
-    "- Keep everything the owner asked for and their intent; add nothing that goes against it. An empty prompt: write it from the references.",
-    "- Refer to the references only by their tags, written exactly as given (@img1), and say what each one is for (her face and identity, her body, the outfit, the pose, the place) from what you see in it. Never use a tag that is not listed. A reference that is not attached: keep it the way the owner's prompt uses it and don't guess what it shows.",
+    "The draft is the prompt itself. The note is the owner telling you what to do: it is never prompt text.",
+    "- A note and no draft: write the prompt from the note and the references, doing what the note asks.",
+    "- A draft and a note: change the draft as the note asks and keep the rest of it. Where the note and the draft differ, the note wins.",
+    "- A draft and no note: improve the draft. Keep everything it asks for and its intent; add nothing that goes against it.",
+    "- Neither: write the prompt from the references.",
+    "- Never copy the note into the prompt as an instruction (\"make it more realistic\", \"change her outfit\"): write what it asks for into the scene itself.",
+    "",
+    `Write ONE prompt for that ${made} model:`,
+    "- Refer to the references only by their tags, written exactly as given (@img1), and say what each one is for (her face and identity, her body, the outfit, the pose, the place) from what you see in it. Never use a tag that is not listed. A reference that is not attached: keep it the way the draft or the note uses it and don't guess what it shows.",
     "- Take her identity from the references that show her: don't describe her face. Her description, when given, is how she is written in.",
     studio === "video"
       ? "- Be concrete and visual: the subject, pose and micro-movements, expression, outfit, setting, light, camera, lens and framing, then the motion in order with its timing and the camera's movement."
       : "- Be concrete and visual: the subject, pose and micro-pose, expression, outfit, setting, light, camera, lens and framing.",
     "- Keep the look the owner asks for; when they say nothing about it, aim for a real, candid Instagram look, not a studio render.",
-    "- One paragraph of plain English, as long as the model works best with (usually 60 to 200 words; a longer prompt of the owner's may stay long).",
+    "- One paragraph of plain English, as long as the model works best with (usually 60 to 200 words; a longer draft may stay long).",
     "- Answer with the prompt only: no title, no quotes, no notes, no markdown.",
   ].join("\n");
 }
@@ -86,6 +96,8 @@ export type EnhanceAsk = {
   refs: readonly EnhanceRefView[];
   /** the prompt in the box now */
   prompt: string;
+  /** EN1: the owner's note to the model ("" = none) */
+  note: string;
 };
 
 const refLine = (r: EnhanceRefView) => {
@@ -93,7 +105,7 @@ const refLine = (r: EnhanceRefView) => {
   return `@${r.tag} — ${what} — ${r.sent ? "attached below" : `not attached (${r.why?.replace(/: left out$/, "") ?? "left out"}); the model still gets it`}`;
 };
 
-/** the user message's text: the facts, then the prompt as typed. Pure. */
+/** the user message's text: the facts, then the draft as typed and the note. Pure. */
 export function enhanceText(a: EnhanceAsk): string {
   const lines = [
     `Studio: the ${a.studio === "video" ? "Video" : "Image"} Studio (the model makes a ${a.studio === "video" ? "video" : "picture"}).`,
@@ -104,7 +116,9 @@ export function enhanceText(a: EnhanceAsk): string {
   lines.push("", a.refs.length ? "References (the model gets them with these tags):" : "References: none.");
   for (const r of a.refs) lines.push(refLine(r));
   const p = a.prompt.trim().slice(0, ENHANCE_LIMITS.prompt);
-  lines.push("", p ? `The owner's prompt:\n<<<\n${p}\n>>>` : "The owner's prompt is empty: write it from the references.");
+  const n = a.note.trim().slice(0, ENHANCE_LIMITS.note);
+  lines.push("", p ? `The owner's draft prompt:\n<<<\n${p}\n>>>` : n ? "The owner's draft prompt is empty: write it from the note and the references." : "The owner's draft prompt is empty: write it from the references.");
+  lines.push("", n ? `The owner's note to you (do what it asks; it wins over the draft):\n<<<\n${n}\n>>>` : "No note.");
   return lines.join("\n");
 }
 
@@ -148,8 +162,8 @@ export function enhancedPrompt(answer: unknown): string {
 }
 
 /** why Enhance can't go (null = it can). Pure. */
-export function enhanceBlocked(o: { reader: EnhanceReader | null; loading: boolean; prompt: string; refs: readonly EnhanceRefView[] }): string | null {
+export function enhanceBlocked(o: { reader: EnhanceReader | null; loading: boolean; prompt: string; note?: string; refs: readonly EnhanceRefView[] }): string | null {
   if (!o.reader) return o.loading ? "The models are still loading." : "Pick a model.";
-  if (!o.prompt.trim() && !o.refs.some((r) => r.sent)) return "Write a few words or add a reference first.";
+  if (!o.prompt.trim() && !o.note?.trim() && !o.refs.some((r) => r.sent)) return "Write a few words or a note, or add a reference first.";
   return null;
 }

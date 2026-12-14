@@ -11,7 +11,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { toast } from "@/components/ui/feedback";
 import { llmEstimateUsd } from "@/components/playground/llmPageView";
 import {
-  ENHANCE_CLIP_EST_SECONDS, ENHANCE_DEFAULT, enhanceBlocked, enhanceDefinition, enhancedPrompt, enhanceInstructions, enhanceRefsOf, enhanceText,
+  ENHANCE_CLIP_EST_SECONDS, ENHANCE_DEFAULT, ENHANCE_LIMITS, enhanceBlocked, enhanceDefinition, enhancedPrompt, enhanceInstructions, enhanceRefsOf, enhanceText,
   type EnhanceAsk, type EnhanceRef, type EnhanceRefView,
 } from "@/lib/studio/enhance";
 import type { LlmEntry } from "@/lib/models/types";
@@ -21,7 +21,7 @@ import { useLlms } from "../useMakerPick";
 
 const MODEL_KEY = (k: "image" | "video") => `studio-enhance:model:v1:${k}`;
 
-export type EnhanceInput = Omit<EnhanceAsk, "refs"> & {
+export type EnhanceInput = Omit<EnhanceAsk, "refs" | "note"> & {
   refs: readonly EnhanceRef[];
   characterId: string | null;
   /** the enhanced prompt goes in the box (false: the box is not there any more — another engine was picked) */
@@ -48,7 +48,11 @@ export function useEnhance(on: boolean, ask: EnhanceInput) {
   const entry: LlmEntry | null = llms?.find((m) => m.modelId === modelId) ?? null;
   const reader = entry ? { modelId: entry.modelId, name: entry.name, vision: entry.vision, video: entry.video, audio: entry.audio } : null;
   const refs: EnhanceRefView[] = enhanceRefsOf(ask.refs, reader);
-  const full: EnhanceAsk = { studio, model: ask.model, settings: ask.settings, her: ask.her, refs, prompt: ask.prompt };
+  // EN1: the note to the model (folded unless opened; cleared once an Enhance with it lands, Undo brings it back)
+  const [note, setNoteState] = useState("");
+  const [noteOpen, setNoteOpen] = useState(false);
+  const setNote = (v: string) => setNoteState(v.slice(0, ENHANCE_LIMITS.note));
+  const full: EnhanceAsk = { studio, model: ask.model, settings: ask.settings, her: ask.her, refs, prompt: ask.prompt, note };
   const text = enhanceText(full);
   const sent = refs.filter((r) => r.sent);
   const usd = entry
@@ -60,13 +64,13 @@ export function useEnhance(on: boolean, ask: EnhanceInput) {
       maxSeconds: ENHANCE_CLIP_EST_SECONDS,
     })
     : null;
-  const blocked = enhanceBlocked({ reader, loading: llms === null, prompt: ask.prompt, refs });
+  const blocked = enhanceBlocked({ reader, loading: llms === null, prompt: ask.prompt, note, refs });
 
   // ── the call ──
   const [writing, setWriting] = useState<string | null>(null);
   const live = useRef<string | null>(null);
   /** the prompt from before the last enhance, while the box still holds the enhanced one */
-  const before = useRef<{ prompt: string; after: string } | null>(null);
+  const before = useRef<{ prompt: string; after: string; note: string } | null>(null);
   // the box's text and its setter as the page holds them now (a layout effect: ⌘Z's flush hands the last keys over in a
   // flushSync first; an answer lands after other renders)
   const promptNow = useRef(ask.prompt);
@@ -82,6 +86,7 @@ export function useEnhance(on: boolean, ask: EnhanceInput) {
     if (blocked || !entry) return toast({ kind: "err", title: "Not sent", detail: blocked ?? "Pick a model." });
     const runId = crypto.randomUUID();
     const from = ask.prompt;
+    const noteSent = note;
     live.current = runId;
     setWriting(runId);
     const refused = await startCall(
@@ -112,7 +117,12 @@ export function useEnhance(on: boolean, ask: EnhanceInput) {
         const prompt = enhancedPrompt(c.outputs?.text);
         if (!prompt) return toast({ kind: "err", title: "Not enhanced", detail: `${entry.name} sent back no prompt.` });
         if (!putNow.current(prompt)) return toast({ kind: "err", title: "Not put in", detail: "Another engine is open now: pick the model again to enhance." });
-        before.current = { prompt: from, after: prompt };
+        before.current = { prompt: from, after: prompt, note: noteSent };
+        // EN1: the note was carried out: it goes (Undo brings it back with the draft)
+        if (noteSent.trim()) {
+          setNoteState("");
+          setNoteOpen(false);
+        }
         toast({ kind: "ok", title: "Prompt enhanced", detail: `${entry.name}. ⌘Z brings yours back.`, action: { label: "Undo", run: () => void undo() } });
       },
     );
@@ -123,9 +133,14 @@ export function useEnhance(on: boolean, ask: EnhanceInput) {
     const b = before.current;
     if (!b || promptNow.current.trim() !== b.after.trim()) return false;
     before.current = null;
-    return putNow.current(b.prompt);
+    const ok = putNow.current(b.prompt);
+    if (ok && b.note.trim()) {
+      setNoteState(b.note);
+      setNoteOpen(true);
+    }
+    return ok;
   };
 
-  return { llms, modelId, setModel, entry, refs, usd, blocked, writing: !!writing, press, undo };
+  return { llms, modelId, setModel, entry, refs, usd, blocked, writing: !!writing, press, undo, note, setNote, noteOpen, setNoteOpen };
 }
 export type EnhanceApi = ReturnType<typeof useEnhance>;
