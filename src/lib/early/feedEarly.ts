@@ -9,6 +9,12 @@
 //     read as today) it writes the start time and the key, then starts the ONE GET (FEED_FIRST_URL, the route's one
 //     builder) and keeps the promise on window, unless its taken mark is set. It never throws and never rejects: a
 //     non-2xx answer, bad JSON or any failure → null.
+//   - F2b (2026-12-13, the audit's GO after F2's A/B, b-results/feed-boot-after.md): the same boot also starts the
+//     Saved folder tree (savedEarly.ts SAVED_TREE_EARLY_START — the Saved boot's own statement, its slot, its mark, its
+//     rules), behind the same path check: a Saved tag is its folder's path, and the tree started only after the page's
+//     code (1.2-1.6 s on www, 420-620 ms long), so the tags came last. The Feed's first tree read (useSavedTree →
+//     refreshSavedTree / freshSavedTree → readTree → takeSavedTreeEarly) takes it once, under 10 s, a clean answer only;
+//     every write through the Saved routes and sign-out drop it (dropSavedEarly). Each read starts unless ITS mark is set.
 //   - Not the character list (the audit, 13:24Z): the Feed's tiles draw no character name (FeedGrid: the picture, who
 //     made it, the Kept and Saved tags; the section heads are the runs'), the list serves the Filter, the quick Save's
 //     start folder, the Lightbox and a queued card's face — it stays the page's own read, after its code. Nor the open
@@ -22,8 +28,9 @@
 //     (lib/clearFailed.ts), the shell's Undo (components/trash/UndoHost) — drops it at its start AND its answer, and so
 //     does sign-out (AccountMenu): nothing read before a write is shown after it, nothing read for one session in another.
 //     A drop also counts (FEED_EARLY_KEYS.drops), so an answer taken before the write and landing after it is not used.
-// No dependencies but a type: the root layout (a server component) imports this file.
+// No dependencies but savedEarly.ts (none either) and a type: the root layout (a server component) imports this file.
 
+import { SAVED_EARLY_GET, SAVED_TREE_EARLY_START } from "@/lib/early/savedEarly";
 import type { FeedFirstAnswer } from "@/lib/feedFirst";
 
 /** the route (lib/feedFirst.ts re-exports it): the boot and the take ask exactly this */
@@ -38,7 +45,8 @@ export const FEED_EARLY_MAX_MS = 10_000;
 
 const j = JSON.stringify;
 const K = FEED_EARLY_KEYS;
-export const FEED_EARLY_BOOT = `(function(){try{var w=window;if(location.pathname!==${j(FEED_EARLY_PATH)}||location.search!==""||typeof fetch!=="function"||w[${j(K.taken)}])return;w[${j(K.at)}]=Date.now();w[${j(K.key)}]=${j(FEED_FIRST_URL)};w[${j(K.answer)}]=fetch(${j(FEED_FIRST_URL)},{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}catch(e){}})()`;
+// the first screen (unless taken), then F2b's folder tree (savedEarly's statement and helper; unless ITS mark is set)
+export const FEED_EARLY_BOOT = `(function(){try{var w=window;if(location.pathname!==${j(FEED_EARLY_PATH)}||location.search!==""||typeof fetch!=="function")return;if(!w[${j(K.taken)}]){w[${j(K.at)}]=Date.now();w[${j(K.key)}]=${j(FEED_FIRST_URL)};w[${j(K.answer)}]=fetch(${j(FEED_FIRST_URL)},{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}${SAVED_EARLY_GET}${SAVED_TREE_EARLY_START}}catch(e){}})()`;
 
 type Host = Record<string, unknown>;
 const windowHost = (): Host | undefined => (typeof window === "undefined" ? undefined : (window as unknown as Host));

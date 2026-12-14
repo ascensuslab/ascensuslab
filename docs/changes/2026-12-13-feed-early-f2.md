@@ -16,7 +16,7 @@ F2 starts that read with the document and lets the page take it.
     made it, and the Kept and Saved tags, and the section heads are the runs'. The list serves the Filter, the quick
     Save's start folder, the Lightbox and a queued card's face, so it stays the page's own read, after its code.
   - the open runs (`/api/workflows/runs?open=1` must stay after the workflow_runs join);
-  - the folder tree (decide from the A/B).
+  - the folder tree (decide from the A/B; F2b, 2026-12-14, added it: docs/changes/2026-12-14-feed-early-tree-f2b.md).
 
 **The take.** useJobsFeed's FIRST mount pass takes it once, through `takeFeedFirst(trashReady)`.
 - The taken mark is set first, every key is cleared, the key must match exactly, and the read must be under 10 s old.
