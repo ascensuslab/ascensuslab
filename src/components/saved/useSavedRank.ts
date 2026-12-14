@@ -6,12 +6,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LIST_MAX, LIST_PAGE, isRankSort, type SavedUrl } from "@/lib/saved/model";
 import { entriesWithViral } from "@/lib/saved/viral";
-import { bareReels, joinNext, nextIdsOf, rankKeyOf, savedSourceOf, type RankView, type SavedSource } from "@/components/saved/savedRank";
+import { bareReels, joinNext, nextIdsOf, rankKeyOf, savedSourceOf, settleRank, type RankView, type SavedSource } from "@/components/saved/savedRank";
 import { readSavedPage, readSavedRank, readSavedViral, type ListAnswer } from "@/components/saved/useSaved";
 
 const VIEWS_KEPT = 4;
 /** a search is asked once the typing pauses */
 const TYPING_MS = 250;
+/** SV4: a partial order is asked again after this */
+const REASK_MS = 4_000;
 const NO_NUMBERS: ReadonlyMap<string, number> = new Map();
 
 export function useSavedRank(o: {
@@ -29,8 +31,10 @@ export function useSavedRank(o: {
   onFresh: (whole: ListAnswer | null) => void;
   /** a next page came in */
   onPage: () => void;
+  /** SV4: nothing scrolled, opened or selected: the tiles may still change places */
+  still: () => boolean;
 }): { source: SavedSource; data: ListAnswer | null; error: string | null; setup: boolean; seen: readonly RankView[]; next: (limit: number) => void } {
-  const { recursive, listKey, tick, now, onFresh, onPage } = o;
+  const { recursive, listKey, tick, now, onFresh, onPage, still } = o;
   const { folder, sort, type, character } = o.url;
   const q = o.url.q.trim();
   const key = rankKeyOf(listKey, o.url);
@@ -71,7 +75,7 @@ export function useSavedRank(o: {
         }
         if (!live) return;
         put({ key, tick, data, error: null, setup: false });
-        onFresh(!data.has_more && !type && !character && !q && !!data.order?.viral ? data : null);
+        onFresh(!data.has_more && !type && !character && !q && !!data.order?.viral && !data.order.partial ? data : null);
       } catch (e) {
         if (!live) return;
         const setup = !!(e as { setup?: boolean }).setup;
@@ -85,6 +89,25 @@ export function useSavedRank(o: {
       if (timer) clearTimeout(timer);
     };
   }, [on, key, tick, folder, recursive, sort, type, character, q, now, onFresh]);
+
+  // ── SV4: an order some multipliers are missing from: asked again once, quietly (savedRank.settleRank) ──
+  const partial = view && !view.reasked && view.data?.order?.partial ? view.data.order : null;
+  useEffect(() => {
+    if (!on || !partial || !isRankSort(sort)) return;
+    let live = true;
+    const timer = setTimeout(async () => {
+      const loaded = held.current?.data;
+      const limit = Math.min(LIST_MAX, Math.max(LIST_PAGE, loaded ? loaded.offset + loaded.limit : 0));
+      const got = await readSavedRank({ folder, recursive, sort, type, character, q, limit }).catch(() => null);
+      if (!live) return;
+      const may = still();
+      setViews((vs) => vs.map((v) => (v.key === key && v.data?.order === partial ? { ...v, reasked: true, data: got ? settleRank(v.data, got, may) : v.data } : v)));
+    }, REASK_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [on, partial, key, folder, recursive, sort, type, character, q, still]);
 
   // ── the next pages, by their ids (one read at a time) ──
   const paging = useRef(false);

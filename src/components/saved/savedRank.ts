@@ -7,8 +7,8 @@ import { appendSavedPage, entryIdOf, type SavedEntry, type SavedPageAnswer, type
 import { entriesWithViral } from "@/lib/saved/viral";
 import type { ListAnswer } from "@/components/saved/useSaved";
 
-/** one ranked view read: `tick` = the page's re-read count it was read at */
-export type RankView = { key: string; tick: number; data: ListAnswer | null; error: string | null; setup: boolean };
+/** one ranked view read: `tick` = the page's re-read count it was read at; `reasked` (SV4) = its partial order was asked again */
+export type RankView = { key: string; tick: number; data: ListAnswer | null; error: string | null; setup: boolean; reasked?: boolean };
 /** a ranked view's key: its folder (`listKey`), its sort and what the server filters by (the Filters popover's stay here) */
 export const rankKeyOf = (listKey: string, u: Pick<SavedUrl, "sort" | "type" | "character" | "q">): string => [listKey, u.sort, u.type ?? "", u.character ?? "", u.q.trim()].join("|");
 
@@ -40,6 +40,19 @@ export function joinNext(d: ListAnswer, got: { entries: SavedEntry[]; outputs: S
     output_total: order.outputs.length,
     total: order.entries.length + order.outputs.length,
   });
+}
+
+const sameIds = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id, i) => id === b[i]);
+/** SV4: a view whose order was `partial`, asked again (`got`). The same order → its missing multipliers alone. Another one →
+ *  taken only while the grid is as it was first shown (`still`) and `got` has all that is loaded; else the view stays */
+export function settleRank(d: ListAnswer, got: ListAnswer, still: boolean): ListAnswer {
+  if (!d.order || !got.order) return d;
+  if (sameIds(d.order.entries, got.order.entries) && sameIds(d.order.outputs, got.order.outputs)) {
+    const at = new Map(got.order.entries.map((id, i) => [id, got.order!.viral?.[i] ?? null]));
+    const mult = new Map(d.entries.map((e) => [e.item.id, at.get(entryIdOf(e)) ?? null]));
+    return { ...d, order: got.order, entries: entriesWithViral(d.entries, mult) };
+  }
+  return still && got.offset + got.limit >= d.offset + d.limit ? got : d;
 }
 
 /** the reels on screen whose multiplier was not asked yet (Most viewed · Most liked: the tiles don't wait for it) */

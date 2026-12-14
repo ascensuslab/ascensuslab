@@ -241,7 +241,10 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   list's read computes the Hub's own number (`db.viral` → `lib/trending/libraryHistory.ts`: the profile's whole library through
   `stored.ts readLibraryRows`, `libraryMultipliersRaw`, rounded to 0.1 as the badge) and puts it in `item.stats.viral_multiplier`: the
   tile shows it, both Trending sorts rank on it. It comes WITH the page (SV3: after the tiles under Most viewed / Most liked). A multiplier the mirror sent is kept; no views, a
-  profile no longer followed or a failed read → none. Libraries are kept 10 min per server instance and shared between instances (SV3, Next's data cache: fresh 30 min, ≤ 24 h old); Server-Timing's `viral` says the cost.
+  profile no longer followed or a failed read → none. Libraries are kept 10 min per server instance and shared between instances (SV3, Next's data cache; SV4: fresh 2 h, ≤ 7 days old); Server-Timing's `viral` says the cost.
+- **Read ahead (SV4, 2026-12-14; `docs/changes/2026-12-14-sv4-saved-trending-warm.md`):** the list's first page has every library the Trending sorts need
+  read after the answer (`store.warmTrending` → `libraryHistory.warmLibraries`: once per 10 min, ≤ 5 at once, behind any request someone waits
+  for). `order.partial` = some multipliers could not be read: `useSavedRank` asks again once and moves tiles only on an untouched grid.
 - Empty: "Save reels from Trending Hub into folders of your own. Nothing is copied twice." + New folder; an empty folder
   "Nothing in this folder yet." (LT1, 2026-11-04: the page is named "Trending Hub" wherever a user reads it.)
 - **Pages (LT1, 2026-11-04):** the tab reads the list in pages of 120 in the default order (the server reads only that

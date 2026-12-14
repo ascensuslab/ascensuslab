@@ -141,16 +141,20 @@ const wholeOf = (folder: string | null): { entries: ListEntry[]; outputs: ListOu
   return { entries: parts.flatMap((p) => p.entries) as unknown as ListEntry[], outputs: parts.flatMap((p) => p.outputs) as unknown as ListOutput[] };
 };
 const bareOf = (es: ListEntry[]) => es.map((e) => (e.item.stats ? { ...e, item: { ...e.item, stats: { ...e.item.stats, viral_multiplier: undefined } } } : e));
+/** SV4: the next answers under a Trending sort miss the numbers of the best six reels (their libraries not read): `partial` */
+let partials = 0;
 const rankOf = (sp: URLSearchParams) => {
   const { folder, filters, limit } = M.readListQuery(sp);
   const all = wholeOf(folder);
-  const es = M.sortEntries(M.filterEntries(all.entries, filters), filters.sort, Date.now());
+  const whole = M.sortEntries(M.filterEntries(all.entries, filters), filters.sort, Date.now());
+  const partial = filters.sort.startsWith("trending") && partials > 0 && !!partials--;
+  const es = partial ? [...whole.slice(6), ...bareOf(whole.slice(0, 6))] : whole;
   const os = M.sortOutputs(M.filterOutputs(all.outputs, filters), filters.sort);
   const trending = filters.sort.startsWith("trending");
   return {
     folder: folder ? { id: folder, path: "Valentine" } : null, recursive: false, people: Object.fromEntries(PEOPLE.map((p) => [p.id, p.name])),
     entries: trending ? es.slice(0, limit) : bareOf(es.slice(0, limit)), outputs: os.slice(0, limit), offset: 0, limit, has_more: Math.max(es.length, os.length) > limit, entry_total: es.length, output_total: os.length, total: es.length + os.length,
-    order: { entries: es.map(M.entryIdOf), outputs: os.map((o) => o.row.id), ...(trending ? { viral: es.map((e) => e.item.stats?.viral_multiplier ?? null) } : {}) },
+    order: { entries: es.map(M.entryIdOf), outputs: os.map((o) => o.row.id), ...(trending ? { viral: es.map((e) => e.item.stats?.viral_multiplier ?? null) } : {}), ...(partial ? { partial: true } : {}) },
   };
 };
 const png = (n: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="90" height="160"><rect width="90" height="160" fill="hsl(${(n * 47) % 360} 45% 50%)"/><text x="45" y="90" font-size="34" text-anchor="middle" fill="#fff">${n}</text></svg>`;
@@ -539,6 +543,29 @@ await page.locator(".tr-empty button").first().click();
 await page.waitForSelector(".tr-tile", { timeout: 5000 });
 const tops = await shownMult();
 check("15 … Reload: the order, its multipliers with it", [tops[0], (await seen()).filter((x) => x === "wait").length], ["91", 2]);
+// SV4: an order some multipliers are missing from is asked again once, 4 s later; the grid takes the new one only untouched
+const best = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".tr-tile")].slice(0, 12).map((t) => t.dataset.id!.split(":")[1])) as string[];
+const [whole6, short6] = [best.slice(0, 6).join(" "), best.slice(6, 12).join(" ")];
+partials = 1;
+await open("sort=trending");
+await watch();
+asked.length = 0;
+await until(whole6);
+check("16 a partial order: read again once, the grid then in its final order, no skeleton in between", [await seen(), reads()[0]], [[short6, whole6], 1]);
+await wait(5000);
+check("16 … and not a second time", reads()[0], 1);
+partials = 2;
+await open("sort=trending");
+asked.length = 0;
+await wait(6000);
+check("16 partial twice: asked once, left there", [reads()[0], partials], [1, 0]);
+partials = 1;
+await open("sort=trending");
+await watch();
+asked.length = 0;
+await page.evaluate(() => void (document.querySelector(".tr-scroll")!.scrollTop = 300));
+await wait(6000);
+check("16 scrolled meanwhile: read, no tile moves", [reads()[0], await seen()], [1, [short6]]);
 big = slow = 0;
 // a Type over a ranked view the server cut: nothing left is "nothing matches", not an empty folder
 await open(`folder=${VAL}&sort=views&type=carousel`);

@@ -220,8 +220,9 @@ export type SavedSort = "saved" | SavedRankSort | "posted" | "length";
 /** the menu's order; the first is the default (never in the URL) */
 export const SORTS: readonly SavedSort[] = ["saved", "trending_now", "trending", "views", "likes", "posted", "length"];
 /** SV3: the whole order of a ranked view: the entries' ids (entryIdOf) and the outputs' row ids. `viral` = each entry's
- *  multiplier (beside `entries`; null = none) under the two Trending sorts, which rank on it */
-export type SavedRank = { entries: string[]; outputs: string[]; viral?: (number | null)[] };
+ *  multiplier (beside `entries`; null = none) under the two Trending sorts, which rank on it. `partial` (SV4) = some
+ *  multipliers could not be read: the order is not the final one, the reader asks again once */
+export type SavedRank = { entries: string[]; outputs: string[]; viral?: (number | null)[]; partial?: true };
 export const isRankSort = (s: SavedSort): s is SavedRankSort => s === "trending_now" || s === "trending" || s === "views" || s === "likes";
 /** "output" = the user's own outputs only (Reels / Carousels leave them out) */
 export type SavedType = "reel" | "carousel" | "output";
