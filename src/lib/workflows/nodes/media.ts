@@ -30,7 +30,7 @@
 //   still   (PC1, 2026-12-14) Pose control's Skeleton: `image` (the picture) with her area of `mask` (SAM 3's image mask,
 //           white = her) darkened — grown `grow` px with a soft edge — and her DWPose skeleton drawn inside, the room as
 //           it is (lib/happywan/driver.py still); a PNG at the picture's size. Outputs `found`: the body points seen.
-//           PC4: with `base` (the room op's blurred depth map) the skeleton is drawn on that map instead, nothing darkened
+//           PC4/PC5: with `base` (the depth map) her area of it is blurred and the skeleton drawn on that, nothing darkened
 //   face    (HFD1, 2026-12-13) Motion control's "Depth map + face" driver: `video` (the fitted depth map) with her face
 //           marks from `like` (the clip) drawn on it — lib/happywan/driver.py face: red lips (an open mouth black),
 //           green eyelids, brows and pupils, nothing where no face is found; H.264 CRF 18 with the depth map's sound (the
@@ -183,7 +183,7 @@ export const mediaNode: NodeDef = {
     F("mask", "upload", "Mask", "room · maskcut · still: the woman's mask (white = her) · driver: SAM 3's mask video of her", { widget: "upload" }),
     F("like", "upload", "Like", "fit: the clip whose size and sound it takes · face: the clip her face marks come from", { widget: "upload", accept: "video" }),
     F("swap", "upload", "Swap", "export", { accept: "image", widget: "upload" }),
-    F("base", "upload", "Base", "still: the blurred depth map her skeleton is drawn on (PC4; none = the picture, her area dark)", { accept: "image", widget: "upload" }),
+    F("base", "upload", "Base", "still: the depth map — her area of it blurred, her skeleton drawn on it (PC4/PC5; none = the picture, her area dark)", { accept: "image", widget: "upload" }),
     F("image", "upload", "Picture", "clean: the transparent cut-out · maskcut: the picture to cut her out of · still: the picture to draw her skeleton on", { accept: "image", widget: "upload" }),
     F("grids", "json", "Grids", "split: the 2×2 grids, a list of pictures (an empty place = a grid not made)", { nullable: true, widget: "json" }),
   ],
@@ -296,12 +296,12 @@ export const mediaNode: NodeDef = {
         await downloadOwnMedia(own(w.mask, "Her mask"), mask, MAX_PICTURE_BYTES, "Her mask");
         await sharp(src, { failOn: "none" }).rotate().png().toFile(srcPng);
         await sharp(mask, { failOn: "none" }).png().toFile(maskPng);
-        // PC4: the blurred depth map (the room op's map) to draw on, when the run gives one
+        // PC4/PC5: the depth map to blur her area of and draw on, when the run gives one
         let basePng: string | null = null;
         if (typeof w.base === "string" && w.base) {
           const base = join(tmp, "base");
           basePng = join(tmp, "base.png");
-          await downloadOwnMedia(own(w.base, "The blurred depth map"), base, MAX_PICTURE_BYTES, "The blurred depth map");
+          await downloadOwnMedia(own(w.base, "The depth map"), base, MAX_PICTURE_BYTES, "The depth map");
           await sharp(base, { failOn: "none" }).png().toFile(basePng);
         }
         const made = await skeletonPicture(srcPng, maskPng, out, typeof w.grow === "number" ? w.grow : 10, basePng);

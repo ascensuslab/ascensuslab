@@ -10,9 +10,9 @@
 //     (Seedream 5.5 Edit, [room-only depth, face, bust, body], one per try) → swapCheck
 //   Pose (template A): the same without mask and room (skipped): Neon sees the picture alone, Seedream the depth map.
 // Version 3 (PC1, 2026-12-14 — the engine is named "Pose control" in the Studio): two more Controls as `match`:
-//   Skeleton (PC4: "Blurred depth map + skeleton"): depth → mask (SAM 3, "woman") → room (Room only's blurred depth map)
-//     → skeleton (the media node's still op: lib/happywan/driver.py still — her DWPose skeleton drawn on the blurred
-//     depth map) → describe (the picture alone) → … → swaps with [skeleton, face, bust, body] and skeletonHeader.
+//   Skeleton (PC4: "Blurred depth map + skeleton"): depth → mask (SAM 3, "woman") → skeleton (the media node's still op:
+//     lib/happywan/driver.py still — PC5: her area of the depth map blurred, her DWPose skeleton drawn on it; the room
+//     step skipped) → describe (the picture alone) → … → swaps with [skeleton, face, bust, body] and skeletonHeader.
 //   Previs: previs (Seedream 5.5 Edit with the picture alone and PREVIS_PROMPT: grey clay, true to it, no face
 //     identity) → describe (A's) → … → swaps with [previs, face, bust, body] and previsHeader.
 //   The steps a Control does not use are skipped. `depth` given = the Control's map to reuse (Skeleton's, Previs's too).
@@ -56,7 +56,7 @@ export const definition: WorkflowDefinition = {
   name: "Pose control",
   slug: SWAP_SLUG,
   version: SWAP_VERSION,
-  description: "Pose control (was Character swap): one picture and her three pictures → her in that picture, by the Control picked: Depth map (Depth Anything V2), Blurred depth map + skeleton (Room only's blurred depth map with her DWPose skeleton drawn on it) or Previs (Seedream 5.5 Edit's grey clay render of the picture); Room only (template B) stays for its old tries. Gemini 3.8 Flash writes the prompt, told the Note; an outfit from her Library is Seedream's last picture. Swap again reuses the steps it is given.",
+  description: "Pose control (was Character swap): one picture and her three pictures → her in that picture, by the Control picked: Depth map (Depth Anything V2), Blurred depth map + skeleton (the depth map with her body blurred and her DWPose skeleton drawn on it) or Previs (Seedream 5.5 Edit's grey clay render of the picture); Room only (template B) stays for its old tries. Gemini 3.8 Flash writes the prompt, told the Note; an outfit from her Library is Seedream's last picture. Swap again reuses the steps it is given.",
   inputs: [
     { key: "place", type: "image", widget: "upload", label: "The picture to reproduce", required: true },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: false },

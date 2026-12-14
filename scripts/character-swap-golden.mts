@@ -249,11 +249,12 @@ const base = { place: S("p.jpg"), face: "F", bodyRefs: ["B1", "B2"], size: "1776
 // Note to the writer; an outline without the Control's step carries on as Depth map
 {
   const { calls, out } = await press({ ...base, match: "skeleton" });
-  // PC4 repin (the owner: "blurred depthmap just as before + skeleton"): depth → mask → Room only's blurred map → the skeleton drawn on it
-  ok(seq(calls) === "node:depth node:mask node:room node:skeleton skip:previs node:describe code:paragraph code:swapPrompt map:swaps code:swapCheck", `R PC4 Blurred depth map + skeleton: ${seq(calls)}`);
-  ok(JSON.stringify(calls.find((c) => c.key === "room")!.fields) === JSON.stringify({ op: "room", depth: S("d.png"), mask: S("m.png") }) && JSON.stringify(calls.find((c) => c.key === "skeleton")!.fields) === JSON.stringify({ op: "still", image: base.place, mask: S("m.png"), base: S("room.png"), grow: 10 }), "R PC4 the room op on the depth map and SAM 3's mask, then the still op draws her skeleton on that blurred map (DWPose on the picture), grown 10 px");
+  // PC5 repin (the owner: "just a depth map and blurred … remove the black thing"): depth → mask → the still op blurs her
+  // area of the depth map and draws the skeleton on it; Room only's fill (the room step) is not used
+  ok(seq(calls) === "node:depth node:mask skip:room node:skeleton skip:previs node:describe code:paragraph code:swapPrompt map:swaps code:swapCheck", `R PC5 Blurred depth map + skeleton: ${seq(calls)}`);
+  ok(JSON.stringify(calls.find((c) => c.key === "skeleton")!.fields) === JSON.stringify({ op: "still", image: base.place, mask: S("m.png"), base: S("d.png"), grow: 10 }), "R PC5 the still op on the picture, SAM 3's mask and the depth map (her area of it blurred, the skeleton drawn on it), grown 10 px");
   const m = calls.find((c) => c.key === "swaps")!;
-  ok((m.fields?.reference_images as string[])[0] === S("sk.png") && m.fields?.prompt === pcPromptFor("skeleton", NO_SWAP_LOOK, tutPara) && String(m.fields?.prompt).startsWith("Image 1 is a depth map of the photo to make (brighter = closer) with her place blurred out and her pose drawn in as a skeleton"), "R PC4 Seedream gets the blurred depth map + skeleton first and its opening");
+  ok((m.fields?.reference_images as string[])[0] === S("sk.png") && m.fields?.prompt === pcPromptFor("skeleton", NO_SWAP_LOOK, tutPara) && String(m.fields?.prompt).startsWith("Image 1 is a depth map of the photo to make (brighter = closer) with her body blurred and her pose drawn on it as a skeleton"), "R PC4 Seedream gets the blurred depth map + skeleton first and its opening");
   ok(out.depth === S("sk.png") && out.mask === S("m.png") && out.room === null, "R PC1 Skeleton: the map and the mask kept for Swap again");
 }
 {
@@ -532,7 +533,7 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["skeleton"]) === "skelet
   const v = swapSentView({ place: placeP.url, her: { face: "F", bust: "B", body: null }, match: "skeleton", look: null, sent: { size: "1536*2730", output_format: "jpeg", prompt: "x" }, count: 2 });
   ok(v.model === "Seedream 5.5 Edit" && v.control?.label === "Blurred depth map + skeleton" && v.control.preview !== null && "image" in v.control.preview &&
     JSON.stringify(v.refs.map((r) => [r.tag, r.url, !!r.made])) === JSON.stringify([["img1", placeP.url, true], ["img2", "F", false], ["img3", "B", false]]) &&
-    v.prompt.includes(SWAP_PHOTO_TOKEN) && v.prompt.startsWith("Image 1 is a depth map of the photo to make (brighter = closer) with her place blurred out and her pose drawn in as a skeleton") && v.later[0]?.token === SWAP_PHOTO_TOKEN && /^Gemini 3\.8 Flash reads the picture and writes/.test(v.later[0].says) && v.settings.some((r) => r.value === "jpeg") && !v.settings.some((r) => r.value === "x") && v.notes.length === 1,
+    v.prompt.includes(SWAP_PHOTO_TOKEN) && v.prompt.startsWith("Image 1 is a depth map of the photo to make (brighter = closer) with her body blurred and her pose drawn on it as a skeleton") && v.later[0]?.token === SWAP_PHOTO_TOKEN && /^Gemini 3\.8 Flash reads the picture and writes/.test(v.later[0].says) && v.settings.some((r) => r.value === "jpeg") && !v.settings.some((r) => r.value === "x") && v.notes.length === 1,
     "CS3 the Inputs popup: Seedream, the Control's map made in the run, her pictures in Seedream's order, Pose control's prompt with Gemini's words to come, the settings");
   // PC1: the outfit from her Library is the last picture, the prompt names it; the Note is said to the writer
   const vo = swapSentView({ place: placeP.url, her: { face: "F", bust: "B", body: "B2" }, match: "previs", look: null, outfit: { url: "O", label: "Red ruched mini dress · Outfit" }, note: "she smiles", sent: {}, count: 1 });
