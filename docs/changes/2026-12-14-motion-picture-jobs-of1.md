@@ -46,6 +46,15 @@ skeleton, and the engine now writes D's lines with Gemini's grades in place of t
   different from the reel girl's, Depth map + face when it is close (the movement follows more exactly). The default stays
   Depth map + face.
 
+**The skeleton from DWPose (his word, 05:39Z: "dw pose is better we will use dw pose from now on").** MediaPipe (pose,
+face, hands per frame, unsmoothed) lost her arms on close framings and jumped. `driver.py driver` now runs DWPose
+(IDEA-Research `dw-ll_ucoco_384.onnx`, Apache-2.0, 133 points) on onnxruntime, top-down on her box from SAM 3's mask (no
+person detector: the mask already finds her), then a One Euro filter per point (body hardest, hands less, face least so
+the mouth keeps up), drawn in round 3's colours over the darkened mask. The image gets `onnxruntime==1.32.0` and the model
+(pinned Hugging Face commit, sha256-checked) in the pose layer (`trigger.config.ts`). MediaPipe stays for SAM 3's click
+points and the depth + face marks. Isa clip (10 s, 300 frames): her body found on 300/300 frames; 3 min 20 s on one CPU
+(the worker's medium-1x), inside the step's 12 min. Compare: `final-isa/skeleton-compare.mp4`.
+
 **Tested (Gemini only, then 3 videos on his word, ≈ $2.61 on TEAM3K).** Reads on the round-4 sets + Katzu's pajama set:
 Isa large/full (was very large/thick), Katzu "top three buttons unfastened, revealing deep cleavage as the satin pulls
 taut" before the frame; with the frame no clothes leaked from the reel woman. Waist / hips drift one step between reads.
@@ -61,4 +70,5 @@ OUTFIT and MOVEMENT byte for byte the approved round 3 / depth / depth + face pr
 `live-steps:golden` 17/17, `wan:golden` 7/7, studio play / source / keep / sounds, unified-studio, system-runs, run-tray,
 models, workflows builtins / worker, voice-engine green. Red on main already, not this change: `feed:finals-golden` 69/70
 (voice-engine lipsync), `workflows:nodes-golden` (3), `workflows:parity-golden`.
-**Migration?** No. The worker needs a deploy (new steps in the system workflow).
+**Migration?** No. The worker needs a deploy (new steps in the system workflow; the pose layer adds onnxruntime and the
+DWPose model, ≈ +200 MB to the image).

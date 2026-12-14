@@ -6,7 +6,8 @@
 //   points   MediaPipe pose on its first frame → SAM 3's click points on her (free, the worker: lib/happywan/driver.py)
 //   mask     SAM 3 video segmentation of her (Atlas, white = her)
 //   driver   her area darkened (the mask grown ~10 px, a soft edge — the owner: 25 px made her bigger, no black box)
-//            with her pose skeleton drawn inside, over the real room; the clip's sound kept (free, the worker)
+//            with her pose skeleton drawn inside, over the real room; the clip's sound kept (free, the worker; OF1
+//            2026-12-14: her points from DWPose on her box in the mask, steadied over time — MediaPipe lost her arms)
 //   prompt   Alibaba's own wording (use the pictures for her look and body, @Video1 only for the movement and the camera,
 //            never the person in it; no "replace"), byte for byte round 3's, + her description (HW1: "her description …
 //            added to the prompt naturally")

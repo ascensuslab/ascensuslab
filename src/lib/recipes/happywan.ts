@@ -5,7 +5,8 @@
 // description by Gemini 3.8 Flash, skipped when it can't run) or the clip itself → the prompt (Alibaba's wording + her
 // description) → ONE HappyWan
 // Reference-to-video call with her pictures and that video. The video is the run's output, a Studio try like any
-// model's. The free steps run on this task's machine (MediaPipe + OpenCV: medium-1x). Steps not taken are skipped.
+// model's. The free steps run on this task's machine (MediaPipe + OpenCV, OF1: DWPose on onnxruntime: medium-1x, ≈ 3.5 min
+// for a 10 s skeleton on its one CPU). Steps not taken are skipped.
 // HFD4: her 360° videos go after the driver (@Video2 …) and the prompt is the video one (lib/happywan/model.ts).
 // HFD7: the 3D previs — Wan 3.0 Reference-to-video at 480p on Atlas (the clip as @Video1, no sound) → fitted to the clip
 // with its sound → the scene description → HappyWan with the clay as @Video1.
