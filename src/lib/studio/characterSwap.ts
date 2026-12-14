@@ -102,13 +102,17 @@ export type SwapSettings = {
   /** PC2 (the owner: "outfit should work underneath like describe and generate"): the outfit under each picture, by the
    *  picture's url (none = her clothes come from that picture) — Describe & generate's clothing per picture */
   outfits: Record<string, SwapOutfit>;
+  /** PC3 (the owner: "each note goes for a specific image, even in the bulk"): a picture's own Note in bulk, by the
+   *  picture's url — its row's box (its thumbnail on the left). A picture without one follows `note` (the one box), so
+   *  a picture added keeps the note typed so far; "" = no note for that picture. */
+  notes: Record<string, string>;
 };
 /** PC1: the outfit picked — its picture and its Library label ("<words> · …") */
 export type SwapOutfit = { url: string; label: string };
 /** one run's settings: its one match (what a run is sent and stamped with); CS3 `params` = the bar's hand-set Seedream
  *  rows (stamped, so Use again puts them back; "Like picture 1" stays so) */
 export type SwapRunSettings = { quality: SwapQuality; shape: SwapShape; match: SwapMatch; params?: Record<string, StudioValue>; note?: string; outfit?: SwapOutfit | null };
-export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT], stop: false, params: {}, note: "", outfits: {} };
+export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT], stop: false, params: {}, note: "", outfits: {}, notes: {} };
 /** PC1: the Note's longest length (Motion control's Notes') */
 export const SWAP_NOTE_MAX = PC_NOTE_MAX;
 /** CS3: Seedream's fields the engine fills itself (never a row of the bar's Settings, never a hand-set param) */
@@ -174,6 +178,7 @@ export const swapSettingsValue = (s: SwapSettings): Record<string, StudioValue> 
   stop: s.stop,
   ...(s.note ? { note: s.note } : {}),
   ...(Object.keys(s.outfits).length ? { outfits: outfitsValue(s.outfits) } : {}),
+  ...(Object.keys(s.notes).length ? { notes: JSON.stringify(s.notes) } : {}),
   ...Object.fromEntries(Object.entries(s.params).map(([k, v]) => [`p.${k}`, v])),
 });
 /** PC1: the Note as kept (cut to its length; spaces kept while it is typed). Pure. */
@@ -197,6 +202,26 @@ function readOutfits(v: unknown): Record<string, SwapOutfit> {
 /** PC2: the outfits kept only for the pictures still in the bar. Pure. */
 export const swapOutfitsIn = (s: Pick<SwapSettings, "outfits">, places: readonly { url: string }[]): Record<string, SwapOutfit> =>
   Object.fromEntries(places.flatMap((p) => (s.outfits[p.url] ? [[p.url, s.outfits[p.url]] as const] : [])));
+/** PC3: the pictures' own Notes as kept (JSON: picture url → note; each cut to the Note's length). Pure. */
+function readNotes(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (typeof v !== "string" || !v) return out;
+  let o: unknown = null;
+  try { o = JSON.parse(v); } catch { return out; }
+  if (!o || typeof o !== "object" || Array.isArray(o)) return out;
+  for (const [of, n] of Object.entries(o as Record<string, unknown>)) if (/^https?:\/\//.test(of) && typeof n === "string") out[of] = swapNoteOf(n);
+  return out;
+}
+/** PC3: the Note a picture's run is told — its own (bulk), else the one box's. Pure. */
+export const swapNoteFor = (s: Pick<SwapSettings, "note" | "notes">, of: string | null | undefined): string =>
+  of && Object.prototype.hasOwnProperty.call(s.notes, of) ? s.notes[of] : s.note;
+/** PC3: a Note typed. In bulk (`of` = a picture of several) it is that picture's own; with one picture (or none) it is
+ *  the one box's, and that picture follows it again. Own notes are kept only for the pictures still in the bar. Pure. */
+export function swapNoteSet(s: SwapSettings, places: readonly { url: string }[], of: string | null, v: string): SwapSettings {
+  const note = swapNoteOf(v);
+  const kept = Object.fromEntries(places.flatMap((p) => (p.url !== of || places.length > 1) && Object.prototype.hasOwnProperty.call(s.notes, p.url) ? [[p.url, s.notes[p.url]] as const] : []));
+  return of && places.length > 1 ? { ...s, notes: { ...kept, [of]: note } } : { ...s, note, notes: kept };
+}
 
 export function readSwapSettings(v: Record<string, StudioValue> | undefined): SwapSettings {
   const q = SWAP_QUALITIES.find((x) => x === v?.quality);
@@ -205,7 +230,7 @@ export function readSwapSettings(v: Record<string, StudioValue> | undefined): Sw
   for (const [k, x] of Object.entries(v ?? {})) if (k.startsWith("p.") && !SWAP_OWN_FIELDS.includes(k.slice(2)) && x !== "") params[k.slice(2)] = x;
   return {
     quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape, matches: readMatches(v?.matches, v?.match), stop: v?.stop === true, params,
-    note: swapNoteOf(v?.note), outfits: readOutfits(v?.outfits),
+    note: swapNoteOf(v?.note), outfits: readOutfits(v?.outfits), notes: readNotes(v?.notes),
   };
 }
 /** the folded Settings row: "2K · the picture's shape" · "2K · 9:16" */
@@ -405,7 +430,7 @@ export function swapPressBodies(
 ): ReturnType<typeof swapBody>[] {
   const { settings, ...rest } = base;
   return places.flatMap((p) =>
-    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, sent: p.params, settings: { quality: settings.quality, shape: settings.shape, match, params: settings.params, note: settings.note, outfit: settings.outfits[p.place.url] ?? null }, stop: settings.stop })),
+    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, sent: p.params, settings: { quality: settings.quality, shape: settings.shape, match, params: settings.params, note: swapNoteFor(settings, p.place.url), outfit: settings.outfits[p.place.url] ?? null }, stop: settings.stop })),
   );
 }
 

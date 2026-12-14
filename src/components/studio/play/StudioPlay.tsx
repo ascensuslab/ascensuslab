@@ -104,7 +104,7 @@ import { downloadUrl } from "@/lib/download";
 import { moved } from "@/components/ui/useReorder";
 import { useAreaPaint } from "@/lib/ui/useHold";
 import { Ago, Elapsed, Media, SentZoomProvider, ThumbWidthContext, buildStudioInputs, money, zoomProps, type SentPic } from "./shared";
-import { SwapFoot, SwapNote } from "./swap/SwapBar";
+import { SwapFoot, SwapNotes } from "./swap/SwapBar";
 import { SWAP_OUTFIT_PLACE, SwapPics, outfitOfSpot, useHerDrops } from "./swap/SwapPics";
 import SwapTry from "./swap/SwapTry";
 import { useSwapPress } from "./swap/useSwapPress";
@@ -1897,8 +1897,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   onRemove: (of) => setSwapOutfits(Object.fromEntries(Object.entries(swap.outfits).filter(([k]) => k !== of))),
                 } : null}
               />
-              {/* PC1 · Pose control's Note to the writer (Motion control's Notes box) */}
-              {swapOn ? <SwapNote value={swap.settings.note} onChange={(note) => setSwapSettings({ ...swap.settings, note })} /> : null}
+              {/* PC1 · Pose control's Note to the writer (Motion control's Notes box); PC3: in bulk one per picture */}
+              {swapOn ? <SwapNotes places={swap.places} settings={swap.settings} onSettings={setSwapSettings} /> : null}
               </>
             ) : toolOn ? (
               <ToolBlock t={tools} onAdd={side.showLast} onOpen={openRef} seconds={(url) => sizes.get(url)?.seconds ?? null} />
