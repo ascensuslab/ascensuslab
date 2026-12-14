@@ -23,8 +23,11 @@ waits for the site's deploy and prints its log, and only after it succeeded depl
 `cancel-in-progress`, same worker check, same secrets, same commands. A full deploy drops from two machines and 5.1 billed
 minutes to one machine and about 3 to 4; a site-only deploy is unchanged. Expected: about a quarter fewer minutes.
 
-**Not in this change (the larger lever, Daniel's own idea).** Fewer pushes to `main`. December's 481 pushes would have
-been 197 deploys if approved changes had landed together on the half hour, 124 on the hour.
+**DB2 · Landing on the half hour (Daniel's card answer, 2026-12-14 16:21Z: "Batch every 30 minutes").** The larger lever
+is fewer pushes to `main`: December's 481 pushes would have been 197 deploys if approved changes had landed together on
+the half hour (124 on the hour). The rule is written in `docs/WORKING_TOGETHER.md` "Landing on the half hour" and in
+`CLAUDE.md`'s hard rules: approved changes land at :00 and :30, together; his "now", a live fix and a revert ship at
+once; pushes that start no deploy land any time. No code: it is how the agents and the threads time their merges.
 
 **Checked.** YAML parses; every `run` block passes `bash -n`. Not run: a run of this workflow costs the minutes it is
 meant to save and only starts from `main`; its first run is the merge of this change — watch it (site log step, then
