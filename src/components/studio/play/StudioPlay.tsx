@@ -105,7 +105,7 @@ import { moved } from "@/components/ui/useReorder";
 import { useAreaPaint } from "@/lib/ui/useHold";
 import { Ago, Elapsed, Media, SentZoomProvider, ThumbWidthContext, buildStudioInputs, money, zoomProps, type SentPic } from "./shared";
 import { SwapFoot, SwapNote } from "./swap/SwapBar";
-import { SWAP_OUTFIT_PLACE, SwapPics, useHerDrops } from "./swap/SwapPics";
+import { SWAP_OUTFIT_PLACE, SwapPics, outfitOfSpot, useHerDrops } from "./swap/SwapPics";
 import SwapTry from "./swap/SwapTry";
 import { useSwapPress } from "./swap/useSwapPress";
 // DG1: Describe & generate (an original described by Neon, a new picture of her from her picked references)
@@ -1053,13 +1053,30 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // CSW8: a drag let go on one of her three in Character swap's bar replaces it
   const herReady = useHerDrops((swapOn || videoSwapOn) && !!character, (k, url) => setHer(k, url));
   const setSwapSettings = (x: SwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP]: swapSettingsValue(x) } }));
-  // PC1: Pose control's Outfit — one; a Library outfit lands there by itself (+ on it), any picture let go over its tile too
-  const setSwapOutfit = (o: SwapSettings["outfit"]) => setSwapSettings({ ...swap.settings, outfit: o });
-  const outfitOver = useBarPlace(
+  // PC2 (the owner: "outfit should work underneath like describe and generate"): Pose control's outfit under each picture —
+  // one aimed place, a spot per picture ("swap-outfit#<url>"); a clicked slot takes the next +; a Library outfit + with no
+  // slot picked goes under every picture that has none yet
+  const [swapOutfitFor, setSwapOutfitFor] = useState<string | null>(null);
+  const setSwapOutfits = (outfits: SwapSettings["outfits"]) => setSwapSettings({ ...swap.settings, outfits });
+  useBarPlace(
     swapOn && !!character
-      ? { id: SWAP_OUTFIT_PLACE, order: 1, aimed: true, accepts: pictureAccepts(), put: (p) => setSwapOutfit({ url: p.url, label: p.from === "Library" ? p.label : "" }), prefers: (it) => it.from === "pic" && hwIsOutfitPic(it.pic) }
+      ? {
+          id: SWAP_OUTFIT_PLACE,
+          order: 1,
+          aimed: true,
+          accepts: (shape) => (swap.places.length ? pictureAccepts()(shape) : refuse("Add the picture to reproduce first")),
+          put: (p, at) => {
+            const of = outfitOfSpot(at) ?? swapOutfitFor;
+            setSwapOutfitFor(null);
+            const o = { url: p.url, label: p.from === "Library" ? p.label : "" };
+            const to = of && swap.places.some((x) => x.url === of) ? [of] : swap.places.filter((x) => !swap.outfits[x.url]).map((x) => x.url);
+            if (to.length) setSwapOutfits({ ...swap.outfits, ...Object.fromEntries(to.map((u) => [u, o])) });
+          },
+          prefers: (it) => !!swapOutfitFor || (it.from === "pic" && hwIsOutfitPic(it.pic)),
+        }
       : null,
   );
+  const swapOutfitOver = outfitOfSpot(barAim);
   const movePic = (from: number, to: number) => setDraft((d) => ({ ...d, pictures: moved(d.pictures, from, to) }));
   // CSW8: a Frame tag in the bar — the frame picker on its reel; the frame picked replaces the picture where it is (its tick kept)
   const reFrame = (pic: StudioPic): (() => void) | null => {
@@ -1869,11 +1886,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 onHer={side.pickHer}
                 onHerSet={setHer}
                 outfit={swapOn && character ? {
-                  pic: swap.settings.outfit ? { url: swap.settings.outfit.url, kind: "image", label: swap.settings.outfit.label || "Her outfit", from: "Library" } : null,
-                  over: outfitOver,
-                  onAdd: () => side.show("library"),
+                  of: swap.outfits,
+                  picking: swapOutfitFor,
+                  over: swapOutfitOver,
+                  onPick: (of) => {
+                    setSwapOutfitFor(of);
+                    if (of) side.show("library");
+                  },
                   onOpen: openRef,
-                  onRemove: () => setSwapOutfit(null),
+                  onRemove: (of) => setSwapOutfits(Object.fromEntries(Object.entries(swap.outfits).filter(([k]) => k !== of))),
                 } : null}
               />
               {/* PC1 · Pose control's Note to the writer (Motion control's Notes box) */}
