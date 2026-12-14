@@ -18,13 +18,16 @@
 //   V  HFD4: her 360° videos — hers by default in place of her pictures (H.264 copies, face first), the video prompt (the
 //      12-13 test's SOUND line and video-references words; the picture prompt untouched), the press read, the recipe (her
 //      videos after the driver), the bar's picks, the 45 s cap, their seconds in the price
+//   OF1 (2026-12-14, docs/changes/2026-12-14-motion-picture-jobs-of1.md): the Outfits group, Gemini's read (R), the SOUND
+//      line, and the owner's pick of the final Isa try (D = her pictures + skeleton): her body always from her body pictures
+//      (the opening and MOVEMENT), her figure in HER LOOK and part by part in BODY, OUTFIT short; Skeleton without "Testing"
 // `npm run happywan:golden`.
 import { strict as assert } from "node:assert";
 import { readFileSync, statSync } from "node:fs";
 import {
   HW_VIDEO_TOTAL_S, HW_VIDEOS_MAX, hwVideoRoleOf, hwVideosOf,
   HW_CLAY_MODEL, HW_CLAY_USD_PER_S, clayUsdOf, hwClayPrompt, hwHasScene, HW_CLIP_MAX_S, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_REF_KEYS, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
-  HW_BODY_PARTS, HW_BODY_WORDS, HW_OUTFITS_MAX, HW_SORT_FORMAT, HW_SORT_MAX_PICS, HW_SORT_MODEL, HW_SORT_SYSTEM, HW_SOUND_LINE, hwBodyWordsOf, hwNeedsSort, hwSortAsk, hwSortList, hwSortPics, hwSortedOf,
+  HW_BODY_PARTS, HW_BODY_WORDS, HW_OUTFITS_MAX, HW_SORT_FORMAT, HW_SORT_MAX_PICS, HW_SORT_MODEL, HW_SORT_SYSTEM, HW_SOUND_LINE, hwBodyWordsOf, hwHourglassOf, hwNeedsSort, hwSortAsk, hwSortList, hwSortPics, hwSortedOf,
   type HwAsk, type HwOutfit, type HwRefs,
 } from "@/lib/happywan/model";
 import { happywan, hwPromptOf } from "@/lib/recipes/happywan";
@@ -71,14 +74,15 @@ const OUTFIT = S("w/outfit.jpeg");
 const fit = (words = ""): HwOutfit[] => [{ url: OUTFIT, words }];
 /** her grey swap pictures in both places (the press says so) */
 const GREY = { bust: true, body: true };
-/** the words round 3 put after "in @Image6 in every frame: " (its Library description up to " · ") */
-const outfitOf = (prompt: string) => /in @Image6 in every frame: (.*), fitted to HER body/.exec(prompt)![1];
-/** OF1: the lines OF1 rewrote — SOUND (new), BODY, OUTFIT; every other line is the approved test's */
-const OF1_LINES = /^(SOUND:|BODY \(most important\):|OUTFIT:)/;
+/** the words round 3 (and OF1) put after "in @Image6 in every frame: " (its Library description up to " · ") */
+const outfitOf = (prompt: string) => /in @Image6 in every frame: (.*?)(?:, fitted to HER body|\. )/.exec(prompt)![1];
+/** OF1: the lines OF1 rewrote — the opening (her body always from her body pictures), SOUND (new), BODY, OUTFIT, MOVEMENT
+ *  (always with her body: the owner's pick of the Isa try D, 12-14 05:22Z); every other line is the approved test's */
+const OF1_LINES = /^(Create a new video\.|SOUND:|BODY \(most important\):|OUTFIT:|MOVEMENT:)/;
 const kept = (p: string) => p.split("\n").filter((l) => !OF1_LINES.test(l));
 
 // ── P · the prompt ──
-await ok("P1 OF1: her five places + one Library outfit, before Gemini's read: the OF1 prompt byte for byte; every line but SOUND / BODY / OUTFIT = round 3's, the depth test's, the depth + face test's", () => {
+await ok("P1 OF1: her five places + one Library outfit, before Gemini's read: the OF1 prompt byte for byte; every line but the opening / SOUND / BODY / OUTFIT / MOVEMENT = round 3's, the depth test's, the depth + face test's", () => {
   const cases = [["round3-3-elena-prompt.txt", "of1-3-elena-prompt.txt", "skeleton"], ["depth-3-elena-prompt.txt", "of1-depth-3-elena-prompt.txt", "depth"], ["depth-face-3-elena-prompt.txt", "of1-depth-face-3-elena-prompt.txt", "depthFace"]] as const;
   for (const [test, of1, control] of cases) {
     const was = fixture(test);
@@ -89,7 +93,10 @@ await ok("P1 OF1: her five places + one Library outfit, before Gemini's read: th
     assert.deepEqual(kept(got), kept(was), `${test}: the lines OF1 left alone`);
     const lines = got.split("\n");
     assert.equal(lines[1], HW_SOUND_LINE, "round 4's SOUND line right after the opening");
-    assert.match(lines[3], /Her breasts are exactly the size and shape in @Image4\. @Video1 gives only where her body is and how it moves, never how big her chest is: wherever @Video1 shows a smaller chest, hers is still the bust from @Image4\./, "not read yet: round 4's bust push");
+    assert.match(lines[3], /Her breasts are exactly the size and shape in @Image4\. @Video1 gives only where her body is and how it moves, never its shape or size: wherever @Video1 shows a smaller chest, a wider waist or narrower hips, hers are still the bust, waist and hips from @Image4 and @Image5\./, "not read yet: round 4's bust push, her whole body from her body pictures");
+    // the Isa try D (the owner's pick 12-14 05:22Z): her body above the driver's outline, her movement with her own body
+    assert.match(lines[0], control === "skeleton" ? /say nothing about her body: her body always comes from @Image4 and @Image5\. / : / The outline of the body in @Video1 is NOT her body: her body always comes from @Image4 and @Image5, and where the two differ, @Image4 and @Image5 win\./);
+    assert.match(lines[5], /^MOVEMENT: follow the movement of .*the same positions, .*, always with HER body from @Image4 and @Image5\. One continuous shot/);
     assert.match(lines[4], / Her clothes come only from @Image6: the clothes in @Image1, @Image2, @Image3, @Image4 and @Image5 are never worn and never appear\./, "the owner: outfits only come from the outfit reference");
   }
   // round 3's second reel: the same lines left alone
@@ -113,7 +120,7 @@ await ok("P3 without the optional pictures the @Image numbers follow what is sen
   const p = hwPrompt({ control: "skeleton", refs, outfits: fit(), grey: GREY });
   assert.ok(p.startsWith("Create a new video. Use @Image1 for her face and identity, @Image2 and @Image3 for her body shape, and @Image4 for her outfit."));
   assert.match(p, /the white circle in @Image3 only hides a face/);
-  assert.match(p, /OUTFIT: she wears exactly the outfit in @Image4 in every frame, fitted to HER body from @Image2 and @Image3,/);
+  assert.match(p, /OUTFIT: she wears exactly the outfit in @Image4 in every frame\. The outfit fits tight to her bust, so the full size and shape of her breasts from @Image2 is clearly visible/);
   assert.ok(!/@Image5|@Image6/.test(p));
   assert.equal(hwPromptOf({ control: "skeleton", refs, outfits: fit(), description: "" }).images.join(), [six.face, six.bust, six.body, OUTFIT].join());
 });
@@ -121,7 +128,7 @@ await ok("P4 OF1: several outfits worn together, after her pictures; their words
   const two = [...fit("pink cami top"), { url: S("w/skirt.jpg"), words: "" }];
   assert.deepEqual(hwImagesOf(six, [S("x1.png")], two).map((i) => `${i.token}:${i.key}`).slice(-3), ["@Image6:extra", "@Image7:outfit", "@Image8:outfit"]);
   const o = hwPrompt({ control: "depth", refs: six, extras: [S("x1.png")], outfits: two, grey: GREY }).split("\n")[4];
-  assert.match(o, /^OUTFIT: she wears exactly the clothes in @Image7 and @Image8 together, as one outfit, in every frame: pink cami top, fitted to HER body from @Image4 and @Image5, complete from every angle\./);
+  assert.match(o, /^OUTFIT: she wears exactly the clothes in @Image7 and @Image8 together, as one outfit, in every frame: pink cami top\. The outfit fits tight/);
   assert.match(o, / Her clothes come only from @Image7 and @Image8: the clothes in @Image1, @Image2, @Image3, @Image4, @Image5 and @Image6 are never worn and never appear\./);
   // her bust / body places not her grey swap pictures: no grey or white-circle words
   const plain = hwPrompt({ control: "depth", refs: six, outfits: fit(), grey: { bust: false, body: false } });
@@ -133,9 +140,9 @@ await ok("P5 none: HappyWan watches the reel itself — no skeleton, no depth wo
   const sk = hwPrompt({ refs: six, outfits: fit("x"), grey: GREY, control: "skeleton", description: "Dark hair." }).split("\n");
   const got = hwPrompt({ refs: six, outfits: fit("x"), grey: GREY, control: "none", description: "Dark hair." }).split("\n");
   assert.ok(!/skeleton|depth|dark area|white face lines/i.test(got.join("\n")));
-  assert.match(got[0], /Use @Video1 only for the movement and the camera; do not reference the person in the video\. The woman in @Video1 is someone else: only her movement is used\.$/);
+  assert.match(got[0], /Use @Video1 only for the movement and the camera; do not reference the person in the video\. The woman in @Video1 is someone else: only her movement is used; her body always comes from @Image4 and @Image5\.$/);
   assert.match(got[2], /follow the woman in @Video1 at the same moments/);
-  assert.match(got[6], /^MOVEMENT: follow the woman in @Video1 frame by frame/);
+  assert.match(got[6], /^MOVEMENT: follow the movement of the woman in @Video1 frame by frame.*, always with HER body from @Image4 and @Image5\. /);
   assert.deepEqual([got[1], got[3], got[4], got[5], got[7]], [sk[1], sk[3], sk[4], sk[5], sk[7]]);
 });
 
@@ -169,7 +176,9 @@ await ok("P7 HFD2: the prompt follows the pictures sent — extras after her pla
   const noGrey = hwPrompt({ control: "skeleton", refs: { ...six, bust: null, body: null }, outfits: fit("red dress"), grey: GREY }).split("\n");
   assert.ok(noGrey[0].startsWith("Create a new video. Use @Image1, @Image2 and @Image3 for her face and identity, and @Image4 for her outfit."));
   assert.match(noGrey[3], /^BODY \(most important\): her body is exactly her body in @Image1, @Image2 and @Image3, in every frame, NOT the body of the woman in @Video1:/);
-  assert.match(noGrey[4], /^OUTFIT: she wears exactly the outfit in @Image4 in every frame: red dress, fitted to HER body from @Image1, @Image2 and @Image3,/);
+  assert.match(noGrey[4], /^OUTFIT: she wears exactly the outfit in @Image4 in every frame: red dress\. Her clothes come only from @Image4:/);
+  assert.match(noGrey[0], /say nothing about her body\. The dark area/, "no body pictures: no body-first words");
+  assert.ok(!/always with HER body/.test(noGrey[5]));
   // the grey bust alone: no white circle; the grey body alone: the circle in it
   assert.ok(!/white circle/.test(hwPrompt({ control: "skeleton", refs: { ...six, body: null }, grey: GREY })));
   assert.match(hwPrompt({ control: "skeleton", refs: { ...six, bust: null }, grey: GREY }), /The grey clothes in @Image4 are never worn and never appear; the white circle in @Image4 only hides a face\./);
@@ -195,8 +204,12 @@ await ok("P7 HFD2: the prompt follows the pictures sent — extras after her pla
 // ── R · OF1: Gemini reads her pictures ──
 const READ = { bust: S("e/bust.png"), body: S("e/body.png") };
 await ok("R1 her body graded 1 to 5 → fixed words (never Gemini's own); hourglass from bust, waist and hips; nothing seen = no words", () => {
-  assert.equal(hwBodyWordsOf({ bust: 5, waist: 2, hips: 4, thighs: 4, butt: 0 }), "She has very large, full, heavy natural breasts, a narrow waist, wide, curvy hips and full thighs: a strong hourglass figure.");
-  assert.equal(hwBodyWordsOf({ bust: 5, waist: 1, hips: 5, thighs: 0, butt: 4 }), "She has very large, full, heavy natural breasts, a very narrow waist, very wide, round hips and a big, round butt: a very strong hourglass figure.");
+  // the Isa try D's HER LOOK: "She has a very curvy hourglass figure: large, full, round natural breasts, …"
+  assert.equal(hwBodyWordsOf({ bust: 5, waist: 2, hips: 4, thighs: 4, butt: 0 }), "She has a very curvy hourglass figure: very large, full, heavy natural breasts, a narrow waist, wide, curvy hips and full thighs.");
+  assert.equal(hwBodyWordsOf({ bust: 5, waist: 1, hips: 5, thighs: 0, butt: 4 }), "She has a very curvy hourglass figure: very large, full, heavy natural breasts, a very narrow waist, very wide, round hips and a big, round butt.");
+  assert.equal(hwHourglassOf({ bust: 5, waist: 1, hips: 5, thighs: 0, butt: 4 }), "very strong");
+  assert.equal(hwHourglassOf({ bust: 4, waist: 2, hips: 4, thighs: 0, butt: 0 }), "strong");
+  assert.equal(hwHourglassOf({ bust: 4, waist: 3, hips: 4, thighs: 0, butt: 0 }), "");
   assert.equal(hwBodyWordsOf({ bust: 4, waist: 3, hips: 4, thighs: 3, butt: 0 }), "She has large, full, round breasts, a medium waist, wide, curvy hips and medium thighs.", "a medium waist: no hourglass");
   assert.equal(hwBodyWordsOf({ bust: 0, waist: 0, hips: 0, thighs: 0, butt: 0 }), "");
   for (const k of HW_BODY_PARTS) assert.equal(HW_BODY_WORDS[k].length, 5, k);
@@ -239,17 +252,25 @@ await ok("R3 the answer read back: by picture number (else by order), anything w
   // the prompt with the read: a medium bust, no push; x1 her body and face; x2 an OTHER line; x3 not read = a face picture
   const p = hwPrompt({ control: "depth", refs: six, extras: [S("x1.png"), S("x2.png"), S("x3.png")], outfits: fit("red dress"), grey: GREY, sorted: got }).split("\n");
   assert.ok(p[0].startsWith("Create a new video. Use @Image1, @Image2, @Image3, @Image6 and @Image8 for her face and identity, @Image4, @Image5 and @Image6 for her body shape, @Image9 for her outfit, and @Image7 only as an extra reference."));
-  assert.match(p[3], /in @Image4, @Image5 and @Image6\. She has full, round breasts, a wide waist and medium thighs\. The clothes never make her smaller or flatter\./);
-  assert.ok(!/never how big her chest is|real weight/.test(p[3]), "a medium bust: no push");
-  assert.match(p[4], /: red dress, fitted to HER body from @Image4, @Image5 and @Image6, complete from every angle\. The cami sits close\. Her clothes come only from @Image9:/);
-  assert.ok(!/stays clearly visible/.test(p[4]));
-  assert.equal(p[5], "OTHER: @Image7 shows a pink phone case: it is only an extra reference and never changes her face, her body or her outfit.");
-  // a large bust read: the push and the fit sentence's tie to her bust picture
-  const big = hwPrompt({ control: "depth", refs: six, outfits: fit("red dress"), grey: GREY, sorted: { ...got, grades: { bust: 4, waist: 2, hips: 4, thighs: 0, butt: 0 }, body: "She has x." } }).split("\n");
-  assert.match(big[3], /She has x\. Her breasts are exactly the size and shape in @Image4\./);
-  assert.match(big[4], /The cami sits close\. The full size and shape of her breasts from @Image4 stays clearly visible in the outfit from every angle\./);
+  // the figure sentence in HER LOOK, then BODY part by part (the Isa try D)
+  assert.equal(p[3], "HER LOOK: She has full, round breasts, a wide waist and medium thighs.");
+  assert.match(p[4], /NOT the body of the woman in @Video1\. Her breasts are full and round, exactly the size and shape in @Image4\. Her waist is wide and her thighs are medium, exactly as in @Image4, @Image5 and @Image6\. @Video1 gives only where her body is and how it moves, never its shape or size: hers are always the bust, waist and hips from @Image4, @Image5 and @Image6\. The clothes never make her smaller or flatter\./);
+  assert.ok(!/with cleavage|smaller chest|real weight/.test(p[4]), "a medium bust: no push");
+  assert.match(p[5], /: red dress\. The cami sits close\. Her clothes come only from @Image9:/);
+  assert.ok(!/stays clearly visible|fits tight/.test(p[5]));
+  assert.equal(p[6], "OTHER: @Image7 shows a pink phone case: it is only an extra reference and never changes her face, her body or her outfit.");
+  // a large bust read: cleavage, the push, the hourglass; only the fit's first sentence, tied to her bust picture
+  const bigRead = { ...got, wear: "The cami sits close. Its hem pulls over her midriff.", grades: { bust: 4, waist: 1, hips: 4, thighs: 4, butt: 0 }, body: "She has x." };
+  const big = hwPrompt({ control: "depth", refs: six, outfits: fit("red dress"), grey: GREY, description: "Blonde.", sorted: bigRead }).split("\n");
+  assert.equal(big[3], "HER LOOK: Blonde. She has x.");
+  assert.match(big[4], / Her breasts are large, full and round, with cleavage, exactly the size and shape in @Image4\. Her waist is very narrow, her hips are wide and her thighs are full, a strong hourglass shape, exactly as in @Image4 and @Image5\. @Video1 gives only where her body is and how it moves, never its shape or size: wherever @Video1 shows a smaller chest, a wider waist or narrower hips, hers are still the bust, waist and hips from @Image4 and @Image5\./);
+  assert.match(big[5], /: red dress\. The cami sits close\. The full size and shape of her breasts from @Image4 stays clearly visible in the outfit from every angle\. Her clothes/);
+  assert.ok(!/midriff/.test(big[5]), "the fit's first sentence only (D kept OUTFIT short)");
+  assert.match(hwPrompt({ control: "depth", refs: six, grey: GREY, sorted: { ...bigRead, grades: { bust: 2, waist: 0, hips: 3, thighs: 3, butt: 0 } } }), / Her breasts are medium and natural, exactly the size and shape in @Image4\. Her hips and thighs are medium, exactly as in @Image4 and @Image5\. /, "the same word for hips and thighs: said once");
+  // a large bust read with no fit sentence: round 4's tight line with her bust's size word
+  assert.match(hwPrompt({ control: "depth", refs: six, outfits: fit("red dress"), grey: GREY, sorted: { ...bigRead, wear: "", grades: { ...bigRead.grades, bust: 5 } } }), /: red dress\. The outfit fits tight to her very large bust, so the full size and shape of her breasts from @Image4 is clearly visible in it from every angle\./);
   // an outfit without Library words: the reader's
-  assert.match(hwPrompt({ control: "depth", refs: six, outfits: fit(), grey: GREY, sorted: got }), /in @Image6 in every frame: red satin slip dress, fitted to HER body/);
+  assert.match(hwPrompt({ control: "depth", refs: six, outfits: fit(), grey: GREY, sorted: got }), /in @Image6 in every frame: red satin slip dress\. The cami sits close\./);
 });
 
 // ── W · the run ──
@@ -374,7 +395,7 @@ await ok("W3 the recipe: clip → points → SAM 3 (her points) → driver → p
   assert.ok(!("reference_audios" in v));
   const lines = String(v.prompt).split("\n");
   assert.equal(lines[3], "HER LOOK: Her hair is long and dark.");
-  assert.match(lines[5], /: white cami top, fitted to HER body/);
+  assert.match(lines[5], /: white cami top\. The outfit fits tight to her bust/);
   assert.deepEqual(a.out, { video: S("g/out.mp4") });
   // no pose on the first frame: SAM 3 gets its words alone (never an empty list, never a box — round 3: a box = an empty mask)
   const b = await run({ points: [], cut: 6 });
@@ -567,8 +588,9 @@ await ok("W7 OF1: the read — one frame from the middle of the clip, then Gemin
   assert.deepEqual([sf.model, sf.system, sf.response_format, sf.temperature], [HW_SORT_MODEL, HW_SORT_SYSTEM, HW_SORT_FORMAT, 0]);
   const p = String(a.f("video")!.prompt).split("\n");
   assert.match(p[0], /@Image7 for her outfit, and @Image6 only as an extra reference\./);
-  assert.match(p[4], /\. She has very large, full, heavy natural breasts, a narrow waist and wide, curvy hips: a strong hourglass figure\. Her breasts are exactly the size and shape in @Image4\./);
-  assert.match(p[5], /: white cami top, fitted to HER body from @Image4 and @Image5, complete from every angle\. The top buttons are open, showing deep cleavage\. The full size and shape of her breasts from @Image4 stays clearly visible in the outfit from every angle\./);
+  assert.match(p[3], /^HER LOOK: .*She has a very curvy hourglass figure: very large, full, heavy natural breasts, a narrow waist and wide, curvy hips\.$/);
+  assert.match(p[4], / Her breasts are very large, full and heavy, with cleavage, exactly the size and shape in @Image4\. Her waist is narrow and her hips are wide, a strong hourglass shape, exactly as in @Image4 and @Image5\./);
+  assert.match(p[5], /: white cami top\. The top buttons are open, showing deep cleavage\. The full size and shape of her breasts from @Image4 stays clearly visible in the outfit from every angle\./);
   assert.equal(p[6], "OTHER: @Image6 shows a pink phone case: it is only an extra reference and never changes her face, her body or her outfit.");
   // a failed read ({}): the prompt as before the read; a failed frame: the read without it
   const b = await run({ sortAnswer: {} });
@@ -642,8 +664,11 @@ await ok("S2 the bar's settings round-trip; picks are hers only while she is pic
   assert.equal(HW_DEFAULTS.control, "depthFace", "HFD9: the depth map + face is the default");
   assert.deepEqual(HW_CONTROLS.map((c) => c.key), ["skeleton", "depth", "depthFace", "clay", "none"]);
   assert.deepEqual(HW_CONTROLS.map((c) => c.label), ["Skeleton", "Depth map", "Depth map + face", "3D previs", "None"]);
-  // HFD9: every Control but the default wears "Testing"
-  assert.deepEqual(HW_CONTROLS.map((c) => c.tag ?? ""), ["Testing", "Testing", "", "Testing", "Testing"]);
+  // HFD9: Depth map + face is the default; OF1 (05:25Z "I think both are useful"): Skeleton loses "Testing" too, and both
+  // say when each is the better one
+  assert.deepEqual(HW_CONTROLS.map((c) => c.tag ?? ""), ["", "Testing", "", "Testing", "Testing"]);
+  assert.match(HW_CONTROLS[0].says, /Best when her body is very different from the reel girl's/);
+  assert.match(HW_CONTROLS[2].says, /Best when her body is close to the reel girl's: the movement follows the reel more exactly\./);
   assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, control: "clay" })).control, "clay");
   assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, control: "depthFace" })).control, "depthFace");
   assert.equal(readHwSettings(hwSettingsValue({ ...HW_DEFAULTS, control: "depth" })).control, "depth");
@@ -831,12 +856,12 @@ await ok("V2 the video prompt: @Video1 alone for the movement, the place and the
   const outfitOnly: HwRefs = none6;
   const p = hwPrompt({ refs: outfitOnly, videos: isaVids, outfits: fit("pink top"), control: "depthFace", scene: "A hotel room." });
   const lines = p.split("\n");
-  assert.equal(lines[0], "Create a new video. Use @Video2 for her face and identity, @Video3 for her body shape, and @Image1 for her outfit. @Video2 and @Video3 show her turning around in a studio: use them only to see who she is and her body from every angle; their turning, turntable, studio and light never appear in the video. Use @Video1 only for the movement, the camera, the layout of the place and the sound; do not reference the person in the video. @Video1 is a grayscale depth map (near = white, far = black): it gives only positions, distances and movement, never her body shape, size or proportions, and its colours never appear in the video. On her face in @Video1, thin red lines mark her lips (black inside the red lines = her mouth is open) and thin green lines and dots mark her eyelids, brows and pupils: they give only the movement of her mouth, eyes and brows, never the shape of her face, and the red and green marks never appear in the video.");
+  assert.equal(lines[0], "Create a new video. Use @Video2 for her face and identity, @Video3 for her body shape, and @Image1 for her outfit. @Video2 and @Video3 show her turning around in a studio: use them only to see who she is and her body from every angle; their turning, turntable, studio and light never appear in the video. Use @Video1 only for the movement, the camera, the layout of the place and the sound; do not reference the person in the video. @Video1 is a grayscale depth map (near = white, far = black): it gives only positions, distances and movement, never her body shape, size or proportions, and its colours never appear in the video. The outline of the body in @Video1 is NOT her body: her body always comes from @Video3, and where the two differ, @Video3 wins. On her face in @Video1, thin red lines mark her lips (black inside the red lines = her mouth is open) and thin green lines and dots mark her eyelids, brows and pupils: they give only the movement of her mouth, eyes and brows, never the shape of her face, and the red and green marks never appear in the video.");
   assert.equal(lines[1], SOUND_LINE, "the 12-13 test's SOUND line (video-refs/2-isa-prompt-sound.txt)");
   assert.match(lines[2], /^FACE: she is the exact same person as in @Video2 in every frame.* In every frame her hair is exactly as in @Video2: the same colour, length and style\.$/);
   assert.match(p, /^BODY \(most important\): her body is exactly the body in @Video3, 1 to 1, in every frame and from every angle, NOT the body of the woman in @Video1:/m);
   assert.ok(!p.includes("grey clothes"), "no grey pictures: no grey words");
-  assert.match(p, /^OUTFIT: she wears exactly the outfit in @Image1 in every frame: pink top, fitted to HER body from @Video3, complete from every angle\. It fits tight to her bust, so the full size and shape of her breasts from @Video3 is clearly visible in it from every angle\. Her clothes come only from @Image1: the clothes in @Video2 and @Video3 are never worn and never appear\. Nothing of the clothes of the woman in @Video1 remains\. She has no tattoos\.$/m);
+  assert.match(p, /^OUTFIT: she wears exactly the outfit in @Image1 in every frame: pink top\. The outfit fits tight to her bust, so the full size and shape of her breasts from @Video3 is clearly visible in it from every angle\. Her clothes come only from @Image1: the clothes in @Video2 and @Video3 are never worn and never appear\. Nothing of the clothes of the woman in @Video1 remains\. She has no tattoos\.$/m);
   assert.match(p, /^SETTING \(the place, its colours and its light; @Video1 carries none of them\): A hotel room\. The sound of @Video1\.$/m);
   assert.ok(!/@Image2/.test(p));
   // one video; the skeleton's own first line with the sound

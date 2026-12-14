@@ -28,6 +28,24 @@ shows her bust only unbuttoned a bit), less over-tuned; give Gemini ONE frame of
 - **Live steps**: "Reel frame" and "Her pictures read" (what it read in words, the frame marked context only); her pictures
   named grey only as the prompt named them (runs from before OF1: grey, as their prompt said).
 
+**The final wording (his pick, 05:22Z: "go with picture + skeleton it works").** After the 3 videos he found Isa's round 4
+(hand-written body, said twice) "way better" and asked (05:03Z) that "the prompt should not focus on the depth map pose but
+on the body from the reference more". Four Isa tries (prompts shown first, his card tap, ≈ $5.40): depth + face or skeleton,
+her pictures or her 360° videos (`/mnt/project-files/motion-picture-jobs-1214/final-isa/`). He picked D, pictures +
+skeleton, and the engine now writes D's lines with Gemini's grades in place of the hand-written words:
+- the opening: the dark area / the depth map's outline "say nothing about her body: her body always comes from {her body
+  pictures}" (the depth maps: "… and where the two differ, {they} win"); MOVEMENT follows "the movement of" the driver, "the
+  same positions …, always with HER body from {her body pictures}";
+- HER LOOK: her description + the figure sentence ("She has a very curvy hourglass figure: …" when the grades say hourglass);
+- BODY: from every angle; "Her breasts are {bust}, with cleavage (bust 4-5), exactly the size and shape in {bust}. Her waist
+  is {waist}, her hips are {hips} and her thighs are {thighs}, a strong hourglass shape, exactly as in {body}." and "@Video1
+  gives only where her body is and how it moves, never its shape or size" (the "smaller chest" push only for bust 4-5);
+- OUTFIT short: the reader's first fit sentence only (else round 4's "The outfit fits tight to her large bust, so …"); the
+  "fitted to HER body from …" clause is gone.
+- Controls (05:25Z "I think both are useful"): Skeleton loses "Testing"; Skeleton says it is best when her body is very
+  different from the reel girl's, Depth map + face when it is close (the movement follows more exactly). The default stays
+  Depth map + face.
+
 **Tested (Gemini only, then 3 videos on his word, ≈ $2.61 on TEAM3K).** Reads on the round-4 sets + Katzu's pajama set:
 Isa large/full (was very large/thick), Katzu "top three buttons unfastened, revealing deep cleavage as the satin pulls
 taut" before the frame; with the frame no clothes leaked from the reel woman. Waist / hips drift one step between reads.
@@ -38,8 +56,8 @@ outputs and exact prompts and wait for his go before any paid video.
 (`lib`), `lib/studio/runSteps.ts`, `components/studio/play/happywan/{HappyWanBar,useHappyWan}.tsx`, `PickSheet.tsx` and
 `source/SourcePane.tsx` (Library pictures carry their kind), fixtures `scripts/fixtures/happywan/of1-*.txt`.
 
-**Gates:** tsc 0, lint 0 errors, `happywan:golden` 41/41 (P1-P7 repinned to the OF1 fixtures: every line but SOUND, BODY
-and OUTFIT byte for byte the approved round 3 / depth / depth + face prompts; new R1-R3 for the reader, W7 the read run),
+**Gates:** tsc 0, lint 0 errors, `happywan:golden` 41/41 (P1-P7 repinned to the OF1 fixtures: every line but the opening, SOUND, BODY,
+OUTFIT and MOVEMENT byte for byte the approved round 3 / depth / depth + face prompts; new R1-R3 for the reader, W7 the read run),
 `live-steps:golden` 17/17, `wan:golden` 7/7, studio play / source / keep / sounds, unified-studio, system-runs, run-tray,
 models, workflows builtins / worker, voice-engine green. Red on main already, not this change: `feed:finals-golden` 69/70
 (voice-engine lipsync), `workflows:nodes-golden` (3), `workflows:parity-golden`.

@@ -80,14 +80,16 @@ export const HW_STEP = { clip: "clip", points: "points", mask: "mask", driver: "
 // ── what drives her movement (HW2: a pick, open to more) ────────────────────────────────────────────────────────────
 export type HwControl = "skeleton" | "depth" | "depthFace" | "clay" | "none";
 export const HW_CONTROLS: readonly { key: HwControl; label: string; tag?: string; maxSeconds: number; says: string }[] = [
-  { key: "skeleton", label: "Skeleton", tag: "Testing", maxSeconds: HW_CLIP_MAX_S, says: "SAM 3 finds her in the reel; her area goes dark with her pose skeleton drawn in, the room stays." },
+  { key: "skeleton", label: "Skeleton", maxSeconds: HW_CLIP_MAX_S, says: "SAM 3 finds her in the reel; her area goes dark with her pose skeleton drawn in, the room stays. Best when her body is very different from the reel girl's: only the skeleton shows, so her body comes from her pictures." },
   { key: "depth", label: "Depth map", tag: "Testing", maxSeconds: 15, says: "The reel as a grey depth map (Depth Anything V3 on WaveSpeed): the room and her outline, no colours." },
-  { key: "depthFace", label: "Depth map + face", maxSeconds: 15, says: "The depth map with only her face marks on it (lips, eyes, brows), so her mouth follows the speech. No face found = plain depth." },
+  { key: "depthFace", label: "Depth map + face", maxSeconds: 15, says: "The depth map with only her face marks on it (lips, eyes, brows), so her mouth follows the speech. No face found = plain depth. Best when her body is close to the reel girl's: the movement follows the reel more exactly." },
   { key: "clay", label: "3D previs", tag: "Testing", maxSeconds: 15, says: "The reel as a grey 3D clay previs (Wan 3.0 at 480p): a blank dummy with only a jaw opening, the place as grey clay." },
   { key: "none", label: "None", tag: "Testing", maxSeconds: 15, says: "HappyWan watches the reel itself." },
 ];
 /** HFD9 (the owner 12-14 03:31Z: "ad testing tag to all except the depthmap + face which should be added as default and is
- *  like good and working"): Depth map + face is the default and the only one without the "Testing" tag */
+ *  like good and working"): Depth map + face is the default. OF1 (05:25Z: "I think both are useful … Skeleton is useful if
+ *  the body doesn't match at all, but depth map plus face is useful if it almost matches the body because the movement is
+ *  going to be more accurate"): Skeleton loses its "Testing" tag; each says when it is the better one */
 export const HW_CONTROL_DEFAULT: HwControl = "depthFace";
 export const hwControlOf = (v: unknown): HwControl => HW_CONTROLS.find((c) => c.key === v)?.key ?? HW_CONTROL_DEFAULT;
 /** a control that drives her with the depth map (and gets the scene description) */
@@ -219,16 +221,28 @@ export const HW_BODY_WORDS: Readonly<Record<HwBodyPart, readonly [string, string
   thighs: ["thin thighs", "slim thighs", "medium thighs", "full thighs", "very full, thick thighs"],
   butt: ["a flat butt", "a small butt", "a round butt", "a big, round butt", "a very big, round butt"],
 };
-/** her body graded → one sentence ("" when nothing of her body was seen); a big bust and hips with a narrow waist say
- *  hourglass. Pure. */
+/** a big bust and wide hips with a narrow waist: an hourglass ("very strong" = all three at the end of the scale). Pure. */
+export function hwHourglassOf(b: HwBody | null | undefined): "" | "strong" | "very strong" {
+  if (!b || !(b.bust >= 4 && b.waist >= 1 && b.waist <= 2 && b.hips >= 4)) return "";
+  return b.bust === 5 && b.waist === 1 && b.hips === 5 ? "very strong" : "strong";
+}
+/** her body graded → HER LOOK's figure sentence ("" when nothing of her body was seen). OF1 final (the owner's pick 12-14
+ *  05:22Z, the Isa try D): "She has a very curvy hourglass figure: large, full, round natural breasts, …". Pure. */
 export function hwBodyWordsOf(b: HwBody | null | undefined): string {
   if (!b) return "";
   const w = (k: HwBodyPart) => (b[k] >= 1 && b[k] <= 5 ? HW_BODY_WORDS[k][b[k] - 1] : "");
   const parts = (["bust", "waist", "hips", "butt", "thighs"] as const).map(w).filter(Boolean);
   if (!parts.length) return "";
-  const hourglass = b.bust >= 4 && b.waist >= 1 && b.waist <= 2 && b.hips >= 4 ? (b.bust === 5 && b.waist === 1 && b.hips === 5 ? ": a very strong hourglass figure" : ": a strong hourglass figure") : "";
-  return `She has ${and(parts)}${hourglass}.`;
+  return hwHourglassOf(b) ? `She has a very curvy hourglass figure: ${and(parts)}.` : `She has ${and(parts)}.`;
 }
+/** the grades as BODY says them, part by part (the Isa try D: "Her breasts are large, full and round, with cleavage …
+ *  Her waist is very narrow and her hips and thighs are wide") */
+const HW_BODY_ARE: Readonly<Record<"bust" | "waist" | "hips" | "thighs", readonly [string, string, string, string, string]>> = {
+  bust: ["small", "medium and natural", "full and round", "large, full and round", "very large, full and heavy"],
+  waist: ["very narrow", "narrow", "medium", "soft and full", "wide"],
+  hips: ["narrow", "slim", "medium", "wide", "very wide"],
+  thighs: ["thin", "slim", "medium", "full", "very full and thick"],
+};
 /** the reader's answer: her body graded (null = not read) and in words, how she wears the outfit (the owner 12-14 04:14Z:
  *  "describe the clothing and how it should fit her, how much cleavage is shown"), the added pictures' jobs and the
  *  outfits' words (by URL) */
@@ -392,42 +406,59 @@ export const outfitWordsOf = (label: string | null | undefined): string => oneLi
 
 /** @Video1 as each control shows it: the first line's end, FACE's expressions, MOVEMENT (depth = the depth test's 3 lines;
  *  depthFace = the depth + face test's) */
-const VIDEO1: Record<HwControl, { use: string; useSound: string; looks: string; face: string; movement: string }> = {
+/** OF1 (the owner 12-14 05:03Z: "the prompt should not focus on the depth map pose but on the body from the reference more";
+ *  05:22Z his pick of the final Isa try, D = pictures + skeleton, /mnt/project-files/motion-picture-jobs-1214/final-isa/):
+ *  what @Video1 is, per Control — with her body pictures (`b`, "" = none) the outline in @Video1 is never her body and her
+ *  movement is always made with her own body. Pure. */
+type HwVideo1 = { use: string; useSound: string; looks: (b: string) => string; face: string; movement: (b: string) => string };
+const wins = (b: string): string => (b.includes(" and ") ? `${b} win` : `${b} wins`);
+const notHer = (b: string): string => (b ? ` The outline of the body in @Video1 is NOT her body: her body always comes from ${b}, and where the two differ, ${wins(b)}.` : "");
+const withHer = (b: string): string => (b ? `, always with HER body from ${b}` : "");
+const DEPTH_LOOKS = " @Video1 is a grayscale depth map (near = white, far = black): it gives only positions, distances and movement, never her body shape, size or proportions, and its colours never appear in the video.";
+const VIDEO1: Record<HwControl, HwVideo1> = {
   skeleton: {
     use: "Use @Video1 only for the movement and the camera; do not reference the person in the video.",
     useSound: "Use @Video1 only for the movement, the camera and the sound; do not reference the person in the video.",
-    looks: " In @Video1 she is marked by a dark area with a coloured pose skeleton inside it (body and arms as coloured lines, hands as small coloured lines, her face as thin white lines for the eyes, brows, nose and lips): she is where that dark area is, and the size and outline of the dark area say nothing about her body. The dark area and the skeleton lines never appear in the video.",
+    looks: (b) =>
+      ` In @Video1 she is marked by a dark area with a coloured pose skeleton inside it (body and arms as coloured lines, hands as small coloured lines, her face as thin white lines for the eyes, brows, nose and lips): she is where that dark area is, and the size and outline of the dark area say nothing about her body${b ? `: her body always comes from ${b}` : ""}. The dark area and the skeleton lines never appear in the video.`,
     face: "Her expressions, gaze, blinks and mouth movements follow the white face lines in @Video1 at the same moments.",
-    movement: "MOVEMENT: follow the skeleton in @Video1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when @Video1 ends.",
+    movement: (b) =>
+      `MOVEMENT: follow the movement of the skeleton in @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. One continuous shot, no cuts. The video ends when @Video1 ends.`,
   },
   depth: {
     use: "Use @Video1 only for the movement, the camera and the layout of the place; do not reference the person in the video.",
     useSound: "Use @Video1 only for the movement, the camera, the layout of the place and the sound; do not reference the person in the video.",
-    looks: " @Video1 is a grayscale depth map (near = white, far = black): it gives only positions, distances and movement, never her body shape, size or proportions, and its colours never appear in the video.",
+    looks: (b) => `${DEPTH_LOOKS}${notHer(b)}`,
     face: "Her expressions, gaze and mouth movements follow @Video1 at the same moments.",
-    movement: "MOVEMENT: follow @Video1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and mouth movement at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when @Video1 ends.",
+    movement: (b) =>
+      `MOVEMENT: follow the movement of @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and mouth movement at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. One continuous shot, no cuts. The video ends when @Video1 ends.`,
   },
   depthFace: {
     use: "Use @Video1 only for the movement, the camera and the layout of the place; do not reference the person in the video.",
     useSound: "Use @Video1 only for the movement, the camera, the layout of the place and the sound; do not reference the person in the video.",
-    looks: " @Video1 is a grayscale depth map (near = white, far = black): it gives only positions, distances and movement, never her body shape, size or proportions, and its colours never appear in the video. On her face in @Video1, thin red lines mark her lips (black inside the red lines = her mouth is open) and thin green lines and dots mark her eyelids, brows and pupils: they give only the movement of her mouth, eyes and brows, never the shape of her face, and the red and green marks never appear in the video.",
+    looks: (b) =>
+      `${DEPTH_LOOKS}${notHer(b)} On her face in @Video1, thin red lines mark her lips (black inside the red lines = her mouth is open) and thin green lines and dots mark her eyelids, brows and pupils: they give only the movement of her mouth, eyes and brows, never the shape of her face, and the red and green marks never appear in the video.`,
     face: "She is speaking: her lips follow the speech in the sound of @Video1, opening, closing and shaping the words exactly as the red lip lines in @Video1 do, at the same moments. Her blinks, gaze and brows follow the green lines in @Video1 at the same moments.",
-    movement: "MOVEMENT: follow @Video1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when @Video1 ends.",
+    movement: (b) =>
+      `MOVEMENT: follow the movement of @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. One continuous shot, no cuts. The video ends when @Video1 ends.`,
   },
   // HFD7: the 3D previs (not tested end to end yet): the depth + face lines' shape, for a clay dummy with a jaw
   clay: {
     use: "Use @Video1 only for the movement, the camera and the layout of the place; do not reference the figure in the video.",
     useSound: "Use @Video1 only for the movement, the camera, the layout of the place and the sound; do not reference the figure in the video.",
-    looks: " @Video1 is a grey 3D clay previsualization: a blank grey dummy with a featureless egg-shaped head stands where she is, in a grey clay model of the place. It gives only positions, distances, her pose, her movement and the opening of her mouth, never her face, her body shape, size or proportions, and the dummy, its egg head and the grey clay never appear in the video.",
+    looks: (b) =>
+      ` @Video1 is a grey 3D clay previsualization: a blank grey dummy with a featureless egg-shaped head stands where she is, in a grey clay model of the place. It gives only positions, distances, her pose, her movement and the opening of her mouth, never her face, her body shape, size or proportions, and the dummy, its egg head and the grey clay never appear in the video.${b ? ` The dummy's outline is NOT her body: her body always comes from ${b}.` : ""}`,
     face: "She is speaking: her lips follow the speech in the sound of @Video1, opening and closing exactly as the dummy's jaw in @Video1 does, at the same moments. Her blinks, gaze and brows are natural for what she says.",
-    movement: "MOVEMENT: follow the dummy in @Video1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when @Video1 ends.",
+    movement: (b) =>
+      `MOVEMENT: follow the movement of the dummy in @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and lip-sync with the speech at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. One continuous shot, no cuts. The video ends when @Video1 ends.`,
   },
   none: {
     use: "Use @Video1 only for the movement and the camera; do not reference the person in the video.",
     useSound: "Use @Video1 only for the movement, the camera and the sound; do not reference the person in the video.",
-    looks: " The woman in @Video1 is someone else: only her movement is used.",
+    looks: (b) => ` The woman in @Video1 is someone else: only her movement is used${b ? `; her body always comes from ${b}` : ""}.`,
     face: "Her expressions, gaze, blinks and mouth movements follow the woman in @Video1 at the same moments.",
-    movement: "MOVEMENT: follow the woman in @Video1 frame by frame from its first frame to its last: the same pose, head turns, hand gestures, steps and lip-sync at the same moments, the same camera framing, distance and handheld moves. One continuous shot, no cuts. The video ends when @Video1 ends.",
+    movement: (b) =>
+      `MOVEMENT: follow the movement of the woman in @Video1 frame by frame from its first frame to its last: the same positions, head turns, hand gestures, steps and lip-sync at the same moments, the same camera framing, distance and handheld moves${withHer(b)}. One continuous shot, no cuts. The video ends when @Video1 ends.`,
   },
 };
 
@@ -484,33 +515,54 @@ const bigBust = (sorted: HwSorted | null | undefined): boolean => !sorted?.grade
 /** the outfits' words, each its Library description or else the reader's ("" = none) */
 const outfitWordsIn = (outfits: readonly HwOutfit[], sorted: HwSorted | null | undefined): string =>
   outfits.map((o) => o.words || sorted?.outfits[o.url] || "").filter(Boolean).join("; ");
-/** OF1: BODY — her body pictures 1 to 1, the reader's body words, her bust held to the bust pictures' size (the body-shape
- *  test's round-4 lines, made general: the size words come from HER LOOK and the reader), the grey words only for the
- *  grey pictures. No body pictures: her body from her pictures. Pure. */
-function bodyLine(o: { body: readonly string[]; bust: readonly string[]; face: readonly string[]; grey: readonly string[]; circle: string; words: string; push: boolean; everyAngle?: boolean }): string {
-  const words = o.words ? ` ${o.words}` : "";
+/** OF1: BODY — her body pictures 1 to 1, from every angle; the grades part by part (bust, then waist, hips and thighs and
+ *  the hourglass), else the parts held to her pictures; @Video1 never gives her shape or size (the owner 12-14 05:03Z: "the
+ *  prompt should not focus on the depth map pose but on the body from the reference more"), with round 4's bust push for a
+ *  big bust; the grey words only for the grey pictures. The Isa try D's line (final-isa/D-isa-pictures-skeleton-prompt.txt)
+ *  made general. No body pictures: her body from her pictures. Pure. */
+function bodyLine(o: { body: readonly string[]; bust: readonly string[]; face: readonly string[]; grey: readonly string[]; circle: string; grades: HwBody | null; push: boolean }): string {
   if (!o.body.length)
-    return `BODY (most important): her body is exactly her body in ${and(o.face)}, in every frame, NOT the body of the woman in @Video1: her bust, waist, hips, thighs and butt have the same size and proportions as hers.${words} The clothes never make her smaller or flatter. Her bust moves naturally with her movements.`;
-  const bust = o.bust.length ? o.bust : o.body;
-  const greyWords = o.grey.length ? ` The grey clothes in ${and(o.grey)} are never worn and never appear${o.circle ? `; the white circle in ${o.circle} only hides a face` : ""}.` : "";
+    return `BODY (most important): her body is exactly her body in ${and(o.face)}, in every frame, NOT the body of the woman in @Video1: her bust, waist, hips, thighs and butt have the same size and proportions as hers. The clothes never make her smaller or flatter. Her bust moves naturally with her movements.`;
+  const b = and(o.body);
+  const bust = and(o.bust.length ? o.bust : o.body);
+  const g = o.grades && HW_BODY_PARTS.some((k) => o.grades![k] > 0) ? o.grades : null;
+  const are = (k: keyof typeof HW_BODY_ARE) => (g && g[k] >= 1 && g[k] <= 5 ? HW_BODY_ARE[k][g[k] - 1] : "");
+  const sizes = are("bust") ? ` Her breasts are ${are("bust")}${g!.bust >= 4 ? ", with cleavage" : ""}, exactly the size and shape in ${bust}.` : o.push ? ` Her breasts are exactly the size and shape in ${bust}.` : "";
+  const [w, h, t] = [are("waist"), are("hips"), are("thighs")];
+  const said = and([
+    ...(w ? [`her waist is ${w}`] : []),
+    ...(h && h === t ? [`her hips and thighs are ${h}`] : [...(h ? [`her hips are ${h}`] : []), ...(t ? [`her thighs are ${t}`] : [])]),
+  ]);
+  const glass = hwHourglassOf(g);
+  const shape = said ? ` ${said[0].toUpperCase()}${said.slice(1)}${glass ? `, a ${glass} hourglass shape` : ""}, exactly as in ${b}.` : "";
   // the push for a big bust (OF1: not for a small or medium one — "over-tuned for things where they're not necessary")
-  const push = o.push ? ` Her breasts are exactly the size and shape in ${and(bust)}. @Video1 gives only where her body is and how it moves, never how big her chest is: wherever @Video1 shows a smaller chest, hers is still the bust from ${and(bust)}.` : "";
-  return `BODY (most important): her body is exactly the body in ${and(o.body)}, 1 to 1, in every frame${o.everyAngle ? " and from every angle" : ""}, NOT the body of the woman in @Video1: her bust, waist, hips, thighs and butt have the same size and proportions as in ${and(o.body)}.${words}${push} The clothes never make her smaller or flatter.${greyWords} ${o.push ? "Her breasts have real weight and move naturally with her movements." : "Her bust moves naturally with her movements."}`;
+  const video1 = o.push
+    ? ` @Video1 gives only where her body is and how it moves, never its shape or size: wherever @Video1 shows a smaller chest, a wider waist or narrower hips, hers are still the bust, waist and hips from ${b}.`
+    : ` @Video1 gives only where her body is and how it moves, never its shape or size: hers are always the bust, waist and hips from ${b}.`;
+  const greyWords = o.grey.length ? ` The grey clothes in ${and(o.grey)} are never worn and never appear${o.circle ? `; the white circle in ${o.circle} only hides a face` : ""}.` : "";
+  return `BODY (most important): her body is exactly the body in ${b}, 1 to 1, in every frame and from every angle, NOT the body of the woman in @Video1${g ? "." : `: her bust, waist, hips, thighs and butt have the same size and proportions as in ${b}.`}${sizes}${shape}${video1} The clothes never make her smaller or flatter.${greyWords} ${o.push ? "Her breasts have real weight and move naturally with her movements." : "Her bust moves naturally with her movements."}`;
 }
-/** OF1: OUTFIT — only the Outfits group's pictures (several = worn together), fitted to her body and tight on her bust;
- *  the clothes in her own pictures never worn (the owner: "it should never take outfits from her references"). Pure. */
-function outfitLine(o: { outfit: readonly string[]; words: string; wear: string; push: boolean; shape: readonly string[]; body: readonly string[]; bust: readonly string[]; her: readonly string[] }): string {
+/** the first sentence of the reader's fit words (the Isa try D kept OUTFIT short: "a short outfit line worked better") */
+const firstSentence = (x: string): string => (x.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? x).trim();
+/** OF1: OUTFIT — only the Outfits group's pictures (several = worn together), how she wears it on her bust (the reader's
+ *  first sentence, else round 4's tight fit for a big bust); the clothes in her own pictures never worn (the owner: "it
+ *  should never take outfits from her references"). Pure. */
+function outfitLine(o: { outfit: readonly string[]; words: string; wear: string; push: boolean; bustWord: string; body: readonly string[]; bust: readonly string[]; her: readonly string[] }): string {
   const never = o.her.length ? ` The clothes in ${and(o.her)} are never worn and never appear.` : "";
   if (!o.outfit.length) return `OUTFIT: she wears one outfit in every frame, fitted to HER body, complete from every angle.${never} Nothing of the clothes of the woman in @Video1 remains. She has no tattoos.`;
   const bust = o.bust.length ? o.bust : o.body;
   const what = o.outfit.length > 1 ? `exactly the clothes in ${and(o.outfit)} together, as one outfit,` : `exactly the outfit in ${o.outfit[0]}`;
-  // how she wears it: Gemini's read of the outfit on her body (OF1), else, for a big bust, round 4's tight-fit line
-  const tight = o.wear
-    ? ` ${o.wear}${o.push && bust.length ? ` The full size and shape of her breasts from ${and(bust)} stays clearly visible in the outfit from every angle.` : ""}`
-    : o.push && bust.length ? ` It fits tight to her bust, so the full size and shape of her breasts from ${and(bust)} is clearly visible in it from every angle.` : "";
+  const fit = firstSentence(o.wear);
+  const tight = fit
+    ? ` ${fit}${o.push && bust.length ? ` The full size and shape of her breasts from ${and(bust)} stays clearly visible in the outfit from every angle.` : ""}`
+    : o.push && bust.length ? ` The outfit fits tight to her ${o.bustWord ? `${o.bustWord} ` : ""}bust, so the full size and shape of her breasts from ${and(bust)} is clearly visible in it from every angle.` : "";
   const only = o.her.length ? ` Her clothes come only from ${and(o.outfit)}: the clothes in ${and(o.her)} are never worn and never appear.` : "";
-  return `OUTFIT: she wears ${what} in every frame${o.words ? `: ${o.words}` : ""}, fitted to HER body from ${and(o.shape)}, complete from every angle.${tight}${only} Nothing of the clothes of the woman in @Video1 remains. She has no tattoos.`;
+  return `OUTFIT: she wears ${what} in every frame${o.words ? `: ${o.words}` : ""}.${tight}${only} Nothing of the clothes of the woman in @Video1 remains. She has no tattoos.`;
 }
+/** OUTFIT's size word for her bust ("" = not graded large) */
+const bustWordOf = (sorted: HwSorted | null | undefined): string => (sorted?.grades?.bust === 5 ? "very large" : sorted?.grades?.bust === 4 ? "large" : "");
+/** HER LOOK: her description, then the reader's figure sentence ("" = neither) */
+const lookOf = (description: string, sorted: HwSorted | null | undefined): string => [description, sorted?.body ?? ""].filter(Boolean).join(" ");
 /** OF1: what the reader said is neither her face nor her body (a prop, a place …): only an extra reference. Pure. */
 const otherLine = (other: HwJobs["other"]): string =>
   `OTHER: ${other.map((x) => (x.what ? `${x.token} shows ${x.what}` : x.token)).join("; ")}: ${other.length > 1 ? "these are only extra references and never change" : "it is only an extra reference and never changes"} her face, her body or her outfit.`;
@@ -526,8 +578,6 @@ export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?
   const j = hwJobsOf(hwImagesOf(o.refs, o.extras, outfits), o.sorted, o.grey);
   // HFD2: her face from what is there — her face places and the added pictures; else her bust (the body's face is hidden)
   const face = j.face.length ? j.face : j.bust.length ? j.bust : j.extras.length ? j.extras : j.her;
-  /** what her body is fitted to: the body pictures, else her pictures */
-  const shape = j.body.length ? j.body : face;
   const description = sentence(oneLine(o.description ?? "", HW_DESCRIPTION_MAX));
   // HFD2: the bar's prompt shows where the scene description will go ({scene}, never made a sentence)
   const scene = o.scene?.trim() === HW_SCENE_TOKEN ? HW_SCENE_TOKEN : sentence(oneLine(o.scene ?? "", HW_SCENE_MAX));
@@ -539,15 +589,16 @@ export function hwPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?
     ...(others.length ? [`${and(others)} only as ${others.length > 1 ? "extra references" : "an extra reference"}`] : []),
   ];
   return [
-    `Create a new video. Use ${clauses(uses)}. ${v.use}${v.looks}`,
+    `Create a new video. Use ${clauses(uses)}. ${v.use}${v.looks(and(j.body))}`,
     HW_SOUND_LINE,
     `FACE: she is the exact same person as in ${and(face)} in every frame, from every angle, in every expression. ${v.face} In every frame her hair is exactly as in ${face[0] ?? ""}: the same colour, length and style.`,
-    // HW1: her description, between her face and her body — the pictures stay the reference, the words fill in
-    ...(description ? [`HER LOOK: ${description}`] : []),
-    bodyLine({ body: j.body, bust: j.bust, face, grey: j.grey, circle: j.circle, words: o.sorted?.body ?? "", push: bigBust(o.sorted) }),
-    outfitLine({ outfit: j.outfit, words: outfitWordsIn(outfits, o.sorted), wear: o.sorted?.wear ?? "", push: bigBust(o.sorted), shape, body: j.body, bust: j.bust, her: j.her }),
+    // HW1: her description, between her face and her body — the pictures stay the reference, the words fill in; OF1: then
+    // the reader's figure sentence (the Isa try D said her figure here and again in BODY)
+    ...(lookOf(description, o.sorted) ? [`HER LOOK: ${lookOf(description, o.sorted)}`] : []),
+    bodyLine({ body: j.body, bust: j.bust, face, grey: j.grey, circle: j.circle, grades: o.sorted?.grades ?? null, push: bigBust(o.sorted) }),
+    outfitLine({ outfit: j.outfit, words: outfitWordsIn(outfits, o.sorted), wear: o.sorted?.wear ?? "", push: bigBust(o.sorted), bustWord: bustWordOf(o.sorted), body: j.body, bust: j.bust, her: j.her }),
     ...(j.other.length ? [otherLine(j.other)] : []),
-    v.movement,
+    v.movement(and(j.body)),
     // HFD1: the depth map carries no colour — the scene description, when there is one, says the place
     scene ? `SETTING (the place, its colours and its light; @Video1 carries none of them): ${scene} The sound of @Video1.` : "SETTING: the place, light and sound of @Video1 around her.",
     "No captions, text, logos or writing anywhere. She is an adult woman in her early twenties. A real phone video.",
@@ -569,7 +620,6 @@ function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?: 
   const faceOwn = [...vtok(["face", "her"]), ...j.face];
   const face = faceOwn.length ? faceOwn : j.bust.length ? j.bust : vtok(["body"]).length ? vtok(["body"]) : j.her;
   const body = [...vtok(["body"]), ...j.body];
-  const shape = body.length ? body : face;
   const description = sentence(oneLine(o.description ?? "", HW_DESCRIPTION_MAX));
   const scene = o.scene?.trim() === HW_SCENE_TOKEN ? HW_SCENE_TOKEN : sentence(oneLine(o.scene ?? "", HW_SCENE_MAX));
   const others = j.other.map((x) => x.token);
@@ -580,14 +630,14 @@ function hwVideoPrompt(o: { refs: HwRefs; extras?: readonly string[]; outfits?: 
     ...(others.length ? [`${and(others)} only as ${others.length > 1 ? "extra references" : "an extra reference"}`] : []),
   ];
   return [
-    `Create a new video. Use ${clauses(uses)}. ${and(all)} ${many ? "show" : "shows"} her turning around in a studio: use ${many ? "them" : "it"} only to see who she is and her body from every angle; ${many ? "their" : "its"} turning, turntable, studio and light never appear in the video. ${v.useSound}${v.looks}`,
+    `Create a new video. Use ${clauses(uses)}. ${and(all)} ${many ? "show" : "shows"} her turning around in a studio: use ${many ? "them" : "it"} only to see who she is and her body from every angle; ${many ? "their" : "its"} turning, turntable, studio and light never appear in the video. ${v.useSound}${v.looks(and(body))}`,
     `SOUND: the sound is exactly the sound of @Video1, unchanged: the same speech and music at the same moments. ${and(all)} ${many ? "are" : "is"} silent and ${many ? "give" : "gives"} no sound.`,
     `FACE: she is the exact same person as in ${and(face)} in every frame, from every angle, in every expression. ${v.face} In every frame her hair is exactly as in ${face[0] ?? ""}: the same colour, length and style.`,
-    ...(description ? [`HER LOOK: ${description}`] : []),
-    bodyLine({ body, bust: j.bust, face, grey: j.grey, circle: j.circle, words: o.sorted?.body ?? "", push: bigBust(o.sorted), everyAngle: true }),
-    outfitLine({ outfit: j.outfit, words: outfitWordsIn(outfits, o.sorted), wear: o.sorted?.wear ?? "", push: bigBust(o.sorted), shape, body, bust: j.bust, her: [...all, ...j.her] }),
+    ...(lookOf(description, o.sorted) ? [`HER LOOK: ${lookOf(description, o.sorted)}`] : []),
+    bodyLine({ body, bust: j.bust, face, grey: j.grey, circle: j.circle, grades: o.sorted?.grades ?? null, push: bigBust(o.sorted) }),
+    outfitLine({ outfit: j.outfit, words: outfitWordsIn(outfits, o.sorted), wear: o.sorted?.wear ?? "", push: bigBust(o.sorted), bustWord: bustWordOf(o.sorted), body, bust: j.bust, her: [...all, ...j.her] }),
     ...(j.other.length ? [otherLine(j.other)] : []),
-    v.movement,
+    v.movement(and(body)),
     scene ? `SETTING (the place, its colours and its light; @Video1 carries none of them): ${scene} The sound of @Video1.` : "SETTING: the place, light and sound of @Video1 around her.",
     "No captions, text, logos or writing anywhere. She is an adult woman in her early twenties. A real phone video.",
   ].join("\n");
