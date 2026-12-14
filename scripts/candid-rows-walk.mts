@@ -19,7 +19,7 @@ const { chromium } = createRequire(import.meta.url)(resolve(at)) as any;
 const SHOTS = process.argv[2] ?? null;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-// ── the page: ?r=<w>x<h>,… the photos · up=<w>x<h>,… the ones going up · phone=1 ──
+// ── the page: ?r=<w>x<h>,… the photos · up=<w>x<h>,… the ones going up · phone=1 · ct=off (not connected) | none (no way to open it) ──
 const ENTRY = `
 import { createRoot } from "react-dom/client";
 import "@/app/rs.css"; import "@/app/stone.css"; import "@/app/hairline.css"; import "@/components/characters/characters.css";
@@ -28,13 +28,14 @@ import CandidPhotos from "@/components/characters/CandidPhotos";
 import { CANDID_ROLE, emptyAssets } from "@/lib/characters";
 const q = new URL(location.href).searchParams, phone = q.get("phone") === "1", none = new Set(), noop = () => {};
 const sizes = (k) => (q.get(k) ?? "").split(",").filter(Boolean).map((x) => x.split("x").map(Number));
+const did = (window.__did = []);
 const c = { id: "c1", user_id: "u", name: "Ember", gender: "woman", template_id: null, notes: "", extra: "", settings: {}, default_outfit_id: null, avatar_url: null,
   agency_names: [], created_at: "", updated_at: "", assets: emptyAssets(), default_outfit: null };
 const photos = sizes("r").map(([width, height], i) => ({ id: "p" + i, character_id: "c1", role: CANDID_ROLE, url: "${BRAND.storageUrl}/o/" + i + "-" + width + "x" + height + ".jpg",
   name: i + ".jpg", width, height, is_default: false, sort: i, created_at: "2026-12-14T00:00:00Z", for_use: "any", label: null }));
 const up = sizes("up").map(([w, h], i) => ({ uid: i, slot: null, candid: true, preview: "https://lab.test/o/" + (70 + i) + "-" + w + "x" + h + ".jpg", name: "up.jpg", pct: 40 }));
-const list = <CandidPhotos c={c} photos={photos} pending={up} working={none} phone={phone} ctOn generations={{ picks: [], hasMore: false, loadingMore: false, loadMore: noop }}
-  onAddFiles={noop} onAddFrom={noop} onPickCt={noop} onRemove={noop} />;
+const list = <CandidPhotos c={c} photos={photos} pending={up} working={none} phone={phone} ctOn={q.get("ct") !== "off"} generations={{ picks: [], hasMore: false, loadingMore: false, loadMore: noop }}
+  onAddFiles={(fs) => did.push("files:" + fs.map((f) => f.name).join(","))} onAddFrom={noop} onPickCt={q.get("ct") === "none" ? undefined : () => did.push("ct")} onRemove={noop} />;
 createRoot(document.getElementById("root")).render(<div className="ch-scroll ch-one" data-flush="1">
   <References c={c} names={{}} uses={[]} pending={[]} working={none} phone={phone} view="candids" candids={{ count: photos.length, onFiles: noop, view: list }}
     onAddFiles={noop} onAddExtras={noop} onMoveToExtras={noop} onPutInSlot={noop} onSetUse={noop} onSetLabel={noop} onRemove={noop} />
@@ -145,7 +146,7 @@ for (const w of [1100, 1280, 1512, 1900, PHONE]) {
   if (SHOTS && (w === 1512 || w === PHONE)) await p.screenshot({ path: join(SHOTS, `candid-${w}.png`), fullPage: true });
   await p.context().close();
 }
-// every width, a step at a time: the dashed tiles in the last photos' row, split over two, alone on their own
+// every width, a step at a time: the dashed tile in the last photos' row, or alone on its own
 for (const [name, r] of [["25 mixed", MIXED], ["9 portraits", Array(9).fill(P).join(",")], ["12 tall", Array(12).fill(S).join(",")]] as const) {
   const p = await pageAt(800, `r=${r}`);
   const bad: string[] = [];
@@ -157,16 +158,16 @@ for (const [name, r] of [["25 mixed", MIXED], ["9 portraits", Array(9).fill(P).j
     if (!edgeToEdge(g) || !oneHeight(g) || !shapes(g) || !gaps(g, 8)) bad.push(`${w}`);
     if (w >= 1100) top = Math.max(top, ...full(g).map((x) => x[0].h));
     const last = g.rows.at(-1)!;
-    seen.add(last.every((t) => !t.photo) ? (last.length === 3 ? "alone" : "split") : "together");
+    seen.add(last.every((t) => !t.photo) ? "alone" : "together");
   }
-  console.log(`     1100–2000, ${name}: tallest row ${Math.round(top)}; the dashed tiles: ${[...seen].sort().join(", ")}`);
+  console.log(`     1100–2000, ${name}: tallest row ${Math.round(top)}; the dashed tile: ${[...seen].sort().join(", ")}`);
   check(`2 800–2000 every 12 px, ${name}: every row sound`, bad, []);
   await p.context().close();
 }
-// few photos: one row, not stretched, the dashed tiles after them
+// few photos: one row, not stretched, the dashed tile after them
 for (const [n, r] of [[0, ""], [1, P], [2, `${P},${L}`], [3, `${S},${K},${P}`]] as const) {
   const p = await pageAt(1280, `r=${r}`), g = await rowsOf(p);
-  check(`3 1280, ${n} photo${n === 1 ? "" : "s"}: one row at the base height, the three dashed tiles after`, [heights(g), g.rows[0].map((t) => t.photo), sound(g, 8)], [[210], [...Array(n).fill(true), false, false, false], SOUND]);
+  check(`3 1280, ${n} photo${n === 1 ? "" : "s"}: one row at the base height, the one dashed tile after`, [heights(g), g.rows[0].map((t) => t.photo), sound(g, 8)], [[210], [...Array(n).fill(true), false], SOUND]);
   await p.context().close();
 }
 // a panorama: whole, never wider than the list; the row before it never past twice the base height
@@ -189,7 +190,7 @@ for (const w of [360, 375, 384, PHONE, 393, 402, 412, 430]) {
   check("6 a photo going up takes its preview's shape; none to read: 3:4", [ws, heights(g)], [[0.75, 1.78, 0.75], [210]]);
   await p.context().close();
 }
-// the menu at both edges, the lightbox; then the dashed tiles' words on the phone
+// the menu at both edges, the lightbox; then the dashed tile's words on the phone
 {
   const p = await pageAt(1280, `r=${MIXED}`), g = await rowsOf(p);
   for (const [name, i] of [["first", 0], ["last", g.rows[0].length - 1]] as const) {
@@ -210,8 +211,69 @@ for (const w of [360, 375, 384, PHONE, 393, 402, 412, 430]) {
 }
 {
   const p = await pageAt(PHONE, `r=${P}`);
-  check("8 the phone: the dashed tiles' words fit", await p.locator(".ch-cadd").evaluateAll((bs: HTMLElement[]) => bs.map((b) => b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight)), [true, true, true]);
+  check("8 the phone: the dashed tile's words fit", await p.locator(".ch-cadd").evaluateAll((bs: HTMLElement[]) => bs.map((b) => b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight)), [true]);
   if (SHOTS) await p.screenshot({ path: join(SHOTS, "candid-390-one.png") });
+  await p.context().close();
+}
+// CP2: Add photos asks where they come from
+const ASK = ["Upload from this device", "From her generations", "From Content Tracker"];
+for (const w of [1280, PHONE]) {
+  for (const [name, r] of [["no photo", ""], ["one photo", P], ["25 mixed", MIXED]] as const) {
+    const p = await pageAt(w, `r=${r}`), add = p.locator('[data-add="candid"]'), menu = p.locator('[role="menu"]');
+    const press = () => (w === PHONE ? add.tap() : add.click());
+    const state = () => add.evaluate((b: HTMLElement) => [b.getAttribute("aria-haspopup"), b.getAttribute("aria-expanded"), document.activeElement === b]);
+    const focused = () => p.evaluate(() => document.activeElement?.textContent);
+    const did = () => p.evaluate(() => (window as unknown as { __did: string[] }).__did);
+    const shot = async (what: string) => SHOTS && name !== "one photo" && (await p.screenshot({ path: join(SHOTS, `add-${w}-${name === "no photo" ? "empty-" : ""}${what}.png`) }));
+    await add.scrollIntoViewIfNeeded();
+    await shot("closed");
+    const before = await rowsOf(p);
+    check(`9 ${w}, ${name}: one dashed tile, its menu closed`, [await p.locator(".ch-cadd").count(), await add.textContent(), await menu.count(), (await state()).slice(0, 2)], [1, "Add photos", 0, ["menu", "false"]]);
+    await press();
+    await p.waitForTimeout(200);
+    await shot("open");
+    const box = await menu.evaluate((e: HTMLElement) => {
+      const b = e.getBoundingClientRect();
+      // every row can be pressed: nothing over it, nothing cut
+      const rows = [...e.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((x) => (({ left, top, width, height }) => x.contains(document.elementFromPoint(left + width / 2, top + height / 2)))(x.getBoundingClientRect()));
+      return { inside: b.left >= 8 && b.top >= 8 && b.right <= innerWidth - 8 && b.bottom <= innerHeight - 8, rows, cut: [...e.querySelectorAll<HTMLElement>(".n")].some((n) => n.scrollWidth > n.clientWidth) };
+    });
+    check(`9 ${w}, ${name}: open, its three choices, whole inside the window, the first one focused, the rows unmoved`, [await menu.locator('[role="menuitem"]').allTextContents(), box, (await state())[1], await focused(), JSON.stringify((await rowsOf(p)).tiles) === JSON.stringify(before.tiles)], [ASK, { inside: true, rows: [true, true, true], cut: false }, "true", ASK[0], true]);
+    await p.keyboard.press("ArrowDown");
+    const second = await focused();
+    await p.keyboard.press("End");
+    const end = await focused();
+    await p.keyboard.press("Escape");
+    check(`9 ${w}, ${name}: the arrows and End move, Esc closes and gives the focus back`, [second, end, await menu.count(), await state()], [ASK[1], ASK[2], 0, ["menu", "false", true]]);
+    await press();
+    // the empty foot of the page (on a photo, the press would open it)
+    const foot = p.viewportSize()!.height - 10;
+    await (w === PHONE ? p.touchscreen.tap(w / 2, foot) : p.mouse.click(w / 2, foot));
+    await p.waitForTimeout(100);
+    const outside = [await menu.count(), (await state())[2]];
+    await press();
+    await press();
+    check(`9 ${w}, ${name}: a press outside closes it (the focus back), a second press on the tile too`, [...outside, await menu.count()], [0, true, 0]);
+    // the choices
+    await press();
+    const [chooser] = await Promise.all([p.waitForEvent("filechooser", { timeout: 3000 }), menu.locator('[role="menuitem"]').nth(0).click()]);
+    await chooser.setFiles([1, 2].map((i) => ({ name: `${i}.png`, mimeType: "image/png", buffer: Buffer.from("x") })));
+    check(`9 ${w}, ${name}: Upload from this device opens the file picker, several at once`, [chooser.isMultiple(), await did(), await menu.count()], [true, ["files:1.png,2.png"], 0]);
+    await press();
+    await menu.locator('[role="menuitem"]').nth(2).click();
+    check(`9 ${w}, ${name}: From Content Tracker opens it`, [await did(), await menu.count()], [["files:1.png,2.png", "ct"], 0]);
+    await add.focus();
+    await p.keyboard.press("Enter");
+    await p.keyboard.press("ArrowDown");
+    await p.keyboard.press("Enter");
+    check(`9 ${w}, ${name}: From her generations, by the keyboard alone, opens her pictures`, [await p.locator("[data-candid-picker]").count(), await menu.count(), (await did()).length], [1, 0, 2]);
+    await p.context().close();
+  }
+}
+for (const ct of ["off", "none"]) {
+  const p = await pageAt(1280, `r=${P}&ct=${ct}`);
+  await p.locator('[data-add="candid"]').click();
+  check(`9 the Content Tracker ${ct === "off" ? "not connected" : "not offered"}: two choices`, await p.locator('[role="menuitem"]').allTextContents(), ASK.slice(0, 2));
   await p.context().close();
 }
 check("no error in the page", errors, []);

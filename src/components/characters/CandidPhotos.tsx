@@ -3,16 +3,17 @@
 // Her candid photos (CA1, 2026-12-13): the References tab's third view (References · Templates · Candid photos). One
 // plain list — no slots, no labels, no tags on a tile: each photo whole on its tile at its own shape, in her order, in
 // rows that go edge to edge (CP1, 2026-12-14: characters.css .ch-cands — about 220 high at 1440, 132 on the phone; the
-// last row keeps the base height, the dashed tiles after its photos); a click / tap opens the shared Lightbox on the set;
-// Options (1440 — hover and keyboard focus) → Download original · Remove photo. After them the dashed tiles: Add photos
-// (several files), From her generations (her finished pictures, ticked and added — the server copies each into her
-// folder, byte for byte) and, for a person connected in Settings › Trend Hub, From Content Tracker (CA2: it opens there,
-// lib/ctExport/photoPick.ts). A photo going up shows at 50 % with the 2 px bar, as a slot's, at its own shape once its
+// last row keeps the base height, the dashed tile after its photos); a click / tap opens the shared Lightbox on the set;
+// Options (1440 — hover and keyboard focus) → Download original · Remove photo. After them ONE dashed tile, Add photos
+// (CP2, 2026-12-14), whose menu asks where they come from: Upload from this device (several files), From her generations
+// (her finished pictures, ticked and added — the server copies each into her folder, byte for byte) and, for a person
+// connected in Settings › Trend Hub, From Content Tracker (CA2: it opens there, lib/ctExport/photoPick.ts). A photo going up shows at 50 % with the 2 px bar, as a slot's, at its own shape once its
 // preview is read (3:4 until then). The head's Upload and a drop of files anywhere on References add photos too while
 // this view is on (References.tsx). The words and the lightbox's set: candidsModel.ts.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Lightbox from "@/components/lightbox/Lightbox";
+import AnchoredPop from "@/components/ui/AnchoredPop";
 import Button from "@/components/ui/Button";
 import CrispImg from "@/components/ui/CrispImg";
 import { downloadUrl } from "@/lib/download";
@@ -23,7 +24,7 @@ import type { CandidPhoto, CharacterWithAssets } from "@/lib/characters";
 import { useCtGate } from "@/components/ctExport/useCtStatus";
 import Portal from "./Portal";
 import { menuKeys, useMenu } from "./refMenu";
-import { CANDID_COPY, candidLightboxItems, candidRatioOf, type GenerationPick } from "./candidsModel";
+import { CANDID_COPY, CANDID_SOURCE_WORDS, candidLightboxItems, candidRatioOf, candidSourcesOf, type CandidSource, type GenerationPick } from "./candidsModel";
 import { SLOT_COPY } from "./slotsModel";
 import type { PendingUpload } from "./References";
 
@@ -63,24 +64,40 @@ export default function CandidPhotos({ c, photos, pending, working, phone = fals
   working: ReadonlySet<string>;
   phone?: boolean;
   generations: CandidGenerations;
-  /** the golden's: the Content Tracker tile on (the app reads the person's gate) */
+  /** the golden's: From Content Tracker on (the app reads the person's gate) */
   ctOn?: boolean;
   onAddFiles: (files: File[]) => void;
   onAddFrom: (picks: GenerationPick[]) => void;
-  /** CA2: open the Content Tracker to pick from; absent = no such tile */
+  /** CA2: open the Content Tracker to pick from; absent = no such choice */
   onPickCt?: () => void;
   onRemove: (a: CandidPhoto) => void;
 }) {
   const [menu, setMenu] = useState<{ id: string; end: boolean } | null>(null);
   const [lb, setLb] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  // the export's gate: the person connected in Settings › Trend Hub, else no tile
+  const [adding, setAdding] = useState(false);
+  // the export's gate: the person connected in Settings › Trend Hub, else not among the choices
   const gate = useCtGate();
+  const sources = candidSourcesOf({ opens: !!onPickCt, connected: ctOn ?? gate.connected });
   const fileInput = useRef<HTMLInputElement>(null);
+  const addTile = useRef<HTMLButtonElement>(null);
   const team = useTeam();
   const people = useMemo(() => peopleNames(team.people), [team.people]);
   const closeMenu = useCallback(() => setMenu(null), []);
   const closePicker = useCallback(() => setPicking(false), []);
+  const closeAdding = useCallback(() => {
+    setAdding(false);
+    // a press outside on nothing that takes the focus drops it: back to the tile once that press is through
+    setTimeout(() => document.activeElement === document.body && addTile.current?.focus({ preventScroll: true }), 0);
+  }, []);
+  // inside the click itself: a browser opens a file picker or a window only then
+  const addFrom = (s: CandidSource) => {
+    setAdding(false);
+    if (s === "device") fileInput.current?.click();
+    else if (s === "generations") setPicking(true);
+    else onPickCt?.();
+  };
+  const asks = sources.length > 1;
   const lbItems = lb ? candidLightboxItems(c, photos, { onRemove, held: (a) => working.has(a.id) }, { mode: team.mode, people }) : [];
   // the open photo left the set (removed): closed, and forgotten
   const lbOpen = lb !== null && lbItems.some((x) => x.key === lb) ? lb : null;
@@ -146,20 +163,25 @@ export default function CandidPhotos({ c, photos, pending, working, phone = fals
           </div>
         </div>
       ))}
-      <button type="button" className="ch-addref ch-cadd" data-add="candid" onClick={() => fileInput.current?.click()}>
+      <button
+        ref={addTile}
+        type="button"
+        className="ch-addref ch-cadd"
+        aria-haspopup={asks ? "menu" : undefined}
+        aria-expanded={asks ? adding : undefined}
+        data-add="candid"
+        onClick={() => (asks ? setAdding((v) => !v) : addFrom(sources[0]))}
+      >
         <Plus size={phone ? 16 : 14} />
         {CANDID_COPY.add}
       </button>
-      <button type="button" className="ch-addref ch-cadd" data-add="candid-from" onClick={() => setPicking(true)}>
-        <Plus size={phone ? 16 : 14} />
-        {CANDID_COPY.fromGenerations}
-      </button>
-      {onPickCt && (ctOn ?? gate.connected) && (
-        <button type="button" className="ch-addref ch-cadd" data-add="candid-ct" onClick={onPickCt}>
-          <Plus size={phone ? 16 : 14} />
-          {CANDID_COPY.fromCt}
-        </button>
-      )}
+      <AnchoredPop anchor={addTile} open={adding && asks} onClose={closeAdding} keys className={phone ? "ch-tmenu is-add phone" : "ch-tmenu is-add"} label={CANDID_COPY.add}>
+        {sources.map((s) => (
+          <button key={s} type="button" role="menuitem" className="row" data-add-from={s} onClick={() => addFrom(s)}>
+            <span className="n">{CANDID_SOURCE_WORDS[s]}</span>
+          </button>
+        ))}
+      </AnchoredPop>
       <input
         ref={fileInput}
         type="file"

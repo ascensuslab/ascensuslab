@@ -71,7 +71,7 @@ import type { ReactElement } from "react";
 import AgencyNamesMod from "@/components/characters/AgencyNames";
 import ReferencesMod from "@/components/characters/References";
 import CandidPhotosMod, { GenerationPicker as GenerationPickerMod, type CandidGenerations } from "@/components/characters/CandidPhotos";
-import { CANDID_COPY, candidLightboxItems, candidRatioOf, generationPicksOf } from "@/components/characters/candidsModel";
+import { CANDID_COPY, CANDID_SOURCE_WORDS, candidLightboxItems, candidRatioOf, candidSourcesOf, generationPicksOf } from "@/components/characters/candidsModel";
 import { ROW_FILLER } from "@/components/feed/feedItems";
 import { CANDID_ROLE, candidRowsOf, candidsOf, type CandidPhoto } from "@/lib/characters";
 import { candidCopyKey } from "@/lib/charactersServer";
@@ -1671,11 +1671,15 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   const cp = (more: Record<string, unknown> = {}) =>
     renderToStaticMarkup(h(CandidPhotos, { c: { id: "c1", name: "Ember" }, photos: [c1, c2], pending: [], working: new Set<string>(), generations: gens, onAddFiles: noop, onAddFrom: noop, onRemove: noop, ...more }));
   const list = cp();
-  check("(r) CA1 the list: a tile per photo in its own shape (the file's, else 3:4), the original drawn crisp, its ⋯; then Add photos (a file input, several at once) and From her generations; no slot number, no tag, no ★", [
+  check("(r) CA1 the list: a tile per photo in its own shape (the file's, else 3:4), the original drawn crisp, its ⋯; then ONE dashed tile, Add photos (CP2: a menu, closed; a file input, several at once); no slot number, no tag, no ★", [
     count(list, 'data-candid="'), [...list.matchAll(/--r:([0-9.]+)/g)].map((m) => Number(m[1]).toFixed(4)), count(list, 'aria-label="Open candid photo 1"'), count(list, 'aria-label="Options for candid photo 2"'),
-    count(list, 'data-add="candid"'), count(list, 'data-add="candid-from"'), /<input type="file" accept="image\/\*" multiple="" hidden="" data-candid-input=""/.test(list),
+    count(list, 'data-add="candid"'), count(list, "ch-cadd"), /<button[^>]*aria-haspopup="menu" aria-expanded="false" data-add="candid"[^>]*>.*?Add photos<\/button>/.test(list), /<input type="file" accept="image\/\*" multiple="" hidden="" data-candid-input=""/.test(list),
     count(list, 'class="tag"'), count(list, 'class="nn"'), count(list, "★"), count(cp({ phone: true }), 'class="ch-cands phone"'),
-  ], [2, ["0.5625", "0.7500"], 1, 1, 1, 1, true, 0, 0, 0, 1]);
+  ], [2, ["0.5625", "0.7500"], 1, 1, 1, 1, true, true, 0, 0, 0, 1]);
+  const none = cp({ photos: [] });
+  check("(r) CP2 no photo yet: the same one tile; the choices' order and words", [
+    [...none.matchAll(/data-add="([a-z-]+)"/g)].map((m) => m[1]), count(none, "ch-cadd"), count(none, "data-candid-input"), candidSourcesOf({ opens: true, connected: true }).map((s) => CANDID_SOURCE_WORDS[s]),
+  ], [["candid"], 1, 1, ["Upload from this device", "From her generations", "From Content Tracker"]]);
   // CP1 (12-14): justified rows — drawn and measured in a real browser by scripts/candid-rows-walk.mts
   const rowsCss = readFileSync("src/components/characters/characters.css", "utf8");
   check("(r) CP1 the rows: a photo and a dashed tile ask for ratio × the base height (210, the phone 115) and grow by their ratio; the trailing filler keeps the last row at it; no fixed width left", [

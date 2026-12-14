@@ -20,3 +20,12 @@ stretched or reordered; 8 px between the photos, 6 on the phone.
 
 Goldens: `characters:ui-golden` (r). In a real browser, on fake data, no server: `scripts/candid-rows-walk.mts` (1100, 1280, 1512,
 1900 and 390, then every 12 px from 800 to 2000).
+
+## CP2 · one Add photos tile (2026-12-14)
+
+**Ask (Adam, 12-14):** one dashed tile instead of three; pressed, it asks where the photos come from.
+
+Add photos opens a menu (`ui/AnchoredPop`, the page's `.ch-tmenu` look): **Upload from this device**, **From her generations**,
+**From Content Tracker**. Each does what its tile did, under the same condition: the Content Tracker only for a person connected in
+Settings › Trend Hub (`candidSourcesOf`). With a single choice the tile would do it directly. The menu stays inside the window (above
+the tile when there is no room below); Esc, a press outside or a second press closes it. The head's Upload and a drop are unchanged.

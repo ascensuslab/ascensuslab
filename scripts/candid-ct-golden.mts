@@ -3,7 +3,7 @@
 //   (a) the window's address and the message read   (b) the window: one per character, the sender's checks, the answer
 //   (c) the refusals   (d) a link opened: the host, no redirect, the cap   (e) the add: byte for byte, the kinds refused,
 //   one failure alone, the order   (f) the key: the same photo twice   (g) the CRM call: the bearer, the path, no redirect
-//   (h) the body, the batches   (i) the tile   (j) the wiring
+//   (h) the body, the batches   (i) the choice   (j) the wiring
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createElement as h } from "react";
@@ -22,7 +22,7 @@ import { addCtPhotos as sendCtPhotos } from "@/lib/ctExport/photosClient";
 import { CT_ORIGIN, CT_PICK_MAX, ctPickUrl, onCtPick, openCtPick, readCtPick, type CtPick } from "@/lib/ctExport/photoPick";
 import { candidCtKey } from "@/lib/charactersServer";
 import CandidPhotosMod from "@/components/characters/CandidPhotos";
-import { CANDID_COPY, ctFailedDetail } from "@/components/characters/candidsModel";
+import { CANDID_COPY, CANDID_SOURCE_WORDS, candidSourcesOf, ctFailedDetail } from "@/components/characters/candidsModel";
 import { APP_WORDS } from "@/lib/activityWords";
 
 // tsx hands a default export over as { default }
@@ -308,13 +308,15 @@ const fake = (o: Partial<CtPhotosDeps> & { answer?: (a: Ask) => { status: number
 // (i)
 {
   const noop = () => {};
-  const count = (html: string, s: string) => html.split(s).length - 1;
   const cp = (more: Record<string, unknown>) =>
     renderToStaticMarkup(h(CandidPhotos, { c: { id: CID, name: "Ember" }, photos: [], pending: [], working: new Set<string>(), generations: { picks: [], hasMore: false, loadingMore: false, loadMore: noop }, onAddFiles: noop, onAddFrom: noop, onRemove: noop, ...more }));
   const on = cp({ ctOn: true, onPickCt: noop });
-  check("(i) the tile: third, after From her generations, only for a connected person", [
-    [...on.matchAll(/data-add="([a-z-]+)"/g)].map((m) => m[1]), count(on, "From Content Tracker"), count(cp({ ctOn: false, onPickCt: noop }), "candid-ct"), count(cp({ onPickCt: noop }), "candid-ct"), count(cp({ ctOn: true }), "candid-ct"),
-  ], [["candid", "candid-from", "candid-ct"], 1, 0, 0, 0]);
+  const src = readFileSync("src/components/characters/CandidPhotos.tsx", "utf8");
+  check("(i) the choice: third in Add photos' menu, after From her generations, only for a connected person on a page that opens it; one tile either way", [
+    candidSourcesOf({ opens: true, connected: true }), candidSourcesOf({ opens: true, connected: false }), candidSourcesOf({ opens: false, connected: true }), CANDID_SOURCE_WORDS.ct,
+    src.includes("candidSourcesOf({ opens: !!onPickCt, connected: ctOn ?? gate.connected })"), src.includes("const gate = useCtGate();"),
+    [on, cp({ ctOn: false, onPickCt: noop }), cp({ onPickCt: noop }), cp({ ctOn: true })].map((x) => [...x.matchAll(/data-add="([a-z-]+)"/g)].map((m) => m[1]).join()),
+  ], [["device", "generations", "ct"], ["device", "generations"], ["device", "generations"], "From Content Tracker", true, true, ["candid", "candid", "candid", "candid"]]);
 }
 
 // (j)

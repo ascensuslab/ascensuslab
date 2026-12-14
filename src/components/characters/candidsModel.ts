@@ -23,6 +23,8 @@ export const CANDID_COPY = {
   /** the drop card's line under "Drop to add" */
   dropRule: "Every picture becomes one of her candid photos.",
   add: "Add photos",
+  // CP2: where they come from (the menu of Add photos)
+  fromDevice: "Upload from this device",
   fromGenerations: "From her generations",
   open: (i: number) => `Open candid photo ${i}`,
   options: (i: number) => `Options for candid photo ${i}`,
@@ -70,6 +72,12 @@ export function generationPicksOf(jobs: readonly Job[]): GenerationPick[] {
   }
   return out;
 }
+
+/** where Add photos can take them from, in the menu's order: this device, her generations and, for a person connected in
+ *  Settings › Trend Hub on a page that opens it, the Content Tracker. Pure. */
+export type CandidSource = "device" | "generations" | "ct";
+export const candidSourcesOf = (ct: { opens: boolean; connected: boolean }): CandidSource[] => ["device", "generations", ...(ct.opens && ct.connected ? (["ct"] as const) : [])];
+export const CANDID_SOURCE_WORDS: Record<CandidSource, string> = { device: CANDID_COPY.fromDevice, generations: CANDID_COPY.fromGenerations, ct: CANDID_COPY.fromCt };
 
 /** a candid tile's shape (width / height) — the file's own, else 3:4 */
 export const candidRatioOf = (a: Pick<CandidPhoto, "width" | "height">): number => (a.width && a.height ? a.width / a.height : 3 / 4);
