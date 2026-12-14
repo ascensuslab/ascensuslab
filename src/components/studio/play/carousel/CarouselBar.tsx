@@ -22,17 +22,20 @@
 //   then why Generate can't go (dg-why), the count and Generate.
 // "Edit" in the Positions header opens the template manager (TemplateManager.tsx — Describe & generate's MetaEditor):
 // every position's prompts, the Grid's included.
+// CB6 (2026-12-14, the owner: "the carousel mode must have the same ui thing as the motion control and character swap"):
+// the foot is PromptFoot as Motion control's and Character swap's — the models on top, Settings folded with each call's
+// Quality as a model's settings rows, the count, the Inputs popup (lib/studio/carouselEngine carouselSentView) and Generate.
 
 import { useState } from "react";
-import { useFold } from "../useFold";
-import { Icon, Seg } from "@/components/blueprints/bits";
+import { Icon } from "@/components/blueprints/bits";
 import EnginePicker from "../EnginePicker";
 import LlmMenu from "../tools/LlmMenu";
-import type { HelperApi } from "../tools/useHelper";
+import type { Panel, SettingRow } from "@/components/playground/modelPageView";
 import { CAROUSEL_WORDS, faceThumbsOf, isDefaultPlan, positionsOf, type PositionView } from "@/lib/studio/carouselEngine";
 import { CAROUSEL_READ_USD } from "@/lib/carousel/types";
-import { usd, type SwapQuality } from "@/lib/studio/characterSwap";
+import { usd } from "@/lib/studio/characterSwap";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
+import PromptFoot, { type FootShared } from "../composer/PromptFoot";
 import TemplateManager from "./TemplateManager";
 import type { CarouselApi, CarouselCallView } from "./useCarousel";
 
@@ -58,8 +61,6 @@ export function CarouselBlock({ c, hasHer, ready, incoming, onAdd, onOpen, onPic
   onOpen: (url: string) => void;
   /** no character: a click on her face asks for her */
   onPickHer: () => void;
-  /** CB5b: the Prompt tool's helper (CM1: the bar's own manager needs none; Studio › Templates keeps the dialog) */
-  helper?: HelperApi | null;
 }) {
   const pic = c.state.picture;
   const place: PicSlot = pic
@@ -196,41 +197,27 @@ function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
   );
 }
 
-/** a call's Quality row in Settings (the model's qualities; a model that picks its own size says so) */
-function QualityRow({ v, which, onPick }: { v: CarouselCallView; which: "slides" | "grid"; onPick: (q: SwapQuality) => void }) {
-  const l = which === "grid" ? "Grid" : "Slides";
-  return (
-    <div className="cs-setr" data-quality={which}>
-      <span className="l">{l}</span>
-      {v.pick.maker.size === "none" ? (
-        <span>{CAROUSEL_WORDS.ownSize(v.name)}</span>
-      ) : (
-        <Seg label={`${l} quality`} value={v.quality ?? v.asked} options={v.pick.qualities.map((q) => ({ value: q, label: q }))} onPick={(q) => onPick(q as SwapQuality)} />
-      )}
-    </div>
-  );
-}
-
-/** the Settings row (Describe & generate's: folded, its line says what is set) — each call's Quality */
-function CarouselSets({ c }: { c: CarouselApi }) {
-  const [open, toggleOpen] = useFold("settings");
-  const q = (v: CarouselCallView) => (v.pick.maker.size === "none" ? "auto" : (v.quality ?? v.asked));
-  const grid = c.grids > 0;
-  return (
-    <div className={`st-sets${open ? " open" : ""}`} data-carousel-settings>
-      <button type="button" className="st-setsbtn" aria-expanded={open} onClick={toggleOpen}>
-        <span className="l">Settings</span>
-        <span className="c">{CAROUSEL_WORDS.settingsLine(q(c.slide), grid ? q(c.grid) : null)}</span>
-        <span className="ch">{Icon.chevron(12)}</span>
-      </button>
-      {open ? (
-        <div className="cs-sets">
-          <QualityRow v={c.slide} which="slides" onPick={(x) => c.setPick("quality", x)} />
-          {grid ? <QualityRow v={c.grid} which="grid" onPick={(x) => c.setPick("gridQuality", x)} /> : null}
-        </div>
-      ) : null}
-    </div>
-  );
+/** CB6: the Settings rows — each call's Quality, drawn as a model's own rows in the foot (PromptFoot: Settings folded,
+ *  its line "Slides 1K · Grid 4K · 3:4"); a model that picks its own size has no row (its line says "auto") */
+function qualityPanel(c: CarouselApi): Panel {
+  const row = (name: "slides" | "grid", v: CarouselCallView): SettingRow => {
+    // a model that picks its own size: one "auto", and the words why (nothing to choose)
+    const own = v.pick.maker.size === "none";
+    const on = own ? "auto" : (v.quality ?? v.asked);
+    // (a model whose sizes are still being read: the quality it goes at, alone)
+    const qs = own ? ["auto"] : v.pick.qualities.length ? v.pick.qualities : [on];
+    return {
+      field: { name, label: name === "grid" ? "Grid" : "Slides", description: "", kind: "select", required: true, options: qs.map((q) => ({ value: q, label: q })) },
+      label: name === "grid" ? "Grid" : "Slides",
+      hint: own ? CAROUSEL_WORDS.ownSize(v.name) : "",
+      control: "seg",
+      options: qs.map((q) => ({ value: q, label: q, on: q === on })),
+    };
+  };
+  const rows: SettingRow[] = [];
+  if (c.slides > 0) rows.push(row("slides", c.slide));
+  if (c.grids > 0) rows.push(row("grid", c.grid));
+  return { prompt: null, media: [], settings: rows, seed: null, fixed: [] };
 }
 
 /** the models (Describe & generate's DescribePicks): the reader with ≈ one reading, the slides' model, the grid's model
@@ -239,7 +226,7 @@ function CarouselPicks({ c }: { c: CarouselApi }) {
   const s = c.slide;
   const g = c.grid;
   return (
-    <div className="cs-sets dg-picks" aria-label="The models" data-carousel-models>
+    <div className="cs-sets dg-picks cb-picks" aria-label="The models" data-carousel-models>
       <div className="cs-setr dg-setr" data-pick="reader">
         <span className="l">{CAROUSEL_WORDS.readerRow}</span>
         <span className="dg-ctl">
@@ -263,30 +250,36 @@ function CarouselPicks({ c }: { c: CarouselApi }) {
   );
 }
 
-/** the foot: CM1's models and Settings, why Generate can't go (in plain view, DG9's dg-why), the count and the model (its
- *  breakdown on hover), Generate with the press's price */
-export function CarouselFoot({ c, onGenerate }: { c: CarouselApi; onGenerate: () => void }) {
+/** CB6 (2026-12-14, the owner: "the same ui thing as the motion control and character swap"): the foot IS the plain
+ *  model's (composer/PromptFoot), as Motion control's and Character swap's — the models on top (CM1's pickers), Settings
+ *  folded (each call's Quality), why Generate can't go, the count, the Inputs popup and Generate with the press's price.
+ *  No prompt box: Gemini writes each slide's prompt from its position's template. */
+export function CarouselFoot({ c, shared }: { c: CarouselApi; shared: FootShared }) {
+  const panel = qualityPanel(c);
+  const q = (v: CarouselCallView) => (v.pick.maker.size === "none" ? "auto" : (v.quality ?? v.asked));
   return (
-    <div className="bp-foot st-foot st-s3 cs-foot dg-foot cb-foot" aria-label="Models and Generate">
-      <CarouselPicks c={c} />
-      <CarouselSets c={c} />
-      {c.blocked ? (
-        <div className="dg-why" role="status" data-blocked>
-          {c.blocked}
-        </div>
-      ) : null}
-      <div className="st-gen">
-        <span className="cb-line" title={c.price.tip} data-price>
-          {CAROUSEL_WORDS.foot(c.n, c.slide.name)}
+    <PromptFoot
+      {...shared}
+      top={<CarouselPicks c={c} />}
+      settings={{
+        panel,
+        values: { slides: q(c.slide), grid: q(c.grid) },
+        shapes: {},
+        line: CAROUSEL_WORDS.settingsLine(q(c.slide), c.grids > 0 ? q(c.grid) : null),
+        first: null,
+        noPicture: true,
+        kind: "image",
+        onValue: (name, v) => void (v !== "auto" && c.setPick(name === "grid" ? "gridQuality" : "quality", String(v))),
+        label: "Carousel settings",
+      }}
+      blocked={c.blocked}
+      left={
+        <span className="l" data-plan-count>
+          {CAROUSEL_WORDS.count(c.n)}
         </span>
-        <span className="sp" />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!c.blocked} title={c.blocked ?? `${c.price.tip}`} data-run>
-          {Icon.spark(14)}
-          Generate
-          {c.n > 0 ? <span className="pr">≈ {usd(c.price.usd)}</span> : null}
-          <span className="k">⌘↵</span>
-        </button>
-      </div>
-    </div>
+      }
+      gen={{ disabled: !!c.blocked, title: c.blocked ?? c.price.tip, price: c.n > 0 ? `≈ ${usd(c.price.usd)}` : null }}
+      sent={c.sent}
+    />
   );
 }

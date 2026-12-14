@@ -391,7 +391,6 @@ class Fake {
   const GEN = await import("@/lib/describeGenerate/generators");
   const CS = await import("@/lib/studio/carouselSteps");
   const UC = await import("@/components/studio/play/carousel/useCarousel");
-  const { finalStepKeys } = await import("@/lib/workflows/finalSteps");
   const { carouselItems } = await import("@/lib/studio/outputLightbox");
   const pic = { url: "https://storage.ascensuslab.com/u/her.jpg", kind: "image" as const, label: "Her", from: "Saved" };
   const plan = E.planOf(E.DEFAULT_PLAN_STATE)!;
@@ -506,31 +505,13 @@ class Fake {
     E.carouselPriceOf({ n: 8, grids: 1 }).tip === "8 slides × $0.028 on your Atlas key, plus the read ≈ $0.004 (Gemini 3.8 Flash); 1 grid × $0.056 at 4K (four slides each), plus its read ≈ $0.004",
     p.tip);
 
-  // the remakes with the bar's model now
-  const IMG = ["https://s/her.jpg", "https://s/face.jpg"];
-  const def0 = CS.slideRemakeDefinition("P", IMG, "c1");
-  const defNull = CS.slideRemakeDefinition("P", IMG, "c1", null);
-  const mSeed = { maker: seedPro.id, spec: null, size: "1536*2048", name: "Seedream 5.0 Pro", quality: "2K" as Any };
-  const defSeed = CS.slideRemakeDefinition("P", IMG, "c1", mSeed);
-  const gNano2k = CS.gridRemakeDefinition("G", [...IMG, "https://s/bust.jpg"], "c1", { maker: MK.CAROUSEL_MAKER, size: "3:4@2k", name: "Nano Banana 2", quality: "2K" as Any });
-  const gRd = CS.gridRemakeDefinition("G", [...IMG, "https://s/bust.jpg"], "c1", { maker: readMaker.id, spec: "image_urls|4|ratio", size: "3:4@2k", name: "Some Image Edit", quality: "2K" as Any });
-  const w = (d: Any) => d.steps[0].with as Obj;
-  check("G a remake with the default (no model) = today's exact call; with a picked model its fields (no reading cost on it); a grid's keeps its cut and its finals are the cut",
-    JSON.stringify(def0) === JSON.stringify(defNull) &&
-    same(w(defSeed), { model: seedPro.id, images: IMG, prompt: "P", size: "1536*2048", output_format: "png", characterId: "c1" }) && defSeed.steps[0].title === "Seedream 5.0 Pro" &&
-    w(gNano2k).resolution === "2k" && w(gNano2k).aspect_ratio === "3:4" && JSON.stringify(Object.keys(w(gNano2k))) === JSON.stringify(Object.keys(w(CS.gridRemakeDefinition("G", IMG, "c1")))) &&
-    same(w(gRd), { model: readMaker.id, image_urls: [...IMG, "https://s/bust.jpg"], prompt: "G", aspect_ratio: "3:4", resolution: "2k", characterId: "c1" }) &&
-    gRd.steps[1].kind === "media" && same([...finalStepKeys(gRd)], ["split"]) &&
-    JSON.stringify(CS.remakeBody({ of: RUN, slide: 0 }, { prompt: "P", images: IMG }, "c1", "id")) === JSON.stringify(CS.remakeBody({ of: RUN, slide: 0 }, { prompt: "P", images: IMG }, "c1", "id", null)),
-    [w(defSeed), w(gRd)]);
-
   const bar = readFileSync(join(ROOT, "src/components/studio/play/carousel/CarouselBar.tsx"), "utf8");
   const mgr = readFileSync(join(ROOT, "src/components/studio/play/carousel/TemplateManager.tsx"), "utf8");
   const page = readFileSync(join(ROOT, "src/components/studio/play/StudioPlay.tsx"), "utf8");
-  check("G the bar is built from the Studio's pieces: Describe & generate's rows (cs-sets dg-picks, LlmMenu, EnginePicker models only image-to-image, its folded Settings row with each Quality Seg, dg-why), its MetaEditor's dialog for the manager (Shown ticks, + New template); the try gets the bar's models",
-    /className="cs-sets dg-picks" aria-label="The models" data-carousel-models/.test(bar) && /<LlmMenu llms=\{c\.llms\}/.test(bar) && (bar.match(/<EnginePicker kind="image" modelsOnly task="image-to-image"/g) ?? []).length === 2 &&
-    /className="dg-why" role="status" data-blocked/.test(bar) && /className=\{`st-sets\$\{open \? " open" : ""\}`\} data-carousel-settings/.test(bar) && /useFold\("settings"\)/.test(bar) && !/TemplatesDialog/.test(bar) &&
-    /className="rs-dialog dg-editor"/.test(mgr) && /label="Shown"/.test(mgr) && /\+ New template/.test(mgr) && /calls=\{carousel\.calls\}/.test(page));
+  check("G the bar is built from the Studio's pieces: Describe & generate's rows (cs-sets dg-picks, LlmMenu, EnginePicker models only image-to-image), CB6 the plain model's foot (PromptFoot: the Qualities as its Settings rows, why Generate can't go, the Inputs popup), its MetaEditor's dialog for the manager (Shown ticks, + New template); CB6 the try's slide steps open as their model",
+    /className="cs-sets dg-picks cb-picks" aria-label="The models" data-carousel-models/.test(bar) && /<LlmMenu llms=\{c\.llms\}/.test(bar) && (bar.match(/<EnginePicker kind="image" modelsOnly task="image-to-image"/g) ?? []).length === 2 &&
+    /<PromptFoot\s/.test(bar) && /sent=\{c\.sent\}/.test(bar) && /onValue: \(name, v\) => void \(v !== "auto" && c\.setPick\(name === "grid" \? "gridQuality" : "quality", String\(v\)\)\)/.test(bar) && !/TemplatesDialog/.test(bar) &&
+    /className="rs-dialog dg-editor"/.test(mgr) && /label="Shown"/.test(mgr) && /\+ New template/.test(mgr) && /<CarouselFoot c=\{carousel\} shared=\{foot\} \/>/.test(page) && /onOpenStep=\{\(key\) => carouselOpenStep\(shown\.id, key, shownNo\)\}/.test(page));
 
   // the manager's list: every template, its Shown tick
   const hiddenOwn: Any = { ...pool, id: randomUUID(), key: "beach", name: "Beach", hidden: true, createdAt: "2026-12-12T00:00:00Z" };
@@ -600,9 +581,9 @@ class Fake {
     E.callRateOf(v(true, {}), 0.031) === 0.031 && E.callRateOf(v(true, {}), null) === null && E.callRateOf(v(false, { maker: "m" }), 0.0357) === 0.0357 &&
     E.callRateOf(v(false, { maker: "m" }), undefined) === 0.042 && E.callRateOf(v(false, null), 0.031) === 0.042);
   const src = readFileSync(join(ROOT, "src/components/studio/play/carousel/useCarousel.ts"), "utf8");
-  check("H the bar asks the dry run with the press's models, keyed by carouselRateKey; its price and the remakes take callRateOf",
+  check("H the bar asks the dry run with the press's models, keyed by carouselRateKey; its price takes callRateOf",
     /carouselRateKey\(\{ characterId: cid, models, slides: styleSlides, grids \}\)/.test(src) && /\.\.\.\(templates \? \{ templates \} : \{\}\), \.\.\.models \}/.test(src) &&
-    /const slideRate = callRateOf\(slide, known\?\.slide\)/.test(src) && /remakeCallsOf\(slide, grid, slideRate, gridRate\)/.test(src) && typeof UC.callView === "function");
+    /const slideRate = callRateOf\(slide, known\?\.slide\)/.test(src) && /carouselPriceOf\(\{\s*n: styleSlides, rate: slideRate, grids, gridRate, readUsd,/.test(src) && typeof UC.callView === "function");
 }
 
 console.log(`\n${pass}/${pass + fails.length} passed`);
