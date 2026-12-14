@@ -99,15 +99,16 @@ export type SwapSettings = {
   quality: SwapQuality; shape: SwapShape; matches: SwapMatch[]; stop: boolean; params: Record<string, StudioValue>;
   /** PC1: the Note to the writer ("" = none) */
   note: string;
-  /** PC1: an outfit from her Library (null = her clothes come from the picture) */
-  outfit: SwapOutfit | null;
+  /** PC2 (the owner: "outfit should work underneath like describe and generate"): the outfit under each picture, by the
+   *  picture's url (none = her clothes come from that picture) — Describe & generate's clothing per picture */
+  outfits: Record<string, SwapOutfit>;
 };
 /** PC1: the outfit picked — its picture and its Library label ("<words> · …") */
 export type SwapOutfit = { url: string; label: string };
 /** one run's settings: its one match (what a run is sent and stamped with); CS3 `params` = the bar's hand-set Seedream
  *  rows (stamped, so Use again puts them back; "Like picture 1" stays so) */
 export type SwapRunSettings = { quality: SwapQuality; shape: SwapShape; match: SwapMatch; params?: Record<string, StudioValue>; note?: string; outfit?: SwapOutfit | null };
-export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT], stop: false, params: {}, note: "", outfit: null };
+export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT], stop: false, params: {}, note: "", outfits: {} };
 /** PC1: the Note's longest length (Motion control's Notes') */
 export const SWAP_NOTE_MAX = PC_NOTE_MAX;
 /** CS3: Seedream's fields the engine fills itself (never a row of the bar's Settings, never a hand-set param) */
@@ -172,7 +173,7 @@ export const swapSettingsValue = (s: SwapSettings): Record<string, StudioValue> 
   matches: s.matches.join(","),
   stop: s.stop,
   ...(s.note ? { note: s.note } : {}),
-  ...(s.outfit ? { outfit: s.outfit.url, outfitLabel: s.outfit.label } : {}),
+  ...(Object.keys(s.outfits).length ? { outfits: outfitsValue(s.outfits) } : {}),
   ...Object.fromEntries(Object.entries(s.params).map(([k, v]) => [`p.${k}`, v])),
 });
 /** PC1: the Note as kept (cut to its length; spaces kept while it is typed). Pure. */
@@ -180,6 +181,22 @@ export const swapNoteOf = (v: unknown): string => (typeof v === "string" ? v.sli
 /** PC1: the outfit as kept (its url on our storage) — none = null. Pure. */
 export const swapOutfitOf = (url: unknown, label: unknown): SwapOutfit | null =>
   typeof url === "string" && /^https:\/\//.test(url) ? { url, label: typeof label === "string" ? label : "" } : null;
+/** PC2: the outfits as kept, one line each "picture<TAB>outfit<TAB>label" (Describe & generate's clothing). Pure. */
+const outfitsValue = (o: Readonly<Record<string, SwapOutfit>>): string =>
+  Object.entries(o).map(([of, c]) => `${of}\t${c.url}\t${c.label.replace(/[\t\n]/g, " ")}`).join("\n");
+function readOutfits(v: unknown): Record<string, SwapOutfit> {
+  const out: Record<string, SwapOutfit> = {};
+  if (typeof v !== "string") return out;
+  for (const line of v.split("\n")) {
+    const [of, url, label] = line.split("\t");
+    const o = swapOutfitOf(url, label);
+    if (o && /^https?:\/\//.test(of ?? "")) out[of] = o;
+  }
+  return out;
+}
+/** PC2: the outfits kept only for the pictures still in the bar. Pure. */
+export const swapOutfitsIn = (s: Pick<SwapSettings, "outfits">, places: readonly { url: string }[]): Record<string, SwapOutfit> =>
+  Object.fromEntries(places.flatMap((p) => (s.outfits[p.url] ? [[p.url, s.outfits[p.url]] as const] : [])));
 
 export function readSwapSettings(v: Record<string, StudioValue> | undefined): SwapSettings {
   const q = SWAP_QUALITIES.find((x) => x === v?.quality);
@@ -188,7 +205,7 @@ export function readSwapSettings(v: Record<string, StudioValue> | undefined): Sw
   for (const [k, x] of Object.entries(v ?? {})) if (k.startsWith("p.") && !SWAP_OWN_FIELDS.includes(k.slice(2)) && x !== "") params[k.slice(2)] = x;
   return {
     quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape, matches: readMatches(v?.matches, v?.match), stop: v?.stop === true, params,
-    note: swapNoteOf(v?.note), outfit: swapOutfitOf(v?.outfit, v?.outfitLabel),
+    note: swapNoteOf(v?.note), outfits: readOutfits(v?.outfits),
   };
 }
 /** the folded Settings row: "2K · the picture's shape" · "2K · 9:16" */
@@ -322,7 +339,7 @@ export function swapSentView(o: {
     },
     refs,
     prompt: pcPromptFor(o.match, lookOf(o.look), SWAP_PHOTO_TOKEN, outfit),
-    later: [{ token: SWAP_PHOTO_TOKEN, says: `${POSE_WRITER_NAME} reads the picture${o.match === "body" ? ", her bust and her body" : ""}${note ? " and your note" : ""} and writes her pose, action, expression, clothes and the scene here during the run` }],
+    later: [{ token: SWAP_PHOTO_TOKEN, says: `${POSE_WRITER_NAME} reads the picture${o.match === "body" ? ", her bust and her body" : ""}${o.outfit ? ", her outfit (it writes the outfit, not the picture's clothes)" : ""}${note ? " and your note" : ""} and writes her pose, action, expression, clothes and the scene here during the run` }],
     settings,
     notes: o.count > 1 ? [`${o.count} pictures: one run each, the same references and settings`] : [],
   };
@@ -388,7 +405,7 @@ export function swapPressBodies(
 ): ReturnType<typeof swapBody>[] {
   const { settings, ...rest } = base;
   return places.flatMap((p) =>
-    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, sent: p.params, settings: { quality: settings.quality, shape: settings.shape, match, params: settings.params, note: settings.note, outfit: settings.outfit }, stop: settings.stop })),
+    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, sent: p.params, settings: { quality: settings.quality, shape: settings.shape, match, params: settings.params, note: settings.note, outfit: settings.outfits[p.place.url] ?? null }, stop: settings.stop })),
   );
 }
 
@@ -451,7 +468,8 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       settings: {
         quality: r.settings.quality, shape: r.settings.shape, match: r.settings.match, stop: !!r.stop,
         ...(pcNoteOf(r.settings.note) ? { note: pcNoteOf(r.settings.note) } : {}),
-        ...(r.settings.outfit ? { outfit: r.settings.outfit.url, outfitLabel: r.settings.outfit.label } : {}),
+        // PC2: kept under its picture, so Use again puts it back there
+        ...(r.settings.outfit ? { outfits: outfitsValue({ [r.place.url]: r.settings.outfit }) } : {}),
         ...Object.fromEntries(Object.entries(r.settings.params ?? {}).map(([k, v]) => [`p.${k}`, v])),
       },
       characterId: r.characterId,

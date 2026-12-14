@@ -28,7 +28,7 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import { SWAP_MODEL } from "@/lib/characterSwap/definition";
 import {
   CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_OWN_FIELDS, bulkFull, herThree, swapLikeFrom, swapSizedUsd, readSwapSettings, swapBlocked, swapBody, swapLegacySize, swapParamsOf, swapPlaces, swapPressBodies,
-  swapControlOf, swapOutfitOf, swapQualitiesOf, swapSentView, type HerThree, type SwapQuality, type SwapReuse,
+  swapControlOf, swapOutfitOf, swapOutfitsIn, swapQualitiesOf, swapSentView, type HerThree, type SwapQuality, type SwapReuse,
 } from "@/lib/studio/characterSwap";
 import { LIKE_PICTURE, isShapeField, nearestShape, readStudioStamp, sentSettings, studioStarts, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
 import { offeredSizeField } from "@/lib/models/sizeClass";
@@ -104,6 +104,8 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   // BK1: the pictures in the place (every picture in use, in order) — one run per picture, its takes = Tries
   const pics = draft?.pictures;
   const places = useMemo(() => (pics ? swapPlaces({ pictures: pics }) : []), [pics]);
+  // PC2: the outfit under each picture still in the bar (Describe & generate's clothing)
+  const outfits = swapOutfitsIn(settings, places);
   const her = useMemo(() => ({ ...herThree(character), ...herSwap }), [character, herSwap]);
   // the rows as set: the Studio's starts, the size "Like picture 1" (each picture's own; a draft from before keeps the
   // shape its rows asked for), the bar's own picks over them
@@ -138,7 +140,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   // HD1: her description alone (or none: switched off on her page) — the press's and the Inputs popup's
   const look = pressLook(readStoredLook(character?.settings?.look), "swap", readKrea2Config(character?.settings?.krea2)?.details);
   // EP2 · CS3: what Seedream gets from this press (the Inputs popup beside Generate)
-  const sentView = model ? swapSentView({ place: places[0]?.url ?? null, her, match: settings.matches[0], look, outfit: settings.outfit, note: settings.note, sent: firstSent, fields: model0?.fields, count: places.length }) : null;
+  const sentView = model ? swapSentView({ place: places[0]?.url ?? null, her, match: settings.matches[0], look, outfit: (places[0] && outfits[places[0].url]) ?? null, note: settings.note, sent: firstSent, fields: model0?.fields, count: places.length }) : null;
   // the place's count, read by a drop before the page draws again (several land one after the other)
   const inPlace = useRef<Set<string>>(new Set());
   useLayoutEffect(() => {
@@ -160,7 +162,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     if (!draft) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     const given = sized.map((x) => ({ place: x.place, size: x.size!, params: x.params }));
-    const base = { characterId: draft.characterId!, her, tries, settings, look, samPrompt: samPromptFor(character?.gender) };
+    const base = { characterId: draft.characterId!, her, tries, settings: { ...settings, outfits }, look, samPrompt: samPromptFor(character?.gender) };
     const bodies = swapPressBodies(given, base, () => crypto.randomUUID());
     // GN1: never a lock — each press sends in the background (its tries show at once); the next press can follow straight away
     for (const body of bodies) if (!(await send(body, tries))) break;
@@ -216,8 +218,11 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     settings, qualities, places, her, model, panel, formValues, set, sentView, firstSent,
     /** picture 1's size for Shape's Like picture 1 (undefined = still reading, null = none) */
     first: places[0] ? sizeOf(places[0].url) : null,
-    // CS3: each picture at Seedream's price for its size (face, bust, body and the map = 4 pictures sent; PC1: + the outfit)
-    price: swapSizedUsd(places.length ? sized.map((x) => x.size) : [null], tries, settings.matches[0], 1 + [her.face, her.bust, her.body].filter(Boolean).length + (settings.outfit ? 1 : 0)),
+    // CS3: each picture at Seedream's price for its size (face, bust, body and the map = 4 pictures sent; PC2: + its outfit)
+    price: places.length
+      ? sized.reduce((sum, x) => sum + swapSizedUsd([x.size], tries, settings.matches[0], 1 + [her.face, her.bust, her.body].filter(Boolean).length + (outfits[x.place.url] ? 1 : 0)), 0)
+      : swapSizedUsd([null], tries, settings.matches[0], 1 + [her.face, her.bust, her.body].filter(Boolean).length),
+    outfits,
     tries: places.length * settings.matches.length * Math.max(1, tries),
     blocked, generate, swapAgain, receive, room,
   };

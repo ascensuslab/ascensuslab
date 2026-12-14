@@ -14,7 +14,8 @@
 // PC1 (2026-12-14, "Pose control" in the Studio): the Controls Depth map (pose) · Skeleton · Previs, each with Pose
 // control's words (templates.ts pcPromptFor: her body only from her bust and body pictures, the realism ending); the
 // writer is Gemini 3.8 Flash (POSE_WRITER) with the bar's Note after its user message; an outfit from her Library goes
-// to Seedream after her body picture, the prompt naming its image and its Library words.
+// to Seedream after her body picture, the prompt naming its image and its Library words. PC2: the writer sees the outfit
+// as its last picture and writes it in full instead of the photo's clothes (Describe & generate's clothing).
 import { POSE_WRITER, SWAP_DEPTH, SWAP_MAX_TAKES, SWAP_MODEL, SWAP_NEON, SWAP_SAM, SWAP_SLUG, SWAP_VERSION } from "@/lib/characterSwap/definition";
 import { lookOf } from "@/lib/characterSwap/look";
 import { PREVIS_PROMPT, pcNoteOf, pcPromptFor, samFields, neonFields, readMatch, swapPromptFor } from "@/lib/characterSwap/templates";
@@ -189,12 +190,13 @@ export const characterSwap: Recipe = {
     }
 
     let neonText = "";
-    if (givenParagraph || givenPrompt) await skip("describe");
-    else neonText = str((await node("describe", neonFields(match, place, bodyRefs, { model: SETTINGS.writer, note }))).text);
-    const para = await code("paragraph", paragraphOf, { text: neonText, given: givenParagraph, prompt: givenPrompt });
     // Seedream's pictures: the Control's map, her face, bust and body, then the outfit (its number said in the prompt)
     const refs = givenRefs.length ? givenRefs : [image1, input("face"), ...bodyRefs, ...(outfitUrl ? [outfitUrl] : [])];
     const outfitAt = outfitUrl && !givenRefs.length ? refs.length : null;
+    // PC2: the writer sees the outfit last and writes it in full (Describe & generate's clothing)
+    if (givenParagraph || givenPrompt) await skip("describe");
+    else neonText = str((await node("describe", neonFields(match, place, bodyRefs, { model: SETTINGS.writer, note, outfit: outfitAt ? { url: outfitUrl, n: outfitAt } : null }))).text);
+    const para = await code("paragraph", paragraphOf, { text: neonText, given: givenParagraph, prompt: givenPrompt });
     const sp = await code("swapPrompt", promptOf, { match, look, paragraph: para.paragraph, prompt: givenPrompt, takes: input("takes"), pc: true, outfit: outfitWords, outfitAt });
 
     const swaps = await map<number>("swaps", sp.takes, () => ({

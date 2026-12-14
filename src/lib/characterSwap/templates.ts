@@ -67,15 +67,26 @@ export const pcNoteOf = (v: unknown): string => (typeof v === "string" ? v.repla
 export const writerNoteLine = (note: string): string =>
   note ? `\n\nThe user's note for this photo (follow it; where it differs from the picture, the note wins, but still never describe her face, hair, skin, ethnicity, age or body): ${note}` : "";
 
+/** PC2 (2026-12-14, the owner: "outfit should work underneath like describe and generate"): Describe & generate's
+ *  clothing (describeGenerate/template.ts clothingLine) — the writer sees the outfit as the last picture and writes it
+ *  in full instead of the photo's clothes; `n` = its Image number for the image model. Pure. */
+export const writerOutfitLine = (n: number): string =>
+  `\n\nThe last picture you are shown is the outfit she must wear instead of the outfit in the photo (the image model gets it as Image ${n}). Describe this outfit in full detail where you describe her clothes, fitted to her pose, and never describe the clothes from the photo. Everything else (the pose, the action, the expression, the place, the light, the camera) still comes from the photo.`;
+
 /** Neon's call as the llm node takes it: the picture (and, for Body match, her bust and her body), then the user
- *  message. PC1: Pose control's writer (`o.model`, Gemini 3.8 Flash) and the bar's Note after the user message; none =
+ *  message. PC1: Pose control's writer (`o.model`, Gemini 3.8 Flash) and the bar's Note after the user message; PC2: the
+ *  outfit as the last picture with Describe & generate's clothing line (`o.outfit`: its url and Image number); none =
  *  the call as the video swap sends it. Pure. */
-export function neonFields(m: SwapMatch, place: unknown, bodyRefs: readonly string[], o: { model?: string; note?: string } = {}): Record<string, unknown> {
+export function neonFields(m: SwapMatch, place: unknown, bodyRefs: readonly string[], o: { model?: string; note?: string; outfit?: { url: string; n: number } | null } = {}): Record<string, unknown> {
   const pic = (file: unknown) => ({ file, kind: "image", image: { edge: NEON_EDGE } });
+  const outfit = o.outfit?.url ? o.outfit : null;
   return {
     model: o.model ?? SWAP_NEON,
     system: neonSystem(m),
-    parts: [pic(place), ...(m === "body" ? bodyRefs.slice(0, 2).map(pic) : []), { text: `${USER_MESSAGE}${writerNoteLine(pcNoteOf(o.note))}` }],
+    parts: [
+      pic(place), ...(m === "body" ? bodyRefs.slice(0, 2).map(pic) : []), ...(outfit ? [pic(outfit.url)] : []),
+      { text: `${USER_MESSAGE}${outfit ? writerOutfitLine(outfit.n) : ""}${writerNoteLine(pcNoteOf(o.note))}` },
+    ],
     max_tokens: NEON_MAX_TOKENS,
     temperature: NEON_TEMPERATURE,
   };
@@ -120,7 +131,7 @@ export const previsHeader = (l: CharacterLook): string =>
  *  bust and body) — the sentence that goes before "The photo: " (with its Library words when it has them; ends with a
  *  space). Pure. */
 export const pcOutfitLine = (words: string, n = 5): string =>
-  `Image ${n} is her outfit: she wears exactly this outfit${words.trim() ? ` (${words.trim().replace(/[.\s]+$/, "")})` : ""}, with its exact cut, colour, fabric and details, fitted to her own body; it replaces every piece of clothing the text names, and the text's clothing words only say how the clothes sit on her. `;
+  `Image ${n} is her outfit: she wears exactly this outfit${words.trim() ? ` (${words.trim().replace(/[.\s]+$/, "")})` : ""}, with its exact cut, colour, fabric and details, fitted to her own body, never the clothes of the photo. `;
 /** PC1: the outfit as the prompt takes it — its Library words and its image number */
 export type PcOutfit = { words: string; n: number };
 /** PC1: the opening with the outfit line before "The photo: " (none = the opening as it is). Pure. */
