@@ -85,7 +85,7 @@ hand). Since OF1 (2026-11-05) its rule is **any change under `src/lib/`** (+ `sr
 reach `mcp/`, `charactersServer`, `carousel/`, `wanSettle` → `posterServer`, `storageOwners` …), and bc1ea7d nearly shipped a
 rule change to Vercel only. **The window:** the `worker` job runs after the Vercel job (`needs: deploy`), so the site is new
 minutes before the worker image. A run made in that window is run by the OLD worker;
-and a task already sleeping in a wait stays on its old version until a fresh wake (a webhook, a continue) supersedes it. Test a worker-side change only after BOTH jobs are green, with a FRESH run.
+and a task already sleeping in a wait stays on its old version until a fresh wake (a webhook, a continue) supersedes it. Test a worker-side change only after the deploy run is green (its last step deploys the worker — DB1, 2026-12-14: one job), with a FRESH run.
 
 ## The trending store's tasks (T1, 2026-10-14 — docs/TRENDING.md "Stored (T1)")
 - **`trending-copy`** (`src/trigger/trendingCopy.ts`): payload `{ ids?, highlights?, avatars? }` (≤ 25),

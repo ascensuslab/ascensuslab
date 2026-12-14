@@ -29,6 +29,25 @@ are off. Nobody runs `vercel deploy --prod` or `npm run trigger:deploy` by hand.
 - A newer push cancels a deploy still in progress (one production group). A worker deploy is never lost that way: the
   worker check compares against the last green run.
 
+### Landing on the half hour (DB2 — Daniel, 2026-12-14: "Batch every 30 minutes")
+Every push that starts a deploy costs GitHub build minutes and a Vercel build, also when a newer push cancels it. In
+December 2026 the 2,000 free minutes of the month were used by the 14th (481 pushes; landed together on the half hour
+they would have been 197 deploys). So `main` takes changes at two marks an hour, **:00 and :30**:
+
+- An approved change (Daniel's merge tap or word on a pull request; commits he gave his word for) waits for the next
+  mark and lands in the five minutes after it (by :05 or :35). Later than that, it waits for the next mark. Everything
+  approved since the last mark lands together.
+- From a machine: collect the commits and make ONE `git push` at the mark (one run). Pull requests at the same mark are
+  merged back to back: each merge cancels the run before it, and the last run deploys them all. A run cancelled in its
+  first 20 seconds has not sent anything to Vercel yet and bills one minute.
+- Verify on the run that deployed: the newest "Deploy production" run on `main` whose commit contains yours. Your own
+  commit's run may be one of the cancelled ones.
+- **These ship at once, without waiting for a mark:** Daniel says so ("now", "asap", "ship it now"); a fix for something
+  broken on the live site; the revert of a red run.
+- A push that starts no deploy may land any time: one that touches only `docs/**`, a top-level `*.md`, `supabase/**`
+  or `scripts/ops/**` (the workflow's `paths-ignore`).
+- A merge card offers the mark first ("Merge at the next half hour") and "Ship now" second.
+
 ## Change logs, tracked and small
 Every slice adds `docs/changes/<date>-<slice>.md`, at most one page: the ask → the decision → the files → the gates →
 "migration?". It is committed WITH the code. Briefs, notes and patches stay in `opus5-changes/`, which is never

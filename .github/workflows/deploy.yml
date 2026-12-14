@@ -10,6 +10,12 @@
 #           this workflow (a cancelled or failed run deployed nothing for sure), always on a manual run
 # Repository secrets: VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID, TRIGGER_ACCESS_TOKEN (dedicated tokens);
 # repository variable: TRIGGER_PROJECT_REF. A red run belongs to the pusher (fix forward or git revert).
+# DB1 (2026-12-14, docs/changes/2026-12-14-deploy-minutes-db1.md): ONE job. GitHub bills every job rounded up to the
+# minute, and December's 2,000 free minutes were all but gone on the 14th: the site job (2.3 billed minutes, most of it
+# waiting for Vercel's build) and the worker job (2.8, a second machine with its own checkout and `npm ci`) are now one
+# job whose `npm ci` runs WHILE Vercel builds. The order is kept: the worker is deployed only after the site's deploy
+# succeeded. A cancelled run still bills its minutes and its Vercel build still finishes (Vercel builds what was
+# uploaded), so the real saving is fewer pushes to main: land approved changes together (docs/WORKING_TOGETHER.md).
 name: Deploy production
 
 on:
@@ -36,11 +42,9 @@ env:
 
 jobs:
   deploy:
-    name: Vercel (production)
+    name: Site (Vercel) + worker (Trigger.dev)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      worker: ${{ steps.worker.outputs.deploy }}
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
@@ -87,10 +91,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: npm
 
-      - run: npm i -g vercel@latest
-
-      - name: Deploy (Vercel builds — the project's env, sensitive values included, is complete only on Vercel's builder)
+      - name: Start the site's deploy (Vercel builds — the project's env, sensitive values included, is complete only on Vercel's builder)
         # AD1 (2026-11-28): no git metadata goes up. On Pro, Vercel BLOCKS a deploy whose commit author is not on the Vercel
         # team (Adam's HA1 push, 568d5f2), and every seat costs $20/month. Who may ship is decided by push access to main on
         # GitHub; the deployment is the token's. The commit stays findable through the meta "commit" and the run summary.
@@ -99,37 +102,45 @@ jobs:
         # has no Vercel seat, so it cannot set them in the project. All four are read at request time on the server, so no
         # --build-env. A missing secret adds no flag (the deploy is then exactly as before; never an empty variable). Daniel
         # / Fable may instead set the four in the Vercel project and delete these flags (docs/changes/2026-12-05-voice-env-through-action.md).
+        # DB1: the deploy runs BESIDE the next step (the worker's `npm ci`) and is waited for in the step after it. It goes
+        # up from a copy of the commit's files with no .git (`git archive`), so the checkout stays whole for the worker.
         env:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           CLAUDE_GATEWAY_URL: ${{ secrets.CLAUDE_GATEWAY_URL }}
           CLAUDE_GATEWAY_TOKEN: ${{ secrets.CLAUDE_GATEWAY_TOKEN }}
           RV_PREVIEW_EMAILS: ${{ secrets.RV_PREVIEW_EMAILS }}
         run: |
-          rm -rf .git
+          mkdir -p "$RUNNER_TEMP/site"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/site"
           rv=()
           for n in ELEVENLABS_API_KEY CLAUDE_GATEWAY_URL CLAUDE_GATEWAY_TOKEN RV_PREVIEW_EMAILS; do
             if [ -n "${!n}" ]; then rv+=(--env "$n=${!n}"); fi
           done
-          url=$(vercel deploy --prod --archive=tgz --yes --token="$VERCEL_TOKEN" --meta commit="$GITHUB_SHA" --meta actor="$GITHUB_ACTOR" "${rv[@]}")
-          echo "Production deployment: $url (${GITHUB_SHA:0:7})" >> "$GITHUB_STEP_SUMMARY"
+          # its own output files and no terminal, so this step ends at once and the deploy lives on beside the job's next steps
+          (
+            cd "$RUNNER_TEMP/site"
+            npm i -g vercel@latest &&
+              vercel deploy --prod --archive=tgz --yes --token="$VERCEL_TOKEN" --meta commit="$GITHUB_SHA" --meta actor="$GITHUB_ACTOR" "${rv[@]}" > "$RUNNER_TEMP/site.url"
+            echo $? > "$RUNNER_TEMP/site.exit"
+          ) > "$RUNNER_TEMP/site.log" 2>&1 < /dev/null &
 
-  worker:
-    name: Trigger.dev worker
-    needs: deploy
-    if: needs.deploy.outputs.worker == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
+      - name: The worker's packages (while Vercel builds)
+        if: steps.worker.outputs.deploy == 'true'
+        run: npm ci
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
+      - name: The site's deploy (waits for Vercel's build; its log)
+        # also after a failed `npm ci`: the site's deploy is already on its way, and the run must say how it ended
+        if: ${{ !cancelled() }}
+        run: |
+          for _ in $(seq 1 600); do [ -f "$RUNNER_TEMP/site.exit" ] && break; sleep 2; done
+          cat "$RUNNER_TEMP/site.log" 2>/dev/null || true
+          if [ ! -f "$RUNNER_TEMP/site.exit" ]; then echo "::error::the Vercel deploy did not end in 20 minutes"; exit 1; fi
+          code=$(cat "$RUNNER_TEMP/site.exit")
+          if [ "$code" != "0" ]; then echo "::error::the Vercel deploy failed (exit $code)"; exit 1; fi
+          echo "Production deployment: $(cat "$RUNNER_TEMP/site.url") (${GITHUB_SHA:0:7})" >> "$GITHUB_STEP_SUMMARY"
 
-      - run: npm ci
-
-      - name: Deploy the worker
+      - name: Deploy the worker (only after the site's deploy succeeded)
+        if: steps.worker.outputs.deploy == 'true'
         env:
           TRIGGER_ACCESS_TOKEN: ${{ secrets.TRIGGER_ACCESS_TOKEN }}
           TRIGGER_PROJECT_REF: ${{ vars.TRIGGER_PROJECT_REF }}
