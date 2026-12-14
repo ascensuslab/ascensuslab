@@ -95,6 +95,18 @@ async function boot(path: string, search: string, answer: "ok" | "401" | "503" |
   check("boot: after the tree's take (its mark) → only the list is read", [lateTree.calls.map((c) => c[0]), lateTree.tree.has, lateTree.treeAt], [[E.SAVED_EARLY_LIST_URL], false, undefined]);
   const both = await boot("/saved", "", "ok", { [K.listTaken]: true, [K.treeTaken]: true });
   check("boot: after both takes (or a drop) → nothing", [both.calls.length, both.threw], [0, false]);
+  const model = await import("@/lib/saved/model");
+  // SV3: an address with one of the Trending Hub's sorts starts that view's own read
+  for (const q of ["?sort=trending", "?sort=trending_now", "?sort=views", "?sort=likes&who=x"]) {
+    const o = await boot("/saved", q, "ok");
+    const u = o.calls.map((c) => c[0])[0];
+    check(`boot: /saved${q} starts the ranked view's read, its key = the page's URL (useSaved readSavedRank)`, [u, o.key, o.calls.length], [E.savedEarlyListUrl(q), E.savedRankUrl({ folder: null, recursive: false, sort: new URLSearchParams(q).get("sort")!, type: null, character: null, q: "", limit: model.LIST_PAGE }), 2]);
+  }
+  for (const q of ["?sort=views&type=reel", "?sort=trending&q=rain", "?sort=likes&character=x"]) {
+    const o = await boot("/saved", q, "ok");
+    check(`boot: /saved${q}: the tree alone (the page asks for exactly that view)`, [o.calls.map((c) => c[0]), E.savedEarlyListUrl(q)], [[E.SAVED_FOLDERS_URL], null]);
+  }
+  check("boot: its sorts = model.ts isRankSort's; any other address = the plain list", [[...E.SAVED_EARLY_RANKS], E.savedEarlyListUrl("?sort=posted&type=reel")], [model.SORTS.filter(model.isRankSort), E.SAVED_EARLY_LIST_URL]);
   check("boot: no `this`, no sloppy-only code (strict module)", /\bthis\b/.test(E.SAVED_EARLY_BOOT), false);
 }
 

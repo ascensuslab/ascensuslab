@@ -230,14 +230,18 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   ones are the Trending Hub's: `model.sortEntries` calls `lib/trending/order.ts` `orderIds` (multiplier × engagement nudge, worn by age
   for Trending now; views per hour when no save in the list has a multiplier) on `item.stats`, the numbers the tile shows: the stored
   Hub row's, read with the list. A picture = its post's. Without the number: last; ties: saved newest. Outputs have no numbers: they
-  stay in their own block, saved newest. The grid keeps Saved newest until every reel is in, then takes its order ONCE (a page that fails: what is
-  in is ranked); a write's re-read brings back the whole loaded window first (`useSaved.readSavedWindow`). Posted newest = the Hub's Latest (SV2):
+  stay in their own block, saved newest. Posted newest = the Hub's Latest (SV2):
   a reel by `stats.posted_at`, else the day it was added; an output by the day it was made.
+- **The four Hub sorts are ordered by the server (SV3, 2026-12-14; `docs/changes/2026-12-14-sv3-saved-fast-rank.md`):** `GET /api/saved/items?sort=…&order=1`
+  = the first page + the whole order as ids (`model.SavedRank`), made by `store.rankSaved` from light columns (`db.rankRows`) with the model's own
+  functions, Type / Character / search applied; `POST /api/saved/page` = the next pages by those ids; `POST /api/saved/viral` = the ↗ after the
+  tiles (Most viewed / Most liked). The grid (`useSavedRank`, `savedRank.ts`) shows `SavedWait`'s skeleton until the order is in, never another
+  order first; a list loaded whole is ordered in the browser. The popover's filters stay the browser's. Goldens: `saved-rank:golden`.
 - **The ↗ of a followed profile's reel (SV2, 2026-12-14; `docs/changes/2026-12-14-sv2-saved-viral.md`):** the mirror sends none, so the
   list's read computes the Hub's own number (`db.viral` → `lib/trending/libraryHistory.ts`: the profile's whole library through
   `stored.ts readLibraryRows`, `libraryMultipliersRaw`, rounded to 0.1 as the badge) and puts it in `item.stats.viral_multiplier`: the
-  tile shows it, both Trending sorts rank on it. It comes WITH the page, never after. A multiplier the mirror sent is kept; no views, a
-  profile no longer followed or a failed read → none. Libraries are kept 10 min per server instance; Server-Timing's `viral` says the cost.
+  tile shows it, both Trending sorts rank on it. It comes WITH the page (SV3: after the tiles under Most viewed / Most liked). A multiplier the mirror sent is kept; no views, a
+  profile no longer followed or a failed read → none. Libraries are kept 10 min per server instance and shared between instances (SV3, Next's data cache: fresh 30 min, ≤ 24 h old); Server-Timing's `viral` says the cost.
 - Empty: "Save reels from Trending Hub into folders of your own. Nothing is copied twice." + New folder; an empty folder
   "Nothing in this folder yet." (LT1, 2026-11-04: the page is named "Trending Hub" wherever a user reads it.)
 - **Pages (LT1, 2026-11-04):** the tab reads the list in pages of 120 in the default order (the server reads only that

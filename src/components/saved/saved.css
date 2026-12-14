@@ -45,6 +45,9 @@ span.svd-cv{cursor:default}
 .fd-head.svd-outh{height:28px;box-sizing:border-box;flex-direction:row;align-items:center;gap:5px;padding:0 14px}
 /* LT1: the next page's sentinel (1 px, under the reels or the outputs — SavedPage's IntersectionObserver watches it) */
 .svd-more{height:1px;flex:none}
+/* SV3: a sort's order on its way: the site's sheen in the reels' boxes */
+.svd-wait .c{position:relative;aspect-ratio:9/16;background:var(--m-tile);overflow:hidden}
+.svd-wait.square .c{aspect-ratio:1/1}
 
 /* header row 1: Saved / Anna / walking reels · the meta */
 .svd-crumb{display:flex;align-items:center;gap:8px;min-width:0;font-size:20px;font-weight:600;letter-spacing:-0.015em;white-space:nowrap}

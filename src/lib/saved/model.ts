@@ -41,6 +41,8 @@ import { mediaFamilyOf, typeOfExt } from "@/lib/mediaTypes";
 // ── the words ──
 export const SAVED_COPY = {
   title: "Saved",
+  /** SV3: the count's place while a sort's order is not here yet (the grid shows its skeleton) */
+  loading: "Loading…",
   /** "{n} saved in {m} folders" as soon as an output is in it — SV3b (B7): the tree counts SAVES (an output's save = its
    *  row: a swap ×4 is ONE save, four tiles), so it never says "outputs"; reels alone → "12 reels in 3 folders" */
   meta: (reels: number, folders: number, outputs = 0) =>
@@ -217,6 +219,9 @@ export type SavedRankSort = "trending_now" | "trending" | "views" | "likes";
 export type SavedSort = "saved" | SavedRankSort | "posted" | "length";
 /** the menu's order; the first is the default (never in the URL) */
 export const SORTS: readonly SavedSort[] = ["saved", "trending_now", "trending", "views", "likes", "posted", "length"];
+/** SV3: the whole order of a ranked view: the entries' ids (entryIdOf) and the outputs' row ids. `viral` = each entry's
+ *  multiplier (beside `entries`; null = none) under the two Trending sorts, which rank on it */
+export type SavedRank = { entries: string[]; outputs: string[]; viral?: (number | null)[] };
 export const isRankSort = (s: SavedSort): s is SavedRankSort => s === "trending_now" || s === "trending" || s === "views" || s === "likes";
 /** "output" = the user's own outputs only (Reels / Carousels leave them out) */
 export type SavedType = "reel" | "carousel" | "output";
@@ -1019,16 +1024,32 @@ export function readUnsaveBody(b: unknown): Read<{ folder_id: string | null; ids
 export const LIST_MAX = 1000;
 /** one page of the Saved tab (the route's default `limit`) */
 export const LIST_PAGE = 60;
-export function readListQuery(sp: URLSearchParams): { folder: string | null; recursive: boolean; filters: SavedFilters; offset: number; limit: number } {
+/** `&order=1` = the whole order in the answer too; `&now=` = Trending now's clock (ms; SV3: the page's own, one for every read) */
+export function readListQuery(sp: URLSearchParams): { folder: string | null; recursive: boolean; filters: SavedFilters; offset: number; limit: number; order?: boolean; now?: number } {
   const u = readSavedUrl(sp);
   const r = sp.get("recursive");
   const limit = Number(sp.get("limit"));
   const offset = Number(sp.get("offset"));
+  const now = Number(sp.get("now"));
   return {
     folder: u.folder,
     recursive: r === "1" || r === "true",
     filters: { type: u.type, character: u.character, sort: u.sort, q: u.q },
     offset: Number.isSafeInteger(offset) && offset > 0 ? offset : 0,
     limit: Number.isInteger(limit) && limit >= 1 ? Math.min(limit, LIST_MAX) : LIST_PAGE,
+    ...(sp.get("order") === "1" ? { order: true } : {}),
+    ...(Number.isSafeInteger(now) && now > 0 ? { now } : {}),
   };
+}
+/** POST /api/saved/page { folder, recursive, ids, generation_ids }: a page of an order the reader holds, ≤ LIST_MAX of each */
+export function readPageBody(b: unknown): Read<{ folder: string | null; recursive: boolean; ids: string[]; generation_ids: string[] }> {
+  if (!isObj(b)) return { error: SAVED_ERR.badBody("{ folder, recursive?, ids, generation_ids }") };
+  if (b.folder != null && !isUuid(b.folder)) return { error: SAVED_ERR.noFolder };
+  const none = (v: unknown) => v == null || (Array.isArray(v) && !v.length);
+  const ids = none(b.ids) ? [] : readIds(b.ids, LIST_MAX);
+  const gens = none(b.generation_ids) ? [] : readGenIds(b.generation_ids, LIST_MAX);
+  if (!ids) return { error: SAVED_ERR.badIds(LIST_MAX) };
+  if (!gens) return { error: SAVED_ERR.badGenIds(LIST_MAX) };
+  if (!(ids.length + gens.length)) return { error: SAVED_ERR.noTargets };
+  return { ok: { folder: b.folder ? String(b.folder).toLowerCase() : null, recursive: b.recursive === true, ids, generation_ids: gens } };
 }

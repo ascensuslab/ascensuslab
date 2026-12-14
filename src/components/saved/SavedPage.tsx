@@ -26,8 +26,9 @@
 // at a time; a page joins only where the loaded ones end — appendSavedPage). A filter, a sort or Select all needs every
 // entry: the rest loads first (pages of LIST_MAX). A write's re-read keeps the loaded window (up to LIST_MAX) so the grid
 // does not shrink under the reader.
-// SV1 (2026-12-14): Sort also ranks as the Trending Hub does (model isRankSort). The grid keeps Saved newest until every
-// reel is in, then takes its order once; a write's re-read brings the whole loaded window back before it shows.
+// SV1 (2026-12-14): Sort also ranks as the Trending Hub does (model isRankSort). SV3: the server makes that order
+// (useSavedRank) and the next pages are read by its ids; the grid shows its skeleton until the order is in, and a write's
+// re-read brings the whole loaded window back before it shows.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -54,6 +55,9 @@ import { selectModeOn } from "@/lib/ui/useHold";
 import { LIST_MAX, LIST_PAGE, MORE_NONE, SAVED_COPY, SORTS, appendSavedPage, ctPasses, entryIdOf, entryMedia, entryPasses, filterEntries, findNode, isRankSort, keepPassing, moreCount, outputPasses, readSavedUrl, savedSearch, signedSaveOf, sortEntries, usableMore, windowedList, type SavedEntry, type SavedEntryFile, type SavedMore, type SavedMoreCtx, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { pinnedOf } from "@/lib/saved/pinned";
 import { SAVED_DROP_COPY, SV_AUDIT_COPY, ancestorsOf, countTextOf, dragDataOf, dragItemsOf, dropPlanOf, moveDetailOf, moveGroupsOf, outSavesOf, readDragData, remadeOf, runsOfEntry, saveCharacterOf, selectAllMissingOf, type DragItems, type OutTile } from "@/components/saved/savedView";
+import { unionOf } from "@/components/saved/savedRank";
+import { useSavedRank } from "@/components/saved/useSavedRank";
+import SavedWait from "@/components/saved/SavedWait";
 import { SAVED_SORT_TIP, SAVED_SORT_WORD } from "@/components/saved/savedSort";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
@@ -139,7 +143,12 @@ const TYPE_OPTS = [
 ];
 type TypeKey = "reel" | "carousel" | "output";
 
-type ListState = { key: string; data: ListAnswer | null; error: string | null; setup: boolean };
+/** `tick` = the re-read count it was read at */
+type ListState = { key: string; tick: number; data: ListAnswer | null; error: string | null; setup: boolean };
+const NO_LIST: ListState = { key: "", tick: -1, data: null, error: null, setup: false };
+const entriesOf = (d: ListAnswer | null | undefined) => d?.entries;
+const outputsOf = (d: ListAnswer | null | undefined) => d?.outputs;
+const outputIdOf = (o: SavedOutput) => o.row.id;
 /** one Saved entry as a row — `item.id` = the ENTRY's id (a picture `<id>#<n>`; every set verb and route takes it),
  *  `post` = the post's / reel's own id, `slide` = the picture (0-based; null = the whole post / a reel), `file` = a
  *  picture's own stored file (SV2b — entryMedia shows it first; null = read by position, as before) */
@@ -211,40 +220,59 @@ export default function SavedPage() {
   const node = findNode(folders, url.folder);
   const sub = !!url.folder && prefs.sub;
   const listKey = `${url.folder ?? ""}|${sub ? 1 : 0}`;
-  const [list, setList] = useState<ListState>({ key: "", data: null, error: null, setup: false });
+  const [list, setList] = useState<ListState>(NO_LIST);
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
   // SV1 audit: outputs filed from anywhere (an edit saved from the lightbox, the Studio's Save, the Feed) — the list again
   useEffect(() => onOutputsChanged(() => reload()), [reload]);
-  // the window loaded so far — a re-read (a write's reload) keeps it, up to LIST_MAX; a new folder starts at a page
-  const loaded = useRef<{ key: string; n: number }>({ key: "", n: 0 });
+  // what Trash restores shows on the way out: every list read before it is read again
   useEffect(() => {
-    loaded.current = { key: list.key, n: list.data ? list.data.offset + list.data.limit : 0 };
+    if (trashView) queueMicrotask(reload);
+  }, [trashView, reload]);
+  // the window loaded so far — a re-read (a write's reload) keeps it, up to LIST_MAX; a new folder starts at a page
+  const loaded = useRef<{ key: string; tick: number; n: number }>({ key: "", tick: -1, n: 0 });
+  useEffect(() => {
+    loaded.current = { key: list.key, tick: list.tick, n: list.data ? list.data.offset + list.data.limit : 0 };
   }, [list]);
-  // SV1: under a Trending Hub sort the re-read brings back every page that was loaded (the order would jump otherwise)
+  // SV3: a Trending Hub sort = the server's own order and its pages (useSavedRank), unless the whole list is loaded
+  // already: then it is ranked here, at once. The grid shows tiles only in their final order (`waiting` till then)
   const ranked = isRankSort(url.sort);
+  const [pagesIn, setPagesIn] = useState(0);
+  const onPage = useCallback(() => setPagesIn((n) => n + 1), []);
+  /** a ranked answer that is the whole list serves every sort; another one leaves no list read before the last write */
+  const onFresh = useCallback(
+    (whole: ListAnswer | null) => setList((l) => (whole ? { key: listKey, tick, data: whole, error: null, setup: false } : l.tick === tick ? l : NO_LIST)),
+    [listKey, tick],
+  );
+  const listWhole = list.key === listKey && !!list.data && !list.data.has_more;
+  const rank = useSavedRank({ url, recursive: sub, listKey, tick, off: trashView, listWhole, now, onFresh, onPage });
+  const fromList = rank.source === "list";
   const rankedNow = useRef(ranked);
   useEffect(() => {
     rankedNow.current = ranked;
   }, [ranked]);
   useEffect(() => {
-    if (trashView) return; // Saved › Trash reads its own (TrashView)
+    if (trashView || !fromList) return; // Saved › Trash reads its own (TrashView); a ranked view too
+    const was = loaded.current;
+    if (was.key === listKey && was.tick === tick) return; // back from a ranked view: it is here
     let on = true;
-    const keep = loaded.current.key === listKey ? loaded.current.n : 0;
+    // (SV1: ranked here, the re-read brings back the whole list and what was just added: the order would jump otherwise)
+    const keep = was.key !== listKey ? 0 : rankedNow.current ? Math.max(LIST_MAX, was.n + LIST_PAGE) : was.n;
     // SP-W5 16: the document's early first page when it is this read (useSaved readSavedFirst, lib/early/savedEarly.ts)
     readSavedFirst(url.folder, sub, { limit: Math.min(LIST_MAX, Math.max(LIST_PAGE, keep)) })
       .then((first) => (rankedNow.current ? readSavedWindow(first, url.folder, sub, keep) : first))
-      .then((data) => on && setList({ key: listKey, data, error: null, setup: false }))
+      .then((data) => on && setList({ key: listKey, tick, data, error: null, setup: false }))
       .catch((e: unknown) => {
         if (!on) return;
         const setup = !!(e as { setup?: boolean }).setup;
-        setList((l) => ({ key: listKey, data: l.key === listKey ? l.data : null, error: setup ? null : e instanceof Error ? e.message : String(e), setup }));
+        setList((l) => ({ key: listKey, tick, data: l.key === listKey ? l.data : null, error: setup ? null : e instanceof Error ? e.message : String(e), setup }));
       });
     return () => {
       on = false;
     };
-  }, [url.folder, sub, listKey, tick, trashView]);
-  const data = list.key === listKey ? list.data : null;
+  }, [url.folder, sub, listKey, tick, trashView, fromList]);
+  const data = !fromList ? rank.data : list.key === listKey ? list.data : null;
+  const listError = fromList ? list.error : rank.error;
   const entries: SavedEntry[] | null = data?.entries ?? null;
   // who saved it — team mode only (useTeam().mode: ≥ 2 people): the tile's bookmark tag and the opened item's line; the
   // names = the seed's live people + the answer's `people` (removed ones too — what they saved stays signed)
@@ -257,12 +285,16 @@ export default function SavedPage() {
   // more pages to read (either list); `reelsMore` = the reels' own list goes on (the sentinel sits under the reels)
   const hasMore = !!data?.has_more;
   const reelsMore = !!data && data.offset + data.limit < data.entry_total;
-  // SV1: a Trending Hub sort ranks the whole list once — Saved newest until every reel is in (a page that fails: what is in)
-  const [pageFailed, setPageFailed] = useState<string | null>(null);
-  const gridSort: SavedSort = ranked && reelsMore && pageFailed !== listKey ? "saved" : url.sort;
+  // SV3: nothing to show yet and a sort asked for it (also the way back to Saved newest from a ranked view)
+  const waiting = !trashView && !data && !listError && (ranked || rank.seen.length > 0);
   // the folder's own outputs (none in Trash — the server leaves them out)
-  const outputs: SavedOutput[] | null = useMemo(() => (list.key === listKey && list.data ? (list.data.outputs ?? []) : null), [list, listKey]);
-  const setup = tree.setup || list.setup;
+  const outputs: SavedOutput[] | null = useMemo(() => (data ? (data.outputs ?? []) : null), [data]);
+  const setup = tree.setup || (fromList ? list.setup : rank.setup);
+  // everything this folder's reads brought (the view on screen first): a pick stays known when the sort changes
+  const known = useMemo(() => {
+    const reads = [data, list.key === listKey && list.tick === tick ? list.data : null, ...rank.seen.filter((v) => v.tick === tick && v.key.startsWith(`${listKey}|`)).map((v) => v.data)];
+    return { entries: unionOf(entryIdOf, ...reads.map(entriesOf)), outputs: unionOf(outputIdOf, ...reads.map(outputsOf)) };
+  }, [data, list, listKey, tick, rank.seen]);
 
   // the folder's branch opens by itself (the URL's folder, or one picked in a sheet)
   const openSet: ReadonlySet<string> = useMemo(() => new Set([...open, ...ancestorsOf(folders, url.folder)]), [open, folders, url.folder]);
@@ -281,9 +313,9 @@ export default function SavedPage() {
   const char = charOf(url.character);
 
   // the posts / reels once each (a post and its picture share one)
-  const items = useMemo(() => [...new Map((entries ?? []).map((e) => [e.item.id, e.item])).values()], [entries]);
+  const items = useMemo(() => [...new Map(known.entries.map((e) => [e.item.id, e.item])).values()], [known]);
   // the entries by their id (`<id>` / `<id>#<n>`)
-  const byId = useMemo(() => new Map((entries ?? []).map((e) => [entryIdOf(e), e])), [entries]);
+  const byId = useMemo(() => new Map(known.entries.map((e) => [entryIdOf(e), e])), [known]);
   // OG1: a save is a Trending item — its tile carries the use badge (a whole post counts any of its pictures); a click
   // opens the original and what was made from it
   const uses = useOriginalUses();
@@ -302,7 +334,7 @@ export default function SavedPage() {
   // one row per entry; a reel's For = the character it was saved for, else its own mapped one (Trending's rule)
   const rows: EntryRow[] = useMemo(() => {
     const base = new Map(reelRowsOf(items, chars, prof.profiles, marks).map((r) => [r.item.id, r]));
-    return (entries ?? []).flatMap((e) => {
+    return known.entries.flatMap((e) => {
       const r = base.get(e.item.id);
       if (!r) return [];
       const c = e.saves[0]?.character_id ?? null;
@@ -310,13 +342,13 @@ export default function SavedPage() {
       const id = entryIdOf(e);
       return [{ ...r, ...(sc ? { character: sc } : {}), item: id === r.item.id ? r.item : { ...r.item, id }, post: r.item.id, slide: e.slide, file: e.file ?? null }];
     });
-  }, [entries, items, chars, prof.profiles, marks]);
+  }, [known, items, chars, prof.profiles, marks]);
   const rowById = useMemo(() => new Map(rows.map((r) => [r.item.id, r])), [rows]);
 
   // ── the outputs (the Feed's tiles, in the view's sort) ──
   const charNames = useMemo(() => new Map(chars.map((c) => [c.id, c.name])), [chars]);
-  const outByRow = useMemo(() => new Map((outputs ?? []).map((o) => [o.row.id, o])), [outputs]);
-  const outAll = useMemo(() => tilesOf(outputs ?? []), [outputs]);
+  const outByRow = useMemo(() => new Map(known.outputs.map((o) => [o.row.id, o])), [known]);
+  const outAll = useMemo(() => tilesOf(known.outputs), [known]);
   // SB2: the outputs' runs (the Feed's read, shared) — what each was made from, for the lightbox's Side by side
   const outJobs = useMemo(() => outAll.map((it) => it.job), [outAll]);
   const outRuns = useFeedRuns(outJobs);
@@ -376,15 +408,16 @@ export default function SavedPage() {
     [flt, today, makers, byId, rowById, withChar, marksRead, usesRead, madeOf, remadeRunsOf],
   );
   const keptEntries = useMemo(() => {
-    const list = entries ? sortEntries(filterEntries(entries, url), gridSort, now) : [];
+    // (a ranked view comes filtered and in its final order: it is never ordered again here)
+    const list = !entries ? [] : fromList ? sortEntries(filterEntries(entries, url), url.sort, now) : entries;
     return moreOn ? keepPassing(list, (e) => entryPasses(e, moreCtx)) : { kept: list, unread: 0 };
-  }, [entries, url, gridSort, now, moreOn, moreCtx]);
+  }, [entries, url, fromList, now, moreOn, moreCtx]);
   const shown: EntryRow[] = keptEntries.kept.map((e) => rowById.get(entryIdOf(e))).filter((r): r is EntryRow => !!r);
   const keptOutputs = useMemo(() => {
-    const list = outputs ? sortOutputs(filterOutputs(outputs, url, charNames), url.sort) : [];
+    const list = !outputs ? [] : fromList ? sortOutputs(filterOutputs(outputs, url, charNames), url.sort) : outputs;
     const k = moreOn ? keepPassing(list, (o) => outputPasses(o, moreCtx)) : { kept: list, unread: 0 };
     return { tiles: tilesOf(k.kept), unread: k.unread };
-  }, [outputs, url, charNames, moreOn, moreCtx]);
+  }, [outputs, url, fromList, charNames, moreOn, moreCtx]);
   const ctStateOf = ct.stateOfTile;
   const keptTiles = useMemo(() => (flt.ct ? keepPassing(keptOutputs.tiles, (it) => ctPasses(flt.ct, ctStateOf(it.key))) : { kept: keptOutputs.tiles, unread: 0 }), [keptOutputs, flt.ct, ctStateOf]);
   const outItems = keptTiles.kept;
@@ -933,18 +966,19 @@ export default function SavedPage() {
   // the next page: the sentinel's LIST_PAGE, the rest at LIST_MAX (a filter, a sort, Select all) — one read at a time; it
   // joins the loaded pages only where they end (a page read before a re-read is dropped)
   const paging = useRef(false);
-  // every page that came (joined or dropped) makes the observer and the rest's loop look again; a failed one does not (no
+  // every page that came (joined or dropped; `pagesIn`, above) makes the observer and the rest's loop look again; a failed one does not (no
   // loop on a server that keeps refusing — the next scroll asks again)
-  const [pagesIn, setPagesIn] = useState(0);
+  const nextRanked = rank.next;
   const fetchPage = useCallback(
     (limit: number) => {
+      if (!fromList) return nextRanked(limit);
       if (!data?.has_more || paging.current) return;
       paging.current = true;
       const key = listKey;
       readSavedList(url.folder, sub, { offset: data.offset + data.limit, limit })
         .then((page) => {
           paging.current = false;
-          setPagesIn((n) => n + 1);
+          onPage();
           setList((l) => {
             const joined = l.key === key && l.data ? appendSavedPage(l.data, page) : null;
             return joined ? { ...l, data: joined } : l;
@@ -953,10 +987,9 @@ export default function SavedPage() {
         .catch(() => {
           // a page that did not come: the sentinel asks again when it next comes into view (Select all: a second press)
           paging.current = false;
-          setPageFailed(key);
         });
     },
-    [data, listKey, url.folder, sub],
+    [data, listKey, url.folder, sub, fromList, nextRanked, onPage],
   );
   // the grid's end in view (800 px ahead, in the scroller) → the next page; the observer is made again with every page,
   // so a sentinel still in view after one asks for the next
@@ -973,7 +1006,8 @@ export default function SavedPage() {
     return () => io.disconnect();
   }, [sentinel, fetchPage, pagesIn]);
   // a filter, a sort or Select all works on every entry: the rest loads first, a page after the other
-  const filtering = !windowedList({ type: url.type, character: url.character, q, more: flt }, url.sort);
+  // (SV3: a ranked view is the whole list's already, Type / Character / search included: only the popover's read it all)
+  const filtering = fromList ? !windowedList({ type: url.type, character: url.character, q, more: flt }, url.sort) : moreOn > 0;
   // SV1 audit: `Select all {n}` counts what is not read yet too (Select all takes every entry and output)
   const notLoaded = selectAllMissingOf(data && hasMore ? { filtering, entryTotal: data.entry_total, entriesLoaded: data.entries.length, outputTotal: data.output_total, outputsLoaded: (data.outputs ?? []).length } : null);
   const more: SetMore = { ...outMore, allN: outMore.allN + notLoaded };
@@ -1024,7 +1058,7 @@ export default function SavedPage() {
   const countShown = !entries
     ? ""
     : countTextOf({ paged: hasMore && !filtering && !!data, entriesShown: shown.length, rowsShown: outRowsShown, tilesShown: outItems.length, entryTotal: data?.entry_total ?? 0, outputTotal: data?.output_total ?? 0, outputsLoaded: (outputs ?? []).length });
-  const countText = unread > 0 ? `${countShown} · ${SAVED_COPY.notChecked(unread)}` : countShown;
+  const countText = waiting ? SAVED_COPY.loading : unread > 0 ? `${countShown} · ${SAVED_COPY.notChecked(unread)}` : countShown;
   const meta = tree.folders ? SAVED_COPY.meta(tree.reels, tree.folderCount, tree.outputs) : "";
   const sortDrop = (
     <Drop label={SAVED_SORT_WORD[url.sort]} chosen={url.sort !== "saved"} title={SAVED_SORT_TIP[url.sort]} control="sort">
@@ -1146,6 +1180,8 @@ export default function SavedPage() {
 
   const cols = TR_COLS[prefs.zoom] ?? TR_COLS[TR_COLS_DEFAULT];
   const noFolders = !!tree.folders && tree.folders.length === 0;
+  // a ranked view answered what its Type / Character / search leave: nothing left is not an empty folder
+  const narrowed = !fromList && !!(url.type || url.character || url.q.trim());
   const body = trashView ? (
     trash.body
   ) : setup ? (
@@ -1153,14 +1189,16 @@ export default function SavedPage() {
       <b>{SAVED_COPY.setup}</b>
       <span>{SAVED_COPY.setupDetail}</span>
     </div>
-  ) : list.error && !entries ? (
+  ) : waiting ? (
+    <SavedWait cols={cols} square={prefs.shape === "square"} phone={phone} />
+  ) : listError && !entries ? (
     <div className="tr-empty">
-      <span>{list.error}</span>
+      <span>{listError}</span>
       <button type="button" onClick={reload}>
         Reload
       </button>
     </div>
-  ) : noFolders && entries && !hasMore && entries.length === 0 && outputs?.length === 0 ? (
+  ) : noFolders && !narrowed && entries && !hasMore && entries.length === 0 && outputs?.length === 0 ? (
     <div className="svd-empty" data-saved-empty="none">
       <p>{SAVED_COPY.emptyAll}</p>
       <button
@@ -1177,7 +1215,7 @@ export default function SavedPage() {
         {SAVED_COPY.newFolderPlain}
       </button>
     </div>
-  ) : entries && !hasMore && entries.length === 0 && outputs?.length === 0 ? (
+  ) : entries && !hasMore && entries.length === 0 && outputs?.length === 0 && !narrowed ? (
     <div className="tr-empty" data-saved-empty="folder">
       <span>{url.folder ? SAVED_COPY.emptyFolder : SAVED_COPY.emptyAll}</span>
     </div>
