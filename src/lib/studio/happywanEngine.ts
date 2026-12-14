@@ -39,7 +39,7 @@ export const HW_WORDS = {
   /** OF1: the Inputs popup's note — the prompt there is before Gemini's read */
   readNote: "During the run Gemini 3.8 Flash reads her pictures (a small call on your OpenRouter key): it grades her body into the BODY line, writes how she wears the outfit into the OUTFIT line, sorts each picture you added (face, bust, body, back or other), puts an outfit without a Library description in words and says what each prop replaces in the reel. The FACE, BODY, OUTFIT, PROPS and OTHER lines then follow what it read.",
   /** ET2: the Scene description's ? (Depth map, Depth map + face, 3D previs) */
-  sceneTip: "These drivers are grey, so HappyWan can't see the room's colours or light. On: Gemini 3.8 Flash watches the reel during the run and writes one sentence about its place, colours and light into the prompt (a small call on your OpenRouter key). Off: no Gemini.",
+  sceneTip: "On: Gemini 3.8 Flash watches the reel during the run and writes its place, colours and light into the prompt, each place in order when the reel moves to another (a small call on your OpenRouter key). The grey drivers need it most: HappyWan can't see the room's colours or light in them. Off: no Gemini.",
 } as const;
 
 /** HFD5 (the owner 12-13 06:08Z: "it should show the previews … a small preview"): a control's clip in the Control
