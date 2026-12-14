@@ -174,6 +174,12 @@ export function feedSetOf(jobs: readonly Job[]): Job[] {
   const base = new Set(galleryOf(jobs));
   return jobs.filter((j) => base.has(j) || isUpscaleRow(j) || isCarouselJob(j));
 }
+/** SV9: Saved's set: the Feed's, and any other finished row with a file — what was saved always has its tile, whatever the
+ *  row's shape (its folder counts it) */
+function savedSetOf(jobs: readonly Job[]): Job[] {
+  const base = new Set(feedSetOf(jobs));
+  return jobs.filter((j) => base.has(j) || (j.status === "done" && (j.images ?? []).some(Boolean)));
+}
 const byNewest = (list: readonly Job[]): Job[] => [...list].sort((a, b) => b.startedAt - a.startedAt);
 
 /** A row made by a bar has no workflow; it carries the name of the system workflow that does its work. */
@@ -304,14 +310,19 @@ export function withRunFrom(items: readonly FeedItem[], runs: FeedRuns): FeedIte
   });
 }
 
+/** SV9: the outputs of Saved's rows (Saved › Trash too): every one of savedSetOf, no runs read — each output its own. */
+export const savedItemsOf = (jobs: readonly Job[]): FeedItem[] => feedItemsOf(jobs, new Map(), [], [], undefined, savedSetOf);
+
 /** Every output of the feed, in the page's order (see the header); `queued` = the runs that draw a queued card
- *  (queuedRuns.ts shownQueued); `knownParents` = the batch of every child the open runs know (queuedParentsOf). */
+ *  (queuedRuns.ts shownQueued); `knownParents` = the batch of every child the open runs know (queuedParentsOf); `setOf` =
+ *  the rows drawn (the Feed's set; Saved's: savedItemsOf). */
 export function feedItemsOf(
   jobs: readonly Job[],
   runs: FeedRuns,
   characters: readonly CharacterWithAssets[] = [],
   queued: readonly QueuedCard[] = [],
   knownParents?: ReadonlyMap<string, string>,
+  setOf: (jobs: readonly Job[]) => Job[] = feedSetOf,
 ): FeedItem[] {
   const parents = new Map(parentsOf(runs));
   for (const [child, batch] of knownParents ?? []) if (!parents.has(child)) parents.set(child, batch);
@@ -320,7 +331,7 @@ export function feedItemsOf(
     cards.set(queuedKeyOf(c.run), c);
     if (c.run.parent) parents.set(c.run.id, c.run.parent);
   }
-  const set = feedSetOf(jobs);
+  const set = setOf(jobs);
   // each run's first row (its oldest) — its first output takes the run's key as its React key
   const firstOfRun = new Map<string, Job>();
   for (const j of set) {

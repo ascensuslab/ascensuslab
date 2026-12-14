@@ -19,7 +19,7 @@
 //     conditional on the provider_job_id this settle read (ownWrite).
 //   - video: its still (<key>.poster.jpg, posterServer.ensurePoster) is made AFTER the mirror and BEFORE the flip, so
 //     the card's first paint finds it; a null never holds the flip.
-//   - model run (readRunParams): the model's own result path; EVERY output mirrored to <r2_prefix>/output_<i>.<ext>, then
+//   - model run (readWholeRun): the model's own result path; EVERY output mirrored to <r2_prefix>/output_<i>.<ext>, then
 //     ONE terminal write (image_urls + params.run.outputs); any output that cannot be saved holds the row (past 2 h it
 //     fails); the words never name the provider (runWords).
 
@@ -28,7 +28,7 @@ import { getPrediction, type AtlasPrediction } from "@/lib/atlas";
 import { getActiveAtlasKey, getAtlasKeyById } from "@/lib/atlasKeyStore";
 import { isDeclinedReason, readCarouselParams, slideName } from "@/lib/carousel/types";
 import { readUpscaleParams } from "@/lib/jobs";
-import { readRunParams, type RunParams } from "@/lib/models/types";
+import { readWholeRun, type RunParams } from "@/lib/models/types";
 import { mirrorVideoToR2, warmSettledThumbs } from "@/lib/faststart";
 import { ensurePoster } from "@/lib/posterServer";
 import { mirrorUrlToR2, streamUrlToR2 } from "@/lib/r2";
@@ -67,7 +67,7 @@ export function isWanRow(row: { provider_job_id?: string | null; params?: unknow
   if ((row.provider_job_id ?? "").startsWith(WAN_JOB_PREFIX)) return true;
   const p = row.params;
   if (!!p && typeof p === "object" && (p as { wan?: unknown }).wan === true) return true;
-  return readUpscaleParams(p) !== null || readCarouselParams(p) !== null || readRunParams(p) !== null;
+  return readUpscaleParams(p) !== null || readCarouselParams(p) !== null || readWholeRun(p) !== null;
 }
 
 /** A model run row's error words: the transport's own names for the provider rewritten (the rows' own data never names
@@ -160,7 +160,7 @@ async function settleWanRow(
   if (row.status === "completed" || row.status === "failed") return row.status;
   const age = Date.now() - atlasClockStart(row);
   const slide = readCarouselParams(row.params);
-  const run = readRunParams(row.params); // a model run: its own result path, outputs, limit, words
+  const run = readWholeRun(row.params); // a model run: its own result path, outputs, limit, words
   const ref = row.provider_job_id ?? "";
   if (!ref.startsWith(WAN_JOB_PREFIX)) {
     // inserted, but the function died before Atlas gave a prediction id
@@ -294,7 +294,7 @@ async function settleRun(
       for (const o of outputs) if (/\.(mp4|webm)$/i.test(o.url)) await ensurePoster(o.url);
       const at = new Date().toISOString();
       const params = stamped(row, source, at);
-      // readRunParams vouched for params.run being an object: merged, so a key it does not read survives
+      // readWholeRun vouched for params.run being an object: merged, so a key it does not read survives
       const runRaw = params.run as Record<string, unknown>;
       const { error } = await ownWrite(
         admin.from("generations").update({

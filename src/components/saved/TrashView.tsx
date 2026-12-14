@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import FeedGrid from "@/components/feed/FeedGrid";
-import { DEFAULT_SIZE, feedItemsOf, lightboxItemsOf, restorableItem, rowIdOf, sectionsOf, selectAllRows, setRow, toggleRow, type FeedRuns, type FeedShape } from "@/components/feed/feedItems";
+import { DEFAULT_SIZE, lightboxItemsOf, restorableItem, rowIdOf, savedItemsOf, sectionsOf, selectAllRows, setRow, toggleRow, type FeedShape } from "@/components/feed/feedItems";
 import { PhoneSelBarFrame, PhoneSelSummaryFrame, SetBarFrame } from "@/components/trending/TrendingSelect";
 import { toast } from "@/components/ui/feedback";
 import { mergeRows } from "@/lib/jobs";
@@ -20,7 +20,6 @@ import { PhoneSetCompareButton, PhoneSetDownloadButton, SetCompareButton, SetDow
 import CompareLightbox from "@/components/lightbox/CompareLightbox";
 import { useDownloadSet } from "@/components/feed/useDownloadSet";
 
-const NO_RUNS: FeedRuns = new Map();
 const NO_ROWS: ReadonlySet<string> = new Set();
 type State = { rows: TrashRowView[] | null; setup: boolean; error: string | null };
 
@@ -58,7 +57,7 @@ export function useTrashView({ on, phone, shape }: { on: boolean; phone: boolean
   }, [on, tick]);
 
   const jobs = useMemo(() => (state.rows ? mergeRows([], state.rows) : []), [state.rows]);
-  const items = useMemo(() => feedItemsOf(jobs, NO_RUNS), [jobs]);
+  const items = useMemo(() => savedItemsOf(jobs), [jobs]);
   const sections = useMemo(() => sectionsOf(items, "all", 0), [items]);
   const [sel, setSel] = useState<ReadonlySet<string>>(NO_ROWS);
   // SV4: the set in outputs (rows — a swap ×4 is one, as `{n} in Trash` counts them); `files` = the tiles (Download)

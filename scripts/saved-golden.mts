@@ -1321,6 +1321,29 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     ["f611f540-b949-410d-8dee-6a5d862420a5", "done", true],
   ]);
   check("LE5 the video edit's length (params.edit.duration) — sort by length, the Details' Length", [M.outputSecondsOf(video as never), M.outputSecondsOf(photo as never)], [12.24, 0]);
+
+  // SV9 (2026-12-14): a saved row always has its tile (Saved and its Trash: savedItemsOf) — a LatentSync video whose
+  // params.run carries no endpoint and no estimate, and a finished row of a shape nobody reads; the Feed keeps its own set
+  const { savedItemsOf } = await import("@/components/feed/feedItems");
+  const row = (n: number, over: Record<string, unknown>) => ({ ...photo, id: `00000000-0000-4000-8000-00000000000${n}`, mode: "model", model: "x/y", prompt: "", params: {}, ...over });
+  const lip = row(1, {
+    model: "wavespeed-ai/latentsync", image_urls: [up("3-lip.mp4")],
+    params: { run: { model: "wavespeed-ai/latentsync", name: "LatentSync · WaveSpeed", kind: "video", task: "lipsync", inputs: { video: up("r.mp4"), audio: up("a.mp3") }, characterId: "c1" }, workflow: { key: "lipsync", final: true, runId: "r1", stepId: "s1", attempt: 1 }, creditCost: 0 },
+  });
+  const odd = row(2, { params: { run: { model: "x/y" } }, image_urls: [up("4-odd.mp4")] });
+  const old = row(3, { mode: null, model: null, image_urls: [up("5-old.png")] });
+  const bare = row(4, { image_urls: null });
+  const ids = { photo: "b7533e10-03b7-4ca3-b28e-0850c0805982", video: "f611f540-b949-410d-8dee-6a5d862420a5" };
+  const of = (list: { job: { dbId?: string }; status: string; video: boolean }[]) => list.map((t) => [t.job.dbId, t.status, t.video]).sort();
+  const jobs = mergeRows([], [photo, video, lip, odd, old, bare] as never);
+  check("SV9 Saved: every finished row with a file has its tile, whatever its shape; one with no file has none", of(savedItemsOf(jobs)), of([
+    { job: { dbId: ids.photo }, status: "done", video: false }, { job: { dbId: ids.video }, status: "done", video: true },
+    { job: { dbId: lip.id }, status: "done", video: true }, { job: { dbId: odd.id }, status: "done", video: true }, { job: { dbId: old.id }, status: "done", video: false },
+  ]));
+  check("SV9 the Feed's set: the lip-sync too, not the unread shapes", of(feedItemsOf(jobs, new Map())).map((t) => t[0]), [lip.id, ids.photo, ids.video].sort());
+  const { readFileSync } = await import("node:fs");
+  const srcOf = (f: string) => readFileSync(f, "utf8");
+  check("SV9 Saved and its Trash draw their tiles with savedItemsOf", ["src/components/saved/SavedPage.tsx", "src/components/saved/TrashView.tsx"].map((f) => [/\bsavedItemsOf\(/.test(srcOf(f)), /\bfeedItemsOf\(/.test(srcOf(f))]), [[true, false], [true, false]]);
 }
 
 // ── (p) SV1 audit (2026-12-05 — docs/changes/2026-12-05-sv1-saved-audit-fixes.md): bulk writes in batches of 200 (the

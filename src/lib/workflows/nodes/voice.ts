@@ -16,7 +16,7 @@
 //            LatentSync: no video depth model on Atlas; the app's key, $0.005/s) — the clip as a grey depth video,
 //            copied to our storage. An in-between step: its outputs only, no generations row.
 import { isOwnStorageUrl } from "@/lib/media";
-import { RUN_MODE } from "@/lib/models/types";
+import { NO_ESTIMATE, RUN_MODE, type RunParams } from "@/lib/models/types";
 import { dubLanguageName } from "@/lib/dubbing/languages";
 import { DUB_V2_NAME, LATENTSYNC_MODEL, lipInfo, readVoiceAsk, stepError, type VoiceAsk } from "@/lib/voiceEngine/model";
 import { StepCallError, callStep } from "@/lib/voiceEngine/stepCall";
@@ -190,6 +190,7 @@ async function startVoice(ctx: NodeCtx, ask: VoiceAsk, turn: Turn | null): Promi
 
 const LIP = lipInfo("latentsync");
 const LIP_NAME = `${LIP.name} · ${LIP.via}`;
+const LIP_RATE = `≈ $${LIP.usdPerSecond}/s of video`;
 
 export const lipsyncNode: NodeDef = {
   kind: "lipsync",
@@ -208,7 +209,7 @@ export const lipsyncNode: NodeDef = {
     { key: "video", type: "video", description: "the lip-synced reel" },
     { key: "url", type: "text", description: "the same" },
   ],
-  estimate: () => ({ usd: 0, estimated: true, text: `≈ $${LIP.usdPerSecond}/s of video`, paidBy: "app" }),
+  estimate: () => ({ usd: 0, estimated: true, text: LIP_RATE, paidBy: "app" }),
   start: async (ctx, w): Promise<NodeStartResult> => {
     const video = typeof w.video === "string" ? w.video : "";
     const audio = typeof w.audio === "string" ? w.audio : "";
@@ -261,6 +262,21 @@ async function followLip(ctx: NodeCtx, w: Record<string, unknown>, video: string
   const id = ctx.generationId(0);
   const at = new Date(ctx.now()).toISOString();
   const characterId = typeof w.characterId === "string" && w.characterId ? w.characterId : (ctx.characterId ?? null);
+  // SV9: the whole shape models/run.ts writes (without its endpoint and estimate the Feed and Saved left the video out); the
+  // reel's length is not measured here, so the estimate gives the rate and no figure
+  const run: RunParams = {
+    model: LATENTSYNC_MODEL,
+    name: LIP_NAME,
+    kind: "video",
+    task: "lipsync",
+    endpoint: "generateVideo",
+    resultPath: "prediction",
+    inputs: { video, audio },
+    estimate: { ...NO_ESTIMATE, unit: "/s", text: LIP_RATE },
+    note: null,
+    characterId,
+    vertical: [],
+  };
   const { error } = await ctx.admin.from("generations").insert({
     id,
     user_id: ctx.userId,
@@ -272,7 +288,7 @@ async function followLip(ctx: NodeCtx, w: Record<string, unknown>, video: string
     prompt: "Dubbing + Lip-sync · LatentSync",
     params: {
       ...ctx.extraParams,
-      run: { model: LATENTSYNC_MODEL, name: LIP_NAME, kind: "video", task: "lipsync", inputs: { video, audio }, characterId },
+      run,
       creditCost: 0,
     },
     image_urls: [url],

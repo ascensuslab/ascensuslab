@@ -513,6 +513,31 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
         assert.deepEqual([calls, waits], [["lip"], []]);
       }
     });
+    await okA("SV9 · LatentSync's row carries the whole params.run (its endpoint, the rate and no made-up figure): the Feed and Saved show it", async () => {
+      const { readWholeRun } = await import("@/lib/models/types");
+      const { mergeRows } = await import("@/lib/jobs");
+      const { feedItemsOf, feedJobsOf } = await import("@/components/feed/feedItems");
+      const { runCostText } = await import("@/components/models/modelsView");
+      const made = reel.replace("/uploads/u/reel.mp4", "/generations/u/lip/out.mp4");
+      const routed = globalThis.fetch;
+      const rows: Record<string, unknown>[] = [];
+      globalThis.fetch = (async () => Response.json({ state: "done", url: made })) as typeof fetch;
+      try {
+        const ctx = Object.assign(ctxOf(), { generationId: () => "gen-1", extraParams: { workflow: { key: "lipsync", final: true, runId: "run-1", stepId: "step-1", attempt: 1 } }, admin: { from: () => ({ insert: async (r: Record<string, unknown>) => (rows.push(r), { error: null }) }) } });
+        given({});
+        assert.deepEqual(await lipsyncNode.resume!(ctx as never, { ...lipIn, characterId: HER }, { job: "lip-12345" }), { ok: true, generationId: "gen-1" });
+      } finally {
+        globalThis.fetch = routed;
+      }
+      const row = rows[0] as { params: Record<string, unknown>; status: string };
+      const run = readWholeRun(row.params);
+      assert.deepEqual([rows.length, row.status, run?.endpoint, run?.kind, run?.characterId], [1, "completed", "generateVideo", "video", HER]);
+      assert.deepEqual([run?.estimate.usd, run?.estimate.text, runCostText({ status: "done", params: row.params })], [0, "≈ $0.01/s of video", "per run"]);
+      assert.ok(!("atlasUsd" in row.params), "not on the user's Atlas key");
+      const at = new Date(0).toISOString();
+      const items = feedItemsOf(feedJobsOf(mergeRows([], [{ provider_job_id: null, error: null, created_at: at, ...row } as never])), new Map());
+      assert.deepEqual(items.map((i) => [i.status, i.video, i.url]), [["done", true, made]]);
+    });
     await okA("VE7 · her line: ElevenLabs' busy 429 is a wait, its quota and the person's daily cap are not", async () => {
       const { voiceEngineFailure } = await import("@/app/api/webhooks/voice-step/_failure");
       const { VoiceRequestError } = await import("@/lib/voice/sayServer");

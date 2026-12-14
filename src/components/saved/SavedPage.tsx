@@ -53,7 +53,7 @@ import FeedGrid from "@/components/feed/FeedGrid";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
 import { UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
 import { runsOf } from "@/lib/originals";
-import { feedItemsOf, lightboxItemsOf, rowIdOf, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem, type FeedRuns } from "@/components/feed/feedItems";
+import { lightboxItemsOf, rowIdOf, savedItemsOf, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem } from "@/components/feed/feedItems";
 import { useFeedRuns } from "@/components/feed/useFeedRuns";
 import { mergeRows } from "@/lib/jobs";
 import { saverName, saverRowOf, savedMetaOf } from "@/lib/team";
@@ -100,8 +100,7 @@ const keep = (k: string, v: string) => {
 };
 type Prefs = { shape: "rows" | "square"; zoom: number; sub: boolean };
 const NONE: ReadonlySet<string> = new Set();
-// the outputs' grid reads no runs (each output its own), and starts with no row picked
-const NO_RUNS: FeedRuns = new Map();
+// the outputs' grid starts with no row picked
 const NO_ROWS: ReadonlySet<string> = new Set();
 /** the outputs' FeedGrid size (0–4) from the reels' columns (TR_COLS 9 · 8 · 7 · 6 · 5 · 4): the default 6 → the
  *  Feed's default 2 */
@@ -136,7 +135,7 @@ const outTile = (it: FeedItem): OutTile => ({ key: it.key, row: rowIdOf(it), can
  *  saved rows (as Saved › Trash) */
 function tilesOf(list: readonly SavedOutput[]): FeedItem[] {
   const order = new Map(list.map((o, i) => [o.row.id, i]));
-  return [...feedItemsOf(mergeRows([], list.map((o) => o.row)), NO_RUNS)].sort((a, b) => (order.get(rowIdOf(a)) ?? 0) - (order.get(rowIdOf(b)) ?? 0) || a.k - b.k);
+  return [...savedItemsOf(mergeRows([], list.map((o) => o.row)))].sort((a, b) => (order.get(rowIdOf(a)) ?? 0) - (order.get(rowIdOf(b)) ?? 0) || a.k - b.k);
 }
 
 export default function SavedPage() {

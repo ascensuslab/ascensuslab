@@ -199,7 +199,15 @@ export type RunParams = {
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** `params.run` as a RunParams, or null (not a generic run, or a shape we do not trust). Defensive, client-safe. */
+/** the endpoint a kind runs on — what a run row written without its own is read with */
+const ENDPOINT_OF: Record<ModelKind, ModelEndpoint> = { video: "generateVideo", image: "generateImage", audio: "generateAudio" };
+/** SV9: the estimate of a run row written without one (a LatentSync row before SV9): no figure — its usd 0 is every
+ *  page's "no price known" (runCostText "per run", no Cost line), never a price */
+export const NO_ESTIMATE: ModelEstimate = { usd: 0, row: "", unit: "", units: 0, estimated: true, text: "" };
+
+/** `params.run` as a RunParams, or null (not a generic run, or a shape we do not trust: no model, no inputs, an unknown
+ *  kind or endpoint). SV9: a MISSING endpoint or estimate is filled in — a finished video is never hidden for a price it
+ *  does not carry; what acts on a run at the provider reads readWholeRun. Defensive, client-safe. */
 export function readRunParams(params: unknown): RunParams | null {
   if (!isObj(params)) return null;
   const r = params.run;
@@ -207,10 +215,10 @@ export function readRunParams(params: unknown): RunParams | null {
   if (typeof r.model !== "string" || !r.model || !isObj(r.inputs)) return null;
   const kind = r.kind === "video" || r.kind === "image" || r.kind === "audio" ? r.kind : null;
   if (!kind) return null;
-  const endpoint = r.endpoint === "generateVideo" || r.endpoint === "generateImage" || r.endpoint === "generateAudio" ? r.endpoint : null;
+  const asked = r.endpoint ?? ENDPOINT_OF[kind];
+  const endpoint = asked === "generateVideo" || asked === "generateImage" || asked === "generateAudio" ? asked : null;
   if (!endpoint) return null;
-  const est = isObj(r.estimate) && typeof r.estimate.usd === "number" ? (r.estimate as unknown as ModelEstimate) : null;
-  if (!est) return null;
+  const est = isObj(r.estimate) && typeof r.estimate.usd === "number" ? (r.estimate as unknown as ModelEstimate) : NO_ESTIMATE;
   return {
     model: r.model,
     name: typeof r.name === "string" ? r.name : r.model,
@@ -233,6 +241,13 @@ export function readRunParams(params: unknown): RunParams | null {
         )
       : undefined,
   };
+}
+
+/** `params.run` with its own endpoint and estimate (as models/run.ts inserts it), nothing filled in; else null. What the
+ *  settle reads (wanSettle.ts): a row another code wrote is never asked about, timed out or failed as a provider's run. */
+export function readWholeRun(params: unknown): RunParams | null {
+  const run = readRunParams(params);
+  return run && run.estimate !== NO_ESTIMATE && isObj(params) && isObj(params.run) && params.run.endpoint != null ? run : null;
 }
 
 /** A generic run's row: mode "model", or params.run present (a row read without its mode). */
