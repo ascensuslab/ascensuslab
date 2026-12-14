@@ -11,10 +11,17 @@
 // without any prompt there or it could already have a prompt and we want it to enhance it … this way the prompt box stays
 // true to it, but the enhance note is hidden unless clicked on"): a note to the model beside the prompt. The box is always
 // the prompt itself; the note is what to do with it (or what to write from nothing). The note wins where they differ.
+// TB1 (2026-12-14, the owner: "'Enhance the prompt' showed up in the queue, but when I click on it, it doesn't show the
+// inputs again with the enhanced prompt … it should take me to the exact inputs I had"): an Enhance keeps the bar it was
+// pressed from in its stamp (`bar`: the model, every picture as it was — the left-out ones too —, the settings, her, the
+// template, the prompt as typed). Its row in the running-jobs tray opens that bar with the enhanced prompt in the box; an
+// answer that lands once the bar has moved on (another model, her, other pictures) is not written over it.
 // PURE: no React, no network — useEnhance.ts and scripts/enhance-golden.mts read it.
 
 import { MODELS } from "@/lib/llm-models";
 import { NEON_VIDEO_OFF, REEL_NEON } from "@/lib/reels/definition";
+import { openedDraft, readStudioStamp, type StudioDraft, type StudioStamp } from "@/lib/studio/play";
+import { normalizeTags } from "@/lib/studio/tags";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 
 export type EnhanceKind = "image" | "video" | "audio";
@@ -166,4 +173,42 @@ export function enhanceBlocked(o: { reader: EnhanceReader | null; loading: boole
   if (!o.reader) return o.loading ? "The models are still loading." : "Pick a model.";
   if (!o.prompt.trim() && !o.note?.trim() && !o.refs.some((r) => r.sent)) return "Write a few words or a note, or add a reference first.";
   return null;
+}
+
+// ── TB1: the bar it was pressed from ──────────────────────────────────────────────────────────────────────────────
+/** the Enhance run's params.studio: the call (`model` = the LLM, `for` = the model's name the prompt is for) and the bar */
+export type EnhanceStamp = { v: 1; page: "enhance"; tool: "image" | "video"; model: string; for: string; bar?: StudioStamp };
+/** the stamp's room: the run routes take a Studio object of at most 24 000 characters (the session id is added) — a bar
+ *  that would not fit is left out (the call still runs; its row then opens the Studio as it is) */
+export const ENHANCE_STAMP_MAX = 20_000;
+
+/** The press's stamp. Pure. */
+export function enhanceStampOf(o: { studio: "image" | "video"; llm: string; forModel: string; bar: StudioStamp | null }): EnhanceStamp {
+  const head: EnhanceStamp = { v: 1, page: "enhance", tool: o.studio, model: o.llm, for: o.forModel };
+  if (!o.bar) return head;
+  const full: EnhanceStamp = { ...head, bar: o.bar };
+  return JSON.stringify(full).length <= ENHANCE_STAMP_MAX ? full : head;
+}
+
+/** a run's params.studio is an Enhance's. Pure. */
+export const isEnhanceStamp = (v: unknown): boolean => !!v && typeof v === "object" && (v as { page?: unknown }).page === "enhance";
+
+/** the bar an Enhance was pressed from; null = not an Enhance, or one pressed before TB1 kept it. Pure. */
+export function enhanceBarOf(v: unknown): StudioStamp | null {
+  return isEnhanceStamp(v) ? readStudioStamp((v as { bar?: unknown }).bar) : null;
+}
+
+/** Which setup a bar is, to tell whether the box is still the one Enhance was pressed from: the model, her, the pictures
+ *  in use in their order (the prompt's @img1, @img2 … are their places). The prompt and the settings are not part of it.
+ *  Pure. */
+export function enhanceBarKey(b: { model: string; characterId: string | null; pictures: readonly { url: string; off?: true }[] }): string {
+  return JSON.stringify([b.model, b.characterId ?? "", b.pictures.filter((p) => !p.off).map((p) => p.url)]);
+}
+
+/** The bar an Enhance opens on: the bar as pressed over `base` (her as she was, nobody included), and the enhanced prompt
+ *  in the box once it is written ("" = not yet: the prompt as typed; the template goes with an answer, as in the box).
+ *  Pure. */
+export function enhancedDraftOf(bar: StudioStamp, answer: string, base: StudioDraft): StudioDraft {
+  const d = openedDraft({ studio: bar }, base) ?? base;
+  return { ...d, characterId: bar.characterId, ...(answer ? { prompt: normalizeTags(answer), template: null } : {}) };
 }

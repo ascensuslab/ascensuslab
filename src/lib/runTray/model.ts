@@ -6,6 +6,10 @@
 // remove it with an X … we can click and then we go to that exact step we were at."
 // TT1 (2026-12-14): a press of several Tries made as takes of ONE run (Character swap, Describe & generate, Krea 2) is one
 // row per take, as the Studio's strip shows them — each its own state, picture and click (`?show=<run>&take=<n>`).
+// TB1 (2026-12-14): a click opens what the row was started with (the owner: "whenever there's an item [in the] queue, it
+// should take me to whatever the inputs were there"): every Studio row goes by `?show=<run>` — a try on show with its
+// inputs back in the bar, a Cut-out / Depth map / Prompt try in its tool's bar, an Enhance on the bar it was pressed from
+// with the enhanced prompt in the box (StudioPlay's hand-off).
 // PURE (no React, no browser, no server): the answer's shape, where a run goes back to, the words, what shows.
 // `npm run run-tray:golden` imports it as is.
 
@@ -121,13 +125,13 @@ const kindOf = (makes: TrayMakes, f: Pick<TrayRunFacts, "page" | "tool">): "imag
   f.page === "enhance" ? (f.tool === "video" ? "video" : "image") : f.page === "sc-step" || f.page === "voice" || makes === "video" ? "video" : "image";
 
 /** Where a click on a run goes (see the header):
- *  - a Studio try (no page; a Cut-out / Depth tool's try) → the Studio with it on show in its session (`show`: the bar
- *    stays as it was left); BS1: a try whose session was deleted joins the session open there, for good (holderOf →
- *    the sessions route's adopt);
+ *  - a Studio try (no page; a Cut-out / Depth map / Prompt tool's try) → the Studio with it on show in its session and,
+ *    TB1, its inputs back in the bar (`show`); BS1: a try whose session was deleted joins the session open there, for
+ *    good (holderOf → the sessions route's adopt);
+ *  - TB1 an Enhance (no try) → the Studio it was pressed in, its bar as pressed with the enhanced prompt (`show`);
  *  - Seedance creative's Write (page "sc-step"; ET2: no new ones) → Seedance creative on her (`for`);
  *  - a carousel's slide again → that carousel's try; her voice laid on a video → that video's try (`show`);
- *  - a step of the bar with no try of its own (the Meta prompt again, the Prompt tool's answer, EP3 an Enhance) → the
- *    Studio (an Enhance: the Studio it was pressed in);
+ *  - the Meta prompt again (a step of a try's own, no stamp of which) → the Studio;
  *  - anything else (a Playground run, a clean outfit, …) → its run page in History. */
 /** TT1: `take` (one take of a press of several, 1-based) → that take on show (`&take=`), not the run's first. */
 export function trayHrefOf(f: TrayRunFacts, makes: TrayMakes, take: number | null = null): string {
@@ -136,7 +140,8 @@ export function trayHrefOf(f: TrayRunFacts, makes: TrayMakes, take: number | nul
     // ET2: Seedance creative has no Write any more — an old write run opens the engine on her
     if (f.page === "sc-step") return studio({ kind: "video", engine: "seedance-creative", ...(isUuid(f.characterId) ? { for: f.characterId.toLowerCase() } : {}) });
     if (f.page === "carousel-step" || f.page === "voice") return isUuid(f.of) ? studio({ kind, show: f.of.toLowerCase() }) : studio({ kind });
-    if (f.page === "helper") return f.tool === "cutout" || f.tool === "depth" ? studio({ kind: "image", show: f.id }) : studio({ kind });
+    if (f.page === "helper") return studio({ kind: f.tool === "cutout" || f.tool === "depth" ? "image" : kind, show: f.id });
+    if (f.page === "enhance") return studio({ kind, show: f.id });
     if (f.page) return studio({ kind });
     return studio({ kind, show: f.id, ...(take !== null ? { take: String(take) } : {}) });
   }
