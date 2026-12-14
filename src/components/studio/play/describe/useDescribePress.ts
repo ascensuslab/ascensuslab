@@ -8,13 +8,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { swapPlaces, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
 import {
-  DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describePressUsd, describeSystemOf, describeSettingsValue, readDescribeSettings, readerUsdOf, templateSystemOf,
+  DESCRIBE_ENGINE, addRefs, clothingOf, describeRefsOf, describeBlocked, describeBody, describePressUsd, describeSystemOf, describeSettingsValue, readDescribeSettings, readerUsdOf, templateSystemOf,
   type DescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { MAKERS, makerRefused, makerSpecOf, makerUsd, ratioSize } from "@/lib/describeGenerate/generators";
 import { PICTURE_READERS } from "@/lib/llm-models";
 import { readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import type { RunView } from "@/lib/workflows/types";
+import type { CharacterWithAssets } from "@/lib/characters";
 import { toast } from "@/components/ui/feedback";
 import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "../swap/useSwapViews";
@@ -40,9 +41,11 @@ const forgetOwn = () => {
   ownOnce = null;
 };
 
-export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, select }: {
+export function useDescribePress({ on, draft, character, setDraft, sizeOf, add, drop, select }: {
   on: boolean;
   draft: StudioDraft | null;
+  /** DG11: the bar's character (her three fill an empty references field) */
+  character: CharacterWithAssets | null;
   setDraft: (f: (d: StudioDraft) => StudioDraft) => void;
   sizeOf: (url: string) => { w: number; h: number } | null | undefined;
   add: (t: NewTry) => void;
@@ -76,12 +79,6 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   const pics = draft?.pictures;
   const places = useMemo(() => (pics ? swapPlaces({ pictures: pics }) : []), [pics]);
 
-  // DG2: the references field (starts empty; he fills it from the Library and Her photos), in order
-  const refs = settings.refs;
-  /** a picture into the references field (at the end; one already in it stays where it is) */
-  const putRef = (pic: StudioPic) => setSettings((s) => ({ ...s, refs: addRefs(s.refs, [{ url: pic.url, label: pic.label || "Reference" }]) }));
-  const removeRef = (url: string) => setSettings((s) => ({ ...s, refs: s.refs.filter((r) => r.url !== url) }));
-
   // DG4: the clothing per picture (by the picture's url), only for the pictures still in the bar; `clothingFor` = the
   // picture whose slot was clicked (the next + on the right lands there)
   const clothing = clothingOf(settings, places);
@@ -91,6 +88,16 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
     setClothingFor(null);
   };
   const removeClothing = (of: string) => setSettings((s) => { const c = { ...clothingOf(s, places) }; delete c[of]; return { ...s, clothing: c }; });
+
+  // DG9: the references the picked model takes (its cap less the outfit's place), never more than the field's own cap
+  const refCap = Math.max(1, Math.min(DESCRIBE_MAX_REFS, maker.max - (places.some((p) => clothing[p.url]) ? 1 : 0)));
+  // the references field, in order. DG11: an empty one shows her three (describeRefsOf); a change by hand keeps the field
+  // as shown, for her (an emptied field stays empty)
+  const refs = describeRefsOf(settings, character, refCap);
+  const herId = character?.id ?? "";
+  /** a picture into the references field (at the end; one already in it stays where it is) */
+  const putRef = (pic: StudioPic) => setSettings((s) => ({ ...s, refs: addRefs(describeRefsOf(s, character, refCap), [{ url: pic.url, label: pic.label || "Reference" }]), refsFor: herId }));
+  const removeRef = (url: string) => setSettings((s) => ({ ...s, refs: describeRefsOf(s, character, refCap).filter((r) => r.url !== url), refsFor: herId }));
 
   const sized = places.map((place) => ({
     place,
@@ -164,9 +171,6 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
 
   // DG9: the meta prompt's own words (what the bar's text box shows until he edits it)
   const templateText = templateSystemOf(settings, own).system;
-  // DG9: the references the picked model takes (its cap less the outfit's place), never more than the field's own cap
-  const refCap = Math.max(1, Math.min(DESCRIBE_MAX_REFS, maker.max - (places.some((p) => clothing[p.url]) ? 1 : 0)));
-
   // DG12: the meta prompts kept out of the menu (never deleted: "not display")
   const [hidden, setHiddenList] = useState<string[]>([]);
   useEffect(() => {

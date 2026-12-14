@@ -10,7 +10,8 @@
 // Her references (DG2, 2026-12-03 — the owner: "the references shouldnt already be there it should just be like a drop
 // field like it is for seedream 5.5 … one for images we wanna describe and generate with bulk and then one for model
 // references"): a plain drop field that starts empty; he fills it from the Library and Her photos. They go to Seedream in
-// the field's order, named to Neon in that order.
+// the field's order, named to Neon in that order. DG11 (12-14) supersedes "starts empty": she starts with her three, as
+// in Motion control (describeRefsOf).
 // The instructions are the engine's own (TM1, 2026-12-03 — the owner: templates are for manual work, "for the automatic
 // character swap, or like describe … the thing is already predefined, so there is nothing to choose"): his picks from the
 // describe test, A, or C when Neon also sees her references (lib/describeGenerate/template.ts). No template menu.
@@ -28,6 +29,9 @@ import { SWAP_PRICES, SWAP_QUALITIES, SWAP_SHAPES, SWAP_STOP_AFTER, type SwapQua
 import type { StudioPic, StudioStamp, StudioValue } from "@/lib/studio/play";
 import { PICTURE_READERS } from "@/lib/llm-models";
 import { MAKER_DEFAULT } from "@/lib/describeGenerate/generators";
+import type { CharacterWithAssets } from "@/lib/characters";
+import { hwHerDefaults } from "@/lib/studio/happywanEngine";
+import { herPlaces } from "@/lib/studio/herSwitch";
 
 /** the engine's id in the Studio's draft and stamps */
 export const DESCRIBE_ENGINE = "custom:describe";
@@ -66,6 +70,24 @@ export function addRefs(refs: readonly HerRef[], add: readonly HerRef[]): HerRef
   return out;
 }
 
+/** DG11 (the owner 12-14 09:44Z: "in describe and generate the default 3 pics should also be face front, bust up and knee
+ *  up body like in motion control"): her three — Motion control's own defaults (hwHerDefaults: her face ★, her bust-up
+ *  06, her body front 08, each with its fallbacks), named as Her photos names them. Pure. */
+export function describeHerRefs(c: CharacterWithAssets | null): HerRef[] {
+  if (!c) return [];
+  const d = hwHerDefaults(c);
+  const places = herPlaces(c);
+  return [d.face, d.bust, d.body].flatMap((url) => (url ? [{ url, label: places.find((p) => p.url === url)?.label ?? "Her picture" }] : []));
+}
+/** the references field as the bar shows and sends it: the kept one, else — empty and not emptied by hand for her —
+ *  her three, as many as the picked model takes (`cap`: her face first). A draft with references keeps them; one
+ *  emptied for her stays empty; a character switch (keep/followHer) moves the kept ones, and an empty field shows the
+ *  new character's three. Pure. */
+export function describeRefsOf(s: Pick<DescribeSettings, "refs" | "refsFor">, c: CharacterWithAssets | null, cap: number): HerRef[] {
+  if (s.refs.length || !c || s.refsFor === c.id) return s.refs;
+  return describeHerRefs(c).slice(0, Math.max(1, cap));
+}
+
 // ── the settings (kept in the draft under the engine's id) ──
 export type DescribeSettings = {
   quality: SwapQuality;
@@ -82,6 +104,9 @@ export type DescribeSettings = {
   metaText: string;
   /** the references field, in order (Seedream's Image 1, 2 …) */
   refs: HerRef[];
+  /** DG11: the character the field was last changed for ("" = never): an empty field of hers stays empty; any other
+   *  empty field shows her three (describeRefsOf) */
+  refsFor: string;
   /** DG4: the clothing per picture to describe, by the picture's url (none = that picture runs as it is) */
   clothing: Record<string, HerRef>;
   /** DG7: the picture reader's model id ("" = the default, PICTURE_READERS[0]) */
@@ -92,7 +117,7 @@ export type DescribeSettings = {
   /** DG7: the picture maker's model id ("" = the default, Seedream 5.5 Edit) */
   maker: string;
 };
-export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, neonRefs: true, neonClothing: true, metaText: "", refs: [], clothing: {}, reader: "", meta: "A", maker: "" };
+export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, neonRefs: true, neonClothing: true, metaText: "", refs: [], refsFor: "", clothing: {}, reader: "", meta: "A", maker: "" };
 /** DG9: the edited meta prompt's longest (the run's `system` input takes 30,000) */
 export const META_TEXT_MAX = 30000;
 /** the instructions the reader is told (TM1: the engine's own): A, or C when it also sees her references. Pure. */
@@ -144,6 +169,7 @@ export function readDescribeSettings(v: Record<string, StudioValue> | undefined)
     neonClothing: v?.neonClothing !== false,
     metaText: typeof v?.metaText === "string" ? v.metaText.slice(0, META_TEXT_MAX) : "",
     refs,
+    refsFor: typeof v?.refsFor === "string" ? v.refsFor : "",
     clothing: readClothing(v?.clothing),
     reader: readerValue(v?.reader),
     meta: metaValue(v?.meta, v?.neonRefs === true),
@@ -151,9 +177,10 @@ export function readDescribeSettings(v: Record<string, StudioValue> | undefined)
   };
 }
 /** the settings as the draft keeps them (primitives) */
-export const describeSettingsValue = (s: DescribeSettings): Record<string, StudioValue> => ({
+export const describeSettingsValue = (s: Omit<DescribeSettings, "refsFor"> & Partial<Pick<DescribeSettings, "refsFor">>): Record<string, StudioValue> => ({
   quality: s.quality, shape: s.shape, stop: s.stop, neonRefs: s.neonRefs, ...(s.neonClothing ? {} : { neonClothing: false }), ...(s.metaText ? { metaText: s.metaText } : {}), refs: s.refs.map((r) => `${r.url}\t${r.label.replace(/[\t\n]/g, " ")}`).join("\n"),
   clothing: Object.entries(s.clothing).map(([of, c]) => `${of}\t${c.url}\t${c.label.replace(/[\t\n]/g, " ")}`).join("\n"),
+  ...(s.refsFor ? { refsFor: s.refsFor } : {}),
   ...(s.reader ? { reader: s.reader } : {}),
   ...(s.meta && s.meta !== "A" ? { meta: s.meta } : {}),
   ...(s.maker ? { maker: s.maker } : {}),
