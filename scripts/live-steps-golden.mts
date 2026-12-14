@@ -251,6 +251,14 @@ ok("the model step: main while it waits too, Open only once its inputs are known
   assert.equal(sc.text, "@Image1 smiles");
   // only the model step is main
   assert.equal(hwLiveSteps({ inputs: hwInputs, steps: hwDone, ended: true }).filter((s) => s.main).length, 1);
+  // MP1: a run with HappyWan Prime names it, and opens it on its own (a run from before MP1 = HappyWan)
+  const std = hwLiveSteps({ inputs: hwInputs, steps: hwDone, ended: true }).find((s) => s.key === HW_STEP.video)!;
+  assert.deepEqual([std.name, std.open?.label], ["HappyWan", "Open in HappyWan"]);
+  const PRIME = "alibaba/happywan-prime/reference-to-video";
+  const primeDone = hwDone.map((r) => (r.key === HW_STEP.video ? { ...r, inputs: { ...r.inputs, model: PRIME } } : r));
+  const pv = hwLiveSteps({ inputs: { ...hwInputs, model: PRIME }, steps: primeDone, ended: true }).find((s) => s.key === HW_STEP.video)!;
+  assert.deepEqual([pv.name, pv.open?.label, pv.line], ["HappyWan Prime", "Open in HappyWan Prime", "Reference-to-video · 720p"]);
+  assert.equal(standaloneOf(primeDone[primeDone.length - 1].inputs)!.model, PRIME);
 });
 ok("its call as that model's own: the app's tags, pictures then videos, plain settings, no run fields", () => {
   const got = standaloneOf(hwDone[hwDone.length - 1].inputs)!;

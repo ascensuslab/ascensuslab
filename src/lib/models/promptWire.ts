@@ -5,12 +5,14 @@
 // gets those words only on the wire (lib/models/run.ts step 8): the app keeps and shows its @ tags everywhere
 // (params.run.inputs and params.run.sent keep them; Reuse and the Used panel read them back as typed).
 // HappyWan Reference-to-video (its Atlas schema's prompt field): "图1"… for reference_images, "视频1"… for
-// reference_videos, "音频1"… for reference_audios.
+// reference_videos, "音频1"… for reference_audios. MP1 (2026-12-14): HappyWan Prime Reference-to-video's schema names
+// them the same way (Motion control's Model pick sends it the same prompt).
 
 type Words = { image: string; video: string; audio: string };
 
 const WORDS: Readonly<Record<string, Words>> = {
   "alibaba/happywan/reference-to-video": { image: "图", video: "视频", audio: "音频" },
+  "alibaba/happywan-prime/reference-to-video": { image: "图", video: "视频", audio: "音频" },
 };
 
 /** @Image1 · @image 1 · @Video2 · @Audio1 … (any case, an optional space before the number) */
