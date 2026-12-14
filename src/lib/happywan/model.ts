@@ -74,13 +74,15 @@ export const HW_STEP = { clip: "clip", points: "points", mask: "mask", driver: "
 // ── what drives her movement (HW2: a pick, open to more) ────────────────────────────────────────────────────────────
 export type HwControl = "skeleton" | "depth" | "depthFace" | "clay" | "none";
 export const HW_CONTROLS: readonly { key: HwControl; label: string; tag?: string; maxSeconds: number; says: string }[] = [
-  { key: "skeleton", label: "Skeleton", maxSeconds: HW_CLIP_MAX_S, says: "SAM 3 finds her in the reel; her area goes dark with her pose skeleton drawn in, the room stays." },
+  { key: "skeleton", label: "Skeleton", tag: "Testing", maxSeconds: HW_CLIP_MAX_S, says: "SAM 3 finds her in the reel; her area goes dark with her pose skeleton drawn in, the room stays." },
   { key: "depth", label: "Depth map", tag: "Testing", maxSeconds: 15, says: "The reel as a grey depth map (Depth Anything V3 on WaveSpeed): the room and her outline, no colours." },
-  { key: "depthFace", label: "Depth map + face", tag: "Testing", maxSeconds: 15, says: "The depth map with only her face marks on it (lips, eyes, brows), so her mouth follows the speech. No face found = plain depth." },
+  { key: "depthFace", label: "Depth map + face", maxSeconds: 15, says: "The depth map with only her face marks on it (lips, eyes, brows), so her mouth follows the speech. No face found = plain depth." },
   { key: "clay", label: "3D previs", tag: "Testing", maxSeconds: 15, says: "The reel as a grey 3D clay previs (Wan 3.0 at 480p): a blank dummy with only a jaw opening, the place as grey clay." },
-  { key: "none", label: "None", maxSeconds: 15, says: "HappyWan watches the reel itself." },
+  { key: "none", label: "None", tag: "Testing", maxSeconds: 15, says: "HappyWan watches the reel itself." },
 ];
-export const HW_CONTROL_DEFAULT: HwControl = "skeleton";
+/** HFD9 (the owner 12-14 03:31Z: "ad testing tag to all except the depthmap + face which should be added as default and is
+ *  like good and working"): Depth map + face is the default and the only one without the "Testing" tag */
+export const HW_CONTROL_DEFAULT: HwControl = "depthFace";
 export const hwControlOf = (v: unknown): HwControl => HW_CONTROLS.find((c) => c.key === v)?.key ?? HW_CONTROL_DEFAULT;
 /** a control that drives her with the depth map (and gets the scene description) */
 export const hwIsDepth = (c: HwControl): boolean => c === "depth" || c === "depthFace";
@@ -348,12 +350,13 @@ export const hwUsdOf = (seconds: number, outUsd: number, control: HwControl = HW
 /** HappyWan Reference-to-video at 480p on Atlas, a second of video (the catalog, 12-12: $0.045, -10 %) — the Engine
  *  menu's chip; a press reads the real quote on the account's key */
 export const HW_480_USD_PER_S = 0.045;
-/** the Engine menu row's chip and hover: a full 10 s reel at 480p, per second and in all (computed, never typed). Pure. */
+/** the Engine menu row's chip and hover: a full 10 s reel at 480p with the default Control (HFD9: Depth map + face), per
+ *  second and in all (computed, never typed). Pure. */
 export function hwMenuPrice(fmt: (usd: number) => string): { chip: string; tip: string; full: number } {
-  const full = hwUsdOf(HW_CLIP_MAX_S, HW_480_USD_PER_S * HW_CLIP_MAX_S);
+  const full = hwUsdOf(HW_CLIP_MAX_S, HW_480_USD_PER_S * HW_CLIP_MAX_S, "depthFace");
   return {
     chip: `480p ≈ ${fmt(full / HW_CLIP_MAX_S)}/s`,
-    tip: `A ${HW_CLIP_MAX_S} s reel at 480p with the skeleton ≈ ${fmt(full)}: HappyWan ${fmt(HW_480_USD_PER_S)}/s for the video and again for the video it watches, + SAM 3 ${fmt(samUsdOf(HW_CLIP_MAX_S))} (the skeleton is free). Depth map (with or without her face marks): + ${fmt(depthUsdOf(HW_CLIP_MAX_S))} and a scene description on your OpenRouter key; None: HappyWan alone.`,
+    tip: `A ${HW_CLIP_MAX_S} s reel at 480p with the depth map + face ≈ ${fmt(full)}: HappyWan ${fmt(HW_480_USD_PER_S)}/s for the video and again for the video it watches, + the depth map ${fmt(depthUsdOf(HW_CLIP_MAX_S))} (her face marks are free) and a scene description on your OpenRouter key. Skeleton: + SAM 3 ${fmt(samUsdOf(HW_CLIP_MAX_S))} instead; 3D previs: + ${fmt(clayUsdOf(HW_CLIP_MAX_S))}; None: HappyWan alone.`,
     full,
   };
 }
@@ -447,7 +450,7 @@ export const hwDefinition: WorkflowDefinition = {
   description: "A reel and her pictures → her, moving like the reel. What drives her: the skeleton (the reel's first 10 s, SAM 3's mask of her, her area darkened with her pose skeleton over the room), a depth map (alone or with her face marks; with a scene description), a grey 3D clay previs (Wan 3.0 480p, a blank dummy with only a jaw; with the scene description), or the reel itself. Then one HappyWan Reference-to-video call with her pictures and the outfit (or her 360° videos after the driver), the driver as @Video1, and Alibaba's motion-only wording with her description.",
   inputs: [
     { key: "reel", type: "video", widget: "clip", label: "The reel", required: true, note: "its first 10 s with the skeleton (SAM 3 tracks 300 frames), 15 s otherwise" },
-    { key: "control", type: "text", widget: "text", label: "What drives her", required: false, maxLength: 20, note: "skeleton (default) · depth · depthFace · clay · none" },
+    { key: "control", type: "text", widget: "text", label: "What drives her", required: false, maxLength: 20, note: "depthFace (default) · skeleton · depth · clay · none" },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: false },
     pic("face", false),
     pic("angle", false),

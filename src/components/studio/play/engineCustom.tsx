@@ -34,7 +34,7 @@ import { LIP_MODELS } from "@/lib/voiceEngine/model";
 import { SC_ENGINE, SC_NAME, SC_WORDS } from "@/lib/studio/seedanceCreative";
 import { SC_NEON_PRICE } from "@/lib/seedanceCreative/model";
 import { HW_ENGINE, HW_NAME, HW_WORDS } from "@/lib/studio/happywanEngine";
-import { HW_480_USD_PER_S, HW_CLIP_MAX_S, depthUsdOf, hwMenuPrice, samUsdOf } from "@/lib/happywan/model";
+import { HW_480_USD_PER_S, HW_CLIP_MAX_S, HW_CONTROLS, controlUsdOf, hwMenuPrice, type HwControl } from "@/lib/happywan/model";
 
 /** SC1: Seedance 2.5 Reference-to-video at 720p on Atlas (the catalog, 12-12) */
 const SC_VIDEO_PRICE = "720p ≈ $0.25/s";
@@ -336,6 +336,15 @@ export function ScDetail() {
   );
 }
 
+/** HW1: what each Control runs, in the right pane (HFD9: its label, order and tag come from HW_CONTROLS) */
+const HW_CONTROL_ROWS: Record<HwControl, { icon: ReactNode; name: string; model: string }> = {
+  skeleton: { icon: ToolIcon.cutout(14), name: "Skeleton: her skeleton over the room", model: "SAM 3 video · Atlas" },
+  depth: { icon: Icon.film(14), name: "Depth map of the reel", model: "Depth Anything V3 · WaveSpeed" },
+  depthFace: { icon: Icon.film(14), name: "Depth map + face: her lip, eye and brow marks on it", model: "Depth Anything V3 · WaveSpeed" },
+  clay: { icon: Icon.film(14), name: "3D previs: a grey clay dummy", model: "Wan 3.0 480p · Atlas" },
+  none: { icon: Icon.film(14), name: "None: the reel itself", model: "No extra step" },
+};
+
 /** HW1: the HappyWan swap's detail in the right pane — what one press runs */
 export function HwDetail() {
   const row = (icon: ReactNode, name: string, model: string, price: string, tag?: string) => (
@@ -363,9 +372,11 @@ export function HwDetail() {
       </div>
       <p className="vp-note cb-in">{HW_WORDS.pane}</p>
       <div className="bp-mgrp">1 · Control: one of</div>
-      {row(ToolIcon.cutout(14), "Skeleton: her skeleton over the room", "SAM 3 video · Atlas", `${usd(samUsdOf(HW_CLIP_MAX_S))} ${per}`)}
-      {row(Icon.film(14), "Depth map of the reel", "Depth Anything V3 · WaveSpeed", `${usd(depthUsdOf(HW_CLIP_MAX_S))} ${per}`, "Testing")}
-      {row(Icon.film(14), "None: the reel itself", "No extra step", "Free")}
+      {HW_CONTROLS.map((c) => {
+        const r = HW_CONTROL_ROWS[c.key];
+        const price = controlUsdOf(HW_CLIP_MAX_S, c.key);
+        return row(r.icon, r.name, r.model, price ? `${usd(price)} ${per}` : "Free", c.tag);
+      })}
       <div className="bp-mgrp">2 · The video</div>
       {row(Icon.film(14), "Her, from her pictures + outfit", "HappyWan Reference-to-video", `480p ${usd(HW_480_USD_PER_S)}/s × 2`)}
       <p className="vp-note">One press = one try. It lands in your tries and sessions like any engine&apos;s.</p>

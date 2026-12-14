@@ -35,7 +35,8 @@ const states = (l: { key: string; state: string }[]) => l.map((s) => `${s.key}:$
 console.log("H · Motion control");
 ok("the plan per Control, the scene only with the tick and a Control that has one", () => {
   assert.equal(hwPlanOf({ control: "skeleton" }).join(","), "clip,points,mask,driver,prompt,video");
-  assert.equal(hwPlanOf({}).join(","), "clip,points,mask,driver,prompt,video");
+  // HFD9: no control = the default, the depth map + face (every run since HW1 stores its control)
+  assert.equal(hwPlanOf({}).join(","), "clip,depth,depthFit,faceMarks,prompt,video");
   assert.equal(hwPlanOf({ control: "depth", scene: true }).join(","), "clip,depth,depthFit,scene,prompt,video");
   assert.equal(hwPlanOf({ control: "depthFace", scene: true }).join(","), "clip,depth,depthFit,faceMarks,scene,prompt,video");
   assert.equal(hwPlanOf({ control: "depthFace", scene: false }).join(","), "clip,depth,depthFit,faceMarks,prompt,video");
