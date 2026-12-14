@@ -157,11 +157,14 @@ export async function createRun(admin: SupabaseClient, input: CreateRunInput): P
   // (src/lib/recipes/batch.ts)
   const recipe = recipeForNewRun(input.workflow);
   if (!recipe) throw new WorkflowStoreError(WORKFLOW_WORDS.noRecipe, 400);
+  // RL1 / OM1: the machine its recipe asks for — fixed, or chosen from the run's inputs (a batch's item: from its own)
+  const machineFor = (inputs: Obj): string | undefined => (typeof recipe.machine === "function" ? recipe.machine(inputs) : recipe.machine);
+  const machine = machineFor(input.inputs);
   const params: StoredRunParams = {
     ...input.params,
     ...(input.characterId ? { characterId: input.characterId } : {}),
     recipe: recipe.slug,
-    ...(recipe.machine ? { machine: recipe.machine } : {}),
+    ...(machine ? { machine } : {}),
   };
   const estimatedUsd = Number.isFinite(input.estimate.usd) ? round6(Math.max(0, input.estimate.usd)) : 0;
   const base = {
@@ -200,7 +203,7 @@ export async function createRun(admin: SupabaseClient, input: CreateRunInput): P
   };
   const children: WorkflowRunRow[] = (items ?? []).map((x, i) => ({
     ...base,
-    params: { ...childParams(params, input.itemMeta?.[i]), ...(input.itemParams?.[i] ?? {}) } as StoredRunParams,
+    params: itemMachine({ ...childParams(params, input.itemMeta?.[i]), ...(input.itemParams?.[i] ?? {}) } as StoredRunParams, typeof recipe.machine === "function" ? machineFor({ ...input.inputs, ...x }) : null),
     id: childRunId(id, i),
     parent_run_id: id,
     item_index: i,
@@ -219,6 +222,15 @@ export async function createRun(admin: SupabaseClient, input: CreateRunInput): P
   // the Library pictures the run's inputs use (the parent and every child) → wardrobe_uses, for the picture's "Used in". Awaited (the detail opened right after shows it); never throws — the run stands as made
   await recordRunUses(admin, rows);
   return parent;
+}
+
+/** OM1: a batch item's params with the machine its own inputs ask for (`null` = the recipe's is fixed: kept as the
+ *  batch's; undefined = the task's default, so the batch's is dropped) */
+function itemMachine(params: StoredRunParams, machine: string | undefined | null): StoredRunParams {
+  if (machine === null) return params;
+  const own: StoredRunParams = { ...params };
+  delete own.machine;
+  return machine ? { ...own, machine } : own;
 }
 
 /** a child's params — the batch's, + the item's label (one line, ≤ 120 characters) and the keys it gave */
