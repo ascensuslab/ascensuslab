@@ -1144,7 +1144,10 @@ await ok("E7 ET2: the Scene description tick — on by default for the grey driv
   assert.ok(!("noScene" in hwSettingsValue(HW_DEFAULTS)));
   // the foot: Control on top, the tick beside it only for the grey drivers
   const bar = readFileSync("src/components/studio/play/happywan/HappyWanBar.tsx", "utf8");
-  assert.match(bar, /top=\{\s*<div className="cp-top"/);
+  assert.match(bar, /top=\{\s*<div className="cp-top hw-ctl"/);
+  // OF4 (the owner 12-14 06:50Z "make the control a little bigger like settings"): the picker fills the row as Settings does
+  assert.match(bar, /<Menu wide label="What drives her movement"/);
+  assert.match(readFileSync("src/components/studio/play/composer/composer.css", "utf8"), /\.cp-top\.hw-ctl>\.bp-mbtn\{flex:1 1 220px;width:auto;max-width:none;font-weight:500\}/);
   assert.match(bar, /hwHasScene\(c\.settings\.control\) \? \(\s*<span className="cp-scene">/);
   assert.ok(!/<section className="bp-sec hv"/.test(bar), "no Control section under the references");
   const foot = readFileSync("src/components/studio/play/composer/PromptFoot.tsx", "utf8");

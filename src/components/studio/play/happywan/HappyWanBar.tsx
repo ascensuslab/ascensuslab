@@ -265,9 +265,9 @@ export function HwFoot({ c, shared }: { c: HwApi; shared: FootShared }) {
     <PromptFoot
       {...shared}
       top={
-        <div className="cp-top" role="group" aria-label="What drives her movement">
+        <div className="cp-top hw-ctl" role="group" aria-label="What drives her movement">
           <span className="l">Control</span>
-          <Menu label="What drives her movement" value={c.settings.control} options={CONTROL_OPTIONS} onPick={(v) => c.setSettings((s) => ({ ...s, control: hwControlOf(v) }))} />
+          <Menu wide label="What drives her movement" value={c.settings.control} options={CONTROL_OPTIONS} onPick={(v) => c.setSettings((s) => ({ ...s, control: hwControlOf(v) }))} />
           {hwHasScene(c.settings.control) ? (
             <span className="cp-scene">
               <TickBox on={!c.settings.noScene} onChange={(v) => c.setSettings((s) => ({ ...s, noScene: !v }))} label="Scene description" />
