@@ -16,18 +16,18 @@
 // quality, picked as Describe & generate picks its models (useMakerPick: one of the table's, else read from its schema).
 // The picks live in the page with the rest; the press sends only the ones that differ from the defaults (a default press
 // = today's body); every reason a pick cannot go is said in plain words; a picked model's price = its rate × the slides
-// (+ its rate × the grids), the dry run's rate for the defaults as before. `calls` = the models a remake goes with now.
+// (+ its rate × the grids), the dry run's rate for the defaults as before.
 // CM1b (2026-12-12, the owner: "the price doesn't automatically update once we change parameters"): the dry run carries
 // the picks and the server prices them as the recipe calls them (lib/carousel/makers.ts carouselPricedDefinition), so
 // every call's rate is the run's own estimate, quoted on her key; it is asked again a moment after a model, a quality or
 // the reader changes (carouselRateKey), a count multiplies at once; until it answers, the picked model's ≈ from the table.
+// CB6 (2026-12-14): `sent` = what Generate sends, for the foot's Inputs popup; the remakes' `calls` are gone with them.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CAROUSEL_MAKER, CAROUSEL_READER, CAROUSEL_SLIDE_SIZE, CAROUSEL_GRID_SIZE, GRID_PICTURES, SLIDE_PICTURES, makerRefusedFor } from "@/lib/carousel/makers";
 import { makerSpecOf, makerUsd } from "@/lib/describeGenerate/generators";
 import { readerUsdOf } from "@/lib/studio/describeEngine";
 import type { SwapQuality } from "@/lib/studio/characterSwap";
-import type { RemakeModel } from "@/lib/studio/carouselSteps";
 import { useLlms, useMakerPick, type MakerPick } from "../useMakerPick";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { planSlides } from "@/lib/carousel/types";
@@ -38,7 +38,7 @@ import { useCarouselTemplates } from "./useCarouselTemplates";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME } from "@/lib/studio/characterSwap";
 import {
   CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, DEFAULT_PLAN_STATE, GRID_QUALITY, NO_STYLES, SLIDE_QUALITY, bustOf, carouselBlocked, carouselModelInputs, carouselOfRun,
-  callRateOf, carouselPriceOf, carouselRateKey, carouselRunBody, carouselSettingsOf, carouselSizeOf, carouselStateOf, copyPlanState, faceIdOf, gridRateFromEstimate, gridsOf, modelAt, ownStylesOf, planOf,
+  callRateOf, carouselPriceOf, carouselRateKey, carouselRunBody, carouselSentView, carouselSettingsOf, carouselSizeOf, carouselStateOf, copyPlanState, faceIdOf, gridRateFromEstimate, gridsOf, modelAt, ownStylesOf, planOf,
   qualityIn, slideRateFromEstimate, stepPlan, togglePlan, withPicks, type CarouselCallPick, type CarouselModelNames, type CarouselPicks, type CarouselPosition, type CarouselState, type FaceAsset,
 } from "@/lib/studio/carouselEngine";
 import type { StudioDraft, StudioPic } from "@/lib/studio/play";
@@ -102,13 +102,6 @@ export function callView(pick: MakerPick, asked: SwapQuality, grid: boolean, dfl
     call: why || typeof size !== "string" ? null : { maker: pick.maker.id, spec: pick.tabled ? null : makerSpecOf(pick.maker), name, size },
   };
 }
-/** the models a remake goes with now (null model = the default: today's exact call), its price and why it can't go */
-const remakeCallsOf = (slide: CarouselCallView, grid: CarouselCallView, slideRate: number | null, gridRate: number | null) => ({
-  slide: { model: remakeModelOf(slide), usd: slideRate, name: modelAt(slide.name, slide.quality), why: slide.why },
-  grid: { model: remakeModelOf(grid), usd: gridRate, name: modelAt(grid.name, grid.quality), why: grid.why },
-});
-/** the remake's model from a call's view (null = the default: today's exact call) */
-const remakeModelOf = (v: CarouselCallView): RemakeModel | null => (v.isDefault || !v.call ? null : { maker: v.call.maker, spec: v.call.spec, size: v.call.size, name: v.name, quality: v.quality });
 
 export function useCarousel({ on, draft, setDraft, character, add, drop, select }: {
   on: boolean;
@@ -233,16 +226,21 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
     toast({ kind: "ok", title: `In the ${CAROUSEL_NAME}: her picture`, detail: "Choose the positions, then Generate. Nothing is spent until you press it." });
   };
 
-  /** CM1: the models a remake goes with now (null = the default: today's exact call), its price and why it cannot go */
-  const calls = remakeCallsOf(slide, grid, slideRate, gridRate);
+  /** CB6: what Generate sends, for the foot's Inputs popup */
+  const faceUrl = faces.find((f) => f.id === face)?.url ?? null;
+  const sent = useMemo(
+    () => carouselSentView({ photo, face: faceUrl, bust: bust?.url ?? null, slides: styleSlides, grids, names }),
+    // names is rebuilt each render: its words are what it holds
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [photo, faceUrl, bust?.url, styleSlides, grids, names.reader, names.slides, names.grid, names.slideQuality, names.gridQuality],
+  );
 
   return {
-    state, faces, face, plan, n, grids, bust, price, blocked, setPicture, chooseFace, toggle, step, reset, turnOn, generate, take, tpl,
-    llms, readerId, readerName, readUsd, slide, grid, names, setPick, calls,
+    state, faces, face, plan, n, slides: styleSlides, grids, bust, price, blocked, setPicture, chooseFace, toggle, step, reset, turnOn, generate, take, tpl,
+    llms, readerId, readerName, readUsd, slide, grid, names, setPick, sent,
   };
 }
 export type CarouselApi = ReturnType<typeof useCarousel>;
-export type CarouselCalls = CarouselApi["calls"];
 /** a position on in the bar's state */
 export const positionOn = (x: CarouselState, s: CarouselPosition): boolean =>
   s === "grid" ? x.plan.grid : s in x.plan.on ? x.plan.on[s as keyof typeof x.plan.on] : !!x.plan.own[s]?.on;

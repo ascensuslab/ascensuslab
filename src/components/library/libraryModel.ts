@@ -45,7 +45,9 @@ import {
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { ALL_OUTFITS_FOLDER, isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
 import { displayUrl, thumbUrl } from "@/lib/thumb";
+import { dragStackOf as stackOf, type DragStack } from "@/components/ui/dragGhost";
 import { savedOnDate } from "@/lib/team";
+import { readPeopleIds } from "@/lib/filters/people";
 import { namesShort } from "./modelListModel";
 import { FOLDER_FIXED, LINKS_NOT_SET_UP, PATHS_NOT_SET_UP, type ExtractedOutfit, type WardrobeUse } from "@/lib/wardrobe";
 import { plainLbItem } from "@/components/lightbox/compareModel";
@@ -121,6 +123,24 @@ export const LIB_COPY = {
   picturesOnly: "Pictures only.",
   linksNotSetUp: LINKS_NOT_SET_UP,
   linkedTo: (n: number, name: string) => (n === 1 ? `Added to ${name}` : `${n} pictures added to ${name}`),
+  // ── SD2: a drop out of a character's folder moves (libraryDropModel.ts) ──
+  movedTo: (n: number, name: string) => (n === 1 ? `Moved to ${name}` : `${n} pictures moved to ${name}`),
+  moving: (n: number, name: string) => `Moving ${n === 1 ? "1 picture" : `${n} pictures`} to ${name}…`,
+  /** a drop where everything already is: nothing sent */
+  alreadyIn: (name: string) => `Already in ${name}`,
+  /** a drop while the last one is still being written */
+  dropBusy: "Still moving the last pictures",
+  dropBusyDetail: "Nothing was sent. Drop them again in a moment.",
+  onlyAdded: (n: number, name: string) => `${n === 1 ? "1 picture" : `${n} pictures`} only added: not linked to ${name}, so nothing to take out`,
+  inBoth: (n: number, from: string, to: string) => (n === 1 ? `Now in both ${from} and ${to}` : `${n} pictures are in both ${from} and ${to}`),
+  notLeft: (from: string, why: string) => `They could not be taken out of ${from}: ${why}`,
+  notMoved: (n: number, why: string) => `${n === 1 ? "1 picture" : `${n} pictures`} could not be moved: ${why}`,
+  linkUnconfirmed: (n: number) => `${n === 1 ? "1 picture was" : `${n} pictures were`} not linked`,
+  movedBack: (name: string) => `Moved back to ${name}`,
+  notMovedBack: "Could not be moved back",
+  undoSkipped: (n: number) => `${n === 1 ? "1 link" : `${n} links`} changed since, left as ${n === 1 ? "it is" : "they are"}`,
+  undoGone: "Their place is no longer in the Trash: nothing was changed.",
+  undoMissing: (n: number) => `${n === 1 ? "1 picture" : `${n} pictures`} did not come back`,
   unlinkedFrom: (n: number, name: string) => (n === 1 ? `Removed from ${name}` : `${n} pictures removed from ${name}`),
   /** TR2: a removal from her folder goes to the Trash too (the pictures stay in the Library) */
   unlinkedDetail: "Undo it from Media › Trash any time. The pictures stay in the Library.",
@@ -276,6 +296,9 @@ export const LIB_COPY = {
   assignUndone: "Assign undone",
   assignFailed: "The pictures could not be assigned",
   noPhoto: "No photo",
+  // ── FL3: the Added by dropdown (its closed word: addedBy, above) ──
+  everyone: "Everyone",
+  addedByTip: "Show only the pictures one person added",
 } as const;
 
 /** RD1i: the file name when a picture's name is a meaningless leftover ("-7.jpg": only dashes, digits, underscores, dots,
@@ -485,7 +508,9 @@ export function openViewOf(want: string | null | undefined): LibView {
 
 /** The page's URL: /library?folder=<a character's folder>&kind=<outfit|background|misc>&q= (Saved's way — a folder pushes, the chip
  *  and the search rewrite in place). */
-export type LibraryUrl = { folder: string | null; kind: WardrobeKind | null; q: string };
+/** FL3: `who` = the Added by dropdown's person, absent when none (the page writes one; an address of before may name several:
+ *  lib/filters/people pickedPerson). FL2's `model` and `when` are not read, and not written back. */
+export type LibraryUrl = { folder: string | null; kind: WardrobeKind | null; q: string; who?: readonly string[] };
 /** The URL → the page's state: a character's folder in its stored form (anything else → Pictures — a kind's top word, an
  *  old link's "?folder=outfits", opens Pictures with that chip), the kind (not one → All), the query (≤ 120). */
 export function readLibraryUrl(sp: URLSearchParams | null | undefined): LibraryUrl {
@@ -494,7 +519,8 @@ export function readLibraryUrl(sp: URLSearchParams | null | undefined): LibraryU
   const kind = isWardrobeKind(k) ? k : null;
   const q = (sp?.get("q") ?? "").slice(0, 120);
   const v = openViewOf(raw ?? "");
-  return { folder: v.folder, kind: v.folder ? null : (kind ?? v.kind), q };
+  const who = readPeopleIds(sp?.get("who"));
+  return { folder: v.folder, kind: v.folder ? null : (kind ?? v.kind), q, ...(who.length ? { who } : {}) };
 }
 /** RD1d: the Library page at a character's folder (`path` = her link path, "clean/gym girl") with this picture's detail open
  *  (`&open=<id>` — the page opens it, then drops the parameter). Pure. */
@@ -550,6 +576,7 @@ export function librarySearch(u: LibraryUrl): string {
   if (u.folder) sp.set("folder", u.folder);
   if (!u.folder && u.kind) sp.set("kind", u.kind);
   if (u.q.trim()) sp.set("q", u.q.trim());
+  if (u.who?.length) sp.set("who", u.who.join(","));
   return sp.toString();
 }
 
@@ -822,23 +849,21 @@ export function selectSetOf(selected: ReadonlySet<string>, shown: readonly Pick<
 /** Select all: the view's pictures join the set (the hidden ones stay picked — Trending's selectAllOf). */
 export const selectAllOf = (selected: ReadonlySet<string>, shown: readonly Pick<WardrobeItem, "id">[]): Set<string> => new Set([...selected, ...shown.map((it) => it.id)]);
 
-// ── the drag image of a drag that carries more than one picture (LibraryBody dragGhostOf draws it) ────────────────────────
+// ── the drag image of a drag that carries more than one picture (ui/dragGhost.ts draws it) ────────────────────────
 
 /** What the stack under the cursor shows: `thumbs` — up to three of the dragged pictures' thumbnails (the tiles' own
  *  thumbUrl(url, 200): the grid has them loaded), the dragged tile's (`frontId`) first, then the selection's in its order (the
  *  order picked) — ids the Library does not hold are skipped; `count` — the whole selection the drag carries (7 even though
  *  three thumbnails show). One picture → the browser's own ghost (the caller asks only when it carries more). */
-export type DragStack = { thumbs: string[]; count: number };
 export function dragStackOf(ids: readonly string[], items: readonly Pick<WardrobeItem, "id" | "url">[], frontId: string): DragStack {
-  const carried = [...new Set(ids)];
-  const order = carried.includes(frontId) ? [frontId, ...carried.filter((x) => x !== frontId)] : carried;
-  const thumbs: string[] = [];
-  for (const id of order) {
-    const it = items.find((x) => x.id === id);
-    if (it) thumbs.push(thumbUrl(it.url, 200));
-    if (thumbs.length === 3) break;
-  }
-  return { thumbs, count: carried.length };
+  return stackOf(
+    ids,
+    (id) => {
+      const it = items.find((x) => x.id === id);
+      return it ? thumbUrl(it.url, 200) : null;
+    },
+    frontId,
+  );
 }
 
 // ── "Used in" ─────────────────────────────────────────────────────────────────────────────────────────────────────────

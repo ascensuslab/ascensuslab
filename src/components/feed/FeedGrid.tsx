@@ -25,6 +25,9 @@
 //     hold would and every pickable output the pointer then enters takes the same value through `onPaint(key, value)`
 //     (never toggled back, each tile once); the release ends it, its click swallowed. Touch: no paint. The grid finds
 //     the tile under the pointer by its data-key.
+//   - SD1 (2026-12-14): `onDragStart` (Saved alone, never the phone) makes a pickable output draggable onto a folder — the
+//     page decides what the drag carries. A drag or a paint: useHold.ts dragAction (a selected output's picture drags, its
+//     checkbox paints, an unselected one paints before 450 ms and drags after). Absent = the tile as it was.
 //   - SV1 (2026-12-03): a finished output saved in any Saved folder wears the saved tag top-right (TileTag, .tr-sv with
 //     the filled bookmark — the first folder's path, +N; the tooltip every path: `savedIn`); on the desktop outside
 //     Select mode an unsaved one shows the quick Save button there on hover (bookmark outline), and the saved tag is a
@@ -43,8 +46,8 @@
 // stable handlers (FeedNext: useCallback over a ref of the items).
 // Pure markup from its props (the page holds the state); scripts/feed-ui-golden.mts renders it.
 
-import { memo, useState, type MouseEvent } from "react";
-import { holdAction, paintAction, usePaint, useHold, type Paint } from "@/lib/ui/useHold";
+import { memo, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { dragAction, dragPressOf, holdAction, holdOnDragTile, paintAction, usePaint, useHold, type DragPress, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import VideoStill from "@/components/ui/VideoStill";
 import TileTag from "@/components/ui/TileTag";
 import { ProgressBar } from "@/components/ui/ProgressBar";
@@ -102,6 +105,8 @@ export type FeedTileProps = {
   hoverBox?: boolean;
   /** the grid's paint (FeedGrid's usePaint — null: a drag does nothing) */
   paint?: Paint | null;
+  /** SD1: Saved's drag onto a folder (desktop; a stable handler — the memo) */
+  onDragStart?: (key: string, e: DragEvent<HTMLDivElement>) => void;
   /** SV1: the paths of the Saved folders holding its row (absent = not saved; compared by its entries) */
   savedIn?: readonly string[];
   /** SV1: the quick Save (desktop, outside Select mode) — the page opens the folder picker at `at` */
@@ -138,7 +143,7 @@ export function sameTileProps(a: FeedTileProps, b: FeedTileProps): boolean {
   return ka.length === Object.keys(b).length && ka.every((k) => (k === "it" ? sameItem(a.it, b.it) : k === "savedIn" ? sameEntry(a.savedIn, b.savedIn) : Object.is(a[k], b[k])));
 }
 
-export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, savedIn, onQuickSave, ct, keep, dim = false }: FeedTileProps) {
+export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, onDragStart, savedIn, onQuickSave, ct, keep, dim = false }: FeedTileProps) {
   const [hover, setHover] = useState(false);
   // an old row carries no length: the file's own, once the hover video (or a poster-less probe) reads it
   const [metaLen, setMetaLen] = useState(0);
@@ -160,14 +165,18 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
   const held = holds === "toggle" ? () => onToggle?.(it.key) : holds === "enter" ? () => onHold?.(it.key) : null;
   // a mouse drag from here paints — this output first (its hold's own action), then every output entered
   const value = paintAction({ select, may: canPick(it), enter: !!onHold, picked: on });
-  const hold = useHold(held, {
-    paint:
-      paint && held && value !== null
-        ? (p) => {
-            if (held() === false) return false;
-            paint.start(it.key, value, p);
-          }
-        : null,
+  const startPaint =
+    paint && held && value !== null
+      ? (p: HoldPointer) => {
+          if (held() === false) return false;
+          paint.start(it.key, value, p);
+        }
+      : null;
+  // SD1: Saved's draggable output — the mouse press on it, for dragAction
+  const drags = !!onDragStart && canPick(it);
+  const press = useRef<DragPress | null>(null);
+  const hold = useHold(held && drags && select ? () => holdOnDragTile(press.current, held) : held, {
+    paint: startPaint && drags ? (p) => (dragAction(press.current, performance.now()) === "drag" ? false : startPaint(p)) : startPaint,
   });
   // the hover box — outside Select mode, on an output the page could pick
   const box = hoverBox && !select && !!onHold && canPick(it);
@@ -212,6 +221,17 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
       }
       onMouseEnter={done && it.video ? () => setHover(true) : undefined}
       onMouseLeave={done && it.video ? () => setHover(false) : undefined}
+      draggable={drags ? true : undefined}
+      onPointerDownCapture={drags ? (e) => void (press.current = startPaint ? dragPressOf(e, on, performance.now()) : null) : undefined}
+      onDragStart={
+        drags
+          ? (e) => {
+              // a paint, not a drag onto a folder (Trending's tile: the clock is read here, not the event's)
+              if (dragAction(press.current, performance.now()) === "paint") e.preventDefault();
+              else onDragStart?.(it.key, e);
+            }
+          : undefined
+      }
       {...hold}
     >
       {src && <Media src={src} video={done ? it.video : /\.(mp4|webm|mov)(\?|#|$)/i.test(src)} playing={done && hover} onDuration={done ? setMetaLen : undefined} />}
@@ -254,7 +274,7 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
       {done && ct && <CtMark mark={ct} />}
       {box && <span className="tr-chk hov" aria-hidden="true" data-pickbox title={TILE_COPY.select} />}
       {pickable && (
-        <span className={`tr-chk${on ? " on" : ""}`} aria-hidden="true">
+        <span className={`tr-chk${on ? " on" : ""}`} aria-hidden="true" data-selbox={drags ? "" : undefined}>
           {on && (
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d={TICK} />
@@ -286,6 +306,8 @@ export type FeedGridProps = {
   canPick?: (it: FeedItem) => boolean;
   /** a paint sets an output it enters — its row in (true) or out (false); absent = nothing paints */
   onPaint?: (key: string, value: boolean) => void;
+  /** SD1: Saved's drag of an output onto a folder (desktop; stable); absent = no output can be dragged */
+  onDragStart?: FeedTileProps["onDragStart"];
   /** SV1: row id → the paths of the Saved folders holding it (the saved tag) */
   savedIn?: SavedIn;
   /** SV1: the quick Save (desktop only — the phone's Select mode saves) */
@@ -299,7 +321,7 @@ export type FeedGridProps = {
 /** the output under the pointer (its data-key) */
 const tileKeyOf = (el: Element): string | null => el.closest(".fd-tile[data-key]")?.getAttribute("data-key") ?? null;
 
-function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, savedIn, onQuickSave, ctMarks, keptTags }: FeedGridProps) {
+function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, onDragStart, savedIn, onQuickSave, ctMarks, keptTags }: FeedGridProps) {
   // the hover box on the desktop only (the phone enters Select mode by the hold)
   const hoverBox = !phone && !!onHold;
   // the paint — over this grid's outputs the page may pick
@@ -339,6 +361,7 @@ function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen
                 canPick={canPick}
                 hoverBox={hoverBox}
                 paint={paint}
+                onDragStart={phone ? undefined : onDragStart}
                 savedIn={savedIn?.get(rowIdOf(it))}
                 onQuickSave={phone ? undefined : onQuickSave}
                 ct={ctMarks?.get(it.key)}

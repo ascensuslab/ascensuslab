@@ -38,6 +38,7 @@
 //   rule: a card of the selection → the whole selection; another card → that card, and it becomes the selection when one
 //   exists); the set bar (and the phone's bottom bar) carries « Remove from ▾ » (the models holding the selected pictures,
 //   multi-pick; they stay in the Library) and « Delete » (the Trash for every model; > 10 pictures → a second click).
+// FL3 (2026-12-14, Adam): the page's Added by dropdown here too (`who`; the models keep their own chips). The tabs' counts follow it; a picture it hides leaves the selection, as with the model chips.
 // Speed: the pictures and their links are the page's one Library read (useLibraryData); the raw ↔ outfit pairs are ONE
 // batch read for the account (fetchOutfitPairs — the client cache, 5 min; dropped and read again after an assign, and by
 // every wardrobe write). RD1l: no bound (the server's per-account index, wardrobeExtractedFrom.ts buildOutfitIndex); the
@@ -71,6 +72,7 @@ import {
   type OutfitStatus,
 } from "@/lib/wardrobeAllOutfits";
 import { Ic, SkeletonCells, SkeletonCount, cls, errText, type LibraryData } from "./LibraryBody";
+import { NothingMatches } from "@/components/ui/filters/Filters";
 import { CleanBadge, CleanButton } from "./cleanBatch";
 import { cleanButtonOf, cleanEligibleOf } from "./cleanBatchModel";
 import type { CleanBatches } from "./CleanPanel";
@@ -107,9 +109,15 @@ export type AllOutfitsOptions = {
   ops?: PictureOps;
   /** RD5a: a card's right-click → the page's picture menu — absent = the browser's own menu */
   onMenu?: (r: MenuRequest) => boolean;
+  /** FL3: only what this person added (absent or null = everyone)… */
+  who?: string | null;
+  /** …the way back to everyone, from an empty result */
+  onEveryone?: () => void;
+  /** …and the page's dropdown, on the phone at the end of the tabs' line (the desktop's is in the page's header) */
+  phoneAddedBy?: ReactNode;
 };
 
-export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, onMenu }: AllOutfitsOptions) {
+export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, onMenu, who = null, onEveryone, phoneAddedBy }: AllOutfitsOptions) {
   const items = useMemo(() => lib.data?.items ?? [], [lib.data]);
   const rows = useMemo(() => lib.data?.folders ?? [], [lib.data]);
   const roster = useMemo(() => lib.roster.filter((c) => !!c.id), [lib.roster]);
@@ -155,8 +163,16 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
   const idx = useMemo(() => pairIndexOf(pairs?.v ?? []), [pairs]);
   const unlinked = pairs?.unlinked;
   const entries = useMemo(() => allOutfitsOf(items, idx, unlinked), [items, idx, unlinked]);
-  const counts = useMemo(() => tabCountsOf(entries, filter), [entries, filter]);
-  const shown = useMemo(() => tabEntriesOf(entries, tab, filter), [entries, tab, filter]);
+  const kept = useMemo(() => (who ? entries.filter((e) => e.item.uploaded_by === who) : entries), [entries, who]);
+  const counts = useMemo(() => tabCountsOf(kept, filter), [kept, filter]);
+  const shown = useMemo(() => tabEntriesOf(kept, tab, filter), [kept, tab, filter]);
+  // FL3: RD1p's rule for Added by (React's "adjust state when a prop changes")
+  const [shownWho, setShownWho] = useState(who);
+  if (who !== shownWho) {
+    setShownWho(who);
+    const on = new Set(shown.map((e) => e.item.id));
+    if ([...sel].some((id) => !on.has(id))) setSel(new Set([...sel].filter((id) => on.has(id))));
+  }
   // OT1: « Write tags (N) » — the Clean outfits (every model's, the filter aside) without search tags
   const cleanItems = useMemo(() => entries.filter((e) => e.status === "clean").map((e) => e.item), [entries]);
   const tags = useOutfitTags(cleanItems, () => void lib.refresh(true));
@@ -241,7 +257,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
   const applyFilter = (next: OutfitFilter) => {
     setFilter(next);
     if (!sel.size) return;
-    const on = new Set(tabEntriesOf(entries, tab, next).map((e) => e.item.id));
+    const on = new Set(tabEntriesOf(kept, tab, next).map((e) => e.item.id));
     if ([...sel].some((id) => !on.has(id))) setSel(new Set([...sel].filter((id) => on.has(id))));
   };
   const toggleModel = (id: string) => {
@@ -568,14 +584,29 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen, clean, ops, 
   const grid = (
     <div className="lib-gridwrap libp-aowrap" data-testid="all-outfits">
       <div className="libp-aohead">
-        {tabs}
+        {phone && phoneAddedBy ? (
+          <div className="libp-aotabline">
+            {tabs}
+            {phoneAddedBy}
+          </div>
+        ) : (
+          tabs
+        )}
         {filters}
       </div>
       {pairs?.failed && <div className="lib-empty libp-aowarn">{LIB_COPY.pairsFailed}</div>}
       <div className="lib-grid" {...paint}>
         {loading ? <SkeletonCells /> : cards}
       </div>
-      {!loading && !shown.length && <div className="lib-empty">{LIB_COPY.outfitsEmpty}</div>}
+      {!loading && !shown.length && who && (
+        <NothingMatches
+          onClear={() => {
+            setFilter(NO_FILTER);
+            onEveryone?.();
+          }}
+        />
+      )}
+      {!loading && !shown.length && !who && <div className="lib-empty">{LIB_COPY.outfitsEmpty}</div>}
     </div>
   );
 

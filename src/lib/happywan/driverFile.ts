@@ -1,6 +1,6 @@
 // HW1 (2026-12-12): the HappyWan swap's free steps as files — the media node's `points`, `driver` and (HFD1, 2026-12-13)
 // `face` ops on the worker. lib/happywan/driver.py runs in the worker image's own Python (trigger.config.ts poseLayer: MediaPipe 1.3.0 +
-// OpenCV + the three model files; POSE_PYTHON / POSE_MODELS point at them), on files this task downloaded itself. Its
+// OpenCV + the three model files, OF1: onnxruntime + DWPose's model for the skeleton; POSE_PYTHON / POSE_MODELS point at them), on files this task downloaded itself. Its
 // last stdout line is its JSON answer; a failure gives its last useful stderr line. SERVER ONLY.
 import { spawn } from "node:child_process";
 
@@ -92,3 +92,16 @@ export async function faceMarksVideo(clipPath: string, depthPath: string, outPat
   if (!(frames > 0)) throw new Error("The face-marks video has no frames.");
   return { frames, faces: typeof json.faces === "number" ? json.faces : 0 };
 }
+
+/** PC1 (2026-12-14): Pose control's Skeleton map at `outPath` (PNG, the picture's size): her area of `maskPath` (SAM 3's
+ *  mask, white = her) dark, grown by `grow` px with a soft edge, her DWPose skeleton inside, the room as it is — the
+ *  driver's look on one picture. Both files are PNGs this task wrote itself (sharp decoded them first). Returns the
+ *  body points DWPose saw (0 = none: the dark area alone). */
+export async function skeletonPicture(picturePath: string, maskPath: string, outPath: string, grow: number, basePath?: string | null): Promise<{ found: number; width: number; height: number }> {
+  const g = Math.max(0, Math.min(60, Math.round(grow)));
+  // PC4/PC5: `basePath` = the depth map: her area of it is blurred and the skeleton drawn on that, nothing darkened
+  const { json } = await runPy(["still", picturePath, maskPath, outPath, String(g), ...(basePath ? [basePath] : [])], POINTS_MS, "Drawing her skeleton");
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  return { found: n(json.found), width: n(json.width), height: n(json.height) };
+}
+

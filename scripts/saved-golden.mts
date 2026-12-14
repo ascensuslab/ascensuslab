@@ -1002,7 +1002,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(m) the Saved page: one row per ENTRY (item.id = the entry's id), savedPick for the set / the hold / the paint / Select all, the set's shape (SR3) → Open in Character swap (BK1; it was Blueprints, BP9), a picture's tile = media[slide] + its corner, the lightbox items per entry, the keys through entryOfLbKey / lbKeyOfEntry", [
     /type EntryRow = ReelRow & \{ post: string; slide: number \| null; file: SavedEntryFile \| null \};/.test(page) /* SV2b repin: + the picture's own file */, /item: id === r\.item\.id \? r\.item : \{ \.\.\.r\.item, id \}, post: r\.item\.id, slide: e\.slide/.test(page),
     /setBarOf\(selected, [^\n]*, shown, savedPick\)/.test(page), /const shape = setShapeOf\(bar\.rows as EntryRow\[\], outSet\.n\);/.test(page), /onDo=\{openSwap\}/.test(page) && !/<StudioPanel\b/.test(page) /* BK1 repin: Open in Character swap (BP9: not the Studio panel) */,
-    /tileOf\(r, char, chars, \{ phone, slide: r\.slide \}\)/.test(page), /const m = entryMedia\(r\);/.test(page) /* SV2b repin: the pinned file first */, /pick: savedPick\(r\),/.test(page),
+    /tileOf\(r, flt\.remade \? withChar : char, chars, \{ phone, slide: r\.slide \}\)/.test(page), /const m = entryMedia\(r\);/.test(page) /* SV2b repin: the pinned file first */, /pick: savedPick\(r\),/.test(page),
     /lbItemsOfEntry\(real, r\.slide, undefined, r\.file\)/.test(page) /* SV2b repin */, /onOpen=\{\(id\) => setOpenKey\(lbKeyOfEntry\(id\)\)\}/.test(page), /openKey=\{openKey \? entryOfLbKey\(openKey\) : null\}/.test(page),
     /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);/.test(page), /download\(it\.post\?\.id \?\? entryOfLbKey\(it\.key\), it\.post\?\.index \?\? 0, pinnedUrlOfLb\(it\)\)/.test(page) /* SV2b repin */,
   ], Array(13).fill(true));
@@ -1128,7 +1128,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const hook = readFileSync("src/components/saved/useSaved.ts", "utf8");
   const early = readFileSync("src/lib/early/savedEarly.ts", "utf8");
   check("(n) the wiring: the route passes offset; the hook asks offset / limit; the page re-reads its window, joins pages, watches a sentinel in the scroller, loads the rest for a filter / a sort / Select all", [
-    route.includes("{ recursive: q.recursive, filters: q.filters, offset: q.offset, limit: q.limit }"),
+    route.includes("{ recursive: q.recursive, filters: q.filters, offset: q.offset, limit: q.limit, order: q.order, now: q.now }"),
     // SP-W5 16 REPIN: the URL is built by lib/early/savedEarly.ts savedListUrl (the page's and the boot's one builder); the
     // page's own window read is readSavedFirst (the document's early first page when it is that read)
     /\.\.\.\(page\.offset \? \{ offset: String\(page\.offset\) \} : \{\}\)/.test(early) && /\.\.\.\(page\.limit \? \{ limit: String\(page\.limit\) \} : \{\}\)/.test(early) && /call<ListAnswer>\(savedListUrl\(folder, recursive, page\)\)/.test(hook),
@@ -1253,8 +1253,9 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /\{`Save \$\{pickedDone\}`\}/.test(page), /\{`Save \$\{picked\.size\}`\}\s*<\/button>\s*\)\}/.test(page),
     /const left = leftOutDetail\(open\?\.notDone \?\? 0, open\?\.found\.missing \?\? 0\);/.test(tries), /notDone \? leftOutWords\(notDone\) : ""/.test(tries),
   ], [true, true, true, false, true, true]);
+  // REPIN SG2 (2026-12-14): several models' outputs → "Each model's folder" is picked first; else the start folder as before
   check("(o) SP3 the picker: the start folder picked only when it is there; nothing is made from the picker (no New row, no New folder)", [
-    /const sel = picked === undefined \? \(homeAt\?\.id \?\? null\) : picked;/.test(pick), /createSavedFolder|withHomeRow|HOME_ROW|data-new-folder|makeHome/.test(pick),
+    /const sel = picked === undefined \? \(split \? EACH : \(homeAt\?\.id \?\? null\)\) : picked;/.test(pick), /createSavedFolder|withHomeRow|HOME_ROW|data-new-folder|makeHome/.test(pick),
   ], [true, false]);
   // SC1 (2026-12-03, the owner: Select on a try in Sessions "crashes the website"): the picked tries' files are read while
   // the page draws (pickedFiles → filesOf), and a Character swap / Describe & generate try reads swapTiles — declared
@@ -1321,6 +1322,29 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     ["f611f540-b949-410d-8dee-6a5d862420a5", "done", true],
   ]);
   check("LE5 the video edit's length (params.edit.duration) — sort by length, the Details' Length", [M.outputSecondsOf(video as never), M.outputSecondsOf(photo as never)], [12.24, 0]);
+
+  // SV9 (2026-12-14): a saved row always has its tile (Saved and its Trash: savedItemsOf) — a LatentSync video whose
+  // params.run carries no endpoint and no estimate, and a finished row of a shape nobody reads; the Feed keeps its own set
+  const { savedItemsOf } = await import("@/components/feed/feedItems");
+  const row = (n: number, over: Record<string, unknown>) => ({ ...photo, id: `00000000-0000-4000-8000-00000000000${n}`, mode: "model", model: "x/y", prompt: "", params: {}, ...over });
+  const lip = row(1, {
+    model: "wavespeed-ai/latentsync", image_urls: [up("3-lip.mp4")],
+    params: { run: { model: "wavespeed-ai/latentsync", name: "LatentSync · WaveSpeed", kind: "video", task: "lipsync", inputs: { video: up("r.mp4"), audio: up("a.mp3") }, characterId: "c1" }, workflow: { key: "lipsync", final: true, runId: "r1", stepId: "s1", attempt: 1 }, creditCost: 0 },
+  });
+  const odd = row(2, { params: { run: { model: "x/y" } }, image_urls: [up("4-odd.mp4")] });
+  const old = row(3, { mode: null, model: null, image_urls: [up("5-old.png")] });
+  const bare = row(4, { image_urls: null });
+  const ids = { photo: "b7533e10-03b7-4ca3-b28e-0850c0805982", video: "f611f540-b949-410d-8dee-6a5d862420a5" };
+  const of = (list: { job: { dbId?: string }; status: string; video: boolean }[]) => list.map((t) => [t.job.dbId, t.status, t.video]).sort();
+  const jobs = mergeRows([], [photo, video, lip, odd, old, bare] as never);
+  check("SV9 Saved: every finished row with a file has its tile, whatever its shape; one with no file has none", of(savedItemsOf(jobs)), of([
+    { job: { dbId: ids.photo }, status: "done", video: false }, { job: { dbId: ids.video }, status: "done", video: true },
+    { job: { dbId: lip.id }, status: "done", video: true }, { job: { dbId: odd.id }, status: "done", video: true }, { job: { dbId: old.id }, status: "done", video: false },
+  ]));
+  check("SV9 the Feed's set: the lip-sync too, not the unread shapes", of(feedItemsOf(jobs, new Map())).map((t) => t[0]), [lip.id, ids.photo, ids.video].sort());
+  const { readFileSync } = await import("node:fs");
+  const srcOf = (f: string) => readFileSync(f, "utf8");
+  check("SV9 Saved and its Trash draw their tiles with savedItemsOf", ["src/components/saved/SavedPage.tsx", "src/components/saved/TrashView.tsx"].map((f) => [/\bsavedItemsOf\(/.test(srcOf(f)), /\bfeedItemsOf\(/.test(srcOf(f))]), [[true, false], [true, false]]);
 }
 
 // ── (p) SV1 audit (2026-12-05 — docs/changes/2026-12-05-sv1-saved-audit-fixes.md): bulk writes in batches of 200 (the
@@ -1481,10 +1505,10 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     const rows = readFileSync("src/components/saved/SaveRows.tsx", "utf8");
     const tree = readFileSync("src/components/saved/SavedTree.tsx", "utf8");
     const trending = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
-    const drop = page.slice(page.indexOf("const onDrop = async"), page.indexOf("// ── the tiles and the lightbox ──"));
+    const drop = page.slice(page.indexOf("const dropOn = async"), page.indexOf("// ── the tiles and the lightbox ──"));
     check("(p) the wiring: the page and the picker read the tree fresh; the page re-reads on outputs changed; the drop clears the set and moves every save; Remove has a busy guard and re-reads in finally; the lightbox's Move to… takes every save; Delete has a busy guard; Select all counts the unread; Trending adds a folder on a new save", [
       page.includes("useSavedTree({ fresh: true })"), readFileSync("src/components/saved/SavePicker.tsx", "utf8").includes("useSavedTree({ fresh: true })"),
-      page.includes("onOutputsChanged(() => reload())"), drop.includes("setOutSel(NO_ROWS)") && drop.includes("movesOf(ids)") && !drop.includes("saves[0]?.folder_id"),
+      page.includes("onOutputsChanged(() => reload())"), /setOutSel\(\(s\) => new Set\(\[\.\.\.s\]\.filter\(\(r\) => !rowsOut\.has\(r\)\)\)\);/.test(drop) && drop.includes("dropPlanOf(items, to, allView,") && !drop.includes("saves[0]?.folder_id"), // SD1 REPIN (2026-12-14): what was dropped leaves the set; every save moves (dropPlanOf → moveGroupsOf, the (sd1) checks)
       /if \(removing\.current\) return;[\s\S]*finally \{\s*removing\.current = false;\s*reload\(\);/.test(page), rows.includes("ctx.groupsOf?.(itemId) ??"), page.includes("groupsOf: (id) => groupsOf([id])"),
       /if \(busy\) return;\s*setBusy\(true\);/.test(tree), page.includes("const more: SetMore = { ...outMore, allN: outMore.allN + notLoaded };") && page.includes("allN={bar.allN + more.allN}"), trending.includes("n[id] = added ? was + 1 : Math.max(1, was);"),
     ], [true, true, true, true, true, true, true, true, true, true]);
@@ -2015,9 +2039,10 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const picker = readFileSync("src/components/saved/SavePicker.tsx", "utf8");
   const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   check("(v) A6 the wiring: the picker's move answers `already`; the page's two move toasts carry moveDetailOf", [
-    /already \+= r\.already;/.test(picker), /onDone\(\{ folder: folder \?\? \{ id: to, path: pathOf\(to\) \}, n: moved, already \}\)/.test(picker),
-    (page.match(/moveDetailOf\(/g) ?? []).length, /already \+= r\.already;/.test(page),
-  ], [true, true, 2, true]);
+    /const r = await moveSavedGroups\(mode\.groups, to\);/.test(picker), /onDone\(\{ folder: r\.folder \?\? \{ id: to, path: pathOf\(to\) \}, n: r\.moved \+ r\.already, already: r\.already, back: r\.back \}\)/.test(picker),
+    // SD1 REPIN (2026-12-14): one moveToast for both, over the one write (useSaved moveSavedGroups)
+    (page.match(/moveDetailOf\(/g) ?? []).length, (page.match(/ moveToast\(/g) ?? []).length,
+  ], [true, true, 1, 2]);
 }
 {
   // A8: a deleted character's folder — her saves stay; it is drawn and moved as a plain folder; a save for her is refused
@@ -2138,20 +2163,43 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   ]);
   // Saved's tools for 1 reel + a swap ×4: 2 saves, 5 files — Download says files (its hover says why), Remove saves
   const TS = await import("@/components/trending/TrendingSelect");
-  const PM = await import("@/components/trending/panel/panelModel");
+  const TH = await import("@/lib/toolHints");
   const noop = () => {};
   const tools = renderToStaticMarkup(h(TS.ActionSetBar, {
     n: 2, hidden: 0, allN: 2, title: M.SAVED_COPY.setTitle("1 reel and 1 output", 2, 5), onSelectAll: noop, onClear: noop, canDo: true, onDo: noop, onDone: noop,
-    tools: h(TS.ToolsSaved, { n: 2, files: 5, downloadSay: M.SAVED_COPY.downloadTip, ids: "r1", idsN: 1, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: PM.PANEL_COPY.removeHere(2), removeSay: "Takes the selected items out of this folder. The originals are kept." }),
+    tools: h(TS.ToolsSaved, { n: 2, files: 5, downloadSay: M.SAVED_COPY.downloadTip, ids: "r1", idsN: 1, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: M.SAVED_COPY.removeFromFolder, removeSay: TH.removeSayOf(false, 1, 1) }),
   }));
   const buttons = tools.match(/<button\b[^>]*>/g) ?? [];
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
-  check("(x) SV4 Saved's set bar: Download 5 originals (files, its hover saying so) · Remove 2 (saves) · the selection's hover names both · every button has a hover (title or data-tip)", [
-    tools.includes('data-tip="Download 5 originals"'), tools.includes(`data-tip-say="${esc(M.SAVED_COPY.downloadTip)}"`), tools.includes('data-tip="Remove 2 from this collection"'),
+  check("(x) SV4 Saved's set bar: Download 5 originals (files, its hover saying so) · Remove from folder (RS1) · the selection's hover names both · every button has a hover (title or data-tip)", [
+    tools.includes('data-tip="Download 5 originals"'), tools.includes(`data-tip-say="${esc(M.SAVED_COPY.downloadTip)}"`), tools.includes('data-tip="Remove from folder"'),
     tools.includes('title="1 reel and 1 output · 5 files"'), buttons.length >= 6, buttons.every((b) => /\btitle="[^"]+"/.test(b) || /\bdata-tip="[^"]+"/.test(b)),
   ], [true, true, true, true, true, true]);
   const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   const trash = readFileSync("src/components/saved/TrashView.tsx", "utf8");
+  // RS1 (2026-12-14 — docs/changes/2026-12-14-rs1-remove-from-saved.md): Remove in words, a bookmark with a minus, never
+  // the trash; its hover says where the selected items stay
+  const rmOf = (phone: boolean, n = 2) => renderToStaticMarkup(h(TS.ToolsSaved, { n, ids: "r1", idsN: 1, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: M.SAVED_COPY.removeFromSaved, removeSay: TH.removeSayOf(true, 0, n), phone }))
+    .match(/<button\b(?:(?!<button)[\s\S])*data-set-remove[\s\S]*?<\/button>/)?.[0] ?? "";
+  const MINUS = 'd="M6.5 3.5h11v17l-5.5-4-5.5 4z M9.5 10h5"';
+  const TRASH = /M4 7h16|M4\.5 7h15/;
+  check("(x) RS1 Remove from Saved, desktop and phone: the words beside a bookmark with a minus, no trash, its hover sentence; off with nothing selected", [
+    ...[rmOf(false), rmOf(true)].flatMap((b) => [/class="([^"]+)"/.exec(b)?.[1], b.includes('<span class="t">Remove from Saved</span>'), b.includes(MINUS), TRASH.test(b), b.includes('data-tip-say="Takes them out of Saved. They stay in All generations."'), b.includes('aria-disabled="false"')]),
+    rmOf(false, 0).includes('aria-disabled="true"'), TRASH.test(readFileSync("src/components/trending/TrendingSelect.tsx", "utf8")),
+  ], ["ib tx", true, true, false, true, true, "sec tx", true, true, false, true, true, true, false]);
+  check("(x) RS1 removeSayOf: one generation, a folder, reels / carousels (the Trending Hub), both", [
+    TH.removeSayOf(true, 0, 1), TH.removeSayOf(false, 0, 1), TH.removeSayOf(false, 3, 0), TH.removeSayOf(true, 1, 0), TH.removeSayOf(true, 1, 2),
+  ], [
+    "Takes it out of Saved. It stays in All generations.", "Takes it out of this folder. It stays in All generations.", "Takes them out of this folder. They stay in the Trending Hub.",
+    "Takes it out of Saved. It stays in the Trending Hub.", "Takes them out of Saved. Generations stay in All generations, reels and carousels in the Trending Hub.",
+  ]);
+  const trCss = readFileSync("src/components/trending/trending.css", "utf8");
+  check("(x) RS1 the wiring: both bars take the view's words and the selection's sentence; narrow desktops shed the words, the phone's bar takes two lines", [
+    (page.match(/<ToolsSaved [^\n]*onRemove=\{\(\) => void setRemove\(\)\} removeLabel=\{removeLabel\} removeSay=\{setRemoveSay\}/g) ?? []).length,
+    page.includes("const setRemoveSay = removeSayOf(allView, bar.rows.length, outSet.n);"),
+    /@media \(max-width:1319px\)\{\s*\.tr-root \.tr-pill \.ib\.tx\{width:30px;padding:0\}\s*\.tr-pill \.ib\.tx \.t\{display:none\}/.test(trCss),
+    trCss.includes(".tr-abar:has(.tx){flex-wrap:wrap;"),
+  ], [2, true, true, true]);
   check("(x) SV4 the wiring: the page's set counts rows (outSavesOf), Download files, the toasts' not-sent in rows; the heading says outputs then files; the Trash counts rows, downloads files", [
     page.includes("const outSet = outSavesOf(outSel, outTilesAll, outTilesShown);"), page.includes("const files = bar.rows.length + outSet.files;"),
     (page.match(/<ToolsSaved [^\n]*files=\{files\} downloadSay=\{SAVED_COPY\.downloadTip\}/g) ?? []).length, page.includes("title={SAVED_COPY.setTitle(countWordsOf(shape), total, files)}"),
@@ -2304,8 +2352,445 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     check("(sp15) the route: Server-Timing in SAVED_LIST_TIMING_PARTS' order (gate first: the clock starts before the session), the same body NextResponse.json sent, the store timed",
       [TMm.SAVED_LIST_TIMING_PARTS, /export async function GET\(req: NextRequest\) \{\s*const t0 = performance\.now\(\);\s*const \{ user, refusal \} = await requireActiveUser\(\);/.test(route),
         /const body = JSON\.stringify\(\{ \.\.\.list, people \}\);/.test(route), /"Server-Timing": timingOf\(SAVED_LIST_TIMING_PARTS, t\)/.test(route), /listSaved\(timedSavedDb\(dbSaved\(admin, \{ columns: user\.actorColumns \}\), t\)/.test(route)],
-      [["gate", "folders", "shown", "saves", "items", "own", "names", "people", "list", "json", "bytes", "n"], true, true, true, true]);
+      [["gate", "folders", "shown", "saves", "rank" /* SV3 */, "items", "viral", "own", "names", "people", "list", "json", "bytes", "n"], true, true, true, true]);
   }
+}
+
+// ── (sd1) SD1 (2026-12-14 — docs/changes/2026-12-14-sd1-drag-selection.md): a drag onto a folder carries the whole selection,
+// reels and outputs; a drop = the set bar's Move to… (the press itself: feed:ui-golden (sd1); the gesture in a browser:
+// scripts/saved-drag-walk.mts) ──
+{
+  const set = { ids: ["e1", "e2"], outputs: ["o1", "o2"] };
+  check("(sd1) dragItemsOf: a selected reel or output carries the whole set, both kinds; one outside it goes alone", [
+    V.dragItemsOf({ id: "e2" }, set), V.dragItemsOf({ row: "o1" }, set), V.dragItemsOf({ id: "e9" }, set), V.dragItemsOf({ row: "e1" }, set),
+  ], [set, set, { ids: ["e9"], outputs: [] }, { ids: [], outputs: ["e1"] }]);
+  check("(sd1) the payload comes back as it went; anything else (empty, text, the old id list, wrong types) = nothing", [
+    V.readDragData(V.dragDataOf(set)), V.readDragData(""), V.readDragData("-100:1\n-100:2"), V.readDragData("null"), V.readDragData('{"ids":"x","outputs":[1,"o"]}'),
+  ], [set, { ids: [], outputs: [] }, { ids: [], outputs: [] }, { ids: [], outputs: [] }, { ids: [], outputs: ["o"] }]);
+  const at = (o: Record<string, string[]>) => (id: string) => o[id]?.map((folder_id) => ({ folder_id }));
+  const E1 = at({ e1: ["A"], e2: ["A", "B"] });
+  const O1 = at({ o1: ["A"], o2: ["B"] });
+  const plan = (to: string, all = false, d = set) => V.dropPlanOf(d, to, all, E1, O1);
+  check("(sd1) dropPlanOf in a folder: the same groups as the set bar's Move to… (each subfolder its own), less the target's", [plan("C"), plan("B")], [
+    { kind: "move", ...(({ groups, skipped }) => ({ groups, skipped: skipped.ids.length + skipped.outputs.length }))(V.moveGroupsOf(set.ids, set.outputs, E1, O1)) },
+    { kind: "move", groups: [{ from: "A", ids: ["e1", "e2"], outputs: ["o1"] }], skipped: 0 },
+  ]);
+  check("(sd1) … everything already in the target → here (nothing sent); none with a save here any more → gone; some gone → skipped, counted", [
+    plan("A", false, { ids: ["e1"], outputs: ["o1"] }), plan("C", false, { ids: ["x"], outputs: ["y"] }), plan("C", false, { ids: ["e1", "x"], outputs: ["y"] }),
+  ], [{ kind: "here", skipped: 0 }, { kind: "gone", skipped: 2 }, { kind: "move", groups: [{ from: "A", ids: ["e1"], outputs: [] }], skipped: 2 }]);
+  check("(sd1) … from All saved → saved there too (never moved), the ones gone left out; all of them there → here", [plan("C", true, { ids: ["e1", "x"], outputs: ["o1"] }), plan("B", true), plan("B", true, { ids: ["e2"], outputs: ["o2"] })], [
+    { kind: "save", ids: ["e1"], outputs: ["o1"], skipped: 1 }, { kind: "save", ids: set.ids, outputs: set.outputs, skipped: 0 }, { kind: "here", skipped: 0 },
+  ]);
+  check("(sd1) the words", [V.SAVED_DROP_COPY.here("Elena"), V.SAVED_DROP_COPY.movedBack(["Valentine"]), V.SAVED_DROP_COPY.movedBack(["A", "B"])], ["Already in Elena", "Moved back to Valentine", "Moved back to their 2 folders"]);
+
+  // the one write and its Undo, over a fake route
+  const W = await import("@/components/saved/useSaved");
+  const real = globalThis.fetch;
+  let answers: { moved: number; already: number }[] = [];
+  const sent: unknown[] = [];
+  globalThis.fetch = (async (_u: unknown, init?: RequestInit) => {
+    if (init?.method !== "PATCH") return new Response(JSON.stringify({ folders: [], reels: 0, outputs: 0, folder_count: 0, trash: { count: 0, ready: true } }), { status: 200 });
+    const b = JSON.parse(String(init.body));
+    sent.push([b.from, b.to, b.ids ?? [], b.generation_ids ?? []]);
+    const a = answers.shift();
+    return new Response(JSON.stringify(a ? { ...a, folder: { id: b.to, path: "T" } } : { error: "no" }), { status: a ? 200 : 500 });
+  }) as typeof fetch;
+  try {
+    const groups = [{ from: "A", ids: ["e1", "e2"], outputs: ["o1"] }, { from: "T", ids: ["e7"] }, { from: "B", ids: [], outputs: ["o2"] }, { from: "C", ids: [] }];
+    answers = [{ moved: 3, already: 0 }, { moved: 1, already: 0 }];
+    const all = await W.moveSavedGroups(groups, "T");
+    check("(sd1) moveSavedGroups: one write per group (the target's own and an empty one never sent), the counts added up; all moved, none already there → back = the groups sent", [sent.splice(0), all], [
+      [["A", "T", ["e1", "e2"], ["o1"]], ["B", "T", [], ["o2"]]], { moved: 4, already: 0, folder: { id: "T", path: "T" }, back: [groups[0], { from: "B", ids: [], outputs: ["o2"] }] },
+    ]);
+    answers = [{ moved: 2, already: 1 }, { moved: 1, already: 0 }];
+    const some = await W.moveSavedGroups(groups, "T");
+    answers = [{ moved: 2, already: 0 }, { moved: 1, already: 0 }];
+    const gone = await W.moveSavedGroups(groups, "T");
+    check("(sd1) … one already there (the route does not say which), or one that did not move → no Undo", [some.back, some.already, gone.back], [null, 1, null]);
+    sent.splice(0);
+    answers = [{ moved: 3, already: 0 }, { moved: 0, already: 0 }];
+    check("(sd1) undoSavedMove: each group back to its own folder; how many came back, of how many", [await W.undoSavedMove(all.back!, "T"), sent.splice(0)], [{ n: 3, of: 4 }, [["T", "A", ["e1", "e2"], ["o1"]], ["T", "B", [], ["o2"]]]]);
+  } finally {
+    globalThis.fetch = real;
+  }
+
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const tree = readFileSync("src/components/saved/SavedTree.tsx", "utf8");
+  const drop = page.slice(page.indexOf("const dropOn = async"), page.indexOf("// ── the tiles and the lightbox ──"));
+  check("(sd1) the wiring: the reels' grid and the outputs' both drag (never the phone); more than one = the shared stack; a failed write empties no set and says so; the lock let go whatever happens", [
+    /onDragStart=\{phone \? undefined : onReelDrag\}/.test(page), /onDragStart=\{phone \? undefined : onOutDrag\}/.test(page), /if \(d\.ids\.length \+ d\.outputs\.length < 2\) return;[\s\S]*showDragStack\(e\.dataTransfer, dragStackOf\(/.test(page),
+    /\} catch \(err\) \{(?:(?!setPicks|setOutSel)[\s\S])*SAVED_DROP_COPY\.kept[\s\S]*\} finally \{\s*removing\.current = false;/.test(drop), page.includes('import "@/components/ui/dragGhost.css";'),
+  ], [true, true, true, true, true]);
+  check("(sd1) the tree: a closed folder under a held drag opens after 600 ms; All saved and Trash take no drop", [/const SPRING_MS = 600;/.test(tree), /data-folder="">/.test(tree) && !/onDrop=[^>]*data-folder=""/.test(tree), !/onDrop=[^>]*data-folder="trash"/.test(tree)], [true, true, true]);
+}
+
+// ── (fl1) FL1 (2026-12-14 — docs/changes/2026-12-14-fl1-saved-filters.md): the Filters popover — the rules, the URL, the
+// markup of the shared parts (components/ui/filters), the page's wiring (in a browser: scripts/saved-filters-walk.mts) ──
+{
+  const D = await import("@/lib/filters/dateWindow");
+  const P = await import("@/lib/filters/people");
+  const F = await import("@/components/ui/filters/Filters");
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const page = (await import("node:fs")).readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const DAN = "00000000-0000-4000-8000-0000000000d1", JOR = "00000000-0000-4000-8000-0000000000d2", GONE = "00000000-0000-4000-8000-0000000000d3", NOBODY = "00000000-0000-4000-8000-0000000000d9";
+  const names = { [DAN]: "Daniel", [JOR]: "Joris", [GONE]: "Lena" };
+
+  // the dates, in this machine's own calendar (local times on purpose)
+  const at = (day: number, hour: number, min = 0) => new Date(2026, 11, day, hour, min).toISOString();
+  const now = new Date(2026, 11, 14, 15, 30).getTime();
+  check("(fl1) the date windows start at a local midnight: today · today and the 6 days before · and the 29 before; no window = everything", [
+    [at(14, 0), at(14, 23), at(13, 23, 59)].map((x) => D.inWindow(x, "today", now)), [at(8, 0), at(7, 23, 59)].map((x) => D.inWindow(x, "7d", now)),
+    [new Date(2026, 10, 15, 0).toISOString(), new Date(2026, 10, 14, 23, 59).toISOString()].map((x) => D.inWindow(x, "30d", now)), [D.inWindow(null, null, now), D.inWindow(null, "today", now), D.inWindow("?", "30d", now)],
+    D.dayStartOf(now) === new Date(2026, 11, 14).getTime(), ["today", "7d", "30d", "1y", null].map(D.readDateWindow),
+  ], [[true, true, false], [true, false], [true, false], [true, false, false], true, ["today", "7d", "30d", null, null]]);
+  const ADMIN = "00000000-0000-4000-8000-0000000000da", SEAT = "00000000-0000-4000-8000-0000000000db";
+  const live = [{ id: DAN, name: "Daniel" }, { id: JOR, name: "Joris" }];
+  const teamOf = (name: string, mode = true) => ({ mode, account: { id: ADMIN, name }, people: [{ id: ADMIN, name }, ...live] });
+  check("(fl1) the people: the live ones in order, then a removed one the items name, once; nobody for an item with no person or no name; none outside team mode", [
+    P.peopleRowsOf(teamOf("Adam"), names, [JOR, GONE, null, NOBODY, GONE, undefined]).map((r) => r.label), P.peopleRowsOf(teamOf("Adam", false), names, [GONE]),
+  ], [["Adam", "Daniel", "Joris", "Lena"], []]);
+  check("(fl1) the shared login is not a person: whoever is named admin (any case, trimmed) — the account's own row, met in the items or not; a seat of its own; someone removed, met through the names; an owner with a real name and an « Administrator » are", [
+    ...["admin", " Admin "].map((n) => P.peopleRowsOf(teamOf(n), { ...names, [ADMIN]: n }, [ADMIN, GONE]).map((r) => r.label)), 
+    ...["admin", "Admin "].map((n) => P.peopleRowsOf({ ...teamOf("Adam"), people: [...teamOf("Adam").people, { id: SEAT, name: n }] }, { ...names, [SEAT]: n }, [SEAT, GONE]).map((r) => r.label)),
+    ...["admin", "Admin "].map((n) => P.peopleRowsOf(teamOf("Adam"), { ...names, [SEAT]: n }, [SEAT, GONE]).map((r) => r.label)), P.peopleRowsOf(teamOf("Administrator")).map((r) => r.label),
+  ], [...Array(2).fill(["Daniel", "Joris", "Lena"]), ...Array(4).fill(["Adam", "Daniel", "Joris", "Lena"]), ["Administrator", "Daniel", "Joris"]]);
+  const rowsIn = P.peopleRowsOf(teamOf("admin"), names);
+  check("(fl1) one person filters: the first of the URL's ids with a row; unknown, the shared login and an id nobody has are ignored", [
+    P.readPeopleIds(`${DAN.toUpperCase()}, unknown,x,${DAN}`), P.readPeopleIds(null), P.pickedPerson([ADMIN, NOBODY, JOR, DAN], rowsIn), P.pickedPerson([ADMIN], rowsIn), P.pickedPerson(undefined, rowsIn),
+  ], [[DAN], [], JOR, null, null]);
+
+  // the URL
+  const url = (q: string) => M.readSavedUrl(new URLSearchParams(q));
+  const all = `by=made&who=${DAN},unknown&kind=video&ct=unsent&remade=yes&with=${ELENA}&when=7d`;
+  const u = url(all);
+  check("(fl1) the URL: every filter read and written back as it was; a URL without them reads and writes as before; unknown values ignored", [
+    u.more, JSON.stringify(url(M.savedSearch(u).replace(/^\?/, ""))) === JSON.stringify(u), M.moreCount(u.more),
+    "more" in url("type=reel&q=rain"), "more" in url("by=x&who=zz&kind=gif&ct=maybe&remade=1&with=nope&when=1y"), "more" in url(`by=made&with=${ELENA}`), url("remade=no&with=nope").more?.with ?? null,
+    M.savedSearch({ ...url("type=reel"), more: M.MORE_NONE }) === M.savedSearch(url("type=reel")),
+  ], [{ by: "made", who: [DAN], kind: "video", ct: "unsent", remade: "yes", with: ELENA, when: "7d" }, true, 5, false, false, false, null, true]);
+  check("(fl1) any of them = not a windowed list (every page is read first); the route's own read (and the MCP's) knows none of them", [
+    M.windowedList({ type: null, character: null, q: "", more: M.MORE_NONE }, "saved"), ...(["who", "kind", "ct", "remade", "when"] as const).map((k) => M.windowedList({ type: null, character: null, q: "", more: { ...M.MORE_NONE, [k]: u.more![k] } }, "saved")),
+    JSON.stringify(M.readListQuery(new URLSearchParams(all))) === JSON.stringify(M.readListQuery(new URLSearchParams(""))),
+  ], [true, false, false, false, false, false, true]);
+  const usable = (who: string[], people: ReturnType<typeof P.peopleRowsOf>, ct = true) => M.usableMore({ ...u.more!, who }, { people, ct });
+  check("(fl1) a solo account's link names people, an account off the Content Tracker its state: neither filters; several people = the first in the list", [M.moreCount(usable([DAN], [], false)), M.moreCount(usable([DAN], rowsIn)), usable([ADMIN, JOR, DAN], rowsIn).who, usable([ADMIN], rowsIn).who], [3, 5, [JOR], []]);
+
+  // the rules
+  const save = (by: string | null, saved_at: string) => ({ folder_id: "f", folder: "F", saved_at, character_id: null, note: null, saved_by: by }) as unknown as import("@/lib/saved/model").SaveRef;
+  const entry = (id: string, saves: ReturnType<typeof save>[]) => ({ item: { id, type: "reel", media: [] }, slide: null, saves, saved_at: saves[0].saved_at }) as unknown as import("@/lib/saved/model").SavedEntry;
+  const output = (id: string, saves: ReturnType<typeof save>[], video = false) => ({ row: { id, status: "completed", params: video ? { kind: "video" } : {}, model: video ? "seedance-2" : "seedream", image_urls: [video ? "https://x/a.mp4" : "https://x/a.png"], created_at: at(1, 1) }, saves, saved_at: saves[0].saved_at }) as unknown as import("@/lib/saved/model").SavedOutput;
+  const E1 = entry("e1", [save(DAN, at(14, 9)), save(JOR, at(2, 9))]), E2 = entry("e2", [save(null, at(10, 9))]), E3 = entry("e3", [save(NOBODY, at(1, 9))]);
+  const O1 = output("o1", [save(DAN, at(14, 9))]), O2 = output("o2", [save(JOR, at(14, 9))], true), O3 = output("o3", [save(null, at(14, 9))]);
+  const made: Record<string, boolean | undefined> = { e1: true, e2: false, e3: undefined };
+  const makers: Record<string, string | null | undefined> = { o1: JOR, o2: null, o3: undefined };
+  const ctx = (more: Partial<import("@/lib/saved/model").SavedMore>) => ({ more: { ...M.MORE_NONE, ...more }, facts: { now, makerOf: (id: string) => makers[id], remadeOf: (id: string) => made[id] } });
+  const run = (more: Parameters<typeof ctx>[0]) => [[E1, E2, E3].map((e) => M.entryPasses(e, ctx(more)) ?? null), [O1, O2, O3].map((o) => M.outputPasses(o, ctx(more)) ?? null)];
+  const T = true, N = false;
+  check("(fl1) Saved by: any of an item's saves", [run({ who: [JOR] }), run({ who: [DAN] })], [[[T, N, N], [N, T, N]], [[T, N, N], [T, N, N]]]);
+  check("(fl1) … and the date: one same save answers both (Joris saved e1 on the 2nd, not today)", [run({ who: [JOR], when: "today" }), run({ when: "7d" })], [[[N, N, N], [N, T, N]], [[T, T, N], [T, T, T]]]);
+  check("(fl1) Made by: outputs only, by their maker; not recorded = nobody's; a run not read yet is neither", [run({ by: "made", who: [JOR] }), run({ by: "made", who: [DAN] })], [[[N, N, N], [T, N, null]], [[N, N, N], [N, N, null]]]);
+  check("(fl1) Outputs: Photos | Videos, outputs only; Content Tracker keeps outputs only", [run({ kind: "photo" }), run({ kind: "video" }), run({ ct: "sent" })[0]], [[[N, N, N], [T, N, T]], [[N, N, N], [N, T, N]], [N, N, N]]);
+  check("(fl1) Remade hides outputs; an answer not read yet is neither; two filters that exclude each other = nothing", [run({ remade: "yes" }), run({ remade: "no" }), run({ remade: "yes", kind: "photo" })], [[[T, N, null], [N, N, N]], [[N, T, null], [N, N, N]], [[N, N, N], [N, N, N]]]);
+  check("(fl1) the Content Tracker, per tile: there or on its way = sent; a failed send or none = not sent yet; not read = neither", [(["done", "sending", "failed", null, undefined] as const).map((s) => M.ctPasses("sent", s) ?? null), (["done", "sending", "failed", null, undefined] as const).map((s) => M.ctPasses("unsent", s) ?? null), M.ctPasses(null, undefined)], [[T, T, N, N, null], [N, N, T, T, null], T]);
+  check("(fl1) keepPassing counts what has no answer; the save a tile signs = the one the filter found it by", [
+    M.keepPassing([1, 2, 3, 4], (n) => (n === 4 ? undefined : n > 1)), M.signedSaveOf(E1.saves, ctx({ who: [JOR] }))?.saved_by === JOR, M.signedSaveOf(E1.saves, null)?.saved_by === DAN, M.signedSaveOf(E1.saves, ctx({ by: "made", who: [JOR] }))?.saved_by === DAN,
+  ], [{ kept: [2, 3], unread: 1 }, true, true, true]);
+  const rem = (done: boolean, madeN: number | null | "failed", read = true) => V.remadeOf({ done, marksRead: read, usesRead: read, made: madeN }) ?? null;
+  check("(fl1) remade = the Done mark OR the ✦ number, never against either; 0 counts only once everything is read", [rem(true, null, false), rem(false, 2), rem(false, 0), rem(false, 0, false), rem(false, null), rem(false, "failed")], [true, true, false, null, null, null]);
+  const { usesOf } = await import("@/lib/originals");
+  const uses = usesOf([]);
+  check("(fl1) a tile's runs, as its badge asks them: a picture's own, a lone reel's, a whole carousel's", [
+    V.runsOfEntry(uses, { slide: 3, item: { id: "-1:1", type: "carousel", media: [1, 2] } } as never).n, V.runsOfEntry(uses, { slide: null, item: { id: "-1:1", type: "reel", media: [1] } } as never).n, V.runsOfEntry(uses, { slide: null, item: { id: "-1:1", type: "carousel", media: [1, 2] } } as never).n,
+  ], [3, 0, null]);
+  const { makerOf } = await import("@/components/feed/feedItems");
+  const R = "00000000-0000-4000-8000-00000000aaaa";
+  const job = { params: { workflow: { runId: R, stepId: "s", key: "k" } } };
+  check("(fl1) makerOf: the run's person, else the row's, else not recorded; undefined while its run is unread", [
+    makerOf({ job, run: null } as never, new Map([[R, { startedBy: DAN }]]) as never, JOR, () => false), makerOf({ job, run: null } as never, new Map(), JOR, () => false), makerOf({ job: { params: {} }, run: null } as never, new Map(), null, () => true), makerOf({ job, run: null } as never, new Map(), JOR, () => true) ?? "unread",
+  ], [DAN, JOR, null, "unread"]);
+
+  // what the outputs' read asks
+  const asked: string[] = [];
+  const q: Record<string, unknown> = {};
+  for (const k of ["eq", "in", "is", "not", "order", "range", "limit"]) q[k] = () => q;
+  q.select = (c: string) => (asked.push(c), q);
+  (q as { then: unknown }).then = (res: (v: unknown) => void) => res({ data: [], error: null });
+  const admin = { from: () => q } as unknown as import("@supabase/supabase-js").SupabaseClient;
+  for (const t of [{ columns: true }, {}]) await S.dbSaved(admin, t).ownRows("u", ["o1"]);
+  await S.dbSaved(admin, { columns: true }).ownRows("u", ["o1"], true);
+  check("(fl1) the list's outputs carry started_by where the team columns are read — not the MCP's, not the lean read", asked.map((c) => /\bstarted_by\b/.test(c)), [true, false, false]);
+
+  // the shared parts
+  const off = renderToStaticMarkup(h(F.FiltersButton, { count: 0, onClear: () => {}, children: null }));
+  const on = renderToStaticMarkup(h(F.FiltersButton, { count: 3, onClear: () => {}, children: null }));
+  check("(fl1) the button: its word, a dialog behind it, closed; lit with its count only when filters are on", [/class="flt-btn"[^>]*aria-haspopup="dialog" aria-expanded="false"/.test(off) && !off.includes('class="n"'), /class="flt-btn on" aria-label="Filters · 3 on"/.test(on) && on.includes('<span class="n">3</span>')], [true, true]);
+  const pressed = (html: string) => [...html.matchAll(/aria-pressed="(true|false)"[^>]*data-key="([^"]*)"/g)].map((m) => `${m[2]}${m[1] === "true" ? "*" : ""}`);
+  const person = (value: string | null) => renderToStaticMarkup(h(F.PersonFilter<"saved" | "made">, { sides: M.SAVED_COPY.filterPerson, side: "made", onSide: () => {}, people: rowsIn, value, onPick: () => {} }));
+  const cur = (html: string) => (html.match(/<button type="button" class="cur" aria-expanded="false">.*?<\/button>/) ?? [""])[0].replace(/<svg.*?<\/svg>/g, "").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  check("(fl1) Person: Saved by | Made by, then ONE closed dropdown (no list): Everyone, or the person with their initial", [
+    pressed(person(null)), cur(person(null)), cur(person(DAN)), /<i class="who">D<\/i>/.test(person(DAN)), person(DAN).includes('class="row'),
+  ], [["saved", "made*"], "|Everyone|", "|D|Daniel|", true, false]);
+  check("(fl1) Saved: Any time lit when no window is on, else the window; the hint sits under Remade's title; the empty result has its way out", [
+    pressed(renderToStaticMarkup(h(F.DateFilter, { label: "Saved", value: null, onPick: () => {} }))), pressed(renderToStaticMarkup(h(F.DateFilter, { label: "Saved", value: "7d", onPick: () => {} }))),
+    renderToStaticMarkup(h(F.ChipFilter<"yes" | "no">, { label: "Remade", hint: M.SAVED_COPY.filterRemadeHint, opts: M.SAVED_COPY.filterRemadeOpts, value: null, onPick: () => {} })).includes(`<span class="hint">${M.SAVED_COPY.filterRemadeHint}</span>`),
+    /Nothing matches<\/span><button type="button">Clear filters<\/button>/.test(renderToStaticMarkup(h(F.NothingMatches, { onClear: () => {} }))),
+  ], [["any*", "today", "7d", "30d"], ["any", "today", "7d*", "30d"], true, true]);
+
+  // the page
+  check("(fl1) the wiring: after the search in row 2 and in the phone's sheet, the same sections; names in team mode only, the Content Tracker only when connected; the output counts asked only while Remade is on", [
+    /\{search\(false\)\}\s*<FiltersButton count=\{moreOn\}[^\n]*>\s*\{moreSections\}/.test(page), /<div className="flt ph">\{moreSections\}<\/div>/.test(page), /\{peopleRows\.length > 0 && \(\s*<PersonFilter/.test(page), /\{ct\.connected && <ChipFilter label=\{SAVED_COPY\.filterCt\}/.test(page),
+    /useOutputCounts\(useMemo\(\(\) => \(flt\.remade && entries \?/.test(page), page.includes('import "@/components/ui/filters/filters.css";'),
+  ], Array(6).fill(true));
+}
+
+// ── (sv1) 2026-12-14: the Trending Hub's sorts among the saves ──
+{
+  const { MemTrash } = await import("./saved-memdb");
+  const { SAVED_SORT_TIP, SAVED_SORT_WORD } = await import("@/components/saved/savedSort");
+  const T = await import("@/components/trending/trendingModel");
+  type Entry = import("@/lib/saved/model").SavedEntry;
+  type Stats = NonNullable<ReturnType<typeof memItem>["stats"]>;
+  const NOW = Date.parse("2026-12-14T12:00:00.000Z");
+  const ago = (d: number) => new Date(NOW - d * 86_400_000).toISOString();
+  const st = (o: Partial<Stats>): Stats => ({ views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null, ...o });
+  const entry = (id: string, saved: number, o: Parameters<typeof memItem>[1] = {}, slide: number | null = null): Entry => ({ item: memItem(id, { created_at: ago(5), ...o }), slide, saves: [], saved_at: ago(saved) });
+  const ids = (es: readonly Entry[]) => es.map(M.entryIdOf);
+  const by = (es: readonly Entry[], s: import("@/lib/saved/model").SavedSort) => ids(M.sortEntries(es, s, NOW));
+  // old: 132x a year ago · hot: 76x yesterday · low: 0.4x · none: no multiplier, the most views · bare / bare2: no number at all
+  const eng = { likes: 100, comments: 0, shares: 0, saves: 0 };
+  const list = [
+    entry("bare2", 9), entry("low", 1, { stats: st({ ...eng, views: 1000, likes: 900, viral_multiplier: 0.4, posted_at: ago(2) }) }),
+    entry("hot", 7, { stats: st({ ...eng, views: 2000, likes: 200, viral_multiplier: 76, posted_at: ago(1) }) }),
+    entry("old", 8, { stats: st({ ...eng, views: 3000, likes: 300, viral_multiplier: 132, posted_at: ago(365) }) }),
+    entry("bare", 2), entry("none", 6, { stats: st({ views: 9000, likes: null, posted_at: ago(3) }) }),
+  ];
+  check("(sv1) Trending (all time): 132x before 76x before 0.4x; Trending now: the age wears it; without a multiplier last, saved newest first", [by(list, "trending"), by(list, "trending_now")], [
+    ["old", "hot", "low", "bare", "none", "bare2"], ["hot", "low", "old", "bare", "none", "bare2"],
+  ]);
+  check("(sv1) Most viewed · Most liked: high to low, an unknown number (hidden likes) last, saved newest first", [by(list, "views"), by(list, "likes")], [["none", "old", "hot", "low", "bare", "bare2"], ["low", "old", "hot", "bare", "none", "bare2"]]);
+  const same = [entry("a", 3, { stats: st({ views: 5, viral_multiplier: 2 }) }), entry("b", 1, { stats: st({ views: 5, viral_multiplier: 2 }) }), entry("z", 1, { stats: st({ views: 5, viral_multiplier: 2 }) })];
+  check("(sv1) ties: the last saved first, then the id (never the Hub's added date)", (["trending", "views"] as const).map((s) => by([...same].reverse(), s)), [["b", "z", "a"], ["b", "z", "a"]]);
+  check("(sv1) no multiplier in the list: views per hour since posting, as in the Hub", by([entry("slow", 1, { stats: st({ views: 1000, posted_at: ago(10) }) }), entry("fast", 2, { stats: st({ views: 500, posted_at: ago(1) }) })], "trending"), ["fast", "slow"]);
+  const post = { type: "carousel" as const, stats: st({ views: null, likes: 250 }), media: [0, 1].map(() => ({ ...memItem("x").media[0], kind: "image" as const })) };
+  check("(sv1) a carousel and one of its pictures: the post's own numbers; no views → last under Most viewed", [by([...list, entry("post", 4, post), entry("post", 5, post, 1)], "likes").slice(0, 5), by([...list, entry("post", 4, post)], "views").slice(-3)], [["low", "old", "post", "post#2", "hot"], ["bare", "post", "bare2"]]);
+  const rows = T.reelRowsOf(list.filter((e) => e.item.stats?.viral_multiplier).map((e) => e.item), [], null, []);
+  const opts = { median: T.medianEngagement(rows), now: NOW };
+  check("(sv1) the same order as the Trending Hub's own comparator on the same reels; nothing dropped, the list given untouched", [
+    ...(["trending_now", "trending", "views", "likes"] as const).map((s) => JSON.stringify([...rows].sort(T.sortRows(s, opts)).map((r) => r.item.id)) === JSON.stringify(by(list.filter((e) => e.item.stats?.viral_multiplier), s))), by(list, "trending").length, list[0].item.id,
+  ], [true, true, true, true, 6, "bare2"]);
+
+  // the store: over the whole list, whatever the page
+  const mem = new MemSaved();
+  mem.gens = new Map();
+  const tr = new MemTrash(mem);
+  const O = (n: number) => `00000000-0000-4000-8000-0000000007${String(n).padStart(2, "0")}`;
+  const f = await S.createFolder(mem, U, "sorts", null);
+  for (let i = 0; i < 7; i++) {
+    const id = `profile:instagram:S${i}`;
+    mem.store.set(id, memItem(id, { stats: st({ views: [10, 70, 30, 60, 20, 50, 40][i], viral_multiplier: i + 1 }) }));
+    await S.saveItems(mem, U, f.id, [id]);
+  }
+  for (const n of [1, 2, 3]) {
+    tr.add(U, O(n), { created_at: `2026-10-2${4 - n}T08:00:00.000Z` });
+    await S.saveOutputs(mem, U, f.id, [O(n)]);
+  }
+  const page = async (sort: import("@/lib/saved/model").SavedSort, offset = 0) => S.listSaved(mem, U, f.id, { filters: { sort }, offset, limit: 3 });
+  check("(sv1) listSaved: Most viewed over the whole list, cut page by page", [(await page("views")).entries, (await page("views", 3)).entries, (await page("views", 6)).entries].map((es) => es.map((e) => e.item.stats!.views)), [[70, 60, 50], [40, 30, 20], [10]]);
+  const outs = await Promise.all(M.SORTS.map(async (s) => (await page(s)).outputs.map((o) => Number(o.row.id.slice(-2)))));
+  check("(sv1) the outputs keep Saved newest under the four; posted as before", M.SORTS.slice(0, 6).map((s, i) => [s, JSON.stringify(outs[i]) === JSON.stringify(outs[0])]), [["saved", true], ["trending_now", true], ["trending", true], ["views", true], ["likes", true], ["posted", false]]);
+
+  // the URL and the menu
+  const url = (q: string) => M.readSavedUrl(new URLSearchParams(q));
+  check("(sv1) the URL: every sort round trips, the default never written; unknown (and the Hub's own latest / newest) → the default; none of the new ones is a windowed read", [
+    M.SORTS.map((s) => M.savedSearch(url(`sort=${s}`))), M.SORTS.every((s) => url(M.savedSearch(url(`sort=${s}`))).sort === s), ["best", "latest", "newest", "TRENDING", ""].map((s) => url(`sort=${s}`).sort),
+    M.SORTS.filter((s) => M.windowedList({ type: null, character: null, q: "" }, s)), M.readListQuery(new URLSearchParams("sort=likes")).filters.sort,
+  ], [["", "sort=trending_now", "sort=trending", "sort=views", "sort=likes", "sort=posted", "sort=length"], true, Array(5).fill("saved"), ["saved"], "likes"]);
+  check("(sv1) the menu: its order, the Hub's words and tips, a tip on every row", [
+    M.SORTS.map((s) => SAVED_SORT_WORD[s]), M.SORTS.filter(M.isRankSort).every((s) => SAVED_SORT_WORD[s] === T.SORT_WORD[s] && SAVED_SORT_TIP[s] === T.SORT_TIP[s]), M.SORTS.every((s) => SAVED_SORT_TIP[s].length > 0),
+  ], [["Saved newest", "Trending now", "Trending (all time)", "Most viewed", "Most liked", "Posted newest", "Length"], true, true]);
+  // ~2,600 saves
+  const many = Array.from({ length: 2600 }, (_, i) => entry(`m${i}`, i / 100, { stats: st({ views: (i * 7919) % 100_003, likes: i, comments: 0, shares: 0, saves: 0, viral_multiplier: ((i * 31) % 997) / 10, posted_at: ago(i % 400) }) }));
+  const t0 = performance.now();
+  const n = M.sortEntries(many, "trending_now", NOW).length;
+  const ms = performance.now() - t0;
+  check("(sv1) 2,600 saves ranked well under 250 ms", [n, ms < 250], [2600, true]);
+}
+
+// ── (sv2) 2026-12-14: the ↗ of the followed profiles' reels, as in the Trending Hub; Posted newest by the posting day ──
+{
+  const { storedSource } = await import("@/lib/trending/stored");
+  const H = await import("@/lib/trending/libraryHistory");
+  const { SHARED_ITEMS_KEY } = await import("@/lib/trending/store");
+  type Row = Record<string, unknown>;
+  type Item = ReturnType<typeof memItem>;
+  type Admin = Parameters<typeof H.libraryViralOf>[0];
+  const ago = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+  const st = (o: Row) => ({ views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null, ...o }) as unknown as NonNullable<Item["stats"]>;
+  /** PostgREST as these reads use it: the filters, `alias:raw->a->b`, the order, ≤ 1 000 rows an answer; every request is
+   *  noted, `broken` refuses or hangs one */
+  const fake = (tables: Record<string, Row[]>, broken: (ask: string) => "error" | "hang" | null = () => null) => {
+    const asks: string[] = [];
+    let open = 0;
+    const most = { open: 0 };
+    const from = (table: string) => {
+      const keep: ((r: Row) => boolean)[] = [];
+      const told: string[] = [];
+      const orders: [string, boolean][] = [];
+      let cols = "", a = 0, z = 999;
+      const at = (r: Row, path: string) => path.split("->").reduce<unknown>((v, k) => (v && typeof v === "object" ? (v as Row)[k] : undefined), r) ?? null;
+      const q = {
+        select: (c: string) => ((cols = c), q),
+        eq: (c: string, v: unknown) => (told.push(`${c}=${String(v)}`), keep.push((r) => r[c] === v), q),
+        is: (c: string) => (keep.push((r) => r[c] == null), q),
+        gt: (c: string, v: number) => (keep.push((r) => (r[c] as number) > v), q),
+        or: () => (keep.push((r) => r.copy_status !== "failed"), q),
+        in: (c: string, v: readonly unknown[]) => (told.push(`${c} in ${v.length}`), keep.push((r) => v.includes(r[c])), q),
+        order: (c: string, o: { ascending: boolean }) => (orders.push([c, o.ascending]), q),
+        limit: (n: number) => ((z = n - 1), q),
+        range: (x: number, y: number) => ((a = x), (z = y), q),
+        then: (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) => {
+          const ask = `${table} ${told.join(" ")}${a ? ` from ${a}` : ""}`;
+          asks.push(ask);
+          most.open = Math.max(most.open, ++open);
+          const how = broken(ask);
+          const answer = () => {
+            open--;
+            if (how === "error") return { data: null, error: { message: "canceling statement due to statement timeout", code: "57014" } };
+            const rows = tables[table].filter((r) => keep.every((f) => f(r)));
+            rows.sort((x, y) => orders.reduce((d, [c, up]) => d || String(x[c]).localeCompare(String(y[c])) * (up ? 1 : -1), 0));
+            return { data: rows.slice(a, Math.min(z + 1, a + 1000)).map((r) => Object.fromEntries(cols.split(",").map((c) => c.trim()).map((c) => [c.split(":")[0], at(r, c.split(":")[1] ?? c)]))), error: null };
+          };
+          return (how === "hang" ? new Promise(() => {}) : new Promise((go) => setTimeout(go, 1)).then(answer)).then(ok, no);
+        },
+      };
+      return q;
+    };
+    return { admin: { from } as unknown as Admin, asks, most };
+  };
+  const rowOf = (id: string, handle: string | null, stats: Row | null, o: Row = {}): Row => {
+    const raw = { ...memItem(id, { source: handle ? "profile" : "telegram" }), ...(stats ? { stats: st(stats) } : {}), created_at: ago(1) };
+    return { id, raw, files: null, status: "todo", models_done: [], source: raw.source, network: "instagram", type: "reel", media_count: 1, profile_handle: handle, profile_models: null, agency_created_at: raw.created_at, copy_status: "done", copy_attempts: 0, deleted_at: null, ...o };
+  };
+  const prof = (handle: string, o: Row = {}): Row => ({ handle, network: "instagram", country: "US", raw: { handle }, avatar_url: null, avatar_key: null, models: null, stored_reels: 0, stored_posts: 0, position: 0, removed_at: null, ...o });
+  const P = (h: string, n: number) => `profile:instagram:${h}${n}`;
+
+  // ana: 1,205 reels, the strongest among the OLDEST (past the first 1,000 rows read), one the mirror sent a number for,
+  // one without views, one deleted from the Hub but still saved; bea: 5 reels + one of ana's shared; zed: not followed
+  const items: Row[] = Array.from({ length: 1205 }, (_, i) => rowOf(P("ana", i), "ana", { views: i === 1200 ? 90_000 : 100 + ((i * 37) % 400), posted_at: ago(2 + i) }, { agency_created_at: ago(1 + i / 1000) }));
+  (items[3].raw as { stats: Row }).stats.viral_multiplier = 52.7;
+  (items[4].raw as { stats: Row }).stats.views = null;
+  items.push(rowOf(P("ana", 9000), "ana", { views: 3000, posted_at: ago(6.5) }, { deleted_at: ago(0) }));
+  for (let i = 0; i < 5; i++) items.push(rowOf(P("bea", i), "bea", { views: [900, 100, 120, 140, 5000][i], posted_at: ago(3 + i * 3) }));
+  for (let i = 0; i < 6; i++) items.push(rowOf(P("zed", i), "zed", { views: 100 * (i + 1), posted_at: ago(3 + i) }));
+  items.push(rowOf("-100:77", null, { views: 9, viral_multiplier: 7.7, posted_at: ago(3) }), rowOf("-100:78", null, { views: 9, posted_at: ago(3) }));
+  const tables = { trending_items: items, trending_profiles: [prof("ana"), prof("bea", { raw: { handle: "bea", [SHARED_ITEMS_KEY]: [P("ana", 10)] } }), prof("zed", { removed_at: ago(9) })] };
+
+  // what the Hub shows on those reels (stored.ts profileReels, every page)
+  const hub = new Map<string, number | null>();
+  const hubSrc = storedSource(fake(tables).admin, { ask: () => {} });
+  for (const h of ["bea", "ana"]) {
+    let cursor: string | undefined;
+    do {
+      const p: Awaited<ReturnType<typeof hubSrc.profileReels>> = await hubSrc.profileReels(h, { limit: 100, ...(cursor ? { cursor } : {}) });
+      for (const it of p!.items) if (it.profile?.handle === h) hub.set(it.id, it.stats?.viral_multiplier ?? null);
+      cursor = p!.next_cursor ?? undefined;
+    } while (cursor);
+  }
+  H.resetLibraryHistory();
+  const db = fake(tables);
+  const everyId = items.map((r) => String(r.id));
+  const got = await H.libraryViralOf(db.admin, everyId);
+  const listed = [...hub.keys()].filter((id) => id !== P("ana", 3));
+  check("(sv2) every reel of two followed profiles (1,205 and 5, one shared): the Hub's own number, to the decimal", [listed.length, listed.filter((id) => (got.get(id) ?? null) !== hub.get(id)), hub.get(P("ana", 1200))! > 1], [1209, [], true]);
+  check("(sv2) a number the mirror sent is not computed; no views → none; a trend's reel (no profile) is not asked; a profile no longer followed → none; a reel deleted from the Hub, still saved → the same rule", [
+    got.has(P("ana", 3)), got.get(P("ana", 4)) ?? null, got.has("-100:78"), got.get(P("zed", 0)) ?? null, (got.get(P("ana", 9000)) ?? 0) > 1,
+  ], [false, null, false, null, true]);
+  const libs = db.asks.filter((a) => a.includes("profile_handle="));
+  check("(sv2) over 1,000 rows: a second read of that library; one read of the profiles", [libs.filter((a) => a.includes("=ana")).length, libs.filter((a) => a.includes("=ana from 1000")).length, db.asks.filter((a) => a.startsWith("trending_profiles")).length], [2, 1, 1]);
+  db.asks.length = 0;
+  const again = await H.libraryViralOf(db.admin, [P("ana", 7), P("bea", 0)]);
+  check("(sv2) the next page: the reels' own light read alone, the libraries kept", [db.asks, again.get(P("ana", 7)) === hub.get(P("ana", 7))], [["trending_items id in 2 source=profile type=reel"], true]);
+  await H.libraryViralOf(db.admin, [P("ana", 7)], { now: Date.now() + H.HISTORY_TTL_MS });
+  check("(sv2) … until HISTORY_TTL_MS", db.asks.filter((a) => a.includes("profile_handle=ana")).length, 2);
+
+  // many profiles: pages asked together share the reads, ≤ HISTORY_PARALLEL open
+  const wide = Array.from({ length: 90 }, (_, p) => Array.from({ length: 30 }, (_, i) => rowOf(P(`w${p}x`, i), `w${p}x`, { views: 100 + i, posted_at: ago(2 + i) }))).flat();
+  const w = fake({ trending_items: wide, trending_profiles: Array.from({ length: 90 }, (_, p) => prof(`w${p}x`)) });
+  H.resetLibraryHistory();
+  const wids = wide.map((r) => String(r.id)).slice(0, 2600);
+  const threes = await Promise.all([wids.slice(0, 1000), wids.slice(1000, 2000), wids.slice(2000)].map((x) => H.libraryViralOf(w.admin, x)));
+  check("(sv2) 2,600 saves over their profiles, three pages at once: 26 light reads + one read a library, every reel with its number", [
+    w.asks.filter((a) => a.includes("id in")).length, w.asks.filter((a) => a.includes("profile_handle=")).length, threes.reduce((n, m) => n + [...m.values()].filter((v) => v !== null).length, 0), w.most.open <= H.HISTORY_PARALLEL + 3,
+  ], [26, 87, 2600, true]);
+
+  // a failed read: that profile's reels alone go without, asked again the next time; everything down → the list still answered
+  const warn = console.warn;
+  const said: string[] = [];
+  console.warn = (...x: unknown[]) => void said.push(x.join(" "));
+  try {
+    let down = true;
+    const half = fake(tables, (a) => (down && a.includes("profile_handle=ana") ? "error" : null));
+    H.resetLibraryHistory();
+    const one = await H.libraryViralOf(half.admin, [P("ana", 7), P("bea", 0)]);
+    down = false;
+    const two = await H.libraryViralOf(half.admin, [P("ana", 7)]);
+    check("(sv2) a library that can't be read: its reels alone without a number, said once, read again the next time", [one.has(P("ana", 7)), one.get(P("bea", 0)) === hub.get(P("bea", 0)), two.get(P("ana", 7)) === hub.get(P("ana", 7)), said.length], [false, true, true, 1]);
+
+    const stuck = fake(tables, (a) => (a.includes("profile_handle=ana") ? "hang" : null));
+    H.resetLibraryHistory();
+    const clock = globalThis.setTimeout;
+    globalThis.setTimeout = ((f: () => void, ms?: number) => clock(f, ms === H.HISTORY_WAIT_MS ? 50 : ms)) as typeof setTimeout;
+    const late = await H.libraryViralOf(stuck.admin, [P("ana", 7), P("bea", 0)]).finally(() => (globalThis.setTimeout = clock));
+    check("(sv2) a library read that never answers is given up after HISTORY_WAIT_MS (8 s)", [late.has(P("ana", 7)), late.get(P("bea", 0)) === hub.get(P("bea", 0)), H.HISTORY_WAIT_MS], [false, true, 8000]);
+
+    // listSaved over the same store
+    const mem = new MemSaved() as InstanceType<typeof MemSaved> & { viral?: (ids: readonly string[]) => Promise<ReadonlyMap<string, number | null>> };
+    const f = await S.createFolder(mem, U, "viral", null);
+    const picks = [P("ana", 1200), P("ana", 3), P("ana", 4), P("bea", 0), P("ana", 600)];
+    for (const id of picks) {
+      mem.store.set(id, items.find((r) => r.id === id)!.raw as Item);
+      await S.saveItems(mem, U, f.id, [id]);
+    }
+    const numbers = async (filters: Partial<import("@/lib/saved/model").SavedFilters> = {}, limit?: number) => (await S.listSaved(mem, U, f.id, { filters, limit })).entries.map((e) => [e.item.id, e.item.stats?.viral_multiplier ?? null]);
+    const want = (id: string) => [id, id === P("ana", 3) ? 52.7 : hub.get(id)];
+    const plain = await numbers();
+    const good = fake(tables);
+    const asked: number[] = [];
+    mem.viral = (x) => (asked.push(x.length), H.libraryViralOf(good.admin, x));
+    for (const fn of [true, false]) {
+      mem.shownFn = fn;
+      const saved = await numbers();
+      check(`(sv2) listSaved, its first page${fn ? "" : " (without the shown targets' function)"}: the same entries in the same order, each with the Hub's number (the mirror's kept, none without views)`, [saved.map((x) => x[0]), saved], [plain.map((x) => x[0]), plain.map((x) => want(x[0] as string))]);
+    }
+    const ranked = (await numbers({ sort: "trending" }, 2)).map((x) => x[0]);
+    check("(sv2) Trending (all time) ranks on it: the computed numbers beside the mirror's", [ranked, hub.get(P("ana", 1200))! > 52.7], [[P("ana", 1200), P("ana", 3)], true]);
+    asked.length = 0;
+    await numbers({ sort: "likes" }, 2);
+    await numbers({ q: "rain" }, 3);
+    await numbers({ sort: "trending_now" }, 2);
+    check("(sv2) the numbers asked for: the page's reels only; every one under a Trending sort", asked, [2, 3, 5]);
+    check("(sv2) the store's items are never rewritten", (mem.store.get(P("ana", 1200)) as Item).stats?.viral_multiplier ?? null, null);
+    said.length = 0;
+    mem.viral = async () => { throw new Error("db down"); };
+    check("(sv2) every read down: the list as it was, no error, one line in the log", [await numbers(), said.length], [plain, 1]);
+  } finally {
+    console.warn = warn;
+  }
+  check("(sv2) the wiring: dbSaved reads them from lib/trending/libraryHistory.ts", /async viral\(ids, rows\) \{[\s\S]{0,160}libraryViralOf\(admin, ids, \{ rows, shared: sharedLibraries \}\)/.test(await (await import("node:fs/promises")).readFile("src/lib/saved/store.ts", "utf8")), true);
+
+  // Posted newest: the day the reel went up, not the day it was added
+  const e = (id: string, added: number, posted: number | null, saved = 1): import("@/lib/saved/model").SavedEntry => ({ item: memItem(id, { created_at: ago(added), stats: posted === null ? null : st({ posted_at: ago(posted) }) } as Partial<Item>), slide: null, saves: [], saved_at: ago(saved) });
+  const posted = (es: import("@/lib/saved/model").SavedEntry[]) => M.sortEntries(es, "posted").map((x) => x.item.id);
+  const { SORT_TIP } = await import("@/components/trending/trendingModel");
+  const { SAVED_SORT_TIP } = await import("@/components/saved/savedSort");
+  check("(sv2) Posted newest: by stats.posted_at, else the day it was added; ties saved newest; its line on hover is the Hub's Latest", [
+    posted([e("added-last", 1, 300), e("fresh", 20, 2), e("unknown", 10, null), e("old", 5, 40)]), SAVED_SORT_TIP.posted === SORT_TIP.latest, SAVED_SORT_TIP.posted,
+  ], [["fresh", "unknown", "old", "added-last"], true, "Newest posted on the network first"]);
+  const same = ago(4);
+  const tie = (id: string, saved: number) => { const x = e(id, 1, null, saved); return { ...x, item: { ...x.item, stats: st({ posted_at: same }) } }; };
+  check("(sv2) … two posted at the same time: the last saved first", posted([tie("a", 5), tie("z", 1), tie("m", 3)]), ["z", "m", "a"]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

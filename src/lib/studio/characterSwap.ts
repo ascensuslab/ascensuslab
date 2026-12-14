@@ -17,23 +17,34 @@
 // Match is a SET — Body, Pose or both (never none). A press makes one run per picture per match (each with Tries takes),
 // so both with Tries 2 = 2 Body + 2 Pose pictures. A run still has ONE match (its input, its stamp); the bar's set lives
 // in the draft as `matches` ("body,pose").
+// PC1 (2026-12-14, the owner: "that engine should basically be 'motion control' for images which should just be 'pose
+// control'"; "we will have these 3 modes"): the engine is named Pose control; its Control is Depth map · Skeleton ·
+// Previs (Room only stays readable for its old tries); Gemini 3.8 Flash writes the prompt, told the bar's Note; an outfit
+// from her Library goes to Seedream after her body picture.
 
 import { makerNameOf } from "@/lib/describeGenerate/generators";
 import { estKrea2Usd } from "@/lib/krea2/constants";
+import { QWEN21_DEFAULT_STEPS, QWEN21_NAME, QWEN21_WRITER_NAME, QWEN21_WRITER_USD } from "@/lib/qwen21/constants";
+import { estSwapUsd } from "@/lib/pricing";
 import { KREA2_READER_DEFAULT, KREA2_READER_USD } from "@/lib/krea2/template";
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
-import { SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
+import { POSE_WRITER, SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
 import { swapBodyRefs } from "@/lib/characterSwap/herBody";
-import type { StoredLook } from "@/lib/characterSwap/look";
-import { MATCHES, MATCH_DEFAULT, MATCH_WORDS, USER_MESSAGE, neonFields, neonSystem, readMatch, type SwapMatch } from "@/lib/characterSwap/templates";
-import { PICTURE_READER_NAME, PICTURE_READER_USD, readerNameOf } from "@/lib/llm-models";
+import { lookOf, type StoredLook } from "@/lib/characterSwap/look";
+import { MATCHES, MATCH_DEFAULT, MATCH_WORDS, PC_NOTE_MAX, USER_MESSAGE, VIDEO_MATCHES, neonFields, neonSystem, pcNoteOf, pcPromptFor, readMatch, type SwapMatch } from "@/lib/characterSwap/templates";
+import { PICTURE_READER_NAME, PICTURE_READER_USD, pictureReaderOf, readerNameOf } from "@/lib/llm-models";
+import { outfitWordsOf } from "@/lib/happywan/model";
 import { imageClassOf } from "@/lib/models/sizeClass";
 import { nearestShape, ratioOf, shapeOf, usedPictures, type StudioDraft, type StudioPic, type StudioStamp, type StudioValue } from "@/lib/studio/play";
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
+import { fieldWords, settingValueOf, type SentView } from "@/lib/studio/sentView";
+import { normalizeTags } from "@/lib/studio/tags";
 
 /** the engine's id in the Studio's draft and stamps (no model of the catalog has a "custom:" id) */
 export const CHARACTER_SWAP = "custom:character-swap";
-export const SWAP_NAME = "Character swap";
+/** PC1 (2026-12-14, the owner: "that engine should basically be 'motion control' for images which should just be 'pose
+ *  control'"): the picture engine's name; its id, workflow slug and runs stay Character swap's */
+export const SWAP_NAME = "Pose control";
 // CB2 (2026-12-01, the owner: "It was supposed to be Nanobanana 2.0 dev with my specific prompts"): the Carousel engine is
 // the Nano Banana carousel (builtin:carousel — one picture of her → her positions; lib/studio/carouselEngine.ts), NOT a
 // Character swap: isCharacterSwap is Character swap's id alone again. CB1's runs (model "custom:carousel" WITH a
@@ -48,10 +59,20 @@ export const isCharacterSwap = (id: string | null | undefined): boolean => id ==
 // ── prices (README 10: one Neon call ≈ $0.05, Depth Anything V2 $0.002, Seedream 5.5 Edit as sent $0.054 — the
 // carousel test of 2026-11-30 paid $0.0626, $0.002 and $0.0536; SAM 3 $0.0055 a picture, the catalog's list price, as
 // room-batch15 paid; the room-only map is made on the worker, free). Neon is paid by the word: a sum with it is "≈". ──
-export const SWAP_PRICES = { neon: PICTURE_READER_USD, depth: 0.002, sam: 0.0055, swap: 0.054 } as const;
-/** one run: Neon, the depth map (and, for Body match, SAM 3) once, the swap per try. Pure. */
+// PC1: the Previs map is one Seedream 5.5 Edit call with the picture alone (Atlas quoted $0.043 at 2K with one picture,
+// 12-14: the 2K tier + one picture); the Skeleton map is SAM 3's mask + DWPose on the worker (free).
+// PC1: Pose control's writer is Gemini 3.8 Flash (≈ $0.009 a picture, PICTURE_READERS); `neon` stays the picture
+// reader's (the tools, the video swap)
+export const SWAP_PRICES = { neon: PICTURE_READER_USD, writer: pictureReaderOf(POSE_WRITER).usd, depth: 0.002, sam: 0.0055, swap: 0.054, previs: 0.028 } as const;
+/** PC1: the writer's name, as the Inputs popup says it */
+export const POSE_WRITER_NAME = pictureReaderOf(POSE_WRITER).name;
+/** PC1: what the Control's map costs once per run — Depth map: Depth Anything V2; Room only and (PC4) Blurred depth map +
+ *  skeleton: + SAM 3; Previs: one Seedream call (PC4: at 1K). Pure. */
+export const mapUsd = (match: SwapMatch): number =>
+  match === "previs" ? SWAP_PRICES.previs : SWAP_PRICES.depth + (match === "body" || match === "skeleton" ? SWAP_PRICES.sam : 0);
+/** one run: the writer and the Control's map once, the swap per try. Pure. */
 export const swapPressUsd = (tries: number, match: SwapMatch = MATCH_DEFAULT): number =>
-  SWAP_PRICES.neon + SWAP_PRICES.depth + (match === "body" ? SWAP_PRICES.sam : 0) + Math.max(1, tries) * SWAP_PRICES.swap;
+  SWAP_PRICES.writer + mapUsd(match) + Math.max(1, tries) * SWAP_PRICES.swap;
 /** MS1: one picture's press = one run per match picked, summed. Pure. */
 export const swapMatchesUsd = (tries: number, matches: readonly SwapMatch[]): number => matches.reduce((sum, m) => sum + swapPressUsd(tries, m), 0);
 /** "$0.054" · "$0.002" · "$0.11" · "$1.60": cents from a dime up, a tenth of a cent below it (the handoff's figures);
@@ -73,36 +94,149 @@ export const SWAP_SHAPES = [
   { value: "1:1", label: "1:1" },
 ] as const;
 export type SwapShape = (typeof SWAP_SHAPES)[number]["value"];
-/** the bar's settings: Match is a set (MS1) — Body, Pose or both, in MATCHES order, never empty */
-export type SwapSettings = { quality: SwapQuality; shape: SwapShape; matches: SwapMatch[]; stop: boolean };
-/** one run's settings: its one match (what a run is sent and stamped with) */
-export type SwapRunSettings = { quality: SwapQuality; shape: SwapShape; match: SwapMatch };
-export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT], stop: false };
+/** the bar's settings: `matches` holds ONE match since CS2 (MS1's set; no Both). CS3: `params` = Seedream 5.5 Edit's own
+ *  rows as set by hand (its Atlas schema: size, output format, background …; kept as "p.<name>"); `quality` / `shape`
+ *  are the old Quality · Shape rows, read only to size a draft or try from before (swapLegacySize) */
+export type SwapSettings = {
+  quality: SwapQuality; shape: SwapShape; matches: SwapMatch[]; stop: boolean; params: Record<string, StudioValue>;
+  /** PC1: the Note to the writer ("" = none) */
+  note: string;
+  /** PC2 (the owner: "outfit should work underneath like describe and generate"): the outfit under each picture, by the
+   *  picture's url (none = her clothes come from that picture) — Describe & generate's clothing per picture */
+  outfits: Record<string, SwapOutfit>;
+  /** PC3 (the owner: "each note goes for a specific image, even in the bulk"): a picture's own Note in bulk, by the
+   *  picture's url — its row's box (its thumbnail on the left). A picture without one follows `note` (the one box), so
+   *  a picture added keeps the note typed so far; "" = no note for that picture. */
+  notes: Record<string, string>;
+};
+/** PC1: the outfit picked — its picture and its Library label ("<words> · …") */
+export type SwapOutfit = { url: string; label: string };
+/** one run's settings: its one match (what a run is sent and stamped with); CS3 `params` = the bar's hand-set Seedream
+ *  rows (stamped, so Use again puts them back; "Like picture 1" stays so) */
+export type SwapRunSettings = { quality: SwapQuality; shape: SwapShape; match: SwapMatch; params?: Record<string, StudioValue>; note?: string; outfit?: SwapOutfit | null };
+export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT], stop: false, params: {}, note: "", outfits: {}, notes: {} };
+/** PC1: the Note's longest length (Motion control's Notes') */
+export const SWAP_NOTE_MAX = PC_NOTE_MAX;
+/** CS3: Seedream's fields the engine fills itself (never a row of the bar's Settings, never a hand-set param) */
+export const SWAP_OWN_FIELDS: readonly string[] = ["model", "prompt", "reference_images", "images", "enable_sync_mode", "enable_base64_output"];
+/** DS1: what the run adds to a model call that is not the model's (lib/studio/runSteps RUN_FIELDS): never a setting */
+const SWAP_RUN_FIELDS: readonly string[] = ["characterId", "note", "budget"];
+/** CS3: Seedream's rows as the run sends them beside its size (`params`): plain values of fields not the engine's. Pure. */
+export function swapParamsOf(sent: Readonly<Record<string, unknown>>, withSize = false): Record<string, StudioValue> {
+  const out: Record<string, StudioValue> = {};
+  for (const [k, v] of Object.entries(sent)) {
+    if ((k === "size" && !withSize) || SWAP_RUN_FIELDS.includes(k) || SWAP_OWN_FIELDS.includes(k)) continue;
+    // DS1: a file is never a setting (another picture model's one-picture field: `image`, `image_url` …)
+    if (typeof v === "string" && /^https?:\/\//.test(v.trim())) continue;
+    if (typeof v === "string" ? v.trim() !== "" : typeof v === "number" ? Number.isFinite(v) : typeof v === "boolean") out[k] = v as StudioValue;
+  }
+  return out;
+}
 /** SS1: "Stop before the swap" — the run pauses once the swap prompt is written (the Swap step's pictures and prompt to
  *  check and change), and goes on from there */
 export const SWAP_STOP_AFTER = "swapPrompt";
-/** the bar's Match row: Body · Pose */
-export const SWAP_MATCHES = MATCHES.map((m) => ({ value: m, label: MATCH_WORDS[m].seg, hint: MATCH_WORDS[m].hint }));
+/** the video swap's Match row: Body · Pose (PC1's Skeleton and Previs are the picture engine's alone) */
+export const SWAP_MATCHES = VIDEO_MATCHES.map((m) => ({ value: m, label: MATCH_WORDS[m].seg, hint: MATCH_WORDS[m].hint }));
 
-/** the matches in a value: "body,pose" (the draft, MS1), else one `match` (a draft from before, a run's stamp), else
- *  Body. In MATCHES order, never empty. Pure. */
+/** CS2 (2026-12-13, the owner: "Instead of match body pose, do … the same thing we did with motion control where we show
+ *  the preview of how it looks"): the bar's Control — one pick in the Studio's dropdown, each option's picture beside its
+ *  map (public/previews/character-swap/: one reel frame, its depth map and its room-only map, from a Body match run of
+ *  12-11). It is Match underneath: Depth map = Pose, Room only = Body; the draft, the press, the stamp and the run are
+ *  unchanged. The owner, 12-13: "just do either not both option" — no Both: one Control, so one match per press (MS1's
+ *  set is now always one; a draft kept with both opens on Depth map, the default). */
+/** PC1 (2026-12-14, the owner: "make the character swap be like motion control ... more options like skeleton, previs";
+ *  "we will have these 3 modes"): Depth map · Skeleton (SAM 3 + DWPose: her place dark, her skeleton in it, the room as
+ *  it is — Motion control's driver on one picture) · Previs (Seedream 5.5 Edit: the picture as grey clay, true to it,
+ *  her face's identity stripped). Room only is no longer offered (its old tries still read as "Room only"). Each
+ *  preview shows the owner's three benchmark pictures over their maps (his 12-14 ask: "for image, you can show all of
+ *  the three examples"; project files pose-control-bench/). PC4 (the owner, 12-14: "instead of skeleton we will use depthmap
+ *  blurr + skeleton", "blurred depthmap just as before + skeleton"): Skeleton is now "Blurred depth map + skeleton" —
+ *  the depth map with her DWPose skeleton drawn on it; PC5 ("It's supposed to be just a depth map and blurred … remove
+ *  the black thing"): her body on the depth map blurred, not Room only's fill (near-black where the room is far). */
+export type SwapControl = SwapMatch;
+export const SWAP_CONTROLS: readonly { value: SwapControl; label: string; preview: { image: string } }[] = [
+  { value: "pose", label: "Depth map", preview: { image: "/previews/character-swap/depth.jpg" } },
+  { value: "skeleton", label: "Blurred depth map + skeleton", preview: { image: "/previews/character-swap/skeleton.jpg" } },
+  { value: "previs", label: "Previs", preview: { image: "/previews/character-swap/previs.jpg" } },
+];
+/** a run's match by the Control's name ("Depth map", "Skeleton"; an old try's "Room only") — the try's tag, the strip's
+ *  tile. Pure. */
+export const controlNameOf = (m: SwapMatch): string => SWAP_CONTROLS.find((c) => c.value === m)?.label ?? (m === "body" ? "Room only" : m);
+/** the Control the bar's match shows (one no longer offered = Depth map, the default). Pure. */
+export const swapControlOf = (matches: readonly SwapMatch[]): SwapControl =>
+  matches.length === 1 && SWAP_CONTROLS.some((c) => c.value === matches[0]) ? matches[0] : MATCH_DEFAULT;
+/** the match a Control picks (an unknown pick = Depth map, the default). Pure. */
+export const matchesOfControl = (c: string): SwapMatch[] => [SWAP_CONTROLS.some((x) => x.value === c) ? readMatch(c, MATCH_DEFAULT) : MATCH_DEFAULT];
+
+/** the bar's match in a value: the draft's `matches` (MS1 kept a set, "body,pose"), else one `match` (a draft from
+ *  before, a run's stamp), else Pose. Always ONE since CS2 (no Both): a set of two = the default. Pure. */
 export function readMatches(matches: unknown, match?: unknown): SwapMatch[] {
   const given = typeof matches === "string" ? matches.split(",") : [];
   const set = MATCHES.filter((m) => given.includes(m));
-  return set.length ? set : [readMatch(match, MATCH_DEFAULT)];
-}
-/** a match switched on or off in the set; the last one stays on. Pure. */
-export function toggleMatch(matches: readonly SwapMatch[], m: SwapMatch): SwapMatch[] {
-  const next = matches.includes(m) ? matches.filter((x) => x !== m) : [...matches, m];
-  return next.length ? MATCHES.filter((x) => next.includes(x)) : [...matches];
+  return set.length === 1 ? set : set.length > 1 ? [MATCH_DEFAULT] : [readMatch(match, MATCH_DEFAULT)];
 }
 /** the settings as the draft keeps them */
-export const swapSettingsValue = (s: SwapSettings): Record<string, StudioValue> => ({ quality: s.quality, shape: s.shape, matches: s.matches.join(","), stop: s.stop });
+export const swapSettingsValue = (s: SwapSettings): Record<string, StudioValue> => ({
+  quality: s.quality,
+  shape: s.shape,
+  matches: s.matches.join(","),
+  stop: s.stop,
+  ...(s.note ? { note: s.note } : {}),
+  ...(Object.keys(s.outfits).length ? { outfits: outfitsValue(s.outfits) } : {}),
+  ...(Object.keys(s.notes).length ? { notes: JSON.stringify(s.notes) } : {}),
+  ...Object.fromEntries(Object.entries(s.params).map(([k, v]) => [`p.${k}`, v])),
+});
+/** PC1: the Note as kept (cut to its length; spaces kept while it is typed). Pure. */
+export const swapNoteOf = (v: unknown): string => (typeof v === "string" ? v.slice(0, SWAP_NOTE_MAX) : "");
+/** PC1: the outfit as kept (its url on our storage) — none = null. Pure. */
+export const swapOutfitOf = (url: unknown, label: unknown): SwapOutfit | null =>
+  typeof url === "string" && /^https:\/\//.test(url) ? { url, label: typeof label === "string" ? label : "" } : null;
+/** PC2: the outfits as kept, one line each "picture<TAB>outfit<TAB>label" (Describe & generate's clothing). Pure. */
+const outfitsValue = (o: Readonly<Record<string, SwapOutfit>>): string =>
+  Object.entries(o).map(([of, c]) => `${of}\t${c.url}\t${c.label.replace(/[\t\n]/g, " ")}`).join("\n");
+function readOutfits(v: unknown): Record<string, SwapOutfit> {
+  const out: Record<string, SwapOutfit> = {};
+  if (typeof v !== "string") return out;
+  for (const line of v.split("\n")) {
+    const [of, url, label] = line.split("\t");
+    const o = swapOutfitOf(url, label);
+    if (o && /^https?:\/\//.test(of ?? "")) out[of] = o;
+  }
+  return out;
+}
+/** PC2: the outfits kept only for the pictures still in the bar. Pure. */
+export const swapOutfitsIn = (s: Pick<SwapSettings, "outfits">, places: readonly { url: string }[]): Record<string, SwapOutfit> =>
+  Object.fromEntries(places.flatMap((p) => (s.outfits[p.url] ? [[p.url, s.outfits[p.url]] as const] : [])));
+/** PC3: the pictures' own Notes as kept (JSON: picture url → note; each cut to the Note's length). Pure. */
+function readNotes(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (typeof v !== "string" || !v) return out;
+  let o: unknown = null;
+  try { o = JSON.parse(v); } catch { return out; }
+  if (!o || typeof o !== "object" || Array.isArray(o)) return out;
+  for (const [of, n] of Object.entries(o as Record<string, unknown>)) if (/^https?:\/\//.test(of) && typeof n === "string") out[of] = swapNoteOf(n);
+  return out;
+}
+/** PC3: the Note a picture's run is told — its own (bulk), else the one box's. Pure. */
+export const swapNoteFor = (s: Pick<SwapSettings, "note" | "notes">, of: string | null | undefined): string =>
+  of && Object.prototype.hasOwnProperty.call(s.notes, of) ? s.notes[of] : s.note;
+/** PC3: a Note typed. In bulk (`of` = a picture of several) it is that picture's own; with one picture (or none) it is
+ *  the one box's, and that picture follows it again. Own notes are kept only for the pictures still in the bar. Pure. */
+export function swapNoteSet(s: SwapSettings, places: readonly { url: string }[], of: string | null, v: string): SwapSettings {
+  const note = swapNoteOf(v);
+  const kept = Object.fromEntries(places.flatMap((p) => (p.url !== of || places.length > 1) && Object.prototype.hasOwnProperty.call(s.notes, p.url) ? [[p.url, s.notes[p.url]] as const] : []));
+  return of && places.length > 1 ? { ...s, notes: { ...kept, [of]: note } } : { ...s, note, notes: kept };
+}
 
 export function readSwapSettings(v: Record<string, StudioValue> | undefined): SwapSettings {
   const q = SWAP_QUALITIES.find((x) => x === v?.quality);
   const s = SWAP_SHAPES.find((x) => x.value === v?.shape)?.value;
-  return { quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape, matches: readMatches(v?.matches, v?.match), stop: v?.stop === true };
+  const params: Record<string, StudioValue> = {};
+  for (const [k, x] of Object.entries(v ?? {})) if (k.startsWith("p.") && !SWAP_OWN_FIELDS.includes(k.slice(2)) && x !== "") params[k.slice(2)] = x;
+  return {
+    quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape, matches: readMatches(v?.matches, v?.match), stop: v?.stop === true, params,
+    note: swapNoteOf(v?.note), outfits: readOutfits(v?.outfits), notes: readNotes(v?.notes),
+  };
 }
 /** the folded Settings row: "2K · the picture's shape" · "2K · 9:16" */
 export const swapSettingsLine = (s: Pick<SwapSettings, "quality" | "shape">): string => `${s.quality} · ${s.shape === "picture" ? "the picture's shape" : s.shape}`;
@@ -124,6 +258,123 @@ export function swapSize(options: readonly { value: string | number; label: stri
   }
   return best ? String(best.value) : null;
 }
+/** CS3: a draft or try from before CS3 (Quality · Shape, no hand-set size): the size its rows asked for, when a shape was
+ *  picked ("the picture's shape" = none: the bar's Like picture 1). Pure. */
+export function swapLegacySize(options: readonly { value: string | number; label: string }[], s: Pick<SwapSettings, "quality" | "shape" | "params">): string | null {
+  if (s.params.size !== undefined || s.shape === "picture") return null;
+  return swapSize(options, s);
+}
+/** CS3: Seedream 5.5 Edit's price tiers (Atlas readme, 2026-12-13: billed by the size's pixels — up to 2.61 MP $0.02,
+ *  up to 4.63 MP $0.035 (2K), above $0.079 (max) — plus $0.008 for every picture it gets) */
+export const SEEDREAM_EDIT_TIERS = { mp15: 2_610_000, mp2k: 4_630_000, low: 0.02, k2: 0.035, max: 0.079, perRef: 0.008 } as const;
+/** CS3: Like picture 1 stays at Seedream's 2K tier, as Character swap's default always was (a shape picked by hand offers
+ *  every size): the sizes it picks among. Pure. */
+export const swapLikeFrom = <O extends { value: string | number }>(opts: readonly O[]): O[] => {
+  const kept = opts.filter((o) => {
+    const sh = shapeOf(o.value);
+    return !!sh && sh.w * sh.h <= SEEDREAM_EDIT_TIERS.mp2k;
+  });
+  return kept.length ? kept : [...opts];
+};
+/** CS3: one Seedream picture at that size with that many pictures sent ("W*H"; unknown = the 2K tier). Pure. */
+export function seedreamEditUsd(size: string | null, refs = 4): number {
+  const sh = size ? shapeOf(size) : null;
+  const px = sh ? sh.w * sh.h : SEEDREAM_EDIT_TIERS.mp2k;
+  const t = SEEDREAM_EDIT_TIERS;
+  return (px <= t.mp15 ? t.low : px <= t.mp2k ? t.k2 : t.max) + refs * t.perRef;
+}
+/** CS3: a press's price, each picture at its own size: one run per picture (DeepSeek, the depth map, SAM 3 for Room
+ *  only), its tries at Seedream's price for that size. Pure. */
+export function swapSizedUsd(sizes: readonly (string | null)[], tries: number, match: SwapMatch, refs = 4): number {
+  return sizes.reduce((sum, size) => sum + SWAP_PRICES.writer + mapUsd(match) + Math.max(1, tries) * seedreamEditUsd(size, refs), 0);
+}
+/** CS3: the settings with one of Seedream's rows set by hand (empty = back to its start). Pure. */
+export function swapWithParam(s: SwapSettings, name: string, v: unknown): SwapSettings {
+  const params = { ...s.params };
+  if (v === null || v === undefined || v === "" || Array.isArray(v) || typeof v === "object") delete params[name];
+  else params[name] = v as StudioValue;
+  return { ...s, params };
+}
+/** CS3 · the Inputs popup (EP2): what Seedream 5.5 Edit gets from this Generate — the Control's map made from the picture
+ *  during the run, her pictures in Seedream's order, the prompt as the template writes it with DeepSeek's words to come,
+ *  Seedream's settings as sent. Pure. */
+export const SWAP_PHOTO_TOKEN = "{the photo}";
+/** Seedream's settings as rows ("Output format · png"), its own fields left out — the Inputs popup's and a try's last
+ *  step's. Pure. */
+export function swapSettingRows(sent: Readonly<Record<string, unknown>>, fields?: readonly { name: string; label?: string }[]): { label: string; value: string }[] {
+  const label = (k: string) => fields?.find((f) => f.name === k)?.label?.trim() || fieldWords(k);
+  return Object.entries(sent).flatMap(([k, v]) => (SWAP_OWN_FIELDS.includes(k) || SWAP_RUN_FIELDS.includes(k) || !settingValueOf(k, v) ? [] : [{ label: label(k), value: settingValueOf(k, v) }]));
+}
+
+/** PC1: the Control's map by name — what Seedream's image 1 is ("The depth map", "The skeleton" …). Pure. */
+export const mapLabelOf = (m: SwapMatch): string =>
+  m === "body" ? "The room-only depth map" : m === "skeleton" ? "The skeleton" : m === "previs" ? "The previs" : "The depth map";
+/** what went to Seedream, by place: the map, her face, bust and body (the Inputs popup's img1–img4); PC1: then her outfit */
+export const swapSentLabels = (m: SwapMatch, outfit = false): string[] => [mapLabelOf(m), "Her face", "Her bust", "Her body", ...(outfit ? ["Her outfit"] : [])];
+/** PC1: how the Control's map is made, in the Inputs popup. Pure. */
+const MAP_SAYS: Readonly<Record<SwapMatch, string>> = {
+  body: "SAM 3 cuts the woman out and her place is filled from the room, so Seedream gets the room and her own body",
+  pose: "Depth Anything V2 makes the picture's depth map: her pose and framing follow it exactly",
+  skeleton: "Depth Anything V2 makes the depth map, SAM 3 finds the woman and her body on it is blurred, then her DWPose skeleton (body, face, hands) is drawn on it",
+  previs: "Seedream 5.5 Edit turns the picture into grey clay, true to it, with no face identity: her pose, framing and the room follow it",
+};
+
+/** CS4 (2026-12-13, the owner: "the most important thing is the last generation, the model that is actually used … a
+ *  clear view of what's been inputted to that model … click a button from there and it will take us to that model,
+ *  like, standalone model with those inputs"): a Character swap try's Seedream call as the plain model's draft over
+ *  `base` — Seedream 5.5 Edit, the full prompt, the four pictures it got in order, its settings. Nothing runs. null =
+ *  the call is not known yet (no prompt or no picture). Pure.
+ *  DS1 (12-13, the owner: "yes same view" for Describe & generate): its generation model the same way — whichever model
+ *  it was (`makerId`), her references as sent (`sentNames`). The prompt goes in with the composer's tags (normalizeTags:
+ *  "Image 2" → @img2), which the Studio writes back the model's way when it sends (toModelPrompt: Seedream "Image 2"). */
+export type SwapOpenFrom = Pick<SwapTryView, "prompt" | "sent" | "sentNames" | "makerSettings" | "makerId" | "kind" | "maker">;
+export function swapModelDraftOf(t: SwapOpenFrom, base: StudioDraft): StudioDraft | null {
+  const from = t.kind === "describe" ? "Describe & generate" : SWAP_NAME;
+  const pictures: StudioPic[] = t.sent.flatMap((url, i) => (url ? [{ url, kind: "image" as const, label: t.sentNames[i] || `Picture ${i + 1}`, from }] : []));
+  if (!t.prompt.trim() || !pictures.length || !t.makerId) return null;
+  return { ...base, model: t.makerId, prompt: normalizeTags(t.prompt), pictures, sounds: [], settings: { ...base.settings, [t.makerId]: { ...t.makerSettings } }, template: null };
+}
+
+export function swapSentView(o: {
+  place: string | null;
+  her: HerThree;
+  match: SwapMatch;
+  look: StoredLook | null;
+  /** PC1: the outfit from her Library, the Note to the writer */
+  outfit?: SwapOutfit | null;
+  note?: string;
+  /** Seedream's settings as the bar sends them for the first picture (sentSettings) */
+  sent: Readonly<Record<string, unknown>>;
+  fields?: readonly { name: string; label?: string }[];
+  /** BK1: pictures in the place (one run each) */
+  count: number;
+}): SentView {
+  const ctl = SWAP_CONTROLS.find((c) => c.value === o.match) ?? SWAP_CONTROLS[0];
+  const made = `${mapLabelOf(o.match)}, made from this picture during the run`;
+  const her = [o.her.face, o.her.bust, o.her.body].filter((u): u is string => !!u);
+  const refs: SentView["refs"] = [
+    ...(o.place ? [{ tag: "img1", url: o.place, kind: "image" as const, made }] : []),
+    ...her.map((url, i) => ({ tag: `img${i + 2}`, url, kind: "image" as const })),
+    ...(o.outfit ? [{ tag: `img${her.length + 2}`, url: o.outfit.url, kind: "image" as const }] : []),
+  ];
+  const settings = swapSettingRows(o.sent, o.fields);
+  const outfit = o.outfit ? { words: outfitWordsOf(o.outfit.label), n: her.length + 2 } : null;
+  const note = pcNoteOf(o.note);
+  return {
+    model: "Seedream 5.5 Edit",
+    control: {
+      label: ctl.label,
+      says: MAP_SAYS[o.match],
+      preview: ctl.preview ?? null,
+    },
+    refs,
+    prompt: pcPromptFor(o.match, lookOf(o.look), SWAP_PHOTO_TOKEN, outfit),
+    later: [{ token: SWAP_PHOTO_TOKEN, says: `${POSE_WRITER_NAME} reads the picture${o.match === "body" ? ", her bust and her body" : ""}${o.outfit ? ", her outfit (it writes the outfit, not the picture's clothes)" : ""}${note ? " and your note" : ""} and writes her pose, action, expression, clothes and the scene here during the run` }],
+    settings,
+    notes: o.count > 1 ? [`${o.count} pictures: one run each, the same references and settings`] : [],
+  };
+}
+
 /** which qualities Seedream offers at all (a quality with no size is not offered). Pure. */
 export const swapQualitiesOf = (options: readonly { value: string | number }[]): SwapQuality[] =>
   SWAP_QUALITIES.filter((q) => options.some((o) => {
@@ -178,13 +429,13 @@ export function generateWords(tries: number): string {
 /** a bulk press's bodies: one run per picture per match (its own size: "the picture's shape" is each picture's), in
  *  order — picture 1 Body, picture 1 Pose, picture 2 Body…; `id` gives each its run id. Pure. */
 export function swapPressBodies(
-  places: readonly { place: StudioPic; size: string }[],
+  places: readonly { place: StudioPic; size: string; params?: Record<string, StudioValue> }[],
   base: Omit<SwapRequest, "id" | "place" | "size" | "reuse" | "from" | "settings"> & { settings: SwapSettings },
   id: () => string,
 ): ReturnType<typeof swapBody>[] {
   const { settings, ...rest } = base;
   return places.flatMap((p) =>
-    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, settings: { quality: settings.quality, shape: settings.shape, match }, stop: settings.stop })),
+    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, sent: p.params, settings: { quality: settings.quality, shape: settings.shape, match, params: settings.params, note: swapNoteFor(settings, p.place.url), outfit: settings.outfits[p.place.url] ?? null }, stop: settings.stop })),
   );
 }
 
@@ -200,6 +451,8 @@ export type SwapRequest = {
   characterId: string;
   her: HerThree;
   size: string;
+  /** CS3: Seedream's other rows as sent (swapParamsOf: output format, background …; no size) */
+  sent?: Record<string, StudioValue>;
   tries: number;
   settings: SwapRunSettings;
   /** her look (the character's settings.look) for the prompt; absent = no look words */
@@ -227,7 +480,12 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       bodyRefs: [r.her.bust, r.her.body].filter(Boolean),
       match: r.settings.match,
       size: r.size,
+      // CS3: Seedream's other rows as the bar set them (its Atlas schema)
+      ...(r.sent && Object.keys(r.sent).length ? { params: r.sent } : {}),
       takes: r.tries,
+      // PC1: the outfit from her Library (its words from its label) and the Note to the writer
+      ...(r.settings.outfit ? { outfit: r.settings.outfit.url, ...(outfitWordsOf(r.settings.outfit.label) ? { outfitWords: outfitWordsOf(r.settings.outfit.label) } : {}) } : {}),
+      ...(pcNoteOf(r.settings.note) ? { note: pcNoteOf(r.settings.note) } : {}),
       ...(r.samPrompt?.trim() ? { samPrompt: r.samPrompt.trim().slice(0, 200) } : {}),
       ...(r.look ? { look: r.look } : {}),
       ...Object.fromEntries(reused.map((k) => [k, reuse[k]])),
@@ -236,8 +494,14 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       v: 1,
       model: CHARACTER_SWAP,
       prompt: "",
-      pictures: [{ url: r.place.url, kind: "image", label: r.place.label, from: r.place.from }],
-      settings: { quality: r.settings.quality, shape: r.settings.shape, match: r.settings.match, stop: !!r.stop },
+      pictures: [{ url: r.place.url, kind: "image", label: r.place.label, from: r.place.from, ...(r.place.origin ? { origin: r.place.origin } : {}) }], // AM1: + its Trending original (a reel's frame says it nowhere else)
+      settings: {
+        quality: r.settings.quality, shape: r.settings.shape, match: r.settings.match, stop: !!r.stop,
+        ...(pcNoteOf(r.settings.note) ? { note: pcNoteOf(r.settings.note) } : {}),
+        // PC2: kept under its picture, so Use again puts it back there
+        ...(r.settings.outfit ? { outfits: outfitsValue({ [r.place.url]: r.settings.outfit }) } : {}),
+        ...Object.fromEntries(Object.entries(r.settings.params ?? {}).map(([k, v]) => [`p.${k}`, v])),
+      },
       characterId: r.characterId,
       template: null,
       edited: false,
@@ -277,8 +541,9 @@ export type SwapStep = {
 export type SwapTryView = {
   /** SS1 "stopped": paused before the swap (Stop before the swap), waiting for a look */
   status: "running" | "stopped" | "done" | "failed" | "cancelled";
-  /** DG1 / K2: "describe" = Describe & generate; "krea2" = Krea 2 i2i on RunPod RTX 5090 (neither uses depth map) */
-  kind: "swap" | "describe" | "krea2";
+  /** DG1 / K2: "describe" = Describe & generate; "krea2" = Krea 2 i2i on RunPod RTX 5090 (neither uses depth map);
+   *  Q21: "qwen21" = the Qwen 2.1 BFS head swap on RunPod (Gemini writes its prompt; no depth map) */
+  kind: "swap" | "describe" | "krea2" | "qwen21";
   match: SwapMatch;
   /** PR1: the name of the model that wrote (or will write) the meta prompt: DeepSeek V4.1 Flash, Gemini 4 Neon before */
   reader: string;
@@ -294,6 +559,15 @@ export type SwapTryView = {
   result: string | null;
   /** what went to Seedream, in order: [depth map or room-only map, face, bust, body]; "" = not made yet (the others keep their numbers) */
   sent: string[];
+  /** CS4: Seedream's own settings as the call got them (size, output format, background …; not its pictures, prompt or
+   *  model) — before the call, as the run was asked */
+  makerSettings: Record<string, StudioValue>;
+  /** DS1: the generation model's id (Seedream 5.5 Edit for Character swap; Describe & generate's pick) */
+  makerId: string;
+  /** DS1: what each picture in `sent` is ("Her face", a reference's name), by place */
+  sentNames: string[];
+  /** DS1: the meta prompt's name (Describe & generate's template; Character swap's match) */
+  metaName: string;
   /** Body match: SAM 3's mask of the woman (the room-only map's other input) */
   mask: string | null;
   prompt: string;
@@ -336,12 +610,42 @@ const stateOf = (st: StepView | undefined): SwapStepState =>
 /** a run's match: its input, else Pose (a run of version 1, before the templates, had none — its words were A's). Pure. */
 export const runMatch = (inputs: Record<string, unknown>): SwapMatch => readMatch(inputs.match, "pose");
 
+/** Q21: what went to Qwen 2.1 — the GPU step's own pictures (her face, body, expressions, then the extras) once it is
+ *  built, else the pictures the character step picked — with each one's name. Pure. */
+function qwen21SentOf(gpu: Record<string, unknown> | null, who: unknown): { urls: string[]; names: string[] } {
+  const her = isObjV(who) && isObjV(who.job) && Array.isArray(who.job.characters) && isObjV(who.job.characters[0]) ? who.job.characters[0] : null;
+  const urlOf = (role: "face" | "body" | "expressions"): string =>
+    gpu ? s(gpu[role === "face" ? "head" : role]) : her && isObjV(her[role]) ? s((her[role] as Record<string, unknown>).url) : "";
+  const urls: string[] = [];
+  const names: string[] = [];
+  for (const [role, name] of [["face", "Her face"], ["body", "Her body"], ["expressions", "Her expressions"]] as const) {
+    const u = urlOf(role);
+    if (!u) continue;
+    urls.push(u);
+    names.push(name);
+  }
+  const extras = gpu && Array.isArray(gpu.extras) ? gpu.extras.map(s).filter(Boolean) : [];
+  for (const u of extras) {
+    urls.push(u);
+    names.push("Extra");
+  }
+  return { urls, names };
+}
+/** Q21: Qwen 2.1's own settings as the job got them (steps, and the seed it drew once done). Pure. */
+function qwen21SettingsOf(sent: Record<string, unknown>, made: unknown): Record<string, StudioValue> {
+  const out: Record<string, StudioValue> = {};
+  if (typeof sent.steps === "number" && Number.isFinite(sent.steps)) out.steps = sent.steps;
+  const seed = isObjV(made) ? made.seed : undefined;
+  if (typeof seed === "number" && Number.isFinite(seed)) out.seed = seed;
+  return out;
+}
+
 /** a run of Character swap, at one take (1-based), as the try's steps. `source` = its picture's stamp. Pure. */
 /** `bothMaps` (VM1, the video swap): the run makes the depth map AND the room-only map whatever its match, so the Room
  *  only row shows in Pose match too (the map the swap used is the match's) */
 /** `describe` (DG1): a run of Describe & generate (lib/describeGenerate) — the same step keys without the depth map; its
  *  pictures are her references, its prompt Neon's words */
-export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "error">, take: number, source: Pick<StudioPic, "label" | "from"> | null, opts: { bothMaps?: boolean; describe?: boolean; krea2?: boolean } = {}): SwapTryView {
+export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "error">, take: number, source: Pick<StudioPic, "label" | "from"> | null, opts: { bothMaps?: boolean; describe?: boolean; krea2?: boolean; qwen21?: boolean; video?: boolean } = {}): SwapTryView {
   const step = (key: string) => view.steps.find((x) => x.key === key && x.mapIndex === null);
   const child = view.steps.find((x) => x.key === "swaps" && x.mapIndex === take - 1);
   const inputs = isObjV(view.inputs) ? view.inputs : {};
@@ -351,8 +655,10 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const match = runMatch(inputs);
   const body = match === "body";
   const bodyRefs = (Array.isArray(inputs.bodyRefs) ? inputs.bodyRefs : []).map(s).filter(Boolean);
+  // PC1: Skeleton's and Previs's map stands in the depth map's row (its own step: skeleton after SAM 3's mask, previs)
+  const ownMap = match === "skeleton" || match === "previs";
 
-  const depthStep = step("depth");
+  const depthStep = step(ownMap ? match : "depth");
   const depthGiven = s(inputs.depth);
   const depthUrl = s(depthStep?.outputs?.url) || depthGiven || null;
   const maskStep = step("mask");
@@ -369,9 +675,14 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
 
   // a run that failed with a row left open: that row is the one that failed; a cancelled run's open rows were stopped
   const waitingAfterEnd = (st: SwapStepState): SwapStepState => (ended && (st === "waiting" || st === "running") ? "failed" : cancelled && st === "running" ? "waiting" : st);
-  const depthState = depthGiven && depthStep?.status !== "done" ? "reused" : waitingAfterEnd(stateOf(depthStep));
   // Room only = SAM 3's mask, then the fill: failed when either did, done with the map, running from the mask on
   const m = stateOf(maskStep), r = stateOf(roomStep);
+  // PC1: Skeleton = SAM 3's mask, then the drawing, the same way; PC4: the depth map, the mask and the blurred map first
+  const k = stateOf(depthStep);
+  const sk = match === "skeleton" ? [stateOf(step("depth")), m, r] : [];
+  const depthState: SwapStepState = depthGiven && depthStep?.status !== "done" ? "reused"
+    : match === "skeleton" ? waitingAfterEnd(sk.includes("failed") || k === "failed" ? "failed" : k === "done" ? "done" : k === "running" || sk.some((x) => x === "running" || x === "done") || m === "reused" ? "running" : "waiting")
+    : waitingAfterEnd(k);
   const roomState: SwapStepState = roomGiven && roomStep?.status !== "done" ? "reused"
     : waitingAfterEnd(m === "failed" || r === "failed" ? "failed" : r === "done" ? "done" : m === "running" || r === "running" || m === "done" || m === "reused" ? "running" : "waiting");
   const paraState: SwapStepState = paraGiven || promptGiven ? "reused" : describe?.status === "done" && para?.status === "failed" ? "failed" : waitingAfterEnd(stateOf(describe));
@@ -384,28 +695,51 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   // step's line names the model that failed, then the provider's own words
   const line = (state: SwapStepState, ok: string, st: StepView | undefined, reused: string, who?: string) =>
     state === "failed" ? (who ? `${who} failed: ${reason(st)}` : reason(st)) : state === "reused" ? reused : state === "running" ? "Running" : state === "waiting" ? "Waiting" : ok;
-  const depthUsd = depthStep?.status === "done" ? depthStep.usd || SWAP_PRICES.depth : 0;
+  // PC1: a model step's price is its outputs' usd (the row's is 0): Previs's Seedream call; Skeleton's drawing is free
+  const mapPrice = match === "previs" ? SWAP_PRICES.previs : match === "skeleton" ? 0 : SWAP_PRICES.depth;
+  // PC4: Blurred depth map + skeleton pays the depth map and SAM 3 (a try from before it: SAM 3 alone)
+  const realDepth = match === "skeleton" ? step("depth") : undefined;
+  const realDepthUsd = realDepth?.status === "done" ? realDepth.usd || (typeof realDepth.outputs?.usd === "number" ? realDepth.outputs.usd : 0) || SWAP_PRICES.depth : 0;
+  const depthUsd = depthStep?.status === "done" ? depthStep.usd || (typeof depthStep.outputs?.usd === "number" ? depthStep.outputs.usd : 0) || mapPrice : 0;
   const maskUsd = maskStep?.status === "done" ? maskStep.usd || SWAP_PRICES.sam : 0;
-  const neonUsd = describe?.status === "done" ? describe.usd || SWAP_PRICES.neon : 0;
+  // PC1: the writer as called (Pose control's: Gemini 3.8 Flash; an older try's: DeepSeek), at its price
+  const writerOf = (m: unknown) => pictureReaderOf(m).usd;
+  const neonUsd = describe?.status === "done" ? describe.usd || writerOf(isObjV(describe.inputs) ? describe.inputs.model : null) : 0;
   const swapUsd = child?.status === "done" ? child.usd || SWAP_PRICES.swap : 0;
   // a run without `match` (made before the templates, or the video swap — the reel's words): its row reads as before
   const templated = typeof inputs.match === "string";
   const isKrea2 = !!opts.krea2;
-  const described = !!opts.describe || isKrea2;
-  const names = isKrea2 ? { ...NAMES, source: "Original", swap: "Krea 2 i2i" } : described ? { ...NAMES, ...DESCRIBE_NAMES } : NAMES;
-  const reader = readerNameOf(isObjV(describe?.inputs) ? describe.inputs.model : isKrea2 ? (inputs.reader ?? KREA2_READER_DEFAULT) : null);
+  // Q21: Qwen 2.1 reads like Krea 2 — no depth map, a writer, then the GPU swap per try
+  const isQwen = !!opts.qwen21 && !isKrea2;
+  const described = !!opts.describe || isKrea2 || isQwen;
+  const names = isKrea2 ? { ...NAMES, source: "Original", swap: "Krea 2 i2i" } : isQwen ? { ...NAMES, source: "Original", swap: QWEN21_NAME } : described ? { ...NAMES, ...DESCRIBE_NAMES } : NAMES;
+  // PC1: Pose control's tries (the Image Studio's, not described) are written by its writer; the video swap's by the picture reader
+  const poseTry = !described && !opts.video;
+  const readerId = isObjV(describe?.inputs) ? describe.inputs.model : isKrea2 ? (inputs.reader ?? KREA2_READER_DEFAULT) : poseTry ? POSE_WRITER : null;
+  const reader = isQwen && !isObjV(describe?.inputs) ? QWEN21_WRITER_NAME : readerNameOf(readerId);
   const neonName = described ? reader : templated ? `${reader} · ${MATCH_WORDS[match].name}` : reader;
   const noLook = templated && !isObjV(inputs.look) && !promptGiven;
   const krea2Steps = typeof inputs.steps === "number" && Number.isFinite(inputs.steps) ? inputs.steps : 20;
   const krea2Cost = estKrea2Usd(krea2Steps);
-  const swapEst = isKrea2 ? krea2Cost : SWAP_PRICES.swap;
+  const qwenCost = estSwapUsd(typeof inputs.steps === "number" && Number.isFinite(inputs.steps) ? inputs.steps : QWEN21_DEFAULT_STEPS, 1);
+  const swapEst = isKrea2 ? krea2Cost : isQwen ? qwenCost : SWAP_PRICES.swap;
   // DG13: the picture model's own name (the run carries it since DG13; older runs: the table's, else from its id)
-  const makerName = described ? makerNameOf(inputs.maker, inputs.makerName) : "Seedream 5.5 Edit";
-  const neonEst = isKrea2 ? KREA2_READER_USD : SWAP_PRICES.neon;
+  const makerName = isQwen ? QWEN21_NAME : described ? makerNameOf(inputs.maker, inputs.makerName) : "Seedream 5.5 Edit";
+  const neonEst = isKrea2 ? KREA2_READER_USD : isQwen ? QWEN21_WRITER_USD : writerOf(readerId);
 
   const steps: SwapStep[] = [
     { key: "source", name: names.source, line: sourceLine(source), note: null, state: "done", url: s(inputs.place) || null, text: null, usd: 0 },
-    ...(described ? [] : [{ key: "depth" as const, name: names.depth, line: line(depthState, `Depth Anything V2 · ${usd(depthUsd || SWAP_PRICES.depth)}`, depthStep, "Depth Anything V2 · reused"), note: null, state: depthState, url: depthUrl, text: null, usd: depthUsd }]),
+    ...(described ? [] : [{
+      key: "depth" as const,
+      name: ownMap ? controlNameOf(match) : names.depth,
+      line: match === "skeleton" ? line(depthState, `${realDepthUsd ? "Depth Anything V2 + " : ""}SAM 3 + DWPose · ${usd(realDepthUsd + (maskUsd || SWAP_PRICES.sam))}`, stateOf(realDepth) === "failed" ? realDepth : m === "failed" ? maskStep : r === "failed" ? roomStep : depthStep, "SAM 3 + DWPose · reused")
+        : match === "previs" ? line(depthState, `Seedream 5.5 Edit · ${usd(depthUsd || SWAP_PRICES.previs)}`, depthStep, "Seedream 5.5 Edit · reused", "Seedream 5.5 Edit")
+        : line(depthState, `Depth Anything V2 · ${usd(depthUsd || SWAP_PRICES.depth)}`, depthStep, "Depth Anything V2 · reused"),
+      note: null, state: depthState, url: depthUrl,
+      // PC1: the Previs call's prompt, to read and copy (the picture is its only image)
+      text: match === "previs" ? s(isObjV(depthStep?.inputs) ? depthStep.inputs.prompt : "") || null : null,
+      usd: depthUsd + (match === "skeleton" ? maskUsd : 0),
+    }]),
     ...(!described && (body || opts.bothMaps)
       ? [{ key: "room" as const, name: names.room, line: line(roomState, `SAM 3 · ${usd(maskUsd || SWAP_PRICES.sam)}`, m === "failed" ? maskStep : roomStep, "SAM 3 · reused"), note: null, state: roomState, url: roomUrl, text: null, usd: maskUsd }]
       : []),
@@ -415,7 +749,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
       note: noLook ? NO_LOOK_NOTE : null,
       state: paraState, url: null, text: paragraph || null, usd: neonUsd,
     },
-    { key: "swap", name: names.swap, line: paused ? "Stopped here: check the prompt before generating" : line(swapState, `${isKrea2 ? "Krea 2 i2i · RTX 5090" : makerName} · ${usd(swapUsd || swapEst)}`, child ?? step("swaps"), "", isKrea2 ? "Krea 2 i2i" : makerName), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
+    { key: "swap", name: names.swap, line: paused ? "Stopped here: check the prompt before generating" : line(swapState, `${isKrea2 ? "Krea 2 i2i · RTX 5090" : isQwen ? `${QWEN21_NAME} · RunPod` : makerName} · ${usd(swapUsd || swapEst)}`, child ?? step("swaps"), "", isKrea2 ? "Krea 2 i2i" : makerName), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
   ];
   // KP2: a cancelled try is not a failure — the first step that did not finish says "Cancelled", the rest wait
   if (cancelled) {
@@ -426,28 +760,39 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const counted = steps.slice(1);
   const progress = counted.filter((x) => x.state === "done" || x.state === "reused").length / counted.length;
   // SS1: the pictures given (changed on a try) go as they are
-  const sentRaw = isObjV(child?.inputs) && Array.isArray(child.inputs.reference_images) ? child.inputs.reference_images
-    : Array.isArray(inputs.refs) && inputs.refs.length ? inputs.refs : [body ? roomUrl : depthUrl, inputs.face, ...bodyRefs];
+  // Q21: Qwen 2.1's pictures are the GPU step's own (her face, body, expressions, then the extras), else what the
+  // character step picked — named by place
+  const qwenSent = isQwen ? qwen21SentOf(isObjV(child?.inputs) ? child.inputs : null, step("who")?.outputs) : null;
+  const sentRaw = qwenSent ? qwenSent.urls
+    : isObjV(child?.inputs) && Array.isArray(child.inputs.reference_images) ? child.inputs.reference_images
+    : Array.isArray(inputs.refs) && inputs.refs.length ? inputs.refs : [body ? roomUrl : depthUrl, inputs.face, ...bodyRefs, ...(s(inputs.outfit) ? [inputs.outfit] : [])];
+  // PC1: the outfit from her Library is Seedream's last picture
+  const outfitSent = !qwenSent && !!s(inputs.outfit) && sentRaw.length > 2 && s(sentRaw[sentRaw.length - 1]) === s(inputs.outfit);
   // Neon's call as sent (a version-1 run's had no system prompt: the template's stands in for Write again)
   const neon = isObjV(describe?.inputs) && typeof describe.inputs.system === "string" ? describe.inputs
     : described ? { model: SWAP_NEON, system: s(inputs.system), parts: [{ file: s(inputs.place), kind: "image" }, { text: s(inputs.ask) }] }
-    : neonFields(match, s(inputs.place), bodyRefs);
+    : neonFields(match, s(inputs.place), bodyRefs, poseTry ? { model: POSE_WRITER, note: s(inputs.note) } : {});
   const parts = Array.isArray(neon.parts) ? neon.parts.filter(isObjV) : [];
   const asked = parts.map((p) => s(p.text)).filter(Boolean).join("\n") || (described ? s(inputs.ask) : USER_MESSAGE);
   const prompt = s(isObjV(child?.inputs) ? child.inputs.prompt : "") || s(step("swapPrompt")?.outputs?.prompt) || promptGiven;
   const status = cancelled ? "cancelled" : swapUrl && swapState === "done" ? "done" : failedStep || view.status === "failed" ? "failed" : paused ? "stopped" : "running";
   return {
     status,
-    kind: isKrea2 ? "krea2" : described ? "describe" : "swap",
+    kind: isKrea2 ? "krea2" : isQwen ? "qwen21" : described ? "describe" : "swap",
     match,
     reader,
     maker: isKrea2 ? "Krea 2 i2i" : makerName,
     steps,
-    total: depthUsd + maskUsd + neonUsd + (isKrea2 && child?.status === "done" ? swapUsd || krea2Cost : swapUsd),
+    total: depthUsd + maskUsd + neonUsd + (isKrea2 && child?.status === "done" ? swapUsd || krea2Cost : isQwen && child?.status === "done" ? swapUsd || qwenCost : swapUsd),
     progress,
     failed: failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[steps.length - 1], reason: (view.error ?? "The run failed.").replace(/^Step "[^"]*":\s*/, "") } : null,
     result: status === "done" ? swapUrl : null,
     sent: sentRaw.map(s),
+    makerSettings: isQwen ? qwen21SettingsOf(isObjV(child?.inputs) ? child.inputs : inputs, child?.outputs)
+      : isObjV(child?.inputs) ? swapParamsOf({ ...child.inputs, characterId: "" }, true) : swapParamsOf({ ...(s(inputs.size) ? { size: s(inputs.size) } : {}), ...(isObjV(inputs.params) ? inputs.params : {}) }, true),
+    makerId: isKrea2 || isQwen ? "" : s(isObjV(child?.inputs) ? child.inputs.model : "") || (described ? s(inputs.maker) || SWAP_MODEL : SWAP_MODEL),
+    sentNames: qwenSent ? qwenSent.names : described ? sentRaw.map((_, i) => (Array.isArray(inputs.refLabels) ? s(inputs.refLabels[i]) : "")) : outfitSent ? [...swapSentLabels(match).slice(0, sentRaw.length - 1), "Her outfit"] : swapSentLabels(match),
+    metaName: isQwen ? "The Qwen 2.1 swap sheet" : described ? s(inputs.templateName) || "Meta prompt" : `For ${controlNameOf(match)}`,
     mask: maskUrl,
     prompt,
     asked,
@@ -485,13 +830,15 @@ export function swapChange(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "p
   const prompt = edit.prompt !== undefined && edit.prompt.trim() !== t.prompt.trim();
   // DG1 / K2: Describe & generate and Krea 2 name their last step Generate
   const krea2 = t.kind === "krea2";
-  const described = t.kind === "describe" || krea2;
-  const runs = krea2 ? "Only Krea 2 runs again." : described ? "Only Seedream runs again." : "Only the swap runs again.";
+  const qwen = t.kind === "qwen21";
+  const described = t.kind === "describe" || krea2 || qwen;
+  const runs = krea2 ? "Only Krea 2 runs again." : qwen ? `Only ${QWEN21_NAME} runs again.` : described ? "Only Seedream runs again." : "Only the swap runs again.";
   const button = described ? "Generate again" : "Swap again";
-  const stepUsd = krea2 ? estKrea2Usd() : SWAP_PRICES.swap;
+  const stepUsd = krea2 ? estKrea2Usd() : qwen ? estSwapUsd(QWEN21_DEFAULT_STEPS, 1) : SWAP_PRICES.swap;
   if (edit.depthAgain && !described) {
     const line = t.match === "body" ? "Depth map to make again. The depth map, the room-only map and the swap run again." : "Depth map to make again. The depth map and the swap run again.";
-    return { line, usd: SWAP_PRICES.depth + SWAP_PRICES.swap, button };
+    // PC1: the Control's map again (Room only keeps its mask: the depth map alone is paid again)
+    return { line, usd: (t.match === "body" ? SWAP_PRICES.depth : mapUsd(t.match)) + SWAP_PRICES.swap, button };
   }
   if (prompt && refs) return { line: `The pictures and the prompt changed. ${runs}`, usd: stepUsd, button };
   if (refs) return { line: `The pictures changed. ${runs}`, usd: stepUsd, button };
@@ -538,12 +885,15 @@ export function swapRetry(t: Pick<SwapTryView, "steps" | "paragraph" | "mask" | 
   const paragraph = t.paragraph && stepOf(t, "paragraph")?.state !== "failed" ? t.paragraph : undefined;
   const reuse: SwapReuse = { ...(depth ? { depth } : {}), ...(t.mask ? { mask: t.mask } : {}), ...(room ? { room } : {}), ...(paragraph ? { paragraph } : {}) };
   const krea2 = t.kind === "krea2";
-  const noDepth = t.kind === "describe" || krea2;
+  const qwen = t.kind === "qwen21";
+  const noDepth = t.kind === "describe" || krea2 || qwen;
+  // PC1: the Control's map again when it did not finish (Skeleton: SAM 3 only when its mask is not kept)
+  const mapAgain = t.match === "skeleton" ? (t.mask ? 0 : SWAP_PRICES.sam) : t.match === "previs" ? SWAP_PRICES.previs : SWAP_PRICES.depth;
   const usdOf =
-    (depth || noDepth ? 0 : SWAP_PRICES.depth) +
+    (depth || noDepth ? 0 : mapAgain) +
     (t.match === "body" && !t.mask && !noDepth ? SWAP_PRICES.sam : 0) +
-    (paragraph ? 0 : krea2 ? KREA2_READER_USD : SWAP_PRICES.neon) +
-    (krea2 ? estKrea2Usd() : SWAP_PRICES.swap);
+    (paragraph ? 0 : krea2 ? KREA2_READER_USD : qwen ? QWEN21_WRITER_USD : SWAP_PRICES.neon) +
+    (krea2 ? estKrea2Usd() : qwen ? estSwapUsd(QWEN21_DEFAULT_STEPS, 1) : SWAP_PRICES.swap);
   return { reuse, usd: usdOf };
 }
 /** the words that differ from the original, as [same, changed] runs — the marked words on the stage. Pure. */

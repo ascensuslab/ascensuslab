@@ -1027,7 +1027,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   // carries its post (the whole item) and its index, a reel itself; the lightbox's slide on show the same; Select mode
   // puts the selected tiles into the bar, in the grid's order
   const gridById = useMemo(() => new Map(gridRows.map((r) => [r.item.id, r] as const)), [gridRows]);
-  // OG1: every tile's media carries its use badge (how many runs used it as a reference; none = no badge) — a click
+  // OG1: every tile's media carries its use badge (how many finished outputs the click shows; none = no badge) — a click
   // opens the original and what was made from it. A whole post's tile counts any of its pictures.
   // (a render function — called while a tile renders — so a real useCallback: a tile that renders gets this pass's
   // function. Its identity changes with what it draws, but the tiles skip that change (sameTile): each row's `og`
@@ -1042,8 +1042,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     return (
       <div className="og-wrap">
         {embedWrap ? embedWrap(p.item, p.slide, media, wrapSelect) : media}
-        {her && <DoneTag name={her.name} n={hers.length} onOpen={() => openOg({ item: p.item, n, runs: hers })} />}
-        <UsesBadge n={runs.length} onOpen={() => openOg({ item: p.item, n, runs })} />
+        {her && <DoneTag name={her.name} runs={hers} onOpen={() => openOg({ item: p.item, n, runs: hers })} />}
+        <UsesBadge runs={runs} onOpen={() => openOg({ item: p.item, n, runs })} />
       </div>
     );
   }, [gridById, ogOf, embedWrap, wrapSelect, her, openOg]);

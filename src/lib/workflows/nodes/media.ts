@@ -27,6 +27,10 @@
 //           it is; H.264 CRF 18 with the clip's sound
 //   fit     (HW2) a video made from the clip (Motion control's depth map) brought back to it: scaled to `like`'s size,
 //           30 fps, `like`'s sound; H.264 CRF 18 (the HappyWan depth test's ffmpeg line)
+//   still   (PC1, 2026-12-14) Pose control's Skeleton: `image` (the picture) with her area of `mask` (SAM 3's image mask,
+//           white = her) darkened — grown `grow` px with a soft edge — and her DWPose skeleton drawn inside, the room as
+//           it is (lib/happywan/driver.py still); a PNG at the picture's size. Outputs `found`: the body points seen.
+//           PC4/PC5: with `base` (the depth map) her area of it is blurred and the skeleton drawn on that, nothing darkened
 //   face    (HFD1, 2026-12-13) Motion control's "Depth map + face" driver: `video` (the fitted depth map) with her face
 //           marks from `like` (the clip) drawn on it — lib/happywan/driver.py face: red lips (an open mouth black),
 //           green eyelids, brows and pupils, nothing where no face is found; H.264 CRF 18 with the depth map's sound (the
@@ -44,7 +48,7 @@ import { ownStoragePathError } from "@/lib/upscaleStart";
 import { roomDepthPng } from "@/lib/characterSwap/roomDepthFile";
 import { gridCrops } from "@/lib/carousel/grid";
 import { gridCutRow } from "@/lib/carousel/cutRows";
-import { driverVideo, faceMarksVideo, herPoints } from "@/lib/happywan/driverFile";
+import { driverVideo, faceMarksVideo, herPoints, skeletonPicture } from "@/lib/happywan/driverFile";
 import { cutGenerationId } from "@/lib/workflows/ids";
 import {
   DEMUXER, MAX_CLIP_BYTES, MAX_PICTURE_BYTES, WanMediaError, clipKind, downloadOwnMedia, dropTempDir, makeTempDir, probeClip, runFfmpeg,
@@ -54,7 +58,7 @@ import type { NodeDef, NodeInput, NodeStartResult } from "@/lib/workflows/types"
 const F = (name: string, kind: NodeInput["kind"], label: string, description: string, more: Partial<NodeInput> = {}): NodeInput =>
   ({ name, label, description, kind, required: false, ...more });
 
-export const MEDIA_OPS = ["trim", "frame", "export", "room", "clean", "split", "maskcut", "points", "driver", "fit", "face"] as const;
+export const MEDIA_OPS = ["trim", "frame", "export", "room", "clean", "split", "maskcut", "points", "driver", "fit", "face", "still"] as const;
 export type MediaOp = (typeof MEDIA_OPS)[number];
 const FFMPEG_MS = 240_000;
 /** CB4: a 4K grid (3584×4800) as a PNG can pass the pictures' 32 MB — its own cap */
@@ -167,19 +171,20 @@ export const mediaNode: NodeDef = {
   maxTimeoutS: 900,
   retryable: true,
   inputs: [
-    F("op", "select", "What", "trim · frame · export · room · clean · split · maskcut · points · driver · fit · face", { required: true, options: MEDIA_OPS.map((o) => ({ value: o, label: o })), widget: "select" }),
+    F("op", "select", "What", "trim · frame · export · room · clean · split · maskcut · points · driver · fit · face · still", { required: true, options: MEDIA_OPS.map((o) => ({ value: o, label: o })), widget: "select" }),
     F("video", "upload", "Video", "trim / frame: the reel · export: the finished video", { accept: "video", widget: "clip" }),
     F("seconds", "number", "Seconds", "trim: how much of the reel, from 0 s (whole seconds)", { nullable: true, min: 1, max: 30, widget: "number" }),
     F("fps", "number", "Frames a second", "trim: at most this many (a faster reel is brought down to it)", { nullable: true, min: 1, max: 120, widget: "number" }),
-    F("grow", "number", "Grow", "driver: how far her area reaches past the mask, px", { nullable: true, min: 0, max: 60, widget: "number" }),
+    F("grow", "number", "Grow", "driver · still: how far her area reaches past the mask, px", { nullable: true, min: 0, max: 60, widget: "number" }),
     F("at", "number", "At", "frame: the second to take", { nullable: true, min: 0, max: 600, widget: "number" }),
     F("box", "json", "Blur box", "trim: { x, y, w, h } in pixels — this area is blurred", { nullable: true, widget: "json" }),
     F("clip", "upload", "Clip", "export: the clip as sent", { accept: "video", widget: "clip" }),
     F("depth", "upload", "Depth map", "export · room", { accept: "image", widget: "upload" }),
-    F("mask", "upload", "Mask", "room · maskcut: the woman's mask (white = her) · driver: SAM 3's mask video of her", { widget: "upload" }),
+    F("mask", "upload", "Mask", "room · maskcut · still: the woman's mask (white = her) · driver: SAM 3's mask video of her", { widget: "upload" }),
     F("like", "upload", "Like", "fit: the clip whose size and sound it takes · face: the clip her face marks come from", { widget: "upload", accept: "video" }),
     F("swap", "upload", "Swap", "export", { accept: "image", widget: "upload" }),
-    F("image", "upload", "Picture", "clean: the transparent cut-out · maskcut: the picture to cut her out of", { accept: "image", widget: "upload" }),
+    F("base", "upload", "Base", "still: the depth map — her area of it blurred, her skeleton drawn on it (PC4/PC5; none = the picture, her area dark)", { accept: "image", widget: "upload" }),
+    F("image", "upload", "Picture", "clean: the transparent cut-out · maskcut: the picture to cut her out of · still: the picture to draw her skeleton on", { accept: "image", widget: "upload" }),
     F("grids", "json", "Grids", "split: the 2×2 grids, a list of pictures (an empty place = a grid not made)", { nullable: true, widget: "json" }),
   ],
   outputs: [
@@ -193,6 +198,7 @@ export const mediaNode: NodeDef = {
     { key: "urls", type: "files", description: "split: four panels per grid on our storage, in order (top-left, top-right, bottom-left, bottom-right; four nulls for a grid not made)" },
     { key: "points", type: "json", description: "points: SAM 3's click points on her, [{ x, y, label: 1 }] (pixels of the clip)" },
     { key: "faces", type: "number", description: "face: the frames where her face was found (the others are plain depth)" },
+    { key: "found", type: "number", description: "still: the body points DWPose saw (0 = her dark area alone)" },
   ],
   estimate: () => ({ usd: 0, estimated: false, text: "free", paidBy: "none" }),
   start: async (ctx, w): Promise<NodeStartResult> => {
@@ -282,6 +288,25 @@ export const mediaNode: NodeDef = {
         const room = await roomDepthPng(depth, mask);
         const put = await putBytesToR2(key("png"), room.png, "image/png");
         return { ok: true, outputs: { url: put.url, seconds: null, width: room.width, height: room.height } };
+      }
+      if (op === "still") {
+        // PC1: Pose control's Skeleton — both pictures decoded by sharp into PNGs first (OpenCV only reads those)
+        const src = join(tmp, "picture"), mask = join(tmp, "mask"), srcPng = join(tmp, "picture.png"), maskPng = join(tmp, "mask.png"), out = join(tmp, "skeleton.png");
+        await downloadOwnMedia(own(w.image, "The picture"), src, MAX_PICTURE_BYTES, "The picture");
+        await downloadOwnMedia(own(w.mask, "Her mask"), mask, MAX_PICTURE_BYTES, "Her mask");
+        await sharp(src, { failOn: "none" }).rotate().png().toFile(srcPng);
+        await sharp(mask, { failOn: "none" }).png().toFile(maskPng);
+        // PC4/PC5: the depth map to blur her area of and draw on, when the run gives one
+        let basePng: string | null = null;
+        if (typeof w.base === "string" && w.base) {
+          const base = join(tmp, "base");
+          basePng = join(tmp, "base.png");
+          await downloadOwnMedia(own(w.base, "The depth map"), base, MAX_PICTURE_BYTES, "The depth map");
+          await sharp(base, { failOn: "none" }).png().toFile(basePng);
+        }
+        const made = await skeletonPicture(srcPng, maskPng, out, typeof w.grow === "number" ? w.grow : 10, basePng);
+        const put = await putBytesToR2(key("png"), await readFile(out), "image/png");
+        return { ok: true, outputs: { url: put.url, found: made.found, seconds: null, width: made.width || null, height: made.height || null } };
       }
       if (op === "points") {
         const src = join(tmp, "clip");

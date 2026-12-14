@@ -16,6 +16,9 @@
 // that value (set, never toggled; each tile once per paint). The pressed tile holds the pointer (setPointerCapture), so
 // the grid finds the tile under it with document.elementFromPoint; the window listeners live for the paint only. Touch
 // and pen never paint (a drag scrolls). The empty set leaves Select mode (selectModeOn).
+// SD1 (2026-12-14): where a tile also DRAGS onto a folder (Saved), one rule says which a mouse press is — `dragAction`: a
+// selected tile's picture drags (the whole selection, at once or after a hold), its checkbox paints, an unselected tile
+// paints before HOLD_MS and drags after it. There a mouse hold in Select mode changes nothing by itself (`holdOnDragTile`).
 // The machines (holdMachine, paintMachine) are pure — timers come in as a scheduler — so scripts/feed-ui-golden.mts
 // drives them with a fake clock.
 
@@ -35,8 +38,11 @@ export type HoldEvent = { preventDefault(): void; stopPropagation(): void };
 /** the press: idle · armed (the timer runs) · held (onHold took it; until the release) · moved (a drag; until the
  *  release) · painting (a mouse drag that paints the selection; until the release) */
 export type HoldPhase = "idle" | "armed" | "held" | "moved" | "painting";
+/** what a completed hold did: taken (the release's click is swallowed) · false = nothing (the press is over, its release
+ *  clicks as usual) · "wait" = nothing, and the press may still paint (the release clicks as usual) */
+export type HoldAnswer = () => boolean | void | "wait";
 /** `onPaint`: a mouse press moved past `move` — the tile starts a paint (false: it would not — a plain drag) */
-export type HoldConfig = { onHold: (() => boolean | void) | null; ms: number; move: number; onPaint: ((p: HoldPointer) => boolean | void) | null };
+export type HoldConfig = { onHold: HoldAnswer | null; ms: number; move: number; onPaint: ((p: HoldPointer) => boolean | void) | null };
 export type HoldTimers = { set: (fn: () => void, ms: number) => unknown; clear: (handle: unknown) => void };
 
 export type HoldMachine = {
@@ -112,7 +118,9 @@ export function holdMachine(timers: HoldTimers, init: Partial<HoldConfig> = {}):
       timer = timers.set(() => {
         timer = null;
         if (phase !== "armed") return;
-        const took = cfg.onHold ? cfg.onHold() !== false : false;
+        const got = cfg.onHold ? cfg.onHold() : false;
+        if (got === "wait") return;
+        const took = got !== false;
         phase = took ? "held" : "idle";
         swallow = took;
       }, cfg.ms);
@@ -161,6 +169,29 @@ export function paintAction({ select, may, enter, picked }: { select: boolean; m
   if (a === "toggle") return !picked;
   return a === "enter" ? true : null;
 }
+
+// ── SD1: a tile that also drags onto a folder ──
+/** a mouse press on such a tile's picture: when it began, whether the tile was selected then, whether it was on Select
+ *  mode's checkbox (SELECT_BOX) */
+export type DragPress = { at: number; picked: boolean; box: boolean };
+/** Select mode's checkbox on a tile that drags (the tile wears the attribute only then; `.hov`, the hover box, is not it) */
+export const SELECT_BOX = "[data-selbox]";
+/** the press to keep for `dragAction` — null = not a mouse's (touch / pen: the page's own rules, as before) */
+export const dragPressOf = (e: { pointerType?: string; target: EventTarget | null }, picked: boolean, now: number): DragPress | null =>
+  e.pointerType === "mouse" ? { at: now, picked, box: picked && !!(e.target as Element | null)?.closest?.(SELECT_BOX) } : null;
+/** What moving that press does — the one rule of every tile that has both gestures:
+ *    the picture of a SELECTED tile → "drag" (the whole selection), at once or after a hold
+ *    a selected tile's checkbox → "paint" (unselects), whenever it moves
+ *    an UNSELECTED tile → "paint" (selects) before the hold's HOLD_MS, "drag" (that tile alone) after it
+ *    no press kept (the line under the picture, a tile that cannot be picked) → "drag" */
+export function dragAction(press: DragPress | null, now: number): "drag" | "paint" {
+  if (!press) return "drag";
+  if (press.box) return "paint";
+  return press.picked || now - press.at >= HOLD_MS ? "drag" : "paint";
+}
+/** the hold of such a tile in Select mode: a mouse's changes nothing (the set is whole when the drag starts; the release
+ *  toggles as a click) — on the checkbox the press may still paint. `toggle` = touch / pen, as before */
+export const holdOnDragTile = (press: DragPress | null, toggle: () => boolean | void): ReturnType<HoldAnswer> => (!press ? toggle() : press.box ? "wait" : false);
 
 /** the empty set leaves Select mode: a page with a mode is in it only while its set holds something. */
 export const selectModeOn = (set: { readonly size: number } | null | undefined): boolean => !!set && set.size > 0;
@@ -235,7 +266,7 @@ export type HoldHandlers = {
 /** The pointer handlers to spread on a tile: `onHold` after `ms` held still (null / undefined = no hold); `paint` when a
  *  mouse press moves past `move` (null / undefined = a drag does nothing). */
 export function useHold(
-  onHold: (() => boolean | void) | null | undefined,
+  onHold: HoldAnswer | null | undefined,
   { ms = HOLD_MS, move = HOLD_MOVE, paint = null }: { ms?: number; move?: number; paint?: ((p: HoldPointer) => boolean | void) | null } = {},
 ): HoldHandlers {
   const [m] = useState(() => holdMachine(BROWSER_TIMERS));

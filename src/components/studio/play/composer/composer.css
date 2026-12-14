@@ -194,10 +194,6 @@
 .cp-cell.cp-under{aspect-ratio:3/2}
 .cp-cell.cp-under .m img{object-fit:contain;object-position:center;background:#fff}
 .cp-slot.cp-under.on .w{border-style:solid;border-color:var(--m-ink);color:var(--m-ink)}
-/* SC1 · a name under a tile (Seedance creative's products, props, scene): the Playground's line input, as wide as the tile */
-.cp-name.pg-line{width:100%;min-width:0;height:24px;padding:0 6px;font-size:11.5px}
-@media (max-width:700px){.cp-name.pg-line{height:32px;font-size:16px}}
-
 /* ── EP2 · the Inputs popup beside Generate: what goes to the model, on the popup glass (as the Control list, its clip
    at the top), the same for a plain model and an engine ── */
 .sp-btn{flex:none}
@@ -207,7 +203,8 @@
 .sp-hd b{flex:1;min-width:0;font-size:13.5px;font-weight:600}
 .sp-hd .pr{color:var(--m-mute);font-variant-numeric:tabular-nums}
 .sp-ctl{display:flex;align-items:flex-start;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--m-edge-2)}
-.sp-ctl video{flex:none;display:block;height:150px;width:auto;max-width:58%;border-radius:var(--r-thumb);background:var(--m-sel)}
+.sp-ctl video,.sp-ctl img{flex:none;display:block;height:150px;width:auto;max-width:58%;border-radius:var(--r-thumb);background:var(--m-sel)}
+.sp-ctl img{object-fit:contain}
 .sp-ctl .w{display:flex;flex-direction:column;gap:3px;min-width:0}
 .sp-ctl .w b{font-size:13px;font-weight:600}
 .sp-ctl .l,.sp-l{font-size:11.5px;font-weight:500;color:var(--m-mute)}
@@ -241,6 +238,12 @@
 .cp-top{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;min-width:0}
 .cp-top>.l{flex:none;font-size:12.5px;color:var(--m-mute)}
 .cp-top .bp-mbtn,.cp-top>.bp-menuw{min-width:0}
+/* OF4 (the owner 12-14 06:50Z "make the control a little bigger like settings"): Motion control's Control picker fills
+   the row like the Settings fold below it, its words at the fold's weight (the Scene description tick drops under it
+   when the pane is too narrow for both) */
+.cp-top.hw-ctl>.bp-mbtn{flex:1 1 220px;width:auto;max-width:none;font-weight:500}
+/* MP1: Motion control's Model row under Control — the two labels one width, so the two pickers start in line */
+.cp-top.hw-ctl>.l{min-width:3.9em}
 .cp-scene{display:inline-flex;align-items:center;gap:2px;margin-left:auto}
 .cp-q{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;
   box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-mute);font-size:10.5px;font-weight:600;line-height:1;cursor:help;margin-left:4px}
@@ -252,14 +255,21 @@
 .cp-enh{display:flex;flex-direction:column;gap:6px;min-width:0}
 .cp-enhl{display:flex;align-items:center;gap:8px;min-width:0}
 .cp-enhl>.l{flex:none;font-size:12.5px;color:var(--m-mute)}
+/* EN1b: the picker is the one that gives way (its name ends in "…"): the shared chip is flex:none, which let it run under
+   Note on a narrow bar */
 .cp-enhm{flex:0 1 auto;min-width:0;display:flex}
-.cp-enhm .hb-chip{min-width:0;max-width:240px;height:var(--h-ctl)}
+.cp-enhm .hb-chip{flex:0 1 auto;min-width:0;max-width:240px;height:var(--h-ctl)}
 .cp-enhrefs{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
 .cp-enhrefs .cp-chip{margin:0;border:0;font-family:inherit;user-select:none}
 .cp-enhrefs button.cp-chip{appearance:none;cursor:zoom-in}
 .cp-enhrefs .cp-chip.off{background:var(--m-glass-2);color:var(--m-faint);text-decoration:line-through}
 .cp-enhrefs .cp-chip.off img{opacity:.4;filter:grayscale(1)}
 .cp-enhbtn{flex:none;margin-left:auto;gap:6px}
+.cp-enhnote{flex:none;margin-left:auto;gap:6px}
+.cp-enhnote+.cp-enhbtn{margin-left:0}
+.cp-enhnote.set{color:var(--m-ink);font-weight:500}
+.cp-enhnote .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.cp-enhnote[aria-expanded="true"]{background:var(--m-glass-2)}
 .cp-enhbtn .pr{color:var(--m-mute);font-weight:400;font-variant-numeric:tabular-nums}
 .cp-enhbtn[aria-busy="true"]{opacity:1}
 @media (max-width:700px){.cp-enhl>.l{display:none}}

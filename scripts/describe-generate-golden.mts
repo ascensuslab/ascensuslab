@@ -7,13 +7,13 @@ import { describeFields, describeGenerate, describePromptOf } from "@/lib/recipe
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { systemWorkflow } from "@/lib/workflows/system";
 import { getLlmModel } from "@/lib/workflows/llmCatalog";
-import { PICTURE_READERS, readerNameOf } from "@/lib/llm-models";
+import { MODELS, PICTURE_READERS, readerNameOf } from "@/lib/llm-models";
 import { MAKERS, MAKER_DEFAULT, makerFields, makerForRun, makerFromModel, makerNameOf, makerOf, makerRefused, makerSpecOf, makerUsd, ratioSize } from "@/lib/describeGenerate/generators";
 import { readFileSync } from "node:fs";
 import {
   CLOTHING_LABEL, DESCRIBE_DEFAULTS, DESCRIBE_ENGINE, DESCRIBE_PRICES, addRefs, describeSystemOf, readerUsdOf, clothingOf, describeInstructions, describeBlocked, describeBody, describePressUsd, describeSettingsValue, isReferencePic, readDescribeSettings,
 } from "@/lib/studio/describeEngine";
-import { readSwapStamp, swapChange, swapRetry, swapTryOf } from "@/lib/studio/characterSwap";
+import { readSwapStamp, swapChange, swapModelDraftOf, swapRetry, swapTryOf } from "@/lib/studio/characterSwap";
 import { tryOfRun } from "@/components/studio/play/useStudioRuns";
 import { openedDraft, newDraft } from "@/lib/studio/play";
 import type { StepView } from "@/lib/workflows/types";
@@ -120,7 +120,7 @@ const opened = openedDraft({ studio: body.studio }, newDraft());
 ok(opened?.model === DESCRIBE_ENGINE && readDescribeSettings(opened.settings[DESCRIBE_ENGINE]).refs.length === 2, "B a tap puts the engine, the original and her references back");
 const again = describeBody({ id: "22222222-2222-4222-8222-222222222222", place, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }], system: "SYS", size: "1", tries: 1, settings: { quality: "2K", shape: "picture", stop: false, neonRefs: false }, reuse: { prompt: "P" }, from: { runId: "r", take: 1, no: 3 } });
 ok(again.inputs.prompt === "P" && /again from try 3/.test(again.note) && JSON.stringify(readSwapStamp(again.studio)?.reused) === '["prompt"]', "B Generate again reuses the prompt");
-ok(Math.abs(describePressUsd(2) - (0.003 + 2 * 0.054)) < 1e-9, "B the price: Neon once, Seedream per try");
+ok(Math.abs(describePressUsd(2) - (0.009 + 2 * 0.054)) < 1e-9, "B the price: the reader once (DG12: Gemini 3.8 Flash), Seedream per try");
 
 // ── a try read back ──
 const sv = (o: Partial<StepView> & Pick<StepView, "key" | "status">): StepView => ({ kind: "model", title: "", attempt: 1, mapIndex: null, generationId: null, generationIds: null, usd: 0, error: null, startedAt: null, finishedAt: null, outputs: null, ...o });
@@ -137,13 +137,32 @@ ok(t.result === S("g1.png") && t.prompt === PARA && t.system === "SYS" && JSON.s
 ok(swapChange({ prompt: "new" }, t)?.button === "Generate again" && /Only Seedream/.test(swapChange({ prompt: "new" }, t)!.line), "T a change: Generate again");
 ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ? { ...x, state: "failed" as const } : x)) }).usd - 0.057) < 1e-9, "T Try again: no depth map priced");
 
+// ── DS1 (12-13, the owner: "yes same view"): a Describe & generate try is Character swap's live view-only steps ──
+{
+  ok(t.makerId === DESCRIBE_MODEL && JSON.stringify(t.sentNames) === JSON.stringify((body.inputs.refLabels as string[]) ?? []) && t.metaName === (typeof body.inputs.templateName === "string" ? body.inputs.templateName : "Meta prompt"), `DS1 the try knows its model, its pictures' names and its meta prompt: ${t.makerId} / ${JSON.stringify(t.sentNames)} / ${t.metaName}`);
+  const nano = "google/nano-banana-pro/edit";
+  const nb = swapTryOf({ status: "done", steps: steps.map((x) => (x.key === "swaps" && x.mapIndex === 0 ? { ...x, inputs: { model: nano, images: body.inputs.refs, prompt: "Image 1 is her face.", aspect_ratio: "9:16", resolution: "2k", image: S("one.png"), characterId: "c", note: "Studio · Describe & generate" } } : x)), inputs: { ...body.inputs, maker: nano, templateName: "Mine" }, error: null }, 1, place, { describe: true });
+  ok(nb.makerId === nano && JSON.stringify(nb.makerSettings) === JSON.stringify({ aspect_ratio: "9:16", resolution: "2k" }) && nb.metaName === "Mine", `DS1 another generation model: its id, its settings (no file, prompt, model, character or the run's note): ${JSON.stringify(nb.makerSettings)}`);
+  const d = swapModelDraftOf(nb, newDraft());
+  ok(!!d && d.model === nano && d.prompt === "@img1 is her face." && d.pictures.length === (body.inputs.refs as string[]).length && d.pictures.every((x) => x.from === "Describe & generate") && JSON.stringify(d.settings[nano]) === JSON.stringify(nb.makerSettings),
+    "DS1 Open in <its model>: that plain model, the prompt with the composer's tags, her references in order, its settings; nothing runs");
+  const tryS = readFileSync("src/components/studio/play/swap/SwapTry.tsx", "utf8");
+  const runS = tryS.slice(tryS.indexOf("function SwapRunTry"), tryS.indexOf("export default function SwapTry"));
+  // Q21 REPIN (2026-12-14): Qwen 2.1's try shares the list (its own tag, its RunPod progress); Describe's rows unchanged
+  ok(/if \(!krea2On\) return <SwapRunTry p=\{p\} t=\{t\} gpuLine=\{qwen21On \? gpuLiveLabel : null\} \/>;/.test(tryS) && /desc \? \[\] : \[\{ key: "prompt", name: "Full prompt"/.test(runS) && /key: "meta", name: "Meta prompt", line: DESCRIBE_METAS\.find\(\(m\) => m\.value === t\.metaName\)\?\.label \?\? t\.metaName/.test(runS) && /desc \? DESCRIBE_NAME : controlNameOf/.test(runS),
+    "DS1 a Describe & generate try is the live list: Meta prompt · Description · its model (no Full prompt row: the description is the prompt); Krea 2 keeps the old view");
+  const barS = readFileSync("src/components/studio/play/describe/DescribeBar.tsx", "utf8");
+  const pressS = readFileSync("src/components/studio/play/describe/useDescribePress.ts", "utf8");
+  ok(!/Stop before generating" \/>/.test(barS) && /const settings = \{ \.\.\.readDescribeSettings\(draft\?\.settings\[DESCRIBE_ENGINE\]\), stop: false \};/.test(pressS), "DS1 no Stop before generating: the bar has no tick, a kept draft runs through");
+}
+
 // ── DG7: the Describe model and the Meta prompt in Settings ──
 {
   const S0 = readDescribeSettings(undefined);
   ok(S0.reader === "" && S0.meta === "A" && !("reader" in describeSettingsValue(S0)) && !("meta" in describeSettingsValue(S0)), "M the defaults: the default reader, A (nothing kept)");
   const kept = readDescribeSettings(describeSettingsValue({ ...S0, reader: "x-ai/grok-4.7", meta: "own:abc-1" }));
   ok(kept.reader === "x-ai/grok-4.7" && kept.meta === "own:abc-1", "M the reader and the meta prompt round-trip");
-  ok(readDescribeSettings({ reader: "not a model", meta: "Z" }).reader === "" && readDescribeSettings({ reader: PICTURE_READERS[0].id }).reader === "" && readDescribeSettings({ reader: "qwen/qwen3-vl-8b" }).reader === "qwen/qwen3-vl-8b" && readDescribeSettings({ meta: "Z" }).meta === "A", "M DG7c: any model id is kept (the recipe checks it); a bad meta prompt = A");
+  ok(readDescribeSettings({ reader: "not a model", meta: "Z" }).reader === "" && readDescribeSettings({ reader: DESCRIBE_NEON }).reader === "" && readDescribeSettings({ reader: MODELS.pictureReader }).reader === MODELS.pictureReader && readDescribeSettings({ reader: "qwen/qwen3-vl-8b" }).reader === "qwen/qwen3-vl-8b" && readDescribeSettings({ meta: "Z" }).meta === "A", "M DG7c: any model id is kept (the recipe checks it); a bad meta prompt = A");
   const own = [{ id: "abc-1", name: "Mine", text: "MY SYS" }];
   ok(describeSystemOf({ meta: "", neonRefs: false }, own).system === DESCRIBE_INSTRUCTIONS && describeSystemOf({ meta: "", neonRefs: true }, own).system === DESCRIBE_REFS_INSTRUCTIONS && describeSystemOf({ meta: "", neonRefs: true }, own).name === "C", "M an older draft without a meta prompt: A, or C when it saw the references");
   ok(describeSystemOf({ meta: "C", neonRefs: false }, own).system === DESCRIBE_REFS_INSTRUCTIONS && describeSystemOf({ meta: "A", neonRefs: true }, own).system === DESCRIBE_INSTRUCTIONS, "M A or C picked = that one, whatever the tick");
@@ -153,7 +172,8 @@ ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ?
   ok(!("reader" in dflt.inputs) && !("templateName" in dflt.inputs), "M the default press sends what it sent before (no reader, no name)");
   const picked = describeBody({ ...base, metaName: "Mine", settings: { quality: "2K", shape: "picture", stop: false, neonRefs: false, reader: "google/gemini-4-neon" } });
   ok(picked.inputs.reader === "google/gemini-4-neon" && picked.inputs.templateName === "Mine", "M a picked reader and meta prompt go with the run");
-  ok(describeFields("O", "SYS", "ASK", [], "x-ai/grok-4.7").model === "x-ai/grok-4.7" && describeFields("O", "SYS", "ASK", [], "evil/model").model === PICTURE_READERS[0].id && describeFields("O", "SYS", "ASK", [], "qwen/qwen3-vl-235b-a22b-instruct").model === "qwen/qwen3-vl-235b-a22b-instruct" && describeFields("O", "SYS", "ASK", [], "deepseek/deepseek-chat").model === PICTURE_READERS[0].id && describeFields("O", "SYS", "ASK").model === DESCRIBE_NEON, "M DG7c: the recipe calls any catalog model that sees pictures, else the default");
+  ok(describeFields("O", "SYS", "ASK", [], "x-ai/grok-4.7").model === "x-ai/grok-4.7" && describeFields("O", "SYS", "ASK", [], "evil/model").model === DESCRIBE_NEON && describeFields("O", "SYS", "ASK", [], "qwen/qwen3-vl-235b-a22b-instruct").model === "qwen/qwen3-vl-235b-a22b-instruct" && describeFields("O", "SYS", "ASK", [], "deepseek/deepseek-chat").model === DESCRIBE_NEON && describeFields("O", "SYS", "ASK").model === DESCRIBE_NEON && DESCRIBE_NEON === "google/gemini-3.8-flash", "M DG12: Gemini 3.8 Flash describes by default");
+  ok(describeFields("O", "SYS", "ASK", [], MODELS.pictureReader).model === MODELS.pictureReader, "M DG7c: the recipe calls any catalog model that sees pictures, else the default");
   ok(PICTURE_READERS.every((r) => getLlmModel(r.id)?.vision === true), "M every reader of the list reads pictures (the catalog)");
   ok(Math.abs(describePressUsd(1, readerUsdOf("google/gemini-4-neon")) - (0.035 + DESCRIBE_PRICES.make)) < 1e-9 && describePressUsd(1) === describePressUsd(1, readerUsdOf("")) && Math.abs(readerUsdOf("some/vision", { prompt: 1, completion: 2 }) - (4200 + 3000) / 1e6) < 1e-12, "M the price follows the reader (any reader: its own prices)");
   ok(readerNameOf("x-ai/grok-4.7") === "Grok 4.7" && readerNameOf(null) === PICTURE_READERS[0].name && readerNameOf("google/gemini-4-neon") === "Gemini 4 Neon" && readerNameOf("qwen/qwen3-vl-8b") === "qwen3-vl-8b", "M the try names the reader it called");

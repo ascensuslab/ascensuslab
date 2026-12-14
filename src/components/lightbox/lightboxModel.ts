@@ -5,6 +5,7 @@
 // reference picture carries `reference` (characters/slotLightbox.ts) and opens on its no-background copy (refStageOf).
 
 import { isOwnStorageUrl, isTrendingFile } from "@/lib/media";
+import { displayUrl } from "@/lib/thumb";
 
 /** "feed" = an output (Made from + Info, Open workflow); "trending" = a reel (Reel rows, Open original ↗). */
 export type LbVariant = "feed" | "trending";
@@ -48,17 +49,23 @@ export type LbItem = {
    *  seconds; Download, Open original and the tag keep `url`. Absent = the stage shows `url` (every other caller). */
   display?: string | null;
   /** OP12 (D1): the picture's preview its page's tile already shows (the Feed's 400 px variant, feedItems tilePreviewOf):
-   *  the stage draws it at once, then the original once the step rests and the original is fully decoded
-   *  (StagePicture). Costs nothing new: the browser and Cloudflare already have it. Download, Open original, zoom's
-   *  detail, drag, Compare and Retouch keep `url`. Absent = the stage shows `url` (or `display`) as before. */
+   *  LS1 (2026-12-14) the stage draws it at once UNDER its screen-sized picture (stagePictureOf `tile`) until that one is
+   *  decoded, then the original over both. Costs nothing new: the browser and Cloudflare already have it. Download, Open
+   *  original, zoom's detail, drag, Compare and Retouch keep `url`. Absent = the screen-sized picture alone first. */
   light?: string | null;
   video: boolean;
   /** the media's real width / height */
   ar: number;
   /** its shape in words ("9:16") */
   ratio: string;
-  /** the output id, mono ("fde5/c-008") */
+  /** the page's own words for it ("Try 4", "Depth map", "fde5/c-008", "01 · Face front") — the details' second line when
+   *  it has no `sub`. NOT what the top bar shows or Copy id copies: that is the id of the row that stores its file (MI1,
+   *  lib/mediaIds.ts — `dbId` when the page knows it, else read by its file: mediaIdStore.ts) */
   id: string;
+  /** MI1: the id of the database row that stores this file, when the page already knows it exactly (a Trending post or
+   *  picture — trendingMediaId; a highlight's story); absent = read by its file (POST /api/media/ids). Never a page's
+   *  own numbering: the same file has the same id on every page. */
+  dbId?: string;
   /** the workflow's or the model's name ("Wan 3.0 · one call"); Trending: the profile */
   name: string;
   /** the current row's second line (default: the id); Trending: "On Trending" */
@@ -130,7 +137,7 @@ export type LbReference = {
   /** the no-background copy (a PNG on our storage): the stage opens on it, standing on the floor on --m-tile, and the top
    *  bar offers No background · Original; Download no background saves it. null = no copy yet: the original, no switch. */
   cut: string | null;
-  /** what Copy id copies: the asset's uuid (the top bar's "{nn} · {name}" is not an id) */
+  /** what Copy id copies and the top bar shows: the asset's uuid ("{nn} · {name}" is the item's words, not an id) */
   copyId: string;
   /** the Details panel's current row: "{Character} · {nn}" over "{name}" (an extra: "{Character} · Extras" over its label) */
   card: { a: string; b: string };
@@ -149,8 +156,9 @@ export function refStageOf(item: Pick<LbItem, "url" | "reference">, original: bo
   return original ? { url: item.url, cut: false, canSwitch: true } : { url: cut, cut: true, canSwitch: true };
 }
 
-/** what Copy id copies — a reference's asset uuid, else the item's id */
-export const copyValueOf = (item: Pick<LbItem, "id" | "reference">): string => item.reference?.copyId || item.id;
+/** MI1: the id an item's page already knows — its row (dbId), a reference's asset uuid; null = its file's id is read
+ *  (mediaIdStore.ts knownIdOf / mediaIdFor: what the top bar shows and Copy id copies) */
+export const pageIdOf = (item: Pick<LbItem, "dbId" | "reference">): string | null => item.dbId || item.reference?.copyId || null;
 
 /** Tab inside the dialog — `stops` = its Tab stops, `at` = the focused one's index among them (−1: the dialog itself, or
  *  outside it). → the index of the stop to focus when Tab would leave the dialog (Tab on the last or from outside → the
@@ -204,6 +212,10 @@ export const LB_COPY = {
   openOriginal: "Open original",
   copy: "Copy id",
   copied: "Copied",
+  // MI1: the browser refused the clipboard (or the id could not be read) — never "Copied" when nothing was copied
+  copyFailed: "Not copied",
+  // the top bar while the id is read (a blink)
+  idReading: "…",
   // the page's name ("Trending Hub · 9:16 · 3 / 40", the second line "On Trending Hub")
   trending: "Trending Hub",
   onTrending: "On Trending Hub",
@@ -330,22 +342,35 @@ export function lbShownOf(item: LbItem, raw: boolean): LbItem {
   return { ...item, url, display: null, light: null, thumb: url, info, file: { type: ext || item.file.type, bytes: null } };
 }
 
-/** What a picture's stage asks the network for — ONE rule, for the stage and for the neighbours it loads ahead (a
- *  preload that asks for anything else is a download nobody uses). A reference: its no-background copy until Original is
- *  asked for. Else the file on show (the raw one while the Feed's Raw is on), and `display` when the item carries a
- *  screen-sized variant: the stage then draws that and never the original (Download keeps the original). OP12: else
- *  `light` when the item carries its tile's preview (never with the raw on show: that preview is the graded picture's):
- *  the stage draws it first and the original after (StagePicture). A video → null. */
-export function stagePictureOf(item: LbItem, o: { feed: boolean; raw: boolean; original: boolean }): { url: string; display: string | null; light: string | null } | null {
+/** What a picture's stage draws (pure) — ONE rule, for the stage and for the neighbours it loads ahead (a preload that
+ *  asks for anything else is a download nobody uses):
+ *  - `url`: the file on show — a reference's no-background copy until Original is asked for, the raw one while the Feed's
+ *    Raw is on, else the item's original;
+ *  - `display`: the item's screen-sized variant when it carries one (the Library's outfits): the stage draws that and
+ *    never the original (Download keeps the original);
+ *  - else `light` (LS1, 2026-12-14, the owner: "images take longer time to load when in lightbox"): the file's own
+ *    screen-sized picture (thumb.ts displayUrl, the 1200 px WebP the Studio's stage already shows: ~0.1–0.3 MB where its
+ *    original is 2–11 MB), drawn first, the original over it once loaded and decoded (StagePicture) — his 12-08 rule "a
+ *    lighter picture first, then the full-size one" (OP12) on every page; a file not on our storage (a blob, another
+ *    host) has none: its page's tile preview when it carries one, else nothing (the original alone);
+ *  - `tile`: the page's tile preview (LbItem.light: in the browser's cache already) drawn at once UNDER `light` until it
+ *    is decoded — never for the raw on show (that preview is the graded picture's) nor a reference.
+ *  A video → null. */
+export type StagePic = { url: string; display: string | null; light: string | null; tile: string | null };
+export function stagePictureOf(item: LbItem, o: { feed: boolean; raw: boolean; original: boolean }): StagePic | null {
   if (item.video) return null;
-  if (item.reference) return { url: refStageOf(item, o.original).url, display: null, light: null };
-  const view = o.feed && item.raw ? lbShownOf(item, o.raw) : item;
+  const view = item.reference ? { ...item, url: refStageOf(item, o.original).url, display: null, light: null } : o.feed && item.raw ? lbShownOf(item, o.raw) : item;
+  const url = view.url;
   const display = view.display ?? null;
-  const light = !display && view.light && view.light !== view.url ? view.light : null;
-  return { url: view.url, display, light };
+  if (display) return { url, display, light: null, tile: null };
+  const preview = view.light && view.light !== url ? view.light : null;
+  const screen = displayUrl(url);
+  const light = screen !== url ? screen : preview;
+  const tile = preview && preview !== light ? preview : null;
+  return { url, display: null, light, tile };
 }
-/** the one URL of that the stage needs first (the variant or the light preview when there is one) — what loading a
- *  neighbour ahead asks for; never a neighbour's original when it has either */
+/** the one URL of that the stage needs first (the display variant, else its screen-sized `light` picture) — what loading a
+ *  neighbour ahead asks for; never a neighbour's original when it has either (LS1: every picture on our storage has one) */
 export const stageRequestOf = (item: LbItem, o: { feed: boolean; raw: boolean; original: boolean }): string | null => {
   const p = stagePictureOf(item, o);
   return p ? (p.display ?? p.light ?? p.url) : null;

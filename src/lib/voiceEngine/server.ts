@@ -44,7 +44,7 @@ export async function sayStep(d: Deps, o: Op<"say">): Promise<{ audioUrl: string
 
 /** the reel's speech dubbed by ElevenLabs Dubbing v2 (the speaker's own voice, at the bar's speaker similarity) */
 export async function dubStartStep(o: Op<"dubStart">): Promise<{ projectId: string; languageId: string }> {
-  return startDubV2({ sourceUrl: o.video, reference: o.name.slice(0, 200), target: o.target, similarity: o.similarity });
+  return startDubV2({ sourceUrl: o.video, reference: o.name.slice(0, 200), target: o.target, similarity: o.similarity, projectId: o.projectId ?? null });
 }
 
 /** the dub looked at; done = its audio (ElevenLabs' FLAC) as an MP3 on our storage */
@@ -61,10 +61,10 @@ export async function lipStartStep(o: Op<"lipStart">): Promise<{ job: string }> 
 }
 
 /** LatentSync looked at; done = its video copied to our storage */
-export async function lipStatusStep(o: Op<"lipStatus">): Promise<StepState & { url?: string }> {
+export async function lipStatusStep(o: Op<"lipStatus">): Promise<StepState & { url?: string; queued?: true }> {
   const j = await readLatentSync(o.job);
   if (j.state === "failed") return { state: "failed", error: j.error };
-  if (j.state === "working" || !j.url) return { state: "working" };
+  if (j.state === "working" || !j.url) return { state: "working", ...(j.queued ? { queued: true } : {}) };
   const put = await streamUrlToR2(j.url, lipFileKey(o.userId, o.runId, o.job), "video/mp4");
   return { state: "done", url: put.url };
 }

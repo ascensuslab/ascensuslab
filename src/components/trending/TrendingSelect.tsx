@@ -9,7 +9,7 @@
 //                   `7 selected` · ×), the tools pill (30 × 26 icon buttons, a tooltip in full words with the count:
 //                   ToolsTrending — Save to a collection · Download 7 originals · Copy 7 ids (+ a library's Recreate,
 //                   Qwen 2.1 for its posts); ToolsSaved — Move to a collection · Download 7 originals · Copy 7 ids ·
-//                   Remove 7 from this collection), `Do in the Studio` (the only black button, no price — it opens the
+//                   the words Remove from Saved / Remove from folder, RS1), `Do in the Studio` (the only black button, no price — it opens the
 //                   panel: trending/panel/StudioPanel) and `Done` (quiet). Nothing is paid until the Studio.
 //   PhoneActionBar  the phone: the tools as 44 × 48 icon buttons + the black Do in the Studio (the summary line's Done
 //                   is the way out).
@@ -150,8 +150,8 @@ const RULE_ICONS = {
   move: "M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z M8.5 13h6.5 M12.5 10.5L15 13l-2.5 2.5",
   download: "M12 4v11 M7 10l5 5 5-5 M5 20h14",
   copy: "M9 9h11v11H9z M5 15H4V4h11v1",
-  /** the trash (Saved's Remove) */
-  remove: "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13",
+  /** RS1: the bookmark with a minus (Saved's Remove — only the save goes; never the trash, which deletes) */
+  unsave: "M6.5 3.5h11v17l-5.5-4-5.5 4z M9.5 10h5",
   tick: "M5 12.5l4.5 4.5L19 7.5",
   /** the Recreate glyph (a frame, a horizon) — Qwen 2.1 for a library's posts */
   recreate: "M4 5h16v14H4z M4 16l4.5-4.5 4 4 2.5-2.5L20 18",
@@ -179,8 +179,9 @@ export function StudioGlyph({ size = 14 }: { size?: number }) {
 }
 
 /** an icon button of the tools pill (30 × 26, 16 px — `phone`: the action bar's 44 × 48 outline, 18 px): the tooltip and
- *  the aria-label are the same full words; CT4: `say` = the hover explanation's sentence (ui/HoverTips, under the words) */
-export function ToolButton({ icon, label, say = null, onClick, disabled = false, busy = false, phone = false, data }: {
+ *  the aria-label are the same full words; CT4: `say` = the hover explanation's sentence (ui/HoverTips, under the words); RS1: `text` = the words
+ *  beside the icon (.tx — under 1320 px the desktop pill sheds them; the phone's bar gives it half of its second line) */
+export function ToolButton({ icon, label, say = null, onClick, disabled = false, busy = false, phone = false, text = false, data }: {
   icon: RuleIcon;
   label: string;
   say?: string | null;
@@ -189,13 +190,15 @@ export function ToolButton({ icon, label, say = null, onClick, disabled = false,
   /** a download running: off, aria-busy */
   busy?: boolean;
   phone?: boolean;
+  text?: boolean;
   /** the verb's data attribute (data-set-save …) */
   data: string;
 }) {
   const off = disabled || busy;
   return (
-    <button type="button" className={phone ? "sec" : "ib"} aria-label={label} title={label} aria-disabled={off} aria-busy={busy || undefined} onClick={off ? undefined : onClick} {...{ [data]: true }} {...tipAttrs({ name: label, say })}>
+    <button type="button" className={`${phone ? "sec" : "ib"}${text ? " tx" : ""}`} aria-label={label} title={label} aria-disabled={off} aria-busy={busy || undefined} onClick={off ? undefined : onClick} {...{ [data]: true }} {...tipAttrs({ name: label, say })}>
       <RuleGlyph name={icon} size={phone ? 18 : 16} />
+      {text && <span className="t">{label}</span>}
     </button>
   );
 }
@@ -232,10 +235,10 @@ export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, comp
 }
 
 /** Saved's tools (CT5's order): Move to a collection · [Send to Content Tracker] · Compare · Download n originals · Copy n
-*  ids · Remove n from this collection (All saved: from Saved — the removal, last). `n` = the whole set (the reels and the
+*  ids · Remove from folder (All saved: Remove from Saved — the removal, last, in words: RS1). `n` = the whole set (the reels and the
 *  outputs); `idsN` = what Copy ids takes (the entries' ids). The phone leaves Copy ids out (Move and Remove take its room
-*  at 390). `ct` = the page's Content Tracker tool (ctExport/CtMark's CtSendButton), placed after Move. */
-export function ToolsSaved({ n, files = n, downloadSay = TOOL_HINTS.download, ids, idsN, onMove, onDownload, busy, onRemove, removeLabel, removeSay = TOOL_HINTS.removeHere, compare, ct = null, phone = false }: {
+*  at 390); its Remove sits beside the black button, under the icons. `ct` = the page's Content Tracker tool (ctExport/CtMark's CtSendButton), placed after Move. */
+export function ToolsSaved({ n, files = n, downloadSay = TOOL_HINTS.download, ids, idsN, onMove, onDownload, busy, onRemove, removeLabel, removeSay, compare, ct = null, phone = false }: {
   n: number;
   /** SV4: what Download takes, in files (an output with several pictures gives each one; default `n`) */
   files?: number;
@@ -248,8 +251,8 @@ export function ToolsSaved({ n, files = n, downloadSay = TOOL_HINTS.download, id
   busy: boolean;
   onRemove: () => void;
   removeLabel: string;
-  /** CT4: the Remove's hover sentence (All saved: TOOL_HINTS.removeSaved) */
-  removeSay?: string;
+  /** RS1: the Remove's hover sentence — where the items stay (toolHints removeSayOf) */
+  removeSay: string;
   compare?: CompareTool;
   /** CT5: the Content Tracker tool, after Move */
   ct?: ReactNode;
@@ -262,7 +265,7 @@ export function ToolsSaved({ n, files = n, downloadSay = TOOL_HINTS.download, id
       {compare && <CompareToolButton c={compare} phone={phone} />}
       <ToolButton icon="download" label={PANEL_COPY.download(files)} say={downloadSay} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
       {!phone && <CopyIdsTool ids={ids} n={idsN} />}
-      <ToolButton icon="remove" label={removeLabel} say={removeSay} disabled={n === 0} phone={phone} onClick={onRemove} data="data-set-remove" />
+      <ToolButton icon="unsave" text label={removeLabel} say={removeSay} disabled={n === 0} phone={phone} onClick={onRemove} data="data-set-remove" />
     </>
   );
 }

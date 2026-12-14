@@ -37,7 +37,7 @@ import { toast } from "@/components/ui/feedback";
 import Lightbox from "@/components/lightbox/Lightbox";
 import type { LbItem, LbSource } from "@/components/lightbox/lightboxModel";
 import { useTemplates } from "./useTemplates";
-import { useMediaSize } from "./useMediaSize";
+import { mediaReads, useMediaSize } from "./useMediaSize";
 import { Media } from "./shared";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { engineChoicesFor, KIND_LABEL, templateKindOf } from "@/lib/studio/templateKind";
@@ -179,6 +179,7 @@ export default function TemplatesPage() {
   const done = tries.filter((t) => views.byId[t.id]?.status === "done" && views.byId[t.id]?.url);
   const sizes = useMediaSize(useMemo(() => done.map((t) => ({ url: views.byId[t.id]!.url!, kind: views.byId[t.id]!.kind })), [done, views.byId]));
 
+  const sizesRead = mediaReads();
   const lbItems = useMemo<LbItem[]>(
     () =>
       done.map((t) => {
@@ -210,7 +211,7 @@ export default function TemplatesPage() {
       }),
     // sizes: the shared map, read again on each render the reads cause
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [done, views.byId, sizes.size],
+    [done, views.byId, sizesRead],
   );
 
   // the open reference's try: its references, ← → through them in the order they were sent

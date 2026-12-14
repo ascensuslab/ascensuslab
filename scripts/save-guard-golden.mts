@@ -3,15 +3,18 @@
 //   P  the pure rule (lib/saved/saveGuard.ts): match · mismatch · unknown / gone origin · free folder · multi-pick ·
 //      several origins · "instead" (her Generations, else her folder; only when every item is hers) · a move inside her
 //      own folder · the dialog's words
+//   E  SG2 (2026-12-14, docs/changes/2026-12-14-sg2-each-model-folder.md): "Each model's folder" (lib/saved/saveSplit.ts):
+//      the groups, what stays out, the words
 //   S  the sources: every output save / move goes through the Saved picker, and the picker asks through the guard; no
-//      native dialog
+//      native dialog; SD1 (2026-12-14): a drop of outputs on a folder of the Saved pane asks too
 // `npm run save-guard:golden`.
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import {
-  SAVE_GUARD_COPY as W, folderCharacterOf, herSaveFolderOf, namesLine, originOfGuardRow, saveGuardOf, saveGuardText,
+  SAVE_GUARD_COPY as W, folderCharacterOf, herSaveFolderOf, moveGuardItems, namesLine, originOfGuardRow, saveGuardOf, saveGuardText,
   type GuardFolder, type GuardItem,
 } from "@/lib/saved/saveGuard";
+import { SAVE_SPLIT_COPY as E, saveSplitOf, splitDetailOf, splitNamed } from "@/lib/saved/saveSplit";
 
 let n = 0;
 const ok = (name: string, f: () => void) => {
@@ -127,6 +130,57 @@ ok("originOfGuardRow = rowCharacterOf's three places, in order", () => {
   assert.equal(originOfGuardRow({ character_id: null, cids: [], rc: null }), null);
 });
 
+console.log("E · each model's folder");
+const split = (items: GuardItem[], t = tree, nm = names) => saveSplitOf({ tree: t, items, names: nm });
+ok("2 models → 2 groups, each to her own folder: Generations first, else her folder itself", () => {
+  assert.deepEqual(split([out("a", ISA), out("b", KATZU), out("c", KATZU)]), {
+    groups: [
+      { character: { id: KATZU, name: "Katzu" }, folderId: "f-katzu-gen", ids: ["b", "c"] },
+      { character: { id: ISA, name: "Isa" }, folderId: "f-isa", ids: ["a"] },
+    ],
+    left: [],
+  });
+});
+ok("1 model, or none → no option", () => {
+  assert.equal(split([out("a", KATZU), out("b", KATZU)]), null);
+  assert.equal(split([out("a", null), out("b", GONE)]), null);
+  assert.equal(split([]), null);
+});
+ok("1 model + outputs of nobody → no option (2 groups at least)", () => {
+  assert.equal(split([out("a", KATZU), out("b", null), out("c", GONE)]), null);
+});
+ok("an unknown or a gone character stays out", () => {
+  const s = split([out("a", KATZU), out("b", null), out("c", ELENA), out("d", GONE)])!;
+  assert.deepEqual(s.left, ["b", "d"]);
+  assert.deepEqual(s.groups.map((g) => g.character.name), ["Elena", "Katzu"]);
+});
+ok("a character with no folder stays out; with her only one other model is left → no option", () => {
+  const MIA = "55555555-5555-4555-8555-555555555555";
+  const nm = new Map([...names, [MIA, "Mia"]]);
+  assert.deepEqual(split([out("a", KATZU), out("b", MIA), out("c", ELENA)], tree, nm)!.left, ["b"]);
+  assert.equal(split([out("a", KATZU), out("b", MIA)], tree, nm), null);
+});
+ok("an id named twice is saved once", () => {
+  const s = split([out("a", KATZU), out("a", KATZU), out("b", ELENA), out("c", null), out("c", null)])!;
+  assert.deepEqual(s.groups.map((g) => g.ids), [["b"], ["a"]]);
+  assert.deepEqual(s.left, ["c"]);
+});
+ok("the order: most outputs first, a tie by name; the ids as picked", () => {
+  const s = split([out("k1", KATZU), out("i1", ISA), out("e1", ELENA), out("i2", ISA), out("k2", KATZU), out("i3", ISA), out("e2", ELENA)])!;
+  assert.deepEqual(s.groups.map((g) => [g.character.name, g.ids]), [["Isa", ["i1", "i2", "i3"]], ["Elena", ["e1", "e2"]], ["Katzu", ["k1", "k2"]]]);
+});
+ok("the words: the split, what stays out, the toast", () => {
+  const s = split([out("a", ISA), out("b", KATZU), out("c", KATZU), out("d", null)])!;
+  assert.equal(E.line(splitNamed(s)), "Katzu 2 · Isa 1");
+  assert.equal(E.left(0), "");
+  assert.equal(E.left(1), "1 without a model folder stays out");
+  assert.equal(E.left(3), "3 without a model folder stay out");
+  assert.equal(E.path(3), "3 models’ folders");
+  const done = splitNamed(s).map((g) => ({ ...g, folder: { id: "f", path: "p" } }));
+  assert.equal(splitDetailOf({ split: done, leftOut: 1 }), "Katzu 2 · Isa 1 · 1 without a model folder stays out");
+  assert.equal(splitDetailOf({}), "");
+});
+
 console.log("S · the sources");
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
 ok("the picker asks through the guard before Save / Move here, and Esc belongs to the guard while it asks", () => {
@@ -137,6 +191,18 @@ ok("the picker asks through the guard before Save / Move here, and Esc belongs t
   assert.equal((s.match(/<SaveGuardDialog /g) ?? []).length, 2, "desktop popover and phone sheet");
   assert.match(s, /e\.defaultPrevented \|\| guard\) return/);
   assert.match(s, /const g = await guardOf\(to\)/);
+});
+ok("SG2: the picker's row saves one group after the other; picked first only until the user picks; the question keeps the folder it was asked about", () => {
+  const s = src("components/saved/SavePicker.tsx");
+  assert.match(s, /mode\.kind === "save" && !ids\.length && outs\.length > 1/);
+  assert.match(s, /picked === undefined \? \(split \? EACH : \(homeAt\?\.id \?\? null\)\) : picked/);
+  assert.match(s, /for \(const g of s\.groups\) \{\s*const r = await saveOutputsToFolder\(g\.folderId, g\.ids\);/);
+  assert.match(s, /g\.instead\.folderId : guardTo\)/);
+  const f = src("components/feed/FeedNext.tsx");
+  assert.match(f, /d\.split\.forEach\(\(g\) => savedNow\(g\.ids, g\.folder\)\)/);
+  // the Content Tracker's send goes on as if every file was saved: the row only when none stays out
+  assert.match(src("components/ctExport/useCtSend.tsx"), /outputs: picking\.rows, needAll: true/);
+  assert.match(s, /needAll && s\.left\.length \? null : s/);
 });
 ok("every place that saves or moves outputs into a chosen folder opens the Saved picker", () => {
   for (const f of ["components/studio/play/session/SaveTries.tsx", "components/feed/FeedNext.tsx", "components/saved/SaveRows.tsx", "components/saved/SavedPage.tsx", "components/ctExport/useCtSend.tsx"]) {
@@ -149,10 +215,22 @@ ok("no other output write into a chosen folder: the direct calls are the picker,
     "lib/editedMedia.ts": /saveOutputsToFolder\(from\.folder\.id, \[row\]\)/,
   };
   for (const [f, re] of Object.entries(callers)) assert.match(src(f), re, f);
-  // Saved's drag onto a folder moves / saves reels only (Trending ids — no output rows)
+});
+ok("SD1: a drop on a folder of the Saved pane (outputs too) asks the same question before it writes, on the same facts; its answers: instead / anyway go on, Cancel sends nothing", () => {
   const page = src("components/saved/SavedPage.tsx");
-  assert.match(page, /await moveSavedItems\(g\.from, folderId, g\.ids\);/);
-  assert.match(page, /await saveToFolder\(folderId, ids, /);
+  const drop = page.slice(page.indexOf("const dropOn = async"), page.indexOf("// ── the tiles and the lightbox ──"));
+  const at = (w: string) => { const i = drop.indexOf(w); assert.ok(i >= 0, w); return i; };
+  assert.ok(at("await readGuardFacts(outs)") < at("saveGuardOf({ op: plan.kind"));
+  assert.ok(at("if (guard) return setDropAsk({ guard, items, to });") < at("await moveSavedGroups(plan.groups, to)"));
+  assert.ok(at("return setDropAsk(") < at("await saveOutputsToFolder(to, plan.outputs)"));
+  assert.match(page, /cancelTip=\{SAVE_GUARD_COPY\.tipCancelDrop\}/);
+  assert.match(page, /if \(a\) void dropOn\(a === "instead" && guard\.instead \? guard\.instead\.folderId : to, items, true\);/);
+});
+ok("SD1: moveGuardItems — each group's outputs with the origin read and the folder they leave; an output the facts do not name = unknown (never asks)", () => {
+  assert.deepEqual(
+    moveGuardItems([{ from: "f1", outputs: ["a", "b"] }, { from: "f2", outputs: ["a"] }, { from: "f3" }], [{ id: "a", origin: "V" }] as unknown as GuardItem[]),
+    [{ id: "a", origin: "V", from: "f1" }, { id: "b", origin: null, from: "f1" }, { id: "a", origin: "V", from: "f2" }],
+  );
 });
 ok("the dialog: the app's own, Cancel the main button with focus, Esc / Enter cancel, a tip on every button, no native dialog", () => {
   const d = src("components/saved/SaveGuardDialog.tsx");

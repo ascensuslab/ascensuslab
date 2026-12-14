@@ -15,17 +15,29 @@
 import { SWAP_NEON } from "./definition";
 import type { CharacterLook } from "./look";
 
-export const MATCHES = ["body", "pose"] as const;
+/** PC1 (2026-12-14, the owner: Character swap "like motion control" with "more options like skeleton, previs"): the
+ *  picture engine (Pose control) has four Controls — what Seedream's image 1 is: pose = the depth map (template A),
+ *  body = the room-only depth map (template B), skeleton = her skeleton over the room, previs = a grey clay render of
+ *  the picture. Skeleton and Previs read the picture as Pose does (A's Neon, the picture alone) and have their own
+ *  opening (skeletonHeader / previsHeader below). The video swap keeps Body · Pose only (VIDEO_MATCHES). */
+export const MATCHES = ["body", "pose", "skeleton", "previs"] as const;
 export type SwapMatch = (typeof MATCHES)[number];
+/** the video swap's two (it has no skeleton or previs step) */
+export const VIDEO_MATCHES = ["body", "pose"] as const satisfies readonly SwapMatch[];
+export type VideoMatch = (typeof VIDEO_MATCHES)[number];
 /** MD1 (2026-12-02, the owner: "can we default to pose also please and not body"): Pose, in the picture swap and the video swap */
-export const MATCH_DEFAULT: SwapMatch = "pose";
+export const MATCH_DEFAULT = "pose" satisfies VideoMatch;
 /** the bar's words: the segment, the try's line, the hint under the row */
 export const MATCH_WORDS: Readonly<Record<SwapMatch, { seg: string; name: string; hint: string }>> = {
   body: { seg: "Body", name: "Body match", hint: "Her own body, in the room only" },
   pose: { seg: "Pose", name: "Pose match", hint: "The picture's silhouette, exactly" },
+  skeleton: { seg: "Skeleton", name: "Skeleton", hint: "Her pose as a skeleton, the room as it is" },
+  previs: { seg: "Previs", name: "Previs", hint: "The picture as grey clay, no face" },
 };
 /** a match given, else `fallback`. Pure. */
-export const readMatch = (v: unknown, fallback: SwapMatch = MATCH_DEFAULT): SwapMatch => (v === "body" || v === "pose" ? v : fallback);
+export const readMatch = (v: unknown, fallback: SwapMatch = MATCH_DEFAULT): SwapMatch => (MATCHES.includes(v as SwapMatch) ? (v as SwapMatch) : fallback);
+/** the video swap's match: Body or Pose, else `fallback`. Pure. */
+export const readVideoMatch = (v: unknown, fallback: VideoMatch = MATCH_DEFAULT): VideoMatch => (v === "body" || v === "pose" ? v : fallback);
 
 /** SAM 3 (Body match): sam.py's fields beside the picture */
 export const SAM_FIELDS = { prompt: "woman", max_masks: 1, apply_mask: false, output_format: "png" } as const;
@@ -46,14 +58,35 @@ export const NEON_EDGE = 4096;
 /** Neon's system message: A's, and for Body match A's + "\n\n" + the BODY block. Pure. */
 export const neonSystem = (m: SwapMatch): string => (m === "body" ? `${SYSTEM_POSE}\n\n${BODY_BLOCK}` : SYSTEM_POSE);
 
+/** PC1 (2026-12-14, the owner: "there should also be note to the writer when it's writing the prompt"): the Note's
+ *  longest length (Motion control's Notes') */
+export const PC_NOTE_MAX = 600;
+/** PC1: the Note as one line, cut to its length ("" = none). Pure. */
+export const pcNoteOf = (v: unknown): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, PC_NOTE_MAX).trim() : "");
+/** PC1: what the writer is told of the Note, after the user message ("" = no note). Pure. */
+export const writerNoteLine = (note: string): string =>
+  note ? `\n\nThe user's note for this photo (follow it; where it differs from the picture, the note wins, but still never describe her face, hair, skin, ethnicity, age or body): ${note}` : "";
+
+/** PC2 (2026-12-14, the owner: "outfit should work underneath like describe and generate"): Describe & generate's
+ *  clothing (describeGenerate/template.ts clothingLine) — the writer sees the outfit as the last picture and writes it
+ *  in full instead of the photo's clothes; `n` = its Image number for the image model. Pure. */
+export const writerOutfitLine = (n: number): string =>
+  `\n\nThe last picture you are shown is the outfit she must wear instead of the outfit in the photo (the image model gets it as Image ${n}). Describe this outfit in full detail where you describe her clothes, fitted to her pose, and never describe the clothes from the photo. Everything else (the pose, the action, the expression, the place, the light, the camera) still comes from the photo.`;
+
 /** Neon's call as the llm node takes it: the picture (and, for Body match, her bust and her body), then the user
- *  message. Pure. */
-export function neonFields(m: SwapMatch, place: unknown, bodyRefs: readonly string[]): Record<string, unknown> {
+ *  message. PC1: Pose control's writer (`o.model`, Gemini 3.8 Flash) and the bar's Note after the user message; PC2: the
+ *  outfit as the last picture with Describe & generate's clothing line (`o.outfit`: its url and Image number); none =
+ *  the call as the video swap sends it. Pure. */
+export function neonFields(m: SwapMatch, place: unknown, bodyRefs: readonly string[], o: { model?: string; note?: string; outfit?: { url: string; n: number } | null } = {}): Record<string, unknown> {
   const pic = (file: unknown) => ({ file, kind: "image", image: { edge: NEON_EDGE } });
+  const outfit = o.outfit?.url ? o.outfit : null;
   return {
-    model: SWAP_NEON,
+    model: o.model ?? SWAP_NEON,
     system: neonSystem(m),
-    parts: [pic(place), ...(m === "body" ? bodyRefs.slice(0, 2).map(pic) : []), { text: USER_MESSAGE }],
+    parts: [
+      pic(place), ...(m === "body" ? bodyRefs.slice(0, 2).map(pic) : []), ...(outfit ? [pic(outfit.url)] : []),
+      { text: `${USER_MESSAGE}${outfit ? writerOutfitLine(outfit.n) : ""}${writerNoteLine(pcNoteOf(o.note))}` },
+    ],
     max_tokens: NEON_MAX_TOKENS,
     temperature: NEON_TEMPERATURE,
   };
@@ -80,9 +113,52 @@ export const bodyHeader = (l: CharacterLook): string =>
 export const poseFooter = (l: CharacterLook): string => ` ${l.age} Her chest is covered by her clothes, no cleavage. A real phone photo, no text.`;
 export const bodyFooter = (l: CharacterLook): string => ` ${l.age} Her chest is covered by her clothes. A real phone photo, no text.`;
 
-/** the swap prompt: A = HEADER + text + FOOTER; B = HEADER_R + "The photo: " + text + FOOTER. Pure. */
+/** PC1 (2026-12-14, the owner: "its very important that the body stays true to reference"): Pose control's openings
+ *  say what image 1 gives — her pose, head angle, hands, framing, camera and the room — and that it never gives her body:
+ *  her body is images 3 and 4's exactly. Then her face, her look's words and "The photo: ". Pure. */
+const PC_REFS = (l: CharacterLook): string =>
+  `Image 2 is her face, 1 to 1, and the only face reference. Image 3 is her bust and image 4 is her body: her body is exactly as in images 3 and 4, the same shoulders, bust size and shape, waist, hips, thighs and overall build, never smaller and never the size or shape of the figure in image 1; ${l.plain ? "the clothes in them are never worn and never appear" : l.clothes}, and the white circle only hides a face. ${hairLine(l)}The photo: `;
+/** PC1: Depth map's opening (Pose control). Pure. */
+export const pcDepthHeader = (l: CharacterLook): string =>
+  `Image 1 is a depth map of the photo to make (brighter = closer). It gives only her pose, head angle, arm, hand and finger positions, framing, camera angle and the room's shapes; it never gives her body shape or size. ${PC_REFS(l)}`;
+/** PC1: Skeleton's opening. PC4 (the owner, 12-14: "instead of skeleton we will use depthmap blurr + skeleton"): image 1
+ *  is the depth map with her skeleton drawn on it; PC5 ("just a depth map and blurred"): her body on it blurred. Pure. */
+export const skeletonHeader = (l: CharacterLook): string =>
+  `Image 1 is a depth map of the photo to make (brighter = closer) with her body blurred and her pose drawn on it as a skeleton (the body as coloured lines, the face as thin white lines, the hands as orange lines). It gives only her pose, head angle, arm, hand and finger positions, framing, camera angle and the room's shapes; the blurred shape never gives her body shape or size, and the lines never appear. ${PC_REFS(l)}`;
+/** PC1: Previs's opening. Pure. */
+export const previsHeader = (l: CharacterLook): string =>
+  `Image 1 is a grey clay render of the photo to make. It gives only her pose, head angle, arm, hand and finger positions, framing, camera angle and the room's shapes; it never gives her body shape or size, and its grey clay and blank face never appear. ${PC_REFS(l)}`;
+/** PC1 (the owner: "can we try even with custom clothes"): an outfit from her Library as image `n` (5 with her face,
+ *  bust and body) — the sentence that goes before "The photo: " (with its Library words when it has them; ends with a
+ *  space). Pure. */
+export const pcOutfitLine = (words: string, n = 5): string =>
+  `Image ${n} is her outfit: she wears exactly this outfit${words.trim() ? ` (${words.trim().replace(/[.\s]+$/, "")})` : ""}, with its exact cut, colour, fabric and details, fitted to her own body, never the clothes of the photo. `;
+/** PC1: the outfit as the prompt takes it — its Library words and its image number */
+export type PcOutfit = { words: string; n: number };
+/** PC1: the opening with the outfit line before "The photo: " (none = the opening as it is). Pure. */
+export const withOutfit = (header: string, outfit: PcOutfit | null): string =>
+  outfit === null ? header : header.replace(/The photo: $/, `${pcOutfitLine(outfit.words, outfit.n)}The photo: `);
+/** PC1 (the owner: "that candid real photo look prompt realism prompt real lightning and all that good stuff"): Pose
+ *  control's ending (starts with a space). Pure. */
+export const pcFooter = (l: CharacterLook): string =>
+  ` ${l.age} Her chest is covered by her clothes. A candid, unposed real photo, exactly the kind of picture the scene is: the real light of that place with its true direction, colour and falloff, real shadows on her and on the room, true-to-life colours and white balance; real skin with visible pores, fine texture and small natural imperfections, no smoothing, no beauty filter, no airbrushing; natural phone-camera sharpness, slight sensor grain and ordinary dynamic range, no HDR, no cinematic grading, no studio look, no CGI or 3D render look. No text.`;
+/** PC1 (2026-12-14, the owner on the benchmarks: "it needs to be true to the image ... basically a depthmap with no
+ *  character resemblance", then "facial identity must be stripped its otherwise super good"): Seedream 5.5 Edit's
+ *  prompt for the Previs map, the picture its only image (project files pose-control-bench/previs-prompt.txt, v3). */
+export const PREVIS_PROMPT = "Turn Image 1 into a matte grey clay 3D render of exactly the same photo, like a depth map made solid. Keep everything exactly where and how it is: the same framing, crop, camera angle and lens; the person's exact pose, silhouette, body shape and proportions, head tilt, arms, hands and fingers; every object and the whole room in their exact shapes, sizes and positions. Do not add, remove, move, simplify or reshape anything. Only the surfaces change: everything becomes smooth, untextured matte light-grey clay in pure grayscale with soft even lighting, with no colour, no texture, no pattern and no text anywhere. The person becomes an anonymous grey clay figure of exactly the same shape: her hair is one smooth solid grey shape in the same place with no strands and no colour, her clothes are smooth grey shapes with exactly the same outline, and there is no makeup, no skin detail, no tattoos and no jewellery. Her facial identity is completely stripped: the face is a generic, featureless mannequin face, like a neutral 3D base mesh, with none of her face shape, eye shape, eyelashes, eyebrow shape, nose, lip shape or lip fullness, cheekbones or jawline, so nobody could ever recognize her. It keeps only the head's angle and position, the direction the eyes look, and how open the mouth is, as simple smooth sculpted forms. Pure grayscale matte clay.";
+
+/** the swap prompt: A = HEADER + text + FOOTER; B = HEADER_R + "The photo: " + text + FOOTER (the video swap's, and
+ *  Character swap's before PC1); PC1's Skeleton and Previs = Pose control's (pcPromptFor). Pure. */
 export const swapPromptFor = (m: SwapMatch, l: CharacterLook, paragraph: string): string =>
-  m === "body" ? `${bodyHeader(l)}The photo: ${paragraph.trim()}${bodyFooter(l)}` : `${poseHeader(l)}${paragraph.trim()}${poseFooter(l)}`;
+  m === "body" ? `${bodyHeader(l)}The photo: ${paragraph.trim()}${bodyFooter(l)}`
+    : m === "skeleton" || m === "previs" ? pcPromptFor(m, l, paragraph)
+    : `${poseHeader(l)}${paragraph.trim()}${poseFooter(l)}`;
+/** PC1 (2026-12-14, the owner on the Aria swaps written so: "yeahh its amazing"): Pose control's swap prompt — the
+ *  Control's opening (her body only from images 3 and 4), the outfit line when one is sent, the writer's text, Pose
+ *  control's realism ending. Room only (no longer offered; a try of it swapped again) keeps B. Pure. */
+export const pcPromptFor = (m: SwapMatch, l: CharacterLook, paragraph: string, outfit: PcOutfit | null = null): string =>
+  m === "body" ? swapPromptFor("body", l, paragraph)
+    : `${withOutfit(m === "skeleton" ? skeletonHeader(l) : m === "previs" ? previsHeader(l) : pcDepthHeader(l), outfit)}${paragraph.trim()}${pcFooter(l)}`;
 
 // ── the texts, verbatim (A's SYSTEM PROMPT, B's BODY block, the USER MESSAGE both share) ──
 export const SYSTEM_POSE = `You are an expert visual reverse-captioner specialized in converting reference images into highly accurate Krea 2 prompts.

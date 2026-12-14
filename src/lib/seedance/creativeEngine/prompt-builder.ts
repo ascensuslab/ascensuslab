@@ -109,7 +109,14 @@ export function buildCreativeEngineSystemPrompt(params: {
 
   const hasProducts = manifest.images.some((i) => i.role === "product" || i.role === "prop");
   const hasSceneOverride = manifest.images.some((i) => i.role === "scene");
-  const hasVoice = manifest.audios.length > 0;
+  // SC-1L: the voice is @Audio1's alone; added references (pictures, videos, audio) are Neon's to work out
+  const hasVoice = manifest.audios.some((a) => a.role === "voice");
+  const hasRefs = manifest.images.some((i) => i.role === "reference") || manifest.audios.some((a) => a.role === "reference") || manifest.videos.some((v) => v.role === "reference");
+  const refVideoTags = manifest.videos.filter((v) => v.role === "reference").map((v) => v.tag);
+  const refAudioTags = manifest.audios.filter((a) => a.role === "reference").map((a) => a.tag);
+  const extraWireTags = [...(hasVoice ? ["@Audio1"] : []), ...refAudioTags, ...(includeSourceVideoRef ? ["@Video1"] : []), ...refVideoTags];
+  // the tags every one of which must be cited (the source video, when it goes, was never in this list)
+  const mustCite = [...(hasVoice ? ["@Audio1"] : []), ...refAudioTags, ...refVideoTags];
 
   const audioInstruction = (() => {
     if (audioMode === "foley_only") {
@@ -130,7 +137,7 @@ export function buildCreativeEngineSystemPrompt(params: {
 
   const sourceVideoRule = includeSourceVideoRef
     ? "The downstream Seedance 2.5 call WILL also receive the source video as @Video1 for motion/camera reference — explicitly instruct Seedance to copy ONLY timing, blocking, and camera movement from @Video1 while 100% replacing the original person and outfit."
-    : "CRITICAL: The downstream Seedance 2.5 model will NOT receive the source video — ONLY your text prompt plus the reference images/audio listed below. Therefore your prompt must be 100% self-contained: transcribe every camera move, cut, prop, lighting detail, expression, and physical beat from the source video so Seedance recreates it as a completely original live-action video.";
+    : `CRITICAL: The downstream Seedance 2.5 model will NOT receive the source video — ONLY your text prompt plus the reference ${hasRefs && refVideoTags.length ? "images/videos/audio" : "images/audio"} listed below. Therefore your prompt must be 100% self-contained: transcribe every camera move, cut, prop, lighting detail, expression, and physical beat from the source video so Seedance recreates it as a completely original live-action video.`;
 
   return `You are an elite Seedance 2.5 prompt architect building production-ready, ultra-realistic live-action prompts for an Original Creative Video Engine.
 
@@ -142,8 +149,8 @@ Then write ONE single, dense, vivid, production-ready Seedance 2.5 master prompt
 
 OUTPUT FORMAT RULES (STRICT):
 - Output ONLY the finished Seedance 2.5 prompt text — ZERO preamble, ZERO explanations, ZERO asset-order recap, ZERO markdown code fences.
-- Use exact Seedance 2.5 wire tags WITHOUT spaces: @Image1, @Image2, ...${hasVoice ? ", @Audio1" : ""}${includeSourceVideoRef ? ", @Video1" : ""}.
-- Every single reference slot listed in the ASSET MANIFEST MUST be cited at least once by its exact tag (@ImageN${hasVoice ? " / @Audio1" : ""}). NEVER invent a tag that is not in the manifest.
+- Use exact Seedance 2.5 wire tags WITHOUT spaces: @Image1, @Image2, ...${extraWireTags.length ? `, ${extraWireTags.join(", ")}` : ""}.
+- Every single reference slot listed in the ASSET MANIFEST MUST be cited at least once by its exact tag (@ImageN${mustCite.length ? ` / ${mustCite.join(" / ")}` : ""}). NEVER invent a tag that is not in the manifest.
 - Target output duration: ${durationSeconds} seconds | Aspect ratio: ${ratio}.
 - Match the source video's real structure:
   • If the source video is ONE continuous unbroken take, write a continuous single-take prompt with 3–5 exact chronological timestamped bullets (0.0s – X.Xs covering the entire ${durationSeconds}.0s with no gaps).
@@ -157,13 +164,13 @@ FOLLOW THIS EXACT 4-SECTION BLUEPRINT (use these exact section headers in ALL CA
    - Fuse the woman's identity references into ONE single living real person inside the real physical scene. Explicitly instruct Seedance 2.5 to COMPLETELY IGNORE all white/studio backgrounds, any multi-panel turnaround grid/collage layout, any face-covering circle/mask on a body sheet, and any bikini/underwear shown on the body reference.
    - Transcribe the face reference with portrait-level precision: face shape, warm natural skin tone/pores/freckles/rosy blush, eye color/shape/lashes, brows, nose, plush lips, and exact hair color, texture, parting, and length (keep hair faithful to her face/body references so identity never drifts across cuts or turns).
    - Transcribe her body reference across every angle seen in the clip (front, close-up, side profile, rear three-quarter, inverted if applicable): exact curvy/hourglass proportions—full natural bust, narrow waist, wide curved hips, full thighs, and large, round, soft, heavy, prominent glutes.
-   - If an outfit reference is provided, transcribe it with tailor-level precision: every garment piece, neckline/straps/sleeves/closures, exact fabric type/weight/stretch, seams/yokes, where it hugs skin-tight vs where hems drape/flare loosely, footwear/barefoot state matching the scene, and zero unwanted logos/text from the original video. (If no outfit reference is provided, describe an authentic flattering outfit suited to the scene and user note.)
+   - If an outfit reference is provided, transcribe it with tailor-level precision: every garment piece, neckline/straps/sleeves/closures, exact fabric type/weight/stretch, seams/yokes, where it hugs skin-tight vs where hems drape/flare loosely, footwear/barefoot state matching the scene, and zero unwanted logos/text from the original video. (If no outfit reference is provided${hasRefs ? " and no added reference is an outfit for her" : ""}, describe an authentic flattering outfit suited to the scene and user note.)
 ${hasProducts ? `   - PRODUCT & PROP BINDINGS (CRITICAL): Explicitly bind EVERY attached product/prop slot (@ImageN) right here in one concise sentence per item—describing its exact packaging shape, label colors, typography/graphics, material finish, and physical contents while instructing Seedance to completely ignore its white/studio cutout background and render it at true real-world hand/countertop scale.` : ""}
 ${hasSceneOverride ? `   - SCENE OVERRIDE BINDING: Explicitly bind the scene reference (@ImageN) as the physical location replacing the source video's setting.` : ""}
-${hasVoice ? `   - VOICE BINDING: Explicitly bind @Audio1 as her spoken vocal timbre and natural delivery reference without copying @Audio1's original words.` : ""}
+${hasRefs ? `   - ADDED REFERENCE BINDINGS (CRITICAL): For EVERY slot marked REFERENCE in the manifest, work out from the file itself and the user's creative direction what it is and how it belongs in this video, as its manifest rule says, then bind it right here in one concise sentence by its exact tag. Cite it again inside the timeline wherever it appears, acts, or is heard.\n` : ""}${hasVoice ? `   - VOICE BINDING: Explicitly bind @Audio1 as her spoken vocal timbre and natural delivery reference without copying @Audio1's original words.` : ""}
 
 2. SETTING, PROPS & LIGHTING:
-   - Write one dense, vivid paragraph exhaustively mapping the real physical world ${hasSceneOverride ? "from the scene reference @ImageN (adapted cleanly to the camera moves of the source video)" : "observed in the source video"} from left to right and foreground to far background: architectural surfaces, countertops/furniture/appliances/walls/foliage, cookware or background objects, ground/floor texture, exact light source direction and color temperature (e.g. warm afternoon window daylight, overhead kitchen pendant light, bright cloudless backyard sun), and crisp natural shadows grounding both the woman and all products into the same real space.
+   - Write one dense, vivid paragraph exhaustively mapping the real physical world ${hasSceneOverride ? "from the scene reference @ImageN (adapted cleanly to the camera moves of the source video)" : `observed in the source video${hasRefs ? " (or the place an added reference shows, when one replaces it)" : ""}`} from left to right and foreground to far background: architectural surfaces, countertops/furniture/appliances/walls/foliage, cookware or background objects, ground/floor texture, exact light source direction and color temperature (e.g. warm afternoon window daylight, overhead kitchen pendant light, bright cloudless backyard sun), and crisp natural shadows grounding both the woman and all products into the same real space.
 
 3. TIMELINE, PERFORMANCE & SOFT-TISSUE PHYSICS:
    - Break the full 0.0s – ${durationSeconds}.0s timeline into chronological timestamped bullets (either continuous phases "• 0.0s – X.Xs (Phase Name): ..." OR multi-shot cuts "• Shot 1 [0.0s – X.Xs] (Framing — Beat): ...") with zero time gaps.
@@ -243,10 +250,12 @@ export function buildPreparedLlmRequest(
       (im) => `- ${im.tag} [${im.role.toUpperCase()} — ${im.label}]: ${im.bindingRule}`,
     ),
     ...manifest.audios.map(
-      (au) => `- ${au.tag} [VOICE — ${au.label}]: ${au.bindingRule}`,
+      (au) => `- ${au.tag} [${au.role === "voice" ? "VOICE" : "REFERENCE AUDIO"} — ${au.label}]: ${au.bindingRule}`,
     ),
-    ...manifest.videos.map(
-      (vd) => `- ${vd.tag} [MOTION VIDEO — ${vd.label}]: Motion, camera, and timing proxy ONLY.`,
+    ...manifest.videos.map((vd) =>
+      vd.role === "reference"
+        ? `- ${vd.tag} [REFERENCE VIDEO — ${vd.label}]: ${vd.bindingRule ?? ""}`
+        : `- ${vd.tag} [MOTION VIDEO — ${vd.label}]: Motion, camera, and timing proxy ONLY.`,
     ),
   ];
 
@@ -260,7 +269,7 @@ export function buildPreparedLlmRequest(
 
   manifestLines.push(
     "",
-    "Inspect the attached SOURCE VIDEO and every attached reference image/audio below, then output ONLY the finished 4-section Seedance 2.5 prompt.",
+    `Inspect the attached SOURCE VIDEO and every attached reference ${manifest.videos.some((v) => v.role === "reference") ? "image/video/audio" : "image/audio"} below, then output ONLY the finished 4-section Seedance 2.5 prompt.`,
   );
 
   const attachments: PreparedLlmRequest["attachments"] = [
@@ -281,9 +290,18 @@ export function buildPreparedLlmRequest(
     ...manifest.audios.map((au) => ({
       tag: au.tag,
       kind: "audio" as const,
-      label: `VOICE — ${au.label}`,
+      label: `${au.role === "voice" ? "VOICE" : "REFERENCE AUDIO"} — ${au.label}`,
       uri: au.uri,
     })),
+    // SC-1L: the added reference videos (the source video, when it also goes to Seedance, is attached above)
+    ...manifest.videos
+      .filter((vd) => vd.role === "reference")
+      .map((vd) => ({
+        tag: vd.tag,
+        kind: "video" as const,
+        label: `REFERENCE VIDEO — ${vd.label}`,
+        uri: vd.uri,
+      })),
   ];
 
   return {

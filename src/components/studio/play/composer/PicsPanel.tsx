@@ -14,6 +14,7 @@
 // pictures: a play button over the sound's bars and its name, its tag (aud1…) and length top left, Remove, the use box;
 // a click plays it (one sound on the page at a time). Under the grid: the sounds' count, and her voices one pick away
 // ("Add her voice").
+// AM2 (2026-12-14): a picture already made for her, when the bar holds several, has its mark bottom left (made/MadeMark.tsx).
 // DZ1 (2026-12-13): what is on its way in waits IN the panel — a waiting tile each ("Bringing it over…", the engines'
 // look), before the dashed place; a fixed place being brought into shows it on its own tile (<DropHere bringing>).
 
@@ -29,6 +30,7 @@ import type { StudioSound } from "@/lib/studio/sounds";
 import type { AgencyVoice } from "@/lib/trending/agencyVoices";
 import { barHeights, seededBars } from "@/lib/voiceWave";
 import { fmtClock } from "@/components/feed/feedItems";
+import MadeMark from "../made/MadeMark";
 import { Media } from "../shared";
 import { ToolIcon } from "../toolIcons";
 
@@ -79,6 +81,8 @@ function Tile({ pic, className, title, tag, onOpen, openLabel, openTab = false, 
           {Icon.x(9)}
         </button>
       ) : null}
+      {/* AM2 · several photos: this one was already made for her */}
+      <MadeMark pic={pic} />
       {children}
     </div>
   );
@@ -283,21 +287,37 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
           ) : null}
         </div>
       </div>
-      {sounds && (sounds.line || sounds.hers.length) ? (
-        <div className="cp-hers">
-          <span className="l">{sounds.line}</span>
-          {sounds.hers.length ? (
-            <Menu
-              label="Add her voice"
-              value={null}
-              placeholder={sounds.bringing ? "Adding…" : "Add her voice"}
-              options={sounds.hers.map((v) => ({ value: v.voice_id, label: v.voice_name, ...(v.note ? { note: v.note } : {}) }))}
-              onPick={(id) => sounds.onHer(id)}
-            />
-          ) : null}
-        </div>
-      ) : null}
+      {sounds && (sounds.line || sounds.hers.length) ? <HerVoices sounds={sounds} /> : null}
     </section>
+  );
+}
+
+/** AU1: the sounds' count and "Add her voice" (her agency voices not in the bar yet) under a panel's grid */
+function HerVoices({ sounds }: { sounds: PanelSounds }) {
+  return (
+    <div className="cp-hers">
+      <span className="l">{sounds.line}</span>
+      {sounds.hers.length ? (
+        <Menu
+          label="Add her voice"
+          value={null}
+          placeholder={sounds.bringing ? "Adding…" : "Add her voice"}
+          options={sounds.hers.map((v) => ({ value: v.voice_id, label: v.voice_name, ...(v.note ? { note: v.note } : {}) }))}
+          onPick={(id) => sounds.onHer(id)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** SC-1L: a group's sound tiles */
+function GroupSoundTiles({ sounds }: { sounds: GroupSounds }) {
+  return (
+    <>
+      {sounds.list.map((x, i) => (
+        <SoundTile key={x.url} s={x} tag={sounds.tags[i] ?? ""} why={sounds.refused} onTick={() => sounds.onTick(x.url)} onRemove={() => sounds.onRemove(x.url)} />
+      ))}
+    </>
   );
 }
 
@@ -353,15 +373,15 @@ export type PicSlot = {
   /** DZ1: how many are on their way into this tile from a place of the block's own (the Carousel's picture, an engine's
    *  "any other picture" place) — shown on it as "Bringing it over…" */
   bringing?: number;
-  /** SC1: a name typed under the tile (Seedance creative's products, props, scene: what Neon is told it is) */
-  name?: { value: string; placeholder: string; label: string; max: number; onChange: (v: string) => void };
 };
 
 /** CSW8: the panel in fixed places (Character swap's bar). `ready` = the panel's own place takes the drag: "Drop it
  *  here" on the first place */
 /** a labelled group of the panel's places (12-01, Character swap: the pictures to swap apart from her references) */
 /** `place`: DG2 — a drag let go anywhere over the group lands in that bar place (an aimed place, or the bar's own) */
-export type SlotGroup = { key: string; title: string; note?: string | null; bulk?: boolean; place?: string; slots: readonly PicSlot[] };
+/** SC-1L: a group's sound tiles (the Studio's sounds, as a plain model's panel shows them), before its add tile */
+export type GroupSounds = PanelSounds;
+export type SlotGroup = { key: string; title: string; note?: string | null; bulk?: boolean; place?: string; slots: readonly PicSlot[]; sounds?: GroupSounds };
 
 /** `className`: SC1 — an engine's own panel class (Seedance creative's tags must stay whole on a phone).
  *  DZ1: an aimed tile (its `place`) or group shows what is on its way into it by itself (useBringing); a tile shows a
@@ -441,28 +461,23 @@ export function SlotsPanel({ label, slots, groups, ready, className }: { label: 
             </div>
           ) : null}
           <div className="cp-grid">
-            {g.slots.map((s) => {
+            {g.slots.map((s, k) => {
               const i = at++;
               const main = cell(s, <DropHere on={i === dropAt ? ready : !!s.over} bringing={s.busy ? 0 : (s.place === g.place ? 0 : into(s.place)) + (s.bringing ?? 0)} />, "");
-              // SC1: a name under the tile (what the picture is), typed in the bar
-              if (s.name) {
-                const n = s.name;
-                return (
-                  <div key={s.key} className="cp-pair">
-                    {main}
-                    <input className="pg-line cp-name" value={n.value} maxLength={n.max} placeholder={n.placeholder} aria-label={n.label} title={n.label} spellCheck={false} onChange={(e) => n.onChange(e.target.value)} />
-                  </div>
-                );
-              }
+              // SC-1L: the group's sounds sit before its add tile (after the last tile when it has none)
+              const snd = g.sounds && k === g.slots.length - 1 ? (s.pic ? "after" : "before") : null;
+              const tiles = snd && g.sounds ? <GroupSoundTiles key={`${s.key}:sounds`} sounds={g.sounds} /> : null;
               // DG4: a small slot under a tile (Describe & generate's clothing per picture), its own drop place
-              return s.under ? (
+              const one = s.under ? (
                 <div key={s.key} className="cp-pair">
                   {main}
                   {cell(s.under, <DropHere on={!!s.under.over} bringing={into(s.under.place)} />, " cp-under")}
                 </div>
               ) : main;
+              return snd === "before" ? [tiles, one] : snd === "after" ? [one, tiles] : one;
             })}
           </div>
+          {g.sounds && (g.sounds.line || g.sounds.hers.length) ? <HerVoices sounds={g.sounds} /> : null}
         </div>
       ))}
     </section>

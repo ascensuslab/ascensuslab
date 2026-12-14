@@ -1,4 +1,4 @@
-// RV-OWN (2026-12-12): the RealVoice preview gate, server side — SERVER ONLY. A login reaches RealVoice and Dubbing when
+// RV-OWN (2026-12-12): the RealVoice preview gate, server side — SERVER ONLY. A login reaches RealVoice and the Voice engine when
 // it is on RV_PREVIEW_EMAILS (gate.ts, the list Adam keeps as a repository secret) OR it is an OWNER of the agency's
 // team account (Daniel, 12-12: "can u just add it so i can see it too"). Managers of the team and every other account
 // stay off; client accounts never pass (rvAllowed's client check runs first). An unreadable seat = off (fails closed).

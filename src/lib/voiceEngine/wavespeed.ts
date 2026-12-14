@@ -6,6 +6,8 @@
 // model step, this file goes.
 // API: POST /api/v3/<model path> { … } → data.id; GET /api/v3/predictions/{id}/result → data.status (created ·
 // processing · completed · failed), data.outputs[0], data.error.
+import { isBusyRefusal } from "@/lib/voiceEngine/turn";
+
 const BASE = "https://api.wavespeed.ai/api/v3";
 const MODEL_PATH = "wavespeed-ai/latentsync";
 /** Depth Anything V3 video: { video, colormap } → a depth video at the clip's size and length, its sound kept
@@ -17,12 +19,14 @@ const TIMEOUT_MS = 30_000;
 export const WAVESPEED_MISSING = "LatentSync isn't set up on this server yet (WAVESPEED_API_KEY).";
 
 export class WaveSpeedError extends Error {
-  constructor(message: string, readonly status: number) {
+  /** `busy` (VE7): WaveSpeed's rate or concurrency limit — nothing was started, the lip-sync waits its turn */
+  constructor(message: string, readonly status: number, readonly busy = false) {
     super(message);
   }
 }
 
-export type WaveSpeedJob = { state: "working" | "done" | "failed"; url: string | null; error: string | null };
+/** `queued` (VE7): taken but not begun (WaveSpeed runs only so many at once per account level, the rest wait there) */
+export type WaveSpeedJob = { state: "working" | "done" | "failed"; url: string | null; error: string | null; queued?: true };
 
 const keyOf = (env: Record<string, string | undefined>): string => {
   const k = env.WAVESPEED_API_KEY?.trim();
@@ -37,10 +41,10 @@ async function call(path: string, init: RequestInit, env: Record<string, string 
     signal: AbortSignal.timeout(TIMEOUT_MS),
     cache: "no-store",
   });
-  const j = (await res.json().catch(() => null)) as { data?: unknown; message?: unknown } | null;
+  const j = (await res.json().catch(() => null)) as { data?: unknown; message?: unknown; code?: unknown } | null;
   if (!res.ok) {
     const why = typeof j?.message === "string" && j.message ? j.message : `HTTP ${res.status}`;
-    throw new WaveSpeedError(`WaveSpeed ${res.status}: ${why}`, res.status === 401 || res.status === 403 ? 503 : 502);
+    throw new WaveSpeedError(`WaveSpeed ${res.status}: ${why}`, res.status === 401 || res.status === 403 ? 503 : 502, isBusyRefusal({ http: res.status, codes: [j?.code === undefined ? null : String(j.code)], text: why }));
   }
   return j?.data && typeof j.data === "object" ? (j.data as Record<string, unknown>) : {};
 }
@@ -74,5 +78,5 @@ export function jobOf(d: Record<string, unknown>): WaveSpeedJob {
   const out = Array.isArray(d.outputs) ? d.outputs.find((x): x is string => typeof x === "string" && /^https:\/\//.test(x)) ?? null : null;
   if (s === "completed") return out ? { state: "done", url: out, error: null } : { state: "failed", url: null, error: "it finished with no video" };
   if (s === "failed") return { state: "failed", url: null, error: typeof d.error === "string" && d.error ? d.error : "it failed" };
-  return { state: "working", url: null, error: null };
+  return { state: "working", url: null, error: null, ...(s === "created" ? { queued: true as const } : {}) };
 }

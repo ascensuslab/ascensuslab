@@ -34,6 +34,7 @@
 import { MEDIA_FAMILIES, mediaTypeRefusal } from "@/lib/mediaTypes";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import { WAN27_RULE, isWan27ImageEdit } from "@/lib/studio/freeSize";
+import { offByOther } from "./onlyWith";
 import type { CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "./types";
 
 type Obj = Record<string, unknown>;
@@ -272,8 +273,12 @@ export function validateInputs(model: CatalogModel, inputs: unknown, opts: { use
   if (errors.length) return { ok: false, errors };
 
   const body: Record<string, unknown> = {};
+  // OW1 (2026-12-14): a setting that only matters with another's value (GPT Image 2.6's frame_count with a gif) is left
+  // out while that other setting holds anything else — whoever filled it in (a form, a workflow's default)
+  const givenValues = Object.fromEntries(given);
   for (const f of model.fields) {
     if (f.forced !== undefined) body[f.name] = f.forced;
+    else if (offByOther(f, model.fields, givenValues)) continue;
     else if (given.has(f.name)) body[f.name] = given.get(f.name);
     else if (f.required && f.default !== undefined) body[f.name] = f.default;
   }

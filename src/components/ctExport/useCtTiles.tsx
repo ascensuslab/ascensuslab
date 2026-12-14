@@ -21,6 +21,9 @@ export type CtTiles = CtSend & {
   connected: boolean;
   /** tile key → its mark (absent = none) — FeedGrid's `ctMarks` (CT3: the files' details + Try again) */
   marks: ReadonlyMap<string, CtTileMark>;
+  /** FL1: a tile's mark state for a filter — null = not in the CT (or a file that can't go there), undefined = its state is
+   *  not read yet */
+  stateOfTile: (key: string) => CtTileMark["state"] | null | undefined;
   /** a tile (or a lightbox item keyed as its tile) → the one file it shows */
   targetOfTile: (key: string) => CtSendTarget | null;
   /** selected rows → every file each shows (a saved row's pointer is the whole row) */
@@ -69,6 +72,14 @@ export function useCtTiles({ tiles, filesOf, characterOf, characters }: {
     }
     return m;
   }, [byKey, markOfList]);
+  const stateOfTile = useCallback(
+    (key: string) => {
+      const t = byKey.get(key);
+      if (!t) return null;
+      return marks.get(key)?.state ?? (states.has(labIdOfSend(t)) ? null : undefined);
+    },
+    [byKey, marks, states],
+  );
   const targetOfTile = useCallback((key: string) => byKey.get(key) ?? null, [byKey]);
   const targetsOfRows = useCallback(
     (rowIds: Iterable<string>) => {
@@ -78,5 +89,5 @@ export function useCtTiles({ tiles, filesOf, characterOf, characters }: {
     [list],
   );
   const markOf = markOfList;
-  return { ...s, ui: gate.connected ? s.ui : null, connected: gate.connected, marks, targetOfTile, targetsOfRows, markOf };
+  return { ...s, ui: gate.connected ? s.ui : null, connected: gate.connected, marks, stateOfTile, targetOfTile, targetsOfRows, markOf };
 }

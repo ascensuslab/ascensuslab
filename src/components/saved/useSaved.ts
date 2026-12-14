@@ -11,11 +11,11 @@
 // freshSavedTree — reaches readTree, which takes it.
 
 import { useEffect, useState } from "react";
-import type { SavedFolderNode, SavedPageAnswer } from "@/lib/saved/model";
+import { LIST_MAX, appendSavedPage, type SavedEntry, type SavedFolderNode, type SavedOutput, type SavedPageAnswer, type SavedRank, type SavedRankSort } from "@/lib/saved/model";
 import type { GenRow } from "@/lib/jobs";
 import { offerUndo } from "@/lib/trash/undo";
 import { dropFeedEarly } from "@/lib/early/feedEarly";
-import { SAVED_FOLDERS_URL, dropSavedEarly, isSavedListAnswer, isSavedTreeAnswer, savedEarlyOr, savedListUrl, takeSavedListEarly, takeSavedTreeEarly } from "@/lib/early/savedEarly";
+import { SAVED_FOLDERS_URL, dropSavedEarly, isSavedListAnswer, isSavedTreeAnswer, savedEarlyOr, savedListUrl, savedRankUrl, takeSavedListEarly, takeSavedTreeEarly } from "@/lib/early/savedEarly";
 
 /** the Trash row (last in the tree): how many outputs are in Trash; ready false = the Trash migration is missing */
 export type TrashState = { count: number; ready: boolean };
@@ -55,14 +55,18 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const write = !!init?.method && init.method !== "GET";
   if (write) dropEarly();
   try {
-    const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
-    const b = (await res.json().catch(() => null)) as (T & { error?: string; setup?: boolean }) | null;
-    if (!res.ok || !b) throw new SavedApiError(b?.error ?? `HTTP ${res.status}`, !!b?.setup, res.status);
-    return b;
+    return await answerOf<T>(await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } }));
   } finally {
     if (write) dropEarly();
   }
 }
+async function answerOf<T>(res: Response): Promise<T> {
+  const b = (await res.json().catch(() => null)) as (T & { error?: string; setup?: boolean }) | null;
+  if (!res.ok || !b) throw new SavedApiError(b?.error ?? `HTTP ${res.status}`, !!b?.setup, res.status);
+  return b;
+}
+/** SV3: a READ whose ids don't fit an address (it changes nothing: the early reads stay) */
+const ask = async <T,>(url: string, body: unknown): Promise<T> => answerOf<T>(await fetch(url, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
 const dropEarly = () => {
   dropSavedEarly();
   dropFeedEarly();
@@ -136,7 +140,7 @@ export function useSavedTree(opts: { fresh?: boolean } = {}): TreeState & { relo
 // ── the reads ──
 /** one page — `offset` / `limit` as the route cut them, `has_more`, each list's whole size (model's
 *  SavedPageAnswer; the Saved tab joins the pages with appendSavedPage) */
-export type ListAnswer = SavedPageAnswer & { folder: { id: string; path: string } | null; recursive: boolean };
+export type ListAnswer = SavedPageAnswer & { folder: { id: string; path: string } | null; recursive: boolean; order?: SavedRank };
 /** a page of a folder's list (absent `offset` = 0, absent `limit` = the route's LIST_PAGE); the filters and the sort
 *  stay the page's own (it reads in the default order and loads the rest when a filter needs it) */
 export const readSavedList = (folder: string | null, recursive: boolean, page: { offset?: number; limit?: number } = {}) =>
@@ -147,6 +151,33 @@ export function readSavedFirst(folder: string | null, recursive: boolean, page: 
   const url = savedListUrl(folder, recursive, page);
   return savedEarlyOr(takeSavedListEarly(url), isSavedListAnswer, () => call<ListAnswer>(url));
 }
+/** SV1: a window longer than one read (LIST_MAX) — `first` = its first page; the others are read at once and joined
+ *  where they end. One that fails, or no longer follows, ends the window there (the page reads on from it) */
+export async function readSavedWindow(first: ListAnswer, folder: string | null, recursive: boolean, upTo: number): Promise<ListAnswer> {
+  if (!first.has_more || first.limit >= upTo) return first;
+  const offsets = Array.from({ length: Math.ceil((upTo - first.limit) / LIST_MAX) }, (_, i) => first.limit + i * LIST_MAX);
+  const pages = await Promise.all(offsets.map((offset) => readSavedList(folder, recursive, { offset, limit: LIST_MAX }).catch(() => null)));
+  let out = first;
+  for (const p of pages) {
+    const joined = p && appendSavedPage(out, p);
+    if (!joined) break;
+    out = joined;
+  }
+  return out;
+}
+/** SV3: a ranked view: its first page in the final order, and the whole order as ids (`order`; savedRank.ts). The document's
+ *  early read of this URL once, as readSavedFirst */
+export async function readSavedRank(o: { folder: string | null; recursive: boolean; sort: SavedRankSort; type: string | null; character: string | null; q: string; limit: number; now?: number }): Promise<ListAnswer> {
+  const url = savedRankUrl(o);
+  const data = await savedEarlyOr(takeSavedListEarly(url), (v) => isSavedListAnswer(v) && !!(v as ListAnswer).order, () => call<ListAnswer>(url));
+  if (!data.order) throw new SavedApiError("The order did not come. Try again.");
+  return data;
+}
+/** SV3: the entries and outputs of a ranked view's next page, by their ids, in the order asked */
+export const readSavedPage = (folder: string | null, recursive: boolean, p: { ids: readonly string[]; generationIds: readonly string[] }) =>
+  ask<{ entries: SavedEntry[]; outputs: SavedOutput[] }>("/api/saved/page", { folder, recursive, ids: p.ids, generation_ids: p.generationIds });
+/** SV3: the ↗ multipliers of reels on screen: id → number */
+export const readSavedViral = (ids: readonly string[]) => ask<{ viral: Record<string, number> }>("/api/saved/viral", { ids }).then((b) => b.viral);
 /** folder id → how many of `ids` (reels) and `generationIds` (outputs) it already holds (the picker's "Already
 *  here") — the holding alone (OP7: `only=holding`, no second tree: the picker reads the tree itself) */
 export const readHolding = (ids: readonly string[], generationIds: readonly string[] = []) => {
@@ -281,6 +312,42 @@ export const moveSavedItems = (from: string, to: string, ids: readonly string[],
     done: (_a, gens) => tell(gens),
     reread: rereadTree,
   });
+/** what leaves one folder in a move */
+export type MoveGroup = { from: string; ids: string[]; outputs?: string[] };
+/** SD1: a move's answer over its groups. `back` = the groups an Undo may send back, only when the answers prove that exact:
+ *  every item asked for moved, none was already in the target (the route counts those, it does not name them — sending
+ *  everything back would also take what was there before); else null: no Undo */
+export type GroupsMoved = { moved: number; already: number; folder: { id: string; path: string } | null; back: MoveGroup[] | null };
+/** the one move of several folders' items into `to` — the Saved picker's Move here and a drop on the pane: one folder
+ *  after the other; one that fails stops there (what was moved before it stays moved) */
+export async function moveSavedGroups(groups: readonly MoveGroup[], to: string): Promise<GroupsMoved> {
+  const out: GroupsMoved = { moved: 0, already: 0, folder: null, back: null };
+  const sent: MoveGroup[] = [];
+  let exact = true;
+  for (const g of groups) {
+    const outputs = g.outputs ?? [];
+    if (g.from === to || (!g.ids.length && !outputs.length)) continue;
+    const r = await moveSavedItems(g.from, to, g.ids, outputs);
+    out.moved += r.moved;
+    out.already += r.already;
+    out.folder = r.folder;
+    exact &&= r.already === 0 && r.moved === uniq(g.ids).length + uniq(outputs).length;
+    sent.push(g);
+  }
+  return { ...out, back: exact && sent.length ? sent : null };
+}
+/** SD1: the Undo of such a move — each group back to its folder → how many came back, of how many */
+export async function undoSavedMove(back: readonly MoveGroup[], movedTo: string): Promise<{ n: number; of: number }> {
+  let n = 0;
+  let of = 0;
+  for (const g of back) {
+    const outputs = g.outputs ?? [];
+    of += uniq(g.ids).length + uniq(outputs).length;
+    const r = await moveSavedItems(movedTo, g.from, g.ids, outputs);
+    n += r.moved + r.already;
+  }
+  return { n, of };
+}
 /** the pointers only; one Undo for every batch answered */
 export const unsaveItems = (folderId: string | null, ids: readonly string[], generationIds: readonly string[] = []) =>
   inBatches(ids, generationIds, (a, b) => call<{ removed: number; trash?: string[] }>("/api/saved/items", { method: "DELETE", body: JSON.stringify({ folder_id: folderId, ...targets(a, b) }) }), {

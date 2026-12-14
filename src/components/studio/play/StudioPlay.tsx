@@ -31,7 +31,7 @@ import { modelLabel } from "@/lib/blueprints";
 import { mediaFieldsOf, placeMedia } from "@/lib/blueprints/model";
 import { initialValues, type FieldValue } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
-import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
+import { candidsOf, characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
@@ -39,20 +39,20 @@ import { draftOfGeneration, genRunOf, genShapeOf } from "@/lib/studio/fromGenera
 import { loadFrom } from "@/components/studio/openFrom";
 import { OPEN_COPY } from "@/components/studio/fromRow";
 import {
-  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, newDraft, openedDraft, readDraft, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioStarts, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, studioKindOf,
+  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, newDraft, openedDraft, readDraft, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioStarts, fittingSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, cancelRun, continueRun, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
-import { MATCH_WORDS } from "@/lib/characterSwap/templates";
-import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, countOf, isCarouselEngine, isCharacterSwap, swapSettingsValue, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
+import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, controlNameOf, countOf, isCarouselEngine, isCharacterSwap, swapModelDraftOf, swapSettingsValue, swapTryOf, usd, type SwapOpenFrom, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
 import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselZipFiles, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
 // LB1: the output's media in THE lightbox
 import { carouselItems, originalIndexOf, outSized, plainTryItems, stepItems, swapSteps, toolItems, videoSwapSteps } from "@/lib/studio/outputLightbox";
 import { VIDEO_URL_RE, isOwnStorageUrl } from "@/lib/media";
 // CB2: the Carousel engine (the Nano Banana carousel)
 import { carouselDraftOf, useCarousel } from "./carousel/useCarousel";
+import { carouselCallOpen } from "@/lib/studio/carouselSteps";
 import { CarouselBlock, CarouselFoot } from "./carousel/CarouselBar";
 import CarouselTry, { carouselTileOf } from "./carousel/CarouselTry";
 import type { RunView } from "@/lib/workflows/types";
@@ -93,7 +93,7 @@ import CompareLightbox from "@/components/lightbox/CompareLightbox";
 import { plainLbItem } from "@/components/lightbox/compareModel";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { useMediaSize } from "./useMediaSize";
+import { mediaReads, useMediaSize } from "./useMediaSize";
 import { usePromptGrow } from "./usePromptGrow";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
 import { useTeam } from "@/lib/useTeam";
@@ -104,8 +104,8 @@ import { downloadUrl } from "@/lib/download";
 import { moved } from "@/components/ui/useReorder";
 import { useAreaPaint } from "@/lib/ui/useHold";
 import { Ago, Elapsed, Media, SentZoomProvider, ThumbWidthContext, buildStudioInputs, money, zoomProps, type SentPic } from "./shared";
-import { SwapFoot } from "./swap/SwapBar";
-import { SwapPics, useHerDrops } from "./swap/SwapPics";
+import { SwapFoot, SwapNotes } from "./swap/SwapBar";
+import { SWAP_OUTFIT_PLACE, SwapPics, outfitOfSpot, useHerDrops } from "./swap/SwapPics";
 import SwapTry from "./swap/SwapTry";
 import { useSwapPress } from "./swap/useSwapPress";
 // DG1: Describe & generate (an original described by Neon, a new picture of her from her picked references)
@@ -117,14 +117,19 @@ import { DESCRIBE_MAX_REFS } from "@/lib/describeGenerate/definition";
 import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, isKrea2Engine } from "@/lib/studio/krea2Engine";
 import { useKrea2Press } from "./krea2/useKrea2Press";
 import { Krea2Block, Krea2Foot } from "./krea2/Krea2Bar";
+import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, isQwen21Engine } from "@/lib/studio/qwen21Engine";
+import { useQwen21Press } from "./qwen21/useQwen21Press";
+import { Qwen21Block, Qwen21Foot } from "./qwen21/Qwen21Bar";
 // VE1: the Voice engine (dub + lip-sync, Make her say)
 import { VOICE_ENGINE, VOICE_NAME, isVoiceEngine } from "@/lib/studio/voiceEngine";
 import { useVoiceEngine } from "./voice/useVoiceEngine";
+import { useVoiceResume } from "./voice/useVoiceResume";
+import { VoiceRelip, VoiceResume } from "./voice/VoiceResume";
 import { VOICE_PLACE, VoiceBlock, VoiceFoot } from "./voice/VoiceBar";
-import { SC_ENGINE, SC_NAME, isScEngine } from "@/lib/studio/seedanceCreative";
+import { SC_ENGINE, isScEngine } from "@/lib/studio/seedanceCreative";
 import { useSeedanceCreative } from "./seedanceCreative/useSeedanceCreative";
 import { SC_CLIP_PLACE, SC_PICS_PLACE, ScBlock, ScFoot, scSpotOf } from "./seedanceCreative/SeedanceCreativeBar";
-import { HW_ENGINE, HW_NAME, isHwEngine } from "@/lib/studio/happywanEngine";
+import { HW_ENGINE, HW_NAME, hwIsOutfitPic, isHwEngine } from "@/lib/studio/happywanEngine";
 import { HW_REEL_MAX_S } from "@/lib/happywan/model";
 import { useHappyWan } from "./happywan/useHappyWan";
 import { HW_PICS_PLACE, HW_REEL_PLACE, HwBlock, HwFoot, hwSpotOf } from "./happywan/HappyWanBar";
@@ -136,9 +141,12 @@ import { SwapVideoFoot } from "./swapVideo/SwapVideoBar";
 import { KeyframeQueue } from "./swapVideo/KeyframeQueue";
 import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
 import type { StudioTry } from "./useStudioRuns";
-import { missingTags, normalizeTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
+import { appTagOf, missingTags, normalizeTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
 import { fieldWords, sentOfInputs, settingValueOf, type SentView } from "@/lib/studio/sentView";
-import type { EnhanceRef } from "@/lib/studio/enhance";
+import { enhanceBarKey, enhanceBarOf, enhancedDraftOf, enhancedPrompt, isEnhanceStamp, type EnhanceRef } from "@/lib/studio/enhance";
+import { readToolStamp } from "@/lib/studio/helperTools";
+import { readHelperStamp } from "@/lib/studio/helper";
+import { studioHref } from "@/lib/studio/studioHref";
 import { descriptionOf, readStoredLook } from "@/lib/characterSwap/look";
 import { readKrea2Config } from "@/lib/krea2/loras";
 // MC1: the Studio as Claude sees it, and the badge beside the title
@@ -157,11 +165,16 @@ import { useSounds } from "./composer/useSounds";
 import PromptFoot, { type FootShared } from "./composer/PromptFoot";
 import EnhanceRow from "./composer/EnhanceRow";
 import { useEnhance } from "./composer/useEnhance";
+// AM1: "Already made for Katzu with Krea 2" — the one line above every engine's foot
+import AlreadyMade from "./made/AlreadyMade";
+import { sourcesOf } from "@/lib/studio/alreadyMade";
+import { engineLabel } from "@/lib/studio/engineLabel";
 import { useTools } from "./tools/useTools";
 import { ToolBlock, ToolFoot } from "./tools/ToolBar";
 import ToolTry, { ToolTile } from "./tools/ToolTry";
 // CSW2: the right side's sources, the bar's places (source/)
-import { SWAP_PLACE, SWAP_VIDEO_REFUSAL, modelAccepts, pictureAccepts, reelAccepts, refuse, type BarItem, type BarPlace } from "@/lib/studio/source";
+import { SWAP_PLACE, SWAP_VIDEO_REFUSAL, mediaAccepts, modelAccepts, pictureAccepts, reelAccepts, refuse, type BarItem, type BarPlace } from "@/lib/studio/source";
+import { SEEDANCE_REF_MAX_S } from "@/lib/seedance/creativeEngine/manifest";
 import { SWAP_VIDEO_MAX_SECONDS } from "@/lib/characterSwap/videoDefinition";
 import { herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { customUseAgainOf, herOverridesOf } from "@/lib/studio/customUseAgain";
@@ -189,16 +202,12 @@ const fileNameOf = (url: string, base: string): string => `${base}.${(/\.([a-z0-
 type Tile = StudioTry & { key: string; take: number | null };
 const tilesOf = (list: readonly StudioTry[]): Tile[] =>
   list.flatMap((t): Tile[] =>
-    isCharacterSwap(t.model) || isDescribeEngine(t.model) || isKrea2Engine(t.model)
+    isCharacterSwap(t.model) || isDescribeEngine(t.model) || isKrea2Engine(t.model) || isQwen21Engine(t.model)
       ? // newest first: the run's last take on top, so take 1 has the lowest number
         Array.from({ length: Math.max(1, t.takes ?? 1) }, (_, k) => ({ ...t, key: `${t.id}#${k + 1}`, take: k + 1 })).reverse()
       : [{ ...t, key: t.id, take: null }],
   );
 const runEnded = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled";
-/** a tile's label in the strip and on the try ("Character swap", "Carousel", else the model's) */
-// SB1b: the video Character swap too — without it the Video Studio's live state went out with custom "" and every PUT
-// was refused (400 "model or custom: the engine that is open.": a console error per change, Claude saw a stale Studio)
-const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : isCharacterSwapVideo(id) ? SWAP_VIDEO_NAME : isDescribeEngine(id) ? DESCRIBE_NAME : isKrea2Engine(id) ? KREA2_NAME : isVoiceEngine(id) ? VOICE_NAME : isScEngine(id) ? SC_NAME : isHwEngine(id) ? HW_NAME : isCarouselEngine(id) ? CAROUSEL_NAME : toolKeyOf(id) ? (TOOL_NAMES[toolKeyOf(id)!] ?? id) : modelLabel(id));
 
 // US1: one unified Studio draft between visits; falls back to whichever split Studio was used last before the merge
 // CSW7: per account too (keep/useKept.ts; a page kept before that is taken over once)
@@ -348,6 +357,14 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     addTryRef.current({ ...opened, session: to, visit: visitOf(opened.id, sessList.find((x) => x.id === to), Date.now()) });
     queueMicrotask(() => setOpened(null));
   }, [opened, sessList, sessOpenId, pickSession, adoptTry]);
+  // TB1: an Enhance opened from the running-jobs tray (no try): the session it was pressed in, while it is there
+  const [wantSession, setWantSession] = useState<string | null>(null);
+  useEffect(() => {
+    if (!wantSession || sessList === null) return;
+    const to = holderOf(wantSession, sessList)?.id ?? null;
+    queueMicrotask(() => setWantSession(null));
+    if (to && to !== sessOpenId) pickSession(to);
+  }, [wantSession, sessList, sessOpenId, pickSession]);
   const templates = useTemplates();
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
   const [tplShow, setTplShow] = useState<string | null>(null);
@@ -364,7 +381,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const voicePass = useVoicePass({ on: passOn, ids: passIds, views: tries.byId, onNoKey });
   // CSW1: a Character swap try is read from its run's steps (what went in and out of each)
   // DG1: Describe & generate's runs are read as Character swap's (the same steps)
-  const swapRuns = useSwapViews(useMemo(() => runs.tries.filter((t) => isCharacterSwap(t.model) || isDescribeEngine(t.model) || isKrea2Engine(t.model)).map((t) => t.id), [runs.tries]));
+  const swapRuns = useSwapViews(useMemo(() => runs.tries.filter((t) => isCharacterSwap(t.model) || isDescribeEngine(t.model) || isKrea2Engine(t.model) || isQwen21Engine(t.model)).map((t) => t.id), [runs.tries]));
   // CB2: a Carousel try is read from its run's steps (the plan step's slides, the edit map's items) — the same reader
   const carouselRuns = useSwapViews(useMemo(() => runs.tries.filter((t) => isCarouselEngine(t.model)).map((t) => t.id), [runs.tries]));
   const charMenu = useRef<CharacterMenuHandle>(null);
@@ -384,6 +401,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // NT1: a hand-off that arrives while the Studio is open (a tray row clicked here) runs the effect below again; the
   // effect itself reads window.location and applies each query once (urlHanded)
   const urlQuery = useSearchParams()?.toString() ?? "";
+  // TB1: a tray row's run, opened by ?show= below: what it was started with, back in the bar (set further down, once the
+  // tools and Enhance are there)
+  const backRef = useRef<(runId: string, v: RunView, base: StudioDraft) => void>(() => {});
   // NT1: a try put on show lands on Output (not a source tab, not the session in full)
   const { showOutput } = side;
   const { set: setSessFull } = sessView;
@@ -434,6 +454,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     // NT1: ?show=<run> — that try on show in its own session, the bar untouched (ET2: an old Write's ?write=<run> opens
     // Seedance creative alone — it has no prompt box any more)
     let show: string | null = null;
+    // TT1: + ?take=<n> — that take of a press of several (one run, its takes the strip's tiles `<run>#<n>`)
+    let showTake: number | null = null;
     try {
       const q = new URLSearchParams(window.location.search);
       const kp = q.get("kind");
@@ -444,7 +466,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       const wantVideoSwap = kindParam === "video" || rawReels.length > 0;
       const swapVideo = eng === "character-swap" && wantVideoSwap;
       reelsIn = swapVideo && !!NEON_VIDEO_OFF;
-      engine = eng === "character-swap" ? (wantVideoSwap ? (reelsIn ? null : CHARACTER_SWAP_VIDEO) : CHARACTER_SWAP) : eng === "carousel" ? CAROUSEL_ENGINE : eng === "describe" ? DESCRIBE_ENGINE : eng === "krea2" ? KREA2_ENGINE : eng === "voice" ? VOICE_ENGINE : eng === "seedance-creative" ? SC_ENGINE : eng === "happywan" ? HW_ENGINE : null;
+      engine = eng === "character-swap" ? (wantVideoSwap ? (reelsIn ? null : CHARACTER_SWAP_VIDEO) : CHARACTER_SWAP) : eng === "carousel" ? CAROUSEL_ENGINE : eng === "describe" ? DESCRIBE_ENGINE : eng === "krea2" ? KREA2_ENGINE : eng === "qwen21" ? QWEN21_ENGINE : eng === "voice" ? VOICE_ENGINE : eng === "seedance-creative" ? SC_ENGINE : eng === "happywan" ? HW_ENGINE : null;
       reels = swapVideo ? rawReels : [];
       carouselId = engine === CHARACTER_SWAP ? handedCarousel(q.get("carousel")) : null;
       const ph = (q.get("photo") ?? "").trim();
@@ -460,6 +482,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       tpl = /^[0-9a-f-]{36}$/i.test(t) ? t.toLowerCase() : null;
       const sh = (q.get("show") ?? "").trim();
       show = !open && /^[0-9a-f-]{36}$/i.test(sh) ? sh.toLowerCase() : null;
+      const tk = (q.get("take") ?? "").trim();
+      showTake = show && /^[1-9]$/.test(tk) ? Number(tk) : null;
     } catch {
       open = null;
     }
@@ -527,19 +551,24 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       return;
     }
     if (show) {
-      // NT1: the try on show in its own session (the same put-in as ?open=), the bar as it was left
+      // NT1: the try on show in its own session (the same put-in as ?open=); TB1: and what it was started with back in the
+      // bar (backRef). An Enhance is no try: the bar it was pressed from, the enhanced prompt in the box
       const runId = show;
+      const take = showTake;
       getRun(runId)
         .then((v) => {
-          if (v.workflow.slug === "carousel" || isCarouselRun(v.studio)) {
-            setOpened({ id: runId, at: Date.parse(v.createdAt) || Date.now(), model: CAROUSEL_ENGINE, template: null, original: null, session: sessionOfStamp(v.studio) });
-          } else {
-            const t = tryOfRun(runId, v.createdAt, { studio: v.studio as { model?: unknown; template?: unknown } });
-            setOpened(t);
+          if (!isEnhanceStamp(v.studio)) {
+            if (v.workflow.slug === "carousel" || isCarouselRun(v.studio)) {
+              setOpened({ id: runId, at: Date.parse(v.createdAt) || Date.now(), model: CAROUSEL_ENGINE, template: null, original: null, session: sessionOfStamp(v.studio) });
+            } else {
+              const t = tryOfRun(runId, v.createdAt, { studio: v.studio as { model?: unknown; template?: unknown } });
+              setOpened(t);
+            }
+            setSel(take !== null ? `${runId}#${take}` : runId);
+            showOutput();
+            setSessFull(false);
           }
-          setSel(runId);
-          showOutput();
-          setSessFull(false);
+          backRef.current(runId, v, base);
         })
         .catch((e: unknown) => toast({ kind: "err", title: "Not shown", detail: e instanceof Error ? e.message : String(e) }))
         .finally(() => router.replace(BASE));
@@ -600,6 +629,16 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       .then(setCharacters)
       .catch(() => setCharacters([]));
   }, []);
+  // TB1: her three pictures as a Character swap try got them, once the characters are read (its Use again's overrides)
+  const [wantHer, setWantHer] = useState<{ cid: string | null; her: HerThree } | null>(null);
+  useEffect(() => {
+    if (!wantHer || characters === null) return;
+    const own = herThree(characters.find((c) => c.id === wantHer.cid) ?? null);
+    queueMicrotask(() => {
+      setWantHer(null);
+      setHerSwap({ cid: wantHer.cid, pics: herOverridesOf(wantHer.her, own) });
+    });
+  }, [wantHer, characters]);
 
   const swapOn = isCharacterSwap(draft?.model);
   // CB2: the Carousel (the Nano Banana carousel: one picture of her → her positions)
@@ -610,6 +649,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const videoSwapOn = isCharacterSwapVideo(draft?.model);
   const describeOn = isDescribeEngine(draft?.model);
   const krea2On = isKrea2Engine(draft?.model);
+  // Q21: Qwen 2.1 (the BFS head swap on the account's RunPod endpoint; Gemini writes its prompt)
+  const qwen21On = isQwen21Engine(draft?.model);
   const voiceOn = isVoiceEngine(draft?.model);
   // SC1: Seedance creative (Neon watches a clip and writes the prompt; Generate = a plain Seedance 2.5 try)
   const scOn = isScEngine(draft?.model);
@@ -637,7 +678,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const kvView = kv.view;
   const srcKeep = useMemo<SourceKeep | undefined>(() => (kvView ? { places: kvView.places, onPlace: kv.place, start: kvView, set: kv.filter } : undefined), [kvView, kv.place, kv.filter]);
   // Character swap (picture or reel) and the tools are no catalog models: nothing to read for them
-  const modelId = draft && !swapOn && !videoSwapOn && !toolOn && !carouselOn && !describeOn && !krea2On && !voiceOn && !scOn && !hwOn ? draft.model : null;
+  const modelId = draft && !swapOn && !videoSwapOn && !toolOn && !carouselOn && !describeOn && !krea2On && !qwen21On && !voiceOn && !scOn && !hwOn ? draft.model : null;
   useEffect(() => {
     if (!modelId) return;
     let live = true;
@@ -673,13 +714,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const pics = useMemo(() => draft?.pictures ?? [], [draft?.pictures]);
   const kind: "image" | "video" = model?.kind === "video" ? "video" : "image";
   // AP1: every setting of the model's schema, from the Studio's starting values (studioStarts) with what was set over them
-  const settings = useMemo(() => (draft && model ? { ...studioStarts(model.fields, kind), ...(draft.settings[model.id] ?? {}) } : {}), [draft, model, kind]);
+  // OW1: a carried choice the model does not offer (an old try's, a list the provider changed) falls back to the start
+  const settings = useMemo(() => (draft && model ? { ...studioStarts(model.fields, kind), ...fittingSettings(model.fields, draft.settings[model.id] ?? {}) } : {}), [draft, model, kind]);
   // the pictures the try sends: the page keeps the ones left out (UR1), the model never gets them
   const used = useMemo(() => usedPictures(pics), [pics]);
   const media = useMemo(() => used.map((p) => ({ url: p.url, kind: p.kind })), [used]);
   const takes = model ? takesOf(model.fields, media) : { video: false, any: true, line: String(media.length) };
-  // AU1: the sounds (a plain video model with an audio input): dropped audio files, her voices; `sounds.sent` → its audio input
-  const sounds = useSounds({ on: !!modelId && kind === "video", fields: model?.fields ?? null, modelName: model?.name ?? "This model", draft, setDraft, characterId: draft?.characterId ?? null, agencyNames: character?.agency_names ?? null });
   // the model's own settings, as the Playground shows them (panelOf); a shape setting "Like picture 1" reads its shape
   const allMedia = useMemo(() => pics.map((p) => ({ url: p.url, kind: p.kind })), [pics]);
   const sizes = useMediaSize(allMedia);
@@ -693,17 +733,34 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   }, [sizes]);
   const swap = useSwapPress({ on: swapOn, draft, character, herSwap: herOver, sizeOf, add: runs.add, drop: runs.drop, select: setSel });
   // DG1: Describe & generate's bar and presses (its place is Character swap's: swap.receive / swap.room)
-  const describe = useDescribePress({ on: describeOn, draft, setDraft, sizeOf, add: runs.add, drop: runs.drop, select: setSel });
+  const describe = useDescribePress({ on: describeOn, draft, character, setDraft, sizeOf, add: runs.add, drop: runs.drop, select: setSel });
   // K2: Krea 2 i2i on RunPod RTX 5090 with dynamic HF LoRAs
   // VE1: the Voice engine's bar, press and tries (its own list, not workflow runs)
   // VE4: the Voice tries that have finished (the bar's ElevenLabs credits are read again when one does)
   const voiceSettled = runs.tries.filter((t) => isVoiceEngine(t.model) && tries.byId[t.id] && tries.byId[t.id].status !== "working").length;
   const voice = useVoiceEngine({ on: voiceOn, draft, setDraft, character, seconds: (url) => sizes.get(url)?.seconds ?? null, add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })), settled: voiceSettled });
+  // VE8: its failed tries whose dub is done go on from it
+  const voiceResume = useVoiceResume({ allowed: voice.allowed, tries: runs.tries, views: tries.byId, errs, add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
   const sc = useSeedanceCreative({ on: scOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
+  // AU1: the sounds (a plain video model with an audio input): dropped audio files, her voices; `sounds.sent` → its audio input.
+  // SC-1L: Seedance creative takes them too (Seedance 2.5's own audio input: its references, @Audio1 …)
+  const sounds = useSounds({
+    on: (!!modelId && kind === "video") || scOn,
+    fields: scOn ? (sc.model?.fields ?? null) : (model?.fields ?? null),
+    modelName: scOn ? (sc.model?.name ?? "Seedance 2.5") : (model?.name ?? "This model"),
+    draft,
+    setDraft,
+    characterId: draft?.characterId ?? null,
+    agencyNames: character?.agency_names ?? null,
+  });
   const hw = useHappyWan({ on: hwOn, draft, setDraft, character, sizeOf: (url) => sizes.get(url), add: runs.add, select: setSel, drop: runs.drop, failed: (id, why) => setErrs((m) => ({ ...m, [id]: why })) });
   const krea2 = useKrea2Press({ on: krea2On, draft, character, setDraft, add: runs.add, drop: runs.drop, select: setSel });
+  const qwen21 = useQwen21Press({ draft, character, setDraft, add: runs.add, drop: runs.drop, select: setSel });
   // CB2: the Carousel's bar and press
   const carousel = useCarousel({ on: carouselOn, draft, setDraft, character, add: runs.add, drop: runs.drop, select: setSel });
+  // AM1: the photos the bar would reproduce (lib/studio/alreadyMade.ts sourcesOf) — the Carousel keeps its picture apart
+  const carouselPic = carouselOn ? carousel.state.picture : null;
+  const madeSources = useMemo(() => sourcesOf(draft?.model ?? "", carouselOn ? (carouselPic ? [carouselPic] : []) : pics, candidsOf(character).map((a) => a.url)), [draft?.model, carouselOn, carouselPic, pics, character]);
   // CSW4: Character swap in the Video Studio — its bar, its presses and its tries (one run each)
   const vswap = useSwapVideo({ on: videoSwapOn, draft, setDraft, character, herSwap: herOver, add: runs.add, drop: runs.drop, select: setSel, tries: useMemo(() => runs.tries.filter((t) => isCharacterSwapVideo(t.model)).map((t) => t.id), [runs.tries]) });
   // a reference opened big (Bartolic: "when we click on reference it should display bigger") — THE lightbox, ← → through
@@ -753,6 +810,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     const have = new Set(pics.map((p) => p.url));
     return [...pics, ...extra.filter((p) => !have.has(p.url) && (have.add(p.url), true))];
   }, [describeOn, scOn, hwOn, pics, dRefs, dCloth, scLb, hwLb]);
+  const sizesRead = mediaReads();
   const lbItems = useMemo<LbItem[]>(
     () =>
       lbPics.map((p, i) => {
@@ -777,7 +835,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       }),
     // sizes: the shared map, read again on each render the reads cause
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lbPics, sizes, sizes.size],
+    [lbPics, sizes, sizesRead],
   );
   // DU1: the Duration's "Auto" = the reference video's length (@Video1, read from the file's metadata in the browser)
   const refVideo = used.find((p) => p.kind === "video");
@@ -861,6 +919,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       ...(sounds.takes ? sounds.list.flatMap((x, i) => (sounds.tags[i] ? [{ tag: sounds.tags[i], url: x.url, kind: "audio" as const }] : [])) : []),
     ];
   }, [pics, sounds.takes, sounds.list, sounds.tags]);
+  // TB1: the bar as a try's stamp holds it, every picture (the left-out ones too) — kept with an Enhance, so its row in the
+  // running-jobs tray opens this setup again
+  const barTpl = draft?.template ? (templates.list?.find((t) => t.id === draft.template!.id) ?? null) : null;
+  const enhanceBar = useMemo(() => (draft && modelId ? { ...stampOf(draft, barTpl), pictures: draft.pictures } : null), [draft, modelId, barTpl]);
   const enhance = useEnhance(!!modelId && !!model, {
     studio: engineKind,
     model: model?.name ?? "",
@@ -879,6 +941,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       tools.clearMark();
       return true;
     },
+    bar: enhanceBar,
+    open: (runId) => router.push(studioHref(engineKind, new URLSearchParams({ show: runId }))),
   });
 
   // ── pictures ──
@@ -923,7 +987,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const setPlace = (pic: StudioPic) => setDraft((d) => (d.pictures.some((p) => p.url === pic.url && !p.off) ? d : { ...d, pictures: [...d.pictures.filter((p) => p.url !== pic.url), picUsed(pic, true)] }));
   // CSW2: the bar's places — what a drag, + on a tile, Upload or a file dropped on the bar lands in (source/useBar.tsx).
   // Character swap's / Describe & generate's picture; else the model's pictures, up to its limits as today
-  const swapPlaceOn = swapOn || describeOn || krea2On;
+  const swapPlaceOn = swapOn || describeOn || krea2On || qwen21On;
   // BK1: the place takes several (Put N in the bar lands them all, up to SWAP_BULK_MAX)
   const swapReady = useBarPlace(swapPlaceOn ? { id: SWAP_PLACE, order: 0, accepts: pictureAccepts(), put: (p) => void swap.receive(p, setPlace), many: true, room: swap.room, showsIncoming: true } : null);
   // CSW4: the video swap's reel place (a picture is refused with its sentence; a longer reel lands as its first seconds)
@@ -964,16 +1028,18 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // CB2: the Carousel's ONE place (her picture: a drop or a + replaces it)
   const carouselReady = useBarPlace(carouselOn ? { id: "carousel-picture", order: 0, accepts: pictureAccepts(), put: (p) => carousel.setPicture(p) } : null);
   const incomingCarousel = useIncoming(carouselOn ? "carousel-picture" : null);
-  const voiceReady = useBarPlace(voiceOn ? { id: VOICE_PLACE, order: 0, accepts: reelAccepts(`The ${VOICE_NAME} engine takes a video`), put: (p) => voice.setVideo(p), showsIncoming: true } : null);
+  const voiceReady = useBarPlace(voiceOn ? { id: VOICE_PLACE, order: 0, accepts: reelAccepts(`The ${VOICE_NAME} engine takes a video`), put: (p) => voice.addReel(p), many: true, room: voice.room, showsIncoming: true } : null);
   const incomingVoice = useIncoming(voiceOn ? VOICE_PLACE : null);
   // SC1: Seedance creative's places — the clip (one, whole: LS1 — the Length condenses a long reel, so nothing is cut on
   // the way in; one longer than Neon watches is refused by Generate in words), her four / more of her / a product, prop or
   // scene (an aimed spot per tile), and any other picture (the place clicked for, else by kind)
   const scClipReady = useBarPlace(scOn ? { id: SC_CLIP_PLACE, order: 0, accepts: reelAccepts("The clip is a video: Neon watches it"), put: (p) => sc.setClip(p), showsIncoming: true } : null);
   const incomingSc = useIncoming(scOn ? SC_CLIP_PLACE : null);
-  useBarPlace(scOn ? { id: SC_PICS_PLACE, order: 1, aimed: true, accepts: pictureAccepts(), put: (p, at) => sc.put(p, scSpotOf(at)) } : null);
-  useBarPlace(scOn ? { id: "sc-more", order: 1, accepts: pictureAccepts(), put: (p) => sc.put(p, null) } : null);
-  const incomingScMore = useIncoming(scOn ? "sc-more" : null);
+  // SC-1L: her references take a picture or a video as it is (a reel longer than Seedance's 30 s lands as its first 30 s);
+  // a reel let go elsewhere is the clip, unless the list's add place was clicked for it
+  useBarPlace(scOn ? { id: SC_PICS_PLACE, order: 1, aimed: true, accepts: mediaAccepts(), put: (p, at) => sc.put(p, scSpotOf(at)), maxSeconds: SEEDANCE_REF_MAX_S } : null);
+  useBarPlace(scOn ? { id: "sc-more", order: 1, accepts: mediaAccepts(), put: (p) => sc.put(p, null), maxSeconds: SEEDANCE_REF_MAX_S, prefers: () => sc.pickFor === "extra" } : null);
+  const incomingScMore = useIncoming(scOn ? "sc-more" : null) + useIncoming(scOn ? SOUNDS_SPOT : null);
   // HW1: Motion control's places — the reel (one; a longer trending reel lands as its first 15 s), her six (an aimed
   // spot per tile), and any other picture (the place clicked for, else a Library picture = the outfit)
   const hwReelReady = useBarPlace(hwOn ? { id: HW_REEL_PLACE, order: 0, accepts: reelAccepts(`${HW_NAME} follows a reel's movement`), put: (p) => hw.setReel(p), maxSeconds: HW_REEL_MAX_S, showsIncoming: true } : null);
@@ -981,7 +1047,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   useBarPlace(hwOn ? { id: HW_PICS_PLACE, order: 1, aimed: true, accepts: pictureAccepts(), put: (p, at) => hw.put(p, hwSpotOf(at)) } : null);
   useBarPlace(hwOn ? { id: "hw-more", order: 1, accepts: pictureAccepts(), put: (p) => hw.put(p, null) } : null);
   const incomingHwMore = useIncoming(hwOn ? "hw-more" : null);
-  const modelPlace: BarPlace | null = !voiceOn && !scOn && !hwOn && !swapOn && !describeOn && !krea2On && !videoSwapOn && !toolOn && !carouselOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S, many: true, showsIncoming: true } : null;
+  const modelPlace: BarPlace | null = !voiceOn && !scOn && !hwOn && !swapOn && !describeOn && !krea2On && !qwen21On && !videoSwapOn && !toolOn && !carouselOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S, many: true, showsIncoming: true } : null;
   const modelReady = useBarPlace(modelPlace);
   // DZ1: pictures, reels and sounds on their way in — waiting tiles in the panel
   const incomingModel = useIncoming(modelPlace ? modelPlace.id : null) + useIncoming(modelPlace && sounds.takes ? SOUNDS_SPOT : null);
@@ -1027,6 +1093,30 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // CSW8: a drag let go on one of her three in Character swap's bar replaces it
   const herReady = useHerDrops((swapOn || videoSwapOn) && !!character, (k, url) => setHer(k, url));
   const setSwapSettings = (x: SwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP]: swapSettingsValue(x) } }));
+  // PC2 (the owner: "outfit should work underneath like describe and generate"): Pose control's outfit under each picture —
+  // one aimed place, a spot per picture ("swap-outfit#<url>"); a clicked slot takes the next +; a Library outfit + with no
+  // slot picked goes under every picture that has none yet
+  const [swapOutfitFor, setSwapOutfitFor] = useState<string | null>(null);
+  const setSwapOutfits = (outfits: SwapSettings["outfits"]) => setSwapSettings({ ...swap.settings, outfits });
+  useBarPlace(
+    swapOn && !!character
+      ? {
+          id: SWAP_OUTFIT_PLACE,
+          order: 1,
+          aimed: true,
+          accepts: (shape) => (swap.places.length ? pictureAccepts()(shape) : refuse("Add the picture to reproduce first")),
+          put: (p, at) => {
+            const of = outfitOfSpot(at) ?? swapOutfitFor;
+            setSwapOutfitFor(null);
+            const o = { url: p.url, label: p.from === "Library" ? p.label : "" };
+            const to = of && swap.places.some((x) => x.url === of) ? [of] : swap.places.filter((x) => !swap.outfits[x.url]).map((x) => x.url);
+            if (to.length) setSwapOutfits({ ...swap.outfits, ...Object.fromEntries(to.map((u) => [u, o])) });
+          },
+          prefers: (it) => !!swapOutfitFor || (it.from === "pic" && hwIsOutfitPic(it.pic)),
+        }
+      : null,
+  );
+  const swapOutfitOver = outfitOfSpot(barAim);
   const movePic = (from: number, to: number) => setDraft((d) => ({ ...d, pictures: moved(d.pictures, from, to) }));
   // CSW8: a Frame tag in the bar — the frame picker on its reel; the frame picked replaces the picture where it is (its tick kept)
   const reFrame = (pic: StudioPic): (() => void) | null => {
@@ -1058,6 +1148,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     if (swapOn) return void (!swap.blocked && side.showOutput(), swap.generate());
     if (describeOn) return void (!describe.blocked && side.showOutput(), describe.generate());
     if (krea2On) return void (!krea2.blocked && side.showOutput(), krea2.generate());
+    if (qwen21On) return void (!qwen21.blocked && side.showOutput(), qwen21.generate());
     if (voiceOn) return void (!voice.blocked && side.showOutput(), voice.generate());
     if (scOn) return void (!sc.blocked && side.showOutput(), sc.generate());
     if (hwOn) return void (!hw.blocked && side.showOutput(), hw.generate());
@@ -1150,6 +1241,66 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     promptFlush.current?.();
     void enhanceRef.current();
   }, []);
+
+  // TB1 (2026-12-14, the owner: "whenever there's an item [in the] queue, it should take me to whatever the inputs were
+  // there"): a row of the running-jobs tray opens what it was started with. A try: on show in its session (the hand-off
+  // above) and its inputs back in the bar as its own Use again puts them (a plain model's or an engine's stamp, Character
+  // swap's / Describe & generate's / Krea 2's, the Carousel's, a tool's). An Enhance: the bar it was pressed from with the
+  // enhanced prompt in the box (still writing: it lands there). The toast's Undo puts the bar from before back; nothing runs.
+  useLayoutEffect(() => {
+    backRef.current = (runId, v, base) => {
+      const st = v.studio;
+      const herBefore = herSwap;
+      const undo = {
+        label: "Undo",
+        run: () => {
+          setDraftState(base);
+          setHerSwap(herBefore);
+        },
+      };
+      if (isEnhanceStamp(st)) {
+        const bar = enhanceBarOf(st);
+        const answer = v.status === "done" ? enhancedPrompt(v.outputs?.text) : "";
+        if (!bar) {
+          const copy = answer ? { action: { label: "Copy the prompt", run: () => void navigator.clipboard?.writeText(answer).catch(() => {}) } } : {};
+          return toast({ kind: "err", title: "Its inputs were not kept", detail: "This Enhance was pressed before its inputs were kept with it.", ...copy });
+        }
+        const d = enhancedDraftOf(bar, answer, base);
+        setDraftState(d);
+        tools.clearMark();
+        setWantSession(sessionOfStamp(st));
+        if (answer) {
+          enhance.reopened(bar.prompt, d.prompt);
+          return toast({ kind: "ok", title: "Your Enhance, with its inputs", detail: "The model, pictures and settings you pressed it with, the enhanced prompt in the box. Nothing is spent until you press Generate.", action: undo });
+        }
+        if (v.status === "queued" || v.status === "running") {
+          enhance.resume(runId, { from: bar.prompt, key: enhanceBarKey(bar), llm: typeof st?.model === "string" ? st.model : "" });
+          return toast({ kind: "ok", title: "Back to its inputs", detail: "The enhanced prompt goes in the box once it is written.", action: undo });
+        }
+        return toast({ kind: "err", title: "Not enhanced", detail: `${v.error ?? "The call failed."} Its inputs are back in the bar.`, action: undo });
+      }
+      // a Cut-out / Depth map / Prompt try: its tool's bar
+      const helper = readHelperStamp((st as { helper?: unknown } | undefined)?.helper);
+      const toolBack = { input: readToolStamp(st), helper: st?.page === "helper" ? helper : null };
+      if (toolBack.input || toolBack.helper) {
+        if (!tools.againOf(toolBack, "Its try", toolBack.helper ? runId : undefined)) return;
+        return toast({ kind: "ok", title: "Its inputs are back in the bar", detail: "What it was made from. Nothing is spent until you press the button.", action: undo });
+      }
+      let d: StudioDraft | null;
+      let her: HerThree | null = null;
+      if (v.workflow.slug === "carousel" || isCarouselRun(st)) d = carouselDraftOf(base, v);
+      else {
+        const got = customUseAgainOf(v, base);
+        const t = tryOfRun(runId, v.createdAt, { studio: st as { model?: unknown } | undefined });
+        d = got?.draft ?? openedDraft({ studio: st, inputs: v.inputs, model: t.model || null, characterId: null }, base, templates.list);
+        her = got?.her ?? null;
+      }
+      if (!d) return toast({ kind: "err", title: "Its inputs were not read", detail: "It is on show; the bar stays as it was." });
+      setDraftState(d);
+      if (her) setWantHer({ cid: d.characterId, her });
+      toast({ kind: "ok", title: "Its inputs are back in the bar", detail: "What it was started with: the engine, her, the pictures, the prompt and the settings. Nothing is spent until you press Generate.", action: undo });
+    };
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // GN1: a held ⌘↵ is one press (no auto-repeat runs)
@@ -1193,7 +1344,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // ("Cannot access … before initialization", SC1)
   const swapTiles = useMemo(() => {
     const out: Record<string, ReturnType<typeof swapTryOf>> = {};
-    for (const t of list) if (t.take !== null && swapRuns.byId[t.id]) out[t.key] = swapTryOf(swapRuns.byId[t.id], t.take, null, { describe: isDescribeEngine(t.model), krea2: isKrea2Engine(t.model) });
+    for (const t of list) if (t.take !== null && swapRuns.byId[t.id]) out[t.key] = swapTryOf(swapRuns.byId[t.id], t.take, null, { describe: isDescribeEngine(t.model), krea2: isKrea2Engine(t.model), qwen21: isQwen21Engine(t.model) });
     return out;
   }, [list, swapRuns.byId]);
   // SS1f ("make it selectable and downloadable") / SS3: Select in the session's header or a tile's tick box starts
@@ -1352,14 +1503,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // in the outputs") or the open session in full; a tap on a try in the session puts it on show (the tile's own tap)
   // and goes to the output
   const sessFull = sessView.on && side.on === "output";
-  // a run opened by its id (?open=) shows its first take
-  const shown = list.find((t) => t.key === sel) ?? list.find((t) => t.key === `${sel}#1`) ?? list[0] ?? null;
+  // a run opened by its id (?open=) shows its first take (TT1: a take the strip doesn't hold → its run's first)
+  const shown = list.find((t) => t.key === sel) ?? list.find((t) => t.key === `${(sel ?? "").split("#")[0]}#1`) ?? list[0] ?? null;
   const v = shown && shown.take === null ? tries.byId[shown.id] : undefined;
   const swapView = shown && shown.take !== null ? swapRuns.byId[shown.id] : undefined;
   const shownErr = shown ? (errs[shown.id] ?? (v?.status === "failed" ? v.error : null)) : null;
   // PF-6 (OP3): the 1 Hz clock lives in the <Elapsed> leaf (it ticks only itself while it shows) — the page never takes
   // `now`, so a running try no longer redraws the whole Studio each second
   const shownNo = shown ? list.length - list.indexOf(shown) : 0;
+  const shownResume = shown && isVoiceEngine(shown.model) ? voiceResume.of(shown.id) : null;
   const shownUrl = v?.status === "done" ? v.url : null;
   // RV1c Part B: the try's voice — "Adding her voice…", then the voiced video on show (the silent original one click away)
   const shownPass = shown && shown.take === null && passOn ? voicePass.stateOf(shown.id) : ({ kind: "none" } as const);
@@ -1391,7 +1543,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       });
   const swapAgain = (view: RunView, take: number, no: number) => (reuse: SwapReuse) => {
     const m = readStudioStamp(view.studio)?.model;
-    return isKrea2Engine(m) ? krea2.again(view, take, no, reuse) : isDescribeEngine(m) ? describe.again(view, take, no, reuse) : swap.swapAgain(view, take, no, reuse);
+    return isKrea2Engine(m) ? krea2.again(view, take, no, reuse) : isQwen21Engine(m) ? qwen21.again(view, take, no, reuse) : isDescribeEngine(m) ? describe.again(view, take, no, reuse) : swap.swapAgain(view, take, no, reuse);
   };
   // UA1: a Character swap / Describe & generate try's Use again — its inputs back in the bar, nothing runs
   const swapUseAgain = (view: RunView, no: number) => {
@@ -1406,6 +1558,18 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     tapped.current = null;
     setDraftState(got.draft);
     toast({ kind: "ok", title: `Try ${no} is back in the bar`, detail: "Its picture, her, references and settings. Change what you like; nothing is spent until you press Generate." });
+  };
+
+  // CS4 (the owner: "click a button from there and it will take us to that model, like, standalone model with those
+  // inputs"): a Character swap try's Seedream call → the plain model in this bar (its prompt, pictures, settings); nothing
+  // runs. DS1: a Describe & generate try's generation model the same way
+  const swapOpenModel = (t: SwapOpenFrom, no: number) => {
+    if (!draft) return;
+    const d = swapModelDraftOf(t, draft);
+    if (!d) return toast({ kind: "err", title: "Not written yet", detail: `${t.maker}'s prompt is written during the run. Open it once the prompt is there.` });
+    tapped.current = null;
+    setDraftState(d);
+    toast({ kind: "ok", title: `Try ${no}'s ${t.maker} call is in the bar`, detail: `${t.maker} with the same prompt, pictures and settings. Change what you like; nothing is spent until you press Generate.` });
   };
 
   // SL1 (layout A4): the try on show at its own shape — its size read once (as the "Like picture 1" setting reads one)
@@ -1556,7 +1720,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     } else if (shown.take !== null) {
       const described = isDescribeEngine(shown.model);
       const isK2 = isKrea2Engine(shown.model);
-      if (swapView) outItems = stepItems(swapSteps(swapTryOf(swapView, shown.take, readStudioStamp(swapView.studio)?.pictures[0] ?? null, { describe: described, krea2: isK2 })), { no, engine: isK2 ? KREA2_NAME : described ? DESCRIBE_NAME : SWAP_NAME, character: herNameOf(swapView.inputs.characterId) });
+      const isQ21 = isQwen21Engine(shown.model);
+      if (swapView) outItems = stepItems(swapSteps(swapTryOf(swapView, shown.take, readStudioStamp(swapView.studio)?.pictures[0] ?? null, { describe: described, krea2: isK2, qwen21: isQ21 })), { no, engine: isK2 ? KREA2_NAME : isQ21 ? QWEN21_NAME : described ? DESCRIBE_NAME : SWAP_NAME, character: herNameOf(swapView.inputs.characterId) });
     } else {
       outItems = plainTryItems(
         strip.flatMap((t) => {
@@ -1629,6 +1794,18 @@ function StudioPage({ studio, videoModels }: StudioProps) {
 
   if (!draft) return <div className="bp st st-play" />;
 
+  // CB6: a Carousel try's slide or grid step → that call as the plain model in this bar (its prompt, pictures, settings);
+  // nothing runs (Motion control's openStep, LS3)
+  const carouselOpenStep = (runId: string, key: string, no: number) => {
+    const v = carouselRuns.byId[runId];
+    const got = carouselCallOpen(v as unknown as Record<string, unknown> | undefined, key);
+    const her = v?.inputs.characterId;
+    const d = got ? openedDraft({ inputs: got.inputs, model: got.model, characterId: typeof her === "string" ? her : null }, draft) : null;
+    if (!d) return toast({ kind: "err", title: "Its inputs were not read", detail: "That step does not hold what was sent yet." });
+    tapped.current = null;
+    setDraftState(d);
+    toast({ kind: "ok", title: `Try ${no}'s ${modelLabel(got!.model)} call is in the bar`, detail: "With exactly what that slide got: the prompt, the pictures, the settings. Change what you like; nothing is spent until you press Generate." });
+  };
   // CB2: a Carousel try's Again — her picture, her face and the positions back in the bar (nothing is spent)
   const carouselAgain = (runId: string, no: number) => {
     const v = carouselRuns.byId[runId];
@@ -1728,7 +1905,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             </section>
             {herVoice.ui.visible ? <HerVoiceControl ui={herVoice.ui} onChange={(x) => setDraft((d) => ({ ...d, herVoice: x }))} /> : null}
             {scOn ? (
-              /* SC1 · Seedance creative: the clip (Neon only), her references, products / props / scene, the prompt */
+              /* SC1 · Seedance creative: the clip (Neon only), her references (SC-1L: pictures, videos, sounds), Neon's inputs */
               <ScBlock
                 c={sc}
                 hasHer={!!character}
@@ -1736,9 +1913,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 incoming={incomingSc}
                 incomingMore={incomingScMore}
                 aim={barAim}
+                sounds={{ list: sounds.list, tags: sounds.list.map((x) => (x.off ? "" : appTagOf(sc.tagOf(x.url)))), refused: sounds.refused, line: sounds.line, onTick: sounds.toggle, onRemove: sounds.remove, hers: sounds.hers, onHer: (id) => void sounds.addHer(id), bringing: sounds.bringing }}
                 onAdd={side.showLast}
-                onHerPhotos={() => side.show("her")}
-                onLibrary={() => side.show("library")}
                 onPickHer={() => charMenu.current?.open()}
                 onOpen={openRef}
               />
@@ -1762,7 +1938,19 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               <VoiceBlock v={voice} ready={voiceReady} incoming={incomingVoice} onAdd={side.showLast} onOpen={openRef} />
             ) : carouselOn ? (
               /* CB2 · the Carousel: her picture (one place), her face, the positions */
-              <CarouselBlock c={carousel} hasHer={!!character} ready={carouselReady} incoming={incomingCarousel} onAdd={side.showLast} onOpen={openRef} onPickHer={() => charMenu.current?.open()} helper={tools.helper} />
+              <CarouselBlock c={carousel} hasHer={!!character} ready={carouselReady} incoming={incomingCarousel} onAdd={side.showLast} onOpen={openRef} onPickHer={() => charMenu.current?.open()} />
+            ) : qwen21On ? (
+              /* Q21 · Qwen 2.1: the photos (Character swap's place) and her pictures for Qwen 2.1 */
+              <Qwen21Block
+                q={qwen21}
+                character={character}
+                ready={swapReady}
+                incoming={incomingSwap}
+                onAdd={side.showLast}
+                onOpen={openRef}
+                onRemove={(url) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== url) }))}
+                onFrame={reFrame}
+              />
             ) : krea2On ? (
               /* K2 · Krea 2 i2i: bulk photo drop zone + her predefined HF LoRA stack + optional manual prompt */
               <Krea2Block
@@ -1792,6 +1980,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               />
             ) : videoSwapOn || swapOn ? (
               /* CSW8 · Character swap's pictures: the plain model's panel — the picture (or the reel) to reproduce, her face, bust, body */
+              <>
               <SwapPics
                 video={videoSwapOn}
                 items={videoSwapOn ? vswap.reels : swap.places}
@@ -1810,7 +1999,21 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 onPickHer={character ? null : () => charMenu.current?.open()}
                 onHer={side.pickHer}
                 onHerSet={setHer}
+                outfit={swapOn && character ? {
+                  of: swap.outfits,
+                  picking: swapOutfitFor,
+                  over: swapOutfitOver,
+                  onPick: (of) => {
+                    setSwapOutfitFor(of);
+                    if (of) side.show("library");
+                  },
+                  onOpen: openRef,
+                  onRemove: (of) => setSwapOutfits(Object.fromEntries(Object.entries(swap.outfits).filter(([k]) => k !== of))),
+                } : null}
               />
+              {/* PC1 · Pose control's Note to the writer (Motion control's Notes box); PC3: in bulk one per picture */}
+              {swapOn ? <SwapNotes places={swap.places} settings={swap.settings} onSettings={setSwapSettings} /> : null}
+              </>
             ) : toolOn ? (
               <ToolBlock t={tools} onAdd={side.showLast} onOpen={openRef} seconds={(url) => sizes.get(url)?.seconds ?? null} />
             ) : (
@@ -1839,6 +2042,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               </>
             )}
           </div>
+          {/* AM1 · this photo was already made for her (it informs, Generate never waits for it) */}
+          <AlreadyMade engine={draft.model} sources={madeSources} characterId={draft.characterId} her={character?.name ?? null} labelOf={engineLabel} />
           {toolOn ? (
             <ToolFoot t={tools} onAdd={side.showLast} />
           ) : voiceOn ? (
@@ -1848,7 +2053,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           ) : hwOn ? (
             <HwFoot c={hw} shared={foot} />
           ) : carouselOn ? (
-            <CarouselFoot c={carousel} onGenerate={press} />
+            <CarouselFoot c={carousel} shared={foot} />
+          ) : qwen21On ? (
+            <Qwen21Foot q={qwen21} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={press} />
           ) : krea2On ? (
             <Krea2Foot k={krea2} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={press} />
           ) : describeOn ? (
@@ -1872,17 +2079,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               onGenerate={press}
             />
           ) : swapOn ? (
-            <SwapFoot
-              settings={swap.settings}
-              qualities={swap.qualities}
-              onSettings={setSwapSettings}
-              tries={draft.tries}
-              onTries={(n) => setDraft((d) => ({ ...d, tries: n }))}
-              price={swap.price}
-              runs={swap.tries}
-              blocked={swap.blocked}
-              onGenerate={press}
-            />
+            <SwapFoot s={swap} settings={swap.settings} onSettings={setSwapSettings} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} shared={foot} />
           ) : (
           /* SL1 · pinned: the prompt (its template menu), the settings folded, the tries and Generate — EP1: the one foot
              the engines that write a prompt share (composer/PromptFoot) */
@@ -1963,8 +2160,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   setCarLb(items ?? null);
                   zoomOut(url);
                 }}
+                onOpenStep={(key) => carouselOpenStep(shown.id, key, shownNo)}
                 zoomed={lbOut}
-                calls={carousel.calls}
               />
             ) : shown && shown.take !== null ? (
               <SwapTry
@@ -1973,9 +2170,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 take={shown.take}
                 view={swapView}
                 characterName={characters?.find((c) => c.id === swapView?.inputs.characterId)?.name ?? null}
-                when={swapState === "done" ? <Ago at={shown.at} /> : swapState === "failed" || swapState === "cancelled" ? swapState : swapState === "stopped" ? (isKrea2Engine(shown.model) ? "stopped before Krea 2" : isDescribeEngine(shown.model) ? "stopped before Seedream" : "stopped before the swap") : <>generating · <Elapsed since={shown.at} /></>}
+                when={swapState === "done" ? <Ago at={shown.at} /> : swapState === "failed" || swapState === "cancelled" ? swapState : swapState === "stopped" ? (isKrea2Engine(shown.model) ? "stopped before Krea 2" : isQwen21Engine(shown.model) ? "stopped before Qwen 2.1" : isDescribeEngine(shown.model) ? "stopped before Seedream" : "stopped before the swap") : <>generating · <Elapsed since={shown.at} /></>}
                 onSwapAgain={swapView ? swapAgain(swapView, shown.take, shownNo) : async () => {}}
                 onUseAgain={() => swapView && swapUseAgain(swapView, shownNo)}
+                onOpenModel={(t) => swapOpenModel(t, shownNo)}
                 onCancel={() => swapCancel(shown.id)}
                 onContinue={() => swapContinue(shown.id)}
                 onZoom={zoomOut}
@@ -2031,7 +2229,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <div className="bp-emptyout">
                       <span className="ic">{kind === "video" ? Icon.film(26) : Icon.image(26)}</span>
                       <b>Nothing generated yet</b>
-                      <span>{carouselOn ? CAROUSEL_WORDS.emptyOut : krea2On ? KREA2_WORDS.empty : describeOn ? DESCRIBE_WORDS.empty : swapOn ? "Pick the engine and her, give it a picture, then Generate." : "Pick the engine and her, add pictures, write the prompt, then Generate. Every try stays below."}</span>
+                      <span>{carouselOn ? CAROUSEL_WORDS.emptyOut : krea2On ? KREA2_WORDS.empty : qwen21On ? QWEN21_WORDS.empty : describeOn ? DESCRIBE_WORDS.empty : swapOn ? "Pick the engine and her, give it a picture, then Generate." : "Pick the engine and her, add pictures, write the prompt, then Generate. Every try stays below."}</span>
                     </div>
                   ) : outUrl && v ? (
                     <div className="st-fit">
@@ -2040,6 +2238,14 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         <Media key={outUrl} url={outUrl} kind={v.kind} big controls={false} />
                       </span>
                     </div>
+                  ) : shownResume && shown ? (
+                    <VoiceResume
+                      view={shownResume}
+                      api={voiceResume}
+                      line={!!shown.prompt?.trim()}
+                      noOf={(id) => { const i = list.findIndex((t) => t.id === id); return i < 0 ? null : list.length - i; }}
+                      onShow={setSel}
+                    />
                   ) : (
                     <div className={`bp-media wait${shownErr ? " bad" : ""}`}>
                       {shownErr ? (
@@ -2096,6 +2302,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                             {shownUsed.characterId ? ` · ${characters?.find((c) => c.id === shownUsed.characterId)?.name ?? "her"}` : ""}
                           </span>
                         </div>
+                        {/* VE9: the lip-sync model that made it, and its lip-sync again with one picked */}
+                        {voice.allowed && isVoiceEngine(shown.model) && v?.status === "done" ? <VoiceRelip key={shown.id} id={shown.id} api={voiceResume} line={!!shown.prompt?.trim()} /> : null}
                         {usedPictures(shownUsed.pictures).length ? (
                           <div className="st-infosec">
                             <span className="k">Sent with it</span>
@@ -2339,7 +2547,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       <DragTile key={t.key} k={`try:${t.key}`} still={out ? thumbUrl(out.url, 400) : null} item={out ? { from: "pic", pic: out } : null}>
                       <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => setSel(t.key)} title={title} aria-label={t.tool === "neon" ? `Try ${no}, words` : `Try ${no}`}>
                         <ToolTile id={t.id} tool={t.tool} t={tools} />
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -2367,7 +2575,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -2380,7 +2588,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     const place = sw?.steps[0].url ?? null;
                     return (
                       <DragTile key={t.key} k={`try:${t.key}`} still={sw?.result ? thumbUrl(sw.result, 400) : null} item={state === "done" && sw?.result ? { from: "pic", pic: { url: sw.result, kind: "image", label: `Try ${no}`, from: SWAP_NAME } } : null}>
-                      <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={sw ? `${title} · ${MATCH_WORDS[sw.match].name}` : title}>
+                      <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={sw && isCharacterSwap(t.model) ? `${title} · ${controlNameOf(sw.match)}` : title}>
                         {state === "done" && sw?.result ? (
                           <Media url={sw.result} kind="image" />
                         ) : state === "failed" || state === "cancelled" ? (
@@ -2400,7 +2608,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -2414,7 +2622,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <DragTile key={t.key} k={`try:${t.key}`} still={done ? (done.kind === "image" ? thumbUrl(done.url, 400) : posterUrlOf(done.url)) : null} item={done ? { from: "pic", pic: { url: done.url, kind: done.kind, label: `Try ${no}`, from: engineLabel(t.model) } } : null}>
                     <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={title}>
                       {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                     </button>
                     </DragTile>
                   );

@@ -174,6 +174,12 @@ export function feedSetOf(jobs: readonly Job[]): Job[] {
   const base = new Set(galleryOf(jobs));
   return jobs.filter((j) => base.has(j) || isUpscaleRow(j) || isCarouselJob(j));
 }
+/** SV9: Saved's set: the Feed's, and any other finished row with a file — what was saved always has its tile, whatever the
+ *  row's shape (its folder counts it) */
+function savedSetOf(jobs: readonly Job[]): Job[] {
+  const base = new Set(feedSetOf(jobs));
+  return jobs.filter((j) => base.has(j) || (j.status === "done" && (j.images ?? []).some(Boolean)));
+}
 const byNewest = (list: readonly Job[]): Job[] => [...list].sort((a, b) => b.startedAt - a.startedAt);
 
 /** A row made by a bar has no workflow; it carries the name of the system workflow that does its work. */
@@ -304,14 +310,19 @@ export function withRunFrom(items: readonly FeedItem[], runs: FeedRuns): FeedIte
   });
 }
 
+/** SV9: the outputs of Saved's rows (Saved › Trash too): every one of savedSetOf, no runs read — each output its own. */
+export const savedItemsOf = (jobs: readonly Job[]): FeedItem[] => feedItemsOf(jobs, new Map(), [], [], undefined, savedSetOf);
+
 /** Every output of the feed, in the page's order (see the header); `queued` = the runs that draw a queued card
- *  (queuedRuns.ts shownQueued); `knownParents` = the batch of every child the open runs know (queuedParentsOf). */
+ *  (queuedRuns.ts shownQueued); `knownParents` = the batch of every child the open runs know (queuedParentsOf); `setOf` =
+ *  the rows drawn (the Feed's set; Saved's: savedItemsOf). */
 export function feedItemsOf(
   jobs: readonly Job[],
   runs: FeedRuns,
   characters: readonly CharacterWithAssets[] = [],
   queued: readonly QueuedCard[] = [],
   knownParents?: ReadonlyMap<string, string>,
+  setOf: (jobs: readonly Job[]) => Job[] = feedSetOf,
 ): FeedItem[] {
   const parents = new Map(parentsOf(runs));
   for (const [child, batch] of knownParents ?? []) if (!parents.has(child)) parents.set(child, batch);
@@ -320,7 +331,7 @@ export function feedItemsOf(
     cards.set(queuedKeyOf(c.run), c);
     if (c.run.parent) parents.set(c.run.id, c.run.parent);
   }
-  const set = feedSetOf(jobs);
+  const set = setOf(jobs);
   // each run's first row (its oldest) — its first output takes the run's key as its React key
   const firstOfRun = new Map<string, Job>();
   for (const j of set) {
@@ -423,17 +434,26 @@ export function feedItemsOf(
 }
 
 // ── the filter (empty = everything) ──
+/** UF1: who made an output — the person's id (FeedNext: starterOf's `by`); null = not recorded (an output made before
+ *  the team's own logins, 2026-11-05) */
+export type WhoMade = (it: FeedItem) => string | null;
+const nobody: WhoMade = () => null;
+/** The filter: each set empty = everything. `maker` (UF1) = the person picked under Made by (their id; null = everyone):
+ *  an output whose maker is not recorded never matches a person. */
 export function filterItems(
   items: readonly FeedItem[],
   characters: ReadonlySet<string>,
   statuses: ReadonlySet<FeedStatus>,
   kinds: ReadonlySet<FeedKind> = new Set(),
+  maker: string | null = null,
+  whoMade: WhoMade = nobody,
 ): FeedItem[] {
   return items.filter(
     (it) =>
       (statuses.size === 0 || statuses.has(it.status)) &&
       (kinds.size === 0 || kinds.has(it.video ? "video" : "image")) &&
-      (characters.size === 0 || it.names.some((n) => characters.has(n.toLowerCase()))),
+      (characters.size === 0 || it.names.some((n) => characters.has(n.toLowerCase()))) &&
+      (maker === null || whoMade(it) === maker),
   );
 }
 
@@ -757,6 +777,14 @@ export function starterOf(it: Pick<FeedItem, "job" | "run">, runs: FeedRuns, row
   }
   const by = it.job.dbId ? rows?.get(it.job.dbId) : undefined;
   return by ? { by, at: Number.isFinite(it.job.startedAt) && it.job.startedAt > 0 ? new Date(it.job.startedAt).toISOString() : null } : null;
+}
+
+/** FL1 (Saved's "Made by" filter): the person starterOf names, with the run's read told apart — `rowBy` = the row's own
+ *  started_by, `unread` = useFeedRuns' runUnread. null = not recorded; undefined = its run is not read yet */
+export function makerOf(it: Pick<FeedItem, "job" | "run">, runs: FeedRuns, rowBy: string | null | undefined, unread: (runId: string) => boolean): string | null | undefined {
+  const by = starterOf(it, runs)?.by;
+  if (by) return by;
+  return [feedRunOf(it.job)?.runId, it.run?.id].some((id) => !!id && unread(id)) ? undefined : (rowBy ?? null);
 }
 
 /** FT1: the tile's "who · when" tag — the same name and day as the opened output's "By" row (whoRowOf: `name` = the

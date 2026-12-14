@@ -4,9 +4,12 @@
 // blur, so it is portalled to <body> at fixed coordinates under its anchor (flipped above when there is no room below);
 // no scroll container clips it. An outside pointer or Esc closes it. The caller's className styles the menu.
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { menuKeyTo } from "@/components/blueprints/menuKeys";
 import { popFitOf } from "@/components/ui/popFit";
+
+const rowsIn = (menu: HTMLElement) => Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)'));
 
 export default function AnchoredPop({
   anchor,
@@ -19,6 +22,7 @@ export default function AnchoredPop({
   label,
   fit,
   z = 60,
+  keys = false,
   children,
 }: {
   anchor: RefObject<HTMLElement | null>;
@@ -34,6 +38,9 @@ export default function AnchoredPop({
   fit?: number;
   /** its layer (over a dialog's scrim, .rs-modal-ov 90, when its anchor sits in one) */
   z?: number;
+  /** a menu of rows (role menuitem…): the picked one takes the keyboard as it opens, ↑ ↓ Home End step, Tab goes on from
+   *  the anchor, which takes the keyboard back as it closes */
+  keys?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -97,6 +104,33 @@ export default function AnchoredPop({
       window.removeEventListener("keydown", onKey, true);
     };
   }, [open, onClose, anchor]);
+  useEffect(() => {
+    const menu = ref.current;
+    const from = anchor.current;
+    if (!open || !keys || !menu) return;
+    const rows = rowsIn(menu);
+    const row = rows.find((r) => r.getAttribute("aria-checked") === "true") ?? rows[0];
+    row?.focus({ preventScroll: true });
+    if (row) menu.scrollTop = row.offsetTop - (menu.clientHeight - row.offsetHeight) / 2;
+    return () => {
+      if (!document.activeElement || document.activeElement === document.body) from?.focus({ preventScroll: true });
+    };
+  }, [open, keys, anchor]);
+  const onKeys = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "Tab") {
+      // the focus goes back to the anchor first: the browser's own Tab moves on from there
+      anchor.current?.focus({ preventScroll: true });
+      onClose();
+      return;
+    }
+    const rows = rowsIn(e.currentTarget);
+    const to = menuKeyTo(e.key, rows.indexOf(document.activeElement as HTMLElement), rows.length);
+    if (to === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    rows[to].focus();
+  };
   if (!open || typeof document === "undefined") return null;
   return createPortal(
     <div
@@ -106,6 +140,7 @@ export default function AnchoredPop({
       aria-label={label}
       style={{ position: "fixed", top: at?.top ?? -9999, left: at?.left ?? -9999, zIndex: z }}
       onPointerDown={(e) => e.stopPropagation()}
+      onKeyDown={keys ? onKeys : undefined}
     >
       {children}
     </div>,

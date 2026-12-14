@@ -118,6 +118,11 @@
 //       the tooltip "By adam · 8 Oct"); withByTags puts it on the FINISHED outputs only (a running / failed / queued one
 //       and an item whose tagOf answers null stay the same object); the tile draws Saved's tag (TileTag, `tr-sv fd-by`,
 //       `d` beside a video's length) only for an item that carries one — the grid without tags is byte for byte as before
+//   (sd1) SD1 (2026-12-14 — docs/changes/2026-12-14-sd1-drag-selection.md): a mouse press where tiles are dragged onto folders
+//       (Saved) — dragPressOf / dragAction (a selected tile's picture drags at once, its checkbox paints however long it is
+//       held, an unselected one paints before 450 ms and drags after; touch = as before), holdOnDragTile and the machine's
+//       "wait" (the hold of a selected tile changes nothing: its release is a click; a held checkbox still paints); the
+//       tile draggable and its checkbox a target only with `onDragStart`; the Feed and the Trash never pass it
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -160,6 +165,7 @@ import {
 } from "@/components/feed/feedItems";
 import { TEAM_COPY, whoRowOf } from "@/lib/team";
 import LightboxMod from "@/components/lightbox/Lightbox";
+import { displayUrl } from "@/lib/thumb";
 import PhoneLightboxMod from "@/components/lightbox/PhoneLightbox";
 import ComparePairMod from "@/components/lightbox/ComparePair";
 import { LB_COPY, compareHeightOf, compareOnOf, compareSourceOf, followOf, lbShownOf, linkWordOf, lutText, shortNameOf, togetherStartOf, withLutKey, type LbItem } from "@/components/lightbox/lightboxModel";
@@ -462,6 +468,16 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     ["Elena/Valentine", 5],
     ["Aria", 3],
   ]);
+  // UF1 (2026-12-14): Made by — who made an output (FeedNext: starterOf's person); not recorded = Everyone only
+  const madeById: Record<string, string> = { "c1e4/c-001": "p-dan", "c1e4/c-002": "p-dan", "41d2/p-001": "p-adam", "5f13": "p-adam" };
+  const whoMade = (it: (typeof ITEMS)[number]) => madeById[it.id] ?? null;
+  check("(j) UF1 Made by: one person / with a character / one with none here; an output with no recorded maker never matches a person; Everyone (null) = everything", [
+    filterItems(ITEMS, new Set(), new Set(), new Set(), "p-dan", whoMade).map((x) => x.id),
+    filterItems(ITEMS, new Set(["aria"]), new Set(), new Set(), "p-adam", whoMade).map((x) => x.id),
+    filterItems(ITEMS, new Set(), new Set(), new Set(), "p-simon", whoMade).length,
+    filterItems(ITEMS, new Set(), new Set(), new Set(), "p-dan").length,
+    filterItems(ITEMS, new Set(), new Set(), new Set(), null, whoMade).length,
+  ], [["c1e4/c-001", "c1e4/c-002"], ["41d2/p-001", "5f13"], 0, 0, 8]);
   check("(j) the ambient: the newest finished output's still (a video's poster)", ambientOf(ITEMS), `${mp4("0c41d000-0000-4000-8000-000000000001")}.poster.jpg`);
   check("(j) no finished output → none", ambientOf(ITEMS.filter((x) => x.status !== "done")), null);
 }
@@ -532,7 +548,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(k) VT3 the popover above the corner control (its rect at 1440 × 900: right 1424, top 848): right-aligned to it, 8 px over its top, its height the room under the header; another place; no anchor → the CSS fallback", [
     filterPopStyle({ right: 1424, top: 848 }, 1440, 900), filterPopStyle({ right: 1360, top: 700 }, 1440, 900), filterPopStyle({ right: 1424, top: 150 }, 1440, 900), filterPopStyle(null, 1440, 900),
   ], [{ right: 16, bottom: 60, maxHeight: 784 }, { right: 80, bottom: 208, maxHeight: 636 }, { right: 16, bottom: 758, maxHeight: 160 }, {}]);
-  check("(k) VT2 the corner Filter's badge: the filters that differ from the defaults (Show · Character · Status)", [feedFilterCount("all", new Set(), new Set()), feedFilterCount("run", new Set(["aria"]), new Set()), feedFilterCount("day", new Set(["aria", "elena"]), new Set<FeedStatus>(["done"]))], [0, 2, 3]);
+  check("(k) VT2 the corner Filter's badge: the filters that differ from the defaults (Show · Character · Status; UF1 Made by)", [feedFilterCount("all", new Set(), new Set()), feedFilterCount("run", new Set(["aria"]), new Set()), feedFilterCount("day", new Set(["aria", "elena"]), new Set<FeedStatus>(["done"])), feedFilterCount("all", new Set(), new Set(), new Set(), "p-dan")], [0, 2, 3, 1]);
   check("(k) VT2 the row's words: `28 outputs` / `1 output`; Done", [FILTER_COPY.outputs(28), FILTER_COPY.outputs(1), FILTER_COPY.done], ["28 outputs", "1 output", "Done"]);
   const sheetOf = (picked: Set<string>, st: Set<FeedStatus>) =>
     renderToStaticMarkup(
@@ -566,6 +582,24 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     [...phoneToggle(new Set(["b"]), "b", ["a", "b", "c"])],
   ], [["b", "c"], [], []]);
   check("(k) FILTER_COPY: the statuses (AR5: Finished · Running)", FILTER_COPY.statuses.map(([, l]) => l), ["Finished", "Running"]);
+  // UF1: Made by — Saved's people dropdown (ui/filters InlinePick: Everyone, then one person), under Character, before
+  // Status; none handed (not team mode) = no group
+  const ppl = [{ key: "p-adam", label: "adam" }, { key: "p-dan", label: "daniel" }];
+  const madeBy = (comp: typeof FeedFilter | typeof FeedFilterSheet, maker: string | null) =>
+    renderToStaticMarkup(
+      h(comp as typeof FeedFilter, {
+        order: "all", characters: filterCharactersOf(ITEMS, []), picked: new Set<string>(), statuses: new Set<FeedStatus>(), kinds: new Set<FeedKind>(),
+        people: ppl, maker, onOrder: () => {}, onKind: () => {}, onCharacter: () => {}, onMaker: () => {}, onStatus: () => {}, onClose: () => {},
+      }),
+    );
+  const words = (html: string) => text(html.replace(/></g, ">|<")).split("|").filter((x) => x.trim());
+  const ms = madeBy(FeedFilterSheet, null);
+  const mp = madeBy(FeedFilter, "p-dan");
+  check("(k) UF1 Made by: after Character, before Status (phone and desktop); Everyone shown with none picked, the person's name (and initial) once picked; the dropdown in the .flt box (.flt.ph on the phone), folded; no people → no group", [
+    words(ms).slice(15, 18), words(mp).filter((x) => ["Character", "Made by", "Status", "Everyone", "daniel", "D"].includes(x)),
+    [count(ms, 'class="flt ph"'), count(mp, 'class="flt"'), count(mp, 'class="flt-pick"'), count(mp, 'aria-expanded="false"'), count(mp, "data-feed-made-by")],
+    [count(sheet, "data-feed-made-by"), count(sheetOf(new Set(), new Set()), ">Made by<")],
+  ], [["Made by", "Everyone", "Status"], ["Character", "Made by", "D", "daniel", "Status"], [1, 1, 1, 1, 1], [0, 0]]);
 }
 
 // ── (l) the lightbox's item ────────────────────────────────────────────────────────────────────────────────────
@@ -681,7 +715,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ], [2, [clipUrl, outUrl(1)], [`${clipUrl}.poster.jpg`, `${outUrl(1)}.poster.jpg`], [true, false]]);
   const words = (html: string) => html.replace(/<[^>]+>/g, "|").split("|").filter((x) => x.trim());
   check("(m) the pair's words: Swap · each player's own time + its tag · the shared bar (the output's time, \"Together\")", words(pair), [
-    "⇄ Swap sides", "0:00 / 0:00", "Original", "1790457200795-e3b258df", "0:00 / 0:14", "Output", "3251", "0:00 / 0:14", "Together",
+    // MI1 REPIN (2026-12-14): the output's tag names its stored id (read by its file — "…" here), not the Feed's "3251"
+    "⇄ Swap sides", "0:00 / 0:00", "Original", "1790457200795-e3b258df", "0:00 / 0:14", "Output", "…", "0:00 / 0:14", "Together",
   ]);
   check("(m) the pair: the same height (601), each its shape (338 wide); each player's own controls (play · sound · track); one shared bar, linked, \"Play both\"", [
     [...pair.matchAll(/style="width:(\d+)px;height:(\d+)px"/g)].map((m) => `${m[1]}×${m[2]}`), count(pair, 'class="lb-ctl"'), [count(pair, 'data-own="play"'), count(pair, 'data-own="sound"'), count(pair, 'data-own="track"')],
@@ -690,7 +725,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(m) the sound: the original's own control starts muted (\"Sound on\"), the output's with the sound (\"Sound off\")", [...pair.matchAll(/aria-label="(Sound (?:on|off))"/g)].map((m) => m[1]), ["Sound on", "Sound off"]);
   const ppair = renderToStaticMarkup(h(ComparePair, { item: pic(2), source: compareSourceOf(pic(2))!, maxH: compareHeightOf(3 / 4) }));
   check("(m) pictures: the two files (never thumbs), no player, no bar", [count(ppair, "<video"), [...ppair.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]), count(ppair, "lb-shared"), words(ppair)], [
-    0, [photo, outUrl(2, "png")], 0, ["⇄ Swap sides", "Original", "canvas", "Output", "3252"],
+    0, [photo, outUrl(2, "png")], 0, ["⇄ Swap sides", "Original", "canvas", "Output", "…" /* MI1 REPIN: was "3252" */],
   ]);
   const abar = (html: string) => (html.includes('<div class="plb-abar"') ? words(html.slice(html.indexOf('<div class="plb-abar"'))).slice(0, 2) : null);
   const pOff = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {} }));
@@ -1464,30 +1499,35 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const ta = top(a);
   check("(t) desktop, off: \"Raw\" before Side by side (its tooltip, aria-pressed false), the keys with l; the stage = output_0; the rail: LUT 0.3, File output_0.png", [
     [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true" data-tip="Raw" data-tip-say="[^"]+"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/button>/.test(ta),
-    count(ta, ">← → · i · c · l · esc<"), stageSrc(a, "lb-img lb-light"), count(a, "data-original"), railRows(a).slice(-2),
+    count(ta, ">← → · i · c · l · esc<"), stageSrc(a, "lb-img lb-light lb-tile"), stageSrc(a, "lb-img lb-light lb-mid"), count(a, "data-original"), railRows(a).slice(-2),
   // LE1 REPIN (2026-12-05): Edit after Side by side (the picture on show — the raw while Raw is on)
   // OP12 REPIN (2026-12-08): the stage's first paint is the tile's preview (lb-light); the original output_0 comes after the
   // rest, in the browser (StagePicture), so the server's markup names none yet. Raw on keeps the raw file (no light).
-  ], [["Without the LUT (l)", "Side by side (c)", "Edit this picture — the original stays as it is", "Details · i", "Download", "Close · esc"], true, 1, tilePreviewOf(o0), 0, ["LUT: 0.3", "File: output_0.png"]]);
+  // LS1 REPIN (2026-12-14): the tile's preview (lb-tile) under the file's screen-sized picture (lb-mid, displayUrl); the
+  // original still after both, in the browser
+  ], [["Without the LUT (l)", "Side by side (c)", "Edit this picture — the original stays as it is", "Details · i", "Download", "Close · esc"], true, 1, tilePreviewOf(o0), displayUrl(o0), 0, ["LUT: 0.3", "File: output_0.png"]]);
   const b = lbHtml({ openKey: lb0.key, rawOpen: true });
   check("(t) desktop, on: .on + aria-pressed, the stage = raw_0, the rail: \"off (raw) · graded 0.3\", File raw_0.png, Download original's PNG", [
-    count(top(b), 'class="lb-btn lb-raw on"'), count(top(b), 'aria-pressed="true" data-raw'), stageSrc(b, "lb-img"), railRows(b).slice(-2), /class="dl"[^>]*>[\s\S]*?Download original<span class="m">PNG<\/span>/.test(b),
-  ], [1, 1, r0, ["LUT: off (raw) · graded 0.3", "File: raw_0.png"], true]);
+    count(top(b), 'class="lb-btn lb-raw on"'), count(top(b), 'aria-pressed="true" data-raw'), stageSrc(b, "lb-img lb-light"), railRows(b).slice(-2), /class="dl"[^>]*>[\s\S]*?Download original<span class="m">PNG<\/span>/.test(b),
+  // LS1 REPIN (2026-12-14): the raw file's own screen-sized picture first (no tile: that preview is the graded one's), raw_0 after it
+  ], [1, 1, displayUrl(r0), ["LUT: off (raw) · graded 0.3", "File: raw_0.png"], true]);
   const c = lbHtml({ openKey: lb1.key, rawOpen: true });
-  check("(t) the next swap picture with Raw kept: raw_1", [stageSrc(c, "lb-img"), railRows(c).slice(-1)], [r1, ["File: raw_1.png"]]);
+  // LS1 REPIN: raw_1's screen-sized picture first
+  check("(t) the next swap picture with Raw kept: raw_1", [stageSrc(c, "lb-img lb-light"), railRows(c).slice(-1)], [displayUrl(r1), ["File: raw_1.png"]]);
   const w = lbHtml({ openKey: lbW.key, rawOpen: true });
   const tr = lbHtml({ openKey: lb0.key, rawOpen: true, variant: "trending" });
   check("(t) never on a Wan video (its own file, no l), on Trending (the graded file)", [
-    count(w, "data-raw"), count(top(w), " · l · "), (w.match(/<video [^>]*src="([^"]+)"/) ?? [])[1], count(tr, "data-raw"), stageSrc(tr, "lb-img lb-light"),
-  ], [0, 0, lbW.url, 0, tilePreviewOf(o0)]); // OP12 REPIN: the graded file's tile preview first (Trending's variant has no Raw)
+    count(w, "data-raw"), count(top(w), " · l · "), (w.match(/<video [^>]*src="([^"]+)"/) ?? [])[1], count(tr, "data-raw"), stageSrc(tr, "lb-img lb-light lb-tile"), stageSrc(tr, "lb-img lb-light lb-mid"),
+  ], [0, 0, lbW.url, 0, tilePreviewOf(o0), displayUrl(o0)]); // OP12 REPIN: the graded file's tile preview first (Trending's variant has no Raw); LS1 REPIN: under its screen picture
   const pOff = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {}, onRaw: () => {} }));
   const pOn = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {}, onRaw: () => {}, raw: true }));
   const pNo = renderToStaticMarkup(h(PhoneLightbox, { items, index: 2, onOpen: () => {}, raw: true }));
   const pTop = (html: string) => html.slice(html.indexOf('<div class="plb-top"'), html.indexOf('<div class="plb-media"'));
   check("(t) phone: the top bar's Raw (a 44 px target, the word, aria-pressed; .on while on), the media's file; none without onRaw", [
-    /<button type="button" class="plb-44 plb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><span class="v"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/span><\/button>/.test(pTop(pOff)), stageSrc(pOff, "plb-img lb-light"), // OP12 REPIN: the phone's first paint = the tile's preview too
-    count(pTop(pOn), 'class="plb-44 plb-raw on"'), stageSrc(pOn, "plb-img"), count(pNo, "data-raw"),
-  ], [true, tilePreviewOf(o0), 1, r0, 0]);
+    /<button type="button" class="plb-44 plb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><span class="v"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/span><\/button>/.test(pTop(pOff)), stageSrc(pOff, "plb-img lb-light lb-tile"), // OP12 REPIN: the phone's first paint = the tile's preview too
+    // LS1 REPIN (2026-12-14): the tile under the screen picture; Raw on → the raw's own screen picture
+    stageSrc(pOff, "plb-img lb-light lb-mid"), count(pTop(pOn), 'class="plb-44 plb-raw on"'), stageSrc(pOn, "plb-img lb-light"), count(pNo, "data-raw"),
+  ], [true, tilePreviewOf(o0), displayUrl(o0), 1, displayUrl(r0), 0]);
   const src0 = compareSourceOf(lb0)!;
   const pair = renderToStaticMarkup(h(ComparePair, { item: on, source: src0, maxH: compareHeightOf(on.ar) }));
   check("(t) Side by side with Raw on: the photo (the original) beside the RAW file", [src0.label, [...pair.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1])], ["Photo", [src0.url, r0]]);
@@ -1758,8 +1798,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const { feedKindShape, FEED_BACKFILL } = await import("@/components/feed/useJobsFeed");
   const ANNA = "bb767d08-7ecf-48e6-995b-06ff2ac7f056";
   const ELENA = "b990f6fe-fa50-4ce7-a401-861e0102e6e4";
-  check("(w) olderKey: `${kind ?? \"all\"}|${characterId ?? \"\"}`", [O.olderKey(), O.olderKey("video"), O.olderKey(undefined, ANNA), O.olderKey("swap", ANNA), O.olderKey(null, null)], [
-    "all|", "video|", `all|${ANNA}`, `swap|${ANNA}`, "all|",
+  check("(w) olderKey: `${kind ?? \"all\"}|${characterId ?? \"\"}` (UF1: `|by:<person>` after it for one maker's pages)", [O.olderKey(), O.olderKey("video"), O.olderKey(undefined, ANNA), O.olderKey("swap", ANNA), O.olderKey(null, null), O.olderKey(undefined, undefined, "p1"), O.olderKey(undefined, ANNA, "p1"), O.olderKey(null, null, null)], [
+    "all|", "video|", `all|${ANNA}`, `swap|${ANNA}`, "all|", "all||by:p1", `all|${ANNA}|by:p1`, "all|",
   ]);
   const T = (d: string) => `2026-10-${d}T10:00:00.123456+00:00`;
   const C = (at: string, id: string | null = null) => ({ at, id });
@@ -1785,6 +1825,10 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(w) olderCursor: its own key → its kind's → everything's; none → null", [
     O.olderCursor(cur, undefined, ANNA), O.olderCursor(cur, "video", ELENA), O.olderCursor(cur, "swap", ELENA), O.olderCursor(cur, undefined, ELENA), O.olderCursor(cur, "video"), O.olderCursor(cur), O.olderCursor(new Map()), O.olderCursor(new Map([["video|", C(T("05"))]]), undefined, ANNA),
   ], [C(T("01"), "z"), C(T("05")), C(T("20")), C(T("20")), C(T("05")), C(T("20")), null, null]);
+  const curBy = new Map([...cur, [`all|${ANNA}|by:p1`, C(T("02"), "y")], ["all||by:p2", C(T("03"), "x")]]);
+  check("(w) UF1 olderCursor with a maker: its own key → the same key without the maker → its kind's → everything's", [
+    O.olderCursor(curBy, undefined, ANNA, "p1"), O.olderCursor(curBy, undefined, undefined, "p2"), O.olderCursor(curBy, undefined, ANNA, "p2"), O.olderCursor(curBy, undefined, ELENA, "p1"), O.olderCursor(curBy, undefined, undefined, "p3"), O.olderCursor(curBy, "video", undefined, "p3"),
+  ], [C(T("02"), "y"), C(T("03"), "x"), C(T("01"), "z"), C(T("20")), C(T("20")), C(T("05"))]);
   check("(w) the kind from the filter's picks: exactly one of video · swap · upscale · carousel; several / none / another → none", [
     O.olderKindOf(["video"]), O.olderKindOf(["carousel", "carousel"]), O.olderKindOf(["video", "swap"]), O.olderKindOf([]), O.olderKindOf(["images"]),
   ], ["video", "carousel", undefined, undefined, undefined]);
@@ -1793,6 +1837,9 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     O.olderTargetOf(new Set(["anna lush"]), chars), O.olderTargetOf(new Set([ANNA]), chars), O.olderTargetOf(new Set([ANNA.toUpperCase()]), []), O.olderTargetOf(new Set(["anna lush", "elena/valentine"]), chars),
     O.olderTargetOf(new Set(), chars), O.olderTargetOf(new Set(["twin"]), chars), O.olderTargetOf(new Set(["isa"]), chars), O.olderTargetOf(new Set(["anna lush"]), chars, ["swap"]), O.olderTargetOf(new Set(), chars, ["upscale", "video"]),
   ], [{ characterId: ANNA }, { characterId: ANNA }, { characterId: ANNA }, {}, {}, {}, {}, { kind: "swap", characterId: ANNA }, {}]);
+  check("(w) UF1 olderTargetOf: the person picked under Made by → by (with her too); Everyone → no maker", [
+    O.olderTargetOf(new Set(), chars, [], "p1"), O.olderTargetOf(new Set(["anna lush"]), chars, [], "p1"), O.olderTargetOf(new Set(), chars, [], null), O.olderTargetOf(new Set(), chars),
+  ], [{ by: "p1" }, { characterId: ANNA, by: "p1" }, {}, {}]);
   const pickedA = new Set(["aria"]);
   check("(w) pickedNamesOf: /feed?character=<id> → that saved character's lower-case name (filterItems matches names); names stay; nothing to change → the same set", [
     [...O.pickedNamesOf(new Set([ANNA]), chars)], [...O.pickedNamesOf(new Set([ANNA, "aria"]), chars)], O.pickedNamesOf(pickedA, chars) === pickedA, [...O.pickedNamesOf(new Set([ANNA]), [])],
@@ -1826,13 +1873,19 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ], [true, true, true, true]);
   check("(w) every read notes its cursor: the hydrate and reread → all|, an older page → its key; FG1: no kind backfill, the floor = the target's cursor", [
     (hook.match(/noteRows\(olderKey\(\), rows as GenRow\[\]\);/g) ?? []).length, /noteRows\(key, rows, true\);/.test(hook), /hydrateFilter/.test(hook),
-    /const floorOf = useCallback\(\(kind\?: OlderKind, characterId\?: string\): OlderCursor \| null => olderCursor\(cursors, kind, characterId\), \[cursors\]\);/.test(hook),
+    // UF1 repin (2026-12-14): the floor takes the whole target (the maker too)
+    /const floorOf = useCallback\(\(\{ kind, characterId, by \}: OlderTarget = \{\}\): OlderCursor \| null => olderCursor\(cursors, kind, characterId, by\), \[cursors\]\);/.test(hook),
   ], [2, true, false, true]);
+  check("(w) UF1 loadOlder: one maker's pages read `started_by = by` (the person's rows), under their own key and cursor", [
+    /const q = by \? shaped\.eq\("started_by", by\) : shaped;/.test(hook), /const key = olderKey\(kind, characterId, by\);/.test(hook), /const cursor = olderCursor\(cursors, kind, characterId, by\);/.test(hook),
+    /const target = useMemo\(\(\) => olderTargetOf\(picked, store\.characters, \[\], maker\), \[picked, store\.characters, maker\]\);/.test(next), /store\.floorOf\(target\)/.test(next), /store\.olderOf\(target\)/.test(next),
+  ], [true, true, true, true, true, true]);
   const scroll = next.slice(next.indexOf('<div className="fd-scroll"'), next.indexOf("{selOn && phone && ("));
   check("(w) FeedNext: the sentinel inside .fd-scroll after the grid, rooted at .fd-scroll, asking only on \"more\" (Running alone: never); \"Reading…\" while loading (History's word); filterItems on the resolved names", [
     /<FeedGrid [^\n]*\/>\s*\)\}\s*\{all\.length > 0 && !byOriginal && \(\s*<div className="fd-more" data-testid="feed-more" ref=\{sentinel\}>/.test(scroll),
     /useMoreSentinel\("\.fd-scroll", !runningOnly && olderState === "more", readOlder\)/.test(next), /olderState === "loading" && !runningOnly \? ACT_COPY\.loadingOlder : null/.test(next),
-    /filterItems\(all, pickedNames, statuses, kinds\)/.test(next), /\.fd-more:empty\{height:0;padding:0;margin-top:-2px\}/.test(css),
+    // UF1 repin (2026-12-14): the person picked under Made by, matched by their By tag's person
+    /filterItems\(all, pickedNames, statuses, kinds, maker, whoMade\)/.test(next), /\.fd-more:empty\{height:0;padding:0;margin-top:-2px\}/.test(css),
   ], [true, true, true, true, true]);
 }
 
@@ -2200,6 +2253,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
 
 // OP11 (2026-12-08): By original's tile is ONE box with two sibling controls — the open button and the "used" badge.
 // A button holding the badge's button was invalid HTML and a hydration warning on All generations › By original.
+// AM2 repin: the badge is given the runs (it counts their outputs itself), not a number.
 {
   const { readFileSync } = await import("node:fs");
   const v = readFileSync("src/components/originals/OriginalsView.tsx", "utf8");
@@ -2208,7 +2262,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("OP11 By original's tile: a div box, the open button closes BEFORE the badge, the badge a sibling, no pointer-events:none on it", [
     /<div className=\{`og-tile\$\{ring \? " orig" : ""\}`\} data-og-original=/.test(tile),
     /<button type="button" className="og-open" onClick=\{onOpen\}/.test(tile),
-    /<\/button>\s*<UsesBadge n=\{runs\} onOpen=\{onOpen\} \/>\s*<\/div>/.test(tile),
+    /<\/button>\s*<UsesBadge runs=\{runs\} onOpen=\{onOpen\} \/>\s*<\/div>/.test(tile),
     (tile.match(/<button/g) ?? []).length,
     css.includes(".og-tile .og-uses{pointer-events:none}"),
     // the focus ring is drawn ABOVE the picture (::after); a box-shadow or outline on the button is covered by it
@@ -2382,6 +2436,60 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
       ["id, status, kept:outputs->clean->kept, parent:parent_run_id(id)", "status, kept:outputs->clean->kept", true, true, false, true, true, true]);
     test.reset(() => { throw new Error("the app's client is not used here"); });
   }
+}
+
+// ── (sd1) SD1: a press where tiles are dragged onto folders — a drag or a paint ─────────────────────────────────────
+{
+  const HM = await import("@/lib/ui/useHold");
+  const FI = await import("@/components/feed/feedItems");
+  const on = (box: boolean) => ({ closest: (s: string) => (box && s === HM.SELECT_BOX ? {} : null) });
+  const ev = (pointerType: string, box = false) => ({ pointerType, target: on(box) }) as unknown as Parameters<typeof HM.dragPressOf>[0];
+  check("(sd1) dragPressOf: a mouse press = when, selected or not, on a SELECTED tile's checkbox or not; touch / pen = none", [HM.dragPressOf(ev("mouse"), true, 5), HM.dragPressOf(ev("mouse", true), true, 6), HM.dragPressOf(ev("mouse", true), false, 7), HM.dragPressOf(ev("touch"), true, 5), HM.dragPressOf(ev("pen"), true, 5)], [
+    { at: 5, picked: true, box: false }, { at: 6, picked: true, box: true }, { at: 7, picked: false, box: false }, null, null,
+  ]);
+  const act = (picked: boolean, box: boolean, after: number) => HM.dragAction({ at: 1000, picked, box }, 1000 + after);
+  check("(sd1) dragAction: a selected picture drags (at once, held); its checkbox paints (at once, held); an unselected one paints before 450 ms, drags from it; no mouse press = the browser's drag", [
+    act(true, false, 0), act(true, false, 900), act(true, true, 0), act(true, true, 900), act(false, false, HM.HOLD_MS - 1), act(false, false, HM.HOLD_MS), HM.dragAction(null, 0),
+  ], ["drag", "drag", "paint", "paint", "paint", "drag", "drag"]);
+  let toggled = 0;
+  const toggle = () => void toggled++;
+  check("(sd1) holdOnDragTile: a mouse held on the picture = nothing (its release is the click); on the checkbox = wait (it may still paint); touch = the hold's own action, as before", [
+    HM.holdOnDragTile({ at: 0, picked: true, box: false }, toggle), HM.holdOnDragTile({ at: 0, picked: true, box: true }, toggle), toggled, HM.holdOnDragTile(null, toggle) ?? null, toggled,
+  ], [false, "wait", 0, null, 1]);
+
+  // the machine: the hold's answers, then a move or the release
+  const run = (answer: boolean | "wait") => {
+    let fire: (() => void) | null = null;
+    let paints = 0;
+    const m = HM.holdMachine({ set: (fn: () => void) => ((fire = fn), 1), clear: () => void (fire = null) }, { onHold: () => answer, onPaint: () => void paints++ });
+    const P = (x: number) => ({ pointerId: 1, isPrimary: true, button: 0, clientX: x, clientY: 0, pointerType: "mouse" });
+    const held = () => { m.down(P(0)); (fire as (() => void) | null)?.(); };
+    const click = () => { const e = { prevented: false, preventDefault: () => void (e.prevented = true), stopPropagation: () => {} }; m.click(e); return e.prevented; };
+    held();
+    m.end(P(0));
+    const still = click();
+    held();
+    m.move(P(40));
+    m.end(P(40));
+    return { still, paints, moved: click() };
+  };
+  check("(sd1) the machine: a hold answered false or \"wait\", then released = a plain click (one toggle); \"wait\" then moved = a paint (its click swallowed); false then moved = none", [run(false), run("wait")], [
+    { still: false, paints: 0, moved: false }, { still: false, paints: 1, moved: true },
+  ]);
+
+  const g = (o: Record<string, unknown>) => renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(ITEMS, "all", NOW), shape: "rows", size: 2, onPaint: () => {}, onHold: () => {}, ...o }));
+  const mode = { select: true, selectedRows: new Set<string>(), onToggle: () => {} };
+  const n = (s: string, w: string) => s.split(w).length - 1;
+  const pickable = ITEMS.filter((x) => FI.selectableItem(x)).length;
+  const drag = { onDragStart: () => {} };
+  check("(sd1) the grid: without onDragStart nothing is draggable (the Feed, the Trash: the markup as it was); with it every pickable output is, its checkbox a target in Select mode; never on the phone; but for those attributes the same markup", [
+    n(g({}) + g(mode), "draggable=\"true\"") + n(g(mode), "data-selbox"), n(g(drag), 'draggable="true"') === pickable, n(g(drag), "data-selbox"), n(g({ ...drag, ...mode }), "data-selbox") === pickable, g({ ...drag, ...mode, phone: true }) === g({ ...mode, phone: true }),
+    g({ ...drag, ...mode }).replaceAll(' draggable="true"', "").replaceAll(' data-selbox=""', "") === g(mode),
+  ], [0, true, 0, true, true, true]);
+  const uses = ["src/components/feed/FeedNext.tsx", "src/components/saved/TrashView.tsx", "src/components/saved/SavedPage.tsx"].map((f) => (readFileSync(f, "utf8").match(/<FeedGrid\b[\s\S]*?\/>/g) ?? []).map((x) => x.includes("onDragStart=")));
+  check("(sd1) only Saved hands its grid the drag (one stable handler, none on the phone)", [uses.slice(0, 2).flat().includes(true), uses[2], /onDragStart=\{phone \? undefined : onOutDrag\}/.test(readFileSync("src/components/saved/SavedPage.tsx", "utf8")), /const onOutDrag = useCallback\([\s\S]*?\}, \[\]\);/.test(readFileSync("src/components/saved/SavedPage.tsx", "utf8"))], [false, [true], true, true]);
+  const css = readFileSync("src/components/trending/trending.css", "utf8");
+  check("(sd1) trending.css: the 20 px checkbox's hit zone grows 4 px each side (28), its look untouched", [/\.tr-chk\[data-selbox\]\{pointer-events:auto;cursor:pointer\}/.test(css), /\.tr-chk\[data-selbox\]::after\{content:"";position:absolute;inset:-4px\}/.test(css)], [true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

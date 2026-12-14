@@ -877,6 +877,10 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   ], [true, true, true, true]);
   const gridRows = qRows.map((r) => ({ id: r.item.id, t: tileOf(r, elena, chars), media: { kind: "video" as const, url: r.item.media[0].url, poster_url: r.item.media[0].poster_url } }));
   const g = (o: Record<string, unknown>) => renderToStaticMarkup(h(TrendingReels, { rows: gridRows, cols: 6, shape: "rows", phone: false, openKey: null, onOpen: noop, onHold: noop, ...o }));
+  // SD1 (2026-12-14): Saved's draggable cell in Select mode — the checkbox a real target; nowhere else
+  check("(p) SD1: the checkbox is a hit target (data-selbox) on a draggable cell in Select mode alone — not out of the mode, not on the phone, not without a drag", [
+    tile({ paint, onDragStart: noop, select: true, selected: true, onToggle: noop }), tile({ paint, onDragStart: noop }), tile({ paint, onDragStart: noop, phone: true, select: true, onToggle: noop }), tile({ paint, select: true, onToggle: noop }),
+  ].map((x) => [x.includes('draggable="true"'), x.includes("data-selbox")]), [[true, true], [true, false], [false, false], [false, false]]);
   check("(p) the grid's markup with onPaint = without", [g({ onPaint: noop }) === g({}), g({ onPaint: noop, select: true, selected: new Set([r0]), onToggle: noop }) === g({ select: true, selected: new Set([r0]), onToggle: noop })], [true, true]);
 
   // the wiring (source)
@@ -886,7 +890,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     /const selOn = !!selState && !!selKey && selState\.key === selKey && selectModeOn\(selState\.picks\);/.test(pg), /const clearSel = endSelect;/.test(pg), /const m = setPickOf\(s\.picks, id, r, value\);/.test(pg), /onPaint=\{selKey && \(!embed \|\| selOn\) \? gridPaint : undefined\}/.test(pg), // ST1 REPIN (2026-12-01): not in the Studio, where a drag goes into the bar — DS1 REPIN (12-03): in the Studio while Select is on; OP3 (12-07) the stable gridPaint
   ], [true, true, true, true]);
   check("(p) TrendingReels: one usePaint per grid (the media under the pointer by its data-id — the line under it is not the tile); the tile paints through its hold's own action; Saved's cell refuses the browser's drag of a press on the media younger than the hold", [
-    /const paint = usePaint\(onPaint, /.test(rl), /el\.closest\("\.tr-tile\[data-id\]"\)/.test(rl), /if \(held\(\) === false\) return false;\s*paint\.start\(id, value, p\);/.test(rl), /if \(pressAt\.current !== null && performance\.now\(\) - pressAt\.current < HOLD_MS\) \{\s*e\.preventDefault\(\);\s*return;\s*\}\s*onDragStart\(id, e\);/.test(rl), /closest\?\.\("\.tr-tile"\) \? performance\.now\(\) : null/.test(rl),
+    /const paint = usePaint\(onPaint, /.test(rl), /el\.closest\("\.tr-tile\[data-id\]"\)/.test(rl), /if \(held\(\) === false\) return false;\s*paint\.start\(id, value, p\);/.test(rl), /if \(dragAction\(press\.current, performance\.now\(\)\) === "paint"\) \{\s*e\.preventDefault\(\);\s*return;\s*\}\s*onDragStart\(id, e\);/.test(rl), /closest\?\.\("\.tr-tile"\) \? dragPressOf\(e, on, performance\.now\(\)\) : null/.test(rl), // SD1 REPIN (2026-12-14): the rule is useHold.ts dragAction (feed:ui-golden (sd1)) — a selected tile's picture drags at once
   ], [true, true, true, true, true]);
 }
 
@@ -1046,16 +1050,16 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(r) Download's calls: 10 reels → 8 + 2; 7 posts of 20 files → 3 + 3 + 1 (≤ 60 files); 2 posts of 30 + a reel (one file whatever it says) → 2 + 1 (the 61st file waits)", [
     downloadChunksOf(dl(10)).map((c) => c.length), downloadChunksOf(dl(7, true, 20)).map((c) => c.length), downloadChunksOf([...dl(2, true, 30), ...dl(1, false, 99)]).map((c) => c.length), downloadChunksOf([]).length,
   ], [[8, 2], [3, 3, 1], [2, 1], 0]);
-  const sv = strip(renderToStaticMarkup(h(TS.ToolsSaved, { n: 9, ids: "a", idsN: 7, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: PM.PANEL_COPY.removeHere(9) })));
-  check("(r) Saved's tools (SR3's words): Move to a collection · Download 9 originals · Copy 7 ids (the entries) · Remove 9 from this collection (All saved: from Saved)", [
-    [...sv.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), PM.PANEL_COPY.removeSaved(9),
-  ], [["Move to a collection", "Download 9 originals", "Copy 7 ids", "Remove 9 from this collection"], "Remove 9 from Saved"]);
+  const sv = strip(renderToStaticMarkup(h(TS.ToolsSaved, { n: 9, ids: "a", idsN: 7, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: "Remove from folder", removeSay: "Says where they stay." })));
+  check("(r) Saved's tools (SR3's words): Move to a collection · Download 9 originals · Copy 7 ids (the entries) · RS1: Remove from folder, the one in words", [
+    [...sv.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), [...sv.matchAll(/<span class="t">([^<]+)</g)].map((m) => m[1]),
+  ], [["Move to a collection", "Download 9 originals", "Copy 7 ids", "Remove from folder"], ["Remove from folder"]]);
   const pb = noTips(strip(renderToStaticMarkup(h(TS.PhoneActionBar, { tools: h(TS.ToolsTrending, { phone: true, n: 3, ids: "a", onSave: noop, onDownload: noop, busy: false }), canDo: true, onDo: noop }))));
   check("(r) the phone's bar (390): the tools as 44 × 48 icon buttons (.sec) + the black Do in the Studio (no price); Saved's leaves Copy ids out", [
-    pb, [...strip(renderToStaticMarkup(h(TS.ToolsSaved, { phone: true, n: 2, ids: "a", idsN: 2, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: "Remove 2 from Saved" }))).matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]),
+    pb, [...strip(renderToStaticMarkup(h(TS.ToolsSaved, { phone: true, n: 2, ids: "a", idsN: 2, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: "Remove from Saved", removeSay: "Says where they stay." }))).matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]),
   ], [
     '<div class="hl-abar tr-abar" role="toolbar" aria-label="Select" data-sel-bar="true"><span class="hl-glass up" aria-hidden="true"></span><button type="button" class="sec" aria-label="Save to a collection" title="Save to a collection" aria-disabled="false" data-set-save="true"></button><button type="button" class="sec" aria-label="Download 3 originals" title="Download 3 originals" aria-disabled="false" data-set-download="true"></button><button type="button" class="sec" aria-label="Copy 3 ids" title="Copy 3 ids" aria-disabled="false" data-copy-ids="true"></button><button type="button" class="pri do" aria-disabled="false" title="Pick where they go: Wan 3.0 Prime, Seedance 2.5, Image or Carousel" data-do-studio="true"><span class="t">Do in the Studio</span></button></div>',
-    ["Move to a collection", "Download 2 originals", "Remove 2 from Saved"],
+    ["Move to a collection", "Download 2 originals", "Remove from Saved"],
   ]);
 
   // the panel rendered

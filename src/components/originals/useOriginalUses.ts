@@ -4,11 +4,12 @@
 // Saved, the Saved page) and All generations' "By original" view. One store per page load: every top-level run that names
 // an original (params.originals — lib/originals.ts), read once, again on a return to the tab (at most every 30 s), and
 // kept live by the runs' Realtime (a run sent from the Studio counts on its tile at once). Call the hook once per grid,
-// not per tile.
+// not per tile. It says WHICH runs; how many outputs they made, what the badges show, is outputCounts.ts (AM2).
 
 import { useEffect, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
+import { noteRun, refreshCounts } from "./outputCounts";
 import { NO_USES, usesOf, type OriginalUses, type UseRow } from "@/lib/originals";
 
 const PAGE = 1000;
@@ -63,16 +64,23 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 const snapshot = () => uses;
+/** FL1: the account's uses were read (until then "never used" says nothing). Read beside useOriginalUses' answer, which
+ *  changes when the read ends. */
+export const originalUsesRead = (): boolean => readAt > 0;
 const serverSnapshot = () => NO_USES;
 
-type RunEvent = { id: string; created_at?: string; parent_run_id?: string | null; params?: { originals?: unknown; characterId?: unknown } | null };
+type RunEvent = { id: string; status?: string; created_at?: string; parent_run_id?: string | null; params?: { originals?: unknown; characterId?: unknown } | null };
 
 /** the uses (empty until read) */
 export function useOriginalUses(): OriginalUses {
   const u = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
   useEffect(() => {
     refresh();
-    const onFocus = () => document.visibilityState === "visible" && refresh();
+    const onFocus = () => {
+      if (document.visibilityState !== "visible") return;
+      refresh();
+      refreshCounts();
+    };
     document.addEventListener("visibilitychange", onFocus);
     window.addEventListener("focus", onFocus);
     return () => {
@@ -80,13 +88,15 @@ export function useOriginalUses(): OriginalUses {
       window.removeEventListener("focus", onFocus);
     };
   }, []);
-  // a new run that names an original counts at once
+  // a new run that names an original counts at once; a run that ends has its outputs counted again (AM2)
   useUserRowsChannel<RunEvent>(
     "workflow_runs",
     "originals",
     (r) => {
       const o = r.params?.originals;
-      if (r.parent_run_id || !Array.isArray(o) || rows.has(r.id)) return;
+      const fresh = !r.parent_run_id && Array.isArray(o) && !rows.has(r.id);
+      noteRun(r, fresh);
+      if (!fresh) return;
       const character = typeof r.params?.characterId === "string" ? r.params.characterId : null;
       rows.set(r.id, { id: r.id, at: r.created_at ?? new Date().toISOString(), originals: o, character });
       changed();

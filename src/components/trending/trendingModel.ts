@@ -17,6 +17,7 @@ import { keysOfItem } from "@/lib/trending/marks";
 import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef, TrendingStats } from "@/lib/trending/types";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
 import { SAVED_COPY, entryMedia, pictureRef, type SavedEntryFile } from "@/lib/saved/model";
+import { trendingMediaId } from "@/lib/mediaIds";
 import { HUB_NO_CONNECTION, isHubNoConnection } from "@/lib/trending/hubCalls";
 import { trendingNowScore, trendingScore } from "@/lib/trending/libraryViral";
 
@@ -564,6 +565,8 @@ export function lbItemOf(r: ReelRow, tagName: (slug: string) => string = (s) => 
     ar,
     ratio: "9:16",
     id: r.item.id,
+    // MI1: the stored id — the post, or "<id>#<n>" for one picture of a carousel (a slide row's id already is one)
+    dbId: trendingMediaId(r.item.id, at, slides),
     name: r.item.author_handle,
     sub: slides > 1 ? `On Trending Hub · ${slide + 1}/${slides}` : "On Trending Hub",
     seconds: m?.duration_seconds ?? 0,

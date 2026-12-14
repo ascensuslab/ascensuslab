@@ -16,6 +16,8 @@
 //   latest   (2026-12-07 — the CRM's « Latest ») posted high → low (stats.posted_at, else agency_created_at), unknown last,
 //            newest breaking ties
 //   views / likes  high → low, unknown last, newest breaking ties
+// SV1 (2026-12-14): the Saved tab ranks its saves with it too (lib/saved/model.ts sortEntries; `ties: "given"` = its own
+// newest-saved order breaks the ties).
 // Pure; `npm run trending:library-viral-golden`.
 
 import { median, trendingNowScore, trendingScore } from "@/lib/trending/libraryViral";
@@ -60,15 +62,16 @@ export function engagementOf(st: Stats, mode: "all" | "likes" = "all"): number |
 
 /**
  * The ids of `rows` in `sort`'s order. `multipliers` (a library's, unrounded) fill in the reels whose stats carry none;
- * `now` for the goldens. Never drops a row.
+ * `now` for the goldens; `ties: "given"` = equal rows, and those without the number, keep the order they came in (the
+ * sort is stable) instead of newest first. Never drops a row.
  */
 export function orderIds(
   rows: readonly OrderRow[],
   sort: ListSort,
-  opts: { multipliers?: ReadonlyMap<string, number | null>; now?: number; engagement?: "all" | "likes" } = {},
+  opts: { multipliers?: ReadonlyMap<string, number | null>; now?: number; engagement?: "all" | "likes"; ties?: "given" } = {},
 ): string[] {
   const now = opts.now ?? Date.now();
-  const newest = (a: OrderRow, b: OrderRow) => timeOf(b) - timeOf(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const newest = (a: OrderRow, b: OrderRow) => opts.ties === "given" ? 0 : timeOf(b) - timeOf(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   if (sort === "newest") return [...rows].sort(newest).map((r) => r.id);
   const value = new Map<string, number | null>();
   if (sort === "trending" || sort === "trending_now") {

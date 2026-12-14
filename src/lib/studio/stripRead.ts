@@ -11,13 +11,15 @@ import { isCharacterSwapVideo } from "@/lib/characterSwap/video";
 import { toolId, toolOfStamp, type ToolKey } from "@/lib/studio/tools";
 import { sessionOfStamp, type SessionFilter, type Visit } from "@/lib/studio/session";
 import { missingColumn } from "@/lib/team";
-import { remakeOf } from "@/lib/studio/carouselSteps";
 import { isDescribeEngine } from "@/lib/studio/describeEngine";
 import { isKrea2Engine } from "@/lib/studio/krea2Engine";
+import { isQwen21Engine } from "@/lib/studio/qwen21Engine";
+import { resumeOfStamp } from "@/lib/studio/voiceResume";
 
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
  *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1); `session` = the Studio session it was made in (SS1; none = from before sessions) */
-export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null; refs?: string[]; visit?: Visit; used?: TryUsed };
+export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null; refs?: string[]; visit?: Visit; used?: TryUsed; resumeOf?: string };
+/* VE8: `resumeOf` = the Dubbing + Lip-sync try whose dub this one took (its stamp's, lib/studio/voiceResume.ts) */
 /* OP9 A1: `visit` = a try opened by its link (?open=), put in the session it was opened into (lib/studio/session.ts
  * sessionOfOpened) and shown there for this visit, made before a clear or taken out by hand BEFORE the open or not */
 /* RD1b: `refs` = the stamp's reference pictures (its picture urls, no video) — Save to Library's guess of whose Raw the
@@ -73,6 +75,7 @@ export function tryOfRun(id: string, createdAt: string, params: Params): StudioT
   const template = readTemplateRef(params?.studio?.template);
   const basedOn = readTemplateRef(params?.studio?.basedOn);
   const refs = stampRefsOf(readStudioStamp(params?.studio)?.pictures);
+  const resumeOf = resumeOfStamp(params?.studio);
   return {
     id,
     at,
@@ -86,17 +89,16 @@ export function tryOfRun(id: string, createdAt: string, params: Params): StudioT
     ...(typeof prompt === "string" && prompt ? { prompt } : {}),
     ...(typeof her === "string" && her ? { characterId: her } : {}),
     ...(refs.length ? { refs } : {}),
+    ...(resumeOf ? { resumeOf } : {}),
   };
 }
 
 /** RD1b: a stamp's reference pictures — its pictures' urls, videos left out, deduped in order. Pure. */
 export const stampRefsOf = (pics: readonly { url: string; kind: string }[] | null | undefined): string[] => [...new Set((pics ?? []).filter((p) => p.kind === "image").map((p) => p.url))];
 
-/** the rows read as the strip's tries — CB5a: a Carousel slide or grid made again (its stamp's `carousel.of`) is part of
- *  its run's try, never a try of its own (its page stamp keeps it out of the read; left out here too). Pure. */
+/** the rows read as the strip's tries. Pure. */
 export const triesOfRows = (rows: readonly Row[]): StudioTry[] =>
   rows
-    .filter((r) => !remakeOf(r.params?.studio))
     .map((r) => {
       const t = tryOfRun(r.id, r.created_at, r.params);
       // OP9: the row's stamp + inputs (only when the read selected inputs: a row without the key is an older read's)
@@ -151,4 +153,4 @@ export const stripKeyOf = (page: TriesPage, f: SessionFilter | null): string => 
 /** the tries whose picture or video useTries reads from their run's row: every model try — not the custom engines'
  *  (read from their run's steps) nor the tools'. Pure. */
 export const plainTryIds = (tries: readonly StudioTry[]): string[] =>
-  tries.filter((t) => !isCharacterSwap(t.model) && !isDescribeEngine(t.model) && !isKrea2Engine(t.model) && !isCharacterSwapVideo(t.model) && !isCarouselEngine(t.model) && !t.tool).map((t) => t.id);
+  tries.filter((t) => !isCharacterSwap(t.model) && !isDescribeEngine(t.model) && !isKrea2Engine(t.model) && !isQwen21Engine(t.model) && !isCharacterSwapVideo(t.model) && !isCarouselEngine(t.model) && !t.tool).map((t) => t.id);

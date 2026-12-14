@@ -8,7 +8,8 @@
 // Several at once: ONE question for the set — "3 of 5 were made for Katzu."
 // No warning: a folder that is no character's (a free folder, its subfolders), the same character, an output whose
 // character is unknown or gone, and anything that is no output (a Trending reel / picture, an upload, a copy's item).
-// Used by the Saved picker (components/saved/SavePicker.tsx — the one place every output save / move goes through) with
+// Used by the Saved picker (components/saved/SavePicker.tsx — every output save / move that picks a folder) and, since SD1
+// (2026-12-14), by a drop of outputs on a folder of the Saved pane (components/saved/SavedPage.tsx), with
 // the dialog components/saved/SaveGuardDialog.tsx. `npm run save-guard:golden`.
 
 import { GENERATIONS_FOLDER, rowCharacterOf, type SavedFolderNode } from "@/lib/saved/model";
@@ -34,6 +35,12 @@ export type SaveGuard = {
   /** "Save to Katzu instead": her Generations folder when it is there, else her folder; null = not offered */
   instead: { folderId: string; character: GuardWho } | null;
 };
+
+/** a move's outputs as the guard takes them: each with its origin (the facts read) and the folder it leaves */
+export function moveGuardItems(groups: readonly { from: string; outputs?: readonly string[] }[], facts: readonly GuardItem[]): GuardItem[] {
+  const origin = new Map(facts.map((i) => [i.id, i.origin]));
+  return groups.flatMap((g) => (g.outputs ?? []).map((id) => ({ id, origin: origin.get(id) ?? null, from: g.from })));
+}
 
 /** the top-level folder a folder sits in (itself when it is one); null = not in the tree */
 export function topFolderOf<F extends GuardFolder>(tree: readonly F[], folderId: string | null | undefined): F | null {
@@ -108,6 +115,8 @@ export const SAVE_GUARD_COPY = {
   instead: (g: SaveGuard): string => (g.instead ? `${g.op === "move" ? "Move" : "Save"} to ${g.instead.character.name} instead` : ""),
   cancel: "Cancel",
   tipCancel: "Don’t save — go back to the folder list. Enter or Esc does this.",
+  /** SD1: after a drop there is no list to go back to */
+  tipCancelDrop: "Leave everything where it is. Your selection is kept. Enter or Esc does this.",
   tipAnyway: (g: SaveGuard): string => `${g.op === "move" ? "Move" : "Save"} into the folder you picked, in ${possessive(g.target.name)} folder, as asked.`,
   tipInstead: (g: SaveGuard): string =>
     g.instead ? `${g.op === "move" ? "Move" : "Save"} into ${possessive(g.instead.character.name)} own folder (her Generations folder when she has one).` : "",

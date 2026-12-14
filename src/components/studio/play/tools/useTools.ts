@@ -23,7 +23,8 @@ import type { ModelInfoAnswer } from "@/lib/models/types";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { CHARACTER_SWAP, isCharacterSwap } from "@/lib/studio/characterSwap";
 import { isDescribeEngine } from "@/lib/studio/describeEngine";
-import { toolStampOf } from "@/lib/studio/helperTools";
+import { toolStampOf, type ToolStamp } from "@/lib/studio/helperTools";
+import type { HelperStamp } from "@/lib/studio/helper";
 import { SAM_CUTOUT_MODEL, SAM_CUTOUT_USD } from "@/lib/studio/samCutout";
 import { SAM_PROMPT_MAX, samPromptFor } from "@/lib/characterSwap/templates";
 import { startVideoSwap } from "../swapVideo/useSwapVideo";
@@ -363,6 +364,23 @@ export function useTools(o: {
     else setInput(k, pic);
     setDraft((d) => ({ ...d, model: toolId(k) }));
   };
+  /** A Cut-out / Depth map / Prompt try's Use again (ToolTry's; TB1: its row in the running-jobs tray too): what it was
+   *  made from back in the tool's bar — its picture and model (SAM 3's words), the Prompt tool's template, pictures and
+   *  note (`callId`: its answer read back from that call). false = the try does not hold what was sent. */
+  const againOf = (v: { input: ToolStamp | null; helper: HelperStamp | null }, from: string, callId?: string): boolean => {
+    if (v.input) {
+      openTool(v.input.tool, { url: v.input.input.url, kind: "image", label: "Picture", from });
+      setModel(v.input.tool, v.input.model);
+      if (v.input.tool === "cutout" && v.input.samPrompt) setSamPrompt(v.input.samPrompt);
+      return true;
+    }
+    if (v.helper) {
+      helper.restore(v.helper, callId);
+      openTool("neon", v.helper.pictures[0] ?? { url: "", kind: "image", label: "", from: "" });
+      return true;
+    }
+    return false;
+  };
 
   return {
     key, td, setReel, setInput, setModel, setSamPrompt, sam, samPrompt, samDefault, place, ready, helper,
@@ -370,7 +388,7 @@ export function useTools(o: {
     model, estimate, press, blocked, price,
     views, viewOf, frameTries, frameById, errs, draw,
     marked: undo?.words ?? null, undoPrompt, clearMark: () => setUndo(null),
-    useInSwap, useAsPicture, useAsPrompt, openTool, picOf, frameReel,
+    useInSwap, useAsPicture, useAsPrompt, openTool, againOf, picOf, frameReel,
   };
 }
 export type ToolsApi = ReturnType<typeof useTools>;

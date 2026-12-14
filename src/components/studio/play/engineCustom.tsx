@@ -14,27 +14,29 @@
 // runs (the read, ≈ $0.004, then one Nano Banana 2 edit per slide) and what goes in (a picture of her: a Character swap
 // result or one of her pictures). CB1's Carousel (one swap per slide) is gone.
 
-import { PICTURE_READER_NAME } from "@/lib/llm-models";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
-import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_NAME, SWAP_PRICES, swapPressUsd, usd } from "@/lib/studio/characterSwap";
+import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, POSE_WRITER_NAME, SWAP_NAME, SWAP_PRICES, swapPressUsd, usd } from "@/lib/studio/characterSwap";
 import { CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, ENGINE_STYLES, GRID_COPY, STYLE_COPY } from "@/lib/studio/carouselEngine";
 import { CAROUSEL_READ_USD, CAROUSEL_USD_PER_SLIDE } from "@/lib/carousel/types";
 import { CAROUSEL_GRID_USD } from "@/lib/carousel/grid";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
-import { DESCRIBE_ENGINE, DESCRIBE_NAME, DESCRIBE_PRICES, DESCRIBE_WORDS, describePressUsd } from "@/lib/studio/describeEngine";
+import { DESCRIBE_ENGINE, DESCRIBE_NAME, DESCRIBE_PRICES, DESCRIBE_READER_NAME, DESCRIBE_WORDS, describePressUsd } from "@/lib/studio/describeEngine";
 import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
 import { KREA2_READER_NAME, KREA2_READER_USD } from "@/lib/krea2/template";
 import { estKrea2Usd } from "@/lib/krea2/graph";
+import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, QWEN21_WRITER_NAME, QWEN21_WRITER_USD, qwen21PressUsd } from "@/lib/studio/qwen21Engine";
+import { QWEN21_DEFAULT_STEPS } from "@/lib/qwen21/constants";
+import { estSwapUsd } from "@/lib/pricing";
 import { TOOL_NAME, toolId } from "@/lib/studio/tools";
-import { VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
+import { SWAP_VIDEO_NAME, VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { VOICE_ENGINE, VOICE_NAME, VOICE_WORDS, voiceMenuPrice } from "@/lib/studio/voiceEngine";
 import { LIP_MODELS } from "@/lib/voiceEngine/model";
 import { SC_ENGINE, SC_NAME, SC_WORDS } from "@/lib/studio/seedanceCreative";
 import { SC_NEON_PRICE } from "@/lib/seedanceCreative/model";
 import { HW_ENGINE, HW_NAME, HW_WORDS } from "@/lib/studio/happywanEngine";
-import { HW_480_USD_PER_S, HW_CLIP_MAX_S, depthUsdOf, hwMenuPrice, samUsdOf } from "@/lib/happywan/model";
+import { HW_480_USD_PER_S, HW_CLIP_MAX_S, HW_CONTROLS, controlUsdOf, hwMenuPrice, type HwControl } from "@/lib/happywan/model";
 
 /** SC1: Seedance 2.5 Reference-to-video at 720p on Atlas (the catalog, 12-12) */
 const SC_VIDEO_PRICE = "720p ≈ $0.25/s";
@@ -67,6 +69,8 @@ export const customRows = (kind: EngineKindOf, o: { voice?: boolean } = {}): Ext
         { id: DESCRIBE_ENGINE, name: DESCRIBE_NAME, tag: DESCRIBE_WORDS.tag, price: `≈ ${usd(describePressUsd(1))}`, icon: null, custom: true, ready: true },
         // K2: Self-hosted Krea 2 i2i on RunPod RTX 5090 with dynamic HF LoRAs
         { id: KREA2_ENGINE, name: KREA2_NAME, tag: KREA2_WORDS.tag, price: `≈ ${usd(krea2PressUsd(1))}`, icon: null, custom: true, ready: true },
+        // Q21: the Qwen 2.1 BFS head swap on the account's RunPod, after Krea 2
+        { id: QWEN21_ENGINE, name: QWEN21_NAME, tag: QWEN21_WORDS.tag, price: `≈ ${usd(qwen21PressUsd(1))}`, icon: null, custom: true, ready: true },
       ]
     : [
         // HFD7 (the owner 12-13 06:48Z: "remove character swap please"): the video Character swap (off since PR1, NEON_VIDEO_OFF)
@@ -124,15 +128,17 @@ export function ExtraRowView({ row, on, onPick }: { row: ExtraRow; on: boolean; 
 
 const STEPS: Record<EngineKindOf, { icon: ReactNode; name: string; model: string; price: string }[]> = {
   image: [
-    { icon: ToolIcon.depth(14), name: "Depth map", model: "Depth Anything V2", price: usd(SWAP_PRICES.depth) },
-    // CSW6: Body match (the default) adds the room-only depth map
-    { icon: ToolIcon.depth(14), name: "Room only (Body match)", model: "SAM 3", price: usd(SWAP_PRICES.sam) },
-    { icon: Icon.spark(13), name: "Meta prompt", model: PICTURE_READER_NAME, price: `≈ ${usd(SWAP_PRICES.neon)}` },
+    // PC1 (2026-12-14, Pose control): one of the three Controls' maps, then Gemini 3.8 Flash writes the prompt
+    { icon: ToolIcon.depth(14), name: "Depth map (a Control)", model: "Depth Anything V2", price: usd(SWAP_PRICES.depth) },
+    // PC4: Skeleton = the blurred depth map (depth + SAM 3) with her skeleton on it; Previs at 1K
+    { icon: ToolIcon.depth(14), name: "Blurred depth map + skeleton (a Control)", model: "Depth Anything V2 + SAM 3 + DWPose", price: usd(SWAP_PRICES.depth + SWAP_PRICES.sam) },
+    { icon: ToolIcon.depth(14), name: "Previs (a Control)", model: "Seedream 5.5 Edit · 1K", price: usd(SWAP_PRICES.previs) },
+    { icon: Icon.spark(13), name: "Meta prompt", model: POSE_WRITER_NAME, price: `≈ ${usd(SWAP_PRICES.writer)}` },
     { icon: ToolIcon.swap(14), name: "Swap", model: "Seedream 5.5 Edit", price: usd(SWAP_PRICES.swap) },
   ],
   video: [
     { icon: ToolIcon.keyframe(14), name: "Keyframe", model: "Gemini 4 Neon", price: `≈ ${usd(VIDEO_PRICES.neon)}` },
-    { icon: ToolIcon.swap(14), name: "Swap", model: SWAP_NAME, price: `≈ ${usd(swapPartUsd())}` },
+    { icon: ToolIcon.swap(14), name: "Swap", model: "Seedream 5.5 Edit", price: `≈ ${usd(swapPartUsd())}` },
     { icon: ToolIcon.cutout(14), name: "Cut-out", model: "Bria RMBG 2.0", price: usd(VIDEO_PRICES.cutout.bria) },
     { icon: Icon.spark(13), name: "Motion prompt", model: "Gemini 4 Neon", price: `≈ ${usd(VIDEO_PRICES.neon)}` },
     { icon: Icon.film(14), name: "Video", model: "Wan 3.0 Prime", price: `$${VIDEO_PRICES.wan["720p"]} a second at 720p, $${VIDEO_PRICES.wan["480p"]} at 480p` },
@@ -153,7 +159,7 @@ export function SwapDetail({ kind }: { kind: EngineKindOf }) {
       <div className="vp-sidehd">
         <CustomMark />
         <span className="tx">
-          <span className="n">{SWAP_NAME}</span>
+          <span className="n">{kind === "image" ? SWAP_NAME : SWAP_VIDEO_NAME}</span>
           <span className="s">{kind === "image" ? `≈ ${usd(swapPressUsd(1))} a picture` : "≈ $1.60 an 11 s reel"}</span>
         </span>
       </div>
@@ -178,7 +184,7 @@ export function SwapDetail({ kind }: { kind: EngineKindOf }) {
         </div>
       ))}
       <p className="vp-note">
-        {kind === "image" ? "Every step stays in the try. Open one, change it, swap again." : "Every step stays in the try. Stop before the video to check its prompt, or run straight through."}
+        {kind === "image" ? "Every step shows in the try as it runs: the Control's map, the prompt and what Seedream got." : "Every step stays in the try. Stop before the video to check its prompt, or run straight through."}
       </p>
     </>
   );
@@ -262,7 +268,7 @@ export function DescribeDetail() {
       </div>
       <p className="vp-note cb-in">{DESCRIBE_WORDS.pane}</p>
       <div className="bp-mgrp">One press runs</div>
-      {row(Icon.spark(13), "Meta prompt · describes the original", PICTURE_READER_NAME, `≈ ${usd(DESCRIBE_PRICES.neon)}`)}
+      {row(Icon.spark(13), "Meta prompt · describes the original", DESCRIBE_READER_NAME, `≈ ${usd(DESCRIBE_PRICES.neon)}`)}
       {row(Icon.image(14), "Generate · her references and that prompt", "Seedream 5.5 Edit", `${usd(DESCRIBE_PRICES.make)} a try`)}
       <p className="vp-note">Every step stays in the try. Change the instructions, the prompt or her references there, and generate again.</p>
     </>
@@ -336,6 +342,15 @@ export function ScDetail() {
   );
 }
 
+/** HW1: what each Control runs, in the right pane (HFD9: its label, order and tag come from HW_CONTROLS; OF2: its ★ too) */
+const HW_CONTROL_ROWS: Record<HwControl, { icon: ReactNode; name: string; model: string }> = {
+  skeleton: { icon: ToolIcon.cutout(14), name: "Skeleton: her skeleton over the room", model: "SAM 3 video · Atlas + DWPose" },
+  depth: { icon: Icon.film(14), name: "Depth map of the reel", model: "Depth Anything V3 · WaveSpeed" },
+  depthFace: { icon: Icon.film(14), name: "Depth map + face: her lip, eye and brow marks on it", model: "Depth Anything V3 · WaveSpeed" },
+  clay: { icon: Icon.film(14), name: "3D previs: a grey clay dummy", model: "Wan 3.0 480p · Atlas" },
+  none: { icon: Icon.film(14), name: "None: the reel itself", model: "No extra step" },
+};
+
 /** HW1: the HappyWan swap's detail in the right pane — what one press runs */
 export function HwDetail() {
   const row = (icon: ReactNode, name: string, model: string, price: string, tag?: string) => (
@@ -363,9 +378,11 @@ export function HwDetail() {
       </div>
       <p className="vp-note cb-in">{HW_WORDS.pane}</p>
       <div className="bp-mgrp">1 · Control: one of</div>
-      {row(ToolIcon.cutout(14), "Skeleton: her skeleton over the room", "SAM 3 video · Atlas", `${usd(samUsdOf(HW_CLIP_MAX_S))} ${per}`)}
-      {row(Icon.film(14), "Depth map of the reel", "Depth Anything V3 · WaveSpeed", `${usd(depthUsdOf(HW_CLIP_MAX_S))} ${per}`, "Testing")}
-      {row(Icon.film(14), "None: the reel itself", "No extra step", "Free")}
+      {HW_CONTROLS.map((c) => {
+        const r = HW_CONTROL_ROWS[c.key];
+        const price = controlUsdOf(HW_CLIP_MAX_S, c.key);
+        return row(r.icon, r.name, r.model, price ? `${usd(price)} ${per}` : "Free", c.tag ?? (c.star ? "★" : undefined));
+      })}
       <div className="bp-mgrp">2 · The video</div>
       {row(Icon.film(14), "Her, from her pictures + outfit", "HappyWan Reference-to-video", `480p ${usd(HW_480_USD_PER_S)}/s × 2`)}
       <p className="vp-note">One press = one try. It lands in your tries and sessions like any engine&apos;s.</p>
@@ -401,6 +418,37 @@ export function Krea2Detail() {
       {row(Icon.spark(13), "Meta prompt · off-GPU", KREA2_READER_NAME, `≈ ${usd(KREA2_READER_USD)}`)}
       {row(Icon.image(14), "Krea 2 i2i · dynamic HF LoRAs", "RunPod RTX 5090 · 20 steps · denoise 0.67", `≈ ${usd(estKrea2Usd(20))} a try`)}
       <p className="vp-note">Predefined LoRAs come from each Character page. Chain extra Hugging Face LoRAs or switch to manual prompt in Settings.</p>
+    </>
+  );
+}
+
+/** Q21: Qwen 2.1's detail in the right pane */
+export function Qwen21Detail() {
+  const row = (icon: ReactNode, name: string, model: string, price: string) => (
+    <div className="bp-mrow vp-ver cs-step">
+      <ExtraMark row={{ custom: false, icon }} />
+      <span className="tx">
+        <span className="n">{name}</span>
+        <span className="vp-chips">
+          <span className="md">{model}</span>
+          <span className="vp-chip price">{price}</span>
+        </span>
+      </span>
+    </div>
+  );
+  return (
+    <>
+      <div className="vp-sidehd">
+        <CustomMark />
+        <span className="tx">
+          <span className="n">{QWEN21_NAME}</span>
+          <span className="s">≈ {usd(qwen21PressUsd(1))} a picture</span>
+        </span>
+      </div>
+      <p className="vp-note cb-in">{QWEN21_WORDS.pane}</p>
+      <div className="bp-mgrp">One press runs</div>
+      {row(Icon.spark(13), "The swap prompt", QWEN21_WRITER_NAME, `≈ ${usd(QWEN21_WRITER_USD)}`)}
+      {row(Icon.image(14), "Qwen 2.1 · BFS head swap", `RunPod · ${QWEN21_DEFAULT_STEPS} steps`, `≈ ${usd(estSwapUsd(QWEN21_DEFAULT_STEPS, 1))} a try`)}
     </>
   );
 }

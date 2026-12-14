@@ -11,6 +11,7 @@ import { image } from "./image";
 import { imageEdit } from "./imageEdit";
 import { krea2 } from "./krea2";
 import { one } from "./one";
+import { qwen21 } from "./qwen21";
 import { outfitClean } from "./outfitClean";
 import { rawSort } from "./rawSort";
 import { reel } from "./reel";
@@ -26,6 +27,7 @@ import { voiceEngine } from "./voiceEngine";
 export const RECIPES: Readonly<Record<string, Recipe>> = {
   video, image, "image-edit": imageEdit, carousel, upscale, seedance, reel, "character-swap": characterSwap,
   "character-swap-video": characterSwapVideo, "sam-cutout": samCutout, "describe-generate": describeGenerate, "krea2-i2i": krea2,
+  "qwen21-swap": qwen21,
   "outfit-clean": outfitClean, "raw-sort": rawSort, "voice-engine": voiceEngine,
   "seedance-creative": seedanceCreative, "seedance-creative-video": seedanceCreativeVideo, "happywan-swap": happywan, one,
 };

@@ -73,6 +73,11 @@
 //       one picture — dragStackOf (1 / 3 / 7 pictures: the front first, ≤ 3 thumbnails = the tiles' own thumbUrl(url, 200), the count of
 //       the whole selection), the wiring (only past one picture; setDragImage(ghost, 48, 85); removed on the next frame) and library.css'
 //       .lib-drag-ghost (off-screen, never display:none). Nothing else repinned. The DOM builder (dragGhostOf) is the harness's.
+//   SD2 (2026-12-14): NEW (J) a drop's plan, writes, toast and Undo (libraryDropModel.ts). REPINNED: (p) / (H) the drop's wiring,
+//       (H) the tile's gesture (useHold.ts dragAction, as Saved's), (C) the checkbox's data-selbox.
+//       SD1 (2026-12-14): all of it moved to components/ui/dragGhost.ts + .css (.ui-drag-ghost), shared with Saved; the same pins.
+//   FL3 (2026-12-14): NEW (K) the Added by dropdown (AddedByDrop.tsx): who it lists, the URL, the page's markup (FL2's Filters
+//       button, its Model and Added date are gone). Nothing repinned. What a static render cannot click: scripts/library-filters-walk.mts.
 //        npm run library:ui-golden   (exit 0 = N/N OK)
 // RD5b: the `.css` imports of the components (lightbox.css via LibrarySelect → CompareLightbox) stubbed first
 import "./fixtures/css-stub.mts";
@@ -130,6 +135,7 @@ import {
   type LibCharacter,
 } from "@/components/library/libraryModel";
 import * as BodyMod from "@/components/library/LibraryBody";
+import { dragEffectOf, dropPlanOf, moveToastOf, runMove, runMoveUndo, startsSort, type MovePlan, type MoveWrites } from "@/components/library/libraryDropModel";
 import {
   FOLDER_FIXED,
   FOLDER_NOT_EMPTY,
@@ -152,6 +158,7 @@ import {
   type WardrobeItem,
   type WardrobeUse,
 } from "@/lib/wardrobe";
+import { peopleRowsOf } from "@/lib/filters/people";
 import { soloSeed, type TeamSeed } from "@/lib/team";
 import { thumbUrl } from "@/lib/thumb";
 import { BRAND } from "@/lib/brand";
@@ -686,7 +693,7 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   const bodySrc = readFileSync(new URL("../src/components/library/LibraryBody.tsx", import.meta.url), "utf8");
   // LB6 REPIN of the wiring: the ids read first, then the link at ITS path — and a dropped selection (Select mode) leaves the mode
   check("(p) the drop target: ANY of her folder rows (dropOn by f.character — her row, Raw, Clean, a folder of hers) links / moves the dragged pictures to ITS path (her row → clean); \"text/x-wardrobe-items\", never Files", [
-    /const ids = raw \? raw\.split\("\\n"\)\.filter\(Boolean\) : dragIds\.current;[\s\S]{0,300}void linkIds\(ids, c, true, f\.link \?\? "clean"\)/.test(bodySrc), /const c = f\.character \? roster\.find\(\(x\) => x\.id === f\.character\) : undefined;/.test(bodySrc),
+    /const ids = raw \? raw\.split\("\\n"\)\.filter\(Boolean\) : dragIds\.current;\s*void dropIn\(ids, c, f\.link \?\? "clean", select && selecting && ids\.length > 0 && ids\.every\(\(x\) => sel\.has\(x\)\)\);/.test(bodySrc) /* SD2 REPIN: the drop's plan (libraryDropModel.ts), section (J) */, /const c = f\.character \? roster\.find\(\(x\) => x\.id === f\.character\) : undefined;/.test(bodySrc),
     BodyMod.LIB_DRAG_TYPE, BodyMod.LIB_DRAG_TYPE.includes("Files"),
   ], [true, true, "text/x-wardrobe-items", false]);
 }
@@ -1065,7 +1072,7 @@ const actsOf = (x: string) => [...between(x, '<div class="acts libp-acts">', '</
     count(h1, 'class="tr-pill"'), TR.selectAll(11), TR.selectDone,
   ], [1, true, true, true, true, true, 2, "Select all 11", "Done"]);
   check("(C) the grid in the mode: every tile a toggle (lib-tile manage, aria-pressed), the two picked ticked, the box on every tile (no hover box), still draggable on the desktop (the selection drags)", [
-    count(sel2, 'class="lib-tile manage'), count(sel2, 'class="lib-tile manage on" aria-pressed="true"'), count(sel2, '<span class="box">'), count(sel2, "box hov"), count(sel2, 'draggable="true"'),
+    count(sel2, 'class="lib-tile manage'), count(sel2, 'class="lib-tile manage on" aria-pressed="true"'), count(sel2, '<span class="box" data-selbox="">') /* SD2 REPIN: the checkbox is its own target on a tile that drags */, count(sel2, "box hov"), count(sel2, 'draggable="true"'),
   ], [11, 2, 11, 0, 11]);
   check("(C) row 2 keeps the heading · the count (no \"{n} selected\" line there — the bar says it)", [between(sel2, '<div class="tr-h2 libp-h2">', "</div>")], ['<div class="tr-h2 libp-h2"><span class="h">Pictures</span><span class="c tnum">11 pictures</span><span class="sp"></span></div>']);
   const hid = page("kind=background", { start: { sel: [items[0].id, items[1].id, items[7].id] } });
@@ -1133,12 +1140,13 @@ const actsOf = (x: string) => [...between(x, '<div class="acts libp-acts">', '</
   const tileSrc = bodySrc.split("function SelectTile")[1]?.split("\nfunction ")[0] ?? "x";
   check("(H) the tile: the hover box's click enters the mode, any other click opens; Space enters; the hold (phone and desktop) and the paint as Trending's", [
     /else if \(!phone && \(e\.target as Element\)\.closest\?\.\("\[data-pickbox\]"\)\) onEnter\(\);\s*else onOpen\(\);/.test(tileSrc), /else if \(!selecting && e\.key === " "\) \{[\s\S]*?e\.preventDefault\(\);\s*onEnter\(\);/.test(tileSrc),
-    /const held = act && !phone && selecting \? \(\) => false : act;\s*const hold = useHold\(held, \{ paint: startPaint \}\);/.test(tileSrc),
-    /paint\.start\(id, value, p\)/.test(tileSrc) && /performance\.now\(\) - pressAt\.current < HOLD_MS/.test(tileSrc) && /usePaint\(select \? paintSet : null/.test(bodySrc),
+    // SD2 REPIN: Saved's rule (useHold.ts dragAction) on a tile that drags; her section's tiles (no drag) as before
+    /const held = act && !phone && selecting \? \(\) => holdOnDragTile\(press\.current, \(\) => false\) : act;/.test(tileSrc) && /startPaint && drags \? \(p\) => \(dragAction\(press\.current, performance\.now\(\)\) === "drag" \? false : startPaint\(p\)\) : startPaint/.test(tileSrc),
+    /paint\.start\(id, value, p\)/.test(tileSrc) && /if \(dragAction\(press\.current, performance\.now\(\)\) === "paint"\) \{\s*e\.preventDefault\(\);/.test(tileSrc) && /usePaint\(select \? paintSet : null/.test(bodySrc),
   ], [true, true, true, true]);
   check("(H) the mode: the empty set leaves it (selecting = a non-empty set); the last one unpicked closes its menu; Esc leaves it; a dropped selection and Move to leave it; a selected tile drags the selection", [
     /const selecting = select \? sel\.size > 0 && !inAllOutfits : manage;/.test(bodySrc) /* RD1q REPIN (12-06): no stale selection in All outfits */, /if \(select && n\.size === 0\) \{\s*setMenu\(null\);/.test(bodySrc), /const selEsc = s\.selOn && !document\.querySelector\("\.lib-root, \[data-lightbox\]"\) && !layerAboveDetail\(\);/.test(bodySrc) /* RD1q REPIN: Esc yields to a layer above */ && /else if \(selEsc\) setSel\(new Set\(\)\);/.test(bodySrc),
-    /const fromSel = select && selecting && ids\.length > 0 && ids\.every\(\(x\) => sel\.has\(x\)\);\s*void linkIds\(ids, c, true, f\.link \?\? "clean"\)\.then\(\(done\) => \{\s*if \(done && fromSel\) endSelect\(\);/.test(bodySrc),
+    /if \(done && fromSel\) endSelect\(\);/.test(bodySrc) && /if \(rest\.length\) setSel\(new Set\(rest\)\);\s*else endSelect\(\);/.test(bodySrc) /* SD2 REPIN: an add, a move; a failed write keeps what did not move */,
     /void linkIds\(\[\.\.\.sel\], charFolder, true, ch\.path\)\.then\(\(done\) => \{\s*if \(done && select\) endSelect\(\);/.test(bodySrc), /const ids = selecting && sel\.has\(id\) \? \[\.\.\.sel\] : \[id\];/.test(bodySrc),
   ], [true, true, true, true, true, true]);
   check("(H) the frames: the page and her section ask for `select` (entering it closes the detail; the phone hides the tab bar); the window does not (it keeps Manage); the bar uses Trending's phone frames, never Trending's writes", [
@@ -1152,6 +1160,81 @@ const actsOf = (x: string) => [...between(x, '<div class="acts libp-acts">', '</
     /@media \(hover:hover\)\{\.libp-root \.lib-tile:hover \.box\.hov\{opacity:1\}\}/.test(css), /@media \(hover:none\)\{\.libp-root \.lib-tile \.box\.hov\{display:none\}\}/.test(css),
     /\.libp-root\.phone \.lib-tile \.box\{left:6px;top:6px;width:24px;height:24px;border-radius:5px\}/.test(css), /\.lib-tile \.star\{/.test(css),
   ], [true, true, true, true, true, true, false]);
+}
+
+// (J) NEW (SD2, 2026-12-14) — a drop on one of her folder rows: out of a character's folder it MOVES (linked there, then unlinked
+// here), out of Pictures it is added; the Undo only when it is exact. The real gesture: scripts/library-drag-walk.mts
+{
+  const id = (k: number) => `00000000-0000-4000-8000-0000000007${String(k).padStart(2, "0")}`;
+  const anna: LibCharacter = { id: "00000000-0000-4000-8000-00000000aaaa", name: "Anna" };
+  const elena: LibCharacter = { id: "00000000-0000-4000-8000-00000000eeee", name: "Elena" };
+  const A = anna.id, E2 = elena.id;
+  const SORTED = { sort: { why: "x", person_visible: true, clothes_shown: true, at: "", model: null } };
+  const pic = (k: number, paths: Record<string, string>, sorted = true) => ({ id: id(k), characters: Object.keys(paths), paths, labels: sorted ? SORTED : {} });
+  const all = [pic(1, { [A]: "clean" }), pic(2, { [A]: "clean/gym", [E2]: "raw" }), pic(3, { [A]: "clean", [E2]: "clean" }), pic(4, {}), pic(5, { [A]: "raw" }, false), pic(6, { [A]: "raw/done" }, false), pic(7, { [E2]: "clean" })];
+  const plan = (ks: number[], open: LibCharacter | null, to: LibCharacter, path: string) => dropPlanOf({ ids: ks.map(id), items: all, open, to, path });
+  const short = (p: ReturnType<typeof plan>) => {
+    const k = (xs: string[]) => xs.map((x) => Number(x.slice(-2)));
+    return p.kind === "here" ? "here" : p.kind === "add" ? ["add", k(p.ids), p.stays] : ["move", k(p.link), k(p.leave), p.moves, p.added, p.before.map((b) => b.from), p.sorts];
+  };
+  check("(J) the cursor: a move out of a character's folder, a copy out of Pictures", [dragEffectOf(anna), dragEffectOf(null)], ["move", "copy"]);
+  check("(J) Anna's folder → Elena's Clean: the ones not there are linked, all leave Anna; what Elena had is kept for the Undo", short(plan([1, 2, 3], anna, elena, "clean")), ["move", [1, 2], [1, 2, 3], 3, 0, [null, "raw"], false]);
+  check("(J) all in Elena's Clean already: they only leave Anna", short(plan([3], anna, elena, "clean")), ["move", [], [3], 1, 0, [], false]);
+  check("(J) a picture with no link to Anna (her ★ default, one picked elsewhere) is only added; alone, the drop is an add that says so", [short(plan([1, 4], anna, elena, "clean")), short(plan([4], anna, elena, "clean"))], [["move", [1, 4], [1], 1, 1, [null, null], false], ["add", [4], "Anna"]]);
+  check("(J) inside Anna: her link's path changes, nothing is unlinked; onto the folder where they are: nothing", [short(plan([1, 2], anna, anna, "clean/gym")), short(plan([1], anna, anna, "clean")), short(plan([7], anna, elena, "clean"))], [["move", [1], [], 1, 0, ["clean"], false], "here", "here"]);
+  check("(J) Pictures: as before, the dropped ones are added and nothing leaves; all there: nothing", [short(plan([1, 3, 4], null, elena, "clean")), short(plan([3, 7], null, elena, "clean"))], [["add", [1, 3, 4], null], "here"]);
+  check("(J) the Raw sort starts for a first raw never sorted, in her Raw itself only (the route's rule)", [startsSort([all[4]], "raw"), startsSort([all[4]], "raw/done"), startsSort([all[5]], "raw"), startsSort([{ ...all[4], labels: SORTED }], "raw"), startsSort([all[0]], "raw"), startsSort([all[3]], "raw")], [true, false, false, false, false, false]);
+
+  // the writes, on links in memory
+  const run = async (p: ReturnType<typeof plan>, o: { fail?: "link" | "unlink"; noTrash?: boolean; clean?: "added" | "failed"; miss?: string } = {}) => {
+    const at = new Map(all.map((x) => [x.id, { ...x.paths } as Record<string, string>]));
+    const log: string[] = [];
+    const now = (ids: string[]) => ids.map((x) => ({ id: x, characters: Object.keys(at.get(x)!), paths: { ...at.get(x)! } }));
+    const w: MoveWrites = {
+      link: async (ids, c, path) => {
+        log.push(`link ${ids.length}`);
+        if (o.fail === "link") throw new Error("no");
+        for (const x of ids) if (x !== o.miss) at.get(x)![c] = path;
+        return { items: now(ids), cleanAdded: o.clean === "added" ? [{ id: id(1), character: c, from: null, to: "clean" }] : [], cleanN: o.clean === "added" ? 1 : 0, cleanFailed: o.clean === "failed" };
+      },
+      unlink: async (ids, c) => {
+        log.push(`unlink ${ids.length}`);
+        if (o.fail === "unlink") throw new Error("no");
+        for (const x of ids) delete at.get(x)![c];
+        return { items: now(ids), trash: o.noTrash ? [] : ["t1"] };
+      },
+      patch: () => void log.push("patch"),
+    };
+    const d = await runMove(p as MovePlan, w);
+    return { d, log, toast: moveToastOf(p as MovePlan, d) };
+  };
+  const p3 = plan([1, 2, 3], anna, elena, "clean");
+  const ok = await run(p3);
+  check("(J) the move: linked first, then unlinked; its Undo holds the Trash row and Elena's links as they were", [ok.log, ok.toast, ok.d.undo?.trash, ok.d.undo?.changes.map((c) => [c.from, c.to]), ok.d.undo?.left], [["link 2", "patch", "unlink 3", "patch"], { kind: "ok", title: "3 pictures moved to Elena · Clean" }, ["t1"], [[null, "clean"], ["raw", "clean"]], 3]);
+  const noLink = await run(p3, { fail: "link" });
+  check("(J) the link refused: the one that was there already leaves, the others stay in Anna; no Undo", [noLink.log, noLink.toast, noLink.d.undo], [["link 2", "unlink 1", "patch"], { kind: "err", title: "Moved to Elena · Clean", detail: "2 pictures could not be moved: no" }, null]);
+  const all2 = await run(plan([1, 2], anna, elena, "clean"), { fail: "link" });
+  check("(J) the link refused for all: nothing is unlinked", [all2.log, all2.toast], [["link 2"], { kind: "err", title: LIB_COPY.linkFailed, detail: "no" }]);
+  const both = await run(p3, { fail: "unlink" });
+  check("(J) the unlink refused: in both, said so, no Undo", [both.toast, both.d.undo], [{ kind: "err", title: "3 pictures are in both Anna and Elena", detail: "They could not be taken out of Anna: no" }, null]);
+  const miss = await run(plan([1, 2], anna, elena, "clean"), { miss: id(1) });
+  check("(J) only a picture whose link is in the answer leaves", [miss.d.left, miss.toast], [[id(2)], { kind: "err", title: "Moved to Elena · Clean", detail: "1 picture could not be moved: 1 picture was not linked" }]);
+  const extra = await run(plan([1, 4], anna, elena, "clean"));
+  check("(J) the toast says what could not leave Anna", extra.toast, { kind: "ok", title: "Moved to Elena · Clean", detail: "1 picture only added: not linked to Anna, so nothing to take out" });
+  const done = await run(plan([6], anna, elena, "raw/done"), { clean: "added" });
+  check("(J) onto Elena's Done: the clean outfit that came along is in the toast and in the Undo", [done.toast, done.d.undo?.changes.length], [{ kind: "ok", title: "Moved to Elena · Raw · Done", detail: "Its clean outfit also added to Elena's Clean" }, 2]);
+  check("(J) no Undo when it would not be exact: the clean outfits' follow failed, no Trash row, a Raw sort started", [(await run(plan([6], anna, elena, "raw/done"), { clean: "failed" })).d.undo, (await run(p3, { noTrash: true })).d.undo, (await run(plan([5], anna, elena, "raw"))).d.undo], [null, null, null]);
+  const undoLog: string[] = [];
+  const back = await runMoveUndo(ok.d.undo!, { restore: async (t) => (undoLog.push(`restore ${t.length}`), { restored: 3 }), revert: async (c) => (undoLog.push(`revert ${c.length}`), { skipped: 1, items: [] }), patch: () => void undoLog.push("patch") });
+  check("(J) the Undo: Anna's links back first, then Elena's as they were; a link changed since is counted", [undoLog, back], [["restore 1", "revert 2", "patch"], { missing: 0, skipped: 1 }]);
+  let why = "";
+  let reverted = false;
+  await runMoveUndo(ok.d.undo!, { restore: async () => ({ restored: 0 }), revert: async () => ((reverted = true), { skipped: 0, items: [] }), patch: () => {} }).catch((e: Error) => (why = e.message));
+  check("(J) nothing comes back from the Trash: nothing is taken out of Elena", [why, reverted], [LIB_COPY.undoGone, false]);
+  const body = readFileSync("src/components/library/LibraryBody.tsx", "utf8");
+  check("(J) the wiring: one drop at a time, planned on the open character; the Undo on the toast for UNDO_MS; the unlink without the shell's own Undo toast", [
+    /if \(dropping\.current\) return toast\(/.test(body), /dropPlanOf\(\{ ids, items, open: charFolder, to: c, path \}\)/.test(body), /undo \? \{ ms: UNDO_MS, action:/.test(body), /unlink: unlinkWardrobeItems,/.test(body),
+  ], [true, true, true, true]);
 }
 
 // (I) NEW (LB6b) — the drag image of a drag carrying MORE than one picture: a small stack (the dragged tile's thumbnail in front, two more
@@ -1174,27 +1257,80 @@ const actsOf = (x: string) => [...between(x, '<div class="acts libp-acts">', '</
     dragStackOf([own.id, P[0].id], [own, ...all], own.id).thumbs[0], count(pg, `src="${t(P[0])}"`) === 1, count(pg, `src="${t(P[3])}"`) === 1,
   ], [`${BRAND.storageUrl}/cdn-cgi/image/width=200,quality=78,format=auto/wardrobe/u/outfit/a.jpg`, true, true]);
   const bodySrc = readFileSync(new URL("../src/components/library/LibraryBody.tsx", import.meta.url), "utf8");
-  const ghostSrc = bodySrc.split("export function dragGhostOf")[1]?.split("\n}\n")[0] ?? "";
+  const ghostSrc = readFileSync(new URL("../src/components/ui/dragGhost.ts", import.meta.url), "utf8").split("export function dragGhostOf")[1] ?? ""; // SD1 REPIN (2026-12-14): the ghost lives in ui/dragGhost (Saved's drag shares it), same element, same rules
   const dragSrc = bodySrc.split("const dragTile = ")[1]?.split("\n  };\n")[0] ?? "";
   check("(I) the wiring: the drag still carries the selection (LB6); past one picture the ghost is built, appended, handed to setDragImage(ghost, 48, 85) and removed on the next frame; no state", [
     /const ids = selecting && sel\.has\(id\) \? \[\.\.\.sel\] : \[id\];/.test(dragSrc),
-    /if \(ids\.length > 1\) \{\s*const ghost = dragGhostOf\(dragStackOf\(ids, items, id\)\);\s*document\.body\.appendChild\(ghost\);\s*e\.dataTransfer\.setDragImage\(ghost, 48, 85\);\s*requestAnimationFrame\(\(\) => ghost\.remove\(\)\);\s*\}/.test(dragSrc),
+    /if \(ids\.length > 1\) showDragStack\(e\.dataTransfer, dragStackOf\(ids, items, id\)\);/.test(dragSrc) && /const ghost = dragGhostOf\(stack\);\s*document\.body\.appendChild\(ghost\);\s*dt\.setDragImage\(ghost, 48, 85\);\s*requestAnimationFrame\(\(\) => ghost\.remove\(\)\);/.test(ghostSrc),
     /\bset[A-Z]\w*\(/.test(dragSrc.replace(/setData|setDragImage/g, "")), /use(State|Effect|Ref)\b/.test(ghostSrc),
   ], [true, true, false, false]);
-  check("(I) the builder: the ghost .lib-drag-ghost (aria-hidden), one .t per thumbnail (--i its place, back to front) with the picture, the .n badge = the count", [
-    /ghost\.className = "lib-drag-ghost";/.test(ghostSrc), /ghost\.setAttribute\("aria-hidden", "true"\);/.test(ghostSrc), /for \(let i = stack\.thumbs\.length - 1; i >= 0; i--\)/.test(ghostSrc),
+  check("(I) the builder: the ghost .ui-drag-ghost (aria-hidden), one .t per thumbnail (--i its place, back to front) with the picture, the .n badge = the count", [
+    /ghost\.className = "ui-drag-ghost";/.test(ghostSrc), /ghost\.setAttribute\("aria-hidden", "true"\);/.test(ghostSrc), /for \(let i = stack\.thumbs\.length - 1; i >= 0; i--\)/.test(ghostSrc),
     /t\.className = "t";\s*t\.style\.setProperty\("--i", String\(i\)\);/.test(ghostSrc), /img\.src = stack\.thumbs\[i\];/.test(ghostSrc), /n\.className = "n";\s*n\.textContent = stack\.count\.toLocaleString\("en-US"\);/.test(ghostSrc),
   ], [true, true, true, true, true, true]);
-  const css = cssOf("src/components/library/library.css");
+  const css = cssOf("src/components/ui/dragGhost.css");
   // RD1k REPIN (12-12): the ghost's own rules only (the file's later rules — All outfits' cards, .box.hov{opacity:0} — are not the ghost)
-  const ghostCss = (css.match(/\.lib-drag-ghost[^{]*\{[^}]*\}/g) ?? []).join("\n");
+  const ghostCss = (css.match(/\.ui-drag-ghost[^{]*\{[^}]*\}/g) ?? []).join("\n");
   // DS1 (2026-11-27) repin: the count badge is a tag, radius 4 (var(--r-icon)) — no circles but switches
-  check("(I) library.css: off-screen and painted (fixed at top:-1000px, never display:none); 96 × 171 thumbs (9:16 — the desktop tiles' shape), radius 6, the hairline edge + the tiles' lift, 6 px right / up a place; the badge 20 px, radius 4, 11/600 tabular, ink on --m-solid", [
-    /\.lib-drag-ghost\{position:fixed;left:0;top:-1000px;width:128px;height:211px;pointer-events:none;/.test(css), /display:\s*none|visibility:\s*hidden|opacity:\s*0/.test(ghostCss),
-    /\.lib-drag-ghost \.t\{position:absolute;left:calc\(8px \+ var\(--i\) \* 6px\);top:calc\(22px - var\(--i\) \* 6px\);width:96px;height:171px;box-sizing:border-box;border-radius:6px;overflow:hidden;background:#fff;\s*box-shadow:0 0 0 1px var\(--m-edge-2\),var\(--m-lift\)\}/.test(css),
-    /\.lib-drag-ghost \.t img\{display:block;width:100%;height:100%;object-fit:contain\}/.test(css),
-    /\.lib-drag-ghost \.n\{[^}]*min-width:20px;height:20px;[^}]*border-radius:var\(--r-icon\);[^}]*background:var\(--m-solid\);color:var\(--m-ink\);[^}]*font-size:11px;font-weight:600;[^}]*font-variant-numeric:tabular-nums/.test(css),
+  check("(I) dragGhost.css: off-screen and painted (fixed at top:-1000px, never display:none); 96 × 171 thumbs (9:16 — the desktop tiles' shape), radius 6, the hairline edge + the tiles' lift, 6 px right / up a place; the badge 20 px, radius 4, 11/600 tabular, ink on --m-solid", [
+    /\.ui-drag-ghost\{position:fixed;left:0;top:-1000px;width:128px;height:211px;pointer-events:none;/.test(css), /display:\s*none|visibility:\s*hidden|opacity:\s*0/.test(ghostCss),
+    /\.ui-drag-ghost \.t\{position:absolute;left:calc\(8px \+ var\(--i\) \* 6px\);top:calc\(22px - var\(--i\) \* 6px\);width:96px;height:171px;box-sizing:border-box;border-radius:6px;overflow:hidden;background:#fff;\s*box-shadow:0 0 0 1px var\(--m-edge-2\),var\(--m-lift\)\}/.test(css),
+    /\.ui-drag-ghost \.t img\{display:block;width:100%;height:100%;object-fit:contain\}/.test(css),
+    /\.ui-drag-ghost \.n\{[^}]*min-width:20px;height:20px;[^}]*border-radius:var\(--r-icon\);[^}]*background:var\(--m-solid\);color:var\(--m-ink\);[^}]*font-size:11px;font-weight:600;[^}]*font-variant-numeric:tabular-nums/.test(css),
   ], [true, false, true, true, true]);
+  check("(I) SD1: the Library's page loads the ghost's stylesheet; library.css keeps no copy of it", [
+    readFileSync("src/app/(app)/library/page.tsx", "utf8").includes('import "@/components/ui/dragGhost.css";'), cssOf("src/components/library/library.css").includes("drag-ghost"),
+  ], [true, false]);
+}
+
+// (K) NEW (FL3, 2026-12-14) — Added by: who added the pictures, one person, in a dropdown; the Library has no other filter
+{
+  const ADAM_P = TEAM.people[1].id;
+  const GONE = "f0000000-0000-4000-8000-0000000000f3"; // someone the team no longer has
+  const ADMIN = { id: "f0000000-0000-4000-8000-0000000000f4", name: " Admin " };
+  const SHARED: TeamSeed = { ...TEAM, account: ADMIN, people: [ADMIN, ...TEAM.people] };
+  const SEAT: TeamSeed = { ...TEAM, people: [...TEAM.people, { ...ADMIN, name: "Admin " }] }; // a seat of its own, the account is a person's
+
+  // the URL
+  const read = (qs: string) => readLibraryUrl(new URLSearchParams(qs));
+  const url = { folder: null, kind: "outfit" as const, q: "tee", who: [DANIEL_P] };
+  check("(K) the URL there and back, in Pictures and in her folder", [read(librarySearch(url)), read(librarySearch({ ...url, folder: E, kind: null })).who], [url, [DANIEL_P]]);
+  const OLD = ["", "kind=outfit&q=tee", `folder=${encodeURIComponent(E)}&q=tee`];
+  check("(K) an address without a person: read without a `who` key, written back the same", OLD.map((qs) => ["who" in read(qs), librarySearch(read(qs)) === new URLSearchParams(qs).toString()]), OLD.map(() => [false, true]));
+  check("(K) FL2's `model` and `when` are ignored and dropped, `unknown` too", [read(`model=${ELENA},none&when=today&who=unknown,bob`), librarySearch(read(`model=${ELENA}&when=7d&who=unknown,${DANIEL_P}`))], [{ folder: null, kind: null, q: "" }, `who=${DANIEL_P}`]);
+
+  // the page
+  const btn = (html: string) => (html.match(/<button[^>]*data-control="added-by">.*?<\/button>/) ?? [""])[0];
+  const team = (qs: string, seed = TEAM, props = {}) => page(qs, props, seed);
+  const plain = team("");
+  check("(K) the page: one dropdown, between the search and Upload, unlit, explained on hover; no Filters button, no native list", [
+    count(plain, 'data-control="added-by"'), plain.indexOf('placeholder="Search the library"') < plain.indexOf('data-control="added-by"') && plain.indexOf('data-control="added-by"') < plain.indexOf(">Upload<"), text(btn(plain)),
+    btn(plain).includes(`class="tr-drop" title="${LIB_COPY.addedByTip}" aria-haspopup="menu" aria-expanded="false"`), count(plain, 'data-control="filters"'), count(plain, "<select"),
+  ], [1, true, "Added by", true, 0, 0]);
+  const heads = (html: string) => [...html.matchAll(/(\d+) pictures?</g)].map((m) => Number(m[1]));
+  const his = team(`folder=${encodeURIComponent(E)}&who=${DANIEL_P}`), all = team(`folder=${encodeURIComponent(E)}`);
+  const treeOf = (html: string) => text(between(html, '<nav class="lib-tree libp-tree" aria-label="Folders">', "</nav>"));
+  check("(K) Daniel's in Elena's folder: lit with his initial and his name; fewer pictures, each his; the tree still counts everything", [
+    btn(his).includes('class="tr-drop on"') && btn(his).includes('<i class="av who" aria-hidden="true">D</i>'), text(btn(his)), count(his, "data-id=") < count(all, "data-id=") && count(his, "data-id=") === count(his, 'title="Added by: Daniel'), treeOf(his) === treeOf(all), heads(his).length > 0,
+  ], [true, "DDaniel", true, true, true]);
+  const same = (qs: string, seed: TeamSeed) => [text(btn(team(qs, seed))), count(team(qs, seed), "data-id=") === count(team("", seed), "data-id=")];
+  check("(K) nobody filters unseen: unknown, the shared login, someone gone, FL2's other filters → everyone", ["who=unknown", `who=${ADMIN.id}`, `who=${GONE}`, `model=${ARIA}&when=today`].map((qs) => same(qs, SHARED)), Array(4).fill(["Added by", true]));
+  check("(K) « admin » is never listed: the account's own row, or a seat of its own (its address filters nothing); everyone else is", [
+    ...[SHARED, SEAT].map((t) => peopleRowsOf(t).map((r) => r.key)), same(`who=${ADMIN.id}`, SEAT),
+  ], [TEAM.people.map((p) => p.id), TEAM.people.map((p) => p.id), ["Added by", true]]);
+  check("(K) several ids: the first one in the list", [text(btn(team(`who=unknown,${ADMIN.id},${GONE},${DANIEL_P},${ADAM_P}`, SHARED)))], ["DDaniel"]);
+  check("(K) without a team no dropdown, and a link's person filters nothing", [btn(page(`who=${DANIEL_P}`)), count(page(`who=${DANIEL_P}`), "data-id=") === count(pg, "data-id=")], ["", true]);
+  const EVE = { id: GONE, name: "Eve" }; // in the team, added nothing
+  const nothing = team(`who=${EVE.id}`, { ...TEAM, people: [...TEAM.people, EVE] });
+  check("(K) nothing left: « Nothing matches » with Clear filters, never the folder's empty line", [count(nothing, "data-filters-none"), text(between(nothing, '<div class="flt-none"', "</div>")), count(nothing, LIB_COPY.nothingLinked)], [1, "Nothing matchesClear filters", 0]);
+  check("(K) All outfits has it, the phone's page and its All outfits have it, the pick window does not", [
+    count(team("folder=all-outfits"), 'data-control="added-by"'), count(team("", TEAM, { phone: true }), 'data-control="added-by"'), count(team("folder=all-outfits", TEAM, { phone: true }), 'data-control="added-by"'), count(html + none + winPhone, 'data-control="added-by"'),
+  ], [1, 1, 1, 0]);
+  check("(K) her character page has none", /AddedByDrop|\bwho:/.test(readFileSync("src/components/library/CharacterFolder.tsx", "utf8")), false);
+  const body = readFileSync("src/components/library/LibraryBody.tsx", "utf8");
+  check("(K) an upload clears the search and the person, so the new pictures are in view", /async function addFiles\([\s\S]{0,700}?if \(nav && who\) nav\.go\(\{ q: "", who: null \}\);/.test(body), true);
+  check("(K) the words", [LIB_COPY.addedBy, LIB_COPY.everyone, LIB_COPY.addedByTip], ["Added by", "Everyone", "Show only the pictures one person added"]);
+  check("(K) the page loads the stylesheets of the dropdown and of « Nothing matches »", ["trending/trending.css", "ui/filters/filters.css"].map((f) => readFileSync("src/app/(app)/library/page.tsx", "utf8").includes(`import "@/components/${f}";`)), [true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

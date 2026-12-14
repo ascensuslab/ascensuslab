@@ -110,7 +110,7 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   total counts, a reel in a folder and its subfolder counted once), the rules (`createRule`, `renameRule`,
   `moveFolderRule` — the depth cap counts the moved subtree's height), paths (`splitPath`, `findByPath`), the list
   (`groupSaves` → one entry per reel, its saves newest first; `filterEntries` Type · Character (the save's) · search
-  (handle, caption, note); `sortEntries` saved newest · posted newest · length), the URL, the routes' body readers.
+  (handle, caption, note); `sortEntries` saved newest · the Trending Hub's four (SV1) · posted newest · length), the URL, the routes' body readers.
 - `src/lib/saved/store.ts` (server): `tree`, `holding` (the picker's "Already here"), `savedCounts` / `withSaved`
   (Trending's bookmark — one `in(...)` per page on GET /api/trending and a profile's reels / posts), `listSaved` (the items
   through `stored.ts itemOut` + `withCopies` — Done per character, our copies and the chips come as on Trending; deleted
@@ -188,12 +188,60 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   hover-to-select"; `src/lib/ui/useHold.ts` `usePaint`): a mouse press on a reel's picture (or its box) that moves past
   8 px PAINTS — the first reel takes the opposite of its state (out of the mode: the mode on with it), every reel the
   pointer enters takes the same (never toggled back, each once), the release ends it, its click swallowed (no lightbox);
-  a carousel is skipped. The cell's drag onto a folder is kept: a press that moves before the hold's 450 ms is a paint
-  (the browser's drag refused at its start); held first, the drag carries the reel / the set as before; the line under
-  the picture drags as before. Touch: unchanged (a drag scrolls, the hold enters). The mode is on only while something is
+  a carousel is skipped. Where a tile is also dragged onto a folder, which of the two a press does: SD1, the next point. Touch: unchanged (a drag scrolls, the hold enters). The mode is on only while something is
   picked: unpicking the last reel (a click, a paint, Clear — the phone's too — Remove, Move to…, the Copy sheet's last ×)
   ends it at once — the set bar goes, the hover boxes are back. Saved › Trash paints too (any row) and keeps an empty set
   (the hint; nothing to leave). Walk: `design/showcase/sp1-walk.mjs`.
+- **Drag the selection onto a folder** (SD1, 2026-12-14 — Adam: select 24 outputs, press on one, drag them onto another
+  folder; desktop, mouse). One rule for reels and outputs (`src/lib/ui/useHold.ts` `dragAction`): a SELECTED tile's picture,
+  moved at once or after a hold → drags the whole selection, reels and outputs together; its **checkbox** (a 28 px target)
+  → paints (unselects); an UNSELECTED tile moved before 450 ms → paints (selects), held first → drags alone (the rest stays
+  picked); the line under a reel drags. A mouse held still on a selected tile changes nothing: its release is a click. More
+  than one item shows the Library's stack with its count (`components/ui/dragGhost.ts`; a video = its still).
+  The tree: the folder under the drag is lit, a closed one held over for 600 ms opens; All saved and Trash are no targets.
+  The drop (`savedView.dropPlanOf`) = the set bar's Move to…: the same groups (Include subfolders: each out of its own
+  folder), the save guard's question, toasts and counts; from All saved it saves there too. Everything already there:
+  "Already in Elena", nothing sent. Done → the dropped items leave the selection; failed → the selection is kept, the toast
+  says so. **Undo** (10 s, a drop's toast and Move to…'s): only when every item moved and none was already there — the
+  route answers counts, not which. Golden: `saved:golden` and `feed:ui-golden` (sd1); the gesture in a browser on fake data:
+  `scripts/saved-drag-walk.mts`.
+- **Filters** (FL1, 2026-12-14): one button after the search, its number = how many are on; a popover (Feed filter's look),
+  on the phone the same sections in the filter sheet. ANDed with each other and with Type · Character · search:
+  | Section | Keeps | URL |
+  | --- | --- | --- |
+  | Person (team mode) | `Saved by`: an item this person saved · `Made by`: an output they generated. A dropdown unfolding in place (FL3): Everyone, the live team, the removed people the items name; never the shared login (anyone named "admin", live or removed) | `who=<id>`, `by=made` |
+  | Outputs | Photos · Videos (outputs only) | `kind=photo` `video` |
+  | Content Tracker (when connected) | Sent = there or on its way · Not sent yet = never sent or failed (outputs only, per file: the tile's mark) | `ct=sent` `unsent` |
+  | Remade | Already remade = marked Done OR the ✦ number > 0 · Not remade yet; With: any character or one (saves from Trending only) | `remade=yes` `no`, `with=<character>` |
+  | Saved | Any time · Today · Last 7 days · Last 30 days, the viewer's local days | `when=today` `7d` `30d` |
+  The rules: `model.ts` `entryPasses` / `outputPasses` / `ctPasses` (pure). `Saved by` and the date must be answered by the
+  SAME save, and the tile and its opened item sign that save. While Remade is on, a tile's Done mark speaks for the `With`
+  character. An item whose answer is not read yet (or whose read failed) is left out and counted: "3 not checked yet". A link
+  naming a section the account doesn't have (solo, no Content Tracker), or a person not in the list, filters nothing there; several
+  people (an address of before FL3): the first one in the list. Any of them = every page read
+  first (`windowedList`). The folder pane's counts don't move. The route and the MCP's `list_saved` know none of them.
+  Data: `started_by` beside `saved_by` on the list's output rows (team accounts); the runs, marks and Content Tracker states
+  the page already reads; only Remade adds a request (POST `/api/originals`, the list's runs at once, while it is on).
+  Parts: `components/ui/filters/`, `lib/filters/` (`people.ts` is the Library's too). Golden: `saved:golden` (fl1); in a browser on
+  fake data: `scripts/saved-filters-walk.mts`.
+- **Sort (SV1, 2026-12-14; `docs/changes/2026-12-14-sv1-saved-sort.md`):** Saved newest (default, never in the URL) · Trending now
+  (`sort=trending_now`) · Trending (all time) (`trending`) · Most viewed (`views`) · Most liked (`likes`) · Posted newest (`posted`) ·
+  Length (`length`); each row has its line on hover (`components/saved/savedSort.ts`), the phone's sheet one chip each. The four middle
+  ones are the Trending Hub's: `model.sortEntries` calls `lib/trending/order.ts` `orderIds` (multiplier × engagement nudge, worn by age
+  for Trending now; views per hour when no save in the list has a multiplier) on `item.stats`, the numbers the tile shows: the stored
+  Hub row's, read with the list. A picture = its post's. Without the number: last; ties: saved newest. Outputs have no numbers: they
+  stay in their own block, saved newest. Posted newest = the Hub's Latest (SV2):
+  a reel by `stats.posted_at`, else the day it was added; an output by the day it was made.
+- **The four Hub sorts are ordered by the server (SV3, 2026-12-14; `docs/changes/2026-12-14-sv3-saved-fast-rank.md`):** `GET /api/saved/items?sort=…&order=1`
+  = the first page + the whole order as ids (`model.SavedRank`), made by `store.rankSaved` from light columns (`db.rankRows`) with the model's own
+  functions, Type / Character / search applied; `POST /api/saved/page` = the next pages by those ids; `POST /api/saved/viral` = the ↗ after the
+  tiles (Most viewed / Most liked). The grid (`useSavedRank`, `savedRank.ts`) shows `SavedWait`'s skeleton until the order is in, never another
+  order first; a list loaded whole is ordered in the browser. The popover's filters stay the browser's. Goldens: `saved-rank:golden`.
+- **The ↗ of a followed profile's reel (SV2, 2026-12-14; `docs/changes/2026-12-14-sv2-saved-viral.md`):** the mirror sends none, so the
+  list's read computes the Hub's own number (`db.viral` → `lib/trending/libraryHistory.ts`: the profile's whole library through
+  `stored.ts readLibraryRows`, `libraryMultipliersRaw`, rounded to 0.1 as the badge) and puts it in `item.stats.viral_multiplier`: the
+  tile shows it, both Trending sorts rank on it. It comes WITH the page (SV3: after the tiles under Most viewed / Most liked). A multiplier the mirror sent is kept; no views, a
+  profile no longer followed or a failed read → none. Libraries are kept 10 min per server instance and shared between instances (SV3, Next's data cache: fresh 30 min, ≤ 24 h old); Server-Timing's `viral` says the cost.
 - Empty: "Save reels from Trending Hub into folders of your own. Nothing is copied twice." + New folder; an empty folder
   "Nothing in this folder yet." (LT1, 2026-11-04: the page is named "Trending Hub" wherever a user reads it.)
 - **Pages (LT1, 2026-11-04):** the tab reads the list in pages of 120 in the default order (the server reads only that
@@ -215,7 +263,7 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   state. The outputs open in a second lightbox (the Feed's variant; `In:` · Move to… · Remove, Save to… above them).
   Counts: the pane and the header's meta take both kinds (`{n} saved in {m} folders`; one kind alone → that one); the
   grid's line `{r} reels · {o} outputs` (SV4: `(n files)` added when they differ); Type gains **Outputs**. The phone: the same block under the reels.
-  Drag an output tile onto a folder: not built (Move to… does it).
+  Drag an output tile onto a folder: SD1 (above).
 - Phone: a 44 px bar (the folder button → a sheet with the pane), 2-up tiles (Squares crops them 1:1), the filter sheet
   behind the corner control's Filter (VT2 — Sound and Select left the bar).
 - **A picture saved alone (PI1, 2026-10-28):** one tile showing THAT picture (`media[slide]`; SV2b: its own stored file
@@ -241,12 +289,13 @@ panel") with Saved's own verbs; no designer drawing of Saved (§9) — the same 
 - **Desktop** (`TrendingSelect` `ActionSetBar` + `ToolsSaved`): the selection pill (Select all {n} · `{n} selected` — its
   title the set in words, `5 reels and 2 outputs` — · ×) · the tools pill, icon buttons with full-word tooltips and the
   count: **Move to a collection** (the picker under it) · **Download {n} originals** (DL1's two runs, off and aria-busy
-  while one runs) · **Copy {n} ids** (the entries' ids) · **Remove {n} from this collection** (All saved: **Remove {n} from
-  Saved**; the trash glyph) · the black **Do in the Studio** (no price; off at .4 when the set holds nothing the Studio
+  while one runs) · **Copy {n} ids** (the entries' ids) · **Remove from folder** (All saved: **Remove from
+  Saved**; RS1, 2026-12-14: in words, a bookmark with a minus — never the trash glyph, which means delete; its hover says
+  where the selection stays, `removeSayOf`: All generations, the Trending Hub; under 1320 px the icon alone) · the black **Do in the Studio** (no price; off at .4 when the set holds nothing the Studio
   takes — outputs only) · Done. The underlined Move to… / Remove / Download, the black `Copy n reels… ≈ $x` and its
   price are gone.
-- **The phone** (`PhoneActionBar`): Move · Download · Remove as 44 × 48 icon buttons + the black Do in the Studio (Copy ids
-  stays off at 390, as SV1 had it); the summary line keeps `{n} selected` · Select all · Done.
+- **The phone** (`PhoneActionBar`): Move · Download as icon buttons 48 high on a first line, then Remove in words beside the
+  black Do in the Studio (RS1: two lines, 136 high; Copy ids stays off at 390, as SV1 had it); the summary line keeps `{n} selected` · Select all · Done.
 - **Do in the Studio** opens the Studio panel (`trending/panel/StudioPanel`, src `saved`): a reel goes to Wan 3.0 (several →
   `/studio/wan?reels=…&for=&src=saved`, the bulk; one → `/studio/wan?reel=…&for=`), a picture saved alone to Image
   (`/studio/image?photo=trending:<id>#<n>`), a whole post to Carousel (`/studio/carousel?photo=trending:<id>`) — Image and
@@ -334,8 +383,22 @@ there: her Generations, else her folder) · [Save to Elena anyway] · **[Cancel]
 back to the folder list). Several at once: one question, « 3 of 5 were made for Katzu. ». A move says « Move … »; a
 move inside her own folder never asks. No question: the same character, a free folder, an unknown / deleted character,
 anything that is no output (reels, a post's pictures, uploads). The rows' characters and the names are read in the
-browser as the picker opens (`useSaveGuard.ts`; a failed read = no question). Pure rule: `src/lib/saved/saveGuard.ts`;
+browser as the picker opens (`useSaveGuard.ts`; a failed read = no question). SD1 (2026-12-14): outputs DROPPED on a
+folder of the pane have no picker, so the page asks the same question itself (Cancel = nothing moves, the selection kept). Pure rule: `src/lib/saved/saveGuard.ts`;
 golden `npm run save-guard:golden`; `docs/changes/2026-12-13-sg1-save-guard.md`.
+
+## Each model's folder (SG2, 2026-12-14 — one save, several models)
+Adam: a selection of several models' outputs had to go into ONE folder. In the Saved picker, a save of outputs made for
+two live characters or more (with a folder each) shows one row above the folders: « Each model’s folder », with the split
+under it (« Aria 20 · Katzu 14 · Anna 12 »). Each output goes to the default folder of the model it was made for
+(`saveGuard.herSaveFolderOf`: her Generations, else her folder). Outputs with no known character, or whose character has
+no folder, stay out, and the row says so (« 3 without a model folder stay out »). Picked from the start until the user
+picks another row; hidden while « Find a folder » is in use. No SG1 question. One save per model, in sequence: one that
+fails shows its error and the picker stays open; Save again never saves an output twice. The toast: « Saved 46 to 3 models’
+folders », the split and what stayed out, Open → Saved. The Content Tracker's « Choose a folder » offers it only when
+nothing stays out (its send goes on as if every file was saved). One model, a move, reels, a post's pictures: the picker
+as before. Pure rule: `src/lib/saved/saveSplit.ts`; golden `npm run save-guard:golden` (section E);
+`docs/changes/2026-12-14-sg2-each-model-folder.md`.
 
 ## Saved as a source
 - The Studio's clip picker: Trending · **Saved** · Library · History · Upload — the folder menu over the grid (a folder
@@ -385,7 +448,7 @@ counts as the tree does. Before phase-bq a picture is refused in the pictures' w
   made or renamed elsewhere shows on the next visit without a reload.
 
 ## Goldens
-`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations; SV3a 288 — section (v): loops, moves onto duplicates, a gone character's folder; SV3b 295 — section (w): what a number counts, an edit's folder, the Feed's fresh folder list; SV4 299 — section (x): every count says its unit) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
+`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations; SV3a 288 — section (v): loops, moves onto duplicates, a gone character's folder; SV3b 295 — section (w): what a number counts, an edit's folder, the Feed's fresh folder list; SV4 299 — section (x): every count says its unit; RS1 + 3 in (x); FL1 354, FL3 356 — section (fl1): the Filters) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
 `studio:ui-golden` SV1 · `shell:golden` (the eight tabs, the phone switch).
 
 ## Not done / open
@@ -400,7 +463,7 @@ counts as the tree does. Before phase-bq a picture is refused in the pictures' w
   120, more on scroll. Open: `withCopies` (src/lib/trending/copies.ts — not LT1's) still reads `trending_copies` in chunks
   one after the other (2 for a page; 17 when a filter loads everything).
 - SO1 not built: a saved mark on the Feed's tiles and an `In:` row in the Feed's lightbox (only the Saved tab shows where an
-  output sits); drag an output tile onto a folder (Move to… does it); History's lightbox (it shows failed rows too); a
+  output sits); ~~drag an output tile onto a folder~~ (SD1, 2026-12-14); History's lightbox (it shows failed rows too); a
   folder's outputs on Trending's profile pages; the Studio as a source of saved outputs. The outputs' tiles read no
   workflow runs (`NO_RUNS`, as the Trash): their names and ids are the row's own ("Wan-3.0-Prime …", `bfb8`), not the
   Feed's run grouping ("Video · Wan 3.0", `135e/c-002`), and the lightbox has no Open workflow row — `useFeedRuns` would
@@ -465,7 +528,7 @@ its Failed pill as before); a running row stays until it settles — when it fai
   for every tile, mouse and touch alike): 450 ms held still on a finished output enters Select mode with its row picked
   (no lightbox; the click after the hold is swallowed); in the mode a hold is a click (a toggle — Saved › Trash, always
   selecting, the same); a short press opens as before; a touch press that moves more than 8 px (a scroll) does nothing —
-  a mouse one paints (SP1, above); a running output: nothing. No long-press menu / text selection / image drag on the tiles (feed.css). Walk:
+  a mouse one paints (SP1, above; in Saved it may drag: SD1); a running output: nothing. No long-press menu / text selection / image drag on the tiles (feed.css). Walk:
   `design/showcase/hs1-walk.mjs`.
 - The filter's Status is Finished · Running (Failed went — a failed row is never in the Feed).
 

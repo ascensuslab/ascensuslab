@@ -4,7 +4,12 @@
 // with the service key is present (skipped otherwise).                    npm run feed:lite-golden (exit 0 = passed)
 import { existsSync, readFileSync } from "node:fs";
 import { LITE_ROW_COLUMNS, ROW_COLUMNS, isLiteParams, mergeRows, type GenRow, type Job } from "@/lib/jobs";
-import { feedItemsOf, lightboxItemsOf, type FeedItem } from "@/components/feed/feedItems";
+import { feedItemsOf, feedJobsOf, lightboxItemsOf, type FeedItem } from "@/components/feed/feedItems";
+import { runCostText } from "@/components/models/modelsView";
+import { exportEntries } from "@/lib/exportEntries";
+import { readRunParams } from "@/lib/models/types";
+import { rowUsd, wanAtlasUsd } from "@/lib/useSpend";
+import { isWanRow as isSettleRow } from "@/lib/wanSettle";
 import { rowCharacterOf } from "@/lib/saved/model";
 import { quickSaveHomeOf } from "@/components/feed/useSavedMarks";
 
@@ -95,6 +100,36 @@ eq("B2 a lite row is lite; a row with no run is left as it is", [isLiteParams(li
   const wholeW = lightboxItemsOf(feedItemsOf(mergeRows([], [fixtures[1]]), new Map()), []);
   const liteW = lightboxItemsOf(feedItemsOf(mergeRows([], liteRows([fixtures[1]])), new Map()), []);
   eq("B4 lite: no Made from; whole: Made from as read", [lite[0].sources.length, liteW[0].sources.length, whole[0].sources.length + wholeW[0].sources.length > 0], [0, 0, true]);
+}
+
+// ── L · SV9 (2026-12-14): a finished LatentSync row as the database holds it — its params.run has no endpoint and no
+//    estimate — is a Feed tile, whole and lite; its final:false twin is not; a run that says nothing stays unread ──
+{
+  const S = "https://storage.ascensuslab.com";
+  const lip = (id: string, final: boolean): GenRow => ({
+    id, provider_job_id: null, status: "completed", prompt: "Dubbing + Lip-sync · LatentSync", mode: "model", model: "wavespeed-ai/latentsync",
+    params: {
+      run: { model: "wavespeed-ai/latentsync", name: "LatentSync · WaveSpeed", kind: "video", task: "lipsync", inputs: { video: `${S}/uploads/u/reel.mp4`, audio: `${S}/uploads/u/dub.mp3` }, characterId: "c1" },
+      workflow: { key: "lipsync", final, runId: "22222222-0000-4000-8000-000000000001", stepId: "33333333-0000-4000-8000-000000000001", attempt: 1 },
+      creditCost: 0,
+    },
+    image_urls: [`${S}/generations/u/lip/r.mp4`], error: null, created_at: at(8), completed_at: at(9), character_id: "c1",
+  });
+  const fin = lip("00000000-0000-4000-8000-000000000005", true);
+  const step = lip("00000000-0000-4000-8000-000000000006", false);
+  const { a, b } = compare("L1 LatentSync", [fin], liteRows([fin]));
+  eq("L2 one finished video tile, whole and lite", [a, b].map((l) => l.map((i) => [i.job.dbId, i.status, i.video, i.url, i.name])), Array(2).fill([[fin.id, "done", true, fin.image_urls![0], "LatentSync · WaveSpeed"]]));
+  eq("L3 the Feed's cards: the final one only", [[fin, step], liteRows([fin, step])].map((r) => feedItemsOf(feedJobsOf(mergeRows([], r)), new Map()).map((i) => i.job.dbId)), [[fin.id], [fin.id]]);
+  const lb = lightboxItemsOf(a, a)[0];
+  eq("L4 the Lightbox: no plain input listed (a recipe step: Made from is its run's original, SB2), the model, no Cost line (no price known), no $0.00", [lb?.sources.length, lb?.info.find((r) => r.label === "Model")?.value, lb?.info.some((r) => r.label === "Cost"), JSON.stringify(lb ?? null).includes("$0")], [0, "LatentSync · WaveSpeed", false, false]);
+  eq("L5 the Playground's cost words: per run", runCostText({ status: "done", params: fin.params }), "per run");
+  const money = { mode: "model", prompt: fin.prompt, params: fin.params, image_urls: fin.image_urls };
+  eq("L6 the spend: nothing added (no figure on the row)", [rowUsd(money), wanAtlasUsd(money)], [0, 0]);
+  eq("L7 the export: its one file, a video", exportEntries([{ id: fin.id, output: null }], new Map([[fin.id, fin]]), new Map(), new Map([["c1", "Aria"]])).entries.map((e) => [e.url, e.job, e.output]), [[fin.image_urls![0], fin.id, 1]]);
+  const r = (fin.params as Obj).run as Obj;
+  const bad = [{ ...r, model: "" }, { ...r, inputs: null }, { ...r, kind: "mesh" }, { ...r, kind: undefined }, { ...r, endpoint: "embed" }];
+  eq("L8 no model · no inputs · an unknown or no kind · an unknown endpoint: still unread", bad.map((x) => readRunParams({ run: x })), bad.map(() => null));
+  eq("L9 the settle leaves such a row alone, as before", [isSettleRow({ provider_job_id: null, params: fin.params }), isSettleRow({ provider_job_id: null, params: { run: run() } })], [false, true]);
 }
 
 // ── C · merging: whole over lite, lite over whole ──

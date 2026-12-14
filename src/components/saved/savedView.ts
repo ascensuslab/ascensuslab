@@ -1,6 +1,7 @@
 // Saved — the views' pure parts (docs/SAVED.md). Client-safe; the goldens render from them.
 
-import { MAX_DEPTH, PATH_SHOWN, SAVED_COPY, findByPath, flatTree, searchTree, splitPath, subtreeIds, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
+import { runsOf, type OriginalUses } from "@/lib/originals";
+import { MAX_DEPTH, SAVED_COPY, findByPath, flatTree, searchTree, splitPath, subtreeIds, type SavedEntry, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
 
 /** `her` (CF1) = a character's folder (drawn with the person glyph, as the Library's) */
 export type PickerRow = { id: string; name: string; path: string; level: number; count: number; kids: boolean; open: boolean; already: boolean; disabled: boolean; her?: boolean };
@@ -183,4 +184,81 @@ export function outSavesOf(sel: ReadonlySet<string>, all: readonly OutTile[], sh
   }
   const allN = new Set(shown.filter((t) => t.can).map((t) => t.row)).size;
   return { rows, n: rows.length, hidden: rows.filter((r) => !visible.has(r)).length, allN, files: picked.length };
+}
+
+// ── SD1 (2026-12-14): a drag onto a folder of the pane carries the whole selection, reels and outputs alike ──
+/** what a drag carries: entries (a reel, a post, a picture `<id>#<n>`) and output rows (saves) */
+export type DragItems = { ids: string[]; outputs: string[] };
+export const SAVED_DROP_COPY = {
+  /** dropped on the folder where everything already sits: nothing is sent, the selection stays */
+  here: (path: string) => `Already in ${path}`,
+  undo: "Undo",
+  /** the Undo done: back to the one folder, or each to its own */
+  movedBack: (paths: readonly string[]) => (paths.length === 1 ? `Moved back to ${paths[0]}` : `Moved back to their ${paths.length} folders`),
+  notMovedBack: "Not moved back",
+  /** a drop that failed */
+  kept: "Your selection is kept.",
+} as const;
+
+/** the drag's payload (SavedTree DRAG_TYPE) and back; anything else reads as nothing */
+export const dragDataOf = (d: DragItems): string => JSON.stringify(d);
+export function readDragData(raw: string): DragItems {
+  const list = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string" && !!v) : []);
+  try {
+    const d = JSON.parse(raw) as { ids?: unknown; outputs?: unknown } | null;
+    return { ids: list(d?.ids), outputs: list(d?.outputs) };
+  } catch {
+    return { ids: [], outputs: [] };
+  }
+}
+
+/** what dragging a tile carries: the whole selection when the tile is part of it, else that tile alone */
+export function dragItemsOf(tile: { id: string } | { row: string }, set: DragItems): DragItems {
+  if ("id" in tile) return set.ids.includes(tile.id) ? { ids: [...set.ids], outputs: [...set.outputs] } : { ids: [tile.id], outputs: [] };
+  return set.outputs.includes(tile.row) ? { ids: [...set.ids], outputs: [...set.outputs] } : { ids: [], outputs: [tile.row] };
+}
+
+/** a drop on `to`, decided before anything is sent:
+ *    here — every item already sits there and nowhere else in this view: nothing to do
+ *    gone — none of them has a save in this view any more
+ *    save — from All saved: saved there too (the items keep their other folders)
+ *    move — from a folder: the set bar's Move to… groups (moveGroupsOf), less the target's own
+ *  `skipped` = the dragged ones with no save in this view. */
+export type DropPlan =
+  | { kind: "here"; skipped: number }
+  | { kind: "gone"; skipped: number }
+  | { kind: "save"; ids: string[]; outputs: string[]; skipped: number }
+  | { kind: "move"; groups: { from: string; ids: string[]; outputs: string[] }[]; skipped: number };
+export function dropPlanOf(
+  d: DragItems,
+  to: string,
+  allView: boolean,
+  savesOfEntry: (id: string) => readonly SaveAt[] | undefined,
+  savesOfRow: (row: string) => readonly SaveAt[] | undefined,
+): DropPlan {
+  const m = moveGroupsOf(d.ids, d.outputs, savesOfEntry, savesOfRow);
+  const skipped = m.skipped.ids.length + m.skipped.outputs.length;
+  if (!m.groups.length) return { kind: "gone", skipped };
+  if (allView) {
+    const there = (ss: readonly SaveAt[] | undefined) => !ss?.length || ss.some((s) => s.folder_id === to);
+    if (d.ids.every((id) => there(savesOfEntry(id))) && d.outputs.every((r) => there(savesOfRow(r)))) return { kind: "here", skipped };
+    const left = new Set([...m.skipped.ids, ...m.skipped.outputs]);
+    return { kind: "save", ids: d.ids.filter((x) => !left.has(x)), outputs: d.outputs.filter((x) => !left.has(x)), skipped };
+  }
+  const groups = m.groups.filter((g) => g.from !== to);
+  return groups.length ? { kind: "move", groups, skipped } : { kind: "here", skipped };
+}
+
+// ── FL1: what the Remade filter asks of a tile ──
+/** the runs made from an entry, as its tile's ✦ badge counts them: a picture's own, a lone reel's / post's, or a whole
+ *  carousel's (`n` null = every slide's) */
+export function runsOfEntry(uses: OriginalUses, e: Pick<SavedEntry, "slide" | "item">): { n: number | null; runs: readonly string[] } {
+  const n = e.slide !== null ? e.slide : e.item.type === "carousel" && e.item.media.length > 1 ? null : 0;
+  return { n, runs: runsOf(uses, e.item.id, n) };
+}
+/** remade = the tile is marked Done (trendingModel isDoneFor) OR its ✦ badge counts a finished output (`made`, null = not
+ *  read, "failed" = could not be read). undefined = the page can't say yet */
+export function remadeOf(t: { done: boolean; marksRead: boolean; usesRead: boolean; made: number | null | "failed" }): boolean | undefined {
+  if (t.done || (typeof t.made === "number" && t.made > 0)) return true;
+  return t.marksRead && t.usesRead && t.made === 0 ? false : undefined;
 }

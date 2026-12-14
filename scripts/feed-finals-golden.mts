@@ -11,13 +11,13 @@ import { definition as describeDef } from "@/lib/describeGenerate/definition";
 import { definition as outfitCleanDef } from "@/lib/outfitClean/definition";
 import { definition as rawSortDef } from "@/lib/rawSort/definition";
 import { definition as krea2Def } from "@/lib/krea2/definition"; // K2 REPIN (2026-12-06 → 12-12): its outline beside its recipe
+import { definition as qwen21Def } from "@/lib/qwen21/definition"; // Q21 (2026-12-14): the Qwen 2.1 engine's outline beside its recipe
 // ET2 (2026-12-13): the Studio engines' outlines kept beside their recipes too (Voice, Motion control, Seedance creative)
 import { voiceDefinition } from "@/lib/voiceEngine/model";
 import { hwDefinition } from "@/lib/happywan/model";
 import { scDefinition, scVideoDefinition } from "@/lib/seedanceCreative/model";
 import { finalStepKeys, isFinalStep, isToolRun, makesRows } from "@/lib/workflows/finalSteps";
 import { readWorkflowParams, type WorkflowDefinition } from "@/lib/workflows/types";
-import { slideRemakeDefinition, gridRemakeDefinition } from "@/lib/studio/carouselSteps";
 import { feedRunOf, isStepRow } from "@/components/feed/jobsView";
 import { feedJobsOf } from "@/components/feed/feedItems";
 import type { Job } from "@/lib/jobs";
@@ -44,7 +44,7 @@ for (const [slug, r] of Object.entries(RECIPES)) {
   }
   // the outlines kept beside their recipes (not in the built-ins' library)
   const own: Record<string, WorkflowDefinition> = {
-    reel: reelDef, "character-swap": swapDef, "character-swap-video": swapVideoDef, "describe-generate": describeDef, "outfit-clean": outfitCleanDef, "raw-sort": rawSortDef, "krea2-i2i": krea2Def,
+    reel: reelDef, "character-swap": swapDef, "character-swap-video": swapVideoDef, "describe-generate": describeDef, "outfit-clean": outfitCleanDef, "raw-sort": rawSortDef, "krea2-i2i": krea2Def, "qwen21-swap": qwen21Def,
     "voice-engine": voiceDefinition, "happywan-swap": hwDefinition, "seedance-creative": scDefinition, "seedance-creative-video": scVideoDefinition,
   };
   const outline = own[slug] ?? getBuiltin(r.outline.slug);
@@ -72,7 +72,8 @@ eq("makesRows: model · gpu · the media split — not another media op, not a s
   // RS1 (2026-12-08): Raw sort likewise (a reader: no final rows)
   // K2 (2026-12-06): Krea 2 i2i likewise — its rows are stamped from Recipe.finals when they are made
   // ET2 (2026-12-13): the Studio engines of 12-12 / 12-13 likewise (Voice, Motion control, Seedance creative's two)
-  const after = new Set(["outfit-clean", "raw-sort", "krea2-i2i", "voice-engine", "happywan-swap", "seedance-creative", "seedance-creative-video"]);
+  // Q21 (2026-12-14): the Qwen 2.1 engine likewise
+  const after = new Set(["outfit-clean", "raw-sort", "krea2-i2i", "qwen21-swap", "voice-engine", "happywan-swap", "seedance-creative", "seedance-creative-video"]);
   // CM1 (2026-12-12): the carousel's list changed after the backfill (its rows before CM1 keep the list of then: the
   // grid final; old runs are not backfilled) — the SQL names the list of then
   const then: Record<string, readonly string[]> = { carousel: ["edit", "grid"] };
@@ -85,9 +86,9 @@ eq("makesRows: model · gpu · the media split — not another media op, not a s
   }
 }
 
-// ── the definition's rule (runs no recipe names: the carousel's remakes, the one-step runs) ──
-eq("a slide made again: its one model step", sorted(finalStepKeys(slideRemakeDefinition("p", ["https://x/a.png"], null))), ["slide"]);
-eq("a grid made again: its cut slides (CM1: the split writes their rows; the grid is on the way)", sorted(finalStepKeys(gridRemakeDefinition("p", ["https://x/a.png"], null))), ["split"]);
+// ── the definition's rule (runs no recipe names: the one-step runs) ──
+const oneStep = { name: "t", version: 1, inputs: [], steps: [{ key: "slide", kind: "model", with: { model: "m", prompt: "p" } }], outputs: [{ key: "image", from: "$steps.slide.outputs.image" }] } as unknown as WorkflowDefinition;
+eq("a one-step run: its one model step", sorted(finalStepKeys(oneStep)), ["slide"]);
 const chain = {
   name: "t", version: 1, inputs: [],
   steps: [
@@ -108,7 +109,7 @@ eq("a key that is a prefix of another is its own ($steps.swap vs $steps.swaps)",
   steps: [{ key: "swap", kind: "model", with: {} }, { key: "swaps", kind: "model", with: { a: "$steps.swap.outputs.url" } }],
   outputs: [{ key: "o", from: "$steps.swaps.outputs.url" }],
 } as unknown as WorkflowDefinition)), ["swaps"]);
-const tool = { definition: slideRemakeDefinition("p", [], null), params: { studio: { v: 1, page: "helper", tool: "depth" } } };
+const tool = { definition: oneStep, params: { studio: { v: 1, page: "helper", tool: "depth" } } };
 eq("a Studio tool's try (Cut-out / Depth on its own): never final", [isToolRun(tool.params), isFinalStep(tool, "slide"), isFinalStep(tool, "slide", ["slide"])], [true, false, false]);
 eq("a recipe's list wins over the definition", isFinalStep({ definition: chain }, "depth", ["depth"]), true);
 

@@ -236,8 +236,8 @@ function SavedFeed({ keep, her }: { keep?: FeedKeep; her: { id: string; name: st
             const hers = her ? runsFor(uses, runs, her.id) : [];
             const badge = (
               <>
-                {her && <DoneTag name={her.name} n={hers.length} onOpen={() => ogBox.open({ item: x.item, n: x.n, runs: hers })} />}
-                <UsesBadge n={runs.length} onOpen={() => ogBox.open({ item: x.item, n: x.n, runs })} />
+                {her && <DoneTag name={her.name} runs={hers} onOpen={() => ogBox.open({ item: x.item, n: x.n, runs: hers })} />}
+                <UsesBadge runs={runs} onOpen={() => ogBox.open({ item: x.item, n: x.n, runs })} />
               </>
             );
             return <Tile key={x.key} k={`sv:${x.key}`} item={{ from: "trending", t: x.t }} still={x.still} video={x.video} top={top} label={x.t.kind === "video" ? `A saved reel${len ? `, ${len}` : ""}` : "A saved picture"} badge={badge} />;
@@ -336,7 +336,7 @@ function LibraryFeed({ characters, character }: { characters: CharacterWithAsset
   ) : (
     <Grid>
       {list.map((it) => {
-        const pic: StudioPic = { url: it.url, kind: kindOfUrl(it.url), label: libraryLabel(it), from: "Library" };
+        const pic: StudioPic = { url: it.url, kind: kindOfUrl(it.url), label: libraryLabel(it), from: "Library", lib: it.kind };
         return <Tile key={it.id} k={`lib:${it.id}`} item={{ from: "pic", pic }} still={ownStill(it.url)} video={pic.kind === "video" ? it.url : null} label={pic.label} contain={it.kind !== "background"} />;
       })}
     </Grid>

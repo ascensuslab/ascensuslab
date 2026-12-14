@@ -1,0 +1,68 @@
+/* The Filters button, its popover and its sections (FL1, 2026-12-14 — ui/filters/Filters.tsx). The Feed filter's look
+   (feed.css .fd-filter); the popup glass itself is .hl-pop (hairline.css). Both themes come from the tokens. */
+.flt-btn{appearance:none;height:28px;flex:none;border:0;border-radius:6px;padding:0 9px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;font-weight:500;color:var(--m-ink);cursor:pointer;white-space:nowrap}
+.flt-btn:hover:not(.on){background:var(--m-glass-2)}
+.flt-btn.on{background:var(--m-glass-3);font-weight:600}
+.flt-btn .n{min-width:16px;height:16px;box-sizing:border-box;padding:0 4px;border-radius:8px;background:var(--m-btn);color:var(--m-on-btn);display:flex;align-items:center;
+  justify-content:center;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.flt-btn:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+
+.flt-pop{width:362px;max-width:calc(100vw - 16px);box-sizing:border-box;border-radius:8px;overflow-y:auto;overscroll-behavior:contain}
+.flt{display:flex;flex-direction:column;gap:14px;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal;outline:none}
+.flt-pop .flt{padding:14px}
+.flt button{appearance:none;border:0;font:inherit;color:inherit;background:transparent;cursor:pointer}
+.flt button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+.flt-head{height:18px;display:flex;align-items:center;justify-content:space-between}
+.flt-head .t{font-weight:600}
+.flt .flt-clear{height:24px;margin-right:-6px;padding:0 6px;border-radius:5px;font-size:12.5px;font-weight:500;color:var(--m-mute)}
+.flt .flt-clear:hover{background:var(--m-glass-2);color:var(--m-ink)}
+
+.flt-grp{display:flex;flex-direction:column;gap:7px}
+.flt-grp>.lab{font-size:11.5px;font-weight:600;color:var(--m-mute)}
+.flt-grp>.hint{margin-top:-4px;font-size:12px;line-height:1.4;color:var(--m-mute);text-wrap:pretty}
+.flt .seg{height:30px;padding:2px;box-sizing:border-box;border-radius:5px;background:var(--m-sel);display:flex}
+.flt .seg button{flex:1 1 0;padding:0 8px;border-radius:3px;font-size:12.5px;font-weight:500;white-space:nowrap}
+.flt .seg button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600}
+.flt .chips{display:flex;flex-wrap:wrap;gap:6px}
+.flt .chips button{height:28px;padding:0 10px;border-radius:6px;font-size:12.5px;white-space:nowrap;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.flt .chips button:hover:not(.on){background:var(--m-glass-2)}
+.flt .chips button.on{background:var(--m-btn);color:var(--m-on-btn)}
+.flt .chips button.on:focus-visible,.flt .seg button:focus-visible{box-shadow:0 0 0 2px var(--m-panel),0 0 0 4px var(--m-mute)}
+.flt .rows{box-sizing:border-box;max-height:272px;margin:0 -8px;padding:2px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column}
+.flt .row{height:32px;flex:none;padding:0 6px;border-radius:var(--r-row);display:flex;align-items:center;gap:9px;text-align:left}
+.flt .row:hover{background:var(--m-glass-2)}
+.flt img,.flt i{width:20px;height:20px;flex:none;border-radius:3px;object-fit:cover;background:var(--m-tile);font-style:normal}
+.flt i.who{border-radius:50%;background:var(--m-sel);display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600}
+.flt .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flt .row[aria-pressed="true"] .nm{font-weight:600}
+.flt .ok{width:14px;flex:none;display:flex}
+.flt-pick{display:flex;flex-direction:column;gap:4px}
+.flt-pick .cur{height:30px;padding:0 10px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;gap:8px;font-size:12.5px;text-align:left}
+.flt-pick .cur:hover{background:var(--m-glass-2)}
+.flt-pick .cur .w{color:var(--m-mute)}
+.flt-pick .cur img,.flt-pick .cur i{width:18px;height:18px}
+.flt-pick .cv{display:flex;color:var(--m-mute);transition:transform .12s}
+.flt-pick .open .cv{transform:rotate(180deg)}
+
+.flt-none{padding:40px 16px;display:flex;align-items:center;gap:12px;font-size:13px;color:var(--m-mute)}
+.flt-none button{appearance:none;height:28px;flex:none;padding:0 10px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;
+  font-size:12.5px;font-weight:500;color:var(--m-ink);cursor:pointer}
+.flt-none button:hover{background:var(--m-glass-2)}
+.flt-none button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+
+/* the phone: the same sections in the page's filter sheet */
+.flt.ph{gap:20px;font-size:15px}
+.flt.ph .flt-grp{gap:8px}
+.flt.ph .flt-grp>.lab{font-size:13px}
+.flt.ph .flt-grp>.hint{font-size:13px}
+.flt.ph .seg{height:36px;border-radius:6px}
+.flt.ph .seg button{border-radius:4px;font-size:13.5px}
+.flt.ph .chips{gap:8px}
+.flt.ph .chips button{height:36px;font-size:13.5px}
+.flt.ph .rows{max-height:312px;margin:0;padding:0}
+.flt.ph .row{height:48px;padding:0 2px;border-radius:0;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.flt.ph img,.flt.ph i{width:28px;height:28px;border-radius:5px}
+.flt.ph i.who{border-radius:50%;font-size:13px}
+.flt.ph .flt-pick .cur{height:44px;font-size:15px}
+.flt.ph .flt-clear{align-self:flex-start;height:44px;margin:0;padding:0;font-size:15px;color:var(--m-ink);text-decoration:underline}

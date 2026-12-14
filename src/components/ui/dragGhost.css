@@ -1,0 +1,15 @@
+/* The drag image of a drag carrying MORE than one item (LB6b, 2026-11-06, the Library; SD1, 2026-12-14: shared with Saved —
+   dragGhost.ts dragGhostOf, built on dragstart, handed to setDragImage, removed on the next frame; one item keeps the
+   browser's own ghost). Up to three thumbnails stacked — the dragged one in front (--i 0), each behind 6 px right and 6 px
+   up — 96 x 171 (9:16, the desktop tiles' shape), radius 6, the whole picture on white like the tiles, the hairline edge, the
+   tiles' lift; the count of the whole drag on a 20 px badge over the stack's top-right corner (--k = the top thumb's place; a
+   longer count grows leftwards over the stack). Off-screen, never display:none (the browser must paint it to snapshot it);
+   the box holds the stack, the badge and the lift (the snapshot is clipped to it). Ink on --m-solid for the badge: the
+   snapshot is a bitmap (no backdrop) and dark's --m-glass-3 would leave white ink on white. */
+.ui-drag-ghost{position:fixed;left:0;top:-1000px;width:128px;height:211px;pointer-events:none;font-family:var(--font-ui);color:var(--m-ink);-webkit-font-smoothing:antialiased}
+.ui-drag-ghost .t{position:absolute;left:calc(8px + var(--i) * 6px);top:calc(22px - var(--i) * 6px);width:96px;height:171px;box-sizing:border-box;border-radius:6px;overflow:hidden;background:#fff;
+  box-shadow:0 0 0 1px var(--m-edge-2),var(--m-lift)}
+.ui-drag-ghost .t img{display:block;width:100%;height:100%;object-fit:contain}
+.ui-drag-ghost .n{position:absolute;right:calc(14px - var(--k) * 6px);top:calc(12px - var(--k) * 6px);min-width:20px;height:20px;box-sizing:border-box;padding:0 6px;border-radius:var(--r-icon);
+  display:flex;align-items:center;justify-content:center;background:var(--m-solid);color:var(--m-ink);box-shadow:0 0 0 1px var(--m-solid-edge),var(--m-lift);
+  font-size:11px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}

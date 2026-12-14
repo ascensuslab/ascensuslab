@@ -7,6 +7,7 @@
 import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
 import { isOwnStorageUrl } from "@/lib/media";
 import { readOrigin, type Origin } from "@/lib/originals";
+import type { WardrobeKind } from "@/lib/wardrobe";
 import { stampCounts, templateGroupOf, templateStampOf, templateStanding, type PastPrompt, type TemplateTexts } from "@/lib/studio/templatePrompts";
 import { readHerVoiceDraft, type HerVoiceDraft } from "@/lib/voice/herVoice";
 import { isSoundUrl, readSounds, usedSounds, type StudioSound } from "@/lib/studio/sounds";
@@ -17,7 +18,8 @@ import { isSoundUrl, readSounds, usedSounds, type StudioSound } from "@/lib/stud
  *  (OG1): the Trending original it is, or was made from (a reel's frame, a cut) — lib/originals.ts. `poster` (VT1): a
  *  reel's still when it is not its file's own `<file>.poster.jpg` — a Trending reel's, as brought over (our storage only);
  *  the prompt's chip and the @ menu draw it. */
-export type StudioPic = { url: string; kind: "image" | "video"; label: string; from: string; off?: true; her?: HerOrigin; origin?: Origin; poster?: string };
+/** OF1: `lib` = a Library picture's kind (an outfit goes to Motion control's Outfits; not kept in the draft) */
+export type StudioPic = { url: string; kind: "image" | "video"; label: string; from: string; off?: true; her?: HerOrigin; origin?: Origin; poster?: string; lib?: WardrobeKind };
 /** CSW7: a picture that is one of her reference pictures — her id and its place among hers, as Her photos lists them
  *  (lib/blueprints/model.ts characterPictures' refs): "slot:4" (one of the 18 slots), "template:faces" (a made sheet),
  *  "url:<file>" (an extra). A picture without it is matched by its file against the previous character's pictures. */
@@ -412,6 +414,21 @@ export function sentSettings(
     if (o) out[f.name] = o.value;
   }
   return { settings: out, waiting };
+}
+
+// ── OW1 (2026-12-14, Bartolic: "there were issues before with this when trying to input from a previous generation in a
+// standalone model, make sure this doesn't happen") ──
+/** the settings a model can take: a choice it does not offer (an old try's, a template's, a list the provider changed
+ *  since) is dropped, so its row shows — and Generate sends — the model's own; "Like picture 1" and "Auto" stay. Pure. */
+export function fittingSettings(fields: readonly Field[], set: Readonly<Record<string, StudioValue>>): Record<string, StudioValue> {
+  const out: Record<string, StudioValue> = { ...set };
+  for (const f of fields) {
+    const v = out[f.name];
+    const opts = f.options ?? [];
+    if (v === undefined || v === LIKE_PICTURE || v === LIKE_VIDEO || !opts.length) continue;
+    if (!opts.some((o) => String(o.value) === String(v))) delete out[f.name];
+  }
+  return out;
 }
 
 // ── the Studio's own starting values (2026-11-26, Bartolic: "by default the duration should be set as auto/smart") ──

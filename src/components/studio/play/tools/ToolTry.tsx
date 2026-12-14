@@ -134,14 +134,8 @@ export default function ToolTry(p: ToolTryProps) {
       // its marks are not kept: the picture it was drawn on, to draw again
       t.openTool("draw", { url: drawn.from.url, kind: "image", label: drawn.from.label, from: drawn.from.from });
       return toast({ kind: "ok", title: `Try ${no}'s picture is back in Draw`, detail: "The picture it was drawn on, without the marks." });
-    } else if ((tool === "cutout" || tool === "depth") && view?.input) {
-      t.openTool(tool, { url: view.input.input.url, kind: "image", label: "Picture", from: `Try ${no}` });
-      t.setModel(tool, view.input.model);
-      if (tool === "cutout" && view.input.samPrompt) t.setSamPrompt(view.input.samPrompt);
-    } else if (tool === "neon" && helperStamp) {
-      t.helper.restore(helperStamp);
-      t.openTool("neon", helperStamp.pictures[0] ?? { url: "", kind: "image", label: "", from: "" });
-    } else return toast({ kind: "err", title: "Its inputs were not read", detail: "That try does not hold what was sent." });
+    } else if (!t.againOf({ input: (tool === "cutout" || tool === "depth") && view?.input ? view.input : null, helper: tool === "neon" ? helperStamp : null }, `Try ${no}`))
+      return toast({ kind: "err", title: "Its inputs were not read", detail: "That try does not hold what was sent." });
     toast({ kind: "ok", title: `Try ${no} is back in the bar`, detail: `${name}, as it was. Nothing is spent until you press the button.` });
   };
 

@@ -7,7 +7,8 @@
 //                       a plain drop field like a model's, empty until he fills it — a drag let go over it, or + on a
 //                       Library picture or one of Her photos; numbered in order = Seedream's Image 1, 2 …; × takes one out
 //   The foot            The reader sees the references, Settings folded (Quality, Shape, and DG7's Describe model and
-//                       Meta prompt), Stop before generating, Tries, Generate with the press's price
+//                       Meta prompt), Tries, Generate with the press's price (DS1: Stop before generating removed —
+//                       the try's steps are seen and copied, never changed by hand)
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -16,7 +17,8 @@ import AnchoredPop from "@/components/ui/AnchoredPop";
 import EnginePicker from "../EnginePicker";
 import LlmMenu from "../tools/LlmMenu";
 import { Icon, Seg } from "@/components/blueprints/bits";
-import { PICTURE_READERS, readerNameOf } from "@/lib/llm-models";
+import { readerNameOf } from "@/lib/llm-models";
+import { DESCRIBE_NEON } from "@/lib/describeGenerate/definition";
 import { DESCRIBE_METAS, META_TEXT_MAX, ownMeta, type DescribeSettings } from "@/lib/studio/describeEngine";
 import { DESCRIBE_INSTRUCTIONS, DESCRIBE_REFS_INSTRUCTIONS } from "@/lib/describeGenerate/template";
 import { MAKER_DEFAULT } from "@/lib/describeGenerate/generators";
@@ -120,7 +122,7 @@ export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAd
       key: "originals",
       title: bulk ? `To describe · ${countOf(items.length, "picture")}` : "To describe",
       bulk,
-      note: bulk ? "one run each · clothing optional per picture" : `${readerNameOf(d.settings.reader || null)} describes it · ${d.maker.name} never sees it · clothing optional`,
+      note: bulk ? "one run each · clothing optional per picture" : `${readerNameOf(d.settings.reader || DESCRIBE_NEON)} describes it · ${d.maker.name} never sees it · clothing optional`,
       place: SWAP_PLACE,
       slots: originals,
     },
@@ -141,12 +143,10 @@ export function DescribeFoot({ d, tries, onTries, onGenerate }: {
   onTries: (n: number) => void;
   onGenerate: () => void;
 }) {
-  const s = d.settings;
   return (
     <div className="bp-foot st-foot st-s3 cs-foot dg-foot" aria-label="Settings, tries and Generate">
       <DescribePicks d={d} />
       <DescribeSets d={d} />
-      <TickBox on={s.stop} onChange={(v) => d.setSettings((x) => ({ ...x, stop: v }))} label="Stop before generating" />
       {/* DG9 (the owner: "at least tell me why I can't generate"): the reason in plain view, never only a grey button */}
       {d.blocked ? <div className="dg-why" role="status">{d.blocked}</div> : null}
       <div className="st-gen">
@@ -155,7 +155,7 @@ export function DescribeFoot({ d, tries, onTries, onGenerate }: {
           <Seg label="Tries per press" value={String(tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => onTries(Number(x))} />
         </span>
         <span className="sp" />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!d.blocked} title={d.blocked ?? `≈ ${usd(d.price)} on your Atlas and OpenRouter keys for ${countOf(d.tries, "try", "tries")}${s.stop ? " — each stops before Seedream for a look" : ""}`}>
+        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!d.blocked} title={d.blocked ?? `≈ ${usd(d.price)} on your Atlas and OpenRouter keys for ${countOf(d.tries, "try", "tries")}`}>
           {Icon.spark(14)}
           {generateWords(d.tries)}
           <span className="pr">≈ {usd(d.price)}</span>
@@ -212,13 +212,13 @@ function DescribePicks({ d }: { d: DescribeApi }) {
   const s = d.settings;
   const [editing, setEditing] = useState(false);
   const set = (v: Partial<DescribeSettings>) => d.setSettings((x) => ({ ...x, ...v }));
-  const readerId = s.reader || PICTURE_READERS[0].id;
+  const readerId = s.reader || DESCRIBE_NEON;
   return (
     <div className="cs-sets dg-picks" aria-label="Models and meta prompt">
       <div className="cs-setr dg-setr">
         <span className="l">Describe with</span>
         <span className="dg-ctl">
-          <LlmMenu llms={d.llms} value={readerId} pics={[{ kind: "image" }]} onPick={(id) => set({ reader: id === PICTURE_READERS[0].id ? "" : id })} />
+          <LlmMenu llms={d.llms} value={readerId} pics={[{ kind: "image" }]} onPick={(id) => set({ reader: id === DESCRIBE_NEON ? "" : id })} />
           <span className="dg-usd">≈ {usd(d.readerUsd)}</span>
         </span>
       </div>

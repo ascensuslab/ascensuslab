@@ -53,8 +53,6 @@ export const PANEL_COPY = {
   copyIds: (n: number) => `Copy ${fmt(n)} ${n === 1 ? "id" : "ids"}`,
   /** Saved's own verbs as icon buttons */
   moveTo: "Move to a collection",
-  removeHere: (n: number) => `Remove ${fmt(n)} from this collection`,
-  removeSaved: (n: number) => `Remove ${fmt(n)} from Saved`,
   /** a profile's library: Recreate as an icon button — the sheet's own title (RC_COPY.title); no post in the set: off,
   *  `Recreate posts with Qwen` */
   recreate: (n: number) => (n > 0 ? `Recreate ${fmt(n)} ${n === 1 ? "post" : "posts"} with Qwen` : "Recreate posts with Qwen"),

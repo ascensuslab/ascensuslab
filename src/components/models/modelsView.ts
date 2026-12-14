@@ -11,6 +11,7 @@
 
 import type { CatalogEntry, CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "@/lib/models/types";
 import { readRunParams } from "@/lib/models/types";
+import { offByOther } from "@/lib/models/onlyWith";
 import { classicLabels, classicText, isSizeField, offeredSizeValue, sizeKindOf, type SizeMode } from "@/lib/models/sizeClass";
 
 /** a price tier's name as people read it (SZ1): a size inside it its class ("Low · 1024×1536" → "Low · 1K", "768P" →
@@ -379,11 +380,15 @@ export function mediaKindOf(url: string): "image" | "video" | "audio" | null {
  *  `bad` = a local word for a value that cannot be read (left out too). SZ1b: with the model's `kind` (the Playground),
  *  a size the form does not offer (an in-between one: a saved try's, the model's default) is sent as the kept one of
  *  its class — what the control shows selected; without it values go as they are. SZ1c: `mode` "playground" (the
- *  Playground offers every option) sends exactly the option picked. */
+ *  Playground offers every option) sends exactly the option picked. OW1 (2026-12-14): a choice the model does not offer
+ *  (an old try's, another model's, a list the provider changed) goes as the model's own default when it offers that,
+ *  else is left out — never a value the run refuses; a setting that only matters with another's value (onlyWith) is
+ *  left out while that other holds anything else. */
 export function inputsOf(fields: readonly FieldSpec[], values: FormValues, kind?: string | null, mode: SizeMode = "studio"): { inputs: Record<string, unknown>; bad: Record<string, string> } {
   const inputs: Record<string, unknown> = {};
   const bad: Record<string, string> = {};
   for (const f of visibleFields(fields)) {
+    if (offByOther(f, fields, values)) continue;
     const v = values[f.name];
     switch (controlOf(f)) {
       case "textarea":
@@ -405,8 +410,10 @@ export function inputsOf(fields: readonly FieldSpec[], values: FormValues, kind?
       case "dropdown": {
         if (v === "" || v === null || v === undefined || typeof v === "boolean" || Array.isArray(v)) break;
         const w = kind ? offeredSizeValue(f, v, kind, mode) : v;
-        const opt = (f.options ?? []).find((o) => String(o.value) === String(w));
-        inputs[f.name] = opt ? opt.value : v;
+        const opts = f.options ?? [];
+        const opt = opts.find((o) => String(o.value) === String(w)) ?? (opts.length ? opts.find((o) => o.value === f.default) : undefined);
+        if (opt) inputs[f.name] = opt.value;
+        else if (!opts.length) inputs[f.name] = v;
         break;
       }
       case "slider":

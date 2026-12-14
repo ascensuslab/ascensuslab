@@ -10,6 +10,11 @@
 //   C  (SP-W5 3, 2026-12-12) the item the desktop Lightbox OPENS on asks its original at once: there is no step to rest
 //      from, and the one loaded ahead still waits for its load; the first step clears it, so every item stepped to keeps
 //      ORIGINAL_REST_MS; the phone keeps the rest
+//   D  (LS1, 2026-12-14, the owner: "images take longer time to load when in lightbox") EVERY page's Lightbox draws a
+//      picture on our storage from its screen-sized 1200 px WebP (displayUrl — the Studio's stage already shows it) first,
+//      the original over it once loaded and decoded; the page's tile preview (the Feed's) only under it while it loads;
+//      the original waits for the light picture; the neighbours ahead ask the screen picture, never an original; the
+//      phone's reference stage too. Repins in A, B and C are marked "LS1 REPIN".
 //                                                                     npm run feed-light:golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -40,6 +45,7 @@ const F = await import("@/components/feed/feedItems");
 const S = BRAND.storageUrl;
 const pic = `${S}/generations/u/run/output_0.png`;
 const tile = `${S}/cdn-cgi/image/width=400,quality=78,format=auto/generations/u/run/output_0.png`;
+const screen = (u: string) => `${S}/cdn-cgi/image/width=1200,quality=85,format=webp${u.slice(S.length)}`;
 
 // ── A · the rule ─────────────────────────────────────────────────────────────────────────────────────────────────────
 check("A tilePreviewOf = the tile's 400 px variant (the same URL FeedGrid draws); a non-storage url / a video pass through", [
@@ -51,17 +57,27 @@ const off = { feed: true, raw: false, original: false };
 const lit = { ...base, light: tile };
 const graded = { ...lit, raw: `${S}/generations/u/run/raw_0.png` };
 const shown = { ...lit, display: `${S}/cdn-cgi/image/width=1200,quality=85,format=webp/generations/u/run/output_0.png` };
-const ref = { ...lit, reference: { cutout: `${S}/characters/u/c/cut.png` } as never };
-check("A stagePictureOf: a light item → the original + its light; none → the original alone; display wins over light", [
-  L.stagePictureOf(lit, off), L.stagePictureOf(base, off), L.stagePictureOf(shown, off)?.light, L.stagePictureOf(shown, off)?.display === shown.display,
-], [{ url: pic, display: null, light: tile }, { url: pic, display: null, light: null }, null, true]);
-check("A the light never stands in for another picture: the raw on show → none (graded off → the light); a reference → none; light = url (non-storage) → none; a video → null", [
-  L.stagePictureOf(graded, { ...off, raw: true }), L.stagePictureOf(graded, off)?.light, L.stagePictureOf(ref, off)?.light,
-  L.stagePictureOf({ ...base, url: "https://elsewhere.example/a.png", light: "https://elsewhere.example/a.png" }, off)?.light, L.stagePictureOf({ ...lit, video: true }, off),
-], [{ url: graded.raw, display: null, light: null }, tile, null, null, null]);
-check("A stageRequestOf (the neighbours ahead): display, else light, else the original — never a light item's original", [
+const ref = { ...lit, reference: { cut: `${S}/characters/u/c/cut.png` } as never };
+// LS1 REPIN (2026-12-14): `light` = the file's screen-sized picture on every page; the page's tile preview is `tile` under it
+check("A stagePictureOf: a light item → the original + its screen picture + its tile under it; none → the original + its screen picture; display wins over both", [
+  L.stagePictureOf(lit, off), L.stagePictureOf(base, off), L.stagePictureOf(shown, off),
+], [{ url: pic, display: null, light: screen(pic), tile }, { url: pic, display: null, light: screen(pic), tile: null }, { url: pic, display: shown.display, light: null, tile: null }]);
+// LS1 REPIN: the raw on show and a reference get their OWN screen picture (never the graded tile); off-storage: the tile's preview or nothing
+check("A the light never stands in for another picture: the raw on show → its own screen picture, no tile (graded off → the graded one + the tile); a reference → its copy's screen picture, no tile; off storage → the page's preview, else none; a video → null", [
+  L.stagePictureOf(graded, { ...off, raw: true }), L.stagePictureOf(graded, off), L.stagePictureOf(ref, off),
+  L.stagePictureOf({ ...base, url: "https://elsewhere.example/a.png", light: "https://elsewhere.example/a.png" }, off)?.light,
+  L.stagePictureOf({ ...base, url: "https://elsewhere.example/a.png", light: "https://elsewhere.example/a-small.png" }, off),
+  L.stagePictureOf({ ...lit, video: true }, off),
+], [
+  { url: graded.raw, display: null, light: screen(graded.raw), tile: null }, { url: pic, display: null, light: screen(pic), tile },
+  { url: `${S}/characters/u/c/cut.png`, display: null, light: screen(`${S}/characters/u/c/cut.png`), tile: null },
+  null, { url: "https://elsewhere.example/a.png", display: null, light: "https://elsewhere.example/a-small.png", tile: null }, null,
+]);
+// LS1 REPIN: the screen picture for every storage picture (was: the tile's preview, or the ORIGINAL for an item with none)
+check("A stageRequestOf (the neighbours ahead): display, else the screen picture — never an original on our storage", [
   L.stageRequestOf(lit, off), L.stageRequestOf(shown, off), L.stageRequestOf(base, off), L.stageRequestOf(graded, { ...off, raw: true }),
-], [tile, shown.display, pic, graded.raw]);
+  L.stageRequestOf({ ...base, url: "https://elsewhere.example/a.png" }, off),
+], [screen(pic), shown.display, screen(pic), screen(graded.raw), "https://elsewhere.example/a.png"]);
 check("A lbShownOf with the raw on drops the light (it is the graded picture's preview); raw off keeps it", [
   L.lbShownOf(graded, true).light, L.lbShownOf(graded, false).light,
 ], [null, tile]);
@@ -82,22 +98,25 @@ const cmp = code("src/components/lightbox/ComparePair.tsx");
 const css0 = src("src/components/lightbox/lightbox.css");
 check("B FeedGrid's tile draws tilePreviewOf (the one rule), no second 400 px expression", [/src=\{tilePreviewOf\(src\)\}/.test(grid), /thumbUrl\(src, 400\)/.test(grid)], [true, false]);
 check("B the stage: display → Still, else light → StagePicture (inside ZoomBox, keyed per item), else the original; the preload reads stagePictureOf + preloadRequestOf", [
-  // SP-W5 3 REPIN (2026-12-12): + rest={item.key !== openedOn} (C pins it)
-  /pic\.display \? \([\s\S]{0,120}<Still[\s\S]{0,120}\) : pic\.light \? \([\s\S]{0,80}<StagePicture url=\{pic\.url\} light=\{pic\.light\} className="lb-img" rest=\{item\.key !== openedOn\} \/>/.test(lb),
+  // SP-W5 3 REPIN (2026-12-12): + rest={item.key !== openedOn} (C pins it); LS1 REPIN: + key={pic.url} tile={pic.tile} (D)
+  /pic\.display \? \([\s\S]{0,120}<Still[\s\S]{0,120}\) : pic\.light \? \([\s\S]{0,300}<StagePicture key=\{pic\.url\} url=\{pic\.url\} light=\{pic\.light\} tile=\{pic\.tile\} className="lb-img" rest=\{item\.key !== openedOn\} \/>/.test(lb),
   /<ZoomBox key=\{item\.key\}>[\s\S]{0,400}<StagePicture/.test(lb),
   /preloadRequestOf\(stagePictureOf\(adj, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\), isOriginalLoaded\)/.test(lb),
 ], [true, true, true]);
 check("B StagePicture: the original only after ORIGINAL_REST_MS, shown on load + decode, the light hidden after, the download dropped on leave", [
   // SP-W5 3 REPIN (2026-12-12): the rest is ORIGINAL_REST_MS unless `rest` is false (the opening item; C)
+  // LS1 REPIN: the decode wait is whenDecoded's (the light picture's load uses it too); the light class carries the tile's lb-mid first
   /setTimeout\(\(\) => setWant\(true\), rest \? ORIGINAL_REST_MS : 0\)/.test(sp), /clearTimeout/.test(sp), /\{ask && \(/.test(sp),
-  /im\.decode\(\)[\s\S]{0,80}setOn\(true\)/.test(sp), /removeAttribute\("src"\)/.test(sp), /lb-light\$\{on \? " off" : ""\}/.test(sp), /lb-orig\$\{on \? " on" : ""\}/.test(sp),
+  /im\.decode\(\)[\s\S]{0,80}\.then\(then\)/.test(sp) && /markOriginalLoaded\(url\);\s*whenDecoded\(e\.currentTarget, \(\) => setOn\(true\)\);/.test(sp),
+  /removeAttribute\("src"\)/.test(sp), /lb-light\$\{tile \? ` lb-mid\$\{lit \? " in" : ""\}` : ""\}\$\{on \? " off" : ""\}/.test(sp), /lb-orig\$\{on \? " on" : ""\}/.test(sp),
 ], [true, true, true, true, true, true, true]);
 const css = css0;
 check("B the CSS: the original invisible until on, the light leaves only after the fade (no flash, no see-through cut-out)", [
   /img\.lb-orig\{opacity:0\}/.test(css), /img\.lb-orig\.on\{opacity:1;transition:opacity \.12s ease-out\}/.test(css), /img\.lb-light\.off\{opacity:0;transition:opacity 0s linear \.12s\}/.test(css),
 ], [true, true, true]);
 check("B the phone stage draws the same light-first picture through the one rule (the item is already the file on show), stacked in .plb-lit; Compare and Download never read `light`", [
-  /const pic = stagePictureOf\(item, \{ feed: false, raw: false, original: false \}\);\s*if \(pic\?\.light\) \{\s*return \(\s*<div className="plb-lit">\s*<StagePicture url=\{pic\.url\} light=\{pic\.light\} className="plb-img" alt=\{item\.id\} \/>/.test(phone),
+  // LS1 REPIN: + key={pic.url} tile={pic.tile}
+  /const pic = stagePictureOf\(item, \{ feed: false, raw: false, original: false \}\);\s*if \(pic\?\.light\) \{\s*return \(\s*<div className="plb-lit">\s*<StagePicture key=\{pic\.url\} url=\{pic\.url\} light=\{pic\.light\} tile=\{pic\.tile\} className="plb-img" alt=\{item\.id\} \/>/.test(phone),
   /<Stage key=\{item\.key\} item=\{view\}/.test(phone), /\.plb-lit\{position:relative;width:100%;height:100%\}/.test(css0), /\.plb-lit>\.plb-img\{position:absolute;inset:0\}/.test(css0),
   /\.light\b/.test(cmp), /download[^\n]*\.light\b/i.test(lb),
 ], [true, true, true, true, false, false]);
@@ -133,8 +152,9 @@ check("B ONE original ahead: only once the one on show has loaded, the next in t
   ], [
     { cancel: false, start: null }, { cancel: true, start: "o2" }, { cancel: false, start: "o1" }, { cancel: false, start: null }, { cancel: true, start: null }, { cancel: true, start: "o4" }, { cancel: false, start: null }, { cancel: true, start: null },
   ]);
+  // LS1 REPIN: else the rest AND the light picture in (D)
   check("B the stage takes over a load ahead of its own picture: once that url is loaded it asks for the original at once (no rest)", [
-    /const ahead = useOriginalLoaded\(url\);\s*const ask = want \|\| ahead;/.test(sp), /\{ask && \(/.test(sp),
+    /const ahead = useOriginalLoaded\(url\);\s*const ask = ahead \|\| \(want && lit\);/.test(sp), /\{ask && \(/.test(sp),
   ], [true, true]);
   const pk = (url: string, light: string | null, display: string | null = null) => ({ url, light, display });
   check("B preloadRequestOf: a neighbour whose original this page loaded → that original (held, no download); else its display / light / original as its stage asks; nothing → null", [
@@ -195,9 +215,44 @@ check("B Trending's Do manually row in the Lightbox is not prefetched (live: 2 S
     /const \[openedOn, setOpenedOn\] = useState<string \| null>\(drawn \? openKey : null\);/.test(lb),
     /if \(drawn !== wasOpen\) setOpenedOn\(drawn \? openKey : null\);\s*if \(drawn !== wasOpen\) \{\s*setWasOpen\(drawn\);/.test(lb),
     /if \(openedOn && item && item\.key !== openedOn\) setOpenedOn\(null\);/.test(lb),
-    /<StagePicture url=\{pic\.url\} light=\{pic\.light\} className="lb-img" rest=\{item\.key !== openedOn\} \/>/.test(lb),
-    /<StagePicture url=\{pic\.url\} light=\{pic\.light\} className="plb-img" alt=\{item\.id\} \/>/.test(phone),
+    // LS1 REPIN: + key / tile
+    /<StagePicture key=\{pic\.url\} url=\{pic\.url\} light=\{pic\.light\} tile=\{pic\.tile\} className="lb-img" rest=\{item\.key !== openedOn\} \/>/.test(lb),
+    /<StagePicture key=\{pic\.url\} url=\{pic\.url\} light=\{pic\.light\} tile=\{pic\.tile\} className="plb-img" alt=\{item\.id\} \/>/.test(phone),
   ], [true, true, true, true, true]);
+}
+// ── D LS1: every page draws its screen-sized picture first (2026-12-14) ──
+{
+  const O = await import("@/lib/studio/outputLightbox");
+  const out = `${S}/characters/u/c/images/run/output_0.png`;
+  const [studio] = O.plainTryItems([{ no: 3, url: out, video: false, model: "Seedream 5.5", at: 0 }]);
+  const studioOpts = { feed: false, raw: false, original: false };
+  const shared = src("src/components/studio/play/shared.tsx");
+  check("D a Studio output (no light, no display: the item every page but the Feed hands over) → its screen picture first, no tile; the neighbours ahead ask that, never its original", [
+    "light" in studio, L.stagePictureOf(studio, studioOpts), L.stageRequestOf(studio, studioOpts),
+  ], [false, { url: out, display: null, light: screen(out), tile: null }, screen(out)]);
+  check("D that screen picture is the very URL the Studio's stage already shows (shared.tsx Media big: displayUrl) — a cache hit when the Lightbox opens from there", [
+    T.displayUrl(out) === screen(out), /const src = big \? displayUrl\(url\) : thumbUrl\(url, w\);/.test(shared),
+  ], [true, true]);
+  check("D the one original ahead now runs on every page (its rule keys on a light picture): after the shown original, the next one's — one at a time", [
+    (await import("@/components/lightbox/loadedOriginals")).nextOriginalOf(0, 1, 2, (i) => L.stagePictureOf([studio, { ...studio, key: "b", url: `${S}/characters/u/c/images/run2/output_0.png` }][i], studioOpts), () => false),
+  ], [`${S}/characters/u/c/images/run2/output_0.png`]);
+  check("D StagePicture: the original is asked for only once the rest is over AND the light picture has loaded + decoded (they never share the line); a refused transformation falls back (thumbFallback) and still lets it in", [
+    /const \[lit, setLit\] = useState\(false\);/.test(sp), /const ask = ahead \|\| \(want && lit\);/.test(sp),
+    /src=\{light\}[\s\S]{0,400}onError=\{thumbFallback\}\s*onLoad=\{\(e\) => whenDecoded\(e\.currentTarget, \(\) => setLit\(true\)\)\}/.test(sp),
+  ], [true, true, true]);
+  check("D the tile (when the page gives one) draws at once under the light picture, which stays invisible until decoded then fades in; the tile goes after that fade", [
+    /\{tile && \([\s\S]{0,120}<img src=\{tile\} alt="" aria-hidden="true" className=\{`\$\{className\} lb-light lb-tile\$\{lit \? " off" : ""\}`\}/.test(sp),
+    /lb-light\$\{tile \? ` lb-mid\$\{lit \? " in" : ""\}` : ""\}\$\{on \? " off" : ""\}/.test(sp),
+    /img\.lb-mid\{opacity:0\}/.test(css0), /img\.lb-mid\.in\{opacity:1;transition:opacity \.12s ease-out\}/.test(css0),
+    // same specificity: .lb-light.off must come AFTER .lb-mid.in, so the light picture still leaves under the original
+    css0.indexOf("img.lb-mid.in{") >= 0 && css0.indexOf("img.lb-mid.in{") < css0.indexOf("img.lb-light.off{"),
+  ], [true, true, true, true, true]);
+  check("D the phone's reference stage draws its screen picture first too (stagePictureOf on the reference, the copy while cut), keyed by its file", [
+    /const light = stagePictureOf\(item, \{ feed: false, raw: false, original: !cut \}\)\?\.light \?\? null;/.test(phone),
+    /<StagePicture key=\{url\} url=\{url\} light=\{light\} className="plb-img" alt=\{item\.id\} \/>/.test(phone),
+    L.stagePictureOf({ ...base, reference: { cut: `${S}/characters/u/c/cut.png` } as never }, { ...studioOpts, original: true })?.light,
+  ], [true, true, screen(pic)]);
+  check("D Download, Compare and the zoom keep the original: nothing outside the stage reads the screen picture", [/download[^\n]*\.light\b/i.test(lb), /\.light\b/.test(cmp), /\.tile\b/.test(cmp)], [false, false, false]);
 }
 check("B the npm script", /"feed-light:golden": "tsx scripts\/feed-light-golden\.mts"/.test(src("package.json")), true);
 

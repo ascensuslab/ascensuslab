@@ -3,6 +3,10 @@
 // The ids may be the stored form (lib/originals.ts segId: "-100…:7712" read from a copy's key is "-100…_7712"): one not
 // found as it is is looked up with LIKE, where "_" stands for any one character — the real id.
 // → { items: TrendingItem[] }; an id gone from the feed is left out. At most MAX_IDS ids.
+// POST /api/originals { runs: [run id] } (AM2, 2026-12-14) — how many finished outputs each run has, as the page it opens
+// shows them (lib/madeOutputs.ts): the ✦ badges' numbers, asked for a whole grid at once (components/originals/
+// outputCounts.ts). → { outputs: { run: n }, kids: { child run: its batch } }. Service role, scoped by the acting account.
+// At most COUNT_MAX_RUNS runs. 400 a malformed body · 401 · 500 on a database error (the badges then show no number).
 
 import { NextRequest, NextResponse } from "next/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
@@ -11,6 +15,8 @@ import { ITEM_ID_RE } from "@/lib/trending/shape";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { createAdminClient } from "@/lib/supabase/server";
 import { segId } from "@/lib/originals";
+import { readCountBody } from "@/lib/madeOutputs";
+import { countOutputs } from "@/lib/madeOutputsServer";
 
 const MAX_IDS = 200;
 
@@ -39,6 +45,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ items: [...got.values()] }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     if (err instanceof TrendingSourceError) return NextResponse.json({ error: err.message }, { status: err.status });
+    return failed(err);
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
+  const runs = readCountBody(await req.json().catch(() => null));
+  if (!runs) return NextResponse.json({ error: "bad question" }, { status: 400 });
+  try {
+    return NextResponse.json(await countOutputs(createAdminClient(), user.id, runs), { headers: { "Cache-Control": "no-store" } });
+  } catch (err) {
     return failed(err);
   }
 }

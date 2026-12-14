@@ -9,6 +9,9 @@
 // checks it (one repair), Seedance 2.5 Reference-to-video makes the video with @Image1..N in his manifest's order — a
 // try of the strip like every engine's (the owner, 12-12: "you're just adding an engine"). No prompt box, no Write, no
 // template. The Output side is the Studio's own: nothing here reads tries.
+// SC-1L (2026-12-14, docs/changes/2026-12-14-seedance-creative-one-list.md): one References list — every picture or video
+// added besides hers is a plain reference (no products / props / scene, no names), the draft's sounds are references
+// too; Neon works out what each is, and Seedance gets them as @Image / @Video / @Audio. The clip stays Neon's alone.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "@/components/ui/feedback";
@@ -23,18 +26,21 @@ import { appTagOf } from "@/lib/studio/tags";
 import { SEEDANCE_MIN_DURATION_S } from "@/lib/seedance/creativeEngine/manifest";
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { CatalogModel } from "@/lib/models/types";
-import { SC_CLIP_MAX_S, SC_NEON, SC_VIDEO_MODEL, SC_VIDEO_OWN, scWriteUsd, type ScItemRole } from "@/lib/seedanceCreative/model";
+import { SC_CLIP_MAX_S, SC_NEON, SC_VIDEO_MODEL, SC_VIDEO_OWN, scWriteUsd } from "@/lib/seedanceCreative/model";
+import { usedSounds } from "@/lib/studio/sounds";
 import {
-  APPEAL_NAMES, PHYSICS_NAMES, SC_ENGINE, SC_HER_KEYS, SC_HER_NAMES, SC_NAME, scBindingOf, scBlocked, scCondenseOf, scLengthOf, herDefaults, herOf, itemsFor, lookOf, readScSettings, scManifestOf, scRequestOf, scSettingsValue, scTagRefs, sentImages, setHerPick, tagOfUrl,
+  APPEAL_NAMES, PHYSICS_NAMES, SC_ENGINE, SC_HER_KEYS, SC_HER_NAMES, SC_NAME, scBindingOf, scBlocked, scCondenseOf, scLengthOf, herDefaults, herOf, itemsFor, lookOf, readScSettings, scManifestOf, scRequestOf, scSettingsValue, scTagRefs, sentMedia as sentMediaOf, setHerPick, tagOfUrl,
   type ScHerKey, type ScItem, type ScSettings,
 } from "@/lib/studio/seedanceCreative";
 import type { NewTry } from "../useStudioRuns";
 import { startVideoSwap } from "../swapVideo/useSwapVideo";
 import { useLlms } from "../useMakerPick";
+import { useMediaSize } from "../useMediaSize";
+import { useSoundSeconds } from "./useSoundSeconds";
 
 const PRICE_PAUSE_MS = 400;
-/** what a click on an empty place picks for: one of her four, or a new labelled picture of that kind */
-export type ScPickFor = ScHerKey | ScItem["role"];
+/** what a click on an empty place picks for: one of her four, or one more reference ("extra": the list's add place) */
+export type ScPickFor = ScHerKey | "extra";
 
 export function useSeedanceCreative(opts: {
   on: boolean;
@@ -82,26 +88,25 @@ export function useSeedanceCreative(opts: {
         const kept = itemsFor(s, characterId);
         if (kept.some((i) => i.url === pic.url && i.role === role)) return s;
         // her extras are hers: they need her picked (herFor) to stay
-        return { ...s, items: [...kept, { role, url: pic.url, label: "" }], ...(role === "extra" && s.herFor !== (characterId ?? "") ? { her: {}, herFor: characterId ?? "" } : {}) };
+        return { ...s, items: [...kept, { role, url: pic.url, kind: role === "reference" && pic.kind === "video" ? "video" : "image" }], ...(role === "extra" && s.herFor !== (characterId ?? "") ? { her: {}, herFor: characterId ?? "" } : {}) };
       }),
     [setSettings, characterId],
   );
   const removeItem = useCallback((url: string, role: ScItem["role"]) => setSettings((s) => ({ ...s, items: s.items.filter((i) => !(i.url === url && i.role === role)) })), [setSettings]);
-  const nameItem = useCallback((url: string, role: ScItem["role"], label: string) => setSettings((s) => ({ ...s, items: s.items.map((i) => (i.url === url && i.role === role ? { ...i, label } : i)) })), [setSettings]);
   /** the place a click on an empty tile asked for: the next + on the right lands there */
   const [pickFor, setPickFor] = useState<ScPickFor | null>(null);
-  /** a picture let go over a place (`spot` = its tile's: "face", "product" …), else the clicked place's, else hers → more
-   *  of her, any other → a product */
+  /** a file let go over a place (`spot` = its tile's: "face" … or "extra", the list's add place), else the clicked
+   *  place's: a picture on one of her tiles replaces it; any other picture is one more of her when it comes from her
+   *  photos, else a reference (SC-1L: Neon works out what it is); a video is always a reference */
   const put = useCallback(
     (pic: StudioPic, spot?: string | null) => {
-      const to = (spot as ScPickFor | null | undefined) || pickFor || (pic.her ? "extra" : "product");
+      const to = (spot as ScPickFor | null | undefined) || pickFor || "extra";
       setPickFor(null);
-      // HFD3: her list's plain place — a Library picture is her outfit (while she has none)
-      if (to === "extra" && pic.from === "Library" && !her.outfit) return setHer("outfit", pic.url);
-      if ((SC_HER_KEYS as readonly string[]).includes(to)) setHer(to as ScHerKey, pic.url);
-      else addItem(to as ScItem["role"], pic);
+      if (pic.kind === "video") return addItem("reference", pic);
+      if ((SC_HER_KEYS as readonly string[]).includes(to)) return setHer(to as ScHerKey, pic.url);
+      addItem(pic.her ? "extra" : "reference", pic);
     },
-    [pickFor, her.outfit, setHer, addItem],
+    [pickFor, setHer, addItem],
   );
   /** HFD3: one of her suggested pictures taken out (↶ on her add place puts them back) */
   const removedOwn = SC_HER_KEYS.some((k) => !!own[k] && !her[k]);
@@ -112,7 +117,9 @@ export function useSeedanceCreative(opts: {
 
   // ── his manifest: the tags on the tiles, the order Seedance gets ──
   const look = useMemo(() => lookOf(character), [character]);
-  const manifest = useMemo(() => scManifestOf(scBindingOf({ her, items, look })), [her, items, look]);
+  // SC-1L: the draft's sounds in use are references too (the Studio's sound tiles; Seedance takes WAV / MP3)
+  const sounds = useMemo(() => (on ? usedSounds(draft?.sounds ?? []) : []), [on, draft?.sounds]);
+  const manifest = useMemo(() => scManifestOf(scBindingOf({ her, items, sounds, look })), [her, items, sounds, look]);
   const tagOf = useCallback((url: string | null | undefined) => tagOfUrl(manifest, url), [manifest]);
   const images = manifest?.images.length ?? 0;
   /** EP1: every picture Seedance gets, with the tag its tile wears (img1 …) */
@@ -167,18 +174,29 @@ export function useSeedanceCreative(opts: {
 
   // ── ET2: Generate — one run: Neon watches the clip and writes the prompt, his checker, Seedance makes the video ──
   const llms = useLlms(on);
-  const writeUsd = scWriteUsd({ seconds: clip?.seconds ?? null, images, pricing: llms?.find((m) => m.modelId === SC_NEON)?.pricing ?? null });
-  const sentMedia = useMemo(() => (manifest ? sentImages(manifest).map((m) => ({ url: m.url, kind: "image" as const })) : []), [manifest]);
-  // Seedance's inputs less what the run writes (the prompt, the pictures): the bar's settings as the schema takes them
-  const built = model && manifest ? buildStudioInputs(model.fields, "-", sent.settings, sentMedia) : null;
+  // SC-1L: the reference videos' and sounds' lengths (Seedance: 2–30 s each, 30 s in all per kind)
+  const refVideos = useMemo(() => items.filter((i) => i.role === "reference" && i.kind === "video").map((i) => ({ url: i.url, kind: "video" as const })), [items]);
+  const videoSizes = useMediaSize(refVideos);
+  const soundSecs = useSoundSeconds(useMemo(() => sounds.map((x) => x.url), [sounds]));
+  const videosTimed = refVideos.map((v) => ({ url: v.url, seconds: videoSizes.has(v.url) ? (videoSizes.get(v.url)?.seconds ?? null) : undefined }));
+  const soundsTimed = sounds.map((x) => ({ url: x.url, seconds: soundSecs.has(x.url) ? soundSecs.get(x.url) : undefined }));
+  const sum = (l: readonly { seconds: number | null | undefined }[]) => l.reduce((a, x) => a + (typeof x.seconds === "number" ? x.seconds : 0), 0);
+  const writeUsd = scWriteUsd({ seconds: clip?.seconds ?? null, images, videoSeconds: sum(videosTimed), soundSeconds: sum(soundsTimed), pricing: llms?.find((m) => m.modelId === SC_NEON)?.pricing ?? null });
+  // the pictures, videos and sounds Seedance gets, in his manifest's order
+  const sentAll = useMemo(() => (manifest ? sentMediaOf(manifest) : []), [manifest]);
+  const sentMedia = useMemo(() => sentAll.flatMap((m) => (m.kind === "audio" ? [] : [{ url: m.url, kind: m.kind }])), [sentAll]);
+  const sentSounds = useMemo(() => sentAll.flatMap((m) => (m.kind === "audio" ? [{ url: m.url }] : [])), [sentAll]);
+  // Seedance's inputs less what the run writes (the prompt, the references): the bar's settings as the schema takes them;
+  // the references go in too for the price (a reference video changes Seedance's bill) and the Inputs popup
+  const built = model && manifest ? buildStudioInputs(model.fields, "-", sent.settings, sentMedia, sentSounds) : null;
   const params = built?.ok ? Object.fromEntries(Object.entries(built.inputs).filter(([k]) => !SC_VIDEO_OWN.includes(k))) : null;
   const blocked = !model
     ? (info?.err ?? "Reading Seedance 2.5.")
     : length?.waiting
       ? "Reading the clip's length."
-      : (scBlocked({ clip, reading: clipReading, her, images, extras: items.filter((i) => i.role === "extra").length }) ?? (built && !built.ok ? built.error : null));
-  // EP2: what Seedance gets from this press (the Inputs popup beside Generate): the pictures in @Image order with their
-  // labels, the settings — the prompt is Neon's, written during the run; never the clip
+      : (scBlocked({ clip, reading: clipReading, her, images, extras: items.filter((i) => i.role === "extra").length, videos: videosTimed, sounds: soundsTimed }) ?? (built && !built.ok ? built.error : null));
+  // EP2: what Seedance gets from this press (the Inputs popup beside Generate): the references in his manifest's order
+  // with their labels, the settings — the prompt is Neon's, written during the run; never the clip
   const sentView: SentView | null =
     model && manifest && built?.ok
       ? sentOfInputs({
@@ -186,8 +204,8 @@ export function useSeedanceCreative(opts: {
         inputs: { ...built.inputs, prompt: "" },
         tags: new Map(tagRefs.map((r) => [r.url, r.tag])),
         fields: model.fields,
-        labels: new Map(manifest.images.map((im) => [im.uri, im.label])),
-        later: [{ token: "", says: `Gemini 4 Neon watches the clip and writes it during the run, with every picture's tag (Appeal ${APPEAL_NAMES[settings.appeal]}, Physics ${PHYSICS_NAMES[settings.physics]}${settings.note.trim() ? ", your note" : ""}); his checker checks it before Seedance gets it. The finished try shows it.` }],
+        labels: new Map(sentAll.map((m) => [m.url, m.label.replace(/^@\w+\d+ · /, "")])),
+        later: [{ token: "", says: `Gemini 4 Neon watches the clip and writes it during the run, with every reference's tag (Appeal ${APPEAL_NAMES[settings.appeal]}, Physics ${PHYSICS_NAMES[settings.physics]}${settings.note.trim() ? ", your note" : ""}); his checker checks it before Seedance gets it. The finished try shows it.` }],
         notes: ["The clip goes to Neon only, never to Seedance."],
       })
       : null;
@@ -215,7 +233,7 @@ export function useSeedanceCreative(opts: {
   const generate = async () => {
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     if (!draft || !params) return;
-    const request = scRequestOf({ clip, her, items, s: settings, look, duration: seconds, ratio });
+    const request = scRequestOf({ clip, her, items, sounds, s: settings, look, duration: seconds, ratio });
     if (!request) return;
     const id = crypto.randomUUID();
     // the stamp keeps her pictures as sent (her ★ may change later)
@@ -247,13 +265,13 @@ export function useSeedanceCreative(opts: {
   const lbExtra = useMemo<StudioPic[]>(
     () => [
       ...SC_HER_KEYS.flatMap((k) => (her[k] ? [{ url: her[k]!, kind: "image" as const, label: SC_HER_NAMES[k], from: appTagOf(tagOf(her[k])) || "Her" }] : [])),
-      ...items.map((i) => ({ url: i.url, kind: "image" as const, label: i.label || ROLE_NAMES[i.role], from: appTagOf(tagOf(i.url)) || ROLE_NAMES[i.role] })),
+      ...items.map((i) => ({ url: i.url, kind: i.kind, label: ROLE_NAMES[i.role], from: appTagOf(tagOf(i.url)) || ROLE_NAMES[i.role] })),
     ],
     [her, items, tagOf],
   );
 
   return {
-    settings, setSettings, clip, setClip, clipMax: SC_CLIP_MAX_S, own, her, items, setHer, picked, removedOwn, restoreOwn, addItem, removeItem, nameItem, pickFor, setPickFor, put,
+    settings, setSettings, clip, setClip, clipMax: SC_CLIP_MAX_S, own, her, items, setHer, picked, removedOwn, restoreOwn, addItem, removeItem, pickFor, setPickFor, put, sounds, videosTimed,
     manifest, tagOf, images, model, panel, formValues, sent, set, setParam, length, lengthField, condensed,
     sentView, writeUsd, videoUsd, blocked, usd, generate, lbExtra,
   };
@@ -261,5 +279,4 @@ export function useSeedanceCreative(opts: {
 export type ScApi = ReturnType<typeof useSeedanceCreative>;
 
 /** a labelled picture's kind, as the bar names it */
-export const ROLE_NAMES: Readonly<Record<ScItem["role"], string>> = { extra: "More of her", product: "Product", prop: "Prop", scene: "Scene" };
-export const isItemRole = (x: string): x is ScItemRole => x === "product" || x === "prop" || x === "scene";
+export const ROLE_NAMES: Readonly<Record<ScItem["role"], string>> = { extra: "More of her", reference: "Reference" };

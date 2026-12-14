@@ -26,8 +26,9 @@
 // Paint (useHold.ts usePaint / paintAction): a mouse press on the media of a pickable tile that moves past 8 px sets it
 // as its hold would and every pickable tile's media the pointer then enters takes the same value through
 // `onPaint(id, value)` (never toggled back, each tile once); the release ends it, its click swallowed. Touch: unchanged.
-// On Saved the cell is draggable (onto a folder): a press that moves before the hold's 450 ms paints — the browser's
-// drag is refused at its start; held first, the drag carries the reel (or the set) onto a folder.
+// On Saved the cell is draggable (onto a folder). Which a mouse press is, a drag or a paint: useHold.ts dragAction (SD1) —
+// a selected tile's picture drags the whole selection, its checkbox paints, an unselected tile paints before the hold's
+// 450 ms and drags alone after it; a paint's browser drag is refused at its start.
 // On Saved (team mode) a white tag bottom-left, after the network glyph: a bookmark, who saved it into the folder and the
 // day — apart from the top tag (who added the trend to the app).
 // Saved: a reel in one of the user's Saved folders wears a small white bookmark under the duration (tooltip "Saved" /
@@ -59,7 +60,7 @@ import { TILE_THUMB_WIDTH } from "@/lib/tileStill";
 import TileTag from "@/components/ui/TileTag";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { STRIP_MARKS } from "@/components/shell/dest";
-import { HOLD_MS, holdAction, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
+import { dragAction, dragPressOf, holdAction, holdOnDragTile, paintAction, usePaint, useHold, type DragPress, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { audibleOf, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
 import { ageShort, agoOf, dayOf, PLATFORM_PATH, regionTag, SPEAKER_PATH, TR_COPY, type Platform, type ReelTile, type TrSort } from "@/components/trending/trendingModel";
 
@@ -289,9 +290,12 @@ export const ReelTileView = memo(function ReelTileView({ t, id, media: first, sq
         }
       : null;
   const paints = !!startPaint;
-  const hold = useHold(held, { paint: startPaint });
-  // Saved's draggable cell: when the press on the media began — a drag before the hold's 450 ms is a paint
-  const pressAt = useRef<number | null>(null);
+  // Saved's draggable cell: the mouse press on the media, for dragAction (null = none: the line under it always drags)
+  const drags = !!onDragStart && !phone;
+  const press = useRef<DragPress | null>(null);
+  const hold = useHold(held && drags && select ? () => holdOnDragTile(press.current, held) : held, {
+    paint: startPaint && drags ? (p) => (dragAction(press.current, performance.now()) === "drag" ? false : startPaint(p)) : startPaint,
+  });
   // the hover box (desktop, outside the mode, a tile the view could pick)
   const pickBox = !phone && !select && may && !!onHold;
   return (
@@ -299,20 +303,20 @@ export const ReelTileView = memo(function ReelTileView({ t, id, media: first, sq
       ref={nav.n ? nav.wheelRef : undefined}
       className={`tr-cell${library ? " lib" : ""}${select ? " sel" : ""}${select && !may ? " off" : ""}${ofm ? " ofm" : ""}${mix ? " mix" : ""}`}
       data-id={id}
-      draggable={onDragStart && !phone ? true : undefined}
-      onPointerDown={
-        onDragStart && !phone
+      draggable={drags ? true : undefined}
+      onPointerDownCapture={
+        drags
           ? (e) => {
-              pressAt.current = paints && e.pointerType === "mouse" && (e.target as Element).closest?.(".tr-tile") ? performance.now() : null;
+              press.current = paints && (e.target as Element).closest?.(".tr-tile") ? dragPressOf(e, on, performance.now()) : null;
             }
           : undefined
       }
       onDragStart={
-        onDragStart && !phone
+        drags
           ? (e) => {
-              // a press on the media that moves before the hold is a paint, not a drag onto a folder (the clock read
-              // here: Chrome builds dragstart from the mousedown, so its timeStamp is the press's own)
-              if (pressAt.current !== null && performance.now() - pressAt.current < HOLD_MS) {
+              // a paint, not a drag onto a folder (the clock read here: Chrome builds dragstart from the mousedown, so its
+              // timeStamp is the press's own)
+              if (dragAction(press.current, performance.now()) === "paint") {
                 e.preventDefault();
                 return;
               }
@@ -385,7 +389,7 @@ export const ReelTileView = memo(function ReelTileView({ t, id, media: first, sq
         <span className="tr-shade b" aria-hidden="true" />
         {pickBox && <span className="tr-chk hov" aria-hidden="true" data-pickbox title={TR_COPY.select} />}
         {pickable && (
-          <span className={`tr-chk${on ? " on" : ""}`} aria-hidden="true">
+          <span className={`tr-chk${on ? " on" : ""}`} aria-hidden="true" data-selbox={drags ? "" : undefined}>
             {on && <Svg d={TICK} size={phone ? 13 : 12} sw={3.4} />}
           </span>
         )}

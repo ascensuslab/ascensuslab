@@ -13,8 +13,6 @@ export const TOOL_HINTS = {
   copyIds: "Copies the selected items' ids, one per line.",
   compare: "Opens the selected items side by side in the Lightbox.",
   compareFew: "Pick 2 or more to compare them side by side.",
-  removeHere: "Takes the selected items out of this folder. The originals are kept.",
-  removeSaved: "Takes the selected items out of Saved. The originals are kept.",
   moveTrash: "Moves them out of the Feed into Saved › Trash. Nothing is deleted; Restore brings them back.",
   recreate: "Recreates the selected posts with Qwen 2.1.",
   done: "Leaves Select mode and goes back to browsing.",
@@ -26,6 +24,15 @@ export const TOOL_HINTS = {
   downloadOne: "Downloads the original file.",
   close: "Closes the viewer. Shortcut: Esc.",
 } as const;
+
+/** RS1 (2026-12-14): Saved's Remove takes the save away, never the item — the sentence says where the selected items stay:
+ *  generations in All generations, reels and carousels in the Trending Hub (`trends` / `generations` = how many of each) */
+export function removeSayOf(all: boolean, trends: number, generations: number): string {
+  const from = all ? "Saved" : "this folder";
+  if (trends && generations) return `Takes them out of ${from}. Generations stay in All generations, reels and carousels in the Trending Hub.`;
+  const stays = trends ? "the Trending Hub" : "All generations";
+  return trends + generations > 1 ? `Takes them out of ${from}. They stay in ${stays}.` : `Takes it out of ${from}. It stays in ${stays}.`;
+}
 
 // RV1c (2026-12-05, docs/changes/2026-12-05-her-voice-rv1c.md) — the Video Studio's "Her voice" control: each setting
 // explains itself on hover / keyboard focus (StudioPlay mounts HoverTips in the Video Studio). The lip-sync engines' price

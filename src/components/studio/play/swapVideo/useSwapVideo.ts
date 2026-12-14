@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { DEFAULT_CUTOUT } from "@/lib/characterSwap/videoDefinition";
-import { samPromptFor, type SwapMatch } from "@/lib/characterSwap/templates";
+import { readVideoMatch, samPromptFor, type SwapMatch } from "@/lib/characterSwap/templates";
 import { pressLook, readStoredLook } from "@/lib/characterSwap/look";
 import { readKrea2Config } from "@/lib/krea2/loras";
 import { SWAP_BULK_MAX, bulkFull, herThree, type HerThree } from "@/lib/studio/characterSwap";
@@ -122,9 +122,13 @@ export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string
 
 /** POST /api/studio/swap/video (or another system route of the Studio: `path`) → null when the run is on its way, else why not (a missing key opens its dialog); `made` false = the
  *  route refused it (a 4xx answer: every refusal comes before the run's row), so no run has that id */
-export async function startVideoSwap(body: Record<string, unknown>, path = "/api/studio/swap/video"): Promise<{ why: string; made: boolean } | null> {
+export const startVideoSwap = (body: Record<string, unknown>, path = "/api/studio/swap/video"): Promise<RunRefusal | null> => postStudioRun(withSession(body), path);
+export type RunRefusal = { why: string; made: boolean };
+/** VE7: the same for a body whose session is in its stamp already (a press that sends many keeps the session it was
+ *  pressed in, even when another is opened before the last one leaves) */
+export async function postStudioRun(body: Record<string, unknown>, path: string): Promise<RunRefusal | null> {
   try {
-    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(withSession(body)) });
+    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const b = (await res.json().catch(() => null)) as { error?: string; missing?: unknown; status?: string; steps?: { error?: string | null }[] } | null;
     if (!res.ok) {
       const missing = Array.isArray(b?.missing) ? (b.missing.filter((x) => typeof x === "string") as ProviderId[]) : [];
@@ -336,7 +340,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
     // BK1: a reel ADDS to the place (after the others); one already there stays where it is; a full place says so
     const have = inPlace.current;
     if (!have.has(item.url) && have.size >= SWAP_BULK_MAX) {
-      toast({ kind: "err", title: "Not put in the bar", detail: bulkFull("reels") });
+      toast({ kind: "err", title: "Not put in the bar", detail: bulkFull("reels", SWAP_VIDEO_NAME) });
       return false;
     }
     have.add(item.url);
@@ -344,12 +348,12 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
     return true;
   };
   /** BK1: how many more reels the place takes (Put N in the bar lands that many) */
-  const room = () => ({ left: SWAP_BULK_MAX - inPlace.current.size, why: bulkFull("reels") });
+  const room = () => ({ left: SWAP_BULK_MAX - inPlace.current.size, why: bulkFull("reels", SWAP_VIDEO_NAME) });
   const removeReel = (url: string) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== url) }));
   const setVideoSettings = (x: VideoSwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP_VIDEO]: { quality: x.quality, match: x.match } } }));
   const setQuality = (q: VideoQuality) => setVideoSettings({ ...settings, quality: q });
   /** VM1: which map the swap uses (both are made; one video) */
-  const setMatch = (m: SwapMatch) => setVideoSettings({ ...settings, match: m });
+  const setMatch = (m: SwapMatch) => setVideoSettings({ ...settings, match: readVideoMatch(m, settings.match) });
 
   /** a tool opened with a picture in (Open in Cut-out; the Keyframe row): the tool's engine on this page, the picture first.
    *  The tools are picks of the Image Studio (CSW3): while the Video Studio's menu does not list one as ready, the press

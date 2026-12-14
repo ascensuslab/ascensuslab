@@ -67,6 +67,8 @@
 .tr-menu>button.on{font-weight:600}
 .tr-menu>button:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-edge-2)}
 .tr-menu .av{width:18px;height:18px;flex:none;border-radius:var(--r-thumb);object-fit:cover;background:var(--m-tile)}
+.tr-drop i.who,.tr-menu i.who{border-radius:50%;background:var(--m-sel);display:flex;align-items:center;justify-content:center;font-size:10px;font-style:normal;font-weight:600}
+.tr-menu.ph>button{min-height:44px;font-size:15px}
 .tr-menu .l{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tr-menu .ok{width:14px;flex:none;display:flex}
 
@@ -161,6 +163,10 @@
 .tr-chk{position:absolute;z-index:3;left:7px;top:7px;width:20px;height:20px;box-sizing:border-box;border-radius:4px;background:rgba(0,0,0,.25);
   box-shadow:inset 0 0 0 1.5px #fff;color:var(--m-on-btn);display:flex;align-items:center;justify-content:center;pointer-events:none}
 .tr-chk.on{background:var(--m-btn);box-shadow:none}
+/* SD1: on a tile that also drags onto a folder (Saved) the checkbox is its own hit target — a press on it paints, a press on
+   the picture drags; the same look, 28 × 28 to press */
+.tr-chk[data-selbox]{pointer-events:auto;cursor:pointer}
+.tr-chk[data-selbox]::after{content:"";position:absolute;inset:-4px}
 .tr-cell.sel .tr-rg{left:34px}
 /* VT2 (Daniel's change A): the hover box — the same checkbox outside the mode, on a tile the view could pick; it fades in
    over 120 ms on hover / keyboard focus (the region code moves over as in the mode) and takes the click */
@@ -207,6 +213,14 @@
   align-items:center;justify-content:center;color:var(--m-ink);cursor:pointer}
 .tr-root .tr-pill .ib.sq{width:26px}
 .tr-root .tr-pill .ib.x{color:var(--m-mute)}
+/* RS1: a tool with its words (Saved's Remove from Saved / Remove from folder), the pill's other words' look (ctExport.css
+   .ct-tool); under 1320 px it sheds them (the icon, its aria-label and hover tip stay), so the folder's path keeps its room */
+.tr-root .tr-pill .ib.tx{width:auto;padding:0 8px 0 7px;gap:6px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.tr-pill .ib.tx svg{flex:none}
+@media (max-width:1319px){
+  .tr-root .tr-pill .ib.tx{width:30px;padding:0}
+  .tr-pill .ib.tx .t{display:none}
+}
 .tr-pill .ib:hover{background:var(--m-glass-3)}
 .tr-root .tr-pill .ib.x:hover{color:var(--m-ink)}
 .tr-pill .ib[aria-disabled="true"]{opacity:.4;cursor:default}
@@ -400,6 +414,16 @@
   .tr-abar .pri.do>svg{display:block;flex:none}
   .tr-abar .pri.do .t{flex:none}
   .tr-abar .sec[aria-busy="true"]{cursor:progress}
+  /* RS1: Saved's bar, whose Remove is in words — two lines: the icon tools sharing the first, then Remove beside the black
+     button (the ::before is the line break); the grid ends above it */
+  .tr-abar:has(.tx){flex-wrap:wrap;align-content:flex-start;row-gap:0;height:calc(136px + env(safe-area-inset-bottom))}
+  .tr-abar:has(.tx)::before{content:"";order:1;flex:0 0 100%;height:8px}
+  .tr-abar:has(.tx) .sec{flex:1 1 44px}
+  .tr-abar .sec.tx{order:2;flex:1 1 0;width:auto;min-width:max-content;padding:0 10px;gap:6px;font:inherit;font-size:14px;font-weight:600;white-space:nowrap}
+  .tr-abar .sec.tx svg{flex:none}
+  .tr-abar:has(.tx) .pri.do{order:3;padding:0 10px;gap:6px;font-size:14px}
+  .tr-root[data-select]:has(.tr-abar .tx) .tr-scroll{bottom:calc(136px + env(safe-area-inset-bottom))}
+  @media (max-width:374px){.tr-abar .sec.tx>svg,.tr-abar:has(.tx) .pri.do>svg{display:none}} /* the two words whole on a small phone */
   .tr-grid.phone .tr-under .hd{font-size:13px}
   .tr-grid.phone .tr-under .og{min-height:24px;font-size:12.5px}
   .tr-grid.phone .tr-under .cap{font-size:13px;line-height:1.35;padding-top:0}

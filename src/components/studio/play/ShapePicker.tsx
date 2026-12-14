@@ -78,7 +78,7 @@ const tipSizes = (opts: readonly Opt[], shown: Map<Opt, Shown>) =>
     return x.title ? `${plain(x)} (${x.title.replace(/ px$/, "")})` : plain(x);
   }).join(" · ");
 
-export default function ShapePicker({ field, value, first, onPick, noPicture, kind, start, mode = "studio" }: {
+export default function ShapePicker({ field, value, first, onPick, noPicture, kind, start, mode = "studio", likeFrom }: {
   field: FieldSpec;
   /** pictures or videos: the most-used shapes of that kind first (none = the model's own order) */
   kind?: ShapeKind;
@@ -94,6 +94,8 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   /** picture 1's size (undefined = still reading, null = no picture) */
   first: { w: number; h: number } | null | undefined;
   onPick: (v: StudioValue) => void;
+  /** CS3: the sizes Like picture 1 picks among (default: every size offered) */
+  likeFrom?: <O extends { value: string | number }>(opts: readonly O[]) => O[];
 }) {
   const offered = offeredSizeField(field, kind, mode);
   const opts: Opt[] = offered.options ?? [];
@@ -124,7 +126,8 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   const begin = start && value === undefined ? startShapeOf(offered, kind) : undefined;
   const cur = offeredSizeValue(field, value ?? begin ?? (follows ? LIKE_PICTURE : (field.default as StudioValue | undefined)), kind, mode);
   const like = cur === LIKE_PICTURE;
-  const resolved = like && first ? nearestShape(opts, first.w, first.h) : null;
+  // CS3: an engine may keep Like picture 1 to some of the sizes (Character swap: Seedream's 2K tier)
+  const resolved = like && first ? nearestShape(likeFrom ? likeFrom(opts) : opts, first.w, first.h) : null;
   const curOpt = like ? resolved : (opts.find((o) => String(o.value) === String(cur)) ?? null);
   const curGroup = curOpt ? groups.find((g) => g.opts.includes(curOpt)) : undefined;
   const firstR = first ? first.w / first.h : null;

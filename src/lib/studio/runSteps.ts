@@ -6,7 +6,7 @@
 // prompt as sent, Neon's draft and the checker's problems), its settings, model, time and cost; the steps still to come
 // wait in order (read from the run's own inputs: the Control, the Scene tick). View only. PURE.
 
-import { HW_REF_NAMES, HW_STEP, hwControlOf, hwHasScene, hwImagesOf, hwIsDepth, type HwControl, type HwRefs } from "@/lib/happywan/model";
+import { HW_BODY_PARTS, HW_REF_NAMES, HW_STEP, hwBodyWordsOf, hwControlOf, hwHasScene, hwImagesOf, hwIsDepth, hwModelName, type HwBody, type HwControl, type HwOutfit, type HwRefs } from "@/lib/happywan/model";
 import { SC_STEP } from "@/lib/seedanceCreative/model";
 import { HW_ENGINE } from "@/lib/studio/happywanEngine";
 import { SC_ENGINE } from "@/lib/studio/seedanceCreative";
@@ -33,8 +33,11 @@ export function usdOfRow(rowUsd: unknown, outputs: Obj | null): number {
   const b = Number(outputs?.usd);
   return Number.isFinite(b) && b > 0 ? b : 0;
 }
-/** the run as the list reads it: its inputs (what the press asked), its step rows, and whether it has ended */
-export type RunRead = { inputs: Obj; steps: readonly StepRead[]; ended: boolean };
+/** RI2 (2026-12-14): the run's wait for the worker — when it was made, when the worker took it (null: not yet), and,
+ *  while it waits, the account's runs going and the ones made before it still waiting (the browser's read, RLS) */
+export type RunQueue = { createdAt: string | null; startedAt: string | null; going: number; ahead: number };
+/** the run as the list reads it: its inputs (what the press asked), its step rows, whether it has ended, its wait */
+export type RunRead = { inputs: Obj; steps: readonly StepRead[]; ended: boolean; queue?: RunQueue | null };
 
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -172,22 +175,59 @@ export function hwPlanOf(inputs: Obj): string[] {
   // readHwAsk's rule: the tick, a Control that has a scene, and no own prompt without {scene}
   const own = str(inputs.prompt).trim();
   if (inputs.scene === true && hwHasScene(c) && (!own || own.includes("{scene}"))) plan.push(HW_STEP.scene);
+  // OF1: Gemini reads her pictures (with one frame of the clip) unless her own prompt was typed into the API
+  if (inputs.sort === true && !own) plan.push(HW_STEP.frame, HW_STEP.sort);
   plan.push(HW_STEP.prompt, HW_STEP.video);
   return plan;
 }
 
-/** her pictures' names by url (Face, Angle … More of her), as the prompt step put them in order. Pure. */
+/** her pictures' names by url (Face, Angle … More of her, Outfit), as the prompt step put them in order (a run from
+ *  before OF1 kept its one outfit in refs.outfit). Pure. */
 function hwImageNames(r: StepRead | undefined): Map<string, string> {
   const refs = inp(r, "refs");
   if (!isObj(refs)) return new Map();
   const extras = urls(inp(r, "extras"));
-  return new Map(hwImagesOf(refs as HwRefs, extras).map((x) => [x.url, x.key === "extra" ? "More of her" : HW_REF_NAMES[x.key]]));
+  const listed = (Array.isArray(inp(r, "outfits")) ? (inp(r, "outfits") as unknown[]) : []).flatMap((o): HwOutfit[] => (isObj(o) && isUrl(o.url) ? [{ url: o.url, words: str(o.words) }] : []));
+  const outfits = listed.length ? listed : isUrl(refs.outfit) ? [{ url: refs.outfit, words: "" }] : [];
+  // OF3: the props after the outfits
+  const props = (Array.isArray(inp(r, "props")) ? (inp(r, "props") as unknown[]) : []).flatMap((o): HwOutfit[] => (isObj(o) && isUrl(o.url) ? [{ url: o.url, words: str(o.words) }] : []));
+  // her grey swap pictures as the prompt named them (a run from before OF1 named bust and body grey always)
+  const g = inp(r, "grey");
+  const grey = { bust: isObj(g) ? g.bust === true : true, body: isObj(g) ? g.body === true : true };
+  const nameOf = (k: keyof typeof HW_REF_NAMES) => (k === "bust" || k === "body") && grey[k] ? `${HW_REF_NAMES[k]}, grey` : HW_REF_NAMES[k];
+  return new Map(hwImagesOf(refs as HwRefs, extras, outfits, props).map((x) => [x.url, x.key === "extra" ? "More of her" : x.key === "outfit" ? "Outfit" : x.key === "prop" ? "Prop" : nameOf(x.key)]));
+}
+
+/** OF1: what Gemini read, in words — her body (its grades' words), how she wears the outfit, each added picture's job,
+ *  an outfit's words. Pure. */
+function hwReadText(r: StepRead | undefined): string | null {
+  const j = out(r, "json");
+  if (!isObj(j)) return str(out(r, "text")).trim() || null;
+  const lines: string[] = [];
+  if (isObj(j.body)) {
+    const b = j.body;
+    const g = Object.fromEntries(HW_BODY_PARTS.map((k) => [k, Number.isInteger(b[k]) ? Math.min(5, Math.max(0, b[k] as number)) : 0])) as HwBody;
+    const words = hwBodyWordsOf(g);
+    if (words) lines.push(`Body (${HW_BODY_PARTS.filter((k) => g[k]).map((k) => `${k} ${g[k]}`).join(", ")}): ${words}`);
+  }
+  if (str(j.wear).trim()) lines.push(`Outfit on her: ${str(j.wear).trim()}`);
+  for (const x of Array.isArray(j.her) ? j.her : []) if (isObj(x)) lines.push(`Picture ${x.picture}: ${str(x.shows)}${x.face_visible === true ? ", face in view" : ""} · ${str(x.what)}`);
+  for (const x of Array.isArray(j.outfits) ? j.outfits : []) if (isObj(x)) lines.push(`Outfit picture ${x.picture}: ${str(x.clothes)}`);
+  // OF3: each prop and what it replaces in the reel
+  for (const x of Array.isArray(j.props) ? j.props : []) if (isObj(x)) lines.push(`Prop picture ${x.picture}: ${str(x.what)}${str(x.replaces) ? ` · replaces ${str(x.replaces)}` : " · added to the scene"}`);
+  // OF8: what it adds to the prompt's lines
+  for (const x of Array.isArray(j.additions) ? j.additions : []) if (isObj(x) && str(x.text).trim()) lines.push(`Added to ${str(x.line)}: ${str(x.text).trim()}`);
+  // OF11: its OUTFIT rewrite for the notes (the prompt step shows whether it went in)
+  if (str(j.outfit_line).trim()) lines.push(`OUTFIT rewritten for your notes: ${str(j.outfit_line).trim()}`);
+  return lines.join("\n") || null;
 }
 
 function hwSpecs(run: RunRead): Record<string, Spec> {
   const inputs = run.inputs;
   const c = hwControlOf(str(inputs.control));
   const res = str(inputs.resolution) || "480p";
+  // MP1: HappyWan or HappyWan Prime (a run from before MP1 = HappyWan)
+  const hw = hwModelName(inputs.model);
   const promptRow = run.steps.find((r) => r.key === HW_STEP.prompt);
   // her 360° videos after the driver (@Video2 …): their role
   const herVideos = (Array.isArray(inputs.videos) ? inputs.videos : []).map((v) => (isObj(v) && typeof v.role === "string" ? `her ${v.role === "her" ? "video" : `${v.role} video`}` : "her video"));
@@ -233,12 +273,25 @@ function hwSpecs(run: RunRead): Record<string, Spec> {
     },
     [HW_STEP.clayFit]: { key: HW_STEP.clayFit, name: "3D previs fitted", build: (r) => ({ line: "Clip size · 30 fps", media: one(madeUrl(r), "The 3D previs, fitted") }) },
     [HW_STEP.scene]: { key: HW_STEP.scene, name: "Scene description", build: (r) => ({ line: "Gemini 3.8 Flash", text: str(out(r, "text")).trim() || null, textLabel: "Scene" }) },
+    [HW_STEP.frame]: { key: HW_STEP.frame, name: "Reel frame", build: (r) => ({ line: "For the read only", media: one(madeUrl(r), "One frame of the clip") }) },
+    [HW_STEP.sort]: {
+      key: HW_STEP.sort, name: "Her pictures read",
+      build: (r) => {
+        const frame = madeUrl(run.steps.find((x) => x.key === HW_STEP.frame));
+        return {
+          line: "Gemini 3.8 Flash",
+          text: hwReadText(r),
+          textLabel: "What it read",
+          media: urls(inp(r, "images")).map((u, i) => ({ url: u, kind: kindOf(u), label: u === frame ? "The reel frame (context only)" : `Picture ${i + 1}` })),
+        };
+      },
+    },
     [HW_STEP.prompt]: { key: HW_STEP.prompt, name: "Full prompt", build: (r) => ({ line: str(inputs.prompt).trim() ? "Your prompt" : "The engine's", text: str(out(r, "prompt")).trim() || null }) },
     [HW_STEP.video]: {
-      key: HW_STEP.video, name: "HappyWan",
+      key: HW_STEP.video, name: hw,
       build: (r) => ({
         line: r?.status === "running" ? lineOf(res, AT_ATLAS) : lineOf("Reference-to-video", res),
-        ...modelStep(r, "HappyWan"),
+        ...modelStep(r, hw),
         media: sentMedia(r?.inputs ?? null, { videos: [HW_DRIVER_WORDS[c], ...herVideos], images: hwImageNames(promptRow) }),
       }),
     },
@@ -313,13 +366,37 @@ export function scLiveSteps(run: RunRead): LiveStep[] {
   return listOf(keep, run);
 }
 
+// ── RI2: the wait for the worker ─────────────────────────────────────────────────────────────────────────────────
+/** how many of one account's runs the worker runs at once (src/trigger/workflowRun.ts concurrency.perKey) */
+export const ACCOUNT_RUNS_AT_ONCE = 10;
+/** a wait shorter than this is not kept as a row once the run has started (the worker's usual start) */
+export const QUEUE_KEPT_MS = 30_000;
+/** what the run is waiting behind, in words. Pure. */
+export function queueWords(going: number, ahead: number): string {
+  const at = `${ACCOUNT_RUNS_AT_ONCE} at a time`;
+  if (ahead > 0) return `${ahead} of your runs ahead of it · ${going} going, ${at}`;
+  if (going >= ACCOUNT_RUNS_AT_ONCE) return `${going} of your runs going, ${at}`;
+  return "The worker is starting it";
+}
+/** The wait as the list's first row: running ("Waiting in line", its live time from the press) until the worker takes
+ *  the run; after, a wait of QUEUE_KEPT_MS or more stays as a done row ("Waited in line", how long). A run that ended
+ *  without starting, or a run not read with its times, has none. Pure. */
+export function queueStepOf(run: RunRead): LiveStep | null {
+  const q = run.queue;
+  if (!q?.createdAt) return null;
+  if (!q.startedAt) return run.ended ? null : { key: "queue", name: "Waiting in line", line: queueWords(q.going, q.ahead), state: "running", startedAt: q.createdAt };
+  const waited = Date.parse(q.startedAt) - Date.parse(q.createdAt);
+  return Number.isFinite(waited) && waited >= QUEUE_KEPT_MS ? { key: "queue", name: "Waited in line", state: "done", startedAt: q.createdAt, finishedAt: q.startedAt } : null;
+}
+
 /** the engines whose tries show their steps */
 export const hasLiveSteps = (model: string | null | undefined): boolean => model === HW_ENGINE || model === SC_ENGINE;
-/** an engine try's run as the step list (null: an engine that shows none). Pure. */
+/** an engine try's run as the step list, its wait first (null: an engine that shows none). Pure. */
 export function liveStepsOf(model: string | null | undefined, run: RunRead): LiveStep[] | null {
-  if (model === HW_ENGINE) return hwLiveSteps(run);
-  if (model === SC_ENGINE) return scLiveSteps(run);
-  return null;
+  const list = model === HW_ENGINE ? hwLiveSteps(run) : model === SC_ENGINE ? scLiveSteps(run) : null;
+  if (!list) return null;
+  const q = queueStepOf(run);
+  return q ? [q, ...list] : list;
 }
 /** what the steps have cost so far (null: nothing billed yet). Pure. */
 export function liveTotalOf(steps: readonly StepRead[]): number | null {

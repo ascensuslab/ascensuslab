@@ -13,7 +13,8 @@
 
 .lb-top{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 8px 0 16px;box-sizing:border-box;
   background:var(--m-glass-2);box-shadow:inset 0 -1px 0 var(--m-edge-2);white-space:nowrap;min-width:0}
-.lb-top .id{font-family:var(--font-num);font-size:13px;font-weight:600;flex:none}
+.lb-top .id{font-family:var(--font-num);font-size:13px;font-weight:600;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;user-select:all}
 .lb-top .meta{flex:none;font-size:12.5px;color:var(--m-mute);min-width:0;overflow:hidden;text-overflow:ellipsis}
 .lb-top .sp{flex:1}
 .lb-top .keys{font-family:var(--font-num);font-size:11px;color:var(--m-mute);padding-right:4px}
@@ -89,7 +90,8 @@
 .plb-ground{position:absolute;inset:0;z-index:-1;background:var(--m-veil);-webkit-backdrop-filter:blur(40px) saturate(1.4);backdrop-filter:blur(40px) saturate(1.4)}
 .plb-top{height:calc(52px + env(safe-area-inset-top));flex:none;display:flex;align-items:center;padding:env(safe-area-inset-top) 4px 0;box-sizing:border-box;
   background:var(--m-glass-2);box-shadow:inset 0 -1px 0 var(--m-edge);white-space:nowrap;min-width:0}
-.plb-top .id{font-family:var(--font-num);font-size:13px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.plb-top .id{font-family:var(--font-num);font-size:13px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  user-select:all}
 .plb-top .pos{margin-left:8px;font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums;flex:none}
 .plb-top .sp{flex:1}
 .plb-44{width:44px;height:44px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;justify-content:center;
@@ -167,8 +169,12 @@
 img.lb-disp{opacity:0}
 img.lb-disp.on{opacity:1;transition:opacity .15s ease-out}
 img.lb-ph.off{opacity:0;transition:opacity .15s ease-out}
-/* OP12: the light picture (the tile's preview) first, the original over it once decoded; the light one goes only after the
-   fade, so nothing flashes (a cut-out's transparent original must not show it through) */
+/* LS1: over the page's tile preview (already cached), the screen-sized light picture stays invisible until decoded, then
+   fades in; the tile goes after that fade (.lb-light.off). Before .lb-light.off, so the light one still leaves under the original */
+img.lb-mid{opacity:0}
+img.lb-mid.in{opacity:1;transition:opacity .12s ease-out}
+/* OP12: the light picture (LS1: the 1200 px screen picture) first, the original over it once decoded; the light one goes
+   only after the fade, so nothing flashes (a cut-out's transparent original must not show it through) */
 img.lb-orig{opacity:0}
 img.lb-orig.on{opacity:1;transition:opacity .12s ease-out}
 img.lb-light.off{opacity:0;transition:opacity 0s linear .12s}

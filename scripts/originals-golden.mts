@@ -1,6 +1,10 @@
 // Originals golden (OG1, 2026-12-03 — src/lib/originals.ts): which Trending originals a run names, and the tiles'
-// counts. Offline, pure.                                                   npm run originals:golden   (exit 0 = all passed)
-import { MAX_ORIGINALS, agencyFilesOf, storagePathOf, runsFor, segId, originKey, originOfUrl, originalsOf, readOriginKey, runsOf, usedOriginals, usesOf } from "@/lib/originals";
+// counts; AM2 (2026-12-14): how many outputs they made, what is saved, what a tile says (the reads, and the agreement with
+// AM1's line: already-made-golden.mts). Offline, pure.                                                   npm run originals:golden   (exit 0 = all passed)
+import { MAX_ORIGINALS, agencyFilesOf, storagePathOf, runsFor, segId, originKey, originOfUrl, originalsOf, readOriginKey, runsOf, usedOriginals, usesOf, doneTip, usedTip } from "@/lib/originals";
+import { readFileSync } from "node:fs";
+import { MAX_SHOWN, outputsOfRow, readCountBody, savedForHer, tallyOf, type FolderLite } from "@/lib/madeOutputs";
+import { engineLabel } from "@/lib/studio/engineLabel";
 
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -78,6 +82,54 @@ eq("done by her: her runs only; none picked = none", [runsFor(cu, runsOf(cu, "R"
 // OG1c: the agency's own files (trends/…) are found for the server's look-up, by path
 eq("agency files", agencyFilesOf({ refers: [{ url: "https://storage.ascensuslab.com/trends/media/-1004285810078_7779.mp4" }, { url: "https://storage.ascensuslab.com/characters/a/b.png" }] }, [], { pictures: [{ url: "https://storage.ascensuslab.com/trends/profiles/ig_x/posts/D_1.jpg" }] }), ["https://storage.ascensuslab.com/trends/media/-1004285810078_7779.mp4", "https://storage.ascensuslab.com/trends/profiles/ig_x/posts/D_1.jpg"]);
 eq("a path without its host", storagePathOf("https://storage.realstagram.ai/trends/media/x.mp4"), "trends/media/x.mp4");
+
+// ── AM2 ── what the badge says
+const row = (x: Partial<Parameters<typeof outputsOfRow>[0]> = {}) => outputsOfRow({ mode: "model", image_urls: ["https://s/a.png"], workflow: null, kind: "image", swap: null, swapOutputs: null, ...x });
+eq("AM2 a row's outputs: a picture, a video, a step, a sound, a 3D file, no file", [row(), row({ kind: "video", image_urls: ["https://s/a.mp4"] }), row({ workflow: { runId: "r", stepId: "s", key: "k", final: false } }), row({ kind: "audio" }), row({ image_urls: ["https://s/a.glb"] }), row({ image_urls: null })], [1, 1, 0, 0, 0, 0]);
+eq("AM2 the tally: a child's go to its batch, a row once, a run with none is 0, another run's is left out", [...tallyOf(["b", "r", "z"], [{ id: "1", run: "k1", n: 1 }, { id: "2", run: "k2", n: 2 }, { id: "2", run: "k2", n: 2 }, { id: "3", run: "r", n: 1 }, { id: "4", run: "x", n: 9 }], new Map([["k1", "b"], ["k2", "b"]]))], [["b", 3], ["r", 1], ["z", 0]]);
+const { countOf } = await import("@/components/originals/outputCounts");
+const known = new Map<string, { n: number | null }>([["a", { n: 2 }], ["b", { n: 0 }], ["bad", { n: null }], ["lots", { n: 5000 }]]);
+eq("AM2 the badge's number: the runs' sum; 0; not all read yet = none; a failed read is said apart; never more than the page shows", [countOf(known, ["a", "b"]), countOf(known, ["b"]), countOf(known, ["a", "new"]), countOf(known, ["a", "bad"]), countOf(known, ["lots"])], [2, 0, null, "failed", MAX_SHOWN]);
+eq("AM2 its words", [usedTip(1), usedTip(3), usedTip(null), doneTip("Aria", 1), doneTip("Aria", 2)], ["1 generation made from it · show it", "3 generations made from it · show them", "Show what was made from it", "Done by Aria · 1 generation · show it", "Done by Aria · 2 generations · show them"]);
+const ID = "AAAAAAAA-0000-4000-8000-000000000001";
+eq("AM2 the count's body", [readCountBody({ runs: [ID, ID.toLowerCase()] }), readCountBody({ runs: [] }), readCountBody({ runs: ["x"] }), readCountBody(null), readCountBody({ runs: Array(1001).fill(ID) })], [[ID.toLowerCase()], null, null, null, null]);
+
+// what is saved: her tree
+const tree: FolderLite[] = [
+  { id: "aria", parent_id: null, character_id: "A" }, { id: "aria-gens", parent_id: "aria", character_id: null }, { id: "aria-deep", parent_id: "aria-gens", character_id: null },
+  { id: "val", parent_id: null, character_id: "V" }, { id: "fails", parent_id: null, character_id: null }, { id: "in-fails", parent_id: "fails", character_id: null },
+];
+const savedIn = (character: string | null, ...f: string[]) => savedForHer([{ id: "g", character }], new Map([["g", f]]), tree).has("g");
+eq("AM2 saved: her folder, a folder in it, deep in it", [savedIn("A", "aria"), savedIn("A", "aria-gens"), savedIn("a", "aria-deep")], [true, true, true]);
+eq("AM2 not saved: no folder, a free folder (Fails) and in it, another model's, a folder that is gone", [savedIn("A"), savedIn("A", "fails"), savedIn("A", "in-fails"), savedIn("A", "val"), savedIn("A", "gone")], [false, false, false, false, false]);
+eq("AM2 a free folder and hers: saved; no character: any model's tree, never a free one", [savedIn("A", "fails", "aria"), savedIn(null, "val"), savedIn(null, "fails")], [true, true, false]);
+
+// the page
+const { default: OriginalFamily, MF_COPY } = await import("@/components/originals/OriginalFamily");
+const { outputItemsOf } = await import("@/components/originals/OriginalBox");
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+eq("AM2 its header", [MF_COPY.made(null), MF_COPY.made(0), MF_COPY.made(4), MF_COPY.made(4, 1)], ["Made from it", "Made from it · 0", "Made from it · 4", "Made from it · 4 · 1 saved"]);
+eq("AM2 the Studio's names", [engineLabel("custom:krea2"), engineLabel("custom:character-swap")], ["Krea 2", "Pose control"]); // PC1 repin: the engine's new name
+const [made] = outputItemsOf([{ id: ID, mode: "model", status: "completed", created_at: "2026-12-12T10:00:00Z", image_urls: ["https://storage.ascensuslab.com/g/a.png"], params: { run: { kind: "image" } } } as unknown as Parameters<typeof outputItemsOf>[0][number]]);
+const html = (x: object) => renderToStaticMarkup(createElement(OriginalFamily, { original: [{ key: "o", url: "https://storage.ascensuslab.com/o.png" }] as never, outs: [{ ...made, ...x }] as never, where: "@a", onClose: () => {} }));
+eq("AM2 a tile: who and the day on one line, the engine whole on its own; the Studio's engine before the model's name", /<span class="cap"><span class="a">Aria<\/span><span class="d">12 Dec<\/span><span class="e">Krea 2<\/span><\/span>/.test(html({ names: ["Aria"], name: "Image · Qwen Image Edit Plus", engine: "Krea 2" })), true);
+eq("AM2 … without a Studio stamp its own name; nobody named: the engine takes the line", /<span class="cap anon"><span class="d">12 Dec<\/span><span class="e">Reel remix<\/span><\/span>/.test(html({ names: [], name: "Reel remix" })), true);
+const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
+const css = src("components/originals/originals.css");
+eq("AM2 the engine wraps to two lines, the day stays on a phone", [/\.mf-tile \.cap \.e\{[^}]*-webkit-line-clamp:2/.test(css), css.includes(".cap .d{display:none}")], [true, false]);
+eq("RS2 the made grid's rows keep their tiles' height (it scrolls, never squeezes them over each other), the skeleton's too", [
+  /\.mf-grid\{[^}]*overflow:auto;[^}]*grid-auto-rows:max-content/.test(css), /\.mf-tile\{[^}]*aspect-ratio:9\/16/.test(css), /\.mf-tile\.sk\{[^}]*(?:height|aspect-ratio)/.test(css),
+  (src("components/originals/OriginalFamily.tsx").match(/className="mf-grid"/g) ?? []).length,
+], [true, true, false, 2]);
+eq("AM2 a badge never paints over the rows its grid scrolls under: each tile that holds one (Hub, Studio Trending, Saved; By original; the Studio's Saved) is its own layer", [
+  /^\.og-wrap,\.og-tile,\.src-tile\{isolation:isolate\}$/m.test(css), ...["components/trending/TrendingPage.tsx", "components/saved/SavedPage.tsx"].map((p) => src(p).includes('<div className="og-wrap">')),
+  src("components/originals/OriginalsView.tsx").includes("className={`og-tile"), src("components/studio/play/source/SourcePane.tsx").includes("`src-tile"),
+], [true, true, true, true, true]);
+eq("AM2 one rule: the page, the badge's route and AM1 read madeOutputs.ts; no host counts runs", [
+  src("components/originals/OriginalBox.tsx").includes("outputsOfGeneration(r) > 0"), src("lib/madeOutputsServer.ts").includes("n: outputsOfRow(r)"), src("lib/studio/alreadyMadeServer.ts").includes("readOutputs("), src("app/api/originals/route.ts").includes("countOutputs("),
+  ["components/trending/TrendingPage.tsx", "components/studio/play/source/SourcePane.tsx", "components/saved/SavedPage.tsx", "components/originals/OriginalsView.tsx"].some((p) => /<(UsesBadge|DoneTag)[^>]* n=/.test(src(p))),
+], [true, true, true, true, false]);
 
 console.log(fail ? `\n${fail} failed` : "\nall passed");
 process.exit(fail ? 1 : 0);

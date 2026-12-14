@@ -5,23 +5,41 @@
 // description by Gemini 3.8 Flash, skipped when it can't run) or the clip itself → the prompt (Alibaba's wording + her
 // description) → ONE HappyWan
 // Reference-to-video call with her pictures and that video. The video is the run's output, a Studio try like any
-// model's. The free steps run on this task's machine (MediaPipe + OpenCV: medium-1x). Steps not taken are skipped.
+// model's. The free steps run on this task's machine (MediaPipe + OpenCV, OF1: DWPose on onnxruntime: medium-1x, ≈ 3.5 min
+// for a 10 s skeleton on its one CPU). Steps not taken are skipped.
 // HFD4: her 360° videos go after the driver (@Video2 …) and the prompt is the video one (lib/happywan/model.ts).
 // HFD7: the 3D previs — Wan 3.0 Reference-to-video at 480p on Atlas (the clip as @Video1, no sound) → fitted to the clip
 // with its sound → the scene description → HappyWan with the clay as @Video1.
+// OF1: before the prompt, Gemini 3.8 Flash reads her pictures (her bust / body places, the pictures added to her list, the
+// outfits without words) — her body graded, the added pictures sorted, the outfits worded; the prompt follows its read.
+// OF3: the props go to the read too (what each replaces in the frame) and into the PROPS line; the bar's Notes into NOTES.
+// MP1: the video call is HappyWan or HappyWan Prime, as the press picked (the same body).
 import { isOwnStorageUrl } from "@/lib/media";
 import {
-  HW_CLAY_MODEL, HW_GROW_PX, HW_MODEL, HW_SAM, HW_SCENE_ASK, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, HW_VERSION, HW_CLIP_MIN_S, HW_FPS_MAX, HW_REEL_MAX_S,
-  hwClayPrompt, hwClaySecondsOf, hwControlOf, hwFillScene, hwHasScene, hwImagesOf, hwIsDepth, hwMaxSecondsOf, hwPrompt, readHwAsk, type HwRefs, type HwVideo,
+  HW_CLAY_MODEL, HW_GROW_PX, HW_MODEL, HW_SAM, HW_SCENE_ASK, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_SORT_FORMAT, HW_SORT_MODEL, HW_SORT_SYSTEM, HW_STEP, HW_VERSION, HW_CLIP_MIN_S, HW_FPS_MAX, HW_REEL_MAX_S,
+  hwClayPrompt, hwClaySecondsOf, hwControlOf, hwFillScene, hwHasScene, hwImagesOf, hwIsDepth, hwMaxSecondsOf, hwPrompt, hwReadAsk, hwSortList, hwSortPics, hwSortedOf, readHwAsk,
+  type HwGrey, type HwOutfit, type HwProp, type HwRefs, type HwSorted, type HwVideo,
 } from "@/lib/happywan/model";
 import type { Recipe } from "./runtime";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** the prompt step: the pictures in order (@Image1 …) and HappyWan's prompt for them. Pure. */
-export function hwPromptOf(i: { refs?: unknown; extras?: unknown; videos?: unknown; description?: unknown; outfitWords?: unknown; control?: unknown; scene?: unknown; prompt?: unknown }): { prompt: string; images: string[] } {
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+/** the prompt step: the pictures in order (@Image1 …) and HappyWan's prompt for them (OF1: with Gemini's read). Pure. */
+export function hwPromptOf(i: { refs?: unknown; extras?: unknown; outfits?: unknown; props?: unknown; videos?: unknown; sorted?: unknown; grey?: unknown; description?: unknown; control?: unknown; scene?: unknown; notes?: unknown; prompt?: unknown }): { prompt: string; images: string[] } {
   const refs = (i.refs ?? {}) as HwRefs;
   const extras = Array.isArray(i.extras) ? i.extras.filter((u): u is string => typeof u === "string" && !!u) : [];
+  // OF1: the outfits as the press read them ({ url, words }); Gemini's read (HwSorted) and the grey places, else none
+  const seen = new Set<string>();
+  const outfits = (Array.isArray(i.outfits) ? i.outfits : []).filter(
+    (o): o is HwOutfit => isObj(o) && typeof o.url === "string" && !!o.url && typeof o.words === "string" && !seen.has(o.url) && !!seen.add(o.url),
+  );
+  // OF3: the props the same way (a picture already sent is not sent twice)
+  const props = (Array.isArray(i.props) ? i.props : []).filter(
+    (o): o is HwProp => isObj(o) && typeof o.url === "string" && !!o.url && typeof o.words === "string" && !seen.has(o.url) && !!seen.add(o.url),
+  );
+  const sorted = isObj(i.sorted) && isObj(i.sorted.her) && isObj(i.sorted.outfits) ? (i.sorted as HwSorted) : null;
+  const grey = isObj(i.grey) ? ({ bust: i.grey.bust === true, body: i.grey.body === true } satisfies HwGrey) : null;
   // HFD4: her videos as the press read them ({ url, role }); anything else left out
   const videos = (Array.isArray(i.videos) ? i.videos : []).filter(
     (v): v is HwVideo => !!v && typeof v === "object" && typeof (v as HwVideo).url === "string" && ["face", "body", "her"].includes((v as HwVideo).role),
@@ -31,8 +49,8 @@ export function hwPromptOf(i: { refs?: unknown; extras?: unknown; videos?: unkno
   // HFD2: the bar's own prompt as typed (the scene written in where it says {scene}), else the engine's
   const own = str(i.prompt).trim();
   return {
-    prompt: own ? hwFillScene(own, scene) : hwPrompt({ refs, extras, videos, description: str(i.description), outfitWords: str(i.outfitWords), control, scene }),
-    images: hwImagesOf(refs, extras).map((x) => x.url),
+    prompt: own ? hwFillScene(own, scene) : hwPrompt({ refs, extras, outfits, props, videos, sorted, grey, description: str(i.description), control, scene, notes: str(i.notes) }),
+    images: hwImagesOf(refs, extras, outfits, props).map((x) => x.url),
   };
 }
 
@@ -47,7 +65,7 @@ export const happywan: Recipe = {
     // HFD1: a run started before the face marks / scene steps were added has no rows for them — skip only what it has
     const skipOwn = async (key: string) => { if (outline.steps.some((s) => s.key === key)) await skip(key); };
     const raw: Record<string, unknown> = {};
-    for (const k of ["reel", "face", "angle", "expressions", "bust", "body", "outfit", "extras", "videos", "prompt", "description", "outfitWords", "samPrompt", "resolution", "control", "scene", "params"]) raw[k] = input(k);
+    for (const k of ["reel", "face", "angle", "expressions", "bust", "body", "outfit", "outfits", "props", "grey", "sort", "extras", "videos", "prompt", "description", "notes", "outfitWords", "samPrompt", "resolution", "model", "control", "scene", "params"]) raw[k] = input(k);
     const ask = readHwAsk(raw, isOwnStorageUrl);
     if ("error" in ask) throw new Error(ask.error);
     const characterId = input("characterId") ?? null;
@@ -106,11 +124,28 @@ export const happywan: Recipe = {
       const sc = await node(HW_STEP.scene, { model: HW_SCENE_MODEL, system: HW_SCENE_SYSTEM, user: HW_SCENE_ASK, video: clipUrl, maxSeconds: HW_REEL_MAX_S, max_tokens: 2000 });
       scene = str(sc.text);
     } else await skipOwn(HW_STEP.scene);
+    // OF1: Gemini reads her pictures (her own prompt typed into the API skips it: nothing would read its answer); a failure
+    // or a refusal skips it → {} → no read
+    let sorted: HwSorted | null = null;
+    if (ask.sort && !ask.prompt) {
+      // the owner 12-14 04:29Z: one frame from the middle of the clip, so the outfit's words fit what is in view (context
+      // only: the reader is told the woman in it is not her); a run outlined before it, or a failed frame, reads without
+      const hasFrame = outline.steps.some((s) => s.key === HW_STEP.frame);
+      const shot = hasFrame ? await node(HW_STEP.frame, { op: "frame", video: clipUrl, at: Math.max(0, seconds / 2) }) : null;
+      const pics = hwSortPics(ask.refs, ask.extras, ask.outfits, str(shot?.url) || null, ask.props);
+      // OF8 (the owner 12-14 07:41Z "yes looks good lets do this"): the reader also sees the scene and the prompt as built
+      // before its read, and may add a few reel-specific sentences (hwAddTo appends them; no word of the prompt changes)
+      const draft = hwPrompt({ refs: ask.refs, extras: ask.extras, outfits: ask.outfits, props: ask.props, videos: ask.videos, grey: ask.grey, description: ask.description, control: ask.control, scene, notes: ask.notes });
+      const user = hwReadAsk(pics, { images: hwImagesOf(ask.refs, ask.extras, ask.outfits, ask.props), scene, draft });
+      const read = await node(HW_STEP.sort, { model: HW_SORT_MODEL, system: HW_SORT_SYSTEM, user, images: hwSortList(pics), response_format: HW_SORT_FORMAT, temperature: 0, max_tokens: 4000 });
+      sorted = read.json ? hwSortedOf(read.json, pics) : null;
+    } else for (const k of [HW_STEP.frame, HW_STEP.sort]) await skipOwn(k);
 
-    const p = await code(HW_STEP.prompt, hwPromptOf, { refs: ask.refs, extras: ask.extras, videos: ask.videos, description: ask.description, outfitWords: ask.outfitWords, control: ask.control, scene, prompt: ask.prompt });
+    const p = await code(HW_STEP.prompt, hwPromptOf, { refs: ask.refs, extras: ask.extras, outfits: ask.outfits, props: ask.props, videos: ask.videos, sorted, grey: ask.grey, description: ask.description, control: ask.control, scene, notes: ask.notes, prompt: ask.prompt });
     const out = await node(HW_STEP.video, {
       ...ask.params,
-      model: HW_MODEL,
+      // MP1: HappyWan or HappyWan Prime (the same body; a press from before MP1 = HappyWan)
+      model: ask.model,
       prompt: p.prompt,
       reference_images: p.images,
       // HFD4: her videos after the driver (@Video2 …)

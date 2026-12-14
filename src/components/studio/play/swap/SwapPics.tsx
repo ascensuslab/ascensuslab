@@ -12,6 +12,10 @@
 // BK1 (2026-12-01, the owner: "remove blueprint entirely and just use that engine but in like bulk mode"): the place
 // takes several — every picture (or reel) in use is a tile of its own (its tag, ×, a reel's ▶ and length, a frame's Frame
 // tag), in order, then the dashed "Drop more pictures" / "Drop more reels" with the count ("3 reels"), then her three.
+// PC2 (2026-12-14, Pose control — the owner: "outfit should work underneath like describe and generate"): under each
+// picture its outfit slot, as Describe & generate's clothing (optional: empty = her clothes come from that picture). A
+// picture let go over a slot lands in it; a click on an empty slot opens the Library and the next + lands there; a
+// Library outfit + with no slot picked goes under every picture that has none yet.
 
 import type { StudioPic } from "@/lib/studio/play";
 import { HER_LABELS, countOf, type HerThree } from "@/lib/studio/characterSwap";
@@ -22,6 +26,24 @@ import { useBarPlace } from "../source/useBar";
 const HER_KEYS = ["face", "bust", "body"] as const;
 /** her tile's bar place */
 const herPlace = (k: keyof HerThree) => `swap-her-${k}`;
+/** PC2: the outfit slots' bar place; each slot is the spot "swap-outfit#<the picture's url>" */
+export const SWAP_OUTFIT_PLACE = "swap-outfit";
+export const outfitSpot = (of: string) => `${SWAP_OUTFIT_PLACE}#${of}`;
+export const outfitOfSpot = (at: string | null | undefined): string | null => (at?.startsWith(`${SWAP_OUTFIT_PLACE}#`) ? at.slice(SWAP_OUTFIT_PLACE.length + 1) : null);
+
+/** PC2: the outfit slots as the bar draws them */
+export type SwapOutfitSlots = {
+  /** each picture's outfit (by the picture's url) */
+  of: Readonly<Record<string, { url: string; label: string }>>;
+  /** the picture whose slot was clicked (the next + lands there) */
+  picking: string | null;
+  /** the picture whose slot a drag is over */
+  over: string | null;
+  /** an empty slot clicked (again = stop) */
+  onPick: (of: string | null) => void;
+  onOpen: (url: string) => void;
+  onRemove: (of: string) => void;
+};
 
 /** her three as aimed bar places (a drag let go on her tile lands in it): whether a drag is over each */
 export function useHerDrops(on: boolean, put: (k: keyof HerThree, url: string) => void): Record<keyof HerThree, boolean> {
@@ -91,7 +113,7 @@ export function placeSlots({ video, items, incoming = 0, seconds, max, what: wha
   return [...placed, ...waiting, more];
 }
 
-export function SwapPics({ video, items, incoming = 0, seconds, max, her, swapped, herFor, ready, herOver, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
+export function SwapPics({ video, items, incoming = 0, seconds, max, her, swapped, herFor, ready, herOver, outfit = null, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
   /** the Video Studio's: reels in the place */
   video: boolean;
   /** the character's name, for her group's title */
@@ -113,6 +135,8 @@ export function SwapPics({ video, items, incoming = 0, seconds, max, her, swappe
   ready: boolean;
   /** a drag is over one of her tiles */
   herOver: Record<keyof HerThree, boolean>;
+  /** PC2: Pose control's outfit slot under each picture (none = no slots: the video swap) */
+  outfit?: SwapOutfitSlots | null;
   /** a click on the empty place: the right side's last source */
   onAdd: () => void;
   /** the picture or the reel bigger */
@@ -176,9 +200,48 @@ export function SwapPics({ video, items, incoming = 0, seconds, max, her, swappe
       title: bulk ? countOf(items.length, what) : `The ${what} to reproduce`,
       bulk,
       note: bulk ? "one run each" : null,
-      slots: placeSlots({ video, items, incoming, seconds, max, onAdd, onOpen, onRemove, onFrame }),
+      slots: placeSlots({ video, items, incoming, seconds, max, onAdd, onOpen, onRemove, onFrame }).map((slot) => {
+        const of = outfit && slot.pic && slot.key === `place:${slot.pic.url}` ? slot.pic.url : null;
+        return outfit && of ? { ...slot, under: outfitSlot(outfit, of) } : slot;
+      }),
     },
     { key: "her", title: "References", note: bulk ? "used in every run" : null, slots: hers },
   ];
   return <SlotsPanel label={`The ${what}s to reproduce (${countOf(items.length, what)}), and her pictures`} groups={groups} ready={ready} />;
+}
+
+/** PC2: a picture's outfit slot (Describe & generate's clothing slot) — its outfit (a click shows it bigger, × takes it
+ *  out), else the small dashed place */
+function outfitSlot(o: SwapOutfitSlots, of: string): PicSlot {
+  const c = o.of[of];
+  const picking = o.picking === of;
+  if (c) {
+    return {
+      key: `outfit:${of}`,
+      pic: { url: c.url, kind: "image", label: c.label, from: "" },
+      tag: "",
+      onClick: () => o.onOpen(c.url),
+      clickLabel: `${c.label.split(" · ")[0] || "Her outfit"}: she wears it in this picture — see it bigger`,
+      empty: "",
+      onRemove: () => o.onRemove(of),
+      onBack: null,
+      place: outfitSpot(of),
+      over: o.over === of,
+    };
+  }
+  return {
+    key: `outfit:${of}`,
+    pic: null,
+    tag: "",
+    onClick: () => o.onPick(picking ? null : of),
+    clickLabel: picking ? "Press + on an outfit on the right (Library …) — or click here to stop" : "The outfit she wears in this picture (optional): drop one here, or click, then + on the right",
+    empty: picking ? "Pick on the right" : "Outfit",
+    count: picking ? "click to stop" : "optional",
+    onRemove: null,
+    onBack: null,
+    add: !picking,
+    on: picking,
+    place: outfitSpot(of),
+    over: o.over === of,
+  };
 }

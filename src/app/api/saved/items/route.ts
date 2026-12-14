@@ -16,6 +16,9 @@ import { SAVED_LIST_TIMING_PARTS, timedSavedDb, type SavedListPart } from "@/lib
 //          → { folder, recursive, entries: [{ item, saves, saved_at }], outputs: [{ row, saves, saved_at }], total,
 //            offset, limit, has_more, entry_total, output_total }  (no folder = every save; outputs never from Trash;
 //            type=output keeps only them). A PAGE: offset ≥ 0, limit 1–1000 (default 120), cut after filter + sort.
+//            SV3: under a Trending Hub sort `&order=1` answers the whole order beside the page (model SavedRank), the next
+//            pages are read by their ids (../page) and Most viewed / Most liked leave the multipliers to ../viral; `&now=` (ms)
+//            = Trending now's clock.
 //   POST   { folder_id, ids?, generation_ids?, character_id?, note? } → { folder, saved, already, missing }  (a repeat
 //          save in the same folder is a no-op — `already`; a generation id not the user's is `missing`)
 //   PATCH  { from, to, ids?, generation_ids? }        → { moved, already, folder }
@@ -36,7 +39,7 @@ export async function GET(req: NextRequest) {
   try {
     const admin = createAdminClient();
     const [list, people] = await Promise.all([
-      timedPart(t, "list", () => listSaved(timedSavedDb(dbSaved(admin, { columns: user.actorColumns }), t), user.id, q.folder, { recursive: q.recursive, filters: q.filters, offset: q.offset, limit: q.limit })),
+      timedPart(t, "list", () => listSaved(timedSavedDb(dbSaved(admin, { columns: user.actorColumns }), t), user.id, q.folder, { recursive: q.recursive, filters: q.filters, offset: q.offset, limit: q.limit, order: q.order, now: q.now })),
       user.actorColumns ? timedPart(t, "people", () => readPeople(admin, user.id)) : Promise.resolve({}),
     ]);
     // the same body NextResponse.json sent, its JSON timed and sized

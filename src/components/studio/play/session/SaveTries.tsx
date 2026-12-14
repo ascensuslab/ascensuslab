@@ -14,6 +14,7 @@ import SavePicker, { Glyph, type PickerDone } from "@/components/saved/SavePicke
 import { savedHref } from "@/components/saved/SaveRows";
 import { findSavedOutputs, type OutputsFound } from "@/components/saved/useSaved";
 import { SAVED_COPY } from "@/lib/saved/model";
+import { splitDetailOf } from "@/lib/saved/saveSplit";
 import { leftOutWords } from "@/lib/downloadSet";
 import { toast } from "@/components/ui/feedback";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -48,13 +49,15 @@ export function useSaveTries() {
   };
   const done = (d: PickerDone) => {
     const left = leftOutDetail(open?.notDone ?? 0, open?.found.missing ?? 0);
+    // SG2: a save into each model's folder says the split first; Open then goes to Saved itself (no one folder)
+    const detail = [splitDetailOf(d), left].filter(Boolean).join(" · ");
     setOpen(null);
     const id = d.folder.id;
     toast({
       kind: "ok",
       title: d.n > 1 ? SAVED_COPY.savedN(d.n, d.folder.path) : SAVED_COPY.savedTo(d.folder.path),
-      ...(left ? { detail: left } : {}),
-      ...(id ? { action: { label: SAVED_COPY.open, run: () => router.push(savedHref(id)) } } : {}),
+      ...(detail ? { detail } : {}),
+      ...(id || d.split ? { action: { label: SAVED_COPY.open, run: () => router.push(savedHref(id)) } } : {}),
     });
   };
   // on <body>: the phone's sheet is fixed, and a try's header is no place for it

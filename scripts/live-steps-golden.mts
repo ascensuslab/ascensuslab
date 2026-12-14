@@ -8,14 +8,19 @@
 //   O  LS3: the model step stands out (main) with its prompt (Show · Copy) and "Open in <model>" once its inputs are
 //      known; its call as that model's own in the Studio (the app's tags, files by kind in order, plain settings only, never
 //      the run's fields) and the bar's draft it opens
+//   H  OF1 (docs/changes/2026-12-14-motion-picture-jobs-of1.md): the read (reel frame, Gemini) in the plan, what it read in
+//      words, her pictures named grey only as the prompt named them, the outfits last
 //   E  the engines that show steps
+//   Q  RI2 (docs/changes/2026-12-14-run-info-queue-ri2.md): the wait for the worker as the list's first row — "Waiting in
+//      line" with the account's runs ahead / going and its time while queued; "Waited in line" after a wait of 30 s or
+//      more; none for a quick start, a run read without its times, or a run that ended without starting
 // `npm run live-steps:golden`.
 import { strict as assert } from "node:assert";
 import { HW_STEP } from "@/lib/happywan/model";
 import { SC_STEP } from "@/lib/seedanceCreative/model";
 import { HW_ENGINE } from "@/lib/studio/happywanEngine";
 import { SC_ENGINE } from "@/lib/studio/seedanceCreative";
-import { hasLiveSteps, hwLiveSteps, hwPlanOf, liveStepsOf, liveTotalOf, scLiveSteps, settingsRowsOf, standaloneOf, usdOfRow, type StepRead } from "@/lib/studio/runSteps";
+import { ACCOUNT_RUNS_AT_ONCE, hasLiveSteps, hwLiveSteps, hwPlanOf, liveStepsOf, liveTotalOf, queueStepOf, queueWords, scLiveSteps, settingsRowsOf, standaloneOf, usdOfRow, type StepRead } from "@/lib/studio/runSteps";
 import { newDraft, openedDraft } from "@/lib/studio/play";
 import { liveUsd, tookOf } from "@/lib/studio/liveSteps";
 
@@ -35,13 +40,15 @@ const states = (l: { key: string; state: string }[]) => l.map((s) => `${s.key}:$
 console.log("H · Motion control");
 ok("the plan per Control, the scene only with the tick and a Control that has one", () => {
   assert.equal(hwPlanOf({ control: "skeleton" }).join(","), "clip,points,mask,driver,prompt,video");
-  assert.equal(hwPlanOf({}).join(","), "clip,points,mask,driver,prompt,video");
+  // HFD9: no control = the default, the depth map + face (every run since HW1 stores its control)
+  assert.equal(hwPlanOf({}).join(","), "clip,depth,depthFit,faceMarks,prompt,video");
   assert.equal(hwPlanOf({ control: "depth", scene: true }).join(","), "clip,depth,depthFit,scene,prompt,video");
   assert.equal(hwPlanOf({ control: "depthFace", scene: true }).join(","), "clip,depth,depthFit,faceMarks,scene,prompt,video");
   assert.equal(hwPlanOf({ control: "depthFace", scene: false }).join(","), "clip,depth,depthFit,faceMarks,prompt,video");
   assert.equal(hwPlanOf({ control: "clay", scene: true }).join(","), "clip,clay,clayFit,scene,prompt,video");
   assert.equal(hwPlanOf({ control: "none", scene: true }).join(","), "clip,prompt,video");
-  assert.equal(hwPlanOf({ control: "skeleton", scene: true }).join(","), "clip,points,mask,driver,prompt,video");
+  // OF7 (the owner 12-14 07:34Z): the Skeleton gets the scene description too
+  assert.equal(hwPlanOf({ control: "skeleton", scene: true }).join(","), "clip,points,mask,driver,scene,prompt,video");
   // an own prompt without {scene} asks no scene (readHwAsk)
   assert.equal(hwPlanOf({ control: "depth", scene: true, prompt: "my words" }).join(","), "clip,depth,depthFit,prompt,video");
   assert.equal(hwPlanOf({ control: "depth", scene: true, prompt: "my words {scene}" }).join(","), "clip,depth,depthFit,scene,prompt,video");
@@ -125,6 +132,51 @@ ok("a run that ended: no step waits; a step still running was stopped; a failed 
   assert.equal(states(stopped), "clip:done,points:failed");
   assert.equal(stopped[1].error, "Stopped");
 });
+ok("OF1: the read (one reel frame, then Gemini) before the prompt; what it read in words; her pictures named as the prompt named them, the outfits last", () => {
+  assert.equal(hwPlanOf({ control: "depthFace", scene: false, sort: true }).join(","), "clip,depth,depthFit,faceMarks,frame,sort,prompt,video");
+  assert.equal(hwPlanOf({ control: "none", sort: true, prompt: "my words" }).join(","), "clip,prompt,video");
+  const outfits = [{ url: U("top.png"), words: "a white top" }, { url: U("skirt.png"), words: "" }];
+  const steps: StepRead[] = [
+    row("clip", "done", { outputs: { url: U("clip.mp4"), cut: 10 } }),
+    row("frame", "done", { outputs: { url: U("frame.png") } }),
+    row("sort", "done", {
+      usd: 0.005,
+      inputs: { images: [U("bust.png"), U("body.png"), U("top.png"), U("frame.png")] },
+      outputs: { json: { body: { bust: 5, waist: 2, hips: 4, thighs: 3, butt: 3 }, wear: "The top sits tight across her bust.", her: [], outfits: [{ picture: 3, clothes: "a white top" }] } },
+    }),
+    row("prompt", "done", { inputs: { refs: { ...refs, angle: null, expressions: null }, extras: [], outfits, grey: { bust: false, body: true } } }),
+    row("video", "done", { inputs: { reference_videos: [U("drv.mp4")], reference_images: [refs.face, refs.bust, refs.body, U("top.png"), U("skirt.png")] } }),
+  ];
+  const l = hwLiveSteps({ inputs: { control: "none", sort: true }, steps, ended: true });
+  assert.equal(keys(l), "clip,frame,sort,prompt,video");
+  const read = l.find((s) => s.key === HW_STEP.sort)!;
+  assert.equal(read.textLabel, "What it read");
+  assert.match(read.text!, /^Body \(bust 5, waist 2, hips 4, thighs 3, butt 3\): She has /);
+  assert.match(read.text!, /\nOutfit on her: The top sits tight across her bust\.\nOutfit picture 3: a white top$/);
+  assert.deepEqual(read.media!.map((m) => m.label), ["Picture 1", "Picture 2", "Picture 3", "The reel frame (context only)"]);
+  assert.deepEqual(l.find((s) => s.key === HW_STEP.video)!.media!.map((m) => m.label).slice(1), ["@Image1 · Face", "@Image2 · Bust", "@Image3 · Body, grey", "@Image4 · Outfit", "@Image5 · Outfit"]);
+});
+ok("OF3: the props read in words (what each replaces) and named Prop after the outfits", () => {
+  const steps: StepRead[] = [
+    row("sort", "done", { outputs: { json: { body: {}, wear: "", her: [], outfits: [], props: [{ picture: 3, what: "a black motorcycle", replaces: "the white scooter" }, { picture: 4, what: "a pink cup", replaces: "" }] } } }),
+    row("prompt", "done", { inputs: { refs: { ...refs, angle: null, expressions: null, bust: null }, extras: [], outfits: [{ url: U("top.png"), words: "" }], props: [{ url: U("bike.png"), words: "" }], grey: { bust: false, body: false } } }),
+    row("video", "done", { inputs: { reference_videos: [U("drv.mp4")], reference_images: [refs.face, refs.body, U("top.png"), U("bike.png")] } }),
+  ];
+  const l = hwLiveSteps({ inputs: { control: "none", sort: true }, steps, ended: true });
+  assert.match(l.find((s) => s.key === HW_STEP.sort)!.text!, /Prop picture 3: a black motorcycle · replaces the white scooter\nProp picture 4: a pink cup · added to the scene$/);
+  assert.deepEqual(l.find((s) => s.key === HW_STEP.video)!.media!.map((m) => m.label).slice(1), ["@Image1 · Face", "@Image2 · Body", "@Image3 · Outfit", "@Image4 · Prop"]);
+});
+ok("OF8: what the read adds to the prompt's lines, after the props", () => {
+  const steps: StepRead[] = [
+    row("sort", "done", { outputs: { json: { body: {}, wear: "", her: [], outfits: [], props: [], additions: [{ line: "MOVEMENT", text: "She sits on the bike, then rides off." }, { line: "SETTING", text: "  " }, "x"] } } }),
+  ];
+  const l = hwLiveSteps({ inputs: { control: "none", sort: true }, steps, ended: true });
+  assert.match(l.find((s) => s.key === HW_STEP.sort)!.text!, /^Added to MOVEMENT: She sits on the bike, then rides off\.$/);
+});
+ok("OF11: the read's OUTFIT rewrite for the notes, last", () => {
+  const steps: StepRead[] = [row("sort", "done", { outputs: { json: { body: {}, wear: "", her: [], outfits: [], props: [], additions: [], outfit_line: "she first wears @Image4, then @Image5" } } })];
+  assert.equal(hwLiveSteps({ inputs: { control: "none", sort: true }, steps, ended: true }).find((s) => s.key === HW_STEP.sort)!.text, "OUTFIT rewritten for your notes: she first wears @Image4, then @Image5");
+});
 ok("the skeleton's steps; the 3D previs shows its own prompt; her 360° videos after the driver", () => {
   const sk = hwLiveSteps({
     inputs: { control: "skeleton", videos: [{ url: U("v360.mp4"), role: "face" }] },
@@ -206,6 +258,14 @@ ok("the model step: main while it waits too, Open only once its inputs are known
   assert.equal(sc.text, "@Image1 smiles");
   // only the model step is main
   assert.equal(hwLiveSteps({ inputs: hwInputs, steps: hwDone, ended: true }).filter((s) => s.main).length, 1);
+  // MP1: a run with HappyWan Prime names it, and opens it on its own (a run from before MP1 = HappyWan)
+  const std = hwLiveSteps({ inputs: hwInputs, steps: hwDone, ended: true }).find((s) => s.key === HW_STEP.video)!;
+  assert.deepEqual([std.name, std.open?.label], ["HappyWan", "Open in HappyWan"]);
+  const PRIME = "alibaba/happywan-prime/reference-to-video";
+  const primeDone = hwDone.map((r) => (r.key === HW_STEP.video ? { ...r, inputs: { ...r.inputs, model: PRIME } } : r));
+  const pv = hwLiveSteps({ inputs: { ...hwInputs, model: PRIME }, steps: primeDone, ended: true }).find((s) => s.key === HW_STEP.video)!;
+  assert.deepEqual([pv.name, pv.open?.label, pv.line], ["HappyWan Prime", "Open in HappyWan Prime", "Reference-to-video · 720p"]);
+  assert.equal(standaloneOf(primeDone[primeDone.length - 1].inputs)!.model, PRIME);
 });
 ok("its call as that model's own: the app's tags, pictures then videos, plain settings, no run fields", () => {
   const got = standaloneOf(hwDone[hwDone.length - 1].inputs)!;
@@ -234,6 +294,39 @@ ok("Motion control and Seedance creative show steps; plain models don't", () => 
   assert.equal(hasLiveSteps("bytedance/seedance-2.5/reference-to-video"), false);
   assert.equal(liveStepsOf("google/nano-banana", { inputs: {}, steps: [], ended: true }), null);
   assert.equal(keys(liveStepsOf(SC_ENGINE, { inputs: {}, steps: [], ended: false })!), [SC_STEP.write, SC_STEP.check, SC_STEP.final, SC_STEP.video].join(","));
+});
+
+console.log("Q · the wait for the worker");
+// Try 44 (run 70a7c098, 12-14): pressed 10:39:48Z, the worker took it 10:43:36Z (66 Krea 2 runs of the account ahead);
+// at 10:41:24Z 9 were going and 11 were ahead of it
+const Q0 = "2026-12-14T10:39:48.653Z";
+ok("while it waits: the first row runs from the press, with the runs ahead and going; the planned steps wait under it", () => {
+  const run = { inputs: { control: "depthFace", scene: true, sort: true }, steps: [], ended: false, queue: { createdAt: Q0, startedAt: null, going: 9, ahead: 11 } };
+  const l = liveStepsOf(HW_ENGINE, run)!;
+  assert.equal(l[0].key, "queue");
+  assert.equal(l[0].name, "Waiting in line");
+  assert.equal(l[0].state, "running");
+  assert.equal(l[0].startedAt, Q0);
+  assert.equal(l[0].line, `11 of your runs ahead of it · 9 going, ${ACCOUNT_RUNS_AT_ONCE} at a time`);
+  assert.ok(l.slice(1).every((s) => s.state === "waiting"));
+  assert.equal(keys(l.slice(1)), hwPlanOf(run.inputs).join(","));
+});
+ok("the words: runs ahead · the places full · the worker starting it", () => {
+  assert.equal(queueWords(10, 3), `3 of your runs ahead of it · 10 going, ${ACCOUNT_RUNS_AT_ONCE} at a time`);
+  assert.equal(queueWords(10, 0), `10 of your runs going, ${ACCOUNT_RUNS_AT_ONCE} at a time`);
+  assert.equal(queueWords(2, 0), "The worker is starting it");
+});
+ok("after: a wait of 30 s or more stays as a done row with its time; a quick start leaves none", () => {
+  const long = queueStepOf({ inputs: {}, steps: [], ended: false, queue: { createdAt: Q0, startedAt: "2026-12-14T10:43:36.266Z", going: 0, ahead: 0 } })!;
+  assert.equal(long.name, "Waited in line");
+  assert.equal(long.state, "done");
+  assert.equal(tookOf(long.startedAt, long.finishedAt), "took 3 min 48 s");
+  assert.equal(queueStepOf({ inputs: {}, steps: [], ended: true, queue: { createdAt: Q0, startedAt: "2026-12-14T10:40:05.000Z", going: 0, ahead: 0 } }), null);
+});
+ok("none for a run read without its times, or one that ended before the worker took it", () => {
+  assert.equal(queueStepOf({ inputs: {}, steps: [], ended: false }), null);
+  assert.equal(queueStepOf({ inputs: {}, steps: [], ended: true, queue: { createdAt: Q0, startedAt: null, going: 0, ahead: 0 } }), null);
+  assert.equal(liveStepsOf(SC_ENGINE, { inputs: {}, steps: [], ended: false, queue: null })![0].key, SC_STEP.write);
 });
 
 console.log(`live-steps golden: ${n}/${n}`);

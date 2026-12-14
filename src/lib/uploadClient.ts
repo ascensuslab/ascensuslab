@@ -10,12 +10,15 @@
 // addWardrobeItem (it drops the client caches). AWAITED — the row exists before the run that uses the picture is
 // created (createRun records the use) — but it never fails the upload. Videos and scoped uploads file nothing. The route
 // answers the existing row for a URL already filed.
+// Hash (AM1, 2026-12-14): an unscoped picture goes with its sha256 (lib/uploadHash.ts), which the route puts in the key: the
+// Studio then recognises the same file uploaded again. No hash (too big, not computed) → the upload goes as before.
 // Progress: with `onProgress` and an XMLHttpRequest in the window, the PUT goes through XHR so `upload.onprogress` can
 // report — same presign, URL, Content-Type, body and answers. `onProgress(fraction)` hears 0 when a PUT starts (again on
 // the retry), each new fraction sent — capped at 0.99, since a browser reports every byte sent before the PUT has
 // answered — and 1 ONLY when the PUT answered 2xx. Without `onProgress` (or XHR) the PUT is a plain fetch.
 
 import { fileImageSize } from "@/lib/imageSize";
+import { hashOfPicture } from "@/lib/uploadHash";
 import { POSTER_AT_SECONDS, POSTER_MAX_EDGE } from "@/lib/poster";
 import { LIBRARY_REFERENCES, addWardrobeItem } from "@/lib/wardrobe";
 
@@ -47,8 +50,9 @@ async function fileReference(file: File, url: string): Promise<void> {
 }
 
 /** The presign + the PUT (+ a video's poster), twice at most → the file's public URL. */
-async function putFile(file: File, opts?: { scope?: PresignScope; onProgress?: UploadProgress }): Promise<string> {
+async function putFile(file: File, opts?: { scope?: PresignScope; onProgress?: UploadProgress; library?: false }): Promise<string> {
   const onProgress = opts?.onProgress;
+  const hash = opts?.scope || opts?.library === false ? null : await hashOfPicture(file);
   let lastError = "upload failed";
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -60,6 +64,7 @@ async function putFile(file: File, opts?: { scope?: PresignScope; onProgress?: U
           type: file.type,
           size: file.size,
           ...(opts?.scope ? { scope: opts.scope } : {}),
+          ...(hash ? { hash } : {}),
         }),
       });
       // Parse defensively — a platform error page is text, not JSON.

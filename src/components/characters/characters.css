@@ -704,18 +704,32 @@ button.pic{cursor:pointer}
 }
 
 /* ── CA1 (2026-12-13): her candid photos (CandidPhotos.tsx) — one plain list, each photo whole at its own shape (--r =
-   width / height) on a row 220 high (132 on the phone), 8 apart; the slot tile's look (.ch-slot: hairline, Options at the
-   top right, the 2 px bar while one goes up); then the two dashed add tiles at the row's height. The picker (From her
-   generations) is the app's dialog (.rs-dialog) with a scrolling grid of her pictures, a tick on each chosen one. ── */
+   width / height), 8 apart (6 on the phone); the slot tile's look (.ch-slot: hairline, Options at the top right, the 2 px
+   bar while one goes up); then the dashed Add photos tile (3:4) at the row's height, its menu (CP2: .ch-tmenu.is-add) on
+   <body> through ui/AnchoredPop. The picker (From her generations) is the
+   app's dialog (.rs-dialog) with a scrolling grid of her pictures, a tick on each chosen one.
+   CP1 (2026-12-14): justified rows, the Feed's way (feedItems.tileFlex): a tile asks for ratio × the base height (210, the
+   phone 115) and grows by its ratio, so a full row goes edge to edge at ONE height, a little over the base — 220 or so on
+   the desktop, 132 on the phone; the trailing ::after (feedItems.ROW_FILLER; the negative margin takes back its gap, so it
+   never drops onto a line of its own) keeps the last row at the base. No tile is ever taller than 480 (310): only a row with
+   a photo or two before a panorama gets there (it then ends short of the edge, whole). ── */
 .ch-cands{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}
+.ch-cands::after{content:"";flex:100000 1 0;margin-left:-8px}
 .ch-cands.phone{gap:6px;padding:0 16px}
-.ch-cand{position:relative;flex:0 0 auto}
-.ch-cand .ch-slot{width:calc(var(--r, .75) * 220px);height:220px;max-width:396px}
-.ch-cands.phone .ch-cand .ch-slot{width:calc(var(--r, .75) * 132px);height:132px;max-width:238px}
+.ch-cands.phone::after{margin-left:-6px}
+.ch-cand,.ch-cands .ch-cadd{flex:var(--r,.75) 1 calc(var(--r,.75)*210px);min-width:0;max-width:calc(var(--r,.75)*480px)}
+.ch-cands.phone .ch-cand,.ch-cands.phone .ch-cadd{flex-basis:calc(var(--r,.75)*115px);max-width:calc(var(--r,.75)*310px)}
+.ch-cand{position:relative}
+.ch-cand .ch-slot{width:100%;aspect-ratio:var(--r,.75)}
 .ch-cand .ch-slot .pic{object-position:50% 50%}
 .ch-cand .ch-tmenu{top:calc(100% + 4px);width:200px}
-.ch-cands .ch-cadd{width:165px;height:220px}
-.ch-cands.phone .ch-cadd{width:99px;height:132px}
+.ch-cands .ch-cadd{width:auto;height:auto;min-height:0;aspect-ratio:.75}
+.ch-cands.phone .ch-cadd{padding:0 4px}
+.ch-cands .ch-cadd[aria-expanded="true"]{background:var(--m-glass-2)}
+.ch-tmenu.is-add{width:200px;color:var(--m-ink);font-family:var(--font-ui);line-height:normal}
+.ch-tmenu.is-add .row{font-family:inherit;color:inherit}
+.ch-tmenu.is-add.phone{width:232px}
+.ch-tmenu.is-add.phone .row{height:44px;font-size:15px}
 .rs-dialog.ch-cpick{width:720px;max-width:calc(100vw - 32px)}
 .ch-cpick .grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;max-height:min(60vh,560px);overflow:auto;margin-top:8px}
 .ch-cpick .note{grid-column:1/-1;padding:24px 0;font-size:12.5px;color:var(--m-mute);text-align:center}

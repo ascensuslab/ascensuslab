@@ -54,14 +54,12 @@ import { EDIT_COPY } from "@/lib/editedMediaModel";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { TOOL_HINTS } from "@/lib/toolHints";
 import {
-  COPIED_MS,
   LB_COPY,
   carouselPhotoOf,
   clockOf,
   compareHeightOf,
   compareOnOf,
   compareSourceOf,
-  copyValueOf,
   fileMetaOf,
   lbMetaOf,
   lbShownOf,
@@ -75,6 +73,7 @@ import {
   type LbItem,
   type LbVariant,
 } from "@/components/lightbox/lightboxModel";
+import { useLightboxId } from "@/components/lightbox/mediaIdStore";
 
 export type { LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
 
@@ -299,7 +298,8 @@ export default function Lightbox({
   const onLayout = useCallback((l: { per: number; max: number }) => setLayout((o) => (o.per === l.per && o.max === l.max ? o : l)), []);
   const bigger = () => setCols(Math.max(1, layout.per - 1));
   const smaller = () => setCols(Math.min(layout.max, layout.per + 1));
-  const [copied, setCopied] = useState<string | null>(null);
+  // MI1: the item's id (the row that stores its file) — the top bar, Copy id
+  const lid = useLightboxId(items, index);
   // Side by side: what the viewer asked for, kept while the lightbox stays open (null = nothing asked yet: the item's own
   // `pair` decides — compareOnOf); drawn only for an item with an original (`cmp` below). Reset on close, in render
   // (React's "adjust state when a prop changes" pattern; no effect).
@@ -362,10 +362,6 @@ export default function Lightbox({
   }, [drawn]);
   // where the player that mounts next starts: the time the other one was at when the mode was switched (same item only)
   const [handoff, setHandoff] = useState<{ key: string; t: number } | null>(null);
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (copyTimer.current) clearTimeout(copyTimer.current);
-  }, []);
 
   const making = useMaking(item, variant === "trending", characterHint);
   const source = item && variant !== "trending" ? compareSourceOf(item) : null;
@@ -564,7 +560,7 @@ export default function Lightbox({
           rootRef={setRoot}
           edit={editTarget ? { kind: editTarget.kind, onEdit: startEdit } : undefined}
           editDone={editDone ? <EditDone note={editDone} phone onOpen={() => onOpen(null)} /> : null}
-          retouch={retouching ? <PhoneRetouch r={rt} rootRef={setRoot} label={item.id} /> : null}
+          retouch={retouching ? <PhoneRetouch r={rt} rootRef={setRoot} label={lid.id ?? item.id} /> : null}
           carousel={carousel}
           onCarousel={onCarousel}
         />
@@ -582,17 +578,6 @@ export default function Lightbox({
   const outSave = variant === "feed" && saved ? saved : null;
   const outRow = outSave && item.url && isUuid(item.key.split("#")[0]) ? item.key.split("#")[0].toLowerCase() : null;
   const h = mediaHeightOf(item.ar);
-  const copy = () => {
-    try {
-      // a reference copies its asset uuid; every other item its id
-      void navigator.clipboard?.writeText(copyValueOf(item)).catch(() => {});
-    } catch {
-      // no clipboard (an insecure origin): the word still confirms
-    }
-    setCopied(item.key);
-    if (copyTimer.current) clearTimeout(copyTimer.current);
-    copyTimer.current = setTimeout(() => setCopied(null), COPIED_MS);
-  };
   const download = () => void (onDownload ? onDownload(view) : downloadUrl(view.url));
   // Download no background — the copy itself (a PNG on our storage), never re-encoded
   const downloadCut = () => void (rf?.cut ? downloadUrl(rf.cut) : undefined);
@@ -603,7 +588,7 @@ export default function Lightbox({
 
   // retouching: the panel is Retouch's, and a click beside the picture never closes (Cancel does)
   return (
-    <div ref={setRoot} className={`lb-root${showPanel || retouching ? " panel" : ""}${retouching ? " retouch" : ""}`} role="dialog" aria-modal="true" aria-label={item.id} tabIndex={-1} data-lightbox onClick={() => !retouching && onOpen(null)}>
+    <div ref={setRoot} className={`lb-root${showPanel || retouching ? " panel" : ""}${retouching ? " retouch" : ""}`} role="dialog" aria-modal="true" aria-label={lid.id ?? item.id} tabIndex={-1} data-lightbox onClick={() => !retouching && onOpen(null)}>
       <div className="lb-stage">
         <div className="lb-top" onClick={(e) => e.stopPropagation()}>
           {gridOn ? (
@@ -613,7 +598,7 @@ export default function Lightbox({
             </>
           ) : (
             <>
-              <span className="id">{item.id}</span>
+              <span className="id" title={lid.id ?? undefined} data-media-id={lid.id ?? ""}>{lid.shown}</span>
               <span className="meta">{lbMetaOf(item, index, items.length, variant)}</span>
             </>
           )}
@@ -722,15 +707,17 @@ export default function Lightbox({
                 <Player key={item.key} item={item} startAt={startAt} />
               ) : (
                 // the original picture (never a thumb — originals are sacred; the raw one when Raw is on; a reference's no-background
-                // copy until Original is asked for); RD1f: an item's `display` variant when it carries one — Download keeps the original)
+                // copy until Original is asked for); RD1f: an item's `display` variant when it carries one — Download keeps the original;
+                // LS1: a file with no screen-sized picture (not on our storage) is drawn as it is
                 // RD1h: a `display` variant is shown only once fully decoded, over its blurred thumb (ComparePair Still)
                 // PZ1: a pinch over it zooms the picture alone
                 <ZoomBox key={item.key}>
                   {pic.display ? (
                     <Still url={pic.url} display={pic.display} className="lb-img" />
                   ) : pic.light ? (
-                    // OP12: the tile's own preview at once, the original over it once the step rests and it is decoded
-                    <StagePicture url={pic.url} light={pic.light} className="lb-img" rest={item.key !== openedOn} />
+                    // OP12 / LS1: the screen-sized picture at once (over the page's tile preview while it loads), the original
+                    // over it once the step rests and it is decoded; keyed by the file (the Raw / Original switch is another one)
+                    <StagePicture key={pic.url} url={pic.url} light={pic.light} tile={pic.tile} className="lb-img" rest={item.key !== openedOn} />
                   ) : (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={pic.url} alt="" className="lb-img" draggable={false} />
@@ -773,7 +760,7 @@ export default function Lightbox({
             ) : (
               <div className="tx">
                 <span className="a">{item.name}</span>
-                <span className="b">{item.sub ?? (trend ? LB_COPY.onTrending : item.id)}</span>
+                <span className="b">{item.sub ?? (trend ? LB_COPY.onTrending : lid.shown)}</span>
               </div>
             )}
           </div>
@@ -862,9 +849,9 @@ export default function Lightbox({
           )}
           {/* OC1: Open in Carousel — this picture as her picture; nothing spent */}
           {carousel && <OpenCarousel url={carousel} onCarousel={onCarousel} />}
-          <button type="button" className="row" onClick={copy} data-copy>
+          <button type="button" className="row" onClick={(e) => lid.copy(e.currentTarget)} title={lid.id ?? undefined} data-copy>
             <Svg size={14} d={I_COPY} />
-            {copied === item.key ? LB_COPY.copied : LB_COPY.copy}
+            {lid.word}
           </button>
         </aside>
       )}

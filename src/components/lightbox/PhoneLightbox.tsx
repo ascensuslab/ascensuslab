@@ -34,7 +34,8 @@ import { displayStillOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { SLOT_COPY } from "@/components/characters/slotsModel";
-import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, copyValueOf, fileMetaOf, lbShownOf, refStageOf, stagePictureOf, whoRowsOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
+import { useLightboxId } from "@/components/lightbox/mediaIdStore";
+import { LB_COPY, clockOf, compareSourceOf, fileMetaOf, lbShownOf, refStageOf, stagePictureOf, whoRowsOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
 import { MakingCaption, MakingFor, type Making } from "@/components/trending/copy/TrendingMaking";
 import { DoManuallyPhone, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { OPEN_COPY } from "@/components/studio/fromRow";
@@ -83,13 +84,14 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
     else v.pause();
   };
   if (!item.video) {
-    // OP12: the tile's preview first, the original over it once decoded (the desktop's StagePicture, the one rule
-    // stagePictureOf — `item` is already the file on show, the raw while Raw is on)
+    // OP12 / LS1: the screen-sized picture first (over the tile's preview while it loads), the original over it once decoded
+    // (the desktop's StagePicture, the one rule stagePictureOf — `item` is already the file on show, the raw while Raw is
+    // on; keyed by the file, so the Raw switch starts afresh)
     const pic = stagePictureOf(item, { feed: false, raw: false, original: false });
     if (pic?.light) {
       return (
         <div className="plb-lit">
-          <StagePicture url={pic.url} light={pic.light} className="plb-img" alt={item.id} />
+          <StagePicture key={pic.url} url={pic.url} light={pic.light} tile={pic.tile} className="plb-img" alt={item.id} />
         </div>
       );
     }
@@ -128,10 +130,17 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
 /** a reference's picture in a box at its shape (as large as the media area allows — container units): its
  *  no-background copy standing on the floor on --m-tile, or the original contained on #000 */
 function RefStage({ item, url, cut }: { item: LbItem; url: string; cut: boolean }) {
+  // LS1: its screen-sized picture first, the file over it once decoded (the desktop's rule: stagePictureOf on a reference —
+  // `url` is refStageOf's, the copy while `cut`, else the original)
+  const light = stagePictureOf(item, { feed: false, raw: false, original: !cut })?.light ?? null;
   return (
     <div className={`plb-box${cut ? " cut" : ""}`} style={{ "--ar": String(item.ar > 0 ? item.ar : 3 / 4) } as CSSProperties}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt={item.id} className="plb-img" draggable={false} />
+      {light ? (
+        <StagePicture key={url} url={url} light={light} className="plb-img" alt={item.id} />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt={item.id} className="plb-img" draggable={false} />
+      )}
     </div>
   );
 }
@@ -181,14 +190,11 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   const item = items[index];
   // the details sheet; a reference's is its own (the Info rows and the actions), so `info` is every other item's
   const [infoOn, setInfo] = useState(infoOpen);
-  const [copied, setCopied] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // MI1: the item's id (the row that stores its file) — the top bar, Copy id
+  const lid = useLightboxId(items, index);
   const strip = useRef<HTMLDivElement | null>(null);
   // a reference's Replace — the picker for one picture (outside the sheet, so it outlives the sheet's close)
   const replaceInput = useRef<HTMLInputElement | null>(null);
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
   // the open one stays in view in the sideways strip
   useEffect(() => {
     strip.current?.querySelector(".plb-th.on")?.scrollIntoView({ block: "nearest", inline: "center" });
@@ -198,17 +204,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   const rf = item.reference ?? null;
   const info = infoOn && !rf;
   const stage = refStageOf(item, original);
-  const copy = () => {
-    try {
-      // a reference copies its asset uuid; every other item its id
-      void navigator.clipboard?.writeText(copyValueOf(item)).catch(() => {});
-    } catch {
-      // no clipboard: the word still confirms
-    }
-    setCopied(item.key);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied(null), COPIED_MS);
-  };
+  const copy = (e: { currentTarget: Element }) => lid.copy(e.currentTarget);
   const trend = variant === "trending";
   // what the media and Download show (the raw file while Raw is on)
   const view = onRaw ? lbShownOf(item, raw) : item;
@@ -236,13 +232,13 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   const fsaved = variant === "feed" && saved && item.url && isUuid(rowKey) ? saved : null;
   const fsave = fsaved ? rowKey.toLowerCase() : null;
   return (
-    <section ref={rootRef} className="plb-root" role="dialog" aria-modal="true" aria-label={item.id} tabIndex={-1} data-lightbox data-phone>
+    <section ref={rootRef} className="plb-root" role="dialog" aria-modal="true" aria-label={lid.id ?? item.id} tabIndex={-1} data-lightbox data-phone>
       <span className="plb-ground" aria-hidden="true" />
       <div className="plb-top">
         <button type="button" className="plb-44" aria-label={LB_COPY.close} onClick={() => onOpen(null)}>
           <Svg size={18} d={I_X} sw={2} />
         </button>
-        <span className="id">{item.id}</span>
+        <span className="id" title={lid.id ?? undefined} data-media-id={lid.id ?? ""}>{lid.shown}</span>
         {items.length > 1 && (
           <span className="pos">
             {index + 1} / {items.length}
@@ -386,7 +382,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             <span className="m">{item.file.type}</span>
           </button>
           <button type="button" className="ol big" onClick={copy} data-copy>
-            {copied === item.key ? LB_COPY.copied : LB_COPY.copy}
+            {lid.word}
           </button>
         </div>
       )}
@@ -423,7 +419,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           </button>
           <div className={`two${item.link ? "" : " one"}`}>
             <button type="button" className="ol" onClick={copy} data-copy>
-              {copied === item.key ? LB_COPY.copied : LB_COPY.copy}
+              {lid.word}
             </button>
             {item.link && (
               <a className="ol" href={item.link.href} target="_blank" rel="noopener noreferrer">
@@ -465,7 +461,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           {carousel && <OpenCarousel url={carousel} onCarousel={onCarousel} phone />}
           <div className={`two${item.link ? "" : " one"}`}>
             <button type="button" className="ol" onClick={copy} data-copy>
-              {copied === item.key ? LB_COPY.copied : LB_COPY.copy}
+              {lid.word}
             </button>
             {item.link &&
               (item.link.external || trend ? (
@@ -522,7 +518,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             {SLOT_COPY.downloadOriginal}
           </button>
           <button type="button" className="act" data-act="copy" onClick={copy} data-copy>
-            {copied === item.key ? LB_COPY.copied : SLOT_COPY.copyId}
+            {lid.word === LB_COPY.copy ? SLOT_COPY.copyId : lid.word}
           </button>
           {rf.actions?.remove && (
             <button type="button" className="act bad" data-act="remove" onClick={act(rf.actions.remove)}>

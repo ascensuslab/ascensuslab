@@ -307,7 +307,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
       stage = (
         <SwapPromptView
           onZoom={p.onZoom}
-          sent={t.inner.sent.flatMap((url, i) => (url ? [{ url, label: sentLabels(t.match === "body")[i] ?? "" }] : []))}
+          sent={t.inner.sent.flatMap((url, i) => (url ? [{ url, label: sentLabels(t.match)[i] ?? "" }] : []))}
           base={t.inner.prompt}
           value={prompt}
           onChange={(v) => setEdit((e) => ({ ...e, prompt: v }))}
@@ -646,7 +646,7 @@ export function SwapVideoTile({ view, no, on, onClick, maker = null, k, picked =
         <span className="rs-skel" />
       )}
       {t?.status === "stopped" || t?.status === "pick" ? <span className="cs-dot csv-tdot" title={t.status === "pick" ? "Pick the keyframe" : "To check"} /> : null}
-      <TileMarks k={k} no={no} maker={maker} picked={picked} saved={saved} />
+      <TileMarks k={k} maker={maker} picked={picked} saved={saved} />
     </button>
     </DragTile>
   );

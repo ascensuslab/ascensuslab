@@ -71,7 +71,8 @@ import type { ReactElement } from "react";
 import AgencyNamesMod from "@/components/characters/AgencyNames";
 import ReferencesMod from "@/components/characters/References";
 import CandidPhotosMod, { GenerationPicker as GenerationPickerMod, type CandidGenerations } from "@/components/characters/CandidPhotos";
-import { CANDID_COPY, candidLightboxItems, candidRatioOf, generationPicksOf } from "@/components/characters/candidsModel";
+import { CANDID_COPY, CANDID_SOURCE_WORDS, candidLightboxItems, candidRatioOf, candidSourcesOf, generationPicksOf } from "@/components/characters/candidsModel";
+import { ROW_FILLER } from "@/components/feed/feedItems";
 import { CANDID_ROLE, candidRowsOf, candidsOf, type CandidPhoto } from "@/lib/characters";
 import { candidCopyKey } from "@/lib/charactersServer";
 import {
@@ -90,7 +91,7 @@ import {
   withoutName,
 } from "@/components/characters/characterModel";
 import type { ReferencesProps } from "@/components/characters/References";
-import { thumbUrl } from "@/lib/thumb";
+import { displayUrl, thumbUrl } from "@/lib/thumb";
 import { emptyAssets, groupAssets, slotOfAsset, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { familyOfId, forUseName, prettyModelName, sharedWords, workerUseName } from "@/lib/charactersUses";
 import { readAgencyNames, readTurnVideos } from "@/lib/charactersServer";
@@ -974,7 +975,8 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   }
   const lbHtml = renderToStaticMarkup(h(Lightbox, { items: set, openKey: set[1].key, onOpen: noop }));
   check("(l) CH1 §1b the lightbox on a reference (INT1 REPIN: it opens on the no-background copy, the meta without the shape; was the original on the stage and \"Ember · 3:4 · 2 / 11\"): the copy full size on the stage (.lb-media.cut, never a thumb), \"Ember · 2 / 11\", the arrows and the strip, Download original, Open original ↗ (the ORIGINAL file), Copy id", [
-    count(lbHtml, `<img src="${NBF(2)}" alt="" class="lb-img" draggable="false"/>`), count(lbHtml, '<div class="lb-media cut"'), count(lbHtml, '<span class="meta">Ember · 2 / 11</span>'), count(lbHtml, 'class="lb-arrow"'), count(lbHtml, 'class="lb-th') > 1,
+    // LS1 REPIN (2026-12-14): the copy's screen-sized picture first (displayUrl), the copy itself over it in the browser
+    count(lbHtml, `<img src="${displayUrl(NBF(2))}" alt="" class="lb-img lb-light" draggable="false" decoding="async" data-light="true"/>`), count(lbHtml, '<div class="lb-media cut"'), count(lbHtml, '<span class="meta">Ember · 2 / 11</span>'), count(lbHtml, 'class="lb-arrow"'), count(lbHtml, 'class="lb-th') > 1,
     count(lbHtml, ">Download original<"), count(lbHtml, `<a class="row" href="${set[1].url}" target="_blank" rel="noopener noreferrer">`), count(lbHtml, ">Copy id<"), count(lbHtml, ">Made from<"),
   ], [1, 1, 1, 2, true, 1, 1, 1, 0]);
   const refSrc = readFileSync("src/components/characters/References.tsx", "utf8");
@@ -1670,11 +1672,21 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   const cp = (more: Record<string, unknown> = {}) =>
     renderToStaticMarkup(h(CandidPhotos, { c: { id: "c1", name: "Ember" }, photos: [c1, c2], pending: [], working: new Set<string>(), generations: gens, onAddFiles: noop, onAddFrom: noop, onRemove: noop, ...more }));
   const list = cp();
-  check("(r) CA1 the list: a tile per photo in its own shape (the file's, else 3:4), the original drawn crisp, its ⋯; then Add photos (a file input, several at once) and From her generations; no slot number, no tag, no ★", [
+  check("(r) CA1 the list: a tile per photo in its own shape (the file's, else 3:4), the original drawn crisp, its ⋯; then ONE dashed tile, Add photos (CP2: a menu, closed; a file input, several at once); no slot number, no tag, no ★", [
     count(list, 'data-candid="'), [...list.matchAll(/--r:([0-9.]+)/g)].map((m) => Number(m[1]).toFixed(4)), count(list, 'aria-label="Open candid photo 1"'), count(list, 'aria-label="Options for candid photo 2"'),
-    count(list, 'data-add="candid"'), count(list, 'data-add="candid-from"'), /<input type="file" accept="image\/\*" multiple="" hidden="" data-candid-input=""/.test(list),
+    count(list, 'data-add="candid"'), count(list, "ch-cadd"), /<button[^>]*aria-haspopup="menu" aria-expanded="false" data-add="candid"[^>]*>.*?Add photos<\/button>/.test(list), /<input type="file" accept="image\/\*" multiple="" hidden="" data-candid-input=""/.test(list),
     count(list, 'class="tag"'), count(list, 'class="nn"'), count(list, "★"), count(cp({ phone: true }), 'class="ch-cands phone"'),
-  ], [2, ["0.5625", "0.7500"], 1, 1, 1, 1, true, 0, 0, 0, 1]);
+  ], [2, ["0.5625", "0.7500"], 1, 1, 1, 1, true, true, 0, 0, 0, 1]);
+  const none = cp({ photos: [] });
+  check("(r) CP2 no photo yet: the same one tile; the choices' order and words", [
+    [...none.matchAll(/data-add="([a-z-]+)"/g)].map((m) => m[1]), count(none, "ch-cadd"), count(none, "data-candid-input"), candidSourcesOf({ opens: true, connected: true }).map((s) => CANDID_SOURCE_WORDS[s]),
+  ], [["candid"], 1, 1, ["Upload from this device", "From her generations", "From Content Tracker"]]);
+  // CP1 (12-14): justified rows — drawn and measured in a real browser by scripts/candid-rows-walk.mts
+  const rowsCss = readFileSync("src/components/characters/characters.css", "utf8");
+  check("(r) CP1 the rows: a photo and a dashed tile ask for ratio × the base height (210, the phone 115) and grow by their ratio; the trailing filler keeps the last row at it; no fixed width left", [
+    rowsCss.includes(".ch-cand,.ch-cands .ch-cadd{flex:var(--r,.75) 1 calc(var(--r,.75)*210px);"), rowsCss.includes(".ch-cands.phone .ch-cand,.ch-cands.phone .ch-cadd{flex-basis:calc(var(--r,.75)*115px);"),
+    rowsCss.includes(`.ch-cands::after{content:"";flex:${ROW_FILLER.replace("0px", "0")};margin-left:-8px}`), rowsCss.includes(".ch-cand .ch-slot{width:100%;aspect-ratio:var(--r,.75)}"), /\.ch-cand[^{]*\{[^}]*[^-]width:\d+px;height/.test(rowsCss),
+  ], [true, true, true, true, false]);
   const up = cp({ pending: [{ uid: 7, slot: null, candid: true, preview: "blob:7", name: "beach.jpg", pct: 40 }] });
   check("(r) CA1 a photo going up: its tile after the photos, the preview faint with its bar", [count(up, 'data-pending="7"'), count(up, 'src="blob:7"'), up.indexOf('data-pending="7"') > up.lastIndexOf('data-candid="')], [1, 1, true]);
   const pk = (g: Partial<CandidGenerations>) => renderToStaticMarkup(h(GenerationPicker, { generations: { ...gens, ...g }, onCancel: noop, onAdd: noop }));

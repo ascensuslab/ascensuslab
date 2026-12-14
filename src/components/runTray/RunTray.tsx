@@ -139,7 +139,7 @@ export default function RunTray() {
           </svg>
         </button>
         {!folded && ended.length > 0 && (
-          <button type="button" className="rt-clear" onClick={() => dismiss(ended.map((r) => r.id))}>
+          <button type="button" className="rt-clear" onClick={() => dismiss(ended.map((r) => r.key))}>
             {TRAY_COPY.clear}
           </button>
         )}
@@ -148,7 +148,7 @@ export default function RunTray() {
         <>
           <ul className="rt-list" data-all={all ? "" : undefined}>
             {list.map((r) => (
-              <Row key={r.id} r={r} now={now} onGone={() => dismiss([r.id])} />
+              <Row key={r.key} r={r} now={now} onGone={() => dismiss([r.key])} />
             ))}
           </ul>
           {rows.length > TRAY_ROWS && (

@@ -351,6 +351,45 @@ export function lightItemRow(r: LightRow): StoredItemRow {
   return { id: r.id, raw, files: null, status: r.status, models_done: r.models_done, source: r.source, profile_handle: r.profile_handle, profile_models: r.profile_models, agency_created_at: r.agency_created_at };
 }
 
+/** every row a filtered query holds, its light columns (ORDER_COLS, LIGHT_COLS), 1 000 at a time in a stable order */
+async function readAllLight<R = OrderRow>(make: () => unknown, what: string): Promise<R[]> {
+  const out: R[] = [];
+  for (let from = 0; ; from += 1000) {
+    type Ranged = {
+      order(c: string, o: { ascending: boolean }): Ranged;
+      range(a: number, b: number): PromiseLike<{ data: R[] | null; error: { message: string; code?: string } | null }>;
+    };
+    const { data, error } = await (make() as Ranged).order("agency_created_at", { ascending: false }).order("id", { ascending: true }).range(from, from + 999);
+    if (error) storeFail(error, what);
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+/** a profile's library rows (live, a readable file, visible): the ones it owns (profile_handle) + the ones it shares
+ *  with another followed profile (a collab reel: one row, kept by the profile that brought it first — store.ts
+ *  sharedItemIds), read with `cols` (ORDER_COLS for a page's order, LIGHT_COLS for the view's index). `raw` may be a
+ *  function: read only once the own rows are in (libraryHistory.ts — Saved's ↗ reads the same rows) */
+export async function readLibraryRows<R extends { id: string }>(
+  admin: SupabaseClient,
+  p: { handle: string; network: string; raw: unknown | (() => Promise<unknown>) },
+  type: "reel" | "carousel",
+  cols: string,
+): Promise<R[]> {
+  const live = <Q,>(b: Q) => (b as Filtered<Q>).eq("network", p.network).eq("type", type).is("deleted_at", null).gt("media_count", 0).or(VISIBLE_FILTER);
+  const own = await readAllLight<R>(() => live(admin.from("trending_items").select(cols)).eq("profile_handle", p.handle), "library read");
+  const raw = typeof p.raw === "function" ? await (p.raw as () => Promise<unknown>)() : p.raw;
+  const ownIds = new Set(own.map((r) => r.id));
+  const shared = sharedItemIds(raw).filter((id) => !ownIds.has(id));
+  const rows = [...own];
+  for (let k = 0; k < shared.length; k += 100) {
+    const { data, error } = await live(admin.from("trending_items").select(cols)).in("id", shared.slice(k, k + 100));
+    if (error) storeFail(error, "library shared read");
+    rows.push(...((data ?? []) as unknown as R[]));
+  }
+  return rows;
+}
+
 export function storedSource(admin: SupabaseClient = createAdminClient(), opts: { ask?: (ids: string[]) => void } = {}): TrendingFeed & TrendingIndexSource {
   const agency = () => (agencyConfigured() ? agencySource() : null);
   /** ask for the copies these rows are waiting for, after the answer (the golden passes its own `ask`) */
@@ -370,21 +409,6 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
     return ((data ?? []) as ProfileRow[])[0] ?? null;
   }
 
-  /** every row a filtered query holds, its light columns (ORDER_COLS, LIGHT_COLS), 1 000 at a time in a stable order */
-  async function readAllLight<R = OrderRow>(make: () => unknown, what: string): Promise<R[]> {
-    const out: R[] = [];
-    for (let from = 0; ; from += 1000) {
-      type Ranged = {
-        order(c: string, o: { ascending: boolean }): Ranged;
-        range(a: number, b: number): PromiseLike<{ data: R[] | null; error: { message: string; code?: string } | null }>;
-      };
-      const { data, error } = await (make() as Ranged).order("agency_created_at", { ascending: false }).order("id", { ascending: true }).range(from, from + 999);
-      if (error) storeFail(error, what);
-      out.push(...(data ?? []));
-      if (!data || data.length < 1000) return out;
-    }
-  }
-
   /** the full rows of `ids` (one page — ≤ 100), in that order */
   async function rowsInOrder(ids: readonly string[]): Promise<StoredItemRow[]> {
     if (!ids.length) return [];
@@ -392,23 +416,6 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
     if (error) storeFail(error, "page read");
     const by = new Map(((data ?? []) as StoredItemRow[]).map((r) => [r.id, r]));
     return ids.map((id) => by.get(id)).filter((r): r is StoredItemRow => !!r);
-  }
-
-  /** a profile's library rows (live, a readable file, visible): the ones it owns (profile_handle) + the ones it shares
-   *  with another followed profile (a collab reel: one row, kept by the profile that brought it first — store.ts
-   *  sharedItemIds), read with `cols` (ORDER_COLS for a page's order, LIGHT_COLS for the view's index) */
-  async function libraryRows<R extends { id: string }>(p: ProfileRow, type: "reel" | "carousel", cols: string): Promise<R[]> {
-    const live = <Q,>(b: Q) => (b as Filtered<Q>).eq("network", p.network).eq("type", type).is("deleted_at", null).gt("media_count", 0).or(VISIBLE_FILTER);
-    const own = await readAllLight<R>(() => live(admin.from("trending_items").select(cols)).eq("profile_handle", p.handle), "library read");
-    const ownIds = new Set(own.map((r) => r.id));
-    const shared = sharedItemIds(p.raw).filter((id) => !ownIds.has(id));
-    const rows = [...own];
-    for (let k = 0; k < shared.length; k += 100) {
-      const { data, error } = await live(admin.from("trending_items").select(cols)).in("id", shared.slice(k, k + 100));
-      if (error) storeFail(error, "library shared read");
-      rows.push(...((data ?? []) as unknown as R[]));
-    }
-    return rows;
   }
 
   /** a library's order (order.ts) and its reels' ↗ / ↘ multipliers (LV1: over the profile's WHOLE history, as the CRM
@@ -425,7 +432,7 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
   /** the library's order: the kept one, else read (ORDER_COLS) */
   async function libraryOrder(p: ProfileRow, type: "reel" | "carousel", sort: ListSort, reuse: boolean): Promise<Ordered> {
     const key = libraryKey(p, type, sort);
-    return (reuse ? cachedOrder(key) : null) ?? orderOfLibrary(key, type, sort, await libraryRows<OrderRow>(p, type, ORDER_COLS));
+    return (reuse ? cachedOrder(key) : null) ?? orderOfLibrary(key, type, sort, await readLibraryRows<OrderRow>(admin, p, type, ORDER_COLS));
   }
   /** items as a library answers them (the profile's handle and current models; a reel's rounded multiplier) */
   const libraryOut = (p: ProfileRow, o: Ordered, rows: readonly StoredItemRow[]): TrendingItem[] => {
@@ -507,13 +514,13 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
       const ids = orderIds(rows.map((r) => ({ id: r.id, agency_created_at: r.agency_created_at, stats: r.r_stats })), q.sort);
       return { items: ids.map((id) => itemOut(lightItemRow(by.get(id)!))).filter((i): i is TrendingItem => i !== null), sorted: q.sort };
     },
-    /** OP6 PR 3: a followed profile's library whole, its light form, in its order (the page's own read: libraryRows +
+    /** OP6 PR 3: a followed profile's library whole, its light form, in its order (the page's own read: readLibraryRows +
      *  the same order and multipliers, kept for the next pages' item reads); null = not followed */
     async libraryIndex(q: TrendingLibraryQuery): Promise<TrendingLibraryIndex | null> {
       const p = await profileRow(q.handle, q.network);
       if (!p) return null;
       const type = q.library === "posts" ? "carousel" : "reel";
-      const rows = await libraryRows<LightRow>(p, type, LIGHT_COLS);
+      const rows = await readLibraryRows<LightRow>(admin, p, type, LIGHT_COLS);
       const o = orderOfLibrary(libraryKey(p, type, q.sort), type, q.sort, rows.map((r) => ({ id: r.id, agency_created_at: r.agency_created_at, stats: r.r_stats })));
       const by = new Map(rows.map((r) => [r.id, r]));
       return { profile: { handle: p.handle, network: p.network, country: p.country, models: p.models ?? null }, items: libraryOut(p, o, o.ids.map((id) => lightItemRow(by.get(id)!))), sorted: q.sort };

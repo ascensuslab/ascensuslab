@@ -11,22 +11,78 @@
 // "Swap again": a new run given the depth map, the mask and room-only map, the paragraph or the whole prompt reuses
 // them — the steps they stand for are skipped and nothing already paid runs twice. A run of version 1 (before the
 // templates: no mask or room step) carries on with Pose's steps and the reel's prompt words (no `match` reaches promptOf).
-import { SWAP_DEPTH, SWAP_MAX_TAKES, SWAP_MODEL, SWAP_NEON, SWAP_SAM, SWAP_SLUG, SWAP_VERSION } from "@/lib/characterSwap/definition";
+// PC1 (2026-12-14, "Pose control" in the Studio): the Controls Depth map (pose) · Skeleton · Previs, each with Pose
+// control's words (templates.ts pcPromptFor: her body only from her bust and body pictures, the realism ending); the
+// writer is Gemini 3.8 Flash (POSE_WRITER) with the bar's Note after its user message; an outfit from her Library goes
+// to Seedream after her body picture, the prompt naming its image and its Library words. PC2: the writer sees the outfit
+// as its last picture and writes it in full instead of the photo's clothes (Describe & generate's clothing).
+import { POSE_WRITER, SWAP_DEPTH, SWAP_MAX_TAKES, SWAP_MODEL, SWAP_NEON, SWAP_SAM, SWAP_SLUG, SWAP_VERSION } from "@/lib/characterSwap/definition";
 import { lookOf } from "@/lib/characterSwap/look";
-import { samFields, neonFields, readMatch, swapPromptFor } from "@/lib/characterSwap/templates";
+import { PREVIS_PROMPT, pcNoteOf, pcPromptFor, samFields, neonFields, readMatch, swapPromptFor } from "@/lib/characterSwap/templates";
 import { readLook, swapPrompt } from "@/lib/reels/prompts";
 import { descCheck } from "./reel";
+import type { RunMachine } from "@/lib/workflows/worker";
 import type { Recipe } from "./runtime";
 
 /** what you change most */
 export const SETTINGS = {
   neon: SWAP_NEON,
+  /** PC1 (the owner 12-14: "the writer is Gemini 3.8"): Pose control's prompt writer */
+  writer: POSE_WRITER,
   depthModel: SWAP_DEPTH,
   maskModel: SWAP_SAM,
   swapModel: SWAP_MODEL,
   maxTakes: SWAP_MAX_TAKES,
   swapFormat: "png",
+  /** PC1 Skeleton: her dark area grown by this many px with a soft edge (Motion control's HW_GROW_PX, the owner's "~10 px") */
+  skeletonGrow: 10,
 } as const;
+
+/** OM1 (2026-12-14): the Controls that run DWPose on the worker (the media node's `still`: driver.py, onnxruntime +
+ *  OpenCV on the full picture). It outgrows the task's default small-1x (0.5 GB): every Skeleton step on it was killed
+ *  for memory and sat out its 600 s claim before a retry ran on medium-1x in ≈ 5 s, so these runs ask for medium-1x
+ *  from the start; the other Controls only wait on Atlas and keep the default. */
+export const POSE_STILL_CONTROLS: readonly string[] = ["skeleton"];
+export const poseMachineOf = (inputs: Readonly<Record<string, unknown>>): RunMachine | undefined =>
+  POSE_STILL_CONTROLS.includes(readMatch(inputs.match)) ? "medium-1x" : undefined;
+
+/** PC4 (the owner, 12-14: "previs needs to use lowest possible setting to save on cost right? 1k", then "1k"): Seedream
+ *  5.5 Edit's 1K presets (its Atlas schema; $0.028 a picture against 2K's $0.043) */
+export const PREVIS_SIZES = ["1024*1024", "1152*864", "864*1152", "1424*800", "800*1424", "1248*832", "832*1248", "1568*672"] as const;
+/** the 1K preset nearest the swap's shape ("1776*2368" → "864*1152"); a size that does not read = square. Pure. */
+export function previsSizeOf(size: unknown): string {
+  const m = typeof size === "string" ? /^(\d+)\s*[*x×]\s*(\d+)$/.exec(size.trim()) : null;
+  const want = m && +m[1] > 0 && +m[2] > 0 ? Math.log(+m[1] / +m[2]) : 0;
+  const ratio = (s: string) => { const [w, h] = s.split("*").map(Number); return Math.log(w / h); };
+  return PREVIS_SIZES.reduce((best, s) => (Math.abs(ratio(s) - want) < Math.abs(ratio(best) - want) ? s : best), PREVIS_SIZES[0] as string);
+}
+/** PC1 Previs: Seedream 5.5 Edit's call for the map — the picture alone, PREVIS_PROMPT, PNG; PC4: at 1K in the swap's
+ *  shape (previsSizeOf). Pure. */
+export const previsFields = (place: unknown, size: unknown, characterId: unknown): Record<string, unknown> => ({
+  model: SETTINGS.swapModel,
+  prompt: PREVIS_PROMPT,
+  reference_images: [place],
+  size: previsSizeOf(size),
+  output_format: "png",
+  characterId: characterId ?? null,
+});
+
+/** CS3: the bar's Seedream rows a run may carry (plain values; never what the engine fills). Pure. */
+const SEEDREAM_OWN = new Set(["model", "prompt", "reference_images", "images", "size", "output_format", "characterId", "enable_sync_mode", "enable_base64_output"]);
+export function seedreamParams(v: unknown): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    if (SEEDREAM_OWN.has(k) || !/^[a-z][a-z0-9_]{0,40}$/.test(k)) continue;
+    if (typeof x === "string" ? x.trim() !== "" && x.length <= 200 : typeof x === "number" ? Number.isFinite(x) : typeof x === "boolean") out[k] = x as string | number | boolean;
+  }
+  return out;
+}
+/** CS3: the output format the bar picked (png or jpeg), else the engine's own. Pure. */
+export const seedreamFormat = (v: unknown): string => {
+  const f = v && typeof v === "object" ? (v as Record<string, unknown>).output_format : null;
+  return f === "png" || f === "jpeg" ? f : SETTINGS.swapFormat;
+};
 
 type Obj = Record<string, unknown>;
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -45,11 +101,15 @@ export function paragraphOf(i: { text?: unknown; given?: unknown; prompt?: unkno
 
 /** the swap prompt: the one written by hand, else the template's with her look and the paragraph; one take per try.
  *  No match = the reel's words, as before the templates: a version-1 run (its outline's step has no `match` port) and
- *  the video swap (recipes/characterSwapVideo.ts, which keeps the reel's wording). Pure. */
-export function promptOf(i: { match?: unknown; look?: unknown; paragraph?: unknown; prompt?: unknown; takes?: unknown }): Obj {
+ *  the video swap (recipes/characterSwapVideo.ts, which keeps the reel's wording). PC1: `pc` = Pose control's words
+ *  (pcPromptFor), with the outfit line when `outfitAt` names its image (its Library words `outfit`). Pure. */
+export function promptOf(i: { match?: unknown; look?: unknown; paragraph?: unknown; prompt?: unknown; takes?: unknown; pc?: unknown; outfit?: unknown; outfitAt?: unknown }): Obj {
   const own = str(i.prompt).trim();
+  const at = num(i.outfitAt);
+  const outfit = at !== null && at >= 2 ? { words: str(i.outfit), n: Math.round(at) } : null;
+  const templated = (m: unknown) => (i.pc === true ? pcPromptFor(readMatch(m), lookOf(i.look), str(i.paragraph), outfit) : swapPromptFor(readMatch(m), lookOf(i.look), str(i.paragraph)));
   return {
-    prompt: own || (i.match === undefined || i.match === null || i.match === "" ? swapPrompt(readLook(i.look), str(i.paragraph)) : swapPromptFor(readMatch(i.match), lookOf(i.look), str(i.paragraph))),
+    prompt: own || (i.match === undefined || i.match === null || i.match === "" ? swapPrompt(readLook(i.look), str(i.paragraph)) : templated(i.match)),
     takes: Array.from({ length: takesOf(i.takes) }, (_, k) => k + 1),
   };
 }
@@ -69,14 +129,18 @@ export function swapCheck(i: { urls?: unknown; errors?: unknown }): Obj {
 
 export const characterSwap: Recipe = {
   slug: SWAP_SLUG,
-  name: "Character swap",
+  name: "Pose control",
   settings: SETTINGS,
   outline: { slug: SWAP_SLUG, version: SWAP_VERSION },
   finals: ["swaps"],
+  machine: poseMachineOf,
   async run({ input, node, code, map, skip, outline }) {
-    // version 1's outline has no mask / room step: it carries on as Pose match
-    const hasRoom = outline.steps.some((s) => s.key === "room") && outline.steps.some((s) => s.key === "mask");
-    const match = hasRoom ? readMatch(input("match")) : "pose";
+    const has = (k: string) => outline.steps.some((s) => s.key === k);
+    // version 1's outline has no mask / room step: it carries on as Pose match; PC1: an outline without a Control's
+    // own step (made before version 3) carries on as Pose match too
+    const hasRoom = has("room") && has("mask");
+    const asked = hasRoom ? readMatch(input("match")) : "pose";
+    const match = (asked === "skeleton" && !has("skeleton")) || (asked === "previs" && !has("previs")) ? "pose" : asked;
     const look = input("look") ?? null;
     const place = input("place");
     const bodyRefs = strs(input("bodyRefs"));
@@ -85,47 +149,96 @@ export const characterSwap: Recipe = {
     const givenParagraph = str(input("paragraph")).trim();
     const givenPrompt = str(input("prompt")).trim();
     const givenRefs = strs(input("refs"));
+    // PC1: an outfit from her Library (Seedream's last picture, its Library words in the prompt) and the Note to the writer
+    const outfitUrl = str(input("outfit"));
+    const outfitWords = str(input("outfitWords"));
+    const note = pcNoteOf(input("note"));
+    /** the steps this run's Control does not use are skipped (once each, in the outline's order) */
+    const skipAll = async (...keys: string[]) => {
+      for (const k of keys) if (has(k)) await skip(k);
+    };
+    const mask = async (): Promise<string> => {
+      const given = str(input("mask"));
+      if (given) {
+        await skip("mask");
+        return given;
+      }
+      return str((await node("mask", { model: SETTINGS.maskModel, image: place, ...samFields(input("samPrompt")) })).url);
+    };
 
-    let depthUrl = givenDepth;
-    if (givenDepth) await skip("depth");
-    else depthUrl = str((await node("depth", { model: SETTINGS.depthModel, image: place })).url);
-
-    // image 1 for Seedream: the room-only depth map (Body), else the depth map (Pose)
-    let image1 = depthUrl;
+    // image 1 for Seedream: the Control's map — the depth map (Pose), the room-only depth map (Body), PC1 her skeleton
+    // over the room (Skeleton) or the grey clay render (Previs); a map given is reused as it is
+    let depthUrl = "";
+    let image1 = "";
     let maskUrl = "";
-    if (hasRoom && match === "body") {
-      // a room-only map stands only with the depth map it was made from
-      const givenRoom = givenDepth ? str(input("room")) : "";
-      maskUrl = str(input("mask"));
-      if (maskUrl || givenRoom) await skip("mask");
-      else maskUrl = str((await node("mask", { model: SETTINGS.maskModel, image: place, ...samFields(input("samPrompt")) })).url);
-      if (givenRoom) {
-        await skip("room");
-        image1 = givenRoom;
-      } else image1 = str((await node("room", { op: "room", depth: depthUrl, mask: maskUrl })).url);
-    } else if (hasRoom) {
-      await skip("mask");
-      await skip("room");
+    if (match === "skeleton" || match === "previs") {
+      if (match === "skeleton") {
+        // PC4 (the owner: "blurred depthmap just as before + skeleton"): the depth map, SAM 3's mask, then her DWPose
+        // skeleton drawn on the depth map; PC5 ("It's supposed to be just a depth map and blurred … remove the black
+        // thing"): the still op blurs her area of the depth map itself (Room only's fill went near-black where the room
+        // behind her is far), so the room step is skipped
+        if (givenDepth) await skipAll("depth", "mask", "room", "skeleton");
+        else {
+          const depth = str((await node("depth", { model: SETTINGS.depthModel, image: place })).url);
+          maskUrl = await mask();
+          await skipAll("room");
+          image1 = str((await node("skeleton", { op: "still", image: place, mask: maskUrl, base: depth, grow: SETTINGS.skeletonGrow })).url);
+        }
+        await skipAll("previs");
+      } else {
+        await skipAll("depth");
+        await skipAll("mask", "room", "skeleton");
+        if (givenDepth) await skip("previs");
+        else image1 = str((await node("previs", previsFields(place, input("size"), characterId))).url);
+      }
+      if (givenDepth) image1 = givenDepth;
+      if (!image1) throw new Error(match === "skeleton" ? "The skeleton was not made." : "The previs was not made.");
+      depthUrl = image1;
+    } else {
+      depthUrl = givenDepth;
+      if (givenDepth) await skip("depth");
+      else depthUrl = str((await node("depth", { model: SETTINGS.depthModel, image: place })).url);
+      image1 = depthUrl;
+      if (hasRoom && match === "body") {
+        // a room-only map stands only with the depth map it was made from
+        const givenRoom = givenDepth ? str(input("room")) : "";
+        if (givenRoom) {
+          maskUrl = str(input("mask"));
+          await skip("mask");
+          await skip("room");
+          image1 = givenRoom;
+        } else {
+          maskUrl = await mask();
+          image1 = str((await node("room", { op: "room", depth: depthUrl, mask: maskUrl })).url);
+        }
+      } else if (hasRoom) await skipAll("mask", "room");
+      await skipAll("skeleton", "previs");
     }
 
     let neonText = "";
+    // Seedream's pictures: the Control's map, her face, bust and body, then the outfit (its number said in the prompt)
+    const refs = givenRefs.length ? givenRefs : [image1, input("face"), ...bodyRefs, ...(outfitUrl ? [outfitUrl] : [])];
+    const outfitAt = outfitUrl && !givenRefs.length ? refs.length : null;
+    // PC2: the writer sees the outfit last and writes it in full (Describe & generate's clothing)
     if (givenParagraph || givenPrompt) await skip("describe");
-    else neonText = str((await node("describe", neonFields(match, place, bodyRefs))).text);
+    else neonText = str((await node("describe", neonFields(match, place, bodyRefs, { model: SETTINGS.writer, note, outfit: outfitAt ? { url: outfitUrl, n: outfitAt } : null }))).text);
     const para = await code("paragraph", paragraphOf, { text: neonText, given: givenParagraph, prompt: givenPrompt });
-    const sp = await code("swapPrompt", promptOf, { match, look, paragraph: para.paragraph, prompt: givenPrompt, takes: input("takes") });
+    const sp = await code("swapPrompt", promptOf, { match, look, paragraph: para.paragraph, prompt: givenPrompt, takes: input("takes"), pc: true, outfit: outfitWords, outfitAt });
 
     const swaps = await map<number>("swaps", sp.takes, () => ({
       model: SETTINGS.swapModel,
       // SS1: the pictures changed on a try go as they are, in their order
-      reference_images: givenRefs.length ? givenRefs : [image1, input("face"), ...bodyRefs],
+      // CS3: Seedream's other rows as the bar set them (its Atlas schema: output format, background …), under what the engine fills
+      ...seedreamParams(input("params")),
+      reference_images: refs,
       prompt: sp.prompt,
       size: input("size"),
-      output_format: SETTINGS.swapFormat,
+      output_format: seedreamFormat(input("params")),
       characterId,
     }));
     const got = await code("swapCheck", swapCheck, { urls: swaps.url, errors: swaps.skippedErrors });
     return {
-      swaps: got.urls ?? [], depth: depthUrl || null, mask: maskUrl || null, room: image1 !== depthUrl ? image1 : null,
+      swaps: got.urls ?? [], depth: depthUrl || null, mask: maskUrl || null, room: match === "body" && image1 !== depthUrl ? image1 : null,
       paragraph: para.paragraph ?? null, prompt: sp.prompt ?? null,
     };
   },

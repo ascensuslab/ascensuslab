@@ -1271,6 +1271,28 @@ async function throwsStore(fn: () => Promise<unknown>, status: number, re?: RegE
   check("C4 … the recipe on the parent and every child", parent.params.recipe === "video" && kids.every((k) => (k.params as Obj).recipe === "video"));
   check("C4 … stop_after on every child", kids.every((k) => k.stop_after === "a") && parent.workflow_version === RV && parent.workflow_slug === "builtin:video");
   check("C4 every write set updated_at", writesStamped(db) && writesStamped(db2));
+  // OM1 (2026-12-14): the machine a run's task asks for — a recipe's fixed one (the reel's small-2x) on the run and every
+  // child, or one its recipe chooses from the run's inputs (Pose control: medium-1x only for the Skeleton, whose DWPose
+  // was killed for memory on small-1x), a batch's item from its own inputs
+  {
+    const { RECIPES } = await import("@/lib/recipes");
+    const swap = RECIPES["character-swap"], reel = RECIPES.reel;
+    const made = async (slug: string, version: number, inputs: Obj, items?: Obj[], params: Obj = {}) => {
+      const db5 = new FakeDb();
+      await S.createRun(asAdmin(db5), { id: RUN, userId: UID, workflow: { id: null, slug, name: "x", version, definition: def }, inputs, ...(items ? { items } : {}), params, estimate: est, now });
+      return db5.tables.workflow_runs.map((r) => (r.params as Obj).machine ?? null);
+    };
+    check("C4 OM1 Pose control: Skeleton → medium-1x; Depth map, Previs, Room only and no Control → the default (none stored)",
+      eq(await made("character-swap", swap.outline.version, { match: "skeleton" }), ["medium-1x"]) &&
+        eq(await made("character-swap", swap.outline.version, { match: "pose" }), [null]) && eq(await made("character-swap", swap.outline.version, { match: "previs" }), [null]) &&
+        eq(await made("character-swap", swap.outline.version, { match: "body" }), [null]) && eq(await made("character-swap", swap.outline.version, {}), [null]));
+    check("C4 OM1 … a batch: each item's machine from its own inputs (the parent's from the shared ones, dropped where an item's Control needs none)",
+      eq(await made("character-swap", swap.outline.version, { match: "skeleton" }, [{}, { match: "pose" }, { match: "skeleton" }]), ["medium-1x", "medium-1x", null, "medium-1x"]) &&
+        eq(await made("character-swap", swap.outline.version, { match: "pose" }, [{ match: "skeleton" }, {}]), [null, "medium-1x", null]));
+    check("C4 OM1 … a fixed machine unchanged: the reel's small-2x on the run and every child; no recipe machine keeps a caller's params.machine",
+      eq(await made("reel", reel.outline.version, {}, [{}, { match: "skeleton" }]), ["small-2x", "small-2x", "small-2x"]) &&
+        eq(await made("builtin:video", RV, {}, undefined, { machine: "small-2x" }), ["small-2x"]) && eq(await made("builtin:video", RV, {}), [null]));
+  }
   // LB2 (2026-11-04): createRun links the Library pictures its rows' inputs use (src/lib/wardrobeUses.ts → wardrobe_uses)
   {
     const { storageBase } = await import("@/lib/brand");

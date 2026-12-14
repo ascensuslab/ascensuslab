@@ -111,6 +111,30 @@ export const voiceDefinition: WorkflowDefinition = {
   outputs: [{ key: "video", from: `$steps.${VOICE_STEP.latentsync}.outputs.video` }],
 };
 
+// ── VE8 (2026-12-14, docs/changes/2026-12-14-dub-resume-ve8.md): a try whose lip-sync failed, resumed with its dub ──
+/** The outline a RESUMED run snapshots: the same workflow (slug, recipe, lip-sync steps) with one more input, the audio
+ *  already paid for, which only the server writes (lib/voiceEngine/resume.ts); voiceDefinition does not have it, so a
+ *  plain press that sends one is refused. Its `voice` step is a `script` that hands that audio on, not the ElevenLabs
+ *  node, ON PURPOSE: the app and the worker deploy separately, and a worker that does not know `audio` yet runs the
+ *  step as a node, which a script refuses at once, free. So such a run fails at its first step; it never dubs again. */
+export const voiceResumeDefinition: WorkflowDefinition = {
+  ...voiceDefinition,
+  description: "A reel whose voice was already made by an earlier run → that voice, kept → lip-synced onto the reel (LatentSync on WaveSpeed, or VEED). Nothing is asked of ElevenLabs.",
+  inputs: [
+    voiceDefinition.inputs.find((i) => i.key === "video")!,
+    { key: "audio", type: "audio", widget: "upload", label: "The voice already made", required: true, note: "kept from the run it resumes" },
+    voiceDefinition.inputs.find((i) => i.key === "characterId")!,
+    voiceDefinition.inputs.find((i) => i.key === "veed")!,
+  ],
+  steps: [
+    {
+      key: VOICE_STEP.voice, kind: "script", title: "Voice · already made, kept",
+      with: { code: "// runs in src/lib/recipes/voiceEngine.ts", ports: { inputs: [{ key: "audio", type: "any", optional: true }], outputs: [{ key: "audio", type: "any" }] }, audio: "$inputs.audio" },
+    },
+    ...voiceDefinition.steps.filter((x) => x.key !== VOICE_STEP.voice),
+  ],
+};
+
 /** the voice step's ask, read from the run's inputs (the worker trusts nothing it is handed) */
 export type VoiceAsk = {
   mode: VoiceMode;

@@ -18,7 +18,7 @@ import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/type
 import { NEON_VIDEO_OFF, REEL_MAX_SECONDS, REEL_NEON } from "@/lib/reels/definition";
 import { SWAP_VIDEO_REFUSAL } from "@/lib/studio/source";
 import { DEFAULT_CUTOUT, SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, VIDEO_MATCH_DEFAULT, isCutoutKey, type CutoutKey } from "./videoDefinition";
-import { MATCH_WORDS, SAM_PROMPT_MAX, readMatch, samPromptOf, type SwapMatch } from "./templates";
+import { MATCH_WORDS, SAM_PROMPT_MAX, readVideoMatch, samPromptOf, type SwapMatch, type VideoMatch } from "./templates";
 import { studioHref } from "@/lib/studio/studioHref";
 
 /** the engine's id in the Video Studio's draft and stamps (its "-video" ending files it in the Video Studio: studioKindOf) */
@@ -77,11 +77,11 @@ export function clock(s: number, decimals = false): string {
 
 // ── the bar ──
 /** VM1: `match` = which map (and meta prompt) the swap uses; both maps are made either way, one video */
-export type VideoSwapSettings = { quality: VideoQuality; match: SwapMatch };
+export type VideoSwapSettings = { quality: VideoQuality; match: VideoMatch };
 export const VIDEO_SWAP_DEFAULTS: VideoSwapSettings = { quality: "720p", match: VIDEO_MATCH_DEFAULT };
 export const readVideoSwapSettings = (v: Record<string, unknown> | undefined): VideoSwapSettings => ({
   quality: isVideoQuality(v?.quality) ? v.quality : VIDEO_SWAP_DEFAULTS.quality,
-  match: readMatch(v?.match, VIDEO_SWAP_DEFAULTS.match),
+  match: readVideoMatch(v?.match, VIDEO_SWAP_DEFAULTS.match),
 });
 /** the tick, kept per person (localStorage, as the prompt's height is): its key */
 export const stopKey = (who: string) => `studio-play:v1:video:swap-stop:${who || "me"}`;
@@ -215,7 +215,7 @@ export function videoSwapBody(r: VideoSwapRequest): { id: string; inputs: Record
       v: 1,
       model: CHARACTER_SWAP_VIDEO,
       prompt: "",
-      pictures: [{ url: r.reel.url, kind: "video", label: r.reel.label, from: r.reel.from }],
+      pictures: [{ url: r.reel.url, kind: "video", label: r.reel.label, from: r.reel.from, ...(r.reel.origin ? { origin: r.reel.origin } : {}) }], // AM1
       settings: { quality: r.quality, match: r.match ?? VIDEO_MATCH_DEFAULT },
       characterId: r.characterId,
       template: null,
@@ -357,7 +357,7 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   const swapGiven = s(inputs.swap);
   // VM1: a version-2 run has its `match` (Pose by default) and both maps (the Room only row shows whatever the match)
   const v2 = typeof inputs.match === "string";
-  const swap0 = swapTryOf({ status: view.status === "paused" ? "done" : view.status, steps: view.steps, inputs: { ...inputs, place: keyframeUrl ?? "" }, error: view.error }, 1, { label: at !== null ? `At ${clock(at, true)}` : "The keyframe", from: "" }, { bothMaps: v2 });
+  const swap0 = swapTryOf({ status: view.status === "paused" ? "done" : view.status, steps: view.steps, inputs: { ...inputs, place: keyframeUrl ?? "" }, error: view.error }, 1, { label: at !== null ? `At ${clock(at, true)}` : "The keyframe", from: "" }, { bothMaps: v2, video: true });
   // MP1: a version-1 run's Meta prompt as the reel's describe step sent it (the reel's words with her look, the frame, no
   // instructions); a version-2 run's is the Image Studio's (the match's template, read by swapTryOf)
   const described = step("describe")?.inputs;

@@ -20,7 +20,7 @@ import { buildRepairUserMessage, normalizeSeedancePrompt, validateSeedancePrompt
 import type { EngineRequest } from "@/lib/seedance/creativeEngine/types";
 import {
   SC_CLIP_MAX_S, SC_MAX_IMAGES, SC_NEON, SC_SLUG, SC_STEP, SC_VIDEO_MODEL, SC_VIDEO_SLUG, neonFields, readScRequest, readScVideoParams, scCheckOf, scDefinition, scLengthLine, scPlanOf, scRepairOf,
-  scVideoDefinition, scVideoStop, scWriteUsd, withLengthLine,
+  SC_VIDEO_OWN, scVideoDefinition, scVideoStop, scWriteUsd, withLengthLine,
 } from "@/lib/seedanceCreative/model";
 import { seedanceCreative, seedanceCreativeVideo } from "@/lib/recipes/seedanceCreative";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
@@ -30,7 +30,7 @@ import { providersOfRun } from "@/lib/providers";
 import { studioKindOf } from "@/lib/studio/play";
 import { normalizeTags } from "@/lib/studio/tags";
 import {
-  SC_DEFAULTS, SC_ENGINE, herOf, isScEngine, itemsFor, readScSettings, scBindingOf, scBlocked, scCondenseOf, scLengthOf, scManifestOf, scRequestOf, scSettingsValue, scForHer, scTagRefs, sentImages, setHerPick, tagOfUrl,
+  SC_DEFAULTS, SC_ENGINE, herOf, isScEngine, itemsFor, readScSettings, scBindingOf, scBlocked, scCondenseOf, scLengthOf, scManifestOf, scRequestOf, scSettingsValue, scForHer, scTagRefs, sentMedia, setHerPick, tagOfUrl,
   type ScHer, type ScItem,
 } from "@/lib/studio/seedanceCreative";
 
@@ -273,9 +273,9 @@ const HER = "11111111-2222-3333-4444-555555555555";
 const OTHER = "99999999-2222-3333-4444-555555555555";
 const own4: ScHer = { face: S("c/face.png"), expressions: S("c/exp.png"), body: S("c/bodies.png"), outfit: null };
 const items: ScItem[] = [
-  { role: "product", url: S("p/box.jpg"), label: "De Cecco box" },
-  { role: "scene", url: S("p/kitchen.jpg"), label: "Kitchen" },
-  { role: "prop", url: S("p/pan.jpg"), label: "" },
+  { role: "reference", url: S("p/box.jpg"), kind: "image" },
+  { role: "reference", url: S("p/kitchen.jpg"), kind: "image" },
+  { role: "reference", url: S("p/pan.jpg"), kind: "image" },
 ];
 await ok("S1 the engine is a Video Studio engine", () => {
   assert.equal(studioKindOf(SC_ENGINE), "video");
@@ -299,12 +299,12 @@ await ok("S3 her references: hers by default, the bar's picks for HER only, ↶ 
   assert.deepEqual(herOf(s, HER, own4), { ...own4, outfit: S("o.png"), body: null });
   assert.deepEqual(herOf(s, OTHER, own4), own4, "another character: hers again");
   assert.deepEqual(herOf(setHerPick(s, HER, "body", undefined), HER, own4).body, own4.body);
-  const withExtra = { ...s, items: [...items, { role: "extra" as const, url: S("c/tattoo.png"), label: "Tattoo" }] };
+  const withExtra = { ...s, items: [...items, { role: "extra" as const, url: S("c/tattoo.png"), kind: "image" as const }] };
   assert.equal(itemsFor(withExtra, HER).length, 4);
   assert.equal(itemsFor(withExtra, OTHER).length, 3, "her extras leave with her");
 });
 await ok("S3b HFD8: a character switch starts her from her own references — her picks and extras for the character before go (picked again too); products, props, the scene stay", () => {
-  const s = { ...setHerPick(setHerPick(SC_DEFAULTS, HER, "face", null), HER, "body", null), items: [...items, { role: "extra" as const, url: S("c/tattoo.png"), label: "Tattoo" }] };
+  const s = { ...setHerPick(setHerPick(SC_DEFAULTS, HER, "face", null), HER, "body", null), items: [...items, { role: "extra" as const, url: S("c/tattoo.png"), kind: "image" as const }] };
   assert.deepEqual(herOf(s, HER, own4), { ...own4, face: null, body: null }, "taken out for her: gaps");
   const back = scForHer(scForHer(s, OTHER), HER);
   assert.deepEqual(herOf(back, HER, own4), own4, "switched away and back: hers again");
@@ -315,9 +315,9 @@ await ok("S3b HFD8: a character switch starts her from her own references — he
 await ok("S4 Generate's pictures: his manifest's order, tags on the tiles, and the clip never among them", () => {
   const her = { ...own4, outfit: S("o.png") };
   const m = scManifestOf(scBindingOf({ her, items }))!;
-  const sent = sentImages(m);
-  assert.deepEqual(sent.map((x) => x.url), [her.face, her.expressions, her.body, her.outfit, S("p/box.jpg"), S("p/pan.jpg"), S("p/kitchen.jpg")]);
-  assert.equal(tagOfUrl(m, S("p/kitchen.jpg")), "@Image7");
+  const sent = sentMedia(m);
+  assert.deepEqual(sent.map((x) => x.url), [her.face, her.expressions, her.body, her.outfit, S("p/box.jpg"), S("p/kitchen.jpg"), S("p/pan.jpg")], "SC-1L: the references in the order they were added");
+  assert.equal(tagOfUrl(m, S("p/pan.jpg")), "@Image7");
   assert.equal(tagOfUrl(m, S("nope.png")), "");
   const clip = { url: S("clips/reel.mp4"), seconds: 12, width: 1080, height: 1920 };
   const req = scRequestOf({ clip, her, items, s: { ...SC_DEFAULTS, note: "N" }, look: "Her look", duration: 12, ratio: "9:16" })!;
@@ -329,13 +329,13 @@ await ok("S4 Generate's pictures: his manifest's order, tags on the tiles, and t
   assert.ok(!("error" in readScRequest(req, own)), "what the bar sends, the worker reads");
   // HFD2 (the owner 12-13: her places are suggestions): no face → her first other picture is @Image1, else her
   // expressions, else her body; nothing of her → no manifest
-  const tattoo = { role: "extra" as const, url: S("c/tattoo.png"), label: "Tattoo" };
+  const tattoo = { role: "extra" as const, url: S("c/tattoo.png"), kind: "image" as const };
   const noFace = scManifestOf(scBindingOf({ her: { ...her, face: null }, items: [...items, tattoo] }))!;
-  assert.deepEqual(sentImages(noFace).slice(0, 3).map((x) => x.url), [tattoo.url, her.expressions, her.body], "an extra stands for her face");
-  assert.ok(!sentImages(noFace).slice(1).some((x) => x.url === tattoo.url), "once");
+  assert.deepEqual(sentMedia(noFace).slice(0, 3).map((x) => x.url), [tattoo.url, her.expressions, her.body], "an extra stands for her face");
+  assert.ok(!sentMedia(noFace).slice(1).some((x) => x.url === tattoo.url), "once");
   const exprFace = scManifestOf(scBindingOf({ her: { ...her, face: null }, items }))!;
-  assert.deepEqual(sentImages(exprFace).slice(0, 2).map((x) => x.url), [her.expressions, her.body], "no extra: her expressions");
-  assert.equal(sentImages(scManifestOf(scBindingOf({ her: { face: null, expressions: null, body: her.body, outfit: null }, items }))!)[0].url, her.body);
+  assert.deepEqual(sentMedia(exprFace).slice(0, 2).map((x) => x.url), [her.expressions, her.body], "no extra: her expressions");
+  assert.equal(sentMedia(scManifestOf(scBindingOf({ her: { face: null, expressions: null, body: her.body, outfit: null }, items }))!)[0].url, her.body);
   assert.equal(scManifestOf(scBindingOf({ her: { face: null, expressions: null, body: null, outfit: her.outfit }, items })), null, "nothing of her, no manifest");
 });
 await ok("S5 Generate says why it can't go (ET2: the one press — the clip, a picture of her, Neon's 10 pictures)", () => {
@@ -408,7 +408,7 @@ await ok("E1 EP1: the tiles wear the app's tags (img1 … in his manifest's orde
   const m = scManifestOf(scBindingOf({ her, items }))!;
   const refs = scTagRefs(m);
   assert.deepEqual(refs.map((r) => r.tag), ["img1", "img2", "img3", "img4", "img5", "img6", "img7"]);
-  assert.deepEqual(refs.map((r) => r.url), sentImages(m).map((x) => x.url));
+  assert.deepEqual(refs.map((r) => r.url), sentMedia(m).map((x) => x.url));
   assert.ok(!refs.some((r) => r.url.includes(".mp4")), "the clip has no tag");
   assert.deepEqual(scTagRefs(null), []);
   // Neon's words as the finished try shows them (the app's tags)
@@ -430,7 +430,7 @@ await ok("E2 ET2 (the owner 12-13 10:19Z: \"theres just no need to see the promp
 });
 await ok("E3 EP2: the Inputs popup reads Seedance's call — the pictures in @Image order with their labels, Neon's prompt written during the run, never the clip", () => {
   const hook = readFileSync("src/components/studio/play/seedanceCreative/useSeedanceCreative.ts", "utf8");
-  assert.match(hook, /buildStudioInputs\(model\.fields, "-", sent\.settings, sentMedia\)/, "the very settings Generate sends");
+  assert.match(hook, /buildStudioInputs\(model\.fields, "-", sent\.settings, sentMedia, sentSounds\)/, "the very settings Generate sends (SC-1L: with every reference, for the price)");
   assert.match(hook, /inputs: \{ \.\.\.built\.inputs, prompt: "" \}/);
   assert.match(hook, /later: \[\{ token: "", says: `Gemini 4 Neon watches the clip and writes it during the run/);
   assert.match(hook, /The clip goes to Neon only, never to Seedance\./);
@@ -524,6 +524,111 @@ await ok("V4 why Neon's prompt does not go on: empty, or a tag the bar has no pi
 await ok("V5 the route posts the one-press workflow on the engine's id", () => {
   const route = readFileSync("src/app/api/studio/seedance-creative/video/route.ts", "utf8");
   assert.match(route, /runSystemRoute\(req, systemWorkflow\(scVideoDefinition\), SC_ENGINE\)/);
+});
+
+// ── R · SC-1L (2026-12-14): one References list — Neon works out what each file is; videos and sounds go to Seedance ──
+const refReq = (assets: NonNullable<EngineRequest["assets"]>, voice?: string): EngineRequest => ({
+  sourceVideo: S("clips/reel.mp4"),
+  sourceMeta: { durationSeconds: 12, width: 1080, height: 1920 },
+  model: { face: S("c/face.png"), body: S("c/bodies.png"), ...(voice ? { voice } : {}) },
+  assets,
+  options: { includeSourceVideoRef: false },
+});
+const refs3 = [
+  { uri: S("r/bag.jpg"), label: "", role: "reference" as const },
+  { uri: S("r/dance.mp4"), label: "", role: "reference" as const, kind: "video" as const },
+  { uri: S("r/voice.mp3"), label: "", role: "reference" as const, kind: "audio" as const },
+];
+await ok("R1 the manifest: a reference picture after hers (@Image3), a reference video @Video1, a reference sound @Audio1 — each with Neon's work-it-out rule", () => {
+  const m = buildAssetManifest(refReq(refs3));
+  assert.deepEqual(m.images.map((i) => `${i.tag}:${i.role}`), ["@Image1:face", "@Image2:body", "@Image3:reference"]);
+  assert.match(m.images[2].bindingRule, /work out by yourself what it shows/);
+  assert.equal(m.images[2].label, "Added Reference 1");
+  assert.deepEqual(m.videos.map((v) => `${v.tag}:${v.role}:${v.uri}`), [`@Video1:reference:${S("r/dance.mp4")}`]);
+  assert.match(m.videos[0].bindingRule ?? "", /never take another person's face, body or identity/);
+  assert.deepEqual(m.audios.map((a) => `${a.tag}:${a.role}`), ["@Audio1:reference"]);
+  // her voice (his voice slot) stays @Audio1; a reference sound follows it
+  assert.deepEqual(buildAssetManifest(refReq(refs3, S("v/her.mp3"))).audios.map((a) => `${a.tag}:${a.role}`), ["@Audio1:voice", "@Audio2:reference"]);
+  // the source video, when it goes (never in the app), stays @Video1; a reference video follows it
+  assert.deepEqual(buildAssetManifest({ ...refReq(refs3), options: { includeSourceVideoRef: true } }).videos.map((v) => `${v.tag}:${v.role}`), ["@Video1:source", "@Video2:reference"]);
+  assert.throws(() => buildAssetManifest(refReq(Array.from({ length: 11 }, (_, i) => ({ uri: S(`r/v${i}.mp4`), label: "", role: "reference" as const, kind: "video" as const })))), /at most 10/);
+});
+await ok("R2 Neon's request: the reference bindings only with references (no reference: not a word of it), every tag to cite, the files attached after the clip", () => {
+  const req = refReq(refs3);
+  const m = buildAssetManifest(req);
+  const b = buildPreparedLlmRequest(req, m, req.sourceMeta!);
+  assert.match(b.llmRequest.system, /ADDED REFERENCE BINDINGS \(CRITICAL\)/);
+  assert.match(b.llmRequest.system, /wire tags WITHOUT spaces: @Image1, @Image2, \.\.\., @Audio1, @Video1\./);
+  assert.match(b.llmRequest.system, /\(@ImageN \/ @Audio1 \/ @Video1\)/);
+  assert.match(b.llmRequest.system, /reference images\/videos\/audio listed below/);
+  assert.match(b.llmRequest.userTextPreamble, /- @Video1 \[REFERENCE VIDEO — Added Reference Video 1\]: Added reference video/);
+  assert.match(b.llmRequest.userTextPreamble, /- @Audio1 \[REFERENCE AUDIO — Added Reference Audio 1\]: Added reference audio/);
+  assert.deepEqual(b.llmRequest.attachments.map((a) => `${a.tag}:${a.kind}`), ["SOURCE_VIDEO:video", "@Image1:image", "@Image2:image", "@Image3:image", "@Audio1:audio", "@Video1:video"]);
+  // nothing added: none of the new words (her pictures alone read as before)
+  const plain = refReq([]);
+  const pb = buildPreparedLlmRequest(plain, buildAssetManifest(plain), plain.sourceMeta!);
+  assert.ok(!/ADDED REFERENCE|added reference/i.test(pb.llmRequest.system), "no reference, no reference words");
+  assert.match(pb.llmRequest.system, /wire tags WITHOUT spaces: @Image1, @Image2, \.\.\.\./);
+  assert.match(pb.llmRequest.system, /reference images\/audio listed below/);
+  // his checker: a reference video must be cited (else the repair); a sound left uncited is a warning only
+  const rep = validateSeedancePrompt("1. REFERENCE LOCK @Image1 @Image2 @Image3", m);
+  assert.ok(rep.missingSlots.includes("@Video1"));
+  assert.ok(!rep.missingSlots.includes("@Audio1") && rep.warnings.some((w) => w.code === "UNUSED_AUDIO_SLOT"));
+});
+await ok("R3 Seedance gets them: the payload and the recipe's one call carry reference_videos and reference_audios in his order, never the clip", () => {
+  const m = buildAssetManifest(refReq(refs3));
+  const p = buildSeedancePayload({ prompt: "x", manifest: m, durationSeconds: 12, ratio: "9:16" });
+  assert.deepEqual(p.reference_videos, [S("r/dance.mp4")]);
+  assert.deepEqual(p.reference_audios, [S("r/voice.mp3")]);
+  const recipe = readFileSync("src/lib/recipes/seedanceCreative.ts", "utf8");
+  assert.match(recipe, /reference_videos: out\.manifest\.videos\.map\(\(v\) => v\.uri\)/);
+  assert.match(recipe, /reference_audios: out\.manifest\.audios\.map\(\(a\) => a\.uri\)/);
+  assert.ok(SC_VIDEO_OWN.includes("reference_videos") && SC_VIDEO_OWN.includes("reference_audios"), "the bar's settings never carry a file");
+});
+await ok("R4 the request read: references of every kind, their own files only, sounds WAV / MP3 only; an older request's product / scene still read", () => {
+  const base = { ...ours(), assets: refs3 };
+  const r = readScRequest(base, own) as EngineRequest;
+  assert.deepEqual(r.assets?.map((a) => `${a.role}:${a.kind ?? "image"}`), ["reference:image", "reference:video", "reference:audio"]);
+  assert.match((readScRequest({ ...ours(), assets: [{ uri: S("r/voice.m4a"), label: "", role: "reference", kind: "audio" }] }, own) as { error: string }).error, /WAV or MP3/);
+  assert.ok("error" in readScRequest({ ...ours(), assets: [{ uri: "https://evil.example/v.mp4", label: "", role: "reference", kind: "video" }] }, own));
+  assert.equal((readScRequest({ ...ours(), assets: [{ uri: S("p.jpg"), label: "", role: "product", kind: "video" }] }, own) as EngineRequest).assets?.[0].kind, undefined, "a video kind only on a reference");
+  assert.equal((readScRequest({ ...ours(), assets: [{ uri: S("p.jpg"), label: "Box" }] }, own) as EngineRequest).assets?.[0].role, "reference", "no role: a reference");
+});
+await ok("R5 the bar: an older draft's products / props / scene come back as plain references; a video kept as a video; the sounds go as references", () => {
+  const old = readScSettings({ items: `product\t${S("p/box.jpg")}\tDe Cecco box\nscene\t${S("p/kitchen.jpg")}\tKitchen\nextra\t${S("c/t.png")}\tTattoo` });
+  assert.deepEqual(old.items, [
+    { role: "reference", url: S("p/box.jpg"), kind: "image" },
+    { role: "reference", url: S("p/kitchen.jpg"), kind: "image" },
+    { role: "extra", url: S("c/t.png"), kind: "image" },
+  ]);
+  const s = { ...SC_DEFAULTS, items: [{ role: "reference" as const, url: S("r/dance.mp4"), kind: "video" as const }] };
+  assert.deepEqual(readScSettings(scSettingsValue(s)).items, s.items);
+  const bound = scBindingOf({ her: own4, items: s.items, sounds: [{ url: S("r/voice.mp3") }] })!;
+  assert.deepEqual(bound.assets?.map((a) => `${a.role}:${a.kind ?? "image"}:${a.label}`), ["reference:video:", "reference:audio:"]);
+  const m = scManifestOf(bound)!;
+  assert.deepEqual(scTagRefs(m).map((r) => `${r.tag}:${r.kind}`), ["img1:image", "img2:image", "img3:image", "vid1:video", "aud1:audio"]);
+  assert.equal(tagOfUrl(m, S("r/voice.mp3")), "@Audio1");
+  assert.deepEqual(sentMedia(m).map((x) => x.kind), ["image", "image", "image", "video", "audio"]);
+});
+await ok("R6 Generate says why it can't go: Seedance's rule for reference videos and sounds (10 each, 2–30 s each, 30 s in all; WAV / MP3)", () => {
+  const go = { clip: { url: S("c.mp4"), seconds: 12 }, her: own4, images: 3 };
+  assert.equal(scBlocked({ ...go, videos: [{ url: S("a.mp4"), seconds: 10 }], sounds: [{ url: S("a.mp3"), seconds: 20 }] }), null);
+  assert.match(scBlocked({ ...go, videos: [{ url: S("a.mp4"), seconds: undefined }] })!, /Reading the reference videos/);
+  assert.match(scBlocked({ ...go, videos: [{ url: S("a.mp4"), seconds: null }] })!, /could not be read/);
+  assert.match(scBlocked({ ...go, videos: [{ url: S("a.mp4"), seconds: 1.2 }] })!, /2–30 s each/);
+  assert.match(scBlocked({ ...go, videos: [{ url: S("a.mp4"), seconds: 45 }] })!, /45 s: Seedance takes 2–30 s each/);
+  assert.match(scBlocked({ ...go, videos: [{ url: S("a.mp4"), seconds: 20 }, { url: S("b.mp4"), seconds: 15 }] })!, /35 s together/);
+  assert.match(scBlocked({ ...go, sounds: [{ url: S("a.m4a"), seconds: 10 }] })!, /WAV or MP3/);
+  assert.match(scBlocked({ ...go, sounds: Array.from({ length: 11 }, (_, i) => ({ url: S(`s${i}.mp3`), seconds: 2 })) })!, /at most 10/);
+});
+await ok("R7 the bar's References: no Products, props, scene, no name boxes; videos and sounds land there; the Neon price counts them", () => {
+  const bar = readFileSync("src/components/studio/play/seedanceCreative/SeedanceCreativeBar.tsx", "utf8");
+  assert.ok(!/title: "Products|NAME_HINT|nameItem|name: \{ value/.test(bar), "no category group, no names");
+  assert.match(bar, /\{ key: "her", title: "References", note: null, slots: \[\.\.\.hers, \.\.\.extras\.map\(itemSlot\), \.\.\.refs\.map\(itemSlot\), herAdd\], sounds \}/);
+  const page = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  assert.match(page, /id: SC_PICS_PLACE, order: 1, aimed: true, accepts: mediaAccepts\(\)/);
+  assert.match(page, /on: \(!!modelId && kind === "video"\) \|\| scOn/, "the Studio's sounds take Seedance creative too");
+  assert.ok(scWriteUsd({ seconds: 12, images: 3, videoSeconds: 20, soundSeconds: 20 }) > scWriteUsd({ seconds: 12, images: 3 }));
 });
 
 console.log(`seedance-creative golden: ${n} passed`);

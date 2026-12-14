@@ -31,8 +31,8 @@
 //   card in its place (the same React key); failed → the card leaves and ONE toast `Run failed · {step}` · Open (a batch:
 //   one per batch), only for a run whose card showed; cancelled or paused → it leaves, no toast.
 // - Paging: a sentinel after the last section inside .fd-scroll (useMoreSentinel, 800 px below its edge) reads the next
-//   100 OLDER rows (useJobsFeed loadOlder) of what the filter asks for (olderRows olderTargetOf: the one picked character,
-//   else everything). Status = Running alone reads no older pages. /feed?character=<id> filters too (pickedNamesOf turns
+//   100 OLDER rows (useJobsFeed loadOlder) of what the filter asks for (olderRows olderTargetOf: the one picked character
+//   and / or the person picked under Made by, else everything). Status = Running alone reads no older pages. /feed?character=<id> filters too (pickedNamesOf turns
 //   the id into her name — filterItems matches names).
 // - The handlers the grid hands every tile keep their identity across renders (they find the item through a ref of
 //   `all`), so the memoized FeedGrid / FeedTile skip what did not change.
@@ -45,6 +45,11 @@
 //   for are read once more for their own started_by (useFeedRowStarters). The lightbox's last Info row is then "By |
 //   daniel · 5 Nov" (docs/TEAM.md); FT1 (2026-11-29): the finished tiles wear the same name and day as Saved's small
 //   tag bottom-left (withByTags — team mode only; no extra read).
+// - UF1 (2026-12-14, the owner: "make sure i can filter all generations by user too"): the Filter's Made by (team mode
+//   only) — Saved's people dropdown (lib/filters/people peopleRowsOf: Everyone, then one person; no shared login). A
+//   tile matches by the same person as its By tag (starterOf); an output whose maker is not recorded (before the team's
+//   own logins, 2026-11-05) shows only under Everyone. A person picked → the older pages read that person's rows on the
+//   server (generations.started_by, docs/changes/2026-12-14-feed-user-filter-uf1.md).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -88,10 +93,11 @@ import { PhoneSelBarFrame, SetBarFrame } from "@/components/trending/TrendingSel
 import { TR_COPY } from "@/components/trending/trendingModel";
 import { moveToTrash, useSavedTree } from "@/components/saved/useSaved";
 import { quickSaveHomeOf, savedFolderOf, savedInOf, useSavedMarks } from "@/components/feed/useSavedMarks";
-import SavePicker, { Glyph } from "@/components/saved/SavePicker";
+import SavePicker, { Glyph, type PickerDone } from "@/components/saved/SavePicker";
 import { PhoneSetCompareButton, PhoneSetDownloadButton, PhoneSetSaveButton, SetCompareButton, SetDownloadButton, SetSaveButton } from "@/components/saved/SetButtons";
 import { savedHref, type LbSaved } from "@/components/saved/SaveRows";
 import { SAVED_COPY } from "@/lib/saved/model";
+import { splitDetailOf } from "@/lib/saved/saveSplit";
 import { leftOutWords } from "@/lib/downloadSet";
 import { useDownloadSet } from "@/components/feed/useDownloadSet";
 import { toast } from "@/components/ui/feedback";
@@ -104,6 +110,7 @@ import { thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { isLiteParams, type Job } from "@/lib/jobs";
 import { missingColumn, peopleNames, saverName, whoRowOf } from "@/lib/team";
+import { peopleRowsOf } from "@/lib/filters/people";
 import { useTeam } from "@/lib/useTeam";
 import { feedEntryId } from "@/lib/trash/model";
 import { offerUndo } from "@/lib/trash/undo";
@@ -280,10 +287,12 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   // "Open in the Feed" from a character page lands on /feed?character=<id>: that character is the picked filter (the page
   // reads the search param on the server and passes it in)
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(initialCharacter ? [initialCharacter] : []));
+  // UF1: the person picked under Made by (their id; null = everyone)
+  const [maker, setMaker] = useState<string | null>(null);
   // what the older pages read under the filter (see the header) — and, FG1, the floor: nothing older than what those
   // reads reached without a gap is shown, so a row read out of order never lands in the middle
-  const target = useMemo(() => olderTargetOf(picked, store.characters), [picked, store.characters]);
-  const floorAt = store.floorOf(target.kind, target.characterId)?.at ?? null;
+  const target = useMemo(() => olderTargetOf(picked, store.characters, [], maker), [picked, store.characters, maker]);
+  const floorAt = store.floorOf(target)?.at ?? null;
   const floor = floorAt ? Date.parse(floorAt) : null;
   const jobs = useMemo(() => feedJobsOf(store.jobs, gone, floor !== null && Number.isFinite(floor) ? floor : null), [store.jobs, gone, floor]);
   // the runs that draw a queued card (no row of theirs among the rows)
@@ -296,6 +305,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const team = useTeam();
   const people = useMemo(() => peopleNames(team.people), [team.people]);
   const rowsBy = useFeedRowStarters(jobs, team.mode);
+  // UF1: who made an output (its By tag's person) — Made by's match
+  const whoMade = useCallback((it: FeedItem) => starterOf(it, runs, rowsBy)?.by ?? null, [runs, rowsBy]);
   const byOf = useCallback(
     (it: FeedItem) => {
       const s = starterOf(it, runs, rowsBy);
@@ -324,7 +335,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   }, [jobs, runs, characters, queued, queuedParents, team.mode, rowsBy, people]);
   // the picked set as filterItems matches it (a character id from the link → her name)
   const pickedNames = useMemo(() => pickedNamesOf(picked, characters), [picked, characters]);
-  const shown = useMemo(() => filterItems(all, pickedNames, statuses, kinds), [all, pickedNames, statuses, kinds]);
+  const shown = useMemo(() => filterItems(all, pickedNames, statuses, kinds, maker, whoMade), [all, pickedNames, statuses, kinds, maker, whoMade]);
   // OG1: By original draws its own view (the originals, then one's outputs); the grid's sections stay as Everything
   const byOriginal = order === "original";
   const sections = useMemo(() => sectionsOf(shown, byOriginal ? "all" : order, now), [shown, order, byOriginal, now]);
@@ -344,6 +355,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     });
   }, [sections, all, team.mode, byOf, keptTags]);
   const filterChars = useMemo(() => filterCharactersOf(all, characters), [all, characters]);
+  // UF1: Made by's rows — Saved's and the Library's list (none outside team mode: no group)
+  const filterPeople = useMemo(() => peopleRowsOf(team), [team]);
   // the latest items for the tiles' stable handlers (see the header) — set before the browser paints
   const allRef = useRef(all);
   useLayoutEffect(() => {
@@ -501,15 +514,19 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     const done = new Set(all.filter((it) => selectableItem(it)).map(rowIdOf));
     return { rows: set.rows.filter((r) => done.has(r)), left: set.rows.filter((r) => !done.has(r)).length };
   }, [all, set.rows]);
-  const onSetSaved = (d: { folder: { id: string | null; path: string } }) => {
+  // SG2: a save into each model's folder marks every tile with its own; what stayed out is not marked
+  const onSetSaved = (d: PickerDone) => {
     setSaveAt(undefined);
     const id = d.folder.id;
-    savedNow(saveRows.rows, d.folder);
+    if (d.split) d.split.forEach((g) => savedNow(g.ids, g.folder));
+    else savedNow(saveRows.rows, d.folder);
+    const left = saveRows.left ? leftOutWords(saveRows.left) : "";
+    const detail = [splitDetailOf(d), left].filter(Boolean).join(" · ");
     toast({
       kind: "ok",
-      title: SAVED_COPY.savedN(set.n, d.folder.path),
-      ...(saveRows.left ? { detail: leftOutWords(saveRows.left) } : {}),
-      ...(id ? { action: { label: SAVED_COPY.open, run: () => router.push(savedHref(id)) } } : {}),
+      title: d.split ? SAVED_COPY.savedN(d.n, d.folder.path) : SAVED_COPY.savedN(set.n, d.folder.path),
+      ...(detail ? { detail } : {}),
+      ...(id || d.split ? { action: { label: SAVED_COPY.open, run: () => router.push(savedHref(id)) } } : {}),
     });
   };
   // the lightbox's Save to… (the rail's own line says where; a toast besides — nothing else moves)
@@ -571,7 +588,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     setFilterOpen((o) => !o);
   };
   // the floating control — Filter · | · shape · − · + · | · sound (the phone: Filter · | · Rows/Squares · | · sound)
-  const fCount = feedFilterCount(order, pickedNames, statuses, kinds);
+  const fCount = feedFilterCount(order, pickedNames, statuses, kinds, maker);
   const flipShape = () => setShape(shape === "rows" ? "square" : "rows");
   useViewTools(
     <ViewToolsView phone={phone}>
@@ -617,7 +634,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
 
   // the older pages under the filter (see the header) — the sentinel after the last section
   const runningOnly = statuses.size === 1 && statuses.has("running");
-  const olderState = store.olderOf(target.kind, target.characterId);
+  const olderState = store.olderOf(target);
   const { loadOlder } = store;
   const readOlder = useCallback(() => loadOlder(target), [loadOlder, target]);
   const sentinel = useMoreSentinel(".fd-scroll", !runningOnly && olderState === "more", readOlder);
@@ -717,6 +734,9 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
             onOrder={setOrder}
             onKind={(k) => setKinds((p) => phoneToggle(p, k, ALL_KINDS))}
             onCharacter={(name) => setPicked((p) => phoneToggle(pickedNamesOf(p, characters), name.toLowerCase(), filterChars.map((c) => c.name.toLowerCase())))}
+            people={filterPeople}
+            maker={maker}
+            onMaker={setMaker}
             onStatus={(s) => setStatuses((p) => phoneToggle(p, s, ALL_STATUSES))}
             onClose={() => setFilterOpen(false)}
           />
@@ -730,6 +750,9 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
             onOrder={setOrder}
             onKind={(k) => setKinds((p) => toggled(p, k))}
             onCharacter={(name) => setPicked((p) => toggled(pickedNamesOf(p, characters), name.toLowerCase()))}
+            people={filterPeople}
+            maker={maker}
+            onMaker={setMaker}
             onStatus={(s) => setStatuses((p) => toggled(p, s))}
             onClose={() => setFilterOpen(false)}
             anchor={filterAt}

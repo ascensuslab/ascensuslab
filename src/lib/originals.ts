@@ -10,7 +10,8 @@
 //     shared store, or `uploads/<user>/trending/<id>/<n>.<ext>`, a per-user copy) — what the Studio's bring-over lands;
 //   - any picture carrying `origin: { id, n }` (StudioPic.origin) — a file made from one on the way (a reel's frame, a
 //     reel cut to its first seconds), whose own key says nothing.
-// Pure (the server's stamp, the browser's counts, the goldens: scripts/originals-golden.mts).
+// Pure (the server's stamp, the browser's uses, the goldens: scripts/originals-golden.mts). This file says which runs used an
+// original; how many outputs they made: lib/madeOutputs.ts (AM2).
 
 export type Origin = { id: string; n: number };
 
@@ -47,6 +48,15 @@ export function readOrigin(v: unknown): Origin | undefined {
 export function originOfUrl(url: string): Origin | null {
   const m = COPY_KEY_RE.exec(url);
   return m ? { id: m[1], n: Number(m[2]) } : null;
+}
+
+/** TB1: the part of a run's Studio page that counts for the originals — all of it but an Enhance's `bar` (the bar it was
+ *  pressed from, kept to go back to: a prompt written is no use of the pictures in it; its Generate counts them) */
+export function studioOfUse(studio: unknown): unknown {
+  if (!studio || typeof studio !== "object" || Array.isArray(studio) || !("bar" in studio)) return studio;
+  const { bar: _bar, ...rest } = studio as Record<string, unknown>;
+  void _bar;
+  return rest;
 }
 
 /** every original a run's values name (its inputs, its Studio page — any depth): copies by their key, pictures by their
@@ -157,5 +167,9 @@ export const usedOriginals = (u: OriginalUses): { key: string; origin: Origin; r
     .filter((x) => x.origin)
     .sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0));
 
-/** the badge's words: "Used 3 times as a reference" */
-export const usedTip = (n: number): string => `Used ${n === 1 ? "once" : `${n} times`} as a reference · show what was made from it`;
+/** the badge's words: "3 generations made from it · show them" (AM2: the outputs the click shows, not the runs); n null =
+ *  they could not be counted */
+export const madeCount = (n: number): string => `${n.toLocaleString("en-US")} ${n === 1 ? "generation" : "generations"}`;
+export const usedTip = (n: number | null): string => (n === null ? "Show what was made from it" : `${madeCount(n)} made from it · show ${n === 1 ? "it" : "them"}`);
+/** "Done by <her>"'s words: "Done by Aria · 2 generations · show them" */
+export const doneTip = (name: string, n: number): string => `Done by ${name} · ${madeCount(n)} · show ${n === 1 ? "it" : "them"}`;

@@ -1,0 +1,16 @@
+/* AM1: the bar's "Already made" line, pinned between the pictures and the foot: the pictures' scroll gives it its height,
+   the foot and Generate never move. AM2: the selected tint and the ink, so it is seen without calling. */
+.am-line{flex:none;display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 16px;box-sizing:border-box;box-shadow:inset 0 1px 0 var(--m-edge);background:var(--m-sel);font-size:12.5px;line-height:1.35;color:var(--m-ink)}
+.am-line .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.am-line>button{appearance:none;flex:none;border:0;padding:4px 6px;margin:0 -6px 0 auto;background:transparent;color:var(--m-ink);font:inherit;font-weight:600;border-radius:var(--r-ctl);cursor:pointer}
+.am-line>button:hover{background:var(--m-glass-2)}
+/* AM2: a photo already made, on its tile (the tile's own corner controls' look) */
+.am-mark{appearance:none;position:absolute;left:5px;bottom:5px;height:18px;padding:0 5px 0 4px;border:0;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;
+  display:flex;align-items:center;gap:3px;font:inherit;font-size:11px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;cursor:pointer}
+.am-mark:hover{background:rgba(0,0,0,.78)}
+.am-mark:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-ink)}
+@media (max-width:700px){
+  .am-line{padding:6px 12px}
+  .am-line .t{white-space:normal}
+  .am-line>button{min-height:36px}
+}

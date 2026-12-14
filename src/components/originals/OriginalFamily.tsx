@@ -5,21 +5,27 @@
 // everything MADE FROM IT on the right as a grid, newest first. A click on the original opens THE Lightbox on it (the
 // shared rule); a click on a generation opens THE Lightbox on it Side by side with the original, its arrows walking the
 // generations only. Closing the Lightbox comes back here; esc here closes.
+// AM2 (2026-12-14 — Adam judges here what is good and what to make again): an output in a folder of her tree says
+// "Saved" (savedMarks.ts) and the header counts them; a tile says who, then what made it on its own line, whole (the
+// Studio's engine when the run came from the Studio: OriginalBox.tsx MadeItem).
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Lightbox from "@/components/lightbox/Lightbox";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { Icon } from "@/components/blueprints/bits";
 import VideoStill from "@/components/ui/VideoStill";
-import { lightboxItemsOf, type FeedItem } from "@/components/feed/feedItems";
+import { lightboxItemsOf, rowIdOf } from "@/components/feed/feedItems";
 import { displayUrl, thumbFallback, thumbUrl } from "@/lib/thumb";
+import type { MadeItem } from "./OriginalBox";
+import { useSavedOutputs } from "./savedMarks";
 import "@/components/lightbox/lightbox.css";
 import "./originals.css";
 
 export const MF_COPY = {
   title: "Made from this",
   original: "Original",
-  made: (n: number | null) => (n === null ? "Made from it" : `Made from it · ${n.toLocaleString("en-US")}`),
+  made: (n: number | null, saved = 0) => ["Made from it", ...(n === null ? [] : [n.toLocaleString("en-US")]), ...(n && saved ? [`${saved.toLocaleString("en-US")} saved`] : [])].join(" · "),
+  saved: "Saved",
   reading: "Reading what was made from it",
   none: "Nothing finished was made from it yet.",
   close: "Close",
@@ -30,8 +36,10 @@ export const MF_COPY = {
 
 const dayOf = (at: number) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
-/** what a generation's tile says: who is in it and what made it ("Aria · Wan 3.0 Prime") */
-const captionOf = (it: FeedItem) => [it.names.join(", "), it.name].filter(Boolean).join(" · ");
+/** what made it: the Studio's engine ("Krea 2"), else the workflow's or the model's name */
+const engineOf = (it: MadeItem) => it.engine || it.name;
+/** what a generation's tile says: who is in it and what made it ("Aria · Krea 2") */
+const captionOf = (it: MadeItem) => [it.names.join(", "), engineOf(it)].filter(Boolean).join(" · ");
 
 export default function OriginalFamily({
   original,
@@ -42,7 +50,7 @@ export default function OriginalFamily({
   /** the original as the Lightbox shows it (a reel, or a post's pictures — the first is shown) */
   original: LbItem[];
   /** what was made from it, newest first; null = still reading */
-  outs: FeedItem[] | null;
+  outs: MadeItem[] | null;
   /** the original's line ("@handle · 1/7") */
   where: string;
   onClose: () => void;
@@ -50,6 +58,7 @@ export default function OriginalFamily({
   // the Lightbox over this view: which set it walks, and the open item
   const [lb, setLb] = useState<{ set: "original" | "made"; key: string } | null>(null);
   const made = useMemo(() => (outs ? lightboxItemsOf(outs, outs).map((x) => (x.sources.length ? { ...x, pair: true as const } : x)) : []), [outs]);
+  const saved = useSavedOutputs(outs);
   const head = original[0];
   const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -69,7 +78,7 @@ export default function OriginalFamily({
   }, [lb, onClose]);
 
   if (!head) return null;
-  const count = outs === null ? null : outs.length;
+  const label = MF_COPY.made(outs === null ? null : outs.length, outs?.filter((it) => saved.has(rowIdOf(it))).length);
   return (
     <>
       <div className="mf-root" role="dialog" aria-modal="true" aria-label={MF_COPY.title} tabIndex={-1} ref={rootRef} data-made-from="" onClick={onClose}>
@@ -95,10 +104,10 @@ export default function OriginalFamily({
             </button>
             {original.length > 1 && <div className="mf-who">{MF_COPY.slides(original.length)}</div>}
           </section>
-          <section className="mf-made" aria-label={MF_COPY.made(count)}>
+          <section className="mf-made" aria-label={label}>
             <div className="mf-lab">
               {Icon.spark(12)}
-              {MF_COPY.made(count)}
+              {label}
             </div>
             {outs === null ? (
               <div className="mf-grid" aria-busy="true" aria-label={MF_COPY.reading}>
@@ -110,21 +119,33 @@ export default function OriginalFamily({
               <div className="mf-none">{MF_COPY.none}</div>
             ) : (
               <div className="mf-grid">
-                {outs.map((it) => (
-                  <button type="button" key={it.key} className="mf-tile" title={`${captionOf(it)} · ${dayOf(it.at)}`} aria-label={`${MF_COPY.openMade}: ${captionOf(it)}`} onClick={() => setLb({ set: "made", key: it.key })} data-mf-made={it.key}>
-                    {it.video ? (
-                      <VideoStill src={it.url ?? ""} thumbWidth={400} hoverPlay className="m" />
-                    ) : (
-                      // eslint-disable-next-line @next/next/no-img-element -- own-storage pictures use Cloudflare Image Transformations
-                      <img className="m" src={thumbUrl(it.url ?? "", 400)} alt="" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
-                    )}
-                    {it.video && <span className="vid">{Icon.play(10)}</span>}
-                    <span className="cap">
-                      <span className="a">{captionOf(it)}</span>
-                      <span className="d">{dayOf(it.at)}</span>
-                    </span>
-                  </button>
-                ))}
+                {outs.map((it) => {
+                  const kept = saved.has(rowIdOf(it));
+                  const who = it.names.join(", ");
+                  const words = `${captionOf(it)} · ${dayOf(it.at)}${kept ? ` · ${MF_COPY.saved}` : ""}`;
+                  return (
+                    <button type="button" key={it.key} className="mf-tile" title={words} aria-label={`${MF_COPY.openMade}: ${words}`} onClick={() => setLb({ set: "made", key: it.key })} data-mf-made={it.key}>
+                      {it.video ? (
+                        <VideoStill src={it.url ?? ""} thumbWidth={400} hoverPlay className="m" />
+                      ) : (
+                        // eslint-disable-next-line @next/next/no-img-element -- own-storage pictures use Cloudflare Image Transformations
+                        <img className="m" src={thumbUrl(it.url ?? "", 400)} alt="" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
+                      )}
+                      {it.video && <span className="vid">{Icon.play(10)}</span>}
+                      {kept && (
+                        <span className="sv" data-mf-saved="">
+                          {Icon.check(10)}
+                          {MF_COPY.saved}
+                        </span>
+                      )}
+                      <span className={`cap${who ? "" : " anon"}`}>
+                        {who && <span className="a">{who}</span>}
+                        <span className="d">{dayOf(it.at)}</span>
+                        <span className="e">{engineOf(it)}</span>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </section>

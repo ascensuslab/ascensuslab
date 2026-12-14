@@ -4,7 +4,8 @@
 import { DEFAULT_LIP, LIP_MODELS, SIMILARITY_DEFAULT, isLipModel, lipInfo, lipUsdOf, modeOf, similarityOf, type LipModel, type VoiceMode } from "@/lib/voiceEngine/model";
 import { isDubLanguage } from "@/lib/dubbing/languages";
 import { DUB_CREDIT_USD, DUB_V2_CREDITS_PER_SEC, dubCreditsText, dubMoney, dubPriceOf } from "@/lib/dubbing/price";
-import type { StudioValue } from "@/lib/studio/play";
+import { SWAP_BULK_MAX, bulkFull } from "@/lib/studio/characterSwap";
+import { picUsed, stampOf, usedPictures, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
 
 /** the "-video" ending makes it a Video Studio engine (lib/studio/play.ts studioKindOf) */
 export const VOICE_ENGINE = "custom:voice-video";
@@ -14,7 +15,7 @@ export const isVoiceEngine = (id: string | null | undefined): boolean => id === 
 
 export const VOICE_WORDS = {
   tag: "Dub a reel, or put her line on it",
-  pane: "The reel in the bar is dubbed into another language in the speaker's own voice, then lip-synced. With a line written, the line is said in her CRM voice and lip-synced onto the reel instead.",
+  pane: "Each reel in the bar is dubbed into another language in the speaker's own voice, then lip-synced: one try per reel. With a line written, the line is said in her CRM voice and lip-synced onto each reel instead.",
   off: "Owners only",
 } as const;
 
@@ -50,8 +51,9 @@ export const voiceSettingsValue = (s: VoiceSettings): Record<string, StudioValue
 export const voiceModeOf = (video: string | null, s: VoiceSettings): VoiceMode | null => modeOf(!!video, !!s.text.trim());
 
 /** why Generate can't go (null: it can) */
-export function voiceBlocked(o: { mode: VoiceMode | null; characterId: string | null; hasVoice: boolean }): string | null {
+export function voiceBlocked(o: { mode: VoiceMode | null; characterId: string | null; hasVoice: boolean; reels?: number }): string | null {
   if (!o.mode) return "Put the reel in the bar.";
+  if ((o.reels ?? 1) > VOICE_BULK_MAX) return `At most ${VOICE_BULK_MAX} reels at once. Remove ${(o.reels ?? 1) - VOICE_BULK_MAX}.`;
   if (o.mode === "sayOn" && !o.characterId) return "Pick the character who says it.";
   if (o.mode === "sayOn" && !o.hasVoice) return "She has no voice yet (voices come from the CRM): pick another voice.";
   return null;
@@ -100,4 +102,94 @@ export function voicePriceOf(mode: VoiceMode | null, lip: LipModel, videoSeconds
   const dub = dubPriceOf(videoSeconds);
   const usd = Math.round((dub.usd + lipUsd) * 10000) / 10000;
   return { usd, credits: dub.credits, tip: `Dub ≈ ${dubCreditsText(dub.credits)} credits (${fmt(dub.usd)}) + lip-sync ${fmt(lipUsd)} (${info.name}) = ≈ ${fmt(usd)}.` };
+}
+
+// ── VE7 (2026-12-14, the owner: several reels, one Generate): the reels in the bar, one run each ─────────────────────
+/** how many reels go in at once: Character swap's number, the Studio's one bulk limit */
+export const VOICE_BULK_MAX = SWAP_BULK_MAX;
+export const VOICE_FULL = bulkFull("reels", VOICE_NAME);
+
+/** the reels in the bar, in order: the videos in use; with none in use the first video (a reel another engine had left
+ *  out), as before. Pure. */
+export function voiceReels(pictures: readonly StudioPic[]): StudioPic[] {
+  const videos = pictures.filter((p) => p.kind === "video");
+  const used = usedPictures(videos);
+  return used.length ? used : videos.slice(0, 1).map((p) => picUsed(p, true));
+}
+/** a reel put in: after the others, once (the bar keeps only this engine's reels, as before). Pure. */
+export function withReel(pictures: readonly StudioPic[], p: StudioPic): StudioPic[] {
+  const reels = voiceReels(pictures);
+  return reels.some((r) => r.url === p.url) ? reels : [...reels, picUsed(p, true)];
+}
+export const withoutReel = (pictures: readonly StudioPic[], url: string): StudioPic[] => voiceReels(pictures).filter((r) => r.url !== url);
+
+/** what Generate shows for the reels in the bar: each run's price summed, the hover split; any length still unknown →
+ *  no number (a part would read as the total), the per-second rates. One reel = voicePriceOf's own words. Pure. */
+export function voiceBulkPrice(mode: VoiceMode | null, lip: LipModel, seconds: readonly (number | null)[], fmt: (usd: number) => string = dubMoney): { usd: number | null; credits: number | null; tip: string } {
+  if (seconds.length <= 1) return voicePriceOf(mode, lip, seconds[0] ?? null, fmt);
+  const n = seconds.length;
+  const each = seconds.map((s) => voicePriceOf(mode, lip, s, fmt));
+  const unknown = each.filter((p) => p.usd === null).length;
+  if (!mode || unknown) return { usd: null, credits: null, tip: mode ? `${voicePriceOf(mode, lip, null, fmt).tip} The length of ${unknown === n ? `the ${n} reels` : `${unknown} of the ${n} reels`} is not known yet, so no total.` : "" };
+  const usd = Math.round(each.reduce((t, p) => t + (p.usd ?? 0), 0) * 10000) / 10000;
+  if (mode === "sayOn") return { usd, credits: null, tip: `${n} reels: ≈ ${fmt(usd)} for the lip-syncs. Her lines are on the agency's ElevenLabs plan.` };
+  const credits = each.reduce((t, p) => t + (p.credits ?? 0), 0);
+  const lipUsd = seconds.reduce<number>((t, s) => t + (lipUsdOf(lip, s) ?? 0), 0);
+  return { usd, credits, tip: `${n} reels: dubs ≈ ${dubCreditsText(credits)} credits (${fmt(usd - lipUsd)}) + lip-syncs ${fmt(lipUsd)} (${lipInfo(lip).name}) = ≈ ${fmt(usd)}.` };
+}
+
+/** one press's runs: one per reel, each with its own id and a stamp that holds its own reel alone (a try reopened shows
+ *  that reel), everything else the same. Pure. */
+export type VoiceRunBody = { id: string; inputs: Record<string, unknown>; characterId?: string; note: string; studio: Record<string, unknown> };
+export function voicePressBodies(o: { draft: StudioDraft; reels: readonly StudioPic[]; s: VoiceSettings; herVoiceId: string | null }, newId: () => string): VoiceRunBody[] {
+  const { draft, s, herVoiceId } = o;
+  return o.reels.map((reel) => ({
+    id: newId(),
+    inputs: voiceRunInputs({ video: reel.url, characterId: draft.characterId, s, herVoiceId }),
+    ...(draft.characterId ? { characterId: draft.characterId } : {}),
+    note: `Studio · ${VOICE_NAME}`,
+    studio: { ...stampOf({ ...draft, pictures: [picUsed(reel, true)] }), prompt: s.text.trim() } as unknown as Record<string, unknown>,
+  }));
+}
+
+/** requests on their way at once while a press sends its runs */
+export const VOICE_SEND_AT_ONCE = 4;
+/** every item sent, at most `limit` on their way; one refused or thrown never stops the others. Answers in the items'
+ *  order. Pure (the sending is the caller's). */
+export async function sendEach<T, R>(items: readonly T[], send: (item: T) => Promise<R>, thrown: (e: unknown) => R, limit = VOICE_SEND_AT_ONCE): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const lane = async () => {
+    for (let i = next++; i < items.length; i = next++) {
+      try {
+        out[i] = await send(items[i]);
+      } catch (e) {
+        out[i] = thrown(e);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+  return out;
+}
+/** a press's lock: while one launch is on its way another press does nothing (a double click or ⌘↵ never pays twice).
+ *  Taken in the same tick as the press, so two presses before a render can't both pass. */
+export function launchLock(): (launch: () => Promise<void>) => Promise<boolean> {
+  let on = false;
+  return async (launch) => {
+    if (on) return false;
+    on = true;
+    try {
+      await launch();
+    } finally {
+      on = false;
+    }
+    return true;
+  };
+}
+/** the one toast of a press some runs of which were refused: "3 of 8 not sent" and why (each reason once). Null = all went. Pure. */
+export function notSentWords(of: number, whys: readonly string[]): { title: string; detail: string } | null {
+  if (!whys.length) return null;
+  const reasons = [...new Set(whys)];
+  const said = reasons.slice(0, 3).join(" · ");
+  return { title: of > 1 ? `${whys.length} of ${of} not sent` : "Not sent", detail: reasons.length > 3 ? `${said} · and ${reasons.length - 3} more` : said };
 }
