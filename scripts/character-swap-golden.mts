@@ -781,13 +781,26 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   ok(cs.CAROUSEL_ENGINE === "custom:carousel" && cs.isCarouselEngine(cs.CAROUSEL_ENGINE) && !cs.isCharacterSwap(cs.CAROUSEL_ENGINE) && cs.isCharacterSwap(CHARACTER_SWAP) && !cs.isCarouselEngine(CHARACTER_SWAP),
     "CB the engine: custom:carousel is the Carousel, isCharacterSwap(custom:carousel) is false again");
   const rows = customRows("image");
-  ok(JSON.stringify(rows.map((r) => [r.id, r.name, r.tag, r.price])) === JSON.stringify([[CHARACTER_SWAP, "Pose control", "Her, in your picture", `≈ ${usd(swapPressUsd(1))}`], ["custom:carousel", "Carousel", "Her positions from one picture", "≈ $0.028 a slide"], ["custom:describe", "Describe & generate", "A new picture of her from yours", `≈ ${usd(0.009 + 0.054)}`],
-    // REPIN (12-12): K2 11414bb6 (12-06) put Krea 2 at the end of the Image Studio's Custom (its own name, tag and price)
-    [KREA2_ENGINE, KREA2_NAME, KREA2_WORDS.tag, `≈ ${usd(krea2PressUsd(1))}`],
-    // Q21 REPIN (2026-12-14): Qwen 2.1 right after Krea 2 (its name, tag and price: the writer + one 80-step try)
-    [QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS.tag, `≈ ${usd(qwen21PressUsd(1))}`]]) &&
-    customRows("image")[3]?.id === "custom:krea2" && customRows("video").every((r) => r.id !== "custom:carousel"),
-    "CB the Engine menu's Custom: Carousel right after Character swap, \"Her positions from one picture\", ≈ $0.028 a slide; the Image Studio's only");
+  // TT1 REPIN (2026-12-14, the owner: "whats testing should be lower so whats not testing is shows higher on custom
+  // engines"): the finished engines first (Pose control, Describe & generate, Qwen 2.1), then the Testing ones (Carousel, Krea 2)
+  ok(JSON.stringify(rows.map((r) => [r.id, r.name, r.tag, r.price, !!r.testing])) === JSON.stringify([[CHARACTER_SWAP, "Pose control", "Her, in your picture", `≈ ${usd(swapPressUsd(1))}`, false], ["custom:describe", "Describe & generate", "A new picture of her from yours", `≈ ${usd(0.009 + 0.054)}`, false],
+    // Q21 REPIN (2026-12-14): Qwen 2.1 (its name, tag and price: the writer + one 80-step try)
+    [QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS.tag, `≈ ${usd(qwen21PressUsd(1))}`, false],
+    ["custom:carousel", "Carousel", "Her positions from one picture", "≈ $0.028 a slide", true],
+    // REPIN (12-12): K2 11414bb6 (12-06) Krea 2 (its own name, tag and price)
+    [KREA2_ENGINE, KREA2_NAME, KREA2_WORDS.tag, `≈ ${usd(krea2PressUsd(1))}`, true]]) &&
+    customRows("video").every((r) => r.id !== "custom:carousel"),
+    "CB the Engine menu's Custom: Carousel, \"Her positions from one picture\", ≈ $0.028 a slide; the Image Studio's only; TT1: Carousel and Krea 2 Testing, after the finished ones");
+  // TT1: the Video Studio's Custom — Motion control first, then Dubbing + Lip-sync and Seedance creative, both Testing (the
+  // Voice engine keeps its place and tag off the RealVoice gate too); the row shows the pickers' .nt tag beside the name
+  const { TESTING_ENGINES, toolRows } = await import("@/components/studio/play/engineCustom");
+  const vrow = (voice: boolean) => customRows("video", { voice }).map((r) => [r.id, !!r.testing, r.ready]);
+  const ecSrc = readFileSync("src/components/studio/play/engineCustom.tsx", "utf8");
+  ok(JSON.stringify(vrow(true)) === JSON.stringify([["custom:happywan-video", false, true], ["custom:voice-video", true, true], ["custom:seedance-creative-video", true, true]]) &&
+    JSON.stringify(vrow(false)) === JSON.stringify([["custom:happywan-video", false, true], ["custom:voice-video", true, false], ["custom:seedance-creative-video", true, true]]) &&
+    JSON.stringify([...TESTING_ENGINES].sort()) === JSON.stringify(["custom:carousel", "custom:krea2", "custom:seedance-creative-video", "custom:voice-video"]) &&
+    /\{row\.testing \? <span className="nt">Testing<\/span> : null\}/.test(ecSrc) && toolRows().every((r) => !r.testing),
+    "TT1 Testing: Carousel, Krea 2, Dubbing + Lip-sync, Seedance creative wear the .nt tag and sit after the finished engines; tools untouched");
   const pane = readFileSync("src/components/studio/play/engineCustom.tsx", "utf8");
   ok(ce.CAROUSEL_WORDS.paneLine === "Put in a picture of her: a Character swap result or one of her pictures." && /export function CarouselDetail\(\)/.test(pane) && /The reading · once/.test(pane) && /One edit per slide/.test(pane) &&
     /The Grid · one picture, cut in four/.test(pane) && /\{CAROUSEL_SLIDE_MODEL\} · 4K · 3:4/.test(pane) && /12 slides by default/.test(pane),

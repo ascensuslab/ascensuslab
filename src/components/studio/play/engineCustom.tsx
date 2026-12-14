@@ -44,8 +44,9 @@ import { Icon } from "@/components/blueprints/bits";
 import { ToolIcon } from "./toolIcons";
 
 export type EngineKindOf = "image" | "video";
-/** `chip`: what a row that is not ready says ("Soon" when none); `tip`: the hover of a ready row (its name when none) */
-export type ExtraRow = { id: string; name: string; tag: string; price: string; icon: ReactNode; custom: boolean; ready: boolean; why?: string; chip?: string; tip?: string };
+/** `chip`: what a row that is not ready says ("Soon" when none); `tip`: the hover of a ready row (its name when none);
+ *  `testing`: a custom engine still being tried (TESTING_ENGINES) */
+export type ExtraRow = { id: string; name: string; tag: string; price: string; icon: ReactNode; custom: boolean; ready: boolean; why?: string; chip?: string; tip?: string; testing?: boolean };
 
 /** the icon slot of a menu row (the provider marks' tile): the app's mark on black, or a tool's line icon */
 export function ExtraMark({ row, size = 24 }: { row: Pick<ExtraRow, "custom" | "icon">; size?: number }) {
@@ -58,10 +59,19 @@ export function ExtraMark({ row, size = 24 }: { row: Pick<ExtraRow, "custom" | "
 export const CustomMark = ({ size = 24 }: { size?: number }) => <ExtraMark row={{ custom: true, icon: null }} size={size} />;
 
 const TOOLS_WHERE = "In the Image Studio";
+/** TT1 (2026-12-14, the owner: "add testing tag on carousel and krea2, and on video add it to dubbing and seedance
+ *  creative, whats testing should be lower so whats not testing is shows higher on custom engines"): these custom engines
+ *  wear the pickers' "Testing" tag and are listed after the finished ones. An engine that is finished leaves this list. */
+export const TESTING_ENGINES: ReadonlySet<string> = new Set([CAROUSEL_ENGINE, KREA2_ENGINE, VOICE_ENGINE, SC_ENGINE]);
+/** the finished engines first, then the testing ones, each group in its listed order */
+const testingLast = (rows: ExtraRow[]): ExtraRow[] => {
+  const marked = rows.map((r) => (TESTING_ENGINES.has(r.id) ? { ...r, testing: true } : r));
+  return [...marked.filter((r) => !r.testing), ...marked.filter((r) => r.testing)];
+};
 /** Custom: Character swap — the picture engine in the Image Studio, the reel engine in the Video Studio (CSW4); CB2: the
- *  Carousel (the Nano Banana carousel) after it in the Image Studio */
+ *  Carousel (the Nano Banana carousel) after it in the Image Studio; TT1: the testing ones last */
 export const customRows = (kind: EngineKindOf, o: { voice?: boolean } = {}): ExtraRow[] =>
-  kind === "image"
+  testingLast(kind === "image"
     ? [
         { id: CHARACTER_SWAP, name: SWAP_NAME, tag: "Her, in your picture", price: `≈ ${usd(swapPressUsd(1))}`, icon: null, custom: true, ready: true },
         { id: CAROUSEL_ENGINE, name: CAROUSEL_NAME, tag: CAROUSEL_WORDS.tag, price: CAROUSEL_WORDS.price, icon: null, custom: true, ready: true },
@@ -85,7 +95,7 @@ export const customRows = (kind: EngineKindOf, o: { voice?: boolean } = {}): Ext
         { id: SC_ENGINE, name: SC_NAME, tag: SC_WORDS.tag, price: SC_VIDEO_PRICE, icon: null, custom: true, ready: true },
         // HW1: the HappyWan swap (the reel's skeleton over the room → HappyWan from her pictures)
         { id: HW_ENGINE, name: HW_NAME, tag: HW_WORDS.tag, price: hwMenuPrice(usd).chip, tip: hwMenuPrice(usd).tip, icon: null, custom: true, ready: true },
-      ];
+      ]);
 /** Tools: picks of the Image Studio (CSW3); in the Video Studio listed, not pickable, with the chip "Image Studio" */
 export const toolRows = (kind: EngineKindOf = "image"): ExtraRow[] => {
   const ready = kind === "image";
@@ -114,7 +124,10 @@ export function ExtraRowView({ row, on, onPick }: { row: ExtraRow; on: boolean; 
     >
       <ExtraMark row={row} />
       <span className="tx">
-        <span className="n">{row.name}</span>
+        <span className="n">
+          {row.name}
+          {row.testing ? <span className="nt">Testing</span> : null}
+        </span>
         <span className="vp-chips">
           <span className="md">{row.tag}</span>
           <span className="vp-chip price">{row.price}</span>
