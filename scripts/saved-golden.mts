@@ -1128,7 +1128,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const hook = readFileSync("src/components/saved/useSaved.ts", "utf8");
   const early = readFileSync("src/lib/early/savedEarly.ts", "utf8");
   check("(n) the wiring: the route passes offset; the hook asks offset / limit; the page re-reads its window, joins pages, watches a sentinel in the scroller, loads the rest for a filter / a sort / Select all", [
-    route.includes("{ recursive: q.recursive, filters: q.filters, offset: q.offset, limit: q.limit }"),
+    route.includes("{ recursive: q.recursive, filters: q.filters, offset: q.offset, limit: q.limit, order: q.order, now: q.now }"),
     // SP-W5 16 REPIN: the URL is built by lib/early/savedEarly.ts savedListUrl (the page's and the boot's one builder); the
     // page's own window read is readSavedFirst (the document's early first page when it is that read)
     /\.\.\.\(page\.offset \? \{ offset: String\(page\.offset\) \} : \{\}\)/.test(early) && /\.\.\.\(page\.limit \? \{ limit: String\(page\.limit\) \} : \{\}\)/.test(early) && /call<ListAnswer>\(savedListUrl\(folder, recursive, page\)\)/.test(hook),
@@ -2352,7 +2352,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     check("(sp15) the route: Server-Timing in SAVED_LIST_TIMING_PARTS' order (gate first: the clock starts before the session), the same body NextResponse.json sent, the store timed",
       [TMm.SAVED_LIST_TIMING_PARTS, /export async function GET\(req: NextRequest\) \{\s*const t0 = performance\.now\(\);\s*const \{ user, refusal \} = await requireActiveUser\(\);/.test(route),
         /const body = JSON\.stringify\(\{ \.\.\.list, people \}\);/.test(route), /"Server-Timing": timingOf\(SAVED_LIST_TIMING_PARTS, t\)/.test(route), /listSaved\(timedSavedDb\(dbSaved\(admin, \{ columns: user\.actorColumns \}\), t\)/.test(route)],
-      [["gate", "folders", "shown", "saves", "items", "viral", "own", "names", "people", "list", "json", "bytes", "n"], true, true, true, true]);
+      [["gate", "folders", "shown", "saves", "rank" /* SV3 */, "items", "viral", "own", "names", "people", "list", "json", "bytes", "n"], true, true, true, true]);
   }
 }
 
@@ -2712,7 +2712,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   db.asks.length = 0;
   const again = await H.libraryViralOf(db.admin, [P("ana", 7), P("bea", 0)]);
   check("(sv2) the next page: the reels' own light read alone, the libraries kept", [db.asks, again.get(P("ana", 7)) === hub.get(P("ana", 7))], [["trending_items id in 2 source=profile type=reel"], true]);
-  await H.libraryViralOf(db.admin, [P("ana", 7)], Date.now() + H.HISTORY_TTL_MS);
+  await H.libraryViralOf(db.admin, [P("ana", 7)], { now: Date.now() + H.HISTORY_TTL_MS });
   check("(sv2) … until HISTORY_TTL_MS", db.asks.filter((a) => a.includes("profile_handle=ana")).length, 2);
 
   // many profiles: pages asked together share the reads, ≤ HISTORY_PARALLEL open
@@ -2778,7 +2778,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   } finally {
     console.warn = warn;
   }
-  check("(sv2) the wiring: dbSaved reads them from lib/trending/libraryHistory.ts", /async viral\(ids\) \{[\s\S]{0,160}libraryViralOf\(admin, ids\)/.test(await (await import("node:fs/promises")).readFile("src/lib/saved/store.ts", "utf8")), true);
+  check("(sv2) the wiring: dbSaved reads them from lib/trending/libraryHistory.ts", /async viral\(ids, rows\) \{[\s\S]{0,160}libraryViralOf\(admin, ids, \{ rows, shared: sharedLibraries \}\)/.test(await (await import("node:fs/promises")).readFile("src/lib/saved/store.ts", "utf8")), true);
 
   // Posted newest: the day the reel went up, not the day it was added
   const e = (id: string, added: number, posted: number | null, saved = 1): import("@/lib/saved/model").SavedEntry => ({ item: memItem(id, { created_at: ago(added), stats: posted === null ? null : st({ posted_at: ago(posted) }) } as Partial<Item>), slide: null, saves: [], saved_at: ago(saved) });

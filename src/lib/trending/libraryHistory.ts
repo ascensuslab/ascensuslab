@@ -4,15 +4,22 @@
 // libraryMultipliersRaw), rounded to 0.1 as its badge. The Hub's All content takes the same number from the CRM.
 // Only the reels of `source: "profile"` that carry no multiplier are asked for (the mirror's own is kept).
 // What is read for a list of ids:
-//   1 the ids' rows (light: the owner, views, posted_at), 100 at a time
+//   1 the ids' rows (light: the owner, the stats), 100 at a time — or nothing: Saved's rank hands in the rows it just read
 //   2 for each owner not kept yet: its library's light rows, 1 000 at a time; and, beside them, ONE read of the profiles
 //     (who is followed, the ids each shares)
 // A library is kept HISTORY_TTL_MS per server instance, as a promise: pages asked at the same moment share one read. At
 // most HISTORY_PARALLEL libraries are read at once. One that fails (or takes over HISTORY_WAIT_MS) leaves only its own reels without a number and is read
 // again the next time. A profile no longer followed has no library in the Hub: no number.
+// SV3 (2026-12-14): why it took 4-7 s cold on www — a row of a library costs the database far more than it weighs: its
+// `raw` (kilobytes, compressed, out of line) is unpacked once per `raw->…` asked, and views + posted_at asked twice, over
+// every reel of ~90 profiles. So: one value out of `raw` a row (its stats); the owners' rows read once; and a library read by
+// one instance is shared with the others (`sharedLibraries`: the platform's data cache, as models/pickerSpecs.ts): read
+// again after SHARED_FRESH_S, meanwhile the last one answers (never one older than SHARED_MAX_MS). It holds the numbers the
+// medians come from (a reel's own views are always the row's, read now).
 // `npm run saved:golden` (sv2).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { unstable_cache } from "next/cache";
 import { profileKey } from "@/lib/trending/feed";
 import { libraryMultipliersRaw, roundViral, sampleOfRow, type ReelSample } from "@/lib/trending/libraryViral";
 import { SHARED_ITEMS_KEY } from "@/lib/trending/store";
@@ -23,15 +30,37 @@ export const HISTORY_PARALLEL = 16;
 /** a library read that has not answered by then counts as failed: the list never hangs on it */
 export const HISTORY_WAIT_MS = 8_000;
 const HISTORY_MAX = 600;
+/** the copy the instances share: read again (after the answer) once older than this… */
+export const SHARED_FRESH_S = 30 * 60;
+/** …and never answered past this age: the library is then read first */
+export const SHARED_MAX_MS = 24 * 60 * 60_000;
 
-/** a reel as the median reads it (never `raw` whole) */
-const SAMPLE_COLS = "id, agency_created_at, views:raw->stats->views, posted_at:raw->stats->posted_at";
-type SampleRow = { id: string; agency_created_at: string | null; views?: unknown; posted_at?: unknown };
-type OwnerRow = SampleRow & { network: string; profile_handle: string | null; viral?: unknown };
-const sampleOf = (r: SampleRow): ReelSample => sampleOfRow({ id: r.id, agency_created_at: r.agency_created_at, stats: { views: r.views, posted_at: r.posted_at } });
+/** a reel as the median reads it (one value out of `raw`, never `raw` whole) */
+const SAMPLE_COLS = "id, agency_created_at, stats:raw->stats";
+type SampleRow = { id: string; agency_created_at: string | null; stats?: unknown };
+/** a reel asked for, as its owner is found and its number computed */
+export type OwnerRow = SampleRow & { type?: string; source?: string; network: string; profile_handle: string | null };
+const ownViral = (r: OwnerRow): unknown => (r.stats as { viral_multiplier?: unknown } | null | undefined)?.viral_multiplier;
 
-type Library = { samples: ReelSample[]; mult: Map<string, number | null> };
-const kept = new Map<string, { at: number; library: Promise<Library> }>();
+/** a library as it is kept and shared: each reel's views and date (a reel without views counts in no median), and when it
+ *  was read */
+export type KeptLibrary = { at: number; reels: [views: number, postedAt: string | null][] };
+const samplesOf = (l: KeptLibrary): ReelSample[] => l.reels.map(([views, postedAt], i) => ({ id: String(i), views, postedAt }));
+/** a library through a store the instances share: its copy, else `read()` */
+export type SharedStore = (key: string, read: () => Promise<KeptLibrary>) => Promise<KeptLibrary>;
+/** the platform's data cache. Off the app (a script, a golden) there is none: the read itself */
+export const sharedLibraries: SharedStore = async (key, read) => {
+  let ran: Promise<KeptLibrary> | null = null;
+  const once = () => (ran ??= read());
+  try {
+    const got = await unstable_cache(once, ["trending-library", "v1", key], { revalidate: SHARED_FRESH_S })();
+    return Date.now() - got.at < SHARED_MAX_MS ? got : await once();
+  } catch {
+    return once(); // a read that failed says so; no shared cache here → the read
+  }
+};
+
+const kept = new Map<string, { at: number; library: Promise<ReelSample[]> }>();
 /** for the goldens */
 export const resetLibraryHistory = (): void => kept.clear();
 
@@ -73,27 +102,33 @@ async function followedOf(admin: SupabaseClient, handles: readonly string[]): Pr
   return new Map(pages.flat().map((p) => [profileKey(p.network, p.handle), { [SHARED_ITEMS_KEY]: p.shared }]));
 }
 
-/** id → its multiplier (rounded; null = the Hub shows none) for the reels of `ids` whose number the Hub computes */
-export async function libraryViralOf(admin: SupabaseClient, ids: readonly string[], now: number = Date.now()): Promise<Map<string, number | null>> {
+/** id → its multiplier (rounded; null = the Hub shows none) for the reels of `ids` whose number the Hub computes. `rows` =
+ *  those reels' own rows when the caller holds them (nothing read for them here); `shared` = the instances' common store */
+export async function libraryViralOf(
+  admin: SupabaseClient,
+  ids: readonly string[],
+  opts: { now?: number; rows?: readonly OwnerRow[]; shared?: SharedStore } = {},
+): Promise<Map<string, number | null>> {
+  const now = opts.now ?? Date.now();
   const out = new Map<string, number | null>();
-  const pages = await Promise.all(
-    parts([...new Set(ids)], 100).map((part) =>
-      inTurn(async () => {
-        const { data, error } = await admin
-          .from("trending_items")
-          .select(`${SAMPLE_COLS}, network, profile_handle, viral:raw->stats->viral_multiplier`)
-          .in("id", part)
-          .eq("source", "profile")
-          .eq("type", "reel");
-        if (error) throw new Error(error.message);
-        return (data ?? []) as unknown as OwnerRow[];
-      }),
-    ),
-  );
+  const asked = new Set(ids);
+  const rows =
+    opts.rows?.filter((r) => asked.has(r.id) && r.source === "profile" && r.type === "reel") ??
+    (
+      await Promise.all(
+        parts([...asked], 100).map((part) =>
+          inTurn(async () => {
+            const { data, error } = await admin.from("trending_items").select(`${SAMPLE_COLS}, network, profile_handle`).in("id", part).eq("source", "profile").eq("type", "reel");
+            if (error) throw new Error(error.message);
+            return (data ?? []) as unknown as OwnerRow[];
+          }),
+        ),
+      )
+    ).flat();
   const byOwner = new Map<string, { handle: string; network: string; reels: ReelSample[] }>();
-  for (const r of pages.flat()) {
-    const reel = sampleOf(r);
-    if (!r.profile_handle || typeof r.viral === "number" || reel.views === null) continue;
+  for (const r of rows) {
+    const reel = sampleOfRow(r);
+    if (!r.profile_handle || typeof ownViral(r) === "number" || reel.views === null) continue;
     const k = profileKey(r.network, r.profile_handle);
     const o = byOwner.get(k) ?? { handle: r.profile_handle, network: r.network, reels: [] };
     o.reels.push(reel);
@@ -102,16 +137,20 @@ export async function libraryViralOf(admin: SupabaseClient, ids: readonly string
 
   const missing = [...byOwner].filter(([k]) => !(kept.has(k) && now - kept.get(k)!.at < HISTORY_TTL_MS));
   if (missing.length) {
-    const followed = followedOf(admin, [...new Set(missing.map(([, o]) => o.handle))]);
-    followed.catch(() => {}); // each library awaits it and says so
+    // asked once, by the first library that is really read
+    let profiles: ReturnType<typeof followedOf> | null = null;
+    const followed = () => (profiles ??= followedOf(admin, [...new Set(missing.map(([, o]) => o.handle))]));
     if (kept.size + missing.length > HISTORY_MAX) for (const k of [...kept.keys()].slice(0, HISTORY_MAX / 2)) kept.delete(k);
     for (const [k, o] of missing) {
-      const read = async (): Promise<Library> => {
-        const rows = await readLibraryRows<SampleRow>(admin, { handle: o.handle, network: o.network, raw: async () => (await followed).get(k) }, "reel", SAMPLE_COLS);
-        const samples = (await followed).has(k) ? rows.map(sampleOf) : [];
-        return { samples, mult: libraryMultipliersRaw(samples, samples, now) };
+      const read = async (): Promise<KeptLibrary> => {
+        const who = followed();
+        who.catch(() => {}); // awaited below, which says so
+        const lib = await readLibraryRows<SampleRow>(admin, { handle: o.handle, network: o.network, raw: async () => (await who).get(k) }, "reel", SAMPLE_COLS);
+        const reels = (await who).has(k) ? lib.map(sampleOfRow) : [];
+        return { at: Date.now(), reels: reels.flatMap((r): KeptLibrary["reels"] => (r.views === null ? [] : [[r.views, r.postedAt]])) };
       };
-      const library = inTurn(() => within(read()));
+      const turn = () => inTurn(() => within(read()));
+      const library = (opts.shared ? opts.shared(k, turn) : turn()).then(samplesOf);
       kept.set(k, { at: now, library });
       // a failed read is never kept
       library.catch(() => {
@@ -127,11 +166,8 @@ export async function libraryViralOf(admin: SupabaseClient, ids: readonly string
       const entry = kept.get(k);
       if (!entry) return;
       try {
-        const { samples, mult } = await entry.library;
-        // a reel the library no longer lists (deleted from the Hub, still saved): the same rule over what it lists
-        const gone = o.reels.filter((r) => !mult.has(r.id));
-        const extra = gone.length ? libraryMultipliersRaw(gone, samples, now) : null;
-        for (const r of o.reels) out.set(r.id, roundViral(mult.get(r.id) ?? extra?.get(r.id) ?? null));
+        // each reel over its library, whether the Hub still lists it or not (deleted from the Hub, still saved)
+        for (const [id, m] of libraryMultipliersRaw(o.reels, await entry.library, now)) out.set(id, roundViral(m));
       } catch (e) {
         failed++;
         why = e instanceof Error ? e.message : String(e);

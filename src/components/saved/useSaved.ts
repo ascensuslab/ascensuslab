@@ -9,11 +9,11 @@
 // write through these routes drops them first.
 
 import { useEffect, useState } from "react";
-import { LIST_MAX, appendSavedPage, type SavedFolderNode, type SavedPageAnswer } from "@/lib/saved/model";
+import { LIST_MAX, appendSavedPage, type SavedEntry, type SavedFolderNode, type SavedOutput, type SavedPageAnswer, type SavedRank, type SavedRankSort } from "@/lib/saved/model";
 import type { GenRow } from "@/lib/jobs";
 import { offerUndo } from "@/lib/trash/undo";
 import { dropFeedEarly } from "@/lib/early/feedEarly";
-import { SAVED_FOLDERS_URL, dropSavedEarly, isSavedListAnswer, isSavedTreeAnswer, savedEarlyOr, savedListUrl, takeSavedListEarly, takeSavedTreeEarly } from "@/lib/early/savedEarly";
+import { SAVED_FOLDERS_URL, dropSavedEarly, isSavedListAnswer, isSavedTreeAnswer, savedEarlyOr, savedListUrl, savedRankUrl, takeSavedListEarly, takeSavedTreeEarly } from "@/lib/early/savedEarly";
 
 /** the Trash row (last in the tree): how many outputs are in Trash; ready false = the Trash migration is missing */
 export type TrashState = { count: number; ready: boolean };
@@ -53,14 +53,18 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const write = !!init?.method && init.method !== "GET";
   if (write) dropEarly();
   try {
-    const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
-    const b = (await res.json().catch(() => null)) as (T & { error?: string; setup?: boolean }) | null;
-    if (!res.ok || !b) throw new SavedApiError(b?.error ?? `HTTP ${res.status}`, !!b?.setup, res.status);
-    return b;
+    return await answerOf<T>(await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } }));
   } finally {
     if (write) dropEarly();
   }
 }
+async function answerOf<T>(res: Response): Promise<T> {
+  const b = (await res.json().catch(() => null)) as (T & { error?: string; setup?: boolean }) | null;
+  if (!res.ok || !b) throw new SavedApiError(b?.error ?? `HTTP ${res.status}`, !!b?.setup, res.status);
+  return b;
+}
+/** SV3: a READ whose ids don't fit an address (it changes nothing: the early reads stay) */
+const ask = async <T,>(url: string, body: unknown): Promise<T> => answerOf<T>(await fetch(url, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
 const dropEarly = () => {
   dropSavedEarly();
   dropFeedEarly();
@@ -124,7 +128,7 @@ export function useSavedTree(opts: { fresh?: boolean } = {}): TreeState & { relo
 // ── the reads ──
 /** one page — `offset` / `limit` as the route cut them, `has_more`, each list's whole size (model's
 *  SavedPageAnswer; the Saved tab joins the pages with appendSavedPage) */
-export type ListAnswer = SavedPageAnswer & { folder: { id: string; path: string } | null; recursive: boolean };
+export type ListAnswer = SavedPageAnswer & { folder: { id: string; path: string } | null; recursive: boolean; order?: SavedRank };
 /** a page of a folder's list (absent `offset` = 0, absent `limit` = the route's LIST_PAGE); the filters and the sort
 *  stay the page's own (it reads in the default order and loads the rest when a filter needs it) */
 export const readSavedList = (folder: string | null, recursive: boolean, page: { offset?: number; limit?: number } = {}) =>
@@ -149,6 +153,19 @@ export async function readSavedWindow(first: ListAnswer, folder: string | null, 
   }
   return out;
 }
+/** SV3: a ranked view: its first page in the final order, and the whole order as ids (`order`; savedRank.ts). The document's
+ *  early read of this URL once, as readSavedFirst */
+export async function readSavedRank(o: { folder: string | null; recursive: boolean; sort: SavedRankSort; type: string | null; character: string | null; q: string; limit: number; now?: number }): Promise<ListAnswer> {
+  const url = savedRankUrl(o);
+  const data = await savedEarlyOr(takeSavedListEarly(url), (v) => isSavedListAnswer(v) && !!(v as ListAnswer).order, () => call<ListAnswer>(url));
+  if (!data.order) throw new SavedApiError("The order did not come. Try again.");
+  return data;
+}
+/** SV3: the entries and outputs of a ranked view's next page, by their ids, in the order asked */
+export const readSavedPage = (folder: string | null, recursive: boolean, p: { ids: readonly string[]; generationIds: readonly string[] }) =>
+  ask<{ entries: SavedEntry[]; outputs: SavedOutput[] }>("/api/saved/page", { folder, recursive, ids: p.ids, generation_ids: p.generationIds });
+/** SV3: the ↗ multipliers of reels on screen: id → number */
+export const readSavedViral = (ids: readonly string[]) => ask<{ viral: Record<string, number> }>("/api/saved/viral", { ids }).then((b) => b.viral);
 /** folder id → how many of `ids` (reels) and `generationIds` (outputs) it already holds (the picker's "Already
 *  here") — the holding alone (OP7: `only=holding`, no second tree: the picker reads the tree itself) */
 export const readHolding = (ids: readonly string[], generationIds: readonly string[] = []) => {

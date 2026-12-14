@@ -106,7 +106,7 @@ const STATS: Record<number, unknown> = {
   3: stats({ views: 900_000, likes: 90_000, viral_multiplier: 132, posted_at: ago(300) }), 4: stats({ views: 3_000_000, likes: null, posted_at: ago(9) }), 5: stats({ views: 100_000, likes: 10_000, viral_multiplier: 3.2, posted_at: ago(6) }),
 };
 /** SV1: > 0 = All saved holds that many reels, read in pages of the size asked, each after `slow` ms */
-let big = 0, slow = 0, failNext = false;
+let big = 0, slow = 0, failNext = false, rankDown = false;
 const bigViews = (n: number) => ((n * 7919) % 100_003) * 10;
 const bigList = (offset: number, limit: number) => ({
   folder: null, recursive: false, entry_total: big, output_total: 0, offset, limit, has_more: big > offset + limit, people: {}, outputs: [],
@@ -129,6 +129,28 @@ const listOf = (folder: string | null, offset: number, limit: number) => {
       row: { id: uid(o.n), provider_job_id: null, status: "completed", prompt: "p", mode: null, model: o.video ? "seedance-2" : "seedream", params: { ...(o.video ? { kind: "video" } : {}), ...(o.run ? { workflow: { runId: o.run, stepId: "s", key: "k" } } : {}) }, image_urls: [`https://lab.test/o/${o.n}.${o.video ? "mp4" : "png"}`], error: null, created_at: day(o.days), completed_at: day(o.days), character_id: V, started_by: o.own ?? null },
       saves: refs(o), saved_at: day(o.days),
     })),
+  };
+};
+/** SV3: the list under one of the Trending Hub's sorts, as the server answers it (the store's own order: saved-rank-golden):
+ *  the whole order as ids beside its first page; Most viewed / Most liked without the multipliers */
+const M = await import("@/lib/saved/model");
+type ListEntry = import("@/lib/saved/model").SavedEntry;
+type ListOutput = import("@/lib/saved/model").SavedOutput;
+const wholeOf = (folder: string | null): { entries: ListEntry[]; outputs: ListOutput[] } => {
+  const parts = big ? [bigList(0, big)] : [listOf(folder, 0, 5), listOf(folder, 5, 5)];
+  return { entries: parts.flatMap((p) => p.entries) as unknown as ListEntry[], outputs: parts.flatMap((p) => p.outputs) as unknown as ListOutput[] };
+};
+const bareOf = (es: ListEntry[]) => es.map((e) => (e.item.stats ? { ...e, item: { ...e.item, stats: { ...e.item.stats, viral_multiplier: undefined } } } : e));
+const rankOf = (sp: URLSearchParams) => {
+  const { folder, filters, limit } = M.readListQuery(sp);
+  const all = wholeOf(folder);
+  const es = M.sortEntries(M.filterEntries(all.entries, filters), filters.sort, Date.now());
+  const os = M.sortOutputs(M.filterOutputs(all.outputs, filters), filters.sort);
+  const trending = filters.sort.startsWith("trending");
+  return {
+    folder: folder ? { id: folder, path: "Valentine" } : null, recursive: false, people: Object.fromEntries(PEOPLE.map((p) => [p.id, p.name])),
+    entries: trending ? es.slice(0, limit) : bareOf(es.slice(0, limit)), outputs: os.slice(0, limit), offset: 0, limit, has_more: Math.max(es.length, os.length) > limit, entry_total: es.length, output_total: os.length, total: es.length + os.length,
+    order: { entries: es.map(M.entryIdOf), outputs: os.map((o) => o.row.id), ...(trending ? { viral: es.map((e) => e.item.stats?.viral_multiplier ?? null) } : {}) },
   };
 };
 const png = (n: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="90" height="160"><rect width="90" height="160" fill="hsl(${(n * 47) % 360} 45% 50%)"/><text x="45" y="90" font-size="34" text-anchor="middle" fill="#fff">${n}</text></svg>`;
@@ -158,7 +180,24 @@ async function answer(route: any) {
   if (u.pathname === "/api/ct-export/gate") return json({ connected: !u.searchParams.has("off") && !ctOff });
   if (u.pathname === "/api/ct-export/status") return json({ items: (req.postDataJSON().items as { generation_id: string; media_index: number }[]).map((t) => ({ labId: `${t.generation_id}:${t.media_index}`, ok: true, ...(CT[Number(t.generation_id.slice(-4))] ? { state: CT[Number(t.generation_id.slice(-4))] } : {}) })) });
   if (u.pathname === "/api/saved/folders") return json(u.searchParams.get("only") === "holding" ? { holding: {} } : { folders: [node(VAL, "Valentine", V), node(ELENA, "Elena", E)], reels: REELS.length, outputs: OUTS.length, folder_count: 2, trash: { count: 0, ready: true } });
+  if (u.pathname === "/api/saved/page") {
+    if (slow) await new Promise((f) => setTimeout(f, slow));
+    if (failNext) return json({ error: "down" }, 500);
+    const { folder, ids, generation_ids } = req.postDataJSON() as { folder: string | null; ids: string[]; generation_ids: string[] };
+    const all = wholeOf(folder);
+    const es = new Map(all.entries.map((e) => [M.entryIdOf(e), e])), os = new Map(all.outputs.map((o) => [o.row.id, o]));
+    return json({ entries: bareOf(ids.flatMap((id) => es.get(id) ?? [])), outputs: generation_ids.flatMap((id) => os.get(id) ?? []) });
+  }
+  if (u.pathname === "/api/saved/viral") {
+    if (slow) await new Promise((f) => setTimeout(f, slow * 4));
+    const ids = new Set((req.postDataJSON() as { ids: string[] }).ids);
+    return json({ viral: Object.fromEntries(wholeOf(null).entries.filter((e) => ids.has(e.item.id) && e.item.stats?.viral_multiplier).map((e) => [e.item.id, e.item.stats!.viral_multiplier])) });
+  }
   if (u.pathname !== "/api/saved/items") return json({}, 404);
+  if (req.method() === "GET" && u.searchParams.get("order") === "1") {
+    if (slow) await new Promise((f) => setTimeout(f, slow));
+    return rankDown ? json({ error: "The list is down." }, 500) : json(rankOf(u.searchParams));
+  }
   if (req.method() === "GET" && slow) await new Promise((f) => setTimeout(f, slow));
   if (req.method() === "GET" && failNext && Number(u.searchParams.get("offset") ?? 0) > 0) return json({ error: "down" }, 500);
   if (req.method() === "GET" && big) return json(bigList(Number(u.searchParams.get("offset") ?? 0), Number(u.searchParams.get("limit") ?? 60)));
@@ -177,7 +216,7 @@ const check = (name: string, got: unknown, want: unknown) => {
   else fail++;
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `\n     got  ${JSON.stringify(got)}\n     want ${JSON.stringify(want)}`}`);
 };
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
 const errors: string[] = [];
 const pageAt = async (width: number, height: number, phone = false) => {
   const ctx = await browser.newContext({ viewport: { width, height }, ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
@@ -419,44 +458,91 @@ check("14 from the address, with a person: both hold", [await order(), (await sh
 await open(`folder=${VAL}&sort=best`);
 check("14 an unknown sort: Saved newest", [(await sortBtn.innerText()).trim(), await order()], ["Saved newest", [1, 6, 2, 3, 4, 5]]);
 
-// 2,600 reels, every page 250 ms late
+// SV3: 2,600 reels, every read 250 ms late (the multipliers a second): the server's order, the grid's skeleton until it is in
 big = 2600;
 slow = 250;
-/** every first row the grid showed since `watch()` */
+/** every first row the grid showed since `watch()` ("wait" = its skeleton, with no tile) */
 const watch = () => page.evaluate(() => {
   const w = window as unknown as { seen: string[]; t?: number };
   w.seen = [];
   clearInterval(w.t);
   w.t = window.setInterval(() => {
-    const k = [...document.querySelectorAll<HTMLElement>(".tr-tile")].slice(0, 6).map((t) => t.dataset.id!.split(":")[1]).join(" ");
-    if (k && w.seen.at(-1) !== k) w.seen.push(k);
+    const tiles = [...document.querySelectorAll<HTMLElement>(".tr-tile")].slice(0, 6).map((t) => t.dataset.id!.split(":")[1]).join(" ");
+    const wait = !!document.querySelector("[data-saved-wait] .rs-skel");
+    const k = wait ? `wait${tiles ? ` + ${tiles}` : ""}` : tiles || "nothing";
+    if (w.seen.at(-1) !== k) w.seen.push(k);
   }, 15);
 });
 const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen) as Promise<string[]>;
+const until = (want: string) => page.waitForFunction((x: string) => (window as unknown as { seen: string[] }).seen.at(-1) === x, want, { timeout: 30_000 });
+const reads = () => [asked.filter((a) => a === "GET /api/saved/items").length, asked.filter((a) => a === "POST /api/saved/page").length];
+const countLine = () => page.evaluate(() => document.querySelector(".tr-count")?.textContent ?? document.body.innerText.match(/Loading…|[\d,]+ reels/)?.[0] ?? "") as Promise<string>;
 const topViews = Array.from({ length: big }, (_, i) => i + 1).sort((a, b) => bigViews(b) - bigViews(a)).slice(0, 6).join(" ");
+const LIKED = "2600 2599 2598 2597 2596 2595";
 await open("");
 await watch();
+asked.length = 0;
 const t0 = Date.now();
 await pickSort("views");
-await page.waitForFunction((want: string) => (window as unknown as { seen: string[] }).seen.at(-1) === want, topViews, { timeout: 30_000 });
-console.log(`     2,600 reels ranked ${Date.now() - t0} ms after the click (the pages themselves: ${asked.filter((a) => a === "GET /api/saved/items").length} reads, 250 ms each)`);
-await wait(600);
-check("15 2,600 reels: Saved newest until the last page, then the whole list's order, once", await seen(), ["1 2 3 4 5 6", topViews]);
+const counted = await countLine();
+await until(topViews);
+console.log(`     2,600 reels ranked ${Date.now() - t0} ms after the click (pickSort's own pauses included; every read 250 ms)`);
+check("15 Most viewed over 2,600 reels: the skeleton, then the whole list's order at once; one read before it", [await seen(), reads()[0], /Loading/.test(counted)], [["1 2 3 4 5 6", "wait", topViews], 1, true]);
+await page.waitForFunction(() => /\d/.test(document.querySelector(".tr-tile")?.textContent ?? ""), null, { timeout: 5000 });
+await wait(1400);
+check("15 … its multipliers come after the tiles, which stay where they are", [asked.includes("POST /api/saved/viral"), (await shownMult())[0] !== null, await seen()], [true, true, ["1 2 3 4 5 6", "wait", topViews]]);
 await watch();
-const t1 = Date.now();
 await pickSort("likes");
-await page.waitForFunction(() => (window as unknown as { seen: string[] }).seen.at(-1)?.startsWith("2600 "), null, { timeout: 30_000 });
-console.log(`     the next sort: ${Date.now() - t1} ms after the click`);
+await until(LIKED);
+check("15 the next sort: the same", await seen(), [topViews, "wait", LIKED]);
 await watch();
 asked.length = 0;
+await pickSort("views");
+await until(topViews);
+check("15 back to a sort read before: at once, nothing read", [await seen(), reads()[0]], [[LIKED, topViews], 0]);
+await pickSort("likes");
+// scroll: the next pages by their ids, under what is there
+const loadedTiles = () => page.locator(".tr-tile").count();
+const had = await loadedTiles();
+await watch();
+asked.length = 0;
+await page.locator("[data-saved-more]").scrollIntoViewIfNeeded();
+await page.waitForFunction((n: number) => document.querySelectorAll(".tr-tile").length > n, had, { timeout: 10_000 });
+await wait(800);
+const now2 = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".tr-tile")].map((t) => Number(t.dataset.id!.split(":")[1]))) as number[];
+check("15 scrolling on: pages by ids, every tile in its place, none twice", [reads()[0], reads()[1] > 0, now2.every((n, i) => n === 2600 - i), await seen()], [0, true, true, [LIKED]]);
+await watch();
+asked.length = 0;
+const before2 = now2.length;
 await page.evaluate((a: [string, string]) => void (window as unknown as { writes: { saveOutputsToFolder: (f: string, rows: string[]) => unknown } }).writes.saveOutputsToFolder(a[0], [a[1]]), [VAL, uid(1)]);
 await wait(1500);
-check("15 a write's re-read: the window comes back whole, the order never moves", [asked.filter((a) => a === "GET /api/saved/items").length, await seen()], [4, ["2600 2599 2598 2597 2596 2595"]]);
-failNext = true;
+check("15 a write's re-read: one read for the whole window, the order never moves", [reads()[0], (await loadedTiles()) >= before2, await seen()], [1, true, [LIKED]]);
+// a direct address, then the way back to Saved newest
 await open("sort=views");
-check("15 a page that fails: what is in is ranked", await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".tr-tile")].slice(0, 2).map((t) => Number(t.dataset.id!.split(":")[1]))), Array.from({ length: 60 }, (_, i) => i + 1).sort((a, b) => bigViews(b) - bigViews(a)).slice(0, 2));
+check("15 from the address: ranked at once", await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".tr-tile")].slice(0, 6).map((t) => t.dataset.id!.split(":")[1]).join(" ")), topViews);
+await watch();
+await pickSort("saved");
+await until("1 2 3 4 5 6");
+check("15 … and back to Saved newest: the skeleton, then the list", await seen(), [topViews, "wait", "1 2 3 4 5 6"]);
+// a page that fails leaves what is there; an order that does not come says so
+failNext = true;
+await open("sort=likes");
+check("15 a next page that fails: the first one stays, in order", [(await loadedTiles()) >= 60, await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".tr-tile")].slice(0, 6).map((t) => t.dataset.id!.split(":")[1]).join(" "))], [true, LIKED]);
 failNext = false;
+rankDown = true;
+await watch();
+await pickSort("trending");
+await page.waitForSelector(".tr-empty button", { timeout: 5000 });
+check("15 an order that does not come: its words and Reload, no tile", [(await page.locator(".tr-empty").first().innerText()).replace(/\s+/g, " ").trim(), await loadedTiles()], ["The list is down. Reload", 0]);
+rankDown = false;
+await page.locator(".tr-empty button").first().click();
+await page.waitForSelector(".tr-tile", { timeout: 5000 });
+const tops = await shownMult();
+check("15 … Reload: the order, its multipliers with it", [tops[0], (await seen()).filter((x) => x === "wait").length], ["91", 2]);
 big = slow = 0;
+// a Type over a ranked view the server cut: nothing left is "nothing matches", not an empty folder
+await open(`folder=${VAL}&sort=views&type=carousel`);
+check("15 a Type with nothing under a ranked sort: Clear, not an empty folder", [await page.locator('[data-saved-empty]').count(), await loadedTiles()], [0, 0]);
 
 // the phone: one chip each
 await ph.goto(`https://lab.test/saved?folder=${VAL}&sort=trending&theme=dark`);

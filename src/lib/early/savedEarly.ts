@@ -27,6 +27,8 @@
 //     load's (the same key, 10 s, the shape check, once); a press that never arrives leaves reads nobody takes, which
 //     age out. Writes (at their start AND when they answer) and sign-out drop them as before.
 // The page's first URL on the same inputs = the boot's: scripts/saved-early-golden.mts runs the boot and compares.
+//   - SV3 (2026-12-14): an address with one of the Trending Hub's sorts starts THAT view's read instead (savedEarlyListUrl:
+//     the order and its first page), or none when a Type, a Character or a search narrows it.
 // No dependencies: the root layout (a server component) imports this file. SAVED_EARLY_LIMIT = model.ts LIST_PAGE (pinned).
 
 /** the Saved list read */
@@ -46,6 +48,27 @@ export const savedListUrl = (folder: string | null, recursive: boolean, page: { 
   }).toString()}`;
 /** the page's first read on /saved with no folder: the whole list, not recursive, the first page */
 export const SAVED_EARLY_LIST_URL = savedListUrl(null, false, { limit: SAVED_EARLY_LIMIT });
+/** SV3: a ranked view's first read (the Trending Hub's sorts; useSaved readSavedRank): the list's URL, then the sort and
+ *  `order=1` (the whole order beside the page), then what narrows it. `now` = a re-read's clock. Pure. */
+export const savedRankUrl = (o: { folder: string | null; recursive: boolean; sort: string; type?: string | null; character?: string | null; q?: string; limit: number; now?: number }): string =>
+  `${savedListUrl(o.folder, o.recursive, { limit: o.limit })}&${new URLSearchParams({
+    sort: o.sort,
+    order: "1",
+    ...(o.type ? { type: o.type } : {}),
+    ...(o.character ? { character: o.character } : {}),
+    ...(o.q ? { q: o.q } : {}),
+    ...(o.now ? { now: String(o.now) } : {}),
+  }).toString()}`;
+/** the Trending Hub's sorts (model.ts isRankSort; this file imports nothing: saved-early-golden pins them equal) */
+export const SAVED_EARLY_RANKS = ["trending_now", "trending", "views", "likes"] as const;
+/** the first list read of a /saved address with no folder: the plain list, or (SV3) the ranked view's own. null = none
+ *  worth starting (a ranked view narrowed by a Type, a Character or a search: the page asks for exactly that). Pure. */
+export const savedEarlyListUrl = (search: string): string | null => {
+  const sp = new URLSearchParams(search);
+  const sort = SAVED_EARLY_RANKS.find((s) => s === sp.get("sort"));
+  if (!sort) return SAVED_EARLY_LIST_URL;
+  return sp.has("type") || sp.has("character") || sp.has("q") ? null : savedRankUrl({ folder: null, recursive: false, sort, limit: SAVED_EARLY_LIMIT });
+};
 /** the page whose document load starts them (no `folder` in its query) */
 export const SAVED_EARLY_PATH = "/saved";
 /** where the boot keeps each promise, its start time (Date.now()), the list's key, and each take's mark */
@@ -63,7 +86,7 @@ export const SAVED_EARLY_MAX_MS = 10_000;
 
 const K = SAVED_EARLY_KEYS;
 const j = JSON.stringify;
-export const SAVED_EARLY_BOOT = `(function(){try{var w=window;if(location.pathname!==${j(SAVED_EARLY_PATH)}||typeof fetch!=="function"||new URLSearchParams(location.search).has("folder"))return;var get=function(u){return fetch(u,{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})};if(!w[${j(K.listTaken)}]){w[${j(K.listAt)}]=Date.now();w[${j(K.listKey)}]=${j(SAVED_EARLY_LIST_URL)};w[${j(K.list)}]=get(${j(SAVED_EARLY_LIST_URL)})}if(!w[${j(K.treeTaken)}]){w[${j(K.treeAt)}]=Date.now();w[${j(K.tree)}]=get(${j(SAVED_FOLDERS_URL)})}}catch(e){}})()`;
+export const SAVED_EARLY_BOOT = `(function(){try{var w=window;if(location.pathname!==${j(SAVED_EARLY_PATH)}||typeof fetch!=="function"||new URLSearchParams(location.search).has("folder"))return;var s=new URLSearchParams(location.search),r=${j(SAVED_EARLY_RANKS)}.indexOf(s.get("sort"))>=0,u=r?(s.has("type")||s.has("character")||s.has("q")?null:${j(SAVED_EARLY_LIST_URL)}+"&sort="+s.get("sort")+"&order=1"):${j(SAVED_EARLY_LIST_URL)};var get=function(u){return fetch(u,{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})};if(u&&!w[${j(K.listTaken)}]){w[${j(K.listAt)}]=Date.now();w[${j(K.listKey)}]=u;w[${j(K.list)}]=get(u)}if(!w[${j(K.treeTaken)}]){w[${j(K.treeAt)}]=Date.now();w[${j(K.tree)}]=get(${j(SAVED_FOLDERS_URL)})}}catch(e){}})()`;
 
 type Host = Record<string, unknown>;
 const windowHost = (): Host | undefined => (typeof window === "undefined" ? undefined : (window as unknown as Host));
@@ -125,13 +148,14 @@ export function warmSavedEarly(
   try {
     if (!host || (read === getJson && typeof fetch !== "function")) return none;
     if (new URLSearchParams(search).has("folder")) return none;
-    const list = !(isPromise(host[K.list]) && host[K.listKey] === SAVED_EARLY_LIST_URL && young(host[K.listAt], now));
+    const url = savedEarlyListUrl(search);
+    const list = !!url && !(isPromise(host[K.list]) && host[K.listKey] === url && young(host[K.listAt], now));
     if (list) {
       host[K.list] = undefined;
       host[K.listAt] = now;
-      host[K.listKey] = SAVED_EARLY_LIST_URL;
+      host[K.listKey] = url;
       host[K.listTaken] = false;
-      host[K.list] = settledOf(read, SAVED_EARLY_LIST_URL);
+      host[K.list] = settledOf(read, url);
     }
     const tree = !(isPromise(host[K.tree]) && young(host[K.treeAt], now));
     if (tree) {
