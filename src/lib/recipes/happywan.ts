@@ -12,11 +12,12 @@
 // with its sound → the scene description → HappyWan with the clay as @Video1.
 // OF1: before the prompt, Gemini 3.8 Flash reads her pictures (her bust / body places, the pictures added to her list, the
 // outfits without words) — her body graded, the added pictures sorted, the outfits worded; the prompt follows its read.
+// OF3: the props go to the read too (what each replaces in the frame) and into the PROPS line; the bar's Notes into NOTES.
 import { isOwnStorageUrl } from "@/lib/media";
 import {
   HW_CLAY_MODEL, HW_GROW_PX, HW_MODEL, HW_SAM, HW_SCENE_ASK, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_SORT_FORMAT, HW_SORT_MODEL, HW_SORT_SYSTEM, HW_STEP, HW_VERSION, HW_CLIP_MIN_S, HW_FPS_MAX, HW_REEL_MAX_S,
   hwClayPrompt, hwClaySecondsOf, hwControlOf, hwFillScene, hwHasScene, hwImagesOf, hwIsDepth, hwMaxSecondsOf, hwPrompt, hwSortAsk, hwSortList, hwSortPics, hwSortedOf, readHwAsk,
-  type HwGrey, type HwOutfit, type HwRefs, type HwSorted, type HwVideo,
+  type HwGrey, type HwOutfit, type HwProp, type HwRefs, type HwSorted, type HwVideo,
 } from "@/lib/happywan/model";
 import type { Recipe } from "./runtime";
 
@@ -24,13 +25,17 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 /** the prompt step: the pictures in order (@Image1 …) and HappyWan's prompt for them (OF1: with Gemini's read). Pure. */
-export function hwPromptOf(i: { refs?: unknown; extras?: unknown; outfits?: unknown; videos?: unknown; sorted?: unknown; grey?: unknown; description?: unknown; control?: unknown; scene?: unknown; prompt?: unknown }): { prompt: string; images: string[] } {
+export function hwPromptOf(i: { refs?: unknown; extras?: unknown; outfits?: unknown; props?: unknown; videos?: unknown; sorted?: unknown; grey?: unknown; description?: unknown; control?: unknown; scene?: unknown; notes?: unknown; prompt?: unknown }): { prompt: string; images: string[] } {
   const refs = (i.refs ?? {}) as HwRefs;
   const extras = Array.isArray(i.extras) ? i.extras.filter((u): u is string => typeof u === "string" && !!u) : [];
   // OF1: the outfits as the press read them ({ url, words }); Gemini's read (HwSorted) and the grey places, else none
   const seen = new Set<string>();
   const outfits = (Array.isArray(i.outfits) ? i.outfits : []).filter(
     (o): o is HwOutfit => isObj(o) && typeof o.url === "string" && !!o.url && typeof o.words === "string" && !seen.has(o.url) && !!seen.add(o.url),
+  );
+  // OF3: the props the same way (a picture already sent is not sent twice)
+  const props = (Array.isArray(i.props) ? i.props : []).filter(
+    (o): o is HwProp => isObj(o) && typeof o.url === "string" && !!o.url && typeof o.words === "string" && !seen.has(o.url) && !!seen.add(o.url),
   );
   const sorted = isObj(i.sorted) && isObj(i.sorted.her) && isObj(i.sorted.outfits) ? (i.sorted as HwSorted) : null;
   const grey = isObj(i.grey) ? ({ bust: i.grey.bust === true, body: i.grey.body === true } satisfies HwGrey) : null;
@@ -43,8 +48,8 @@ export function hwPromptOf(i: { refs?: unknown; extras?: unknown; outfits?: unkn
   // HFD2: the bar's own prompt as typed (the scene written in where it says {scene}), else the engine's
   const own = str(i.prompt).trim();
   return {
-    prompt: own ? hwFillScene(own, scene) : hwPrompt({ refs, extras, outfits, videos, sorted, grey, description: str(i.description), control, scene }),
-    images: hwImagesOf(refs, extras, outfits).map((x) => x.url),
+    prompt: own ? hwFillScene(own, scene) : hwPrompt({ refs, extras, outfits, props, videos, sorted, grey, description: str(i.description), control, scene, notes: str(i.notes) }),
+    images: hwImagesOf(refs, extras, outfits, props).map((x) => x.url),
   };
 }
 
@@ -59,7 +64,7 @@ export const happywan: Recipe = {
     // HFD1: a run started before the face marks / scene steps were added has no rows for them — skip only what it has
     const skipOwn = async (key: string) => { if (outline.steps.some((s) => s.key === key)) await skip(key); };
     const raw: Record<string, unknown> = {};
-    for (const k of ["reel", "face", "angle", "expressions", "bust", "body", "outfit", "outfits", "grey", "sort", "extras", "videos", "prompt", "description", "outfitWords", "samPrompt", "resolution", "control", "scene", "params"]) raw[k] = input(k);
+    for (const k of ["reel", "face", "angle", "expressions", "bust", "body", "outfit", "outfits", "props", "grey", "sort", "extras", "videos", "prompt", "description", "notes", "outfitWords", "samPrompt", "resolution", "control", "scene", "params"]) raw[k] = input(k);
     const ask = readHwAsk(raw, isOwnStorageUrl);
     if ("error" in ask) throw new Error(ask.error);
     const characterId = input("characterId") ?? null;
@@ -126,12 +131,12 @@ export const happywan: Recipe = {
       // only: the reader is told the woman in it is not her); a run outlined before it, or a failed frame, reads without
       const hasFrame = outline.steps.some((s) => s.key === HW_STEP.frame);
       const shot = hasFrame ? await node(HW_STEP.frame, { op: "frame", video: clipUrl, at: Math.max(0, seconds / 2) }) : null;
-      const pics = hwSortPics(ask.refs, ask.extras, ask.outfits, str(shot?.url) || null);
+      const pics = hwSortPics(ask.refs, ask.extras, ask.outfits, str(shot?.url) || null, ask.props);
       const read = await node(HW_STEP.sort, { model: HW_SORT_MODEL, system: HW_SORT_SYSTEM, user: hwSortAsk(pics), images: hwSortList(pics), response_format: HW_SORT_FORMAT, temperature: 0, max_tokens: 3000 });
       sorted = read.json ? hwSortedOf(read.json, pics) : null;
     } else for (const k of [HW_STEP.frame, HW_STEP.sort]) await skipOwn(k);
 
-    const p = await code(HW_STEP.prompt, hwPromptOf, { refs: ask.refs, extras: ask.extras, outfits: ask.outfits, videos: ask.videos, sorted, grey: ask.grey, description: ask.description, control: ask.control, scene, prompt: ask.prompt });
+    const p = await code(HW_STEP.prompt, hwPromptOf, { refs: ask.refs, extras: ask.extras, outfits: ask.outfits, props: ask.props, videos: ask.videos, sorted, grey: ask.grey, description: ask.description, control: ask.control, scene, notes: ask.notes, prompt: ask.prompt });
     const out = await node(HW_STEP.video, {
       ...ask.params,
       model: HW_MODEL,

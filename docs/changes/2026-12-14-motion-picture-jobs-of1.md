@@ -82,3 +82,27 @@ do); the right pane's step list shows it in the tag's place. Skeleton's words no
 pane row reads "SAM 3 video · Atlas + DWPose". `HW_CONTROLS[0]` (the Inputs popup's fallback for an unknown control) is now
 the default. No prompt or run change. Gates: tsc 0 · lint 0 errors · happywan 41/41 · studio-play 140/140 · live-steps
 17/17 · wan 7/7 · build.
+
+## OF3 · Props drop, Notes box, the cuts follow the reel (12-14 ~06:40Z)
+
+**The owner, 12-14 06:17–06:36Z:** "add props like sometimes we will want to change the bike or some elements"; "something
+like in seedance creative where we can add extras to the prompt as user notes"; "One continuous shot, no cuts this line
+can be wrong sometimes in the video there are cuts".
+
+- **Props** (max `HW_PROPS_MAX` = 3, a group after Outfits; a Library *Props* picture dropped anywhere lands there): each
+  gets an @Image after the outfits. Gemini's read (the same call, the same reel frame) adds `props[]`: `what` (the object)
+  and `replaces` (the object in the frame it takes the place of, `""` = added to the scene). The code writes the
+  **PROPS** line with the tag: "@Image7 (what) replaces X in @Video1: the same place, size and movement, with its shape,
+  colours and details exactly as in @Image7 … Nothing of the look of the object it replaces, in @Video1 or in SETTING,
+  remains." Library words win over the read's `what`. Not read → "takes the place of the object like it in @Video1".
+- **Notes** (a textarea under the bar, ≤ 600 chars): `HW_NOTES_HEAD` + the text as written, after SETTING — "NOTES (where
+  they differ from anything above, the notes win): …"; typed @img3 / @vid1 become @Image3 / @Video1.
+- **Cuts** (`HW_CUTS`, every Control's MOVEMENT): "One continuous shot, no cuts." → "The same shots and cuts as @Video1:
+  a cut only where @Video1 cuts, at the same moment, and never anywhere else."
+- The live step list names prop pictures "Prop" and shows the read's "what · replaces X".
+
+**Shown before any paid try** (his 04:38Z rule): Gemini's read + the full prompts on two Elena biker reels with another bike
+as the prop, `/mnt/project-files/motion-picture-jobs-1214/props-test/` (the read named the bike to replace on both;
+≈ $0.01 + 30 s per read as before). **Gates:** tsc 0 · lint 0 errors · happywan 42/42 (new O3; P1 fixtures repinned for
+the cuts line) · live-steps 18/18 · studio-play 140/140 · wan 7/7 · build. **Migration?** No. Worker deploy: yes (the
+system workflow's inputs and the read).

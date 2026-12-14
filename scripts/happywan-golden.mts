@@ -21,12 +21,14 @@
 //   OF1 (2026-12-14, docs/changes/2026-12-14-motion-picture-jobs-of1.md): the Outfits group, Gemini's read (R), the SOUND
 //      line, and the owner's pick of the final Isa try (D = her pictures + skeleton): her body always from her body pictures
 //      (the opening and MOVEMENT), her figure in HER LOOK and part by part in BODY, OUTFIT short; Skeleton without "Testing"
+// OF3 (12-14): a Props group (read with the frame: what each replaces → the PROPS line) and the Notes box (NOTES)
 // `npm run happywan:golden`.
 import { strict as assert } from "node:assert";
 import { readFileSync, statSync } from "node:fs";
 import {
   HW_VIDEO_TOTAL_S, HW_VIDEOS_MAX, hwVideoRoleOf, hwVideosOf,
   HW_CLAY_MODEL, HW_CLAY_USD_PER_S, clayUsdOf, hwClayPrompt, hwHasScene, HW_CLIP_MAX_S, HW_CONTROL_DEFAULT, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_REF_KEYS, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
+  HW_NOTES_MAX, HW_PROPS_MAX, hwNotesOf,
   HW_BODY_PARTS, HW_BODY_WORDS, HW_OUTFITS_MAX, HW_SORT_FORMAT, HW_SORT_MAX_PICS, HW_SORT_MODEL, HW_SORT_SYSTEM, HW_SOUND_LINE, hwBodyWordsOf, hwHourglassOf, hwNeedsSort, hwSortAsk, hwSortList, hwSortPics, hwSortedOf,
   type HwAsk, type HwOutfit, type HwRefs,
 } from "@/lib/happywan/model";
@@ -45,7 +47,7 @@ import { LOOK_USES } from "@/lib/characterSwap/look";
 import { SWAP_BODY_LABEL, SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
 import type { CharacterWithAssets } from "@/lib/characters";
 import {
-  hwGreyOf, hwIsOutfitPic, hwOutfitPicksOf, hwOutfitsOf, hwSetOutfit,
+  hwGreyOf, hwIsOutfitPic, hwOutfitPicksOf, hwOutfitsOf, hwSetOutfit, hwIsPropPic, hwPropsOf, hwSetProp,
   hwControlPreview, hwForHer, hwHerVideos, hwOwnOf, hwSetVids, hwVideoTagOf, hwVidsOf, hwBoxPrompt, hwSentPrompt, hwSentView, hwSceneOn, hwTagRefs,
   HW_DEFAULTS, HW_ENGINE, HW_WORDS, hwBarPrompt, hwBlocked, hwDescriptionOf, hwExtrasOf, hwHerDefaults, hwHerOf, hwRunInputs, hwSetExtra, hwSetHer, hwSettingsValue, hwTagOf, isHwEngine, readHwSettings,
 } from "@/lib/studio/happywanEngine";
@@ -96,7 +98,7 @@ await ok("P1 OF1: her five places + one Library outfit, before Gemini's read: th
     assert.match(lines[3], /Her breasts are exactly the size and shape in @Image4\. @Video1 gives only where her body is and how it moves, never its shape or size: wherever @Video1 shows a smaller chest, a wider waist or narrower hips, hers are still the bust, waist and hips from @Image4 and @Image5\./, "not read yet: round 4's bust push, her whole body from her body pictures");
     // the Isa try D (the owner's pick 12-14 05:22Z): her body above the driver's outline, her movement with her own body
     assert.match(lines[0], control === "skeleton" ? /say nothing about her body: her body always comes from @Image4 and @Image5\. / : / The outline of the body in @Video1 is NOT her body: her body always comes from @Image4 and @Image5, and where the two differ, @Image4 and @Image5 win\./);
-    assert.match(lines[5], /^MOVEMENT: follow the movement of .*the same positions, .*, always with HER body from @Image4 and @Image5\. One continuous shot/);
+    assert.match(lines[5], /^MOVEMENT: follow the movement of .*the same positions, .*, always with HER body from @Image4 and @Image5\. The same shots and cuts as @Video1: a cut only where @Video1 cuts, at the same moment, and never anywhere else\. The video ends when @Video1 ends\.$/);
     assert.match(lines[4], / Her clothes come only from @Image6: the clothes in @Image1, @Image2, @Image3, @Image4 and @Image5 are never worn and never appear\./, "the owner: outfits only come from the outfit reference");
   }
   // round 3's second reel: the same lines left alone
@@ -216,15 +218,15 @@ await ok("R1 her body graded 1 to 5 → fixed words (never Gemini's own); hourgl
 });
 await ok("R2 what the reader sees: her bust and body, the pictures added (as many as fit), every outfit, one reel frame — 10 at most; what it is told", () => {
   const p = hwSortPics(six, [S("x1.png")], fit(), S("f.png"));
-  assert.deepEqual(p, { body: [READ.bust, READ.body], her: [S("x1.png")], outfits: [OUTFIT], frame: [S("f.png")] });
+  assert.deepEqual(p, { body: [READ.bust, READ.body], her: [S("x1.png")], outfits: [OUTFIT], props: [], frame: [S("f.png")] });
   assert.deepEqual(hwSortList(p), [READ.bust, READ.body, S("x1.png"), OUTFIT, S("f.png")]);
-  assert.equal(hwSortAsk(p), "Pictures 1 and 2 show her body. Picture 3 is another picture of her. Picture 4 is an outfit. Picture 5 is the reel frame: context only, the woman in it is not her. Answer with the JSON.");
+  assert.equal(hwSortAsk(p), "Pictures 1 and 2 show her body. Picture 3 is another picture of her. Picture 4 is an outfit. There are no prop pictures: \"props\" is an empty list. Picture 5 is the reel frame: context only, the woman in it is not her. Answer with the JSON.");
   // 2 + 5 + 3 + 1 = 11: her body, the frame and the outfits first; the last added picture is left out (it stays a face picture)
   const many = hwSortPics(six, [1, 2, 3, 4, 5].map((i) => S(`x${i}.png`)), [1, 2, 3].map((i) => ({ url: S(`o${i}.png`), words: "" })), S("f.png"));
   assert.equal(hwSortList(many).length, HW_SORT_MAX_PICS);
   assert.deepEqual([many.her.length, many.outfits.length, many.frame.length], [4, 3, 1]);
   assert.equal(HW_EXTRAS_MAX + HW_OUTFITS_MAX + 2, HW_SORT_MAX_PICS, "her places' two + every added picture + every outfit fit without the frame");
-  assert.equal(hwSortAsk(hwSortPics({ ...six, bust: null, body: null }, [], [])), "No picture shows only her body. There are no other pictures of her: \"her\" is an empty list. There are no outfit pictures: \"outfits\" is an empty list. Answer with the JSON.");
+  assert.equal(hwSortAsk(hwSortPics({ ...six, bust: null, body: null }, [], [])), "No picture shows only her body. There are no other pictures of her: \"her\" is an empty list. There are no outfit pictures: \"outfits\" is an empty list. There are no prop pictures: \"props\" is an empty list. Answer with the JSON.");
   // it runs when there is something to read; a frame alone is not
   assert.ok(hwNeedsSort(six, [], []) && hwNeedsSort({ ...six, bust: null, body: null }, [S("x.png")], []) && hwNeedsSort({ ...six, bust: null, body: null }, [], fit()));
   assert.ok(!hwNeedsSort({ ...six, bust: null, body: null }, [], []));
@@ -234,7 +236,7 @@ await ok("R2 what the reader sees: her bust and body, the pictures added (as man
   assert.match(HW_SORT_SYSTEM, /The woman in it is NOT her: never describe her/);
   assert.match(HW_SORT_SYSTEM, /Never mention the frame, the framing, the camera or the video in "wear"/);
   assert.equal(HW_SORT_MODEL, "google/gemini-3.8-flash");
-  assert.deepEqual((HW_SORT_FORMAT.json_schema.schema as unknown as { required: string[] }).required, ["body", "her", "outfits", "wear"]);
+  assert.deepEqual((HW_SORT_FORMAT.json_schema.schema as unknown as { required: string[] }).required, ["body", "her", "outfits", "wear", "props"]);
 });
 await ok("R3 the answer read back: by picture number (else by order), anything wrong left out; the push only for a large bust; the fit sentence; the added pictures' jobs; an OTHER line", () => {
   const pics = hwSortPics(six, [S("x1.png"), S("x2.png"), S("x3.png")], fit(), S("f.png"));
@@ -248,7 +250,7 @@ await ok("R3 the answer read back: by picture number (else by order), anything w
   assert.equal(got.wear, "The cami sits close.");
   assert.deepEqual(got.her, { [S("x1.png")]: { shows: "body", face: true, what: "her in a bikini" }, [S("x2.png")]: { shows: "other", face: false, what: "a pink phone case" } }, "a number out of range falls back to its place; a wrong job is left out");
   assert.deepEqual(got.outfits, { [OUTFIT]: "red satin slip dress" });
-  assert.deepEqual(hwSortedOf("nope", pics), { grades: null, body: "", wear: "", her: {}, outfits: {} });
+  assert.deepEqual(hwSortedOf("nope", pics), { grades: null, body: "", wear: "", her: {}, outfits: {}, props: {} });
   // the prompt with the read: a medium bust, no push; x1 her body and face; x2 an OTHER line; x3 not read = a face picture
   const p = hwPrompt({ control: "depth", refs: six, extras: [S("x1.png"), S("x2.png"), S("x3.png")], outfits: fit("red dress"), grey: GREY, sorted: got }).split("\n");
   assert.ok(p[0].startsWith("Create a new video. Use @Image1, @Image2, @Image3, @Image6 and @Image8 for her face and identity, @Image4, @Image5 and @Image6 for her body shape, @Image9 for her outfit, and @Image7 only as an extra reference."));
@@ -584,7 +586,7 @@ await ok("W7 OF1: the read — one frame from the middle of the clip, then Gemin
   assert.deepEqual(a.f("frame"), { op: "frame", video: S("u/clip.mp4"), at: 4.5 }, "the middle of the clip");
   const sf = a.f("sort")!;
   assert.deepEqual(sf.images, [six.bust, six.body, S("x1.png"), OUTFIT, S("u/frame.png")]);
-  assert.equal(sf.user, "Pictures 1 and 2 show her body. Picture 3 is another picture of her. Picture 4 is an outfit. Picture 5 is the reel frame: context only, the woman in it is not her. Answer with the JSON.");
+  assert.equal(sf.user, "Pictures 1 and 2 show her body. Picture 3 is another picture of her. Picture 4 is an outfit. There are no prop pictures: \"props\" is an empty list. Picture 5 is the reel frame: context only, the woman in it is not her. Answer with the JSON.");
   assert.deepEqual([sf.model, sf.system, sf.response_format, sf.temperature], [HW_SORT_MODEL, HW_SORT_SYSTEM, HW_SORT_FORMAT, 0]);
   const p = String(a.f("video")!.prompt).split("\n");
   assert.match(p[0], /@Image7 for her outfit, and @Image6 only as an extra reference\./);
@@ -1067,7 +1069,10 @@ await ok("E4 ET2: no template — the stamp carries none, the hook reads none", 
 await ok("E5 EP1: the bar's foot is the Studio's own — PromptFoot, the same as a plain model's; ET2: Control on top, Settings, Generate, no Template button, no prompt box", () => {
   const bar = readFileSync("src/components/studio/play/happywan/HappyWanBar.tsx", "utf8");
   assert.match(bar, /<PromptFoot\n\s+\{\.\.\.shared\}/);
-  assert.ok(!/<textarea/.test(bar), "no prompt box of its own");
+  // OF3 (the owner 12-14 06:19Z: "something like in seedance creative where we can add extras to the prompt as user
+  // notes"): one text box, the Notes — still no prompt box of its own
+  assert.equal((bar.match(/<textarea/g) ?? []).length, 1, "one text box: the Notes, never a prompt box");
+  assert.match(bar, /aria-label="Anything to add to the prompt"/);
   const foot = bar.slice(bar.indexOf("export function HwFoot"));
   assert.ok(!/template=\{|prompt=\{|side=\{/.test(foot), "no Template button, no box, no Reset");
   const pf = readFileSync("src/components/studio/play/composer/PromptFoot.tsx", "utf8");
@@ -1144,5 +1149,68 @@ await ok("E7 ET2: the Scene description tick — on by default for the grey driv
   assert.ok(!/<section className="bp-sec hv"/.test(bar), "no Control section under the references");
   const foot = readFileSync("src/components/studio/play/composer/PromptFoot.tsx", "utf8");
   assert.ok(foot.indexOf("{top}") > 0 && foot.indexOf("{top}") < foot.indexOf("<TemplatePicker"), "top sits above the Template row (a plain model's)");
+});
+await ok("O3 OF3 (12-14 06:17–06:19Z): Props — after the outfits, read with the frame (what each replaces), the PROPS line; the Notes box → NOTES as written (@img tags as @Image)", () => {
+  const outfits = [{ url: OUTFIT, words: "black leather jacket" }];
+  const props = [{ url: S("w/misc/bike.png"), words: "" }, { url: S("w/misc/cup.png"), words: "pink tumbler" }];
+  // the order HappyWan gets them: her places, the added ones, the outfits, the props
+  assert.deepEqual(hwImagesOf(six, [], outfits, props).map((i) => `${i.key} ${i.token}`).slice(5), ["outfit @Image6", "prop @Image7", "prop @Image8"]);
+  // the read: the props after the outfits, before the frame; what it is told
+  const pics = hwSortPics(six, [], outfits, S("f.png"), props);
+  assert.deepEqual(pics.props, [S("w/misc/bike.png"), S("w/misc/cup.png")]);
+  assert.equal(hwSortAsk(pics), "Pictures 1 and 2 show her body. There are no other pictures of her: \"her\" is an empty list. Picture 3 is an outfit. Pictures 4 and 5 are props. Picture 6 is the reel frame: context only, the woman in it is not her. Answer with the JSON.");
+  assert.match(HW_SORT_SYSTEM, /"props": one entry for each prop picture, by its number: in "what" only the object/);
+  assert.match(HW_SORT_SYSTEM, /only the objects around her may be named in "replaces"/);
+  assert.ok(hwNeedsSort({ ...six, bust: null, body: null }, [], [], props), "a prop alone is read");
+  // the props take room before the added pictures (10 at most)
+  const full = hwSortPics(six, [1, 2, 3, 4, 5].map((i) => S(`x${i}.png`)), [1, 2, 3].map((i) => ({ url: S(`o${i}.png`), words: "" })), S("f.png"), [1, 2, 3].map((i) => ({ url: S(`p${i}.png`), words: "" })));
+  assert.deepEqual([full.body.length, full.her.length, full.outfits.length, full.props.length, full.frame.length], [2, 1, 3, 3, 1]);
+  // the answer read back by number
+  const sorted = hwSortedOf({ body: { bust: 4, waist: 2, hips: 4, thighs: 3, butt: 0 }, her: [], outfits: [], wear: "", props: [{ picture: 4, what: "a matte black sport motorcycle with red rims.", replaces: "the white scooter she sits on" }, { picture: 5, what: "a pink tumbler", replaces: "" }] }, pics);
+  assert.deepEqual(sorted.props, { [S("w/misc/bike.png")]: { what: "a matte black sport motorcycle with red rims", replaces: "the white scooter she sits on" }, [S("w/misc/cup.png")]: { what: "a pink tumbler", replaces: "" } });
+  // the prompt: the opening names them, PROPS swaps them in (the Library name before the read's words), NOTES as written
+  const lines = hwPrompt({ refs: six, outfits, props, sorted, control: "depthFace", scene: "A street.", notes: "the bike in @img7 is red, keep image 8 in her hand" }).split("\n");
+  assert.match(lines[0], /, @Image6 for her outfit, and @Image7 and @Image8 for objects in the scene\. /);
+  assert.equal(lines.find((l) => l.startsWith("PROPS:")), "PROPS: @Image7 (a matte black sport motorcycle with red rims) replaces the white scooter she sits on in @Video1: the same place, size and movement, with its shape, colours and details exactly as in @Image7; @Image8 (pink tumbler) is in the scene with her, with its shape, colours and details exactly as in @Image8. Nothing of the look of the object it replaces, in @Video1 or in SETTING, remains. The props never change her face, her body or her outfit.");
+  assert.equal(lines.at(-2), "NOTES (where they differ from anything above, the notes win): the bike in @Image7 is red, keep @Image8 in her hand.");
+  assert.ok(lines.indexOf(lines.find((l) => l.startsWith("PROPS:"))!) < lines.findIndex((l) => l.startsWith("MOVEMENT:")), "PROPS before MOVEMENT");
+  assert.ok(lines.findIndex((l) => l.startsWith("SETTING")) < lines.length - 2, "NOTES after SETTING");
+  // not read (before the read, a failed one): each takes the place of the object like it
+  const plain = hwPrompt({ refs: six, outfits, props: props.slice(0, 1), control: "skeleton" }).split("\n").find((l) => l.startsWith("PROPS:"));
+  assert.equal(plain, "PROPS: @Image7 takes the place of the object like it in @Video1: the same place, size and movement, with its shape, colours and details exactly as in @Image7. Nothing of the look of the object it replaces, in @Video1 or in SETTING, remains. It never changes her face, her body or her outfit.");
+  // none = no PROPS / NOTES line
+  assert.ok(!/^(PROPS|NOTES):/m.test(hwPrompt({ refs: six, outfits, control: "depthFace", notes: "  " })));
+  assert.equal(hwNotesOf("  @vid1 and @img3  "), "@Video1 and @Image3.");
+  assert.equal(hwNotesOf("x".repeat(HW_NOTES_MAX + 50)).length, HW_NOTES_MAX + 1);
+  // the worker: own files only, at most 3, a picture already sent is not sent twice; the Notes kept
+  const a = readHwAsk({ reel: S("r.mp4"), face: six.face, outfits, props: [...props, { url: OUTFIT, words: "" }, props[0]], notes: "  keep the bike red  " }, own) as HwAsk;
+  assert.deepEqual(a.props, [{ url: S("w/misc/bike.png"), words: "" }, { url: S("w/misc/cup.png"), words: "pink tumbler" }]);
+  assert.equal(a.notes, "keep the bike red");
+  assert.match((readHwAsk({ reel: S("r.mp4"), face: six.face, props: [1, 2, 3, 4].map((i) => ({ url: S(`p${i}.png`), words: "" })) }, own) as { error: string }).error, new RegExp(`At most ${HW_PROPS_MAX} prop pictures`));
+  assert.ok("error" in readHwAsk({ reel: S("r.mp4"), face: six.face, props: [{ url: "https://elsewhere.com/p.png", words: "" }] }, own));
+  assert.ok(hwDefinition.inputs.some((i) => i.key === "props") && hwDefinition.inputs.some((i) => i.key === "notes"));
+  const sorter = hwDefinition.steps.find((x) => x.key === HW_STEP.prompt)!;
+  assert.ok(JSON.stringify(sorter.with).includes('"props"') && JSON.stringify(sorter.with).includes('"notes"'));
+  // the recipe's prompt step reads them back (a picture already sent is not sent twice)
+  const r = hwPromptOf({ refs: six, outfits, props: [...props, { url: OUTFIT, words: "" }], notes: "hello", control: "depthFace" });
+  assert.deepEqual(r.images.slice(5), [OUTFIT, S("w/misc/bike.png"), S("w/misc/cup.png")]);
+  assert.ok(r.prompt.includes("\nNOTES (where they differ from anything above, the notes win): hello.\n"));
+  // the bar: a Library Props picture goes to Props by itself; kept across a character switch; the draft keeps them
+  assert.ok(hwIsPropPic({ from: "Library", url: S("wardrobe/u/misc/a.png"), lib: "misc" }) && hwIsPropPic({ from: "Library", url: S("wardrobe/u/misc/a.png") }));
+  assert.ok(!hwIsPropPic({ from: "Library", url: S("wardrobe/u/outfit/a.png"), lib: "outfit" }) && !hwIsPropPic({ from: "Saved", url: S("wardrobe/u/misc/a.png") }));
+  let st = hwSetProp(HW_DEFAULTS, S("p1.png"), true, "Red Ducati · garage");
+  for (const i of [2, 3, 4]) st = hwSetProp(st, S(`p${i}.png`), true);
+  assert.equal(st.props.length, HW_PROPS_MAX);
+  assert.deepEqual(hwPropsOf(st.props)[0], { url: S("p1.png"), words: "Red Ducati" });
+  st = { ...st, note: "keep the bike red" };
+  assert.deepEqual(readHwSettings(hwSettingsValue(st)), st, "props and notes round-trip");
+  assert.deepEqual(hwSetExtra({ ...st, herFor: "a" }, "b", S("x.png"), true).props, st.props, "a character switch keeps the props");
+  // the run gets them, and a prop alone asks for the read
+  const ins = hwRunInputs({ reel: S("r.mp4"), characterId: "a", refs: { ...six, bust: null, body: null }, props: hwPropsOf(st.props.slice(0, 1)), grey: { bust: false, body: false }, s: st, description: "", gender: "female", sent: {} });
+  assert.deepEqual(ins.props, [{ url: S("p1.png"), words: "Red Ducati" }]);
+  assert.equal(ins.notes, "keep the bike red");
+  assert.equal(ins.sort, true);
+  const bar = readFileSync("src/components/studio/play/happywan/HappyWanBar.tsx", "utf8");
+  assert.match(bar, /\{ key: "props", title: "Props"/);
 });
 console.log(`happywan:golden ${n}/${n}`);

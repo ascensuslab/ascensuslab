@@ -10,6 +10,7 @@
 // template — the engine's prompt for the Control, shown in the Inputs popup; the run writes the very same words.
 // OF1 (2026-12-14, docs/changes/2026-12-14-motion-picture-jobs-of1.md, the owner: "outfits only come from the outfit
 // reference"): the Outfits group (up to 3) — a Library outfit goes there by itself, anything else only when dropped there;
+// OF3: the Props group the same way (a Library Props picture goes there by itself);
 // her grey places say so; Gemini reads her pictures during the run (hwRunInputs `sort`).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -21,10 +22,10 @@ import { picUsed, sentSettings, stampOf, studioStarts, type StudioDraft, type St
 import { appTagOf } from "@/lib/studio/tags";
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { CatalogModel } from "@/lib/models/types";
-import { HW_EXTRAS_MAX, HW_MODEL, HW_OUTFITS_MAX, HW_OWN_FIELDS, HW_REF_KEYS, HW_REF_NAMES, HW_STARTS, clipSecondsOf, hwImagesOf, hwUsdOf, type HwRefKey } from "@/lib/happywan/model";
+import { HW_EXTRAS_MAX, HW_MODEL, HW_OUTFITS_MAX, HW_OWN_FIELDS, HW_PROPS_MAX, HW_REF_KEYS, HW_REF_NAMES, HW_STARTS, clipSecondsOf, hwImagesOf, hwUsdOf, type HwRefKey } from "@/lib/happywan/model";
 import {
-  HW_ENGINE, HW_NAME, hwBoxPrompt, hwControlPreview, hwSentView, hwBlocked, hwDescriptionOf, hwExtrasOf, hwGreyOf, hwHerOf, hwIsOutfitPic, hwOutfitPicksOf, hwOutfitsOf, hwOwnOf, hwRunInputs, hwSetExtra, hwSetHer,
-  hwSetOutfit, hwSetVids, hwSettingsValue, hwTagOf, hwVideoTagOf, hwVidsOf, readHwSettings, type HwSettings,
+  HW_ENGINE, HW_NAME, hwBoxPrompt, hwControlPreview, hwSentView, hwBlocked, hwDescriptionOf, hwExtrasOf, hwGreyOf, hwHerOf, hwIsOutfitPic, hwIsPropPic, hwOutfitPicksOf, hwOutfitsOf, hwOwnOf, hwPropsOf, hwRunInputs, hwSetExtra, hwSetHer,
+  hwSetOutfit, hwSetProp, hwSetVids, hwSettingsValue, hwTagOf, hwVideoTagOf, hwVidsOf, readHwSettings, type HwSettings,
 } from "@/lib/studio/happywanEngine";
 import type { NewTry } from "../useStudioRuns";
 import { startVideoSwap } from "../swapVideo/useSwapVideo";
@@ -96,6 +97,11 @@ export function useHappyWan(opts: {
   const outfits = useMemo(() => hwOutfitsOf(outfitPicks), [outfitPicks]);
   const setOutfit = useCallback((url: string, v: boolean, label = "") => setSettings((s) => hwSetOutfit(s, characterId, url, v, label)), [setSettings, characterId]);
   const outfitsFull = outfitPicks.length >= HW_OUTFITS_MAX;
+  // OF3: the Props group — the scene's objects (kept for any character)
+  const propPicks = settings.props;
+  const props = useMemo(() => hwPropsOf(propPicks), [propPicks]);
+  const setProp = useCallback((url: string, v: boolean, label = "") => setSettings((s) => hwSetProp(s, url, v, label)), [setSettings]);
+  const propsFull = propPicks.length >= HW_PROPS_MAX;
   /** the place a click on an add place asked for: the next + on the right lands there ("extra" = one more of her,
    *  "outfit" = one more outfit) */
   const [pickFor, setPickFor] = useState<HwPickKey | null>(null);
@@ -104,16 +110,21 @@ export function useHappyWan(opts: {
    *  anything else is one more picture of her */
   const put = useCallback(
     (pic: StudioPic, spot?: HwPickKey | null) => {
-      const to: HwPickKey = spot ?? pickFor ?? (hwIsOutfitPic(pic) ? "outfit" : "extra");
+      const to: HwPickKey = spot ?? pickFor ?? (hwIsOutfitPic(pic) ? "outfit" : hwIsPropPic(pic) ? "prop" : "extra");
       setPickFor(null);
       if (to === "outfit") {
         if (outfitsFull && !outfitPicks.some((o) => o.url === pic.url)) return void toast({ kind: "err", title: "Not added", detail: `Outfits takes ${HW_OUTFITS_MAX} pictures. Take one out first.` });
         return setOutfit(pic.url, true, pic.from === "Library" ? pic.label : "");
       }
+      // OF3: Props, its Library name in the prompt
+      if (to === "prop") {
+        if (propsFull && !propPicks.some((o) => o.url === pic.url)) return void toast({ kind: "err", title: "Not added", detail: `Props takes ${HW_PROPS_MAX} pictures. Take one out first.` });
+        return setProp(pic.url, true, pic.from === "Library" ? pic.label : "");
+      }
       if (to === "extra") return void (extrasFull ? toast({ kind: "err", title: "Not added", detail: `Her list takes ${HW_EXTRAS_MAX} more pictures. Take one out first.` }) : setExtra(pic.url, true));
       setHer(to, pic.url);
     },
-    [pickFor, outfitsFull, outfitPicks, extrasFull, setOutfit, setHer, setExtra, setPickFor],
+    [pickFor, outfitsFull, outfitPicks, propsFull, propPicks, extrasFull, setOutfit, setProp, setHer, setExtra, setPickFor],
   );
   /** HFD3: one of her suggested pictures taken out (↶ on the add place puts them back) */
   const removedOwn = HW_REF_KEYS.some((k) => !!own[k] && !refs[k]) || ownOf.videos.some((o) => !videos.some((v) => v.url === o.url));
@@ -121,13 +132,13 @@ export function useHappyWan(opts: {
     () => setSettings((s) => ({ ...s, her: Object.fromEntries(Object.entries(s.her).filter(([, v]) => v !== "")), vids: null })),
     [setSettings],
   );
-  const tagOf = useCallback((url: string | null | undefined) => hwTagOf(refs, url, extras, outfits), [refs, extras, outfits]);
+  const tagOf = useCallback((url: string | null | undefined) => hwTagOf(refs, url, extras, outfits, props), [refs, extras, outfits, props]);
   const description = useMemo(() => hwDescriptionOf(character), [character]);
   /** OF1: her grey bust / body (her swap pictures) in her places: the prompt's grey-clothes words are for those only */
   const grey = useMemo(() => hwGreyOf(character, refs), [character, refs]);
 
   // ── ET2: the engine's prompt for what is sent (the app's tags) — no box: the Inputs popup shows it ──
-  const prompt = useMemo(() => hwBoxPrompt({ refs, extras, outfits, videos, grey, s: settings, description }), [refs, extras, outfits, videos, grey, settings, description]);
+  const prompt = useMemo(() => hwBoxPrompt({ refs, extras, outfits, props, videos, grey, s: settings, description }), [refs, extras, outfits, props, videos, grey, settings, description]);
 
   // ── HappyWan's own settings: its Atlas schema's rows, as a plain model's (less what the engine fills) ──
   const [info, setInfo] = useState<{ model: CatalogModel | null; err: string | null } | null>(null);
@@ -185,7 +196,7 @@ export function useHappyWan(opts: {
 
   // EP2: what HappyWan gets from this press (the Inputs popup beside Generate) — the driver made during the run says so
   const sentView = model
-    ? hwSentView({ reel: reel?.url ?? null, videos, refs, extras, outfits, box: prompt, control: settings.control, noScene: settings.noScene, seconds, sent: sent.settings, fields: model0?.fields, preview: hwControlPreview(settings.control) })
+    ? hwSentView({ reel: reel?.url ?? null, videos, refs, extras, outfits, props, box: prompt, control: settings.control, noScene: settings.noScene, seconds, sent: sent.settings, fields: model0?.fields, preview: hwControlPreview(settings.control) })
     : null;
 
   // ── Generate: one run, its try in the strip at once (a refusal takes it out again) ──
@@ -200,12 +211,12 @@ export function useHappyWan(opts: {
     void _was;
     // ET2: no template (the engine's prompt is its structure for the Control)
     const stamp = { ...base, prompt: "", pictures: base.pictures.filter((p) => p.kind === "video"), settings: hwSettingsValue(frozen), template: null, edited: false };
-    add({ id, at: Date.now(), model: HW_ENGINE, template: null, original: null, prompt: "", characterId, refs: hwImagesOf(refs, extras, outfits).map((i) => i.url) });
+    add({ id, at: Date.now(), model: HW_ENGINE, template: null, original: null, prompt: "", characterId, refs: hwImagesOf(refs, extras, outfits, props).map((i) => i.url) });
     select(id);
     const no = await startVideoSwap(
       {
         id,
-        inputs: hwRunInputs({ reel: reel.url, characterId, refs, extras, outfits, grey, videos, s: settings, description, gender: character?.gender, sent: sent.settings }),
+        inputs: hwRunInputs({ reel: reel.url, characterId, refs, extras, outfits, props, grey, videos, s: settings, description, gender: character?.gender, sent: sent.settings }),
         ...(characterId ? { characterId } : {}),
         note: `Studio · ${HW_NAME}`,
         studio: stamp as unknown as Record<string, unknown>,
@@ -216,7 +227,7 @@ export function useHappyWan(opts: {
     if (!no.made) drop(id);
     else failed(id, no.why);
     toast({ kind: "err", title: "Not sent", detail: no.why });
-  }, [blocked, draft, reel, settings, characterId, refs, extras, outfitPicks, outfits, grey, videos, description, character?.gender, sent.settings, add, select, drop, failed]);
+  }, [blocked, draft, reel, settings, characterId, refs, extras, outfitPicks, outfits, props, grey, videos, description, character?.gender, sent.settings, add, select, drop, failed]);
 
   /** her pictures and videos for the Lightbox (the reel is the page's own) */
   const lbExtra = useMemo<StudioPic[]>(
@@ -225,16 +236,17 @@ export function useHappyWan(opts: {
       ...HW_REF_KEYS.flatMap((k) => (refs[k] ? [{ url: refs[k]!, kind: "image" as const, label: HW_REF_NAMES[k], from: appTagOf(tagOf(refs[k])) || "Her" }] : [])),
       ...extras.map((url) => ({ url, kind: "image" as const, label: "Her", from: appTagOf(tagOf(url)) || "Her" })),
       ...outfitPicks.map((o) => ({ url: o.url, kind: "image" as const, label: o.label || "Outfit", from: appTagOf(tagOf(o.url)) || "Outfit" })),
+      ...propPicks.map((o) => ({ url: o.url, kind: "image" as const, label: o.label || "Prop", from: appTagOf(tagOf(o.url)) || "Prop" })),
     ],
-    [refs, extras, outfitPicks, tagOf, videos, vtagOf],
+    [refs, extras, outfitPicks, propPicks, tagOf, videos, vtagOf],
   );
 
   return {
-    settings, setSettings, reel, setReel, seconds, own, refs, setHer, picked, removedOwn, restoreOwn, extras, setExtra, extrasFull, outfitPicks, setOutfit, outfitsFull, pickFor, setPickFor, put, tagOf, description,
+    settings, setSettings, reel, setReel, seconds, own, refs, setHer, picked, removedOwn, restoreOwn, extras, setExtra, extrasFull, outfitPicks, setOutfit, outfitsFull, propPicks, setProp, propsFull, pickFor, setPickFor, put, tagOf, description,
     videos, dropVideo, vtagOf, videoSeconds, videoSecondsOf,
     prompt, sentView, model, panel, formValues, sent, set, setParam, usd, blocked, generate, lbExtra,
   };
 }
 export type HwApi = ReturnType<typeof useHappyWan>;
-/** a place a picture can be put in: one of her five, one more of her, or one more outfit (OF1) */
-export type HwPickKey = HwRefKey | "extra" | "outfit";
+/** a place a picture can be put in: one of her five, one more of her, one more outfit (OF1) or one more prop (OF3) */
+export type HwPickKey = HwRefKey | "extra" | "outfit" | "prop";
