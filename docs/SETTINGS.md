@@ -1,4 +1,4 @@
-# Settings (`/settings` — ST1, 2026-11-05; the frame SR1, 2026-12-15)
+# Settings (`/settings` — ST1, 2026-11-05; the frame SR1, 2026-12-15; Costs SR4, 2026-12-15)
 
 Daniel, 2026-11-05: "right now everything is on costs, there should be like costs and setting please and settings is where
 everything else thats not costs its, like keys, conenctors, team" and, as a member seat on the team, "i should not be able as a
@@ -16,7 +16,8 @@ session to `/login`); no tab lit (`dest.destOf` → none).
 
 - **The sidebar** (desktop, 220 px, glass with a hairline on its right): "Settings" (20/600) in the 60 px title row, then one 32 px row
   per section (radius 5; a 16 px stroke icon + the label; the current one `--m-sel` + 600, `aria-current="page"`; Team shows the
-  number of people) and a last row **Costs** → `/credits`. Every row is a link (`data-settings-row="<id>"`).
+  number of people) and a last row **Costs** — an owner's section (`#costs`, SR4); a seat without it (a manager) gets the row as
+  before, a link to `/credits`. Every row is a link (`data-settings-row="<id>"`).
 - **The hash is the section.** `/settings` with no hash opens Account; a hash a seat may not open or that is not known opens Account
   too. A hash change (a sidebar row, a link, Back / Forward) switches the section in place — no reload. Older hashes still land:
   `#hub` → Connections, `#team` → Team. The section's box carries `data-settings-section="<id>"`; the root `data-settings`.
@@ -34,12 +35,14 @@ session to `/login`); no tab lit (`dest.destOf` → none).
 | **Connections** | `#connect` (also `#hub`) | `settings/ConnectionsSection.tsx` → `costs/ConnectPanel.tsx` `ConnectCard` (`docs/MCP.md`) + `costs/HubConnectBox.tsx` `HubCard` (`docs/TRENDING.md`) | everyone (each person's own token, own sign-in) |
 | **Team** | `#members` (also `#team`) | `settings/team/TeamSection.tsx` (`docs/TEAM.md`) | an OWNER seat inside a team (`team.mode && team.role === "owner"`) |
 | **Activity** | `#activity` | `settings/activity/ActivitySection.tsx` — the export (SR3, "Activity export" below) | an OWNER (the account's own, or an owner seat) |
-| **Costs** | → `/credits` | `docs/CREDITS.md` | everyone |
+| **Costs** | `#costs` (SR4) | `settings/costs/CostsSection.tsx`; `lib/costs/`; the route `api/account/costs-overview` — "Costs (SR4)" below | an OWNER (the account's own, or an owner seat); a manager's row → `/credits` (`docs/CREDITS.md`) |
 
 ## Who sees what
 - **An owner** (the account's own owner, or an OWNER SEAT in a team — `team.ts isMemberActor` = the seat's role alone) sees every row:
-  Account, API keys, Connections, Team (in a team only — a personal account has no Team: its owner is the only person), Activity, Costs.
-- **A manager seat** sees Account, API keys (read only), Connections and Costs. Opening `#members` or `#activity` gives Account.
+  Account, API keys, Connections, Team (in a team only — a personal account has no Team: its owner is the only person), Activity, Costs
+  (the section).
+- **A manager seat** sees Account, API keys (read only), Connections and the Costs row (a link to `/credits`, the spend page).
+  Opening `#members`, `#activity` or `#costs` gives Account; `GET /api/account/costs-overview` answers a manager 403.
 - **The keys:** owners add, switch, rename and remove; a manager reads the same tables — the name, `····last4`, the balance, which key is
   in use — with no Add key, no Use this key, no rename, no remove, and one line under the head, **"Only owners change keys."**
   (`data-keys-owner-only`). The key dialog (`ui/ProviderKeyPanel.tsx` — opened by a 428, the run sheet, the Studio, the Playground, the
@@ -169,6 +172,67 @@ rules `src/lib/activityExport.ts` (PURE: the words, the range, the query, the na
 - **The old list** (WD1 part 7: `ActivityBox.tsx`, `GET /api/account/events`, the `.co-activity` / `.av-*` rules) was removed; the
   log's writes and words stay — they are what the export reads.
 
+## Costs (SR4, 2026-12-15)
+Bartolic, 2026-12-15: "for owners i want the settings to currently display current cost in settings too like all the
+subscriptions that are being used too and like all the api keys that are used in the app". The last section (`#costs`,
+`data-settings-costs`), for OWNERS only (the frame's owner rule — `SETTINGS_SECTIONS` `owner: true`; a manager's `#costs` opens
+Account, the route answers a manager 403 "Only owners see the costs."). `src/components/settings/costs/CostsSection.tsx`
+(`useCostsSection` + the pure `CostsSectionView`), `costs-section.css` (loaded by the route's page), the words in
+`lib/costs/overview.ts` (`COSTS_SECTION_COPY`). The head **Costs** + a quiet **Open full costs** → `/credits` (the Costs page,
+unchanged). Then three groups:
+- **This month** — four tiles (tabular figures; two per row on the phone):
+  - **Spent in the app this month** — LIVE, the Costs page's OWN Month number: the same ledger (`components/costs/costLedger.ts`
+    `useCostLedger`, moved out of `CostsNext.tsx` unchanged — both read it) and the same rule (`costsModel.costsView(ledger,
+    "month", now, null).total`), on the viewer's calendar; the sub-line is its range ("December so far"); nothing spent → "$0".
+    Never a second money rule: the server does not count spend.
+  - **Subscriptions a month** — FIXED: the plans' monthly fees of `services.ts` (`subscriptionsOf`: Supabase $25 + Vercel $20 +
+    ElevenLabs $22 + domains ≈ $8 = "≈ $75.00", "4 plans · as of 14 Dec"). The metered bills (R2 storage, Trigger.dev compute) are
+    in the table, not in this sum.
+  - **Atlas balance** · **OpenRouter** — LIVE: the account's ACTIVE key ("$2,626 left" · "Main ····7Q2m · live"; OpenRouter "$x
+    left" under a cap, "$y used" without — Settings › API keys' words).
+- **Subscriptions and services** — a table (`role="table"`): Service · Plan ("—" unknown) · Price ("$25 a month", "$20 a month +
+  usage", "≈ $16 a month", "Free", "Pay as you go", "Prepaid", "—") with one short fact under it (≈ 1,078 GB stored, December's
+  Actions minutes ran out 15 Dec, ≈ $920 a month at the recent pace …) · What it's for · **Now** · a quiet **Billing** link (the
+  vendor's public billing page, a new tab). The group label says "Plans and prices as of 14 Dec · Now is live".
+- **Keys the app uses** — one line first: "Atlas Cloud, OpenRouter and RunPod keys live in [API keys](#keys)" (the account's own
+  provider keys are not env). Then one row per server SECRET: the name (mono) · the service + where it is set (Vercel · GitHub
+  secret (deploy) · Trigger.dev) · what it does in plain words · **Set** (green tag) / **Missing** (amber tag) in THIS deployment.
+  The group label carries the count and "N missing".
+- **The phone** (below 700 px): the tiles 2 per row; a table row stacks — the name over its reading (a service: name + Billing,
+  Now, the price; a key: name + its tag, what it does); no header rows; 44 px targets.
+
+**Which numbers are live and how each is read** (`lib/costs/overviewServer.ts`, server only; every read a free GET, in parallel,
+each bounded to **3 s** — a slow or failed one shows the amber **"Could not read"** + short words, the rest still answer):
+- **Atlas Cloud** — the account's active Atlas key, decrypted on the server (`providerKeyStore.getActiveProviderKey`, the session's
+  service-role client) → `lib/atlas.getAtlasBalance` (`GET /public/v1/balance`, the same read as Settings › API keys).
+- **OpenRouter** — the active OpenRouter key → `lib/openrouter.getOpenrouterKeyInfo` (`GET /api/v1/key`: usage, the cap, what is left).
+- **ElevenLabs** — `ELEVENLABS_API_KEY` → `lib/dubbing/subscription.readElCredits` (`GET /v1/user/subscription`): "130,423 of
+  307,080 used" · "176,657 left · resets 2 Jan".
+- **WaveSpeed** — `WAVESPEED_API_KEY` → `GET https://api.wavespeed.ai/api/v3/balance` (`{ code, message, data: { balance } }`, USD;
+  WaveSpeed's documented balance read — added here, read nowhere else): "$50.25 left".
+- **RunPod** — "—": its key reads no balance in this app (`docs/PROVIDER_KEYS.md`; RunPod's GraphQL balance read was not added).
+  The rest (Supabase, Vercel, Trigger.dev, R2, domains, GitHub, Resend) have no key on the server that reads a bill → "—".
+- No key to read with → "—" (its tooltip says why: "No Atlas Cloud key on this account", "WAVESPEED_API_KEY is not set").
+- The readings are kept per ACCOUNT on the server instance for **5 minutes** (one minute when one failed); two requests at once
+  share one set of reads. The key rows are worked out on every request.
+- Proven on fixtures only: the build container cannot reach api.atlascloud.ai / openrouter.ai / api.elevenlabs.io /
+  api.wavespeed.ai. The first real reading is the logged-in walk.
+
+**The static facts** live in ONE module, `src/lib/costs/services.ts` (`SERVICES`): per service its plan, price (`kind`: monthly ·
+usage · free · payg · prepaid · unknown), what it's for, one short note, the billing URL (static https, no account id, no token),
+which live read it has, and `asOf` ("2026-12-14" — the running-cost audit of that day; ElevenLabs' Creator $22 from
+`lib/dubbing/price.ts`'s reading of 2026-12-12). **Updating a price = one edit there** (and its `asOf`); a value nobody knows is
+`plan: null` / `{ kind: "unknown" }` → "—", never a guess. The inventory of keys is ONE module too, `src/lib/costs/appKeys.ts`
+(`APP_KEYS`: name · service · purpose · where; `APP_SETTINGS`: the names the code reads that are not secrets). A new secret in the
+code must be listed there — `npm run costs-overview:golden` A reads every env name in `src/` + `trigger.config.ts` and fails on one
+in neither list.
+
+**No value is ever returned.** The route answers `{ month: { subscriptionsUsd, subscriptionCount, approx, asOf }, services: [{ id,
+name, plan, price, monthlyUsd, purpose, note, billingUrl, asOf, now }], keys: [{ name, service, purpose, where, set }], at }`
+(`private, no-store`). A key row is presence ONLY — `Boolean(env[name]?.trim())`: no value, no hash, no first or last characters;
+nothing is logged. The account's provider keys are decrypted only to make the reads and never leave the server (the answer carries
+the key's name and `····last4`, as Settings › API keys does). A failure answers words, never an error's text.
+
 ## The words that point here
 Every key-related sentence says **Settings › Keys**: the run sheet's "No key saved · add one in Settings › Keys", the Models page's and the
 Playground's no-key lines, `providers.noKeysText` ("No OpenRouter key on this account — add one in Settings › Keys." — `NO_KEYS_TEXT_RE`
@@ -182,7 +246,10 @@ path `/settings#hub` (`hubOauth.HUB_RETURN_DEFAULT`, the start link `?return=/se
 → `/login?next=/settings`. The spend's words ("This week", the Costs page's rules, "History and Costs keep them") stay on Costs.
 
 ## Proven offline
-`npm run team:golden` N (SR1 — API keys per role: the tables, the add row, no full key; the frame's sections per seat, the hash →
+`npm run costs-overview:golden` (SR4 — the key inventory against every env name the code reads, planted misses; presence only;
+the static facts and their words; the live reads on fixture answers; the 3 s timeout, the parallel reads, the cache; the route
+through the session gate: 401, a manager's 403, an owner's answer with no env value, no provider key, no ciphertext; the frame's
+Costs row per seat; the view; the month's number = the Costs page's; the CSS); `npm run team:golden` N (SR1 — API keys per role: the tables, the add row, no full key; the frame's sections per seat, the hash →
 section, the sidebar's rows; Costs without the boxes), O (the profile route through the fake session: 401, the actor's row, the rule,
 the 409s incl. a synthetic login's local part, the race, forgetSession, the cap; AccountView's rows incl. the team line and the cap's
 bar; Account first and ungated), H (the account menu: no Connect row, the shared sign-out), K (isMemberActor by role; an owner seat in a

@@ -4,7 +4,7 @@
 // the range (Week ∣ Month), Download CSV; three stats (what the range cost per provider; what is left on the Atlas key +
 // "About N more Wan videos at this week’s rate"; one Wan video — a stat with no data is hidden, never "$0.00"); By day
 // with the peak's run; By workflow / By character. Every figure comes from ONE read of the completed generations since
-// the earliest day either range needs (useCostLedger: the key line = params.atlasUsd, an upscale's estimate when
+// the earliest day either range needs (useCostLedger, costLedger.ts: the key line = params.atlasUsd, an upscale's estimate when
 // unstamped; the app line = rowUsd), the words from costsModel.ts. The credits billing mode keeps its packs page
 // (dev-mode-only, below). An old /credits#keys · #connect · #hub · #members link is sent on to /settings (the query and
 // the anchor kept — costsModel.settingsRedirectOf).
@@ -17,65 +17,18 @@ import SpendChip from "@/components/costs/SpendChip";
 import { Group } from "@/components/ui/Group";
 import { Hint } from "@/components/ui/fields";
 import { createClient } from "@/lib/supabase/client";
-import { pageAll } from "@/lib/pageAll";
 import { useCredits } from "@/lib/useCredits";
 import { useKeyMeta } from "@/components/shell/KeyMeta";
 import { useAmbient } from "@/components/shell/Ambient";
 import Segmented from "@/components/shell/Segmented";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { LEDGER_GEN_COLS, LEDGER_RUN_COLS, costRowOf, ledgerCharactersOf, ledgerRunIdOf, type LedgerGen, type LedgerRun } from "@/lib/costLedger";
-import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { loadAtlasBalancesIfStale, useAtlasBalances } from "@/lib/useAtlasBalances";
 import type { KeyState } from "@/lib/atlasKeys";
 import { BILLING_MODE } from "@/lib/pricing";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { COSTS_COPY, costsCsv, costsView, ledgerSince, settingsRedirectOf, type CostRow, type CostsView, type Range } from "@/components/costs/costsModel";
-
-// ── the ledger: one read, every figure derives from it ──
-
-function useCostLedger(): CostRow[] | null {
-  const [rows, setRows] = useState<CostRow[] | null>(null);
-  useEffect(() => {
-    let on = true;
-    const load = async () => {
-      const sb = createClient();
-      const since = new Date(ledgerSince(Date.now())).toISOString();
-      // paged past the PostgREST 1,000-row clamp; archived rows are not counted
-      const gens = await pageAll<LedgerGen>((from, to) =>
-        sb
-          .from("generations")
-          .select(LEDGER_GEN_COLS)
-          .eq("status", "completed")
-          .is("archived_at", null)
-          .gte("created_at", since)
-          .order("created_at", { ascending: false })
-          .range(from, to)
-          .returns<LedgerGen[]>(),
-      );
-      // the workflow runs the rows came from (a batch child names its parent): the workflow's name, the character
-      const runIds = [...new Set(gens.map(ledgerRunIdOf).filter(Boolean))];
-      const runs = new Map<string, LedgerRun>();
-      for (let i = 0; i < runIds.length; i += 150) {
-        const { data } = await sb.from("workflow_runs").select(LEDGER_RUN_COLS).in("id", runIds.slice(i, i + 150));
-        for (const r of (data ?? []) as unknown as LedgerRun[]) runs.set(r.id, r);
-      }
-      const chars = await fetchCharacters().catch(() => []);
-      // the rows → the ledger (lib/costLedger.ts — the one money rule; Settings › Activity's runs export reads it too)
-      const idx = ledgerCharactersOf(chars.map((c) => ({ id: c.id, name: c.name, avatar: characterAvatar(c) })));
-      const out: CostRow[] = gens.map((g) => costRowOf(g, runs.get(ledgerRunIdOf(g)), idx));
-      if (on) setRows(out);
-    };
-    void load();
-    // the chip's cadence: work that lands (submit / refund) refreshes the page too
-    const onChange = () => void load();
-    window.addEventListener("credits-changed", onChange);
-    return () => {
-      on = false;
-      window.removeEventListener("credits-changed", onChange);
-    };
-  }, []);
-  return rows;
-}
+import { COSTS_COPY, costsCsv, costsView, settingsRedirectOf, type CostsView, type Range } from "@/components/costs/costsModel";
+// the ledger (one read, every figure derives from it) is costLedger.ts — Settings › Costs reads the same one
+import { useCostLedger } from "@/components/costs/costLedger";
 
 /** the active key's balance (the Keys box's read; null = no key, or not read yet) */
 function activeBalance(meta: KeyState | null, byId: Readonly<Record<string, { ok: boolean; balance?: number }>>): { usd: number; last4: string } | null {

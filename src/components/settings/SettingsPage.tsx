@@ -1,14 +1,17 @@
 "use client";
 
 // Settings `/settings` (docs/SETTINGS.md; the 2026-12-15 redesign, SR1): the page's FRAME. A left sidebar ("Settings" in
-// the 60 px title row, then one 32 px row per section + Costs → /credits) and the active section filling the rest. Each
-// section draws its own head and body (SectionHead.tsx); the frame only picks which one is mounted.
+// the 60 px title row, then one 32 px row per section — a seat without the Costs section gets a last row Costs → /credits)
+// and the active section filling the rest. Each section draws its own head and body (SectionHead.tsx); the frame only
+// picks which one is mounted.
 //   #account  (the default with no hash)  AccountSection      everyone
 //   #keys                                 KeysSection         everyone (a manager reads them)
 //   #connect  (also #hub)                 ConnectionsSection  everyone (each person's own connector + Trend Hub)
 //   #members  (also #team)                TeamSection         an OWNER seat inside a team (team mode + the role)
 //   #activity                             ActivitySection     an owner (the account's own, or an owner seat)
-// A hash a seat may not open (a manager's #members / #activity) or does not know opens Account. The hash is the section, so
+//   #costs                                CostsSection        an owner (SR4: what the app costs — the month, the services,
+//                                                             the keys the app uses; a manager keeps the row → /credits)
+// A hash a seat may not open (a manager's #members / #activity / #costs) or does not know opens Account. The hash is the section, so
 // every link that points here keeps working (the no-key words' /settings#keys, the 428's /settings#hub, the Trend Hub
 // sign-in's /settings?hub=<notice>#hub, an old /credits#… sent on by Costs). A hash change switches the section in place.
 // The phone (useIsPhone): no sidebar — /settings with no hash is the list of sections (44 px rows); a section is a pushed
@@ -22,6 +25,7 @@ import { KeysSection } from "@/components/settings/KeysSection";
 import { ConnectionsSection } from "@/components/settings/ConnectionsSection";
 import { TeamSection } from "@/components/settings/team/TeamSection";
 import { ActivitySection } from "@/components/settings/activity/ActivitySection";
+import { CostsSection } from "@/components/settings/costs/CostsSection";
 import { usePushedStrip } from "@/components/shell/phoneSlots";
 import type { TeamRole } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
@@ -32,7 +36,7 @@ export const SETTINGS_COPY = {
   costs: "Costs",
 } as const;
 
-export type SectionId = "account" | "keys" | "connect" | "members" | "activity";
+export type SectionId = "account" | "keys" | "connect" | "members" | "activity" | "costs";
 
 /** The sections in the sidebar's order: the hashes that open each (the first is its own; the rest older words that still
  *  land on it), the label, who sees it. */
@@ -42,11 +46,13 @@ export const SETTINGS_SECTIONS: readonly { id: SectionId; hashes: readonly strin
   { id: "connect", hashes: ["connect", "hub"], label: "Connections" },
   { id: "members", hashes: ["members", "team"], label: "Team", owner: true, team: true },
   { id: "activity", hashes: ["activity"], label: "Activity", owner: true },
+  { id: "costs", hashes: ["costs"], label: "Costs", owner: true },
 ];
 
 type Seat = { role: TeamRole; mode: boolean };
 
-/** The sections a seat sees: a manager Account · API keys · Connections; an owner those + Activity, + Team in a team. */
+/** The sections a seat sees: a manager Account · API keys · Connections; an owner those + Activity and Costs, + Team in a
+ *  team. */
 export function sectionsFor(seat: Seat): SectionId[] {
   const owner = seat.role === "owner";
   return SETTINGS_SECTIONS.filter((s) => (!s.owner || owner) && (!s.team || seat.mode)).map((s) => s.id);
@@ -139,7 +145,8 @@ function Chevron() {
   );
 }
 
-/** One row per section the seat sees, then Costs. The sidebar's (desktop, 32 px) and the phone's list (44 px) alike. */
+/** One row per section the seat sees — Costs last (an owner's section; a seat without it: the link to /credits). The
+ *  sidebar's (desktop, 32 px) and the phone's list (44 px) alike. */
 function Rows({ ids, current, count, phone }: { ids: SectionId[]; current: SectionId | null; count: number | null; phone: boolean }) {
   return (
     <>
@@ -151,11 +158,13 @@ function Rows({ ids, current, count, phone }: { ids: SectionId[]; current: Secti
           {phone ? <Chevron /> : null}
         </Link>
       ))}
-      <Link href="/credits" className="se-row" data-settings-row="costs">
-        <Icon of="costs" />
-        <span className="se-label">{SETTINGS_COPY.costs}</span>
-        {phone ? <Chevron /> : null}
-      </Link>
+      {!ids.includes("costs") && (
+        <Link href="/credits" className="se-row" data-settings-row="costs">
+          <Icon of="costs" />
+          <span className="se-label">{SETTINGS_COPY.costs}</span>
+          {phone ? <Chevron /> : null}
+        </Link>
+      )}
     </>
   );
 }
@@ -166,6 +175,7 @@ function Section({ id, meId }: { id: SectionId; meId: string }) {
   if (id === "connect") return <ConnectionsSection />;
   if (id === "members") return <TeamSection meId={meId} />;
   if (id === "activity") return <ActivitySection />;
+  if (id === "costs") return <CostsSection />;
   return <AccountSection />;
 }
 

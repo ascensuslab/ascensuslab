@@ -1,0 +1,54 @@
+/* Settings › Costs (SR4, 2026-12-15 — CostsSection.tsx): the month's tiles, the services table, the keys table. The head, the
+   group labels and the panels are section.css's (.sx-*); the buttons, tags, mono and tabular helpers settings.css's (.se-*).
+   Tokens only (src/app/hairline.css) — light and dark from the same rules. Loaded by src/app/(app)/settings/page.tsx. */
+
+/* ── this month: four tiles in a row (2 per row on the phone), tabular figures ── */
+.cx-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+/* a narrow desktop window (the sidebar takes 220): two per row before the figures would be cut */
+@media (max-width:1099px){.cx-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cx-tile{display:flex;flex-direction:column;gap:6px;padding:14px 16px;min-width:0}
+.cx-tlabel{font-size:12px;font-weight:600;color:var(--m-mute)}
+.cx-val{font-size:22px;font-weight:600;letter-spacing:-0.01em;line-height:1.15;color:var(--m-ink);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cx-val.se-mute{color:var(--m-mute)}
+.cx-tsub{font-size:12px;color:var(--m-mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cx-tile .cx-now{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.cx-meta{font-size:12px;color:var(--m-mute);white-space:nowrap}
+/* a link inside a sentence is underlined (DESIGN.md); the frame's `.se-page a` takes the underline off every other link */
+.se-page a.cx-link{color:var(--m-ink);text-decoration:underline}
+
+/* ── the tables: hairline rows (52), the header 34, a horizontal scroll when the column is narrow ── */
+.cx-table{overflow-x:auto}
+.cx-tr{box-sizing:border-box;display:grid;gap:12px;align-items:center;min-height:52px;padding:8px 12px;box-shadow:inset 0 -1px 0 var(--m-edge);font-size:12.5px}
+.cx-tr:last-child{box-shadow:none}
+.cx-tr.cx-th{min-height:34px;padding:0 12px;font-size:11.5px;font-weight:600;color:var(--m-mute)}
+.cx-tr > span{min-width:0}
+.cx-svc{grid-template-columns:minmax(120px,1fr) minmax(110px,.9fr) minmax(150px,1.2fr) minmax(150px,1.2fr) minmax(170px,1.3fr) 84px;min-width:900px}
+.cx-key{grid-template-columns:minmax(230px,1.3fr) minmax(150px,1fr) minmax(200px,1.6fr) 110px;min-width:760px}
+.c-sname b{display:block;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-price,.c-ksvc{display:flex;flex-direction:column;gap:2px}
+.c-now .cx-now{display:flex;flex-direction:column;gap:2px}
+.c-now .cx-now.se-fail{flex-direction:row}
+.c-bill{display:flex;justify-content:flex-end}
+.c-bill .se-btn{gap:5px}
+.c-kname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--m-ink)}
+
+/* ── the phone (below 700): the tiles 2 per row; a table row stacks (the name over its reading), 44 px targets ── */
+.se-page.phone .cx-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.se-page.phone .cx-tile{padding:12px 14px}
+.se-page.phone .cx-val{font-size:19px}
+.se-page.phone .cx-meta{display:none}
+.se-page.phone .cx-tr{min-width:0;row-gap:4px;padding:12px;font-size:14px}
+.se-page.phone .cx-tr.cx-th{display:none}
+.se-page.phone .cx-svc{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name bill" "now bill" "price bill"}
+.se-page.phone .cx-svc .c-sname{grid-area:name}
+.se-page.phone .cx-svc .c-now{grid-area:now}
+.se-page.phone .cx-svc .c-price{grid-area:price}
+.se-page.phone .cx-svc .c-bill{grid-area:bill;align-self:start}
+.se-page.phone .cx-svc .c-plan,.se-page.phone .cx-svc .c-for,.se-page.phone .cx-svc .c-now.is-none{display:none}
+.se-page.phone .cx-svc .c-price .se-num{color:var(--m-mute)}
+.se-page.phone .cx-key{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name set" "what what"}
+.se-page.phone .cx-key .c-kname{grid-area:name;font-size:13px}
+.se-page.phone .cx-key .c-kset{grid-area:set}
+.se-page.phone .cx-key .c-kwhat{grid-area:what}
+.se-page.phone .cx-key .c-ksvc{display:none}
+.se-page.phone a.cx-link{display:inline-flex;align-items:center;min-height:44px}

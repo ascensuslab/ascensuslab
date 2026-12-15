@@ -25,7 +25,7 @@
 //      person); the models in words; the status words; the person filter; the cap
 //   G  the People list: the account's people (a removed seat too) without the team's own self row; a personal account →
 //      the person (the session's name when no self row)
-//   H  one money rule: CostsNext builds its ledger with costRowOf; useSpend re-exports the row rules (no copy)
+//   H  one money rule: the Costs ledger hook builds its rows with costRowOf; useSpend re-exports the row rules (no copy)
 //   I  the section (ActivityExportView, pure): the button follows the ticks, the dates read only but on Custom, the range's
 //      refusal, People (Everyone + the people, the picked one), the export's row (the 2 px bar, "Preparing · N events, M
 //      runs"), a failure in --m-red, the files' rows with a quiet Download, no "stay here" words; kindsOf / shareOf
@@ -419,10 +419,14 @@ section("G the People list");
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 section("H one money rule");
 {
+  // MERGE REPIN (2026-12-15, SR3 + SR4): the ledger hook left CostsNext for components/costs/costLedger.ts (SR4 — Settings › Costs
+  // reads it too); the hook builds its rows with costRowOf, and neither file carries a money rule of its own
   const costs = src("src/components/costs/CostsNext.tsx");
+  const hook = src("src/components/costs/costLedger.ts");
   const spend = src("src/lib/useSpend.ts");
-  check("H CostsNext builds its ledger with costRowOf (lib/costLedger.ts) — no money rule of its own",
-    /gens\.map\(\(g\) => costRowOf\(g, runs\.get\(ledgerRunIdOf\(g\)\), idx\)\)/.test(costs) && !/wanAtlasUsd|wanAnalysisUsd|upscaleUsdOf|rowUsd\(/.test(costs));
+  check("H the Costs ledger (CostsNext → components/costs/costLedger.ts useCostLedger) builds its rows with costRowOf (lib/costLedger.ts) — no money rule of its own",
+    /import \{ useCostLedger \} from "@\/components\/costs\/costLedger";/.test(costs) && /gens\.map\(\(g\) => costRowOf\(g, runs\.get\(ledgerRunIdOf\(g\)\), idx\)\)/.test(hook) &&
+      !/wanAtlasUsd|wanAnalysisUsd|upscaleUsdOf|rowUsd\(/.test(costs) && !/wanAtlasUsd|wanAnalysisUsd|upscaleUsdOf|rowUsd\(/.test(hook));
   check("H useSpend re-exports the row rules from lib/costLedger.ts (defined once)",
     /export \{ VIDEO_MODE_PREFIX, isVideoRow, isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd, type SpendRow \} from "@\/lib\/costLedger";/.test(spend) && !/export function rowUsd|export function isWanRow/.test(spend) &&
       !/^"use client"/.test(src("src/lib/costLedger.ts")) && /costRowOf\(r, run, idx\)/.test(src("src/lib/activityExportServer.ts")));
