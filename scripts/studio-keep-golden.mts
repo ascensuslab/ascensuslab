@@ -145,6 +145,11 @@ const A3 = describeHerRefs(aria as never);
 eq("H DG11 her three: face front, bust-up, body front, named as Her photos", A3.map((r) => [r.url.replace(S, ""), r.label]), [
   [`/characters/${ACCT}/${ARIA}/s1.png`, "Face front"], [`/characters/${ACCT}/${ARIA}/s6.png`, "Bust-up"], [`/characters/${ACCT}/${ARIA}/s8.png`, "Body front"],
 ]);
+// KU1 (the owner 12-15: "I want the default to be the knee-up instead of the full body for the third image"): her
+// knee-up 07 ("Half body") in place of her body front 08 when she has one
+eq("H KU1 her three: the third is her knee-up 07 when she has one", describeHerRefs(elena as never).slice(-1).map((r) => [r.url.replace(S, ""), r.label]), [
+  [`/characters/${ACCT}/${ELENA}/s7.png`, "Half body"],
+]);
 eq("H DG11 empty → her three; the model's cap trims them, her face first", [describeRefsOf({ refs: [], refsFor: "" }, aria as never, 8).length, describeRefsOf({ refs: [], refsFor: ELENA }, aria as never, 2).map((r) => r.label)], [3, ["Face front", "Bust-up"]]);
 eq("H DG11 emptied for her stays empty; a kept field and Nobody stay as they are", [describeRefsOf({ refs: [], refsFor: ARIA }, aria as never, 8), describeRefsOf({ refs: [{ url: "u", label: "x" }], refsFor: "" }, aria as never, 8).length, describeRefsOf({ refs: [], refsFor: "" }, null, 8)], [[], 1, []]);
 

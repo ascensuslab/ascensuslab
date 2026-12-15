@@ -56,9 +56,10 @@ export const hwControlPreview = (key: HwControl): { src: string; poster: string 
 
 // ── her pictures ───────────────────────────────────────────────────────────────────────────────────────────────────
 const same = (a: string | null | undefined, b: string) => (a ?? "").trim().toLowerCase() === b.toLowerCase();
-/** her own: her face ★ (01), her bust-up (06) and her body front (08) from her References page — OF9 (the owner 12-14
- *  08:48Z: "i rather have the references from the references page be used"); NG1 (12-15: no default shows her grey
- *  bikini pair): an empty 06 stays empty, an empty 08 falls back to her body ★ (herBustBody). The outfits are the Outfits
+/** her own: her face ★ (01), her bust-up (06) and her knee-up (07; KU1 12-15, was her body front 08) from her References
+ *  page — OF9 (the owner 12-14 08:48Z: "i rather have the references from the references page be used"); NG1 (12-15: no
+ *  default shows her grey bikini pair): an empty 06 stays empty, an empty 07 falls back to her body front 08, else her
+ *  body ★ (herBustBody). The outfits are the Outfits
  *  group's (OF1). OF6 (07:27Z): the second angle and the expressions places start empty — a picture picked or dropped
  *  there still goes in, after her face. Pure. */
 export function hwHerDefaults(c: CharacterWithAssets | null): HwRefs {

@@ -448,7 +448,8 @@ export const swapQualitiesOf = (options: readonly { value: string | number }[]):
   }));
 
 // ── her three pictures: face, bust, body — her face ★ for Seedream, then (NG1, 2026-12-15: no default shows her grey
-// bikini pair) her bust-up 06 and her body front 08, as every engine starts them (lib/characterSwap/herBody) ──
+// bikini pair) her bust-up 06 and (KU1) her knee-up 07, else her body front 08, as every engine starts them
+// (lib/characterSwap/herBody) ──
 export type HerThree = { face: string | null; bust: string | null; body: string | null };
 export function herThree(c: Pick<CharacterWithAssets, "assets"> | null): HerThree {
   if (!c) return { face: null, bust: null, body: null };
