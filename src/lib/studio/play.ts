@@ -4,7 +4,7 @@
 // it was set (params.studio, this file's stamp) and the note "Studio · <model>", so its results open here again
 // ("Open in Studio", studio/fromRow.ts). Pure: no fetch, no React.
 
-import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
+import { classicSize, offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
 import { isOwnStorageUrl } from "@/lib/media";
 import { readOrigin, type Origin } from "@/lib/originals";
 import type { WardrobeKind } from "@/lib/wardrobe";
@@ -262,7 +262,19 @@ export const SHAPE_FIELDS = ["size", "aspect_ratio", "ratio"];
 const ADAPTS_RE = /^(adaptive|auto|match[\w-]*|default|keep[\w-]*)$/i;
 
 type Opt = { value: string | number; label: string };
-type Field = { name: string; default?: unknown; options?: Opt[] };
+type Field = { name: string; default?: unknown; options?: Opt[]; ownTiers?: boolean };
+
+// PL3 (2026-12-15, Bartolic: "seedream 5.5 still doesnt have 4k, 2k 1.5k 1k … like everywhere where seedream is used it
+// must show all of this"): on a model with its own size tiers (FieldSpec.ownTiers — Seedream) "Like picture 1" can be
+// kept to one tier, "match@1.5K": picture 1's shape at that tier's size. Plain "match" = the largest of the shape, as before.
+/** "Like picture 1" kept to a tier ("match@1.5K"); none = the largest */
+export const likePictureAt = (tier: string | null | undefined): string => (tier ? `${LIKE_PICTURE}@${tier}` : LIKE_PICTURE);
+/** whether a value is "Like picture 1", kept to a tier or not */
+export const isLikePicture = (v: unknown): boolean => v === LIKE_PICTURE || (typeof v === "string" && v.startsWith(`${LIKE_PICTURE}@`) && v.length > LIKE_PICTURE.length + 1);
+/** the tier "Like picture 1" is kept to ("1.5K" of "match@1.5K"); null = none */
+export const likeTierOf = (v: unknown): string | null => (isLikePicture(v) && v !== LIKE_PICTURE ? String(v).slice(LIKE_PICTURE.length + 1) : null);
+/** an option's tier name ("4K", "2K", "1.5K", "1K"), by the field's own tiers; null = not a size */
+export const tierNameOf = (f: Pick<Field, "name" | "ownTiers">, v: unknown): string | null => classicSize(v, "image", f.name, !!f.ownTiers)?.label ?? null;
 
 /** an option's shape: "1584*2816", "1584x2816", "9:16" → width, height, width ÷ height; null = not a shape */
 export function shapeOf(v: unknown): { w: number; h: number; r: number } | null {
@@ -303,6 +315,35 @@ export function nearestShape(options: readonly Opt[], w: number, h: number): Opt
     }
   }
   return best;
+}
+
+/** PL3: the option "Like picture 1" picks — the one nearest w × h in shape (nearestShape), at `tier` when that shape has
+ *  it (else the largest of the shape); null = no shape options. Pure. */
+export function likeShapeOf(options: readonly Opt[], w: number, h: number, tier: string | null, f: Pick<Field, "name" | "ownTiers">): Opt | null {
+  const o = nearestShape(options, w, h);
+  if (!o || !tier) return o;
+  const s = shapeOf(o.value)!;
+  const key = ratioOf(s.w, s.h);
+  return options.find((x) => {
+    const t = shapeOf(x.value);
+    return !!t && ratioOf(t.w, t.h) === key && tierNameOf(f, x.value) === tier;
+  }) ?? o;
+}
+/** PL3: the tiers of the shape "Like picture 1" lands on (of every shape while there is no picture), largest first — the
+ *  Size row under Picture 1 on a model with its own tiers. Pure. */
+export function likeTiersOf(options: readonly Opt[], first: { w: number; h: number } | null | undefined, f: Pick<Field, "name" | "ownTiers">): string[] {
+  const near = first ? nearestShape(options, first.w, first.h) : null;
+  const ns = near ? shapeOf(near.value) : null;
+  const key = ns ? ratioOf(ns.w, ns.h) : null;
+  const read = options
+    .filter((o) => {
+      const t = shapeOf(o.value);
+      return !!t && (key === null || ratioOf(t.w, t.h) === key);
+    })
+    .map((o) => ({ name: tierNameOf(f, o.value), px: shapeOf(o.value)!.w * shapeOf(o.value)!.h }))
+    .filter((x): x is { name: string; px: number } => !!x.name)
+    .sort((a, b) => b.px - a.px);
+  return [...new Set(read.map((x) => x.name))];
 }
 
 /** a shape setting: one with shape options */
@@ -407,10 +448,11 @@ export function sentSettings(
       continue;
     }
     const v = own ?? (followsPicture(f) ? LIKE_PICTURE : undefined);
-    if (v !== LIKE_PICTURE) continue;
+    if (!isLikePicture(v)) continue;
     delete out[f.name];
     if (first === undefined) waiting = true;
-    const o = first ? nearestShape(f.options ?? [], first.w, first.h) : null;
+    // PL3: kept to a tier ("match@1.5K") on a model with its own tiers
+    const o = first ? likeShapeOf(f.options ?? [], first.w, first.h, likeTierOf(v), f) : null;
     if (o) out[f.name] = o.value;
   }
   return { settings: out, waiting };
@@ -425,7 +467,7 @@ export function fittingSettings(fields: readonly Field[], set: Readonly<Record<s
   for (const f of fields) {
     const v = out[f.name];
     const opts = f.options ?? [];
-    if (v === undefined || v === LIKE_PICTURE || v === LIKE_VIDEO || !opts.length) continue;
+    if (v === undefined || isLikePicture(v) || v === LIKE_VIDEO || !opts.length) continue;
     if (!opts.some((o) => String(o.value) === String(v))) delete out[f.name];
   }
   return out;

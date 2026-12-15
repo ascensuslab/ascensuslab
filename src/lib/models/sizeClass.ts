@@ -49,6 +49,12 @@ export const IMAGE_CLASSES = ["1K", "2K", "4K", "8K"] as const;
 export const VIDEO_CLASSES = ["480p", "720p", "1080p", "1440p", "4K", "8K"] as const;
 /** the picture classes' upper bounds, in megapixels (the last class has none) */
 export const IMAGE_MP = [2, 5, 20] as const;
+/** PL3 (2026-12-15, Bartolic: "like everywhere where seedream is used it must show all of this ffs"): a model whose own
+ *  sizes come in a 1.5K tier (Seedream — its schema: "the official presets of the 2k, 1.5k and 1k tiers"; the field's
+ *  `ownTiers`) names a picture of more than 2 MP up to this "1.5K", offered beside its 2K and never hidden behind it */
+export const TIER_15K_MP = 2.61;
+/** PL3: the models whose size field has its own tiers (lib/models/schema marks it `ownTiers`): Seedream's */
+export const OWN_TIER_MODELS = /^bytedance\/seedream-/;
 /** the video classes' upper bounds, as a 16:9 height in pixels */
 export const VIDEO_H = [600, 900, 1260, 1800, 3240] as const;
 
@@ -108,7 +114,7 @@ function ratioWord(w: number, h: number): string {
 
 /** one size value as people read it: { label "2K", title "2048×2048 px", base (the class alone), suffix (" upscaled",
  *  " · 60 fps"), rank (the class's order), px (its pixel count or height, to order two of one class) } — null when the value is not a size ("auto", "16:9") */
-export function classicSize(v: unknown, kind: SizeKind, field?: string): ClassicSize | null {
+export function classicSize(v: unknown, kind: SizeKind, field?: string, tiers = false): ClassicSize | null {
   const r = readSize(v, kind, field);
   if (!r) return null;
   const raw = String(v).trim();
@@ -118,8 +124,11 @@ export function classicSize(v: unknown, kind: SizeKind, field?: string): Classic
       const b = band(VIDEO_CLASSES, VIDEO_H, h, false);
       return { label: b.label, title: `${r.w}×${r.h} px`, base: b.label, suffix: "", rank: b.rank, px: r.w * r.h, ratio: ratioWord(r.w, r.h), measure: h };
     }
-    const b = band(IMAGE_CLASSES, IMAGE_MP, (r.w * r.h) / 1e6, true);
-    return { label: b.label, title: `${r.w}×${r.h} px`, base: b.label, suffix: "", rank: b.rank, px: r.w * r.h, ratio: ratioWord(r.w, r.h), measure: (r.w * r.h) / 1e6 };
+    const mp = (r.w * r.h) / 1e6;
+    // PL3: the model's own 1.5K tier
+    if (tiers && mp > IMAGE_MP[0] && mp <= TIER_15K_MP) return { label: "1.5K", title: `${r.w}×${r.h} px`, base: "1.5K", suffix: "", rank: 0.5, px: r.w * r.h, ratio: ratioWord(r.w, r.h), measure: mp };
+    const b = band(IMAGE_CLASSES, IMAGE_MP, mp, true);
+    return { label: b.label, title: `${r.w}×${r.h} px`, base: b.label, suffix: "", rank: b.rank, px: r.w * r.h, ratio: ratioWord(r.w, r.h), measure: mp };
   }
   if ("k" in r) {
     const px = Math.round(r.k * 1024) ** 2;
@@ -164,8 +173,10 @@ export function classicLabels(
   kind: SizeKind,
   field?: string,
   mode: SizeMode = "studio",
+  /** PL3: the model's own tiers (a 1.5K reads "1.5K") */
+  tiers = false,
 ): { label: string; title: string | null; detail?: string }[] {
-  const read = options.map((o) => classicSize(o.value, kind, field));
+  const read = options.map((o) => classicSize(o.value, kind, field, tiers));
   const out: { label: string; title: string | null; detail?: string }[] = options.map((o, i) => {
     const c = read[i];
     if (c) return { label: c.label, title: c.title === c.label ? null : c.title };
@@ -240,11 +251,12 @@ const TRUE_VIDEO_H: Readonly<Record<string, number>> = { "480p": 480, "720p": 72
 /** SZ1b: which options are offered — one per class in one shape, the true one, no upscale (see the header) — and, for each option,
  *  the index of the option offered in its place (itself when it is offered; an option that is not a size is always
  *  offered). Pure. */
-export function sizeChoices(options: readonly { value: unknown }[], kind: SizeKind, field?: string, mode: SizeMode = "studio"): { shown: boolean[]; keptAt: number[] } {
+export function sizeChoices(options: readonly { value: unknown }[], kind: SizeKind, field?: string, mode: SizeMode = "studio", tiers = false): { shown: boolean[]; keptAt: number[] } {
   const keptAt = options.map((_, i) => i);
   // SZ1c: the Playground offers every option of the schema — nothing hidden, every value its own
   if (mode === "playground") return { shown: keptAt.map(() => true), keptAt };
-  const read = options.map((o) => classicSize(o.value, kind, field));
+  // PL3: a 1.5K tier is a class of its own (`tiers`), so it is never one of 2K's in-between sizes
+  const read = options.map((o) => classicSize(o.value, kind, field, tiers));
   const by = new Map<string, number[]>();
   read.forEach((c, i) => {
     if (!c) return;
@@ -280,18 +292,18 @@ export function sizeChoices(options: readonly { value: unknown }[], kind: SizeKi
 }
 
 /** SZ1b: the options offered (the hidden in-between sizes left out), in their own order. Pure. */
-export function shownSizeOptions<T extends { value: unknown }>(options: readonly T[], kind: SizeKind, field?: string, mode: SizeMode = "studio"): T[] {
-  const { shown } = sizeChoices(options, kind, field, mode);
+export function shownSizeOptions<T extends { value: unknown }>(options: readonly T[], kind: SizeKind, field?: string, mode: SizeMode = "studio", tiers = false): T[] {
+  const { shown } = sizeChoices(options, kind, field, mode, tiers);
   return options.filter((_, i) => shown[i]);
 }
 
 /** SZ1b: a value as offered — a hidden option's value becomes the kept option's of its class (as that option's own
  *  value, so a number stays a number); anything else is returned as it is. Pure. */
-export function keptSizeValue<V>(options: readonly { value: unknown }[], v: V, kind: SizeKind, field?: string, mode: SizeMode = "studio"): V {
+export function keptSizeValue<V>(options: readonly { value: unknown }[], v: V, kind: SizeKind, field?: string, mode: SizeMode = "studio", tiers = false): V {
   if (v === undefined || v === null || v === "") return v;
   const at = options.findIndex((o) => String(o.value) === String(v));
   if (at < 0) return v;
-  const { keptAt } = sizeChoices(options, kind, field, mode);
+  const { keptAt } = sizeChoices(options, kind, field, mode, tiers);
   return keptAt[at] === at ? v : (options[keptAt[at]].value as V);
 }
 
@@ -310,13 +322,14 @@ export function showsOddSize(label: string): boolean {
   if (/\d[kKpP]\++/.test(label)) return true; // SZ1b: "2K+" / "720p+" are never shown
   for (const m of label.matchAll(/\b(\d+(?:\.\d+)?)([kKpP])\b/g)) {
     const name = m[2].toLowerCase() === "k" ? `${m[1]}K` : `${m[1]}p`;
-    if (!(IMAGE_CLASSES as readonly string[]).includes(name) && !(VIDEO_CLASSES as readonly string[]).includes(name)) return true;
+    // PL3: "1.5K" is a model's own tier (Seedream's), a name it gives
+    if (name !== "1.5K" && !(IMAGE_CLASSES as readonly string[]).includes(name) && !(VIDEO_CLASSES as readonly string[]).includes(name)) return true;
     if (m[2] === "k" || m[2] === "P") return true; // "4k", "720P": the classic name is written one way
   }
   return false;
 }
 
-type SizeFieldLike = { name: string; default?: unknown; options?: readonly { value: unknown }[] };
+type SizeFieldLike = { name: string; default?: unknown; options?: readonly { value: unknown }[]; ownTiers?: boolean };
 
 /** SZ1b: a setting as offered — a size / resolution field with its in-between sizes hidden and its default the kept
  *  one; any other field (or one with nothing hidden) is returned as it is. `kind` = the model's ("image" / "video"),
@@ -324,14 +337,14 @@ type SizeFieldLike = { name: string; default?: unknown; options?: readonly { val
 export function offeredSizeField<F extends SizeFieldLike>(f: F, kind?: string | null, mode: SizeMode = "studio"): F {
   if (!isSizeField(f.name) || !f.options?.length) return f;
   const k = sizeKindOf(f.options, kind);
-  const options = shownSizeOptions(f.options, k, f.name, mode);
+  const options = shownSizeOptions(f.options, k, f.name, mode, !!f.ownTiers);
   if (options.length === f.options.length) return f;
-  return { ...f, options, default: keptSizeValue(f.options, f.default, k, f.name) };
+  return { ...f, options, default: keptSizeValue(f.options, f.default, k, f.name, "studio", !!f.ownTiers) };
 }
 
 /** SZ1b: a setting's value as offered — a hidden size becomes the kept one of its class (a saved try, a template, a
  *  default: the stored value itself is never rewritten); anything else as it is. Pure. */
 export function offeredSizeValue<V>(f: SizeFieldLike, v: V, kind?: string | null, mode: SizeMode = "studio"): V {
   if (!isSizeField(f.name) || !f.options?.length) return v;
-  return keptSizeValue(f.options, v, sizeKindOf(f.options, kind), f.name, mode);
+  return keptSizeValue(f.options, v, sizeKindOf(f.options, kind), f.name, mode, !!f.ownTiers);
 }

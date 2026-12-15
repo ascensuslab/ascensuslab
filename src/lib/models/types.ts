@@ -140,6 +140,10 @@ export type FieldSpec = {
    *  frame_count / frame_duration_ms: "Only with output_format gif") — not shown and never sent otherwise
    *  (lib/models/onlyWith.ts) */
   onlyWith?: { field: string; value: string | number };
+  /** PL3 (2026-12-15, Bartolic: "like everywhere where seedream is used it must show all of this"): a size field whose
+   *  model has its own size tiers (Seedream's 4K · 2K · 1.5K · 1K presets): every tier is offered and named by it
+   *  (lib/models/sizeClass TIER_15K_MP), where the Studio's one-size-per-class rule (SZ1b) would hide its 1.5K */
+  ownTiers?: true;
 };
 
 /** A catalog entry with its schema normalised: what `model_info` answers and the form renders. */
