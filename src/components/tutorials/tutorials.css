@@ -1,78 +1,117 @@
-/* TU3 (2026-12-15) — the Tutorials page (TutorialsPage.tsx). The design kit's tokens only (docs/DESIGN.md): the 60 px
-   title row, a group label per section, 16:9 frames (radius 2, dashed = a place to add), the tick box (radius 4), quiet
-   28 px buttons, one black Save. The page scrolls inside the shell's panel (as Costs). */
+/* TU3 / TU3d (2026-12-15) — the Tutorials page (TutorialsPage.tsx): a course page. The design kit's tokens only
+   (docs/DESIGN.md): the 60 px title row; the player (the video's own shape, 16:10 for his recordings; black, radius --r-media, our own controls over its bottom —
+   white on a dark fade, as the Lightbox's); the list beside it (group labels, rows with a 16:9 still, the one on show
+   marked as a segment is). The page scrolls inside the shell's panel (as Costs); the player stays in view while the
+   list scrolls. Narrower than 1100 px: the list goes under the player. */
 .tu-page{position:absolute;inset:0;overflow:auto;padding:0 0 40px;box-sizing:border-box;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
-.tu-page button,.tu-page input{font:inherit;color:inherit}
+.tu-page button{font:inherit;color:inherit}
 .tu-title{height:60px;display:flex;align-items:center;gap:12px;padding:0 16px;box-sizing:border-box;box-shadow:inset 0 -1px 0 var(--m-edge)}
 .tu-title .t{margin:0;font-size:20px;font-weight:600;letter-spacing:-0.015em}
-.tu-title .m{font-size:12.5px;color:var(--m-mute);padding-top:3px;white-space:nowrap}
 .tu-note{margin:16px 16px 0;font-size:12.5px;color:var(--m-red)}
-.tu-body{display:flex;flex-direction:column;gap:28px;padding:20px 16px 0}
-.tu-sec{display:flex;flex-direction:column;gap:12px}
-.tu-h{margin:0;font-size:12px;font-weight:600;color:var(--m-mute)}
-.tu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:20px 16px}
-.tu-slot{display:flex;flex-direction:column;gap:8px;min-width:0}
+.tu-body{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start;padding:20px 16px 0}
+.tu-main{position:sticky;top:20px;min-width:0}
 
-/* the frame: 16:9; recorded = dark with the play button, to record / later = the dashed place to add */
-.tu-frame{position:relative;aspect-ratio:16/9;box-sizing:border-box;border-radius:var(--r-media);overflow:hidden;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:12px;padding:16px}
-.tu-frame.on{background:#000;padding:0;box-shadow:var(--m-lift)}
-.tu-frame.empty{border:1px dashed var(--m-edge-2);background:var(--m-glass);color:var(--m-mute)}
-.tu-frame iframe,.tu-frame video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
-.tu-play{appearance:none;width:48px;height:48px;padding:0;border:0;border-radius:var(--r-pop);background:rgba(255,255,255,.2);color:#fff;
-  display:flex;align-items:center;justify-content:center;cursor:pointer}
-.tu-play:hover{background:rgba(255,255,255,.28)}
-.tu-change{appearance:none;position:absolute;right:8px;bottom:8px;height:var(--h-ctl-sm);padding:0 10px;border:0;border-radius:var(--r-ctl);
-  background:rgba(255,255,255,.16);color:#fff;font-size:12px;font-weight:500;cursor:pointer}
-.tu-page .tu-change{color:#fff}
-.tu-change:hover{background:rgba(255,255,255,.26)}
-.tu-btn{appearance:none;height:var(--h-ctl);padding:0 12px;border:0;border-radius:var(--r-ctl);background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
-  font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap}
-.tu-page .tu-btn{color:var(--m-ink)}
-.tu-btn:hover{background:var(--m-glass-2)}
-.tu-btn:disabled{opacity:.5;cursor:default}
-.tu-btn.main{background:var(--m-btn);box-shadow:none;font-weight:600}
-.tu-page .tu-btn.main{color:var(--m-on-btn)}
-.tu-btn.main:hover{background:var(--m-btn)}
-.tu-not{font-size:12.5px}
+/* the screen: 16:9, never taller than the window leaves room for */
+.tu-screen{--ar:1.6;position:relative;width:100%;max-width:calc((100vh - 230px) * var(--ar));aspect-ratio:var(--ar);box-sizing:border-box;border-radius:var(--r-media);
+  overflow:hidden;background:#000;box-shadow:var(--m-lift);color:#fff;user-select:none;-webkit-user-select:none}
+.tu-screen video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:block}
+.tu-blank{display:flex;align-items:center;justify-content:center;background:var(--m-glass);box-shadow:none;border:1px dashed var(--m-edge-2);
+  color:var(--m-mute);font-size:12.5px}
+.tu-player.idle{cursor:none}
+.tu-player:fullscreen{max-width:none;width:100vw;height:100vh;aspect-ratio:auto;border-radius:0}
 
-/* an owner's "Add tutorial" tile at the end of a section */
-.tu-page .tu-new{appearance:none;width:100%;font-size:12.5px;font-weight:500;cursor:pointer;color:var(--m-mute)}
-.tu-page .tu-new:hover{background:var(--m-glass-2);color:var(--m-ink)}
-.tu-still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.75}
-.tu-frame.on .tu-play,.tu-frame.on .tu-change{z-index:1}
+/* the big play button before the first press */
+.tu-page .tu-big{appearance:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:72px;height:72px;padding:0 0 0 4px;border:0;
+  border-radius:var(--r-pop);background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;display:flex;
+  align-items:center;justify-content:center;cursor:pointer;box-sizing:border-box}
+.tu-page .tu-big:hover{background:rgba(0,0,0,.66)}
 
-/* the dialog (the app's .rs-dialog glass): Title · One line · Section · Video, then Remove · Cancel · Save */
-.rs-dialog.tu-dlg{width:420px;max-width:calc(100vw - 32px);box-sizing:border-box;display:flex;flex-direction:column;gap:12px;color:var(--m-ink);font-family:var(--font-ui);font-size:13px}
-.rs-dialog.tu-dlg h3{margin:0}
-.tu-field{display:flex;flex-direction:column;gap:6px}
-.tu-field>span,.tu-field>label{font-size:12px;font-weight:600}
-.tu-field input,.tu-field select{height:var(--h-ctl);box-sizing:border-box;border:0;border-radius:var(--r-ctl);padding:0 10px;background:var(--m-glass-3);
-  box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:12.5px;color:var(--m-ink);outline:none;min-width:0}
-.tu-field input:focus-visible,.tu-field select:focus-visible{box-shadow:inset 0 0 0 1.5px var(--m-blue)}
-.tu-field input:disabled{opacity:.6}
-.tu-up{display:flex;align-items:center;gap:8px}
-.tu-ok{font-size:11.5px;color:var(--m-green)}
-.tu-err{margin:0;font-size:11.5px;color:var(--m-red)}
-.tu-acts{display:flex;align-items:center;gap:6px;margin-top:4px}
+/* the controls: the bar, then one row */
+.tu-ctl{position:absolute;left:0;right:0;bottom:0;padding:32px 10px 8px;background:linear-gradient(to top,rgba(0,0,0,.72),rgba(0,0,0,.28) 60%,transparent);
+  display:flex;flex-direction:column;gap:4px;transition:opacity .2s}
+.tu-player.idle .tu-ctl{opacity:0;pointer-events:none}
+.tu-bar{position:relative;height:16px;display:flex;align-items:center;cursor:pointer;touch-action:none;margin:0 4px}
+.tu-bar-in{position:relative;flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.26);transition:height .12s}
+.tu-bar:hover .tu-bar-in{height:6px}
+.tu-bar-in i{position:absolute;left:0;top:0;bottom:0;border-radius:2px}
+.tu-bar-in .ld{background:rgba(255,255,255,.36)}
+.tu-bar-in .pl{background:#fff}
+.tu-bar-in .kn{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;opacity:0;transition:opacity .12s}
+.tu-bar:hover .kn{opacity:1}
+.tu-bar-in .cm{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:rgba(0,0,0,.7)}
+.tu-tip{position:absolute;bottom:20px;transform:translateX(-50%);padding:3px 6px;border-radius:var(--r-icon);background:rgba(0,0,0,.8);font-size:11.5px;
+  white-space:nowrap;pointer-events:none;display:flex;gap:6px}
+.tu-tip .c{font-weight:600}
+.tu-ctl-row{display:flex;align-items:center;gap:2px;height:34px}
+.tu-page .tu-b{appearance:none;height:32px;min-width:32px;padding:0;border:0;border-radius:var(--r-ctl);background:transparent;color:#fff;display:flex;
+  align-items:center;justify-content:center;cursor:pointer;flex:none}
+.tu-page .tu-b:hover{background:rgba(255,255,255,.14)}
+.tu-page .tu-speed{padding:0 8px;font-size:12.5px;font-weight:600}
+.tu-tm{margin-left:8px;font-size:12.5px;white-space:nowrap}
 .tu-sp{flex:1}
-.tu-dlg .tu-btn{color:var(--m-ink)}
-.tu-dlg .tu-btn.main{color:var(--m-on-btn)}
-.tu-dlg .tu-btn.danger{color:var(--m-red)}
+.tu-vol{display:flex;align-items:center}
+.tu-vol input{width:72px;margin:0 8px 0 2px;accent-color:#fff;cursor:pointer}
 
-/* under the frame: the tick, the title, the state word; one line */
-.tu-line{display:flex;align-items:center;gap:8px;min-height:20px}
-.tu-tick{width:16px;height:16px;flex:none;box-sizing:border-box;border-radius:var(--r-icon);box-shadow:inset 0 0 0 1.5px var(--m-edge-2)}
-.tu-tick.on{background:var(--m-green);box-shadow:none;color:#fff;display:flex;align-items:center;justify-content:center}
-.tu-name{margin:0;flex:1;min-width:0;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tu-state{flex:none;font-size:11.5px;font-weight:500;color:var(--m-mute)}
-.tu-state.on{color:var(--m-green)}
-.tu-sub{margin:0;font-size:12.5px;line-height:1.4;color:var(--m-mute)}
+/* over the picture: the end (Up next · Play again) or a failure */
+.tu-over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.6)}
+.tu-fail{margin:0;font-size:13px}
+.tu-page .tu-next{appearance:none;border:0;padding:12px;border-radius:var(--r-pop);background:rgba(255,255,255,.12);color:#fff;text-align:left;cursor:pointer;
+  display:flex;flex-direction:column;gap:8px;max-width:min(420px,80%)}
+.tu-page .tu-next:hover{background:rgba(255,255,255,.2)}
+.tu-next-l{font-size:11.5px;font-weight:600;color:rgba(255,255,255,.7)}
+.tu-next-c{display:flex;align-items:center;gap:12px;min-width:0}
+.tu-next-t{font-size:15px;font-weight:600;min-width:0}
+.tu-page .tu-again{appearance:none;height:var(--h-ctl);padding:0 12px;border:0;border-radius:var(--r-ctl);background:transparent;color:#fff;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;cursor:pointer}
+.tu-page .tu-again:hover{background:rgba(255,255,255,.12)}
 
-/* the phone: the strip names the page (a pushed screen), so the title row keeps only the count */
+/* under the player: the title and its section */
+.tu-now{display:flex;align-items:baseline;gap:10px;margin-top:14px;min-width:0}
+.tu-now-t{margin:0;font-size:18px;font-weight:600;letter-spacing:-0.01em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tu-now-s{font-size:12.5px;color:var(--m-mute);white-space:nowrap}
+
+/* the list */
+.tu-list{display:flex;flex-direction:column;gap:20px;min-width:0}
+.tu-sec{display:flex;flex-direction:column;gap:2px}
+.tu-h{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--m-mute)}
+.tu-page .tu-row{appearance:none;display:flex;align-items:center;gap:12px;width:100%;padding:6px;border:0;border-radius:var(--r-row);background:transparent;
+  text-align:left;cursor:pointer;box-sizing:border-box;min-width:0}
+.tu-page .tu-row:hover{background:var(--m-glass-2)}
+.tu-page .tu-row.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.tu-page .tu-row.off{cursor:default}
+.tu-page .tu-row.off:hover{background:transparent}
+.tu-th{position:relative;flex:none;width:128px;aspect-ratio:16/10;border-radius:var(--r-thumb);overflow:hidden;background:#000;display:block}
+.tu-th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tu-th .d{position:absolute;right:4px;bottom:4px;padding:1px 4px;border-radius:3px;background:rgba(0,0,0,.75);color:#fff;font-size:11px;font-weight:500}
+.tu-th.empty{background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.tu-next .tu-th{width:120px}
+.tu-rt{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:13px;font-weight:500;color:var(--m-ink)}
+.tu-row.on .tu-rt{font-weight:600}
+.tu-row.off .tu-rt{color:var(--m-mute)}
+.tu-rt small{font-size:11.5px;font-weight:400;color:var(--m-mute)}
+/* a joined video's chapters, under its row */
+.tu-chs{list-style:none;margin:0 0 4px;padding:0 0 0 146px;display:flex;flex-direction:column}
+.tu-page .tu-ch{appearance:none;display:flex;align-items:center;gap:8px;width:100%;height:var(--h-ctl);padding:0 8px;border:0;border-radius:var(--r-ctl);
+  background:transparent;text-align:left;font-size:12.5px;color:var(--m-mute);cursor:pointer;box-sizing:border-box}
+.tu-page .tu-ch:hover{background:var(--m-glass-2);color:var(--m-ink)}
+.tu-page .tu-ch.on{color:var(--m-ink);font-weight:600}
+.tu-ch .tnum{min-width:34px;font-size:11.5px}
+
+@media (max-width:1099px){
+  .tu-body{grid-template-columns:minmax(0,1fr)}
+  .tu-main{position:static}
+  .tu-screen{max-width:none}
+}
+/* the phone: the strip names the page; the player edge to edge; rows 44 px or more */
 @media (max-width:699px){
-  .tu-title{height:44px}
-  .tu-title .t{display:none}
-  .tu-field input,.tu-field select{height:44px;font-size:16px}
-  .tu-btn{height:44px}
+  .tu-title{display:none}
+  .tu-body{padding:0 0 0;gap:16px}
+  .tu-screen{border-radius:0;box-shadow:none}
+  .tu-now{margin:12px 16px 0}
+  .tu-list{padding:0 10px}
+  .tu-vol input{display:none}
+  .tu-th{width:112px}
+  .tu-chs{padding-left:130px}
+  .tu-page .tu-ch{height:36px}
+  .tu-page .tu-big{width:56px;height:56px}
 }

@@ -1,165 +1,145 @@
-// TU3 (2026-12-15 — Bartolic: "all tutorials should have a page", "make me a checkmark on what videos i need to make";
-// TU3b the same day: "it should be just flexible how many videos I want to have"). The Tutorials page's list and the
-// link rules. Pure — shared by the page (components/tutorials/TutorialsPage.tsx), the store (videosStore.ts) and the
-// golden (scripts/tutorials-golden.mts).
-// - TUTORIAL_SECTIONS = the page's parts, in order: the app's pages, the Image Studio, the Video Studio, Later (shown,
-//   never counted: the Claude connector waits for a proper connector).
-// - TUTORIAL_PLAN = the videos he listed (12-15 03:47Z), the page's list until an owner first changes it; from then the
-//   list is the owners' own (videosStore.ts): any number of tutorials per section, each a title, one line and a video.
-// - A tutorial's video is ONE link: a Loom or YouTube page, or a video file on our own storage (an owner can upload one
-//   from the page). embedOf turns it into what the page plays; anything else is refused.
-// - recordedOf = the title row's "N of M recorded" (the checklist: a tutorial with a video is ticked; Later not counted).
+// TU3 (2026-12-15 — Bartolic: "all tutorials should have a page"). The Tutorials page's list and its rules. Pure —
+// shared by the page (components/tutorials/TutorialsPage.tsx), the store (videosStore.ts) and the golden
+// (scripts/tutorials-golden.mts).
+// TU3d (12-15 06:39Z, his look at the live page): "remove the checkboxes", "just the title is good enough", nobody adds
+// a video on the page ("it should be added internally"), no Add tutorial, no Claude connector, the ones not recorded yet
+// say so, and "we need a better player". So:
+// - TUTORIAL_SECTIONS = the page's parts, in order: the app's pages, the Image Studio, the Video Studio.
+// - A tutorial = a title, its section, its place, and a video file on OUR storage (fileOf), or none yet. Its length
+//   (seconds) is kept with it when known (the playlist shows it); the player reads the real one from the file.
+// - Chapters: a video that joins two topics (his "add some parts together", e.g. Media then Playground) names where
+//   each part starts; the list shows them under the tutorial (a press jumps there) and the player's bar marks them.
+// - The list is added internally (rows written by us, videosStore.ts); TUTORIAL_PLAN is shown while there are none.
 
-export type TutorialSectionKey = "app" | "image" | "video" | "later";
+export type TutorialSectionKey = "app" | "image" | "video";
 export const TUTORIAL_SECTIONS: readonly { key: TutorialSectionKey; label: string }[] = [
   { key: "app", label: "The app" },
   { key: "image", label: "Image Studio" },
   { key: "video", label: "Video Studio" },
-  { key: "later", label: "Later" },
 ];
 export const isSectionKey = (v: unknown): v is TutorialSectionKey => TUTORIAL_SECTIONS.some((s) => s.key === v);
 
-/** one tutorial as the page shows it. `id` = its row (a uuid) once the owners' list exists, else its plan key. */
-export type Tutorial = { id: string; section: TutorialSectionKey; title: string; sub: string; url: string | null; order: number };
+/** one tutorial as the page shows it. `id` = its row (a uuid), or its plan key while the list is the plan.
+ *  `url` = its video on our storage (null = not recorded yet); `seconds` = its length when known (0 = not known). */
+export type Chapter = { at: number; title: string };
+export type Tutorial = { id: string; section: TutorialSectionKey; title: string; url: string | null; order: number; seconds: number; chapters: Chapter[] };
 
-const plan = (id: string, section: TutorialSectionKey, order: number, title: string, sub: string): Tutorial => ({ id, section, title, sub, url: null, order });
-/** the videos he listed (12-15), in his order */
+const plan = (id: string, section: TutorialSectionKey, order: number, title: string): Tutorial => ({ id, section, title, url: null, order, seconds: 0, chapters: [] });
+
+/** a tutorial's chapters, checked: each a start (seconds, 0 or more) and a title (trimmed, 80 characters at most), in
+ *  order of their start, one per start; fewer than two = none (one chapter is the video itself) */
+export function chaptersOf(v: unknown): Chapter[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<number>();
+  const out: Chapter[] = [];
+  for (const c of v.slice(0, 50)) {
+    const at = (c as { at?: unknown })?.at;
+    const title = (c as { title?: unknown })?.title;
+    if (typeof at !== "number" || !Number.isFinite(at) || at < 0 || typeof title !== "string") continue;
+    const t = title.trim().replace(/\s+/g, " ").slice(0, 80);
+    const s = Math.round(at * 10) / 10;
+    if (!t || seen.has(s)) continue;
+    seen.add(s);
+    out.push({ at: s, title: t });
+  }
+  out.sort((a, b) => a.at - b.at);
+  return out.length >= 2 ? out : [];
+}
+
+/** the chapter playing at `time` (the last one started), null = none */
+export function chapterAt(chapters: readonly Chapter[], time: number): Chapter | null {
+  let on: Chapter | null = null;
+  for (const c of chapters) if (c.at <= time + 0.05) on = c;
+  return on;
+}
+/** the videos he listed (12-15), in his order — the page's list until the rows exist */
 export const TUTORIAL_PLAN: readonly Tutorial[] = [
-  plan("trending", "app", 10, "Trending Hub", "Finding reels and posts, the filters, bringing them to the Studio"),
-  plan("studio", "app", 20, "Studio", "Sessions, the bar, Output and Save"),
-  plan("media", "app", 30, "Media", "Characters · Saved · Library · History · All generations · Trash"),
-  plan("playground", "app", 40, "Playground", "Every model, raw, with all its settings"),
-  plan("pose-control", "image", 10, "Pose control", "Custom engine"),
-  plan("describe-generate", "image", 20, "Describe & generate", "Custom engine"),
-  plan("picture-models", "image", 30, "Picture models", "The standalone picture models, together in one video"),
-  plan("motion-control", "video", 10, "Motion control", "Custom engine"),
-  plan("video-models", "video", 20, "Video models", "The standalone video models, together in one video"),
-  plan("claude-connector", "later", 10, "Claude connector", "A full tutorial once the new connector is built"),
+  plan("trending", "app", 10, "Trending Hub"),
+  plan("studio", "app", 20, "Studio"),
+  plan("media", "app", 30, "Media"),
+  plan("playground", "app", 40, "Playground"),
+  plan("pose-control", "image", 10, "Pose control"),
+  plan("describe-generate", "image", 20, "Describe & generate"),
+  plan("picture-models", "image", 30, "Picture models"),
+  plan("motion-control", "video", 10, "Motion control"),
+  plan("video-models", "video", 20, "Video models"),
 ];
-export const isPlanKey = (v: unknown): boolean => TUTORIAL_PLAN.some((t) => t.id === v);
 
-/** the list in sections, each in its order (a section with nothing in it stays, so an owner can add to it) */
+/** the list in sections, each in its order; a section with nothing in it is left out */
 export function sectionsOf(list: readonly Tutorial[]): { key: TutorialSectionKey; label: string; items: Tutorial[] }[] {
   return TUTORIAL_SECTIONS.map((s) => ({
     ...s,
     items: list.filter((t) => t.section === s.key).sort((a, b) => a.order - b.order || a.title.localeCompare(b.title)),
-  }));
+  })).filter((s) => s.items.length > 0);
 }
 
-/** the title row's count: every tutorial outside Later, and how many have a video */
-export function recordedOf(list: readonly Tutorial[]): { done: number; total: number } {
-  const open = list.filter((t) => t.section !== "later");
-  return { done: open.filter((t) => !!t.url).length, total: open.length };
+/** the list in the page's order (section by section) — the player's Next follows it */
+export const inOrder = (list: readonly Tutorial[]): Tutorial[] => sectionsOf(list).flatMap((s) => s.items);
+
+/** the tutorial the player shows: the one asked for (?v=) when it has a video, else the first with a video; null = none */
+export function pickedOf(list: readonly Tutorial[], asked: string | null | undefined): Tutorial | null {
+  const order = inOrder(list).filter((t) => !!t.url);
+  return order.find((t) => t.id === asked) ?? order[0] ?? null;
 }
 
-/** the next order at the end of a section */
-export const nextOrderIn = (list: readonly Tutorial[], section: TutorialSectionKey): number =>
-  list.filter((t) => t.section === section).reduce((m, t) => Math.max(m, t.order), 0) + 10;
-
-export const TUTORIAL_LIMITS = { title: 80, sub: 160, items: 60 } as const;
-
-/** what an owner sends for one tutorial, checked: the words trimmed, the section known, the link playable (or none) */
-export function checkTutorialInput(
-  input: { title?: unknown; sub?: unknown; section?: unknown; url?: unknown },
-  storage: string,
-): { ok: true; title: string; sub: string; section: TutorialSectionKey; url: string | null } | { ok: false; error: string } {
-  const title = typeof input.title === "string" ? input.title.trim().replace(/\s+/g, " ") : "";
-  const sub = typeof input.sub === "string" ? input.sub.trim().replace(/\s+/g, " ") : "";
-  const url = typeof input.url === "string" && input.url.trim() ? input.url.trim() : null;
-  if (!title) return { ok: false, error: TUTORIALS_COPY.needTitle };
-  if (title.length > TUTORIAL_LIMITS.title) return { ok: false, error: TUTORIALS_COPY.tooLong("title", TUTORIAL_LIMITS.title) };
-  if (sub.length > TUTORIAL_LIMITS.sub) return { ok: false, error: TUTORIALS_COPY.tooLong("line", TUTORIAL_LIMITS.sub) };
-  if (!isSectionKey(input.section)) return { ok: false, error: "No such section." };
-  if (url !== null && !embedOf(url, storage)) return { ok: false, error: TUTORIALS_COPY.badLink };
-  return { ok: true, title, sub, section: input.section, url };
+/** the next tutorial with a video after this one (the player's "Up next"), null at the end */
+export function nextOf(list: readonly Tutorial[], id: string): Tutorial | null {
+  const order = inOrder(list).filter((t) => !!t.url);
+  const i = order.findIndex((t) => t.id === id);
+  return i >= 0 ? (order[i + 1] ?? null) : null;
 }
 
-/** what the page plays: an embed player (Loom, YouTube) in an iframe, or our own file in a <video> */
-export type TutorialEmbed = { kind: "frame"; src: string; from: "Loom" | "YouTube" } | { kind: "file"; src: string };
-
-const LOOM_ID = /([0-9a-f]{32})$/i;
-const YT_ID = /^[A-Za-z0-9_-]{11}$/;
 const VIDEO_FILE = /\.(mp4|m4v|mov|webm)$/i;
 
-function parsed(link: string): URL | null {
+/** a tutorial's video, checked: a video file on OUR storage (`storage` = its origin, storageBase), as its clean address;
+ *  anything else (another host, a page, a climb in the path) → null. The raw link is checked for a climb (URL() would
+ *  already have folded "%2e%2e" away), as media.ts isOwnStorageUrl. */
+export function fileOf(link: unknown, storage: string): string | null {
+  if (typeof link !== "string" || !link.trim() || link.length > 2048) return null;
+  let u: URL;
+  let own: URL;
   try {
-    const u = new URL(link.trim());
-    return u.protocol === "https:" && !u.username && !u.password ? u : null;
+    u = new URL(link.trim());
+    own = new URL(storage);
   } catch {
     return null;
   }
-}
-
-/** a link → the player, or null. `storage` = our storage's origin (storageBase, handed to the page): a video file
- *  there plays in a <video>; Loom's share / embed pages and YouTube's watch / short / embed / youtu.be pages play in
- *  their own embed player (YouTube's without cookies). */
-export function embedOf(link: unknown, storage: string): TutorialEmbed | null {
-  if (typeof link !== "string" || link.length > 2048) return null;
-  const u = parsed(link);
-  if (!u) return null;
-  const host = u.hostname.toLowerCase().replace(/^www\./, "");
-  const segs = u.pathname.split("/").filter(Boolean);
-  if (host === "loom.com" && (segs[0] === "share" || segs[0] === "embed") && segs.length === 2) {
-    const id = LOOM_ID.exec(segs[1])?.[1]?.toLowerCase();
-    return id ? { kind: "frame", src: `https://www.loom.com/embed/${id}`, from: "Loom" } : null;
-  }
-  let yt: string | null = null;
-  if (host === "youtu.be" && segs.length === 1) yt = segs[0];
-  else if (host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com") {
-    if (segs.length === 1 && segs[0] === "watch") yt = u.searchParams.get("v");
-    else if (segs.length === 2 && ["shorts", "embed", "live"].includes(segs[0])) yt = segs[1];
-  }
-  if (yt !== null) return YT_ID.test(yt) ? { kind: "frame", src: `https://www.youtube-nocookie.com/embed/${yt}`, from: "YouTube" } : null;
-  const own = parsed(storage);
-  // the raw link is checked for a climb (URL() would already have folded "%2e%2e" away), as media.ts isOwnStorageUrl
+  if (u.protocol !== "https:" || u.username || u.password || u.origin !== own.origin || !VIDEO_FILE.test(u.pathname)) return null;
   const raw = link.trim().split(/[?#]/)[0];
-  if (own && u.origin === own.origin && VIDEO_FILE.test(u.pathname) && !/%2e|%2f|%5c/i.test(raw) && !raw.includes("..") && !raw.includes("\\")) {
-    return { kind: "file", src: `${u.origin}${u.pathname}` };
-  }
-  return null;
+  if (/%2e|%2f|%5c/i.test(raw) || raw.includes("..") || raw.includes("\\")) return null;
+  return `${u.origin}${u.pathname}`;
 }
 
-/** the player's address when it starts on a press (the page shows its own play button first). Loom's own parameters
- *  (support.atlassian.com/loom, "Make embedded videos autoplay"): autoplay=1, and the top bar (title, owner, share) off;
- *  YouTube's: autoplay=1, related videos from the same channel only. */
-export function playingSrc(e: TutorialEmbed): string {
-  if (e.kind === "file") return e.src;
-  return e.from === "Loom" ? `${e.src}?autoplay=1&hideEmbedTopBar=true` : `${e.src}?autoplay=1&rel=0`;
+/** m:ss (h:mm:ss past an hour) */
+export function clockOf(seconds: number): string {
+  const s = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
+
+/** the player's speeds, in the order the button steps through them */
+export const SPEEDS = [1, 1.25, 1.5, 2] as const;
+export const nextSpeed = (now: number): number => SPEEDS[(SPEEDS.indexOf(now as (typeof SPEEDS)[number]) + 1) % SPEEDS.length];
+/** the jump of ← / → and the ±10 buttons */
+export const SKIP_SECONDS = 10;
 
 export const TUTORIALS_COPY = {
   title: "Tutorials",
-  count: (done: number, total: number) => `${done} of ${total} recorded`,
-  toRecord: "To record",
-  recorded: "Recorded",
-  later: "Later",
-  addVideo: "Add video",
-  edit: "Edit",
-  addTutorial: "Add tutorial",
-  newTitle: "New tutorial",
-  editTitle: "Edit tutorial",
-  fieldTitle: "Title",
-  fieldSub: "One line",
-  fieldSubHint: "What it shows (optional)",
-  fieldSection: "Section",
-  fieldVideo: "Video",
-  fieldVideoHint: "Paste a Loom or YouTube link",
-  upload: "Upload a video",
-  uploading: (pct: number) => `Uploading ${pct}%`,
-  uploaded: "Uploaded to our storage",
-  uploadFailed: "The upload failed. Try again.",
-  clear: "No video",
-  cancel: "Cancel",
-  save: "Save",
-  saving: "Saving",
-  remove: "Remove",
-  removeAsk: (title: string) => `Remove “${title}” from Tutorials?`,
-  removeBody: "Its video file stays where it is.",
-  play: (title: string) => `Play ${title}`,
-  badLink: "Paste a Loom or YouTube link, or upload a video.",
-  needTitle: "Give it a title.",
-  tooLong: (what: string, n: number) => `The ${what} is longer than ${n} characters.`,
-  notSaved: "Not saved. Try again.",
+  notYet: "Still needs to be recorded",
+  none: "No tutorials yet.",
   readFailed: "The tutorials could not be read. Reload the page.",
-  notYet: "Not recorded yet",
+  play: "Play",
+  pause: "Pause",
+  back: `Back ${SKIP_SECONDS} seconds`,
+  ahead: `Ahead ${SKIP_SECONDS} seconds`,
+  speed: (x: number) => `Speed ${x}×`,
+  soundOn: "Sound on",
+  soundOff: "Sound off",
+  full: "Full screen",
+  exitFull: "Exit full screen",
+  upNext: "Up next",
+  replay: "Play again",
+  failed: "This video could not be played. Reload the page.",
 } as const;

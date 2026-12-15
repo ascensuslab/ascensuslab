@@ -75,3 +75,33 @@ manager view and 390 with the phone sheet: 0 console errors, nothing wider than 
 **TU3c fix (12-15 06:2xZ).** Live, `/tutorials` still 307'd to the Video Studio: OP8's redirect rule in `next.config.ts`
 answers before any page renders, so the new page never showed. The rule is removed (`op8:golden` repinned: no
 `/tutorials` rule). Lesson: when a removed page comes back, look in `next.config.ts` `redirects()` too.
+
+## TU3d · a big player, nothing to edit on the page (12-15 06:39Z)
+
+**Ask (Bartolic, on the live page):** *"remove the checkboxes"*, *"Remove the little description that you invented ...
+Just the fucking title is good enough"*, no "Add video" (*"it should be added internally"*), no "Add tutorial" (*"I'm
+the only one adding tutorials"*), *"Remove the cloud corner"* (the Claude connector tile), the ones not recorded yet
+say so, and *"we need a better player ... Right now, it just opens in a very small ..."*.
+
+- **The page is a course page.** The player on the left, as big as the window allows, in the video's own shape (his
+  recordings are 1728 × 1080, 16:10, so no black bars); the list on the right (under it below 1100 px): the three
+  sections, each tutorial a row with its still, its length and its title. Not recorded yet = "Still needs to be
+  recorded", not pressable. `?v=<id>` names the one on show. No ticks, no count, no descriptions, no Later section.
+- **The player:** our own controls — a seek bar (drag or click; the time and chapter under the pointer; what has loaded),
+  play / pause, back / ahead 10 s, the time, speed 1× → 1.25× → 1.5× → 2×, sound (the app's one volume, a slider), full
+  screen. Keys: space / k, ← → (10 s), f, m. The controls fade while it plays. At the end: Up next (the next tutorial with
+  a video) or Play again. A press on play brings the sound back if the app was muted.
+- **Chapters:** a video that joins parts (his "add some parts together") lists them under its row (a press plays from
+  there, the one playing is marked) and the bar marks each start. In use: Media & Playground (Playground at 3:03),
+  Video Studio (Motion control at 0:46), Describe & generate (Krea 2 at 1:40).
+- **Nothing is changed from the page.** `POST/DELETE /api/tutorials`, the dialog, the upload and the owner gate are
+  gone; `videosStore.ts` only reads. A tutorial is added internally: its file on our storage (`uploads/<agency>/…mp4` +
+  `.mp4.poster.jpg`) and a `workflow_presets` row ("tutorials:item": name = title, values { section, url, order,
+  seconds, chapters? }). A row whose section is gone (Later) or that is `hidden` is not shown.
+- Data written on his word the same day: 9 videos on our storage; Media & Playground on one tile (Playground hidden),
+  Video Studio on one tile (Video models hidden), lengths and chapters on the rows.
+
+**Gates (TU3d).** tsc 0 · lint 0 errors · wan:golden 7/7 · tutorials 15/15 (rewritten) · shell-ui 148/148 · op8 all
+passed · team: the same 4 reds as main · build clean. The look: a throwaway dev page (deleted) with the live rows at
+1440 light and dark and 390, playing from storage, a chapter press, the keys: 0 console errors, nothing wider than the
+screen.
