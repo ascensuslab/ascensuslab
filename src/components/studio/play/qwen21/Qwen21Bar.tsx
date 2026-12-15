@@ -3,6 +3,8 @@
 // Qwen 2.1 in the Image Studio's bar (Q21, 2026-12-14).
 //   Qwen21Block: the photos to put her into (the Character swap place, several at once) and her pictures that go with
 //                them — her face, body and expressions for Qwen 2.1, a click opens one big (they change on her page).
+//                Q21o (2026-12-15): under each photo its outfit slot, Pose control's (PC2) — optional: empty = she keeps
+//                the photo's clothes.
 //   Qwen21Foot:  Settings (Steps), Stop before generating, Tries, Generate with its price.
 
 import type { CharacterWithAssets } from "@/lib/characters";
@@ -13,7 +15,7 @@ import { TRIES, type StudioPic } from "@/lib/studio/play";
 import { QWEN21_ROLE_NAMES, QWEN21_WRITER_NAME, type Qwen21Steps } from "@/lib/studio/qwen21Engine";
 import { SWAP_PLACE } from "@/lib/studio/source";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
-import { placeSlots } from "../swap/SwapPics";
+import { outfitSlot, placeSlots, type SwapOutfitSlots } from "../swap/SwapPics";
 import { TickBox } from "../swapVideo/SwapVideoBar";
 import { useFold } from "../useFold";
 import type { useQwen21Press } from "./useQwen21Press";
@@ -29,6 +31,7 @@ export function Qwen21Block({
   onOpen,
   onRemove,
   onFrame,
+  outfit,
 }: {
   q: Qwen21Api;
   character: CharacterWithAssets | null;
@@ -38,10 +41,14 @@ export function Qwen21Block({
   onOpen: (url: string) => void;
   onRemove: (url: string) => void;
   onFrame: (pic: StudioPic) => (() => void) | null;
+  /** Q21o: the outfit slot under each photo (none = no slots: no character yet) */
+  outfit: SwapOutfitSlots | null;
 }) {
   const items = q.places;
   const bulk = items.length > 1;
-  const slots = placeSlots({ video: false, items, incoming, seconds: () => null, max: SWAP_BULK_MAX, what: "photo", onAdd, onOpen, onRemove, onFrame });
+  const slots = placeSlots({ video: false, items, incoming, seconds: () => null, max: SWAP_BULK_MAX, what: "photo", onAdd, onOpen, onRemove, onFrame }).map((slot) =>
+    outfit && slot.pic && slot.key === `place:${slot.pic.url}` ? { ...slot, under: outfitSlot(outfit, slot.pic.url) } : slot,
+  );
   const hers: PicSlot[] = q.herPics.map((p) => ({
     key: `her:${p.role}`,
     pic: { url: p.asset.url, kind: "image", label: QWEN21_ROLE_NAMES[p.role], from: character?.name ?? "" },

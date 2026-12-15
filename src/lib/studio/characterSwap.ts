@@ -199,7 +199,7 @@ export const swapSettingsValue = (s: SwapSettings): Record<string, StudioValue> 
   matches: s.matches.join(","),
   stop: s.stop,
   ...(s.note ? { note: s.note } : {}),
-  ...(Object.keys(s.outfits).length ? { outfits: outfitsValue(s.outfits) } : {}),
+  ...(Object.keys(s.outfits).length ? { outfits: swapOutfitsValue(s.outfits) } : {}),
   ...(Object.keys(s.notes).length ? { notes: JSON.stringify(s.notes) } : {}),
   ...(s.maker ? { maker: s.maker } : {}),
   ...(s.likeSize && s.likeSize !== "2K" ? { likeSize: s.likeSize } : {}),
@@ -210,10 +210,11 @@ export const swapNoteOf = (v: unknown): string => (typeof v === "string" ? v.sli
 /** PC1: the outfit as kept (its url on our storage) — none = null. Pure. */
 export const swapOutfitOf = (url: unknown, label: unknown): SwapOutfit | null =>
   typeof url === "string" && /^https:\/\//.test(url) ? { url, label: typeof label === "string" ? label : "" } : null;
-/** PC2: the outfits as kept, one line each "picture<TAB>outfit<TAB>label" (Describe & generate's clothing). Pure. */
-const outfitsValue = (o: Readonly<Record<string, SwapOutfit>>): string =>
+/** PC2: the outfits as kept, one line each "picture<TAB>outfit<TAB>label" (Describe & generate's clothing; Q21o: Qwen 2.1's
+ *  too). Pure. */
+export const swapOutfitsValue = (o: Readonly<Record<string, SwapOutfit>>): string =>
   Object.entries(o).map(([of, c]) => `${of}\t${c.url}\t${c.label.replace(/[\t\n]/g, " ")}`).join("\n");
-function readOutfits(v: unknown): Record<string, SwapOutfit> {
+export function readSwapOutfits(v: unknown): Record<string, SwapOutfit> {
   const out: Record<string, SwapOutfit> = {};
   if (typeof v !== "string") return out;
   for (const line of v.split("\n")) {
@@ -224,7 +225,7 @@ function readOutfits(v: unknown): Record<string, SwapOutfit> {
   return out;
 }
 /** PC2: the outfits kept only for the pictures still in the bar. Pure. */
-export const swapOutfitsIn = (s: Pick<SwapSettings, "outfits">, places: readonly { url: string }[]): Record<string, SwapOutfit> =>
+export const swapOutfitsIn = (s: { outfits: Readonly<Record<string, SwapOutfit>> }, places: readonly { url: string }[]): Record<string, SwapOutfit> =>
   Object.fromEntries(places.flatMap((p) => (s.outfits[p.url] ? [[p.url, s.outfits[p.url]] as const] : [])));
 /** PC3: the pictures' own Notes as kept (JSON: picture url → note; each cut to the Note's length). Pure. */
 function readNotes(v: unknown): Record<string, string> {
@@ -254,7 +255,7 @@ export function readSwapSettings(v: Record<string, StudioValue> | undefined): Sw
   for (const [k, x] of Object.entries(v ?? {})) if (k.startsWith("p.") && !SWAP_OWN_FIELDS.includes(k.slice(2)) && x !== "") params[k.slice(2)] = x;
   return {
     quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape, matches: readMatches(v?.matches, v?.match), stop: v?.stop === true, params,
-    note: swapNoteOf(v?.note), outfits: readOutfits(v?.outfits), notes: readNotes(v?.notes), maker: swapMakerOf(v?.maker),
+    note: swapNoteOf(v?.note), outfits: readSwapOutfits(v?.outfits), notes: readNotes(v?.notes), maker: swapMakerOf(v?.maker),
     likeSize: swapLikeSizeOf(v?.likeSize),
   };
 }
@@ -574,7 +575,7 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
         // PL1: Like picture 1's size (Use again puts it back; absent = 2K)
         ...(r.settings.likeSize && r.settings.likeSize !== "2K" ? { likeSize: r.settings.likeSize } : {}),
         // PC2: kept under its picture, so Use again puts it back there
-        ...(r.settings.outfit ? { outfits: outfitsValue({ [r.place.url]: r.settings.outfit }) } : {}),
+        ...(r.settings.outfit ? { outfits: swapOutfitsValue({ [r.place.url]: r.settings.outfit }) } : {}),
         ...Object.fromEntries(Object.entries(r.settings.params ?? {}).map(([k, v]) => [`p.${k}`, v])),
       },
       characterId: r.characterId,
@@ -685,9 +686,9 @@ const stateOf = (st: StepView | undefined): SwapStepState =>
 /** a run's match: its input, else Pose (a run of version 1, before the templates, had none — its words were A's). Pure. */
 export const runMatch = (inputs: Record<string, unknown>): SwapMatch => readMatch(inputs.match, "pose");
 
-/** Q21: what went to Qwen 2.1 — the GPU step's own pictures (her face, body, expressions, then the extras) once it is
- *  built, else the pictures the character step picked — with each one's name. Pure. */
-function qwen21SentOf(gpu: Record<string, unknown> | null, who: unknown): { urls: string[]; names: string[] } {
+/** Q21: what went to Qwen 2.1 — the GPU step's own pictures (her face, body, expressions, Q21o: her outfit, then the
+ *  extras) once it is built, else the pictures the character step picked and the run's outfit — with each one's name. Pure. */
+function qwen21SentOf(gpu: Record<string, unknown> | null, who: unknown, outfit: unknown): { urls: string[]; names: string[] } {
   const her = isObjV(who) && isObjV(who.job) && Array.isArray(who.job.characters) && isObjV(who.job.characters[0]) ? who.job.characters[0] : null;
   const urlOf = (role: "face" | "body" | "expressions"): string =>
     gpu ? s(gpu[role === "face" ? "head" : role]) : her && isObjV(her[role]) ? s((her[role] as Record<string, unknown>).url) : "";
@@ -698,6 +699,11 @@ function qwen21SentOf(gpu: Record<string, unknown> | null, who: unknown): { urls
     if (!u) continue;
     urls.push(u);
     names.push(name);
+  }
+  const clothing = gpu ? s(gpu.clothing) : s(outfit);
+  if (clothing) {
+    urls.push(clothing);
+    names.push("Her outfit");
   }
   const extras = gpu && Array.isArray(gpu.extras) ? gpu.extras.map(s).filter(Boolean) : [];
   for (const u of extras) {
@@ -838,7 +844,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   // SS1: the pictures given (changed on a try) go as they are
   // Q21: Qwen 2.1's pictures are the GPU step's own (her face, body, expressions, then the extras), else what the
   // character step picked — named by place
-  const qwenSent = isQwen ? qwen21SentOf(isObjV(child?.inputs) ? child.inputs : null, step("who")?.outputs) : null;
+  const qwenSent = isQwen ? qwen21SentOf(isObjV(child?.inputs) ? child.inputs : null, step("who")?.outputs, inputs.outfit) : null;
   const sentRaw = qwenSent ? qwenSent.urls
     : isObjV(child?.inputs) && Array.isArray(child.inputs.reference_images) ? child.inputs.reference_images
     : Array.isArray(inputs.refs) && inputs.refs.length ? inputs.refs : [body ? roomUrl : depthUrl, inputs.face, ...bodyRefs, ...(s(inputs.outfit) ? [inputs.outfit] : [])];

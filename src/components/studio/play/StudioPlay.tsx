@@ -105,7 +105,7 @@ import { moved } from "@/components/ui/useReorder";
 import { useAreaPaint } from "@/lib/ui/useHold";
 import { Ago, Elapsed, Media, SentZoomProvider, ThumbWidthContext, buildStudioInputs, money, zoomProps, type SentPic } from "./shared";
 import { SwapFoot, SwapNotes } from "./swap/SwapBar";
-import { SWAP_OUTFIT_PLACE, SwapPics, outfitOfSpot, useHerDrops } from "./swap/SwapPics";
+import { SWAP_OUTFIT_PLACE, SwapPics, outfitOfSpot, useHerDrops, type SwapOutfitSlots } from "./swap/SwapPics";
 import SwapTry from "./swap/SwapTry";
 import { useSwapPress } from "./swap/useSwapPress";
 // DG1: Describe & generate (an original described by Neon, a new picture of her from her picked references)
@@ -1097,27 +1097,50 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // PC2 (the owner: "outfit should work underneath like describe and generate"): Pose control's outfit under each picture —
   // one aimed place, a spot per picture ("swap-outfit#<url>"); a clicked slot takes the next +; a Library outfit + with no
   // slot picked goes under every picture that has none yet
+  // Q21o (the owner: "Qwen had an option to change clothing too … can we add that back?"): Qwen 2.1's photos wear the
+  // same slot — one host for the place and the slots, the engine that is on
   const [swapOutfitFor, setSwapOutfitFor] = useState<string | null>(null);
   const setSwapOutfits = (outfits: SwapSettings["outfits"]) => setSwapSettings({ ...swap.settings, outfits });
+  const outfitHost: { places: readonly StudioPic[]; outfits: SwapSettings["outfits"]; set: (o: SwapSettings["outfits"]) => void; what: string } | null = !character
+    ? null
+    : swapOn
+      ? { places: swap.places, outfits: swap.outfits, set: setSwapOutfits, what: "the picture to reproduce" }
+      : qwen21On
+        ? { places: qwen21.places, outfits: qwen21.outfits, set: qwen21.setOutfits, what: "the photo" }
+        : null;
   useBarPlace(
-    swapOn && !!character
+    outfitHost
       ? {
           id: SWAP_OUTFIT_PLACE,
           order: 1,
           aimed: true,
-          accepts: (shape) => (swap.places.length ? pictureAccepts()(shape) : refuse("Add the picture to reproduce first")),
+          accepts: (shape) => (outfitHost.places.length ? pictureAccepts()(shape) : refuse(`Add ${outfitHost.what} first`)),
           put: (p, at) => {
             const of = outfitOfSpot(at) ?? swapOutfitFor;
             setSwapOutfitFor(null);
             const o = { url: p.url, label: p.from === "Library" ? p.label : "" };
-            const to = of && swap.places.some((x) => x.url === of) ? [of] : swap.places.filter((x) => !swap.outfits[x.url]).map((x) => x.url);
-            if (to.length) setSwapOutfits({ ...swap.outfits, ...Object.fromEntries(to.map((u) => [u, o])) });
+            const to = of && outfitHost.places.some((x) => x.url === of) ? [of] : outfitHost.places.filter((x) => !outfitHost.outfits[x.url]).map((x) => x.url);
+            if (to.length) outfitHost.set({ ...outfitHost.outfits, ...Object.fromEntries(to.map((u) => [u, o])) });
           },
           prefers: (it) => !!swapOutfitFor || (it.from === "pic" && hwIsOutfitPic(it.pic)),
         }
       : null,
   );
   const swapOutfitOver = outfitOfSpot(barAim);
+  /** the outfit slots the bar draws under each picture (Pose control's, Qwen 2.1's) */
+  const outfitSlots: SwapOutfitSlots | null = outfitHost
+    ? {
+        of: outfitHost.outfits,
+        picking: swapOutfitFor,
+        over: swapOutfitOver,
+        onPick: (of) => {
+          setSwapOutfitFor(of);
+          if (of) side.show("library");
+        },
+        onOpen: openRef,
+        onRemove: (of) => outfitHost.set(Object.fromEntries(Object.entries(outfitHost.outfits).filter(([k]) => k !== of))),
+      }
+    : null;
   const movePic = (from: number, to: number) => setDraft((d) => ({ ...d, pictures: moved(d.pictures, from, to) }));
   // CSW8: a Frame tag in the bar — the frame picker on its reel; the frame picked replaces the picture where it is (its tick kept)
   const reFrame = (pic: StudioPic): (() => void) | null => {
@@ -1953,6 +1976,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 onOpen={openRef}
                 onRemove={(url) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== url) }))}
                 onFrame={reFrame}
+                outfit={outfitSlots}
               />
             ) : krea2On ? (
               /* K2 · Krea 2 i2i: bulk photo drop zone + her predefined HF LoRA stack + optional manual prompt */
@@ -2002,17 +2026,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 onPickHer={character ? null : () => charMenu.current?.open()}
                 onHer={side.pickHer}
                 onHerSet={setHer}
-                outfit={swapOn && character ? {
-                  of: swap.outfits,
-                  picking: swapOutfitFor,
-                  over: swapOutfitOver,
-                  onPick: (of) => {
-                    setSwapOutfitFor(of);
-                    if (of) side.show("library");
-                  },
-                  onOpen: openRef,
-                  onRemove: (of) => setSwapOutfits(Object.fromEntries(Object.entries(swap.outfits).filter(([k]) => k !== of))),
-                } : null}
+                outfit={swapOn ? outfitSlots : null}
               />
               {/* PC1 · Pose control's Note to the writer (Motion control's Notes box); PC3: in bulk one per picture */}
               {swapOn ? <SwapNotes places={swap.places} settings={swap.settings} onSettings={setSwapSettings} /> : null}

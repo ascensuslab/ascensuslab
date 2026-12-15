@@ -4,7 +4,8 @@
 export const QWEN21_SLUG = "qwen21-swap";
 /** the engine's name in the Studio (its Engine-menu row, a try's last step) */
 export const QWEN21_NAME = "Qwen 2.1";
-export const QWEN21_VERSION = 1;
+/** 2 = Q21o (2026-12-15): the outfit input */
+export const QWEN21_VERSION = 2;
 /** at most this many tries per press — one RunPod job each */
 export const QWEN21_MAX_TAKES = 4;
 /** the worker's steps the bar offers (the Image built-in's cells); 80 is the template's */

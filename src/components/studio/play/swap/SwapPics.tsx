@@ -211,8 +211,8 @@ export function SwapPics({ video, items, incoming = 0, seconds, max, her, swappe
 }
 
 /** PC2: a picture's outfit slot (Describe & generate's clothing slot) — its outfit (a click shows it bigger, × takes it
- *  out), else the small dashed place */
-function outfitSlot(o: SwapOutfitSlots, of: string): PicSlot {
+ *  out), else the small dashed place. Q21o: Qwen 2.1's photos wear the same slot. */
+export function outfitSlot(o: SwapOutfitSlots, of: string): PicSlot {
   const c = o.of[of];
   const picking = o.picking === of;
   if (c) {

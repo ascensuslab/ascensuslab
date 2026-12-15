@@ -4,6 +4,9 @@
 // writer), then one Qwen 2.1 job per try on the account's RunPod endpoint. Her pictures are her picks for Qwen 2.1
 // (pickAsset with the worker as the consumer — the same rule the run's character step applies), sent by id.
 // The run: the system workflow "qwen21-swap" (src/lib/qwen21/definition.ts), POST /api/studio/qwen21.
+// Q21o (2026-12-15, the owner: "Qwen had an option to change clothing too … can we add that back?"): under each photo its
+// outfit slot, as Pose control's (PC2): the old Image Studio's Clothing, back. The outfit goes to the writer and to the
+// worker as the clothing picture after her pictures; an empty slot = she keeps the photo's clothes.
 
 import { pickAsset, type AssetConsumer, type CharacterAsset, type CharacterWithAssets } from "@/lib/characters";
 import { herKneeUp } from "@/lib/characterSwap/herBody";
@@ -11,7 +14,7 @@ import { estSwapUsd } from "@/lib/pricing";
 import type { ProviderKeyStates } from "@/lib/providerKeys";
 import type { ProviderId } from "@/lib/providers";
 import { QWEN21_DEFAULT_STEPS, QWEN21_MAX_TAKES, QWEN21_NAME, QWEN21_STEP_CHOICES, QWEN21_WRITER_NAME, QWEN21_WRITER_USD } from "@/lib/qwen21/constants";
-import { SWAP_STOP_AFTER, type SwapReuse, type SwapStampPart } from "@/lib/studio/characterSwap";
+import { SWAP_STOP_AFTER, readSwapOutfits, swapOutfitsValue, type SwapOutfit, type SwapReuse, type SwapStampPart } from "@/lib/studio/characterSwap";
 import type { StudioPic, StudioStamp, StudioValue } from "@/lib/studio/play";
 
 export const QWEN21_ENGINE = "custom:qwen21";
@@ -33,16 +36,22 @@ export type Qwen21Settings = {
   /** pause after Gemini writes the prompt, before the GPU */
   stop: boolean;
   steps: Qwen21Steps;
+  /** Q21o: the outfit under each photo, by the photo's url (none = she keeps that photo's clothes) — Pose control's */
+  outfits: Record<string, SwapOutfit>;
 };
-export const QWEN21_SETTINGS_DEFAULTS: Qwen21Settings = { stop: false, steps: QWEN21_DEFAULT_STEPS };
+export const QWEN21_SETTINGS_DEFAULTS: Qwen21Settings = { stop: false, steps: QWEN21_DEFAULT_STEPS, outfits: {} };
 
 const stepsOf = (v: unknown): Qwen21Steps =>
   (QWEN21_STEP_CHOICES as readonly number[]).includes(v as number) ? (v as Qwen21Steps) : QWEN21_DEFAULT_STEPS;
 
 export function readQwen21Settings(v: Record<string, StudioValue> | undefined): Qwen21Settings {
-  return { stop: v?.stop === true, steps: stepsOf(v?.steps) };
+  return { stop: v?.stop === true, steps: stepsOf(v?.steps), outfits: readSwapOutfits(v?.outfits) };
 }
-export const qwen21SettingsValue = (s: Qwen21Settings): Record<string, StudioValue> => ({ stop: s.stop, steps: s.steps });
+export const qwen21SettingsValue = (s: Qwen21Settings): Record<string, StudioValue> => ({
+  stop: s.stop,
+  steps: s.steps,
+  ...(Object.keys(s.outfits).length ? { outfits: swapOutfitsValue(s.outfits) } : {}),
+});
 
 // ── her pictures ──
 export const QWEN21_ROLES = ["face", "body", "expressions"] as const;
@@ -107,7 +116,10 @@ export type Qwen21Request = {
   characterId: string;
   pics: readonly Qwen21Pic[];
   tries: number;
-  settings: Qwen21Settings;
+  /** the run's settings (its photo's outfit is `outfit`, not `settings.outfits`) */
+  settings: Omit<Qwen21Settings, "outfits">;
+  /** Q21o: the outfit she wears in this photo (none = the photo's clothes stay) */
+  outfit?: SwapOutfit | null;
   reuse?: Pick<SwapReuse, "paragraph" | "prompt">;
   from?: SwapStampPart["from"];
 };
@@ -139,6 +151,7 @@ export function qwen21Body(r: Qwen21Request): {
       refAssets: qwen21RefAssetsOf(r.pics),
       steps: r.settings.steps,
       takes: tries,
+      ...(r.outfit ? { outfit: r.outfit.url } : {}),
       ...(paragraph && !prompt ? { paragraph } : {}),
       ...(prompt ? { prompt } : {}),
     },
@@ -148,7 +161,8 @@ export function qwen21Body(r: Qwen21Request): {
       prompt,
       pictures: [{ url: r.place.url, kind: "image", label: r.place.label, from: r.place.from, ...(r.place.origin ? { origin: r.place.origin } : {}) }],
       characterId: r.characterId,
-      settings: qwen21SettingsValue(r.settings),
+      // Q21o: the outfit kept under its photo, so Use again puts it back there
+      settings: qwen21SettingsValue({ ...r.settings, outfits: r.outfit ? { [r.place.url]: r.outfit } : {} }),
       template: null,
       edited: false,
       swap: {
