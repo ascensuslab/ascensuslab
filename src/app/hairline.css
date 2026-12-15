@@ -165,6 +165,8 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
   color:var(--m-ink);font:inherit;text-align:left}
 .hl-field .ph{flex:1;font-size:12.5px;color:var(--m-mute)}
 .hl-field .k{font-size:11px;color:var(--m-mute)}
+/* TU3: the Tutorials link — a tab's look (16 px mark, the lit underline at the strip's foot), first in the right group */
+.hl-strip .hl-right a.hl-tab.hl-tut{align-self:stretch;padding:0 6px}
 .hl-strip a.hl-run{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--m-mute);white-space:nowrap}
 .hl-me{appearance:none;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);
   font-family:var(--font-ui);font-size:11.5px;font-weight:700;cursor:pointer}

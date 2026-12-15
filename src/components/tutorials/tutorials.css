@@ -1,0 +1,63 @@
+/* TU3 (2026-12-15) — the Tutorials page (TutorialsPage.tsx). The design kit's tokens only (docs/DESIGN.md): the 60 px
+   title row, a group label per section, 16:9 frames (radius 2, dashed = a place to add), the tick box (radius 4), quiet
+   28 px buttons, one black Save. The page scrolls inside the shell's panel (as Costs). */
+.tu-page{position:absolute;inset:0;overflow:auto;padding:0 0 40px;box-sizing:border-box;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
+.tu-page button,.tu-page input{font:inherit;color:inherit}
+.tu-title{height:60px;display:flex;align-items:center;gap:12px;padding:0 16px;box-sizing:border-box;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.tu-title .t{margin:0;font-size:20px;font-weight:600;letter-spacing:-0.015em}
+.tu-title .m{font-size:12.5px;color:var(--m-mute);padding-top:3px;white-space:nowrap}
+.tu-note{margin:16px 16px 0;font-size:12.5px;color:var(--m-red)}
+.tu-body{display:flex;flex-direction:column;gap:28px;padding:20px 16px 0}
+.tu-sec{display:flex;flex-direction:column;gap:12px}
+.tu-h{margin:0;font-size:12px;font-weight:600;color:var(--m-mute)}
+.tu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:20px 16px}
+.tu-slot{display:flex;flex-direction:column;gap:8px;min-width:0}
+
+/* the frame: 16:9; recorded = dark with the play button, to record / later = the dashed place to add */
+.tu-frame{position:relative;aspect-ratio:16/9;box-sizing:border-box;border-radius:var(--r-media);overflow:hidden;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:12px;padding:16px}
+.tu-frame.on{background:#000;padding:0;box-shadow:var(--m-lift)}
+.tu-frame.empty{border:1px dashed var(--m-edge-2);background:var(--m-glass);color:var(--m-mute)}
+.tu-frame iframe,.tu-frame video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.tu-play{appearance:none;width:48px;height:48px;padding:0;border:0;border-radius:var(--r-pop);background:rgba(255,255,255,.2);color:#fff;
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+.tu-play:hover{background:rgba(255,255,255,.28)}
+.tu-change{appearance:none;position:absolute;right:8px;bottom:8px;height:var(--h-ctl-sm);padding:0 10px;border:0;border-radius:var(--r-ctl);
+  background:rgba(255,255,255,.16);color:#fff;font-size:12px;font-weight:500;cursor:pointer}
+.tu-page .tu-change{color:#fff}
+.tu-change:hover{background:rgba(255,255,255,.26)}
+.tu-btn{appearance:none;height:var(--h-ctl);padding:0 12px;border:0;border-radius:var(--r-ctl);background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap}
+.tu-page .tu-btn{color:var(--m-ink)}
+.tu-btn:hover{background:var(--m-glass-2)}
+.tu-btn:disabled{opacity:.5;cursor:default}
+.tu-btn.main{background:var(--m-btn);box-shadow:none;font-weight:600}
+.tu-page .tu-btn.main{color:var(--m-on-btn)}
+.tu-btn.main:hover{background:var(--m-btn)}
+.tu-not{font-size:12.5px}
+
+/* the link field, inside the frame */
+.tu-form{width:100%;max-width:320px;display:flex;flex-direction:column;gap:8px;color:var(--m-ink)}
+.tu-form label{font-size:12px;font-weight:600}
+.tu-form input{height:var(--h-ctl);box-sizing:border-box;border:0;border-radius:var(--r-ctl);padding:0 10px;background:var(--m-glass-3);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;outline:none;min-width:0}
+.tu-form input:focus-visible{box-shadow:inset 0 0 0 1.5px var(--m-blue)}
+.tu-err{margin:0;font-size:11.5px;color:var(--m-red)}
+.tu-acts{display:flex;gap:6px;justify-content:flex-end}
+
+/* under the frame: the tick, the title, the state word; one line */
+.tu-line{display:flex;align-items:center;gap:8px;min-height:20px}
+.tu-tick{width:16px;height:16px;flex:none;box-sizing:border-box;border-radius:var(--r-icon);box-shadow:inset 0 0 0 1.5px var(--m-edge-2)}
+.tu-tick.on{background:var(--m-green);box-shadow:none;color:#fff;display:flex;align-items:center;justify-content:center}
+.tu-name{margin:0;flex:1;min-width:0;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tu-state{flex:none;font-size:11.5px;font-weight:500;color:var(--m-mute)}
+.tu-state.on{color:var(--m-green)}
+.tu-sub{margin:0;font-size:12.5px;line-height:1.4;color:var(--m-mute)}
+
+/* the phone: the strip names the page (a pushed screen), so the title row keeps only the count */
+@media (max-width:699px){
+  .tu-title{height:44px}
+  .tu-title .t{display:none}
+  .tu-form input{height:40px;font-size:16px}
+  .tu-btn{height:40px}
+}

@@ -190,17 +190,18 @@ const itemsOf = (html: string) =>
     [...feed.matchAll(/class="hl-tab[^"]*"[^>]*data-tab="([^"]+)"/g)].map((m) => m[1]),
     [...feed.matchAll(/<a [^>]*class="hl-tab hl-group"[^>]*aria-haspopup="menu" aria-expanded="false" data-group="([^"]+)"/g)].map((m) => m[1]),
     count(feed, "hl-gmenu"), count(feed, 'role="menuitem"'), count(feed, "aria-controls"),
-  ], [["trending", "studio", "playground"], [], 0, 0, 0]);
+  ], [["trending", "studio", "playground", "tutorials"], [], 0, 0, 0]); // TU3 REPIN: + the Tutorials link (the right group)
   check("NV1 a group sits in its wrapper (the hover's box — the menu opens inside it)", [...feed.matchAll(/<div class="hl-gwrap" data-gwrap="([^"]+)"><a /g)].map((m) => m[1]), ["media"]);
   // the marks: one per top tab, before the word — 16 px, stroke 1.6, round caps + joins, currentColor, no fill
   const marks = [...feed.matchAll(/<a [^>]*class="hl-tab[^"]*"[^>]*><svg class="mk" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="([^"]+)"><\/path><\/svg>([^<]+)/g)].map((m) => [m[2], m[1]]);
   check("NV1 the marks: one per top tab, first in the link, 16 px / 1.6 / round, no fill — the grid, the sparkle, the picture stack, the rising line", marks, [
     ["Trending Hub", STRIP_MARKS.trending], ["Studio", STRIP_MARKS.studio], ["Media · All generations", STRIP_MARKS.media], ["Playground", STRIP_MARKS.playground],
+    ["Tutorials", STRIP_MARKS.tutorials], // TU3 REPIN: the Tutorials link wears a tab's mark (lucide circle-play)
   ]);
   check("NV1 the marks are hairline paths (no fill, no circle / rect / image); Lucide's shapes since 2026-11-05 (Daniel's picks) — Studio = square-plus, Media = image, Trending Hub = signal (CB1: the Carousels mark went with its tab)", [
     count(feed, 'class="mk"'), /<svg class="mk"[^>]*fill="(?!none)/.test(feed), /<svg class="mk"[^>]*>(?:(?!<\/svg>)[\s\S])*<(circle|rect|image)/.test(feed),
     !("carousel" in STRIP_MARKS), STRIP_MARKS.studio, STRIP_MARKS.media.startsWith("M5 3h14a2 2 0 0 1 2 2v14"), STRIP_MARKS.trending,
-  ], [4, false, false, true, "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8 12h8 M12 8v8", true, "M2 20h.01 M7 20v-4 M12 20v-8 M17 20V8 M22 4v16"]);
+  ], [5, false, false, true, "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8 12h8 M12 8v8", true, "M2 20h.01 M7 20v-4 M12 20v-8 M17 20V8 M22 4v16"]); // TU3 REPIN: 5 (+ Tutorials)
   // the open menu
   const mOpen = render("strip media menu", StripView, { ...base, active: "library", group: "media" });
   check("NV1 the open menu: under the Media tab (inside its wrapper), role menu + its label + id, the tab expanded + .open + aria-controls; one menu", [
@@ -263,9 +264,14 @@ const itemsOf = (html: string) =>
   check("the account button: the ring while open", [/class="hl-me open"/.test(open), /aria-expanded="true"/.test(open)], [true, true]);
   // VT2 (2026-10-25 — round 11 §1; repinned: the view-tools slot left the header, the tools float — ViewTools.tsx)
   check("VT2 the header has no tools slot (round 11 §1: the view tools left it)", [count(feed, "hl-tools"), count(two, "hl-tools")], [0, 0]);
-  check("VT2 the right group: running · search · account — the running link LEFT of the box (the spacer absorbs it)", [
-    /<div class="hl-right"><a [^>]*data-strip-running[^>]*>[\s\S]*?<\/a><button type="button" class="hl-field"[\s\S]*?<\/button><button type="button" class="hl-me"/.test(two),
-    /<div class="hl-right"><button type="button" class="hl-field"[\s\S]*?<\/button><button type="button" class="hl-me"/.test(feed),
+  // TU3 REPIN (2026-12-15): Tutorials first in the right group, so the box and the account keep their places
+  check("VT2 the right group: Tutorials · running · search · account — the running link LEFT of the box (the spacer absorbs it)", [
+    /<div class="hl-right"><a [^>]*data-tab="tutorials"[^>]*>[\s\S]*?<\/a><a [^>]*data-strip-running[^>]*>[\s\S]*?<\/a><button type="button" class="hl-field"[\s\S]*?<\/button><button type="button" class="hl-me"/.test(two),
+    /<div class="hl-right"><a [^>]*data-tab="tutorials"[^>]*>[\s\S]*?<\/a><button type="button" class="hl-field"[\s\S]*?<\/button><button type="button" class="hl-me"/.test(feed),
+  ], [true, true]);
+  check("TU3 the Tutorials link → /tutorials, lit (on + aria-current) only on its page", [
+    /<a class="hl-tab hl-tut" data-tab="tutorials" href="\/tutorials">/.test(feed),
+    /<a class="hl-tab hl-tut on" aria-current="page" data-tab="tutorials" href="\/tutorials">/.test(render("strip on tutorials (TU3)", StripView, { ...base, active: null, tutorials: true })),
   ], [true, true]);
 }
 
@@ -497,7 +503,7 @@ const GROUPS: Group[] = [
   check("phone menu: the scrim, the popover, the same contents + Library first in the rows (LB1)", [
     /^<button type="button" class="hl-popm-scrim" aria-label="Close the menu"><\/button><section class="hl-popm hl-pop" aria-label="Account"><div class="hl-menu phone"/.test(pm),
     text(pm),
-  ], [true, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkLibraryCostsSettingsConnectSign out"]); // ST1 REPIN: + Settings
+  ], [true, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkLibraryTutorialsCostsSettingsConnectSign out"]); // ST1 REPIN: + Settings; TU3 REPIN: + Tutorials
   // TM1e (2026-11-04 late): the same switch rows in the phone's popover (one markup — MenuBody); none for a solo person
   const pmP = render("phone menu personal + a team (TM1e)", MenuView, { phone: true, name: "daniel", email: "daniel@ascensuslab.com", spend: "$—", keyLast4: "f3a1", themePref: "light", switches: [{ to: TEAM_ID, label: "Ascensus Lab · team" }] });
   const pmT = render("phone menu in the team (TM1e)", MenuView, { phone: true, name: "daniel", email: "daniel@ascensuslab.com", spend: "$—", keyLast4: "f3a1", themePref: "light", team: { line: "Daniel · Ascensus Lab", role: "Owner" }, switches: [{ to: "personal", label: "Daniel · personal" }] });
@@ -506,8 +512,8 @@ const GROUPS: Group[] = [
     /<span data-team-role="true">Owner<\/span><\/div><\/div><div class="ws" role="group" aria-label="Switch account"><button type="button" data-switch-to="personal">Daniel · personal<\/button><\/div>/.test(pmT),
     count(pm, "data-switch-to"),
   ], [true, true, 0]);
-  check("phone menu: Library → /library, before Costs; none in the desktop menu (LB1)", [
-    /<div class="rows"><a href="\/library">Library<\/a><a href="\/credits">Costs<\/a><a data-menu-settings="true" href="\/settings">Settings<\/a><a href="\/settings#connect">Connect<\/a>/.test(pm), // ST1 REPIN
+  check("phone menu: Library → /library, then Tutorials (TU3), before Costs; none in the desktop menu (LB1)", [
+    /<div class="rows"><a href="\/library">Library<\/a><a data-menu-tutorials="true" href="\/tutorials">Tutorials<\/a><a href="\/credits">Costs<\/a><a data-menu-settings="true" href="\/settings">Settings<\/a><a href="\/settings#connect">Connect<\/a>/.test(pm), // ST1 REPIN
     /href="\/library"/.test(render("menu desktop (LB1)", MenuView, { name: "daniel", email: null, spend: "$—", keyLast4: "f3a1", themePref: "light" })),
   ], [true, false]);
 

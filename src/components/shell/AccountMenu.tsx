@@ -28,7 +28,7 @@ import { balanceText, balanceTitle, loadAtlasBalancesIfStale, useAtlasBalances }
 import { toast } from "@/components/ui/feedback";
 import { TEAM_COPY, switchRowsOf, teamLineOf, type SwitchRow } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
-import { HOME_HREF } from "@/components/shell/dest";
+import { HOME_HREF, STRIP_COPY, TUTORIALS_HREF } from "@/components/shell/dest";
 import { clearStudioHint } from "@/lib/studio/studioEarly";
 import { clearOpenKept } from "@/components/studio/play/openKept";
 import { dropTrendingEarly } from "@/lib/early/trendingEarly";
@@ -183,6 +183,12 @@ function MenuBody({ name, email, team = null, switches = [], onSwitch, switching
         {library && (
           <Link href="/library" onClick={onClose}>
             {MENU_COPY.library}
+          </Link>
+        )}
+        {library && (
+          // TU3: the phone's way to the Tutorials page (the desktop strip has its own link)
+          <Link href={TUTORIALS_HREF} onClick={onClose} data-menu-tutorials>
+            {STRIP_COPY.tutorials}
           </Link>
         )}
         <Link href="/credits" onClick={onClose}>

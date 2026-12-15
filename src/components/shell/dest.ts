@@ -85,6 +85,8 @@ export const STRIP_MARKS = {
   playground: "M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2 M6.453 15h11.094 M8.5 2h7",
   /** lucide `signal` — the rising bars */
   trending: "M2 20h.01 M7 20v-4 M12 20v-8 M17 20V8 M22 4v16",
+  /** lucide `circle-play` — the Tutorials link (TU3), on the strip's right beside the account */
+  tutorials: "M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20z M10 8l6 4-6 4z",
 } as const;
 
 const groupOfItems = (items: StripTab[]) => ({ items, dests: items.map((t) => t.dest) });
@@ -129,8 +131,13 @@ export const STRIP_COPY = {
   fieldTitle: "Search or jump to · ⌘K",
   fieldLabel: "Search or jump to",
   account: "Account",
+  tutorials: "Tutorials",
   running: (n: number) => `${n} running`,
 } as const;
+
+/** TU3 (2026-12-15): the Tutorials page — a link on the strip's right (not a top tab: destOf lights none), a pushed
+ *  screen on the phone (PhoneStrip pushedOf) reached from the account menu. */
+export const TUTORIALS_HREF = "/tutorials";
 
 /** History filtered to Running — the "{n} running" link. */
 export const RUNNING_HREF = "/history?status=running";

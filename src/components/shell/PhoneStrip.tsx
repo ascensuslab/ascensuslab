@@ -16,7 +16,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { initialOf } from "@/components/shell/KeyMeta";
 import { SearchIcon } from "@/components/shell/Palette";
-import { HOME_HREF, RUNNING_HREF, STRIP_COPY, STRIP_TABS, type StripDest } from "@/components/shell/dest";
+import { HOME_HREF, RUNNING_HREF, STRIP_COPY, STRIP_TABS, TUTORIALS_HREF, type StripDest } from "@/components/shell/dest";
 
 export type PushedStripProps = {
   title: string;
@@ -46,6 +46,7 @@ export function pushedOf(path: string): PushedStripProps | null {
   const p = path.split("?")[0].split("#")[0];
   if (p === "/credits") return { title: "Costs", back: HOME_HREF };
   if (p === "/settings") return { title: "Settings", back: HOME_HREF };
+  if (p === TUTORIALS_HREF) return { title: STRIP_COPY.tutorials, back: HOME_HREF }; // TU3
   return null;
 }
 
