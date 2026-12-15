@@ -96,6 +96,11 @@
 //      activityWords (the brief's phrases, a tool's "· connector", "· failed", an unknown action as stored); ActivityBoxView
 //      (loading · "Nothing yet." · the lines · the raw action in mono · Load more only with a next page; no ids drawn);
 //      SettingsPage mounts Activity LAST in both layouts with no gate; phase-ce's file (header, idempotent, RLS on, no policy)
+//      SR3 REPIN (2026-12-15 — Settings › Activity → export): the list (ActivityBox) and GET /api/account/events are gone; the
+//      log is read by the owners' export — GET /api/account/export/events through the fake session (401 · a manager's 403 in
+//      words · an owner seat's CSV of the ACCOUNT's rows in words · the table missing → the header line); the words through
+//      the export's cells; the section is the export panel; Activity LAST for the owners only. The export's own rules:
+//      scripts/activity-export-golden.mts
 //   VA (VA1, 2026-12-12 — "View as a manager", lib/viewAs.ts) seenRole (an owner seat in a team → manager while on; a
 //      personal account stays its owner; a manager never widens; off = as stored), the cookie line (on a year / off gone,
 //      Secure on https only); the account menu's row (offered only, its words on and off, in the switch group even with no
@@ -175,7 +180,7 @@ function memDb(tables: Tables, opts: { fail?: (q: Q) => { code?: string; message
             if (op === "gte") return String(x) >= String(v);
             if (op === "gt") return Number(x) > Number(v);
             if (op === "is") return (x ?? null) === v;
-            if (op === "lt") return Number(x) < Number(v); // WD1: the events' `before`
+            if (op === "lt") return typeof v === "number" ? Number(x) < v : String(x) < String(v); // WD1: the events' `before`; SR3: the export's range end
             return true;
           });
         }
@@ -2594,8 +2599,9 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
     /logToolCalls\(server, ctx\);\n  registerStudio\(server, ctx\);/.test(svSrc) && (svSrc.match(/logToolCalls\(server, ctx\)/g) ?? []).length === 1 && /config\?\.annotations\?\.readOnlyHint === true/.test(svSrc));
   EV.setEventDeps(null);
 
-  // GET /api/account/events
-  const R = await import("@/app/api/account/events/route");
+  // SR3 REPIN (2026-12-15 — Settings › Activity → export; was GET /api/account/events + the list): the log is read by the
+  // EXPORT (GET /api/account/export/events — the owners' file); the full rules are scripts/activity-export-golden.mts
+  const RX = await import("@/app/api/account/export/events/route");
   const evRows = (): Obj[] => [
     { id: 7, account_id: OWNER, actor_id: MEMBER, at: "2026-11-05T14:07:00Z", source: "mcp", action: "character_delete", target_ids: [CID], status: 400 },
     { id: 6, account_id: OWNER, actor_id: "dddd0000-0000-4000-8000-000000000009", at: "2026-11-05T14:05:00Z", source: "mcp", action: "generate_video", target_ids: [], status: 200 },
@@ -2603,47 +2609,57 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
     { id: 4, account_id: OWNER, actor_id: OWNER, at: "2026-11-05T14:02:00Z", source: "app", action: "POST /api/wardrobe", target_ids: [], status: null },
     { id: 3, account_id: OWNER, actor_id: null, at: "2026-11-05T14:01:00Z", source: "app", action: "POST /api/brand-new", target_ids: [], status: null },
   ];
-  const get = async (qs = "") => {
-    const res = await R.GET(new NextRequest(`http://localhost:3005/api/account/events${qs}`));
-    return { status: res.status, body: (await res.json()) as Any };
+  const RANGE = "?from=2026-11-05T00:00:00Z&to=2026-11-06T00:00:00Z";
+  const getCsv = async () => {
+    const res = await RX.GET(new NextRequest(`http://localhost:3005/api/account/export/events${RANGE}`));
+    return { status: res.status, text: await res.text() };
   };
   AR.setSessionDeps({ claims: async () => null, admin: () => memDb({}).db });
-  const anon = await get();
-  const m = session(MEMBER, null, { ...tables(), account_events: evRows() });
-  const all = await get();
-  const page2 = await get("?before=6&limit=2");
-  check("X GET /api/account/events: no session → 401; a MEMBER reads the ACCOUNT's rows (not another account's), newest first, the names from the account's people (the owner's self row, the seat's), an unknown id → name null, no actor → null; ids as targetIds",
-    anon.status === 401 && all.status === 200 && eq(all.body.events.map((e: Any) => e.id), [7, 6, 4, 3]) &&
-      eq(all.body.events[0], { id: 7, at: "2026-11-05T14:07:00Z", actor: { id: MEMBER, name: "Mia K." }, source: "mcp", action: "character_delete", targetIds: [CID], status: 400 }) &&
-      eq(all.body.events[1].actor, { id: "dddd0000-0000-4000-8000-000000000009", name: null }) && eq(all.body.events[2].actor, { id: OWNER, name: "Daniel" }) && all.body.events[3].actor === null &&
-      m.log.some((q) => q.table === "account_events" && q.filters.some(([op, k, v]) => op === "eq" && k === "account_id" && v === OWNER)), all.body);
-  check("X … `before` (the ids below it) and `limit` (1 … 100, default 50)", page2.status === 200 && eq(page2.body.events.map((e: Any) => e.id), [4, 3]) &&
-    eq(EV.readEventsQuery(new URLSearchParams("before=12&limit=500")), { before: 12, limit: 100 }) && eq(EV.readEventsQuery(new URLSearchParams("before=x&limit=0")), { before: null, limit: 50 }), page2.body);
-  session(MEMBER, null, tables(), { fail: (q) => (q.table === "account_events" ? { code: "42P01", message: 'relation "public.account_events" does not exist' } : null) });
-  const none = await get();
-  check("X … the table missing → { events: [] }", none.status === 200 && eq(none.body, { events: [] }), none.body);
-  const rs = src("src/app/api/account/events/route.ts");
-  check("X the route is behind requireActiveUser (no role gate — every person of the account), exports GET only, reads with the session's service role",
-    /const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;/.test(rs) && !/export async function (POST|PATCH|PUT|DELETE)/.test(rs) && /readEvents\(admin, user\.id,/.test(rs) && !/role/.test(rs.replace(/^\/\/.*$/gm, "")));
+  const anonX = await getCsv();
+  session(MEMBER, null, { ...tables(), account_events: evRows() });
+  const managerX = await getCsv();
+  const ownerTables = () => ({ ...tables(), account_members: tables().account_members.map((r) => (r.member_user_id === MEMBER ? { ...r, role: "owner" } : r)) });
+  const mx = session(MEMBER, null, { ...ownerTables(), account_events: evRows() });
+  const ownerX = await getCsv();
+  const lines = ownerX.text.replace(/^\uFEFF/, "").trim().split("\r\n");
+  check("X the log is read by Settings › Activity's export: no session → 401; a MANAGER → 403 in words; an owner seat reads the ACCOUNT's rows (not another account's), newest first, in words, the names from the account's people (an unknown id → someone)",
+    anonX.status === 401 && managerX.status === 403 && JSON.parse(managerX.text).error === "Only owners export the activity." && ownerX.status === 200 &&
+      eq(lines, [
+        "Time (UTC),Person,Action,Via,Status,Target ids",
+        `2026-11-05T14:07:00.000Z,Mia K.,Deleted a character,connector,failed,${CID}`,
+        "2026-11-05T14:05:00.000Z,someone,Generated a video,connector,ok,",
+        "2026-11-05T14:02:00.000Z,Daniel,Added a picture to the Library,app,—,",
+        "2026-11-05T14:01:00.000Z,,POST /api/brand-new,app,—,",
+      ]) && mx.log.some((q) => q.table === "account_events" && q.filters.some(([op, k, v]) => op === "eq" && k === "account_id" && v === OWNER)), { status: [anonX.status, managerX.status, ownerX.status], lines });
+  session(MEMBER, null, ownerTables(), { fail: (q) => (q.table === "account_events" ? { code: "42P01", message: 'relation "public.account_events" does not exist' } : null) });
+  const noneX = await getCsv();
+  check("X … the table missing → the header line alone", noneX.status === 200 && noneX.text.replace(/^\uFEFF/, "") === "Time (UTC),Person,Action,Via,Status,Target ids\r\n", noneX.text);
+  const rs = src("src/app/api/account/export/events/route.ts");
+  check("X the export route is behind requireActiveUser and the owners' gate, exports GET only, reads with the session's service role; GET /api/account/events is gone",
+    /const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;/.test(rs) && !/export async function (POST|PATCH|PUT|DELETE)/.test(rs) && /const admin = sessionAdmin\(\);/.test(rs) &&
+      /exportGateOf\(admin, user, req\.nextUrl\.searchParams\)/.test(rs) && !existsSync(join(ROOT, "src/app/api/account/events/route.ts")));
   AR.setSessionDeps(null);
 
-  // the words
-  const local = (hh: number, mm: number) => new Date(2026, 10, 5, hh, mm).toISOString(); // the viewer's own clock: any TZ reads 14:02
-  const line = (over: Partial<Any>) => AW.activityText(AW.activityLineOf({ id: 1, at: local(14, 2), actor: { id: OWNER, name: "daniel" }, source: "app", action: "POST /api/wardrobe", targetIds: [CID], status: null, ...over }));
-  check("X activityWords: the brief's phrases — the Library, a character's folder, Prepare, a run, a model, Saved / Unsaved, Marked done, a character, a key, a member; a tool's \"· connector\"; \"· failed\" (≥ 400); an unknown action as stored; no id",
+  // the words (SR3 REPIN: the export's cells — the Action column in words, Via, Status; was the list's line)
+  const AX = await import("@/lib/activityExport");
+  const cell = (over: Partial<Any>) => {
+    const c = AX.eventCells({ at: "2026-11-05T14:02:00Z", actor_id: OWNER, source: "app", action: "POST /api/wardrobe", target_ids: [CID], status: null, ...over }, { [OWNER]: "daniel" });
+    return [c[1], c[2], c[3], c[4]].join(" · ");
+  };
+  check("X activityWords: the brief's phrases — the Library, a character's folder, Prepare, a run, a model, Saved / Unsaved, Marked done, a character, a key, a member; a tool's Via \"connector\"; \"failed\" (≥ 400); an unknown action as stored; no id in the words",
     eq([
-      line({}), line({ action: "DELETE /api/wardrobe" }), line({ action: "POST /api/wardrobe/links" }), line({ action: "POST /api/studio/prepare" }), line({ action: "POST /api/workflows/:id/run" }),
-      line({ action: "POST /api/models/run" }), line({ action: "POST /api/saved/items" }), line({ action: "DELETE /api/saved/items" }), line({ action: "POST /api/trending/mark" }),
-      line({ action: "POST /api/characters" }), line({ action: "PATCH /api/characters" }), line({ action: "POST /api/account/keys" }), line({ action: "POST /api/account/members" }),
-      line({ source: "mcp", action: "generate_video", status: 200 }), line({ source: "mcp", action: "save_to_wardrobe", status: 200 }), line({ source: "mcp", action: "character_delete", status: 400 }),
-      line({ action: "POST /api/brand-new" }), line({ actor: null }), line({ actor: { id: ELSE, name: null } }),
+      cell({}), cell({ action: "DELETE /api/wardrobe" }), cell({ action: "POST /api/wardrobe/links" }), cell({ action: "POST /api/studio/prepare" }), cell({ action: "POST /api/workflows/:id/run" }),
+      cell({ action: "POST /api/models/run" }), cell({ action: "POST /api/saved/items" }), cell({ action: "DELETE /api/saved/items" }), cell({ action: "POST /api/trending/mark" }),
+      cell({ action: "POST /api/characters" }), cell({ action: "PATCH /api/characters" }), cell({ action: "POST /api/account/keys" }), cell({ action: "POST /api/account/members" }),
+      cell({ source: "mcp", action: "generate_video", status: 200 }), cell({ source: "mcp", action: "save_to_wardrobe", status: 200 }), cell({ source: "mcp", action: "character_delete", status: 400 }),
+      cell({ action: "POST /api/brand-new" }), cell({ actor_id: ELSE }),
     ], [
-      "daniel · 5 Nov 14:02 · Added a picture to the Library", "daniel · 5 Nov 14:02 · Removed from the Library", "daniel · 5 Nov 14:02 · Changed a character's folder", "daniel · 5 Nov 14:02 · Prepared a run",
-      "daniel · 5 Nov 14:02 · Started a run", "daniel · 5 Nov 14:02 · Ran a model", "daniel · 5 Nov 14:02 · Saved", "daniel · 5 Nov 14:02 · Unsaved", "daniel · 5 Nov 14:02 · Marked done",
-      "daniel · 5 Nov 14:02 · Made a character", "daniel · 5 Nov 14:02 · Changed a character", "daniel · 5 Nov 14:02 · Added a key", "daniel · 5 Nov 14:02 · Added a member",
-      "daniel · 5 Nov 14:02 · Generated a video · connector", "daniel · 5 Nov 14:02 · Added a picture to the Library · connector", "daniel · 5 Nov 14:02 · Deleted a character · connector · failed",
-      "daniel · 5 Nov 14:02 · POST /api/brand-new", "someone · 5 Nov 14:02 · Added a picture to the Library", "someone · 5 Nov 14:02 · Added a picture to the Library",
-    ]) && !line({}).includes(CID));
+      "daniel · Added a picture to the Library · app · —", "daniel · Removed from the Library · app · —", "daniel · Changed a character's folder · app · —", "daniel · Prepared a run · app · —",
+      "daniel · Started a run · app · —", "daniel · Ran a model · app · —", "daniel · Saved · app · —", "daniel · Unsaved · app · —", "daniel · Marked done · app · —",
+      "daniel · Made a character · app · —", "daniel · Changed a character · app · —", "daniel · Added a key · app · —", "daniel · Added a member · app · —",
+      "daniel · Generated a video · connector · ok", "daniel · Added a picture to the Library · connector · ok", "daniel · Deleted a character · connector · failed",
+      "daniel · POST /api/brand-new · app · —", "someone · Added a picture to the Library · app · —",
+    ]) && !cell({}).includes(CID) && AW.activityWordsOf("app", "POST /api/brand-new") === null);
   // every gated write route the app has gets words (the route files read: their mutating exports, [id] / [handle] as ids)
   const routeFiles: string[] = [];
   const walkR = (dir: string) => {
@@ -2662,37 +2678,26 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
   });
   const wordless = writes.filter((a) => !AW.APP_WORDS[a]);
   check(`X every gated write route has words (${writes.length} route actions; none shown as a raw action)`, writes.length >= 50 && wordless.length === 0, wordless);
-  check("X nextBefore: a full page → the last id; a short one → none", AW.nextBefore([{ id: 9 } as Any, { id: 4 } as Any], 2, 2) === 4 && AW.nextBefore([{ id: 9 } as Any], 1, 2) === null && AW.nextBefore([], 0) === null);
 
-  // the box
-  const AB = await import("@/components/settings/ActivityBox");
-  const View = pick<(p: Any) => ReactElement>(AB, "ActivityBoxView");
-  const st = (over: Obj) => ({ events: null, before: null, error: null, busy: false, more: () => {}, ...over });
-  const evs = [
-    { id: 7, at: local(14, 7), actor: { id: MEMBER, name: "mia" }, source: "mcp", action: "character_delete", targetIds: [CID], status: 400 },
-    { id: 4, at: local(14, 2), actor: { id: OWNER, name: "daniel" }, source: "app", action: "POST /api/wardrobe", targetIds: [CID], status: null },
-    { id: 3, at: local(14, 1), actor: null, source: "app", action: "POST /api/brand-new", targetIds: [], status: null },
-  ];
-  const loading = renderToStaticMarkup(h(View, { s: st({}) }));
-  const empty = renderToStaticMarkup(h(View, { s: st({ events: [] }) }));
-  const list = renderToStaticMarkup(h(View, { s: st({ events: evs, before: 3 }) }));
-  const last = renderToStaticMarkup(h(View, { s: st({ events: evs, before: null }) }));
-  const txt = (s: string) => s.replace(/<[^>]+>/g, "");
-  check("X ActivityBoxView: the title Activity; Loading… while reading; \"Nothing yet.\" when empty; one line per event in words (the raw action in mono), \"· connector\", \"· failed\"; Load more only with a next page; no target id drawn",
-    /<span class="st-ch">Activity<\/span>/.test(loading) && /data-activity-loading="true">Loading…</.test(loading) && /data-activity-empty="true">Nothing yet\.</.test(empty) && !/data-event=/.test(empty) &&
-      (list.match(/<li class="av-row" data-event="/g) ?? []).length === 3 && txt(list).includes("mia · 5 Nov 14:07 · Deleted a character · connector · failed") &&
-      txt(list).includes("daniel · 5 Nov 14:02 · Added a picture to the Library") && /<code class="what raw">POST \/api\/brand-new<\/code>/.test(list) && txt(list).includes("someone · 5 Nov 14:01") &&
-      /data-activity-more="true">Load more</.test(list) && !/data-activity-more/.test(last) && !list.includes(CID) && !/\d+ events?/.test(txt(list)), txt(list));
-  // SR1 REPIN (2026-12-15 — the Settings frame; only this line): the frame mounts the Activity section (#activity) LAST, after
-  // Team; Bartolic's approved design shows it to the OWNERS (the account's own owner, an owner seat) — a manager's #activity
-  // opens Account
+  // SR3 REPIN (2026-12-15 — the list is gone; Settings › Activity is the export): the section draws the export panel —
+  // the range chips, the two days, the people, the two ticks, the black button — and no event; the frame mounts it LAST,
+  // after Team, for the OWNERS only (the account's own owner, an owner seat) — a manager's #activity opens Account
+  const AS = await import("@/components/settings/activity/ActivitySection");
+  const XView = pick<(p: Any) => ReactElement>(AS, "ActivityExportView");
+  const xs = { preset: "week", range: { from: "2026-12-09", to: "2026-12-15" }, rangeError: null, people: [{ id: MEMBER, name: "Mia K." }], person: null, ticks: { events: true, runs: true }, job: null, files: [], now: Date.parse("2026-12-15T12:00:00Z"),
+    pick: () => {}, setDay: () => {}, setPerson: () => {}, tick: () => {}, go: () => {}, save: () => {} };
+  const xhtml = renderToStaticMarkup(h(XView, { s: xs }));
+  check("X Settings › Activity is the export: the head Activity, \"Export activity\" — Range (4 chips, Last 7 days on), From / To, People (Everyone + the people), Events / Runs ticked, \"Export 2 files\"; no event line, no Load more",
+    /<h1 class="sx-title">Activity<\/h1>/.test(xhtml) && /<h2 class="sx-gtitle">Export activity<\/h2>/.test(xhtml) && (xhtml.match(/data-export-range="/g) ?? []).length === 4 &&
+      /aria-pressed="true" data-export-range="week">Last 7 days</.test(xhtml) && /<option value="" selected="">Everyone<\/option><option value="22222222-2222-4222-8222-222222222222">Mia K\.<\/option>/.test(xhtml) &&
+      /<span>Export 2 files<\/span>/.test(xhtml) && !/data-event=|Load more|data-activity-more/.test(xhtml), xhtml.slice(0, 400));
   const sp = src("src/components/settings/SettingsPage.tsx");
   const SPx = await import("@/components/settings/SettingsPage");
   const seatRows = pick<(seat: Any) => string[]>(SPx, "sectionsFor");
-  check("X SettingsPage: Activity LAST (after Team), for an owner — in a team and in a personal account; not a manager; the box's section #activity",
+  check("X SettingsPage: Activity LAST (after Team), for an owner — in a team and in a personal account; not a manager; the section's box data-settings-activity; ActivityBox.tsx and its CSS gone",
     seatRows({ role: "owner", mode: true }).at(-1) === "activity" && seatRows({ role: "owner", mode: false }).at(-1) === "activity" && !seatRows({ role: "manager", mode: true }).includes("activity") &&
-      (sp.match(/<ActivitySection \/>/g) ?? []).length === 1 && !/ActivityBox/.test(sp) &&
-      /<section ref=\{ref\} id=\{ACTIVITY_ANCHOR\} className=\{className\} aria-label=\{ACTIVITY_COPY\.title\} data-settings-activity>/.test(src("src/components/settings/ActivityBox.tsx")) && AW.ACTIVITY_ANCHOR === "activity");
+      (sp.match(/<ActivitySection \/>/g) ?? []).length === 1 && !/ActivityBox/.test(sp) && /data-settings-activity/.test(xhtml) &&
+      !existsSync(join(ROOT, "src/components/settings/ActivityBox.tsx")) && !/\.co-activity|\.av-(body|list|row)/.test(src("src/components/settings/settings.css")));
   const sql = src("supabase/phase-ce-account-events.sql");
   const body = sql.replace(/^--.*$/gm, "");
   check("X phase-ce: \"FOR DANIEL TO REVIEW AND RUN\" first, NOT APPLIED, one transaction, the table as the brief (identity id, account_id not null, actor_id, at default now(), the source check, action, target_ids uuid[] default '{}', status) + the (account_id, at desc) index, RLS on, NO policy; the rollback drops it",

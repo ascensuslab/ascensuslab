@@ -33,7 +33,7 @@ session to `/login`); no tab lit (`dest.destOf` → none).
 | **API keys** | `#keys` | `settings/KeysSection.tsx` (`docs/PROVIDER_KEYS.md`) | everyone; a MANAGER reads only |
 | **Connections** | `#connect` (also `#hub`) | `settings/ConnectionsSection.tsx` → `costs/ConnectPanel.tsx` `ConnectCard` (`docs/MCP.md`) + `costs/HubConnectBox.tsx` `HubCard` (`docs/TRENDING.md`) | everyone (each person's own token, own sign-in) |
 | **Team** | `#members` (also `#team`) | `settings/team/TeamSection.tsx` (`docs/TEAM.md`) | an OWNER seat inside a team (`team.mode && team.role === "owner"`) |
-| **Activity** | `#activity` | `settings/activity/ActivitySection.tsx` | an OWNER (the account's own, or an owner seat) |
+| **Activity** | `#activity` | `settings/activity/ActivitySection.tsx` — the export (SR3, "Activity export" below) | an OWNER (the account's own, or an owner seat) |
 | **Costs** | → `/credits` | `docs/CREDITS.md` | everyone |
 
 ## Who sees what
@@ -108,24 +108,66 @@ one line, the actions on the right. No explaining paragraphs.
 The Team section is `settings/team/TeamSection.tsx` — the people, the seats, the caps, adding someone by email: `docs/TEAM.md`
 "The Members page".
 
-## Activity (WD1, 2026-11-06)
-Daniel: "we dont have to make any visual changes to most of the changes but we just need a log on everything in the settings visible
-to all". The LAST box (`#activity`, `data-settings-activity`), for EVERY person of the account — no role gate (a member sees it like an
-owner), in a personal account too. `src/components/settings/ActivityBox.tsx` (`useActivity` + the pure `ActivityBoxView`), the words in
-`src/lib/activityWords.ts` (pure), the route `src/app/api/account/events/route.ts`, the log `src/lib/accountEvents.ts` (`docs/TEAM.md`
-"Who did it (WD1)" — what is and is not recorded), the frame's rules in `settings.css`.
-- **The title Activity**, then one quiet line per event, newest first: **`daniel · 5 Nov 14:02 · Added a picture to the Library`** —
-  the person (the account's people's name; an id nobody names → "someone") · the day and time on the viewer's own calendar (24 h) ·
-  the action IN WORDS (`APP_WORDS` for the app's `"<METHOD> <path>"`, `MCP_WORDS` for a tool — every gated write route and every
-  logged tool has words, pinned by the team golden); a connector's tool call adds **`· connector`**; a failed one (status ≥ 400 — the
-  MCP's; the app's rows are attempts, status null) **`· failed`** in `--m-mute`; an action without words shows **as stored, in mono**
-  (never hidden). No target ids, no counts, no explainer. **Load more** at the foot (the next 50 — `before` = the last id shown;
-  only after a full page); empty → **"Nothing yet."**; "Loading…" while it reads; a failed read → its words in `--m-red`. Read on
-  open and on Load more (no Realtime). The phone: the same box in Settings' flow (14 px lines, a 40 px Load more).
-- **The route** `GET /api/account/events?before=<id>&limit=<1…100, default 50>` (`requireActiveUser`; the ACCOUNT's rows — `user.id`;
-  read with the service role) → `{ events: [{ id, at, actor: { id, name } | null, source, action, targetIds, status }] }` — the names
-  from `teamStore.readPeople` (account_members' display names, removed seats too; the account's self row for the owner). The table
-  missing (before `supabase/phase-ce-account-events.sql`) → `{ events: [] }` — the box reads "Nothing yet.".
+## Activity export (SR3, 2026-12-15)
+Bartolic, 2026-12-01: "Activity is useless … export the logs and see the full activity of everything" → the canvas "Activity",
+approved 12-15 ("looks good"). The list of WD1 is gone; the section EXPORTS the account's activity as two CSV files. The slice log:
+`docs/changes/2026-12-15-settings-activity-sr3.md`. **Owners only** — the account's own owner or an owner seat in a team (the frame
+mounts it for them; the server refuses anyone else: a manager, or an owner viewing the site as one, gets 403 **"Only owners export
+the activity."**).
+
+`src/components/settings/activity/ActivitySection.tsx` (`useActivityExport` + the pure `ActivityExportView`; `activity.css`), the
+rules `src/lib/activityExport.ts` (PURE: the words, the range, the query, the names, the CSV), the server
+`src/lib/activityExportServer.ts`, the routes `src/app/api/account/export/{route,events/route,runs/route}.ts`.
+- **The section:** the head "Activity", the group **Export activity**, one panel:
+  - **Range** — filter chips (28, radius 6, the on one black) **Today · Last 7 days** (the default — the 7 days through today, Costs'
+    Week) **· This month** (the 1st through today) **· Custom**, then **From** to **To**: native date fields styled as the app's
+    fields, showing the chosen days; editable on Custom only (a reversed range / more than 366 days → its words in `--m-red`, the
+    button off). The days are the viewer's own calendar's; the server gets ISO instants WITH the viewer's offset (the first day's
+    local midnight, the local midnight after the last day — exclusive), so the files are named for the viewer's days.
+  - **People** — a dropdown **Everyone** + each person of the account (`GET /api/account/export` → `{ people }`: `teamStore.readPeople`'s
+    names, removed seats too, a team's own self row left out; a personal account: the person; the shell's seed until it answers).
+    `/settings?person=<user id>#activity` (Team's "Export their activity") picks that person.
+  - **What goes in** — two tick boxes (18, radius 4): **Events** "Who did what, and when" · **Runs** "Each run with its cost, status,
+    model and character"; at least one stays ticked.
+  - the black 34 px **Export 2 files** / **Export events** / **Export runs** (the label follows the ticks) with a download mark + the
+    mute line "CSV files, they open in Numbers or Excel".
+  - **While it builds:** a group **Your exports** with the export's row — its title ("Events and runs · 9–15 Dec · everyone"), a 2 px
+    bar (no spinner; the lines received over the files' rows) and **"Preparing · 1,284 events, 312 runs"** (each file's row count
+    comes first, in its `X-Export-Rows` header). **Done:** the browser downloads each file (the second a moment after the first) and
+    the list shows one row per file — its title, "Ready · 1,284 events", a quiet **Download** to save it again. The list is this
+    visit's (the files live in the page's memory; no words about it). A refusal or a stream cut off → its words in `--m-red` on the
+    export's row ("The export was cut off — try again.").
+  - **The phone** (below 700 px): the same, stacked — the chips two by two, the days side by side, People full width, the ticks one
+    under the other, the button full width; 44 px targets, 16 px inputs.
+- **The routes** — `GET /api/account/export/events?from=&to=&person=` and `GET /api/account/export/runs?from=&to=&person=`
+  (`requireActiveUser`, then `exportGateOf`: the owner rule, the query, the people; the ACCOUNT's rows — `user.id` — read with the
+  service role) → `text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="ascensus-events-2026-12-09-to-2026-12-15.csv"`
+  (one day once: `ascensus-runs-2026-12-15.csv`; a person picked: `…-mia-k.csv`; the prefix is the brand's first word), `no-store`.
+  A bad range → 400 in words: "Pick a start and an end day." · "That is not a day." · "The end comes before the start." · "A range is
+  at most 366 days — pick a shorter one." · "Pick a person from the list." (a person that is not an id).
+- **The files** — RFC 4180 (CRLF; a field with a comma, a quote or a line break quoted, quotes doubled), a UTF-8 BOM first (Excel
+  reads the accents), and a text cell that starts with `=` `+` `-` `@` (or a tab / CR) gets a leading `'` — a spreadsheet never runs a
+  cell as a formula. At most **100,000 rows** a file: the last line then reads "Stopped at 100,000 rows — export a shorter range for
+  the rest." (only when rows are left).
+  - **events.csv** — the account's `account_events` in the range (one person's: `actor_id`), newest first, read a page of 1,000 at a
+    time (`accountEvents.readEvents`: the `before` keyset, the (account_id, at desc, id desc) index) and STREAMED as it is read (the
+    count and the first page are read before answering — a read error is a 500 in words; a failure later cuts the stream, never a
+    silent short file). Columns: **Time (UTC)** (ISO) · **Person** (the account's people's name; an id nobody names → "someone";
+    none recorded → empty) · **Action** (`activityWords` — `APP_WORDS` / `MCP_WORDS`; an action without words as stored) · **Via**
+    (app / connector) · **Status** (ok / failed — ≥ 400, the MCP's — / — for the app's rows, which are attempts) · **Target ids** (as
+    stored, ";"-joined). The log itself (what is and is not recorded): `docs/TEAM.md` "Who did it (WD1)".
+  - **runs.csv** — the account's runs, newest first: Costs' ledger rows (`lib/costLedger.ts costRowOf` — the ONE money rule, the
+    Costs page builds its ledger with it too) of the generations made in the range (not archived), one line per run as Costs groups
+    them — a workflow run (a batch's children's rows under the parent), an old batch, else the row — + the workflow runs started in
+    the range that made nothing yet. Columns: **Started (UTC)** (the run's `created_at`, else its first row's) · **Person** (who
+    started it: the run's `started_by`, a row's own `started_by`, a connector job's token's person — `params.via.token`) · **What**
+    (the workflow / engine as Costs names it) · **Models** (the Feed's model words, "; "-joined) · **Character** · **Status** (a run's
+    queued · running · paused · done · failed · stopped; a lone row's / an old batch's from its rows — running · done · failed ·
+    partly failed) · **Cost USD** (Costs' number: the completed rows' Atlas + OpenRouter + RunPod, written as Costs writes money
+    without the "$" — 0.76 · 0.007 · 0.00) · **Outputs** (the completed rows) · **Run id**. So the Cost column of a range adds up to
+    what Costs counts for the same rows. A run started before the range with a row inside it is in (its money landed in the range).
+- **The old list** (WD1 part 7: `ActivityBox.tsx`, `GET /api/account/events`, the `.co-activity` / `.av-*` rules) was removed; the
+  log's writes and words stay — they are what the export reads.
 
 ## The words that point here
 Every key-related sentence says **Settings › Keys**: the run sheet's "No key saved · add one in Settings › Keys", the Models page's and the
@@ -144,7 +186,9 @@ path `/settings#hub` (`hubOauth.HUB_RETURN_DEFAULT`, the start link `?return=/se
 section, the sidebar's rows; Costs without the boxes), O (the profile route through the fake session: 401, the actor's row, the rule,
 the 409s incl. a synthetic login's local part, the race, forgetSession, the cap; AccountView's rows incl. the team line and the cap's
 bar; Account first and ungated), H (the account menu: no Connect row, the shared sign-out), K (isMemberActor by role; an owner seat in a
-team through the keys route and the MCP) and X (WD1 — the log, the words, the box); `shell:golden` (the menu's rows without Connect,
+team through the keys route and the MCP) and X (WD1 — the log, the words; SR3 REPIN — read by the owners' export, the section is the
+export panel); `activity-export:golden` (SR3 — the CSV and the formula guard, the names, the range and the caps, owners only, the
+account's rows, the columns, the person filter, the paging, Costs' money per run, the People list, the section); `shell:golden` (the menu's rows without Connect,
 `/settings` pushed on the phone, no tab lit); `hardening:golden` H (`/settings` behind the sign-in gate like `/credits`) and C (the OAuth
 start / callback → `/login?next=/settings`); `hub:golden` K / M (the return path, the Trend Hub card's states and notices, Connections
 holding it under the Claude connector's, the 428 words); `brand:golden` (the card's `claude mcp add` line); `raw-intake:golden` G (machine
