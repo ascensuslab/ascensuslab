@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 import {
+  CHARACTERS_TIMING_PARTS,
   characterPrefix,
   createCharacter,
   deleteCharacter,
@@ -10,7 +11,9 @@ import {
   readCharacterFields,
   readUuid,
   updateCharacter,
+  type CharactersTimingPart,
 } from "@/lib/charactersServer";
+import { timedPart, timingOf, type Timings } from "@/lib/serverTiming";
 import { isOwnStorageUrl } from "@/lib/media";
 import { isUnderStoragePrefix } from "@/lib/storagePath";
 import { actorOf } from "@/lib/team";
@@ -18,7 +21,8 @@ import { withTrashReceipt } from "@/lib/trash/receipt";
 
 // Characters (docs/CHARACTERS_BULK_WAN.md) — a name, a gender, default notes / extra / video settings, a default outfit
 // and pictures (their own route: /api/characters/assets).
-//   GET                                               → { characters } (own, newest first, default_outfit embedded)
+//   GET                                               → { characters } (own, newest first, default_outfit embedded) ·
+//                                                        Server-Timing (CH4): auth, rows, assets, outfits, list, json, bytes
 //   POST   { name, gender, notes?, extra?, settings? } → { character }
 //   PATCH  { id, name?, gender?, notes?, extra?, settings?, default_outfit_id?, avatar_url?, agency_names? } → { character }
 //          agency_names = the whole list; a name another character carries → 400 "<name> is on <character>: …".
@@ -40,10 +44,17 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 
 export async function GET() {
-  const { user, refusal } = await requireActiveUser();
+  const t: Timings<CharactersTimingPart> = {};
+  const { user, refusal } = await timedPart(t, "auth", () => requireActiveUser());
   if (!user) return refusal;
   try {
-    return NextResponse.json({ characters: await listCharactersForUser(createAdminClient(), user.id) });
+    const characters = await timedPart(t, "list", () => listCharactersForUser(createAdminClient(), user.id, t));
+    // the body NextResponse.json wrote, and its time (CH4: measure only)
+    const j0 = performance.now();
+    const body = JSON.stringify({ characters });
+    t.json = performance.now() - j0;
+    t.bytes = Buffer.byteLength(body);
+    return new NextResponse(body, { headers: { "Content-Type": "application/json", "Server-Timing": timingOf(CHARACTERS_TIMING_PARTS, t) } });
   } catch (e) {
     return failed(e);
   }

@@ -753,9 +753,9 @@ await ok("S1 the engine: a Video Studio engine; her pictures by default as round
   // three places only — the angle and expressions places start empty, whatever she has. OF9 (08:48Z "i rather have the
   // references from the references page be used"): her face 01, her bust-up 06 and her body front 08, not the grey swap pair
   assert.deepEqual(hwHerDefaults(elena), { face: S("e/face.png"), angle: null, expressions: null, bust: S("e/06.png"), body: S("e/b8.png") }, "OF9: 01 · 06 · 08 by default");
-  // an empty 06 / 08: her grey swap picture; no grey body either: her body ★
+  // NG1 (the owner 12-15: no default shows her grey bikini pair): an empty 06 = no bust, an empty 08 = her body ★ — never the grey pair
   const noSlots = her(elena.assets!.extra!.filter((a) => a.slot !== 6) as unknown as Asset[], { body: [asset({ url: S("e/b-star.png"), role: "body", is_default: true })] });
-  assert.deepEqual(hwHerDefaults(noSlots), { face: S("e/face.png"), angle: null, expressions: null, bust: S("e/bust.png"), body: S("e/body.png") }, "the grey pair when 06 / 08 are empty");
+  assert.deepEqual(hwHerDefaults(noSlots), { face: S("e/face.png"), angle: null, expressions: null, bust: null, body: S("e/b-star.png") }, "NG1: never the grey pair when 06 / 08 are empty");
   // Aria: no 06, no grey pair → no bust; her 08; her three-quarter and her Expressions ★ are not picked
   const aria = her([asset({ url: S("a/13.png"), role: "extra", label: "Face three-quarter" }), asset({ url: S("a/14.png"), role: "extra", slot: 14, label: "Soft smile" })], { expressions: [asset({ url: S("a/x.png"), role: "expressions", is_default: true })] });
   assert.deepEqual(hwHerDefaults(aria), { face: S("e/face.png"), angle: null, expressions: null, bust: null, body: S("e/b8.png") });
@@ -766,7 +766,8 @@ await ok("S1 the engine: a Video Studio engine; her pictures by default as round
   assert.deepEqual(hwHerDefaults(null), { face: null, angle: null, expressions: null, bust: null, body: null });
   // OF1: her grey words only for her grey swap pictures (her "Bust, clothes grey" / "Body, no face, clothes grey")
   assert.deepEqual(hwGreyOf(elena, hwHerDefaults(elena)), { bust: false, body: false }, "OF9: her 06 and 08 are not grey");
-  assert.deepEqual(hwGreyOf(elena, hwHerDefaults(noSlots)), GREY);
+  assert.deepEqual(hwGreyOf(elena, hwHerDefaults(noSlots)), { bust: false, body: false }, "NG1: no default is grey");
+  assert.deepEqual(hwGreyOf(elena, { bust: S("e/bust.png"), body: S("e/body.png") }), GREY, "her grey pair picked by hand is grey");
   assert.deepEqual(hwGreyOf(elena, { bust: S("x.png"), body: S("e/body.png") }), { bust: false, body: true });
   // OF9: her References pictures there: no grey words; BODY says their clothes only show her shape, OUTFIT never wears them
   const refsPrompt = hwPrompt({ control: "depthFace", refs: hwHerDefaults(elena), outfits: [{ url: S("w/o.jpg"), words: "pink top" }], grey: { bust: false, body: false } }).split("\n");

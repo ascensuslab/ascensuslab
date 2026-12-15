@@ -17,7 +17,7 @@ import { useEffect, useState, type FocusEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import type { FieldSpec } from "@/lib/models/types";
 import {
-  LIKE_PICTURE, SHAPE_USES, followsPicture, nearestShape, orderShapeTiles, ratioOf, shapeKeyOf, shapeOf, shapeRank, startShapeOf, type ShapeKind, type StudioValue,
+  LIKE_PICTURE, SHAPE_USES, followsPicture, isLikePicture, likePictureAt, likeShapeOf, likeTierOf, likeTiersOf, nearestShape, orderShapeTiles, ratioOf, shapeKeyOf, shapeOf, shapeRank, startShapeOf, type ShapeKind, type StudioValue,
 } from "@/lib/studio/play";
 import { Seg } from "@/components/blueprints/bits";
 import { classicLabels, offeredSizeField, offeredSizeValue, sizeKindOf, type SizeKind, type SizeMode } from "@/lib/models/sizeClass";
@@ -65,8 +65,8 @@ const area = (o: Opt) => {
 // the model's default) shows and selects the kept one of its class. SZ1c (`mode` "playground"): every option of the
 // schema, a twin of the same label told apart by its detail, small beside it ("2K" "1536²"), an upscale "1080p upscale" "ESR"
 type Shown = { label: string; title: string | null; detail?: string };
-const shownOf = (opts: readonly Opt[], kind: SizeKind, field: string, mode: SizeMode): Map<Opt, Shown> => {
-  const ls = classicLabels(opts, kind, field, mode);
+const shownOf = (opts: readonly Opt[], kind: SizeKind, field: string, mode: SizeMode, tiers = false): Map<Opt, Shown> => {
+  const ls = classicLabels(opts, kind, field, mode, tiers);
   return new Map(opts.map((o, i) => [o, ls[i]]));
 };
 /** a size as plain text, its detail after a dot ("2K · 1536²") */
@@ -119,9 +119,11 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   const sizeKind = sizeKindOf(opts, kind);
   // a shape's sizes told apart within the shape; a tile that is not a shape ("1.5K", "auto") reads as the list's
   const shown = new Map<Opt, Shown>();
-  for (const g of groups) if (g.r !== null) for (const [o, x] of shownOf(g.opts, sizeKind, field.name, mode)) shown.set(o, x);
+  // PL3: a model with its own size tiers (Seedream) reads them by name ("1.5K")
+  const tiers = !!field.ownTiers;
+  for (const g of groups) if (g.r !== null) for (const [o, x] of shownOf(g.opts, sizeKind, field.name, mode, tiers)) shown.set(o, x);
   const loose = groups.filter((g) => g.r === null).flatMap((g) => g.opts);
-  for (const [o, x] of shownOf(loose, sizeKind, field.name, mode)) shown.set(o, x);
+  for (const [o, x] of shownOf(loose, sizeKind, field.name, mode, tiers)) shown.set(o, x);
   // PL2: the model's own names, the pixels in the tip
   if (ownSizes)
     for (const o of opts) {
@@ -138,10 +140,17 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   // PL2: a size of the model's own list stands as picked (the Studio's rule would read a hidden one as its class's)
   const own = ownSizes && value !== undefined && opts.some((o) => String(o.value) === String(value)) ? value : undefined;
   const cur = own ?? offeredSizeValue(field, value ?? begin ?? (follows ? LIKE_PICTURE : (field.default as StudioValue | undefined)), kind, mode);
-  const like = cur === LIKE_PICTURE;
+  const like = isLikePicture(cur);
+  // PL3: on a model with its own tiers (Seedream) Like picture 1 is kept to the tier picked under it ("match@1.5K") —
+  // unless an engine picks it its own way (likeFrom / likeSize: Pose control)
+  const ownTier = tiers && !likeFrom && !likeSize;
+  const likeTier = ownTier ? likeTierOf(cur) : null;
   // CS3: an engine may keep Like picture 1 to some of the sizes (Character swap: Seedream's 2K tier); PL1: it picks among
   // the model's own sizes (its 1.5K tier is one the Studio's rows do not offer)
-  const resolved = like && first ? nearestShape(likeFrom ? likeFrom((field.options ?? opts) as Opt[]) : opts, first.w, first.h) : null;
+  const resolved = like && first ? (likeFrom ? nearestShape(likeFrom((field.options ?? opts) as Opt[]), first.w, first.h) : likeShapeOf(opts, first.w, first.h, likeTier, field)) : null;
+  // PL3: the tiers Picture 1 can be kept to, largest first (the shape it lands on; every shape's while there is none)
+  const likeTiers = like && ownTier ? likeTiersOf(opts, first, field) : [];
+  const likeTierShown = likeTier && likeTiers.includes(likeTier) ? likeTier : resolved ? (shown.get(resolved)?.label ?? likeTiers[0]) : likeTiers[0];
   const curOpt = like ? resolved : (opts.find((o) => String(o.value) === String(cur)) ?? null);
   const curGroup = curOpt ? groups.find((g) => g.opts.includes(curOpt)) : undefined;
   const firstR = first ? first.w / first.h : null;
@@ -184,7 +193,10 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
       type="button"
       className={like ? "on" : undefined}
       aria-pressed={like}
-      onClick={() => onPick(LIKE_PICTURE)}
+      onClick={() => {
+        // PL3: a tap on Picture 1 while it is on keeps its tier
+        if (!like) onPick(LIKE_PICTURE);
+      }}
       {...tipProps("picture-1", "Picture 1", "The shape of picture 1", null)}
     >
       <Rect r={firstR ?? 0.75} dashed />
@@ -224,6 +236,12 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
         <div className="st-shapesize">
           <span className="l">Size</span>
           <Seg label={`${field.label} size`} value={likeSize.value} options={likeSize.options.map((v) => ({ value: v, label: v }))} onPick={likeSize.onPick} />
+        </div>
+      ) : null}
+      {like && likeTiers.length > 1 && likeTierShown ? (
+        <div className="st-shapesize">
+          <span className="l">Size</span>
+          <Seg label={`${field.label} size`} value={likeTierShown} options={likeTiers.map((v) => ({ value: v, label: v }))} onPick={(v) => onPick(likePictureAt(v === likeTiers[0] ? null : v))} />
         </div>
       ) : null}
       {!like && curGroup && curGroup.opts.length > 1 ? (

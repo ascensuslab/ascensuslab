@@ -32,7 +32,7 @@
 // The boot's URLs = the page's: scripts/character-early-golden.mts runs the boot and compares them with the builders.
 // No dependencies but charactersEarly.ts (none either): the root layout (a server component) imports this file.
 
-import { CHARACTERS_EARLY_KEYS, CHARACTERS_EARLY_START } from "@/lib/early/charactersEarly";
+import { CHARACTERS_EARLY_KEYS, CHARACTERS_EARLY_START, STATS_EARLY_KEYS } from "@/lib/early/charactersEarly";
 
 /** a character's id as a path segment: a uuid, its hex in any case (the page lower-cases it) */
 export const CHARACTER_ID_SOURCE = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
@@ -131,13 +131,14 @@ export function warmMadeWithEarly(
   }
 }
 
-/** a character write, or sign-out: both early reads (her Made with page, the character list) are dropped and both marks
- *  left, so no later boot of this document reads again */
+/** a character write, or sign-out: the early reads (her Made with page, the character list, and CH4's cards' numbers)
+ *  are dropped and their marks left, so no later boot of this document reads again */
 export function dropCharacterEarly(host: Host | undefined = windowHost()): void {
   if (!host) return;
   host[K.taken] = true;
   host[CHARACTERS_EARLY_KEYS.taken] = true;
-  for (const k of [K.answer, K.at, K.key, CHARACTERS_EARLY_KEYS.answer, CHARACTERS_EARLY_KEYS.at]) host[k] = undefined;
+  host[STATS_EARLY_KEYS.taken] = true;
+  for (const k of [K.answer, K.at, K.key, CHARACTERS_EARLY_KEYS.answer, CHARACTERS_EARLY_KEYS.at, STATS_EARLY_KEYS.answer, STATS_EARLY_KEYS.at]) host[k] = undefined;
 }
 
 /** Made with's clean answer (a page): `rows` a list (its `runs`, `runsAsked`, `sheetHidden` are read as the page's own) */

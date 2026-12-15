@@ -11,6 +11,8 @@
 //   video plays on this page).
 // The data: fetchCharacters (the client cache) + useCharacterStats (the same "made with" match as the page's grid) +
 // useAgencyVoices (ONE read of the agency's voices for every card; a failed read = "No voice").
+// CH4 (2026-12-14): the numbers are asked on arrival (useCharacterStats' `early` form, `?all=1`), beside the list read,
+// not once the list is in; a document load of /characters starts both with the document (lib/early/charactersEarly.ts).
 // New character (a name + Woman / Man → created and opened) on the popup glass.
 
 import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
@@ -59,7 +61,7 @@ export default function Characters() {
   }, []);
 
   const ids = useMemo(() => (list ?? []).map((c) => c.id), [list]);
-  const stats = useCharacterStats(ids);
+  const stats = useCharacterStats(ids, { early: true });
   const { voices } = useAgencyVoices();
   const total = ids.reduce((s, id) => s + (stats[id]?.videos ?? 0), 0);
   const counted = ids.length > 0 && ids.every((id) => stats[id]);

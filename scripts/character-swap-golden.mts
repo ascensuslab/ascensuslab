@@ -39,6 +39,7 @@
 //      Character swap), the /studio/carousel redirect, the top bar, History's Open in Studio
 //   npm run character-swap:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { definition, POSE_WRITER, SWAP_DEPTH, SWAP_MODEL, SWAP_NEON, SWAP_SAM } from "@/lib/characterSwap/definition";
+import { hasCircle } from "@/lib/characterSwap/herBody";
 import { ARIA_SWAP_LOOK, NO_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, descriptionOf, lookOf, pressLook, readStoredLook } from "@/lib/characterSwap/look";
 import {
   BODY_BLOCK, PC_POSE_BLOCK, PREVIS_PROMPT, SAM_FIELDS, SYSTEM_POSE, USER_MESSAGE, bodyFooter, bodyHeader, neonFields, neonSystem, pcPromptFor, pcWriterSystem, poseFooter, poseHeader, swapPromptFor,
@@ -235,6 +236,13 @@ const base = { place: S("p.jpg"), face: "F", bodyRefs: ["B1", "B2"], size: "1776
   ok(JSON.stringify(calls.find((c) => c.key === "describe")!.fields) === JSON.stringify(neonFields("pose", base.place, ["B1", "B2"], { model: POSE_WRITER, note: "" })), "R Pose: the writer sees the picture alone");
 }
 {
+  // NG1: her bust-up and body front (no white circle) — the run's prompt says nothing of a circle
+  const { calls } = await press({ ...base, match: "pose", look: SEED_LOOKS.elena, circle: false });
+  const m = calls.find((c) => c.key === "swaps")!;
+  ok(m.fields?.prompt === pcPromptFor("pose", lookOf(SEED_LOOKS.elena), tutPara, null, false) && !String(m.fields?.prompt).includes("circle") && calls.find((c) => c.key === "swapPrompt")!.fields?.circle === false,
+    "R NG1 circle: false → Pose control's prompt without the white circle");
+}
+{
   const { calls } = await press({ ...base, takes: 1, depth: S("old.png"), mask: S("om.png"), room: S("oroom.png"), paragraph: "Changed words." });
   ok(seq(calls) === "skip:depth skip:mask skip:room skip:skeleton skip:previs skip:describe code:paragraph code:swapPrompt map:swaps code:swapCheck", `R Swap again (Body): ${seq(calls)}`);
   const m = calls.find((c) => c.key === "swaps")!;
@@ -386,8 +394,24 @@ ok(readSwapStamp({ model: "x" }) === null, "B a plain try has no swap stamp");
 ok(swapBlocked(null, "c", her, "Aria") === "Add the picture to reproduce" && swapBlocked(place, null, her, "Aria") === "Pick her", "B Generate off: no picture, no her");
 ok(swapBlocked(place, "c", { ...her, body: null }, "Aria") === "Add her body picture: a click on its place opens Her photos" && swapBlocked(place, "c", her, "Aria") === null, "B her pictures (CSW8 repin: a missing one is picked in its place — she has none, or the bar took it out)");
 const asset = (url: string, d: boolean, sort: number) => ({ url, is_default: d, sort }) as never;
-ok(JSON.stringify(herThree({ assets: { face: [asset("f", true, 0)], body: [asset("b2", false, 1), asset("b1", true, 2)], expressions: [] } as never })) === JSON.stringify({ face: "f", bust: "b1", body: "b2" }), "B her three: face ★, then her body pictures ★ first");
-ok(JSON.stringify(herThree({ assets: { face: [asset("f", true, 0)], body: [asset("b2", false, 1), asset("b1", true, 2)], expressions: [], extra: [{ url: "gb", is_default: false, sort: 0, label: "Body, no face, clothes grey" }, { url: "gt", is_default: false, sort: 1, label: "Bust, clothes grey" }] } as never })) === JSON.stringify({ face: "f", bust: "gt", body: "gb" }), "B her three: her greyed bust and body extras before her body pictures");
+// NG1 (the owner 12-15: no default shows her grey bikini pair): her bust-up 06 and her body front 08, else her body ★
+ok(JSON.stringify(herThree({ assets: { face: [asset("f", true, 0)], body: [asset("b2", false, 1), asset("b1", true, 2)], expressions: [] } as never })) === JSON.stringify({ face: "f", bust: null, body: "b1" }), "B/NG1 her three: face ★; no bust-up 06 = no bust; no 08 = her body ★");
+const greyPair = [{ id: "g1", url: "gb", is_default: false, sort: 0, label: "Body, no face, clothes grey" }, { id: "g2", url: "gt", is_default: false, sort: 1, label: "Bust, clothes grey" }];
+const withSlots = { assets: { face: [asset("f", true, 0)], body: [asset("b1", true, 2), { url: "b8", is_default: false, sort: 1, slot: 8 }], expressions: [], extra: [...greyPair, { id: "s6", url: "b6", is_default: false, sort: 2, slot: 6, label: "Bust-up" }] } } as never;
+ok(JSON.stringify(herThree(withSlots)) === JSON.stringify({ face: "f", bust: "b6", body: "b8" }) && JSON.stringify(herThree({ assets: { face: [asset("f", true, 0)], body: [], expressions: [], extra: greyPair } } as never)) === JSON.stringify({ face: "f", bust: null, body: null }),
+  "B/NG1 her three: her bust-up 06 and body front 08, never her grey pair (even when it is all she has)");
+ok(hasCircle(withSlots, "gb") && !hasCircle(withSlots, "b8") && !hasCircle(withSlots, null) && !hasCircle(null, "gb"), "NG1 the white circle: only her grey body picture has it");
+ok(swapBody({ id: "1", place, characterId: "c", her, size: "s", tries: 1, settings: { quality: "2K", shape: "9:16", match: "pose" }, circle: false }).inputs.circle === false &&
+  !("circle" in swapBody({ id: "1", place, characterId: "c", her, size: "s", tries: 1, settings: { quality: "2K", shape: "9:16", match: "pose" }, circle: true }).inputs) &&
+  !("circle" in swapBody({ id: "1", place, characterId: "c", her, size: "s", tries: 1, settings: { quality: "2K", shape: "9:16", match: "pose" } }).inputs),
+  "NG1 the press says circle: false when her body picture has none (absent = it has, as every run before NG1)");
+for (const m of ["pose", "skeleton", "previs"] as const) {
+  const withC = promptOf({ match: m, look: SEED_LOOKS.isa, paragraph: "Words.", pc: true }).prompt as string;
+  const noC = promptOf({ match: m, look: SEED_LOOKS.isa, paragraph: "Words.", pc: true, circle: false }).prompt as string;
+  ok(withC === pcPromptFor(m, lookOf(SEED_LOOKS.isa), "Words.") && withC.includes("and the white circle only hides a face") && withC === promptOf({ match: m, look: SEED_LOOKS.isa, paragraph: "Words.", pc: true, circle: null }).prompt &&
+    noC === pcPromptFor(m, lookOf(SEED_LOOKS.isa), "Words.", null, false) && !noC.includes("circle") && noC.includes("the clothes in them are never worn and never appear. ") && noC === withC.replace(/; [^;]*?, and the white circle only hides a face\./, "; the clothes in them are never worn and never appear."),
+    `NG1 ${m}: no white circle in the words when her body picture has none; the clothes in her pictures still never appear`);
+}
 
 // ── V ──
 const sv = (o: Partial<StepView> & Pick<StepView, "key" | "status">): StepView => ({ kind: "model", title: "", attempt: 1, mapIndex: null, generationId: null, generationIds: null, usd: 0, error: null, startedAt: null, finishedAt: null, outputs: null, ...o });
@@ -836,11 +860,11 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   const before = ce.carouselStateOf({ styles: "now,angle,spot", now: 1, angle: 4 });
   ok(JSON.stringify(before.plan) === JSON.stringify({ on: { now: true, big: false, moment: false, pro: false }, counts: { now: 1, big: 2, moment: 2, pro: 2 }, grid: true, grids: 1, own: {} }),
     "CB4 a page kept before CB4: the scene styles dropped, the Grid at its default (on, × 1); CB5b no positions of her own");
-  // her bust picture (the Grid's third): her extra labelled “Bust, clothes grey”; without it the Grid's row says so
-  const extras = { assets: { extra: [{ id: "x-1", url: "https://s/x/left.png", label: "Left side" }, { id: "x-2", url: "https://s/x/bust.png", label: " bust, Clothes grey " }] } };
-  ok(JSON.stringify(ce.bustOf(extras)) === JSON.stringify({ id: "x-2", url: "https://s/x/bust.png" }) && ce.bustOf({ assets: { extra: [] } }) === null && ce.bustOf(null) === null &&
-    ce.positionsOf(p0, false)[4].need === "Needs her “Bust, clothes grey” picture" && ce.positionsOf(ce.togglePlan(p0, "grid"), false)[4].need === null,
-    "CB4 her bust picture: her extra labelled “Bust, clothes grey” (no case); the Grid on without it → its row says so");
+  // her bust picture (the Grid's third): NG1 her bust-up 06, never her grey “Bust, clothes grey” extra; without it the Grid's row says so
+  const extras = { assets: { extra: [{ id: "x-1", url: "https://s/x/left.png", label: "Left side" }, { id: "x-2", url: "https://s/x/bust.png", label: " bust, Clothes grey " }, { id: "x-3", url: "https://s/x/bustup.png", label: "Bust-up", slot: 6 }] } };
+  ok(JSON.stringify(ce.bustOf(extras)) === JSON.stringify({ id: "x-3", url: "https://s/x/bustup.png" }) && ce.bustOf({ assets: { extra: extras.assets.extra.slice(0, 2) } }) === null && ce.bustOf({ assets: { extra: [] } }) === null && ce.bustOf(null) === null &&
+    ce.positionsOf(p0, false)[4].need === "Needs her Bust-up picture (06)" && ce.positionsOf(ce.togglePlan(p0, "grid"), false)[4].need === null,
+    "CB4/NG1 her bust picture: her bust-up 06 (her grey extra is never it); the Grid on without it → its row says so");
   const d0 = { ...newDraft(), pictures: [{ ...pic, url: "https://storage.ascensuslab.com/u/x/other.jpg" }] };
   const d1 = withCarousel(d0, (s) => ({ ...s, picture: pic }));
   ok(carouselIn(d1).picture?.url === pic.url && d1.pictures.length === 1 && d1.pictures[0].url.endsWith("other.jpg"), "CB her picture is the Carousel's own place (the page's other pictures stay)");
@@ -848,7 +872,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   ok(ce.carouselBlocked({ characterId: null, picture: pic, face: "f", slides: 8 }) === "Pick her first" && ce.carouselBlocked({ characterId: "c", picture: null, face: "f", slides: 8 }) === "Put her picture in first" &&
     ce.carouselBlocked({ characterId: "c", picture: pic, face: null, slides: 8 }) === "She has no face picture: add one on her page" && ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 0 }) === "Pick at least one position" &&
     ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 8 }) === null &&
-    ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 12, grids: 1, bust: null }) === "The Grid needs her “Bust, clothes grey” picture: add it on her page, or turn the Grid off" &&
+    ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 12, grids: 1, bust: null }) === "The Grid needs her Bust-up picture (06): add it on her page, or turn the Grid off" &&
     ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 12, grids: 1, bust: "x-2" }) === null && ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 8, grids: 0, bust: null }) === null,
     "CB Generate blocked, with its words: no her, no picture, no face, no position; CB4 a grid without her bust picture");
   // the price: the dry run's rate, else $0.028 a slide + the read ≈ $0.004

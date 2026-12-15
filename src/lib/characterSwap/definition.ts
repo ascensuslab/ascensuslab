@@ -61,7 +61,8 @@ export const definition: WorkflowDefinition = {
     { key: "place", type: "image", widget: "upload", label: "The picture to reproduce", required: true },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: false },
     { key: "face", type: "image", widget: "upload", label: "Face", required: true, note: "her face, the only face picture" },
-    { key: "bodyRefs", type: "list", item: "image", widget: "refs-grid", maxItems: 2, label: "Bust and body", required: true, note: "clothes greyed, the body's face covered" },
+    { key: "bodyRefs", type: "list", item: "image", widget: "refs-grid", maxItems: 2, label: "Bust and body", required: true, note: "NG1: her bust-up 06 and body front 08 by default; her grey pair only when picked" },
+    { key: "circle", type: "boolean", widget: "checkbox", label: "Her body picture has the white circle", required: false, default: true, note: "NG1: false = the prompt says nothing of a circle (her body front); true = her grey body picture" },
     { key: "samPrompt", type: "text", widget: "text", label: "What SAM 3 cuts out", required: false, maxLength: 200, note: "Body match's mask; none = woman" },
     { key: "match", type: "select", widget: "select", options: ["body", "pose", "skeleton", "previs"], default: "pose", label: "Control", required: false, note: "pose = Depth map · skeleton = Blurred depth map + skeleton · previs = Previs (1K) · body = Room only (template B)" },
     { key: "look", type: "json", widget: "json", label: "Her look", required: false, note: "her words in the prompt (characterSwap/look.ts); none = no look words" },
@@ -98,7 +99,7 @@ export const definition: WorkflowDefinition = {
       retry: RETRY, timeoutS: 300,
     },
     script("paragraph", "Meta prompt", ["text", "given", "prompt"], ["paragraph", "from"]),
-    script("swapPrompt", "Write the swap prompt", ["match", "look", "paragraph", "prompt", "takes", "pc", "outfit", "outfitAt"], ["prompt", "takes"]),
+    script("swapPrompt", "Write the swap prompt", ["match", "look", "paragraph", "prompt", "takes", "pc", "outfit", "outfitAt", "circle"], ["prompt", "takes"]),
     // a refused or failed take is left out (null); the run fails only when every take did (swapCheck)
     { key: "swaps", kind: "model", title: "Seedream 5.5 Edit", map: "$steps.swapPrompt.outputs.takes", concurrency: SWAP_MAX_TAKES, with: { model: SWAP_MODEL }, retry: RETRY, timeoutS: 1800, onError: "skip" },
     script("swapCheck", "The tries that came back", ["urls", "errors"], ["urls", "count"]),

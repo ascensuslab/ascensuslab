@@ -14,6 +14,7 @@
 // pictures (a generation) into her folder, byte for byte, to be one.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { timedPart, type Timings } from "@/lib/serverTiming";
 import {
   ASSET_LABEL_MAX,
   CHARACTER_NAME_MAX,
@@ -379,21 +380,28 @@ export async function ownsCharacter(admin: SupabaseClient, userId: string, id: s
 /** settings.retired = true: hidden from the lists (listCharactersForUser), kept for history */
 export const isRetired = (settings: unknown): boolean => !!settings && typeof settings === "object" && (settings as Record<string, unknown>).retired === true;
 
+/** CH4 (2026-12-14): GET /api/characters' Server-Timing parts, in this order (ms; `bytes` = the body's size): the
+ *  session check, the characters read, the assets read (beside it), the outfits batch (after it), the whole list read */
+export const CHARACTERS_TIMING_PARTS = ["auth", "rows", "assets", "outfits", "list", "json", "bytes"] as const;
+export type CharactersTimingPart = (typeof CHARACTERS_TIMING_PARTS)[number];
+
 /** The user's characters, newest first, each with its assets grouped by role and its default
- *  outfit (the outfits read in one batch). */
-export async function listCharactersForUser(admin: SupabaseClient, userId: string): Promise<CharacterWithAssets[]> {
+ *  outfit (the outfits read in one batch). `t` (CH4) keeps each read's time (measure only). */
+export async function listCharactersForUser(admin: SupabaseClient, userId: string, t?: Timings<CharactersTimingPart>): Promise<CharacterWithAssets[]> {
   // The assets read is scoped by user_id alone, so it runs beside the characters read; awaited after, so errors surface
   // in a stable order; with no characters its result is dropped.
   const assetsRead = handled(
-    withAddedBy((cols) =>
-      drain<CharacterAsset>((from, to) =>
-        admin
-          .from("character_assets")
-          .select(cols)
-          .eq("user_id", userId)
-          .order("sort", { ascending: true })
-          .order("created_at", { ascending: true })
-          .range(from, to) as unknown as Page<CharacterAsset>,
+    timedPart(t, "assets", () =>
+      withAddedBy((cols) =>
+        drain<CharacterAsset>((from, to) =>
+          admin
+            .from("character_assets")
+            .select(cols)
+            .eq("user_id", userId)
+            .order("sort", { ascending: true })
+            .order("created_at", { ascending: true })
+            .range(from, to) as unknown as Page<CharacterAsset>,
+        ),
       ),
     ),
   );
@@ -406,13 +414,14 @@ export async function listCharactersForUser(admin: SupabaseClient, userId: strin
         .order("created_at", { ascending: false })
         .range(from, to) as unknown as Page<Record<string, unknown>>,
     );
-  let rows: Record<string, unknown>[];
-  try {
-    rows = await withSheet(CHARACTER_COLS_AVATAR, readAll);
-  } catch (e) {
-    if (!avatarMissing(e)) throw e;
-    rows = await withSheet(CHARACTER_COLS, readAll); // no thumbnail column
-  }
+  let rows = await timedPart(t, "rows", async () => {
+    try {
+      return await withSheet(CHARACTER_COLS_AVATAR, readAll);
+    } catch (e) {
+      if (!avatarMissing(e)) throw e;
+      return withSheet(CHARACTER_COLS, readAll); // no thumbnail column
+    }
+  });
   // a retired character (settings.retired = true, Bartolic 2026-12-01: the two old Arias) leaves every list and picker;
   // her pictures, her history and a read by her id stay, and clearing the flag brings her back
   rows = rows.filter((r) => !isRetired(r.settings));
@@ -420,7 +429,7 @@ export async function listCharactersForUser(admin: SupabaseClient, userId: strin
   // the outfits batch needs the rows; it starts now, beside the assets read still in flight
   const outfitIds = rows.map((r) => toCharacter(r).default_outfit_id).filter((x): x is string => !!x);
   const outfitsRead = handled(
-    outfitIds.length ? wardrobeRead(() => listWardrobeItemsByIds(admin, userId, outfitIds)) : Promise.resolve([]),
+    timedPart(t, "outfits", () => (outfitIds.length ? wardrobeRead(() => listWardrobeItemsByIds(admin, userId, outfitIds)) : Promise.resolve([]))),
   );
   const assets = await assetsRead;
   const byCharacter = new Map<string, CharacterAsset[]>();
