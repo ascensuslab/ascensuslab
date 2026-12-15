@@ -2,7 +2,9 @@
    (docs/DESIGN.md): the 60 px title row; the player (the video's own shape, 16:10 for his recordings; black, radius --r-media, our own controls over its bottom —
    white on a dark fade, as the Lightbox's); the list beside it (group labels, rows with a 16:9 still, the one on show
    marked as a segment is). The page scrolls inside the shell's panel (as Costs); the player stays in view while the
-   list scrolls. Narrower than 1100 px: the list goes under the player. */
+   list scrolls. Narrower than 1100 px: the list goes under the player. TU3e: the sections under clear headings with a
+   hairline between them (his "make it more clear which videos are which category"), no chapter rows under a tile; the
+   subtitles (the line said, white on a dark chip, sized to the player) and their menu by the CC button. */
 .tu-page{position:absolute;inset:0;overflow:auto;padding:0 0 40px;box-sizing:border-box;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
 .tu-page button{font:inherit;color:inherit}
 .tu-title{height:60px;display:flex;align-items:center;gap:12px;padding:0 16px;box-sizing:border-box;box-shadow:inset 0 -1px 0 var(--m-edge)}
@@ -12,7 +14,7 @@
 .tu-main{position:sticky;top:20px;min-width:0}
 
 /* the screen: 16:9, never taller than the window leaves room for */
-.tu-screen{--ar:1.6;position:relative;width:100%;max-width:calc((100vh - 230px) * var(--ar));aspect-ratio:var(--ar);box-sizing:border-box;border-radius:var(--r-media);
+.tu-screen{--ar:1.6;container-type:inline-size;position:relative;width:100%;max-width:calc((100vh - 230px) * var(--ar));aspect-ratio:var(--ar);box-sizing:border-box;border-radius:var(--r-media);
   overflow:hidden;background:#000;box-shadow:var(--m-lift);color:#fff;user-select:none;-webkit-user-select:none}
 .tu-screen video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:block}
 .tu-blank{display:flex;align-items:center;justify-content:center;background:var(--m-glass);box-shadow:none;border:1px dashed var(--m-edge-2);
@@ -52,6 +54,24 @@
 .tu-vol{display:flex;align-items:center}
 .tu-vol input{width:72px;margin:0 8px 0 2px;accent-color:#fff;cursor:pointer}
 
+/* the subtitles: the line being said, over the picture's bottom; above the controls while they show */
+.tu-said{position:absolute;left:6%;right:6%;bottom:5.5%;display:flex;justify-content:center;text-align:center;pointer-events:none;transition:bottom .2s}
+.tu-player.show .tu-said{bottom:max(5.5%,84px)}
+.tu-said span{padding:.12em .45em;border-radius:4px;background:rgba(0,0,0,.76);color:#fff;font-size:clamp(13px,2.15cqw,34px);font-weight:500;
+  line-height:1.42;white-space:pre-line;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+/* the CC button (a line under it while on) and its menu */
+.tu-cc-w{position:relative;display:flex}
+.tu-page .tu-cc{position:relative}
+.tu-page .tu-cc.on::after{content:"";position:absolute;left:8px;right:8px;bottom:4px;height:2px;border-radius:1px;background:#fff}
+.tu-menu{position:absolute;right:0;bottom:calc(100% + 8px);min-width:168px;padding:4px;border-radius:var(--r-pop);background:rgba(20,20,22,.92);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 8px 28px rgba(0,0,0,.45);display:flex;flex-direction:column;z-index:2}
+.tu-menu-h{padding:6px 10px 4px;font-size:11.5px;font-weight:600;color:rgba(255,255,255,.6)}
+.tu-page .tu-mi{appearance:none;display:flex;align-items:center;gap:8px;height:var(--h-ctl);padding:0 10px 0 6px;border:0;border-radius:var(--r-ctl);
+  background:transparent;color:#fff;font-size:12.5px;text-align:left;cursor:pointer}
+.tu-page .tu-mi:hover{background:rgba(255,255,255,.12)}
+.tu-page .tu-mi.on{font-weight:600}
+.tu-mi .ck{width:16px;display:flex;justify-content:center}
+
 /* over the picture: the end (Up next · Play again) or a failure */
 .tu-over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.6)}
 .tu-fail{margin:0;font-size:13px}
@@ -71,9 +91,12 @@
 .tu-now-s{font-size:12.5px;color:var(--m-mute);white-space:nowrap}
 
 /* the list */
-.tu-list{display:flex;flex-direction:column;gap:20px;min-width:0}
-.tu-sec{display:flex;flex-direction:column;gap:2px}
-.tu-h{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--m-mute)}
+.tu-list{display:flex;flex-direction:column;min-width:0}
+.tu-sec{display:flex;flex-direction:column;gap:8px;padding:16px 0}
+.tu-sec:first-child{padding-top:0}
+.tu-sec + .tu-sec{box-shadow:inset 0 1px 0 var(--m-edge)}
+.tu-h{margin:0 6px;font-size:15px;font-weight:600;letter-spacing:-0.01em;color:var(--m-ink)}
+.tu-rows{display:flex;flex-direction:column;gap:2px}
 .tu-page .tu-row{appearance:none;display:flex;align-items:center;gap:12px;width:100%;padding:6px;border:0;border-radius:var(--r-row);background:transparent;
   text-align:left;cursor:pointer;box-sizing:border-box;min-width:0}
 .tu-page .tu-row:hover{background:var(--m-glass-2)}
@@ -89,13 +112,6 @@
 .tu-row.on .tu-rt{font-weight:600}
 .tu-row.off .tu-rt{color:var(--m-mute)}
 .tu-rt small{font-size:11.5px;font-weight:400;color:var(--m-mute)}
-/* a joined video's chapters, under its row */
-.tu-chs{list-style:none;margin:0 0 4px;padding:0 0 0 146px;display:flex;flex-direction:column}
-.tu-page .tu-ch{appearance:none;display:flex;align-items:center;gap:8px;width:100%;height:var(--h-ctl);padding:0 8px;border:0;border-radius:var(--r-ctl);
-  background:transparent;text-align:left;font-size:12.5px;color:var(--m-mute);cursor:pointer;box-sizing:border-box}
-.tu-page .tu-ch:hover{background:var(--m-glass-2);color:var(--m-ink)}
-.tu-page .tu-ch.on{color:var(--m-ink);font-weight:600}
-.tu-ch .tnum{min-width:34px;font-size:11.5px}
 
 @media (max-width:1099px){
   .tu-body{grid-template-columns:minmax(0,1fr)}
@@ -111,7 +127,7 @@
   .tu-list{padding:0 10px}
   .tu-vol input{display:none}
   .tu-th{width:112px}
-  .tu-chs{padding-left:130px}
-  .tu-page .tu-ch{height:36px}
+  .tu-player.show .tu-said{bottom:max(5.5%,76px)}
+  .tu-page .tu-mi{height:40px}
   .tu-page .tu-big{width:56px;height:56px}
 }
