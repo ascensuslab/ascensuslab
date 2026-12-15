@@ -106,9 +106,14 @@
 .tm-prow .tm-tile{width:32px;height:32px}
 .tm-prow .tm-id{flex:1}
 .tm-prow .tm-id b{font-size:15px}
-.tm-prow .tm-id>.se-mute{font-size:13px;display:flex;align-items:center;gap:6px}
+.tm-prow .tm-id>.se-mute{font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;white-space:normal}
 .tm-prow .tm-bar{width:120px;margin-top:4px}
 .tm-pchev{flex:none;display:flex;color:var(--m-mute)}
+/* the phone's Removed rows: the person and Add back on one line, the "Was a manager …" line under the name */
+.se-page.phone .tm-gr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who act" "was was";row-gap:2px;padding:10px 14px;font-size:15px}
+.se-page.phone .tm-gr .tm-who{grid-area:who}
+.se-page.phone .tm-gr .tm-was{grid-area:was;font-size:13px;padding-left:38px}
+.se-page.phone .tm-gr .se-btn{grid-area:act;height:44px}
 .tm-sheet{display:flex;flex-direction:column;gap:14px;font-size:15px}
 .tm-sheet .tm-flabel{font-size:13px}
 .tm-sheet .se-btn{width:100%;height:44px;font-size:14px}
