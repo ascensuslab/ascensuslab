@@ -78,6 +78,7 @@
     "models:run-golden": "tsx scripts/models-run-golden.mts",
     "models:page-golden": "tsx scripts/models-page-golden.mts",
     "history:ui-golden": "tsx scripts/history-ui-golden.mts",
+    "history-run-event:golden": "tsx scripts/history-run-event-golden.mts",
     "workflows:golden": "tsx scripts/workflows-golden.mts",
     "workflows:builtins-golden": "tsx scripts/workflows-builtins-golden.mts",
     "workflows:parity-golden": "tsx scripts/workflows-parity-golden.mts",

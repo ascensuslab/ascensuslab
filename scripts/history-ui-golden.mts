@@ -1103,7 +1103,9 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   const chanAt = hook.indexOf('useUserRowsChannel<{ id: string }>("workflow_runs"');
   check("EB7 the wiring: the mount asks the first pass when an early read waits, ahead of the channel; the channel's pass is live once, then full", [
     mountAt > 0 && chanAt > mountAt,
-    /async \(\{ cancelled \}\) => \{\s*const mode = earlyFirst\.current \? "live" : "full";\s*earlyFirst\.current = false;\s*if \(!cancelled\(\)\) await load\(mode\);\s*\}\);/.test(hook),
+    // HB1 REPIN (2026-12-14): the channel's call takes a fifth argument (forgetRunImages: a (re)join forgets the run
+    // events' images — historyLive.runEventMovesNothing); the pass is unchanged
+    /async \(\{ cancelled \}\) => \{\s*const mode = earlyFirst\.current \? "live" : "full";\s*earlyFirst\.current = false;\s*if \(!cancelled\(\)\) await load\(mode\);\s*\}, forgetRunImages\);/.test(hook),
     // HK1 REPIN (2026-12-13): a second one — a kept list's paint starts the first pass at mount too, only when none
     // started yet (historyKept.ts); the channel's pass is then live once, as after the boot's read
     (hook.match(/earlyFirst\.current = true/g) ?? []).length,
