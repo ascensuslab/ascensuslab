@@ -154,8 +154,9 @@ account sees exactly what it saw before. Where:
   - **Fire-and-forget:** the insert runs after the response (`next/server after()`); outside a request (a script, a golden) nothing
     is written; the table missing → ONE `console.warn` per process, any other failure → one too; a request never fails for it.
   - **Not recorded:** reads; the worker's own writes (a run's steps, the settles — the run's START is, from the run route /
-    `run_workflow`); the webhooks and crons; anything before phase-ce. **Read** by `GET /api/account/events` → **Settings ›
-    Activity** (WD1 part 7, `docs/SETTINGS.md` "Activity (WD1)") — every person of the account, owner or member.
+    `run_workflow`); the webhooks and crons; anything before phase-ce. **Read** by the owners' export, **Settings ›
+    Activity** (SR3, `GET /api/account/export/events` → events.csv; `docs/SETTINGS.md` "Activity export (SR3)") — the account's
+    rows, owners only (the WD1 list for every person was removed).
 
 The browser: RLS lets a member read the account's rows; the layout seeds the account (`AppShell` → `useUser.accountIdOf`,
 the Realtime filters `user_id=eq.<account>`) and the team (`useTeam()`: mode, role, account, person, people).

@@ -160,15 +160,3 @@ html[data-theme="dark"] .se-switch::after{background:var(--m-ink)}
 .se-page.phone .se-addacts{flex:1 1 100%}
 .se-page.phone .se-addacts .se-btn{flex:1}
 .se-page.phone .se-notice{margin-left:0}
-
-/* WD1 part 7 (2026-11-06 — ActivityBox.tsx, which the Activity section's stub still mounts; the Activity slice owns what
-   replaces it): the title row as the other boxes'; one quiet line per event (the person · the day and time · the words),
-   13 px, the separators and the time in --m-mute, an action without words in mono, "· failed" mute; Load more under it. */
-.co-activity .cn-head{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
-.co-activity .cn-head .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
-.av-body{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:760px;min-width:0}
-.av-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;min-width:0;width:100%}
-.av-row{font-size:13px;line-height:1.45;color:var(--m-ink);overflow-wrap:anywhere}
-.av-row .sep,.av-row .at,.av-row .via,.av-row .bad{color:var(--m-mute)}
-.av-row .at{font-variant-numeric:tabular-nums}
-.av-row .raw{font-family:var(--font-mono, ui-monospace, monospace);font-size:12px}

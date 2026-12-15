@@ -176,6 +176,7 @@
     "progress:golden": "tsx scripts/progress-golden.mts",
     "hardening:golden": "tsx scripts/hardening-golden.mts",
     "team:golden": "tsx scripts/team-golden.mts",
+    "activity-export:golden": "tsx --require ./scripts/lib/css-stub.cjs scripts/activity-export-golden.mts",
     "trash-who:golden": "tsx scripts/trash-who-golden.mts",
     "login:make": "tsx scripts/make-login.mts",
     "keys:golden": "tsx scripts/provider-keys-golden.mts",

@@ -1,1 +1,89 @@
-/* Settings › Activity (the 2026-12-15 redesign) — ActivitySection.tsx. Tokens only. */
+/* Settings › Activity → export (SR3, 2026-12-15 — ActivitySection.tsx; Bartolic's approved canvas "Activity"). The head and
+   the group labels are section.css's (.sx-*), the buttons settings.css's (.se-btn: the quiet one, .pri the black one);
+   these are the panel's own pieces. Tokens only (src/app/hairline.css) — light and dark from the same rules. */
+
+/* the panel: 20 inside, its fields 20 apart; a field's label 12/600 over it */
+.ax-panel{padding:20px;display:flex;flex-direction:column;gap:20px}
+.ax-field{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+.ax-label{font-size:12px;font-weight:600;color:var(--m-ink)}
+
+/* Range: the chips (28, radius 6, the ring; the on one black), then From – To */
+.ax-range{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+.ax-chips{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.ax-chip{padding:0 11px}
+.ax-chip[aria-pressed=true]{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
+.ax-chip[aria-pressed=true]:hover:not(:disabled){background:var(--m-btn);opacity:.88}
+.ax-days{display:flex;align-items:center;gap:7px}
+.ax-to{font-size:12.5px;color:var(--m-mute)}
+/* a date: the app's field (28, radius 6, the field ground and its ring), a calendar mark, the native input inside */
+.ax-date{box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;height:var(--h-ctl);padding:0 9px;border-radius:var(--r-ctl);
+  background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink)}
+.ax-date svg{flex:none}
+.ax-date input{appearance:none;-webkit-appearance:none;min-width:0;width:118px;height:100%;padding:0;border:0;background:transparent;color:inherit;
+  font:inherit;font-size:12.5px;font-variant-numeric:tabular-nums;outline:none;cursor:default}
+.ax-date input::-webkit-calendar-picker-indicator{display:none}
+.ax-date input::-webkit-datetime-edit{padding:0}
+.ax-date.on input{cursor:text}
+.ax-date.on:focus-within{box-shadow:inset 0 0 0 1px var(--m-ink)}
+
+/* People: the field as a menu button (240, the ring, its chevron on the right) — a native select under it */
+.ax-select{position:relative;display:inline-flex;width:240px;max-width:100%}
+.ax-select select{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:100%;height:var(--h-ctl);padding:0 28px 0 10px;border:0;border-radius:var(--r-ctl);
+  background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;outline:none}
+.ax-select select:hover{background:var(--m-glass-2)}
+.ax-select select:focus-visible{box-shadow:inset 0 0 0 1px var(--m-ink)}
+.ax-select option{color:initial}
+.ax-chev{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:inline-flex;color:var(--m-ink);pointer-events:none}
+
+/* What goes in: two tick boxes (18, radius 4; on = black with its check), the name 13/600 over its line 12.5 mute */
+.ax-ticks{display:flex;flex-wrap:wrap;gap:12px 28px}
+.ax-tick{position:relative;display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+.ax-tick input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.ax-box{box-sizing:border-box;flex:none;width:18px;height:18px;border-radius:var(--r-icon);box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:inline-flex;align-items:center;justify-content:center;color:var(--m-on-btn)}
+.ax-box.on{background:var(--m-btn);box-shadow:none}
+.ax-tick input:focus-visible + .ax-box{outline:2px solid var(--m-edge-2);outline-offset:1px}
+.ax-tt{display:flex;flex-direction:column;gap:2px}
+.ax-tt .t{font-size:13px;font-weight:600;color:var(--m-ink)}
+.ax-tt .s{font-size:12.5px;color:var(--m-mute)}
+
+/* the black main action (34) + its mute line */
+.ax-go{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding-top:4px}
+.se-btn.ax-main{height:var(--h-main);padding:0 14px}
+.ax-note{font-size:12.5px;color:var(--m-mute)}
+
+/* Your exports: one 56 px row per file (the export being built first), hairlines between */
+.ax-list{display:flex;flex-direction:column}
+.ax-row{box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-height:56px;padding:10px 16px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.ax-row:last-child{box-shadow:none}
+.ax-ico{display:inline-flex;color:var(--m-mute)}
+.ax-rtext{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:3px}
+.ax-rtitle{font-size:13px;font-weight:600;color:var(--m-ink);overflow-wrap:anywhere}
+.ax-sub{font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.ax-bad{font-size:12.5px;color:var(--m-red)}
+.ax-progress{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:3px}
+/* the 2 px bar (no spinner) */
+.ax-bar{display:block;width:260px;max-width:100%;height:2px;border-radius:1px;background:var(--m-sel);overflow:hidden}
+.ax-bar i{display:block;height:100%;background:var(--m-ink);transition:width .2s}
+
+/* the phone (below 700 px — the frame's .phone): the same, stacked; 44 px targets, 16 px inputs */
+.se-page.phone .ax-panel{padding:16px;gap:18px}
+.se-page.phone .ax-field{align-items:stretch}
+.se-page.phone .ax-range{flex-direction:column;align-items:stretch;gap:8px}
+.se-page.phone .ax-chips{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.se-page.phone .ax-days{width:100%}
+.se-page.phone .ax-date{flex:1 1 0;height:44px}
+.se-page.phone .ax-date input{width:100%;font-size:16px}
+.se-page.phone .ax-to{font-size:14px}
+.se-page.phone .ax-select{width:100%}
+.se-page.phone .ax-select select{height:44px;font-size:16px}
+.se-page.phone .ax-ticks{flex-direction:column;gap:4px}
+.se-page.phone .ax-tick{align-items:center;min-height:44px}
+.se-page.phone .ax-tt .t{font-size:15px}
+.se-page.phone .ax-tt .s{font-size:13px}
+.se-page.phone .ax-go{flex-direction:column;align-items:stretch;gap:10px}
+.se-page.phone .ax-main{width:100%;height:44px}
+.se-page.phone .ax-note{text-align:center}
+.se-page.phone .ax-row{padding:12px 16px}
+.se-page.phone .ax-row .se-btn{flex:1 1 100%}
+.se-page.phone .ax-bar{width:100%}
