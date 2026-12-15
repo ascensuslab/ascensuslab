@@ -38,6 +38,7 @@ import { accountTypesFresh, profileTypesOf, storedAccountTypes } from "@/lib/tre
 import { timedPart } from "@/lib/serverTiming";
 import { parallel } from "@/lib/parallel";
 import type { ProfilesTimings } from "@/lib/trending/profilesTiming";
+import type { MetaHoldTimings } from "@/lib/trending/metaHold";
 import { libraryMultipliersRaw, roundViral, sampleOfRow, withLibraryViral } from "@/lib/trending/libraryViral";
 import { decodeOffset, encodeOffset, orderIds, type ListSort, type OrderRow } from "@/lib/trending/order";
 import { sharedItemIds } from "@/lib/trending/store";
@@ -592,11 +593,13 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
       const page = pageOf((rows.data ?? []) as StoredItemRow[], limit, (r) => itemOut(r), total);
       return { ...page, total: Math.max(page.items.length, total ?? 0), ...(q.sort === "newest" && !q.since ? { sorted: "newest" as const } : {}) };
     },
-    async meta(): Promise<TrendingMeta> {
+    // MH1: the agency's answer comes through its hold (agency.ts meta → metaHold.ts); the table fallback below is never
+    // held, so the next load tries the agency again
+    async meta(t?: MetaHoldTimings): Promise<TrendingMeta> {
       const a = agency();
       if (a) {
         try {
-          return await a.meta();
+          return await a.meta(t);
         } catch (e) {
           console.warn(`trending (store): the agency's meta failed (${e instanceof Error ? e.message : String(e)}) — from the table`);
         }
